@@ -83,6 +83,20 @@ Keep relief in the shader and align it in original mesh metres so joints continu
 across chunks and stay attached when floor trays move. Verify the rendered wall
 and floor in Unity (`StationFinishLibraryTests`) and WebGL.
 
+For track beds and bridge decks alongside station blocks, keep Web
+(`TrackModel.ts`, `BridgeEdgeConcrete.ts`, `moduleDependencies.ts`) and Unity
+(`StationRailMeshes.cs`, `StationModuleGroups.cs`) in lockstep: bind concrete
+track beds (`track-bed`) and bridge decks (`bridge-deck`/`track-deck`) to
+`floor.concrete` (honouring `cfg.bridgeFinish` and per-face `cfg.surfaceFinishes`)
+with continuous document-metre UVs and `0.6` bottom-face AO matching normal
+blocks, trim bridge-deck side overhangs (`shoulderDepth`) into contiguous runs
+(and raise railing shoulder bottoms to `z = 0`) wherever adjacent solid cells at
+`z - 1` (or unexcavated `z = 0` street) cover that edge so decks and blocks stay
+at their saved coordinates without bottom or end Z-fighting, and invalidate
+bridge tracks when adjacent `z - 1` cells change. Verify with
+`game/test/overground.test.mjs`, `game/test/module-build.test.mjs`, and Unity
+`StationRailGeometryTests`.
+
 For ceiling finishes and shared finish relief (`ceil.baffle`/`ceil.baffle-cross`,
 `ceil.metal-strips`/`ceil.metal-strips-cross`, `ceil.triangular-lattice`/`ceil.triangular-lattice-cross`,
 `ceil.metal` with custom colour via `detail/ceil.metal.png`, `metalCeilingColour`,

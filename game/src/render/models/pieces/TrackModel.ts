@@ -10,7 +10,7 @@ import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { BRIDGE_DECK_DEPTH, GROUND_TRACK_MAX_Z, bridgeBarrierTop } from '../../../sim/structures.ts'
 import { bridgeStopperEnd, rotateLocal, thirdRailSide, trackBedStyle, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
-import type { Cell, Module } from '../../../sim/types.ts'
+import { shapeOf, shapeRectangles, type Cell, type Module } from '../../../sim/types.ts'
 import { buildTrackCatenary } from './CatenaryModel.ts'
 import { buildBallastTrackDetails } from './BallastTrackModel.ts'
 import { buildTrackDetails } from './TrackDetails.ts'
@@ -423,6 +423,133 @@ function addBridgePortalCut(
   return true
 }
 
+/**
+ * Normal block underside AO in `chunkMesher.ts` (`0.6`). Track beds and bridge
+ * decks share this underside shading and document-metre UV projection so their
+ * concrete faces match adjacent blocks without a tonal or texture seam.
+ */
+const TRACK_BOTTOM_AO = 0.6
+
+/**
+ * Bake `mesh.position` into the box geometry, project document-space metre UVs
+ * matching `chunkMesher.ts:projectFinishUvs`, and apply `0.6` bottom-face AO so
+ * platform beds and bridge decks match adjacent concrete blocks identically.
+ */
+function applyTrackConcreteSurface(mesh: THREE.Mesh, mod: Extract<Module, { type: 'track' }>): void {
+  const geo = mesh.geometry
+  if (mesh.position.x !== 0 || mesh.position.y !== 0 || mesh.position.z !== 0) {
+    geo.translate(mesh.position.x, mesh.position.y, mesh.position.z)
+    mesh.position.set(0, 0, 0)
+  }
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const nor = geo.attributes.normal as THREE.BufferAttribute
+  const uv = geo.attributes.uv as THREE.BufferAttribute | undefined
+  const col = geo.attributes.color as THREE.BufferAttribute | undefined
+  const rot = ((mod.rot ?? 0) % 4 + 4) % 4
+  const ox = mod.x + 0.5
+  const oy = mod.y + 0.5
+  const oz = mod.z
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i)
+    const [rx, ry] = rotateLocal(rot, lx, ly)
+    const docX = ox + rx
+    const docY = oy + ry
+    const docZ = oz + lz
+    const nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i)
+    const [rnx, rny] = rotateLocal(rot, nx, ny)
+    const anx = Math.abs(rnx), any = Math.abs(rny), anz = Math.abs(nz)
+    const horizontal = anz >= Math.max(anx, any)
+    if (uv) {
+      uv.setXY(i, horizontal || any > anx ? docX : docY, horizontal ? docY : docZ)
+    }
+    if (col) {
+      const ao = nz < -0.5 ? TRACK_BOTTOM_AO : 1
+      col.setXYZ(i, ao, ao, ao)
+    }
+  }
+  if (uv) uv.needsUpdate = true
+  if (col) col.needsUpdate = true
+}
+
+/**
+ * Does a solid cell cover the entire track-facing strip of width `depth` (`<= 0.5 m`)
+ * along world edge `(fx, fy)` (`(±1, 0)` or `(0, ±1)`)? Unshaped solid blocks and
+ * flush half-walls/cuts covering both quarters of that edge return true so a bridge
+ * deck overhang can trim back cleanly without leaving a gap or Z-fighting.
+ */
+function cellCoversOverhangEdge(cell: Cell, fx: number, fy: number, depth: number): boolean {
+  if (cell.fill !== 'solid') return false
+  const shape = shapeOf(cell)
+  if (!shape) return true
+  const rects = shapeRectangles(shape)
+  if (rects.length === 0) return false
+  const d = Math.min(1, Math.max(0.01, depth))
+  const halves: ReadonlyArray<[number, number, number, number]> =
+    fx > 0 ? [[1 - d, 1, 0, 0.5], [1 - d, 1, 0.5, 1]] :
+    fx < 0 ? [[0, d, 0, 0.5], [0, d, 0.5, 1]] :
+    fy > 0 ? [[0, 0.5, 1 - d, 1], [0.5, 1, 1 - d, 1]] :
+             [[0, 0.5, 0, d], [0.5, 1, 0, d]]
+  return halves.every(([x0, x1, y0, y1]) =>
+    rects.some(r => r.x0 <= x0 + 1e-6 && r.x1 >= x1 - 1e-6 && r.y0 <= y0 + 1e-6 && r.y1 >= y1 - 1e-6))
+}
+
+interface BridgeDeckSideCoverage {
+  negOpen: boolean[]
+  posOpen: boolean[]
+  negSolidBelow: boolean[]
+  posSolidBelow: boolean[]
+}
+
+function bridgeSideCoverage(
+  mod: Extract<Module, { type: 'track' }>,
+  d: number,
+  shoulderDepth: number,
+  cells: readonly Cell[] | undefined,
+  modules: readonly Module[] | undefined,
+): BridgeDeckSideCoverage {
+  const w = mod.w
+  const negOpen = new Array<boolean>(w).fill(true)
+  const posOpen = new Array<boolean>(w).fill(true)
+  const negSolidBelow = new Array<boolean>(w).fill(false)
+  const posSolidBelow = new Array<boolean>(w).fill(false)
+  if (!cells || shoulderDepth <= 1e-6) {
+    return { negOpen, posOpen, negSolidBelow, posSolidBelow }
+  }
+  const rot = ((mod.rot ?? 0) % 4 + 4) % 4
+  const zBelow = mod.z - 1
+  const belowMap = new Map<string, Cell>()
+  for (const c of cells) {
+    if (c.fill !== 'solid') continue
+    if (c.z === zBelow) belowMap.set(`${c.x},${c.y}`, c)
+  }
+  const groundBelow = zBelow === GROUND_Z
+  const holeAt = groundBelow ? groundHoleReader(cells, modules ?? []) : null
+  const [negFx, negFy] = rotateLocal(rot, 0, 1)
+  const [posFx, posFy] = rotateLocal(rot, 0, -1)
+  for (let i = 0; i < w; i++) {
+    const [ndx, ndy] = rotateLocal(rot, i, -1)
+    const nwx = mod.x + ndx, nwy = mod.y + ndy
+    const nBelow = belowMap.get(`${nwx},${nwy}`)
+    const nCoversBelow = (nBelow ? cellCoversOverhangEdge(nBelow, negFx, negFy, shoulderDepth) : false)
+      || (groundBelow && !holeAt!(nwx, nwy))
+    if (nCoversBelow) {
+      negOpen[i] = false
+      negSolidBelow[i] = true
+    }
+
+    const [pdx, pdy] = rotateLocal(rot, i, d)
+    const pwx = mod.x + pdx, pwy = mod.y + pdy
+    const pBelow = belowMap.get(`${pwx},${pwy}`)
+    const pCoversBelow = (pBelow ? cellCoversOverhangEdge(pBelow, posFx, posFy, shoulderDepth) : false)
+      || (groundBelow && !holeAt!(pwx, pwy))
+    if (pCoversBelow) {
+      posOpen[i] = false
+      posSolidBelow[i] = true
+    }
+  }
+  return { negOpen, posOpen, negSolidBelow, posSolidBelow }
+}
+
 function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number, cells?: readonly Cell[], modules?: readonly Module[], owned?: THREE.Material[], tunnelFinish?: THREE.Material, barrierCaps?: { neg: NoiseBarrierCaps; pos: NoiseBarrierCaps }): THREE.Group {
   if (preview && !mod.cfg.tunnel && !mod.cfg.bridge) {
     return buildPlatformPreview(mats, mod, cells, thirdRail, vehicleWidth, ceilingZ)
@@ -452,26 +579,57 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   const bedBottom = casing ? casing[2] + .02 : -1
   // Fill the dug lower block completely. The rail datum stays recessed, but
   // its concrete underside meets neighbouring blocks on the integer grid.
-  if (!mod.cfg.bridge) finishSlab(g, surfaceMats, cx, cy, (bedTop + bedBottom) / 2, mod.w, d, bedTop - bedBottom).name = 'track-bed'
+  if (!mod.cfg.bridge) {
+    const bed = finishSlab(g, surfaceMats, cx, cy, (bedTop + bedBottom) / 2, mod.w, d, bedTop - bedBottom)
+    bed.name = 'track-bed'
+    applyTrackConcreteSurface(bed, mod)
+  }
   // Concrete slab track uses a raised centre slab leaving side drainage troughs;
   // ballasted track replaces it with the trapezoidal crushed-stone ballast prism.
-  if (!ballasted) finishSlab(g, mod.cfg.bridge ? concrete : surfaceMats, cx, cy, bedTop + .02, mod.w, Math.max(0.8, d - 0.52), 0.04)
+  if (!ballasted) {
+    const centre = finishSlab(g, mod.cfg.bridge ? concrete : surfaceMats, cx, cy, bedTop + .02, mod.w, Math.max(0.8, d - 0.52), 0.04)
+    applyTrackConcreteSurface(centre, mod)
+  }
   if (mod.cfg.bridge) {
-    // A recessed concrete trough above the unchanged pier seats (§5.4). Edge girders previously shared its outer
-    // face, making the underside flicker as the camera moved.
-    finishSlab(g, deckMat, cx, cy, (bedTop - BRIDGE_DECK_DEPTH) / 2, mod.w, bridgeSpan, BRIDGE_DECK_DEPTH + bedTop).name = 'bridge-deck'
+    // A recessed concrete trough above the unchanged pier seats (§5.4). Trim any
+    // side overhang that would sit inside an adjacent solid block at `z - 1` so
+    // both stay at their exact saved coordinates without bottom or end Z-fighting.
+    const shoulderDepth = (bridgeSpan - d) / 2
+    const coverage = bridgeSideCoverage(mod, d, shoulderDepth, cells, modules)
+    const deckCenterZ = (bedTop - BRIDGE_DECK_DEPTH) / 2
+    const deckHeight = BRIDGE_DECK_DEPTH + bedTop
+    let runStart = 0
+    while (runStart < mod.w) {
+      const keepNeg = coverage.negOpen[runStart]!
+      const keepPos = coverage.posOpen[runStart]!
+      let runEnd = runStart + 1
+      while (runEnd < mod.w && coverage.negOpen[runEnd] === keepNeg && coverage.posOpen[runEnd] === keepPos) {
+        runEnd++
+      }
+      const x0 = runStart - 0.5
+      const x1 = runEnd - 0.5
+      const y0 = -0.5 - (keepNeg ? shoulderDepth : 0)
+      const y1 = d - 0.5 + (keepPos ? shoulderDepth : 0)
+      const deck = finishSlab(g, deckMat, (x0 + x1) / 2, (y0 + y1) / 2, deckCenterZ, x1 - x0, y1 - y0, deckHeight)
+      deck.name = 'bridge-deck'
+      applyTrackConcreteSurface(deck, mod)
+      runStart = runEnd
+    }
     const gantry = trackGantryLayout(mod, thirdRail, vehicleWidth)
     for (const y of hasRailing ? [cy - bridgeSupportOffset, cy + bridgeSupportOffset] : []) {
       const ownPostXs = gantry?.ys.some(postY => Math.abs(postY - y) < 0.12) ? gantry.xs : []
       const soundBarrier = mod.cfg.bridgeRailing === 'sound-barrier' || mod.cfg.bridgeRailing === 'sound-barrier-half'
-      const shoulderDepth = (bridgeSpan - d) / 2
+      const isNeg = y < cy
       const shoulderY = cy + Math.sign(y - cy) * (d / 2 + shoulderDepth / 2)
       const postXs = [
         ...ownPostXs,
         ...neighborPosts.filter(post => Math.abs(post.y - y) < 0.12 - 1e-6).map(post => post.x),
       ]
-      buildBridgeEdgeConcrete(g, deckMat, mod.w, shoulderY, shoulderDepth, soundBarrier ? 0.5 : 0.55, postXs, bedTop)
-      const sideCaps = y < cy ? (barrierCaps?.neg ?? { start: true, end: true }) : (barrierCaps?.pos ?? { start: true, end: true })
+      buildBridgeEdgeConcrete(g, deckMat, mod.w, shoulderY, shoulderDepth, soundBarrier ? 0.5 : 0.55, postXs, bedTop, {
+        solidBelow: isNeg ? coverage.negSolidBelow : coverage.posSolidBelow,
+        decorate: mesh => applyTrackConcreteSurface(mesh, mod),
+      })
+      const sideCaps = isNeg ? (barrierCaps?.neg ?? { start: true, end: true }) : (barrierCaps?.pos ?? { start: true, end: true })
       if (soundBarrier) {
         buildBridgeNoiseBarrier(g, mats, mod.w, y, bridgeBarrierTop(mod.cfg.bridgeRailing), ownPostXs.length > 0, neighborPosts, sideCaps)
       } else {
@@ -479,7 +637,13 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
       }
     }
   }
-  if (!mod.cfg.bridge) for (const side of [-1, 1]) finishSlab(g, surfaceMats, cx, cy + side * (d / 2 - .025), bedTop / 2, mod.w, .05, -bedTop).name = 'track-trench-wall'
+  if (!mod.cfg.bridge) {
+    for (const side of [-1, 1]) {
+      const wall = finishSlab(g, surfaceMats, cx, cy + side * (d / 2 - .025), bedTop / 2, mod.w, .05, -bedTop)
+      wall.name = 'track-trench-wall'
+      applyTrackConcreteSurface(wall, mod)
+    }
+  }
   if (casing) buildRoundTunnel(g, mats, mod, casing, tunnelFinish)
   const hardware = new THREE.Group()
   hardware.scale.set(1,scale,scale); hardware.position.set(0,cy*(1-scale),hardwareLift); g.add(hardware)

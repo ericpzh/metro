@@ -25,6 +25,7 @@ import { StairModel } from '../src/render/models/pieces/StairModel.ts'
 import { TrackModel } from '../src/render/models/pieces/TrackModel.ts'
 import { bridgeBarrierCaps } from '../src/render/models/pieces/TrackGantry.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
+import { retainedModuleIds } from '../src/render/moduleDependencies.ts'
 import { moduleLevels } from '../src/render/scene/systems/SceneSystem.ts'
 
 const pillar = (size = 'slim') => createModule(`pillar-${size}`, 0, 0, 0, 'pillar')
@@ -696,6 +697,99 @@ test('bridge track sound barriers and railings cap open ends and join continuous
       neg: { start: true, end: false },
       pos: { start: true, end: false },
     })
+  } finally {
+    Object.values(mats).forEach(m => m.dispose())
+  }
+})
+
+test('bridge deck trims side overhangs against adjacent solid blocks and matches normal concrete underside finish', () => {
+  const mkMat = () => new THREE.MeshStandardMaterial()
+  const mats = { white: mkMat(), black: mkMat(), steel: mkMat(), darkSteel: mkMat(), glass: mkMat(), psu: mkMat(), trackRailWeb: mkMat() }
+  const line = { id: '5', name: '5号线', colour: '#c70541', stock: 'L', cars: 6, power: 'third-rail', psd: 'half', headway: 180, alightPerTrain: 100 }
+  try {
+    // Reproduce Tanwei (58,9,10): bridge track x=55..58, y=6..8, z=11 with solid blocks at y=5 and y=9 on z=10.
+    const bridge = {
+      id: 'track-10668', type: 'track', x: 55, y: 6, z: 11, w: 4, d: 3, rot: 0,
+      cfg: { line: '5', dir: 'down', power: 'third-rail', bridge: true, bridgeRailing: 'none', catenaryStyle: 'gantry' },
+    }
+    const openBridge = {
+      id: 'track-10674', type: 'track', x: 59, y: 6, z: 11, w: 8, d: 3, rot: 0,
+      cfg: { line: '5', dir: 'down', power: 'third-rail', bridge: true, bridgeRailing: 'sound-barrier-half', catenaryStyle: 'gantry' },
+    }
+    const platform = {
+      id: 'track-3', type: 'track', x: 47, y: 6, z: 11, w: 4, d: 3, rot: 0,
+      cfg: { line: '5', dir: 'down', power: 'third-rail' },
+    }
+    const cells = []
+    for (let x = 55; x <= 58; x++) {
+      cells.push({ x, y: 5, z: 10, fill: 'solid' })
+      cells.push({ x, y: 9, z: 10, fill: 'solid' })
+    }
+    const baseData = { ...emptyStation(), cells, lines: [line], modules: [platform, bridge, openBridge] }
+    const gTrimmed = new TrackModel({ mats, data: baseData, finish: () => mats.white }).build(bridge)
+    const gOpen = new TrackModel({ mats, data: baseData, finish: () => mats.white }).build(openBridge)
+    const gPlat = new TrackModel({ mats, data: baseData, finish: () => mats.white }).build(platform)
+    gTrimmed.updateMatrixWorld(true)
+    gOpen.updateMatrixWorld(true)
+    gPlat.updateMatrixWorld(true)
+
+    const trimmedDeck = gTrimmed.getObjectByName('bridge-deck')
+    const trimmedBox = new THREE.Box3().setFromObject(trimmedDeck)
+    assert.ok(Math.abs(trimmedBox.min.y - 6) < 1e-6 && Math.abs(trimmedBox.max.y - 9) < 1e-6,
+      'bridge deck trims both overhangs flush to [6, 9] so it never overlaps (55..58, 5/9, 10)')
+    assert.ok(Math.abs(trimmedBox.min.z - 10) < 1e-6)
+
+    const openDeck = gOpen.getObjectByName('bridge-deck')
+    const openBox = new THREE.Box3().setFromObject(openDeck)
+    assert.ok(openBox.min.y < 5.9 && openBox.max.y > 9.1,
+      'open bridge without adjacent blocks keeps its full overhang span')
+
+    // Verify both platform bed and bridge deck carry document-space metre UVs and 0.6 bottom AO matching chunkMesher.
+    for (const [label, group, partName] of [['bridge-deck', gTrimmed, 'bridge-deck'], ['platform-bed', gPlat, 'track-bed']]) {
+      const mesh = group.getObjectByName(partName)
+      const pos = mesh.geometry.attributes.position
+      const nor = mesh.geometry.attributes.normal
+      const uv = mesh.geometry.attributes.uv
+      const col = mesh.geometry.attributes.color
+      let bottomVerts = 0, nonBottomVerts = 0
+      const worldPt = new THREE.Vector3()
+      for (let i = 0; i < pos.count; i++) {
+        worldPt.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
+        if (nor.getZ(i) < -0.5) {
+          bottomVerts++
+          assert.ok(Math.abs(col.getX(i) - 0.6) < 1e-5, `${label} bottom face AO must match normal block 0.6`)
+          assert.ok(Math.abs(uv.getX(i) - worldPt.x) < 1e-4 && Math.abs(uv.getY(i) - worldPt.y) < 1e-4,
+            `${label} bottom UV must project in document metres`)
+        } else {
+          nonBottomVerts++
+          assert.ok(Math.abs(col.getX(i) - 1) < 1e-5, `${label} non-bottom face AO stays 1.0`)
+        }
+      }
+      assert.ok(bottomVerts > 0 && nonBottomVerts > 0)
+    }
+
+    // Partial side blocks (only first 2 cells blocked on +y) split into 2 clean deck boxes across all 4 rotations.
+    for (const rot of [0, 1, 2, 3]) {
+      const rotBridge = { ...bridge, id: `rot-${rot}`, x: 20, y: 20, w: 6, rot }
+      const partialCells = [0, 1].map(i => {
+        const [dx, dy] = rotateLocal(rot, i, 3)
+        return { x: 20 + dx, y: 20 + dy, z: 10, fill: 'solid' }
+      })
+      const gPart = new TrackModel({ mats, data: { ...baseData, cells: partialCells, modules: [rotBridge] }, finish: () => mats.white }).build(rotBridge)
+      gPart.updateMatrixWorld(true)
+      const deckMeshes = gPart.children.filter(c => c.name === 'bridge-deck')
+      assert.equal(deckMeshes.length, 2, `rot=${rot}: partial adjacent blocks split deck into trimmed and open runs`)
+      gPart.traverse(o => { if (o.isMesh) o.geometry.dispose() })
+    }
+
+    // Adding a solid block beside an open bridge at z - 1 invalidates retainedModuleIds for that bridge.
+    const before = { ...baseData, cells: [] }
+    const after = { ...baseData, cells: [{ x: 59, y: 9, z: 10, fill: 'solid' }] }
+    const retained = retainedModuleIds(before, after)
+    assert.equal(retained.has(openBridge.id), false, 'adding a block beside a bridge at z - 1 rebuilds the bridge')
+    assert.equal(retained.has(platform.id), true, 'unrelated platform tracks stay retained')
+
+    for (const g of [gTrimmed, gOpen, gPlat]) g.traverse(o => { if (o.isMesh) o.geometry.dispose() })
   } finally {
     Object.values(mats).forEach(m => m.dispose())
   }

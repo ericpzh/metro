@@ -108,7 +108,14 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   rail geometry in `StationRailMeshes.RailMeshBin`
   (`Box` via 24-vertex `OrientedBox`, `Tube`, `RibbedInsulator`) must keep
   positive outward signed volume so track-bed walls never backface-cull or
-  Z-fight lower storey caps (`StationRailGeometryTests`). Keep procedural and
+  Z-fight lower storey caps (`StationRailGeometryTests`), with
+  `RailMeshBin.ApplyConcreteFinishAttributes` projecting continuous
+  document-metre UVs and `0.6f` bottom-face AO onto `floor.concrete` `track-bed`
+  and `track-deck` parts (honouring `cfg.bridgeFinish` and per-face
+  `cfg.surfaceFinishes` in `StationModuleGroups.StageTrackRunItem`) and
+  `RailBridgeOptions` trimming deck side overhangs and raising railing shoulder
+  bottoms against adjacent `z - 1` solid blocks (`RailBridgeOptionsFor` +
+  `StageLocalDelta`). Keep procedural and
   exported ceiling-mounted fixtures inset by `StationCeilingMounts.CeilingMountClearance`
   (`3 mm`) below `mount.Underside` (`StationModuleGroups`, `StationSignView`,
   `BoothModuleViews`, `StationStructureModuleViews`), keep `StationStainless.hlsl`'s

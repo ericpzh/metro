@@ -194,15 +194,17 @@ namespace Metro.Tests {
                 var renderers = view.GetComponentsInChildren<MeshRenderer>(true)
                     .Where(renderer => renderer.enabled).ToArray();
                 Assert.GreaterOrEqual(renderers.Length, 4, "bed, rail, hardware and power are separate parts");
+                var bedRenderer = renderers.First(renderer => renderer.name == "track-bed");
+                var railRenderer = renderers.First(renderer => renderer.name == "track-rail");
                 var materials = renderers.Select(renderer => renderer.sharedMaterial.name).Distinct().ToArray();
-                CollectionAssert.Contains(materials, "track bed");
                 CollectionAssert.Contains(materials, "track rail");
                 CollectionAssert.Contains(materials, "track hardware");
                 CollectionAssert.Contains(materials, "track power");
-                var bed = renderers.First(renderer => renderer.sharedMaterial.name == "track bed").sharedMaterial;
-                var rail = renderers.First(renderer => renderer.sharedMaterial.name == "track rail").sharedMaterial;
+                var bed = bedRenderer.sharedMaterial;
+                var rail = railRenderer.sharedMaterial;
                 Assert.AreEqual(StationFinishLibrary.StationShaderName, bed.shader.name);
-                Assert.AreEqual(Vector4.zero, bed.GetVector("_FixtureReflection"));
+                Assert.IsNotNull(bed.GetTexture("_BaseMap"), "track bed uses the textured floor.concrete finish like normal blocks");
+                Assert.AreEqual(6f, bed.GetVector("_FinishRelief").x, 1e-4f, "track bed carries the concrete finish relief profile");
                 Assert.AreEqual(4f, rail.GetVector("_FixtureReflection").z, "the rail crowns and sides can reflect fixtures");
                 Assert.IsTrue(street.TrackNotes.Any(note => note.StartsWith("track ", StringComparison.Ordinal) &&
                     note.Contains("third-rail side=-1")),
@@ -748,6 +750,211 @@ namespace Metro.Tests {
                     UnityEngine.Object.DestroyImmediate(texA);
                     UnityEngine.Object.DestroyImmediate(texB);
                     UnityEngine.Object.DestroyImmediate(texHover);
+                }
+            } finally {
+                UnityEngine.Object.DestroyImmediate(camGo);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void TanweiBridgeDecksTrimAgainstAdjacentBlocksAndMatchConcreteFinish() {
+            var tanweiPath = System.IO.Path.Combine(Application.dataPath, "StationDesigner/Demos/tanwei.metro.json");
+            var read = StationDocumentReader.ReadFile(tanweiPath);
+            Assert.IsNotNull(read?.Document);
+
+            var root = new GameObject("tanwei-bridge-trim-root");
+            var shader = StationFinishLibrary.FindShader() ?? FindShader();
+            using var world = new StationWorldView(root.transform, "TanweiBridgeTrim", new IStationViewRenderer[] {
+                new StationStreetModuleRenderer(),
+            }, new StationViewAssets {
+                Shader = shader,
+                Catalogue = Catalogue(),
+                TrainCatalogue = Trains(),
+            });
+            try {
+                world.Build(read.Document, read.Index);
+                world.Activate();
+
+                StationBox PartDocBounds(string trackId, string partName, out MeshFilter filter, out MeshRenderer renderer) {
+                    Assert.IsTrue(world.TryGetModule(trackId, out var rec) && rec.View != null, trackId + " must exist");
+                    filter = rec.View.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(f => f.name == partName);
+                    Assert.IsNotNull(filter?.sharedMesh, trackId + " must have " + partName);
+                    renderer = filter.GetComponent<MeshRenderer>();
+                    Assert.IsNotNull(renderer?.sharedMaterial, trackId + " " + partName + " must have a material");
+                    var min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+                    var max = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+                    var l2w = filter.transform.localToWorldMatrix;
+                    foreach (var v in filter.sharedMesh.vertices) {
+                        var doc = StationCoordinates.WorldToDocument(l2w.MultiplyPoint3x4(v));
+                        min = Vector3.Min(min, doc);
+                        max = Vector3.Max(max, doc);
+                    }
+                    return new StationBox(min.x, min.y, min.z, max.x, max.y, max.z);
+                }
+
+                // Tanwei (58,9,10): track-9681 (x=51..54) and track-10668 (x=55..58) are flanked by
+                // solid blocks at y=5 and y=9 on z=10, so their decks trim flush to y in [6, 9].
+                foreach (var id in new[] { "track-9681", "track-10668" }) {
+                    var deckBounds = PartDocBounds(id, "track-deck", out var mf, out var mr);
+                    Assert.AreEqual(6.0, deckBounds.Y0, 1e-4, id + " deck must trim flush to y=6 against solid y=5 blocks");
+                    Assert.AreEqual(9.0, deckBounds.Y1, 1e-4, id + " deck must trim flush to y=9 against solid y=9 blocks");
+                    Assert.AreEqual(10.0, deckBounds.Z0, 1e-4, id + " deck underside stays at z=10");
+                    Assert.IsNotNull(mr.sharedMaterial.GetTexture("_BaseMap"), id + " deck uses floor.concrete texture");
+                    Assert.AreEqual(6f, mr.sharedMaterial.GetVector("_FinishRelief").x, 1e-4f, id + " deck uses concrete relief");
+
+                    // Verify document-metre UVs and 0.6f bottom AO matching normal concrete blocks.
+                    var verts = mf.sharedMesh.vertices;
+                    var norms = mf.sharedMesh.normals;
+                    var uvs = mf.sharedMesh.uv;
+                    var cols = mf.sharedMesh.colors;
+                    Assert.AreEqual(verts.Length, uvs.Length, id + " deck must carry UVs");
+                    Assert.AreEqual(verts.Length, cols.Length, id + " deck must carry AO vertex colours");
+                    int bottomCount = 0;
+                    var l2w = mf.transform.localToWorldMatrix;
+                    for (int i = 0; i < verts.Length; i++) {
+                        var docP = StationCoordinates.WorldToDocument(l2w.MultiplyPoint3x4(verts[i]));
+                        var worldN = l2w.MultiplyVector(norms[i]);
+                        var docN = new Vector3(worldN.x, worldN.z, worldN.y);
+                        if (docN.z < -0.5f) {
+                            bottomCount++;
+                            Assert.AreEqual(0.6f, cols[i].r, 1e-4f, id + " deck bottom AO must match normal block 0.6");
+                            Assert.AreEqual(docP.x, uvs[i].x, 1e-3f, id + " deck bottom U must project in document metres");
+                            Assert.AreEqual(docP.y, uvs[i].y, 1e-3f, id + " deck bottom V must project in document metres");
+                        } else {
+                            Assert.AreEqual(1f, cols[i].r, 1e-4f, id + " deck non-bottom AO stays 1.0");
+                        }
+                    }
+                    Assert.Greater(bottomCount, 0);
+                }
+
+                // Adjacent open viaduct track-10674 (x=59..90) has no side blocks and keeps its full overhang.
+                var openBounds = PartDocBounds("track-10674", "track-deck", out _, out var openMr);
+                Assert.Less(openBounds.Y0, 5.9, "open bridge track-10674 keeps negative overhang");
+                Assert.Greater(openBounds.Y1, 9.1, "open bridge track-10674 keeps positive overhang");
+                Assert.IsNotNull(openMr.sharedMaterial.GetTexture("_BaseMap"), "open bridge deck uses floor.concrete texture");
+
+                // Platform track-3 uses the same concrete finish, UVs, and 0.6f bottom AO.
+                PartDocBounds("track-3", "track-bed", out var platMf, out var platMr);
+                Assert.IsNotNull(platMr.sharedMaterial.GetTexture("_BaseMap"), "platform track-bed uses floor.concrete texture");
+                Assert.AreEqual(6f, platMr.sharedMaterial.GetVector("_FinishRelief").x, 1e-4f);
+                Assert.AreEqual(platMf.sharedMesh.vertexCount, platMf.sharedMesh.uv.Length);
+                Assert.IsTrue(platMf.sharedMesh.colors.Any(c => Mathf.Abs(c.r - 0.6f) < 1e-4f),
+                    "platform track-bed bottom face carries 0.6f AO matching normal concrete blocks");
+
+                // Verify live cell edit adding a solid block at (59,9,10) rebuilds track-10674 to trim at x=59.
+                var patch = new StationCellPatch();
+                patch.Add(StationCellWrite.Set(new StationCellKey(59, 9, 10), false));
+                var next = StationLocalEdit.TryApplyCells(read, patch, "bridge-trim-test", out var code);
+                Assert.IsNotNull(next, "cell edit failed: " + code);
+                var stage = world.StageLocalWorld(next.Document, next.Index, next.LocalDelta);
+                Assert.IsNotNull(stage, "cell edit beside bridge must stage cleanly on local delta path");
+                world.CommitLocalWorld(stage);
+                PartDocBounds("track-10674", "track-deck", out var afterMf, out _);
+                var l2wAfter = afterMf.transform.localToWorldMatrix;
+                foreach (var v in afterMf.sharedMesh.vertices) {
+                    var doc = StationCoordinates.WorldToDocument(l2wAfter.MultiplyPoint3x4(v));
+                    if (doc.x < 59.99f && doc.z < 10.99f) {
+                        Assert.LessOrEqual(doc.y, 9.001f,
+                            "adding block at (59,9,10) must trim track-10674 +y deck overhang at x=59");
+                    }
+                }
+            } finally {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void GpuTanwei58_9_10UndersideHasNoConflictAndMatchesConcrete() {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var tanweiPath = System.IO.Path.Combine(Application.dataPath, "StationDesigner/Demos/tanwei.metro.json");
+            var read = StationDocumentReader.ReadFile(tanweiPath);
+            Assert.IsNotNull(read?.Document);
+
+            var root = new GameObject("tanwei-58-9-10-root");
+            var camGo = new GameObject("tanwei-58-9-10-cam", typeof(Camera));
+            var repoDir = System.IO.Directory.GetParent(Application.dataPath)?.Parent?.FullName ?? Application.dataPath;
+            var outDir = System.IO.Path.Combine(repoDir, ".preview", "unity", "tanwei-58-9-10-review");
+            System.IO.Directory.CreateDirectory(outDir);
+            try {
+                var cam = camGo.GetComponent<Camera>();
+                cam.fieldOfView = 45f;
+                cam.nearClipPlane = 0.1f;
+                cam.farClipPlane = 600f;
+                StationRenderRig.Apply(cam);
+
+                var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+                var trainCatalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+                var shader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit");
+                using var world = new StationWorldView(root.transform, "Tanwei58_9_10Review", new IStationViewRenderer[] {
+                    new StationCellRenderer(),
+                    new StationStreetModuleRenderer(),
+                    new StationStructureModuleRenderer(),
+                    new StationEquipmentModuleRenderer(),
+                    new StationDisplayModuleRenderer(),
+                    new StationSurfaceModuleRenderer(),
+                    new OpeningModuleRenderer(),
+                    new VerticalModuleRenderer(),
+                    new StationSignRenderer(),
+                    new OutdoorModuleRenderer(),
+                }, new StationViewAssets {
+                    Shader = shader,
+                    Catalogue = catalogue,
+                    TrainCatalogue = trainCatalogue,
+                });
+                world.Build(read.Document, read.Index);
+                world.Activate();
+
+                using var registry = new StationVisibilityRegistry();
+                registry.State.ActiveLevel = 10;
+                registry.State.LevelBase = read.Document.LevelBase;
+                registry.State.StoreyHeight = read.Document.StoreyHeight;
+                registry.State.ShowLevels = true;
+                registry.State.HideUi = true;
+                StationViewFeature.RegisterWorld(registry, world);
+                registry.Apply();
+
+                using var sky = new StationSkySystem();
+                sky.Update(cam, true, force: true);
+
+                Texture2D RenderPose(string name, Vector3 docPos, Vector3 docTarget) {
+                    cam.transform.position = StationCoordinates.Point(docPos);
+                    cam.transform.LookAt(StationCoordinates.Point(docTarget));
+                    var rt = new RenderTexture(1024, 600, 24, RenderTextureFormat.ARGB32);
+                    cam.targetTexture = rt;
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    var tex = new Texture2D(1024, 600, TextureFormat.RGB24, false);
+                    tex.ReadPixels(new Rect(0, 0, 1024, 600), 0, 0);
+                    tex.Apply();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(outDir, name + ".png"), tex.EncodeToPNG());
+                    RenderTexture.active = null;
+                    cam.targetTexture = null;
+                    UnityEngine.Object.DestroyImmediate(rt);
+                    return tex;
+                }
+
+                // Look upward from below and slightly east/north of (58,9,10) matching the user's angle:
+                // shows the vertical formwork wall of (51..58,9,10..11) on the right, the underside seam
+                // between track-10668 / track-9681 and blocks (51..58, 9, 10) / (51..58, 5, 10), and blue glass on the left.
+                var texA = RenderPose("tanwei_58_9_10_a", new Vector3(62.8f, 11.6f, 7.8f), new Vector3(55.5f, 7.5f, 10.3f));
+                var texB = RenderPose("tanwei_58_9_10_b", new Vector3(62.81f, 11.61f, 7.81f), new Vector3(55.5f, 7.5f, 10.3f));
+                try {
+                    // Sample strictly inside the concrete underside band spanning (55..59, 6..10, 10)
+                    // (excluding distant glass/sky silhouette edges): two micro-jittered poses must
+                    // have zero Z-fighting churn.
+                    var pxA = texA.GetPixels(220, 290, 340, 120);
+                    var pxB = texB.GetPixels(220, 290, 340, 120);
+                    int largeDiffs = 0;
+                    for (int i = 0; i < pxA.Length; i++) {
+                        float diff = Mathf.Abs(pxA[i].r - pxB[i].r) + Mathf.Abs(pxA[i].g - pxB[i].g) + Mathf.Abs(pxA[i].b - pxB[i].b);
+                        if (diff > 0.12f) largeDiffs++;
+                    }
+                    float churnRatio = largeDiffs / (float)pxA.Length;
+                    Assert.Less(churnRatio, 0.01f, "underside near Tanwei (58,9,10) must not Z-fight across camera jitter");
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(texA);
+                    UnityEngine.Object.DestroyImmediate(texB);
                 }
             } finally {
                 UnityEngine.Object.DestroyImmediate(camGo);

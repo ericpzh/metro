@@ -34,6 +34,14 @@ namespace Metro.View {
         public bool CapNegEnd = true;
         public bool CapPosStart = true;
         public bool CapPosEnd = true;
+        /// <summary>Per-cell `i` flag: negative (`-y`) deck overhang wing stays open (no adjacent solid block at `z - 1`). Null = all open.</summary>
+        public bool[] NegDeckOpen;
+        /// <summary>Per-cell `i` flag: positive (`+y`) deck overhang wing stays open (no adjacent solid block at `z - 1`). Null = all open.</summary>
+        public bool[] PosDeckOpen;
+        /// <summary>Per-cell `i` flag: negative (`-y`) adjacent cell at `z - 1` is solid, so raise the railing shoulder bottom to `z = 0`.</summary>
+        public bool[] NegShoulderSolidBelow;
+        /// <summary>Per-cell `i` flag: positive (`+y`) adjacent cell at `z - 1` is solid, so raise the railing shoulder bottom to `z = 0`.</summary>
+        public bool[] PosShoulderSolidBelow;
 
         public bool SoundBarrier => string.Equals(Railing, "sound-barrier", StringComparison.Ordinal) ||
                                     string.Equals(Railing, "sound-barrier-half", StringComparison.Ordinal);
@@ -363,6 +371,47 @@ namespace Metro.View {
                 StationMeshLodIndices.ApplySharedPrefix(mesh, ordered, reduced, simplified);
             }
             return mesh;
+        }
+
+        /// <summary>
+        /// Normal block underside AO in `StationCellMesher` (`0.6f`). Concrete track beds
+        /// and bridge decks share this underside shading and document-metre UV projection
+        /// so their `floor.concrete` faces match adjacent blocks without a tonal or texture seam.
+        /// </summary>
+        public const float ConcreteBottomAo = 0.6f;
+
+        /// <summary>
+        /// Project continuous document-space metre UVs (`StationCellMesher.ProjectFinishUvs`)
+        /// and `0.6f` bottom-face AO onto a generated concrete track mesh (`track-bed` / `track-deck`).
+        /// </summary>
+        public static void ApplyConcreteFinishAttributes(Mesh mesh, Matrix4x4 trackToDocWorld, float bottomAo = ConcreteBottomAo) {
+            if (mesh == null) return;
+            var vertices = mesh.vertices;
+            if (vertices == null || vertices.Length == 0) return;
+            var normals = mesh.normals;
+            if (normals == null || normals.Length != vertices.Length) {
+                mesh.RecalculateNormals();
+                normals = mesh.normals;
+            }
+            var uvs = new Vector2[vertices.Length];
+            var colors = new Color[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++) {
+                var worldPos = trackToDocWorld.MultiplyPoint3x4(vertices[i]);
+                var docPos = StationCoordinates.WorldToDocument(worldPos);
+                var worldN = trackToDocWorld.MultiplyVector(normals[i]);
+                var docN = new Vector3(worldN.x, worldN.z, worldN.y);
+                float nx = Mathf.Abs(docN.x);
+                float ny = Mathf.Abs(docN.y);
+                float nz = Mathf.Abs(docN.z);
+                bool horizontal = nz >= Mathf.Max(nx, ny);
+                uvs[i] = new Vector2(
+                    horizontal || ny > nx ? docPos.x : docPos.y,
+                    horizontal ? docPos.y : docPos.z);
+                float ao = docN.z < -0.5f ? bottomAo : 1f;
+                colors[i] = new Color(ao, ao, ao, 1f);
+            }
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(colors);
         }
 
         List<int> StructuralIndices() {
@@ -812,9 +861,34 @@ namespace Metro.View {
             BridgeSpan = span;
             float shoulderDepth = (span - d) * .5f;
             bool sound = options.SoundBarrier;
-            // The deck slab first: the shoulders and barriers stand on it.
-            Box(Deck, V(cx, cy, (BedTop - RailBridgeOptions.DeckDepth) * .5f),
-                S(w, span, RailBridgeOptions.DeckDepth + BedTop));
+            // The deck slab first: trim any side overhang that would sit inside an adjacent
+            // solid block at `z - 1` so both stay at their exact saved coordinates without
+            // bottom or end-face Z-fighting.
+            float deckCenterZ = (BedTop - RailBridgeOptions.DeckDepth) * .5f;
+            float deckHeight = RailBridgeOptions.DeckDepth + BedTop;
+            if (shoulderDepth <= 1e-6f || (options.NegDeckOpen == null && options.PosDeckOpen == null)) {
+                Box(Deck, V(cx, cy, deckCenterZ), S(w, span, deckHeight));
+            } else {
+                int cellCount = Mathf.Max(1, Mathf.RoundToInt(w));
+                int runStart = 0;
+                while (runStart < cellCount) {
+                    bool keepNeg = options.NegDeckOpen == null || runStart >= options.NegDeckOpen.Length || options.NegDeckOpen[runStart];
+                    bool keepPos = options.PosDeckOpen == null || runStart >= options.PosDeckOpen.Length || options.PosDeckOpen[runStart];
+                    int runEnd = runStart + 1;
+                    while (runEnd < cellCount) {
+                        bool nextNeg = options.NegDeckOpen == null || runEnd >= options.NegDeckOpen.Length || options.NegDeckOpen[runEnd];
+                        bool nextPos = options.PosDeckOpen == null || runEnd >= options.PosDeckOpen.Length || options.PosDeckOpen[runEnd];
+                        if (nextNeg != keepNeg || nextPos != keepPos) break;
+                        runEnd++;
+                    }
+                    float x0 = runStart - .5f;
+                    float x1 = runEnd == cellCount ? w - .5f : runEnd - .5f;
+                    float y0 = -.5f - (keepNeg ? shoulderDepth : 0f);
+                    float y1 = (d - .5f) + (keepPos ? shoulderDepth : 0f);
+                    Box(Deck, V((x0 + x1) * .5f, (y0 + y1) * .5f, deckCenterZ), S(x1 - x0, y1 - y0, deckHeight));
+                    runStart = runEnd;
+                }
+            }
             // The shoulder rises to the barrier's own footing: 0.5 m under a noise barrier,
             // 0.55 m under a railing (`buildTrack`).
             float shoulderTop = sound ? .5f : .55f;
@@ -825,7 +899,8 @@ namespace Metro.View {
                 var postXs = new List<float>(ownPostXs);
                 AppendNeighborPostXs(postXs, y);
                 postXs.Sort();
-                AppendBridgeShoulder(w, shoulderY, shoulderDepth, shoulderTop, postXs);
+                var solidBelow = side < 0 ? options.NegShoulderSolidBelow : options.PosShoulderSolidBelow;
+                AppendBridgeShoulder(w, shoulderY, shoulderDepth, shoulderTop, postXs, solidBelow);
                 bool capStart = side < 0 ? options.CapNegStart : options.CapPosStart;
                 bool capEnd = side < 0 ? options.CapNegEnd : options.CapPosEnd;
                 if (sound) BuildBridgeNoiseBarrier(w, y, options.BarrierTop, ownPostXs.Count > 0, capStart, capEnd);
@@ -838,7 +913,7 @@ namespace Metro.View {
         }
 
         /// <summary>`buildBridgeEdgeConcrete`: the shoulder step, split around every upright.</summary>
-        void AppendBridgeShoulder(float w, float y, float depth, float top, List<float> postXs) {
+        void AppendBridgeShoulder(float w, float y, float depth, float top, List<float> postXs, bool[] solidBelow = null) {
             const float halfPost = .06f;
             float end = w - .5f;
             float start = -.5f;
@@ -848,9 +923,35 @@ namespace Metro.View {
                 start = Math.Min(end, Math.Max(start, x + halfPost));
             }
             Section(start, end);
+            void Emit(float lo, float hi, float loZ) {
+                if (hi <= lo || top <= loZ) return;
+                Box(Deck, V((lo + hi) * .5f, y, (top + loZ) * .5f), S(hi - lo, depth, top - loZ));
+            }
             void Section(float lo, float hi) {
                 if (hi <= lo) return;
-                Box(Deck, V((lo + hi) * .5f, y, (top + BedTop) * .5f), S(hi - lo, depth, top - BedTop));
+                if (solidBelow == null || solidBelow.Length == 0) {
+                    Emit(lo, hi, BedTop);
+                    return;
+                }
+                int cellCount = Mathf.Max(1, Mathf.RoundToInt(w));
+                int firstCell = Mathf.Max(0, Mathf.FloorToInt(lo + .5f));
+                int lastCell = Mathf.Min(cellCount - 1, Mathf.CeilToInt(hi + .5f) - 1);
+                float segStart = lo;
+                float segLoZ = float.NaN;
+                for (int i = firstCell; i <= lastCell; i++) {
+                    float cStart = Mathf.Max(lo, i - .5f);
+                    float cEnd = Mathf.Min(hi, i == cellCount - 1 ? end : i + .5f);
+                    if (cEnd <= cStart + 1e-6f) continue;
+                    float cellLoZ = i < solidBelow.Length && solidBelow[i] ? Mathf.Max(BedTop, 0f) : BedTop;
+                    if (!float.IsNaN(segLoZ) && Mathf.Abs(cellLoZ - segLoZ) > 1e-6f) {
+                        Emit(segStart, cStart, segLoZ);
+                        segStart = cStart;
+                    } else if (float.IsNaN(segLoZ)) {
+                        segStart = cStart;
+                    }
+                    segLoZ = cellLoZ;
+                }
+                if (!float.IsNaN(segLoZ)) Emit(segStart, hi, segLoZ);
             }
         }
 

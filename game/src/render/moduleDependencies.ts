@@ -174,10 +174,16 @@ function dependsOnCells(mod: Module, cells: readonly Cell[]): boolean {
   if (!cells.length) return false
   if (isOutdoorSurface(mod)) return changedInBox(cells,mod.x,mod.x,mod.y,mod.y,cell=>cell.z===mod.z)
   if (mod.type === 'track') {
+    const box = moduleEnvelope(mod)
+    if (mod.cfg.bridge) {
+      if (!box || changedInBox(cells, box.x0 - 1, box.x1 + 1, box.y0 - 1, box.y1 + 1,
+        cell => cell.z === mod.z - 1)) {
+        return true
+      }
+    }
     if (mod.cfg.power !== 'catenary' || trackCatenaryStyle(mod) === 'none') return false
-    const box=moduleEnvelope(mod)
-    return !box || changedInBox(cells,box.x0,box.x1,box.y0,box.y1,cell=>
-      cell.z > mod.z + 1 && cell.z <= mod.z + trackHeadroom(mod) + 1 && trackCellAt(mod,cell.x,cell.y,mod.z))
+    return !box || changedInBox(cells, box.x0, box.x1, box.y0, box.y1, cell =>
+      cell.z > mod.z + 1 && cell.z <= mod.z + trackHeadroom(mod) + 1 && trackCellAt(mod, cell.x, cell.y, mod.z))
   }
   if (CELL_INDEPENDENT.has(mod.type)) return false
   if (mod.type === 'shop') return changedInBox(cells,mod.x-1,mod.x+mod.w,mod.y-1,mod.y+mod.h)

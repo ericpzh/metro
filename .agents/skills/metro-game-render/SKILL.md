@@ -129,7 +129,14 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   0 m `outdoorSurfaceLift`, `SlabThicknessArt` icon) option;
   tactile paving supports 3 colours — default grey-green `#505b4b`, yellow `#e5b822`,
   and matte concrete grey `#b6babd` — via `cfg.colour` and a `Tab`-cycled swatch tile;
-  tracks support ballasted `有砟` vs concrete `无砟` beds via `BallastTrackModel.ts`;
+  tracks support ballasted `有砟` vs concrete `无砟` beds via `BallastTrackModel.ts`,
+  while `TrackModel.ts` (`applyTrackConcreteSurface`, `bridgeSideCoverage`),
+  `BridgeEdgeConcrete.ts`, and `moduleDependencies.ts` (`dependsOnCells`) project
+  document-metre UVs and `0.6` bottom-face AO matching `chunkMesher.ts` onto
+  track concrete (`track-bed`, `bridge-deck`, `bridge-edge-concrete`,
+  `track-trench-wall`, centre slab), trim bridge-deck side overhangs against
+  adjacent solid `z - 1` blocks (raising railing shoulder bottoms to `z = 0`),
+  and rebuild affected bridge tracks on adjacent `z - 1` cell edits;
   `RoadModel.ts` + `RoadSurfaceTextures.ts` + `RoadArrowMarking.ts` render `sim/roadDetails.ts`
   plans with 7 shared procedural textures (`RoadMaterialKit`, WeakMap-cached per
   `ModelMaterials` so per-road disposal never frees shared maps), opaque wheel-track wear,

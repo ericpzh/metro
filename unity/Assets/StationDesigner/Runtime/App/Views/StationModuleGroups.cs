@@ -3823,18 +3823,42 @@ namespace Metro.App.Views {
                 for (int i = 0; i < allTracks.Count; i++) {
                     var tr = allTracks[i];
                     if (tr == null || customRemovedIds.Contains(tr.Id) || customDirtyIds.Contains(tr.Id)) continue;
-                    if (!cache.CatenaryTrackIds.Contains(tr.Id) &&
-                        !string.Equals(StationRailGeometry.PowerOf(context.NextDocument, tr.Facts), "catenary", StringComparison.Ordinal)) {
-                        continue;
-                    }
-                    var cells = StationFootprints.TrackCells(tr);
-                    for (int c = 0; c < cells.Length; c++) {
-                        long col = StationLocalDeltaContext.PackColumn((int)Math.Round(cells[c].X), (int)Math.Round(cells[c].Y));
-                        if (context.TouchedColumns.Contains(col)) {
-                            customDirtyIds.Add(tr.Id);
-                            customHandledIds.Add(tr.Id);
-                            break;
+                    bool isBridge = tr.Config.Bool("bridge");
+                    bool isCatenary = cache.CatenaryTrackIds.Contains(tr.Id) ||
+                        string.Equals(StationRailGeometry.PowerOf(context.NextDocument, tr.Facts), "catenary", StringComparison.Ordinal);
+                    if (!isBridge && !isCatenary) continue;
+                    bool touched = false;
+                    if (isCatenary) {
+                        var cells = StationFootprints.TrackCells(tr);
+                        for (int c = 0; c < cells.Length; c++) {
+                            long col = StationLocalDeltaContext.PackColumn((int)Math.Round(cells[c].X), (int)Math.Round(cells[c].Y));
+                            if (context.TouchedColumns.Contains(col)) {
+                                touched = true;
+                                break;
+                            }
                         }
+                    }
+                    if (!touched && isBridge) {
+                        int tw = Math.Max(1, tr.Width);
+                        int td = Math.Max(1, tr.Depth);
+                        for (int ti = 0; ti < tw && !touched; ti++) {
+                            RotateLocal(tr.Rotation, ti, -1, out var ndx, out var ndy);
+                            if (context.TouchedColumns.Contains(StationLocalDeltaContext.PackColumn(
+                                    tr.X + (int)Math.Round(ndx), tr.Y + (int)Math.Round(ndy)))) {
+                                touched = true;
+                                break;
+                            }
+                            RotateLocal(tr.Rotation, ti, td, out var pdx, out var pdy);
+                            if (context.TouchedColumns.Contains(StationLocalDeltaContext.PackColumn(
+                                    tr.X + (int)Math.Round(pdx), tr.Y + (int)Math.Round(pdy)))) {
+                                touched = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (touched) {
+                        customDirtyIds.Add(tr.Id);
+                        customHandledIds.Add(tr.Id);
                     }
                 }
             }
@@ -4671,7 +4695,39 @@ namespace Metro.App.Views {
         /// overhead run, because that is the only case the source asks for it
         /// (`neighboringGantryPosts` reads the gantry a bridge's own barrier must clear).
         /// </summary>
-        static RailBridgeOptions RailBridgeOptionsFor(StationDocument document, ModuleFacts module,
+        static bool CellCoversBridgeOverhangEdge(StationCellRecord cell, int fx, int fy, float depth) {
+            if (cell == null || !cell.IsSolid) return false;
+            var shape = StationCellRules.ShapeOf(cell.Tags);
+            if (shape.IsFull) return true;
+            if (shape.Kind == StationShapeKind.Triangle) return false;
+            var mask = StationCellRules.WallCutMask(cell.Tags);
+            var rects = StationCellRules.CutRectangles(mask);
+            if (rects.Count == 0) return false;
+            double d = Math.Min(1d, Math.Max(0.01d, depth));
+            double ax0, ax1, ay0, ay1, bx0, bx1, by0, by1;
+            if (fx > 0) {
+                ax0 = 1d - d; ax1 = 1d; ay0 = 0d; ay1 = 0.5d;
+                bx0 = 1d - d; bx1 = 1d; by0 = 0.5d; by1 = 1d;
+            } else if (fx < 0) {
+                ax0 = 0d; ax1 = d; ay0 = 0d; ay1 = 0.5d;
+                bx0 = 0d; bx1 = d; by0 = 0.5d; by1 = 1d;
+            } else if (fy > 0) {
+                ax0 = 0d; ax1 = 0.5d; ay0 = 1d - d; ay1 = 1d;
+                bx0 = 0.5d; bx1 = 1d; by0 = 1d - d; by1 = 1d;
+            } else {
+                ax0 = 0d; ax1 = 0.5d; ay0 = 0d; ay1 = d;
+                bx0 = 0.5d; bx1 = 1d; by0 = 0d; by1 = d;
+            }
+            bool coverA = false, coverB = false;
+            for (int r = 0; r < rects.Count; r++) {
+                var rect = rects[r];
+                if (rect.X0 <= ax0 + 1e-6 && rect.X1 >= ax1 - 1e-6 && rect.Y0 <= ay0 + 1e-6 && rect.Y1 >= ay1 - 1e-6) coverA = true;
+                if (rect.X0 <= bx0 + 1e-6 && rect.X1 >= bx1 - 1e-6 && rect.Y0 <= by0 + 1e-6 && rect.Y1 >= by1 - 1e-6) coverB = true;
+            }
+            return coverA && coverB;
+        }
+
+        static RailBridgeOptions RailBridgeOptionsFor(StationDocument document, StationIndex index, ModuleFacts module,
             ModuleFacts[] station, bool catenary, int thirdRail) {
             if (!module.Config.Bool("bridge")) return null;
             var options = new RailBridgeOptions {
@@ -4685,6 +4741,62 @@ namespace Metro.App.Views {
                 if (catenary) options.NeighborPosts = NeighboringGantryPosts(document, module, station, thirdRail);
                 ResolveBridgeBarrierCaps(document, module, station,
                     out options.CapNegStart, out options.CapNegEnd, out options.CapPosStart, out options.CapPosEnd);
+            }
+            if (index != null) {
+                float d = Mathf.Max(1f, module.Depth);
+                float support = StationRailGeometry.TrackSideFixtureOffset(d, options.VehicleWidth);
+                bool hasGantry = catenary && string.Equals(
+                    StationRailGeometry.EffectiveCatenaryStyle(module.Config.Bool("tunnel"), true, module.Config.Text("catenaryStyle")),
+                    "gantry", StringComparison.Ordinal);
+                float span = options.HasRailing || hasGantry || !options.GroundTrack ? Mathf.Max(d, support * 2f + .12f) : d;
+                float shoulderDepth = (span - d) * .5f;
+                if (shoulderDepth > 1e-6f) {
+                    int w = Math.Max(1, module.Width);
+                    int di = Math.Max(1, module.Depth);
+                    int zBelow = module.Z - 1;
+                    bool groundBelow = zBelow == (int)StationFootprints.GroundZ;
+                    RotateLocal(module.Rotation, 0, 1, out var negFxD, out var negFyD);
+                    RotateLocal(module.Rotation, 0, -1, out var posFxD, out var posFyD);
+                    int negFx = (int)Math.Round(negFxD), negFy = (int)Math.Round(negFyD);
+                    int posFx = (int)Math.Round(posFxD), posFy = (int)Math.Round(posFyD);
+                    bool[] negOpen = null, posOpen = null, negSolid = null, posSolid = null;
+                    for (int i = 0; i < w; i++) {
+                        RotateLocal(module.Rotation, i, -1, out var ndx, out var ndy);
+                        int nwx = module.X + (int)Math.Round(ndx);
+                        int nwy = module.Y + (int)Math.Round(ndy);
+                        bool nCovers = (index.TryGetCell(nwx, nwy, zBelow, out var nCell) &&
+                                CellCoversBridgeOverhangEdge(nCell, negFx, negFy, shoulderDepth))
+                            || (groundBelow && !StationFootprints.IsGroundHole(index, nwx, nwy));
+                        if (nCovers) {
+                            if (negOpen == null) {
+                                negOpen = new bool[w];
+                                for (int k = 0; k < w; k++) negOpen[k] = true;
+                                negSolid = new bool[w];
+                            }
+                            negOpen[i] = false;
+                            negSolid[i] = true;
+                        }
+                        RotateLocal(module.Rotation, i, di, out var pdx, out var pdy);
+                        int pwx = module.X + (int)Math.Round(pdx);
+                        int pwy = module.Y + (int)Math.Round(pdy);
+                        bool pCovers = (index.TryGetCell(pwx, pwy, zBelow, out var pCell) &&
+                                CellCoversBridgeOverhangEdge(pCell, posFx, posFy, shoulderDepth))
+                            || (groundBelow && !StationFootprints.IsGroundHole(index, pwx, pwy));
+                        if (pCovers) {
+                            if (posOpen == null) {
+                                posOpen = new bool[w];
+                                for (int k = 0; k < w; k++) posOpen[k] = true;
+                                posSolid = new bool[w];
+                            }
+                            posOpen[i] = false;
+                            posSolid[i] = true;
+                        }
+                    }
+                    options.NegDeckOpen = negOpen;
+                    options.PosDeckOpen = posOpen;
+                    options.NegShoulderSolidBelow = negSolid;
+                    options.PosShoulderSolidBelow = posSolid;
+                }
             }
             return options;
         }
@@ -4896,7 +5008,7 @@ namespace Metro.App.Views {
             // Plan 22 §1: a bridge run draws a raised deck, edge shoulders and the barrier the
             // save names. `BuildTrackRun` used to drop the whole `cfg.bridge*` group, so Tanwei's
             // four 32 × 3 m bridge runs came out as dug trenches with nothing over them.
-            var bridge = RailBridgeOptionsFor(document, module, station, catenary, thirdRail);
+            var bridge = RailBridgeOptionsFor(document, index, module, station, catenary, thirdRail);
             bool roundTunnel = StationTunnelRules.IsRound(module.Config);
             StationTunnelCasing? tunnelCasing = roundTunnel ? StationTunnelRules.Casing(module, station) : null;
             RailCatenaryOptions catenaryOptions = null;
@@ -4930,7 +5042,9 @@ namespace Metro.App.Views {
             var concreteGrey = new Color32(141, 151, 153, 255);
             var sleeperConcrete = new Color32(197, 194, 186, 255);
             var thirdRailYellow = new Color32(0xf0, 0xc0, 0x00, 255);
-            var bedMaterial = TrackMaterialColor(shader, state, cache, "track bed", concreteGrey, .14f, .02f);
+            state.Finishes ??= StationCellRenderer.AcquireLibrary(shader);
+            var defaultConcrete = state.Finishes?.For(StationFinishIds.DefaultMaterial);
+            var bedMaterial = defaultConcrete ?? TrackMaterialColor(shader, state, cache, "track bed", concreteGrey, .14f, .02f);
             var ballastMaterial = ballasted ? TrackBallastMaterial(shader, state, cache) : null;
             var ballastSleeperMaterial = ballasted
                 ? TrackMaterialColor(shader, state, cache, "track ballast sleeper", sleeperConcrete, .12f, .02f) : null;
@@ -4938,19 +5052,31 @@ namespace Metro.App.Views {
             var darkMaterial = TrackMaterial(shader, state, cache, "track hardware", StationMaterials.Dark, .45f, .4f);
             var powerMaterial = TrackMaterialColor(shader, state, cache, "track power", thirdRailYellow, .5f, .15f);
             var insulatorMaterial = TrackMaterial(shader, state, cache, "track insulator", StationMaterials.Light, .6f, .02f);
-            // The deck and barrier materials exist only on a bridge run, so a ground station does
-            // not mint two unused materials per track.
-            var deckMaterial = bridge != null
-                ? TrackMaterialColor(shader, state, cache, "track deck", concreteGrey, .14f, .02f) : null;
+            // Bridge decks and platform beds use the station finish library (`floor.concrete` by
+            // default, or `cfg.bridgeFinish` / `cfg.surfaceFinishes` when painted) so concrete
+            // undersides and walls match adjacent station blocks identically.
+            Material deckMaterial = null;
+            if (bridge != null) {
+                var bridgeFinish = module.Config.Text("bridgeFinish");
+                deckMaterial = state.Finishes?.For(string.IsNullOrEmpty(bridgeFinish)
+                    ? StationFinishIds.DefaultMaterial : bridgeFinish)
+                    ?? TrackMaterialColor(shader, state, cache, "track deck", concreteGrey, .14f, .02f);
+            }
             var panelMaterial = bridge != null
                 ? TrackMaterial(shader, state, cache, "track barrier panel", StationMaterials.Light, .45f, .04f) : null;
             var copperMaterial = catenary
                 ? TrackMaterialColor(shader, state, cache, "track contact wire", new Color(.68f, .42f, .24f, 1f), .45f, .65f) : null;
             var stopperMaterial = run.Stopper.TriangleCount > 0
                 ? TrackMaterialColor(shader, state, cache, "track stopper", new Color(.784f, .290f, .212f, 1f), .58f, .05f) : null;
+            var trackToDocWorld = Matrix4x4.TRS(
+                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z)),
+                ModulePlacement.Rotation(module.Rotation),
+                Vector3.one);
+            var surfaceFinishes = bridge == null && state.Finishes != null
+                ? ParseTrackSurfaceFinishes(module.Config.Json("surfaceFinishes")) : null;
             var trackMeshes = new List<Mesh>(11);
-            AddTrackPart(root.transform, run.Bed, bedMaterial, trackMeshes, "track-bed");
-            AddTrackPart(root.transform, run.Deck, deckMaterial, trackMeshes, "track-deck");
+            AddTrackConcretePart(root.transform, run.Bed, bedMaterial, state.Finishes, surfaceFinishes, trackToDocWorld, trackMeshes, "track-bed");
+            AddTrackConcretePart(root.transform, run.Deck, deckMaterial, null, null, trackToDocWorld, trackMeshes, "track-deck");
             AddTrackPart(root.transform, run.Ballast, ballastMaterial, trackMeshes, "track-ballast");
             AddTrackPart(root.transform, run.BallastSleeper, ballastSleeperMaterial, trackMeshes, "track-ballast-sleeper");
             AddTrackPart(root.transform, run.Steel, steelMaterial, trackMeshes, "track-rail");
@@ -5062,7 +5188,7 @@ namespace Metro.App.Views {
             }
             int thirdRail = StationRailGeometry.ThirdRailSide(module, stationFacts,
                 StationRailGeometry.LineDirectionOf(document, module));
-            var bridge = aboveFloorOnly ? null : RailBridgeOptionsFor(document, module, stationFacts, catenary, thirdRail);
+            var bridge = aboveFloorOnly ? null : RailBridgeOptionsFor(document, index, module, stationFacts, catenary, thirdRail);
             bool roundTunnel = StationTunnelRules.IsRound(module.Config);
             StationTunnelCasing? tunnelCasing = roundTunnel ? StationTunnelRules.Casing(module, stationFacts) : null;
             RailCatenaryOptions catenaryOptions = null;
@@ -5300,6 +5426,91 @@ namespace Metro.App.Views {
             AddTrackPart(root, parts.Copper, palette.Copper, ownedMeshes, "tunnel-copper-cables");
             AddTrackPart(root, parts.Warning, palette.Power, ownedMeshes, "tunnel-junction-warning");
             AddTrackPart(root, parts.Lamp, palette.TunnelLamp, ownedMeshes, "tunnel-light-diffuser");
+        }
+
+        static Dictionary<string, string> ParseTrackSurfaceFinishes(string json) {
+            if (string.IsNullOrEmpty(json) || json.Length < 4 || json[0] != '{') return null;
+            Dictionary<string, string> result = null;
+            int i = 1;
+            int len = json.Length;
+            while (i < len) {
+                while (i < len && (json[i] == ' ' || json[i] == '\t' || json[i] == '\r' || json[i] == '\n' || json[i] == ',')) i++;
+                if (i >= len || json[i] != '"') break;
+                int kStart = ++i;
+                while (i < len && json[i] != '"') i++;
+                if (i >= len) break;
+                string key = json.Substring(kStart, i - kStart);
+                i++;
+                while (i < len && (json[i] == ' ' || json[i] == ':')) i++;
+                if (i >= len || json[i] != '"') break;
+                int vStart = ++i;
+                while (i < len && json[i] != '"') i++;
+                if (i >= len) break;
+                string value = json.Substring(vStart, i - vStart);
+                i++;
+                if (key.Length > 0 && value.Length > 0) {
+                    result ??= new Dictionary<string, string>(StringComparer.Ordinal);
+                    result[key] = value;
+                }
+            }
+            return result;
+        }
+
+        static string TrackFaceKeyFromDocNormal(Vector3 docN) {
+            float ax = Mathf.Abs(docN.x);
+            float ay = Mathf.Abs(docN.y);
+            float az = Mathf.Abs(docN.z);
+            if (az >= ax && az >= ay) return docN.z >= 0f ? "top" : "bottom";
+            if (ax >= ay) return docN.x >= 0f ? "e" : "w";
+            return docN.y >= 0f ? "n" : "s";
+        }
+
+        static void AddTrackConcretePart(Transform root, RailMeshBin bin, Material defaultMaterial,
+            StationFinishLibrary finishes, Dictionary<string, string> surfaceFinishes,
+            Matrix4x4 trackToDocWorld, List<Mesh> ownedMeshes, string name) {
+            if (bin.VertexCount == 0 || defaultMaterial == null) return;
+            var mesh = bin.ToMesh(name);
+            RailMeshBin.ApplyConcreteFinishAttributes(mesh, trackToDocWorld);
+            Material[] multiMaterials = null;
+            if (finishes != null && surfaceFinishes != null && surfaceFinishes.Count > 0) {
+                var tris = mesh.triangles;
+                var normals = mesh.normals;
+                var byMaterial = new Dictionary<Material, List<int>>();
+                var matOrder = new List<Material>();
+                for (int t = 0; t + 2 < tris.Length; t += 3) {
+                    int i0 = tris[t], i1 = tris[t + 1], i2 = tris[t + 2];
+                    var worldN = trackToDocWorld.MultiplyVector(normals[i0]);
+                    var docN = new Vector3(worldN.x, worldN.z, worldN.y);
+                    var faceKey = TrackFaceKeyFromDocNormal(docN);
+                    var mat = surfaceFinishes.TryGetValue(faceKey, out var finishId)
+                        ? (finishes.For(finishId) ?? defaultMaterial) : defaultMaterial;
+                    if (!byMaterial.TryGetValue(mat, out var list)) {
+                        list = new List<int>();
+                        byMaterial[mat] = list;
+                        matOrder.Add(mat);
+                    }
+                    list.Add(i0);
+                    list.Add(i1);
+                    list.Add(i2);
+                }
+                if (matOrder.Count > 1) {
+                    mesh.subMeshCount = matOrder.Count;
+                    for (int s = 0; s < matOrder.Count; s++) {
+                        mesh.SetTriangles(byMaterial[matOrder[s]], s);
+                    }
+                    multiMaterials = matOrder.ToArray();
+                } else if (matOrder.Count == 1) {
+                    defaultMaterial = matOrder[0];
+                }
+            }
+            var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            part.transform.SetParent(root, false);
+            part.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = part.GetComponent<MeshRenderer>();
+            if (multiMaterials != null) renderer.sharedMaterials = multiMaterials;
+            else renderer.sharedMaterial = defaultMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ownedMeshes.Add(mesh);
         }
 
         static void AddTrackPart(Transform root, RailMeshBin bin, Material material, List<Mesh> ownedMeshes, string name,
