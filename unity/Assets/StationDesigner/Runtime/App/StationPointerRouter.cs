@@ -271,6 +271,11 @@ namespace Metro.App {
         /// equipment/decor palette under `supportsLinePlacement` plus continuous runs like fences
         /// and tactile paths). It rides the deferred gesture owner and draws 3D model/fence previews.
         /// </summary>
+        static bool IsSweepDeletePalette(string moduleType) =>
+            string.Equals(moduleType, "escalator", StringComparison.Ordinal) ||
+            string.Equals(moduleType, "walkway", StringComparison.Ordinal) ||
+            string.Equals(moduleType, "lift", StringComparison.Ordinal);
+
         static bool ModuleRunArmed() =>
             string.Equals(StationToolSelection.Active, "module", StringComparison.Ordinal) &&
             StationModuleRuns.SupportsDragPlacement(StationToolSelection.Setting("moduleType"));
@@ -512,6 +517,7 @@ namespace Metro.App {
                     }
                 } else if (StationCellTool.HasGesture) {
                     bool wasModuleRun = StationCellTool.Gesture.Kind == StationCellGestureKind.ModuleRun;
+                    bool wasDeleteSweep = StationCellTool.Gesture.Kind == StationCellGestureKind.Delete && StationCellTool.Gesture.Sweep;
                     bool wasRemove = StationCellTool.Gesture.Remove;
                     if (staleTool || staleRevision) {
                         StationCellTool.Cancel();
@@ -545,7 +551,8 @@ namespace Metro.App {
                         }
                         _ = releaseContext;
                     }
-                    if (wasModuleRun && StationEditSession.HasPointer) host.RequestHoverRefresh();
+                    if ((wasModuleRun || (wasDeleteSweep && string.Equals(tool, "module", StringComparison.Ordinal))) &&
+                        StationEditSession.HasPointer) host.RequestHoverRefresh();
                 }
                 if (IsCellTool(tool)) {
                     // A committed cell press leaves the pointer over the cell it just built. The
@@ -1232,8 +1239,39 @@ namespace Metro.App {
                 AfterCommit(host, editHost, "");
                 return;
             }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) && pointer.Button == 2 &&
+                IsSweepDeletePalette(StationToolSelection.Setting("moduleType"))) {
+                // 扶梯 / 自动步道 / 电梯 right-click/drag reuses DeleteTool's same-family sweep
+                // (and single-click outer lift extension trim) without ever digging bare blocks.
+                var sweepTarget = hit?.EquipmentModule(host.Index);
+                if (sweepTarget != null && !StationRailPlanner.IsBarePlatformEdge(sweepTarget)) {
+                    if (StationCellTool.Begin(host, hit, "delete", 2, pointer, out reason)) {
+                        StationCellTool.Publish();
+                        DrawCells(host, editHost);
+                        reply["cells"] = StationCellTool.Preview.ToJson();
+                        return;
+                    }
+                    if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                    return;
+                }
+                if (StationLiftTool.IsArmed()) {
+                    int revisionBeforeLift = host.CurrentRevision;
+                    if (StationLiftTool.Begin(host, world, ray, pickContext, hit, pointer, 2, out code, out reason)) {
+                        if (!string.IsNullOrEmpty(code)) reply["code"] = code;
+                        if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                        if (host.CurrentRevision != revisionBeforeLift) {
+                            editHost.Bind(host);
+                            AfterCommit(host, editHost, "");
+                            if (StationEditSession.HasPointer) host.RequestHoverRefresh();
+                        }
+                        reply["edit"] = StationEditSession.ToJson();
+                        return;
+                    }
+                }
+                return;
+            }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && StationLiftTool.IsArmed() &&
-                (pointer.Button == 0 || pointer.Button == 2)) {
+                pointer.Button == 0) {
                 // A press in an elevator's own column grows or trims that shaft; anywhere else it
                 // falls through to the ordinary placement, which drops a fresh one (`placeLift`).
                 int revisionBeforeLift = host.CurrentRevision;
@@ -1509,6 +1547,27 @@ namespace Metro.App {
                     return;
                 }
             }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) &&
+                IsSweepDeletePalette(StationToolSelection.Setting("moduleType"))) {
+                var sweepTarget = hit?.EquipmentModule(host.Index);
+                if (sweepTarget != null && !StationRailPlanner.IsBarePlatformEdge(sweepTarget) &&
+                    StationCellTool.Begin(host, hit, "delete", 2, pointer, out reason)) {
+                    bool removed = StationCellTool.Finish(host, hit, pointer, out code, out reason, null, ray);
+                    StationCellTool.Publish();
+                    if (removed) {
+                        editHost.Bind(host);
+                        AfterCommit(host, editHost, "");
+                        StationEditSession.ClearSelection();
+                        ClearSelectionHighlight(editHost);
+                        if (StationEditSession.HasPointer) host.RequestHoverRefresh();
+                    }
+                    editHost.Preview?.ClearGhost();
+                    editHost.Preview?.ClearCells();
+                    if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
+                    return;
+                }
+                return;
+            }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && StationRoofTool.IsArmed()) {
                 // A right **tap** on a 屋顶 piece lifts the piece under the pointer (`TileEquipmentTool`
                 // arms its remove gesture on the secondary press and releases it on the tap).
@@ -1646,6 +1705,27 @@ namespace Metro.App {
                     DrawCells(host, editHost);
                 }
                 reply["cells"] = StationCellTool.Preview.ToJson();
+                return;
+            }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) &&
+                IsSweepDeletePalette(StationToolSelection.Setting("moduleType"))) {
+                var sweepTarget = hit?.EquipmentModule(host.Index);
+                if (sweepTarget != null && !StationRailPlanner.IsBarePlatformEdge(sweepTarget) &&
+                    StationCellTool.Begin(host, hit, "delete", 2, pointer, out reason)) {
+                    bool removed = StationCellTool.Finish(host, hit, pointer, out code, out reason, null, ray);
+                    StationCellTool.Publish();
+                    if (removed) {
+                        editHost.Bind(host);
+                        AfterCommit(host, editHost, "");
+                        StationEditSession.ClearSelection();
+                        ClearSelectionHighlight(editHost);
+                        if (StationEditSession.HasPointer) host.RequestHoverRefresh();
+                    }
+                    editHost.Preview?.ClearGhost();
+                    editHost.Preview?.ClearCells();
+                    if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
+                    return;
+                }
                 return;
             }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && StationRoofTool.IsArmed()) {

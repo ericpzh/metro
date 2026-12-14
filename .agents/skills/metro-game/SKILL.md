@@ -100,7 +100,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     `psd-end-cover`) through one shared straight-line teardown
     (`EquipmentTool.beginDeleteLine` / `startLineRemove`, matching Unity's
     `StationCellTool.BeginGenericLineRemove` and `StationModuleRuns.PlanGenericRemove`),
-    while `sweep.ts` keeps full family parity (`delete-tool.test.mjs`, `sweep.test.mjs`).
+    fence/divider right-drag uses red 3D model previews (`setModulePreview`), starts
+    dragging immediately on move without `LONG_PRESS_MS`, and locks to the clicked
+    fence's cell/variant at step `1`, and `escalator`/`walkway`/`lift` right-click/drag
+    reuse `DeleteTool.beginModuleSweep` (sweeping same-family banks in one undo frame
+    while keeping single-click outer lift extension trims), while `sweep.ts` keeps
+    full family parity (`delete-tool.test.mjs`, `sweep.test.mjs`).
   - `PaintTool` treats `roof` modules as press–drag–release gestures (`RoofPaint.ts`
     `roofsInRect` / `paintRoofModules`): dragging projects onto the roof's horizontal
     plane (`z + 0.125` / `0.875` / `6.125` for thin plates), matches `z`, thin/variant

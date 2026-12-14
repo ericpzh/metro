@@ -77,6 +77,42 @@ export class DeleteTool extends ToolController {
     }
   }
 
+  /**
+   * Arm the delete tool's same-family module sweep on the pointed piece (shared
+   * with `EquipmentTool` right-drag on `escalator`, `walkway`, and `lift`).
+   * Returns true when a visible module was targeted and armed.
+   */
+  beginModuleSweep(info: PointerInfo): boolean {
+    const scene = this.ctx.scene()
+    if (!scene || !info.hit) return false
+    const { module: picked, point } = this.deleteTarget(info)
+    if (!picked) return false
+    info.preventDefault()
+    const family = sweepFamily(picked)
+    const liftExtension = picked.type === 'lift' && point ? liftExtensionAtPoint(picked, point) : undefined
+    this.ctx.drag.current = {
+      active: true,
+      button: info.button,
+      mode: 'remove',
+      anchor: [picked.x, picked.y, picked.z],
+      z: picked.z,
+      shift: true,
+      modules: [picked.id],
+      liftExtension,
+      family: family ?? undefined,
+      lx: info.clientX,
+      ly: info.clientY,
+      sx: info.clientX,
+      sy: info.clientY,
+      downTime: performance.now(),
+    }
+    scene.setModulePreview(liftExtension && picked.type === 'lift' ? liftExtensionPreview(picked, liftExtension) : picked, true)
+    scene.setCollisionHighlight(null)
+    scene.setGhost([], 'remove')
+    scene.setCursor(null)
+    return true
+  }
+
   onDown(info: PointerInfo): void {
     const scene = this.ctx.scene()
     const hit = info.hit
@@ -203,10 +239,9 @@ export class DeleteTool extends ToolController {
     if (d?.active) {
       if (d.fence) {
         // Drag a straight, axis-aligned line across the 围栏 run: highlight
-        // exactly the panels the release will lift, one red cell each. A quick
-        // tap stays one panel even if the pointer jitters.
+        // exactly the panels the release will lift, one red model each.
         const target: [number, number, number] = [hit.cell[0], hit.cell[1], d.z]
-        const dragging = performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
+        const dragging = isMoved(d, info)
         const line = dragging ? straightLineCells(d.anchor, target, d.z) : [d.anchor]
         const seen = new Set<string>()
         const modules: Module[] = []
@@ -345,7 +380,7 @@ export class DeleteTool extends ToolController {
     }
     if (d.fence) {
       // A 围栏 line drag lifts every panel on it, one cell of the run at a time.
-      const line = rect ? straightLineCells(d.anchor, target, d.z) : [d.anchor]
+      const line = isMoved(d, info) ? straightLineCells(d.anchor, target, d.z) : [d.anchor]
       const seen = new Set<string>()
       let next = st.station
       let removed = 0

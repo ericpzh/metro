@@ -1,4 +1,5 @@
 import { moduleAim } from './moduleAim.ts'
+import { DeleteTool } from './DeleteTool.ts'
 import { RoadTool } from './RoadTool.ts'
 import { msg } from '../../sim/i18n.ts'
 // The 设备 (equipment) tool: press to place the chosen module — fence runs drag
@@ -196,12 +197,18 @@ export class EquipmentTool extends ToolController {
         return
       }
       info.preventDefault()
+      const pointed = mode === 'remove'
+        ? this.visibleModule(deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight))
+        : undefined
+      const anchor: [number, number, number] = mode === 'remove' && pointed && this.runModuleAt(pointed, pointed.x, pointed.y, pointed.z)
+        ? [pointed.x, pointed.y, pointed.z]
+        : hit.cell
       this.ctx.drag.current = {
         active: true,
         button: info.button,
         mode,
-        anchor: hit.cell,
-        z: hit.cell[2],
+        anchor,
+        z: anchor[2],
         shift: false,
         fence: true,
         sx: info.clientX,
@@ -209,38 +216,35 @@ export class EquipmentTool extends ToolController {
         downTime: performance.now(),
       }
       if (mode === 'add') {
-        const { mods, blockedCells, colliderIds } = this.fenceRunPreview([hit.cell], st.moduleRot)
+        const { mods, blockedCells, colliderIds } = this.fenceRunPreview([anchor], st.moduleRot)
         scene.setGhost([], 'add', undefined, undefined, blockedCells)
         scene.setModulePreview(null)
         scene.setFencePreview(mods)
         scene.setCollisionHighlight(colliderIds.length ? colliderIds : null)
-        scene.setCursor(hit.cell, blockedCells.length === 0)
+        scene.setCursor(anchor, blockedCells.length === 0)
       } else {
+        const mods = st.station.modules.filter((m) => this.runModuleAt(m, ...anchor) && this.visibleModule(m) !== undefined)
         scene.setFencePreview(null)
         scene.setCollisionHighlight(null)
-        if (st.moduleType === 'court-divider') {
-          const mods = st.station.modules.filter(m => this.runModuleAt(m, ...hit.cell))
-          scene.setModulePreview(mods, true)
-          scene.setGhost([], 'remove')
-          scene.setCursor(null)
-        } else {
-          scene.setGhost([hit.cell], 'remove')
-          scene.setCursor(hit.cell, true)
-        }
+        scene.setModulePreview(mods.length ? mods : null, true)
+        scene.setGhost([], 'remove')
+        scene.setCursor(null)
       }
+      return
+    }
+    // 电梯 / 扶梯 / 自动步道: right-click/drag reuses DeleteTool's same-family
+    // sweep (and single-click outer lift extension trim), so a bank can be
+    // swept down in one commit without switching to B.
+    if (info.button === 2 && (st.moduleType === 'lift' || st.moduleType === 'escalator' || st.moduleType === 'walkway')) {
+      if (new DeleteTool(this.ctx).beginModuleSweep(info)) return
+      this.bulldoze(hit.cell, hit.place, this.facing())
       return
     }
     // 电梯 is special: clicking any cell of an existing shaft extends it, even
     // where that level has no floor (a shaft may run past a floorless storey).
     // A fresh lift still needs solid floor under its 2 × 2 footprint, which
-    // `placeLift` checks. Right-click removes the shaft.
+    // `placeLift` checks.
     if (st.moduleType === 'lift') {
-      if (info.button === 2) {
-        const pointed = this.visibleModule(deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight))
-        if (pointed) this.removePlacedModule(pointed)
-        else this.bulldoze(hit.cell, hit.place, this.facing())
-        return
-      }
       this.placeLift(hit)
       return
     }
@@ -300,6 +304,7 @@ export class EquipmentTool extends ToolController {
   }
 
   onMove(info: PointerInfo): void {
+    if (this.ctx.drag.current?.modules !== undefined) { new DeleteTool(this.ctx).onMove(info); return }
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onMove(info); return }
     if (useStore.getState().moduleType.startsWith('tactile-') || this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).onMove(info); return }
     if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType)) || this.ctx.drag.current?.roof) { new TileEquipmentTool(this.ctx).onMove(info); return }
@@ -357,8 +362,9 @@ export class EquipmentTool extends ToolController {
     const d = this.ctx.drag.current
     if (d?.active && d.fence) {
       const target: [number, number, number] = [hit.cell[0], hit.cell[1], d.z]
-      // Only a deliberate press becomes a run; a quick press stays one panel.
-      const dragging = performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
+      // Only a deliberate press becomes an add run; right-drag erase starts on move
+      // (matching DeleteTool's sweep and TactileTool's erase).
+      const dragging = (d.mode === 'remove' || performance.now() - d.downTime >= LONG_PRESS_MS) && isMoved(d, info)
       const cursor = dragging ? target : d.anchor
       if (d.mode === 'add') {
         const step = this.fenceLineStep(st.moduleType)
@@ -402,28 +408,21 @@ export class EquipmentTool extends ToolController {
         scene.setCollisionHighlight(colliderIds.length ? colliderIds : null)
         scene.setCursor(d.anchor, blockedCells.length === 0)
       } else {
-        // Preview exactly the fence panels the release would lift.
+        // Preview exactly the fence panels the release would lift, matching DeleteTool (B).
         const line = dragging ? straightLineCells(d.anchor, target, d.z) : [d.anchor]
         const seen = new Set<string>()
-        const cells: Array<[number, number, number]> = []
         const mods: Module[] = []
         for (const [x, y, z] of line) {
-          const mod = st.station.modules.find((m) => this.runModuleAt(m, x, y, z))
+          const mod = st.station.modules.find((m) => this.runModuleAt(m, x, y, z) && this.visibleModule(m) !== undefined)
           if (!mod || seen.has(mod.id)) continue
           seen.add(mod.id)
-          cells.push([mod.x, mod.y, mod.z])
           mods.push(mod)
         }
         scene.setFencePreview(null)
         scene.setCollisionHighlight(null)
-        if (st.moduleType === 'court-divider') {
-          scene.setModulePreview(mods, true)
-          scene.setGhost([], 'remove')
-          scene.setCursor(null)
-        } else {
-          scene.setGhost(cells, 'remove')
-          scene.setCursor(dragging ? line[line.length - 1] : d.anchor, true)
-        }
+        scene.setModulePreview(mods.length ? mods : null, true)
+        scene.setGhost([], 'remove')
+        scene.setCursor(null)
       }
       return
     }
@@ -447,6 +446,7 @@ export class EquipmentTool extends ToolController {
 
   onUp(info: PointerInfo): void {
     this.cancelPreview()
+    if (this.ctx.drag.current?.modules !== undefined) { new DeleteTool(this.ctx).onUp(info); return }
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.roof) { new TileEquipmentTool(this.ctx).onUp(info); return }
@@ -462,7 +462,7 @@ export class EquipmentTool extends ToolController {
     scene.setFencePreview(null)
     scene.setCollisionHighlight(null)
     const hit = info.hit
-    const rect = performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
+    const rect = (d.mode === 'remove' || performance.now() - d.downTime >= LONG_PRESS_MS) && isMoved(d, info)
     const st = useStore.getState()
     // A 围栏 drag lays one panel per cell (or one every 间隔 + 1 cells) along a
     // straight axis-aligned run; a quick press is one panel with the R rotation.
@@ -523,7 +523,7 @@ export class EquipmentTool extends ToolController {
       let next = st.station
       let removed = 0
       for (const [x, y, z] of line) {
-        const mod = next.modules.find((m) => this.runModuleAt(m, x, y, z))
+        const mod = next.modules.find((m) => this.runModuleAt(m, x, y, z) && this.visibleModule(m) !== undefined)
         if (!mod || seen.has(mod.id)) continue
         seen.add(mod.id)
         next = removeModule(next, mod.id)
@@ -700,10 +700,10 @@ export class EquipmentTool extends ToolController {
     return [cell[0] + drag.anchor[0] - press[0], cell[1] + drag.anchor[1] - press[1], drag.anchor[2]]
   }
 
-  /** A press has become a deliberate drag, matching the fence and wall runs. */
+  /** A press has become a deliberate drag; remove drags start immediately on move. */
   private lineDragging(info: PointerInfo): boolean {
     const drag = this.ctx.drag.current
-    return !!drag && performance.now() - drag.downTime >= LONG_PRESS_MS && isMoved(drag, info)
+    return !!drag && (drag.mode === 'remove' || performance.now() - drag.downTime >= LONG_PRESS_MS) && isMoved(drag, info)
   }
 
   /**

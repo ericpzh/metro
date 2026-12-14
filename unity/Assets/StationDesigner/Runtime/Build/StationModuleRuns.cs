@@ -290,10 +290,9 @@ namespace Metro.Build {
                 }
             }
             int baseSpan = probe != null ? LineSpan(probe, axis) : 1;
-            // When erasing with gap == 0 (including DeleteTool's line erase), sweep every cell along
-            // the line so any existing gapped row is lifted whole; when the player armed a nonzero gap,
-            // share the exact same gapped slots between preview, placement, and matching erase.
-            step = remove && gap == 0 ? 1 : Math.Max(1, baseSpan + gap);
+            // Variant-matched run erases (fence / noise-barrier / tactile / court-divider) always
+            // sweep every cell along the line (step = 1), matching Web EquipmentTool and DeleteTool (B).
+            step = remove && (gap == 0 || IsVariantMatchedRun(paletteId)) ? 1 : Math.Max(1, baseSpan + gap);
             return LineAnchors(anchor, target, step);
         }
 

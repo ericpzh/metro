@@ -517,6 +517,59 @@ namespace Metro.EditModeTests {
             AssertAlive(host, "u-off");
         }
 
+        /// <summary>
+        /// Fence right-drag matches Delete tool (B): locks to the clicked fence variant, ignores
+        /// nonzero lineSpacing (step = 1), and starts dragging immediately on move without waiting
+        /// for LongPressMs.
+        /// </summary>
+        [Test]
+        public void FenceRightDragDeletesClickedVariantImmediatelyEvenWithSpacing() {
+            Open(new JArray(
+                Module("f-1", "fence", 1, 2, FloorZ, new JObject { ["variant"] = "street-picket" }),
+                Module("f-2", "fence", 2, 2, FloorZ, new JObject { ["variant"] = "street-picket" }),
+                Module("f-3", "fence", 3, 2, FloorZ, new JObject { ["variant"] = "street-picket" }),
+                Module("f-off", "fence", 2, 6, FloorZ, new JObject { ["variant"] = "street-picket" })));
+            Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var selCode), selCode);
+            StationToolSelection.ApplySettings(new JObject {
+                ["moduleType"] = "fence-road-hoop",
+                ["lineSpacing"] = 2,
+            });
+            Assert.AreEqual("erase", StationToolSelection.RightClaim);
+            // Quick drag (< LongPressMs) across all 3 street-picket panels while holding fence-road-hoop.
+            Handle("pointer.down", Pointer(1.5, 2.5, button: 2, buttons: 2, timeMs: 1000));
+            Handle("pointer.move", Pointer(3.5, 2.5, button: -1, buttons: 2, timeMs: 1040));
+            Handle("pointer.up", Pointer(3.5, 2.5, button: 2, buttons: 0, timeMs: 1060));
+            AssertGone(host, "f-1", "f-2", "f-3");
+            AssertAlive(host, "f-off");
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out var undoCode), undoCode);
+            AssertAlive(host, "f-1", "f-2", "f-3");
+        }
+
+        /// <summary>
+        /// Escalator, walkway, and lift claim the secondary button (`RightClaim == "erase"`) and
+        /// right-drag sweep same-family pieces in one undo step without digging bare blocks.
+        /// </summary>
+        [Test]
+        public void EscalatorWalkwayAndLiftRightDragSweepSameFamily() {
+            foreach (var palette in new[] { "escalator", "walkway", "lift" }) {
+                Open(new JArray(
+                    Module("p-1", palette, 1, 2, FloorZ),
+                    Module("p-2", palette, 4, 2, FloorZ),
+                    Module("keep-bench", "bench", 7, 2, FloorZ, new JObject { ["variant"] = "steel-1" })));
+                Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var selCode), selCode);
+                StationToolSelection.ApplySettings(new JObject { ["moduleType"] = palette });
+                Assert.AreEqual("erase", StationToolSelection.RightClaim, palette + " must claim right button");
+                Handle("pointer.down", Pointer(1.5, 2.5, button: 2, buttons: 2, timeMs: 1000));
+                Handle("pointer.move", Pointer(4.5, 2.5, button: -1, buttons: 2, timeMs: 1250));
+                Handle("pointer.move", Pointer(7.5, 2.5, button: -1, buttons: 2, timeMs: 1350));
+                Handle("pointer.up", Pointer(7.5, 2.5, button: 2, buttons: 0, timeMs: 1450));
+                AssertGone(host, "p-1", "p-2");
+                AssertAlive(host, "keep-bench");
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out var undoCode), undoCode);
+                AssertAlive(host, "p-1", "p-2");
+            }
+        }
+
         /// <summary>A bare piece for the pure family-key question, built without a document read.</summary>
         static StationModuleRecord Record(string type, string variant, int width = 1) {
             var config = new Dictionary<string, string>(StringComparer.Ordinal);

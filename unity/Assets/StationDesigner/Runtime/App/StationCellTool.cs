@@ -416,13 +416,21 @@ namespace Metro.App {
                 var pointed = hit?.EquipmentModule(worldRef.Index);
                 StationCellKey eraseAnchor;
                 StationCellKey pressCell;
+                StationPlacementRequest eraseTemplate = null;
                 if (pointed != null) {
                     ResolveLineRemoveAnchor(pointed, rawHit, out eraseAnchor, out pressCell);
+                    // Match Delete tool (B): lock the erase run to the clicked fence/tactile/divider's
+                    // own variant (with zero gap) so right-dragging across another fence style works.
+                    eraseTemplate = RunTemplateFor(pointed, out _);
                 } else {
                     var fallback = AnchorFor(hit, true, false);
                     if (!fallback.HasValue) { reason = "no-cell"; return false; }
                     eraseAnchor = fallback.Value;
                     pressCell = rawHit.HasValue ? new StationCellKey(rawHit.Value.X, rawHit.Value.Y, rawHit.Value.Z) : eraseAnchor;
+                }
+                if (eraseTemplate == null) {
+                    eraseTemplate = RunTemplate();
+                    eraseTemplate.LineSpacing = 0;
                 }
                 gesture = new StationCellGesture {
                     Kind = StationCellGestureKind.ModuleRun,
@@ -435,6 +443,7 @@ namespace Metro.App {
                     Target = eraseAnchor,
                     HasPressCell = rawHit.HasValue,
                     PressCell = pressCell,
+                    Run = eraseTemplate,
                     PressX = pointer.X,
                     PressY = pointer.Y,
                     PressTimeMs = pointer.TimeMs,
@@ -1027,6 +1036,13 @@ namespace Metro.App {
         /// when the pointer jitters.
         /// </summary>
         static bool IsDeliberate(StationCellGesture current, StationPointerEvent pointer) {
+            if (current.Kind == StationCellGestureKind.ModuleRun && current.Remove) {
+                // Erase runs (fence / tactile / court-divider / generic line delete) start
+                // dragging as soon as the pointer moves past DragPixels, matching DeleteTool
+                // sweep and TactileTool erase.
+                float rdx = pointer.X - current.PressX, rdy = pointer.Y - current.PressY;
+                return Mathf.Sqrt(rdx * rdx + rdy * rdy) > StationCellPlanner.DragPixels;
+            }
             if (pointer.TimeMs < 0 || current.PressTimeMs < 0) {
                 // No client clock (a synthetic event): treat the gesture as a quick press, which
                 // is the safe answer — a single cell, never an accidental rectangle.

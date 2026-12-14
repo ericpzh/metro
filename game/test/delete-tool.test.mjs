@@ -452,3 +452,122 @@ test('multi-cell drag from second cell, drag-back shrink, and single click on co
     assert.deepEqual(singleB, singleR)
   } finally { useStore.setState(before) }
 })
+
+test('fence right-drag previews red 3D models and deletes immediately on move without LONG_PRESS_MS', () => {
+  const before = useStore.getState()
+  try {
+    const z = 0
+    const cells = Array.from({ length: 8 }, (_, x) => ({ x, y: 0, z, fill: 'solid' }))
+    const fences = [1, 2, 3].map((x) => createModule('fence-street-picket', x, 0, z, `f-${x}`, 0))
+    useStore.setState({
+      tool: 'module',
+      moduleType: 'fence-road-hoop',
+      station: toState({ name: 'fence-right-drag', seed: 1, cells, modules: fences, lines: [] }),
+      past: [], future: [], selected: null, notice: '',
+    })
+    const drag = { current: null }
+    let previewMods = null
+    let previewBlocked = false
+    let ghostCells = []
+    const scene = {
+      setGhost: (g) => { ghostCells = g },
+      setModulePreview: (m, b) => { previewMods = m; previewBlocked = !!b },
+      setFencePreview() {}, setCollisionHighlight() {}, setCursor() {},
+      isModuleVisible: () => true,
+    }
+    const ctx = {
+      scene: () => scene, drag, hover: { current: null }, pickModule: () => 'f-1',
+      solids: () => new Set(cells.map((c) => `${c.x},${c.y},${c.z}`)), showMeasure() {}, clearMeasure() {},
+    }
+    const tool = new EquipmentTool(ctx)
+    const ev = (x) => ({
+      clientX: x * 20, clientY: 0, button: 2, buttons: 2, shiftKey: false,
+      hit: { cell: [x, 0, z], place: [x, 0, z + 1], solid: true, point: [x + 0.5, 0.5, z + 1] },
+      preventDefault() {},
+    })
+    tool.onDown(ev(1))
+    assert.deepEqual(ghostCells, [], 'fence right-down uses 3D model preview, not red cell boxes')
+    assert.equal(previewBlocked, true)
+    assert.deepEqual(previewMods.map((m) => m.id), ['f-1'])
+    // Drag immediately without waiting for LONG_PRESS_MS.
+    tool.onMove(ev(3))
+    assert.deepEqual(previewMods.map((m) => m.id), ['f-1', 'f-2', 'f-3'])
+    tool.onUp(ev(3))
+    assert.deepEqual(useStore.getState().station.modules, [])
+    assert.equal(useStore.getState().past.length, 1)
+  } finally { useStore.setState(before) }
+})
+
+test('escalator, walkway, and lift support right-drag same-family sweep and single right-click lift extension trim', () => {
+  const before = useStore.getState()
+  try {
+    const z = 0
+    const cells = Array.from({ length: 12 }, (_, x) => Array.from({ length: 12 }, (_, y) => ({ x, y, z, fill: 'solid' }))).flat()
+    for (const [palette, modules] of [
+      ['escalator', [createModule('escalator', 1, 1, z, 'e-1', 0), createModule('escalator', 3, 1, z, 'e-2', 0), createModule('bench-steel-1', 5, 1, z, 'keep', 0)]],
+      ['walkway', [createModule('walkway', 1, 1, z, 'w-1', 0), createModule('walkway', 3, 1, z, 'w-2', 0), createModule('bench-steel-1', 5, 1, z, 'keep', 0)]],
+      ['lift', [liftModule({ x: 1, y: 1, z }, 0, 'l-1', 5), liftModule({ x: 4, y: 1, z }, 0, 'l-2', 5), createModule('bench-steel-1', 7, 1, z, 'keep', 0)]],
+    ]) {
+      useStore.setState({
+        tool: 'module',
+        moduleType: palette,
+        station: toState({ name: `sweep-${palette}`, seed: 1, cells, modules, lines: [] }),
+        past: [], future: [], selected: null, notice: '',
+      })
+      const ids = modules.map((m) => m.id)
+      const pickAt = (x) => (x < 50 ? ids[0] : x < 110 ? ids[1] : ids[2])
+      const drag = { current: null }
+      const scene = {
+        setGhost() {}, setModulePreview() {}, setFencePreview() {}, setCollisionHighlight() {}, setCursor() {},
+        isModuleVisible: () => true,
+        pickModule: (cx) => pickAt(cx),
+        pickModuleHit: (cx) => ({ moduleId: pickAt(cx), point: [1.5, 1.5, 2] }),
+      }
+      const ctx = {
+        scene: () => scene, drag, hover: { current: null }, pickModule: (cx) => pickAt(cx),
+        solids: () => new Set(cells.map((c) => `${c.x},${c.y},${c.z}`)), showMeasure() {}, clearMeasure() {},
+      }
+      const tool = new EquipmentTool(ctx)
+      const ev = (cx) => ({
+        clientX: cx, clientY: 10, button: 2, buttons: 2, shiftKey: false,
+        hit: { cell: [Math.floor(cx / 20), 1, z], place: [Math.floor(cx / 20), 1, z + 1], solid: true, point: [cx / 20, 1.5, z + 1] },
+        preventDefault() {},
+      })
+      tool.onDown(ev(20))
+      assert.deepEqual(drag.current?.modules, [ids[0]], `${palette} right-down arms module sweep`)
+      tool.onMove(ev(80))
+      tool.onMove(ev(140))
+      tool.onUp(ev(140))
+      assert.deepEqual(useStore.getState().station.modules.map((m) => m.id), ['keep'], `${palette} right-drag sweeps same-family pieces only`)
+      assert.equal(useStore.getState().past.length, 1)
+    }
+
+    // Single right-click on an outer lift extension while holding lift trims only that extension.
+    let lift = liftModule({ x: 1, y: 1, z: 0 }, 0, 'lift-ext', 5)
+    lift = liftExtendedUp(lift, 4)
+    useStore.setState({
+      tool: 'module',
+      moduleType: 'lift',
+      station: toState({ name: 'lift-trim', seed: 1, cells, modules: [lift], lines: [] }),
+      past: [], future: [], selected: null, notice: '',
+    })
+    const drag = { current: null }
+    const scene = {
+      setGhost() {}, setModulePreview() {}, setFencePreview() {}, setCollisionHighlight() {}, setCursor() {},
+      isModuleVisible: () => true,
+      pickModule: () => lift.id,
+      pickModuleHit: () => ({ moduleId: lift.id, point: [1.5, 1.5, 7] }),
+    }
+    const ctx = {
+      scene: () => scene, drag, hover: { current: null }, pickModule: () => lift.id,
+      solids: () => new Set(cells.map((c) => `${c.x},${c.y},${c.z}`)), showMeasure() {}, clearMeasure() {},
+    }
+    const tool = new EquipmentTool(ctx)
+    const ev = { clientX: 20, clientY: 20, button: 2, buttons: 2, shiftKey: false, hit: { cell: [1, 1, 0], place: [1, 1, 1], solid: true, point: [1.5, 1.5, 7] }, preventDefault() {} }
+    tool.onDown(ev)
+    tool.onUp(ev)
+    const remaining = useStore.getState().station.modules.find((m) => m.id === lift.id)
+    assert.ok(remaining, 'single right-click trims outer lift extension instead of deleting whole shaft')
+    assert.equal(remaining.to.z, 5)
+  } finally { useStore.setState(before) }
+})

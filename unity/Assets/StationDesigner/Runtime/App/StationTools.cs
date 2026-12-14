@@ -117,6 +117,9 @@ namespace Metro.App {
         static bool PaletteOwnsSecondary() {
             var id = Setting("moduleType") ?? "";
             return id.StartsWith("pillar", StringComparison.Ordinal) ||
+                   string.Equals(id, "escalator", StringComparison.Ordinal) ||
+                   string.Equals(id, "walkway", StringComparison.Ordinal) ||
+                   string.Equals(id, "lift", StringComparison.Ordinal) ||
                    string.Equals(id, "roof", StringComparison.Ordinal) ||
                    string.Equals(id, "roof-shell", StringComparison.Ordinal) ||
                    string.Equals(id, "roof-truss", StringComparison.Ordinal) ||
