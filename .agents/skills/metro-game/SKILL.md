@@ -11,6 +11,15 @@ In `轨行区` (`rail`), `屏蔽端门` (`psd-end`), `屏蔽门盖板` (`psd-end
 `package.json`, Vite build, Node test suite, and Cloudflare Worker (`metro-game`).
 It imports nothing from `web/`, `art/`, `model/`, or `stats/` at runtime.
 
+The shared Web and Unity sky picker (`SkyStyleSelect.tsx`) shows photo credits
+beside the individual CBD and apartment options on hover or keyboard focus.
+Follow `MusicSetting.tsx` for the card text order and line breaks. Use the
+localized photo credits heading, then the current photo label and linked
+“title — creator”, followed by “title by creator.” and the license on its own
+line. Keep the full panorama attribution linked from the credit sentence.
+Clouds and trees have no photo credit card. Keep the four sky options as the
+only rows in the picker.
+
 ## Routing to References and Sibling Skills
 
 | Area | Owner |

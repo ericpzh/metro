@@ -268,10 +268,14 @@ a.ghost:hover {
   zoom: var(--ui-scale, 1);
 }
 .settingsMenu { position: relative; }
-.exampleStationsMenu.skyStyleMenu { width: max-content; padding: 6px; }
+.exampleStationsMenu.skyStyleMenu { width: max-content; padding: 6px; overflow: visible; }
 .skyStyleOptions { display: grid; gap: 3px; }
-.skyStyleOptions > button { text-align: left; }
-.skyStyleOptions > button[aria-pressed="true"] { border-color: var(--accent); background: var(--ui-173650, #173650); }
+.skyStyleOption { position: relative; }
+.skyStyleOption > button { width: 100%; text-align: left; }
+.skyStyleOption > button[aria-pressed="true"] { border-color: var(--accent); background: var(--ui-173650, #173650); }
+.skyStyleOption > .musicCreditsPanel { top: 0; right: auto; left: 100%; width: max-content; }
+.skyStyleOption:hover > .musicCreditsPanel,
+.skyStyleOptions:not(:has(.skyStyleOption:hover)) > .skyStyleOption:has(:focus-visible) > .musicCreditsPanel { display: block; }
 .exampleStationsMenu.cityStylesMenu { width: max-content; }
 .cityStylesGrid { display: grid; gap: 6px; padding: 0; }
 .cityStyleTile { width: 84px; height: 84px; padding: 4px; box-sizing: border-box; font-size: 11px; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--line); background: var(--bg); border-radius: 4px; cursor: pointer; }
