@@ -1645,6 +1645,17 @@ namespace Metro.App {
             for (int i = 0; i < delta.RemovedModules.Count; i++) {
                 result.RemovedModules.Add(delta.RemovedModules[i]);
             }
+            if (delta.RemovedModules.Count > 0 && prevIndex != null) {
+                bool allInert = true;
+                for (int i = 0; i < delta.RemovedModules.Count; i++) {
+                    if (!prevIndex.TryGetModule(delta.RemovedModules[i], out var rm) || rm == null ||
+                        StationSimulationSession.IsSimRelevantModuleType(rm.Type ?? "")) {
+                        allInert = false;
+                        break;
+                    }
+                }
+                result.RemovedModulesSimInert = allInert;
+            }
 
             bool hasModuleDelta = delta.ChangedModules.Count > 0 || delta.RemovedModules.Count > 0;
             bool exitChanged = false;

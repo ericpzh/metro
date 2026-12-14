@@ -72,6 +72,24 @@ namespace Metro.App {
         readonly List<Vector3> eraseVertices = new List<Vector3>();
         readonly List<int> eraseTriangles = new List<int>();
         readonly Dictionary<(Vector3, Vector3), int> eraseFaces = new Dictionary<(Vector3, Vector3), int>();
+        GameObject surfaceFillBatch;
+        Mesh surfaceFillMesh;
+        GameObject surfaceOutlineBatch;
+        Mesh surfaceOutlineMesh;
+        GameObject surfaceRefusedBatch;
+        Mesh surfaceRefusedMesh;
+        readonly List<Vector3> surfaceFillVerts = new List<Vector3>();
+        readonly List<int> surfaceFillTris = new List<int>();
+        readonly List<Vector3> surfaceOutlineVerts = new List<Vector3>();
+        readonly List<int> surfaceOutlineIndices = new List<int>();
+        readonly List<Vector3> surfaceRefusedVerts = new List<Vector3>();
+        readonly List<int> surfaceRefusedTris = new List<int>();
+        readonly List<string> surfaceEraseModuleIds = new List<string>();
+        readonly List<Bounds> surfaceEraseBounds = new List<Bounds>();
+        StationSurfacePreview lastSurfacePreview;
+
+        public IReadOnlyList<string> SurfaceEraseModuleIds => surfaceEraseModuleIds;
+        public IReadOnlyList<Bounds> SurfaceEraseBounds => surfaceEraseBounds;
         Mesh boxMesh;
         Mesh lineMesh;
         Mesh cellMesh;
@@ -875,13 +893,27 @@ namespace Metro.App {
         }
 
         public void ClearCells() {
+            lastSurfacePreview = null;
+            surfaceEraseModuleIds.Clear();
+            surfaceEraseBounds.Clear();
             RestoreSurfacePreviewHidden();
             if (eraseBatch != null) eraseBatch.SetActive(false);
+            if (surfaceFillBatch != null) surfaceFillBatch.SetActive(false);
+            if (surfaceOutlineBatch != null) surfaceOutlineBatch.SetActive(false);
+            if (surfaceRefusedBatch != null) surfaceRefusedBatch.SetActive(false);
             ClearLayer(cellOwned);
             ClearLayer(cursorOwned);
             for (int i = 0; i < cellPreviewMeshes.Count; i++) Destroy(cellPreviewMeshes[i]);
             cellPreviewMeshes.Clear();
             StationEditSession.Ghost = null;
+        }
+
+        static int CountActiveBatch(GameObject batch, ref int count, ref int visible) {
+            if (batch == null || !batch.activeSelf) return 0;
+            count++;
+            var r = batch.GetComponent<Renderer>();
+            if (r != null && r.isVisible) visible++;
+            return 1;
         }
 
         /// <summary>
@@ -895,13 +927,17 @@ namespace Metro.App {
             CountLayer(cellOwned, ref count, ref visible);
             CountLayer(cursorOwned, ref count, ref visible);
             CountLayer(owned, ref count, ref visible);
-            if (eraseBatch != null && eraseBatch.activeSelf) { count++; if (eraseBatch.GetComponent<Renderer>().isVisible) visible++; }
+            int activeBatches = 0;
+            activeBatches += CountActiveBatch(eraseBatch, ref count, ref visible);
+            activeBatches += CountActiveBatch(surfaceFillBatch, ref count, ref visible);
+            activeBatches += CountActiveBatch(surfaceOutlineBatch, ref count, ref visible);
+            activeBatches += CountActiveBatch(surfaceRefusedBatch, ref count, ref visible);
             return new Newtonsoft.Json.Linq.JObject {
                 ["kind"] = kind ?? "",
                 ["bound"] = bound,
                 ["count"] = count,
                 ["visible"] = visible,
-                ["cells"] = cellOwned.Count + cursorOwned.Count + (eraseBatch != null && eraseBatch.activeSelf ? 1 : 0),
+                ["cells"] = cellOwned.Count + cursorOwned.Count + activeBatches,
                 ["ghosts"] = owned.Count,
             };
         }
@@ -1598,29 +1634,55 @@ namespace Metro.App {
         /// rules turn away.
         /// </summary>
         public void ShowSurface(StationSurfacePreview preview) {
+            if (bound && preview != null && ReferenceEquals(preview, lastSurfacePreview)) {
+                StationEditSession.Ghost = Summary("surface");
+                return;
+            }
             ClearCells();
             if (!bound || preview == null) return;
+            lastSurfacePreview = preview;
             if (preview.Erase) {
                 ClearGhostObjects();
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                bool highlightedModule = false;
-                if (preview.RemoveModuleIds.Count > 0) {
+                surfaceFillVerts.Clear();
+                surfaceFillTris.Clear();
+                surfaceOutlineVerts.Clear();
+                surfaceOutlineIndices.Clear();
+                surfaceEraseModuleIds.Clear();
+                surfaceEraseBounds.Clear();
+                if (preview.RemoveModuleIds.Count > 0 && index != null) {
+                    var seen = new HashSet<string>(preview.RemoveModuleIds.Count, StringComparer.Ordinal);
                     for (int i = 0; i < preview.RemoveModuleIds.Count; i++) {
                         var id = preview.RemoveModuleIds[i];
                         if (string.IsNullOrEmpty(id) || !seen.Add(id)) continue;
-                        BuildModuleRemoveHighlight(id, cellOwned);
-                        highlightedModule = true;
+                        var mod = index.GetModule(id);
+                        if (mod == null) continue;
+                        var bounds = SurfaceTileBounds(new StationCellKey(mod.X, mod.Y, mod.Z), StationSurfaceRules.IsFlat(mod));
+                        BoxFaces.AppendAxisAligned(surfaceFillVerts, surfaceFillTris, bounds.center, bounds.size);
+                        bounds.Expand(SelectionPad * 2f);
+                        AppendWireBoxLines(surfaceOutlineVerts, surfaceOutlineIndices, bounds);
+                        surfaceEraseModuleIds.Add(id);
+                        surfaceEraseBounds.Add(bounds);
                     }
-                } else if (preview.Cells.Count > 0 && index != null) {
+                } else if (preview.Cells.Count > 0) {
                     for (int i = 0; i < preview.Cells.Count; i++) {
                         var cell = preview.Cells[i];
-                        var held = StationSurfacePlanner.ModuleAt(index, cell.X, cell.Y, cell.Z);
-                        if (held == null || !seen.Add(held.Id)) continue;
-                        BuildModuleRemoveHighlight(held.Id, cellOwned);
-                        highlightedModule = true;
+                        var held = index != null ? StationSurfacePlanner.ModuleAt(index, cell.X, cell.Y, cell.Z) : null;
+                        bool flat = held != null ? StationSurfaceRules.IsFlat(held) : preview.Flat;
+                        var bounds = SurfaceTileBounds(cell, flat);
+                        BoxFaces.AppendAxisAligned(surfaceFillVerts, surfaceFillTris, bounds.center, bounds.size);
+                        bounds.Expand(SelectionPad * 2f);
+                        AppendWireBoxLines(surfaceOutlineVerts, surfaceOutlineIndices, bounds);
+                        if (held != null && !string.IsNullOrEmpty(held.Id)) {
+                            surfaceEraseModuleIds.Add(held.Id);
+                            surfaceEraseBounds.Add(bounds);
+                        }
                     }
                 }
-                if (highlightedModule) {
+                if (surfaceFillTris.Count > 0) {
+                    UploadSurfaceBatch(ref surfaceFillBatch, ref surfaceFillMesh, "surface fill batch",
+                        surfaceFillVerts, surfaceFillTris, MeshTopology.Triangles, RemoveFillMaterial());
+                    UploadSurfaceBatch(ref surfaceOutlineBatch, ref surfaceOutlineMesh, "surface outline batch",
+                        surfaceOutlineVerts, surfaceOutlineIndices, MeshTopology.Lines, RefusalOutlineMaterial());
                     StationEditSession.Ghost = Summary("surface");
                     return;
                 }
@@ -1634,17 +1696,85 @@ namespace Metro.App {
                 int rgb = StationSurfaceTool.ColourFor(preview.Type, preview.Variant, preview.Erase);
                 var colour = new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 0.5f);
                 var material = CellMaterial(!preview.Erase, colour);
-                foreach (var cell in preview.Cells) BuildBox(SurfaceTileBounds(cell, preview.Flat), material, cellOwned);
+                surfaceFillVerts.Clear();
+                surfaceFillTris.Clear();
+                for (int i = 0; i < preview.Cells.Count; i++) {
+                    var bounds = SurfaceTileBounds(preview.Cells[i], preview.Flat);
+                    BoxFaces.AppendAxisAligned(surfaceFillVerts, surfaceFillTris, bounds.center, bounds.size);
+                }
+                UploadSurfaceBatch(ref surfaceFillBatch, ref surfaceFillMesh, "surface fill batch",
+                    surfaceFillVerts, surfaceFillTris, MeshTopology.Triangles, material);
             }
             if (preview.Refused.Count > 0) {
                 var red = CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f));
-                foreach (var cell in preview.Refused) {
+                surfaceRefusedVerts.Clear();
+                surfaceRefusedTris.Clear();
+                for (int i = 0; i < preview.Refused.Count; i++) {
+                    var cell = preview.Refused[i];
                     bool flatBounds = preview.Flat &&
                         !(index != null && StationSurfacePlanner.ModuleAt(index, cell.X, cell.Y, cell.Z) is { } held && !StationSurfaceRules.IsFlat(held));
-                    BuildBox(SurfaceTileBounds(cell, flatBounds), red, cellOwned);
+                    var bounds = SurfaceTileBounds(cell, flatBounds);
+                    BoxFaces.AppendAxisAligned(surfaceRefusedVerts, surfaceRefusedTris, bounds.center, bounds.size);
                 }
+                UploadSurfaceBatch(ref surfaceRefusedBatch, ref surfaceRefusedMesh, "surface refused batch",
+                    surfaceRefusedVerts, surfaceRefusedTris, MeshTopology.Triangles, red);
             }
             StationEditSession.Ghost = Summary("surface");
+        }
+
+        void UploadSurfaceBatch(ref GameObject batch, ref Mesh mesh, string name,
+            List<Vector3> verts, List<int> indices, MeshTopology topology, Material material) {
+            if (mesh == null) {
+                mesh = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                mesh.MarkDynamic();
+                batch = new GameObject(name);
+                batch.transform.SetParent(transform, false);
+                batch.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = batch.AddComponent<MeshRenderer>();
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
+            mesh.Clear();
+            if (indices.Count > 0) {
+                mesh.SetVertices(verts);
+                if (topology == MeshTopology.Triangles) {
+                    mesh.SetTriangles(indices, 0);
+                } else {
+                    mesh.SetIndices(indices, topology, 0);
+                }
+                mesh.RecalculateBounds();
+            }
+            batch.GetComponent<MeshRenderer>().sharedMaterial = material;
+            batch.SetActive(indices.Count > 0);
+        }
+
+        static void AppendWireBoxLines(List<Vector3> verts, List<int> indices, Bounds bounds) {
+            int b = verts.Count;
+            var min = bounds.min;
+            var max = bounds.max;
+            verts.Add(new Vector3(min.x, min.y, min.z));
+            verts.Add(new Vector3(max.x, min.y, min.z));
+            verts.Add(new Vector3(max.x, min.y, max.z));
+            verts.Add(new Vector3(min.x, min.y, max.z));
+            verts.Add(new Vector3(min.x, max.y, min.z));
+            verts.Add(new Vector3(max.x, max.y, min.z));
+            verts.Add(new Vector3(max.x, max.y, max.z));
+            verts.Add(new Vector3(min.x, max.y, max.z));
+            // Bottom loop
+            indices.Add(b + 0); indices.Add(b + 1);
+            indices.Add(b + 1); indices.Add(b + 2);
+            indices.Add(b + 2); indices.Add(b + 3);
+            indices.Add(b + 3); indices.Add(b + 0);
+            // Top loop
+            indices.Add(b + 4); indices.Add(b + 5);
+            indices.Add(b + 5); indices.Add(b + 6);
+            indices.Add(b + 6); indices.Add(b + 7);
+            indices.Add(b + 7); indices.Add(b + 4);
+            // Vertical edges
+            indices.Add(b + 0); indices.Add(b + 4);
+            indices.Add(b + 1); indices.Add(b + 5);
+            indices.Add(b + 2); indices.Add(b + 6);
+            indices.Add(b + 3); indices.Add(b + 7);
         }
 
         /// <summary>An outdoor paving tile's authored slab (10 cm raised, or 4 mm flush) standing on top of the floor cell.</summary>
@@ -1840,7 +1970,14 @@ namespace Metro.App {
                 }
                 Destroy(go);
             }
-            surfaceLinks.RemoveAll(link => link.Overlay == null || layer.Contains(link.Overlay));
+            if (surfaceLinks.Count > 0) {
+                if (layer.Count > 16) {
+                    var layerSet = new HashSet<GameObject>(layer);
+                    surfaceLinks.RemoveAll(link => link.Overlay == null || layerSet.Contains(link.Overlay));
+                } else {
+                    surfaceLinks.RemoveAll(link => link.Overlay == null || layer.Contains(link.Overlay));
+                }
+            }
             layer.Clear();
         }
 
@@ -2113,6 +2250,12 @@ namespace Metro.App {
             if (removeFill) Destroy(removeFill);
             if (eraseMesh != null) Destroy(eraseMesh);
             if (eraseBatch != null) Destroy(eraseBatch);
+            if (surfaceFillMesh != null) Destroy(surfaceFillMesh);
+            if (surfaceFillBatch != null) Destroy(surfaceFillBatch);
+            if (surfaceOutlineMesh != null) Destroy(surfaceOutlineMesh);
+            if (surfaceOutlineBatch != null) Destroy(surfaceOutlineBatch);
+            if (surfaceRefusedMesh != null) Destroy(surfaceRefusedMesh);
+            if (surfaceRefusedBatch != null) Destroy(surfaceRefusedBatch);
             if (boxMesh != null) Destroy(boxMesh);
             if (lineMesh != null) Destroy(lineMesh);
             if (cellMesh != null) Destroy(cellMesh);

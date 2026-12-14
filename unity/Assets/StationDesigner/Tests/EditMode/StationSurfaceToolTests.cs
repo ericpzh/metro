@@ -1,10 +1,19 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
 using Metro.App;
+using Metro.App.Views;
 using Metro.Build;
 using Metro.Persistence;
+using Metro.View;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 
 namespace Metro.EditModeTests {
     /// <summary>
@@ -469,6 +478,210 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(baselineInstances, VisibleSidewalkInstances(),
                     "clearing the surface preview must restore the raised sidewalk tile");
             } finally {
+                UnityEngine.Object.DestroyImmediate(previewGo);
+            }
+        }
+
+        [Test]
+        public void MeasureBatchDeleteGrassOnTianhePark() {
+            string path = @"C:\Users\ericp\Downloads\天河公园.metro.json";
+            if (!File.Exists(path)) {
+                path = Path.Combine(Application.dataPath, "StationDesigner", "Demos", "tianhe.metro.json");
+            }
+            Assert.IsTrue(File.Exists(path), "Missing save: " + path);
+
+            UnityEngine.Object.DestroyImmediate(hostObject);
+            hostObject = new GameObject(StationGameHost.ObjectName);
+            var previewGo = new GameObject("grass-delete-perf-preview");
+            try {
+                host = hostObject.AddComponent<StationGameHost>();
+                host.frameCameraOnCommit = false;
+                host.catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+                host.trainCatalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+                host.stationShader = StationFinishLibrary.FindShader();
+                host.font = AssetDatabase.LoadAssetAtPath<Font>("Assets/StationDesigner/Fonts/NotoSansSC.ttf");
+                typeof(StationGameHost).GetMethod("Awake",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(host, null);
+                host.RegisterRenderer(new StationCellRenderer());
+                host.RegisterRenderer(new StationSurfaceModuleRenderer());
+                host.RegisterRenderer(new StationStreetModuleRenderer());
+                host.RegisterRenderer(new StationEquipmentModuleRenderer());
+                host.RegisterRenderer(new StationStructureModuleRenderer());
+                host.RegisterRenderer(new StationContactShadowRenderer());
+                host.RegisterRenderer(new StationGridRenderer());
+                host.RegisterRenderer(new StationOverlayRenderer());
+                host.RegisterRenderer(new OpeningModuleRenderer());
+                host.RegisterRenderer(new StationRoadRenderer());
+                host.RegisterRenderer(new StationSignRenderer());
+                host.RegisterRenderer(new TrainConsistRenderer());
+                host.RegisterRenderer(new VerticalModuleRenderer());
+                host.RegisterRenderer(new OutdoorModuleRenderer());
+                host.RegisterRenderer(new PassengerCrowdRenderer());
+                var staffRenderer = new StationStaffRenderer();
+                host.RegisterRenderer(staffRenderer);
+                StationViewFeature.Attach(host);
+
+                var swOpen = Stopwatch.StartNew();
+                var opened = host.OpenDocument(File.ReadAllText(path), "tianhe-user");
+                swOpen.Stop();
+                Assert.IsTrue(opened.Accepted, opened.Rejection?.Reason ?? "open failed");
+                Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                    "[GRASS-DEL-PERF] Opened {0} in {1:F1}ms (cells={2}, modules={3}, lawns={4})",
+                    Path.GetFileName(path), swOpen.Elapsed.TotalMilliseconds,
+                    host.Document.Cells.Count, host.Document.Modules.Count,
+                    host.Index.ModulesOfType("lawn").Count));
+
+                var frameClock = new StationFrameClock(0, 0, 0, 0, 0, false);
+                staffRenderer.Tick(host.Document, host.Index, frameClock);
+                StationScenePicker.WarmUp(host.Coordinator.World);
+
+                // Find a dense 20x20 lawn patch at z=0.
+                var lawnSet = new HashSet<(int, int)>();
+                var lawns = host.Index.ModulesOfType("lawn");
+                for (int i = 0; i < lawns.Count; i++) {
+                    var m = lawns[i];
+                    if (m != null && m.Z == 0) lawnSet.Add((m.X, m.Y));
+                }
+                int anchorX = 0, anchorY = 0;
+                bool foundPatch = false;
+                for (int i = 0; i < lawns.Count && !foundPatch; i++) {
+                    var m = lawns[i];
+                    if (m == null || m.Z != 0) continue;
+                    int count = 0;
+                    for (int dx = 0; dx < 20; dx++)
+                        for (int dy = 0; dy < 20; dy++)
+                            if (lawnSet.Contains((m.X + dx, m.Y + dy))) count++;
+                    if (count >= 380) {
+                        anchorX = m.X;
+                        anchorY = m.Y;
+                        foundPatch = true;
+                    }
+                }
+                Assert.IsTrue(foundPatch, "Expected a dense 20x20 lawn patch at z=0 in Tianhe Park");
+                Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                    "[GRASS-DEL-PERF] Using lawn patch anchored at ({0},{1},0)", anchorX, anchorY));
+
+                var preview = previewGo.AddComponent<StationPlacementPreview>();
+                preview.Bind(host.Index);
+
+                ArmTile("lawn");
+                var sw = new Stopwatch();
+                var downHit = StationCellFixture.Hit(anchorX, anchorY, 0, true);
+
+                sw.Restart();
+                Assert.IsTrue(StationSurfaceTool.Begin(host, downHit, Pointer(100, 100, 0, 2), 2, out var reason), reason);
+                sw.Stop();
+                double beginMs = sw.Elapsed.TotalMilliseconds;
+
+                sw.Restart();
+                preview.ShowSurface(StationSurfaceTool.Preview);
+                sw.Stop();
+                double show0Ms = sw.Elapsed.TotalMilliseconds;
+                Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                    "[GRASS-DEL-PERF] Begin={0:F2}ms Show0={1:F2}ms (cells={2})",
+                    beginMs, show0Ms, StationSurfaceTool.Preview.Cells.Count));
+
+                // Simulate 10 drag steps growing from 2x2 to 20x20 (~400 grass tiles).
+                double totalAimMs = 0, totalShowMs = 0;
+                double maxAimMs = 0, maxShowMs = 0;
+                StationSceneHit lastHit = downHit;
+                for (int step = 1; step <= 10; step++) {
+                    int span = step * 2 - 1; // 1..19 => 2x2 .. 20x20
+                    lastHit = StationCellFixture.Hit(anchorX + span, anchorY + span, 0, true);
+                    var ptr = Pointer(100 + step * 20, 100 + step * 20, step * 16, 2);
+
+                    sw.Restart();
+                    StationSurfaceTool.Aim(host, lastHit, ptr);
+                    sw.Stop();
+                    double aimMs = sw.Elapsed.TotalMilliseconds;
+
+                    sw.Restart();
+                    preview.ShowSurface(StationSurfaceTool.Preview);
+                    sw.Stop();
+                    double showMs = sw.Elapsed.TotalMilliseconds;
+
+                    totalAimMs += aimMs;
+                    totalShowMs += showMs;
+                    if (aimMs > maxAimMs) maxAimMs = aimMs;
+                    if (showMs > maxShowMs) maxShowMs = showMs;
+
+                    Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                        "[GRASS-DEL-PERF] Drag step {0} ({1}x{1}, tiles={2}): Aim={3:F2}ms ShowSurface={4:F2}ms Total={5:F2}ms",
+                        step, span + 1, StationSurfaceTool.Preview.Cells.Count, aimMs, showMs, aimMs + showMs));
+                }
+
+                // Clear preview + Finish commit
+                sw.Restart();
+                preview.ClearCells();
+                sw.Stop();
+                double clearMs = sw.Elapsed.TotalMilliseconds;
+
+                using var trace = StationEditTrace.BeginMetrics();
+                sw.Restart();
+                Assert.IsTrue(StationSurfaceTool.Finish(host, lastHit, Pointer(300, 300, 200, 2), out var code, out reason), code ?? reason);
+                sw.Stop();
+                double finishMs = sw.Elapsed.TotalMilliseconds;
+
+                sw.Restart();
+                var payload = host.BuildCommitPayload();
+                sw.Stop();
+                double payloadMs = sw.Elapsed.TotalMilliseconds;
+
+                sw.Restart();
+                staffRenderer.Tick(host.Document, host.Index, frameClock);
+                sw.Stop();
+                double staffTickMs = sw.Elapsed.TotalMilliseconds;
+
+                var mTrace = trace.Metrics;
+                Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                    "[GRASS-DEL-PERF] SUMMARY: dragAimSum={0:F1}ms(max={1:F1}ms) dragShowSum={2:F1}ms(max={3:F1}ms) clear={4:F1}ms finish={5:F1}ms payload={6:F1}ms(delta={7}) staffTick={8:F1}ms docFb={9} viewFb={10} simFb={11}",
+                    totalAimMs, maxAimMs, totalShowMs, maxShowMs, clearMs, finishMs, payloadMs, payload?["delta"] != null, staffTickMs,
+                    string.IsNullOrEmpty(mTrace.DocumentFallbackReason) ? "-" : mTrace.DocumentFallbackReason,
+                    string.IsNullOrEmpty(mTrace.ViewFallbackReason) ? "-" : mTrace.ViewFallbackReason,
+                    string.IsNullOrEmpty(mTrace.SimFallbackReason) ? "-" : mTrace.SimFallbackReason));
+                foreach (var st in mTrace.Stages.OrderByDescending(s => s.Milliseconds).Take(15)) {
+                    Debug.Log(string.Format(CultureInfo.InvariantCulture,
+                        "  [GRASS-DEL-STAGE] {0}: {1:F2}ms", st.Stage, st.Milliseconds));
+                }
+                Assert.Less(maxShowMs, 25.0, "Batched erase surface preview must stay well under 25 ms per drag move at 400 tiles");
+                Assert.Less(maxAimMs, 25.0, "Cached surface erase Aim must stay well under 25 ms per drag move");
+            } finally {
+                StationSurfaceTool.Reset();
+                UnityEngine.Object.DestroyImmediate(previewGo);
+            }
+        }
+
+        [Test]
+        public void EraseSurfacePreviewUsesBatchedMeshesWithoutPerTileGameObjects() {
+            ArmTile("lawn");
+            var down = StationCellFixture.Hit(4, 4, 0, true);
+            var far = StationCellFixture.Hit(8, 8, 0, true);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, down, Pointer(100, 100, 0), 0, out var reason), reason);
+            StationSurfaceTool.Aim(host, far, Pointer(260, 260, 100));
+            Assert.IsTrue(StationSurfaceTool.Finish(host, far, Pointer(260, 260, 140), out var code, out reason), code ?? reason);
+            int placed = Tiles("lawn");
+            Assert.GreaterOrEqual(placed, 12, "expected a multi-tile lawn patch");
+
+            var previewGo = new GameObject("BatchedErasePreview");
+            try {
+                var preview = previewGo.AddComponent<StationPlacementPreview>();
+                preview.Bind(host.Index);
+
+                Assert.IsTrue(StationSurfaceTool.Begin(host, down, Pointer(100, 100, 200, 2), 2, out reason), reason);
+                StationSurfaceTool.Aim(host, far, Pointer(260, 260, 260, 2));
+                Assert.AreEqual(placed, StationSurfaceTool.Preview.Cells.Count);
+                Assert.AreEqual(placed, StationSurfaceTool.Preview.RemoveModuleIds.Count);
+
+                preview.ShowSurface(StationSurfaceTool.Preview);
+                Assert.LessOrEqual(previewGo.transform.childCount, 4,
+                    "25-tile grass erase preview must draw via retained batch meshes instead of per-tile GameObjects");
+                var summary = preview.Summary("surface");
+                Assert.GreaterOrEqual(summary.Value<int>("count"), 2, "fill and outline batch renderers must be active");
+
+                preview.ClearCells();
+                Assert.AreEqual(0, preview.Summary("surface").Value<int>("count"), "ClearCells must deactivate surface batch renderers");
+            } finally {
+                StationSurfaceTool.Reset();
                 UnityEngine.Object.DestroyImmediate(previewGo);
             }
         }

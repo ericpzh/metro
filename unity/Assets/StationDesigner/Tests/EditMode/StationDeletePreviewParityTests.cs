@@ -622,6 +622,43 @@ namespace Metro.EditModeTests {
                     eraseTris = mf != null && mf.sharedMesh != null ? mf.sharedMesh.triangles.Length / 3 : 0;
                     continue;
                 }
+                if (name == "surface fill batch") {
+                    var mr = child.GetComponent<MeshRenderer>();
+                    Assert.IsNotNull(mr, "surface fill batch needs MeshRenderer");
+                    Assert.IsNotNull(mr.sharedMaterial, "surface fill batch needs material");
+                    if (mr.sharedMaterial.name == "edit remove fill") {
+                        var mf = child.GetComponent<MeshFilter>();
+                        Assert.IsNotNull(mf?.sharedMesh, "surface fill batch needs mesh");
+                        var ids = preview.SurfaceEraseModuleIds;
+                        Assert.AreEqual(ids.Count * 12, mf.sharedMesh.triangles.Length / 3,
+                            "batched surface erase fill triangle count must match targeted surface tiles");
+                        for (int k = 0; k < ids.Count; k++) {
+                            overlays.TryGetValue(ids[k], out int count);
+                            overlays[ids[k]] = count + 1;
+                        }
+                    } else {
+                        otherBoxes++;
+                    }
+                    continue;
+                }
+                if (name == "surface outline batch") {
+                    var mr = child.GetComponent<MeshRenderer>();
+                    Assert.IsNotNull(mr, "surface outline batch needs MeshRenderer");
+                    Assert.IsNotNull(mr.sharedMaterial, "surface outline batch needs material");
+                    Assert.AreEqual("edit cell blocker", mr.sharedMaterial.name,
+                        "batched surface erase outline must use edit cell blocker material");
+                    var mf = child.GetComponent<MeshFilter>();
+                    Assert.IsNotNull(mf?.sharedMesh, "surface outline batch needs mesh");
+                    var boundsList = preview.SurfaceEraseBounds;
+                    Assert.AreEqual(boundsList.Count * 24, mf.sharedMesh.GetIndices(0).Length,
+                        "batched surface erase outline index count must match targeted surface tiles");
+                    for (int k = 0; k < boundsList.Count; k++) outlines.Add(boundsList[k]);
+                    continue;
+                }
+                if (name == "surface refused batch") {
+                    otherBoxes++;
+                    continue;
+                }
                 if (name.StartsWith("surface highlight ", StringComparison.Ordinal)) {
                     var id = name.Substring("surface highlight ".Length);
                     var mr = child.GetComponent<MeshRenderer>();

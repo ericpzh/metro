@@ -1065,19 +1065,21 @@ namespace Metro.Sim {
             return stagedEdit;
         }
 
+        public static bool IsSimRelevantModuleType(string t) =>
+            t == "exit" || t == "track" || t == "platform-edge" || t == "gate" ||
+            t == "lift" || t == "road" || t == "escalator" || t == "walkway" ||
+            t == "stair" || t == "door" || t == "fence" || t == "glass" ||
+            t == "metal-detector" || t == "xray-scanner" || t == "bench" ||
+            t == "tvm" || t == "vending" || t == "checkout" || t == "shelf" ||
+            t == "cubicle" || t == "sink" || t == "booth" || t == "shop" ||
+            t == "desk" || t == "bin";
+
         static bool IsCosmeticSimInertDelta(StationSessionDelta delta) {
             if (delta == null) return true;
-            if (delta.RemovedModules != null && delta.RemovedModules.Count > 0) return false;
+            if (delta.RemovedModules != null && delta.RemovedModules.Count > 0 && !delta.RemovedModulesSimInert) return false;
             if (delta.ChangedModules != null) {
                 for (int i = 0; i < delta.ChangedModules.Count; i++) {
-                    string t = delta.ChangedModules[i].Type ?? "";
-                    if (t == "exit" || t == "track" || t == "platform-edge" || t == "gate" ||
-                        t == "lift" || t == "road" || t == "escalator" || t == "walkway" ||
-                        t == "stair" || t == "door" || t == "fence" || t == "glass" ||
-                        t == "metal-detector" || t == "xray-scanner" || t == "bench" ||
-                        t == "tvm" || t == "vending" || t == "checkout" || t == "shelf" ||
-                        t == "cubicle" || t == "sink" || t == "booth" || t == "shop" ||
-                        t == "desk" || t == "bin") {
+                    if (IsSimRelevantModuleType(delta.ChangedModules[i].Type ?? "")) {
                         return false;
                     }
                 }

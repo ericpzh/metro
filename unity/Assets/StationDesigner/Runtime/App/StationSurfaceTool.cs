@@ -66,10 +66,22 @@ namespace Metro.App {
     public static class StationSurfaceTool {
         static StationSurfaceGesture gesture;
         static StationSurfacePreview preview = new StationSurfacePreview();
+        static bool hasAimCache;
+        static bool aimCacheHasGesture;
+        static StationCellKey aimCacheAnchor;
+        static StationCellKey aimCacheTarget;
+        static int aimCacheRevision;
+        static string aimCacheType = "";
+        static bool aimCacheFlat;
+        static bool aimCacheErase;
+        static int aimCacheRotation;
+        static int aimCacheLineSpacing;
 
         public static StationSurfacePreview Preview => preview;
         public static bool HasGesture => gesture != null;
         public static bool IsErasing => gesture != null && gesture.Erase;
+
+        static void ClearAimCache() => hasAimCache = false;
 
         sealed class StationSurfaceGesture {
             public StationCellKey Anchor;
@@ -111,6 +123,7 @@ namespace Metro.App {
 
         public static void Reset() {
             gesture = null;
+            ClearAimCache();
             preview = new StationSurfacePreview();
             StationEditSession.Surface = null;
         }
@@ -193,17 +206,58 @@ namespace Metro.App {
             if (world == null) return;
             if (gesture == null) {
                 var type = ArmedType();
-                if (type.Length == 0 || !TrySurfaceCell(hit, out var hoverCell)) { preview = new StationSurfacePreview(); return; }
-                var plan = StationSurfacePlanner.Plan(host.Index, world, new[] { hoverCell }, type, 0, false, null, ArmedFlat());
+                if (type.Length == 0 || !TrySurfaceCell(hit, out var hoverCell)) {
+                    ClearAimCache();
+                    preview = new StationSurfacePreview();
+                    return;
+                }
+                bool flat = ArmedFlat();
+                int rev = host.CurrentRevision;
+                if (!fresh && hasAimCache && !aimCacheHasGesture && aimCacheTarget == hoverCell &&
+                    aimCacheRevision == rev && aimCacheFlat == flat && !aimCacheErase &&
+                    string.Equals(aimCacheType, type, StringComparison.Ordinal)) {
+                    StationEditSession.Surface = preview;
+                    return;
+                }
+                var plan = StationSurfacePlanner.Plan(host.Index, world, new[] { hoverCell }, type, 0, false, null, flat);
                 preview = PreviewOf(plan, hoverCell);
                 StationEditSession.Surface = preview;
+                hasAimCache = true;
+                aimCacheHasGesture = false;
+                aimCacheAnchor = hoverCell;
+                aimCacheTarget = hoverCell;
+                aimCacheRevision = rev;
+                aimCacheType = type;
+                aimCacheFlat = flat;
+                aimCacheErase = false;
+                aimCacheRotation = 0;
+                aimCacheLineSpacing = 0;
                 return;
             }
             if (!TrySurfaceCell(hit, out var aimCell, gesture, ray)) return;
+            int gestureRev = host.CurrentRevision;
+            if (!fresh && hasAimCache && aimCacheHasGesture && aimCacheAnchor == gesture.Anchor &&
+                aimCacheTarget == aimCell && aimCacheRevision == gestureRev &&
+                aimCacheFlat == gesture.Flat && aimCacheErase == gesture.Erase &&
+                aimCacheRotation == gesture.Rotation && aimCacheLineSpacing == gesture.LineSpacing &&
+                string.Equals(aimCacheType, gesture.Type, StringComparison.Ordinal)) {
+                StationEditSession.Surface = preview;
+                return;
+            }
             var cells = DragCells(gesture, aimCell);
             var dragged = StationSurfacePlanner.Plan(host.Index, world, cells, gesture.Type, gesture.Rotation, gesture.Erase, null, gesture.Flat);
             preview = PreviewOf(dragged, gesture.Anchor);
             StationEditSession.Surface = preview;
+            hasAimCache = true;
+            aimCacheHasGesture = true;
+            aimCacheAnchor = gesture.Anchor;
+            aimCacheTarget = aimCell;
+            aimCacheRevision = gestureRev;
+            aimCacheType = gesture.Type;
+            aimCacheFlat = gesture.Flat;
+            aimCacheErase = gesture.Erase;
+            aimCacheRotation = gesture.Rotation;
+            aimCacheLineSpacing = gesture.LineSpacing;
         }
 
         /// <summary>
@@ -216,6 +270,7 @@ namespace Metro.App {
             reason = null;
             var current = gesture;
             gesture = null;
+            ClearAimCache();
             if (current == null) { reason = "no-gesture"; return false; }
             var world = StationCellTool.World(host);
             if (world == null) { reason = "no-session"; return false; }
@@ -247,12 +302,14 @@ namespace Metro.App {
 
         public static void Cancel() {
             gesture = null;
+            ClearAimCache();
             preview = new StationSurfacePreview();
             StationEditSession.Surface = null;
         }
 
         public static void Leave() {
             if (gesture != null) return;
+            ClearAimCache();
             preview = new StationSurfacePreview();
             StationEditSession.Surface = null;
         }

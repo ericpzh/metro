@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Metro.Build {
     /// <summary>
@@ -152,7 +153,12 @@ namespace Metro.Build {
         public StationCellPatch ToPatch() {
             var patch = new StationCellPatch();
             foreach (var draft in Adds) patch.AddModule(draft);
-            foreach (var id in RemoveModuleIds) if (!patch.RemoveModuleIds.Contains(id)) patch.RemoveModuleIds.Add(id);
+            if (RemoveModuleIds.Count > 0) {
+                var seen = new HashSet<string>(RemoveModuleIds.Count, StringComparer.Ordinal);
+                foreach (var id in RemoveModuleIds) {
+                    if (seen.Add(id)) patch.RemoveModuleIds.Add(id);
+                }
+            }
             return patch;
         }
     }
@@ -166,26 +172,42 @@ namespace Metro.Build {
         /// <summary>The shared 10,000-cell budget every rectangular drag respects (plan 27 §3).</summary>
         public const int MaxCells = StationCellPlanner.MaxDragCells;
 
+        static readonly ConditionalWeakTable<StationIndex, Dictionary<StationCellKey, StationModuleRecord>> SurfaceMapCache =
+            new ConditionalWeakTable<StationIndex, Dictionary<StationCellKey, StationModuleRecord>>();
+
+        static Dictionary<StationCellKey, StationModuleRecord> SurfaceMapOf(StationIndex index) {
+            if (index == null) return null;
+            if (SurfaceMapCache.TryGetValue(index, out var cached)) return cached;
+            var sidewalks = index.ModulesOfType("sidewalk");
+            var lawns = index.ModulesOfType("lawn");
+            var map = new Dictionary<StationCellKey, StationModuleRecord>(sidewalks.Count + lawns.Count);
+            for (int i = 0; i < sidewalks.Count; i++) {
+                var m = sidewalks[i];
+                if (m == null) continue;
+                var key = new StationCellKey(m.X, m.Y, m.Z);
+                if (!map.ContainsKey(key)) map[key] = m;
+            }
+            for (int i = 0; i < lawns.Count; i++) {
+                var m = lawns[i];
+                if (m == null) continue;
+                var key = new StationCellKey(m.X, m.Y, m.Z);
+                if (!map.ContainsKey(key)) map[key] = m;
+            }
+            SurfaceMapCache.Add(index, map);
+            return map;
+        }
+
         /// <summary>Every surface tile's finish at one coordinate, or "" when the cell has none.</summary>
         public static string SurfaceAt(StationIndex index, int x, int y, int z) {
-            if (index == null) return "";
-            foreach (var module in index.Document.Modules) {
-                if (module == null || !StationSurfaceRules.IsSurface(module.Type)) continue;
-                if (module.X != x || module.Y != y || module.Z != z) continue;
-                return module.Type;
-            }
-            return "";
+            var mod = ModuleAt(index, x, y, z);
+            return mod != null ? mod.Type : "";
         }
 
         /// <summary>The surface module at one coordinate (for an erase pick), or null.</summary>
         public static StationModuleRecord ModuleAt(StationIndex index, int x, int y, int z) {
-            if (index == null) return null;
-            foreach (var module in index.Document.Modules) {
-                if (module == null || !StationSurfaceRules.IsSurface(module.Type)) continue;
-                if (module.X != x || module.Y != y || module.Z != z) continue;
-                return module;
-            }
-            return null;
+            var map = SurfaceMapOf(index);
+            if (map == null) return null;
+            return map.TryGetValue(new StationCellKey(x, y, z), out var mod) ? mod : null;
         }
 
         /// <summary>
@@ -213,17 +235,11 @@ namespace Metro.Build {
                 }
                 plan.Refused.Clear();
             }
-            // Index the existing tiles once: a drag may cover thousands of cells.
-            var held = new Dictionary<StationCellKey, StationModuleRecord>();
-            foreach (var module in index.Document.Modules) {
-                if (module == null || !StationSurfaceRules.IsSurface(module.Type)) continue;
-                var key = new StationCellKey(module.X, module.Y, module.Z);
-                if (!held.ContainsKey(key)) held[key] = module;
-            }
+            // Reuse the per-index cached surface map: O(1) lookup per cell without scanning the station.
+            var held = SurfaceMapOf(index);
             var seen = new HashSet<StationCellKey>();
             int serial = index.Document.ModuleCount + 1;
-            var ids = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var module in index.Document.Modules) if (module != null) ids.Add(module.Id);
+            string prefix = idPrefix ?? plan.Type;
             foreach (var cell in cells) {
                 if (!seen.Add(cell)) continue;
                 held.TryGetValue(cell, out var existing);
@@ -247,8 +263,7 @@ namespace Metro.Build {
                     continue;
                 }
                 string id;
-                do { id = (idPrefix ?? plan.Type) + "-" + serial++; } while (ids.Contains(id));
-                ids.Add(id);
+                do { id = prefix + "-" + serial++; } while (index.TryGetModule(id, out _));
                 var draft = new StationEditDraft {
                     Id = id,
                     Type = plan.Type,

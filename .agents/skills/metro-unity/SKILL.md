@@ -157,7 +157,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   and suppresses only the 1 m grid
   cursor ring under `HideUi` (`隐藏界面`) so build previews, hover highlights, and
   `StationPointerRouter` hover/commit flows stay active like Web
-  (`StationToolsAndPickingParityTests`); `ShowSurface` masks replaced outdoor surface tiles via batched `StationInstancedSurfaceBatch.HideSources` / `UnhideSources` (restored in `ClearCells()`) so 4 mm flat grass/paving previews cut into raised 10 cm sidewalks instead of hiding inside them (`StationSurfaceToolTests`). In the `pick`
+  (`StationToolsAndPickingParityTests`); `ShowSurface` masks replaced outdoor surface tiles via batched `StationInstancedSurfaceBatch.HideSources` / `UnhideSources` (restored in `ClearCells()`) so 4 mm flat grass/paving previews cut into raised 10 cm sidewalks instead of hiding inside them, and batches all surface add/erase fills, wire outlines (`MeshTopology.Lines`), and refusals into retained dynamic `UInt32` meshes (`surfaceFillBatch`, `surfaceOutlineBatch`, `surfaceRefusedBatch`, tracking `SurfaceEraseModuleIds`/`SurfaceEraseBounds`, skipping unchanged `StationSurfacePreview` references) paired with O(1) per-`StationIndex` `StationSurfacePlanner` `ConditionalWeakTable` surface lookup, O(N) `ToPatch()`, `StationSurfaceTool` aim caching, `StationSessionDelta.RemovedModulesSimInert` cosmetic sim reuse, and `StationModuleGroups` `touchedSurfaceCells` bounding-box culling (`StationSurfaceToolTests`, `StationDeletePreviewParityTests`). In the `pick`
   (eyedropper) tool, `StationPointerRouter` resolves visible modules, dug track
   beds (`StationRailPlanner.RailAt`), standing/room fallbacks
   (`StationFootprints.ModuleTarget` / `NeedsSurfaceHit` gated by

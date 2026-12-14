@@ -421,12 +421,28 @@ namespace Metro.App.Views {
             }
 
             if (touchedSurfaceCells != null && touchedSurfaceCells.Count > 0) {
+                int minX = int.MaxValue, maxX = int.MinValue;
+                int minY = int.MaxValue, maxY = int.MinValue;
+                int minZ = int.MaxValue, maxZ = int.MinValue;
+                foreach (var c in touchedSurfaceCells) {
+                    if (c.X < minX) minX = c.X;
+                    if (c.X > maxX) maxX = c.X;
+                    if (c.Y < minY) minY = c.Y;
+                    if (c.Y > maxY) maxY = c.Y;
+                    if (c.Z < minZ) minZ = c.Z;
+                    if (c.Z > maxZ) maxZ = c.Z;
+                }
+                const int Margin = 8;
+                int bMinX = minX - Margin, bMaxX = maxX + Margin;
+                int bMinY = minY - Margin, bMaxY = maxY + Margin;
                 foreach (var ownedType in StationModuleClaims.TypesOf(Group)) {
                     if (!IsLocalPrefabSupported(ownedType)) continue;
                     var list = context.NextIndex.ModulesOfType(ownedType);
                     for (int i = 0; i < list.Count; i++) {
                         var m = list[i];
-                        if (m == null || removedIds.Contains(m.Id) || dirtyIds.Contains(m.Id)) continue;
+                        if (m == null) continue;
+                        if (m.Z < minZ || m.Z > maxZ || m.X < bMinX || m.X > bMaxX || m.Y < bMinY || m.Y > bMaxY) continue;
+                        if (removedIds.Contains(m.Id) || dirtyIds.Contains(m.Id)) continue;
                         if (excludeIds != null && excludeIds.Contains(m.Id)) continue;
                         if (StationOutdoorSurfaceLift.OverlapsAnyCell(m.Facts, m, touchedSurfaceCells)) {
                             dirtyIds.Add(m.Id);
@@ -3907,11 +3923,20 @@ namespace Metro.App.Views {
             }
 
             if (touchedSurfaceCells != null && touchedSurfaceCells.Count > 0) {
+                int sMinX = int.MaxValue, sMaxX = int.MinValue, sMinY = int.MaxValue, sMaxY = int.MinValue, sMinZ = int.MaxValue, sMaxZ = int.MinValue;
+                foreach (var c in touchedSurfaceCells) {
+                    if (c.X < sMinX) sMinX = c.X; if (c.X > sMaxX) sMaxX = c.X;
+                    if (c.Y < sMinY) sMinY = c.Y; if (c.Y > sMaxY) sMaxY = c.Y;
+                    if (c.Z < sMinZ) sMinZ = c.Z; if (c.Z > sMaxZ) sMaxZ = c.Z;
+                }
+                int bMinX = sMinX - 8, bMaxX = sMaxX + 8, bMinY = sMinY - 8, bMaxY = sMaxY + 8;
                 foreach (var streetType in new[] { "exit", "guidepost" }) {
                     var list = context.NextIndex.ModulesOfType(streetType);
                     for (int i = 0; i < list.Count; i++) {
                         var m = list[i];
-                        if (m == null || customRemovedIds.Contains(m.Id) || customDirtyIds.Contains(m.Id)) continue;
+                        if (m == null) continue;
+                        if (m.Z < sMinZ || m.Z > sMaxZ || m.X < bMinX || m.X > bMaxX || m.Y < bMinY || m.Y > bMaxY) continue;
+                        if (customRemovedIds.Contains(m.Id) || customDirtyIds.Contains(m.Id)) continue;
                         if (StationOutdoorSurfaceLift.OverlapsAnyCell(m.Facts, m, touchedSurfaceCells)) {
                             customDirtyIds.Add(m.Id);
                             customHandledIds.Add(m.Id);
@@ -6296,11 +6321,20 @@ namespace Metro.App.Views {
             }
 
             if (touchedSurfaceCells != null && touchedSurfaceCells.Count > 0) {
+                int sMinX = int.MaxValue, sMaxX = int.MinValue, sMinY = int.MaxValue, sMaxY = int.MinValue, sMinZ = int.MaxValue, sMaxZ = int.MinValue;
+                foreach (var c in touchedSurfaceCells) {
+                    if (c.X < sMinX) sMinX = c.X; if (c.X > sMaxX) sMaxX = c.X;
+                    if (c.Y < sMinY) sMinY = c.Y; if (c.Y > sMaxY) sMaxY = c.Y;
+                    if (c.Z < sMinZ) sMinZ = c.Z; if (c.Z > sMaxZ) sMaxZ = c.Z;
+                }
+                int bMinX = sMinX - 8, bMaxX = sMaxX + 8, bMinY = sMinY - 8, bMaxY = sMaxY + 8;
                 foreach (var equipType in StationModuleClaims.TypesOf(Group)) {
                     var list = context.NextIndex.ModulesOfType(equipType);
                     for (int i = 0; i < list.Count; i++) {
                         var rec = list[i];
-                        if (rec == null || batchedAffectedIds.Contains(rec.Id)) continue;
+                        if (rec == null) continue;
+                        if (rec.Z < sMinZ || rec.Z > sMaxZ || rec.X < bMinX || rec.X > bMaxX || rec.Y < bMinY || rec.Y > bMaxY) continue;
+                        if (batchedAffectedIds.Contains(rec.Id)) continue;
                         bool surfaceAffected = StationOutdoorSurfaceLift.OverlapsAnyCell(rec.Facts, rec, touchedSurfaceCells);
                         if (!surfaceAffected) continue;
                         if (!IsBatchableEquipment(rec.Type)) {
