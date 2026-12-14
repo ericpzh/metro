@@ -1,3 +1,4 @@
+import { normalizeSkyStyle } from '../sim/skyStyles.ts'
 // Plan 32 §F: Apply a committed local station delta directly to the immutable
 // `StationState` in O(|delta|) without re-parsing or re-scanning untouched cells/modules.
 
@@ -52,6 +53,7 @@ export function applyStationDelta(previous: StationState, delta: StationCommitDe
     ? normalizeCityStyle(delta.city)
     : previous.cityStyle
   const name = typeof delta.name === 'string' ? delta.name : previous.name
+  const skyStyle = delta.skyStyle === undefined ? previous.skyStyle : delta.skyStyle === null ? undefined : normalizeSkyStyle(delta.skyStyle)
   const nameEn = typeof delta.nameEn === 'string' ? delta.nameEn.trim() : previous.nameEn
   const levelBase = typeof delta.levelBase === 'number' && Number.isFinite(delta.levelBase)
     ? normalizeLevelBase(delta.levelBase, STOREY_HEIGHT)
@@ -155,6 +157,7 @@ export function applyStationDelta(previous: StationState, delta: StationCommitDe
     cityStyle === previous.cityStyle &&
     name === previous.name &&
     nameEn === previous.nameEn &&
+    skyStyle === previous.skyStyle &&
     levelBase === previous.levelBase &&
     floorsEqual(floors, previous.floors)
   ) {
@@ -164,6 +167,7 @@ export function applyStationDelta(previous: StationState, delta: StationCommitDe
   return {
     ...previous,
     cityStyle,
+    skyStyle,
     name,
     nameEn,
     levelBase,

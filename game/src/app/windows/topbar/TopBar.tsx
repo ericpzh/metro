@@ -10,6 +10,7 @@ import { IoIosBookmarks } from 'react-icons/io'
 import { SettingsMenu } from './SettingsMenu.tsx'
 import { SimulationControls } from './SimulationControls.tsx'
 import { openSaveWithLoading } from '../../gameLoading.ts'
+import { SkyStyleSelect } from './SkyStyleSelect.tsx'
 import { CityStyleSelect } from './CityStyleSelect.tsx'
 import { FileButtons } from './FileButtons.tsx'
 import { ReplaceStationDialog } from './ReplaceStationDialog.tsx'
@@ -131,6 +132,7 @@ export function TopBar({ files, onReturnToStartScreen }: { files?: { save: () =>
         <span className="logo">{t('metro_station_designer')}</span>
         <StationName editable={stationNameEditable} />
       </div>
+      <SkyStyleSelect disabled={!stationNameEditable} />
       <div className="spacer" />
       <NewStationButton />
       <ExampleStationsButton />

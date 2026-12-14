@@ -1,5 +1,6 @@
 import { normalizeCityStyle, type CityStyle } from '../../../sim/cityStyles.ts'
 import { msg } from '../../../sim/i18n.ts'
+import { normalizeSkyStyle, type SkyStyle } from '../../../sim/skyStyles.ts'
 import { populationEdit } from '../../../sim/populationEdit.ts'
 import { clearContactFinishes } from '../../../sim/contactFinishes.ts'
 import { reconcileCeilingAfterEdit } from '../../../sim/placement.ts'
@@ -100,6 +101,7 @@ export interface StationSlice {
   loadFromText: (text: string) => void
   select: (sel: AppState['selected']) => void
   /** Rename the station (top-bar title). Blank names are ignored. */
+  setSkyStyle: (style: SkyStyle) => void
   renameStation: (name: string, nameEn?: string) => void
   setCityStyle: (city: CityStyle) => void
   /**
@@ -184,6 +186,16 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     get().commit({ ...s, cityStyle })
   },
 
+  setSkyStyle: (style) => {
+    const station = get().station
+    if (normalizeSkyStyle(station.skyStyle) === style) return
+    const host = stationHostCommit()
+    if (host?.ownsStation()) {
+      host.commitSkyStyle?.(style)
+      return
+    }
+    get().commit({ ...station, skyStyle: style })
+  },
   renameStation: (name, nameEn) => {
     const s = get().station
     const trimmed = name.trim()

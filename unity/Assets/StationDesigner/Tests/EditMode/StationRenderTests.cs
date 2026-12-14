@@ -367,6 +367,55 @@ public class StationRenderTests {
         }
     }
 
+    [TestCase("cbd", 1f)]
+    [TestCase("apartments", 2f)]
+    [TestCase("trees", 0f)]
+    public void HideUiPanoramaRendersWithContinuousDayAndNightGrade(string style, float cityLights) {
+        var go = new GameObject("panorama test camera", typeof(Camera));
+        var camera = go.GetComponent<Camera>();
+        camera.cullingMask = 0;
+        var rt = new RenderTexture(33, 33, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(33, 33, TextureFormat.RGBA32, false);
+        var saved = Snapshot();
+        try {
+            using var sky = new StationSkySystem();
+            sky.SetStyle(style);
+            sky.SetSimTime(12 * 3600);
+            sky.Update(camera, true);
+            var material = go.GetComponent<Skybox>().material;
+            var panorama = material.GetTexture("_Panorama");
+            Assert.IsTrue(material.shader.isSupported);
+            Assert.IsNotNull(panorama);
+            Assert.AreEqual(style, panorama.name);
+            Assert.AreEqual(8192, panorama.width, "Unity must retain the full panorama width on import");
+            Assert.AreEqual(4096, panorama.height);
+            Assert.AreEqual(cityLights, material.GetFloat("_PanoramaCity"));
+
+            var direction = new Vector3(1f, 0.22f, 0.2f);
+            var day = RenderCenterPixel(camera, rt, readback, direction, Vector3.up, orthographic: false);
+            var orthoDay = RenderCenterPixel(camera, rt, readback, direction, Vector3.up, orthographic: true);
+            // Perspective minifies the panorama at 33 px. Parallel orthographic rays sample one texel.
+            AssertColor32Near(day, orthoDay, 8, "the center ray samples the same panorama in both camera modes");
+            sky.SetSimTime(17.75 * 3600);
+            sky.Update(camera, true);
+            Assert.Greater(material.GetVector("_PanoramaLighting").y, 0.9f);
+            Assert.AreEqual(-1f, material.GetVector("_PanoramaLighting").z);
+
+            sky.SetSimTime(2 * 3600);
+            sky.Update(camera, true);
+            var night = RenderCenterPixel(camera, rt, readback, direction, Vector3.up, orthographic: false);
+            Assert.AreSame(panorama, material.GetTexture("_Panorama"), "night must hold the same skyline");
+            Assert.Greater(day.g, night.g + 30);
+            Assert.AreEqual(1f, material.GetVector("_PanoramaLighting").w);
+        } finally {
+            Restore(saved);
+            rt.Release();
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(readback);
+            Object.DestroyImmediate(go);
+        }
+    }
+
     static Color32 RenderCenterPixel(Camera camera, RenderTexture rt, Texture2D readback,
         Vector3 forward, Vector3 up, bool orthographic) {
         camera.orthographic = orthographic;

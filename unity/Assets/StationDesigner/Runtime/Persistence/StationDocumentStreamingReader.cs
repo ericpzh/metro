@@ -297,6 +297,8 @@ namespace Metro.Persistence {
                 ["demand"] = dayObj["demand"].DeepClone(),
                 ["calendar"] = dayObj["calendar"].DeepClone(),
             };
+            if (rootEnvelope.Property("skyStyle") != null)
+                rootHeader["skyStyle"] = StationSkyStyles.Normalize(rootEnvelope["skyStyle"].Type == JTokenType.String ? (string)rootEnvelope["skyStyle"] : null);
             var resolvedFloors = customFloors ?? StationFloors.LegacyForDocument(levelBase, cells, modules, 5);
             if (savedLevel.HasValue) rootHeader["activeLevel"] = savedLevel.Value;
             if (customFloors != null) rootHeader["floors"] = StationSaveCandidate.FloorsToJson(resolvedFloors);

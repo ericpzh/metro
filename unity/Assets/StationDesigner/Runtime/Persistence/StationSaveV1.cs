@@ -127,6 +127,7 @@ namespace Metro.Persistence {
                 ["service"]=document["service"].DeepClone(),["peaks"]=document["peaks"].DeepClone(),
                 ["demand"]=document["demand"].DeepClone(),["calendar"]=document["calendar"].DeepClone()
             };
+            if (document["skyStyle"] != null) data["skyStyle"] = document["skyStyle"].DeepClone();
             if (document["activeLevel"] != null && document["activeLevel"].Type != JTokenType.Null) {
                 data["activeLevel"] = document["activeLevel"].DeepClone();
             }

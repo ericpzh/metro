@@ -243,7 +243,7 @@ namespace Metro.Persistence {
         public static StationReadResult TryApplyMetadata(StationReadResult committed,
             string nextName, string nextNameEn, string nextCity,
             IReadOnlyList<StationLineRecord> nextLines, string sourceId, out string code,
-            int? nextLevelBase = null, IReadOnlyList<StationFloorDef> nextFloors = null) {
+            int? nextLevelBase = null, IReadOnlyList<StationFloorDef> nextFloors = null, string nextSkyStyle = null) {
             using var editSample = StationEditTrace.Measure("StationEdit.TryApplyMetadata");
             code = null;
             if (committed?.Document == null || committed.Index == null) { code = "no-document"; return null; }
@@ -262,6 +262,7 @@ namespace Metro.Persistence {
             rootHeader["name"] = name;
             rootHeader["nameEn"] = nameEn;
             rootHeader["city"] = city;
+            if (nextSkyStyle != null) rootHeader["skyStyle"] = nextSkyStyle;
             rootHeader.Remove("cityStyle");
             rootHeader["levelBase"] = levelBase;
             if (nextFloors != null && nextFloors.Count > 0) {
@@ -278,7 +279,7 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson, savedLevel: previous.SavedLevel, floors: floors);
+                rawRootJson, savedLevel: previous.SavedLevel, floors: floors, skyStyle: nextSkyStyle ?? previous.SkyStyle);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             var index = committed.Index.RebindDocument(document);
@@ -813,7 +814,7 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors);
+                rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out var index, out var rejection)) {
@@ -833,7 +834,7 @@ namespace Metro.Persistence {
                     null,
                     doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                     doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors);
+                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle);
                 StationDocumentReader.RegisterRootHeader(document, rootHeader);
                 if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
                     code = rejection?.Code ?? "local-index-failed";
@@ -853,7 +854,7 @@ namespace Metro.Persistence {
                     null,
                     doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                     doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors);
+                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors, skyStyle: previous.SkyStyle);
                 StationDocumentReader.RegisterRootHeader(document, rootHeader);
                 if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
                     code = rejection?.Code ?? "local-index-failed";
@@ -1204,7 +1205,7 @@ namespace Metro.Persistence {
 
         /// <summary>
         /// True when every root-envelope property outside the fields carried by a Bridge v2
-        /// commit delta (<c>savedAt</c>, <c>name</c>, <c>nameEn</c>, <c>city</c>,
+        /// commit delta (<c>savedAt</c>, <c>name</c>, <c>nameEn</c>, <c>city</c>, <c>skyStyle</c>,
         /// <c>levelBase</c>, <c>storeyHeight</c>, and <c>static.{cells,modules,lines}</c>)
         /// is identical between <paramref name="a"/> and <paramref name="b"/>. When false,
         /// the host must publish a complete v1 envelope rather than a delta (plan 40 §2).
@@ -1218,7 +1219,7 @@ namespace Metro.Persistence {
             bool Ignored(string name) =>
                 name == "savedAt" || name == "static" ||
                 name == "name" || name == "nameEn" ||
-                name == "city" || name == "cityStyle" ||
+                name == "city" || name == "cityStyle" || name == "skyStyle" ||
                 (allowLevelAndStorey && (name == "levelBase" || name == "storeyHeight" || name == "floors"));
             foreach (var prop in a.Properties()) {
                 if (Ignored(prop.Name)) continue;

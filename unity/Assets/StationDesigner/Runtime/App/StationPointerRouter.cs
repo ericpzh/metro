@@ -2909,6 +2909,18 @@ namespace Metro.App {
                     }
                     return true;
                 }
+                case "edit.skyStyle": {
+                    if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
+                    var beforeRead = host.Coordinator.CommittedRead;
+                    var local = StationHostEdits.TryPlanSkyStyle(beforeRead, String(payload, "skyStyle"), host.CurrentSourceId, out rejectCode);
+                    if (rejectCode == "no-change") return true;
+                    if (local == null) { rejectReason = "Unsupported sky style."; return false; }
+                    if (!StationEditSession.TryApplyLocalRead(host, local, beforeRead, "skyStyle", command.Id, out _, out rejectCode)) {
+                        rejectReason = rejectCode;
+                        return false;
+                    }
+                    return true;
+                }
                 case "edit.rename": {
                     if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
                     string name = String(payload, "name");
@@ -3984,6 +3996,7 @@ namespace Metro.App {
                     return string.IsNullOrEmpty(variant) || variant == "ash" ? "tree" : "tree-" + variant;
                 }
                 case "traffic-light": return StationFootprints.TrafficLightPaletteId(module.Config.Text("variant"));
+                case "street-lamp":
                 case "rail-signal":
                 case "tv":
                 case "escalator":
@@ -3996,7 +4009,6 @@ namespace Metro.App {
                 case "electrical-cabinet": return StationFootprints.ElectricalCabinetPaletteId(module.Config.Text("variant"));
                 case "desk": return module.Config.Text("variant") == "screening" ? "desk-screening" : "desk";
                 default:
-                case "street-lamp":
                     return "";
             }
         }

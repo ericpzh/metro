@@ -14,7 +14,7 @@ import type { TrainDriverRun, TrainService } from '../../../sim/trainSchedule.ts
 import type { SceneStats } from '../../../render/scene.ts'
 import { DEFAULT_SIM_TIME } from '../../../sim/constants.ts'
 import { HISTORY_STRIDE, SAMPLE_SECONDS } from '../../../sim/history.ts'
-import { simTimeAtDate, type SimDate } from '../../../sim/clock.ts'
+import { simTimeAtDate, simTimeAtTimeOfDay, type SimDate } from '../../../sim/clock.ts'
 import { timeOfDayOf } from '../../../sim/constants.ts'
 import type { AppState } from '../Store.ts'
 import { useStore } from '../Store.ts'
@@ -83,6 +83,11 @@ export interface SimSlice {
    * the card's chip and the crowd are all that day's afterwards.
    */
   seekToDate: (date: SimDate) => void
+  /**
+   * Move the station's clock to `timeOfDay` (seconds since midnight, `0 .. 86399`),
+   * keeping the current calendar date.
+   */
+  seekToTimeOfDay: (timeOfDay: number) => void
 }
 
 function sendControl(playing: boolean, speed: number): void {
@@ -464,5 +469,10 @@ export const createSimSlice: StateCreator<AppState, [], [], SimSlice> = (set, ge
     // A sim that has not reported a frame yet has no clock to keep: it seeks to midnight.
     const timeOfDay = metrics === null ? 0 : timeOfDayOf(metrics.simTime)
     client?.postMessage({ type: 'seek', seconds: simTimeAtDate(date, station.calendar.epoch, timeOfDay) })
+  },
+  seekToTimeOfDay: (timeOfDay) => {
+    const { metrics } = get()
+    const current = metrics === null ? DEFAULT_SIM_TIME : metrics.simTime
+    client?.postMessage({ type: 'seek', seconds: simTimeAtTimeOfDay(current, timeOfDay) })
   },
 })

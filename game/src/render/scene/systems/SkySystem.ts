@@ -1,18 +1,36 @@
 import * as THREE from 'three'
 import { STATION_CLEAR } from '../lightRig.ts'
 import { DEFAULT_SIM_TIME, timeOfDayOf } from '../../../sim/constants.ts'
+import { normalizeSkyStyle, type SkyStyle } from '../../../sim/skyStyles.ts'
+import { SkyPanorama } from './SkyPanorama.ts'
 
-const SIZE = 512
+const CUBEMAP_SIZE = 512
 const HORIZON = new THREE.Color('#d4e6ef')
 const ZENITH = new THREE.Color('#438bd0')
 const BELOW = new THREE.Color('#849ba9')
 const CLOUD = new THREE.Color('#ffffff')
+const PANORAMA_DAY_FOG = new THREE.Color('#a7b8ca')
+const PANORAMA_NIGHT_FOG = new THREE.Color('#152336')
+const PANORAMA_TWILIGHT_FOG = new THREE.Color('#ba9e91')
 
 /** Local sunrise/sunset, repeating with the simulation's day rather than wall time. */
 export function skyIntensity(simTime: number): number {
-  const hour = timeOfDayOf(simTime) / 3600
+  const hour = skyHour(simTime)
   const daylight = smooth(5, 7, hour) * (1 - smooth(17, 19, hour))
   return THREE.MathUtils.lerp(0.015, 1, daylight)
+}
+
+function skyHour(simTime: number): number {
+  return timeOfDayOf(Number.isFinite(simTime) ? simTime : DEFAULT_SIM_TIME) / 3600
+}
+
+/** Panorama diffuse light, warm low sun, sun azimuth, and night emissive strength. */
+function panoramaLighting(hour: number, target: THREE.Vector4): void {
+  const day = smooth(5.05, 7.05, hour) * (1 - smooth(16.95, 18.95, hour))
+  const morning = smooth(4.85, 5.65, hour) * (1 - smooth(6.45, 7.55, hour))
+  const evening = smooth(16.45, 17.55, hour) * (1 - smooth(18.35, 19.50, hour))
+  const lamps = 1 - smooth(0.10, 0.63, day)
+  target.set(day, Math.max(morning, evening), hour < 12 ? 1 : -1, lamps)
 }
 
 function smooth(a: number, b: number, value: number): number {
@@ -41,17 +59,18 @@ function cloudField(x: number, y: number): number {
 
 /** A fixed, seamless sky: cloud detail is baked once, rather than animated by sim time. */
 function createSky(): THREE.CubeTexture {
+  const size = CUBEMAP_SIZE
   const direction = new THREE.Vector3()
   const color = new THREE.Color()
   const faces = Array.from({ length: 6 }, (_, face) => {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = SIZE
+    canvas.width = canvas.height = size
     const ctx = canvas.getContext('2d')!
-    const pixels = ctx.createImageData(SIZE, SIZE)
-    for (let row = 0; row < SIZE; row++) {
-      for (let col = 0; col < SIZE; col++) {
-        const u = 2 * (col + 0.5) / SIZE - 1
-        const v = 1 - 2 * (row + 0.5) / SIZE
+    const pixels = ctx.createImageData(size, size)
+    for (let row = 0; row < size; row++) {
+      for (let col = 0; col < size; col++) {
+        const u = 2 * (col + 0.5) / size - 1
+        const v = 1 - 2 * (row + 0.5) / size
         // CubeTexture order is +x, -x, +y, -y, +z, -z; the game uses z-up.
         switch (face) {
           case 0: direction.set(1, v, -u); break
@@ -74,7 +93,7 @@ function createSky(): THREE.CubeTexture {
           color.lerp(CLOUD, cover * (0.72 + 0.28 * shade))
         }
         color.convertLinearToSRGB()
-        const i = (row * SIZE + col) * 4
+        const i = (row * size + col) * 4
         pixels.data[i] = Math.round(color.r * 255)
         pixels.data[i + 1] = Math.round(color.g * 255)
         pixels.data[i + 2] = Math.round(color.b * 255)
@@ -92,19 +111,39 @@ function createSky(): THREE.CubeTexture {
 
 /** Presentation background only (GAME-SPEC §11); no picking, slicing or lighting. */
 export class SkySystem {
-  private texture = createSky()
+  private clouds?: THREE.CubeTexture
+  private panorama: SkyPanorama
+  private hour = skyHour(DEFAULT_SIM_TIME)
+  private appliedHour = NaN
+  private lighting = new THREE.Vector4()
+  private horizon = new THREE.Color()
+  private style: SkyStyle = 'clouds'
+  private appliedStyle?: SkyStyle
   private shown = false
   private intensity = skyIntensity(DEFAULT_SIM_TIME)
   private appliedIntensity = NaN
   private scene: THREE.Scene
   private voidColor = new THREE.Color(STATION_CLEAR)
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, invalidate: () => void = () => {}) {
     this.scene = scene
+    this.panorama = new SkyPanorama(scene, () => {
+      this.appliedStyle = undefined
+      invalidate()
+    })
   }
 
   setSimTime(simTime: number): void {
+    this.hour = skyHour(simTime)
     this.intensity = skyIntensity(simTime)
+  }
+
+  setStyle(value: SkyStyle | undefined): boolean {
+    const style = normalizeSkyStyle(value)
+    if (style === this.style) return false
+    this.style = style
+    if (style === 'clouds') this.panorama.clear()
+    return true
   }
 
   setVoidColor(color: number): void {
@@ -113,20 +152,35 @@ export class SkySystem {
   }
 
   update(hideUI: boolean): void {
-    if (hideUI === this.shown && this.intensity === this.appliedIntensity) return
+    const timeChanged = this.style !== 'clouds' && this.hour !== this.appliedHour
+    if (hideUI === this.shown && this.intensity === this.appliedIntensity && this.style === this.appliedStyle && !timeChanged) return
     this.shown = hideUI
     this.appliedIntensity = this.intensity
-    this.scene.background = hideUI ? this.texture : null
-    this.scene.backgroundIntensity = hideUI ? this.intensity : 1
+    this.appliedStyle = this.style
+    this.appliedHour = this.hour
+
+    this.panorama.hide()
+    let panoramic = false
+    if (hideUI && this.style !== 'clouds') {
+      panoramaLighting(this.hour, this.lighting)
+      this.horizon.copy(PANORAMA_NIGHT_FOG).lerp(PANORAMA_DAY_FOG, this.lighting.x)
+      this.horizon.lerp(PANORAMA_TWILIGHT_FOG, this.lighting.y * 0.46)
+      panoramic = this.panorama.show(this.style, this.lighting, this.horizon)
+    }
+
+    this.scene.background = hideUI && !panoramic ? this.clouds ??= createSky() : null
+    this.scene.backgroundIntensity = hideUI && !panoramic ? this.intensity : 1
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.color.copy(hideUI ? HORIZON : this.voidColor)
-      if (hideUI) this.scene.fog.color.multiplyScalar(this.intensity)
+      if (panoramic) this.scene.fog.color.copy(this.horizon)
+      else if (hideUI) this.scene.fog.color.copy(HORIZON).multiplyScalar(this.intensity)
+      else this.scene.fog.color.copy(this.voidColor)
     }
   }
 
   dispose(): void {
-    if (this.scene.background === this.texture) this.scene.background = null
+    if (this.shown) this.scene.background = null
     this.scene.backgroundIntensity = 1
-    this.texture.dispose()
+    this.clouds?.dispose()
+    this.panorama.dispose()
   }
 }

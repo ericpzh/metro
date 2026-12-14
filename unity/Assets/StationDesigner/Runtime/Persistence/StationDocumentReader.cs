@@ -225,7 +225,7 @@ namespace Metro.Persistence {
                 null,
                 doc => SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => HashEnvelope(rootHeader, doc.SavedAt, doc),
-                projected.RawRootJson, cellPageIds, modulePageIds, projected.SavedLevel, projected.Floors);
+                projected.RawRootJson, cellPageIds, modulePageIds, projected.SavedLevel, projected.Floors, Str(rootHeader["skyStyle"]));
             RegisterRootHeader(document, rootHeader);
 
             markLoad?.Invoke("index.begin");

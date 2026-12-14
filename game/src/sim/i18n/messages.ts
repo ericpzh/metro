@@ -1166,6 +1166,11 @@ export const messages = {
     "zh": "剖切",
     "en": "Section View"
   },
+  "hide_ui_sky": { "zh": "隐藏界面天际线", "en": "Hide UI sky" },
+  "sky_clouds": { "zh": "云天", "en": "Clouds" },
+  "sky_cbd": { "zh": "高密度商务区", "en": "CBD skyline" },
+  "sky_apartments": { "zh": "沿街商住街区", "en": "Apartment blocks and shops" },
+  "sky_trees": { "zh": "林荫", "en": "Tree canopy" },
   "hide_ui": {
     "zh": "隐藏界面",
     "en": "Hide UI"
@@ -2738,6 +2743,10 @@ export const messages = {
   "time_and_passengers": {
     "zh": "时刻与客流",
     "en": "Time and passengers"
+  },
+  "time_of_day": {
+    "zh": "当前时刻",
+    "en": "Time of day"
   },
   "demand": {
     "zh": "客流",

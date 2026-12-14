@@ -6,6 +6,18 @@ using System.Globalization;
 using System.Text;
 
 namespace Metro.Build {
+    public static class StationSkyStyles {
+        public const string Clouds = "clouds";
+        public const string Cbd = "cbd";
+        public const string Apartments = "apartments";
+        public const string Trees = "trees";
+
+        public static bool IsSupported(string value) =>
+            value == Clouds || value == Cbd || value == Apartments || value == Trees;
+
+        public static string Normalize(string value) => IsSupported(value) ? value : Clouds;
+    }
+
     /// <summary>
     /// One saved module/cell coordinate in document axes: plan <c>x</c>/<c>y</c>
     /// followed by elevation <c>z</c>. Plain data, no engine references, so the
@@ -574,10 +586,11 @@ namespace Metro.Build {
             string savedAt, string normalizedJson, Func<StationDocument, string> jsonMaterializer,
             Func<StationDocument, string> hashMaterializer = null, string rawRootJson = null,
             int[] initialCellPageIds = null, int[] initialModulePageIds = null, int? savedLevel = null,
-            IReadOnlyList<StationFloorDef> floors = null) {
+            IReadOnlyList<StationFloorDef> floors = null, string skyStyle = null) {
             Name = name ?? "";
             NameEn = nameEn ?? "";
             City = string.IsNullOrEmpty(city) ? "guangzhou" : city;
+            SkyStyle = StationSkyStyles.Normalize(skyStyle);
             Seed = seed;
             LevelBase = levelBase;
             StoreyHeight = storeyHeight <= 0 ? 5 : storeyHeight;
@@ -610,7 +623,7 @@ namespace Metro.Build {
                 cellPages, modulePages, lines, DroppedCells, DroppedModules,
                 source, savedAt, null, nextJsonMaterializer ?? jsonMaterializer,
                 nextHashMaterializer ?? hashMaterializer, nextRawRootJson ?? RawRootJson,
-                savedLevel: SavedLevel, floors: Floors);
+                savedLevel: SavedLevel, floors: Floors, skyStyle: SkyStyle);
         }
 
         public static int ClampLevel(int level) => level < -100 ? -100 : (level > 100 ? 100 : level);
@@ -618,6 +631,7 @@ namespace Metro.Build {
         public string Name { get; }
         public string NameEn { get; }
         public string City { get; }
+        public string SkyStyle { get; }
         public long Seed { get; }
         /// <summary>The editing grid's base offset in metres (0–4), as <c>normalizeLevelBase</c> repairs it.</summary>
         public int LevelBase { get; }

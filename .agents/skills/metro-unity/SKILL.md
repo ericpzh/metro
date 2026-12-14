@@ -179,7 +179,10 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (`StationRoofTests`). See
   [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md).
 - **Equipment placement parity:** `StationModulePlacement` handles authored
-  traffic lights, virtual exits and all four wall-doorway widths. Wall hits use
+  traffic lights, street lamps (coexisting with `fence` and outdoor surfaces, with
+  the pole shifted `-0.30 m` toward local `-Y` to clear centreline fences and
+  `StationRoadDetails.StreetLampSetback = 0.75` keeping auto-populated curbside
+  poles `0.45 m` outside the curb), virtual exits and all four wall-doorway widths. Wall hits use
   the clicked backing side and course. Preserve fractional authored wall heights
   through the ghost key, `ModuleFacts.ExactZ` and save edits. Escalator placement
   checks every lower landing tile, including side lanes. Ramp collisions

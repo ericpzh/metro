@@ -1177,6 +1177,9 @@ namespace Metro.App {
                         ["sourceHash"] = peekHash,
                         ["sourceHashRevision"] = hashRev,
                     };
+                    var skyToken = committedRead.Envelope?["skyStyle"];
+                    if (!JToken.DeepEquals(skyToken, committedRead.LocalParent?.Envelope?["skyStyle"]))
+                        deltaObj["skyStyle"] = skyToken?.DeepClone() ?? JValue.CreateNull();
                     if (linesJson != null) deltaObj["linesJson"] = linesJson;
                     StationEditTrace.NoteDeltaPayload();
 

@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 import { passengerAssets } from './scripts/passenger-assets.ts'
 import { editorBenchmarkBuild } from './scripts/editor-benchmark-build.ts'
@@ -34,7 +35,16 @@ export default defineConfig(({ mode }) => ({
   // The art site owns 5173; the game sits beside it. In development the site
   // links straight at this server (http://localhost:5174/ and /en/) instead of
   // going through the deployed /game prefix.
-  server: { port: 5174, strictPort: false },
+  server: {
+    port: 5174,
+    strictPort: false,
+    fs: {
+      allow: [
+        searchForWorkspaceRoot(fileURLToPath(new URL('.', import.meta.url))),
+        fileURLToPath(new URL('../unity/Assets/StationDesigner/Resources/SkyPanoramas/', import.meta.url)),
+      ],
+    },
+  },
   preview: { port: 4174 },
   build: {
     outDir: mode === 'wasm-experiment' ? 'dist-wasm' : 'dist',

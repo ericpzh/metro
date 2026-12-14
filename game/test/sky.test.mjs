@@ -1,8 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { skyIntensity } from '../src/render/scene/systems/SkySystem.ts'
+import { cloneState, toState } from '../src/build/model/State.ts'
+import { parse, serialize } from '../src/persistence/save.ts'
+import { normalizeSkyStyle, SKY_STYLES } from '../src/sim/skyStyles.ts'
 
 const HOUR = 3600
+
+test('sky style survives cloning and save/reopen, with clouds for legacy saves', () => {
+  const legacy = toState({ name: 'Station', seed: 1, cells: [], modules: [], lines: [] })
+  for (const skyStyle of SKY_STYLES) {
+    const saved = serialize(cloneState({ ...legacy, skyStyle }))
+    const opened = parse(saved)
+    assert.ok(opened.ok)
+    assert.equal(opened.state.skyStyle, skyStyle)
+  }
+  const opened = parse(serialize(legacy))
+  assert.ok(opened.ok)
+  assert.equal(normalizeSkyStyle(opened.state.skyStyle), 'clouds')
+})
 
 test('sky has bright days, dark nights and gradual dawn/dusk', () => {
   const noon = skyIntensity(12 * HOUR)

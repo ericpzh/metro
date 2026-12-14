@@ -81,6 +81,8 @@ namespace Metro.Persistence {
                 ["lines"]=JArray.Parse(StationLineRepair.RepairJson(linesJson)),
                 ["service"]=day["service"].DeepClone(),["peaks"]=day["peaks"].DeepClone(),["demand"]=day["demand"].DeepClone(),["calendar"]=day["calendar"].DeepClone()
             };
+            if (source.Property("skyStyle") != null)
+                candidate["skyStyle"] = StationSkyStyles.Normalize(source["skyStyle"].Type == JTokenType.String ? (string)source["skyStyle"] : null);
             if (savedLevel.HasValue) candidate["activeLevel"] = savedLevel.Value;
             if (customFloors != null) candidate["floors"] = FloorsToJson(customFloors);
             return new StationSaveCandidate(candidate,droppedCells,droppedModules);

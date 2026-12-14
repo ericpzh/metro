@@ -2019,7 +2019,7 @@ namespace Metro.App {
 
         static readonly HashSet<string> KnownRootKeys = new HashSet<string>(StringComparer.Ordinal) {
             "format", "formatVersion", "gameVersion", "savedAt",
-            "name", "nameEn", "city", "cityStyle", "seed", "levelBase", "storeyHeight",
+            "name", "nameEn", "city", "cityStyle", "skyStyle", "seed", "levelBase", "storeyHeight",
             "day", "service", "peaks", "demand", "calendar", "static",
         };
 

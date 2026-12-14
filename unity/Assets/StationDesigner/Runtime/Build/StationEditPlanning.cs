@@ -1897,6 +1897,8 @@ namespace Metro.Build {
                 bool placedOutdoor = IsOutdoorSurface(placedType);
                 if (placedOutdoor && !candidateOutdoor && candidate.Type != "road") continue;
                 if (candidateOutdoor && !placedOutdoor && placedType != "road") continue;
+                if ((candidate.Type == "street-lamp" && placedType == "fence") ||
+                    (candidate.Type == "fence" && placedType == "street-lamp")) continue;
                 bool coarseBounded = IsCoarseBoundedType(placedType);
                 var bucket = pair.Value;
                 for (int pi = 0; pi < bucket.Length; pi++) {

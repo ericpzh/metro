@@ -284,6 +284,7 @@ export class SceneRenderer {
   setStandalonePresentation(): void {
     this.requestRender()
     this.standalonePresentation = true
+    this.sky.update(false)
     // The floor layout consumes the original module meshes and hides the
     // equipment batches. Building those batches here duplicates the geometry
     // and atlas just before throwing them away, particularly on large stations.
@@ -369,7 +370,7 @@ export class SceneRenderer {
     // matrix forces even baked static descendants to update every frame.
     scene.matrixAutoUpdate = false
     scene.fog = new THREE.Fog(STATION_CLEAR, 120, 320)
-    this.sky = new SkySystem(scene)
+    this.sky = new SkySystem(scene, () => this.requestRender())
 
     const mats = createMaterials()
     const modelMats = createModelMaterials()
@@ -552,6 +553,7 @@ export class SceneRenderer {
   }
 
   setStation(data: StationData, trackCells: Set<number> = new Set(), effective?: Cell[]): void {
+    if (this.sky.setStyle(data.skyStyle)) this.requestRender()
     this.requestRender()
     if (this.pendingModuleStages) {
       this.pendingModuleStages.stages.return(undefined)
@@ -681,6 +683,7 @@ export class SceneRenderer {
   /** Nonstructural edits keep cache metadata current. Visible artwork repaints
    * its owned resources; invisible settings retain the framebuffer as well. */
   updatePopulationData(data: StationData): boolean {
+    if (this.sky.setStyle(data.skyStyle)) this.requestRender()
     const previous = this.ctx.stationData
     const edit = previous && populationEdit(previous, data)
     if (edit && hasPresentationEdit(edit)) {

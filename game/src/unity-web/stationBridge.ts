@@ -50,6 +50,7 @@ export interface StationCommitDelta {
   savedAt?: string
   name?: string
   nameEn?: string
+  skyStyle?: string | null
   city?: string
   levelBase?: number
   storeyHeight?: number
@@ -555,6 +556,7 @@ function parseCommitDelta(raw: unknown): StationCommitDelta | null {
     revision: r.revision,
     savedAt: typeof r.savedAt === 'string' ? r.savedAt : undefined,
     name: typeof r.name === 'string' ? r.name : undefined,
+    skyStyle: r.skyStyle === null || typeof r.skyStyle === 'string' ? r.skyStyle : undefined,
     nameEn: typeof r.nameEn === 'string' ? r.nameEn : undefined,
     city: typeof r.city === 'string' ? r.city : undefined,
     levelBase: typeof r.levelBase === 'number' && Number.isFinite(r.levelBase) ? r.levelBase : undefined,
@@ -691,8 +693,13 @@ export function reduce(current: StationSnapshot, reply: Reply): StationSnapshot 
     const camera = payload.camera
     const view = payload.view
     const edit = payload.edit
+    const clock = payload.clock
+    const simulationCapabilities = payload.simulationCapabilities
     const unsaved = typeof payload.unsaved === 'boolean' ? payload.unsaved : undefined
-    const hasStateUpdate = kind === 'ack' && (camera !== undefined || view !== undefined || edit !== undefined || unsaved !== undefined)
+    const hasStateUpdate = kind === 'ack' && (
+      camera !== undefined || view !== undefined || edit !== undefined ||
+      clock !== undefined || simulationCapabilities !== undefined || unsaved !== undefined
+    )
     if (kind === 'ack' && !hasStateUpdate && nextRev === current.revision) {
       return current
     }
@@ -702,6 +709,8 @@ export function reduce(current: StationSnapshot, reply: Reply): StationSnapshot 
       if (camera !== undefined) state.camera = camera
       if (view !== undefined) state.view = view
       if (edit !== undefined) state.edit = edit
+      if (clock !== undefined) state.clock = clock
+      if (simulationCapabilities !== undefined) state.simulationCapabilities = simulationCapabilities
       if (unsaved !== undefined) state.unsaved = unsaved
       if (typeof payload.level === 'number') state.level = payload.level
       next.state = state

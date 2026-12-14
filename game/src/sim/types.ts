@@ -1026,6 +1026,7 @@ export interface LineDef {
 }
 
 export interface StationData {
+  skyStyle?: import('./skyStyles.ts').SkyStyle
   /** City field used by authored demo documents. */
   city?: import('./cityStyles.ts').CityStyle
   /** Visual identity; absent in legacy documents means Guangzhou. */

@@ -1309,6 +1309,7 @@ namespace Metro.App {
             using var editSample = StationEditProfiling.Measure("StationEdit.ApplyLocalWorld");
             if (rig == null || world == null || localCommit == null) return;
             ApplyLocalWorld(rig.Visibility, world, localCommit, levelShifted);
+            rig.Sky?.SetStyle(world.Document?.SkyStyle);
             if (levelShifted && rig.Commands != null) {
                 Metro.App.Views.StationGridRenderer.SetLevel(rig.Commands.Camera.ActiveLevel);
             }
@@ -1373,6 +1374,7 @@ namespace Metro.App {
             using var editSample = StationEditProfiling.Measure("StationEdit.RegisterWorld");
             if (rig == null || world == null) return;
             RegisterWorld(rig.Visibility, world);
+            rig.Sky?.SetStyle(world.Document?.SkyStyle);
             if (rig.Commands != null) {
                 Metro.App.Views.StationGridRenderer.SetLevel(rig.Commands.Camera.ActiveLevel);
             }

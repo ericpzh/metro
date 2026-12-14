@@ -871,6 +871,10 @@ function applyDeltaToRawEnvelope(doc: RawAutosaveEnvelope, delta: StationCommitD
   if (typeof delta.name === 'string') {
     doc.header.set('name', JSON.stringify(delta.name))
   }
+  if (delta.skyStyle === null) doc.header.delete('skyStyle')
+  if (typeof delta.skyStyle === 'string') {
+    doc.header.set('skyStyle', JSON.stringify(delta.skyStyle))
+  }
   if (typeof delta.nameEn === 'string') {
     doc.header.set('nameEn', JSON.stringify(delta.nameEn))
   }

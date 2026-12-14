@@ -395,6 +395,17 @@ export function simTimeAtDate(date: SimDate, epoch: SimDate, timeOfDay: number):
 }
 
 /**
+ * The sim seconds on the same calendar day as `simTime`, moved to `timeOfDay`
+ * (clamped inside `[0, SIM_DAY - 1]`). Keeps the station's current date and
+ * day type while changing only the time of day.
+ */
+export function simTimeAtTimeOfDay(simTime: number, timeOfDay: number): number {
+  const dayIndex = Math.floor(simTime / SIM_DAY)
+  const clamped = Math.max(0, Math.min(SIM_DAY - 1, Number.isFinite(timeOfDay) ? timeOfDay : 0))
+  return dayIndex * SIM_DAY + clamped
+}
+
+/**
  * Which of §9.6C's two day types a date is: 非工作日 if the station lists it as a
  * holiday or it falls on a weekend, else 工作日. Weekends are never working days —
  * there is no 调休 list to consult.

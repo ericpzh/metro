@@ -46,6 +46,7 @@ export interface StationHostCommitPort {
   /** Send a city style selection to the host. */
   commitCityStyle?(city: CityStyle): boolean
   /** Send a bilingual station rename to the host. */
+  commitSkyStyle?(style: import('../sim/skyStyles.ts').SkyStyle): boolean
   commitStationName?(name: string, nameEn: string): boolean
   /** Send a height basis (levelBase) change to the host. */
   commitLevelBase?(levelBase: number): boolean

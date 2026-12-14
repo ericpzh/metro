@@ -110,6 +110,13 @@ namespace Metro.Persistence {
             return StationLocalEdit.TryApplyMetadata(committed, null, null, normalized, null, sourceId, out code);
         }
 
+        public static StationReadResult TryPlanSkyStyle(StationReadResult committed, string style, string sourceId, out string code) {
+            if (committed?.Document == null) { code = "no-document"; return null; }
+            if (!StationSkyStyles.IsSupported(style)) { code = "bad-sky-style"; return null; }
+            if (style == committed.Document.SkyStyle) { code = "no-change"; return null; }
+            return StationLocalEdit.TryApplyMetadata(committed, null, null, null, null, sourceId, out code, nextSkyStyle: style);
+        }
+
         public static StationReadResult TryPlanRename(StationReadResult committed, string name, string nameEn,
             bool hasNameEn, string sourceId, out string code) {
             code = null;

@@ -3,6 +3,7 @@
 // toStateRepairing, so Grid.ts stays a leaf and no State↔Grid cycle forms (C4).
 
 import { normalizeCityStyle, type CityStyle } from '../../sim/cityStyles.ts';
+import { normalizeSkyStyle, type SkyStyle } from '../../sim/skyStyles.ts';
 import { trainScaleForStorey } from '../../sim/stock.ts';
 import type { Cell, Module, StationData } from '../../sim/types.ts';
 import { normalizeLevelBase, STOREY_HEIGHT, type PeakWindows, type TimeSpan } from '../../sim/constants.ts';
@@ -21,6 +22,7 @@ import { trackCells } from '../../sim/track.ts';
 
 export interface StationState {
   cityStyle: CityStyle;
+  skyStyle?: SkyStyle;
   name: string;
   nameEn?: string;
   seed: number;
@@ -145,6 +147,7 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
   const floors = normalizeFloors(data.floors, levelBase, builtZs, storeyHeight);
   const state: StationState = {
     cityStyle: normalizeCityStyle(data.city ?? data.cityStyle),
+    ...(data.skyStyle !== undefined ? { skyStyle: normalizeSkyStyle(data.skyStyle) } : {}),
     name: data.name,
     nameEn: typeof data.nameEn === 'string' ? data.nameEn.trim() : '',
     seed: data.seed,
@@ -187,6 +190,7 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
 export function toData(s: StationState): StationData {
   return {
     cityStyle: s.cityStyle,
+    ...(s.skyStyle !== undefined ? { skyStyle: s.skyStyle } : {}),
     name: s.name,
     nameEn: s.nameEn,
     seed: s.seed,
@@ -219,6 +223,7 @@ function deepCopy<T>(value: T): T {
 export function cloneState(s: StationState): StationState {
   return {
     cityStyle: s.cityStyle,
+    ...(s.skyStyle !== undefined ? { skyStyle: s.skyStyle } : {}),
     name: s.name,
     nameEn: s.nameEn,
     seed: s.seed,

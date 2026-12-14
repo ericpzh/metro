@@ -1,4 +1,5 @@
 using System;
+using Metro.Build;
 using Metro.Sim;
 using Metro.View;
 using Newtonsoft.Json.Linq;
@@ -14,8 +15,8 @@ namespace Metro.App {
     /// Normal editor mode clears to <see cref="StationRenderRig.VoidColor"/> (or
     /// <see cref="StationRenderRig.StudioVoidColor"/>) with linear void fog (120…320 m).
     /// Enabling <c>hideUi</c> switches the editor camera to the baked procedural cloud
-    /// cubemap and matching horizon fog scaled by <see cref="SkyIntensity"/> from the
-    /// simulated time of day, without touching scene lighting or environment reflections.
+    /// cubemap or the station's selected horizon panorama with matching fog and time-of-day
+    /// grading. Scene lighting and environment reflections remain independent.
     /// </summary>
     public sealed class StationSkySystem : IDisposable {
         public const int CubemapSize = 512;
@@ -59,6 +60,9 @@ namespace Metro.App {
         };
 
         static Cubemap sharedCubemap;
+        static readonly Color PanoramaDayFog = ((Color)new Color32(0xa7, 0xb8, 0xca, 255)).linear;
+        static readonly Color PanoramaNightFog = ((Color)new Color32(0x15, 0x23, 0x36, 255)).linear;
+        static readonly Color PanoramaTwilightFog = ((Color)new Color32(0xba, 0x9e, 0x91, 255)).linear;
 
         Material skyMaterial;
         Camera boundCamera;
@@ -66,6 +70,11 @@ namespace Metro.App {
         string theme = "blueprint";
         bool hasExplicitVoidColor;
         bool shown;
+        string style = StationSkyStyles.Clouds;
+        string appliedStyle;
+        Texture2D panorama;
+        double hour = TimeOfDayOf(DefaultSimTime) / 3600.0;
+        double appliedHour = double.NaN;
         float intensity = SkyIntensity(DefaultSimTime);
         float appliedIntensity = float.NaN;
 
@@ -121,7 +130,19 @@ namespace Metro.App {
             return sharedCubemap;
         }
 
+        // Keep the lighting phases synchronized with SkySystem.ts.
+        static Vector4 PanoramaLighting(double hour) {
+            double day = Smooth(5.05, 7.05, hour) * (1 - Smooth(16.95, 18.95, hour));
+            double morning = Smooth(4.85, 5.65, hour) * (1 - Smooth(6.45, 7.55, hour));
+            double evening = Smooth(16.45, 17.55, hour) * (1 - Smooth(18.35, 19.50, hour));
+            double lamps = 1 - Smooth(0.10, 0.63, day);
+            return new Vector4((float)day, (float)Math.Max(morning, evening), hour < 12 ? 1 : -1, (float)lamps);
+        }
+
+        public void SetStyle(string value) => style = StationSkyStyles.Normalize(value);
+
         public void SetSimTime(double simTime) {
+            hour = TimeOfDayOf(simTime) / 3600.0;
             intensity = SkyIntensity(simTime);
         }
 
@@ -159,7 +180,9 @@ namespace Metro.App {
             }
 
             bool cameraChanged = !ReferenceEquals(boundCamera, camera);
-            if (!force && !cameraChanged && hideUi == shown && Mathf.Abs(intensity - appliedIntensity) <= 1e-6f) {
+            bool timeChanged = style != StationSkyStyles.Clouds && hour != appliedHour;
+            if (!force && !cameraChanged && hideUi == shown && style == appliedStyle &&
+                !timeChanged && Mathf.Abs(intensity - appliedIntensity) <= 1e-6f) {
                 return;
             }
 
@@ -170,12 +193,31 @@ namespace Metro.App {
             boundCamera = camera;
             shown = hideUi;
             appliedIntensity = intensity;
+            appliedHour = hour;
 
             if (hideUi) {
+                if (style != appliedStyle) {
+                    panorama = style == StationSkyStyles.Clouds ? null : Resources.Load<Texture2D>("SkyPanoramas/" + style);
+                    appliedStyle = style;
+                }
+                Color fog = HorizonFogColor(intensity);
                 var mat = EnsureMaterial();
                 if (mat != null) {
-                    mat.SetTexture("_SkyMap", SharedCubemap());
-                    mat.SetFloat("_Intensity", intensity);
+                    mat.SetFloat("_HasPanorama", panorama != null ? 1f : 0f);
+                    if (panorama != null) {
+                        var lighting = PanoramaLighting(hour);
+                        var haze = Color.Lerp(PanoramaNightFog, PanoramaDayFog, lighting.x);
+                        haze = Color.Lerp(haze, PanoramaTwilightFog, lighting.y * 0.46f);
+                        mat.SetTexture("_Panorama", panorama);
+                        mat.SetFloat("_PanoramaCity", style == StationSkyStyles.Trees ? 0f : style == StationSkyStyles.Apartments ? 2f : 1f);
+                        mat.SetVector("_PanoramaLighting", lighting);
+                        mat.SetVector("_PanoramaFog", new Vector4(haze.r, haze.g, haze.b, 1));
+                        fog = QualitySettings.activeColorSpace == ColorSpace.Linear ? haze.gamma : haze;
+                    } else {
+                        mat.SetTexture("_Panorama", null);
+                        mat.SetTexture("_SkyMap", SharedCubemap());
+                        mat.SetFloat("_Intensity", intensity);
+                    }
                     var skybox = camera.GetComponent<Skybox>();
                     if (skybox == null) skybox = camera.gameObject.AddComponent<Skybox>();
                     skybox.material = mat;
@@ -187,7 +229,7 @@ namespace Metro.App {
                 RenderSettings.fogMode = FogMode.Linear;
                 RenderSettings.fogStartDistance = StationRenderRig.FogStart;
                 RenderSettings.fogEndDistance = StationRenderRig.FogEnd;
-                RenderSettings.fogColor = HorizonFogColor(intensity);
+                RenderSettings.fogColor = fog;
             } else {
                 RestoreVoidOnCamera(camera);
                 RenderSettings.reflectionIntensity = 0f;
@@ -204,6 +246,7 @@ namespace Metro.App {
             var shader = skyMaterial != null ? skyMaterial.shader : FindShader();
             return new JObject {
                 ["shown"] = shown,
+                ["style"] = style,
                 ["theme"] = theme,
                 ["intensity"] = Math.Round(intensity, 6),
                 ["clearFlags"] = cam != null ? cam.clearFlags.ToString() : CameraClearFlags.SolidColor.ToString(),
@@ -217,6 +260,9 @@ namespace Metro.App {
             }
             shown = false;
             appliedIntensity = float.NaN;
+            appliedStyle = null;
+            appliedHour = double.NaN;
+            panorama = null;
             boundCamera = null;
             if (skyMaterial != null) {
                 DestroyNow(skyMaterial);
@@ -252,20 +298,21 @@ namespace Metro.App {
         }
 
         static Cubemap CreateSkyCubemap() {
-            var cubemap = new Cubemap(CubemapSize, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.None) {
+            const int size = CubemapSize;
+            var cubemap = new Cubemap(size, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.None) {
                 name = "StationSkyCubemap",
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear,
             };
-            var pixels = new Color32[CubemapSize * CubemapSize];
+            var pixels = new Color32[size * size];
             var hashCache = new HashSlot[8192];
 
             for (int face = 0; face < 6; face++) {
-                for (int row = 0; row < CubemapSize; row++) {
-                    double v = 1.0 - 2.0 * (row + 0.5) / CubemapSize;
-                    int rowOffset = row * CubemapSize;
-                    for (int col = 0; col < CubemapSize; col++) {
-                        double u = 2.0 * (col + 0.5) / CubemapSize - 1.0;
+                for (int row = 0; row < size; row++) {
+                    double v = 1.0 - 2.0 * (row + 0.5) / size;
+                    int rowOffset = row * size;
+                    for (int col = 0; col < size; col++) {
+                        double u = 2.0 * (col + 0.5) / size - 1.0;
                         double wx, wy, wz;
                         switch (face) {
                             case 0: wx = 1.0; wy = v; wz = -u; break;

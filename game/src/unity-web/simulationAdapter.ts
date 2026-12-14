@@ -25,8 +25,8 @@
 // and a rejection never changes the committed revision. Because a paused station
 // produces no frames of its own, the host should publish one `state` reply after
 // applying any `sim.*` command.
-import { timeOfDayOf } from '../sim/constants.ts'
-import { simTimeAtDate, type SimDate } from '../sim/clock.ts'
+import { DEFAULT_SIM_TIME, timeOfDayOf } from '../sim/constants.ts'
+import { simTimeAtDate, simTimeAtTimeOfDay, type SimDate } from '../sim/clock.ts'
 
 /** The clock object C# publishes as `payload.clock` (`StationSimulationSession.ClockPayloadJson`). */
 export interface UnityClock {
@@ -315,6 +315,7 @@ export function simulationStoreActions<T extends SimulationStoreState>(port: Sim
     setSpeed: (speed: number) => void
     restartSim: () => void
     seekToDate: (date: SimDate) => void
+    seekToTimeOfDay: (timeOfDay: number) => void
 } {
     return {
         setPlaying(on) {
@@ -337,6 +338,13 @@ export function simulationStoreActions<T extends SimulationStoreState>(port: Sim
             // "start it at midnight" — the same rule the TS `SimSlice.seekToDate` applies.
             const timeOfDay = state.unityClock ?? state.metrics?.simTime ?? 0
             const simTimeSeconds = simTimeAtDate(date, state.station.calendar.epoch, timeOfDayOf(timeOfDay))
+            port.send({ type: 'sim.seek', payload: { simTimeSeconds } })
+        },
+        seekToTimeOfDay(timeOfDay) {
+            if (port.unavailableReason('seek') !== null) return
+            const state = store.getState()
+            const current = state.unityClock ?? state.metrics?.simTime ?? DEFAULT_SIM_TIME
+            const simTimeSeconds = simTimeAtTimeOfDay(current, timeOfDay)
             port.send({ type: 'sim.seek', payload: { simTimeSeconds } })
         },
     }

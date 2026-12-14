@@ -920,7 +920,7 @@ test('plan 42 §3: autosave validates final positions for existing/moved/inserte
   autosave.dispose()
 })
 
-test('WebGL autosave stamps activeLevel across level-only switches and delta edits', () => {
+test('WebGL autosave stamps activeLevel and folds sky style edits and undo', () => {
   const storage = memoryStorage()
   const doc0 = serialize(makeStation('Level Station'), new Date('2026-12-13T06:00:00.000Z'), -15)
   const autosave = createWebGlAutosave({
@@ -963,11 +963,19 @@ test('WebGL autosave stamps activeLevel across level-only switches and delta edi
     delta: makeDelta(0, 1, {
       savedAt: '2026-12-13T06:40:00.000Z',
       name: 'Level Station Renamed',
+      skyStyle: 'apartments',
     }),
   })
   assert.equal(autosave.flush(), true)
   const parsed = JSON.parse(storage.peek(AUTOSAVE_KEY))
   assert.equal(parsed.name, 'Level Station Renamed')
   assert.equal(parsed.activeLevel, -5)
+  assert.equal(parsed.skyStyle, 'apartments')
+  autosave.noteCommit({
+    sessionId: 's-lvl', revision: 2, stationEpoch: 1, sourceId: 'demo:zoo',
+    documentText: null, delta: makeDelta(1, 2, { skyStyle: null }),
+  })
+  assert.equal(autosave.flush(), true)
+  assert.equal(Object.hasOwn(JSON.parse(storage.peek(AUTOSAVE_KEY)), 'skyStyle'), false)
   autosave.dispose()
 })

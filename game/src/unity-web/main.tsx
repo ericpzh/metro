@@ -1310,6 +1310,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     commitSignBoards: (moduleId, boards) => commitSignBoardsToHost(moduleId, boards),
     commitExit: (moduleId, patch) => sendRevisionedEdit('edit.exit', { moduleId, ...patch }),
     commitCityStyle: city => sendRevisionedEdit('edit.city', { city }),
+    commitSkyStyle: (skyStyle) => sendRevisionedEdit('edit.skyStyle', { skyStyle }),
     commitStationName: (name, nameEn) => sendRevisionedEdit('edit.rename', { name, nameEn }),
     commitLevelBase: levelBase => sendRevisionedEdit('edit.levelBase', { levelBase }),
     commitFloors: floors => sendRevisionedEdit('edit.floors', { floors }),
@@ -1452,6 +1453,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     useStore.setState({
       setPlaying: previousActions.setPlaying, setSpeed: previousActions.setSpeed,
       restartSim: previousActions.restartSim, seekToDate: previousActions.seekToDate,
+      seekToTimeOfDay: previousActions.seekToTimeOfDay,
     })
     window.removeEventListener('metro:station-state', onState)
     signFaces.dispose()

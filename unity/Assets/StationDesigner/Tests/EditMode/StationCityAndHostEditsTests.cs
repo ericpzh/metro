@@ -182,6 +182,17 @@ namespace Metro.Tests {
 
             Assert.AreEqual("commit", (string)JObject.Parse(host.Router.Handle(Envelope("c-redo1", "edit.redo", new JObject(), null)))["kind"]);
             Assert.AreEqual(2, host.Index.GetModule("road-1").Rotation);
+
+            var skyReply = JObject.Parse(host.Router.Handle(Envelope("c-sky", "edit.skyStyle",
+                new JObject { ["skyStyle"] = "apartments" }, host.CurrentRevision)));
+            Assert.AreEqual("apartments", (string)skyReply["payload"]?["delta"]?["skyStyle"]);
+            Assert.AreEqual("apartments", host.Document.SkyStyle);
+            Assert.AreEqual("apartments", StationDocumentReader.Read(host.SaveDocument(), new StationSource("reopen", "")).Document.SkyStyle);
+            var skyUndo = JObject.Parse(host.Router.Handle(Envelope("c-sky-undo", "edit.undo", new JObject(), null)));
+            Assert.AreEqual(JTokenType.Null, skyUndo["payload"]?["delta"]?["skyStyle"]?.Type);
+            Assert.AreEqual(StationSkyStyles.Clouds, host.Document.SkyStyle);
+            var skyRedo = JObject.Parse(host.Router.Handle(Envelope("c-sky-redo", "edit.redo", new JObject(), null)));
+            Assert.AreEqual("apartments", (string)skyRedo["payload"]?["delta"]?["skyStyle"]);
         }
 
         [Test]

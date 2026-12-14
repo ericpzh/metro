@@ -28,12 +28,17 @@ function reachable(g, starts) {
 }
 
 test('the authored demos load without dropping or moving cells and modules', () => {
-  for (const [id, cells, modules, activeLevel] of [['zoo', 14499, 4755, -15], ['tanwei', 20109, 16034, 1], ['tianhe', 146937, 77270, -5]]) {
+  for (const [id, cells, modules, activeLevel, skyStyle] of [
+    ['zoo', 14499, 4759, -15, 'cbd'],
+    ['tanwei', 20109, 16093, 1, 'apartments'],
+    ['tianhe', 146937, 77417, -5, 'trees'],
+  ]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
     assert.equal(data.cells.length, cells, id)
     assert.equal(data.modules.length, modules, id)
     assert.equal(data.activeLevel, activeLevel, `${id}: baked demo preserves authored activeLevel`)
+    assert.equal(data.skyStyle, skyStyle, `${id}: baked demo preserves authored skyStyle`)
     assert.ok(Array.isArray(data.floors) && data.floors.length === 15, `${id}: baked demo ships its depth-floor mapping`)
     assert.equal(loaded.droppedCells + loaded.droppedModules, 0, id)
     assert.deepEqual(loaded.state.cells, clearContactFinishes(data.cells), `${id}: authored blocks stay in place`)

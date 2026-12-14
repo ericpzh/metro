@@ -1,4 +1,5 @@
 import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
+import { normalizeSkyStyle, type SkyStyle } from '../sim/skyStyles.ts'
 import { msg } from '../sim/i18n.ts'
 // Save / load — GAME-SPEC.md §9.4, §10.5; PLAN.md §6.
 //
@@ -29,6 +30,7 @@ export interface SaveFileV1 {
   savedAt: string
   name: string
   nameEn?: string
+  skyStyle?: SkyStyle
   city?: CityStyle
   /** Compatibility with saves written before the city field was named. */
   cityStyle?: CityStyle
@@ -87,6 +89,7 @@ export function serialize(state: StationState, now: Date = new Date(), activeLev
     name: state.name,
     nameEn: state.nameEn,
     city: state.cityStyle,
+    ...(state.skyStyle !== undefined ? { skyStyle: state.skyStyle } : {}),
     seed: state.seed,
     levelBase: state.levelBase,
     storeyHeight: STOREY_HEIGHT,
@@ -124,6 +127,7 @@ export function parse(text: string): ParseResult {
   if (!d.static || !Array.isArray(d.static.cells)) return { ok: false, error: msg('missing_station_data') }
   const data: StationData = {
     cityStyle: normalizeCityStyle(d.city ?? d.cityStyle),
+    ...(d.skyStyle !== undefined ? { skyStyle: normalizeSkyStyle(d.skyStyle) } : {}),
     name: typeof d.name === 'string' ? d.name : msg('unnamed_station'),
     nameEn: typeof d.nameEn === 'string' ? d.nameEn : '',
     seed: typeof d.seed === 'number' ? d.seed : 1234567,
