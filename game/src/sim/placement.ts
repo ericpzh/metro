@@ -2452,6 +2452,8 @@ export function placementColliders(modules: readonly Module[], candidate: Module
   for (const { module: m, boxes, bounds: placedBounds } of collisionCandidates(modules, collisionSearchBounds(candidate, bounds), includePaving, cells)) {
     if ((isOutdoorSurface(m) && !isOutdoorSurface(candidate) && candidate.type !== 'road')
       || (isOutdoorSurface(candidate) && !isOutdoorSurface(m) && m.type !== 'road')) continue
+    if ((candidate.type === 'street-lamp' && m.type === 'fence')
+      || (candidate.type === 'fence' && m.type === 'street-lamp')) continue
     // Portable dividers can stand on the painted court, while its net/posts remain solid.
     if (m.type === 'court' && candidate.type === 'court' &&
       (m.cfg.variant === 'divider') !== (candidate.cfg.variant === 'divider')) {

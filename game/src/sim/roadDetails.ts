@@ -34,8 +34,8 @@ export const ROAD_STOP_LINE_OFFSET = ROAD_CROSSWALK_DEPTH / 2 + 0.62 // 1.62 m b
 export const ROAD_JUNCTION_MARGIN = ROAD_CROSSWALK_DEPTH + 1.5 // 3.5 m
 /** CJJ 45 municipal street lamp pole cadence along road curbs, metres. */
 export const ROAD_STREET_LAMP_PITCH = 18.0
-/** Curbside setback outside the carriageway edge for street lamp poles, metres. */
-export const ROAD_STREET_LAMP_SETBACK = 0.45
+/** Curbside setback outside the carriageway edge for street lamp pole origin, metres (0.75 - 0.30 local shift = 0.45 m pole centre). */
+export const ROAD_STREET_LAMP_SETBACK = 0.75
 
 export interface RoadStrip {
   across: number

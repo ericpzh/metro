@@ -21124,7 +21124,7 @@
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
-        "single Chinese / Guangzhou municipal single-arm LED street lamp"
+        "single Chinese / Guangzhou municipal single-arm LED street lamp (pole shifted -0.30 m toward -Y for fence clearance)"
       ],
       "anchors": {
         "AxisX": [
@@ -21152,12 +21152,12 @@
         "units": "metres",
         "min": [
           -0.18000000715255737,
-          -2.288050175146321,
+          -2.588050175146321,
           7.748603807200549e-10
         ],
         "max": [
           0.18000000715255737,
-          0.18000000715255737,
+          -0.11999999284744262,
           7.082049435958316
         ],
         "size": [

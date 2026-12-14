@@ -122,12 +122,17 @@ export class StreetLampModel extends PieceBuilder {
 
   build(mod: Extract<Module, { type: 'street-lamp' }>): THREE.Group {
     const g = new THREE.Group()
+    // Push the pole & base flange toward the light outreach side (local -Y by 0.30 m)
+    // so the 0.36 m base stays inside [-0.48, -0.12] and clears centreline roadside fences.
+    const body = new THREE.Group()
+    body.position.y = -0.30
+    g.add(body)
     const protect = new Set<THREE.Object3D>()
 
-    const base = this.buildBase(g)
+    const base = this.buildBase(body)
     protect.add(base)
-    this.buildMastAndHatch(g)
-    this.buildArmAndLuminaire(g, protect)
+    this.buildMastAndHatch(body)
+    this.buildArmAndLuminaire(body, protect)
 
     batchStaticParts(g, protect)
     return placeLocal(g, mod)

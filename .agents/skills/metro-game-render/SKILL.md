@@ -148,7 +148,7 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   monotonic `polygonOffset` (`factor: -1`, stepped `units` `-1`..`-15`) across coplanar
   decal layers (preventing distant WebGL 24-bit forward-Z fighting), manholes/handholes,
   storm grates, granite/yellow-black curbs, GB 5768.3 curved arrows, `◇` diamonds,
-  auto-populated curbside `StreetLampModel.ts` lamps (`omitModelDetail`), and
+  auto-populated curbside `StreetLampModel.ts` lamps (`omitModelDetail`, pole & base shifted `-0.30 m` toward local `-Y` to clear centreline roadside fences on shared tiles, paired with `ROAD_STREET_LAMP_SETBACK = 0.75` and `outdoorSurfaceLift`), and
   distant Low LOD omission keeping `road` within its 10-triangle budget;
   multi-run `StairModel` landings query `stairLandingJoins` per platform independently to drop
   separating railings across exact-height aligned spans, bridge the `STAIR_RAIL_PROUD` slab gap

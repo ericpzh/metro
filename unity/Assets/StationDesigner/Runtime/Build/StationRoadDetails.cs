@@ -240,7 +240,7 @@ namespace Metro.Build {
         public const double StopLineOffset = StationRoadLayout.CrosswalkDepth / 2.0 + 0.62;
         public const double JunctionMargin = StationRoadLayout.CrosswalkDepth + 1.5;
         public const double StreetLampPitch = 18.0;
-        public const double StreetLampSetback = 0.45;
+        public const double StreetLampSetback = 0.75;
 
         static List<(double Lo, double Hi)> MergeIntervals(List<(double Lo, double Hi)> raw) {
             var filtered = new List<(double Lo, double Hi)>();

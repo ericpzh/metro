@@ -1073,10 +1073,10 @@ namespace Metro.App.Views {
             // Procedural fallback when built without a RuntimeCatalogue (e.g. headless unit tests).
             var pole = new MeshData();
             var housing = new MeshData();
-            pole.Box(new Vector3(0, 0.02f, 0), new Vector3(0.36f, 0.04f, 0.36f));
-            pole.Box(new Vector3(0, 3.38f, 0), new Vector3(0.14f, 6.72f, 0.14f));
-            pole.Box(new Vector3(0, 6.68f, -0.82f), new Vector3(0.06f, 0.06f, 1.62f));
-            housing.Box(new Vector3(0, 6.96f, -1.94f), new Vector3(0.26f, 0.07f, 0.68f));
+            pole.Box(new Vector3(0, 0.02f, -0.30f), new Vector3(0.36f, 0.04f, 0.36f));
+            pole.Box(new Vector3(0, 3.38f, -0.30f), new Vector3(0.14f, 6.72f, 0.14f));
+            pole.Box(new Vector3(0, 6.68f, -1.12f), new Vector3(0.06f, 0.06f, 1.62f));
+            housing.Box(new Vector3(0, 6.96f, -2.24f), new Vector3(0.26f, 0.07f, 0.68f));
             AddMesh(root, pole, Paint.White, roadId, "street-lamp-pole", meshSink);
             AddMesh(root, housing, Paint.Black, roadId, "street-lamp-head", meshSink);
         }
