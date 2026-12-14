@@ -19,6 +19,7 @@ import { STAIR_WIDTH_NARROW, nextStairWidth } from '../../../sim/stairs.ts'
 import { nextTrackRunLength, supportedTrackRunLength } from '../../../sim/track.ts'
 import { nextPillarLength, nextRoofWidth, supportedRoofWidth, PILLAR_LENGTH_DEFAULT, type PillarLength } from '../../../sim/structures.ts'
 import { LINE_SPACING_DEFAULT, lineSpacing as lineSpacingValue, nextLineSpacing, type LineSpacing } from '../../../sim/lineSpacing.ts'
+import { FOREST_DENSITY_DEFAULT, forestDensity as forestDensityValue, nextForestDensity, type ForestDensity } from '../../../sim/forestBrush.ts'
 import { DEFAULT_ZONE_BRUSH, isBenchType, isRotatableType, isStairType, type CutMode, type ZoneBrush } from '../catalog.ts'
 import type { AppState } from '../Store.ts'
 
@@ -301,6 +302,9 @@ export interface ToolSlice {
   cycleGateDoor: () => void
   cycleTactileColour: () => void
   setTactileColour: (colour: TactileColour) => void
+  forestDensity: ForestDensity
+  setForestDensity: (density: ForestDensity) => void
+  cycleForestDensity: () => void
   setZoneBrush: (z: ZoneBrush) => void
   setZoneOverlay: (on: boolean) => void
   /**
@@ -404,6 +408,9 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   sidewalkFlat: false,
   setSidewalkFlat: (flat) => set({ sidewalkFlat: flat }),
   toggleSidewalkFlat: () => set((s) => ({ sidewalkFlat: !s.sidewalkFlat })),
+  forestDensity: FOREST_DENSITY_DEFAULT,
+  setForestDensity: (density) => set({ forestDensity: forestDensityValue(density) }),
+  cycleForestDensity: () => set((s) => ({ forestDensity: nextForestDensity(s.forestDensity) })),
   zoneBrush: DEFAULT_ZONE_BRUSH,
   facilityRot: 0,
   zoneOverlayOn: false,

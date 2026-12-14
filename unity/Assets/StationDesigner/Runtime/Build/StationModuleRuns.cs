@@ -129,6 +129,7 @@ namespace Metro.Build {
         /// </summary>
         public static bool SupportsLineSpacing(string paletteId) {
             if (paletteId == "sign-bracket") return false;
+            if (StationForestBrush.IsForestPalette(paletteId)) return false;
             if (string.IsNullOrEmpty(paletteId)) return false;
             if (string.Equals(paletteId, "court-divider", StringComparison.Ordinal)) return true;
             if (paletteId == "fence" || paletteId.StartsWith("fence-", StringComparison.Ordinal) ||

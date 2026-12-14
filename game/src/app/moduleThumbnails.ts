@@ -1420,7 +1420,33 @@ export async function renderModulePieces(
         for (let i = 1; i < (elevations as PieceElevations).liftStoreys!; i++) mod = liftExtendedUp(mod)
       }
       let group: THREE.Object3D | null
-      if (opt.id === 'tv-double' && mod.type === 'tv') {
+      if (opt.id === 'tree-forest') {
+        const grove = new THREE.Group()
+        const cluster: ReadonlyArray<{ x: number; y: number; rot: number; variant?: import('../sim/trees.ts').TreeVariant }> = [
+          { x: -0.4, y: 0.9, rot: 0, variant: 'ash-tall' },
+          { x: -2.1, y: 0.3, rot: 1, variant: 'pine' },
+          { x: 1.7, y: 0.6, rot: 2, variant: 'oak' },
+          { x: -1.4, y: -1.3, rot: 3, variant: 'maple' },
+          { x: 1.5, y: -1.2, rot: 1, variant: 'blossom' },
+          { x: 0.1, y: -0.4, rot: 2, variant: 'aspen' },
+          { x: -0.1, y: -2.0, rot: 0, variant: 'bush' },
+        ]
+        for (const [i, item] of cluster.entries()) {
+          const piece = buildModule({
+            id: `tree-forest-sample-${i}`,
+            type: 'tree',
+            x: 0,
+            y: 0,
+            z: 0,
+            rot: item.rot,
+            cfg: item.variant ? { variant: item.variant } : {},
+          }, ctx)
+          if (!piece) continue
+          piece.position.set(item.x, item.y, 0)
+          grove.add(piece)
+        }
+        group = grove
+      } else if (opt.id === 'tv-double' && mod.type === 'tv') {
         const mate: Extract<Module, { type: 'tv' }> = { ...mod, id: `${mod.id}-back`, rot: 2 }
         station.modules = [mod, mate]
         group = new THREE.Group()

@@ -34,6 +34,7 @@ export interface ToolAdapterState {
   gateDoor: Setting
   tactileColour?: Setting
   sidewalkFlat?: boolean
+  forestDensity?: Setting
   exitWidth?: Setting
   curtainWidth: Setting
   curtainHeight: Setting
@@ -107,6 +108,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     gateDoor: state.gateDoor,
     tactileColour: state.tactileColour ?? 'default',
     sidewalkFlat: state.sidewalkFlat ?? false,
+    forestDensity: state.forestDensity ?? 'medium',
     exitWidth: state.exitWidth ?? 3,
     curtainWidth: state.curtainWidth,
     curtainHeight: state.curtainHeight,

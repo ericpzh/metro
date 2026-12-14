@@ -73,6 +73,8 @@ const MESSAGES: Record<string, MessageKey> = {
   'road-width': 'road_width_refusal',
   'road-nodes-distinct': 'road_nodes_distinct',
   'no-road-to-remove': 'no_road_to_remove',
+  'no-trees-to-remove': 'no_trees_to_remove_here',
+  'no-forest-to-place': 'cannot_place_forest_here',
 }
 
 /** The tool-scoped overrides that read better than the generic sentence. */

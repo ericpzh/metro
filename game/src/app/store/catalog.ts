@@ -14,6 +14,7 @@ import { SHELF_VARIANTS, shelfSpec, shelfWidth } from '../../sim/shelves.ts'
 import { VENDING_MACHINES, vendingSpec } from '../../sim/vendingMachines.ts'
 import { SIGN_MOUNTS, signMountSpec } from '../../sim/sign.ts'
 import { TREE_VARIANTS, treePaletteId, treeSpec } from '../../sim/trees.ts'
+import { FOREST_BRUSH_ID } from '../../sim/forestBrush.ts'
 import { LAWN_VARIANTS, SIDEWALK_VARIANTS, isLawnType, isSidewalkType, lawnPaletteId, lawnSpec, sidewalkPaletteId, sidewalkSpec } from '../../sim/outdoorSurfaces.ts'
 import { CALLIGRAPHY_STYLES, CALLIGRAPHY_STYLE_LIST } from '../../sim/calligraphy.ts'
 
@@ -44,6 +45,7 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   ...SIDEWALK_VARIANTS.map(variant => ({ id: sidewalkPaletteId(variant), label: sidewalkSpec(variant).label, type: 'sidewalk', w: 1, h: 1 })),
   ...LAWN_VARIANTS.map(variant => ({ id: lawnPaletteId(variant), label: lawnSpec(variant).label, type: 'lawn', w: 1, h: 1 })),
   ...TREE_VARIANTS.map(variant => ({ id: treePaletteId(variant), label: treeSpec(variant).label, type: 'tree', w: 1, h: 1 })),
+  { id: FOREST_BRUSH_ID, label: msg('tree_forest'), type: 'tree', w: 1, h: 1 },
   { id: 'road', label: msg('road'), type: 'road', w: 6, h: 12 },
   { id: 'hanger-roof', label: msg('roof_hanger'), type: 'hanger', w: 4, h: 1 },
   { id: 'hanger-post', label: msg('post_hanger'), type: 'hanger', w: 4, h: 1 },
@@ -416,6 +418,7 @@ const LINE_PLACEMENT_EXCLUDED: ReadonlySet<string> = new Set([
   'track',
   'lift',
   'psd-end-cover',
+  FOREST_BRUSH_ID,
 ])
 
 function isStandardFenceType(type: string): boolean {
@@ -460,7 +463,7 @@ export function isGateType(type: string): boolean {
  * gate body). The rail's 旋转 button and the R key both read `isRotatableType`,
  * so adding a type here removes the control for it automatically.
  */
-const FIXED_ANGLE_TYPES: ReadonlySet<string> = new Set<string>(['light-circular'])
+const FIXED_ANGLE_TYPES: ReadonlySet<string> = new Set<string>(['light-circular', FOREST_BRUSH_ID])
 
 /** True when the player may turn this equipment before placing it (R / 旋转). */
 export function isRotatableType(type: string): boolean {
@@ -857,7 +860,8 @@ export function hasModuleActions(moduleType: string): boolean {
     isDoorType(moduleType) ||
     isEscalatorType(moduleType) ||
     isWalkwayType(moduleType) ||
-    isGateType(moduleType)
+    isGateType(moduleType) ||
+    moduleType === FOREST_BRUSH_ID
   )
 }
 
@@ -1109,9 +1113,9 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
 export function placementPreviewKey(
   s: Pick<
     AppState,
-    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'exitWidth' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'calligraphyAxis' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'doorHeight' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
+    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'exitWidth' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'forestDensity' | 'calligraphyAxis' | 'calligraphyEnglish' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'doorHeight' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
   >,
 ): string {
-  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.exitWidth}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.doorHeight}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
+  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.exitWidth}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.forestDensity}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.doorHeight}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
 }
 import { tunnelFixtureVariant } from '../../sim/tunnel.ts'

@@ -232,6 +232,7 @@ namespace Metro.App {
             StationZoneTool.Reset();
             StationSurfaceTool.Reset();
             StationRoofTool.Reset();
+            StationForestTool.Reset();
             StationPillarTool.Reset();
             StationLiftTool.Reset();
         }

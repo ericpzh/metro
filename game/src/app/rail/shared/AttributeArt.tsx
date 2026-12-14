@@ -98,3 +98,22 @@ export function SlabThicknessArt({ flat }: { flat: boolean }): React.ReactElemen
     <path d="M2 10.5 6.5 5H18L13.5 10.5Z" fill="currentColor" />
   </svg>
 }
+
+/** Forest brush density glyph: sparse (3 crowns), medium (5 crowns), dense (8 crowns). */
+export function ForestDensityArt({ density }: { density: 'sparse' | 'medium' | 'dense' }): React.ReactElement {
+  const spots: ReadonlyArray<[number, number, number]> = density === 'sparse'
+    ? [[5.2, 6.2, 2.3], [14.5, 6.8, 2.1], [9.8, 14.0, 2.3]]
+    : density === 'medium'
+      ? [[4.8, 5.2, 2.1], [14.6, 5.4, 2.0], [9.8, 10.0, 2.2], [5.0, 14.8, 2.0], [14.8, 14.4, 2.1]]
+      : [
+          [4.2, 4.4, 1.9], [10.0, 3.9, 1.8], [15.6, 4.6, 1.9],
+          [6.8, 9.8, 2.0], [13.1, 9.6, 2.0],
+          [4.3, 15.2, 1.9], [10.0, 15.8, 1.8], [15.6, 15.0, 1.9],
+        ]
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.75">
+    <rect x="1.6" y="1.6" width="16.8" height="16.8" rx="1.4" strokeDasharray="2 1.4" opacity="0.45" />
+    {spots.map(([cx, cy, r], i) => (
+      <circle key={i} cx={cx} cy={cy} r={r} fill="currentColor" fillOpacity="0.82" stroke="none" />
+    ))}
+  </svg>
+}

@@ -30,6 +30,7 @@ import { RAMP_LENGTH_DEFAULT, stairLengthSpec, type RampLength, type RampLengthS
 import { STAIR_WIDTH_NARROW } from '../../sim/stairs.ts'
 import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, isSnapRamp, snapExitToRamp, snapLiftToExitBay } from '../../sim/exits.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
+import { isForestBrushPalette } from '../../sim/forestBrush.ts'
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts'
 import { liftExtendedDown, liftExtendedUp, liftModule, type LiftModule } from '../../sim/lifts.ts'
 import {
@@ -66,6 +67,7 @@ import { isLineDeletable } from '../../sim/lineDeletion.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
 import { TactileTool } from './TactileTool.ts'
 import { TileEquipmentTool } from './TileEquipmentTool.ts'
+import { ForestTool } from './ForestTool.ts'
 import { snapBoardingMark } from '../../sim/floorDecor.ts'
 import { ToolController } from './ToolController.ts'
 import type { AreaDrag, HoverTile, PointerInfo } from './ToolContext.ts'
@@ -105,6 +107,7 @@ export class EquipmentTool extends ToolController {
   onDown(info: PointerInfo): void {
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onDown(info); return }
     if (useStore.getState().moduleType.startsWith('tactile-')) { new TactileTool(this.ctx).onDown(info); return }
+    if (isForestBrushPalette(useStore.getState().moduleType) || this.ctx.drag.current?.forest) { new ForestTool(this.ctx).onDown(info); return }
     if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType))) { new TileEquipmentTool(this.ctx).onDown(info); return }
     const scene = this.ctx.scene()
     if (!scene) return
@@ -307,6 +310,7 @@ export class EquipmentTool extends ToolController {
     if (this.ctx.drag.current?.modules !== undefined) { new DeleteTool(this.ctx).onMove(info); return }
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onMove(info); return }
     if (useStore.getState().moduleType.startsWith('tactile-') || this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).onMove(info); return }
+    if (isForestBrushPalette(useStore.getState().moduleType) || this.ctx.drag.current?.forest) { new ForestTool(this.ctx).onMove(info); return }
     if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType)) || this.ctx.drag.current?.roof) { new TileEquipmentTool(this.ctx).onMove(info); return }
     const scene = this.ctx.scene()
     if (!scene) return
@@ -449,6 +453,7 @@ export class EquipmentTool extends ToolController {
     if (this.ctx.drag.current?.modules !== undefined) { new DeleteTool(this.ctx).onUp(info); return }
     if (useStore.getState().moduleType === 'road' || this.ctx.drag.current?.road) { new RoadTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).onUp(info); return }
+    if (this.ctx.drag.current?.forest) { new ForestTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.roof) { new TileEquipmentTool(this.ctx).onUp(info); return }
     if (this.ctx.drag.current?.decorLine) { this.finishLine(info); return }
     // The viewport routes only 围栏 runs here; any other drag release belongs
@@ -1514,6 +1519,7 @@ export class EquipmentTool extends ToolController {
     }
     if (st.moduleType === 'road') { new RoadTool(this.ctx).refreshHover(); return }
     if (useStore.getState().moduleType.startsWith('tactile-') || this.ctx.drag.current?.tactile) { new TactileTool(this.ctx).refreshHover(); return }
+    if (isForestBrushPalette(st.moduleType) || this.ctx.drag.current?.forest) { new ForestTool(this.ctx).refreshHover(); return }
     if ((useStore.getState().moduleType.startsWith('roof') || useStore.getState().moduleType === 'stair-block' || isOutdoorSurfacePalette(useStore.getState().moduleType))) { new TileEquipmentTool(this.ctx).refreshHover(); return }
     const scene = this.ctx.scene()
     const h = this.ctx.hover.current

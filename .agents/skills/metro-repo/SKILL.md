@@ -191,6 +191,21 @@ tiles, clear of stepping stones and paver ribs). Run `outdoor-surfaces`, `builde
 `rail-families`, `menu-thumbnails`, and Unity `StationLawnGrassTests` / `StationSurfaceToolTests`
 after changing the models.
 
+For the rectangular forest brush (`tree-forest`, `树林`), keep Web (`sim/forestBrush.ts`,
+`app/tools/ForestTool.ts`, `catalog.ts`, `ToolSlice.ts`, `builderAttributes.ts`,
+`AttributeArt.tsx`, `ActionRow.tsx`, `unity-web/toolAdapter.ts`, `unity-web/editNotices.ts`)
+and Unity (`StationForestBrush.cs`, `StationForestTool.cs`, `StationPointerRouter.cs`,
+`StationTools.cs`, `StationModuleRuns.cs`, `StationEditSession.cs`) in lockstep: `tree-forest`
+is a variant in the `tree` family (excluded from rotation and `lineSpacing`, exposing a
+`Tab`-cycled density tile `疏`/`中`/`密` — `sparse`/`medium`/`dense` — forwarded via
+`forestDensity`) that deterministically scatters all 9 `TREE_VARIANTS` with variable per-tree
+spacing across a dragged rectangle and commits plain `tree` records (or removes existing `tree`
+records in the rectangle on right-drag) in one undo frame. Its 132 px menu thumbnail
+(`tree-forest.png`) renders a 7-tree mixed-species grove in `moduleThumbnails.ts`
+(`MENU_BASE_IDS=tree-forest`). Verify with `game/test/forest-brush.test.mjs`,
+`rail-families.test.mjs`, `builder-attributes.test.mjs`, `menu-thumbnails.test.mjs`, and
+Unity `StationForestBrushTests`.
+
 For ticket booths and information desks, keep Web and Unity placement capped at
 6 m per side, including merges. Preserve legacy footprints and derive the editable
 staff chairs from each workstation's monitor position and facing; keep counter

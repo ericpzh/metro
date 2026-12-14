@@ -113,6 +113,10 @@ export interface AreaDrag {
   tileSnap?: 'lower' | 'upper'
   /** Current tile drag footprint, for live R/Tab preview updates while dragging. */
   tileCells?: Array<[number, number, number]>
+  /** Rectangular forest brush drag (`tree-forest`). */
+  forest?: boolean
+  forestSeed?: number
+  forestTarget?: [number, number, number]
   /**
    * The delete tool's module drag: the ids it has collected, the pressed piece
    * first. A single id is the plain "remove this whole piece" press; a longer

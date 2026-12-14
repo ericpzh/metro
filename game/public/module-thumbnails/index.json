@@ -1252,6 +1252,11 @@
       "id": "fence-street-picket",
       "file": "fence-street-picket.png",
       "bytes": 3118
+    },
+    {
+      "id": "tree-forest",
+      "file": "tree-forest.png",
+      "bytes": 8576
     }
   ]
 }

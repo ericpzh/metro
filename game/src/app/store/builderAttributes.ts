@@ -14,6 +14,7 @@ import { stairWidthLabel } from '../../sim/stairs.ts'
 import { pillarLengthLabel, roofWidthLabel } from '../../sim/structures.ts'
 import { tactileColourCss, tactileColourLabel } from '../../sim/floorDecor.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
+import { forestDensityLabel, isForestBrushPalette } from '../../sim/forestBrush.ts'
 import { trackRunLengthLabel } from '../../sim/track.ts'
 import type { AppState } from './Store.ts'
 import {
@@ -33,7 +34,7 @@ export interface BuilderAttribute {
   shortcut: 'R' | 'Tab' | 'Shift+Tab' | undefined
   activate: () => void
   transform?: boolean
-  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift' | 'lift-style'
+  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift' | 'lift-style' | 'forest-density'
   /** Optional colour swatch rendered by `Block` instead of a generic style icon. */
   tone?: string
 }
@@ -126,6 +127,8 @@ const BUILDER_STATE_KEYS = [
   'cycleTactileColour',
   'sidewalkFlat',
   'toggleSidewalkFlat',
+  'forestDensity',
+  'cycleForestDensity',
   'bridgeLength',
   'cycleBridgeLength',
   'calligraphyAxis',
@@ -230,6 +233,9 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
   }
   if (isOutdoorSurfacePalette(type)) {
     attrs.push({ ...variant('height', msg(s.sidewalkFlat ? 'sidewalk_flat' : 'sidewalk_raised'), s.toggleSidewalkFlat), visual: 'slab-thickness' })
+  }
+  if (isForestBrushPalette(type)) {
+    attrs.push({ ...variant('style', forestDensityLabel(s.forestDensity), s.cycleForestDensity), visual: 'forest-density' })
   }
   if (type === 'bridge') attrs.push(variant('length', trackRunLengthLabel(s.bridgeLength), s.cycleBridgeLength))
   if (isCalligraphyType(type)) {

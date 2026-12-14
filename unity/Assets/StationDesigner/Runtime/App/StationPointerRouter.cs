@@ -154,8 +154,8 @@ namespace Metro.App {
         /// <summary>True while any tool owns a press in flight, a carried piece included.</summary>
         public static bool AnyEditGestureActive() =>
             StationCellTool.HasGesture || StationPaintTool.HasGesture || StationZoneTool.HasGesture ||
-            StationSurfaceTool.HasGesture || StationRoofTool.HasGesture || StationRoadTool.HasGesture ||
-            StationEditSession.HasCarried;
+            StationSurfaceTool.HasGesture || StationRoofTool.HasGesture || StationForestTool.HasGesture ||
+            StationRoadTool.HasGesture || StationEditSession.HasCarried;
 
         /// <summary>
         /// Both build buttons held at once (`pointerInput.ts`'s chord). The browser cannot
@@ -218,6 +218,7 @@ namespace Metro.App {
             StationTunnelTool.Cancel();
             StationSurfaceTool.Cancel();
             StationRoofTool.Cancel();
+            StationForestTool.Cancel();
             StationPillarTool.Cancel();
             StationLiftTool.Cancel();
             StationRoadTool.Cancel();
@@ -482,6 +483,35 @@ namespace Metro.App {
                             if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
                         }
                     }
+                } else if (StationForestTool.HasGesture) {
+                    bool wasForestRemove = StationForestTool.IsRemoving;
+                    if (staleTool || staleRevision) {
+                        StationForestTool.Cancel();
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ClearCells();
+                        reason = staleTool ? "stale-tool" : "stale-revision";
+                    } else if (camera != null) {
+                        var releaseHit = StationEditScene.PickRay(host, host.Coordinator?.World, camera, ray,
+                            activeLevel, visibility, false, out _, out _);
+                        committed = StationForestTool.Finish(host, releaseHit, pointer, ray, out code, out reason);
+                        if (committed) {
+                            editHost.Bind(host);
+                            AfterCommit(host, editHost, "");
+                            if (wasForestRemove) {
+                                editHost.Preview?.ClearGhost();
+                                editHost.Preview?.ClearCells();
+                            }
+                            if (StationEditSession.HasPointer) host.RequestHoverRefresh();
+                        } else {
+                            if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
+                            if (wasForestRemove) {
+                                editHost.Preview?.ClearGhost();
+                                editHost.Preview?.ClearCells();
+                            } else {
+                                DrawForestPreview(host, editHost);
+                            }
+                        }
+                    }
                 } else if (StationRoofTool.HasGesture) {
                     // A 屋顶 area/bay gesture commits on the release (`TileEquipmentTool.onUp`):
                     // the batch the ghost drew is the batch one revision lays.
@@ -633,7 +663,11 @@ namespace Metro.App {
                 // drop press ownership or wipe the live drag preview: erase gestures project
                 // onto their anchor plane and sweeps keep sampling the screen path.
                 if (AnyEditGestureActive() && type == "pointer.move") {
-                    if (StationRoofTool.HasGesture && StationRoofTool.IsRemoving) {
+                    if (StationForestTool.HasGesture && StationForestTool.IsRemoving) {
+                        StationForestTool.AimAt(host, null, ray, pointer);
+                        StationForestTool.Publish();
+                        DrawForestPreview(host, editHost);
+                    } else if (StationRoofTool.HasGesture && StationRoofTool.IsRemoving) {
                         StationRoofTool.AimAt(host, null, ray, pointer);
                         StationRoofTool.Publish();
                         DrawRoofPreview(host, editHost);
@@ -671,6 +705,7 @@ namespace Metro.App {
                 // It is a routed event that aimed at nothing — not a refusal of the command.
                 if (IsCellTool(tool)) StationCellTool.Miss();
                 if (StationRoofTool.IsArmed()) StationRoofTool.Miss();
+                if (StationForestTool.IsArmed()) StationForestTool.Miss();
                 if (StationPillarTool.IsArmed()) StationPillarTool.Miss();
                 if (StationLiftTool.IsArmed()) StationLiftTool.Miss();
                 if (!AnyEditGestureActive()) ForgetPress();
@@ -814,6 +849,22 @@ namespace Metro.App {
         /// Draw the active roof preview: blue/refused ghosts when adding, or the unified red
         /// surface overlay + red wireframe box when removing via right-click or Delete tool.
         /// </summary>
+        static void DrawForestPreview(StationGameHost host, StationEditHost editHost) {
+            if (editHost == null) return;
+            editHost.EnsureBound(host);
+            if (StationForestTool.IsRemoving) {
+                var ids = new List<string>(StationForestTool.Accepted.Count);
+                for (int i = 0; i < StationForestTool.Accepted.Count; i++) {
+                    var id = StationForestTool.Accepted[i]?.Candidate?.Id;
+                    if (!string.IsNullOrEmpty(id)) ids.Add(id);
+                }
+                editHost.Preview?.ShowModuleRemove(ids, "forest");
+            } else {
+                editHost.Preview?.ShowModules(StationForestTool.Accepted, StationForestTool.Refused);
+            }
+            StationEditSession.Ghost = editHost.Preview?.Summary("forest");
+        }
+
         static void DrawRoofPreview(StationGameHost host, StationEditHost editHost) {
             if (editHost == null) return;
             editHost.EnsureBound(host);
@@ -901,6 +952,7 @@ namespace Metro.App {
             StationTunnelTool.Cancel();
             StationSurfaceTool.Cancel();
             StationRoofTool.Cancel();
+            StationForestTool.Cancel();
             StationPillarTool.Cancel();
             StationLiftTool.Cancel();
             if (StationEditSession.HasCarried) CancelMove(host, editHost);
@@ -927,6 +979,7 @@ namespace Metro.App {
             if (ownerChanged) {
                 var editHost = StationEditHost.Ensure();
                 StationRoofTool.Cancel();
+                StationForestTool.Cancel();
                 StationPillarTool.Cancel();
                 StationLiftTool.Cancel();
                 StationCellTool.Cancel();
@@ -1370,6 +1423,15 @@ namespace Metro.App {
                         BeginMove(host, editHost, hit, reply, out code, out reason);
                     return;
                 case "module":
+                    if (StationForestTool.IsArmed()) {
+                        if (!StationForestTool.Begin(host, hit, pointer, ray, pointer.Button, out reason)) {
+                            if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                            return;
+                        }
+                        StationForestTool.Publish();
+                        DrawForestPreview(host, editHost);
+                        return;
+                    }
                     // A 屋顶 tile arms an area/bay gesture that commits on the release, and a
                     // 支柱 press over an existing post grows it in place (plan 28 §3).
                     if (StationRoofTool.IsArmed()) {
@@ -1433,6 +1495,10 @@ namespace Metro.App {
                     } else if (StationSurfaceTool.HasGesture) {
                         familyCommitted = StationSurfaceTool.Finish(host, hit, pointer, out code, out reason, ray);
                         StationSurfaceTool.Publish();
+                        editHost.Preview?.ClearGhost();
+                        editHost.Preview?.ClearCells();
+                    } else if (StationForestTool.HasGesture) {
+                        familyCommitted = StationForestTool.Finish(host, hit, pointer, ray, out code, out reason);
                         editHost.Preview?.ClearGhost();
                         editHost.Preview?.ClearCells();
                     } else if (StationRoofTool.HasGesture) {
@@ -1568,6 +1634,20 @@ namespace Metro.App {
                 }
                 return;
             }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) && StationForestTool.IsArmed()) {
+                if (StationForestTool.Begin(host, hit, pointer, ray, 2, out reason)) {
+                    bool lifted = StationForestTool.Finish(host, hit, pointer, ray, out code, out reason);
+                    if (lifted) {
+                        editHost.Bind(host);
+                        AfterCommit(host, editHost, "");
+                    } else if (!string.IsNullOrEmpty(reason)) {
+                        reply["reason"] = reason;
+                    }
+                    return;
+                }
+                if (!string.IsNullOrEmpty(reason)) reply["reason"] = reason;
+                return;
+            }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && StationRoofTool.IsArmed()) {
                 // A right **tap** on a 屋顶 piece lifts the piece under the pointer (`TileEquipmentTool`
                 // arms its remove gesture on the secondary press and releases it on the tap).
@@ -1671,6 +1751,12 @@ namespace Metro.App {
                 reply["zone"] = StationEditSession.Zone != null ? StationEditSession.Zone.ToJson() : null;
                 return;
             }
+            if (StationForestTool.HasGesture) {
+                StationForestTool.AimAt(host, hit, ray, pointer);
+                StationForestTool.Publish();
+                DrawForestPreview(host, editHost);
+                return;
+            }
             if (StationRoofTool.HasGesture) {
                 // A 屋顶/楼梯 area gesture armed by 删除 (or by the 屋顶 palette) keeps its
                 // remove/add plan through the whole drag (plan 30 §2).
@@ -1705,6 +1791,12 @@ namespace Metro.App {
                     DrawCells(host, editHost);
                 }
                 reply["cells"] = StationCellTool.Preview.ToJson();
+                return;
+            }
+            if (string.Equals(tool, "module", StringComparison.Ordinal) && StationForestTool.IsArmed()) {
+                StationForestTool.AimAt(host, hit, ray, pointer);
+                StationForestTool.Publish();
+                DrawForestPreview(host, editHost);
                 return;
             }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && StationRoofTool.IsArmed()) {
