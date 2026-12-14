@@ -171,8 +171,12 @@ via `tools/unity-assets/export-opening.mjs`, `ReviewOpening.cs`, `catalogue.json
 
 For 3D lawns, use the renderer, Unity, and Unity assets skills. The `lawn` family exposes
 7 urban lawn variants (`lawn` plus `lawn-striped`, `lawn-clover`, `lawn-meadow`, `lawn-dry`,
-`lawn-stepping-stone`, `lawn-grass-paver`) with rectangular drag placement, eyedropper
-variant/thickness adoption, and the shared `Tab`-toggled raised (`0.10 m`) / flush
+`lawn-stepping-stone`, `lawn-grass-paver`) with rectangular drag placement at `间隔 = 0` (`极短`),
+1D straight-line spaced drag placement when `lineSpacing > 0` (shared across `sidewalk` and `lawn`
+in Web `catalog.ts` `supportsLinePlacement` + `TileEquipmentTool.ts` and Unity
+`StationModuleRuns.SupportsLineSpacing` — keeping `SupportsDragPlacement = false` so
+`StationSurfaceTool` remains owner — + `StationSurfaceTool.DragCells`, with right-drag erase
+always remaining rectangular), eyedropper variant/thickness adoption, and the shared `Tab`-toggled raised (`0.10 m`) / flush
 (`cfg.flat: true`, `0.004 m`, `0 m` lift) height control across Web (`sim/outdoorSurfaces.ts`,
 `catalog.ts`, `PickTool.ts`, `OutdoorSurfaces.ts`) and Unity (`StationSurfaceRules`,
 `StationSurfaceTool`, `StationPointerRouter`, `StationModuleRuns`, `ModuleViews`). Web

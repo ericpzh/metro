@@ -122,13 +122,14 @@ test('every loose decor or equipment tile is line-capable; runs and surfaces are
     'glass-1x2', 'glass-2x1', 'calligraphy-kai-h', 'linemap-wall', 'linemap-stand',
     'floor-mark-boarding', 'urinal', 'curtain-wall', 'fence', 'noise-barrier', 'court-divider',
     'pillar-slim', 'pillar-thick', 'psd-end', 'court-pickleball', 'court-badminton',
+    'sidewalk', 'sidewalk-granite', 'lawn', 'lawn-clover',
   ]) {
     assert.equal(supportsLinePlacement(id), true, id)
   }
   for (const id of [
     'exit', 'exit-doorway-1', 'stair-straight', 'stair-block', 'escalator', 'walkway',
     'lift', 'roof', 'roof-shell', 'psd-end-cover',
-    'sidewalk', 'lawn', 'road', 'tactile-guide', 'bridge',
+    'road', 'tactile-guide', 'bridge',
   ]) {
     assert.equal(supportsLinePlacement(id), false, id)
   }

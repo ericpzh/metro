@@ -137,7 +137,8 @@ namespace Metro.EditModeTests {
                 var expected = variant.Length > 0 ? "lawn-" + variant : "lawn";
                 Assert.IsTrue(resolved.HasModel, "ModuleViews must resolve a promoted model for " + expected + " (" + resolved.Detail + ")");
                 Assert.AreEqual(expected, resolved.Key, "ModuleViews must resolve lawn variant " + expected);
-                Assert.IsFalse(StationModuleRuns.SupportsLineSpacing(expected), expected + " uses rectangular drag, not line spacing");
+                Assert.IsTrue(StationModuleRuns.SupportsLineSpacing(expected), expected + " exposes the 间隔 spacing tile");
+                Assert.IsFalse(StationModuleRuns.SupportsDragPlacement(expected), expected + " stays owned by StationSurfaceTool");
             }
         }
 

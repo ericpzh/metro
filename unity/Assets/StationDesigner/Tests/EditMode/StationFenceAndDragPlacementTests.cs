@@ -728,13 +728,18 @@ namespace Metro.EditModeTests {
             }
 
             var excludedFromSpacing = new[] {
-                "road", "bridge", "track", "lift", "sidewalk", "lawn", "psd-end-cover",
+                "road", "bridge", "track", "lift", "psd-end-cover",
                 "stair", "stair-straight", "stair-block", "escalator", "walkway",
                 "exit", "exit-covered-2", "roof", "roof-truss",
             };
             foreach (var id in excludedFromSpacing) {
                 Assert.IsFalse(StationModuleRuns.SupportsLineSpacing(id), id + " must remain excluded from line spacing");
                 Assert.IsFalse(StationModuleRuns.SupportsDragPlacement(id), id + " must not hijack generic module runs");
+            }
+
+            foreach (var id in new[] { "sidewalk", "sidewalk-granite", "lawn", "lawn-clover" }) {
+                Assert.IsTrue(StationModuleRuns.SupportsLineSpacing(id), id + " must expose line spacing");
+                Assert.IsFalse(StationModuleRuns.SupportsDragPlacement(id), id + " stays owned by StationSurfaceTool");
             }
         }
 

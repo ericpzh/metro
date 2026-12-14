@@ -5,6 +5,8 @@ import { createModule, toState } from '../src/build/model.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
 import { equipmentReason, moduleEnvelope, outdoorSurfaceLift, isCeilingHung, isWallMounted, moduleFloorOk, placementOnTrack, placementColliders } from '../src/sim/placement.ts'
 import { MODULE_OPTIONS, folderForModule, familyFor, isDecorType, moduleLabel, supportsLinePlacement } from '../src/app/store/catalog.ts'
+import { useStore } from '../src/app/store.ts'
+import { TileEquipmentTool } from '../src/app/tools/TileEquipmentTool.ts'
 import { paletteIdForModule } from '../src/app/tools/PickTool.ts'
 import { OutdoorSurfaceModel, outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from '../src/render/models/pieces/OutdoorSurfaceModel.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
@@ -285,7 +287,7 @@ test('sidewalk variants: distinct geometries, coarse LODs, family membership, re
     const paletteId = sidewalkPaletteId(variant)
     assert.equal(folderForModule(paletteId), 'street', `${paletteId} lives in the street folder`)
     assert.equal(familyFor(paletteId)?.key, 'sidewalk', `${paletteId} belongs to the sidewalk family`)
-    assert.equal(supportsLinePlacement(paletteId), false, `${paletteId} uses the rectangular tile brush, not line placement`)
+    assert.equal(supportsLinePlacement(paletteId), true, `${paletteId} exposes the 间隔 spacing tile`)
     assert.ok(MODULE_OPTIONS.some(o => o.id === paletteId), `${paletteId} is in MODULE_OPTIONS`)
 
     const mod = createModule(paletteId, i, 0, 0, `sw-${variant}`)
@@ -411,7 +413,7 @@ test('lawn variants: distinct geometries, coarse LODs, family membership, replac
     const paletteId = lawnPaletteId(variant)
     assert.equal(folderForModule(paletteId), 'landscape', `${paletteId} lives in the landscape folder`)
     assert.equal(familyFor(paletteId)?.key, 'lawn', `${paletteId} belongs to the lawn family`)
-    assert.equal(supportsLinePlacement(paletteId), false, `${paletteId} uses the rectangular tile brush, not line placement`)
+    assert.equal(supportsLinePlacement(paletteId), true, `${paletteId} exposes the 间隔 spacing tile`)
     assert.ok(MODULE_OPTIONS.some(o => o.id === paletteId), `${paletteId} is in MODULE_OPTIONS`)
 
     const mod = createModule(paletteId, i, 0, 0, `ln-${variant}`)
@@ -525,4 +527,84 @@ test('flat (flush) lawn option: 4 mm thickness, zero equipment lift, separate ba
   const loaded = parse(serialize(state))
   assert.equal(loaded.ok, true)
   assert.deepEqual(loaded.state.modules, state.modules)
+})
+
+test('sidewalk and lawn lineSpacing: 0 keeps rectangular drag, > 0 lays 1D spaced line, erase stays rectangular', () => {
+  const drag = { current: null }
+  const previews = []
+  const measures = []
+  const scene = {
+    setModulePreview(mods, blocked) { previews.push({ mods, blocked }) },
+    setCollisionHighlight() {},
+    setCursor() {},
+    setGhost() {},
+    pickModuleHit: () => null,
+  }
+  const tool = new TileEquipmentTool({
+    scene: () => scene,
+    drag,
+    hover: { current: null },
+    pickModule: () => null,
+    facing: () => [0, -1],
+    showMeasure(_x, _y, text) { measures.push(text) },
+    clearMeasure() {},
+  })
+  const ev = (x, y, button = 0) => ({
+    clientX: x * 24,
+    clientY: y * 24,
+    button,
+    buttons: button === 2 ? 2 : 1,
+    shiftKey: false,
+    preventDefault() {},
+    hit: { cell: [x, y, 0], place: [x, y, 1], solid: true, normal: [0, 0, 1], point: [x + 0.5, y + 0.5, 1] },
+  })
+  const dragRect = (from, to, button = 0) => {
+    tool.onDown(ev(from[0], from[1], button))
+    tool.onMove(ev(to[0], to[1], button))
+    tool.multiPlace.flushPreview()
+    const preview = previews.at(-1)
+    tool.onUp(ev(to[0], to[1], button))
+    return preview
+  }
+
+  // 1. Spacing 0 (极短): full 2 × 2 rectangle of sidewalk.
+  useStore.setState({
+    station: toState(emptyStation()),
+    past: [],
+    future: [],
+    tool: 'module',
+    moduleType: 'sidewalk-granite',
+    moduleRot: 0,
+    sidewalkFlat: false,
+    lineSpacing: 0,
+    notice: null,
+  })
+  const rectPreview = dragRect([0, 0], [1, 1], 0)
+  assert.equal(rectPreview.mods.length, 4)
+  assert.equal(useStore.getState().station.modules.length, 4)
+
+  // 2. Spacing 1 (超短, step 2) on sidewalk: diagonal drag (0,3) -> (4,5) snaps to dominant X axis -> (0,3),(2,3),(4,3).
+  useStore.setState({ lineSpacing: 1 })
+  const spacedSidewalk = dragRect([0, 3], [4, 5], 0)
+  assert.deepEqual(
+    spacedSidewalk.mods.map(m => [m.x, m.y]),
+    [[0, 3], [2, 3], [4, 3]],
+    'preview lays 1D spaced line along dominant axis',
+  )
+  const laidSidewalk = useStore.getState().station.modules.filter(m => m.y === 3)
+  assert.deepEqual(laidSidewalk.map(m => [m.x, m.y]), [[0, 3], [2, 3], [4, 3]])
+  assert.equal(measures.at(-1), '5 m')
+
+  // 3. Spacing 2 (短, step 3) on lawn in negative Y direction: (2,8) -> (2,2) -> (2,8),(2,5),(2,2).
+  useStore.setState({ moduleType: 'lawn-clover', lineSpacing: 2 })
+  const spacedLawn = dragRect([2, 8], [2, 2], 0)
+  assert.deepEqual(spacedLawn.mods.map(m => [m.x, m.y]), [[2, 8], [2, 5], [2, 2]])
+  const laidLawn = useStore.getState().station.modules.filter(m => m.type === 'lawn')
+  assert.deepEqual(laidLawn.map(m => [m.x, m.y]), [[2, 8], [2, 5], [2, 2]])
+
+  // 4. Right-drag erase with spacing > 0 stays rectangular and lifts every sidewalk tile in the rectangle.
+  useStore.setState({ moduleType: 'sidewalk-granite', lineSpacing: 2 })
+  dragRect([0, 0], [4, 3], 2)
+  assert.equal(useStore.getState().station.modules.filter(m => m.type === 'sidewalk').length, 0, 'right-drag erase ignores spacing and clears the full rectangle')
+  assert.equal(useStore.getState().station.modules.filter(m => m.type === 'lawn').length, 3, 'sidewalk erase leaves lawn untouched')
 })

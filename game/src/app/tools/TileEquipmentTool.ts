@@ -18,6 +18,7 @@ import { TRUSS_ROOF_BAY } from '../../sim/structures.ts'
 import type { Module } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { rectCells, stairBlockLineCellCount, stairBlockLineCells } from './geometry/cells.ts'
+import { lineAnchorCount, lineAnchors, lineAxis } from './geometry/linePlacement.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
@@ -145,7 +146,7 @@ export class TileEquipmentTool extends ToolController {
       const count = this.cellCount(info)
       const over = drag.mode === 'add' && this.multiPlace.check(count)
       const key = [...drag.anchor, ...target, drag.z, type, drag.tileRot ?? (type === 'stair-block' ? (1 - st.moduleRot + 4) % 4 : st.moduleRot),
-        drag.tileWidth ?? st.roofWidth, drag.tileSnap ?? st.roofPlateSnap, st.sidewalkFlat, drag.mode, st.stationEpoch].join(':')
+        drag.tileWidth ?? st.roofWidth, drag.tileSnap ?? st.roofPlateSnap, st.sidewalkFlat, st.lineSpacing, drag.mode, st.stationEpoch].join(':')
       const dragging = count > 1
       if (over) {
         scene.setCursor(target, false)
@@ -170,6 +171,11 @@ export class TileEquipmentTool extends ToolController {
       }
       if (isTrussRun(st.moduleType)) {
         this.ctx.showMeasure(info.clientX, info.clientY, `${count * TRUSS_ROOF_BAY} m`)
+        return
+      }
+      if (isOutdoorSurfacePalette(type) && drag.mode === 'add' && st.lineSpacing > 0) {
+        const axis = lineAxis(drag.anchor, target)
+        this.ctx.showMeasure(info.clientX, info.clientY, `${Math.abs(target[axis] - drag.anchor[axis]) + 1} m`)
         return
       }
       const [stepX, stepY] = bayStep(st.moduleType, st.moduleRot, st.roofWidth)
@@ -208,6 +214,9 @@ export class TileEquipmentTool extends ToolController {
     const hit = info.hit
     const target = hit && type === 'roof' ? [hit.roofSnap ? hit.cell[0] : hit.place[0], hit.roofSnap ? hit.cell[1] : hit.place[1], drag.z] as [number, number, number] : hit?.cell ?? drag.anchor
     if (type === 'stair-block') return stairBlockLineCells(drag.anchor, target, drag.z, rot)
+    if (isOutdoorSurfacePalette(type) && drag.mode === 'add' && st.lineSpacing > 0) {
+      return lineAnchors(drag.anchor, [target[0], target[1], drag.z], 1 + st.lineSpacing)
+    }
     const all = rectCells(drag.anchor, target, drag.z, false)
     const [stepX, stepY] = bayStep(type, rot, width)
     // One anchor per whole bay, even after R swaps its world-space axes.
@@ -232,6 +241,9 @@ export class TileEquipmentTool extends ToolController {
       return Math.floor(Math.abs(delta) / TRUSS_ROOF_BAY) + 1
     }
     if (type === 'stair-block') return stairBlockLineCellCount(drag.anchor, target, rot)
+    if (isOutdoorSurfacePalette(type) && drag.mode === 'add' && st.lineSpacing > 0) {
+      return lineAnchorCount(drag.anchor, [target[0], target[1], drag.z], 1 + st.lineSpacing)
+    }
     const [stepX, stepY] = bayStep(type, rot, drag.tileWidth ?? st.roofWidth)
     return (Math.floor(Math.abs(target[0] - drag.anchor[0]) / stepX) + 1)
       * (Math.floor(Math.abs(target[1] - drag.anchor[1]) / stepY) + 1)

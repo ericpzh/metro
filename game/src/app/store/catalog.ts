@@ -14,7 +14,7 @@ import { SHELF_VARIANTS, shelfSpec, shelfWidth } from '../../sim/shelves.ts'
 import { VENDING_MACHINES, vendingSpec } from '../../sim/vendingMachines.ts'
 import { SIGN_MOUNTS, signMountSpec } from '../../sim/sign.ts'
 import { TREE_VARIANTS, treePaletteId, treeSpec } from '../../sim/trees.ts'
-import { LAWN_VARIANTS, SIDEWALK_VARIANTS, isLawnType, isOutdoorSurfacePalette, isSidewalkType, lawnPaletteId, lawnSpec, sidewalkPaletteId, sidewalkSpec } from '../../sim/outdoorSurfaces.ts'
+import { LAWN_VARIANTS, SIDEWALK_VARIANTS, isLawnType, isSidewalkType, lawnPaletteId, lawnSpec, sidewalkPaletteId, sidewalkSpec } from '../../sim/outdoorSurfaces.ts'
 import { CALLIGRAPHY_STYLES, CALLIGRAPHY_STYLE_LIST } from '../../sim/calligraphy.ts'
 
 export interface ModuleOption {
@@ -386,7 +386,9 @@ export function isNoiseBarrierType(type: string): boolean {
  *    already drag out a run); they accept the same 间隔 there.
  *  * 楼梯 / 扶梯 / 自动步道 / 电梯 / 轨道桥 / 道岔 track pieces are multi-storey
  *    structures whose placement is one deliberate run, never a repeated tile.
- *  * 人行道 / 草坪 / 屋顶 / 楼梯块 / 盲道 / 道路 are laid by their own tile tools.
+ *  * 屋顶 / 楼梯块 / 盲道 / 道路 are laid by their own tile tools.
+ *  * 人行道 / 草坪 keep rectangular fill at 极短 (spacing 0) and lay a 1D spaced
+ *    straight line along the drag when 间隔 > 0 (`TileEquipmentTool`).
  *  * 出入口 is a head-house snapped into a bay; 屏蔽门盖板 (the cover over an
  *    existing screen run) is one run-wide action. The **屏蔽端门 itself**, the
  *    支柱 and the **球场** do line up, as does every loose 设备 / 装饰 piece.
@@ -402,7 +404,7 @@ export function supportsLinePlacement(type: string): boolean {
   if (type === 'court-divider' || isFenceType(type)) return true
   if (LINE_PLACEMENT_EXCLUDED.has(type)) return false
   if (isStairType(type) || isEscalatorType(type) || isWalkwayType(type) || isExitType(type)) return false
-  if (type === 'roof' || type.startsWith('roof-') || type.startsWith('tactile-') || isOutdoorSurfacePalette(type)) return false
+  if (type === 'roof' || type.startsWith('roof-') || type.startsWith('tactile-')) return false
   return true
 }
 
@@ -413,8 +415,6 @@ const LINE_PLACEMENT_EXCLUDED: ReadonlySet<string> = new Set([
   'bridge',
   'track',
   'lift',
-  'sidewalk',
-  'lawn',
   'psd-end-cover',
 ])
 

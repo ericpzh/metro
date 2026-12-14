@@ -53,7 +53,7 @@ namespace Metro.Build {
 
         /// <summary>Palette IDs excluded from `lineSpacing` (`catalog.ts:LINE_PLACEMENT_EXCLUDED`).</summary>
         static readonly HashSet<string> SpacingExcluded = new HashSet<string>(StringComparer.Ordinal) {
-            "road", "bridge", "track", "lift", "sidewalk", "lawn", "psd-end-cover",
+            "road", "bridge", "track", "lift", "psd-end-cover",
         };
 
         /// <summary>Types excluded from generic right-drag line delete (`sim/lineDeletion.ts`).</summary>
@@ -86,6 +86,7 @@ namespace Metro.Build {
         /// </summary>
         public static bool SupportsDragPlacement(string paletteId) {
             if (string.IsNullOrEmpty(paletteId)) return false;
+            if (StationSurfaceRules.IsSurfacePalette(paletteId)) return false;
             if (!SupportsLineSpacing(paletteId) && !IsLinePalette(paletteId)) return false;
             return StationModuleFamilies.TryParse(paletteId, "", 0, out _);
         }
@@ -122,8 +123,9 @@ namespace Metro.Build {
 
         /// <summary>
         /// True when a palette id accepts the <c>lineSpacing</c> setting (`catalog.ts:supportsLinePlacement`).
-        /// Tactile paths, ramps, lifts, roofs, exits, roads, tracks, and outdoor surface tiles stay
-        /// unspaced (step 1 or their own gesture).
+        /// Tactile paths, ramps, lifts, roofs, exits, roads, and tracks stay unspaced (step 1 or
+        /// their own gesture); outdoor surface tiles (`sidewalk`, `lawn`) accept <c>lineSpacing</c>
+        /// through <c>StationSurfaceTool</c> (1D spaced line when &gt; 0, full rectangle at 0).
         /// </summary>
         public static bool SupportsLineSpacing(string paletteId) {
             if (paletteId == "sign-bracket") return false;
@@ -137,8 +139,6 @@ namespace Metro.Build {
             if (paletteId == "exit" || paletteId.StartsWith("exit-", StringComparison.Ordinal)) return false;
             if (paletteId == "roof" || paletteId.StartsWith("roof-", StringComparison.Ordinal)) return false;
             if (paletteId == "tactile" || paletteId.StartsWith("tactile-", StringComparison.Ordinal)) return false;
-            if (paletteId == "sidewalk" || paletteId.StartsWith("sidewalk-", StringComparison.Ordinal)) return false;
-            if (paletteId == "lawn" || paletteId.StartsWith("lawn-", StringComparison.Ordinal)) return false;
             return true;
         }
 

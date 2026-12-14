@@ -78,6 +78,7 @@ namespace Metro.App {
             public bool Flat;
             public bool Erase;
             public int Rotation;
+            public int LineSpacing;
             public float PressX, PressY;
             public double PressTimeMs;
             public int Revision;
@@ -91,6 +92,18 @@ namespace Metro.App {
 
         /// <summary>True when a sidewalk brush is currently set to flush/material-like mode.</summary>
         public static bool ArmedFlat() => StationToolSelection.SettingBool("sidewalkFlat", false);
+
+        /// <summary>Clamped 间隔 (0..6 empty blocks) armed on the surface brush.</summary>
+        public static int ArmedLineSpacing() => StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", 0));
+
+        static List<StationCellKey> DragCells(StationSurfaceGesture active, StationCellKey target) {
+            if (active.Anchor == target) return new List<StationCellKey> { active.Anchor };
+            if (!active.Erase && active.LineSpacing > 0) {
+                var end = new StationCellKey(target.X, target.Y, active.Anchor.Z);
+                return StationModuleRuns.LineAnchors(active.Anchor, end, 1 + active.LineSpacing);
+            }
+            return StationCellPlanner.RectCells(active.Anchor, target, active.Anchor.Z, false);
+        }
 
         /// <summary>True while the committed tool is the 设备 palette with a tile finish armed.</summary>
         public static bool IsArmed() =>
@@ -163,6 +176,7 @@ namespace Metro.App {
                 Flat = flat,
                 Erase = erase,
                 Rotation = StationToolSelection.SettingInt("rotation", 0),
+                LineSpacing = erase ? 0 : ArmedLineSpacing(),
                 PressX = pointer.X,
                 PressY = pointer.Y,
                 PressTimeMs = pointer.TimeMs,
@@ -186,9 +200,7 @@ namespace Metro.App {
                 return;
             }
             if (!TrySurfaceCell(hit, out var aimCell, gesture, ray)) return;
-            var cells = gesture.Anchor == aimCell
-                ? new List<StationCellKey> { gesture.Anchor }
-                : StationCellPlanner.RectCells(gesture.Anchor, aimCell, gesture.Anchor.Z, false);
+            var cells = DragCells(gesture, aimCell);
             var dragged = StationSurfacePlanner.Plan(host.Index, world, cells, gesture.Type, gesture.Rotation, gesture.Erase, null, gesture.Flat);
             preview = PreviewOf(dragged, gesture.Anchor);
             StationEditSession.Surface = preview;
@@ -214,9 +226,7 @@ namespace Metro.App {
                 return false;
             }
             var target = TrySurfaceCell(hit, out var releaseCell, current, ray) ? releaseCell : current.Anchor;
-            var cells = target == current.Anchor
-                ? new List<StationCellKey> { current.Anchor }
-                : StationCellPlanner.RectCells(current.Anchor, target, current.Anchor.Z, false);
+            var cells = DragCells(current, target);
             var plan = StationSurfacePlanner.Plan(host.Index, world, cells, current.Type, current.Rotation, current.Erase, null, current.Flat);
             if (!plan.HasWork) {
                 reason = plan.Reason.Length > 0 ? plan.Reason : current.Erase ? "no-surface" : "nothing-to-do";

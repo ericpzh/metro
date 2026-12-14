@@ -47,12 +47,13 @@ namespace Metro.EditModeTests {
         static StationPointerEvent Pointer(float x, float y, double timeMs, int button = 0) =>
             StationPointerEvent.Synthetic(x, y, 800, 600, button: button, timeMs: timeMs);
 
-        void ArmTile(string type, bool flat = false) {
+        void ArmTile(string type, bool flat = false, int lineSpacing = 0) {
             Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var code), code);
             StationToolSelection.ApplySettings(new JObject {
                 ["moduleType"] = type,
                 ["rotation"] = 0,
                 ["sidewalkFlat"] = flat,
+                ["lineSpacing"] = lineSpacing,
             });
         }
 
@@ -353,6 +354,54 @@ namespace Metro.EditModeTests {
                 ArmTile(palette);
                 Assert.AreEqual("erase", StationToolSelection.RightClaim, palette + " must claim right button for erase drag");
             }
+        }
+
+        [Test]
+        public void SpacedSurfaceDragLaysOneDimensionalLineWhileZeroAndEraseStayRectangular() {
+            // 1. Sidewalk with lineSpacing = 1 (step 2): diagonal drag (2,5) -> (6,7) snaps to X -> (2,5), (4,5), (6,5).
+            ArmTile("sidewalk-granite", lineSpacing: 1);
+            int rev = host.CurrentRevision;
+            var down = StationCellFixture.Hit(2, 5, 0, true);
+            var far = StationCellFixture.Hit(6, 7, 0, true);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, down, Pointer(100, 100, 0), 0, out var reason), reason);
+            StationSurfaceTool.Aim(host, far, Pointer(260, 180, 200));
+            Assert.AreEqual(3, StationSurfaceTool.Preview.Cells.Count);
+            Assert.AreEqual(new StationCellKey(2, 5, 0), StationSurfaceTool.Preview.Cells[0]);
+            Assert.AreEqual(new StationCellKey(4, 5, 0), StationSurfaceTool.Preview.Cells[1]);
+            Assert.AreEqual(new StationCellKey(6, 5, 0), StationSurfaceTool.Preview.Cells[2]);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, far, Pointer(260, 180, 240), out var code, out reason), code ?? reason);
+            Assert.AreEqual(rev + 1, host.CurrentRevision, "one spaced drag, one revision");
+            Assert.AreEqual(3, Tiles("sidewalk"));
+            Assert.AreEqual("sidewalk", TileAt(2, 5, 0));
+            Assert.AreEqual("", TileAt(3, 5, 0));
+            Assert.AreEqual("sidewalk", TileAt(4, 5, 0));
+            Assert.AreEqual("", TileAt(5, 5, 0));
+            Assert.AreEqual("sidewalk", TileAt(6, 5, 0));
+
+            // 2. Lawn with lineSpacing = 2 (step 3) in negative Y direction: (3,10) -> (3,4) -> (3,10), (3,7), (3,4).
+            ArmTile("lawn-clover", lineSpacing: 2);
+            var lawnDown = StationCellFixture.Hit(3, 10, 0, true);
+            var lawnFar = StationCellFixture.Hit(3, 4, 0, true);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, lawnDown, Pointer(140, 260, 300), 0, out reason), reason);
+            StationSurfaceTool.Aim(host, lawnFar, Pointer(140, 100, 380));
+            Assert.AreEqual(3, StationSurfaceTool.Preview.Cells.Count);
+            Assert.AreEqual(new StationCellKey(3, 10, 0), StationSurfaceTool.Preview.Cells[0]);
+            Assert.AreEqual(new StationCellKey(3, 7, 0), StationSurfaceTool.Preview.Cells[1]);
+            Assert.AreEqual(new StationCellKey(3, 4, 0), StationSurfaceTool.Preview.Cells[2]);
+            Assert.IsTrue(StationSurfaceTool.Finish(host, lawnFar, Pointer(140, 100, 420), out code, out reason), code ?? reason);
+            Assert.AreEqual(3, Tiles("lawn"));
+            Assert.AreEqual("lawn", TileAt(3, 10, 0));
+            Assert.AreEqual("lawn", TileAt(3, 7, 0));
+            Assert.AreEqual("lawn", TileAt(3, 4, 0));
+
+            // 3. Right-drag erase ignores lineSpacing and sweeps the whole rectangle.
+            ArmTile("sidewalk-granite", lineSpacing: 2);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, down, Pointer(100, 100, 500, 2), 2, out reason), reason);
+            StationSurfaceTool.Aim(host, far, Pointer(260, 180, 560, 2));
+            Assert.AreEqual(3, StationSurfaceTool.Preview.Cells.Count, "rectangular erase lifts all three spaced sidewalk tiles");
+            Assert.IsTrue(StationSurfaceTool.Finish(host, far, Pointer(260, 180, 600, 2), out code, out reason), code ?? reason);
+            Assert.AreEqual(0, Tiles("sidewalk"));
+            Assert.AreEqual(3, Tiles("lawn"), "sidewalk erase leaves lawn tiles untouched");
         }
     }
 }
