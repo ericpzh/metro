@@ -9,7 +9,7 @@
 // The rule reads the *last* segment, so the deployed `/game` prefix, the dev
 // server's root and the README's shareable links all resolve the same way. It is
 // pure, so `demo-route.test.mjs` pins it without a browser.
-import { EXAMPLE_STATION_IDS, type ExampleStationId } from '../data/reference-station.ts'
+import { EXAMPLE_STATION_IDS, type ExampleStationId } from '../data/exampleStationIds.ts'
 
 // The list the game actually ships decides which names a URL may use, so adding a
 // third example never leaves the route accepting a station the picker has not got.

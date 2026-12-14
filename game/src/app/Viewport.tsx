@@ -453,7 +453,10 @@ export function Viewport(): React.ReactElement {
         return
       }
       if (e.key !== 'Escape') return
-      if (cancelActiveDrag()) return
+      if (cancelActiveDrag()) {
+        e.preventDefault()
+        return
+      }
       const st = useStore.getState()
       if (st.signEditorFor !== null || st.signComposing) return
       // A piece 移动 has in the air is what Escape puts back first: it is the thing
@@ -461,11 +464,15 @@ export function Viewport(): React.ReactElement {
       // it is the second thing Escape ends — and it ends it whole (`cancelPick`: the
       // tool, the piece, its settings and the boards a picked sign copied).
       if (st.moveDraft) {
+        e.preventDefault()
         st.cancelMove()
         tools.move.clearPreview()
         return
       }
-      st.cancelPick()
+      if (st.pickDraft !== null) {
+        e.preventDefault()
+        st.cancelPick()
+      }
     }
     window.addEventListener('keydown', onCancelKey)
     return () => window.removeEventListener('keydown', onCancelKey)

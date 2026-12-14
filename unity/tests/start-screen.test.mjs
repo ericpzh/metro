@@ -240,7 +240,7 @@ test('unityLoading fences commits by command id so stale background showcase com
 
 test('Unity start screen and expanded settings page keep pure-DOM controls, required actions, and C# cache wiring', () => {
   const startSource = readFileSync(join(repo, 'game/src/unity-web/UnityStartScreen.tsx'), 'utf8')
-  const settingsSource = readFileSync(join(repo, 'game/src/unity-web/StartScreenSettings.tsx'), 'utf8')
+  const settingsSource = readFileSync(join(repo, 'game/src/app/StartScreenSettings.tsx'), 'utf8')
   const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
   const prefsCs = readFileSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationPreferencesStore.cs'), 'utf8')
   const presenterCs = readFileSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationDesktopUiPresenter.cs'), 'utf8')
@@ -283,7 +283,7 @@ test('Unity start screen and expanded settings page keep pure-DOM controls, requ
   assert.match(programCs, /window\.__metroSelfTest = true/)
 
   // Start screen styles cover all three UI themes (Blueprint default, Night/site, Studio).
-  const cssSource = readFileSync(join(repo, 'game/src/unity-web/unity-ui.css'), 'utf8')
+  const cssSource = readFileSync(join(repo, 'game/src/app/start-screen.css'), 'utf8')
   assert.match(cssSource, /\.startTitleBlock\b/)
   assert.match(cssSource, /\.startMenuBtn::after\b/)
   assert.match(cssSource, /:root\[data-ui-theme="site"\] \.startScreenRoot\b/)

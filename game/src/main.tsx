@@ -4,11 +4,56 @@ import { isMobileMode } from './app/mobile.ts'
 import './calligraphyFonts.css'
 import './styles.css'
 import { initLanguage } from './app/i18n.ts'
-import { failGameLoading, showGameLoading } from './app/gameLoading.ts'
+import { initUiTheme } from './app/uiTheme.ts'
+import { initUiScale } from './app/uiScale.ts'
+import { failGameLoading, showGameLoading, showGameLoadingCopy } from './app/gameLoading.ts'
+import { demoStationForPath } from './app/demoRoute.ts'
+import { shouldShowStartScreen } from './app/startScreenState.ts'
+import { WebStartScreen } from './app/WebStartScreen.tsx'
+import { t } from './sim/i18n.ts'
+import type { WebLaunchIntent } from './app/boot.tsx'
 
 initLanguage()
 
 const root = createRoot(document.getElementById('root') as HTMLElement)
+
+function launchEditorFromStart(title: string, detail: string, intent: WebLaunchIntent): void {
+  showGameLoadingCopy(title, detail)
+  // Two frames let the loading overlay paint before importing the Three.js bundle and building the station.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    void import('./app/boot.tsx')
+      .then(({ renderGame }) => renderGame(root, intent))
+      .catch(failGameLoading)
+  }))
+}
+
+async function launchRoute(params: URLSearchParams): Promise<void> {
+  const path = location.pathname.replace(/\/+$/, '')
+  const isLab = path.endsWith('/lab')
+  const isBenchmark = path.endsWith('/benchmark') || path.endsWith('/benchmark/en')
+  const demoId = isLab || isBenchmark ? null : demoStationForPath(location.pathname)
+
+  if (shouldShowStartScreen({ isBenchmark, isLab, demoId, search: location.search })) {
+    initUiTheme()
+    initUiScale()
+    showGameLoading(false)
+    root.render(
+      <WebStartScreen
+        onContinueAutosave={() => launchEditorFromStart(t('loading_autosave_title'), t('loading_autosave_detail'), { kind: 'autosave' })}
+        onStartNew={() => launchEditorFromStart(t('loading_new_station_title'), t('loading_new_station_detail'), { kind: 'new' })}
+        onLoadSaveText={text => launchEditorFromStart(t('loading_save_title'), t('loading_save_detail'), { kind: 'save', text })}
+        onOpenDemo={id => launchEditorFromStart(t('loading_demo_title'), t('loading_demo_detail'), { kind: 'demo', id })}
+      />,
+    )
+    return
+  }
+
+  const { renderGame } = await import('./app/boot.tsx')
+  renderGame(root)
+  if (params.has('bench-editor-actions')) {
+    Object.assign(window, { __editorActions: await import('./app/benchmark/editorActions.ts') })
+  }
+}
 
 /**
  * Capture query routes serve the art pipeline, not the playable app.
@@ -78,15 +123,11 @@ async function boot() {
     showGameLoading(false)
     root.render(<MobileNotice onProceed={() => {
       showGameLoading(true)
-      void import('./app/boot.tsx').then(({ renderGame }) => renderGame(root)).catch(failGameLoading)
+      void launchRoute(params).catch(failGameLoading)
     }} />)
     return
   }
-  const { renderGame } = await import('./app/boot.tsx')
-  renderGame(root)
-  if (params.has('bench-editor-actions')) {
-    Object.assign(window, { __editorActions: await import('./app/benchmark/editorActions.ts') })
-  }
+  await launchRoute(params)
 }
 
 void boot().catch(failGameLoading)

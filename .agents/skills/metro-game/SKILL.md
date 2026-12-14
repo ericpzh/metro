@@ -164,15 +164,30 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   vertical ruler showing all 15 floor labels at uniform width/height (no scrollbar),
   with 1 m minimum push/squeeze (`moveFloorWithPush`, partitioning underground `<= -1 m`
   and above-ground `>= 0 m` at `0 m`) and one-time station commit on Apply or menu close.
-- **Startup & autosave (`main.tsx`, `boot.tsx`, `autosave.ts`, `demoRoute.ts`):**
+- **Startup, Start Screen & autosave (`main.tsx`, `WebStartScreen.tsx`, `boot.tsx`, `autosave.ts`, `demoRoute.ts`):**
   - Query flags `?capture-*` boot minimal capture modules for concept art and menu
     thumbnails without loading the full game.
   - Phone/tablet viewports (`isMobileMode`) mount `MobileNotice` without downloading
     the Three.js bundle until the user opts in.
-  - Demo links (`/game/zoo`, `/game/tanwei`, `/game/tianhe`, plus `/en/` twins) load
-    before autosave, replace the URL to `/game/` or `/game/en/`, and initialize the
-    worker once.
-  - Normal startup restores `metro-game.autosave.v1` if valid (via `readAutosaveEntry`),
+  - Plain game roots (`/game/`, `/game/en/`, dev `/` and `/en/`) mount the lightweight
+    `WebStartScreen.tsx` (bypassed on demo deep links, `/lab`, `/benchmark`, and
+    `?skipStartScreen=1`) over a model-free theme-matched `.webStartBackdrop`
+    (`blueprint`, `site`, `studio`) and dismiss `#game-loading` immediately—keeping
+    Three.js, `SceneRenderer`, the worker, `store.ts`, and `reference-station.ts`
+    deferred in `boot.tsx` (`exampleStationIds.ts` + `exampleStationMeta.ts` keep
+    route/demo metadata lightweight, and `readWebAutosaveSummary` checks
+    `metro-game.autosave.v1` without importing `persistence/save.ts`). Shares
+    `startScreenState.ts`, `StartScreenSettings.tsx`, `CloseConfirmDialog.tsx`, and
+    `start-screen.css` with Unity (`game/test/start-screen.test.mjs`). In-game,
+    `TopBar.tsx` exposes a back-to-main button (`onReturnToStartScreen`) and `Escape`
+    runs the non-leaking chain (`cancelActiveDrag` → `moveDraft` → `pickDraft` →
+    `select` tool → clear selection → save-first `CloseConfirmDialog` back to
+    `WebStartScreen`).
+  - Demo links (`/game/zoo`, `/game/tanwei`, `/game/tianhe`, plus `/en/` twins) bypass
+    the start screen, load directly before autosave, replace the URL to `/game/` or
+    `/game/en/`, and initialize the worker once.
+  - Continuing an autosave (or direct boot via `?skipStartScreen=1`) restores
+    `metro-game.autosave.v1` if valid (via `readAutosaveEntry`),
     otherwise opens an empty station; loads, demos, and autosave restores open at
     `openingLevel(station, savedLevel)` — the depth level recorded in `activeLevel` at
     save, defaulting to `0 m` when absent. Autosave

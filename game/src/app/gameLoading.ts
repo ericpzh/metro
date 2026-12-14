@@ -4,6 +4,15 @@ export function showGameLoading(show: boolean): void {
   if (screen) screen.hidden = !show
 }
 
+/** Update the loading overlay heading/detail and show it before heavy chunk or station loads. */
+export function showGameLoadingCopy(titleText: string, detailText: string): void {
+  const title = document.getElementById('loading-title')
+  const detail = document.getElementById('loading-detail')
+  if (title) title.textContent = titleText
+  if (detail) detail.textContent = detailText
+  showGameLoading(true)
+}
+
 export function failGameLoading(): void {
   const detail = document.getElementById('loading-detail')
   if (detail) detail.textContent = document.documentElement.lang === 'en'

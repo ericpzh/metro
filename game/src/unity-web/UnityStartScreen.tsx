@@ -644,6 +644,11 @@ export function UnityStartScreen({
             onConfirm={() => setView('menu')}
             onCommitLanguage={commitLanguage}
             onOpenBenchmark={onOpenBenchmark ? () => leaveStartScreen(onOpenBenchmark) : undefined}
+            onSyncPreferences={prefs => {
+              const store = useStore.getState()
+              if (store.edgeScrolling !== prefs.edgeScrolling) store.setEdgeScrolling(prefs.edgeScrolling)
+              if (store.shareStats !== prefs.shareStats) store.setShareStats(prefs.shareStats)
+            }}
           />
         </main>
       )}

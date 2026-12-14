@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { ExampleStationId } from '../../data/reference-station.ts'
+import type { ExampleStationId } from '../../data/exampleStationIds.ts'
 import type { UpscalingMode } from '../../render/upscaling.ts'
 
 export type ModelDetailProfile = 'high' | 'balanced' | 'low'

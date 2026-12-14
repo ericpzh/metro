@@ -199,8 +199,9 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   no saved language exists in `Application.persistentDataPath/preferences.json`
   (`StationPreferencesStore`, `prefs.get`/`prefs.setLanguage`; WebGL `metro-game.unity.language`),
   a bilingual language picker gates the main menu (`Continue`, `Start New Station`, `Load Station`,
-  `View Demo Station`, expanded pure-DOM `StartScreenSettings` with Confirm & Back), styled across
-  all three themes (`blueprint`, `site`, `studio`). In-game, `TopBar.tsx` exposes a back-to-main
+  `View Demo Station`, expanded pure-DOM `app/StartScreenSettings.tsx` with Confirm & Back), styled
+  across all three themes (`blueprint`, `site`, `studio`) via shared `app/start-screen.css` (re-exported
+  alongside `app/startScreenState.ts` and `app/CloseConfirmDialog.tsx` for Web parity). In-game, `TopBar.tsx` exposes a back-to-main
   button and `Esc` runs a non-leaking fallback chain (`edit.cancel` → `cancelPick` → `select` tool
   → clear selection via `edit.select { moduleId: "" }` → save-first `CloseConfirmDialog` back to
   the Start Screen). `unityLoading.ts` drives `#game-loading` across all menu-entry, menu-exit,

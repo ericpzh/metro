@@ -61,7 +61,7 @@ function StationName({ editable = true }: { editable?: boolean }): React.ReactEl
 const EMPTY_HISTORY = { canUndo: false, canRedo: false }
 const noopSubscribe = (): (() => void) => () => {}
 
-export function TopBar({ files }: { files?: { save: () => void; open: (text: string) => void; pickOpen?: () => void } } = {}): React.ReactElement {
+export function TopBar({ files, onReturnToStartScreen }: { files?: { save: () => void; open: (text: string) => void; pickOpen?: () => void }; onReturnToStartScreen?: () => void } = {}): React.ReactElement {
   useLanguage()
   const host = useStationHost()
   const saveToFile = useStore((s) => s.saveToFile)
@@ -106,14 +106,15 @@ export function TopBar({ files }: { files?: { save: () => void; open: (text: str
     }
     fileRef.current?.click()
   }
+  const returnToStart = host?.returnToStartScreen ?? onReturnToStartScreen
   return (
     <div className="topbar">
-      {host?.returnToStartScreen && (
+      {returnToStart && (
         <button
           type="button"
           className="ghost iconBtn"
           data-action="back-to-start"
-          onClick={() => host.returnToStartScreen?.()}
+          onClick={() => returnToStart()}
           title={t('back_to_main_menu_esc')}
           aria-label={t('back_to_main_menu')}
           aria-keyshortcuts="Escape"

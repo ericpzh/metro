@@ -21,8 +21,9 @@ import { ExplodedView } from './ExplodedView.tsx'
 import { StationHostProvider, type StationHost } from './StationHost.tsx'
 import { hostOwnsVerb } from '../stationHostBridge.ts'
 import { attachScrollbarDragFallback } from '../pointerDrag.ts'
+import { resolveEditorEscapeAction } from '../startScreenState.ts'
 
-export function App({ viewport, files, zooStatus, host }: { viewport?: React.ReactNode; files?: { save: () => void; open: (text: string) => void; pickOpen?: () => void }; zooStatus?: { queued: number; boarded: number }; host?: StationHost } = {}): React.ReactElement {
+export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }: { viewport?: React.ReactNode; files?: { save: () => void; open: (text: string) => void; pickOpen?: () => void }; zooStatus?: { queued: number; boarded: number }; host?: StationHost; onReturnToStartScreen?: () => void } = {}): React.ReactElement {
   useLanguage()
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
@@ -247,15 +248,27 @@ export function App({ viewport, files, zooStatus, host }: { viewport?: React.Rea
             st.setTool('select')
           }
           break
-        case 'escape':
+        case 'escape': {
           // Never steal Escape while a key is held repeating or while a floating panel
           // or native popover (`:popover-open`) owns dismissal.
-          if (e.repeat || st.timePanel || st.chartsPanel) break
-          try { if (document.querySelector(':popover-open')) break } catch { /* ignore unsupported selector */ }
+          if (e.defaultPrevented || e.repeat || st.timePanel || st.chartsPanel) break
+          try { if (document.querySelector('dialog[open], :popover-open')) break } catch { /* ignore unsupported selector */ }
           // Escape cancels a carried piece, a pending cell gesture or the plan — the host's
           // own session state while it owns the document.
-          hostOwnsVerb('cancelGesture')
+          if (hostOwnsVerb('cancelGesture')) break
+          const action = resolveEditorEscapeAction({
+            hostCancelled: false,
+            hasPickDraft: st.pickDraft !== null,
+            tool: st.tool,
+            hasSelection: st.selected !== null,
+            canReturnToStart: Boolean(onReturnToStartScreen),
+          })
+          if (action === 'cancel-pick') st.cancelPick()
+          else if (action === 'select-tool') st.setTool('select')
+          else if (action === 'clear-selection') st.select(null)
+          else if (action === 'return-to-start') onReturnToStartScreen?.()
           break
+        }
         case 'p':
           st.setTool(st.tool === 'pick' ? st.previousTool : 'pick')
           break
@@ -263,12 +276,12 @@ export function App({ viewport, files, zooStatus, host }: { viewport?: React.Rea
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [save])
+  }, [save, onReturnToStartScreen])
 
   return (
     <StationHostProvider value={host ?? null}>
       <div className="app">
-        <TopBar files={files} />
+        <TopBar files={files} onReturnToStartScreen={onReturnToStartScreen} />
       <div className={`main${leftOpen ? '' : ' leftClosed'}${rightOpen ? '' : ' rightClosed'}`}>
         <div className="sideShell leftShell">
           <div id="leftMenu" className="sideContent" inert={!leftOpen}><LeftRail /></div>

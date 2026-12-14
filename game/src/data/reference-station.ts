@@ -62,13 +62,15 @@ import demo from './demo-station.json' with { type: 'json' }
 import tanwei from './tanwei-station.json' with { type: 'json' }
 import tianhe from './tianhe-station.json' with { type: 'json' }
 
+import { EXAMPLE_STATION_IDS, type ExampleStationId } from './exampleStationIds.ts'
+
+export { EXAMPLE_STATION_IDS, type ExampleStationId }
+
 const DOCUMENTS = {
   zoo: demo as unknown as StationData,
   tanwei: tanwei as unknown as StationData,
   tianhe: tianhe as unknown as StationData,
 } as const
-export const EXAMPLE_STATION_IDS = ['zoo', 'tanwei', 'tianhe'] as const
-export type ExampleStationId = typeof EXAMPLE_STATION_IDS[number]
 
 /** Read-only demo document for immutable load paths (avoids a redundant deep clone before `toStateRepairing`). */
 export function referenceStationDocument(id: ExampleStationId = 'zoo'): StationData {

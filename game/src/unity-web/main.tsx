@@ -70,6 +70,7 @@ import { buildSaveFileName, getDesktopFileBridge, openDesktopSaveFile, saveDeskt
 import { attachDesktopTooltip } from './desktopTooltip.ts'
 import '../calligraphyFonts.css'
 import '../styles.css'
+import '../app/start-screen.css'
 import './unity-ui.css'
 
 const number = (value: unknown, fallback: number): number => typeof value === 'number' && Number.isFinite(value) ? value : fallback
