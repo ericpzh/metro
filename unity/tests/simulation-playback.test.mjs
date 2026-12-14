@@ -130,6 +130,40 @@ test('the host capability object reaches the adapter from the same state frame',
   ])
 })
 
+test('seekToTimeOfDay sends sim.seek on the current day and ack replies fold clock immediately', () => {
+  const { sent, port, store, actions } = harness()
+  const initial = snapshotOf(hostStateFrame({ payload: hostStatePayload() }))
+  const clock = receiveHostState(port, initial.state)
+  store.unityClock = 4 * 86400 + clock.simTimeSeconds
+
+  actions.seekToTimeOfDay(18 * 3600 + 30 * 60)
+  assert.deepEqual(sent, [
+    { type: 'sim.seek', payload: { simTimeSeconds: 4 * 86400 + 18 * 3600 + 30 * 60 } },
+  ])
+
+  // Host ack carries the updated clock so the UI updates without waiting for the 10 Hz heartbeat.
+  const ackSnapshot = snapshotOf({
+    schemaVersion: 2,
+    kind: 'ack',
+    id: 'c-1',
+    sessionId,
+    revision: 7,
+    code: 'ok',
+    payload: {
+      clock: { ...clock, simTimeSeconds: 4 * 86400 + 18 * 3600 + 30 * 60, timeOfDaySeconds: 18 * 3600 + 30 * 60 },
+      simulationCapabilities: capabilitiesPayload(),
+    },
+  }, initial)
+  const ackClock = receiveHostState(port, ackSnapshot.state)
+  assert.equal(ackClock.simTimeSeconds, 4 * 86400 + 18 * 3600 + 30 * 60)
+
+  // Unavailable seek drops the command cleanly.
+  receiveHostState(port, { ...ackSnapshot.state, simulationCapabilities: capabilitiesPayload({ seek: false }) })
+  sent.length = 0
+  actions.seekToTimeOfDay(12 * 3600)
+  assert.deepEqual(sent, [])
+})
+
 test('a rejected speed never leaves the port claiming it can drive speed', () => {
   const { sent, port, actions } = harness()
   const snapshot = snapshotOf(hostStateFrame({ payload: hostStatePayload() }), undefined)

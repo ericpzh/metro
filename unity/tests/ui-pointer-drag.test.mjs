@@ -229,6 +229,7 @@ test('all sliders, curve grips, depth rail, scrollbars and Unity CDP forwarding 
     'game/src/app/ViewCube.tsx',
     'game/src/app/windows/inspector/ExitCard.tsx',
     'game/src/app/windows/inspector/LineCard.tsx',
+    'game/src/app/windows/time/TimeOfDaySlider.tsx',
     'game/src/app/windows/time/TimePanel.tsx',
     'game/src/app/windows/topbar/SettingsMenu.tsx',
     'game/src/app/windows/topbar/MusicSetting.tsx',

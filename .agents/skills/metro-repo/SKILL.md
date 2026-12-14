@@ -477,6 +477,18 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   `MaxBasePanSpeed`) and `60 m/s` with Shift (`MAX_SHIFT_PAN_SPEED` / `MaxShiftPanSpeed`).
   Verify with Web `camera-orbit`/`camera-vertical-pan` and Unity `StationCameraTests` /
   `StationCameraVisibilityParityTests`.
+- **Custom time-of-day slider (`当前时刻` / `Time of day`)**: Keep custom
+  time-of-day scrubbing strictly inside the floating `客流` (`TimePanel.tsx`)
+  window via the shared `TimeOfDaySlider.tsx` (`<Slider>`, `00:00..23:59`,
+  1-minute step) — leave the top-level inspector `ClockCard.tsx` as a read-only
+  button card that opens `TimePanel`. Route scrubs through
+  `simTimeAtTimeOfDay` (`sim/clock.ts`) and `seekToTimeOfDay` (`SimSlice.ts` →
+  worker `{ type: 'seek', seconds }` in Web; `simulationAdapter.ts` →
+  `sim.seek { simTimeSeconds }` gated by `available.seek` in Unity, with
+  `stationBridge.ts` folding `payload.clock` / `payload.simulationCapabilities`
+  directly on `ack` replies so the clock updates without waiting for the 10 Hz
+  heartbeat) without pushing undo frames. Verify with `game/test/line-edit.test.mjs`,
+  `unity/tests/simulation-playback.test.mjs`, and `unity/tests/ui-pointer-drag.test.mjs`.
 - **Single pick & preview isolation** (`AGENTS.md`): Resolve at most one scene
   pick per pointer event and keep interactive preview work separate from
   document commits, undo history, and worker rebuilds.

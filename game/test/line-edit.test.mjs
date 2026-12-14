@@ -1133,6 +1133,34 @@ test('seeking is not an edit: no undo frame, no document version', () => {
   assert.equal(st().past.length, 0)
 })
 
+test('seekToTimeOfDay keeps the current calendar date, clamps to the day, and pushes no undo frame', () => {
+  load({ name: 'seek测试', seed: 7, cells: [], modules: [], lines: [] })
+  initSim(st().station, st().station.seed)
+  const before = st().station
+  const version = st().version
+  // Day 4 (Monday 2026-01-05) at 06:30.
+  st().setMetrics({ simTime: 4 * SIM_DAY + 6.5 * 3600 })
+  workerInbox.length = 0
+
+  st().seekToTimeOfDay(18 * 3600 + 15 * 60)
+  let msg = workerInbox.pop()
+  assert.equal(msg.type, 'seek')
+  assert.equal(msg.seconds, 4 * SIM_DAY + 18 * 3600 + 15 * 60, 'moves to 18:15 on the same day')
+
+  // Clamps negative and past-midnight inputs to the same calendar day.
+  st().seekToTimeOfDay(-600)
+  msg = workerInbox.pop()
+  assert.equal(msg.seconds, 4 * SIM_DAY, 'negative time clamps to 00:00 on the same day')
+
+  st().seekToTimeOfDay(SIM_DAY + 600)
+  msg = workerInbox.pop()
+  assert.equal(msg.seconds, 4 * SIM_DAY + SIM_DAY - 1, 'overflow clamps to 23:59:59 on the same day')
+
+  assert.equal(st().station, before, 'the document is untouched')
+  assert.equal(st().version, version, 'so there is nothing to undo')
+  assert.equal(st().past.length, 0)
+})
+
 
 test('both station names edit together and survive undo, redo and file reload', async () => {
   load(twoLines())

@@ -37,11 +37,14 @@ import {
   DAY_TYPE_LABELS,
   MONTH_GRID_HEADS,
   MONTH_LABELS,
+  PERIOD_LABELS,
   SERVICE_LATEST,
   SERVICE_MIN_SPAN,
   clockTextOf,
   dayAt,
   monthGrid,
+  simTimeAtTimeOfDay,
+  stampAt,
   type CalendarCell,
   type SimDate,
 } from '../../../sim/clock.ts'
@@ -51,6 +54,7 @@ import { trainAlightPerHourAt } from '../../../sim/headway.ts'
 import type { PeakWindows, TimeSpan } from '../../../sim/constants.ts'
 import { DayCurve, type CurveBoundary } from './DayCurve.tsx'
 import { TrainCurve } from './TrainCurve.tsx'
+import { TimeOfDaySlider } from './TimeOfDaySlider.tsx'
 
 /** One knob: a slider in per-cent, its value, and the draft/commit rule. */
 function Knob({
@@ -123,6 +127,12 @@ export function TimePanel(): React.ReactElement | null {
     spanDraftRef.current = next
     setSpanDraftState(next)
   }
+  const [draftTimeOfDay, setDraftTimeOfDay] = useState<number | null>(null)
+  const effectiveSimTime = simTime === null
+    ? null
+    : draftTimeOfDay === null
+      ? simTime
+      : simTimeAtTimeOfDay(simTime, draftTimeOfDay)
   // The calendar view's own month, opened on 第 1 天's: the picker's subject is which date day 0
   // is, so that is the month the player wants to look at. It stays where they put it afterwards.
   // The calendar view's own month, opened on the day the station is standing on — the cell the
@@ -140,6 +150,7 @@ export function TimePanel(): React.ReactElement | null {
     if (!open) {
       setKnobDraft(null)
       setSpanDraft(null)
+      setDraftTimeOfDay(null)
       return
     }
     const onKey = (e: KeyboardEvent): void => {
@@ -156,13 +167,17 @@ export function TimePanel(): React.ReactElement | null {
   // Which of the two saved curves the panel shows: the calendar date the run is
   // standing on decides, so seeking to a Sunday swaps both charts to the 非工作日
   // curves and the knobs author that set.
-  const today = simTime === null ? null : dayAt(simTime, stationCalendar)
+  const today = effectiveSimTime === null ? null : dayAt(effectiveSimTime, stationCalendar)
   const workday = (today?.dayType ?? 'workday') === 'workday'
   const shown = workday ? 'workday' : 'offday'
   const dayName = translate(DAY_TYPE_LABELS[shown])
 
   const knobs = knobDraft ?? stationDemand[shown]
   const spans = spanDraft ?? { service: stationService, peaks: stationPeaks }
+  const stamp = useMemo(
+    () => (effectiveSimTime === null ? null : stampAt(effectiveSimTime, stationCalendar, spans.service, spans.peaks)),
+    [effectiveSimTime, stationCalendar, spans.service, spans.peaks],
+  )
   const input: DemandInput = useMemo(
     () => ({
       service: spans.service,
@@ -237,9 +252,9 @@ export function TimePanel(): React.ReactElement | null {
   // times Σ open exits' inRate (the product `World.spawnStreet` draws from), the
   // train rate is every line's 下车 over its running headway. Both follow the
   // draft, so a grip drag or a 线路 edit moves the numbers with the curves.
-  const nowEntry = Math.round(demandRate(simTime ?? 0, workday, input) * baseRate).toLocaleString('en-US')
+  const nowEntry = Math.round(demandRate(effectiveSimTime ?? 0, workday, input) * baseRate).toLocaleString('en-US')
   const nowTrain = Math.round(
-    trainAlightPerHourAt(simTime ?? 0, stationLines, stationModules, spans.service, spans.peaks, workday),
+    trainAlightPerHourAt(effectiveSimTime ?? 0, stationLines, stationModules, spans.service, spans.peaks, workday),
   ).toLocaleString('en-US')
 
   return (
@@ -258,6 +273,22 @@ export function TimePanel(): React.ReactElement | null {
         </div>
 
         <div className="timeBody">
+          <section className="timeBlock timeClockBlock">
+            <h4 className="timeBlockHead">
+              <span>{t('time_of_day')}</span>
+              <span className="timeClockMeta">
+                {stamp && <span className={`clockChip ${stamp.period}`}>{translate(PERIOD_LABELS[stamp.period])}</span>}
+                <b className="timeClockValue">{translate(stamp ? stamp.clockSeconds : '--:--:--')}</b>
+              </span>
+            </h4>
+            <TimeOfDaySlider
+              simTime={simTime}
+              service={spans.service}
+              peaks={spans.peaks}
+              onDraftChange={setDraftTimeOfDay}
+            />
+          </section>
+
           <section className="timeBlock">
             <h4 className="timeBlockHead">
               <span>{t('entry_demand_curve')} · {dayName}</span>
@@ -266,7 +297,7 @@ export function TimePanel(): React.ReactElement | null {
             <DayCurve
               input={input}
               workday={workday}
-              simTime={simTime ?? 0}
+              simTime={effectiveSimTime ?? 0}
               baseRate={baseRate}
               onDrag={dragBoundary}
               onDragEnd={() => commitSpans()}
@@ -317,7 +348,7 @@ export function TimePanel(): React.ReactElement | null {
               service={spans.service}
               peaks={spans.peaks}
               workday={workday}
-              simTime={simTime ?? 0}
+              simTime={effectiveSimTime ?? 0}
             />
             <div className="curveSpans">
               <span>{t('now_about_value_people_h', translate(nowTrain))}</span>
