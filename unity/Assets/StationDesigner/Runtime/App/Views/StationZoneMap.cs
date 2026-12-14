@@ -382,7 +382,8 @@ namespace Metro.App.Views {
         /// is exact here — the same rule the level slice keys every mesh by.
         /// </summary>
         static int Band(double z, StationDocument document) =>
-            Metro.View.StationCoordinates.StoreyBand(z, document != null ? document.LevelBase : 0);
+            StationFloors.Band(z, document?.Floors, document != null ? document.LevelBase : 0,
+                document != null ? document.StoreyHeight : 5);
 
         /// <summary>
         /// `isFloorCell`: a solid whose top face is at least partly exposed and walkable,
@@ -410,7 +411,7 @@ namespace Metro.App.Views {
         /// <summary>True for a ceiling plate rather than a walkable floor.</summary>
         static bool IsCeilingPlate(StationCellRecord cell, StationDocument document) =>
             StationZoneLimits.IsCeilingPlate(cell, document != null ? document.LevelBase : 0,
-                document != null ? document.StoreyHeight : 5);
+                document != null ? document.StoreyHeight : 5, document?.Floors);
 
         /// <summary>
         /// The course above leaves the top face at least partly exposed: absent, or a

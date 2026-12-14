@@ -1646,6 +1646,10 @@ html[lang="en"] .depthTag {
   background: var(--ui-0b1f36, #0b1f36);
   border: 1px solid rgba(var(--ui-accent-rgb, 85, 182, 255), 0.5);
   pointer-events: auto;
+  transition: right 120ms ease;
+}
+.depthChip.clearCollapse {
+  right: calc(100% + 38px);
 }
 .depthChip b {
   color: var(--accent);
@@ -1686,39 +1690,228 @@ html[lang="en"] .depthTag {
 .depthBaseMenu {
   position: absolute;
   right: calc(100% + 7px);
-  bottom: 0;
-  z-index: 7;
-  width: 116px;
+  top: 28px;
+  z-index: 9;
+  width: 224px;
   padding: 8px;
   border: 1px solid var(--ui-527199, #527199);
   background: var(--ui-0b1f36, #0b1f36);
-  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.42);
+}
+.depthFloorRulerMenu {
+  width: 224px;
 }
 .depthBaseTitle {
-  margin-bottom: 6px;
   color: var(--muted);
   font-size: 10px;
   letter-spacing: 1px;
 }
-.depthBaseChoices {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
+.depthFloorHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.depthFloorActions {
+  display: flex;
+  align-items: center;
   gap: 4px;
 }
-.depthBaseChoice {
-  padding: 5px 0;
+.depthFloorReset,
+.depthFloorApply {
+  padding: 1px 6px;
   border: 1px solid var(--ui-365778, #365778);
-  background: var(--ui-123355, #123355);
-  color: #c4d9ed;
-  font-size: 11px;
-  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
   cursor: pointer;
 }
-.depthBaseChoice:hover,
-.depthBaseChoice.on {
+.depthFloorReset:hover,
+.depthFloorApply:hover {
   border-color: var(--ui-bfe6ff, #bfe6ff);
-  background: var(--ui-1d527d, #1d527d);
-  color: #fff;
+  color: var(--accent);
+}
+.depthFloorApply.dirty {
+  border-color: var(--accent);
+  background: rgba(var(--ui-accent-rgb, 85, 182, 255), 0.18);
+  color: var(--accent);
+}
+.depthRulerFrame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--ui-23466b, #23466b);
+  background: var(--ui-061426, #061426);
+}
+.depthRulerCanvas {
+  position: relative;
+  width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.depthRulerGround {
+  position: absolute;
+  left: 6px;
+  right: 44px;
+  height: 1px;
+  background: rgba(var(--ui-accent-rgb, 85, 182, 255), 0.28);
+  pointer-events: none;
+}
+.depthRulerSpine {
+  position: absolute;
+  right: 46px;
+  width: 8px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, var(--ui-23466b, #23466b), var(--ui-1b3957, #1b3957));
+  border: 1px solid var(--ui-527199, #527199);
+  pointer-events: none;
+}
+.depthRulerScale {
+  position: absolute;
+  right: 4px;
+  width: 42px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.depthRulerScale i {
+  display: block;
+  width: 6px;
+  height: 1px;
+  background: var(--ui-527199, #527199);
+}
+.depthRulerScale.zero i {
+  width: 8px;
+  height: 2px;
+  background: var(--accent);
+}
+.depthRulerScale span {
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+.depthRulerScale.zero span {
+  color: var(--accent);
+  opacity: 1;
+}
+.depthRulerSpan {
+  position: absolute;
+  right: 58px;
+  transform: translateY(-50%);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.depthRulerSpan.custom {
+  color: var(--accent);
+  opacity: 0.95;
+  font-weight: 600;
+}
+.depthRulerTag {
+  position: absolute;
+  left: 6px;
+  right: 53px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  cursor: ns-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.depthRulerTag:hover {
+  z-index: 4;
+}
+.depthRulerTag.on {
+  z-index: 3;
+}
+.depthRulerTag.dragging {
+  z-index: 6;
+}
+.depthRulerPill {
+  width: 102px;
+  height: 22px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 6px 0 5px;
+  border: 1px solid var(--ui-365778, #365778);
+  background: var(--ui-0e2338, #0e2338);
+  color: var(--fg, #e6f2ff);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 100ms ease, background 100ms ease;
+}
+.depthRulerTag:hover .depthRulerPill {
+  border-color: rgba(var(--ui-accent-rgb, 85, 182, 255), 0.75);
+  background: var(--ui-13304c, #13304c);
+}
+.depthRulerTag.custom .depthRulerPill {
+  border-color: rgba(var(--ui-accent-rgb, 85, 182, 255), 0.7);
+}
+.depthRulerTag.on .depthRulerPill {
+  border-color: var(--accent);
+  background: var(--ui-16374f, #16374f);
+}
+.depthRulerTag.dragging .depthRulerPill {
+  border-color: var(--ui-bfe6ff, #bfe6ff);
+  background: var(--ui-1a4264, #1a4264);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.depthRulerGrip {
+  width: 8px;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: -1px;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+.depthRulerLabel {
+  width: 28px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.depthRulerTag.on .depthRulerLabel,
+.depthRulerTag.dragging .depthRulerLabel {
+  color: var(--accent);
+}
+.depthRulerZ {
+  width: 40px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.depthRulerTag.custom .depthRulerZ,
+.depthRulerTag.dragging .depthRulerZ {
+  color: var(--accent);
+}
+.depthRulerNotch {
+  display: block;
+  width: 12px;
+  height: 3px;
+  background: var(--ui-527199, #527199);
+  flex-shrink: 0;
+}
+.depthRulerTag.custom .depthRulerNotch {
+  background: rgba(var(--ui-accent-rgb, 85, 182, 255), 0.8);
+}
+.depthRulerTag.on .depthRulerNotch,
+.depthRulerTag.dragging .depthRulerNotch {
+  background: var(--accent);
 }
 
 .panel {

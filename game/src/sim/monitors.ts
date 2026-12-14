@@ -2,7 +2,8 @@ import type { Cell, Module, StationData } from './types.ts'
 import { packKey } from './types.ts'
 import { rotateLocal } from './track.ts'
 import { hangCeilingLocal } from './placement.ts'
-import { STOREY_HEIGHT, normalizeLevelBase, storeyBand } from './constants.ts'
+import { STOREY_HEIGHT, normalizeLevelBase } from './constants.ts'
+import { floorBand, floorHeightAt, floorLabelAt, type FloorDef } from './floors.ts'
 
 export type MonitorModule = Extract<Module, { type: 'monitor' }>
 export type CctvModule = Extract<Module, { type: 'cctv' }>
@@ -51,7 +52,13 @@ export interface MonitorAssignment {
 }
 
 /** Short floor badge derived from a storey band elevation (metres). */
-export function cctvFloorCode(bandZ: number, levelBase = 0, storeyHeight = STOREY_HEIGHT): string {
+export function cctvFloorCode(
+  bandZ: number,
+  levelBase = 0,
+  storeyHeight = STOREY_HEIGHT,
+  floors?: readonly FloorDef[],
+): string {
+  if (floors && floors.length > 0) return floorLabelAt(bandZ, floors, levelBase, storeyHeight)
   const step = storeyHeight > 0 ? storeyHeight : STOREY_HEIGHT
   const base = normalizeLevelBase(levelBase, step)
   const rel = bandZ - base
@@ -71,6 +78,7 @@ export function cctvCameraPose(
   options?: {
     levelBase?: number
     storeyHeight?: number
+    floors?: readonly FloorDef[]
     solidKeys?: ReadonlySet<number>
     ceilingLocal?: number
     label?: string
@@ -82,9 +90,11 @@ export function cctvCameraPose(
       : 'bullet'
   const storeyHeight = options?.storeyHeight ?? STOREY_HEIGHT
   const levelBase = normalizeLevelBase(options?.levelBase, storeyHeight)
+  const floors = options?.floors
+  const fallbackLocal = floorHeightAt(mod.z, floors, levelBase, storeyHeight) - 1
   const ceiling = variant === 'post'
     ? 4
-    : (options?.ceilingLocal ?? hangCeilingLocal(mod, cells, modules, storeyHeight - 1))
+    : (options?.ceilingLocal ?? hangCeilingLocal(mod, cells, modules, fallbackLocal))
   const underside = mod.z + 1 + ceiling
 
   let localX = 0
@@ -140,7 +150,7 @@ export function cctvCameraPose(
     }
   }
 
-  const bandZ = storeyBand(Math.floor(eyeZ), levelBase, storeyHeight)
+  const bandZ = floorBand(Math.floor(eyeZ), floors, levelBase, storeyHeight)
   return {
     moduleId: mod.id,
     variant,
@@ -149,7 +159,7 @@ export function cctvCameraPose(
     yaw: Math.atan2(fy, fx),
     pitch: -downPitch,
     storeyBandZ: bandZ,
-    floorCode: cctvFloorCode(bandZ, levelBase, storeyHeight),
+    floorCode: cctvFloorCode(bandZ, levelBase, storeyHeight, floors),
     label: options?.label ?? 'CAM-01',
     clearCells,
   }
@@ -174,7 +184,7 @@ function compareStrings(a: string, b: string): number {
  * Cameras with clear forward sightlines are ranked first; cameras are interleaved across
  * storeys so even a single 12-pane monitor wall shows coverage of every station level.
  */
-export function buildCctvCatalog(data: Pick<StationData, 'cells' | 'modules' | 'levelBase' | 'storeyHeight'>): CctvCameraPose[] {
+export function buildCctvCatalog(data: Pick<StationData, 'cells' | 'modules' | 'levelBase' | 'storeyHeight' | 'floors'>): CctvCameraPose[] {
   const cctvs: CctvModule[] = []
   for (let i = 0; i < data.modules.length; i++) {
     const mod = data.modules[i]!
@@ -189,6 +199,7 @@ export function buildCctvCatalog(data: Pick<StationData, 'cells' | 'modules' | '
   return buildCctvCatalogFromInputs(cctvs, data.cells, data.modules, {
     levelBase,
     storeyHeight,
+    floors: data.floors,
     solidKeys,
   })
 }
@@ -206,6 +217,7 @@ export function buildCctvCatalogFromInputs(
   options?: {
     levelBase?: number
     storeyHeight?: number
+    floors?: readonly FloorDef[]
     solidKeys?: ReadonlySet<number>
     ceilingLocals?: ReadonlyMap<string, number>
   },
@@ -213,6 +225,7 @@ export function buildCctvCatalogFromInputs(
   if (cctvs.length === 0) return []
   const storeyHeight = options?.storeyHeight ?? STOREY_HEIGHT
   const levelBase = normalizeLevelBase(options?.levelBase, storeyHeight)
+  const floors = options?.floors
   const solidKeys = options?.solidKeys
   const ceilingLocals = options?.ceilingLocals
 
@@ -222,6 +235,7 @@ export function buildCctvCatalogFromInputs(
     pose: cctvCameraPose(mod, cells, modules, {
       levelBase,
       storeyHeight,
+      floors,
       solidKeys,
       ceilingLocal: ceilingLocals?.get(mod.id),
     }),
@@ -308,7 +322,7 @@ function spreadOrder<T>(items: readonly T[]): T[] {
  *   CCTV) so driver monitors show their own platform view.
  */
 export function assignMonitorCctvs(
-  data: Pick<StationData, 'cells' | 'modules' | 'levelBase' | 'storeyHeight'>,
+  data: Pick<StationData, 'cells' | 'modules' | 'levelBase' | 'storeyHeight' | 'floors'>,
 ): { catalog: CctvCameraPose[]; byMonitor: Map<string, MonitorAssignment> } {
   const cctvs: CctvModule[] = []
   const monitors: MonitorModule[] = []
@@ -325,6 +339,7 @@ export function assignMonitorCctvs(
     modules: data.modules,
     levelBase: data.levelBase,
     storeyHeight: data.storeyHeight,
+    floors: data.floors,
     solidKeys,
   })
 }
@@ -340,6 +355,7 @@ export function assignMonitorCctvsFromInputs(input: {
   modules?: readonly Module[]
   levelBase?: number
   storeyHeight?: number
+  floors?: readonly FloorDef[]
   solidKeys?: ReadonlySet<number>
   ceilingLocals?: ReadonlyMap<string, number>
 }): { catalog: CctvCameraPose[]; byMonitor: Map<string, MonitorAssignment> } {
@@ -350,6 +366,7 @@ export function assignMonitorCctvsFromInputs(input: {
     {
       levelBase: input.levelBase,
       storeyHeight: input.storeyHeight,
+      floors: input.floors,
       solidKeys: input.solidKeys,
       ceilingLocals: input.ceilingLocals,
     },
@@ -401,7 +418,7 @@ export function assignMonitorCctvsFromInputs(input: {
   const storeyHeight = input.storeyHeight ?? STOREY_HEIGHT
 
   for (const mon of ceilings) {
-    const monBand = storeyBand(mon.z, levelBase, storeyHeight)
+    const monBand = floorBand(mon.z, input.floors, levelBase, storeyHeight)
     const mx = mon.x + 0.5
     const my = mon.y + 0.5
     // Rank candidates: clear same-storey cameras by distance first, then other same-storey, then other storeys.

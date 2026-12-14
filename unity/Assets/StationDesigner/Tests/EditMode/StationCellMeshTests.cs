@@ -679,7 +679,7 @@ public class StationCellMeshTests {
             }
 
             var roof = FixtureRenderers("roof-124");
-            registry.State.ActiveLevel = 10;
+            registry.State.ActiveLevel = 11;
             registry.State.HideRoof = false;
             registry.Apply();
             Assert.IsTrue(roof.Any(renderer => renderer.enabled), "the authored canopy is visible on its storey");

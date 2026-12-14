@@ -4173,7 +4173,7 @@ namespace Metro.App {
             bool rebuildHeaders = false;
 
             int storeyHeight = Math.Max(1, context.NextDocument.StoreyHeight);
-            var grid = StationLevelGrid.FromDocument(context.NextDocument.LevelBase, storeyHeight);
+            var grid = StationLevelGrid.FromDocument(context.NextDocument);
 
             for (int i = 0; i < delta.RemovedModules.Count; i++) {
                 var id = delta.RemovedModules[i];
@@ -4734,7 +4734,7 @@ namespace Metro.App {
                 return null;
             }
             int storeyHeight = Math.Max(1, context.Document.StoreyHeight);
-            var grid = StationLevelGrid.FromDocument(context.Document.LevelBase, storeyHeight);
+            var grid = StationLevelGrid.FromDocument(context.Document);
 
             // First quick pass: count psd-end covers per band before allocating templates.
             var roughBandCounts = new Dictionary<int, int>();

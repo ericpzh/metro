@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Metro.Build;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -54,8 +55,9 @@ namespace Metro.Persistence {
             double level=baseValue != null && (baseValue.Type == JTokenType.Integer || baseValue.Type == JTokenType.Float) ? (double)baseValue : 0;
             if (double.IsNaN(level) || double.IsInfinity(level)) level=0;
             int levelBase=(int)Math.Max(0,Math.Min(4,Math.Floor(level+.5)));
+            var customFloors = TryReadFloors(source["floors"]);
             StationCellNormalization.StripTrackBedCellsInPlace(keptCells, keptModules);
-            StationCellNormalization.NormalizeArrayInPlace(keptCells, levelBase);
+            StationCellNormalization.NormalizeArrayInPlace(keptCells, levelBase, customFloors);
             // The day repair reads four authored keys only: repair a small object instead of
             // serializing and re-parsing the whole station for it (plan 29 §3).
             var dayInput=new JObject {
@@ -80,7 +82,37 @@ namespace Metro.Persistence {
                 ["service"]=day["service"].DeepClone(),["peaks"]=day["peaks"].DeepClone(),["demand"]=day["demand"].DeepClone(),["calendar"]=day["calendar"].DeepClone()
             };
             if (savedLevel.HasValue) candidate["activeLevel"] = savedLevel.Value;
+            if (customFloors != null) candidate["floors"] = FloorsToJson(customFloors);
             return new StationSaveCandidate(candidate,droppedCells,droppedModules);
+        }
+
+        internal static IReadOnlyList<StationFloorDef> TryReadFloors(JToken token) {
+            if (!(token is JArray array) || array.Count == 0) return null;
+            var list = new List<StationFloorDef>(array.Count);
+            for (int i = 0; i < array.Count; i++) {
+                if (!(array[i] is JObject obj)) continue;
+                var zTok = obj["z"];
+                if (zTok == null || (zTok.Type != JTokenType.Integer && zTok.Type != JTokenType.Float)) continue;
+                double zv = (double)zTok;
+                if (double.IsNaN(zv) || double.IsInfinity(zv)) continue;
+                int z = StationFloors.ClampZ((int)Math.Floor(zv + 0.5));
+                string label = obj["label"]?.Type == JTokenType.String ? (string)obj["label"] : "";
+                list.Add(new StationFloorDef(label, z));
+            }
+            if (list.Count == 0) return null;
+            return StationFloors.Normalize(list);
+        }
+
+        public static JArray FloorsToJson(IReadOnlyList<StationFloorDef> floors) {
+            var arr = new JArray();
+            if (floors == null) return arr;
+            for (int i = 0; i < floors.Count; i++) {
+                arr.Add(new JObject {
+                    ["label"] = floors[i].Label,
+                    ["z"] = floors[i].Z,
+                });
+            }
+            return arr;
         }
 
         internal static int? TryReadSavedLevel(JToken token) {

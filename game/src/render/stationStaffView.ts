@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import { normalizeCityStyle, type CityStyle } from '../sim/cityStyles.ts'
-import { storeyBand } from '../sim/constants.ts'
+import { floorBandOrGround, floorsKey } from '../sim/floors.ts'
 import { hashString } from '../sim/rng.ts'
 import { trainScaleForStorey } from '../sim/stock.ts'
 import { MECHANIC_INSPECTION_SECONDS, OFFICE_SHIFT_SECONDS, type StaffPoint, type StaffPost, type StaffRole } from '../sim/stationStaff.ts'
-import { crowdVisible } from './levelSlicing.ts'
+import { levelSide } from './levelSlicing.ts'
 import { PASSENGER_ACTIVITY_GARMENTS } from './passengerActivities.ts'
 import { PASSENGER_LIBRARY, STAFF_UNIFORM_OUTFIT, passengerFrames, passengerMesh, type PassengerDetail } from './passengerModel.ts'
 import { setStaffUniformCity } from './staffUniforms.ts'
@@ -208,7 +208,7 @@ export class StationStaffView {
       }
     }
     if (!this.roles.size || !this.shown) return
-    const { activeZ, ghost, hideUI, cutaway, levelBase, storeyHeight, detailEnabled, graphicsQuality } = this.ctx
+    const { activeZ, ghost, hideUI, cutaway, levelBase, storeyHeight, floors, detailEnabled, graphicsQuality } = this.ctx
     const city = normalizeCityStyle(this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
     if (this.city !== city) {
       this.city = city
@@ -216,7 +216,7 @@ export class StationStaffView {
         setStaffUniformCity(draw.mesh.material, city)
       }
     }
-    const view = `${activeZ}|${ghost}|${hideUI}|${cutaway}|${levelBase}|${storeyHeight}|${detailEnabled}|${graphicsQuality}`
+    const view = `${activeZ}|${ghost}|${hideUI}|${cutaway}|${levelBase}|${storeyHeight}|${floorsKey(floors)}|${detailEnabled}|${graphicsQuality}`
     const changed = this.lastView !== view
     this.lastView = view
     const scale = trainScaleForStorey(storeyHeight)
@@ -225,12 +225,14 @@ export class StationStaffView {
       if (!changed && !(timeChanged && workers.some(worker => worker.duration > 0))) continue
       for (const draw of Object.values(draws)) draw.slots = 0
       for (const { post, legs, duration, stagger, action, phase: offset } of workers) {
-        if (!crowdVisible(post.z - 1, activeZ, ghost, hideUI || cutaway, levelBase, storeyHeight)) {
+        const staffBand = floorBandOrGround(post.z - 1, floors, levelBase, storeyHeight)
+        const staffSide = levelSide([staffBand], activeZ)
+        if (!(hideUI || cutaway) && !(staffSide === 'active' || (ghost && staffSide === 'below'))) {
           this.drawn.delete(post.id)
           continue
         }
         const detail = detailEnabled && (graphicsQuality === 'low' || (!hideUI &&
-          storeyBand(post.z - 1, levelBase, storeyHeight) !== activeZ)) ? 'low' : 'full'
+          staffBand !== activeZ)) ? 'low' : 'full'
         let draw = draws[detail]
         if (!draw || draw.mesh.instanceMatrix.count < workers.length) {
           const old = draw

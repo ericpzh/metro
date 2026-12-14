@@ -57,7 +57,10 @@ namespace Metro.View {
                 new Dictionary<string, MonitorAssignment>(StringComparer.Ordinal);
         }
 
-        public static string FloorCode(int bandZ, int levelBase, int storeyHeight) {
+        public static string FloorCode(int bandZ, int levelBase, int storeyHeight, IReadOnlyList<StationFloorDef> floors = null) {
+            if (floors != null && floors.Count > 0) {
+                return StationFloors.LabelAt(bandZ, floors, levelBase, storeyHeight);
+            }
             int step = storeyHeight > 0 ? storeyHeight : StationLevelGrid.LadderStep;
             int offset = StationLevelGrid.NormalizeBase(levelBase);
             int rel = bandZ - offset;
@@ -83,13 +86,14 @@ namespace Metro.View {
                 ? rawVariant
                 : "bullet";
             int storeyHeight = grid.StoreyHeight > 0 ? grid.StoreyHeight : StationLevelGrid.LadderStep;
+            int bandHeight = grid.BandHeight(mod.ExactZ);
             double ceiling;
             if (variant == "post") {
                 ceiling = 4.0;
             } else if (mounts != null) {
-                ceiling = mounts.Resolve(mod, StationCeilingMounts.FallbackFor(mod, storeyHeight)).Local;
+                ceiling = mounts.Resolve(mod, StationCeilingMounts.FallbackFor(mod, bandHeight)).Local;
             } else {
-                ceiling = mod.CeilingAnchored ? 0.0 : storeyHeight - 1;
+                ceiling = mod.CeilingAnchored ? 0.0 : bandHeight - 1;
             }
             double underside = mod.ExactZ + 1.0 + ceiling;
 
@@ -161,7 +165,7 @@ namespace Metro.View {
                 Yaw = Mathf.Atan2(fy, fx),
                 Pitch = -downPitch,
                 StoreyBandZ = bandZ,
-                FloorCode = FloorCode(bandZ, grid.LevelBase, storeyHeight),
+                FloorCode = FloorCode(bandZ, grid.LevelBase, storeyHeight, grid.Floors),
                 Label = label ?? "CAM-01",
                 ClearCells = clearCells,
             };
@@ -171,7 +175,7 @@ namespace Metro.View {
             StationCeilingMounts mounts = null) {
             var result = new CatalogResult();
             if (document == null) return result;
-            var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(document);
             mounts ??= index != null ? StationCeilingMounts.ForIndex(index) : StationCeilingMounts.For(document);
 
             var cctvRecords = index != null ? index.ModulesOfType("cctv") : null;

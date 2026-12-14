@@ -465,7 +465,7 @@ namespace Metro.App {
             if (state == null || state.HideUi) return false;
             if (role == StationSurfaceRole.Ground && cellZ != level) return true;
             if (state.Cutaway) return false;
-            int step = state.StoreyHeight > 0 ? state.StoreyHeight : StationLevelGrid.LadderStep;
+            int step = state.Grid.BandHeight(level);
             if (cellZ >= level && cellZ < level + step) return false;
             return state.Grid.Band(cellZ) != level;
         }
@@ -488,7 +488,7 @@ namespace Metro.App {
                 return false;
             }
             if (module != null) {
-                int step = state.StoreyHeight > 0 ? state.StoreyHeight : StationLevelGrid.LadderStep;
+                int step = state.Grid.BandHeight(level);
                 if (module.Z >= level && module.Z < level + step) return false;
             }
             return true;
@@ -714,8 +714,8 @@ namespace Metro.App {
             }
             if (visibility == null) return true;
             var grid = world?.Document != null
-                ? StationLevelGrid.FromDocument(world.Document.LevelBase, world.Document.StoreyHeight)
-                : StationLevelGrid.FromDocument(visibility.State.LevelBase, visibility.State.StoreyHeight);
+                ? StationLevelGrid.FromDocument(world.Document)
+                : StationLevelGrid.FromDocument(visibility.State.LevelBase, visibility.State.StoreyHeight, null, visibility.State.Floors);
             var bands = StationModuleLevels.Of(module, grid);
             var role = ModuleRoleForVisibility(module);
             var gradeOwned = StationViewFeature.IsGradeModule(module);
@@ -1245,8 +1245,9 @@ namespace Metro.App {
                 }
             }
             var prevGrid = index.Grid;
-            index.Grid = StationLevelGrid.FromDocument(world.Document.LevelBase, world.Document.StoreyHeight);
-            bool gridChanged = prevGrid.LevelBase != index.Grid.LevelBase || prevGrid.StoreyHeight != index.Grid.StoreyHeight;
+            index.Grid = StationLevelGrid.FromDocument(world.Document);
+            bool gridChanged = prevGrid.LevelBase != index.Grid.LevelBase || prevGrid.StoreyHeight != index.Grid.StoreyHeight ||
+                !StationFloors.SequenceEqual(prevGrid.Floors, index.Grid.Floors);
 
             if (localCommit == null) {
                 if (gridChanged && index.Groups != null) RefreshGroupMetadata(index.Groups, index.Modules, index.Grid);
@@ -1613,9 +1614,7 @@ namespace Metro.App {
                     if (module != null) modules[module.Id] = module;
                 }
             }
-            var grid = StationLevelGrid.FromDocument(
-                world.Document != null ? world.Document.LevelBase : 0,
-                world.Document != null ? world.Document.StoreyHeight : StationCoordinates.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(world.Document);
             var groups = new List<RecordGroup>(world.Records.Count);
             for (int i = 0; i < world.Records.Count; i++) {
                 AppendRecordGroup(world.Records[i], modules, grid, groups);

@@ -231,6 +231,9 @@ function createModuleRaw(
       return { id, type: 'psd-end', x, y, z, rot, cfg: { psd: 'half' } };
     case 'psd-end-cover':
       return { id, type: 'psd-end', x, y, z, rot, cfg: { psd: 'full', variant: 'cover' } };
+    case 'fence-road-hoop':
+    case 'fence-street-picket':
+      return { id, type: 'fence', x, y, z, rot, cfg: { variant: type === 'fence-road-hoop' ? 'road-hoop' : 'street-picket' } };
     case 'fence':
     case 'noise-barrier':
     case 'noise-barrier-half':

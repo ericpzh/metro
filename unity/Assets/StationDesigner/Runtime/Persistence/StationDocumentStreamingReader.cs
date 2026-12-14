@@ -84,6 +84,7 @@ namespace Metro.Persistence {
             public string Name, NameEn, City, FormattedSavedAt;
             public long Seed;
             public int LevelBase, StoreyHeight, DroppedCells, DroppedModules;
+            public IReadOnlyList<StationFloorDef> Floors;
             public int? SavedLevel;
             public StationDay Day;
             public StationSource ResolvedSource;
@@ -231,10 +232,11 @@ namespace Metro.Persistence {
                 ? (double)baseValue : 0;
             if (double.IsNaN(level) || double.IsInfinity(level)) level = 0;
             int levelBase = (int)Math.Max(0, Math.Min(4, Math.Floor(level + 0.5)));
+            var customFloors = StationSaveCandidate.TryReadFloors(rootEnvelope["floors"]);
 
             StationCellRecord[] cells;
             try {
-                cells = NormalizeAndBuildCells(rawCells, modules, interner, scratchFinish, scratchSb, levelBase);
+                cells = NormalizeAndBuildCells(rawCells, modules, interner, scratchFinish, scratchSb, levelBase, customFloors);
                 rawCells.Clear();
                 rawCells = null;
 
@@ -295,9 +297,11 @@ namespace Metro.Persistence {
                 ["demand"] = dayObj["demand"].DeepClone(),
                 ["calendar"] = dayObj["calendar"].DeepClone(),
             };
+            var resolvedFloors = customFloors ?? StationFloors.LegacyForDocument(levelBase, cells, modules, 5);
             if (savedLevel.HasValue) rootHeader["activeLevel"] = savedLevel.Value;
+            if (customFloors != null) rootHeader["floors"] = StationSaveCandidate.FloorsToJson(resolvedFloors);
             foreach (var prop in rootEnvelope.Properties()) {
-                if (prop.Name == "static" || prop.Name == "cityStyle" || prop.Name == "activeLevel" || rootHeader.Property(prop.Name) != null) continue;
+                if (prop.Name == "static" || prop.Name == "cityStyle" || prop.Name == "activeLevel" || prop.Name == "floors" || rootHeader.Property(prop.Name) != null) continue;
                 rootHeader[prop.Name] = prop.Value.DeepClone();
             }
             var formattedSavedAt = StationDocumentReader.Str(rootHeader["savedAt"]);
@@ -319,6 +323,7 @@ namespace Metro.Persistence {
                 Seed = (long)StationDocumentReader.Num(seedToken, 1234567),
                 LevelBase = levelBase,
                 StoreyHeight = 5,
+                Floors = resolvedFloors,
                 SavedLevel = savedLevel,
                 Day = StationDocumentReader.ReadDay(dayObj),
                 DroppedCells = droppedCells,
@@ -599,7 +604,8 @@ namespace Metro.Persistence {
             StringInterner interner,
             List<KeyValuePair<string, string>> scratchFinish,
             StringBuilder sb,
-            int levelBase) {
+            int levelBase,
+            IReadOnlyList<StationFloorDef> floors) {
             if (modules != null && modules.Count > 0 && rawCells.Count > 0) {
                 HashSet<StationCellKey> dugTrackBed = null;
                 for (int i = 0; i < modules.Count; i++) {
@@ -642,7 +648,7 @@ namespace Metro.Persistence {
                 var c = rawCells[i];
                 bool suspended = HasTag(c.Tags, "suspended-ceiling");
                 bool openingCeiling = HasTag(c.Tags, "opening-ceiling") &&
-                    StationZoneLimits.IsOpeningCeilingPlate(c.Z, levelBase);
+                    StationZoneLimits.IsOpeningCeilingPlate(c.Z, levelBase, 5, floors);
 
                 if (c.FallbackObj != null) {
                     var obj = c.FallbackObj;

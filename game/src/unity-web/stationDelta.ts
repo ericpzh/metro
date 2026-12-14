@@ -3,6 +3,7 @@
 
 import { normalizeCityStyle } from '../sim/cityStyles.ts'
 import { normalizeLevelBase, STOREY_HEIGHT } from '../sim/constants.ts'
+import { floorsEqual, normalizeFloors } from '../sim/floors.ts'
 import { repairLineRunning } from '../sim/headway.ts'
 import { trainScaleForStorey } from '../sim/stock.ts'
 import type { Cell, LineDef, Module, StationData } from '../sim/types.ts'
@@ -55,6 +56,9 @@ export function applyStationDelta(previous: StationState, delta: StationCommitDe
   const levelBase = typeof delta.levelBase === 'number' && Number.isFinite(delta.levelBase)
     ? normalizeLevelBase(delta.levelBase, STOREY_HEIGHT)
     : previous.levelBase
+  const floors = Array.isArray(delta.floors) && delta.floors.length > 0
+    ? normalizeFloors(delta.floors, levelBase, undefined, STOREY_HEIGHT)
+    : previous.floors
 
   let nextCells = previous.cells
   if (delta.removedCells.length > 0 || delta.changedCells.length > 0) {
@@ -112,7 +116,7 @@ export function applyStationDelta(previous: StationState, delta: StationCommitDe
 
   let nextModules = previous.modules
   if (delta.removedModules.length > 0 || delta.changedModules.length > 0) {
-    const baseForNorm: StationState = { ...previous, cityStyle, name, nameEn, levelBase, lines: nextLines }
+    const baseForNorm: StationState = { ...previous, cityStyle, name, nameEn, levelBase, floors, lines: nextLines }
     const normalizedChanged = normalizeDeltaModules(delta.changedModules, baseForNorm)
     const removedSet = delta.removedModules.length > 0 ? new Set(delta.removedModules) : null
     const changedById = new Map<string, Module>()
@@ -151,7 +155,8 @@ export function applyStationDelta(previous: StationState, delta: StationCommitDe
     cityStyle === previous.cityStyle &&
     name === previous.name &&
     nameEn === previous.nameEn &&
-    levelBase === previous.levelBase
+    levelBase === previous.levelBase &&
+    floorsEqual(floors, previous.floors)
   ) {
     return previous
   }
@@ -162,6 +167,7 @@ export function applyStationDelta(previous: StationState, delta: StationCommitDe
     name,
     nameEn,
     levelBase,
+    floors,
     cells: nextCells,
     modules: nextModules,
     lines: nextLines,

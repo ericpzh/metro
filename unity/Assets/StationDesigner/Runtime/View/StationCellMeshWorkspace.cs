@@ -145,6 +145,7 @@ namespace Metro.View {
         StationRampOpenings.PreparedRampOpenings preparedRamps;
         int levelBase;
         int storeyHeight;
+        IReadOnlyList<StationFloorDef> floors;
         bool virtualGround;
         int groundZ;
         int groundMargin;
@@ -194,6 +195,7 @@ namespace Metro.View {
                 preparedRamps = ramps,
                 levelBase = input.LevelBase,
                 storeyHeight = input.StoreyHeight,
+                floors = input.Floors,
                 virtualGround = input.VirtualGround,
                 groundZ = input.GroundZ,
                 groundMargin = input.GroundMargin,
@@ -422,13 +424,13 @@ namespace Metro.View {
                 var cy = pair.Key.cy;
                 foreach (var key in pair.Value) {
                     if (hiddenCells.Contains(key) || IsGroundPassKey(key)) continue;
-                    set.Add(new ChunkBandKey(cx, cy, StoreyBand(key.Z), false));
+                    set.Add(new ChunkBandKey(cx, cy, DisplayBand(key), false));
                 }
             }
             if (buildGround && virtualGround) {
+                int gBand = GroundDisplayBand();
                 GetGroundWindow(out bool hasWin, out int gx0, out int gx1, out int gy0, out int gy1);
                 if (hasWin) {
-                    int gBand = StoreyBand(groundZ);
                     int cx0 = FloorChunk(gx0), cx1 = FloorChunk(gx1);
                     int cy0 = FloorChunk(gy0), cy1 = FloorChunk(gy1);
                     for (int cx = cx0; cx <= cx1; cx += StationCellMesher.ChunkSize) {
@@ -439,7 +441,7 @@ namespace Metro.View {
                 }
                 foreach (var kv in authoredCells) {
                     if (kv.Key.Z == groundZ && (kv.Value.Flags & StationMeshCellFlags.PaintedGround) != 0) {
-                        set.Add(new ChunkBandKey(FloorChunk(kv.Key.X), FloorChunk(kv.Key.Y), StoreyBand(groundZ), true));
+                        set.Add(new ChunkBandKey(FloorChunk(kv.Key.X), FloorChunk(kv.Key.Y), gBand, true));
                     }
                 }
             }
@@ -488,7 +490,7 @@ namespace Metro.View {
             foreach (var key in set) {
                 if (hiddenCells.Contains(key)) continue;
                 if (IsGroundPassKey(key)) continue;
-                if (StoreyBand(key.Z) != band) continue;
+                if (DisplayBand(key) != band) continue;
                 authoredInBand.Add(key);
             }
             if (authoredInBand.Count == 0) return;
@@ -579,6 +581,7 @@ namespace Metro.View {
 
             int prevLevelBase = levelBase;
             int prevStoreyHeight = storeyHeight;
+            var prevFloors = floors;
             var prevRamps = preparedRamps;
             bool prevExplicitGroundWindow = explicitGroundWindow;
             int prevExplicitGx0 = explicitGx0, prevExplicitGx1 = explicitGx1;
@@ -607,6 +610,7 @@ namespace Metro.View {
             void RollbackImpl() {
                 levelBase = prevLevelBase;
                 storeyHeight = prevStoreyHeight;
+                floors = prevFloors;
                 preparedRamps = prevRamps;
                 explicitGroundWindow = prevExplicitGroundWindow;
                 explicitGx0 = prevExplicitGx0; explicitGx1 = prevExplicitGx1;
@@ -638,9 +642,11 @@ namespace Metro.View {
             }
 
             try {
-                bool gridShifted = nextDoc.LevelBase != levelBase || nextDoc.StoreyHeight != storeyHeight;
+                bool gridShifted = nextDoc.LevelBase != levelBase || nextDoc.StoreyHeight != storeyHeight ||
+                    !StationFloors.SequenceEqual(nextDoc.Floors, floors);
                 levelBase = nextDoc.LevelBase;
                 storeyHeight = nextDoc.StoreyHeight;
+                floors = nextDoc.Floors;
 
                 var dirtyCoords = new HashSet<StationCellKey>();
                 var dirtyPlateColumns = buildPlates ? new HashSet<(int X, int Y)>() : null;
@@ -891,23 +897,26 @@ namespace Metro.View {
                     int step = Math.Max(1, storeyHeight);
                     foreach (var p in dirtyCoords) {
                         int b1 = StoreyBand(p.Z);
+                        int bandH = BandHeight(b1);
                         int rise = p.Z - b1;
                         // A boundary course can change a ceiling or a roof cap one band below,
                         // even when that upper course is hidden in the view.
                         bool affectsBelow = rise <= 1;
                         // Edits lower in a column can also change whether its top course
                         // occludes the next storey's bottom face.
-                        bool affectsAbove = rise >= step - 2 ||
-                                            (buildCeilings && HasAnyCell(p.X, p.Y, b1 + step - 1));
-                        int b0 = affectsBelow ? StoreyBand(b1 - step) : b1;
-                        int b2 = affectsAbove ? StoreyBand(b1 + step) : b1;
+                        bool affectsAbove = rise >= bandH - 2 ||
+                                            (buildCeilings && HasAnyCell(p.X, p.Y, b1 + bandH - 1));
+                        int b0 = affectsBelow ? StoreyBand(b1 - 1) : b1;
+                        int b2 = affectsAbove ? StoreyBand(b1 + bandH) : b1;
                         // Ground AO reads one course below grade and two above. A cell
                         // in that range can change ceiling class after a floor/clearance
                         // edit in its band or an edit one course above it.
                         int groundReadMin = buildCeilings ? StoreyBand(groundZ - 1) : groundZ - 1;
                         int groundReadMax = buildCeilings ? groundZ + 3 : groundZ + 2;
                         bool touchesGround = virtualGround && buildGround && p.Z >= groundReadMin && p.Z <= groundReadMax;
-                        int gBand = StoreyBand(groundZ);
+                        int gBand = GroundDisplayBand();
+                        bool touchesSurfaceGroundAuthored = SplitGround && p.Z <= groundZ &&
+                            (p.Z == groundZ || authoredCells.ContainsKey(new StationCellKey(p.X, p.Y, groundZ)));
 
                         // Ceiling classification reads one horizontal neighbour, then that
                         // cell's visibility can expose faces one more cell out. A roof
@@ -920,6 +929,8 @@ namespace Metro.View {
                                 dirtySet.Add(new ChunkBandKey(cx, cy, b1, false));
                                 if (b0 != b1) dirtySet.Add(new ChunkBandKey(cx, cy, b0, false));
                                 if (b2 != b1 && b2 != b0) dirtySet.Add(new ChunkBandKey(cx, cy, b2, false));
+                                if (touchesSurfaceGroundAuthored && gBand != b1 && gBand != b0 && gBand != b2)
+                                    dirtySet.Add(new ChunkBandKey(cx, cy, gBand, false));
                                 if (touchesGround) dirtySet.Add(new ChunkBandKey(cx, cy, gBand, true));
                             }
                         }
@@ -944,9 +955,10 @@ namespace Metro.View {
                     // Ground window perimeter diff when station XY bounds changed:
                     // only dirty the strip(s) along edges that actually moved (with 2-cell AO halo).
                     if (virtualGround && (oldHasWin != newHasWin || oldGx0 != newGx0 || oldGx1 != newGx1 || oldGy0 != newGy0 || oldGy1 != newGy1)) {
-                        int gBand = StoreyBand(groundZ);
-                        int gBelow = StoreyBand(groundZ - step);
-                        int gAbove = StoreyBand(groundZ + step);
+                        int gBand = GroundDisplayBand();
+                        int rawGroundBand = StoreyBand(groundZ);
+                        int gBelow = StoreyBand(rawGroundBand - 1);
+                        int gAbove = StoreyBand(rawGroundBand + BandHeight(rawGroundBand));
                         if (oldHasWin && newHasWin) {
                             int uX0 = Math.Min(oldGx0, newGx0) - 2, uX1 = Math.Max(oldGx1, newGx1) + 2;
                             int uY0 = Math.Min(oldGy0, newGy0) - 2, uY1 = Math.Max(oldGy1, newGy1) + 2;
@@ -1175,7 +1187,32 @@ namespace Metro.View {
 
         /* ----------------------------------------------- IMeshCellSource queries */
 
-        int StoreyBand(int z) => StationCoordinates.StoreyBand(z, levelBase);
+        int StoreyBand(int z) => StationFloors.Band(z, floors, levelBase, storeyHeight);
+        int GroundDisplayBand() => StationFloors.GroundDisplayBand(floors, levelBase, storeyHeight);
+        bool SplitGround => floors != null && floors.Count > 0 && !StationFloors.HasGroundFloor(floors, levelBase, storeyHeight);
+        int BandHeight(int bandZ) => StationFloors.BandHeight(bandZ, floors, levelBase, storeyHeight);
+
+        static bool HasWallFinish(in StationFinishSet f) =>
+            (f.Top != null && f.Top.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.Bottom != null && f.Bottom.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.N != null && f.N.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.E != null && f.E.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.S != null && f.S.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.W != null && f.W.StartsWith("wall.", StringComparison.Ordinal));
+
+        bool ColumnHasUnderground(int x, int y) =>
+            columnZs.TryGetValue(PackColumn(x, y), out var zs) && zs.Count > 0 && zs[0] < groundZ;
+
+        int DisplayBand(StationCellKey key) {
+            if (IsGroundPassKey(key)) return GroundDisplayBand();
+            if (SplitGround && key.Z == groundZ && authoredCells.TryGetValue(key, out var cell) &&
+                !ColumnHasUnderground(key.X, key.Y) &&
+                (cell.Flags & StationMeshCellFlags.Wall) == 0 &&
+                !HasWallFinish(cell.Finish)) {
+                return GroundDisplayBand();
+            }
+            return StoreyBand(key.Z);
+        }
 
         bool IsGeneratedGround(int x, int y) {
             if (!virtualGround) return false;
@@ -1210,11 +1247,11 @@ namespace Metro.View {
         int MinBandInColumn(int x, int y) {
             int best = int.MaxValue;
             if (columnZs.TryGetValue(PackColumn(x, y), out var zs) && zs.Count > 0) {
-                int b = StoreyBand(zs[0]);
+                int b = DisplayBand(new StationCellKey(x, y, zs[0]));
                 if (b < best) best = b;
             }
             if (IsGeneratedGround(x, y)) {
-                int gb = StoreyBand(groundZ);
+                int gb = GroundDisplayBand();
                 if (gb < best) best = gb;
             }
             return best;
@@ -1224,7 +1261,7 @@ namespace Metro.View {
             if (!HasAnyCell(key.X, key.Y, key.Z)) return false;
             if (IsSuspended(key)) return false;
             if (authoredCells.TryGetValue(key, out var c) && (c.Flags & StationMeshCellFlags.OpeningCeiling) != 0) return false;
-            return StoreyBand(key.Z) == MinBandInColumn(key.X, key.Y);
+            return DisplayBand(key) == MinBandInColumn(key.X, key.Y);
         }
 
         public bool IsSuspended(StationCellKey key) {
@@ -1234,14 +1271,18 @@ namespace Metro.View {
             return ans;
         }
 
-        bool ComputeIsSuspended(StationCellKey key) =>
-            TryGetRawCell(key, out var cell) &&
-            StationCellSurfacePolicy.IsCeiling(cell, StoreyBand(key.Z), storeyHeight, buildCeilings, lookup);
+        bool ComputeIsSuspended(StationCellKey key) {
+            if (IsGroundPassKey(key)) return false;
+            if (!TryGetRawCell(key, out var cell)) return false;
+            int b = StoreyBand(key.Z);
+            return StationCellSurfacePolicy.IsCeiling(cell, b, BandHeight(b), buildCeilings, lookup, groundZ);
+        }
 
         public bool IsMasonryRoof(StationCellKey key) {
             if (masonryRoofCache.TryGetValue(key, out byte cached)) return cached != 0;
+            int b = StoreyBand(key.Z);
             bool roof = !IsGroundPassKey(key) && authoredCells.TryGetValue(key, out var cell) &&
-                StationCellSurfacePolicy.IsMasonryRoof(cell, StoreyBand(key.Z), storeyHeight, groundZ, lookup);
+                StationCellSurfacePolicy.IsMasonryRoof(cell, b, BandHeight(b), groundZ, lookup);
             masonryRoofCache[key] = roof ? (byte)1 : (byte)0;
             return roof;
         }
@@ -1250,8 +1291,9 @@ namespace Metro.View {
             if (!authoredCells.TryGetValue(key, out var c)) return false;
             if ((c.Flags & StationMeshCellFlags.Wall) != 0) return true;
             // 隐藏墙壁: a full-height vertical slice is a wall however it was built (street pass excluded).
+            int b = StoreyBand(key.Z);
             return !IsGroundPassKey(key) &&
-                StationWallRules.IsFullStoreyColumn(authoredCells, key.X, key.Y, StoreyBand(key.Z), storeyHeight);
+                StationWallRules.IsFullStoreyColumn(authoredCells, key.X, key.Y, b, BandHeight(b));
         }
 
         public bool IsHidden(StationCellKey key) => hiddenCells.Contains(key);
@@ -1279,11 +1321,11 @@ namespace Metro.View {
 
         bool IsBandEmitted(StationCellKey key, int band) {
             if (authoredCells.TryGetValue(key, out var c) && c.Solid && !hiddenCells.Contains(key) &&
-                !IsGroundPassKey(key) && StoreyBand(key.Z) == band) return true;
+                !IsGroundPassKey(key) && DisplayBand(key) == band) return true;
             if (slopeFills.Contains(key)) {
                 var below = new StationCellKey(key.X, key.Y, key.Z - 1);
                 if (authoredCells.TryGetValue(below, out var bc) && bc.Solid && !hiddenCells.Contains(below) &&
-                    !IsGroundPassKey(below) && StoreyBand(below.Z) == band) return true;
+                    !IsGroundPassKey(below) && DisplayBand(below) == band) return true;
             }
             return false;
         }

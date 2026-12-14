@@ -183,7 +183,7 @@ export class BlockTool extends ToolController {
         // cell the release will refuse is drawn red rather than dropped in silence —
         // `checkBlockCells` is what decides, and `addCells` asks it again on release.
         const cells = [...preview]
-        if (dragging && st.autoWalls) cells.push(...plannedAutoWalls(this.ctx.solids(), preview, st.station.modules, st.station.storeyHeight))
+        if (dragging && st.autoWalls) cells.push(...plannedAutoWalls(this.ctx.solids(), preview, st.station.modules, st.station.storeyHeight, st.station.floors, st.station.levelBase))
         valid = this.showAddGhost(cells).blockedCells.length === 0
         scene.setCursor(dragging ? target : d.anchor, valid)
       }
@@ -309,7 +309,7 @@ export class BlockTool extends ToolController {
     }
     const cells = rectCells(anchor, target, z, line)
     if (!st.autoWalls || st.suspendedCeiling) return { cells, autoWalls: [], overLimit: false }
-    const autoWalls = plannedAutoWalls(this.ctx.solids(), cells, st.station.modules, st.station.storeyHeight)
+    const autoWalls = plannedAutoWalls(this.ctx.solids(), cells, st.station.modules, st.station.storeyHeight, st.station.floors, st.station.levelBase)
     return { cells, autoWalls, overLimit: cells.length + autoWalls.length > this.multiPlace.limit }
   }
 

@@ -29,6 +29,7 @@ import type { AppState } from '../Store.ts'
 import { stationHostCommit } from '../../stationHostBridge.ts'
 import { loadSim, rebuildSim } from './SimSlice.ts'
 import { openingLevel } from '../../openingLevel.ts'
+import { floorsEqual } from '../../../sim/floors.ts'
 import type { StaffRole } from '../../../sim/stationStaff.ts'
 
 /** Most undo frames. */
@@ -254,7 +255,12 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     if (past.length === 0) return
     const prev = past[past.length - 1]
     const settingsOnly = populationEdit(station, prev)
-    set({ station: prev, past: past.slice(0, -1), future: [...future, station], version: get().version + 1, geometryVersion: get().geometryVersion + (settingsOnly ? 0 : 1), activeZ: nearestLevel(get().activeZ - station.levelBase + prev.levelBase, prev.levelBase, prev.storeyHeight) })
+    const nextActiveZ = !floorsEqual(station.floors, prev.floors)
+      ? nearestLevel(get().activeZ, prev.levelBase, prev.storeyHeight, prev.floors)
+      : station.levelBase !== prev.levelBase
+        ? nearestLevel(get().activeZ - station.levelBase + prev.levelBase, prev.levelBase, prev.storeyHeight, prev.floors)
+        : get().activeZ
+    set({ station: prev, past: past.slice(0, -1), future: [...future, station], version: get().version + 1, geometryVersion: get().geometryVersion + (settingsOnly ? 0 : 1), activeZ: nextActiveZ })
     rebuildSim(toData(prev), toData(station))
     forgetDocumentCaches(station.cells, station.modules, prev.cells, prev.modules)
   },
@@ -263,7 +269,12 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     if (future.length === 0) return
     const next = future[future.length - 1]
     const settingsOnly = populationEdit(station, next)
-    set({ station: next, future: future.slice(0, -1), past: pushPast(past, station), version: get().version + 1, geometryVersion: get().geometryVersion + (settingsOnly ? 0 : 1), activeZ: nearestLevel(get().activeZ - station.levelBase + next.levelBase, next.levelBase, next.storeyHeight) })
+    const nextActiveZ = !floorsEqual(station.floors, next.floors)
+      ? nearestLevel(get().activeZ, next.levelBase, next.storeyHeight, next.floors)
+      : station.levelBase !== next.levelBase
+        ? nearestLevel(get().activeZ - station.levelBase + next.levelBase, next.levelBase, next.storeyHeight, next.floors)
+        : get().activeZ
+    set({ station: next, future: future.slice(0, -1), past: pushPast(past, station), version: get().version + 1, geometryVersion: get().geometryVersion + (settingsOnly ? 0 : 1), activeZ: nextActiveZ })
     rebuildSim(toData(next), toData(station))
     forgetDocumentCaches(station.cells, station.modules, next.cells, next.modules)
   },

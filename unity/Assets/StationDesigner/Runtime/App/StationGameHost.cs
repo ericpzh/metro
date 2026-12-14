@@ -66,6 +66,7 @@ namespace Metro.App {
         StationCameraBounds cameraBounds;
         int activeLevel;
         int lastLevelBase;
+        IReadOnlyList<StationFloorDef> lastFloors;
         float stateTimer;
         /// <summary>A commit asked for one coalesced ghost re-aim on the next frame.</summary>
         bool hoverRefreshRequested;
@@ -1166,6 +1167,7 @@ namespace Metro.App {
                         ["city"] = doc.City ?? "",
                         ["levelBase"] = doc.LevelBase,
                         ["storeyHeight"] = doc.StoreyHeight,
+                        ["floors"] = StationSaveCandidate.FloorsToJson(doc.Floors),
                         ["removedCells"] = removedCells,
                         ["changedCellsJson"] = changedCellsJson,
                         ["changedCellIndices"] = changedCellIndices,
@@ -1707,6 +1709,7 @@ namespace Metro.App {
                 StationEditSession.ClearHistory();
                 activeLevel = info.Document == null ? 0 : info.Document.OpeningLevel;
                 lastLevelBase = info.Document == null ? 0 : info.Document.LevelBase;
+                lastFloors = info.Document?.Floors;
                 if (frameCameraOnCommit && stationCamera != null && !info.CameraBounds.IsEmpty) FrameCamera(info.CameraBounds);
                 if (Application.isPlaying && !Application.isBatchMode) {
                     StationScenePicker.WarmUp(coordinator?.World);
@@ -1715,12 +1718,34 @@ namespace Metro.App {
                 }
             } else {
                 documentStateToken = restoringHistoryToken ?? ++nextDocumentStateToken;
-                if (info.Document != null && info.Document.LevelBase != lastLevelBase) {
+                if (info.Document != null &&
+                    (info.Document.LevelBase != lastLevelBase || !StationFloors.SequenceEqual(info.Document.Floors, lastFloors))) {
                     int previousBase = lastLevelBase;
+                    var previousFloors = lastFloors;
                     lastLevelBase = info.Document.LevelBase;
-                    var grid = StationLevelGrid.FromDocument(info.Document.LevelBase, info.Document.StoreyHeight,
+                    lastFloors = info.Document.Floors;
+                    var grid = StationLevelGrid.FromDocument(info.Document,
                         info.Index != null ? info.Index.Levels : null);
-                    activeLevel = grid.NearestLadderLevel(activeLevel - previousBase + grid.LevelBase);
+                    if (info.Document.LevelBase != previousBase) {
+                        activeLevel = grid.NearestLadderLevel(activeLevel - previousBase + grid.LevelBase);
+                    } else if (previousFloors != null) {
+                        int prevIdx = -1;
+                        for (int i = 0; i < previousFloors.Count; i++) {
+                            if (previousFloors[i].Z == activeLevel) { prevIdx = i; break; }
+                        }
+                        if (prevIdx >= 0 && info.Document.Floors != null) {
+                            string activeLabel = previousFloors[prevIdx].Label;
+                            bool matched = false;
+                            for (int i = 0; i < info.Document.Floors.Count; i++) {
+                                if (string.Equals(info.Document.Floors[i].Label, activeLabel, StringComparison.Ordinal)) {
+                                    activeLevel = info.Document.Floors[i].Z;
+                                    matched = true;
+                                    break;
+                                }
+                            }
+                            if (!matched) activeLevel = grid.NearestLadderLevel(activeLevel);
+                        }
+                    }
                     StationPaintGame.Forget();
                     StationCellTool.ForgetWorld();
                     StationZoneTool.ForgetWorld();

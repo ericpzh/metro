@@ -573,7 +573,8 @@ namespace Metro.Build {
             IReadOnlyList<StationLineRecord> lines, int droppedCells, int droppedModules, StationSource source,
             string savedAt, string normalizedJson, Func<StationDocument, string> jsonMaterializer,
             Func<StationDocument, string> hashMaterializer = null, string rawRootJson = null,
-            int[] initialCellPageIds = null, int[] initialModulePageIds = null, int? savedLevel = null) {
+            int[] initialCellPageIds = null, int[] initialModulePageIds = null, int? savedLevel = null,
+            IReadOnlyList<StationFloorDef> floors = null) {
             Name = name ?? "";
             NameEn = nameEn ?? "";
             City = string.IsNullOrEmpty(city) ? "guangzhou" : city;
@@ -585,6 +586,9 @@ namespace Metro.Build {
             this.cellPages = cellPages ?? StationRecordPages<StationCellRecord>.Empty;
             this.modulePages = modulePages ?? StationRecordPages<StationModuleRecord>.Empty;
             this.lines = lines ?? new ReadOnlyCollection<StationLineRecord>(NoLines);
+            Floors = floors != null && floors.Count > 0
+                ? StationFloors.Normalize(floors, LevelBase, null, StoreyHeight)
+                : StationFloors.LegacyForDocument(LevelBase, this.cellPages, this.modulePages, StoreyHeight);
             DroppedCells = droppedCells;
             DroppedModules = droppedModules;
             Source = source;
@@ -606,7 +610,7 @@ namespace Metro.Build {
                 cellPages, modulePages, lines, DroppedCells, DroppedModules,
                 source, savedAt, null, nextJsonMaterializer ?? jsonMaterializer,
                 nextHashMaterializer ?? hashMaterializer, nextRawRootJson ?? RawRootJson,
-                savedLevel: SavedLevel);
+                savedLevel: SavedLevel, floors: Floors);
         }
 
         public static int ClampLevel(int level) => level < -100 ? -100 : (level > 100 ? 100 : level);
@@ -619,6 +623,8 @@ namespace Metro.Build {
         public int LevelBase { get; }
         /// <summary>Always five metres for the supported v1 grid.</summary>
         public int StoreyHeight { get; }
+        /// <summary>Custom-defined floor elevation mapping, sorted ascending by elevation.</summary>
+        public IReadOnlyList<StationFloorDef> Floors { get; }
         /// <summary>Depth level (metres) recorded when the station was saved, or null if absent.</summary>
         public int? SavedLevel { get; }
         public StationDay Day { get; }

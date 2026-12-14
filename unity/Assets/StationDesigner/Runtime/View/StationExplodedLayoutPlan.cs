@@ -100,6 +100,7 @@ namespace Metro.View {
         StationExplodedLayoutPlan(
             int levelBase,
             int storeyHeight,
+            IReadOnlyList<StationFloorDef> floors,
             int[] levels,
             Vector2Int direction,
             int[] packedOffsets,
@@ -110,6 +111,7 @@ namespace Metro.View {
             HashSet<StationCellKey> passengerSupport) {
             LevelBase = levelBase;
             StoreyHeight = storeyHeight;
+            Floors = floors;
             Levels = levels;
             Direction = direction;
             PackedOffsets = packedOffsets;
@@ -122,6 +124,8 @@ namespace Metro.View {
 
         public int LevelBase { get; }
         public int StoreyHeight { get; }
+        public IReadOnlyList<StationFloorDef> Floors { get; }
+        public int BandHeight(int level) => StationFloors.BandHeight(level, Floors, LevelBase, StoreyHeight);
         public int[] Levels { get; }
         public Vector2Int Direction { get; }
         public int[] PackedOffsets { get; }
@@ -155,9 +159,9 @@ namespace Metro.View {
             return idx >= 0 ? PackedOffsets[idx] : 0;
         }
 
-        public static int StoreyBand(double z, int levelBase, int storeyHeight = DefaultStoreyHeight) {
-            int h = storeyHeight > 0 ? storeyHeight : DefaultStoreyHeight;
-            return (int)Math.Floor((z - levelBase) / h) * h + levelBase;
+        public static int StoreyBand(double z, int levelBase, int storeyHeight = DefaultStoreyHeight,
+            IReadOnlyList<StationFloorDef> floors = null) {
+            return StationFloors.Band(z, floors, levelBase, storeyHeight > 0 ? storeyHeight : DefaultStoreyHeight);
         }
 
         public static bool IsExplodedStructure(StationModuleRecord module) =>
@@ -166,7 +170,7 @@ namespace Metro.View {
         public static StationExplodedLayoutPlan Build(StationDocument document) {
             if (document == null) {
                 return new StationExplodedLayoutPlan(
-                    0, DefaultStoreyHeight, Array.Empty<int>(), new Vector2Int(0, 1), Array.Empty<int>(),
+                    0, DefaultStoreyHeight, null, Array.Empty<int>(), new Vector2Int(0, 1), Array.Empty<int>(),
                     Array.Empty<StationExplodedTraySpec>(), Array.Empty<StationModuleRecord>(),
                     new Dictionary<string, int>(StringComparer.Ordinal), Array.Empty<StationExplodedLiftSlice>(),
                     new HashSet<StationCellKey>());
@@ -174,7 +178,9 @@ namespace Metro.View {
 
             int baseLevel = document.LevelBase;
             const int storeyHeight = DefaultStoreyHeight;
-            int Band(double z) => StoreyBand(z, baseLevel, storeyHeight);
+            var floors = document.Floors;
+            int Band(double z) => StoreyBand(z, baseLevel, storeyHeight, floors);
+            int HeightOf(double z) => StationFloors.BandHeight(z, floors, baseLevel, storeyHeight);
 
             // Preserve document.Cells order and multiplicity identically to data.cells in explodedView.ts.
             var sourceCells = new List<StationCellRecord>(document.Cells.Count);
@@ -190,15 +196,34 @@ namespace Metro.View {
             }
 
             // 1. 2x2x3 underground plain concrete infill + >=2-neighbour thin remnants.
-            var plainCourses = new Dictionary<StationCellKey, int>();
+            var plainCourses = new Dictionary<StationCellKey, HashSet<int>>();
             var columns = new List<StationCellRecord>();
             for (int i = 0; i < sourceCells.Count; i++) {
                 var c = sourceCells[i];
                 if (!c.IsSolid || c.Z >= GroundZ || IsCeiling(c) || IsWallBlock(c) || HasShape(c)) continue;
                 int z = Band(c.Z);
                 var key = new StationCellKey(c.X, c.Y, z);
-                if (!plainCourses.TryGetValue(key, out int mask)) columns.Add(c);
-                plainCourses[key] = mask | (1 << (c.Z - z));
+                if (!plainCourses.TryGetValue(key, out var set)) {
+                    set = new HashSet<int>();
+                    plainCourses[key] = set;
+                    columns.Add(c);
+                }
+                set.Add(c.Z - z);
+            }
+
+            static bool HasThreeShared(HashSet<int> a, HashSet<int> b, HashSet<int> c = null, HashSet<int> d = null) {
+                if (a == null || a.Count < 3 || b == null || b.Count < 3) return false;
+                if (c != null && c.Count < 3) return false;
+                if (d != null && d.Count < 3) return false;
+                foreach (int v in a) {
+                    if (a.Contains(v + 1) && a.Contains(v + 2) &&
+                        b.Contains(v) && b.Contains(v + 1) && b.Contains(v + 2) &&
+                        (c == null || (c.Contains(v) && c.Contains(v + 1) && c.Contains(v + 2))) &&
+                        (d == null || (d.Contains(v) && d.Contains(v + 1) && d.Contains(v + 2)))) {
+                        return true;
+                    }
+                }
+                return false;
             }
 
             var infillColumns = new HashSet<StationCellKey>();
@@ -208,16 +233,14 @@ namespace Metro.View {
                 if (infillColumns.Add(key)) infillQueue.Add(key);
             }
 
-            int fullCourseMask = (1 << storeyHeight) - 1;
             for (int i = 0; i < columns.Count; i++) {
                 var c = columns[i];
                 int z = Band(c.Z);
-                int courses = fullCourseMask;
-                courses &= plainCourses.TryGetValue(new StationCellKey(c.X, c.Y, z), out int m00) ? m00 : 0;
-                courses &= plainCourses.TryGetValue(new StationCellKey(c.X + 1, c.Y, z), out int m10) ? m10 : 0;
-                courses &= plainCourses.TryGetValue(new StationCellKey(c.X, c.Y + 1, z), out int m01) ? m01 : 0;
-                courses &= plainCourses.TryGetValue(new StationCellKey(c.X + 1, c.Y + 1, z), out int m11) ? m11 : 0;
-                if (HasThreeConsecutiveCourses(courses)) {
+                plainCourses.TryGetValue(new StationCellKey(c.X, c.Y, z), out var m00);
+                plainCourses.TryGetValue(new StationCellKey(c.X + 1, c.Y, z), out var m10);
+                plainCourses.TryGetValue(new StationCellKey(c.X, c.Y + 1, z), out var m01);
+                plainCourses.TryGetValue(new StationCellKey(c.X + 1, c.Y + 1, z), out var m11);
+                if (HasThreeShared(m00, m10, m01, m11)) {
                     for (int x = c.X; x <= c.X + 1; x++)
                         for (int y = c.Y; y <= c.Y + 1; y++)
                             RetainInfill(x, y, z);
@@ -231,15 +254,12 @@ namespace Metro.View {
                     int y = c.Y + CardinalSteps[s][1];
                     var key = new StationCellKey(x, y, c.Z);
                     if (infillColumns.Contains(key)) continue;
-                    int own = plainCourses.TryGetValue(key, out int ownMask) ? ownMask : 0;
-                    if (own == 0) continue;
+                    if (!plainCourses.TryGetValue(key, out var own) || own.Count < 3) continue;
                     int neighbours = 0;
                     for (int n = 0; n < CardinalSteps.Length; n++) {
                         var neighbour = new StationCellKey(x + CardinalSteps[n][0], y + CardinalSteps[n][1], c.Z);
                         if (!infillColumns.Contains(neighbour)) continue;
-                        int nMask = plainCourses.TryGetValue(neighbour, out int nm) ? nm : 0;
-                        int courses = own & nMask;
-                        if (HasThreeConsecutiveCourses(courses)) neighbours++;
+                        if (plainCourses.TryGetValue(neighbour, out var nSet) && HasThreeShared(own, nSet)) neighbours++;
                     }
                     if (neighbours >= 2) RetainInfill(x, y, c.Z);
                 }
@@ -295,7 +315,7 @@ namespace Metro.View {
                     continue;
                 }
                 clearCapFloors.Add(c.Key);
-                if (solidKeys.Contains(new StationCellKey(c.X, c.Y, c.Z + storeyHeight - 1))) {
+                if (solidKeys.Contains(new StationCellKey(c.X, c.Y, c.Z + HeightOf(c.Z) - 1))) {
                     roomSeeds.Add(c.Key);
                 }
             }
@@ -336,7 +356,7 @@ namespace Metro.View {
                       !solidKeys.Contains(new StationCellKey(c.X, c.Y, c.Z + 1)) && !c.HasTag("auto-floor") &&
                       !IsPublicCapZone(c.Zone) && !landings.Contains(c.Key) && !enclosedCapFloors.Contains(c.Key)) &&
                     !(string.Equals(c.FinishTop, "floor.soil", StringComparison.Ordinal) && !solidKeys.Contains(new StationCellKey(c.X, c.Y, c.Z + 1))) &&
-                    !(c.Z == Band(c.Z) + storeyHeight - 1 && !IsWallBlock(c)));
+                    !(c.Z == Band(c.Z) + HeightOf(c.Z) - 1 && !IsWallBlock(c)));
                 if (keep) solids.Add(c);
             }
 
@@ -632,7 +652,7 @@ namespace Metro.View {
                     var cell = own[i];
                     retainedSet.Add(cell.Key);
                     bool wallCourse = cell.Z > z || (isCapBand && solidKeys.Contains(new StationCellKey(cell.X, cell.Y, cell.Z + 1))) ||
-                        StationWallRules.IsFullStoreyColumn(solidKeys, cell.X, cell.Y, Band(cell.Z), storeyHeight);
+                        StationWallRules.IsFullStoreyColumn(solidKeys, cell.X, cell.Y, Band(cell.Z), HeightOf(cell.Z));
                     // The shared wall definition (StationWallRules): a bored tunnel's shell blocks are
                     // walls wherever they stand, not only on the viewer-facing side.
                     bool tunnelShell = HasTagPrefix(cell, StationWallRules.TunnelShellPrefix);
@@ -692,9 +712,10 @@ namespace Metro.View {
                     bool anySlice = false;
                     for (int l = 0; l < levels.Length; l++) {
                         int z = levels[l];
-                        if (z < hi && z + storeyHeight > lo) {
+                        int bh = HeightOf(z);
+                        if (z < hi && z + bh > lo) {
                             double fromZ = Math.Max(z, lo);
-                            double toZ = Math.Min(z + storeyHeight, hi);
+                            double toZ = Math.Min(z + bh, hi);
                             var slice = new StationExplodedLiftSlice($"{m.Id}:exploded:{z}", m, z, fromZ, toZ);
                             liftSlicesByLevel[z].Add(slice);
                             allLiftSlices.Add(slice);
@@ -705,7 +726,7 @@ namespace Metro.View {
                     continue;
                 }
 
-                int owner = ComputeModuleOwnerLevel(m, baseLevel, storeyHeight);
+                int owner = ComputeModuleOwnerLevel(m, baseLevel, storeyHeight, floors);
                 moduleOwnerById[m.Id] = owner;
                 retainedSourceModules.Add(m);
                 if (modulesByLevel.TryGetValue(owner, out var bucket)) {
@@ -723,7 +744,8 @@ namespace Metro.View {
                 offsetsByLevel,
                 direction,
                 baseLevel,
-                storeyHeight);
+                storeyHeight,
+                floors);
 
             var trays = new StationExplodedTraySpec[levels.Length];
             for (int l = 0; l < levels.Length; l++) {
@@ -744,6 +766,7 @@ namespace Metro.View {
             return new StationExplodedLayoutPlan(
                 baseLevel,
                 storeyHeight,
+                floors,
                 levels,
                 direction,
                 packedOffsets,
@@ -767,7 +790,8 @@ namespace Metro.View {
             Vector2Int direction,
             IReadOnlyList<Vector3> manualOffsets = null,
             IReadOnlyList<bool> floorVisible = null,
-            int storeyHeight = DefaultStoreyHeight) {
+            int storeyHeight = DefaultStoreyHeight,
+            IReadOnlyList<StationFloorDef> floors = null) {
             if (source == null || source.Length < 7 || levels == null || levels.Count == 0) {
                 return Array.Empty<float>();
             }
@@ -779,9 +803,10 @@ namespace Metro.View {
                 for (int l = 0; l < levels.Count; l++) {
                     if (floorVisible != null && l < floorVisible.Count && !floorVisible[l]) continue;
                     int z = levels[l];
+                    int bh = StationFloors.BandHeight(z, floors, 0, storeyHeight);
                     int offset = packedOffsets != null && l < packedOffsets.Count ? packedOffsets[l] : 0;
                     float from = Mathf.Max(lo, z);
-                    float to = Mathf.Min(hi, z + storeyHeight);
+                    float to = Mathf.Min(hi, z + bh);
                     if (from >= to) continue;
                     bool present = cabin >= from + 1f && (cabin < to + 1f || (Mathf.Approximately(to, hi) && cabin <= to + 1f));
                     Vector3 manual = manualOffsets != null && l < manualOffsets.Count ? manualOffsets[l] : Vector3.zero;
@@ -801,12 +826,13 @@ namespace Metro.View {
             return rows.ToArray();
         }
 
-        static int ComputeModuleOwnerLevel(StationModuleRecord m, int baseLevel, int storeyHeight) {
+        static int ComputeModuleOwnerLevel(StationModuleRecord m, int baseLevel, int storeyHeight,
+            IReadOnlyList<StationFloorDef> floors = null) {
             if (WallArtworkTypes.Contains(m.Type) && StationFootprints.IsWallMounted(m) &&
                 TryWallArtworkMidpointZ(m, out double midZ)) {
-                return StoreyBand(midZ, baseLevel, storeyHeight);
+                return StoreyBand(midZ, baseLevel, storeyHeight, floors);
             }
-            return StoreyBand(m.ExactZ, baseLevel, storeyHeight);
+            return StoreyBand(m.ExactZ, baseLevel, storeyHeight, floors);
         }
 
         static bool TryWallArtworkMidpointZ(StationModuleRecord m, out double midZ) {
@@ -861,7 +887,8 @@ namespace Metro.View {
             Dictionary<int, int> offsetsByLevel,
             Vector2Int direction,
             int baseLevel,
-            int storeyHeight) {
+            int storeyHeight,
+            IReadOnlyList<StationFloorDef> floors = null) {
             int dx = direction.x;
             int dy = direction.y;
             var packedSolids = new HashSet<StationCellKey>();
@@ -900,7 +927,7 @@ namespace Metro.View {
             for (int i = 0; i < retainedSourceModules.Count; i++) {
                 var m = retainedSourceModules[i];
                 if (string.Equals(m.Type, "lift", StringComparison.Ordinal)) continue;
-                int owner = moduleOwnerById.TryGetValue(m.Id, out int ow) ? ow : StoreyBand(m.ExactZ, baseLevel, storeyHeight);
+                int owner = moduleOwnerById.TryGetValue(m.Id, out int ow) ? ow : StoreyBand(m.ExactZ, baseLevel, storeyHeight, floors);
                 int modOff = offsetsByLevel.TryGetValue(owner, out int mo) ? mo : 0;
 
                 if (string.Equals(m.Type, "track", StringComparison.Ordinal)) {
@@ -932,7 +959,7 @@ namespace Metro.View {
                 int width = string.Equals(m.Type, "stair", StringComparison.Ordinal)
                     ? (int)Math.Ceiling(m.Config.Number("width", 1.0) / 2.0)
                     : 1;
-                int baseBandOffset = offsetsByLevel.TryGetValue(StoreyBand(m.ExactZ, baseLevel, storeyHeight), out int bbo) ? bbo : 0;
+                int baseBandOffset = offsetsByLevel.TryGetValue(StoreyBand(m.ExactZ, baseLevel, storeyHeight, floors), out int bbo) ? bbo : 0;
 
                 for (int f = 0; f < flights.Count; f++) {
                     var a = flights[f].From;
@@ -946,7 +973,7 @@ namespace Metro.View {
                     for (int s = 0; s <= steps; s++) {
                         double t = (double)s / steps;
                         double z = a.Z + (b.Z - a.Z) * t;
-                        int stepBandOffset = offsetsByLevel.TryGetValue(StoreyBand(z + 1.0, baseLevel, storeyHeight), out int sbo) ? sbo : 0;
+                        int stepBandOffset = offsetsByLevel.TryGetValue(StoreyBand(z + 1.0, baseLevel, storeyHeight, floors), out int sbo) ? sbo : 0;
                         int shift = stepBandOffset - baseBandOffset;
                         int x = (int)Math.Floor(ax + 0.5 + (bx - ax) * t + dx * shift);
                         int y = (int)Math.Floor(ay + 0.5 + (by - ay) * t + dy * shift);

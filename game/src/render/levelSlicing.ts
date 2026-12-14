@@ -28,7 +28,8 @@
 //   draw with the rest of the storey. On an occupied underground storey the whole
 //   storey above is already hidden, so the toggle only hides suspended ceilings.
 
-import { STOREY_HEIGHT, storeyBand } from '../sim/constants.ts'
+import { STOREY_HEIGHT } from '../sim/constants.ts'
+import { areFloorsNear, floorBand, floorBandOrGround, groundDisplayBand, hasGroundFloor, type FloorDef } from '../sim/floors.ts'
 
 /** Where a piece sits relative to the storey being edited. */
 export type LevelSide = 'active' | 'below' | 'above'
@@ -158,10 +159,13 @@ export function levelVisible(side: LevelSide, opts: SliceOptions): boolean {
  * spans several storeys counts when one of them is a neighbour, so a lift or a
  * stair still ghosts from the storey above the room it serves.
  */
-export function storeyNear(levelsZ: readonly number[] | undefined, activeZ: number, height = STOREY_HEIGHT): boolean {
-  if (levelsZ === undefined || levelsZ.length === 0) return true
-  for (const z of levelsZ) if (Math.abs(z - activeZ) <= height) return true
-  return false
+export function storeyNear(
+  levelsZ: readonly number[] | undefined,
+  activeZ: number,
+  height = STOREY_HEIGHT,
+  floors?: readonly FloorDef[],
+): boolean {
+  return areFloorsNear(levelsZ, activeZ, floors, height)
 }
 
 /**
@@ -177,8 +181,9 @@ export function boundedLevelVisible(
   activeZ: number,
   opts: SliceOptions,
   dense: boolean,
+  floors?: readonly FloorDef[],
 ): boolean {
-  if (dense && side !== 'active' && !storeyNear(levelsZ, activeZ)) return false
+  if (dense && side !== 'active' && !storeyNear(levelsZ, activeZ, STOREY_HEIGHT, floors)) return false
   return levelVisible(side, opts)
 }
 
@@ -215,13 +220,35 @@ export function trainVisible(side: LevelSide, ghost: boolean, parked: boolean, h
  * draws every storey, so it draws everyone on them — the people on the floor
  * above are exactly what a station drawn whole shows.
  */
-export function crowdVisible(z: number, activeZ: number, ghost: boolean, showEveryStorey = false, base = 0, height = STOREY_HEIGHT): boolean {
+export function crowdVisible(
+  z: number,
+  activeZ: number,
+  ghost: boolean,
+  showEveryStorey = false,
+  base = 0,
+  height = STOREY_HEIGHT,
+  floors?: readonly FloorDef[],
+): boolean {
   if (showEveryStorey) return true
-  const side = levelSide([storeyBand(z, base, height)], activeZ)
+  const onStreet = floors !== undefined && floors.length > 0 && !hasGroundFloor(floors, base, height) && Math.floor(z - 1 + 1e-3) === 0
+  const band = onStreet ? groundDisplayBand(floors, base, height) : floorBand(z, floors, base, height)
+  const side = levelSide([band], activeZ)
   return side === 'active' || (ghost && side === 'below')
 }
 
 /** Contact shadows ground the active storey; ghosted storeys draw without them. */
-export function contactShadowVisible(z: number, activeZ: number, showEveryStorey = false, base = 0, height = STOREY_HEIGHT): boolean {
-  return showEveryStorey || storeyBand(z, base, height) === activeZ
+export function contactShadowVisible(
+  z: number,
+  activeZ: number,
+  showEveryStorey = false,
+  base = 0,
+  height = STOREY_HEIGHT,
+  floors?: readonly FloorDef[],
+): boolean {
+  if (showEveryStorey) return true
+  if (floors !== undefined && floors.length > 0 && !hasGroundFloor(floors, base, height)) {
+    const gBand = groundDisplayBand(floors, base, height)
+    if (Math.floor(z) === 0 || Math.floor(z - 1 + 1e-3) === 0) return gBand === activeZ
+  }
+  return floorBandOrGround(z, floors, base, height) === activeZ
 }

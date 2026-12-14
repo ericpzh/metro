@@ -13,7 +13,7 @@ import { buildTrain, deriveCabAccentColour, disposeObject, setDoors, setDoorsSid
 import type { TrainPose } from '../../models.ts'
 import type { StationData } from '../../../sim/types.ts'
 import { trainPreparationFleet } from '../../trainPreparation.ts'
-import { storeyBand } from '../../../sim/constants.ts'
+import { floorBand } from '../../../sim/floors.ts'
 import { STOCK_CLASSES, trainLength, trainOriginForScale, trainScaleForStorey } from '../../../sim/stock.ts'
 import type { StockClass } from '../../../sim/stock.ts'
 import { SceneSystem } from './SceneSystem.ts'
@@ -383,7 +383,7 @@ export class TrainSystem extends SceneSystem {
       entry.group.rotation.z = yaw
       if(lineId!==undefined)entry.group.userData.lineId=lineId
       if(data)this.repaintBadge(entry.group,data)
-      entry.group.userData.levelZs = [storeyBand(Math.round(z - trainOriginForScale(modelScale)), this.ctx.levelBase, this.ctx.storeyHeight)]
+      entry.group.userData.levelZs = [floorBand(Math.round(z - trainOriginForScale(modelScale)), this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)]
       entry.group.userData.parked = false
       // Doors ease open and shut per bank in `updateTrains`, never snapping.
       entry.group.userData.doorOpen = doorsOpen ? 1 : 0

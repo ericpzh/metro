@@ -1,4 +1,5 @@
-import { STOREY_HEIGHT, storeyBand } from '../sim/constants.ts'
+import { STOREY_HEIGHT } from '../sim/constants.ts'
+import { floorBand, floorHeightAt, type FloorDef } from '../sim/floors.ts'
 import type { Cell, Module, StationData } from '../sim/types.ts'
 import { isWallBlock, packKey, shapeOf } from '../sim/types.ts'
 import { hangCeilingLocal, isCeilingHung, isWallMounted, moduleEnvelope, moduleFootprint } from '../sim/placement.ts'
@@ -78,17 +79,34 @@ function packFloors(plans: ReadonlyArray<ReadonlyArray<{x:number;y:number}>>, pr
 /** A disposable presentation document. Never install this in the editor or worker. */
 export function explodedView(data: StationData): { data: StationData; frontWalls: Cell[]; levels: number[]; offsets: ReadonlyMap<number, number>; direction: readonly [number, number] } {
   const base = data.levelBase ?? 0
-  const band = (z: number): number => storeyBand(z, base, STOREY_HEIGHT)
+  const floorDefs = data.floors
+  const band = (z: number): number => floorBand(z, floorDefs, base, STOREY_HEIGHT)
+  const bandH = (z: number): number => floorHeightAt(z, floorDefs, base, STOREY_HEIGHT)
   const solidKeys = new Set(data.cells.filter(c => c.fill === 'solid').map(c => packKey(c.x,c.y,c.z)))
   // A 2 x 2 core of three consecutive plain courses distinguishes solid infill
   // from separate floor/ceiling plates and thin walls (including untagged ones).
   // A storey through concrete must not be hollowed by the room cutaway.
-  const plainCourses = new Map<number, number>()
+  const plainCourses = new Map<number, Set<number>>()
   const columns: Cell[] = []
   for (const c of data.cells) if (c.fill === 'solid' && c.z < GROUND_Z && !ceiling(c) && !isWallBlock(c) && !shapeOf(c)) {
     const z = band(c.z), key = packKey(c.x,c.y,z)
-    if (!plainCourses.has(key)) columns.push(c)
-    plainCourses.set(key, (plainCourses.get(key) ?? 0) | (1 << (c.z-z)))
+    let set = plainCourses.get(key)
+    if (!set) { set = new Set<number>(); plainCourses.set(key, set); columns.push(c) }
+    set.add(c.z - z)
+  }
+  const hasThreeShared = (sets: ReadonlyArray<Set<number> | undefined>): boolean => {
+    const first = sets[0]
+    if (!first || first.size < 3) return false
+    for (const d of first) {
+      let ok = true
+      for (let k = 0; k < 3 && ok; k++) {
+        for (let s = 0; s < sets.length; s++) {
+          if (!sets[s]?.has(d + k)) { ok = false; break }
+        }
+      }
+      if (ok) return true
+    }
+    return false
   }
   const infillColumns = new Set<number>()
   const infillQueue: Array<{x:number;y:number;z:number}> = []
@@ -100,8 +118,7 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   }
   for (const c of columns) {
     const z = band(c.z), keys = [packKey(c.x,c.y,z),packKey(c.x+1,c.y,z),packKey(c.x,c.y+1,z),packKey(c.x+1,c.y+1,z)]
-    const courses = keys.reduce((mask,key) => mask & (plainCourses.get(key) ?? 0), (1 << STOREY_HEIGHT)-1)
-    if (courses & (courses >> 1) & (courses >> 2)) {
+    if (hasThreeShared(keys.map(k => plainCourses.get(k)))) {
       for (let x=c.x;x<=c.x+1;x++) for (let y=c.y;y<=c.y+1;y++) retainInfill(x,y,z)
     }
   }
@@ -113,12 +130,12 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
     for (const [x,y] of [[c.x+1,c.y],[c.x-1,c.y],[c.x,c.y+1],[c.x,c.y-1]]) {
       const key = packKey(x,y,c.z)
       if (infillColumns.has(key)) continue
-      const own = plainCourses.get(key) ?? 0
+      const own = plainCourses.get(key)
+      if (!own || own.size < 3) continue
       let neighbours = 0
       for (const [nx,ny] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]) {
         const neighbour = packKey(nx,ny,c.z)
-        const courses = own & (plainCourses.get(neighbour) ?? 0)
-        if (infillColumns.has(neighbour) && (courses & (courses >> 1) & (courses >> 2))) neighbours++
+        if (infillColumns.has(neighbour) && hasThreeShared([own, plainCourses.get(neighbour)])) neighbours++
       }
       if (neighbours >= 2) retainInfill(x,y,c.z)
     }
@@ -145,7 +162,7 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   for (const c of data.cells) if (capRooms.has(c.z) && c.fill === 'solid' && !ceiling(c) && !isWallBlock(c) &&
     ![1,2,3].some(dz => solidKeys.has(packKey(c.x,c.y,c.z + dz)))) {
     clearCapFloors.add(packKey(c.x,c.y,c.z))
-    if (solidKeys.has(packKey(c.x,c.y,c.z + STOREY_HEIGHT - 1))) roomSeeds.push(c)
+    if (solidKeys.has(packKey(c.x,c.y,c.z + bandH(c.z) - 1))) roomSeeds.push(c)
   }
   // Follow the room's clear floor through ceiling openings. Walls and solid
   // tunnel shells stop the search; an isolated roof ring never seeds it.
@@ -185,7 +202,7 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
     !(c.finish?.top === 'floor.soil' && !solidKeys.has(packKey(c.x,c.y,c.z+1))) &&
     // Legacy stations also have ordinary, untagged ceiling courses immediately
     // below the next floor. Keep the vertical enclosure, remove the horizontal cap.
-    !(c.z === band(c.z) + STOREY_HEIGHT - 1 && !isWallBlock(c)))))
+    !(c.z === band(c.z) + bandH(c.z) - 1 && !isWallBlock(c)))))
   const labelledFloor = (c: Cell): boolean => !!(c.room || ['paid','unpaid','platform','restricted'].includes(c.zone ?? '') || c.tags?.includes('auto-floor'))
   const roomPlans = new Map<number, Set<number>>()
   // Authored floor labels distinguish rooms from bridge foundations and rooftop
@@ -296,7 +313,7 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
       // A cap-band wall foundation is also overhead relative to the room below.
       // Opening only its upper courses leaves a floating concrete perimeter strip.
       const wallCourse = cell.z > z || (capRooms.has(z) && solidKeys.has(packKey(cell.x,cell.y,cell.z+1))) ||
-        isFullStoreyColumn(solidKeys, cell.x, cell.y, band(cell.z))
+        isFullStoreyColumn(solidKeys, cell.x, cell.y, band(cell.z), bandH(cell.z))
       // The shared wall definition (`sim/wallDef.ts`): a bored tunnel's shell blocks are
       // walls wherever they stand, not only on the viewer-facing side.
       const tunnelShell = !!cell.tags?.some(t => t.startsWith('tunnel-shell:'))
@@ -324,8 +341,8 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
   const pieces = modules.flatMap((m): Module[] => {
     if (m.type !== 'lift') return [m]
     const lo = Math.min(m.from.z, m.to.z), hi = Math.max(m.from.z, m.to.z)
-    return levels.filter(z => z < hi && z + STOREY_HEIGHT > lo).map(z => {
-      const from = Math.max(z, lo), to = Math.min(z + STOREY_HEIGHT, hi)
+    return levels.filter(z => z < hi && z + bandH(z) > lo).map(z => {
+      const from = Math.max(z, lo), to = Math.min(z + bandH(z), hi)
       return { ...m, id: `${m.id}:exploded:${z}`, z: from,
         from: { ...m.from, z: from }, to: { ...m.to, z: to },
         cfg: { ...m.cfg, rises: undefined } }
@@ -369,12 +386,12 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
 
 /** Reuse one output buffer per stream; never modify worker-owned coordinates. */
 export function explodedPoses(source: Float32Array, stride: number, offsets: ReadonlyMap<number, number>,
-  base: number, floorLift: number, target: Float32Array = new Float32Array(source.length), roundFloor = false, direction: readonly [number, number] = [1, 1]): Float32Array {
+  base: number, floorLift: number, target: Float32Array = new Float32Array(source.length), roundFloor = false, direction: readonly [number, number] = [1, 1], floors?: readonly FloorDef[]): Float32Array {
   if (target.length !== source.length) target = new Float32Array(source.length)
   target.set(source)
   for (let i = 0; i + stride <= source.length; i += stride) {
     const floor = source[i + 2] - floorLift
-    const offset = offsets.get(storeyBand(roundFloor ? Math.round(floor) : floor, base, STOREY_HEIGHT)) ?? 0
+    const offset = offsets.get(floorBand(roundFloor ? Math.round(floor) : floor, floors, base, STOREY_HEIGHT)) ?? 0
     target[i] += direction[0] * offset
     target[i + 1] += direction[1] * offset
   }
@@ -384,12 +401,12 @@ export function explodedPoses(source: Float32Array, stride: number, offsets: Rea
 /** Presentation-only flag above the two native landing-door side bits. */
 export const EXPLODED_LIFT_ABSENT = 4
 
-export function explodedLiftPoses(source: Float32Array, offsets: ReadonlyMap<number, number>, direction: readonly [number, number] = [1, 1]): Float32Array {
+export function explodedLiftPoses(source: Float32Array, offsets: ReadonlyMap<number, number>, direction: readonly [number, number] = [1, 1], floors?: readonly FloorDef[]): Float32Array {
   const rows: number[] = []
   for (let i = 0; i + 7 <= source.length; i += 7) {
     const lo = source[i + 2], hi = source[i + 3], cabin = source[i + 4]
     for (const [z, offset] of offsets) {
-      const from = Math.max(lo, z), to = Math.min(hi, z + STOREY_HEIGHT)
+      const from = Math.max(lo, z), to = Math.min(hi, z + floorHeightAt(z, floors, 0, STOREY_HEIGHT))
       if (from >= to) continue
       const present = cabin >= from + 1 && (cabin < to + 1 || (to === hi && cabin <= to + 1))
       rows.push(source[i] + direction[0] * offset, source[i + 1] + direction[1] * offset, from, to, cabin,

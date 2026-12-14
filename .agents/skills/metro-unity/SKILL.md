@@ -96,7 +96,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
 ## Load-bearing runtime contracts
 
 - **Coordinates, handedness & flat-box winding:** `Metro.Sim` and `Metro.Build`
-  stay in document axes `(x, y, z)` (`StoreyHeight = 5`). `StationCoordinates`
+  stay in document axes `(x, y, z)` (`StoreyHeight = 5` default; custom per-station `Floors: StationFloorDef[]` resolved via `StationFloors.cs` with legacy `levelBase` fallback, dynamic `Band` / `HeightAt` / `TopAt`, and `GroundDisplayBand` / `BandOrGround` standalone `0 m` ground rule when `1F != 0`). `StationCoordinates`
   is the sole conversion to Unity world `(x, z, y)` with `-90° * rot` yaw; raw
   `Point` adds no offsets (`CellCenter` / `FloorTop` are explicit). Procedural
   boxes must emit 24-vertex outward-wound quads via `GeometryKit.BoxFaces`
@@ -233,7 +233,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationPlan39ParityFixesTests`.
 - **Model detail, storey camera invariance, non-active storey Mesh LODs & desktop batching:**
   Changing the active storey (`StationCameraController.SetActiveLevel`, `view.set { key: "level" }`,
-  `Q`/`E`, level rail, or `levelBase` shifts) only updates what is displayed (visibility,
+  `Q`/`E`, level rail, or `floors` / `levelBase` shifts via `edit.floors` → `StationHostEdits.TryPlanFloors`) only updates what is displayed (visibility, grid height, overlays, hover re-aim; when `1F != 0`, `StationVisibility` / `StationModuleLevels` / `StationCellMesher` / `StationCellMeshWorkspace` keep no standalone `G` level, displaying virtual/painted/surface-only `z = 0` ground, `0 m`-based external modules, and `0 m` crowd/shadows in `GroundDisplayBand()` while keeping authored `z = 0` B1 wall tops in `B1` and excluding virtual/untagged `z = 0` ground from `IsCeiling` / `ComputeIsSuspended`)
   grid height, overlays, hover re-aim) and never moves or resets the camera (`Position`,
   `Target`, orientation, zoom, and FOV stay put); only explicit `Frame()` (`camera.frame`)
   recentres on `(Bounds.center.x, Bounds.center.y, ActiveLevel + 1)` (`StationCameraTests`).
@@ -477,7 +477,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `IsOpeningCeilingPlate` (`Metro.Build/StationZonePlanning.cs`) mirrors Web's `build/model/Zones.ts`
   and `ceilingCells.ts` across `StationZoneWorld`, `StationZoneMap`, `StationCellNormalization`,
   `StationSaveCandidate`, `StationLocalEdit`, and `StationDocumentStreamingReader` (`suspended-ceiling`
-  always non-floor; `opening-ceiling` only excludes overhead plates with `z - StoreyBand(z, levelBase) >= 3`;
+  always non-floor; `opening-ceiling` only excludes overhead plates with `z - StationFloors.Band(z, floors) >= 3`;
   sloped `tri-upper` wedges excluded while exposed flat-top `tri-lower` wedges stay zoneable;
   `StationZoneWorld.OpenAbove` and `StationZoneMap` treat untouched virtual street at `GroundZ`
   as solid so buried `z = -1` wall tops stay excluded; and `StationZoneLimits.IsUndergroundArtifactAtGround`

@@ -5,6 +5,7 @@
 import type { StateCreator } from 'zustand'
 import { nearestLevel } from '../../../build/model.ts'
 import { STOREY_HEIGHT } from '../../../sim/constants.ts'
+import { floorElevations, floorsEqual, normalizeFloors, shiftFloors, type FloorDef } from '../../../sim/floors.ts'
 
 import { DEFAULT_SECTION_AZIMUTH, nextAzimuth } from '../../../render/section.ts'
 import type { Section, Vec3 } from '../../../render/section.ts'
@@ -100,6 +101,7 @@ export interface ViewSlice {
   setActiveZ: (z: number) => void
   stepLevel: (dir: number) => void
   setLevelBase: (base: number) => void
+  setFloors: (floors: readonly FloorDef[]) => void
   setOverlay: (on: boolean) => void
   setGhostOther: (on: boolean) => void
   setAutoCeiling: (on: boolean) => void
@@ -174,9 +176,8 @@ export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, 
     set({ activeZ: Math.max(-100, Math.min(100, v)) })
   },
   stepLevel: (dir) => {
-    const base = get().station.levelBase
-    const step = STOREY_HEIGHT
-    const levels = Array.from({ length: 15 }, (_, i) => (i - 8) * step + base)
+    const station = get().station
+    const levels = floorElevations(station.floors, station.levelBase, STOREY_HEIGHT)
     const cur = levels.reduce((a, l) => (Math.abs(l - get().activeZ) < Math.abs(a - get().activeZ) ? l : a), levels[0])
     const idx = levels.indexOf(cur)
     const ni = Math.max(0, Math.min(levels.length - 1, idx + dir))
@@ -188,9 +189,26 @@ export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, 
     if (!Number.isFinite(next) || next === station.levelBase) return
     const host = stationHostCommit()
     if (host?.ownsStation() && host.commitLevelBase?.(next)) return
-    const activeZ = nearestLevel(get().activeZ - station.levelBase + next, next, station.storeyHeight)
-    get().commit({ ...station, levelBase: next })
+    const nextFloors = shiftFloors(station.floors, next - station.levelBase)
+    const activeZ = nearestLevel(get().activeZ - station.levelBase + next, next, station.storeyHeight, nextFloors)
+    get().commit({ ...station, levelBase: next, floors: nextFloors })
     set({ activeZ })
+  },
+  setFloors: (rawFloors) => {
+    const station = get().station
+    const next = normalizeFloors(rawFloors, station.levelBase, undefined, station.storeyHeight)
+    if (floorsEqual(next, station.floors)) return
+    const host = stationHostCommit()
+    if (host?.ownsStation() && host.commitFloors?.(next)) return
+    const curZ = get().activeZ
+    const curIdx = station.floors.findIndex((f) => f.z === curZ)
+    let nextActiveZ = curZ
+    if (curIdx >= 0) {
+      const sameLabel = next.find((f) => f.label === station.floors[curIdx].label)
+      nextActiveZ = sameLabel ? sameLabel.z : nearestLevel(curZ, station.levelBase, station.storeyHeight, next)
+    }
+    get().commit({ ...station, floors: next })
+    set({ activeZ: nextActiveZ })
   },
   setOverlay: (on) => set({ overlayOn: on }),
   setGhostOther: (on) => set({ ghostOtherLevels: on }),

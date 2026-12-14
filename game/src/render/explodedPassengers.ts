@@ -1,6 +1,7 @@
 import { AgentState, packKey } from '../sim/types.ts'
 import type { StationData } from '../sim/types.ts'
-import { STOREY_HEIGHT, storeyBand } from '../sim/constants.ts'
+import { STOREY_HEIGHT } from '../sim/constants.ts'
+import { floorBand } from '../sim/floors.ts'
 import { stairFlights } from '../sim/stairs.ts'
 import { moduleFootprint } from '../sim/placement.ts'
 
@@ -8,7 +9,7 @@ import { moduleFootprint } from '../sim/placement.ts'
 export function explodedPassengerSupport(data: StationData, offsets: ReadonlyMap<number,number>, direction: readonly [number,number]): Set<number> {
   const solids = new Set(data.cells.filter(c=>c.fill==='solid').map(c=>packKey(c.x,c.y,c.z)))
   const support = new Set(data.cells.filter(c=>c.fill==='solid'&&!solids.has(packKey(c.x,c.y,c.z+1))).map(c=>packKey(c.x,c.y,c.z)))
-  const band = (z:number): number => storeyBand(z,data.levelBase??0,STOREY_HEIGHT)
+  const band = (z:number): number => floorBand(z,data.floors,data.levelBase??0,STOREY_HEIGHT)
   for(const m of data.modules) {
     if(m.type==='track') for(const [x,y] of moduleFootprint(m)) support.add(packKey(x,y,m.z))
     if(m.type==='lift') {

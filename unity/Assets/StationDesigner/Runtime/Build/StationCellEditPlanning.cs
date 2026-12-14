@@ -299,6 +299,7 @@ namespace Metro.Build {
         public StationIndex Index { get; }
         public int StoreyHeight => Index?.StoreyHeight ?? 5;
         public int LevelBase => Index?.LevelBase ?? 0;
+        public IReadOnlyList<StationFloorDef> Floors => Index?.Floors;
         /// <summary>Every saved solid cell, at every level (materialized lazily if queried).</summary>
         public IReadOnlyCollection<StationCellKey> Solid {
             get {
@@ -1567,22 +1568,20 @@ namespace Metro.Build {
         // -------------------------------------------------------------- storeys
 
         /// <summary>`storeyBand`: the storey's base elevation for `z` on the station grid.</summary>
-        public static int StoreyBand(int z, int levelBase, int storeyHeight) {
-            int offset = Math.Max(0, Math.Min(4, levelBase));
-            int height = storeyHeight > 0 ? storeyHeight : 5;
-            int band = (int)Math.Floor((z - offset) / (double)height) * height + offset;
-            return Math.Max(-8 * height + offset, Math.Min(6 * height + offset, band));
+        public static int StoreyBand(int z, int levelBase, int storeyHeight, IReadOnlyList<StationFloorDef> floors = null) {
+            return StationFloors.Band(z, floors, levelBase, storeyHeight);
         }
 
         /// <summary>
         /// `storeyWallRun`: a wall column's courses, each bottom cell through the top of its
         /// own storey. This is what a 墙 click or drag lays.
         /// </summary>
-        public static List<StationCellKey> StoreyWallRun(IReadOnlyList<StationCellKey> cells, int levelBase, int storeyHeight) {
+        public static List<StationCellKey> StoreyWallRun(IReadOnlyList<StationCellKey> cells, int levelBase, int storeyHeight,
+            IReadOnlyList<StationFloorDef> floors = null) {
             var outCells = new List<StationCellKey>();
             int height = storeyHeight > 0 ? storeyHeight : 5;
             foreach (var cell in cells) {
-                int top = StoreyBand(cell.Z, levelBase, height) + height;
+                int top = StationFloors.BandTop(cell.Z, floors, levelBase, height);
                 for (int z = cell.Z; z < top; z++) outCells.Add(new StationCellKey(cell.X, cell.Y, z));
             }
             return outCells;
@@ -1763,13 +1762,13 @@ namespace Metro.Build {
         /// </summary>
         public static List<StationCellKey> WallColumnAt(StationCellEditWorld world, int x, int y, int z) {
             var outCells = new List<StationCellKey>();
-            int band = StoreyBand(z, world.LevelBase, world.StoreyHeight);
+            int band = StoreyBand(z, world.LevelBase, world.StoreyHeight, world.Floors);
             if (!IsWallCell(world.Index.GetCell(x, y, z))) return outCells;
             int bottom = z, top = z;
             while (IsWallCell(world.Index.GetCell(x, y, bottom - 1)) &&
-                   StoreyBand(bottom - 1, world.LevelBase, world.StoreyHeight) == band) bottom--;
+                   StoreyBand(bottom - 1, world.LevelBase, world.StoreyHeight, world.Floors) == band) bottom--;
             while (IsWallCell(world.Index.GetCell(x, y, top + 1)) &&
-                   StoreyBand(top + 1, world.LevelBase, world.StoreyHeight) == band) top++;
+                   StoreyBand(top + 1, world.LevelBase, world.StoreyHeight, world.Floors) == band) top++;
             for (int zz = bottom; zz <= top; zz++) outCells.Add(new StationCellKey(x, y, zz));
             return outCells;
         }
@@ -1794,14 +1793,14 @@ namespace Metro.Build {
             foreach (var column in columns) {
                 var at = (column.X, column.Y);
                 if (!bands.TryGetValue(at, out var set)) bands[at] = set = new HashSet<int>();
-                set.Add(StoreyBand(column.Z, world.LevelBase, world.StoreyHeight));
+                set.Add(StoreyBand(column.Z, world.LevelBase, world.StoreyHeight, world.Floors));
             }
             var seen = new HashSet<StationCellKey>();
             var outCells = new List<StationCellKey>();
             foreach (var cell in world.Index.Document.Cells) {
                 if (!cell.IsSolid) continue;
                 if (!bands.TryGetValue((cell.X, cell.Y), out var set)) continue;
-                int band = StoreyBand(cell.Z, world.LevelBase, world.StoreyHeight);
+                int band = StoreyBand(cell.Z, world.LevelBase, world.StoreyHeight, world.Floors);
                 if (!set.Contains(band)) continue;
                 // A storey-base slab is floor unless explicitly authored as a wall course.
                 if (cell.Z == StationFootprints.GroundZ) continue;
@@ -1823,7 +1822,7 @@ namespace Metro.Build {
             var patch = new StationCellPatch();
             var run = height > 0
                 ? WallRun(baseCells, height)
-                : StoreyWallRun(baseCells, world.LevelBase, world.StoreyHeight);
+                : StoreyWallRun(baseCells, world.LevelBase, world.StoreyHeight, world.Floors);
             var added = new HashSet<StationCellKey>();
             var tag = side.HasValue ? StationCellShape.Half(side.Value).ToString() : "";
             foreach (var cell in run) {
@@ -2100,7 +2099,10 @@ namespace Metro.Build {
                 if (world.IsCoveredGround(x, y, z)) continue;
                 if (world.IsPlatformDoor(x, y, z)) continue;
                 if (!IsOuterEdge(world, patchSet, x, y, z)) continue;
-                for (int dz = 1; dz <= height; dz++) {
+                int wallH = world.Floors != null && world.Floors.Count > 0
+                    ? StationFloors.BandHeight(z, world.Floors, world.LevelBase, height)
+                    : height;
+                for (int dz = 1; dz <= wallH; dz++) {
                     var wall = new StationCellKey(x, y, z + dz);
                     if (world.IsSolid(wall.X, wall.Y, wall.Z)) continue;
                     if (!BlockReason(world, wall.X, wall.Y, wall.Z).Ok) continue;
@@ -2132,11 +2134,22 @@ namespace Metro.Build {
             int height = world.StoreyHeight;
             if (levels == null || levels.Count == 0) return;
 
+            int WallHeightFor(int floorZ) =>
+                StationFloors.BandHeight(floorZ, world.Floors, world.LevelBase, height);
+
             var editsWallZs = new HashSet<int>();
             var readsFloorZs = new HashSet<int>();
+            int maxFloorH = height;
+            if (world.Floors != null && world.Floors.Count > 0) {
+                for (int i = 0; i < world.Floors.Count; i++) {
+                    int h = StationFloors.BandHeight(world.Floors[i].Z, world.Floors, world.LevelBase, height);
+                    if (h > maxFloorH) maxFloorH = h;
+                }
+            }
             foreach (int floor in levels) {
-                for (int dz = 1; dz <= height; dz++) editsWallZs.Add(floor + dz);
-                for (int f = floor - height + 1; f <= floor + height - 1; f++) readsFloorZs.Add(f);
+                int fh = WallHeightFor(floor);
+                for (int dz = 1; dz <= fh; dz++) editsWallZs.Add(floor + dz);
+                for (int f = floor - maxFloorH + 1; f <= floor + fh - 1; f++) readsFloorZs.Add(f);
             }
 
             bool CoveredAt(int x, int y, int z) {
@@ -2178,7 +2191,8 @@ namespace Metro.Build {
             var wanted = new HashSet<StationCellKey>();
             void EmitColumnFromFloor(int x, int y, int floor) {
                 if (world.IsPlatformDoor(x, y, floor)) return;
-                for (int dz = 1; dz <= height; dz++) {
+                int fh = WallHeightFor(floor);
+                for (int dz = 1; dz <= fh; dz++) {
                     var course = new StationCellKey(x, y, floor + dz);
                     if (IsCourseAllowed(course)) wanted.Add(course);
                 }

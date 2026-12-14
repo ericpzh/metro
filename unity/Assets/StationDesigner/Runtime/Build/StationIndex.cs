@@ -952,6 +952,7 @@ namespace Metro.Build {
         public StationBounds Bounds => bounds;
         public int LevelBase => Document.LevelBase;
         public int StoreyHeight => Document.StoreyHeight;
+        public IReadOnlyList<StationFloorDef> Floors => Document.Floors;
         public IReadOnlyList<StationDiagnostic> Diagnostics => diagnostics;
         public int CellCount => cellCount;
         public int ModuleCount => moduleCount;

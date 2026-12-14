@@ -1539,6 +1539,7 @@ namespace Metro.App.Views {
             var input = new StationCellMeshInput {
                 LevelBase = document.LevelBase,
                 StoreyHeight = document.StoreyHeight,
+                Floors = document.Floors,
                 VirtualGround = !isViewer,
                 GroundZ = StationPaintSnapshot.GroundZ,
                 GroundMargin = StationIndex.DefaultGroundMargin,

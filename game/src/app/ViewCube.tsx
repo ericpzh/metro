@@ -23,7 +23,18 @@ import { PiVectorThreeDuotone } from 'react-icons/pi'
 import * as THREE from 'three'
 import { FOV_MAX_DEG, FOV_MIN_DEG, type SceneRenderer } from '../render/scene.ts'
 import { useStore } from './store.ts'
-import { levelSteps, STOREY_HEIGHT } from '../sim/constants.ts'
+import { STOREY_HEIGHT } from '../sim/constants.ts'
+import {
+  DEFAULT_FLOORS,
+  defaultFloorZ,
+  exactFloorLabel,
+  FLOOR_MAX_Z,
+  FLOOR_MIN_Z,
+  floorHeightAt,
+  floorsEqual,
+  moveFloorWithPush,
+  type FloorDef,
+} from '../sim/floors.ts'
 import { createThreeViewCubeAdapter, cubeViewEqual, DEFAULT_CUBE_VIEW } from './ViewCubeAdapter.ts'
 import type { CubeVector, CubeViewState, ViewCubeAdapter } from './ViewCubeAdapter.ts'
 
@@ -688,10 +699,39 @@ export function ViewCube({ sceneRef, adapter }: {
   )
 }
 
+/** Pixels per vertical metre on the floor-height ruler (70 m = 560 px, full range without scrollbars). */
+const RULER_PX_PER_M = 8
+/** Top and bottom padding (px) inside the ruler canvas. */
+const RULER_PAD_Y = 16
+/** Number of floor ticks shown at once on the compact DepthRail beside the cube (15 floors + 0 m ground). */
+const RAIL_VISIBLE_TICKS = 15
+
 /**
- * The depth rail: a vertical elevator beside the cube. Its track is the range of
- * built levels, the lit dot is the level you are editing, and dragging the track
- * (or the Q/E keys) steps it. A chip names the current level and its z.
+ * Pick a compact sliding window of up to `RAIL_VISIBLE_TICKS` floors for the
+ * DepthRail beside the cube so ticks stay evenly readable while never capping
+ * the station to a small set of floors.
+ */
+function visibleRailFloors(floors: readonly FloorDef[], activeZ: number): readonly FloorDef[] {
+  if (floors.length <= RAIL_VISIBLE_TICKS) return floors
+  let nearest = 0
+  for (let i = 1; i < floors.length; i++) {
+    if (Math.abs(floors[i].z - activeZ) < Math.abs(floors[nearest].z - activeZ)) nearest = i
+  }
+  const b8Idx = floors.findIndex((f) => f.label === 'B8')
+  const defaultStart = b8Idx >= 0 ? Math.min(b8Idx, floors.length - RAIL_VISIBLE_TICKS) : 0
+  let start = defaultStart
+  if (nearest < defaultStart + 1 || nearest > defaultStart + RAIL_VISIBLE_TICKS - 2) {
+    start = Math.max(0, Math.min(floors.length - RAIL_VISIBLE_TICKS, nearest - Math.floor(RAIL_VISIBLE_TICKS / 2)))
+  }
+  return floors.slice(start, start + RAIL_VISIBLE_TICKS)
+}
+
+/**
+ * The depth rail: a vertical elevator beside the cube. Its track lists the
+ * station's floors, the lit bar is the level you are editing, and dragging the
+ * track (or Q/E) steps through them. Clicking the bottom button opens the
+ * full-range vertical floor ruler; edits are staged locally and committed once
+ * when clicking Apply or closing the menu.
  */
 function DepthRail(): React.ReactElement {
   useLanguage()
@@ -699,27 +739,63 @@ function DepthRail(): React.ReactElement {
   const setActiveZ = useStore((s) => s.setActiveZ)
   const levelBase = useStore((s) => s.station.levelBase)
   const storeyHeight = useStore((s) => s.station.storeyHeight)
-  const setLevelBase = useStore((s) => s.setLevelBase)
+  const floors = useStore((s) => s.station.floors)
+  const setFloors = useStore((s) => s.setFloors)
   const trackRef = useRef<HTMLDivElement>(null)
   const railRef = useRef<HTMLDivElement>(null)
   const dragCleanup = useRef<(() => void) | null>(null)
+  const rulerDragCleanup = useRef<(() => void) | null>(null)
   const [baseOpen, setBaseOpen] = useState(false)
   const [heightEditing, setHeightEditing] = useState(false)
   const [heightDraft, setHeightDraft] = useState('')
   const heightInputRef = useRef<HTMLInputElement>(null)
+  const [pendingFloors, setPendingFloors] = useState<FloorDef[] | null>(null)
+  const pendingFloorsRef = useRef<FloorDef[] | null>(null)
+  const floorsRef = useRef<readonly FloorDef[]>(floors)
+  floorsRef.current = floors
+  const [draggingLabel, setDraggingLabel] = useState<string | null>(null)
 
-  useEffect(() => () => dragCleanup.current?.(), [])
+  const updatePending = useCallback((next: FloorDef[] | null): void => {
+    pendingFloorsRef.current = next
+    setPendingFloors(next)
+  }, [])
+
+  const closeAndCommit = useCallback((): void => {
+    rulerDragCleanup.current?.()
+    rulerDragCleanup.current = null
+    setDraggingLabel(null)
+    const staged = pendingFloorsRef.current
+    updatePending(null)
+    setBaseOpen(false)
+    if (staged && !floorsEqual(staged, floorsRef.current)) {
+      setFloors(staged)
+    }
+  }, [setFloors, updatePending])
+
+  const toggleMenu = useCallback((): void => {
+    if (baseOpen) {
+      closeAndCommit()
+    } else {
+      updatePending(floorsRef.current.map((f) => ({ label: f.label, z: f.z })))
+      setBaseOpen(true)
+    }
+  }, [baseOpen, closeAndCommit, updatePending])
+
+  useEffect(() => () => {
+    dragCleanup.current?.()
+    rulerDragCleanup.current?.()
+  }, [])
 
   useEffect(() => {
     if (!baseOpen) return
     const closeOutside = (e: PointerEvent): void => {
-      if (!railRef.current?.contains(e.target as Node)) setBaseOpen(false)
+      if (!railRef.current?.contains(e.target as Node)) closeAndCommit()
     }
     const closeEscape = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
-        setBaseOpen(false)
+        closeAndCommit()
       }
     }
     document.addEventListener('pointerdown', closeOutside)
@@ -728,7 +804,7 @@ function DepthRail(): React.ReactElement {
       document.removeEventListener('pointerdown', closeOutside)
       window.removeEventListener('keydown', closeEscape, true)
     }
-  }, [baseOpen])
+  }, [baseOpen, closeAndCommit])
 
   useEffect(() => {
     if (heightEditing) {
@@ -737,18 +813,21 @@ function DepthRail(): React.ReactElement {
     }
   }, [heightEditing])
 
-  // Fixed storeys (`levelSteps`): the rail always lists fifteen stops, eight
-  // storeys down to six up, at the station's own storey height — -32 m down to
-  // -40 m to 30 m on the five-metre grid, so
-  // every stop is a real work plane.
-  // Viewing ladder is the new five-metre grid on every document, regardless of
-  // the document's own storey height (which keeps governing geometry).
-  const levels = levelSteps(levelBase, STOREY_HEIGHT)
+  const editorFloors = pendingFloors ?? floors
+  const rulerMinZ = Math.max(FLOOR_MIN_Z, Math.min(-40, editorFloors[0]?.z ?? -40))
+  const rulerMaxZ = Math.min(FLOOR_MAX_Z, Math.max(30, editorFloors[editorFloors.length - 1]?.z ?? 30))
+  const rulerHeight = (rulerMaxZ - rulerMinZ) * RULER_PX_PER_M + RULER_PAD_Y * 2
+  const yOfZ = (z: number): number => RULER_PAD_Y + (rulerMaxZ - z) * RULER_PX_PER_M
 
-  const min = levels[0]
-  const max = levels[levels.length - 1]
+  // Keep the main DepthRail reflecting committed `floors` until Apply / exit commits.
+  const railFloors = useMemo(() => visibleRailFloors(floors, activeZ), [floors, activeZ])
+  const levels = railFloors.map((f) => f.z)
+  const activeLabel = exactFloorLabel(activeZ, floors)
+  const min = levels[0] ?? -40
+  const max = levels[levels.length - 1] ?? 30
   const span = Math.max(1, max - min)
   const frac = (z: number): number => (max === min ? 0.5 : (max - z) / span)
+  const chipPct = Math.min(100, Math.max(0, frac(activeZ) * 100))
 
   const pick = (clientY: number): void => {
     const el = trackRef.current
@@ -760,6 +839,44 @@ function DepthRail(): React.ReactElement {
     for (const l of levels) if (Math.abs(l - z) < Math.abs(best - z)) best = l
     setActiveZ(best)
   }
+
+  const rulerScaleTicks = useMemo(() => {
+    const ticks: number[] = []
+    const topTick = Math.floor(rulerMaxZ / STOREY_HEIGHT) * STOREY_HEIGHT
+    const bottomTick = Math.ceil(rulerMinZ / STOREY_HEIGHT) * STOREY_HEIGHT
+    for (let z = topTick; z >= bottomTick; z -= STOREY_HEIGHT) ticks.push(z)
+    return ticks
+  }, [rulerMinZ, rulerMaxZ])
+
+  const startFloorDrag = (e: React.PointerEvent<HTMLDivElement>, floorIndex: number): void => {
+    if (e.button !== 0 || rulerDragCleanup.current) return
+    const startFloors = pendingFloorsRef.current ?? floorsRef.current
+    const floor = startFloors[floorIndex]
+    if (!floor) return
+    const startY = e.clientY
+    let moved = false
+
+    const stop = beginPointerDrag(e, {
+      capture: e.currentTarget,
+      updateOnUp: false,
+      onMove: (_clientX, clientY) => {
+        const dyPx = startY - clientY
+        if (!moved && Math.abs(dyPx) < 3) return
+        moved = true
+        setDraggingLabel(floor.label)
+        const deltaM = Math.round(dyPx / RULER_PX_PER_M)
+        const next = moveFloorWithPush(startFloors, floorIndex, floor.z + deltaM, rulerMinZ, rulerMaxZ)
+        updatePending(next)
+      },
+      onEnd: () => {
+        rulerDragCleanup.current = null
+        setDraggingLabel(null)
+      },
+    })
+    if (stop) rulerDragCleanup.current = stop
+  }
+
+  const hasChanges = pendingFloors !== null && !floorsEqual(pendingFloors, floors)
 
   return (
     <div className="depthRail" ref={railRef}>
@@ -788,7 +905,10 @@ function DepthRail(): React.ReactElement {
             <i />
           </div>
         ))}
-        <div className="depthChip" style={{ top: `${Math.min(100, Math.max(0, frac(activeZ) * 100))}%` }}>
+        <div
+          className={chipPct < 18 ? 'depthChip clearCollapse' : 'depthChip'}
+          style={{ top: `${chipPct}%` }}
+        >
           {heightEditing ? (
             <input
               ref={heightInputRef}
@@ -798,6 +918,7 @@ function DepthRail(): React.ReactElement {
               value={heightDraft}
               onChange={(e) => setHeightDraft(e.target.value)}
               onKeyDown={(e) => {
+                e.stopPropagation()
                 if (e.key === 'Enter') {
                   const n = Number(heightDraft)
                   if (Number.isFinite(n)) setActiveZ(n)
@@ -813,36 +934,108 @@ function DepthRail(): React.ReactElement {
               }}
             />
           ) : (
-            <b
-              role="button"
-              tabIndex={0}
-              title={t('height')}
-              onClick={() => { setHeightDraft(String(activeZ)); setHeightEditing(true) }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  setHeightDraft(String(activeZ))
-                  setHeightEditing(true)
-                }
-              }}
-            >{translate(activeZ)}m</b>
+            <>
+              {activeLabel && <span>{activeLabel}</span>}
+              <b
+                role="button"
+                tabIndex={0}
+                title={t('height')}
+                onClick={() => { setHeightDraft(String(activeZ)); setHeightEditing(true) }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setHeightDraft(String(activeZ))
+                    setHeightEditing(true)
+                  }
+                }}
+              >{translate(activeZ)}m</b>
+            </>
           )}
         </div>
       </div>
-      <button type="button" className="depthTag" aria-expanded={baseOpen} aria-controls="depthBaseMenu" onClick={() => setBaseOpen((open) => !open)}>{t('height')}</button>
+      <button type="button" className="depthTag" aria-expanded={baseOpen} aria-controls="depthBaseMenu" onClick={toggleMenu}>{t('floors_label')}</button>
       {baseOpen && (
-        <div className="depthBaseMenu" id="depthBaseMenu" role="group" aria-label={t('height_origin')}>
-          <div className="depthBaseTitle">{t('origin')}</div>
-          <div className="depthBaseChoices">
-            {Array.from({length:storeyHeight},(_,i)=>i).map((base) => (
+        <div className="depthBaseMenu depthFloorRulerMenu" id="depthBaseMenu" role="group" aria-label={t('floor_heights')}>
+          <div className="depthFloorHead">
+            <span className="depthBaseTitle">{t('floor_heights')}</span>
+            <div className="depthFloorActions">
               <button
-                key={base}
                 type="button"
-                className={base === levelBase ? 'depthBaseChoice on' : 'depthBaseChoice'}
-                aria-pressed={base === levelBase}
-                onClick={() => { setLevelBase(base); setBaseOpen(false) }}
-              >{translate(base)}m</button>
-            ))}
+                className="depthFloorReset"
+                onClick={() => updatePending(DEFAULT_FLOORS.map((f) => ({ label: f.label, z: f.z })))}
+              >{t('floor_reset')}</button>
+              <button
+                type="button"
+                className={hasChanges ? 'depthFloorApply dirty' : 'depthFloorApply'}
+                onClick={closeAndCommit}
+              >{t('floor_apply')}</button>
+            </div>
+          </div>
+          <div className="depthRulerFrame">
+            <div className="depthRulerCanvas" style={{ height: `${rulerHeight}px` }}>
+              <div className="depthRulerGround" style={{ top: `${yOfZ(0)}px` }} />
+              <div
+                className="depthRulerSpine"
+                style={{ top: `${RULER_PAD_Y}px`, height: `${(rulerMaxZ - rulerMinZ) * RULER_PX_PER_M}px` }}
+              />
+              {rulerScaleTicks.map((z) => (
+                <div
+                  key={`m:${z}`}
+                  className={z === 0 ? 'depthRulerScale zero' : 'depthRulerScale'}
+                  style={{ top: `${yOfZ(z)}px` }}
+                >
+                  <i />
+                  <span>{translate(z)}m</span>
+                </div>
+              ))}
+              {editorFloors.map((floor, idx) => {
+                if (idx + 1 >= editorFloors.length) return null
+                const above = editorFloors[idx + 1]
+                const topZ = floor.z < 0 && above.z > 0 ? 0 : above.z
+                const h = Math.max(1, topZ - floor.z)
+                const midY = (yOfZ(floor.z) + yOfZ(topZ)) * 0.5
+                const isCustomSpan = h !== STOREY_HEIGHT
+                if (Math.abs(yOfZ(floor.z) - yOfZ(topZ)) < 14) return null
+                return (
+                  <span
+                    key={`span:${floor.label}`}
+                    className={isCustomSpan ? 'depthRulerSpan custom' : 'depthRulerSpan'}
+                    style={{ top: `${midY}px` }}
+                  >
+                    {translate(h)}m
+                  </span>
+                )
+              })}
+              {editorFloors.map((floor, idx) => {
+                const isActive = floor.z === activeZ
+                const isDragging = draggingLabel === floor.label
+                const defZ = defaultFloorZ(floor.label, storeyHeight)
+                const isCustom = defZ !== undefined && floor.z !== defZ
+                const cls = [
+                  'depthRulerTag',
+                  isActive ? 'on' : '',
+                  isCustom ? 'custom' : '',
+                  isDragging ? 'dragging' : '',
+                ].filter(Boolean).join(' ')
+                const bandH = floorHeightAt(floor.z, editorFloors, levelBase, storeyHeight)
+                return (
+                  <div
+                    key={floor.label}
+                    className={cls}
+                    style={{ top: `${yOfZ(floor.z)}px` }}
+                    title={`${floor.label}: ${translate(floor.z)}m (${translate(bandH)}m)`}
+                    onPointerDown={(e) => startFloorDrag(e, idx)}
+                  >
+                    <div className="depthRulerPill">
+                      <span className="depthRulerGrip" aria-hidden="true">⋮⋮</span>
+                      <span className="depthRulerLabel">{floor.label}</span>
+                      <span className="depthRulerZ">{translate(floor.z)}m</span>
+                    </div>
+                    <span className="depthRulerNotch" aria-hidden="true" />
+                  </div>
+                )
+              })}
+            </div>
           </div>
         </div>
       )}

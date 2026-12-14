@@ -28,7 +28,7 @@ function reachable(g, starts) {
 }
 
 test('the authored demos load without dropping or moving cells and modules', () => {
-  for (const [id, cells, modules, activeLevel] of [['zoo', 14499, 4755, -15], ['tanwei', 19113, 16277, 0], ['tianhe', 146647, 77158, -5]]) {
+  for (const [id, cells, modules, activeLevel] of [['zoo', 14499, 4755, -15], ['tanwei', 20109, 15884, 1], ['tianhe', 146647, 77158, -5]]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
     assert.equal(data.cells.length, cells, id)
@@ -39,6 +39,11 @@ test('the authored demos load without dropping or moving cells and modules', () 
     assert.deepEqual(loaded.state.modules, data.modules, `${id}: authored equipment stays in place`)
     assert.ok(toData(loaded.state).lines.every(line => line.modelScale === 0.98))
   }
+  const tanwei = referenceStation('tanwei')
+  assert.ok(Array.isArray(tanwei.floors) && tanwei.floors.length === 15, 'tanwei ships its custom floor elevation map')
+  assert.equal(tanwei.floors.find((f) => f.label === 'B2')?.z, -11)
+  assert.equal(tanwei.floors.find((f) => f.label === '1F')?.z, 1)
+  assert.equal(tanwei.floors.find((f) => f.label === '4F')?.z, 15)
 })
 
 test('no demo carries a zone label on a ceiling plate', () => {

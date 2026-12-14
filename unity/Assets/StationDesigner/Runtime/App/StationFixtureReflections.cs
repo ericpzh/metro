@@ -120,12 +120,14 @@ namespace Metro.App {
 
         StationIndex source;
         int sourceBand;
+        int sourceUpper;
         StationCeilingMounts cachedMounts;
         Dictionary<int, List<Diffuser>> publishedGroups;
         List<SignLight> publishedSigns;
         IReadOnlyList<StationModuleRecord> publishedTracks;
         HashSet<Vector2Int> trenchCells;
         int publishedBand;
+        int publishedUpper;
         Texture2D atlas;
         Texture2D lightField;
         Vector4 bandState;
@@ -145,22 +147,24 @@ namespace Metro.App {
                 Hide();
                 return;
             }
-            int level = StationCoordinates.StoreyBand(activeLevel, index.Document.LevelBase);
             int storeyHeight = index.Document.StoreyHeight > 0 ? index.Document.StoreyHeight : StationLevelGrid.LadderStep;
-            int upper = level + StationLevelGrid.LadderStep;
-            if (!ReferenceEquals(source, index) || sourceBand != level) {
+            int level = StationFloors.Band(activeLevel, index.Document.Floors, index.Document.LevelBase, storeyHeight);
+            int bandHeight = StationFloors.BandHeight(level, index.Document.Floors, index.Document.LevelBase, storeyHeight);
+            int upper = level + bandHeight;
+            if (!ReferenceEquals(source, index) || sourceBand != level || sourceUpper != upper) {
                 source = index;
                 sourceBand = level;
+                sourceUpper = upper;
                 cachedMounts = null;
-                Build(index, level);
+                Build(index, level, bandHeight);
                 published = false;
             }
             if (!published) {
                 Shader.SetGlobalVector(BandId, bandState);
                 published = true;
             }
-            bulbLights.Sync(index, level, upper, storeyHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
-            surfaceLights.Sync(index, level, upper, storeyHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
+            bulbLights.Sync(index, level, upper, bandHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
+            surfaceLights.Sync(index, level, upper, bandHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
         }
 
         public void Hide() {
@@ -171,9 +175,9 @@ namespace Metro.App {
             published = false;
         }
 
-        void Build(StationIndex index, int level) {
-            int storeyHeight = index.Document.StoreyHeight > 0 ? index.Document.StoreyHeight : StationLevelGrid.LadderStep;
-            int upper = level + StationLevelGrid.LadderStep;
+        void Build(StationIndex index, int level, int bandHeight) {
+            int storeyHeight = bandHeight > 0 ? bandHeight : StationLevelGrid.LadderStep;
+            int upper = level + storeyHeight;
             var lightGroups = new Dictionary<int, List<Diffuser>>();
             var lights = index.ModulesOfType("light");
             var signRecords = index.ModulesOfType("sign");
@@ -246,9 +250,10 @@ namespace Metro.App {
             }
 
             var tracks = index.ModulesOfType("track");
-            bool sameTracks = publishedBand == level && ReferenceEquals(publishedTracks, tracks);
+            bool sameTracks = publishedBand == level && publishedUpper == upper && ReferenceEquals(publishedTracks, tracks);
             var trenches = sameTracks ? trenchCells : UndergroundTrackCells(tracks, level, upper);
             bool unchanged = publishedBand == level &&
+                publishedUpper == upper &&
                 SameFixtures(publishedGroups, combinedGroups) &&
                 SameSigns(publishedSigns, signs) &&
                 (sameTracks || (trenchCells != null && trenchCells.SetEquals(trenches)));
@@ -257,6 +262,7 @@ namespace Metro.App {
             publishedTracks = tracks;
             trenchCells = trenches;
             publishedBand = level;
+            publishedUpper = upper;
             if (unchanged) return;
             ReleaseTextures();
             bool hasField = lightGroups.Count > 0 || signs.Count > 0 || trenches.Count > 0;

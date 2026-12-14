@@ -253,7 +253,7 @@ namespace Metro.App.Views {
 
             var grid = stationWorld?.Visibility != null
                 ? stationWorld.Visibility.State.Grid
-                : StationLevelGrid.FromDocument(stationWorld?.Document?.LevelBase ?? 0, stationWorld?.Document?.StoreyHeight ?? 5);
+                : StationLevelGrid.FromDocument(stationWorld?.Document);
 
             for (int i = 0; i < sampled.Count; i++) {
                 var pose = sampled[i];
@@ -605,7 +605,7 @@ namespace Metro.App.Views {
 
             var grid = stationWorld?.Visibility != null
                 ? stationWorld.Visibility.State.Grid
-                : StationLevelGrid.FromDocument(stationWorld?.Document?.LevelBase ?? 0, stationWorld?.Document?.StoreyHeight ?? 5);
+                : StationLevelGrid.FromDocument(stationWorld?.Document);
 
             for (int i = 0; i < sampled.Count; i++) {
                 var pose = sampled[i];

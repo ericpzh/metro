@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metro.Build;
 using UnityEngine;
 
 namespace Metro.View {
@@ -63,19 +64,27 @@ namespace Metro.View {
         public int LevelBase;
         public int StoreyHeight;
         public int[] BuiltLevels;
+        public IReadOnlyList<StationFloorDef> Floors;
 
         /// <summary>The source viewing ladder: 15 stops, 5 m apart, from the height origin.</summary>
         public const int LadderStep = 5;
         public const int LadderStops = 15;
 
-        public static StationLevelGrid FromDocument(int levelBase, int storeyHeight, IEnumerable<int> builtLevels = null) {
+        public static StationLevelGrid FromDocument(int levelBase, int storeyHeight, IEnumerable<int> builtLevels = null,
+            IReadOnlyList<StationFloorDef> floors = null) {
             var levels = builtLevels == null ? new List<int>() : new List<int>(builtLevels);
             levels.Sort();
             return new StationLevelGrid {
                 LevelBase = NormalizeBase(levelBase),
                 StoreyHeight = storeyHeight > 0 ? storeyHeight : LadderStep,
                 BuiltLevels = levels.ToArray(),
+                Floors = floors,
             };
+        }
+
+        public static StationLevelGrid FromDocument(StationDocument document, IEnumerable<int> builtLevels = null) {
+            if (document == null) return FromDocument(0, LadderStep, builtLevels);
+            return FromDocument(document.LevelBase, document.StoreyHeight, builtLevels, document.Floors);
         }
 
         public static int NormalizeBase(int value) {
@@ -83,8 +92,11 @@ namespace Metro.View {
             return Mathf.Clamp(value, 0, LadderStep - 1);
         }
 
-        /// <summary>The fifteen 5 m view stops for this height origin.</summary>
+        /// <summary>The defined floor stops (custom floors when present, else the 15 legacy 5 m stops).</summary>
         public int[] Ladder() {
+            if (Floors != null && Floors.Count > 0) {
+                return StationFloors.Elevations(Floors, LevelBase, LadderStep);
+            }
             var levels = new int[LadderStops];
             int origin = NormalizeBase(LevelBase);
             for (int i = 0; i < levels.Length; i++) levels[i] = (i - 8) * LadderStep + origin;
@@ -92,12 +104,19 @@ namespace Metro.View {
         }
 
         public bool IsLadderLevel(int level) {
+            if (Floors != null && Floors.Count > 0) {
+                for (int i = 0; i < Floors.Count; i++) if (Floors[i].Z == level) return true;
+                return false;
+            }
             int origin = NormalizeBase(LevelBase);
             return Mod(level - ((0 - 8) * LadderStep + origin), LadderStep) == 0 &&
                 level >= -8 * LadderStep + origin && level <= 6 * LadderStep + origin;
         }
 
         public bool IsStoreyLevel(int level) {
+            if (Floors != null && Floors.Count > 0) {
+                for (int i = 0; i < Floors.Count; i++) if (Floors[i].Z == level) return true;
+            }
             int height = StoreyHeight > 0 ? StoreyHeight : LadderStep;
             return Mod(level - NormalizeBase(LevelBase), height) == 0;
         }
@@ -133,16 +152,24 @@ namespace Metro.View {
 
         /// <summary>
         /// The storey band a piece at <paramref name="z"/> belongs to, ported from
-        /// <c>sim/constants.ts</c> <c>storeyBand</c> (clamped to the 15-stop ladder).
+        /// <c>sim/floors.ts</c> <c>floorBand</c>.
         /// </summary>
-        public int Band(int z) {
-            int origin = NormalizeBase(LevelBase);
-            int height = StoreyHeight > 0 ? StoreyHeight : LadderStep;
-            int lowest = -8 * LadderStep + origin;
-            int highest = 6 * LadderStep + origin;
-            int band = Mathf.FloorToInt((z - origin) / (float)height) * height + origin;
-            return Mathf.Clamp(band, lowest, highest);
-        }
+        public int Band(int z) => StationFloors.Band(z, Floors, LevelBase, LadderStep);
+
+        public int Band(double z) => StationFloors.Band(z, Floors, LevelBase, LadderStep);
+
+        /// <summary>Display band for 0 m ground and external 0 m objects when 1F is not at 0 m.</summary>
+        public int GroundDisplayBand() => StationFloors.GroundDisplayBand(Floors, LevelBase, LadderStep);
+
+        public int BandOrGround(double z) => StationFloors.BandOrGround(z, Floors, LevelBase, LadderStep);
+
+        /// <summary>Dynamic floor-to-floor height (metres) of the storey containing <paramref name="z"/>.</summary>
+        public int BandHeight(double z) =>
+            StationFloors.BandHeight(z, Floors, LevelBase, StoreyHeight > 0 ? StoreyHeight : LadderStep);
+
+        /// <summary>Elevation of the ceiling / next floor boundary above the storey containing <paramref name="z"/>.</summary>
+        public int BandTop(double z) =>
+            StationFloors.BandTop(z, Floors, LevelBase, StoreyHeight > 0 ? StoreyHeight : LadderStep);
 
         static int Mod(int value, int modulus) => ((value % modulus) + modulus) % modulus;
     }
@@ -206,18 +233,17 @@ namespace Metro.View {
 
         /// <summary>The slice plus the dense-document bound on distant ghost storeys.</summary>
         public static bool BoundedLevelVisible(StationLevelSide side, IReadOnlyList<int> levelsZ, int activeZ,
-            StationSliceOptions options, bool dense, int storeyHeight = StationLevelGrid.LadderStep) {
+            StationSliceOptions options, bool dense, int storeyHeight = StationLevelGrid.LadderStep,
+            IReadOnlyList<StationFloorDef> floors = null) {
             int step = storeyHeight > 0 ? storeyHeight : StationLevelGrid.LadderStep;
-            if (dense && side != StationLevelSide.Active && !StoreyNear(levelsZ, activeZ, step)) return false;
+            if (dense && side != StationLevelSide.Active && !StoreyNear(levelsZ, activeZ, step, floors)) return false;
             return LevelVisible(side, options);
         }
 
         /// <summary>True when any storey a piece occupies is next to the active one.</summary>
-        public static bool StoreyNear(IReadOnlyList<int> levelsZ, int activeZ, int storeyHeight = StationLevelGrid.LadderStep) {
-            if (levelsZ == null || levelsZ.Count == 0) return true;
-            int step = storeyHeight > 0 ? storeyHeight : StationLevelGrid.LadderStep;
-            for (int i = 0; i < levelsZ.Count; i++) if (Mathf.Abs(levelsZ[i] - activeZ) <= step) return true;
-            return false;
+        public static bool StoreyNear(IReadOnlyList<int> levelsZ, int activeZ, int storeyHeight = StationLevelGrid.LadderStep,
+            IReadOnlyList<StationFloorDef> floors = null) {
+            return StationFloors.AreNear(levelsZ, activeZ, floors, storeyHeight > 0 ? storeyHeight : StationLevelGrid.LadderStep);
         }
 
         /// <summary>A fixture's `float`: its column starts above the active storey.</summary>
@@ -236,13 +262,19 @@ namespace Metro.View {
         /// <summary>Whether the crowd standing on <paramref name="z"/> draws.</summary>
         public static bool CrowdVisible(int z, int activeZ, bool showLevels, bool everyStorey, StationLevelGrid grid) {
             if (everyStorey) return true;
-            var side = LevelSide(new[] { grid.Band(z) }, activeZ);
+            int band = (grid.Floors != null && grid.Floors.Count > 0 &&
+                !StationFloors.HasGroundFloor(grid.Floors, grid.LevelBase, StationLevelGrid.LadderStep) && z == 1)
+                ? grid.GroundDisplayBand()
+                : grid.Band(z);
+            var side = LevelSide(new[] { band }, activeZ);
             return side == StationLevelSide.Active || (showLevels && side == StationLevelSide.Below);
         }
 
         /// <summary>Contact shadows ground the active storey; ghosts draw without them.</summary>
-        public static bool ContactShadowVisible(int z, int activeZ, bool everyStorey, StationLevelGrid grid) =>
-            everyStorey || grid.Band(z) == activeZ;
+        public static bool ContactShadowVisible(int z, int activeZ, bool everyStorey, StationLevelGrid grid) {
+            if (everyStorey) return true;
+            return grid.BandOrGround(z) == activeZ;
+        }
     }
 
     /// <summary>The view toggles owned by C#; the bridge's <c>payload.view</c>.</summary>
@@ -251,6 +283,7 @@ namespace Metro.View {
         public int ActiveLevel;
         public int LevelBase;
         public int StoreyHeight = StationLevelGrid.LadderStep;
+        public IReadOnlyList<StationFloorDef> Floors;
         public bool ShowLevels = true;
         public bool AutoCeiling;
         public bool HideWalls;
@@ -265,7 +298,7 @@ namespace Metro.View {
         public bool Dense;
         public int FollowPassenger = -1;
 
-        public StationLevelGrid Grid => StationLevelGrid.FromDocument(LevelBase, StoreyHeight, null);
+        public StationLevelGrid Grid => StationLevelGrid.FromDocument(LevelBase, StoreyHeight, null, Floors);
 
         /// <summary>隐藏界面 also puts 隐藏天花板 back: the mode draws every storey whole.</summary>
         public void SetHideUi(bool on) {
@@ -1307,6 +1340,7 @@ namespace Metro.View {
             public bool Dense;
             public int LevelBase;
             public int StoreyHeight;
+            public string FloorsKey;
             public bool SectionClipping;
             public int OtherLevelMeshLod;
 
@@ -1321,6 +1355,7 @@ namespace Metro.View {
                 Dense = state.Dense,
                 LevelBase = state.LevelBase,
                 StoreyHeight = state.StoreyHeight,
+                FloorsKey = StationFloors.CacheKey(state.Floors),
                 SectionClipping = sectionClipping,
                 OtherLevelMeshLod = StationVisibilityRules.OtherLevelMeshLod,
             };
@@ -1336,6 +1371,7 @@ namespace Metro.View {
                 Dense == other.Dense &&
                 LevelBase == other.LevelBase &&
                 StoreyHeight == other.StoreyHeight &&
+                string.Equals(FloorsKey, other.FloorsKey, StringComparison.Ordinal) &&
                 SectionClipping == other.SectionClipping &&
                 OtherLevelMeshLod == other.OtherLevelMeshLod;
         }
@@ -1699,11 +1735,19 @@ namespace Metro.View {
                 AddAffectedLevel(nextLevel);
             } else if (State.Dense) {
                 int step = State.StoreyHeight > 0 ? State.StoreyHeight : StationLevelGrid.LadderStep;
+                var floors = State.Floors;
+                bool hasFloors = floors != null && floors.Count > 0;
+                int prevIdx = hasFloors ? StationFloors.BandIndex(previousActiveLevel, floors) : 0;
+                int nextIdx = hasFloors ? StationFloors.BandIndex(nextLevel, floors) : 0;
                 foreach (var level in singleLevelTargets.Keys) {
-                    bool nearPrev = Math.Abs(level - previousActiveLevel) <= step &&
-                        (level <= previousActiveLevel || !prevHideAbove);
-                    bool nearNext = Math.Abs(level - nextLevel) <= step &&
-                        (level <= nextLevel || !slice.HideAbove);
+                    bool withinPrev = hasFloors
+                        ? Math.Abs(StationFloors.BandIndex(level, floors) - prevIdx) <= 1
+                        : Math.Abs(level - previousActiveLevel) <= step;
+                    bool withinNext = hasFloors
+                        ? Math.Abs(StationFloors.BandIndex(level, floors) - nextIdx) <= 1
+                        : Math.Abs(level - nextLevel) <= step;
+                    bool nearPrev = withinPrev && (level <= previousActiveLevel || !prevHideAbove);
+                    bool nearNext = withinNext && (level <= nextLevel || !slice.HideAbove);
                     if (nearPrev || nearNext) affectedLevelsScratch.Add(level);
                 }
             } else {
@@ -1864,6 +1908,7 @@ namespace Metro.View {
                 var grid = new StationLevelGrid {
                     LevelBase = StationLevelGrid.NormalizeBase(State.LevelBase),
                     StoreyHeight = State.StoreyHeight > 0 ? State.StoreyHeight : StationLevelGrid.LadderStep,
+                    Floors = State.Floors,
                 };
                 int shadowZ = target.LevelZs != null && target.LevelZs.Count > 0
                     ? target.LevelZs[0]
@@ -1880,7 +1925,7 @@ namespace Metro.View {
                 if (role == StationPartRole.Roof) slice.AutoCeiling = false;
                 slice.Unsupported = target.Floating ||
                     StationVisibilityRules.UnsupportedAbove(State.ActiveLevel, target.GroundBand);
-                if (!StationVisibilityRules.BoundedLevelVisible(side, target.LevelZs, State.ActiveLevel, slice, State.Dense, State.StoreyHeight)) {
+                if (!StationVisibilityRules.BoundedLevelVisible(side, target.LevelZs, State.ActiveLevel, slice, State.Dense, State.StoreyHeight, State.Floors)) {
                     return StationDrawMode.Hidden;
                 }
             }

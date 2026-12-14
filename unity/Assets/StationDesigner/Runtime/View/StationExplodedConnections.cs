@@ -50,7 +50,8 @@ namespace Metro.View {
         public static StationExplodedConnection[] Build(
             IReadOnlyList<StationModuleRecord> retainedModules,
             IReadOnlyList<int> levels,
-            int storeyHeight = DefaultStoreyHeight) {
+            int storeyHeight = DefaultStoreyHeight,
+            IReadOnlyList<StationFloorDef> floors = null) {
             if (retainedModules == null || retainedModules.Count == 0 || levels == null || levels.Count < 2) {
                 return Array.Empty<StationExplodedConnection>();
             }
@@ -72,7 +73,15 @@ namespace Metro.View {
 
                 for (int upper = 0; upper < levels.Count; upper++) {
                     int z = levels[upper];
-                    if (!levelIndex.TryGetValue(z - step, out int lower)) continue;
+                    int lower;
+                    if (floors != null && floors.Count > 0) {
+                        lower = upper > 0 && levels[upper - 1] + StationFloors.BandHeight(levels[upper - 1], floors, 0, step) == z
+                            ? upper - 1
+                            : -1;
+                        if (lower < 0) continue;
+                    } else if (!levelIndex.TryGetValue(z - step, out lower)) {
+                        continue;
+                    }
                     if (z <= lo || z > hi) continue;
 
                     if (isLift) {

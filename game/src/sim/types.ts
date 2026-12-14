@@ -655,7 +655,7 @@ export type Module =
   | (ModuleBase & { type: 'exit'; cfg: ExitCfg })
   | (ModuleBase & { type: 'gate'; cfg: { dir: GateMode; door?: GateDoor; variant?: 'old' | 'new' } })
   | (ModuleBase & { type: 'psd-end'; cfg: { psd: 'half' | 'full'; variant?: 'cover'; width?: number; depth?: number; offset?: [number, number]; corner?: string; support?: string; side?: 'left' | 'right' } })
-  | (ModuleBase & { type: 'fence'; cfg: { variant?: 'glass' | 'gate' | 'iron' | 'steel-blue' | 'bridge-railing' | 'sound-barrier-half' | 'sound-barrier' } })
+  | (ModuleBase & { type: 'fence'; cfg: { variant?: 'glass' | 'gate' | 'iron' | 'steel-blue' | 'road-hoop' | 'street-picket' | 'bridge-railing' | 'sound-barrier-half' | 'sound-barrier' } })
   | (ModuleBase & { type: 'escalator'; from: Vec3i; to: Vec3i; cfg: { incline?: 30 | 35; dir: 'up' | 'down'; width?: 1 | 2 | 3; style?: BalustradeStyle } })
   | (ModuleBase & {
       /**
@@ -1037,6 +1037,8 @@ export interface StationData {
   seed: number
   /** The storey grid's offset within a storey: 0 up to `storeyHeight - 1`. */
   levelBase?: number
+  /** Custom floor height definitions (ascending by elevation z in metres). */
+  floors?: import('./floors.ts').FloorDef[]
   /** Default opening depth level (metres) recorded on baked demo stations. */
   activeLevel?: number
   cells: Cell[]

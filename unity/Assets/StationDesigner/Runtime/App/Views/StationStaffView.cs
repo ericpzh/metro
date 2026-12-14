@@ -382,7 +382,7 @@ namespace Metro.App.Views {
             bool hideGround = vis != null && vis.State.HideGround;
             bool sectionClip = vis != null && vis.SectionClipping;
             var grid = vis != null ? vis.State.Grid : (world != null
-                ? StationLevelGrid.FromDocument(world.Document?.LevelBase ?? 0, world.Document?.StoreyHeight ?? 5)
+                ? StationLevelGrid.FromDocument(world.Document)
                 : default);
             float scale = (float)PassengerAppearance.VisualScale;
             double binServiceSeconds = StaffRoleNames.ClipDuration(StaffTask.Bin);

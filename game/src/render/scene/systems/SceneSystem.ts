@@ -18,7 +18,8 @@ import type { MaterialSet } from '../../materials.ts'
 import type { AdArt } from '../../adArt.ts'
 import type { LineMapArt } from '../../lineMapArt.ts'
 import type { ModelMaterials } from '../../models.ts'
-import { STOREY_HEIGHT, storeyBand } from '../../../sim/constants.ts'
+import { STOREY_HEIGHT } from '../../../sim/constants.ts'
+import { floorBand, floorBandOrGround, type FloorDef } from '../../../sim/floors.ts'
 import { ROOF_THICKNESS, CANOPY_ROOF_DROP, TRUSS_ROOF_BASE, trussRoofTop } from '../../../sim/structures.ts'
 import type { SlopeCut } from '../../../sim/openings.ts'
 import { stairLevels } from '../../../sim/stairs.ts'
@@ -146,6 +147,7 @@ export interface SceneContext {
   activeZ: number
   levelBase: number
   storeyHeight: number
+  floors?: readonly FloorDef[]
   ghost: boolean
   /** 隐藏天花板: drop the ceiling of the storey above the active one. */
   autoCeiling: boolean
@@ -239,6 +241,7 @@ export class SceneContextData implements SceneContext {
   activeZ = 0
   levelBase = 0
   storeyHeight = STOREY_HEIGHT
+  floors?: readonly FloorDef[]
   ghost = true
   autoCeiling = false
   hideWalls = false
@@ -301,13 +304,23 @@ export abstract class SceneSystem {
  * active storey would ever draw it. A run keeps both of its ends, and its landings
  * come out of `stairLevels` already on the grid.
  */
-export function moduleLevels(mod: Module, base = 0, height = STOREY_HEIGHT): number[] {
+export function moduleLevels(
+  mod: Module,
+  base = 0,
+  height = STOREY_HEIGHT,
+  floors?: readonly FloorDef[],
+): number[] {
+  const band = (z: number): number => floorBand(z, floors, base, height)
+  const bandOrGround = (z: number): number => floorBandOrGround(z, floors, base, height)
   // Wall artwork and stacked floor-standing 玻璃幕墙 can have an anchor below their
   // visible panel. Slice by the vertical envelope midpoint so both low-mounted wall
-  // signs and upper stacked curtain walls live on the storey their glazing occupies.
+  // boards and upper stacked curtain walls live on the storey their glazing occupies.
   if (mod.type === 'glass' || (isWallMounted(mod) && ['sign', 'billboard', 'calligraphy', 'linemap', 'mirror', 'monitor'].includes(mod.type))) {
     const box = moduleEnvelope(mod)
-    if (box) return [storeyBand((box.z0 + box.z1) / 2, base, height)]
+    if (box) {
+      const mid = (box.z0 + box.z1) / 2
+      return [mod.z < 0 ? band(mid) : bandOrGround(mid)]
+    }
   }
   switch (mod.type) {
     case 'roof': {
@@ -317,27 +330,46 @@ export function moduleLevels(mod: Module, base = 0, height = STOREY_HEIGHT): num
       const highZ = !mod.cfg.variant && mod.cfg.plateSnap
         ? mod.z + (mod.cfg.plateSnap === 'lower' ? 0.25 : 1)
         : mod.z + 1 + (mod.cfg.variant ? trussRoofTop(mod.d) - (mod.cfg.variant === 'canopy' ? CANOPY_ROOF_DROP : 0) : TRUSS_ROOF_BASE + ROOF_THICKNESS)
-      const lower = storeyBand(lowZ, base, height)
-      const upper = storeyBand(highZ - 1e-4, base, height)
+      const lower = mod.z < 0 ? band(lowZ) : bandOrGround(lowZ)
+      const upper = mod.z < 0 ? band(highZ - 1e-4) : bandOrGround(highZ - 1e-4)
       return lower === upper ? [lower] : [lower, upper]
     }
     case 'pillar': {
       const levels: number[] = []
-      for (let z = mod.z; z < mod.z + mod.cfg.height; z += height) levels.push(storeyBand(z, base, height))
-      return levels
+      const seen = new Set<number>()
+      const endZ = mod.z + mod.cfg.height
+      const mapZ = mod.z < 0 ? band : bandOrGround
+      for (let z = mod.z; z < endZ; z += 1) {
+        const b = mapZ(z)
+        if (!seen.has(b)) {
+          seen.add(b)
+          levels.push(b)
+        }
+      }
+      return levels.length > 0 ? levels : [mapZ(mod.z)]
     }
     case 'escalator':
     case 'walkway':
     case 'lift': {
       // A level 自动步道 sits on one storey: collapse the pair rather than repeat it.
-      const lower = storeyBand(mod.from.z, base, height)
-      const upper = storeyBand(mod.to.z, base, height)
+      const lower = bandOrGround(mod.from.z)
+      const upper = bandOrGround(mod.to.z)
       return lower === upper ? [lower] : [lower, upper]
     }
-    case 'stair':
-      return stairLevels(mod).map((z) => storeyBand(z, base, height))
+    case 'stair': {
+      const seen = new Set<number>()
+      const levels: number[] = []
+      for (const z of stairLevels(mod)) {
+        const b = bandOrGround(z)
+        if (!seen.has(b)) {
+          seen.add(b)
+          levels.push(b)
+        }
+      }
+      return levels.length > 0 ? levels : [bandOrGround(mod.z)]
+    }
     default:
-      return [storeyBand(mod.z, base, height)]
+      return [bandOrGround(mod.z)]
   }
 }
 

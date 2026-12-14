@@ -306,7 +306,7 @@ namespace Metro.App.Views {
             presentationLayer = layerOverride ?? ResolvePresentationLayer();
 
             plan = StationExplodedLayoutPlan.Build(document);
-            connections = StationExplodedConnections.Build(plan.RetainedSourceModules, plan.Levels, plan.StoreyHeight);
+            connections = StationExplodedConnections.Build(plan.RetainedSourceModules, plan.Levels, plan.StoreyHeight, plan.Floors);
 
             int count = plan.Levels.Length;
             trays = new StationExplodedTrayInstance[count];
@@ -877,11 +877,10 @@ namespace Metro.App.Views {
             }
             if (!hasWorldBounds) return;
 
-            int storeyHeight = plan.StoreyHeight;
             for (int t = 0; t < trays.Length; t++) {
                 var tray = trays[t];
                 float lowY = tray.Level;
-                float highY = tray.Level + storeyHeight;
+                float highY = tray.Level + plan.BandHeight(tray.Level);
                 if (overallWorldBounds.max.y <= lowY + 1e-5f || overallWorldBounds.min.y >= highY - 1e-5f) continue;
 
                 int trayTriangles = 0;
@@ -917,9 +916,10 @@ namespace Metro.App.Views {
 
                 if (trayTriangles > 0 || (sourceVertical?.Steps != null && sourceVertical.Steps.Count > 0)) {
                     if (!hasSliceBounds) {
+                        float bandH = highY - lowY;
                         sliceDocBounds = new Bounds(
-                            new Vector3(module.X + 0.5f, module.Y + 0.5f, lowY + storeyHeight * 0.5f),
-                            new Vector3(1f, 1f, storeyHeight));
+                            new Vector3(module.X + 0.5f, module.Y + 0.5f, lowY + bandH * 0.5f),
+                            new Vector3(1f, 1f, bandH));
                     }
                     sliceRecords.Add(new StationExplodedSliceRecord(
                         module.Id,
@@ -2014,7 +2014,7 @@ namespace Metro.App.Views {
                     var track = tracks[t];
                     int ownerLevel = plan.ModuleOwnerById.TryGetValue(track.Id, out int mappedOwner)
                         ? mappedOwner
-                        : StationExplodedLayoutPlan.StoreyBand(track.ExactZ, plan.LevelBase, plan.StoreyHeight);
+                        : StationExplodedLayoutPlan.StoreyBand(track.ExactZ, plan.LevelBase, plan.StoreyHeight, plan.Floors);
                     int trayIdx = plan.IndexOfLevel(ownerLevel);
                     if (trayIdx < 0) continue;
                     if (!TrainConsistGeometry.TryBerth(document, line, track, scale, out var berth, out _)) continue;
@@ -2313,7 +2313,7 @@ namespace Metro.App.Views {
             if (frames == null) return;
             for (int i = 0; i < frames.Length; i++) {
                 var f = frames[i];
-                int ownerBand = StationExplodedLayoutPlan.StoreyBand(f.Z, plan.LevelBase, plan.StoreyHeight);
+                int ownerBand = StationExplodedLayoutPlan.StoreyBand(f.Z, plan.LevelBase, plan.StoreyHeight, plan.Floors);
                 int ownerIdx = plan.IndexOfLevel(ownerBand);
                 target[f.SimId] = new RawPassengerSample {
                     Frame = f,
@@ -2332,7 +2332,7 @@ namespace Metro.App.Views {
 
                 // Owner tray is determined strictly from ORIGINAL pose Z before any manual shift
                 // so overlapping dragged trays never steal riders based on displayed height.
-                int ownerBand = StationExplodedLayoutPlan.StoreyBand(current.Z, plan.LevelBase, plan.StoreyHeight);
+                int ownerBand = StationExplodedLayoutPlan.StoreyBand(current.Z, plan.LevelBase, plan.StoreyHeight, plan.Floors);
                 int ownerIdx = plan.IndexOfLevel(ownerBand);
                 if (ownerIdx < 0 || !floorVisible[ownerIdx]) continue;
 

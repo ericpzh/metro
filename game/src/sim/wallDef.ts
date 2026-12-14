@@ -15,8 +15,15 @@ import type { Cell } from './types.ts'
  * Round tunnel casings are module geometry and are tagged `wall` where they are
  * built (`TunnelModel.buildRoundTunnel`).
  */
-export function isFullStoreyColumn(solid: ReadonlySet<number>, x: number, y: number, bandZ: number): boolean {
-  for (let dz = 1; dz < STOREY_HEIGHT; dz++) if (!solid.has(packKey(x, y, bandZ + dz))) return false
+export function isFullStoreyColumn(
+  solid: ReadonlySet<number>,
+  x: number,
+  y: number,
+  bandZ: number,
+  bandHeight = STOREY_HEIGHT,
+): boolean {
+  const h = bandHeight > 0 ? bandHeight : STOREY_HEIGHT
+  for (let dz = 1; dz < h; dz++) if (!solid.has(packKey(x, y, bandZ + dz))) return false
   return true
 }
 

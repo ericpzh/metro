@@ -2211,6 +2211,42 @@ export const messages = {
     "zh": "基准",
     "en": "Origin"
   },
+  "floors_label": {
+    "zh": "楼层",
+    "en": "Floors"
+  },
+  "floor_heights": {
+    "zh": "楼层高度",
+    "en": "Floor heights"
+  },
+  "floor_add_above": {
+    "zh": "+ 上层",
+    "en": "+ Above"
+  },
+  "floor_add_below": {
+    "zh": "+ 下层",
+    "en": "+ Below"
+  },
+  "floor_reset": {
+    "zh": "重置",
+    "en": "Reset"
+  },
+  "floor_delete": {
+    "zh": "删除楼层",
+    "en": "Remove floor"
+  },
+  "floor_name_placeholder": {
+    "zh": "层名",
+    "en": "Name"
+  },
+  "floor_elevation_m": {
+    "zh": "高度 (m)",
+    "en": "Height (m)"
+  },
+  "floor_apply": {
+    "zh": "应用",
+    "en": "Apply"
+  },
   "simulation_time_value_open_time_and_passenger_settings": {
     "zh": "模拟时间 {0}，开站时刻与客流设置",
     "en": "Simulation time {0}; open time and passenger settings"

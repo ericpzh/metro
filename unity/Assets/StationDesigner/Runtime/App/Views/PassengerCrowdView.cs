@@ -128,6 +128,7 @@ namespace Metro.App.Views {
             new Dictionary<string, (string trainKey, string trackId)>(StringComparer.Ordinal);
         int cachedGridLevelBase = int.MinValue;
         int cachedGridStoreyHeight = int.MinValue;
+        IReadOnlyList<StationFloorDef> cachedGridFloors;
 
         PassengerSupportResolver(
             StationDocument doc,
@@ -352,10 +353,12 @@ namespace Metro.App.Views {
 
         internal void ResolveStatic(int fx, int fy, int supportZ, int rawCellZ, in StationLevelGrid grid,
             out int band, out bool gradeOwned) {
-            if (cachedGridLevelBase != grid.LevelBase || cachedGridStoreyHeight != grid.StoreyHeight) {
+            if (cachedGridLevelBase != grid.LevelBase || cachedGridStoreyHeight != grid.StoreyHeight ||
+                !StationFloors.SequenceEqual(cachedGridFloors, grid.Floors)) {
                 staticSupportCache.Clear();
                 cachedGridLevelBase = grid.LevelBase;
                 cachedGridStoreyHeight = grid.StoreyHeight;
+                cachedGridFloors = grid.Floors;
             }
             var cacheKey = new SupportCellKey(fx, fy, supportZ, rawCellZ);
             if (staticSupportCache.TryGetValue(cacheKey, out var cached)) {
@@ -466,6 +469,7 @@ namespace Metro.App.Views {
         internal PassengerSupportResolver CachedSupportResolver;
         internal int CachedSupportGridBase = int.MinValue;
         internal int CachedSupportGridHeight = int.MinValue;
+        internal IReadOnlyList<StationFloorDef> CachedSupportGridFloors;
         internal int CachedSupportFx;
         internal int CachedSupportFy;
         internal int CachedSupportZ;
@@ -831,7 +835,7 @@ namespace Metro.App.Views {
             bool hideGround = vis != null && vis.State.HideGround;
             bool sectionClip = vis != null && vis.SectionClipping;
             var grid = vis != null ? vis.State.Grid : (world != null
-                ? StationLevelGrid.FromDocument(world.Document?.LevelBase ?? 0, world.Document?.StoreyHeight ?? 5)
+                ? StationLevelGrid.FromDocument(world.Document)
                 : default);
             var trainRenderer = TrainConsistRenderer.Current;
 
@@ -1237,6 +1241,7 @@ namespace Metro.App.Views {
                         if (ReferenceEquals(actor.CachedSupportResolver, supportResolver) &&
                             actor.CachedSupportGridBase == grid.LevelBase &&
                             actor.CachedSupportGridHeight == grid.StoreyHeight &&
+                            ReferenceEquals(actor.CachedSupportGridFloors, grid.Floors) &&
                             actor.CachedSupportFx == fx &&
                             actor.CachedSupportFy == fy &&
                             actor.CachedSupportZ == supportZ &&
@@ -1250,6 +1255,7 @@ namespace Metro.App.Views {
                             actor.CachedSupportResolver = supportResolver;
                             actor.CachedSupportGridBase = grid.LevelBase;
                             actor.CachedSupportGridHeight = grid.StoreyHeight;
+                            actor.CachedSupportGridFloors = grid.Floors;
                             actor.CachedSupportFx = fx;
                             actor.CachedSupportFy = fy;
                             actor.CachedSupportZ = supportZ;

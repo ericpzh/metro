@@ -16,6 +16,7 @@ import { STOREY_HEIGHT, type PeakWindows, type TimeSpan } from '../sim/constants
 import type { DayDemand } from '../sim/demand.ts'
 import type { SimCalendar } from '../sim/clock.ts'
 import type { Cell, LineDef, Module, StationData } from '../sim/types.ts'
+import type { FloorDef } from '../sim/floors.ts'
 
 export const SAVE_FORMAT = 'metro-save' as const
 export const SAVE_VERSION = 1
@@ -35,6 +36,8 @@ export interface SaveFileV1 {
   /** Base of the five-metre editing grid. */
   levelBase?: number
   storeyHeight?: number
+  /** Custom floor height definitions (ascending by elevation z in metres). */
+  floors?: FloorDef[]
   /** Depth level (metres) open when the station was saved. */
   activeLevel?: number
   /**
@@ -87,6 +90,7 @@ export function serialize(state: StationState, now: Date = new Date(), activeLev
     seed: state.seed,
     levelBase: state.levelBase,
     storeyHeight: STOREY_HEIGHT,
+    floors: state.floors,
     ...(savedLevel !== undefined ? { activeLevel: savedLevel } : {}),
     service: state.service,
     peaks: state.peaks,
@@ -125,6 +129,7 @@ export function parse(text: string): ParseResult {
     seed: typeof d.seed === 'number' ? d.seed : 1234567,
     levelBase: d.levelBase,
     storeyHeight: STOREY_HEIGHT,
+    ...(Array.isArray(d.floors) ? { floors: d.floors as FloorDef[] } : {}),
     cells: d.static.cells,
     modules: d.static.modules ?? [],
     lines: d.static.lines ?? [],

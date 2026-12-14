@@ -33,6 +33,8 @@ export interface Reply {
   payload?: Record<string, unknown> | null
 }
 
+import type { FloorDef } from '../sim/floors.ts'
+
 export interface RejectRecord {
   id: string
   type: string
@@ -51,6 +53,7 @@ export interface StationCommitDelta {
   city?: string
   levelBase?: number
   storeyHeight?: number
+  floors?: FloorDef[]
   removedCells: [number, number, number][]
   changedCells: Record<string, unknown>[]
   /** Exact host JSON text for each changed cell record, preserving large integers & `__proto__` (plan 41 §1). */
@@ -530,6 +533,22 @@ function parseCommitDelta(raw: unknown): StationCommitDelta | null {
     lines = r.lines as Record<string, unknown>[]
   }
 
+  let floors: FloorDef[] | undefined
+  if (Array.isArray(r.floors)) {
+    const parsedFloors: FloorDef[] = []
+    for (const item of r.floors) {
+      if (!item || typeof item !== 'object') continue
+      const rec = item as { label?: unknown; z?: unknown }
+      if (typeof rec.z === 'number' && Number.isFinite(rec.z)) {
+        parsedFloors.push({
+          label: typeof rec.label === 'string' ? rec.label : '',
+          z: Math.round(rec.z),
+        })
+      }
+    }
+    if (parsedFloors.length > 0) floors = parsedFloors
+  }
+
   return {
     schemaVersion: r.schemaVersion,
     baseRevision: r.baseRevision,
@@ -540,6 +559,7 @@ function parseCommitDelta(raw: unknown): StationCommitDelta | null {
     city: typeof r.city === 'string' ? r.city : undefined,
     levelBase: typeof r.levelBase === 'number' && Number.isFinite(r.levelBase) ? r.levelBase : undefined,
     storeyHeight: typeof r.storeyHeight === 'number' && Number.isFinite(r.storeyHeight) ? r.storeyHeight : undefined,
+    floors,
     removedCells: r.removedCells as [number, number, number][],
     changedCells,
     changedCellsJson,

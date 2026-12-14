@@ -79,7 +79,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
       sy: info.clientY,
       downTime: performance.now(),
     }
-    if (mode === 'add') this.showWallGhost(storeyWallRun([anchor], st.station.levelBase, st.station.storeyHeight), shape)
+    if (mode === 'add') this.showWallGhost(storeyWallRun([anchor], st.station.levelBase, st.station.storeyHeight, st.station.floors), shape)
     else scene.setGhost(storeyColumnsAt(st.station, [anchor]), 'remove')
     scene.setCursor(anchor, true)
   }
@@ -104,7 +104,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
         // A wall run is columns × courses, not one cell per pointer step: count
         // the blocks the release would actually lay, so it shares the same
         // budget as a 方块 patch with generated walls.
-        const courses = storeyWallRun([d.anchor], st.station.levelBase, st.station.storeyHeight).length
+        const courses = storeyWallRun([d.anchor], st.station.levelBase, st.station.storeyHeight, st.station.floors).length
         const over = this.multiPlace.check(columns * courses)
         scene.setCursor(cursor, !over)
         if (over) {
@@ -118,7 +118,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
             const sceneNow = this.ctx.scene()
             if (!sceneNow) return
             const line = dragging ? straightLineCells(d.anchor, target, d.z) : [d.anchor]
-            this.multiPlace.refuse(sceneNow, storeyWallRun(line, latest.station.levelBase, latest.station.storeyHeight), cursor)
+            this.multiPlace.refuse(sceneNow, storeyWallRun(line, latest.station.levelBase, latest.station.storeyHeight, latest.station.floors), cursor)
           })
           return
         }
@@ -131,14 +131,14 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
           const line = straightLineCells(d.anchor, target, d.z)
           const sceneNow = this.ctx.scene()
           if (!sceneNow) return
-          this.showWallGhost(storeyWallRun(line, useStore.getState().station.levelBase, useStore.getState().station.storeyHeight), d.shape ?? null)
+          this.showWallGhost(storeyWallRun(line, useStore.getState().station.levelBase, useStore.getState().station.storeyHeight, useStore.getState().station.floors), d.shape ?? null)
           sceneNow.setCursor(line[line.length - 1], true)
         })
         return
       }
       if (d.mode === 'add') this.cancelPreview()
       const line = dragging ? (d.mode === 'remove' ? this.removeLine(d.anchor, target, d.z) : straightLineCells(d.anchor, target, d.z)) : [d.anchor]
-      if (d.mode === 'add') this.showWallGhost(storeyWallRun(line, st.station.levelBase, st.station.storeyHeight), d.shape ?? null)
+      if (d.mode === 'add') this.showWallGhost(storeyWallRun(line, st.station.levelBase, st.station.storeyHeight, st.station.floors), d.shape ?? null)
       else scene.setGhost(storeyColumnsAt(st.station, line), 'remove')
       scene.setCursor(dragging ? line[line.length - 1] : d.anchor, true)
       return
@@ -153,7 +153,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     const st = useStore.getState()
     if (!scene || !hit?.point || st.tool !== 'wall' || this.ctx.drag.current?.active) return
     const c = wallSnapAt({ ...hit, point: [hit.point[0], hit.point[1]] }, st.station.cells, st.wallSnapCycle).base
-    this.showWallGhost(storeyWallRun([c], st.station.levelBase, st.station.storeyHeight), cutShapeFor([c], [], st))
+    this.showWallGhost(storeyWallRun([c], st.station.levelBase, st.station.storeyHeight, st.station.floors), cutShapeFor([c], [], st))
     scene.setCursor(c, true)
   }
 
@@ -174,7 +174,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     // Refuse the whole run before allocating it. Count the remaining courses in
     // the anchor story, so the same 10,000-cell budget that covers a 方块
     // patch with generated walls covers this one too.
-    const courses = d.single === true ? 1 : storeyWallRun([d.anchor], st.station.levelBase, st.station.storeyHeight).length
+    const courses = d.single === true ? 1 : storeyWallRun([d.anchor], st.station.levelBase, st.station.storeyHeight, st.station.floors).length
     const columns = d.single === true || !rect ? 1 : dragCellCount(d.anchor, target, true)
     if (d.mode === 'add' && columns * courses > this.multiPlace.limit) {
       this.multiPlace.setNotice(true)
@@ -205,7 +205,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
       // Name the conflict the red boxes showed — the piece, the corridor, the
       // rail bed — from the same preview the ghost drew.
       if (blocked > 0) {
-        const courses = d.single === true ? [d.anchor] : storeyWallRun(line, st.station.levelBase, st.station.storeyHeight)
+        const courses = d.single === true ? [d.anchor] : storeyWallRun(line, st.station.levelBase, st.station.storeyHeight, st.station.floors)
         const check = shape ? checkCutCells(st.station, courses, shape) : checkBlockCells(st.station, courses)
         st.setNotice(previewNotice(st.station, check))
       }

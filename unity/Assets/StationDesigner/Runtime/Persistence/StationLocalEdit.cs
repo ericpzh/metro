@@ -243,7 +243,7 @@ namespace Metro.Persistence {
         public static StationReadResult TryApplyMetadata(StationReadResult committed,
             string nextName, string nextNameEn, string nextCity,
             IReadOnlyList<StationLineRecord> nextLines, string sourceId, out string code,
-            int? nextLevelBase = null) {
+            int? nextLevelBase = null, IReadOnlyList<StationFloorDef> nextFloors = null) {
             using var editSample = StationEditTrace.Measure("StationEdit.TryApplyMetadata");
             code = null;
             if (committed?.Document == null || committed.Index == null) { code = "no-document"; return null; }
@@ -254,6 +254,9 @@ namespace Metro.Persistence {
             string nameEn = nextNameEn ?? previous.NameEn;
             string city = string.IsNullOrEmpty(nextCity) ? previous.City : nextCity;
             int levelBase = nextLevelBase ?? previous.LevelBase;
+            var floors = nextFloors != null && nextFloors.Count > 0
+                ? StationFloors.Normalize(nextFloors, levelBase, null, previous.StoreyHeight)
+                : previous.Floors;
             var lines = nextLines ?? previous.Lines;
 
             rootHeader["name"] = name;
@@ -261,6 +264,9 @@ namespace Metro.Persistence {
             rootHeader["city"] = city;
             rootHeader.Remove("cityStyle");
             rootHeader["levelBase"] = levelBase;
+            if (nextFloors != null && nextFloors.Count > 0) {
+                rootHeader["floors"] = StationSaveCandidate.FloorsToJson(floors);
+            }
 
             var rawRootJson = StationDocumentReader.CanonicalRootJson(rootHeader);
             var document = new StationDocument(
@@ -272,7 +278,7 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson, savedLevel: previous.SavedLevel);
+                rawRootJson, savedLevel: previous.SavedLevel, floors: floors);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             var index = committed.Index.RebindDocument(document);
@@ -498,9 +504,10 @@ namespace Metro.Persistence {
             }
 
             int levelBase = previousIndex?.Document?.LevelBase ?? 0;
+            var floors = previousIndex?.Document?.Floors;
             foreach (var pair in working) {
                 if (pair.Value.Json == null) continue;
-                StationCellNormalization.NormalizeCellRecord(pair.Value.Json, LookupNeighbour, levelBase);
+                StationCellNormalization.NormalizeCellRecord(pair.Value.Json, LookupNeighbour, levelBase, floors);
             }
 
             foreach (var pair in working) {
@@ -806,7 +813,7 @@ namespace Metro.Persistence {
                 null,
                 doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                rawRootJson, savedLevel: previous.SavedLevel);
+                rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors);
             StationDocumentReader.RegisterRootHeader(document, rootHeader);
 
             if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out var index, out var rejection)) {
@@ -826,7 +833,7 @@ namespace Metro.Persistence {
                     null,
                     doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                     doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                    rawRootJson, savedLevel: previous.SavedLevel);
+                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors);
                 StationDocumentReader.RegisterRootHeader(document, rootHeader);
                 if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
                     code = rejection?.Code ?? "local-index-failed";
@@ -846,7 +853,7 @@ namespace Metro.Persistence {
                     null,
                     doc => StationDocumentReader.SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                     doc => StationDocumentReader.HashEnvelope(rootHeader, doc.SavedAt, doc),
-                    rawRootJson, savedLevel: previous.SavedLevel);
+                    rawRootJson, savedLevel: previous.SavedLevel, floors: previous.Floors);
                 StationDocumentReader.RegisterRootHeader(document, rootHeader);
                 if (!StationIndex.TryCreateIncremental(committed.Index, document, delta, out index, out rejection)) {
                     code = rejection?.Code ?? "local-index-failed";
@@ -1212,7 +1219,7 @@ namespace Metro.Persistence {
                 name == "savedAt" || name == "static" ||
                 name == "name" || name == "nameEn" ||
                 name == "city" || name == "cityStyle" ||
-                (allowLevelAndStorey && (name == "levelBase" || name == "storeyHeight"));
+                (allowLevelAndStorey && (name == "levelBase" || name == "storeyHeight" || name == "floors"));
             foreach (var prop in a.Properties()) {
                 if (Ignored(prop.Name)) continue;
                 if (!JToken.DeepEquals(prop.Value, b[prop.Name])) return false;

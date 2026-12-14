@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type {Module} from '../sim/types.ts'
 import {STOREY_HEIGHT} from '../sim/constants.ts'
+import {floorHeightAt, type FloorDef} from '../sim/floors.ts'
 import {stairFlights,stairFlightSlides} from '../sim/stairs.ts'
 import {escalatorInclineRun} from '../sim/escalators.ts'
 import {liftSizeOf} from '../sim/lifts.ts'
@@ -22,14 +23,17 @@ export class ExplodedConnections {
   private readonly shifts:readonly THREE.Vector3[]
   private readonly visibility:readonly boolean[]
   constructor(modules:readonly Module[],levels:readonly number[],
-    offsets:ReadonlyMap<number,number>,direction:readonly [number,number],shifts:readonly THREE.Vector3[],visibility:readonly boolean[]=levels.map(()=>true)) {
+    offsets:ReadonlyMap<number,number>,direction:readonly [number,number],shifts:readonly THREE.Vector3[],visibility:readonly boolean[]=levels.map(()=>true),floors?:readonly FloorDef[]) {
     this.levels=levels;this.offsets=offsets;this.direction=direction;this.shifts=shifts
     this.visibility=visibility
     for(const module of modules) {
       if(module.type!=='escalator' && module.type!=='stair' && module.type!=='lift')continue
       const lo=Math.min(module.from.z,module.to.z),hi=Math.max(module.from.z,module.to.z)
       for(let upper=0;upper<levels.length;upper++) {
-        const z=levels[upper],lower=levels.indexOf(z-STOREY_HEIGHT)
+        const z=levels[upper]
+        const lower=floors&&floors.length>0
+          ? (upper>0 && levels[upper-1]+floorHeightAt(levels[upper-1],floors,0,STOREY_HEIGHT)===z ? upper-1 : -1)
+          : levels.indexOf(z-STOREY_HEIGHT)
         if(lower<0 || z<=lo || z>hi)continue
         let point:THREE.Vector3|undefined
         if(module.type==='lift') {

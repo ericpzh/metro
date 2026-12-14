@@ -55,6 +55,7 @@ namespace Metro.Build {
 
         public int LevelBase;
         public int StoreyHeight = 5;
+        public IReadOnlyList<StationFloorDef> Floors;
 
         StationZoneWorld(Dictionary<StationCellKey, StationCellRecord> records) {
             byKey = records;
@@ -73,6 +74,7 @@ namespace Metro.Build {
             var world = new StationZoneWorld(records) {
                 LevelBase = document?.LevelBase ?? 0,
                 StoreyHeight = document?.StoreyHeight ?? 5,
+                Floors = document?.Floors,
             };
             if (document == null) return world;
             foreach (var cell in document.Cells) {
@@ -192,7 +194,7 @@ namespace Metro.Build {
         /// </summary>
         bool IsFloorCell(StationCellRecord cell) {
             if (cell == null || !cell.IsSolid) return false;
-            if (StationZoneLimits.IsCeilingPlate(cell, LevelBase, StoreyHeight)) return false;
+            if (StationZoneLimits.IsCeilingPlate(cell, LevelBase, StoreyHeight, Floors)) return false;
             var shape = ShapeAt(cell.Key);
             if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
                 shape.Kind == StationShapeKind.Cuts ||
@@ -269,14 +271,20 @@ namespace Metro.Build {
         /// and <c>build/model/Zones.ts</c>. Upper-storey floor slabs tagged by a ramp carving below
         /// (<c>z - storeyBand(z) &lt; 3</c>) remain walkable floors.
         /// </summary>
-        public static bool IsOpeningCeilingPlate(int z, int levelBase = 0, int storeyHeight = 5) =>
-            z - StationCellPlanner.StoreyBand(z, levelBase, storeyHeight) >= 3;
+        public static bool IsOpeningCeilingPlate(int z, int levelBase = 0, int storeyHeight = 5,
+            IReadOnlyList<StationFloorDef> floors = null) {
+            int band = StationFloors.Band(z, floors, levelBase, storeyHeight);
+            int bandH = StationFloors.BandHeight(band, floors, levelBase, storeyHeight);
+            int minClear = Math.Min(3, Math.Max(1, bandH - 1));
+            return z - band >= minClear;
+        }
 
         /// <summary>True when a cell is a ceiling plate rather than a walkable floor.</summary>
-        public static bool IsCeilingPlate(StationCellRecord cell, int levelBase = 0, int storeyHeight = 5) {
+        public static bool IsCeilingPlate(StationCellRecord cell, int levelBase = 0, int storeyHeight = 5,
+            IReadOnlyList<StationFloorDef> floors = null) {
             if (cell == null) return false;
             if (cell.HasTag(SuspendedCeilingTag)) return true;
-            return cell.HasTag(OpeningCeilingTag) && IsOpeningCeilingPlate(cell.Z, levelBase, storeyHeight);
+            return cell.HasTag(OpeningCeilingTag) && IsOpeningCeilingPlate(cell.Z, levelBase, storeyHeight, floors);
         }
 
         /// <summary>

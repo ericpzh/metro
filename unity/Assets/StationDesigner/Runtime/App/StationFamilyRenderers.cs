@@ -224,7 +224,7 @@ namespace Metro.App {
             var facts = new ModuleFacts[records.Count];
             for (int i = 0; i < facts.Length; i++) facts[i] = records[i].Facts;
             var roleRoot = context.RoleRoot(Role);
-            var grid = StationLevelGrid.FromDocument(context.Document.LevelBase, context.Document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.Document);
             var connections = StationFenceConnections.For(facts);
             var surfaceLift = StationOutdoorSurfaceLift.ForIndex(context.Index);
             bool canInstance = SystemInfo.supportsInstancing;
@@ -503,7 +503,7 @@ namespace Metro.App {
                 return false;
             }
 
-            var grid = StationLevelGrid.FromDocument(context.NextDocument.LevelBase, context.NextDocument.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.NextDocument);
             var surfaceLift = StationOutdoorSurfaceLift.ForIndex(context.NextIndex);
             var retiredIndividualIds = new HashSet<string>(StringComparer.Ordinal);
             var dirtyChunkSet = new HashSet<OutdoorChunkKey>();

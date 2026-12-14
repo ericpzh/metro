@@ -624,6 +624,7 @@ namespace Metro.App {
             }
             if (document.LevelBase != next.LevelBase ||
                 document.StoreyHeight != next.StoreyHeight ||
+                !StationFloors.SequenceEqual(document.Floors, next.Floors) ||
                 document.Seed != next.Seed) {
                 StationEditTrace.NoteViewFallback("global-station-metadata");
                 return null;

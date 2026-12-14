@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { STOREY_HEIGHT, storeyBand } from '../sim/constants.ts'
+import { STOREY_HEIGHT } from '../sim/constants.ts'
+import { floorBand, floorHeightAt } from '../sim/floors.ts'
 import type { StationData } from '../sim/types.ts'
 
 /** Disposable visual slices. Geometry and animated instance buffers stay owned by
@@ -17,12 +18,13 @@ export class ExplodedRamps {
       if (!source) continue
       source.updateWorldMatrix(true,true)
       const bounds = new THREE.Box3().setFromObject(source)
-      const owner = storeyBand(m.z,data.levelBase??0,STOREY_HEIGHT)
+      const owner = floorBand(m.z, data.floors, data.levelBase ?? 0, STOREY_HEIGHT)
       const sourceOffset = offsets.get(owner)??0
       source.userData.explodedRamp = true
       this.restore.push(()=>{delete source.userData.explodedRamp})
       for (const [level,offset] of offsets) {
-        if (bounds.max.z <= level || bounds.min.z >= level+STOREY_HEIGHT) continue
+        const bandH = floorHeightAt(level, data.floors, data.levelBase ?? 0, STOREY_HEIGHT)
+        if (bounds.max.z <= level || bounds.min.z >= level + bandH) continue
         const root: THREE.Object3D = level === owner ? source : source.clone(true)
         if (root !== source) {
           root.position.x += direction[0]*(offset-sourceOffset)
@@ -33,7 +35,7 @@ export class ExplodedRamps {
           for(let i=0;i<originals.length;i++) this.pairs.push([originals[i],copies[i]])
         }
         const planes = [new THREE.Plane(new THREE.Vector3(0,0,1),-level),
-          new THREE.Plane(new THREE.Vector3(0,0,-1),level+STOREY_HEIGHT)]
+          new THREE.Plane(new THREE.Vector3(0,0,-1),level + bandH)]
         const clones = new Map<THREE.Material,THREE.Material>()
         root.traverse(object=>{
           const mesh = object as THREE.Mesh

@@ -5,6 +5,7 @@ import { blockIndex, type BlockIndex } from '../../sim/blockIndex.ts';
 import { blockReason } from '../validation.ts';
 import { edgeCells, trackCells } from '../../sim/track.ts';
 import { packKey, type Cell, type Module } from '../../sim/types.ts';
+import { floorHeightAt, type FloorDef } from '../../sim/floors.ts';
 import { cellKey, hasTag, NEIGH4, removeCells } from './Cells.ts';
 import type { StationState } from './State.ts';
 import { AUTO_WALL, AUTO_WALL_H } from './Walls.ts';
@@ -58,6 +59,8 @@ export function plannedAutoWalls(
   floorCells: Array<[number, number, number]>,
   modules: readonly Module[] = [],
   height = AUTO_WALL_H,
+  floors?: readonly FloorDef[],
+  levelBase = 0,
 ): Array<[number, number, number]> {
   const patch = new Set(floorCells.map(([x, y, z]) => cellKey(x, y, z)));
   // The platform/tunnel footprint is covered ground even though a rail dug its
@@ -87,7 +90,8 @@ export function plannedAutoWalls(
       }
     }
     if (!edge) continue;
-    for (let dz = 1; dz <= height; dz++) {
+    const wallH = floors && floors.length > 0 ? floorHeightAt(z, floors, levelBase, height) : height;
+    for (let dz = 1; dz <= wallH; dz++) {
       const wk = cellKey(x, y, z + dz);
       if (solid.has(wk)) continue;
       // The same rule set as everything else: the ring never boards up a reserved
@@ -124,8 +128,9 @@ export function syncAutoWalls(state: StationState, editedFloors?: ReadonlySet<nu
   // storeys are not part of that edit. The explicit full sync still repairs all
   // levels; include overlapping floor ranges when deciding shared wall owners.
   const edits = editedFloors ? [...editedFloors] : null;
-  const editsWall = (z: number) => !edits || edits.some((floor) => z > floor && z <= floor + state.storeyHeight);
-  const readsFloor = (z: number) => !edits || edits.some((floor) => z < floor + state.storeyHeight && floor < z + state.storeyHeight);
+  const floorH = (z: number) => floorHeightAt(z, state.floors, state.levelBase, state.storeyHeight);
+  const editsWall = (z: number) => !edits || edits.some((floor) => z > floor && z <= floor + floorH(floor));
+  const readsFloor = (z: number) => !edits || edits.some((floor) => z < floor + floorH(floor) && floor < z + floorH(z));
   // Group the tracked floor by level: walls only answer a same-level edge.
   const byLevel = new Map<number, Array<[number, number]>>();
   let hasExistingAutoWall = false;
@@ -249,7 +254,8 @@ export function syncAutoWalls(state: StationState, editedFloors?: ReadonlySet<nu
           }
         }
         if (!edge) continue;
-        for (let dz = 1; dz <= state.storeyHeight; dz++) {
+        const wallH = floorH(z);
+        for (let dz = 1; dz <= wallH; dz++) {
           // Never board up a reserved opening, and never rise through a piece of
           // equipment: the ghost (`plannedAutoWalls`) leaves the same cells
           // unwalled, and both ask the one rule set.

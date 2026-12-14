@@ -255,7 +255,7 @@ test('front-wall presentation data reaches the layout without applying editor wa
   assert.match(viewer,/enableExplodedLayout\(snapshot.levels,snapshot.source,snapshot.offsets,snapshot.direction,snapshot.frontWalls\)/)
   assert.match(viewer,/floor:true,walls:true/)
   assert.doesNotMatch(viewer,/setHideWalls\(/)
-  assert.match(scene,/generate\(sources,\[\.\.\.sources,this.modules.batches.root\],this.ctx.stationData\?\.levelBase\?\?0,frontWalls\)/)
+  assert.match(scene,/generate\(sources,\[\.\.\.sources,this.modules.batches.root\],this.ctx.stationData\?\.levelBase\?\?0,frontWalls,false,this.ctx\.stationData\?\.floors\)/)
 })
 
 

@@ -8,6 +8,7 @@ import {
   type MonitorAssignment,
   type MonitorModule,
 } from '../../../sim/monitors.ts'
+import type { FloorDef } from '../../../sim/floors.ts'
 
 export type CctvWorkerRequest =
   | {
@@ -15,6 +16,7 @@ export type CctvWorkerRequest =
       jobId: number
       levelBase: number
       storeyHeight: number
+      floors?: readonly FloorDef[]
       cctvs: CctvModule[]
       monitors: MonitorModule[]
       /** Solid cell keys for the 3-cell forward sightlines of the CCTVs (empty if none). */
@@ -193,6 +195,7 @@ if (workerGlobal && typeof workerGlobal.postMessage === 'function') {
         monitors: req.monitors,
         levelBase: req.levelBase,
         storeyHeight: req.storeyHeight,
+        floors: req.floors,
         solidKeys: solidSet,
         ceilingLocals: ceilingMap,
       })

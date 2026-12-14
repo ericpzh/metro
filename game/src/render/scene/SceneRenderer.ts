@@ -87,7 +87,7 @@ export class SceneRenderer {
         this.level.applyGroupLevel(root, 'module')
         this.modules.applySourceDetail(root)
       }
-      layout.generate(added, [], this.ctx.levelBase, undefined, true)
+      layout.generate(added, [], this.ctx.levelBase, undefined, true, this.ctx.floors)
       if (done) {
         this.explodedModuleStages = null
         layout.flushPendingStep(6)
@@ -128,8 +128,8 @@ export class SceneRenderer {
     if (this.standalonePresentation && levels.length && !this.explodedLayout) {
       const sources: THREE.Object3D[] = [...this.chunks.levelGroups.values(), this.modules.moduleMeshes]
       if(this.explodedRamps)sources.push(this.explodedRamps.group)
-      this.explodedLayout = new ExplodedLayout(levels)
-      this.explodedLayout.generate(sources,[...sources,this.modules.batches.root],this.ctx.stationData?.levelBase??0,frontWalls)
+      this.explodedLayout = new ExplodedLayout(levels, this.ctx.stationData?.floors)
+      this.explodedLayout.generate(sources,[...sources,this.modules.batches.root],this.ctx.stationData?.levelBase??0,frontWalls,false,this.ctx.stationData?.floors)
       const visible=new Set(this.ctx.stationData?.modules.map(m=>m.id))
       const modules=source.modules.filter(m=>visible.has(m.id)||(m.type==='lift'&&[...visible].some(id=>id.startsWith(`${m.id}:exploded:`))))
       this.explodedLayout.setConnections(modules,offsets,direction)
@@ -563,6 +563,7 @@ export class SceneRenderer {
     const previousData = this.ctx.stationData
     this.ctx.levelBase = data.levelBase ?? 0
     this.ctx.storeyHeight = data.storeyHeight ?? STOREY_HEIGHT
+    this.ctx.floors = data.floors
     // A sign-board preview changes no cell and no other module, so the chunks
     // this meshes are identical: only that sign's own model and plates are
     // rebuilt, and the chunk remesh plus the station-wide plate repaints are

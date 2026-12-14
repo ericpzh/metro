@@ -94,7 +94,7 @@ namespace Metro.App {
                  !visState.HideRoof && !visState.HideGround);
             bool canSameStoreyInPlace = visState == null ||
                 (!visState.Cutaway && !visState.HideWalls && !visState.AutoCeiling && !visState.HideRoof);
-            int activeBand = visState != null ? visState.ActiveLevel : 0;
+            int activeBand = visState != null ? visState.Grid.Band(visState.ActiveLevel) : 0;
 
             inPlaceDirty.Clear();
             fullOpaqueDirty.Clear();

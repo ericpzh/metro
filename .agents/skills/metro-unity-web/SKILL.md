@@ -116,9 +116,12 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   resync, and a versioned `delta` (`schemaVersion: 1`) on sequential local edits and
   undo/redo carrying verbatim host raw JSON (`changedCellsJson`, `changedModulesJson`,
   `linesJson`) and target indices (`changedCellIndices`, `changedModuleIndices`, omitting
-  duplicate parsed record bodies). `stationBridge` parses records for `stationDelta.ts`
-  (`applyStationDelta`) while preserving raw strings/indices for lossless `webglAutosave.ts`
-  folding and final-sequence position validation. Any `baseRevision` gap or invalid delta
+  duplicate parsed record bodies), plus optional `floors` / `levelBase` metadata on
+  `edit.floors` (`stationHostCommit().commitFloors` → `StationHostEdits.TryPlanFloors`)
+  and `edit.levelBase` structural commits. `stationBridge` parses records for `stationDelta.ts`
+  (`applyStationDelta`) while preserving raw strings/indices and `floors` for lossless
+  `webglAutosave.ts` folding and final-sequence position validation. Any `baseRevision` gap
+  or invalid delta
   triggers an automatic `station.resync`; file export calls
   `stationBridge.readCommittedDocument({ fresh: true })` (`station.save { includeDocument: true }`
   so Unity stamps the live `activeLevel` even when the user switched floors without editing).

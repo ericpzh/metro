@@ -148,7 +148,7 @@ namespace Metro.Persistence {
             }
         }
 
-        internal static void NormalizeArrayInPlace(JArray cells, int levelBase = 0) {
+        internal static void NormalizeArrayInPlace(JArray cells, int levelBase = 0, IReadOnlyList<Metro.Build.StationFloorDef> floors = null) {
             var solids=new Dictionary<(double,double,double),Shape>(cells.Count);
             foreach(var value in cells) {
                 if(!(value is JObject c))throw new FormatException("Invalid cell");
@@ -156,7 +156,7 @@ namespace Metro.Persistence {
             }
             foreach(JObject c in cells) {
                 var (x,y,z)=Coordinates(c);
-                if(Tagged(c,"suspended-ceiling")||(Tagged(c,"opening-ceiling")&&Metro.Build.StationZoneLimits.IsOpeningCeilingPlate((int)z,levelBase))){c.Remove("zone");c.Remove("room");}
+                if(Tagged(c,"suspended-ceiling")||(Tagged(c,"opening-ceiling")&&Metro.Build.StationZoneLimits.IsOpeningCeilingPlate((int)z,levelBase,5,floors))){c.Remove("zone");c.Remove("room");}
                 if((string)c["fill"]!="solid" || c["finish"]==null || c["finish"].Type==JTokenType.Null || Tagged(c,"suspended-ceiling"))continue;
                 if(!(c["finish"] is JObject finish))throw new FormatException("Invalid cell finish");
                 var shape=ShapeOf(c);bool changed=false;
@@ -177,10 +177,10 @@ namespace Metro.Persistence {
         /// station (plan 30 §3). The rule is the same one the open path runs; the two are pinned
         /// against each other by <c>StationLocalEditTests</c>.
         /// </summary>
-        internal static void NormalizeCellRecord(JObject cell, Func<int,int,int,Metro.Build.StationCellRecord> neighbourAt, int levelBase = 0) {
+        internal static void NormalizeCellRecord(JObject cell, Func<int,int,int,Metro.Build.StationCellRecord> neighbourAt, int levelBase = 0, IReadOnlyList<Metro.Build.StationFloorDef> floors = null) {
             if (cell == null) return;
             var (x,y,z)=Coordinates(cell);
-            if (Tagged(cell,"suspended-ceiling")||(Tagged(cell,"opening-ceiling")&&Metro.Build.StationZoneLimits.IsOpeningCeilingPlate((int)z,levelBase))) { cell.Remove("zone"); cell.Remove("room"); }
+            if (Tagged(cell,"suspended-ceiling")||(Tagged(cell,"opening-ceiling")&&Metro.Build.StationZoneLimits.IsOpeningCeilingPlate((int)z,levelBase,5,floors))) { cell.Remove("zone"); cell.Remove("room"); }
             if ((string)cell["fill"]!="solid" || cell["finish"]==null || cell["finish"].Type==JTokenType.Null ||
                 Tagged(cell,"suspended-ceiling")) return;
             if (!(cell["finish"] is JObject finish)) throw new FormatException("Invalid cell finish");

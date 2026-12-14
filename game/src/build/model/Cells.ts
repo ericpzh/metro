@@ -1,7 +1,8 @@
 // Build model: cells — the sparse cell list primitives (§4.1).
 // Leaf module: only sim/ imports plus a type-only StationState.
 
-import { levelSteps, STOREY_HEIGHT, storeyBand } from '../../sim/constants.ts';
+import { STOREY_HEIGHT } from '../../sim/constants.ts';
+import { floorBand, nearestFloorLevel, type FloorDef } from '../../sim/floors.ts';
 import { GROUND_Z, groundHoleAt } from '../../sim/ground.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
 import { clearSupportedOpeningCeilings } from '../../sim/openingCeilings.ts';
@@ -37,11 +38,8 @@ export function sameCells(a: readonly Cell[], b: readonly Cell[]): boolean {
  * offset instead of jumping between
  * whatever z values happen to have walkable cells.
  */
-export function nearestLevel(z: number, base = 0, height = STOREY_HEIGHT): number {
-  const levels = levelSteps(base, height);
-  let best = levels[0];
-  for (const l of levels) if (Math.abs(l - z) < Math.abs(best - z)) best = l;
-  return best;
+export function nearestLevel(z: number, base = 0, height = STOREY_HEIGHT, floors?: readonly FloorDef[]): number {
+  return nearestFloorLevel(z, floors, base, height);
 }
 
 /**
@@ -83,12 +81,12 @@ export function storeyColumnsAt(
   for (const [x, y, z] of columns) {
     const key = `${x},${y}`;
     const selected = bands.get(key) ?? new Set<number>();
-    selected.add(storeyBand(z, state.levelBase, state.storeyHeight));
+    selected.add(floorBand(z, state.floors, state.levelBase, state.storeyHeight));
     bands.set(key, selected);
   }
   const out = new Map<string, [number, number, number]>();
   for (const c of state.cells) {
-    const band = storeyBand(c.z, state.levelBase, state.storeyHeight);
+    const band = floorBand(c.z, state.floors, state.levelBase, state.storeyHeight);
     if (c.fill !== 'solid' || !bands.get(`${c.x},${c.y}`)?.has(band)) continue;
     // A story-base slab is floor unless explicitly authored as a wall course.
     if (c.z === GROUND_Z || (c.z === band && !hasTag(c, 'wall') && !hasTag(c, 'auto-wall'))) continue;

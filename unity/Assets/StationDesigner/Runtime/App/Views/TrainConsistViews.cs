@@ -1329,7 +1329,7 @@ namespace Metro.App.Views {
                 car.DocumentPosition = StationCoordinates.WorldToDocument(node.position);
                 // A car rides one storey: its wheels dip just below the platform floor,
                 // so the record's level comes from the car origin, not the raw bounds.
-                int level = StationCoordinates.StoreyBand(car.DocumentPosition.z, document.LevelBase);
+                int level = StationFloors.Band(car.DocumentPosition.z, document.Floors, document.LevelBase, document.StoreyHeight);
                 car.LevelMin = car.LevelMax = level;
                 if (TryDocumentBounds(node, boundsRoot, out var bounds)) {
                     car.Bounds = bounds;
@@ -1378,7 +1378,7 @@ namespace Metro.App.Views {
                 recaptureVisibility: false);
             ApplyUnbatchedLods(instance, staticBodyCache, staticBodyMeshes);
             view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
-            var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(document);
             var bands = StationModuleLevels.Of(track.Facts, grid);
             int trackLevel = bands.Length > 0 ? bands[0] : StationModuleLevels.Band(grid, track.Z);
             int trackLevelMax = bands.Length > 0 ? bands[bands.Length - 1] : trackLevel;
@@ -1834,7 +1834,7 @@ namespace Metro.App.Views {
                 var car = new TrainCarView { Index = i, Part = part, Root = node.gameObject };
                 view.AddCar(car);
                 car.DocumentPosition = StationCoordinates.WorldToDocument(node.position);
-                int level = StationCoordinates.StoreyBand(car.DocumentPosition.z, document.LevelBase);
+                int level = StationFloors.Band(car.DocumentPosition.z, document.Floors, document.LevelBase, document.StoreyHeight);
                 car.LevelMin = car.LevelMax = level;
                 if (TryDocumentBounds(node, boundsRoot, out var bounds)) {
                     car.Bounds = bounds;
@@ -1872,7 +1872,7 @@ namespace Metro.App.Views {
             ApplyUnbatchedLods(instance, workingCache, newMeshes);
             view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
 
-            var grid = StationLevelGrid.FromDocument(document.LevelBase, document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(document);
             var bands = StationModuleLevels.Of(track.Facts, grid);
             int trackLevel = bands.Length > 0 ? bands[0] : StationModuleLevels.Band(grid, track.Z);
             int trackLevelMax = bands.Length > 0 ? bands[bands.Length - 1] : trackLevel;

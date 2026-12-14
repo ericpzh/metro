@@ -2,7 +2,7 @@
 // Owns the WALL/AUTO_WALL/AUTO_WALL_H vocabulary; Floors.ts imports it.
 
 import { clearSupportedOpeningCeilings } from '../../sim/openingCeilings.ts';
-import { storeyBand } from '../../sim/constants.ts';
+import { floorBand, floorTopAt, type FloorDef } from '../../sim/floors.ts';
 import { thinWallCells } from '../../sim/openings.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
 import { blockReason } from '../validation.ts';
@@ -55,10 +55,15 @@ export function wallRun(cells: Array<[number, number, number]>, height = AUTO_WA
 }
 
 /** Wall courses from each bottom cell through the top of its own story. */
-export function storeyWallRun(cells: Array<[number, number, number]>, base = 0, height = AUTO_WALL_H): Array<[number, number, number]> {
+export function storeyWallRun(
+  cells: Array<[number, number, number]>,
+  base = 0,
+  height = AUTO_WALL_H,
+  floors?: readonly FloorDef[],
+): Array<[number, number, number]> {
   const out: Array<[number, number, number]> = [];
   for (const [x, y, z] of cells) {
-    const top = storeyBand(z, base, height) + height;
+    const top = floorTopAt(z, floors, base, height);
     for (let zz = z; zz < top; zz++) out.push([x, y, zz]);
   }
   return out;
@@ -310,7 +315,7 @@ export function addWalls(
   // held made the ghost (which asks `checkBlockCells`, and fills the hole)
   // promise a 半墙 / 三角 the release then dropped — blue cursor, no block.
   // Share the preview index, while keeping this commit's additions private.
-  const run = height === undefined ? storeyWallRun(baseCells, state.levelBase, state.storeyHeight) : baseCells.flatMap(([x, y, z]) => Array.from({ length: height }, (_, dz) => [x, y, z + dz] as [number, number, number]));
+  const run = height === undefined ? storeyWallRun(baseCells, state.levelBase, state.storeyHeight, state.floors) : baseCells.flatMap(([x, y, z]) => Array.from({ length: height }, (_, dz) => [x, y, z + dz] as [number, number, number]));
   if (run.length === 0) return { state, changed: 0, blocked: 0 };
   const level = blockIndex(state.cells, state.modules);
   const cutMask = corner !== null ? halfCornerMask(corner) : side !== null ? halfWallMask(side) : 0;
@@ -510,14 +515,14 @@ export function thinWallSideMap(cells: readonly Cell[], modules: readonly Module
  * auto-wall ring. Empty when the cell is not a wall of either kind.
  */
 export function wallColumnAt(state: StationState, x: number, y: number, z: number): Array<[number, number, number]> {
-  const band = storeyBand(z, state.levelBase, state.storeyHeight);
+  const band = floorBand(z, state.floors, state.levelBase, state.storeyHeight);
   const tagged = new Set<number>();
   for (const c of state.cells) if (c.x === x && c.y === y && isWallCell(c)) tagged.add(c.z);
   if (!tagged.has(z)) return [];
   let a = z;
-  while (tagged.has(a - 1) && storeyBand(a - 1, state.levelBase, state.storeyHeight) === band) a--;
+  while (tagged.has(a - 1) && floorBand(a - 1, state.floors, state.levelBase, state.storeyHeight) === band) a--;
   let b = z;
-  while (tagged.has(b + 1) && storeyBand(b + 1, state.levelBase, state.storeyHeight) === band) b++;
+  while (tagged.has(b + 1) && floorBand(b + 1, state.floors, state.levelBase, state.storeyHeight) === band) b++;
   const out: Array<[number, number, number]> = [];
   for (let zz = a; zz <= b; zz++) out.push([x, y, zz]);
   return out;

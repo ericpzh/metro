@@ -111,7 +111,7 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     via `ZoneTool`; buildable `ticket` / `info` booth counters live in the Concourse
     folder (`ConcourseFolder.tsx`) and stand on the pointed block's floor (`facilityStandZ`).
     `isFloorCell` (`build/model/Zones.ts`) matches `render/ceilingCells.ts`: `suspended-ceiling`
-    is never floor, while `opening-ceiling` only excludes overhead plates (`z - storeyBand(z) >= 3`)
+    is never floor, while `opening-ceiling` only excludes overhead plates (`z - floorBand(z) >= 3`)
     so upper-storey floor slabs above carved shafts stay zoneable; sloped `tri-upper` wedges are
     excluded while exposed flat-top `tri-lower` wedges remain zoneable; `openAbove` treats
     untouched virtual street at `GROUND_Z` (`!groundHoleReader`) as solid so buried `z = -1`
@@ -135,9 +135,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
 
 - **Save envelope (`persistence/save.ts`, `build/model/State.ts`):** `metro-save` v1
   (`SAVE_FORMAT`, `SAVE_VERSION = 1`, `GAME_VERSION = '0.2.0'`). `serialize` writes
-  top-level `city`, optional `activeLevel` (clamped integer metre open at save), and runs
-  `repairGrid`; `parse` validates the envelope strictly (never
-  partially loads), normalizes `d.city ?? d.cityStyle` (defaulting to `guangzhou`) and
+  top-level `city`, optional `floors` (`FloorDef[]` when customized; omitted on default
+  5 m ladders, while legacy saves without `floors` derive `1F = levelBase`), optional
+  `activeLevel` (clamped integer metre open at save), and runs `repairGrid`; `parse`
+  validates the envelope strictly (never
+  partially loads), normalizes `d.city ?? d.cityStyle` (defaulting to `guangzhou`),
+  `d.floors` (falling back to legacy `levelBase`), and
   optional `d.activeLevel` (`normalizeSavedLevel`),
   repairs off-grid coordinates via `toStateRepairing`, and reports `droppedCells` /
   `droppedModules`. `toStateFrom` also normalizes legacy numeric/string-typed module
@@ -145,12 +148,17 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   strings, `lines[].id` to strings, and numeric `track` `bridge`/`tunnel` flags to
   booleans before `syncBridgePillars`; guarded by `game/test/save.test.mjs`).
 - **Shipped demos (`data/reference-station.ts`):** `EXAMPLE_STATION_IDS = ['zoo',
-  'tanwei', 'tianhe']` (`demo-station.json`, `tanwei-station.json`,
+  'tanwei', 'tianhe']` (`demo-station.json`, `tanwei-station.json` — shipping custom
+  `floors` with `B2:-11, B1:-5, 1F:1, 2F:6, 3F:11, 4F:15` and `activeLevel: 1` — and
   `tianhe-station.json`), returned via `structuredClone` and booted cold at
   `DEFAULT_SIM_TIME` (`06:30`, `warmup: 0`, `REFERENCE_BOOT`). Refresh saves with
-  `node tools/bake-demo-station.mjs <file.metro.json>` (which preserves each save's
-  authored `activeLevel` on `StationData` for both `StationSlice.loadReference` and
-  `tools/unity-parity/export-station-documents.mjs`).
+  `node tools/bake-demo-station.mjs <file.metro.json> [out.json]` (which preserves each
+  save's authored `floors` and `activeLevel` on `StationData` for both
+  `StationSlice.loadReference` and `tools/unity-parity/export-station-documents.mjs`).
+- **Floor height editor (`app/ViewCube.tsx`):** Drag-only full-range `-40..+30 m`
+  vertical ruler showing all 15 floor labels at uniform width/height (no scrollbar),
+  with 1 m minimum push/squeeze (`moveFloorWithPush`, partitioning underground `<= -1 m`
+  and above-ground `>= 0 m` at `0 m`) and one-time station commit on Apply or menu close.
 - **Startup & autosave (`main.tsx`, `boot.tsx`, `autosave.ts`, `demoRoute.ts`):**
   - Query flags `?capture-*` boot minimal capture modules for concept art and menu
     thumbnails without loading the full game.

@@ -45,9 +45,16 @@ npm test           # node --test "test/**/*.test.mjs"
 - **Coordinates and packing** — `+z` is up, `n` is `+y`, `e` is `+x`, `top` is `+z`. Always
   pack integer cell coordinates with `packKey(x, y, z)` (`sim/types.ts`, number arithmetic
   over `±4096 m`), never bit shifts.
-- **5 m storey profile** — `STOREY_HEIGHT = 5` is the only supported station profile
-  (`LEVEL_STEPS` from `−40` to `+30`, shifted by `levelBase ∈ 0..4` via `storeyBand`). Editable
-  cells are 1 m blocks; turning stairs store half-metre internal landing `z` coordinates that
+- **Custom floor elevations (`sim/floors.ts`) & 5 m default profile** — Default
+  spacing is `STOREY_HEIGHT = 5` across 15 floors (`B8:-40 .. B1:-5, 1F:0 .. 7F:+30`,
+  range `−40..+30 m`). Stations may store custom `floors: FloorDef[]` (`resolveFloors`
+  falls back to a 5 m ladder shifted by legacy `levelBase` with `1F = levelBase`).
+  Use `floorBand`, `floorHeightAt`, `floorTopAt`, `floorElevations`, `stepFloor`,
+  `floorLabelAt`, `moveFloorWithPush` (1 m min squeeze, underground `<= -1` /
+  above-ground `>= 0` partition), and `hasGroundFloor` / `groundDisplayBand` /
+  `floorBandOrGround` (standalone `0 m` ground display rule when `1F != 0`, no
+  standalone `G` level) instead of hardcoded 5 m arithmetic. Editable cells are
+  1 m blocks; turning stairs store half-metre internal landing `z` coordinates that
   `buildGraph` synthesizes as virtual walk nodes. See
   [five-metre-profile.md](references/five-metre-profile.md).
 - **Inverted street plane (`sim/ground.ts`)** — At `z = GROUND_Z` (`0`), absence means solid

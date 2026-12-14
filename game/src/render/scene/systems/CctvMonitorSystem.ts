@@ -28,6 +28,7 @@ import { hangCeilingLocal } from '../../../sim/placement.ts'
 import { hasAuthoredSolid } from '../../../sim/solidCellIndex.ts'
 import { rotateLocal } from '../../../sim/track.ts'
 import { STOREY_HEIGHT, normalizeLevelBase } from '../../../sim/constants.ts'
+import { floorHeightAt, floorTopAt } from '../../../sim/floors.ts'
 import { packKey, type Module, type StationData } from '../../../sim/types.ts'
 import { t } from '../../../sim/i18n.ts'
 import { BATCH_SOURCE_LAYER } from '../../batchGeometry.ts'
@@ -266,7 +267,8 @@ export class CctvMonitorSystem extends SceneSystem {
       const variant = mod.cfg.variant === 'post' || mod.cfg.variant === 'ptz' || mod.cfg.variant === 'dome'
         ? mod.cfg.variant
         : 'bullet'
-      const ceiling = variant === 'post' ? 4 : hangCeilingLocal(mod, data.cells, data.modules, storeyHeight - 1)
+      const fallbackLocal = floorHeightAt(mod.z, data.floors, levelBase, storeyHeight) - 1
+      const ceiling = variant === 'post' ? 4 : hangCeilingLocal(mod, data.cells, data.modules, fallbackLocal)
       ceilingLocals.push([mod.id, ceiling])
       const underside = mod.z + 1 + ceiling
       const downPitch = variant === 'bullet' ? 0.21 : 0.28
@@ -301,6 +303,7 @@ export class CctvMonitorSystem extends SceneSystem {
         jobId,
         levelBase,
         storeyHeight,
+        floors: data.floors,
         cctvs,
         monitors,
         solidKeys,
@@ -319,6 +322,7 @@ export class CctvMonitorSystem extends SceneSystem {
         monitors,
         levelBase,
         storeyHeight,
+        floors: data.floors,
         solidKeys: solidSet,
         ceilingLocals: new Map(ceilingLocals),
       })
@@ -913,8 +917,10 @@ export class CctvMonitorSystem extends SceneSystem {
   ): void {
     this.modules.batches.root.visible = false
     const storeyHeight = this.ctx.stationData?.storeyHeight ?? STOREY_HEIGHT
+    const levelBase = this.ctx.stationData?.levelBase ?? 0
+    const floors = this.ctx.stationData?.floors
     const targetBand = cam.storeyBandZ
-    const aboveBand = targetBand + storeyHeight
+    const aboveBand = floorTopAt(targetBand, floors, levelBase, storeyHeight)
 
     // Reveal chunk meshes on targetBand (and ceiling/floor slab on aboveBand) with base materials.
     for (const band of [targetBand, aboveBand]) {

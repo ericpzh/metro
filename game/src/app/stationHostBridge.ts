@@ -13,6 +13,7 @@
 
 import type { SignBoards } from '../sim/sign.ts'
 import type { CityStyle } from '../sim/cityStyles.ts'
+import type { FloorDef } from '../sim/floors.ts'
 import type { BridgeRailing, BridgeStopper, LiftDoorSide, LineDef, LineDirection, RailDirection, TrackBed, TrackCatenaryStyle } from '../sim/types.ts'
 
 /** Exit inspector settings that can be committed directly through a player host. */
@@ -48,6 +49,8 @@ export interface StationHostCommitPort {
   commitStationName?(name: string, nameEn: string): boolean
   /** Send a height basis (levelBase) change to the host. */
   commitLevelBase?(levelBase: number): boolean
+  /** Send custom floor height definitions to the host. */
+  commitFloors?(floors: readonly FloorDef[]): boolean
   /** Ask the host to add a new default line using the station's city palette. */
   commitAddLine?(direction?: LineDirection): boolean
   /** Ask the host to remove a line and all tracks/doors bound to it. */

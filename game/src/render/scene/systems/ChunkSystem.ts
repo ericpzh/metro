@@ -12,7 +12,7 @@ import { platformBlockInsets, type BlockInset } from '../../platformBlockInsets.
 import { buildSolidSet, CHUNK, meshChunk } from '../../chunkMesher.ts'
 import type { ChunkGeometry } from '../../chunkMesher.ts'
 import { finishDef, finishMapOf } from '../../../sim/finishes.ts'
-import { storeyBand } from '../../../sim/constants.ts'
+import { floorBand, floorHeightAt, floorsEqual, groundDisplayBand, hasGroundFloor } from '../../../sim/floors.ts'
 import { isFullStoreyColumn, taggedWallKeys } from '../../../sim/wallDef.ts'
 import { GROUND_Z, withGround, groundWindow, isPaintedGround } from '../../../sim/ground.ts'
 import { trackBedKeys, moduleEnvelope } from '../../../sim/placement.ts'
@@ -20,7 +20,7 @@ import { OPENING_CEILING, rampFillKeys, stationRampSlopeCuts, thinWallCells } fr
 import { stairTurnCells } from '../../../sim/stairs.ts'
 import { liftFootprintCells, liftLevels } from '../../../sim/lifts.ts'
 import { facilityWallCells } from '../../../build/model.ts'
-import { packKey } from '../../../sim/types.ts'
+import { isWallBlock, packKey } from '../../../sim/types.ts'
 import type { Cell, CellShape, StationData } from '../../../sim/types.ts'
 import { SceneSystem } from './SceneSystem.ts'
 import type { SceneContext } from './SceneSystem.ts'
@@ -258,6 +258,7 @@ export class ChunkSystem extends SceneSystem {
     this.localRemovedColumns = null
     this.groundWindowOnly=false
     const previous=this.ctx.stationData
+    this.ctx.floors = data.floors
     if (previous && this.chunkCache.size && effective === this.effectiveCells && isBridgeModelEdit(previous, data)) {
       this.ctx.stationData = data
       this.ctx.trackCellSet = trackBedKeys(data.cells, data.modules)
@@ -268,6 +269,7 @@ export class ChunkSystem extends SceneSystem {
     // compare those inputs so remote chunk caches need no station-wide rehash.
     const structural = !groundOnly && previous && this.chunkCache.size > 0 &&
       previous.levelBase === data.levelBase && previous.storeyHeight === data.storeyHeight &&
+      floorsEqual(previous.floors, data.floors) &&
       this.onlyPreparedModulesChanged(previous, data) ? {
         cells: this.effectiveCells, ground: this.groundKeys, solid: this.ctx.solid,
         hidden: this.ctx.hiddenCells, finishes: this.ctx.finishes, thin: this.ctx.thinSides,
@@ -353,21 +355,26 @@ export class ChunkSystem extends SceneSystem {
         const localLevels = new Set<number>()
         const localBands = new Map<number, Set<number> | null>()
         const localOrigins = new Map<number, [number, number]>()
+        const gBand = groundDisplayBand(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
         const addAuthoredHalo = (c: Cell): void => {
-          for (let dz = -2; dz <= 1; dz++) localLevels.add(storeyBand(c.z + dz, this.ctx.levelBase, this.ctx.storeyHeight))
+          for (let dz = -2; dz <= 1; dz++) localLevels.add(floorBand(c.z + dz, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight))
+          if (c.z <= GROUND_Z) localLevels.add(gBand)
           for (const [dx, dy] of classificationHalo) {
             const x = Math.floor((c.x + dx) / CHUNK) * CHUNK, y = Math.floor((c.y + dy) / CHUNK) * CHUNK
             const column = chunkColumn(x, y)
             localChunks.add(column); localOrigins.set(column, [x, y])
             let bands = localBands.get(column)
             if (bands === undefined) localBands.set(column, bands = new Set())
-            if (bands) for (let dz = -2; dz <= 1; dz++) bands.add(storeyBand(c.z + dz, this.ctx.levelBase, this.ctx.storeyHeight))
+            if (bands) {
+              for (let dz = -2; dz <= 1; dz++) bands.add(floorBand(c.z + dz, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight))
+              if (c.z <= GROUND_Z) bands.add(gBand)
+            }
           }
         }
         for (const c of edit.removed) addAuthoredHalo(c)
         for (const c of edit.added) addAuthoredHalo(c)
         if (groundRemoved.length > 0 || groundAdded.length > 0) {
-          const groundBand = storeyBand(GROUND_Z, this.ctx.levelBase, this.ctx.storeyHeight)
+          const groundBand = gBand
           localLevels.add(groundBand)
           const addGroundHalo = (c: Cell): void => {
             const cx0 = Math.floor((c.x - 2) / CHUNK) * CHUNK, cx1 = Math.floor((c.x + 2) / CHUNK) * CHUNK
@@ -490,7 +497,8 @@ export class ChunkSystem extends SceneSystem {
       })
       if(this.groundWindowOnly){
         for(const key of removed){const x=Math.floor(key/(8192*8192))-4096,y=Math.floor(key/8192)%8192-4096;this.ctx.groundOf.delete(`${x},${y}`)}
-        for(const c of added)this.ctx.groundOf.set(`${c.x},${c.y}`,storeyBand(GROUND_Z,this.ctx.levelBase,this.ctx.storeyHeight))
+        const gBand = groundDisplayBand(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+        for(const c of added)this.ctx.groundOf.set(`${c.x},${c.y}`,gBand)
       }
       for(const key of removed){this.ctx.solid.delete(key);if(incremental){nextGround.delete(key);const x=Math.floor(key/(8192*8192))-4096,y=Math.floor(key/8192)%8192-4096;this.cellsByChunk.get(chunkColumn(x,y))?.delete(key)}}
       for(const c of added){
@@ -513,7 +521,7 @@ export class ChunkSystem extends SceneSystem {
       }
       if (columns.size <= 256) {
         this.localChunks=columns
-        this.localLevels=new Set([storeyBand(GROUND_Z,this.ctx.levelBase,this.ctx.storeyHeight)])
+        this.localLevels=new Set([groundDisplayBand(this.ctx.floors,this.ctx.levelBase,this.ctx.storeyHeight)])
         if(!incremental)this.indexEffectiveCells(columns)
       } else if(!incremental)this.indexEffectiveCells()
       this.groundKeys = nextGround
@@ -785,6 +793,24 @@ export class ChunkSystem extends SceneSystem {
     // even when its storey sits above the one being looked at. Anything with a
     // storey below it is that lower room's ceiling and goes with the cut.
     const previousGround = local && !this.groundWindowOnly ? new Map<string, number | undefined>() : null
+    const gBand = groundDisplayBand(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+    const splitGround = !!this.ctx.floors?.length && !hasGroundFloor(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+    let undergroundCols: Set<number> | null = null
+    if (splitGround && !this.groundWindowOnly) {
+      undergroundCols = new Set<number>()
+      for (const c of this.effectiveCells) {
+        if (c.fill === 'solid' && c.z < GROUND_Z) undergroundCols.add(packKey(c.x, c.y, 0))
+      }
+    }
+    const cellDisplayBand = (c: Cell, k: number): number => {
+      if (this.groundKeys.has(k) || isPaintedGround(c)) return gBand
+      if (splitGround && c.z === GROUND_Z && undergroundCols !== null &&
+          !undergroundCols.has(packKey(c.x, c.y, 0)) && !isWallBlock(c) &&
+          !(c.finish && Object.values(c.finish).some(f => f !== undefined && finishDef(f).family === 'wall'))) {
+        return gBand
+      }
+      return floorBand(c.z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+    }
     if (!this.groundWindowOnly) {
       if (!local) this.ctx.groundOf.clear()
       else {
@@ -803,16 +829,17 @@ export class ChunkSystem extends SceneSystem {
       }
       for (const c of this.effectiveCells) {
         if (c.fill !== 'solid') continue
-        const band = storeyBand(c.z, this.ctx.levelBase, this.ctx.storeyHeight)
-        bandOfCell.set(packKey(c.x, c.y, c.z), band)
+        const k = packKey(c.x, c.y, c.z)
+        const band = cellDisplayBand(c, k)
+        bandOfCell.set(k, band)
         const col = `${c.x},${c.y}`
         const prev = this.ctx.groundOf.get(col)
         if (prev === undefined || band < prev) this.ctx.groundOf.set(col, band)
       }
     }
     if (local && previousGround) {
-      const groundBand = storeyBand(GROUND_Z, this.ctx.levelBase, this.ctx.storeyHeight)
-      const belowGroundBand = storeyBand(GROUND_Z - 1, this.ctx.levelBase, this.ctx.storeyHeight)
+      const groundBand = gBand
+      const belowGroundBand = floorBand(GROUND_Z - 1, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
       const widenChangedColumn = (x: number, y: number, prevG: number | undefined, nextG: number | undefined): boolean => {
         if (this.localBands) {
           // A pure border-strip street column appearing or vanishing only
@@ -853,7 +880,7 @@ export class ChunkSystem extends SceneSystem {
     }
     // Ceilings have an independently hideable pass. Keep every adjacent ordinary
     // face (including the ledge below one) so hiding that pass never opens a block.
-    const suspended = this.groundWindowOnly?this.ceilingKeys:ceilingCells(this.effectiveCells, this.ctx.levelBase, this.ctx.storeyHeight)
+    const suspended = this.groundWindowOnly?this.ceilingKeys:ceilingCells(this.effectiveCells, this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors, this.groundKeys)
     if(!this.groundWindowOnly){
       if(!local)this.ceilingKeys=new Set(suspended)
       else {
@@ -874,7 +901,7 @@ export class ChunkSystem extends SceneSystem {
       const k = packKey(c.x, c.y, c.z)
       if(local&&!local.has(chunkColumn(c.x,c.y)))continue
       const levels=this.localBands?this.localBands.get(chunkColumn(c.x,c.y)):this.localLevels
-      if(local&&levels&&!levels.has(this.groundWindowOnly?storeyBand(c.z,this.ctx.levelBase,this.ctx.storeyHeight):bandOfCell.get(k)!))continue
+      if(local&&levels&&!levels.has(this.groundWindowOnly?gBand:bandOfCell.get(k)!))continue
       const fill = this.ctx.slopeFills.has(packKey(c.x, c.y, c.z + 1))
       if (this.groundKeys.has(k) || isPaintedGround(c)) {
         groundCells.push({ x: c.x, y: c.y, z: c.z })
@@ -1123,7 +1150,7 @@ export class ChunkSystem extends SceneSystem {
       }
       for (const [k, list] of groupByChunk(groundCells)) {
         const [cx, cy] = k.split(',').map(Number)
-        const key = chunkKey(storeyBand(GROUND_Z, this.ctx.levelBase, this.ctx.storeyHeight), cx, cy, 'g', list, groundEmit, this.ctx.solid)
+        const key = chunkKey(gBand, cx, cy, 'g', list, groundEmit, this.ctx.solid)
         if (reuse.has(key)) keep.add(key)
       }
     }
@@ -1199,12 +1226,13 @@ export class ChunkSystem extends SceneSystem {
             this.wallTagged = taggedWallKeys(this.ctx.stationData?.cells ?? [])
             this.wallTaggedFor = this.ctx.stationData
           }
+          const bandH = floorHeightAt(levelZ, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
           const columns = new Map<number, boolean>()
           for (const c of chunkCells) {
             const ck = c.x * 65536 + c.y
             let full = columns.get(ck)
             if (full === undefined) {
-              full = isFullStoreyColumn(this.ctx.solid, c.x, c.y, levelZ)
+              full = isFullStoreyColumn(this.ctx.solid, c.x, c.y, levelZ, bandH)
               columns.set(ck, full)
             }
             if (full || this.wallTagged.has(packKey(c.x, c.y, c.z))) (wallCells ??= new Set()).add(packKey(c.x, c.y, c.z))
@@ -1303,7 +1331,7 @@ export class ChunkSystem extends SceneSystem {
     // 隐藏地面 (`LevelSystem.applyLevel`) can take the whole plane away by hiding
     // these meshes, with no rebuild and no cell of the document touched.
     if (groundCells.length > 0) {
-      const groundBand = storeyBand(GROUND_Z, this.ctx.levelBase, this.ctx.storeyHeight)
+      const groundBand = gBand
       let group = this.levelGroups.get(groundBand)
       if (!group) {
         group = new THREE.Group()

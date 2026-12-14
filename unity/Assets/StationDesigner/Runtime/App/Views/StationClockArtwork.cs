@@ -446,7 +446,7 @@ namespace Metro.App.Views {
 
         static int? CountdownSecondsAt(
             StationDocument document, StationMotionFrame motion, Vector3 sample) {
-            sample.z = StationCoordinates.StoreyBand(sample.z, document?.LevelBase ?? 0);
+            sample.z = StationFloors.Band(sample.z, document?.Floors, document?.LevelBase ?? 0, document?.StoreyHeight ?? 5);
             if (!StationTvSchedule.TryNearestTrain(document, motion, motion.Trains != null, sample, out var train, out _)) {
                 return null;
             }

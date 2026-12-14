@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { emptyStation } from '../src/data/reference-station.ts'
 import { toState, toData, createModule, addWalls, addEquipment } from '../src/build/model.ts'
 import { levelSteps, storeyBand, psdFullHeight } from '../src/sim/constants.ts'
+import { shiftFloors } from '../src/sim/floors.ts'
 import { serialize, parse } from '../src/persistence/save.ts'
 import { liftStopZs, liftExtendedUp } from '../src/sim/lifts.ts'
 import { stairLengthOf, stairTurnCells, stairFlights } from '../src/sim/stairs.ts'
@@ -452,7 +453,7 @@ test('switching to a non-zero levelBase re-bands z=1..6 storeys and updates Leve
   cells.push({ x: 0, y: 0, z: 4, fill: 'solid', tags: ['wall'] })
   cells.push({ x: 0, y: 0, z: 5, fill: 'solid' })
   const baseStation = toState({ ...emptyStation(), levelBase: 0, storeyHeight: 5, cells })
-  const shiftedStation = { ...baseStation, levelBase: 1 }
+  const shiftedStation = { ...baseStation, levelBase: 1, floors: shiftFloors(baseStation.floors, 1) }
 
   const mats = { finish: () => new THREE.MeshBasicMaterial(), outline: new THREE.MeshBasicMaterial() }
   const ctx = new SceneContextData(new THREE.Scene(), mats)
@@ -469,16 +470,17 @@ test('switching to a non-zero levelBase re-bands z=1..6 storeys and updates Leve
   level.setLevel(1, true)
   assert.equal(chunks.levelGroups.has(1), false, 'band 1 does not exist while levelBase=0')
 
-  // Switching levelBase to 1 with activeZ still 1 re-bands z=1..5 into band 1, z=6 into band 6, and z=0 ground into band -4.
+  // Switching levelBase to 1 with activeZ still 1 re-bands z=1..5 and z=0 ground into band 1 (1F), and z=6 into band 6.
   ctx.levelBase = 1
+  ctx.floors = shiftedStation.floors
   chunks.prepareStation(toData(shiftedStation))
   chunks.meshStation()
   level.applyLevel()
-  assert.deepEqual([...chunks.levelGroups.keys()].sort((a, b) => a - b), [-4, 1, 6])
+  assert.deepEqual([...chunks.levelGroups.keys()].sort((a, b) => a - b), [1, 6])
   const band1Meshes = chunks.levelGroups.get(1).children.filter(c => c.isMesh)
   const band6Meshes = chunks.levelGroups.get(6).children.filter(c => c.isMesh)
-  const bandGroundMeshes = chunks.levelGroups.get(-4).children.filter(c => c.isMesh && c.userData.ground === true)
-  assert.ok(band1Meshes.length > 0 && band1Meshes.every(m => m.visible && !m.material.transparent), 'active band 1 draws opaque')
+  const bandGroundMeshes = chunks.levelGroups.get(1).children.filter(c => c.isMesh && c.userData.ground === true)
+  assert.ok(band1Meshes.length > 0 && band1Meshes.every(m => m.visible && !m.material.transparent), 'active band 1 and 0m ground draw opaque')
   assert.ok(band6Meshes.length > 0 && band6Meshes.every(m => m.visible && m.material.transparent && m.material.opacity === 0.35), 'above-grade band 6 ghosts transparently above occupied band 1')
-  assert.ok(bandGroundMeshes.length > 0 && bandGroundMeshes.every(m => m.visible && m.material.transparent), 'ground in band -4 ghosts below band 1')
+  assert.ok(bandGroundMeshes.length > 0 && bandGroundMeshes.every(m => m.visible && !m.material.transparent), '0m ground displays opaque with 1F when 1F != 0m')
 })

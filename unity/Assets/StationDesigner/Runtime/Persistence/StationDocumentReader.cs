@@ -112,6 +112,7 @@ namespace Metro.Persistence {
             public string Name, NameEn, City, FormattedSavedAt;
             public long Seed;
             public int LevelBase, StoreyHeight, DroppedCells, DroppedModules;
+            public IReadOnlyList<StationFloorDef> Floors;
             public int? SavedLevel;
             public StationDay Day;
             public StationSource ResolvedSource;
@@ -197,6 +198,7 @@ namespace Metro.Persistence {
                 Seed = (long)Num(state["seed"], 1234567),
                 LevelBase = (int)Num(state["levelBase"], 0),
                 StoreyHeight = (int)Num(state["storeyHeight"], 5),
+                Floors = StationSaveCandidate.TryReadFloors(state["floors"]),
                 SavedLevel = StationSaveCandidate.TryReadSavedLevel(state["activeLevel"]),
                 Day = ReadDay(state),
                 DroppedCells = save.DroppedCells,
@@ -223,7 +225,7 @@ namespace Metro.Persistence {
                 null,
                 doc => SerializeEnvelope(rootHeader, doc.SavedAt, doc),
                 doc => HashEnvelope(rootHeader, doc.SavedAt, doc),
-                projected.RawRootJson, cellPageIds, modulePageIds, projected.SavedLevel);
+                projected.RawRootJson, cellPageIds, modulePageIds, projected.SavedLevel, projected.Floors);
             RegisterRootHeader(document, rootHeader);
 
             markLoad?.Invoke("index.begin");

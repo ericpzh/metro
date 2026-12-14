@@ -884,6 +884,9 @@ function applyDeltaToRawEnvelope(doc: RawAutosaveEnvelope, delta: StationCommitD
   if (typeof delta.storeyHeight === 'number' && Number.isFinite(delta.storeyHeight)) {
     doc.header.set('storeyHeight', JSON.stringify(delta.storeyHeight))
   }
+  if (Array.isArray(delta.floors) && delta.floors.length > 0) {
+    doc.header.set('floors', JSON.stringify(delta.floors))
+  }
 
   // Cells: prefer verbatim host JSON records + required target indices; accept legacy parsed objects in unit tests.
   const removedCellKeys: RecordKey[] = []

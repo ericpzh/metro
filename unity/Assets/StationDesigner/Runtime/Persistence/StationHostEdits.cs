@@ -140,7 +140,26 @@ namespace Metro.Persistence {
                 code = "no-change";
                 return null;
             }
-            return StationLocalEdit.TryApplyMetadata(committed, null, null, null, null, sourceId, out code, nextLevelBase: normalized);
+            var shiftedFloors = StationFloors.Shift(committed.Document.Floors, normalized - committed.Document.LevelBase);
+            return StationLocalEdit.TryApplyMetadata(committed, null, null, null, null, sourceId, out code,
+                nextLevelBase: normalized, nextFloors: shiftedFloors);
+        }
+
+        public static StationReadResult TryPlanFloors(StationReadResult committed, JToken floorsToken,
+            string sourceId, out string code) {
+            code = null;
+            if (committed?.Document == null) { code = "no-session"; return null; }
+            var normalized = StationSaveCandidate.TryReadFloors(floorsToken);
+            if (normalized == null || normalized.Count == 0) {
+                code = "bad-floors";
+                return null;
+            }
+            if (StationFloors.SequenceEqual(normalized, committed.Document.Floors)) {
+                code = "no-change";
+                return null;
+            }
+            return StationLocalEdit.TryApplyMetadata(committed, null, null, null, null, sourceId, out code,
+                nextFloors: normalized);
         }
 
         // ------------------------------------------------------------- line CRUD

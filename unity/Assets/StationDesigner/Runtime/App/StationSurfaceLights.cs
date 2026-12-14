@@ -89,6 +89,7 @@ namespace Metro.App {
 
         StationIndex source;
         int sourceBand;
+        int sourceUpper;
         bool visible;
         bool dirty = true;
         Vector3 lastCamPos = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
@@ -113,10 +114,11 @@ namespace Metro.App {
                 return;
             }
 
-            bool rebuilt = !ReferenceEquals(source, index) || sourceBand != level;
+            bool rebuilt = !ReferenceEquals(source, index) || sourceBand != level || sourceUpper != upper;
             if (rebuilt) {
                 source = index;
                 sourceBand = level;
+                sourceUpper = upper;
                 RebuildEmitters(index, level, upper, storeyHeight, mounts);
                 dirty = true;
             }

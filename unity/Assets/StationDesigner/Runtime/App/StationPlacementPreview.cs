@@ -2314,11 +2314,8 @@ namespace Metro.App {
             } else if (!string.Equals(draft.Type, "hanger", StringComparison.Ordinal) &&
                        StationFootprints.IsCeilingHung(facts) &&
                        OpeningModuleViews.MeshBoundsIn(entry.prefab.transform, entry.prefab.transform, out var prefabBounds)) {
-                int storeyHeight = index.Document != null && index.Document.StoreyHeight > 0
-                    ? index.Document.StoreyHeight
-                    : (int)StationFootprints.StoreyHeight;
                 var ceilingMounts = StationCeilingMounts.ForIndex(index);
-                var mount = ceilingMounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight));
+                var mount = ceilingMounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, index.Document));
                 position.y = (float)mount.Underside - prefabBounds.max.y;
             }
             go.transform.SetPositionAndRotation(position, rotation);
@@ -2518,11 +2515,8 @@ namespace Metro.App {
             bool hung = StationSignMounts.Hung(mountKind);
             float? hangCeilingLocal = null;
             if (hung) {
-                int storeyHeight = index.Document != null && index.Document.StoreyHeight > 0
-                    ? index.Document.StoreyHeight
-                    : (int)StationFootprints.StoreyHeight;
                 var ceilingMounts = StationCeilingMounts.ForIndex(index);
-                double fallback = StationCeilingMounts.FallbackFor(record.Facts, storeyHeight);
+                double fallback = StationCeilingMounts.FallbackFor(record.Facts, index.Document);
                 hangCeilingLocal = (float)ceilingMounts.Resolve(record.Facts, fallback).Local;
             }
             var lines = StationSignViews.Lines(index.Document);

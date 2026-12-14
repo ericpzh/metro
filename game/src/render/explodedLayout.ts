@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { attributeKey, bakedGeometry, geometryKey } from './batchGeometry.ts'
 import { canonicalUntexturedMaterialKey, isOpaqueCanonicalSurface } from './materialCanonical.ts'
 import { PanelAtlas, atlasUV } from './panelAtlas.ts'
-import { STOREY_HEIGHT, storeyBand } from '../sim/constants.ts'
+import { STOREY_HEIGHT } from '../sim/constants.ts'
+import { floorBand, floorHeightAt, type FloorDef } from '../sim/floors.ts'
 import { ExplodedConnections } from './explodedConnections.ts'
 import { packKey } from '../sim/types.ts'
 import type { Cell, Module } from '../sim/types.ts'
@@ -91,7 +92,7 @@ export class ExplodedLayout {
   connections: ExplodedConnections | null = null
   setConnections(modules:readonly Module[],offsets:ReadonlyMap<number,number>,direction:readonly [number,number]):void {
     this.connections?.dispose()
-    this.connections=new ExplodedConnections(modules,this.levels,offsets,direction,this.shifts,this.floorVisible)
+    this.connections=new ExplodedConnections(modules,this.levels,offsets,direction,this.shifts,this.floorVisible,this.floorDefs)
     this.root.add(this.connections.lines)
   }
   private readonly materials = new Map<THREE.Material, {color?: THREE.Color; emissive?: THREE.Color}>()
@@ -101,8 +102,10 @@ export class ExplodedLayout {
   private readonly pendingInstanceBuckets = new Map<string, {owner:number; material:THREE.Material; geometry:THREE.BufferGeometry; matrices:THREE.Matrix4[]}>()
   private readonly geomKeys = new WeakMap<THREE.BufferGeometry, string>()
   readonly atlas = typeof document !== 'undefined' ? new PanelAtlas() : null
-  constructor(readonlyLevels: readonly number[]) {
+  readonly floorDefs?: readonly FloorDef[]
+  constructor(readonlyLevels: readonly number[], floorDefs?: readonly FloorDef[]) {
     this.levels = [...readonlyLevels]
+    this.floorDefs = floorDefs
     this.floors = this.levels.map((level,index) => { const floor = new THREE.Group();floor.userData.floorIndex=index;floor.userData.levelZ=level;this.root.add(floor);return floor })
     this.shifts = this.floors.map(floor => floor.position)
     this.floorVisible=this.levels.map(()=>true)
@@ -191,7 +194,8 @@ export class ExplodedLayout {
     return !this.hasPending()
   }
 
-  generate(sources: readonly THREE.Object3D[], hidden: readonly THREE.Object3D[], base = 0, frontWalls?: readonly Cell[], deferFlush = false): void {
+  generate(sources: readonly THREE.Object3D[], hidden: readonly THREE.Object3D[], base = 0, frontWalls?: readonly Cell[], deferFlush = false, floorDefs?: readonly FloorDef[]): void {
+    const activeFloors = floorDefs ?? this.floorDefs
     const frontKeys=frontWalls && new Set(frontWalls.map(c=>packKey(c.x,c.y,c.z)))
     const buckets = this.pendingBuckets
     const instanceBuckets = this.pendingInstanceBuckets
@@ -211,7 +215,7 @@ export class ExplodedLayout {
         for (let materialIndex=0;materialIndex<materials.length;materialIndex++) {
           const material = materials[materialIndex]
           const plane = material.clippingPlanes?.find(p=>p.normal.z===1 && p.normal.x===0 && p.normal.y===0)
-          const owner = this.levels.indexOf(plane ? -plane.constant : level ?? storeyBand(mesh.getWorldPosition(new THREE.Vector3()).z,base,STOREY_HEIGHT))
+          const owner = this.levels.indexOf(plane ? -plane.constant : level ?? floorBand(mesh.getWorldPosition(new THREE.Vector3()).z, activeFloors, base, STOREY_HEIGHT))
           if (owner<0) continue
           const instances = mesh instanceof THREE.InstancedMesh ? mesh.count : 1
           // Whole instances inside a ramp slice remain instanced; only the
@@ -339,7 +343,7 @@ export class ExplodedLayout {
     let write=0
     for(let i=0;i+stride<=result.length;i+=stride) {
       const height=floorLift ? Math.round(source[i+2]-floorLift) : source[i+2]
-      const index=this.levels.findIndex(z=>height>=z && height<z+STOREY_HEIGHT)
+      const index=this.levels.findIndex(z=>height>=z && height<z+floorHeightAt(z,this.floorDefs,0,STOREY_HEIGHT))
       if(index>=0&&!this.floorVisible[index])continue
       if(owners&&index>=0)owners.set(source[i+5],this.levels[index])
       result.set(source.subarray(i,i+stride),write)

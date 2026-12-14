@@ -658,17 +658,43 @@ namespace Metro.App {
         bool RefreshStationCore(Bounds documentBounds, StationLevelGrid grid, bool applyVisibility) {
             int previousBase = Visibility != null ? Visibility.State.LevelBase : Grid.LevelBase;
             int previousHeight = Visibility != null ? Visibility.State.StoreyHeight : Grid.StoreyHeight;
+            var previousFloors = Visibility != null ? Visibility.State.Floors : Grid.Floors;
             StationBounds = documentBounds;
             Grid = grid;
             if (Commands == null) return false;
             Commands.Grid = grid;
             Visibility.State.LevelBase = grid.LevelBase;
             Visibility.State.StoreyHeight = grid.StoreyHeight;
+            Visibility.State.Floors = grid.Floors;
             bool shiftedLevel = false;
             if (previousBase != grid.LevelBase) {
                 int shifted = grid.NearestLadderLevel(Commands.Camera.ActiveLevel - previousBase + grid.LevelBase);
                 Commands.Camera.SetActiveLevel(shifted);
                 Visibility.State.ActiveLevel = shifted;
+                shiftedLevel = true;
+            } else if (!StationFloors.SequenceEqual(previousFloors, grid.Floors)) {
+                int cur = Commands.Camera.ActiveLevel;
+                int target = cur;
+                if (previousFloors != null && grid.Floors != null) {
+                    int prevIdx = -1;
+                    for (int i = 0; i < previousFloors.Count; i++) {
+                        if (previousFloors[i].Z == cur) { prevIdx = i; break; }
+                    }
+                    if (prevIdx >= 0) {
+                        string label = previousFloors[prevIdx].Label;
+                        bool matched = false;
+                        for (int i = 0; i < grid.Floors.Count; i++) {
+                            if (string.Equals(grid.Floors[i].Label, label, StringComparison.Ordinal)) {
+                                target = grid.Floors[i].Z;
+                                matched = true;
+                                break;
+                            }
+                        }
+                        if (!matched) target = grid.NearestLadderLevel(cur);
+                    }
+                }
+                Commands.Camera.SetActiveLevel(target);
+                Visibility.State.ActiveLevel = target;
                 shiftedLevel = true;
             } else if (previousHeight != grid.StoreyHeight) {
                 shiftedLevel = true;
@@ -1232,7 +1258,7 @@ namespace Metro.App {
 
         static void OnCommitted(StationCommitInfo info) {
             if (!rig || info?.Document == null) return;
-            var grid = StationLevelGrid.FromDocument(info.Document.LevelBase, info.Document.StoreyHeight,
+            var grid = StationLevelGrid.FromDocument(info.Document,
                 info.Index != null ? info.Index.Levels : null);
             var bounds = DocumentBounds(info.CameraBounds);
             var world = host?.Coordinator?.World;
@@ -1296,6 +1322,7 @@ namespace Metro.App {
             bool nextDense = world.Document.ModuleCount >= StationVisibilityRules.DenseStationModules;
             visibility.State.LevelBase = world.Document.LevelBase;
             visibility.State.StoreyHeight = world.Document.StoreyHeight;
+            visibility.State.Floors = world.Document.Floors;
             visibility.State.Dense = nextDense;
             world.BindVisibility(visibility);
 
@@ -1362,6 +1389,7 @@ namespace Metro.App {
             if (visibility == null || world == null || world.Document == null) return;
             visibility.State.LevelBase = world.Document.LevelBase;
             visibility.State.StoreyHeight = world.Document.StoreyHeight;
+            visibility.State.Floors = world.Document.Floors;
             visibility.State.Dense = world.Document.ModuleCount >= StationVisibilityRules.DenseStationModules;
             visibility.ClearRegisteredTargets();
             visibility.ResetMaterials();

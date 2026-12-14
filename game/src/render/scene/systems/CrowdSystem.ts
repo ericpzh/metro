@@ -24,7 +24,8 @@ import { StationStaffView, type StaffTarget, type VisitStaffTarget } from '../..
 import { approachesPublicDoor } from '../../swingDoorMotion.ts'
 import { setGateWing } from '../../models.ts'
 import { AgentState } from '../../../sim/types.ts'
-import { PASSENGER_CULL_HEIGHT_FRACTION, PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY, storeyBand } from '../../../sim/constants.ts'
+import { PASSENGER_CULL_HEIGHT_FRACTION, PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY } from '../../../sim/constants.ts'
+import { floorBand, floorsKey, groundDisplayBand, hasGroundFloor } from '../../../sim/floors.ts'
 import { ZONE_PAINT_LIST } from '../../../sim/zones.ts'
 import { contactShadowVisible, crowdVisible, levelSide } from '../../levelSlicing.ts'
 import {
@@ -591,8 +592,8 @@ export class CrowdSystem extends SceneSystem {
         if(this.teleportBetweenStoreys) {
           const id=buffer[o+5],floor=presentationFloors?.get(id),previousFloor=this.presentationFloors.get(id)
           const crossedFloor=floor!==undefined&&previousFloor!==undefined ? floor!==previousFloor :
-            storeyBand(buffer[o + 2], this.ctx.levelBase, this.ctx.storeyHeight) !==
-            storeyBand(this.cur[q + 2], this.ctx.levelBase, this.ctx.storeyHeight)
+            floorBand(buffer[o + 2], this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight) !==
+            floorBand(this.cur[q + 2], this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
           if (crossedFloor) {
             this.prev[p] = buffer[o]
             this.prev[p + 1] = buffer[o + 1]
@@ -780,7 +781,7 @@ export class CrowdSystem extends SceneSystem {
       this.renderedKey = ''
       return
     }
-    const key = `${this.snapshotVersion}|${this.playing}|${this.ctx.activeZ}|${this.ctx.ghost}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${this.agentsShown}|${this.followAgentId}|${this.detailPolicyKey()}|${camera?.matrixWorld.elements.join(',') ?? ''}|${camera?.projectionMatrix.elements.join(',') ?? ''}`
+    const key = `${this.snapshotVersion}|${this.playing}|${this.ctx.activeZ}|${this.ctx.ghost}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${floorsKey(this.ctx.floors)}|${this.agentsShown}|${this.followAgentId}|${this.detailPolicyKey()}|${camera?.matrixWorld.elements.join(',') ?? ''}|${camera?.projectionMatrix.elements.join(',') ?? ''}`
     if (!force && !this.playing && key === this.renderedKey) return
     this.renderedKey = key
     if (camera) this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
@@ -862,7 +863,12 @@ export class CrowdSystem extends SceneSystem {
       if (drawn) {
         // The storey this instance stands on decides its topology, and the same
         // value is recorded per instance so the split is inspectable.
-        const level = storeyBand(pos.z, this.ctx.levelBase, this.ctx.storeyHeight)
+        const onStreet = this.ctx.floors !== undefined && this.ctx.floors.length > 0 &&
+          !hasGroundFloor(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight) &&
+          Math.floor(pos.z - 1 + 1e-3) === 0
+        const level = onStreet
+          ? groundDisplayBand(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+          : floorBand(pos.z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
         const isLow = this.crowdDetail(level) === 'low'
         const group = isLow ? low : full
         const slot = group.count++
@@ -889,7 +895,7 @@ export class CrowdSystem extends SceneSystem {
         matArr[off + 8] = 0;         matArr[off + 9] = 0;         matArr[off + 10] = sz; matArr[off + 11] = 0
         matArr[off + 12] = pos.x;    matArr[off + 13] = pos.y;    matArr[off + 14] = pos.z; matArr[off + 15] = 1
         if (contactShadowVisible(pos.z, this.ctx.activeZ, this.ctx.hideUI || this.ctx.cutaway,
-          this.ctx.levelBase, this.ctx.storeyHeight)) {
+          this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors)) {
           // Pack only active-storey shadows, avoiding ghost-floor overdraw and uploads.
           const boff = blobCount++ * 16
           blobMatArr[boff] = cos * sx;      blobMatArr[boff + 1] = sin * sx;  blobMatArr[boff + 2] = 0;  blobMatArr[boff + 3] = 0
@@ -966,7 +972,7 @@ export class CrowdSystem extends SceneSystem {
    * there, so the people would stand on nothing.
    */
   private agentLevelVisible(z: number): boolean {
-    return crowdVisible(z, this.ctx.activeZ, this.ctx.ghost, this.ctx.hideUI, this.ctx.levelBase, this.ctx.storeyHeight)
+    return crowdVisible(z, this.ctx.activeZ, this.ctx.ghost, this.ctx.hideUI, this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors)
   }
 
   private static deviceCellKey(cx: number, cy: number): number {

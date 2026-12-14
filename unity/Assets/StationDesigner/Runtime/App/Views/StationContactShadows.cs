@@ -266,7 +266,7 @@ namespace Metro.App.Views {
             var doc = index?.Document;
             storeyHeight = doc != null && doc.StoreyHeight > 0 ? doc.StoreyHeight : StationLevelGrid.LadderStep;
             grid = doc != null
-                ? StationLevelGrid.FromDocument(doc.LevelBase, storeyHeight)
+                ? StationLevelGrid.FromDocument(doc)
                 : StationLevelGrid.FromDocument(0, StationLevelGrid.LadderStep);
 
             // Convert Unity world forward (x, y, z) -> document forward (x, z, y).
@@ -298,8 +298,8 @@ namespace Metro.App.Views {
                 float lx = light.X + .5f + (float)plan.OffsetX;
                 float ly = light.Y + .5f + (float)plan.OffsetY;
                 float lz = mounts != null
-                    ? (float)mounts.Resolve(light, StationCeilingMounts.FallbackFor(light, storeyHeight)).Underside - .08f
-                    : light.Z + storeyHeight - .08f;
+                    ? (float)mounts.Resolve(light, StationCeilingMounts.FallbackFor(light, doc)).Underside - .08f
+                    : light.Z + grid.BandHeight(light.ExactZ) - .08f;
                 int band = StationModuleLevels.Band(grid, light.Z);
                 bool round = light.Config.Text("variant") != "rectangular";
                 AddEmitter(band, new LocalEmitter(lx, ly, lz, LampReach, round ? 1f : 1.3f));
@@ -313,7 +313,7 @@ namespace Metro.App.Views {
                 bool hung = StationSignMounts.Hung(mount);
                 float sz;
                 if (hung && mounts != null) {
-                    sz = (float)mounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside - StationSignMounts.HangDrop;
+                    sz = (float)mounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, doc)).Underside - StationSignMounts.HangDrop;
                 } else {
                     sz = (float)(facts.ExactZ + 1d) + 2.2f;
                 }
@@ -1305,7 +1305,7 @@ namespace Metro.App.Views {
             state.LightField = lightField;
             state.LightFieldSunForward = activeSun ? liveSun.transform.forward : StationRenderRig.KeyDirection;
             state.LightFieldSunIntensity = activeSun ? liveSun.intensity : StationRenderRig.KeyIntensity;
-            var grid = StationLevelGrid.FromDocument(context.Document.LevelBase, context.Document.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.Document);
             var grouped = GroupModules(context.Document.Modules, grid);
             foreach (var pair in grouped) {
                 var entries = new Dictionary<string, ShadowEntry>(pair.Value.Count, StringComparer.Ordinal);
@@ -1426,7 +1426,7 @@ namespace Metro.App.Views {
             var delta = context.Delta;
             if (delta == null) { stage = new NoOpStage(); return true; }
 
-            var grid = StationLevelGrid.FromDocument(context.NextDocument.LevelBase, context.NextDocument.StoreyHeight);
+            var grid = StationLevelGrid.FromDocument(context.NextDocument);
             var dirtyKeys = new HashSet<BucketKey>();
             var removedOrReplacedIds = new HashSet<string>(StringComparer.Ordinal);
             var addedOrUpdatedByBucket = new Dictionary<BucketKey, List<StationModuleRecord>>();

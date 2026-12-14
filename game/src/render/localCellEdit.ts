@@ -1,4 +1,5 @@
 import { groundWindow, type GroundBounds } from '../sim/ground.ts'
+import { floorsEqual } from '../sim/floors.ts'
 import { packKey, type Cell, type Module, type StationData } from '../sim/types.ts'
 import { registerDocumentCache } from '../sim/documentCaches.ts'
 
@@ -25,7 +26,9 @@ function groundWindowDeltaArea(a: GroundBounds, b: GroundBounds): number {
  * structural commits such as placing a stair, escalator, lift, exit or track). */
 export function localCellChanges(before: StationData, after: StationData): LocalCellEdit | null {
   if (before.levelBase !== after.levelBase ||
-    before.storeyHeight !== after.storeyHeight || before.cells === after.cells) return null
+    before.storeyHeight !== after.storeyHeight ||
+    !floorsEqual(before.floors, after.floors) ||
+    before.cells === after.cells) return null
   if (Math.abs(before.cells.length - after.cells.length) > MAX_LOCAL_CELL_CHANGES) return null
   const a = groundWindow(before.cells, before.modules), b = groundWindow(after.cells, after.modules)
   if (groundWindowDeltaArea(a, b) > MAX_GROUND_DELTA_CELLS) return null
@@ -87,7 +90,9 @@ export function localCellChanges(before: StationData, after: StationData): Local
  * comparing the immutable documents is done once. */
 export function localCellEdit(before: StationData, after: StationData): LocalCellEdit | null {
   if (before.modules !== after.modules || before.levelBase !== after.levelBase ||
-    before.storeyHeight !== after.storeyHeight || before.cells === after.cells) return null
+    before.storeyHeight !== after.storeyHeight ||
+    !floorsEqual(before.floors, after.floors) ||
+    before.cells === after.cells) return null
   let documents = cache.get(before.modules)
   if (!documents) cache.set(before.modules, documents = new WeakMap())
   let entries = documents.get(before.cells)

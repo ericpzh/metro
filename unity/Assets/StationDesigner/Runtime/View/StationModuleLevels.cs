@@ -30,16 +30,18 @@ namespace Metro.View {
             if ((string.Equals(module.Type, "glass", StringComparison.Ordinal) ||
                  (WallArtwork.Contains(module.Type) && StationFootprints.IsWallMounted(module))) &&
                 StationFootprints.TryClearance(module, out var box, out _) && box.Z1 > box.Z0) {
-                return new[] { Band(grid, (box.Z0 + box.Z1) * .5) };
+                double mid = (box.Z0 + box.Z1) * .5;
+                return new[] { module.Z < 0 ? RawBand(grid, mid) : Band(grid, mid) };
             }
             switch (module.Type) {
                 case "pillar": {
                     // A full-height column owns one band per storey it rises through.
                     int height = Math.Max(0, module.Config.Int("height", 0));
-                    if (height <= 0) return new[] { Band(grid, module.Z) };
-                    int step = grid.StoreyHeight > 0 ? grid.StoreyHeight : StationLevelGrid.LadderStep;
+                    if (height <= 0) return new[] { module.Z < 0 ? RawBand(grid, module.Z) : Band(grid, module.Z) };
                     var levels = new List<int>();
-                    for (int z = module.Z; z < module.Z + height; z += step) levels.Add(Band(grid, z));
+                    for (int z = module.Z; z < module.Z + height; z++) {
+                        levels.Add(module.Z < 0 ? RawBand(grid, z) : Band(grid, z));
+                    }
                     return Collapse(levels);
                 }
                 case "escalator":
@@ -74,10 +76,11 @@ namespace Metro.View {
             switch (module.Type) {
                 case "pillar": {
                     int height = Math.Max(0, module.Config.Int("height", 0));
-                    if (height <= 0) return new[] { Band(grid, module.Z) };
-                    int step = grid.StoreyHeight > 0 ? grid.StoreyHeight : StationLevelGrid.LadderStep;
+                    if (height <= 0) return new[] { module.Z < 0 ? RawBand(grid, module.Z) : Band(grid, module.Z) };
                     var levels = new List<int>();
-                    for (int z = module.Z; z < module.Z + height; z += step) levels.Add(Band(grid, z));
+                    for (int z = module.Z; z < module.Z + height; z++) {
+                        levels.Add(module.Z < 0 ? RawBand(grid, z) : Band(grid, z));
+                    }
                     return Collapse(levels);
                 }
                 case "escalator":
@@ -94,11 +97,15 @@ namespace Metro.View {
         }
 
         /// <summary>
-        /// The storey band a raw elevation belongs to (`sim/constants.ts:storeyBand`, which slices
-        /// by the fixed 5 m band step anchored at <see cref="StationLevelGrid.LevelBase"/> just as
-        /// <see cref="StationCellMesher"/> does).
+        /// The display storey band a raw elevation belongs to (`sim/floors.ts:floorBandOrGround`).
+        /// When custom floors omit `0 m` (`1F != 0`), ground-based objects at `0 m` display with
+        /// `GroundDisplayBand` (`1F`) instead of falling into an underground storey (`B1`).
         /// </summary>
-        public static int Band(StationLevelGrid grid, double z) => StationCoordinates.StoreyBand(z, grid.LevelBase);
+        public static int Band(StationLevelGrid grid, double z) =>
+            StationFloors.BandOrGround(z, grid.Floors, grid.LevelBase, StationLevelGrid.LadderStep);
+
+        static int RawBand(StationLevelGrid grid, double z) =>
+            StationFloors.Band(z, grid.Floors, grid.LevelBase, StationLevelGrid.LadderStep);
 
         /// <summary>Sort and de-duplicate a band list.</summary>
         public static int[] Collapse(IEnumerable<int> levels) {

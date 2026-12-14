@@ -12,7 +12,8 @@
 // owns the plane and the highlighted surface.
 
 import * as THREE from 'three'
-import { levelSteps, STOREY_HEIGHT } from '../../../sim/constants.ts'
+import { STOREY_HEIGHT } from '../../../sim/constants.ts'
+import { areFloorsNear, floorElevations, floorsKey } from '../../../sim/floors.ts'
 import { boundedLevelVisible, contactShadowVisible, levelSide, sliceOptions, trainVisible, unsupportedAbove } from '../../levelSlicing.ts'
 import type { SliceOptions } from '../../levelSlicing.ts'
 import { isDenseStation } from '../../detailPolicy.ts'
@@ -66,8 +67,8 @@ export class LevelSystem extends SceneSystem {
 
   /** Prepare immutable slice batches during station opening, without moving the view. */
   prepareAdjacentViews(prepared?: () => void): void {
-    const levels = levelSteps(this.ctx.stationData?.levelBase)
-      .filter(z => Math.abs(z - this.ctx.activeZ) <= STOREY_HEIGHT)
+    const levels = floorElevations(this.ctx.floors, this.ctx.stationData?.levelBase, STOREY_HEIGHT)
+      .filter(z => areFloorsNear([z], this.ctx.activeZ, this.ctx.floors, STOREY_HEIGHT))
     this.prepareViews(levels, prepared)
   }
 
@@ -126,7 +127,7 @@ export class LevelSystem extends SceneSystem {
     // and two of those usually change nothing — so skip a repeat with the same
     // slice. `setStation` clears the key because it rebuilds the meshes this
     // assigns materials to.
-    const key = `${this.ctx.activeZ}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality}|${this.ctx.detailEnabled}`
+    const key = `${this.ctx.activeZ}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${floorsKey(this.ctx.floors)}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality}|${this.ctx.detailEnabled}`
     if (key === this.ctx.levelKey) return
     const sameView = key === this.lastAppliedView
     this.lastAppliedView = key
@@ -212,7 +213,7 @@ export class LevelSystem extends SceneSystem {
         // A plate with nothing under it (the street outside, a canopy on its own
         // columns) survives 隐藏天花板; a supported slab is that room's ceiling.
         this.slice.unsupported = mesh.userData.float === true
-        mesh.visible = boundedLevelVisible(side, [lz], this.ctx.activeZ, this.slice, this.denseGhost)
+        mesh.visible = boundedLevelVisible(side, [lz], this.ctx.activeZ, this.slice, this.denseGhost, this.ctx.floors)
         if (!mesh.visible) continue
         // **A wall takes its `visible` flag from this branch, not from the walk
         // before it** — and the walk may have been the one that hid it (隐藏墙壁 with
@@ -272,7 +273,7 @@ export class LevelSystem extends SceneSystem {
     const straight = this.ctx.hideUI || this.ctx.cutaway
     if (root.userData.contactBlobKey !== undefined) {
       root.visible = contactShadowVisible(zs?.[0] ?? this.ctx.activeZ, this.ctx.activeZ, straight,
-        this.ctx.levelBase, this.ctx.storeyHeight)
+        this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors)
       if (root.visible) {
         const mesh = root as THREE.Mesh
         mesh.material = this.baseOf(mesh)
@@ -300,7 +301,7 @@ export class LevelSystem extends SceneSystem {
       // that is itself above it — the fixture's `float`, so 隐藏天花板 keeps it.
       const ground = root.userData.groundBand as number | undefined
       this.slice.unsupported = unsupportedAbove(this.ctx.activeZ, ground)
-      root.visible = boundedLevelVisible(side, zs, this.ctx.activeZ, roof ? { ...this.slice, autoCeiling: false } : this.slice, this.denseGhost)
+      root.visible = boundedLevelVisible(side, zs, this.ctx.activeZ, roof ? { ...this.slice, autoCeiling: false } : this.slice, this.denseGhost, this.ctx.floors)
     }
     if (!root.visible) return
     const clip = this.ctx.cutaway ? this.clip : null

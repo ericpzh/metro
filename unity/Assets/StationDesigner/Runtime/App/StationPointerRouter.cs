@@ -2786,6 +2786,25 @@ namespace Metro.App {
                     StationPointerRouter.RefreshHover(host);
                     return true;
                 }
+                case "edit.floors": {
+                    if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
+                    var token = payload?["floors"];
+                    if (!(token is JArray)) {
+                        rejectCode = "bad-payload";
+                        rejectReason = "edit.floors needs array payload.floors.";
+                        return false;
+                    }
+                    var beforeRead = host.Coordinator.CommittedRead;
+                    var local = StationHostEdits.TryPlanFloors(beforeRead, token, host.CurrentSourceId, out rejectCode);
+                    if (rejectCode == "no-change") return true;
+                    if (local == null) { rejectReason = "Invalid floor definitions."; return false; }
+                    if (!StationEditSession.TryApplyLocalRead(host, local, beforeRead, "floors", command.Id, out _, out rejectCode)) {
+                        rejectReason = rejectCode;
+                        return false;
+                    }
+                    StationPointerRouter.RefreshHover(host);
+                    return true;
+                }
                 case "edit.line.add": {
                     if (!host.IsLoaded) { rejectCode = "no-session"; return false; }
                     string dir = String(payload, "direction");

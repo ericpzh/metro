@@ -57,6 +57,7 @@ import { tvPairSlot } from '../../../sim/tvs.ts'
 import { ContactShadowManager } from '../../contactShadowManager.ts'
 import { moduleLevels, SceneSystem } from './SceneSystem.ts'
 import { STOREY_HEIGHT } from '../../../sim/constants.ts'
+import { floorsEqual, floorsKey } from '../../../sim/floors.ts'
 import { SurfaceBatches, SURFACE_BUCKET_SIZE } from '../../surfaceBatches.ts'
 import type { SceneContext } from './SceneSystem.ts'
 import { packKey, type Module, type StationData } from '../../../sim/types.ts'
@@ -397,7 +398,7 @@ export class ModuleSystem extends SceneSystem {
   }
 
   syncBatches(): void {
-    const batchView = `${this.ctx.activeZ}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality}|${this.ctx.detailEnabled}|${this.surfaceRevision}`
+    const batchView = `${this.ctx.activeZ}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${floorsKey(this.ctx.floors)}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality}|${this.ctx.detailEnabled}|${this.surfaceRevision}`
     if (this.retainedBatches && this.batchView === batchView) {
       this.restoreMovingModule()
       this.applyMovingModule()
@@ -412,7 +413,7 @@ export class ModuleSystem extends SceneSystem {
     this.batches.graphicsQuality = this.ctx.graphicsQuality ?? 'high'
     // Immutable module builds replace affected roots; view changes dress them.
     // A cell-only edit with identical roots/slice need not walk or copy them again.
-    const view = `${this.ctx.activeZ}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality ?? 'high'}`
+    const view = `${this.ctx.activeZ}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${floorsKey(this.ctx.floors)}|${this.ctx.ghost}|${this.ctx.autoCeiling}|${this.ctx.hideWalls}|${this.ctx.hideGround}|${this.ctx.hideRoof}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.graphicsQuality ?? 'high'}`
     // Paving has its own revision and visibility key in SurfaceBatches.
     // Scan only non-surface equipment roots with zero string/array allocations
     // so both external transform edits and visibility changes stay exact.
@@ -735,7 +736,7 @@ export class ModuleSystem extends SceneSystem {
       group.userData.roof = mod.type === 'roof'
       if (mod.type === 'road') group.userData.ground = mod.z === GROUND_Z
       group.userData.suspendedCeiling = false
-      group.userData.levelZs = moduleLevels(mod, this.ctx.levelBase, this.ctx.storeyHeight)
+      group.userData.levelZs = moduleLevels(mod, this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors)
       group.userData.groundBand = this.ctx.groundOf.get(`${mod.x},${mod.y}`)
       this.moduleMeshes.add(group)
       dirtyLevelRoots.add(group)
@@ -1035,7 +1036,8 @@ export class ModuleSystem extends SceneSystem {
       reuse && !keepIds && !structure && this.builtData && this.builtLanguage === getLanguage() &&
       this.builtIndexSource === this.builtData.modules &&
       (this.builtData.levelBase ?? 0) === this.ctx.levelBase &&
-      (this.builtData.storeyHeight ?? STOREY_HEIGHT) === this.ctx.storeyHeight
+      (this.builtData.storeyHeight ?? STOREY_HEIGHT) === this.ctx.storeyHeight &&
+      floorsEqual(this.builtData.floors, this.ctx.floors)
     ) {
       if (data.cells === this.builtData.cells) {
         const changes = changedModules(this.builtData, data)
@@ -1194,7 +1196,7 @@ export class ModuleSystem extends SceneSystem {
         if(translationOnly&&!translated.has(mod.id)&&!relocated.has(mod.id))return true
         const root = kept.get(mod.id)
         return !root || root.userData.groundBand === this.ctx.groundOf.get(`${mod.x},${mod.y}`)&&
-          (!(translated.has(mod.id)||relocated.has(mod.id))||JSON.stringify(root.userData.levelZs)===JSON.stringify(moduleLevels(mod,this.ctx.levelBase,this.ctx.storeyHeight)))
+          (!(translated.has(mod.id)||relocated.has(mod.id))||JSON.stringify(root.userData.levelZs)===JSON.stringify(moduleLevels(mod,this.ctx.levelBase,this.ctx.storeyHeight,this.ctx.floors)))
       })&&(!relocated.size||this.moveGuidepostBlobs(this.builtData,data,relocated))) {
       for (const root of this.moduleMeshes.children) this.retainedLevelRoots.add(root)
       if (this.builtData.cells !== data.cells) this.builtTrackCells = null
@@ -1210,7 +1212,8 @@ export class ModuleSystem extends SceneSystem {
     this.batches.invalidateViews(kept.size > 0)
     const sameLevelGrid = keepIds === undefined && this.builtData &&
       (this.builtData.levelBase ?? 0) === this.ctx.levelBase &&
-      (this.builtData.storeyHeight ?? STOREY_HEIGHT) === this.ctx.storeyHeight
+      (this.builtData.storeyHeight ?? STOREY_HEIGHT) === this.ctx.storeyHeight &&
+      floorsEqual(this.builtData.floors, this.ctx.floors)
     for (const mod of data.modules) {
       const root = kept.get(mod.id)
       if (!root || root.userData.groundBand !== this.ctx.groundOf.get(`${mod.x},${mod.y}`)) continue
@@ -1218,7 +1221,7 @@ export class ModuleSystem extends SceneSystem {
         this.retainedLevelRoots.add(root)
         continue
       }
-      const levels = moduleLevels(mod, this.ctx.levelBase, this.ctx.storeyHeight)
+      const levels = moduleLevels(mod, this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors)
       if (levels.length === root.userData.levelZs?.length && levels.every((z, i) => z === root.userData.levelZs[i]))
         this.retainedLevelRoots.add(root)
     }
@@ -1311,7 +1314,7 @@ export class ModuleSystem extends SceneSystem {
       // Ceiling-attached decor is never hidden by 隐藏天花板 (see LevelSystem): only the
       // ceiling tiles themselves (pass 'c' meshes) are. Keep the field for compatibility.
       group.userData.suspendedCeiling = false
-      group.userData.levelZs = moduleLevels(mod, this.ctx.levelBase, this.ctx.storeyHeight)
+      group.userData.levelZs = moduleLevels(mod, this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors)
       const ground = this.ctx.groundOf.get(`${mod.x},${mod.y}`)
       group.userData.groundBand = ground
       if (group.parent !== this.moduleMeshes) this.moduleMeshes.add(group)

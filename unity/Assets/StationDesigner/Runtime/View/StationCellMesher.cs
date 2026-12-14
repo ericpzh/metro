@@ -211,6 +211,7 @@ namespace Metro.View {
         public HashSet<StationCellKey> HiddenCells = new HashSet<StationCellKey>();
         public int LevelBase;
         public int StoreyHeight = 5;
+        public IReadOnlyList<StationFloorDef> Floors;
         public bool BuildCeilings = true;
         /// <summary>Draw the source's unsupported-plate pass (`f`). Off by default: a plate is then drawn once, in the Cell role, instead of twice.</summary>
         public bool BuildPlates;
@@ -378,11 +379,15 @@ namespace Metro.View {
         static readonly (int x, int y)[] Neighbours = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
         // Classify against the physical courses, including those in hidden storeys.
-        internal static bool IsCeiling(StationMeshCell cell, int band, int height, bool infer, CellLookup lookup) {
+        internal static bool IsCeiling(StationMeshCell cell, int band, int height, bool infer, CellLookup lookup, int groundZ = 0) {
             if (!infer) return (cell.Flags & StationMeshCellFlags.SuspendedCeiling) != 0;
             int x = cell.X, y = cell.Y, z = cell.Z;
-            if (z - band < 3) return false;
+            int minClear = Math.Min(3, Math.Max(1, height - 1));
+            if (z - band < minClear) return false;
             if ((cell.Flags & Plates) != 0) return true;
+            // Never infer untagged street-level ground (z = 0) as a suspended ceiling of an
+            // underground storey when 1F is raised above 0 m.
+            if (z == groundZ) return false;
             if (!cell.Shape.IsFull || (cell.Flags & StationMeshCellFlags.Wall) != 0) return false;
             if (IsSolid(lookup, x, y, z + 1)) return false;
             // A nearby upper floor identifies lining even at a stair opening.
@@ -468,6 +473,7 @@ namespace Metro.View {
 
         readonly Dictionary<StationCellKey, StationMeshCell> cells;
         readonly HashSet<StationCellKey> groundKeys = new HashSet<StationCellKey>();
+        readonly HashSet<long> undergroundColumns = new HashSet<long>();
         readonly Dictionary<long, int> groundOfColumn;
         readonly HashSet<StationCellKey> suspended = new HashSet<StationCellKey>();
         readonly HashSet<StationCellKey> floating = new HashSet<StationCellKey>();
@@ -616,9 +622,21 @@ namespace Metro.View {
         }
 
         void Classify() {
+            undergroundColumns.Clear();
+            bool splitGround = input.Floors != null && input.Floors.Count > 0 &&
+                !StationFloors.HasGroundFloor(input.Floors, input.LevelBase, input.StoreyHeight);
+            if (splitGround) {
+                foreach (var pair in cells) {
+                    if (pair.Value.Solid && pair.Key.Z < input.GroundZ) {
+                        undergroundColumns.Add(PackColumn(pair.Key.X, pair.Key.Y));
+                    }
+                }
+            }
             foreach (var pair in cells) {
-                if (StationCellSurfacePolicy.IsCeiling(pair.Value, StoreyBand(pair.Key.Z),
-                        input.StoreyHeight, input.BuildCeilings, lookup)) suspended.Add(pair.Key);
+                if (groundKeys.Contains(pair.Key)) continue;
+                int b = StoreyBand(pair.Key.Z);
+                if (StationCellSurfacePolicy.IsCeiling(pair.Value, b,
+                        BandHeight(b), input.BuildCeilings, lookup, input.GroundZ)) suspended.Add(pair.Key);
             }
             if (input.BuildCeilings) result.SuspendedCeilingCells = suspended.Count;
             // The lowest storey each column reaches: a block standing on it has nothing
@@ -627,7 +645,7 @@ namespace Metro.View {
             foreach (var pair in cells) {
                 var cell = pair.Value;
                 if (!cell.Solid) continue;
-                var band = StoreyBand(cell.Z);
+                var band = DisplayBand(pair.Key, cell, splitGround);
                 var column = PackColumn(cell.X, cell.Y);
                 if (!groundOfColumn.TryGetValue(column, out var current) || band < current) groundOfColumn[column] = band;
             }
@@ -635,7 +653,7 @@ namespace Metro.View {
                 var cell = pair.Value;
                 if (!cell.Solid) continue;
                 if ((cell.Flags & StationMeshCellFlags.OpeningCeiling) != 0 || suspended.Contains(pair.Key)) continue;
-                var band = StoreyBand(cell.Z);
+                var band = DisplayBand(pair.Key, cell, splitGround);
                 if (groundOfColumn.TryGetValue(PackColumn(cell.X, cell.Y), out var ground) && band == ground) floating.Add(pair.Key);
             }
             groundOfColumn.Clear();
@@ -643,11 +661,34 @@ namespace Metro.View {
             result.SlopeCutCells = slope.Count;
         }
 
-        int StoreyBand(int z) => StationCoordinates.StoreyBand(z, input.LevelBase);
+        int StoreyBand(int z) => StationFloors.Band(z, input.Floors, input.LevelBase, input.StoreyHeight);
+        int GroundDisplayBand() => StationFloors.GroundDisplayBand(input.Floors, input.LevelBase, input.StoreyHeight);
+        int BandHeight(int bandZ) => StationFloors.BandHeight(bandZ, input.Floors, input.LevelBase, input.StoreyHeight);
+
+        static bool HasWallFinish(in StationFinishSet f) =>
+            (f.Top != null && f.Top.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.Bottom != null && f.Bottom.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.N != null && f.N.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.E != null && f.E.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.S != null && f.S.StartsWith("wall.", StringComparison.Ordinal)) ||
+            (f.W != null && f.W.StartsWith("wall.", StringComparison.Ordinal));
+
+        int DisplayBand(StationCellKey key, in StationMeshCell cell, bool splitGround) {
+            if (groundKeys.Contains(key)) return GroundDisplayBand();
+            if (splitGround && cell.Z == input.GroundZ &&
+                !undergroundColumns.Contains(PackColumn(cell.X, cell.Y)) &&
+                (cell.Flags & StationMeshCellFlags.Wall) == 0 &&
+                !HasWallFinish(cell.Finish)) {
+                return GroundDisplayBand();
+            }
+            return StoreyBand(cell.Z);
+        }
 
         /* ------------------------------------------------------------- meshing */
 
         void MeshBands() {
+            bool splitGround = input.Floors != null && input.Floors.Count > 0 &&
+                !StationFloors.HasGroundFloor(input.Floors, input.LevelBase, input.StoreyHeight);
             var authoredByBand = new SortedDictionary<int, List<StationCellKey>>();
             foreach (var pair in cells) {
                 var cell = pair.Value;
@@ -657,7 +698,7 @@ namespace Metro.View {
                 // cap either: leaving it in `emit` suppressed the cap under a hidden
                 // independent layer and left a hole (`18 §1`).
                 if (hidden.Contains(pair.Key)) continue;
-                var band = StoreyBand(cell.Z);
+                var band = DisplayBand(pair.Key, cell, splitGround);
                 if (!authoredByBand.TryGetValue(band, out var list)) authoredByBand[band] = list = new List<StationCellKey>();
                 list.Add(pair.Key);
             }
@@ -709,7 +750,7 @@ namespace Metro.View {
 
         void MeshGround() {
             if (groundKeys.Count == 0) return;
-            var band = StoreyBand(input.GroundZ);
+            var band = GroundDisplayBand();
             groundEmitSet = new HashSet<StationCellKey>(groundKeys);
             var ordered = new List<StationCellKey>(groundKeys);
             ordered.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.Z.CompareTo(b.Z));
@@ -773,13 +814,14 @@ namespace Metro.View {
         public StationSlopeCut CutAt(StationCellKey key) => slope.TryGetValue(key, out var cut) ? cut : null;
         public bool IsMasonryRoof(StationCellKey key) =>
             !groundKeys.Contains(key) && cells.TryGetValue(key, out var cell) &&
-            StationCellSurfacePolicy.IsMasonryRoof(cell, StoreyBand(key.Z), input.StoreyHeight, input.GroundZ, lookup);
+            StationCellSurfacePolicy.IsMasonryRoof(cell, StoreyBand(key.Z), BandHeight(StoreyBand(key.Z)), input.GroundZ, lookup);
         public bool IsWallCell(StationCellKey key) {
             if (!cells.TryGetValue(key, out var c)) return false;
             if ((c.Flags & StationMeshCellFlags.Wall) != 0) return true;
             // 隐藏墙壁: a full-height vertical slice is a wall however it was built (street pass excluded).
+            int b = StoreyBand(key.Z);
             return !groundKeys.Contains(key) &&
-                StationWallRules.IsFullStoreyColumn(cells, key.X, key.Y, StoreyBand(key.Z), input.StoreyHeight);
+                StationWallRules.IsFullStoreyColumn(cells, key.X, key.Y, b, BandHeight(b));
         }
         public bool IsHidden(StationCellKey key) => hidden.Contains(key);
         public bool IsFilled(StationCellKey key) => fills.Contains(key);

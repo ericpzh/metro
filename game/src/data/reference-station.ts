@@ -26,12 +26,11 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 // reachability through door servers.
 //
 // 坦尾 (Tanwei) ships beside it as the second example, baked the same way from the
-// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-12-13 06:21Z):
-// an elevated 5号线 / 6号线 interchange on the five-metre storey grid (`levelBase`
-// 0) with 19,113 cells and 16,277 modules — eighty-three 楼梯, eight 扶梯, two lifts
-// and seven exits, over the author's own street pass of 11,743 人行道, 878 草坪,
-// 577 树木 and ten 道路. `demo.test.mjs` pins its authored counts and
-// that opening it repairs nothing.
+// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-12-14 00:25Z):
+// an elevated 5号线 / 6号线 interchange using a custom floor elevation mapping
+// (B2 at -11 m, B1 at -5 m, 1F at +1 m, 2F at +6 m, 3F at +11 m, 4F at +15 m,
+// `activeLevel: 1`) with 20,109 cells and 15,884 modules. `demo.test.mjs` pins
+// its authored counts, custom floor mapping, and that opening it repairs nothing.
 //
 // The 2026-12-13 re-bake of the three updated saves keeps every authored cell and
 // module (the loader repairs nothing) and only re-pins the counts above.

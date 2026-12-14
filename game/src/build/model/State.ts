@@ -6,6 +6,7 @@ import { normalizeCityStyle, type CityStyle } from '../../sim/cityStyles.ts';
 import { trainScaleForStorey } from '../../sim/stock.ts';
 import type { Cell, Module, StationData } from '../../sim/types.ts';
 import { normalizeLevelBase, STOREY_HEIGHT, type PeakWindows, type TimeSpan } from '../../sim/constants.ts';
+import { collectBuiltZs, normalizeFloors, type FloorDef } from '../../sim/floors.ts';
 import { normalizeCalendar, normalizePeaks, normalizeService, type SimCalendar } from '../../sim/clock.ts';
 import { normalizeDayDemand, type DayDemand } from '../../sim/demand.ts';
 import { repairLineRunning } from '../../sim/headway.ts';
@@ -25,6 +26,7 @@ export interface StationState {
   seed: number;
   levelBase: number;
   storeyHeight: number;
+  floors: FloorDef[];
   cells: Cell[];
   modules: Module[];
   lines: StationData['lines'];
@@ -139,6 +141,8 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
   const normalizedData = { ...data, lines };
   const normalizedModules = repaired.modules.map(normalizeModuleCfg);
   const levelBase = normalizeLevelBase(data.levelBase, storeyHeight);
+  const builtZs = data.floors && data.floors.length > 0 ? undefined : collectBuiltZs(repaired.cells, normalizedModules);
+  const floors = normalizeFloors(data.floors, levelBase, builtZs, storeyHeight);
   const state: StationState = {
     cityStyle: normalizeCityStyle(data.city ?? data.cityStyle),
     name: data.name,
@@ -146,12 +150,13 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
     seed: data.seed,
     levelBase,
     storeyHeight,
+    floors,
     // Off-grid cells are dropped here, where every load path passes: they are
     // unreachable junk no tool can address, so a station that keeps them can never
     // be cleaned from inside the game (`repairGrid`). A zone label sitting on a
     // ceiling plate — dead paint no overlay draws, which the 分区 brush could not
     // even reach to erase — goes the same way (§4.5, `clearCeilingZoneLabels`).
-    cells: clearContactFinishes(clearCeilingZoneLabels(clearTrackBedCells(repaired.cells.map(cloneCell), normalizedModules), levelBase, storeyHeight)),
+    cells: clearContactFinishes(clearCeilingZoneLabels(clearTrackBedCells(repaired.cells.map(cloneCell), normalizedModules), levelBase, storeyHeight, floors)),
     // A save written before ad screens carried a poster (or the demo) gets one
     // printed now, so a loaded station shows the same campaign on every frame
     // instead of re-rolling it at draw time.
@@ -187,6 +192,7 @@ export function toData(s: StationState): StationData {
     seed: s.seed,
     levelBase: s.levelBase,
     storeyHeight: STOREY_HEIGHT,
+    floors: s.floors,
     cells: s.cells,
     modules: s.modules,
     lines: s.lines.map(line => ({...line,modelScale:trainScaleForStorey()})),
@@ -218,6 +224,7 @@ export function cloneState(s: StationState): StationState {
     seed: s.seed,
     levelBase: s.levelBase,
     storeyHeight: s.storeyHeight,
+    floors: s.floors.map((f) => ({ label: f.label, z: f.z })),
     cells: s.cells.map(cloneCell),
     modules: s.modules.map((m) => deepCopy(m)),
     lines: s.lines.map((l) => deepCopy(l)),

@@ -647,6 +647,7 @@ namespace Metro.View {
             Visibility.State.ActiveLevel = activeLevel;
             Visibility.State.LevelBase = grid.LevelBase;
             Visibility.State.StoreyHeight = grid.StoreyHeight;
+            Visibility.State.Floors = grid.Floors;
             // The source re-places 剖切 on a station switch at the middle of the plan
             // on the storey being edited (`SceneRenderer.defaultSection`); an edit keeps
             // the player's cut.

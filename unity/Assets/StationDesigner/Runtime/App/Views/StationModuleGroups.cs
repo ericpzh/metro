@@ -7068,7 +7068,8 @@ namespace Metro.App.Views {
             var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:mirror" };
             var grid = StationLevelGrid.FromDocument(document);
             if (!TryDocumentBounds(root.transform, worldRoot, out var bounds)) {
-                int fallbackBand = StationModuleLevels.Band(grid, module.ExactZ + 1 + h * .5);
+                double midZ = module.ExactZ + 1 + h * .5;
+                int fallbackBand = module.Z < 0 ? grid.Band(midZ) : StationModuleLevels.Band(grid, midZ);
                 reportUnresolved("mirror-bounds-missing", module.Type, module.Id,
                     "the generated mirror has no readable mesh bounds; membership uses the authored envelope.");
                 return new StagedProceduralItem {
@@ -7081,7 +7082,8 @@ namespace Metro.App.Views {
                     Meshes = mirrorMeshes,
                 };
             }
-            int band = StationModuleLevels.Band(grid, (bounds.Z0 + bounds.Z1) * .5);
+            double mirrorMid = (bounds.Z0 + bounds.Z1) * .5;
+            int band = module.Z < 0 ? grid.Band(mirrorMid) : StationModuleLevels.Band(grid, mirrorMid);
             return new StagedProceduralItem {
                 Built = built,
                 Record = new StationViewRecord {
@@ -7113,7 +7115,8 @@ namespace Metro.App.Views {
             var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = root, Key = "generated:glass" };
             var grid = StationLevelGrid.FromDocument(document);
             if (!TryDocumentBounds(root.transform, worldRoot, out var bounds)) {
-                int fallbackBand = StationModuleLevels.Band(grid, module.Z + 1 + h * .5);
+                double midZ = module.Z + 1 + h * .5;
+                int fallbackBand = module.Z < 0 ? grid.Band(midZ) : StationModuleLevels.Band(grid, midZ);
                 reportUnresolved("glass-bounds-missing", module.Type, module.Id,
                     "the generated curtain has no readable mesh bounds; membership uses the authored envelope.");
                 return new StagedProceduralItem {
@@ -7126,7 +7129,8 @@ namespace Metro.App.Views {
                     Meshes = glassMeshes,
                 };
             }
-            int band = StationModuleLevels.Band(grid, (bounds.Z0 + bounds.Z1) * .5);
+            double glassMid = (bounds.Z0 + bounds.Z1) * .5;
+            int band = module.Z < 0 ? grid.Band(glassMid) : StationModuleLevels.Band(grid, glassMid);
             if (recordNote) {
                 glassNotes.Add(module.Id + " run=" + run + " height=" + h.ToString("0.##", CultureInfo.InvariantCulture) +
                     " mount=" + (floorStanding ? "floor-edge" : "wall") + " doors=" + doorCount +

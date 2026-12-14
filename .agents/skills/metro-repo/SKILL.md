@@ -404,12 +404,28 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   aligned across Three.js (`GhostSystem` + `TrackModel` `aboveFloorOnly`) and
   Unity (`StationPlacementPreview.ShowSurfacePlatformRail` + `StationRailMeshes`
   `AboveFloorOnly`).
-- **Height-basis (`levelBase`) edits**: On Unity hosts, `ViewSlice.setLevelBase`
-  must delegate through `stationHostCommit().commitLevelBase` → revisioned
-  `edit.levelBase` (never mutating local `station.levelBase`/`activeZ` ahead of
-  the host commit); Unity classifies `LevelBase` edits as `Structural`, rebuilds
-  storey bands, shifts `ActiveLevel` + editing grid height, and preserves
-  `levelBase` through Bridge v2 deltas, undo/redo, and save/reopen.
+- **Custom floor elevations (`floors`) & standalone `0 m` ground rule**: Stations
+  define up to 15 editable floor elevations (`floors: FloorDef[]`, default
+  `B8:-40 .. B1:-5, 1F:0 .. 7F:+30` in `sim/floors.ts` / `StationFloors.cs`;
+  legacy saves without `floors` derive the 5 m ladder from `levelBase` with
+  `1F = levelBase`). `ViewCube.tsx` edits floors via a drag-only `-40..+30 m`
+  vertical ruler (1 m minimum squeeze, underground `<= -1 m` / above-ground
+  `>= 0 m` partition, one-time commit on Apply/close). On Unity hosts,
+  `ViewSlice.setFloors` (and legacy `setLevelBase`) delegates through
+  `stationHostCommit().commitFloors` → revisioned `edit.floors`
+  (`StationHostEdits.TryPlanFloors`, never mutating local `station.floors` /
+  `activeZ` ahead of host commit); Unity classifies floor edits as `Structural`,
+  rebuilds storey bands, snaps `ActiveLevel` + editing grid height, and preserves
+  `floors` through Bridge v2 deltas, undo/redo, and save/reopen. There is **no
+  standalone `G` level**: when `1F != 0`, `groundDisplayBand` / `floorBandOrGround`
+  displays virtual/painted/surface-only `z = 0` ground cells, `0 m`-based external
+  modules (`exit`, `stair`, `escalator`, `lift`, `walkway`, outdoor `pillar`,
+  `road`, `sidewalk`, `lawn`, `tree`, `fence`, `busstop`, `guidepost`,
+  `traffic-light`, `door`), and street crowd/staff/contact-shadows in `1F`, while
+  authored `z = 0` wall tops over `B1` and `z < 0` pillars stay in `B1`; both
+  `ceilingCells.ts` and `StationCellMesher.cs` / `StationCellMeshWorkspace.cs`
+  exclude virtual/painted/untagged `z = 0` ground cells from suspended-ceiling
+  inference so ground over open `B1` never renders hollow.
 - **Storey slicing (`显示其他层` / `hideAbove`)**: Keep Web (`levelSlicing.ts` /
   `LevelSystem.ts`) and Unity (`StationVisibility.cs`) aligned: `hideAbove`
   hides upper storeys only on **occupied underground** levels (`activeZ < 0` and

@@ -1044,7 +1044,7 @@ namespace Metro.App {
             var tool = StationToolSelection.Active;
             if (string.Equals(tool, "wall", StringComparison.Ordinal)) {
                 // A wall hover shows the whole storey column the click would raise.
-                var column = StationCellPlanner.StoreyWallRun(new[] { hoverCell }, worldRef.LevelBase, worldRef.StoreyHeight);
+                var column = StationCellPlanner.StoreyWallRun(new[] { hoverCell }, worldRef.LevelBase, worldRef.StoreyHeight, worldRef.Floors);
                 return new StationCellPreview {
                     Kind = "wall",
                     Cursor = hoverCell,
@@ -1278,7 +1278,7 @@ namespace Metro.App {
             var runLine = current.Dragging
                 ? StationCellPlanner.StraightLineCells(anchor, target, z)
                 : new List<StationCellKey> { anchor };
-            var courses = StationCellPlanner.StoreyWallRun(runLine, worldRef.LevelBase, worldRef.StoreyHeight);
+            var courses = StationCellPlanner.StoreyWallRun(runLine, worldRef.LevelBase, worldRef.StoreyHeight, worldRef.Floors);
             if (courses.Count > StationCellPlanner.MaxDragCells) {
                 var tooLarge = new StationCellPreview {
                     Kind = "wall",
@@ -1673,7 +1673,7 @@ namespace Metro.App {
                     : new List<StationCellKey> { current.Anchor };
                 patch = current.Shape.IsFull ? StationCellPlanner.PlanWalls(worldRef, line, null, 0)
                     : StationCellPlanner.PlanCut(worldRef,
-                        StationCellPlanner.StoreyWallRun(line, worldRef.LevelBase, worldRef.StoreyHeight), current.Shape);
+                        StationCellPlanner.StoreyWallRun(line, worldRef.LevelBase, worldRef.StoreyHeight, worldRef.Floors), current.Shape);
             } else if (current.Kind == StationCellGestureKind.Delete) {
                 if (current.Sweep) {
                     if (current.LiftTrimEnd != StationLiftTrimEnd.None && current.ModuleIds.Count == 1 &&

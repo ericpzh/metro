@@ -60,7 +60,7 @@ namespace Metro.App.Views {
                     InvalidateAllCachedZones(state);
                     state.ZoneDirty = true;
                 } else if (dirtyBands != null && dirtyBands.Count > 0) {
-                    int activeBand = nextDoc != null ? StationCoordinates.StoreyBand(state.Level, nextDoc.LevelBase) : state.Level;
+                    int activeBand = nextDoc != null ? StationFloors.Band(state.Level, nextDoc.Floors, nextDoc.LevelBase, nextDoc.StoreyHeight) : state.Level;
                     foreach (int band in dirtyBands) {
                         InvalidateCachedZoneBand(state, band);
                         if (band == activeBand) state.ZoneDirty = true;
@@ -262,15 +262,18 @@ namespace Metro.App.Views {
             var state = StateOf(context.World);
             if (state == null) return true;
             bool invalidateAll = context.PrevDocument != null && context.NextDocument != null &&
-                context.PrevDocument.LevelBase != context.NextDocument.LevelBase;
+                (context.PrevDocument.LevelBase != context.NextDocument.LevelBase ||
+                 !StationFloors.SequenceEqual(context.PrevDocument.Floors, context.NextDocument.Floors));
             HashSet<int> dirtyBands = null;
             if (!invalidateAll && context.Delta != null && context.NextDocument != null) {
                 int levelBase = context.NextDocument.LevelBase;
+                int storeyHeight = context.NextDocument.StoreyHeight;
+                var floors = context.NextDocument.Floors;
                 void TouchZ(int z) {
                     dirtyBands ??= new HashSet<int>();
-                    dirtyBands.Add(StationCoordinates.StoreyBand(z, levelBase));
-                    dirtyBands.Add(StationCoordinates.StoreyBand(z - 1, levelBase));
-                    dirtyBands.Add(StationCoordinates.StoreyBand(z + 1, levelBase));
+                    dirtyBands.Add(StationFloors.Band(z, floors, levelBase, storeyHeight));
+                    dirtyBands.Add(StationFloors.Band(z - 1, floors, levelBase, storeyHeight));
+                    dirtyBands.Add(StationFloors.Band(z + 1, floors, levelBase, storeyHeight));
                 }
                 var delta = context.Delta;
                 for (int i = 0; i < delta.RemovedCells.Count; i++) TouchZ(delta.RemovedCells[i].Z);
@@ -411,7 +414,7 @@ namespace Metro.App.Views {
             var visibility = rig != null ? rig.Visibility : null;
             bool clipping = visibility != null && visibility.SectionClipping;
             var plane = visibility != null ? visibility.Section : StationSectionPlane.Default;
-            int band = StationCoordinates.StoreyBand(state.Level, state.Document.LevelBase);
+            int band = StationFloors.Band(state.Level, state.Document.Floors, state.Document.LevelBase, state.Document.StoreyHeight);
 
             if (state.CachedZoneBands.TryGetValue(band, out var cached)) {
                 if (cached.Matches(state.Locale, clipping, plane.Offset, plane.Azimuth)) {
