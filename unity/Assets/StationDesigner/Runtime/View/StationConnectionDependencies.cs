@@ -44,7 +44,7 @@ namespace Metro.View {
             "extinguisher", "shelf", "desk", "xray-scanner", "metal-detector", "cubicle", "sink", "urinal", "checkout", "booth", "gate",
             "platform-edge", "billboard", "tvm", "vending", "door", "glass", "calligraphy", "linemap",
             "tactile", "floor-mark", "court", "ac-unit", "electrical-cabinet", "pillar", "roof", "exit",
-            "guidepost", "busstop", "psd-end", "rail-signal", "shop",
+            "guidepost", "busstop", "psd-end", "street-lamp", "rail-signal", "shop",
             "track", "stair", "escalator", "walkway", "lift", "hanger", "clock", "cctv", "monitor", "sign", "tv",
         };
 

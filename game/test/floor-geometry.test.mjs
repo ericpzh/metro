@@ -261,7 +261,7 @@ test('local block commits match fresh meshes across chunk seams, ceiling support
   }finally{actual.disposeChunks();fresh.disposeChunks();material.dispose()}
 })
 
-test('Tanwei raised platforms remain visible at 10 m even with stale ceiling tags', async () => {
+test('Tanwei raised platforms remain visible at 11 m even with stale ceiling tags', async () => {
   const { readFileSync } = await import('node:fs')
   const demo = JSON.parse(readFileSync(new URL('../src/data/tanwei-station.json', import.meta.url), 'utf8'))
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
@@ -277,13 +277,13 @@ test('Tanwei raised platforms remain visible at 10 m even with stale ceiling tag
       const cells = demo.cells.map(c => c.z === 11 && targets.some(([x,y]) => c.x === x && c.y === y)
         ? { ...c, tags: tag ? [tag] : undefined } : c)
       chunks.prepareStation({ ...demo, cells }); chunks.meshStation(); ctx.scene.updateMatrixWorld(true)
-      for (const z of [5, 10, 15, 10]) for (const on of [false, true]) {
+      for (const z of [6, 11, 15, 11]) for (const on of [false, true]) {
         level.setLevel(z, false); level.setAutoCeiling(on)
-        if (z !== 10) continue
+        if (z !== 11) continue
         for (const [x,y] of targets) {
           const ray = new THREE.Raycaster(new THREE.Vector3(x+.5,y+.5,13), new THREE.Vector3(0,0,-1))
           const hits = ray.intersectObjects(chunks.chunkMeshes.filter(m => m.visible))
-          assert.ok(hits.some(h => Math.abs(h.point.z-12)<1e-6), `${x},${y},11 visible at 10 m, ceiling=${on}, tag=${tag}`)
+          assert.ok(hits.some(h => Math.abs(h.point.z-12)<1e-6), `${x},${y},11 visible at 11 m, ceiling=${on}, tag=${tag}`)
         }
       }
     }

@@ -75,7 +75,7 @@ namespace Metro.View {
         public const int ExplodedLiftAbsent = 4;
 
         static readonly HashSet<string> HiddenModuleTypes = new HashSet<string>(StringComparer.Ordinal) {
-            "roof", "road", "sidewalk", "lawn", "tree", "traffic-light",
+            "roof", "road", "sidewalk", "lawn", "tree", "traffic-light", "street-lamp",
         };
 
         static readonly HashSet<string> StructureModuleTypes = new HashSet<string>(StringComparer.Ordinal) {

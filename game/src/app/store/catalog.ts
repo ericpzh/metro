@@ -152,6 +152,7 @@ export const MODULE_OPTIONS: ModuleOption[] = [
     w: 1,
     h: 1,
   })),
+  { id: 'street-lamp', label: msg('street_lamp'), type: 'street-lamp', w: 1, h: 1 },
   { id: 'rail-signal', label: msg('rail_signal'), type: 'rail-signal', w: 1, h: 1 },
   { id: 'tv', label: msg('single_sided'), type: 'tv', w: 1, h: 1 },
   { id: 'tv-double', label: msg('double_sided'), type: 'tv', w: 1, h: 1 },
@@ -805,7 +806,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   ],
   restroom: [familyAnchor('cubicle'), 'sink', 'urinal', 'mirror'],
   office: ['desk', 'bench-office-1'],
-  street: ['road', familyAnchor('sidewalk'), familyAnchor('traffic-light'), familyAnchor('busstop')],
+  street: ['road', familyAnchor('sidewalk'), familyAnchor('traffic-light'), 'street-lamp', familyAnchor('busstop')],
   landscape: [familyAnchor('lawn'), familyAnchor('tree'), familyAnchor('court')],
 }
 
@@ -1054,6 +1055,7 @@ const MODULE_LABELS: Record<string, string> = {
   tv: msg('tv'),
   monitor: msg('monitor'),
   'traffic-light': msg('traffic_light'),
+  'street-lamp': msg('street_lamp'),
   'rail-signal': msg('rail_signal'),
   sign: msg('sign'),
   exit: msg('entrances'),

@@ -133,6 +133,7 @@ export function footSubmeshNamesFor(mod: Module): readonly string[] | undefined 
     case 'hanger': return ['hanger-base']
     case 'cctv': return ['cctv-post-base']
     case 'traffic-light': return ['traffic-light-base']
+    case 'street-lamp': return ['street-lamp-base']
     case 'rail-signal': return ['signal-concrete-base']
     case 'guidepost': return GUIDEPOST_FOOT_NAMES
     case 'exit': return mod.cfg.style === 'virtual' ? GUIDEPOST_FOOT_NAMES : undefined

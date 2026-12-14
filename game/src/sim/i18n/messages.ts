@@ -372,6 +372,7 @@ export const messages = {
   "monitor_ceiling": { "zh": "吊挂式", "en": "Hanging" },
   "monitor_wall": { "zh": "壁挂式", "en": "Wall-mounted" },
   "rail_signal": { "zh": "信号机", "en": "Rail signal" },
+  "street_lamp": { "zh": "路灯", "en": "Street lamp" },
   "fire_cabinet_medium": { "zh": "中", "en": "Medium" },
   "fire_cabinet_small": { "zh": "小", "en": "Small" },
   "fire_cabinet_large": { "zh": "大", "en": "Large" },

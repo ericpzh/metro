@@ -895,6 +895,7 @@ export type Module =
    */
   | (ModuleBase & { type: 'monitor'; w: number; cfg: { mount: 'ceiling' | 'wall' } })
   | (ModuleBase & { type: 'traffic-light'; cfg: { variant?: TrafficLightVariant } })
+  | (ModuleBase & { type: 'street-lamp'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'rail-signal'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'tv'; cfg: { poster?: string } })
   /**

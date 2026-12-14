@@ -149,16 +149,22 @@ test('ground rooms retain floors, furnishings and passengers while outdoor pilla
 
 test('Tanwei retains authored ground rooms and fixtures without detached bridge piers',()=>{
   const source=JSON.parse(readFileSync(new URL('../src/data/tanwei-station.json',import.meta.url)))
-  const result=explodedView(source), offset=result.offsets.get(0),[dx,dy]=result.direction
+  const result=explodedView(source)
+  // 0 m is underground on Tanwei's custom ladder (B2 -11, B1 -5, 1F +1): the
+  // ground rooms sit on the B1 tray (`floorBand(0, floors)`).
+  const offset=result.offsets.get(-5),[dx,dy]=result.direction
   const keys=new Set(result.data.cells.map(c=>`${c.x},${c.y},${c.z}`))
   const rooms=source.cells.filter(c=>c.fill==='solid'&&c.z===0&&(c.room||c.zone==='restricted'))
   assert.ok(rooms.length>500,'real room footprint is exercised')
   for(const c of rooms) assert.ok(keys.has(`${c.x+dx*offset},${c.y+dy*offset},0`),'room floor or wall base survives')
   const ids=new Set(result.data.modules.map(m=>m.id))
   for(const m of source.modules.filter(m=>m.type==='pillar'&&m.z===0&&m.cfg.bridgeId)) assert.ok(!ids.has(m.id),'detached bridge pier disappears')
+  const labelled = new Set(source.cells.filter(c => c.fill === 'solid' &&
+    (c.room || ['paid','unpaid','platform','restricted'].includes(c.zone ?? '')))
+    .map(c => `${c.x},${c.y},${c.z}`))
   for(const type of ['cubicle','sink','desk','electrical-cabinet']) {
-    const fixtures=source.modules.filter(m=>m.z===0&&m.type===type)
-    assert.ok(fixtures.length>0)
+    const fixtures=source.modules.filter(m=>m.type===type && labelled.has(`${m.x},${m.y},${m.z}`))
+    assert.ok(fixtures.length>0, `${type} fixtures stand on a labelled floor`)
     for(const m of fixtures) assert.ok(ids.has(m.id),`${type} remains inside its room`)
   }
 })
@@ -181,11 +187,11 @@ test('above-ground room footprints exclude connected support beams, remote utili
   assert.equal(result.data.cells.filter(c=>c.zone==='unpaid').length,25)
 })
 
-test('Tanwei has no roomless upper stories or detached exterior access stair',()=>{
+test('Tanwei has no roomless upper stories and keeps its exterior access stair',()=>{
   const source=JSON.parse(readFileSync(new URL('../src/data/tanwei-station.json',import.meta.url)))
   const result=explodedView(source),ids=new Set(result.data.modules.map(m=>m.id))
-  assert.deepEqual(result.levels,[-10,-5,0,5,10])
-  assert.ok(!ids.has('stair-straight-9711'))
-  assert.ok(!ids.has('exit-virtual-1108'))
+  assert.deepEqual(result.levels,[-11,-5,1,6,11])
+  assert.ok(ids.has('stair-straight-9711'),'the exterior stair landing on the 6 m concourse stays')
+  assert.ok(ids.has('exit-virtual-1108'),'the C exit beside that stair stays')
   assert.ok(result.data.cells.every(c=>c.z<15),'roof utility fragments do not get their own trays')
 })

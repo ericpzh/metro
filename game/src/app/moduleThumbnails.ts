@@ -211,6 +211,7 @@ function viewDir(id: string): THREE.Vector3 {
   if (id === 'monitor-wall') return new THREE.Vector3(0.4, 1, 0.45).normalize()
   if (id === 'traffic-light' || id === 'traffic-light-pedestrian') return new THREE.Vector3(0.34, -1, 0.22).normalize()
   if (id.startsWith('traffic-light-arm-')) return new THREE.Vector3(-0.28, -1, 0.24).normalize()
+  if (id === 'street-lamp') return new THREE.Vector3(0.65, -0.75, 0.22).normalize()
   if (id === 'rail-signal' || id.startsWith('monitor')) return new THREE.Vector3(0.4, -1, 0.45).normalize()
   // The TV's lit screen is on local -y; FRONT sees its blank backing.
   if (id === 'tv') return ISO
@@ -446,6 +447,7 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
     case 'traffic-light-arm-9':
     case 'traffic-light-arm-12':
     case 'traffic-light-pedestrian':
+    case 'street-lamp':
     case 'rail-signal':
       return createModule(id, 0, 0, 0, id)
     case 'tv':

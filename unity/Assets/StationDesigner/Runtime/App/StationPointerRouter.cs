@@ -3989,6 +3989,7 @@ namespace Metro.App {
                 case "electrical-cabinet": return StationFootprints.ElectricalCabinetPaletteId(module.Config.Text("variant"));
                 case "desk": return module.Config.Text("variant") == "screening" ? "desk-screening" : "desk";
                 default:
+                case "street-lamp":
                     return "";
             }
         }

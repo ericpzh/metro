@@ -92,10 +92,10 @@ test('sightline scoring ranks clear cameras ahead of wall-blocked cameras', () =
   assert.equal(catalog[1].moduleId, 'cam-blocked')
 })
 
-test('Zoo demo maps 35 distinct CCTVs across its 3 side-by-side monitor walls with zero duplication', () => {
+test('Zoo demo maps 36 distinct CCTVs across its 3 side-by-side monitor walls with zero duplication', () => {
   const zoo = loadDemo('demo-station.json')
   const { catalog, byMonitor } = assignMonitorCctvs(zoo)
-  assert.equal(catalog.length, 35)
+  assert.equal(catalog.length, 36)
 
   const wallIds = ['monitor-wall-732', 'monitor-wall-733', 'monitor-wall-739']
   const seen = new Set()
@@ -113,13 +113,12 @@ test('Zoo demo maps 35 distinct CCTVs across its 3 side-by-side monitor walls wi
       }
     }
   }
-  assert.equal(seen.size, 35)
-  assert.equal(standbyCount, 1)
+  assert.equal(seen.size, 36)
+  assert.equal(standbyCount, 0)
 
   // Ceiling platform monitor prefers a same-storey platform camera.
-  const ceil = byMonitor.get('monitor-ceiling-730')
-  assert.ok(ceil)
-  assert.equal(ceil.mount, 'ceiling')
+  const ceil = [...byMonitor.values()].find((a) => a.mount === 'ceiling' && a.slots[0]?.storeyBandZ === -20)
+  assert.ok(ceil, 'a platform-storey ceiling monitor is assigned')
   assert.equal(ceil.slots.length, 1)
   assert.ok(ceil.slots[0], 'ceiling monitor gets a camera')
   assert.equal(ceil.slots[0].storeyBandZ, -20)

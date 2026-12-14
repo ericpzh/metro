@@ -43,7 +43,7 @@ if (!result.ok) {
 
 const raw = JSON.parse(text)
 const rawStatic = raw.static
-const baked = toData(result.state)
+const baked = toData({ ...result.state, skyStyle: result.state.skyStyle ?? 'trees' })
 
 // Curation passes. First, put vinyl that a pre-modelScale build snapped on the old
 // cadence back onto the openings the screen draws now (see floorDecor.ts). Then
@@ -63,12 +63,22 @@ const cleanedCells = withAlignedModules.cells.map((c) => {
   return next
 })
 const shipped = clearedCeilingLabels ? { ...withAlignedModules, cells: cleanedCells } : withAlignedModules
-const savedLevel = result.activeLevel
+// The demo always ships the two station-level fields that decide where it opens
+// and how a metre of elevation is labelled: the depth level open on load
+// (`activeLevel`, 0 m when the author's save carried none) and the depth-floor
+// mapping (`floors`, always materialised by `toData` — the default 5 m ladder
+// when the save did not customise it). Without them the demo would depend on the
+// loader's legacy fallbacks instead of stating them in the document it hands out.
+const savedLevel = result.activeLevel ?? 0
+if (!Array.isArray(shipped.floors) || shipped.floors.length === 0) {
+  throw new Error('Demo bake lost its depth-floor mapping')
+}
 
 console.log(`input           ${input}`)
 console.log(`envelope        ${raw.format} v${raw.formatVersion} game ${raw.gameVersion} savedAt ${raw.savedAt}`)
 console.log(`name / seed     ${result.state.name} / ${result.state.seed}`)
-console.log(`activeLevel     ${savedLevel !== undefined ? `${savedLevel} m` : '(absent -> 0 m default)'}`)
+console.log(`activeLevel     ${result.activeLevel !== undefined ? `${savedLevel} m` : `${savedLevel} m (absent -> default)`}`)
+console.log(`floors          ${shipped.floors.map((f) => `${f.label}@${f.z}`).join(' ')}`)
 console.log(`loader repaired ${result.droppedCells} cells, ${result.droppedModules} modules`)
 console.log(`cells           raw ${rawStatic.cells.length} -> shipped ${shipped.cells.length}`)
 console.log(`modules         raw ${rawStatic.modules.length} -> shipped ${shipped.modules.length}`)
@@ -93,6 +103,6 @@ const again = toData(toState(shipped))
 console.log(`idempotent      ${JSON.stringify(again) === JSON.stringify(shipped) ? 'yes' : 'NO'}`)
 if (JSON.stringify(again) !== JSON.stringify(shipped)) throw new Error('Demo must round-trip before shipping')
 
-const output = savedLevel !== undefined ? { ...shipped, activeLevel: savedLevel } : shipped
+const output = { ...shipped, activeLevel: savedLevel }
 writeFileSync(OUT, JSON.stringify(output), 'utf8')
 console.log(`wrote           ${OUT} (${JSON.stringify(output).length} bytes)`)

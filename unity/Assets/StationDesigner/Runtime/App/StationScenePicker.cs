@@ -736,7 +736,7 @@ namespace Metro.App {
             switch (module.Type) {
                 case "psd": case "psd-end": case "platform-edge": return StationPartRole.Psd;
                 case "roof": return StationPartRole.Roof;
-                case "sidewalk": case "lawn": case "tree": case "road": case "traffic-light": return StationPartRole.Ground;
+                case "sidewalk": case "lawn": case "tree": case "road": case "traffic-light": case "street-lamp": return StationPartRole.Ground;
                 case "sign": case "billboard": case "calligraphy": case "linemap": case "monitor": return StationPartRole.Sign;
                 case "train": return StationPartRole.Train;
                 default: return StationPartRole.Prop;

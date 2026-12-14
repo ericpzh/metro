@@ -16,7 +16,7 @@ import type { Module, StationData } from './types.ts'
 
 const INERT_TYPES: ReadonlySet<Module['type']> = new Set([
   'urinal', 'mirror', 'tactile', 'floor-mark', 'billboard', 'glass', 'calligraphy', 'linemap',
-  'sign', 'tv', 'monitor', 'clock', 'cctv', 'light', 'vent', 'traffic-light', 'rail-signal',
+  'sign', 'tv', 'monitor', 'clock', 'cctv', 'light', 'vent', 'traffic-light', 'street-lamp', 'rail-signal',
   'guidepost', 'busstop', 'bin',
   'extinguisher', 'sidewalk', 'lawn', 'tree', 'tunnel-fixture',
 ])

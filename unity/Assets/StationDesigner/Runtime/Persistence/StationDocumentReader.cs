@@ -96,7 +96,7 @@ namespace Metro.Persistence {
             "metal-detector", "xray-scanner",
             "floor-mark", "gate", "glass", "guidepost", "hanger", "lawn", "lift", "light", "linemap", "mirror", "monitor",
             "pillar", "platform-edge", "psd-end", "rail-signal", "retail", "road", "roof", "shelf", "shop",
-            "sidewalk", "sign", "sink", "stair", "tactile", "track", "traffic-light", "tree", "tunnel-fixture", "tv", "tvm", "urinal",
+            "sidewalk", "sign", "sink", "stair", "street-lamp", "tactile", "track", "traffic-light", "tree", "tunnel-fixture", "tv", "tvm", "urinal",
             "vending", "vent", "walkway",
         };
 

@@ -39,6 +39,8 @@ import { drawTextileAtlas, textileAtlasSize } from './pieces/ClothingStock.ts'
 export const C = {
   steel: 0xb7bdc4,
   darkSteel: 0x3c434c,
+  streetLampPole: 0xe4e8ee,
+  streetLampHousing: 0x282d35,
   black: 0x1b1e24,
   rubber: 0x14161a,
   gateRed: 0xbc3a2f,
@@ -103,6 +105,10 @@ export interface ModelMaterials extends ReturnType<typeof createBenchFinishes> {
   /** Broad satin stainless panels; subtle grain under the station light rig. */
   binSteel: THREE.MeshStandardMaterial
   darkSteel: THREE.MeshStandardMaterial
+  /** Matte off-white painted galvanized steel municipal street lamp mast & arm. */
+  streetLampPole: THREE.MeshStandardMaterial
+  /** Dark charcoal cast-aluminum street lamp LED luminaire housing. */
+  streetLampHousing: THREE.MeshStandardMaterial
   clockDisplay: THREE.MeshBasicMaterial
   black: THREE.MeshStandardMaterial
   rubber: THREE.MeshStandardMaterial
@@ -776,6 +782,8 @@ export function createModelMaterials(): ModelMaterials {
     treeVariantLeaves,
     steel,
     darkSteel: new THREE.MeshStandardMaterial({ color: C.darkSteel, roughness: 0.55, metalness: 0.4 }),
+    streetLampPole: new THREE.MeshStandardMaterial({ color: C.streetLampPole, roughness: 0.46, metalness: 0 }),
+    streetLampHousing: new THREE.MeshStandardMaterial({ color: C.streetLampHousing, roughness: 0.40, metalness: 0 }),
     clockDisplay: new THREE.MeshBasicMaterial({ map: canvasTexture(384, 152, () => {}), toneMapped: false }),
     black: new THREE.MeshStandardMaterial({ color: C.black, roughness: 0.6, metalness: 0.2 }),
     rubber: new THREE.MeshStandardMaterial({ color: C.rubber, roughness: 0.8, metalness: 0.05 }),

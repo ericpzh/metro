@@ -115,6 +115,17 @@ namespace Metro.Build {
         }
     }
 
+    public readonly struct RoadStreetLampPlan {
+        public readonly string Key;
+        public readonly double X;
+        public readonly double Y;
+        public readonly int Rot;
+
+        public RoadStreetLampPlan(string key, double x, double y, int rot) {
+            Key = key; X = x; Y = y; Rot = rot;
+        }
+    }
+
     public readonly struct RoadPatchPlan {
         public readonly double Across;
         public readonly double Along;
@@ -193,6 +204,7 @@ namespace Metro.Build {
         public readonly List<RoadDiamondPlan> Diamonds = new List<RoadDiamondPlan>();
         public readonly List<RoadSignalPlan> Signals = new List<RoadSignalPlan>();
         public readonly List<RoadPedestrianSignalPlan> PedestrianSignals = new List<RoadPedestrianSignalPlan>();
+        public readonly List<RoadStreetLampPlan> StreetLamps = new List<RoadStreetLampPlan>();
         public readonly List<RoadWearStrip> WheelTracks = new List<RoadWearStrip>();
         public readonly List<RoadWearStrip> BrakingPads = new List<RoadWearStrip>();
         public readonly List<RoadPatchPlan> Patches = new List<RoadPatchPlan>();
@@ -227,6 +239,8 @@ namespace Metro.Build {
         public const double StopLineWidth = 0.36;
         public const double StopLineOffset = StationRoadLayout.CrosswalkDepth / 2.0 + 0.62;
         public const double JunctionMargin = StationRoadLayout.CrosswalkDepth + 1.5;
+        public const double StreetLampPitch = 18.0;
+        public const double StreetLampSetback = 0.45;
 
         static List<(double Lo, double Hi)> MergeIntervals(List<(double Lo, double Hi)> raw) {
             var filtered = new List<(double Lo, double Hi)>();
@@ -835,6 +849,38 @@ namespace Metro.Build {
                 plan.Manholes.Add(new RoadManholePlan(
                     across, along, pt.X, pt.Y, RoadManholeKind.Rect,
                     true, 0.88, 1.24, 0.64, 0.98, 0));
+            }
+
+            // 8. Roadside municipal street lamps (市政单臂路灯, CJJ 45).
+            bool NearSignal(double x, double y) {
+                for (int s = 0; s < plan.Signals.Count; s++) {
+                    double dx = x - plan.Signals[s].X, dy = y - plan.Signals[s].Y;
+                    if (Math.Sqrt(dx * dx + dy * dy) < 3.5) return true;
+                }
+                for (int p = 0; p < plan.PedestrianSignals.Count; p++) {
+                    double dx = x - plan.PedestrianSignals[p].X, dy = y - plan.PedestrianSignals[p].Y;
+                    if (Math.Sqrt(dx * dx + dy * dy) < 3.5) return true;
+                }
+                return false;
+            }
+            int firstLamp = (int)Math.Floor((worldOrigin - 4.0) / StreetLampPitch);
+            int lastLamp = (int)Math.Ceiling((worldOrigin + length + 4.0) / StreetLampPitch);
+            for (int sideIdx = 0; sideIdx < 2; sideIdx++) {
+                double curbAcross = sideIdx == 0 ? CurbWidth / 2.0 : width - CurbWidth / 2.0;
+                var curbSpans = SubtractIntervals(
+                    StationRoadLayout.InkIntervals(r, neighbours, curbAcross, JunctionMargin + 0.8),
+                    mergedMouths);
+                double poleAcross = sideIdx == 0 ? -StreetLampSetback : width + StreetLampSetback;
+                int lampRot = acrossX ? (sideIdx == 0 ? 1 : 3) : (sideIdx == 0 ? 2 : 0);
+                double phase = lanes <= 2 ? (sideIdx == 0 ? StreetLampPitch * 0.5 : 0.0) : StreetLampPitch * 0.5;
+                for (int b = firstLamp; b <= lastLamp; b++) {
+                    double along = b * StreetLampPitch + phase - worldOrigin;
+                    if (along < 2.0 || along > length - 2.0) continue;
+                    if (!ContainsInIntervals(curbSpans, along - 1.2, along + 1.2)) continue;
+                    var pt = StationRoadLayout.Point(r, poleAcross, along);
+                    if (NearSignal(pt.X, pt.Y)) continue;
+                    plan.StreetLamps.Add(new RoadStreetLampPlan($"lamp:{sideIdx}:{b}", pt.X, pt.Y, lampRot));
+                }
             }
 
             return plan;

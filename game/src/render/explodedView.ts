@@ -21,7 +21,7 @@ export function explodedCeilingLocal(data: StationData, moduleId: string): numbe
   return explodedCeilingMounts.get(data)?.get(moduleId)
 }
 
-const hiddenTypes = new Set(['roof', 'road', 'sidewalk', 'lawn', 'tree', 'traffic-light'])
+const hiddenTypes = new Set(['roof', 'road', 'sidewalk', 'lawn', 'tree', 'traffic-light', 'street-lamp'])
 export function isExplodedStructure(module: Module): boolean {
   return structureTypes.has(module.type) || module.type === 'pillar'
 }
@@ -187,8 +187,9 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
     const cap = band(z), room = capRooms.get(cap)
     return !room || room.has(packKey(x,y,cap))
   }
+  const labelledFloor = (c: Cell): boolean => !!(c.room || ['paid','unpaid','platform','restricted'].includes(c.zone ?? '') || c.tags?.includes('auto-floor'))
   let solids = data.cells.filter(c => c.fill === 'solid' && !ceiling(c) && (infill(c) || (
-    withinCapRoom(c.x,c.y,c.z) &&
+    (withinCapRoom(c.x,c.y,c.z) || (c.z === GROUND_Z && groundRooms.has(packKey(c.x,c.y,c.z)))) &&
     // The street, including authored street plates, is hidden. A raised deck
     // at 1 m remains a station floor, not ground-level context.
     !(c.z === GROUND_Z && !groundRooms.has(packKey(c.x,c.y,c.z)) && !solidKeys.has(packKey(c.x,c.y,c.z+1))) &&
@@ -202,8 +203,10 @@ export function explodedView(data: StationData): { data: StationData; frontWalls
     !(c.finish?.top === 'floor.soil' && !solidKeys.has(packKey(c.x,c.y,c.z+1))) &&
     // Legacy stations also have ordinary, untagged ceiling courses immediately
     // below the next floor. Keep the vertical enclosure, remove the horizontal cap.
-    !(c.z === band(c.z) + bandH(c.z) - 1 && !isWallBlock(c)))))
-  const labelledFloor = (c: Cell): boolean => !!(c.room || ['paid','unpaid','platform','restricted'].includes(c.zone ?? '') || c.tags?.includes('auto-floor'))
+    // An authored floor label wins: on a custom ladder a usable deck (e.g. 天河 /
+    // 坦尾's 0 m ground rooms) can share the elevation of the course below the
+    // next floor, and dropping it would erase the room.
+    !(c.z === band(c.z) + bandH(c.z) - 1 && !isWallBlock(c) && !labelledFloor(c)))))
   const roomPlans = new Map<number, Set<number>>()
   // Authored floor labels distinguish rooms from bridge foundations and rooftop
   // machinery, even when connected by a beam. A pier must not borrow a platform's

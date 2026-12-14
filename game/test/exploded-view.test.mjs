@@ -213,11 +213,11 @@ test('Tanwei retains and offsets its labelled usable concrete floors at 1, 6 and
       (c.room||['paid','unpaid','platform','restricted'].includes(c.zone))&&
       !solid.has(`${c.x},${c.y},${c.z+1}`)&&!c.tags?.some(t=>t.includes('wall')||t==='opening-ceiling'||t==='suspended-ceiling'))
     assert.ok(floors.length>100)
-    const offset=result.offsets.get(z-1)
+    const offset=result.offsets.get(z)
     for(const c of floors) assert.ok(shown.has(`${c.x+result.direction[0]*offset},${c.y+result.direction[1]*offset},${z}`))
   }
-  assert.ok(result.offsets.get(5)>result.offsets.get(0))
-  assert.ok(result.offsets.get(10)>result.offsets.get(5))
+  assert.ok(result.offsets.get(6)>result.offsets.get(1))
+  assert.ok(result.offsets.get(11)>result.offsets.get(6))
 })
 
 test('live poses use tray offsets without changing worker buffers or allocating each frame', () => {

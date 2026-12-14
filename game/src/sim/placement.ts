@@ -57,7 +57,7 @@ import { BOOTH_SIGN_PANEL_Z, WALL_SIGN_STAND_OFF, boothHoldsSign, boothSignFits,
 import { PSD_FULL_HEIGHT, psdFullHeight, PSD_HALF_HEIGHT } from './constants.ts'
 import { edgeCells, normRot, rotateLocal, trackCellAt, trackCells } from './track.ts'
 import { monitorCells } from './monitors.ts'
-import { RAIL_SIGNAL_HEIGHT, RAIL_SIGNAL_SCALE } from './constants.ts'
+import { RAIL_SIGNAL_HEIGHT, RAIL_SIGNAL_SCALE, STREET_LAMP_HEIGHT } from './constants.ts'
 import { tvBackToBack, tvFacing } from './tvs.ts'
 import { OUTDOOR_SURFACE_HEIGHT } from './constants.ts'
 import { HALF_WALL, halfWallMask, halfWallSide, isWallBlock, shapeCutMask, triangleOf, wallCutMask, type Cell, type CellShape, type GlassVariant, type LineDef, type Module, type Vec3i, type WallSide } from './types.ts'
@@ -669,6 +669,7 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
         ? wallPanelBox(m, monitorCells(m), z0 + 0.5, z0 + 2.5)
         : { x0: m.x, y0: m.y, z0: z0 + 1.7, x1: m.x + 1, y1: m.y + 1, z1: z0 + 3 }
     case 'traffic-light': return { x0: m.x + .2, y0: m.y + .2, z0, x1: m.x + .8, y1: m.y + .8, z1: z0 + trafficLightSpec(m.cfg?.variant).height }
+    case 'street-lamp': return { x0: m.x + .2, y0: m.y + .2, z0, x1: m.x + .8, y1: m.y + .8, z1: z0 + STREET_LAMP_HEIGHT }
     case 'rail-signal': {
       const half = 0.38 * RAIL_SIGNAL_SCALE
       return { x0: m.x + 0.5 - half, y0: m.y + 0.5 - half, z0, x1: m.x + 0.5 + half, y1: m.y + 0.5 + half, z1: z0 + RAIL_SIGNAL_HEIGHT }
@@ -2776,7 +2777,7 @@ export function liftAt(
 const MOVABLE_TYPES: ReadonlySet<string> = new Set([
   'tunnel-fixture',
   'tree',
-  'monitor', 'traffic-light', 'rail-signal',
+  'monitor', 'traffic-light', 'street-lamp', 'rail-signal',
   'hanger',
   'court', 'ac-unit', 'electrical-cabinet', 'xray-scanner', 'metal-detector', 'tactile', 'floor-mark',
   'gate',
@@ -3029,11 +3030,11 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     if (placementOnTrack(cells, candidate, modules)) return 'track'
     return placementColliders(modules, candidate, cells).length > 0 ? 'occupied' : ''
   }
-  if (candidate.type === 'traffic-light' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'ac-unit' || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
+  if (candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'ac-unit' || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
     const box = moduleEnvelope(candidate, modules, cells)!
     if (cells.some((c) => c.fill === 'solid' && boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 }))) return 'occupied'
   }
-  if (((candidate.type === 'cctv' && candidate.cfg.variant === 'post') || candidate.type === 'traffic-light' || candidate.type === 'guidepost' || candidate.type === 'busstop') && candidate.z < 0) return 'outdoor-below-ground'
+  if (((candidate.type === 'cctv' && candidate.cfg.variant === 'post') || candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'guidepost' || candidate.type === 'busstop') && candidate.z < 0) return 'outdoor-below-ground'
   if (candidate.type === 'exit' && (candidate.cfg as { style?: string }).style === 'virtual' && candidate.z < 0) return 'outdoor-below-ground'
   if (candidate.type === 'track' && candidate.cfg.bridge && candidate.z < GROUND_Z) return 'bridge-below-ground'
   if (candidate.type === 'stair' && candidate.cfg.block && cells.some((c) => c.fill === 'solid' && c.x === candidate.x && c.y === candidate.y && c.z === candidate.z + 1)) return 'occupied'
@@ -3239,6 +3240,7 @@ const MODULE_TYPE_LABELS: Record<string, string> = {
   tv: msg('tv'),
   monitor: msg('monitor'),
   'traffic-light': msg('traffic_light'),
+  'street-lamp': msg('street_lamp'),
   'rail-signal': msg('rail_signal'),
   sign: msg('sign'),
   exit: msg('entrances'),

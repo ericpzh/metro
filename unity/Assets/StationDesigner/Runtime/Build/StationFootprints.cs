@@ -108,6 +108,7 @@ namespace Metro.Build {
         public const double CheckoutHeight = 1.42;
         public const double RailSignalHeight = 1;
         public const double RailSignalScale = RailSignalHeight / 2.59;
+        public const double StreetLampHeight = 6.8;
         public static readonly double[] InternalLevels = { -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6 };
 
         // ------------------------------------------------------------ rotation
@@ -1370,6 +1371,9 @@ namespace Metro.Build {
                 }
                 case "traffic-light":
                     box = new StationBox(m.X + 0.2, m.Y + 0.2, z0, m.X + 0.8, m.Y + 0.8, z0 + TrafficLightHeight(m.Config.Text("variant")));
+                    return true;
+                case "street-lamp":
+                    box = new StationBox(m.X + 0.2, m.Y + 0.2, z0, m.X + 0.8, m.Y + 0.8, z0 + StreetLampHeight);
                     return true;
                 case "rail-signal": {
                     double half = 0.38 * RailSignalScale;

@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 208,
+    "prefab": 209,
     "live": 105,
-    "generated": 21
+    "generated": 22
   },
   "problems": [],
   "views": [
@@ -4191,6 +4191,20 @@
       ]
     },
     {
+      "key": "street-lamp",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/StreetLamp.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.street-lamp.standard",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 1
+    },
+    {
       "key": "tactile-guide",
       "kind": "prefab",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/TactileGuide.prefab",
@@ -4398,6 +4412,18 @@
       "palette": true,
       "status": "DONE",
       "recipeId": "station.tree.camphor",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "tree-forest",
+      "kind": "generated",
+      "generator": "forest-brush",
+      "palette": true,
+      "status": "DONE",
       "offset": [
         0.5,
         0.5,

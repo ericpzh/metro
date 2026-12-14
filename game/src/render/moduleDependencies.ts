@@ -23,7 +23,7 @@ const EQUIPMENT_ONLY = new Set<Module['type']>([
 const STANDALONE = new Set<Module['type']>([
   'bench', 'tvm', 'vending', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector', 'checkout', 'sink', 'urinal', 'mirror',
   'court', 'ac-unit', 'electrical-cabinet', 'roof', 'door', 'calligraphy', 'linemap',
-  'billboard', 'busstop', 'floor-mark', 'traffic-light', 'rail-signal', 'shop', 'tree', 'tunnel-fixture',
+  'billboard', 'busstop', 'floor-mark', 'traffic-light', 'street-lamp', 'rail-signal', 'shop', 'tree', 'tunnel-fixture',
 ])
 const RAMPS = new Set<Module['type']>(['stair', 'escalator', 'walkway'])
 const OPENINGS = new Set<Module['type']>(['stair', 'escalator', 'exit', 'track'])
@@ -145,7 +145,7 @@ const CELL_INDEPENDENT = new Set<Module['type']>([
   'sidewalk', 'lawn', 'tree', 'road', 'traffic-light', 'bench', 'fence', 'light', 'vent', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector',
   'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'gate', 'platform-edge', 'billboard', 'tvm', 'vending',
   'door', 'glass', 'calligraphy', 'linemap', 'tactile', 'floor-mark',
-  'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'roof', 'exit', 'guidepost', 'busstop', 'psd-end', 'rail-signal',
+  'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'roof', 'exit', 'guidepost', 'busstop', 'psd-end', 'street-lamp', 'rail-signal',
 ])
 
 const changedColumns = new WeakMap<readonly Cell[], Map<string, Cell[]>>()

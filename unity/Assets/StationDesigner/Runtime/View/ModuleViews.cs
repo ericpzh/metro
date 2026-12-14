@@ -242,6 +242,7 @@ namespace Metro.View {
                 case "metal-detector":
                 case "urinal":
                 case "sink":
+                case "street-lamp":
                 case "rail-signal":
                 case "booth":
                 case "shop":

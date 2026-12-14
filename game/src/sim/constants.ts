@@ -559,6 +559,7 @@ export const ROAD_SIGNAL_CLEAR = 5
 export const ROAD_FOLLOW_GAP = 2
 export const ROAD_CROSSWALK_DEPTH = 2
 export const TRAFFIC_LIGHT_HEIGHT = 3.5
+export const STREET_LAMP_HEIGHT = 6.8
 export const ROAD_NETWORK_CACHE_LIMIT = 8
 export const ROAD_NODE_HANDLE_CAPACITY = 2048
 export const ROAD_NODE_SNAP_RADIUS = 3

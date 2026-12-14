@@ -1454,7 +1454,7 @@ namespace Metro.App {
         public static bool IsGradeModule(StationModuleRecord module) {
             if (module == null) return false;
             switch (module.Type) {
-                case "sidewalk": case "lawn": case "tree": case "traffic-light": return true;
+                case "sidewalk": case "lawn": case "tree": case "traffic-light": case "street-lamp": return true;
                 // The entrance/exit assembly keeps its pad, glazing, fascia and guidepost.
                 case "exit": case "guidepost": return false;
                 // A structural run that happens to cross the datum keeps its geometry.
@@ -1513,7 +1513,7 @@ namespace Metro.App {
                     switch (module.Type) {
                         case "psd": case "psd-end": case "platform-edge": return StationPartRole.Psd;
                         case "roof": return StationPartRole.Roof;
-                        case "sidewalk": case "lawn": case "tree": case "traffic-light": return StationPartRole.Ground;
+                        case "sidewalk": case "lawn": case "tree": case "traffic-light": case "street-lamp": return StationPartRole.Ground;
                         case "road": return module.Z == GroundZ ? StationPartRole.Ground : StationPartRole.Surface;
                         case "sign": case "billboard": case "calligraphy": case "linemap": case "monitor": return StationPartRole.Sign;
                         case "train": return StationPartRole.Train;

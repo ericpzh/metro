@@ -191,6 +191,7 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'mirror':
     case 'bin':
     case 'vent':
+    case 'street-lamp':
     case 'rail-signal':
     case 'tv':
     case 'escalator':

@@ -7,13 +7,14 @@ import {RoadTraffic} from '../src/sim/roadTraffic.ts'
 import { PASSENGER_OPACITY, ROAD_TRAFFIC_SPACING } from '../src/sim/constants.ts'
 import { equipmentReason, moduleFootprint } from '../src/sim/placement.ts'
 import { groundWindow } from '../src/sim/ground.ts'
-import { addEquipment, toState } from '../src/build/model.ts'
+import { addEquipment, createModule, toState } from '../src/build/model.ts'
 import { emptyStation as emptyData } from '../src/data/reference-station.ts'
 const emptyStation = () => toState(emptyData())
 import { serialize, parse } from '../src/persistence/save.ts'
 import { RoadTool } from '../src/app/tools/RoadTool.ts'
 import { useStore } from '../src/app/store.ts'
 import { RoadModel } from '../src/render/models/pieces/RoadModel.ts'
+import { buildModule } from '../src/render/models.ts'
 import { roadVehicleParts } from '../src/render/models/pieces/RoadVehicleModel.ts'
 
 const road = (w = 6, d = 40, direction = 'two-way') => ({ id: 'road-a', type: 'road', x: 0, y: 0, z: 0, rot: 0, w, d, cfg: { direction } })
@@ -90,7 +91,7 @@ test('road model emits textured asphalt, GB 5768.3 markings, curbs, wear, patche
   assert.ok(model.children.some(m=>m.name==='road-curb'), 'granite curbstones present')
   assert.ok(model.children.some(m=>m.name==='road-wheel-wear'), 'wheel-track wear present')
   assert.ok(model.children.some(m=>m.name==='road-drain-grates'), 'roadside storm drain grates present')
-  for(const child of model.children) child.geometry.dispose()
+  model.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose() })
   for(const material of owned) material.dispose()
   white.dispose()
   const state = addEquipment(emptyStation(),a)
@@ -98,6 +99,40 @@ test('road model emits textured asphalt, GB 5768.3 markings, curbs, wear, patche
   assert.ok(result.ok)
   // A five-metre document stamps its grid on every module on the way in.
   assert.deepEqual(result.state.modules.find(m=>m.id===a.id),toState(state).modules.find(m=>m.id===a.id))
+})
+test('road auto-populates curbside street lamps and standalone street-lamp builds and round-trips', () => {
+  const mat = (hex) => new THREE.MeshStandardMaterial({ color: hex })
+  const mats = {
+    white: mat(0xffffff),
+    steel: mat(0xb7bdc4),
+    darkSteel: mat(0x3c434c),
+    black: mat(0x1b1e24),
+    streetLampPole: mat(0xe4e8ee),
+    streetLampHousing: mat(0x282d35),
+    lightDiffuser: mat(0xfff8e8),
+  }
+  const a = road(12, 40)
+  const owned = []
+  const model = new RoadModel({ data: { modules: [a] }, mats, owned }).build(a)
+  assert.ok(model.userData.roadStreetLamps.length >= 2, '40 m arterial road auto-populates curbside street lamps')
+  const lampGroups = model.children.filter(c => c.name === 'road-street-lamp')
+  assert.equal(lampGroups.length, model.userData.roadStreetLamps.length)
+  for (const lp of model.userData.roadStreetLamps) {
+    assert.ok(lp.rot === 1 || lp.rot === 3, 'N-S road curbside lamps face inward toward carriageway')
+  }
+  model.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose() })
+  for (const material of owned) material.dispose()
+
+  const lampMod = createModule('street-lamp', 3, 4, 0, 'lamp-1', 1)
+  assert.equal(lampMod.type, 'street-lamp')
+  const lampOwned = []
+  const lampObj = buildModule(lampMod, { data: { modules: [lampMod] }, mats, owned: lampOwned })
+  assert.ok(lampObj, 'standalone street-lamp builds')
+  const bounds = new THREE.Box3().setFromObject(lampObj)
+  assert.ok(bounds.max.z - bounds.min.z > 6.5, 'street lamp reaches ~7 m tall')
+  lampObj.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose() })
+  for (const material of lampOwned) material.dispose()
+  for (const m of Object.values(mats)) m.dispose()
 })
 test('road gesture previews without commits, uses one press pick, commits once, undoes and erases', () => {
   const state=emptyStation(),drag={current:null},hover={current:null};let picks=0,preview

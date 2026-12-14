@@ -21106,6 +21106,100 @@
         "composition": "isolated panel: no fence, gate or rail-landing neighbour, so fenceArms caps both ends of the rot 0 +x axis. Runs, L-joins, T/+ junctions, gate butts and stair/escalator-landing butts are runtime composition; the prefab is one isolated 1 m panel.",
         "basis": "source Z-up tree wrapped in a group rotated -90 degrees about X (glTF Y-up); the Unity wrapper applies the 180-degree Y correction so gameplay channels read (x, z, y)"
       }
+    },
+    {
+      "id": "station.street-lamp.standard",
+      "catalogueId": "street-lamp",
+      "family": "street lighting",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/StreetLampModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/streetLamps.ts",
+        "game/src/sim/constants.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural Chinese / Guangzhou municipal single-arm LED street lamp",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "single Chinese / Guangzhou municipal single-arm LED street lamp"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.18000000715255737,
+          -2.288050175146321,
+          7.748603807200549e-10
+        ],
+        "max": [
+          0.18000000715255737,
+          0.18000000715255737,
+          7.082049435958316
+        ],
+        "size": [
+          0.36000001430511475,
+          2.4680501822988785,
+          7.082049435183456
+        ]
+      },
+      "triangles": 1328,
+      "meshes": 9,
+      "materials": [
+        "black",
+        "darkSteel",
+        "lightDiffuser",
+        "steel",
+        "streetLampHousing",
+        "streetLampPole"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Streetlamp.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/street-lamp.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/StreetLamp.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Streetlamp.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-streetlamp.mjs .preview/unity/streetlamp-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family streetlamp",
+      "parameters": {
+        "cells": 1,
+        "heightMetres": 7.082,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "the braced single arm and flat LED luminaire reach along local -y; the maintenance hatch faces +y"
+      }
     }
   ]
 }

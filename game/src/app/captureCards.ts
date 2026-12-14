@@ -133,6 +133,7 @@ const PICK_IDS: readonly string[] = [
   'billboard',
   'tv',
   'sign',
+  'street-lamp',
   'rail-signal',
   'ac-unit',
   'electrical-cabinet',

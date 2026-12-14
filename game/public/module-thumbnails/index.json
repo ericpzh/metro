@@ -1257,6 +1257,11 @@
       "id": "tree-forest",
       "file": "tree-forest.png",
       "bytes": 8576
+    },
+    {
+      "id": "street-lamp",
+      "file": "street-lamp.png",
+      "bytes": 1697
     }
   ]
 }

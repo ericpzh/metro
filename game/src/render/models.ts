@@ -2,6 +2,7 @@ import { outdoorSurfaceLift } from '../sim/placement.ts'
 import { OutdoorSurfaceModel } from './models/pieces/OutdoorSurfaceModel.ts'
 import { TreeModel } from './models/pieces/TreeModel.ts'
 import { TrafficLightModel } from './models/pieces/TrafficLightModel.ts'
+import { StreetLampModel } from './models/pieces/StreetLampModel.ts'
 // Procedural module models â€” dispatcher plus compatibility barrel (Lane E).
 //
 // buildModule keeps its signature and routes each module type to its piece
@@ -78,7 +79,7 @@ export function buildModule(mod: Module, ctx: ModuleContext): THREE.Object3D | n
 
 const primitiveDetailTypes = new Set<Module['type']>([
   'court', 'pillar', 'roof', 'tvm', 'busstop', 'door', 'light', 'monitor', 'bin', 'vent',
-  'bench', 'psd-end', 'tv', 'traffic-light', 'sign', 'tactile', 'guidepost',
+  'bench', 'psd-end', 'tv', 'traffic-light', 'street-lamp', 'sign', 'tactile', 'guidepost',
   'glass', 'road', 'billboard', 'linemap', 'hanger',
   'stair', 'escalator', 'walkway', 'lift', 'exit', 'desk', 'checkout', 'vending', 'gate', 'extinguisher',
   'xray-scanner', 'metal-detector',
@@ -153,6 +154,7 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
       return new LineMapModel(ctx).build(mod)
     case 'monitor': return new MonitorModel(ctx).build(mod)
     case 'traffic-light': return new TrafficLightModel(ctx).build(mod)
+    case 'street-lamp': return new StreetLampModel(ctx).build(mod)
     case 'rail-signal': return new RailSignalModel(ctx).build(mod)
     case 'tv':
       return raised(new TvModel(ctx).build(mod))

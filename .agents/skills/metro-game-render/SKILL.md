@@ -147,7 +147,8 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   CJJ 36 concrete/asphalt patches, hollow `worldTopFrame`/`ring` tar seam cutouts,
   monotonic `polygonOffset` (`factor: -1`, stepped `units` `-1`..`-15`) across coplanar
   decal layers (preventing distant WebGL 24-bit forward-Z fighting), manholes/handholes,
-  storm grates, granite/yellow-black curbs, GB 5768.3 curved arrows, `◇` diamonds, and
+  storm grates, granite/yellow-black curbs, GB 5768.3 curved arrows, `◇` diamonds,
+  auto-populated curbside `StreetLampModel.ts` lamps (`omitModelDetail`), and
   distant Low LOD omission keeping `road` within its 10-triangle budget;
   multi-run `StairModel` landings query `stairLandingJoins` per platform independently to drop
   separating railings across exact-height aligned spans, bridge the `STAIR_RAIL_PROUD` slab gap

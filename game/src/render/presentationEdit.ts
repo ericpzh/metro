@@ -11,7 +11,7 @@ const RETAINED = new Set<Module['type']>([
   'sidewalk','lawn','tree','hanger','pillar','roof','gate','fence','escalator',
   'walkway','stair','lift','tvm','vending','bench','shelf','desk','xray-scanner','metal-detector','checkout',
   'cubicle','sink', 'urinal','mirror','road','bin','extinguisher','light','clock','cctv','billboard',
-  'glass','door','calligraphy','linemap','monitor','traffic-light','rail-signal',
+  'glass','door','calligraphy','linemap','monitor','traffic-light','street-lamp','rail-signal',
   'tv','sign','retail','shop','booth','track','vent','court', 'ac-unit','electrical-cabinet','tactile',
 ])
 

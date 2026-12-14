@@ -261,7 +261,7 @@ export class LevelSystem extends SceneSystem {
     // so hide the root here and let the normal level walk restore it when toggled off.
     const type = root.userData.moduleType
     if (kind === 'module' && this.ctx.hideGround &&
-      (root.userData.ground === true || type === 'sidewalk' || type === 'lawn' || type === 'tree' || type === 'traffic-light' ||
+      (root.userData.ground === true || type === 'sidewalk' || type === 'lawn' || type === 'tree' || type === 'traffic-light' || type === 'street-lamp' ||
         (type === 'road' && ((root.userData.module as { z?: number } | undefined)?.z ?? 0) === 0))) {
       root.visible = false
       return

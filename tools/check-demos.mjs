@@ -55,7 +55,7 @@ const PREVIEWS_LOADED = `[...document.querySelectorAll('.demos__card img')].ever
 const server = createPreview()
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const origin = `http://127.0.0.1:${server.address().port}`
-// The largest demo (天河公园, 146,647 cells) holds the main thread through the
+// The largest demo (天河公园, 146,937 cells) holds the main thread through the
 // bundle parse and its first station build; a 60 s CDP command budget was not
 // enough in a software-rendered headless browser.
 const page = await withPage({ url: `${origin}/`, profile: PROFILE, commandTimeoutMs: 180000 })
@@ -190,7 +190,7 @@ try {
   const tianhe = await page.evaluate(READ_GAME)
   assert.equal(tianhe.name, '天河公园')
   assert.equal(tianhe.path, '/game/', 'the demo segment is replaced by the plain game path')
-  assert.equal(tianhe.cells, 146647, 'the third demo is the author’s 146,647-cell document')
+  assert.equal(tianhe.cells, 146937, 'the third demo is the author’s 146,937-cell document')
   console.log(`demos: /game/tianhe opened ${tianhe.name} (${tianhe.cells} cells) at ${tianhe.path}`)
 
   // --- the nav still fits a phone -----------------------------------------

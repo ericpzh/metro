@@ -32,6 +32,10 @@ export const ROAD_CROSSWALK_BAR_DEPTH = 2.10
 export const ROAD_STOP_LINE_WIDTH = 0.36
 export const ROAD_STOP_LINE_OFFSET = ROAD_CROSSWALK_DEPTH / 2 + 0.62 // 1.62 m behind crosswalk centre -> 3.42 m from junction
 export const ROAD_JUNCTION_MARGIN = ROAD_CROSSWALK_DEPTH + 1.5 // 3.5 m
+/** CJJ 45 municipal street lamp pole cadence along road curbs, metres. */
+export const ROAD_STREET_LAMP_PITCH = 18.0
+/** Curbside setback outside the carriageway edge for street lamp poles, metres. */
+export const ROAD_STREET_LAMP_SETBACK = 0.45
 
 export interface RoadStrip {
   across: number
@@ -109,6 +113,13 @@ export interface RoadPedestrianSignalPlan {
   rot: number
 }
 
+export interface RoadStreetLampPlan {
+  key: string
+  x: number
+  y: number
+  rot: number
+}
+
 export interface RoadPatchPlan {
   across: number
   along: number
@@ -176,6 +187,7 @@ export interface RoadPlan {
   diamonds: RoadDiamondPlan[]
   signals: RoadSignalPlan[]
   pedestrianSignals: RoadPedestrianSignalPlan[]
+  streetLamps: RoadStreetLampPlan[]
   wheelTracks: RoadWearStrip[]
   brakingPads: RoadWearStrip[]
   patches: RoadPatchPlan[]
@@ -271,6 +283,7 @@ export function planRoadDetails(
   const diamonds: RoadDiamondPlan[] = []
   const signals: RoadSignalPlan[] = []
   const pedestrianSignals: RoadPedestrianSignalPlan[] = []
+  const streetLamps: RoadStreetLampPlan[] = []
   const wheelTracks: RoadWearStrip[] = []
   const brakingPads: RoadWearStrip[] = []
   const patches: RoadPatchPlan[] = []
@@ -656,7 +669,7 @@ export function planRoadDetails(
   if (preview) {
     return {
       whiteStrips, yellowStrips, guideArcs, curbs, crosswalks, stopLines, arrows, diamonds, signals,
-      pedestrianSignals, wheelTracks, brakingPads, patches, cracks, manholes, drainGrates,
+      pedestrianSignals, streetLamps, wheelTracks, brakingPads, patches, cracks, manholes, drainGrates,
     }
   }
 
@@ -860,6 +873,45 @@ export function planRoadDetails(
     })
   }
 
+  // 8. Roadside municipal street lamps (市政单臂路灯, CJJ 45):
+  //    staggered on narrow 1–2 lane streets, opposite pairs on 3+ lane avenues,
+  //    aligned to world coordinates and kept clear of intersections, crosswalks, and signals.
+  const lampPitch = ROAD_STREET_LAMP_PITCH
+  const firstLamp = Math.floor((worldOrigin - 4) / lampPitch)
+  const lastLamp = Math.ceil((worldOrigin + length + 4) / lampPitch)
+  const nearSignal = (x: number, y: number): boolean => {
+    for (const s of signals) {
+      if (Math.hypot(x - (s.x + 0.5), y - (s.y + 0.5)) < 3.5) return true
+    }
+    for (const p of pedestrianSignals) {
+      if (Math.hypot(x - (p.x + 0.5), y - (p.y + 0.5)) < 3.5) return true
+    }
+    return false
+  }
+  for (const sideIdx of [0, 1]) {
+    const curbAcross = sideIdx === 0 ? ROAD_CURB_WIDTH / 2 : width - ROAD_CURB_WIDTH / 2
+    const curbSpans = subtractIntervals(
+      roadInkIntervals(r, neighbours, curbAcross, ROAD_JUNCTION_MARGIN + 0.8),
+      mergedMouths,
+    )
+    const poleAcross = sideIdx === 0 ? -ROAD_STREET_LAMP_SETBACK : width + ROAD_STREET_LAMP_SETBACK
+    const rot = acrossX ? (sideIdx === 0 ? 1 : 3) : (sideIdx === 0 ? 2 : 0)
+    const phase = lanes <= 2 ? (sideIdx === 0 ? lampPitch * 0.5 : 0) : lampPitch * 0.5
+    for (let b = firstLamp; b <= lastLamp; b++) {
+      const along = b * lampPitch + phase - worldOrigin
+      if (along < 2.0 || along > length - 2.0) continue
+      if (!containsInIntervals(curbSpans, along - 1.2, along + 1.2)) continue
+      const [x, y] = roadPoint(r, poleAcross, along)
+      if (nearSignal(x, y)) continue
+      streetLamps.push({
+        key: `lamp:${sideIdx}:${b}`,
+        x,
+        y,
+        rot,
+      })
+    }
+  }
+
   return {
     whiteStrips,
     yellowStrips,
@@ -871,6 +923,7 @@ export function planRoadDetails(
     diamonds,
     signals,
     pedestrianSignals,
+    streetLamps,
     wheelTracks,
     brakingPads,
     patches,

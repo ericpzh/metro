@@ -524,6 +524,7 @@ namespace Metro.App.Views {
             "hanger-base",
             "cctv-post-base",
             "traffic-light-base",
+            "street-lamp-base",
             "signal-concrete-base",
             "guide-triangular-base",
             "beijing-guide-base",
@@ -631,6 +632,7 @@ namespace Metro.App.Views {
                 case "hanger": return "hanger-base";
                 case "cctv": return "cctv-post-base";
                 case "traffic-light": return "traffic-light-base";
+                case "street-lamp": return "street-lamp-base";
                 case "rail-signal": return "signal-concrete-base";
                 default: return null;
             }

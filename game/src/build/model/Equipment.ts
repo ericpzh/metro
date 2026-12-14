@@ -394,6 +394,8 @@ function createModuleRaw(
       const variant = trafficLightVariantFromPaletteId(type);
       return { id, type: 'traffic-light', x, y, z, rot, cfg: variant && variant !== 'pole' ? { variant } : {} };
     }
+    case 'street-lamp':
+      return { id, type: 'street-lamp', x, y, z, rot, cfg: {} };
     case 'rail-signal':
       return { id, type: 'rail-signal', x, y, z, rot, cfg: {} };
     case 'tv':

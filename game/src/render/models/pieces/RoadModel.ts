@@ -8,6 +8,8 @@ import type { Road } from '../../../sim/roads.ts'
 import { getRoadNetwork, roadLaneSign } from '../../../sim/roadNetwork.ts'
 import { planRoadDetails, ROAD_CURB_HEIGHT } from '../../../sim/roadDetails.ts'
 import { TrafficLightModel } from './TrafficLightModel.ts'
+import { StreetLampModel } from './StreetLampModel.ts'
+import { outdoorSurfaceLift } from '../../../sim/placement.ts'
 import { roadArrowMarking, roadWarningDiamondMarking } from './RoadArrowMarking.ts'
 import {
   getRoadMaterialKit,
@@ -463,6 +465,7 @@ export class RoadModel extends PieceBuilder {
     //    GB 5768.3 directional arrows, warning diamonds (◇) and roadside signals.
     g.userData.roadSignals = []
     g.userData.roadPedestrianSignals = []
+    g.userData.roadStreetLamps = []
     g.userData.roadStopLines = []
     g.userData.roadCrosswalks = []
 
@@ -576,6 +579,33 @@ export class RoadModel extends PieceBuilder {
           pedRed,
           pedGreen,
         })
+      }
+    }
+
+    if (plan.streetLamps.length && this.ctx.mats.streetLampPole) {
+      const lampBuilder = new StreetLampModel(this.ctx)
+      for (const lp of plan.streetLamps) {
+        const lampMod = {
+          id: `auto-${r.id}-${lp.key}`,
+          type: 'street-lamp' as const,
+          x: lp.x - 0.5,
+          y: lp.y - 0.5,
+          z: r.z,
+          rot: lp.rot,
+          cfg: {},
+        }
+        const lamp = lampBuilder.build(lampMod)
+        lamp.position.z += outdoorSurfaceLift(this.ctx.data.modules, {
+          ...lampMod,
+          x: Math.floor(lp.x),
+          y: Math.floor(lp.y),
+        })
+        lamp.name = 'road-street-lamp'
+        lamp.traverse(o => {
+          if ((o as THREE.Mesh).isMesh) omitModelDetail(o as THREE.Mesh)
+        })
+        g.add(lamp)
+        g.userData.roadStreetLamps.push({ key: lp.key, x: lp.x, y: lp.y, rot: lp.rot })
       }
     }
 

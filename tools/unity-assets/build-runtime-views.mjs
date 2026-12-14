@@ -197,6 +197,10 @@ export async function build() {
       add({ key: option.id, kind: 'generated', generator: 'sign-bracket', binding: 'sign-panels', palette: true, status: 'DONE' })
       continue
     }
+    if (option.id === 'tree-forest') {
+      add({ key: option.id, kind: 'generated', generator: 'forest-brush', palette: true, status: 'DONE' })
+      continue
+    }
     const row = rowPrefab(option.id === 'clock-countdown' ? 'clock-digital' : option.id)
     const entry = { key: option.id, kind: 'prefab', prefab: row.prefab, palette: true, status: PARTIAL.has(option.id) ? 'PARTIAL' : row.status }
     const generated = GENERATED[option.id]

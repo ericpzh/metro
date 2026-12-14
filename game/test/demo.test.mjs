@@ -28,19 +28,29 @@ function reachable(g, starts) {
 }
 
 test('the authored demos load without dropping or moving cells and modules', () => {
-  for (const [id, cells, modules, activeLevel] of [['zoo', 14499, 4755, -15], ['tanwei', 20109, 15884, 1], ['tianhe', 146647, 77158, -5]]) {
+  for (const [id, cells, modules, activeLevel] of [['zoo', 14499, 4755, -15], ['tanwei', 20109, 16034, 1], ['tianhe', 146937, 77270, -5]]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
     assert.equal(data.cells.length, cells, id)
     assert.equal(data.modules.length, modules, id)
     assert.equal(data.activeLevel, activeLevel, `${id}: baked demo preserves authored activeLevel`)
+    assert.ok(Array.isArray(data.floors) && data.floors.length === 15, `${id}: baked demo ships its depth-floor mapping`)
     assert.equal(loaded.droppedCells + loaded.droppedModules, 0, id)
     assert.deepEqual(loaded.state.cells, clearContactFinishes(data.cells), `${id}: authored blocks stay in place`)
     assert.deepEqual(loaded.state.modules, data.modules, `${id}: authored equipment stays in place`)
     assert.ok(toData(loaded.state).lines.every(line => line.modelScale === 0.98))
   }
+  // The default 5 m ladder ships explicitly on the two saves that did not
+  // customise it, so the demo states its own depths instead of leaning on the
+  // loader's legacy fallback.
+  for (const id of ['zoo', 'tianhe']) {
+    const floors = referenceStation(id).floors
+    assert.equal(floors.find((f) => f.label === 'B8')?.z, -40, `${id}: default B8 depth`)
+    assert.equal(floors.find((f) => f.label === 'B1')?.z, -5, `${id}: default B1 depth`)
+    assert.equal(floors.find((f) => f.label === '1F')?.z, 0, `${id}: default 1F depth`)
+    assert.equal(floors.find((f) => f.label === '7F')?.z, 30, `${id}: default 7F depth`)
+  }
   const tanwei = referenceStation('tanwei')
-  assert.ok(Array.isArray(tanwei.floors) && tanwei.floors.length === 15, 'tanwei ships its custom floor elevation map')
   assert.equal(tanwei.floors.find((f) => f.label === 'B2')?.z, -11)
   assert.equal(tanwei.floors.find((f) => f.label === '1F')?.z, 1)
   assert.equal(tanwei.floors.find((f) => f.label === '4F')?.z, 15)

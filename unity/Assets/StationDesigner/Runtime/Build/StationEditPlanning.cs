@@ -632,7 +632,7 @@ namespace Metro.Build {
                        id == "traffic-light-arm-9" || id == "traffic-light-arm-12" || id == "traffic-light-pedestrian") {
                 parsed.Type = "traffic-light";
                 if (id.Length > parsed.Type.Length) parsed.Variant = id.Substring(parsed.Type.Length + 1);
-            } else if (id == "ac-unit" || id == "rail-signal") {
+            } else if (id == "ac-unit" || id == "rail-signal" || id == "street-lamp") {
                 parsed.Type = id;
             } else if (id == "shelf" || id.StartsWith("shelf-", StringComparison.Ordinal)) {
                 // A store shelf: the palette id names the variant, and the variant decides how
@@ -1245,7 +1245,7 @@ namespace Metro.Build {
             "bin", "extinguisher", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door",
             "tree", "desk", "busstop",
             "tactile", "floor-mark", "court", "stair", "roof",
-            "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "rail-signal", "traffic-light",
+            "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "rail-signal", "traffic-light", "street-lamp",
             "shelf", "checkout",
             // A 支柱 is a free-standing shaft: its envelope must not share a block (plan 28 §3).
             "pillar",
@@ -1500,7 +1500,7 @@ namespace Metro.Build {
 
         // Mirrors Web's MOVABLE_TYPES. Bridge piers are laid out by their owning bridge.
         static readonly HashSet<string> MovableTypes = new HashSet<string>(StringComparer.Ordinal) {
-            "tree", "monitor", "traffic-light", "rail-signal", "hanger", "court", "ac-unit",
+            "tree", "monitor", "traffic-light", "street-lamp", "rail-signal", "hanger", "court", "ac-unit",
             "electrical-cabinet", "xray-scanner", "metal-detector", "tactile", "floor-mark", "gate", "psd-end", "fence", "tvm",
             "vending", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror",
             "guidepost", "busstop", "bin", "extinguisher", "vent", "light", "clock", "cctv", "tunnel-fixture",
@@ -1698,7 +1698,7 @@ namespace Metro.Build {
             // A street tree is surface decor: it never grows below the street plane. A shelter,
             // post camera and a traffic light are the same (`equipmentReason`'s outdoor-below-ground group).
             if (draft.Z < 0 && (draft.Type == "tree" || draft.Type == "busstop" || draft.Type == "traffic-light" ||
-                                draft.Type == "guidepost" ||
+                                draft.Type == "street-lamp" || draft.Type == "guidepost" ||
                                 (draft.Type == "cctv" && string.Equals(draft.Text("variant"), "post", StringComparison.Ordinal))))
                 return "outdoor-below-ground";
             if (draft.Z < 0 && string.Equals(draft.Type, "roof", StringComparison.Ordinal) &&
@@ -2084,7 +2084,7 @@ namespace Metro.Build {
             type == "desk" || type == "bin" || type == "door" || type == "calligraphy" ||
             type == "sink" || type == "urinal" || type == "mirror" || type == "tvm" ||
             type == "vending" || type == "extinguisher" || type == "vent" || type == "clock" ||
-            type == "monitor" || type == "linemap" || type == "guidepost" || type == "traffic-light" ||
+            type == "monitor" || type == "linemap" || type == "guidepost" || type == "traffic-light" || type == "street-lamp" ||
             type == "rail-signal" || type == "ac-unit" || type == "tree" ||
             type == "metal-detector" || type == "xray-scanner" || type == "checkout";
 

@@ -55,6 +55,18 @@ translucent blue/red tinted asphalt deck, curbs, lane dashes/arrows, and cyan/go
 rings. Verify with `game/test/roads.test.mjs`, `game/test/road-performance.test.mjs`,
 `unity/tests/edit-notices.test.mjs`, and Unity `StationRoadTests` / `StationRoadParityTests`.
 
+For municipal street lamps (`street-lamp`, 市政单臂路灯, CJJ 45), keep Web
+(`sim/streetLamps.ts`, `sim/roadDetails.ts`, `StreetLampModel.ts`, `RoadModel.ts`,
+`street` palette folder, `game/public/module-thumbnails/street-lamp.png`) and Unity
+(`StationRoadDetails.cs`, `StationRoadView.cs`, `StationFootprints.cs`, `ModuleViews.cs`,
+`tools/unity-assets/export-streetlamp.mjs`, `ReviewStreetlamp.cs`, `StreetLamp.prefab`,
+`Resources/ModelLods/Rigid/StreetLamp.asset`) in sync: roads auto-populate curbside
+lamps on an 18 m pitch (`0.45 m` setback; staggered on 1–2 lane streets, opposite pairs
+on 3+ lane avenues, clear of intersections, crosswalks, and signals), while standalone
+`street-lamp` modules share the same procedural/prefab model and Low-LOD rules. Verify
+with `game/test/roads.test.mjs`, `game/test/menu-thumbnails.test.mjs`, and Unity
+`StationRoadTests` / `RuntimeCatalogueAssetTests`.
+
 For ambient road vehicle models, use the Unity assets and game renderer skills together.
 Keep the six promoted GLBs reproducible from `RoadVehicleModel.ts` and the builders in
 `game/src/render/models/pieces/vehicles/` through `tools/unity-assets/export-vehicle.mjs`.
@@ -440,7 +452,7 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   displays virtual/painted/surface-only `z = 0` ground cells, `0 m`-based external
   modules (`exit`, `stair`, `escalator`, `lift`, `walkway`, outdoor `pillar`,
   `road`, `sidewalk`, `lawn`, `tree`, `fence`, `busstop`, `guidepost`,
-  `traffic-light`, `door`), and street crowd/staff/contact-shadows in `1F`, while
+  `traffic-light`, `street-lamp`, `door`), and street crowd/staff/contact-shadows in `1F`, while
   authored `z = 0` wall tops over `B1` and `z < 0` pillars stay in `B1`; both
   `ceilingCells.ts` and `StationCellMesher.cs` / `StationCellMeshWorkspace.cs`
   exclude virtual/painted/untagged `z = 0` ground cells from suspended-ceiling

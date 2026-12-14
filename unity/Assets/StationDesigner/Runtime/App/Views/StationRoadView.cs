@@ -329,6 +329,7 @@ namespace Metro.App.Views {
             public int Crosswalks;
             public int StopLines;
             public int MarkingSpans;
+            public int StreetLamps;
         }
 
         readonly List<Material> ownedMaterials = new List<Material>();
@@ -375,6 +376,7 @@ namespace Metro.App.Views {
         public int Arrows { get; private set; }
         public int SignalsBuilt => signals.Count;
         public int PedestrianSignalsBuilt => pedestrianSignals.Count;
+        public int StreetLampsBuilt { get; private set; }
         public int Crosswalks { get; private set; }
         public int StopLines { get; private set; }
         public int MarkingSpans { get; private set; }
@@ -509,6 +511,7 @@ namespace Metro.App.Views {
             Crosswalks = comp.Crosswalks;
             StopLines = comp.StopLines;
             MarkingSpans = comp.MarkingSpans;
+            StreetLampsBuilt = comp.StreetLamps;
         }
 
         /// <summary>
@@ -577,7 +580,7 @@ namespace Metro.App.Views {
             signals.Clear();
             pedestrianSignals.Clear();
             diagnostics.Clear();
-            int roads = 0, segments = 0, arrows = 0, crosswalks = 0, stopLines = 0, markingSpans = 0;
+            int roads = 0, segments = 0, arrows = 0, crosswalks = 0, stopLines = 0, markingSpans = 0, streetLamps = 0;
             for (int i = 0; i < activeComponents.Count; i++) {
                 var comp = activeComponents[i];
                 roads += comp.Roads;
@@ -586,6 +589,7 @@ namespace Metro.App.Views {
                 crosswalks += comp.Crosswalks;
                 stopLines += comp.StopLines;
                 markingSpans += comp.MarkingSpans;
+                streetLamps += comp.StreetLamps;
                 for (int s = 0; s < comp.Signals.Count; s++) signals.Add(comp.Signals[s]);
                 for (int p = 0; p < comp.PedestrianSignals.Count; p++) pedestrianSignals.Add(comp.PedestrianSignals[p]);
                 for (int d = 0; d < comp.Diagnostics.Count; d++) diagnostics.Add(comp.Diagnostics[d]);
@@ -596,6 +600,7 @@ namespace Metro.App.Views {
             Crosswalks = crosswalks;
             StopLines = stopLines;
             MarkingSpans = markingSpans;
+            StreetLampsBuilt = streetLamps;
             aggregatesDirty = true;
         }
 
@@ -797,6 +802,11 @@ namespace Metro.App.Views {
                 var ped = plan.PedestrianSignals[i];
                 var junction = componentNetwork.Junctions[ped.JunctionIndex];
                 BuildPedestrianSignal(root, junction, ped.Axis, ped.Key, ped.X, ped.Y, record.Z, ped.Rot, comp.OwnedMeshes, comp.PedestrianSignals);
+            }
+            for (int i = 0; i < plan.StreetLamps.Count; i++) {
+                var lp = plan.StreetLamps[i];
+                BuildStreetLamp(root, record.Id, lp.Key, lp.X, lp.Y, record.Z, lp.Rot, comp.OwnedMeshes);
+                comp.StreetLamps++;
             }
 
             AddMesh(root, white, Paint.White, record.Id, "markings", comp.OwnedMeshes);
@@ -1038,6 +1048,37 @@ namespace Metro.App.Views {
                 Lenses = Array.Empty<Renderer>(),
                 Binding = fallbackBinding,
             });
+        }
+
+        void BuildStreetLamp(Transform parent, string roadId, string key, double x, double y, double z, int rot, List<Mesh> meshSink) {
+            var root = new GameObject("road-street-lamp " + key).transform;
+            root.SetParent(parent, false);
+            root.localPosition = new Vector3((float)x, (float)z + 1f, (float)y);
+            root.localRotation = Metro.View.ModulePlacement.Rotation(rot);
+            var piece = root.gameObject.AddComponent<RoadPiece>();
+            piece.moduleId = roadId;
+            piece.sourceId = roadId;
+            piece.role = "street-lamp";
+
+            var prefab = catalogue != null ? catalogue.Prefab("street-lamp") : null;
+            if (prefab != null) {
+                var instance = Instantiate(prefab, root, false);
+                instance.name = "street-lamp";
+                instance.transform.localPosition = Vector3.zero;
+                instance.transform.localRotation = Quaternion.identity;
+                StationCommonMaterials.UpgradePrefabHierarchy(instance, prefab.name);
+                return;
+            }
+
+            // Procedural fallback when built without a RuntimeCatalogue (e.g. headless unit tests).
+            var pole = new MeshData();
+            var housing = new MeshData();
+            pole.Box(new Vector3(0, 0.02f, 0), new Vector3(0.36f, 0.04f, 0.36f));
+            pole.Box(new Vector3(0, 3.38f, 0), new Vector3(0.14f, 6.72f, 0.14f));
+            pole.Box(new Vector3(0, 6.68f, -0.82f), new Vector3(0.06f, 0.06f, 1.62f));
+            housing.Box(new Vector3(0, 6.96f, -1.94f), new Vector3(0.26f, 0.07f, 0.68f));
+            AddMesh(root, pole, Paint.White, roadId, "street-lamp-pole", meshSink);
+            AddMesh(root, housing, Paint.Black, roadId, "street-lamp-head", meshSink);
         }
 
         Renderer AddSignalFace(Transform parent, string name, Vector3 localPos, float width, float height, List<Mesh> meshSink) {
