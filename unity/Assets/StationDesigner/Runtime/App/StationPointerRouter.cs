@@ -1707,27 +1707,6 @@ namespace Metro.App {
                 reply["cells"] = StationCellTool.Preview.ToJson();
                 return;
             }
-            if (string.Equals(tool, "module", StringComparison.Ordinal) &&
-                IsSweepDeletePalette(StationToolSelection.Setting("moduleType"))) {
-                var sweepTarget = hit?.EquipmentModule(host.Index);
-                if (sweepTarget != null && !StationRailPlanner.IsBarePlatformEdge(sweepTarget) &&
-                    StationCellTool.Begin(host, hit, "delete", 2, pointer, out reason)) {
-                    bool removed = StationCellTool.Finish(host, hit, pointer, out code, out reason, null, ray);
-                    StationCellTool.Publish();
-                    if (removed) {
-                        editHost.Bind(host);
-                        AfterCommit(host, editHost, "");
-                        StationEditSession.ClearSelection();
-                        ClearSelectionHighlight(editHost);
-                        if (StationEditSession.HasPointer) host.RequestHoverRefresh();
-                    }
-                    editHost.Preview?.ClearGhost();
-                    editHost.Preview?.ClearCells();
-                    if (!string.IsNullOrEmpty(reason) && code == null) reply["reason"] = reason;
-                    return;
-                }
-                return;
-            }
             if (string.Equals(tool, "module", StringComparison.Ordinal) && StationRoofTool.IsArmed()) {
                 // The 屋顶 tiles are area/bay gestures, not one piece per press (plan 28 §3).
                 StationRoofTool.AimAt(host, hit, ray, pointer);

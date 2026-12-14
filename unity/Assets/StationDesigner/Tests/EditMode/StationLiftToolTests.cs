@@ -1389,5 +1389,72 @@ namespace Metro.EditModeTests {
                 UnityEngine.Object.DestroyImmediate(camObj);
             }
         }
+
+        [Test]
+        public void MeasureLiftHoverOnTianheNearE1Exit() {
+            string path = System.IO.Path.Combine(Application.dataPath, "StationDesigner", "Demos", "tianhe.metro.json");
+            Assert.IsTrue(System.IO.File.Exists(path), "Missing Tianhe demo: " + path);
+            string json = System.IO.File.ReadAllText(path);
+            var opened = host.OpenDocument(json, "tianhe");
+            Assert.IsTrue(opened.Accepted, opened.Rejection?.Reason ?? "open failed");
+            var index = host.Index;
+            var previewGo = new GameObject("lift-hover-perf-preview");
+            try {
+                var preview = previewGo.AddComponent<StationPlacementPreview>();
+                preview.Bind(index);
+                // Warm up one call so static shaders/textures aren't counted as steady-state hover cost.
+                var warmReq = new StationPlacementRequest {
+                    ToolType = "lift", Rotation = 0, LiftInterval = 5, LiftSizeLarge = false, LiftStyle = "glass",
+                    Hit = StationCellFixture.Hit(-58, 52, 0, true).Cell,
+                };
+                var warmPlan = StationModulePlacement.Resolve(index, warmReq);
+                preview.Show(warmPlan);
+
+                double resolveTotal = 0, resolveMax = 0;
+                double showTotal = 0, showMax = 0;
+                double aimTotal = 0, aimMax = 0;
+                int steps = 20;
+                var sw = new System.Diagnostics.Stopwatch();
+                for (int i = 0; i < steps; i++) {
+                    int x = -56 + i;
+                    int y = 52;
+                    var hit = StationCellFixture.Hit(x, y, 0, true);
+                    sw.Restart();
+                    _ = StationLiftRules.LiftInColumnForExtension(index, x, y, 0, 5, out _);
+                    sw.Stop();
+                    double am = sw.Elapsed.TotalMilliseconds;
+                    aimTotal += am;
+                    if (am > aimMax) aimMax = am;
+
+                    var req = new StationPlacementRequest {
+                        ToolType = "lift", Rotation = 0, LiftInterval = 5, LiftSizeLarge = false, LiftStyle = "glass",
+                        Hit = hit.Cell,
+                    };
+                    sw.Restart();
+                    var plan = StationModulePlacement.Resolve(index, req);
+                    sw.Stop();
+                    double rm = sw.Elapsed.TotalMilliseconds;
+                    resolveTotal += rm;
+                    if (rm > resolveMax) resolveMax = rm;
+
+                    sw.Restart();
+                    preview.Show(plan);
+                    sw.Stop();
+                    double sm = sw.Elapsed.TotalMilliseconds;
+                    showTotal += sm;
+                    if (sm > showMax) showMax = sm;
+                }
+                double totalAvg = (aimTotal + resolveTotal + showTotal) / steps;
+                Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "[LIFT-HOVER-PERF] Tianhe E1 ({0} steps): LiftInCol avg={1:F3}ms max={2:F3}ms | Resolve avg={3:F3}ms max={4:F3}ms | Preview.Show avg={5:F3}ms max={6:F3}ms | Total avg={7:F3}ms",
+                    steps, aimTotal / steps, aimMax, resolveTotal / steps, resolveMax, showTotal / steps, showMax, totalAvg));
+                Assert.Less(resolveTotal / steps, 25.0,
+                    "Lift placement resolution on Tianhe Park (77k modules) must not regress to full-document scans");
+                Assert.Less(totalAvg, 40.0,
+                    "Lift hover (aim + resolve + preview) on Tianhe Park near E1 must stay responsive");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(previewGo);
+            }
+        }
     }
 }

@@ -497,7 +497,11 @@ namespace Metro.Build {
             for (int i = 0; i < exits.Count; i++) {
                 var module = exits[i];
                 if (module.Z != 0) continue;
-                if (IsExitOpeningCell(index.Document.Modules, module, x, y)) return true;
+                var style = module.Config.Text("style");
+                if (style == "doorway" || style == "virtual") continue;
+                var box = ExitFloorBounds(module);
+                if (x < box.X0 || x >= box.X1 || y < box.Y0 || y >= box.Y1) continue;
+                if (IsExitOpeningCell(index, module, x, y)) return true;
             }
             return false;
         }
@@ -514,6 +518,12 @@ namespace Metro.Build {
             return lx > lo && lx < hi && ly > back && ly < front;
         }
 
+        public static bool IsExitOpeningCell(StationIndex index, StationModuleRecord m, int x, int y) {
+            if (!TryExitOpening(index, m, 0, out double lo, out double hi, out double back, out double front)) return false;
+            StationExitSnapping.ExitLocal(x - m.X, y - m.Y, m.Rotation, out double lx, out double ly);
+            return lx > lo && lx < hi && ly > back && ly < front;
+        }
+
         public static IEnumerable<StationPoint> ExitOpeningCells(IReadOnlyList<StationModuleRecord> modules, StationModuleRecord exit, int groundZ) {
             if (!TryExitOpening(modules, exit, groundZ, out double lo, out double hi, out double back, out double front))
                 yield break;
@@ -525,18 +535,31 @@ namespace Metro.Build {
                 }
         }
 
-        static bool TryExitOpening(IReadOnlyList<StationModuleRecord> modules, StationModuleRecord m, int groundZ,
+        static bool TryExitOpening(StationIndex index, StationModuleRecord m, int groundZ,
             out double lo, out double hi, out double back, out double front) {
             lo = hi = back = front = 0;
-            if (modules == null || m == null || m.Z != groundZ) return false;
+            if (index == null || m == null || m.Z != groundZ) return false;
             var style = m.Config.Text("style");
             if (style == "doorway" || style == "virtual") return false;
-            var span = ExitSpan(m);
             var length = ExitLengthMetrics(m);
             double wellLo = double.PositiveInfinity, wellHi = double.NegativeInfinity;
             bool any = false;
             var box = ExitFloorBounds(m);
-            foreach (var run in modules) {
+            ScanExitOpeningRuns(index.ModulesOfType("escalator"), m, box, ref wellLo, ref wellHi, ref any);
+            ScanExitOpeningRuns(index.ModulesOfType("stair"), m, box, ref wellLo, ref wellHi, ref any);
+            if (!any) return false;
+            lo = wellLo;
+            hi = wellHi;
+            back = length.BackY + 1;
+            front = length.StreetEdge - 1;
+            return true;
+        }
+
+        static void ScanExitOpeningRuns(IReadOnlyList<StationModuleRecord> runs, StationModuleRecord m, in StationBox box,
+            ref double wellLo, ref double wellHi, ref bool any) {
+            if (runs == null) return;
+            for (int i = 0; i < runs.Count; i++) {
+                var run = runs[i];
                 if (!StationExitSnapping.TryRunTop(run, out var top) || Math.Abs(top.Z - m.Z) > 1e-9) continue;
                 if (!(top.X + 1 > box.X0 && top.X < box.X1 && top.Y + 1 > box.Y0 && top.Y < box.Y1)) continue;
                 StationExitSnapping.ExitLocal(top.X - m.X, top.Y - m.Y, m.Rotation, out double lx, out _);
@@ -545,6 +568,19 @@ namespace Metro.Build {
                 wellHi = Math.Max(wellHi, lx + half);
                 any = true;
             }
+        }
+
+        static bool TryExitOpening(IReadOnlyList<StationModuleRecord> modules, StationModuleRecord m, int groundZ,
+            out double lo, out double hi, out double back, out double front) {
+            lo = hi = back = front = 0;
+            if (modules == null || m == null || m.Z != groundZ) return false;
+            var style = m.Config.Text("style");
+            if (style == "doorway" || style == "virtual") return false;
+            var length = ExitLengthMetrics(m);
+            double wellLo = double.PositiveInfinity, wellHi = double.NegativeInfinity;
+            bool any = false;
+            var box = ExitFloorBounds(m);
+            ScanExitOpeningRuns(modules, m, box, ref wellLo, ref wellHi, ref any);
             if (!any) return false;
             lo = wellLo;
             hi = wellHi;

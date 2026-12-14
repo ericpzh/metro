@@ -570,6 +570,46 @@ namespace Metro.EditModeTests {
             }
         }
 
+        /// <summary>
+        /// Regression guard: hovering or refreshing hover after switching from the picker tool to
+        /// elevator, escalator, or walkway must never delete modules under the cursor or mutate
+        /// the document revision.
+        /// </summary>
+        [Test]
+        public void EscalatorWalkwayAndLiftHoverNeverDeletesModules() {
+            foreach (var palette in new[] { "lift", "escalator", "walkway" }) {
+                var sameKind = palette == "lift"
+                    ? new JObject {
+                        ["id"] = "p-1", ["type"] = "lift", ["x"] = 8, ["y"] = 2, ["z"] = FloorZ,
+                        ["w"] = 2, ["d"] = 2, ["rot"] = 0,
+                        ["from"] = new JObject { ["x"] = 8, ["y"] = 2, ["z"] = FloorZ },
+                        ["to"] = new JObject { ["x"] = 8, ["y"] = 2, ["z"] = FloorZ + 5 },
+                        ["cfg"] = new JObject { ["rises"] = new JArray(5) },
+                    }
+                    : Module("p-1", palette, 8, 2, FloorZ);
+                Open(new JArray(
+                    Module("lawn-1", "lawn", 2, 2, FloorZ),
+                    Module("bench-1", "bench", 5, 2, FloorZ, new JObject { ["variant"] = "steel-1" }),
+                    sameKind));
+                Assert.IsTrue(StationToolSelection.TrySelect("pick", out _, out var pickCode), pickCode);
+                Handle("pointer.move", Pointer(2.5, 2.5, button: -1, buttons: 0, timeMs: 1000));
+                Handle("pointer.down", Pointer(2.5, 2.5, button: 0, buttons: 1, timeMs: 1010));
+                Handle("pointer.up", Pointer(2.5, 2.5, button: 0, buttons: 0, timeMs: 1020));
+
+                int revisionBefore = host.CurrentRevision;
+                Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var modCode), modCode);
+                StationToolSelection.ApplySettings(new JObject { ["moduleType"] = palette });
+                StationPointerRouter.OnToolChanged(host, "pick");
+                StationPointerRouter.RefreshHover(host);
+                Handle("pointer.move", Pointer(2.5, 2.5, button: -1, buttons: 0, timeMs: 1100));
+                Handle("pointer.move", Pointer(5.5, 2.5, button: -1, buttons: 0, timeMs: 1150));
+                Handle("pointer.move", Pointer(8.5, 2.5, button: -1, buttons: 0, timeMs: 1200));
+
+                Assert.AreEqual(revisionBefore, host.CurrentRevision, palette + " hover must not commit edits");
+                AssertAlive(host, "lawn-1", "bench-1", "p-1");
+            }
+        }
+
         /// <summary>A bare piece for the pure family-key question, built without a document read.</summary>
         static StationModuleRecord Record(string type, string variant, int width = 1) {
             var config = new Dictionary<string, string>(StringComparer.Ordinal);

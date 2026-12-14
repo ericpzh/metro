@@ -746,14 +746,14 @@ namespace Metro.App.Views {
                 return cell != null && cell.FinishTop.Length > 0 ? cell.FinishTop : null;
             };
             List<ModuleFacts> neighbours = null;
-            if (index?.Document?.Modules != null) {
-                var mods = index.Document.Modules;
+            if (index != null && type != "lift") {
                 neighbours = new List<ModuleFacts>(32);
-                for (int i = 0; i < mods.Count; i++) {
-                    var m = mods[i];
-                    if (m == null || string.Equals(m.Id, record.Id, StringComparison.Ordinal)) continue;
-                    if (m.Type == "stair" || m.Type == "escalator" || m.Type == "walkway" || m.Type == "lift" ||
-                        m.Type == "exit" || m.Type == "fence") {
+                string[] neighbourTypes = { "stair", "escalator", "walkway", "lift", "exit", "fence" };
+                for (int t = 0; t < neighbourTypes.Length; t++) {
+                    var bucket = index.ModulesOfType(neighbourTypes[t]);
+                    for (int i = 0; i < bucket.Count; i++) {
+                        var m = bucket[i];
+                        if (m == null || string.Equals(m.Id, record.Id, StringComparison.Ordinal)) continue;
                         neighbours.Add(m.Facts);
                     }
                 }

@@ -32,6 +32,19 @@ Web, Windows i7-14700KF, headless Chromium with SwiftShader, 1400 × 900 browser
 
 The erase preview draws the placed casing bounds with a single box. It neither builds the interior and track mesh nor edits the document. The prior preview path rebuilt and batched the full tunnel model on hover and took 96.2 ms median inside `setModulePreview` (122.6 ms to the second animation frame). Release still performs a structural rail edit. Keep the Web timing separate from Unity, which also uses a bounds highlight for round tunnels. Raw trials and the CDP harness are under `.preview/perf/tunnel-delete/` (`before.json`, `after.json`, `measure.mjs`).
 
+## Unity elevator hover on Tianhe Park (E1 exit)
+
+Unity 6000.6.8f1 EditMode (`-nographics`, `StationLiftToolTests.MeasureLiftHoverOnTianheNearE1Exit`), Windows i7-14700KF. Fixture: `tianhe.metro.json` (146,647 cells, 77,158 modules including 55,946 `lawn` and 14,185 `sidewalk`), stepping a `2×2` glass lift (`liftInterval = 5`) across 20 adjacent street-level cells (`x = -56..-37, y = 52, z = 0`) near E1 exit after a 1-step warmup.
+
+| Stage | Before (avg / max) | After (avg / max) |
+|---|---:|---:|
+| `StationLiftRules.LiftInColumnForExtension` | 0.02 ms / 0.35 ms | 0.02 ms / 0.34 ms |
+| `StationModulePlacement.Resolve` | 295.76 ms / 335.81 ms | 5.63 ms / 13.73 ms |
+| `StationPlacementPreview.Show` | 15.81 ms / 26.35 ms | 5.52 ms / 17.69 ms |
+| **Total per hover cell move** | **311.60 ms** | **11.17 ms** |
+
+Root causes fixed: (1) `StationFootprints.IsGroundHole` scanned all 77,158 modules per street-level exit for every footprint cell at `z = 0` — now gated by `ExitFloorBounds` and `ModulesOfType("escalator" | "stair")`; (2) `VerticalModuleViews.TryBuildPreview` scanned all 77,158 modules for `neighbours` — now uses `ModulesOfType` and skips `neighbours` for `lift`; (3) `StationModulePlacement.CollectColliders` scanned all 77,158 modules on every hover — now iterates `StationIndex.ModulesByTypeMap` (skipping all 70,131 `lawn`/`sidewalk` modules immediately for non-outdoor/non-road candidates) and coarse-culls distant bounded modules before calling `TryClearance`. Raw logs live in `.preview/unity/lift-hover-perf*/`.
+
 ## Per-model geometry detail inventory (Web Three.js)
 
 Per-model generated triangle counts (not station totals, draw calls, or FPS). Equipment Low budgets live in `tools/equipment-low-budgets.mjs` (`< 10%` of High unless an explicit minimum-shape exception applies; never raise a limit to hide a regression). Verify WebGL rendering with `npm run check:equipment-lod`.

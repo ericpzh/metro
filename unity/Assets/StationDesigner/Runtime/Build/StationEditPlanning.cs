@@ -1887,83 +1887,92 @@ namespace Metro.Build {
             var candidateBounds = candidateBoxes != null && candidateBoxes.Count > 0
                 ? StationFootprints.CollisionBounds(candidateBoxes)
                 : box;
-            foreach (var placed in index.Document.Modules) {
-                if (string.Equals(placed.Id, candidate.Id, StringComparison.Ordinal)) continue;
-                // The source's outdoor-surface pair rule (`placementColliders`): paving never
-                // collides with equipment standing on it, and equipment never collides with
-                // paving unless the candidate is paving itself or a road. Without this a
-                // bench could never be placed on Zoo's sidewalk (the paving's 0.1 m slab
-                // shares the bench's standing box).
-                bool placedOutdoor = IsOutdoorSurface(placed.Type);
+            int zSpanMin = Math.Max(8, index.StoreyHeight + 4);
+            foreach (var pair in index.ModulesByTypeMap) {
+                string placedType = pair.Key;
+                bool placedOutdoor = IsOutdoorSurface(placedType);
                 if (placedOutdoor && !candidateOutdoor && candidate.Type != "road") continue;
-                if (candidateOutdoor && !placedOutdoor && placed.Type != "road") continue;
-                if (IsExitRampPair(candidate, placed)) continue;
-                if (StationExitSnapping.TryLiftBay(candidate, placed, out _) ||
-                    StationExitSnapping.TryLiftBay(placed, candidate, out _)) continue;
-                if (HangerSupports(placed, candidate) || HangerSupports(candidate, placed)) continue;
-                if (StationWallAim.SupportsFixture(placed, candidate) || StationWallAim.SupportsFixture(candidate, placed) ||
-                    (candidate.Type == "calligraphy" && placed.Type == "calligraphy" &&
-                     candidate.Config.Has("pillarId") && candidate.Config.Text("pillarId") == placed.Config.Text("pillarId") &&
-                     candidate.Rotation != placed.Rotation)) continue;
-                if (OppositeTvPair(candidate, placed) || SharesHangingSpace(candidate, placed) ||
-                    SharesHangingSpace(placed, candidate) || FenceSharesCurtain(candidate, placed) ||
-                    FenceSharesCurtain(placed, candidate)) continue;
-                // Plan 22 §2: the glass exceptions the source documents (`placementColliders`).
-                // A 门 fitted into a curtain shares its tile and plane by design, an edge-decor
-                // piece backed against a curtain steps clear of it, and two floor-standing
-                // curtains that cross on one tile are one joined corner rather than a collision.
-                if (StationPsdEndRules.IsCornerPair(index, candidate, placed) ||
-                    StationPsdEndRules.IsCornerPair(index, placed, candidate) ||
-                    StationPsdEndRules.IsEndJoin(candidate, placed) ||
-                    StationPsdEndRules.CoverSharesSupport(candidate, placed) ||
-                    StationPsdEndRules.CoverSharesSupport(placed, candidate) ||
-                    (candidate.Type == "psd-end" && placed.Type == "psd-end" &&
-                     candidate.Config.Text("variant") == "cover" && placed.Config.Text("variant") == "cover")) continue;
-                if (GlassDoorShare(candidate, placed)) continue;
-                if (EdgeDecorGlassShare(candidate, placed)) continue;
-                if (string.Equals(candidate.Type, "glass", StringComparison.Ordinal) &&
-                    string.Equals(placed.Type, "glass", StringComparison.Ordinal) &&
-                    GlassCrossTile(candidate, placed)) continue;
-                if (candidateSticker && (placed.Type == "platform-edge" ||
-                    (placed.Type == "fence" && string.Equals(placed.Config.Text("variant"), "gate", StringComparison.Ordinal)))) continue;
-                if (IsFloorSticker(placed.Type) && (candidate.Type == "platform-edge" ||
-                    (candidate.Type == "fence" && string.Equals(candidate.Config.Text("variant"), "gate", StringComparison.Ordinal)))) continue;
-                if (!StationFootprints.TryClearance(placed, index, out var other, out _)) {
-                    unverified.Add(placed.Id);
-                    continue;
-                }
-                if (other.IsEmpty) continue;
-                if (candidate.Type == "fence" && placed.Type == "glass") {
-                    if (FenceArmsHitGlass(index, candidate, placed, other, candidate))
-                        colliders.Add(placed.Id);
-                    continue;
-                }
-                if (candidate.Type == "glass" && placed.Type == "fence") {
-                    if (FenceArmsHitGlass(index, placed, candidate, box, candidate))
-                        colliders.Add(placed.Id);
-                    continue;
-                }
-                if (CourtDividerClearsNet(candidate, box, placed, other)) continue;
-                bool placedMulti = StationFootprints.HasMultiBoxCollision(placed);
-                if (!candidateMulti && !placedMulti) {
-                    if (!candidateBounds.Overlaps(other)) continue;
-                } else if (candidateMulti && !placedMulti) {
-                    if (!candidateBounds.Overlaps(other)) continue;
-                    double eps = StationRampRules.IsRun(candidate) ? 1e-9 : 0.0;
-                    bool hit = false;
-                    for (int bi = 0; bi < candidateBoxes.Count; bi++) {
-                        if (candidateBoxes[bi].Overlaps(other, eps)) { hit = true; break; }
+                if (candidateOutdoor && !placedOutdoor && placedType != "road") continue;
+                bool coarseBounded = IsCoarseBoundedType(placedType);
+                var bucket = pair.Value;
+                for (int pi = 0; pi < bucket.Length; pi++) {
+                    var placed = bucket[pi];
+                    if (string.Equals(placed.Id, candidate.Id, StringComparison.Ordinal)) continue;
+                    if (coarseBounded) {
+                        int span = Math.Max(Math.Max(placed.Width, placed.Depth), 1) + 4;
+                        if (placed.X + span < candidateBounds.X0 || placed.X - span > candidateBounds.X1 ||
+                            placed.Y + span < candidateBounds.Y0 || placed.Y - span > candidateBounds.Y1) continue;
+                        int zMax = placed.Z + Math.Max(placed.Height, zSpanMin);
+                        if (zMax < candidateBounds.Z0 || placed.Z - 2 > candidateBounds.Z1) continue;
                     }
-                    if (!hit) continue;
-                } else if (!candidateMulti) {
-                    if (!StationFootprints.OverlapsModuleBody(placed, other, box)) continue;
-                } else {
-                    var placedBoxes = StationFootprints.CollisionBoxes(placed, other);
-                    var placedBounds = StationFootprints.CollisionBounds(placedBoxes);
-                    if (!candidateBounds.Overlaps(placedBounds)) continue;
-                    if (!StationFootprints.CollisionBoxesOverlap(candidate, candidateBoxes, placed, placedBoxes)) continue;
+                    if (IsExitRampPair(candidate, placed)) continue;
+                    if (StationExitSnapping.TryLiftBay(candidate, placed, out _) ||
+                        StationExitSnapping.TryLiftBay(placed, candidate, out _)) continue;
+                    if (HangerSupports(placed, candidate) || HangerSupports(candidate, placed)) continue;
+                    if (StationWallAim.SupportsFixture(placed, candidate) || StationWallAim.SupportsFixture(candidate, placed) ||
+                        (candidate.Type == "calligraphy" && placed.Type == "calligraphy" &&
+                         candidate.Config.Has("pillarId") && candidate.Config.Text("pillarId") == placed.Config.Text("pillarId") &&
+                         candidate.Rotation != placed.Rotation)) continue;
+                    if (OppositeTvPair(candidate, placed) || SharesHangingSpace(candidate, placed) ||
+                        SharesHangingSpace(placed, candidate) || FenceSharesCurtain(candidate, placed) ||
+                        FenceSharesCurtain(placed, candidate)) continue;
+                    // Plan 22 §2: the glass exceptions the source documents (`placementColliders`).
+                    // A 门 fitted into a curtain shares its tile and plane by design, an edge-decor
+                    // piece backed against a curtain steps clear of it, and two floor-standing
+                    // curtains that cross on one tile are one joined corner rather than a collision.
+                    if (StationPsdEndRules.IsCornerPair(index, candidate, placed) ||
+                        StationPsdEndRules.IsCornerPair(index, placed, candidate) ||
+                        StationPsdEndRules.IsEndJoin(candidate, placed) ||
+                        StationPsdEndRules.CoverSharesSupport(candidate, placed) ||
+                        StationPsdEndRules.CoverSharesSupport(placed, candidate) ||
+                        (candidate.Type == "psd-end" && placed.Type == "psd-end" &&
+                         candidate.Config.Text("variant") == "cover" && placed.Config.Text("variant") == "cover")) continue;
+                    if (GlassDoorShare(candidate, placed)) continue;
+                    if (EdgeDecorGlassShare(candidate, placed)) continue;
+                    if (string.Equals(candidate.Type, "glass", StringComparison.Ordinal) &&
+                        string.Equals(placed.Type, "glass", StringComparison.Ordinal) &&
+                        GlassCrossTile(candidate, placed)) continue;
+                    if (candidateSticker && (placed.Type == "platform-edge" ||
+                        (placed.Type == "fence" && string.Equals(placed.Config.Text("variant"), "gate", StringComparison.Ordinal)))) continue;
+                    if (IsFloorSticker(placed.Type) && (candidate.Type == "platform-edge" ||
+                        (candidate.Type == "fence" && string.Equals(candidate.Config.Text("variant"), "gate", StringComparison.Ordinal)))) continue;
+                    if (!StationFootprints.TryClearance(placed, index, out var other, out _)) {
+                        unverified.Add(placed.Id);
+                        continue;
+                    }
+                    if (other.IsEmpty) continue;
+                    if (candidate.Type == "fence" && placed.Type == "glass") {
+                        if (FenceArmsHitGlass(index, candidate, placed, other, candidate))
+                            colliders.Add(placed.Id);
+                        continue;
+                    }
+                    if (candidate.Type == "glass" && placed.Type == "fence") {
+                        if (FenceArmsHitGlass(index, placed, candidate, box, candidate))
+                            colliders.Add(placed.Id);
+                        continue;
+                    }
+                    if (CourtDividerClearsNet(candidate, box, placed, other)) continue;
+                    bool placedMulti = StationFootprints.HasMultiBoxCollision(placed);
+                    if (!candidateMulti && !placedMulti) {
+                        if (!candidateBounds.Overlaps(other)) continue;
+                    } else if (candidateMulti && !placedMulti) {
+                        if (!candidateBounds.Overlaps(other)) continue;
+                        double eps = StationRampRules.IsRun(candidate) ? 1e-9 : 0.0;
+                        bool hit = false;
+                        for (int bi = 0; bi < candidateBoxes.Count; bi++) {
+                            if (candidateBoxes[bi].Overlaps(other, eps)) { hit = true; break; }
+                        }
+                        if (!hit) continue;
+                    } else if (!candidateMulti) {
+                        if (!StationFootprints.OverlapsModuleBody(placed, other, box)) continue;
+                    } else {
+                        var placedBoxes = StationFootprints.CollisionBoxes(placed, other);
+                        var placedBounds = StationFootprints.CollisionBounds(placedBoxes);
+                        if (!candidateBounds.Overlaps(placedBounds)) continue;
+                        if (!StationFootprints.CollisionBoxesOverlap(candidate, candidateBoxes, placed, placedBoxes)) continue;
+                    }
+                    colliders.Add(placed.Id);
                 }
-                colliders.Add(placed.Id);
             }
 
             if (candidate.Type == "fence") {
@@ -2067,6 +2076,17 @@ namespace Metro.Build {
             StationFootprints.RotateLocal(-glass.Rotation, fence.X - glass.X, fence.Y - glass.Y, out var x, out var y);
             return y == 0 && x >= 0 && x < glass.Width;
         }
+
+        static bool IsCoarseBoundedType(string type) =>
+            type == "psd-end" || type == "tactile" || type == "fence" || type == "light" ||
+            type == "cctv" || type == "floor-mark" || type == "shelf" || type == "tunnel-fixture" ||
+            type == "tv" || type == "bench" || type == "cubicle" || type == "gate" ||
+            type == "desk" || type == "bin" || type == "door" || type == "calligraphy" ||
+            type == "sink" || type == "urinal" || type == "mirror" || type == "tvm" ||
+            type == "vending" || type == "extinguisher" || type == "vent" || type == "clock" ||
+            type == "monitor" || type == "linemap" || type == "guidepost" || type == "traffic-light" ||
+            type == "rail-signal" || type == "ac-unit" || type == "tree" ||
+            type == "metal-detector" || type == "xray-scanner" || type == "checkout";
 
         static bool IsFloorSticker(string type) => type == "tactile" || type == "floor-mark";
 

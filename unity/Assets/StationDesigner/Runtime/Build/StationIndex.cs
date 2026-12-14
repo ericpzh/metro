@@ -1136,6 +1136,8 @@ namespace Metro.Build {
         public IReadOnlyList<StationModuleRecord> ModulesOfType(string type) =>
             !string.IsNullOrEmpty(type) && modulesByType.TryGetValue(type, out var modules) ? modules : NoModules;
 
+        internal Dictionary<string, StationModuleRecord[]> ModulesByTypeMap => modulesByType;
+
         public int CountOfType(string type) {
             if (string.IsNullOrEmpty(type)) return 0;
             return modulesByType.TryGetValue(type, out var modules) ? modules.Length : 0;
