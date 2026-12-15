@@ -97,6 +97,7 @@ Run via `unity/scripts/metro-editor.ps1 test -Mode <EditMode|PlayMode> -TestFilt
 | `StationPerfEscalatorInstancingTests` | EditMode | Zero per-step `MeshRenderer`s, `EscalatorStepInstancedDrawer` matrix parity, visibility/section clip & >1,023 chunking |
 | `StationPerfStaticBatchingTests` | EditMode | Multi-LOD `StationPrefabBatch` combining, frustum-culled instancing, `EquipBatchThreshold = 3`, PSD merging & `psd-end:cover` batching |
 | `StationBenchmarkRecorderTests` | EditMode | Native frame recorder commands & `-benchmark` route parsing |
+| `StationSessionProfilerTests` | EditMode | Opt-in session hover/zone-overlay/drop-reason hooks & soak leak/drift detection math |
 | `StationRoadTests` | EditMode | Lane-scaled traffic signals & capacity-metered arrivals |
 
 ### WebGL (deprecated for performance analysis)
@@ -118,6 +119,18 @@ npm run build:unity:windows
 unity --no-banner --no-pager --format json command --project-path "$PWD/unity" --timeout 20 `
   metro player_benchmark_start --exe <path-to-MetroStation.exe> `
   --out-path .preview/unity/<report>.json --demos zoo,tanwei,tianhe --model-detail true
+
+# Realistic Tianhe Park player-session benchmark (10 Hz rapid-burst, heavy-build, zone-map, live-rush-build, soak-leak)
+# Uses StationSessionBenchmark + opt-in StationSessionProfiler (hover/zone-overlay/drop-reasons/leak-drift)
+MetroStation.exe -metroSessionBenchOut .preview/perf/tianhe-session/run.json `
+  -metroSessionDemo tianhe -metroSessionScenarios rapid-burst,heavy-build,zone-map,live-rush-build,soak-leak `
+  -metroSessionWaves 6 -logFile .preview/perf/tianhe-session/player.log
+# Or launch via live Editor CLI:
+unity --no-banner --no-pager --format json command --project-path "$PWD/unity" --timeout 20 `
+  metro session_benchmark_start --exe <path-to-MetroStation.exe> `
+  --out-path .preview/perf/tianhe-session/run.json --demo tianhe --waves 6
+# Summarize or diff two session runs (Host Present vs E2E Present, 10 Hz drops, Zone Map, soak leak/drift):
+node tools/unity-perf/summarize-session-bench.mjs .preview/perf/tianhe-session/run.json [--compare .preview/perf/tianhe-session/baseline.json]
 ```
 
 ### Unity LOD inventory regeneration

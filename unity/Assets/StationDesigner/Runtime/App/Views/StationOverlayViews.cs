@@ -403,6 +403,7 @@ namespace Metro.App.Views {
         }
 
         void RefreshZones(OverlayState state) {
+            long profT0 = StationSessionProfiler.Active ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             state.ZoneDirty = false;
             state.Locale = Locale;
             if (!state.Zones || state.Document == null) {
@@ -420,6 +421,10 @@ namespace Metro.App.Views {
                 if (cached.Matches(state.Locale, clipping, plane.Offset, plane.Azimuth)) {
                     ActivateZoneBand(state, cached);
                     ApplyVisibility(state);
+                    if (profT0 != 0) {
+                        double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - profT0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                        StationSessionProfiler.RecordZoneOverlay(ms, band, cached.ZoneCells, cached.Labels.Count, fullRebuild: false);
+                    }
                     return;
                 }
                 InvalidateCachedZoneBand(state, band);
@@ -470,6 +475,10 @@ namespace Metro.App.Views {
             state.CachedZoneBands[band] = built;
             ActivateZoneBand(state, built);
             ApplyVisibility(state);
+            if (profT0 != 0) {
+                double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - profT0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                StationSessionProfiler.RecordZoneOverlay(ms, band, built.ZoneCells, built.Labels.Count, fullRebuild: true);
+            }
         }
 
         void DeactivateActiveZoneBand(OverlayState state) {

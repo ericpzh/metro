@@ -151,6 +151,7 @@ namespace Metro.App {
             if (args == null) return false;
             for (int i = 0; i < args.Length; i++) {
                 if (string.Equals(args[i], "-metroBenchOut", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(args[i], "-metroSessionBenchOut", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(args[i], "-metroVideoPort", StringComparison.OrdinalIgnoreCase)) return true;
             }
             return false;

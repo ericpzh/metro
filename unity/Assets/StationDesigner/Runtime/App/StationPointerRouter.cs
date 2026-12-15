@@ -60,6 +60,7 @@ namespace Metro.App {
         }
 
         public static int LastClientDocumentRevision { get; private set; } = -1;
+        public static int LastClientToolGeneration { get; private set; } = -1;
 
         public static bool TryDecode(JObject payload, out StationPointerEvent pointer, out string code) {
             pointer = default;
@@ -68,6 +69,7 @@ namespace Metro.App {
             var pointerEvent = new StationPointerEvent(payload);
             if (!(pointerEvent.Width > 0) || !(pointerEvent.Height > 0)) { code = "bad-payload"; return false; }
             if (pointerEvent.DocumentRevision >= 0) LastClientDocumentRevision = pointerEvent.DocumentRevision;
+            if (pointerEvent.ToolGeneration >= 0) LastClientToolGeneration = pointerEvent.ToolGeneration;
             pointer = pointerEvent;
             return true;
         }
@@ -309,6 +311,37 @@ namespace Metro.App {
 
         /// <summary>Handle one `pointer.*` command. Returns false only for an unusable event.</summary>
         public static bool Handle(StationGameHost host, string type, JObject payload, JObject reply,
+            out string code, out string reason, string commandId = null) {
+            if (!StationSessionProfiler.Active) {
+                return HandleCore(host, type, payload, reply, out code, out reason, commandId);
+            }
+            if (type != "pointer.move") {
+                int revBefore = host != null ? host.CurrentRevision : 0;
+                bool okDropCheck = HandleCore(host, type, payload, reply, out code, out reason, commandId);
+                if ((type == "pointer.down" || type == "pointer.up") && (host == null || host.CurrentRevision == revBefore)) {
+                    string dropReason = !string.IsNullOrEmpty(code)
+                        ? code
+                        : (!string.IsNullOrEmpty(reason) ? reason : (string)reply?["reason"]);
+                    if (!okDropCheck || !string.IsNullOrEmpty(dropReason)) {
+                        StationSessionProfiler.RecordPointerDrop(type, dropReason);
+                    }
+                }
+                return okDropCheck;
+            }
+            StationSessionProfiler.ResetEventPickTicks();
+            int picksStart = StationScenePicker.PickCount;
+            long allocStart = StationEditTrace.ReadManagedBytes();
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool isDrag = AnyEditGestureActive();
+            bool ok = HandleCore(host, type, payload, reply, out code, out reason, commandId);
+            double totalMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            double pickMs = StationSessionProfiler.ConsumeEventPickMs();
+            long allocBytes = Math.Max(0L, StationEditTrace.ReadManagedBytes() - allocStart);
+            StationSessionProfiler.RecordHover(StationToolSelection.Active, isDrag || AnyEditGestureActive(), totalMs, pickMs, allocBytes, StationScenePicker.PickCount - picksStart);
+            return ok;
+        }
+
+        static bool HandleCore(StationGameHost host, string type, JObject payload, JObject reply,
             out string code, out string reason, string commandId = null) {
             code = null;
             reason = null;

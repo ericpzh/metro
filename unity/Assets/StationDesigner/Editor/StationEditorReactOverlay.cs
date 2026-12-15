@@ -448,6 +448,62 @@ namespace Metro.Editor {
         }
 
         [CliGroupCommand("metro",
+            "Launch a standalone Windows player realistic session benchmark (MetroStation.exe -metroSessionBenchOut) inside the interactive desktop session and return its PID immediately.",
+            Effect = CommandEffect.ReadOnly, Tags = new[] { "tests" })]
+        internal static ExitCode SessionBenchmarkStart(
+            CommandContext cmd,
+            [CliArg("exe", "Path to MetroStation.exe.")] string exe = "",
+            [CliArg("out-path", "Output JSON report path.")] string outPath = "",
+            [CliArg("demo", "Station demo id (default: tianhe).")] string demo = "tianhe",
+            [CliArg("scenarios", "Comma-separated scenarios (rapid-burst,heavy-build,zone-map,live-rush-build,soak-leak).")] string scenarios = "rapid-burst,heavy-build,zone-map,live-rush-build,soak-leak",
+            [CliArg("waves", "Wave count for soak-leak scenario (default: 6).")] int waves = 6,
+            [CliArg("log-path", "Optional Unity player log path.")] string logPath = "") {
+            try {
+                if (string.IsNullOrWhiteSpace(exe) || string.IsNullOrWhiteSpace(outPath)) {
+                    cmd.Log.Error("Both --exe and --out-path are required.");
+                    return ExitCode.Failed;
+                }
+                string fullExe = Path.GetFullPath(exe);
+                string fullOut = Path.GetFullPath(outPath);
+                if (!File.Exists(fullExe)) {
+                    cmd.Log.Error("Executable not found: " + fullExe);
+                    return ExitCode.Failed;
+                }
+                if (File.Exists(fullOut)) File.Delete(fullOut);
+                string args = $"-metroSessionBenchOut \"{fullOut}\" -metroSessionDemo \"{demo}\" -metroSessionScenarios \"{scenarios}\" -metroSessionWaves {waves}";
+                if (!string.IsNullOrWhiteSpace(logPath)) {
+                    string fullLog = Path.GetFullPath(logPath);
+                    if (File.Exists(fullLog)) File.Delete(fullLog);
+                    args += $" -logFile \"{fullLog}\"";
+                }
+                var psi = new ProcessStartInfo {
+                    FileName = fullExe,
+                    Arguments = args,
+                    WorkingDirectory = Path.GetDirectoryName(fullExe) ?? RepoRoot(),
+                    UseShellExecute = false,
+                };
+                var proc = Process.Start(psi);
+                if (proc == null) {
+                    cmd.Log.Error("Process.Start returned null.");
+                    return ExitCode.Failed;
+                }
+                cmd.Result.Write(new JObject {
+                    ["started"] = true,
+                    ["pid"] = proc.Id,
+                    ["exe"] = fullExe,
+                    ["outPath"] = fullOut,
+                    ["demo"] = demo,
+                    ["scenarios"] = scenarios,
+                    ["waves"] = waves,
+                });
+                return ExitCode.Success;
+            } catch (Exception ex) {
+                cmd.Log.Error("session_benchmark_start failed: " + ex);
+                return ExitCode.Failed;
+            }
+        }
+
+        [CliGroupCommand("metro",
             "Prepare the open Editor in Edit Mode for in-canvas React UI Play Mode: ensure scene exists, open StationGame or StationGameLocal, focus the Game tab, and set the initial route.",
             Effect = CommandEffect.Destructive, Tags = new[] { "tests" })]
         internal static ExitCode EditorUiPrepare(

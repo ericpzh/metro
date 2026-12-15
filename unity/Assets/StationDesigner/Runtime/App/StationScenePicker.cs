@@ -341,7 +341,8 @@ namespace Metro.App {
             PickCount++;
             var hit = new StationSceneHit { Level = level };
             if (ray.direction.sqrMagnitude <= 1e-12f) return hit;
-            long pickT0 = StationBenchmarkRecorder.IsBreakdownProfiling ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            long pickT0 = (StationBenchmarkRecorder.IsBreakdownProfiling || StationSessionProfiler.Active)
+                ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             try {
                 var unitRay = new Ray(ray.origin, ray.direction.normalized);
 
@@ -432,7 +433,11 @@ namespace Metro.App {
                 }
                 return hit;
             } finally {
-                if (pickT0 != 0) StationBenchmarkRecorder.RecordPickTicks(System.Diagnostics.Stopwatch.GetTimestamp() - pickT0);
+                if (pickT0 != 0) {
+                    long pickDt = System.Diagnostics.Stopwatch.GetTimestamp() - pickT0;
+                    if (StationBenchmarkRecorder.IsBreakdownProfiling) StationBenchmarkRecorder.RecordPickTicks(pickDt);
+                    if (StationSessionProfiler.Active) StationSessionProfiler.RecordPickTicks(pickDt);
+                }
             }
         }
 
