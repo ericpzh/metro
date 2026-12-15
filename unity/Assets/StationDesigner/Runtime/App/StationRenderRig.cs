@@ -51,6 +51,28 @@ namespace Metro.App {
         public static readonly Color AmbientEquator = AmbientFlat + (HemisphereSky + HemisphereGround) * 0.5f;
         public static readonly Color AmbientGround = AmbientFlat + HemisphereGround;
 
+        static Light stationFill;
+        static float appliedDaylight = -1f;
+
+        public static void SetOutdoorDaylight(float daylight) {
+            var key = RenderSettings.sun;
+            if (key == null || stationFill == null || Mathf.Abs(daylight - appliedDaylight) < 1e-5f) return;
+
+            appliedDaylight = daylight;
+            key.intensity = KeyIntensity * daylight;
+            stationFill.intensity = FillIntensity * Mathf.Lerp(0.04f, 1f, daylight);
+            var flat = AmbientFlat * Mathf.Lerp(0.025f, 1f, daylight);
+            float hemisphere = Mathf.Lerp(0.085f, 1f, daylight);
+            var sky = HemisphereSky * hemisphere;
+            var ground = HemisphereGround * hemisphere;
+            Shader.SetGlobalColor("_StationAmbient", flat);
+            Shader.SetGlobalColor("_StationHemiSky", sky);
+            Shader.SetGlobalColor("_StationHemiGround", ground);
+            RenderSettings.ambientSkyColor = flat + sky;
+            RenderSettings.ambientEquatorColor = flat + (sky + ground) * 0.5f;
+            RenderSettings.ambientGroundColor = flat + ground;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install() {
             Apply();
@@ -64,18 +86,13 @@ namespace Metro.App {
             var voidColor = theme == "studio" ? StudioVoidColor : VoidColor;
 
             var key = Configure(KeyLightName, KeyColor, KeyIntensity, KeyDirection);
-            var fill = Configure(FillLightName, FillColor, FillIntensity, FillDirection);
+            stationFill = Configure(FillLightName, FillColor, FillIntensity, FillDirection);
             RenderSettings.sun = key;
 
-            Shader.SetGlobalColor("_StationAmbient", AmbientFlat);
-            Shader.SetGlobalColor("_StationHemiSky", HemisphereSky);
-            Shader.SetGlobalColor("_StationHemiGround", HemisphereGround);
-
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = AmbientSky;
-            RenderSettings.ambientEquatorColor = AmbientEquator;
-            RenderSettings.ambientGroundColor = AmbientGround;
             RenderSettings.ambientIntensity = 1f;
+            appliedDaylight = -1f;
+            SetOutdoorDaylight(1f);
 
             // No environment map in the source: a skybox reflection would brighten every
             // metallic finish far past the reference. Intensity 0 leaves URP's probe path

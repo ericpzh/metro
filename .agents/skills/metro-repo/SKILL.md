@@ -34,6 +34,18 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For outdoor dusk and night lighting, keep the daylight curve and light levels in sync
+between Web (`SkySystem.ts`, `lightRig.ts`) and Unity (`StationSkySystem.cs`,
+`StationRenderRig.cs`). Use the simulation clock so scrubbing works while paused.
+Unity's `StationBulbLights.cs` uses the existing light pool for both placed and
+road-generated street lamps. Aim the spotlights from the optical window toward
+the road and respect ground visibility and section cuts. Keep the photo panorama
+ground extension in `StationSky.shader` at the virtual street's top surface
+(Unity Y = 1 for document grade 0 m). Apply it outside the padded ground window
+so excavations remain open and fade it into the panorama haze. Verify with
+`game/test/sky.test.mjs`, Unity `StationBulbLightsTests`, and the graphics-enabled
+panorama cases in `StationRenderTests`.
+
 For Structure and Rail palette previews and Wall tool shapes, use
 [metro-game](../metro-game/SKILL.md), [metro-game-render](../metro-game-render/SKILL.md),
 and [metro-unity](../metro-unity/SKILL.md). Bake the 3D tile PNGs with

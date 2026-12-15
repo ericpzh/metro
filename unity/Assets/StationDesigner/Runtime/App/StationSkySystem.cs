@@ -93,9 +93,12 @@ namespace Metro.App {
 
         /// <summary>Local sunrise (05:00–07:00) and sunset (17:00–19:00) sky multiplier, ported from <c>skyIntensity</c>.</summary>
         public static float SkyIntensity(double simTime) {
+            return Mathf.Lerp(MinSkyIntensity, MaxSkyIntensity, OutdoorDaylight(simTime));
+        }
+
+        public static float OutdoorDaylight(double simTime) {
             double hour = TimeOfDayOf(simTime) / 3600.0;
-            double daylight = Smooth(5.0, 7.0, hour) * (1.0 - Smooth(17.0, 19.0, hour));
-            return (float)(MinSkyIntensity + (MaxSkyIntensity - MinSkyIntensity) * daylight);
+            return (float)(Smooth(5.0, 7.0, hour) * (1.0 - Smooth(17.0, 19.0, hour)));
         }
 
         /// <summary>
@@ -137,6 +140,18 @@ namespace Metro.App {
             double evening = Smooth(16.45, 17.55, hour) * (1 - Smooth(18.35, 19.50, hour));
             double lamps = 1 - Smooth(0.10, 0.63, day);
             return new Vector4((float)day, (float)Math.Max(morning, evening), hour < 12 ? 1 : -1, (float)lamps);
+        }
+
+        Vector4 groundWindow;
+        bool hasGroundWindow;
+        public bool ExtendGround { get; set; }
+
+        public void SetGroundWindow(Metro.Build.StationIndex index) {
+            hasGroundWindow = index != null;
+            if (!hasGroundWindow) return;
+            index.GetPaddedGroundWindow(Metro.Build.StationIndex.DefaultGroundMargin,
+                out int x0, out int y0, out int x1, out int y1);
+            groundWindow = new Vector4(x0, y0, x1 + 1f, y1 + 1f);
         }
 
         public void SetStyle(string value) => style = StationSkyStyles.Normalize(value);
@@ -183,6 +198,7 @@ namespace Metro.App {
             bool timeChanged = style != StationSkyStyles.Clouds && hour != appliedHour;
             if (!force && !cameraChanged && hideUi == shown && style == appliedStyle &&
                 !timeChanged && Mathf.Abs(intensity - appliedIntensity) <= 1e-6f) {
+                if (hideUi && panorama != null) UpdatePanoramaCamera(skyMaterial, camera);
                 return;
             }
 
@@ -210,6 +226,7 @@ namespace Metro.App {
                         haze = Color.Lerp(haze, PanoramaTwilightFog, lighting.y * 0.46f);
                         mat.SetTexture("_Panorama", panorama);
                         mat.SetFloat("_PanoramaCity", style == StationSkyStyles.Trees ? 0f : style == StationSkyStyles.Apartments ? 2f : 1f);
+                        mat.SetFloat("_PanoramaGrade", style == StationSkyStyles.Trees ? 0.400f : style == StationSkyStyles.Apartments ? 0.410f : 0.427f);
                         mat.SetVector("_PanoramaLighting", lighting);
                         mat.SetVector("_PanoramaFog", new Vector4(haze.r, haze.g, haze.b, 1));
                         fog = QualitySettings.activeColorSpace == ColorSpace.Linear ? haze.gamma : haze;
@@ -223,6 +240,7 @@ namespace Metro.App {
                     skybox.material = mat;
                     skybox.enabled = true;
                     camera.clearFlags = CameraClearFlags.Skybox;
+                    if (panorama != null) UpdatePanoramaCamera(mat, camera);
                 }
                 RenderSettings.reflectionIntensity = 0f;
                 RenderSettings.fog = true;
@@ -238,6 +256,36 @@ namespace Metro.App {
                 RenderSettings.fogStartDistance = StationRenderRig.FogStart;
                 RenderSettings.fogEndDistance = StationRenderRig.FogEnd;
                 RenderSettings.fogColor = voidColor.linear;
+            }
+        }
+
+        void UpdatePanoramaCamera(Material material, Camera camera) {
+            if (material == null) return;
+            bool extendGround = ExtendGround && hasGroundWindow;
+            material.SetFloat("_ExtendGround", extendGround ? 1f : 0f);
+            material.SetVector("_GroundWindow", groundWindow);
+            var view = camera.transform;
+            var forward = view.forward;
+            var facing = new Vector2(forward.x, forward.z);
+            facing = facing.sqrMagnitude > 1e-8f ? facing.normalized : Vector2.right;
+            material.SetVector("_PanoramaFacing", new Vector4(facing.x, facing.y, 0f, 0f));
+            camera.clearFlags = CameraClearFlags.Skybox;
+            material.SetVector("_PanoramaOrthoForward", new Vector4(forward.x, forward.y, forward.z, camera.orthographic ? 1f : 0f));
+            if (camera.orthographic) {
+                float height = 2f * camera.orthographicSize;
+                var right = view.right * (height * camera.aspect);
+                var up = view.up * height;
+                material.SetVector("_PanoramaOrthoRight", new Vector4(right.x, right.y, right.z, view.position.y));
+                material.SetVector("_PanoramaOrthoUp", up);
+                float highestRay = view.position.y - 1f + 0.5f * (Mathf.Abs(right.y) + Mathf.Abs(up.y));
+                float horizontal = new Vector2(forward.x, forward.z).magnitude;
+                if (!extendGround && forward.y + highestRay * horizontal / 1000f <= 0f) {
+                    // No ray from this view reaches the panorama above grade.
+                    var fog = (Color)material.GetVector("_PanoramaFog");
+                    camera.backgroundColor = QualitySettings.activeColorSpace == ColorSpace.Linear ? fog.gamma : fog;
+                    camera.clearFlags = CameraClearFlags.SolidColor;
+                    return;
+                }
             }
         }
 

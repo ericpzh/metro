@@ -1,11 +1,28 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { skyIntensity } from '../src/render/scene/systems/SkySystem.ts'
+import { Scene } from 'three'
+import { addStationLights } from '../src/render/scene/lightRig.ts'
+import { outdoorDaylight, skyIntensity } from '../src/render/scene/systems/SkySystem.ts'
 import { cloneState, toState } from '../src/build/model/State.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { normalizeSkyStyle, SKY_STYLES } from '../src/sim/skyStyles.ts'
 
 const HOUR = 3600
+
+test('outdoor lights dim at dusk and can restore their daytime intensities', () => {
+  const scene = new Scene()
+  const setDaylight = addStationLights(scene)
+  const noon = scene.children.map(light => light.intensity)
+  setDaylight(outdoorDaylight(18 * HOUR))
+  const dusk = scene.children.map(light => light.intensity)
+  setDaylight(outdoorDaylight(0))
+  scene.children.forEach((light, index) => {
+    assert.ok(dusk[index] < noon[index] && dusk[index] > light.intensity)
+    assert.ok(light.intensity < noon[index] / 10)
+  })
+  setDaylight(outdoorDaylight(12 * HOUR))
+  assert.deepEqual(scene.children.map(light => light.intensity), noon)
+})
 
 test('sky style survives cloning and save/reopen, with clouds for legacy saves', () => {
   const legacy = toState({ name: 'Station', seed: 1, cells: [], modules: [], lines: [] })

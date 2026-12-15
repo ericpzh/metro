@@ -53,7 +53,7 @@ import { PlateSystem } from './systems/PlateSystem.ts'
 import { RoadTrafficSystem } from './systems/RoadTrafficSystem.ts'
 import { ClockSystem } from './systems/ClockSystem.ts'
 import { SectionSystem } from './systems/SectionSystem.ts'
-import { SkySystem } from './systems/SkySystem.ts'
+import { outdoorDaylight, SkySystem } from './systems/SkySystem.ts'
 import { CctvMonitorSystem } from './systems/CctvMonitorSystem.ts'
 import type { PickResult } from './systems/SceneSystem.ts'
 import { crowdSound } from '../audioScene.ts'
@@ -205,6 +205,8 @@ export class SceneRenderer {
   private clocks: ClockSystem
   private sectionSys: SectionSystem
   private sky: SkySystem
+  private readonly setDaylight: ReturnType<typeof addStationLights>
+  private daylight = 1
   private cctvMonitors: CctvMonitorSystem
   private standalonePresentation = false
   private suspended = false
@@ -414,7 +416,7 @@ export class SceneRenderer {
 
     // Light rig: one key + ambient + a soft fill. §2.3 item 3 — and the same call the
     // capture passes make, so the sheets photograph the light the player sees.
-    addStationLights(scene)
+    this.setDaylight = addStationLights(scene)
 
     this.chunks = new ChunkSystem(this.ctx)
     this.plates = new PlateSystem(this.ctx)
@@ -788,6 +790,7 @@ export class SceneRenderer {
   setSimClock(simTime: number, services: TrainService[] = []): void {
     this.requestRender()
     this.sky.setSimTime(simTime)
+    this.daylight = outdoorDaylight(simTime)
     this.plates.setSimClock(simTime, services)
     this.clocks.setSimTime(simTime, services)
     this.roads.setSimTime(simTime)
@@ -1347,6 +1350,7 @@ export class SceneRenderer {
       this.cameraSys.syncOrtho()
       this.explodedRamps?.update()
       this.notifyCameraAim()
+      this.setDaylight(!this.standalonePresentation && (this.ctx.activeZ >= 0 || this.ctx.hideUI) ? this.daylight : 1)
       if (!this.standalonePresentation) this.sky.update(this.ctx.hideUI)
       // Following a passenger may update or leave eye view during renderAgents.
       // Sort transparent instances and choose detail against that final camera.

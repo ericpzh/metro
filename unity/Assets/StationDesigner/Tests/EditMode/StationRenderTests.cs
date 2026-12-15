@@ -1,6 +1,7 @@
 using System.Linq;
 using Metro.App;
 using Metro.App.Views;
+using Metro.Build;
 using Metro.View;
 using NUnit.Framework;
 using UnityEngine;
@@ -48,6 +49,17 @@ public class StationRenderTests {
             Assert.AreEqual(StationRenderRig.FogStart, RenderSettings.fogStartDistance, 1e-3f);
             Assert.AreEqual(StationRenderRig.FogEnd, RenderSettings.fogEndDistance, 1e-3f);
             Assert.AreEqual(StationRenderRig.VoidColor.linear.g, RenderSettings.fogColor.g, 1e-4f);
+
+            StationRenderRig.SetOutdoorDaylight(StationSkySystem.OutdoorDaylight(0));
+            Assert.AreEqual(0f, key.intensity);
+            Assert.Less(fill.intensity, StationRenderRig.FillIntensity / 10f);
+            Assert.Less(RenderSettings.ambientSkyColor.b, StationRenderRig.AmbientSky.b / 10f);
+            Assert.Less(Shader.GetGlobalColor("_StationAmbient").b, StationRenderRig.AmbientFlat.b / 10f);
+
+            StationRenderRig.SetOutdoorDaylight(StationSkySystem.OutdoorDaylight(12 * 3600));
+            Assert.AreEqual(StationRenderRig.KeyIntensity, key.intensity);
+            Assert.AreEqual(StationRenderRig.FillIntensity, fill.intensity);
+            Assert.AreEqual(StationRenderRig.AmbientSky, RenderSettings.ambientSkyColor);
         } finally {
             Restore(saved);
             Object.DestroyImmediate(camera.gameObject);
@@ -393,9 +405,25 @@ public class StationRenderTests {
 
             var direction = new Vector3(1f, 0.22f, 0.2f);
             var day = RenderCenterPixel(camera, rt, readback, direction, Vector3.up, orthographic: false);
-            var orthoDay = RenderCenterPixel(camera, rt, readback, direction, Vector3.up, orthographic: true);
-            // Perspective minifies the panorama at 33 px. Parallel orthographic rays sample one texel.
-            AssertColor32Near(day, orthoDay, 8, "the center ray samples the same panorama in both camera modes");
+            var belowA = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.112f, 0), Vector3.up, false, 100, sky);
+            AssertColor32Near(belowA, readback.GetPixel(2, rt.height / 2), 3, "grade stays straight on the left");
+            AssertColor32Near(belowA, readback.GetPixel(rt.width - 3, rt.height / 2), 3, "grade stays straight on the right");
+            var belowB = RenderCenterPixel(camera, rt, readback, new Vector3(1, 0.088f, 0), Vector3.up, false, -100, sky);
+            AssertColor32Near(belowA, belowB, 3, "world grade is independent of camera height");
+            var orthoBelow = RenderCenterPixel(camera, rt, readback, Vector3.right, Vector3.up, true, -100, sky);
+            Assert.AreEqual(CameraClearFlags.SolidColor, camera.clearFlags, "an orthographic view wholly below grade skips the panorama pass");
+            AssertColor32Near(belowA, orthoBelow, 6, "separate render paths clear to the same haze");
+            var empty = new StationDocument("ground", "", "guangzhou", 1, 0, 5, default,
+                null, null, null, 0, 0, StationSource.None, "", "");
+            sky.SetGroundWindow(new StationIndex(empty));
+            sky.ExtendGround = true;
+            var outside = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.8f, 0), Vector3.up, false, 30, sky);
+            Assert.Greater(belowA.b, outside.b + 15, "the extension fills the exposed plane outside the built window");
+            var inside = RenderCenterPixel(camera, rt, readback, new Vector3(1, -1, 0), Vector3.up, false, 6, sky);
+            AssertColor32Near(belowA, inside, 3, "openings inside the ground window still see the backdrop");
+            var far = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.06f, 0), Vector3.up, false, 30, sky);
+            AssertColor32Near(belowA, far, 3, "the distant extension meets the panorama haze");
+            sky.ExtendGround = false;
             sky.SetSimTime(17.75 * 3600);
             sky.Update(camera, true);
             Assert.Greater(material.GetVector("_PanoramaLighting").y, 0.9f);
@@ -417,15 +445,16 @@ public class StationRenderTests {
     }
 
     static Color32 RenderCenterPixel(Camera camera, RenderTexture rt, Texture2D readback,
-        Vector3 forward, Vector3 up, bool orthographic) {
+        Vector3 forward, Vector3 up, bool orthographic, float cameraHeight = 0f, StationSkySystem sky = null) {
         camera.orthographic = orthographic;
         camera.fieldOfView = 30f;
         camera.orthographicSize = 10f;
-        camera.transform.SetPositionAndRotation(Vector3.zero, Quaternion.LookRotation(forward, up));
+        camera.transform.SetPositionAndRotation(new Vector3(0f, cameraHeight, 0f), Quaternion.LookRotation(forward, up));
         var prevTarget = camera.targetTexture;
         var prevActive = RenderTexture.active;
         try {
             camera.targetTexture = rt;
+            sky?.Update(camera, true);
             camera.Render();
             RenderTexture.active = rt;
             readback.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);

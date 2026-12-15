@@ -576,7 +576,11 @@ namespace Metro.App {
             if (cam == null) return;
             double simTime = simTimeSource != null ? simTimeSource() : manualSimTime;
             Sky.SetSimTime(simTime);
-            bool hideUi = Visibility.State.HideUi;
+            var state = Visibility.State;
+            bool hideUi = state.HideUi;
+            StationRenderRig.SetOutdoorDaylight(state.ActiveLevel >= 0 || hideUi
+                ? StationSkySystem.OutdoorDaylight(simTime) : 1f);
+            Sky.ExtendGround = !state.HideGround && !state.Cutaway && !Visibility.SectionClipping;
             Sky.Update(cam, hideUi, force: force);
         }
 
@@ -1310,6 +1314,7 @@ namespace Metro.App {
             if (rig == null || world == null || localCommit == null) return;
             ApplyLocalWorld(rig.Visibility, world, localCommit, levelShifted);
             rig.Sky?.SetStyle(world.Document?.SkyStyle);
+            rig.Sky?.SetGroundWindow(world.Index);
             if (levelShifted && rig.Commands != null) {
                 Metro.App.Views.StationGridRenderer.SetLevel(rig.Commands.Camera.ActiveLevel);
             }
@@ -1375,6 +1380,7 @@ namespace Metro.App {
             if (rig == null || world == null) return;
             RegisterWorld(rig.Visibility, world);
             rig.Sky?.SetStyle(world.Document?.SkyStyle);
+            rig.Sky?.SetGroundWindow(world.Index);
             if (rig.Commands != null) {
                 Metro.App.Views.StationGridRenderer.SetLevel(rig.Commands.Camera.ActiveLevel);
             }

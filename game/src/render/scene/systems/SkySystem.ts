@@ -14,10 +14,13 @@ const PANORAMA_NIGHT_FOG = new THREE.Color('#152336')
 const PANORAMA_TWILIGHT_FOG = new THREE.Color('#ba9e91')
 
 /** Local sunrise/sunset, repeating with the simulation's day rather than wall time. */
-export function skyIntensity(simTime: number): number {
+export function outdoorDaylight(simTime: number): number {
   const hour = skyHour(simTime)
-  const daylight = smooth(5, 7, hour) * (1 - smooth(17, 19, hour))
-  return THREE.MathUtils.lerp(0.015, 1, daylight)
+  return smooth(5, 7, hour) * (1 - smooth(17, 19, hour))
+}
+
+export function skyIntensity(simTime: number): number {
+  return THREE.MathUtils.lerp(0.015, 1, outdoorDaylight(simTime))
 }
 
 function skyHour(simTime: number): number {

@@ -96,6 +96,50 @@ public class StationBulbLightsTests {
     }
 
     [Test]
+    public void StandaloneStreetLampLightsTheRoadFromItsLensOnlyAfterDusk() {
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["cells"] = new JArray();
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        station["modules"] = new JArray {
+            new JObject { ["id"] = "lamp", ["type"] = "street-lamp", ["x"] = 0, ["y"] = 0, ["z"] = 0, ["rot"] = 1 },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var cameraObject = new GameObject("street lamp test camera", typeof(Camera));
+        var keyObject = new GameObject("street lamp test daylight", typeof(Light));
+        var previousSun = RenderSettings.sun;
+        try {
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.transform.position = new Vector3(4f, 10f, 4f);
+            var key = keyObject.GetComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = StationRenderRig.KeyIntensity;
+            RenderSettings.sun = key;
+            using var bulbs = new StationBulbLights();
+            bulbs.Sync(read.Index, 0, 5, 5, null, true, camera);
+            Assert.AreEqual(1, bulbs.EmitterCount);
+            Assert.AreEqual(0, bulbs.ActiveLightCount);
+
+            key.intensity = 0f;
+            bulbs.Sync(read.Index, 0, 5, 5, null, true, camera);
+            Assert.AreEqual(1, bulbs.ActiveLightCount);
+            var light = GameObject.Find("StationBulbLightPool").GetComponentInChildren<Light>();
+            var rotation = ModulePlacement.Rotation(1);
+            var expected = new Vector3(0.5f, 1f, 0.5f) + rotation * new Vector3(0f, 6.90f, -2.10f);
+            Assert.AreEqual(LightType.Spot, light.type);
+            Assert.Less(Vector3.Distance(expected, light.transform.position), 0.001f);
+            Assert.Greater(Vector3.Dot(light.transform.forward, rotation * Vector3.back), 0.2f);
+            Assert.Less(Vector3.Dot(light.transform.forward, Vector3.up), -0.9f);
+        } finally {
+            RenderSettings.sun = previousSun;
+            UnityEngine.Object.DestroyImmediate(keyObject);
+            UnityEngine.Object.DestroyImmediate(cameraObject);
+        }
+    }
+
+    [Test]
     public void TunnelWallLightsFollowTheirMountsAndActiveStorey() {
         var save = JObject.Parse(File.ReadAllText(ZooPath));
         var station = (JObject)save["static"];

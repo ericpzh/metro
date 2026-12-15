@@ -40,8 +40,15 @@ Shader "Metro/Station Sky"
                 float _Intensity;
                 float _HasPanorama;
                 float _PanoramaCity;
+                float _PanoramaGrade;
                 float4 _PanoramaLighting;
                 float4 _PanoramaFog;
+                float4 _PanoramaFacing;
+                float4 _PanoramaOrthoForward;
+                float4 _PanoramaOrthoRight;
+                float4 _PanoramaOrthoUp;
+                float _ExtendGround;
+                float4 _GroundWindow;
             CBUFFER_END
 
             TEXTURECUBE(_SkyMap);
@@ -84,22 +91,47 @@ Shader "Metro/Station Sky"
                 return frac((p.x + p.y) * p.z);
             }
 
-            half3 DistantPanorama(float3 directionWS)
+            half3 DistantPanorama(float3 directionWS, float3 originOffsetWS)
             {
                 // Convert Unity Y-up to the shared document axes without moving the sky as the camera pans.
                 float3 dir = normalize(directionWS.xzy);
-                float elevation = asin(clamp(dir.z, -1.0, 1.0));
-                float2 uv = float2(atan2(dir.y, dir.x) * 0.15915494 + 0.5, 0.5 + elevation * 0.60058469);
+                // The distant vertical plane keeps the 0 m line straight in wide views.
+                float horizontal = length(dir.xy);
+                float depth = max(0.0, dot(dir.xy, _PanoramaFacing.xy));
+                float eyeHeight = _PanoramaOrthoForward.w > 0.5 ? _PanoramaOrthoRight.w : _WorldSpaceCameraPos.y;
+                // Grade cells occupy Y = 0 through 1, with the walkable surface at Y = 1.
+                float heightAboveGrade = eyeHeight + originOffsetWS.y - 1.0;
+                float rise = dir.z + (heightAboveGrade / 1000.0) * depth;
+                if (rise <= 0.0)
+                {
+                    if (_ExtendGround > 0.5 && heightAboveGrade > 0.0 && dir.z < -0.00001)
+                    {
+                        float rayDistance = heightAboveGrade / -dir.z;
+                        float2 intersection = _WorldSpaceCameraPos.xz + originOffsetWS.xz + dir.xy * rayDistance;
+                        if (any(intersection < _GroundWindow.xy) || any(intersection >= _GroundWindow.zw))
+                        {
+                            float3 ground = lerp(float3(0.009, 0.013, 0.021), float3(0.26, 0.28, 0.29), _PanoramaLighting.x);
+                            float fog = smoothstep(60.0, 320.0, rayDistance * depth);
+                            return lerp(ground, _PanoramaFog.rgb, fog);
+                        }
+                    }
+                    return _PanoramaFog.rgb;
+                }
+                float elevation = atan2(rise, depth);
+                float2 longitudeRay = dir.xy + originOffsetWS.xz * (horizontal / 1000.0);
+                float azimuth = horizontal > 0.00001 ? atan2(longitudeRay.y, longitudeRay.x) : 0.0;
+                float2 uv = float2(azimuth * 0.15915494 + 0.5, _PanoramaGrade + elevation * 0.60058469);
+                float artElevation = (uv.y - 0.5) / 0.60058469;
                 float3 art = SAMPLE_TEXTURE2D(_Panorama, sampler_Panorama, uv).rgb;
                 float blend = 0.5 * (1.0 - smoothstep(0.0, 0.012, min(uv.x, 1.0 - uv.x)));
                 float3 oppositeEdge = SAMPLE_TEXTURE2D(_Panorama, sampler_Panorama, float2(1.0 - uv.x, uv.y)).rgb;
                 art = lerp(art, oppositeEdge, blend);
                 art = lerp(art, float3(0.19, 0.38, 0.67), smoothstep(0.49, 0.82, elevation));
 
-                float groundFade = smoothstep(-0.23, -0.119, elevation);
+                float groundFade = smoothstep(0.0, 0.012, elevation);
                 float sunFacing = smoothstep(-0.60, 0.95, dir.x * _PanoramaLighting.z);
                 float warmLight = _PanoramaLighting.y * (0.40 + 0.60 * sunFacing);
-                float atmosphere = smoothstep(-0.02, 0.14, elevation);
+                float atmosphere = smoothstep(-0.02, 0.14, artElevation);
                 float towardHorizon = 1.0 - smoothstep(0.03, 0.55, max(0.0, elevation));
                 float night = 1.0 - _PanoramaLighting.x;
                 float3 color = art * lerp(float3(0.026, 0.047, 0.084), float3(1.0, 1.0, 1.0), _PanoramaLighting.x);
@@ -116,10 +148,10 @@ Shader "Metro/Station Sky"
                     float2 cell = uv / (windowUnit * float2(3.0, 2.0));
                     float2 edge = abs(frac(cell) - 0.5);
                     float windowShape = (1.0 - smoothstep(0.26, 0.49, edge.x)) * (1.0 - smoothstep(0.19, 0.49, edge.y));
-                    float shopBand = step(1.5, _PanoramaCity) * (1.0 - smoothstep(0.012, 0.036, abs(elevation + 0.132)));
+                    float shopBand = step(1.5, _PanoramaCity) * (1.0 - smoothstep(0.012, 0.036, abs(artElevation + 0.132)));
                     float occupied = smoothstep(0.80 - 0.18 * shopBand, 0.95, NoiseCell(floor(cell)));
                     float belowSky = 1.0 - smoothstep(0.20, 0.43, art.b - art.r);
-                    float buildings = smoothstep(-0.17, -0.042, elevation) * (1.0 - smoothstep(0.055, 0.19, elevation));
+                    float buildings = smoothstep(-0.17, -0.042, artElevation) * (1.0 - smoothstep(0.055, 0.19, artElevation));
                     color += float3(1.0, 0.62, 0.27) * (0.20 * buildings * detail * occupied * windowShape * belowSky * _PanoramaLighting.w);
                 }
 
@@ -131,9 +163,17 @@ Shader "Metro/Station Sky"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 if (_HasPanorama > 0.5)
                 {
-                    // Orthographic view rays are parallel even when projected onto the skybox cube.
-                    float3 direction = unity_OrthoParams.w > 0.5 ? -UNITY_MATRIX_V[2].xyz : input.directionWS;
-                    return half4(DistantPanorama(direction), 1.0h);
+                    if (_PanoramaOrthoForward.w > 0.5)
+                    {
+                        // Parallel rays begin at separate points on the orthographic view plane.
+                        float2 viewport = saturate(input.positionCS.xy / _ScaledScreenParams.xy) - 0.5;
+                        #if UNITY_UV_STARTS_AT_TOP
+                            viewport.y = -viewport.y;
+                        #endif
+                        float3 originOffset = _PanoramaOrthoRight.xyz * viewport.x + _PanoramaOrthoUp.xyz * viewport.y;
+                        return half4(DistantPanorama(_PanoramaOrthoForward.xyz, originOffset), 1.0h);
+                    }
+                    return half4(DistantPanorama(input.directionWS, float3(0.0, 0.0, 0.0)), 1.0h);
                 }
                 half3 sky = SAMPLE_TEXTURECUBE(_SkyMap, sampler_SkyMap, input.directionWS).rgb;
                 return half4(sky * (half)_Intensity, 1.0h);

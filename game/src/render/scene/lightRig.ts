@@ -36,13 +36,20 @@ export function applyStationRenderer(renderer: THREE.WebGLRenderer, { alpha = 1 
  * The positions are the station's, so a piece built at the world origin — which is where
  * every capture builds one — is lit the way it is lit standing in the station.
  */
-export function addStationLights(scene: THREE.Scene): void {
-  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2f39, 1.15))
+export function addStationLights(scene: THREE.Scene): (daylight: number) => void {
+  const hemisphere = new THREE.HemisphereLight(0xdfe8ff, 0x2a2f39, 1.15)
   const key = new THREE.DirectionalLight(0xfff3e0, 1.5)
   key.position.set(60, -80, 120)
   scene.add(key)
   const fill = new THREE.DirectionalLight(0xbcd2ff, 0.45)
   fill.position.set(-70, 60, 40)
   scene.add(fill)
-  scene.add(new THREE.AmbientLight(0xffffff, 0.8))
+  const ambient = new THREE.AmbientLight(0xffffff, 0.8)
+  scene.add(hemisphere, ambient)
+  return daylight => {
+    key.intensity = 1.5 * daylight
+    fill.intensity = 0.45 * THREE.MathUtils.lerp(0.04, 1, daylight)
+    hemisphere.intensity = 1.15 * THREE.MathUtils.lerp(0.085, 1, daylight)
+    ambient.intensity = 0.8 * THREE.MathUtils.lerp(0.025, 1, daylight)
+  }
 }
