@@ -441,8 +441,11 @@ namespace Metro.App.Views {
                 var face = entry.Faces[i];
                 if (Apply(scope, face, face.Poster)) world?.RecaptureArtwork(face.Window);
                 if (document != null || haveFrame) {
-                    int unlimited = int.MaxValue;
-                    RepaintPlate(scope, world, face, document, initialFrame, haveFrame, clock, ref unlimited);
+                    // During PlayMode, apply cached plate textures immediately (0 ms) and defer
+                    // brand-new CPU plate texture paints to the next budgeted Advance() frame so
+                    // placing a TV never stalls CommitLocalWorld.
+                    int budget = DefersStateContributorRepaint ? 0 : int.MaxValue;
+                    RepaintPlate(scope, world, face, document, initialFrame, haveFrame, clock, ref budget);
                 }
             }
             return true;
@@ -622,7 +625,7 @@ namespace Metro.App.Views {
                 face.PlateSurface = StationDisplayArtwork.BindUprightArtwork(scope, face.Plate);
             }
             ApplyWindowCityLayout(face, document?.City);
-            var status = StationTvSchedule.Select(document, frame, haveFrame, face.Sample);
+            var status = StationTvSchedule.Select(document, frame, haveFrame, face.Sample, activeIdx ?? world?.Index);
             var data = StationTvPlatePainter.Describe(document, status, clock, scope.Locale);
             if (string.Equals(face.PlateKey, data.Key, StringComparison.Ordinal)) {
                 StampFace(face, simTick, haveFrame, frame.Trains, railToken, edgeToken, document, scope, status, clock, data);

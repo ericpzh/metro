@@ -903,7 +903,7 @@ namespace Metro.App {
                     }
                 }
             }
-            if (!runwayPatch.IsEmpty) {
+            if (runwayPatch.HasWork) {
                 StationEditSession.TryApplyCells(host, runwayPatch, "sbench-200m-runway", null, out _, out _);
                 host.PublishStateNow();
                 for (int f = 0; f < 4; f++) yield return null;

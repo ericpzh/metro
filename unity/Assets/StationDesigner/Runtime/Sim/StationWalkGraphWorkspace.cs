@@ -51,7 +51,12 @@ namespace Metro.Sim {
 
         internal void EnsureCapacity(int needed) {
             if (needed <= Capacity) return;
-            int cap = Math.Max(needed + 256, Capacity + (Capacity >> 2) + 256);
+#if UNITY_WEBGL
+            const int headroom = 256;
+#else
+            const int headroom = 4096;
+#endif
+            int cap = Math.Max(needed + headroom, Capacity + (Capacity >> 2) + headroom);
             NodeCoord = new long[cap];
             NodeKey = new string[cap];
             NodeX = new double[cap];
@@ -79,8 +84,13 @@ namespace Metro.Sim {
 
         public void Preallocate(int nodeCount) {
             if (nodeCount <= 0) return;
-            slot0.EnsureCapacity(nodeCount + 256);
-            slot1.EnsureCapacity(nodeCount + 256);
+#if UNITY_WEBGL
+            const int headroom = 256;
+#else
+            const int headroom = 4096;
+#endif
+            slot0.EnsureCapacity(nodeCount + headroom);
+            slot1.EnsureCapacity(nodeCount + headroom);
         }
 
         public StationWalkGraphScratchSlot StagingSlot => activeIndex == 0 ? slot1 : slot0;
@@ -725,8 +735,7 @@ namespace Metro.Sim {
                 void EnsurePassagesWritable() {
                     if (passagesCloned) return;
                     passagesCloned = true;
-                    next.passageEntriesByCoord = new Dictionary<long, List<(string Id, int Rotation, int? FareMode)>>(passageEntriesByCoord.Count);
-                    foreach (var kv in passageEntriesByCoord) next.passageEntriesByCoord[kv.Key] = new List<(string Id, int Rotation, int? FareMode)>(kv.Value);
+                    next.passageEntriesByCoord = new Dictionary<long, List<(string Id, int Rotation, int? FareMode)>>(passageEntriesByCoord);
                     next.passageLanes = new Dictionary<long, (int Rotation, int? FareMode)>(passageLanes);
                 }
 
@@ -736,8 +745,7 @@ namespace Metro.Sim {
                 void EnsureFixturesWritable() {
                     if (fixturesCloned) return;
                     fixturesCloned = true;
-                    next.fixtureEntriesByCoord = new Dictionary<long, List<(string Id, long FrontCoord)>>(fixtureEntriesByCoord.Count);
-                    foreach (var kv in fixtureEntriesByCoord) next.fixtureEntriesByCoord[kv.Key] = new List<(string Id, long FrontCoord)>(kv.Value);
+                    next.fixtureEntriesByCoord = new Dictionary<long, List<(string Id, long FrontCoord)>>(fixtureEntriesByCoord);
                     next.fixtureAccess = new Dictionary<long, long>(fixtureAccess);
                 }
 
@@ -2642,6 +2650,8 @@ namespace Metro.Sim {
                 long gk = contrib.PassageCoord;
                 if (!passageEntries.TryGetValue(gk, out var list)) {
                     passageEntries[gk] = list = new List<(string Id, int Rotation, int? FareMode)>(1);
+                } else if (dirty != null) {
+                    passageEntries[gk] = list = new List<(string Id, int Rotation, int? FareMode)>(list);
                 }
                 list.Add((contrib.Id, contrib.PassageRotation, contrib.PassageFareMode));
                 passageLanes[gk] = (contrib.PassageRotation, contrib.PassageFareMode);
@@ -2652,6 +2662,8 @@ namespace Metro.Sim {
                     var (fk, front) = contrib.FixtureAccess[i];
                     if (!fixtureEntries.TryGetValue(fk, out var flist)) {
                         fixtureEntries[fk] = flist = new List<(string Id, long FrontCoord)>(1);
+                    } else if (dirty != null) {
+                        fixtureEntries[fk] = flist = new List<(string Id, long FrontCoord)>(flist);
                     }
                     flist.Add((contrib.Id, front));
                     fixtureAccess[fk] = front;
@@ -2713,6 +2725,7 @@ namespace Metro.Sim {
             if (contrib.HasPassageLane) {
                 long gk = contrib.PassageCoord;
                 if (passageEntries.TryGetValue(gk, out var list)) {
+                    if (dirty != null) passageEntries[gk] = list = new List<(string Id, int Rotation, int? FareMode)>(list);
                     for (int i = list.Count - 1; i >= 0; i--) {
                         if (string.Equals(list[i].Id, contrib.Id, StringComparison.Ordinal)) {
                             list.RemoveAt(i);
@@ -2733,6 +2746,7 @@ namespace Metro.Sim {
                 for (int i = 0; i < contrib.FixtureAccess.Length; i++) {
                     long fk = contrib.FixtureAccess[i].CellCoord;
                     if (fixtureEntries.TryGetValue(fk, out var flist)) {
+                        if (dirty != null) fixtureEntries[fk] = flist = new List<(string Id, long FrontCoord)>(flist);
                         for (int k = flist.Count - 1; k >= 0; k--) {
                             if (string.Equals(flist[k].Id, contrib.Id, StringComparison.Ordinal)) {
                                 flist.RemoveAt(k);

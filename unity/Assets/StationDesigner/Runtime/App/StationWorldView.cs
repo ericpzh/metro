@@ -897,6 +897,7 @@ namespace Metro.App {
         /// </summary>
         public bool TryGetModuleRecord(string moduleId, out StationModuleRecord module) {
             if (string.IsNullOrEmpty(moduleId)) { module = null; return false; }
+            if (index != null) return index.TryGetModule(moduleId, out module);
             if (modulesById == null) {
                 modulesById = new Dictionary<string, StationModuleRecord>(StringComparer.Ordinal);
                 var modules = document?.Modules;

@@ -145,9 +145,25 @@ namespace Metro.App.Views {
             fallbackCellNonGradeGroundCells = stationIndex == null ? BuildFallbackCellSet(doc, explicitGradeCells, exitGroundCells) : null;
         }
 
+        static readonly string[] SupportModuleTypes = {
+            "track", "exit", "stair", "escalator", "walkway", "lift", "sidewalk", "lawn", "road",
+        };
+
+        static bool SameSupportModules(StationIndex prev, StationIndex next) {
+            if (prev == null || next == null) return false;
+            if (ReferenceEquals(prev, next)) return true;
+            for (int i = 0; i < SupportModuleTypes.Length; i++) {
+                string t = SupportModuleTypes[i];
+                if (!ReferenceEquals(prev.ModulesOfType(t), next.ModulesOfType(t))) return false;
+            }
+            return true;
+        }
+
         public PassengerSupportResolver WithDocument(StationDocument nextDocument, StationIndex nextIndex) {
             if (nextDocument == null) return new PassengerSupportResolver(null, nextIndex);
-            if (document != null && ReferenceEquals(document.ModulePages, nextDocument.ModulePages)) {
+            if (document != null &&
+                (ReferenceEquals(document.ModulePages, nextDocument.ModulePages) ||
+                 SameSupportModules(index, nextIndex))) {
                 if (ReferenceEquals(index, nextIndex) && (nextIndex != null || ReferenceEquals(document.CellPages, nextDocument.CellPages))) {
                     return this;
                 }
@@ -166,9 +182,8 @@ namespace Metro.App.Views {
             explicitGradeCells = new HashSet<(int x, int y, int z)>();
             rampVolumes = new List<(int x0, int y0, int x1, int y1, int zLo, int zHi)>();
             if (document == null) return;
-            for (int i = 0; i < document.Modules.Count; i++) {
-                var module = document.Modules[i];
-                if (module == null) continue;
+            void ProcessModule(StationModuleRecord module) {
+                if (module == null) return;
                 switch (module.Type) {
                     case "track":
                         if (!string.IsNullOrEmpty(module.Id)) tracksById[module.Id] = module;
@@ -232,6 +247,14 @@ namespace Metro.App.Views {
                         break;
                     }
                 }
+            }
+            if (stationIndex != null) {
+                for (int t = 0; t < SupportModuleTypes.Length; t++) {
+                    var bucket = stationIndex.ModulesOfType(SupportModuleTypes[t]);
+                    for (int i = 0; i < bucket.Count; i++) ProcessModule(bucket[i]);
+                }
+            } else {
+                for (int i = 0; i < document.Modules.Count; i++) ProcessModule(document.Modules[i]);
             }
 
             if (stationIndex == null) {

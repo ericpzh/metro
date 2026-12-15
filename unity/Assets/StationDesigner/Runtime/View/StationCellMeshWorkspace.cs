@@ -484,9 +484,22 @@ namespace Metro.View {
             return output;
         }
 
+        readonly List<StationCellKey> scratchAuthoredInBand = new List<StationCellKey>(256);
+        readonly List<StationCellKey> scratchStoreyCells = new List<StationCellKey>(256);
+        readonly List<StationCellKey> scratchCeilingCells = new List<StationCellKey>(64);
+        readonly List<StationCellKey> scratchPlateCells = new List<StationCellKey>(64);
+        readonly List<StationCellKey> scratchPlates = new List<StationCellKey>(64);
+
+        static bool SameMeshCell(in StationMeshCell a, in StationMeshCell b) =>
+            a.Solid == b.Solid &&
+            a.Shape.Equals(b.Shape) &&
+            a.Flags == b.Flags &&
+            a.Finish.Equals(b.Finish);
+
         void MeshSingleBandChunk(int cx, int cy, int band) {
             if (!chunkCells.TryGetValue((cx, cy), out var set) || set.Count == 0) return;
-            var authoredInBand = new List<StationCellKey>();
+            var authoredInBand = scratchAuthoredInBand;
+            authoredInBand.Clear();
             foreach (var key in set) {
                 if (hiddenCells.Contains(key)) continue;
                 if (IsGroundPassKey(key)) continue;
@@ -496,9 +509,12 @@ namespace Metro.View {
             if (authoredInBand.Count == 0) return;
             authoredInBand.Sort(CompareCellKeys);
 
-            var storeyCells = new List<StationCellKey>(authoredInBand.Count + 4);
-            var ceilingCells = new List<StationCellKey>();
-            var plateCells = buildPlates ? new List<StationCellKey>() : null;
+            var storeyCells = scratchStoreyCells;
+            var ceilingCells = scratchCeilingCells;
+            var plateCells = buildPlates ? scratchPlateCells : null;
+            storeyCells.Clear();
+            ceilingCells.Clear();
+            plateCells?.Clear();
 
             for (int i = 0; i < authoredInBand.Count; i++) {
                 var key = authoredInBand[i];
@@ -518,7 +534,8 @@ namespace Metro.View {
             if (ceilingCells.Count > 0 && !omitSuspendedCeilings)
                 RunChunkPass(cx, cy, band, ceilingCells, StationSurfaceRole.Ceiling);
             if (buildPlates && plateCells.Count > 0) {
-                var plates = new List<StationCellKey>(plateCells.Count + 2);
+                var plates = scratchPlates;
+                plates.Clear();
                 for (int i = 0; i < plateCells.Count; i++) {
                     var key = plateCells[i];
                     plates.Add(key);
@@ -738,15 +755,25 @@ namespace Metro.View {
                 for (int i = 0; i < delta.ChangedCells.Count; i++) {
                     var record = delta.ChangedCells[i];
                     var key = record.Key;
-                    NoteDirtyCoord(key);
-                    RecordCellUndo(key);
                     if (!record.IsSolid) {
+                        if (!authoredCells.ContainsKey(key) && voids.Contains(key)) continue;
+                        NoteDirtyCoord(key);
+                        RecordCellUndo(key);
                         RemoveAuthoredCellInternal(key);
                         AddVoidInternal(key);
                     } else {
-                        RemoveVoidInternal(key);
                         var rawShape = StationCellRules.ShapeOf(record.Tags);
                         var meshCell = BuildMeshCell(record, rawShape, preparedRamps);
+                        if (!voids.Contains(key) &&
+                            authoredCells.TryGetValue(key, out var prevCell) &&
+                            rawShapes.TryGetValue(key, out var prevRaw) &&
+                            prevRaw.Equals(rawShape) &&
+                            SameMeshCell(prevCell, meshCell)) {
+                            continue;
+                        }
+                        NoteDirtyCoord(key);
+                        RecordCellUndo(key);
+                        RemoveVoidInternal(key);
                         SetAuthoredCellInternal(meshCell, rawShape);
                     }
                 }

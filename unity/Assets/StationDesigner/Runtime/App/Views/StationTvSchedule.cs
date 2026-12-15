@@ -206,12 +206,12 @@ namespace Metro.App.Views {
         /// simulation yet) still answers the station's first line so the plate is never blank.
         /// </summary>
         public static StationTvLineStatus Select(StationDocument document, StationMotionFrame frame,
-            bool haveFrame, Vector3 sample) {
+            bool haveFrame, Vector3 sample, StationIndex index = null) {
             var status = new StationTvLineStatus();
             if (document == null) { status.Note = "no-document"; return status; }
             var lines = document.Lines;
             if (lines.Count == 0) { status.Note = "no-lines"; return status; }
-            bool hasNearest = TryNearestTrain(document, frame, haveFrame, sample, out var nearest, out var serviceAnchor);
+            bool hasNearest = TryNearestTrain(document, frame, haveFrame, sample, out var nearest, out var serviceAnchor, index);
             StationLineRecord line = null;
             if (hasNearest) line = FindLine(lines, nearest.LineId);
             if (line == null) line = lines[0];
