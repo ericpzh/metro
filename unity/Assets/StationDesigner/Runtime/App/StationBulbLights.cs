@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Metro.App.Views;
 using Metro.Build;
+using Metro.Sim;
 using Metro.View;
 using UnityEngine;
 
@@ -278,13 +279,19 @@ namespace Metro.App {
             public readonly Vector3 Forward;
             public readonly float SpotAngle;
             public readonly bool StreetLamp;
+            public readonly bool TrafficLight;
             public readonly bool AtGrade;
+            public readonly float WorldZ;
+            public readonly StationTrafficLightArtwork.SignalBinding TrafficBinding;
 
             public Emitter(Vector3 position, Color color, float range, float intensity,
                 float priorityBias = 1f, bool daylightScaled = false,
                 string moduleId = null, bool isRailSignal = false,
                 Vector3 altPosition = default, Color altColor = default,
-                Vector3 forward = default, float spotAngle = 0f, bool streetLamp = false, bool atGrade = false) {
+                Vector3 forward = default, float spotAngle = 0f, bool streetLamp = false,
+                bool atGrade = false, bool trafficLight = false,
+                StationTrafficLightArtwork.SignalBinding trafficBinding = null,
+                float worldZ = 0f) {
                 ModuleId = moduleId;
                 Position = position;
                 AltPosition = altPosition;
@@ -298,7 +305,10 @@ namespace Metro.App {
                 Forward = forward;
                 SpotAngle = spotAngle;
                 StreetLamp = streetLamp;
+                TrafficLight = trafficLight;
                 AtGrade = atGrade;
+                WorldZ = worldZ;
+                TrafficBinding = trafficBinding;
             }
         }
 
@@ -306,17 +316,39 @@ namespace Metro.App {
             public int Index;
             public float Score;
             public float Distance;
+            public bool InFrustum;
         }
 
-        static int PoolCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 4 : 24;
+        struct LampCluster {
+            public Vector3 SumPos;
+            public Vector3 SumFwd;
+            public float SumDist;
+            public int Count;
+            public float MinDist;
+        }
 
-        readonly List<Emitter> emitters = new List<Emitter>(64);
-        readonly List<RankedEmitter> ranked = new List<RankedEmitter>(64);
-        readonly List<Light> pool = new List<Light>(24);
+        static int PoolCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 8 : 64;
+        static int ClusterReserve => Application.platform == RuntimePlatform.WebGLPlayer ? 3 : 16;
+        const float StreetLampFadeStart = 220f;
+        const float StreetLampFadeEnd = 330f;
+        const float LampClusterCellSize = 24f;
+
+        readonly List<Emitter> emitters = new List<Emitter>(128);
+        readonly List<RankedEmitter> ranked = new List<RankedEmitter>(128);
+        readonly List<Light> pool = new List<Light>(64);
+        readonly Plane[] frustumPlanes = new Plane[6];
+        readonly Dictionary<(int Cx, int Cz, int Band), LampCluster> clusterScratch =
+            new Dictionary<(int Cx, int Cz, int Band), LampCluster>(32);
+        readonly List<LampCluster> sortedClusters = new List<LampCluster>(32);
         readonly Dictionary<string, bool> signalGreenLookup = new Dictionary<string, bool>(8, StringComparer.Ordinal);
+        readonly Dictionary<string, StationTrafficLightArtwork.SignalBinding> trafficBindingLookup =
+            new Dictionary<string, StationTrafficLightArtwork.SignalBinding>(16, StringComparer.Ordinal);
 
         GameObject poolRoot;
         StationIndex source;
+        StationRoadRenderer sourceRoads;
+        int sourceRoadEpoch;
+        int sourceTrafficBindVersion = -1;
         int sourceBand;
         int sourceUpper;
         bool visible;
@@ -325,7 +357,10 @@ namespace Metro.App {
         Vector3 lastCamFwd = Vector3.forward;
         float lastNightFactor = -1f;
         int lastSignalHash;
+        int lastTrafficHash;
         bool lastHideGround;
+        bool lastShowGradeStreetLamps;
+        bool lastShowElevatedOutdoor;
         StationSectionPlane? lastSection;
         int activeCount;
 
@@ -333,15 +368,24 @@ namespace Metro.App {
         public int ActiveLightCount => activeCount;
 
         public void Sync(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts,
-            bool isVisible, Camera overrideCamera = null) {
+            bool isVisible, Camera overrideCamera = null, StationVisibilityRegistry overrideVisibility = null) {
             if (!isVisible || index?.Document == null) {
                 Hide();
                 return;
             }
 
-            bool rebuilt = !ReferenceEquals(source, index) || sourceBand != level || sourceUpper != upper;
+            var roads = StationRoadRenderer.Current;
+            int roadEpoch = roads != null ? roads.FullBuilds * 100003 + roads.LocalDeltaCommits : 0;
+            var streetTrafficScope = StationStreetModuleRenderer.Active?.Current?.TrafficLights;
+            int trafficBindVersion = streetTrafficScope != null ? streetTrafficScope.BindVersion : -1;
+            bool rebuilt = !ReferenceEquals(source, index) || sourceBand != level || sourceUpper != upper ||
+                !ReferenceEquals(sourceRoads, roads) || sourceRoadEpoch != roadEpoch ||
+                sourceTrafficBindVersion != trafficBindVersion;
             if (rebuilt) {
                 source = index;
+                sourceRoads = roads;
+                sourceRoadEpoch = roadEpoch;
+                sourceTrafficBindVersion = trafficBindVersion;
                 sourceBand = level;
                 sourceUpper = upper;
                 RebuildEmitters(index, level, upper, storeyHeight, mounts);
@@ -370,16 +414,24 @@ namespace Metro.App {
 
             float sunIntensity = RenderSettings.sun != null ? RenderSettings.sun.intensity : StationRenderRig.KeyIntensity;
             float nightFactor = Mathf.Clamp01(1f - sunIntensity / StationRenderRig.KeyIntensity);
-            var visibility = StationViewFeature.Active?.Visibility;
+            var visibility = overrideVisibility ?? StationViewFeature.Active?.Visibility;
             bool hideGround = visibility?.State.HideGround == true;
+            bool hideAbove = visibility != null && !visibility.State.HideUi && !visibility.State.Cutaway &&
+                visibility.State.ShowLevels && level < 0;
+            bool showGradeStreetLamps = !hideGround && (level >= 0 || (visibility != null && !hideAbove));
+            bool showElevatedOutdoor = visibility != null && (visibility.State.HideUi || visibility.State.Cutaway || !visibility.State.ShowLevels);
             StationSectionPlane? section = visibility?.SectionClipping == true ? visibility.Section : null;
             var camPos = cam.transform.position;
             var camFwd = cam.transform.forward;
             int sigHash = RefreshRailSignalAspects();
+            int trafficHash = ComputeTrafficSignalHash();
 
             if (!dirtyPool &&
                 sigHash == lastSignalHash &&
+                trafficHash == lastTrafficHash &&
                 hideGround == lastHideGround &&
+                showGradeStreetLamps == lastShowGradeStreetLamps &&
+                showElevatedOutdoor == lastShowElevatedOutdoor &&
                 Nullable.Equals(section, lastSection) &&
                 (camPos - lastCamPos).sqrMagnitude < 0.0225f &&
                 Vector3.Dot(camFwd, lastCamFwd) > 0.996f &&
@@ -391,11 +443,14 @@ namespace Metro.App {
             lastCamFwd = camFwd;
             lastNightFactor = nightFactor;
             lastSignalHash = sigHash;
+            lastTrafficHash = trafficHash;
             lastHideGround = hideGround;
+            lastShowGradeStreetLamps = showGradeStreetLamps;
+            lastShowElevatedOutdoor = showElevatedOutdoor;
             lastSection = section;
             dirtyPool = false;
 
-            UpdatePool(camPos, camFwd, nightFactor, hideGround, section);
+            UpdatePool(cam, camPos, camFwd, nightFactor, showGradeStreetLamps, showElevatedOutdoor, section);
         }
 
         int RefreshRailSignalAspects() {
@@ -411,6 +466,29 @@ namespace Metro.App {
                 unchecked { hash = hash * 31 + (e.IsGreen ? 2 : 1); }
             }
             return hash;
+        }
+
+        int ComputeTrafficSignalHash() {
+            int hash = 23;
+            for (int i = 0; i < emitters.Count; i++) {
+                var b = emitters[i].TrafficBinding;
+                if (b == null) continue;
+                unchecked {
+                    hash = hash * 31 + ((int)b.AppliedPhase * 2 + (b.AppliedLit ? 1 : 0));
+                }
+            }
+            return hash;
+        }
+
+        static Color TrafficPhaseColor(StationTrafficLightArtwork.SignalBinding binding, Color fallback, out float litScale) {
+            litScale = 1f;
+            if (binding == null || binding.AppliedStateKey == int.MinValue) return fallback;
+            if (!binding.AppliedLit) litScale = 0.12f;
+            switch (binding.AppliedPhase) {
+                case RoadTrafficSignalPhase.Red: return new Color(1.0f, 0.16f, 0.12f);
+                case RoadTrafficSignalPhase.Amber: return new Color(1.0f, 0.72f, 0.14f);
+                default: return new Color(0.18f, 0.98f, 0.50f);
+            }
         }
 
         public void Hide() {
@@ -446,23 +524,44 @@ namespace Metro.App {
             }
         }
 
-        void UpdatePool(Vector3 camPos, Vector3 camFwd, float nightFactor, bool hideGround, StationSectionPlane? section) {
+        void UpdatePool(Camera cam, Vector3 camPos, Vector3 camFwd, float nightFactor, bool showGradeStreetLamps,
+            bool showElevatedOutdoor, StationSectionPlane? section) {
+            bool hasFrustum = cam != null && cam.pixelWidth > 0 && cam.pixelHeight > 0;
+            if (hasFrustum) GeometryUtility.CalculateFrustumPlanes(cam, frustumPlanes);
+
             ranked.Clear();
             for (int i = 0; i < emitters.Count; i++) {
                 var e = emitters[i];
-                if (e.StreetLamp && (nightFactor <= 0.35f || (hideGround && e.AtGrade) ||
-                    (section.HasValue && !section.Value.Keeps(new Vector3(e.Position.x, e.Position.z, e.Position.y))))) continue;
+                if (e.StreetLamp || e.TrafficLight) {
+                    if (e.AtGrade) {
+                        if (!showGradeStreetLamps) continue;
+                    } else if (!showElevatedOutdoor && (e.WorldZ < sourceBand || e.WorldZ >= sourceUpper)) {
+                        continue;
+                    }
+                    if (section.HasValue && !section.Value.Keeps(new Vector3(e.Position.x, e.Position.z, e.Position.y))) continue;
+                }
+                if (e.StreetLamp && nightFactor <= 0.35f) continue;
                 var delta = e.Position - camPos;
                 float distSq = delta.sqrMagnitude;
-                float fadeEnd = e.StreetLamp ? 220f : FadeEndDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampFadeEnd : e.TrafficLight ? 160f : FadeEndDistance;
                 if (distSq >= fadeEnd * fadeEnd) continue;
                 float dist = Mathf.Sqrt(distSq);
-                float facing = dist > 0.05f ? Vector3.Dot(delta / dist, camFwd) : 1f;
-                float frustumBias = facing > -0.15f ? 0.52f : 1.65f;
+                bool inFrustum;
+                if (hasFrustum) {
+                    var bounds = new Bounds(e.Position, Vector3.one * (e.Range * 2f));
+                    inFrustum = GeometryUtility.TestPlanesAABB(frustumPlanes, bounds);
+                } else {
+                    float facing = dist > 0.05f ? Vector3.Dot(delta / dist, camFwd) : 1f;
+                    inFrustum = facing > -0.15f;
+                }
+                // Strictly prioritize lights whose influence sphere intersects the camera frustum
+                // so offscreen lamps behind the camera never steal pool slots from visible distant lamps.
+                float frustumBias = inFrustum ? 0.25f : 1000f;
                 ranked.Add(new RankedEmitter {
                     Index = i,
                     Score = distSq * e.PriorityBias * frustumBias,
                     Distance = dist,
+                    InFrustum = inFrustum,
                 });
             }
 
@@ -475,21 +574,44 @@ namespace Metro.App {
             if (ranked.Count > cap) {
                 ranked.Sort((a, b) => a.Score.CompareTo(b.Score));
             }
-            int count = Mathf.Min(cap, ranked.Count);
-            EnsurePool(count);
+
+            // When more visible street lamps exist than individual slots, reserve the tail of the pool
+            // for spatially clustered macro lights so distant lit roads & park paths stay illuminated
+            // all the way to the fog horizon without a dark cutoff line.
+            int individualCap = cap;
+            bool hasOverflowStreetLamps = false;
+            if (ranked.Count > cap) {
+                int probeStart = Mathf.Max(0, cap - ClusterReserve);
+                for (int i = probeStart; i < ranked.Count; i++) {
+                    if (ranked[i].InFrustum && emitters[ranked[i].Index].StreetLamp) {
+                        hasOverflowStreetLamps = true;
+                        break;
+                    }
+                }
+                if (hasOverflowStreetLamps) individualCap = Mathf.Max(1, cap - ClusterReserve);
+            }
+
+            int individualCount = Mathf.Min(individualCap, ranked.Count);
+            EnsurePool(cap);
 
             int used = 0;
-            for (int i = 0; i < count; i++) {
+            for (int i = 0; i < individualCount; i++) {
                 var entry = ranked[i];
                 var e = emitters[entry.Index];
-                float fadeStart = e.StreetLamp ? 130f : FadeStartDistance;
-                float fadeEnd = e.StreetLamp ? 220f : FadeEndDistance;
+                float fadeStart = e.StreetLamp ? StreetLampFadeStart : e.TrafficLight ? 100f : FadeStartDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampFadeEnd : e.TrafficLight ? 160f : FadeEndDistance;
                 float distFade = 1f - Mathf.InverseLerp(fadeStart, fadeEnd, entry.Distance);
                 distFade *= distFade;
                 float dayScale = e.StreetLamp
                     ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.80f, nightFactor))
-                    : e.DaylightScaled ? Mathf.Lerp(0.32f, 1f, nightFactor) : 1f;
-                float intensity = e.Intensity * distFade * dayScale;
+                    : e.TrafficLight
+                        ? Mathf.Lerp(0.12f, 1f, nightFactor)
+                        : e.DaylightScaled ? Mathf.Lerp(0.32f, 1f, nightFactor) : 1f;
+                float litScale = 1f;
+                var lightColor = e.TrafficLight
+                    ? TrafficPhaseColor(e.TrafficBinding, e.Color, out litScale)
+                    : e.Color;
+                float intensity = e.Intensity * distFade * dayScale * litScale;
                 if (intensity <= 0.01f) continue;
 
                 var light = pool[used++];
@@ -500,14 +622,70 @@ namespace Metro.App {
                     light.type = LightType.Spot;
                     light.transform.rotation = Quaternion.LookRotation(e.Forward, Vector3.up);
                     light.spotAngle = e.SpotAngle;
-                    light.innerSpotAngle = e.SpotAngle * 0.35f;
+                    light.innerSpotAngle = e.SpotAngle * (e.StreetLamp || e.TrafficLight ? 0.52f : 0.35f);
                 } else {
                     light.type = LightType.Point;
                 }
-                light.color = useAlt ? e.AltColor : e.Color;
+                light.color = useAlt ? e.AltColor : lightColor;
                 light.range = e.Range;
                 light.intensity = intensity;
                 if (!light.enabled) light.enabled = true;
+            }
+
+            if (hasOverflowStreetLamps && used < cap) {
+                clusterScratch.Clear();
+                for (int i = individualCount; i < ranked.Count; i++) {
+                    var entry = ranked[i];
+                    if (!entry.InFrustum) continue;
+                    var e = emitters[entry.Index];
+                    if (!e.StreetLamp) continue;
+                    int cx = Mathf.FloorToInt(e.Position.x / LampClusterCellSize);
+                    int cz = Mathf.FloorToInt(e.Position.z / LampClusterCellSize);
+                    int band = Mathf.FloorToInt(e.Position.y / 5f);
+                    var key = (cx, cz, band);
+                    if (!clusterScratch.TryGetValue(key, out var c)) {
+                        c.MinDist = entry.Distance;
+                    } else if (entry.Distance < c.MinDist) {
+                        c.MinDist = entry.Distance;
+                    }
+                    c.SumPos += e.Position;
+                    c.SumFwd += e.Forward;
+                    c.SumDist += entry.Distance;
+                    c.Count++;
+                    clusterScratch[key] = c;
+                }
+
+                if (clusterScratch.Count > 0) {
+                    sortedClusters.Clear();
+                    foreach (var kv in clusterScratch) sortedClusters.Add(kv.Value);
+                    sortedClusters.Sort((a, b) => a.MinDist.CompareTo(b.MinDist));
+
+                    float lampDayScale = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.80f, nightFactor));
+                    var lampColor = new Color(1f, 0.91f, 0.77f);
+                    for (int i = 0; i < sortedClusters.Count && used < cap; i++) {
+                        var c = sortedClusters[i];
+                        float avgDist = c.SumDist / c.Count;
+                        float distFade = 1f - Mathf.InverseLerp(StreetLampFadeStart, StreetLampFadeEnd, avgDist);
+                        distFade *= distFade;
+                        // Slightly higher mount & wider cone cover the full 24 m cluster footprint smoothly.
+                        float countBoost = Mathf.Min(1.85f, 0.90f + 0.28f * c.Count);
+                        float intensity = 84f * countBoost * distFade * lampDayScale;
+                        if (intensity <= 0.01f) continue;
+
+                        var center = c.SumPos / c.Count;
+                        center.y += 1.6f;
+                        var light = pool[used++];
+                        light.transform.position = center;
+                        light.type = LightType.Spot;
+                        light.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+                        light.spotAngle = 148f;
+                        light.innerSpotAngle = 92f;
+                        light.color = lampColor;
+                        light.range = 36f;
+                        light.intensity = intensity;
+                        if (!light.enabled) light.enabled = true;
+                    }
+                }
             }
 
             activeCount = used;
@@ -526,27 +704,32 @@ namespace Metro.App {
             Vector3 FloorPivot(StationModuleRecord mod) =>
                 new Vector3(mod.X + 0.5f, (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod), mod.Y + 0.5f);
 
-            void AddStreetLamp(Vector3 pivot, Quaternion rotation, bool atGrade) {
+            void AddStreetLamp(Vector3 pivot, Quaternion rotation, bool atGrade, float worldZ) {
                 // Optical window on the underside of the single-arm lamp, pitched toward the road.
                 var position = pivot + rotation * new Vector3(0f, 6.90f, -2.10f);
                 var forward = rotation * new Vector3(0f, -0.97f, -0.24f);
                 emitters.Add(new Emitter(position, new Color(1f, 0.91f, 0.77f),
-                    range: 18f, intensity: 16f, priorityBias: 0.55f, forward: forward,
-                    spotAngle: 105f, streetLamp: true, atGrade: atGrade));
+                    range: 24f, intensity: 64f, priorityBias: 0.15f, forward: forward,
+                    spotAngle: 118f, streetLamp: true, atGrade: atGrade, worldZ: worldZ));
             }
 
+            // Collect grade (z == 0) outdoor lamps/signals regardless of active band (covers stations
+            // where 1F != 0 such as Tanwei's 1F = 1 m, elevated storeys, and underground HideUi views),
+            // plus elevated outdoor lamps/signals; UpdatePool gates visibility against HideGround/HideUi.
+            bool IncludeOutdoor(double exactZ, int z) => InBand(exactZ) || z == 0 || z > 0;
+
             foreach (var lamp in index.ModulesOfType("street-lamp")) {
-                if (InBand(lamp.ExactZ))
-                    AddStreetLamp(FloorPivot(lamp), ModulePlacement.Rotation(lamp.Rotation), lamp.Z == 0);
+                if (IncludeOutdoor(lamp.ExactZ, lamp.Z))
+                    AddStreetLamp(FloorPivot(lamp), ModulePlacement.Rotation(lamp.Rotation), lamp.Z == 0, (float)lamp.ExactZ);
             }
 
             var roads = StationRoadRenderer.Current;
             if (roads != null) {
                 foreach (var road in index.ModulesOfType("road")) {
-                    if (!InBand(road.ExactZ) || !roads.TryGetRoadView(road.Id, out var root)) continue;
+                    if (!IncludeOutdoor(road.ExactZ, road.Z) || !roads.TryGetRoadView(road.Id, out var root)) continue;
                     foreach (Transform child in root.transform) {
                         if (child.TryGetComponent<RoadPiece>(out var piece) && piece.role == "street-lamp")
-                            AddStreetLamp(child.position, child.rotation, road.Z == 0);
+                            AddStreetLamp(child.position, child.rotation, road.Z == 0, (float)road.ExactZ);
                     }
                 }
             }
@@ -606,19 +789,66 @@ namespace Metro.App {
                 }
             }
 
-            // 3. Street traffic lights (active signal head lens, scaling brighter at dusk/night).
+            // 3. Street traffic lights — both manually placed `traffic-light` modules and
+            //    auto-generated intersection vehicle & pedestrian signals from `StationRoadView`.
+            void AddTrafficLight(Vector3 pivot, Quaternion rotation, string variant, bool atGrade,
+                float worldZ, StationTrafficLightArtwork.SignalBinding binding) {
+                var normVariant = StationFootprints.TrafficLightVariant(variant);
+                bool pedestrian = normVariant == "pedestrian";
+                float arm = (float)StationFootprints.TrafficLightArmLength(normVariant);
+                float yOffset = pedestrian ? 2.35f : arm > 0f ? (float)StationFootprints.TrafficLightHeight(normVariant) - 0.55f : 2.65f;
+                float xOffset = arm > 0f ? -arm * 0.5f : 0f;
+                var pos = pivot + rotation * new Vector3(xOffset, yOffset, -0.35f);
+                var forward = rotation * (arm > 0f ? new Vector3(0f, -0.78f, -0.62f) : new Vector3(0f, -0.76f, -0.65f));
+                emitters.Add(new Emitter(pos, new Color(0.18f, 0.98f, 0.50f),
+                    range: arm > 0f ? 16f : 10f,
+                    intensity: arm > 0f ? 22f : 6.5f,
+                    priorityBias: 0.32f,
+                    daylightScaled: true,
+                    forward: forward,
+                    spotAngle: arm > 0f ? 115f : 112f,
+                    atGrade: atGrade,
+                    trafficLight: true,
+                    trafficBinding: binding,
+                    worldZ: worldZ));
+            }
+
+            trafficBindingLookup.Clear();
+            var trafficScope = StationStreetModuleRenderer.Active?.Current?.TrafficLights;
+            if (trafficScope != null && trafficScope.Entries != null) {
+                for (int i = 0; i < trafficScope.Entries.Count; i++) {
+                    var entry = trafficScope.Entries[i];
+                    if (entry != null && !string.IsNullOrEmpty(entry.ModuleId))
+                        trafficBindingLookup[entry.ModuleId] = entry;
+                }
+            }
+
             var trafficLights = index.ModulesOfType("traffic-light");
             for (int i = 0; i < trafficLights.Count; i++) {
                 var mod = trafficLights[i];
-                if (mod == null || !InBand(mod.ExactZ)) continue;
-                var rot = ModulePlacement.Rotation(mod.Rotation);
-                var variant = StationFootprints.TrafficLightVariant(mod.Config.Text("variant"));
-                float arm = (float)StationFootprints.TrafficLightArmLength(variant);
-                float yOffset = variant == "pedestrian" ? 2.12f : arm > 0f ? (float)StationFootprints.TrafficLightHeight(variant) - 0.55f : 2.15f;
-                float xOffset = arm > 0f ? -arm * 0.5f : 0f;
-                var pos = FloorPivot(mod) + rot * new Vector3(xOffset, yOffset, -0.35f);
-                emitters.Add(new Emitter(pos, new Color(0.24f, 0.98f, 0.52f), range: arm > 0f ? 6.2f : 4.6f, intensity: 1.45f,
-                    priorityBias: 0.35f, daylightScaled: true));
+                if (mod == null || !IncludeOutdoor(mod.ExactZ, mod.Z)) continue;
+                StationTrafficLightArtwork.SignalBinding binding = null;
+                if (!string.IsNullOrEmpty(mod.Id)) trafficBindingLookup.TryGetValue(mod.Id, out binding);
+                AddTrafficLight(FloorPivot(mod), ModulePlacement.Rotation(mod.Rotation),
+                    mod.Config.Text("variant"), mod.Z == 0, (float)mod.ExactZ, binding);
+            }
+
+            var roadView = roads?.ActiveView;
+            if (roadView != null) {
+                void CollectRoadSignals(IReadOnlyList<StationRoadView.SignalHead> heads) {
+                    if (heads == null) return;
+                    for (int i = 0; i < heads.Count; i++) {
+                        var head = heads[i];
+                        var binding = head?.Binding;
+                        if (binding == null || !binding.Root) continue;
+                        int z = (int)Math.Round(binding.WorldZ);
+                        if (!IncludeOutdoor(binding.WorldZ, z)) continue;
+                        var t = binding.Root.transform;
+                        AddTrafficLight(t.position, t.rotation, head.Variant, z == 0, (float)binding.WorldZ, binding);
+                    }
+                }
+                CollectRoadSignals(roadView.Signals);
+                CollectRoadSignals(roadView.PedestrianSignals);
             }
 
             // 4. X-ray baggage scanners (ready green & warning amber portal indicators).
@@ -718,8 +948,12 @@ namespace Metro.App {
             emitters.Clear();
             ranked.Clear();
             signalGreenLookup.Clear();
+            trafficBindingLookup.Clear();
             pool.Clear();
             source = null;
+            sourceRoads = null;
+            sourceRoadEpoch = 0;
+            sourceTrafficBindVersion = -1;
             if (poolRoot != null) {
                 OpeningModuleViews.SafeDestroy(poolRoot);
                 poolRoot = null;

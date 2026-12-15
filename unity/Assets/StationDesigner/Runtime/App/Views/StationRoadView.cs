@@ -1439,6 +1439,7 @@ namespace Metro.App.Views {
         public int TotalRetainedTrafficNetworks { get; private set; }
 
         public int ComponentCount => newest != null ? newest.Components.Count : 0;
+        public StationRoadView ActiveView => newest?.View;
 
         public bool TryGetRoadView(string roadId, out GameObject roadObject) {
             roadObject = null;

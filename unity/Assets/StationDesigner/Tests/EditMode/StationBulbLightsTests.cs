@@ -140,6 +140,257 @@ public class StationBulbLightsTests {
     }
 
     [Test]
+    public void GradeStreetLampsStayActiveWhenViewingUndergroundStoreyWithHideUi() {
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["cells"] = new JArray();
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        station["modules"] = new JArray {
+            new JObject { ["id"] = "lamp", ["type"] = "street-lamp", ["x"] = 0, ["y"] = 0, ["z"] = 0, ["rot"] = 0 },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var hostGo = new GameObject("street lamp hideui host");
+        var cameraObject = new GameObject("street lamp hideui camera", typeof(Camera));
+        var keyObject = new GameObject("street lamp hideui daylight", typeof(Light));
+        var previousSun = RenderSettings.sun;
+        var previousFeature = StationViewFeature.Active;
+        try {
+            var rig = hostGo.AddComponent<StationViewRig>();
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.transform.position = new Vector3(4f, 10f, 4f);
+            rig.Configure(camera, new Bounds(Vector3.zero, Vector3.one * 20f), StationLevelGrid.FromDocument(read.Document), -5);
+            rig.Visibility.State.ShowLevels = true;
+            rig.Visibility.State.HideUi = false;
+
+            var key = keyObject.GetComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 0f;
+            RenderSettings.sun = key;
+
+            using var bulbs = new StationBulbLights();
+            bulbs.Sync(read.Index, -5, 0, 5, null, true, camera, rig.Visibility);
+            Assert.AreEqual(0, bulbs.ActiveLightCount,
+                "underground storey with HideAbove active must not turn on hidden grade street lamps");
+
+            rig.Visibility.State.HideUi = true;
+            bulbs.Sync(read.Index, -5, 0, 5, null, true, camera, rig.Visibility);
+            Assert.AreEqual(1, bulbs.ActiveLightCount,
+                "HideUi reveals the street even when ActiveLevel is underground, so grade street lamps must light up at night");
+        } finally {
+            RenderSettings.sun = previousSun;
+            UnityEngine.Object.DestroyImmediate(hostGo);
+            UnityEngine.Object.DestroyImmediate(keyObject);
+            UnityEngine.Object.DestroyImmediate(cameraObject);
+            _ = previousFeature;
+        }
+    }
+
+    [Test]
+    public void AutoAndManualStreetLampsAndTrafficLightsCastNightLightWithLivePhase() {
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["cells"] = new JArray();
+        station["lines"] = new JArray();
+        station["modules"] = new JArray {
+            // Crossing two-way roads generate automatic vehicle signals, pedestrian signals, and curbside street lamps.
+            new JObject {
+                ["id"] = "ns12", ["type"] = "road", ["x"] = 0, ["y"] = -30, ["z"] = 0, ["rot"] = 0,
+                ["w"] = 12, ["d"] = 66, ["cfg"] = new JObject { ["direction"] = "two-way" },
+            },
+            new JObject {
+                ["id"] = "ew6", ["type"] = "road", ["x"] = -30, ["y"] = 0, ["z"] = 0, ["rot"] = 1,
+                ["w"] = 72, ["d"] = 6, ["cfg"] = new JObject { ["direction"] = "two-way" },
+            },
+            // Manually placed street lamp and manually placed traffic light.
+            new JObject { ["id"] = "manual-lamp-test", ["type"] = "street-lamp", ["x"] = 24, ["y"] = 10, ["z"] = 0, ["rot"] = 0 },
+            new JObject {
+                ["id"] = "manual-tl-test", ["type"] = "traffic-light", ["x"] = 20, ["y"] = 10, ["z"] = 0, ["rot"] = 0,
+                ["cfg"] = new JObject { ["variant"] = "arm-6" },
+            },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var root = new GameObject("auto manual street lighting world");
+        var cameraObject = new GameObject("auto manual street lighting camera", typeof(Camera));
+        var keyObject = new GameObject("auto manual street lighting daylight", typeof(Light));
+        var previousSun = RenderSettings.sun;
+        try {
+            var key = keyObject.GetComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 0f;
+            RenderSettings.sun = key;
+
+            var roadRenderer = new StationRoadRenderer();
+            var streetRenderer = new StationStreetModuleRenderer();
+            using var world = new StationWorldView(root.transform, "auto-manual-street-lights",
+                new IStationViewRenderer[] { roadRenderer, streetRenderer },
+                new StationViewAssets { Shader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit") });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            var roadView = roadRenderer.ActiveView;
+            Assert.IsNotNull(roadView);
+            Assert.GreaterOrEqual(roadView.StreetLampsBuilt, 2, "Zoo roads must auto-generate street lamps");
+            Assert.GreaterOrEqual(roadView.SignalsBuilt, 2, "Zoo roads must auto-generate vehicle traffic lights");
+            Assert.GreaterOrEqual(roadView.PedestrianSignalsBuilt, 2, "Zoo roads must auto-generate pedestrian traffic lights");
+
+            // Aim camera at the first signalized intersection so both auto signals and nearby street lamps are in view.
+            var firstSignalPos = roadView.Signals[0].Binding.Root.transform.position;
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.transform.position = firstSignalPos + new Vector3(-12f, 10f, -14f);
+            camera.transform.LookAt(firstSignalPos, Vector3.up);
+
+            // Drive live road signal phases at t = 0 so one axis is green and the perpendicular axis is red.
+            roadRenderer.Update(0.0);
+
+            using var bulbs = new StationBulbLights();
+            bulbs.Sync(read.Index, 0, 5, 5, null, true, camera);
+
+            int manualLamps = read.Index.ModulesOfType("street-lamp").Count;
+            int manualSignals = read.Index.ModulesOfType("traffic-light").Count;
+            int expectedMinimum = manualLamps + manualSignals + roadView.StreetLampsBuilt + roadView.SignalsBuilt + roadView.PedestrianSignalsBuilt;
+            Assert.GreaterOrEqual(bulbs.EmitterCount, expectedMinimum,
+                "bulbs must register manual street-lamp, manual traffic-light, auto road street lamps, and auto vehicle & pedestrian signals");
+            Assert.GreaterOrEqual(bulbs.ActiveLightCount, 6, "night intersection must activate both street lamp and traffic light spotlights");
+
+            var poolLights = Array.FindAll(Resources.FindObjectsOfTypeAll<Light>(),
+                l => l.enabled && l.transform.parent?.name == "StationBulbLightPool");
+            bool sawWarmStreetLamp = false, sawRedTraffic = false, sawGreenTraffic = false;
+            foreach (var l in poolLights) {
+                if (l.type != LightType.Spot) continue;
+                if (l.intensity >= 30f && l.color.r > 0.9f && l.color.g > 0.8f && l.color.b > 0.6f) sawWarmStreetLamp = true;
+                if (l.color.r > 0.85f && l.color.g < 0.30f) sawRedTraffic = true;
+                if (l.color.g > 0.85f && l.color.r < 0.35f) sawGreenTraffic = true;
+            }
+            Assert.IsTrue(sawWarmStreetLamp, "night pool must include warm street lamp spotlights");
+            Assert.IsTrue(sawRedTraffic, "night pool must reflect live red traffic-light phase on intersection signals");
+            Assert.IsTrue(sawGreenTraffic, "night pool must reflect live green traffic-light phase on intersection signals");
+        } finally {
+            RenderSettings.sun = previousSun;
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(keyObject);
+            UnityEngine.Object.DestroyImmediate(cameraObject);
+        }
+    }
+
+    [Test]
+    public void DistantVisibleStreetLampsClusterBeyondIndividualPoolBudget() {
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["cells"] = new JArray();
+        station["lines"] = new JArray();
+        var modules = new JArray();
+        int id = 0;
+        // 30 offscreen street lamps behind the camera (z < -30): must never steal slots from visible lamps.
+        for (int row = 0; row < 6; row++) {
+            for (int col = -2; col <= 2; col++) {
+                modules.Add(new JObject {
+                    ["id"] = "behind-" + (id++), ["type"] = "street-lamp",
+                    ["x"] = col * 8, ["y"] = -35 - row * 8, ["z"] = 0, ["rot"] = 0,
+                });
+            }
+        }
+        // 90 visible street lamps in front of the camera spanning z = 12..252 m (exceeds the 48 individual slots).
+        for (int row = 0; row < 30; row++) {
+            for (int col = -1; col <= 1; col++) {
+                modules.Add(new JObject {
+                    ["id"] = "front-" + (id++), ["type"] = "street-lamp",
+                    ["x"] = col * 14, ["y"] = 12 + row * 8, ["z"] = 0, ["rot"] = 0,
+                });
+            }
+        }
+        station["modules"] = modules;
+
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var cameraObject = new GameObject("distant lamp cluster camera", typeof(Camera));
+        var keyObject = new GameObject("distant lamp cluster daylight", typeof(Light));
+        var previousSun = RenderSettings.sun;
+        try {
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.fieldOfView = 55f;
+            camera.farClipPlane = 400f;
+            camera.transform.position = new Vector3(0f, 24f, 0f);
+            camera.transform.LookAt(new Vector3(0f, 1f, 120f), Vector3.up);
+
+            var key = keyObject.GetComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 0f;
+            RenderSettings.sun = key;
+
+            using var bulbs = new StationBulbLights();
+            bulbs.Sync(read.Index, 0, 5, 5, null, true, camera);
+
+            Assert.AreEqual(120, bulbs.EmitterCount);
+            Assert.GreaterOrEqual(bulbs.ActiveLightCount, 54,
+                "pool must activate individual near lights plus clustered macro lights for distant visible lamps");
+
+            var poolLights = Array.FindAll(Resources.FindObjectsOfTypeAll<Light>(),
+                l => l.enabled && l.transform.parent?.name == "StationBulbLightPool");
+            int behindCount = 0, farClusterCount = 0;
+            foreach (var l in poolLights) {
+                if (l.transform.position.z < -25f) behindCount++;
+                if (l.transform.position.z >= 140f && l.range >= 30f && l.spotAngle >= 140f) farClusterCount++;
+            }
+            Assert.AreEqual(0, behindCount, "offscreen street lamps behind the camera must not steal pool slots");
+            Assert.GreaterOrEqual(farClusterCount, 3,
+                "distant visible street lamps (z >= 140 m) must stay illuminated via wide-cone cluster spotlights");
+        } finally {
+            RenderSettings.sun = previousSun;
+            UnityEngine.Object.DestroyImmediate(keyObject);
+            UnityEngine.Object.DestroyImmediate(cameraObject);
+        }
+    }
+
+    [Test]
+    public void TanweiGradeStreetLampsAndTrafficLightsActivateOnElevated1F() {
+        var tanweiPath = Path.Combine(Application.dataPath, "StationDesigner/Demos/tanwei.metro.json");
+        Assert.IsTrue(File.Exists(tanweiPath), "Tanwei demo save must exist");
+        var read = StationDocumentReader.Read(File.ReadAllText(tanweiPath), new StationSource("tanwei-night-test", ""));
+        Assert.IsNotNull(read.Index);
+        Assert.AreEqual(1, read.Document.SavedLevel, "Tanwei opens on 1F = 1 m while roads and street lamps sit at z = 0");
+
+        var root = new GameObject("tanwei night world");
+        var cameraObject = new GameObject("tanwei night camera", typeof(Camera));
+        var keyObject = new GameObject("tanwei night daylight", typeof(Light));
+        var previousSun = RenderSettings.sun;
+        try {
+            var key = keyObject.GetComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 0f;
+            RenderSettings.sun = key;
+
+            var roadRenderer = new StationRoadRenderer();
+            using var world = new StationWorldView(root.transform, "tanwei-night",
+                new IStationViewRenderer[] { roadRenderer },
+                new StationViewAssets { Shader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit") });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            var firstLamp = read.Index.ModulesOfType("street-lamp")[0];
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.fieldOfView = 55f;
+            camera.farClipPlane = 400f;
+            camera.transform.position = new Vector3(firstLamp.X - 18f, 16f, firstLamp.Y - 18f);
+            camera.transform.LookAt(new Vector3(firstLamp.X, 1f, firstLamp.Y), Vector3.up);
+
+            using var reflections = new StationFixtureReflections();
+            reflections.Sync(read.Index, read.Document.SavedLevel.Value, visible: true, overrideCamera: camera);
+            Assert.GreaterOrEqual(reflections.LastBulbEmitterCount, 50,
+                "Tanwei on 1F (z = 1) must still collect all grade (z = 0) street lamps and road signals");
+            Assert.GreaterOrEqual(reflections.LastBulbActiveLightCount, 10,
+                "Tanwei on 1F (z = 1) must activate street lamp and traffic light spotlights at night");
+        } finally {
+            RenderSettings.sun = previousSun;
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(keyObject);
+            UnityEngine.Object.DestroyImmediate(cameraObject);
+        }
+    }
+
+    [Test]
     public void TunnelWallLightsFollowTheirMountsAndActiveStorey() {
         var save = JObject.Parse(File.ReadAllText(ZooPath));
         var station = (JObject)save["static"];
@@ -1036,6 +1287,217 @@ public class StationBulbLightsTests {
                     if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
                         UnityEngine.Object.DestroyImmediate(light.gameObject);
                 }
+            }
+        }
+    }
+
+    [Test]
+    public void GpuNightStreetDimsStainlessPolesAndGlassWhileStreetLampLightsRoad() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var staticObj = (JObject)save["static"];
+        staticObj["name"] = "GPU night street lighting review";
+        staticObj["city"] = "guangzhou";
+        staticObj["levelBase"] = 0;
+        staticObj["storeyHeight"] = 5;
+        staticObj["cells"] = new JArray();
+        staticObj["lines"] = new JArray();
+        staticObj["modules"] = new JArray {
+            new JObject {
+                ["id"] = "road-1", ["type"] = "road", ["x"] = -6, ["y"] = -4, ["z"] = 0, ["rot"] = 0,
+                ["w"] = 18, ["d"] = 8, ["cfg"] = new JObject { ["lanes"] = 2 },
+            },
+            // Street lamp on the north curb (y = 4) reaching over the road (-Z in Unity -> toward y = 2).
+            new JObject { ["id"] = "lamp-1", ["type"] = "street-lamp", ["x"] = 2, ["y"] = 4, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+            // Traffic light with brushed stainless pole far from the lamp pool so it receives only night sky/ambient.
+            new JObject {
+                ["id"] = "tl-1", ["type"] = "traffic-light", ["x"] = -6, ["y"] = -5, ["z"] = 0, ["rot"] = 0,
+                ["cfg"] = new JObject { ["variant"] = "arm-6" },
+            },
+            // Glass balustrade fence near the traffic light to verify outdoor glass does not glow at night.
+            new JObject { ["id"] = "fence-1", ["type"] = "fence", ["x"] = -4, ["y"] = -5, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "glass" } },
+            new JObject { ["id"] = "fence-2", ["type"] = "fence", ["x"] = -3, ["y"] = -5, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "glass" } },
+        };
+
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("gpu-night-street", ""));
+        var root = new GameObject("gpu night street world");
+        var camGo = new GameObject("gpu night street camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        var outDir = Path.Combine(RepoRoot(), ".preview/unity/bulb-lights-review");
+        Directory.CreateDirectory(outDir);
+
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+        var disabledSceneLights = new List<Light>();
+        try {
+            foreach (var existing in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)) {
+                if (existing.name != StationRenderRig.KeyLightName && existing.name != StationRenderRig.FillLightName && existing.enabled) {
+                    existing.enabled = false;
+                    disabledSceneLights.Add(existing);
+                }
+            }
+            StationRenderRig.Apply(camera);
+            StationRenderRig.SetOutdoorDaylight(0f);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 300f;
+
+            using var world = new StationWorldView(root.transform, "gpu-night-street",
+                new IStationViewRenderer[] {
+                    new StationCellRenderer(),
+                    new StationRoadRenderer(),
+                    new StationStreetModuleRenderer(),
+                    new OutdoorModuleRenderer(),
+                },
+                new StationViewAssets { Catalogue = catalogue, Shader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit") });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            camera.transform.position = new Vector3(-2.5f, 8.5f, -13.5f);
+            camera.transform.LookAt(new Vector3(0.5f, 2.0f, 1.5f), Vector3.up);
+            camera.fieldOfView = 52f;
+
+            using var reflections = new StationFixtureReflections();
+            reflections.Sync(read.Index, 0, visible: true, overrideCamera: camera);
+            Assert.GreaterOrEqual(reflections.LastBulbActiveLightCount, 1, "night street lamp spotlight must be active");
+
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "night-street-on.png"));
+            var roadLit = SampleRgb(readback, 640, 1020, 220, 440);
+            var poleNight = SampleRgb(readback, 220, 480, 240, 560);
+
+            reflections.Hide();
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "night-street-off.png"));
+            var roadDark = SampleRgb(readback, 640, 1020, 220, 440);
+
+            float roadLift = (roadLit.r + roadLit.g + roadLit.b) - (roadDark.r + roadDark.g + roadDark.b);
+            Assert.Greater(roadLift, 18f,
+                "street lamp spotlight must cast a clearly visible warm pool onto the road at night (on=" + roadLit + " off=" + roadDark + ")");
+            Assert.Greater(roadLit.r, roadLit.b,
+                "street lamp ground pool must read warm rather than cool/blue (on=" + roadLit + ")");
+            float poleMax = Mathf.Max(poleNight.r, Mathf.Max(poleNight.g, poleNight.b));
+            Assert.Less(poleMax, 80f,
+                "unlit stainless traffic-light pole & glass railing must stay dark at night instead of glowing (pole=" + poleNight + ")");
+        } finally {
+            StationRenderRig.SetOutdoorDaylight(1f);
+            foreach (var l in disabledSceneLights) {
+                if (l != null) l.enabled = true;
+            }
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(readback);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
+    [Test]
+    public void GpuNightTrainWindowsGlowWarmOutdoors() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var trainCatalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
+        Assert.IsNotNull(trainCatalogue);
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var staticObj = (JObject)save["static"];
+        staticObj["name"] = "GPU night train windows review";
+        staticObj["city"] = "guangzhou";
+        staticObj["levelBase"] = 0;
+        staticObj["storeyHeight"] = 5;
+        staticObj["cells"] = new JArray();
+        staticObj["lines"] = new JArray {
+            new JObject {
+                ["id"] = "1", ["name"] = "Line 1", ["colour"] = "#f5bb17", ["stock"] = "A",
+                ["cars"] = 2, ["power"] = "catenary", ["psd"] = "none",
+            },
+        };
+        staticObj["modules"] = new JArray {
+            new JObject {
+                ["id"] = "trk-1", ["type"] = "track", ["x"] = -20, ["y"] = 0, ["z"] = 5, ["rot"] = 0,
+                ["w"] = 50, ["d"] = 3, ["cfg"] = new JObject { ["line"] = "1", ["bridge"] = true },
+            },
+        };
+
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("gpu-night-train", ""));
+        var root = new GameObject("gpu night train world");
+        var camGo = new GameObject("gpu night train camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        var outDir = Path.Combine(RepoRoot(), ".preview/unity/bulb-lights-review");
+        Directory.CreateDirectory(outDir);
+
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+        var disabledSceneLights = new List<Light>();
+        try {
+            foreach (var existing in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)) {
+                if (existing.name != StationRenderRig.KeyLightName && existing.name != StationRenderRig.FillLightName && existing.enabled) {
+                    existing.enabled = false;
+                    disabledSceneLights.Add(existing);
+                }
+            }
+            StationRenderRig.Apply(camera);
+            StationRenderRig.SetOutdoorDaylight(0f);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 300f;
+
+            var trainRenderer = new TrainConsistRenderer();
+            using var world = new StationWorldView(root.transform, "gpu-night-train",
+                new IStationViewRenderer[] {
+                    new StationStreetModuleRenderer(),
+                    trainRenderer,
+                },
+                new StationViewAssets {
+                    Catalogue = catalogue,
+                    TrainCatalogue = trainCatalogue,
+                    Shader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit"),
+                });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            Assert.GreaterOrEqual(trainRenderer.Consists.Count, 1, "elevated track must build a train consist");
+            var consist = trainRenderer.Consists[0];
+            consist.Root.SetActive(true);
+            var trainPos = consist.Root.transform.position;
+            camera.transform.position = trainPos + new Vector3(4f, 2.2f, -12f);
+            camera.transform.LookAt(trainPos + new Vector3(0f, 2.2f, 0f), Vector3.up);
+            camera.fieldOfView = 45f;
+
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "night-train-windows.png"));
+
+            // Count warm glowing window pixels in the central train band at midnight.
+            var pixels = readback.GetPixels32();
+            int warmWindowPixels = 0;
+            for (int y = 220; y < 500; y++) {
+                for (int x = 160; x < 1120; x++) {
+                    var p = pixels[y * readback.width + x];
+                    if (p.r >= 130 && p.g >= 100 && p.r > p.b + 20) warmWindowPixels++;
+                }
+            }
+            Assert.Greater(warmWindowPixels, 400,
+                "elevated train car windows must glow warmly at night (warmPixels=" + warmWindowPixels + ")");
+        } finally {
+            StationRenderRig.SetOutdoorDaylight(1f);
+            foreach (var l in disabledSceneLights) {
+                if (l != null) l.enabled = true;
+            }
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(readback);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
             }
         }
     }

@@ -10,7 +10,7 @@ using UnityEngine.Rendering.Universal;
 namespace Metro.App {
     /// <summary>World-owned reflective panes and recolored instances of imported glass.</summary>
     internal sealed class StationGlassScene : IDisposable {
-        readonly Dictionary<Material, Material> imported = new Dictionary<Material, Material>();
+        readonly Dictionary<(Material Source, bool IsTrain), Material> imported = new Dictionary<(Material, bool), Material>();
         readonly HashSet<Renderer> panes = new HashSet<Renderer>();
         readonly HashSet<Renderer> mirrors = new HashSet<Renderer>();
         readonly List<Renderer> renderers = new List<Renderer>();
@@ -26,7 +26,8 @@ namespace Metro.App {
 
         public void Register(StationViewRecord record, StationIndex index) {
             if (!record.View || string.IsNullOrEmpty(record.ModuleId)) return;
-            if (record.Role != "trains" && (index == null || !index.TryGetModule(record.ModuleId, out var module) || !HasGlazing(module.Type))) return;
+            bool isTrain = record.Role == "trains";
+            if (!isTrain && (index == null || !index.TryGetModule(record.ModuleId, out var module) || !HasGlazing(module.Type))) return;
             record.View.GetComponentsInChildren(true, renderers);
             foreach (var renderer in renderers) {
                 if (panes.Contains(renderer) || mirrors.Contains(renderer)) continue;
@@ -39,7 +40,7 @@ namespace Metro.App {
                     if (StationGlazing.IsMirror(material)) { foundMirror = true; continue; }
                     if (StationGlazing.IsPane(material)) { foundPane = true; continue; }
                     if (!IsImportedGlass(material)) continue;
-                    materials[i] = ImportedPane(material);
+                    materials[i] = ImportedPane(material, isTrain);
                     changed = true;
                     foundPane = true;
                 }
@@ -101,18 +102,21 @@ namespace Metro.App {
                 name.StartsWith("gate-wing-glass", StringComparison.OrdinalIgnoreCase);
         }
 
-        Material ImportedPane(Material source) {
-            if (imported.TryGetValue(source, out var pane)) return pane;
+        Material ImportedPane(Material source, bool isTrain) {
+            var key = (source, isTrain);
+            if (imported.TryGetValue(key, out var pane)) return pane;
             var tint = source.HasProperty("baseColorFactor") ? source.GetColor("baseColorFactor") : source.color;
-            bool screen = source.name.StartsWith("psd", StringComparison.OrdinalIgnoreCase);
-            Color? intentionalTint = source.name.StartsWith("gate-wing-glass", StringComparison.OrdinalIgnoreCase) ? tint : null;
-            pane = StationGlazing.Pane(source.shader, source.name, screen ? StationGlazing.ScreenOpacity : tint.a, screen, intentionalTint);
+            bool screen = !isTrain && source.name.StartsWith("psd", StringComparison.OrdinalIgnoreCase);
+            Color? intentionalTint = !isTrain && source.name.StartsWith("gate-wing-glass", StringComparison.OrdinalIgnoreCase) ? tint : null;
+            pane = isTrain
+                ? StationGlazing.TrainPane(source.shader, source.name, tint.a)
+                : StationGlazing.Pane(source.shader, source.name, screen ? StationGlazing.ScreenOpacity : tint.a, screen, intentionalTint);
             if (source.HasProperty("baseColorTexture") && pane.HasProperty("_BaseMap")) {
                 var map = source.GetTexture("baseColorTexture");
                 if (map) pane.SetTexture("_BaseMap", map);
             }
             if (pane.HasProperty("_Cull")) pane.SetFloat("_Cull", 0f);
-            imported.Add(source, pane);
+            imported.Add(key, pane);
             return pane;
         }
 
@@ -179,6 +183,7 @@ namespace Metro.App {
         Vector3 probeCenter, stagingCenter, observedCenter;
         int probeLevel, probeFace;
         long probeRevision = -1;
+        float probeDaylight = -1f;
         float probeReadyAfter;
         bool probeValid;
 
@@ -609,13 +614,21 @@ namespace Metro.App {
             var position = source.transform.position + normal * (Mathf.Clamp(eyeDistance, 1.5f, 4f) - eyeDistance);
             position.y = candidate.Point.y;
             float now = Time.unscaledTime;
-            if (probeRevision != revision || probeLevel != level || (position - observedCenter).sqrMagnitude > 64f) {
-                if (probeLevel != level || (position - probeCenter).sqrMagnitude > 144f) probeValid = false;
+            float daylight = RenderSettings.sun != null
+                ? Mathf.Clamp01(RenderSettings.sun.intensity / StationRenderRig.KeyIntensity)
+                : 1f;
+            bool daylightShifted = probeDaylight < 0f || Mathf.Abs(daylight - probeDaylight) > 0.08f;
+            if (probeRevision != revision || probeLevel != level || daylightShifted || (position - observedCenter).sqrMagnitude > 64f) {
+                if (probeLevel != level || (probeDaylight >= 0f && Mathf.Abs(daylight - probeDaylight) > 0.25f) ||
+                    (position - probeCenter).sqrMagnitude > 144f) {
+                    probeValid = false;
+                }
                 probeRevision = revision;
                 probeLevel = level;
+                probeDaylight = daylight;
                 observedCenter = position;
                 probeFace = 0;
-                probeReadyAfter = now + .3f;
+                probeReadyAfter = daylightShifted ? now : now + .3f;
             }
             if (now < probeReadyAfter || probeFace == 6) return;
 

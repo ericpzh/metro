@@ -68,6 +68,7 @@ namespace Metro.App {
             Shader.SetGlobalColor("_StationAmbient", flat);
             Shader.SetGlobalColor("_StationHemiSky", sky);
             Shader.SetGlobalColor("_StationHemiGround", ground);
+            Shader.SetGlobalFloat("_StationOutdoorNight", 1f - Mathf.Clamp01(daylight));
             RenderSettings.ambientSkyColor = flat + sky;
             RenderSettings.ambientEquatorColor = flat + (sky + ground) * 0.5f;
             RenderSettings.ambientGroundColor = flat + ground;

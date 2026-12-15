@@ -582,11 +582,20 @@ and per-model triangle counts, see
     affecting painted trim. `StationBulbLights` (driven by `StationFixtureReflections.Sync`
     / `Hide` / `Dispose`) collects active-storey bulb/signal/indicator emitters
     (`rail-signal` tracking live red/green aspects from `StationRailSignalArtwork`,
-    `electrical-cabinet`, `traffic-light`, `xray-scanner`, `metal-detector`,
-    `escalator`, `lift`, `gate`, `booth`, and round-tunnel / `wall-light` lamps)
-    and binds up to `24` desktop Forward+ (`4` WebGL) camera-nearest
-    frustum-biased shadowless URP `Point`/`Spot` lights with smooth distance fade
-    (`24–38 m`). Forward-facing recessed fare-gate LED screens (`gate`, skipping
+    `electrical-cabinet`, `xray-scanner`, `metal-detector`, `escalator`, `lift`,
+    `gate`, `booth`, and round-tunnel / `wall-light` lamps) plus all grade (`z == 0`)
+    and elevated (`z > 0`) outdoor street lamps and traffic lights — covering both
+    manually placed `street-lamp`/`traffic-light` modules and road-generated
+    curbside street lamps & intersection vehicle/pedestrian signals via
+    `StationRoadRenderer.Current`/`ActiveView` (tracking live Red/Amber/Green and
+    1 Hz flashing-green `SignalBinding` phases, gated by `HideGround`/`HideUi`/`HideAbove`
+    so stations with `1F != 0` such as Tanwei and underground `HideUi` views
+    illuminate the street). It binds up to `64` desktop Forward+ (`8` WebGL)
+    frustum-prioritized (`TestPlanesAABB`) shadowless URP `Point`/`Spot` lights,
+    reserving `16` (`3` WebGL) tail slots for `24 m × 24 m` spatially clustered
+    distant street-lamp macro spotlights (`range: 36 m`, `spotAngle: 148°`, fading
+    `220–330 m` to match `StationRenderRig.FogEnd`) whenever visible street lamps
+    exceed the individual pool budget. Forward-facing recessed fare-gate LED screens (`gate`, skipping
     doorless `fence` machines via `OpeningModuleViews.GateHasLane`) use tightly
     scoped outward-pointing `LightType.Spot` cones (`spotAngle: 64°`, `range: 0.65`,
     `intensity: 0.024`, green on entry-allowed faces / red on `dir == "out"`) so they
@@ -670,7 +679,9 @@ and per-model triangle counts, see
   records (and `trains`) with `StationGlassScene`, converting transparent
   imported glass (`*glass`, `liftGlass*`, `gate-wing-glass*`; keeping
   `gate-wing-glass` tint, `baseColorTexture`, and double-sided `_Cull = 0`) to
-  `StationGlazing.Pane` without mutating shared prefab assets. `StationGlassReflections`
+  `StationGlazing.Pane` (or `StationGlazing.TrainPane` for `record.Role == "trains"`,
+  which sets `_ShowcaseLight` to transmit warm interior cabin glow through train
+  windows at dusk/night and subtly in dark tunnels) without mutating shared prefab assets. `StationGlassReflections`
   groups coplanar panes and picks one plane by projected coverage and distance.
   The station camera's `beginCameraRendering` callback draws the mirrored view
   from the current frame and crops it to the visible pane bounds. Target width
@@ -681,7 +692,11 @@ and per-model triangle counts, see
   the previous reflected frustum keeps nearby offscreen passengers eligible for
   animation. Where texture copying is supported, the shader blends a soft local
   cubemap with fixture highlights outside the planar reflection. The six faces
-  refresh after a document, storey, or local-area change and publish together.
+  refresh after a document, storey, daylight (`_StationOutdoorNight`), or local-area
+  change and publish together. `StationRenderRig.SetOutdoorDaylight` publishes
+  `_StationOutdoorNight` (`1 - daylight`, defaulting to `0` = daylight) so
+  `StationStainless.hlsl` dims its synthetic outdoor reflection dome and
+  `StationGlassReflection.hlsl` dims outdoor glass film at night.
   `StationVisibilityPalette.ApplyTranslucentOverrides` clears `_GlassOptics` on
   ghost/clear clones. On WebGL, unbind the planar texture before rendering into it.
   Check a grazing view in the browser and inspect the console for framebuffer

@@ -376,7 +376,7 @@ Shader "Metro/Station Finish"
                 UNITY_BRANCH
                 if (_GlassOptics.w > 0.5) {
                     half4 glass = CompositeStationGlass(input.positionWS, geometricNormal, lighting.viewDirectionWS,
-                        albedo, fixture, _GlassOptics);
+                        albedo, fixture, _GlassOptics, _ShowcaseLight);
                     glass.rgb += StationTrainBeamGlassGlint(input.positionWS, geometricNormal, lighting.viewDirectionWS);
                     glass.rgb = MixFog(glass.rgb, lighting.fogCoord);
                     return glass;

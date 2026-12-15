@@ -267,11 +267,12 @@ half3 SampleStainlessEnvironment(float3 R, half roughness, float3 worldPos,
         sky *= 0.82h + 0.32h * skyVeil * roughDamp;
 
         // Broad sunlit sky bloom aligned with Daylight key direction.
+        half outdoorDaylight = StationOutdoorDaylight();
         half rDotKey = saturate(dot((half3)R, keyDir));
         half broadSun = pow(rDotKey, lerp(8.0h, 3.2h, roughness));
         half tightSun = pow(rDotKey, lerp(42.0h, 11.0h, roughness));
         half3 sunTint = lerp(half3(1.0h, 0.99h, 0.96h), keyCol, 0.22h);
-        sky += sunTint * (broadSun * 0.24h + tightSun * 0.36h) * smoothstep(-0.14h, 0.16h, (half)ry);
+        sky += sunTint * (broadSun * 0.24h + tightSun * 0.36h) * smoothstep(-0.14h, 0.16h, (half)ry) * outdoorDaylight;
 
         // Lower hemisphere: rich dark horizon negative-fill + structured architectural/paving
         // bounce so vertical legs and aprons reflect distinct sunlit silver vs cool pewter.
@@ -302,6 +303,11 @@ half3 SampleStainlessEnvironment(float3 R, half roughness, float3 worldPos,
         half crestArg = ((half)ry - 0.07h) / max(0.08h, roughness * 0.38h);
         half horizonCrest = exp(-(crestArg * crestArg));
         env += half3(0.28h, 0.29h, 0.31h) * horizonCrest * (1.0h - roughness * 0.32h);
+
+        // Scale the synthetic outdoor daylight dome with outdoor daylight so stainless poles,
+        // railings, and street furniture stay dark at night unless lit by real local lights.
+        half3 nightEnvTint = lerp(half3(0.76h, 0.86h, 1.08h), half3(1.0h, 1.0h, 1.0h), outdoorDaylight);
+        env *= lerp(0.032h, 1.0h, outdoorDaylight) * nightEnvTint;
     }
 
     // Blend a restrained share of the real live station local cubemap when active so

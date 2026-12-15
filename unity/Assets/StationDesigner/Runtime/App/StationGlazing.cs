@@ -38,6 +38,18 @@ namespace Metro.App {
         }
 
         /// <summary>
+        /// Train car window glazing: behaves as standard reflective glazing in daylight and
+        /// transmits warm interior cabin lighting through the windows at dusk/night and in dark tunnels.
+        /// </summary>
+        public static Material TrainPane(Shader fallback, string name, float opacity) {
+            var pane = Pane(fallback, name, opacity, platformScreen: false, authoredTint: null);
+            if (pane.HasProperty("_ShowcaseLight")) {
+                pane.SetVector("_ShowcaseLight", new Vector4(0.96f, 0.80f, 0.54f, 1f));
+            }
+            return pane;
+        }
+
+        /// <summary>
         /// Crystal-clear refrigerated showcase door glass for vending machines. Uses
         /// <c>Metro/Station Finish</c> optical glass compositing so stock behind the pane
         /// stays vivid and legible with gentle grazing/ceiling sheen and zero point-light glare.

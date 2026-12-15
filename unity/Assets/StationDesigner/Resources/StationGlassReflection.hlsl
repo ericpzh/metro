@@ -16,6 +16,12 @@ float3 _StationGlassProbeExtents;
 float _StationGlassPlaneActive;
 float _StationMirrorPlaneActive;
 float _StationGlassCapture;
+float _StationOutdoorNight;
+
+half StationOutdoorDaylight()
+{
+    return 1.0h - saturate((half)_StationOutdoorNight);
+}
 
 float3 GlassReflectionUV(float3 world, float3 normal, float4 plane, float4x4 viewProjection)
 {
@@ -61,7 +67,7 @@ half4 StationSceneReflection(float3 world, float3 normal, float3 view)
     return result;
 }
 
-half4 CompositeStationGlass(float3 world, half3 normal, half3 view, half4 albedo, half fixture, half4 optics)
+half4 CompositeStationGlass(float3 world, half3 normal, half3 view, half4 albedo, half fixture, half4 optics, half4 showcaseLight)
 {
     // Store straight alpha for the existing transparent queue. Reflection replaces
     // transmitted light by the angle-dependent Fresnel share of the glass surface.
@@ -71,8 +77,23 @@ half4 CompositeStationGlass(float3 world, half3 normal, half3 view, half4 albedo
     half reflected = min(0.95h, optics.x + optics.y * grazing * grazing * grazing) * scene.a;
     half film = saturate(albedo.a) * (1.0h - reflected);
     half alpha = film + reflected;
-    half3 light = film * albedo.rgb * optics.z + reflected * scene.rgb;
+    bool underground = IsUndergroundFixturePoint(world, normal);
+    half outdoorDaylight = StationOutdoorDaylight();
+    half filmDaylight = underground ? 1.0h : lerp(0.06h, 1.0h, outdoorDaylight);
+    half3 light = film * albedo.rgb * optics.z * filmDaylight + reflected * scene.rgb;
     light += fixture * (1.0h - scene.a * 0.55h) * half3(1.0h, 0.98h, 0.94h);
+
+    // Train car interior cabin glow transmitted through windows at dusk/night (and subtly in dark tunnels).
+    UNITY_BRANCH
+    if (showcaseLight.w > 0.5h) {
+        half night = 1.0h - outdoorDaylight;
+        half cabinStrength = underground ? 0.24h : smoothstep(0.18h, 0.85h, night);
+        half viewFacing = 0.54h + 0.46h * saturate(abs(toward));
+        half cabinAlpha = lerp(alpha, max(alpha, 0.80h), cabinStrength);
+        light += showcaseLight.rgb * (cabinStrength * viewFacing * 0.72h * cabinAlpha);
+        alpha = cabinAlpha;
+    }
+
     return half4(light / max(alpha, 0.025h), alpha);
 }
 
@@ -100,7 +121,9 @@ half4 CompositeStationMirror(float3 world, half3 normal, half3 view, half4 albed
     // opposite mirrors during capture, or secondary perpendicular mirrors before probe warm-up).
     half3 reflDir = reflect(-view, normal);
     half horizon = saturate(reflDir.y * 0.5h + 0.5h);
-    half3 baseStudio = max(ambient, half3(0.42h, 0.45h, 0.48h));
+    bool underground = IsUndergroundFixturePoint(world, normal);
+    half studioDaylight = underground ? 1.0h : lerp(0.06h, 1.0h, StationOutdoorDaylight());
+    half3 baseStudio = max(ambient, half3(0.42h, 0.45h, 0.48h) * studioDaylight);
     half3 studioSilver = baseStudio * lerp(half3(0.76h, 0.81h, 0.85h), half3(1.16h, 1.20h, 1.24h), horizon);
 
     half4 reflected = half4(0.0h, 0.0h, 0.0h, 0.0h);
