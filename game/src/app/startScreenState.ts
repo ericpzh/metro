@@ -126,13 +126,14 @@ export function readWebAutosaveSummary(storage: Pick<Storage, 'getItem'> | null 
     if (!raw) return null
     const parsed = JSON.parse(raw) as Record<string, unknown> | null
     if (!parsed || typeof parsed !== 'object') return null
-    if (parsed.format !== 'metro-save' || parsed.version !== 1) return null
-    const station = parsed.station as Record<string, unknown> | null | undefined
-    if (!station || typeof station !== 'object') return null
-    if (!Array.isArray(station.cells) || !Array.isArray(station.modules) || !Array.isArray(station.lines)) return null
+    if (parsed.format !== 'metro-save') return null
+    const formatVersion = typeof parsed.formatVersion === 'number' ? parsed.formatVersion : 0
+    if (formatVersion > 1) return null
+    const staticData = parsed.static as Record<string, unknown> | null | undefined
+    if (!staticData || typeof staticData !== 'object' || !Array.isArray(staticData.cells)) return null
     return {
-      name: typeof station.name === 'string' ? station.name : '',
-      nameEn: typeof station.nameEn === 'string' ? station.nameEn : '',
+      name: typeof parsed.name === 'string' ? parsed.name : '',
+      nameEn: typeof parsed.nameEn === 'string' ? parsed.nameEn : '',
     }
   } catch {
     return null

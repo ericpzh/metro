@@ -8,6 +8,8 @@ import {
   shouldShowStartScreen,
 } from '../src/app/startScreenState.ts'
 import { demoStationForPath } from '../src/app/demoRoute.ts'
+import { serialize } from '../src/persistence/save.ts'
+import { toState } from '../src/build/model.ts'
 
 function readSrc(rel) {
   return readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8')
@@ -49,24 +51,26 @@ test('readWebAutosaveSummary extracts station names without importing full save/
   assert.equal(readWebAutosaveSummary(memoryStorage({ [WEB_AUTOSAVE_KEY]: '{bad json' })), null)
   assert.equal(
     readWebAutosaveSummary(memoryStorage({
-      [WEB_AUTOSAVE_KEY]: JSON.stringify({ format: 'other', version: 1, station: { cells: [], modules: [], lines: [] } }),
+      [WEB_AUTOSAVE_KEY]: JSON.stringify({ format: 'other', formatVersion: 1, static: { cells: [], modules: [], lines: [] } }),
     })),
     null,
   )
   assert.equal(
     readWebAutosaveSummary(memoryStorage({
-      [WEB_AUTOSAVE_KEY]: JSON.stringify({ format: 'metro-save', version: 1, station: { name: 'Broken' } }),
+      [WEB_AUTOSAVE_KEY]: JSON.stringify({ format: 'metro-save', formatVersion: 2, name: 'Future', static: { cells: [] } }),
+    })),
+    null,
+  )
+  assert.equal(
+    readWebAutosaveSummary(memoryStorage({
+      [WEB_AUTOSAVE_KEY]: JSON.stringify({ format: 'metro-save', formatVersion: 1, name: 'Broken', static: {} }),
     })),
     null,
   )
 
-  const valid = readWebAutosaveSummary(memoryStorage({
-    [WEB_AUTOSAVE_KEY]: JSON.stringify({
-      format: 'metro-save',
-      version: 1,
-      station: { name: '珠江新城', nameEn: 'Zhujiang New Town', cells: [], modules: [], lines: [] },
-    }),
-  }))
+  const state = toState({ name: '珠江新城', nameEn: 'Zhujiang New Town', seed: 1, cells: [], modules: [], lines: [] })
+  const serialized = serialize(state)
+  const valid = readWebAutosaveSummary(memoryStorage({ [WEB_AUTOSAVE_KEY]: serialized }))
   assert.deepEqual(valid, { name: '珠江新城', nameEn: 'Zhujiang New Town' })
 })
 
