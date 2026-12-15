@@ -6,6 +6,12 @@ export function showGameLoading(show: boolean): void {
 
 /** Update the loading overlay heading/detail and show it before heavy chunk or station loads. */
 export function showGameLoadingCopy(titleText: string, detailText: string): void {
+  const screen = document.getElementById('game-loading')
+  if (screen?.dataset) {
+    delete screen.dataset.determinate
+    delete screen.dataset.failed
+  }
+  screen?.style?.removeProperty?.('--loading-progress')
   const title = document.getElementById('loading-title')
   const detail = document.getElementById('loading-detail')
   if (title) title.textContent = titleText
@@ -128,6 +134,66 @@ export async function switchModelDetailWithLoading(
         if (typeof window !== 'undefined') {
           window.setTimeout(done, 60)
         } else {
+          done()
+        }
+      })
+    }
+  }
+}
+
+let languageLoadingToken = 0
+
+/**
+ * Show `#game-loading` for two animation frames (with an 80 ms background-tab
+ * fallback) before applying a language switch, so the overlay paints before
+ * React re-renders the UI and the 3D scene rebuilds localized signage.
+ */
+export async function switchLanguageWithLoading(
+  runSwitch: () => Promise<void> | void,
+  copy?: { title: string; detail: string },
+): Promise<void> {
+  const token = ++languageLoadingToken
+  const english = typeof document !== 'undefined' && document.documentElement.lang === 'en'
+  const titleText = copy?.title ?? (english ? 'Switching language' : '正在切换语言')
+  const detailText = copy?.detail ?? (english
+    ? 'Updating interface and station signs. Please wait.'
+    : '正在更新界面与车站标识，请稍候。')
+  showGameLoadingCopy(titleText, detailText)
+  await new Promise<void>((resolve) => {
+    let settled = false
+    const done = (): void => {
+      if (settled) return
+      settled = true
+      resolve()
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(done))
+    }
+    if (typeof window !== 'undefined') {
+      window.setTimeout(done, 80)
+    } else if (typeof requestAnimationFrame !== 'function') {
+      done()
+    }
+  })
+  if (token !== languageLoadingToken) return
+  try {
+    await runSwitch()
+  } finally {
+    if (token === languageLoadingToken) {
+      await new Promise<void>((resolve) => {
+        let settled = false
+        const done = (): void => {
+          if (settled) return
+          settled = true
+          if (token === languageLoadingToken) showGameLoading(false)
+          resolve()
+        }
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => requestAnimationFrame(done))
+        }
+        if (typeof window !== 'undefined') {
+          window.setTimeout(done, 120)
+        } else if (typeof requestAnimationFrame !== 'function') {
           done()
         }
       })

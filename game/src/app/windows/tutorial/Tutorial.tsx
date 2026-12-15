@@ -2,7 +2,8 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternal
 import { createPortal } from 'react-dom'
 import { IoIosMusicalNote } from 'react-icons/io'
 import { t } from '../../../sim/i18n.ts'
-import { setLanguage, useLanguage } from '../../i18n.ts'
+import { getLanguage, setLanguage, useLanguage } from '../../i18n.ts'
+import { switchLanguageWithLoading } from '../../gameLoading.ts'
 import { useStore } from '../../store.ts'
 import { gameMusic } from '../../gameMusic.ts'
 import { isTypingTarget } from '../../Viewport.tsx'
@@ -226,8 +227,20 @@ export function Tutorial({ reveal }: { reveal: () => void }): React.ReactElement
         <div className="tutorialEyebrow">{t('tutorial_title')}<span>{t('tutorial_progress', stepIndex + 1, steps.length)}</span></div>
         {stepIndex === 0 && <div className="tutorialFirstControls">
           <div className="tutorialLanguage" role="group" aria-label={t('switch_language')}>
-            <button type="button" aria-pressed={language === 'zh-CN'} onClick={() => setLanguage('zh-CN')}>{t('language_native_chinese')}</button>
-            <button type="button" aria-pressed={language === 'en'} onClick={() => setLanguage('en')}>{t('language_native_english')}</button>
+            <button type="button" aria-pressed={language === 'zh-CN'} onClick={() => {
+              if (getLanguage() === 'zh-CN') return
+              void switchLanguageWithLoading(
+                () => setLanguage('zh-CN'),
+                { title: t('loading_language_title'), detail: t('loading_language_detail') },
+              )
+            }}>{t('language_native_chinese')}</button>
+            <button type="button" aria-pressed={language === 'en'} onClick={() => {
+              if (getLanguage() === 'en') return
+              void switchLanguageWithLoading(
+                () => setLanguage('en'),
+                { title: t('loading_language_title'), detail: t('loading_language_detail') },
+              )
+            }}>{t('language_native_english')}</button>
           </div>
           <div className="tutorialMusic" role="group" aria-label={t('music')}>
             <button type="button" className="tutorialMusicSwitch" role="switch" aria-checked={!music.paused && !music.unavailable}

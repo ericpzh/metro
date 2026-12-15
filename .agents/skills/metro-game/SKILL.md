@@ -300,7 +300,9 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     unload/reload) and **FSR 1.0 upscaling** (`Off` / `Ultra` / `Quality` / `Balanced` /
     `Performance`), 4 audio sliders, 4 square tiles (Tutorial — moved from `TopBar.tsx`,
     Benchmark — moved from the settings heading, Edge Scrolling, Anonymous Stats Sharing),
-    and 4 action tiles (restart, report issue to `/stats[/en]/report`, language toggle, UI
+    and 4 action tiles (restart, report issue to `/stats[/en]/report`, language toggle via
+    `switchLanguageWithLoading` in `gameLoading.ts`—shared with step-0 `Tutorial.tsx` so
+    `#game-loading` paints before React re-renders and localized 3D signage rebuilds, UI
     theme cycling `blueprint`/`site`/`studio`).
 - **Bilingual i18n (`sim/i18n.ts`, `sim/i18n/messages.ts`, `app/i18n.ts`,
   `app/languageRoute.ts`):**

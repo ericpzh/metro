@@ -4150,6 +4150,14 @@ export const messages = {
     "zh": "正在重新加载模型，车站和视角都会保留，请稍候。",
     "en": "Reloading models. Your station and camera stay as they are. Please wait."
   },
+  "loading_language_title": {
+    "zh": "正在切换语言",
+    "en": "Switching language"
+  },
+  "loading_language_detail": {
+    "zh": "正在更新界面与车站标识，请稍候。",
+    "en": "Updating interface and station signs. Please wait."
+  },
   "cctv_standby": {
     "zh": "待机 / 无信号",
     "en": "STANDBY"

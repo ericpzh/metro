@@ -14,6 +14,7 @@ import { TbWorldUpload } from 'react-icons/tb'
 import { FaPalette } from 'react-icons/fa6'
 import { getUiTheme, setUiTheme, subscribeUiTheme, uiThemes } from '../../uiTheme.ts'
 import { getLanguage, setLanguage, useLanguage } from '../../i18n.ts'
+import { switchLanguageWithLoading } from '../../gameLoading.ts'
 import { benchmarkHrefFor } from '../../languageRoute.ts'
 import { t } from '../../../sim/i18n.ts'
 import { useStore } from '../../store.ts'
@@ -413,7 +414,20 @@ export function SettingsMenu(): React.ReactElement {
       <a className="ghost settingsAction" href={reportIssueHrefFor(language, Boolean(import.meta.env?.DEV))} target="_blank" rel="noopener noreferrer" title={t('report_issue')} aria-label={t('report_issue')}>
         <FaBug aria-hidden="true" /><span>{t('report_issue')}</span>
       </a>
-      <button type="button" className="ghost settingsAction" onClick={() => setLanguage(getLanguage() === 'en' ? 'zh-CN' : 'en')} title={t('switch_language')} aria-label={t('switch_language')}>
+      <button
+        type="button"
+        className="ghost settingsAction"
+        onClick={() => {
+          if (root.current) root.current.open = false
+          const next = getLanguage() === 'en' ? 'zh-CN' : 'en'
+          void switchLanguageWithLoading(
+            () => setLanguage(next),
+            { title: t('loading_language_title'), detail: t('loading_language_detail') },
+          )
+        }}
+        title={t('switch_language')}
+        aria-label={t('switch_language')}
+      >
         <IoLanguageSharp aria-hidden="true" /><span>{language === 'en' ? t('language_native_chinese') : t('language_native_english')}</span>
       </button>
       <button type="button" className="ghost settingsAction" onClick={() => setUiTheme(uiThemes[(uiThemes.indexOf(theme) + 1) % uiThemes.length])} title={t('ui_theme')} aria-label={`${t('ui_theme')}: ${t(`theme_${theme}`)}`}>
