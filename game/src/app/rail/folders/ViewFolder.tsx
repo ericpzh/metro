@@ -1,8 +1,6 @@
 import { t } from '../../../sim/i18n.ts'
-import { FaExplosion } from 'react-icons/fa6'
-import { ImStatsBars } from 'react-icons/im'
-import { TbCalendarStats } from 'react-icons/tb'
 import { useLanguage } from '../../i18n.ts'
+import { moduleThumbnail, VIEW_THUMBNAILS } from '../../moduleThumbnailAssets.ts'
 // The 视图 folder body (§8 view toggles) — the 信息栏's second row, folded by **Alt+W**
 // between 信息 and 出入口 (`windows/inspector/Inspector.tsx`), because these are controls
 // over what the station *looks like* rather than pieces of it.
@@ -64,14 +62,14 @@ export function ViewFolder(): React.ReactElement {
           discoverable. */}
       <Block
         label={t('show_other_floors')}
-        icon="ghost"
+        thumb={moduleThumbnail(VIEW_THUMBNAILS.ghost)}
         shortcut="X"
         active={ghost}
         disabled={hideUI}
         onClick={() => st().setGhostOther(!ghost)}
       />
-      <Block label={t('section')} icon="cutaway" shortcut="C" active={cutaway} onClick={() => st().setCutaway(!cutaway)} />
-      <Block label={t('hide_ui')} icon="gridOff" shortcut="U" active={hideUI} onClick={() => st().setHideUI(!hideUI)} />
+      <Block label={t('section')} thumb={moduleThumbnail(VIEW_THUMBNAILS.cutaway)} shortcut="C" active={cutaway} onClick={() => st().setCutaway(!cutaway)} />
+      <Block label={t('hide_ui')} thumb={moduleThumbnail(VIEW_THUMBNAILS.hideUI)} shortcut="U" active={hideUI} onClick={() => st().setHideUI(!hideUI)} />
       {/* 剖切's own row, **after the whole row that holds it**: a full-width row can only
           be inserted between grid rows (`InlineExpand` spans `grid-column: 1 / -1`), so
           placed any earlier it would break the row after two tiles and leave the third
@@ -79,22 +77,22 @@ export function ViewFolder(): React.ReactElement {
       <CutControls open={cutaway} />
       <Block
         label={t('hide_ceilings')}
-        icon="ceiling"
+        thumb={moduleThumbnail(VIEW_THUMBNAILS.ceiling)}
         shortcut="H"
         active={autoCeiling}
         disabled={hideUI}
         onClick={() => st().setAutoCeiling(!autoCeiling)}
       />
-      <Block label={t('hide_walls')} icon="wall" active={hideWalls} onClick={() => st().setHideWalls(!hideWalls)} />
-      <Block label={t('hide_floors')} tutorialId="hide-ground" icon="ground" active={hideGround} onClick={() => st().setHideGround(!hideGround)} />
-      <Block label={t('hide_roofs')} icon="roof" active={hideRoof} onClick={() => st().setHideRoof(!hideRoof)} />
-      <Block label={t('zone_map')} icon="zoneHeat" active={zoneOverlayOn} onClick={() => st().setZoneOverlay(!zoneOverlayOn)} />
-      <Block label={t('heatmap')} icon="heat" active={overlayOn} onClick={() => st().setOverlay(!overlayOn)} />
-      <Block label={t('exploded_view')} art={<FaExplosion />} onClick={() => host
+      <Block label={t('hide_walls')} thumb={moduleThumbnail(VIEW_THUMBNAILS.wall)} active={hideWalls} onClick={() => st().setHideWalls(!hideWalls)} />
+      <Block label={t('hide_floors')} tutorialId="hide-ground" thumb={moduleThumbnail(VIEW_THUMBNAILS.ground)} active={hideGround} onClick={() => st().setHideGround(!hideGround)} />
+      <Block label={t('hide_roofs')} thumb={moduleThumbnail(VIEW_THUMBNAILS.roof)} active={hideRoof} onClick={() => st().setHideRoof(!hideRoof)} />
+      <Block label={t('zone_map')} thumb={moduleThumbnail(VIEW_THUMBNAILS.zone)} active={zoneOverlayOn} onClick={() => st().setZoneOverlay(!zoneOverlayOn)} />
+      <Block label={t('heatmap')} thumb={moduleThumbnail(VIEW_THUMBNAILS.heatmap)} active={overlayOn} onClick={() => st().setOverlay(!overlayOn)} />
+      <Block label={t('exploded_view')} thumb={moduleThumbnail(VIEW_THUMBNAILS.exploded)} onClick={() => host
         ? st().setExplodedView(!useStore.getState().explodedView)
         : openExplodedWithLoading(() => st().setExplodedView(true))} />
-      <Block label={t('statistics_charts')} art={<ImStatsBars />} onClick={() => st().setChartsPanel(true)} />
-      <Block label={t('demand')} art={<TbCalendarStats />} onClick={() => st().setTimePanel(true)} />
+      <Block label={t('statistics_charts')} thumb={moduleThumbnail(VIEW_THUMBNAILS.charts)} onClick={() => st().setChartsPanel(true)} />
+      <Block label={t('demand')} thumb={moduleThumbnail(VIEW_THUMBNAILS.demand)} onClick={() => st().setTimePanel(true)} />
     </div>
   )
 }

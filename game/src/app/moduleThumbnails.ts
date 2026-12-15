@@ -52,7 +52,9 @@ import { boreTunnel } from '../build/model/TunnelShell.ts'
 import { meshChunk } from '../render/chunkMesher.ts'
 import { packKey } from '../sim/types.ts'
 import { FINISH_LIST } from '../sim/finishes.ts'
-import { FINISH_THUMBNAILS, GATE_FENCE_THUMBNAILS, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, WEDGE_THUMBNAILS } from './moduleThumbnailAssets.ts'
+import { FINISH_THUMBNAILS, GATE_FENCE_THUMBNAILS, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TOOL_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, VIEW_THUMBNAILS, WEDGE_THUMBNAILS, ZONE_THUMBNAILS, type ToolThumbnailKey, type ViewThumbnailKey, type ZoneThumbnailKey } from './moduleThumbnailAssets.ts'
+import { buildToolThumbnail, buildZoneThumbnail } from './toolZoneThumbnails.ts'
+import { buildViewThumbnail } from './viewThumbnails.ts'
 import type { CellShape, Face, FinishId, BenchVariant, BillboardShape, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GlassVariant, LineMapVariant, Module, StationData, Vec3i } from '../sim/types.ts'
 import { MODULE_OPTIONS } from './store.ts'
 
@@ -1393,6 +1395,19 @@ export async function renderModulePieces(
         const bridge = sampleModule('bridge', station)
         const group = bridge?.type === 'track' ? buildModule({ ...bridge, w: 6 }, ctx) : null
         if (group) drawSection(sections.track, group, new THREE.Vector3(1, -0.75, 0.85))
+      }
+      for (const [viewKey, id] of Object.entries(VIEW_THUMBNAILS) as Array<[ViewThumbnailKey, string]>) {
+        if (!wants(id)) continue
+        drawSection(id, buildViewThumbnail(viewKey), ISO.clone())
+      }
+      for (const [toolKey, id] of Object.entries(TOOL_THUMBNAILS) as Array<[ToolThumbnailKey, string]>) {
+        if (!wants(id)) continue
+        drawSection(id, buildToolThumbnail(toolKey, ctx, station, blockSection), ISO.clone())
+      }
+      for (const [zoneKey, id] of Object.entries(ZONE_THUMBNAILS) as Array<[ZoneThumbnailKey, string]>) {
+        if (!wants(id)) continue
+        const dir = zoneKey === 'platform' ? new THREE.Vector3(1, -1.25, 1.15) : ISO.clone()
+        drawSection(id, buildZoneThumbnail(zoneKey, ctx, station, blockSection), dir)
       }
     }
     const wanted = elevations

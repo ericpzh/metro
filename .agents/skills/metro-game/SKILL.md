@@ -271,7 +271,7 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     tag describes a vertical prism with triangular X–Y caps. Its diagonal uses
     the east/west finish slot from the picker's X-axis tie rule. Keep picking,
     paint overlays, contact cleanup and both meshers in agreement.
-  - Bake Structure and Rail thumbnails through `moduleThumbnails.ts` and
+  - Bake Structure, Rail, View, Tool, and Zone thumbnails through `moduleThumbnails.ts` (`viewThumbnails.ts` for the 12 RHS `视图` tiles `VIEW_THUMBNAILS`, `toolZoneThumbnails.ts` for the 4 `工具` tiles `TOOL_THUMBNAILS` and 9 `分区` tiles `ZONE_THUMBNAILS` composing real in-game `buildModule` props on zone-tinted slabs) and
     `tools/render-menu-thumbnails.mjs`. Render a single block for each wedge,
     use the thin roof plate and thick pillar for family tiles, and use a platform
     section with screen doors, the circular tunnel, and a bridge track section

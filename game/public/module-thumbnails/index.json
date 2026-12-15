@@ -1272,6 +1272,131 @@
       "id": "gate-new-fence",
       "file": "gate-new-fence.png",
       "bytes": 8475
+    },
+    {
+      "id": "view-ghost",
+      "file": "view-ghost.png",
+      "bytes": 8512
+    },
+    {
+      "id": "view-cutaway",
+      "file": "view-cutaway.png",
+      "bytes": 6372
+    },
+    {
+      "id": "view-hide-ui",
+      "file": "view-hide-ui.png",
+      "bytes": 4372
+    },
+    {
+      "id": "view-ceiling",
+      "file": "view-ceiling.png",
+      "bytes": 7982
+    },
+    {
+      "id": "view-wall",
+      "file": "view-wall.png",
+      "bytes": 6595
+    },
+    {
+      "id": "view-ground",
+      "file": "view-ground.png",
+      "bytes": 7291
+    },
+    {
+      "id": "view-roof",
+      "file": "view-roof.png",
+      "bytes": 5719
+    },
+    {
+      "id": "view-zone",
+      "file": "view-zone.png",
+      "bytes": 4083
+    },
+    {
+      "id": "view-heatmap",
+      "file": "view-heatmap.png",
+      "bytes": 9313
+    },
+    {
+      "id": "view-exploded",
+      "file": "view-exploded.png",
+      "bytes": 5568
+    },
+    {
+      "id": "view-charts",
+      "file": "view-charts.png",
+      "bytes": 3593
+    },
+    {
+      "id": "view-demand",
+      "file": "view-demand.png",
+      "bytes": 4693
+    },
+    {
+      "id": "tool-select",
+      "file": "tool-select.png",
+      "bytes": 10217
+    },
+    {
+      "id": "tool-pick",
+      "file": "tool-pick.png",
+      "bytes": 9350
+    },
+    {
+      "id": "tool-move",
+      "file": "tool-move.png",
+      "bytes": 12447
+    },
+    {
+      "id": "tool-delete",
+      "file": "tool-delete.png",
+      "bytes": 9620
+    },
+    {
+      "id": "zone-none",
+      "file": "zone-none.png",
+      "bytes": 10442
+    },
+    {
+      "id": "zone-outside",
+      "file": "zone-outside.png",
+      "bytes": 16914
+    },
+    {
+      "id": "zone-unpaid",
+      "file": "zone-unpaid.png",
+      "bytes": 15591
+    },
+    {
+      "id": "zone-paid",
+      "file": "zone-paid.png",
+      "bytes": 13334
+    },
+    {
+      "id": "zone-platform",
+      "file": "zone-platform.png",
+      "bytes": 14717
+    },
+    {
+      "id": "zone-restricted",
+      "file": "zone-restricted.png",
+      "bytes": 12088
+    },
+    {
+      "id": "zone-store",
+      "file": "zone-store.png",
+      "bytes": 14695
+    },
+    {
+      "id": "zone-toilet",
+      "file": "zone-toilet.png",
+      "bytes": 10071
+    },
+    {
+      "id": "zone-office",
+      "file": "zone-office.png",
+      "bytes": 12136
     }
   ]
 }

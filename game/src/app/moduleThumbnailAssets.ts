@@ -28,6 +28,46 @@ export const RAIL_SECTION_THUMBNAILS = { platform: 'platform-section', track: 't
 
 export const GATE_FENCE_THUMBNAILS = { old: 'gate-fence', new: 'gate-new-fence' } as const
 
+export const VIEW_THUMBNAILS = {
+  ghost: 'view-ghost',
+  cutaway: 'view-cutaway',
+  hideUI: 'view-hide-ui',
+  ceiling: 'view-ceiling',
+  wall: 'view-wall',
+  ground: 'view-ground',
+  roof: 'view-roof',
+  zone: 'view-zone',
+  heatmap: 'view-heatmap',
+  exploded: 'view-exploded',
+  charts: 'view-charts',
+  demand: 'view-demand',
+} as const
+
+export type ViewThumbnailKey = keyof typeof VIEW_THUMBNAILS
+
+export const TOOL_THUMBNAILS = {
+  select: 'tool-select',
+  pick: 'tool-pick',
+  move: 'tool-move',
+  delete: 'tool-delete',
+} as const
+
+export type ToolThumbnailKey = keyof typeof TOOL_THUMBNAILS
+
+export const ZONE_THUMBNAILS = {
+  none: 'zone-none',
+  outside: 'zone-outside',
+  unpaid: 'zone-unpaid',
+  paid: 'zone-paid',
+  platform: 'zone-platform',
+  restricted: 'zone-restricted',
+  store: 'zone-store',
+  toilet: 'zone-toilet',
+  office: 'zone-office',
+} as const
+
+export type ZoneThumbnailKey = keyof typeof ZONE_THUMBNAILS
+
 export function finishThumbnailId(id: FinishId): string {
   return `finish-${id.replaceAll('.', '-')}`
 }
