@@ -24,14 +24,25 @@ namespace Metro.View {
         public readonly struct ViewRecommendation {
             public readonly int ActiveLevel;
             public readonly bool HideGround;
+            public readonly bool ShowLevels;
 
-            public ViewRecommendation(int activeLevel, bool hideGround) {
+            public ViewRecommendation(int activeLevel, bool hideGround, bool showLevels = true) {
                 ActiveLevel = activeLevel;
                 HideGround = hideGround;
+                ShowLevels = showLevels;
             }
         }
 
         public const float DefaultLoopDurationSeconds = 36f;
+
+        public const string ShotTanweiDay = "tanwei-day";
+        public const string ShotTanweiNight = "tanwei-night";
+        public const string ShotTianhePlatform = "tianhe-platform";
+        public const string ShotTianheConcourse = "tianhe-concourse";
+
+        const float TanweiSideSweepSeconds = 20f;
+        const float TianhePlatformForwardSeconds = 16f;
+        const float TianheConcourseForwardSeconds = 16f;
 
         static readonly Waypoint[] TanweiWaypoints = {
             new Waypoint(new Vector3(58f, -42f, 34f), new Vector3(10f, 4f, 8f), 44f),
@@ -39,6 +50,22 @@ namespace Metro.View {
             new Waypoint(new Vector3(-38f, -24f, 26f), new Vector3(10f, 8f, 9f), 44f),
             new Waypoint(new Vector3(-42f, 62f, 38f), new Vector3(10f, 14f, 6f), 44f),
             new Waypoint(new Vector3(54f, 58f, 32f), new Vector3(12f, 8f, 8f), 44f),
+        };
+
+        // Tanwei day showcase focuses on the south (-Y) side of the station.
+        static readonly Waypoint[] TanweiSouthWaypoints = {
+            new Waypoint(new Vector3(58f, -44f, 32f), new Vector3(12f, 0f, 8f), 44f),
+            new Waypoint(new Vector3(24f, -56f, 22f), new Vector3(10f, 0f, 6f), 44f),
+            new Waypoint(new Vector3(-16f, -52f, 24f), new Vector3(6f, 2f, 7f), 44f),
+            new Waypoint(new Vector3(-44f, -30f, 28f), new Vector3(8f, 4f, 8f), 44f),
+        };
+
+        // Tanwei night showcase focuses on the north (+Y) side of the station.
+        static readonly Waypoint[] TanweiNorthWaypoints = {
+            new Waypoint(new Vector3(56f, 54f, 30f), new Vector3(12f, 10f, 8f), 44f),
+            new Waypoint(new Vector3(18f, 66f, 24f), new Vector3(10f, 12f, 7f), 44f),
+            new Waypoint(new Vector3(-18f, 64f, 26f), new Vector3(8f, 12f, 7f), 44f),
+            new Waypoint(new Vector3(-46f, 52f, 34f), new Vector3(10f, 12f, 6f), 44f),
         };
 
         static readonly Waypoint[] ZooWaypoints = {
@@ -59,19 +86,24 @@ namespace Metro.View {
 
         public bool Active { get; private set; }
         public string DemoId { get; private set; } = "";
+        public string ShotId { get; private set; } = "";
         public float ElapsedSeconds { get; private set; }
         public float LoopDurationSeconds { get; set; } = DefaultLoopDurationSeconds;
 
-        public void Start(string demoId, bool resetElapsed = true) {
-            string normalized = NormalizeDemoId(demoId);
-            bool changed = !string.Equals(DemoId, normalized, StringComparison.Ordinal);
-            DemoId = normalized;
+        public void Start(string demoId, bool resetElapsed = true, string shotId = "") {
+            string normalizedDemo = NormalizeDemoId(demoId);
+            string normalizedShot = NormalizeShotId(shotId);
+            bool changed = !string.Equals(DemoId, normalizedDemo, StringComparison.Ordinal)
+                || !string.Equals(ShotId, normalizedShot, StringComparison.Ordinal);
+            DemoId = normalizedDemo;
+            ShotId = normalizedShot;
             Active = true;
             if (resetElapsed || changed) ElapsedSeconds = 0f;
         }
 
         public void Stop() {
             Active = false;
+            ShotId = "";
             ElapsedSeconds = 0f;
         }
 
@@ -82,7 +114,24 @@ namespace Metro.View {
             return clean;
         }
 
-        public static ViewRecommendation RecommendedViewForDemo(string demoId) {
+        public static string NormalizeShotId(string shotId) {
+            if (string.IsNullOrWhiteSpace(shotId)) return "";
+            return shotId.Trim().ToLowerInvariant();
+        }
+
+        public static ViewRecommendation RecommendedViewForDemo(string demoId) =>
+            RecommendedViewForShot(demoId, "");
+
+        public static ViewRecommendation RecommendedViewForShot(string demoId, string shotId) {
+            switch (NormalizeShotId(shotId)) {
+                case ShotTanweiDay:
+                case ShotTanweiNight:
+                    return new ViewRecommendation(activeLevel: 10, hideGround: false);
+                case ShotTianhePlatform:
+                    return new ViewRecommendation(activeLevel: -10, hideGround: true, showLevels: false);
+                case ShotTianheConcourse:
+                    return new ViewRecommendation(activeLevel: -5, hideGround: false, showLevels: false);
+            }
             switch (NormalizeDemoId(demoId)) {
                 case "tanwei":
                     return new ViewRecommendation(activeLevel: 10, hideGround: false);
@@ -109,8 +158,67 @@ namespace Metro.View {
             if (deltaSeconds > 0f && !float.IsNaN(deltaSeconds) && !float.IsInfinity(deltaSeconds)) {
                 ElapsedSeconds += deltaSeconds;
             }
-            var pose = Evaluate(DemoId, ElapsedSeconds, stationBounds, LoopDurationSeconds);
+            var pose = EvaluateShot(DemoId, ShotId, ElapsedSeconds, stationBounds, LoopDurationSeconds);
             camera.SetPose(pose.Position, pose.Target, pose.Fov, StationProjection.Perspective);
+        }
+
+        public static Waypoint EvaluateShot(
+            string demoId,
+            string shotId,
+            float elapsedSeconds,
+            Bounds stationBounds,
+            float loopDurationSeconds = DefaultLoopDurationSeconds) {
+            float safeElapsed = (!float.IsNaN(elapsedSeconds) && !float.IsInfinity(elapsedSeconds))
+                ? Mathf.Max(0f, elapsedSeconds)
+                : 0f;
+            switch (NormalizeShotId(shotId)) {
+                case ShotTanweiDay:
+                    return EvaluateOpenCatmullRom(TanweiSouthWaypoints, SmoothPingPong(safeElapsed, TanweiSideSweepSeconds));
+                case ShotTanweiNight:
+                    return EvaluateOpenCatmullRom(TanweiNorthWaypoints, SmoothPingPong(safeElapsed, TanweiSideSweepSeconds));
+                case ShotTianhePlatform: {
+                    float t = SmoothPingPong(safeElapsed, TianhePlatformForwardSeconds);
+                    float y = Mathf.Lerp(-54f, 12f, t);
+                    var pos = new Vector3(-13.55f, y, -6.8f);
+                    var target = new Vector3(-17.8f, y + 18f, -7.3f);
+                    return new Waypoint(pos, target, 58f);
+                }
+                case ShotTianheConcourse: {
+                    float t = SmoothPingPong(safeElapsed, TianheConcourseForwardSeconds);
+                    float y = Mathf.Lerp(-92f, -39f, t);
+                    var pos = new Vector3(11.7f, y, -1.8f);
+                    var target = new Vector3(11.7f, y + 18f, -2.3f);
+                    return new Waypoint(pos, target, 72f);
+                }
+                default:
+                    return Evaluate(demoId, safeElapsed, stationBounds, loopDurationSeconds);
+            }
+        }
+
+        static Waypoint EvaluateOpenCatmullRom(Waypoint[] points, float u) {
+            int segs = points.Length - 1;
+            float clamped = Mathf.Clamp01(u) * segs;
+            int i1 = Mathf.Min(Mathf.FloorToInt(clamped), segs - 1);
+            float t = clamped - i1;
+            int i0 = Mathf.Max(0, i1 - 1);
+            int i2 = Mathf.Min(segs, i1 + 1);
+            int i3 = Mathf.Min(segs, i1 + 2);
+
+            var pos = CatmullRom(points[i0].Position, points[i1].Position, points[i2].Position, points[i3].Position, t);
+            var target = CatmullRom(points[i0].Target, points[i1].Target, points[i2].Target, points[i3].Target, t);
+            float fov = CatmullRom(points[i0].Fov, points[i1].Fov, points[i2].Fov, points[i3].Fov, t);
+            return new Waypoint(pos, target, Mathf.Clamp(fov, StationCameraMath.MinFov, StationCameraMath.MaxFov));
+        }
+
+        /// <summary>
+        /// Smooth 0 → 1 forward sweep over <paramref name="forwardSeconds"/> followed by a seamless
+        /// 1 → 0 return if the shot stays active longer than one pass (e.g. while browsing Settings).
+        /// </summary>
+        static float SmoothPingPong(float elapsedSeconds, float forwardSeconds) {
+            float half = forwardSeconds > 1f ? forwardSeconds : 16f;
+            float phase = Mathf.Repeat(Mathf.Max(0f, elapsedSeconds), half * 2f);
+            float u = phase <= half ? (phase / half) : (1f - (phase - half) / half);
+            return u * u * (3f - 2f * u);
         }
 
         public static Waypoint Evaluate(

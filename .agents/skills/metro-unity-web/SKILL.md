@@ -195,7 +195,15 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   Plain game roots (`/game/`, `/game/en/`, `/game/unity/`, `/game/unity/en/`) boot into
   `UnityStartScreen.tsx` (bypassed on demo deep links, benchmarks, `-metroBenchOut`,
   `-metroVideoPort`, `editor_ui_prepare`, `--self-test`, and `?skipStartScreen=1`) over a live
-  3D Tanwei flythrough (`StationStartScreenFlythrough`, `startScreen.set`). On first launch when
+  3D showcase cycling 4 `HideUi` shots (`START_SCREEN_SHOTS`, `StationStartScreenFlythrough`,
+  `startScreen.set` with `shotId`): Tanwei south-side morning (`tanwei-day`, 08:00), Tanwei
+  north-side night (`tanwei-night`, 21:00), and Tianhe Park's demo-video Line 11 platform
+  (`tianhe-platform`, `-10 m`) and concourse (`tianhe-concourse`, `-5 m`) flythroughs. On desktop,
+  `station.preloadDemo` parses/sim-builds and frame-yields the upcoming station's inactive
+  `StationWorldView` while Tanwei plays, `StationLoadCoordinator.SwapToResident` parks/swaps both
+  resident worlds in one frame (all multi-world renderers prefer `World.IsActivated`; parked worlds
+  dispose on menu exit or model-detail switch), and `station.openDemo { showcase: true }` omits
+  the multi-MiB `document` JSON while skipping editor picker/tool warmups. On first launch when
   no saved language exists in `Application.persistentDataPath/preferences.json`
   (`StationPreferencesStore`, `prefs.get`/`prefs.setLanguage`; WebGL `metro-game.unity.language`),
   a bilingual language picker gates the main menu (`Continue`, `Start New Station`, `Load Station`,

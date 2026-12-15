@@ -162,6 +162,116 @@ namespace Metro.Tests {
         }
 
         [Test]
+        public void ShowcaseShotsCoverTanweiSouthDayNorthNightAndTianheVideoFlythroughs() {
+            var fallbackBounds = new Bounds(new Vector3(10f, 20f, -5f), new Vector3(60f, 40f, 20f));
+
+            // Tanwei day stays focused on the south (-Y) side of the station; night stays on the north (+Y) side.
+            for (int i = 0; i <= 20; i++) {
+                float t = i * 2f;
+                var dayPose = StationStartScreenFlythrough.EvaluateShot("tanwei", StationStartScreenFlythrough.ShotTanweiDay, t, fallbackBounds);
+                var nightPose = StationStartScreenFlythrough.EvaluateShot("tanwei", StationStartScreenFlythrough.ShotTanweiNight, t, fallbackBounds);
+                Assert.Less(dayPose.Position.y, -20f, $"tanwei-day stays on south (-Y) side at t={t}");
+                Assert.Greater(nightPose.Position.y, 40f, $"tanwei-night stays on north (+Y) side at t={t}");
+                Assert.IsTrue(IsFinite(dayPose.Position) && IsFinite(nightPose.Position));
+            }
+
+            // Tianhe platform flythrough glides along x = -13.55 from y = -54 to y = 12 at fov 58.
+            var platStart = StationStartScreenFlythrough.EvaluateShot("tianhe", StationStartScreenFlythrough.ShotTianhePlatform, 0f, fallbackBounds);
+            var platEnd = StationStartScreenFlythrough.EvaluateShot("tianhe", StationStartScreenFlythrough.ShotTianhePlatform, 16f, fallbackBounds);
+            Assert.AreEqual(-13.55f, platStart.Position.x, 1e-3f);
+            Assert.AreEqual(-54f, platStart.Position.y, 1e-3f);
+            Assert.AreEqual(-6.8f, platStart.Position.z, 1e-3f);
+            Assert.AreEqual(58f, platStart.Fov, 1e-3f);
+            Assert.AreEqual(12f, platEnd.Position.y, 1e-3f);
+            var platRec = StationStartScreenFlythrough.RecommendedViewForShot("tianhe", StationStartScreenFlythrough.ShotTianhePlatform);
+            Assert.AreEqual(-10, platRec.ActiveLevel);
+            Assert.IsTrue(platRec.HideGround);
+            Assert.IsFalse(platRec.ShowLevels);
+
+            // Tianhe concourse flythrough glides along x = 11.7 from y = -92 to y = -39 at fov 72.
+            var concStart = StationStartScreenFlythrough.EvaluateShot("tianhe", StationStartScreenFlythrough.ShotTianheConcourse, 0f, fallbackBounds);
+            var concEnd = StationStartScreenFlythrough.EvaluateShot("tianhe", StationStartScreenFlythrough.ShotTianheConcourse, 16f, fallbackBounds);
+            Assert.AreEqual(11.7f, concStart.Position.x, 1e-3f);
+            Assert.AreEqual(-92f, concStart.Position.y, 1e-3f);
+            Assert.AreEqual(-1.8f, concStart.Position.z, 1e-3f);
+            Assert.AreEqual(72f, concStart.Fov, 1e-3f);
+            Assert.AreEqual(-39f, concEnd.Position.y, 1e-3f);
+            var concRec = StationStartScreenFlythrough.RecommendedViewForShot("tianhe", StationStartScreenFlythrough.ShotTianheConcourse);
+            Assert.AreEqual(-5, concRec.ActiveLevel);
+            Assert.IsFalse(concRec.HideGround);
+            Assert.IsFalse(concRec.ShowLevels);
+
+            // Host command applies shotId under HideUi and station.preloadDemo acks cleanly.
+            var rig = StationViewFeature.Attach(host);
+            Assert.IsTrue(host.NewStation(new JObject { ["name"] = "ShotTest", ["city"] = "guangzhou" }).Accepted);
+            var reply = JObject.Parse(host.SendForTest(CommandJson(
+                "startScreen.set",
+                new JObject { ["active"] = true, ["demoId"] = "tianhe", ["shotId"] = StationStartScreenFlythrough.ShotTianhePlatform },
+                id: "c-ss-plat")));
+            Assert.AreEqual("ack", (string)reply["kind"]);
+            Assert.AreEqual(StationStartScreenFlythrough.ShotTianhePlatform, (string)reply["payload"]["shotId"]);
+            Assert.IsTrue(rig.Visibility.State.HideUi);
+            Assert.IsTrue(rig.Visibility.State.HideGround);
+            Assert.IsFalse(rig.Visibility.State.ShowLevels);
+
+            var preloadReply = JObject.Parse(host.SendForTest(CommandJson(
+                "station.preloadDemo",
+                new JObject { ["id"] = "missing-demo" },
+                id: "c-preload-miss")));
+            Assert.AreEqual("ack", (string)preloadReply["kind"]);
+            Assert.IsFalse((bool)preloadReply["payload"]["queued"]);
+
+            host.SendForTest(CommandJson("startScreen.set", new JObject { ["active"] = false }, id: "c-ss-plat-off"));
+            Assert.IsFalse(rig.Visibility.State.HideUi);
+            Assert.IsFalse(rig.Visibility.State.HideGround);
+            Assert.IsTrue(rig.Visibility.State.ShowLevels);
+        }
+
+        [Test]
+        public void ResidentSwapParksOutgoingWorldAndSwapsBackWithoutDisposing() {
+            Assert.IsTrue(host.NewStation(new JObject { ["name"] = "StationA", ["city"] = "guangzhou" }).Accepted);
+            var worldA = host.Coordinator.World;
+            Assert.IsNotNull(worldA);
+            Assert.IsTrue(worldA.IsActivated);
+
+            string jsonB = host.SaveDocument().Replace("StationA", "StationB");
+            var readB = Metro.Persistence.StationDocumentReader.Read(jsonB, new Metro.Build.StationSource("demo:b", ""));
+            var worldB = host.Coordinator.CreateStagedWorld("b", "StationB");
+            worldB.Build(readB.Document, readB.Index);
+            Assert.IsTrue(worldB.IsBuilt);
+            Assert.IsFalse(worldB.IsActivated);
+
+            var residentB = new StationLoadCoordinator.ResidentStationWorld {
+                SourceId = "b",
+                Read = readB,
+                World = worldB,
+                CameraBounds = host.Coordinator.ComputeBounds(readB.Index),
+            };
+            var swapToB = host.Coordinator.SwapToResident(residentB, parkOutgoing: true, out var parkedA);
+            Assert.IsTrue(swapToB.Accepted);
+            Assert.AreSame(worldB, host.Coordinator.World);
+            Assert.IsTrue(worldB.IsActivated);
+            Assert.IsNotNull(parkedA);
+            Assert.IsTrue(parkedA.IsValid);
+            Assert.AreSame(worldA, parkedA.World);
+            Assert.IsFalse(worldA.IsActivated);
+            Assert.IsFalse(worldA.IsDisposed);
+
+            var swapBackA = host.Coordinator.SwapToResident(parkedA, parkOutgoing: true, out var parkedB);
+            Assert.IsTrue(swapBackA.Accepted);
+            Assert.AreSame(worldA, host.Coordinator.World);
+            Assert.IsTrue(worldA.IsActivated);
+            Assert.IsNotNull(parkedB);
+            Assert.IsTrue(parkedB.IsValid);
+            Assert.AreSame(worldB, parkedB.World);
+            Assert.IsFalse(worldB.IsActivated);
+            Assert.IsFalse(worldB.IsDisposed);
+
+            parkedB.Dispose();
+            Assert.IsTrue(worldB.IsDisposed);
+        }
+
+        [Test]
         public void StartScreenCommandTogglesHostStateFlythroughAndViewVisibilityCleanly() {
             var rig = StationViewFeature.Attach(host);
             Assert.IsNotNull(rig);

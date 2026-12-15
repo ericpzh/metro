@@ -13,6 +13,8 @@ namespace Metro.App.Views {
         public string moduleId = "";
         public string sourceId = "";
         public string role = "";
+        /// <summary>Stable key of an auto-generated road fixture (street lamp, vehicle signal, or pedestrian signal).</summary>
+        public string fixtureKey = "";
     }
 
     /// <summary>
@@ -796,12 +798,12 @@ namespace Metro.App.Views {
             for (int i = 0; i < plan.Signals.Count; i++) {
                 var sig = plan.Signals[i];
                 var junction = componentNetwork.Junctions[sig.JunctionIndex];
-                BuildSignal(root, junction, sig.Axis, sig.Variant, sig.X, sig.Y, record.Z, sig.Rot, comp.OwnedMeshes, comp.Signals);
+                BuildSignal(root, record.Id, sig.FixtureKey, junction, sig.Axis, sig.Variant, sig.X, sig.Y, record.Z, sig.Rot, comp.OwnedMeshes, comp.Signals);
             }
             for (int i = 0; i < plan.PedestrianSignals.Count; i++) {
                 var ped = plan.PedestrianSignals[i];
                 var junction = componentNetwork.Junctions[ped.JunctionIndex];
-                BuildPedestrianSignal(root, junction, ped.Axis, ped.Key, ped.X, ped.Y, record.Z, ped.Rot, comp.OwnedMeshes, comp.PedestrianSignals);
+                BuildPedestrianSignal(root, record.Id, ped.FixtureKey, junction, ped.Axis, ped.Key, ped.X, ped.Y, record.Z, ped.Rot, comp.OwnedMeshes, comp.PedestrianSignals);
             }
             for (int i = 0; i < plan.StreetLamps.Count; i++) {
                 var lp = plan.StreetLamps[i];
@@ -920,7 +922,7 @@ namespace Metro.App.Views {
             return false;
         }
 
-        void BuildSignal(Transform parent, RoadJunction junction, bool axis, string variant, double x, double y, double z, int rot,
+        void BuildSignal(Transform parent, string roadId, string fixtureKey, RoadJunction junction, bool axis, string variant, double x, double y, double z, int rot,
             List<Mesh> meshSink, List<SignalHead> signalSink) {
             string normVariant = StationFootprints.TrafficLightVariant(variant);
             var root = new GameObject("road-signal " + junction.Id).transform;
@@ -929,7 +931,9 @@ namespace Metro.App.Views {
             root.localRotation = Metro.View.ModulePlacement.Rotation(rot);
             var piece = root.gameObject.AddComponent<RoadPiece>();
             piece.moduleId = "signal:" + junction.Id;
+            piece.sourceId = roadId;
             piece.role = "signal";
+            piece.fixtureKey = fixtureKey ?? "";
 
             string paletteKey = StationFootprints.TrafficLightPaletteId(normVariant);
             var prefab = catalogue != null ? catalogue.Prefab(paletteKey) : null;
@@ -997,7 +1001,7 @@ namespace Metro.App.Views {
             });
         }
 
-        void BuildPedestrianSignal(Transform parent, RoadJunction junction, bool axis, string key, double x, double y, double z, int rot,
+        void BuildPedestrianSignal(Transform parent, string roadId, string fixtureKey, RoadJunction junction, bool axis, string key, double x, double y, double z, int rot,
             List<Mesh> meshSink, List<SignalHead> signalSink) {
             var root = new GameObject("road-pedestrian-signal " + key).transform;
             root.SetParent(parent, false);
@@ -1005,7 +1009,9 @@ namespace Metro.App.Views {
             root.localRotation = Metro.View.ModulePlacement.Rotation(rot);
             var piece = root.gameObject.AddComponent<RoadPiece>();
             piece.moduleId = "ped-signal:" + junction.Id;
+            piece.sourceId = roadId;
             piece.role = "pedestrian-signal";
+            piece.fixtureKey = fixtureKey ?? "";
 
             var prefab = catalogue != null ? catalogue.Prefab("traffic-light-pedestrian") : null;
             if (prefab != null) {
@@ -1059,6 +1065,7 @@ namespace Metro.App.Views {
             piece.moduleId = roadId;
             piece.sourceId = roadId;
             piece.role = "street-lamp";
+            piece.fixtureKey = key ?? "";
 
             var prefab = catalogue != null ? catalogue.Prefab("street-lamp") : null;
             if (prefab != null) {
@@ -1933,11 +1940,18 @@ namespace Metro.App.Views {
         State newest;
         int serial;
 
+        State ActiveState() {
+            foreach (var pair in states) {
+                if (pair.Key != null && !pair.Key.IsDisposed && pair.Key.IsActivated) return pair.Value;
+            }
+            return newest;
+        }
+
         public string Role => "roads";
-        public StationRoadView View => newest?.View;
-        public RoadVehicleViews Vehicles => newest?.Vehicles;
-        public StationRoadTraffic Traffic => newest?.Traffic;
-        public StationRoadRecord[] Records => newest?.Records ?? System.Array.Empty<StationRoadRecord>();
+        public StationRoadView View => ActiveState()?.View;
+        public RoadVehicleViews Vehicles => ActiveState()?.Vehicles;
+        public StationRoadTraffic Traffic => ActiveState()?.Traffic;
+        public StationRoadRecord[] Records => ActiveState()?.Records ?? System.Array.Empty<StationRoadRecord>();
 
         /// <summary>The renderer of the active built world; feature handlers use it for ghosts.</summary>
         public static StationRoadRenderer Current { get; private set; }
@@ -2046,7 +2060,7 @@ namespace Metro.App.Views {
         /// the caller owns the clock.
         /// </summary>
         public void Update(double simTimeSeconds) {
-            var state = newest;
+            var state = ActiveState();
             if (state == null) return;
             if (state.View != null) state.View.SetSimTime(simTimeSeconds);
             if (state.Components.Count == 0) return;
@@ -2066,7 +2080,7 @@ namespace Metro.App.Views {
 
         /// <summary>Cheap change fingerprint for raw-JSON state caching on StationGameHost.</summary>
         internal (object stateRef, object recordsRef, double sampledTime, int visible, int sampled, int drawn, int segments, int simCars) StateFingerprint() {
-            var state = newest;
+            var state = ActiveState();
             if (state == null) return (null, null, double.NaN, 0, 0, 0, 0, 0);
             int totalSimCars = 0;
             for (int i = 0; i < state.Components.Count; i++) {
@@ -2090,7 +2104,7 @@ namespace Metro.App.Views {
         /// from the built world; nothing is recomputed or invented here.
         /// </summary>
         public JObject SnapshotState() {
-            var state = newest;
+            var state = ActiveState();
             if (state == null) return null;
             var view = state.View;
             var vehicles = state.Vehicles;
@@ -2133,11 +2147,11 @@ namespace Metro.App.Views {
         }
 
         public void ShowPreview(RoadEditPreview preview) {
-            var view = newest?.View;
+            var view = ActiveState()?.View;
             if (view != null) view.ShowPreview(preview);
         }
         public void ClearPreview() {
-            var view = newest?.View;
+            var view = ActiveState()?.View;
             if (view != null) view.ClearPreview();
         }
 

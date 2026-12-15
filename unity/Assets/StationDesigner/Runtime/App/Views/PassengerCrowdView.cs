@@ -1888,24 +1888,32 @@ namespace Metro.App.Views {
             activePresented = presented;
         }
 
+        State ActiveState() {
+            foreach (var pair in states) {
+                if (pair.Key != null && !pair.Key.IsDisposed && pair.Key.IsActivated) return pair.Value;
+            }
+            return newest;
+        }
+
         public string Role => "actors";
-        public PassengerCrowdView View => newest?.View;
-        public int VisibleActors => newest?.View != null ? newest.View.VisibleActors : 0;
-        public int Spawned => newest?.View != null ? newest.View.Spawned : 0;
+        public PassengerCrowdView View => ActiveState()?.View;
+        public int VisibleActors { get { var s = ActiveState(); return s?.View != null ? s.View.VisibleActors : 0; } }
+        public int Spawned { get { var s = ActiveState(); return s?.View != null ? s.View.Spawned : 0; } }
         /// <summary>Poses the bound feed published at the last tick (before eligibility).</summary>
-        public int LastPoseSamples => newest != null ? newest.LastPoseSamples : 0;
+        public int LastPoseSamples { get { var s = ActiveState(); return s != null ? s.LastPoseSamples : 0; } }
         /// <summary>Visible poses handed to the view after interpolation and eligibility filtering.</summary>
-        public int LastPresentedPoses => newest != null ? newest.LastPresentedPoses : 0;
+        public int LastPresentedPoses { get { var s = ActiveState(); return s != null ? s.LastPresentedPoses : 0; } }
         /// <summary>Read-only view of the poses handed to <see cref="PassengerCrowdView.Render"/> on the last tick.</summary>
         public IReadOnlyList<PassengerPose> LastPresentedSnapshot => activePresented;
-        public bool CatalogueBound => newest != null && !newest.MissingCatalogue;
+        public bool CatalogueBound { get { var s = ActiveState(); return s != null && !s.MissingCatalogue; } }
         /// <summary>The renderer of the active built world; the frame sink uses it.</summary>
         public static PassengerCrowdRenderer Current { get; private set; }
 
         public bool TryGetEyePose(int id, out Vector3 position, out float heading) {
             position = default;
             heading = 0;
-            if (newest?.View == null || !newest.View.TryGetActor(id, out var actor)) return false;
+            var active = ActiveState();
+            if (active?.View == null || !active.View.TryGetActor(id, out var actor)) return false;
             var list = activePresented;
             if (list == null) return false;
             for (int i = 0; i < list.Count; i++) {
@@ -1969,7 +1977,7 @@ namespace Metro.App.Views {
         /// </summary>
         public void Tick(StationDocument document, StationIndex index, StationFrameClock clock) {
             long crowdT0 = StationBenchmarkRecorder.IsBreakdownProfiling ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            var state = newest;
+            var state = ActiveState();
             var view = state?.View;
             if (state != null && document != null && !ReferenceEquals(state.CachedDocument, document)) {
                 state.CachedDocument = document;

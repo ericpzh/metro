@@ -247,6 +247,124 @@ namespace Metro.App {
             return Install(read, string.IsNullOrEmpty(id) ? read.Document.Source.Hash : id, markLoad: markLoad);
         }
 
+        /// <summary>A fully built station world + simulation session parked inactive for zero-wait start-screen toggling.</summary>
+        public sealed class ResidentStationWorld : IDisposable {
+            public string SourceId;
+            public StationReadResult Read;
+            public StationWorldView World;
+            public StationSimulationSession Session;
+            public StationCameraBounds CameraBounds;
+
+            public bool IsValid =>
+                Read != null && Read.Document != null && Read.Index != null &&
+                World != null && !World.IsDisposed && World.IsBuilt;
+
+            public void Dispose() {
+                var w = World;
+                World = null;
+                Read = null;
+                Session = null;
+                if (w != null && !w.IsDisposed) w.Dispose();
+            }
+        }
+
+        public StationWorldView CreateStagedWorld(string id, string fallbackName) =>
+            new StationWorldView(parent, "Station " + (string.IsNullOrEmpty(id) ? fallbackName : id), renderers, Assets);
+
+        public StationCameraBounds ComputeBounds(StationIndex stationIndex) => ComputeCameraBounds(stationIndex);
+
+        /// <summary>
+        /// Instantly swap to a pre-built <see cref="ResidentStationWorld"/> in a single frame.
+        /// When <paramref name="parkOutgoing"/> is true, the outgoing world and its simulation
+        /// session are deactivated and returned in <paramref name="parkedOutgoing"/> instead of
+        /// being disposed, so toggling back is also zero-wait.
+        /// </summary>
+        public StationLoadResult SwapToResident(
+            ResidentStationWorld incoming,
+            bool parkOutgoing,
+            out ResidentStationWorld parkedOutgoing) {
+            parkedOutgoing = null;
+            if (disposed) {
+                return StationLoadResult.Rejected(new StationRejection("disposed", StationRecordKind.Document,
+                    "station", "", "Station load coordinator is disposed."), revision);
+            }
+            if (incoming == null || !incoming.IsValid) {
+                return StationLoadResult.Rejected(new StationRejection("invalid-resident", StationRecordKind.Document,
+                    "station", incoming?.SourceId ?? "", "Resident station world was empty or disposed."), revision);
+            }
+
+            StationWorldView previousToDispose = null;
+            if (parkOutgoing && world != null && !world.IsDisposed && committedRead != null) {
+                world.Deactivate();
+                var outgoingSession = (simulation as StationSimulationHost)?.DetachSessionForParking();
+                parkedOutgoing = new ResidentStationWorld {
+                    SourceId = sourceId,
+                    Read = committedRead,
+                    World = world,
+                    Session = outgoingSession,
+                    CameraBounds = cameraBounds,
+                };
+            } else {
+                previousToDispose = world;
+            }
+
+            var read = incoming.Read;
+            var candidate = incoming.World;
+            var prebuiltSession = incoming.Session;
+            string resolvedId = !string.IsNullOrEmpty(incoming.SourceId) ? incoming.SourceId : read.Document.Source.Hash;
+
+            if (simulation != null) {
+                if (prebuiltSession != null && simulation is StationSimulationHost concreteSim) {
+                    concreteSim.StagePrebuiltSession(read.Document, prebuiltSession);
+                } else {
+                    simulation.StageInstall(read.Document, read.Index, isEdit: false, editKind: null);
+                }
+                simulation.CommitInstall();
+            }
+
+            previousCommittedRead = null;
+            previousCommittedRevision = revision;
+            var nextRevision = revision + 1;
+            world = candidate;
+            world.Activate();
+            if (previousToDispose != null) {
+                BeforePreviousDispose?.Invoke(previousToDispose);
+                previousToDispose.Dispose();
+                previousToDispose = null;
+            }
+
+            document = read.Document;
+            index = read.Index;
+            committedRead = read;
+            revision = nextRevision;
+            string materializedHash = read.Document.PeekMaterializedHash();
+            sourceId = !string.IsNullOrEmpty(resolvedId) ? resolvedId : (!string.IsNullOrEmpty(materializedHash) ? materializedHash : sourceId);
+            if (!string.IsNullOrEmpty(materializedHash)) {
+                sourceHash = materializedHash;
+                sourceHashRevision = revision;
+            } else {
+                sourceHash = "";
+            }
+            cameraBounds = incoming.CameraBounds.IsEmpty ? ComputeCameraBounds(read.Index) : incoming.CameraBounds;
+
+            // Ownership of World/Read/Session moved to the coordinator.
+            incoming.World = null;
+            incoming.Read = null;
+            incoming.Session = null;
+
+            var info = new StationCommitInfo {
+                Document = document, Index = index, Revision = revision, SourceId = sourceId,
+                SourceHash = PeekSourceHash() ?? "", IsEdit = false, EditKind = null,
+                CameraBounds = cameraBounds, LocalView = null,
+                View = world.Summary(), Diagnostics = Merge(read.Diagnostics, world.Unresolved),
+            };
+            Committed?.Invoke(info);
+            return new StationLoadResult {
+                Accepted = true, Revision = revision, Document = document, Index = index,
+                CameraBounds = cameraBounds, View = info.View, Diagnostics = info.Diagnostics,
+            };
+        }
+
         /// <summary>
         /// Frame-yielded install of a pre-read document and optional pre-built simulation session
         /// so desktop startup keeps pumping the loading screen animation while heavy renderers build.
@@ -1215,6 +1333,23 @@ namespace Metro.App {
             } catch {
                 stagingHold = false;
                 throw;
+            }
+        }
+
+        /// <summary>Detach and return the current session when parking a resident start-screen world.</summary>
+        public StationSimulationSession DetachSessionForParking() {
+            DrainWorkerForStaging();
+            lock (sessionLock) {
+                var current = session;
+                if (current != null && current.Playing) current.SetPlaying(false);
+                session = null;
+                committedDocument = null;
+                pendingSession = null;
+                pendingEdit = null;
+                pendingDocument = null;
+                pendingIsEdit = false;
+                stagingHold = false;
+                return current;
             }
         }
 

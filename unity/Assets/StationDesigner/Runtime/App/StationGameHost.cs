@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Tasks;
 using Metro.App.Views;
 using Metro.Build;
 using Metro.Persistence;
@@ -165,6 +166,7 @@ namespace Metro.App {
             if (ReferenceEquals(Active, this)) Active = null;
             openInFlight = false;
             queuedBrowserCommands.Clear();
+            ClearPreloadedDemos();
             ResetAudioGateState();
             ClearContributorCaches();
             Metro.App.Views.StationTvSchedule.ClearCache();
@@ -347,6 +349,90 @@ namespace Metro.App {
             return !chunkFailed && StationWebBridge.FlushChunks();
         }
 
+        sealed class PreloadedDemoData {
+            public string DemoId;
+            public StationReadResult Read;
+            public StationSimulationSession Session;
+        }
+
+        readonly Dictionary<string, Task<PreloadedDemoData>> preloadedDemos =
+            new Dictionary<string, Task<PreloadedDemoData>>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, StationLoadCoordinator.ResidentStationWorld> residentDemos =
+            new Dictionary<string, StationLoadCoordinator.ResidentStationWorld>(StringComparer.OrdinalIgnoreCase);
+        string worldPreloadDemoId;
+        Coroutine worldPreloadCoroutine;
+        int worldPreloadToken;
+
+        System.Collections.IEnumerator RunBackgroundWorldPreload(
+            string demoId,
+            Task<PreloadedDemoData> task,
+            int token) {
+            try {
+                while (task != null && !task.IsCompleted) {
+                    if (token != worldPreloadToken || !inStartScreen) yield break;
+                    yield return null;
+                }
+                if (token != worldPreloadToken || !inStartScreen || coordinator == null) yield break;
+                if (residentDemos.ContainsKey(demoId) ||
+                    string.Equals(CurrentSourceId, demoId, StringComparison.OrdinalIgnoreCase)) {
+                    yield break;
+                }
+                if (task == null || task.Status != TaskStatus.RanToCompletion ||
+                    task.Result == null || task.Result.Read == null) {
+                    yield break;
+                }
+                var prepared = task.Result;
+                var candidate = coordinator.CreateStagedWorld(demoId, prepared.Read.Document.Name);
+                Exception buildError = null;
+                var buildEnum = candidate.BuildYielded(
+                    prepared.Read.Document,
+                    prepared.Read.Index,
+                    null,
+                    err => buildError = err);
+                while (buildEnum.MoveNext()) {
+                    if (token != worldPreloadToken || !inStartScreen) {
+                        candidate.Dispose();
+                        yield break;
+                    }
+                    yield return buildEnum.Current;
+                }
+                if (token != worldPreloadToken || !inStartScreen || buildError != null ||
+                    !candidate.IsBuilt || candidate.IsDisposed) {
+                    candidate.Dispose();
+                    yield break;
+                }
+                var resident = new StationLoadCoordinator.ResidentStationWorld {
+                    SourceId = demoId,
+                    Read = prepared.Read,
+                    World = candidate,
+                    Session = prepared.Session,
+                    CameraBounds = coordinator.ComputeBounds(prepared.Read.Index),
+                };
+                if (residentDemos.TryGetValue(demoId, out var existing)) existing?.Dispose();
+                residentDemos[demoId] = resident;
+                preloadedDemos.Remove(demoId);
+            } finally {
+                if (string.Equals(worldPreloadDemoId, demoId, StringComparison.OrdinalIgnoreCase)) {
+                    worldPreloadCoroutine = null;
+                    worldPreloadDemoId = null;
+                }
+            }
+        }
+
+        bool TryTakeResidentDemo(string id, out StationLoadCoordinator.ResidentStationWorld resident) {
+            resident = null;
+            if (string.IsNullOrWhiteSpace(id)) return false;
+            string cleanId = id.Trim();
+            if (!residentDemos.TryGetValue(cleanId, out var found)) return false;
+            residentDemos.Remove(cleanId);
+            if (found == null || !found.IsValid) {
+                found?.Dispose();
+                return false;
+            }
+            resident = found;
+            return true;
+        }
+
         System.Collections.IEnumerator RunYieldedOpen(StationCommandRouter.YieldedOpenPlan plan) {
             var command = plan.Command;
             var docJson = plan.DocumentJson;
@@ -355,10 +441,47 @@ namespace Metro.App {
             plan = default;
 
             StationLoadResult result = null;
-            var enumerator = coordinator.OpenYielded(docJson, source, sourceId, r => result = r);
-            docJson = null;
-            while (enumerator.MoveNext()) {
-                yield return enumerator.Current;
+            System.Collections.IEnumerator enumerator = null;
+            if (string.Equals(command.Type, "station.openDemo", StringComparison.Ordinal)) {
+                if (worldPreloadCoroutine != null &&
+                    string.Equals(worldPreloadDemoId, sourceId, StringComparison.OrdinalIgnoreCase)) {
+                    while (worldPreloadCoroutine != null) {
+                        yield return null;
+                    }
+                }
+                if (TryTakeResidentDemo(sourceId, out var resident)) {
+                    docJson = null;
+                    bool parkOutgoing = inStartScreen &&
+                        !string.IsNullOrEmpty(CurrentSourceId) &&
+                        !string.Equals(CurrentSourceId, sourceId, StringComparison.OrdinalIgnoreCase);
+                    result = coordinator.SwapToResident(resident, parkOutgoing, out var parked);
+                    if (parked != null && parked.IsValid && !string.IsNullOrEmpty(parked.SourceId)) {
+                        if (residentDemos.TryGetValue(parked.SourceId, out var oldParked)) oldParked?.Dispose();
+                        residentDemos[parked.SourceId] = parked;
+                    } else {
+                        parked?.Dispose();
+                    }
+                } else if (TryTakePreloadedDemoTask(sourceId, out var preloadTask)) {
+                    while (!preloadTask.IsCompleted) {
+                        yield return null;
+                    }
+                    if (preloadTask.Status == TaskStatus.RanToCompletion &&
+                        preloadTask.Result != null &&
+                        preloadTask.Result.Read != null) {
+                        var prepared = preloadTask.Result;
+                        docJson = null;
+                        enumerator = coordinator.OpenPreReadYielded(prepared.Read, prepared.Session, sourceId, r => result = r);
+                    }
+                }
+            }
+            if (result == null && enumerator == null) {
+                enumerator = coordinator.OpenYielded(docJson, source, sourceId, r => result = r);
+                docJson = null;
+            }
+            if (enumerator != null) {
+                while (enumerator.MoveNext()) {
+                    yield return enumerator.Current;
+                }
             }
             if (router != null && result != null) {
                 stateTimer = 0f;
@@ -379,6 +502,7 @@ namespace Metro.App {
         }
 
         System.Collections.IEnumerator RunYieldedModelDetailSwitch(StationCommandRouter.YieldedModelDetailPlan plan) {
+            ClearPreloadedDemos();
             var command = plan.Command;
             var targetTier = plan.TargetTier;
             var payload = plan.Payload;
@@ -883,10 +1007,84 @@ namespace Metro.App {
             return true;
         }
 
+        public bool PreloadDemo(string id) {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return false;
+#else
+            if (string.IsNullOrWhiteSpace(id)) return false;
+            string cleanId = id.Trim();
+            if (residentDemos.TryGetValue(cleanId, out var existingResident) &&
+                existingResident != null && existingResident.IsValid) {
+                return true;
+            }
+            if (!TryResolveDemoInput(cleanId, out var demoText, out var demoSource)) return false;
+            Task<PreloadedDemoData> task;
+            if (!preloadedDemos.TryGetValue(cleanId, out task) ||
+                task == null || task.IsFaulted || task.IsCanceled) {
+                task = Task.Run(() => {
+                    var read = StationDocumentReader.Read(demoText, demoSource);
+                    var setup = StationSessionProjection.Setup(
+                        read.Document,
+                        read.Index,
+                        "sim-" + (read.Document.Source.Hash ?? ""));
+                    var session = new StationSimulationSession(setup);
+                    return new PreloadedDemoData {
+                        DemoId = cleanId,
+                        Read = read,
+                        Session = session,
+                    };
+                });
+                preloadedDemos[cleanId] = task;
+            }
+            if (Application.isPlaying && !Application.isBatchMode && inStartScreen &&
+                worldPreloadCoroutine == null &&
+                !string.Equals(CurrentSourceId, cleanId, StringComparison.OrdinalIgnoreCase)) {
+                worldPreloadDemoId = cleanId;
+                worldPreloadCoroutine = StartCoroutine(RunBackgroundWorldPreload(cleanId, task, worldPreloadToken));
+            }
+            return true;
+#endif
+        }
+
+        public bool HasPreloadedDemo(string id) {
+            if (string.IsNullOrWhiteSpace(id)) return false;
+            string cleanId = id.Trim();
+            return preloadedDemos.ContainsKey(cleanId) ||
+                (residentDemos.TryGetValue(cleanId, out var r) && r != null && r.IsValid);
+        }
+
+        public void ClearPreloadedDemos() {
+            worldPreloadToken++;
+            if (worldPreloadCoroutine != null) {
+                StopCoroutine(worldPreloadCoroutine);
+                worldPreloadCoroutine = null;
+            }
+            worldPreloadDemoId = null;
+            preloadedDemos.Clear();
+            foreach (var pair in residentDemos) {
+                pair.Value?.Dispose();
+            }
+            residentDemos.Clear();
+        }
+
+        bool TryTakePreloadedDemoTask(string id, out Task<PreloadedDemoData> task) {
+            task = null;
+            if (string.IsNullOrWhiteSpace(id)) return false;
+            string cleanId = id.Trim();
+            if (!preloadedDemos.TryGetValue(cleanId, out task)) return false;
+            preloadedDemos.Remove(cleanId);
+            return task != null;
+        }
+
         public StationLoadResult OpenDemo(string id) {
             if (string.IsNullOrEmpty(id) || !demoDocuments.TryGetValue(id, out var document) || document == null) {
                 return StationLoadResult.Rejected(new StationRejection("unknown-demo", StationRecordKind.Document,
                     "demo", id ?? "", "No demo document named '" + id + "' is serialized in this scene."), CurrentRevision);
+            }
+            if (TryTakePreloadedDemoTask(id, out var task) &&
+                task.IsCompleted && task.Status == TaskStatus.RanToCompletion &&
+                task.Result != null && task.Result.Read != null) {
+                return coordinator.OpenPreRead(task.Result.Read, id);
             }
             return coordinator.Open(document.text, new StationSource("demo:" + id, ""), id);
         }
@@ -1784,11 +1982,12 @@ namespace Metro.App {
                 lastLevelBase = info.Document == null ? 0 : info.Document.LevelBase;
                 lastFloors = info.Document?.Floors;
                 if (frameCameraOnCommit && stationCamera != null && !info.CameraBounds.IsEmpty) FrameCamera(info.CameraBounds);
-                if (Application.isPlaying && !Application.isBatchMode) {
+                if (Application.isPlaying && !Application.isBatchMode && !inStartScreen) {
                     StationScenePicker.WarmUp(coordinator?.World);
                     StationCellTool.WarmUp(this);
                     StationEditHost.Ensure().EnsureBound(this);
                 }
+                if (!inStartScreen) ClearPreloadedDemos();
             } else {
                 documentStateToken = restoringHistoryToken ?? ++nextDocumentStateToken;
                 if (info.Document != null &&

@@ -1242,6 +1242,10 @@ namespace Metro.App.Views {
             get {
                 for (var i = states.Count - 1; i >= 0; i--) {
                     var state = states[i];
+                    if (state.World != null && !state.World.IsDisposed && state.World.IsActivated && state.View != null) return state;
+                }
+                for (var i = states.Count - 1; i >= 0; i--) {
+                    var state = states[i];
                     if (state.World != null && !state.World.IsDisposed && state.View != null) return state;
                 }
                 return null;

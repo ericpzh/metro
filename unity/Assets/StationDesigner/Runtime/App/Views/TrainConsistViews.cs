@@ -2454,6 +2454,10 @@ namespace Metro.App.Views {
         WorldState ActiveState() {
             for (int i = worlds.Count - 1; i >= 0; i--) {
                 var state = worlds[i];
+                if (state.World != null && !state.World.IsDisposed && state.World.IsActivated) return state;
+            }
+            for (int i = worlds.Count - 1; i >= 0; i--) {
+                var state = worlds[i];
                 if (state.World != null && !state.World.IsDisposed) return state;
             }
             return null;

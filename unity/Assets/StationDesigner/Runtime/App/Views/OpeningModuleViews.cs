@@ -4574,16 +4574,23 @@ namespace Metro.App {
         /// <summary>The host whose session/revision fences header replies (found lazily).</summary>
         StationGameHost host;
 
+        WorldState ActiveState() {
+            foreach (var pair in states) {
+                if (pair.Key != null && !pair.Key.IsDisposed && pair.Key.IsActivated) return pair.Value;
+            }
+            return newest;
+        }
+
         public string Role => RoleName;
 
         /// <summary>Every built opening of the active world, keyed by module ID.</summary>
-        public OpeningModuleSet Views => newest?.Set ?? new OpeningModuleSet();
+        public OpeningModuleSet Views => ActiveState()?.Set ?? new OpeningModuleSet();
 
         internal OpeningModuleSet ViewsFor(StationWorldView world) =>
             world != null && states.TryGetValue(world, out var state) ? state.Set : null;
 
-        /// <summary>Number of GPU-instanced `psd-end:cover` chunks built for the newest live world.</summary>
-        public int BatchedCoverChunkCount => newest?.CoverChunksByKey?.Count ?? 0;
+        /// <summary>Number of GPU-instanced `psd-end:cover` chunks built for the active live world.</summary>
+        public int BatchedCoverChunkCount => ActiveState()?.CoverChunksByKey?.Count ?? 0;
 
         public void Build(StationViewBuildContext context) {
             if (context == null) return;

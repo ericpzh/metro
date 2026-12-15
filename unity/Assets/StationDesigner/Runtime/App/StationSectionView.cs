@@ -834,13 +834,13 @@ namespace Metro.App {
             return true;
         }
 
-        public void ApplyStartScreenView(string demoId, StationGameHost host = null) {
-            Flythrough.Start(demoId, resetElapsed: true);
+        public void ApplyStartScreenView(string demoId, StationGameHost host = null, string shotId = "") {
+            Flythrough.Start(demoId, resetElapsed: true, shotId: shotId);
             if (!configured || Commands == null || Visibility == null) return;
-            var rec = StationStartScreenFlythrough.RecommendedViewForDemo(demoId);
+            var rec = StationStartScreenFlythrough.RecommendedViewForShot(demoId, shotId);
             int level = Grid.NearestLadderLevel(rec.ActiveLevel);
             Visibility.State.HideUi = true;
-            Visibility.State.ShowLevels = true;
+            Visibility.State.ShowLevels = rec.ShowLevels;
             Visibility.State.HideGround = rec.HideGround;
             Visibility.State.AutoCeiling = false;
             Visibility.State.HideWalls = false;
@@ -862,6 +862,8 @@ namespace Metro.App {
             if (!configured || Commands == null || Visibility == null) return;
             Visibility.State.HideUi = false;
             Visibility.State.HideGround = false;
+            Visibility.State.HideRoof = false;
+            Visibility.State.Cutaway = false;
             Visibility.State.AutoCeiling = false;
             Visibility.State.ShowLevels = true;
             Visibility.Apply();
@@ -1180,15 +1182,22 @@ namespace Metro.App {
         static string lastSource = "";
         static int lastRevision = -1;
         static bool startScreenActive;
+        static string startScreenShotId = "";
         static bool forceRehomeNextCommit;
 
-        internal static void SetStartScreenActive(bool active, string demoId = "", StationViewRig targetRig = null, StationGameHost targetHost = null) {
+        internal static void SetStartScreenActive(
+            bool active,
+            string demoId = "",
+            StationViewRig targetRig = null,
+            StationGameHost targetHost = null,
+            string shotId = "") {
             startScreenActive = active;
+            startScreenShotId = active ? StationStartScreenFlythrough.NormalizeShotId(shotId) : "";
             var resolvedHost = targetHost != null ? targetHost : host;
             var resolvedRig = targetRig != null ? targetRig : rig;
             if (resolvedHost != null) resolvedHost.SetStartScreenActive(active);
             if (active) {
-                if (resolvedRig != null) resolvedRig.ApplyStartScreenView(demoId, resolvedHost);
+                if (resolvedRig != null) resolvedRig.ApplyStartScreenView(demoId, resolvedHost, startScreenShotId);
             } else {
                 forceRehomeNextCommit = true;
                 if (resolvedRig != null) resolvedRig.RestoreEditorView();
@@ -1216,6 +1225,7 @@ namespace Metro.App {
             lastSource = "";
             lastRevision = -1;
             startScreenActive = false;
+            startScreenShotId = "";
             forceRehomeNextCommit = false;
             rig = stationHost.GetComponent<StationViewRig>() ?? stationHost.gameObject.AddComponent<StationViewRig>();
             explodedView = stationHost.GetComponent<StationExplodedView>() ?? stationHost.gameObject.AddComponent<StationExplodedView>();
@@ -1286,7 +1296,7 @@ namespace Metro.App {
                 rig.SetDense(info.Document.ModuleCount >= StationVisibilityRules.DenseStationModules);
                 RegisterWorld(rig, world);
                 if (startScreenActive) {
-                    rig.ApplyStartScreenView(info.SourceId, host);
+                    rig.ApplyStartScreenView(info.SourceId, host, startScreenShotId);
                 }
                 return;
             }
@@ -1969,10 +1979,14 @@ namespace Metro.App {
             string demoId = command.Payload?["demoId"]?.Type == JTokenType.String
                 ? (string)command.Payload["demoId"]
                 : (host != null ? host.CurrentSourceId : "");
-            StationViewFeature.SetStartScreenActive(active, demoId, rig, host);
+            string shotId = command.Payload?["shotId"]?.Type == JTokenType.String
+                ? (string)command.Payload["shotId"]
+                : "";
+            StationViewFeature.SetStartScreenActive(active, demoId, rig, host, shotId);
             if (payload != null) {
                 payload["active"] = active;
                 payload["demoId"] = rig != null ? rig.Flythrough.DemoId : "";
+                payload["shotId"] = rig != null ? rig.Flythrough.ShotId : "";
                 if (host != null) payload["revision"] = host.CurrentRevision;
             }
             return true;

@@ -1,5 +1,5 @@
 import type { ExampleStationId } from '../data/exampleStationIds.ts'
-import type { Language } from '../sim/i18n.ts'
+import type { Language, MessageKey } from '../sim/i18n.ts'
 import type { UiTheme } from './uiTheme.ts'
 import type { AudioVolumes } from './audioSettings.ts'
 import type { GraphicsQuality } from '../render/detailPolicy.ts'
@@ -7,14 +7,39 @@ import type { UpscalingMode } from '../render/upscaling.ts'
 import type { AntiAliasingMode, ModelDetailProfile } from './windows/StationHost.tsx'
 import { LANGUAGE_STORAGE_KEY } from './languageRoute.ts'
 
-/** Demo station(s) played by the live Unity Start Screen background flythrough (Tanwei: fast-loading elevated/overground station). */
-export const START_SCREEN_DEMOS: readonly ExampleStationId[] = ['tanwei']
+export type StartScreenShotId =
+  | 'tanwei-day'
+  | 'tanwei-night'
+  | 'tianhe-platform'
+  | 'tianhe-concourse'
 
-/** Duration each demo station plays in the background before smoothly cycling to the next. */
-export const START_SCREEN_DEMO_CYCLE_MS = 24_000
+export interface StartScreenShot {
+  readonly id: StartScreenShotId
+  readonly demoId: ExampleStationId
+  readonly simTimeSeconds: number
+  readonly durationMs: number
+  readonly labelKey: MessageKey
+}
 
 /** Morning rush clock target (Monday 08:00 AM) so trains and crowds animate immediately in the background. */
 export const START_SCREEN_SIM_TIME_SECONDS = 4 * 86_400 + 28_800
+
+/** Night clock target (Monday 21:00 PM, lit skyline, street lamps, and evening service). */
+export const START_SCREEN_NIGHT_TIME_SECONDS = 4 * 86_400 + 75_600
+
+/** Ordered live 3D start-screen showcase shots: Tanwei south (day) & north (night) + Tianhe Park demo-video flythroughs, all under hide UI. */
+export const START_SCREEN_SHOTS: readonly StartScreenShot[] = [
+  { id: 'tanwei-day', demoId: 'tanwei', simTimeSeconds: START_SCREEN_SIM_TIME_SECONDS, durationMs: 20_000, labelKey: 'start_shot_tanwei_day' },
+  { id: 'tanwei-night', demoId: 'tanwei', simTimeSeconds: START_SCREEN_NIGHT_TIME_SECONDS, durationMs: 20_000, labelKey: 'start_shot_tanwei_night' },
+  { id: 'tianhe-platform', demoId: 'tianhe', simTimeSeconds: START_SCREEN_SIM_TIME_SECONDS, durationMs: 16_000, labelKey: 'start_shot_tianhe_platform' },
+  { id: 'tianhe-concourse', demoId: 'tianhe', simTimeSeconds: START_SCREEN_SIM_TIME_SECONDS, durationMs: 16_000, labelKey: 'start_shot_tianhe_concourse' },
+]
+
+/** Unique demo station(s) played by the live Unity Start Screen background flythrough. */
+export const START_SCREEN_DEMOS: readonly ExampleStationId[] = ['tanwei', 'tianhe']
+
+/** Fallback duration each showcase shot plays before smoothly cycling to the next. */
+export const START_SCREEN_DEMO_CYCLE_MS = 20_000
 
 /** Simulation speed used during the live background showcase (restored to 1x upon entering the editor). */
 export const START_SCREEN_SIM_SPEED = 4
@@ -118,6 +143,12 @@ export function nextShowcaseDemo(current: ExampleStationId): ExampleStationId {
   const index = START_SCREEN_DEMOS.indexOf(current)
   if (index < 0) return START_SCREEN_DEMOS[0]!
   return START_SCREEN_DEMOS[(index + 1) % START_SCREEN_DEMOS.length]!
+}
+
+export function nextShowcaseShot(current: StartScreenShotId): StartScreenShot {
+  const index = START_SCREEN_SHOTS.findIndex(shot => shot.id === current)
+  if (index < 0) return START_SCREEN_SHOTS[0]!
+  return START_SCREEN_SHOTS[(index + 1) % START_SCREEN_SHOTS.length]!
 }
 
 export interface HostPreferencesSnapshot {

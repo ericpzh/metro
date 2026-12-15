@@ -227,15 +227,65 @@ namespace Metro.App.Views {
         }
 
         public void SetRoster(IReadOnlyList<StaffPost> roster) {
-            ClearWorkers();
-            if (roster == null || roster.Count == 0 || !HasBaseEntry) return;
+            if (roster == null || roster.Count == 0 || !HasBaseEntry) {
+                ClearWorkers();
+                return;
+            }
+            if (workers.Count == 0) {
+                for (int i = 0; i < roster.Count; i++) {
+                    var post = roster[i];
+                    if (post == null) continue;
+                    var actor = SpawnWorker(post);
+                    if (actor == null) continue;
+                    workers.Add(actor);
+                    if (!string.IsNullOrEmpty(post.Id)) workersById[post.Id] = actor;
+                    for (int l = 0; l < actor.Legs.Length; l++) {
+                        if (!string.IsNullOrEmpty(actor.Legs[l].From.DoorKey)) {
+                            doorPatrols.Add(actor);
+                            break;
+                        }
+                    }
+                }
+                return;
+            }
+
+            var nextWorkers = new List<StaffActor>(roster.Count);
+            var reused = new HashSet<StaffActor>();
             for (int i = 0; i < roster.Count; i++) {
                 var post = roster[i];
                 if (post == null) continue;
-                var actor = SpawnWorker(post);
-                if (actor == null) continue;
+                StaffActor actor = null;
+                if (!string.IsNullOrEmpty(post.Id) &&
+                    workersById.TryGetValue(post.Id, out var existing) &&
+                    existing != null && existing.Root != null &&
+                    !reused.Contains(existing) &&
+                    PostsEquivalent(existing.Post, post)) {
+                    actor = existing;
+                    reused.Add(existing);
+                } else {
+                    actor = SpawnWorker(post);
+                }
+                if (actor != null) nextWorkers.Add(actor);
+            }
+
+            for (int i = 0; i < workers.Count; i++) {
+                var old = workers[i];
+                if (reused.Contains(old)) continue;
+                if (old.TargetBound) {
+                    old.TargetBound = false;
+                    world?.UnbindRuntimeTarget(old.Target);
+                }
+                if (old.Root != null) DestroyNow(old.Root);
+            }
+
+            workers.Clear();
+            workersById.Clear();
+            doorPatrols.Clear();
+            openDoors.Clear();
+            for (int i = 0; i < nextWorkers.Count; i++) {
+                var actor = nextWorkers[i];
                 workers.Add(actor);
-                if (!string.IsNullOrEmpty(post.Id)) workersById[post.Id] = actor;
+                if (!string.IsNullOrEmpty(actor.Post?.Id)) workersById[actor.Post.Id] = actor;
                 for (int l = 0; l < actor.Legs.Length; l++) {
                     if (!string.IsNullOrEmpty(actor.Legs[l].From.DoorKey)) {
                         doorPatrols.Add(actor);
@@ -244,6 +294,30 @@ namespace Metro.App.Views {
                 }
             }
         }
+
+        static bool PostsEquivalent(StaffPost a, StaffPost b) {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            if (a.Role != b.Role || a.Task != b.Task || a.Seated != b.Seated || a.StaggerPatrol != b.StaggerPatrol) return false;
+            if (!NearlyEqual(a.X, b.X) || !NearlyEqual(a.Y, b.Y) || !NearlyEqual(a.Z, b.Z) || !NearlyEqual(a.Yaw, b.Yaw)) return false;
+            int lenA = a.Patrol?.Length ?? 0;
+            int lenB = b.Patrol?.Length ?? 0;
+            if (lenA != lenB) return false;
+            for (int i = 0; i < lenA; i++) {
+                var pa = a.Patrol[i];
+                var pb = b.Patrol[i];
+                if (!NearlyEqual(pa.X, pb.X) || !NearlyEqual(pa.Y, pb.Y) || !NearlyEqual(pa.Z, pb.Z) ||
+                    !NearlyEqual(pa.Yaw, pb.Yaw) || pa.HasServiceWalk != pb.HasServiceWalk ||
+                    (pa.HasServiceWalk && !NearlyEqual(pa.ServiceWalk, pb.ServiceWalk)) ||
+                    pa.Task != pb.Task || !string.Equals(pa.DoorKey, pb.DoorKey, StringComparison.Ordinal)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        static bool NearlyEqual(double a, double b) =>
+            (double.IsNaN(a) && double.IsNaN(b)) || Math.Abs(a - b) <= 1e-4;
 
         StaffActor SpawnWorker(StaffPost post) {
             var legs = BuildLegs(post, out double duration);
@@ -938,6 +1012,7 @@ namespace Metro.App.Views {
             public StationStaffView View;
             public StationViewBuildContext Context;
             public StationDocument CachedDocument;
+            public StationDocument SkipGraphMismatchForDocument;
             public StationWalkGraph CachedGraph;
             public List<StaffPost> CachedPosts;
             public PassengerSupportResolver Support;
@@ -951,10 +1026,17 @@ namespace Metro.App.Views {
         State newest;
         int serial;
 
+        State ActiveState() {
+            foreach (var pair in states) {
+                if (pair.Key != null && !pair.Key.IsDisposed && pair.Key.IsActivated) return pair.Value;
+            }
+            return newest;
+        }
+
         public string Role => "staff";
-        public StationStaffView View => newest?.View;
+        public StationStaffView View => ActiveState()?.View;
         public static StationStaffRenderer Current { get; private set; }
-        public IReadOnlyCollection<string> OpenDoors => newest?.View != null ? newest.View.OpenDoors : Array.Empty<string>();
+        public IReadOnlyCollection<string> OpenDoors { get { var s = ActiveState(); return s?.View != null ? s.View.OpenDoors : Array.Empty<string>(); } }
 
         sealed class StagedStaffSkip : IStationLocalRendererStage {
             readonly State state;
@@ -970,6 +1052,7 @@ namespace Metro.App.Views {
             public void Commit(StationWorldView world, StationLocalViewCommit commit) {
                 if (state == null || nextDocument == null) return;
                 state.CachedDocument = nextDocument;
+                state.SkipGraphMismatchForDocument = nextDocument;
                 if (state.Support != null) {
                     state.Support = state.Support.WithDocument(nextDocument, nextIndex);
                     state.View?.SetSupportResolver(state.Support);
@@ -1096,7 +1179,7 @@ namespace Metro.App.Views {
         }
 
         public void Tick(StationDocument document, StationIndex index, StationFrameClock clock) {
-            var state = newest;
+            var state = ActiveState();
             if (state == null || (state.World != null && state.World.IsDisposed)) return;
 
             var view = state.View;
@@ -1116,15 +1199,22 @@ namespace Metro.App.Views {
 
             if (document != null && walkGraph != null &&
                 (!ReferenceEquals(state.CachedDocument, document) || !ReferenceEquals(state.CachedGraph, walkGraph))) {
-                state.CachedDocument = document;
-                state.CachedGraph = walkGraph;
-                state.Support = state.Support != null
-                    ? state.Support.WithDocument(document, index)
-                    : new PassengerSupportResolver(document, index);
-                view.SetSupportResolver(state.Support);
-                var posts = StationStaffPlanner.Build(document, index, walkGraph);
-                state.CachedPosts = posts;
-                view.SetRoster(posts);
+                if (ReferenceEquals(state.CachedDocument, document) &&
+                    ReferenceEquals(state.SkipGraphMismatchForDocument, document)) {
+                    state.CachedGraph = walkGraph;
+                    state.SkipGraphMismatchForDocument = null;
+                } else {
+                    state.CachedDocument = document;
+                    state.CachedGraph = walkGraph;
+                    state.SkipGraphMismatchForDocument = null;
+                    state.Support = state.Support != null
+                        ? state.Support.WithDocument(document, index)
+                        : new PassengerSupportResolver(document, index);
+                    view.SetSupportResolver(state.Support);
+                    var posts = StationStaffPlanner.Build(document, index, walkGraph);
+                    state.CachedPosts = posts;
+                    view.SetRoster(posts);
+                }
             }
 
             var consists = TrainConsistRenderer.Current?.Consists;

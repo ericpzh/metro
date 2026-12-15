@@ -5,8 +5,10 @@ import { join, resolve } from 'node:path'
 import {
   START_SCREEN_DEMOS,
   START_SCREEN_LANGUAGE_KEY,
+  START_SCREEN_SHOTS,
   hasSettingsChanged,
   nextShowcaseDemo,
+  nextShowcaseShot,
   normalizeCachedLanguage,
   parseHostPreferencesPayload,
   readWebGlSavedLanguage,
@@ -119,10 +121,21 @@ test('parseHostPreferencesPayload distinguishes first-run from saved cache and p
   )
 })
 
-test('START_SCREEN_DEMOS uses Tanwei exclusively for the start-screen background flythrough', () => {
-  assert.deepEqual([...START_SCREEN_DEMOS], ['tanwei'])
-  assert.equal(nextShowcaseDemo('tanwei'), 'tanwei')
+test('START_SCREEN_SHOTS cycles Tanwei day/night and Tianhe Park demo-video flythroughs', () => {
+  assert.deepEqual([...START_SCREEN_DEMOS], ['tanwei', 'tianhe'])
+  assert.equal(nextShowcaseDemo('tanwei'), 'tianhe')
+  assert.equal(nextShowcaseDemo('tianhe'), 'tanwei')
   assert.equal(nextShowcaseDemo('zoo'), 'tanwei')
+
+  assert.deepEqual(
+    START_SCREEN_SHOTS.map(s => s.id),
+    ['tanwei-day', 'tanwei-night', 'tianhe-platform', 'tianhe-concourse'],
+  )
+  const tanweiTimes = new Set(START_SCREEN_SHOTS.filter(s => s.demoId === 'tanwei').map(s => s.simTimeSeconds))
+  assert.equal(tanweiTimes.size, 2, 'Tanwei showcase shots use 2 distinct times of day (day and night)')
+  assert.equal(nextShowcaseShot('tanwei-day').id, 'tanwei-night')
+  assert.equal(nextShowcaseShot('tanwei-night').id, 'tianhe-platform')
+  assert.equal(nextShowcaseShot('tianhe-concourse').id, 'tanwei-day')
 })
 
 test('hasSettingsChanged detects edits across display, graphics, audio, and control preferences', () => {

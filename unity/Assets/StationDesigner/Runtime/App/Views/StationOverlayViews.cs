@@ -173,6 +173,8 @@ namespace Metro.App.Views {
             public readonly List<Mesh> ZoneMeshes = new List<Mesh>();
             public readonly List<Material> ZoneMaterials = new List<Material>();
             public readonly List<GameObject> ZoneObjects = new List<GameObject>();
+            /// <summary>Reusable zone-tint materials keyed by packed RGBA32 (at most 9 fixed zone colours).</summary>
+            internal readonly Dictionary<int, Material> SharedZoneMaterials = new Dictionary<int, Material>(16);
             /// <summary>The shared 3.2 × 1.2 m plate mesh every label draws.</summary>
             public Mesh PlateMesh;
             /// <summary>Label materials/textures by `locale|display` (`CrowdSystem.zoneLabelMats`).</summary>
@@ -212,6 +214,10 @@ namespace Metro.App.Views {
         /// <summary>The newest live world's overlay state.</summary>
         public OverlayState Current {
             get {
+                for (var i = states.Count - 1; i >= 0; i--) {
+                    var state = states[i];
+                    if (state.World != null && !state.World.IsDisposed && state.World.IsActivated) return state;
+                }
                 for (var i = states.Count - 1; i >= 0; i--) {
                     var state = states[i];
                     if (state.World != null && !state.World.IsDisposed) return state;
@@ -598,13 +604,17 @@ namespace Metro.App.Views {
             go.transform.SetParent(band.ZoneSubRoot, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
-            var material = CreateMaterial(colour, false);
+            int colorKey = (colour.r << 24) | (colour.g << 16) | (colour.b << 8) | colour.a;
+            if (!state.SharedZoneMaterials.TryGetValue(colorKey, out var material) || !material) {
+                material = CreateMaterial(colour, false);
+                state.SharedZoneMaterials[colorKey] = material;
+                state.Materials.Add(material);
+            }
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.sortingOrder = sortingOrder;
             band.ZoneMeshes.Add(mesh);
-            band.ZoneMaterials.Add(material);
             band.ZoneObjects.Add(go);
             Register(state, go, name);
         }
@@ -856,6 +866,10 @@ namespace Metro.App.Views {
         void ReleaseState(OverlayState state) {
             ClearZones(state);
             ClearDensity(state);
+            foreach (var mat in state.SharedZoneMaterials.Values) {
+                if (mat) Destroy(mat);
+            }
+            state.SharedZoneMaterials.Clear();
             foreach (var pair in state.LabelMaterials) {
                 var plate = pair.Value;
                 if (plate == null) continue;

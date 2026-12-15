@@ -254,8 +254,15 @@ namespace Metro.App {
         public string FormatCommitOrReject(StationCommand command, StationLoadResult result) =>
             CommitOrReject(command, result);
 
+        static bool IsShowcaseOpen(StationCommand command) =>
+            command != null &&
+            string.Equals(command.Type, "station.openDemo", StringComparison.Ordinal) &&
+            command.Payload?["showcase"]?.Type == JTokenType.Boolean &&
+            (bool)command.Payload["showcase"];
+
         public bool TryStreamCommitEnvelope(StationCommand command, StationLoadResult result, Action<string> writeChunk) {
             if (command == null || result == null || !result.Accepted || writeChunk == null) return false;
+            if (IsShowcaseOpen(command)) return false;
             bool forceFullDocument = string.Equals(command.Type, "station.resync", StringComparison.Ordinal);
             if (!forceFullDocument && host.CanBuildDeltaCommitPayload()) return false;
             var doc = host.Document;
@@ -476,6 +483,15 @@ namespace Metro.App {
                     var result = host.OpenDemo(demoId);
                     return CommitOrReject(command, result);
                 }
+                case "station.preloadDemo": {
+                    var demoId = command.Payload?["id"] != null ? (string)command.Payload["id"] : "";
+                    bool queued = host.PreloadDemo(demoId);
+                    return Ack(command.Id, command.SessionId, new JObject {
+                        ["id"] = demoId,
+                        ["queued"] = queued,
+                        ["revision"] = host.CurrentRevision,
+                    });
+                }
                 case "station.restoreAutosave": {
                     var result = host.RestoreStandaloneAutosave();
                     return CommitOrReject(command, result);
@@ -625,7 +641,13 @@ namespace Metro.App {
                 return Reject(command.Id, command.SessionId, rejection.Code, rejection.Reason, host.CurrentRevision);
             }
             bool forceFullDocument = string.Equals(command.Type, "station.resync", StringComparison.Ordinal);
-            var commitPayload = host.BuildCommitPayload(forceFullDocument, useRawJsonCache: true);
+            JObject commitPayload;
+            if (IsShowcaseOpen(command)) {
+                commitPayload = host.BuildFullCommitPayloadWithoutDocument(useRawJsonCache: true);
+                commitPayload["showcase"] = true;
+            } else {
+                commitPayload = host.BuildCommitPayload(forceFullDocument, useRawJsonCache: true);
+            }
             if (extraFields != null) {
                 foreach (var prop in extraFields.Properties()) {
                     if (commitPayload[prop.Name] == null) commitPayload[prop.Name] = prop.Value.DeepClone();

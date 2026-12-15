@@ -14,14 +14,14 @@ import { stationBridge } from './stationBridge.ts'
 import { readValidAutosaveText } from './webglAutosave.ts'
 import { StartScreenSettings } from './StartScreenSettings.tsx'
 import {
-  START_SCREEN_DEMOS,
-  START_SCREEN_DEMO_CYCLE_MS,
+  START_SCREEN_SHOTS,
   START_SCREEN_SIM_SPEED,
-  START_SCREEN_SIM_TIME_SECONDS,
   nextShowcaseDemo,
+  nextShowcaseShot,
   parseHostPreferencesPayload,
   readWebGlSavedLanguage,
   writeWebGlSavedLanguage,
+  type StartScreenShot,
 } from './startScreenState.ts'
 
 type StartView = 'booting' | 'language' | 'menu' | 'demos' | 'settings'
@@ -109,8 +109,8 @@ function nextTwoFrames(): Promise<void> {
   })
 }
 
-function startShowcaseSimulation(): void {
-  stationBridge.send('sim.seek', { simTimeSeconds: START_SCREEN_SIM_TIME_SECONDS })
+function startShowcaseSimulation(simTimeSeconds: number): void {
+  stationBridge.send('sim.seek', { simTimeSeconds })
   stationBridge.send('sim.speed', { speed: START_SCREEN_SIM_SPEED })
   stationBridge.send('sim.play', { playing: true })
 }
@@ -142,14 +142,14 @@ export function UnityStartScreen({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const switchTokenRef = useRef(0)
   const exitingRef = useRef(false)
-  const activeDemoRef = useRef<ExampleStationId>(START_SCREEN_DEMOS[0]!)
+  const activeShotRef = useRef<StartScreenShot>(START_SCREEN_SHOTS[0]!)
 
   const [view, setView] = useState<StartView>('booting')
   const [suggestedLanguage, setSuggestedLanguage] = useState<Language>(() => getLanguage())
-  const [activeDemo, setActiveDemo] = useState<ExampleStationId>(START_SCREEN_DEMOS[0]!)
+  const [activeShot, setActiveShot] = useState<StartScreenShot>(START_SCREEN_SHOTS[0]!)
   const [veilVisible, setVeilVisible] = useState(true)
   const [switchingDemo, setSwitchingDemo] = useState(false)
-  const [loadingDemoTarget, setLoadingDemoTarget] = useState<ExampleStationId | null>(null)
+  const [loadingShotTarget, setLoadingShotTarget] = useState<StartScreenShot | null>(null)
   const [autosaveInfo, setAutosaveInfo] = useState<AutosaveInfo | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState(false)
@@ -190,11 +190,11 @@ export function UnityStartScreen({
       const ready = await waitForBridgeReady(signal)
       if (!ready || signal.cancelled) return
 
-      const firstDemo = START_SCREEN_DEMOS[0]!
-      activeDemoRef.current = firstDemo
-      setActiveDemo(firstDemo)
+      const firstShot = START_SCREEN_SHOTS[0]!
+      activeShotRef.current = firstShot
+      setActiveShot(firstShot)
 
-      stationBridge.send('startScreen.set', { active: true, demoId: firstDemo })
+      stationBridge.send('startScreen.set', { active: true, demoId: firstShot.demoId, shotId: firstShot.id })
 
       const prefsPromise = (async (): Promise<{
         hasSavedLanguage: boolean
@@ -227,11 +227,11 @@ export function UnityStartScreen({
       const bootSnap = stationBridge.getSnapshot()
       const prevRevision = bootSnap.revision
       const prevRejectCount = bootSnap.rejects.length
-      stationBridge.send('station.openDemo', { id: firstDemo, yielded: true })
+      stationBridge.send('station.openDemo', { id: firstShot.demoId, yielded: true, showcase: true })
 
       const [prefs, committed] = await Promise.all([
         prefsPromise,
-        waitForDemoCommit(firstDemo, prevRevision, prevRejectCount, signal),
+        waitForDemoCommit(firstShot.demoId, prevRevision, prevRejectCount, signal),
       ])
       if (signal.cancelled) return
 
@@ -243,8 +243,12 @@ export function UnityStartScreen({
       }
 
       if (committed) {
-        stationBridge.send('startScreen.set', { active: true, demoId: firstDemo })
-        startShowcaseSimulation()
+        stationBridge.send('startScreen.set', { active: true, demoId: firstShot.demoId, shotId: firstShot.id })
+        startShowcaseSimulation(firstShot.simTimeSeconds)
+        const nextDemo = nextShowcaseDemo(firstShot.demoId)
+        if (nextDemo !== firstShot.demoId) {
+          stationBridge.send('station.preloadDemo', { id: nextDemo })
+        }
       }
       await nextTwoFrames()
       if (signal.cancelled) return
@@ -259,58 +263,70 @@ export function UnityStartScreen({
     return () => { signal.cancelled = true }
   }, [desktop])
 
-  const transitionToDemo = useCallback(async (targetDemo: ExampleStationId): Promise<void> => {
-    if (exitingRef.current || targetDemo === activeDemoRef.current) return
+  const transitionToShot = useCallback(async (targetShot: StartScreenShot): Promise<void> => {
+    if (exitingRef.current || targetShot.id === activeShotRef.current.id) return
     const token = ++switchTokenRef.current
+    const needsDemoLoad = targetShot.demoId !== activeShotRef.current.demoId
     setSwitchingDemo(true)
-    setLoadingDemoTarget(targetDemo)
+    setLoadingShotTarget(targetShot)
     setVeilVisible(true)
-    await sleepMs(460)
+    await sleepMs(220)
     if (exitingRef.current || token !== switchTokenRef.current) {
       setSwitchingDemo(false)
-      setLoadingDemoTarget(null)
+      setLoadingShotTarget(null)
       return
     }
 
-    const signal = { cancelled: false }
-    const beforeSnap = stationBridge.getSnapshot()
-    const prevRevision = beforeSnap.revision
-    const prevRejectCount = beforeSnap.rejects.length
-    stationBridge.send('startScreen.set', { active: true, demoId: targetDemo })
-    stationBridge.send('station.openDemo', { id: targetDemo, yielded: true })
-    const committed = await waitForDemoCommit(targetDemo, prevRevision, prevRejectCount, signal)
-    if (exitingRef.current || token !== switchTokenRef.current) {
-      setSwitchingDemo(false)
-      setLoadingDemoTarget(null)
-      return
+    if (needsDemoLoad) {
+      const signal = { cancelled: false }
+      const beforeSnap = stationBridge.getSnapshot()
+      const prevRevision = beforeSnap.revision
+      const prevRejectCount = beforeSnap.rejects.length
+      stationBridge.send('startScreen.set', { active: true, demoId: targetShot.demoId, shotId: targetShot.id })
+      stationBridge.send('station.openDemo', { id: targetShot.demoId, yielded: true, showcase: true })
+      const committed = await waitForDemoCommit(targetShot.demoId, prevRevision, prevRejectCount, signal)
+      if (exitingRef.current || token !== switchTokenRef.current) {
+        setSwitchingDemo(false)
+        setLoadingShotTarget(null)
+        return
+      }
+      if (committed) {
+        activeShotRef.current = targetShot
+        setActiveShot(targetShot)
+        stationBridge.send('startScreen.set', { active: true, demoId: targetShot.demoId, shotId: targetShot.id })
+        startShowcaseSimulation(targetShot.simTimeSeconds)
+        const upcomingDemo = nextShowcaseDemo(targetShot.demoId)
+        if (upcomingDemo !== targetShot.demoId) {
+          stationBridge.send('station.preloadDemo', { id: upcomingDemo })
+        }
+      }
+    } else {
+      activeShotRef.current = targetShot
+      setActiveShot(targetShot)
+      stationBridge.send('startScreen.set', { active: true, demoId: targetShot.demoId, shotId: targetShot.id })
+      startShowcaseSimulation(targetShot.simTimeSeconds)
     }
 
-    if (committed) {
-      activeDemoRef.current = targetDemo
-      setActiveDemo(targetDemo)
-      stationBridge.send('startScreen.set', { active: true, demoId: targetDemo })
-      startShowcaseSimulation()
-    }
     await nextTwoFrames()
-    await sleepMs(120)
+    await sleepMs(40)
     if (exitingRef.current || token !== switchTokenRef.current) return
     setVeilVisible(false)
     setSwitchingDemo(false)
-    setLoadingDemoTarget(null)
+    setLoadingShotTarget(null)
   }, [])
 
-  // Periodically cycle the live 3D background camera when multiple showcase demos are configured.
-  // Pauses automatic station switches while browsing Settings or Demo Picker so UI stays hitch-free.
+  // Periodically cycle the live 3D background camera across the configured showcase shots.
+  // Pauses automatic switches while browsing Settings or Demo Picker so UI stays hitch-free.
   useEffect(() => {
-    if (START_SCREEN_DEMOS.length <= 1) return
+    if (START_SCREEN_SHOTS.length <= 1) return
     if (view !== 'menu' && view !== 'language') return
     if (switchingDemo || exitingRef.current) return
     const timer = window.setTimeout(() => {
-      const next = nextShowcaseDemo(activeDemoRef.current)
-      void transitionToDemo(next)
-    }, START_SCREEN_DEMO_CYCLE_MS)
+      const next = nextShowcaseShot(activeShotRef.current.id)
+      void transitionToShot(next)
+    }, activeShot.durationMs)
     return () => window.clearTimeout(timer)
-  }, [view, activeDemo, switchingDemo, transitionToDemo])
+  }, [view, activeShot, switchingDemo, transitionToShot])
 
   // Escape closes the View Demo Station sub-view back to the main menu.
   useEffect(() => {
@@ -381,9 +397,9 @@ export function UnityStartScreen({
     fileInputRef.current?.click()
   }
 
-  const activeDemoMeta = EXAMPLE_STATIONS.find(item => item.id === activeDemo) ?? EXAMPLE_STATIONS[0]!
-  const loadingDemoMeta = loadingDemoTarget
-    ? (EXAMPLE_STATIONS.find(item => item.id === loadingDemoTarget) ?? null)
+  const activeDemoMeta = EXAMPLE_STATIONS.find(item => item.id === activeShot.demoId) ?? EXAMPLE_STATIONS[0]!
+  const loadingDemoMeta = loadingShotTarget
+    ? (EXAMPLE_STATIONS.find(item => item.id === loadingShotTarget.demoId) ?? null)
     : null
   const autosaveLabel = autosaveInfo
     ? (language === 'en' && autosaveInfo.nameEn ? autosaveInfo.nameEn : (autosaveInfo.name || autosaveInfo.nameEn))
@@ -555,28 +571,29 @@ export function UnityStartScreen({
             <span className={`startShowcaseDotLive${switchingDemo ? ' loading' : ''}`} aria-hidden="true" />
             <span className="startShowcaseInfo">
               <strong>
-                {switchingDemo && loadingDemoMeta
+                {switchingDemo && loadingDemoMeta && loadingShotTarget && loadingShotTarget.demoId !== activeShot.demoId
                   ? t('loading_showcase_switching', translate(loadingDemoMeta.name))
                   : translate(activeDemoMeta.name)}
               </strong>
-              <span>{translate(activeDemoMeta.description)}</span>
+              <span>{t(activeShot.labelKey)}</span>
               {switchingDemo && <span className="startShowcaseProgress" aria-hidden="true" />}
             </span>
-            {START_SCREEN_DEMOS.length > 1 && (
-              <div className="startShowcaseDots" role="group" aria-label={t('example_stations')}>
-                {START_SCREEN_DEMOS.map(demoId => {
-                  const entry = EXAMPLE_STATIONS.find(item => item.id === demoId)
-                  const label = entry ? translate(entry.name) : demoId
+            {START_SCREEN_SHOTS.length > 1 && (
+              <div className="startShowcaseDots" role="group" aria-label={t('start_showcase_now')}>
+                {START_SCREEN_SHOTS.map(shot => {
+                  const entry = EXAMPLE_STATIONS.find(item => item.id === shot.demoId)
+                  const stationLabel = entry ? translate(entry.name) : shot.demoId
+                  const label = `${stationLabel} · ${t(shot.labelKey)}`
                   return (
                     <button
-                      key={demoId}
+                      key={shot.id}
                       type="button"
-                      className={`startShowcaseStep${activeDemo === demoId ? ' active' : ''}`}
-                      aria-pressed={activeDemo === demoId}
+                      className={`startShowcaseStep${activeShot.id === shot.id ? ' active' : ''}`}
+                      aria-pressed={activeShot.id === shot.id}
                       aria-label={t('start_showcase_switch', label)}
                       title={label}
                       disabled={switchingDemo}
-                      onClick={() => void transitionToDemo(demoId)}
+                      onClick={() => void transitionToShot(shot)}
                     />
                   )
                 })}

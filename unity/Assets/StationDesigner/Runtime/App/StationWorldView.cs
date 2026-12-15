@@ -800,6 +800,20 @@ namespace Metro.App {
             rootObject.SetActive(true);
         }
 
+        /// <summary>Park a built world inactive without disposing its meshes or renderer states.</summary>
+        public void Deactivate() {
+            if (IsDisposed) return;
+            activated = false;
+            if (visibility != null) {
+                visibility.Applied -= OnVisibilityApplied;
+                foreach (var target in runtimeTargets) {
+                    if (target != null) visibility.Unregister(target);
+                }
+                visibility = null;
+            }
+            if (rootObject != null) rootObject.SetActive(false);
+        }
+
 #if !UNITY_WEBGL
         void DisableInteriorRoleShadows(string role) {
             if (!roleRoots.TryGetValue(role, out var root) || root == null) return;

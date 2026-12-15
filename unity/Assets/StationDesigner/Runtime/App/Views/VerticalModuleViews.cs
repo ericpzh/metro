@@ -5607,6 +5607,7 @@ namespace Metro.App.Views {
         }
 
         WorldState ActiveState() {
+            for (int i = worlds.Count - 1; i >= 0; i--) if (worlds[i].World != null && !worlds[i].World.IsDisposed && worlds[i].World.IsActivated) return worlds[i];
             for (int i = worlds.Count - 1; i >= 0; i--) if (worlds[i].World != null && !worlds[i].World.IsDisposed) return worlds[i];
             return null;
         }
