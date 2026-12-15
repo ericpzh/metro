@@ -135,8 +135,12 @@ namespace Metro.App {
         void Awake() {
             Active = this;
             StationEditProfiling.Enabled = true;
+            var effectiveShader = (stationShader == null ||
+                string.Equals(stationShader.name, "Universal Render Pipeline/Lit", StringComparison.Ordinal))
+                ? (StationCommonMaterials.FindSectionLitShader() ?? stationShader)
+                : stationShader;
             coordinator = new StationLoadCoordinator(transform) {
-                Assets = new StationViewAssets { Catalogue = catalogue, TrainCatalogue = trainCatalogue, Shader = stationShader, Font = font },
+                Assets = new StationViewAssets { Catalogue = catalogue, TrainCatalogue = trainCatalogue, Shader = effectiveShader, Font = font },
             };
             foreach (var renderer in StationRenderers.Snapshot()) coordinator.RegisterRenderer(renderer);
             coordinator.SetSimulationHost(new StationSimulationHost());

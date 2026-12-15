@@ -502,10 +502,11 @@ namespace Metro.App.Views {
 
                 int subCount = Math.Max(1, mesh.subMeshCount);
                 int meshLodCount = Math.Max(1, mesh.lodCount);
+                bool meshHasVertexColors = mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color);
                 for (int s = 0; s < subCount; s++) {
                     var mat = mats[Math.Min(s, mats.Length - 1)];
                     if (mat == null) continue;
-                    mat = StationCommonMaterials.ResolvePrefabPartMaterial(prefab.name, filter.gameObject.name, partBounds.size, mat);
+                    mat = StationCommonMaterials.ResolvePrefabPartMaterial(prefab.name, filter.gameObject.name, partBounds.size, mat, meshHasVertexColors);
                     var topo = mesh.GetTopology(s);
                     bool isTri = topo == MeshTopology.Triangles;
                     if (isTri && mesh.isReadable) {

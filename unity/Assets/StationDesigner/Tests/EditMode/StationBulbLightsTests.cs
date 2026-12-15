@@ -2158,6 +2158,124 @@ public class StationBulbLightsTests {
         }
     }
 
+    [Test]
+    public void GpuNightModelsAndPassengersAreLitInBrightRoom() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+        var passengerCatalogue = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(
+            "Assets/StationDesigner/Generated/Passengers/passenger-catalogue.asset");
+
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        var cells = new JArray();
+        for (int x = -3; x <= 4; x++) {
+            for (int y = -3; y <= 3; y++) {
+                cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 0, ["t"] = "solid", ["f"] = "floor.tile" });
+                cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 4, ["t"] = "solid", ["f"] = "ceil.baffle" });
+            }
+        }
+        for (int x = -3; x <= 4; x++) {
+            for (int z = 1; z <= 3; z++) {
+                cells.Add(new JObject { ["x"] = x, ["y"] = 3, ["z"] = z, ["t"] = "solid", ["f"] = "wall.enamel" });
+            }
+        }
+        station["cells"] = cells;
+        station["modules"] = new JArray {
+            new JObject { ["id"] = "np-l1", ["type"] = "light", ["x"] = -1, ["y"] = 0, ["z"] = 3, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "rectangular" } },
+            new JObject { ["id"] = "np-l2", ["type"] = "light", ["x"] = 2, ["y"] = 0, ["z"] = 3, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "rectangular" } },
+            new JObject { ["id"] = "np-cctv", ["type"] = "cctv", ["x"] = -1, ["y"] = 2, ["z"] = 3, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject() },
+            new JObject { ["id"] = "np-ext", ["type"] = "extinguisher", ["x"] = 2, ["y"] = 2, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+
+        var root = new GameObject("gpu night models passengers world");
+        var camGo = new GameObject("gpu night models passengers camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        var outDir = Path.Combine(RepoRoot(), ".preview/unity/bulb-lights-review");
+        Directory.CreateDirectory(outDir);
+
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+        var disabledSceneLights = new List<Light>();
+        GameObject passengerInstance = null;
+        try {
+            foreach (var existing in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)) {
+                if (existing.name != StationRenderRig.KeyLightName && existing.name != StationRenderRig.FillLightName && existing.enabled) {
+                    existing.enabled = false;
+                    disabledSceneLights.Add(existing);
+                }
+            }
+            StationRenderRig.Apply(camera);
+            StationRenderRig.SetOutdoorDaylight(0f);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 120f;
+            camera.fieldOfView = 55f;
+            camera.transform.position = new Vector3(0.5f, 2.2f, -3.2f);
+            camera.transform.LookAt(new Vector3(0.5f, 2.0f, 2.0f), Vector3.up);
+
+            var cellRenderer = new StationCellRenderer();
+            var equipRenderer = new StationEquipmentModuleRenderer();
+            using var world = new StationWorldView(root.transform, "gpu-night-models",
+                new IStationViewRenderer[] { cellRenderer, equipRenderer },
+                new StationViewAssets {
+                    Shader = StationCommonMaterials.FindSectionLitShader() ?? Shader.Find("Universal Render Pipeline/Lit"),
+                    Catalogue = catalogue,
+                });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            // Place a passenger standing in the middle of the room, upgraded through ResolveNightLitMaterial.
+            if (passengerCatalogue != null && passengerCatalogue.entries != null && passengerCatalogue.entries.Length > 0) {
+                var pEntry = passengerCatalogue.entries[0];
+                if (pEntry != null && pEntry.prefab != null) {
+                    passengerInstance = UnityEngine.Object.Instantiate(pEntry.prefab, root.transform, false);
+                    passengerInstance.transform.position = new Vector3(0.5f, 1.0f, 1.0f);
+                    passengerInstance.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                    foreach (var smr in passengerInstance.GetComponentsInChildren<SkinnedMeshRenderer>(true)) {
+                        var mats = smr.sharedMaterials;
+                        for (int i = 0; i < mats.Length; i++) {
+                            mats[i] = StationCommonMaterials.ResolveNightLitMaterial(mats[i], hasVertexColors: false);
+                        }
+                        smr.sharedMaterials = mats;
+                    }
+                }
+            }
+
+            using var reflections = new StationFixtureReflections();
+            reflections.Hide();
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "night-models-passengers-off.png"));
+            double offCenterLuma = MeanLuma(readback.GetPixels32(), readback.width, 540, 740, 220, 440);
+
+            reflections.Sync(read.Index, 0, visible: true, overrideCamera: camera);
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "night-models-passengers-on.png"));
+            double onCenterLuma = MeanLuma(readback.GetPixels32(), readback.width, 540, 740, 220, 440);
+
+            Assert.Greater(onCenterLuma, offCenterLuma + 28.0,
+                $"models and passengers in a lit night room must brighten with the room (off={offCenterLuma:F1}, on={onCenterLuma:F1})");
+        } finally {
+            StationRenderRig.SetOutdoorDaylight(1f);
+            foreach (var l in disabledSceneLights) {
+                if (l != null) l.enabled = true;
+            }
+            if (passengerInstance != null) UnityEngine.Object.DestroyImmediate(passengerInstance);
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(readback);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
     static double MeanLuma(Color32[] pixels, int width, int x0, int x1, int y0, int y1) {
         double sum = 0;
         int count = 0;

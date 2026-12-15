@@ -55,6 +55,9 @@ Shader "Metro/Station Staff Uniform"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "StationSectionClip.hlsl"
+            #include "StationFixtureReflection.hlsl"
+            #include "StationOutdoorLightField.hlsl"
+            float _StationOutdoorNight;
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -231,7 +234,11 @@ Shader "Metro/Station Staff Uniform"
                 Light mainLight = GetMainLight();
                 half ndl = saturate(dot(normalWS, mainLight.direction));
                 half3 sh = SampleSH(normalWS);
-                half3 lit = albedo * (sh + mainLight.color * ndl * 0.85h);
+                half allowField = _Surface <= 0.5h ? 1.0h : 0.0h;
+                half nightFactor = saturate((half)_StationOutdoorNight);
+                half3 indoorRoom = IndoorFixtureNightLight(input.positionWS, normalWS, nightFactor, allowField);
+                half3 outdoorLamp = allowField > 0.5h ? SampleStationOutdoorLight(input.positionWS, normalWS) : half3(0.0h, 0.0h, 0.0h);
+                half3 lit = albedo * (sh + mainLight.color * ndl * 0.85h + indoorRoom + outdoorLamp);
 
                 if (_Surface > 0.5h)
                 {

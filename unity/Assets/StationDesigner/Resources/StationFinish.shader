@@ -407,7 +407,7 @@ Shader "Metro/Station Finish"
                     half nightFactor = saturate((half)_StationOutdoorNight);
                     half3 indoorRoom = IndoorFixtureNightLight(input.positionWS, lighting.normalWS, nightFactor, allowFieldLight);
                     half3 outdoorLamp = SampleStationOutdoorLight(input.positionWS, lighting.normalWS);
-                    color.rgb += surface.albedo * (1.0h - surface.metallic) * (indoorRoom + outdoorLamp);
+                    color.rgb += surface.albedo * lerp(1.0h, 0.35h, surface.metallic) * (indoorRoom + outdoorLamp);
                 }
                 if (_Surface <= 0.5h && _ShowcaseLight.w > 0.01h) {
                     half3 over = max(color.rgb - 0.76h, half3(0.0h, 0.0h, 0.0h));

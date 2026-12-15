@@ -564,9 +564,17 @@ and per-model triangle counts, see
   its fixtures' own `StationFloors.Band(facts.Z, ...)` so high-mounted lights
   such as Tanwei 3F `z = 11` / `16 m` hangers never mis-band to 4F, zero
   `ActiveLevel` dependency) evaluated by `IndoorFixtureNightLight` in
-  `StationFinish.shader` and `StationStainless.hlsl` (opaque surfaces + lit
-  decals, excluding Ghost/Clear clones) so every ceiling-lit room stays evenly
-  bright at any view distance.
+  `StationFinish.shader`, `StationStainless.hlsl`, `StationSectionLit.shader`,
+  and `StationStaffUniform.shader` (opaque surfaces + lit decals, excluding
+  Ghost/Clear clones; metallic painted finishes retain `lerp(1.0, 0.35, metallic)`
+  diffuse bounce so dark steel remains legible). `StationCommonMaterials.ResolveNightLitMaterial`
+  (wired into `ResolvePrefabPartMaterial`, `UpgradePrefabHierarchy`, and
+  `PassengerCrowdView`, alongside `StationGameHost` preferring `Metro/Station Section Lit`
+  for `assets.Shader`) routes opaque `Shader Graphs/glTF-pbrMetallicRoughness` and
+  `Universal Render Pipeline/Lit` materials onto `Metro/Station Section Lit` (or
+  `Metro/Station Finish` with `_VertexColorWeight = 1` for vertex-colored non-emissive
+  meshes) without mutating source prefab assets so passengers, staff, CCTV, fire
+  extinguishers, and all equipment match room/street night brightness 1:1.
   - `InFixtureBand` and `IsUndergroundFixturePoint` bias upper-storey
     (`_StationFixtureBand.y`) and grade (`0 m`) boundaries by `±2 cm` along
     vertical normals (`-0.02` on upward top faces `normalWS.y > 0.5`, `+0.02` on

@@ -625,6 +625,24 @@ namespace Metro.App.Views {
             new Dictionary<(Material, int, StationDrawMode), Material>();
         readonly Dictionary<(Material[] baseArray, int toneBucket, StationDrawMode mode), Material[]> tonedArrayCache =
             new Dictionary<(Material[], int, StationDrawMode), Material[]>();
+        readonly Dictionary<Material[], Material[]> nightLitArrayCache =
+            new Dictionary<Material[], Material[]>();
+
+        Material[] UpgradePassengerMaterials(Material[] source) {
+            if (source == null || source.Length == 0) return source;
+            if (nightLitArrayCache.TryGetValue(source, out var cached)) return cached;
+            var upgraded = new Material[source.Length];
+            bool anyChanged = false;
+            for (int i = 0; i < source.Length; i++) {
+                var m = source[i];
+                var u = m != null ? StationCommonMaterials.ResolveNightLitMaterial(m, hasVertexColors: false) : null;
+                upgraded[i] = u;
+                if (!ReferenceEquals(u, m)) anyChanged = true;
+            }
+            var result = anyChanged ? upgraded : source;
+            nightLitArrayCache[source] = result;
+            return result;
+        }
         const int MaxSteadyAnimationSamplesPerFrame = 96;
         const int MaxInitialAnimationSamplesPerFrame = 128;
         const int MaxLodMeshSwapsPerFrame = 48;
@@ -1085,7 +1103,9 @@ namespace Metro.App.Views {
             if (Application.isPlaying && !Application.isEditor) skin.receiveShadows = false;
 #endif
             skin.localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
-            var originals = skin.sharedMaterials != null ? (Material[])skin.sharedMaterials.Clone() : Array.Empty<Material>();
+            var rawOriginals = skin.sharedMaterials != null ? (Material[])skin.sharedMaterials.Clone() : Array.Empty<Material>();
+            var originals = UpgradePassengerMaterials(rawOriginals);
+            if (!ReferenceEquals(originals, rawOriginals)) skin.sharedMaterials = originals;
 
             var target = root.GetComponent<StationVisibilityTarget>() ?? root.AddComponent<StationVisibilityTarget>();
             target.Configure(StationPartRole.Actor, Array.Empty<int>(), isParked: true);
@@ -1146,7 +1166,7 @@ namespace Metro.App.Views {
             LodSwapsThisFrame++;
             ClearToneBlock(actor);
             actor.LastToneMode = (StationDrawMode)(-1);
-            actor.OriginalMaterials = chosen?.materials ?? actor.FullMaterials;
+            actor.OriginalMaterials = chosen?.materials != null ? UpgradePassengerMaterials(chosen.materials) : actor.FullMaterials;
             actor.Skin.sharedMesh = mesh;
             actor.AppliedMesh = mesh;
             var desiredQuality = desired >= 1 ? SkinQuality.Bone2 : SkinQuality.Auto;
@@ -1683,6 +1703,7 @@ namespace Metro.App.Views {
             }
             tonedMaterialCache.Clear();
             tonedArrayCache.Clear();
+            nightLitArrayCache.Clear();
         }
 
         void SyncActorTone(PassengerCrowdActor actor, StationDrawMode mode) {

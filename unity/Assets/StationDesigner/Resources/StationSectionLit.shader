@@ -73,12 +73,40 @@ Shader "Metro/Station Section Lit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
             #undef LitPassFragment
             #include "StationSectionClip.hlsl"
+            #include "StationFixtureReflection.hlsl"
+            #include "StationOutdoorLightField.hlsl"
+            float _StationOutdoorNight;
 
             half4 SectionLitFragment(Varyings input) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 ClipStationSection(input.positionWS);
                 half4 color;
                 StationUrpLitFragment(input, color);
+                half allowField = (_Surface <= 0.5h || _BaseColor.a > 0.95h) ? 1.0h : 0.0h;
+                half nightFactor = saturate((half)_StationOutdoorNight);
+                UNITY_BRANCH
+                if (allowField > 0.5h && (nightFactor > 0.001h || _StationOutdoorLightParams.w > 0.5))
+                {
+                    half3 nWS = normalize(input.normalWS);
+                    half3 indoorRoom = IndoorFixtureNightLight(input.positionWS, nWS, nightFactor, allowField);
+                    half3 outdoorLamp = SampleStationOutdoorLight(input.positionWS, nWS);
+                    half3 fieldLight = indoorRoom + outdoorLamp;
+                    if (any(fieldLight > 0.001h))
+                    {
+                        half3 baseAlbedo = SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap)).rgb * _BaseColor.rgb;
+                        half diffShare = lerp(1.0h, 0.35h, saturate(_Metallic));
+                        half3 fieldContrib = baseAlbedo * diffShare * fieldLight;
+                        #ifdef _ADDITIONAL_LIGHTS_VERTEX
+                            half rawFog = input.fogFactorAndVertexLight.x;
+                        #else
+                            half rawFog = input.fogFactor;
+                        #endif
+                        half fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), rawFog);
+                        fieldContrib = MixFogColor(fieldContrib, half3(0.0h, 0.0h, 0.0h), fogCoord);
+                        color.rgb += fieldContrib;
+                    }
+                }
                 return color;
             }
             ENDHLSL

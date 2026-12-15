@@ -486,6 +486,150 @@ namespace Metro.App {
         }
 
         static readonly Dictionary<Material, Material> outdoorSurfaceCache = new Dictionary<Material, Material>();
+        static readonly Dictionary<(Material, bool), Material> nightLitCache = new Dictionary<(Material, bool), Material>();
+        static Shader cachedSectionLitShader;
+
+        /// <summary>
+        /// Resolve <c>Metro/Station Section Lit</c> (URP Lit + section clipping + indoor/outdoor
+        /// night light fields) so opaque models, passengers, and procedural equipment receive
+        /// the same camera-independent night illumination as station walls and floors.
+        /// </summary>
+        public static Shader FindSectionLitShader() {
+            if (cachedSectionLitShader != null) return cachedSectionLitShader;
+            cachedSectionLitShader = Resources.Load<Shader>("StationSectionLit")
+                ?? Shader.Find("Metro/Station Section Lit");
+            return cachedSectionLitShader;
+        }
+
+        /// <summary>
+        /// Convert opaque imported <c>Shader Graphs/glTF-pbrMetallicRoughness</c> and
+        /// <c>Universal Render Pipeline/Lit</c> materials into cached night-field-aware
+        /// materials (<c>Metro/Station Section Lit</c>, or <c>Metro/Station Finish</c> when
+        /// vertex colors are present without emission/normal maps) without mutating source
+        /// prefab assets. Transparent, alpha-tested, glass, unlit, and already-upgraded
+        /// materials are returned unchanged.
+        /// </summary>
+        public static Material ResolveNightLitMaterial(Material source, bool hasVertexColors = false) {
+            if (!source || source.shader == null) return source;
+            string shaderName = source.shader.name;
+            bool isGltf = string.Equals(shaderName, "Shader Graphs/glTF-pbrMetallicRoughness", StringComparison.Ordinal);
+            bool isUrpLit = !isGltf && string.Equals(shaderName, "Universal Render Pipeline/Lit", StringComparison.Ordinal);
+            if (!isGltf && !isUrpLit) return source;
+
+            // Leave transparent glass/decals and alpha-tested foliage untouched on their authored shader.
+            if (source.renderQueue >= 2450 ||
+                source.IsKeywordEnabled("_ALPHATEST_ON") ||
+                source.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") ||
+                string.Equals(source.GetTag("RenderType", false), "Transparent", StringComparison.OrdinalIgnoreCase)) {
+                return source;
+            }
+            if (isUrpLit && source.HasProperty("_Surface") && source.GetFloat("_Surface") > 0.5f) return source;
+
+            var cacheKey = (source, isGltf && hasVertexColors);
+            if (nightLitCache.TryGetValue(cacheKey, out var cached) && cached != null) return cached;
+
+            if (isUrpLit) {
+                var sectionLit = FindSectionLitShader();
+                if (sectionLit == null || !sectionLit.isSupported) return source;
+                var mat = new Material(source) {
+                    name = CleanMaterialName(source),
+                    shader = sectionLit,
+                    hideFlags = HideFlags.HideAndDontSave,
+                    enableInstancing = true,
+                };
+                nightLitCache[cacheKey] = mat;
+                return mat;
+            }
+
+            // Imported glTF PBR material: inspect optional emission/normal/occlusion maps.
+            Color emissiveColor = source.HasProperty("emissiveFactor") ? source.GetColor("emissiveFactor") : Color.black;
+            Texture emissiveTex = source.HasProperty("emissiveTexture") ? source.GetTexture("emissiveTexture") : null;
+            bool hasEmission = emissiveTex != null || emissiveColor.r > 0.001f || emissiveColor.g > 0.001f || emissiveColor.b > 0.001f;
+            Texture normalTex = source.HasProperty("normalTexture") ? source.GetTexture("normalTexture") : null;
+            Texture occTex = source.HasProperty("occlusionTexture") ? source.GetTexture("occlusionTexture") : null;
+            bool doubleSided = source.HasProperty("_CullMode") && source.GetFloat("_CullMode") < 0.5f;
+
+            // Vertex-colored glTF meshes without emission or normal maps (clothing shelves, stairs,
+            // city exits) route through Metro/Station Finish so COLOR_0 multiplies albedo cleanly.
+            if (hasVertexColors && !hasEmission && normalTex == null) {
+                var finishShader = StationFinishLibrary.FindShader();
+                if (finishShader != null && finishShader.isSupported) {
+                    var mat = new Material(finishShader) {
+                        name = CleanMaterialName(source),
+                        hideFlags = HideFlags.HideAndDontSave,
+                        enableInstancing = true,
+                    };
+                    if (source.HasProperty("baseColorFactor")) mat.SetColor(BaseColorId, source.GetColor("baseColorFactor"));
+                    else mat.SetColor(BaseColorId, Color.white);
+                    if (source.HasProperty("baseColorTexture")) {
+                        var tex = source.GetTexture("baseColorTexture");
+                        if (tex != null) {
+                            mat.SetTexture(BaseMapId, tex);
+                            mat.SetTextureScale(BaseMapId, source.GetTextureScale("baseColorTexture"));
+                            mat.SetTextureOffset(BaseMapId, source.GetTextureOffset("baseColorTexture"));
+                        }
+                    }
+                    if (mat.HasProperty(MetallicId))
+                        mat.SetFloat(MetallicId, source.HasProperty("metallicFactor") ? source.GetFloat("metallicFactor") : 0f);
+                    if (mat.HasProperty(SmoothnessId)) {
+                        float rough = source.HasProperty("roughnessFactor") ? source.GetFloat("roughnessFactor") : 0.85f;
+                        mat.SetFloat(SmoothnessId, Mathf.Clamp01(1f - rough));
+                    }
+                    if (mat.HasProperty(VertexColorWeightId)) mat.SetFloat(VertexColorWeightId, 1f);
+                    if (mat.HasProperty(FixtureReflectionId)) mat.SetVector(FixtureReflectionId, Vector4.zero);
+                    if (doubleSided && mat.HasProperty(CullId)) mat.SetFloat(CullId, 0f);
+                    mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                    nightLitCache[cacheKey] = mat;
+                    return mat;
+                }
+            }
+
+            var litShader = FindSectionLitShader();
+            if (litShader == null || !litShader.isSupported) return source;
+            var converted = new Material(litShader) {
+                name = CleanMaterialName(source),
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+            };
+            if (source.HasProperty("baseColorFactor")) converted.SetColor(BaseColorId, source.GetColor("baseColorFactor"));
+            else converted.SetColor(BaseColorId, Color.white);
+            if (source.HasProperty("baseColorTexture")) {
+                var tex = source.GetTexture("baseColorTexture");
+                if (tex != null) {
+                    converted.SetTexture(BaseMapId, tex);
+                    converted.SetTextureScale(BaseMapId, source.GetTextureScale("baseColorTexture"));
+                    converted.SetTextureOffset(BaseMapId, source.GetTextureOffset("baseColorTexture"));
+                }
+            }
+            if (converted.HasProperty(MetallicId))
+                converted.SetFloat(MetallicId, source.HasProperty("metallicFactor") ? source.GetFloat("metallicFactor") : 0f);
+            if (converted.HasProperty(SmoothnessId)) {
+                float rough = source.HasProperty("roughnessFactor") ? source.GetFloat("roughnessFactor") : 0.85f;
+                converted.SetFloat(SmoothnessId, Mathf.Clamp01(1f - rough));
+            }
+            if (normalTex != null && converted.HasProperty("_BumpMap")) {
+                converted.SetTexture("_BumpMap", normalTex);
+                if (source.HasProperty("normalTextureScale") && converted.HasProperty("_BumpScale"))
+                    converted.SetFloat("_BumpScale", source.GetFloat("normalTextureScale"));
+                converted.EnableKeyword("_NORMALMAP");
+            }
+            if (occTex != null && converted.HasProperty("_OcclusionMap")) {
+                converted.SetTexture("_OcclusionMap", occTex);
+                if (source.HasProperty("occlusionTextureStrength") && converted.HasProperty("_OcclusionStrength"))
+                    converted.SetFloat("_OcclusionStrength", source.GetFloat("occlusionTextureStrength"));
+                converted.EnableKeyword("_OCCLUSIONMAP");
+            }
+            if (hasEmission && converted.HasProperty("_EmissionColor")) {
+                converted.SetColor("_EmissionColor", emissiveColor);
+                if (emissiveTex != null && converted.HasProperty("_EmissionMap"))
+                    converted.SetTexture("_EmissionMap", emissiveTex);
+                converted.EnableKeyword("_EMISSION");
+            }
+            if (doubleSided && converted.HasProperty(CullId)) converted.SetFloat(CullId, 0f);
+            converted.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            nightLitCache[cacheKey] = converted;
+            return converted;
+        }
 
         /// <summary>
         /// Convert imported glTF <c>outdoorSurface</c> (sidewalk/lawn paving) and <c>tactile</c>
@@ -541,18 +685,20 @@ namespace Metro.App {
             string prefabName,
             string nodeName,
             Vector3 partBoundsSize,
-            Material source) {
+            Material source,
+            bool hasVertexColors = false) {
             if (!source) return source;
             var mat = string.IsNullOrEmpty(prefabName)
                 ? source
                 : StationBulbMaterials.ResolvePartMaterial(prefabName, nodeName, partBoundsSize, source);
-            return ResolveOutdoorSurfaceMaterial(ResolveRampCladdingMaterial(ResolveStainlessMaterial(mat)));
+            mat = ResolveOutdoorSurfaceMaterial(ResolveRampCladdingMaterial(ResolveStainlessMaterial(mat)));
+            return ResolveNightLitMaterial(mat, hasVertexColors);
         }
 
         /// <summary>
         /// Upgrade all common materials (luminaire bulbs when <paramref name="prefabName"/> is
-        /// given, and every imported stainless steel slot) on an instantiated prefab hierarchy
-        /// without mutating source prefab assets.
+        /// given, every imported stainless steel slot, and opaque night-field lighting) on an
+        /// instantiated prefab hierarchy without mutating source prefab assets.
         /// </summary>
         public static void UpgradePrefabHierarchy(GameObject instance, string prefabName = null) {
             if (!instance) return;
@@ -565,9 +711,14 @@ namespace Metro.App {
                 if (!mr) continue;
                 var mats = mr.sharedMaterials;
                 if (mats == null || mats.Length == 0) continue;
+                var mf = mr.GetComponent<MeshFilter>();
+                var sharedMesh = mf != null ? mf.sharedMesh : null;
+                bool hasVertexColors = sharedMesh != null &&
+                    sharedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color);
                 bool changed = false;
                 for (int s = 0; s < mats.Length; s++) {
                     var replaced = ResolveOutdoorSurfaceMaterial(ResolveRampCladdingMaterial(ResolveStainlessMaterial(mats[s])));
+                    replaced = ResolveNightLitMaterial(replaced, hasVertexColors);
                     if (!ReferenceEquals(replaced, mats[s])) {
                         mats[s] = replaced;
                         changed = true;
