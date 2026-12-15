@@ -560,7 +560,10 @@ and per-model triangle counts, see
   `BuildIndoorNightField` also bakes a floor-agnostic, camera-independent 2×2
   tiled `RGBA32` `_StationIndoorNightField` (up to `16` physical ceiling-height
   planes via `_StationIndoorNightCeilings[4]` / `_StationIndoorNightFloors[4]`,
-  zero `ActiveLevel` dependency) evaluated by `IndoorFixtureNightLight` in
+  `12 m` reach, `384 px` max tile edge, computing each plane's `minFloor` from
+  its fixtures' own `StationFloors.Band(facts.Z, ...)` so high-mounted lights
+  such as Tanwei 3F `z = 11` / `16 m` hangers never mis-band to 4F, zero
+  `ActiveLevel` dependency) evaluated by `IndoorFixtureNightLight` in
   `StationFinish.shader` and `StationStainless.hlsl` (opaque surfaces + lit
   decals, excluding Ghost/Clear clones) so every ceiling-lit room stays evenly
   bright at any view distance.
@@ -617,12 +620,14 @@ and per-model triangle counts, see
     `StationCommonMaterials.UpgradePrefabHierarchy` route imported glTF
     `outdoorSurface` sidewalk/lawn paving and `tactile` tiles through
     `StationCommonMaterials.ResolveOutdoorSurfaceMaterial`. The real URP
-    `Point`/`Spot` pool binds up to `48` desktop Forward+ (`8` WebGL) shadowless
+    `Point`/`Spot` pool binds up to `128` desktop Forward+ (`8` WebGL) shadowless
     lights ranked strictly by smooth `distSq * priorityBias` (no frustum cliff),
-    using gentle nearby street-lamp spots (`intensity: 8`, `range: 14 m`, fading
+    giving unbaked `WallLight` (`spot`/`wall`) fixtures top priority
+    (`priorityBias: 0.04`, fading `100–180 m`) so they are never evicted by
+    lower-floor ceiling clusters, using gentle nearby street-lamp spots (`intensity: 8`, `range: 14 m`, fading
     `36–64 m`) for 3D trees/props, gentle floor-agnostic 6 m grid-clustered ceiling
-    `RoomLight` downward `162°` spots (`intensity: 1.1–1.8`, fading `65–110 m`,
-    complementing the camera-independent `_StationIndoorNightField`), indoor
+    `RoomLight` downward `162°` spots (`intensity: 1.6–2.5`, `priorityBias: 0.85`,
+    fading `65–110 m`, complementing the camera-independent `_StationIndoorNightField`), indoor
     equipment bulbs fading `50–85 m`, and live-phase traffic lights (`intensity: 22 /
     6.5`, fading `100–160 m`).
     Road vehicles (`RoadVehicleViews`, cars/buses/mopeds, skipping bicycles) attach

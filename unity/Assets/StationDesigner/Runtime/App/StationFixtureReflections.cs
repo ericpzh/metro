@@ -606,17 +606,21 @@ namespace Metro.App {
             var mounts = cachedMounts ?? StationCeilingMounts.ForIndex(index);
             cachedMounts = mounts;
 
-            var byPlane = new Dictionary<int, (float maxUnderside, List<Diffuser> fixtures)>();
+            var doc = index.Document;
+            var byPlane = new Dictionary<int, (float maxUnderside, float minFloor, List<Diffuser> fixtures)>();
             for (int i = 0; i < lights.Count; i++) {
                 var facts = lights[i]?.Facts;
                 if (facts != null && StationFootprints.IsWallLight(facts.Type, facts.Config)) continue;
                 if (facts == null) continue;
                 float underside = (float)mounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
+                int lightBand = StationFloors.Band(facts.Z, doc.Floors, doc.LevelBase, storeyHeight);
+                float lightFloor = Mathf.Min(lightBand, underside - 1.5f);
                 int key = Mathf.RoundToInt(underside);
                 if (!byPlane.TryGetValue(key, out var group)) {
-                    group = (underside, new List<Diffuser>());
-                } else if (underside > group.maxUnderside) {
-                    group.maxUnderside = underside;
+                    group = (underside, lightFloor, new List<Diffuser>());
+                } else {
+                    if (underside > group.maxUnderside) group.maxUnderside = underside;
+                    if (lightFloor < group.minFloor) group.minFloor = lightFloor;
                 }
                 group.fixtures.Add(new Diffuser(facts));
                 byPlane[key] = group;
@@ -635,7 +639,7 @@ namespace Metro.App {
             }
             keys.Sort();
 
-            const float reach = 7.5f;
+            const float reach = 12.0f;
             float reachSq = reach * reach;
             var origin = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
             var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
@@ -643,13 +647,11 @@ namespace Metro.App {
                 indoorNightCeilings[t] = new Vector4(-1e5f, -1e5f, -1e5f, -1e5f);
                 indoorNightFloors[t] = new Vector4(1e5f, 1e5f, 1e5f, 1e5f);
             }
-            var doc = index.Document;
             int planeCount = keys.Count;
             for (int p = 0; p < planeCount; p++) {
                 var group = byPlane[keys[p]];
                 float ceilY = group.maxUnderside;
-                int band = StationFloors.Band(Mathf.FloorToInt(ceilY - 0.5f), doc.Floors, doc.LevelBase, storeyHeight);
-                float floorY = Mathf.Min(band, ceilY - 1.5f);
+                float floorY = group.minFloor;
                 var cVec = indoorNightCeilings[p >> 2];
                 var fVec = indoorNightFloors[p >> 2];
                 cVec[p & 3] = ceilY;
@@ -669,8 +671,8 @@ namespace Metro.App {
                 ReleaseIndoorNightField();
                 return;
             }
-            int tileW = Mathf.Clamp(Mathf.CeilToInt(span.x * 2f), 1, 256);
-            int tileH = Mathf.Clamp(Mathf.CeilToInt(span.y * 2f), 1, 256);
+            int tileW = Mathf.Clamp(Mathf.CeilToInt(span.x * 2f), 1, 384);
+            int tileH = Mathf.Clamp(Mathf.CeilToInt(span.y * 2f), 1, 384);
             int texW = tileW * 2;
             int texH = tileH * 2;
             var texel = new Vector2(span.x / tileW, span.y / tileH);
@@ -702,7 +704,7 @@ namespace Metro.App {
                             float dSq = dx * dx + dySq;
                             if (dSq >= reachSq) continue;
                             float falloff = 1f - dSq / reachSq;
-                            int add = Mathf.RoundToInt(strength * falloff * falloff * falloff);
+                            int add = Mathf.RoundToInt(strength * falloff * falloff * (0.35f + 0.65f * falloff));
                             int at = row + x;
                             var px = values[at];
                             switch (channel) {

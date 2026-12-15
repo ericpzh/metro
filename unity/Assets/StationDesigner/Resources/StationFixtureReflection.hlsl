@@ -108,10 +108,10 @@ half3 IndoorFixtureNightLight(float3 positionWS, float3 normalWS, half nightFact
             signGlow = field.b * (1.0h - field.g * 0.85h) * 0.16h;
         }
         if (raw > 0.001h || signGlow > 0.001h) {
-            half room = saturate(raw * 1.30h);
-            room = room / (0.38h + 0.62h * room);
-            half facing = lerp(0.50h, 1.0h, saturate((half)normalWS.y * 0.5h + 0.5h));
-            half strength = (room * facing * 0.78h + signGlow) * nightFactor;
+            half room = saturate(raw * 1.45h);
+            room = room / (0.28h + 0.72h * room);
+            half facing = lerp(0.52h, 1.0h, saturate((half)normalWS.y * 0.5h + 0.5h));
+            half strength = (room * facing * 1.35h + signGlow) * nightFactor;
             irr = half3(0.98h, 0.96h, 0.91h) * strength;
         }
     }

@@ -487,6 +487,7 @@ namespace Metro.App {
             public readonly bool StreetLamp;
             public readonly bool TrafficLight;
             public readonly bool RoomLight;
+            public readonly bool WallLight;
             public readonly bool AtGrade;
             public readonly float WorldZ;
             public readonly StationTrafficLightArtwork.SignalBinding TrafficBinding;
@@ -498,7 +499,7 @@ namespace Metro.App {
                 Vector3 forward = default, float spotAngle = 0f, bool streetLamp = false,
                 bool atGrade = false, bool trafficLight = false,
                 StationTrafficLightArtwork.SignalBinding trafficBinding = null,
-                float worldZ = 0f, bool roomLight = false) {
+                float worldZ = 0f, bool roomLight = false, bool wallLight = false) {
                 ModuleId = moduleId;
                 Position = position;
                 AltPosition = altPosition;
@@ -514,6 +515,7 @@ namespace Metro.App {
                 StreetLamp = streetLamp;
                 TrafficLight = trafficLight;
                 RoomLight = roomLight;
+                WallLight = wallLight;
                 AtGrade = atGrade;
                 WorldZ = worldZ;
                 TrafficBinding = trafficBinding;
@@ -530,15 +532,15 @@ namespace Metro.App {
         static readonly int OutdoorLightAreaId = Shader.PropertyToID("_StationOutdoorLightArea");
         static readonly int OutdoorLightParamsId = Shader.PropertyToID("_StationOutdoorLightParams");
 
-        static int PoolCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 8 : 48;
+        static int PoolCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 8 : 128;
         const float StreetLampRealFadeStart = 36f;
         const float StreetLampRealFadeEnd = 64f;
         const int OutdoorFieldMaxEdge = 512;
         const float OutdoorFieldMaxIrradiance = 1.0f;
 
-        readonly List<Emitter> emitters = new List<Emitter>(128);
-        readonly List<RankedEmitter> ranked = new List<RankedEmitter>(128);
-        readonly List<Light> pool = new List<Light>(48);
+        readonly List<Emitter> emitters = new List<Emitter>(256);
+        readonly List<RankedEmitter> ranked = new List<RankedEmitter>(256);
+        readonly List<Light> pool = new List<Light>(128);
         readonly Dictionary<string, bool> signalGreenLookup = new Dictionary<string, bool>(8, StringComparer.Ordinal);
         Texture2D outdoorLightField;
         Vector4 outdoorLightArea;
@@ -831,7 +833,11 @@ namespace Metro.App {
                 if (e.RoomLight && roomLightDayScale <= 0.001f) continue;
                 var delta = e.Position - camPos;
                 float distSq = delta.sqrMagnitude;
-                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : e.RoomLight ? 110f : FadeEndDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd
+                    : e.TrafficLight ? 160f
+                    : e.WallLight ? 180f
+                    : e.RoomLight ? 110f
+                    : FadeEndDistance;
                 if (distSq >= fadeEnd * fadeEnd) continue;
                 float dist = Mathf.Sqrt(distSq);
                 // Rank strictly by distance * priority (no frustum cliff) so rotating the camera
@@ -861,8 +867,16 @@ namespace Metro.App {
             for (int i = 0; i < count; i++) {
                 var entry = ranked[i];
                 var e = emitters[entry.Index];
-                float fadeStart = e.StreetLamp ? StreetLampRealFadeStart : e.TrafficLight ? 100f : e.RoomLight ? 65f : FadeStartDistance;
-                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : e.RoomLight ? 110f : FadeEndDistance;
+                float fadeStart = e.StreetLamp ? StreetLampRealFadeStart
+                    : e.TrafficLight ? 100f
+                    : e.WallLight ? 100f
+                    : e.RoomLight ? 65f
+                    : FadeStartDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd
+                    : e.TrafficLight ? 160f
+                    : e.WallLight ? 180f
+                    : e.RoomLight ? 110f
+                    : FadeEndDistance;
                 float distFade = 1f - Mathf.InverseLerp(fadeStart, fadeEnd, entry.Distance);
                 distFade *= distFade;
                 float dayScale = e.StreetLamp
@@ -1294,8 +1308,9 @@ namespace Metro.App {
                         var pivot = hasWf ? wfPivot : StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ);
                         var origin = pivot + yaw * WallHeadPosition(spot);
                         emitters.Add(new Emitter(origin + dir * (spot ? .17f : .0525f),
-                            new Color(1f, .97f, .92f), range: 10f, intensity: spot ? 5f : 3f,
-                            priorityBias: .22f, forward: dir, spotAngle: spot ? 42f : 114f, roomLight: true));
+                            new Color(1f, .97f, .92f), range: 10f, intensity: spot ? 5.5f : 3.5f,
+                            priorityBias: .04f, forward: dir, spotAngle: spot ? 42f : 114f,
+                            roomLight: true, wallLight: true));
                         continue;
                     }
                     if (facts == null) continue;
@@ -1315,13 +1330,13 @@ namespace Metro.App {
                 foreach (var pair in clusters) {
                     var avg = pair.Value.sum / pair.Value.count;
                     float dropY = avg.y - 0.18f;
-                    float intensity = Mathf.Lerp(1.1f, 1.8f, Mathf.Clamp01((pair.Value.count - 1) / 3f));
+                    float intensity = Mathf.Lerp(1.6f, 2.5f, Mathf.Clamp01((pair.Value.count - 1) / 3f));
                     emitters.Add(new Emitter(
                         new Vector3(avg.x, dropY, avg.z),
                         roomColor,
-                        range: 13.5f,
+                        range: 14f,
                         intensity: intensity,
-                        priorityBias: 0.22f,
+                        priorityBias: 0.85f,
                         forward: Vector3.down,
                         spotAngle: 162f,
                         roomLight: true));

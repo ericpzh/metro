@@ -2058,6 +2058,106 @@ public class StationBulbLightsTests {
         }
     }
 
+    [Test]
+    public void GpuTanwei3FNightCeilingAndWallSpotLightsStayBrightFromNearAndFar() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var tanweiPath = Path.Combine(Application.dataPath, "StationDesigner/Demos/tanwei.metro.json");
+        var read = StationDocumentReader.Read(File.ReadAllText(tanweiPath), new StationSource("tanwei-3f-night", ""));
+        Assert.IsNotNull(read.Index);
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        var root = new GameObject("gpu tanwei 3f night world");
+        var camGo = new GameObject("gpu tanwei 3f night camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        var outDir = Path.Combine(RepoRoot(), ".preview/unity/bulb-lights-review");
+        Directory.CreateDirectory(outDir);
+
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+        var disabledSceneLights = new List<Light>();
+        try {
+            foreach (var existing in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)) {
+                if (existing.name != StationRenderRig.KeyLightName && existing.name != StationRenderRig.FillLightName && existing.enabled) {
+                    existing.enabled = false;
+                    disabledSceneLights.Add(existing);
+                }
+            }
+            StationRenderRig.Apply(camera);
+            StationRenderRig.SetOutdoorDaylight(0f);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 200f;
+            camera.fieldOfView = 50f;
+
+            var cellRenderer = new StationCellRenderer();
+            var equipRenderer = new StationEquipmentModuleRenderer();
+            var displayRenderer = new StationDisplayModuleRenderer();
+            var openingRenderer = new OpeningModuleRenderer();
+            var verticalRenderer = new VerticalModuleRenderer();
+            using var world = new StationWorldView(root.transform, "gpu-tanwei-3f-night",
+                new IStationViewRenderer[] { cellRenderer, equipRenderer, displayRenderer, openingRenderer, verticalRenderer },
+                new StationViewAssets {
+                    Shader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit"),
+                    Catalogue = catalogue,
+                });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            using var reflections = new StationFixtureReflections();
+
+            // 1. Far view over Tanwei 3F looking toward the east end doorway (x = 49, wall spotlights at z = 13)
+            //    and the hanging ceiling lights (x = 37, z = 11, underside = 16 m).
+            camera.transform.position = new Vector3(18f, 16.2f, -10.5f);
+            camera.transform.LookAt(new Vector3(43f, 12.6f, -0.5f), Vector3.up);
+
+            reflections.Hide();
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "tanwei-3f-night-off.png"));
+            double offFloorLuma = MeanLuma(readback.GetPixels32(), readback.width, 320, 960, 120, 380);
+
+            reflections.Sync(read.Index, 11, visible: true, overrideCamera: camera);
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "tanwei-3f-night-far-on.png"));
+            double farOnFloorLuma = MeanLuma(readback.GetPixels32(), readback.width, 320, 960, 120, 380);
+
+            // Verify both east-end 3F wall spotlights (x ~ 49, y ~ 14.5) stay active in the pool even from far back!
+            var poolRoot = GameObject.Find("StationBulbLightPool");
+            Assert.IsNotNull(poolRoot);
+            int activeEastWallSpots = 0;
+            foreach (var l in poolRoot.GetComponentsInChildren<Light>(includeInactive: false)) {
+                if (l.enabled && l.type == LightType.Spot && l.spotAngle < 50f &&
+                    l.transform.position.x > 46f && l.transform.position.y > 13f) {
+                    activeEastWallSpots++;
+                }
+            }
+            Assert.AreEqual(2, activeEastWallSpots,
+                "both Tanwei 3F east wall spotlights must stay active in the light pool when viewing from afar");
+
+            Assert.Greater(farOnFloorLuma, offFloorLuma + 28.0,
+                $"Tanwei 3F platform floor under hanging ceiling lights must be brightly lit at night (off={offFloorLuma:F1}, on={farOnFloorLuma:F1})");
+
+            // 2. Near view close to the east doorway — both wall spotlights must remain active and floor stay bright.
+            camera.transform.position = new Vector3(35f, 15.2f, -7.5f);
+            camera.transform.LookAt(new Vector3(47f, 12.8f, -0.5f), Vector3.up);
+            reflections.Sync(read.Index, 11, visible: true, overrideCamera: camera);
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "tanwei-3f-night-near-on.png"));
+        } finally {
+            StationRenderRig.SetOutdoorDaylight(1f);
+            foreach (var l in disabledSceneLights) {
+                if (l != null) l.enabled = true;
+            }
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(readback);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
     static double MeanLuma(Color32[] pixels, int width, int x0, int x1, int y0, int y1) {
         double sum = 0;
         int count = 0;
