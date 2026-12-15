@@ -1,0 +1,18 @@
+Station Designer urban panorama photography
+
+CBD
+
+“Skyline of Shenzhen from Hong Kong” by Sparktour — CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Skyline_of_Shenzhen_from_Hong_Kong.jpg
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Apartment blocks
+
+“Osaka Skyline from Tsutenkaku 20260510 112019 UTC+9.jpg” by Loggieloggie — CC0 1.0
+https://commons.wikimedia.org/wiki/File:Osaka_Skyline_from_Tsutenkaku_20260510_112019_UTC%2B9.jpg
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Both urban texture sets were cropped, leveled, scaled, color-graded, repeated,
+and tiled for Station Designer. The resulting CBD and apartment panorama images,
+including their detail tiles, are licensed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/

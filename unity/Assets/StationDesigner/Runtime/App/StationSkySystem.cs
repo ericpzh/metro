@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Metro.Build;
 using Metro.Sim;
 using Metro.View;
@@ -73,6 +74,7 @@ namespace Metro.App {
         string style = StationSkyStyles.Clouds;
         string appliedStyle;
         Texture2D panorama;
+        readonly PanoramaDetail detail = new PanoramaDetail();
         double hour = TimeOfDayOf(DefaultSimTime) / 3600.0;
         double appliedHour = double.NaN;
         float intensity = SkyIntensity(DefaultSimTime);
@@ -231,6 +233,7 @@ namespace Metro.App {
                         mat.SetVector("_PanoramaFog", new Vector4(haze.r, haze.g, haze.b, 1));
                         fog = QualitySettings.activeColorSpace == ColorSpace.Linear ? haze.gamma : haze;
                     } else {
+                        detail.Clear(mat);
                         mat.SetTexture("_Panorama", null);
                         mat.SetTexture("_SkyMap", SharedCubemap());
                         mat.SetFloat("_Intensity", intensity);
@@ -249,6 +252,7 @@ namespace Metro.App {
                 RenderSettings.fogEndDistance = StationRenderRig.FogEnd;
                 RenderSettings.fogColor = fog;
             } else {
+                detail.Clear(skyMaterial);
                 RestoreVoidOnCamera(camera);
                 RenderSettings.reflectionIntensity = 0f;
                 RenderSettings.fog = true;
@@ -287,6 +291,7 @@ namespace Metro.App {
                     return;
                 }
             }
+            detail.Update(material, style, forward);
         }
 
         public JObject SnapshotJson(Camera camera = null) {
@@ -312,9 +317,103 @@ namespace Metro.App {
             appliedHour = double.NaN;
             panorama = null;
             boundCamera = null;
+            detail.Clear(skyMaterial);
             if (skyMaterial != null) {
                 DestroyNow(skyMaterial);
                 skyMaterial = null;
+            }
+        }
+
+        sealed class PanoramaDetail {
+            const int SectorCount = 8;
+            const int SlotCount = 3;
+            static readonly Dictionary<string, Tile> Loaded = new Dictionary<string, Tile>();
+            static readonly int[] TextureIds = {
+                Shader.PropertyToID("_Detail0"), Shader.PropertyToID("_Detail1"), Shader.PropertyToID("_Detail2"),
+            };
+            static readonly int IndicesId = Shader.PropertyToID("_DetailIds");
+
+            sealed class Tile {
+                public int Sector;
+                public int Users;
+                public string Path;
+                public ResourceRequest Request;
+            }
+
+            readonly Tile[] slots = new Tile[SlotCount];
+            readonly Tile[] previousSlots = new Tile[SlotCount];
+            readonly Texture2D[] bound = new Texture2D[SlotCount];
+            string currentStyle;
+            int currentSector = -1;
+            Vector4 indices = -Vector4.one;
+
+            public void Update(Material material, string style, Vector3 forward) {
+                if (material == null) return;
+                int sector = Mathf.FloorToInt((Mathf.Atan2(forward.z, forward.x) / (2 * Mathf.PI) + 0.5f) * SectorCount) % SectorCount;
+                bool windowChanged = sector != currentSector || currentStyle != style;
+                if (windowChanged) {
+                    currentStyle = style;
+                    currentSector = sector;
+                    for (int i = 0; i < SlotCount; i++) {
+                        int nextSector = (sector + i + SectorCount - 1) % SectorCount;
+                        previousSlots[i] = slots[i];
+                        slots[i] = SystemInfo.maxTextureSize >= 4104 ? Acquire(style, nextSector) : null;
+                    }
+                }
+
+                bool changed = false;
+                for (int i = 0; i < SlotCount; i++) {
+                    var tile = slots[i];
+                    var texture = tile != null && tile.Request.isDone ? tile.Request.asset as Texture2D : null;
+                    if (texture == bound[i]) continue;
+                    bound[i] = texture;
+                    indices[i] = texture != null ? tile.Sector : -1;
+                    material.SetTexture(TextureIds[i], texture);
+                    changed = true;
+                }
+                if (changed) material.SetVector(IndicesId, indices);
+                if (windowChanged) {
+                    // Retain shared sectors across an orbit step and unbind tiles before unloading them.
+                    for (int i = 0; i < SlotCount; i++) {
+                        Release(previousSlots[i]);
+                        previousSlots[i] = null;
+                    }
+                }
+            }
+
+            public void Clear(Material material) {
+                currentStyle = null;
+                currentSector = -1;
+                indices = -Vector4.one;
+                if (material != null) material.SetVector(IndicesId, indices);
+                for (int i = 0; i < SlotCount; i++) {
+                    if (material != null) material.SetTexture(TextureIds[i], null);
+                    bound[i] = null;
+                    Release(slots[i]);
+                    slots[i] = null;
+                }
+            }
+
+            static Tile Acquire(string style, int sector) {
+                string path = "SkyPanoramas/Detail/" + style + "-" + sector;
+                if (!Loaded.TryGetValue(path, out var tile)) {
+                    tile = new Tile { Sector = sector, Path = path, Request = Resources.LoadAsync<Texture2D>(path) };
+                    Loaded.Add(path, tile);
+                }
+                tile.Users++;
+                return tile;
+            }
+
+            static void Release(Tile tile) {
+                if (tile == null || --tile.Users != 0) return;
+                if (tile.Request.isDone) FreeIfUnused(tile);
+                else tile.Request.completed += _ => FreeIfUnused(tile);
+            }
+
+            static void FreeIfUnused(Tile tile) {
+                if (tile.Users != 0 || !Loaded.TryGetValue(tile.Path, out var current) || current != tile) return;
+                Loaded.Remove(tile.Path);
+                if (tile.Request.asset != null) Resources.UnloadAsset(tile.Request.asset);
             }
         }
 

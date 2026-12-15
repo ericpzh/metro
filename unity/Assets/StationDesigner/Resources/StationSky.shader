@@ -8,8 +8,12 @@ Shader "Metro/Station Sky"
     {
         [NoScaleOffset] _SkyMap("Sky Cubemap", Cube) = "" {}
         [NoScaleOffset] _Panorama("Distant Panorama", 2D) = "black" {}
+        [NoScaleOffset] _Detail0("Panorama Detail 0", 2D) = "black" {}
+        [NoScaleOffset] _Detail1("Panorama Detail 1", 2D) = "black" {}
+        [NoScaleOffset] _Detail2("Panorama Detail 2", 2D) = "black" {}
         _Intensity("Intensity", Range(0.0, 2.0)) = 1.0
         _HasPanorama("Panorama Enabled", Float) = 0
+        [HideInInspector] _DetailIds("Active Detail Sectors", Vector) = (-1,-1,-1,-1)
     }
 
     SubShader
@@ -44,6 +48,7 @@ Shader "Metro/Station Sky"
                 float4 _PanoramaLighting;
                 float4 _PanoramaFog;
                 float4 _PanoramaFacing;
+                float4 _DetailIds;
                 float4 _PanoramaOrthoForward;
                 float4 _PanoramaOrthoRight;
                 float4 _PanoramaOrthoUp;
@@ -55,6 +60,10 @@ Shader "Metro/Station Sky"
             SAMPLER(sampler_SkyMap);
             TEXTURE2D(_Panorama);
             SAMPLER(sampler_Panorama);
+            TEXTURE2D(_Detail0);
+            TEXTURE2D(_Detail1);
+            TEXTURE2D(_Detail2);
+            SAMPLER(sampler_Detail0);
 
             struct Attributes
             {
@@ -91,6 +100,22 @@ Shader "Metro/Station Sky"
                 return frac((p.x + p.y) * p.z);
             }
 
+            float3 PanoramaColor(float2 uv)
+            {
+                float3 baseColor = SAMPLE_TEXTURE2D(_Panorama, sampler_Panorama, uv).rgb;
+                float band = (uv.y - 0.3984375) * 4.0;
+                if (band <= 0.0 || band >= 1.0) return baseColor;
+                float longitude = frac(uv.x) * 8.0;
+                float sector = floor(longitude);
+                float2 tileUv = (float2(frac(longitude), band) * 4096.0 + 4.0) / 4104.0;
+                float3 fine;
+                if (sector == _DetailIds.x) fine = SAMPLE_TEXTURE2D(_Detail0, sampler_Detail0, tileUv).rgb;
+                else if (sector == _DetailIds.y) fine = SAMPLE_TEXTURE2D(_Detail1, sampler_Detail0, tileUv).rgb;
+                else if (sector == _DetailIds.z) fine = SAMPLE_TEXTURE2D(_Detail2, sampler_Detail0, tileUv).rgb;
+                else return baseColor;
+                return lerp(baseColor, fine, smoothstep(0.0, 0.08, min(band, 1.0 - band)));
+            }
+
             half3 DistantPanorama(float3 directionWS, float3 originOffsetWS)
             {
                 // Convert Unity Y-up to the shared document axes without moving the sky as the camera pans.
@@ -122,13 +147,13 @@ Shader "Metro/Station Sky"
                 float azimuth = horizontal > 0.00001 ? atan2(longitudeRay.y, longitudeRay.x) : 0.0;
                 float2 uv = float2(azimuth * 0.15915494 + 0.5, _PanoramaGrade + elevation * 0.60058469);
                 float artElevation = (uv.y - 0.5) / 0.60058469;
-                float3 art = SAMPLE_TEXTURE2D(_Panorama, sampler_Panorama, uv).rgb;
+                float3 art = PanoramaColor(uv);
                 float blend = 0.5 * (1.0 - smoothstep(0.0, 0.012, min(uv.x, 1.0 - uv.x)));
-                float3 oppositeEdge = SAMPLE_TEXTURE2D(_Panorama, sampler_Panorama, float2(1.0 - uv.x, uv.y)).rgb;
-                art = lerp(art, oppositeEdge, blend);
+                if (blend > 0.0) art = lerp(art, PanoramaColor(float2(1.0 - uv.x, uv.y)), blend);
                 art = lerp(art, float3(0.19, 0.38, 0.67), smoothstep(0.49, 0.82, elevation));
 
-                float groundFade = smoothstep(0.0, 0.012, elevation);
+                float visibility = smoothstep(0.0, 0.012, elevation);
+                float haze = 0.72 * exp(-elevation / 0.24);
                 float sunFacing = smoothstep(-0.60, 0.95, dir.x * _PanoramaLighting.z);
                 float warmLight = _PanoramaLighting.y * (0.40 + 0.60 * sunFacing);
                 float atmosphere = smoothstep(-0.02, 0.14, artElevation);
@@ -143,7 +168,7 @@ Shader "Metro/Station Sky"
                 {
                     // Match the angular window grid and occupancy in SkyPanorama.ts.
                     const float2 windowUnit = 1.0 / float2(1774.0, 887.0);
-                    float3 neighbor = SAMPLE_TEXTURE2D(_Panorama, sampler_Panorama, uv + windowUnit * float2(2.0, 1.5)).rgb;
+                    float3 neighbor = PanoramaColor(uv + windowUnit * float2(2.0, 1.5));
                     float detail = smoothstep(0.022, 0.13, Luma(neighbor) - Luma(art));
                     float2 cell = uv / (windowUnit * float2(3.0, 2.0));
                     float2 edge = abs(frac(cell) - 0.5);
@@ -155,7 +180,7 @@ Shader "Metro/Station Sky"
                     color += float3(1.0, 0.62, 0.27) * (0.20 * buildings * detail * occupied * windowShape * belowSky * _PanoramaLighting.w);
                 }
 
-                return lerp(_PanoramaFog.rgb, color, groundFade);
+                return lerp(_PanoramaFog.rgb, color, visibility * (1.0 - haze));
             }
 
             half4 SkyFragment(Varyings input) : SV_Target

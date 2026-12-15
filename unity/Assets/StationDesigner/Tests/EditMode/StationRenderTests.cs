@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Linq;
 using Metro.App;
 using Metro.App.Views;
@@ -6,6 +7,7 @@ using Metro.View;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.TestTools;
 
 // Plan 13 §2 — the light rig, the finish shader and generated glass.
 //
@@ -390,6 +392,14 @@ public class StationRenderTests {
         var readback = new Texture2D(33, 33, TextureFormat.RGBA32, false);
         var saved = Snapshot();
         try {
+            for (int sector = 0; sector < 8; sector++) {
+                var tile = Resources.Load<Texture2D>("SkyPanoramas/Detail/" + style + "-" + sector);
+                Assert.IsNotNull(tile);
+                Assert.AreEqual(4104, tile.width);
+                Assert.AreEqual(4104, tile.height);
+                Resources.UnloadAsset(tile);
+            }
+
             using var sky = new StationSkySystem();
             sky.SetStyle(style);
             sky.SetSimTime(12 * 3600);
@@ -405,6 +415,8 @@ public class StationRenderTests {
 
             var direction = new Vector3(1f, 0.22f, 0.2f);
             var day = RenderCenterPixel(camera, rt, readback, direction, Vector3.up, orthographic: false);
+            // A ray that reaches the 1 km backdrop below 0 m must see only haze,
+            // whether the edited view is above or below street level.
             var belowA = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.112f, 0), Vector3.up, false, 100, sky);
             AssertColor32Near(belowA, readback.GetPixel(2, rt.height / 2), 3, "grade stays straight on the left");
             AssertColor32Near(belowA, readback.GetPixel(rt.width - 3, rt.height / 2), 3, "grade stays straight on the right");
@@ -424,6 +436,10 @@ public class StationRenderTests {
             var far = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.06f, 0), Vector3.up, false, 30, sky);
             AssertColor32Near(belowA, far, 3, "the distant extension meets the panorama haze");
             sky.ExtendGround = false;
+            var aboveA = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.010f, 0), Vector3.up, false, 100, sky);
+            var aboveB = RenderCenterPixel(camera, rt, readback, new Vector3(1, 0.190f, 0), Vector3.up, false, -100, sky);
+            AssertColor32Near(aboveA, aboveB, 8, "the same world elevation samples the same artwork");
+            Assert.AreEqual(CameraClearFlags.Skybox, camera.clearFlags, "above grade keeps the panoramic pass active");
             sky.SetSimTime(17.75 * 3600);
             sky.Update(camera, true);
             Assert.Greater(material.GetVector("_PanoramaLighting").y, 0.9f);
@@ -440,6 +456,42 @@ public class StationRenderTests {
             rt.Release();
             Object.DestroyImmediate(rt);
             Object.DestroyImmediate(readback);
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator HideUiPanoramaStreamsAndRetainsAdjacentDetailSectors() {
+        var go = new GameObject("panorama orbit test camera", typeof(Camera));
+        var camera = go.GetComponent<Camera>();
+        var saved = Snapshot();
+        try {
+            using var sky = new StationSkySystem();
+            sky.SetStyle("cbd");
+            camera.transform.forward = new Vector3(0.985f, 0f, 0.174f);
+            sky.Update(camera, true);
+            float deadline = Time.realtimeSinceStartup + 12;
+            while (sky.Material.GetVector("_DetailIds").z < 0 && Time.realtimeSinceStartup < deadline) {
+                yield return null;
+                sky.Update(camera, true);
+            }
+            Assert.AreEqual(new Vector3(3, 4, 5), (Vector3)sky.Material.GetVector("_DetailIds"));
+            var shared = sky.Material.GetTexture("_Detail1");
+            Assert.AreEqual(4104, shared.width);
+
+            camera.transform.forward = new Vector3(0.5f, 0f, 0.866f);
+            sky.Update(camera, true);
+            Assert.AreSame(shared, sky.Material.GetTexture("_Detail0"));
+            deadline = Time.realtimeSinceStartup + 12;
+            while (sky.Material.GetVector("_DetailIds").z < 0 && Time.realtimeSinceStartup < deadline) {
+                yield return null;
+                sky.Update(camera, true);
+            }
+            Assert.AreEqual(new Vector3(4, 5, 6), (Vector3)sky.Material.GetVector("_DetailIds"));
+            sky.Update(camera, false);
+            Assert.AreEqual(-Vector4.one, sky.Material.GetVector("_DetailIds"));
+        } finally {
+            Restore(saved);
             Object.DestroyImmediate(go);
         }
     }
