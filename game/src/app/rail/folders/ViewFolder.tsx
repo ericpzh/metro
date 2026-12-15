@@ -88,9 +88,14 @@ export function ViewFolder(): React.ReactElement {
       <Block label={t('hide_roofs')} thumb={moduleThumbnail(VIEW_THUMBNAILS.roof)} active={hideRoof} onClick={() => st().setHideRoof(!hideRoof)} />
       <Block label={t('zone_map')} thumb={moduleThumbnail(VIEW_THUMBNAILS.zone)} active={zoneOverlayOn} onClick={() => st().setZoneOverlay(!zoneOverlayOn)} />
       <Block label={t('heatmap')} thumb={moduleThumbnail(VIEW_THUMBNAILS.heatmap)} active={overlayOn} onClick={() => st().setOverlay(!overlayOn)} />
-      <Block label={t('exploded_view')} thumb={moduleThumbnail(VIEW_THUMBNAILS.exploded)} onClick={() => host
-        ? st().setExplodedView(!useStore.getState().explodedView)
-        : openExplodedWithLoading(() => st().setExplodedView(true))} />
+      <Block label={t('exploded_view')} thumb={moduleThumbnail(VIEW_THUMBNAILS.exploded)} onClick={() => {
+        if (host) {
+          st().setExplodedView(!useStore.getState().explodedView)
+        } else {
+          if (st().playing) st().setPlaying(false)
+          openExplodedWithLoading(() => st().setExplodedView(true))
+        }
+      }} />
       <Block label={t('statistics_charts')} thumb={moduleThumbnail(VIEW_THUMBNAILS.charts)} onClick={() => st().setChartsPanel(true)} />
       <Block label={t('demand')} thumb={moduleThumbnail(VIEW_THUMBNAILS.demand)} onClick={() => st().setTimePanel(true)} />
     </div>

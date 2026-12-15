@@ -226,6 +226,8 @@ namespace Metro.App {
                 return false;
             }
 
+            host.PauseSimulation();
+
             presentationLayer = StationExplodedTrayBuilder.ResolvePresentationLayer();
             EnsureViewerRig();
 

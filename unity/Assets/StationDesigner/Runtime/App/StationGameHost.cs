@@ -233,7 +233,7 @@ namespace Metro.App {
             if (pendingRenderTrace != null && (tracedCamera == null || !tracedCamera.isActiveAndEnabled))
                 FinishRenderTrace("no-render-camera");
             long simT0 = StationBenchmarkRecorder.IsBreakdownProfiling ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            if (!PauseAutoTick) coordinator.Tick(Time.deltaTime);
+            if (!PauseAutoTick && !openInFlight) coordinator.Tick(Time.deltaTime);
             if (simT0 != 0) StationBenchmarkRecorder.RecordSimTickTicks(System.Diagnostics.Stopwatch.GetTimestamp() - simT0);
             if (IsLoaded) TickFrameSinks();
             // A commit under a still pointer re-aims once, on this frame (plan 29 §3): the
@@ -306,6 +306,7 @@ namespace Metro.App {
             }
             if (isActiveAndEnabled && Application.isPlaying &&
                 router.TryPrepareYieldedOpen(json, ShouldUseYieldedOpen(), out var plan)) {
+                PauseSimulation();
                 openInFlight = true;
                 StartCoroutine(RunYieldedOpen(plan));
                 return;
@@ -901,6 +902,12 @@ namespace Metro.App {
                 CameraBounds = cameraBounds,
                 Diagnostics = Array.Empty<StationDiagnostic>(),
             };
+        }
+
+        internal void PauseSimulation() {
+            if (Simulation != null && Simulation.Playing) {
+                ApplySimCommand("sim.play", new JObject { ["playing"] = false }, out _);
+            }
         }
 
         public bool ApplySimCommand(string type, JObject payload, out string rejectCode) {

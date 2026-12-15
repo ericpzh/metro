@@ -363,6 +363,7 @@ export function initSim(data: StationData, seed: number, opts: { startSeconds?: 
   latestDensity = null
   expectedStationGen++
   densityCb?.(null)
+  if (useStore.getState().playing) useStore.setState({ playing: false })
   useStore.getState().setGraph(null)
   // A full reset drops every passenger, so the previewed one goes with them — the
   // world's own `selectedAgent` is cleared with the crowd it belonged to.
@@ -397,15 +398,17 @@ export function loadSim(data: StationData, opts: { startSeconds?: number; warmup
   latestDensity = null
   expectedStationGen++
   densityCb?.(null)
+  if (useStore.getState().playing) useStore.setState({ playing: false })
   useStore.getState().setGraph(null)
   const st = useStore.getState()
   // Same reset as `initSim`: the crowd starts over, so the previewed passenger is
-  // not one of the new station's agents.
+  // not one of the new station's agents. Every loaded station (saves, demos, new)
+  // starts with the simulation clock stopped.
   agentSelected = -1
   const created = !client
   const w = ensureClient()
   if (created && densityDemand) w.postMessage({ type: 'densityDemand', enabled: true })
-  w.postMessage({ type: 'init', data, seed: data.seed, playing: st.playing, speed: st.speed, stationGen: expectedStationGen, ...opts })
+  w.postMessage({ type: 'init', data, seed: data.seed, playing: false, speed: st.speed, stationGen: expectedStationGen, ...opts })
   sentStation = data
 }
 

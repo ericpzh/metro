@@ -299,6 +299,28 @@ test('editor camera gestures block while explodedView is open and attachViewStat
   }
 })
 
+test('setExplodedView(true) pauses an active simulation clock through the bound setPlaying action', () => {
+  const prevSetPlaying = useStore.getState().setPlaying
+  const prevPlaying = useStore.getState().playing
+  const calls = []
+  try {
+    useStore.setState({
+      playing: true,
+      explodedView: false,
+      setPlaying: on => {
+        calls.push(on)
+        useStore.setState({ playing: on })
+      },
+    })
+    useStore.getState().setExplodedView(true)
+    assert.deepEqual(calls, [false], 'opening exploded view pauses the simulation clock')
+    assert.equal(useStore.getState().playing, false)
+    assert.equal(useStore.getState().explodedView, true)
+  } finally {
+    useStore.setState({ setPlaying: prevSetPlaying, playing: prevPlaying, explodedView: false })
+  }
+})
+
 test('Plan 19 C#/shader/oracle assets carry .meta files, overlay CSS keeps ready modal transparent, and dist-unity-ui excludes Three', () => {
   const requiredAssets = [
     'unity/Assets/StationDesigner/Runtime/App/StationExplodedView.cs',

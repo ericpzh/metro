@@ -151,7 +151,10 @@ export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, 
   },
   activeZ: 0,
   explodedView: false,
-  setExplodedView: (on) => set({ explodedView: on }),
+  setExplodedView: (on) => {
+    if (on && get().playing) get().setPlaying(false)
+    set({ explodedView: on })
+  },
   ghostOtherLevels: true,
   autoCeiling: false,
   cutaway: false,

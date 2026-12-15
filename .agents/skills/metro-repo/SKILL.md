@@ -516,6 +516,15 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   directly on `ack` replies so the clock updates without waiting for the 10 Hz
   heartbeat) without pushing undo frames. Verify with `game/test/line-edit.test.mjs`,
   `unity/tests/simulation-playback.test.mjs`, and `unity/tests/ui-pointer-drag.test.mjs`.
+- **Stop simulation clock on save/demo/exploded loads**: Loading any save, demo
+  save, new station, autosave, or exploded view must stop the simulation clock
+  (`playing: false`) across both Web (`SimSlice.ts` `loadSim`/`initSim`,
+  `ViewSlice.ts` `setExplodedView(true)`, `ViewFolder.tsx`) and Unity
+  (`StationSessionProjection.Setup` `StartPlaying = false`,
+  `StationSimulationHost.StagePrebuiltSession`, `StationGameHost.PauseSimulation`
+  on yielded open and `!openInFlight` tick gating, and `StationExplodedView.Open`).
+  Verify with `game/test/load-pause-clock.test.mjs`, `unity/tests/exploded-view.test.mjs`,
+  and Unity `StationExplodedViewPlayTests.OpeningExplodedViewAndLoadingSavesStopTheSimulationClock`.
 - **Single pick & preview isolation** (`AGENTS.md`): Resolve at most one scene
   pick per pointer event and keep interactive preview work separate from
   document commits, undo history, and worker rebuilds.

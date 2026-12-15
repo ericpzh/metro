@@ -1456,5 +1456,35 @@ namespace Metro.PlayModeTests {
                     "Editor escalator MeshRenderer/sharedMaterial must survive exploded viewer Close()/Dispose()");
             }
         }
+
+        [UnityTest]
+        public IEnumerator OpeningExplodedViewAndLoadingSavesStopTheSimulationClock() {
+            string docJson = BuildTwoFloorSave();
+            var opened = host.OpenDocument(docJson, "clock-pause-initial");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            yield return null;
+
+            Assert.IsFalse(host.Simulation.Playing, "Initial loaded station starts with the simulation clock stopped");
+
+            var playAck = SendCommand("sim.play", new JObject { ["playing"] = true });
+            Assert.AreEqual("ack", (string)playAck["kind"], playAck.ToString());
+            Assert.IsTrue(host.Simulation.Playing, "Simulation clock should be running before opening exploded view");
+
+            var explodedAck = SendCommand("exploded.open", new JObject { ["viewportWidth"] = 1280, ["viewportHeight"] = 720 });
+            Assert.AreEqual("ack", (string)explodedAck["kind"], explodedAck.ToString());
+            Assert.IsFalse(host.Simulation.Playing, "Opening exploded view must stop the simulation clock");
+
+            explodedView.Close();
+            yield return null;
+
+            playAck = SendCommand("sim.play", new JObject { ["playing"] = true });
+            Assert.AreEqual("ack", (string)playAck["kind"], playAck.ToString());
+            Assert.IsTrue(host.Simulation.Playing, "Simulation clock should be running before loading another save");
+
+            var reloadCommit = SendCommand("station.open", new JObject { ["document"] = docJson });
+            Assert.AreEqual("commit", (string)reloadCommit["kind"], reloadCommit.ToString());
+            Assert.IsFalse(host.Simulation.Playing, "Loading a save must stop the simulation clock");
+            Assert.AreEqual(false, reloadCommit["payload"]?["playing"]?.Value<bool>(), "Commit payload must report playing=false");
+        }
     }
 }

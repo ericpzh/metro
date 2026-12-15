@@ -1228,6 +1228,7 @@ namespace Metro.App {
             pendingIsEdit = false;
             try {
                 SimStageFailureInjector?.Invoke(document);
+                if (prebuilt.Playing) prebuilt.SetPlaying(false);
                 pendingSession = prebuilt;
             } catch {
                 stagingHold = false;
