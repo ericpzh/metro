@@ -124,6 +124,11 @@ namespace Metro.App {
         public bool ExitLiftShell;
         /// <summary>The winning triangle is on a circular tunnel's exterior casing.</summary>
         public bool TunnelCasing;
+        /// <summary>Stable key of an auto-generated road fixture when the ray hit a lamp/signal on a road.</summary>
+        public string RoadFixtureKey = "";
+        public Transform RoadFixtureTransform;
+        public string RoadFixtureRole = "";
+        public bool HasRoadFixture => !string.IsNullOrEmpty(RoadFixtureKey);
 
         internal StationModuleRecord EquipmentModule(StationIndex index) {
             if (!ModuleWins) return null;
@@ -259,6 +264,8 @@ namespace Metro.App {
             public int[] OversizedGroups;
             public int[] VisitedStamp;
             public int VisitStamp;
+            public readonly Dictionary<StationViewRecord, int> GroupIdByRecord = new Dictionary<StationViewRecord, int>();
+            public readonly Stack<int> FreeGroupSlots = new Stack<int>();
 
             public int[] CellBucket(int cx, int cy) {
                 int lx = cx - GridMinCX;
@@ -385,6 +392,9 @@ namespace Metro.App {
                     hit.ModuleExact = found.Exact;
                     hit.ExitLiftShell = found.ExitLiftShell;
                     hit.TunnelCasing = found.TunnelCasing;
+                    hit.RoadFixtureKey = found.RoadFixtureKey ?? "";
+                    hit.RoadFixtureTransform = found.RoadFixtureTransform;
+                    hit.RoadFixtureRole = found.RoadFixtureRole ?? "";
                     hit.ModuleNonActiveStorey = IsModuleNonActiveStorey(context.Visibility, found.Group, found.Module, level);
                 }
 
@@ -688,6 +698,7 @@ namespace Metro.App {
                     bool foundAny = false;
                     for (int g = 0; g < groups.Length; g++) {
                         var group = groups[g];
+                        if (group == null) continue;
                         var bodies = group.Bodies;
                         for (int b = 0; b < bodies.Length; b++) {
                             var body = bodies[b];
@@ -758,10 +769,14 @@ namespace Metro.App {
 
         readonly struct ModuleHit {
             public ModuleHit(StationModuleRecord module, StationViewRecord record, RecordGroup group, float distance,
-                Vector3 point, Vector3 normal, Vector3 local, bool exact, bool exitLiftShell, bool tunnelCasing) {
+                Vector3 point, Vector3 normal, Vector3 local, bool exact, bool exitLiftShell, bool tunnelCasing,
+                string roadFixtureKey = null, Transform roadFixtureTransform = null, string roadFixtureRole = null) {
                 Module = module; Record = record; Group = group; Distance = distance;
                 Point = point; Normal = normal; Local = local; Exact = exact; ExitLiftShell = exitLiftShell;
                 TunnelCasing = tunnelCasing;
+                RoadFixtureKey = roadFixtureKey;
+                RoadFixtureTransform = roadFixtureTransform;
+                RoadFixtureRole = roadFixtureRole;
             }
             public StationModuleRecord Module { get; }
             public StationViewRecord Record { get; }
@@ -773,6 +788,9 @@ namespace Metro.App {
             public bool Exact { get; }
             public bool ExitLiftShell { get; }
             public bool TunnelCasing { get; }
+            public string RoadFixtureKey { get; }
+            public Transform RoadFixtureTransform { get; }
+            public string RoadFixtureRole { get; }
         }
 
         struct SurfaceSample {
@@ -783,6 +801,9 @@ namespace Metro.App {
             public Vector3 LocalPoint;
             public bool ExitLiftShell;
             public bool TunnelCasing;
+            public string RoadFixtureKey;
+            public Transform RoadFixtureTransform;
+            public string RoadFixtureRole;
         }
 
         readonly struct ModuleCandidate {
@@ -899,7 +920,8 @@ namespace Metro.App {
                 StationCoordinates.WorldToDocumentDirection(best.Sample.WorldNormal).normalized,
                 best.Sample.LocalPoint,
                 true,
-                best.Sample.ExitLiftShell, best.Sample.TunnelCasing);
+                best.Sample.ExitLiftShell, best.Sample.TunnelCasing,
+                best.Sample.RoadFixtureKey, best.Sample.RoadFixtureTransform, best.Sample.RoadFixtureRole);
         }
 
         static void VisitGridCell(Index idx, int cx, int cy, int stamp, int[] visited, RecordGroup[] groups,
@@ -1076,8 +1098,30 @@ namespace Metro.App {
                     sample.ExitLiftShell = IsInExitLiftShell(part.Filter.transform, record.View.transform);
                 if (body.Module.Type == "track" && sample.Distance < previousDistance)
                     sample.TunnelCasing = part.Filter.gameObject.name == StationTunnelMeshes.CasingPart;
+                if (body.Module.Type == "road" && sample.Distance < previousDistance) {
+                    if (TryFindRoadFixture(part.Filter.transform, record.View.transform, out var roadPiece)) {
+                        sample.RoadFixtureKey = roadPiece.fixtureKey;
+                        sample.RoadFixtureTransform = roadPiece.transform;
+                        sample.RoadFixtureRole = roadPiece.role;
+                    } else {
+                        sample.RoadFixtureKey = null;
+                        sample.RoadFixtureTransform = null;
+                        sample.RoadFixtureRole = null;
+                    }
+                }
             }
             return sample;
+        }
+
+        static bool TryFindRoadFixture(Transform node, Transform root, out RoadPiece found) {
+            for (var current = node; current != null && current != root; current = current.parent) {
+                if (current.TryGetComponent<RoadPiece>(out var piece) && !string.IsNullOrEmpty(piece.fixtureKey)) {
+                    found = piece;
+                    return true;
+                }
+            }
+            found = null;
+            return false;
         }
 
         static bool IsInExitLiftShell(Transform node, Transform root) {
@@ -1289,6 +1333,7 @@ namespace Metro.App {
                         bool snapChanged = false;
                         for (int g = 0; g < index.Groups.Length; g++) {
                             var grp = index.Groups[g];
+                            if (grp == null) continue;
                             bool groupTouched = false;
                             for (int b = 0; b < grp.Bodies.Length; b++) {
                                 var body = grp.Bodies[b];
@@ -1313,6 +1358,11 @@ namespace Metro.App {
                         RefreshGroupMetadata(index.Groups, index.Modules, index.Grid);
                     }
                 }
+                index.Document = world.Document;
+                return;
+            }
+
+            if (TryApplyIncrementalSpatialDelta(index, localCommit, delta, retiredOrUpdated, gridChanged)) {
                 index.Document = world.Document;
                 return;
             }
@@ -1354,10 +1404,187 @@ namespace Metro.App {
         static void RefreshGroupMetadata(RecordGroup[] groups, Dictionary<string, StationModuleRecord> modules, StationLevelGrid grid) {
             for (int g = 0; g < groups.Length; g++) {
                 var grp = groups[g];
+                if (grp == null) continue;
                 grp.PartRole = StationViewFeature.RoleOf(grp.Record, modules);
                 grp.LevelBands = StationViewFeature.LevelsOf(grp.Record, modules, grid);
                 grp.GradeOwned = StationViewFeature.IsGradeOwned(grp.Record, modules);
             }
+        }
+
+        static bool TryApplyIncrementalSpatialDelta(
+            Index idx,
+            StationLocalViewCommit localCommit,
+            StationIndexDelta delta,
+            HashSet<StationViewRecord> retiredOrUpdated,
+            bool gridChanged) {
+            if (gridChanged || idx.Groups == null || (idx.DenseCells == null && idx.SparseCells == null)) return false;
+
+            var additions = new List<RecordGroup>(localCommit.UpdatedRecords.Count + localCommit.AddedRecords.Count);
+            for (int i = 0; i < localCommit.UpdatedRecords.Count; i++) {
+                AppendRecordGroup(localCommit.UpdatedRecords[i], idx.Modules, idx.Grid, additions);
+            }
+            for (int i = 0; i < localCommit.AddedRecords.Count; i++) {
+                AppendRecordGroup(localCommit.AddedRecords[i], idx.Modules, idx.Grid, additions);
+            }
+
+            // If using a dense spatial grid, verify all new non-oversized groups fit inside existing grid bounds:
+            if (idx.DenseCells != null) {
+                for (int i = 0; i < additions.Count; i++) {
+                    var grp = additions[i];
+                    if (!IsFiniteBox(grp.MinX, grp.MinY, grp.MinZ, grp.MaxX, grp.MaxY, grp.MaxZ)) continue;
+                    int x0 = Mathf.FloorToInt((grp.MinX - 1e-3f) * Index.InvGridCellSize);
+                    int y0 = Mathf.FloorToInt((grp.MinY - 1e-3f) * Index.InvGridCellSize);
+                    int x1 = Mathf.FloorToInt((grp.MaxX + 1e-3f) * Index.InvGridCellSize);
+                    int y1 = Mathf.FloorToInt((grp.MaxY + 1e-3f) * Index.InvGridCellSize);
+                    if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > Index.MaxCellsPerGroup) continue;
+                    if (x0 < idx.GridMinCX || y0 < idx.GridMinCY ||
+                        x1 >= idx.GridMinCX + idx.GridWidth || y1 >= idx.GridMinCY + idx.GridHeight) {
+                        return false;
+                    }
+                }
+            }
+
+            bool snapChanged = false;
+            if (retiredOrUpdated != null) {
+                foreach (var rec in retiredOrUpdated) {
+                    if (!idx.GroupIdByRecord.TryGetValue(rec, out int gid)) continue;
+                    idx.GroupIdByRecord.Remove(rec);
+                    var oldGrp = (uint)gid < (uint)idx.Groups.Length ? idx.Groups[gid] : null;
+                    if (oldGrp == null) continue;
+                    if (GroupHasSnapRamp(oldGrp)) snapChanged = true;
+                    RemoveGroupFromSpatialGrid(idx, oldGrp, gid);
+                    idx.Groups[gid] = null;
+                    idx.FreeGroupSlots.Push(gid);
+                }
+            }
+
+            for (int i = 0; i < additions.Count; i++) {
+                var grp = additions[i];
+                int gid;
+                if (idx.FreeGroupSlots.Count > 0) {
+                    gid = idx.FreeGroupSlots.Pop();
+                } else {
+                    gid = idx.Groups.Length;
+                    int nextLen = Math.Max(gid + 1, idx.Groups.Length + 64);
+                    Array.Resize(ref idx.Groups, nextLen);
+                    Array.Resize(ref idx.VisitedStamp, nextLen);
+                }
+                grp.GroupId = gid;
+                idx.Groups[gid] = grp;
+                idx.GroupIdByRecord[grp.Record] = gid;
+                if (GroupHasSnapRamp(grp)) snapChanged = true;
+                InsertGroupIntoSpatialGrid(idx, grp, gid);
+            }
+
+            if (snapChanged) idx.SnapRamps = CollectSnapRamps(idx.Groups);
+            return true;
+        }
+
+        static bool GroupHasSnapRamp(RecordGroup grp) {
+            if (grp?.Bodies == null) return false;
+            for (int b = 0; b < grp.Bodies.Length; b++) {
+                if (IsEligibleSnapRamp(grp.Bodies[b]?.Module)) return true;
+            }
+            return false;
+        }
+
+        static void RemoveGroupFromSpatialGrid(Index idx, RecordGroup grp, int gid) {
+            if (!IsFiniteBox(grp.MinX, grp.MinY, grp.MinZ, grp.MaxX, grp.MaxY, grp.MaxZ)) return;
+            int x0 = Mathf.FloorToInt((grp.MinX - 1e-3f) * Index.InvGridCellSize);
+            int y0 = Mathf.FloorToInt((grp.MinY - 1e-3f) * Index.InvGridCellSize);
+            int x1 = Mathf.FloorToInt((grp.MaxX + 1e-3f) * Index.InvGridCellSize);
+            int y1 = Mathf.FloorToInt((grp.MaxY + 1e-3f) * Index.InvGridCellSize);
+            if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > Index.MaxCellsPerGroup) {
+                idx.OversizedGroups = RemoveInt(idx.OversizedGroups, gid);
+                return;
+            }
+            if (idx.DenseCells != null) {
+                for (int cy = y0; cy <= y1; cy++) {
+                    int ly = cy - idx.GridMinCY;
+                    if ((uint)ly >= (uint)idx.GridHeight) continue;
+                    int rowOffset = ly * idx.GridWidth;
+                    for (int cx = x0; cx <= x1; cx++) {
+                        int lx = cx - idx.GridMinCX;
+                        if ((uint)lx >= (uint)idx.GridWidth) continue;
+                        int cellIdx = rowOffset + lx;
+                        idx.DenseCells[cellIdx] = RemoveInt(idx.DenseCells[cellIdx], gid);
+                    }
+                }
+            } else if (idx.SparseCells != null) {
+                for (int cy = y0; cy <= y1; cy++) {
+                    for (int cx = x0; cx <= x1; cx++) {
+                        long key = Index.PackCell(cx, cy);
+                        if (idx.SparseCells.TryGetValue(key, out var bucket)) {
+                            var next = RemoveInt(bucket, gid);
+                            if (next == null || next.Length == 0) idx.SparseCells.Remove(key);
+                            else idx.SparseCells[key] = next;
+                        }
+                    }
+                }
+            }
+        }
+
+        static void InsertGroupIntoSpatialGrid(Index idx, RecordGroup grp, int gid) {
+            if (!IsFiniteBox(grp.MinX, grp.MinY, grp.MinZ, grp.MaxX, grp.MaxY, grp.MaxZ)) return;
+            if (!idx.HasWorldBounds) {
+                idx.HasWorldBounds = true;
+                idx.WorldMinX = grp.MinX; idx.WorldMinY = grp.MinY; idx.WorldMinZ = grp.MinZ;
+                idx.WorldMaxX = grp.MaxX; idx.WorldMaxY = grp.MaxY; idx.WorldMaxZ = grp.MaxZ;
+            } else {
+                if (grp.MinX < idx.WorldMinX) idx.WorldMinX = grp.MinX;
+                if (grp.MinY < idx.WorldMinY) idx.WorldMinY = grp.MinY;
+                if (grp.MinZ < idx.WorldMinZ) idx.WorldMinZ = grp.MinZ;
+                if (grp.MaxX > idx.WorldMaxX) idx.WorldMaxX = grp.MaxX;
+                if (grp.MaxY > idx.WorldMaxY) idx.WorldMaxY = grp.MaxY;
+                if (grp.MaxZ > idx.WorldMaxZ) idx.WorldMaxZ = grp.MaxZ;
+            }
+            int x0 = Mathf.FloorToInt((grp.MinX - 1e-3f) * Index.InvGridCellSize);
+            int y0 = Mathf.FloorToInt((grp.MinY - 1e-3f) * Index.InvGridCellSize);
+            int x1 = Mathf.FloorToInt((grp.MaxX + 1e-3f) * Index.InvGridCellSize);
+            int y1 = Mathf.FloorToInt((grp.MaxY + 1e-3f) * Index.InvGridCellSize);
+            if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > Index.MaxCellsPerGroup) {
+                idx.OversizedGroups = AppendInt(idx.OversizedGroups, gid);
+                return;
+            }
+            if (idx.DenseCells != null) {
+                for (int cy = y0; cy <= y1; cy++) {
+                    int rowOffset = (cy - idx.GridMinCY) * idx.GridWidth;
+                    for (int cx = x0; cx <= x1; cx++) {
+                        int cellIdx = rowOffset + (cx - idx.GridMinCX);
+                        idx.DenseCells[cellIdx] = AppendInt(idx.DenseCells[cellIdx], gid);
+                    }
+                }
+            } else if (idx.SparseCells != null) {
+                for (int cy = y0; cy <= y1; cy++) {
+                    for (int cx = x0; cx <= x1; cx++) {
+                        long key = Index.PackCell(cx, cy);
+                        idx.SparseCells.TryGetValue(key, out var bucket);
+                        idx.SparseCells[key] = AppendInt(bucket, gid);
+                    }
+                }
+            }
+        }
+
+        static int[] RemoveInt(int[] arr, int val) {
+            if (arr == null || arr.Length == 0) return arr;
+            int found = -1;
+            for (int i = 0; i < arr.Length; i++) {
+                if (arr[i] == val) { found = i; break; }
+            }
+            if (found < 0) return arr;
+            if (arr.Length == 1) return null;
+            var next = new int[arr.Length - 1];
+            if (found > 0) Array.Copy(arr, 0, next, 0, found);
+            if (found < arr.Length - 1) Array.Copy(arr, found + 1, next, found, arr.Length - 1 - found);
+            return next;
+        }
+
+        static int[] AppendInt(int[] arr, int val) {
+            if (arr == null || arr.Length == 0) return new[] { val };
+            var next = new int[arr.Length + 1];
+            Array.Copy(arr, next, arr.Length);
+            next[arr.Length] = val;
+            return next;
         }
 
         static Body MakeBody(StationModuleRecord module, StationViewRecord record, StationBox box,
@@ -1472,7 +1699,9 @@ namespace Metro.App {
         static Body[] CollectSnapRamps(RecordGroup[] groups) {
             List<Body> ramps = null;
             for (int g = 0; g < groups.Length; g++) {
-                var bodies = groups[g].Bodies;
+                var grp = groups[g];
+                if (grp == null) continue;
+                var bodies = grp.Bodies;
                 for (int b = 0; b < bodies.Length; b++) {
                     if (IsEligibleSnapRamp(bodies[b].Module)) {
                         (ramps ??= new List<Body>(32)).Add(bodies[b]);
@@ -1492,6 +1721,8 @@ namespace Metro.App {
 
         static void PopulateSpatialGrid(Index idx, RecordGroup[] groups) {
             idx.Groups = groups;
+            idx.GroupIdByRecord.Clear();
+            idx.FreeGroupSlots.Clear();
             idx.SnapRamps = CollectSnapRamps(groups);
             idx.VisitedStamp = new int[groups.Length];
             idx.VisitStamp = 0;
@@ -1513,7 +1744,9 @@ namespace Metro.App {
 
             for (int g = 0; g < groups.Length; g++) {
                 var grp = groups[g];
+                if (grp == null) continue;
                 grp.GroupId = g;
+                idx.GroupIdByRecord[grp.Record] = g;
                 if (!IsFiniteBox(grp.MinX, grp.MinY, grp.MinZ, grp.MaxX, grp.MaxY, grp.MaxZ)) continue;
                 if (grp.MinX < wMinX) wMinX = grp.MinX;
                 if (grp.MinY < wMinY) wMinY = grp.MinY;

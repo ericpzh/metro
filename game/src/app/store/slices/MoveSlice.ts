@@ -178,7 +178,7 @@ export const createMoveSlice: StateCreator<AppState, [], [], MoveSlice> = (set, 
     const d = get().moveDraft
     if (!d || !isRotatableType(d.module.type)) return
     if (d.module.type === 'light' && d.module.cfg.variant === 'circular') return
-    const rot = d.module.type === 'light' ? (d.rot + 1) % 2 : (d.rot + 3) % 4
+    const rot = d.module.type === 'light' && d.module.cfg.variant === 'rectangular' ? (d.rot + 1) % 2 : (d.rot + 3) % 4
     set({ moveDraft: { ...d, rot } })
   },
   cycleMoveLightPosition: () => {

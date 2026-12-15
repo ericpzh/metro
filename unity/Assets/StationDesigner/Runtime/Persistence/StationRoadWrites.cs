@@ -47,6 +47,13 @@ namespace Metro.Persistence {
             var cfg = new JObject { ["direction"] = record.Direction ?? "one-way" };
             if (record.HasFrom) cfg["from"] = new JArray(record.From.X, record.From.Y);
             if (record.HasTo) cfg["to"] = new JArray(record.To.X, record.To.Y);
+            if (record.RemovedFixtures != null && record.RemovedFixtures.Length > 0) {
+                var arr = new JArray();
+                for (int i = 0; i < record.RemovedFixtures.Length; i++) {
+                    if (!string.IsNullOrEmpty(record.RemovedFixtures[i])) arr.Add(record.RemovedFixtures[i]);
+                }
+                if (arr.Count > 0) cfg["removedFixtures"] = arr;
+            }
             return new JObject {
                 ["id"] = record.Id,
                 ["type"] = "road",

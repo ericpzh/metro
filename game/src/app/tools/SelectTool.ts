@@ -32,6 +32,11 @@ export class SelectTool extends ToolController {
     const st = useStore.getState()
     // Right-click bulldozes the equipment under the pointer.
     if (info.button === 2) {
+      const roadFixture = this.pickRoadFixtureAt(info)
+      if (roadFixture && (scene.isModuleVisible?.(roadFixture.roadId) ?? true)) {
+        this.removeRoadFixtureHit(roadFixture)
+        return
+      }
       const pickedId = this.pickModuleAt(info)
       const picked = pickedId ? st.station.modules.find((m) => m.id === pickedId) : undefined
       if (picked) this.removePlacedModule(picked)
@@ -87,6 +92,13 @@ export class SelectTool extends ToolController {
     // A wall panel or a hung fitting lives on its surface, not on the floor
     // below it: hovering the drawn model highlights the piece itself (the same
     // translucent ghost the build tool shows) and no floor cell is ringed.
+    const roadFixture = this.pickRoadFixtureAt(info)
+    if (roadFixture && (scene.isModuleVisible?.(roadFixture.roadId) ?? true)) {
+      scene.setHoverHighlight?.(null)
+      scene.setModulePreview(roadFixture.module, false, 0x168cff)
+      scene.setCursor(null)
+      return
+    }
     const pickedId = this.pickModuleAt(info)
     if (pickedId) {
       const picked = useStore.getState().station.modules.find((m) => m.id === pickedId)

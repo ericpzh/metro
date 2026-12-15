@@ -171,3 +171,52 @@ test('R switches 0/90 independently of the Tab position cycle', () => {
   assert.equal(useStore.getState().lightPosition, 0)
   assert.equal(useStore.getState().moduleRot, 0)
 })
+
+test('wall fixtures require backing and aim separate night beams through their lenses', async () => {
+  const { moduleAim } = await import('../src/app/tools/moduleAim.ts')
+  const { RoomNightLights, clusterCeilingRoomLights } = await import('../src/render/scene/systems/RoomNightLights.ts')
+  const { isWallMounted, isCeilingHung } = await import('../src/sim/placement.ts')
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera()
+  const rig = new RoomNightLights(scene, 0, 0)
+  for (const variant of ['wall', 'spot']) for (let rot = 0; rot < 4; rot++) {
+    const mod = createModule('light-' + variant, 0, 0, 2, 'lamp', rot)
+    assert.equal(isWallMounted(mod), true)
+    assert.equal(isCeilingHung(mod), false)
+    assert.equal(equipmentReason([], [], mod), 'wall')
+    const [x, y] = [[0,-1],[1,0],[0,1],[-1,0]][rot]
+    const cells = [{x, y, z: 3, fill: 'solid'}]
+    for (const piece of [mod, 'light-' + variant])
+      assert.deepEqual(moduleAim({cells, modules: []}, piece, {cell: [x,y,3], place: [0,0,3], solid: true}), [0,0,2])
+    assert.equal(equipmentReason(cells, [], mod), '')
+    const data = { cells, modules: [mod] }
+    const station = toState({ name: 'Wall lights', seed: 1, lines: [], ...data })
+    assert.deepEqual(parse(serialize(station)).state.modules, [mod])
+    useStore.setState({ station, moveDraft: null })
+    useStore.getState().liftModule(mod.id)
+    useStore.getState().rotateMove()
+    assert.equal(useStore.getState().moveDraft.rot, (rot + 3) % 4)
+    assert.equal(clusterCeilingRoomLights(data).length, 0)
+    const lens = new THREE.MeshStandardMaterial()
+    const model = new LightModel({ ...ctx, mats: { steel: mat, darkSteel: mat, lightDiffuser: lens } }).build(mod)
+    const bounds = new THREE.Box3().setFromObject(model)
+    const envelope = moduleEnvelope(mod)
+    for (const axis of ['x','y','z']) {
+      assert.ok(bounds.min[axis] >= envelope[axis+'0'] - 1e-6)
+      assert.ok(bounds.max[axis] <= envelope[axis+'1'] + 1e-6, [variant, rot, axis, bounds.max[axis], envelope[axis+'1']].join(' '))
+    }
+    rig.update(data, 0, camera, true)
+    const beam = scene.children.find(o => o.isSpotLight)
+    assert.ok(beam.intensity > 0)
+    close(THREE.MathUtils.radToDeg(beam.angle), variant === 'spot' ? 21 : 57)
+    const dir = beam.target.position.clone().sub(beam.position).normalize()
+    assert.ok(dir.z < 0 && dir.x*x + dir.y*y < 0)
+    let face
+    model.traverse(o => { if (o.material === lens) face = o })
+    const delta = beam.position.clone().sub(face.getWorldPosition(new THREE.Vector3()))
+    close(delta.normalize().dot(dir), 1)
+    rig.update(data, 1, camera, true)
+    assert.equal(scene.children.length, 0)
+  }
+  rig.dispose()
+})

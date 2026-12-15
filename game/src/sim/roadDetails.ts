@@ -98,6 +98,8 @@ export interface RoadSignalPlan {
   junctionIndex: number
   axis: boolean
   key: string
+  /** World-coordinate stable key persisted in `road.cfg.removedFixtures`. */
+  fixtureKey: string
   variant: TrafficLightVariant
   x: number
   y: number
@@ -108,6 +110,8 @@ export interface RoadPedestrianSignalPlan {
   junctionIndex: number
   axis: boolean
   key: string
+  /** World-coordinate stable key persisted in `road.cfg.removedFixtures`. */
+  fixtureKey: string
   x: number
   y: number
   rot: number
@@ -341,12 +345,15 @@ export function planRoadDetails(
       for (let end = 0; end < 2; end++) {
         const pedSide = end === 0 ? roadAcross - 0.5 : roadAcross + roadWidth + 0.5
         const pedRot = side.axis ? (end === 0 ? 1 : 3) : (end === 0 ? 2 : 0)
+        const cx = side.axis ? pedSide : along
+        const cy = side.axis ? along : pedSide
         pedestrianSignals.push({
           junctionIndex: side.junction,
           axis: !side.axis,
           key: `ped-${side.junction}:${side.axis ? 1 : 0}:${side.out}:${end}`,
-          x: (side.axis ? pedSide : along) - 0.5,
-          y: (side.axis ? along : pedSide) - 0.5,
+          fixtureKey: `ped:${side.axis ? 1 : 0}:${side.out}:${end}:${Math.round(cx * 100)}:${Math.round(cy * 100)}`,
+          x: cx - 0.5,
+          y: cy - 0.5,
           rot: pedRot,
         })
       }
@@ -475,13 +482,16 @@ export function planRoadDetails(
       }
 
       const side = roadAcross + (e.sign * (e.axis ? 1 : -1) > 0 ? roadWidth + 0.5 : -0.5)
+      const cx = e.axis ? side : stop
+      const cy = e.axis ? stop : side
       signals.push({
         junctionIndex: connector.junction,
         axis: e.axis,
         key,
+        fixtureKey: `sig:${e.axis ? 1 : 0}:${e.sign}:${Math.round(cx * 100)}:${Math.round(cy * 100)}`,
         variant: roadApproachTrafficLightVariant(stopWidth),
-        x: (e.axis ? side : stop) - 0.5,
-        y: (e.axis ? stop : side) - 0.5,
+        x: cx - 0.5,
+        y: cy - 0.5,
         rot: e.axis ? (e.sign > 0 ? 0 : 2) : (e.sign > 0 ? 3 : 1),
       })
     }
@@ -912,6 +922,13 @@ export function planRoadDetails(
     }
   }
 
+  // Filter out player-deleted auto-generated fixtures after lamp keepout checks so
+  // removing a traffic signal never causes a street lamp to spawn in its place.
+  const removed = r.cfg.removedFixtures?.length ? new Set(r.cfg.removedFixtures) : null
+  const finalSignals = removed ? signals.filter(s => !removed.has(s.fixtureKey)) : signals
+  const finalPedestrianSignals = removed ? pedestrianSignals.filter(p => !removed.has(p.fixtureKey)) : pedestrianSignals
+  const finalStreetLamps = removed ? streetLamps.filter(l => !removed.has(l.key)) : streetLamps
+
   return {
     whiteStrips,
     yellowStrips,
@@ -921,9 +938,9 @@ export function planRoadDetails(
     stopLines,
     arrows,
     diamonds,
-    signals,
-    pedestrianSignals,
-    streetLamps,
+    signals: finalSignals,
+    pedestrianSignals: finalPedestrianSignals,
+    streetLamps: finalStreetLamps,
     wheelTracks,
     brakingPads,
     patches,

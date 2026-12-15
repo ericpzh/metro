@@ -63,6 +63,9 @@ namespace Metro.Build {
     /// stand-in box.
     /// </summary>
     public static class StationFootprints {
+        public static bool IsWallLight(string type, ModuleConfig config) =>
+            type == "light" && (config?.Text("variant") is "wall" or "spot");
+
         public static string ElectricalCabinetPaletteId(string variant) =>
             variant == "regulated" || variant == "automation" || variant == "distribution"
                 ? "electrical-cabinet-" + variant : "electrical-cabinet";
@@ -846,6 +849,7 @@ namespace Metro.Build {
         /// <summary>Port of <c>isWallMounted</c>: is the piece bolted flat to a wall?</summary>
         public static bool IsWallMounted(StationModuleRecord m) {
             switch (m.Type) {
+                case "light": return IsWallLight(m.Type, m.Config);
                 case "tunnel-fixture": return m.Config.Text("variant") != "floor-conduit";
                 case "monitor": return m.Config.Text("mount") == "wall";
                 case "tvm": return IsWallRecharge(m.Config);
@@ -885,12 +889,12 @@ namespace Metro.Build {
         public static bool IsCeilingHung(string type, ModuleConfig config) {
             if (config == null) config = ModuleConfig.Empty;
             switch (type) {
+                case "light": return !IsWallLight(type, config);
                 case "tv":
                 case "tv-double":
                 case "clock":
                 case "clock-digital":
                 case "clock-countdown":
-                case "light":
                 case "light-circular":
                 case "light-rectangular":
                 case "vent":
@@ -988,6 +992,7 @@ namespace Metro.Build {
         /// </summary>
         public static int[] WallCourses(StationModuleRecord m) {
             switch (m.Type) {
+                case "light": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
                 case "tunnel-fixture": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
                 case "urinal": return new[] { 0, 1 };
                 case "tvm": return IsWallRecharge(m.Config) ? new[] { 0, 1 } : Array.Empty<int>();
@@ -1203,6 +1208,15 @@ namespace Metro.Build {
                     box = StationBox.FromCells(CheckoutCells(m), z0, z0 + CounterHeight(m));
                     return true;
                 case "light": {
+                    if (IsWallLight(m.Type, m.Config)) {
+                        bool spot = m.Config.Text("variant") == "spot";
+                        RotateLocal(m.Rotation, 0, spot ? -.28 : -.36, out var dx, out var dy);
+                        RotateLocal(m.Rotation, spot ? .16 : .32, spot ? .22 : .14, out var w, out var d);
+                        double cx = m.X + .5 + dx, cy = m.Y + .5 + dy;
+                        box = new StationBox(cx - Math.Abs(w), cy - Math.Abs(d), z0 + .24,
+                            cx + Math.Abs(w), cy + Math.Abs(d), z0 + .76);
+                        return true;
+                    }
                     // `lightSpec`/`lightCeilingZ`: a shallow fitting hanging from its slab —
                     // a 0.5 m disc, or a 0.8 × 0.12 bar turned with the piece, 8 cm deep.
                     box = CeilingFittingBox(m, m.CeilingAnchored ? m.Z + 1 : m.Z + 5);

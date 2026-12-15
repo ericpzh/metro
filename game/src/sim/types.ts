@@ -767,7 +767,7 @@ export type Module =
    * cosmetic: it is no server and no stop, so it never changes the crowd.
    */
   | (ModuleBase & { type: 'guidepost'; cfg: { exitId?: string } })
-  | (ModuleBase & { type: 'road'; w: number; d: number; cfg: { direction: 'one-way' | 'two-way'; from?: [number,number]; to?: [number,number] } })
+  | (ModuleBase & { type: 'road'; w: number; d: number; cfg: { direction: 'one-way' | 'two-way'; from?: [number,number]; to?: [number,number]; removedFixtures?: string[] } })
   | (ModuleBase & { type: 'busstop'; w: number; d: number; cfg: { variant: 'short' | 'long'; poster?: string } })
   | (ModuleBase & { type: 'bin'; cfg: Record<string, never> })
   /**
@@ -784,7 +784,7 @@ export type Module =
   | (ModuleBase & { type: 'tactile'; cfg: { variant: 'guide' | 'warning' | 'warning-strip'; colour?: TactileColour } })
   | (ModuleBase & { type: 'floor-mark'; cfg: { variant: 'boarding' | 'waiting' | 'direction'; line?: string; edgeId?: string; offset?: { x: number; y: number } } })
   | (ModuleBase & { type: 'vent'; cfg: Record<string, never> })
-  | (ModuleBase & { type: 'light'; cfg: { variant: 'circular' | 'rectangular'; position?: number } })
+  | (ModuleBase & { type: 'light'; cfg: { variant: 'circular' | 'rectangular' | 'wall' | 'spot'; position?: number } })
   | (ModuleBase & { type: 'tunnel-fixture'; cfg: { variant: TunnelFixture } })
   /** Double-faced ceiling clock. Omitted variant is the original analogue dial. */
   | (ModuleBase & { type: 'clock'; cfg: { variant?: 'digital' | 'countdown' } })

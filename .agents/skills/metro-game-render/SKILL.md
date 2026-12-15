@@ -301,3 +301,13 @@ node tools/check-geometry-snapping.mjs
   [metro-unity-assets](../metro-unity-assets/SKILL.md) (Unity GLB/finish asset parity),
   [metro-model](../metro-model/SKILL.md) (passenger bake pipeline), and
   [shared performance reference](../metro-repo/references/performance.md).
+
+## Wall fixture geometry and night lighting
+
+`LightModel` and `RoomNightLights` share `WALL_LIGHT_HEAD` in `sim/lights.ts`.
+Use the head pivot and downward pitch for the lens and the beam. Wall fixtures
+stay out of ceiling clusters. The night presentation uses up to eight separate
+spotlights with 114° full cones for 壁灯 and 42° for 射灯. Keep the diffuser
+emissive and use the existing daylight and Hide UI gates. Regenerate the two
+base menu PNGs with `MENU_BASE_IDS=light-wall,light-spot` and
+`tools/render-menu-thumbnails.mjs` after building the game.

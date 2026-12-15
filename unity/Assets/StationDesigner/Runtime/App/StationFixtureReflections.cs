@@ -211,6 +211,7 @@ namespace Metro.App {
             cachedMounts = mounts;
             for (int i = 0; i < lights.Count; i++) {
                 var light = lights[i]?.Facts;
+                if (light != null && StationFootprints.IsWallLight(light.Type, light.Config)) continue;
                 if (light == null || light.ExactZ >= upper || light.ExactZ < level - storeyHeight) continue;
                 float y = (float)mounts.Resolve(light, StationCeilingMounts.FallbackFor(light, storeyHeight)).Underside - DiffuserDrop;
                 if (y < level || y >= upper) continue;

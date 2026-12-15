@@ -263,6 +263,11 @@ export class EquipmentTool extends ToolController {
       // tall equipment often sit above a void, wall, or rail cell, where the
       // grid cell alone can identify the wrong object (or none at all).
       if (isDecorType(st.moduleType)) {
+        const roadFixture = this.pickRoadFixtureAt(info)
+        if (roadFixture && (this.ctx.scene()?.isModuleVisible?.(roadFixture.roadId) ?? true)) {
+          this.removeRoadFixtureHit(roadFixture)
+          return
+        }
         const pointed = deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight)
         if (pointed && pointed.type !== 'shop' && pointed.type !== 'booth' && pointed.type !== 'retail') {
           this.removePlacedModule(pointed)
@@ -270,6 +275,11 @@ export class EquipmentTool extends ToolController {
         }
         const room = facilityAt(st.station, hit.cell[0], hit.cell[1], hit.cell[2])
         st.setNotice(room ? msg('remove_shelves_one_at_a_time_point_at_a_shelf_and_right_click') : msg('no_decoration_to_remove_here'))
+        return
+      }
+      const roadFixture = this.pickRoadFixtureAt(info)
+      if (roadFixture && (this.ctx.scene()?.isModuleVisible?.(roadFixture.roadId) ?? true)) {
+        this.removeRoadFixtureHit(roadFixture)
         return
       }
       const pointed = deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight)
@@ -659,6 +669,13 @@ export class EquipmentTool extends ToolController {
       return
     }
     if (pointed && !isLineDeletable(pointed)) {
+      if (pointed.type === 'road') {
+        const roadFixture = this.pickRoadFixtureAt(info)
+        if (roadFixture && (scene.isModuleVisible?.(roadFixture.roadId) ?? true)) {
+          this.removeRoadFixtureHit(roadFixture)
+          return
+        }
+      }
       this.removePlacedModule(pointed)
       return
     }
@@ -1286,7 +1303,7 @@ export class EquipmentTool extends ToolController {
     if (mod?.type === 'escalator' || mod?.type === 'walkway') mod.cfg.style = st.balustradeStyle
     if (mod?.type === 'stair' && !mod.cfg.block && st.stairLift !== 'none') mod.cfg.stairLift = st.stairLift
     if (mod?.type === 'lift') mod.cfg.style = st.liftStyle
-    if (mod?.type === 'light') mod.cfg.position = st.lightPosition
+    if (mod?.type === 'light' && mod.cfg.variant === 'rectangular') mod.cfg.position = st.lightPosition
     if (mod?.type === 'exit' && targetRamp) mod = snapExitToRamp(mod, targetRamp, st.station.modules) ?? mod
     // The ghost and the eventual commit share this prospective id. Ads freeze their
     // campaign from that id when placed, so carry the same poster in the preview.

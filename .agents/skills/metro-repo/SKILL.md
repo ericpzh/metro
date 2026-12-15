@@ -79,8 +79,14 @@ and `RoadVehicleViews`) so underground and elevated roads stay visible when hidi
 ground. Keep Unity's road preview (`StationRoadView.ShowPreview`, `StationRoadTool.Hover`,
 `StationRoadEdits` `SurfaceValid`, and `StationPointerRouter`) in parity with Web's
 translucent blue/red tinted asphalt deck, curbs, lane dashes/arrows, and cyan/gold node
-rings. Verify with `game/test/roads.test.mjs`, `game/test/road-performance.test.mjs`,
-`unity/tests/edit-notices.test.mjs`, and Unity `StationRoadTests` / `StationRoadParityTests`.
+rings. Auto-generated roadside fixtures (street lamps `lamp:<sideIdx>:<bucket>`,
+vehicle signals `sig:<axis>:<sign>:<cx100>:<cy100>`, and pedestrian signals
+`ped:<axis>:<out>:<end>:<cx100>:<cy100>`) are individually hoverable, deletable,
+and undoable across Delete/Road/Select tools, persisted in `road.cfg.removedFixtures`
+(filtered after lamp signal-keepout checks and preserved across segment splits and
+`StationLocalEdit.RoadRecordUnchanged` local deltas). Verify with `game/test/roads.test.mjs`,
+`game/test/road-performance.test.mjs`, `unity/tests/edit-notices.test.mjs`, and Unity
+`StationRoadTests` / `StationRoadParityTests`.
 
 For municipal street lamps (`street-lamp`, 市政单臂路灯, CJJ 45), keep Web
 (`sim/streetLamps.ts`, `sim/roadDetails.ts`, `StreetLampModel.ts`, `RoadModel.ts`,

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { Color, CubeTexture, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Raycaster, Scene, Texture, TextureLoader, Vector3, Vector4 } from 'three'
 import { PanoramaGround } from '../src/render/scene/systems/PanoramaGround.ts'
 import { SkyPanorama } from '../src/render/scene/systems/SkyPanorama.ts'
@@ -151,4 +152,10 @@ test('sky follows SIM time across midnight, backwards seeks and multiple days', 
   skyIntensity(12 * HOUR)
   assert.equal(skyIntensity(18 * HOUR), paused, 'seeking back restores the same sky')
   assert.equal(skyIntensity(24 * HOUR - 1), skyIntensity(24 * HOUR), 'no midnight flash')
+})
+
+test('SceneRenderer applies night daylight only in Hide UI mode and keeps editing bright as daytime', () => {
+  const src = readFileSync(new URL('../src/render/scene/SceneRenderer.ts', import.meta.url), 'utf8')
+  assert.match(src, /!this\.standalonePresentation\s*&&\s*this\.ctx\.hideUI\s*\?\s*this\.daylight\s*:\s*1/,
+    'night lighting must only apply in Hide UI mode; normal editing mode stays at full daytime brightness')
 })

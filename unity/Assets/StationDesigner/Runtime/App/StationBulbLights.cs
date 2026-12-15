@@ -280,6 +280,7 @@ namespace Metro.App {
             public readonly float SpotAngle;
             public readonly bool StreetLamp;
             public readonly bool TrafficLight;
+            public readonly bool RoomLight;
             public readonly bool AtGrade;
             public readonly float WorldZ;
             public readonly StationTrafficLightArtwork.SignalBinding TrafficBinding;
@@ -291,7 +292,7 @@ namespace Metro.App {
                 Vector3 forward = default, float spotAngle = 0f, bool streetLamp = false,
                 bool atGrade = false, bool trafficLight = false,
                 StationTrafficLightArtwork.SignalBinding trafficBinding = null,
-                float worldZ = 0f) {
+                float worldZ = 0f, bool roomLight = false) {
                 ModuleId = moduleId;
                 Position = position;
                 AltPosition = altPosition;
@@ -306,6 +307,7 @@ namespace Metro.App {
                 SpotAngle = spotAngle;
                 StreetLamp = streetLamp;
                 TrafficLight = trafficLight;
+                RoomLight = roomLight;
                 AtGrade = atGrade;
                 WorldZ = worldZ;
                 TrafficBinding = trafficBinding;
@@ -362,6 +364,10 @@ namespace Metro.App {
 
         public int EmitterCount => emitters.Count;
         public int ActiveLightCount => activeCount;
+
+        internal static Vector3 WallHeadPosition(bool spot) => new Vector3(0, .5f, spot ? -.23f : -.365f);
+        internal static Quaternion WallHeadRotation(bool spot) =>
+            Quaternion.Euler((spot ? .88f : .42f) * Mathf.Rad2Deg, 0, 0);
 
         public void Sync(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts,
             bool isVisible, Camera overrideCamera = null, StationVisibilityRegistry overrideVisibility = null) {
@@ -527,6 +533,9 @@ namespace Metro.App {
             float lampDayScale = nightFactor > 0.35f
                 ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.80f, nightFactor))
                 : 0f;
+            float roomLightDayScale = nightFactor > 0.15f
+                ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 0.75f, nightFactor))
+                : 0f;
             if (outdoorLightField != null && lampDayScale > 0.001f) {
                 float gradeScale = hasOutdoorGradeLamps && showGradeStreetLamps ? lampDayScale : 0f;
                 float elevScale = hasOutdoorElevLamps && (showElevatedOutdoor || sourceBand > 0) ? lampDayScale : 0f;
@@ -549,9 +558,10 @@ namespace Metro.App {
                     if (section.HasValue && !section.Value.Keeps(new Vector3(e.Position.x, e.Position.z, e.Position.y))) continue;
                 }
                 if (e.StreetLamp && nightFactor <= 0.35f) continue;
+                if (e.RoomLight && roomLightDayScale <= 0.001f) continue;
                 var delta = e.Position - camPos;
                 float distSq = delta.sqrMagnitude;
-                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : FadeEndDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : e.RoomLight ? 72f : FadeEndDistance;
                 if (distSq >= fadeEnd * fadeEnd) continue;
                 float dist = Mathf.Sqrt(distSq);
                 // Rank strictly by distance * priority (no frustum cliff) so rotating the camera
@@ -581,15 +591,17 @@ namespace Metro.App {
             for (int i = 0; i < count; i++) {
                 var entry = ranked[i];
                 var e = emitters[entry.Index];
-                float fadeStart = e.StreetLamp ? StreetLampRealFadeStart : e.TrafficLight ? 100f : FadeStartDistance;
-                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : FadeEndDistance;
+                float fadeStart = e.StreetLamp ? StreetLampRealFadeStart : e.TrafficLight ? 100f : e.RoomLight ? 42f : FadeStartDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : e.RoomLight ? 72f : FadeEndDistance;
                 float distFade = 1f - Mathf.InverseLerp(fadeStart, fadeEnd, entry.Distance);
                 distFade *= distFade;
                 float dayScale = e.StreetLamp
                     ? lampDayScale
-                    : e.TrafficLight
-                        ? Mathf.Lerp(0.12f, 1f, nightFactor)
-                        : e.DaylightScaled ? Mathf.Lerp(0.32f, 1f, nightFactor) : 1f;
+                    : e.RoomLight
+                        ? roomLightDayScale
+                        : e.TrafficLight
+                            ? Mathf.Lerp(0.12f, 1f, nightFactor)
+                            : e.DaylightScaled ? Mathf.Lerp(0.32f, 1f, nightFactor) : 1f;
                 float litScale = 1f;
                 var lightColor = e.TrafficLight
                     ? TrafficPhaseColor(e.TrafficBinding, e.Color, out litScale)
@@ -603,9 +615,10 @@ namespace Metro.App {
                 light.transform.position = useAlt ? e.AltPosition : e.Position;
                 if (e.SpotAngle > 0f && e.Forward.sqrMagnitude > 0.001f) {
                     light.type = LightType.Spot;
-                    light.transform.rotation = Quaternion.LookRotation(e.Forward, Vector3.up);
+                    var up = Mathf.Abs(Vector3.Dot(e.Forward.normalized, Vector3.up)) > 0.99f ? Vector3.forward : Vector3.up;
+                    light.transform.rotation = Quaternion.LookRotation(e.Forward, up);
                     light.spotAngle = e.SpotAngle;
-                    light.innerSpotAngle = e.SpotAngle * (e.StreetLamp || e.TrafficLight ? 0.52f : 0.35f);
+                    light.innerSpotAngle = e.SpotAngle * (e.RoomLight ? 0.68f : e.StreetLamp || e.TrafficLight ? 0.52f : 0.35f);
                 } else {
                     light.type = LightType.Point;
                 }
@@ -988,6 +1001,58 @@ namespace Metro.App {
                 float h = Mathf.Max(1, mod.Depth);
                 var pos = new Vector3(mod.X + w * 0.5f, (float)mod.ExactZ + 3.18f, mod.Y + h * 0.5f);
                 emitters.Add(new Emitter(pos, new Color(1.0f, 0.95f, 0.84f), range: 3.2f, intensity: 0.48f, priorityBias: 0.60f));
+            }
+
+            // 14. Floor-agnostic ceiling room lights clustered on a 6 m grid per physical ceiling
+            //     height (active only at dusk/night in Hide UI mode). Uses wide 162 deg downward
+            //     spotlights so light shines down from each fixture's physical height without
+            //     bleeding upward through floor slabs or depending on ActiveLevel.
+            var ceilingLights = index.ModulesOfType("light");
+            if (ceilingLights.Count > 0) {
+                var resolvedMounts = mounts ?? StationCeilingMounts.ForIndex(index);
+                var clusters = new Dictionary<(int, int, int), (Vector3 sum, int count)>();
+                const float clusterCell = 6f;
+                for (int i = 0; i < ceilingLights.Count; i++) {
+                    var facts = ceilingLights[i]?.Facts;
+                    if (facts != null && StationFootprints.IsWallLight(facts.Type, facts.Config)) {
+                        bool spot = facts.Config.Text("variant") == "spot";
+                        var yaw = ModulePlacement.Rotation(facts.Rotation);
+                        var dir = yaw * WallHeadRotation(spot) * Vector3.forward;
+                        var pivot = StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ);
+                        var origin = pivot + yaw * WallHeadPosition(spot);
+                        emitters.Add(new Emitter(origin + dir * (spot ? .17f : .105f),
+                            new Color(1f, .97f, .92f), range: 10f, intensity: spot ? 5f : 3f,
+                            priorityBias: .22f, forward: dir, spotAngle: spot ? 42f : 114f, roomLight: true));
+                        continue;
+                    }
+                    if (facts == null) continue;
+                    float y = (float)resolvedMounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside - 0.08f;
+                    var plan = StationFootprints.LightPlan(facts.Rotation, facts.Config);
+                    float cx = facts.X + 0.5f + (float)plan.OffsetX;
+                    float cz = facts.Y + 0.5f + (float)plan.OffsetY;
+                    var key = (Mathf.RoundToInt(y), Mathf.FloorToInt(cx / clusterCell), Mathf.FloorToInt(cz / clusterCell));
+                    var pos = new Vector3(cx, y, cz);
+                    if (clusters.TryGetValue(key, out var acc)) {
+                        clusters[key] = (acc.sum + pos, acc.count + 1);
+                    } else {
+                        clusters[key] = (pos, 1);
+                    }
+                }
+                var roomColor = new Color(1.0f, 0.97f, 0.92f);
+                foreach (var pair in clusters) {
+                    var avg = pair.Value.sum / pair.Value.count;
+                    float dropY = avg.y - 0.18f;
+                    float intensity = Mathf.Lerp(4.2f, 6.8f, Mathf.Clamp01((pair.Value.count - 1) / 3f));
+                    emitters.Add(new Emitter(
+                        new Vector3(avg.x, dropY, avg.z),
+                        roomColor,
+                        range: 13.5f,
+                        intensity: intensity,
+                        priorityBias: 0.22f,
+                        forward: Vector3.down,
+                        spotAngle: 162f,
+                        roomLight: true));
+                }
             }
             // Screen-based & backlit showcase equipment (vending/ATM, TVM/recharge, wall & ceiling
             // monitors, hanging PIDS TVs, digital/countdown clocks) uses analytical flat-plane

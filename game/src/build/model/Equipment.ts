@@ -347,9 +347,11 @@ function createModuleRaw(
       return { id, type: 'floor-mark', x, y, z, rot, cfg: { variant: type === 'floor-mark-waiting' ? 'waiting' : type === 'floor-mark-direction' ? 'direction' : 'boarding' } };
     case 'vent':
       return { id, type: 'vent', x, y, z, rot, cfg: {} };
+    case 'light-wall':
+    case 'light-spot':
     case 'light-circular':
     case 'light-rectangular':
-      return { id, type: 'light', x, y, z, rot, cfg: { variant: type === 'light-rectangular' ? 'rectangular' : 'circular' } };
+      return { id, type: 'light', x, y, z, rot, cfg: { variant: type === 'light-wall' ? 'wall' : type === 'light-spot' ? 'spot' : type === 'light-rectangular' ? 'rectangular' : 'circular' } };
     case 'clock':
       return { id, type: 'clock', x, y, z, rot, cfg: {} };
     case 'clock-digital':

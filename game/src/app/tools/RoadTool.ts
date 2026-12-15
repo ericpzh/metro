@@ -5,6 +5,7 @@ import { equipmentReason, equipmentRefusalNotice } from '../../sim/placement.ts'
 import { MAX_DRAG_CELLS, ROAD_NODE_SNAP_RADIUS } from '../../sim/constants.ts'
 import { rectCells } from './geometry/cells.ts'
 import { addRoadSegment, nextModuleId } from '../../build/model.ts'
+import type { RoadFixtureHit } from '../../render/scene/systems/CameraSystem.ts'
 import { useStore } from '../store.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
@@ -13,20 +14,31 @@ import type { PointerInfo } from './ToolContext.ts'
 export class RoadTool extends ToolController {
   readonly tool = 'module' as const
   private shown=(segment:RoadSegment):boolean=>this.ctx.scene()?.isModuleVisible?.(segment.sourceId)??true
-  previewDelete(info:PointerInfo,pickedId:string|null):void {
+  previewDelete(info:PointerInfo,pickedId:string|null,roadFixture?:RoadFixtureHit):void {
     if(!info.hit)return
+    if(roadFixture&&(this.ctx.scene()?.isModuleVisible?.(roadFixture.roadId)??true)) {
+      this.ctx.scene()?.setModulePreview(roadFixture.module,true)
+      this.ctx.scene()?.setGhost([], 'remove');this.ctx.scene()?.setCursor(null)
+      return
+    }
     const p:RoadPosition=[info.hit.point?.[0]??info.hit.cell[0],info.hit.point?.[1]??info.hit.cell[1]]
     const segment=roadSegmentAt(getRoadDocument(useStore.getState().station.modules),p,info.hit.cell[2],pickedId??undefined)
     this.ctx.scene()?.setModulePreview(segment&&this.shown(segment)?segment.road:null,true)
     this.ctx.scene()?.setGhost([], 'remove');this.ctx.scene()?.setCursor(null)
   }
-  beginDelete(info:PointerInfo,pickedId:string|null):void { this.begin(info,pickedId,true) }
-  onDown(info:PointerInfo):void { if(info.hit)this.begin(info,this.pickModuleAt(info),info.button===2) }
-  private begin(info:PointerInfo,pickedId:string|null,remove:boolean):void {
+  beginDelete(info:PointerInfo,pickedId:string|null,roadFixture?:RoadFixtureHit):void { this.begin(info,pickedId,true,roadFixture) }
+  onDown(info:PointerInfo):void { if(info.hit)this.begin(info,this.pickModuleAt(info),info.button===2,info.button===2?this.pickRoadFixtureAt(info):undefined) }
+  private begin(info:PointerInfo,pickedId:string|null,remove:boolean,roadFixture?:RoadFixtureHit):void {
     if(!info.hit)return
     info.preventDefault()
     const s=useStore.getState(),picked=s.station.modules.find(m=>m.id===pickedId&&m.type==='road')
     const z=picked?.z??info.hit.cell[2],graph=getRoadDocument(s.station.modules),p:RoadPosition=[info.hit.point?.[0]??info.hit.cell[0],info.hit.point?.[1]??info.hit.cell[1]]
+    if(remove&&roadFixture&&(this.ctx.scene()?.isModuleVisible?.(roadFixture.roadId)??true)) {
+      this.ctx.drag.current={active:true,road:true,button:info.button,mode:'remove',anchor:[Math.floor(roadFixture.module.x),Math.floor(roadFixture.module.y),z],
+        roadFixture,z,shift:false,sx:info.clientX,sy:info.clientY,downTime:performance.now()}
+      this.onMove(info)
+      return
+    }
     // Snapping moves the start point only. Width (Tab) and traffic direction
     // (Shift+Tab) are the player's settings for the road being drawn, so landing on
     // an existing node or body never rewrites them — a branch off a node keeps the
@@ -81,6 +93,12 @@ export class RoadTool extends ToolController {
   }
   private draw():void {
     const s=useStore.getState(),d=this.ctx.drag.current,scene=this.ctx.scene(),graph=getRoadDocument(s.station.modules)
+    if(d?.mode==='remove'&&d.road&&d.roadFixture) {
+      scene?.setGhost([], 'remove');scene?.setCursor(null)
+      scene?.setModulePreview(d.roadFixture.module,true)
+      scene?.setRoadNodePreview?.([])
+      return
+    }
     let r:Road|undefined
     if(d?.mode==='remove'&&d.road)r=graph.segments.find(segment=>segment.road.id===d.roadRemoveId)?.road
     else r=this.candidate('road-preview')??undefined
@@ -96,6 +114,7 @@ export class RoadTool extends ToolController {
     const s=useStore.getState(),r=this.candidate(nextModuleId(s.station.modules,'road'))
     this.ctx.drag.current=null;this.ctx.clearMeasure();this.ctx.scene()?.setModulePreview(null)
     if(d.mode==='remove') {
+      if(d.roadFixture) { this.removeRoadFixtureHit(d.roadFixture); return }
       const graph=getRoadDocument(s.station.modules)
       if(graph.segments.some(segment=>segment.road.id===d.roadRemoveId))s.commit({...s.station,modules:graph.modules.filter(m=>m.id!==d.roadRemoveId)})
       else s.setNotice(msg('no_road_to_remove'))

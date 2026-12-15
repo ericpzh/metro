@@ -1582,4 +1582,62 @@ public class StationBulbLightsTests {
             }
         }
     }
+
+    [TestCase("wall", 114f)]
+    [TestCase("spot", 42f)]
+    public void WallLightAimsFromItsOwnCourse(string variant, float angle) {
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["cells"] = new JArray();
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        station["modules"] = new JArray {
+            new JObject { ["id"] = "lamp", ["type"] = "light", ["x"] = 0, ["y"] = 0,
+                ["z"] = 2, ["rot"] = 1, ["cfg"] = new JObject { ["variant"] = variant } }
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var lamp = read.Index.GetModule("lamp");
+        Assert.IsTrue(StationFootprints.IsWallMounted(lamp));
+        Assert.IsFalse(StationFootprints.IsCeilingHung(lamp));
+        CollectionAssert.AreEqual(new[] { 0 }, StationFootprints.WallCourses(lamp));
+        var cam = new GameObject("wall test", typeof(Camera));
+        var sun = new GameObject("wall sun", typeof(Light));
+        var previous = RenderSettings.sun;
+        try {
+            cam.transform.position = new Vector3(0, 3, -4);
+            var key = sun.GetComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 0;
+            RenderSettings.sun = key;
+            using var bulbs = new StationBulbLights();
+            bulbs.Sync(read.Index, 0, 5, 5, null, true, cam.GetComponent<Camera>());
+            Assert.AreEqual(1, bulbs.ActiveLightCount);
+            var beam = GameObject.Find("StationBulbLightPool").GetComponentInChildren<Light>();
+            Assert.AreEqual(LightType.Spot, beam.type);
+            Assert.AreEqual(angle, beam.spotAngle, .01f);
+            Assert.That(beam.transform.position.y, Is.InRange(3.25f, 3.5f));
+            Assert.Less(beam.transform.forward.x, -.5f);
+            Assert.Less(beam.transform.forward.y, -.3f);
+            var ghost = new Material(StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit"));
+            var parent = new GameObject("wall preview");
+            List<Mesh> meshes = null;
+            try {
+                Assert.IsTrue(StationEquipmentModuleRenderer.TryBuildWallFixturePreview(lamp, parent.transform,
+                    ghost, out var model, out meshes));
+                var head = model.transform.Find("lamp head");
+                Assert.Greater(Vector3.Dot(head.forward, beam.transform.forward), .999f);
+                Assert.Greater(Vector3.Dot(head.forward, (beam.transform.position - head.position).normalized), .999f);
+                Assert.GreaterOrEqual(meshes.Count, 2);
+            } finally {
+                if (meshes != null) foreach (var mesh in meshes) UnityEngine.Object.DestroyImmediate(mesh);
+                UnityEngine.Object.DestroyImmediate(parent);
+                UnityEngine.Object.DestroyImmediate(ghost);
+            }
+        } finally {
+            RenderSettings.sun = previous;
+            UnityEngine.Object.DestroyImmediate(sun);
+            UnityEngine.Object.DestroyImmediate(cam);
+        }
+    }
+
 }

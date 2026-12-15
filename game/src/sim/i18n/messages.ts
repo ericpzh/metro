@@ -1800,6 +1800,8 @@ export const messages = {
     "zh": "公交站",
     "en": "Bus stop"
   },
+  wall_lamp: { zh: '壁灯', en: 'Wall light' },
+  wall_spot: { zh: '射灯', en: 'Spotlight' },
   "light": {
     "zh": "灯具",
     "en": "Light"

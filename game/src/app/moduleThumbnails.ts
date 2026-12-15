@@ -245,6 +245,7 @@ function viewDir(id: string): THREE.Vector3 {
   if (id === 'clock-digital' || id === 'clock-countdown') return new THREE.Vector3(0.25, -1, 0.18)
   if (id === 'cctv-post') return ISO
   if (id === 'cctv' || id.startsWith('cctv-')) return CCTV
+  if (id === 'light-wall' || id === 'light-spot') return new THREE.Vector3(.55, 1, -.34).normalize()
   if (id === 'vent' || id.startsWith('light-')) return CEILING
   // A backed seat reads best from the front (its cushions and arms), but the
   // backless stainless bench has nothing to hide and looks best on the lit
@@ -411,9 +412,11 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
       return { id, type: 'extinguisher', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
     case 'vent':
       return { id, type: 'vent', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
+    case 'light-wall':
+    case 'light-spot':
     case 'light-circular':
     case 'light-rectangular':
-      return { id, type: 'light', x: 0, y: 0, z: 0, rot: 0, cfg: { variant: id === 'light-rectangular' ? 'rectangular' : 'circular' } }
+      return { id, type: 'light', x: 0, y: 0, z: 0, rot: 0, cfg: { variant: id === 'light-wall' ? 'wall' : id === 'light-spot' ? 'spot' : id === 'light-rectangular' ? 'rectangular' : 'circular' } }
     case 'clock':
       return { id, type: 'clock', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
     case 'clock-digital':

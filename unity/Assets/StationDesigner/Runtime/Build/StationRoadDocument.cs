@@ -86,6 +86,8 @@ namespace Metro.Build {
         public bool HasTo;
         public RoadPosition From;
         public RoadPosition To;
+        /// <summary>Stable keys of auto-generated roadside fixtures (lamps/signals) deleted by the player.</summary>
+        public string[] RemovedFixtures;
 
         public bool TwoWay => string.Equals(Direction, "two-way", StringComparison.OrdinalIgnoreCase);
 
@@ -101,18 +103,26 @@ namespace Metro.Build {
             return true;
         }
 
-        public StationRoadRecord Clone() => (StationRoadRecord)MemberwiseClone();
+        public StationRoadRecord Clone() {
+            var copy = (StationRoadRecord)MemberwiseClone();
+            if (RemovedFixtures != null && RemovedFixtures.Length > 0) {
+                copy.RemovedFixtures = new string[RemovedFixtures.Length];
+                Array.Copy(RemovedFixtures, copy.RemovedFixtures, RemovedFixtures.Length);
+            }
+            return copy;
+        }
 
         public override string ToString() => $"road {Id} ({X},{Y},{Z:R}) {W}x{D} rot {Rotation} {Direction}";
 
         /// <summary>Stable flat record constructor for tests, the editor adapter and undo snapshots.</summary>
         public static StationRoadRecord Create(string id, int x, int y, double z, int w, int d, int rotation,
-            string direction = "one-way", RoadPosition? from = null, RoadPosition? to = null) {
+            string direction = "one-way", RoadPosition? from = null, RoadPosition? to = null, string[] removedFixtures = null) {
             return new StationRoadRecord {
                 Id = id, Type = "road", X = x, Y = y, Z = z, W = w, D = d,
                 Rotation = ((rotation % 4) + 4) % 4, Direction = string.IsNullOrEmpty(direction) ? "one-way" : direction,
                 HasFrom = from.HasValue, From = from ?? default,
                 HasTo = to.HasValue, To = to ?? default,
+                RemovedFixtures = removedFixtures != null && removedFixtures.Length > 0 ? (string[])removedFixtures.Clone() : null,
             };
         }
 
@@ -137,7 +147,26 @@ namespace Metro.Build {
                 record.HasTo = true;
                 record.To = new RoadPosition(to[0], to[1]);
             }
+            if (facts.Config != null && facts.Config.Has("removedFixtures")) {
+                record.RemovedFixtures = ParseStringArray(facts.Config.Text("removedFixtures"));
+            }
             return record;
+        }
+
+        static string[] ParseStringArray(string json) {
+            if (string.IsNullOrEmpty(json)) return null;
+            var list = new List<string>();
+            int at = 0;
+            while (at < json.Length) {
+                int open = json.IndexOf('"', at);
+                if (open < 0) break;
+                int close = json.IndexOf('"', open + 1);
+                if (close < 0) break;
+                var value = json.Substring(open + 1, close - open - 1);
+                if (value.Length > 0) list.Add(value);
+                at = close + 1;
+            }
+            return list.Count > 0 ? list.ToArray() : null;
         }
 
         /// <summary>Reads every <c>type: "road"</c> fact in document order.</summary>

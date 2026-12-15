@@ -25,6 +25,7 @@ namespace Metro.Build {
         public string direction = "one-way";
         public int rot;
         public string pickedId;
+        public string fixtureKey;
         public int expectedRevision = -1;
     }
 
@@ -38,6 +39,8 @@ namespace Metro.Build {
         public StationRoadRecord Candidate;
         /// <summary>Authored record the delete would remove (null for add).</summary>
         public string SourceId = "";
+        /// <summary>When non-empty, deleting targets this single auto-generated road fixture instead of the road segment.</summary>
+        public string FixtureKey = "";
         public RoadNode FromNode;
         public RoadNode ToNode;
         public double Length;
@@ -129,6 +132,15 @@ namespace Metro.Build {
         }
 
         static RoadEditPreview PreviewDelete(RoadGraph graph, RoadEditRequest request) {
+            if (!string.IsNullOrEmpty(request.fixtureKey)) {
+                var source = ResolveSourceRoad(graph, request.pickedId);
+                if (source == null) return RoadEditPreview.Invalid("no-road-to-remove");
+                var flayout = StationRoadLayout.Layout(source);
+                return new RoadEditPreview {
+                    Valid = true, IsDelete = true, Candidate = source, SourceId = source.Id, FixtureKey = request.fixtureKey,
+                    Length = flayout.Length, Lanes = flayout.Lanes, LaneWidth = flayout.LaneWidth,
+                };
+            }
             if (request.from == null || request.from.Length < 2) return RoadEditPreview.Invalid("bad-request");
             StationRoadRecord picked = null;
             if (!string.IsNullOrEmpty(request.pickedId)) picked = graph.Segment(request.pickedId)?.Road;
@@ -165,6 +177,30 @@ namespace Metro.Build {
             StationRoadRecord record;
             string sourceId;
             if (remove) {
+                if (!string.IsNullOrEmpty(request.fixtureKey)) {
+                    var source = ResolveSourceRoad(graph, request.pickedId);
+                    if (source == null) return RoadEditCommit.Reject(kind, "no-road-to-remove", "no road here", actualRevision);
+                    int fixtureSourceIndex = next.FindIndex(m => m.Id == source.Id);
+                    if (fixtureSourceIndex < 0) return RoadEditCommit.Reject(kind, "no-source-road", source.Id, actualRevision);
+                    var updated = next[fixtureSourceIndex].Clone();
+                    var set = new SortedSet<string>(StringComparer.Ordinal);
+                    if (updated.RemovedFixtures != null) {
+                        for (int i = 0; i < updated.RemovedFixtures.Length; i++) set.Add(updated.RemovedFixtures[i]);
+                    }
+                    if (!set.Add(request.fixtureKey)) {
+                        return RoadEditCommit.Reject(kind, "nothing-to-do", "fixture already removed", actualRevision);
+                    }
+                    updated.RemovedFixtures = new string[set.Count];
+                    set.CopyTo(updated.RemovedFixtures);
+                    next[fixtureSourceIndex] = updated;
+                    record = updated;
+                    sourceId = updated.Id;
+                    kind = "road.delete-fixture";
+                    return new RoadEditCommit {
+                        Accepted = true, Kind = kind, Record = record, SourceId = sourceId,
+                        Previous = previous, Next = next, Preview = preview, Revision = actualRevision,
+                    };
+                }
                 var segment = StationRoadDocument.SegmentAt(graph,
                     GridPoint(request.from, default), request.z, request.pickedId);
                 if (segment == null) return RoadEditCommit.Reject(kind, "no-road-to-remove", "no road here", actualRevision);
@@ -204,6 +240,19 @@ namespace Metro.Build {
                 Accepted = true, Kind = kind, Previous = previous, Next = new List<StationRoadRecord>(previous),
                 Revision = actualRevision,
             };
+        }
+
+        static StationRoadRecord ResolveSourceRoad(RoadGraph graph, string roadId) {
+            if (graph == null || string.IsNullOrEmpty(roadId)) return null;
+            for (int i = 0; i < graph.Authored.Count; i++) {
+                if (string.Equals(graph.Authored[i].Id, roadId, StringComparison.Ordinal)) return graph.Authored[i];
+            }
+            var seg = graph.Segment(roadId);
+            if (seg == null) return null;
+            for (int i = 0; i < graph.Authored.Count; i++) {
+                if (string.Equals(graph.Authored[i].Id, seg.SourceId, StringComparison.Ordinal)) return graph.Authored[i];
+            }
+            return null;
         }
 
         static IEnumerable<string> ModuleIds(RoadGraph graph) {

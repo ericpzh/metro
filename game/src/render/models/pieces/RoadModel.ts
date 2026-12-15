@@ -535,17 +535,19 @@ export class RoadModel extends PieceBuilder {
 
     if (network) {
       for (const sig of plan.signals) {
-        const light = new TrafficLightModel(this.ctx).build({
+        const sigMod = {
           id: `auto-${r.id}-${sig.key}`,
-          type: 'traffic-light',
+          type: 'traffic-light' as const,
           x: sig.x,
           y: sig.y,
           z: r.z,
           rot: sig.rot,
           cfg: sig.variant === 'pole' ? {} : { variant: sig.variant },
-        })
+        }
+        const light = new TrafficLightModel(this.ctx).build(sigMod)
         delete light.userData.standaloneTrafficSignal
         light.name = 'road-traffic-light'
+        light.userData.roadFixture = { roadId: r.id, key: sig.fixtureKey, module: sigMod }
         g.add(light)
         const lenses: THREE.Mesh[] = []
         const countdowns: THREE.Mesh[] = []
@@ -563,17 +565,19 @@ export class RoadModel extends PieceBuilder {
         })
       }
       for (const ped of plan.pedestrianSignals) {
-        const pedLight = new TrafficLightModel(this.ctx).build({
+        const pedMod = {
           id: `auto-${r.id}-${ped.key}`,
-          type: 'traffic-light',
+          type: 'traffic-light' as const,
           x: ped.x,
           y: ped.y,
           z: r.z,
           rot: ped.rot,
-          cfg: { variant: 'pedestrian' },
-        })
+          cfg: { variant: 'pedestrian' as const },
+        }
+        const pedLight = new TrafficLightModel(this.ctx).build(pedMod)
         delete pedLight.userData.standaloneTrafficSignal
         pedLight.name = 'road-pedestrian-light'
+        pedLight.userData.roadFixture = { roadId: r.id, key: ped.fixtureKey, module: pedMod }
         g.add(pedLight)
         const countdowns: THREE.Mesh[] = []
         let pedRed: THREE.Mesh | undefined
@@ -615,6 +619,7 @@ export class RoadModel extends PieceBuilder {
             y: Math.floor(lp.y),
           })
           lamp.name = 'road-street-lamp'
+          lamp.userData.roadFixture = { roadId: r.id, key: lp.key, module: lampMod }
           g.add(lamp)
         }
         g.userData.roadStreetLamps.push({ key: lp.key, x: lp.x, y: lp.y, rot: lp.rot })

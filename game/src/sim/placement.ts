@@ -38,7 +38,7 @@ import { fenceArms, fenceConnectionIndex, type FenceNeighbours } from './fences.
 import { isPsdCornerPair, isPsdEndCoverSupport, isPsdEndJoin, psdEndOffset, psdEndSpan, snapPsdEnd, snapPsdEndCover } from './psdEnds.ts'
 import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snapBoardingMark } from './floorDecor.ts'
 import { VENT_WIDTH, VENT_DEPTH, ventCeilingZ } from './vents.ts'
-import { LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec } from './lights.ts'
+import { isWallLight, LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec } from './lights.ts'
 import { canopyBodyBoxes, canopyPostCells, CANOPY_ROOF_DROP, pillarSupportsBridge, pillarWidth, pillarOffset, ROOF_THICKNESS, TRUSS_ROOF_BASE, trussRoofTop, BRIDGE_DECK_DEPTH, bridgeBarrierTop } from './structures.ts'
 import { EXIT_L, attachedExitLift, exitDoorCell, exitSpan, exitFloorAt, exitLiftBay, isExitHeadHouse } from './exits.ts'
 import { calligraphyBottom, calligraphyCourses } from './calligraphy.ts'
@@ -561,6 +561,14 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       return { x0: m.x + 0.5 - half, y0: m.y + 0.5 - half, z0: ceiling - VENT_DEPTH, x1: m.x + 0.5 + half, y1: m.y + 0.5 + half, z1: ceiling }
     }
     case 'light': {
+      if (isWallLight(m.cfg)) {
+        const spot = m.cfg.variant === 'spot'
+        const [dx, dy] = rotateLocal(m.rot, 0, spot ? -.28 : -.36)
+        const [w, d] = rotateLocal(m.rot, spot ? .16 : .32, spot ? .22 : .14)
+        const x = m.x + .5 + dx, y = m.y + .5 + dy
+        return { x0: x - Math.abs(w), y0: y - Math.abs(d), z0: z0 + .24,
+          x1: x + Math.abs(w), y1: y + Math.abs(d), z1: z0 + .76 }
+      }
       const { width, depth } = lightSpec(m)
       const offset = lightOffset(m)
       const cx = m.x + 0.5 + offset.x
@@ -1088,6 +1096,7 @@ const CEILING_MOUNTED: ReadonlySet<string> = new Set(['tv', 'clock', 'clock-digi
  * hanging one is not. 地面 出入口 uses its doorway style as a wall-mounted exit panel.
  */
 export function isWallMounted(m: Module): boolean {
+  if (m.type === 'light') return isWallLight(m.cfg)
   if (m.type === 'tvm') return m.cfg.variant === 'recharge-wall'
   if (m.type === 'tunnel-fixture') return m.cfg.variant !== 'floor-conduit'
   if (m.type === 'monitor') return m.cfg.mount === 'wall'
@@ -1112,6 +1121,7 @@ export function isWallMounted(m: Module): boolean {
 export function wallMountCourses(m: Module): number[] {
   switch (m.type) {
     case 'tvm': return isWallMounted(m) ? [0, 1] : []
+    case 'light': return isWallMounted(m) ? [0] : []
     case 'tunnel-fixture': return isWallMounted(m) ? [0] : []
     case 'urinal': return [0, 1]
     case 'monitor': return m.cfg.mount === 'wall' ? [0, 1, 2] : []
@@ -1157,6 +1167,7 @@ export function wallMountCourses(m: Module): number[] {
  */
 export function isCeilingHung(m: { type: string; cfg?: object }): boolean {
   const { type } = m
+  if (type === 'light') return !isWallLight(m.cfg)
   if (type === 'tv-double') return true
   if (type === 'cctv-post' || (type === 'cctv' && (m.cfg as { variant?: string } | undefined)?.variant === 'post')) return false
   if (type === 'monitor-ceiling' || type === 'monitor') return (m.cfg as { mount?: string } | undefined)?.mount !== 'wall'
@@ -1179,6 +1190,7 @@ export function wallSide(rot: number | undefined): [number, number] {
 
 /** Align decor to a wall cell; a sub-metre sign has equal top/bottom margins. */
 export function wallDecorAnchorZ(mod: Module, course: number): number {
+  if (mod.type === 'light' && isWallLight(mod.cfg)) return course - 1
   const box = moduleEnvelope(mod)
   if (!box) return course
   const height = box.z1 - box.z0

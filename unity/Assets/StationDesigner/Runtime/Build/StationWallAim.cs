@@ -40,7 +40,8 @@ namespace Metro.Build {
             double height = box.Z1 - box.Z0;
             double inset = (record.Type == "sign" || record.Type == "tunnel-fixture") && height < 1 ? (1 - height) / 2 : 0;
             double z = record.ExactZ + hit.Z + inset - box.Z0;
-            if (record.Type == "sign" && record.Config.Text("mount") == "bracket")
+            if (StationFootprints.IsWallLight(record.Type, record.Config) ||
+                (record.Type == "sign" && record.Config.Text("mount") == "bracket"))
                 z = hit.Z - 1;
             if (record.Type == "calligraphy") z = Math.Floor(z + 0.5);
             draft.ExactZ = z;

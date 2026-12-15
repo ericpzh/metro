@@ -928,6 +928,7 @@ namespace Metro.App {
                 from = new[] { point.X, point.Y },
                 to = new[] { point.X, point.Y },
                 pickedId = hit.Module.Id,
+                fixtureKey = hit.HasRoadFixture ? hit.RoadFixtureKey : "",
                 expectedRevision = -1,
             };
             return StationRoadEditService.TryPreview(host, request, out roadPreview, out _) &&
@@ -936,16 +937,22 @@ namespace Metro.App {
 
         /// <summary>
         /// Draw a road deletion preview using the unified red surface overlay + wireframe box:
-        /// unsplit roads highlight the authored road meshes directly, while split segments
-        /// highlight the exact segment rectangle that releasing will remove.
+        /// auto-generated roadside fixtures highlight only that lamp/signal, unsplit roads highlight
+        /// the authored road meshes directly, and split segments highlight the exact segment rectangle.
         /// </summary>
-        static void DrawRoadDeletePreview(StationGameHost host, StationEditHost editHost, RoadEditPreview roadPreview) {
+        static void DrawRoadDeletePreview(StationGameHost host, StationEditHost editHost, RoadEditPreview roadPreview,
+            Transform fixtureTransform = null) {
             if (editHost == null) return;
             editHost.EnsureBound(host);
             if (roadPreview == null || !roadPreview.Valid || roadPreview.Candidate == null) {
                 editHost.Preview?.ClearGhost();
                 editHost.Preview?.ClearCells();
                 StationEditSession.Ghost = null;
+                return;
+            }
+            if (!string.IsNullOrEmpty(roadPreview.FixtureKey) && fixtureTransform != null) {
+                editHost.Preview?.ShowTransformRemove(fixtureTransform, roadPreview.FixtureKey);
+                StationEditSession.Ghost = editHost.Preview?.Summary("road");
                 return;
             }
             bool wholeAuthored = !string.IsNullOrEmpty(roadPreview.SourceId) &&
@@ -1105,7 +1112,7 @@ namespace Metro.App {
                         return true;
                     }
                     StationRoadTool.Publish();
-                    DrawRoadDeletePreview(host, editHost, StationRoadTool.Preview);
+                    DrawRoadDeletePreview(host, editHost, StationRoadTool.Preview, StationRoadTool.FixtureTransform);
                     reply["road"] = StationEditSession.ToJson()["road"];
                     return true;
                 }
@@ -1285,7 +1292,7 @@ namespace Metro.App {
                 // removal uses the unified red surface + outline preview.
                 if (StationRoadTool.Begin(host, hit, pointer, pointer.Button, out reason)) {
                     StationRoadTool.Publish();
-                    if (StationRoadTool.IsRemoving) DrawRoadDeletePreview(host, editHost, StationRoadTool.Preview);
+                    if (StationRoadTool.IsRemoving) DrawRoadDeletePreview(host, editHost, StationRoadTool.Preview, StationRoadTool.FixtureTransform);
                     reply["road"] = StationEditSession.ToJson()["road"];
                     return;
                 }
@@ -1736,7 +1743,7 @@ namespace Metro.App {
             if (StationRoadTool.HasGesture) {
                 StationRoadTool.Aim(host, hit, pointer);
                 StationRoadTool.Publish();
-                if (StationRoadTool.IsRemoving) DrawRoadDeletePreview(host, editHost, StationRoadTool.Preview);
+                if (StationRoadTool.IsRemoving) DrawRoadDeletePreview(host, editHost, StationRoadTool.Preview, StationRoadTool.FixtureTransform);
                 reply["road"] = StationEditSession.ToJson()["road"];
                 return;
             }
@@ -1823,7 +1830,7 @@ namespace Metro.App {
                     deleteTarget != null &&
                     string.Equals(deleteTarget.Type, "road", StringComparison.Ordinal) &&
                     TryPreviewRoadDelete(host, hit, out var roadHover)) {
-                    DrawRoadDeletePreview(host, editHost, roadHover);
+                    DrawRoadDeletePreview(host, editHost, roadHover, hit.HasRoadFixture ? hit.RoadFixtureTransform : null);
                 } else {
                     DrawCells(host, editHost);
                 }
@@ -1906,7 +1913,11 @@ namespace Metro.App {
                 return;
             }
             ClearPlan(host, editHost, keepHover: true);
-            editHost.Preview?.Hover((tool == "select" || tool == "move") ? hit.EquipmentModule(host.Index) : null);
+            if (tool == "select" && hit.HasRoadFixture && hit.RoadFixtureTransform != null) {
+                editHost.Preview?.HoverTransform(hit.RoadFixtureTransform, hit.RoadFixtureKey);
+            } else {
+                editHost.Preview?.Hover((tool == "select" || tool == "move") ? hit.EquipmentModule(host.Index) : null);
+            }
         }
 
         // --------------------------------------------------------------- selection
@@ -2715,7 +2726,7 @@ namespace Metro.App {
                 return true;
             }
             int turn = StationFootprints.NormRot(StationEditSession.CarriedRotation + delta);
-            if (module.Type != "light") StationEditSession.CarriedRotation = turn;
+            if (module.Type != "light" || StationFootprints.IsWallLight(module.Type, module.Config)) StationEditSession.CarriedRotation = turn;
             else if (module.Config.Text("variant") != "circular") StationEditSession.CarriedRotation = turn % 2;
             return true;
         }
@@ -2742,6 +2753,22 @@ namespace Metro.App {
                 }
                 if (!StationEditSession.TryApplyCells(host, patch, "delete", null, out _, out code)) {
                     reason = code;
+                    return;
+                }
+                StationEditSession.ClearSelection();
+                ClearSelectionHighlight(editHost);
+                return;
+            }
+            if (string.Equals(target.Type, "road", StringComparison.Ordinal) && hit.HasRoadFixture) {
+                var fixtureRequest = new RoadEditRequest {
+                    mode = "delete",
+                    z = target.Z,
+                    pickedId = target.Id,
+                    fixtureKey = hit.RoadFixtureKey,
+                    expectedRevision = -1,
+                };
+                if (!StationRoadEditService.TryCommit(host, fixtureRequest, out code, out reason)) {
+                    reason ??= code;
                     return;
                 }
                 StationEditSession.ClearSelection();
@@ -3928,7 +3955,7 @@ namespace Metro.App {
             switch (module.Type) {
                 case "tactile": return "tactile-" + Fallback(module.Config.Text("variant"), "guide");
                 case "floor-mark": return "floor-mark-" + Fallback(module.Config.Text("variant"), "boarding");
-                case "light": return module.Config.Text("variant") == "rectangular" ? "light-rectangular" : "light-circular";
+                case "light": return StationFootprints.IsWallLight(module.Type, module.Config) ? "light-" + module.Config.Text("variant") : module.Config.Text("variant") == "rectangular" ? "light-rectangular" : "light-circular";
                 case "tunnel-fixture": return "tunnel-" + module.Config.Text("variant");
                 case "pillar": {
                     var size = module.Config.Text("size");

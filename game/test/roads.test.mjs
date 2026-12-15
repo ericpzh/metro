@@ -447,3 +447,112 @@ test('hideGround hides only 0 m roads while keeping underground and elevated roa
   assert.ok(placed, 'RoadTool commits a road on a supported z = -5 floor')
   assert.equal(placed.z, -5)
 })
+
+test('individual auto-generated road fixtures (street lamps, vehicle & pedestrian signals) are deletable, undoable, and survive save/reload', async () => {
+  const { planRoadDetails } = await import('../src/sim/roadDetails.ts')
+  const { getRoadDocument } = await import('../src/sim/roadDocument.ts')
+  const { removeRoadFixture } = await import('../src/build/model.ts')
+  const { serialize, parse } = await import('../src/persistence/save.ts')
+  const { DeleteTool } = await import('../src/app/tools/DeleteTool.ts')
+  const { SelectTool } = await import('../src/app/tools/SelectTool.ts')
+
+  // Cross two 12 m two-way arterial roads so the N-S road has street lamps, vehicle signals, and pedestrian signals.
+  const ns = { id: 'road-ns', type: 'road', x: 0, y: -30, z: 0, w: 12, d: 72, rot: 0, cfg: { direction: 'two-way', from: [6, -24], to: [6, 36] } }
+  const ew = { id: 'road-ew', type: 'road', x: -24, y: 0, z: 0, w: 60, d: 12, rot: 1, cfg: { direction: 'two-way', from: [-18, 6], to: [30, 6] } }
+  const mods = [ns, ew]
+  const net = getRoadNetwork(mods)
+  const initialPlan = planRoadDetails(ns, mods, net)
+  assert.ok(initialPlan.streetLamps.length >= 2, 'arterial road auto-generates street lamps')
+  assert.equal(initialPlan.signals.length, 2, 'intersection auto-generates 2 vehicle signals on N-S road')
+  assert.equal(initialPlan.pedestrianSignals.length, 4, 'intersection auto-generates 4 pedestrian signals on N-S road')
+
+  const mat = (color) => new THREE.MeshStandardMaterial({ color })
+  const mats = {
+    white: mat(0xffffff),
+    steel: mat(0xb7bdc4),
+    darkSteel: mat(0x3c434c),
+    black: mat(0x1b1e24),
+    streetLampPole: mat(0xe4e8ee),
+    streetLampHousing: mat(0x282d35),
+    lightDiffuser: mat(0xfff8e8),
+  }
+  const owned = []
+  const built = new RoadModel({ data: { modules: mods }, mats, owned }).build(ns)
+  const lampGroup = built.children.find(c => c.name === 'road-street-lamp')
+  const sigGroup = built.children.find(c => c.name === 'road-traffic-light')
+  const pedGroup = built.children.find(c => c.name === 'road-pedestrian-light')
+  assert.ok(lampGroup?.userData?.roadFixture?.key, 'street lamp carries roadFixture metadata')
+  assert.ok(sigGroup?.userData?.roadFixture?.key?.startsWith('sig:'), 'vehicle signal carries stable sig: fixture key')
+  assert.ok(pedGroup?.userData?.roadFixture?.key?.startsWith('ped:'), 'pedestrian signal carries stable ped: fixture key')
+
+  // Deleting one vehicle signal must NOT cause a street lamp to spawn in its place.
+  const removedSigKey = sigGroup.userData.roadFixture.key
+  const removedLampKey = lampGroup.userData.roadFixture.key
+  const removedPedKey = pedGroup.userData.roadFixture.key
+  let st = { ...emptyStation(), modules: mods }
+  st = removeRoadFixture(st, ns.id, removedSigKey)
+  const afterSigRoad = st.modules.find(m => m.id === ns.id)
+  const planAfterSig = planRoadDetails(afterSigRoad, st.modules, getRoadNetwork(st.modules))
+  assert.equal(planAfterSig.signals.length, initialPlan.signals.length - 1, 'exactly one vehicle signal removed')
+  assert.equal(planAfterSig.streetLamps.length, initialPlan.streetLamps.length, 'deleting a signal does not spawn a street lamp in its keepout')
+
+  // Remove a street lamp and a pedestrian signal as well, then verify save/parse roundtrip and RoadModel rebuild.
+  st = removeRoadFixture(st, ns.id, removedLampKey)
+  st = removeRoadFixture(st, ns.id, removedPedKey)
+  const saved = serialize(st)
+  const loaded = parse(saved)
+  assert.equal(loaded.ok, true, 'save with road cfg.removedFixtures parses cleanly')
+  const reloadedNs = loaded.state.modules.find(m => m.id === ns.id)
+  assert.deepEqual(reloadedNs.cfg.removedFixtures, [removedLampKey, removedPedKey, removedSigKey].sort())
+  const reloadedPlan = planRoadDetails(reloadedNs, loaded.state.modules, getRoadNetwork(loaded.state.modules))
+  assert.equal(reloadedPlan.signals.length, initialPlan.signals.length - 1)
+  assert.equal(reloadedPlan.pedestrianSignals.length, initialPlan.pedestrianSignals.length - 1)
+  assert.equal(reloadedPlan.streetLamps.length, initialPlan.streetLamps.length - 1)
+
+  // Splitting a road via getRoadDocument preserves removedFixtures on split segments.
+  const doc = getRoadDocument(loaded.state.modules)
+  const nsSegments = doc.segments.filter(s => s.sourceId === ns.id)
+  assert.ok(nsSegments.length >= 2, 'crossing splits N-S road into segments')
+  for (const seg of nsSegments) {
+    assert.deepEqual(seg.road.cfg.removedFixtures, reloadedNs.cfg.removedFixtures)
+  }
+
+  // DeleteTool & SelectTool target individual road fixtures without deleting the road, and Undo restores them.
+  let preview = null
+  const fixtureHit = lampGroup.userData.roadFixture
+  const scene = {
+    pickModule: () => ns.id,
+    pickModuleHit: () => ({ moduleId: ns.id, point: [0, 0, 1], roadFixture: fixtureHit }),
+    isModuleVisible: () => true,
+    setGhost() {},
+    setCursor() {},
+    setCollisionHighlight() {},
+    setHoverHighlight() {},
+    setModulePreview: (m) => { preview = m },
+    setRoadNodePreview() {},
+  }
+  const drag = { current: null }, hover = { current: null }
+  useStore.setState({ station: { ...emptyStation(), modules: mods }, past: [], future: [], tool: 'delete' })
+  const delTool = new DeleteTool({ scene: () => scene, pickModule: () => ns.id, drag, hover, clearMeasure() {}, showMeasure() {} })
+  const ev = (button = 0) => ({ clientX: 10, clientY: 10, button, buttons: button === 2 ? 2 : 1, shiftKey: false, preventDefault() {}, hit: { cell: [0, 0, 0], place: [0, 0, 1], solid: true, point: [0, 0, 1] } })
+  delTool.onMove(ev(0))
+  assert.equal(preview?.type, 'street-lamp', 'DeleteTool hover previews only the targeted street lamp')
+  delTool.onDown(ev(0)); delTool.onUp(ev(0))
+  assert.equal(useStore.getState().station.modules.length, 2, 'road stays intact when deleting a single lamp')
+  assert.deepEqual(useStore.getState().station.modules.find(m => m.id === ns.id).cfg.removedFixtures, [removedLampKey])
+  useStore.getState().undo()
+  assert.equal(useStore.getState().station.modules.find(m => m.id === ns.id).cfg.removedFixtures, undefined, 'undo restores the deleted street lamp')
+
+  // SelectTool right-click also removes only the targeted fixture.
+  useStore.setState({ tool: 'select' })
+  const selTool = new SelectTool({ scene: () => scene, pickModule: () => ns.id, drag, hover, clearMeasure() {}, showMeasure() {} })
+  selTool.onMove(ev(0))
+  assert.equal(preview?.type, 'street-lamp', 'SelectTool hover highlights only the targeted street lamp')
+  selTool.onDown(ev(2))
+  assert.equal(useStore.getState().station.modules.length, 2, 'SelectTool right-click keeps the road intact')
+  assert.deepEqual(useStore.getState().station.modules.find(m => m.id === ns.id).cfg.removedFixtures, [removedLampKey])
+
+  built.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose() })
+  for (const material of owned) material.dispose()
+  for (const m of Object.values(mats)) m.dispose()
+})

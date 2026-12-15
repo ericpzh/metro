@@ -1397,6 +1397,16 @@
       "id": "zone-office",
       "file": "zone-office.png",
       "bytes": 12136
+    },
+    {
+      "id": "light-wall",
+      "file": "light-wall.png",
+      "bytes": 4671
+    },
+    {
+      "id": "light-spot",
+      "file": "light-spot.png",
+      "bytes": 4974
     }
   ]
 }

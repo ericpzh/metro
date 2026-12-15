@@ -293,6 +293,7 @@ namespace Metro.App.Views {
 
             for (int i = 0; i < lights.Count; i++) {
                 var light = lights[i]?.Facts;
+                if (light != null && StationFootprints.IsWallLight(light.Type, light.Config)) continue;
                 if (light == null) continue;
                 var plan = StationFootprints.LightPlan(light.Rotation, light.Config);
                 float lx = light.X + .5f + (float)plan.OffsetX;

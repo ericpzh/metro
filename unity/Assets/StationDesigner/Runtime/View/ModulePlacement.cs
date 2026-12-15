@@ -24,7 +24,7 @@ namespace Metro.View {
         public static Quaternion Rotation(int rotation) => StationCoordinates.ModuleRotation(rotation);
 
         public static Quaternion Rotation(ModuleFacts module) =>
-            Rotation(module.Type == "light"
+            Rotation(module.Type == "light" && !StationFootprints.IsWallLight(module.Type, module.Config)
                 ? (module.Config.Text("variant") == "rectangular" ? StationFootprints.NormRot(module.Rotation) % 2 : 0)
                 : module.Rotation);
 

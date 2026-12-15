@@ -337,7 +337,7 @@ namespace Metro.View {
             bool isTv = string.Equals(item.Type, "tv", StringComparison.Ordinal);
             bool isClock = string.Equals(item.Type, "clock", StringComparison.Ordinal);
             bool isCctv = string.Equals(item.Type, "cctv", StringComparison.Ordinal);
-            bool isLight = string.Equals(item.Type, "light", StringComparison.Ordinal);
+            bool isLight = string.Equals(item.Type, "light", StringComparison.Ordinal) && !StationFootprints.IsWallLight(item.Type, item.Config);
             bool isVent = string.Equals(item.Type, "vent", StringComparison.Ordinal);
             bool isCeilingMonitor = string.Equals(item.Type, "monitor", StringComparison.Ordinal) &&
                 !string.Equals(item.Config.Text("mount"), "wall", StringComparison.Ordinal);

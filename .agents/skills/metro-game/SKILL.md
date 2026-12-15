@@ -339,3 +339,13 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   `app/ambientPlayback.ts`, `app/gameMusic.ts` (single-element streaming music), and
   `app/audioSettings.ts` manage four local volume channels outside station state and
   undo history. See [references/audio.md](references/audio.md).
+
+## Wall lights under 灯具
+
+The shared palette uses `light-wall` (壁灯) and `light-spot` (射灯). Save both
+as `type: light` with `cfg.variant` equal to `wall` or `spot`. They face local +Y
+and attach to the block behind them at `z + 1`. A side hit on course N sets
+`z = N - 1`. Preserve all four rotations during placement, move and pick.
+Only the rectangular ceiling fixture uses the nine-position control.
+Use `isWallLight` from `sim/lights.ts` before applying ceiling or hanger rules.
+Run `node --test game/test/lights.test.mjs` from the repository root.

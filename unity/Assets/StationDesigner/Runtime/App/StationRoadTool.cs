@@ -143,11 +143,13 @@ namespace Metro.App {
             public RoadEditRequest Request;
             public bool Remove;
             public int Revision;
+            public Transform FixtureTransform;
         }
 
         public static bool HasGesture => gesture != null;
         public static bool IsRemoving => gesture != null && gesture.Remove;
         public static RoadEditPreview Preview => preview;
+        public static Transform FixtureTransform => gesture?.FixtureTransform;
 
         public static void Reset() {
             gesture = null;
@@ -174,12 +176,14 @@ namespace Metro.App {
                 direction = DirectionSetting(),
                 rot = StationToolSelection.SettingInt("rotation", 0),
                 pickedId = pickedId,
+                fixtureKey = remove && hit.HasRoadFixture ? hit.RoadFixtureKey : "",
                 expectedRevision = -1,
             };
             gesture = new Gesture {
                 Request = request,
                 Remove = remove,
                 Revision = host.CurrentRevision,
+                FixtureTransform = remove && hit.HasRoadFixture ? hit.RoadFixtureTransform : null,
             };
             Aim(host, hit, pointer);
             return true;

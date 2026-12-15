@@ -8,6 +8,7 @@
 // the ref types `Viewport.tsx` has always held, lifted verbatim.
 
 import type { PickResult, SceneRenderer } from '../../render/scene.ts'
+import type { RoadFixtureHit } from '../../render/scene/systems/CameraSystem.ts'
 import type { WallDir } from '../../build/model.ts'
 import type { CellShape, Face } from '../../sim/types.ts'
 import type { ZoneBrush } from '../store.ts'
@@ -102,6 +103,7 @@ export interface AreaDrag {
   road?: boolean
   roadStart?: [number,number]
   roadRemoveId?: string
+  roadFixture?: RoadFixtureHit
   roof?: boolean
   /** This roof/stair-block drag was started from 删除. */
   deleteTile?: boolean

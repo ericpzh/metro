@@ -6,7 +6,8 @@ import { msg } from '../../sim/i18n.ts'
 // subclasses — a 围栏 run preview must never be edited alongside a fare-zone
 // patch. Zero behaviour change: bodies moved verbatim from app/Viewport.tsx.
 
-import { removeFacility, removeModule } from '../../build/model.ts'
+import { removeFacility, removeModule, removeRoadFixture } from '../../build/model.ts'
+import type { RoadFixtureHit } from '../../render/scene/systems/CameraSystem.ts'
 import { railModuleAt } from '../../build/rail.ts'
 import { moduleTarget } from './moduleTarget.ts'
 import type { Module } from '../../sim/types.ts'
@@ -52,6 +53,27 @@ export abstract class ToolController {
 
   protected pickModuleAt(info: PointerInfo): string | null {
     return this.ctx.pickModule(info.clientX, info.clientY)
+  }
+
+  protected pickRoadFixtureAt(info: PointerInfo): RoadFixtureHit | undefined {
+    const scene = this.ctx.scene()
+    if (!scene || !('pickModuleHit' in scene)) return undefined
+    return scene.pickModuleHit(info.clientX, info.clientY)?.roadFixture
+  }
+
+  /** Remove one auto-generated road fixture (street lamp or traffic signal), leaving the road intact. */
+  removeRoadFixtureHit(fixture: RoadFixtureHit): void {
+    const st = useStore.getState()
+    const next = removeRoadFixture(st.station, fixture.roadId, fixture.key)
+    if (next === st.station) {
+      st.setNotice(msg('nothing_to_remove_here'))
+      return
+    }
+    st.commit(next)
+    st.select(null)
+    this.ctx.scene()?.setModulePreview(null)
+    this.ctx.scene()?.setCollisionHighlight(null)
+    st.setNotice(msg('removed_value', moduleLabel(fixture.module)))
   }
 
   /** Coordinate fallbacks must respect the renderer's current storey slice too. */

@@ -559,9 +559,9 @@ namespace Metro.Build {
             } else if (StationTunnelRules.FixtureVariant(id) is string tunnelFixture) {
                 parsed.Type = "tunnel-fixture";
                 parsed.Variant = tunnelFixture;
-            } else if (id == "light-circular" || id == "light-rectangular" || id == "light") {
+            } else if (id == "light-wall" || id == "light-spot" || id == "light-circular" || id == "light-rectangular" || id == "light") {
                 parsed.Type = "light";
-                parsed.Variant = id == "light-rectangular" ? "rectangular" : "circular";
+                parsed.Variant = id == "light-wall" ? "wall" : id == "light-spot" ? "spot" : id == "light-rectangular" ? "rectangular" : "circular";
             } else if (id == "extinguisher" || id == "extinguisher-compact" || id == "extinguisher-glass") {
                 parsed.Type = "extinguisher";
                 parsed.Variant = id == "extinguisher-compact" ? "compact" : id == "extinguisher-glass" ? "glass" : "";
@@ -741,7 +741,7 @@ namespace Metro.Build {
         public static bool IsWallPalette(string paletteId) {
             var id = paletteId ?? "";
             if (StationTunnelRules.FixtureVariant(id) is string fixture) return fixture != "floor-conduit";
-            if (id == "tvm-recharge-wall" || id == "urinal" || id == "mirror" || id == "monitor-wall" || id == "sign-wall" || id == "sign-bracket") return true;
+            if (id == "light-wall" || id == "light-spot" || id == "tvm-recharge-wall" || id == "urinal" || id == "mirror" || id == "monitor-wall" || id == "sign-wall" || id == "sign-bracket") return true;
             if (id == "billboard" || id.StartsWith("billboard-", StringComparison.Ordinal)) return true;
             if (id == "calligraphy" || id.StartsWith("calligraphy-", StringComparison.Ordinal)) return true;
             if (id.StartsWith("linemap-", StringComparison.Ordinal) && id != "linemap-stand") return true;
@@ -2291,7 +2291,7 @@ namespace Metro.Build {
                 }
             }
             if (!onCell) return false;
-            bool isLight = string.Equals(item.Type, "light", StringComparison.Ordinal);
+            bool isLight = string.Equals(item.Type, "light", StringComparison.Ordinal) && !StationFootprints.IsWallLight(item.Type, item.Config);
             bool isVent = string.Equals(item.Type, "vent", StringComparison.Ordinal);
             bool isMonitor = string.Equals(item.Type, "monitor", StringComparison.Ordinal);
             bool centredClock = string.Equals(item.Type, "clock", StringComparison.Ordinal) &&

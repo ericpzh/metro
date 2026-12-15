@@ -110,6 +110,8 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'vent', label: msg('vent'), type: 'vent', w: 1, h: 1 },
   { id: 'light-circular', label: msg('round'), type: 'light', w: 1, h: 1 },
   { id: 'light-rectangular', label: msg('strip'), type: 'light', w: 1, h: 1 },
+  { id: 'light-wall', label: msg('wall_lamp'), type: 'light', w: 1, h: 1 },
+  { id: 'light-spot', label: msg('wall_spot'), type: 'light', w: 1, h: 1 },
   { id: 'tunnel-wall-light', label: msg('tunnel_wall_light'), type: 'tunnel-fixture', w: 1, h: 1 },
   { id: 'tunnel-cable-rack', label: msg('tunnel_cable_rack'), type: 'tunnel-fixture', w: 1, h: 1 },
   { id: 'tunnel-junction-box', label: msg('tunnel_junction_box'), type: 'tunnel-fixture', w: 1, h: 1 },
@@ -365,7 +367,7 @@ export function isSignType(type: string): boolean {
 export function isWallMountedType(type: string): boolean {
   const tunnelFixture = tunnelFixtureVariant(type)
   if (tunnelFixture) return tunnelFixture !== 'floor-conduit'
-  return type === 'tvm-recharge-wall' || type === 'urinal' || type === 'mirror' || type === 'monitor-wall' || isBillboardType(type) || isGlassType(type) || isCalligraphyType(type) || type === 'sign-wall' || type === 'sign-bracket' || type.startsWith('exit-doorway-') || (isLineMapType(type) && type !== 'linemap-stand')
+  return type === 'light-wall' || type === 'light-spot' || type === 'tvm-recharge-wall' || type === 'urinal' || type === 'mirror' || type === 'monitor-wall' || isBillboardType(type) || isGlassType(type) || isCalligraphyType(type) || type === 'sign-wall' || type === 'sign-bracket' || type.startsWith('exit-doorway-') || (isLineMapType(type) && type !== 'linemap-stand')
 }
 
 /** True for the fence piece, which drags out a run like the wall tool. */
@@ -1083,6 +1085,8 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
     if (type.type === 'vending') return vendingSpec(type.cfg.variant).label
     if (type.type === 'tunnel-fixture') return moduleLabel(`tunnel-${type.cfg.variant}`)
     if (type.type === 'clock' && type.cfg?.variant === 'countdown') return msg('countdown_clock')
+    if (type.type === 'light' && type.cfg.variant === 'wall') return msg('wall_lamp')
+    if (type.type === 'light' && type.cfg.variant === 'spot') return msg('wall_spot')
     if (type.type === 'traffic-light') return MODULE_OPTIONS.find((m) => m.id === trafficLightPaletteId(type.cfg?.variant))?.label ?? msg('traffic_light')
     if (type.type === 'sidewalk') return sidewalkSpec(type.cfg.variant).label
     if (type.type === 'lawn') return lawnSpec(type.cfg.variant).label

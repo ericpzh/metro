@@ -3,9 +3,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using Metro.App;
 using Metro.App.Views;
 using Metro.Build;
+using Metro.Persistence;
 using Metro.Sim;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -1632,6 +1636,117 @@ public class StationRoadTests {
             Assert.IsNull(root.transform.Find("road-edit-preview"), "ClearPreview removes preview hierarchy");
         } finally {
             UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
+    [Test]
+    public void IndividualRoadFixturesAreDeletableUndoableAndSaved() {
+        var ns = StationRoadRecord.Create("road-ns", 0, -30, 0, 12, 72, 0, "two-way",
+            new RoadPosition(6, -24), new RoadPosition(6, 36));
+        var ew = StationRoadRecord.Create("road-ew", -24, 0, 0, 60, 12, 1, "two-way",
+            new RoadPosition(-18, 6), new RoadPosition(30, 6));
+        var initialRecords = new[] { ns, ew };
+        var graph = StationRoadDocument.Read(initialRecords);
+        var net = StationRoadLayout.Network(graph);
+        var sides = StationRoadLayout.JunctionSides(net);
+        var initialPlan = StationRoadDetails.Plan(ns, initialRecords, net, sides);
+
+        Assert.GreaterOrEqual(initialPlan.StreetLamps.Count, 2, "arterial road auto-generates street lamps");
+        Assert.AreEqual(2, initialPlan.Signals.Count, "intersection auto-generates 2 vehicle signals");
+        Assert.AreEqual(4, initialPlan.PedestrianSignals.Count, "intersection auto-generates 4 pedestrian signals");
+
+        string lampKey = initialPlan.StreetLamps[0].Key;
+        string sigKey = initialPlan.Signals[0].FixtureKey;
+        string pedKey = initialPlan.PedestrianSignals[0].FixtureKey;
+        StringAssert.StartsWith("lamp:", lampKey);
+        StringAssert.StartsWith("sig:", sigKey);
+        StringAssert.StartsWith("ped:", pedKey);
+
+        // Deleting a vehicle signal via StationRoadEdits keeps the road and does not spawn a street lamp in its keepout.
+        var sigCommit = StationRoadEdits.Commit(graph, new RoadEditRequest {
+            mode = "delete", z = 0, pickedId = ns.Id, fixtureKey = sigKey,
+        }, actualRevision: 1, stationModuleCount: 2);
+        Assert.IsTrue(sigCommit.Accepted);
+        Assert.AreEqual("road.delete-fixture", sigCommit.Kind);
+        Assert.AreEqual(2, sigCommit.Next.Count, "road stays intact when deleting a single fixture");
+        var afterSigPlan = StationRoadDetails.Plan(sigCommit.Next[0], sigCommit.Next, net, sides);
+        Assert.AreEqual(initialPlan.Signals.Count - 1, afterSigPlan.Signals.Count);
+        Assert.AreEqual(initialPlan.StreetLamps.Count, afterSigPlan.StreetLamps.Count,
+            "deleting a signal must not cause a street lamp to spawn in its keepout");
+
+        // Save/load serialization round-trip preserves cfg.removedFixtures and StationRoadView omits removed fixtures.
+        var withAllThree = ns.Clone();
+        withAllThree.RemovedFixtures = new[] { lampKey, pedKey, sigKey };
+        var savedObj = StationRoadWrites.ToSaveRecord(withAllThree);
+        Assert.IsNotNull(savedObj["cfg"]?["removedFixtures"], "ToSaveRecord persists cfg.removedFixtures");
+        var saveDoc = new JObject {
+            ["format"] = "metro-save",
+            ["version"] = 1,
+            ["savedAt"] = "2026-01-01T00:00:00Z",
+            ["static"] = new JObject {
+                ["city"] = "guangzhou",
+                ["name"] = "RoadFixtureTest",
+                ["seed"] = 1,
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["cells"] = new JArray(),
+                ["modules"] = new JArray(
+                    StationRoadWrites.ToSaveRecord(ns),
+                    StationRoadWrites.ToSaveRecord(ew)),
+                ["lines"] = new JArray(),
+            },
+        };
+        var hostGo = new GameObject(StationGameHost.ObjectName);
+        try {
+            StationEditSession.Reset();
+            StationRenderers.Add(new StationRoadRenderer());
+            var host = hostGo.AddComponent<StationGameHost>();
+            host.frameCameraOnCommit = false;
+            var awake = typeof(StationGameHost).GetMethod("Awake",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            awake.Invoke(host, null);
+            var open = host.OpenDocument(saveDoc.ToString(Formatting.None), "road-fixture-test");
+            Assert.IsTrue(open.Accepted, open.Rejection?.Message);
+
+            var roadViewBefore = StationRoadRenderer.Current?.View;
+            Assert.NotNull(roadViewBefore);
+            int lampsBefore = roadViewBefore.StreetLampsBuilt;
+            int sigsBefore = roadViewBefore.SignalsBuilt;
+            int pedsBefore = roadViewBefore.PedestrianSignalsBuilt;
+
+            // Every rendered road fixture carries its stable fixtureKey on RoadPiece.
+            var pieces = roadViewBefore.GetComponentsInChildren<RoadPiece>(true);
+            Assert.IsTrue(pieces.Any(p => p.role == "street-lamp" && p.fixtureKey == lampKey), "lamp RoadPiece carries fixtureKey");
+            Assert.IsTrue(pieces.Any(p => p.role == "signal" && p.fixtureKey == sigKey), "signal RoadPiece carries fixtureKey");
+            Assert.IsTrue(pieces.Any(p => p.role == "pedestrian-signal" && p.fixtureKey == pedKey), "pedestrian RoadPiece carries fixtureKey");
+
+            // Delete one lamp through the live local edit path (StationRoadEditService.TryCommit).
+            Assert.IsTrue(StationRoadEditService.TryCommit(host, new RoadEditRequest {
+                mode = "delete", z = 0, pickedId = ns.Id, fixtureKey = lampKey,
+            }, out var code, out var reason), $"lamp delete failed: {code} / {reason}");
+            Assert.AreEqual(2, host.Index.ModulesOfType("road").Count, "road stays in document");
+            Assert.AreEqual(lampsBefore - 1, roadViewBefore.StreetLampsBuilt, "local delta removes exactly 1 street lamp");
+            Assert.AreEqual(sigsBefore, roadViewBefore.SignalsBuilt);
+            Assert.AreEqual(pedsBefore, roadViewBefore.PedestrianSignalsBuilt);
+
+            // Saved JSON carries cfg.removedFixtures and survives reopen.
+            string persisted = host.SaveDocument();
+            StringAssert.Contains(lampKey, persisted, "saved document persists removedFixtures");
+
+            // Undo restores the deleted street lamp incrementally.
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out var undoCode), $"undo failed: {undoCode}");
+            Assert.AreEqual(lampsBefore, roadViewBefore.StreetLampsBuilt, "undo restores deleted street lamp");
+
+            // Reopen from persisted JSON keeps the street lamp deleted.
+            var reopened = host.OpenDocument(persisted, "road-fixture-reload");
+            Assert.IsTrue(reopened.Accepted, reopened.Rejection?.Message);
+            var roadViewAfter = StationRoadRenderer.Current?.View;
+            Assert.NotNull(roadViewAfter);
+            Assert.AreEqual(lampsBefore - 1, roadViewAfter.StreetLampsBuilt, "reloaded station keeps street lamp deleted");
+        } finally {
+            UnityEngine.Object.DestroyImmediate(hostGo);
+            StationRenderers.Clear();
+            StationEditSession.Reset();
         }
     }
 

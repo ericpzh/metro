@@ -54,6 +54,7 @@ import { RoadTrafficSystem } from './systems/RoadTrafficSystem.ts'
 import { ClockSystem } from './systems/ClockSystem.ts'
 import { SectionSystem } from './systems/SectionSystem.ts'
 import { outdoorDaylight, SkySystem } from './systems/SkySystem.ts'
+import { RoomNightLights } from './systems/RoomNightLights.ts'
 import { CctvMonitorSystem } from './systems/CctvMonitorSystem.ts'
 import type { PickResult } from './systems/SceneSystem.ts'
 import { crowdSound } from '../audioScene.ts'
@@ -204,6 +205,7 @@ export class SceneRenderer {
   private clocks: ClockSystem
   private sectionSys: SectionSystem
   private sky: SkySystem
+  private roomNightLights: RoomNightLights
   private readonly setDaylight: ReturnType<typeof addStationLights>
   private daylight = 1
   private cctvMonitors: CctvMonitorSystem
@@ -439,6 +441,7 @@ export class SceneRenderer {
     scene.fog = new THREE.Fog(STATION_CLEAR, 120, 320)
     const mats = createMaterials()
     this.sky = new SkySystem(scene, mats.finish(DEFAULT_MATERIAL), () => this.requestRender())
+    this.roomNightLights = new RoomNightLights(scene)
     const modelMats = createModelMaterials()
     // The station's ad artwork, one cache per scene so every screen shares a
     // texture per poster and nothing re-uploads on a rebuild. The JPEGs decode
@@ -1280,7 +1283,7 @@ export class SceneRenderer {
     return this.modules.isModuleVisible(id)
   }
 
-  pickModuleHit(clientX: number, clientY: number): { moduleId: string; point: [number, number, number] } | null {
+  pickModuleHit(clientX: number, clientY: number): ReturnType<CameraSystem['pickModuleHit']> {
     return this.cameraSys.pickModuleHit(clientX, clientY)
   }
 
@@ -1412,11 +1415,19 @@ export class SceneRenderer {
       this.cameraSys.syncOrtho()
       this.explodedRamps?.update()
       this.notifyCameraAim()
-      this.setDaylight(!this.standalonePresentation && (this.ctx.activeZ >= 0 || this.ctx.hideUI) ? this.daylight : 1)
+      const appliedDaylight = !this.standalonePresentation && this.ctx.hideUI ? this.daylight : 1
+      this.setDaylight(appliedDaylight)
       // Following a passenger may update or leave eye view during renderAgents.
       // Sort transparent instances and choose detail against that final camera.
       const drawCamera = this.cameraSys.activeCamera()
       drawCamera.updateMatrixWorld()
+      this.roomNightLights.update(
+        this.ctx.stationData,
+        appliedDaylight,
+        drawCamera,
+        !this.standalonePresentation,
+        this.modules.roadTrafficRoots,
+      )
       if (!this.standalonePresentation) {
         const street = this.ctx.hideGround || this.ctx.cutaway ? null : this.chunks.streetBounds
         this.sky.update(this.ctx.hideUI, street, drawCamera)
@@ -1504,6 +1515,7 @@ export class SceneRenderer {
     cancelAnimationFrame(this.raf)
     this.cameraSys.dispose()
     this.sky.dispose()
+    this.roomNightLights.dispose()
     this.chunks.disposeChunks()
     this.ghostSys.dispose()
     this.grid.dispose()

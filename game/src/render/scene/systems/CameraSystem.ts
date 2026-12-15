@@ -15,9 +15,16 @@ import { pickCells } from '../../pickCell.ts'
 import { BATCH_SOURCE_LAYER } from '../../batchGeometry.ts'
 import { GROUND_Z, virtualSolidAt } from '../../../sim/ground.ts'
 import { normalizeSkyStyle } from '../../../sim/skyStyles.ts'
+import type { Module } from '../../../sim/types.ts'
 import { SceneSystem, PAN_DOWN, PAN_UP } from './SceneSystem.ts'
 import type { PickResult, SceneContext } from './SceneSystem.ts'
 import type { ModuleSystem } from './ModuleSystem.ts'
+
+export interface RoadFixtureHit {
+  roadId: string
+  key: string
+  module: Extract<Module, { type: 'traffic-light' | 'street-lamp' }>
+}
 
 /**
  * Mouse edge pan: with the pointer inside this band along a canvas edge the
@@ -830,18 +837,28 @@ export class CameraSystem extends SceneSystem {
     return undefined
   }
 
+  private roadFixtureOf(object: THREE.Object3D): RoadFixtureHit | undefined {
+    for (let part: THREE.Object3D | null = object; part; part = part.parent) {
+      const fixture = part.userData.roadFixture as RoadFixtureHit | undefined
+      if (fixture && typeof fixture.roadId === 'string' && typeof fixture.key === 'string') return fixture
+      if (part.userData.moduleId) break
+    }
+    return undefined
+  }
+
   /** Actual visible surface, so a booth-mounted sign snaps to the frame under the ray. */
-  pickModuleHit(clientX: number, clientY: number): { moduleId: string; point: [number, number, number] } | null {
+  pickModuleHit(clientX: number, clientY: number): { moduleId: string; point: [number, number, number]; roadFixture?: RoadFixtureHit } | null {
     const hit = this.pickModuleSurfaceHit(clientX, clientY)
-    return hit ? { moduleId: hit.moduleId, point: hit.point } : null
+    return hit ? { moduleId: hit.moduleId, point: hit.point, ...(hit.roadFixture ? { roadFixture: hit.roadFixture } : {}) } : null
   }
 
   /** The visible module face and normal, used by the face-aware 材质 brush. */
-  pickModuleSurfaceHit(clientX: number, clientY: number, psdCoverSupport = false): { moduleId: string; point: [number, number, number]; normal: [number, number, number] } | null {
+  pickModuleSurfaceHit(clientX: number, clientY: number, psdCoverSupport = false): { moduleId: string; point: [number, number, number]; normal: [number, number, number]; roadFixture?: RoadFixtureHit } | null {
     const { ray, blockHits, moduleHits, groups: shown } = this.pointerPick(clientX, clientY)
     const first = moduleHits[0]
     const modHit = first?.hit ?? null
     const moduleId = (first?.moduleType === 'exit' && modHit ? this.exitLiftId(modHit.object) : undefined) ?? first?.moduleId ?? null
+    const roadFixture = first?.moduleType === 'road' && modHit ? this.roadFixtureOf(modHit.object) : undefined
     // Cover placement targets the end panel even through a glazing/frame seam.
     // Reuse this event's ray and keep the actual trimmed model bounds (§5.7).
     let supportHit: { moduleId: string; point: THREE.Vector3; distance: number } | null = null
@@ -868,7 +885,7 @@ export class CameraSystem extends SceneSystem {
     if (blockHits.length > 0 && blockHits[0].distance < modHit.distance) return null
     const normal = modHit.face?.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(modHit.object.matrixWorld)).normalize()
       ?? new THREE.Vector3(0, 0, 1)
-    return { moduleId, point: [modHit.point.x, modHit.point.y, modHit.point.z], normal: [normal.x, normal.y, normal.z] }
+    return { moduleId, point: [modHit.point.x, modHit.point.y, modHit.point.z], normal: [normal.x, normal.y, normal.z], ...(roadFixture ? { roadFixture } : {}) }
   }
 
   /**

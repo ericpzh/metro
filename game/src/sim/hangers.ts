@@ -4,7 +4,7 @@ import { msg } from './i18n.ts'
 import { rotateLocal, trackCells } from './track.ts'
 import { CANOPY_ROOF_DROP, TRUSS_ROOF_BASE, TRUSS_ROOF_EAVE, trussRoofRidge } from './structures.ts'
 import { signBoardsOf, signBoardsPanel } from './sign.ts'
-import { lightOffset } from './lights.ts'
+import { isWallLight, lightOffset } from './lights.ts'
 import { VENT_WIDTH } from './vents.ts'
 import type { Cell, Module } from './types.ts'
 
@@ -78,6 +78,7 @@ export function hangerRoofMissing(cells: readonly Cell[], modules: readonly Modu
 /** Hanging rods must land on the bar centreline, rather than beside the beam. */
 export function hangerSupports(hanger: Module, item: Module): boolean {
   if (hanger.type !== 'hanger' || hanger.z !== item.z) return false
+  if (item.type === 'light' && isWallLight(item.cfg)) return false
   const isCeilingMonitor = item.type === 'monitor' && item.cfg.mount !== 'wall'
   const isHungSign = item.type === 'sign' && signMountSpec(item.cfg.mount).hung
   if (item.type !== 'tv' && item.type !== 'clock' && item.type !== 'cctv' && !isHungSign

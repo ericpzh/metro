@@ -3,6 +3,16 @@ import { inCellOffset } from './inCellPositions.ts'
 import { STOREY_HEIGHT } from './constants.ts'
 
 export type LightModule = Extract<Module, { type: 'light' }>
+export function isWallLight(cfg?: object): boolean {
+  return !!cfg && 'variant' in cfg && (cfg.variant === 'wall' || cfg.variant === 'spot')
+}
+
+// Local head centre along +Y, downward pitch in radians, and lens clearance.
+export const WALL_LIGHT_HEAD = {
+  wall: { inset: -.365, pitch: .42, throwOffset: .105, halfAngle: 57, intensity: 9 },
+  spot: { inset: -.23, pitch: .88, throwOffset: .17, halfAngle: 21, intensity: 16 },
+}
+
 export const LIGHT_DEPTH = 0.08
 export function lightSpec(m: LightModule): { width: number; depth: number } {
   return m.cfg.variant === 'rectangular'

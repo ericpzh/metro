@@ -92,13 +92,15 @@ namespace Metro.Build {
         public readonly int JunctionIndex;
         public readonly bool Axis;
         public readonly string Key;
+        /// <summary>World-coordinate stable key persisted in <c>cfg.removedFixtures</c>.</summary>
+        public readonly string FixtureKey;
         public readonly string Variant;
         public readonly double X;
         public readonly double Y;
         public readonly int Rot;
 
-        public RoadSignalPlan(int junctionIndex, bool axis, string key, double x, double y, int rot, string variant = "pole") {
-            JunctionIndex = junctionIndex; Axis = axis; Key = key; Variant = variant ?? "pole"; X = x; Y = y; Rot = rot;
+        public RoadSignalPlan(int junctionIndex, bool axis, string key, double x, double y, int rot, string variant = "pole", string fixtureKey = null) {
+            JunctionIndex = junctionIndex; Axis = axis; Key = key; FixtureKey = fixtureKey ?? key; Variant = variant ?? "pole"; X = x; Y = y; Rot = rot;
         }
     }
 
@@ -106,12 +108,14 @@ namespace Metro.Build {
         public readonly int JunctionIndex;
         public readonly bool Axis;
         public readonly string Key;
+        /// <summary>World-coordinate stable key persisted in <c>cfg.removedFixtures</c>.</summary>
+        public readonly string FixtureKey;
         public readonly double X;
         public readonly double Y;
         public readonly int Rot;
 
-        public RoadPedestrianSignalPlan(int junctionIndex, bool axis, string key, double x, double y, int rot) {
-            JunctionIndex = junctionIndex; Axis = axis; Key = key; X = x; Y = y; Rot = rot;
+        public RoadPedestrianSignalPlan(int junctionIndex, bool axis, string key, double x, double y, int rot, string fixtureKey = null) {
+            JunctionIndex = junctionIndex; Axis = axis; Key = key; FixtureKey = fixtureKey ?? key; X = x; Y = y; Rot = rot;
         }
     }
 
@@ -373,13 +377,18 @@ namespace Metro.Build {
                     for (int end = 0; end < 2; end++) {
                         double pedSide = end == 0 ? roadAcross - 0.5 : roadAcross + roadWidth + 0.5;
                         int pedRot = side.Axis ? (end == 0 ? 1 : 3) : (end == 0 ? 2 : 0);
+                        double pedX = side.Axis ? pedSide : along;
+                        double pedY = side.Axis ? along : pedSide;
+                        string pedFixtureKey = "ped:" + (side.Axis ? 1 : 0) + ":" + side.Out + ":" + end + ":" +
+                            Round100(pedX) + ":" + Round100(pedY);
                         plan.PedestrianSignals.Add(new RoadPedestrianSignalPlan(
                             side.Junction,
                             !side.Axis,
                             "ped-" + side.Junction + ":" + (side.Axis ? 1 : 0) + ":" + side.Out + ":" + end,
-                            side.Axis ? pedSide : along,
-                            side.Axis ? along : pedSide,
-                            pedRot));
+                            pedX,
+                            pedY,
+                            pedRot,
+                            pedFixtureKey));
                     }
                 }
 
@@ -494,12 +503,17 @@ namespace Metro.Build {
 
                     double sigSide = roadAcross + (edge.Sign * (edge.Axis ? 1 : -1) > 0 ? roadWidth + 0.5 : -0.5);
                     int sigRot = edge.Axis ? (edge.Sign > 0 ? 0 : 2) : (edge.Sign > 0 ? 3 : 1);
+                    double sigX = edge.Axis ? sigSide : stop;
+                    double sigY = edge.Axis ? stop : sigSide;
+                    string sigFixtureKey = "sig:" + (edge.Axis ? 1 : 0) + ":" + edge.Sign + ":" +
+                        Round100(sigX) + ":" + Round100(sigY);
                     plan.Signals.Add(new RoadSignalPlan(
                         connector.Junction, edge.Axis, key,
-                        edge.Axis ? sigSide : stop,
-                        edge.Axis ? stop : sigSide,
+                        sigX,
+                        sigY,
                         sigRot,
-                        RoadTrafficSignals.ApproachVariant(stopWidth)));
+                        RoadTrafficSignals.ApproachVariant(stopWidth),
+                        sigFixtureKey));
                 }
 
                 // GB 5768.3 路口导向线 (intersection curved dashed left-turn guide arcs) on wide
@@ -883,7 +897,18 @@ namespace Metro.Build {
                 }
             }
 
+            // Filter out player-deleted auto-generated fixtures after lamp keepout checks so
+            // removing a traffic signal never causes a street lamp to spawn in its place.
+            if (r.RemovedFixtures != null && r.RemovedFixtures.Length > 0) {
+                var removed = new HashSet<string>(r.RemovedFixtures, StringComparer.Ordinal);
+                plan.Signals.RemoveAll(s => removed.Contains(s.FixtureKey));
+                plan.PedestrianSignals.RemoveAll(p => removed.Contains(p.FixtureKey));
+                plan.StreetLamps.RemoveAll(l => removed.Contains(l.Key));
+            }
+
             return plan;
         }
+
+        static long Round100(double value) => (long)Math.Round(value * 100.0, MidpointRounding.AwayFromZero);
     }
 }

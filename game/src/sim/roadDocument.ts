@@ -66,7 +66,7 @@ export function getRoadDocument(modules:readonly Module[]):RoadDocument {
       const lo=part===0?(acrossX?r.y:r.x):Math.floor(from[axis]-width/2)
       const hi=part===points.length-2||points.length===1?(acrossX?r.y+r.d:r.x+r.w):Math.ceil(to[axis]+width/2)
       const same=r.cfg.from&&r.cfg.to&&points.length===2&&r.cfg.from[0]===from[0]&&r.cfg.from[1]===from[1]&&r.cfg.to[0]===to[0]&&r.cfg.to[1]===to[1]
-      const road:Road=same?r:{...r,id,x:acrossX?r.x:lo,y:acrossX?lo:r.y,w:acrossX?r.w:hi-lo,d:acrossX?hi-lo:r.d,cfg:{...r.cfg,from:[...from],to:[...to]}}
+      const road:Road=same?r:{...r,id,x:acrossX?r.x:lo,y:acrossX?lo:r.y,w:acrossX?r.w:hi-lo,d:acrossX?hi-lo:r.d,cfg:{...r.cfg,from:[...from],to:[...to],...(r.cfg.removedFixtures?.length?{removedFixtures:[...r.cfg.removedFixtures]}:{})}}
       result.push(road);segments.push({road,sourceId:r.id,from:attach(from,r.z,id),to:attach(to,r.z,id)})
     }
   })

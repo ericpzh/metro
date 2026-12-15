@@ -162,7 +162,7 @@ namespace Metro.App {
         public bool UiHidden => IsUiHidden();
 
         bool IsUiHidden() {
-            var host = StationEditHost.Host != null ? StationEditHost.Host : UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
+            var host = StationEditHost.Host != null ? StationEditHost.Host : StationGameHost.ResolveActive();
             if (host != null) {
                 var rig = host.GetComponent<StationViewRig>();
                 if (rig != null && rig.Visibility != null) return rig.Visibility.State.HideUi;
@@ -469,7 +469,7 @@ namespace Metro.App {
         static int CurrentDocumentRevision() {
             var host = StationEditHost.Host != null
                 ? StationEditHost.Host
-                : UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
+                : StationGameHost.ResolveActive();
             return host != null ? host.CurrentRevision : -1;
         }
 
@@ -1248,7 +1248,7 @@ namespace Metro.App {
             // 3. Above-floor catenary hardware only (rigid overhead rail / gantry masts starting at z + 1),
             //    rendered with normal depth testing so nothing bleeds through uncut floor slabs or walls.
             if (previewTrack != null && index != null) {
-                var host = UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
+                var host = StationGameHost.ResolveActive();
                 var world = host != null ? host.Coordinator?.World : null;
                 var colour = ok ? new Color(0.09f, 0.55f, 1f, 0.55f) : new Color(1f, 0.27f, 0.2f, 0.55f);
                 var facts = StationModulePlacement.ToRecord(previewTrack).Facts;
@@ -1890,6 +1890,44 @@ namespace Metro.App {
             }
         }
 
+        /// <summary>Blue hover highlight over one sub-hierarchy (e.g. an auto-generated road street lamp or signal).</summary>
+        public void HoverTransform(Transform target, string key) {
+            var hoverKey = string.IsNullOrEmpty(key) ? "" : "road-fixture:" + key;
+            if (hoverKey == hoveredId) return;
+            ClearHover();
+            if (target == null || hoverKey.Length == 0) return;
+            hoveredId = hoverKey;
+            foreach (var filter in target.GetComponentsInChildren<MeshFilter>(true)) {
+                var source = filter.GetComponent<MeshRenderer>();
+                var mesh = filter.sharedMesh;
+                if (!source || !mesh) continue;
+                AddSurfaceOverlayMesh(hoverKey, source, mesh, hoverOwned, FillMaterial(true));
+            }
+            RefreshSurfaceLinks();
+        }
+
+        /// <summary>Red delete highlight over one sub-hierarchy (e.g. an auto-generated road street lamp or signal).</summary>
+        public void ShowTransformRemove(Transform target, string key) {
+            ClearGhost();
+            ClearCells();
+            if (target == null) return;
+            var bounds = new Bounds();
+            bool hasBounds = false;
+            foreach (var filter in target.GetComponentsInChildren<MeshFilter>(true)) {
+                var source = filter.GetComponent<MeshRenderer>();
+                var mesh = filter.sharedMesh;
+                if (!source || !mesh) continue;
+                AddSurfaceOverlayMesh(key ?? "road-fixture", source, mesh, cellOwned, RemoveFillMaterial());
+                if (!hasBounds) { bounds = source.bounds; hasBounds = true; }
+                else bounds.Encapsulate(source.bounds);
+            }
+            if (hasBounds) {
+                bounds.Expand(SelectionPad * 2f);
+                BuildLineBox(bounds, RefusalOutlineMaterial(), cellOwned);
+            }
+            RefreshSurfaceLinks();
+        }
+
         void BuildDirectionArrowOverlay(StationModuleRecord module, List<GameObject> into) {
             if (module == null || into == null) return;
             if (!string.Equals(module.Type, "escalator", StringComparison.Ordinal) &&
@@ -2315,7 +2353,7 @@ namespace Metro.App {
         }
 
         StationWorldView CurrentWorld() {
-            var host = UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
+            var host = StationGameHost.ResolveActive();
             return host != null ? host.Coordinator?.World : null;
         }
 
@@ -2410,8 +2448,8 @@ namespace Metro.App {
                 }
             }
 
-            if (string.Equals(draft.Type, "mirror", StringComparison.Ordinal)) {
-                if (Views.StationEquipmentModuleRenderer.TryBuildMirrorPreview(record, transform, material,
+            if (draft.Type == "mirror" || StationFootprints.IsWallLight(record.Type, record.Config)) {
+                if (Views.StationEquipmentModuleRenderer.TryBuildWallFixturePreview(record, transform, material,
                         out var mirrorGo, out var mirrorMeshes)) {
                     TrackOwnedMeshes(mirrorMeshes, target);
                     target.Add(mirrorGo);
@@ -2438,7 +2476,7 @@ namespace Metro.App {
                 }
             }
 
-            var host = UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
+            var host = StationGameHost.ResolveActive();
             var world = host != null ? host.Coordinator?.World : null;
 
             // Vertical circulation (`stair`, `stair-block`, `escalator`, `walkway`, `lift`) is
@@ -3148,7 +3186,7 @@ namespace Metro.App {
         }
 
         StationModuleRecord FindModule(string moduleId) {
-            var host = UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
+            var host = StationGameHost.ResolveActive();
             if (host != null && host.Index != null) return host.Index.GetModule(moduleId);
             return index != null ? index.GetModule(moduleId) : null;
         }
@@ -3407,10 +3445,21 @@ namespace Metro.App {
             return material;
         }
 
+        static object cachedFactsPages;
+        static ModuleFacts[] cachedFactsArray;
+
         static ModuleFacts[] StationFacts(StationIndex station) {
+            if (station?.Document == null) return Array.Empty<ModuleFacts>();
+            var pages = station.Document.ModulePages;
+            if (cachedFactsArray != null && ReferenceEquals(pages, cachedFactsPages)) {
+                return cachedFactsArray;
+            }
             var modules = station.Document.Modules;
             var facts = new ModuleFacts[modules.Count];
-            for (int i = 0; i < facts.Length; i++) facts[i] = modules[i].Facts;
+            int idx = 0;
+            foreach (var m in modules) facts[idx++] = m.Facts;
+            cachedFactsPages = pages;
+            cachedFactsArray = facts;
             return facts;
         }
 

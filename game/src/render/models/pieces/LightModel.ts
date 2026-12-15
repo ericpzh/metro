@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { isLowDetail, tierCylinderGeometry, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 import { CEILING_MOUNT_CLEARANCE, PieceBuilder, modelCeilingLocal } from '../PieceBuilder.ts'
-import { LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec, type LightModule } from '../../../sim/lights.ts'
+import { WALL_LIGHT_HEAD, isWallLight, LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec, type LightModule } from '../../../sim/lights.ts'
 
 /** Flush ceiling housing and a downward-facing diffuser (§5.7). */
 export class LightModel extends PieceBuilder {
@@ -9,6 +9,48 @@ export class LightModel extends PieceBuilder {
   build(mod: LightModule): THREE.Group {
     const g = new THREE.Group()
     const diffuserMat = this.ctx.mats.lightDiffuser
+    if (isWallLight(mod.cfg)) {
+      const { darkSteel, steel } = this.ctx.mats
+      const head = new THREE.Group()
+      g.add(head)
+      const box = (parent: THREE.Group, mat: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), mat)
+        mesh.position.set(x, y, z)
+        parent.add(mesh)
+      }
+      const disc = (parent: THREE.Group, mat: THREE.Material, y: number, radius: number, depth: number) => {
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, depth, tierSegments(32, 16, 8)), mat)
+        mesh.position.y = y
+        parent.add(mesh)
+      }
+      const mount = new THREE.Group()
+      mount.position.z = .5
+      g.add(mount)
+      const pose = WALL_LIGHT_HEAD[mod.cfg.variant === 'spot' ? 'spot' : 'wall']
+      head.position.set(0, pose.inset, .5)
+      head.rotation.x = -pose.pitch
+      if (mod.cfg.variant === 'spot') {
+        disc(mount, darkSteel, -.46, .155, .08)
+        disc(mount, steel, -.418, .131, .006)
+        disc(mount, darkSteel, -.412, .126, .008)
+        for (const side of [-1, 1]) {
+          box(mount, darkSteel, side * .101, -.328, .042, .018, .18, .045)
+          box(mount, steel, side * .113, -.253, .042, .009, .027, .027)
+        }
+        disc(head, darkSteel, 0, .098, .27)
+        disc(head, steel, .138, .094, .008)
+        disc(head, diffuserMat, .144, .081, .006)
+      } else {
+        box(mount, darkSteel, 0, -.456, 0, .64, .088, .41)
+        box(mount, darkSteel, 0, -.389, .06, .59, .07, .27)
+        box(head, darkSteel, 0, 0, 0, .62, .096, .35)
+        box(head, steel, 0, .053, 0, .574, .012, .301)
+        box(head, diffuserMat, 0, .069, 0, .547, .022, .276)
+        if (!isLowDetail()) for (let i = -8; i <= 8; i++)
+          box(head, steel, i * .03, .081, 0, .002, .003, .268)
+      }
+      return this.placeLocal(g, mod)
+    }
     const { width, depth } = lightSpec(mod)
     const offset = lightOffset(mod)
     // The line the housing hangs from: the **top block** over its own cell (`hangCeilingLocal`),

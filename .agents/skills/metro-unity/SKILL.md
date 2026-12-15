@@ -524,3 +524,15 @@ Wall definition mirrors web `sim/wallDef.ts`: `StationWallRules` (Runtime/View) 
 ## Hover placement & ground-hole scan invariants
 Avoid full `index.Document.Modules` scans on pointer hover (Tianhe Park holds 77k+ modules, >90% `lawn`/`sidewalk`): `StationFootprints.IsGroundHole` gates street-level exit openings by `ExitFloorBounds` and `ModulesOfType("escalator" | "stair")`, `StationModulePlacement.CollectColliders` iterates `StationIndex.ModulesByTypeMap` (skipping `lawn`/`sidewalk` for non-outdoor/non-road candidates) with coarse XY/Z bounds culling before `TryClearance`, and `VerticalModuleViews.TryBuildPreview` queries `ModulesOfType` (omitting `neighbours` for `lift`). Guard with `StationLiftToolTests.MeasureLiftHoverOnTianheNearE1Exit`.
 
+
+## Wall lights under 灯具
+
+`StationFootprints.IsWallLight` identifies saved light variants `wall` (壁灯)
+and `spot` (射灯). `StationWallAim.AlignDecor` centres each on the clicked
+course. `StationEquipmentModuleRenderer.BuildWallLight` supplies generated
+geometry for previews, full loads and local changes. Ceiling fixtures retain
+their catalogue prefabs. Keep the emission origin just beyond the lens along
+local +Z pitched down. `StationBulbLights` uses individual room spot emitters
+(114° and 42° full angles) with the existing night gate. Exclude these from
+ceiling clusters, ceiling reflections and the indoor ceiling field.
+Run `StationBulbLightsTests.WallLightAimsFromItsOwnCourse` in EditMode.

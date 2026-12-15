@@ -19,6 +19,7 @@ import { RoadTool } from './RoadTool.ts'
 import { deletionTarget } from './deletionTarget.ts'
 import { pendingCells, rectCells, straightLineCells } from './geometry/cells.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
+import type { RoadFixtureHit } from '../../render/scene/systems/CameraSystem.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
 
@@ -59,7 +60,7 @@ export class DeleteTool extends ToolController {
    * same resolution the right-click teardown uses, and it is asked **once** per
    * event — the scene pick is the expensive half of it.
    */
-  private deleteTarget(info: PointerInfo): { module: Module | undefined; point?: [number, number, number] } {
+  private deleteTarget(info: PointerInfo): { module: Module | undefined; point?: [number, number, number]; roadFixture?: RoadFixtureHit } {
     const hit = info.hit
     if (!hit) return { module: undefined }
     // Keep the module identity and its actual surface point from one scene pick.
@@ -74,6 +75,7 @@ export class DeleteTool extends ToolController {
     return {
       module: this.visibleModule(deletionTarget(modules, pickedId, hit.cell, this.facing(), station.levelBase, station.storeyHeight)),
       point: moduleHit?.point,
+      roadFixture: moduleHit?.roadFixture,
     }
   }
 
@@ -124,9 +126,9 @@ export class DeleteTool extends ToolController {
     // A drawn module under the pointer is the pending delete instead — the
     // whole piece goes, not the floor block beneath it — except a 围栏 panel,
     // which drags out a line of its own like the 围栏 tool (see below).
-    const { module: picked, point } = this.deleteTarget(info)
+    const { module: picked, point, roadFixture } = this.deleteTarget(info)
     if (picked) {
-      if (picked.type === 'road') { new RoadTool(this.ctx).beginDelete(info,picked.id); return }
+      if (picked.type === 'road') { new RoadTool(this.ctx).beginDelete(info,picked.id,roadFixture); return }
       if (picked.type === 'tactile') { new TactileTool(this.ctx).onDown(info); return }
       // 人行道 / 草坪 are tiles too: the delete tool hands them to the tile tool
       // with the *tile's own* finish, exactly as it does for roof and stair blocks
@@ -309,10 +311,10 @@ export class DeleteTool extends ToolController {
     // panel or a hung fitting never rings the floor beneath it. The same
     // resolution the press uses, so the ghost is the piece the release removes —
     // a 人行道 tile under a tree's canopy is ghosted, not the tree.
-    const { module: picked, point } = this.deleteTarget(info)
+    const { module: picked, point, roadFixture } = this.deleteTarget(info)
     if (picked) {
       if (picked.type === 'road') {
-        new RoadTool(this.ctx).previewDelete(info, picked.id)
+        new RoadTool(this.ctx).previewDelete(info, picked.id, roadFixture)
         return
       }
       scene.setGhost([], 'remove')
