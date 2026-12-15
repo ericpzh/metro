@@ -61,9 +61,9 @@ namespace Metro.App {
         };
 
         static Cubemap sharedCubemap;
-        static readonly Color PanoramaDayFog = ((Color)new Color32(0xa7, 0xb8, 0xca, 255)).linear;
-        static readonly Color PanoramaNightFog = ((Color)new Color32(0x15, 0x23, 0x36, 255)).linear;
-        static readonly Color PanoramaTwilightFog = ((Color)new Color32(0xba, 0x9e, 0x91, 255)).linear;
+        static readonly Color PanoramaDayFog = ((Color)new Color32(0x8b, 0x99, 0xa7, 255)).linear;
+        static readonly Color PanoramaNightFog = ((Color)new Color32(0x10, 0x19, 0x27, 255)).linear;
+        static readonly Color PanoramaTwilightFog = ((Color)new Color32(0x92, 0x7f, 0x79, 255)).linear;
 
         Material skyMaterial;
         Camera boundCamera;
@@ -73,7 +73,26 @@ namespace Metro.App {
         bool shown;
         string style = StationSkyStyles.Clouds;
         string appliedStyle;
+        const float PhotoDepth = 440f;
         Texture2D panorama;
+        Texture2D roofline;
+
+        [Serializable]
+        sealed class RoofProfile { public int[] rows = null; }
+
+        Texture2D Roofline() {
+            if (roofline != null) return roofline;
+            var data = Resources.Load<TextAsset>("SkyPanoramas/CbdRoofline");
+            var rows = JsonUtility.FromJson<RoofProfile>(data.text).rows;
+            roofline = new Texture2D(rows.Length, 1, TextureFormat.R8, false, true) {
+                wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear
+            };
+            roofline.LoadRawTextureData(Array.ConvertAll(rows, row => (byte)row));
+            roofline.Apply(false, true);
+            return roofline;
+        }
+
+        static int StripStart(string name) => name == StationSkyStyles.Cbd ? 2 : name == StationSkyStyles.Apartments ? 1 : 0;
         readonly PanoramaDetail detail = new PanoramaDetail();
         double hour = TimeOfDayOf(DefaultSimTime) / 3600.0;
         double appliedHour = double.NaN;
@@ -221,12 +240,17 @@ namespace Metro.App {
                 Color fog = HorizonFogColor(intensity);
                 var mat = EnsureMaterial();
                 if (mat != null) {
+                    mat.SetTexture("_SkyMap", SharedCubemap());
                     mat.SetFloat("_HasPanorama", panorama != null ? 1f : 0f);
                     if (panorama != null) {
                         var lighting = PanoramaLighting(hour);
                         var haze = Color.Lerp(PanoramaNightFog, PanoramaDayFog, lighting.x);
                         haze = Color.Lerp(haze, PanoramaTwilightFog, lighting.y * 0.46f);
                         mat.SetTexture("_Panorama", panorama);
+                        int first = StripStart(style);
+                        mat.SetVector("_Strip", new Vector4(first / 8f, (8 - first * 2) / 8f,
+                            first == 2 ? 1.75f : first == 1 ? 1.4f : 1f, PhotoDepth));
+                        if (first == 2) mat.SetTexture("_Roofline", Roofline());
                         mat.SetFloat("_PanoramaCity", style == StationSkyStyles.Trees ? 0f : style == StationSkyStyles.Apartments ? 2f : 1f);
                         mat.SetFloat("_PanoramaGrade", style == StationSkyStyles.Trees ? 0.400f : style == StationSkyStyles.Apartments ? 0.410f : 0.427f);
                         mat.SetVector("_PanoramaLighting", lighting);
@@ -235,7 +259,6 @@ namespace Metro.App {
                     } else {
                         detail.Clear(mat);
                         mat.SetTexture("_Panorama", null);
-                        mat.SetTexture("_SkyMap", SharedCubemap());
                         mat.SetFloat("_Intensity", intensity);
                     }
                     var skybox = camera.GetComponent<Skybox>();
@@ -249,7 +272,7 @@ namespace Metro.App {
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
                 RenderSettings.fogStartDistance = StationRenderRig.FogStart;
-                RenderSettings.fogEndDistance = StationRenderRig.FogEnd;
+                RenderSettings.fogEndDistance = panorama != null ? PhotoDepth : StationRenderRig.FogEnd;
                 RenderSettings.fogColor = fog;
             } else {
                 detail.Clear(skyMaterial);
@@ -270,9 +293,6 @@ namespace Metro.App {
             material.SetVector("_GroundWindow", groundWindow);
             var view = camera.transform;
             var forward = view.forward;
-            var facing = new Vector2(forward.x, forward.z);
-            facing = facing.sqrMagnitude > 1e-8f ? facing.normalized : Vector2.right;
-            material.SetVector("_PanoramaFacing", new Vector4(facing.x, facing.y, 0f, 0f));
             camera.clearFlags = CameraClearFlags.Skybox;
             material.SetVector("_PanoramaOrthoForward", new Vector4(forward.x, forward.y, forward.z, camera.orthographic ? 1f : 0f));
             if (camera.orthographic) {
@@ -282,8 +302,7 @@ namespace Metro.App {
                 material.SetVector("_PanoramaOrthoRight", new Vector4(right.x, right.y, right.z, view.position.y));
                 material.SetVector("_PanoramaOrthoUp", up);
                 float highestRay = view.position.y - 1f + 0.5f * (Mathf.Abs(right.y) + Mathf.Abs(up.y));
-                float horizontal = new Vector2(forward.x, forward.z).magnitude;
-                if (!extendGround && forward.y + highestRay * horizontal / 1000f <= 0f) {
+                if (!extendGround && forward.y + highestRay / PhotoDepth <= 0f) {
                     // No ray from this view reaches the panorama above grade.
                     var fog = (Color)material.GetVector("_PanoramaFog");
                     camera.backgroundColor = QualitySettings.activeColorSpace == ColorSpace.Linear ? fog.gamma : fog;
@@ -319,6 +338,7 @@ namespace Metro.App {
             boundCamera = null;
             detail.Clear(skyMaterial);
             if (skyMaterial != null) {
+                DestroyNow(roofline);
                 DestroyNow(skyMaterial);
                 skyMaterial = null;
             }
@@ -349,13 +369,15 @@ namespace Metro.App {
 
             public void Update(Material material, string style, Vector3 forward) {
                 if (material == null) return;
-                int sector = Mathf.FloorToInt((Mathf.Atan2(forward.z, forward.x) / (2 * Mathf.PI) + 0.5f) * SectorCount) % SectorCount;
+                int first = StripStart(style);
+                int count = SectorCount - 2 * first;
+                int sector = Mathf.FloorToInt((Mathf.Atan2(forward.z, forward.x) / (2 * Mathf.PI) + 0.5f) * count) % count;
                 bool windowChanged = sector != currentSector || currentStyle != style;
                 if (windowChanged) {
                     currentStyle = style;
                     currentSector = sector;
                     for (int i = 0; i < SlotCount; i++) {
-                        int nextSector = (sector + i + SectorCount - 1) % SectorCount;
+                        int nextSector = first + (sector + i + count - 1) % count;
                         previousSlots[i] = slots[i];
                         slots[i] = SystemInfo.maxTextureSize >= 4104 ? Acquire(style, nextSector) : null;
                     }

@@ -412,12 +412,15 @@ public class StationRenderTests {
             Assert.AreEqual(8192, panorama.width, "Unity must retain the full panorama width on import");
             Assert.AreEqual(4096, panorama.height);
             Assert.AreEqual(cityLights, material.GetFloat("_PanoramaCity"));
+            Assert.IsNotNull(material.GetTexture("_SkyMap"));
+            Assert.AreEqual(440f, RenderSettings.fogEndDistance);
+            if (style == "cbd") Assert.AreEqual(4096, material.GetTexture("_Roofline").width);
 
             var direction = new Vector3(1f, 0.22f, 0.2f);
             var day = RenderCenterPixel(camera, rt, readback, direction, Vector3.up, orthographic: false);
-            // A ray that reaches the 1 km backdrop below 0 m must see only haze,
+            // A ray that reaches the 440 m backdrop below 0 m must see only haze,
             // whether the edited view is above or below street level.
-            var belowA = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.112f, 0), Vector3.up, false, 100, sky);
+            var belowA = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.26f, 0), Vector3.up, false, 100, sky);
             AssertColor32Near(belowA, readback.GetPixel(2, rt.height / 2), 3, "grade stays straight on the left");
             AssertColor32Near(belowA, readback.GetPixel(rt.width - 3, rt.height / 2), 3, "grade stays straight on the right");
             var belowB = RenderCenterPixel(camera, rt, readback, new Vector3(1, 0.088f, 0), Vector3.up, false, -100, sky);
@@ -433,11 +436,11 @@ public class StationRenderTests {
             Assert.Greater(belowA.b, outside.b + 15, "the extension fills the exposed plane outside the built window");
             var inside = RenderCenterPixel(camera, rt, readback, new Vector3(1, -1, 0), Vector3.up, false, 6, sky);
             AssertColor32Near(belowA, inside, 3, "openings inside the ground window still see the backdrop");
-            var far = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.06f, 0), Vector3.up, false, 30, sky);
+            var far = RenderCenterPixel(camera, rt, readback, new Vector3(Mathf.Sqrt(440f * 440f - 29f * 29f), -29f, 0), Vector3.up, false, 30, sky);
             AssertColor32Near(belowA, far, 3, "the distant extension meets the panorama haze");
             sky.ExtendGround = false;
             var aboveA = RenderCenterPixel(camera, rt, readback, new Vector3(1, -0.010f, 0), Vector3.up, false, 100, sky);
-            var aboveB = RenderCenterPixel(camera, rt, readback, new Vector3(1, 0.190f, 0), Vector3.up, false, -100, sky);
+            var aboveB = RenderCenterPixel(camera, rt, readback, new Vector3(1, 0.47f, 0), Vector3.up, false, -100, sky);
             AssertColor32Near(aboveA, aboveB, 8, "the same world elevation samples the same artwork");
             Assert.AreEqual(CameraClearFlags.Skybox, camera.clearFlags, "above grade keeps the panoramic pass active");
             sky.SetSimTime(17.75 * 3600);
@@ -479,7 +482,7 @@ public class StationRenderTests {
             var shared = sky.Material.GetTexture("_Detail1");
             Assert.AreEqual(4104, shared.width);
 
-            camera.transform.forward = new Vector3(0.5f, 0f, 0.866f);
+            camera.transform.forward = new Vector3(-0.5f, 0f, 0.866f);
             sky.Update(camera, true);
             Assert.AreSame(shared, sky.Material.GetTexture("_Detail0"));
             deadline = Time.realtimeSinceStartup + 12;
@@ -487,7 +490,7 @@ public class StationRenderTests {
                 yield return null;
                 sky.Update(camera, true);
             }
-            Assert.AreEqual(new Vector3(4, 5, 6), (Vector3)sky.Material.GetVector("_DetailIds"));
+            Assert.AreEqual(new Vector3(4, 5, 2), (Vector3)sky.Material.GetVector("_DetailIds"));
             sky.Update(camera, false);
             Assert.AreEqual(-Vector4.one, sky.Material.GetVector("_DetailIds"));
         } finally {

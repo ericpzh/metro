@@ -34,6 +34,21 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For Hide UI photo skies, keep Web `SkyPanorama.ts`, `PanoramaGround.ts`,
+`SkySystem.ts` and Unity `StationSkySystem.cs`, `StationSky.shader` aligned.
+Use 440 m of camera-forward depth for both the photograph and the fog endpoint.
+Keep the street top at 1 m and leave the padded station window open for excavations.
+Web extends the concrete with eight triangles and Unity intersects the sky ray
+with grade. Check shallow orthographic views as well as perspective.
+Stream three neighbouring detail tiles, wrapping within CBD sectors 2–5
+(1.75× height), apartment sectors 1–6 (1.4×), or forest sectors 0–7 (1×).
+Blend the game cloud cubemap above the skyline. Both renderers read
+`unity/Assets/StationDesigner/Resources/SkyPanoramas/CbdRoofline.json` as
+4096 source row offsets from row 2110, repeated twice across the 8192 px photo.
+Retrace that profile when replacing the CBD image. Verify the tower edges at
+dusk and the longitude wrap with `game/test/sky.test.mjs` and graphics-enabled
+Unity `HideUiPanorama` tests.
+
 For outdoor dusk and night lighting, keep the daylight curve and light levels in sync
 between Web (`SkySystem.ts`, `lightRig.ts`) and Unity (`StationSkySystem.cs`,
 `StationRenderRig.cs`). Use the simulation clock so scrubbing works while paused.

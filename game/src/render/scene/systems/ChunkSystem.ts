@@ -114,6 +114,7 @@ export class ChunkSystem extends SceneSystem {
    */
   private chunkCache = new Map<string, { key: string; meshes: THREE.Mesh[]; outlines: THREE.Mesh[]; geometries: THREE.BufferGeometry[] }>()
   private meshedGroundWindow: ReturnType<typeof groundWindow> | null = null
+  get streetBounds() { return this.meshedGroundWindow }
   private groundTopology = 0
   private localChunks: Set<number> | null = null
   private localLevels: Set<number> | null = null

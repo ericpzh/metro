@@ -15,6 +15,7 @@ import { ExplodedLayout } from '../explodedLayout.ts'
 import { ExplodedRamps } from '../explodedRamps.ts'
 import { populationEdit, hasPresentationEdit } from '../../sim/populationEdit.ts'
 import { STOREY_HEIGHT } from '../../sim/constants.ts'
+import { DEFAULT_MATERIAL } from '../../sim/finishes.ts'
 import { trainOriginForScale, trainScaleForStorey } from '../../sim/stock.ts'
 import { RenderDemand } from '../renderDemand.ts'
 import { EXPLODED_LIFT_ABSENT, isExplodedStructure } from '../explodedView.ts'
@@ -436,9 +437,8 @@ export class SceneRenderer {
     // matrix forces even baked static descendants to update every frame.
     scene.matrixAutoUpdate = false
     scene.fog = new THREE.Fog(STATION_CLEAR, 120, 320)
-    this.sky = new SkySystem(scene, () => this.requestRender())
-
     const mats = createMaterials()
+    this.sky = new SkySystem(scene, mats.finish(DEFAULT_MATERIAL), () => this.requestRender())
     const modelMats = createModelMaterials()
     // The station's ad artwork, one cache per scene so every screen shares a
     // texture per poster and nothing re-uploads on a rebuild. The JPEGs decode
@@ -1413,11 +1413,14 @@ export class SceneRenderer {
       this.explodedRamps?.update()
       this.notifyCameraAim()
       this.setDaylight(!this.standalonePresentation && (this.ctx.activeZ >= 0 || this.ctx.hideUI) ? this.daylight : 1)
-      if (!this.standalonePresentation) this.sky.update(this.ctx.hideUI)
       // Following a passenger may update or leave eye view during renderAgents.
       // Sort transparent instances and choose detail against that final camera.
       const drawCamera = this.cameraSys.activeCamera()
       drawCamera.updateMatrixWorld()
+      if (!this.standalonePresentation) {
+        const street = this.ctx.hideGround || this.ctx.cutaway ? null : this.chunks.streetBounds
+        this.sky.update(this.ctx.hideUI, street, drawCamera)
+      }
       const anchor=this.onExplodedFloorAnchor?this.getExplodedFloorAnchor():null
       if(anchor)this.onExplodedFloorAnchor?.(anchor)
       this.modules.batches.updateDetail(drawCamera, this.renderer.domElement.height / this.renderer.getPixelRatio())

@@ -14,6 +14,7 @@ import { facingFrom } from '../../pickFacing.ts'
 import { pickCells } from '../../pickCell.ts'
 import { BATCH_SOURCE_LAYER } from '../../batchGeometry.ts'
 import { GROUND_Z, virtualSolidAt } from '../../../sim/ground.ts'
+import { normalizeSkyStyle } from '../../../sim/skyStyles.ts'
 import { SceneSystem, PAN_DOWN, PAN_UP } from './SceneSystem.ts'
 import type { PickResult, SceneContext } from './SceneSystem.ts'
 import type { ModuleSystem } from './ModuleSystem.ts'
@@ -299,6 +300,11 @@ export class CameraSystem extends SceneSystem {
     this.ortho.right = base * aspect
     this.ortho.top = base
     this.ortho.bottom = -base
+    // Parallel rays at the bottom of a shallow view can start below grade.
+    // Include the pavement behind their origins up to the matching far extent.
+    const street = this.ctx.hideUI && !this.ctx.hideGround && !this.ctx.cutaway &&
+      normalizeSkyStyle(this.ctx.stationData?.skyStyle) !== 'clouds'
+    this.ortho.near = street && this.camera.position.z > GROUND_Z + 1 ? -this.ortho.far : 0.1
     this.ortho.updateProjectionMatrix()
   }
 

@@ -3,15 +3,17 @@ import { STATION_CLEAR } from '../lightRig.ts'
 import { DEFAULT_SIM_TIME, timeOfDayOf } from '../../../sim/constants.ts'
 import { normalizeSkyStyle, type SkyStyle } from '../../../sim/skyStyles.ts'
 import { SkyPanorama } from './SkyPanorama.ts'
+import { PanoramaGround, PHOTO_DEPTH } from './PanoramaGround.ts'
+import type { GroundBounds } from '../../../sim/ground.ts'
 
 const CUBEMAP_SIZE = 512
 const HORIZON = new THREE.Color('#d4e6ef')
 const ZENITH = new THREE.Color('#438bd0')
 const BELOW = new THREE.Color('#849ba9')
 const CLOUD = new THREE.Color('#ffffff')
-const PANORAMA_DAY_FOG = new THREE.Color('#a7b8ca')
-const PANORAMA_NIGHT_FOG = new THREE.Color('#152336')
-const PANORAMA_TWILIGHT_FOG = new THREE.Color('#ba9e91')
+const PANORAMA_DAY_FOG = new THREE.Color('#8b99a7')
+const PANORAMA_NIGHT_FOG = new THREE.Color('#101927')
+const PANORAMA_TWILIGHT_FOG = new THREE.Color('#927f79')
 
 /** Local sunrise/sunset, repeating with the simulation's day rather than wall time. */
 export function outdoorDaylight(simTime: number): number {
@@ -116,6 +118,9 @@ function createSky(): THREE.CubeTexture {
 export class SkySystem {
   private clouds?: THREE.CubeTexture
   private panorama: SkyPanorama
+  private readonly ground: PanoramaGround
+  private readonly originalFogFar: number
+  private panoramic = false
   private hour = skyHour(DEFAULT_SIM_TIME)
   private appliedHour = NaN
   private lighting = new THREE.Vector4()
@@ -128,8 +133,11 @@ export class SkySystem {
   private scene: THREE.Scene
   private voidColor = new THREE.Color(STATION_CLEAR)
 
-  constructor(scene: THREE.Scene, invalidate: () => void = () => {}) {
+  constructor(scene: THREE.Scene, pavement: THREE.Material, invalidate: () => void = () => {}) {
     this.scene = scene
+    this.originalFogFar = scene.fog instanceof THREE.Fog ? scene.fog.far : 320
+    this.ground = new PanoramaGround(pavement)
+    scene.add(this.ground)
     this.panorama = new SkyPanorama(scene, () => {
       this.appliedStyle = undefined
       invalidate()
@@ -154,7 +162,13 @@ export class SkySystem {
     if (!this.shown && this.scene.fog instanceof THREE.Fog) this.scene.fog.color.copy(this.voidColor)
   }
 
-  update(hideUI: boolean): void {
+  update(hideUI: boolean, street?: GroundBounds | null, camera?: THREE.Camera): void {
+    this.updateBackground(hideUI)
+    this.ground.visible = this.panoramic && !!street && !!camera
+    if (this.ground.visible && street && camera) this.ground.update(street, camera)
+  }
+
+  private updateBackground(hideUI: boolean): void {
     const timeChanged = this.style !== 'clouds' && this.hour !== this.appliedHour
     if (hideUI === this.shown && this.intensity === this.appliedIntensity && this.style === this.appliedStyle && !timeChanged) return
     this.shown = hideUI
@@ -168,12 +182,14 @@ export class SkySystem {
       panoramaLighting(this.hour, this.lighting)
       this.horizon.copy(PANORAMA_NIGHT_FOG).lerp(PANORAMA_DAY_FOG, this.lighting.x)
       this.horizon.lerp(PANORAMA_TWILIGHT_FOG, this.lighting.y * 0.46)
-      panoramic = this.panorama.show(this.style, this.lighting, this.horizon)
+      panoramic = this.panorama.show(this.style, this.lighting, this.horizon, this.clouds ??= createSky())
     }
 
+    this.panoramic = panoramic
     this.scene.background = hideUI && !panoramic ? this.clouds ??= createSky() : null
     this.scene.backgroundIntensity = hideUI && !panoramic ? this.intensity : 1
     if (this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.far = panoramic ? PHOTO_DEPTH : this.originalFogFar
       if (panoramic) this.scene.fog.color.copy(this.horizon)
       else if (hideUI) this.scene.fog.color.copy(HORIZON).multiplyScalar(this.intensity)
       else this.scene.fog.color.copy(this.voidColor)
@@ -184,6 +200,8 @@ export class SkySystem {
     if (this.shown) this.scene.background = null
     this.scene.backgroundIntensity = 1
     this.clouds?.dispose()
+    this.ground.removeFromParent()
+    this.ground.geometry.dispose()
     this.panorama.dispose()
   }
 }
