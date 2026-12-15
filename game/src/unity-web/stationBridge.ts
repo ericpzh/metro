@@ -670,10 +670,12 @@ export function reduce(current: StationSnapshot, reply: Reply): StationSnapshot 
       }
     }
     if (revision < current.revision) return current
+    const isShowcase = payload.showcase === true
     return {
       ...current,
       revision,
       stationEpoch,
+      ...(isShowcase ? { document: null, documentRevision: -1, delta: null, resyncNeeded: false } : {}),
       lastCommitId: commitId,
       lastCommitLineId: commitLineId,
       sourceId: typeof payload.sourceId === 'string' ? payload.sourceId : current.sourceId,
@@ -732,7 +734,12 @@ export function reduce(current: StationSnapshot, reply: Reply): StationSnapshot 
 function deliver(text: string): void {
   let reply: Reply
   try { reply = JSON.parse(text) as Reply } catch { return }
-  if (!reply || typeof reply !== 'object') return
+  deliverReply(reply)
+}
+
+function deliverReply(raw: unknown): void {
+  if (!raw || typeof raw !== 'object') return
+  const reply = raw as Reply
   if (reply.kind === 'audio') {
     if (reply.sessionId === snapshot.sessionId && reply.payload) {
       for (const listener of audioListeners) listener(reply.payload)
@@ -804,6 +811,20 @@ function deliver(text: string): void {
   }
   if (reply.kind === 'commit') {
     if (next === before) {
+      // A no-op station.resync commit (e.g. revision <= current.revision when already caught up)
+      // has no new document to adopt, so settle the uncommitted resync and drain queued edits (plan 43 §1.3).
+      if (activeQueuedLoad &&
+          activeQueuedLoad.type === 'station.resync' &&
+          activeQueuedLoad.committed === null &&
+          replyId === activeQueuedLoad.id &&
+          (!replySession || replySession === activeQueuedLoad.sessionId)) {
+        const completedLoadId = activeQueuedLoad.id
+        activeQueuedLoad = null
+        lastAdoptedLoadId = completedLoadId
+        lastDependentGuard = null
+        resyncInFlight = false
+        scheduleDrain()
+      }
       return
     }
     if (next.resyncNeeded) {
@@ -829,10 +850,19 @@ function deliver(text: string): void {
     try {
       commitListeners.forEach(listener => listener(next))
       if (supersededLoadId !== null && activeQueuedLoad !== null && activeQueuedLoad.id === supersededLoadId) {
+        const wasResync = activeQueuedLoad.type === 'station.resync'
         activeQueuedLoad = null
         lastAdoptedLoadId = null
         lastDependentGuard = null
-        cancelQueuedCommands(cmd => cmd.targetLoadId === supersededLoadId, 'station-replaced')
+        if (wasResync) resyncInFlight = false
+        const supersededIds = new Set<string>([supersededLoadId])
+        for (const cmd of queue) {
+          if (cmd.type === 'station.resync') supersededIds.add(cmd.id)
+        }
+        cancelQueuedCommands(
+          cmd => cmd.type === 'station.resync' || (cmd.targetLoadId !== null && supersededIds.has(cmd.targetLoadId)),
+          'station-replaced',
+        )
         pendingDrainAfterDeliver = true
       }
     } finally {
@@ -849,9 +879,11 @@ function deliver(text: string): void {
       replyId === activeQueuedLoad.id &&
       (!replySession || replySession === activeQueuedLoad.sessionId)) {
     const failedLoadId = activeQueuedLoad.id
+    const wasResync = activeQueuedLoad.type === 'station.resync'
     activeQueuedLoad = null
     lastAdoptedLoadId = null
     lastDependentGuard = null
+    if (wasResync) resyncInFlight = false
     cancelQueuedCommands(cmd => cmd.targetLoadId === failedLoadId, 'load-rejected')
     scheduleDrain()
   }
@@ -992,6 +1024,8 @@ export const stationBridge = {
   },
   /** C# calls this through the WebGL bridge; a string keeps the JS boundary trivial. */
   receive(text: string): void { deliver(text) },
+  /** Accept an already-parsed reply object so callers can parse JSON once per message (plan 43 §1.2). */
+  receiveObject(reply: unknown): void { deliverReply(reply) },
   send(type: string, payload?: unknown, options: SendOptions = {}): string {
     const id = options.id ?? `c-${++counter}`
     const isLoad = isStationLoadType(type)
@@ -1091,8 +1125,15 @@ export const stationBridge = {
       }
     })
   },
-  /** Ask for the committed document again, e.g. after a reconnect or a dropped commit. */
-  resync(options?: SendOptions): string { return stationBridge.send('station.resync', undefined, options) },
+  /** Ask for the committed document again, e.g. after a reconnect or a dropped commit. Coalesced while one is already in flight or queued. */
+  resync(options?: SendOptions): string {
+    if (activeQueuedLoad?.type === 'station.resync') return activeQueuedLoad.id
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (queue[i].type === 'station.resync') return queue[i].id
+    }
+    resyncInFlight = true
+    return stationBridge.send('station.resync', undefined, options)
+  },
   /** Rejects still unanswered; useful for the verifier and the status bar. */
   pending(): { id: string; type: string; at: number }[] {
     return [...pending.entries()].map(([id, value]) => ({ id, ...value }))

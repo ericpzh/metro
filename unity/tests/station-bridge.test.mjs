@@ -462,3 +462,52 @@ test('applyStationDelta adopts city, bilingual name, and delta.lines while retai
   assert.equal(next.lines[1].id, '2')
   assert.equal(next.lines[0].headwayProfile.peak, 120)
 })
+
+test('plan 43 phase 1: resync coalesces, no-op resync commit never deadlocks queued edits, and receiveObject delivers directly', async () => {
+  const sent = []
+  stationBridge.register({
+    SendMessage(_obj, _method, json) {
+      sent.push(JSON.parse(json))
+    },
+  })
+  try {
+    const session = stationBridge.getSnapshot().sessionId
+    // Deliver initial commit via receiveObject (already-parsed reply, no JSON.parse):
+    stationBridge.receiveObject({
+      schemaVersion: 2,
+      kind: 'commit',
+      id: 'c-init',
+      sessionId: session,
+      revision: 5,
+      payload: { stationEpoch: 1, document: '{"format":"metro-save","rev":5}', sourceId: 'tianhe' },
+    })
+    stationBridge.noteAdopted(5, 0.2)
+    assert.equal(stationBridge.getSnapshot().revision, 5)
+
+    // Duplicate resync() calls coalesce to a single in-flight station.resync:
+    const r1 = stationBridge.resync()
+    const r2 = stationBridge.resync()
+    assert.equal(r1, r2, 'duplicate resync() must coalesce to the active station.resync id')
+    assert.equal(sent.filter(m => m.type === 'station.resync').length, 1)
+
+    // Queue an edit.undo while station.resync is active:
+    stationBridge.send('edit.undo', {})
+    assert.equal(sent.filter(m => m.type === 'edit.undo').length, 0, 'edit.undo waits while resync is active')
+
+    // Host replies to station.resync with an older/same revision (reduce returns current -> next === before):
+    stationBridge.receiveObject({
+      schemaVersion: 2,
+      kind: 'commit',
+      id: r1,
+      sessionId: session,
+      revision: 4,
+      payload: { stationEpoch: 1, document: '{"format":"metro-save","rev":4}', sourceId: 'tianhe' },
+    })
+
+    // Queued edit.undo must drain on the microtask queue instead of deadlocking forever:
+    await Promise.resolve()
+    assert.equal(sent.filter(m => m.type === 'edit.undo').length, 1, 'no-op resync commit must clear activeQueuedLoad and drain queued edits')
+  } finally {
+    stationBridge.unregister()
+  }
+})

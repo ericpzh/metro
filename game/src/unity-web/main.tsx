@@ -643,12 +643,16 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   const trainMarks = createTrainMarkPort()
   const onState = (event: Event): void => {
     const detail = (event as CustomEvent<string>).detail
-    if (signFaces.receive(detail)) return
-    if (psdHeaders.receive(detail)) return
-    if (exitFaces.receive(detail)) return
-    if (calligraphyFaces.receive(detail)) return
-    if (trainMarks.receive(detail)) return
-    stationBridge.receive(detail)
+    let parsed: unknown = detail
+    if (typeof detail === 'string') {
+      try { parsed = JSON.parse(detail) } catch { return }
+    }
+    if (signFaces.receive(parsed)) return
+    if (psdHeaders.receive(parsed)) return
+    if (exitFaces.receive(parsed)) return
+    if (calligraphyFaces.receive(parsed)) return
+    if (trainMarks.receive(parsed)) return
+    stationBridge.receiveObject(parsed)
   }
   window.addEventListener('metro:station-state', onState)
   let openDesktopBenchmark: (() => void) | null = null
@@ -681,8 +685,9 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     return cachedHistory
   }
   const sendHistoryStep = (type: 'edit.undo' | 'edit.redo'): void => {
-    const rev = stationBridge.getSnapshot().revision
-    stationBridge.send(type, {}, rev >= 0 ? { expectedRevision: rev } : {})
+    // Fence rapid undo/redo by stationEpoch rather than strict expectedRevision so 10 Hz
+    // Ctrl+Z bursts pipeline cleanly without tripping revision-mismatch resync storms (plan 43 §1.2).
+    stationBridge.send(type, {})
   }
   const saveStationFile = async (): Promise<boolean> => {
     const downloadText = (docText: string, stationName: string): void => {
@@ -931,7 +936,9 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       useStore.getState().setNotice(english
         ? `The simulation refused that command (${latest.code}).`
         : `仿真拒绝了该操作（${latest.code}）。`)
-    } else if (latest.code === 'revision-mismatch' || latest.code === 'stale-revision') {
+    } else if (latest.code === 'revision-mismatch' || (latest.code === 'stale-revision' && !latest.type.startsWith('pointer.'))) {
+      // Never trigger a 17 MB full-document resync on transient pointer stale-revision rejects;
+      // genuine revision-mismatch edits coalesce through stationBridge.resync()'s in-flight guard (plan 43 §1.2).
       stationBridge.resync({
         beforeSend: ({ id }) => autosave.trackCommand(id, 'resync'),
         onCancel: id => autosave.noteReject(id),

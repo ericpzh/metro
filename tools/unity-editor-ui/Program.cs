@@ -1662,6 +1662,13 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
 
     private void HandleUnityMessage(string line) {
         try {
+            // Fast path for raw-prefixed bridge frames ("B<json>"): avoids JsonDocument.Parse
+            // on multi-MB document/delta payloads (plan 43 §1.4).
+            if (line.Length > 1 && line[0] == 'B') {
+                string payload = line.Substring(1);
+                PostOnUi(() => PostStateToJs(payload));
+                return;
+            }
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
             string kind = root.TryGetProperty("kind", out var k) ? k.GetString() ?? "" : "";
@@ -2280,13 +2287,11 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
           return;
         }
         window.dispatchEvent(new CustomEvent('metro:station-state', { detail }));
-        notifyDirty();
       });
 
       const bridgeShim = {
         SendMessage(_objectName, _methodName, value = '') {
           window.chrome.webview.postMessage(String(value));
-          notifyDirty();
         }
       };
       window.metroUnityInstance = bridgeShim;

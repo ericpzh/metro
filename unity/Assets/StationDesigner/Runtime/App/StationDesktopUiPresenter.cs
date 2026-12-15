@@ -203,6 +203,7 @@ namespace Metro.App {
 
         readonly ConcurrentQueue<string> incomingCommands = new ConcurrentQueue<string>();
         readonly ConcurrentQueue<(bool isError, string text)> incomingLogs = new ConcurrentQueue<(bool isError, string text)>();
+        readonly ConcurrentQueue<string> outgoingInputLines = new ConcurrentQueue<string>();
         readonly ConcurrentQueue<string> outgoingLines = new ConcurrentQueue<string>();
         readonly AutoResetEvent outgoingSignal = new AutoResetEvent(false);
         readonly ConcurrentDictionary<string, (bool ok, string resultJson, string error)> evalResults =
@@ -1227,6 +1228,7 @@ namespace Metro.App {
             RefreshCanvasVisibility();
 
             while (incomingCommands.TryDequeue(out _)) { }
+            while (outgoingInputLines.TryDequeue(out _)) { }
             while (outgoingLines.TryDequeue(out _)) { }
 
             // Ask WebView2 to shut down cleanly first so Chromium flushes localStorage
@@ -1560,7 +1562,7 @@ namespace Metro.App {
             if (string.Equals(ev, "up", StringComparison.Ordinal)) {
                 StationEditProfiling.NoteNativePointerRelease();
             }
-            EnqueueToWorker(new JObject {
+            EnqueueInputToWorker(new JObject {
                 ["kind"] = "mouse",
                 ["ev"] = ev,
                 ["x"] = Math.Round(x, 2),
@@ -1805,7 +1807,7 @@ namespace Metro.App {
             if (kb != null && (kb.ctrlKey.isPressed || kb.altKey.isPressed || kb.leftMetaKey.isPressed || kb.rightMetaKey.isPressed)) {
                 return;
             }
-            EnqueueToWorker(new JObject {
+            EnqueueInputToWorker(new JObject {
                 ["kind"] = "key",
                 ["ev"] = isNonAscii ? "insertText" : "char",
                 ["text"] = text,
@@ -1926,7 +1928,7 @@ namespace Metro.App {
         }
 
         void SendKey(string ev, int vk, string domKey, string domCode, int modifiers, bool repeat = false) {
-            EnqueueToWorker(new JObject {
+            EnqueueInputToWorker(new JObject {
                 ["kind"] = "key",
                 ["ev"] = ev,
                 ["vk"] = vk,
@@ -2038,6 +2040,12 @@ namespace Metro.App {
 
         void OnHostReplyPublished(string json) {
             if (string.IsNullOrEmpty(json)) return;
+            // Raw-prefixed single-line bridge frames avoid main-thread JSON double-escaping
+            // and MetroEditorWebView JsonDocument.Parse overhead on multi-MB commits (plan 43 §1.4).
+            if (json.IndexOf('\n') < 0 && json.IndexOf('\r') < 0) {
+                EnqueueToWorker("B" + json);
+                return;
+            }
             bridgeWrapBuilder.Clear();
             using (var sw = new StringWriter(bridgeWrapBuilder, System.Globalization.CultureInfo.InvariantCulture))
             using (var writer = new JsonTextWriter(sw) { Formatting = Formatting.None }) {
@@ -2134,6 +2142,12 @@ namespace Metro.App {
             }
         }
 
+        void EnqueueInputToWorker(string jsonLine) {
+            if (sessionCts == null || sessionCts.IsCancellationRequested) return;
+            outgoingInputLines.Enqueue(jsonLine);
+            outgoingSignal.Set();
+        }
+
         void EnqueueToWorker(string jsonLine) {
             if (sessionCts == null || sessionCts.IsCancellationRequested) return;
             outgoingLines.Enqueue(jsonLine);
@@ -2152,8 +2166,17 @@ namespace Metro.App {
                 var writerTask = Task.Run(async () => {
                     while (!token.IsCancellationRequested) {
                         outgoingSignal.WaitOne(50);
-                        while (outgoingLines.TryDequeue(out string line)) {
-                            await writer.WriteLineAsync(line);
+                        while (true) {
+                            // Always drain mouse/key input ahead of queued bridge replies so
+                            // user clicks never queue behind camera/state frames (plan 43 §1.4).
+                            while (outgoingInputLines.TryDequeue(out string inputLine)) {
+                                await writer.WriteLineAsync(inputLine);
+                            }
+                            if (outgoingLines.TryDequeue(out string line)) {
+                                await writer.WriteLineAsync(line);
+                            } else if (outgoingInputLines.IsEmpty) {
+                                break;
+                            }
                         }
                     }
                 }, token);

@@ -152,6 +152,7 @@ namespace Metro.App {
         /// <summary>The pointer press that armed the in-flight gesture (plan 29 §2).</summary>
         static int activePointerId = -1;
         static int activePointerButton = -1;
+        static int activePressRevision = -1;
 
         /// <summary>True while any tool owns a press in flight, a carried piece included.</summary>
         public static bool AnyEditGestureActive() =>
@@ -194,14 +195,16 @@ namespace Metro.App {
         static int ActiveGestureButton(in StationPointerEvent pointer) =>
             StationCellTool.HasGesture ? StationCellTool.Gesture.Button : pointer.Button;
 
-        static void RememberPress(in StationPointerEvent pointer) {
+        static void RememberPress(in StationPointerEvent pointer, int revision) {
             activePointerId = pointer.PointerId;
             activePointerButton = pointer.Button;
+            activePressRevision = revision;
         }
 
         static void ForgetPress() {
             activePointerId = -1;
             activePointerButton = -1;
+            activePressRevision = -1;
         }
 
         /// <summary>
@@ -411,11 +414,17 @@ namespace Metro.App {
                 CancelActiveGesture(host, editHost);
                 return CancelledReply(host, type, tool, cancelReason, revisionBefore, picksBefore, reply);
             }
-            // A stale event must not become the pointer a later settings/camera refresh re-aims:
-            // its tool generation or revision names a session this host no longer has (plan 28 §2).
+            // A stale tool event must not become the pointer a later settings/camera refresh
+            // re-aims (plan 28 §2). Revision staleness only cancels an in-flight drag whose
+            // document mutated between press and release (plan 43 §3 Phase 1.1): fresh presses
+            // and hovers target Unity's live rendered viewport on the current stationEpoch, so
+            // rejecting them during the 15-50 ms delta round-trip would drop rapid clicks and
+            // provoke unnecessary full-document resyncs.
             bool staleTool = pointer.ToolGeneration >= 0 && pointer.ToolGeneration != StationToolSelection.Generation;
-            bool staleRevision = pointer.DocumentRevision >= 0 && pointer.DocumentRevision != host.CurrentRevision;
-            if (!staleTool && !staleRevision) StationEditSession.RememberPointer(pointer);
+            bool staleRevision = type == "pointer.up" && (activePressRevision >= 0
+                ? activePressRevision != host.CurrentRevision
+                : (pointer.DocumentRevision >= 0 && pointer.DocumentRevision != host.CurrentRevision));
+            if (!staleTool) StationEditSession.RememberPointer(pointer);
 
             // Compute ONE screen ray per event and share it between section-handle arbitration
             // and scene picking so a handle grab performs zero scene picks.
@@ -643,11 +652,6 @@ namespace Metro.App {
                 reason = "The pointed-at tool is not the committed tool any more.";
                 return false;
             }
-            if (staleRevision) {
-                code = "stale-revision";
-                reason = "The pointer event belongs to a revision the station no longer has.";
-                return false;
-            }
             if (type != "pointer.down" && type != "pointer.rightTap" && type != "pointer.move") {
                 code = "unsupported-command";
                 return false;
@@ -770,7 +774,7 @@ namespace Metro.App {
             // Record the press that owns whatever gesture it armed (plan 29 §2): the release
             // and the moves of that gesture must belong to the same pointer and button.
             if (type == "pointer.down" || type == "pointer.rightTap") {
-                if (AnyEditGestureActive()) RememberPress(pointer);
+                if (AnyEditGestureActive()) RememberPress(pointer, host.CurrentRevision);
                 else ForgetPress();
             } else if (!AnyEditGestureActive()) {
                 ForgetPress();
