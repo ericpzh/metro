@@ -2,7 +2,7 @@
 // PieceBuilder.ts for the shared kit.
 
 import * as THREE from 'three'
-import { PieceBuilder, plate } from '../PieceBuilder.ts'
+import { PieceBuilder, applyWallFace, plate } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { calligraphyBottom, calligraphyPanelSize } from '../../../sim/calligraphy.ts'
 import { normRot, rotateLocal } from '../../../sim/track.ts'
@@ -39,9 +39,11 @@ function buildCalligraphy(ctx: ModuleContext, mod: Extract<Module, { type: 'call
   const panel = calligraphyPanelSize(axis, mod.w, mod.panelH)
   const g = new THREE.Group()
   const widthCells = mod.w > 0 ? mod.w : 1
-  const [dx, dy] = rotateLocal(mod.rot, (widthCells - 1) / 2, 0)
-  g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
-  g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+  if (!applyWallFace(g, mod)) {
+    const [dx, dy] = rotateLocal(mod.rot, (widthCells - 1) / 2, 0)
+    g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
+    g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+  }
 
   const zc = calligraphyBottom(axis) + panel.h / 2
   // The ink is a **material** — a printed plate the caller cut to this panel, or the

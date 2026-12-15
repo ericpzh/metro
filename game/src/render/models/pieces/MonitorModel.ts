@@ -332,10 +332,12 @@ export class MonitorModel extends PieceBuilder {
     const views = g.children.filter(child => child.name.startsWith('monitor-view-'))
     planarArtworkDetail(g, views, width, height, y + (wall ? .107 : -.107), z, wall, mat => ownedMaterial(this.ctx, mat))
     placeLocal(g, mod)
-    const span = mod.w > 0 ? mod.w : (wall ? 3 : 1)
-    const [dx, dy] = rotateLocal(mod.rot, (span - 1) / 2, 0)
-    g.position.x += dx
-    g.position.y += dy
+    if (!mod.cfg.wallFace) {
+      const span = mod.w > 0 ? mod.w : (wall ? 3 : 1)
+      const [dx, dy] = rotateLocal(mod.rot, (span - 1) / 2, 0)
+      g.position.x += dx
+      g.position.y += dy
+    }
     return g
   }
 }

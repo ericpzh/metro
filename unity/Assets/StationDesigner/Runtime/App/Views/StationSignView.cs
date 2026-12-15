@@ -2612,11 +2612,17 @@ namespace Metro.App {
             if (record == null) return Vector3.zero;
             var placement = ModulePlacement.Position(record.Facts, new Vector3(.5f, .5f, 1f));
             // `SignModel.ts`: `boothOffset` only applies to wall signs bound to a booth (`cfg.mount === 'wall' && cfg.boothId`).
-            if (string.Equals(record.Config.Text("mount"), "wall", StringComparison.Ordinal) &&
-                !string.IsNullOrEmpty(record.Config.Text("boothId"))) {
-                var offset = BoothOffset(record);
-                placement.x += offset.x;
-                placement.z += offset.y;
+            if (string.Equals(record.Config.Text("mount"), "wall", StringComparison.Ordinal)) {
+                if (StationBracketFaces.TryWallFace(record.Config, out var wallFace)) {
+                    double angle = wallFace.Turn * Math.PI / 2;
+                    return new Vector3((float)(record.X + wallFace.X - Math.Sin(angle) * 0.5),
+                        placement.y + (float)wallFace.Lift, (float)(record.Y + wallFace.Y + Math.Cos(angle) * 0.5));
+                }
+                if (!string.IsNullOrEmpty(record.Config.Text("boothId"))) {
+                    var offset = BoothOffset(record);
+                    placement.x += offset.x;
+                    placement.z += offset.y;
+                }
             }
             if (record.Config.Text("mount") == "bracket") {
                 if (StationBracketFaces.TryPose(record.Config, out var face)) {
@@ -2632,7 +2638,7 @@ namespace Metro.App {
         }
 
         public static Quaternion Rotation(StationModuleRecord record) =>
-            StationBracketFaces.TryPose(record.Config, out var face)
+            StationBracketFaces.TryPose(record.Config, out var face) || StationBracketFaces.TryWallFace(record.Config, out face)
                 ? Quaternion.Euler(0f, -90f * (float)face.Turn, 0f)
                 : ModulePlacement.Rotation(record.Rotation);
 

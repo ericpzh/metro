@@ -340,20 +340,11 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   and verify both the Web (`npm run test:game` / relevant `game/test/` suites)
   and Unity (`metro-editor.ps1` / `unity/tests/` suites) sides before finishing.
 
-### Side-Mounted Wayfinding Signs
+### Side-Mounted Wayfinding Signs & Shaped-Wall Mounting
 
-- Keep `sign-bracket` placement in Web (`bracketFaces.ts`, `placement.ts`) and
-  Unity (`StationBracketFaces`, `StationWallAim`) in sync. One scene pick selects
-  the block course and exposed face. The mounting point is fixed for that
-  block and face, independent of the pointer's position along it.
-- Each plate sits flush and centres in the span that fully supports it.
-  Plan diagonals turn the sign 45°. Upper and lower wedge ends use the
-  supported span near the thick corner. Keep the same saved face pose in the
-  hover, move and committed views. Validate support and shaped-block
-  clearance against the actual solid geometry.
-- Regenerate `sign-bracket.png` and its index entry with
-  `MENU_BASE_IDS=sign-bracket` when the model or tile framing changes. Verify
-  with Web `booth-sign.test.mjs` and Unity EditMode filter `BracketSign`.
+- Keep `sign-bracket` (`cfg.bracketFace`) and all other wall-mounted objects (`cfg.wallFace` + optional `cfg.pillarId` on thick pillars) in sync across Web (`bracketFaces.ts`, `placement.ts`, `PieceBuilder.ts` `applyWallFace`) and Unity (`StationBracketFaces`, `StationWallAim`, `StationFootprints`, `ModulePlacement`). One scene pick selects the block course and exposed face, or the picked thick pillar.
+- Each plate or fixture sits flush and centres in the span that fully supports it (merging continuous coplanar spans across adjacent shaped/full blocks for multi-cell mounts). Plan diagonals turn 45°; upper and lower wedge ends use the supported span near the thick corner. Narrow `0.5 m` faces (thin wall corners and side/end faces of thin walls) and thick pillars (`size: 'thick'`, `radius = pillarWidth / 2 - 0.012`) are gated by the compact allowlist (`allowsNarrowWallFace` / `AllowsNarrowWallFace`: `sign-bracket`, `light-wall`, `light-spot`, `tunnel-junction-box`). Keep the same saved face pose in hover, move, lighting, and committed views, and validate support and shaped-block clearance against the actual solid geometry.
+- Regenerate `sign-bracket.png` and its index entry with `MENU_BASE_IDS=sign-bracket` when the model or tile framing changes. Verify with Web `booth-sign.test.mjs`, `wall-face-mount.test.mjs`, and Unity EditMode filter `StationWallAimTests`.
 
 ### Platform Screen Doors
 

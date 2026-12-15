@@ -2,7 +2,7 @@
 
 import * as THREE from 'three'
 import { isHighDetail, isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
-import { PieceBuilder, slab, plateOf } from '../PieceBuilder.ts'
+import { PieceBuilder, applyWallFace, slab, plateOf } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { billboardSpec, posterFor } from '../../../sim/billboards.ts'
 import { normRot, rotateLocal } from '../../../sim/track.ts'
@@ -31,9 +31,11 @@ function buildBillboard(ctx: ModuleContext, mod: Extract<Module, { type: 'billbo
   const g = new THREE.Group()
   // Place the group at the run's centre and turn it with the placement rotation,
   // so the poster hangs on the local −y wall for every variant and run length.
-  const [dx, dy] = rotateLocal(mod.rot, (mod.w - 1) / 2, 0)
-  g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
-  g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+  if (!applyWallFace(g, mod)) {
+    const [dx, dy] = rotateLocal(mod.rot, (mod.w - 1) / 2, 0)
+    g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
+    g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+  }
   const { panelW: pw, panelH: ph, panelZ: pz } = spec
   // Housing flat against the wall, with a steel edge frame around it.
   if (!low) slab(g, ctx.mats.darkSteel, 0, -0.42, pz, pw + 0.08, 0.16, ph + 0.2)

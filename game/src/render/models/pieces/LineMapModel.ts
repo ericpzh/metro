@@ -3,7 +3,7 @@
 
 import * as THREE from 'three'
 import { isHighDetail, isLowDetail, tierPanelGeometry, tierRodGeometry } from '../tierGeometry.ts'
-import { PieceBuilder, plate, plateOf, slab } from '../PieceBuilder.ts'
+import { PieceBuilder, applyWallFace, plate, plateOf, slab } from '../PieceBuilder.ts'
 import type { ModuleContext, PrintedFace } from '../PieceBuilder.ts'
 import { lineMapSpec } from '../../../sim/linemaps.ts'
 import { normRot, rotateLocal } from '../../../sim/track.ts'
@@ -406,9 +406,11 @@ function buildLineMap(ctx: ModuleContext, mod: Extract<Module, { type: 'linemap'
 
   // The wall board: centred on its run like a billboard, hung at `panelZ`.
   const run = mod.w > 0 ? mod.w : spec.w
-  const [dx, dy] = rotateLocal(mod.rot, (run - 1) / 2, 0)
-  g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
-  g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+  if (!applyWallFace(g, mod)) {
+    const [dx, dy] = rotateLocal(mod.rot, (run - 1) / 2, 0)
+    g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
+    g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+  }
   const pz = spec.panelZ
   // Housing flat against the wall, with a steel edge frame around it — the same
   // construction a 广告牌 uses, in the map's own format.

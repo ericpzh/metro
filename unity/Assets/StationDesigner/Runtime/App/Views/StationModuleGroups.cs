@@ -553,7 +553,7 @@ namespace Metro.App.Views {
                             LevelMin = band, LevelMax = band, LevelBands = new[] { band },
                         };
                     } else {
-                        go.transform.SetPositionAndRotation(ModulePlacement.Resolve(modRecord, entry, context.NextIndex), ModulePlacement.Rotation(module.Rotation));
+                        go.transform.SetPositionAndRotation(ModulePlacement.Resolve(modRecord, entry, context.NextIndex), ModulePlacement.Rotation(module));
                         built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = go, Key = visual.Key };
                         viewRecord = new StationViewRecord {
                             Role = Role, ModuleId = module.Id, View = go,
@@ -619,7 +619,7 @@ namespace Metro.App.Views {
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
             StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
-            go.transform.SetPositionAndRotation(ModulePlacement.Resolve(context.Index.GetModule(module.Id), entry, context.Index), ModulePlacement.Rotation(module.Rotation));
+            go.transform.SetPositionAndRotation(ModulePlacement.Resolve(context.Index.GetModule(module.Id), entry, context.Index), ModulePlacement.Rotation(module));
             context.World.RegisterModule(Role, module.Id, go, part, null, module.Z, module.Z + 1);
             var built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = go, Key = key };
             state.Modules.Add(built);
@@ -2693,7 +2693,7 @@ namespace Metro.App.Views {
                     go.name = (string.IsNullOrEmpty(item.module.Id) ? "module" : item.module.Id) + " " + item.module.Type;
                     cache.ApplyTactileColour(go, item.module);
                     go.transform.SetPositionAndRotation(ModulePlacement.Resolve(modRec, item.entry, context.NextIndex),
-                        ModulePlacement.Rotation(item.module.Rotation));
+                        ModulePlacement.Rotation(item.module));
                     StationEditTrace.AddInstantiatedPrefab();
                     var built = new BuiltModule { ModuleId = item.module.Id, Type = item.module.Type, View = go, Key = item.key };
                     var cb = EnsureChunkBucket(stagedChunks, ChunkCoord(item.module.X), ChunkCoord(item.module.Y));
@@ -4091,7 +4091,7 @@ namespace Metro.App.Views {
                 var pivot = Pivot(module, entry);
                 double mountZ = module.Config != null ? module.Config.Number("mountZ", module.Z + 1) : (module.Z + 1);
                 pivot.y += (float)(mountZ - (module.Z + 1));
-                root.transform.SetPositionAndRotation(pivot, ModulePlacement.Rotation(module.Rotation));
+                root.transform.SetPositionAndRotation(pivot, ModulePlacement.Rotation(module));
                 List<Material> doorwayMats = null;
                 ApplyDoorwayCityColour(document != null ? document.City : "", root, ref doorwayMats);
                 bool hasBounds = TryDocumentBounds(root.transform, worldRoot, out var bounds);
@@ -4876,8 +4876,12 @@ namespace Metro.App.Views {
         static GameObject TunnelFixtureRoot(ModuleFacts module, Transform parent) {
             var root = new GameObject(module.Id + " tunnel fixture");
             root.transform.SetParent(parent, false);
-            root.transform.SetPositionAndRotation(new Vector3(module.X + .5f, (float)module.ExactZ + 1, module.Y + .5f),
-                ModulePlacement.Rotation(module.Rotation));
+            if (ModulePlacement.TryWallFacePose(module, out var wfPos, out var wfRot)) {
+                root.transform.SetPositionAndRotation(wfPos, wfRot);
+            } else {
+                root.transform.SetPositionAndRotation(new Vector3(module.X + .5f, (float)module.ExactZ + 1, module.Y + .5f),
+                    ModulePlacement.Rotation(module.Rotation));
+            }
             return root;
         }
 
@@ -5797,7 +5801,7 @@ namespace Metro.App.Views {
                 ? ModulePlacement.Resolve(record, entry, index)
                 : ModulePlacement.Position(module, entry) + StationCoordinates.Point(ModulePlacement.RunCentre(module)) +
                   new Vector3(0f, StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module), 0f);
-            rot = ModulePlacement.Rotation(module.Rotation);
+            rot = ModulePlacement.Rotation(module);
             band = StationModuleLevels.Band(grid, module.Z);
             return true;
         }
@@ -6418,7 +6422,7 @@ namespace Metro.App.Views {
                     ? ModulePlacement.Resolve(record, entry, index)
                     : ModulePlacement.Position(module, entry) + StationCoordinates.Point(ModulePlacement.RunCentre(module)) +
                       new Vector3(0f, StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module), 0f),
-                ModulePlacement.Rotation(module.Rotation));
+                ModulePlacement.Rotation(module));
             var grid = StationLevelGrid.FromDocument(document);
             int band = StationModuleLevels.Band(grid, module.Z);
             bool hasBounds = TryDocumentBounds(go.transform, worldRoot, out var bounds);
@@ -6604,9 +6608,13 @@ namespace Metro.App.Views {
             root = new GameObject((string.IsNullOrEmpty(module.Id) ? "glass" : module.Id) + " glass");
             root.transform.SetParent(parent, false);
             float lift = floorStanding ? StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module, record) : 0f;
-            root.transform.SetPositionAndRotation(
-                StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f + lift)),
-                ModulePlacement.Rotation(module.Rotation));
+            if (!floorStanding && ModulePlacement.TryWallFacePose(module, out var glassPos, out var glassRot)) {
+                root.transform.SetPositionAndRotation(glassPos, glassRot);
+            } else {
+                root.transform.SetPositionAndRotation(
+                    StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f + lift)),
+                    ModulePlacement.Rotation(module.Rotation));
+            }
 
             var beams = new GlassParts();
             var caps = new GlassParts();
@@ -6914,8 +6922,12 @@ namespace Metro.App.Views {
             Material lens, out GameObject root, out List<Mesh> meshes) {
             root = new GameObject(module.Id + " light-" + module.Config.Text("variant"));
             root.transform.SetParent(parent, false);
-            root.transform.SetPositionAndRotation(StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ),
-                ModulePlacement.Rotation(module.Rotation));
+            if (ModulePlacement.TryWallFacePose(module, out var lightPos, out var lightRot)) {
+                root.transform.SetPositionAndRotation(lightPos, lightRot);
+            } else {
+                root.transform.SetPositionAndRotation(StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ),
+                    ModulePlacement.Rotation(module.Rotation));
+            }
             meshes = new List<Mesh>();
             var mount = new StructureParts();
             var head = new StructureParts();
@@ -6960,9 +6972,13 @@ namespace Metro.App.Views {
                 out var centreX, out var centreY);
             root = new GameObject((string.IsNullOrEmpty(module.Id) ? "mirror" : module.Id) + " mirror");
             root.transform.SetParent(parent, false);
-            root.transform.SetPositionAndRotation(
-                StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f)),
-                ModulePlacement.Rotation(module.Rotation));
+            if (ModulePlacement.TryWallFacePose(module, out var mirrorPos, out var mirrorRot)) {
+                root.transform.SetPositionAndRotation(mirrorPos, mirrorRot);
+            } else {
+                root.transform.SetPositionAndRotation(
+                    StationCoordinates.Point(new Vector3(module.X + .5f + (float)centreX, module.Y + .5f + (float)centreY, (float)module.ExactZ + 1f)),
+                    ModulePlacement.Rotation(module.Rotation));
+            }
 
             var backing = new GlassParts();
             var frame = new GlassParts();

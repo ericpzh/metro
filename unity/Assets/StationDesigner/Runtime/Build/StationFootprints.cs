@@ -867,6 +867,97 @@ namespace Metro.Build {
 
         public static bool IsWallRecharge(ModuleConfig config) => config.Text("variant") == "recharge-wall";
 
+        /// <summary>
+        /// Wall-mounted fixtures compact enough (&lt;= 0.5 m wide) to mount on narrow 0.5 m faces
+        /// (thin wall corners and the side/end faces of thin walls) as well as thick pillars.
+        /// </summary>
+        public static bool AllowsNarrowWallFace(StationModuleRecord m) {
+            if (m == null) return false;
+            if (m.Type == "light") return IsWallLight(m.Type, m.Config);
+            if (m.Type == "tunnel-fixture") return m.Config.Text("variant") == "junction-box";
+            if (m.Type == "sign") return m.Config.Text("mount") == "bracket";
+            return false;
+        }
+
+        public static bool TryWallFaceSpec(StationModuleRecord m, out StationBracketFaces.WallFaceSpec spec) {
+            spec = default;
+            if (m == null || !IsWallMounted(m)) return false;
+            const double WallPanelDepth = 0.25;
+            double z0 = m.ExactZ + 1;
+            bool narrowAllowed = AllowsNarrowWallFace(m);
+            switch (m.Type) {
+                case "light": {
+                    bool spot = m.Config.Text("variant") == "spot";
+                    spec = new StationBracketFaces.WallFaceSpec(0.16, spot ? 0.44 : 0.28, z0 + 0.24, z0 + 0.76, 0, narrowAllowed);
+                    return true;
+                }
+                case "tunnel-fixture": {
+                    var size = StationTunnelRules.FixtureSize(m.Config.Text("variant"));
+                    spec = new StationBracketFaces.WallFaceSpec(size.W * 0.5, size.D, z0, z0 + size.H, 0, narrowAllowed);
+                    return true;
+                }
+                case "urinal":
+                    spec = new StationBracketFaces.WallFaceSpec(0.30, 0.46, z0 + 0.27, z0 + 1.72, 0, narrowAllowed);
+                    return true;
+                case "tvm":
+                    spec = new StationBracketFaces.WallFaceSpec(0.68 * 0.5, 0.25, z0 + 0.75, z0 + 1.70, 0, narrowAllowed);
+                    return true;
+                case "monitor": {
+                    int w = m.Width > 0 ? m.Width : 3;
+                    spec = new StationBracketFaces.WallFaceSpec(w * 0.5, WallPanelDepth, z0 + 0.5, z0 + 2.5, w, narrowAllowed);
+                    return true;
+                }
+                case "billboard": {
+                    var bspec = BillboardSpec(m);
+                    double pz = z0 + bspec.PanelZ;
+                    double half = bspec.PanelH * 0.5 + (bspec.TotalHeight > 0 ? 0.12 : 0.14);
+                    int w = Math.Max(1, m.Width);
+                    spec = new StationBracketFaces.WallFaceSpec(w * 0.5, WallPanelDepth, pz - half, pz + half, w, narrowAllowed);
+                    return true;
+                }
+                case "glass": {
+                    var gspec = GlassSpec(m);
+                    int w = Math.Max(1, m.Width);
+                    spec = new StationBracketFaces.WallFaceSpec(w * 0.5, WallPanelDepth, z0, z0 + gspec.H, w, narrowAllowed);
+                    return true;
+                }
+                case "mirror": {
+                    int w = Math.Max(1, m.Width);
+                    spec = new StationBracketFaces.WallFaceSpec(w * 0.5, WallPanelDepth, z0, z0 + MirrorHeight(m.Config), w, narrowAllowed);
+                    return true;
+                }
+                case "calligraphy": {
+                    if (m.PanelHeight <= 0) return false;
+                    double bottom = CalligraphyBottom(m.Config.Text("axis"));
+                    int w = Math.Max(1, m.Width);
+                    spec = new StationBracketFaces.WallFaceSpec(w * 0.5, WallPanelDepth, z0 + bottom, z0 + bottom + m.PanelHeight, w, narrowAllowed);
+                    return true;
+                }
+                case "linemap": {
+                    const double panelH = 1.8, pad = 0.05;
+                    int w = Math.Max(1, m.Width);
+                    spec = new StationBracketFaces.WallFaceSpec(w * 0.5, WallPanelDepth, z0 + 1.06 - pad, z0 + 1.06 + panelH + pad, w, narrowAllowed);
+                    return true;
+                }
+                case "sign": {
+                    if (m.Config.Text("mount") == "bracket") return false;
+                    const double half = 0.2, standOff = 0.003, panelZ = 1.65;
+                    double width = SignBoardWidth(m.Config);
+                    spec = new StationBracketFaces.WallFaceSpec(width * 0.5, standOff, z0 + panelZ - half, z0 + panelZ + half, 0, narrowAllowed);
+                    return true;
+                }
+                case "exit": {
+                    if (m.Config.Text("style") != "doorway") return false;
+                    var baySpan = ExitSpan(m);
+                    double panelBottom = m.Config.Has("mountZ") ? m.Config.Number("mountZ", z0) : z0;
+                    spec = new StationBracketFaces.WallFaceSpec(baySpan.Half, WallPanelDepth, panelBottom + 0.04, panelBottom + 0.96, (int)Math.Round(baySpan.Half * 2), narrowAllowed);
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        }
+
         public static string TicketMachinePaletteId(ModuleConfig config) => config.Text("variant") switch {
             "recharge" => "tvm-recharge",
             "recharge-wall" => "tvm-recharge-wall",
@@ -1177,6 +1268,12 @@ namespace Metro.Build {
                 // `rampEnvelope`: the corridor a straight run reserves. A turning stair or a
                 // diagonal run reports the unported table instead of a stand-in box.
                 return StationRampRules.TryEnvelope(m, out box, out unsupported);
+            }
+            if (IsWallMounted(m) && !(m.Type == "sign" && m.Config.Text("mount") == "bracket") &&
+                StationBracketFaces.TryWallFace(m.Config, out var wallFace) &&
+                TryWallFaceSpec(m, out var wallSpec)) {
+                box = StationBracketFaces.WallFaceEnvelope(m.X, m.Y, wallFace, wallSpec.HalfW, wallSpec.Depth, wallSpec.Z0, wallSpec.Z1);
+                return true;
             }
             if (m.CeilingAnchored && m.Type != "hanger" && IsCeilingHung(m) && m.Type != "light" && m.Type != "vent") {
                 box = new StationBox(m.X, m.Y, z0 - 3, m.X + 1, m.Y + 1, z0);

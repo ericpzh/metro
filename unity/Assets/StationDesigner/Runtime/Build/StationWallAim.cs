@@ -49,20 +49,23 @@ namespace Metro.Build {
         }
 
         public static void SnapFixture(StationIndex index, StationEditDraft draft, StationPlacementRequest request) {
+            draft.Config.Remove("wallFace");
+            draft.JsonKeys.Remove("wallFace");
             if (draft.Type == "calligraphy") {
                 draft.Config.Remove("pillarId");
-                if (draft.Text("axis") != "v" || !request.ModulePoint.HasValue ||
-                    !index.TryGetModule(request.TargetModuleId, out var pillar) || pillar.Type != "pillar" ||
-                    pillar.Config.Text("size") != "thick") return;
-                var point = request.ModulePoint.Value;
-                double dx = point.X - pillar.X - 0.5, dy = point.Y - pillar.Y - 0.5;
-                draft.Rotation = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2);
-                draft.X = pillar.X;
-                draft.Y = pillar.Y;
-                draft.Z = (int)Math.Floor(point.Z) - 1;
-                draft.ExactZ = null;
-                draft.Set("pillarId", pillar.Id);
-                return;
+                if (draft.Text("axis") == "v" && request.ModulePoint.HasValue &&
+                    index.TryGetModule(request.TargetModuleId, out var pillar) && pillar.Type == "pillar" &&
+                    pillar.Config.Text("size") == "thick") {
+                    var point = request.ModulePoint.Value;
+                    double dx = point.X - pillar.X - 0.5, dy = point.Y - pillar.Y - 0.5;
+                    draft.Rotation = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2);
+                    draft.X = pillar.X;
+                    draft.Y = pillar.Y;
+                    draft.Z = (int)Math.Floor(point.Z) - 1;
+                    draft.ExactZ = null;
+                    draft.Set("pillarId", pillar.Id);
+                    return;
+                }
             }
             if (draft.Type == "sign" && draft.Text("mount") == "bracket") {
                 draft.Config.Remove("pillarId");
@@ -101,30 +104,76 @@ namespace Metro.Build {
                     ",\"y\":" + (pillarOffsetY - sy * (0.5 + radius)).ToString("R", format) + "}");
                 return;
             }
-            if (draft.Type != "sign" || draft.Text("mount") != "wall") return;
-            draft.Config.Remove("boothId");
-            draft.Config.Remove("boothOffset");
-            draft.JsonKeys.Remove("boothOffset");
-            if (!request.ModulePoint.HasValue || !index.TryGetModule(request.TargetModuleId, out var booth)) return;
-            if (booth.Type == "sign" && !index.TryGetModule(booth.Config.Text("boothId"), out booth)) return;
-            if (booth.Type != "booth") return;
-            var hit = request.ModulePoint.Value;
-            double[] distance = { Math.Abs(hit.Y - booth.Y), Math.Abs(hit.Y - booth.Y - booth.Height),
-                Math.Abs(hit.X - booth.X), Math.Abs(hit.X - booth.X - booth.Width) };
-            int side = 0;
-            for (int i = 1; i < distance.Length; i++) if (distance[i] < distance[side]) side = i;
-            double cx = booth.X + booth.Width * 0.5, cy = booth.Y + booth.Height * 0.5;
-            draft.X = side == 2 ? booth.X - 1 : side == 3 ? booth.X + booth.Width : (int)Math.Floor(cx - 0.5);
-            draft.Y = side == 0 ? booth.Y - 1 : side == 1 ? booth.Y + booth.Height : (int)Math.Floor(cy - 0.5);
-            draft.Rotation = side == 0 ? 2 : side == 1 ? 0 : side == 2 ? 1 : 3;
-            draft.Z = booth.Z;
-            draft.ExactZ = null;
-            draft.Set("boothId", booth.Id);
-            var invariant = System.Globalization.CultureInfo.InvariantCulture;
-            double ox = side < 2 ? cx - draft.X - 0.5 : 0;
-            double oy = side >= 2 ? cy - draft.Y - 0.5 : 0;
-            draft.SetJson("boothOffset", "{\"x\":" + ox.ToString("R", invariant) +
-                ",\"y\":" + oy.ToString("R", invariant) + "}");
+            if (draft.Type == "sign" && draft.Text("mount") == "wall") {
+                draft.Config.Remove("boothId");
+                draft.Config.Remove("boothOffset");
+                draft.JsonKeys.Remove("boothOffset");
+                if (request.ModulePoint.HasValue && index.TryGetModule(request.TargetModuleId, out var booth)) {
+                    if (booth.Type == "sign" && !index.TryGetModule(booth.Config.Text("boothId"), out booth)) booth = null;
+                    if (booth != null && booth.Type == "booth") {
+                        var hit = request.ModulePoint.Value;
+                        double[] distance = { Math.Abs(hit.Y - booth.Y), Math.Abs(hit.Y - booth.Y - booth.Height),
+                            Math.Abs(hit.X - booth.X), Math.Abs(hit.X - booth.X - booth.Width) };
+                        int side = 0;
+                        for (int i = 1; i < distance.Length; i++) if (distance[i] < distance[side]) side = i;
+                        double cx = booth.X + booth.Width * 0.5, cy = booth.Y + booth.Height * 0.5;
+                        draft.X = side == 2 ? booth.X - 1 : side == 3 ? booth.X + booth.Width : (int)Math.Floor(cx - 0.5);
+                        draft.Y = side == 0 ? booth.Y - 1 : side == 1 ? booth.Y + booth.Height : (int)Math.Floor(cy - 0.5);
+                        draft.Rotation = side == 0 ? 2 : side == 1 ? 0 : side == 2 ? 1 : 3;
+                        draft.Z = booth.Z;
+                        draft.ExactZ = null;
+                        draft.Set("boothId", booth.Id);
+                        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+                        double ox = side < 2 ? cx - draft.X - 0.5 : 0;
+                        double oy = side >= 2 ? cy - draft.Y - 0.5 : 0;
+                        draft.SetJson("boothOffset", "{\"x\":" + ox.ToString("R", invariant) +
+                            ",\"y\":" + oy.ToString("R", invariant) + "}");
+                        return;
+                    }
+                }
+            }
+            if (draft.Type != "calligraphy" && !(draft.Type == "sign" && draft.Text("mount") == "bracket"))
+                draft.Config.Remove("pillarId");
+            var wallRecord = StationModulePlacement.ToRecord(draft);
+            if (!StationFootprints.IsWallMounted(wallRecord)) return;
+            if (request.ModulePoint.HasValue) {
+                if (StationFootprints.AllowsNarrowWallFace(wallRecord) &&
+                    index.TryGetModule(request.TargetModuleId, out var hostPillar) &&
+                    hostPillar.Type == "pillar" && hostPillar.Config.Text("size") == "thick") {
+                    var point = request.ModulePoint.Value;
+                    StationFootprints.PillarOffset(hostPillar, out double ox, out double oy);
+                    double dx = point.X - (hostPillar.X + 0.5 + ox);
+                    double dy = point.Y - (hostPillar.Y + 0.5 + oy);
+                    int rot = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2);
+                    StationFootprints.WallSide(rot, out int sx, out int sy);
+                    double radius = StationFootprints.PillarWidth(hostPillar) * 0.5 - 0.012;
+                    int course = (int)Math.Floor(point.Z);
+                    double z = course - 1;
+                    if (draft.Type == "tunnel-fixture" && StationFootprints.TryClearance(wallRecord, out var fbox, out _)) {
+                        double fh = fbox.Z1 - fbox.Z0;
+                        double inset = fh < 1 ? (1 - fh) / 2 : 0;
+                        z = wallRecord.ExactZ + course + inset - fbox.Z0;
+                    }
+                    draft.X = hostPillar.X;
+                    draft.Y = hostPillar.Y;
+                    draft.ExactZ = z;
+                    draft.Z = (int)Math.Truncate(z);
+                    draft.Rotation = rot;
+                    draft.Set("pillarId", hostPillar.Id);
+                    var pFace = new StationBracketFaces.Pose(0.5 + ox - sx * radius, 0.5 + oy - sy * radius, rot, 0);
+                    draft.SetJson("wallFace", pFace.Json());
+                }
+                return;
+            }
+            var wallHit = request.Hit;
+            var backingCell = index.GetCell(wallHit.X, wallHit.Y, wallHit.Z);
+            if (backingCell?.IsSolid != true || StationCellRules.ShapeOf(backingCell.Tags).IsFull) return;
+            if (!StationFootprints.TryWallFaceSpec(wallRecord, out var wallSpec)) return;
+            if (!StationBracketFaces.SnapWallFace(index, backingCell, wallHit, wallSpec, out var wallFace)) return;
+            draft.X = wallHit.X;
+            draft.Y = wallHit.Y;
+            draft.Rotation = StationFootprints.NormRot((int)Math.Round(wallFace.Turn));
+            draft.SetJson("wallFace", wallFace.Json());
         }
 
         public static bool SupportsFixture(StationModuleRecord support, StationModuleRecord fixture) {
@@ -140,6 +189,15 @@ namespace Metro.Build {
                 return StationFootprints.TryClearance(support, out var pillarBox, out _) &&
                     StationFootprints.TryClearance(fixture, out var signBox, out _) &&
                     signBox.Z0 >= pillarBox.Z0 && signBox.Z1 <= pillarBox.Z1;
+            }
+            if (support.Type == "pillar" && support.Config.Text("size") == "thick" &&
+                StationFootprints.AllowsNarrowWallFace(fixture) &&
+                !(fixture.Type == "sign" && fixture.Config.Text("mount") == "bracket") &&
+                fixture.Config.Text("pillarId") == support.Id && fixture.X == support.X && fixture.Y == support.Y &&
+                StationBracketFaces.TryWallFace(fixture.Config, out _)) {
+                return StationFootprints.TryClearance(support, out var pillarBox, out _) &&
+                    StationFootprints.TryClearance(fixture, out var fixBox, out _) &&
+                    fixBox.Z0 >= pillarBox.Z0 - 1e-8 && fixBox.Z1 <= pillarBox.Z1 + 1e-8;
             }
             if (support.Type != "booth" || fixture.Type != "sign" ||
                 fixture.Config.Text("mount") != "wall" || fixture.Config.Text("boothId") != support.Id) return false;

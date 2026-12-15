@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import { isHighDetail, isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
-import { PieceBuilder } from '../PieceBuilder.ts'
+import { PieceBuilder, applyWallFace } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { GLASS_FRAME, glassModuleSpec, glassStandsOnFloor } from '../../../sim/glassPanels.ts'
 import { doorPanelHeight } from '../../../sim/doors.ts'
@@ -188,11 +188,15 @@ function buildGlass(ctx: ModuleContext, mod: Extract<Module, { type: 'glass' }>)
   const g = new THREE.Group()
   const run = mod.w > 0 ? mod.w : spec.w
   const edgeIn = GLASS_FRAME.depth / 2 - 0.5
-  const [dx, dy] = floorStanding
-    ? rotateLocal(mod.rot, (run - 1) / 2, edgeIn)
-    : rotateLocal(mod.rot, (run - 1) / 2, 0)
-  g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
-  g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+  if (!floorStanding && applyWallFace(g, mod)) {
+    // Positioned flush against the shaped wall face.
+  } else {
+    const [dx, dy] = floorStanding
+      ? rotateLocal(mod.rot, (run - 1) / 2, edgeIn)
+      : rotateLocal(mod.rot, (run - 1) / 2, 0)
+    g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
+    g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+  }
 
   const w = run
   // When a floor-standing curtain sits on a raised sidewalk/lawn (`lift = 0.10 m`),

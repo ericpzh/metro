@@ -234,16 +234,24 @@ export interface ModelMaterials extends ReturnType<typeof createBenchFinishes> {
   shelfGoodsLeather: THREE.MeshStandardMaterial
   shelfGoodsMatte: THREE.MeshStandardMaterial
   retailPrint: THREE.MeshStandardMaterial
+  retailColdPrint: THREE.MeshStandardMaterial
+  retailWarmPrint: THREE.MeshStandardMaterial
+  retailColdBack: THREE.MeshStandardMaterial
+  retailWarmBack: THREE.MeshStandardMaterial
+  retailColdGoods: THREE.MeshStandardMaterial
+  retailWarmGoods: THREE.MeshStandardMaterial
   retailColdLight: THREE.MeshStandardMaterial
   retailWarmLight: THREE.MeshStandardMaterial
+  /** Backlit white analog station clock dial face. */
+  clockDial: THREE.MeshStandardMaterial
   /**
    * The 垃圾桶's two white sorting stickers and smaller waste-example strips.
    * The transparent space between stickers leaves the cabinet's steel exposed.
    */
-  binLabels: THREE.MeshBasicMaterial
+  binLabels: THREE.MeshStandardMaterial
   /** The 灭火器箱 doors' white lettering (灭火器箱 / FIRE EXTINGUISHER BOX / 火119警). */
-  fireLabels: THREE.MeshBasicMaterial
-  fireStationLabels: THREE.MeshBasicMaterial
+  fireLabels: THREE.MeshStandardMaterial
+  fireStationLabels: THREE.MeshStandardMaterial
   ledGreen: THREE.MeshBasicMaterial
   ledRed: THREE.MeshBasicMaterial
   glow: THREE.MeshBasicMaterial
@@ -774,6 +782,7 @@ export function createModelMaterials(): ModelMaterials {
         }),
   )
   const rampReflection = rampReflectionTexture()
+  const retailAtlasMap = canvasTexture(...retailAtlasSize, drawRetailAtlas)
   const materials: ModelMaterials = {
     ...createBenchFinishes(),
     outdoorSurface: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }),
@@ -929,20 +938,42 @@ export function createModelMaterials(): ModelMaterials {
       roughness: .93, metalness: 0, vertexColors: true,
     }),
     retailPrint: new THREE.MeshStandardMaterial({
-      map: canvasTexture(...retailAtlasSize, drawRetailAtlas), roughness: .55,
+      map: retailAtlasMap, roughness: .55,
     }),
-    retailColdLight: new THREE.MeshStandardMaterial({ color: 0xf0fbff, emissive: 0xb7e7ff, emissiveIntensity: .65 }),
-    retailWarmLight: new THREE.MeshStandardMaterial({ color: 0xffebc3, emissive: 0xffbd64, emissiveIntensity: .65 }),
+    retailColdPrint: new THREE.MeshStandardMaterial({
+      map: retailAtlasMap, emissiveMap: retailAtlasMap, emissive: 0xcce8ff, emissiveIntensity: .58, roughness: .55,
+    }),
+    retailWarmPrint: new THREE.MeshStandardMaterial({
+      map: retailAtlasMap, emissiveMap: retailAtlasMap, emissive: 0xffe0b2, emissiveIntensity: .52, roughness: .55,
+    }),
+    retailColdBack: new THREE.MeshStandardMaterial({
+      color: C.white, emissive: 0x9ec4d8, emissiveIntensity: .52, roughness: .45, metalness: .02,
+    }),
+    retailWarmBack: new THREE.MeshStandardMaterial({
+      color: C.white, emissive: 0xd8b482, emissiveIntensity: .46, roughness: .45, metalness: .02,
+    }),
+    retailColdGoods: new THREE.MeshStandardMaterial({
+      color: 0xffffff, emissive: 0x627c8c, emissiveIntensity: .42, roughness: .65, metalness: .05,
+    }),
+    retailWarmGoods: new THREE.MeshStandardMaterial({
+      color: 0xffffff, emissive: 0x7a6246, emissiveIntensity: .38, roughness: .65, metalness: .05,
+    }),
+    retailColdLight: new THREE.MeshStandardMaterial({ color: 0xf0fbff, emissive: 0xdff5ff, emissiveIntensity: 1.35 }),
+    retailWarmLight: new THREE.MeshStandardMaterial({ color: 0xffebc3, emissive: 0xffd28a, emissiveIntensity: 1.35 }),
+    clockDial: new THREE.MeshStandardMaterial({ color: C.white, emissive: 0xf4f4ec, emissiveIntensity: .62, roughness: .5, metalness: .02 }),
     // Satin stainless shared by every bin and steel door, released with the model material kit.
     binSteel: createCommonStainless('satinSheet', { name: 'binSteel', color: 0xcecec6 }),
     // Clear decal backgrounds preserve the cabinet shading between the stickers.
-    binLabels: new THREE.MeshBasicMaterial({ map: canvasTexture(1024, 768, (g) => g.drawImage(binLabelCanvas(), 0, 0)), transparent: true }),
-    fireLabels: new THREE.MeshBasicMaterial({ map: canvasTexture(512, 576, (g) => g.drawImage(fireLabelCanvas(), 0, 0)), transparent: true, side: THREE.DoubleSide }),
-    fireStationLabels: new THREE.MeshBasicMaterial({
+    // Lit standard materials so non-illuminated printed stickers never emit light in the dark.
+    binLabels: new THREE.MeshStandardMaterial({ map: canvasTexture(1024, 768, (g) => g.drawImage(binLabelCanvas(), 0, 0)), transparent: true, depthWrite: false, roughness: 0.55, metalness: 0.02 }),
+    fireLabels: new THREE.MeshStandardMaterial({ map: canvasTexture(512, 576, (g) => g.drawImage(fireLabelCanvas(), 0, 0)), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.02 }),
+    fireStationLabels: new THREE.MeshStandardMaterial({
       map: canvasTexture(768, 960, (g) => drawFireStationGlassLabel(g, 768, 960)),
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      roughness: 0.55,
+      metalness: 0.02,
     }),
     ledGreen: new THREE.MeshBasicMaterial({ color: 0x48e08a }),
     ledRed: new THREE.MeshBasicMaterial({ color: 0xff5d47 }),
@@ -1330,8 +1361,23 @@ export function modelCeilingLocal(ctx: ModuleContext, mod: Module, fallback?: nu
   return hangCeilingLocal(mod, ctx.data.cells, ctx.data.modules, dynamicFallback)
 }
 
+/** Place a wall-mounted group flush onto a saved shaped-wall face (`cfg.wallFace`). */
+export function applyWallFace(group: THREE.Group, mod: Module, localCenterX = 0): boolean {
+  const face = (mod.cfg as { wallFace?: { x: number; y: number; turn: number; lift: number } } | undefined)?.wallFace
+  if (!face) return false
+  const angle = (face.turn * Math.PI) / 2
+  group.rotation.z = angle
+  group.position.set(
+    mod.x + face.x - Math.cos(angle) * localCenterX - Math.sin(angle) * 0.5,
+    mod.y + face.y - Math.sin(angle) * localCenterX + Math.cos(angle) * 0.5,
+    mod.z + 1 + face.lift,
+  )
+  return true
+}
+
 /** Position a locally-built group at its cell and apply the 90° rotation. */
 export function placeLocal(group: THREE.Group, mod: Module): THREE.Group {
+  if (applyWallFace(group, mod)) return group
   group.position.set(mod.x + 0.5, mod.y + 0.5, mod.z + 1)
   if (mod.rot) group.rotation.z = (mod.rot * Math.PI) / 2
   return group

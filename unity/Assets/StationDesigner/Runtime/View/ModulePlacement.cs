@@ -23,10 +23,26 @@ namespace Metro.View {
 
         public static Quaternion Rotation(int rotation) => StationCoordinates.ModuleRotation(rotation);
 
-        public static Quaternion Rotation(ModuleFacts module) =>
-            Rotation(module.Type == "light" && !StationFootprints.IsWallLight(module.Type, module.Config)
+        public static Quaternion Rotation(ModuleFacts module) {
+            if (module != null && StationBracketFaces.TryWallFace(module.Config, out var face))
+                return Quaternion.Euler(0f, -90f * (float)face.Turn, 0f);
+            return Rotation(module.Type == "light" && !StationFootprints.IsWallLight(module.Type, module.Config)
                 ? (module.Config.Text("variant") == "rectangular" ? StationFootprints.NormRot(module.Rotation) % 2 : 0)
                 : module.Rotation);
+        }
+
+        public static bool TryWallFacePose(ModuleFacts module, out Vector3 position, out Quaternion rotation, float localCenterX = 0f) {
+            position = Vector3.zero;
+            rotation = Quaternion.identity;
+            if (module == null || !StationBracketFaces.TryWallFace(module.Config, out var face)) return false;
+            double angle = face.Turn * Math.PI / 2;
+            rotation = Quaternion.Euler(0f, -90f * (float)face.Turn, 0f);
+            position = new Vector3(
+                (float)(module.X + face.X - Math.Cos(angle) * localCenterX - Math.Sin(angle) * 0.5),
+                (float)(module.ExactZ + 1 + face.Lift),
+                (float)(module.Y + face.Y - Math.Sin(angle) * localCenterX + Math.Cos(angle) * 0.5));
+            return true;
+        }
 
         public static float Yaw(int rotation) => StationCoordinates.Yaw(rotation);
 
@@ -35,6 +51,18 @@ namespace Metro.View {
         /// around the canonical cell centre, then convert document axes exactly once.
         /// </summary>
         public static Vector3 Position(ModuleFacts module, Vector3 offset) {
+            if (module != null && StationBracketFaces.TryWallFace(module.Config, out var face)) {
+                double angle = face.Turn * Math.PI / 2;
+                int bays = module.Type == "exit" && module.Config.Text("style") == "doorway"
+                    ? Math.Clamp((int)Math.Round(module.Config.Number("bays", 2)), 1, 4) : 1;
+                float localCenterX = module.Type == "exit" && module.Config.Text("style") == "doorway" && bays % 2 == 0 ? 0.5f : 0f;
+                var rot = Quaternion.Euler(0f, -90f * (float)face.Turn, 0f);
+                var faceLocal = rot * new Vector3(offset.x - .5f, 0, offset.y - .5f);
+                return new Vector3(
+                    (float)(module.X + face.X - Math.Cos(angle) * localCenterX - Math.Sin(angle) * 0.5) + faceLocal.x,
+                    (float)module.ExactZ + offset.z + (float)face.Lift,
+                    (float)(module.Y + face.Y - Math.Sin(angle) * localCenterX + Math.Cos(angle) * 0.5) + faceLocal.z);
+            }
             var local = Rotation(module) * new Vector3(offset.x - .5f, 0, offset.y - .5f);
             if (module.Type == "bench" && module.Config.TryNumbers("seatOffset", out var seat) && seat.Length == 2)
                 local = new Vector3((float)seat[0], 0f, (float)seat[1]);
@@ -74,7 +102,8 @@ namespace Metro.View {
         /// </summary>
         public static Vector3 RunCentre(ModuleFacts module) {
             // These models already place their geometry relative to the first cell.
-            if (module == null || module.Type == "court" || module.Type == "shelf" || module.Type == "extinguisher" ||
+            if (module == null || StationBracketFaces.TryWallFace(module.Config, out _) ||
+                module.Type == "court" || module.Type == "shelf" || module.Type == "extinguisher" ||
                 module.Type == "checkout" || module.Type == "busstop") return Vector3.zero;
             float halfWidth = Mathf.Max(0, module.Width - 1) * 0.5f;
             float halfDepth = Mathf.Max(0, module.Depth - 1) * 0.5f;

@@ -4,8 +4,8 @@
 
 import { glassModuleSpec } from '../../sim/glassPanels.ts'
 import { firstAuthoredCell } from '../../sim/solidCellIndex.ts'
-import { aimBracketSign, calligraphyOnPillar, isCeilingHung, isFloorCurtain, isWallMounted, moveCandidate, moveDropReason, placementColliders, snapCurtainToStack } from '../../sim/placement.ts'
-import type { Vec3i } from '../../sim/types.ts'
+import { aimBracketSign, aimWallMountedFace, calligraphyOnPillar, isCeilingHung, isFloorCurtain, isWallMounted, moveCandidate, moveDropReason, placementColliders, snapCurtainToStack, wallDecorAnchorZ, wallFaceOf } from '../../sim/placement.ts'
+import type { Module, Vec3i } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
@@ -177,10 +177,21 @@ export class MoveController extends ToolController {
     }
     const host = h ? st.station.modules.find(m => m.id === h.moduleId) : undefined
     const bracket = current.type === 'sign' && current.cfg.mount === 'bracket' ? current : null
+    const wallBacking = h ? firstAuthoredCell(st.station.cells, ...h.cell) : undefined
     const pillarCandidate = h && bracket
-      ? aimBracketSign(bracket, h.cell, h.place, h.point, host,
-        firstAuthoredCell(st.station.cells, ...h.cell))
+      ? aimBracketSign(bracket, h.cell, h.place, h.point, host, wallBacking)
       : h ? calligraphyOnPillar(current, host, h.point) : null
+    const wallFaceCandidate = (() => {
+      if (!h || bracket || pillarCandidate || !isWallMounted(current)) return null
+      let aligned: Module = current.type === 'exit' && current.cfg.style === 'doorway'
+        ? { ...current, x: at.x, y: at.y, z: at.z, rot, cfg: { ...current.cfg, mountZ: h.cell[2] } }
+        : { ...current, x: at.x, y: at.y, z: at.z, rot }
+      if (!(current.type === 'exit' && current.cfg.style === 'doorway') && h.point?.[2] !== undefined && (h.cell[0] !== h.place[0] || h.cell[1] !== h.place[1])
+        && current.type !== 'urinal' && current.type !== 'tvm' && !(current.type === 'sign' && current.cfg.boothId)) {
+        aligned = { ...aligned, z: wallDecorAnchorZ(aligned, h.cell[2]) }
+      }
+      return aimWallMountedFace(st.station.cells, aligned, h.cell, h.place, h.point, wallBacking, host)
+    })()
     const stackHost = h && isFloorCurtain(current)
       ? st.station.modules.find(m => m.id === h.moduleId && m.id !== current.id && isFloorCurtain(m)
         && m.z + glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight).h === at.z)
@@ -192,6 +203,8 @@ export class MoveController extends ToolController {
       ? { module: d.candidate ?? bracket, reason: 'wall' }
       : pillarCandidate
       ? { module: pillarCandidate, reason: moveDropReason(st.station.cells, st.station.modules, pillarCandidate) }
+      : wallFaceCandidate
+      ? { module: wallFaceCandidate, reason: moveDropReason(st.station.cells, st.station.modules, wallFaceCandidate) }
       : stackCandidate
       ? { module: stackCandidate, reason: moveDropReason(st.station.cells, st.station.modules, stackCandidate) }
       : h || !d.candidate
@@ -205,7 +218,7 @@ export class MoveController extends ToolController {
     scene.setCursor(isWallMounted(candidate) || isCeilingHung(candidate) ? null : [at.x, at.y, at.z], reason === '')
     scene.setModulePreview({ ...candidate, id: MOVE_GHOST_ID }, reason !== '')
     scene.setCollisionHighlight(reason === '' ? null : placementColliders(st.station.modules, candidate, st.station.cells).map((m) => m.id))
-    const reportedAt = (candidate.type === 'calligraphy' || bracket) ? { x: candidate.x, y: candidate.y, z: candidate.z } : at
+    const reportedAt = (candidate.type === 'calligraphy' || bracket || wallFaceOf(candidate)) ? { x: candidate.x, y: candidate.y, z: candidate.z } : at
     st.aimMove(reportedAt, candidate, reason)
   }
 }

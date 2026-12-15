@@ -3,7 +3,11 @@ import { roadSurfaceReason } from './roadPlacement.ts'
 import { MAX_DRAG_CELLS, ROAD_LANE_WIDTH, STOREY_HEIGHT } from './constants.ts'
 import { trafficLightSpec } from './trafficLights.ts'
 import { msg } from './i18n.ts'
-import { bracketFaceSupported, bracketIntersectsCell, bracketPlan, snapBracketFace } from './bracketFaces.ts'
+import {
+  bracketFaceSupported, bracketIntersectsCell, bracketPlan, snapBracketFace,
+  snapWallFace, wallFaceEnvelope, wallFacePlan, wallFaceSupported,
+  type BracketFace, type WallFaceSpec,
+} from './bracketFaces.ts'
 import { firstAuthoredCell, hasAuthoredSolid, solidCellsInBounds } from './solidCellIndex.ts'
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
@@ -476,6 +480,13 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
     }
     if (m.ceilingAnchored) {
       return { x0: m.x, y0: m.y, x1: m.x + 1, y1: m.y + 1, z0: z0 - 3, z1: z0 }
+    }
+  }
+  if (isWallMounted(m) && !(m.type === 'sign' && m.cfg.mount === 'bracket')) {
+    const face = wallFaceOf(m)
+    if (face) {
+      const spec = wallFaceSpec(m)
+      if (spec) return wallFaceEnvelope(m.x, m.y, face, spec.halfW, spec.depth, spec.z0, spec.z1)
     }
   }
   switch (m.type) {
@@ -1729,12 +1740,175 @@ function pillarSupportsBracket(pillar: Module, sign: Module): boolean {
  * function of the panel's own `rot`, like everything else about the mount, so
  * `autofaceWallMount` can simply turn the piece to a side that really backs it.
  */
+export function wallFaceOf(m: Module): BracketFace | undefined {
+  const cfg = m.cfg as { wallFace?: BracketFace; bracketFace?: BracketFace; mount?: string } | undefined
+  if (!cfg) return undefined
+  if (m.type === 'sign' && cfg.mount === 'bracket') return cfg.bracketFace ?? cfg.wallFace
+  return cfg.wallFace
+}
+
+/**
+ * Wall-mounted fixtures compact enough (≤ 0.5 m wide) to mount on narrow 0.5 m faces
+ * (thin wall corners and the side/end faces of thin walls) as well as thick pillars.
+ */
+export function allowsNarrowWallFace(m: Module): boolean {
+  if (m.type === 'light') return isWallLight(m.cfg)
+  if (m.type === 'tunnel-fixture') return m.cfg.variant === 'junction-box'
+  if (m.type === 'sign') return m.cfg.mount === 'bracket'
+  return false
+}
+
+export function stripWallFace<T extends Module>(m: T): T {
+  const cfg = m.cfg as Record<string, unknown> | undefined
+  if (!cfg) return m
+  const dropPillar = m.type !== 'calligraphy' && !(m.type === 'sign' && cfg.mount === 'bracket') && 'pillarId' in cfg && cfg.pillarId !== undefined
+  const dropFace = 'wallFace' in cfg && cfg.wallFace !== undefined
+  if (!dropFace && !dropPillar) return m
+  const next = { ...cfg }
+  if (dropFace) delete next.wallFace
+  if (dropPillar) delete next.pillarId
+  return { ...m, cfg: next } as T
+}
+
+export function wallFaceSpec(m: Module): WallFaceSpec | null {
+  if (!isWallMounted(m)) return null
+  const z0 = m.z + 1
+  const narrowAllowed = allowsNarrowWallFace(m)
+  switch (m.type) {
+    case 'light': {
+      const spot = m.cfg.variant === 'spot'
+      return { halfW: 0.16, depth: spot ? 0.44 : 0.28, z0: z0 + 0.24, z1: z0 + 0.76, narrowAllowed }
+    }
+    case 'tunnel-fixture': {
+      const [w, d, h] = TUNNEL_FIXTURE_SIZE[m.cfg.variant] ?? TUNNEL_FIXTURE_SIZE['junction-box']
+      return { halfW: w / 2, depth: d, z0, z1: z0 + h, narrowAllowed }
+    }
+    case 'urinal':
+      return { halfW: 0.3, depth: 0.46, z0: z0 + 0.27, z1: z0 + 1.72, narrowAllowed }
+    case 'tvm':
+      return { halfW: WALL_RECHARGE.width / 2, depth: WALL_RECHARGE.depth, z0: z0 + WALL_RECHARGE.bottom, z1: z0 + WALL_RECHARGE.top, narrowAllowed }
+    case 'monitor': {
+      const w = m.w > 0 ? m.w : 3
+      return { halfW: w / 2, depth: PANEL_DEPTH, z0: z0 + 0.5, z1: z0 + 2.5, widthCells: w, narrowAllowed }
+    }
+    case 'billboard': {
+      const spec = billboardSpec(m.cfg?.variant)
+      const pz = z0 + spec.panelZ
+      const half = spec.panelH / 2 + (spec.totalHeight ? 0.12 : FRAME_PAD)
+      return { halfW: m.w / 2, depth: PANEL_DEPTH, z0: pz - half, z1: pz + half, widthCells: m.w, narrowAllowed }
+    }
+    case 'glass': {
+      const spec = glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight)
+      return { halfW: m.w / 2, depth: PANEL_DEPTH, z0, z1: z0 + spec.h, widthCells: m.w, narrowAllowed }
+    }
+    case 'mirror': {
+      const w = mirrorSpan(m.w)
+      return { halfW: w / 2, depth: PANEL_DEPTH, z0, z1: z0 + mirrorSpan(m.cfg?.height), widthCells: w, narrowAllowed }
+    }
+    case 'calligraphy': {
+      const bottom = calligraphyBottom(m.cfg?.axis)
+      return { halfW: m.w / 2, depth: PANEL_DEPTH, z0: z0 + bottom, z1: z0 + bottom + m.panelH, widthCells: m.w, narrowAllowed }
+    }
+    case 'linemap': {
+      const spec = lineMapSpec(m.cfg?.mount)
+      const bottom = spec.panelZ - spec.panelH / 2
+      return { halfW: m.w / 2, depth: PANEL_DEPTH, z0: z0 + bottom - LINE_MAP_FRAME_PAD, z1: z0 + bottom + spec.panelH + LINE_MAP_FRAME_PAD, widthCells: m.w, narrowAllowed }
+    }
+    case 'sign': {
+      const spec = signMountSpec(m.cfg.mount)
+      const half = PANEL_MIN_H / 2
+      const width = signBoardsPanel(mountedSignBoards('wall', signBoardsOf(m.cfg))).w
+      return { halfW: width / 2, depth: WALL_SIGN_STAND_OFF, z0: z0 + spec.panelZ - half, z1: z0 + spec.panelZ + half, narrowAllowed }
+    }
+    case 'exit': {
+      if (m.cfg.style !== 'doorway') return null
+      const { half } = exitSpan(m)
+      const panelBottom = m.cfg.mountZ ?? z0
+      return { halfW: half, depth: PANEL_DEPTH, z0: panelBottom + 0.04, z1: panelBottom + 0.96, widthCells: Math.round(half * 2), narrowAllowed }
+    }
+    default:
+      return null
+  }
+}
+
+function pillarSupportsWallFixture(pillar: Module, fixture: Module): boolean {
+  if (pillar.type !== 'pillar' || pillar.cfg.size !== 'thick' || !allowsNarrowWallFace(fixture)) return false
+  if (fixture.type === 'sign' && fixture.cfg.mount === 'bracket') return false
+  const cfg = fixture.cfg as { pillarId?: string; wallFace?: BracketFace } | undefined
+  if (!cfg?.pillarId || cfg.pillarId !== pillar.id || !cfg.wallFace) return false
+  if (fixture.x !== pillar.x || fixture.y !== pillar.y) return false
+  const box = moduleEnvelope(fixture)
+  const top = pillar.z + 1 + pillar.cfg.height - (pillar.cfg.bridgeId ? BRIDGE_DECK_DEPTH + 1 : 0)
+  return !!box && box.z0 >= pillar.z + 1 - 1e-8 && box.z1 <= top + 1e-8
+}
+
+/** Snap any non-bracket wall-mounted piece onto an exposed face of a shaped block or a thick pillar. */
+export function aimWallMountedFace(
+  cells: readonly Cell[],
+  mod: Module,
+  cell: readonly number[],
+  place: readonly number[],
+  point: readonly [number, number, number?] | undefined,
+  backing?: Cell,
+  host?: Module,
+): Module | null {
+  if (!isWallMounted(mod)) return null
+  if (mod.type === 'sign' && (mod.cfg.mount === 'bracket' || mod.cfg.boothId)) return null
+  if (mod.type === 'calligraphy' && mod.cfg.pillarId) return null
+  const height = point?.[2]
+  if (height === undefined) return null
+  const bare = stripWallFace(mod)
+  if (host?.type === 'pillar' && host.cfg.size === 'thick' && allowsNarrowWallFace(bare)) {
+    const offset = pillarOffset(host)
+    const dx = point![0] - (host.x + 0.5 + offset.x)
+    const dy = point![1] - (host.y + 0.5 + offset.y)
+    const rot = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2)
+    const [sx, sy] = wallSide(rot)
+    const radius = pillarWidth(host) / 2 - 0.012
+    const course = Math.floor(height)
+    const z = bare.type === 'light' ? course - 1 : wallDecorAnchorZ(bare, course)
+    const face: BracketFace = {
+      x: 0.5 + offset.x - sx * radius,
+      y: 0.5 + offset.y - sy * radius,
+      turn: rot,
+      lift: 0,
+    }
+    return {
+      ...bare,
+      x: host.x,
+      y: host.y,
+      z,
+      rot,
+      cfg: { ...bare.cfg, pillarId: host.id, wallFace: face },
+    } as Module
+  }
+  if (backing?.fill !== 'solid' || (!triangleOf(backing) && !wallCutMask(backing))) return null
+  const spec = wallFaceSpec(bare)
+  if (!spec) return null
+  const face = snapWallFace(cells, backing, [point![0], point![1], height], place[0]! - cell[0]!, place[1]! - cell[1]!, spec)
+  if (!face) return null
+  return {
+    ...bare,
+    x: backing.x,
+    y: backing.y,
+    rot: normRot(Math.round(face.turn)),
+    cfg: { ...bare.cfg, wallFace: face },
+  } as Module
+}
+
 export function wallMountMissing(cells: readonly Cell[], candidate: Module, modules: readonly Module[] = []): boolean {
   if (!isWallMounted(candidate)) return false
   if (candidate.type === 'calligraphy' && candidate.cfg.pillarId) return !modules.some(m => pillarSupportsCalligraphy(m, candidate))
   if (candidate.type === 'sign' && candidate.cfg.mount === 'bracket' && candidate.cfg.bracketFace) {
     const backing = firstAuthoredCell(cells, candidate.x, candidate.y, candidate.z + 1)
     return backing?.fill !== 'solid' || !bracketFaceSupported(backing, candidate.cfg.bracketFace)
+  }
+  const face = wallFaceOf(candidate)
+  if (face && !(candidate.type === 'sign' && candidate.cfg.mount === 'bracket')) {
+    const pillarId = (candidate.cfg as { pillarId?: string } | undefined)?.pillarId
+    if (pillarId) return !modules.some(m => pillarSupportsWallFixture(m, candidate))
+    const spec = wallFaceSpec(candidate)
+    return !spec || !wallFaceSupported(cells, candidate.x, candidate.y, face, spec)
   }
   if (candidate.type === 'sign' && candidate.cfg.mount === 'bracket' && candidate.cfg.pillarId) {
     return !modules.some(m => pillarSupportsBracket(m, candidate))
@@ -1814,6 +1988,7 @@ export function wallMountMissing(cells: readonly Cell[], candidate: Module, modu
  */
 export function autofaceWallMount(cells: readonly Cell[], candidate: Module, near?: readonly [number, number], modules: readonly Module[] = [], facing?: readonly [number, number]): Module {
   if (!isWallMounted(candidate)) return candidate
+  if (wallFaceOf(candidate)) return candidate
   if (candidate.type === 'sign' && (candidate.cfg.boothId || candidate.cfg.mount === 'bracket')) return candidate
 
   const [bx, by] = baseCells(candidate)[0] ?? [candidate.x, candidate.y]
@@ -2558,6 +2733,7 @@ export function placementColliders(modules: readonly Module[], candidate: Module
     if (m === candidate || (candidate.id && m.id === candidate.id) || m === out[0]) continue
     if (!isFenceGlassPair(m, candidate) && (!placedBounds || !boxesOverlap(bounds, placedBounds))) continue
     if (pillarSupportsBracket(m, candidate) || pillarSupportsBracket(candidate, m)) continue
+    if (pillarSupportsWallFixture(m, candidate) || pillarSupportsWallFixture(candidate, m)) continue
     if (pillarSupportsCalligraphy(m, candidate) || pillarSupportsCalligraphy(candidate, m)) continue
     if (m.type === 'calligraphy' && candidate.type === 'calligraphy' && m.cfg.pillarId && m.cfg.pillarId === candidate.cfg.pillarId && m.rot !== candidate.rot) continue
     if (boothSupportsSign(m, candidate) || boothSupportsSign(candidate, m)) continue
@@ -3165,6 +3341,16 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
         if (plan ? bracketIntersectsCell(plan, box.z0, box.z1, c) :
           boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 })) return 'occupied'
       }
+    } else {
+      const face = wallFaceOf(candidate)
+      if (face) {
+        const spec = wallFaceSpec(candidate)
+        const box = moduleEnvelope(candidate)
+        const plan = spec ? wallFacePlan(candidate.x, candidate.y, face, spec.halfW, spec.depth) : null
+        if (box && plan) for (const c of solidCellsInBounds(cells, box)) {
+          if (bracketIntersectsCell(plan, box.z0, box.z1, c)) return 'occupied'
+        }
+      }
     }
     if (wallMountMissing(cells, candidate, modules)) {
       // A board bolted to the right booth face, at the right height, that this booth
@@ -3406,7 +3592,7 @@ export function moveCandidate(
   facing?: readonly [number, number],
   lines: readonly LineDef[] = [],
 ): { module: Module; reason: string } {
-  let moved = movedModule(mod, at, rot)
+  let moved = stripWallFace(movedModule(mod, at, rot))
   if (moved.type !== 'hanger' && isCeilingHung(moved)) {
     const { ceilingAnchored: _drop, ...bare } = moved
     moved = reconcileCeilingModule(bare as Module, cells, modules)

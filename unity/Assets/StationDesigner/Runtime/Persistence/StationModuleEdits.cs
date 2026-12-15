@@ -253,6 +253,20 @@ namespace Metro.Persistence {
                     else cfg[key] = draft.JsonKeys.Contains(key) ? JToken.Parse(value) : new JValue(value);
                 }
             }
+            if (draft.Config.TryGetValue("wallFace", out var wallFaceJson)) {
+                if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
+                cfg["wallFace"] = JToken.Parse(wallFaceJson);
+            } else {
+                cfg?.Remove("wallFace");
+            }
+            if (draft.Type != "sign" && draft.Type != "calligraphy") {
+                if (draft.Config.TryGetValue("pillarId", out var wallPillarId)) {
+                    if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
+                    cfg["pillarId"] = wallPillarId;
+                } else {
+                    cfg?.Remove("pillarId");
+                }
+            }
             if (draft.Type == "psd-end") {
                 if (cfg == null) { cfg = new JObject(); record["cfg"] = cfg; }
                 foreach (var key in new[] { "psd", "support", "corner", "side", "width", "depth" }) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { isHighDetail, isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
-import { onDisposeModelMaterials, PieceBuilder, slab } from '../PieceBuilder.ts'
+import { onDisposeModelMaterials, PieceBuilder, applyWallFace, slab } from '../PieceBuilder.ts'
 import type { ModelMaterials, ModuleContext } from '../PieceBuilder.ts'
 import { MIRROR_FRAME, mirrorSpan } from '../../../sim/mirrors.ts'
 import { normRot, rotateLocal } from '../../../sim/track.ts'
@@ -91,9 +91,11 @@ export class MirrorModel extends PieceBuilder {
     const g = new THREE.Group()
     const w = mirrorSpan(mod.w)
     const h = mirrorSpan(mod.cfg?.height)
-    const [dx, dy] = rotateLocal(mod.rot, (w - 1) / 2, 0)
-    g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
-    g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+    if (!applyWallFace(g, mod)) {
+      const [dx, dy] = rotateLocal(mod.rot, (w - 1) / 2, 0)
+      g.position.set(mod.x + 0.5 + dx, mod.y + 0.5 + dy, mod.z + 1)
+      g.rotation.z = (normRot(mod.rot) * Math.PI) / 2
+    }
 
     const { depth, backingDepth, border, glassDepth } = MIRROR_FRAME
     const wallY = -0.5

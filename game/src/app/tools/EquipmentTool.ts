@@ -37,6 +37,7 @@ import {
   autofaceWallMount,
   calligraphyOnPillar,
   aimBracketSign,
+  aimWallMountedFace,
   blockerLabels,
   equipmentReason,
   equipmentRefusalNotice,
@@ -1476,6 +1477,16 @@ export class EquipmentTool extends ToolController {
       && isWallMounted(snapped) && !groundExit && snapped.type !== 'urinal' && snapped.type !== 'tvm' && !(snapped.type === 'sign' && snapped.cfg.boothId)) {
       snapped = { ...snapped, z: wallDecorAnchorZ(snapped, cell[2]) }
     }
+    const faceSnapped = aimWallMountedFace(
+      st.station.cells,
+      snapped,
+      cell,
+      place,
+      near,
+      firstAuthoredCell(st.station.cells, ...cell),
+      st.station.modules.find(m => m.id === targetId),
+    )
+    if (faceSnapped) return faceSnapped
     // The wall the panel hangs on is the one the camera is looking at
     // (`autofaceWallMount`) — except for a 地面出入口, which is a shallow sign on the
     // **block face the pointer clicked** (`snappedRot`, and its `cfg.mountZ` names that

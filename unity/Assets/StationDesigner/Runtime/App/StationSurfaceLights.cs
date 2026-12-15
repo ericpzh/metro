@@ -21,8 +21,8 @@ namespace Metro.App {
     public sealed class StationSurfaceLights : IDisposable {
         public const int MaxLights = 20;
 
-        const float FadeStartDistance = 22f;
-        const float FadeEndDistance = 34f;
+        const float FadeStartDistance = 55f;
+        const float FadeEndDistance = 95f;
 
         static int ActiveCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 10 : MaxLights;
 
@@ -88,6 +88,14 @@ namespace Metro.App {
         readonly Vector4[] colorBuf = new Vector4[MaxLights];
 
         StationIndex source;
+        object sourceCells;
+        IReadOnlyList<StationModuleRecord> sourceGlass;
+        IReadOnlyList<StationModuleRecord> sourceVending;
+        IReadOnlyList<StationModuleRecord> sourceTvm;
+        IReadOnlyList<StationModuleRecord> sourceMonitor;
+        IReadOnlyList<StationModuleRecord> sourceTv;
+        IReadOnlyList<StationModuleRecord> sourceClock;
+        IReadOnlyList<StationModuleRecord> sourceShelf;
         int sourceBand;
         int sourceUpper;
         bool visible;
@@ -114,13 +122,39 @@ namespace Metro.App {
                 return;
             }
 
-            bool rebuilt = !ReferenceEquals(source, index) || sourceBand != level || sourceUpper != upper;
+            var docCells = index.Document.Cells;
+            var glass = index.ModulesOfType("glass");
+            var vending = index.ModulesOfType("vending");
+            var tvm = index.ModulesOfType("tvm");
+            var monitor = index.ModulesOfType("monitor");
+            var tv = index.ModulesOfType("tv");
+            var clock = index.ModulesOfType("clock");
+            var shelf = index.ModulesOfType("shelf");
+            bool rebuilt = source == null || sourceBand != level || sourceUpper != upper ||
+                !ReferenceEquals(sourceCells, docCells) ||
+                !ReferenceEquals(sourceGlass, glass) ||
+                !ReferenceEquals(sourceVending, vending) ||
+                !ReferenceEquals(sourceTvm, tvm) ||
+                !ReferenceEquals(sourceMonitor, monitor) ||
+                !ReferenceEquals(sourceTv, tv) ||
+                !ReferenceEquals(sourceClock, clock) ||
+                !ReferenceEquals(sourceShelf, shelf);
             if (rebuilt) {
                 source = index;
+                sourceCells = docCells;
+                sourceGlass = glass;
+                sourceVending = vending;
+                sourceTvm = tvm;
+                sourceMonitor = monitor;
+                sourceTv = tv;
+                sourceClock = clock;
+                sourceShelf = shelf;
                 sourceBand = level;
                 sourceUpper = upper;
                 RebuildEmitters(index, level, upper, storeyHeight, mounts);
                 dirty = true;
+            } else if (!ReferenceEquals(source, index)) {
+                source = index;
             }
 
             if (!visible) {
@@ -345,9 +379,12 @@ namespace Metro.App {
                 if (mod == null || !InBand(mod.ExactZ)) continue;
 
                 var variant = mod.Config.Text("variant");
-                var rot = ModulePlacement.Rotation(mod.Rotation);
+                Vector3 wfPivot = default;
+                Quaternion wfRot = default;
+                var hasWf = variant == "recharge-wall" && ModulePlacement.TryWallFacePose(mod.Facts, out wfPivot, out wfRot);
+                var rot = hasWf ? wfRot : ModulePlacement.Rotation(mod.Rotation);
                 float floorY = (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod);
-                var floorPivot = new Vector3(mod.X + 0.5f, floorY, mod.Y + 0.5f);
+                var floorPivot = hasWf ? wfPivot : new Vector3(mod.X + 0.5f, floorY, mod.Y + 0.5f);
                 var curtainOffset = CurtainClearance(mod, glasses);
 
                 Vector3 localCenter;
@@ -417,11 +454,14 @@ namespace Metro.App {
                 var facts = mod?.Facts;
                 if (facts == null) continue;
                 bool wall = string.Equals(mod.Config.Text("mount"), "wall", StringComparison.Ordinal);
-                var rot = ModulePlacement.Rotation(facts.Rotation);
+                Vector3 wfPivot = default;
+                Quaternion wfRot = default;
+                var hasWf = wall && ModulePlacement.TryWallFacePose(facts, out wfPivot, out wfRot);
+                var rot = hasWf ? wfRot : ModulePlacement.Rotation(facts.Rotation);
                 if (wall) {
                     if (!InBand(facts.ExactZ)) continue;
                     float floorY = (float)facts.ExactZ + 1f + surfaceLift.LiftOf(mod);
-                    var pivot = new Vector3(facts.X + 0.5f, floorY, facts.Y + 0.5f) +
+                    var pivot = hasWf ? wfPivot : new Vector3(facts.X + 0.5f, floorY, facts.Y + 0.5f) +
                                 StationCoordinates.Point(ModulePlacement.RunCentre(facts));
                     var worldCenter = pivot + rot * new Vector3(0f, 1.50f, -0.280f);
                     emitters.Add(new Emitter(
@@ -531,6 +571,88 @@ namespace Metro.App {
                     intensity: 0.56f,
                     storeyFloorY: storeyFloorY,
                     priorityBias: 0.65f));
+            }
+
+            // 6. Powered retail shelves & refrigerated coolers (`ShelfModel.ts`, `IceCreamFreezer.ts`,
+            //    `HotFoodCounter.ts`, `DisplayShelves.ts`, `ClothingFixtures.ts`, `ProduceDisplay.ts`, `WideBackbar.ts`).
+            var shelves = index.ModulesOfType("shelf");
+            for (int i = 0; i < shelves.Count; i++) {
+                var mod = shelves[i];
+                var facts = mod?.Facts;
+                if (facts == null || !InBand(facts.ExactZ)) continue;
+
+                var variant = mod.Config.Text("variant");
+                if (string.IsNullOrEmpty(variant)) continue;
+
+                Vector3 localCenter;
+                Vector3 localNormal = Vector3.back;
+                Vector3 localRight = Vector3.right;
+                float halfW;
+                float halfH;
+                float range;
+                float intensity;
+                float priorityBias;
+                Color color;
+
+                if (variant == "cooler" || variant == "cooler-dark" || variant == "cooler-open") {
+                    localCenter = new Vector3(0f, 1.10f, -0.22f);
+                    halfW = 0.42f;
+                    halfH = 0.78f;
+                    range = 3.2f;
+                    intensity = 0.54f;
+                    priorityBias = 0.88f;
+                    color = new Color(0.86f, 0.95f, 1.0f);
+                } else if (variant == "ice-cream") {
+                    localNormal = new Vector3(0f, 0.92f, -0.39f).normalized;
+                    localCenter = new Vector3(0f, 0.92f, 0f);
+                    halfW = 0.42f;
+                    halfH = 0.24f;
+                    range = 2.4f;
+                    intensity = 0.36f;
+                    priorityBias = 0.95f;
+                    color = new Color(0.86f, 0.95f, 1.0f);
+                } else if (variant == "oven-counter") {
+                    localCenter = new Vector3(0f, 1.38f, -0.28f);
+                    halfW = 0.40f;
+                    halfH = 0.34f;
+                    range = 2.8f;
+                    intensity = 0.48f;
+                    priorityBias = 0.90f;
+                    color = new Color(1.0f, 0.85f, 0.60f);
+                } else if (variant == "books" || variant == "bags" ||
+                           variant == "clothing-wall" || variant == "clothing-shoes" ||
+                           variant == "fruit-tiered" ||
+                           variant == "cafe-backbar" || variant == "cafe-backbar-2" || variant == "cafe-backbar-4") {
+                    localCenter = new Vector3(0f, 1.25f, -0.20f);
+                    halfW = variant == "cafe-backbar-4" ? 1.85f : variant == "cafe-backbar-2" ? 0.90f : 0.42f;
+                    halfH = 0.65f;
+                    range = variant == "cafe-backbar-4" ? 3.4f : 2.8f;
+                    intensity = 0.40f;
+                    priorityBias = 0.96f;
+                    color = new Color(1.0f, 0.88f, 0.68f);
+                } else {
+                    continue;
+                }
+
+                var rot = ModulePlacement.Rotation(facts.Rotation);
+                float floorY = (float)facts.ExactZ + 1f + surfaceLift.LiftOf(mod);
+                var pivot = new Vector3(facts.X + 0.5f, floorY, facts.Y + 0.5f) +
+                            StationCoordinates.Point(ModulePlacement.RunCentre(facts));
+                var curtainOffset = CurtainClearance(mod, glasses);
+
+                emitters.Add(new Emitter(
+                    mod.Id,
+                    "shelf-" + variant,
+                    pivot + curtainOffset + rot * localCenter,
+                    (rot * localNormal).normalized,
+                    (rot * localRight).normalized,
+                    halfW,
+                    halfH,
+                    range,
+                    color,
+                    intensity,
+                    floorY,
+                    priorityBias));
             }
         }
 

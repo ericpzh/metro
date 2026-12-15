@@ -795,6 +795,7 @@ export function ensureSignLayouts(modules: readonly Module[], lines: SignLineSou
     if (mod.cfg.mount !== undefined) cfg.mount = mod.cfg.mount;
     if (mod.cfg.pillarId !== undefined) cfg.pillarId = mod.cfg.pillarId;
     if (mod.cfg.bracketFace !== undefined) cfg.bracketFace = mod.cfg.bracketFace;
+    if (mod.cfg.wallFace !== undefined) cfg.wallFace = mod.cfg.wallFace;
     if (mod.cfg.bracketOffset !== undefined) cfg.bracketOffset = { ...mod.cfg.bracketOffset };
     if (mod.cfg.boothId !== undefined) cfg.boothId = mod.cfg.boothId;
     if (mod.cfg.boothOffset !== undefined) cfg.boothOffset = { ...mod.cfg.boothOffset };
@@ -893,8 +894,10 @@ export function removeModule(state: StationState, id: string): StationState {
     }) };
   }
   const removedPillars = new Set(state.modules.filter(m => m.type === 'pillar' && (m.id === id || m.cfg.bridgeId === id)).map(m => m.id));
-  const modules = state.modules.filter((m) => m.id !== id && !(m.type === 'pillar' && m.cfg.bridgeId === id)
-    && !((m.type === 'calligraphy' || m.type === 'sign') && m.cfg.pillarId && removedPillars.has(m.cfg.pillarId))).map((m): Module => {
+  const modules = state.modules.filter((m) => {
+    const pid = (m.cfg as { pillarId?: string } | undefined)?.pillarId;
+    return m.id !== id && !(m.type === 'pillar' && m.cfg.bridgeId === id) && !(pid && removedPillars.has(pid));
+  }).map((m): Module => {
     if (gone?.type !== 'pillar' || gone.cfg.bridgeId !== m.id || m.type !== 'track') return m;
     // Deleting a generated pier is a persistent choice, carried by its bridge.
     // Otherwise the next edit or load would silently regenerate the same pier.
@@ -959,7 +962,7 @@ export function moveEquipment(state: StationState, moved: Module): StationState 
   if (!original) return state;
   if (moved.type === 'pillar' && original.type === 'pillar') {
     return { ...state, modules: state.modules.map(m => m.id === moved.id ? moved
-      : (m.type === 'calligraphy' || m.type === 'sign') && m.cfg.pillarId === moved.id
+      : (m.cfg as { pillarId?: string } | undefined)?.pillarId === moved.id
         ? { ...m, x: m.x + moved.x - original.x, y: m.y + moved.y - original.y, z: m.z + moved.z - original.z }
         : m) };
   }

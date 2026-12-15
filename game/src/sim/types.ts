@@ -482,6 +482,7 @@ export interface ExitCfg {
   style?: 'doorway' | 'virtual'
   /** Exact backing block course for a wall-mounted 地面 exit panel. */
   mountZ?: number
+  wallFace?: import('./bracketFaces.ts').BracketFace
   name: string
   /** Street → station demand, pax/hour at peak. Outflow is unlimited: an exit
    *  is a pure opening and passes as many people as the corridors deliver. */
@@ -712,7 +713,7 @@ export type Module =
       }
     })
   | (ModuleBase & { type: 'lift'; from: Vec3i; to: Vec3i; cfg: { style?: 'glass' | 'steel'; doors?: Record<string, LiftDoorSide>; rises?: number[]; size?: 2 | 3; exitId?: string } })
-  | (ModuleBase & { type: 'tvm'; cfg: { variant?: RechargeVariant } })
+  | (ModuleBase & { type: 'tvm'; cfg: { variant?: RechargeVariant; wallFace?: import('./bracketFaces.ts').BracketFace } })
   /** The standard and wide vending cabinets, plus the standalone ATM fixture. */
   | (ModuleBase & { type: 'vending'; cfg: { variant?: import('./vendingMachines.ts').VendingVariant } })
   /**
@@ -755,9 +756,9 @@ export type Module =
    * A wash basin (洗手池, 装饰): the basin + tap unit the 厕所 fit-out stocks
    * along its front wall (§5.7). Same rules as a cubicle.
    */
-  | (ModuleBase & { type: 'urinal'; cfg: Record<string, never> })
+  | (ModuleBase & { type: 'urinal'; cfg: { wallFace?: import('./bracketFaces.ts').BracketFace } })
   | (ModuleBase & { type: 'sink'; cfg: { auto?: boolean } })
-  | (ModuleBase & { type: 'mirror'; w: 1 | 2 | 3 | 4; cfg: { height?: 1 | 2 | 3 | 4 } })
+  | (ModuleBase & { type: 'mirror'; w: 1 | 2 | 3 | 4; cfg: { height?: 1 | 2 | 3 | 4; wallFace?: import('./bracketFaces.ts').BracketFace } })
   /**
    * A litter bin (垃圾桶, 装饰): the stainless double bin of the reference — two
    * compartments under one stainless top, a dark liner behind an open front with
@@ -784,8 +785,8 @@ export type Module =
   | (ModuleBase & { type: 'tactile'; cfg: { variant: 'guide' | 'warning' | 'warning-strip'; colour?: TactileColour } })
   | (ModuleBase & { type: 'floor-mark'; cfg: { variant: 'boarding' | 'waiting' | 'direction'; line?: string; edgeId?: string; offset?: { x: number; y: number } } })
   | (ModuleBase & { type: 'vent'; cfg: Record<string, never> })
-  | (ModuleBase & { type: 'light'; cfg: { variant: 'circular' | 'rectangular' | 'wall' | 'spot'; position?: number } })
-  | (ModuleBase & { type: 'tunnel-fixture'; cfg: { variant: TunnelFixture } })
+  | (ModuleBase & { type: 'light'; cfg: { variant: 'circular' | 'rectangular' | 'wall' | 'spot'; position?: number; wallFace?: import('./bracketFaces.ts').BracketFace; pillarId?: string } })
+  | (ModuleBase & { type: 'tunnel-fixture'; cfg: { variant: TunnelFixture; wallFace?: import('./bracketFaces.ts').BracketFace; pillarId?: string } })
   /** Double-faced ceiling clock. Omitted variant is the original analogue dial. */
   | (ModuleBase & { type: 'clock'; cfg: { variant?: 'digital' | 'countdown' } })
   /**
@@ -813,7 +814,7 @@ export type Module =
    * billboard shows the same artwork for as long as it stands. Legacy saves
    * without one are backfilled in `toState`, so a panel never re-rolls per frame.
    */
-  | (ModuleBase & { type: 'billboard'; w: number; cfg: { variant: BillboardVariant; poster?: string } })
+  | (ModuleBase & { type: 'billboard'; w: number; cfg: { variant: BillboardVariant; poster?: string; wallFace?: import('./bracketFaces.ts').BracketFace } })
   /**
    * A wall-mounted glass panel (玻璃板, 装饰): a sheet of glass held by an **outer
    * frame only** and bolted flat to a wall — the 围栏's wall-mounted cousin, and
@@ -828,7 +829,7 @@ export type Module =
    * backing on every course they cross; 玻璃幕墙 carries its selected height in
    * `cfg.curtainHeight` and stands on a floor edge like a doorway.
    */
-  | (ModuleBase & { type: 'glass'; w: number; cfg: { variant: GlassVariant; curtainHeight?: 2 | 3 | 4 } })
+  | (ModuleBase & { type: 'glass'; w: number; cfg: { variant: GlassVariant; curtainHeight?: 2 | 3 | 4; wallFace?: import('./bracketFaces.ts').BracketFace } })
   /**
    * A free-standing swing door (门, 装饰): a doorway of its own — a threshold, a post
    * at each end, a head across them and the leaf hung between — standing on a floor
@@ -867,7 +868,7 @@ export type Module =
    * rebuilding a different wall behind a placed piece. Wall-mounted, on every
    * course the panel crosses.
    */
-  | (ModuleBase & { type: 'calligraphy'; w: number; panelH: number; cfg: { style: CalligraphyStyle; axis: CalligraphyAxis; showEnglish?: boolean; pillarId?: string } })
+  | (ModuleBase & { type: 'calligraphy'; w: number; panelH: number; cfg: { style: CalligraphyStyle; axis: CalligraphyAxis; showEnglish?: boolean; pillarId?: string; wallFace?: import('./bracketFaces.ts').BracketFace } })
   /**
    * A line system map (线网图, 装饰): the network diagram drawn from the station's
    * **own lines** — one coloured band per line, its stations ticked along it, its
@@ -880,7 +881,7 @@ export type Module =
    * **both** faces, which is floor-standing instead — it needs floor under it and
    * reserves its own cell like a 售票机.
    */
-  | (ModuleBase & { type: 'linemap'; w: number; cfg: { mount: LineMapVariant } })
+  | (ModuleBase & { type: 'linemap'; w: number; cfg: { mount: LineMapVariant; wallFace?: import('./bracketFaces.ts').BracketFace } })
   /**
    * A passenger-information screen (电视, 装饰): the station board and the network
    * feed's window over one tile, hung by rods from the storey ceiling, lit on one
@@ -893,7 +894,7 @@ export type Module =
    * screen each side — so the pair is exempt from the usual one-piece-per-cell
    * rule and `render/models.ts` draws the shared housing once.
    */
-  | (ModuleBase & { type: 'monitor'; w: number; cfg: { mount: 'ceiling' | 'wall' } })
+  | (ModuleBase & { type: 'monitor'; w: number; cfg: { mount: 'ceiling' | 'wall'; wallFace?: import('./bracketFaces.ts').BracketFace } })
   | (ModuleBase & { type: 'traffic-light'; cfg: { variant?: TrafficLightVariant } })
   | (ModuleBase & { type: 'street-lamp'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'rail-signal'; cfg: Record<string, never> })
@@ -930,7 +931,7 @@ export type Module =
    * `cfg.mount` is the same story for the hang: absent — every save written before
    * the wall board existed — reads as the overhead board it was.
    */
-  | (ModuleBase & { type: 'sign'; cfg: { mount?: SignMount; bracketFace?: import('./bracketFaces.ts').BracketFace; pillarId?: string; bracketOffset?: { x: number; y: number }; boothId?: string; boothOffset?: { x: number; y: number }; components?: SignLayout; front?: SignLayout; back?: SignLayout; frontBg?: string; backBg?: string } })
+  | (ModuleBase & { type: 'sign'; cfg: { mount?: SignMount; bracketFace?: import('./bracketFaces.ts').BracketFace; wallFace?: import('./bracketFaces.ts').BracketFace; pillarId?: string; bracketOffset?: { x: number; y: number }; boothId?: string; boothOffset?: { x: number; y: number }; components?: SignLayout; front?: SignLayout; back?: SignLayout; frontBg?: string; backBg?: string } })
   | (ModuleBase & { type: 'retail'; w: number; h: number; cfg: { kind: 'store' | 'cafe' | 'restroom'; bare?: boolean; stocked?: boolean } })
   | (ModuleBase & { type: 'shop'; w: number; h: number; cfg: { kind?: RoomKind; door?: Array<[number, number]>; bare?: boolean; stocked?: boolean } })
   | (ModuleBase & { type: 'booth'; w: number; h: number; cfg: {

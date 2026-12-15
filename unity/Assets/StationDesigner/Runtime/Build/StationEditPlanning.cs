@@ -1760,9 +1760,12 @@ namespace Metro.Build {
                                 if (index.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid &&
                                     (plan == null || StationBracketFaces.IntersectsCell(plan, box, cell))) return "occupied";
                 } else if (StationBracketFaces.TryWallFace(record.Config, out var wallFace)) {
-                    if (!StationFootprints.TryWallFaceSpec(record, out var wallSpec) ||
-                        !StationBracketFaces.WallFaceSupported(index, record.X, record.Y, wallFace, wallSpec))
+                    if (!StationFootprints.TryWallFaceSpec(record, out var wallSpec)) return "wall";
+                    if (!string.IsNullOrEmpty(backingId)) {
+                        if (!index.TryGetModule(backingId, out _)) return "wall";
+                    } else if (!StationBracketFaces.WallFaceSupported(index, record.X, record.Y, wallFace, wallSpec)) {
                         return "wall";
+                    }
                     var plan = StationBracketFaces.WallFacePlan(record.X, record.Y, wallFace, wallSpec.HalfW, wallSpec.Depth);
                     for (int x = (int)Math.Floor(box.X0 + 1e-8); x < box.X1 - 1e-8; x++)
                         for (int y = (int)Math.Floor(box.Y0 + 1e-8); y < box.Y1 - 1e-8; y++)

@@ -7,7 +7,7 @@ import { msg } from '../../../sim/i18n.ts'
 import type { StateCreator } from 'zustand'
 import { moveEquipment } from '../../../build/model.ts'
 import { nextEscalatorDir } from '../../../sim/escalators.ts'
-import { isMovableModule, moveDropReason, movedModule } from '../../../sim/placement.ts'
+import { isMovableModule, moveDropReason, movedModule, stripWallFace, wallFaceOf } from '../../../sim/placement.ts'
 import type { Module, Vec3i } from '../../../sim/types.ts'
 import { primeGroundResize } from '../../../sim/ground.ts'
 import { isRotatableType, moduleLabel } from '../catalog.ts'
@@ -20,8 +20,13 @@ function exitMountZ(module: Module | null): number | undefined {
 }
 
 function bracketMount(module: Module | null): string {
-  if (module?.type !== 'sign' || module.cfg.mount !== 'bracket') return ''
-  return JSON.stringify([module.cfg.pillarId, module.cfg.bracketOffset, module.cfg.bracketFace])
+  if (!module) return ''
+  if (module.type === 'sign' && module.cfg.mount === 'bracket') {
+    return JSON.stringify([module.cfg.pillarId, module.cfg.bracketOffset, module.cfg.bracketFace])
+  }
+  const face = wallFaceOf(module)
+  const pillarId = (module.cfg as { pillarId?: string } | undefined)?.pillarId
+  return face || pillarId ? JSON.stringify([pillarId ?? null, face ?? null]) : ''
 }
 
 function lightPosition(module: Module): number {
@@ -221,6 +226,13 @@ export const createMoveSlice: StateCreator<AppState, [], [], MoveSlice> = (set, 
     }
     if (to.type === 'sign' && to.cfg.mount === 'bracket' && d.candidate.type === 'sign') {
       to = { ...to, cfg: { ...to.cfg, pillarId: d.candidate.cfg.pillarId, bracketOffset: d.candidate.cfg.bracketOffset, bracketFace: d.candidate.cfg.bracketFace } }
+    } else {
+      const face = wallFaceOf(d.candidate)
+      const pillarId = (d.candidate.cfg as { pillarId?: string } | undefined)?.pillarId
+      to = stripWallFace(to)
+      if (face || (pillarId && to.type !== 'calligraphy')) {
+        to = { ...to, cfg: { ...to.cfg, ...(face ? { wallFace: face } : {}), ...(pillarId && to.type !== 'calligraphy' ? { pillarId } : {}) } } as Module
+      }
     }
     // The attachment course is part of the pointer's aim, like position/rotation.
     // Reusing the old offset can move a legal wall mount down to street level.

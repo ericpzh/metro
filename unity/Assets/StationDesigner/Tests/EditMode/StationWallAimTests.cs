@@ -120,6 +120,116 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(StationBracketFaces.Supported(shaped.GetCell(6, 6, 2), face));
         }
 
+        [TestCase("light-spot", "half-wall:n", .5, .5, .5, 0, -1, 2, .5, .5, 0)]
+        [TestCase("light-wall", "half-wall:n", .5, .5, .5, 0, -1, 2, .5, .5, 0)]
+        [TestCase("light-spot", "half-corner:e", .7, .5, .5, 0, -1, 2, .75, .5, 0)]
+        [TestCase("light-wall", "half-corner:e", .7, .5, .5, 0, -1, 2, .75, .5, 0)]
+        [TestCase("light-wall", "half-wall:n", 1, .75, .5, 1, 0, -1, 1, .75, 0)]
+        [TestCase("light-spot", "half-wall:n", 1, .75, .5, 1, 0, -1, 1, .75, 0)]
+        [TestCase("tunnel-junction-box", "half-corner:e", .7, .5, .5, 0, -1, 2, .75, .5, 0)]
+        [TestCase("light-spot", "tri-plan:w", .5, .5, .5, 1, 0, -.5, .5, .5, 0)]
+        [TestCase("light-wall", "tri-plan:w", .5, .5, .5, 1, 0, -.5, .5, .5, 0)]
+        [TestCase("light-spot", "tri-upper:n", 1, .85, .3, 1, 0, -1, 1, .82, -.12)]
+        public void WallLightsFitShapedWallFaces(string toolType, string tag, double x, double y, double z,
+                int dx, int dy, double turn, double contactX, double contactY, double lift) {
+            var save = Save();
+            ((JArray)save["static"]["cells"]).Add(new JObject {
+                ["x"] = 6, ["y"] = 6, ["z"] = 2, ["fill"] = "solid", ["tags"] = new JArray(tag),
+            });
+            var read = StationDocumentReader.Read(save.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var shaped, out _));
+            var plan = StationModulePlacement.Resolve(shaped, new StationPlacementRequest {
+                ToolType = toolType,
+                Hit = new StationPlacementHit(6, 6, 2, 6 + dx, 6 + dy, 2, true,
+                    new StationPoint(6 + x, 6 + y, 2 + z), 2 + z),
+            });
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            var record = StationModulePlacement.ToRecord(plan.Candidate);
+            Assert.IsTrue(StationBracketFaces.TryWallFace(record.Config, out var face));
+            Assert.AreEqual(0, Math.Sin((face.Turn - turn) * Math.PI / 4), 1e-8);
+            Assert.AreEqual(contactX, face.X, 1e-8);
+            Assert.AreEqual(contactY, face.Y, 1e-8);
+            Assert.AreEqual(lift, face.Lift, 1e-8);
+        }
+
+        [TestCase("light-wall")]
+        [TestCase("light-spot")]
+        [TestCase("tunnel-junction-box")]
+        public void CompactWallFixturesMountOnThickPillars(string toolType) {
+            var save = Save();
+            ((JArray)save["static"]["modules"]).Add(new JObject {
+                ["id"] = "post", ["type"] = "pillar", ["x"] = 6, ["y"] = 2, ["z"] = 0,
+                ["cfg"] = new JObject { ["size"] = "thick", ["height"] = 5 },
+            });
+            var read = StationDocumentReader.Read(save.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var withPillar, out _));
+            var point = new StationPoint(6.5, 2.98, 2.5);
+            var side = new StationPoint(0, 1, 0);
+            var plan = StationModulePlacement.Resolve(withPillar, new StationPlacementRequest {
+                ToolType = toolType, TargetModuleId = "post", ModulePoint = point,
+                Hit = StationPlacementHit.FromNormal(point, side, true),
+            });
+            Assert.IsTrue(plan.Ok, plan.Reason);
+            Assert.AreEqual("post", plan.Candidate.Text("pillarId"));
+            var record = StationModulePlacement.ToRecord(plan.Candidate);
+            Assert.IsTrue(StationBracketFaces.TryWallFace(record.Config, out var face));
+            Assert.AreEqual(0.5, face.X, 1e-6);
+            Assert.AreEqual(0.5 + 0.488, face.Y, 1e-6);
+            Assert.AreEqual(0, face.Turn, 1e-6);
+        }
+
+        [Test]
+        public void AllWallMountedObjectsMountOnHalfWallRunsAndTriPlanDiagonals() {
+            var save = Save();
+            var cells = (JArray)save["static"]["cells"];
+            for (int x = 1; x <= 4; x++) {
+                for (int z = 1; z <= 4; z++) {
+                    cells.Add(new JObject {
+                        ["x"] = x, ["y"] = 6, ["z"] = z, ["fill"] = "solid", ["tags"] = new JArray("half-wall:n"),
+                    });
+                }
+            }
+            for (int z = 1; z <= 3; z++) {
+                cells.Add(new JObject {
+                    ["x"] = 6, ["y"] = 6, ["z"] = z, ["fill"] = "solid", ["tags"] = new JArray("tri-plan:w"),
+                });
+            }
+            cells.Add(new JObject {
+                ["x"] = 7, ["y"] = 5, ["z"] = 2, ["fill"] = "solid", ["tags"] = new JArray("tri-plan:w"),
+            });
+            cells.Add(new JObject {
+                ["x"] = 5, ["y"] = 7, ["z"] = 2, ["fill"] = "solid", ["tags"] = new JArray("tri-plan:w"),
+            });
+            var read = StationDocumentReader.Read(save.ToString(), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var shaped, out _));
+
+            foreach (var tool in new[] { "light-spot", "light-wall", "billboard-wide", "glass-2x2", "mirror",
+                    "linemap-wall", "monitor-wall", "sign-wall", "urinal", "tvm-recharge-wall",
+                    "tunnel-wall-light", "exit-doorway-2" }) {
+                var plan = StationModulePlacement.Resolve(shaped, new StationPlacementRequest {
+                    ToolType = tool,
+                    Hit = new StationPlacementHit(2, 6, 2, 2, 5, 2, true,
+                        new StationPoint(2.5, 6.5, 2.5), 2.5),
+                });
+                Assert.IsTrue(plan.Ok, tool + ": " + plan.Reason);
+                var rec = StationModulePlacement.ToRecord(plan.Candidate);
+                Assert.IsTrue(StationBracketFaces.TryWallFace(rec.Config, out var face), tool + " stores wallFace");
+                Assert.AreEqual(0, Math.Sin((face.Turn - 2) * Math.PI / 4), 1e-8, tool + " faces -Y");
+            }
+
+            foreach (var tool in new[] { "urinal", "tvm-recharge-wall", "mirror", "tunnel-wall-light", "exit-doorway-1" }) {
+                var plan = StationModulePlacement.Resolve(shaped, new StationPlacementRequest {
+                    ToolType = tool,
+                    Hit = new StationPlacementHit(6, 6, 2, 7, 6, 2, true,
+                        new StationPoint(6.5, 6.5, 2.5), 2.5),
+                });
+                Assert.IsTrue(plan.Ok, tool + " on tri-plan: " + plan.Reason);
+                var rec = StationModulePlacement.ToRecord(plan.Candidate);
+                Assert.IsTrue(StationBracketFaces.TryWallFace(rec.Config, out var face));
+                Assert.AreEqual(0, Math.Sin((face.Turn - (-0.5)) * Math.PI / 4), 1e-8);
+            }
+        }
+
         [Test]
         public void AWallPieceStandsOnTheFloorAtTheFootOfTheColumn() {
             // The pointer hits the wall course at (2,2,2) from the air cell (2,3,2) in front.

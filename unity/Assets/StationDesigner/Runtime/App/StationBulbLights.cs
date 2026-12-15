@@ -5,6 +5,7 @@ using Metro.Build;
 using Metro.Sim;
 using Metro.View;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Metro.App {
     /// <summary>
@@ -22,6 +23,11 @@ namespace Metro.App {
         static readonly int VertexColorWeightId = Shader.PropertyToID("_VertexColorWeight");
         static readonly int ShowcaseLightId = Shader.PropertyToID("_ShowcaseLight");
         static readonly int FixtureReflectionId = Shader.PropertyToID("_FixtureReflection");
+        static readonly int SurfaceId = Shader.PropertyToID("_Surface");
+        static readonly int SrcBlendId = Shader.PropertyToID("_SrcBlend");
+        static readonly int DstBlendId = Shader.PropertyToID("_DstBlend");
+        static readonly int ZWriteId = Shader.PropertyToID("_ZWrite");
+        static readonly int CullId = Shader.PropertyToID("_Cull");
 
         static Material pilotGreen;
         static Material pilotAmber;
@@ -30,9 +36,15 @@ namespace Metro.App {
         static Material signalGreen;
         static Material tunnelLamp;
         static Material vendingCaseLight;
+        static Material retailColdLight;
+        static Material retailWarmLight;
+        static Material clockDialFace;
         static Material vendingBacklight;
         static Material vendingShowcaseGlass;
         static readonly Dictionary<Material, Material> vendingStockCache = new Dictionary<Material, Material>();
+        static readonly Dictionary<Material, Material> poweredColdStockCache = new Dictionary<Material, Material>();
+        static readonly Dictionary<Material, Material> poweredWarmStockCache = new Dictionary<Material, Material>();
+        static readonly Dictionary<Material, Material> litDecalCache = new Dictionary<Material, Material>();
 
         static Shader FindBulbShader() =>
             Resources.Load<Shader>(SectionUnlitResource)
@@ -60,6 +72,30 @@ namespace Metro.App {
         public static Material SignalGreen => EnsureBulb(ref signalGreen, "bulb-signal-green", new Color(0.18f, 0.98f, 0.50f, 1f));
         public static Material TunnelLamp => EnsureBulb(ref tunnelLamp, "tunnel light", new Color(1f, .96f, .86f));
         public static Material VendingCaseLight => EnsureBulb(ref vendingCaseLight, "vending-case-light", new Color(0.94f, 0.98f, 1.0f, 1f));
+        public static Material RetailColdLight => EnsureBulb(ref retailColdLight, "retail-cold-light", new Color(0.92f, 0.97f, 1.0f, 1f));
+        public static Material RetailWarmLight => EnsureBulb(ref retailWarmLight, "retail-warm-light", new Color(1.0f, 0.90f, 0.72f, 1f));
+
+        public static Material ClockDialFace {
+            get {
+                if (clockDialFace != null) return clockDialFace;
+                var shader = StationFinishLibrary.FindShader();
+                if (shader == null) return null;
+                clockDialFace = new Material(shader) {
+                    name = "clock-dial-face",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    enableInstancing = true,
+                };
+                clockDialFace.SetColor(BaseColorId, new Color(0.96f, 0.96f, 0.94f, 1f));
+                if (clockDialFace.HasProperty(MetallicId)) clockDialFace.SetFloat(MetallicId, 0f);
+                if (clockDialFace.HasProperty(SmoothnessId)) clockDialFace.SetFloat(SmoothnessId, 0.25f);
+                if (clockDialFace.HasProperty(VertexColorWeightId)) clockDialFace.SetFloat(VertexColorWeightId, 0f);
+                if (clockDialFace.HasProperty(FixtureReflectionId)) clockDialFace.SetVector(FixtureReflectionId, Vector4.zero);
+                if (clockDialFace.HasProperty(ShowcaseLightId))
+                    clockDialFace.SetVector(ShowcaseLightId, new Vector4(0.72f, 0.72f, 0.68f, 1.0f));
+                clockDialFace.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                return clockDialFace;
+            }
+        }
 
         public static Material VendingBacklight {
             get {
@@ -96,14 +132,18 @@ namespace Metro.App {
             }
         }
 
-        static Material ResolveVendingStockMaterial(Material source) {
+        static Material ResolveShowcaseMaterial(
+            Material source,
+            Dictionary<Material, Material> cache,
+            string suffix,
+            Vector4 showcaseLight) {
             if (source == null) return null;
-            if (vendingStockCache.TryGetValue(source, out var cached) && cached != null) return cached;
+            if (cache.TryGetValue(source, out var cached) && cached != null) return cached;
             var shader = StationFinishLibrary.FindShader();
             if (shader == null) return source;
 
             var mat = new Material(shader) {
-                name = CleanName(source) + " (vending-lit)",
+                name = CleanName(source) + suffix,
                 hideFlags = HideFlags.HideAndDontSave,
                 enableInstancing = true,
             };
@@ -127,15 +167,120 @@ namespace Metro.App {
             }
             if (mat.HasProperty(VertexColorWeightId)) mat.SetFloat(VertexColorWeightId, 0f);
             if (mat.HasProperty(FixtureReflectionId)) mat.SetVector(FixtureReflectionId, Vector4.zero);
-            if (mat.HasProperty(ShowcaseLightId))
-                mat.SetVector(ShowcaseLightId, new Vector4(0.36f, 0.40f, 0.44f, 1.0f));
+            if (mat.HasProperty(ShowcaseLightId)) mat.SetVector(ShowcaseLightId, showcaseLight);
             mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
-            vendingStockCache[source] = mat;
+            cache[source] = mat;
+            return mat;
+        }
+
+        static Material ResolveVendingStockMaterial(Material source) =>
+            ResolveShowcaseMaterial(source, vendingStockCache, " (vending-lit)", new Vector4(0.36f, 0.40f, 0.44f, 1.0f));
+
+        static Material ResolvePoweredColdStockMaterial(Material source) =>
+            ResolveShowcaseMaterial(source, poweredColdStockCache, " (cooler-lit)", new Vector4(0.46f, 0.54f, 0.60f, 1.0f));
+
+        static Material ResolvePoweredWarmStockMaterial(Material source) =>
+            ResolveShowcaseMaterial(source, poweredWarmStockCache, " (warm-shelf-lit)", new Vector4(0.46f, 0.39f, 0.28f, 1.0f));
+
+        /// <summary>
+        /// Convert non-illuminated printed vinyl/stencil decals (trash-bin sorting stickers,
+        /// fire-extinguisher cabinet lettering) exported as glTF unlit into lit transparent
+        /// <c>Metro/Station Finish</c> materials so they never emit light in the dark.
+        /// </summary>
+        static Material ResolveLitDecalMaterial(Material source) {
+            if (source == null) return null;
+            if (litDecalCache.TryGetValue(source, out var cached) && cached != null) return cached;
+            var shader = StationFinishLibrary.FindShader();
+            if (shader == null) return source;
+
+            var mat = new Material(shader) {
+                name = CleanName(source) + " (lit-decal)",
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+                renderQueue = (int)RenderQueue.Transparent,
+            };
+            if (source.HasProperty("baseColorFactor")) mat.SetColor(BaseColorId, source.GetColor("baseColorFactor"));
+            else if (source.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, source.GetColor(BaseColorId));
+            else mat.SetColor(BaseColorId, Color.white);
+
+            if (source.HasProperty("baseColorTexture")) {
+                var tex = source.GetTexture("baseColorTexture");
+                if (tex != null) mat.SetTexture(BaseMapId, tex);
+            } else if (source.HasProperty(BaseMapId)) {
+                var tex = source.GetTexture(BaseMapId);
+                if (tex != null) mat.SetTexture(BaseMapId, tex);
+            }
+
+            if (mat.HasProperty(MetallicId)) mat.SetFloat(MetallicId, 0f);
+            if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, 0.25f);
+            if (mat.HasProperty(VertexColorWeightId)) mat.SetFloat(VertexColorWeightId, 0f);
+            if (mat.HasProperty(FixtureReflectionId)) mat.SetVector(FixtureReflectionId, Vector4.zero);
+            if (mat.HasProperty(ShowcaseLightId)) mat.SetVector(ShowcaseLightId, Vector4.zero);
+            if (mat.HasProperty(SurfaceId)) mat.SetFloat(SurfaceId, 1f);
+            if (mat.HasProperty(SrcBlendId)) mat.SetFloat(SrcBlendId, (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty(DstBlendId)) mat.SetFloat(DstBlendId, (float)BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty(ZWriteId)) mat.SetFloat(ZWriteId, 0f);
+            if (mat.HasProperty(CullId)) mat.SetFloat(CullId, (float)CullMode.Off);
+            mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            litDecalCache[source] = mat;
             return mat;
         }
 
         static bool IsVendingShowcasePrefab(string prefabName) =>
             IsPrefab(prefabName, "Vending") || IsPrefab(prefabName, "VendingWide");
+
+        static bool IsColdPoweredShelfPrefab(string prefabName) =>
+            IsPrefab(prefabName, "ShelfCooler") ||
+            IsPrefab(prefabName, "ShelfCoolerDark") ||
+            IsPrefab(prefabName, "ShelfCoolerOpen") ||
+            IsPrefab(prefabName, "ShelfIceCream");
+
+        static bool IsWarmPoweredShelfPrefab(string prefabName) =>
+            IsPrefab(prefabName, "ShelfOvenCounter") ||
+            IsPrefab(prefabName, "ShelfOdenCounter") ||
+            IsPrefab(prefabName, "ShelfCafeBackbar") ||
+            IsPrefab(prefabName, "ShelfCafeBackbar2") ||
+            IsPrefab(prefabName, "ShelfCafeBackbar4") ||
+            IsPrefab(prefabName, "ShelfBooks") ||
+            IsPrefab(prefabName, "ShelfBags") ||
+            IsPrefab(prefabName, "ShelfClothingWall") ||
+            IsPrefab(prefabName, "ShelfClothingShoes") ||
+            IsPrefab(prefabName, "ShelfFruitTiered");
+
+        static bool IsExtinguisherPrefab(string prefabName) =>
+            IsPrefab(prefabName, "Extinguisher") ||
+            IsPrefab(prefabName, "ExtinguisherCompact") ||
+            IsPrefab(prefabName, "ExtinguisherGlass");
+
+        static bool IsColdShelfInteriorNode(string nodeName) {
+            if (string.IsNullOrEmpty(nodeName)) return false;
+            return string.Equals(nodeName, "shelf-back", StringComparison.OrdinalIgnoreCase) ||
+                nodeName.StartsWith("shelf-deck-", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "freezer-well", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "freezer-wall", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool IsWarmShelfInteriorNode(string nodeName) {
+            if (string.IsNullOrEmpty(nodeName)) return false;
+            return string.Equals(nodeName, "display-back", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "display-deck", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "display-divider", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "backbar-back", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "backbar-worktop", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "backbar-stock-deck", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "hot-counter-worktop", StringComparison.OrdinalIgnoreCase) ||
+                nodeName.StartsWith("oven-", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool IsPoweredShelfGlassNode(string nodeName) {
+            if (string.IsNullOrEmpty(nodeName)) return false;
+            return string.Equals(nodeName, "cooler-door-glass", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "cooler-end-glass", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "freezer-sliding-glass", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "oven-front-glass", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "oven-side-glass", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(nodeName, "oven-service-door", StringComparison.OrdinalIgnoreCase);
+        }
 
         static string CleanName(Material mat) {
             if (mat == null || string.IsNullOrEmpty(mat.name)) return "";
@@ -193,6 +338,62 @@ namespace Metro.App {
                 return source;
             }
 
+            if (IsPrefab(prefabName, "Clock")) {
+                if (string.Equals(matName, "white", StringComparison.OrdinalIgnoreCase)) {
+                    return ClockDialFace ?? source;
+                }
+                return source;
+            }
+
+            if (IsPrefab(prefabName, "Bin")) {
+                if (string.Equals(matName, "binLabels", StringComparison.OrdinalIgnoreCase)) {
+                    return ResolveLitDecalMaterial(source);
+                }
+                return source;
+            }
+
+            if (IsExtinguisherPrefab(prefabName)) {
+                if (string.Equals(matName, "fireLabels", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matName, "fireCompactLabels", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matName, "fireStationLabels", StringComparison.OrdinalIgnoreCase)) {
+                    return ResolveLitDecalMaterial(source);
+                }
+                return source;
+            }
+
+            if (IsColdPoweredShelfPrefab(prefabName)) {
+                if (string.Equals(matName, "retailColdLight", StringComparison.OrdinalIgnoreCase)) {
+                    return RetailColdLight ?? source;
+                }
+                if (IsPoweredShelfGlassNode(nodeName) && string.Equals(matName, "glass", StringComparison.OrdinalIgnoreCase)) {
+                    return VendingShowcaseGlass ?? source;
+                }
+                if (matName.StartsWith("shelfGoods_", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matName, "retailPrint", StringComparison.OrdinalIgnoreCase) ||
+                    (IsColdShelfInteriorNode(nodeName) && string.Equals(matName, "white", StringComparison.OrdinalIgnoreCase))) {
+                    return ResolvePoweredColdStockMaterial(source);
+                }
+                return source;
+            }
+
+            if (IsWarmPoweredShelfPrefab(prefabName)) {
+                if (string.Equals(matName, "retailWarmLight", StringComparison.OrdinalIgnoreCase)) {
+                    return RetailWarmLight ?? source;
+                }
+                if (string.Equals(matName, "retailColdLight", StringComparison.OrdinalIgnoreCase)) {
+                    return RetailColdLight ?? source;
+                }
+                if (IsPoweredShelfGlassNode(nodeName) && string.Equals(matName, "glass", StringComparison.OrdinalIgnoreCase)) {
+                    return VendingShowcaseGlass ?? source;
+                }
+                if (matName.StartsWith("shelfGoods_", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(matName, "retailPrint", StringComparison.OrdinalIgnoreCase) ||
+                    IsWarmShelfInteriorNode(nodeName)) {
+                    return ResolvePoweredWarmStockMaterial(source);
+                }
+                return source;
+            }
+
             if (IsVendingShowcasePrefab(prefabName)) {
                 if (string.Equals(nodeName, "showcase-glass", StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(matName, "glass", StringComparison.OrdinalIgnoreCase)) {
@@ -222,6 +423,11 @@ namespace Metro.App {
                 !IsPrefab(prefabName, "XrayScanner") &&
                 !IsPrefab(prefabName, "MetalDetector") &&
                 !IsPrefab(prefabName, "RailSignal") &&
+                !IsPrefab(prefabName, "Clock") &&
+                !IsPrefab(prefabName, "Bin") &&
+                !IsExtinguisherPrefab(prefabName) &&
+                !IsColdPoweredShelfPrefab(prefabName) &&
+                !IsWarmPoweredShelfPrefab(prefabName) &&
                 !IsVendingShowcasePrefab(prefabName) &&
                 !prefabName.StartsWith("TrafficLight", StringComparison.OrdinalIgnoreCase)) {
                 return;
@@ -262,8 +468,8 @@ namespace Metro.App {
     /// </summary>
     public sealed class StationBulbLights : IDisposable {
         const float RailSignalScale = 1f / 2.59f;
-        const float FadeStartDistance = 24f;
-        const float FadeEndDistance = 38f;
+        const float FadeStartDistance = 50f;
+        const float FadeEndDistance = 85f;
 
         internal readonly struct Emitter {
             public readonly string ModuleId;
@@ -344,6 +550,21 @@ namespace Metro.App {
 
         GameObject poolRoot;
         StationIndex source;
+        object sourceCells;
+        IReadOnlyList<StationModuleRecord> sourceStreetLamps;
+        IReadOnlyList<StationModuleRecord> sourceRoadModules;
+        IReadOnlyList<StationModuleRecord> sourceTracks;
+        IReadOnlyList<StationModuleRecord> sourceTunnelFixtures;
+        IReadOnlyList<StationModuleRecord> sourceRailSignals;
+        IReadOnlyList<StationModuleRecord> sourceCabinets;
+        IReadOnlyList<StationModuleRecord> sourceTrafficLights;
+        IReadOnlyList<StationModuleRecord> sourceScanners;
+        IReadOnlyList<StationModuleRecord> sourceDetectors;
+        IReadOnlyList<StationModuleRecord> sourceEscalators;
+        IReadOnlyList<StationModuleRecord> sourceLifts;
+        IReadOnlyList<StationModuleRecord> sourceGates;
+        IReadOnlyList<StationModuleRecord> sourceBooths;
+        IReadOnlyList<StationModuleRecord> sourceLights;
         StationRoadRenderer sourceRoads;
         int sourceRoadEpoch;
         int sourceTrafficBindVersion = -1;
@@ -380,19 +601,68 @@ namespace Metro.App {
             int roadEpoch = roads != null ? roads.FullBuilds * 100003 + roads.LocalDeltaCommits : 0;
             var streetTrafficScope = StationStreetModuleRenderer.Active?.Current?.TrafficLights;
             int trafficBindVersion = streetTrafficScope != null ? streetTrafficScope.BindVersion : -1;
-            bool rebuilt = !ReferenceEquals(source, index) || sourceBand != level || sourceUpper != upper ||
-                !ReferenceEquals(sourceRoads, roads) || sourceRoadEpoch != roadEpoch ||
-                sourceTrafficBindVersion != trafficBindVersion;
+            var docCells = index.Document.Cells;
+            var streetLamps = index.ModulesOfType("street-lamp");
+            var roadModules = index.ModulesOfType("road");
+            var tracks = index.ModulesOfType("track");
+            var tunnelFixtures = index.ModulesOfType("tunnel-fixture");
+            var railSignals = index.ModulesOfType("rail-signal");
+            var cabinets = index.ModulesOfType("electrical-cabinet");
+            var trafficLights = index.ModulesOfType("traffic-light");
+            var scanners = index.ModulesOfType("xray-scanner");
+            var detectors = index.ModulesOfType("metal-detector");
+            var escalators = index.ModulesOfType("escalator");
+            var lifts = index.ModulesOfType("lift");
+            var gates = index.ModulesOfType("gate");
+            var booths = index.ModulesOfType("booth");
+            var lights = index.ModulesOfType("light");
+            bool outdoorChanged = source == null ||
+                !ReferenceEquals(sourceStreetLamps, streetLamps) ||
+                !ReferenceEquals(sourceRoadModules, roadModules) ||
+                !ReferenceEquals(sourceRoads, roads) ||
+                sourceRoadEpoch != roadEpoch;
+            bool rebuilt = outdoorChanged || sourceBand != level || sourceUpper != upper ||
+                sourceTrafficBindVersion != trafficBindVersion ||
+                !ReferenceEquals(sourceCells, docCells) ||
+                !ReferenceEquals(sourceTracks, tracks) ||
+                !ReferenceEquals(sourceTunnelFixtures, tunnelFixtures) ||
+                !ReferenceEquals(sourceRailSignals, railSignals) ||
+                !ReferenceEquals(sourceCabinets, cabinets) ||
+                !ReferenceEquals(sourceTrafficLights, trafficLights) ||
+                !ReferenceEquals(sourceScanners, scanners) ||
+                !ReferenceEquals(sourceDetectors, detectors) ||
+                !ReferenceEquals(sourceEscalators, escalators) ||
+                !ReferenceEquals(sourceLifts, lifts) ||
+                !ReferenceEquals(sourceGates, gates) ||
+                !ReferenceEquals(sourceBooths, booths) ||
+                !ReferenceEquals(sourceLights, lights);
             if (rebuilt) {
                 source = index;
+                sourceCells = docCells;
+                sourceStreetLamps = streetLamps;
+                sourceRoadModules = roadModules;
+                sourceTracks = tracks;
+                sourceTunnelFixtures = tunnelFixtures;
+                sourceRailSignals = railSignals;
+                sourceCabinets = cabinets;
+                sourceTrafficLights = trafficLights;
+                sourceScanners = scanners;
+                sourceDetectors = detectors;
+                sourceEscalators = escalators;
+                sourceLifts = lifts;
+                sourceGates = gates;
+                sourceBooths = booths;
+                sourceLights = lights;
                 sourceRoads = roads;
                 sourceRoadEpoch = roadEpoch;
                 sourceTrafficBindVersion = trafficBindVersion;
                 sourceBand = level;
                 sourceUpper = upper;
                 RebuildEmitters(index, level, upper, storeyHeight, mounts);
-                RebuildOutdoorLightField();
+                if (outdoorChanged) RebuildOutdoorLightField();
                 dirtyPool = true;
+            } else if (!ReferenceEquals(source, index)) {
+                source = index;
             }
 
             if (!visible) {
@@ -561,7 +831,7 @@ namespace Metro.App {
                 if (e.RoomLight && roomLightDayScale <= 0.001f) continue;
                 var delta = e.Position - camPos;
                 float distSq = delta.sqrMagnitude;
-                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : e.RoomLight ? 72f : FadeEndDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : e.RoomLight ? 110f : FadeEndDistance;
                 if (distSq >= fadeEnd * fadeEnd) continue;
                 float dist = Mathf.Sqrt(distSq);
                 // Rank strictly by distance * priority (no frustum cliff) so rotating the camera
@@ -591,8 +861,8 @@ namespace Metro.App {
             for (int i = 0; i < count; i++) {
                 var entry = ranked[i];
                 var e = emitters[entry.Index];
-                float fadeStart = e.StreetLamp ? StreetLampRealFadeStart : e.TrafficLight ? 100f : e.RoomLight ? 42f : FadeStartDistance;
-                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : e.RoomLight ? 72f : FadeEndDistance;
+                float fadeStart = e.StreetLamp ? StreetLampRealFadeStart : e.TrafficLight ? 100f : e.RoomLight ? 65f : FadeStartDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : e.RoomLight ? 110f : FadeEndDistance;
                 float distFade = 1f - Mathf.InverseLerp(fadeStart, fadeEnd, entry.Distance);
                 distFade *= distFade;
                 float dayScale = e.StreetLamp
@@ -820,8 +1090,10 @@ namespace Metro.App {
             }
             foreach (var fixture in index.ModulesOfType("tunnel-fixture")) {
                 if (!InBand(fixture.Z) || fixture.Config.Text("variant") != "wall-light") continue;
-                var pivot = StationCoordinates.FloorTop(fixture.X, fixture.Y, fixture.ExactZ);
-                AddTunnelLamp(pivot + ModulePlacement.Rotation(fixture.Rotation) * StationTunnelMeshes.WallLampSpill);
+                bool hasTfWf = ModulePlacement.TryWallFacePose(fixture.Facts, out var tfPos, out var tfRot);
+                var pivot = hasTfWf ? tfPos : StationCoordinates.FloorTop(fixture.X, fixture.Y, fixture.ExactZ);
+                var fixtureRot = hasTfWf ? tfRot : ModulePlacement.Rotation(fixture.Rotation);
+                AddTunnelLamp(pivot + fixtureRot * StationTunnelMeshes.WallLampSpill);
             }
 
             // 1. Trackside rail signals (live red/green aspect lamp right in front of the hood).
@@ -1016,9 +1288,10 @@ namespace Metro.App {
                     var facts = ceilingLights[i]?.Facts;
                     if (facts != null && StationFootprints.IsWallLight(facts.Type, facts.Config)) {
                         bool spot = facts.Config.Text("variant") == "spot";
-                        var yaw = ModulePlacement.Rotation(facts.Rotation);
+                        var hasWf = ModulePlacement.TryWallFacePose(facts, out var wfPivot, out var wfYaw);
+                        var yaw = hasWf ? wfYaw : ModulePlacement.Rotation(facts.Rotation);
                         var dir = yaw * WallHeadRotation(spot) * Vector3.forward;
-                        var pivot = StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ);
+                        var pivot = hasWf ? wfPivot : StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ);
                         var origin = pivot + yaw * WallHeadPosition(spot);
                         emitters.Add(new Emitter(origin + dir * (spot ? .17f : .0525f),
                             new Color(1f, .97f, .92f), range: 10f, intensity: spot ? 5f : 3f,
@@ -1042,7 +1315,7 @@ namespace Metro.App {
                 foreach (var pair in clusters) {
                     var avg = pair.Value.sum / pair.Value.count;
                     float dropY = avg.y - 0.18f;
-                    float intensity = Mathf.Lerp(4.2f, 6.8f, Mathf.Clamp01((pair.Value.count - 1) / 3f));
+                    float intensity = Mathf.Lerp(1.1f, 1.8f, Mathf.Clamp01((pair.Value.count - 1) / 3f));
                     emitters.Add(new Emitter(
                         new Vector3(avg.x, dropY, avg.z),
                         roomColor,
@@ -1055,8 +1328,9 @@ namespace Metro.App {
                 }
             }
             // Screen-based & backlit showcase equipment (vending/ATM, TVM/recharge, wall & ceiling
-            // monitors, hanging PIDS TVs, digital/countdown clocks) uses analytical flat-plane
-            // rectangular surface lights (`StationSurfaceLights`) rather than close-range point lights.
+            // monitors, hanging PIDS TVs, digital/countdown clocks, powered retail shelves) uses
+            // analytical flat-plane rectangular surface lights (`StationSurfaceLights`) rather than
+            // close-range point lights.
         }
 
         public void Dispose() {

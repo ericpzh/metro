@@ -1,6 +1,6 @@
 import { cityStyleFor } from '../../../sim/cityStyles.ts'
 import * as THREE from 'three'
-import { PieceBuilder, plate } from '../PieceBuilder.ts'
+import { PieceBuilder, applyWallFace, plate } from '../PieceBuilder.ts'
 import { exitSpan } from '../../../sim/exits.ts'
 import { bindExitHeaderMap } from './ExitModel.ts'
 import { exitHeaderScale } from '../../exitHeaderResolution.ts'
@@ -26,7 +26,7 @@ export class DoorwayExitModel extends PieceBuilder {
     const map = bindExitHeaderMap(g, this.ctx, mod, width - .12, .48)
     const mat = this.ownedMaterial(new THREE.MeshBasicMaterial({ map }))
     plate(g, mat, width - 0.12, 0.48, centre, -0.428, 0.5, Math.PI).name='exit-doorway-sign'
-    this.placeLocal(g, mod)
+    if (!applyWallFace(g, mod, centre)) this.placeLocal(g, mod)
     // The logical exit remains on the floor storey; only the sign follows the
     // exact backing block course the player clicked.
     g.position.z += (mod.cfg.mountZ ?? mod.z + 1) - (mod.z + 1)

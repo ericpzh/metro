@@ -78,7 +78,9 @@ function modelGhostKey(mod: Module): string {
                           // hanging board it is drawn as.
                           ? `:${mod.cfg.mount ?? 'ceiling'}:${mod.cfg.boothId ?? ''}:${JSON.stringify(mod.cfg.bracketFace ?? mod.cfg.boothOffset ?? mod.cfg.bracketOffset ?? {})}`
                           : ''
-  if (mod.type === 'monitor') return `monitor:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg.mount}`
-  if (mod.type === 'mirror') return `mirror:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}x${mod.cfg.height ?? 1}`
-  return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}${span}`
+  const wf = (mod.cfg as { wallFace?: { x: number; y: number; turn: number; lift: number } } | undefined)?.wallFace
+  const wfKey = wf ? `:wf:${wf.x},${wf.y},${wf.turn},${wf.lift}` : ''
+  if (mod.type === 'monitor') return `monitor:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}:${mod.cfg.mount}${wfKey}`
+  if (mod.type === 'mirror') return `mirror:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.w}x${mod.cfg.height ?? 1}${wfKey}`
+  return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}${span}${wfKey}`
 }

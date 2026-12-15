@@ -21,9 +21,23 @@ namespace Metro.Build {
             }.ToString(Formatting.None);
         }
 
-        public static bool TryPose(ModuleConfig config, out Pose pose) {
+        public readonly struct WallFaceSpec {
+            public readonly double HalfW, Depth, Z0, Z1;
+            public readonly int WidthCells;
+            public readonly bool NarrowAllowed;
+            public WallFaceSpec(double halfW, double depth, double z0, double z1, int widthCells = 0, bool narrowAllowed = false) {
+                HalfW = halfW; Depth = depth; Z0 = z0; Z1 = z1; WidthCells = widthCells; NarrowAllowed = narrowAllowed;
+            }
+        }
+
+        public static bool TryPose(ModuleConfig config, out Pose pose) => TryPoseKey(config, "bracketFace", out pose);
+
+        public static bool TryWallFace(ModuleConfig config, out Pose pose) => TryPoseKey(config, "wallFace", out pose);
+
+        static bool TryPoseKey(ModuleConfig config, string keyName, out Pose pose) {
             pose = default;
-            string json = config.Json("bracketFace");
+            if (config == null) return false;
+            string json = config.Json(keyName);
             if (string.IsNullOrEmpty(json)) return false;
             try {
                 var obj = JObject.Parse(json);
@@ -150,12 +164,179 @@ namespace Metro.Build {
                 Math.Abs(Math.Sin((fit.Turn - pose.Turn) * Math.PI / 4)) < Eps && fit.Lift == pose.Lift);
         }
 
-        public static Point[] Plan(int x, int y, Pose pose, double length) {
+        public static Point[] WallFacePlan(int x, int y, Pose pose, double halfW, double depth) {
             double angle = pose.Turn * Math.PI / 2;
-            double tx = Math.Cos(angle) * HalfPlate, ty = Math.Sin(angle) * HalfPlate;
-            double nx = -Math.Sin(angle) * length, ny = Math.Cos(angle) * length;
+            double tx = Math.Cos(angle) * halfW, ty = Math.Sin(angle) * halfW;
+            double nx = -Math.Sin(angle) * depth, ny = Math.Cos(angle) * depth;
             double cx = x + pose.X, cy = y + pose.Y;
             return new Point[] { (cx - tx, cy - ty), (cx + tx, cy + ty), (cx + tx + nx, cy + ty + ny), (cx - tx + nx, cy - ty + ny) };
+        }
+
+        public static StationBox WallFaceEnvelope(int x, int y, Pose pose, double halfW, double depth, double z0, double z1) {
+            var outline = WallFacePlan(x, y, pose, halfW, depth);
+            return new StationBox(
+                outline.Min(p => p.Item1), outline.Min(p => p.Item2), z0 + pose.Lift,
+                outline.Max(p => p.Item1), outline.Max(p => p.Item2), z1 + pose.Lift);
+        }
+
+        public static Point[] Plan(int x, int y, Pose pose, double length) =>
+            WallFacePlan(x, y, pose, HalfPlate, length);
+
+        static IEnumerable<Point[]> SolidSupportSections(StationCellShape shape, double low, double high) {
+            if (!shape.IsTriangle) {
+                var rects = shape.Kind == StationShapeKind.Cuts
+                    ? StationCellRules.CutRectangles(shape.Mask) : new List<StationCutRect> { StationCellRules.Bounds(shape) };
+                return rects.Select(r => Rect(r.X0, r.Y0, r.X1, r.Y1));
+            }
+            if (shape.Triangle != StationTriangleKind.Plan) {
+                double depth = shape.Triangle == StationTriangleKind.Upper ? 1 - high : low;
+                return depth > Eps ? new[] { WedgeRect(shape.Side, depth) } : Array.Empty<Point[]>();
+            }
+            var (x, y) = StationCellRules.PlanTriangleCorner(shape.Side);
+            Point a = (x, y), b = (1 - x, y), c = (x, 1 - y);
+            return new[] { x == y ? new[] { a, b, c } : new[] { a, c, b } };
+        }
+
+        static List<(double Lo, double Hi)> CoplanarIntervals(
+                StationIndex index, double cx, double cy,
+                double tx, double ty, double nx, double ny,
+                int cz, double low, double high, double reach) {
+            var raw = new List<(double Lo, double Hi)>();
+            if (index == null) return raw;
+            double pad = reach + 1.05;
+            int minX = (int)Math.Floor(cx - pad), maxX = (int)Math.Floor(cx + pad);
+            int minY = (int)Math.Floor(cy - pad), maxY = (int)Math.Floor(cy + pad);
+            for (int bx = minX; bx <= maxX; bx++) {
+                for (int by = minY; by <= maxY; by++) {
+                    var c = index.GetCell(bx, by, cz);
+                    if (c == null || !c.IsSolid) continue;
+                    foreach (var poly in SolidSupportSections(StationCellRules.ShapeOf(c.Tags), low, high)) {
+                        foreach (var (a, b) in Edges(poly)) {
+                            double edx = b.Item1 - a.Item1, edy = b.Item2 - a.Item2;
+                            double elen = Math.Sqrt(edx * edx + edy * edy);
+                            if (elen < Eps) continue;
+                            double enx = edy / elen, eny = -edx / elen;
+                            if (enx * nx + eny * ny < 1 - 1e-5) continue;
+                            double ax = c.X + a.Item1, ay = c.Y + a.Item2;
+                            if (Math.Abs((ax - cx) * nx + (ay - cy) * ny) > 1e-4) continue;
+                            double s0 = (ax - cx) * tx + (ay - cy) * ty;
+                            double s1 = (c.X + b.Item1 - cx) * tx + (c.Y + b.Item2 - cy) * ty;
+                            raw.Add((Math.Min(s0, s1), Math.Max(s0, s1)));
+                        }
+                    }
+                }
+            }
+            if (raw.Count == 0) return raw;
+            raw.Sort((u, v) => u.Lo.CompareTo(v.Lo));
+            var merged = new List<(double Lo, double Hi)> { raw[0] };
+            for (int i = 1; i < raw.Count; i++) {
+                var cur = raw[i];
+                var prev = merged[merged.Count - 1];
+                if (cur.Lo <= prev.Hi + 1e-4) merged[merged.Count - 1] = (prev.Lo, Math.Max(prev.Hi, cur.Hi));
+                else merged.Add(cur);
+            }
+            return merged;
+        }
+
+        public static bool SnapWallFace(
+                StationIndex index, StationCellRecord cell, StationPlacementHit hit,
+                WallFaceSpec spec, out Pose pose) {
+            pose = default;
+            var shape = StationCellRules.ShapeOf(cell.Tags);
+            if (shape.IsFull) return false;
+            int dx = hit.PlaceX - hit.X, dy = hit.PlaceY - hit.Y;
+            if (dx == 0 && dy == 0 && (!shape.IsTriangle || shape.Triangle == StationTriangleKind.Plan ||
+                hit.Point.Z <= cell.Z + Eps || hit.Point.Z >= cell.Z + 1 - Eps)) return false;
+            double lx = hit.Point.X - cell.X, ly = hit.Point.Y - cell.Y;
+            bool hasBest = false;
+            (Point A, Point B) bestEdge = default;
+            double bestScore = double.PositiveInfinity;
+            double Tall(Point p) => shape.Side switch {
+                StationWallSide.N => p.Item2, StationWallSide.S => 1 - p.Item2,
+                StationWallSide.E => p.Item1, _ => 1 - p.Item1,
+            };
+            foreach (var edge in Faces(shape)) {
+                var (a, b) = edge;
+                double edx = b.Item1 - a.Item1, edy = b.Item2 - a.Item2;
+                double elen = Math.Sqrt(edx * edx + edy * edy);
+                if (elen < Eps) continue;
+                if (shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan && Tall(a) == 0 && Tall(b) == 0) continue;
+                double etx = edx / elen, ety = edy / elen;
+                double enx = ety, eny = -etx;
+                double nearest = Math.Clamp((lx - a.Item1) * etx + (ly - a.Item2) * ety, 0, elen);
+                double ex = lx - a.Item1 - etx * nearest, ey = ly - a.Item2 - ety * nearest;
+                double rank = Math.Sqrt(ex * ex + ey * ey) - Eps * (enx * dx + eny * dy);
+                if (rank < bestScore) { bestEdge = edge; bestScore = rank; hasBest = true; }
+            }
+            if (!hasBest) return false;
+            var (ba, bb) = bestEdge;
+            double len = Math.Sqrt((bb.Item1 - ba.Item1) * (bb.Item1 - ba.Item1) + (bb.Item2 - ba.Item2) * (bb.Item2 - ba.Item2));
+            double tx = (bb.Item1 - ba.Item1) / len, ty = (bb.Item2 - ba.Item2) / len;
+            double nx = ty, ny = -tx;
+            double turn = Math.Atan2(-nx, ny) / (Math.PI / 2);
+            double lo = spec.HalfW, hi = len - spec.HalfW, lift = 0;
+            if (shape.IsTriangle && shape.Triangle != StationTriangleKind.Plan) {
+                double start = Tall(ba), end = Tall(bb);
+                if (start != end) {
+                    double bandLo = Math.Max(0, spec.Z0 - cell.Z);
+                    double bandHi = Math.Min(1, spec.Z1 - cell.Z);
+                    if (shape.Triangle == StationTriangleKind.Upper && bandLo >= 0.12 && 1 - bandHi < 2 * spec.HalfW) lift = -0.12;
+                    double depth = shape.Triangle == StationTriangleKind.Upper ? 1 - (bandHi + lift) : bandLo;
+                    if (start > end) hi = Math.Min(hi, depth - spec.HalfW);
+                    else lo = Math.Max(lo, len - depth + spec.HalfW);
+                }
+            }
+            double at;
+            if (lo <= hi + Eps) {
+                at = (lo + hi) / 2;
+            } else {
+                double mid = len / 2;
+                double midX = cell.X + ba.Item1 + tx * mid, midY = cell.Y + ba.Item2 + ty * mid;
+                double low = Math.Max(0, spec.Z0 + lift - cell.Z), high = Math.Min(1, spec.Z1 + lift - cell.Z);
+                (double Lo, double Hi)? span = null;
+                if (high - low > Eps) {
+                    foreach (var iv in CoplanarIntervals(index, midX, midY, tx, ty, nx, ny, cell.Z, low, high, spec.HalfW + 1)) {
+                        if (iv.Lo <= 1e-4 && iv.Hi >= -1e-4) { span = iv; break; }
+                    }
+                }
+                if (span.HasValue && span.Value.Hi - span.Value.Lo >= 2 * spec.HalfW - 1e-4) {
+                    bool axisAligned = Math.Abs(tx) < Eps || Math.Abs(ty) < Eps;
+                    double pref = axisAligned && spec.WidthCells > 0 && spec.WidthCells % 2 == 0 ? 0.5 : 0;
+                    double clamped = Math.Clamp(pref, span.Value.Lo + spec.HalfW, span.Value.Hi - spec.HalfW);
+                    at = mid + clamped;
+                } else {
+                    at = mid;
+                }
+            }
+            pose = new Pose(ba.Item1 + tx * at, ba.Item2 + ty * at, turn, lift);
+            return true;
+        }
+
+        public static bool WallFaceSupported(StationIndex index, int x, int y, Pose pose, WallFaceSpec spec) {
+            double angle = pose.Turn * Math.PI / 2;
+            double tx = Math.Cos(angle), ty = Math.Sin(angle);
+            double nx = -Math.Sin(angle), ny = Math.Cos(angle);
+            double cx = x + pose.X, cy = y + pose.Y;
+            double z0 = spec.Z0 + pose.Lift, z1 = spec.Z1 + pose.Lift;
+            if (z1 - z0 < Eps) return false;
+            int firstCourse = (int)Math.Floor(z0 + Eps);
+            int lastCourse = (int)Math.Ceiling(z1 - Eps) - 1;
+            for (int cz = firstCourse; cz <= lastCourse; cz++) {
+                double low = Math.Max(0, z0 - cz), high = Math.Min(1, z1 - cz);
+                if (high - low < Eps) continue;
+                var intervals = CoplanarIntervals(index, cx, cy, tx, ty, nx, ny, cz, low, high, spec.HalfW);
+                bool covered = false;
+                for (int i = 0; i < intervals.Count; i++) {
+                    var iv = intervals[i];
+                    if (iv.Lo <= -spec.HalfW + 1e-4 && iv.Hi >= spec.HalfW - 1e-4) {
+                        if (iv.Hi - iv.Lo < 1 - 1e-4 && !spec.NarrowAllowed) return false;
+                        covered = true;
+                        break;
+                    }
+                }
+                if (!covered) return false;
+            }
+            return true;
         }
 
         public static bool IntersectsCell(Point[] plan, StationBox box, StationCellRecord cell) {
