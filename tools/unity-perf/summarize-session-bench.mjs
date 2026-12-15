@@ -101,6 +101,22 @@ if (allBursts.length > 0) {
   lines.push('');
 }
 
+// Preview + WASD camera pan sessions
+const panScenario = report.scenarios?.['preview-pan-drag'];
+if (panScenario?.panSessions?.length) {
+  lines.push('## Preview & Click-Drag + WASD Camera Pan');
+  lines.push('');
+  lines.push('| Session | Travel (m) | Avg / 1% Low FPS | Frame P50 / P95 / Max (ms) | Hover P50 / Max (ms) | GC0 |');
+  lines.push('| --- | ---: | ---: | ---: | ---: | ---: |');
+  for (const p of panScenario.panSessions) {
+    lines.push(
+      `| \`${p.op}\` | ${fmt(p.cameraTravelMetres)} | ${fmt(p.averageFps)} / ${fmt(p.onePercentLowFps)} | ` +
+      `${fmt(p.p50Ms)} / ${fmt(p.p95Ms)} / ${fmt(p.maxMs)} | ${fmt(p.hoverP50Ms)} / ${fmt(p.hoverMaxMs)} | ${p.gc0Delta ?? 0} |`
+    );
+  }
+  lines.push('');
+}
+
 // Zone Map & View Switches
 const zoneScenario = report.scenarios?.['zone-map'];
 if (zoneScenario?.viewSwitches?.length) {

@@ -26,7 +26,7 @@ namespace Metro.App {
 
         string reportPath = "";
         string targetDemo = "tianhe";
-        string[] targetScenarios = { "rapid-burst", "heavy-build", "zone-map", "live-rush-build", "soak-leak" };
+        string[] targetScenarios = { "rapid-burst", "heavy-build", "preview-pan-drag", "zone-map", "live-rush-build", "soak-leak" };
         int soakWaves = 6;
 
         readonly List<double> scenarioFrameMs = new List<double>(4096);
@@ -46,7 +46,7 @@ namespace Metro.App {
                 demo = args[demoIdx + 1].Trim().ToLowerInvariant();
             }
 
-            string[] scenarios = { "rapid-burst", "heavy-build", "zone-map", "live-rush-build", "soak-leak" };
+            string[] scenarios = { "rapid-burst", "heavy-build", "preview-pan-drag", "zone-map", "live-rush-build", "soak-leak" };
             int scenIdx = Array.IndexOf(args, "-metroSessionScenarios");
             if (scenIdx >= 0 && scenIdx + 1 < args.Length && !string.IsNullOrWhiteSpace(args[scenIdx + 1])) {
                 scenarios = args[scenIdx + 1]
@@ -218,6 +218,9 @@ namespace Metro.App {
                     case "heavy-build":
                         yield return RunHeavyBuildScenario(host, sOut, allCommitRecords);
                         break;
+                    case "preview-pan-drag":
+                        yield return RunPreviewPanDragScenario(host, sOut, allCommitRecords);
+                        break;
                     case "zone-map":
                         yield return RunZoneMapScenario(host, sOut, allCommitRecords);
                         break;
@@ -358,16 +361,19 @@ namespace Metro.App {
             int concourseZ = host.Index.Levels.Contains(-5) ? -5 : host.Document.OpeningLevel;
             int platformZ = host.Index.Levels.Contains(-10) ? -10 : concourseZ;
 
-            // 10 clicks/sec bursts across high-frequency placeable families:
+            // 20 clicks/sec-paced (10 Hz, 20 clicks each) bursts across lightweight AND heavy placeable families:
             var burstSpecs = new (string label, int level, string tool, JObject settings, int count, int spacing, bool emptyCell)[] {
-                ("burst-10hz-bench", concourseZ, "module", new JObject { ["moduleType"] = "bench-steel-1", ["rotation"] = 0 }, 10, 2, false),
-                ("burst-10hz-gate", concourseZ, "module", new JObject { ["moduleType"] = "gate-new", ["rotation"] = 0 }, 10, 1, false),
-                ("burst-10hz-tvm", concourseZ, "module", new JObject { ["moduleType"] = "tvm", ["rotation"] = 0 }, 10, 2, false),
-                ("burst-10hz-pillar", concourseZ, "module", new JObject { ["moduleType"] = "pillar-slim", ["rotation"] = 0 }, 10, 2, false),
-                ("burst-10hz-light", concourseZ, "module", new JObject { ["moduleType"] = "light-circular", ["rotation"] = 0 }, 10, 2, false),
-                ("burst-10hz-bin", platformZ, "module", new JObject { ["moduleType"] = "bin", ["rotation"] = 0 }, 10, 2, false),
-                ("burst-10hz-block", concourseZ, "block", new JObject { ["autoWalls"] = false }, 10, 1, true),
-                ("burst-10hz-tree", 0, "module", new JObject { ["moduleType"] = "tree-ash-tall", ["rotation"] = 0 }, 10, 3, false),
+                ("burst-10hz-bench", concourseZ, "module", new JObject { ["moduleType"] = "bench-steel-1", ["rotation"] = 0 }, 20, 2, false),
+                ("burst-10hz-gate", concourseZ, "module", new JObject { ["moduleType"] = "gate-new", ["rotation"] = 0 }, 20, 1, false),
+                ("burst-10hz-tvm", concourseZ, "module", new JObject { ["moduleType"] = "tvm", ["rotation"] = 0 }, 20, 2, false),
+                ("burst-10hz-tv", concourseZ, "module", new JObject { ["moduleType"] = "tv", ["rotation"] = 0 }, 20, 2, false),
+                ("burst-10hz-shelf-cooler", concourseZ, "module", new JObject { ["moduleType"] = "shelf-cooler", ["rotation"] = 0 }, 20, 2, false),
+                ("burst-10hz-light", concourseZ, "module", new JObject { ["moduleType"] = "light-circular", ["rotation"] = 0 }, 20, 2, false),
+                ("burst-10hz-bin", platformZ, "module", new JObject { ["moduleType"] = "bin", ["rotation"] = 0 }, 20, 2, false),
+                ("burst-10hz-block", concourseZ, "block", new JObject { ["autoWalls"] = false }, 20, 1, true),
+                ("burst-10hz-traffic-light", 0, "module", new JObject { ["moduleType"] = "traffic-light", ["rotation"] = 0 }, 20, 2, false),
+                ("burst-10hz-guidepost", 0, "module", new JObject { ["moduleType"] = "guidepost", ["rotation"] = 0 }, 20, 2, false),
+                ("burst-10hz-tree", 0, "module", new JObject { ["moduleType"] = "tree-ash-tall", ["rotation"] = 0 }, 20, 3, false),
             };
 
             foreach (var spec in burstSpecs) {
@@ -375,18 +381,26 @@ namespace Metro.App {
                 yield return SetToolAndLevelAndSyncCoroutine(host, spec.level, spec.tool, spec.settings);
 
                 List<StationCellKey> cells = spec.emptyCell
-                    ? FindEmptyCellRow(host, spec.level, spec.count, spec.spacing, used)
-                    : FindOpenFloorRow(host, spec.level, spec.count, spec.spacing, used);
+                    ? FindEmptyCellCluster(host, spec.level, spec.count, spec.spacing, used)
+                    : FindOpenFloorCluster(host, spec.level, spec.count, spec.spacing, used);
                 if (cells.Count < 4) continue;
 
-                // Frame midpoint so all targets stay inside the viewport without moving camera mid-burst:
-                var mid = cells[cells.Count / 2];
-                ProbeCoord(host, mid, focus: true, distance: Math.Max(28f, cells.Count * spec.spacing * 2.2f), solidCenter: !spec.emptyCell, exactCell: !spec.emptyCell);
+                // Frame cluster centroid so all 20 targets stay inside the viewport without moving camera mid-burst:
+                int sumX = 0, sumY = 0, minX = int.MaxValue, maxX = int.MinValue, minY = int.MaxValue, maxY = int.MinValue;
+                foreach (var c in cells) {
+                    sumX += c.X; sumY += c.Y;
+                    if (c.X < minX) minX = c.X; if (c.X > maxX) maxX = c.X;
+                    if (c.Y < minY) minY = c.Y; if (c.Y > maxY) maxY = c.Y;
+                }
+                var mid = new StationCellKey(sumX / cells.Count, sumY / cells.Count, spec.level);
+                float span = Math.Max(maxX - minX + 1, maxY - minY + 1);
+                float camDist = Math.Max(30f, span * 2.4f);
+                ProbeCoord(host, mid, focus: true, distance: camDist, solidCenter: !spec.emptyCell, exactCell: !spec.emptyCell);
                 for (int f = 0; f < 8; f++) yield return null;
 
                 var screenTargets = new List<(double u, double v)>(cells.Count);
                 foreach (var c in cells) {
-                    var p = ProbeCoord(host, c, focus: false, distance: 30f, solidCenter: !spec.emptyCell, exactCell: !spec.emptyCell);
+                    var p = ProbeCoord(host, c, focus: false, distance: camDist, solidCenter: !spec.emptyCell, exactCell: !spec.emptyCell);
                     if (p != null && p["u"] != null && p["v"] != null) {
                         double u = (double)p["u"], v = (double)p["v"];
                         if (u > 0.08 && u < 0.92 && v > 0.10 && v < 0.88) screenTargets.Add((u, v));
@@ -398,9 +412,9 @@ namespace Metro.App {
                 yield return new WaitForSecondsRealtime(0.15f);
             }
 
-            // Rapid 10 Hz Ctrl+Z undo burst (undo last 10 placed items):
+            // Rapid 10 Hz Ctrl+Z undo burst (undo last 20 placed items):
             StationSessionProfiler.SetContext("rapid-burst", 0, "burst-10hz-ctrl-z");
-            yield return RunRapidUndoBurstCoroutine(host, "burst-10hz-ctrl-z", 10, 100.0, bursts, allBursts);
+            yield return RunRapidUndoBurstCoroutine(host, "burst-10hz-ctrl-z", 20, 100.0, bursts, allBursts);
 
             // Fast fence & tactile drag runs:
             var fenceRow = FindOpenFloorRow(host, concourseZ, 8, 1, used);
@@ -471,16 +485,17 @@ namespace Metro.App {
                 }
             }
 
-            // 4. High-volume concourse equipment placement (~24 diverse items):
+            // 4. High-volume concourse equipment placement (lightweight + heavy indoor objects):
             string[] concourseItems = {
                 "gate-new", "gate-new", "gate-new", "gate-new",
                 "tvm", "tvm", "vending", "vending-wide", "atm",
                 "xray-scanner", "metal-detector",
+                "tv", "tv-double", "shelf-cooler", "electrical-cabinet", "psd-end", "rail-signal", "stair-block",
                 "bench-steel-1", "bench-wood-1", "bin", "extinguisher",
                 "light-circular", "light-rectangular", "vent", "cctv", "cctv-dome",
                 "sign-ceiling", "clock-digital", "pillar-slim", "hanger-post"
             };
-            var placeCells = FindOpenFloorRow(host, concourseZ, concourseItems.Length, 2, used);
+            var placeCells = FindOpenFloorCluster(host, concourseZ, concourseItems.Length, 2, used);
             var placedMoveTargets = new List<(StationCellKey from, StationCellKey to, string kind)>();
             for (int i = 0; i < Math.Min(concourseItems.Length, placeCells.Count); i++) {
                 string item = concourseItems[i];
@@ -496,6 +511,19 @@ namespace Metro.App {
                         placedMoveTargets.Add((placeCells[i], dest, item));
                     }
                 }
+            }
+
+            // 4b. Heavy vertical circulation & large structures on concourse (slowest indoor objects):
+            string[] heavyVerticalItems = { "escalator", "walkway", "lift", "stair-straight", "stair-left90" };
+            var vertCells = FindOpenFloorCluster(host, concourseZ, heavyVerticalItems.Length, 6, used);
+            for (int i = 0; i < Math.Min(heavyVerticalItems.Length, vertCells.Count); i++) {
+                string item = heavyVerticalItems[i];
+                StationSessionProfiler.SetContext("heavy-build", 0, "heavy-place-" + item);
+                yield return SetToolAndLevelAndSyncCoroutine(host, concourseZ, "module", new JObject { ["moduleType"] = item, ["rotation"] = 0 });
+                var p = ProbeCoord(host, vertCells[i], focus: true, distance: 30f, solidCenter: true, exactCell: true);
+                if (p == null) continue;
+                for (int f = 0; f < 4; f++) yield return null;
+                yield return ClickPointerAndWaitCommit(host, (double)p["u"], (double)p["v"], "left", 1, "heavy-place-" + item, commits, allCommits);
             }
 
             // 5. Move 3 placed fixtures across cells (pickup ack + hover sweep + drop commit):
@@ -550,14 +578,17 @@ namespace Metro.App {
                 }
             }
 
-            string[] streetItems = { "tree-ash-tall", "tree-maple", "tree-oak", "street-lamp", "street-lamp", "bench-wood-1" };
-            var streetCells = FindOpenFloorRow(host, 0, streetItems.Length, 3, used);
+            string[] streetItems = {
+                "exit", "exit-virtual", "roof-truss", "roof-shell", "roof-canopy",
+                "traffic-light", "busstop-short", "cctv-post", "guidepost", "ac-unit",
+                "tree-ash-tall", "tree-maple", "tree-oak", "street-lamp", "street-lamp", "bench-wood-1"
+            };
+            var streetCells = FindOpenFloorCluster(host, 0, streetItems.Length, 5, used);
             for (int i = 0; i < Math.Min(streetItems.Length, streetCells.Count); i++) {
                 string item = streetItems[i];
                 StationSessionProfiler.SetContext("heavy-build", 0, "street-place-" + item);
-                SetToolAndLevel(host, 0, "module", new JObject { ["moduleType"] = item, ["rotation"] = 0 });
-                for (int f = 0; f < 3; f++) yield return null;
-                var p = ProbeCoord(host, streetCells[i], focus: true, distance: 26f, solidCenter: true, exactCell: true);
+                yield return SetToolAndLevelAndSyncCoroutine(host, 0, "module", new JObject { ["moduleType"] = item, ["rotation"] = 0 });
+                var p = ProbeCoord(host, streetCells[i], focus: true, distance: 30f, solidCenter: true, exactCell: true);
                 if (p == null) continue;
                 for (int f = 0; f < 3; f++) yield return null;
                 yield return ClickPointerAndWaitCommit(host, (double)p["u"], (double)p["v"], "left", 1, "street-place-" + item, commits, allCommits);
@@ -574,6 +605,289 @@ namespace Metro.App {
             }
 
             sOut["commitSummary"] = SummarizeCommitRecords(commits);
+        }
+
+        // =====================================================================
+        // Scenario 2b: preview-pan-drag (WASD camera pan while holding previews,
+        // click-drag + WASD pan, and super-long 100-cell drag & 100-cell delete)
+        // =====================================================================
+        IEnumerator RunPreviewPanDragScenario(
+            StationGameHost host, JObject sOut, List<JObject> allCommits) {
+            HostCmd(host, "sim.play", new JObject { ["playing"] = false });
+            var commits = new JArray();
+            var panSessions = new JArray();
+            sOut["commits"] = commits;
+            sOut["panSessions"] = panSessions;
+
+            var used = new HashSet<StationCellKey>();
+            int concourseZ = host.Index.Levels.Contains(-5) ? -5 : host.Document.OpeningLevel;
+            var b = host.Index.Bounds;
+            var concourseMid = new StationCellKey((b.MinX + b.MaxX) / 2, (b.MinY + b.MaxY) / 2, concourseZ);
+            var streetMid = new StationCellKey((b.MinX + b.MaxX) / 2, (b.MinY + b.MaxY) / 2, 0);
+
+            // 1. Holding live placement previews while panning a large distance via WASD + Shift:
+            var previewSpecs = new (string label, int level, StationCellKey focusCell, string tool, JObject settings)[] {
+                ("preview-wasd-pan-gate", concourseZ, concourseMid, "module", new JObject { ["moduleType"] = "gate-new", ["rotation"] = 0 }),
+                ("preview-wasd-pan-escalator", concourseZ, concourseMid, "module", new JObject { ["moduleType"] = "escalator", ["rotation"] = 0 }),
+                ("preview-wasd-pan-roof-truss", 0, streetMid, "module", new JObject { ["moduleType"] = "roof-truss", ["rotation"] = 0 }),
+                ("preview-wasd-pan-bench", concourseZ, concourseMid, "module", new JObject { ["moduleType"] = "bench-steel-1", ["rotation"] = 0 }),
+                ("preview-wasd-pan-street-lamp", 0, streetMid, "module", new JObject { ["moduleType"] = "street-lamp", ["rotation"] = 0 }),
+                ("preview-wasd-pan-block", concourseZ, concourseMid, "block", new JObject { ["autoWalls"] = true }),
+            };
+            foreach (var spec in previewSpecs) {
+                StationSessionProfiler.SetContext("preview-pan-drag", 0, spec.label);
+                yield return SetToolAndLevelAndSyncCoroutine(host, spec.level, spec.tool, spec.settings);
+                yield return RunPreviewWasdPanCoroutine(host, spec.focusCell, spec.label, spec.tool, panSessions);
+            }
+
+            // 2. Click-drag while panning a large distance with WASD + Shift (block build + right-drag delete):
+            var panBlockOrigin = FindEmptyRectOrigin(host, concourseZ, 24, 6, used);
+            if (panBlockOrigin.HasValue) {
+                StationSessionProfiler.SetContext("preview-pan-drag", 0, "click-drag-wasd-pan-block-build");
+                yield return SetToolAndLevelAndSyncCoroutine(host, concourseZ, "block", new JObject { ["autoWalls"] = false });
+                yield return RunClickDragWasdPanCoroutine(
+                    host, panBlockOrigin.Value, "left", 1,
+                    0x44, "d", "KeyD", 1.1f,
+                    "click-drag-wasd-pan-block-build", commits, allCommits, panSessions, solidCenter: false);
+
+                StationSessionProfiler.SetContext("preview-pan-drag", 0, "click-drag-wasd-pan-block-delete");
+                yield return RunClickDragWasdPanCoroutine(
+                    host, new StationCellKey(panBlockOrigin.Value.X + 18, panBlockOrigin.Value.Y + 2, concourseZ), "right", 2,
+                    0x41, "a", "KeyA", 1.1f,
+                    "click-drag-wasd-pan-block-delete", commits, allCommits, panSessions, solidCenter: true);
+            }
+
+            // 3. Super-long 100-cell (20x5) auto-wall block hall drag AND 100-cell delete:
+            var hall100Origin = new StationCellKey(b.MaxX + 8, (b.MinY + b.MaxY) / 2 - 14, concourseZ);
+            StationSessionProfiler.SetContext("preview-pan-drag", 0, "drag-100cell-block-20x5");
+            yield return SetToolAndLevelAndSyncCoroutine(host, concourseZ, "block", new JObject { ["autoWalls"] = true });
+            var h0 = hall100Origin;
+            var h1 = new StationCellKey(h0.X + 19, h0.Y + 4, concourseZ);
+            var hMid = new StationCellKey(h0.X + 10, h0.Y + 2, concourseZ);
+            ProbeCoord(host, hMid, focus: true, distance: 56f);
+            for (int f = 0; f < 6; f++) yield return null;
+            var hp0 = ProbeCoord(host, h0, focus: false, distance: 56f);
+            var hp1 = ProbeCoord(host, h1, focus: false, distance: 56f);
+            if (hp0 != null && hp1 != null) {
+                yield return RunDragCommitCoroutine(
+                    host, (double)hp0["u"], (double)hp0["v"], (double)hp1["u"], (double)hp1["v"],
+                    "left", 1, 16, "drag-100cell-block-20x5", commits, allCommits);
+
+                // Delete all 100 cells (+ perimeter auto-walls) in one right-click drag:
+                StationSessionProfiler.SetContext("preview-pan-drag", 0, "delete-100cell-block-20x5");
+                var dp0 = ProbeCoord(host, h0, focus: false, distance: 56f, solidCenter: true, exactCell: true);
+                var dp1 = ProbeCoord(host, h1, focus: false, distance: 56f, solidCenter: true, exactCell: true);
+                if (dp0 != null && dp1 != null) {
+                    yield return RunDragCommitCoroutine(
+                        host, (double)dp0["u"], (double)dp0["v"], (double)dp1["u"], (double)dp1["v"],
+                        "right", 2, 16, "delete-100cell-block-20x5", commits, allCommits);
+                }
+            }
+
+            // 4. Super-long ~100-cell Zone Map drag + delete AND click-drag + WASD pan on concourse:
+            HostCmd(host, "view.set", new JObject { ["key"] = "zones", ["value"] = true });
+            host.PublishStateNow();
+            for (int f = 0; f < 6; f++) yield return null;
+
+            StationCellKey? zone100Origin = FindOpenFloorRectOrigin(host, concourseZ, 20, 5, used);
+            int zw = 20, zh = 5;
+            if (!zone100Origin.HasValue) {
+                zone100Origin = FindOpenFloorRectOrigin(host, concourseZ, 12, 8, used);
+                zw = 12; zh = 8;
+            }
+            if (zone100Origin.HasValue) {
+                var z0 = zone100Origin.Value;
+                var z1 = new StationCellKey(z0.X + zw - 1, z0.Y + zh - 1, concourseZ);
+                var zMid = new StationCellKey(z0.X + zw / 2, z0.Y + zh / 2, concourseZ);
+                StationSessionProfiler.SetContext("preview-pan-drag", 0, "drag-100cell-zone-paid");
+                yield return SetToolAndLevelAndSyncCoroutine(host, concourseZ, "zone", new JObject { ["zoneBrush"] = "paid" });
+                ProbeCoord(host, zMid, focus: true, distance: 54f, solidCenter: true, exactCell: true);
+                for (int f = 0; f < 6; f++) yield return null;
+                var zp0 = ProbeCoord(host, z0, focus: false, distance: 54f, solidCenter: true, exactCell: true);
+                var zp1 = ProbeCoord(host, z1, focus: false, distance: 54f, solidCenter: true, exactCell: true);
+                if (zp0 != null && zp1 != null) {
+                    yield return RunDragCommitCoroutine(
+                        host, (double)zp0["u"], (double)zp0["v"], (double)zp1["u"], (double)zp1["v"],
+                        "left", 1, 16, "drag-100cell-zone-paid", commits, allCommits);
+
+                    StationSessionProfiler.SetContext("preview-pan-drag", 0, "delete-100cell-zone-erase");
+                    yield return RunDragCommitCoroutine(
+                        host, (double)zp0["u"], (double)zp0["v"], (double)zp1["u"], (double)zp1["v"],
+                        "right", 2, 16, "delete-100cell-zone-erase", commits, allCommits);
+                }
+
+                // Click-drag + WASD pan while Zone Map is active:
+                StationSessionProfiler.SetContext("preview-pan-drag", 0, "click-drag-wasd-pan-zone-paint");
+                yield return RunClickDragWasdPanCoroutine(
+                    host, z0, "left", 1,
+                    0x44, "d", "KeyD", 0.9f,
+                    "click-drag-wasd-pan-zone-paint", commits, allCommits, panSessions, solidCenter: true);
+            }
+
+            HostCmd(host, "view.set", new JObject { ["key"] = "zones", ["value"] = false });
+            host.PublishStateNow();
+            sOut["commitSummary"] = SummarizeCommitRecords(commits);
+        }
+
+        IEnumerator RunPreviewWasdPanCoroutine(
+            StationGameHost host, StationCellKey focusCell, string opLabel, string toolLabel, JArray panSessionsOut) {
+            var ui = StationDesktopUiPresenter.Active;
+            double sw = Math.Max(1, ui.TextureWidth > 0 ? ui.TextureWidth : Screen.width);
+            double sh = Math.Max(1, ui.TextureHeight > 0 ? ui.TextureHeight : Screen.height);
+            double cx = sw * 0.52, cy = sh * 0.52;
+
+            ProbeCoord(host, focusCell, focus: true, distance: 34f, solidCenter: true, exactCell: true);
+            for (int f = 0; f < 6; f++) yield return null;
+
+            // Mount the placement preview at viewport center:
+            ui.SendSyntheticMouse("move", cx, cy, "none", 0, 0, 0);
+            for (int f = 0; f < 4; f++) yield return null;
+
+            StationSessionProfiler.DrainHoverSamples(clear: true);
+            var panFrames = new List<double>(512);
+            int gc0Before = GC.CollectionCount(0);
+            var cam = host.stationCamera;
+            Vector3 prevCamPos = cam != null ? cam.transform.position : Vector3.zero;
+            double totalTravel = 0.0;
+            long t0 = Stopwatch.GetTimestamp();
+
+            // Pan a large loop across the station using Shift + D, W, A, S while jittering cursor so preview re-picks:
+            var legs = new (int vk, string key, string code, float sec)[] {
+                (0x44, "d", "KeyD", 0.95f),
+                (0x57, "w", "KeyW", 0.75f),
+                (0x41, "a", "KeyA", 0.95f),
+                (0x53, "s", "KeyS", 0.75f),
+            };
+            const int shiftMod = 1;
+            ui.SendSyntheticKey("down", 0x10, "Shift", "ShiftLeft", shiftMod);
+            int jitter = 0;
+            foreach (var leg in legs) {
+                ui.SendSyntheticKey("down", leg.vk, leg.key, leg.code, shiftMod);
+                float elapsed = 0f;
+                while (elapsed < leg.sec) {
+                    yield return null;
+                    float dt = Time.unscaledDeltaTime;
+                    elapsed += dt;
+                    panFrames.Add(dt * 1000.0);
+                    if (cam != null) {
+                        var cur = cam.transform.position;
+                        totalTravel += Vector3.Distance(prevCamPos, cur);
+                        prevCamPos = cur;
+                    }
+                    jitter ^= 1;
+                    ui.SendSyntheticMouse("move", cx + (jitter == 0 ? -3.0 : 3.0), cy + (jitter == 0 ? 2.0 : -2.0), "none", 0, 0, 0);
+                }
+                ui.SendSyntheticKey("up", leg.vk, leg.key, leg.code, shiftMod);
+            }
+            ui.SendSyntheticKey("up", 0x10, "Shift", "ShiftLeft", 0);
+            for (int f = 0; f < 4; f++) yield return null;
+
+            double durationMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
+            int gc0Delta = GC.CollectionCount(0) - gc0Before;
+            var hoverSummary = StationSessionProfiler.SummarizeHoverSamples(StationSessionProfiler.DrainHoverSamples(clear: true));
+            var fp = SummarizeFrames(panFrames);
+            panSessionsOut.Add(new JObject {
+                ["op"] = opLabel,
+                ["tool"] = toolLabel,
+                ["durationMs"] = Math.Round(durationMs, 1),
+                ["cameraTravelMetres"] = Math.Round(totalTravel, 1),
+                ["frames"] = fp["count"],
+                ["averageFps"] = fp["averageFps"],
+                ["onePercentLowFps"] = fp["onePercentLowFps"],
+                ["p50Ms"] = fp["p50Ms"],
+                ["p95Ms"] = fp["p95Ms"],
+                ["maxMs"] = fp["maxMs"],
+                ["hoverCount"] = hoverSummary["count"],
+                ["hoverP50Ms"] = hoverSummary["totalMs"]?["p50"],
+                ["hoverMaxMs"] = hoverSummary["totalMs"]?["max"],
+                ["gc0Delta"] = gc0Delta,
+            });
+        }
+
+        IEnumerator RunClickDragWasdPanCoroutine(
+            StationGameHost host, StationCellKey startCell, string button, int buttonBit,
+            int panVk, string panKey, string panCode, float holdSeconds,
+            string opLabel, JArray commitsOut, List<JObject> allCommits, JArray panSessionsOut,
+            bool solidCenter) {
+            var ui = StationDesktopUiPresenter.Active;
+            double sw = Math.Max(1, ui.TextureWidth > 0 ? ui.TextureWidth : Screen.width);
+            double sh = Math.Max(1, ui.TextureHeight > 0 ? ui.TextureHeight : Screen.height);
+
+            var pStart = ProbeCoord(host, startCell, focus: true, distance: 34f, solidCenter: solidCenter, exactCell: solidCenter);
+            if (pStart == null) yield break;
+            for (int f = 0; f < 6; f++) yield return null;
+
+            double x0 = (double)pStart["u"] * sw;
+            double y0 = (double)pStart["v"] * sh;
+            double dragX = sw * (panVk == 0x44 ? 0.68 : 0.32);
+            double dragY = sh * 0.56;
+
+            StationEditProfileCommandHandler.DrainSamplesJson(clear: true);
+            StationSessionProfiler.DrainHoverSamples(clear: true);
+            int revBefore = host.CurrentRevision;
+            var panFrames = new List<double>(256);
+            int gc0Before = GC.CollectionCount(0);
+            var cam = host.stationCamera;
+            Vector3 prevCamPos = cam != null ? cam.transform.position : Vector3.zero;
+            double totalTravel = 0.0;
+            long panT0 = Stopwatch.GetTimestamp();
+
+            ui.SendSyntheticMouse("move", x0, y0, "none", 0, 0, 0);
+            yield return null;
+            ui.SendSyntheticMouse("down", x0, y0, button, buttonBit, 0, 1);
+            yield return new WaitForSecondsRealtime(0.175f);
+
+            const int shiftMod = 1;
+            ui.SendSyntheticKey("down", 0x10, "Shift", "ShiftLeft", shiftMod);
+            ui.SendSyntheticKey("down", panVk, panKey, panCode, shiftMod);
+
+            float elapsed = 0f;
+            int step = 0;
+            while (elapsed < holdSeconds) {
+                yield return null;
+                float dt = Time.unscaledDeltaTime;
+                elapsed += dt;
+                panFrames.Add(dt * 1000.0);
+                if (cam != null) {
+                    var cur = cam.transform.position;
+                    totalTravel += Vector3.Distance(prevCamPos, cur);
+                    prevCamPos = cur;
+                }
+                double t = Math.Min(1.0, elapsed / Math.Max(0.1f, holdSeconds));
+                double mx = x0 + (dragX - x0) * t + ((step++ & 1) == 0 ? -2.0 : 2.0);
+                double my = y0 + (dragY - y0) * t;
+                ui.SendSyntheticMouse("move", mx, my, "none", buttonBit, 0, 0);
+            }
+
+            ui.SendSyntheticKey("up", panVk, panKey, panCode, shiftMod);
+            ui.SendSyntheticKey("up", 0x10, "Shift", "ShiftLeft", 0);
+            yield return null;
+
+            long releaseTick = Stopwatch.GetTimestamp();
+            ui.SendSyntheticMouse("up", dragX, dragY, button, 0, 0, 1);
+
+            double panDurationMs = (releaseTick - panT0) * TicksToMs;
+            int gc0Delta = GC.CollectionCount(0) - gc0Before;
+            var hoverSummary = StationSessionProfiler.SummarizeHoverSamples(StationSessionProfiler.DrainHoverSamples(clear: true));
+            var fp = SummarizeFrames(panFrames);
+            panSessionsOut.Add(new JObject {
+                ["op"] = opLabel,
+                ["tool"] = button == "right" ? "drag-erase+wasd" : "drag+wasd",
+                ["durationMs"] = Math.Round(panDurationMs, 1),
+                ["cameraTravelMetres"] = Math.Round(totalTravel, 1),
+                ["frames"] = fp["count"],
+                ["averageFps"] = fp["averageFps"],
+                ["onePercentLowFps"] = fp["onePercentLowFps"],
+                ["p50Ms"] = fp["p50Ms"],
+                ["p95Ms"] = fp["p95Ms"],
+                ["maxMs"] = fp["maxMs"],
+                ["hoverCount"] = hoverSummary["count"],
+                ["hoverP50Ms"] = hoverSummary["totalMs"]?["p50"],
+                ["hoverMaxMs"] = hoverSummary["totalMs"]?["max"],
+                ["gc0Delta"] = gc0Delta,
+            });
+
+            yield return CollectCommitRecord(host, revBefore, releaseTick, opLabel, commitsOut, allCommits);
         }
 
         // =====================================================================
@@ -685,16 +999,16 @@ namespace Metro.App {
             int concourseZ = host.Index.Levels.Contains(-5) ? -5 : host.Document.OpeningLevel;
             int platformZ = host.Index.Levels.Contains(-10) ? -10 : concourseZ;
 
-            // 1. 10 Hz bench placement burst while crowds & trains are moving:
+            // 1. 10 Hz bench placement burst (20 clicks) while crowds & trains are moving:
             StationSessionProfiler.SetContext("live-rush-build", 0, "rush-10hz-bench");
             yield return SetToolAndLevelAndSyncCoroutine(host, concourseZ, "module", new JObject { ["moduleType"] = "bench-steel-1", ["rotation"] = 0 });
-            var row = FindOpenFloorRow(host, concourseZ, 10, 2, used);
+            var row = FindOpenFloorCluster(host, concourseZ, 20, 2, used);
             if (row.Count >= 5) {
-                ProbeCoord(host, row[row.Count / 2], focus: true, distance: 34f, solidCenter: true, exactCell: true);
+                ProbeCoord(host, row[row.Count / 2], focus: true, distance: 38f, solidCenter: true, exactCell: true);
                 for (int f = 0; f < 6; f++) yield return null;
                 var pts = new List<(double u, double v)>();
                 foreach (var c in row) {
-                    var p = ProbeCoord(host, c, focus: false, distance: 34f, solidCenter: true, exactCell: true);
+                    var p = ProbeCoord(host, c, focus: false, distance: 38f, solidCenter: true, exactCell: true);
                     if (p != null && p["u"] != null && p["v"] != null) {
                         double u = (double)p["u"], v = (double)p["v"];
                         if (u > 0.08 && u < 0.92 && v > 0.10 && v < 0.88) pts.Add((u, v));
@@ -1452,6 +1766,47 @@ namespace Metro.App {
             }
             foreach (var cell in best) used.Add(cell);
             return best;
+        }
+
+        static List<StationCellKey> FindOpenFloorCluster(StationGameHost host, int z, int count, int spacing, HashSet<StationCellKey> used) {
+            var b = host.Index.Bounds;
+            var occupied = BuildOccupiedFloorMap(host, z);
+            var res = new List<StationCellKey>(count);
+            int midX = (b.MinX + b.MaxX) / 2;
+            int midY = (b.MinY + b.MaxY) / 2;
+            int step = Math.Max(1, spacing);
+            for (int r = 0; r <= 90 && res.Count < count; r += step) {
+                for (int dy = -r; dy <= r && res.Count < count; dy += step) {
+                    for (int dx = -r; dx <= r && res.Count < count; dx += step) {
+                        if (r > 0 && Math.Abs(dx) != r && Math.Abs(dy) != r) continue;
+                        int x = midX + dx, y = midY + dy;
+                        var k = new StationCellKey(x, y, z);
+                        if (used.Contains(k) || !IsOpenFloorCell(host, x, y, z, occupied)) continue;
+                        used.Add(k);
+                        res.Add(k);
+                    }
+                }
+            }
+            return res;
+        }
+
+        static List<StationCellKey> FindEmptyCellCluster(StationGameHost host, int z, int count, int spacing, HashSet<StationCellKey> used) {
+            var b = host.Index.Bounds;
+            int baseX = b.MaxX + 5;
+            int baseY = (b.MinY + b.MaxY) / 2 - 4;
+            int step = Math.Max(1, spacing);
+            int cols = Math.Min(count, 5);
+            var res = new List<StationCellKey>(count);
+            for (int i = 0; i < count * 4 && res.Count < count; i++) {
+                int gx = i % cols;
+                int gy = i / cols;
+                var k = new StationCellKey(baseX + gx * step, baseY + gy * step, z);
+                if (!used.Contains(k) && host.Index.GetCell(k) == null) {
+                    used.Add(k);
+                    res.Add(k);
+                }
+            }
+            return res;
         }
 
         static List<StationCellKey> FindEmptyCellRow(StationGameHost host, int z, int count, int spacing, HashSet<StationCellKey> used) {

@@ -60,10 +60,42 @@ namespace Metro.App.Views {
             public StationCctvCatalog.CatalogResult Catalog = new StationCctvCatalog.CatalogResult();
             public long LastDocumentToken = long.MinValue;
             public bool CatalogValid;
+            public bool HasCatalogSnapshot;
+            public IReadOnlyList<StationModuleRecord> LastCctvRecords;
+            public IReadOnlyList<StationModuleRecord> LastMonitorRecords;
+            public int LastLevelBase;
+            public int LastStoreyHeight;
+            public IReadOnlyList<StationFloorDef> LastFloors;
         }
 
         static readonly Dictionary<StationDisplayArtwork.Scope, ScopeData> byScope =
             new Dictionary<StationDisplayArtwork.Scope, ScopeData>();
+
+        static Color32[] wallHudScratch;
+        static Color32[] ceilingHudScratch;
+
+        static readonly byte[] Glyph0 = { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E };
+        static readonly byte[] Glyph1 = { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E };
+        static readonly byte[] Glyph2 = { 0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F };
+        static readonly byte[] Glyph3 = { 0x1F, 0x02, 0x04, 0x06, 0x01, 0x11, 0x0E };
+        static readonly byte[] Glyph4 = { 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 };
+        static readonly byte[] Glyph5 = { 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E };
+        static readonly byte[] Glyph6 = { 0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E };
+        static readonly byte[] Glyph7 = { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 };
+        static readonly byte[] Glyph8 = { 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E };
+        static readonly byte[] Glyph9 = { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C };
+        static readonly byte[] GlyphA = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 };
+        static readonly byte[] GlyphB = { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E };
+        static readonly byte[] GlyphC = { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E };
+        static readonly byte[] GlyphD = { 0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C };
+        static readonly byte[] GlyphF = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 };
+        static readonly byte[] GlyphG = { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F };
+        static readonly byte[] GlyphM = { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 };
+        static readonly byte[] GlyphN = { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 };
+        static readonly byte[] GlyphS = { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E };
+        static readonly byte[] GlyphT = { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 };
+        static readonly byte[] GlyphY = { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 };
+        static readonly byte[] GlyphDash = { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 };
 
         static Shader cachedScreenShader;
 
@@ -173,10 +205,8 @@ namespace Metro.App.Views {
             var data = GetScopeData(scope, create: false);
             if (data == null) return;
             data.LastDocumentToken = documentToken;
-            data.CatalogValid = false;
-            EnsureCatalog(data, document, index);
-            bool hasCctvs = data.Catalog.Catalog.Count > 0;
 
+            bool pruned = false;
             for (int i = data.Monitors.Count - 1; i >= 0; i--) {
                 var binding = data.Monitors[i];
                 if (binding == null || !binding.Root) {
@@ -185,8 +215,26 @@ namespace Metro.App.Views {
                         data.ByMonitorId.Remove(binding.ModuleId);
                     }
                     data.Monitors.RemoveAt(i);
-                    continue;
+                    pruned = true;
                 }
+            }
+
+            if (!pruned && data.HasCatalogSnapshot && data.CatalogValid && document != null && index != null &&
+                ReferenceEquals(index.ModulesOfType("cctv"), data.LastCctvRecords) &&
+                ReferenceEquals(index.ModulesOfType("monitor"), data.LastMonitorRecords) &&
+                document.LevelBase == data.LastLevelBase &&
+                document.StoreyHeight == data.LastStoreyHeight &&
+                (ReferenceEquals(document.Floors, data.LastFloors) ||
+                 StationFloors.SequenceEqual(document.Floors, data.LastFloors))) {
+                return;
+            }
+
+            data.CatalogValid = false;
+            EnsureCatalog(data, document, index);
+            bool hasCctvs = data.Catalog.Catalog.Count > 0;
+
+            for (int i = data.Monitors.Count - 1; i >= 0; i--) {
+                var binding = data.Monitors[i];
                 if (data.Catalog.ByMonitorId.TryGetValue(binding.ModuleId, out var assignment)) {
                     binding.Assignment = assignment;
                 }
@@ -247,6 +295,16 @@ namespace Metro.App.Views {
             if (data.CatalogValid && data.Catalog != null) return;
             data.Catalog = StationCctvCatalog.Build(document, index);
             data.CatalogValid = true;
+            if (document != null && index != null) {
+                data.HasCatalogSnapshot = true;
+                data.LastCctvRecords = index.ModulesOfType("cctv");
+                data.LastMonitorRecords = index.ModulesOfType("monitor");
+                data.LastLevelBase = document.LevelBase;
+                data.LastStoreyHeight = document.StoreyHeight;
+                data.LastFloors = document.Floors;
+            } else {
+                data.HasCatalogSnapshot = false;
+            }
         }
 
         static void ApplyModeAndHud(MonitorBinding binding, StationWorldView world, bool hasCctvs,
@@ -424,7 +482,19 @@ namespace Metro.App.Views {
                 };
             }
 
-            var pixels = new Color32[w * h];
+            int count = w * h;
+            Color32[] pixels;
+            if (binding.IsWall && count == StationCctvCatalog.WallCols * WallTileWidth * StationCctvCatalog.WallRows * WallTileHeight) {
+                if (wallHudScratch == null || wallHudScratch.Length != count) wallHudScratch = new Color32[count];
+                else Array.Clear(wallHudScratch, 0, count);
+                pixels = wallHudScratch;
+            } else if (!binding.IsWall && count == CeilingTileWidth * CeilingTileHeight) {
+                if (ceilingHudScratch == null || ceilingHudScratch.Length != count) ceilingHudScratch = new Color32[count];
+                else Array.Clear(ceilingHudScratch, 0, count);
+                pixels = ceilingHudScratch;
+            } else {
+                pixels = new Color32[count];
+            }
             var bezel = new Color32(4, 7, 10, 255);
             var pillBg = new Color32(6, 11, 16, 195);
             var labelColor = new Color32(212, 243, 246, 255);
@@ -514,28 +584,28 @@ namespace Metro.App.Views {
         }
 
         static byte[] GlyphRows(char ch) => ch switch {
-            '0' => new byte[] { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E },
-            '1' => new byte[] { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E },
-            '2' => new byte[] { 0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F },
-            '3' => new byte[] { 0x1F, 0x02, 0x04, 0x06, 0x01, 0x11, 0x0E },
-            '4' => new byte[] { 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 },
-            '5' => new byte[] { 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E },
-            '6' => new byte[] { 0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E },
-            '7' => new byte[] { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 },
-            '8' => new byte[] { 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E },
-            '9' => new byte[] { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C },
-            'A' => new byte[] { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
-            'B' => new byte[] { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E },
-            'C' => new byte[] { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E },
-            'D' => new byte[] { 0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C },
-            'F' => new byte[] { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 },
-            'G' => new byte[] { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F },
-            'M' => new byte[] { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 },
-            'N' => new byte[] { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 },
-            'S' => new byte[] { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E },
-            'T' => new byte[] { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 },
-            'Y' => new byte[] { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 },
-            '-' => new byte[] { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 },
+            '0' => Glyph0,
+            '1' => Glyph1,
+            '2' => Glyph2,
+            '3' => Glyph3,
+            '4' => Glyph4,
+            '5' => Glyph5,
+            '6' => Glyph6,
+            '7' => Glyph7,
+            '8' => Glyph8,
+            '9' => Glyph9,
+            'A' => GlyphA,
+            'B' => GlyphB,
+            'C' => GlyphC,
+            'D' => GlyphD,
+            'F' => GlyphF,
+            'G' => GlyphG,
+            'M' => GlyphM,
+            'N' => GlyphN,
+            'S' => GlyphS,
+            'T' => GlyphT,
+            'Y' => GlyphY,
+            '-' => GlyphDash,
             _ => null,
         };
 

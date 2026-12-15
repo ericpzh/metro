@@ -1318,10 +1318,14 @@ namespace Metro.Sim {
         void InstallFacts(StagedServiceFacts staged) {
             document = staged?.Document ?? new StationSessionDocument();
             graph = staged?.Graph;
-            screeningRequired = document.Modules.Exists(module => module.Type == "metal-detector");
+            screeningRequired = document.ModulesOfType("metal-detector").Count > 0;
             screeningLanes.Clear();
             screeningRoutes.Clear();
+            var prevPlanner = planner;
             planner = staged?.Planner;
+            if (planner != null && prevPlanner != null) {
+                planner.AdoptScratchBuffers(prevPlanner);
+            }
             nearbyCrowd.Clear();
             if (planner != null) {
                 planner.Congestion = CongestionAt;

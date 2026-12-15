@@ -278,11 +278,39 @@ namespace Metro.Build {
             index ??= new StationIndex(document);
 
             var bodyIndex = new StaffBodySpatialIndex(index);
-            StationCellEditWorld lazyEditWorld = null;
+            HashSet<(int X, int Y)> groundHoles = null;
             bool VirtualSolidAt(int x, int y, int z) {
                 if (z != StationFootprints.GroundZ) return false;
-                lazyEditWorld ??= StationCellEditWorld.Build(index);
-                return lazyEditWorld.IsGround(x, y, z);
+                var existing = index.GetCell(x, y, z);
+                if (existing != null && existing.IsVoid) return false;
+                if (groundHoles == null) {
+                    groundHoles = new HashSet<(int X, int Y)>();
+                    var tracks = index.ModulesOfType("track");
+                    for (int i = 0; i < tracks.Count; i++) {
+                        var tr = tracks[i];
+                        if (tr != null && StationFootprints.TrackCutsGround(tr)) {
+                            foreach (var cell in StationTunnelRules.Footprint(tr)) {
+                                groundHoles.Add(((int)cell.X, (int)cell.Y));
+                            }
+                        }
+                    }
+                    var lifts = index.ModulesOfType("lift");
+                    for (int i = 0; i < lifts.Count; i++) {
+                        var lift = lifts[i];
+                        if (lift == null) continue;
+                        int lo = (int)Math.Round(Math.Min(lift.From?.Z ?? lift.Z, lift.To?.Z ?? lift.Z));
+                        int hi = (int)Math.Round(Math.Max(lift.From?.Z ?? lift.Z, lift.To?.Z ?? lift.Z));
+                        if (lo < StationFootprints.GroundZ && hi > StationFootprints.GroundZ) {
+                            int size = StationFootprints.LiftSize(lift);
+                            for (int dy = 0; dy < size; dy++) {
+                                for (int dx = 0; dx < size; dx++) {
+                                    groundHoles.Add((lift.X + dx, lift.Y + dy));
+                                }
+                            }
+                        }
+                    }
+                }
+                return !groundHoles.Contains((x, y));
             }
 
             bool HasClearance(StaffPoint point, string own = null, bool seated = false, StaffPoint? endPoint = null) {
@@ -362,8 +390,7 @@ namespace Metro.Build {
             var rooms = new Dictionary<string, string>(StringComparer.Ordinal);
             var officeCells = new Dictionary<string, StationCellRecord>(StringComparer.Ordinal);
             var officeKeys = new List<string>();
-            for (int i = 0; i < document.Cells.Count; i++) {
-                var c = document.Cells[i];
+            foreach (var c in document.Cells) {
                 if (c == null) continue;
                 if (c.IsSolid && c.Room == "office") {
                     string key = StationWalkGraph.CellKey(c.X, c.Y, c.Z);
@@ -831,8 +858,7 @@ namespace Metro.Build {
                     });
                 }
             }
-            for (int i = 0; i < document.Cells.Count; i++) {
-                var c = document.Cells[i];
+            foreach (var c in document.Cells) {
                 if (c != null && c.IsSolid && string.Equals(c.FinishTop, "floor.track", StringComparison.Ordinal)) {
                     boxes.Add(new RailExclusionBox {
                         X0 = c.X - RailExclusionMargin,

@@ -202,6 +202,478 @@ namespace Metro.Sim {
     }
 
     /// <summary>
+    /// Paged copy-on-write list of <see cref="StationModuleFact"/> structs.
+    /// Stores modules in fixed 256-entry pages (~72 KB/page) so incremental appends,
+    /// in-place updates, and tail/interior removals clone only touched pages instead
+    /// of copying all 77,000+ structs (~21.8 MB) per edit.
+    /// </summary>
+    public sealed class StationModuleFactList : IList<StationModuleFact>, IReadOnlyList<StationModuleFact> {
+        const int PageShift = 8;
+        const int PageSize = 1 << PageShift;
+        const int PageMask = PageSize - 1;
+
+        readonly List<StationModuleFact[]> pages;
+        readonly List<int> pageCounts;
+        int[] pageStarts;
+        bool uniformPages = true;
+        int count;
+
+        public StationModuleFactList() {
+            pages = new List<StationModuleFact[]>();
+            pageCounts = new List<int>();
+        }
+
+        public StationModuleFactList(int capacity) {
+            int pageCap = capacity > 0 ? ((capacity + PageSize - 1) >> PageShift) : 0;
+            pages = new List<StationModuleFact[]>(pageCap);
+            pageCounts = new List<int>(pageCap);
+        }
+
+        StationModuleFactList(List<StationModuleFact[]> pages, List<int> pageCounts, bool uniformPages, int count) {
+            this.pages = pages;
+            this.pageCounts = pageCounts;
+            this.uniformPages = uniformPages;
+            this.count = count;
+        }
+
+        public static implicit operator StationModuleFactList(List<StationModuleFact> source) {
+            if (source == null) return null;
+            var list = new StationModuleFactList(source.Count);
+            list.AddRange(source);
+            return list;
+        }
+
+        public int Count => count;
+        public bool IsReadOnly => false;
+
+        void EnsurePageStarts() {
+            if (uniformPages || pageStarts != null) return;
+            var starts = new int[pages.Count + 1];
+            int acc = 0;
+            for (int p = 0; p < pages.Count; p++) {
+                starts[p] = acc;
+                acc += pageCounts[p];
+            }
+            starts[pages.Count] = acc;
+            pageStarts = starts;
+        }
+
+        void Locate(int index, out int pageIndex, out int offset) {
+            if ((uint)index >= (uint)count) throw new ArgumentOutOfRangeException(nameof(index));
+            if (uniformPages) {
+                pageIndex = index >> PageShift;
+                offset = index & PageMask;
+                return;
+            }
+            EnsurePageStarts();
+            int lo = 0;
+            int hi = pages.Count - 1;
+            while (lo <= hi) {
+                int mid = (lo + hi) >> 1;
+                if (pageStarts[mid] <= index) {
+                    if (index < pageStarts[mid + 1]) {
+                        pageIndex = mid;
+                        offset = index - pageStarts[mid];
+                        return;
+                    }
+                    lo = mid + 1;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        public StationModuleFact this[int index] {
+            get {
+                Locate(index, out int p, out int o);
+                return pages[p][o];
+            }
+            set {
+                Locate(index, out int p, out int o);
+                pages[p][o] = value;
+            }
+        }
+
+        public void Add(StationModuleFact item) {
+            int last = pages.Count - 1;
+            if (last < 0 || pageCounts[last] >= PageSize) {
+                if (last >= 0 && pageCounts[last] < PageSize) uniformPages = false;
+                pages.Add(new StationModuleFact[PageSize]);
+                pageCounts.Add(0);
+                last = pages.Count - 1;
+            }
+            pages[last][pageCounts[last]++] = item;
+            count++;
+            pageStarts = null;
+        }
+
+        public void AddRange(IEnumerable<StationModuleFact> items) {
+            if (items == null) return;
+            if (items is IReadOnlyList<StationModuleFact> list) {
+                for (int i = 0; i < list.Count; i++) Add(list[i]);
+                return;
+            }
+            foreach (var item in items) Add(item);
+        }
+
+        public void Clear() {
+            pages.Clear();
+            pageCounts.Clear();
+            pageStarts = null;
+            uniformPages = true;
+            count = 0;
+        }
+
+        public bool Exists(Predicate<StationModuleFact> match) {
+            if (match == null) throw new ArgumentNullException(nameof(match));
+            for (int p = 0; p < pages.Count; p++) {
+                var page = pages[p];
+                int n = pageCounts[p];
+                for (int i = 0; i < n; i++) {
+                    if (match(page[i])) return true;
+                }
+            }
+            return false;
+        }
+
+        public StationModuleFact Find(Predicate<StationModuleFact> match) {
+            if (match == null) throw new ArgumentNullException(nameof(match));
+            for (int p = 0; p < pages.Count; p++) {
+                var page = pages[p];
+                int n = pageCounts[p];
+                for (int i = 0; i < n; i++) {
+                    if (match(page[i])) return page[i];
+                }
+            }
+            return default;
+        }
+
+        public int FindIndex(Predicate<StationModuleFact> match) {
+            if (match == null) throw new ArgumentNullException(nameof(match));
+            int idx = 0;
+            for (int p = 0; p < pages.Count; p++) {
+                var page = pages[p];
+                int n = pageCounts[p];
+                for (int i = 0; i < n; i++, idx++) {
+                    if (match(page[i])) return idx;
+                }
+            }
+            return -1;
+        }
+
+        public int RemoveAll(Predicate<StationModuleFact> match) {
+            if (match == null) throw new ArgumentNullException(nameof(match));
+            int removed = 0;
+            for (int p = pages.Count - 1; p >= 0; p--) {
+                var page = pages[p];
+                int n = pageCounts[p];
+                int write = 0;
+                for (int i = 0; i < n; i++) {
+                    if (match(page[i])) {
+                        removed++;
+                    } else {
+                        if (write != i) page[write] = page[i];
+                        write++;
+                    }
+                }
+                if (write == 0) {
+                    pages.RemoveAt(p);
+                    pageCounts.RemoveAt(p);
+                } else if (write < n) {
+                    Array.Clear(page, write, n - write);
+                    pageCounts[p] = write;
+                    if (p < pages.Count - 1) uniformPages = false;
+                }
+            }
+            if (removed > 0) {
+                count -= removed;
+                pageStarts = null;
+            }
+            return removed;
+        }
+
+        public int IndexOf(StationModuleFact item) {
+            int idx = 0;
+            for (int p = 0; p < pages.Count; p++) {
+                var page = pages[p];
+                int n = pageCounts[p];
+                for (int i = 0; i < n; i++, idx++) {
+                    if (EqualityComparer<StationModuleFact>.Default.Equals(page[i], item)) return idx;
+                }
+            }
+            return -1;
+        }
+
+        public bool Contains(StationModuleFact item) => IndexOf(item) >= 0;
+
+        public void CopyTo(StationModuleFact[] array, int arrayIndex) {
+            if (array == null) throw new ArgumentNullException(nameof(array));
+            int dst = arrayIndex;
+            for (int p = 0; p < pages.Count; p++) {
+                int n = pageCounts[p];
+                if (n > 0) {
+                    Array.Copy(pages[p], 0, array, dst, n);
+                    dst += n;
+                }
+            }
+        }
+
+        public void Insert(int index, StationModuleFact item) {
+            if (index == count) { Add(item); return; }
+            Locate(index, out int p, out int o);
+            int n = pageCounts[p];
+            if (n < PageSize) {
+                Array.Copy(pages[p], o, pages[p], o + 1, n - o);
+                pages[p][o] = item;
+                pageCounts[p] = n + 1;
+                if (p < pages.Count - 1) uniformPages = false;
+            } else {
+                var right = new StationModuleFact[PageSize];
+                int move = n - o;
+                Array.Copy(pages[p], o, right, 0, move);
+                pages[p][o] = item;
+                pageCounts[p] = o + 1;
+                pages.Insert(p + 1, right);
+                pageCounts.Insert(p + 1, move);
+                uniformPages = false;
+            }
+            count++;
+            pageStarts = null;
+        }
+
+        public bool Remove(StationModuleFact item) {
+            int idx = IndexOf(item);
+            if (idx < 0) return false;
+            RemoveAt(idx);
+            return true;
+        }
+
+        public void RemoveAt(int index) {
+            Locate(index, out int p, out int o);
+            int n = pageCounts[p];
+            if (n - 1 > o) Array.Copy(pages[p], o + 1, pages[p], o, n - 1 - o);
+            pages[p][n - 1] = default;
+            pageCounts[p] = n - 1;
+            if (pageCounts[p] == 0) {
+                pages.RemoveAt(p);
+                pageCounts.RemoveAt(p);
+            } else if (p < pages.Count - 1) {
+                uniformPages = false;
+            }
+            count--;
+            pageStarts = null;
+        }
+
+        internal StationModuleFactList CloneWithAppend(IReadOnlyList<StationModuleFact> added) {
+            var nextPages = new List<StationModuleFact[]>(pages.Count + ((added.Count + PageSize - 1) >> PageShift));
+            var nextCounts = new List<int>(nextPages.Capacity);
+            nextPages.AddRange(pages);
+            nextCounts.AddRange(pageCounts);
+            bool nextUniform = uniformPages;
+            int nextCount = count;
+
+            int last = nextPages.Count - 1;
+            bool clonedLast = false;
+            for (int i = 0; i < added.Count; i++) {
+                if (last < 0 || nextCounts[last] >= PageSize) {
+                    if (last >= 0 && nextCounts[last] < PageSize) nextUniform = false;
+                    nextPages.Add(new StationModuleFact[PageSize]);
+                    nextCounts.Add(0);
+                    last = nextPages.Count - 1;
+                    clonedLast = true;
+                } else if (!clonedLast) {
+                    var copy = new StationModuleFact[PageSize];
+                    Array.Copy(nextPages[last], copy, nextCounts[last]);
+                    nextPages[last] = copy;
+                    clonedLast = true;
+                }
+                nextPages[last][nextCounts[last]++] = added[i];
+                nextCount++;
+            }
+            return new StationModuleFactList(nextPages, nextCounts, nextUniform, nextCount);
+        }
+
+        internal StationModuleFactList CloneWithUpdates(IReadOnlyList<(int Index, StationModuleFact Fact)> updates) {
+            var nextPages = new List<StationModuleFact[]>(pages.Count);
+            var nextCounts = new List<int>(pages.Count);
+            nextPages.AddRange(pages);
+            nextCounts.AddRange(pageCounts);
+            HashSet<int> cloned = null;
+            for (int i = 0; i < updates.Count; i++) {
+                Locate(updates[i].Index, out int p, out int o);
+                if (cloned == null) cloned = new HashSet<int>();
+                if (cloned.Add(p)) {
+                    var copy = new StationModuleFact[PageSize];
+                    Array.Copy(nextPages[p], copy, nextCounts[p]);
+                    nextPages[p] = copy;
+                }
+                nextPages[p][o] = updates[i].Fact;
+            }
+            return new StationModuleFactList(nextPages, nextCounts, uniformPages, count);
+        }
+
+        internal StationModuleFactList CloneWithoutTail(int removeCount) {
+            if (removeCount <= 0) return this;
+            if (removeCount >= count) return new StationModuleFactList();
+            var nextPages = new List<StationModuleFact[]>(pages.Count);
+            var nextCounts = new List<int>(pages.Count);
+            nextPages.AddRange(pages);
+            nextCounts.AddRange(pageCounts);
+            int remaining = removeCount;
+            while (remaining > 0 && nextPages.Count > 0) {
+                int last = nextPages.Count - 1;
+                int n = nextCounts[last];
+                if (remaining >= n) {
+                    remaining -= n;
+                    nextPages.RemoveAt(last);
+                    nextCounts.RemoveAt(last);
+                } else {
+                    int keep = n - remaining;
+                    var copy = new StationModuleFact[PageSize];
+                    Array.Copy(nextPages[last], copy, keep);
+                    nextPages[last] = copy;
+                    nextCounts[last] = keep;
+                    remaining = 0;
+                }
+            }
+            return new StationModuleFactList(nextPages, nextCounts, uniformPages, count - removeCount);
+        }
+
+        internal StationModuleFactList CloneWithIndexedDelta(
+            HashSet<string> removedSet,
+            Dictionary<string, StationModuleFact> changedById,
+            IReadOnlyList<StationModuleFact> changedList,
+            Dictionary<string, int> idIndex) {
+            var touchedPages = new HashSet<int>();
+            if (removedSet != null) {
+                foreach (var id in removedSet) {
+                    if (idIndex.TryGetValue(id, out int idx)) {
+                        Locate(idx, out int p, out _);
+                        touchedPages.Add(p);
+                    }
+                }
+            }
+            HashSet<string> existingChanged = null;
+            if (changedById != null) {
+                foreach (var kv in changedById) {
+                    if (idIndex.TryGetValue(kv.Key, out int idx)) {
+                        Locate(idx, out int p, out _);
+                        touchedPages.Add(p);
+                        if (existingChanged == null) existingChanged = new HashSet<string>(StringComparer.Ordinal);
+                        existingChanged.Add(kv.Key);
+                    }
+                }
+            }
+
+            var nextPages = new List<StationModuleFact[]>(pages.Count + 1);
+            var nextCounts = new List<int>(pages.Count + 1);
+            bool nextUniform = uniformPages;
+            int nextCount = 0;
+
+            for (int p = 0; p < pages.Count; p++) {
+                var src = pages[p];
+                int n = pageCounts[p];
+                if (!touchedPages.Contains(p)) {
+                    nextPages.Add(src);
+                    nextCounts.Add(n);
+                    nextCount += n;
+                    continue;
+                }
+                var dst = new StationModuleFact[PageSize];
+                int dstCount = 0;
+                for (int i = 0; i < n; i++) {
+                    var m = src[i];
+                    string id = m.Id ?? "";
+                    if (removedSet != null && removedSet.Contains(id)) continue;
+                    if (changedById != null && changedById.TryGetValue(id, out var rep)) {
+                        dst[dstCount++] = rep;
+                    } else {
+                        dst[dstCount++] = m;
+                    }
+                }
+                if (dstCount > 0) {
+                    if (dstCount < PageSize && p < pages.Count - 1) nextUniform = false;
+                    nextPages.Add(dst);
+                    nextCounts.Add(dstCount);
+                    nextCount += dstCount;
+                }
+            }
+
+            if (changedList != null && changedList.Count > 0) {
+                bool clonedLast = false;
+                for (int i = 0; i < changedList.Count; i++) {
+                    var cm = changedList[i];
+                    string id = cm.Id ?? "";
+                    if (existingChanged != null && existingChanged.Contains(id)) continue;
+                    int last = nextPages.Count - 1;
+                    if (last < 0 || nextCounts[last] >= PageSize) {
+                        if (last >= 0 && nextCounts[last] < PageSize) nextUniform = false;
+                        nextPages.Add(new StationModuleFact[PageSize]);
+                        nextCounts.Add(0);
+                        last = nextPages.Count - 1;
+                        clonedLast = true;
+                    } else if (!clonedLast) {
+                        var copy = new StationModuleFact[PageSize];
+                        Array.Copy(nextPages[last], copy, nextCounts[last]);
+                        nextPages[last] = copy;
+                        clonedLast = true;
+                    }
+                    nextPages[last][nextCounts[last]++] = cm;
+                    nextCount++;
+                }
+            }
+
+            return new StationModuleFactList(nextPages, nextCounts, nextUniform, nextCount);
+        }
+
+        public struct Enumerator : IEnumerator<StationModuleFact> {
+            readonly List<StationModuleFact[]> pages;
+            readonly List<int> pageCounts;
+            int pageIndex;
+            int itemIndex;
+            StationModuleFact current;
+
+            internal Enumerator(StationModuleFactList list) {
+                pages = list.pages;
+                pageCounts = list.pageCounts;
+                pageIndex = 0;
+                itemIndex = -1;
+                current = default;
+            }
+
+            public StationModuleFact Current => current;
+            object System.Collections.IEnumerator.Current => current;
+
+            public bool MoveNext() {
+                while (pageIndex < pages.Count) {
+                    itemIndex++;
+                    if (itemIndex < pageCounts[pageIndex]) {
+                        current = pages[pageIndex][itemIndex];
+                        return true;
+                    }
+                    pageIndex++;
+                    itemIndex = -1;
+                }
+                current = default;
+                return false;
+            }
+
+            public void Reset() {
+                pageIndex = 0;
+                itemIndex = -1;
+                current = default;
+            }
+
+            public void Dispose() { }
+        }
+
+        public Enumerator GetEnumerator() => new Enumerator(this);
+        IEnumerator<StationModuleFact> IEnumerable<StationModuleFact>.GetEnumerator() => new Enumerator(this);
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => new Enumerator(this);
+    }
+
+    /// <summary>
     /// The committed document, reduced to the session's inputs. Packet A owns the
     /// full document; this is the subset C2/C3 read, so the session never parses
     /// JSON and never holds a live document object.
@@ -212,7 +684,7 @@ namespace Metro.Sim {
         public string StationId = "";
         public int LevelBase;
         public List<StationCellFact> Cells = new List<StationCellFact>();
-        public List<StationModuleFact> Modules = new List<StationModuleFact>();
+        public StationModuleFactList Modules = new StationModuleFactList();
         public List<StationLineFact> Lines = new List<StationLineFact>();
 
         internal Func<List<StationCellFact>> LazyCells;
@@ -224,7 +696,8 @@ namespace Metro.Sim {
 
         static bool IsIndexedSimModuleType(string t) =>
             t == "track" || t == "platform-edge" || t == "gate" || t == "lift" ||
-            t == "road" || t == "escalator" || t == "walkway" || t == "exit";
+            t == "road" || t == "escalator" || t == "walkway" || t == "exit" ||
+            t == "metal-detector";
 
         internal List<StationCellFact> EnsureCells() {
             if ((Cells == null || Cells.Count == 0) && LazyCells != null) {
@@ -320,9 +793,7 @@ namespace Metro.Sim {
             }
 
             if (delta.AppendOnlyModules && delta.RemovedModules.Count == 0 && delta.OrderedModuleIds == null) {
-                var appendedMods = new List<StationModuleFact>(Modules.Count + delta.ChangedModules.Count);
-                appendedMods.AddRange(Modules);
-                appendedMods.AddRange(delta.ChangedModules);
+                var appendedMods = Modules.CloneWithAppend(delta.ChangedModules);
                 next.Modules = appendedMods;
                 if (!simBucketsChanged && cachedByType != null) {
                     next.cachedByType = cachedByType;
@@ -357,27 +828,17 @@ namespace Metro.Sim {
             }
 
             if (delta.InPlaceUpdateOnly && delta.RemovedModules.Count == 0 && delta.OrderedModuleIds == null && changedById != null) {
-                if (cachedIndexById == null || cachedIndexByIdSourceCount != Modules.Count) {
-                    var idMap = new Dictionary<string, int>(Modules.Count, StringComparer.Ordinal);
-                    for (int i = 0; i < Modules.Count; i++) {
-                        var m = Modules[i];
-                        if (!string.IsNullOrEmpty(m.Id)) idMap[m.Id] = i;
-                    }
-                    cachedIndexById = idMap;
-                    cachedIndexByIdSourceCount = Modules.Count;
-                }
+                EnsureIndexById();
                 bool allFound = true;
+                var updates = new List<(int Index, StationModuleFact Fact)>(delta.ChangedModules.Count);
                 for (int i = 0; i < delta.ChangedModules.Count; i++) {
-                    string id = delta.ChangedModules[i].Id ?? "";
-                    if (!cachedIndexById.ContainsKey(id)) { allFound = false; break; }
+                    var cm = delta.ChangedModules[i];
+                    string id = cm.Id ?? "";
+                    if (!cachedIndexById.TryGetValue(id, out int idx)) { allFound = false; break; }
+                    updates.Add((idx, cm));
                 }
                 if (allFound) {
-                    var updatedMods = new List<StationModuleFact>(Modules.Count);
-                    updatedMods.AddRange(Modules);
-                    for (int i = 0; i < delta.ChangedModules.Count; i++) {
-                        var cm = delta.ChangedModules[i];
-                        updatedMods[cachedIndexById[cm.Id ?? ""]] = cm;
-                    }
+                    var updatedMods = Modules.CloneWithUpdates(updates);
                     next.Modules = updatedMods;
                     next.cachedIndexById = cachedIndexById;
                     next.cachedIndexByIdSourceCount = updatedMods.Count;
@@ -432,17 +893,9 @@ namespace Metro.Sim {
             }
 
             if (delta.OrderedModuleIds != null) {
-                if (cachedIndexById == null || cachedIndexByIdSourceCount != Modules.Count) {
-                    var idMap = new Dictionary<string, int>(Modules.Count, StringComparer.Ordinal);
-                    for (int i = 0; i < Modules.Count; i++) {
-                        var m = Modules[i];
-                        if (!string.IsNullOrEmpty(m.Id)) idMap[m.Id] = i;
-                    }
-                    cachedIndexById = idMap;
-                    cachedIndexByIdSourceCount = Modules.Count;
-                }
+                EnsureIndexById();
                 var ids = delta.OrderedModuleIds;
-                var orderedMods = new List<StationModuleFact>(ids.Length);
+                var orderedMods = new StationModuleFactList(ids.Length);
                 for (int i = 0; i < ids.Length; i++) {
                     string id = ids[i] ?? "";
                     if (changedById != null && changedById.TryGetValue(id, out var cm)) {
@@ -464,28 +917,28 @@ namespace Metro.Sim {
                 ? new HashSet<string>(delta.RemovedModules, StringComparer.Ordinal)
                 : null;
 
-            var nextMods = new List<StationModuleFact>(Modules.Count + delta.ChangedModules.Count);
-            HashSet<string> placedChanged = changedById != null ? new HashSet<string>(StringComparer.Ordinal) : null;
-            for (int i = 0; i < Modules.Count; i++) {
-                var m = Modules[i];
-                string id = m.Id ?? "";
-                if (removedSet != null && removedSet.Contains(id)) continue;
-                if (changedById != null && changedById.TryGetValue(id, out var replacement)) {
-                    nextMods.Add(replacement);
-                    placedChanged.Add(id);
-                } else {
-                    nextMods.Add(m);
+            // Fast path for tail-only removal (e.g., Ctrl+Z undoing the most recently placed module(s)):
+            // avoids building cachedIndexById or scanning all 77k modules.
+            if (removedSet != null && delta.ChangedModules.Count == 0 && removedSet.Count <= Modules.Count) {
+                bool allTail = true;
+                int startTail = Modules.Count - removedSet.Count;
+                for (int i = startTail; i < Modules.Count; i++) {
+                    if (!removedSet.Contains(Modules[i].Id ?? "")) { allTail = false; break; }
                 }
-            }
-            if (delta.ChangedModules.Count > 0) {
-                for (int i = 0; i < delta.ChangedModules.Count; i++) {
-                    var cm = delta.ChangedModules[i];
-                    string id = cm.Id ?? "";
-                    if (placedChanged == null || !placedChanged.Contains(id)) {
-                        nextMods.Add(cm);
+                if (allTail) {
+                    var trimmed = Modules.CloneWithoutTail(removedSet.Count);
+                    next.Modules = trimmed;
+                    if (!simBucketsChanged && cachedByType != null) {
+                        next.cachedByType = cachedByType;
+                        next.cachedMovingBands = cachedMovingBands;
+                        next.cachedModulesCount = trimmed.Count;
                     }
+                    return next;
                 }
             }
+
+            EnsureIndexById();
+            var nextMods = Modules.CloneWithIndexedDelta(removedSet, changedById, delta.ChangedModules, cachedIndexById);
             next.Modules = nextMods;
             if (!simBucketsChanged && cachedByType != null) {
                 next.cachedByType = cachedByType;
@@ -493,6 +946,18 @@ namespace Metro.Sim {
                 next.cachedModulesCount = nextMods.Count;
             }
             return next;
+        }
+
+        void EnsureIndexById() {
+            if (cachedIndexById != null && cachedIndexByIdSourceCount == Modules.Count) return;
+            var idMap = new Dictionary<string, int>(Modules.Count, StringComparer.Ordinal);
+            int idx = 0;
+            foreach (var m in Modules) {
+                if (!string.IsNullOrEmpty(m.Id)) idMap[m.Id] = idx;
+                idx++;
+            }
+            cachedIndexById = idMap;
+            cachedIndexByIdSourceCount = Modules.Count;
         }
 
         /// <summary>
@@ -1140,9 +1605,15 @@ namespace Metro.Sim {
             // For large stations (e.g. Tianhe Park, >150k walk nodes), defer allocating the
             // two-slot edit scratch pool until an actual local edit runs (`StageCellDelta` calls
             // `EnsureCapacity` on demand). Keeps ~80-120 MiB off Wasm32 heap on read/playback loads.
+#if UNITY_WEBGL
             if (nodeCount > 0 && nodeCount < 16384) {
                 walkScratchPool.Preallocate(nodeCount);
             }
+#else
+            if (nodeCount > 0) {
+                walkScratchPool.Preallocate(nodeCount);
+            }
+#endif
                         RebuildServices(resetLifts: true, preserveDispatch: false, resetBands: false);
                         PruneOrphanedTrains();
                         services.ApplyStagedEdit(committed.ServiceFacts);
@@ -1244,9 +1715,15 @@ namespace Metro.Sim {
             // For large stations (e.g. Tianhe Park, >150k walk nodes), defer allocating the
             // two-slot edit scratch pool until an actual local edit runs (`StageCellDelta` calls
             // `EnsureCapacity` on demand). Keeps ~80-120 MiB off Wasm32 heap on read/playback loads.
+#if UNITY_WEBGL
             if (nodeCount > 0 && nodeCount < 16384) {
                 walkScratchPool.Preallocate(nodeCount);
             }
+#else
+            if (nodeCount > 0) {
+                walkScratchPool.Preallocate(nodeCount);
+            }
+#endif
             services.Build(document, walkGraph, seed);
         }
 

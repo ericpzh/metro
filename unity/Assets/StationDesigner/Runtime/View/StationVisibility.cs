@@ -457,6 +457,7 @@ namespace Metro.View {
         readonly Dictionary<Material, Material> ghosts = new Dictionary<Material, Material>();
         readonly Dictionary<Material, Material> clears = new Dictionary<Material, Material>();
         readonly Dictionary<Material, Material> sectionMaterials = new Dictionary<Material, Material>();
+        readonly List<Material> deadKeysScratch = new List<Material>();
         readonly Shader requested;
         Shader resolved;
         Shader sectionLit;
@@ -647,6 +648,38 @@ namespace Metro.View {
 
         /// <summary>Monotonically incremented whenever cached clones are cleared, so targets invalidate derived material arrays.</summary>
         public int Generation { get; private set; }
+
+        /// <summary>
+        /// Evict cached ghost/clear/section clones whose source <see cref="Material"/> has been
+        /// destroyed, preventing unbounded native Material leaks across repeated edits and reloads.
+        /// </summary>
+        public int PruneDeadSources() {
+            int pruned = 0;
+            pruned += PruneMap(ghosts);
+            pruned += PruneMap(clears);
+            pruned += PruneMap(sectionMaterials);
+            return pruned;
+        }
+
+        int PruneMap(Dictionary<Material, Material> map) {
+            if (map.Count == 0) return 0;
+            deadKeysScratch.Clear();
+            foreach (var kv in map) {
+                if (!kv.Key || !kv.Value) deadKeysScratch.Add(kv.Key);
+            }
+            if (deadKeysScratch.Count == 0) return 0;
+            int removed = 0;
+            for (int i = 0; i < deadKeysScratch.Count; i++) {
+                var key = deadKeysScratch[i];
+                if (map.TryGetValue(key, out var clone)) {
+                    map.Remove(key);
+                    if (clone) Destroy(clone);
+                    removed++;
+                }
+            }
+            deadKeysScratch.Clear();
+            return removed;
+        }
 
         /// <summary>Drop the cached clones; a new station rebuilds its own materials.</summary>
         public void Clear() {
@@ -1768,6 +1801,7 @@ namespace Metro.View {
             hasFullApply = true;
             lastAppliedHideAbove = slice.HideAbove;
             lastAppliedPolicy = GlobalPolicySnapshot.Capture(State, SectionClipping);
+            palette.PruneDeadSources();
             Applied?.Invoke();
         }
 
@@ -1925,6 +1959,8 @@ namespace Metro.View {
         }
 
         /// <summary>A new station builds new materials; drop the previous clones.</summary>
+        public int PruneDeadMaterials() => palette.PruneDeadSources();
+
         public void ResetMaterials() => palette.Clear();
 
         public void Dispose() {

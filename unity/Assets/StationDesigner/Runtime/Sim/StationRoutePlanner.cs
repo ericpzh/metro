@@ -43,14 +43,15 @@ namespace Metro.Sim {
         public const int CongestionCap = 10;
 
         readonly StationWalkGraph graph;
-        readonly int[] serverAtNode;
+        int[] serverAtNode;
+        bool serverAtNodeBuilt;
         double[] gScore;
         int[] cameFrom;
         string[] cameByLift;
         int[] seen;
         double[] congestionVal;
         int[] congestionStamp;
-        int congestionEpoch;
+        int congestionEpoch = 1;
         int[] liftCompAll;
         int[] liftCompStepFree;
         bool liftCompDirty;
@@ -88,17 +89,55 @@ namespace Metro.Sim {
 
         public StationRoutePlanner(StationWalkGraph graph) {
             this.graph = graph ?? throw new ArgumentNullException(nameof(graph));
-            gScore = new double[graph.NodeCount];
-            cameFrom = new int[graph.NodeCount];
-            cameByLift = new string[graph.NodeCount];
-            seen = new int[graph.NodeCount];
-            congestionVal = new double[graph.NodeCount];
-            congestionStamp = new int[graph.NodeCount];
-            congestionEpoch = 1;
-            serverAtNode = new int[graph.NodeCount];
-            Array.Fill(serverAtNode, -1);
-            foreach (var kv in graph.ServerForNode) {
-                if (kv.Key >= 0 && kv.Key < serverAtNode.Length) serverAtNode[kv.Key] = kv.Value;
+        }
+
+        internal void AdoptScratchBuffers(StationRoutePlanner previous) {
+            if (previous == null || ReferenceEquals(previous, this)) return;
+            if (gScore == null && previous.gScore != null) {
+                gScore = previous.gScore;
+                cameFrom = previous.cameFrom;
+                cameByLift = previous.cameByLift;
+                seen = previous.seen;
+                congestionVal = previous.congestionVal;
+                congestionStamp = previous.congestionStamp;
+                epoch = previous.epoch;
+                congestionEpoch = previous.congestionEpoch;
+                previous.gScore = null;
+                previous.cameFrom = null;
+                previous.cameByLift = null;
+                previous.seen = null;
+                previous.congestionVal = null;
+                previous.congestionStamp = null;
+            }
+            if (serverAtNode == null && previous.serverAtNode != null) {
+                serverAtNode = previous.serverAtNode;
+                serverAtNodeBuilt = false;
+                previous.serverAtNode = null;
+                previous.serverAtNodeBuilt = false;
+            }
+        }
+
+        void EnsureSearchBuffers(int count) {
+            if (gScore == null || gScore.Length < count) {
+                int cap = Math.Max(count, count + 256);
+                gScore = new double[cap];
+                cameFrom = new int[cap];
+                cameByLift = new string[cap];
+                seen = new int[cap];
+                congestionVal = new double[cap];
+                congestionStamp = new int[cap];
+                epoch = 0;
+                congestionEpoch = 1;
+            }
+            if (!serverAtNodeBuilt || serverAtNode == null || serverAtNode.Length < count) {
+                if (serverAtNode == null || serverAtNode.Length < count) {
+                    serverAtNode = new int[Math.Max(count, count + 256)];
+                }
+                Array.Fill(serverAtNode, -1, 0, count);
+                foreach (var kv in graph.ServerForNode) {
+                    if (kv.Key >= 0 && kv.Key < count) serverAtNode[kv.Key] = kv.Value;
+                }
+                serverAtNodeBuilt = true;
             }
         }
 
@@ -230,14 +269,7 @@ namespace Metro.Sim {
             } else {
                 if (!CanReachWithLifts(start, goal, needs.StepFree)) return null;
             }
-            if (gScore.Length < count) {
-                gScore = new double[count];
-                cameFrom = new int[count];
-                cameByLift = new string[count];
-                seen = new int[count];
-                congestionVal = new double[count];
-                congestionStamp = new int[count];
-            }
+            EnsureSearchBuffers(count);
             epoch++;
             int ep = epoch;
             int cEp = congestionEpoch;

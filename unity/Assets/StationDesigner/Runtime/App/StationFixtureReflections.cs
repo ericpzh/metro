@@ -119,6 +119,11 @@ namespace Metro.App {
         readonly StationSurfaceLights surfaceLights = new StationSurfaceLights();
 
         StationIndex source;
+        object sourceCells;
+        string sourceCity;
+        IReadOnlyList<StationModuleRecord> sourceLights;
+        IReadOnlyList<StationModuleRecord> sourceSigns;
+        IReadOnlyList<StationModuleRecord> sourceTracks;
         int sourceBand;
         int sourceUpper;
         StationCeilingMounts cachedMounts;
@@ -130,6 +135,8 @@ namespace Metro.App {
         int publishedUpper;
         Texture2D atlas;
         Texture2D lightField;
+        byte[] atlasScratch;
+        Color32[] lightFieldScratch;
         Vector4 bandState;
         bool published;
 
@@ -151,13 +158,32 @@ namespace Metro.App {
             int level = StationFloors.Band(activeLevel, index.Document.Floors, index.Document.LevelBase, storeyHeight);
             int bandHeight = StationFloors.BandHeight(level, index.Document.Floors, index.Document.LevelBase, storeyHeight);
             int upper = level + bandHeight;
-            if (!ReferenceEquals(source, index) || sourceBand != level || sourceUpper != upper) {
+            var lights = index.ModulesOfType("light");
+            var signRecords = index.ModulesOfType("sign");
+            var tracks = index.ModulesOfType("track");
+            var docCells = index.Document.Cells;
+            string docCity = index.Document.City ?? "";
+            bool inputsSame = source != null && sourceBand == level && sourceUpper == upper &&
+                ReferenceEquals(sourceCells, docCells) &&
+                ReferenceEquals(sourceLights, lights) &&
+                ReferenceEquals(sourceSigns, signRecords) &&
+                ReferenceEquals(sourceTracks, tracks) &&
+                string.Equals(sourceCity, docCity, StringComparison.Ordinal);
+            if (!inputsSame) {
                 source = index;
+                sourceCells = docCells;
+                sourceCity = docCity;
+                sourceLights = lights;
+                sourceSigns = signRecords;
+                sourceTracks = tracks;
                 sourceBand = level;
                 sourceUpper = upper;
                 cachedMounts = null;
                 Build(index, level, bandHeight);
                 published = false;
+            } else if (!ReferenceEquals(source, index)) {
+                source = index;
+                cachedMounts = null;
             }
             if (!published) {
                 Shader.SetGlobalVector(BandId, bandState);
@@ -264,12 +290,21 @@ namespace Metro.App {
             publishedBand = level;
             publishedUpper = upper;
             if (unchanged) return;
-            ReleaseTextures();
             bool hasField = lightGroups.Count > 0 || signs.Count > 0 || trenches.Count > 0;
             bandState = new Vector4(level, upper, 0f, hasField ? 2f : 1f);
-            if (!hasField) return;
+            if (!hasField) {
+                ReleaseTextures();
+                return;
+            }
             BuildLightField(lightGroups, signs, trenches);
-            if (combinedGroups.Count == 0) return;
+            if (combinedGroups.Count == 0) {
+                if (atlas != null) {
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(atlas);
+                    else UnityEngine.Object.DestroyImmediate(atlas);
+                    atlas = null;
+                }
+                return;
+            }
 
             // Use ceiling diffuser planes first (most common heights first), then hanging sign planes.
             var heights = new List<int>(combinedGroups.Keys);
@@ -300,7 +335,11 @@ namespace Metro.App {
             int width = Mathf.Clamp(Mathf.CeilToInt(span.x * density), 1, maxEdge);
             int heightPixels = Mathf.Clamp(Mathf.CeilToInt(span.y * density), 1, maxEdge);
             int stride = width * 2;
-            var pixels = new byte[stride * heightPixels * 2];
+            int atlasTexHeight = heightPixels * 2;
+            int pixelCount = stride * atlasTexHeight;
+            if (atlasScratch == null || atlasScratch.Length != pixelCount) atlasScratch = new byte[pixelCount];
+            else Array.Clear(atlasScratch, 0, pixelCount);
+            var pixels = atlasScratch;
             var texel = new Vector2(span.x / width, span.y / heightPixels);
             for (int i = 0; i < count; i++) {
                 int start = (i % 2) * width + (i / 2) * heightPixels * stride;
@@ -308,11 +347,17 @@ namespace Metro.App {
                     Stamp(fixture, min, texel, width, heightPixels, pixels, start, stride);
             }
 
-            atlas = new Texture2D(stride, heightPixels * 2, TextureFormat.R8, true, true) {
-                name = "Station ceiling diffuser atlas", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
-            };
+            if (atlas == null || atlas.width != stride || atlas.height != atlasTexHeight) {
+                if (atlas != null) {
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(atlas);
+                    else UnityEngine.Object.DestroyImmediate(atlas);
+                }
+                atlas = new Texture2D(stride, atlasTexHeight, TextureFormat.R8, true, true) {
+                    name = "Station ceiling diffuser atlas", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp,
+                };
+            }
             atlas.SetPixelData(pixels, 0);
-            atlas.Apply(true, true);
+            atlas.Apply(true, false);
             Shader.SetGlobalTexture(AtlasId, atlas);
             Shader.SetGlobalVector(AreaId, new Vector4(min.x, min.y, 1f / span.x, 1f / span.y));
             Shader.SetGlobalVector(PlanesId, planes);
@@ -387,7 +432,10 @@ namespace Metro.App {
             int width = Mathf.Clamp(Mathf.CeilToInt(span.x * 2f), 1, 512);
             int height = Mathf.Clamp(Mathf.CeilToInt(span.y * 2f), 1, 512);
             var texel = new Vector2(span.x / width, span.y / height);
-            var values = new Color32[width * height];
+            int lfCount = width * height;
+            if (lightFieldScratch == null || lightFieldScratch.Length != lfCount) lightFieldScratch = new Color32[lfCount];
+            else Array.Clear(lightFieldScratch, 0, lfCount);
+            var values = lightFieldScratch;
             if (trenches.Count > 0) {
                 for (int y = 0; y < height; y++) {
                     for (int x = 0; x < width; x++) {
@@ -423,11 +471,17 @@ namespace Metro.App {
             for (int i = 0; i < signs.Count; i++) {
                 StampSignLight(signs[i], origin, texel, width, height, trenches, values);
             }
-            lightField = new Texture2D(width, height, TextureFormat.RGBA32, false, true) {
-                name = "Station ceiling light falloff", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
-            };
+            if (lightField == null || lightField.width != width || lightField.height != height) {
+                if (lightField != null) {
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(lightField);
+                    else UnityEngine.Object.DestroyImmediate(lightField);
+                }
+                lightField = new Texture2D(width, height, TextureFormat.RGBA32, false, true) {
+                    name = "Station ceiling light falloff", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
+                };
+            }
             lightField.SetPixelData(values, 0);
-            lightField.Apply(false, true);
+            lightField.Apply(false, false);
             Shader.SetGlobalTexture(LightFieldId, lightField);
             Shader.SetGlobalVector(LightAreaId, new Vector4(origin.x, origin.y, 1f / span.x, 1f / span.y));
         }
