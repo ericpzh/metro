@@ -41,13 +41,13 @@ export class LightModel extends PieceBuilder {
         disc(head, steel, .138, .094, .008)
         disc(head, diffuserMat, .144, .081, .006)
       } else {
-        box(mount, darkSteel, 0, -.456, 0, .64, .088, .41)
-        box(mount, darkSteel, 0, -.389, .06, .59, .07, .27)
-        box(head, darkSteel, 0, 0, 0, .62, .096, .35)
-        box(head, steel, 0, .053, 0, .574, .012, .301)
-        box(head, diffuserMat, 0, .069, 0, .547, .022, .276)
+        box(mount, darkSteel, 0, -.478, 0, .32, .044, .205)
+        box(mount, darkSteel, 0, -.4445, .03, .295, .035, .135)
+        box(head, darkSteel, 0, 0, 0, .31, .048, .175)
+        box(head, steel, 0, .0265, 0, .287, .006, .1505)
+        box(head, diffuserMat, 0, .0345, 0, .2735, .011, .138)
         if (!isLowDetail()) for (let i = -8; i <= 8; i++)
-          box(head, steel, i * .03, .081, 0, .002, .003, .268)
+          box(head, steel, i * .015, .0405, 0, .001, .0015, .134)
       }
       return this.placeLocal(g, mod)
     }

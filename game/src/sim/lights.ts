@@ -9,7 +9,7 @@ export function isWallLight(cfg?: object): boolean {
 
 // Local head centre along +Y, downward pitch in radians, and lens clearance.
 export const WALL_LIGHT_HEAD = {
-  wall: { inset: -.365, pitch: .42, throwOffset: .105, halfAngle: 57, intensity: 9 },
+  wall: { inset: -.4325, pitch: .42, throwOffset: .0525, halfAngle: 57, intensity: 9 },
   spot: { inset: -.23, pitch: .88, throwOffset: .17, halfAngle: 21, intensity: 16 },
 }
 

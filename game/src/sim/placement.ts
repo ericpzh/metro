@@ -563,11 +563,11 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
     case 'light': {
       if (isWallLight(m.cfg)) {
         const spot = m.cfg.variant === 'spot'
-        const [dx, dy] = rotateLocal(m.rot, 0, spot ? -.28 : -.36)
-        const [w, d] = rotateLocal(m.rot, spot ? .16 : .32, spot ? .22 : .14)
+        const [dx, dy] = rotateLocal(m.rot, 0, spot ? -.28 : -.43)
+        const [w, d] = rotateLocal(m.rot, .16, spot ? .22 : .07)
         const x = m.x + .5 + dx, y = m.y + .5 + dy
-        return { x0: x - Math.abs(w), y0: y - Math.abs(d), z0: z0 + .24,
-          x1: x + Math.abs(w), y1: y + Math.abs(d), z1: z0 + .76 }
+        return { x0: x - Math.abs(w), y0: y - Math.abs(d), z0: z0 + (spot ? .24 : .37),
+          x1: x + Math.abs(w), y1: y + Math.abs(d), z1: z0 + (spot ? .76 : .63) }
       }
       const { width, depth } = lightSpec(m)
       const offset = lightOffset(m)

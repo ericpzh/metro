@@ -6936,13 +6936,13 @@ namespace Metro.App.Views {
                 head.CylinderAxis(steel, 0, .138f, 0, .094f, .008f, 1, 32);
                 head.CylinderAxis(lens, 0, .144f, 0, .081f, .006f, 1, 32);
             } else {
-                mount.RotatedXBox(body, 0, -.456f, .5f, .64f, .088f, .41f, 0);
-                mount.RotatedXBox(body, 0, -.389f, .56f, .59f, .07f, .27f, 0);
-                head.RotatedXBox(body, 0, 0, 0, .62f, .096f, .35f, 0);
-                head.RotatedXBox(steel, 0, .053f, 0, .574f, .012f, .301f, 0);
-                head.RotatedXBox(lens, 0, .069f, 0, .547f, .022f, .276f, 0);
+                mount.RotatedXBox(body, 0, -.478f, .5f, .32f, .044f, .205f, 0);
+                mount.RotatedXBox(body, 0, -.4445f, .53f, .295f, .035f, .135f, 0);
+                head.RotatedXBox(body, 0, 0, 0, .31f, .048f, .175f, 0);
+                head.RotatedXBox(steel, 0, .0265f, 0, .287f, .006f, .1505f, 0);
+                head.RotatedXBox(lens, 0, .0345f, 0, .2735f, .011f, .138f, 0);
                 for (int i = -8; i <= 8; i++)
-                    head.RotatedXBox(steel, i * .03f, .081f, 0, .002f, .003f, .268f, 0);
+                    head.RotatedXBox(steel, i * .015f, .0405f, 0, .001f, .0015f, .134f, 0);
             }
             mount.Emit(root.transform, meshes, "lamp mount");
             head.Emit(pivot, meshes, "lamp head");

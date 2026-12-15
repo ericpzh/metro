@@ -201,6 +201,12 @@ test('wall fixtures require backing and aim separate night beams through their l
     const model = new LightModel({ ...ctx, mats: { steel: mat, darkSteel: mat, lightDiffuser: lens } }).build(mod)
     const bounds = new THREE.Box3().setFromObject(model)
     const envelope = moduleEnvelope(mod)
+    if (variant === 'wall') {
+      const size = bounds.getSize(new THREE.Vector3())
+      close(rot % 2 ? size.y : size.x, .32)
+      close(size.z, .205)
+      close(x ? (x > 0 ? bounds.max.x : bounds.min.x) : (y > 0 ? bounds.max.y : bounds.min.y), x + y > 0 ? 1 : 0)
+    }
     for (const axis of ['x','y','z']) {
       assert.ok(bounds.min[axis] >= envelope[axis+'0'] - 1e-6)
       assert.ok(bounds.max[axis] <= envelope[axis+'1'] + 1e-6, [variant, rot, axis, bounds.max[axis], envelope[axis+'1']].join(' '))

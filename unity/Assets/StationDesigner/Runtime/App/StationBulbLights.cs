@@ -365,7 +365,7 @@ namespace Metro.App {
         public int EmitterCount => emitters.Count;
         public int ActiveLightCount => activeCount;
 
-        internal static Vector3 WallHeadPosition(bool spot) => new Vector3(0, .5f, spot ? -.23f : -.365f);
+        internal static Vector3 WallHeadPosition(bool spot) => new Vector3(0, .5f, spot ? -.23f : -.4325f);
         internal static Quaternion WallHeadRotation(bool spot) =>
             Quaternion.Euler((spot ? .88f : .42f) * Mathf.Rad2Deg, 0, 0);
 
@@ -1020,7 +1020,7 @@ namespace Metro.App {
                         var dir = yaw * WallHeadRotation(spot) * Vector3.forward;
                         var pivot = StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ);
                         var origin = pivot + yaw * WallHeadPosition(spot);
-                        emitters.Add(new Emitter(origin + dir * (spot ? .17f : .105f),
+                        emitters.Add(new Emitter(origin + dir * (spot ? .17f : .0525f),
                             new Color(1f, .97f, .92f), range: 10f, intensity: spot ? 5f : 3f,
                             priorityBias: .22f, forward: dir, spotAngle: spot ? 42f : 114f, roomLight: true));
                         continue;

@@ -531,8 +531,11 @@ Avoid full `index.Document.Modules` scans on pointer hover (Tianhe Park holds 77
 and `spot` (射灯). `StationWallAim.AlignDecor` centres each on the clicked
 course. `StationEquipmentModuleRenderer.BuildWallLight` supplies generated
 geometry for previews, full loads and local changes. Ceiling fixtures retain
-their catalogue prefabs. Keep the emission origin just beyond the lens along
-local +Z pitched down. `StationBulbLights` uses individual room spot emitters
+their catalogue prefabs.
+For 壁灯, use a 320 × 205 mm backplate and 320 × 140 × 260 mm clearance
+(width, depth, height). Keep the local head centre at Z = −0.4325 m and
+place the emitter 52.5 mm forward along the tilted lens normal.
+`StationBulbLights` uses individual room spot emitters
 (114° and 42° full angles) with the existing night gate. Exclude these from
 ceiling clusters, ceiling reflections and the indoor ceiling field.
 Run `StationBulbLightsTests.WallLightAimsFromItsOwnCourse` in EditMode.

@@ -305,6 +305,10 @@ node tools/check-geometry-snapping.mjs
 ## Wall fixture geometry and night lighting
 
 `LightModel` and `RoomNightLights` share `WALL_LIGHT_HEAD` in `sim/lights.ts`.
+The wall light has a 320 × 205 mm backplate flush at local Y = −0.5 m.
+Its head centre is at Y = −0.4325 m. Offset the emitter 52.5 mm along the
+lens normal. Check the wall contact and width at all four rotations.
+
 Use the head pivot and downward pitch for the lens and the beam. Wall fixtures
 stay out of ceiling clusters. The night presentation uses up to eight separate
 spotlights with 114° full cones for 壁灯 and 42° for 射灯. Keep the diffuser

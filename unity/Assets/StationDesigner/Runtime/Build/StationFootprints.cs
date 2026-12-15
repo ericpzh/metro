@@ -1210,11 +1210,11 @@ namespace Metro.Build {
                 case "light": {
                     if (IsWallLight(m.Type, m.Config)) {
                         bool spot = m.Config.Text("variant") == "spot";
-                        RotateLocal(m.Rotation, 0, spot ? -.28 : -.36, out var dx, out var dy);
-                        RotateLocal(m.Rotation, spot ? .16 : .32, spot ? .22 : .14, out var w, out var d);
+                        RotateLocal(m.Rotation, 0, spot ? -.28 : -.43, out var dx, out var dy);
+                        RotateLocal(m.Rotation, .16, spot ? .22 : .07, out var w, out var d);
                         double cx = m.X + .5 + dx, cy = m.Y + .5 + dy;
-                        box = new StationBox(cx - Math.Abs(w), cy - Math.Abs(d), z0 + .24,
-                            cx + Math.Abs(w), cy + Math.Abs(d), z0 + .76);
+                        box = new StationBox(cx - Math.Abs(w), cy - Math.Abs(d), z0 + (spot ? .24 : .37),
+                            cx + Math.Abs(w), cy + Math.Abs(d), z0 + (spot ? .76 : .63));
                         return true;
                     }
                     // `lightSpec`/`lightCeilingZ`: a shallow fitting hanging from its slab —

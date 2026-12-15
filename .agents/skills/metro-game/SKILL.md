@@ -347,5 +347,9 @@ as `type: light` with `cfg.variant` equal to `wall` or `spot`. They face local +
 and attach to the block behind them at `z + 1`. A side hit on course N sets
 `z = N - 1`. Preserve all four rotations during placement, move and pick.
 Only the rectangular ceiling fixture uses the nine-position control.
+The wall light (壁灯) reserves 0.32 m across, 0.14 m out from the wall and
+0.26 m vertically, centred on the aimed course. Keep the spotlight (射灯)
+clearance independent.
+
 Use `isWallLight` from `sim/lights.ts` before applying ceiling or hanger rules.
 Run `node --test game/test/lights.test.mjs` from the repository root.
