@@ -26,10 +26,10 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 // reachability through door servers.
 //
 // 坦尾 (Tanwei) ships beside it as the second example, baked the same way from the
-// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-12-15 03:32Z):
+// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-12-15 06:49Z):
 // an elevated 5号线 / 6号线 interchange using a custom floor elevation mapping
 // (B2 at -11 m, B1 at -5 m, 1F at +1 m, 2F at +6 m, 3F at +11 m, 4F at +15 m,
-// `activeLevel: 1`) with 20,109 cells and 16,093 modules. `demo.test.mjs` pins
+// `activeLevel: 1`) with 20,109 cells and 16,171 modules. `demo.test.mjs` pins
 // its authored counts, custom floor mapping, and that opening it repairs nothing.
 //
 // Every demo document states its own `activeLevel` (the depth level open on load)
