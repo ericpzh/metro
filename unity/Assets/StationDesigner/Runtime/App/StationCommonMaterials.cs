@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Metro.App.Views;
 using UnityEngine;
 
@@ -484,9 +485,57 @@ namespace Metro.App {
             return SharedStainless(preset) ?? source;
         }
 
+        static readonly Dictionary<Material, Material> outdoorSurfaceCache = new Dictionary<Material, Material>();
+
+        /// <summary>
+        /// Convert imported glTF <c>outdoorSurface</c> (sidewalk/lawn paving) and <c>tactile</c>
+        /// materials to <c>Metro/Station Finish</c> so GPU-instanced outdoor paving shares the
+        /// world-space outdoor night light field (<c>_StationOutdoorLightField</c>) and cutaway
+        /// clipping at any distance without mutating shared prefab assets.
+        /// </summary>
+        public static Material ResolveOutdoorSurfaceMaterial(Material source) {
+            if (!source || source.shader == null || source.shader.name != "Shader Graphs/glTF-pbrMetallicRoughness")
+                return source;
+            string name = CleanMaterialName(source);
+            bool isOutdoorSurface = string.Equals(name, "outdoorSurface", StringComparison.Ordinal);
+            bool isTactile = !isOutdoorSurface &&
+                (string.Equals(name, "tactile", StringComparison.Ordinal) ||
+                 name.StartsWith("tactile-", StringComparison.Ordinal));
+            if (!isOutdoorSurface && !isTactile) return source;
+
+            if (outdoorSurfaceCache.TryGetValue(source, out var cached) && cached != null) return cached;
+            var shader = StationFinishLibrary.FindShader();
+            if (shader == null || !shader.isSupported) return source;
+
+            var mat = new Material(shader) {
+                name = name + " (station-finish)",
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+            };
+            if (source.HasProperty("baseColorFactor")) mat.SetColor("_BaseColor", source.GetColor("baseColorFactor"));
+            else if (source.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", source.GetColor("_BaseColor"));
+            else mat.SetColor("_BaseColor", Color.white);
+
+            if (source.HasProperty("baseColorTexture")) {
+                var tex = source.GetTexture("baseColorTexture");
+                if (tex != null) mat.SetTexture("_BaseMap", tex);
+            }
+            if (mat.HasProperty("_Metallic"))
+                mat.SetFloat("_Metallic", source.HasProperty("metallicFactor") ? source.GetFloat("metallicFactor") : 0f);
+            if (mat.HasProperty("_Smoothness")) {
+                float rough = source.HasProperty("roughnessFactor") ? source.GetFloat("roughnessFactor") : 0.85f;
+                mat.SetFloat("_Smoothness", Mathf.Clamp01(1f - rough));
+            }
+            if (mat.HasProperty("_VertexColorWeight")) mat.SetFloat("_VertexColorWeight", isOutdoorSurface ? 1f : 0f);
+            if (mat.HasProperty("_FixtureReflection")) mat.SetVector("_FixtureReflection", Vector4.zero);
+            mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            outdoorSurfaceCache[source] = mat;
+            return mat;
+        }
+
         /// <summary>
         /// Single common-materials resolver for one batched prefab sub-mesh part: resolves
-        /// emissive luminaire bulb materials and stainless steel surfaces in one pass.
+        /// emissive luminaire bulb materials, stainless steel, ramp cladding, and outdoor paving.
         /// </summary>
         public static Material ResolvePrefabPartMaterial(
             string prefabName,
@@ -497,7 +546,7 @@ namespace Metro.App {
             var mat = string.IsNullOrEmpty(prefabName)
                 ? source
                 : StationBulbMaterials.ResolvePartMaterial(prefabName, nodeName, partBoundsSize, source);
-            return ResolveRampCladdingMaterial(ResolveStainlessMaterial(mat));
+            return ResolveOutdoorSurfaceMaterial(ResolveRampCladdingMaterial(ResolveStainlessMaterial(mat)));
         }
 
         /// <summary>

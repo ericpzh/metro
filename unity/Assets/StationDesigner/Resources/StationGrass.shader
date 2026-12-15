@@ -118,6 +118,7 @@ Shader "Metro/Station Grass"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "StationSectionClip.hlsl"
+            #include "StationOutdoorLightField.hlsl"
             #include "StationTrainBeamLight.hlsl"
 
             // Driven by `StationRenderRig` (same ambient + hemisphere rig as `StationFinish.shader`).
@@ -240,6 +241,7 @@ Shader "Metro/Station Grass"
                     LIGHT_LOOP_END
                 #endif
 
+                lit += albedo * SampleStationOutdoorLight(input.positionWS, normalWS);
                 lit += StationTrainBeamLighting(input.positionWS, normalWS, viewDirWS, albedo, 0.12h, 0.0h, 0.0h);
                 lit = MixFog(lit, fogFactor);
                 return half4(lit, 1.0h);
@@ -263,6 +265,7 @@ Shader "Metro/Station Grass"
             #pragma multi_compile_instancing
 
             #include "StationSectionClip.hlsl"
+            #include "StationOutdoorLightField.hlsl"
 
             struct DepthAttributes
             {

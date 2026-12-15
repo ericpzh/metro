@@ -443,9 +443,9 @@ namespace Metro.App.Views {
         static Mesh HeadCoreConeMesh() => headCoreConeMesh ??= BuildConeMesh("train-head-beam-core", 0.12f, 0.88f, 13.5f, 32, 8);
         static Mesh HeadOuterConeMesh() => headOuterConeMesh ??= BuildConeMesh("train-head-beam-outer", 0.20f, 1.42f, 19.5f, 36, 10);
         static Mesh TailConeMesh() => tailConeMesh ??= BuildConeMesh("train-tail-beam", 0.08f, 0.52f, 3.2f, 24, 5);
-        static Mesh FlareQuadMesh() => flareQuadMesh ??= BuildQuadMesh("train-lamp-flare-quad");
+        internal static Mesh FlareQuadMesh() => flareQuadMesh ??= BuildQuadMesh("train-lamp-flare-quad");
 
-        static Mesh BuildConeMesh(string name, float r0, float r1, float length, int segments, int rings) {
+        internal static Mesh BuildConeMesh(string name, float r0, float r1, float length, int segments, int rings) {
             int cols = segments + 1;
             int rows = rings + 1;
             var verts = new Vector3[cols * rows];

@@ -316,31 +316,27 @@ namespace Metro.App {
             public int Index;
             public float Score;
             public float Distance;
-            public bool InFrustum;
         }
 
-        struct LampCluster {
-            public Vector3 SumPos;
-            public Vector3 SumFwd;
-            public float SumDist;
-            public int Count;
-            public float MinDist;
-        }
+        static readonly int OutdoorLightFieldId = Shader.PropertyToID("_StationOutdoorLightField");
+        static readonly int OutdoorLightAreaId = Shader.PropertyToID("_StationOutdoorLightArea");
+        static readonly int OutdoorLightParamsId = Shader.PropertyToID("_StationOutdoorLightParams");
 
-        static int PoolCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 8 : 64;
-        static int ClusterReserve => Application.platform == RuntimePlatform.WebGLPlayer ? 3 : 16;
-        const float StreetLampFadeStart = 220f;
-        const float StreetLampFadeEnd = 330f;
-        const float LampClusterCellSize = 24f;
+        static int PoolCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 8 : 48;
+        const float StreetLampRealFadeStart = 36f;
+        const float StreetLampRealFadeEnd = 64f;
+        const int OutdoorFieldMaxEdge = 512;
+        const float OutdoorFieldMaxIrradiance = 2.5f;
 
         readonly List<Emitter> emitters = new List<Emitter>(128);
         readonly List<RankedEmitter> ranked = new List<RankedEmitter>(128);
-        readonly List<Light> pool = new List<Light>(64);
-        readonly Plane[] frustumPlanes = new Plane[6];
-        readonly Dictionary<(int Cx, int Cz, int Band), LampCluster> clusterScratch =
-            new Dictionary<(int Cx, int Cz, int Band), LampCluster>(32);
-        readonly List<LampCluster> sortedClusters = new List<LampCluster>(32);
+        readonly List<Light> pool = new List<Light>(48);
         readonly Dictionary<string, bool> signalGreenLookup = new Dictionary<string, bool>(8, StringComparer.Ordinal);
+        Texture2D outdoorLightField;
+        Vector4 outdoorLightArea;
+        float outdoorElevBaseY = 9f;
+        bool hasOutdoorGradeLamps;
+        bool hasOutdoorElevLamps;
         readonly Dictionary<string, StationTrafficLightArtwork.SignalBinding> trafficBindingLookup =
             new Dictionary<string, StationTrafficLightArtwork.SignalBinding>(16, StringComparer.Ordinal);
 
@@ -389,6 +385,7 @@ namespace Metro.App {
                 sourceBand = level;
                 sourceUpper = upper;
                 RebuildEmitters(index, level, upper, storeyHeight, mounts);
+                RebuildOutdoorLightField();
                 dirtyPool = true;
             }
 
@@ -494,6 +491,7 @@ namespace Metro.App {
         public void Hide() {
             visible = false;
             DisablePoolLights();
+            Shader.SetGlobalVector(OutdoorLightParamsId, Vector4.zero);
         }
 
         void DisablePoolLights() {
@@ -526,8 +524,18 @@ namespace Metro.App {
 
         void UpdatePool(Camera cam, Vector3 camPos, Vector3 camFwd, float nightFactor, bool showGradeStreetLamps,
             bool showElevatedOutdoor, StationSectionPlane? section) {
-            bool hasFrustum = cam != null && cam.pixelWidth > 0 && cam.pixelHeight > 0;
-            if (hasFrustum) GeometryUtility.CalculateFrustumPlanes(cam, frustumPlanes);
+            float lampDayScale = nightFactor > 0.35f
+                ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.80f, nightFactor))
+                : 0f;
+            if (outdoorLightField != null && lampDayScale > 0.001f) {
+                float gradeScale = hasOutdoorGradeLamps && showGradeStreetLamps ? lampDayScale : 0f;
+                float elevScale = hasOutdoorElevLamps && (showElevatedOutdoor || sourceBand > 0) ? lampDayScale : 0f;
+                Shader.SetGlobalTexture(OutdoorLightFieldId, outdoorLightField);
+                Shader.SetGlobalVector(OutdoorLightAreaId, outdoorLightArea);
+                Shader.SetGlobalVector(OutdoorLightParamsId, new Vector4(gradeScale, elevScale, outdoorElevBaseY, 1f));
+            } else {
+                Shader.SetGlobalVector(OutdoorLightParamsId, Vector4.zero);
+            }
 
             ranked.Clear();
             for (int i = 0; i < emitters.Count; i++) {
@@ -543,25 +551,16 @@ namespace Metro.App {
                 if (e.StreetLamp && nightFactor <= 0.35f) continue;
                 var delta = e.Position - camPos;
                 float distSq = delta.sqrMagnitude;
-                float fadeEnd = e.StreetLamp ? StreetLampFadeEnd : e.TrafficLight ? 160f : FadeEndDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : FadeEndDistance;
                 if (distSq >= fadeEnd * fadeEnd) continue;
                 float dist = Mathf.Sqrt(distSq);
-                bool inFrustum;
-                if (hasFrustum) {
-                    var bounds = new Bounds(e.Position, Vector3.one * (e.Range * 2f));
-                    inFrustum = GeometryUtility.TestPlanesAABB(frustumPlanes, bounds);
-                } else {
-                    float facing = dist > 0.05f ? Vector3.Dot(delta / dist, camFwd) : 1f;
-                    inFrustum = facing > -0.15f;
-                }
-                // Strictly prioritize lights whose influence sphere intersects the camera frustum
-                // so offscreen lamps behind the camera never steal pool slots from visible distant lamps.
-                float frustumBias = inFrustum ? 0.25f : 1000f;
+                // Rank strictly by distance * priority (no frustum cliff) so rotating the camera
+                // in place never swaps or pops lights. All distant street-lamp ground lighting is
+                // handled camera-independently by `_StationOutdoorLightField`.
                 ranked.Add(new RankedEmitter {
                     Index = i,
-                    Score = distSq * e.PriorityBias * frustumBias,
+                    Score = distSq * e.PriorityBias,
                     Distance = dist,
-                    InFrustum = inFrustum,
                 });
             }
 
@@ -575,35 +574,19 @@ namespace Metro.App {
                 ranked.Sort((a, b) => a.Score.CompareTo(b.Score));
             }
 
-            // When more visible street lamps exist than individual slots, reserve the tail of the pool
-            // for spatially clustered macro lights so distant lit roads & park paths stay illuminated
-            // all the way to the fog horizon without a dark cutoff line.
-            int individualCap = cap;
-            bool hasOverflowStreetLamps = false;
-            if (ranked.Count > cap) {
-                int probeStart = Mathf.Max(0, cap - ClusterReserve);
-                for (int i = probeStart; i < ranked.Count; i++) {
-                    if (ranked[i].InFrustum && emitters[ranked[i].Index].StreetLamp) {
-                        hasOverflowStreetLamps = true;
-                        break;
-                    }
-                }
-                if (hasOverflowStreetLamps) individualCap = Mathf.Max(1, cap - ClusterReserve);
-            }
-
-            int individualCount = Mathf.Min(individualCap, ranked.Count);
-            EnsurePool(cap);
+            int count = Mathf.Min(cap, ranked.Count);
+            EnsurePool(count);
 
             int used = 0;
-            for (int i = 0; i < individualCount; i++) {
+            for (int i = 0; i < count; i++) {
                 var entry = ranked[i];
                 var e = emitters[entry.Index];
-                float fadeStart = e.StreetLamp ? StreetLampFadeStart : e.TrafficLight ? 100f : FadeStartDistance;
-                float fadeEnd = e.StreetLamp ? StreetLampFadeEnd : e.TrafficLight ? 160f : FadeEndDistance;
+                float fadeStart = e.StreetLamp ? StreetLampRealFadeStart : e.TrafficLight ? 100f : FadeStartDistance;
+                float fadeEnd = e.StreetLamp ? StreetLampRealFadeEnd : e.TrafficLight ? 160f : FadeEndDistance;
                 float distFade = 1f - Mathf.InverseLerp(fadeStart, fadeEnd, entry.Distance);
                 distFade *= distFade;
                 float dayScale = e.StreetLamp
-                    ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.80f, nightFactor))
+                    ? lampDayScale
                     : e.TrafficLight
                         ? Mathf.Lerp(0.12f, 1f, nightFactor)
                         : e.DaylightScaled ? Mathf.Lerp(0.32f, 1f, nightFactor) : 1f;
@@ -632,67 +615,129 @@ namespace Metro.App {
                 if (!light.enabled) light.enabled = true;
             }
 
-            if (hasOverflowStreetLamps && used < cap) {
-                clusterScratch.Clear();
-                for (int i = individualCount; i < ranked.Count; i++) {
-                    var entry = ranked[i];
-                    if (!entry.InFrustum) continue;
-                    var e = emitters[entry.Index];
-                    if (!e.StreetLamp) continue;
-                    int cx = Mathf.FloorToInt(e.Position.x / LampClusterCellSize);
-                    int cz = Mathf.FloorToInt(e.Position.z / LampClusterCellSize);
-                    int band = Mathf.FloorToInt(e.Position.y / 5f);
-                    var key = (cx, cz, band);
-                    if (!clusterScratch.TryGetValue(key, out var c)) {
-                        c.MinDist = entry.Distance;
-                    } else if (entry.Distance < c.MinDist) {
-                        c.MinDist = entry.Distance;
-                    }
-                    c.SumPos += e.Position;
-                    c.SumFwd += e.Forward;
-                    c.SumDist += entry.Distance;
-                    c.Count++;
-                    clusterScratch[key] = c;
-                }
-
-                if (clusterScratch.Count > 0) {
-                    sortedClusters.Clear();
-                    foreach (var kv in clusterScratch) sortedClusters.Add(kv.Value);
-                    sortedClusters.Sort((a, b) => a.MinDist.CompareTo(b.MinDist));
-
-                    float lampDayScale = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.80f, nightFactor));
-                    var lampColor = new Color(1f, 0.91f, 0.77f);
-                    for (int i = 0; i < sortedClusters.Count && used < cap; i++) {
-                        var c = sortedClusters[i];
-                        float avgDist = c.SumDist / c.Count;
-                        float distFade = 1f - Mathf.InverseLerp(StreetLampFadeStart, StreetLampFadeEnd, avgDist);
-                        distFade *= distFade;
-                        // Slightly higher mount & wider cone cover the full 24 m cluster footprint smoothly.
-                        float countBoost = Mathf.Min(1.85f, 0.90f + 0.28f * c.Count);
-                        float intensity = 84f * countBoost * distFade * lampDayScale;
-                        if (intensity <= 0.01f) continue;
-
-                        var center = c.SumPos / c.Count;
-                        center.y += 1.6f;
-                        var light = pool[used++];
-                        light.transform.position = center;
-                        light.type = LightType.Spot;
-                        light.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
-                        light.spotAngle = 148f;
-                        light.innerSpotAngle = 92f;
-                        light.color = lampColor;
-                        light.range = 36f;
-                        light.intensity = intensity;
-                        if (!light.enabled) light.enabled = true;
-                    }
-                }
-            }
-
             activeCount = used;
             for (int i = used; i < pool.Count; i++) {
                 var light = pool[i];
                 if (light != null && light.enabled) light.enabled = false;
             }
+        }
+
+        void ReleaseOutdoorLightField() {
+            if (outdoorLightField != null) {
+                OpeningModuleViews.SafeDestroy(outdoorLightField);
+                outdoorLightField = null;
+            }
+            hasOutdoorGradeLamps = false;
+            hasOutdoorElevLamps = false;
+            Shader.SetGlobalVector(OutdoorLightParamsId, Vector4.zero);
+        }
+
+        /// <summary>
+        /// Bake a camera-independent 2D world-space irradiance field covering every outdoor
+        /// street lamp in the station (standalone and road-generated) so roads, sidewalks,
+        /// lawns, grass, and piers illuminate uniformly to the fog horizon with zero rotation popping.
+        /// </summary>
+        void RebuildOutdoorLightField() {
+            ReleaseOutdoorLightField();
+
+            float minX = float.PositiveInfinity, minZ = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity, maxZ = float.NegativeInfinity;
+            float elevMinY = float.PositiveInfinity;
+            int lampCount = 0;
+            for (int i = 0; i < emitters.Count; i++) {
+                var e = emitters[i];
+                if (!e.StreetLamp) continue;
+                lampCount++;
+                if (e.AtGrade) hasOutdoorGradeLamps = true;
+                else {
+                    hasOutdoorElevLamps = true;
+                    float deckY = e.WorldZ + 1f;
+                    if (deckY < elevMinY) elevMinY = deckY;
+                }
+                if (e.Position.x < minX) minX = e.Position.x;
+                if (e.Position.x > maxX) maxX = e.Position.x;
+                if (e.Position.z < minZ) minZ = e.Position.z;
+                if (e.Position.z > maxZ) maxZ = e.Position.z;
+            }
+            if (lampCount == 0) return;
+            outdoorElevBaseY = float.IsFinite(elevMinY) ? elevMinY : 9f;
+
+            const float pad = 22f;
+            minX -= pad; minZ -= pad;
+            maxX += pad; maxZ += pad;
+            float spanX = Mathf.Max(1f, maxX - minX);
+            float spanZ = Mathf.Max(1f, maxZ - minZ);
+            int maxEdge = Mathf.Max(16, Mathf.Min(OutdoorFieldMaxEdge, SystemInfo.maxTextureSize / 2));
+            float density = Mathf.Min(1f, maxEdge / Mathf.Max(spanX, spanZ));
+            int width = Mathf.Clamp(Mathf.CeilToInt(spanX * density), 16, maxEdge);
+            int height = Mathf.Clamp(Mathf.CeilToInt(spanZ * density), 16, maxEdge);
+
+            var gradeAccum = new float[width * height];
+            var elevAccum = hasOutdoorElevLamps ? new float[width * height] : null;
+            float cellW = spanX / width;
+            float cellH = spanZ / height;
+            const float lampHeight = 6.9f;
+            const float stampRadius = 18.5f;
+            const float invRange4 = 1f / (22f * 22f * 22f * 22f);
+            float cosOuter = Mathf.Cos(59f * Mathf.Deg2Rad);
+            float cosInner = Mathf.Cos(30f * Mathf.Deg2Rad);
+            float invCosSpan = 1f / Mathf.Max(1e-4f, cosInner - cosOuter);
+
+            for (int i = 0; i < emitters.Count; i++) {
+                var e = emitters[i];
+                if (!e.StreetLamp) continue;
+                var target = e.AtGrade ? gradeAccum : elevAccum;
+                if (target == null) continue;
+
+                var fwd = e.Forward.sqrMagnitude > 1e-4f ? e.Forward.normalized : Vector3.down;
+                float lx = e.Position.x;
+                float lz = e.Position.z;
+                int x0 = Mathf.Clamp(Mathf.FloorToInt((lx - stampRadius - minX) / cellW), 0, width - 1);
+                int x1 = Mathf.Clamp(Mathf.CeilToInt((lx + stampRadius - minX) / cellW), 0, width - 1);
+                int z0 = Mathf.Clamp(Mathf.FloorToInt((lz - stampRadius - minZ) / cellH), 0, height - 1);
+                int z1 = Mathf.Clamp(Mathf.CeilToInt((lz + stampRadius - minZ) / cellH), 0, height - 1);
+
+                for (int iz = z0; iz <= z1; iz++) {
+                    float wz = minZ + (iz + 0.5f) * cellH;
+                    float dz = wz - lz;
+                    int row = iz * width;
+                    for (int ix = x0; ix <= x1; ix++) {
+                        float wx = minX + (ix + 0.5f) * cellW;
+                        float dx = wx - lx;
+                        float dSq = dx * dx + lampHeight * lampHeight + dz * dz;
+                        if (dSq >= 22f * 22f) continue;
+                        float d = Mathf.Sqrt(dSq);
+                        float cosA = (dx * fwd.x - lampHeight * fwd.y + dz * fwd.z) / d;
+                        if (cosA <= cosOuter) continue;
+                        float t = Mathf.Clamp01((cosA - cosOuter) * invCosSpan);
+                        float angleAtten = t * t * (3f - 2f * t);
+                        float smooth = 1f - dSq * dSq * invRange4;
+                        float distAtten = (smooth * smooth) / dSq;
+                        float ndl = lampHeight / d;
+                        float irr = 56f * distAtten * angleAtten * ndl;
+                        target[row + ix] += irr;
+                    }
+                }
+            }
+
+            var pixels = new Color32[width * height];
+            for (int p = 0; p < pixels.Length; p++) {
+                byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(gradeAccum[p] / OutdoorFieldMaxIrradiance) * 255f), 0, 255);
+                byte g = elevAccum != null
+                    ? (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(elevAccum[p] / OutdoorFieldMaxIrradiance) * 255f), 0, 255)
+                    : (byte)0;
+                pixels[p] = new Color32(r, g, 0, 255);
+            }
+
+            outdoorLightField = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false, linear: true) {
+                name = "StationOutdoorLightField",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            outdoorLightField.SetPixels32(pixels);
+            outdoorLightField.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            outdoorLightArea = new Vector4(minX, minZ, 1f / spanX, 1f / spanZ);
         }
 
         void RebuildEmitters(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts) {
@@ -706,11 +751,14 @@ namespace Metro.App {
 
             void AddStreetLamp(Vector3 pivot, Quaternion rotation, bool atGrade, float worldZ) {
                 // Optical window on the underside of the single-arm lamp, pitched toward the road.
+                // Primary road/sidewalk/lawn illumination comes from the camera-independent
+                // `_StationOutdoorLightField`; the local URP spotlight adds subtle 3D fill on
+                // nearby glTF trees, poles, and passengers without double-lighting or popping.
                 var position = pivot + rotation * new Vector3(0f, 6.90f, -2.10f);
                 var forward = rotation * new Vector3(0f, -0.97f, -0.24f);
                 emitters.Add(new Emitter(position, new Color(1f, 0.91f, 0.77f),
-                    range: 24f, intensity: 64f, priorityBias: 0.15f, forward: forward,
-                    spotAngle: 118f, streetLamp: true, atGrade: atGrade, worldZ: worldZ));
+                    range: 14f, intensity: 12f, priorityBias: 0.45f, forward: forward,
+                    spotAngle: 112f, streetLamp: true, atGrade: atGrade, worldZ: worldZ));
             }
 
             // Collect grade (z == 0) outdoor lamps/signals regardless of active band (covers stations
@@ -945,6 +993,7 @@ namespace Metro.App {
 
         public void Dispose() {
             Hide();
+            ReleaseOutdoorLightField();
             emitters.Clear();
             ranked.Clear();
             signalGreenLookup.Clear();

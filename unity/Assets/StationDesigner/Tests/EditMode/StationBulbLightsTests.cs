@@ -260,7 +260,7 @@ public class StationBulbLightsTests {
             bool sawWarmStreetLamp = false, sawRedTraffic = false, sawGreenTraffic = false;
             foreach (var l in poolLights) {
                 if (l.type != LightType.Spot) continue;
-                if (l.intensity >= 30f && l.color.r > 0.9f && l.color.g > 0.8f && l.color.b > 0.6f) sawWarmStreetLamp = true;
+                if (l.intensity >= 4f && l.color.r > 0.9f && l.color.g > 0.8f && l.color.b > 0.6f) sawWarmStreetLamp = true;
                 if (l.color.r > 0.85f && l.color.g < 0.30f) sawRedTraffic = true;
                 if (l.color.g > 0.85f && l.color.r < 0.35f) sawGreenTraffic = true;
             }
@@ -324,19 +324,25 @@ public class StationBulbLightsTests {
             bulbs.Sync(read.Index, 0, 5, 5, null, true, camera);
 
             Assert.AreEqual(120, bulbs.EmitterCount);
-            Assert.GreaterOrEqual(bulbs.ActiveLightCount, 54,
-                "pool must activate individual near lights plus clustered macro lights for distant visible lamps");
+            var areaA = Shader.GetGlobalVector("_StationOutdoorLightArea");
+            var paramsA = Shader.GetGlobalVector("_StationOutdoorLightParams");
+            Assert.Greater(paramsA.w, 0.5f, "world-space outdoor street-lamp lightmap must be bound at night");
+            Assert.Greater(paramsA.x, 0.95f, "grade outdoor lightmap must be at full strength at midnight");
+            Assert.IsNotNull(Shader.GetGlobalTexture("_StationOutdoorLightField"), "outdoor lightmap texture must be published");
 
-            var poolLights = Array.FindAll(Resources.FindObjectsOfTypeAll<Light>(),
-                l => l.enabled && l.transform.parent?.name == "StationBulbLightPool");
-            int behindCount = 0, farClusterCount = 0;
-            foreach (var l in poolLights) {
-                if (l.transform.position.z < -25f) behindCount++;
-                if (l.transform.position.z >= 140f && l.range >= 30f && l.spotAngle >= 140f) farClusterCount++;
-            }
-            Assert.AreEqual(0, behindCount, "offscreen street lamps behind the camera must not steal pool slots");
-            Assert.GreaterOrEqual(farClusterCount, 3,
-                "distant visible street lamps (z >= 140 m) must stay illuminated via wide-cone cluster spotlights");
+            // Rotate camera 90 degrees in place: the world-space lightmap and pool parameters must stay invariant (zero rotation popping).
+            camera.transform.Rotate(0f, 90f, 0f, Space.World);
+            bulbs.Sync(read.Index, 0, 5, 5, null, true, camera);
+            Assert.AreEqual(areaA, Shader.GetGlobalVector("_StationOutdoorLightArea"),
+                "rotating the camera must not shift the baked world-space outdoor lightmap");
+            Assert.AreEqual(paramsA, Shader.GetGlobalVector("_StationOutdoorLightParams"),
+                "rotating the camera must not change outdoor lightmap intensity");
+
+            // Verify distant lamps at z = 244 m fall strictly inside the baked world-space lightmap UV bounds [0, 1].
+            float farU = (0f - areaA.x) * areaA.z;
+            float farV = (244f - areaA.y) * areaA.w;
+            Assert.Greater(farU, 0.05f); Assert.Less(farU, 0.95f);
+            Assert.Greater(farV, 0.05f); Assert.Less(farV, 0.95f);
         } finally {
             RenderSettings.sun = previousSun;
             UnityEngine.Object.DestroyImmediate(keyObject);
@@ -1485,6 +1491,81 @@ public class StationBulbLightsTests {
             }
             Assert.Greater(warmWindowPixels, 400,
                 "elevated train car windows must glow warmly at night (warmPixels=" + warmWindowPixels + ")");
+        } finally {
+            StationRenderRig.SetOutdoorDaylight(1f);
+            foreach (var l in disabledSceneLights) {
+                if (l != null) l.enabled = true;
+            }
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(readback);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
+    [Test]
+    public void GpuNightRoadVehiclesShowHeadlightsAndTaillights() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        var root = new GameObject("gpu night vehicles world");
+        var camGo = new GameObject("gpu night vehicles camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        var outDir = Path.Combine(RepoRoot(), ".preview/unity/bulb-lights-review");
+        Directory.CreateDirectory(outDir);
+
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+        var disabledSceneLights = new List<Light>();
+        try {
+            foreach (var existing in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)) {
+                if (existing.name != StationRenderRig.KeyLightName && existing.name != StationRenderRig.FillLightName && existing.enabled) {
+                    existing.enabled = false;
+                    disabledSceneLights.Add(existing);
+                }
+            }
+            StationRenderRig.Apply(camera);
+            StationRenderRig.SetOutdoorDaylight(0f);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 200f;
+
+            var vehicles = RoadVehicleViews.Build(root.transform, null, StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit"), false, catalogue, null);
+            var carFront = vehicles.InstantiateVehicle("sedan", root.transform);
+            carFront.position = new Vector3(-2.6f, 0f, 0f);
+            carFront.rotation = Quaternion.Euler(0f, 155f, 0f); // facing toward camera -> shows headlights + beams
+
+            var busRear = vehicles.InstantiateVehicle("bus-guangzhou", root.transform);
+            busRear.position = new Vector3(2.8f, 0f, 1.5f);
+            busRear.rotation = Quaternion.Euler(0f, -25f, 0f); // rear toward camera -> shows red taillights
+
+            Assert.IsNotNull(carFront.Find("VehicleLampRig"), "car must attach VehicleLampRig");
+            Assert.IsNotNull(busRear.Find("VehicleLampRig"), "bus must attach VehicleLampRig");
+
+            camera.transform.position = new Vector3(0f, 3.8f, -11.5f);
+            camera.transform.LookAt(new Vector3(0f, 0.9f, 0.5f), Vector3.up);
+            camera.fieldOfView = 46f;
+
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "night-road-vehicles.png"));
+
+            var pixels = readback.GetPixels32();
+            int headPixels = 0, tailPixels = 0;
+            for (int y = 120; y < 600; y++) {
+                for (int x = 100; x < 1180; x++) {
+                    var p = pixels[y * readback.width + x];
+                    if (p.r >= 160 && p.g >= 145 && p.b >= 110) headPixels++;
+                    if (p.r >= 130 && p.g < 70 && p.b < 60) tailPixels++;
+                }
+            }
+            Assert.Greater(headPixels, 80, "night car must render warm-white headlights & forward beams (headPixels=" + headPixels + ")");
+            Assert.Greater(tailPixels, 40, "night bus must render crimson taillights (tailPixels=" + tailPixels + ")");
         } finally {
             StationRenderRig.SetOutdoorDaylight(1f);
             foreach (var l in disabledSceneLights) {

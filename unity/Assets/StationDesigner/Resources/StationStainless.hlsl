@@ -517,8 +517,10 @@ half4 EvaluateStationStainless(
             albedo.rgb, 1.0h - roughness, metallic, surfaceTransparent);
         half3 surfaceLight = StationSurfaceLighting(positionWS, N, viewWS,
             albedo.rgb, 1.0h - roughness, metallic, surfaceTransparent);
+        half3 outdoorLamp = SampleStationOutdoorLight(positionWS, geometricNormal);
+        half3 outdoorLampMetal = (diffuseColor + f0 * 0.32h) * outdoorLamp;
 
-        half3 finalRgb = indirectDiffuse + indirectSpec + globalDirect * undergroundFill + localDirect + trainBeam + surfaceLight;
+        half3 finalRgb = indirectDiffuse + indirectSpec + globalDirect * undergroundFill + localDirect + trainBeam + surfaceLight + outdoorLampMetal;
         finalRgb += fixture * fresnelIBL * half3(1.0h, 0.98h, 0.95h) * 1.75h;
         finalRgb = StainlessHighlightShoulder(finalRgb);
         finalRgb = MixFog(finalRgb, fogFactor);

@@ -98,6 +98,7 @@ Shader "Metro/Station Finish"
             #include "StationGlassReflection.hlsl"
             #include "StationTrainBeamLight.hlsl"
             #include "StationSurfaceLight.hlsl"
+            #include "StationOutdoorLightField.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -401,6 +402,10 @@ Shader "Metro/Station Finish"
                     surface.albedo, beamSmoothness, surface.metallic, _Surface);
                 color.rgb += StationSurfaceLighting(input.positionWS, lighting.normalWS, lighting.viewDirectionWS,
                     surface.albedo, beamSmoothness, surface.metallic, _Surface);
+                if (_Surface <= 0.5h) {
+                    half3 outdoorLamp = SampleStationOutdoorLight(input.positionWS, lighting.normalWS);
+                    color.rgb += surface.albedo * (1.0h - surface.metallic) * outdoorLamp;
+                }
                 if (_Surface <= 0.5h && _ShowcaseLight.w > 0.01h) {
                     half3 over = max(color.rgb - 0.76h, half3(0.0h, 0.0h, 0.0h));
                     color.rgb = min(color.rgb, 0.76h) + over / (1.0h + over * 2.2h);

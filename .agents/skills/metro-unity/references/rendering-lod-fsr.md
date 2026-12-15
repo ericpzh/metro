@@ -590,12 +590,24 @@ and per-model triangle counts, see
     `StationRoadRenderer.Current`/`ActiveView` (tracking live Red/Amber/Green and
     1 Hz flashing-green `SignalBinding` phases, gated by `HideGround`/`HideUi`/`HideAbove`
     so stations with `1F != 0` such as Tanwei and underground `HideUi` views
-    illuminate the street). It binds up to `64` desktop Forward+ (`8` WebGL)
-    frustum-prioritized (`TestPlanesAABB`) shadowless URP `Point`/`Spot` lights,
-    reserving `16` (`3` WebGL) tail slots for `24 m × 24 m` spatially clustered
-    distant street-lamp macro spotlights (`range: 36 m`, `spotAngle: 148°`, fading
-    `220–330 m` to match `StationRenderRig.FogEnd`) whenever visible street lamps
-    exceed the individual pool budget. Forward-facing recessed fare-gate LED screens (`gate`, skipping
+    illuminate the street). To eliminate camera-rotation popping and visual-distance
+    cutoffs across large parks, `StationBulbLights` bakes a camera-independent 2D
+    world-space irradiance map (`_StationOutdoorLightField`, up to `512 × 512`,
+    `R` = grade lamps strictly height-gated below elevated viaduct decks `y < 6.2 m`,
+    `G` = elevated road lamps) evaluated by `StationOutdoorLightField.hlsl` in
+    `StationFinish.shader`, `StationStainless.hlsl`, and `StationGrass.shader`
+    (with `StationCommonMaterials.ResolveOutdoorSurfaceMaterial` converting imported
+    glTF `outdoorSurface` sidewalk/lawn paving and `tactile` tiles to cached
+    `Metro/Station Finish`). The real URP `Point`/`Spot` pool binds up to `48`
+    desktop Forward+ (`8` WebGL) shadowless lights ranked strictly by smooth
+    `distSq * priorityBias` (no frustum cliff), using gentle nearby street-lamp
+    spots (`intensity: 12`, `range: 14 m`, fading `36–64 m`) for 3D trees/props
+    and live-phase traffic lights (`intensity: 22 / 6.5`, fading `100–160 m`).
+    Road vehicles (`RoadVehicleViews`, cars/buses/mopeds, skipping bicycles) attach
+    shared GPU-instanced `VehicleLampRig` additive headlight beams and crimson
+    taillight flares (`Metro/Station Train Beam` / `Metro/Station Train Flare`)
+    synced via `RoadVehicleViews.SyncNightFactor` from `StationRenderRig.SetOutdoorDaylight`.
+    Forward-facing recessed fare-gate LED screens (`gate`, skipping
     doorless `fence` machines via `OpeningModuleViews.GateHasLane`) use tightly
     scoped outward-pointing `LightType.Spot` cones (`spotAngle: 64°`, `range: 0.65`,
     `intensity: 0.024`, green on entry-allowed faces / red on `dir == "out"`) so they

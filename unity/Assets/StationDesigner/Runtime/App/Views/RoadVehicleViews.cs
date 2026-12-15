@@ -440,9 +440,150 @@ namespace Metro.App.Views {
             var key = instance.GetComponent<RoadVehicleKey>() ?? instance.gameObject.AddComponent<RoadVehicleKey>();
             key.kind = KindOf(variant);
             key.variant = variant;
+            AttachVehicleLampRig(instance, variant);
             instance.localRotation = correction;
             instance.gameObject.SetActive(false);
             return instance;
+        }
+
+        static readonly int VehicleBeamColorId = Shader.PropertyToID("_BeamColor");
+        static readonly int VehicleBeamParamsId = Shader.PropertyToID("_BeamParams");
+        static readonly int VehicleFlareColorId = Shader.PropertyToID("_FlareColor");
+        static readonly int VehicleFlareParamsId = Shader.PropertyToID("_FlareParams");
+
+        static Material vehicleHeadBeamMat;
+        static Material vehicleTailBeamMat;
+        static Material vehicleHeadFlareMat;
+        static Material vehicleTailFlareMat;
+        static Mesh carHeadConeMesh;
+        static Mesh busHeadConeMesh;
+        static Mesh mopedHeadConeMesh;
+        static Mesh vehicleTailConeMesh;
+        static float appliedVehicleNight = -1f;
+
+        static bool EnsureVehicleLampMaterials() {
+            if (vehicleHeadBeamMat != null && vehicleTailBeamMat != null &&
+                vehicleHeadFlareMat != null && vehicleTailFlareMat != null) {
+                return true;
+            }
+            var beamShader = TrainLampRig.FindBeamShader();
+            var flareShader = TrainLampRig.FindFlareShader();
+            if (beamShader == null || flareShader == null) return false;
+
+            vehicleHeadBeamMat = new Material(beamShader) {
+                name = "vehicle-head-beam",
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+            };
+            vehicleHeadBeamMat.SetVector(VehicleBeamParamsId, new Vector4(3.6f, 2.3f, 0.35f, 0f));
+
+            vehicleTailBeamMat = new Material(beamShader) {
+                name = "vehicle-tail-beam",
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+            };
+            vehicleTailBeamMat.SetVector(VehicleBeamParamsId, new Vector4(4.0f, 2.8f, 0.30f, 0f));
+
+            vehicleHeadFlareMat = new Material(flareShader) {
+                name = "vehicle-head-flare",
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+            };
+            vehicleHeadFlareMat.SetVector(VehicleFlareParamsId, new Vector4(19.0f, 14.0f, 0.34f, 0.045f));
+
+            vehicleTailFlareMat = new Material(flareShader) {
+                name = "vehicle-tail-flare",
+                hideFlags = HideFlags.HideAndDontSave,
+                enableInstancing = true,
+            };
+            vehicleTailFlareMat.SetVector(VehicleFlareParamsId, new Vector4(23.0f, 15.0f, 0.24f, 0.040f));
+
+            appliedVehicleNight = -1f;
+            SyncNightFactor(Shader.GetGlobalFloat("_StationOutdoorNight"));
+            return true;
+        }
+
+        /// <summary>
+        /// Smoothly ramp road-vehicle headlights and taillights on at dusk/night (off in midday daylight).
+        /// </summary>
+        public static void SyncNightFactor(float outdoorNight) {
+            float night = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.20f, 0.80f, Mathf.Clamp01(outdoorNight)));
+            if (vehicleHeadBeamMat == null || Mathf.Abs(night - appliedVehicleNight) < 0.005f) return;
+            appliedVehicleNight = night;
+            vehicleHeadBeamMat.SetColor(VehicleBeamColorId, new Color(1.0f, 0.95f, 0.84f, 0.24f * night));
+            vehicleTailBeamMat.SetColor(VehicleBeamColorId, new Color(1.0f, 0.10f, 0.05f, 0.14f * night));
+            vehicleHeadFlareMat.SetColor(VehicleFlareColorId, new Color(1.0f, 0.96f, 0.86f, 1.05f * night));
+            vehicleTailFlareMat.SetColor(VehicleFlareColorId, new Color(1.0f, 0.12f, 0.06f, 0.82f * night));
+        }
+
+        static void AttachVehicleLampRig(Transform vehicleRoot, string variant) {
+            if (vehicleRoot == null || string.Equals(variant, "bicycle", StringComparison.Ordinal)) return;
+            if (!EnsureVehicleLampMaterials()) return;
+
+            var rig = new GameObject("VehicleLampRig").transform;
+            rig.SetParent(vehicleRoot, false);
+
+            var flareQuad = TrainLampRig.FlareQuadMesh();
+            void AddLampPart(string name, Mesh mesh, Material mat, Vector3 pos, Quaternion rot, Vector3 scale) {
+                if (mesh == null || mat == null) return;
+                var go = new GameObject(name);
+                go.transform.SetParent(rig, false);
+                go.transform.localPosition = pos;
+                go.transform.localRotation = rot;
+                go.transform.localScale = scale;
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = LightProbeUsage.Off;
+                mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                mr.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            }
+
+            var kind = KindOf(variant);
+            if (kind == "bus") {
+                busHeadConeMesh ??= TrainLampRig.BuildConeMesh("bus-head-beam", 0.10f, 0.76f, 7.0f, 18, 5);
+                vehicleTailConeMesh ??= TrainLampRig.BuildConeMesh("vehicle-tail-beam", 0.06f, 0.34f, 1.45f, 14, 3);
+                var headRot = Quaternion.LookRotation(new Vector3(0f, -0.08f, 1f).normalized, Vector3.up);
+                var tailRot = Quaternion.LookRotation(new Vector3(0f, -0.04f, -1f).normalized, Vector3.up);
+                var frontFace = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+                var rearFace = Quaternion.LookRotation(Vector3.back, Vector3.up);
+                for (int s = -1; s <= 1; s += 2) {
+                    string tag = s < 0 ? "L" : "R";
+                    var hp = new Vector3(s * 0.86f, 0.90f, 5.04f);
+                    var tp = new Vector3(s * 0.90f, 0.96f, -5.04f);
+                    AddLampPart("HeadBeam " + tag, busHeadConeMesh, vehicleHeadBeamMat, hp, headRot, Vector3.one);
+                    AddLampPart("HeadFlare " + tag, flareQuad, vehicleHeadFlareMat, hp, frontFace, new Vector3(0.72f, 0.50f, 1f));
+                    AddLampPart("TailBeam " + tag, vehicleTailConeMesh, vehicleTailBeamMat, tp, tailRot, Vector3.one);
+                    AddLampPart("TailFlare " + tag, flareQuad, vehicleTailFlareMat, tp, rearFace, new Vector3(0.54f, 0.34f, 1f));
+                }
+            } else if (kind == "car") {
+                carHeadConeMesh ??= TrainLampRig.BuildConeMesh("car-head-beam", 0.08f, 0.62f, 5.6f, 18, 5);
+                vehicleTailConeMesh ??= TrainLampRig.BuildConeMesh("vehicle-tail-beam", 0.06f, 0.34f, 1.45f, 14, 3);
+                var headRot = Quaternion.LookRotation(new Vector3(0f, -0.07f, 1f).normalized, Vector3.up);
+                var tailRot = Quaternion.LookRotation(new Vector3(0f, -0.04f, -1f).normalized, Vector3.up);
+                var frontFace = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+                var rearFace = Quaternion.LookRotation(Vector3.back, Vector3.up);
+                for (int s = -1; s <= 1; s += 2) {
+                    string tag = s < 0 ? "L" : "R";
+                    var hp = new Vector3(s * 0.58f, 0.68f, 2.10f);
+                    var tp = new Vector3(s * 0.58f, 0.74f, -2.10f);
+                    AddLampPart("HeadBeam " + tag, carHeadConeMesh, vehicleHeadBeamMat, hp, headRot, Vector3.one);
+                    AddLampPart("HeadFlare " + tag, flareQuad, vehicleHeadFlareMat, hp, frontFace, new Vector3(0.60f, 0.42f, 1f));
+                    AddLampPart("TailBeam " + tag, vehicleTailConeMesh, vehicleTailBeamMat, tp, tailRot, Vector3.one);
+                    AddLampPart("TailFlare " + tag, flareQuad, vehicleTailFlareMat, tp, rearFace, new Vector3(0.48f, 0.30f, 1f));
+                }
+            } else {
+                // Moped / e-scooter: single front headlight beam & flare + single rear red taillight flare.
+                mopedHeadConeMesh ??= TrainLampRig.BuildConeMesh("moped-head-beam", 0.05f, 0.38f, 3.4f, 14, 4);
+                var headRot = Quaternion.LookRotation(new Vector3(0f, -0.09f, 1f).normalized, Vector3.up);
+                var hp = new Vector3(0f, 0.84f, 0.69f);
+                var tp = new Vector3(0f, 0.72f, -0.69f);
+                AddLampPart("HeadBeam", mopedHeadConeMesh, vehicleHeadBeamMat, hp, headRot, Vector3.one);
+                AddLampPart("HeadFlare", flareQuad, vehicleHeadFlareMat, hp, Quaternion.LookRotation(Vector3.forward, Vector3.up), new Vector3(0.38f, 0.30f, 1f));
+                AddLampPart("TailFlare", flareQuad, vehicleTailFlareMat, tp, Quaternion.LookRotation(Vector3.back, Vector3.up), new Vector3(0.28f, 0.22f, 1f));
+            }
         }
 
         void ApplyVehicleMaterials(GameObject instance) {
