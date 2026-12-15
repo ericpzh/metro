@@ -299,6 +299,7 @@ uniform sampler2D uStainlessSurface;
 uniform vec4 uStainlessParams;
 uniform vec3 uStainlessTint;
 uniform vec3 uStainlessOrigColor;
+uniform float uStainlessDaylight;
 varying vec3 vStainlessWorldPos;
 varying vec3 vStainlessObjOrigin;
 varying vec3 vStainlessObjRight;
@@ -407,11 +408,12 @@ vec3 stSampleEnvironment( vec3 R, float r, float undergroundMix, vec3 keyDir, ve
 		sky = mix( sky, zenithCol, smoothstep( 0.30, 0.96, skyT ) );
 		sky *= 0.82 + 0.32 * skyVeil * roughDamp;
 
+		float outdoorDay = clamp( uStainlessDaylight, 0.0, 1.0 );
 		float rDotKey = saturate( dot( R, keyDir ) );
 		float broadSun = pow( rDotKey, mix( 8.0, 3.2, r ) );
 		float tightSun = pow( rDotKey, mix( 42.0, 11.0, r ) );
 		vec3 sunTint = mix( vec3( 1.0, 0.99, 0.96 ), keyCol, 0.22 );
-		sky += sunTint * ( broadSun * 0.24 + tightSun * 0.36 ) * smoothstep( -0.14, 0.16, rz );
+		sky += sunTint * ( broadSun * 0.24 + tightSun * 0.36 ) * smoothstep( -0.14, 0.16, rz ) * outdoorDay;
 
 		float groundT = saturate( max( 0.0, -rz ) );
 		vec3 skylineDark = vec3( 0.068, 0.076, 0.090 );
@@ -437,6 +439,11 @@ vec3 stSampleEnvironment( vec3 R, float r, float undergroundMix, vec3 keyDir, ve
 		float crestArg = ( rz - 0.07 ) / max( 0.08, r * 0.38 );
 		float horizonCrest = exp( -( crestArg * crestArg ) );
 		outdoorEnv += vec3( 0.28, 0.29, 0.31 ) * horizonCrest * ( 1.0 - r * 0.32 );
+
+		// Scale the synthetic outdoor daylight dome with outdoor daylight so roof trusses,
+		// railings, poles, and steel beams stay subdued at night unless lit by local lights.
+		vec3 nightEnvTint = mix( vec3( 0.76, 0.86, 1.08 ), vec3( 1.0 ), outdoorDay );
+		outdoorEnv *= mix( 0.032, 1.0, outdoorDay ) * nightEnvTint;
 	}
 
 	vec3 undergroundEnv = vec3( 0.0 );
@@ -662,6 +669,18 @@ const DEFAULT_CONFIG: StainlessSurfaceConfig = {
   key: '1:0.66:3:0:1,1,1:1,1,1',
 }
 
+const SHARED_OUTDOOR_DAYLIGHT = { value: 1.0 }
+
+/** Update the shared outdoor daylight factor (0 = midnight, 1 = daylight) for all brushed stainless materials. */
+export function setStainlessOutdoorDaylight(daylight: number): void {
+  SHARED_OUTDOOR_DAYLIGHT.value = clamp(Number.isFinite(daylight) ? daylight : 1.0, 0, 1)
+}
+
+/** Current shared outdoor daylight factor applied to brushed stainless materials. */
+export function getStainlessOutdoorDaylight(): number {
+  return SHARED_OUTDOOR_DAYLIGHT.value
+}
+
 /** Shared stateless `customProgramCacheKey` hook so all stainless materials & clones share programs. */
 export function stainlessProgramCacheKey(): string {
   return STAINLESS_PROGRAM_CACHE_KEY
@@ -690,6 +709,7 @@ export function stainlessOnBeforeCompile(
   shader.uniforms.uStainlessOrigColor = {
     value: new THREE.Vector3(cfg.origColor[0], cfg.origColor[1], cfg.origColor[2]),
   }
+  shader.uniforms.uStainlessDaylight = SHARED_OUTDOOR_DAYLIGHT
 
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${VERTEX_DECLS}`)

@@ -111,7 +111,7 @@ function buildClock(mats: ModelMaterials, ceiling = 3): THREE.Group {
   // The white body. **A `CylinderGeometry` is Y-up, so its caps already face ±y and it needs no
   // rotation**: the ends of the barrel are the two faces. A quarter-turn about x would lay it flat
   // in the X-Z plane, which is the wrong plane and no sign of that turn fixes it.
-  const body = new THREE.Mesh(tierCylinderGeometry(faceR, faceR, bodyDepth, 48, 24, 12), mats.white)
+  const body = new THREE.Mesh(tierCylinderGeometry(faceR, faceR, bodyDepth, 48, 24, 12), mats.clockDial)
   body.position.set(0, bodyFront + bodyDepth / 2, dialZ)
   g.add(body)
   // The black wrap: an **open** ring around the barrel. Open-ended because a capped cylinder would

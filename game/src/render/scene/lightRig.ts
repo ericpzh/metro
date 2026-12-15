@@ -12,6 +12,7 @@
 // station and every capture read it from the same place.
 
 import * as THREE from 'three'
+import { setStainlessOutdoorDaylight } from '../stainlessSurface.ts'
 
 /** The station view's own clear colour — the dark the world sits in. */
 export const STATION_CLEAR = 0x0b0f16
@@ -46,10 +47,12 @@ export function addStationLights(scene: THREE.Scene): (daylight: number) => void
   scene.add(fill)
   const ambient = new THREE.AmbientLight(0xffffff, 0.8)
   scene.add(hemisphere, ambient)
+  setStainlessOutdoorDaylight(1)
   return daylight => {
     key.intensity = 1.5 * daylight
     fill.intensity = 0.45 * THREE.MathUtils.lerp(0.04, 1, daylight)
     hemisphere.intensity = 1.15 * THREE.MathUtils.lerp(0.085, 1, daylight)
     ambient.intensity = 0.8 * THREE.MathUtils.lerp(0.025, 1, daylight)
+    setStainlessOutdoorDaylight(daylight)
   }
 }

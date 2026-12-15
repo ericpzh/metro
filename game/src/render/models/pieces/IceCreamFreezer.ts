@@ -58,7 +58,7 @@ export function buildIceCreamFreezer(g: THREE.Group, mats: ModelMaterials): void
 
   // Insulated chest cabinet with cleanly butted walls under the red perimeter rim.
   board('freezer-plinth', 0, 0, .07, .88, d - .07, .14, mats.darkSteel)
-  board('freezer-well', 0, 0, .23, .84, d - .12, .16, mats.white)
+  board('freezer-well', 0, 0, .23, .84, d - .12, .16, mats.retailColdBack)
   for (const x of [-.45, .45]) board('freezer-side', x, 0, .53, .06, d, .78, mats.white)
   for (const y of [-d / 2 + .03, d / 2 - .03]) board('freezer-wall', 0, y, .53, .84, .06, .78, mats.white)
   for (const y of [-d / 2 + .025, d / 2 - .025]) board('freezer-red-rim', 0, y, h - .03, .96, .05, .06, mats.exitRed)
@@ -140,15 +140,15 @@ export function buildIceCreamFreezer(g: THREE.Group, mats: ModelMaterials): void
   board('freezer-temp-readout', -.32, -d / 2 - .011, .265, .048, .004, .022, mats.retailColdLight)
 
   if (!low) {
-    if (bars.length) stockBatch(g, mats.shelfGoods, 'stock-packages', bars, pillowBarGeometry())
-    if (tubs.length) stockBatch(g, mats.shelfGoods, 'stock-tubs', tubs, tubCupGeometry())
-    if (lids.length) stockBatch(g, mats.shelfGoods, 'stock-lids', lids, stockCylinder())
-    if (sticks.length) stockBatch(g, mats.shelfGoods, 'stock-sticks', sticks)
+    if (bars.length) stockBatch(g, mats.retailColdGoods, 'stock-packages', bars, pillowBarGeometry())
+    if (tubs.length) stockBatch(g, mats.retailColdGoods, 'stock-tubs', tubs, tubCupGeometry())
+    if (lids.length) stockBatch(g, mats.retailColdGoods, 'stock-lids', lids, stockCylinder())
+    if (sticks.length) stockBatch(g, mats.retailColdGoods, 'stock-sticks', sticks)
     if (details.length) stockBatch(g, mats.shelfGoods, 'stock-details', details)
   }
-  fixtureArt.addTo(g, mats.retailPrint)
+  fixtureArt.addTo(g, mats.retailColdPrint)
   if (!low) {
-    if (priceArt.hasDecals) priceArt.addTo(g, mats.retailPrint, 'retail-price-labels')
-    if (stockArt.hasDecals) stockArt.addTo(g, mats.retailPrint, 'stock-printed-labels')
+    if (priceArt.hasDecals) priceArt.addTo(g, mats.retailColdPrint, 'retail-price-labels')
+    if (stockArt.hasDecals) stockArt.addTo(g, mats.retailColdPrint, 'stock-printed-labels')
   }
 }

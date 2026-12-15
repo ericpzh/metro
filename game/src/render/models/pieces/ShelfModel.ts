@@ -81,7 +81,7 @@ export class ShelfModel extends PieceBuilder {
     if (!wire) {
       const backBottom = cooler ? coolerBaseTop : 0.17
       const backTop = cooler ? coolerTopBottom : height - 0.02
-      slab(g, cooler ? mats.white : white ? mats.white : mats.shelfPanel, 0, back, (backBottom + backTop) / 2, cooler ? 0.86 : 0.855, 0.035, backTop - backBottom).name = 'shelf-back'
+      slab(g, cooler ? mats.retailColdBack : white ? mats.white : mats.shelfPanel, 0, back, (backBottom + backTop) / 2, cooler ? 0.86 : 0.855, 0.035, backTop - backBottom).name = 'shelf-back'
       if (white && !cooler && high) for (let z = 0.27; z < height - 0.2; z += 0.11) for (const x of [-0.39, 0.39]) {
         add(fittings, x, back - 0.02, z, 0.008, 0.006, 0.023, C.darkSteel)
       }
@@ -108,7 +108,7 @@ export class ShelfModel extends PieceBuilder {
     }
     spec.levels.forEach((level, row) => {
       const deck = level + 0.015
-      slab(g, cooler || white ? mats.white : mats.steel, 0, cooler ? -0.015 : -0.01875, level, cooler ? 0.84 : 0.855, cooler ? depth - 0.07 : depth - 0.0775, 0.03).name = `shelf-deck-${row}`
+      slab(g, cooler ? mats.retailColdBack : white ? mats.white : mats.steel, 0, cooler ? -0.015 : -0.01875, level, cooler ? 0.84 : 0.855, cooler ? depth - 0.07 : depth - 0.0775, 0.03).name = `shelf-deck-${row}`
       slab(g, cooler ? mats.darkSteel : white ? mats.blue : mats.darkSteel, 0, front + 0.013, level, cooler ? 0.87 : 0.855, 0.026, 0.047).name = 'shelf-price-rail'
       stock.prices(front - .001, level, .83, 8, row)
       if (row % 3 === 1) stock.prints.face(retailPrint.offer, .277, front - .003, level + .038, .20, .062)
@@ -180,7 +180,7 @@ export class ShelfModel extends PieceBuilder {
       }
       slab(g, mats.retailColdLight, .36, ventY - .009, .066, .052, .011, .018).name = 'cooler-temperature-display'
     }
-    stock.addTo(g, mats)
+    stock.addTo(g, mats, cooler ? 'cold' : undefined)
     batch(g, mats.shelfGoods, fittings, 'shelf-details')
     // The cooler's handles also stay inside its reserved tile.
     return placeLocalAtEdge(g, mod, shelfEdgeDepth(variant), this.ctx.data?.modules)

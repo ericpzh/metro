@@ -45,7 +45,7 @@ export interface FireCabinetMaterials {
   visorDark: THREE.MeshStandardMaterial
   hoseWhite: THREE.MeshStandardMaterial
   gearAtlas: THREE.MeshStandardMaterial
-  compactLabels: THREE.MeshBasicMaterial
+  compactLabels: THREE.MeshStandardMaterial
 }
 
 /**
@@ -675,11 +675,14 @@ export function fireCabinetMaterials(mats: ModelMaterials): FireCabinetMaterials
       roughness: 0.46,
       metalness: 0.04,
     }),
-    compactLabels: new THREE.MeshBasicMaterial({
+    compactLabels: new THREE.MeshStandardMaterial({
       name: 'fireCompactLabels',
       map: compactLabelMap,
       transparent: true,
+      depthWrite: false,
       side: THREE.DoubleSide,
+      roughness: 0.55,
+      metalness: 0.02,
     }),
   }
 

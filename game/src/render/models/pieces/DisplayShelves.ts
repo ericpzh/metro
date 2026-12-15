@@ -19,7 +19,7 @@ const coverTiles = [
 export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, variant: 'books' | 'bags'): void {
   const low = isLowDetail(), balanced = isBalancedDetail(), high = isHighDetail()
   const books = variant === 'books', columns = books ? 2 : 5, rows = books ? 6 : 5
-  const material = books ? mats.wood : mats.white
+  const material = books ? mats.wood : mats.retailWarmBack
   const board = (name: string, x: number, y: number, z: number, w: number, d: number, h: number, axis: 'x' | 'y' | 'z') => {
     const mesh = new THREE.Mesh(tierPanelGeometry(w, d, h, axis), material)
     mesh.position.set(x, y, z)
@@ -93,9 +93,9 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
       stockArt.top(coverTiles[(row + col + 3) % coverTiles.length]!, left + .815, -.01, floor + .078, .142, .192)
       if (row > 0 && row < 5) priceArt.face(retailPrint.boutiqueTag, left + pitch / 2, -.201, floor - .015, .13, .026)
     }
-    stockBatch(g, mats.shelfGoods, 'stock-books', volumes)
-    if (pages.length) stockBatch(g, mats.shelfGoods, 'stock-pages', pages)
-    if (details.length) stockBatch(g, mats.shelfGoods, 'stock-details', details)
+    stockBatch(g, mats.retailWarmGoods, 'stock-books', volumes)
+    if (pages.length) stockBatch(g, mats.retailWarmGoods, 'stock-pages', pages)
+    if (details.length) stockBatch(g, mats.retailWarmGoods, 'stock-details', details)
   } else if (!low) {
     // 25 luxury handbag cubbies with four distinct silhouettes, suede pads and price plaques.
     const totes: StockPart[] = [], flaps: StockPart[] = [], buckets: StockPart[] = [], saddles: StockPart[] = []
@@ -129,7 +129,7 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
     if (details.length) stockBatch(g, mats.shelfGoods, 'stock-details', details)
   }
 
-  fixtureArt.addTo(g, mats.retailPrint)
-  if (!low && priceArt.hasDecals) priceArt.addTo(g, mats.retailPrint, 'retail-price-labels')
-  if (!low && stockArt.hasDecals) stockArt.addTo(g, mats.retailPrint, 'stock-printed-labels')
+  fixtureArt.addTo(g, mats.retailWarmPrint)
+  if (!low && priceArt.hasDecals) priceArt.addTo(g, mats.retailWarmPrint, 'retail-price-labels')
+  if (!low && stockArt.hasDecals) stockArt.addTo(g, mats.retailWarmPrint, 'stock-printed-labels')
 }

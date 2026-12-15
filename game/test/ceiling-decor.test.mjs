@@ -540,8 +540,8 @@ test('the 时钟 is a slim black-wrapped case with a dial on each face', () => {
   // One **white** cylinder is the dial, and its two ends are the two faces: slim through
   // (0.12 m), and white so that each end reads as a face rather than as a white drum.
   const cylinders = meshes.filter((m) => m.geometry.type === 'CylinderGeometry')
-  const body = cylinders.find((m) => m.material === mats.white)
-  assert.ok(body, 'a white body whose ends are the two dials')
+  const body = cylinders.find((m) => m.material === mats.clockDial)
+  assert.ok(body, 'a backlit white body whose ends are the two dials')
   const bodyW = new THREE.Vector3()
   body.geometry.computeBoundingBox()
   body.geometry.boundingBox.getSize(bodyW)

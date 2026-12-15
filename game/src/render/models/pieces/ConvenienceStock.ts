@@ -110,21 +110,23 @@ export class ConvenienceStock {
     }
   }
 
-  addTo(group: THREE.Group, mats: ModelMaterials): void {
+  addTo(group: THREE.Group, mats: ModelMaterials, lit?: 'cold' | 'warm'): void {
+    const goodsMat = lit === 'cold' ? mats.retailColdGoods : lit === 'warm' ? mats.retailWarmGoods : mats.shelfGoods
+    const printMat = lit === 'cold' ? mats.retailColdPrint : lit === 'warm' ? mats.retailWarmPrint : mats.retailPrint
     if (!isLowDetail()) {
-      if (this.bags.length) stockBatch(group, mats.shelfGoods, 'stock-bags', this.bags, pillowBag())
-      if (this.boxes.length) stockBatch(group, mats.shelfGoods, 'stock-packages', this.boxes)
-      if (this.bottles.length) stockBatch(group, mats.shelfGoods, 'stock-bottles', this.bottles, bottle())
-      if (this.cans.length) stockBatch(group, mats.shelfGoods, 'stock-cans', this.cans, stockCylinder())
-      if (this.bread.length) stockBatch(group, mats.shelfGoods, 'stock-bread', this.bread, stockSphere())
-      if (this.meals.length) stockBatch(group, mats.shelfGoods, 'stock-meals', this.meals, sandwich())
-      if (this.seals.length) stockBatch(group, mats.shelfGoods, 'stock-seals', this.seals)
-      if (this.tops.length) stockBatch(group, mats.shelfGoods, 'stock-caps', this.tops, stockCylinder())
+      if (this.bags.length) stockBatch(group, goodsMat, 'stock-bags', this.bags, pillowBag())
+      if (this.boxes.length) stockBatch(group, goodsMat, 'stock-packages', this.boxes)
+      if (this.bottles.length) stockBatch(group, goodsMat, 'stock-bottles', this.bottles, bottle())
+      if (this.cans.length) stockBatch(group, goodsMat, 'stock-cans', this.cans, stockCylinder())
+      if (this.bread.length) stockBatch(group, goodsMat, 'stock-bread', this.bread, stockSphere())
+      if (this.meals.length) stockBatch(group, goodsMat, 'stock-meals', this.meals, sandwich())
+      if (this.seals.length) stockBatch(group, goodsMat, 'stock-seals', this.seals)
+      if (this.tops.length) stockBatch(group, goodsMat, 'stock-caps', this.tops, stockCylinder())
     }
-    this.prints.addTo(group, mats.retailPrint)
+    this.prints.addTo(group, printMat)
     if (!isLowDetail()) {
-      if (this.pricePrints.hasDecals) this.pricePrints.addTo(group, mats.retailPrint, 'retail-price-labels')
-      if (this.packagePrints.hasDecals) this.packagePrints.addTo(group, mats.retailPrint, 'stock-printed-labels')
+      if (this.pricePrints.hasDecals) this.pricePrints.addTo(group, printMat, 'retail-price-labels')
+      if (this.packagePrints.hasDecals) this.packagePrints.addTo(group, printMat, 'stock-printed-labels')
     }
   }
 }

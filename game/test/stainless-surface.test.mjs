@@ -7,12 +7,17 @@ import {
   STAINLESS_MODE_METRIC,
   STAINLESS_PROGRAM_CACHE_KEY,
   buildStainlessMapPixels,
+  getStainlessOutdoorDaylight,
   isStainlessMaterialHook,
+  setStainlessOutdoorDaylight,
   stainlessCanonicalKey,
   stainlessOnBeforeCompile,
   stainlessProgramCacheKey,
   stainlessTextures,
 } from '../src/render/stainlessSurface.ts'
+import { addStationLights } from '../src/render/scene/lightRig.ts'
+import { RoomNightLights, clusterCeilingRoomLights, clusterStreetLamps } from '../src/render/scene/systems/RoomNightLights.ts'
+import { fireCabinetMaterials } from '../src/render/models/pieces/ExtinguisherArt.ts'
 import {
   STAINLESS_PRESETS,
   applyCommonStainless,
@@ -368,5 +373,134 @@ test('EquipmentBatches preserves stainless shader hooks when canonicalizing mixe
     rootB.children[0].geometry.dispose()
     steelA.dispose()
     steelB.dispose()
+  }
+})
+
+test('brushed stainless outdoor reflection dims with station daylight at night', () => {
+  const mat = createCommonStainless('brushed304', { name: 'steel', color: 0xb7bdc4 })
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <project_vertex>',
+    fragmentShader: '#include <common>\n#include <lights_fragment_end>',
+  }
+  const scene = new THREE.Scene()
+  const setDaylight = addStationLights(scene)
+  try {
+    mat.onBeforeCompile(shader, null)
+    assert.ok(shader.uniforms.uStainlessDaylight, 'stainless shader binds shared uStainlessDaylight uniform')
+    assert.equal(shader.uniforms.uStainlessDaylight.value, 1, 'starts in full daylight')
+    assert.ok(shader.fragmentShader.includes('uStainlessDaylight'), 'fragment shader scales outdoor dome by uStainlessDaylight')
+
+    setDaylight(0)
+    assert.equal(getStainlessOutdoorDaylight(), 0, 'midnight dims stainless outdoor reflection dome')
+    assert.equal(shader.uniforms.uStainlessDaylight.value, 0, 'shared uniform updates live without recompilation')
+
+    setDaylight(0.5)
+    assert.equal(shader.uniforms.uStainlessDaylight.value, 0.5, 'twilight scales stainless dome proportionally')
+  } finally {
+    setStainlessOutdoorDaylight(1)
+    mat.dispose()
+  }
+})
+
+test('web night lighting: clock dial backlit, powered shelves lit, bin & extinguisher labels non-emissive', () => {
+  withStubCanvas(() => {
+    const mats = createModelMaterials()
+    try {
+      // 1. Analog clock dial face is backlit while hands stay non-emissive.
+      const data = { version: 1, levelBase: 0, storeyHeight: 5, cells: [], lines: [], modules: [] }
+      const clock = buildModule(createModule('clock', 0, 0, 0, 'clk1'), { mats, data })
+      let clockDialCount = 0
+      clock.traverse((o) => {
+        if (o.isMesh && o.material === mats.clockDial) clockDialCount++
+      })
+      assert.ok(clockDialCount >= 1, 'analog clock body uses backlit mats.clockDial')
+      assert.ok(mats.clockDial.emissiveIntensity > 0.4, 'clockDial carries backlit emissive intensity')
+
+      // 2. Powered shelves (cooler-dark, books) use backlit interiors/prints; unpowered shelf stays un-emissive.
+      const cooler = buildModule({ ...createModule('shelf', 0, 0, 0, 's1'), cfg: { variant: 'cooler-dark' } }, { mats, data })
+      let coolerBack = 0, coolerGoods = 0, coolerPrint = 0
+      cooler.traverse((o) => {
+        if (!o.isMesh) return
+        if (o.material === mats.retailColdBack) coolerBack++
+        if (o.material === mats.retailColdGoods) coolerGoods++
+        if (o.material === mats.retailColdPrint) coolerPrint++
+      })
+      assert.ok(coolerBack >= 2, 'cooler back/decks use mats.retailColdBack')
+      assert.ok(coolerGoods >= 1, 'cooler stock uses mats.retailColdGoods')
+      assert.ok(coolerPrint >= 1, 'cooler header/labels use mats.retailColdPrint')
+      assert.ok(mats.retailColdLight.emissiveIntensity >= 1.2, 'cooler LED strips glow brightly')
+      assert.ok(mats.retailWarmLight.emissiveIntensity >= 1.2, 'warm shelf LED strips glow brightly')
+
+      const unpowered = buildModule({ ...createModule('shelf', 0, 0, 0, 's2'), cfg: { variant: 'white-tall' } }, { mats, data })
+      unpowered.traverse((o) => {
+        if (!o.isMesh) return
+        assert.notEqual(o.material, mats.retailColdBack, 'unpowered shelf must not use retailColdBack')
+        assert.notEqual(o.material, mats.retailColdGoods, 'unpowered shelf must not use retailColdGoods')
+        assert.notEqual(o.material, mats.retailWarmGoods, 'unpowered shelf must not use retailWarmGoods')
+      })
+
+      // 3. Bin & fire extinguisher text decals are lit MeshStandardMaterial (never unlit MeshBasicMaterial).
+      const fireKit = fireCabinetMaterials(mats)
+      for (const [label, mat] of [
+        ['binLabels', mats.binLabels],
+        ['fireLabels', mats.fireLabels],
+        ['fireStationLabels', mats.fireStationLabels],
+        ['compactLabels', fireKit.compactLabels],
+      ]) {
+        assert.ok(mat instanceof THREE.MeshStandardMaterial, `${label} must be lit MeshStandardMaterial`)
+        assert.equal(mat.emissiveIntensity === 0 || mat.emissive.getHex() === 0, true, `${label} must not emit light`)
+      }
+    } finally {
+      disposeModelMaterials(mats)
+    }
+  })
+})
+
+test('RoomNightLights clusters ceiling lights and street lamps at their physical 3D heights and activates only at night', () => {
+  const data = {
+    version: 1,
+    levelBase: 0,
+    storeyHeight: 5,
+    cells: [],
+    lines: [],
+    modules: [
+      { id: 'l1', type: 'light', x: 0, y: 0, z: 0, rot: 0, cfg: { variant: 'rectangular' } },
+      { id: 'l2', type: 'light', x: 2, y: 0, z: 0, rot: 0, cfg: { variant: 'rectangular' } },
+      { id: 'l3', type: 'light', x: 12, y: 0, z: 0, rot: 0, cfg: { variant: 'rectangular' } },
+      { id: 'l4', type: 'light', x: 20, y: 0, z: 4, rot: 0, ceilingAnchored: true, cfg: { variant: 'rectangular' } },
+      { id: 'l5', type: 'light', x: 0, y: 0, z: 5, rot: 0, cfg: { variant: 'rectangular' } },
+      { id: 'sl1', type: 'street-lamp', x: 4, y: -4, z: 0, rot: 0, cfg: {} },
+    ],
+  }
+  const roadRoot = new THREE.Group()
+  roadRoot.userData = {
+    moduleId: 'r1',
+    roadStreetLamps: [{ key: 'lamp:0:0', x: 22, y: -6, rot: 0 }],
+  }
+  const roomClusters = clusterCeilingRoomLights(data)
+  assert.equal(roomClusters.length, 4, 'clusters all ceiling lights by their physical 3D ceiling plane without storey filtering')
+  const anchoredCluster = roomClusters.find((c) => Math.abs(c.x - 20.5) < 1)
+  assert.ok(anchoredCluster && anchoredCluster.z > 4.0 && anchoredCluster.z < 5.0,
+    `ceilingAnchored light at z=4 places light at its physical height, got z=${anchoredCluster?.z}`)
+  const streetClusters = clusterStreetLamps(data, [roadRoot])
+  assert.equal(streetClusters.length, 2, 'collects both manual street-lamp modules and road-generated street lamps')
+
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera()
+  camera.position.set(4, -6, 3)
+  const roomLights = new RoomNightLights(scene)
+  try {
+    roomLights.update(data, 1, camera, true, [roadRoot])
+    assert.equal(roomLights.activeLightCount, 0, 'night lights stay off in full daylight')
+    assert.equal(scene.children.length, 0, 'light pools detach from scene in daylight')
+
+    roomLights.update(data, 0, camera, true, [roadRoot])
+    assert.equal(roomLights.activeRoomLightCount, 4, 'all ceiling room light clusters activate at night')
+    assert.equal(roomLights.activeStreetLightCount, 2, 'both manual and road street lamps activate at night')
+    assert.ok(scene.children.length > 0, 'light pools attach to scene at night')
+  } finally {
+    roomLights.dispose()
+    assert.equal(scene.children.length, 0, 'dispose detaches all night lights')
   }
 })

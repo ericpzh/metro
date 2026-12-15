@@ -556,7 +556,14 @@ and per-model triangle counts, see
   fixture + oriented sign-segment ambient falloff with `8%` cross-screen spill,
   G = trench mask, B = tight local sign-lightbox glow weighted toward upper
   walls/columns/ceilings in `UndergroundFixtureLight`), hiding globals while
-  loading, disabled, or in standalone Exploded View.
+  loading, disabled, or in standalone Exploded View. For night lighting,
+  `BuildIndoorNightField` also bakes a floor-agnostic, camera-independent 2×2
+  tiled `RGBA32` `_StationIndoorNightField` (up to `16` physical ceiling-height
+  planes via `_StationIndoorNightCeilings[4]` / `_StationIndoorNightFloors[4]`,
+  zero `ActiveLevel` dependency) evaluated by `IndoorFixtureNightLight` in
+  `StationFinish.shader` and `StationStainless.hlsl` (opaque surfaces + lit
+  decals, excluding Ghost/Clear clones) so every ceiling-lit room stays evenly
+  bright at any view distance.
   - `InFixtureBand` and `IsUndergroundFixturePoint` bias upper-storey
     (`_StationFixtureBand.y`) and grade (`0 m`) boundaries by `±2 cm` along
     vertical normals (`-0.02` on upward top faces `normalWS.y > 0.5`, `+0.02` on
@@ -577,7 +584,13 @@ and per-model triangle counts, see
     `StationBulbMaterials` upgrades dead matte indicator bulbs (`<= 0.10 m`
     pilot LEDs on `ElectricalCabinet`, `XrayScanner`, `MetalDetector`, and active
     lenses on `RailSignal`/`TrafficLight`) to self-lit `Metro/Station Section Unlit`
-    materials during both `StationPrefabMeshTemplate.TryBuild` (GPU-instanced
+    materials, analogue `Clock` dials to backlit `ClockDialFace` (`_ShowcaseLight`),
+    powered retail shelves/coolers (`ShelfCooler*`, `ShelfIceCream`, `ShelfOvenCounter`,
+    `ShelfOdenCounter`, `ShelfCafeBackbar*`, `ShelfBooks`, `ShelfBags`,
+    `ShelfClothing*`, `ShelfFruitTiered`) to backlit cold/warm stock + LED strips
+    + `VendingShowcaseGlass` (leaving unpowered shelves non-emissive), and `Bin` /
+    `Extinguisher*` printed label decals to lit transparent `ResolveLitDecalMaterial`
+    (`_ShowcaseLight = 0`, never self-emitting) during both `StationPrefabMeshTemplate.TryBuild` (GPU-instanced
     batches) and `StationModuleGroupRenderer.Place*` without mutating prefabs or
     affecting painted trim. `StationBulbLights` (driven by `StationFixtureReflections.Sync`
     / `Hide` / `Dispose`) collects active-storey bulb/signal/indicator emitters
@@ -607,7 +620,10 @@ and per-model triangle counts, see
     `Point`/`Spot` pool binds up to `48` desktop Forward+ (`8` WebGL) shadowless
     lights ranked strictly by smooth `distSq * priorityBias` (no frustum cliff),
     using gentle nearby street-lamp spots (`intensity: 8`, `range: 14 m`, fading
-    `36–64 m`) for 3D trees/props and live-phase traffic lights (`intensity: 22 /
+    `36–64 m`) for 3D trees/props, gentle floor-agnostic 6 m grid-clustered ceiling
+    `RoomLight` downward `162°` spots (`intensity: 1.1–1.8`, fading `65–110 m`,
+    complementing the camera-independent `_StationIndoorNightField`), indoor
+    equipment bulbs fading `50–85 m`, and live-phase traffic lights (`intensity: 22 /
     6.5`, fading `100–160 m`).
     Road vehicles (`RoadVehicleViews`, cars/buses/mopeds, skipping bicycles) attach
     shared GPU-instanced `VehicleLampRig` additive headlight beams and crimson
@@ -631,10 +647,12 @@ and per-model triangle counts, see
     `recharge-wall` outward `+Z`), `monitor` (`wall` 2.96 × 1.96 m `+Z` video
     wall, `ceiling` 0.80 × 0.54 m `-Z`), hanging PIDS `tv` (1.42 × 0.80 m `-Z`,
     solo and back-to-back paired), and double-sided `clock` (`digital` /
-    `countdown` 0.91 × 0.36 m red LED faces, skipping analogue `clock`) — omits
+    `countdown` 0.91 × 0.36 m red LED faces, skipping analogue `clock`), and
+    powered retail shelves (`cooler*`, `ice-cream`, `oven-counter`, `books`, `bags`,
+    `clothing-*`, `fruit-tiered`, `cafe-backbar*`) — omits
     URP point lights in `StationBulbLights` and instead publishes up to `20`
     desktop (`10` WebGL) camera-nearest active-storey rectangular surface
-    emitters via `StationSurfaceLights` (synced by
+    emitters (fading `55–95 m`) via `StationSurfaceLights` (synced by
     `StationFixtureReflections.Sync` / `Hide` / `Dispose` with `storeyHeight`
     and `StationCeilingMounts`, matching `ModulePlacement` outdoor lift and
     edge-decor curtain-wall clearance, and isolated via
@@ -711,7 +729,9 @@ and per-model triangle counts, see
   animation. Where texture copying is supported, the shader blends a soft local
   cubemap with fixture highlights outside the planar reflection. The six faces
   refresh after a document, storey, daylight (`_StationOutdoorNight`), or local-area
-  change and publish together. `StationRenderRig.SetOutdoorDaylight` publishes
+  change and publish together. `StationSectionView` gates night lighting strictly
+  to Hide UI mode (`hideUi ? StationSkySystem.OutdoorDaylight(simTime) : 1f`), so
+  normal editing stays at full daytime brightness. `StationRenderRig.SetOutdoorDaylight` publishes
   `_StationOutdoorNight` (`1 - daylight`, defaulting to `0` = daylight) so
   `StationStainless.hlsl` dims its synthetic outdoor reflection dome and
   `StationGlassReflection.hlsl` dims outdoor glass film at night.

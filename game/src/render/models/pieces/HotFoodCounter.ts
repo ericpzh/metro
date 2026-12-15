@@ -104,11 +104,12 @@ export function buildHotFoodCounter(g: THREE.Group, mats: ModelMaterials, varian
       g.add(dial)
     }
   }
+  const hotGoodsMat = variant === 'oven-counter' ? mats.retailWarmGoods : mats.shelfGoods
   if (!low) {
-    if (roundFoods.length) stockBatch(g, mats.shelfGoods, 'stock-hot-food', roundFoods, stockSphere())
-    if (baseFoods.length) stockBatch(g, mats.shelfGoods, 'stock-oden-cuts', baseFoods, stockCylinder())
-    if (toppings.length) stockBatch(g, mats.shelfGoods, 'stock-hot-toppings', toppings, new THREE.SphereGeometry(.5, 6, 4))
-    if (skewers.length) stockBatch(g, mats.shelfGoods, 'stock-oden-skewers', skewers)
+    if (roundFoods.length) stockBatch(g, hotGoodsMat, 'stock-hot-food', roundFoods, stockSphere())
+    if (baseFoods.length) stockBatch(g, hotGoodsMat, 'stock-oden-cuts', baseFoods, stockCylinder())
+    if (toppings.length) stockBatch(g, hotGoodsMat, 'stock-hot-toppings', toppings, new THREE.SphereGeometry(.5, 6, 4))
+    if (skewers.length) stockBatch(g, hotGoodsMat, 'stock-oden-skewers', skewers)
   }
-  art.addTo(g, mats.retailPrint)
+  art.addTo(g, variant === 'oven-counter' ? mats.retailWarmPrint : mats.retailPrint)
 }

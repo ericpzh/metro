@@ -42,7 +42,7 @@ and dynamic simulation buffers (`Float32Array` agent, train, and lift poses plus
   untextured batch canonicalization in `materialCanonical.ts` (copying
   `onBeforeCompile` and `customProgramCacheKey` when `equipmentBatches.ts` or
   `explodedRamps.ts` clones canonicalized stainless materials), and
-  capped preview `metalness` in `PreviewMaterialCache`; verified by
+  capped preview `metalness` in `PreviewMaterialCache`, and `uStainlessDaylight` (`setStainlessOutdoorDaylight`, synced from `addStationLights`) scaling outdoor IBL/sun bloom at night; verified by
   `game/test/stainless-surface.test.mjs`).
 * **Demand rendering & FSR 1.0**: `RenderDemand` (`renderDemand.ts`) retains the
   framebuffer while paused and idle until an edit, camera move, live atlas update, or
@@ -72,7 +72,8 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 | `ClockSystem` | Sweeps analogue `ClockRig` hands and digital clock displays from interpolated simulation time (both placed clocks and active hover ghosts); snaps on seek jumps > 60 s. |
 | `GridSystem` | Single-quad analytically anti-aliased procedural editing grid (`createGridMaterial`, 1 m minor / 5 m major box-filtered `dFdx`/`dFdy` + Nyquist and grazing-angle fade) translated vertically on Q/E (rebuilt only on horizontal bound changes) and cell cursor ring; hidden with `hideUI`. |
 | `CameraSystem` | Perspective (`DEFAULT_FOV = 45°`, 30°–120°, `minDistance = 2`, `maxDistance = 400`) and orthographic (`orthoZoom` `0.03`–`16`) cameras, OrbitControls (middle orbit, wheel/pinch zoom, visible-span WASD + edge pan with inverse zoom-in scaling capped at `30 m/s` normal / `60 m/s` Shift, `PAN_UP`/`PAN_DOWN` vertical pan), eye view, shared per-event raycasting. |
-| `SkySystem` | Procedural 512² Z-up cloud `CubeTexture` active during `hideUI`, with a 05:00–07:00 dawn / 17:00–19:00 dusk intensity curve and matching horizon fog. |
+| `SkySystem` | Procedural 512² Z-up cloud `CubeTexture` active during `hideUI`, with a 05:00–07:00 dawn / 17:00–19:00 dusk intensity curve and matching horizon fog; `SceneRenderer` gates night lighting strictly to `hideUI` (`!standalonePresentation && ctx.hideUI ? daylight : 1`), keeping normal editing at full daytime brightness. |
+| `RoomNightLights` | Floor-agnostic night pools (12 indoor ceiling `light` spotlights resolved from physical `hangCeilingLocal` + `lightCeilingZ` + `lightOffset`, plus 12 outdoor street-lamp lights covering manual `street-lamp` modules and `roadTrafficRoots` `userData.roadStreetLamps`); active only in `hideUI` night mode and detached in daytime/editing. |
 | `CctvMonitorSystem` | Maps placed `monitor-wall` (3×4) and `monitor-ceiling` (1×1) screens to real station `cctv` viewpoints via `sim/monitors.ts` (`monitor-cctv-screen` quad excluded from `EquipmentBatches` via `userData.monitorScreen`), hiding `monitor-view-*` / `low-planar-artwork` when ≥ 1 CCTV exists (setting `root.userData.cctvMode` and syncing only changed monitor roots via `ModuleSystem.syncChangedEquipmentRoots` local delta rather than `batches.invalidateViews()`; `MonitorModel` also falls back to `wall ? 3 : 1` when `mod.w` is omitted); runs fully asynchronously via a debounced background Web Worker (`cctvWorker.ts` for off-thread `assignMonitorCctvsFromInputs`, linear→sRGB LUT pixel grading, scanlines/vignette, and `OffscreenCanvas` HUD compositing into `ImageBitmap`), WebGL2 async PBO readbacks (`PIXEL_PACK_BUFFER` + 0-timeout `fenceSync`), edit-cooldown gating (`220 ms`), and 1-tile/frame frustum/42 m gated captures using a lightweight local storey/radius override (never calling `LevelSystem.applyLevel()` or mutating `ctx.hideUI`). |
 
 ## Picking, Snapping & Preview Isolation
@@ -118,6 +119,7 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   its canvas, and use uniform drawing scale so lettering and icons retain their shape.
   Use the shared shelf stock builder for products. After machine changes, regenerate
   menu thumbnails, re-export the display GLBs, and rebake their Unity rigid LODs.
+- Night-lit equipment materials (`PieceBuilder.ts`, `ClockModel.ts`, `ShelfModel.ts`, `ConvenienceStock.ts`, `IceCreamFreezer.ts`, `HotFoodCounter.ts`, `DisplayShelves.ts`, `ExtinguisherArt.ts`): analogue clock dials use backlit `mats.clockDial`, powered retail coolers/counters/displays use `retailCold*`/`retailWarm*` backlit stock/strip materials (unpowered shelves stay non-emissive), and printed labels on bins and fire extinguishers (`binLabels`, `fireLabels`, `fireStationLabels`, `compactLabels`) use lit `MeshStandardMaterial` so they never self-emit in the dark.
   The Web model tests and `ReviewDisplay` verify physical face and texture aspect ratios.
 
 - `aggregateFinish.ts` generates seamless concrete and granite at 512 texels per metre over a four-metre repeat. `chunkMesher.ts` projects metre UVs by dominant normal and subtracts whole texture periods so cached pavement can move across chunks without shifting the grain. Stair treads, risers, and landings use their geometry dimensions in metres.

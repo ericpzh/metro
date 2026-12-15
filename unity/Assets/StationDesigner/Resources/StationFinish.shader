@@ -402,9 +402,12 @@ Shader "Metro/Station Finish"
                     surface.albedo, beamSmoothness, surface.metallic, _Surface);
                 color.rgb += StationSurfaceLighting(input.positionWS, lighting.normalWS, lighting.viewDirectionWS,
                     surface.albedo, beamSmoothness, surface.metallic, _Surface);
-                if (_Surface <= 0.5h) {
+                half allowFieldLight = (_Surface <= 0.5h || _BaseColor.a > 0.95h) ? 1.0h : 0.0h;
+                if (allowFieldLight > 0.5h) {
+                    half nightFactor = saturate((half)_StationOutdoorNight);
+                    half3 indoorRoom = IndoorFixtureNightLight(input.positionWS, lighting.normalWS, nightFactor, allowFieldLight);
                     half3 outdoorLamp = SampleStationOutdoorLight(input.positionWS, lighting.normalWS);
-                    color.rgb += surface.albedo * (1.0h - surface.metallic) * outdoorLamp;
+                    color.rgb += surface.albedo * (1.0h - surface.metallic) * (indoorRoom + outdoorLamp);
                 }
                 if (_Surface <= 0.5h && _ShowcaseLight.w > 0.01h) {
                     half3 over = max(color.rgb - 0.76h, half3(0.0h, 0.0h, 0.0h));

@@ -578,7 +578,7 @@ namespace Metro.App {
             Sky.SetSimTime(simTime);
             var state = Visibility.State;
             bool hideUi = state.HideUi;
-            StationRenderRig.SetOutdoorDaylight(state.ActiveLevel >= 0 || hideUi
+            StationRenderRig.SetOutdoorDaylight(hideUi
                 ? StationSkySystem.OutdoorDaylight(simTime) : 1f);
             Sky.ExtendGround = !state.HideGround && !state.Cutaway && !Visibility.SectionClipping;
             Sky.Update(cam, hideUi, force: force);

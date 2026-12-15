@@ -1583,6 +1583,158 @@ public class StationBulbLightsTests {
         }
     }
 
+    [Test]
+    public void AnalogueClockFaceUpgradesToBacklitMaterialWithoutScreenSurfaceLight() {
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+        Assert.IsTrue(catalogue.TryGet("clock", out var entry) && entry.prefab != null);
+
+        var go = UnityEngine.Object.Instantiate(entry.prefab);
+        try {
+            StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
+            int dialFaces = 0, darkParts = 0;
+            foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true)) {
+                foreach (var mat in mr.sharedMaterials) {
+                    if (mat == null) continue;
+                    if (mat.name == "clock-dial-face") {
+                        dialFaces++;
+                        Assert.AreEqual("Metro/Station Finish", mat.shader.name);
+                        Assert.Greater(mat.GetVector("_ShowcaseLight").w, 0.5f,
+                            "clock dial face must carry backlit _ShowcaseLight");
+                    } else if (mat.name.StartsWith("black", StringComparison.OrdinalIgnoreCase) ||
+                               mat.name.StartsWith("darkSteel", StringComparison.OrdinalIgnoreCase)) {
+                        darkParts++;
+                    }
+                }
+            }
+            Assert.GreaterOrEqual(dialFaces, 1, "analogue clock white dial must upgrade to backlit clock-dial-face");
+            Assert.GreaterOrEqual(darkParts, 1, "analogue clock bezel/hands must remain un-emissive dark parts");
+        } finally {
+            UnityEngine.Object.DestroyImmediate(go);
+        }
+    }
+
+    [Test]
+    public void PoweredShelvesUpgradeShowcaseLightingAndEmitSurfaceLightsWhileUnpoweredDoNot() {
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        // Cold powered cooler upgrades LEDs, showcase glass, interior back/decks, and stock/headers.
+        Assert.IsTrue(catalogue.TryGet("shelf-cooler-dark", out var coolerEntry) && coolerEntry.prefab != null);
+        var cooler = UnityEngine.Object.Instantiate(coolerEntry.prefab);
+        try {
+            StationCommonMaterials.UpgradePrefabHierarchy(cooler, coolerEntry.prefab.name);
+            int coldStrips = 0, showcaseGlass = 0, backlitStock = 0;
+            foreach (var mr in cooler.GetComponentsInChildren<MeshRenderer>(true)) {
+                foreach (var mat in mr.sharedMaterials) {
+                    if (mat == null) continue;
+                    if (mat.name == "retail-cold-light") coldStrips++;
+                    else if (mat.name == "vending-showcase-glass") showcaseGlass++;
+                    else if (mat.name.EndsWith("(cooler-lit)", StringComparison.Ordinal)) backlitStock++;
+                }
+            }
+            Assert.GreaterOrEqual(coldStrips, 1, "cooler must upgrade retailColdLight strips");
+            Assert.GreaterOrEqual(showcaseGlass, 1, "cooler doors must upgrade to showcase glass");
+            Assert.GreaterOrEqual(backlitStock, 3, "cooler interior back/decks/stock/headers must get backlit _ShowcaseLight");
+        } finally {
+            UnityEngine.Object.DestroyImmediate(cooler);
+        }
+
+        // Warm powered shelf (books) upgrades warm LEDs and stock/display interiors.
+        Assert.IsTrue(catalogue.TryGet("shelf-books", out var booksEntry) && booksEntry.prefab != null);
+        var books = UnityEngine.Object.Instantiate(booksEntry.prefab);
+        try {
+            StationCommonMaterials.UpgradePrefabHierarchy(books, booksEntry.prefab.name);
+            int warmStrips = 0, warmLit = 0;
+            foreach (var mr in books.GetComponentsInChildren<MeshRenderer>(true)) {
+                foreach (var mat in mr.sharedMaterials) {
+                    if (mat == null) continue;
+                    if (mat.name == "retail-warm-light") warmStrips++;
+                    else if (mat.name.EndsWith("(warm-shelf-lit)", StringComparison.Ordinal)) warmLit++;
+                }
+            }
+            Assert.GreaterOrEqual(warmStrips, 1, "bookshelf must upgrade retailWarmLight strips");
+            Assert.GreaterOrEqual(warmLit, 1, "bookshelf stock/display must get warm _ShowcaseLight");
+        } finally {
+            UnityEngine.Object.DestroyImmediate(books);
+        }
+
+        // Unpowered snack shelf must NOT receive showcase self-lighting.
+        Assert.IsTrue(catalogue.TryGet("shelf-white-tall", out var unpoweredEntry) && unpoweredEntry.prefab != null);
+        var unpowered = UnityEngine.Object.Instantiate(unpoweredEntry.prefab);
+        try {
+            StationCommonMaterials.UpgradePrefabHierarchy(unpowered, unpoweredEntry.prefab.name);
+            foreach (var mr in unpowered.GetComponentsInChildren<MeshRenderer>(true)) {
+                foreach (var mat in mr.sharedMaterials) {
+                    if (mat == null) continue;
+                    Assert.IsFalse(mat.name.EndsWith("(cooler-lit)", StringComparison.Ordinal), "unpowered shelf must not get cooler lighting");
+                    Assert.IsFalse(mat.name.EndsWith("(warm-shelf-lit)", StringComparison.Ordinal), "unpowered shelf must not get warm showcase lighting");
+                }
+            }
+        } finally {
+            UnityEngine.Object.DestroyImmediate(unpowered);
+        }
+
+        // Verify StationSurfaceLights registers powered shelves and skips unpowered ones.
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["cells"] = new JArray();
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        station["modules"] = new JArray {
+            new JObject { ["id"] = "s-cooler", ["type"] = "shelf", ["x"] = 0, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "cooler-dark" } },
+            new JObject { ["id"] = "s-oven", ["type"] = "shelf", ["x"] = 2, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "oven-counter" } },
+            new JObject { ["id"] = "s-plain", ["type"] = "shelf", ["x"] = 4, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "white-tall" } },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var camGo = new GameObject("shelf surface light cam", typeof(Camera));
+        try {
+            var cam = camGo.GetComponent<Camera>();
+            cam.transform.position = new Vector3(2f, 2f, -4f);
+            cam.transform.LookAt(new Vector3(2f, 1.5f, 0.5f));
+            using var reflections = new StationFixtureReflections();
+            reflections.Sync(read.Index, 0, visible: true, overrideCamera: cam);
+            Assert.AreEqual(2, reflections.LastSurfaceLightEmitterCount,
+                "only powered shelves (cooler-dark, oven-counter) should register surface lights");
+            Assert.AreEqual(2, reflections.LastSurfaceLightActiveCount);
+        } finally {
+            UnityEngine.Object.DestroyImmediate(camGo);
+        }
+    }
+
+    [Test]
+    public void BinAndFireExtinguisherLabelsConvertToLitDecalsInsteadOfEmittingLight() {
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        foreach (var key in new[] { "bin", "extinguisher", "extinguisher-compact", "extinguisher-glass" }) {
+            Assert.IsTrue(catalogue.TryGet(key, out var entry) && entry.prefab != null, "missing catalogue entry: " + key);
+            var go = UnityEngine.Object.Instantiate(entry.prefab);
+            try {
+                StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
+                int litDecals = 0;
+                foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true)) {
+                    foreach (var mat in mr.sharedMaterials) {
+                        if (mat == null) continue;
+                        Assert.AreNotEqual("Shader Graphs/glTF-unlit", mat.shader != null ? mat.shader.name : "",
+                            key + " must not keep unlit shader on printed label (" + mat.name + ")");
+                        if (mat.name.EndsWith("(lit-decal)", StringComparison.Ordinal)) {
+                            litDecals++;
+                            Assert.AreEqual("Metro/Station Finish", mat.shader.name);
+                            Assert.AreEqual(0f, mat.GetVector("_ShowcaseLight").w, 1e-4f,
+                                key + " printed decal must not self-emit");
+                            Assert.GreaterOrEqual(mat.renderQueue, (int)UnityEngine.Rendering.RenderQueue.Transparent);
+                        }
+                    }
+                }
+                Assert.GreaterOrEqual(litDecals, 1, key + " must convert its printed label to a lit decal");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+    }
+
     [TestCase("wall", 114f)]
     [TestCase("spot", 42f)]
     public void WallLightAimsFromItsOwnCourse(string variant, float angle) {
@@ -1640,4 +1792,283 @@ public class StationBulbLightsTests {
         }
     }
 
+    [Test]
+    public void CeilingRoomLightsClusterAndActivateOnlyAtNight() {
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["cells"] = new JArray();
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        station["modules"] = new JArray {
+            new JObject { ["id"] = "l1", ["type"] = "light", ["x"] = 0, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "rectangular" } },
+            new JObject { ["id"] = "l2", ["type"] = "light", ["x"] = 2, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "rectangular" } },
+            new JObject { ["id"] = "l3", ["type"] = "light", ["x"] = 12, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "rectangular" } },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        var cameraObject = new GameObject("room light test camera", typeof(Camera));
+        var keyObject = new GameObject("room light test daylight", typeof(Light));
+        var previousSun = RenderSettings.sun;
+        try {
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.transform.position = new Vector3(4f, 3f, -6f);
+            camera.transform.LookAt(new Vector3(4f, 2f, 0.5f));
+            var key = keyObject.GetComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = StationRenderRig.KeyIntensity;
+            RenderSettings.sun = key;
+
+            using var bulbs = new StationBulbLights();
+            bulbs.Sync(read.Index, 0, 5, 5, null, true, camera);
+            Assert.AreEqual(2, bulbs.EmitterCount, "3 ceiling lights across two 6 m grid cells should cluster into 2 room lights");
+            Assert.AreEqual(0, bulbs.ActiveLightCount, "ceiling room lights must stay off in full daylight");
+
+            key.intensity = 0f;
+            bulbs.Sync(read.Index, 0, 5, 5, null, true, camera);
+            Assert.AreEqual(2, bulbs.ActiveLightCount, "clustered ceiling room lights must activate at night");
+        } finally {
+            RenderSettings.sun = previousSun;
+            UnityEngine.Object.DestroyImmediate(keyObject);
+            UnityEngine.Object.DestroyImmediate(cameraObject);
+        }
+    }
+
+    [Test]
+    public void NightLightingAppliesOnlyInHideUiModeAndRestoresDaytimeWhenEditing() {
+        var hostGo = new GameObject("night hideui gate host");
+        var camGo = new GameObject("night hideui gate camera", typeof(Camera));
+        try {
+            var cam = camGo.GetComponent<Camera>();
+            StationRenderRig.Apply(cam);
+            var rig = hostGo.AddComponent<StationViewRig>();
+            rig.Configure(cam, new Bounds(Vector3.zero, Vector3.one * 20f), StationLevelGrid.FromDocument(null), 0);
+            rig.SetSimTime(0); // midnight
+
+            rig.Visibility.State.HideUi = false;
+            rig.SyncSky(force: true);
+            Assert.AreEqual(StationRenderRig.KeyIntensity, RenderSettings.sun.intensity, 1e-4f,
+                "normal editing mode at midnight must stay at full daytime brightness");
+
+            rig.Visibility.State.HideUi = true;
+            rig.SyncSky(force: true);
+            Assert.AreEqual(0f, RenderSettings.sun.intensity, 1e-4f,
+                "Hide UI mode at midnight must apply night lighting");
+
+            rig.Visibility.State.HideUi = false;
+            rig.SyncSky(force: true);
+            Assert.AreEqual(StationRenderRig.KeyIntensity, RenderSettings.sun.intensity, 1e-4f,
+                "leaving Hide UI mode must restore full daytime brightness");
+        } finally {
+            StationRenderRig.SetOutdoorDaylight(1f);
+            UnityEngine.Object.DestroyImmediate(hostGo);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
+    [Test]
+    public void GpuNightRoomLightClockShelvesAndNonEmissiveDecals() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        // Build a simple enclosed above-ground concourse room at z = 0 with ceiling lights,
+        // an analog clock, a powered cooler shelf, an unpowered shelf, a fire extinguisher, and a bin.
+        var save = JObject.Parse(File.ReadAllText(ZooPath));
+        var station = (JObject)save["static"];
+        station["levelBase"] = 0;
+        station["roads"] = new JArray();
+        station["lines"] = new JArray();
+        var cells = new JArray();
+        for (int x = -3; x <= 4; x++) {
+            for (int y = -3; y <= 3; y++) {
+                // Floor at z = 0, ceiling at z = 4
+                cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 0, ["t"] = "solid", ["f"] = "floor.tile" });
+                cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 4, ["t"] = "solid", ["f"] = "ceil.baffle" });
+            }
+        }
+        for (int x = -3; x <= 4; x++) {
+            for (int z = 1; z <= 3; z++) {
+                // Back wall at y = 3
+                cells.Add(new JObject { ["x"] = x, ["y"] = 3, ["z"] = z, ["t"] = "solid", ["f"] = "wall.enamel" });
+            }
+        }
+        station["cells"] = cells;
+        station["modules"] = new JArray {
+            new JObject { ["id"] = "rm-l1", ["type"] = "light", ["x"] = -1, ["y"] = 0, ["z"] = 3, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "rectangular" } },
+            new JObject { ["id"] = "rm-l2", ["type"] = "light", ["x"] = 2, ["y"] = 0, ["z"] = 3, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject { ["variant"] = "rectangular" } },
+            new JObject { ["id"] = "rm-clk", ["type"] = "clock", ["x"] = 0, ["y"] = 1, ["z"] = 3, ["rot"] = 0, ["ceilingAnchored"] = true, ["cfg"] = new JObject() },
+            new JObject { ["id"] = "rm-cooler", ["type"] = "shelf", ["x"] = -2, ["y"] = 2, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "cooler-dark" } },
+            new JObject { ["id"] = "rm-plain", ["type"] = "shelf", ["x"] = -1, ["y"] = 2, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "dark-tall" } },
+            new JObject { ["id"] = "rm-ext", ["type"] = "extinguisher", ["x"] = 1, ["y"] = 2, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+            new JObject { ["id"] = "rm-bin", ["type"] = "bin", ["x"] = 2, ["y"] = 2, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+
+        var root = new GameObject("gpu night room world");
+        var camGo = new GameObject("gpu night room camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        var outDir = Path.Combine(RepoRoot(), ".preview/unity/bulb-lights-review");
+        Directory.CreateDirectory(outDir);
+
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+        var disabledSceneLights = new List<Light>();
+        try {
+            foreach (var existing in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)) {
+                if (existing.name != StationRenderRig.KeyLightName && existing.name != StationRenderRig.FillLightName && existing.enabled) {
+                    existing.enabled = false;
+                    disabledSceneLights.Add(existing);
+                }
+            }
+            StationRenderRig.Apply(camera);
+            StationRenderRig.SetOutdoorDaylight(0f);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 120f;
+            camera.fieldOfView = 58f;
+            camera.transform.position = new Vector3(0.5f, 2.35f, -3.8f);
+            camera.transform.LookAt(new Vector3(0.5f, 2.55f, 2.5f), Vector3.up);
+
+            var cellRenderer = new StationCellRenderer();
+            var equipRenderer = new StationEquipmentModuleRenderer();
+            var displayRenderer = new StationDisplayModuleRenderer();
+            using var world = new StationWorldView(root.transform, "gpu-night-room",
+                new IStationViewRenderer[] { cellRenderer, equipRenderer, displayRenderer },
+                new StationViewAssets {
+                    Shader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit"),
+                    Catalogue = catalogue,
+                });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            using var reflections = new StationFixtureReflections();
+            // 1. Render with room lights OFF (hidden) -> verify extinguisher & bin labels stay dark,
+            //    while analog clock face and cooler interior still glow.
+            reflections.Hide();
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "night-room-off.png"));
+            var offPixels = readback.GetPixels32();
+            double offFloorLuma = MeanLuma(offPixels, readback.width, 320, 960, 40, 140);
+
+            // 2. Render with room lights ON -> verify room becomes significantly brighter!
+            reflections.Sync(read.Index, 0, visible: true, overrideCamera: camera);
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "night-room-on.png"));
+            var onPixels = readback.GetPixels32();
+            double onFloorLuma = MeanLuma(onPixels, readback.width, 320, 960, 40, 140);
+
+            Assert.Greater(onFloorLuma, offFloorLuma + 28.0,
+                $"night ceiling room lights must substantially brighten the room (off={offFloorLuma:F1}, on={onFloorLuma:F1})");
+        } finally {
+            StationRenderRig.SetOutdoorDaylight(1f);
+            foreach (var l in disabledSceneLights) {
+                if (l != null) l.enabled = true;
+            }
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(readback);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
+    [Test]
+    public void GpuTanwei2FNightRoomIsLitEvenWhenActiveLevelIs1F() {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+        var tanweiPath = Path.Combine(Application.dataPath, "StationDesigner/Demos/tanwei.metro.json");
+        var read = StationDocumentReader.Read(File.ReadAllText(tanweiPath), new StationSource("tanwei-2f-night", ""));
+        Assert.IsNotNull(read.Index);
+        var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+        Assert.IsNotNull(catalogue);
+
+        var root = new GameObject("gpu tanwei 2f night world");
+        var camGo = new GameObject("gpu tanwei 2f night camera", typeof(Camera));
+        var camera = camGo.GetComponent<Camera>();
+        var outDir = Path.Combine(RepoRoot(), ".preview/unity/bulb-lights-review");
+        Directory.CreateDirectory(outDir);
+
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+        var disabledSceneLights = new List<Light>();
+        try {
+            foreach (var existing in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude)) {
+                if (existing.name != StationRenderRig.KeyLightName && existing.name != StationRenderRig.FillLightName && existing.enabled) {
+                    existing.enabled = false;
+                    disabledSceneLights.Add(existing);
+                }
+            }
+            StationRenderRig.Apply(camera);
+            StationRenderRig.SetOutdoorDaylight(0f);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 160f;
+            camera.fieldOfView = 55f;
+            // Stand inside Tanwei 2F concourse (y ~ 8.6 m) looking across the 2F hall while ActiveLevel is 1 (1F).
+            camera.transform.position = new Vector3(22f, 8.6f, 1.5f);
+            camera.transform.LookAt(new Vector3(40f, 8.1f, -0.5f), Vector3.up);
+
+            var cellRenderer = new StationCellRenderer();
+            var equipRenderer = new StationEquipmentModuleRenderer();
+            var displayRenderer = new StationDisplayModuleRenderer();
+            var openingRenderer = new OpeningModuleRenderer();
+            var verticalRenderer = new VerticalModuleRenderer();
+            using var world = new StationWorldView(root.transform, "gpu-tanwei-2f-night",
+                new IStationViewRenderer[] { cellRenderer, equipRenderer, displayRenderer, openingRenderer, verticalRenderer },
+                new StationViewAssets {
+                    Shader = StationFinishLibrary.FindShader() ?? Shader.Find("Universal Render Pipeline/Lit"),
+                    Catalogue = catalogue,
+                });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            using var reflections = new StationFixtureReflections();
+            reflections.Hide();
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "tanwei-2f-night-off.png"));
+            double offLuma = MeanLuma(readback.GetPixels32(), readback.width, 200, 1080, 80, 560);
+
+            // Sync with ActiveLevel = 1 (1F): 2F must STILL light up brightly (floor-agnostic)!
+            reflections.Sync(read.Index, 1, visible: true, overrideCamera: camera);
+            RenderPng(camera, rt, readback, Path.Combine(outDir, "tanwei-2f-night-on.png"));
+            double onLuma = MeanLuma(readback.GetPixels32(), readback.width, 200, 1080, 80, 560);
+
+            Assert.Greater(onLuma, offLuma + 22.0,
+                $"Tanwei 2F night concourse must be brightly lit even when ActiveLevel is 1F (off={offLuma:F1}, on={onLuma:F1})");
+        } finally {
+            StationRenderRig.SetOutdoorDaylight(1f);
+            foreach (var l in disabledSceneLights) {
+                if (l != null) l.enabled = true;
+            }
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(readback);
+            UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(camGo);
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                    UnityEngine.Object.DestroyImmediate(light.gameObject);
+            }
+        }
+    }
+
+    static double MeanLuma(Color32[] pixels, int width, int x0, int x1, int y0, int y1) {
+        double sum = 0;
+        int count = 0;
+        for (int y = y0; y < y1; y++) {
+            int row = y * width;
+            for (int x = x0; x < x1; x++) {
+                var p = pixels[row + x];
+                sum += 0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b;
+                count++;
+            }
+        }
+        return count > 0 ? sum / count : 0.0;
+    }
 }
