@@ -43,14 +43,16 @@ namespace Metro.App.Views {
             readonly StationIndex nextIndex;
             readonly HashSet<int> dirtyBands;
             readonly bool invalidateAll;
+            readonly List<StationCellRecord> zoneOnlyCells;
 
             public StagedOverlayDelta(OverlayState state, StationDocument nextDoc, StationIndex nextIndex,
-                HashSet<int> dirtyBands, bool invalidateAll) {
+                HashSet<int> dirtyBands, bool invalidateAll, List<StationCellRecord> zoneOnlyCells = null) {
                 this.state = state;
                 this.nextDoc = nextDoc;
                 this.nextIndex = nextIndex;
                 this.dirtyBands = dirtyBands;
                 this.invalidateAll = invalidateAll;
+                this.zoneOnlyCells = zoneOnlyCells;
             }
 
             public void Commit(StationWorldView world, StationLocalViewCommit commit) {
@@ -61,6 +63,24 @@ namespace Metro.App.Views {
                     state.ZoneDirty = true;
                 } else if (dirtyBands != null && dirtyBands.Count > 0) {
                     int activeBand = nextDoc != null ? StationFloors.Band(state.Level, nextDoc.Floors, nextDoc.LevelBase, nextDoc.StoreyHeight) : state.Level;
+                    if (zoneOnlyCells != null && zoneOnlyCells.Count > 0 && nextDoc != null) {
+                        var handledBands = new HashSet<int>();
+                        for (int i = 0; i < zoneOnlyCells.Count; i++) {
+                            var cell = zoneOnlyCells[i];
+                            int cb = StationFloors.Band(cell.Z, nextDoc.Floors, nextDoc.LevelBase, nextDoc.StoreyHeight);
+                            if (state.CachedZoneBands.TryGetValue(cb, out var cached)) {
+                                cached.PendingZoneUpdates.Add(cell);
+                                handledBands.Add(cb);
+                                if (cb == activeBand) state.ZoneDirty = true;
+                            }
+                        }
+                        foreach (int band in dirtyBands) {
+                            if (handledBands.Contains(band)) continue;
+                            // Adjacent bands (z-1 / z+1) don't need invalidation on pure zone-label edits.
+                            if (!state.CachedZoneBands.ContainsKey(band)) continue;
+                        }
+                        return;
+                    }
                     foreach (int band in dirtyBands) {
                         InvalidateCachedZoneBand(state, band);
                         if (band == activeBand) state.ZoneDirty = true;
@@ -69,6 +89,14 @@ namespace Metro.App.Views {
             }
 
             public void Dispose() { }
+        }
+
+        const int ZoneChunkShift = 5;
+
+        internal sealed class ZoneChunk {
+            public readonly List<int> FloorIndices = new List<int>(64);
+            public readonly Mesh[] CategoryMeshes = new Mesh[StationZoneMap.CategoryCount];
+            public readonly GameObject[] CategoryObjects = new GameObject[StationZoneMap.CategoryCount];
         }
 
         internal sealed class CachedZoneBand {
@@ -80,6 +108,9 @@ namespace Metro.App.Views {
             public Transform ZoneSubRoot;
             public Transform LabelSubRoot;
             public readonly List<StationZoneFloor> Floors = new List<StationZoneFloor>();
+            public readonly Dictionary<StationCellKey, int> FloorIndexByKey = new Dictionary<StationCellKey, int>();
+            public readonly Dictionary<(int Cx, int Cy), ZoneChunk> Chunks = new Dictionary<(int, int), ZoneChunk>();
+            public readonly List<StationCellRecord> PendingZoneUpdates = new List<StationCellRecord>();
             public readonly List<StationZoneLabel> Labels = new List<StationZoneLabel>();
             public readonly List<string> LabelTexts = new List<string>();
             public readonly List<int> LabelInks = new List<int>();
@@ -289,20 +320,54 @@ namespace Metro.App.Views {
                     string.Equals(type, "sidewalk", StringComparison.Ordinal) ||
                     string.Equals(type, "lawn", StringComparison.Ordinal) ||
                     string.Equals(type, "road", StringComparison.Ordinal);
+                bool anyOverlayModuleChanged = false;
                 for (int i = 0; i < delta.RemovedModules.Count; i++) {
                     if (context.PrevIndex != null && context.PrevIndex.TryGetModule(delta.RemovedModules[i], out var oldMod) &&
                         oldMod != null && AffectsZoneOverlay(oldMod.Type)) {
                         TouchZ(oldMod.Z);
+                        anyOverlayModuleChanged = true;
                     }
                 }
                 for (int i = 0; i < delta.ChangedModules.Count; i++) {
                     var mod = delta.ChangedModules[i];
                     if (mod != null && AffectsZoneOverlay(mod.Type)) {
                         TouchZ(mod.Z);
+                        anyOverlayModuleChanged = true;
                     }
                 }
+
+                List<StationCellRecord> zoneOnlyCells = null;
+                if (!anyOverlayModuleChanged && delta.RemovedCells.Count == 0 &&
+                    delta.ChangedCells.Count > 0 && context.PrevIndex != null) {
+                    bool allZoneOnly = true;
+                    for (int i = 0; i < delta.ChangedCells.Count; i++) {
+                        var nextCell = delta.ChangedCells[i];
+                        var oldCell = context.PrevIndex.GetCell(nextCell.Key);
+                        if (oldCell == null || oldCell.IsSolid != nextCell.IsSolid ||
+                            !string.Equals(oldCell.FinishTop, nextCell.FinishTop, StringComparison.Ordinal) ||
+                            !SameTags(oldCell.Tags, nextCell.Tags)) {
+                            allZoneOnly = false;
+                            break;
+                        }
+                    }
+                    if (allZoneOnly) {
+                        zoneOnlyCells = new List<StationCellRecord>(delta.ChangedCells);
+                    }
+                }
+                stage = new StagedOverlayDelta(state, context.NextDocument, context.NextIndex, dirtyBands, invalidateAll, zoneOnlyCells);
+                return true;
             }
             stage = new StagedOverlayDelta(state, context.NextDocument, context.NextIndex, dirtyBands, invalidateAll);
+            return true;
+        }
+
+        static bool SameTags(IReadOnlyList<string> a, IReadOnlyList<string> b) {
+            int ca = a?.Count ?? 0;
+            int cb = b?.Count ?? 0;
+            if (ca != cb) return false;
+            for (int i = 0; i < ca; i++) {
+                if (!string.Equals(a[i], b[i], StringComparison.Ordinal)) return false;
+            }
             return true;
         }
 
@@ -425,6 +490,16 @@ namespace Metro.App.Views {
 
             if (state.CachedZoneBands.TryGetValue(band, out var cached)) {
                 if (cached.Matches(state.Locale, clipping, plane.Offset, plane.Azimuth)) {
+                    if (cached.PendingZoneUpdates.Count > 0) {
+                        ApplyIncrementalZoneUpdates(state, cached, clipping, plane);
+                        ActivateZoneBand(state, cached);
+                        ApplyVisibility(state);
+                        if (profT0 != 0) {
+                            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - profT0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                            StationSessionProfiler.RecordZoneOverlay(ms, band, cached.ZoneCells, cached.Labels.Count, fullRebuild: false);
+                        }
+                        return;
+                    }
                     ActivateZoneBand(state, cached);
                     ApplyVisibility(state);
                     if (profT0 != 0) {
@@ -449,41 +524,190 @@ namespace Metro.App.Views {
 
             var floors = StationZoneMap.FloorsAt(state.Document, state.Index, state.Level);
             var surfaceLift = StationZoneSurfaceLiftIndex.Build(state.Index);
-            var kept = new List<StationZoneFloor>(floors.Count);
-            var byCategory = new List<Vector3>[StationZoneMap.CategoryCount];
             for (int i = 0; i < floors.Count; i++) {
                 var floor = floors[i];
                 if (clipping && !plane.Keeps(FloorPoint(floor))) continue;
-                kept.Add(floor);
+                int floorIdx = built.Floors.Count;
                 built.Floors.Add(floor);
-                var vertices = byCategory[floor.Display];
-                if (vertices == null) byCategory[floor.Display] = vertices = new List<Vector3>();
-                AddQuad(vertices, floor, (float)surfaceLift.LiftAt(floor.X, floor.Y, floor.Z));
+                built.FloorIndexByKey[new StationCellKey(floor.X, floor.Y, floor.Z)] = floorIdx;
+                var ck = (floor.X >> ZoneChunkShift, floor.Y >> ZoneChunkShift);
+                if (!built.Chunks.TryGetValue(ck, out var chunk)) {
+                    chunk = new ZoneChunk();
+                    built.Chunks[ck] = chunk;
+                }
+                chunk.FloorIndices.Add(floorIdx);
             }
-            built.ZoneCells = kept.Count;
-            for (int category = 0; category < byCategory.Length; category++) {
-                if (byCategory[category] == null || byCategory[category].Count == 0) continue;
-                var tint = StationZoneMap.Category(category).Tint;
-                AddZoneBandMesh(state, built, byCategory[category], tint, "zone " + category, ZoneSortingOrder);
+            built.ZoneCells = built.Floors.Count;
+            var scratchVerts = new List<Vector3>[StationZoneMap.CategoryCount];
+            foreach (var pair in built.Chunks) {
+                RebuildZoneChunk(state, built, pair.Key, pair.Value, surfaceLift, scratchVerts);
             }
-            var labels = StationZoneMap.Labels(kept, state.Locale, state.Index);
-            var font = StationOverlayFont.Resolve(state.World != null ? state.World.Font : null);
-            if (font == null && labels.Count > 0) built.PainterNote = "no-font";
-            for (int i = 0; i < labels.Count; i++) {
-                var label = labels[i];
-                if (clipping && !plane.Keeps(label.DocumentPoint)) continue;
-                built.Labels.Add(label);
-                built.LabelTexts.Add(label.Text);
-                int ink = AddZoneBandLabel(state, built, label, state.Locale, font);
-                built.LabelInks.Add(ink);
-                built.LabelInk += ink;
-            }
+            RebuildZoneBandLabels(state, built, clipping, plane);
             state.CachedZoneBands[band] = built;
             ActivateZoneBand(state, built);
             ApplyVisibility(state);
             if (profT0 != 0) {
                 double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - profT0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 StationSessionProfiler.RecordZoneOverlay(ms, band, built.ZoneCells, built.Labels.Count, fullRebuild: true);
+            }
+        }
+
+        void ApplyIncrementalZoneUpdates(OverlayState state, CachedZoneBand band, bool clipping, in StationSectionPlane plane) {
+            var dirtyChunks = new HashSet<(int Cx, int Cy)>();
+            for (int i = 0; i < band.PendingZoneUpdates.Count; i++) {
+                var cell = band.PendingZoneUpdates[i];
+                if (!band.FloorIndexByKey.TryGetValue(cell.Key, out int idx)) continue;
+                var prev = band.Floors[idx];
+                var next = new StationZoneFloor(cell.X, cell.Y, cell.Z, cell.Zone, cell.Room, prev.FromTrack);
+                if (prev.Display == next.Display) continue;
+                band.Floors[idx] = next;
+                dirtyChunks.Add((cell.X >> ZoneChunkShift, cell.Y >> ZoneChunkShift));
+            }
+            band.PendingZoneUpdates.Clear();
+            if (dirtyChunks.Count == 0) return;
+
+            var surfaceLift = StationZoneSurfaceLiftIndex.Build(state.Index);
+            var scratchVerts = new List<Vector3>[StationZoneMap.CategoryCount];
+            foreach (var ck in dirtyChunks) {
+                if (band.Chunks.TryGetValue(ck, out var chunk)) {
+                    RebuildZoneChunk(state, band, ck, chunk, surfaceLift, scratchVerts);
+                }
+            }
+            RebuildZoneBandLabels(state, band, clipping, plane);
+            if (ReferenceEquals(state.ActiveZoneBand, band)) {
+                state.Floors.Clear();
+                state.Floors.AddRange(band.Floors);
+                state.Labels.Clear();
+                state.Labels.AddRange(band.Labels);
+                state.LabelTexts.Clear();
+                state.LabelTexts.AddRange(band.LabelTexts);
+                state.LabelInks.Clear();
+                state.LabelInks.AddRange(band.LabelInks);
+                state.LabelPlates.Clear();
+                state.LabelPlates.AddRange(band.LabelPlates);
+                state.LabelInk = band.LabelInk;
+                state.PainterNote = band.PainterNote;
+            }
+        }
+
+        void RebuildZoneChunk(OverlayState state, CachedZoneBand band, (int Cx, int Cy) ck, ZoneChunk chunk,
+            in StationZoneSurfaceLiftIndex surfaceLift, List<Vector3>[] scratchVerts) {
+            for (int c = 0; c < StationZoneMap.CategoryCount; c++) {
+                if (scratchVerts[c] != null) scratchVerts[c].Clear();
+            }
+            for (int i = 0; i < chunk.FloorIndices.Count; i++) {
+                var floor = band.Floors[chunk.FloorIndices[i]];
+                int cat = floor.Display;
+                var verts = scratchVerts[cat];
+                if (verts == null) scratchVerts[cat] = verts = new List<Vector3>(128);
+                float elev = floor.Z + 1f + ZoneQuadLift + (float)surfaceLift.LiftAt(floor.X, floor.Y, floor.Z);
+                float x0 = floor.X, x1 = floor.X + 1f, y0 = floor.Y, y1 = floor.Y + 1f;
+                verts.Add(new Vector3(x0, elev, y0));
+                verts.Add(new Vector3(x0, elev, y1));
+                verts.Add(new Vector3(x1, elev, y1));
+                verts.Add(new Vector3(x1, elev, y0));
+            }
+            for (int cat = 0; cat < StationZoneMap.CategoryCount; cat++) {
+                var verts = scratchVerts[cat];
+                int vertCount = verts != null ? verts.Count : 0;
+                if (vertCount == 0) {
+                    if (chunk.CategoryObjects[cat] != null && chunk.CategoryObjects[cat].activeSelf) {
+                        chunk.CategoryObjects[cat].SetActive(false);
+                    }
+                    continue;
+                }
+                int quadCount = vertCount >> 2;
+                var indices = EnsureQuadIndices(quadCount);
+                var mesh = chunk.CategoryMeshes[cat];
+                if (mesh == null) {
+                    string name = "zone " + cat + " [" + ck.Cx + "," + ck.Cy + "]";
+                    mesh = new Mesh { name = name };
+                    if (vertCount > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                    mesh.SetVertices(verts);
+                    mesh.SetIndices(indices, 0, quadCount * 6, MeshTopology.Triangles, 0);
+                    mesh.RecalculateBounds();
+                    var go = new GameObject(name);
+                    go.transform.SetParent(band.ZoneSubRoot, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var renderer = go.AddComponent<MeshRenderer>();
+                    var tint = StationZoneMap.Category(cat).Tint;
+                    int colorKey = (tint.r << 24) | (tint.g << 16) | (tint.b << 8) | tint.a;
+                    if (!state.SharedZoneMaterials.TryGetValue(colorKey, out var material) || !material) {
+                        material = CreateMaterial(tint, false);
+                        state.SharedZoneMaterials[colorKey] = material;
+                        state.Materials.Add(material);
+                    }
+                    renderer.sharedMaterial = material;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                    renderer.sortingOrder = ZoneSortingOrder;
+                    chunk.CategoryMeshes[cat] = mesh;
+                    chunk.CategoryObjects[cat] = go;
+                    band.ZoneMeshes.Add(mesh);
+                    band.ZoneObjects.Add(go);
+                    if (ReferenceEquals(state.ActiveZoneBand, band)) {
+                        state.ZoneMeshes.Add(mesh);
+                        state.Meshes.Add(mesh);
+                        state.ZoneObjects.Add(go);
+                    }
+                    Register(state, go, name);
+                } else {
+                    mesh.Clear();
+                    if (vertCount > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                    mesh.SetVertices(verts);
+                    mesh.SetIndices(indices, 0, quadCount * 6, MeshTopology.Triangles, 0);
+                    mesh.RecalculateBounds();
+                    if (chunk.CategoryObjects[cat] != null && !chunk.CategoryObjects[cat].activeSelf) {
+                        chunk.CategoryObjects[cat].SetActive(true);
+                    }
+                }
+            }
+        }
+
+        static int[] sharedQuadIndices = Array.Empty<int>();
+
+        static int[] EnsureQuadIndices(int quadCount) {
+            int needed = quadCount * 6;
+            if (sharedQuadIndices.Length >= needed) return sharedQuadIndices;
+            int cap = Math.Max(needed, Math.Max(6144, sharedQuadIndices.Length * 2));
+            int capQuads = (cap + 5) / 6;
+            var arr = new int[capQuads * 6];
+            for (int q = 0; q < capQuads; q++) {
+                int v = q * 4;
+                int t = q * 6;
+                arr[t] = v;
+                arr[t + 1] = v + 1;
+                arr[t + 2] = v + 2;
+                arr[t + 3] = v;
+                arr[t + 4] = v + 2;
+                arr[t + 5] = v + 3;
+            }
+            sharedQuadIndices = arr;
+            return arr;
+        }
+
+        void RebuildZoneBandLabels(OverlayState state, CachedZoneBand band, bool clipping, in StationSectionPlane plane) {
+            for (int i = 0; i < band.LabelPlates.Count; i++) {
+                if (band.LabelPlates[i] != null) Destroy(band.LabelPlates[i]);
+            }
+            band.LabelPlates.Clear();
+            band.Labels.Clear();
+            band.LabelTexts.Clear();
+            band.LabelInks.Clear();
+            band.LabelInk = 0;
+            band.PainterNote = "";
+
+            var labels = StationZoneMap.Labels(band.Floors, state.Locale, state.Index);
+            var font = StationOverlayFont.Resolve(state.World != null ? state.World.Font : null);
+            if (font == null && labels.Count > 0) band.PainterNote = "no-font";
+            for (int i = 0; i < labels.Count; i++) {
+                var label = labels[i];
+                if (clipping && !plane.Keeps(label.DocumentPoint)) continue;
+                band.Labels.Add(label);
+                band.LabelTexts.Add(label.Text);
+                int ink = AddZoneBandLabel(state, band, label, state.Locale, font);
+                band.LabelInks.Add(ink);
+                band.LabelInk += ink;
             }
         }
 

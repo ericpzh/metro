@@ -1239,6 +1239,67 @@ namespace Metro.Build {
             return state;
         }
 
+        internal readonly struct FloodMask {
+            readonly int minX, minY, width, height;
+            readonly byte[] bits;
+
+            public FloodMask(int minX, int minY, int width, int height, byte[] bits) {
+                this.minX = minX;
+                this.minY = minY;
+                this.width = width;
+                this.height = height;
+                this.bits = bits;
+            }
+
+            public bool Contains(int x, int y) {
+                int lx = x - minX;
+                int ly = y - minY;
+                if ((uint)lx >= (uint)width || (uint)ly >= (uint)height) return false;
+                return bits[ly * width + lx] != 0;
+            }
+        }
+
+        [ThreadStatic] static byte[] floodMaskScratch;
+        [ThreadStatic] static int[] floodStackScratch;
+
+        internal static FloodMask FloodBoxFast(int minX, int minY, int maxX, int maxY, Func<int, int, bool> blocked) {
+            int w = maxX - minX + 1;
+            int h = maxY - minY + 1;
+            if (w <= 0 || h <= 0) return default;
+            int area = w * h;
+            var mask = floodMaskScratch;
+            if (mask == null || mask.Length < area) {
+                mask = floodMaskScratch = new byte[Math.Max(area, 4096)];
+            } else {
+                Array.Clear(mask, 0, area);
+            }
+            var stack = floodStackScratch;
+            if (stack == null || stack.Length < area) {
+                stack = floodStackScratch = new int[Math.Max(area, 4096)];
+            }
+            int sp = 0;
+            void Push(int lx, int ly) {
+                if ((uint)lx >= (uint)w || (uint)ly >= (uint)h) return;
+                int idx = ly * w + lx;
+                if (mask[idx] != 0) return;
+                if (blocked(minX + lx, minY + ly)) return;
+                mask[idx] = 1;
+                stack[sp++] = idx;
+            }
+            for (int lx = 0; lx < w; lx++) { Push(lx, 0); Push(lx, h - 1); }
+            for (int ly = 1; ly < h - 1; ly++) { Push(0, ly); Push(w - 1, ly); }
+            while (sp > 0) {
+                int idx = stack[--sp];
+                int ly = idx / w;
+                int lx = idx - ly * w;
+                Push(lx + 1, ly);
+                Push(lx - 1, ly);
+                Push(lx, ly + 1);
+                Push(lx, ly - 1);
+            }
+            return new FloodMask(minX, minY, w, h, mask);
+        }
+
         internal static HashSet<(int X, int Y)> FloodBox(int minX, int minY, int maxX, int maxY, Func<(int X, int Y), bool> blocked) {
             var seen = new HashSet<(int X, int Y)>();
             var stack = new Stack<(int X, int Y)>();
@@ -2451,8 +2512,8 @@ namespace Metro.Build {
                         if (mergedIndices.Contains(c)) continue;
                         foreach (var xy in cached.Clusters[c].OuterEdgeCells) emitColumn(xy.X, xy.Y, level);
                     }
-                    var localOutside = StationCellEditWorld.FloodBox(aMinX, aMinY, aMaxX, aMaxY,
-                        xy => coveredAt(xy.X, xy.Y, level));
+                    var localOutside = StationCellEditWorld.FloodBoxFast(aMinX, aMinY, aMaxX, aMaxY,
+                        (fx, fy) => coveredAt(fx, fy, level));
                     if (baseAutoFloors != null) {
                         foreach (var xy in baseAutoFloors) {
                             if (removedAtFloor != null && removedAtFloor.Contains(xy)) continue;
@@ -2471,8 +2532,8 @@ namespace Metro.Build {
             }
 
             // Full level fallback when the global auto-floor bounding box shifted or touched a non-cluster solid ring
-            var fullOutside = StationCellEditWorld.FloodBox(gMinX, gMinY, gMaxX, gMaxY,
-                xy => coveredAt(xy.X, xy.Y, level));
+            var fullOutside = StationCellEditWorld.FloodBoxFast(gMinX, gMinY, gMaxX, gMaxY,
+                (fx, fy) => coveredAt(fx, fy, level));
             if (baseAutoFloors != null) {
                 foreach (var xy in baseAutoFloors) {
                     if (removedAtFloor != null && removedAtFloor.Contains(xy)) continue;
@@ -2489,9 +2550,9 @@ namespace Metro.Build {
             }
         }
 
-        static bool HasOutsideNeighbour((int X, int Y) xy, HashSet<(int X, int Y)> outside) =>
-            outside.Contains((xy.X + 1, xy.Y)) || outside.Contains((xy.X - 1, xy.Y)) ||
-            outside.Contains((xy.X, xy.Y + 1)) || outside.Contains((xy.X, xy.Y - 1));
+        static bool HasOutsideNeighbour((int X, int Y) xy, in StationCellEditWorld.FloodMask outside) =>
+            outside.Contains(xy.X + 1, xy.Y) || outside.Contains(xy.X - 1, xy.Y) ||
+            outside.Contains(xy.X, xy.Y + 1) || outside.Contains(xy.X, xy.Y - 1);
 
         /// <summary>
         /// `clearSupportedOpeningCeilings`: a plate a ramp carve marked unsupported over its

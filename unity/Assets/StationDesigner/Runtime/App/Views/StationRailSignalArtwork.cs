@@ -159,11 +159,12 @@ namespace Metro.App.Views {
 
             EnsureMaterials(scope);
 
+            var index = world?.Index;
             int changes = 0;
             for (int i = 0; i < scope.Entries.Count; i++) {
                 var entry = scope.Entries[i];
                 bool hasNearest = StationTvSchedule.TryNearestTrain(
-                    document, frame, haveFrame, entry.Sample, out var nearest, out _);
+                    document, frame, haveFrame, entry.Sample, out var nearest, out _, index);
                 var phase = hasNearest ? nearest.Phase : TrainPhase.None;
                 bool green = hasNearest && IsGreen(phase);
                 entry.TrackId = hasNearest ? (nearest.TrackId ?? "") : "";

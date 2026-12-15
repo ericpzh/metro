@@ -45,10 +45,12 @@ namespace Metro.Build {
     /// writes, and nothing here reads the scene.
     /// </summary>
     public sealed class StationZoneWorld {
+        readonly StationIndex backingIndex;
         readonly Dictionary<StationCellKey, StationCellRecord> byKey;
-        readonly HashSet<StationCellKey> solids = new HashSet<StationCellKey>();
-        readonly Dictionary<StationCellKey, StationCellShape> shapes = new Dictionary<StationCellKey, StationCellShape>();
-        readonly HashSet<(int X, int Y)> groundHoles = new HashSet<(int, int)>();
+        readonly HashSet<StationCellKey> solids;
+        readonly Dictionary<StationCellKey, StationCellShape> shapes;
+        HashSet<(int X, int Y)> groundHoles;
+        bool moduleGroundHolesBuilt;
 
         /// <summary>The one plane the document stores inverted (`StationPaintSnapshot.GroundZ`).</summary>
         public int GroundZ = StationPaintSnapshot.GroundZ;
@@ -59,13 +61,24 @@ namespace Metro.Build {
 
         StationZoneWorld(Dictionary<StationCellKey, StationCellRecord> records) {
             byKey = records;
+            solids = new HashSet<StationCellKey>();
+            shapes = new Dictionary<StationCellKey, StationCellShape>();
+            groundHoles = new HashSet<(int, int)>();
+            moduleGroundHolesBuilt = true;
         }
 
-        /// <summary>Index a committed document, deriving the street holes from its modules.</summary>
+        StationZoneWorld(StationIndex index) {
+            backingIndex = index;
+            var doc = index?.Document;
+            LevelBase = doc?.LevelBase ?? 0;
+            StoreyHeight = doc?.StoreyHeight ?? 5;
+            Floors = doc?.Floors;
+        }
+
+        /// <summary>Index a committed document, backed directly by <see cref="StationIndex"/> with lazy ground holes.</summary>
         public static StationZoneWorld Build(StationIndex index) {
-            var world = Build(index?.Document);
-            if (index != null) world.AddModuleGroundHoles(index.Document);
-            return world;
+            if (index == null) return Build((StationDocument)null);
+            return new StationZoneWorld(index);
         }
 
         /// <summary>Index a document without module-derived street holes (tests, tools without a session).</summary>
@@ -91,6 +104,59 @@ namespace Metro.Build {
             return world;
         }
 
+        void EnsureModuleGroundHoles() {
+            if (moduleGroundHolesBuilt) return;
+            moduleGroundHolesBuilt = true;
+            groundHoles = new HashSet<(int, int)>();
+            if (backingIndex == null) return;
+            AddIndexedModuleGroundHoles(backingIndex, GroundZ, groundHoles);
+        }
+
+        static void AddIndexedModuleGroundHoles(StationIndex index, int groundZ, HashSet<(int X, int Y)> holes) {
+            var tracks = index.ModulesOfType("track");
+            for (int i = 0; i < tracks.Count; i++) {
+                var module = tracks[i];
+                if (module == null || !StationFootprints.TrackCutsGround(module, groundZ)) continue;
+                foreach (var at in StationTunnelRules.Footprint(module))
+                    holes.Add(((int)Math.Round(at.X), (int)Math.Round(at.Y)));
+            }
+            AddRunGroundHoles(index.ModulesOfType("stair"), groundZ, holes);
+            AddRunGroundHoles(index.ModulesOfType("escalator"), groundZ, holes);
+            AddRunGroundHoles(index.ModulesOfType("walkway"), groundZ, holes);
+            var lifts = index.ModulesOfType("lift");
+            for (int i = 0; i < lifts.Count; i++) {
+                var module = lifts[i];
+                if (module == null) continue;
+                int lo = (int)Math.Round(Math.Min(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
+                int hi = (int)Math.Round(Math.Max(module.From?.Z ?? module.Z, module.To?.Z ?? module.Z));
+                if (lo < groundZ && hi > groundZ) {
+                    int size = StationFootprints.LiftSize(module);
+                    for (int lx = 0; lx < size; lx++)
+                        for (int ly = 0; ly < size; ly++)
+                            holes.Add((module.X + lx, module.Y + ly));
+                }
+            }
+            var exits = index.ModulesOfType("exit");
+            if (exits.Count > 0 && index.Document != null) {
+                for (int i = 0; i < exits.Count; i++) {
+                    var module = exits[i];
+                    if (module == null) continue;
+                    var style = module.Config.Text("style");
+                    if (style == "doorway" || style == "virtual") continue;
+                    foreach (var at in StationFootprints.ExitOpeningCells(index.Document.Modules, module, groundZ))
+                        AddGroundHole(at, groundZ, holes);
+                }
+            }
+        }
+
+        static void AddRunGroundHoles(IReadOnlyList<StationModuleRecord> runs, int groundZ, HashSet<(int X, int Y)> holes) {
+            for (int i = 0; i < runs.Count; i++) {
+                var module = runs[i];
+                if (module == null) continue;
+                foreach (var at in StationFootprints.Footprint(module)) AddGroundHole(at, groundZ, holes);
+            }
+        }
+
         /// <summary>
         /// Collect every street-level hole in <paramref name="document"/> — both explicit
         /// <c>void</c> records at <paramref name="groundZ"/> and module-derived openings
@@ -114,8 +180,7 @@ namespace Metro.Build {
             AddGroundHoles(document, GroundZ, groundHoles);
 
         static void AddGroundHoles(StationDocument document, int groundZ, HashSet<(int X, int Y)> holes) {
-            for (int i = 0; i < document.Cells.Count; i++) {
-                var cell = document.Cells[i];
+            foreach (var cell in document.Cells) {
                 if (cell == null || cell.Z != groundZ || cell.IsSolid) continue;
                 holes.Add((cell.X, cell.Y));
             }
@@ -162,15 +227,24 @@ namespace Metro.Build {
             if (Math.Abs(at.Z - groundZ) < 1e-9) holes.Add((x, y));
         }
 
-        public StationCellRecord Find(int x, int y, int z) =>
-            byKey.TryGetValue(new StationCellKey(x, y, z), out var cell) ? cell : null;
+        public StationCellRecord Find(int x, int y, int z) => Find(new StationCellKey(x, y, z));
 
-        public StationCellRecord Find(StationCellKey key) => byKey.TryGetValue(key, out var cell) ? cell : null;
+        public StationCellRecord Find(StationCellKey key) =>
+            backingIndex != null ? backingIndex.GetCell(key) : (byKey.TryGetValue(key, out var cell) ? cell : null);
 
-        public bool IsSolid(StationCellKey key) => solids.Contains(key);
+        public bool IsSolid(StationCellKey key) =>
+            backingIndex != null ? (backingIndex.GetCell(key)?.IsSolid == true) : solids.Contains(key);
 
         /// <summary>Is the street plane open at <c>(x,y)</c> (`groundHoleAt`)?</summary>
-        public bool IsGroundHole(int x, int y) => groundHoles.Contains((x, y));
+        public bool IsGroundHole(int x, int y) {
+            if (backingIndex != null) {
+                var c = backingIndex.GetCell(x, y, GroundZ);
+                if (c != null && !c.IsSolid) return true;
+                EnsureModuleGroundHoles();
+                return groundHoles.Contains((x, y));
+            }
+            return groundHoles.Contains((x, y));
+        }
 
         /// <summary>
         /// `floorOf`: may the 分区 brush paint this coordinate? An authored record answers for
@@ -204,24 +278,30 @@ namespace Metro.Build {
             var id = StationFinishIds.BaseId(top);
             bool trackBed = string.Equals(id, StationZoneLimits.TrackBedFinish, StringComparison.Ordinal);
             bool walks = StationZoneLimits.FloorSpeed(top) > 0;
-            return walks || (trackBed && !solids.Contains(new StationCellKey(cell.X, cell.Y, cell.Z - 1)));
+            return walks || (trackBed && !IsSolid(new StationCellKey(cell.X, cell.Y, cell.Z - 1)));
         }
 
         /// <summary>The course above leaves the top face at least partly exposed.</summary>
         bool OpenAbove(int x, int y, int z) {
             var key = new StationCellKey(x, y, z + 1);
-            if (!solids.Contains(key)) {
+            if (!IsSolid(key)) {
                 if (z + 1 == GroundZ && !IsGroundHole(x, y)) return false;
                 return true;
             }
-            if (!shapes.TryGetValue(key, out var shape)) return false;
+            var shape = ShapeAt(key);
+            if (shape.IsFull) return false;
             return shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner ||
                    shape.Kind == StationShapeKind.Cuts ||
                    (shape.Kind == StationShapeKind.Triangle && shape.Triangle == StationTriangleKind.Lower);
         }
 
-        StationCellShape ShapeAt(StationCellKey key) =>
-            shapes.TryGetValue(key, out var shape) ? shape : StationCellShape.Full;
+        StationCellShape ShapeAt(StationCellKey key) {
+            if (backingIndex != null) {
+                var c = backingIndex.GetCell(key);
+                return c != null ? StationCellRules.ShapeOf(c.Tags) : StationCellShape.Full;
+            }
+            return shapes.TryGetValue(key, out var s) ? s : StationCellShape.Full;
+        }
 
         /// <summary>
         /// Would this record be **bare street** if its labels came off? `eraseZoneCells` drops
@@ -311,12 +391,23 @@ namespace Metro.Build {
     /// so zone overlays, labels, and brush previews sit cleanly above ground-level surfaces.
     /// </summary>
     public readonly struct StationZoneSurfaceLiftIndex {
-        readonly Dictionary<StationCellKey, double> tiles;
-        readonly IReadOnlyList<StationModuleRecord> roads;
+        static IReadOnlyList<StationModuleRecord> cachedSidewalks;
+        static IReadOnlyList<StationModuleRecord> cachedLawns;
+        static IReadOnlyList<StationModuleRecord> cachedRoads;
+        static StationZoneSurfaceLiftIndex cachedInstance;
+        static bool hasCachedInstance;
 
-        StationZoneSurfaceLiftIndex(Dictionary<StationCellKey, double> tiles, IReadOnlyList<StationModuleRecord> roads) {
+        readonly Dictionary<StationCellKey, double> tiles;
+        readonly HashSet<int> tileZs;
+        readonly Dictionary<int, List<StationModuleRecord>> roadsByZ;
+
+        StationZoneSurfaceLiftIndex(
+            Dictionary<StationCellKey, double> tiles,
+            HashSet<int> tileZs,
+            Dictionary<int, List<StationModuleRecord>> roadsByZ) {
             this.tiles = tiles;
-            this.roads = roads;
+            this.tileZs = tileZs;
+            this.roadsByZ = roadsByZ;
         }
 
         public static StationZoneSurfaceLiftIndex Build(StationIndex index) {
@@ -324,18 +415,49 @@ namespace Metro.Build {
             var sidewalks = index.ModulesOfType("sidewalk");
             var lawns = index.ModulesOfType("lawn");
             var roads = index.ModulesOfType("road");
+            if (hasCachedInstance &&
+                ReferenceEquals(sidewalks, cachedSidewalks) &&
+                ReferenceEquals(lawns, cachedLawns) &&
+                ReferenceEquals(roads, cachedRoads)) {
+                return cachedInstance;
+            }
             int tileCount = sidewalks.Count + lawns.Count;
-            if (tileCount == 0 && roads.Count == 0) return default;
+            if (tileCount == 0 && roads.Count == 0) {
+                cachedSidewalks = sidewalks;
+                cachedLawns = lawns;
+                cachedRoads = roads;
+                cachedInstance = default;
+                hasCachedInstance = true;
+                return default;
+            }
             Dictionary<StationCellKey, double> map = null;
+            HashSet<int> zSet = null;
             if (tileCount > 0) {
                 map = new Dictionary<StationCellKey, double>(tileCount);
-                AddTiles(map, sidewalks);
-                AddTiles(map, lawns);
+                zSet = new HashSet<int>();
+                AddTiles(map, zSet, sidewalks);
+                AddTiles(map, zSet, lawns);
             }
-            return new StationZoneSurfaceLiftIndex(map, roads.Count > 0 ? roads : null);
+            Dictionary<int, List<StationModuleRecord>> byZ = null;
+            if (roads.Count > 0) {
+                byZ = new Dictionary<int, List<StationModuleRecord>>(2);
+                for (int i = 0; i < roads.Count; i++) {
+                    var r = roads[i];
+                    if (r == null) continue;
+                    if (!byZ.TryGetValue(r.Z, out var list)) byZ[r.Z] = list = new List<StationModuleRecord>(8);
+                    list.Add(r);
+                }
+            }
+            var built = new StationZoneSurfaceLiftIndex(map, zSet, byZ);
+            cachedSidewalks = sidewalks;
+            cachedLawns = lawns;
+            cachedRoads = roads;
+            cachedInstance = built;
+            hasCachedInstance = true;
+            return built;
         }
 
-        static void AddTiles(Dictionary<StationCellKey, double> map, IReadOnlyList<StationModuleRecord> modules) {
+        static void AddTiles(Dictionary<StationCellKey, double> map, HashSet<int> zSet, IReadOnlyList<StationModuleRecord> modules) {
             for (int i = 0; i < modules.Count; i++) {
                 var m = modules[i];
                 if (m == null) continue;
@@ -343,20 +465,20 @@ namespace Metro.Build {
                     ? StationFootprints.OutdoorSurfaceFlatHeight
                     : StationFootprints.OutdoorSurfaceHeight;
                 var key = new StationCellKey(m.X, m.Y, m.Z);
+                zSet.Add(m.Z);
                 if (!map.TryGetValue(key, out var existing) || h > existing) map[key] = h;
             }
         }
 
         public double LiftAt(int x, int y, int z) {
-            if (tiles != null && tiles.TryGetValue(new StationCellKey(x, y, z), out var tileLift)) {
+            if (tiles != null && tileZs.Contains(z) && tiles.TryGetValue(new StationCellKey(x, y, z), out var tileLift)) {
                 return tileLift;
             }
-            if (roads != null) {
+            if (roadsByZ != null && roadsByZ.TryGetValue(z, out var zRoads)) {
                 double px = x + 0.5;
                 double py = y + 0.5;
-                for (int i = 0; i < roads.Count; i++) {
-                    var r = roads[i];
-                    if (r == null || r.Z != z) continue;
+                for (int i = 0; i < zRoads.Count; i++) {
+                    var r = zRoads[i];
                     if (px >= r.X && px < r.X + r.Width && py >= r.Y && py < r.Y + r.Depth) {
                         return StationZoneLimits.RoadOverlayLift;
                     }

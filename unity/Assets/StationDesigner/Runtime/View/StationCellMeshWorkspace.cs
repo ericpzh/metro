@@ -665,6 +665,13 @@ namespace Metro.View {
                 bool exitChanged = false;
                 bool psdModuleChanged = false;
                 List<ModuleFacts> touchedRamps = null;
+                List<StationModuleRecord> touchedExits = null;
+                static bool IsHeadhouseExit(StationModuleRecord m) {
+                    if (m == null) return false;
+                    var style = m.Config.Text("style");
+                    return !string.Equals(style, "virtual", StringComparison.Ordinal) &&
+                           !string.Equals(style, "doorway", StringComparison.Ordinal);
+                }
                 for (int i = 0; i < delta.RemovedModules.Count; i++) {
                     if (prevIndex != null) {
                         var oldMod = prevIndex.GetModule(delta.RemovedModules[i]);
@@ -673,8 +680,11 @@ namespace Metro.View {
                             rampOrExitChanged = true;
                             if (oldMod.Facts != null) (touchedRamps ??= new List<ModuleFacts>(2)).Add(oldMod.Facts);
                         } else if (t == "exit") {
-                            rampOrExitChanged = true;
-                            exitChanged = true;
+                            if (IsHeadhouseExit(oldMod)) {
+                                rampOrExitChanged = true;
+                                exitChanged = true;
+                                (touchedExits ??= new List<StationModuleRecord>(2)).Add(oldMod);
+                            }
                         } else if (t == "track" || t == "walkway") {
                             trackOrWalkwayChanged = true;
                         }
@@ -697,8 +707,14 @@ namespace Metro.View {
                             (touchedRamps ??= new List<ModuleFacts>(2)).Add(prevMod.Facts);
                         }
                     } else if (t == "exit") {
-                        rampOrExitChanged = true;
-                        exitChanged = true;
+                        StationModuleRecord prevMod = null;
+                        if (prevIndex != null) prevIndex.TryGetModule(mod.Id, out prevMod);
+                        if (IsHeadhouseExit(mod) || IsHeadhouseExit(prevMod)) {
+                            rampOrExitChanged = true;
+                            exitChanged = true;
+                            if (IsHeadhouseExit(mod)) (touchedExits ??= new List<StationModuleRecord>(2)).Add(mod);
+                            if (IsHeadhouseExit(prevMod)) (touchedExits ??= new List<StationModuleRecord>(2)).Add(prevMod);
+                        }
                     } else if (t == "track" || t == "walkway") {
                         trackOrWalkwayChanged = true;
                     }
@@ -773,14 +789,30 @@ namespace Metro.View {
                     slopeFills.Clear();
                     foreach (var f in nextFills) slopeFills.Add(f);
 
-                    // Re-evaluate RampThinCells only inside the tight AABBs of delta-touched ramps
+                    // Re-evaluate RampThinCells only inside the tight AABBs of delta-touched ramps/exits
                     // (plus any cells whose slope cut changed) instead of scanning all authored cells.
                     var toUpdateThin = new List<(StationMeshCell Cell, StationCellShape RawShape)>();
-                    if (prevIndex != null && !exitChanged) {
+                    if (prevIndex != null && (!exitChanged || touchedExits != null)) {
                         var thinCandidates = new HashSet<StationCellKey>(dirtySlopeKeys);
                         if (touchedRamps != null) {
                             for (int i = 0; i < touchedRamps.Count; i++) {
                                 StationRampOpenings.CollectThinCandidateCells(touchedRamps[i], thinCandidates);
+                            }
+                        }
+                        if (touchedExits != null) {
+                            for (int i = 0; i < touchedExits.Count; i++) {
+                                var ex = touchedExits[i];
+                                int span = Math.Max(4, Math.Max(ex.Width, ex.Depth) + 4);
+                                int x0 = ex.X - span, x1 = ex.X + span;
+                                int y0 = ex.Y - span, y1 = ex.Y + span;
+                                int z0 = ex.Z - 6, z1 = ex.Z + 6;
+                                for (int z = z0; z <= z1; z++) {
+                                    for (int y = y0; y <= y1; y++) {
+                                        for (int x = x0; x <= x1; x++) {
+                                            thinCandidates.Add(new StationCellKey(x, y, z));
+                                        }
+                                    }
+                                }
                             }
                         }
                         foreach (var k in thinCandidates) {

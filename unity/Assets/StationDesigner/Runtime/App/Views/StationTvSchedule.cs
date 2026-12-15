@@ -107,11 +107,13 @@ namespace Metro.App.Views {
         /// consist view uses. Rebuilt when the committed document (or its revision) changes, so a
         /// rail edit reaches the boards on the commit that made it.
         /// </summary>
-        public static IReadOnlyDictionary<string, StationRailAnchor> Anchors(StationDocument document) {
+        public static IReadOnlyDictionary<string, StationRailAnchor> Anchors(StationDocument document, StationIndex index = null) {
             if (document == null) return Empty;
-            var activeIdx = StationGameHost.Active?.Index != null && ReferenceEquals(StationGameHost.Active.Index.Document, document)
-                ? StationGameHost.Active.Index
-                : null;
+            var activeIdx = index != null && ReferenceEquals(index.Document, document)
+                ? index
+                : (StationGameHost.Active?.Index != null && ReferenceEquals(StationGameHost.Active.Index.Document, document)
+                    ? StationGameHost.Active.Index
+                    : null);
             var curTracks = activeIdx?.ModulesOfType("track");
             var curEdges = activeIdx?.ModulesOfType("platform-edge");
             if (anchorCache != null && anchorDocument != null &&
@@ -169,13 +171,14 @@ namespace Metro.App.Views {
         /// the earlier service).
         /// </summary>
         public static bool TryNearestTrain(StationDocument document, StationMotionFrame frame,
-            bool haveFrame, Vector3 sample, out StationTrainFrame nearest, out StationRailAnchor anchor) {
+            bool haveFrame, Vector3 sample, out StationTrainFrame nearest, out StationRailAnchor anchor,
+            StationIndex index = null) {
             nearest = default;
             anchor = null;
             if (document == null || !haveFrame || frame.Trains == null || frame.Trains.Length == 0) return false;
             var lines = document.Lines;
             if (lines == null || lines.Count == 0) return false;
-            var anchors = Anchors(document);
+            var anchors = Anchors(document, index);
             if (anchors.Count == 0) return false;
             double best = double.MaxValue;
             bool hasNearest = false;

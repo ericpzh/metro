@@ -1759,11 +1759,22 @@ namespace Metro.Build {
                             for (int z = (int)Math.Floor(box.Z0 + 1e-8); z < box.Z1 - 1e-8; z++)
                                 if (index.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid &&
                                     (plan == null || StationBracketFaces.IntersectsCell(plan, box, cell))) return "occupied";
+                } else if (StationBracketFaces.TryWallFace(record.Config, out var wallFace)) {
+                    if (!StationFootprints.TryWallFaceSpec(record, out var wallSpec) ||
+                        !StationBracketFaces.WallFaceSupported(index, record.X, record.Y, wallFace, wallSpec))
+                        return "wall";
+                    var plan = StationBracketFaces.WallFacePlan(record.X, record.Y, wallFace, wallSpec.HalfW, wallSpec.Depth);
+                    for (int x = (int)Math.Floor(box.X0 + 1e-8); x < box.X1 - 1e-8; x++)
+                        for (int y = (int)Math.Floor(box.Y0 + 1e-8); y < box.Y1 - 1e-8; y++)
+                            for (int z = (int)Math.Floor(box.Z0 + 1e-8); z < box.Z1 - 1e-8; z++)
+                                if (index.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid &&
+                                    StationBracketFaces.IntersectsCell(plan, box, cell)) return "occupied";
                 }
                 if (index.TryGetModule(backingId, out var backing)) {
                     if (!StationWallAim.SupportsFixture(backing, record))
                         return backing.Type == "booth" ? "booth-width" : "wall";
                 } else if (!StationBracketFaces.TryPose(record.Config, out _) &&
+                    !StationBracketFaces.TryWallFace(record.Config, out _) &&
                     !WallSupport(index, record, draft.ExactZ.HasValue ? box : (StationBox?)null)) return "wall";
                 return colliders.Count > 0 ? "occupied" : "";
             }
@@ -2092,7 +2103,10 @@ namespace Metro.Build {
             type == "vending" || type == "extinguisher" || type == "vent" || type == "clock" ||
             type == "monitor" || type == "linemap" || type == "guidepost" || type == "traffic-light" || type == "street-lamp" ||
             type == "rail-signal" || type == "ac-unit" || type == "tree" ||
-            type == "metal-detector" || type == "xray-scanner" || type == "checkout";
+            type == "metal-detector" || type == "xray-scanner" || type == "checkout" ||
+            type == "pillar" || type == "sign" || type == "billboard" || type == "glass" ||
+            type == "electrical-cabinet" || type == "busstop" || type == "hanger" ||
+            type == "noise-barrier" || type == "booth" || type == "sidewalk" || type == "lawn";
 
         static bool IsFloorSticker(string type) => type == "tactile" || type == "floor-mark";
 

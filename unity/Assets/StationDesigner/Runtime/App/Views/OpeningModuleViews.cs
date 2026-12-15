@@ -1342,6 +1342,9 @@ namespace Metro.App {
             return .98f;
         }
 
+        static object cachedPreviewFactsPages;
+        static ModuleFacts[] cachedPreviewFacts;
+
         /// <summary>
         /// Build a placement/move ghost for `psd-end` (half, full, corner-trimmed, or cover),
         /// `door` (with its exact leading-edge offset), `gate` (with its doorless fence panel),
@@ -1357,9 +1360,17 @@ namespace Metro.App {
             var request = RequestFor(record, index);
             ModuleFacts[] stationFacts;
             if (index?.Document?.Modules != null) {
-                var mods = index.Document.Modules;
-                stationFacts = new ModuleFacts[mods.Count];
-                for (int i = 0; i < mods.Count; i++) stationFacts[i] = mods[i]?.Facts;
+                var pages = index.Document.ModulePages;
+                if (cachedPreviewFacts != null && ReferenceEquals(pages, cachedPreviewFactsPages)) {
+                    stationFacts = cachedPreviewFacts;
+                } else {
+                    var mods = index.Document.Modules;
+                    stationFacts = new ModuleFacts[mods.Count];
+                    int fi = 0;
+                    foreach (var m in mods) stationFacts[fi++] = m?.Facts;
+                    cachedPreviewFactsPages = pages;
+                    cachedPreviewFacts = stationFacts;
+                }
             } else {
                 stationFacts = Array.Empty<ModuleFacts>();
             }
