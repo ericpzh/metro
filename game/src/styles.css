@@ -269,6 +269,7 @@ a.ghost:hover {
 }
 .settingsMenu { position: relative; }
 .exampleStationsMenu.skyStyleMenu { width: max-content; padding: 6px; overflow: visible; }
+.skyStyleMenu .skyStyleHint { margin: 0 4px 6px; color: var(--muted); font-size: 10px; }
 .skyStyleOptions { display: grid; gap: 3px; }
 .skyStyleOption { position: relative; }
 .skyStyleOption > button { width: 100%; text-align: left; }

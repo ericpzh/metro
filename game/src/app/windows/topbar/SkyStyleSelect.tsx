@@ -60,6 +60,7 @@ export function SkyStyleSelect({ disabled }: { disabled: boolean }): React.React
     </button>
     <div ref={popover} id="skyStyleMenu" className="exampleStationsMenu skyStyleMenu" popover="auto"
       role="dialog" aria-label={title} onToggle={e => setOpen(e.newState === 'open')} onKeyDown={e => e.stopPropagation()}>
+      <p className="skyStyleHint">{t('sky_style_hint')}</p>
       <div className="skyStyleOptions">
         {SKY_STYLES.map(id => {
           const photo = photos[id]

@@ -1168,14 +1168,15 @@ export const messages = {
     "zh": "剖切",
     "en": "Section View"
   },
-  "hide_ui_sky": { "zh": "隐藏界面天际线", "en": "Hide UI sky" },
-  "sky_clouds": { "zh": "云天", "en": "Clouds" },
-  "sky_photo_credits": { "zh": "摄影鸣谢", "en": "Photo credits" },
-  "sky_photo_now": { "zh": "当前照片", "en": "Current photo" },
+  "hide_ui_sky": { "zh": "远景风格", "en": "Backdrop" },
+  "sky_style_hint": { "zh": "隐藏界面时可见", "en": "Visible when the UI is hidden" },
+  "sky_clouds": { "zh": "云层", "en": "Clouds" },
+  "sky_photo_credits": { "zh": "照片来源", "en": "Photo credits" },
+  "sky_photo_now": { "zh": "照片", "en": "Photo" },
   "sky_photo_full_credits": { "zh": "完整署名与授权", "en": "Full credits and licensing" },
-  "sky_cbd": { "zh": "高密度商务区", "en": "CBD skyline" },
-  "sky_apartments": { "zh": "沿街商住街区", "en": "Apartment blocks and shops" },
-  "sky_trees": { "zh": "林荫", "en": "Tree canopy" },
+  "sky_cbd": { "zh": "高楼群", "en": "City skyline" },
+  "sky_apartments": { "zh": "居民楼", "en": "Apartment blocks" },
+  "sky_trees": { "zh": "树林", "en": "Trees" },
   "hide_ui": {
     "zh": "隐藏界面",
     "en": "Hide UI"
@@ -4146,8 +4147,8 @@ export const messages = {
     "en": "Switching model detail"
   },
   "loading_model_detail_detail": {
-    "zh": "正在卸载旧模型并载入新模型，请稍候。",
-    "en": "Unloading previous models and loading the selected detail tier. Please wait."
+    "zh": "正在重新加载模型，车站和视角都会保留，请稍候。",
+    "en": "Reloading models. Your station and camera stay as they are. Please wait."
   },
   "cctv_standby": {
     "zh": "待机 / 无信号",

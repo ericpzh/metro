@@ -90,8 +90,8 @@ export async function switchModelDetailWithLoading(
   const english = typeof document !== 'undefined' && document.documentElement.lang === 'en'
   const titleText = copy?.title ?? (english ? 'Switching model detail' : '正在切换模型细节')
   const detailText = copy?.detail ?? (english
-    ? 'Unloading previous models and loading the selected detail tier. Please wait.'
-    : '正在卸载旧模型并载入新模型，请稍候。')
+    ? 'Reloading models. Your station and camera stay as they are. Please wait.'
+    : '正在重新加载模型，车站和视角都会保留，请稍候。')
   showGameLoadingCopy(titleText, detailText)
   await new Promise<void>((resolve) => {
     let settled = false
