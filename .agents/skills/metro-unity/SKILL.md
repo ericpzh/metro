@@ -307,7 +307,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   open. Platform PSDs use each line's colour band, amber oval doorway lights,
   half-height moving-leaf rails/caps, support platform PSD deletion
   (`cfg.psd = "none"` + `cfg.removedPsdSides`, preserving yellow safety lines and
-  undo/redo), and reset incrementally via `StationHostEdits.PlanRegenRail` →
+  undo/redo; on PSD-equipped lines `line.psd != "none"`, `StationTrainPose.IsDeletedPsdEdge` excludes deleted-PSD edges from `TrackDoorSides`/`DoorBankMask`/`PlatformPoints`, `TrainConsistGeometry.TryBerth`, and `StationServiceDoors.ForService` so train doors stay shut and passengers do not board/alight on that side, while `line.psd == "none"` lines still open normally; `TrainConsistRenderer.TryStageLocalDelta` also rebuilds on line `Psd` changes; `StationTrainAndPlatformVisualsTests.DeletedPsdSideKeepsTrainDoorShutWhileNoPsdLineStillOpens`), and reset incrementally via `StationHostEdits.PlanRegenRail` →
   `StationEditSession.TryApplyCells` (`edit.rail.regen`, clearing `removedPsdSides`
   before `DerivePlatformEdges` and using `ReplaceModule` for existing edge IDs
   so commit and undo stay on the retained `LocalEdits` path;
