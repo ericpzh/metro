@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { modelDetailGeometry, setModelDetail } from '../../modelDetail.ts'
+import { currentModelDetail } from '../tierGeometry.ts'
 
 type Vertex = { position: THREE.Vector3; normal: THREE.Vector3; front: THREE.Vector2; longitudinal: number }
 
@@ -35,8 +35,13 @@ export function cutCabApertures(mesh: THREE.Mesh, apertures: THREE.Vector2[][], 
     points: THREE.ShapeUtils.isClockWise(points) ? [...points].reverse() : points,
     bounds: new THREE.Box2().setFromPoints(points),
   }))
-  const highContours = makeContours(apertures)
-  const lowContours = makeContours(lowApertures ?? apertures.map(points => simplifyConvexContour(points, 8)))
+  const detail = currentModelDetail()
+  const activeApertures = detail === 'high'
+    ? apertures
+    : detail === 'balanced'
+      ? apertures.map(points => simplifyConvexContour(points, 12))
+      : (lowApertures ?? apertures.map(points => simplifyConvexContour(points, 8)))
+  const contours = makeContours(activeApertures)
   const cutGeometry = (source: THREE.BufferGeometry, contours: ReturnType<typeof makeContours>) => {
     const positions = source.getAttribute('position'), normals = source.getAttribute('normal')
     const index = source.index, count = index?.count ?? positions.count
@@ -95,8 +100,7 @@ export function cutCabApertures(mesh: THREE.Mesh, apertures: THREE.Vector2[][], 
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(resultNormals, 3))
     return geometry
   }
-  const source = mesh.geometry, low = modelDetailGeometry(mesh)
-  mesh.geometry = cutGeometry(source, highContours)
-  if (low) setModelDetail(mesh, cutGeometry(low, lowContours))
+  const source = mesh.geometry
+  mesh.geometry = cutGeometry(source, contours)
   source.dispose()
 }

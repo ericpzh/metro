@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { trainRoofSection } from '../../../sim/stock.ts'
+import type { ModelDetail } from '../../detailPolicy.ts'
+import { currentModelDetail, tierSegments } from '../tierGeometry.ts'
 import { cabShellGeometry } from './TrainShell.ts'
-import { setModelDetail } from '../../modelDetail.ts'
 import { trainDoorLow } from './TrainDoorLow.ts'
 import type { TrainDoorFrame } from './TrainDoorLow.ts'
 
@@ -16,12 +17,18 @@ const profiles = new Map<string, Sample[]>()
 const curvedDoors = new Map<string, THREE.BufferGeometry>()
 const CURVED_DOOR_LIMIT = 64
 
-/** The cab's actual rear cut is the passenger body's profile, in both LODs. */
-export function carShellProfile(width: number, low = false): Sample[] {
-  const key = `${width}:${low}`
+function profileSegments(detail?: boolean | ModelDetail): number {
+  if (typeof detail === 'boolean') return detail ? 1 : 5
+  return tierSegments(5, 3, 1, detail)
+}
+
+/** The cab's actual rear cut is the passenger body's profile, in every LOD tier. */
+export function carShellProfile(width: number, low?: boolean | ModelDetail): Sample[] {
+  const segments = profileSegments(low)
+  const key = `${width}:${segments}`
   const existing = profiles.get(key)
   if (existing) return existing
-  const geometry = cabShellGeometry(width, low ? 1 : 5)
+  const geometry = cabShellGeometry(width, segments)
   const p = geometry.attributes.position, n = geometry.attributes.normal
   const levels = new Map<string, Sample>()
   for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)+.6)<1e-5 && p.getY(i)>=0) {
@@ -35,7 +42,7 @@ export function carShellProfile(width: number, low = false): Sample[] {
   return result
 }
 
-export function carShellAt(width: number, z: number, low = false): Sample {
+export function carShellAt(width: number, z: number, low?: boolean | ModelDetail): Sample {
   const profile = carShellProfile(width,low)
   for (let i = 1; i < profile.length; i++) if (z <= profile[i].z) {
     const a = profile[i-1], b = profile[i], t = THREE.MathUtils.clamp((z-a.z)/(b.z-a.z),0,1)
@@ -46,7 +53,7 @@ export function carShellAt(width: number, z: number, low = false): Sample {
 }
 
 /** Curved lower body / painted band, with shared exact profile samples. */
-export function carSideSkin(width: number, a: number, b: number, bottom: number, top: number, side: number, low = false, lift = 0): THREE.BufferGeometry {
+export function carSideSkin(width: number, a: number, b: number, bottom: number, top: number, side: number, low?: boolean | ModelDetail, lift = 0): THREE.BufferGeometry {
   const levels = [bottom,...carShellProfile(width,low).map(p=>p.z).filter(z=>z>bottom+1e-5&&z<top-1e-5),top]
   const positions: number[] = [], normals: number[] = [], indices: number[] = []
   for (const z of levels) {
@@ -65,14 +72,14 @@ export function carSideSkin(width: number, a: number, b: number, bottom: number,
 
 export function addCarSideSkin(root: THREE.Group, material: THREE.Material, width: number,
   a: number, b: number, bottom: number, top: number, side: number, lift = 0): THREE.Mesh {
-  const mesh = new THREE.Mesh(carSideSkin(width,a,b,bottom,top,side,false,lift),material)
+  const mesh = new THREE.Mesh(carSideSkin(width,a,b,bottom,top,side,currentModelDetail(),lift),material)
   mesh.name = 'car-side-skin'
-  setModelDetail(mesh,carSideSkin(width,a,b,bottom,top,side,true,lift));root.add(mesh)
+  root.add(mesh)
   return mesh
 }
 
 /** Roof polygons use exactly the same shoulder vertices and normals as the cab. */
-export function carRoofSection(width: number, low = false, wellZ?: number): THREE.Shape {
+export function carRoofSection(width: number, low?: boolean | ModelDetail, wellZ?: number): THREE.Shape {
   const shoulder = carShellProfile(width,low).filter(p=>p.z>=CAR_ROUND_WAIST-1e-5)
   const shape = new THREE.Shape();shape.moveTo(-width/2,CAR_ROUND_WAIST)
   for (const p of shoulder)shape.lineTo(-p.y,p.z)
@@ -84,7 +91,7 @@ export function carRoofSection(width: number, low = false, wellZ?: number): THRE
   shape.closePath();return shape
 }
 
-export function smoothCarRoof(geometry: THREE.BufferGeometry, width: number, low = false): void {
+export function smoothCarRoof(geometry: THREE.BufferGeometry, width: number, low?: boolean | ModelDetail): void {
   const p = geometry.attributes.position, n = geometry.attributes.normal
   for (let i = 0; i < p.count; i++) {
     const side = Math.sign(p.getY(i)), section = carShellAt(width,p.getZ(i),low)
@@ -94,9 +101,9 @@ export function smoothCarRoof(geometry: THREE.BufferGeometry, width: number, low
 
 /** Split faces at every skirt-profile height before bending. Large door faces
  * then follow the curve exactly, instead of spanning it with one straight chord. */
-function curvedDoorGeometry(source: THREE.BufferGeometry, width: number, side: number, zOrigin: number, low: boolean): THREE.BufferGeometry {
+function curvedDoorGeometry(source: THREE.BufferGeometry, width: number, side: number, zOrigin: number, detail: ModelDetail): THREE.BufferGeometry {
   const attributes = Object.entries(source.attributes)
-  const key = JSON.stringify([width, side, zOrigin, low,
+  const key = JSON.stringify([width, side, zOrigin, detail,
     attributes.map(([name,a]) => [name,a.itemSize,Array.from(a.array)]),
     source.index ? Array.from(source.index.array) : null])
   const cached = curvedDoors.get(key)
@@ -108,7 +115,7 @@ function curvedDoorGeometry(source: THREE.BufferGeometry, width: number, side: n
   const output = new Map(attributes.map(([name])=>[name,[] as number[]]))
   const index = source.index
   const count = index?.count ?? source.attributes.position.count
-  const cuts = carShellProfile(width,low).map(p=>p.z-zOrigin)
+  const cuts = carShellProfile(width,detail).map(p=>p.z-zOrigin)
   const lerp = (a: Vertex,b: Vertex,t: number): Vertex => Object.fromEntries(attributes.map(([name])=>[name,a[name].map((v,i)=>THREE.MathUtils.lerp(v,b[name][i],t))]))
   const clip = (polygon: Vertex[], level: number, above: boolean) => {
     const result: Vertex[] = []
@@ -130,7 +137,7 @@ function curvedDoorGeometry(source: THREE.BufferGeometry, width: number, side: n
     for(let row=0;row+1<levels.length;row++){
       const polygon=clip(clip(triangle,levels[row],true),levels[row+1],false)
       for(let j=1;j+1<polygon.length;j++)for(const vertex of [polygon[0],polygon[j],polygon[j+1]]){
-        const section=carShellAt(width,vertex.position[2]+zOrigin,low)
+        const section=carShellAt(width,vertex.position[2]+zOrigin,detail)
         const position=[...vertex.position];position[1]+=side*(section.y-width/2)
         for(const [name]of attributes){
           let values=name==='position'?position:vertex[name]
@@ -156,15 +163,17 @@ function curvedDoorGeometry(source: THREE.BufferGeometry, width: number, side: n
 
 /** Includes glazing, black kick panels and seals; x-only sliding keeps the curve. */
 export function curveCarDoor(root: THREE.Mesh, width: number, side: number): void {
+  const detail = currentModelDetail()
   root.traverse(object=>{
     if(!(object instanceof THREE.Mesh))return
     let z=root.position.z
     for(let parent: THREE.Object3D|null=object;parent&&parent!==root;parent=parent.parent)z+=parent.position.z
-    const source=object.geometry, previous=object.userData.lowDetailGeometry as THREE.BufferGeometry|undefined
-    const high=curvedDoorGeometry(source,width,side,z,false)
+    const source=object.geometry
     const frame=object.userData.trainDoorFrame as TrainDoorFrame|undefined
-    const low=frame?trainDoorLow(frame,carShellProfile(width,true).map(p=>p.z-z),height=>side*(carShellAt(width,height+z,true).y-width/2)):curvedDoorGeometry(previous??source,width,side,z,true)
-    source.dispose();object.geometry=high;setModelDetail(object,low)
+    const curved=detail==='low'&&frame
+      ? trainDoorLow(frame,carShellProfile(width,'low').map(p=>p.z-z),height=>side*(carShellAt(width,height+z,'low').y-width/2))
+      : curvedDoorGeometry(source,width,side,z,detail)
+    source.dispose();object.geometry=curved
   })
 }
 

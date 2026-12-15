@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { slab, plate, canvasTexture, ownedMaterial, placeLocal, type ModuleContext } from '../PieceBuilder.ts'
+import { plate, canvasTexture, ownedMaterial, placeLocal, type ModuleContext } from '../PieceBuilder.ts'
 import { drawMetroMark } from '../../cityBranding.ts'
 import { bindArtwork, bindArtworkTexture } from '../../artwork.ts'
-import { panelModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isLowDetail, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 import { t, tForLanguage } from '../../../sim/i18n.ts'
 import type { Module, StationData } from '../../../sim/types.ts'
 
@@ -25,13 +25,15 @@ export function buildShenzhenGuidepost(ctx: ModuleContext, mod: Guide, labelsFor
   root.userData.guideCityStyle='shenzhen'
   const grey=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#44504b',roughness:.75}))
   const green=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#007943',roughness:.45,side:THREE.DoubleSide}))
-  const body=slab(root,grey,0,0,1.745,.23,.23,3.49)
-  body.name='shenzhen-guide-grey-column';panelModelDetail(body)
-  const brand=slab(root,green,0,0,2.99,.55,.25,.78)
-  brand.name='shenzhen-guide-brand-panel';panelModelDetail(brand)
-  const disc=new THREE.Mesh(new THREE.CylinderGeometry(.305,.305,.14,40),green)
+  const body=new THREE.Mesh(tierPanelGeometry(.23,.23,3.49,'y'),grey)
+  body.position.z=1.745;body.name='shenzhen-guide-grey-column';root.add(body)
+  const brand=new THREE.Mesh(tierPanelGeometry(.55,.25,.78,'y'),green)
+  brand.position.z=2.99;brand.name='shenzhen-guide-brand-panel';root.add(brand)
+  const discGeo=isLowDetail()
+    ? new THREE.CircleGeometry(.305,12).rotateX(Math.PI/2)
+    : new THREE.CylinderGeometry(.305,.305,.14,tierSegments(40,16,12))
+  const disc=new THREE.Mesh(discGeo,green)
   disc.position.z=3.69;disc.name='shenzhen-guide-green-disc';root.add(disc)
-  setModelDetail(disc,new THREE.CircleGeometry(.305,12).rotateX(Math.PI/2))
   const labels=labelsFor(ctx.data,mod);root.userData.guideLabels=labels
   bindArtwork(root,data=>{root.userData.guideLabels=labelsFor(data,mod)})
   if(typeof document!=='undefined') {

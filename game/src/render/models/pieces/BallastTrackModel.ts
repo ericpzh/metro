@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RAIL_HEAD_Z, RAIL_CENTRE_OFFSET, TRACK_BED_DROP } from '../../../sim/constants.ts'
 import { slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { atLeastBalanced, isHighDetail, isLowDetail, tierBeamGeometry, tierBoxGeometry } from '../tierGeometry.ts'
 
 type ProfilePoint = readonly [yOff: number, z: number]
 
@@ -278,131 +278,157 @@ export function buildBallastTrackDetails(
   const sleeperSpan = Math.min(2.38, Math.max(1.86, d - 0.34))
 
   // 1. Trapezoidal crushed-stone ballast prism.
-  const bedMesh = new THREE.Mesh(createBallastBedGeometry(w, cy, profile), mats.ballast)
+  const bedProfile: readonly ProfilePoint[] = isLowDetail()
+    ? [
+        [-baseHalf, 0.448],
+        [-shoulderOuterHalf, 0.556],
+        [shoulderOuterHalf, 0.556],
+        [baseHalf, 0.448],
+      ]
+    : profile
+  const bedMesh = new THREE.Mesh(createBallastBedGeometry(w, cy, bedProfile), mats.ballast)
   bedMesh.name = 'ballast-bed'
   g.add(bedMesh)
 
   // 2. Running rails — identical datum and bevelled steel head to slab track.
   for (const sign of [-1, 1]) {
     const y = cy + sign * gauge
-    slab(g, railWeb, cx, y, 0.579, w, 0.15, 0.018)
-    slab(g, railWeb, cx, y, 0.608, w, 0.022, 0.04)
-    const shape = new THREE.Shape()
-    shape.moveTo(-0.029, 0.628)
-    shape.lineTo(0.029, 0.628)
-    shape.lineTo(0.035, 0.635)
-    shape.lineTo(0.035, 0.645)
-    shape.lineTo(0.027, RAIL_HEAD_Z + TRACK_BED_DROP)
-    shape.lineTo(-0.027, RAIL_HEAD_Z + TRACK_BED_DROP)
-    shape.lineTo(-0.035, 0.645)
-    shape.lineTo(-0.035, 0.635)
-    shape.closePath()
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, steps: 1, curveSegments: 1 })
-    geo.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, -0.5, 1, 0, 0, y, 0, 1, 0, 0, 0, 0, 0, 1))
-    g.add(new THREE.Mesh(geo, mats.steel))
+    if (isLowDetail()) {
+      const foot = new THREE.Mesh(tierBeamGeometry(w, 0.15, 0.018, 'x'), railWeb)
+      foot.position.set(cx, y, 0.579)
+      g.add(foot)
+      const web = new THREE.Mesh(tierBeamGeometry(w, 0.022, 0.04, 'x'), railWeb)
+      web.position.set(cx, y, 0.608)
+      g.add(web)
+      const headH = RAIL_HEAD_Z + TRACK_BED_DROP - 0.628
+      const head = new THREE.Mesh(tierBeamGeometry(w, 0.07, headH, 'x'), mats.steel)
+      head.position.set(cx, y, 0.628 + headH / 2)
+      g.add(head)
+    } else {
+      slab(g, railWeb, cx, y, 0.579, w, 0.15, 0.018)
+      slab(g, railWeb, cx, y, 0.608, w, 0.022, 0.04)
+      const shape = new THREE.Shape()
+      shape.moveTo(-0.029, 0.628)
+      shape.lineTo(0.029, 0.628)
+      shape.lineTo(0.035, 0.635)
+      shape.lineTo(0.035, 0.645)
+      shape.lineTo(0.027, RAIL_HEAD_Z + TRACK_BED_DROP)
+      shape.lineTo(-0.027, RAIL_HEAD_Z + TRACK_BED_DROP)
+      shape.lineTo(-0.035, 0.645)
+      shape.lineTo(-0.035, 0.635)
+      shape.closePath()
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, steps: 1, curveSegments: 1 })
+      geo.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, -0.5, 1, 0, 0, y, 0, 1, 0, 0, 0, 0, 0, 1))
+      g.add(new THREE.Mesh(geo, mats.steel))
+    }
   }
 
   // 3. Shaped prestressed concrete sleepers embedded in the ballast.
   const n = Math.max(2, Math.round(w / 0.6))
   const positions = Array.from({ length: n }, (_, i) => ((i + 0.5) / n) * w - 0.5)
-  const sleeperGeo = createBallastSleeperGeometry(sleeperSpan)
+  const sleeperGeo = isLowDetail()
+    ? tierBoxGeometry(0.22, sleeperSpan, 0.072).translate(0, 0, 0.526)
+    : createBallastSleeperGeometry(sleeperSpan)
   const sleepersMesh = new THREE.InstancedMesh(sleeperGeo, mats.ballastSleeper, positions.length)
   sleepersMesh.name = 'ballast-sleepers'
   const pose = new THREE.Matrix4()
   positions.forEach((x, i) => sleepersMesh.setMatrixAt(i, pose.makeTranslation(x, cy, 0)))
   sleepersMesh.instanceMatrix.needsUpdate = true
-  const lowSleeperGeo = new THREE.BoxGeometry(0.22, sleeperSpan, 0.072)
-  lowSleeperGeo.translate(0, 0, 0.526)
-  setModelDetail(sleepersMesh, lowSleeperGeo)
   g.add(sleepersMesh)
 
-  // 4. Heavier tie plates, spring clips, and anchor bolts (omitted at Low LOD).
-  const batch = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, points: Array<[number, number, number]>) => {
-    const mesh = new THREE.InstancedMesh(geo, mat, points.length)
-    mesh.name = name
-    points.forEach(([x, y, z], i) => mesh.setMatrixAt(i, pose.makeTranslation(x, y, z)))
-    mesh.instanceMatrix.needsUpdate = true
-    omitModelDetail(mesh)
-    g.add(mesh)
-  }
-  const seats: Array<[number, number, number]> = []
-  const bolts: Array<[number, number, number]> = []
-  const clips: Array<[number, number, number]> = []
-  for (const x of positions) {
-    for (const sign of [-1, 1]) {
-      const y = cy + sign * gauge
-      seats.push([x, y, 0.568])
-      for (const side of [-1, 1]) {
-        clips.push([x, y + side * 0.088, 0.591])
-        bolts.push([x, y + side * 0.142, 0.59])
+  // 4. Heavier tie plates (High + Balanced), spring clips & anchor bolts (High only).
+  if (atLeastBalanced()) {
+    const batch = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, points: Array<[number, number, number]>) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, points.length)
+      mesh.name = name
+      points.forEach(([x, y, z], i) => mesh.setMatrixAt(i, pose.makeTranslation(x, y, z)))
+      mesh.instanceMatrix.needsUpdate = true
+      g.add(mesh)
+    }
+    const seats: Array<[number, number, number]> = []
+    const bolts: Array<[number, number, number]> = []
+    const clips: Array<[number, number, number]> = []
+    for (const x of positions) {
+      for (const sign of [-1, 1]) {
+        const y = cy + sign * gauge
+        seats.push([x, y, 0.568])
+        if (isHighDetail()) {
+          for (const side of [-1, 1]) {
+            clips.push([x, y + side * 0.088, 0.591])
+            bolts.push([x, y + side * 0.142, 0.59])
+          }
+        }
       }
     }
+    batch('rail seats', new THREE.BoxGeometry(0.21, 0.36, 0.016), mats.darkSteel, seats)
+    if (isHighDetail()) {
+      const clipCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.065, 0.022, 0), new THREE.Vector3(-0.045, -0.012, 0.014),
+        new THREE.Vector3(0, -0.025, 0.018), new THREE.Vector3(0.045, -0.012, 0.014), new THREE.Vector3(0.065, 0.022, 0),
+      ])
+      batch('spring clips', new THREE.TubeGeometry(clipCurve, 8, 0.009, 5, false), mats.darkSteel, clips)
+      const boltGeo = new THREE.CylinderGeometry(0.023, 0.023, 0.026, 6)
+      boltGeo.rotateX(Math.PI / 2)
+      batch('anchor bolts', boltGeo, mats.darkSteel, bolts)
+    }
   }
-  batch('rail seats', new THREE.BoxGeometry(0.21, 0.36, 0.016), mats.darkSteel, seats)
-  const clipCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.065, 0.022, 0), new THREE.Vector3(-0.045, -0.012, 0.014),
-    new THREE.Vector3(0, -0.025, 0.018), new THREE.Vector3(0.045, -0.012, 0.014), new THREE.Vector3(0.065, 0.022, 0),
-  ])
-  batch('spring clips', new THREE.TubeGeometry(clipCurve, 8, 0.009, 5, false), mats.darkSteel, clips)
-  const boltGeo = new THREE.CylinderGeometry(0.023, 0.023, 0.026, 6)
-  boltGeo.rotateX(Math.PI / 2)
-  batch('anchor bolts', boltGeo, mats.darkSteel, bolts)
 
-  // 5. 3D angular crushed gravel stones along shoulders and sleeper cribs (LOD0 only).
-  const targetCount = Math.min(1400, Math.max(24, Math.round(w * 12)))
-  const stoneGeo = new THREE.OctahedronGeometry(1, 0)
-  const stonesMesh = new THREE.InstancedMesh(stoneGeo, mats.ballast, targetCount)
-  stonesMesh.name = 'ballast-stones'
-  const rand = ballastRand((w * 73856093) ^ (Math.round(d * 10) * 19349663) ^ 0x31a9c5)
-  const q = new THREE.Quaternion()
-  const e = new THREE.Euler()
-  const sc = new THREE.Vector3()
-  const posV = new THREE.Vector3()
-  const colour = new THREE.Color()
-  const sleeperPitch = w / n
-  for (let i = 0; i < targetCount; i++) {
-    // Distribute stones evenly along the track run, placing 60% on sloped shoulders/berms
-    // and 40% in the gravel cribs between sleepers.
-    const band = (i + rand()) / targetCount
-    const sx = -0.45 + band * Math.max(0.1, w - 0.1)
-    let yOff: number
-    let x = sx
-    if (i % 5 < 3) {
-      // Shoulder slope & berm crest (alternating left/right sides).
-      const side = (i & 1) === 0 ? 1 : -1
-      const alongSlope = rand()
-      const minY = shoulderOuterHalf - 0.06
-      const maxY = baseHalf - 0.04
-      yOff = side * (minY + alongSlope * (maxY - minY))
-    } else {
-      // Crib ballast strictly between adjacent sleepers.
-      const cribIdx = Math.min(n - 1, Math.max(0, Math.floor((sx + 0.5) / sleeperPitch)))
-      const cribCentre = cribIdx * sleeperPitch - 0.5
-      x = Math.max(-0.46, Math.min(w - 0.54, cribCentre + (rand() - 0.5) * Math.min(0.24, sleeperPitch * 0.45)))
-      yOff = (rand() * 2 - 1) * (shoulderOuterHalf - 0.12)
-      // Keep stones clear of the running rail heads/feet.
-      if (Math.abs(Math.abs(yOff) - gauge) < 0.18) {
-        yOff = (rand() * 2 - 1) * Math.max(0.2, gauge - 0.22)
+  // 5. 3D angular crushed gravel stones along shoulders and sleeper cribs (High only).
+  if (isHighDetail()) {
+    const targetCount = Math.min(1400, Math.max(24, Math.round(w * 12)))
+    const stoneGeo = new THREE.OctahedronGeometry(1, 0)
+    const stonesMesh = new THREE.InstancedMesh(stoneGeo, mats.ballast, targetCount)
+    stonesMesh.name = 'ballast-stones'
+    const rand = ballastRand((w * 73856093) ^ (Math.round(d * 10) * 19349663) ^ 0x31a9c5)
+    const q = new THREE.Quaternion()
+    const e = new THREE.Euler()
+    const sc = new THREE.Vector3()
+    const posV = new THREE.Vector3()
+    const colour = new THREE.Color()
+    const sleeperPitch = w / n
+    for (let i = 0; i < targetCount; i++) {
+      // Distribute stones evenly along the track run, placing 60% on sloped shoulders/berms
+      // and 40% in the gravel cribs between sleepers.
+      const band = (i + rand()) / targetCount
+      const sx = -0.45 + band * Math.max(0.1, w - 0.1)
+      let yOff: number
+      let x = sx
+      if (i % 5 < 3) {
+        // Shoulder slope & berm crest (alternating left/right sides).
+        const side = (i & 1) === 0 ? 1 : -1
+        const alongSlope = rand()
+        const minY = shoulderOuterHalf - 0.06
+        const maxY = baseHalf - 0.04
+        yOff = side * (minY + alongSlope * (maxY - minY))
+      } else {
+        // Crib ballast strictly between adjacent sleepers.
+        const cribIdx = Math.min(n - 1, Math.max(0, Math.floor((sx + 0.5) / sleeperPitch)))
+        const cribCentre = cribIdx * sleeperPitch - 0.5
+        x = Math.max(-0.46, Math.min(w - 0.54, cribCentre + (rand() - 0.5) * Math.min(0.24, sleeperPitch * 0.45)))
+        yOff = (rand() * 2 - 1) * (shoulderOuterHalf - 0.12)
+        // Keep stones clear of the running rail heads/feet.
+        if (Math.abs(Math.abs(yOff) - gauge) < 0.18) {
+          yOff = (rand() * 2 - 1) * Math.max(0.2, gauge - 0.22)
+        }
       }
+      const sz = sampleBallastZ(profile, yOff) + 0.004 + rand() * 0.008
+      const rx = 0.028 + rand() * 0.028
+      const ry = 0.024 + rand() * 0.024
+      const rz = 0.014 + rand() * 0.015
+      posV.set(x, cy + yOff, sz)
+      e.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI)
+      q.setFromEuler(e)
+      sc.set(rx, ry, rz)
+      pose.compose(posV, q, sc)
+      stonesMesh.setMatrixAt(i, pose)
+      const shade = 0.78 + rand() * 0.34
+      colour.setRGB(shade, shade * 0.99, shade * 0.97)
+      stonesMesh.setColorAt(i, colour)
     }
-    const sz = sampleBallastZ(profile, yOff) + 0.004 + rand() * 0.008
-    const rx = 0.028 + rand() * 0.028
-    const ry = 0.024 + rand() * 0.024
-    const rz = 0.014 + rand() * 0.015
-    posV.set(x, cy + yOff, sz)
-    e.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI)
-    q.setFromEuler(e)
-    sc.set(rx, ry, rz)
-    pose.compose(posV, q, sc)
-    stonesMesh.setMatrixAt(i, pose)
-    const shade = 0.78 + rand() * 0.34
-    colour.setRGB(shade, shade * 0.99, shade * 0.97)
-    stonesMesh.setColorAt(i, colour)
+    stonesMesh.instanceMatrix.needsUpdate = true
+    if (stonesMesh.instanceColor) stonesMesh.instanceColor.needsUpdate = true
+    g.add(stonesMesh)
   }
-  stonesMesh.instanceMatrix.needsUpdate = true
-  if (stonesMesh.instanceColor) stonesMesh.instanceColor.needsUpdate = true
-  omitModelDetail(stonesMesh)
-  g.add(stonesMesh)
 
   for (const part of g.children.slice(firstPart)) part.position.z -= TRACK_BED_DROP
 }

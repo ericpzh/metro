@@ -1085,7 +1085,6 @@ namespace Metro.App {
                     unresolved?.Invoke(module, view.Diagnostic);
                     continue;
                 }
-                StationRigidModelLods.Apply(view.Instance, System.IO.Path.GetFileNameWithoutExtension(view.PrefabPath));
                 target.Add(view);
                 count++;
                 built?.Invoke(module, view);
@@ -1386,7 +1385,6 @@ namespace Metro.App {
             }
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
                 if (r == null) continue;
-                r.forceMeshLod = 0;
                 int count = Mathf.Max(1, r.sharedMaterials.Length);
                 var mats = new Material[count];
                 for (int i = 0; i < count; i++) mats[i] = ghostMaterial;
@@ -2872,7 +2870,6 @@ namespace Metro.App {
             var filters = subtreeRoot.GetComponentsInChildren<MeshFilter>(true);
             if (filters == null || filters.Length < 2) return;
 
-            var lodLibrary = Resources.Load<StationRigidModelLods>(StationRigidModelLods.ResourcesPath + prefab.name);
             var protectedNodes = new HashSet<Transform> { subtreeRoot };
             var allTransforms = subtreeRoot.GetComponentsInChildren<Transform>(true);
             for (int i = 0; i < allTransforms.Length; i++) {
@@ -2904,7 +2901,6 @@ namespace Metro.App {
                     MarkProtectedAncestors(filter.transform, subtreeRoot, protectedNodes);
                     continue;
                 }
-                if (lodLibrary != null) mesh = lodLibrary.Resolve(mesh);
                 var mats = renderer.sharedMaterials;
                 if (!mesh.isReadable || mats == null || mats.Length == 0) {
                     MarkProtectedAncestors(filter.transform, subtreeRoot, protectedNodes);
@@ -4445,9 +4441,6 @@ namespace Metro.App {
                         ? edgeFacts
                         : (string.Equals(mod.Type, "gate", StringComparison.Ordinal) ? gateFacts : Array.Empty<ModuleFacts>());
                     if (OpeningModuleViews.TryBuild(request, mod.Facts, stationFacts, catalogue, context.StagingRoot, state.Palette, out var view)) {
-                        if (!string.IsNullOrEmpty(view.PrefabPath)) {
-                            StationRigidModelLods.Apply(view.Instance, System.IO.Path.GetFileNameWithoutExtension(view.PrefabPath));
-                        }
                         stagedViews.Add((mod, view));
                         StationEditTrace.AddInstantiatedPrefab();
                     } else {
@@ -4642,7 +4635,6 @@ namespace Metro.App {
                         context.ReportUnresolved("opening", module.Type, module.Id, view.Diagnostic);
                         continue;
                     }
-                    StationRigidModelLods.Apply(view.Instance, System.IO.Path.GetFileNameWithoutExtension(view.PrefabPath));
                     state.Set.Add(view);
                     context.World.RegisterModule(Role, module.Id, view.Instance, "", null, module.Z, module.Z + 1);
                 }

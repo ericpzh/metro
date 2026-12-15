@@ -282,10 +282,12 @@ public class ModuleViewResolverTests {
             Assert.AreEqual(4, shortEntry.cells, expectedShort);
             Assert.AreEqual(8, longEntry.cells, expectedLong);
 
-            var shortLod = Resources.Load<StationRigidModelLods>(StationRigidModelLods.ResourcesPath + shortEntry.prefab.name);
-            var longLod = Resources.Load<StationRigidModelLods>(StationRigidModelLods.ResourcesPath + longEntry.prefab.name);
-            Assert.IsNotNull(shortLod, "missing rigid LOD sidecar for " + shortEntry.prefab.name);
-            Assert.IsNotNull(longLod, "missing rigid LOD sidecar for " + longEntry.prefab.name);
+            Assert.IsNotNull(Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(shortEntry.resourceName, ModelDetailTier.High)), "missing High tier prefab for " + shortEntry.resourceName);
+            Assert.IsNotNull(Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(shortEntry.resourceName, ModelDetailTier.Balanced)), "missing Balanced tier prefab for " + shortEntry.resourceName);
+            Assert.IsNotNull(Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(shortEntry.resourceName, ModelDetailTier.Low)), "missing Low tier prefab for " + shortEntry.resourceName);
+            Assert.IsNotNull(Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(longEntry.resourceName, ModelDetailTier.High)), "missing High tier prefab for " + longEntry.resourceName);
+            Assert.IsNotNull(Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(longEntry.resourceName, ModelDetailTier.Balanced)), "missing Balanced tier prefab for " + longEntry.resourceName);
+            Assert.IsNotNull(Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(longEntry.resourceName, ModelDetailTier.Low)), "missing Low tier prefab for " + longEntry.resourceName);
         }
     }
 

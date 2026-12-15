@@ -24,7 +24,8 @@ export function passengerAssets(): Plugin {
       const human = JSON.parse(readFileSync(path, 'utf8'))
       const urls: string[] = []
       const fields: string[] = []
-      for (const key of activity ? ['data', 'matrices', 'indices', 'lowIndices'] : ['positions', 'normals', 'indices', 'lowIndices', 'regions']) {
+      for (const key of activity ? ['data', 'matrices', 'indices', 'balancedIndices', 'lowIndices'] : ['positions', 'normals', 'indices', 'balancedIndices', 'lowIndices', 'regions']) {
+        if (!human[key]) continue
         const value = Buffer.from(human[key], 'base64')
         const names: string[] = []
         for (let offset = 0; offset < value.length; offset += partSize) {

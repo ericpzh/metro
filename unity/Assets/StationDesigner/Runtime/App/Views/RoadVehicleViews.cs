@@ -427,7 +427,6 @@ namespace Metro.App.Views {
             Transform instance;
             if (prefab != null) {
                 var go = UnityEngine.Object.Instantiate(prefab, parent, false);
-                StationRigidModelLods.Apply(go, prefab.name);
                 StationCommonMaterials.UpgradePrefabHierarchy(go, prefab.name);
                 ApplyVehicleMaterials(go);
                 go.name = "vehicle " + variant;

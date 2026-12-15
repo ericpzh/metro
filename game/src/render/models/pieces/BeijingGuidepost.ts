@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { slab, plate, ownedMaterial, canvasTexture, placeLocal, type ModuleContext } from '../PieceBuilder.ts'
+import { plate, ownedMaterial, canvasTexture, placeLocal, type ModuleContext } from '../PieceBuilder.ts'
 import { drawMetroMark } from '../../cityBranding.ts'
-import { beamModelDetail } from '../../modelDetail.ts'
+import { tierBeamGeometry, tierBoxGeometry } from '../tierGeometry.ts'
 import { bindArtwork, bindArtworkTexture } from '../../artwork.ts'
 import { t, tForLanguage } from '../../../sim/i18n.ts'
 import type { Module, StationData } from '../../../sim/types.ts'
@@ -27,10 +27,10 @@ export function buildBeijingGuidepost(ctx:ModuleContext,mod:Guide,labelsFor:Labe
   const g=new THREE.Group();g.userData.guideCityStyle='beijing'
   const blue=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#143a5c',roughness:.55,metalness:.2}))
   const base=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#172b3b',roughness:.8}))
-  const body=slab(g,blue,0,0,1.69,.40,.40,3.38);body.name='beijing-guide-blue-column';beamModelDetail(body,'z')
-  const foot=slab(g,base,0,0,.30,.41,.41,.60);foot.name='beijing-guide-base';beamModelDetail(foot,'z')
-  const crown=slab(g,blue,0,0,3.60,.40,.40,.44);crown.name='beijing-guide-square-crown';beamModelDetail(crown,'z')
-  slab(g,base,0,0,3.37,.41,.41,.022).name='beijing-guide-crown-seam'
+  const body=new THREE.Mesh(tierBeamGeometry(.40,.40,3.38,'z'),blue);body.position.z=1.69;body.name='beijing-guide-blue-column';g.add(body)
+  const foot=new THREE.Mesh(tierBeamGeometry(.41,.41,.60,'z'),base);foot.position.z=.30;foot.name='beijing-guide-base';g.add(foot)
+  const crown=new THREE.Mesh(tierBeamGeometry(.40,.40,.44,'z'),blue);crown.position.z=3.60;crown.name='beijing-guide-square-crown';g.add(crown)
+  const seam=new THREE.Mesh(tierBoxGeometry(.41,.41,.022),base);seam.position.z=3.37;seam.name='beijing-guide-crown-seam';g.add(seam)
   const labels=labelsFor(ctx.data,mod);g.userData.guideLabels=labels
   bindArtwork(g,data=>{g.userData.guideLabels=labelsFor(data,mod)})
   if(typeof document!=='undefined') {

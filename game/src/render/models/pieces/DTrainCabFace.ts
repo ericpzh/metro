@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierSegments } from '../tierGeometry.ts'
 import { dSurface } from './DTrainShell.ts'
 
-export type CabProjection = (a: number, b: number, lift: number, low?: boolean) => THREE.Vector3
+export type CabProjection = (a: number, b: number, lift: number) => THREE.Vector3
 
 const PAINT_CENTRE = -2.35
 const PAINT_LENGTH = 2.205
@@ -50,40 +50,35 @@ function railGeometry(path: THREE.Vector2[], offset: number, width: number) {
 
 export function buildDTrainCabFace(cab: THREE.Group, mats: ModelMaterials, planPoint: CabProjection,
   frontPoint: CabProjection, head: boolean, glazing: THREE.Material): THREE.Vector2[][] {
-  const add = (name: string, material: THREE.Material, geometry: THREE.BufferGeometry, low: THREE.BufferGeometry) => {
+  const add = (name: string, material: THREE.Material, geometry: THREE.BufferGeometry) => {
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = name
-    setModelDetail(mesh, low)
     cab.add(mesh)
   }
   const panel = (name: string, material: THREE.Material, outline: THREE.Vector2[], project: CabProjection, lift: number, lowOutline?: THREE.Vector2[]) => {
     const makeContour = (pts: THREE.Vector2[]) => THREE.ShapeUtils.isClockWise(pts) ? [...pts].reverse() : pts
-    const highContour = makeContour(outline)
-    const lowContour = makeContour(lowOutline ?? outline)
-    const geometry = (contour: THREE.Vector2[], rows: number, mult: number, low: boolean) => {
-      const centre = contour.reduce((sum, p) => sum.add(p), new THREE.Vector2()).divideScalar(contour.length)
-      return dSurface((u, v) => {
-        const edge = v * contour.length, i = Math.min(contour.length - 1, Math.floor(edge))
-        const p = contour[i].clone().lerp(contour[(i + 1) % contour.length], edge - i).lerp(centre, 1 - u)
-        return project(p.x, p.y, lift, low)
-      }, rows, contour.length * mult, true)
-    }
-    add(name, material, geometry(highContour, 7, 4, false), geometry(lowContour, 1, 1, true))
+    const contour = makeContour(isLowDetail() ? (lowOutline ?? outline) : outline)
+    const rows = tierSegments(7, 3, 1)
+    const mult = tierSegments(4, 2, 1)
+    const centre = contour.reduce((sum, p) => sum.add(p), new THREE.Vector2()).divideScalar(contour.length)
+    add(name, material, dSurface((u, v) => {
+      const edge = v * contour.length, i = Math.min(contour.length - 1, Math.floor(edge))
+      const p = contour[i].clone().lerp(contour[(i + 1) % contour.length], edge - i).lerp(centre, 1 - u)
+      return project(p.x, p.y, lift)
+    }, rows, contour.length * mult, true))
   }
   const rail = (name: string, material: THREE.Material, path: THREE.Vector2[], project: CabProjection,
     width: number, lift: number, offset = 0, reverse = true, omitLow = false) => {
+    if (omitLow && !isHighDetail()) return
     const [left, right] = railGeometry(path, offset, width)
-    const geometry = (low: boolean) => dSurface((u, v) => {
+    const mesh = new THREE.Mesh(dSurface((u, v) => {
       const row = u * (path.length - 1), i = Math.min(path.length - 2, Math.floor(row))
       const a = left[i].clone().lerp(left[i + 1], row - i)
       const b = right[i].clone().lerp(right[i + 1], row - i)
       const p = a.lerp(b, v)
-      return project(p.x, p.y, lift, low)
-    }, (path.length - 1) * (low ? 3 : 10), 1, reverse)
-    const mesh = new THREE.Mesh(geometry(false), material)
+      return project(p.x, p.y, lift)
+    }, (path.length - 1) * tierSegments(10, 5, 3), 1, reverse), material)
     mesh.name = name
-    if (omitLow) omitModelDetail(mesh)
-    else setModelDetail(mesh, geometry(true))
     cab.add(mesh)
   }
 
@@ -101,18 +96,17 @@ export function buildDTrainCabFace(cab: THREE.Group, mats: ModelMaterials, planP
       p.y *= side
       return p
     }
-    const sweepPoint: CabProjection = (distance, inset, lift, low) => {
+    const sweepPoint: CabProjection = (distance, inset, lift) => {
       const { x, y } = sweepPlan(distance, inset)
-      return planPoint(x, y, lift, low)
+      return planPoint(x, y, lift)
     }
     const band = (name: string, material: THREE.Material, start: number, end: number, offset: number, inside: number,
       lift: number, endRake = 0) => {
-      const geometry = (low: boolean) => dSurface((u, v) => {
+      add(name, material, dSurface((u, v) => {
         const distance = THREE.MathUtils.lerp(start, end + endRake * v, u)
         const inset = THREE.MathUtils.lerp(outerInset(distance) + offset, inside, v)
-        return sweepPoint(distance, inset, lift, low)
-      }, low ? 16 : 48, 2, side > 0)
-      add(name, material, geometry(false), geometry(true))
+        return sweepPoint(distance, inset, lift)
+      }, tierSegments(48, 24, 16), 2, side > 0))
     }
     // The flash and bezel meet at the same cross-section. Their long edges,
     // the lens and the paint all follow the same shoulder sweep.
@@ -136,11 +130,11 @@ export function buildDTrainCabFace(cab: THREE.Group, mats: ModelMaterials, planP
       return sweepPlan(THREE.MathUtils.lerp(start, end, u), inset)
     }
     const quarterPanel = (name: string, material: THREE.Material, margin: number, lift: number) => {
-      const geometry = (low: boolean) => dSurface((u, v) => {
+      const extraLift = isLowDetail() ? .008 : 0
+      add(name, material, dSurface((u, v) => {
         const { x, y } = windowPlan(u, v, margin)
-        return planPoint(x, y, lift + (low ? .008 : 0), low)
-      }, low ? 6 : 36, 2, side > 0)
-      add(name, material, geometry(false), geometry(true))
+        return planPoint(x, y, lift + extraLift)
+      }, tierSegments(36, 16, 6), 2, side > 0))
     }
     quarterPanel('d-cab-quarter-window-seal', mats.rubber, 0, .027)
     quarterPanel('d-cab-quarter-window-glass', glazing, .015, .032)
@@ -157,15 +151,15 @@ export function buildDTrainCabFace(cab: THREE.Group, mats: ModelMaterials, planP
           [side * (y + .021), 2.907], [side * (y + .001), 2.907]]), frontPoint, .027)
     }
   }
+  const bezelPoints = points([[-.197, 2.853], [.197, 2.853], [.238, 2.926], [-.238, 2.926]])
   panel('d-cab-upper-projector-bezel', mats.rubber,
-    roundedCornerProfile(points([[-.197, 2.853], [.197, 2.853], [.238, 2.926], [-.238, 2.926]]), .018), frontPoint, .023,
-    points([[-.197, 2.853], [.197, 2.853], [.238, 2.926], [-.238, 2.926]]))
+    isHighDetail() ? roundedCornerProfile(bezelPoints, .018) : bezelPoints, frontPoint, .023, bezelPoints)
   for (const y of [-.1275, -.0425, .0425, .1275]) {
     const ellipse = (steps: number) => Array.from({ length: steps }, (_, i) => {
       const angle = i / steps * 2 * Math.PI
       return new THREE.Vector2(y + .029 * Math.cos(angle), 2.890 + .025 * Math.sin(angle))
     })
-    panel('d-cab-upper-projector', head ? mats.headlight : mats.darkSteel, ellipse(20), frontPoint, .031, ellipse(8))
+    panel('d-cab-upper-projector', head ? mats.headlight : mats.darkSteel, ellipse(tierSegments(20, 10, 8)), frontPoint, .031)
   }
 
   const hatch = new THREE.Shape()

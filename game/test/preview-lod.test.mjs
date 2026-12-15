@@ -8,17 +8,13 @@ import { emptyStation } from '../src/data/reference-station.ts'
 import { buildModule, createModelMaterials, disposeModelMaterials, disposeObject } from '../src/render/models.ts'
 import { EquipmentPreview } from '../src/render/equipmentPreview.ts'
 import { EquipmentBatches } from '../src/render/equipmentBatches.ts'
-import { SourceGeometryDetail } from '../src/render/sourceGeometryDetail.ts'
 import { batchStaticModule } from '../src/render/batchStaticModule.ts'
-import { detailHeight } from '../src/render/detailPolicy.ts'
-import { geometryDetailReady } from '../src/render/geometryDetail.ts'
+import { MODEL_DETAILS } from '../src/render/detailPolicy.ts'
 import { SceneContextData, moduleLevels } from '../src/render/scene/systems/SceneSystem.ts'
 import { GhostSystem } from '../src/render/scene/systems/GhostSystem.ts'
 import { EquipmentTool } from '../src/app/tools/EquipmentTool.ts'
 import { wallSide, moduleEnvelope } from '../src/sim/placement.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
-
-await geometryDetailReady
 
 function drawing(run) {
   const previous = globalThis.document
@@ -47,53 +43,43 @@ function triangles(...roots) {
   return total
 }
 
-test('all single-model palette previews use placed equipment Low/High, distance, storey and Hide UI rules', () => drawing(({ context, mats }) => {
+test('all single-model palette previews build directly at the active tier with zero lowDetailGeometry and match placed triangle counts', () => drawing(({ context, mats }) => {
   const camera = new THREE.OrthographicCamera(-.0001, .0001, .0001, -.0001, .01, 10000)
   camera.position.set(0, -10, 10); camera.lookAt(0, 0, 1); camera.updateMatrixWorld()
   const tintContext = new SceneContextData(new THREE.Scene(), {}, mats, null), tinter = new GhostSystem(tintContext)
   tinter.clocks = { previewRigs: [] }; tinter.plates = { ownsTexture: () => false }
   try {
-  for (const option of SINGLE_MODEL_OPTIONS) {
-    const mod = createModule(option.id, 0, 0, 0, option.id)
-    const placed = buildModule(mod, context), ghost = buildModule(mod, context)
-    for (const root of [placed, ghost]) {
-      root.userData.moduleType = mod.type; root.userData.levelZs = moduleLevels(mod)
-    }
-    batchStaticModule(placed, mod.type)
-    batchStaticModule(ghost, mod.type)
-    const tinted = []
-    tinter.tintModuleGhost(ghost, mod, new THREE.Color(0x168cff), .72, tinted, [], () => true)
-    const source = new THREE.Group(), target = new THREE.Group(), batches = new EquipmentBatches(), detail = new SourceGeometryDetail()
-    source.add(placed); target.add(ghost)
-    const preview = new EquipmentPreview(target)
-    source.updateMatrixWorld(true); target.updateMatrixWorld(true)
-    batches.sync(source, 'placed'); preview.sync()
-    try {
-      for (const policy of [
-        { activeZ: 0, hideUI: false, graphicsQuality: 'high' },
-        { activeZ: 0, hideUI: false, graphicsQuality: 'low' },
-        { activeZ: 0, hideUI: true, graphicsQuality: 'low' },
-        { activeZ: 20, hideUI: false, graphicsQuality: 'high' },
-        { activeZ: 20, hideUI: true, graphicsQuality: 'high' },
-        { activeZ: 0, hideUI: false, graphicsQuality: 'high', far: true },
-        ...[.001, .01, .1, 1, 10].map(span => ({ activeZ: 0, hideUI: false, graphicsQuality: 'high', span })),
-      ]) {
-        const span = policy.far ? 1e6 : policy.span ?? .0001
-        camera.left = camera.bottom = -span
-        camera.right = camera.top = span
-        camera.updateProjectionMatrix()
-        detail.restore(); Object.assign(batches, policy)
-        batches.root.updateMatrixWorld(true); batches.updateDetail(camera, 800)
-        detail.apply(placed, detailHeight(placed.userData.levelZs, policy.activeZ, policy.hideUI, policy.graphicsQuality, 1) === 0)
-        preview.update(policy, camera, 800)
-        assert.equal(triangles(target, preview.batches.root), triangles(source, batches.root), `${option.id}: ${JSON.stringify(policy)}`)
+    for (const option of SINGLE_MODEL_OPTIONS) {
+      const mod = createModule(option.id, 0, 0, 0, option.id)
+      for (const detail of MODEL_DETAILS) {
+        const tierCtx = { ...context, detail }
+        const placed = buildModule(mod, tierCtx), ghost = buildModule(mod, tierCtx)
+        for (const root of [placed, ghost]) {
+          root.userData.moduleType = mod.type; root.userData.levelZs = moduleLevels(mod)
+          root.traverse(o => { if (o.isMesh) assert.equal(o.userData.lowDetailGeometry, undefined, `${option.id}/${detail} omits legacy lowDetailGeometry`) })
+        }
+        batchStaticModule(placed, mod.type)
+        batchStaticModule(ghost, mod.type)
+        const tinted = []
+        tinter.tintModuleGhost(ghost, mod, new THREE.Color(0x168cff), .72, tinted, [], () => true)
+        const source = new THREE.Group(), target = new THREE.Group(), batches = new EquipmentBatches()
+        source.add(placed); target.add(ghost)
+        const preview = new EquipmentPreview(target)
+        source.updateMatrixWorld(true); target.updateMatrixWorld(true)
+        batches.graphicsQuality = detail
+        batches.sync(source, `placed-${detail}`); preview.sync()
+        try {
+          const policy = { activeZ: 0, hideUI: false, graphicsQuality: detail }
+          batches.root.updateMatrixWorld(true); batches.updateDetail(camera, 800)
+          preview.update(policy, camera, 800)
+          assert.equal(triangles(target, preview.batches.root), triangles(source, batches.root), `${option.id}: ${detail}`)
+        } finally { preview.clear(); batches.clear(); disposeObject(source); disposeObject(target); for (const material of tinted) material.dispose() }
       }
-    } finally { preview.clear(); detail.restore(); batches.clear(); disposeObject(source); disposeObject(target); for (const material of tinted) material.dispose() }
-  }
+    }
   } finally { tinter.dispose() }
 }))
 
-test('carried roofs retain authored Low geometry, distance detail and exact High restoration', () => drawing(({ mats }) => {
+test('carried roofs build directly at the active graphicsQuality tier without runtime LOD swapping', () => drawing(({ mats }) => {
   const ctx = new SceneContextData(new THREE.Scene(), { finish: () => mats.white, owns: () => false }, mats, null)
   ctx.stationData = emptyStation(); ctx.activeZ = 0
   const ghost = new GhostSystem(ctx)
@@ -103,48 +89,53 @@ test('carried roofs retain authored Low geometry, distance detail and exact High
   try {
     const mod = createModule('roof-truss', 0, 0, 0, 'roof')
     ctx.activeZ = moduleLevels(mod)[0]
-    ghost.setModulePreview([mod, { ...mod, id: 'second', x: 12 }])
-    const mesh = ghost.previewGroup.children[0].children[0], high = mesh.geometry
+    const counts = {}
+    for (const tier of MODEL_DETAILS) {
+      ctx.graphicsQuality = tier
+      ghost.clearModulePreview()
+      ghost.setModulePreview([mod, { ...mod, id: 'second', x: 12 }])
+      ghost.previewGroup.traverse(o => { if (o.isMesh) assert.equal(o.userData.lowDetailGeometry, undefined) })
+      ghost.updateDetail(camera, 800)
+      counts[tier] = triangles(ghost.previewGroup, ghost.moduleDetail.batches.root)
+    }
+    assert.ok(counts.low > 0 && counts.low < counts.high, `roof preview steps down in Low (${counts.low} < ${counts.high})`)
+    assert.ok(counts.low <= counts.balanced && counts.balanced <= counts.high, `tier order ${counts.low} <= ${counts.balanced} <= ${counts.high}`)
+    // Distant camera or Hide UI never mutates the active single-tier preview geometry.
+    camera.zoom = .00001; camera.updateProjectionMatrix()
+    ctx.hideUI = true
     ghost.updateDetail(camera, 800)
-    assert.equal(mesh.geometry, high, 'near High quality keeps the full geometry')
-    ctx.graphicsQuality = 'low'; ghost.updateDetail(camera, 800)
-    assert.notEqual(mesh.geometry, high)
-    assert.ok((mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) < (high.index?.count ?? high.attributes.position.count))
-    ctx.hideUI = true; ghost.updateDetail(camera, 800)
-    assert.notEqual(mesh.geometry, high, 'Hide UI does not undo Low quality')
-    ctx.graphicsQuality = 'high'; ghost.updateDetail(camera, 800)
-    assert.equal(mesh.geometry, high)
-    ctx.hideUI = false; camera.zoom = .00001; camera.updateProjectionMatrix(); ghost.updateDetail(camera, 800)
-    assert.notEqual(mesh.geometry, high, 'a distant preview follows the same equipment distance threshold')
-    ctx.detailEnabled = false; ghost.updateDetail(camera, 800)
-    assert.equal(mesh.geometry, high)
+    assert.equal(triangles(ghost.previewGroup, ghost.moduleDetail.batches.root), counts.low)
   } finally { ghost.dispose() }
 }))
 
-test('long roof runs share placed spatial and storey LOD decisions', () => drawing(({ context, mats }) => {
+test('long roof runs match placed geometry across all three graphicsQuality tiers', () => drawing(({ context, mats }) => {
   const ctx = new SceneContextData(new THREE.Scene(), { finish: () => mats.white, owns: () => false }, mats, null)
   ctx.stationData = emptyStation()
-  const ghost = new GhostSystem(ctx), source = new THREE.Group(), batches = new EquipmentBatches(), detail = new SourceGeometryDetail()
+  const ghost = new GhostSystem(ctx)
   ghost.clocks = { previewRigs: [] }; ghost.plates = { ownsTexture: () => false }
   const mods = [0, 17, 33].flatMap(x => [0, 5].map(z => createModule('roof', x, 0, z, `${x}/${z}`)))
-  for (const mod of mods) {
-    const root = buildModule(mod, context)
-    batchStaticModule(root, mod.type); root.userData.moduleType = mod.type; root.userData.levelZs = moduleLevels(mod)
-    source.add(root)
-  }
-  source.updateMatrixWorld(true); batches.sync(source, 'placed'); ghost.setModulePreview(mods)
   const camera = new THREE.PerspectiveCamera(50, 1, .01, 10000)
+  camera.position.set(-10, -10, 10); camera.lookAt(0, 0, 1); camera.updateMatrixWorld()
   try {
-    for (const distance of [2, 10, 50, 200, 1000]) for (const activeZ of [0, 5]) for (const graphicsQuality of ['high', 'low']) {
-      camera.position.set(-distance, -distance, 10); camera.lookAt(0, 0, 1); camera.updateMatrixWorld()
-      const policy = { activeZ, hideUI: false, graphicsQuality }
-      Object.assign(ctx, policy); Object.assign(batches, policy)
-      detail.restore(); batches.root.updateMatrixWorld(true); batches.updateDetail(camera, 800)
-      for (const root of source.children) detail.apply(root, detailHeight(root.userData.levelZs, activeZ, false, graphicsQuality, 1) === 0)
-      ghost.updateDetail(camera, 800)
-      assert.equal(triangles(ghost.previewGroup, ghost.moduleDetail.batches.root), triangles(source, batches.root), JSON.stringify({ distance, ...policy }))
+    for (const graphicsQuality of MODEL_DETAILS) {
+      const source = new THREE.Group(), batches = new EquipmentBatches()
+      ctx.graphicsQuality = graphicsQuality
+      batches.graphicsQuality = graphicsQuality
+      for (const mod of mods) {
+        const root = buildModule(mod, { ...context, detail: graphicsQuality })
+        batchStaticModule(root, mod.type); root.userData.moduleType = mod.type; root.userData.levelZs = moduleLevels(mod)
+        source.add(root)
+      }
+      source.updateMatrixWorld(true); batches.sync(source, `placed-${graphicsQuality}`)
+      ghost.clearModulePreview()
+      ghost.setModulePreview(mods)
+      try {
+        batches.root.updateMatrixWorld(true); batches.updateDetail(camera, 800)
+        ghost.updateDetail(camera, 800)
+        assert.equal(triangles(ghost.previewGroup, ghost.moduleDetail.batches.root), triangles(source, batches.root), graphicsQuality)
+      } finally { batches.clear(); disposeObject(source) }
     }
-  } finally { ghost.dispose(); detail.restore(); batches.clear(); disposeObject(source) }
+  } finally { ghost.dispose() }
 }))
 
 test('multi-material hover previews preserve every material slot and isolate X-ray depthTest to tunnels only', () => drawing(({ mats }) => {

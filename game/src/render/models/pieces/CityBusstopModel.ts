@@ -8,7 +8,7 @@ import { panelPosters } from '../../../sim/billboards.ts'
 import type { Module } from '../../../sim/types.ts'
 import { bindArtworkTexture } from '../../artwork.ts'
 import { drawModelText } from '../../modelLabels.ts'
-import { omitModelDetail, setModelDetail, surfaceModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { currentModelDetail, isHighDetail, isLowDetail, tierCylinderGeometry, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 import { canvasTexture, ownedMaterial, placeLocal, plate, plateOf, slab, type ModuleContext } from '../PieceBuilder.ts'
 
 const CABINET_Y = 1.1
@@ -165,7 +165,6 @@ function mountHeaderSignPlate(
   z: number,
   bg: string,
   ink: string,
-  keep: Set<THREE.Mesh>,
   border?: string,
 ): void {
   if (typeof document === 'undefined') return
@@ -178,8 +177,7 @@ function mountHeaderSignPlate(
   )
   mat.name = `busstop_${city}_headerSign`
   bindArtworkTexture(g, mat.map!, (c, data) => c.drawImage(cityHeaderSignFace(data.name || t('metro_station'), w, h, bg, ink, border), 0, 0))
-  const signPlate = plate(g, mat, w, h, x, yFront, z, 0)
-  keep.add(signPlate)
+  plate(g, mat, w, h, x, yFront, z, 0)
 }
 
 /** Paint a city-specific aspect-matched (306×768 for 0.76×1.91 m) bus route board (`线路信息板`). */
@@ -369,6 +367,8 @@ class FabricationDetails {
   private readonly glow: THREE.BufferGeometry[] = []
 
   box(bucket: 'hardware' | 'bolts' | 'seams' | 'glow', x: number, y: number, z: number, w: number, d: number, h: number, rotX = 0): void {
+    if (isLowDetail()) return
+    if (bucket === 'bolts' && !isHighDetail()) return
     const geo = new THREE.BoxGeometry(w, d, h)
     if (rotX) geo.rotateX(rotX)
     geo.translate(x, y, z)
@@ -376,7 +376,10 @@ class FabricationDetails {
   }
 
   cyl(bucket: 'hardware' | 'bolts' | 'seams', x: number, y: number, z: number, radius: number, height: number, axis: 'x' | 'y' | 'z', segs = 6): void {
-    const geo = new THREE.CylinderGeometry(radius, radius, height, segs)
+    if (isLowDetail()) return
+    if (bucket === 'bolts' && !isHighDetail()) return
+    const radial = isHighDetail() ? segs : Math.max(6, Math.round(segs * 0.6))
+    const geo = new THREE.CylinderGeometry(radius, radius, height, radial)
     if (axis === 'z') geo.rotateX(Math.PI / 2)
     else if (axis === 'x') geo.rotateZ(Math.PI / 2)
     geo.translate(x, y, z)
@@ -384,6 +387,7 @@ class FabricationDetails {
   }
 
   hexBolt(x: number, y: number, z: number, axis: 'x' | 'y' | 'z', radius = 0.011, height = 0.015): void {
+    if (!isHighDetail()) return
     const wH = Math.min(0.004, height * 0.3)
     this.cyl('bolts', x, y, z, radius * 1.4, wH, axis, 8)
     const offset = (height - wH) * 0.5
@@ -443,6 +447,7 @@ class FabricationDetails {
     height: number,
     postHalfW: number,
   ): void {
+    if (isLowDetail()) return
     const sorted = [...posts].sort((a, b) => a - b)
     // Build individual beam segments stopping with a 4 mm weld/splice clearance at every column.
     const cuts = [xMin, ...sorted, xMax]
@@ -586,6 +591,7 @@ class FabricationDetails {
   }
 
   emit(g: THREE.Group, m: ShelterMats, city: CityStyle): void {
+    if (isLowDetail()) return
     const addMerged = (list: THREE.BufferGeometry[], mat: THREE.Material, suffix: string) => {
       if (list.length === 0) return
       const merged = mergeGeometries(list, false)
@@ -593,7 +599,6 @@ class FabricationDetails {
       if (!merged) return
       const mesh = new THREE.Mesh(merged, mat)
       mesh.name = `busstop_${city}_${suffix}`
-      omitModelDetail(mesh)
       g.add(mesh)
     }
     addMerged(this.hardware, m.hardware, 'hardware')
@@ -601,6 +606,57 @@ class FabricationDetails {
     addMerged(this.seams, m.seam, 'seams')
     addMerged(this.glow, m.glow, 'led')
   }
+}
+
+function lowTubeGeometry(sx: number, sy: number, sz: number): THREE.BufferGeometry {
+  const axis = sx >= sy && sx >= sz ? 'x' : sy >= sz ? 'y' : 'z'
+  const low = new THREE.CylinderGeometry(1, 1, 1, 3, 1, true)
+  if (axis === 'x') low.rotateZ(Math.PI / 2)
+  if (axis === 'z') low.rotateX(Math.PI / 2)
+  low.computeBoundingBox()
+  const bounds = low.boundingBox!
+  const extent = bounds.getSize(new THREE.Vector3())
+  const centre = bounds.getCenter(new THREE.Vector3())
+  low.translate(-centre.x, -centre.y, -centre.z)
+  low.scale(sx / extent.x, sy / extent.y, sz / extent.z)
+  return low
+}
+
+function addLowTube(
+  g: THREE.Group,
+  mat: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  sx: number,
+  sy: number,
+  sz: number,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(lowTubeGeometry(sx, sy, sz), mat)
+  mesh.position.set(x, y, z)
+  g.add(mesh)
+  return mesh
+}
+
+function addRoofSlab(
+  g: THREE.Group,
+  mat: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  proxyW = sx,
+  proxyD = 1.88,
+  rotX = 0,
+): THREE.Mesh {
+  const geo = isLowDetail() ? new THREE.PlaneGeometry(proxyW, proxyD) : new THREE.BoxGeometry(sx, sy, sz)
+  const mesh = new THREE.Mesh(geo, mat)
+  mesh.position.set(x, y, z)
+  if (rotX) mesh.rotation.x = rotX
+  g.add(mesh)
+  return mesh
 }
 
 function addCylinderPost(
@@ -613,7 +669,7 @@ function addCylinderPost(
   radius: number,
   segments = 12,
 ): THREE.Mesh {
-  const geo = new THREE.CylinderGeometry(radius, radius, height, segments)
+  const geo = tierCylinderGeometry(radius, radius, height, segments, Math.max(6, Math.round(segments * 0.67)), 3, true)
   geo.rotateX(Math.PI / 2)
   const mesh = new THREE.Mesh(geo, mat)
   mesh.position.set(x, y, zBottom + height / 2)
@@ -634,14 +690,21 @@ function addArchCanopy(
   zCrown: number,
   yMin: number,
   yMax: number,
-  keep: Set<THREE.Mesh>,
   withCorrugatedRibs: boolean,
 ): void {
-  const segs = 5
   const spanY = yMax - yMin
   const rise = zCrown - zEave
   const archZ = (u: number) => zEave + rise * Math.sin(Math.PI * u)
 
+  if (isLowDetail()) {
+    const zm = (archZ(0.4) + archZ(0.6)) / 2
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, spanY), outerMat)
+    mesh.position.set(cx, (yMin + yMax) / 2, zm)
+    g.add(mesh)
+    return
+  }
+
+  const segs = tierSegments(5, 3, 1)
   for (let i = 0; i < segs; i++) {
     const u0 = i / segs
     const u1 = (i + 1) / segs
@@ -657,10 +720,6 @@ function addArchCanopy(
     const zm = (z0 + z1) / 2
     const shell = slab(g, outerMat, cx, ym, zm, width, len, 0.042)
     shell.rotation.x = tilt
-    if (i === 2) {
-      setModelDetail(shell, new THREE.PlaneGeometry(width, spanY))
-      keep.add(shell)
-    }
     if (innerMat) {
       const liner = slab(g, innerMat, cx, ym, zm - 0.036, width - 0.14, len - 0.016, 0.016)
       liner.rotation.x = tilt
@@ -720,15 +779,14 @@ function addSlattedBench(
   w: number,
   depth: number,
   slats: number,
-  keep: Set<THREE.Mesh>,
   withArmrests = false,
 ): void {
   const y = 0.35
   const seatZ = 0.48
-  const baseSeat = slab(g, seatMat, x, y, seatZ, w, depth, 0.052)
-  keep.add(baseSeat)
-  surfaceModelDetail(baseSeat, 'z', 1)
-  if (slats > 1 && accentMat) {
+  const baseSeat = new THREE.Mesh(tierPanelGeometry(w, depth, 0.052, 'z', currentModelDetail(), 1), seatMat)
+  baseSeat.position.set(x, y, seatZ)
+  g.add(baseSeat)
+  if (isHighDetail() && slats > 1 && accentMat) {
     // Raised slat-separation ribs cleanly proud of seat top (z = 0.506..0.520) — zero coplanar face.
     const railStep = (depth - 0.08) / Math.max(1, slats - 1)
     for (let i = 0; i < slats; i++) {
@@ -739,12 +797,11 @@ function addSlattedBench(
   const legOffsets = [-w * 0.32, w * 0.32]
   for (const dx of legOffsets) {
     // Bench legs start cleanly above bolted floor flange (z = 0.016..0.448) and stay visible in Low detail.
-    const leg = slab(g, legMat, x + dx, y, 0.232, 0.088, depth * 0.76, 0.432)
-    keep.add(leg)
-    tubeModelDetail(leg)
+    if (isLowDetail()) addLowTube(g, legMat, x + dx, y, 0.232, 0.088, depth * 0.76, 0.432)
+    else slab(g, legMat, x + dx, y, 0.232, 0.088, depth * 0.76, 0.432)
   }
   details.benchHardware(x, w, depth, legOffsets)
-  if (withArmrests) {
+  if (!isLowDetail() && withArmrests) {
     for (const dx of [-w / 2 + 0.04, 0, w / 2 - 0.04]) {
       slab(g, legMat, x + dx, y, seatZ + 0.11, 0.038, depth * 0.78, 0.155)
     }
@@ -776,12 +833,7 @@ export function buildCityBusstop(
   const posts = isLong ? [0, 1.15, 4.4, mod.w - 1] : [0, 1.15, mod.w - 1]
   // Keep every cabinet/lightbox cleanly clear of posts with room for bolted clamping brackets.
   const panels: Array<[number, number]> = isLong ? [[2.75, 2.8], [5.7, 2.25]] : [[2.08, 1.58]]
-  const keep = new Set<THREE.Mesh>()
-
-  const registerRoofProxy = (mesh: THREE.Mesh, proxyW = width, proxyD = 1.88) => {
-    setModelDetail(mesh, new THREE.PlaneGeometry(proxyW, proxyD))
-    keep.add(mesh)
-  }
+  const low = isLowDetail()
 
   let postHalfW = 0.065
 
@@ -790,10 +842,14 @@ export function buildCityBusstop(
     case 'guangzhou-flat': {
       postHalfW = 0.07
       for (const x of posts) {
+        const outer = x === posts[0] || x === posts[posts.length - 1]
+        if (low) {
+          if (outer) addLowTube(g, m.frame, x, 1.12, 1.464, 0.14, 0.14, 2.752)
+          continue
+        }
         slab(g, m.plinth, x, 1.12, 0.035, 0.25, 0.25, 0.07)
         details.baseplate(x, 1.12, 0.07, 0.22, 0.22)
-        const post = slab(g, m.frame, x, 1.12, 1.464, 0.14, 0.14, 2.752)
-        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        slab(g, m.frame, x, 1.12, 1.464, 0.14, 0.14, 2.752)
         details.columnHeadJoint(x, 1.12, 2.840, 0.14, 0.14)
         const brace = slab(g, m.frame, x, 0.72, 2.58, 0.075, 0.78, 0.075)
         brace.rotation.x = -0.34
@@ -801,40 +857,46 @@ export function buildCityBusstop(
       details.segmentedTransomBeam(g, m.frame, posts, roofX0 + 0.04, roofX1 - 0.04, 1.12, 2.41, 0.125, 0.130, postHalfW)
       // Classic Guangzhou flat deep-green roof (exact 3.88/7.88 x 1.88 x 3.00 m envelope)
       // with recessed warm-orange front fascia channel and warm-cream underside soffit.
-      const roof = slab(g, m.roof, cx, 0.514, 2.940, width, 1.852, 0.120)
-      registerRoofProxy(roof, width, 1.88)
-      // Top & bottom green eave drip lips reach y = -0.440; recessed orange band sits strictly
-      // between them with 2 mm shadow grooves (zero coplanar faces or volume interpenetration).
-      slab(g, m.roof, cx, -0.426, 2.988, width, 0.028, 0.024)
-      slab(g, m.roof, cx, -0.426, 2.892, width, 0.028, 0.024)
-      slab(g, m.accent, cx, -0.4235, 2.940, width - 0.008, 0.023, 0.068)
-      slab(g, m.soffit, cx, cy, 2.860, width - 0.14, 1.72, 0.036)
-      // Modular cladding panel expansion seams stay cleanly within y >= -0.440 + recessed linear soffit LEDs.
-      details.roofCladdingAndLights(cx, width, -0.435, 2.940, 0.072, 2.842, -0.36, 1.36, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
+      addRoofSlab(g, m.roof, cx, 0.514, 2.940, width, 1.852, 0.120, width, 1.88)
+      if (!low) {
+        // Top & bottom green eave drip lips reach y = -0.440; recessed orange band sits strictly
+        // between them with 2 mm shadow grooves (zero coplanar faces or volume interpenetration).
+        slab(g, m.roof, cx, -0.426, 2.988, width, 0.028, 0.024)
+        slab(g, m.roof, cx, -0.426, 2.892, width, 0.028, 0.024)
+        slab(g, m.accent, cx, -0.4235, 2.940, width - 0.008, 0.023, 0.068)
+        slab(g, m.soffit, cx, cy, 2.860, width - 0.14, 1.72, 0.036)
+        // Modular cladding panel expansion seams stay cleanly within y >= -0.440 + recessed linear soffit LEDs.
+        details.roofCladdingAndLights(cx, width, -0.435, 2.940, 0.072, 2.842, -0.36, 1.36, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
+      }
       break
     }
 
     case 'shenzhen-vault': {
       postHalfW = 0.065
       for (const x of posts) {
+        const outer = x === posts[0] || x === posts[posts.length - 1]
+        if (low) {
+          if (outer) addLowTube(g, m.frame, x, 1.12, 1.319, 0.13, 0.13, 2.462)
+          continue
+        }
         slab(g, m.plinth, x, 1.12, 0.035, 0.24, 0.24, 0.07)
         details.baseplate(x, 1.12, 0.07, 0.21, 0.21)
-        const post = slab(g, m.frame, x, 1.12, 1.319, 0.13, 0.13, 2.462)
-        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        slab(g, m.frame, x, 1.12, 1.319, 0.13, 0.13, 2.462)
         details.columnHeadJoint(x, 1.12, 2.55, 0.13, 0.13)
         const brace = slab(g, m.frame, x, 0.72, 2.42, 0.062, 0.74, 0.062)
         brace.rotation.x = -0.22
       }
       details.segmentedTransomBeam(g, m.frame, posts, roofX0 + 0.04, roofX1 - 0.04, 1.12, 2.41, 0.115, 0.120, postHalfW)
-      addArchCanopy(g, m.roof, m.soffit, m.frame, details, cx, width, posts, 2.59, 2.75, -0.40, 1.40, keep, true)
+      addArchCanopy(g, m.roof, m.soffit, m.frame, details, cx, width, posts, 2.59, 2.75, -0.40, 1.40, true)
       const signW = Math.min(width * 0.50, 2.4)
-      const signBox = slab(g, m.accent, cx, -0.30, 2.865, signW, 0.088, 0.21)
-      keep.add(signBox)
+      slab(g, m.accent, cx, -0.30, 2.865, signW, 0.088, 0.21)
       const szHeader = cityHeaderSignAppearance('shenzhen')!
-      mountHeaderSignPlate(g, ctx, city, signW - 0.08, 0.17, cx, -0.348, 2.865, szHeader.bg, szHeader.ink, keep, szHeader.border)
-      for (const sx of [cx - signW * 0.36, cx + signW * 0.36]) {
-        slab(g, m.frame, sx, -0.30, 2.675, 0.052, 0.052, 0.17)
-        details.box('hardware', sx, -0.30, 2.60, 0.082, 0.082, 0.016)
+      mountHeaderSignPlate(g, ctx, city, signW - 0.08, 0.17, cx, -0.348, 2.865, szHeader.bg, szHeader.ink, szHeader.border)
+      if (!low) {
+        for (const sx of [cx - signW * 0.36, cx + signW * 0.36]) {
+          slab(g, m.frame, sx, -0.30, 2.675, 0.052, 0.052, 0.17)
+          details.box('hardware', sx, -0.30, 2.60, 0.082, 0.082, 0.016)
+        }
       }
       break
     }
@@ -842,48 +904,52 @@ export function buildCityBusstop(
     case 'shanghai-pitched': {
       postHalfW = 0.068
       for (const x of posts) {
+        const outer = x === posts[0] || x === posts[posts.length - 1]
+        if (low) {
+          if (outer) addLowTube(g, m.frame, x, 1.12, 0.078 + 2.47 / 2, 0.136, 0.136, 2.47)
+          continue
+        }
         addCylinderPost(g, m.plinth, x, 1.12, 0.0, 0.06, 0.125, 12)
         details.baseplate(x, 1.12, 0.06, 0.22, 0.22, true)
-        const post = addCylinderPost(g, m.frame, x, 1.12, 0.078, 2.47, 0.068, 12)
-        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        addCylinderPost(g, m.frame, x, 1.12, 0.078, 2.47, 0.068, 12)
         details.columnHeadJoint(x, 1.12, 2.548, 0.136, 0.136)
         const arm = slab(g, m.secondary, x, 0.60, 2.615, 0.062, 1.08, 0.068)
         arm.rotation.x = -0.155
       }
       details.segmentedTransomBeam(g, m.secondary, posts, roofX0 + 0.04, roofX1 - 0.04, 1.12, 2.41, 0.10, 0.115, postHalfW)
-      const roof = slab(g, m.roof, cx, cy, 2.72, width, 1.80, 0.072)
-      roof.rotation.x = -0.155
-      registerRoofProxy(roof, width, 1.80)
-      const soffit = slab(g, m.soffit, cx, cy, 2.665, width - 0.16, 1.60, 0.022)
-      soffit.rotation.x = -0.155
-      if (m.glass) {
-        const skylight = slab(g, m.glass, cx, 0.12, 2.792, width - 0.30, 0.44, 0.018)
-        skylight.rotation.x = -0.155
-        const mulCount = Math.max(2, Math.round(width / 1.25))
-        for (let i = 1; i < mulCount; i++) {
-          details.box('hardware', roofX0 + (i * width) / mulCount, 0.12, 2.795, 0.024, 0.45, 0.024, -0.155)
+      addRoofSlab(g, m.roof, cx, cy, 2.72, width, 1.80, 0.072, width, 1.80, -0.155)
+      if (!low) {
+        const soffit = slab(g, m.soffit, cx, cy, 2.665, width - 0.16, 1.60, 0.022)
+        soffit.rotation.x = -0.155
+        if (m.glass) {
+          const skylight = slab(g, m.glass, cx, 0.12, 2.792, width - 0.30, 0.44, 0.018)
+          skylight.rotation.x = -0.155
+          const mulCount = Math.max(2, Math.round(width / 1.25))
+          for (let i = 1; i < mulCount; i++) {
+            details.box('hardware', roofX0 + (i * width) / mulCount, 0.12, 2.795, 0.024, 0.45, 0.024, -0.155)
+          }
         }
-      }
-      // Front fascia lip & proud Shanghai red pinstripe (strictly separated in Y).
-      slab(g, m.roof, cx, -0.395, 2.89, width, 0.056, 0.105)
-      slab(g, m.accent, cx, -0.431, 2.86, width - 0.04, 0.012, 0.030)
-      const seamN = Math.max(2, Math.round(width / 1.15))
-      for (let i = 1; i < seamN; i++) {
-        details.box('seams', roofX0 + (i * width) / seamN, -0.425, 2.905, 0.008, 0.004, 0.055)
-      }
-      // Hanging rectangular charcoal transom bar with bolted drop rods & proud red stripe.
-      const barW = Math.min(width * 0.56, 2.6)
-      slab(g, m.roof, cx, -0.18, 2.57, barW, 0.062, 0.14)
-      slab(g, m.accent, cx, -0.218, 2.518, barW - 0.06, 0.010, 0.026)
-      for (const rx of [cx - barW * 0.36, cx + barW * 0.36]) {
-        slab(g, m.frame, rx, -0.18, 2.715, 0.024, 0.024, 0.15)
-        details.box('hardware', rx, -0.18, 2.646, 0.046, 0.046, 0.012)
-      }
-      // Linear soffit LED above seating bays.
-      for (const [bx, bw] of panels) {
-        const lw = Math.min(bw * 0.68, 1.8)
-        details.box('hardware', bx, 0.28, 2.665, lw + 0.04, 0.075, 0.012, -0.155)
-        details.box('glow', bx, 0.28, 2.658, lw, 0.048, 0.004, -0.155)
+        // Front fascia lip & proud Shanghai red pinstripe (strictly separated in Y).
+        slab(g, m.roof, cx, -0.395, 2.89, width, 0.056, 0.105)
+        slab(g, m.accent, cx, -0.431, 2.86, width - 0.04, 0.012, 0.030)
+        const seamN = Math.max(2, Math.round(width / 1.15))
+        for (let i = 1; i < seamN; i++) {
+          details.box('seams', roofX0 + (i * width) / seamN, -0.425, 2.905, 0.008, 0.004, 0.055)
+        }
+        // Hanging rectangular charcoal transom bar with bolted drop rods & proud red stripe.
+        const barW = Math.min(width * 0.56, 2.6)
+        slab(g, m.roof, cx, -0.18, 2.57, barW, 0.062, 0.14)
+        slab(g, m.accent, cx, -0.218, 2.518, barW - 0.06, 0.010, 0.026)
+        for (const rx of [cx - barW * 0.36, cx + barW * 0.36]) {
+          slab(g, m.frame, rx, -0.18, 2.715, 0.024, 0.024, 0.15)
+          details.box('hardware', rx, -0.18, 2.646, 0.046, 0.046, 0.012)
+        }
+        // Linear soffit LED above seating bays.
+        for (const [bx, bw] of panels) {
+          const lw = Math.min(bw * 0.68, 1.8)
+          details.box('hardware', bx, 0.28, 2.665, lw + 0.04, 0.075, 0.012, -0.155)
+          details.box('glow', bx, 0.28, 2.658, lw, 0.048, 0.004, -0.155)
+        }
       }
       break
     }
@@ -891,33 +957,39 @@ export function buildCityBusstop(
     case 'beijing-cornice': {
       postHalfW = 0.075
       for (const x of posts) {
+        const outer = x === posts[0] || x === posts[posts.length - 1]
+        if (low) {
+          if (outer) addLowTube(g, m.frame, x, 1.12, 1.384, 0.15, 0.15, 2.452)
+          continue
+        }
         slab(g, m.plinth, x, 1.12, 0.07, 0.27, 0.27, 0.14)
         details.baseplate(x, 1.12, 0.14, 0.23, 0.23)
-        const post = slab(g, m.frame, x, 1.12, 1.384, 0.15, 0.15, 2.452)
-        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        slab(g, m.frame, x, 1.12, 1.384, 0.15, 0.15, 2.452)
         details.columnHeadJoint(x, 1.12, 2.61, 0.15, 0.15)
         const brace = slab(g, m.frame, x, 0.72, 2.46, 0.075, 0.78, 0.075)
         brace.rotation.x = -0.26
       }
       details.segmentedTransomBeam(g, m.frame, posts, roofX0 + 0.04, roofX1 - 0.04, 1.12, 2.42, 0.135, 0.130, postHalfW)
       // Strictly stacked palace-grey roof + recessed warm cream soffit + upper tier.
-      const roof = slab(g, m.roof, cx, cy, 2.70, width, 1.88, 0.105)
-      registerRoofProxy(roof)
-      slab(g, m.soffit, cx, cy, 2.628, width - 0.16, 1.70, 0.028)
-      slab(g, m.roof, cx, cy, 2.785, width - 0.18, 1.70, 0.060)
-      details.roofCladdingAndLights(cx, width, -0.44, 2.70, 0.105, 2.614, -0.35, 1.35, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
+      addRoofSlab(g, m.roof, cx, cy, 2.70, width, 1.88, 0.105)
+      if (!low) {
+        slab(g, m.soffit, cx, cy, 2.628, width - 0.16, 1.70, 0.028)
+        slab(g, m.roof, cx, cy, 2.785, width - 0.18, 1.70, 0.060)
+        details.roofCladdingAndLights(cx, width, -0.44, 2.70, 0.105, 2.614, -0.35, 1.35, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
+      }
       // Raised palace-wall crimson attic cornice signboard along the front eave (z = 2.818..2.988).
       const crestW = Math.min(width * 0.74, 3.6)
-      const crestBox = slab(g, m.accent, cx, -0.34, 2.903, crestW, 0.092, 0.168)
-      keep.add(crestBox)
-      // Full-width 3D gold moulding frame cleanly proud of y = -0.386; text plate fills the inner gold frame edge-to-edge.
-      slab(g, m.secondary, cx, -0.398, 2.976, crestW + 0.04, 0.020, 0.022)
-      slab(g, m.secondary, cx, -0.398, 2.828, width, 0.020, 0.022)
-      for (const ex of [cx - crestW / 2 + 0.028, cx + crestW / 2 - 0.028]) {
-        slab(g, m.secondary, ex, -0.398, 2.902, 0.028, 0.020, 0.130)
+      slab(g, m.accent, cx, -0.34, 2.903, crestW, 0.092, 0.168)
+      if (!low) {
+        // Full-width 3D gold moulding frame cleanly proud of y = -0.386; text plate fills the inner gold frame edge-to-edge.
+        slab(g, m.secondary, cx, -0.398, 2.976, crestW + 0.04, 0.020, 0.022)
+        slab(g, m.secondary, cx, -0.398, 2.828, width, 0.020, 0.022)
+        for (const ex of [cx - crestW / 2 + 0.028, cx + crestW / 2 - 0.028]) {
+          slab(g, m.secondary, ex, -0.398, 2.902, 0.028, 0.020, 0.130)
+        }
       }
       const bjHeader = cityHeaderSignAppearance('beijing')!
-      mountHeaderSignPlate(g, ctx, city, crestW - 0.084, 0.126, cx, -0.391, 2.902, bjHeader.bg, bjHeader.ink, keep)
+      mountHeaderSignPlate(g, ctx, city, crestW - 0.084, 0.126, cx, -0.391, 2.902, bjHeader.bg, bjHeader.ink)
       break
     }
 
@@ -927,11 +999,13 @@ export function buildCityBusstop(
       const rightWallX = roofX1 - 0.065
       // Wraparound satin-silver flush end piers stopping cleanly at roof underside (z = 2.816).
       for (const wx of [leftWallX, rightWallX]) {
+        if (low) {
+          addLowTube(g, m.frame, wx, 0.92, 1.452, 0.13, 0.96, 2.728)
+          continue
+        }
         slab(g, m.plinth, wx, 0.92, 0.035, 0.18, 1.02, 0.07)
         details.baseplate(wx, 0.92, 0.07, 0.16, 0.98)
-        const pier = slab(g, m.frame, wx, 0.92, 1.452, 0.13, 0.96, 2.728)
-        keep.add(pier)
-        tubeModelDetail(pier)
+        slab(g, m.frame, wx, 0.92, 1.452, 0.13, 0.96, 2.728)
         // Upper cantilevered shoulder stops strictly BEFORE pier front face (y = 0.436, 4 mm shadow seam).
         slab(g, m.frame, wx, 0.00, 2.636, 0.13, 0.872, 0.356)
         details.box('seams', wx, 0.438, 2.636, 0.134, 0.004, 0.352)
@@ -942,77 +1016,89 @@ export function buildCityBusstop(
         // Inner dark soffit inlay cleanly offset 2 mm proud of inner face.
         slab(g, m.soffit, wx + (wx < cx ? 0.072 : -0.072), 0.92, 1.45, 0.012, 0.78, 2.64)
       }
-      if (m.glass) slab(g, m.glass, rightWallX, 0.12, 1.24, 0.028, 0.60, 2.34)
-      for (const x of posts.slice(1, -1)) {
-        slab(g, m.plinth, x, 1.12, 0.035, 0.20, 0.20, 0.07)
-        details.baseplate(x, 1.12, 0.07, 0.18, 0.18)
-        slab(g, m.lightbox, x, 1.12, 1.434, 0.11, 0.11, 2.692)
-        details.columnHeadJoint(x, 1.12, 2.78, 0.11, 0.11)
+      if (!low) {
+        if (m.glass) slab(g, m.glass, rightWallX, 0.12, 1.24, 0.028, 0.60, 2.34)
+        for (const x of posts.slice(1, -1)) {
+          slab(g, m.plinth, x, 1.12, 0.035, 0.20, 0.20, 0.07)
+          details.baseplate(x, 1.12, 0.07, 0.18, 0.18)
+          slab(g, m.lightbox, x, 1.12, 1.434, 0.11, 0.11, 2.692)
+          details.columnHeadJoint(x, 1.12, 2.78, 0.11, 0.11)
+        }
       }
       details.segmentedTransomBeam(g, m.lightbox, posts.slice(1, -1), leftWallX + 0.075, rightWallX - 0.075, 1.12, 2.41, 0.11, 0.12, postHalfW)
       // Aerodynamic satin-silver wraparound roof slab (z = 2.820..2.960) + dark recessed soffit strictly below.
-      const roof = slab(g, m.roof, cx, cy, 2.89, width, 1.88, 0.14)
-      registerRoofProxy(roof)
-      slab(g, m.soffit, cx, cy, 2.798, width - 0.28, 1.66, 0.038)
-      slab(g, m.secondary, cx, 0.24, 2.770, width - 0.36, 0.16, 0.012)
-      // Vivid Chengdu emerald-green front fascia band strictly proud of roof front (-0.440 -> -0.456..-0.442).
-      slab(g, m.accent, cx, -0.450, 2.835, width - 0.02, 0.016, 0.062)
-      details.roofCladdingAndLights(cx, width, -0.44, 2.915, 0.085, 2.778, -0.33, 1.33, leftWallX + 0.10, rightWallX - 0.10, 1.2, panels)
+      addRoofSlab(g, m.roof, cx, cy, 2.89, width, 1.88, 0.14)
+      if (!low) {
+        slab(g, m.soffit, cx, cy, 2.798, width - 0.28, 1.66, 0.038)
+        slab(g, m.secondary, cx, 0.24, 2.770, width - 0.36, 0.16, 0.012)
+        // Vivid Chengdu emerald-green front fascia band strictly proud of roof front (-0.440 -> -0.456..-0.442).
+        slab(g, m.accent, cx, -0.450, 2.835, width - 0.02, 0.016, 0.062)
+        details.roofCladdingAndLights(cx, width, -0.44, 2.915, 0.085, 2.778, -0.33, 1.33, leftWallX + 0.10, rightWallX - 0.10, 1.2, panels)
+      }
       break
     }
 
     case 'chongqing-portal': {
       postHalfW = 0.065
       for (const x of posts) {
+        const outer = x === posts[0] || x === posts[posts.length - 1]
+        if (low) {
+          if (outer) addLowTube(g, m.frame, x, 1.14, 1.294, 0.13, 0.14, 2.412)
+          continue
+        }
         slab(g, m.plinth, x, 1.14, 0.035, 0.24, 0.24, 0.07)
         details.baseplate(x, 1.14, 0.07, 0.21, 0.21)
-        const post = slab(g, m.frame, x, 1.14, 1.294, 0.13, 0.14, 2.412)
-        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        slab(g, m.frame, x, 1.14, 1.294, 0.13, 0.14, 2.412)
         details.columnHeadJoint(x, 1.14, 2.50, 0.13, 0.14)
         const shoulder = slab(g, m.frame, x, 0.88, 2.50, 0.118, 0.56, 0.115)
         shoulder.rotation.x = -0.40
       }
       details.segmentedTransomBeam(g, m.frame, posts, roofX0 + 0.04, roofX1 - 0.04, 1.14, 2.41, 0.115, 0.120, postHalfW)
-      const roof = slab(g, m.roof, cx, cy, 2.68, width, 1.78, 0.092)
-      roof.rotation.x = -0.095
-      registerRoofProxy(roof, width, 1.82)
-      const soffit = slab(g, m.soffit, cx, cy, 2.616, width - 0.16, 1.62, 0.026)
-      soffit.rotation.x = -0.095
-      // Front fascia lip seated cleanly ahead of roof front edge.
-      slab(g, m.roof, cx, -0.412, 2.765, width, 0.048, 0.092)
-      const cqSeams = Math.max(2, Math.round(width / 1.15))
-      for (let i = 1; i < cqSeams; i++) {
-        details.box('seams', roofX0 + (i * width) / cqSeams, -0.438, 2.765, 0.008, 0.004, 0.084)
-      }
-      for (const [bx, bw] of panels) {
-        const lw = Math.min(bw * 0.68, 1.8)
-        details.box('hardware', bx, 0.30, 2.615, lw + 0.04, 0.075, 0.012, -0.095)
-        details.box('glow', bx, 0.30, 2.608, lw, 0.048, 0.004, -0.095)
+      addRoofSlab(g, m.roof, cx, cy, 2.68, width, 1.78, 0.092, width, 1.82, -0.095)
+      if (!low) {
+        const soffit = slab(g, m.soffit, cx, cy, 2.616, width - 0.16, 1.62, 0.026)
+        soffit.rotation.x = -0.095
+        // Front fascia lip seated cleanly ahead of roof front edge.
+        slab(g, m.roof, cx, -0.412, 2.765, width, 0.048, 0.092)
+        const cqSeams = Math.max(2, Math.round(width / 1.15))
+        for (let i = 1; i < cqSeams; i++) {
+          details.box('seams', roofX0 + (i * width) / cqSeams, -0.438, 2.765, 0.008, 0.004, 0.084)
+        }
+        for (const [bx, bw] of panels) {
+          const lw = Math.min(bw * 0.68, 1.8)
+          details.box('hardware', bx, 0.30, 2.615, lw + 0.04, 0.075, 0.012, -0.095)
+          details.box('glow', bx, 0.30, 2.608, lw, 0.048, 0.004, -0.095)
+        }
       }
       // Bold crimson rooftop station crest with exact-aspect text plate.
       const crestW = Math.min(width * 0.54, 2.7)
-      const cqCrest = slab(g, m.accent, cx, -0.32, 2.885, crestW, 0.064, 0.185)
-      keep.add(cqCrest)
+      slab(g, m.accent, cx, -0.32, 2.885, crestW, 0.064, 0.185)
       const cqHeader = cityHeaderSignAppearance('chongqing')!
-      mountHeaderSignPlate(g, ctx, city, crestW - 0.08, 0.145, cx, -0.355, 2.885, cqHeader.bg, cqHeader.ink, keep)
-      for (const sx of [cx - crestW * 0.36, cx + crestW * 0.36]) {
-        slab(g, m.frame, sx, -0.32, 2.775, 0.045, 0.045, 0.055)
-        details.box('hardware', sx, -0.32, 2.752, 0.075, 0.075, 0.014)
+      mountHeaderSignPlate(g, ctx, city, crestW - 0.08, 0.145, cx, -0.355, 2.885, cqHeader.bg, cqHeader.ink)
+      if (!low) {
+        for (const sx of [cx - crestW * 0.36, cx + crestW * 0.36]) {
+          slab(g, m.frame, sx, -0.32, 2.775, 0.045, 0.045, 0.055)
+          details.box('hardware', sx, -0.32, 2.752, 0.075, 0.075, 0.014)
+        }
+        // Sculpted royal-blue arched hood atop route cabinet cleanly below transom (z = 2.292..2.348).
+        slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.310, ROUTE_CABINET_W + 0.02, 0.184, 0.036)
+        slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.338, ROUTE_CABINET_W - 0.18, 0.184, 0.020)
       }
-      // Sculpted royal-blue arched hood atop route cabinet cleanly below transom (z = 2.292..2.348).
-      slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.310, ROUTE_CABINET_W + 0.02, 0.184, 0.036)
-      slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.338, ROUTE_CABINET_W - 0.18, 0.184, 0.020)
       break
     }
 
     case 'wuhan-bevel': {
       postHalfW = 0.072
       for (const x of posts) {
+        const outer = x === posts[0] || x === posts[posts.length - 1]
+        if (low) {
+          if (outer) addLowTube(g, m.frame, x, 1.12, 1.394, 0.11, 0.14, 2.612)
+          continue
+        }
         slab(g, m.plinth, x, 1.12, 0.035, 0.26, 0.26, 0.07)
         details.baseplate(x, 1.12, 0.07, 0.23, 0.23)
         // True steel H-column: central web + distinct proud front & rear flanges.
-        const post = slab(g, m.frame, x, 1.12, 1.394, 0.11, 0.14, 2.612)
-        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        slab(g, m.frame, x, 1.12, 1.394, 0.11, 0.14, 2.612)
         slab(g, m.secondary, x, 1.036, 1.394, 0.145, 0.022, 2.59)
         slab(g, m.secondary, x, 1.204, 1.394, 0.145, 0.022, 2.59)
         details.columnHeadJoint(x, 1.12, 2.70, 0.145, 0.18)
@@ -1021,71 +1107,83 @@ export function buildCityBusstop(
       }
       details.segmentedTransomBeam(g, m.frame, posts, roofX0 + 0.04, roofX1 - 0.04, 1.12, 2.42, 0.125, 0.130, postHalfW)
       // Strictly stacked beveled gunmetal roof (z = 2.835..2.945) + top cap (2.948..2.988) + Yangtze blue fascia (2.732..2.832).
-      const roof = slab(g, m.roof, cx, cy, 2.89, width, 1.88, 0.11)
-      registerRoofProxy(roof)
-      slab(g, m.roof, cx, cy, 2.968, width - 0.16, 1.72, 0.040)
-      slab(g, m.soffit, cx, cy, 2.716, width - 0.16, 1.72, 0.028)
-      // Front Yangtze blue fascia strictly below roof (z = 2.732..2.832, y = -0.440..-0.398).
-      slab(g, m.accent, cx, -0.419, 2.782, width, 0.042, 0.100)
-      // Side wraparound Yangtze blue fascias stop cleanly behind front fascia (y = -0.396..1.440) — ZERO corner overlap!
-      for (const ex of [roofX0 + 0.021, roofX1 - 0.021]) {
-        slab(g, m.accent, ex, 0.522, 2.782, 0.042, 1.836, 0.100)
+      addRoofSlab(g, m.roof, cx, cy, 2.89, width, 1.88, 0.11)
+      if (!low) {
+        slab(g, m.roof, cx, cy, 2.968, width - 0.16, 1.72, 0.040)
+        slab(g, m.soffit, cx, cy, 2.716, width - 0.16, 1.72, 0.028)
+        // Front Yangtze blue fascia strictly below roof (z = 2.732..2.832, y = -0.440..-0.398).
+        slab(g, m.accent, cx, -0.419, 2.782, width, 0.042, 0.100)
+        // Side wraparound Yangtze blue fascias stop cleanly behind front fascia (y = -0.396..1.440) — ZERO corner overlap!
+        for (const ex of [roofX0 + 0.021, roofX1 - 0.021]) {
+          slab(g, m.accent, ex, 0.522, 2.782, 0.042, 1.836, 0.100)
+        }
+        // Crisp silver drip bead cleanly below blue fascia (z = 2.712..2.730, y = -0.446..-0.428).
+        slab(g, m.secondary, cx, -0.437, 2.721, width, 0.018, 0.018)
+        details.roofCladdingAndLights(cx, width, -0.44, 2.782, 0.100, 2.702, -0.36, 1.36, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
+        // Classic Wuhan brushed-silver curved cap atop route board cleanly below transom.
+        slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.309, ROUTE_CABINET_W + 0.02, 0.184, 0.034)
+        slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.336, ROUTE_CABINET_W - 0.20, 0.184, 0.020)
       }
-      // Crisp silver drip bead cleanly below blue fascia (z = 2.712..2.730, y = -0.446..-0.428).
-      slab(g, m.secondary, cx, -0.437, 2.721, width, 0.018, 0.018)
-      details.roofCladdingAndLights(cx, width, -0.44, 2.782, 0.100, 2.702, -0.36, 1.36, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
-      // Classic Wuhan brushed-silver curved cap atop route board cleanly below transom.
-      slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.309, ROUTE_CABINET_W + 0.02, 0.184, 0.034)
-      slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.336, ROUTE_CABINET_W - 0.20, 0.184, 0.020)
       break
     }
 
     case 'nanjing-glass-arch': {
       postHalfW = 0.07
       for (const x of posts) {
+        const outer = x === posts[0] || x === posts[posts.length - 1]
+        if (low) {
+          if (outer) addLowTube(g, m.frame, x, 1.12, 1.40, 0.14, 0.14, 2.26)
+          continue
+        }
         // Stepped Republic-era (Minguo) cast-bronze plinth + bolted flange collar + shaft + capital.
         slab(g, m.plinth, x, 1.12, 0.08, 0.27, 0.27, 0.16)
         details.baseplate(x, 1.12, 0.16, 0.23, 0.23)
         slab(g, m.frame, x, 1.12, 0.225, 0.20, 0.20, 0.09)
-        const post = slab(g, m.frame, x, 1.12, 1.40, 0.14, 0.14, 2.26)
-        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        slab(g, m.frame, x, 1.12, 1.40, 0.14, 0.14, 2.26)
         slab(g, m.frame, x, 1.12, 2.36, 0.20, 0.20, 0.095)
         details.columnHeadJoint(x, 1.12, 2.53, 0.14, 0.14)
         const brace = slab(g, m.frame, x, 0.72, 2.46, 0.072, 0.76, 0.075)
         brace.rotation.x = -0.24
       }
       details.segmentedTransomBeam(g, m.frame, posts, roofX0 + 0.04, roofX1 - 0.04, 1.12, 2.42, 0.125, 0.125, postHalfW)
-      addArchCanopy(g, m.glass ?? m.roof, null, m.roof, details, cx, width, posts, 2.59, 2.93, -0.41, 1.41, keep, false)
-      slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.310, ROUTE_CABINET_W + 0.02, 0.184, 0.036)
-      slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.338, ROUTE_CABINET_W - 0.20, 0.184, 0.020)
+      addArchCanopy(g, m.glass ?? m.roof, null, m.roof, details, cx, width, posts, 2.59, 2.93, -0.41, 1.41, false)
+      if (!low) {
+        slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.310, ROUTE_CABINET_W + 0.02, 0.184, 0.036)
+        slab(g, m.secondary, ROUTE_X, CABINET_Y, 2.338, ROUTE_CABINET_W - 0.20, 0.184, 0.020)
+      }
       break
     }
 
     case 'tianjin-fascia': {
       postHalfW = 0.07
       for (const x of posts) {
+        const outer = x === posts[0] || x === posts[posts.length - 1]
+        if (low) {
+          if (outer) addLowTube(g, m.frame, x, 1.12, 1.454, 0.14, 0.155, 2.712)
+          continue
+        }
         slab(g, m.plinth, x, 1.12, 0.04, 0.26, 0.26, 0.08)
         details.baseplate(x, 1.12, 0.08, 0.22, 0.22)
-        const post = slab(g, m.frame, x, 1.12, 1.454, 0.14, 0.155, 2.712)
-        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        slab(g, m.frame, x, 1.12, 1.454, 0.14, 0.155, 2.712)
         slab(g, m.plinth, x, 1.12, 2.40, 0.19, 0.205, 0.065)
         details.columnHeadJoint(x, 1.12, 2.81, 0.14, 0.155)
         const brace = slab(g, m.frame, x, 0.72, 2.58, 0.075, 0.78, 0.078)
         brace.rotation.x = -0.26
       }
       details.segmentedTransomBeam(g, m.frame, posts, roofX0 + 0.04, roofX1 - 0.04, 1.12, 2.42, 0.125, 0.130, postHalfW)
-      const roof = slab(g, m.roof, cx, cy, 2.91, width, 1.88, 0.105)
-      registerRoofProxy(roof)
-      slab(g, m.soffit, cx, cy, 2.838, width - 0.16, 1.72, 0.028)
-      // Prominent deep navy-teal front header fascia strictly below roof (z = 2.705..2.855, y = -0.440..-0.394).
-      slab(g, m.accent, cx, -0.417, 2.780, width, 0.046, 0.150)
-      // Top & bottom crisp silver beading rails strictly proud of y = -0.440.
-      slab(g, m.soffit, cx, -0.448, 2.866, width + 0.008, 0.016, 0.020)
-      slab(g, m.soffit, cx, -0.448, 2.694, width + 0.008, 0.016, 0.020)
-      for (const ex of [roofX0 + 0.12, roofX1 - 0.12]) {
-        slab(g, m.secondary, ex, -0.448, 2.780, 0.13, 0.014, 0.125)
+      addRoofSlab(g, m.roof, cx, cy, 2.91, width, 1.88, 0.105)
+      if (!low) {
+        slab(g, m.soffit, cx, cy, 2.838, width - 0.16, 1.72, 0.028)
+        // Prominent deep navy-teal front header fascia strictly below roof (z = 2.705..2.855, y = -0.440..-0.394).
+        slab(g, m.accent, cx, -0.417, 2.780, width, 0.046, 0.150)
+        // Top & bottom crisp silver beading rails strictly proud of y = -0.440.
+        slab(g, m.soffit, cx, -0.448, 2.866, width + 0.008, 0.016, 0.020)
+        slab(g, m.soffit, cx, -0.448, 2.694, width + 0.008, 0.016, 0.020)
+        for (const ex of [roofX0 + 0.12, roofX1 - 0.12]) {
+          slab(g, m.secondary, ex, -0.448, 2.780, 0.13, 0.014, 0.125)
+        }
+        details.roofCladdingAndLights(cx, width, -0.44, 2.780, 0.145, 2.824, -0.36, 1.36, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
       }
-      details.roofCladdingAndLights(cx, width, -0.44, 2.780, 0.145, 2.824, -0.36, 1.36, roofX0 + 0.08, roofX1 - 0.08, 1.15, panels)
       break
     }
 
@@ -1094,49 +1192,58 @@ export function buildCityBusstop(
       const leftLegX = roofX0 + 0.05
       const rightLegX = roofX1 - 0.05
       for (const lx of [leftLegX, rightLegX]) {
+        if (low) {
+          addLowTube(g, m.frame, lx, 1.10, 1.359, 0.10, 0.24, 2.562)
+          continue
+        }
         slab(g, m.plinth, lx, 1.10, 0.03, 0.18, 0.32, 0.06)
         details.baseplate(lx, 1.10, 0.06, 0.15, 0.28)
-        const leg = slab(g, m.frame, lx, 1.10, 1.359, 0.10, 0.24, 2.562)
-        keep.add(leg)
-        tubeModelDetail(leg)
+        slab(g, m.frame, lx, 1.10, 1.359, 0.10, 0.24, 2.562)
         const knee = slab(g, m.frame, lx, 0.80, 2.68, 0.10, 0.68, 0.11)
         knee.rotation.x = -0.32
         // Champagne-bronze vertical reveal inlay strictly proud of inner face by 2 mm.
         slab(g, m.secondary, lx + (lx < cx ? 0.057 : -0.057), 1.10, 1.36, 0.012, 0.14, 2.48)
       }
-      for (const x of posts.slice(1, -1)) {
-        slab(g, m.plinth, x, 1.12, 0.03, 0.18, 0.18, 0.06)
-        details.baseplate(x, 1.12, 0.06, 0.15, 0.15)
-        slab(g, m.frame, x, 1.12, 1.449, 0.10, 0.11, 2.742)
-        details.columnHeadJoint(x, 1.12, 2.82, 0.10, 0.11)
-      }
-      details.segmentedTransomBeam(g, m.frame, posts.slice(1, -1), leftLegX + 0.06, rightLegX - 0.06, 1.12, 2.41, 0.10, 0.11, postHalfW)
-      const roof = slab(g, m.roof, cx, cy, 2.89, width, 1.86, 0.092)
-      registerRoofProxy(roof, width, 1.86)
-      if (m.glass) {
-        slab(g, m.glass, cx, 0.28, 2.946, width - 0.34, 1.10, 0.018)
-        const mulN = Math.max(2, Math.round(width / 1.2))
-        for (let i = 1; i < mulN; i++) {
-          details.box('hardware', roofX0 + (i * width) / mulN, 0.28, 2.948, 0.022, 1.11, 0.022)
+      if (!low) {
+        for (const x of posts.slice(1, -1)) {
+          slab(g, m.plinth, x, 1.12, 0.03, 0.18, 0.18, 0.06)
+          details.baseplate(x, 1.12, 0.06, 0.15, 0.15)
+          slab(g, m.frame, x, 1.12, 1.449, 0.10, 0.11, 2.742)
+          details.columnHeadJoint(x, 1.12, 2.82, 0.10, 0.11)
         }
       }
-      slab(g, m.soffit, cx, cy, 2.830, width - 0.22, 1.66, 0.022)
-      // Proud silk-ribbon dark-jade & champagne-bronze front trim strips (y = -0.445..-0.432).
-      slab(g, m.accent, cx, -0.438, 2.868, width - 0.04, 0.014, 0.046)
-      slab(g, m.secondary, cx, -0.440, 2.918, width - 0.02, 0.016, 0.020)
-      details.roofCladdingAndLights(cx, width, -0.43, 2.89, 0.088, 2.819, -0.33, 1.33, leftLegX + 0.08, rightLegX - 0.08, 1.15, panels)
-      slab(g, m.frame, ROUTE_X, CABINET_Y, 2.310, ROUTE_CABINET_W + 0.02, 0.184, 0.036)
-      slab(g, m.frame, ROUTE_X, CABINET_Y, 2.338, ROUTE_CABINET_W - 0.20, 0.184, 0.020)
+      details.segmentedTransomBeam(g, m.frame, posts.slice(1, -1), leftLegX + 0.06, rightLegX - 0.06, 1.12, 2.41, 0.10, 0.11, postHalfW)
+      addRoofSlab(g, m.roof, cx, cy, 2.89, width, 1.86, 0.092, width, 1.86)
+      if (!low) {
+        if (m.glass) {
+          slab(g, m.glass, cx, 0.28, 2.946, width - 0.34, 1.10, 0.018)
+          const mulN = Math.max(2, Math.round(width / 1.2))
+          for (let i = 1; i < mulN; i++) {
+            details.box('hardware', roofX0 + (i * width) / mulN, 0.28, 2.948, 0.022, 1.11, 0.022)
+          }
+        }
+        slab(g, m.soffit, cx, cy, 2.830, width - 0.22, 1.66, 0.022)
+        // Proud silk-ribbon dark-jade & champagne-bronze front trim strips (y = -0.445..-0.432).
+        slab(g, m.accent, cx, -0.438, 2.868, width - 0.04, 0.014, 0.046)
+        slab(g, m.secondary, cx, -0.440, 2.918, width - 0.02, 0.016, 0.020)
+        details.roofCladdingAndLights(cx, width, -0.43, 2.89, 0.088, 2.819, -0.33, 1.33, leftLegX + 0.08, rightLegX - 0.08, 1.15, panels)
+        slab(g, m.frame, ROUTE_X, CABINET_Y, 2.310, ROUTE_CABINET_W + 0.02, 0.184, 0.036)
+        slab(g, m.frame, ROUTE_X, CABINET_Y, 2.338, ROUTE_CABINET_W - 0.20, 0.184, 0.020)
+      }
       break
     }
 
     case 'xian-tang': {
       postHalfW = 0.065
       for (const x of posts) {
+        const outer = x === posts[0] || x === posts[posts.length - 1]
+        if (low) {
+          if (outer) addLowTube(g, m.frame, x, 1.12, 1.354, 0.13, 0.13, 2.312)
+          continue
+        }
         slab(g, m.plinth, x, 1.12, 0.09, 0.26, 0.26, 0.18)
         details.baseplate(x, 1.12, 0.18, 0.22, 0.22)
-        const post = slab(g, m.frame, x, 1.12, 1.354, 0.13, 0.13, 2.312)
-        if (x === posts[0] || x === posts[posts.length - 1]) { keep.add(post); tubeModelDetail(post) }
+        slab(g, m.frame, x, 1.12, 1.354, 0.13, 0.13, 2.312)
         slab(g, m.accent, x, 1.12, 2.31, 0.165, 0.165, 0.042)
         // Stepped dougong corbel tiers strictly stacked without overlap.
         slab(g, m.roof, x, 0.86, 2.548, 0.12, 0.72, 0.072)
@@ -1145,25 +1252,26 @@ export function buildCityBusstop(
       }
       details.segmentedTransomBeam(g, m.roof, posts, roofX0 + 0.04, roofX1 - 0.04, 1.12, 2.41, 0.120, 0.125, postHalfW)
       // Tang dark-slate deck + cleanly joined upturned front/rear wing eaves + tile rib seams.
-      const roof = slab(g, m.roof, cx, cy, 2.748, width - 0.02, 1.46, 0.105)
-      registerRoofProxy(roof, width, 1.88)
-      const frontEave = slab(g, m.roof, cx, -0.23, 2.825, width, 0.43, 0.068)
-      frontEave.rotation.x = -0.25
-      const rearEave = slab(g, m.roof, cx, 1.23, 2.825, width, 0.43, 0.068)
-      rearEave.rotation.x = 0.25
-      // Subtle Tang ceramic tile-rib divisions across the upturned front eave.
-      const ribN = Math.max(6, Math.round(width / 0.42))
-      for (let i = 1; i < ribN; i++) {
-        details.box('seams', roofX0 + (i * width) / ribN, -0.23, 2.862, 0.012, 0.41, 0.008, -0.25)
+      addRoofSlab(g, m.roof, cx, cy, 2.748, width - 0.02, 1.46, 0.105, width, 1.88)
+      if (!low) {
+        const frontEave = slab(g, m.roof, cx, -0.23, 2.825, width, 0.43, 0.068)
+        frontEave.rotation.x = -0.25
+        const rearEave = slab(g, m.roof, cx, 1.23, 2.825, width, 0.43, 0.068)
+        rearEave.rotation.x = 0.25
+        // Subtle Tang ceramic tile-rib divisions across the upturned front eave.
+        const ribN = Math.max(6, Math.round(width / 0.42))
+        for (let i = 1; i < ribN; i++) {
+          details.box('seams', roofX0 + (i * width) / ribN, -0.23, 2.862, 0.012, 0.41, 0.008, -0.25)
+        }
+        slab(g, m.roof, cx, cy, 2.852, width - 0.12, 0.24, 0.092)
+        slab(g, m.accent, cx, cy, 2.930, Math.min(width * 0.34, 1.6), 0.095, 0.060)
+        slab(g, m.soffit, cx, cy, 2.680, width - 0.22, 1.32, 0.024)
+        slab(g, m.accent, cx, -0.440, 2.885, width, 0.016, 0.026)
+        details.roofCladdingAndLights(cx, width, -0.44, 2.885, 0, 2.668, -0.14, 1.14, roofX0 + 0.12, roofX1 - 0.12, 1.15, panels)
+        // Vermilion-red twin posts framing the silver route cabinet cleanly (10 mm reveal gap on each side, stopping below collar & transom).
+        slab(g, m.frame, ROUTE_X - ROUTE_CABINET_W / 2 - 0.042, CABINET_Y, 1.26, 0.06, 0.20, 2.00)
+        slab(g, m.frame, ROUTE_X + ROUTE_CABINET_W / 2 + 0.042, CABINET_Y, 1.26, 0.06, 0.20, 2.00)
       }
-      slab(g, m.roof, cx, cy, 2.852, width - 0.12, 0.24, 0.092)
-      slab(g, m.accent, cx, cy, 2.930, Math.min(width * 0.34, 1.6), 0.095, 0.060)
-      slab(g, m.soffit, cx, cy, 2.680, width - 0.22, 1.32, 0.024)
-      slab(g, m.accent, cx, -0.440, 2.885, width, 0.016, 0.026)
-      details.roofCladdingAndLights(cx, width, -0.44, 2.885, 0, 2.668, -0.14, 1.14, roofX0 + 0.12, roofX1 - 0.12, 1.15, panels)
-      // Vermilion-red twin posts framing the silver route cabinet cleanly (10 mm reveal gap on each side, stopping below collar & transom).
-      slab(g, m.frame, ROUTE_X - ROUTE_CABINET_W / 2 - 0.042, CABINET_Y, 1.26, 0.06, 0.20, 2.00)
-      slab(g, m.frame, ROUTE_X + ROUTE_CABINET_W / 2 + 0.042, CABINET_Y, 1.26, 0.06, 0.20, 2.00)
       break
     }
 
@@ -1177,6 +1285,13 @@ export function buildCityBusstop(
       const innerPierRight = roofX1 - outerSkinW - gapW
       const innerPierX = innerPierRight - innerPierW / 2
       const innerPierLeft = innerPierRight - innerPierW
+
+      if (low) {
+        addLowTube(g, m.frame, innerPierX, 0.73, 1.323, innerPierW, 1.26, 2.470)
+        addLowTube(g, m.frame, posts[0], 1.12, 1.323, 0.13, 0.14, 2.470)
+        addRoofSlab(g, m.roof, cx, cy, 2.675, width, 1.88, 0.150)
+        break
+      }
 
       // Shared right-end concrete plinth (z = 0..0.07, stays strictly inside envelope x <= mod.w - 0.50).
       slab(g, m.plinth, roofX1 - 0.145, 0.73, 0.035, 0.30, 1.38, 0.07)
@@ -1192,17 +1307,14 @@ export function buildCityBusstop(
         details.box('seams', roofX1 + 0.002, 0.73, sz, 0.004, 1.32, 0.008)
       }
       // Thick solid dark-slate structural end pier stopping cleanly below soffit (z = 0.088..2.558).
-      const endPier = slab(g, m.frame, innerPierX, 0.73, 1.323, innerPierW, 1.26, 2.470)
-      keep.add(endPier)
-      tubeModelDetail(endPier)
+      slab(g, m.frame, innerPierX, 0.73, 1.323, innerPierW, 1.26, 2.470)
 
       // Left & interior dark-slate columns standing on bolted baseplates (z = 0.088..2.558).
       const innerPosts = posts.slice(0, -1)
       for (const x of innerPosts) {
         slab(g, m.plinth, x, 1.12, 0.035, 0.24, 0.24, 0.07)
         details.baseplate(x, 1.12, 0.07, 0.21, 0.21)
-        const post = slab(g, m.frame, x, 1.12, 1.323, 0.13, 0.14, 2.470)
-        if (x === posts[0]) { keep.add(post); tubeModelDetail(post) }
+        slab(g, m.frame, x, 1.12, 1.323, 0.13, 0.14, 2.470)
         details.columnHeadJoint(x, 1.12, 2.558, 0.13, 0.14)
         const brace = slab(g, m.frame, x, 0.72, 2.45, 0.072, 0.74, 0.072)
         brace.rotation.x = -0.20
@@ -1215,8 +1327,7 @@ export function buildCityBusstop(
       details.cyl('bolts', innerPierLeft - 0.026, 1.17, 2.46, 0.008, 0.010, 'x', 6)
 
       // Monolithic cool silver-grey C-canopy slab (z = 2.600..2.750).
-      const roof = slab(g, m.roof, cx, cy, 2.675, width, 1.88, 0.150)
-      registerRoofProxy(roof)
+      addRoofSlab(g, m.roof, cx, cy, 2.675, width, 1.88, 0.150)
       // Recessed soffit strictly left of the end pier (`roofX0 + 0.08 .. innerPierLeft - 0.01`) and below roof (`z = 2.562..2.598`).
       const soffitX0 = roofX0 + 0.08
       const soffitX1 = innerPierLeft - 0.01
@@ -1239,8 +1350,7 @@ export function buildCityBusstop(
     }
 
     default: {
-      const roof = slab(g, m.roof, cx, cy, 2.94, width, 1.88, 0.12)
-      registerRoofProxy(roof)
+      addRoofSlab(g, m.roof, cx, cy, 2.94, width, 1.88, 0.12)
       break
     }
   }
@@ -1248,9 +1358,12 @@ export function buildCityBusstop(
   // 2. Slim route information cabinet at the left end (centered cleanly between posts[0] and posts[1], strictly below transom).
   const ROUTE_Z = 1.27
   const cabinetMat = city === 'xian' ? m.secondary : m.lightbox
-  const routeCab = slab(g, cabinetMat, ROUTE_X, CABINET_Y, ROUTE_Z, ROUTE_CABINET_W, CABINET_D, 2.04)
-  keep.add(routeCab)
-  surfaceModelDetail(routeCab, 'y', -1)
+  const routeCab = new THREE.Mesh(
+    tierPanelGeometry(ROUTE_CABINET_W, CABINET_D, 2.04, 'y', currentModelDetail(), -1),
+    cabinetMat,
+  )
+  routeCab.position.set(ROUTE_X, CABINET_Y, ROUTE_Z)
+  g.add(routeCab)
   details.cabinetClamps(ROUTE_X - ROUTE_CABINET_W / 2, ROUTE_X + ROUTE_CABINET_W / 2, CABINET_Y, ROUTE_Z, 2.04, posts[0], posts[1], postHalfW)
   if (typeof document !== 'undefined') {
     const routeMat = ownedMaterial(
@@ -1261,11 +1374,9 @@ export function buildCityBusstop(
     )
     routeMat.name = `busstop_${city}_routeBoard`
     bindArtworkTexture(g, routeMat.map!, (c, data) => c.drawImage(cityBusstopRouteFace(data.name || t('metro_station'), city), 0, 0))
-    const routePlate = plate(g, routeMat, ROUTE_W, ROUTE_H, ROUTE_X, 0.998, ROUTE_Z, 0)
-    keep.add(routePlate)
+    plate(g, routeMat, ROUTE_W, ROUTE_H, ROUTE_X, 0.998, ROUTE_Z, 0)
   } else {
-    const routeFallback = slab(g, m.accent, ROUTE_X, 0.995, ROUTE_Z, ROUTE_W, 0.02, ROUTE_H)
-    keep.add(routeFallback)
+    slab(g, m.accent, ROUTE_X, 0.995, ROUTE_Z, ROUTE_W, 0.02, ROUTE_H)
   }
 
   // 3. Landscape ad lightboxes & city-styled seating benches (strictly below transom beam).
@@ -1278,21 +1389,23 @@ export function buildCityBusstop(
   const benchDepth = city === 'wuhan' ? 0.42 : 0.36
   const benchSlats = city === 'chengdu' || city === 'hangzhou' ? 3 : 4
   panels.forEach(([x, w], i) => {
-    const box = slab(g, m.lightbox, x, CABINET_Y, PANEL_Z, w, CABINET_D, 1.64)
-    keep.add(box)
-    surfaceModelDetail(box, 'y', -1)
+    const box = new THREE.Mesh(
+      tierPanelGeometry(w, CABINET_D, 1.64, 'y', currentModelDetail(), -1),
+      m.lightbox,
+    )
+    box.position.set(x, CABINET_Y, PANEL_Z)
+    g.add(box)
     const leftPost = posts[i + 1]
     const rightPost = posts[i + 2] ?? posts[posts.length - 1]
     details.cabinetClamps(x - w / 2, x + w / 2, CABINET_Y, PANEL_Z, 1.64, leftPost, rightPost, postHalfW)
     const adRec = posters[i]
     for (const face of [0, 1] as const) {
       const sign = face ? 1 : -1
-      slab(g, m.lightbox, x, CABINET_Y + sign * FRAME_OFFSET, PANEL_Z, w - 0.14, 0.022, 1.54)
+      if (!low) slab(g, m.lightbox, x, CABINET_Y + sign * FRAME_OFFSET, PANEL_Z, w - 0.14, 0.022, 1.54)
       if (!ctx.ads || !adRec) continue
       const lit = ctx.ads.adFace(adRec.slug, w - 0.24, 1.45)
       const ad = plateOf(g, lit.geometry, lit.material, x, CABINET_Y + sign * POSTER_OFFSET, PANEL_Z, face === 0 ? 0 : Math.PI)
       ad.userData.adPoster = adRec.slug
-      keep.add(ad)
     }
     const benchW = Math.min(w - 0.12, Math.max(1.05, w * spec.benchWidthScale))
     const slatAccent = benchSlats > 1 ? m.benchLeg : null
@@ -1306,27 +1419,21 @@ export function buildCityBusstop(
       benchW,
       benchDepth,
       benchSlats,
-      keep,
       city === 'wuhan',
     )
   })
 
   // Rear portrait ad on the back of the route cabinet.
-  slab(g, m.lightbox, ROUTE_X, CABINET_Y + FRAME_OFFSET, ROUTE_Z, 0.80, 0.022, 1.96)
+  if (!low) slab(g, m.lightbox, ROUTE_X, CABINET_Y + FRAME_OFFSET, ROUTE_Z, 0.80, 0.022, 1.96)
   const sideRec = posters[panels.length]
   if (ctx.ads && sideRec) {
     const sidePoster = ctx.ads.adFace(sideRec.slug, ROUTE_W, ROUTE_H)
     const sideAd = plateOf(g, sidePoster.geometry, sidePoster.material, ROUTE_X, CABINET_Y + POSTER_OFFSET, ROUTE_Z, Math.PI)
     sideAd.userData.adPoster = sideRec.slug
-    keep.add(sideAd)
   }
 
   // Emit all merged steel fabrication details (bolted baseplates, hex bolts, beam splices, seams, soffit LEDs).
   details.emit(g, m, city)
-
-  for (const child of g.children) {
-    if (child instanceof THREE.Mesh && !keep.has(child)) omitModelDetail(child)
-  }
 
   return placeLocal(g, mod)
 }

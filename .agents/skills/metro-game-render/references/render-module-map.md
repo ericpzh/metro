@@ -67,18 +67,14 @@ Complete file-by-file ownership map of the Three.js rendering layer under `game/
 | `materialCanonical.ts` | `isOpaqueCanonicalSurface` and `canonicalUntexturedMaterialKey` for value-based untextured material consolidation (opaque-only by default for unsorted callers like `ExplodedLayout`; sorted transparent opt-in for `EquipmentBatches`). |
 | `sortedEquipmentGeometry.ts` | Single-draw indexed per-surface depth sorting for dense Low transparent equipment buckets. |
 | `surfaceBatches.ts` | `SurfaceBatches` instanced outdoor paving layer (`sidewalk`/`lawn`, 64 m per-finish per-storey buckets, `ghostMaterial` slicing, `surfaceModuleIds` picking). |
-| `staticInstances.ts` | `StaticInstances` subclass of `InstancedMesh` with conservative screen-pixel LOD hysteresis (up to 3 LODs) and whole-instance transparency sorting. |
+| `staticInstances.ts` | `StaticInstances` subclass of `InstancedMesh` for single-tier instanced outdoor assets with whole-instance transparency sorting. |
 | `trainBatches.ts` | `batchTrainStatic` (cross-group static opaque merging across nested refit sub-groups + per-leaf opaque batching), `sortedBatch`, `batchTrainDoors` (`InstancedMesh`), `batchTrainTransparent` and `batchPlatformDoors` (`BatchedMesh`), and `syncTrainDoorBatches`. |
-| `trainDetail.ts` | `trainDetails` and `trainDrawnTriangles`: prepared reference-only High/Low swaps for train bodies, door banks, and sorted glass (`TRAIN_DETAIL_MAX_RADIUS = 8`). |
 | `trainDoorMotion.ts` | `TRAIN_DOOR_PLUG_PHASE = 0.18` and `trainDoorMotion` reversible plug-out then slide curve. |
-| `trainPreparation.ts` | `trainPreparationPoses` and `trainPreparationFleet` generating bounded dormant consist plans (with a 2nd spare per appearance). |
-| `detailPolicy.ts` | `GraphicsQuality`, `DENSE_STATION_MODULES = 20_000`, `isDenseStation`, and `detailHeight` policy. |
-| `geometryDetail.ts` | `geometryDetailReady` (MeshoptSimplifier init), cached UV-weighted `coarseGeometry`, and `GeometryDetail` screen-pixel LOD controller. |
-| `meshopt-simplifier.d.ts` | TypeScript declarations for `three/examples/jsm/libs/meshopt_simplifier.module.js`. |
-| `modelDetail.ts` | Authored Low geometry helpers (`setModelDetail`, `omitModelDetail`, `boxModelDetail`, `panelModelDetail`, `beamModelDetail`, `surfaceModelDetail`, `tubeModelDetail`, `panelStripModelDetail`, `preparePrimitiveModelDetail`, `compactEquipmentSheets`, `modelDetailGeometry`). |
-| `sourceGeometryDetail.ts` | `SourceGeometryDetail` swapping unbatched/moving equipment to Low geometry while delegating raycasts to full geometry and hiding zero-tri omissions on layer 31. |
-| `planarArtworkDetail.ts` | Bakes coplanar vector artwork onto a 128 px/m Low canvas quad (`coherentModelDetail`) while keeping High vectors. |
-| `equipmentPreview.ts` | `EquipmentPreview` giving carried/fence previews the same `EquipmentBatches`, `SourceGeometryDetail`, and distance/storey LOD policy as placed equipment. |
+| `trainPreparation.ts` | `trainPreparationPoses` and `trainPreparationFleet` generating bounded dormant consist plans at the active tier (with a 2nd spare per appearance). |
+| `detailPolicy.ts` | `ModelDetail` / `GraphicsQuality` (`'high' | 'balanced' | 'low'`), `MODEL_DETAILS`, `nextGraphicsQuality`, `DENSE_STATION_MODULES = 20_000`, `isDenseStation`. |
+| `models/tierGeometry.ts` | Scoped active tier (`withModelDetail`, `currentModelDetail`, `isHighDetail`, `isBalancedDetail`, `isLowDetail`, `METRO_MODEL_DETAIL` env fallback) and direct 3-tier geometry primitives (`tierPanelGeometry`, `tierBeamGeometry`, `tierRodGeometry`, `tierCylinderGeometry`, `tierSegments`). |
+| `planarArtworkDetail.ts` | Keeps vector artwork in High/Balanced and bakes coplanar vector artwork onto a 128 px/m canvas quad directly in Low. |
+| `equipmentPreview.ts` | `EquipmentPreview` giving carried/fence previews the same `EquipmentBatches` and active tier as placed equipment. |
 | `modulePreviewDocument.ts` | Reuses the prepared immutable station document for hover previews and caches one source-module removal during moves. |
 | `modelNeighbours.ts` | Immutable per-array typed module index (`modelNeighbours`) and cell lookup (`modelCellAt`) with lightweight preview candidate overlays. |
 | `moduleGhostKey.ts` | Pure prototype fingerprint (`moduleGhostKey`) avoiding redundant hover ghost rebuilds. |

@@ -172,10 +172,8 @@ namespace Metro.EditModeTests {
 
                 Assert.IsTrue(crowdRenderer.View.TryGetActor(followedId, out var actor));
                 Assert.IsTrue(actor.Skin.forceRenderingOff, "Followed passenger must hide its own mesh from the eye camera");
-                var meshTierField = typeof(PassengerCrowdActor).GetField("MeshTier", BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.AreEqual(0, (int)meshTierField.GetValue(actor), "Followed passenger must force LOD0");
-                var expectedFullMesh = actor.Entry.prefab.GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMesh;
-                Assert.AreSame(expectedFullMesh, actor.Skin.sharedMesh, "Followed passenger uses FullMesh even on Detail.Low");
+                var expectedTierMesh = actor.Entry.prefab.GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMesh;
+                Assert.AreSame(expectedTierMesh, actor.Skin.sharedMesh, "Followed passenger uses the active single-tier catalogue mesh");
 
                 Assert.IsFalse(cam.orthographic, "Eye follow forces perspective");
                 Assert.AreEqual(75f, cam.fieldOfView, 1e-4f, "Eye follow sets 75° FOV");
@@ -787,19 +785,20 @@ namespace Metro.EditModeTests {
             target.Configure(StationPartRole.Prop, new[] { 0 });
 
             var mat = Track(CreateTestMaterial("DrawerLodMat"));
+            var prevTier = ModelDetailTiers.Active;
+            ModelDetailTiers.Active = ModelDetailTier.High;
             var parts = new StructureParts();
             parts.Cylinder(mat, Vector3.zero, 0.5f, 2f, 32);
             var meshes = new List<Mesh>();
             var tmpHost = Track(new GameObject("DrawerMeshTmp"));
             parts.Emit(tmpHost.transform, meshes, "lod-cyl");
             var lodMesh = Track(meshes[0]);
-            Assert.AreEqual(3, lodMesh.lodCount);
+            Assert.AreEqual(1, lodMesh.lodCount);
 
             var batch = batchGo.AddComponent<StationInstancedSurfaceBatch>();
             var mr = batchGo.GetComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             batch.ConfigureMatrices(lodMesh, 0, mr, new List<Matrix4x4> { Matrix4x4.identity }, followTransformOffset: false);
-            var worldBounds = lodMesh.bounds;
 
             var camGo = Track(new GameObject("DrawerOrthoCam"));
             var orthoCam = camGo.AddComponent<Camera>();
@@ -811,33 +810,23 @@ namespace Metro.EditModeTests {
             registry.Register(batchGo.transform, StationPartRole.Prop, new[] { 0 });
 
             try {
-                // High profile: orthographic zoom controls LOD0 (close) -> LOD2 (far out).
+                // Graphics settings switch active single-tier ModelDetailTiers.Active directly.
                 var high = new JObject { ["profile"] = "high" };
                 Assert.IsTrue(settings.TryHandle(new StationCommand { Type = "graphics.set", Payload = high }, high, out _, out _));
+                Assert.AreEqual(ModelDetailTier.High, ModelDetailTiers.Active);
 
-                orthoCam.orthographicSize = 3f; // large on screen -> tier 0
-                drawer.SampleLodView(orthoCam);
-                int nearTier = drawer.SelectMeshLod(lodMesh, batch, worldBounds, Vector3.zero);
-                Assert.AreEqual(0, nearTier, "Zoomed-in orthographic camera selects LOD0 on High profile");
+                var balanced = new JObject { ["profile"] = "balanced" };
+                Assert.IsTrue(settings.TryHandle(new StationCommand { Type = "graphics.set", Payload = balanced }, balanced, out _, out _));
+                Assert.AreEqual(ModelDetailTier.Balanced, ModelDetailTiers.Active);
 
-                orthoCam.orthographicSize = 120f; // tiny on screen -> tier 2
-                drawer.SampleLodView(orthoCam);
-                int farTier = drawer.SelectMeshLod(lodMesh, batch, worldBounds, Vector3.zero);
-                Assert.AreEqual(2, farTier, "Zoomed-out orthographic camera selects LOD2 on High profile");
-
-                // Low profile + HideUi: MinimumModelLod == 1 still forces tier >= 1 even right up close.
                 var low = new JObject { ["profile"] = "low" };
                 Assert.IsTrue(settings.TryHandle(new StationCommand { Type = "graphics.set", Payload = low }, low, out _, out _));
+                Assert.AreEqual(ModelDetailTier.Low, ModelDetailTiers.Active);
                 registry.State.ActiveLevel = 0;
                 registry.State.SetHideUi(true);
                 registry.Apply();
-                Assert.IsFalse(target.OtherLevelLod, "Active storey under HideUi is not OtherLevelLod");
-
-                orthoCam.orthographicSize = 2f; // huge on screen, but Low profile enforces MinimumModelLod == 1
-                drawer.SampleLodView(orthoCam);
-                int lowHideUiTier = drawer.SelectMeshLod(lodMesh, batch, worldBounds, Vector3.zero);
-                Assert.GreaterOrEqual(lowHideUiTier, 1, "Low profile + HideUi enforces MinimumModelLod >= 1");
             } finally {
+                ModelDetailTiers.Active = prevTier;
                 if (hadProfile) PlayerPrefs.SetString(ProfileKey, savedProfile); else PlayerPrefs.DeleteKey(ProfileKey);
                 if (hadUpscaling) PlayerPrefs.SetString(UpscalingKey, savedUpscaling); else PlayerPrefs.DeleteKey(UpscalingKey);
                 PlayerPrefs.Save();
@@ -1116,50 +1105,30 @@ namespace Metro.EditModeTests {
 
         [Test]
         public void RigidModelLodsTreeBudgetPillarsFinishesCatalogueStockDPsdAndEscalatorIndicatorsHold() {
-            // 1. Baked rigid model LODs reduce indices (LOD2 <= LOD1 <= LOD0, strictly reducing on baked entries) & Tree LOD2 <= 400 tris.
-            var lodGuids = AssetDatabase.FindAssets("t:StationRigidModelLods", new[] { "Assets/StationDesigner/Resources/ModelLods/Rigid" });
-            Assert.Greater(lodGuids.Length, 0);
-            int bakedCount = 0;
-            foreach (string guid in lodGuids) {
-                var lib = AssetDatabase.LoadAssetAtPath<StationRigidModelLods>(AssetDatabase.GUIDToAssetPath(guid));
-                foreach (var entry in lib.Meshes) {
-                    if (entry.Baked == null) continue;
-                    bakedCount++;
-                    long i0 = 0, i1 = 0, i2 = 0;
-                    for (int s = 0; s < entry.Baked.subMeshCount; s++) {
-                        i0 += entry.Baked.GetIndexCount(s, 0);
-                        i1 += entry.Baked.GetIndexCount(s, 1);
-                        i2 += entry.Baked.GetIndexCount(s, 2);
-                    }
-                    Assert.LessOrEqual(i1, i0, $"{lib.name}: LOD1 <= LOD0");
-                    Assert.LessOrEqual(i2, i1, $"{lib.name}: LOD2 <= LOD1");
-                    Assert.Less(i2, i0, $"{lib.name}: baked LOD2 strictly reduces LOD0");
+            // 1. Independent tier prefabs reduce triangles (Low <= Balanced <= High) & Tree Low cuts High by >50%.
+            static long CountPrefabTris(GameObject go) {
+                long total = 0;
+                foreach (var f in go.GetComponentsInChildren<MeshFilter>(true)) {
+                    var m = f.sharedMesh;
+                    if (m == null) continue;
+                    for (int s = 0; s < m.subMeshCount; s++)
+                        if (m.GetTopology(s) == MeshTopology.Triangles) total += m.GetIndexCount(s) / 3;
                 }
+                return total;
             }
-            Assert.Greater(bakedCount, 0);
-
-            var treePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/StationDesigner/Generated/Prefabs/Tree.prefab");
-            Assert.IsNotNull(treePrefab);
-            var treeLod = Resources.Load<StationRigidModelLods>(StationRigidModelLods.ResourcesPath + "Tree");
-            Assert.IsNotNull(treeLod);
-            long treeLod0Tris = 0, treeLod1Tris = 0, treeLod2Tris = 0;
-            foreach (var entry in treeLod.Meshes) {
-                var m = entry.Baked != null ? entry.Baked : entry.Source;
-                Assert.IsNotNull(m);
-                Assert.Greater(m.bounds.size.sqrMagnitude, 0f, "Tree mesh has non-empty bounds");
-                Assert.AreEqual(m.vertexCount, m.uv.Length, "Tree mesh preserves UVs");
-                int lod1 = Mathf.Clamp(1, 0, m.lodCount - 1);
-                int lod2 = Mathf.Clamp(m.lodCount - 1, 0, 2);
-                for (int s = 0; s < m.subMeshCount; s++) {
-                    treeLod0Tris += m.GetIndexCount(s, 0) / 3;
-                    treeLod1Tris += m.GetIndexCount(s, lod1) / 3;
-                    treeLod2Tris += m.GetIndexCount(s, lod2) / 3;
-                }
-            }
-            Assert.Greater(treeLod2Tris, 0, "Tree LOD2 preserves trunk/canopy triangles");
-            Assert.Less(treeLod1Tris, treeLod0Tris, $"Tree LOD1 ({treeLod1Tris}) strictly reduces LOD0 ({treeLod0Tris})");
-            Assert.Less(treeLod2Tris, treeLod1Tris, $"Tree LOD2 ({treeLod2Tris}) strictly reduces LOD1 ({treeLod1Tris})");
-            Assert.Less(treeLod2Tris, treeLod0Tris / 2, $"Tree LOD2 ({treeLod2Tris}) must cut LOD0 ({treeLod0Tris}) by >50%");
+            var treeHigh = Resources.Load<GameObject>(ModelDetailTiers.ResourcePath("Tree", ModelDetailTier.High));
+            var treeBal = Resources.Load<GameObject>(ModelDetailTiers.ResourcePath("Tree", ModelDetailTier.Balanced));
+            var treeLow = Resources.Load<GameObject>(ModelDetailTiers.ResourcePath("Tree", ModelDetailTier.Low));
+            Assert.IsNotNull(treeHigh, "Missing High Tree tier prefab");
+            Assert.IsNotNull(treeBal, "Missing Balanced Tree tier prefab");
+            Assert.IsNotNull(treeLow, "Missing Low Tree tier prefab");
+            long treeLod0Tris = CountPrefabTris(treeHigh);
+            long treeLod1Tris = CountPrefabTris(treeBal);
+            long treeLod2Tris = CountPrefabTris(treeLow);
+            Assert.Greater(treeLod2Tris, 0, "Tree Low preserves trunk/canopy triangles");
+            Assert.Less(treeLod1Tris, treeLod0Tris, $"Tree Balanced ({treeLod1Tris}) strictly reduces High ({treeLod0Tris})");
+            Assert.Less(treeLod2Tris, treeLod1Tris, $"Tree Low ({treeLod2Tris}) strictly reduces Balanced ({treeLod1Tris})");
+            Assert.Less(treeLod2Tris, treeLod0Tris / 2, $"Tree Low ({treeLod2Tris}) must cut High ({treeLod0Tris}) by >50%");
 
             // 2. Thick & slim pillars across heights 2/5/6/10 m: 1 shaft + 2 collars, metre UVs > 1, DefaultRoofFinish == floor.concrete.
             Assert.AreEqual("floor.concrete", StationStructureGeometry.DefaultRoofFinish);

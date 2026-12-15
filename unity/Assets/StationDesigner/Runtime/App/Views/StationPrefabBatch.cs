@@ -470,7 +470,6 @@ namespace Metro.App.Views {
 
             var filters = prefab.GetComponentsInChildren<MeshFilter>(true);
             if (filters == null || filters.Length == 0) return false;
-            var lodLibrary = Resources.Load<StationRigidModelLods>(StationRigidModelLods.ResourcesPath + prefab.name);
 
             var rootInv = prefab.transform.worldToLocalMatrix;
             var groups = new Dictionary<MaterialGroupKey, CombineBucket>();
@@ -487,7 +486,6 @@ namespace Metro.App.Views {
                 if (filter == null || !IsActiveInPrefab(filter.transform, prefab.transform)) continue;
                 var mesh = filter.sharedMesh;
                 if (mesh == null || mesh.vertexCount == 0) continue;
-                if (lodLibrary != null) mesh = lodLibrary.Resolve(mesh);
                 var renderer = filter.GetComponent<MeshRenderer>();
                 if (renderer == null || !renderer.enabled) continue;
                 var mats = renderer.sharedMaterials;

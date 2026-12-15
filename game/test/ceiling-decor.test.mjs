@@ -312,10 +312,10 @@ test('a drag sweep collects a run of either piece, and nothing else', () => {
  * Neither builder draws to a canvas at build time, so there is no DOM and no
  * station behind this.
  */
-function build(mod, materials = {}) {
+function build(mod, materials = {}, detail) {
   const mats = new Proxy(materials, { get: (t, k) => (t[k] ??= new THREE.MeshStandardMaterial({ name: String(k) })) })
   const data = { name: 't', seed: 1, cells: [], modules: [], lines: [] }
-  const group = buildModule(mod, { mats, data, trackCells: new Set(), finish: () => mats.steel, preview: false })
+  const group = buildModule(mod, { mats, data, trackCells: new Set(), finish: () => mats.steel, preview: false, detail })
   const meshes = []
   group.traverse((o) => {
     if (o.isMesh) meshes.push(o)
@@ -349,12 +349,14 @@ test('both digital faces share the upright time, date and weekday through midnig
   const map = new THREE.CanvasTexture({ getContext: () => ink })
   const clockDisplay = new THREE.MeshBasicMaterial({ map })
   const digital = createModule('clock-digital', 0, 0, 0, 'digital', 0)
-  const { meshes, root } = build(digital, { clockDisplay })
+  const { meshes, root } = build(digital, { clockDisplay }, 'high')
+  const { root: lowRoot } = build(digital, { clockDisplay }, 'low')
   for (const suffix of ['darkSteel', 'steel', 'black']) {
     const hw = root.getObjectByName(`clock-digital-frame-${suffix}`)
     assert.ok(hw && hw.isMesh, `digital clock includes clock-digital-frame-${suffix}`)
     assert.ok(hw.geometry.index.count > 0, `digital clock clock-digital-frame-${suffix} has triangles`)
-    assert.equal(hw.userData.lowDetailGeometry?.index?.count, 0, `digital clock clock-digital-frame-${suffix} drops at Low`)
+    assert.equal(hw.userData.lowDetailGeometry, undefined, `digital clock clock-digital-frame-${suffix} uses direct tier construction`)
+    assert.equal(lowRoot.getObjectByName(`clock-digital-frame-${suffix}`), undefined, `digital clock clock-digital-frame-${suffix} drops at Low`)
   }
   const faces = meshes.filter(mesh => mesh.material === clockDisplay)
   assert.equal(faces.length, 2)
@@ -1155,7 +1157,7 @@ test('the hover ghost’s 时钟 reads the sim clock too, and gives its hands ba
   const clocks = new ClockSystem(ctx)
   ghost.clocks = clocks
   ghost.plates = { ownsTexture: () => false }
-  ghost.modules = { fenceGroups: [] }
+  ghost.modules = { fenceGroups: [], surfaces: { setHiddenIds() {} } }
 
   ghost.setModulePreview(clock(2, 2))
   const group = ghost.previewGroup.children[0]
@@ -1218,7 +1220,8 @@ test('analogue clock and pole-mounted CCTV variants carry bolted pole hardware o
   ]
   for (const [paletteId, prefix] of cases) {
     const mod = createModule(paletteId, 0, 0, 0, `hw-${paletteId}`, 0)
-    const { root, box } = build(mod)
+    const { root, box } = build(mod, {}, 'high')
+    const { root: lowRoot } = build(mod, {}, 'low')
     const hwMeshes = []
     root.traverse((o) => {
       if (o.isMesh && o.name.startsWith(prefix)) hwMeshes.push(o)
@@ -1226,8 +1229,13 @@ test('analogue clock and pole-mounted CCTV variants carry bolted pole hardware o
     assert.ok(hwMeshes.length >= 2, `${paletteId}: emits grouped pole hardware meshes (${prefix}*)`)
     for (const mesh of hwMeshes) {
       assert.ok(mesh.geometry.index.count > 0, `${paletteId}: ${mesh.name} has triangles`)
-      assert.equal(mesh.userData.lowDetailGeometry?.index?.count, 0, `${paletteId}: ${mesh.name} omits detail at Low LOD`)
+      assert.equal(mesh.userData.lowDetailGeometry, undefined, `${paletteId}: ${mesh.name} uses direct tier construction`)
     }
+    const lowHw = []
+    lowRoot.traverse((o) => {
+      if (o.isMesh && o.name.startsWith(prefix)) lowHw.push(o)
+    })
+    assert.equal(lowHw.length, 0, `${paletteId}: omits ${prefix}* hardware at Low LOD`)
     assert.ok(box.max.z <= 4.0005, `${paletteId}: stays strictly at or below ceiling/4m cap (got ${box.max.z})`)
     if (paletteId === 'cctv-post') {
       assert.ok(Math.abs(box.min.z) < 1e-6, 'cctv-post base flange sits flush on z = 0')

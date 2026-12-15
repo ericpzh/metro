@@ -79,7 +79,6 @@ namespace Metro.Editor {
             ImportModel(directory, asset.file, modelPath);
             if (prefab.GetComponentsInChildren<MeshRenderer>(true).Length == 0)
                 throw new InvalidDataException("No mesh renderers: " + prefabPath);
-            StationMeshLodImporter.BakeRigidPrefab(prefab);
             Debug.Log("CITY_WAYFINDING_IMPORTED " + prefabPath);
         }
 
@@ -123,7 +122,6 @@ namespace Metro.Editor {
                 var prefab = PrefabUtility.SaveAsPrefabAsset(wrapper, prefabPath);
                 if (!prefab)
                     throw new InvalidDataException("Could not save: " + prefabPath);
-                StationMeshLodImporter.BakeRigidPrefab(prefab);
                 Debug.Log("CITY_WAYFINDING_IMPORTED " + prefabPath);
             } finally {
                 UnityEngine.Object.DestroyImmediate(wrapper);

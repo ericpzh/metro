@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { buildTrainBogie, BOGIE_AXLE_Z, BOGIE_AXLE_HALF_SPAN, BOGIE_WHEEL_Y, carBogieCentres, BOGIE_WHEEL_RADIUS, BOGIE_RAIL_Z } from '../src/render/models/pieces/TrainBogie.ts'
+import { withModelDetail } from '../src/render/models/tierGeometry.ts'
 import { buildTrackDetails } from '../src/render/models/pieces/TrackDetails.ts'
 import { createModelMaterials, disposeModelMaterials, disposeObject, buildTrain } from '../src/render/models.ts'
 import { STOCK, STOCK_CLASSES, CABIN_FLOOR_Z, TRAIN_ORIGIN_Z, DOOR_HEAD_Z, DOOR_SILL_Z, doorCentres } from '../src/sim/stock.ts'
@@ -38,38 +39,42 @@ test('shared bogie has full-size wheelsets, connected suspension and under-seat/
    assert.ok(flange.every(p=>p.y<-.04),'flange faces inboard, rather than outside the rail')
    assert.equal(Math.sign(tyre.position.y),side)
   }
-  let high=0,low=0
-  for(const part of root.children){high+=triangles(part.geometry);low+=triangles(part.userData.lowDetailGeometry??part.geometry)}
-  assert.ok(low<high*.25,`authored Low retains the bogie with ${low}/${high} triangles`)
-  for(const spring of named(root,'primary-coil-spring')) {
-   assert.equal(triangles(spring.userData.lowDetailGeometry),0)
-   for(const name of ['spring-seat','spring-frame-bracket'])assert.ok(named(root,name).some(part=>bounds(part).intersectsBox(bounds(spring))), 'visible primary spring meets its lower and upper seats')
-  }
+  const lowRoot=new THREE.Group();withModelDetail('low',()=>buildTrainBogie(lowRoot,mats,0))
+  try {
+   let high=0,low=0
+   for(const part of root.children){assert.equal(part.userData.lowDetailGeometry,undefined);high+=triangles(part.geometry)}
+   for(const part of lowRoot.children){assert.equal(part.userData.lowDetailGeometry,undefined);low+=triangles(part.geometry)}
+   assert.ok(low>0&&low<high*.25,`authored Low retains the bogie with ${low}/${high} triangles`)
+   assert.equal(named(lowRoot,'primary-coil-spring').length,0,'Low omits primary coil springs directly')
+   for(const spring of named(root,'primary-coil-spring')) {
+    for(const name of ['spring-seat','spring-frame-bracket'])assert.ok(named(root,name).some(part=>bounds(part).intersectsBox(bounds(spring))), 'visible primary spring meets its lower and upper seats')
+   }
+  }finally{disposeObject(lowRoot)}
  }finally{disposeObject(root)}
 }))
 
 test('both wheel treads contact the actual rail crowns in High and Low, with flange clearance inside the gauge',()=>withKit(mats=>{
- const bogie=new THREE.Group();buildTrainBogie(bogie,mats,0);bogie.position.z=TRAIN_ORIGIN_Z
  const rails=new THREE.Group();buildTrackDetails(rails,mats,mats.white,mats.darkSteel,4,3);rails.position.set(-1.5,-1,0)
+ rails.updateMatrixWorld(true)
  try {
-  bogie.updateMatrixWorld(true);rails.updateMatrixWorld(true)
-  for(const tyre of named(bogie,'wheel-tyre')) {
-   const x=tyre.position.x,y=tyre.position.y
-   const down=new THREE.Raycaster(new THREE.Vector3(x,y,2),new THREE.Vector3(0,0,-1))
-   const rail=down.intersectObject(rails,true)[0]
-   assert.ok(rail&&Math.abs(rail.point.z-RAIL_HEAD_Z)<1e-6,'actual model rail crown is under the wheel')
-   const high=tyre.geometry
-   for(const geometry of [high,tyre.userData.lowDetailGeometry]) {
-    tyre.geometry=geometry
-    const up=new THREE.Raycaster(new THREE.Vector3(x,y,RAIL_HEAD_Z-.2),new THREE.Vector3(0,0,1))
-    const tread=up.intersectObject(tyre)[0]
-    assert.ok(tread&&Math.abs(tread.point.z-rail.point.z)<1e-6,'round wheel meets the crown without sinking or hovering')
-   }
-   tyre.geometry=high
-   const inner=Math.abs(BOGIE_WHEEL_Y)-.042
-   assert.ok(inner<.7175,'flange stays on the gauge side of the 70 mm head')
+  for(const detail of ['high','balanced','low']) {
+   const bogie=new THREE.Group();withModelDetail(detail,()=>buildTrainBogie(bogie,mats,0));bogie.position.z=TRAIN_ORIGIN_Z
+   try {
+    bogie.updateMatrixWorld(true)
+    for(const tyre of named(bogie,'wheel-tyre')) {
+     const x=tyre.position.x,y=tyre.position.y
+     const down=new THREE.Raycaster(new THREE.Vector3(x,y,2),new THREE.Vector3(0,0,-1))
+     const rail=down.intersectObject(rails,true)[0]
+     assert.ok(rail&&Math.abs(rail.point.z-RAIL_HEAD_Z)<1e-6,'actual model rail crown is under the wheel')
+     const up=new THREE.Raycaster(new THREE.Vector3(x,y,RAIL_HEAD_Z-.2),new THREE.Vector3(0,0,1))
+     const tread=up.intersectObject(tyre)[0]
+     assert.ok(tread&&Math.abs(tread.point.z-rail.point.z)<1e-6,`${detail}: round wheel meets the crown without sinking or hovering`)
+     const inner=Math.abs(BOGIE_WHEEL_Y)-.042
+     assert.ok(inner<.7175,'flange stays on the gauge side of the 70 mm head')
+    }
+   }finally{disposeObject(bogie)}
   }
- }finally{disposeObject(bogie);disposeObject(rails)}
+ }finally{disposeObject(rails)}
 }))
 
 test('every A/B/C/D/L car gets two complete bogies without changing the passenger floor or doorway geometry',()=>withKit(mats=>{
@@ -106,14 +111,17 @@ test('every A/B/C/D/L car gets two complete bogies without changing the passenge
  }
 }))
 
-test('bogie source and authored Low geometries release exactly once',()=>withKit(mats=>{
- const root=new THREE.Group();buildTrainBogie(root,mats,0)
- const releases=new Map()
- for(const part of root.children)for(const geometry of [part.geometry,part.userData.lowDetailGeometry].filter(Boolean)){
-  releases.set(geometry,0);geometry.addEventListener('dispose',()=>releases.set(geometry,releases.get(geometry)+1))
+test('bogie active-tier geometries release exactly once',()=>withKit(mats=>{
+ for(const detail of ['high','balanced','low']) {
+  const root=new THREE.Group();withModelDetail(detail,()=>buildTrainBogie(root,mats,0))
+  const releases=new Map()
+  for(const part of root.children){
+   assert.equal(part.userData.lowDetailGeometry,undefined)
+   releases.set(part.geometry,0);part.geometry.addEventListener('dispose',()=>releases.set(part.geometry,releases.get(part.geometry)+1))
+  }
+  disposeObject(root)
+  for(const n of releases.values())assert.equal(n,1)
  }
- disposeObject(root)
- for(const n of releases.values())assert.equal(n,1)
 }))
 
 test('bogies match the reference outer-door bays with balanced inward offsets',()=>{
@@ -136,15 +144,19 @@ test('underfloor equipment fills the inter-bogie bay without moving the floor or
    const equipment=root.children.filter(p=>p.name.startsWith('underframe-'))
    for(const name of ['inverter','battery-cabinet','air-reservoir','vent','mounting-bracket','cable-conduit'])assert.ok(equipment.some(p=>p.name===`underframe-${name}`),`${stock}: ${name}`)
    const bogies=carBogieCentres(doorCentres({stock,cars:1}).sort((a,b)=>a-b))
-   let high=0,low=0
-   for(const part of equipment) {
-    const box=bounds(part)
-    assert.ok(box.min.x>=bogies[0]+1.64&&box.max.x<=bogies[1]-1.64,'clear of moving wheelsets')
-    assert.ok(box.max.z<CABIN_FLOOR_Z&&box.min.z>BOGIE_RAIL_Z+.15,'below floor and above the rail hardware')
-    assert.ok(box.min.y>-STOCK[stock].width/2&&box.max.y<STOCK[stock].width/2,'inside car width')
-    high+=triangles(part.geometry);low+=triangles(part.userData.lowDetailGeometry??part.geometry)
-   }
-   assert.ok(low<high*.4,'Low retains equipment silhouettes and omits the vents, latches and straps')
+   const lowRoot=buildTrain(mats,{x:0,y:0,z:0,stock,cars:1,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0,detail:'low'})
+   try {
+    let high=0,low=0
+    for(const part of equipment) {
+     const box=bounds(part)
+     assert.ok(box.min.x>=bogies[0]+1.64&&box.max.x<=bogies[1]-1.64,'clear of moving wheelsets')
+     assert.ok(box.max.z<CABIN_FLOOR_Z&&box.min.z>BOGIE_RAIL_Z+.15,'below floor and above the rail hardware')
+     assert.ok(box.min.y>-STOCK[stock].width/2&&box.max.y<STOCK[stock].width/2,'inside car width')
+     high+=triangles(part.geometry)
+    }
+    for(const part of lowRoot.children.filter(p=>p.name.startsWith('underframe-'))) low+=triangles(part.geometry)
+    assert.ok(low>0&&low<high*.4,'Low retains equipment silhouettes and omits the vents, latches and straps')
+   }finally{disposeObject(lowRoot)}
    const roofs=root.children.filter(p=>p.name===(stock==='D'?'d-car-roof':'car-roof'))
    const roof=Math.max(...roofs.map(p=>bounds(p).max.z))
    assert.ok(Math.abs(roof-(stock==='D'?3.25:3.15))<1e-5,'original roof height is retained')

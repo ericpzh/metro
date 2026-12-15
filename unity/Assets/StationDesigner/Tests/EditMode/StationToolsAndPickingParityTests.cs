@@ -844,7 +844,7 @@ namespace Metro.EditModeTests {
             preview.ShowModules(roofPlans);
             Assert.Greater(PreviewRendererCount(preview), 0, "ShowModules builds ghosts for all 5 roof variants");
 
-            // 3. Single prefab ghost preserves forceMeshLod == 0.
+            // 3. Single prefab ghost renders the active tier's single-LOD mesh without forcing LOD0 overrides.
             var benchReq = new StationPlacementRequest {
                 ToolType = "bench-steel-1", Rotation = 0,
                 Hit = StationPlacementHit.FromCellFace(2, 2, 0, 0, 0, 1, true, new StationPoint(2.5, 2.5, 1)),
@@ -854,9 +854,6 @@ namespace Metro.EditModeTests {
             preview.Show(benchPlan);
             var renderers = preview.GetComponentsInChildren<MeshRenderer>(true);
             Assert.Greater(renderers.Length, 0);
-            foreach (var mr in renderers) {
-                Assert.AreEqual(0, mr.forceMeshLod, "placement preview ghosts pin forceMeshLod = 0");
-            }
 
             // 4. ClearAll drops ghost, cell, and hover layers.
             preview.ClearAll();

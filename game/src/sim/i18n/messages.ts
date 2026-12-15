@@ -211,8 +211,10 @@ export const messages = {
   ambient_sound: { zh: '环境音', en: 'Ambient sound' },
   graphics_quality: { zh: '画质', en: 'Graphics quality' },
   graphics_low: { zh: '低画质', en: 'Low quality' },
+  graphics_balanced: { zh: '均衡画质', en: 'Balanced quality' },
   graphics_high: { zh: '高画质', en: 'High quality' },
   graphics_low_short: { zh: '低', en: 'Low' },
+  graphics_balanced_short: { zh: '均衡', en: 'Balanced' },
   graphics_high_short: { zh: '高', en: 'High' },
   upscaling: { zh: '画质增强（FSR）', en: 'FSR settings' },
   upscaling_ultra: { zh: '超高', en: 'Ultra' },
@@ -4138,6 +4140,14 @@ export const messages = {
   "loading_showcase_switching": {
     "zh": "正在切换到 {0}…",
     "en": "Loading {0}…"
+  },
+  "loading_model_detail_title": {
+    "zh": "正在切换模型细节",
+    "en": "Switching model detail"
+  },
+  "loading_model_detail_detail": {
+    "zh": "正在卸载旧模型并载入新模型，请稍候。",
+    "en": "Unloading previous models and loading the selected detail tier. Please wait."
   },
   "cctv_standby": {
     "zh": "待机 / 无信号",

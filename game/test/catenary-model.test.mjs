@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { buildTrackCatenary } from '../src/render/models/pieces/CatenaryModel.ts'
+import { withModelDetail } from '../src/render/models/tierGeometry.ts'
 import { createModelMaterials, disposeModelMaterials, disposeObject } from '../src/render/models.ts'
 import { trackHeadroom } from '../src/sim/track.ts'
 import { trackClearanceBlocked } from '../src/build/rail.ts'
@@ -39,25 +40,38 @@ for (const cfg of [{}, { tunnel: true }, { catenaryStyle: 'gantry' }, { bridge: 
   test(`catenary ${JSON.stringify(cfg)} retains contact, clearance and authored detail on short/long/wide runs`, () => withKit(mats => {
     for (const w of [1, 8, 17, 128]) for (const d of [3, 4]) {
       const root = new THREE.Group()
-      buildTrackCatenary(root, mats, track(w, d, cfg))
+      const balancedRoot = new THREE.Group()
+      const lowRoot = new THREE.Group()
+      withModelDetail('high', () => buildTrackCatenary(root, mats, track(w, d, cfg)))
+      withModelDetail('balanced', () => buildTrackCatenary(balancedRoot, mats, track(w, d, cfg)))
+      withModelDetail('low', () => buildTrackCatenary(lowRoot, mats, track(w, d, cfg)))
       try {
         assert.ok(bounds(root).max.z <= trackHeadroom(track(w, d, cfg)) + 1 + 1e-6, 'placement reserves the complete overhead assembly')
         const wire = named(root, 'catenary-contact-wire')[0]
+        const lowWire = named(lowRoot, 'catenary-contact-wire')[0]
         assert.ok(wire)
+        assert.ok(lowWire)
         const contact = bounds(wire)
         assert.ok(Math.abs(contact.min.z - CONTACT_STRIP_Z) < 1e-6)
         assert.ok(Math.abs(contact.min.x + .5) < 1e-6 && Math.abs(contact.max.x - (w - .5)) < 1e-6, 'wire reaches both module seams')
         assert.ok(Math.abs(contact.getCenter(new THREE.Vector3()).y - (d - 1) / 2) < 1e-6)
-        const lowContact = wire.userData.lowDetailGeometry.clone().applyMatrix4(wire.matrix)
-        lowContact.computeBoundingBox()
-        assert.ok(Math.abs(lowContact.boundingBox.min.z - CONTACT_STRIP_Z) < 1e-6, 'Low wire still touches the carbon strip')
-        lowContact.dispose()
-        let high = 0, low = 0
+        const lowContact = bounds(lowWire)
+        assert.ok(Math.abs(lowContact.min.z - CONTACT_STRIP_Z) < 1e-6, 'Low wire still touches the carbon strip')
+        let high = 0, balanced = 0, low = 0
         for (const part of root.children) {
+          assert.equal(part.userData.lowDetailGeometry, undefined)
           high += triangles(part.geometry)
-          low += triangles(part.userData.lowDetailGeometry ?? part.geometry)
           if (!part.name.endsWith('gantry-post') && part !== wire) assert.ok(bounds(part).min.z >= CONTACT_STRIP_Z - 1e-6, `${part.name} clears the collector`)
         }
+        for (const part of balancedRoot.children) {
+          assert.equal(part.userData.lowDetailGeometry, undefined)
+          balanced += triangles(part.geometry)
+        }
+        for (const part of lowRoot.children) {
+          assert.equal(part.userData.lowDetailGeometry, undefined)
+          low += triangles(part.geometry)
+        }
+        assert.ok(low <= balanced && balanced <= high, `tier order ${low} <= ${balanced} <= ${high}`)
         assert.ok(low < high * .3, `authored Low ${low}/${high} triangles`)
         for (const rot of [0, 1, 2, 3]) {
           root.rotation.z = rot * Math.PI / 2
@@ -65,7 +79,7 @@ for (const cfg of [{}, { tunnel: true }, { catenaryStyle: 'gantry' }, { bridge: 
           root.updateMatrixWorld(true)
           assert.ok(Math.abs(bounds(wire).min.z - (CONTACT_STRIP_Z - 8)) < 1e-6)
         }
-      } finally { disposeObject(root) }
+      } finally { disposeObject(root); disposeObject(balancedRoot); disposeObject(lowRoot) }
     }
   }))
 }
@@ -95,11 +109,11 @@ test('tunnel assembly fits below the crown and uses rigid flanges with wall cant
     for (const name of ['catenary-rigid-flange', 'catenary-rigid-web', 'catenary-tunnel-wall-plate', 'catenary-tunnel-cantilever', 'catenary-tunnel-brace', 'catenary-ribbed-insulator']) assert.ok(named(root, name).length, name)
     assert.equal(named(root, 'catenary-messenger-wire').length, 0)
     const geometries = new Set()
-    for (const part of root.children) { geometries.add(part.geometry); if (part.userData.lowDetailGeometry) geometries.add(part.userData.lowDetailGeometry) }
+    for (const part of root.children) { assert.equal(part.userData.lowDetailGeometry, undefined); geometries.add(part.geometry) }
     const releases = new Map()
     for (const geometry of geometries) geometry.addEventListener('dispose', () => releases.set(geometry, (releases.get(geometry) ?? 0) + 1))
     disposeObject(root)
-    for (const geometry of geometries) assert.equal(releases.get(geometry), 1, 'source and prepared Low geometry release exactly once')
+    for (const geometry of geometries) assert.equal(releases.get(geometry), 1, 'active tier geometry releases exactly once')
   } finally { root.clear() }
 }))
 
@@ -148,7 +162,13 @@ for (const bridge of [false, true]) test(`gantry joints seat every arm and cross
       assert.equal(named(root,'catenary-truss-chord').length,0)
       assert.equal(named(root,'catenary-truss-web').length,0)
       // Cleats remain solid at Low; changing wire detail cannot reopen joints.
-      for (const mount of named(root, 'catenary-arm-mount')) assert.ok(!mount.userData.lowDetailGeometry || triangles(mount.userData.lowDetailGeometry) > 0)
+      const lowRoot = new THREE.Group()
+      withModelDetail('low', () => buildTrackCatenary(lowRoot, mats, track(17, d, bridge ? {bridge:true} : {catenaryStyle:'gantry'})))
+      try {
+        const lowMounts = named(lowRoot, 'catenary-arm-mount')
+        assert.ok(lowMounts.length > 0)
+        for (const mount of lowMounts) assert.ok(triangles(mount.geometry) > 0)
+      } finally { disposeObject(lowRoot) }
     } finally { disposeObject(root) }
   }
 }))

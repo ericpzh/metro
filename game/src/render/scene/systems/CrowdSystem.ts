@@ -15,8 +15,9 @@
 // `pickAgent` and `setRoute` never touch the sim.
 
 import * as THREE from 'three'
-import { passengerMesh, passengerFrames, passengerWalkDistance, passengerAppearance, passengerDisplayedActivity, passengerActionChannel, PASSENGER_WALK_FRAMES, PASSENGER_WALK_PROFILES, PASSENGER_EYE_HEIGHT } from '../../passengerModel.ts'
+import { passengerMesh, passengerFrames, passengerWalkDistance, passengerAppearance, passengerDisplayedActivity, passengerActionChannel, PASSENGER_WALK_FRAMES, PASSENGER_WALK_PROFILES, PASSENGER_EYE_HEIGHT, releasePassengerTier } from '../../passengerModel.ts'
 import type { PassengerAppearance } from '../../passengerModel.ts'
+import type { ModelDetail } from '../../detailPolicy.ts'
 import { passengerWalkProfile } from '../../../sim/walking.ts'
 import { unpackActivity, packActivity, activityEndTime, ACTIVITY_DURATION } from '../../../sim/activities.ts'
 import { passengerActivityOffset, PASSENGER_ACTIVITY_GARMENTS } from '../../passengerActivities.ts'
@@ -27,7 +28,7 @@ import { AgentState } from '../../../sim/types.ts'
 import { PASSENGER_CULL_HEIGHT_FRACTION, PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY } from '../../../sim/constants.ts'
 import { floorBand, floorsKey, groundDisplayBand, hasGroundFloor } from '../../../sim/floors.ts'
 import { ZONE_PAINT_LIST } from '../../../sim/zones.ts'
-import { contactShadowVisible, crowdVisible, levelSide } from '../../levelSlicing.ts'
+import { contactShadowVisible, crowdVisible } from '../../levelSlicing.ts'
 import {
   ROUTE_MAX_POINTS,
   ROUTE_MAX_QUADS,
@@ -103,18 +104,8 @@ interface CrowdDraw {
 export class CrowdSystem extends SceneSystem {
   readonly staff: StationStaffView
   agents: THREE.InstancedMesh
-  /**
-   * The Low-detail crowd (§9.3): the same animated atlas driven by a coarser
-   * baked topology. The renderer keeps both prepared draws in the scene and packs
-   * each passenger into the one its storey asks for — the storey being edited
-   * draws full, a ghosted storey draws the reduced topology — so 高画质 gets
-   * per-level detail instead of one crowd-wide switch. 低画质 puts the whole crowd
-   * on this draw and 隐藏界面 restores the full one.
-   */
-  agentsLow: THREE.InstancedMesh
-  private drawFull!: CrowdDraw
-  private drawLow!: CrowdDraw
-  private detailPolicy = ''
+  private draw!: CrowdDraw
+  private loadedDetail: ModelDetail
   blobs: THREE.InstancedMesh
   overlay: THREE.InstancedMesh | null = null
   zoneOverlay: THREE.InstancedMesh | null = null
@@ -189,12 +180,9 @@ export class CrowdSystem extends SceneSystem {
   constructor(ctx: SceneContext) {
     super(ctx)
     this.staff = new StationStaffView(ctx)
-    this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY)
-    this.agentsLow = passengerMesh(PASSENGER_INSTANCE_CAPACITY, 'low')
-    // Both draws stay in the scene: `count` (and the per-storey split) decides
-    // what each submits, so a level change never toggles a whole mesh.
+    this.loadedDetail = this.ctx.graphicsQuality ?? 'high'
+    this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY, this.loadedDetail)
     this.ctx.scene.add(this.agents)
-    this.ctx.scene.add(this.agentsLow)
 
     const blobGeo = new THREE.CircleGeometry(0.42, 10)
     this.blobs = new THREE.InstancedMesh(blobGeo, this.ctx.mats.blob, PASSENGER_INSTANCE_CAPACITY)
@@ -203,8 +191,7 @@ export class CrowdSystem extends SceneSystem {
     this.blobs.renderOrder = 2
     this.ctx.scene.add(this.blobs)
     this.ctx.scene.add(this.zoneLabels)
-    this.drawFull = this.drawRecord(this.agents)
-    this.drawLow = this.drawRecord(this.agentsLow)
+    this.draw = this.drawRecord(this.agents)
 
     // The 选择 tool's route preview: one ribbon on the walk surface, a ring under
     // the passenger it belongs to and a ring where the walk ends. The position
@@ -227,8 +214,6 @@ export class CrowdSystem extends SceneSystem {
 
     this.agentRing = this.routeRing(0.3, 0.46, 0.95)
     this.destRing = this.routeRing(0.36, 0.54, 0.8)
-    // Record the starting policy so the first frame already packs by storey.
-    this.detailPolicy = this.detailPolicyKey()
   }
 
   /** The attribute set and slot map one prepared crowd draw packs into. */
@@ -246,42 +231,30 @@ export class CrowdSystem extends SceneSystem {
     }
   }
 
-  /** The quality/Hide-UI policy a crowd repack depends on, as one comparable key. */
-  private detailPolicyKey(): string {
-    return `${this.ctx.detailEnabled !== false}|${this.ctx.hideUI}|${this.ctx.graphicsQuality ?? 'high'}`
-  }
+  /** Unload old-tier crowd + staff meshes and load ONLY the newly selected LOD tier. */
+  switchDetail(detail: ModelDetail): void {
+    if (detail === this.loadedDetail) return
+    const previous = this.loadedDetail
+    const oldMesh = this.agents
+    const oldVisible = oldMesh.visible
+    this.staff.unloadModels()
+    this.ctx.scene.remove(oldMesh)
+    oldMesh.geometry.dispose()
+    ;(oldMesh.material as THREE.Material).dispose()
+    oldMesh.dispose()
+    releasePassengerTier(previous)
 
-  /**
-   * Which prepared topology a passenger on storey band `level` is drawn with.
-   *
-   * 低画质 draws the whole crowd reduced, including in 隐藏界面. In 高画质 the
-   * crowd follows the same rule as the
-   * fixtures and consists beside it: the storey being edited is drawn full, and a
-   * ghosted storey (显示其他层) is drawn with the reduced topology. `level` is the
-   * `storeyBand` the same repack records in the draw's `passengerLevel` attribute.
-   */
-  private crowdDetail(level: number): 'full' | 'low' {
-    if (this.ctx.detailEnabled === false) return 'full'
-    if (this.ctx.graphicsQuality === 'low') return 'low'
-    if (this.ctx.hideUI) return 'full'
-    return levelSide([level], this.ctx.activeZ) === 'active' ? 'full' : 'low'
-  }
-
-  /**
-   * A quality or Hide-UI change re-splits the crowd between its two prepared
-   * draws. Both meshes stay in the scene; nothing is rebuilt or reallocated, and
-   * the next frame repacks pose, identity and level for every slot.
-   */
-  applyDetail(): void {
-    const policy = this.detailPolicyKey()
-    if (policy === this.detailPolicy) return
-    this.detailPolicy = policy
-    // Both draws may carry different identities after the re-split: repack outfit
-    // and ink for every slot instead of trusting the previous slot map.
-    this.drawFull.ids.fill(-1)
-    this.drawLow.ids.fill(-1)
+    this.loadedDetail = detail
+    this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY, detail)
+    this.agents.visible = oldVisible
+    this.ctx.scene.add(this.agents)
+    this.draw = this.drawRecord(this.agents)
     this.renderedKey = ''
     this.snapshotVersion++
+  }
+
+  applyDetail(): void {
+    this.switchDetail(this.ctx.graphicsQuality ?? 'high')
   }
 
   /** One flat ring of the route preview, lying on the floor. */
@@ -365,7 +338,6 @@ export class CrowdSystem extends SceneSystem {
   clipMaterials(): THREE.Material[] {
     return [
       this.agents.material,
-      this.agentsLow.material,
       this.blobs.material,
       // The route preview is drawn in the station too: a cut that hides the floor
       // it lies on has to hide the line as well.
@@ -781,20 +753,18 @@ export class CrowdSystem extends SceneSystem {
       this.renderedKey = ''
       return
     }
-    const key = `${this.snapshotVersion}|${this.playing}|${this.ctx.activeZ}|${this.ctx.ghost}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${floorsKey(this.ctx.floors)}|${this.agentsShown}|${this.followAgentId}|${this.detailPolicyKey()}|${camera?.matrixWorld.elements.join(',') ?? ''}|${camera?.projectionMatrix.elements.join(',') ?? ''}`
+    const key = `${this.snapshotVersion}|${this.playing}|${this.ctx.activeZ}|${this.ctx.ghost}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${floorsKey(this.ctx.floors)}|${this.agentsShown}|${this.followAgentId}|${this.loadedDetail}|${camera?.matrixWorld.elements.join(',') ?? ''}|${camera?.projectionMatrix.elements.join(',') ?? ''}`
     if (!force && !this.playing && key === this.renderedKey) return
     this.renderedKey = key
     if (camera) this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const alpha = Math.min(1, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs)
-    const full = this.drawFull, low = this.drawLow
-    full.count = 0; full.appearance = false
-    low.count = 0; low.appearance = false
+    const group = this.draw
+    group.count = 0; group.appearance = false
     const dt = this.playing && this.lastRenderTime > 0 ? Math.max(0, Math.min(0.05, (now - this.lastRenderTime) / 1000)) : 0
     this.lastRenderTime = now
     const pos = this.tmpP
     const n = this.agentCount
-    const fullMatArr = full.mesh.instanceMatrix.array as Float32Array
-    const lowMatArr = low.mesh.instanceMatrix.array as Float32Array
+    const matArr = group.mesh.instanceMatrix.array as Float32Array
     const blobMatArr = this.blobs.instanceMatrix.array as Float32Array
     let followed = false
     let blobCount = 0
@@ -869,8 +839,6 @@ export class CrowdSystem extends SceneSystem {
         const level = onStreet
           ? groundDisplayBand(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
           : floorBand(pos.z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
-        const isLow = this.crowdDetail(level) === 'low'
-        const group = isLow ? low : full
         const slot = group.count++
         if (group.ids[slot] !== id) {
           group.ids[slot] = id
@@ -888,7 +856,6 @@ export class CrowdSystem extends SceneSystem {
         const yaw = this.yaws[i]
         const cos = Math.cos(yaw), sin = Math.sin(yaw)
         const sx = appearance[2], sy = appearance[3], sz = appearance[1]
-        const matArr = isLow ? lowMatArr : fullMatArr
         const off = slot * 16
         matArr[off] = cos * sx;      matArr[off + 1] = sin * sx;  matArr[off + 2] = 0;   matArr[off + 3] = 0
         matArr[off + 4] = -sin * sy; matArr[off + 5] = cos * sy;  matArr[off + 6] = 0;   matArr[off + 7] = 0
@@ -918,9 +885,8 @@ export class CrowdSystem extends SceneSystem {
       }
 
     }
-    for (const group of [full, low]) {
-      group.mesh.count = group.count
-      if (!group.count) continue
+    group.mesh.count = group.count
+    if (group.count) {
       const attributes = [group.pose, group.activity, group.mesh.instanceMatrix, group.level]
       if (group.appearance) {
         attributes.push(group.outfit)
@@ -956,7 +922,6 @@ export class CrowdSystem extends SceneSystem {
     this.agentsShown = on
     this.staff.setVisible(on)
     this.agents.visible = on
-    this.agentsLow.visible = on
     this.blobs.visible = on
     if (!on) {
       this.agentRing.visible = false
@@ -1196,7 +1161,7 @@ export class CrowdSystem extends SceneSystem {
     // `blobs` wears the shared `mats.blob`, which the material set disposes itself.
     this.staff.dispose()
     this.agents.userData.disposePassenger()
-    for (const mesh of [this.agents, this.agentsLow, this.blobs]) {
+    for (const mesh of [this.agents, this.blobs]) {
       mesh.geometry.dispose()
       if (mesh !== this.blobs) (mesh.material as THREE.Material).dispose()
       mesh.dispose()

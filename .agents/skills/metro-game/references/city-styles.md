@@ -389,16 +389,16 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
     `_BaseMap`, and `_MainTex` (`StationTvmStyle.ApplySolidColour`) so glTFast PBR
     shaders pick up the override.
   - **TVMs (`StationTvmStyle.cs` + `StationModuleGroups.cs`):** `"tvm"` is excluded
-    from `IsBatchableEquipment` and built via `BuildTvm` (`Tvm.prefab` +
-    `StationTvmStyle.Apply` + `StationRigidModelLods.Apply`). CPU-painted `256 × 64`
+    from `IsBatchableEquipment` and built via `BuildTvm` (active tier `Tvm.prefab` +
+    `StationTvmStyle.Apply`). CPU-painted `256 × 64`
     marquee `Texture2D`s write row `0` = physical top (matching glTFast's flipped V on
     the `tvmMarquee` mesh), bind via `StationSignMaterials.ApplyTexture`, and cache on
     `WorldState` (`TvmMaterials`, `TvmMarquees`, `Textures`) with full disposal in
     `Purge()`. For geometry changes, export with
     `node tools/unity-assets/export-display.mjs <out> --tvm-only`, replace the
-    generated `tvm.glb` with its existing GUID, and bake the `Tvm` rigid LOD
-    sidecar. Keep the named shell, covers, console and trim roles in sync with
-    `StationTvmStyle.Apply`.
+    generated `tvm.glb` with its existing GUID, and rebuild tiers via
+    `export-model-tiers.mjs` + `metro-unity.ps1 build-model-tiers`. Keep the named shell,
+    covers, console and trim roles in sync with `StationTvmStyle.Apply`.
   - **Gates (`StationGateStyle.cs` + `OpeningModuleViews.cs`):** `RequestFor` populates
     `request.LineColour` from `index.Lines[0].Colour` for `gate`; `StationGateStyle.Apply`
     re-skins cabinet meshes by clean glTFast node name (`gate-body`, `gate-maint-hatch`,
@@ -467,14 +467,14 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
 - **Unity 6 URP parity (`export-canopy.mjs`, `export-city-busstops.mjs`, `CityBusstopImporter.cs`, `ModuleViews.cs`, `StationModuleGroups.cs`):**
   - `node tools/unity-assets/export-canopy.mjs` exports Guangzhou's canonical
     `busstop-short.glb` (3,100 tris) and `busstop-long.glb` (4,800 tris) preserving existing
-    `.glb.meta` and `BusstopShort.prefab` / `BusstopLong.prefab` GUIDs, with rigid LODs
-    re-baked via `metro bake_rigid_model_lod --prefab BusstopShort` & `BusstopLong`.
+    `.glb.meta` and `BusstopShort.prefab` / `BusstopLong.prefab` GUIDs.
   - `node tools/unity-assets/export-city-busstops.mjs` deterministically exports and
     `gltf-validator`-verifies all 22 non-Guangzhou GLBs (`city-busstop-<city>-<short|long>.glb`).
-  - `CityBusstopImporter.cs` (`metro import_city_busstops` + `metro generate_runtime_catalogue`)
-    imports all 22 GLBs into `Generated/Models/`, creates 180°-Y basis prefabs
-    `CityBusstop<City><Short|Long>.prefab` with `≤ 0.02 m` bounds parity, and bakes
-    `Resources/ModelLods/Rigid/CityBusstop*.asset` sidecars.
+  - `CityBusstopImporter.cs` (`metro import_city_busstops`)
+    imports all 22 GLBs into `Generated/Models/` and creates 180°-Y basis prefabs
+    `CityBusstop<City><Short|Long>.prefab` with `≤ 0.02 m` bounds parity; rebuild
+    independent tiers (`Resources/ModelTiers/{High,Balanced,Low}/CityBusstop*.prefab`)
+    via `export-model-tiers.mjs` + `metro-unity.ps1 build-model-tiers`.
   - `tools/unity-assets/build-runtime-views.mjs` registers `city:<city>:busstop-{short,long}`
     (`cells: 4 / 8`, `offset: [0.5, 0.5, 1]`) and aliases Guangzhou to `busstop-{short,long}`.
   - `ModuleViews.cs` resolves `busstop` through `CityPart(baseKey)` with Guangzhou fallback;

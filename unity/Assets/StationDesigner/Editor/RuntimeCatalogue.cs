@@ -108,8 +108,9 @@ namespace Metro.Editor {
                     !Metro.View.RoadVehicleViewKeys.IsVehicleKey(row.key))
                     Debug.Log($"Runtime view {row.key} has no recipe row (promoted without a recipe): {row.prefab}");
                 var offset = row.offset != null && row.offset.Length == 3 ? new Vector3(row.offset[0], row.offset[1], row.offset[2]) : new Vector3(.5f, .5f, 1);
+                var resourceName = string.IsNullOrEmpty(row.prefab) ? "" : Path.GetFileNameWithoutExtension(row.prefab);
                 entries.Add(new Metro.View.RuntimeCatalogue.Entry {
-                    key = row.key, kind = row.kind, prefab = prefab, prefabPath = row.prefab ?? "", generator = row.generator ?? "",
+                    key = row.key, kind = row.kind, prefabPath = row.prefab ?? "", resourceName = resourceName, generator = row.generator ?? "",
                     binding = row.binding ?? "", recipeId = row.recipeId ?? "", city = row.city ?? "", part = row.part ?? "",
                     status = row.status ?? "", offset = offset, cells = row.cells, palette = row.palette,
                 });
@@ -118,7 +119,7 @@ namespace Metro.Editor {
                     if (probe != null) probes.Add(probe);
                 }
             }
-            catalogue.schemaVersion = 1;
+            catalogue.schemaVersion = 2;
             catalogue.entries = entries.ToArray();
             EditorUtility.SetDirty(catalogue);
             AssetDatabase.SaveAssets();
@@ -246,7 +247,8 @@ namespace Metro.Editor {
                 if (!byKey.TryGetValue(row.key, out var entry)) { problems.Add("missing entry: " + row.key); continue; }
                 if (entry.kind != row.kind) problems.Add($"{row.key}: kind {entry.kind} != {row.kind}");
                 if ((entry.prefabPath ?? "") != (row.prefab ?? "")) problems.Add($"{row.key}: prefab {entry.prefabPath} != {row.prefab}");
-                if (!string.IsNullOrEmpty(row.prefab) && !entry.prefab) problems.Add($"{row.key}: prefab reference not resolved");
+                var expectedResource = string.IsNullOrEmpty(row.prefab) ? "" : Path.GetFileNameWithoutExtension(row.prefab);
+                if ((entry.resourceName ?? "") != expectedResource) problems.Add($"{row.key}: resourceName {entry.resourceName} != {expectedResource}");
                 if ((entry.generator ?? "") != (row.generator ?? "")) problems.Add($"{row.key}: generator {entry.generator} != {row.generator}");
                 if ((entry.binding ?? "") != (row.binding ?? "")) problems.Add($"{row.key}: binding {entry.binding} != {row.binding}");
                 var expectedOffset = row.offset != null && row.offset.Length == 3

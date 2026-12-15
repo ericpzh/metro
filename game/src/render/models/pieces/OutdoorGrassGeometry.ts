@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Rng } from '../../../sim/rng.ts'
 
-const detailed = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
+const detailedHigh = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
+const detailedBalanced = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
 const MEADOW_FLOWERS = [
   [-.31, -.26, 0xf2cc42], [-.08, -.34, 0xf4f2e8], [.24, -.21, 0xe694b0], [-.25, .07, 0xf4f2e8],
   [.05, .02, 0xf0c438], [.33, .12, 0xf4f2e8], [-.14, .32, 0xe28ea9], [.21, .34, 0xf2cc42],
@@ -12,9 +13,11 @@ const CLOVER_FLOWERS = [
 ] as const
 
 /** Add lightweight folded blades to the web detail mesh while retaining the slab for picking and export. */
-export function outdoorGrassGeometry(slab: THREE.BufferGeometry, variant?: string): THREE.BufferGeometry {
-  const cached = detailed.get(slab)
+export function outdoorGrassGeometry(slab: THREE.BufferGeometry, variant?: string, detail: 'high' | 'balanced' = 'high'): THREE.BufferGeometry {
+  const cache = detail === 'balanced' ? detailedBalanced : detailedHigh
+  const cached = cache.get(slab)
   if (cached) return cached
+  const balanced = detail === 'balanced'
   slab.computeBoundingBox()
   const top = slab.boundingBox!.max.z
   const rng = new Rng(0x47524153)
@@ -60,24 +63,27 @@ export function outdoorGrassGeometry(slab: THREE.BufferGeometry, variant?: strin
     for (const index of triangles) indices.push(offset + index)
   }
   if (variant === 'grass-paver') {
+    const grid = balanced ? 3 : 4
+    const step = balanced ? .068 : .052
     for (let py = -1; py <= 1; py++) for (let px = -1; px <= 1; px++) {
       const x = px / 3, y = py / 3
-      for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
-        plant(x + (col + random() - 2) * .052, y + (row + random() - 2) * .052,
+      for (let row = 0; row < grid; row++) for (let col = 0; col < grid; col++) {
+        plant(x + (col + random() - grid / 2) * step, y + (row + random() - grid / 2) * step,
           x - .12, x + .12, y - .12, y + .12)
       }
     }
   } else {
-    for (let row = 0; row < 15; row++) for (let col = 0; col < 15; col++) {
-      const x = -.5 + (col + .14 + random() * .72) / 15
-      const y = -.5 + (row + .14 + random() * .72) / 15
+    const grid = balanced ? 10 : 15
+    for (let row = 0; row < grid; row++) for (let col = 0; col < grid; col++) {
+      const x = -.5 + (col + .14 + random() * .72) / grid
+      const y = -.5 + (row + .14 + random() * .72) / grid
       if (variant === 'stepping-stone' &&
           ((Math.abs(x + .20) < .26 && Math.abs(y + .22) < .20) ||
            (Math.abs(x - .20) < .26 && Math.abs(y - .22) < .20))) continue
       plant(x, y, -.5, .5, -.5, .5)
     }
   }
-  if (variant === 'meadow' || variant === 'clover') {
+  if (!balanced && (variant === 'meadow' || variant === 'clover')) {
     const clover = variant === 'clover'
     const stem = new THREE.Color(clover ? 0x44743c : 0x658335)
     const center = new THREE.Color(clover ? 0xbacba4 : 0xd29532)
@@ -118,6 +124,6 @@ export function outdoorGrassGeometry(slab: THREE.BufferGeometry, variant?: strin
   grass.computeVertexNormals()
   const geometry = mergeGeometries([slab, grass])!
   grass.dispose()
-  detailed.set(slab, geometry)
+  cache.set(slab, geometry)
   return geometry
 }

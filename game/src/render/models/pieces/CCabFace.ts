@@ -1,6 +1,7 @@
 import * as THREE from 'three'
+import type { ModelDetail } from '../../detailPolicy.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { atLeastBalanced, isHighDetail, tierSegments } from '../tierGeometry.ts'
 import { cabPaneOutline } from './CabApertures.ts'
 import { seatCabFront } from './CabSkin.ts'
 import type { CabPaintRegion } from './CabSkin.ts'
@@ -8,7 +9,7 @@ import { buildTrainWiper } from './TrainWiper.ts'
 
 type Profile = [fraction: number, height: number][]
 
-export function cCabPaintRegions(width: number, low = false): CabPaintRegion[] {
+export function cCabPaintRegions(width: number, low?: boolean | ModelDetail): CabPaintRegion[] {
   const points = (profile: Profile, side = 1) =>
     profile.map(([y, z]) => new THREE.Vector2(side * y * width, z))
   const symmetric = (profile: Profile) => [...points(profile.slice(1).reverse(), -1), ...points(profile)]
@@ -27,7 +28,8 @@ export function cCabPaintRegions(width: number, low = false): CabPaintRegion[] {
     outline.quadraticCurveTo(1.291, 2.19, 1.181, 2.942)
     outline.quadraticCurveTo(1.132, 3.022, 1.102, 2.893)
     outline.bezierCurveTo(rim ? 1.02 : 1.056, 2.47, rim ? 1.051 : 1.08, 1.585, 1.306, rim ? 1.255 : 1.322)
-    return outline.getPoints(low ? 3 : 12).slice(0, -1)
+    const steps = typeof low === 'boolean' ? (low ? 3 : 12) : tierSegments(12, 6, 3, low)
+    return outline.getPoints(steps).slice(0, -1)
   }
   const cheeks = (outline: THREE.Vector2[]): CabPaintRegion[] =>
     ([-1, 1] as const).map(side => ({ outline, side, minHalfWidth: width * .426 }))
@@ -51,31 +53,32 @@ export function buildCCabFace(group: THREE.Group, mats: ModelMaterials, shell: T
   const reference = .2
   const basis = new THREE.Matrix4().makeBasis(
     new THREE.Vector3(0, outward, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(outward, 0, 0))
-  const fit = (name: string, material: THREE.Material, geometry: (low: boolean) => THREE.BufferGeometry,
+  const fit = (name: string, material: THREE.Material, geometry: THREE.BufferGeometry,
     lift: number, y = 0, z = 0) => {
-    const part = new THREE.Mesh(geometry(false), material)
+    const part = new THREE.Mesh(geometry, material)
     part.name = `c-cab-${name}`
     part.position.set(nose + outward * reference, outward * y, z)
     part.setRotationFromMatrix(basis)
-    setModelDetail(part, geometry(true))
     seatCabFront(part, shell, nose, outward, reference, lift, 1)
     group.add(part)
   }
   const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number, lowSegments = 2) =>
-    fit(name, material, low => new THREE.ShapeGeometry(shape, low ? lowSegments : 8), lift)
+    fit(name, material, new THREE.ShapeGeometry(shape, tierSegments(8, Math.max(lowSegments, 4), lowSegments)), lift)
   const lens = (name: string, material: THREE.Material, y: number, z: number, radius: number, lift: number) =>
-    fit(name, material, low => new THREE.CircleGeometry(radius, low ? 4 : 16), lift, y, z)
+    fit(name, material, new THREE.CircleGeometry(radius, tierSegments(16, 8, 4)), lift, y, z)
 
-  const seam = cabPaneOutline(width * .285, 1.904, width * .216, 1.914, .099)
-  seam.holes.push(cabPaneOutline(width * .285 - .029, 1.875, width * .216, 1.914, .085))
-  panel('front-door-seam', mats.rubber, seam, .012)
-  omitModelDetail(group.children.at(-1)!, true)
+  if (isHighDetail()) {
+    const seam = cabPaneOutline(width * .285, 1.904, width * .216, 1.914, .099)
+    seam.holes.push(cabPaneOutline(width * .285 - .029, 1.875, width * .216, 1.914, .085))
+    panel('front-door-seam', mats.rubber, seam, .012)
+  }
   panel('windscreen-seal', mats.rubber, screen(width, -.034), .015, 1)
   panel('windscreen', mats.glass, screen(width), .025, 1)
   panel('door-windscreen-seal', mats.rubber, doorWindow(width, -.033), .016, 1)
   panel('door-window', mats.glass, doorWindow(width), .026, 1)
-  panel('door-pull', mats.steel, cabPaneOutline(.025, .111, width * .140, 1.711, .010), .030)
-  omitModelDetail(group.children.at(-1)!, true)
+  if (isHighDetail()) {
+    panel('door-pull', mats.steel, cabPaneOutline(.025, .111, width * .140, 1.711, .010), .030)
+  }
 
   for (const side of [-1, 1]) {
     const inner = width * .141, outer = width * .317
@@ -92,10 +95,10 @@ export function buildCCabFace(group: THREE.Group, mats: ModelMaterials, shell: T
       shape.quadraticCurveTo(side * (inner + .008 + inset), 1.276 + inset, side * (inner + inset), 1.285 + inset)
       return shape
     }
-    panel('lamp-gasket', mats.rubber, housing(0), .018)
-    omitModelDetail(group.children.at(-1)!, true)
-    panel('lamp-bezel', mats.darkSteel, housing(.009), .027)
-    omitModelDetail(group.children.at(-1)!, true)
+    if (isHighDetail()) {
+      panel('lamp-gasket', mats.rubber, housing(0), .018)
+      panel('lamp-bezel', mats.darkSteel, housing(.009), .027)
+    }
     panel('lamp-insert', mats.bCabGraphite, housing(.022), .033, 1)
 
     const tail = new THREE.Shape()
@@ -119,13 +122,16 @@ export function buildCCabFace(group: THREE.Group, mats: ModelMaterials, shell: T
     for (const [y, z] of leds) lens('lamp-led', head ? mats.headlight : mats.darkSteel, side * y, z, .015, .048)
 
     const ventY = side * width * .397
-    panel('bumper-grille-rim', mats.darkSteel, cabPaneOutline(.284, .284, ventY, .778, .047), .025)
-    omitModelDetail(group.children.at(-1)!, true)
-    panel('bumper-grille', mats.rubber, cabPaneOutline(.250, .250, ventY, .778, .032), .033, 1)
-    omitModelDetail(group.children.at(-1)!, true)
-    for (const z of [.692, .735, .778, .821, .864]) {
-      panel('bumper-grille-slat', mats.bCabGraphite, cabPaneOutline(.235, .017, ventY, z, .008), .045)
-      omitModelDetail(group.children.at(-1)!, true)
+    if (isHighDetail()) {
+      panel('bumper-grille-rim', mats.darkSteel, cabPaneOutline(.284, .284, ventY, .778, .047), .025)
+    }
+    if (atLeastBalanced()) {
+      panel('bumper-grille', mats.rubber, cabPaneOutline(.250, .250, ventY, .778, .032), .033, 1)
+    }
+    if (isHighDetail()) {
+      for (const z of [.692, .735, .778, .821, .864]) {
+        panel('bumper-grille-slat', mats.bCabGraphite, cabPaneOutline(.235, .017, ventY, z, .008), .045)
+      }
     }
   }
 

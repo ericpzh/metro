@@ -10,7 +10,7 @@ import { t } from '../../sim/i18n.ts'
 
 import * as THREE from 'three'
 import { createCommonStainless } from '../commonMaterials.ts'
-import { omitModelDetail, panelModelDetail, setModelDetail } from '../modelDetail.ts'
+import { currentModelDetail, isHighDetail, isLowDetail, tierCylinderGeometry, tierPanelGeometry } from './tierGeometry.ts'
 import { drawDesktopScreen } from './desktopScreen.ts'
 import { VENDING_FACES, drawAtmMarquee, drawAtmScreen, drawVendingBase, drawVendingPanel } from './VendingArtwork.ts'
 import type { MachineFaceSize } from './VendingArtwork.ts'
@@ -22,6 +22,7 @@ import { PANEL_SIZE, makeSignBoards, signPlate } from '../../sim/sign.ts'
 import type { SignBoards, SignLayout, SignPanelSize } from '../../sim/sign.ts'
 import type { TvPairSlot } from '../../sim/tvs.ts'
 import type { FinishId, Module, StationData, CalligraphyAxis, CalligraphyStyle } from '../../sim/types.ts'
+import type { ModelDetail } from '../detailPolicy.ts'
 import type { AdArt } from '../adArt.ts'
 import { calligraphyPlate, drawCalligraphyPanel } from '../calligraphyFace.ts'
 import { drawLineMapPlaceholder, lineMapPlaceholderPlate } from '../lineMapFace.ts'
@@ -1200,6 +1201,8 @@ export interface PrintedFace {
 }
 
 export interface ModuleContext {
+  /** Requested independent model detail tier (`high`, `balanced`, or `low`). Defaults to `high`. */
+  detail?: ModelDetail
   /** Unity fits the canonical exit prefab to the placed width and length. */
   canonicalExitLength?: boolean
   /** Proposed geometry neighbours, separate from the immutable station caches. */
@@ -1376,8 +1379,7 @@ export function fenceTube(g: THREE.Group, mat: THREE.Material, from: [number, nu
   const a = new THREE.Vector3(...from)
   const b = new THREE.Vector3(...to)
   const delta = b.clone().sub(a)
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, delta.length(), 12), mat)
-  setModelDetail(mesh, new THREE.CylinderGeometry(radius, radius, delta.length(), 3, 1, true))
+  const mesh = new THREE.Mesh(tierCylinderGeometry(radius, radius, delta.length(), 12, 6, 3, true), mat)
   mesh.position.copy(a.add(b).multiplyScalar(0.5))
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize())
   mesh.castShadow = true
@@ -1388,9 +1390,9 @@ export function fenceTube(g: THREE.Group, mat: THREE.Material, from: [number, nu
 
 /** Floor shoe, upright and two glass clamps on a stainless fence post. */
 export function fencePost(g: THREE.Group, mats: ModelMaterials, x: number, y: number): void {
-  omitModelDetail(slab(g, mats.steel, x, y, 0.018, 0.11, 0.11, 0.036))
+  if (!isLowDetail()) slab(g, mats.steel, x, y, 0.018, 0.11, 0.11, 0.036)
   fenceTube(g, mats.steel, [x, y, 0.035], [x, y, 0.97], 0.026)
-  for (const z of [0.23, 0.78]) omitModelDetail(slab(g, mats.steel, x, y, z, 0.075, 0.055, 0.035))
+  if (isHighDetail()) for (const z of [0.23, 0.78]) slab(g, mats.steel, x, y, z, 0.075, 0.055, 0.035)
 }
 
 /**
@@ -1414,27 +1416,35 @@ export function drawFence(g: THREE.Group, mats: ModelMaterials, arms: FenceArms,
       const count = Math.max(1, Math.round(len / 0.125))
       for (let i = 0; i < count; i++) {
         const s = a + (i + 0.5) * len / count
-        const bar = fenceTube(g, mats.steel, at(s, 0.13), at(s, 0.945), 0.012)
-        if (i % 2) omitModelDetail(bar, true)
+        if (isLowDetail() && i % 2) continue
+        fenceTube(g, mats.steel, at(s, 0.13), at(s, 0.945), 0.012)
       }
     } else {
       const bottom = gate ? 0.2 : 0.11
       const height = 0.89 - bottom
       const mid = (a + b) / 2
-      panelModelDetail(slab(g, mats.glass, alongY ? 0 : mid, alongY ? mid : 0, bottom + height / 2,
-        alongY ? 0.012 : len - 0.012, alongY ? len - 0.012 : 0.012, height), alongY ? 'x' : 'y')
+      const glassGeo = tierPanelGeometry(alongY ? 0.012 : len - 0.012, alongY ? len - 0.012 : 0.012, height, alongY ? 'x' : 'y', undefined, 1)
+      const glassMesh = new THREE.Mesh(glassGeo, mats.glass)
+      glassMesh.position.set(alongY ? 0 : mid, alongY ? mid : 0, bottom + height / 2)
+      glassMesh.castShadow = true
+      glassMesh.receiveShadow = true
+      g.add(glassMesh)
       // Paired clamps hold the panel without a heavy bottom crossbar.
-      for (const s of [a + 0.045, b - 0.045]) {
-        for (const z of [bottom + 0.07, 0.78]) {
-          omitModelDetail(slab(g, mats.steel, alongY ? 0 : s, alongY ? s : 0, z, alongY ? 0.044 : 0.055, alongY ? 0.055 : 0.044, 0.032))
+      if (isHighDetail()) {
+        for (const s of [a + 0.045, b - 0.045]) {
+          for (const z of [bottom + 0.07, 0.78]) {
+            slab(g, mats.steel, alongY ? 0 : s, alongY ? s : 0, z, alongY ? 0.044 : 0.055, alongY ? 0.055 : 0.044, 0.032)
+          }
         }
       }
       if (gate) {
         // Raised leaf edge, hinge barrels and latch distinguish the 门.
         fenceTube(g, mats.steel, at(a + 0.04, 0.2), at(b - 0.04, 0.2), 0.018)
         for (const z of [0.3, 0.77]) fenceTube(g, mats.steel, at(a + 0.045, z - 0.045), at(a + 0.045, z + 0.045), 0.038)
-        const [x, y] = at(b - 0.09, 0.76)
-        omitModelDetail(slab(g, mats.darkSteel, x, y, 0.76, alongY ? 0.065 : 0.1, alongY ? 0.1 : 0.065, 0.035))
+        if (!isLowDetail()) {
+          const [x, y] = at(b - 0.09, 0.76)
+          slab(g, mats.darkSteel, x, y, 0.76, alongY ? 0.065 : 0.1, alongY ? 0.1 : 0.065, 0.035)
+        }
       }
     }
   }
@@ -1531,6 +1541,24 @@ export abstract class PieceBuilder {
   protected ctx: ModuleContext
   constructor(ctx: ModuleContext) {
     this.ctx = ctx
+  }
+  protected get detail(): ModelDetail {
+    return this.ctx.detail ?? currentModelDetail()
+  }
+  protected get isHigh(): boolean {
+    return this.detail === 'high'
+  }
+  protected get isBalanced(): boolean {
+    return this.detail === 'balanced'
+  }
+  protected get isLow(): boolean {
+    return this.detail === 'low'
+  }
+  protected segments(high: number, balanced: number, low: number): number {
+    return this.detail === 'high' ? high : this.detail === 'balanced' ? balanced : low
+  }
+  protected tierValue<T>(high: T, balanced: T, low: T): T {
+    return this.detail === 'high' ? high : this.detail === 'balanced' ? balanced : low
   }
   protected slab(parent: THREE.Object3D, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number): THREE.Mesh {
     return slab(parent, mat, x, y, z, sx, sy, sz)

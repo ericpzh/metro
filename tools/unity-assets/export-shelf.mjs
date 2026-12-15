@@ -9,6 +9,9 @@ import validator from 'gltf-validator'
 import './register-retail-font.mjs'
 import { expandStockInstances } from './expand-stock-instances.mjs'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 // The 货架 (shelf) family: the stocked shop fixtures the station palette
 // offers. Each asset is the game's own ShelfModel output for one placed module
 // at a stable local origin: retail gondolas (dark/white tall, white low, wire
@@ -138,7 +141,7 @@ for (const spec of MODELS) {
   root.rotation.set(0, 0, 0)
   root.updateMatrixWorld(true)
 
-  const instance = expandStockInstances(root, { THREE, mergeGeometries, paletteNames })
+  const instance = expandStockInstances(root, { THREE, mergeGeometries, paletteNames, allowEmpty: DETAIL === 'low' })
 
   // Strip renderer-only metadata (random UUIDs) now the instanced batches have
   // become ordinary meshes.
@@ -179,7 +182,9 @@ for (const spec of MODELS) {
   })
   assert.equal(Number.isInteger(triangles), true, `${spec.paletteId}: triangle count is not an integer`)
   assert.ok(triangles > 0 && meshes > 0, `${spec.paletteId}: exported no geometry`)
-  assert.ok(instance.colors.length > 0, `${spec.paletteId}: no instance colours were baked`)
+  if (DETAIL !== 'low') {
+    assert.ok(instance.colors.length > 0, `${spec.paletteId}: no instance colours were baked`)
+  }
   // Every baked stock colour must be a real material slot, and the count on
   // the shelf must match the batch's distinct colours.
   const materials = [...used.values()].sort()
@@ -189,6 +194,7 @@ for (const spec of MODELS) {
 
   // Source-space bounds, before the glTF Z-up -> Y-up wrapper.
   const bounds = new THREE.Box3().setFromObject(root)
+  assert.equal(bounds.isEmpty(), false, `${spec.paletteId}: empty bounds`)
   // Basis anchors, shared with bench/bin/cctv/glass. The shopping face is local
   // -y, so `Approach` is the piece's own front.
   const anchors = {

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { omitModelDetail } from '../../modelDetail.ts'
+import { currentModelDetail, isHighDetail, isLowDetail, tierSegments } from '../tierGeometry.ts'
 
 export type HardwareBucket = 'darkSteel' | 'steel' | 'black' | 'rod'
 export type FaceDir = '-y' | '+y' | '-x' | '+x' | '-z' | '+z'
@@ -17,8 +17,6 @@ export interface FlushOptions {
   prefix: string
   /** Optional custom name for the 'rod' bucket (e.g. 'tv-rod-hardware' for Unity city styling). */
   rodMeshName?: string
-  /** Tag emitted detail meshes with `coherentModelDetail = true` (used by TvModel). */
-  coherentModelDetail?: boolean
 }
 
 export interface LouverOptions {
@@ -127,6 +125,7 @@ function faceAxesAB(face: FaceDir): readonly ['x' | 'y' | 'z', 'x' | 'y' | 'z'] 
  * triangle budgets while Web High and Unity 6 URP receive clean, merge-batched 3D detail.
  */
 export class DisplayFrameHardware {
+  private readonly detail = currentModelDetail()
   private readonly buckets: Record<HardwareBucket, THREE.BufferGeometry[]> = {
     darkSteel: [],
     steel: [],
@@ -146,6 +145,7 @@ export class DisplayFrameHardware {
     rotY = 0,
     rotZ = 0,
   ): void {
+    if (isLowDetail(this.detail)) return
     if (sx <= EPS || sy <= EPS || sz <= EPS) return
     const geo = new THREE.BoxGeometry(sx, sy, sz)
     if (rotX) geo.rotateX(rotX)
@@ -165,8 +165,10 @@ export class DisplayFrameHardware {
     axis: 'x' | 'y' | 'z',
     segs = 8,
   ): void {
+    if (isLowDetail(this.detail)) return
     if (radius <= EPS || height <= EPS) return
-    const geo = new THREE.CylinderGeometry(radius, radius, height, segs)
+    const radial = tierSegments(segs, Math.max(4, Math.round(segs * 0.5)), 3, this.detail)
+    const geo = new THREE.CylinderGeometry(radius, radius, height, radial)
     if (axis === 'z') geo.rotateX(Math.PI / 2)
     else if (axis === 'x') geo.rotateZ(Math.PI / 2)
     geo.translate(x, y, z)
@@ -223,6 +225,7 @@ export class DisplayFrameHardware {
     proud = 0.0036,
     bucket: HardwareBucket = 'steel',
   ): void {
+    if (!isHighDetail(this.detail)) return
     const ringH = Math.min(0.0020, proud * 0.52)
     this.faceCyl('black', face, x, y, z, 0, 0, ringH * 0.5, radius * 1.42, ringH, 8)
     this.faceCyl(bucket, face, x, y, z, 0, 0, proud * 0.5, radius, proud, 6)
@@ -558,22 +561,27 @@ export class DisplayFrameHardware {
     housingTopZ: number,
     rodBucket: HardwareBucket = 'rod',
   ): void {
+    if (isLowDetail(this.detail)) return
     const flangeBotZ = ceilingZ - flangeH
-    // 4 hex anchor bolts + washers on the underside of the ceiling mounting plate.
-    const bx = flangeW * 0.34
-    const by = flangeD * 0.34
-    const boltR = Math.max(0.0045, Math.min(0.0075, flangeW * 0.048))
-    for (const sx of [-bx, bx]) {
-      for (const sy of [-by, by]) {
-        this.cyl('steel', x + sx, y + sy, flangeBotZ - 0.002, boltR * 1.45, 0.004, 'z', 8)
-        this.cyl('steel', x + sx, y + sy, flangeBotZ - 0.007, boltR, 0.008, 'z', 6)
+    if (isHighDetail(this.detail)) {
+      // 4 hex anchor bolts + washers on the underside of the ceiling mounting plate.
+      const bx = flangeW * 0.34
+      const by = flangeD * 0.34
+      const boltR = Math.max(0.0045, Math.min(0.0075, flangeW * 0.048))
+      for (const sx of [-bx, bx]) {
+        for (const sy of [-by, by]) {
+          this.cyl('steel', x + sx, y + sy, flangeBotZ - 0.002, boltR * 1.45, 0.004, 'z', 8)
+          this.cyl('steel', x + sx, y + sy, flangeBotZ - 0.007, boltR, 0.008, 'z', 6)
+        }
       }
     }
 
     // Upper stepped retaining collar + locknut right beneath the ceiling plate.
     const collarR = rodSize * 0.92
     this.cyl(rodBucket, x, y, flangeBotZ - 0.008, collarR * 1.12, 0.014, 'z', 8)
-    this.cyl('steel', x, y, flangeBotZ - 0.020, collarR * 0.95, 0.010, 'z', 6)
+    if (isHighDetail(this.detail)) {
+      this.cyl('steel', x, y, flangeBotZ - 0.020, collarR * 0.95, 0.010, 'z', 6)
+    }
 
     // Lower housing mounting saddle / U-clevis yoke + height-lock nut.
     const yokeW = Math.max(rodSize * 1.95, 0.072)
@@ -581,9 +589,11 @@ export class DisplayFrameHardware {
     const saddleH = 0.014
     // Bolted base saddle resting flush on top of the enclosure.
     this.box(rodBucket, x, y, housingTopZ + saddleH / 2, yokeW, yokeD, saddleH)
-    // Two saddle anchor bolts flanking the rod along X.
-    for (const sx of [-yokeW * 0.34, yokeW * 0.34]) {
-      this.cyl('steel', x + sx, y, housingTopZ + saddleH + 0.003, 0.0045, 0.006, 'z', 6)
+    if (isHighDetail(this.detail)) {
+      // Two saddle anchor bolts flanking the rod along X.
+      for (const sx of [-yokeW * 0.34, yokeW * 0.34]) {
+        this.cyl('steel', x + sx, y, housingTopZ + saddleH + 0.003, 0.0045, 0.006, 'z', 6)
+      }
     }
     // Twin vertical clevis ears + steel cross-bolt locking the rod to the saddle.
     const earH = 0.032
@@ -592,16 +602,19 @@ export class DisplayFrameHardware {
     for (const sy of [-earOffset, earOffset]) {
       this.box(rodBucket, x, y + sy, housingTopZ + saddleH + earH / 2, rodSize * 1.32, earT, earH)
     }
-    this.cyl('steel', x, y, housingTopZ + saddleH + earH * 0.54, 0.0055, rodSize + earT * 2 + 0.014, 'y', 6)
-    // Threaded locknut collar right above the clevis.
-    this.cyl('steel', x, y, housingTopZ + saddleH + earH + 0.007, collarR * 0.92, 0.010, 'z', 6)
+    if (isHighDetail(this.detail)) {
+      this.cyl('steel', x, y, housingTopZ + saddleH + earH * 0.54, 0.0055, rodSize + earT * 2 + 0.014, 'y', 6)
+      // Threaded locknut collar right above the clevis.
+      this.cyl('steel', x, y, housingTopZ + saddleH + earH + 0.007, collarR * 0.92, 0.010, 'z', 6)
+    }
   }
 
   /**
    * Merge accumulated hardware geometries per material bucket, dispose intermediate geometries,
-   * add the resulting meshes to `group`, and tag each with `omitModelDetail`.
+   * and add the resulting meshes to `group`. In Low detail nothing is emitted.
    */
   flush(group: THREE.Group, mats: DisplayHardwareMats, options: FlushOptions): THREE.Mesh[] {
+    if (isLowDetail(this.detail)) return []
     const blackMat = mats.black ?? mats.darkSteel
     const rodMat = mats.rod ?? mats.darkSteel
     const specs: readonly [HardwareBucket, THREE.Material, string][] = [
@@ -621,8 +634,6 @@ export class DisplayFrameHardware {
       parts.length = 0
       const mesh = new THREE.Mesh(geometry, mat)
       mesh.name = name
-      omitModelDetail(mesh)
-      if (options.coherentModelDetail) mesh.userData.coherentModelDetail = true
       group.add(mesh)
       emitted.push(mesh)
     }

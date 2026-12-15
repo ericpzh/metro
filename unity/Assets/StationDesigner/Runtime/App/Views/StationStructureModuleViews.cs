@@ -230,8 +230,6 @@ namespace Metro.App.Views {
             public readonly List<Vector3> Vertices = new List<Vector3>();
             public readonly List<int> Triangles = new List<int>();
             public readonly List<Vector2> Uvs = new List<Vector2>();
-            public readonly List<(int Offset, int Vertex, int Segments, int Top, int Bottom)> Cylinders =
-                new List<(int, int, int, int, int)>();
         }
 
         readonly List<Bin> bins = new List<Bin>();
@@ -287,7 +285,7 @@ namespace Metro.App.Views {
                 Cylinder(material, new Vector3(x, z - height * .5f, y), radius, height, segments);
                 return;
             }
-            segments = Mathf.Max(3, segments);
+            segments = Mathf.Max(3, ModelDetailTiers.Select(segments, Mathf.Max(6, segments / 2), Mathf.Max(4, segments / 4)));
             var bin = For(material);
             Vector3 centre = new Vector3(x, z, y);
             Vector3 dir = axis == 0 ? Vector3.right : Vector3.forward;
@@ -370,6 +368,7 @@ namespace Metro.App.Views {
         }
 
         public void CamLock(Material steel, Material black, int face, float x, float y, float z, float radius = .008f, float proud = .0032f) {
+            if (ModelDetailTiers.IsLow()) return;
             int axis = FaceAxis(face);
             Vector3 pFlange = FacePoint(face, x, y, z, 0f, 0f, proud * .35f);
             CylinderAxis(black, pFlange.x, pFlange.y, pFlange.z, radius * 1.24f, proud * .7f, axis, 8);
@@ -385,6 +384,7 @@ namespace Metro.App.Views {
             float gapD = proud * .48f;
             FaceBox(black, face, x, y, z, 0f, 0f, gapD * .5f, widthA + gap * 2f, heightB + gap * 2f, gapD);
             FaceBox(darkSteel, face, x, y, z, 0f, 0f, proud * .5f, widthA, heightB, proud);
+            if (ModelDetailTiers.IsLow()) return;
             int axisB = (face == FaceNegZ || face == FacePosZ) ? 1 : 2;
             float hingeLen = Mathf.Min(.036f, heightB * .22f);
             float hingeR = Mathf.Min(.0045f, proud * .95f);
@@ -403,6 +403,7 @@ namespace Metro.App.Views {
 
         public void Nameplate(Material darkSteel, Material steel, Material black, int face, float x, float y, float z,
             float widthA, float heightB, float proud = .0026f) {
+            if (ModelDetailTiers.IsLow()) return;
             FaceBox(black, face, x, y, z, 0f, 0f, proud * .35f, widthA + .004f, heightB + .004f, proud * .7f);
             FaceBox(steel, face, x, y, z, 0f, 0f, proud * .55f, widthA, heightB, proud * 1.1f);
             FaceBox(darkSteel, face, x, y, z, 0f, heightB * .24f, proud + .0005f, widthA * .74f, heightB * .14f, .0008f);
@@ -434,7 +435,7 @@ namespace Metro.App.Views {
         /// </summary>
         public void Cylinder(Material material, Vector3 bottom, float radius, float height, int segments) {
             if (radius <= 0f || height <= 0f) return;
-            segments = Mathf.Max(3, segments);
+            segments = Mathf.Max(3, ModelDetailTiers.Select(segments, Mathf.Max(6, segments / 2), Mathf.Max(4, segments / 4)));
             var bin = For(material);
             int start = bin.Vertices.Count;
             float circumference = 2f * Mathf.PI * radius;
@@ -452,8 +453,6 @@ namespace Metro.App.Views {
             int bottomCentre = bin.Vertices.Count;
             bin.Vertices.Add(bottom);
             bin.Uvs.Add(Vector2.zero);
-            if (segments >= 12 && segments % 4 == 0)
-                bin.Cylinders.Add((bin.Triangles.Count, start, segments, topCentre, bottomCentre));
             for (int i = 0; i < segments; i++) {
                 int next = (i + 1) % segments;
                 int lo = start + i, loNext = start + next;
@@ -501,8 +500,6 @@ namespace Metro.App.Views {
                 mesh.SetUVs(0, bin.Uvs);
                 mesh.RecalculateNormals();
                 mesh.RecalculateBounds();
-                if (bin.Cylinders.Count > 0)
-                    StationMeshLodIndices.Apply(mesh, bin.Triangles, CylinderTier(bin, 2), CylinderTier(bin, 4));
                 var part = new GameObject(name + " " + b, typeof(MeshFilter), typeof(MeshRenderer));
                 part.transform.SetParent(parent, false);
                 part.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -510,26 +507,6 @@ namespace Metro.App.Views {
                 renderer.sharedMaterial = bin.Material;
                 owned?.Add(mesh);
             }
-        }
-
-        static List<int> CylinderTier(Bin bin, int stride) {
-            var result = new List<int>();
-            int source = 0;
-            foreach (var shape in bin.Cylinders) {
-                for (; source < shape.Offset; source++) result.Add(bin.Triangles[source]);
-                for (int i = 0; i < shape.Segments; i += stride) {
-                    int next = (i + stride) % shape.Segments;
-                    int lo = shape.Vertex + i, loNext = shape.Vertex + next;
-                    int hi = lo + shape.Segments, hiNext = loNext + shape.Segments;
-                    result.Add(lo); result.Add(hiNext); result.Add(loNext);
-                    result.Add(lo); result.Add(hi); result.Add(hiNext);
-                    result.Add(shape.Top); result.Add(hiNext); result.Add(hi);
-                    result.Add(shape.Bottom); result.Add(lo); result.Add(loNext);
-                }
-                source = shape.Offset + shape.Segments * 12;
-            }
-            for (; source < bin.Triangles.Count; source++) result.Add(bin.Triangles[source]);
-            return result;
         }
     }
 
@@ -1081,7 +1058,6 @@ namespace Metro.App.Views {
             parts.Emit(root.transform, meshes, kind);
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
                 if (r == null) continue;
-                r.forceMeshLod = 0;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }

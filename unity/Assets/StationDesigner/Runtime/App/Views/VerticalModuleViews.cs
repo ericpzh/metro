@@ -786,7 +786,6 @@ namespace Metro.App.Views {
             } else {
                 foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
                     if (r == null) continue;
-                    r.forceMeshLod = 0;
                     int count = Mathf.Max(1, r.sharedMaterials.Length);
                     var mats = new Material[count];
                     for (int i = 0; i < count; i++) mats[i] = ghostMaterial;
@@ -809,7 +808,6 @@ namespace Metro.App.Views {
                     arrowGo.transform.localPosition = Vector3.zero;
                     arrowGo.transform.localRotation = Quaternion.Euler(0f, -90f * record.Rotation, 0f);
                     if (arrowGo.TryGetComponent<MeshRenderer>(out var arrowRenderer)) {
-                        arrowRenderer.forceMeshLod = 0;
                         arrowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                         arrowRenderer.receiveShadows = false;
                     }
@@ -852,7 +850,6 @@ namespace Metro.App.Views {
                 arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
                 var liftRenderer = arrowGo.AddComponent<MeshRenderer>();
                 liftRenderer.sharedMaterial = material;
-                liftRenderer.forceMeshLod = 0;
                 liftRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 liftRenderer.receiveShadows = false;
                 return true;
@@ -880,7 +877,6 @@ namespace Metro.App.Views {
                 arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
                 var detRenderer = arrowGo.AddComponent<MeshRenderer>();
                 detRenderer.sharedMaterial = material;
-                detRenderer.forceMeshLod = 0;
                 detRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 detRenderer.receiveShadows = false;
                 return true;
@@ -917,7 +913,6 @@ namespace Metro.App.Views {
             arrowGo.AddComponent<MeshFilter>().sharedMesh = arrowMesh;
             var renderer = arrowGo.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
-            renderer.forceMeshLod = 0;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return true;
@@ -936,7 +931,6 @@ namespace Metro.App.Views {
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.identity;
             if (go.TryGetComponent<MeshRenderer>(out var renderer)) {
-                renderer.forceMeshLod = 0;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
             }
@@ -1445,7 +1439,6 @@ namespace Metro.App.Views {
                 glass.SetColor("_Color", colour);
                 rootRenderer.SetPropertyBlock(glass, 1);
             }
-            rootRenderer.forceMeshLod = 0;
             rootRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             rootRenderer.receiveShadows = false;
             return true;
@@ -5294,7 +5287,6 @@ namespace Metro.App.Views {
                     context.ReportUnresolved("vertical-build", module.Type, module.Id, "the authored record could not be built");
                     continue;
                 }
-                if (view.UsedPrefab && prefab != null) StationRigidModelLods.Apply(view.Root.gameObject, prefab.name);
                 view.Root.name = module.Id;
                 context.World.RegisterModule(RoleName, module.Id, view.Root.gameObject, "",
                     new StationBox(view.DocumentBounds.X0, view.DocumentBounds.Y0, view.DocumentBounds.Z0,
@@ -5515,7 +5507,6 @@ namespace Metro.App.Views {
                         context.ReportUnresolved("vertical-build", module.Type, module.Id, "the authored record could not be built");
                         continue;
                     }
-                    if (view.UsedPrefab && prefab != null) StationRigidModelLods.Apply(view.Root.gameObject, prefab.name);
                     view.Root.name = module.Id;
                     StationEditTrace.AddInstantiatedPrefab();
                     stagedViews.Add((view, readCells));

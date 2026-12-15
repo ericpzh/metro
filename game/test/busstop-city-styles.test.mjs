@@ -12,8 +12,6 @@ import { populationEdit } from '../src/sim/populationEdit.ts'
 import { presentationKeepIds } from '../src/render/presentationEdit.ts'
 import { ModuleSystem } from '../src/render/scene/systems/ModuleSystem.ts'
 import { bindArtwork, prepareArtwork } from '../src/render/artwork.ts'
-import { modelDetailGeometry } from '../src/render/modelDetail.ts'
-import { SourceGeometryDetail } from '../src/render/sourceGeometryDetail.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 
 const makeMats = () => new Proxy({}, { get: (t, k) => t[k] ??= new THREE.MeshStandardMaterial() })
@@ -92,22 +90,25 @@ function triangleCount(root) {
   return tris
 }
 
-test('all 12 cities bus stops step down cleanly to Low detail and restore High detail', () => {
+test('all 12 cities bus stops step down cleanly across High, Balanced, and Low detail', () => {
   const mats = makeMats()
   const ads = makeAds(mats)
   for (const city of CITY_STYLE_IDS) {
     const data = { name: '人民广场', cityStyle: city, seed: 1, cells: [], modules: [], lines: [] }
     for (const type of ['busstop-short', 'busstop-long']) {
       const mod = createModule(type, 0, 0, 0, `${city}-${type}`)
-      const group = buildModule(mod, { mats, ads, data, trackCells: new Set(), finish: () => mats.white, owned: [] })
-      const high = triangleCount(group)
-      const detail = new SourceGeometryDetail(true)
-      detail.apply(group, true)
-      const low = triangleCount(group)
-      assert.ok(low > 0 && low * 2 <= high, `${city}/${type} Low triangles (${low}) should be <= half of High (${high})`)
-      detail.restore()
-      assert.equal(triangleCount(group), high, `${city}/${type} restores exact High triangles`)
-      assert.ok(modelDetailGeometry !== undefined)
+      const ctx = { mats, ads, data, trackCells: new Set(), finish: () => mats.white, owned: [] }
+      const highGroup = buildModule(mod, { ...ctx, detail: 'high' })
+      const balancedGroup = buildModule(mod, { ...ctx, detail: 'balanced' })
+      const lowGroup = buildModule(mod, { ...ctx, detail: 'low' })
+      for (const group of [highGroup, balancedGroup, lowGroup]) {
+        group.traverse(o => { if (o instanceof THREE.Mesh) assert.equal(o.userData.lowDetailGeometry, undefined) })
+      }
+      const high = triangleCount(highGroup)
+      const balanced = triangleCount(balancedGroup)
+      const low = triangleCount(lowGroup)
+      assert.ok(low > 0 && low <= balanced && balanced <= high, `${city}/${type} tier ordering (${low} <= ${balanced} <= ${high})`)
+      assert.ok(low * 2 <= high, `${city}/${type} Low triangles (${low}) should be <= half of High (${high})`)
     }
   }
 })

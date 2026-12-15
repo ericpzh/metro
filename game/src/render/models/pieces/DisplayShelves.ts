@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { slab, type ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail, panelModelDetail } from '../../modelDetail.ts'
-import { stockBatch, type StockPart } from './ShopStock.ts'
+import { isBalancedDetail, isHighDetail, isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
+import { handbagToteGeometry, stockBatch, type StockPart } from './ShopStock.ts'
 import { stockHandbags } from './RetailAccessories.ts'
 import { RetailDecals, retailPrint } from './RetailArt.ts'
 
@@ -17,10 +17,14 @@ const coverTiles = [
 
 /** Full-width wooden bookcase or illuminated boutique handbag cubbies, on a two-cell run. */
 export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, variant: 'books' | 'bags'): void {
+  const low = isLowDetail(), balanced = isBalancedDetail(), high = isHighDetail()
   const books = variant === 'books', columns = books ? 2 : 5, rows = books ? 6 : 5
   const material = books ? mats.wood : mats.white
   const board = (name: string, x: number, y: number, z: number, w: number, d: number, h: number, axis: 'x' | 'y' | 'z') => {
-    const mesh = slab(g, material, x, y, z, w, d, h); mesh.name = name; panelModelDetail(mesh, axis)
+    const mesh = new THREE.Mesh(tierPanelGeometry(w, d, h, axis), material)
+    mesh.position.set(x, y, z)
+    mesh.name = name
+    g.add(mesh)
   }
   // Panels butt at their edges; no duplicate rear/side or divider/deck skins.
   board('display-back', .5, .1875, 1.035, 1.88, .025, 1.97, 'y')
@@ -30,11 +34,10 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
     const deckZ = .035 + row * rise
     board('display-deck', .5, -.0125, deckZ, 1.88, .375, .03, 'z')
     // Warm recessed under-shelf LED strips illuminate every bay.
-    if (row > 0) {
+    if (row > 0 && high) {
       for (let col = 0; col < columns; col++) {
         const strip = slab(g, mats.retailWarmLight, -.44 + (col + .5) * pitch, -.15, deckZ - .019, pitch - .05, .012, .007)
         strip.name = 'display-shelf-light'
-        omitModelDetail(strip, true)
       }
     }
   }
@@ -46,7 +49,7 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
   // Top fascia plaque identifies the bookstore or luxury leather section cleanly at any distance.
   fixtureArt.face(books ? retailPrint.hdrBooks : retailPrint.hdrBoutique, .5, -.201, 2.035, .96, .028)
 
-  if (books) {
+  if (!low && books) {
     const volumes: StockPart[] = [], pages: StockPart[] = [], details: StockPart[] = []
     for (let row = 0; row < rows; row++) for (let col = 0; col < columns; col++) {
       const left = -.44 + col * pitch, floor = .05 + row * rise
@@ -60,12 +63,14 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
         const x = cursor + thick / 2
         const color = bookPalette[seed % bookPalette.length]!
         volumes.push({ x, y: -.01, z: floor + bh / 2, w: thick, d: bd, h: bh, color })
-        // Exposed cream page block visible along the top edge.
-        pages.push({ x, y: -.005, z: floor + bh + .001, w: thick - .007, d: bd - .012, h: .003, color: 0xf1e8d3 })
-        // Varied gold/cream spine bands and author colophons.
-        const ySpine = -.01 - bd / 2 - .002
-        details.push({ x, y: ySpine, z: floor + bh - .04, w: thick * .68, d: .004, h: .018, color: seed % 3 ? 0xe7d8b4 : 0x262b30 })
-        if (seed % 2 === 0) details.push({ x, y: ySpine, z: floor + .032, w: thick * .62, d: .004, h: .008, color: 0xd9c28b })
+        if (high) {
+          // Exposed cream page block visible along the top edge.
+          pages.push({ x, y: -.005, z: floor + bh + .001, w: thick - .007, d: bd - .012, h: .003, color: 0xf1e8d3 })
+          // Varied gold/cream spine bands and author colophons.
+          const ySpine = -.01 - bd / 2 - .002
+          details.push({ x, y: ySpine, z: floor + bh - .04, w: thick * .68, d: .004, h: .018, color: seed % 3 ? 0xe7d8b4 : 0x262b30 })
+          if (seed % 2 === 0) details.push({ x, y: ySpine, z: floor + .032, w: thick * .62, d: .004, h: .008, color: 0xd9c28b })
+        }
         cursor += thick + .004
       }
       // L-shaped dark steel bookend supporting the upright row.
@@ -89,12 +94,12 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
       if (row > 0 && row < 5) priceArt.face(retailPrint.boutiqueTag, left + pitch / 2, -.201, floor - .015, .13, .026)
     }
     stockBatch(g, mats.shelfGoods, 'stock-books', volumes)
-    stockBatch(g, mats.shelfGoods, 'stock-pages', pages)
-    stockBatch(g, mats.shelfGoods, 'stock-details', details)
-  } else {
+    if (pages.length) stockBatch(g, mats.shelfGoods, 'stock-pages', pages)
+    if (details.length) stockBatch(g, mats.shelfGoods, 'stock-details', details)
+  } else if (!low) {
     // 25 luxury handbag cubbies with four distinct silhouettes, suede pads and price plaques.
     const totes: StockPart[] = [], flaps: StockPart[] = [], buckets: StockPart[] = [], saddles: StockPart[] = []
-    const details: StockPart[] = []
+    const simpleBags: StockPart[] = [], details: StockPart[] = []
     const styles = [[totes, .24, .155, .215], [flaps, .245, .105, .175],
       [buckets, .19, .175, .222], [saddles, .235, .115, .19]] as const
     for (let row = 0; row < rows; row++) for (let col = 0; col < columns; col++) {
@@ -106,9 +111,13 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
       const bagBase = floor + .01
       const turn = .16 * Math.sin(row * 2 + col * 2.7)
       const [batch, w, d, h] = styles[kind]!
-      batch.push({ x, y: 0, z: bagBase, w, d, h, color, turn })
+      if (balanced && (row + col) % 2 === 1) {
+        simpleBags.push({ x, y: 0, z: bagBase + h / 2, w, d, h, color, turn })
+      } else {
+        batch.push({ x, y: 0, z: bagBase, w, d, h, color, turn })
+      }
       if ((row + col) % 2 === 0) {
-        details.push({ x: x - .115, y: -.135, z: floor + .018, w: .058, d: .022, h: .034, color: 0x2f3439, tilt: .22 })
+        if (high) details.push({ x: x - .115, y: -.135, z: floor + .018, w: .058, d: .022, h: .034, color: 0x2f3439, tilt: .22 })
         priceArt.tiltedFace(retailPrint.boutiqueTag, x - .115, -.148, floor + .019, .052, .028, .22)
       }
     }
@@ -116,10 +125,11 @@ export function buildDisplayShelves(g: THREE.Group, mats: ModelMaterials, varian
     stockHandbags(g, mats, 'stock-flap-bags', 'flap', flaps)
     stockHandbags(g, mats, 'stock-bucket-bags', 'bucket', buckets)
     stockHandbags(g, mats, 'stock-saddle-bags', 'saddle', saddles)
-    stockBatch(g, mats.shelfGoods, 'stock-details', details)
+    if (simpleBags.length) stockBatch(g, mats.shelfGoodsLeather, 'stock-bags-simple', simpleBags, handbagToteGeometry())
+    if (details.length) stockBatch(g, mats.shelfGoods, 'stock-details', details)
   }
 
   fixtureArt.addTo(g, mats.retailPrint)
-  if (priceArt.hasDecals) omitModelDetail(priceArt.addTo(g, mats.retailPrint, 'retail-price-labels'))
-  if (stockArt.hasDecals) omitModelDetail(stockArt.addTo(g, mats.retailPrint, 'stock-printed-labels'))
+  if (!low && priceArt.hasDecals) priceArt.addTo(g, mats.retailPrint, 'retail-price-labels')
+  if (!low && stockArt.hasDecals) stockArt.addTo(g, mats.retailPrint, 'stock-printed-labels')
 }

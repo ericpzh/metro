@@ -34,7 +34,7 @@ import { ANTI_ALIASING_MODES, type AntiAliasingMode, type ModelDetailProfile, ty
 import type { StartSettingsSnapshot } from './startScreenState.ts'
 
 const MODEL_DETAIL_PROFILES: readonly ModelDetailProfile[] = ['high', 'balanced', 'low']
-const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['high', 'low']
+const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['high', 'balanced', 'low']
 const UPSCALING_MODES: readonly UpscalingMode[] = ['native', 'ultra', 'quality', 'balanced', 'performance']
 const MIN_SCALE_PCT = Math.round(UI_SCALE_MIN * 100)
 const MAX_SCALE_PCT = Math.round(UI_SCALE_MAX * 100)
@@ -272,7 +272,9 @@ export function StartScreenSettings({
       : profile === 'balanced' ? t('model_detail_balanced')
       : t('model_detail_low')
   const graphicsQualityLabel = (quality: GraphicsQuality): string =>
-    quality === 'high' ? t('graphics_high_short') : t('graphics_low_short')
+    quality === 'high' ? t('model_detail_high')
+      : quality === 'balanced' ? t('model_detail_balanced')
+      : t('model_detail_low')
   const upscalingLabel = (mode: UpscalingMode): string =>
     mode === 'native' ? t('share_stats_off') : t(`upscaling_${mode}`)
   const antialiasingLabel = (mode: AntiAliasingMode): string =>
@@ -441,9 +443,9 @@ export function StartScreenSettings({
               <div className="startSettingsRow">
                 <div className="startSettingsRowLabel">
                   <PiHighDefinition aria-hidden="true" />
-                  <span>{t('graphics_quality')}</span>
+                  <span>{t('model_detail')}</span>
                 </div>
-                <div className="startSettingsChoices" role="group" aria-label={t('graphics_quality')}>
+                <div className="startSettingsChoices" role="group" aria-label={t('model_detail')}>
                   {GRAPHICS_QUALITIES.map(quality => (
                     <button
                       key={quality}

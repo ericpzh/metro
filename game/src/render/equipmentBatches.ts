@@ -7,9 +7,7 @@ import { sortedBatch } from './trainBatches.ts'
 import { sortedEquipmentGeometry } from './sortedEquipmentGeometry.ts'
 import { StaticInstances } from './staticInstances.ts'
 import { EQUIPMENT_VIEW_CACHE_SIZE } from '../sim/constants.ts'
-import { GeometryDetail } from './geometryDetail.ts'
-import { modelDetailGeometry } from './modelDetail.ts'
-import { detailHeight, isDenseStation } from './detailPolicy.ts'
+import { isDenseStation } from './detailPolicy.ts'
 import type { GraphicsQuality } from './detailPolicy.ts'
 import { canonicalUntexturedMaterialKey } from './materialCanonical.ts'
 
@@ -21,13 +19,13 @@ const STATIC_TYPES = new Set(['bench', 'fence', 'light', 'vent', 'cctv', 'bin', 
   'calligraphy', 'linemap', 'monitor', 'clock', 'gate', 'platform-edge', 'psd-end', 'lift', 'escalator', 'walkway', 'booth', 'street-lamp', 'rail-signal', 'floor-mark', 'glass', 'sidewalk', 'lawn', 'tree'])
 // Low quality is also the game's performance mode. Larger buckets reduce draw
 // submission cost there; High retains finer culling and preview locality.
-const BATCH_TILE_SIZE: Record<GraphicsQuality, number> = { high: 16, low: 64 }
+const BATCH_TILE_SIZE: Record<GraphicsQuality, number> = { high: 16, balanced: 32, low: 64 }
 /** Dense Low views trade finer equipment culling for fewer submissions. */
 export function equipmentBatchTileSize(quality: GraphicsQuality, moduleCount = 0): number {
   return quality === 'low' && isDenseStation(moduleCount) ? 256 : BATCH_TILE_SIZE[quality]
 }
 interface Source { mesh: THREE.Mesh; root: THREE.Object3D; matrix: THREE.Matrix4; signature: string; region: AtlasRegion | null; levels?: number[] }
-interface Entry { signature: string; mesh: THREE.Mesh; sources: Source[]; detail?: GeometryDetail }
+interface Entry { signature: string; mesh: THREE.Mesh; sources: Source[] }
 interface View { entries: Map<string, Entry>; sources: Set<THREE.Mesh>; buckets: Buckets | null; roots: Map<THREE.Object3D, RootSources> }
 type Buckets = Map<string, { material: THREE.Material; canonKey?: string; sources: Source[] }>
 interface RootSources { key: string; matrix: THREE.Matrix4; textures: Set<THREE.Texture>; buckets: Buckets | null }
@@ -38,21 +36,6 @@ export interface EquipmentSyncDelta {
   /** True when every added root sits at the end of `modules.children` after all
    * retained roots, avoiding any index scan for source ordering. */
   appended?: boolean
-}
-
-/** A Low proxy can combine several fittings beyond its owner's Near surface. */
-function combinedDetailBounds(near: THREE.BufferGeometry, far: THREE.BufferGeometry): THREE.Sphere {
-  near.computeBoundingBox(); near.computeBoundingSphere()
-  if (far.getAttribute('position').count) {
-    far.computeBoundingBox(); far.computeBoundingSphere()
-    if (!near.getAttribute('position').count) {
-      near.boundingBox = far.boundingBox!.clone(); near.boundingSphere = far.boundingSphere!.clone()
-    } else {
-      near.boundingBox!.union(far.boundingBox!); near.boundingSphere!.union(far.boundingSphere!)
-    }
-  }
-  far.boundingBox = near.boundingBox!.clone(); far.boundingSphere = near.boundingSphere!.clone()
-  return near.boundingSphere!
 }
 
 /** Static surfaces only need to rebuild Three's sorted draw list when the
@@ -440,11 +423,10 @@ export class EquipmentBatches {
     sources: Source[],
     batchTileSize: number,
   ): { status: 'unbatched' | 'skipped' | 'reused' | 'created'; entry?: Entry } {
-    const coarse = sources.map(s => modelDetailGeometry(s.mesh))
     // A bucket that no longer pays for a merge draws from its sources again. The
     // last panel of a deleted pair kept the batch-only layer and went missing
     // until something re-discovered the station.
-    if (sources.length < 2 && !sources[0].mesh.userData.staticInstances && !coarse[0]) {
+    if (sources.length < 2 && !sources[0].mesh.userData.staticInstances) {
       return { status: 'unbatched' }
     }
     const firstSourceMat = sources[0].region?.material ?? (sources[0].mesh.material as THREE.Material)
@@ -453,41 +435,23 @@ export class EquipmentBatches {
       ? this.canonicalMaterial(canonKey, firstSourceMat)
       : firstSourceMat
     const indexed = material.transparent && batchTileSize === 256 && !(material as THREE.MeshBasicMaterial).wireframe
-    const signature = `${material.uuid}|${material.transparent}|${indexed}|${coarse.map(g => g?.uuid ?? '').join(',')}|` + sources.map(s => s.signature).join('|')
+    const signature = `${material.uuid}|${material.transparent}|${indexed}|` + sources.map(s => s.signature).join('|')
     const old = this.entries.get(key)
     if (old?.signature === signature) return { status: 'reused', entry: old }
     let mesh: THREE.Mesh
-    let detail: GeometryDetail | undefined
-    const hasCoarse = coarse.some(Boolean)
-    let size = 0
-    for (const s of sources) {
-      s.mesh.geometry.computeBoundingSphere()
-      size = Math.max(size, s.mesh.geometry.boundingSphere!.radius * 2 * s.matrix.getMaxScaleOnAxis())
-    }
     // Repeated identical geometry can instance without duplicating vertex data.
     // Reflections and atlas regions use the baked path to retain their winding/UV.
     const staticInstances = sources.every(s => s.mesh.userData.staticInstances === true)
     const identical = (sources.length > 1 || staticInstances) && (!material.transparent || staticInstances) &&
-      sources.every((s, i) => !s.region && s.matrix.determinant() > 0 && equalGeometry(s.mesh.geometry, sources[0].mesh.geometry) &&
-      (!!coarse[i] === !!coarse[0]) && (!coarse[i] || equalGeometry(coarse[i]!, coarse[0]!)))
+      sources.every(s => !s.region && s.matrix.determinant() > 0 && equalGeometry(s.mesh.geometry, sources[0].mesh.geometry))
     if (identical) {
       if (staticInstances) {
         const source = sources[0].mesh
-        mesh = new StaticInstances(source.geometry, material, sources.map(s => s.matrix), source.userData.staticDetailGeometry,
-          source.userData.staticDetailSize, source.userData.staticDetailPixels, source.userData.staticFarGeometry, source.userData.staticFarPixels)
+        mesh = new StaticInstances(source.geometry, material, sources.map(s => s.matrix))
       } else {
         const instance = new THREE.InstancedMesh(sources[0].mesh.geometry.clone(), material, sources.length)
         sources.forEach((s, i) => instance.setMatrixAt(i, s.matrix))
         instance.computeBoundingBox(); instance.computeBoundingSphere(); mesh = instance
-        if (hasCoarse && coarse[0]) {
-          const near = instance.geometry, far = coarse[0].clone()
-          combinedDetailBounds(near, far); instance.computeBoundingBox(); instance.computeBoundingSphere()
-          detail = new GeometryDetail(instance, size, distant => {
-            instance.geometry = distant ? far : near
-            if ((instance.geometry.index?.count ?? instance.geometry.getAttribute('position').count) === 0) instance.layers.disable(0)
-            else instance.layers.enable(0)
-          }, () => far.dispose(), instance.boundingSphere!)
-        }
       }
     } else {
       const geometries = sources.map(s => {
@@ -495,68 +459,21 @@ export class EquipmentBatches {
         if (s.region) atlasUV(g, s.region)
         return g
       })
-      const distant = hasCoarse ? sources.map((s, i) => {
-        const g = bakedGeometry(coarse[i] ?? s.mesh.geometry, s.matrix)
-        if (s.region) atlasUV(g, s.region)
-        return g
-      }) : []
       if (indexed) {
         // These large static buckets can submit many sorted surfaces as one
         // indexed draw, including on drivers that split multi-draw calls.
-        const near = sortedEquipmentGeometry(geometries)
-        const far = hasCoarse ? sortedEquipmentGeometry(distant) : null
-        mesh = new THREE.Mesh(near.geometry, material)
-        let drawing = near
-        mesh.onBeforeRender = (_renderer, _scene, camera) => drawing.update(camera, mesh)
-        if (far) {
-          const bounds = combinedDetailBounds(near.geometry, far.geometry)
-          detail = new GeometryDetail(mesh, size, useFar => {
-            drawing = useFar ? far : near
-            mesh.geometry = drawing.geometry
-            if (useFar && !far.geometry.getAttribute('position').count) mesh.layers.disable(0)
-            else mesh.layers.enable(0)
-          }, () => far.geometry.dispose(), bounds)
-        }
+        const drawn = sortedEquipmentGeometry(geometries)
+        mesh = new THREE.Mesh(drawn.geometry, material)
+        mesh.onBeforeRender = (_renderer, _scene, camera) => drawn.update(camera, mesh)
       } else if (material.transparent) {
-        const batch = sortedBatch(sources.map(s => s.mesh), geometries, material, distant)
+        const batch = sortedBatch(sources.map(s => s.mesh), geometries, material)
         mesh = batch
-        const invalidateOrder = cacheBatchOrder(batch)
-        if (hasCoarse) {
-          const near = sources.map((_, i) => batch.getGeometryIdAt(i))
-          const far = distant.map(g => batch.addGeometry(g))
-          batch.computeBoundingBox(); batch.computeBoundingSphere()
-          for (const geometry of distant) if (geometry.getAttribute('position').count) {
-            geometry.computeBoundingBox(); geometry.computeBoundingSphere()
-            batch.boundingBox!.union(geometry.boundingBox!); batch.boundingSphere!.union(geometry.boundingSphere!)
-          }
-          const farVisible = distant.map(geometry => geometry.getAttribute('position').count > 0)
-          const farDraws = farVisible.some(Boolean)
-          detail = new GeometryDetail(batch, size, useFar => {
-            for (let i = 0; i < sources.length; i++) {
-              batch.setGeometryIdAt(i, (useFar ? far : near)[i])
-              batch.setVisibleAt(i, !useFar || farVisible[i])
-            }
-            if (useFar && !farDraws) batch.layers.disable(0)
-            else batch.layers.enable(0)
-            invalidateOrder()
-          }, undefined, batch.boundingSphere!)
-        }
+        cacheBatchOrder(batch)
       } else {
         const geometry = mergeGeometries(geometries)
-        if (!geometry) { geometries.forEach(g => g.dispose()); distant.forEach(g => g.dispose()); return { status: 'skipped' } }
+        if (!geometry) { geometries.forEach(g => g.dispose()); return { status: 'skipped' } }
         geometry.computeBoundingBox(); geometry.computeBoundingSphere(); mesh = new THREE.Mesh(geometry, material)
-        if (hasCoarse) {
-          const far = mergeGeometries(distant)!
-          const bounds = combinedDetailBounds(geometry, far)
-          const drawn = mesh
-          detail = new GeometryDetail(drawn, size, useFar => {
-            drawn.geometry = useFar ? far : geometry
-            if (drawn.geometry.getAttribute('position').count === 0) drawn.layers.disable(0)
-            else drawn.layers.enable(0)
-          }, () => far.dispose(), bounds)
-        }
       }
-      distant.forEach(g => g.dispose())
       geometries.forEach(g => g.dispose())
     }
     mesh.renderOrder = sources[0].mesh.renderOrder
@@ -565,7 +482,7 @@ export class EquipmentBatches {
     mesh.frustumCulled = sources[0].mesh.frustumCulled
     if (mesh instanceof THREE.BatchedMesh) mesh.perObjectFrustumCulled = mesh.frustumCulled
     mesh.userData.equipmentBatch = true
-    return { status: 'created', entry: { signature, mesh, sources, detail } }
+    return { status: 'created', entry: { signature, mesh, sources } }
   }
 
   private syncDelta(
@@ -951,7 +868,6 @@ export class EquipmentBatches {
   }
 
   private drop(entry: Entry): void {
-    entry.detail?.dispose()
     const mesh = entry.mesh
     this.root.remove(mesh)
     if (mesh instanceof THREE.BatchedMesh || mesh instanceof StaticInstances) mesh.dispose()
@@ -968,17 +884,7 @@ export class EquipmentBatches {
     this.detailView = [...view, ...projection, ...world]; this.detailHeight = viewportHeight; this.detailPolicy = policy
     let changed = false
     for (const entry of this.entries.values()) if (entry.mesh instanceof StaticInstances) {
-      const height = this.detailEnabled ? detailHeight(entry.sources[0].levels, this.activeZ, this.hideUI, this.graphicsQuality, viewportHeight) : Infinity
-      changed = entry.mesh.updateDetail(camera, height, this.equipmentDetailEnabled) || changed
-    }
-    for (const entry of this.entries.values()) {
-      // Composite proxies replace several source parts together. Independent
-      // distance transitions would erase treads/ink or overlap two roof profiles.
-      const height = this.detailEnabled && this.equipmentDetailEnabled ? detailHeight(entry.sources[0].levels, this.activeZ, this.hideUI, this.graphicsQuality, viewportHeight) : Infinity
-      // Explicit Low/view reductions still select the complete proxy. Otherwise
-      // retain every High member, even across separate spatial/material buckets.
-      const coherentHeight = entry.sources[0].mesh.userData.coherentModelDetail && height > 0 ? Infinity : height
-      changed = entry.detail?.update(camera, coherentHeight) || changed
+      changed = entry.mesh.updateDetail(camera) || changed
     }
     return changed
   }

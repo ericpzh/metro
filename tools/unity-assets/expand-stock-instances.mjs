@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
  * cloned per colour and named `shelfGoods_<hex>`. Returns the colour mapping for
  * the manifest.
  */
-export function expandStockInstances(root, { THREE, mergeGeometries, paletteNames }) {
+export function expandStockInstances(root, { THREE, mergeGeometries, paletteNames, allowEmpty = process.env.METRO_MODEL_DETAIL === 'low' }) {
   const instanced = []
   root.traverse(object => { if (object.isInstancedMesh) instanced.push(object) })
   const baked = new Map()
@@ -65,7 +65,9 @@ export function expandStockInstances(root, { THREE, mergeGeometries, paletteName
     parent.remove(mesh)
     mesh.geometry.dispose()
   }
-  assert.ok(instanced.length > 0, 'the builder produced no instanced stock to expand')
+  if (!allowEmpty) {
+    assert.ok(instanced.length > 0, 'the builder produced no instanced stock to expand')
+  }
   return {
     instances,
     colors: [...baked.values()]

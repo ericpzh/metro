@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, tierSegments } from '../tierGeometry.ts'
 import { cabPaneOutline } from './CabApertures.ts'
 import { CabFrontSurface } from './CabFrontSurface.ts'
 import { rakeCabFittings } from './CabRake.ts'
@@ -66,7 +66,8 @@ export function buildCabBumper(parent: THREE.Group, mats: ModelMaterials, stock:
     geometry.dispose()
     return surface
   }
-  const high = shell(5), low = shell(1)
+  const activeSurface = shell(tierSegments(5, 3, 1))
+  const activeSteps = tierSegments(6, 3, 1)
   const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(-1, 0, 0)), hit = new THREE.Vector3()
   const onShell = (profile: THREE.Vector2[], surface: CabFrontSurface, offset: number) =>
     profile.map(({ x: y, y: z }) => {
@@ -101,10 +102,9 @@ export function buildCabBumper(parent: THREE.Group, mats: ModelMaterials, stock:
   }
   const addDetail = (name: string, material: THREE.Material,
     geometry: (surface: CabFrontSurface, steps: number) => THREE.BufferGeometry, omitLow = false) => {
-    const mesh = new THREE.Mesh(geometry(high, 6), material)
+    if (omitLow && !isHighDetail()) return
+    const mesh = new THREE.Mesh(geometry(activeSurface, activeSteps), material)
     mesh.name = `${prefix}-${name}`
-    if (omitLow) omitModelDetail(mesh)
-    else setModelDetail(mesh, geometry(low, 1))
     group.add(mesh)
   }
 
@@ -131,9 +131,9 @@ export function buildCabBumper(parent: THREE.Group, mats: ModelMaterials, stock:
     for (let i = 0; i < slatCount; i++) {
       const z = slatBase + i * slatPitch
       const width = i === 0 || i === slatCount - 1 ? endSlatWidth : slatWidth
-      const faceX = Math.min(...[high, low].flatMap(surface =>
-        onShell([new THREE.Vector2(side * grilleCentre - width / 2, z), new THREE.Vector2(side * grilleCentre + width / 2, z)], surface, 0)
-          .map(point => point.x)))
+      const faceX = Math.min(...onShell(
+        [new THREE.Vector2(side * grilleCentre - width / 2, z), new THREE.Vector2(side * grilleCentre + width / 2, z)],
+        activeSurface, 0).map(point => point.x))
       const slat = slab(group, stock === 'A' ? mats.bCabGraphite : mats.darkSteel,
         faceX - .094, side * grilleCentre, z, .070, width, .017)
       slat.name = `${prefix}-grille-slat`

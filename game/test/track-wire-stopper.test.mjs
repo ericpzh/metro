@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { buildModule, createModelMaterials, disposeModelMaterials, disposeObject } from '../src/render/models.ts'
 import { buildTrackCatenary } from '../src/render/models/pieces/CatenaryModel.ts'
 import { buildTrackStopper } from '../src/render/models/pieces/TrackStopper.ts'
+import { withModelDetail } from '../src/render/models/tierGeometry.ts'
 import { trackGantryLayout } from '../src/render/models/pieces/TrackGantry.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { makeBridge, makeTrack, trackClearanceBlocked } from '../src/build/rail.ts'
@@ -165,7 +166,9 @@ test('stopper geometry seats on the far end, faces approaching trains, clears bo
     for (const end of [1, -1]) {
       for (const w of [4, 16, 32]) {
         const root = new THREE.Group()
-        buildTrackStopper(root, mats, w, 3, end)
+        const lowRoot = new THREE.Group()
+        withModelDetail('high', () => buildTrackStopper(root, mats, w, 3, end))
+        withModelDetail('low', () => buildTrackStopper(lowRoot, mats, w, 3, end))
         try {
           const strike = collectNamed(root, 'stopper-strike-plate')[0]
           const springs = root.children.filter((o) => o.isMesh && o.name === 'stopper-spring')
@@ -201,12 +204,18 @@ test('stopper geometry seats on the far end, faces approaching trains, clears bo
           let low = 0
           for (const part of root.children) {
             if (!part.isMesh) continue
+            assert.equal(part.userData.lowDetailGeometry, undefined)
             high += triangles(part.geometry)
-            low += part.userData.lowDetailGeometry ? triangles(part.userData.lowDetailGeometry) : (part.userData.omitLowDetail ? 0 : triangles(part.geometry))
           }
-          assert.ok(low < high * 0.5, `authored Low LOD cuts stopper tris >50% (${low}/${high})`)
+          for (const part of lowRoot.children) {
+            if (!part.isMesh) continue
+            assert.equal(part.userData.lowDetailGeometry, undefined)
+            low += triangles(part.geometry)
+          }
+          assert.ok(low > 0 && low < high * 0.5, `authored Low LOD cuts stopper tris >50% (${low}/${high})`)
         } finally {
           disposeObject(root)
+          disposeObject(lowRoot)
         }
       }
     }

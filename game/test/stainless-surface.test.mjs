@@ -21,9 +21,6 @@ import {
 } from '../src/render/commonMaterials.ts'
 import { canonicalUntexturedMaterialKey } from '../src/render/materialCanonical.ts'
 import { EquipmentBatches } from '../src/render/equipmentBatches.ts'
-import { geometryDetailReady } from '../src/render/geometryDetail.ts'
-import { modelDetailGeometry } from '../src/render/modelDetail.ts'
-import { trainDetails } from '../src/render/trainDetail.ts'
 import { createMaterials, finishMaterialProperties, ghostMaterial } from '../src/render/materials.ts'
 import { PreviewMaterialCache } from '../src/render/previewMaterialCache.ts'
 import { createModelMaterials, disposeModelMaterials } from '../src/render/models/PieceBuilder.ts'
@@ -32,6 +29,7 @@ import { createTrainCabinRefit } from '../src/render/models/pieces/TrainCabinRef
 import { acUnitMaterials } from '../src/render/models/pieces/AcUnitArt.ts'
 import { createModule } from '../src/build/model.ts'
 import { customFinishId, finishDef } from '../src/sim/finishes.ts'
+import { stubCanvas } from './support/stub-canvas.mjs'
 
 function withStubCanvas(run) {
   const prevDoc = globalThis.document
@@ -174,24 +172,39 @@ test('stainless onBeforeCompile patches Three.js standard shaders with all unifo
   mat.dispose()
 })
 
-test('LOD simplification, batch canonicalization, ghosting, and preview cache preserve stainless invariants', async () => {
-  await geometryDetailReady
-  // 1. Low-LOD automatic geometry simplification still runs on stainless meshes.
+test('independent 3-tier LOD, batch canonicalization, ghosting, and preview cache preserve stainless invariants', () => {
+  // 1. Stainless models build cleanly across High, Balanced, and Low tiers with reduced geometry and preserved stainless materials.
   const mat = createCommonStainless('brushed304')
-  const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 24), mat)
-  const low = modelDetailGeometry(sphere)
-  assert.ok(low, 'stainless meshes remain eligible for Low-LOD simplification')
-  assert.ok((low.index?.count ?? 0) < (sphere.geometry.index?.count ?? 0))
-  low.dispose()
-  sphere.geometry.dispose()
-
-  const trainGroup = new THREE.Group()
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.0, 32, 8), createCommonStainless('cabinDoubleSided'))
-  trainGroup.add(pole)
-  const details = trainDetails(trainGroup)
-  assert.equal(details.length, 1, 'stainless train cabin meshes remain eligible for trainDetails Low-LOD')
-  pole.geometry.dispose()
-  pole.material.dispose()
+  const prevDoc = globalThis.document
+  globalThis.document = { createElement: () => { const c = { width: 0, height: 0 }; const { g } = stubCanvas(); g.canvas = c; c.getContext = () => g; return c } }
+  const modelMats = createModelMaterials()
+  try {
+    const mod = createModule('bench-steel-1', 0, 0, 0, 'ss-bench', 0)
+    const triCount = root => {
+      let n = 0
+      root.traverse(o => {
+        if (!o.isMesh) return
+        assert.equal(o.userData.lowDetailGeometry, undefined)
+        n += (o.geometry.index?.count ?? o.geometry.getAttribute('position').count) / 3
+      })
+      return n
+    }
+    const data = { name: 't', seed: 1, cells: [], modules: [], lines: [] }
+    const high = buildModule(mod, { mats: modelMats, data, trackCells: new Set(), finish: () => modelMats.steel, detail: 'high' })
+    const balanced = buildModule(mod, { mats: modelMats, data, trackCells: new Set(), finish: () => modelMats.steel, detail: 'balanced' })
+    const low = buildModule(mod, { mats: modelMats, data, trackCells: new Set(), finish: () => modelMats.steel, detail: 'low' })
+    for (const root of [high, balanced, low]) {
+      let hasStainless = false
+      root.traverse(o => { if (o.isMesh && isCommonStainless(o.material)) hasStainless = true })
+      assert.equal(hasStainless, true, 'stainless material is retained across every independent LOD tier')
+    }
+    assert.ok(triCount(low) > 0 && triCount(low) < triCount(high), 'Low stainless model reduces triangles directly')
+    assert.ok(triCount(low) <= triCount(balanced) && triCount(balanced) <= triCount(high))
+    for (const root of [high, balanced, low]) root.traverse(o => o.geometry?.dispose())
+  } finally {
+    disposeModelMaterials(modelMats)
+    globalThis.document = prevDoc
+  }
 
   // 2. Canonical untextured batching merges matching stainless materials while rejecting arbitrary hooks.
   const chromeA = createCommonStainless('chrome', { color: 0xcbd4d9 })

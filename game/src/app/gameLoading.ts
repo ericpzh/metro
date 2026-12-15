@@ -74,3 +74,63 @@ export function openExplodedWithLoading(open: () => void): void {
   showGameLoading(true)
   requestAnimationFrame(() => requestAnimationFrame(open))
 }
+
+let modelDetailLoadingToken = 0
+
+/**
+ * Show `#game-loading` for two animation frames (with an 80 ms background-tab
+ * fallback) before running an async model-detail unload/reload pass, then
+ * dismiss the overlay once the rebuilt tier has painted.
+ */
+export async function switchModelDetailWithLoading(
+  runSwitch: () => Promise<void> | void,
+  copy?: { title: string; detail: string },
+): Promise<void> {
+  const token = ++modelDetailLoadingToken
+  const english = typeof document !== 'undefined' && document.documentElement.lang === 'en'
+  const titleText = copy?.title ?? (english ? 'Switching model detail' : '正在切换模型细节')
+  const detailText = copy?.detail ?? (english
+    ? 'Unloading previous models and loading the selected detail tier. Please wait.'
+    : '正在卸载旧模型并载入新模型，请稍候。')
+  showGameLoadingCopy(titleText, detailText)
+  await new Promise<void>((resolve) => {
+    let settled = false
+    const done = (): void => {
+      if (settled) return
+      settled = true
+      resolve()
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(done))
+    }
+    if (typeof window !== 'undefined') {
+      window.setTimeout(done, 80)
+    } else {
+      done()
+    }
+  })
+  if (token !== modelDetailLoadingToken) return
+  try {
+    await runSwitch()
+  } finally {
+    if (token === modelDetailLoadingToken) {
+      await new Promise<void>((resolve) => {
+        let settled = false
+        const done = (): void => {
+          if (settled) return
+          settled = true
+          if (token === modelDetailLoadingToken) showGameLoading(false)
+          resolve()
+        }
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(done)
+        }
+        if (typeof window !== 'undefined') {
+          window.setTimeout(done, 60)
+        } else {
+          done()
+        }
+      })
+    }
+  }
+}

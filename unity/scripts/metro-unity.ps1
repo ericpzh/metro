@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Position=0)][ValidateSet('doctor','bootstrap','catalogue','test','build-web','build-windows','import-assets','import-city-models','import-recharge-models','lod-inventory','lod-coverage','pack-web','smoke-web')][string]$Task = 'doctor',
+    [Parameter(Position=0)][ValidateSet('doctor','bootstrap','catalogue','test','build-web','build-windows','import-assets','import-city-models','import-recharge-models','build-model-tiers','lod-inventory','lod-coverage','pack-web','smoke-web')][string]$Task = 'doctor',
     [ValidateSet('EditMode','PlayMode')][string]$Mode = 'EditMode',
     [ValidateSet('Development','Release')][string]$Configuration = 'Development',
     [ValidateSet('StationGameLocal')][string]$Scene = 'StationGameLocal',
@@ -65,8 +65,15 @@ $log = Join-Path $out "$Task-$Mode-$Configuration.log"
 $argsList = @('-batchmode','-projectPath',('"'+$project+'"'),'-logFile',('"'+$log+'"'))
 if (!$Graphics) { $argsList += '-nographics' }
 switch ($Task) {
-    'lod-inventory' { $argsList += @('-quit','-executeMethod','Metro.Editor.StationMeshLodImporter.WriteDefaultModelLodInventory') }
-    'lod-coverage' { $argsList += @('-quit','-executeMethod','Metro.Editor.StationMeshLodImporter.AuditRigidCoverage') }
+    'build-model-tiers' {
+        $argsList += @('-quit','-executeMethod','Metro.Editor.ModelTierPrefabBuilder.BuildAllFromCommandLine')
+        if ($Manifest) {
+            $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
+            $argsList += @('-metroModelTierExport',('"'+$manifestPath+'"'))
+        }
+    }
+    'lod-inventory' { $argsList += @('-quit','-executeMethod','Metro.Editor.ModelTierPrefabBuilder.WriteDefaultModelLodInventory') }
+    'lod-coverage' { $argsList += @('-quit','-executeMethod','Metro.Editor.ModelTierPrefabBuilder.AuditRigidCoverage') }
     'catalogue' { $argsList += @('-quit','-executeMethod','Metro.Editor.RuntimeCatalogue.Generate') }
     'bootstrap' { $method = 'Metro.Editor.StationGameScene.Generate'; $argsList += @('-quit','-executeMethod',$method) }
     'import-assets' {

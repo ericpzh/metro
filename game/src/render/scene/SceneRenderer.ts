@@ -18,7 +18,6 @@ import { STOREY_HEIGHT } from '../../sim/constants.ts'
 import { trainOriginForScale, trainScaleForStorey } from '../../sim/stock.ts'
 import { RenderDemand } from '../renderDemand.ts'
 import { EXPLODED_LIFT_ABSENT, isExplodedStructure } from '../explodedView.ts'
-import { geometryDetailReady } from '../geometryDetail.ts'
 import { isDenseStation } from '../detailPolicy.ts'
 import type { GraphicsQuality } from '../detailPolicy.ts'
 import type { UpscalingMode } from '../upscaling.ts'
@@ -85,7 +84,6 @@ export class SceneRenderer {
       const added = roots.slice(start)
       for (const root of added) {
         this.level.applyGroupLevel(root, 'module')
-        this.modules.applySourceDetail(root)
       }
       layout.generate(added, [], this.ctx.levelBase, undefined, true, this.ctx.floors)
       if (done) {
@@ -343,13 +341,79 @@ export class SceneRenderer {
   }
 
   setGraphicsQuality(quality: GraphicsQuality): void {
-    this.requestRender()
+    const previous = this.ctx.graphicsQuality
     this.ctx.graphicsQuality = quality
     this.modules.batches.graphicsQuality = quality
-    // The crowd's Low LoD is a prepared second draw rather than a batch, so the
-    // quality change has to reach the passengers as well as the fixtures.
-    this.crowd.applyDetail()
-    this.ctx.levelKey = ''; this.level.applyLevel()
+    if (previous === quality) return
+    if (this.ctx.stationData && !this.standalonePresentation) {
+      this.reloadModelsForQuality(quality)
+    } else {
+      this.crowd.switchDetail(quality)
+      this.roads.unloadModels()
+      this.trains.unloadModels()
+      this.ctx.levelKey = ''
+      this.level.applyLevel()
+    }
+    this.requestRender()
+  }
+
+  /**
+   * Unload all models for the previous LOD tier, switch to `quality`, rebuild
+   * only the new tier's models while preserving chunks, finishes, camera,
+   * document and simulation state, and wait until the first rebuilt frame paints.
+   */
+  async switchGraphicsQuality(quality: GraphicsQuality): Promise<void> {
+    if (this.ctx.disposed) return
+    if (this.ctx.graphicsQuality === quality && (!this.ctx.stationData || this.modules.moduleMeshes.children.length > 0)) {
+      return
+    }
+    this.ctx.graphicsQuality = quality
+    this.modules.batches.graphicsQuality = quality
+    if (this.ctx.stationData && !this.standalonePresentation) {
+      this.reloadModelsForQuality(quality)
+    } else {
+      this.crowd.switchDetail(quality)
+      this.roads.unloadModels()
+      this.trains.unloadModels()
+      this.ctx.levelKey = ''
+      this.level.applyLevel()
+      this.requestRender()
+    }
+    await new Promise<void>((resolve) => {
+      if (this.ctx.disposed) { resolve(); return }
+      const previous = this.onNextFrame
+      let settled = false
+      const done = (): void => {
+        if (settled) return
+        settled = true
+        resolve()
+      }
+      this.onNextFrame = () => {
+        previous?.()
+        done()
+      }
+      this.requestRender()
+      if (typeof window !== 'undefined') window.setTimeout(done, 250)
+      else done()
+    })
+  }
+
+  private reloadModelsForQuality(quality: GraphicsQuality): void {
+    const data = this.ctx.stationData
+    if (!data) return
+    this.pendingModuleStages?.stages.return(undefined)
+    this.pendingModuleStages = null
+    // 1. Unload old-tier visual assets completely before constructing the new tier.
+    this.ghostSys.clearModulePreview()
+    this.ghostSys.clearFencePreview()
+    this.modules.unloadModels()
+    this.trains.unloadModels()
+    this.roads.unloadModels()
+    this.crowd.switchDetail(quality)
+    // 2. Rebuild station modules, trains, crowd and road vehicles at the new tier.
+    this.modules.buildModules(data, new Set())
+    this.trains.reloadModels()
+    this.finishStationBuild(data, true)
   }
   setUpscalingMode(mode: UpscalingMode): void {
     this.requestRender()
@@ -398,7 +462,6 @@ export class SceneRenderer {
       this.ctx.ads.load(() => { artChanged = true }),
       loadPictograms(),
       preloadTreeLeafTextures(modelMats),
-      geometryDetailReady,
     ]).then(([, icons]) => {
       if (this.ctx.disposed) return
       this.artReady = true
@@ -842,7 +905,7 @@ export class SceneRenderer {
         const camera = this.cameraSys.activeCamera()
         camera.updateMatrixWorld()
         this.modules.batches.updateDetail(camera, this.renderer.domElement.clientHeight)
-        this.modules.surfaces.updateDetail(camera, this.renderer.domElement.clientHeight)
+        this.modules.surfaces.updateDetail(camera)
         this.modules.batches.withHiddenSources(camera, () =>
           this.modules.moduleMeshes.withVisibleRoots(() => this.renderer.render(this.ctx.scene, camera)))
         this.framesRendered++
@@ -1334,7 +1397,6 @@ export class SceneRenderer {
       if (this.playing) this.trains.setDriverWorkTime(staffSeconds)
       this.trains.updateTrains(now, dt)
       this.crowd.renderStaffSelection((id, route) => this.trains.inspectDriver(id, route))
-      this.trains.updateGeometryDetail()
       this.lifts.updateLifts(now)
       this.crowd.updateGates(dt * (1000 / this.ctx.stateIntervalMs))
       this.plates.flushTvPlates(1, this.standalonePresentation ? undefined : id => this.modules.isModuleVisible(id))
@@ -1359,7 +1421,7 @@ export class SceneRenderer {
       const anchor=this.onExplodedFloorAnchor?this.getExplodedFloorAnchor():null
       if(anchor)this.onExplodedFloorAnchor?.(anchor)
       this.modules.batches.updateDetail(drawCamera, this.renderer.domElement.height / this.renderer.getPixelRatio())
-      this.modules.surfaces.updateDetail(drawCamera, this.renderer.domElement.height / this.renderer.getPixelRatio())
+      this.modules.surfaces.updateDetail(drawCamera)
       this.ghostSys.updateDetail(drawCamera, this.renderer.domElement.height / this.renderer.getPixelRatio())
       if (!this.standalonePresentation) this.lifts.updateEscalators(dt * (1000 / this.ctx.stateIntervalMs))
       this.explodedLayout?.hideSources()

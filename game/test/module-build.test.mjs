@@ -2962,7 +2962,6 @@ test('wide D stock clears bridge railings and platform cantilever masts even on 
 
 test('urinal retains its recessed bowl in High and Low and stays inside its placement bounds', async () => {
   const { moduleEnvelope } = await import('../src/sim/placement.ts')
-  const { modelDetailGeometry } = await import('../src/render/modelDetail.ts')
   for (const rot of [0, 1, 2, 3]) {
     const mod = palette('urinal', rot)
     const { group } = build(mod)
@@ -2972,21 +2971,23 @@ test('urinal retains its recessed bowl in High and Low and stays inside its plac
       assert.ok(bounds.max[axis] <= envelope[axis + '1'] + .001, `${rot}: ${axis} maximum fits`)
     }
     if (rot === 0) {
-      const shell = group.getObjectByName('urinal-ceramic-shell')
-      const high = shell.geometry, low = modelDetailGeometry(shell)
-      assert.ok(low && low.index.count < high.index.count / 2)
-      for (const geometry of [high, low]) {
-        shell.geometry = geometry
-        group.updateMatrixWorld(true)
-        const hitAt = (x) => new THREE.Raycaster(
-          new THREE.Vector3(mod.x + .5 + x, mod.y + 2, mod.z + 1.9),
-          new THREE.Vector3(0, -1, 0),
-        ).intersectObject(shell)[0]
-        const centre = hitAt(0), side = hitAt(.22)
-        assert.ok(centre && side, 'ceramic back and side wall both exist')
-        assert.ok(side.point.y - centre.point.y > .08, 'opening reaches behind the side wall into a real cavity')
-      }
-      shell.geometry = high
+      const lowGroup = buildModule(mod, { ...ctx, detail: 'low' })
+      try {
+        const highShell = group.getObjectByName('urinal-ceramic-shell')
+        const lowShell = lowGroup.getObjectByName('urinal-ceramic-shell')
+        assert.equal(highShell.userData.lowDetailGeometry, undefined)
+        assert.ok(lowShell && lowShell.geometry.index.count < highShell.geometry.index.count / 2)
+        for (const [root, shell] of [[group, highShell], [lowGroup, lowShell]]) {
+          root.updateMatrixWorld(true)
+          const hitAt = (x) => new THREE.Raycaster(
+            new THREE.Vector3(mod.x + .5 + x, mod.y + 2, mod.z + 1.9),
+            new THREE.Vector3(0, -1, 0),
+          ).intersectObject(shell)[0]
+          const centre = hitAt(0), side = hitAt(.22)
+          assert.ok(centre && side, 'ceramic back and side wall both exist')
+          assert.ok(side.point.y - centre.point.y > .08, 'opening reaches behind the side wall into a real cavity')
+        }
+      } finally { disposeObject(lowGroup) }
     }
     disposeObject(group)
   }
@@ -3100,19 +3101,18 @@ for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Chengdu covered exit 
   const sign=root.getObjectByName('chengdu-entrance-sign'),map=sign.material.map,version=map.version
   const expectedWidth = Math.round((bays + 2 - .3) * 768)
   assert.equal(map.image.width,expectedWidth);assert.equal(map.image.height,384)
-  const {modelDetailGeometry}=await import('../src/render/modelDetail.ts'),original=[]
-  root.traverse(o=>{if(o.isMesh)original.push([o,o.geometry])})
+  const lowRoot=buildModule(mod,{...local,detail:'low'})
   try {
-    for(const low of [false,true]) {
-      for(const [mesh,geometry] of original)mesh.geometry=low?(modelDetailGeometry(mesh)??geometry):geometry
-      root.updateMatrixWorld(true)
-      const skins=original.map(([mesh])=>mesh).filter(m=>['chengdu-silver-curved-roof','chengdu-pale-soffit','chengdu-dark-edge-recess'].includes(m.name))
-      const edges=original.map(([mesh])=>mesh).filter(m=>m.name==='chengdu-green-rolled-edge')
+    for(const tierRoot of [root,lowRoot]) {
+      tierRoot.updateMatrixWorld(true)
+      const pieces=[];tierRoot.traverse(o=>{if(o.isMesh)pieces.push(o)})
+      const skins=pieces.filter(m=>['chengdu-silver-curved-roof','chengdu-pale-soffit','chengdu-dark-edge-recess'].includes(m.name))
+      const edges=pieces.filter(m=>m.name==='chengdu-green-rolled-edge')
       for(const skin of skins)for(const edge of edges) {
         const overlap=box(skin).intersect(box(edge)).getSize(new THREE.Vector3())
         assert.ok(overlap.x*overlap.y*overlap.z<1e-9,'silver roof/soffit must not penetrate green trim, including front caps')
       }
-      const pieces=original.map(([mesh])=>mesh),jambs=pieces.filter(m=>m.name==='chengdu-slanted-front-jamb')
+      const jambs=pieces.filter(m=>m.name==='chengdu-slanted-front-jamb')
       const fitted=pieces.filter(m=>['chengdu-stone-plinth','chengdu-green-sill','chengdu-side-glass'].includes(m.name))
       for(const jamb of jambs) {
         const p=jamb.geometry.attributes.position,n=jamb.geometry.attributes.normal
@@ -3133,14 +3133,15 @@ for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Chengdu covered exit 
         const size=box(a).intersect(box(b)).getSize(new THREE.Vector3())
         assert.ok(size.x*size.y*size.z<1e-9,'side base, sill, glass and mullions must not interpenetrate')
       }
-      const normal=new THREE.Vector3(0,0,1).transformDirection(sign.matrixWorld),w=sign.geometry.parameters.width,h=sign.geometry.parameters.height
+      const tierSign=tierRoot.getObjectByName('chengdu-entrance-sign')
+      const normal=new THREE.Vector3(0,0,1).transformDirection(tierSign.matrixWorld),w=tierSign.geometry.parameters.width,h=tierSign.geometry.parameters.height
       for(const u of [-.48,0,.48])for(const v of [-.4,0,.4]) {
-        const target=sign.localToWorld(new THREE.Vector3(u*w,v*h,0)),origin=target.clone().addScaledVector(normal,3)
-        const hit=new THREE.Raycaster(origin,normal.clone().negate()).intersectObject(root)[0]
-        assert.equal(hit?.object,sign,`the complete plate must clear front columns at ${low?'Low':'High'}`)
+        const target=tierSign.localToWorld(new THREE.Vector3(u*w,v*h,0)),origin=target.clone().addScaledVector(normal,3)
+        const hit=new THREE.Raycaster(origin,normal.clone().negate()).intersectObject(tierRoot)[0]
+        assert.equal(hit?.object,tierSign,`the complete plate must clear front columns at ${tierRoot===lowRoot?'Low':'High'}`)
       }
     }
-  }finally{for(const [mesh,geometry] of original)mesh.geometry=geometry}
+  }finally{disposeObject(lowRoot)}
   artworkTest.prepareArtwork(root)
   assert.ok(artworkTest.repaintArtwork(root,{...local.data,name:'孵化园',nameEn:'Incubation Park Station',lines:[{...LINE,colour:'#123456'}]}))
   assert.equal(sign.material.map,map);assert.equal(map.version,version+1)
@@ -3191,21 +3192,17 @@ for(const id of ['guidepost','exit-virtual'])for(const rot of [0,1,2,3])test(`Ch
   disposeObject(root)
 })
 
-async function assertLowSolidSides(mesh) {
-  const {modelDetailGeometry}=await import('../src/render/modelDetail.ts')
-  const high=mesh.geometry;mesh.geometry=modelDetailGeometry(mesh)
-  try {
-    for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-      const origin=mesh.localToWorld(new THREE.Vector3(x,y,0)),centre=mesh.localToWorld(new THREE.Vector3())
-      assert.ok(new THREE.Raycaster(origin,centre.sub(origin).normalize()).intersectObject(mesh).length,`${mesh.name} must stay opaque from all four sides at Low`)
-    }
-  }finally{mesh.geometry=high}
+function assertSolidSides(mesh) {
+  for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+    const origin=mesh.localToWorld(new THREE.Vector3(x,y,0)),centre=mesh.localToWorld(new THREE.Vector3())
+    assert.ok(new THREE.Raycaster(origin,centre.sub(origin).normalize()).intersectObject(mesh).length,`${mesh.name} must stay opaque from all four sides at Low`)
+  }
 }
 
-for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Beijing covered exit ${bays} bays rotation ${rot}: cut-out diamonds and three synchronized plates`,async()=>{
+for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Beijing covered exit ${bays} bays rotation ${rot}: cut-out diamonds and three synchronized plates`,()=>{
   const mod=createModule(bays===2?'exit':`exit-covered-${bays}`,0,0,0,'bj');mod.rot=rot
   const saved=structuredClone(mod),local={...ctx,data:{...data,cityStyle:'beijing',modules:[mod]}}
-  const root=buildModule(mod,local),panes=[],shells=[],signs=[]
+  const root=buildModule(mod,local),lowRoot=buildModule(mod,{...local,detail:'low'}),panes=[],shells=[],signs=[]
   root.traverse(o=>{
     if(o.name==='beijing-diamond-glass')panes.push(o)
     if(o.name==='beijing-diamond-metal-panel')shells.push(o)
@@ -3221,15 +3218,19 @@ for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Beijing covered exit 
   assert.ok(artworkTest.repaintArtwork(root,{...local.data,name:'双井',nameEn:'SHUANGJING Station',lines:[{...LINE,colour:'#123456'}]}))
   assert.ok(signs.every((sign, i) => sign.material.map === maps[i] && maps[i].version === versions[i] + 1))
   // A view through each diamond must hit glass but no opaque metal, at High and Low.
-  const {modelDetailGeometry}=await import('../src/render/modelDetail.ts')
-  root.updateMatrixWorld(true)
-  const columns=root.children.flatMap(o=>o.children).filter(o=>o.name==='beijing-front-column')
-  assert.equal(columns.length,2)
-  for(const column of columns)await assertLowSolidSides(column)
-  for(let i=0;i<panes.length;i++) {
-    const pane=panes[i],shell=shells[i],highPane=pane.geometry,highShell=shell.geometry
-    for(const low of [false,true]){
-      pane.geometry=low?modelDetailGeometry(pane):highPane;shell.geometry=low?modelDetailGeometry(shell):highShell
+  root.updateMatrixWorld(true);lowRoot.updateMatrixWorld(true)
+  const lowColumns=lowRoot.children.flatMap(o=>o.children).filter(o=>o.name==='beijing-front-column')
+  assert.equal(lowColumns.length,2)
+  for(const column of lowColumns)assertSolidSides(column)
+  for(const tierRoot of [root,lowRoot]) {
+    const tPanes=[],tShells=[]
+    tierRoot.traverse(o=>{
+      if(o.name==='beijing-diamond-glass')tPanes.push(o)
+      if(o.name==='beijing-diamond-metal-panel')tShells.push(o)
+    })
+    assert.equal(tPanes.length,9);assert.equal(tShells.length,9)
+    for(let i=0;i<tPanes.length;i++) {
+      const pane=tPanes[i],shell=tShells[i]
       pane.geometry.computeBoundingBox();const centre=pane.geometry.boundingBox.getCenter(new THREE.Vector3())
       const origin=pane.localToWorld(centre.clone().add(new THREE.Vector3(1,0,0)))
       const direction=pane.localToWorld(centre.clone()).sub(origin).normalize()
@@ -3237,30 +3238,30 @@ for(const bays of [1,2,3])for(const rot of [0,1,2,3])test(`Beijing covered exit 
       assert.ok(ray.intersectObject(pane).length,'the diamond contains actual glass')
       assert.equal(ray.intersectObject(shell).length,0,'opaque metal is cut away behind the glass')
     }
-    pane.geometry=highPane;shell.geometry=highShell
   }
   const gz=buildModule(mod,ctx),a=box(root),b=box(gz)
   for(const axis of ['x','y']){assert.ok(a.min[axis]>=b.min[axis]-1e-5);assert.ok(a.max[axis]<=b.max[axis]+1e-5)}
   assert.ok(a.max.z-a.min.z<5,'decorative rooftop signs stay below the next storey')
   assert.deepEqual(mod,saved,'decorative rooftop signs do not mutate simulation placement')
-  disposeObject(root);disposeObject(gz)
+  disposeObject(root);disposeObject(lowRoot);disposeObject(gz)
 })
 
-for(const id of ['guidepost','exit-virtual'])for(const rot of [0,1,2,3])test(`Beijing ${id} rotation ${rot}: blue station pylon and bound labels`,async()=>{
+for(const id of ['guidepost','exit-virtual'])for(const rot of [0,1,2,3])test(`Beijing ${id} rotation ${rot}: blue station pylon and bound labels`,()=>{
   const mod=createModule(id,0,0,0,'bj-guide');mod.rot=rot
   const exit=createModule('exit-virtual',2,2,0,'bj-bound');exit.cfg.name='C口'
   if(id==='guidepost')mod.cfg.exitId=exit.id;else mod.cfg.name='C口'
   const local={...ctx,data:{...data,cityStyle:'beijing',nameEn:'BEITUCHENG Station',modules:[mod,exit]}}
-  const root=buildModule(mod,local),names=[];root.traverse(o=>names.push(o.name))
+  const root=buildModule(mod,local),lowRoot=buildModule(mod,{...local,detail:'low'}),names=[];root.traverse(o=>names.push(o.name))
   assert.equal(root.userData.guideCityStyle,'beijing');assert.equal(root.userData.guideLabels.exit,'C')
   for(const [name,count] of [['beijing-guide-blue-column',1],['beijing-guide-square-crown',1],['beijing-guide-station-emblem',4],['beijing-guide-live-labels',4]])assert.equal(names.filter(n=>n===name).length,count,name)
   const size=box(root).getSize(new THREE.Vector3());assert.ok(size.x<=1&&size.y<=1&&size.z<=4.001)
-  await assertLowSolidSides(root.getObjectByName('beijing-guide-blue-column'))
-  await assertLowSolidSides(root.getObjectByName('beijing-guide-base'))
+  lowRoot.updateMatrixWorld(true)
+  assertSolidSides(lowRoot.getObjectByName('beijing-guide-blue-column'))
+  assertSolidSides(lowRoot.getObjectByName('beijing-guide-base'))
   artworkTest.prepareArtwork(root)
   assert.ok(artworkTest.repaintArtwork(root,{...local.data,name:'双井',modules:[{...mod,cfg:{...mod.cfg,name:'D口'}},{...exit,cfg:{...exit.cfg,name:'D口'}}]}))
   assert.equal(root.userData.guideLabels.station,'双井');assert.equal(root.userData.guideLabels.exit,'D')
-  disposeObject(root)
+  disposeObject(root);disposeObject(lowRoot)
 })
 
 for(const rot of [0,1,2,3])test(`Shanghai city models rotation ${rot}: covered shell and lantern pole`,()=>{
@@ -3294,16 +3295,19 @@ for(const rot of [0,1,2,3])test(`Shanghai city models rotation ${rot}: covered s
 for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Wuhan ${bays} bays rotation ${rot}: sealed glass, open entrance and unobstructed navy plate in High/Low`,async()=>{
   const {EXIT_H,EXIT_BACK_Y,exitSpan}=await import('../src/sim/exits.ts')
   const mod=createModule('exit',0,0,0,'wh');mod.cfg.bays=bays;mod.cfg.name='C2口';mod.rot=rot
-  const saved=structuredClone(mod),local={...ctx,data:{...data,cityStyle:'wuhan',nameEn:'Zhongyi Road',modules:[mod]}},root=buildModule(mod,local)
-  const original=[],panes=[];root.traverse(m=>{if(m.isMesh)original.push([m,m.geometry]);if(['wuhan-side-glass','wuhan-rear-glass'].includes(m.name))panes.push(m)})
-  const header=root.getObjectByName('wuhan-entrance-sign'),house=header.parent,{centre:cx,half}=exitSpan(mod)
+  const saved=structuredClone(mod),local={...ctx,data:{...data,cityStyle:'wuhan',nameEn:'Zhongyi Road',modules:[mod]}}
+  const highRoot=buildModule(mod,{...local,detail:'high'}),lowRoot=buildModule(mod,{...local,detail:'low'})
+  const {centre:cx,half}=exitSpan(mod)
   try{
-    assert.equal(root.userData.exitCityStyle,'wuhan');assert.equal(panes.length,3);assert.deepEqual(mod,saved)
-    assert.ok(root.getObjectByName('wuhan-flat-silver-roof'));assert.ok(root.getObjectByName('wuhan-perforated-shutter'))
-    assert.equal(root.getObjectByName('wuhan-entrance-guidepost'),undefined,'guide columns are placed separately')
-    assert.equal(root.getObjectByName('wuhan-guide-square-shaft'),undefined)
-    for(const low of [false,true]){
-      original.forEach(([m,geo])=>{m.geometry=low?m.userData.lowDetailGeometry??geo:geo});root.updateMatrixWorld(true)
+    assert.equal(highRoot.userData.exitCityStyle,'wuhan');assert.deepEqual(mod,saved)
+    assert.ok(highRoot.getObjectByName('wuhan-flat-silver-roof'));assert.ok(highRoot.getObjectByName('wuhan-perforated-shutter'))
+    assert.equal(highRoot.getObjectByName('wuhan-entrance-guidepost'),undefined,'guide columns are placed separately')
+    assert.equal(highRoot.getObjectByName('wuhan-guide-square-shaft'),undefined)
+    for(const [low,root] of [[false,highRoot],[true,lowRoot]]){
+      root.updateMatrixWorld(true)
+      const panes=[];root.traverse(m=>{if(['wuhan-side-glass','wuhan-rear-glass'].includes(m.name))panes.push(m)})
+      assert.equal(panes.length,3)
+      const header=root.getObjectByName('wuhan-entrance-sign'),house=header.parent
       for(const pane of panes){
         for(const t of [.001,.25,.5,.75,.999])for(const z of [.4501,1,2,EXIT_H-.0801]){
           const side=pane.name==='wuhan-side-glass',x=side?pane.position.x:cx-half+.14+(2*half-.28)*t,y=side?EXIT_BACK_Y+(1.88-EXIT_BACK_Y)*t:EXIT_BACK_Y
@@ -3319,23 +3323,24 @@ for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Wuhan ${bays} bays 
       const p=house.localToWorld(new THREE.Vector3(cx,3,1.3)),n=new THREE.Vector3(0,-1,0).transformDirection(house.matrixWorld)
       const hit=new THREE.Raycaster(p,n,0,1.5).intersectObject(root,true)[0];assert.equal(hit,undefined,'street doorway stays open')
     }
-    original.forEach(([m,geo])=>{m.geometry=geo})
-  }finally{original.forEach(([m,geo])=>{m.geometry=geo});disposeObject(root)}
+  }finally{disposeObject(highRoot);disposeObject(lowRoot)}
 })
 
 for(const id of ['guidepost','exit-virtual'])for(const rot of [0,1,2,3])test(`Wuhan ${id} rotation ${rot}: closed square shaft/cube with four logo and label faces`,()=>{
   const mod=createModule(id,0,0,0,'wh-guide');mod.rot=rot
   const exit=createModule('exit-virtual',3,3,0,'wh-exit');exit.cfg.name='C2口'
   if(id==='guidepost')mod.cfg.exitId=exit.id;else mod.cfg.name='C2口'
-  const local={...ctx,data:{...data,cityStyle:'wuhan',nameEn:'Renhe Road',modules:[mod,exit]}},root=buildModule(mod,local),meshes=[]
+  const local={...ctx,data:{...data,cityStyle:'wuhan',nameEn:'Renhe Road',modules:[mod,exit]}}
+  const root=buildModule(mod,{...local,detail:'high'}),lowRoot=buildModule(mod,{...local,detail:'low'}),meshes=[]
   root.traverse(m=>{if(m.isMesh)meshes.push(m)})
   try{
     assert.equal(root.userData.guideCityStyle,'wuhan');assert.equal(root.userData.guideLabels.exit,'C2')
     assert.equal(meshes.filter(m=>m.name==='wuhan-guide-logo-face').length,4);assert.equal(meshes.filter(m=>m.name==='wuhan-guide-live-labels').length,4)
-    for(const name of ['wuhan-guide-square-shaft','wuhan-guide-logo-cube']){
-      const m=root.getObjectByName(name),high=m.geometry
-      for(const low of [false,true]){
-        m.geometry=low?m.userData.lowDetailGeometry:high;m.geometry.computeBoundingBox();root.updateMatrixWorld(true)
+    for(const [low,tierRoot] of [[false,root],[true,lowRoot]]){
+      tierRoot.updateMatrixWorld(true)
+      for(const name of ['wuhan-guide-square-shaft','wuhan-guide-logo-cube']){
+        const m=tierRoot.getObjectByName(name)
+        m.geometry.computeBoundingBox()
         const b=m.geometry.boundingBox,c=b.getCenter(new THREE.Vector3())
         for(const axis of ['x','y','z'])for(const s of [-1,1]){
           const p=c.clone();p[axis]=s<0?b.min[axis]:b.max[axis]
@@ -3343,80 +3348,84 @@ for(const id of ['guidepost','exit-virtual'])for(const rot of [0,1,2,3])test(`Wu
           assert.ok(new THREE.Raycaster(p.clone().addScaledVector(n,.1),n.clone().negate()).intersectObject(m).length,`${name} missing ${axis}/${s} face at ${low?'Low':'High'}`)
         }
       }
-      m.geometry=high
     }
     artworkTest.prepareArtwork(root);artworkTest.repaintArtwork(root,{...local.data,name:'中一路',modules:[{...mod,cfg:{...mod.cfg,name:'B1口'}},{...exit,cfg:{...exit.cfg,name:'B1口'}}]})
     assert.deepEqual(root.userData.guideLabels,{station:'中一路',exit:'B1'})
-  }finally{disposeObject(root)}
+  }finally{disposeObject(root);disposeObject(lowRoot)}
 })
 
 for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Chongqing ${bays} bays rotation ${rot}: silver entrance and unobstructed fascia without an attached guide`,()=>{
   const mod=createModule('exit',0,0,0,'cq');mod.cfg.bays=bays;mod.rot=rot
-  const before=structuredClone(mod),root=buildModule(mod,{...ctx,data:{...data,cityStyle:'chongqing',modules:[mod]}})
+  const before=structuredClone(mod),local={...ctx,data:{...data,cityStyle:'chongqing',modules:[mod]}}
+  const root=buildModule(mod,{...local,detail:'high'}),lowRoot=buildModule(mod,{...local,detail:'low'})
   try{
     assert.equal(root.userData.exitCityStyle,'chongqing');assert.deepEqual(mod,before)
     assert.ok(root.getObjectByName('chongqing-silver-roof'));assert.equal(root.getObjectByName('chongqing-entrance-guidepost'),undefined)
     assert.equal(root.getObjectByName('chongqing-guide-round-shaft'),undefined,'guide columns are placed separately')
-    const header=root.getObjectByName('chongqing-entrance-sign'),original=[]
-    root.traverse(m=>{if(m.isMesh)original.push([m,m.geometry])})
-    for(const low of [false,true]){
-      original.forEach(([m,geo])=>{m.geometry=low?m.userData.lowDetailGeometry??geo:geo});root.updateMatrixWorld(true)
+    for(const tierRoot of [root,lowRoot]){
+      tierRoot.updateMatrixWorld(true)
+      const header=tierRoot.getObjectByName('chongqing-entrance-sign')
       const p=header.localToWorld(new THREE.Vector3()),normal=new THREE.Vector3(0,0,1).transformDirection(header.matrixWorld)
-      const hits=new THREE.Raycaster(p.clone().addScaledVector(normal,2),normal.clone().negate()).intersectObject(root,true)
+      const hits=new THREE.Raycaster(p.clone().addScaledVector(normal,2),normal.clone().negate()).intersectObject(tierRoot,true)
       assert.equal(hits[0]?.object,header,'the printed fascia is clear of portal columns and roof')
     }
-    original.forEach(([m,geo])=>{m.geometry=geo})
-  }finally{disposeObject(root)}
+  }finally{disposeObject(root);disposeObject(lowRoot)}
 })
 
 for(const id of ['guidepost','exit-virtual'])for(const rot of [0,1,2,3])test(`Chongqing ${id} rotation ${rot}: round shaft, open silver ring and double-sided CRT`,()=>{
   const mod=createModule(id,0,0,0,'cq-guide');mod.rot=rot
-  const root=buildModule(mod,{...ctx,data:{...data,cityStyle:'chongqing',modules:[mod]}})
+  const local={...ctx,data:{...data,cityStyle:'chongqing',modules:[mod]}}
+  const root=buildModule(mod,{...local,detail:'high'}),lowRoot=buildModule(mod,{...local,detail:'low'})
   try{
     assert.equal(root.userData.guideCityStyle,'chongqing')
     const marks=[];root.traverse(m=>{if(m.name==='chongqing-guide-crt-mark')marks.push(m)})
     assert.equal(marks.length,2);assert.ok(root.getObjectByName('chongqing-guide-round-shaft'))
-    const ring=root.getObjectByName('chongqing-guide-silver-ring')
+    const ring=root.getObjectByName('chongqing-guide-silver-ring'),lowRing=lowRoot.getObjectByName('chongqing-guide-silver-ring')
     assert.equal(ring.geometry.parameters.options.bevelEnabled,false)
-    assert.ok(ring.userData.lowDetailGeometry,'Low keeps the ring opening')
+    assert.equal(ring.userData.lowDetailGeometry,undefined)
+    assert.ok(lowRing && lowRing.geometry.attributes.position.count < ring.geometry.attributes.position.count,'Low keeps the ring opening with fewer vertices')
     root.updateMatrixWorld(true)
     for(const mark of marks){const p=mark.localToWorld(new THREE.Vector3()),n=new THREE.Vector3(0,0,1).transformDirection(mark.matrixWorld)
       assert.equal(new THREE.Raycaster(p.clone().addScaledVector(n,2),n.clone().negate()).intersectObject(root,true)[0]?.object,mark)}
-  }finally{disposeObject(root)}
+  }finally{disposeObject(root);disposeObject(lowRoot)}
 })
 
 test('Chongqing guide box has outward-facing ends, top and bottom in High and Low',()=>{
-  const mod=createModule('guidepost',0,0,0,'cq-closed'),root=buildModule(mod,{...ctx,data:{...data,cityStyle:'chongqing',modules:[mod]}})
-  const box=root.getObjectByName('chongqing-guide-green-box'),high=box.geometry
+  const mod=createModule('guidepost',0,0,0,'cq-closed'),local={...ctx,data:{...data,cityStyle:'chongqing',modules:[mod]}}
+  const highRoot=buildModule(mod,{...local,detail:'high'}),lowRoot=buildModule(mod,{...local,detail:'low'})
   try{
-    for(const low of [false,true]){
-      box.geometry=low?box.userData.lowDetailGeometry:high;root.updateMatrixWorld(true)
+    for(const [low,root] of [[false,highRoot],[true,lowRoot]]){
+      root.updateMatrixWorld(true)
+      const guideBox=root.getObjectByName('chongqing-guide-green-box')
       for(const [p,n] of [[[.79,0,3.38],[1,0,0]],[[-.79,0,3.38],[-1,0,0]],[[0,0,3.74],[0,0,1]],[[0,0,3.02],[0,0,-1]]]){
         const point=root.localToWorld(new THREE.Vector3(...p)),normal=new THREE.Vector3(...n).transformDirection(root.matrixWorld)
-        const hit=new THREE.Raycaster(point.clone().addScaledVector(normal,.2),normal.clone().negate()).intersectObject(box)[0]
+        const hit=new THREE.Raycaster(point.clone().addScaledVector(normal,.2),normal.clone().negate()).intersectObject(guideBox)[0]
         assert.ok(hit,`${low?'Low':'High'}: missing housing face ${n}`);assert.ok(Math.abs(hit.distance-.2)<1e-5)
       }
     }
-  }finally{box.geometry=high;disposeObject(root)}
+  }finally{disposeObject(highRoot);disposeObject(lowRoot)}
 })
 
 for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Chongqing ${bays} bays rotation ${rot}: three glazed sides seal to roof, base and front columns`,async()=>{
   const {chongqingRoofHeight}=await import('../src/render/models/pieces/ChongqingExitCanopy.ts')
   const {EXIT_BACK_Y,EXIT_BACK,EXIT_H,exitSpan}=await import('../src/sim/exits.ts')
   const mod=createModule('exit',0,0,0,'cq-sealed');mod.cfg.bays=bays;mod.rot=rot
-  const root=buildModule(mod,{...ctx,data:{...data,cityStyle:'chongqing',modules:[mod]}}),panes=[]
-  root.traverse(m=>{if(m.name==='chongqing-side-glass'||m.name==='chongqing-rear-glass')panes.push(m)})
-  const saved=panes.map(m=>m.geometry),{centre:cx,half}=exitSpan(mod),house=panes[0].parent
-  const hit=(pane,point,normal)=>{
-    const p=house.localToWorld(new THREE.Vector3(...point)),n=new THREE.Vector3(...normal).transformDirection(house.matrixWorld)
-    assert.ok(new THREE.Raycaster(p.clone().addScaledVector(n,.2),n.clone().negate()).intersectObject(pane).length,`${pane.name} has a gap at ${point}`)
-  }
+  const local={...ctx,data:{...data,cityStyle:'chongqing',modules:[mod]}}
+  const highRoot=buildModule(mod,{...local,detail:'high'}),lowRoot=buildModule(mod,{...local,detail:'low'})
+  const {centre:cx,half}=exitSpan(mod)
   try{
-    assert.equal(panes.length,3)
-    for(const low of [false,true]){
-      panes.forEach((m,i)=>{m.geometry=low?m.userData.lowDetailGeometry:saved[i]});root.updateMatrixWorld(true)
+    for(const [low,root] of [[false,highRoot],[true,lowRoot]]){
+      root.updateMatrixWorld(true)
+      const panes=[];root.traverse(m=>{if(m.name==='chongqing-side-glass'||m.name==='chongqing-rear-glass')panes.push(m)})
+      assert.equal(panes.length,3)
+      const house=panes[0].parent
+      const hit=(pane,point,normal)=>{
+        const p=house.localToWorld(new THREE.Vector3(...point)),n=new THREE.Vector3(...normal).transformDirection(house.matrixWorld)
+        assert.ok(new THREE.Raycaster(p.clone().addScaledVector(n,.2),n.clone().negate()).intersectObject(pane).length,`${pane.name} has a gap at ${point}`)
+      }
       const height=y=>{if(!low)return chongqingRoofHeight(y);const mid=(EXIT_BACK_Y+EXIT_BACK)/2,a=y<mid?EXIT_BACK_Y:mid,b=y<mid?mid:EXIT_BACK;return chongqingRoofHeight(a)+(chongqingRoofHeight(b)-chongqingRoofHeight(a))*(y-a)/(b-a)}
       for(const pane of panes.filter(m=>m.name==='chongqing-side-glass')){
+        pane.geometry.computeBoundingBox()
         const x=pane.geometry.boundingBox?.getCenter(new THREE.Vector3()).x??0,side=Math.sign(x-cx)
         for(let i=0;i<=24;i++){
           const y=EXIT_BACK_Y+.001+(1.35-EXIT_BACK_Y-.002)*i/24
@@ -3427,26 +3436,29 @@ for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Chongqing ${bays} b
       const rear=panes.find(m=>m.name==='chongqing-rear-glass')
       for(const x of [cx-half+.151,cx,cx+half-.151])for(const z of [.3501,.6,chongqingRoofHeight(EXIT_BACK_Y)-.1601])hit(rear,[x,EXIT_BACK_Y,z],[0,-1,0])
     }
-  }finally{panes.forEach((m,i)=>{m.geometry=saved[i]});disposeObject(root)}
+  }finally{disposeObject(highRoot);disposeObject(lowRoot)}
 })
 
 for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Nanjing ${bays} bays rotation ${rot}: three glazed sides seal to roof, base and front columns`,async()=>{
   const {nanjingRoofHeight}=await import('../src/render/models/pieces/NanjingExitCanopy.ts')
   const {EXIT_BACK_Y,EXIT_BACK,EXIT_H,exitSpan}=await import('../src/sim/exits.ts')
   const mod=createModule('exit',0,0,0,'nj-sealed');mod.cfg.bays=bays;mod.rot=rot
-  const root=buildModule(mod,{...ctx,data:{...data,cityStyle:'nanjing',modules:[mod]}}),panes=[]
-  root.traverse(m=>{if(m.name==='nanjing-side-glass'||m.name==='nanjing-rear-glass')panes.push(m)})
-  const saved=panes.map(m=>m.geometry),{centre:cx,half}=exitSpan(mod),house=panes[0].parent
-  const hit=(pane,point,normal)=>{
-    const p=house.localToWorld(new THREE.Vector3(...point)),n=new THREE.Vector3(...normal).transformDirection(house.matrixWorld)
-    assert.ok(new THREE.Raycaster(p.clone().addScaledVector(n,.2),n.clone().negate()).intersectObject(pane).length,`${pane.name} has a gap at ${point}`)
-  }
+  const local={...ctx,data:{...data,cityStyle:'nanjing',modules:[mod]}}
+  const highRoot=buildModule(mod,{...local,detail:'high'}),lowRoot=buildModule(mod,{...local,detail:'low'})
+  const {centre:cx,half}=exitSpan(mod)
   try{
-    assert.equal(panes.length,3)
-    for(const low of [false,true]){
-      panes.forEach((m,i)=>{m.geometry=low?m.userData.lowDetailGeometry:saved[i]});root.updateMatrixWorld(true)
+    for(const [low,root] of [[false,highRoot],[true,lowRoot]]){
+      root.updateMatrixWorld(true)
+      const panes=[];root.traverse(m=>{if(m.name==='nanjing-side-glass'||m.name==='nanjing-rear-glass')panes.push(m)})
+      assert.equal(panes.length,3)
+      const house=panes[0].parent
+      const hit=(pane,point,normal)=>{
+        const p=house.localToWorld(new THREE.Vector3(...point)),n=new THREE.Vector3(...normal).transformDirection(house.matrixWorld)
+        assert.ok(new THREE.Raycaster(p.clone().addScaledVector(n,.2),n.clone().negate()).intersectObject(pane).length,`${pane.name} has a gap at ${point}`)
+      }
       const height=y=>{if(!low)return nanjingRoofHeight(y);const mid=(EXIT_BACK_Y+EXIT_BACK)/2,a=y<mid?EXIT_BACK_Y:mid,b=y<mid?mid:EXIT_BACK;return nanjingRoofHeight(a)+(nanjingRoofHeight(b)-nanjingRoofHeight(a))*(y-a)/(b-a)}
       for(const pane of panes.filter(m=>m.name==='nanjing-side-glass')){
+        pane.geometry.computeBoundingBox()
         const x=pane.geometry.boundingBox?.getCenter(new THREE.Vector3()).x??0,side=Math.sign(x-cx)
         for(let i=0;i<=24;i++){
           const y=EXIT_BACK_Y+.001+(.54-EXIT_BACK_Y-.002)*i/24
@@ -3457,22 +3469,23 @@ for(const bays of [1,2,3,4])for(const rot of [0,1,2,3])test(`Nanjing ${bays} bay
       const rear=panes.find(m=>m.name==='nanjing-rear-glass')
       for(const x of [cx-half+.151,cx,cx+half-.151])for(const z of [.3501,.6,nanjingRoofHeight(EXIT_BACK_Y)-.1601])hit(rear,[x,EXIT_BACK_Y,z],[0,-1,0])
     }
-  }finally{panes.forEach((m,i)=>{m.geometry=saved[i]});disposeObject(root)}
+  }finally{disposeObject(highRoot);disposeObject(lowRoot)}
 })
 
 for(const id of ['exit','exit-covered-1','exit-covered-3','guidepost','exit-virtual'])for(const rot of [0,1,2,3])test(`Nanjing ${id} rotation ${rot}: inclined portals and separate white guide pylon`,()=>{
  const mod=createModule(id,0,0,0,'nj');mod.rot=rot
  const exit=createModule('exit-virtual',5,5,0,'nj-bound');exit.cfg.name='1A口'
  if(id==='guidepost')mod.cfg.exitId=exit.id;else mod.cfg.name='4口'
- const local={...ctx,data:{...data,cityStyle:'nanjing',nameEn:'Chengxindadao',modules:[mod,exit]}},root=buildModule(mod,local),original=[]
- root.traverse(m=>{if(m.isMesh)original.push([m,m.geometry])})
+ const local={...ctx,data:{...data,cityStyle:'nanjing',nameEn:'Chengxindadao',modules:[mod,exit]}}
+ const root=buildModule(mod,{...local,detail:'high'}),lowRoot=buildModule(mod,{...local,detail:'low'}),meshes=[]
+ root.traverse(m=>{if(m.isMesh)meshes.push(m)})
  try{
   if(id==='guidepost'||id==='exit-virtual'){
    assert.equal(root.userData.guideCityStyle,'nanjing');assert.ok(root.getObjectByName('nanjing-guide-white-pylon'))
-   assert.equal(original.filter(([m])=>m.name==='nanjing-guide-live-face').length,2)
-   for(const low of [false,true]){
-    original.forEach(([m,g])=>{m.geometry=low?m.userData.lowDetailGeometry??g:g});root.updateMatrixWorld(true)
-    const body=root.getObjectByName('nanjing-guide-white-pylon');body.geometry.computeBoundingBox();const b=body.geometry.boundingBox,c=b.getCenter(new THREE.Vector3())
+   assert.equal(meshes.filter(m=>m.name==='nanjing-guide-live-face').length,2)
+   for(const [low,tierRoot] of [[false,root],[true,lowRoot]]){
+    tierRoot.updateMatrixWorld(true)
+    const body=tierRoot.getObjectByName('nanjing-guide-white-pylon');body.geometry.computeBoundingBox();const b=body.geometry.boundingBox,c=b.getCenter(new THREE.Vector3())
     for(const axis of ['x','y','z'])for(const sign of [-1,1]){
      const p=c.clone();p[axis]=sign<0?b.min[axis]:b.max[axis];body.localToWorld(p)
      const n=new THREE.Vector3();n[axis]=sign;n.transformDirection(body.matrixWorld)
@@ -3482,26 +3495,26 @@ for(const id of ['exit','exit-covered-1','exit-covered-3','guidepost','exit-virt
    artworkTest.prepareArtwork(root);artworkTest.repaintArtwork(root,{...local.data,name:'万寿',modules:[{...mod,cfg:{...mod.cfg,name:'2口'}},{...exit,cfg:{...exit.cfg,name:'2口'}}]});assert.equal(root.userData.guideLabels.exit,'2')
   }else{
    assert.equal(root.userData.exitCityStyle,'nanjing');assert.equal(root.getObjectByName('nanjing-guide-white-pylon'),undefined,'guideposts are separate')
-   assert.ok(root.getObjectByName('nanjing-sloped-silver-roof'));assert.equal(original.filter(([m])=>m.name==='nanjing-portal-live-label').length,2)
+   assert.ok(root.getObjectByName('nanjing-sloped-silver-roof'));assert.equal(meshes.filter(m=>m.name==='nanjing-portal-live-label').length,2)
    assert.ok(root.getObjectByName('nanjing-rooftop-blossom'));assert.ok(root.getObjectByName('nanjing-rooftop-sign-stem'))
-   for(const [m] of original.filter(([m])=>m.name==='nanjing-inclined-front-jamb')){
+   for(const m of meshes.filter(m=>m.name==='nanjing-inclined-front-jamb')){
     m.geometry.computeBoundingBox();assert.ok(Math.abs(m.geometry.boundingBox.getSize(new THREE.Vector3()).y-1.75)<1e-5,'column side is 1.2 m deep with a .55 m incline')
    }
-   for(const [m] of original.filter(([m])=>m.name==='nanjing-portal-live-label')){
+   for(const m of meshes.filter(m=>m.name==='nanjing-portal-live-label')){
     const n=new THREE.Vector3().fromBufferAttribute(m.geometry.attributes.normal,0)
     assert.ok(Math.abs(n.x)>.999&&Math.abs(n.y)<1e-5,'labels face outward from the side, not the front')
    }
 
-   const header=root.getObjectByName('nanjing-entrance-sign')
-   for(const low of [false,true]){
-    original.forEach(([m,g])=>{m.geometry=low?m.userData.lowDetailGeometry??g:g});root.updateMatrixWorld(true)
+   for(const tierRoot of [root,lowRoot]){
+    tierRoot.updateMatrixWorld(true)
+    const header=tierRoot.getObjectByName('nanjing-entrance-sign')
     for(const x of [-.46,0,.46]){
      const p=header.localToWorld(new THREE.Vector3(x*header.geometry.parameters.width,0,0)),n=new THREE.Vector3(0,0,1).transformDirection(header.matrixWorld)
-     assert.equal(new THREE.Raycaster(p.clone().addScaledVector(n,1),n.clone().negate()).intersectObject(root,true)[0]?.object,header,'fascia clears portal columns')
+     assert.equal(new THREE.Raycaster(p.clone().addScaledVector(n,1),n.clone().negate()).intersectObject(tierRoot,true)[0]?.object,header,'fascia clears portal columns')
     }
    }
   }
- }finally{original.forEach(([m,g])=>{m.geometry=g});disposeObject(root)}
+ }finally{disposeObject(root);disposeObject(lowRoot)}
 })
 
 
@@ -3563,16 +3576,17 @@ test('lift previews, hover, and selection show door-direction arrows matching ro
     for (let rot = 0; rot < 4; rot++) {
       const mod = liftModule({ x: 4, y: 4, z: 0 }, rot, `lift-dir-${size}-${rot}`, 5, size)
       const placed = buildModule(mod, { ...ctx, data: { ...data, modules: [mod] } })
-      const preview = buildModule(mod, { ...ctx, preview: true, data: { ...data, modules: [mod] } })
+      const preview = buildModule(mod, { ...ctx, preview: true, detail: 'high', data: { ...data, modules: [mod] } })
+      const previewLow = buildModule(mod, { ...ctx, preview: true, detail: 'low', data: { ...data, modules: [mod] } })
       try {
         assert.equal(placed.getObjectByName('preview-direction-arrow'), undefined, `placed lift (${size}, rot=${rot}) has no baked arrow`)
         const { meshes, pts } = arrowWorldPoints(preview)
         assert.equal(meshes.length, 2, `single-face lift preview (${size}, rot=${rot}) has shaft + head`)
+        assert.equal(arrowWorldPoints(previewLow).meshes.length, 2, 'direction arrow is preserved in Low detail')
         for (const m of meshes) {
           assert.equal(m.userData.previewOpacity, 0.90)
           assert.equal(m.userData.previewTint, 0x48e08a)
           assert.equal(m.userData.previewBlockedTint, 0xff4b42)
-          assert.equal(m.userData.omitModelDetail, undefined, 'direction arrow is preserved in Low detail')
         }
         const [dx, dy] = expectedFrontDirs[rot]
         assertPointsAlong(pts, mod.x + k, mod.y + k, dx, dy, k, `size=${size} rot=${rot}`)
@@ -3580,6 +3594,7 @@ test('lift previews, hover, and selection show door-direction arrows matching ro
       } finally {
         disposeObject(placed)
         disposeObject(preview)
+        disposeObject(previewLow)
       }
     }
   }
@@ -3895,16 +3910,17 @@ test('toilet cubicle and standalone toilet previews, hover, and selection show d
     for (let rot = 0; rot < 4; rot++) {
       const mod = createModule(kind, 4, 4, 0, `${kind}-dir-${rot}`, rot)
       const placed = buildModule(mod, { ...ctx, data: { ...data, modules: [mod] } })
-      const preview = buildModule(mod, { ...ctx, preview: true, data: { ...data, modules: [mod] } })
+      const preview = buildModule(mod, { ...ctx, preview: true, detail: 'high', data: { ...data, modules: [mod] } })
+      const previewLow = buildModule(mod, { ...ctx, preview: true, detail: 'low', data: { ...data, modules: [mod] } })
       try {
         assert.equal(placed.getObjectByName('preview-direction-arrow'), undefined, `placed ${kind} (rot=${rot}) has no baked arrow`)
         const { meshes, pts } = arrowWorldPoints(preview)
         assert.equal(meshes.length, 2, `${kind} preview (rot=${rot}) has shaft + head`)
+        assert.equal(arrowWorldPoints(previewLow).meshes.length, 2, 'direction arrow is preserved in Low detail')
         for (const m of meshes) {
           assert.equal(m.userData.previewOpacity, 0.90)
           assert.equal(m.userData.previewTint, 0x48e08a)
           assert.equal(m.userData.previewBlockedTint, 0xff4b42)
-          assert.equal(m.userData.omitModelDetail, undefined, 'direction arrow is preserved in Low detail')
         }
         const [dx, dy] = expectedFrontDirs[rot]
         assertPointsAlong(pts, mod.x + 0.5, mod.y + 0.5, dx, dy, `${kind} rot=${rot}`)
@@ -3912,6 +3928,7 @@ test('toilet cubicle and standalone toilet previews, hover, and selection show d
       } finally {
         disposeObject(placed)
         disposeObject(preview)
+        disposeObject(previewLow)
       }
     }
   }

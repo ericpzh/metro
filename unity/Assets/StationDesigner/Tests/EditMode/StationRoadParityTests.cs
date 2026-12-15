@@ -945,62 +945,35 @@ namespace Metro.EditModeTests {
                 "VehicleBicycle",
             };
 
-            int totalBakedMeshes = 0;
+            int reducedCount = 0;
+            static int CountTris(GameObject prefab) {
+                int total = 0;
+                foreach (var mf in prefab.GetComponentsInChildren<MeshFilter>(true)) {
+                    var m = mf.sharedMesh;
+                    if (m == null) continue;
+                    for (int s = 0; s < m.subMeshCount; s++)
+                        if (m.GetTopology(s) == MeshTopology.Triangles) total += (int)(m.GetIndexCount(s) / 3);
+                }
+                return total;
+            }
             foreach (var name in vehicleNames) {
-                string prefabPath = $"Assets/StationDesigner/Generated/Prefabs/{name}.prefab";
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-                Assert.IsNotNull(prefab, "missing vehicle prefab: " + prefabPath);
+                var high = Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(name, ModelDetailTier.High));
+                var balanced = Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(name, ModelDetailTier.Balanced));
+                var low = Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(name, ModelDetailTier.Low));
+                Assert.IsNotNull(high, "missing High vehicle tier prefab: " + name);
+                Assert.IsNotNull(balanced, "missing Balanced vehicle tier prefab: " + name);
+                Assert.IsNotNull(low, "missing Low vehicle tier prefab: " + name);
 
-                var library = Resources.Load<StationRigidModelLods>(StationRigidModelLods.ResourcesPath + name);
-                Assert.IsNotNull(library, "missing StationRigidModelLods asset for " + name);
-                Assert.IsNotEmpty(library.Meshes, name + " LOD table is empty");
-
-                int bakedEntries = 0;
-                foreach (var entry in library.Meshes) {
-                    Assert.IsNotNull(entry.Source, name + " LOD entry has null Source");
-                    if (entry.Baked == null) {
-                        Assert.IsNotEmpty(entry.ReuseReason, name + " unbaked entry must explain ReuseReason");
-                        continue;
-                    }
-                    bakedEntries++;
-                    totalBakedMeshes++;
-                    Assert.GreaterOrEqual(entry.Baked.lodCount, 3, name + " baked mesh must have 3 LOD tiers");
-                    Assert.AreEqual(entry.Source.vertexCount, entry.Baked.vertexCount, name + " vertex count parity");
-                    Assert.AreEqual(entry.Source.subMeshCount, entry.Baked.subMeshCount, name + " submesh parity");
-
-                    int lod0 = 0, lod2 = 0;
-                    for (int s = 0; s < entry.Source.subMeshCount; s++) {
-                        Assert.AreEqual(entry.Source.GetIndexCount(s), entry.Baked.GetIndexCount(s, 0),
-                            name + " LOD0 matches source");
-                        lod0 += (int)entry.Baked.GetIndexCount(s, 0);
-                        lod2 += (int)entry.Baked.GetIndexCount(s, 2);
-                    }
-                    Assert.Less(lod2, lod0, name + " LOD2 must reduce triangle count vs LOD0");
-                    Assert.AreEqual(entry.Source.bounds.center.x, entry.Baked.bounds.center.x, 0.02f, name + " bounds cx");
-                    Assert.AreEqual(entry.Source.bounds.center.y, entry.Baked.bounds.center.y, 0.02f, name + " bounds cy");
-                    Assert.AreEqual(entry.Source.bounds.center.z, entry.Baked.bounds.center.z, 0.02f, name + " bounds cz");
-                    Assert.AreEqual(entry.Source.bounds.size.x, entry.Baked.bounds.size.x, 0.02f, name + " bounds sx");
-                    Assert.AreEqual(entry.Source.bounds.size.y, entry.Baked.bounds.size.y, 0.02f, name + " bounds sy");
-                    Assert.AreEqual(entry.Source.bounds.size.z, entry.Baked.bounds.size.z, 0.02f, name + " bounds sz");
-                }
-
-                // Apply onto a real instantiated prefab and clean up via DestroyImmediate.
-                var instance = UnityEngine.Object.Instantiate(prefab);
-                try {
-                    StationRigidModelLods.Apply(instance, name);
-                    int appliedBaked = 0;
-                    foreach (var mf in instance.GetComponentsInChildren<MeshFilter>(true)) {
-                        if (mf.sharedMesh != null && mf.sharedMesh.lodCount >= 3) appliedBaked++;
-                    }
-                    if (bakedEntries > 0) {
-                        Assert.Greater(appliedBaked, 0, name + " Apply must bind baked 3-tier LOD meshes");
-                    }
-                } finally {
-                    UnityEngine.Object.DestroyImmediate(instance);
-                }
+                int tHigh = CountTris(high);
+                int tBal = CountTris(balanced);
+                int tLow = CountTris(low);
+                Assert.Greater(tHigh, 0, name + " High triangles");
+                Assert.LessOrEqual(tBal, tHigh, name + " Balanced <= High");
+                Assert.Less(tLow, tHigh, name + " Low < High");
+                if (tLow < tHigh) reducedCount++;
             }
 
-            Assert.Greater(totalBakedMeshes, 0, "vehicle fleet must carry baked multi-tier LOD meshes");
+            Assert.AreEqual(vehicleNames.Length, reducedCount, "every vehicle must have an independent Low tier prefab with fewer triangles than High");
         }
     }
 }

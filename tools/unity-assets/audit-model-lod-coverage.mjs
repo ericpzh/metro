@@ -69,17 +69,17 @@ const supplemental = [
   {
     key: 'construction-and-catalogue-previews',
     coverage: 'retained',
-    detail: 'Use Full so the preview shows the exact geometry used for placement.',
+    detail: 'Use the active ModelDetailTier directly so zero High geometry stays resident in Balanced or Low.',
   },
   {
     key: 'train-formations',
     coverage: 'generated',
-    detail: 'Compacted train bodies generate two reduced index ranges. Door motion remains on the original meshes.',
+    detail: 'All 50 train formations ship as independent High, Balanced, and Low tier prefabs under Resources/ModelTiers/.',
   },
   {
     key: 'local-passenger-library',
     coverage: 'generated',
-    detail: 'The local catalogue binds compact skinned tiers to the existing rigs and verifies matching joint order and bind poses.',
+    detail: 'Three independent local passenger catalogues (High, Balanced, Low) bind tier-specific skinned meshes outside Resources/.',
   },
 ]
 const projectReport = resolve(reportPath)

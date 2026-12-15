@@ -16,7 +16,6 @@ namespace Metro.App {
         readonly Func<int, Material> resolveMaterial;
         readonly Transform root;
         readonly Dictionary<int, List<CombineInstance>> batches = new Dictionary<int, List<CombineInstance>>();
-        Dictionary<int, List<int>> lastTiers;
         readonly List<Mesh> meshes = new List<Mesh>();
 
         public GeometryKit(Transform parent, Mesh cube, StationMaterials materials)
@@ -50,16 +49,8 @@ namespace Metro.App {
 
         void AddMesh(Mesh mesh, Matrix4x4 transform, int colour, int lastTier) {
             if (!mesh) throw new ArgumentNullException(nameof(mesh));
+            if ((int)ModelDetailTiers.Active > lastTier) return;
             if (!batches.TryGetValue(colour, out var parts)) batches.Add(colour, parts = new List<CombineInstance>());
-            if (lastTier < 2) {
-                lastTiers ??= new Dictionary<int, List<int>>();
-                if (!lastTiers.ContainsKey(colour)) {
-                    var existing = new List<int>(parts.Count + 1);
-                    for (int i = 0; i < parts.Count; i++) existing.Add(2);
-                    lastTiers.Add(colour, existing);
-                }
-            }
-            if (lastTiers != null && lastTiers.TryGetValue(colour, out var tiers)) tiers.Add(lastTier);
             parts.Add(new CombineInstance {
                 mesh = mesh,
                 transform = transform,
@@ -71,8 +62,6 @@ namespace Metro.App {
                 if (entry.Value.Count == 0) continue;
                 var mesh = new Mesh { name = name + " part", indexFormat = IndexFormat.UInt32 };
                 mesh.CombineMeshes(entry.Value.ToArray());
-                if (lastTiers != null && lastTiers.TryGetValue(entry.Key, out var tiers))
-                    StationMeshLodIndices.ApplyCombined(mesh, entry.Value, tiers);
                 meshes.Add(mesh);
                 var part = new GameObject(name + " part", typeof(MeshFilter), typeof(MeshRenderer));
                 part.transform.SetParent(root, false);
@@ -80,7 +69,6 @@ namespace Metro.App {
                 part.GetComponent<MeshRenderer>().sharedMaterial = resolveMaterial(entry.Key);
             }
             batches.Clear();
-            lastTiers?.Clear();
         }
 
         public Transform Node(string name, Vector3 position, Quaternion rotation) {

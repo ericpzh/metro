@@ -122,6 +122,98 @@ namespace Metro.Editor {
             Debug.Log("PASSENGER_WEB_COHORT_OK " + report);
         }
 
+        [MenuItem("Metro/Passengers/Build Independent Tier Catalogues")]
+        public static void BuildTierCataloguesMenu() {
+            BuildTierCatalogues();
+            Debug.Log("PASSENGER_TIER_CATALOGUES_OK");
+        }
+
+        /// <summary>
+        /// Build 3 independent local passenger catalogues (<c>passenger-catalogue-{high,balanced,low}.asset</c>),
+        /// kept strictly inside <see cref="PassengerCatalogue.InternalRoot"/> (never under <c>Resources/</c>).
+        /// Each tier catalogue's entries carry ONLY that tier's prefab/mesh so switching tiers unloads the prior tier.
+        /// </summary>
+        public static void BuildTierCatalogues() {
+            var full = Ensure();
+            if (full == null || full.Count == 0)
+                throw new InvalidOperationException("Cannot split empty passenger catalogue.");
+            string tierPrefabRoot = PassengerCatalogue.InternalRoot + "/TierPrefabs";
+            EnsureFolder(tierPrefabRoot);
+            EnsureFolder(tierPrefabRoot + "/Balanced");
+            EnsureFolder(tierPrefabRoot + "/Low");
+
+            foreach (var tier in new[] { ModelDetailTier.High, ModelDetailTier.Balanced, ModelDetailTier.Low }) {
+                string outPath = PassengerCatalogue.TierAssetPath(tier);
+                var cat = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(outPath);
+                if (cat == null) {
+                    cat = ScriptableObject.CreateInstance<PassengerCatalogue>();
+                    AssetDatabase.CreateAsset(cat, outPath);
+                }
+                var tierEntries = new PassengerCatalogueEntry[full.entries.Length];
+                for (int i = 0; i < full.entries.Length; i++) {
+                    var src = full.entries[i];
+                    var cloned = CloneEntry(src, i);
+                    cloned.reducedMesh = null;
+                    cloned.simplifiedMesh = null;
+                    if (tier != ModelDetailTier.High && src.prefab != null) {
+                        var meshTier = tier == ModelDetailTier.Low ? src.simplifiedMesh : src.reducedMesh;
+                        if (meshTier != null && meshTier.mesh != null) {
+                            string folder = tier == ModelDetailTier.Low ? "Low" : "Balanced";
+                            string tierPrefabPath = tierPrefabRoot + "/" + folder + "/" + src.recipe + ".prefab";
+                            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(tierPrefabPath);
+                            var existingSkin = existing != null ? existing.GetComponentInChildren<SkinnedMeshRenderer>(true) : null;
+                            if (existing != null && existingSkin != null && existingSkin.sharedMesh == meshTier.mesh) {
+                                cloned.prefab = existing;
+                                cloned.prefabPath = tierPrefabPath;
+                            } else {
+                                var instance = (GameObject)PrefabUtility.InstantiatePrefab(src.prefab);
+                                try {
+                                    if (PrefabUtility.IsPartOfPrefabInstance(instance)) {
+                                        PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                                    }
+                                    var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                                    if (skin != null) {
+                                        skin.sharedMesh = meshTier.mesh;
+                                        if (meshTier.materials != null && meshTier.materials.Length > 0)
+                                            skin.sharedMaterials = meshTier.materials;
+                                    }
+                                    cloned.prefab = PrefabUtility.SaveAsPrefabAsset(instance, tierPrefabPath);
+                                    cloned.prefabPath = tierPrefabPath;
+                                } finally {
+                                    UnityEngine.Object.DestroyImmediate(instance);
+                                }
+                            }
+                        }
+                    }
+                    tierEntries[i] = cloned;
+                }
+                cat.schemaVersion = full.schemaVersion;
+                cat.manifestPath = full.manifestPath;
+                cat.manifestSha256 = full.manifestSha256;
+                cat.lodManifestSha256 = full.lodManifestSha256;
+                cat.family = full.family;
+                cat.rights = full.rights;
+                cat.sourcePath = full.sourcePath;
+                cat.sourceSha256 = full.sourceSha256;
+                cat.recipeSha256 = full.recipeSha256;
+                cat.clipSet = full.clipSet;
+                cat.entries = tierEntries;
+                cat.Invalidate();
+                EditorUtility.SetDirty(cat);
+                AssetDatabase.SaveAssetIfDirty(cat);
+            }
+            AssetDatabase.SaveAssets();
+        }
+
+        static void EnsureFolder(string assetFolderPath) {
+            assetFolderPath = assetFolderPath.TrimEnd('/');
+            if (AssetDatabase.IsValidFolder(assetFolderPath)) return;
+            string parent = Path.GetDirectoryName(assetFolderPath)?.Replace('\\', '/');
+            string leaf = Path.GetFileName(assetFolderPath);
+            if (!string.IsNullOrEmpty(parent) && !AssetDatabase.IsValidFolder(parent)) EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, leaf);
+        }
+
         [Serializable]
         public sealed class BuildReport {
             public int entries, clips, clipsVerified, prefabsVerified, modelsVerified, specimens;

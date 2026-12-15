@@ -78,7 +78,7 @@ unity --no-banner --no-pager --format json command --project-path "$PWD/unity" -
 | `editor_ui_{selftest,prepare,wait,capture}` | `StationEditorReactOverlay.cs` | Verify offscreen WebView2 overlay, prepare/wait Play Mode, capture framebuffer |
 | `editor_ui_{exploded,statistics,sky,picker}_check` | `StationEditorReactOverlay.cs` | End-to-end live Editor WebView2 checks for exploded, stats, skybox, and picking |
 | `player_benchmark_start` | `StationEditorReactOverlay.cs` | Launch `MetroStation.exe -metroBenchOut` in the interactive desktop session |
-| `bake_rigid_model_lod`, `bake_train_lods`, `model_lod_inventory` | `StationMeshLodImporter.cs`, `TrainMeshLodBaker.cs` | Mesh LOD baking and inventory export (see [metro-unity-assets](../../metro-unity-assets/SKILL.md)) |
+| `build_model_tiers`, `model_lod_inventory`, `audit_rigid_lod_coverage` | `ModelTierPrefabBuilder.cs` | Independent 3-tier prefab generation (`Resources/ModelTiers/{High,Balanced,Low}/`), coverage CSV, and inventory export (see [metro-unity-assets](../../metro-unity-assets/SKILL.md)) |
 
 ## 3. Isolated batch workflow (`metro-unity.ps1`)
 

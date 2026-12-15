@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { slab, type ModelMaterials } from '../PieceBuilder.ts'
-import { panelModelDetail, omitModelDetail } from '../../modelDetail.ts'
+import { isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
 import { CafeBackbarStock } from './CafeBackbarStock.ts'
 import { retailPrint } from './RetailArt.ts'
 
@@ -9,8 +9,15 @@ export function buildWideBackbar(g: THREE.Group, mats: ModelMaterials, width: nu
   const centre = (width - 1) / 2, right = width - .5
   const stock = new CafeBackbarStock()
   const part = (name: string, mat: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number, axis?: 'x' | 'y' | 'z') => {
-    const mesh = slab(g, mat, x, y, z, w, d, h); mesh.name = name
-    if (axis) panelModelDetail(mesh, axis)
+    let mesh: THREE.Mesh
+    if (axis) {
+      mesh = new THREE.Mesh(tierPanelGeometry(w, d, h, axis), mat)
+      mesh.position.set(x, y, z)
+      g.add(mesh)
+    } else {
+      mesh = slab(g, mat, x, y, z, w, d, h)
+    }
+    mesh.name = name
     return mesh
   }
   part('backbar-plinth', mats.darkSteel, centre, .015, .04, width - .1, .51, .08)
@@ -98,8 +105,7 @@ export function buildWideBackbar(g: THREE.Group, mats: ModelMaterials, width: nu
   if (width === 4) {
     part('backbar-sink-rim', mats.steel, 2.92, -.04, .942, .58, .36, .024, 'z')
     part('backbar-sink-well', mats.darkSteel, 2.92, -.04, .956, .49, .27, .004, 'z')
-    const tap = part('backbar-tap', mats.steel, 2.92, .18, 1.061, .018, .018, .262)
-    omitModelDetail(tap)
+    if (!isLowDetail()) part('backbar-tap', mats.steel, 2.92, .18, 1.061, .018, .018, .262)
     stock.detail(2.92, .12, 1.201, .018, .13, .018, 0xb8bfc1)
     stock.takeawayStack(2.12, -.03, .93)
     stock.teaCanister(2.38, .1, .93, 0xbca578)

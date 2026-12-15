@@ -166,6 +166,13 @@ const assets = []
 const vehicleRows = []
 const markRows = []
 
+const detailFlagIndex = process.argv.indexOf('--detail')
+const DETAIL = (() => {
+  const raw = detailFlagIndex >= 0 ? process.argv[detailFlagIndex + 1] : process.env.METRO_MODEL_DETAIL
+  return raw === 'balanced' || raw === 'low' || raw === 'high' ? raw : 'high'
+})()
+const IS_HIGH = DETAIL === 'high'
+
 for (const spec of MODELS) {
   const root = new THREE.Group()
   root.name = spec.prefab
@@ -175,9 +182,10 @@ for (const spec of MODELS) {
   const alphaMaterials = new Set()
   const textures = new Set()
   let markInfo = null
+  let vehicleOpacity = 0.7
 
   if (spec.kind === 'vehicle') {
-    const parts = roadVehicleParts(spec.variant)
+    const parts = roadVehicleParts(spec.variant, DETAIL)
     assert.ok(parts.length > 0 && parts.length <= 8, `${spec.paletteId}: ${parts.length} colour bins`)
     for (const { geometry, material } of parts) {
       const label = INK_LABEL.get(material.color.getHex())
@@ -188,7 +196,12 @@ for (const spec of MODELS) {
       assert.equal(material.isMeshStandardMaterial, true, `${spec.paletteId}: ${name} is not MeshStandardMaterial`)
       assert.equal(material.color.r, material.color.g, `${spec.paletteId}: ${name} is not neutral grey`)
       assert.equal(material.transparent, true, `${spec.paletteId}: ${name} lost its transparency`)
-      assert.equal(material.opacity, 0.7, `${spec.paletteId}: ${name} opacity ${material.opacity}`)
+      if (IS_HIGH) {
+        assert.equal(material.opacity, 0.7, `${spec.paletteId}: ${name} opacity ${material.opacity}`)
+      } else {
+        assert.ok(material.opacity > 0 && material.opacity <= 0.7, `${spec.paletteId}: ${name} opacity ${material.opacity}`)
+      }
+      vehicleOpacity = material.opacity
       assert.equal(material.depthWrite, false, `${spec.paletteId}: ${name} depth write changed`)
       assert.equal(material.side, THREE.FrontSide, `${spec.paletteId}: ${name} side changed`)
       const mesh = new THREE.Mesh(geometry, material)
@@ -201,7 +214,11 @@ for (const spec of MODELS) {
       triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3
       meshes++
     }
-    assert.equal(triangles, spec.triangles, `${spec.paletteId}: ${triangles} triangles, expected ${spec.triangles}`)
+    if (DETAIL === 'high') {
+      assert.equal(triangles, spec.triangles, `${spec.paletteId}: ${triangles} triangles, expected ${spec.triangles}`)
+    } else {
+      assert.ok(triangles > 0 && triangles < spec.triangles, `${spec.paletteId} (${DETAIL}): ${triangles} triangles should be reduced below High ${spec.triangles}`)
+    }
   } else {
     // The mark fixture: one canvas texture on a shallow cab-front plate. The
     // canvas is painted by the same runtime function the live scene uses, so the
@@ -325,7 +342,7 @@ for (const spec of MODELS) {
   const parameters = spec.kind === 'vehicle'
     ? {
         variant: spec.variant,
-        detail: 'high',
+        detail: DETAIL,
         facing: 'local +y (travel direction)',
         up: 'local +z',
         lengthMetres: size.y,
@@ -333,7 +350,7 @@ for (const spec of MODELS) {
         heightMetres: size.z,
         triangles: spec.triangles,
         colourBins: materials.length,
-        opacity: 0.7,
+        opacity: vehicleOpacity,
         depthWrite: false,
         materialSettings: 'translucent PBR with smooth glazing, matte tyres and metallic trim; the game renderers draw a colourless depth prepass before the colour bins',
       }

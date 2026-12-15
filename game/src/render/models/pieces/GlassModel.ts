@@ -3,7 +3,7 @@
 
 import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
-import { omitModelDetail, setModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
 import { PieceBuilder } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { GLASS_FRAME, glassModuleSpec, glassStandsOnFloor } from '../../../sim/glassPanels.ts'
@@ -152,34 +152,25 @@ function paneBox(
   return mesh
 }
 
-/**
- * Attach a 4-triangle Low-LOD surface silhouette covering a full primary frame
- * member (`+y` and `-y` broad faces) in `mesh`'s own local coordinate space.
- * Paired with `omitModelDetail` on secondary detail parts, every panel keeps its
- * exact outer frame + glass silhouette within the <= 18 triangle Low LOD budget.
- */
-function attachFrameSilhouetteLod(
-  mesh: THREE.Mesh,
-  fullCx: number,
-  fullCy: number,
-  fullCz: number,
+/** Direct Low-LOD frame/glass silhouette (`+y`/`-y` broad faces, or single-sided 2-tri quad when `sign` is set). */
+function silhouettePanel(
+  parent: THREE.Object3D,
+  mat: THREE.Material,
+  cx: number,
+  cy: number,
+  cz: number,
   sx: number,
   sy: number,
   sz: number,
-): void {
-  const geo = new THREE.BoxGeometry(sx, sy, sz)
-  geo.translate(fullCx - mesh.position.x, fullCy - mesh.position.y, fullCz - mesh.position.z)
-  const norm = geo.getAttribute('normal') as THREE.BufferAttribute
-  const index = geo.index!
-  const kept: number[] = []
-  for (let i = 0; i < index.count; i += 3) {
-    if (Math.abs(norm.getY(index.getX(i))) > 0.9) {
-      kept.push(index.getX(i), index.getX(i + 1), index.getX(i + 2))
-    }
-  }
-  geo.setIndex(kept)
-  geo.clearGroups()
-  setModelDetail(mesh, geo)
+  part: string,
+  sign?: -1 | 1,
+): THREE.Mesh | null {
+  if (sx <= 1e-5 || sy <= 1e-5 || sz <= 1e-5) return null
+  const mesh = new THREE.Mesh(tierPanelGeometry(sx, sy, sz, 'y', 'low', sign), mat)
+  mesh.position.set(cx, cy, cz)
+  mesh.userData.glassPart = part
+  parent.add(mesh)
+  return mesh
 }
 
 /**
@@ -242,29 +233,31 @@ function buildGlass(ctx: ModuleContext, mod: Extract<Module, { type: 'glass' }>)
     const length = z1 - z0
     if (length <= 1e-4) return
     const cz = (z0 + z1) * 0.5
-    const { spans, gaps } = splitWeldedBeamSpans(z0, z1)
+    if (isLowDetail()) {
+      if (registerSilhouette) silhouettePanel(g, steelMat, cx, across, cz, post, depth, length, 'beam')
+      return
+    }
     const [beamCy, beamSy] = bandY(SECTION.beamBack, SECTION.beamFront)
+    const [capCy, capSy] = bandY(SECTION.capBack, SECTION.capMullionFront)
+    if (!isHighDetail()) {
+      const beam = metricBox(g, steelMat, cx, beamCy, cz, post, beamSy, length, 'z', 'beam')
+      if (beam) beam.userData.weldSegments = 1
+      const cap = metricBox(g, capMat, cx, capCy, cz, SECTION.mullionCapWidth, capSy, length, 'z', 'cap')
+      if (cap) cap.userData.weldSegments = 1
+      return
+    }
+    const { spans, gaps } = splitWeldedBeamSpans(z0, z1)
     const [coreCy, coreSy] = bandY(SECTION.coreBack, SECTION.coreFront)
     const [plateCy, plateSy] = bandY(SECTION.plateBack, SECTION.plateFront)
-    const [capCy, capSy] = bandY(SECTION.capBack, SECTION.capMullionFront)
 
-    let firstBeam: THREE.Mesh | null = null
     for (const span of spans) {
       const segH = span.hi - span.lo
       const segZ = (span.lo + span.hi) * 0.5
       const beam = metricBox(g, steelMat, cx, beamCy, segZ, post, beamSy, segH, 'z', 'beam')
-      if (beam) {
-        beam.userData.weldSegments = spans.length
-        if (!firstBeam) firstBeam = beam
-        else omitModelDetail(beam)
-      }
-      const plate = metricBox(g, capMat, cx, plateCy, segZ, SECTION.plateWidth, plateSy, segH, 'z', 'cap-plate')
-      if (plate) omitModelDetail(plate)
+      if (beam) beam.userData.weldSegments = spans.length
+      metricBox(g, capMat, cx, plateCy, segZ, SECTION.plateWidth, plateSy, segH, 'z', 'cap-plate')
       const cap = metricBox(g, capMat, cx, capCy, segZ, SECTION.mullionCapWidth, capSy, segH, 'z', 'cap')
-      if (cap) {
-        cap.userData.weldSegments = spans.length
-        omitModelDetail(cap)
-      }
+      if (cap) cap.userData.weldSegments = spans.length
     }
     // Recessed dark weld-seam backing behind each steel/cap gap so seams read as crisp joints.
     const inset = SECTION.weldBackingInset
@@ -272,17 +265,10 @@ function buildGlass(ctx: ModuleContext, mod: Extract<Module, { type: 'glass' }>)
       const gapH = gap.hi - gap.lo + 0.004
       const gapZ = (gap.lo + gap.hi) * 0.5
       const [backCy, backSy] = bandY(SECTION.beamBack + inset, SECTION.capMullionFront - inset)
-      const backing = metricBox(g, gasketMat, cx, backCy, gapZ, post - inset * 2, backSy, gapH, 'z', 'weld-backing')
-      if (backing) omitModelDetail(backing)
+      metricBox(g, gasketMat, cx, backCy, gapZ, post - inset * 2, backSy, gapH, 'z', 'weld-backing')
     }
     // Continuous dark EPDM thermal break isolator between rear steel beam and front cover cap.
-    const core = metricBox(g, gasketMat, cx, coreCy, cz, SECTION.coreWidth, coreSy, length, 'z', 'gasket-core')
-    if (core) omitModelDetail(core)
-
-    if (firstBeam) {
-      if (registerSilhouette) attachFrameSilhouetteLod(firstBeam, cx, across, cz, post, depth, length)
-      else omitModelDetail(firstBeam)
-    }
+    metricBox(g, gasketMat, cx, coreCy, cz, SECTION.coreWidth, coreSy, length, 'z', 'gasket-core')
   }
 
   /**
@@ -294,45 +280,40 @@ function buildGlass(ctx: ModuleContext, mod: Extract<Module, { type: 'glass' }>)
     const length = x1 - x0
     if (length <= 1e-4) return
     const cx = (x0 + x1) * 0.5
-    const { spans, gaps } = splitWeldedBeamSpans(x0, x1)
+    if (isLowDetail()) {
+      if (registerSilhouette) silhouettePanel(g, steelMat, cx, across, cz, length, depth, rail, 'beam')
+      return
+    }
     const [beamCy, beamSy] = bandY(SECTION.beamBack, SECTION.beamFront)
+    const [capCy, capSy] = bandY(SECTION.capBack, SECTION.capTransomFront)
+    if (!isHighDetail()) {
+      const beam = metricBox(g, steelMat, cx, beamCy, cz, length, beamSy, rail, 'x', 'beam')
+      if (beam) beam.userData.weldSegments = 1
+      const cap = metricBox(g, capMat, cx, capCy, cz, length, capSy, SECTION.transomCapWidth, 'x', 'cap')
+      if (cap) cap.userData.weldSegments = 1
+      return
+    }
+    const { spans, gaps } = splitWeldedBeamSpans(x0, x1)
     const [coreCy, coreSy] = bandY(SECTION.coreBack, SECTION.coreFront)
     const [plateCy, plateSy] = bandY(SECTION.plateBack, SECTION.plateFront)
-    const [capCy, capSy] = bandY(SECTION.capBack, SECTION.capTransomFront)
 
-    let firstBeam: THREE.Mesh | null = null
     for (const span of spans) {
       const segW = span.hi - span.lo
       const segX = (span.lo + span.hi) * 0.5
       const beam = metricBox(g, steelMat, segX, beamCy, cz, segW, beamSy, rail, 'x', 'beam')
-      if (beam) {
-        beam.userData.weldSegments = spans.length
-        if (!firstBeam) firstBeam = beam
-        else omitModelDetail(beam)
-      }
-      const plate = metricBox(g, capMat, segX, plateCy, cz, segW, plateSy, SECTION.plateWidth, 'x', 'cap-plate')
-      if (plate) omitModelDetail(plate)
+      if (beam) beam.userData.weldSegments = spans.length
+      metricBox(g, capMat, segX, plateCy, cz, segW, plateSy, SECTION.plateWidth, 'x', 'cap-plate')
       const cap = metricBox(g, capMat, segX, capCy, cz, segW, capSy, SECTION.transomCapWidth, 'x', 'cap')
-      if (cap) {
-        cap.userData.weldSegments = spans.length
-        omitModelDetail(cap)
-      }
+      if (cap) cap.userData.weldSegments = spans.length
     }
     const inset = SECTION.weldBackingInset
     for (const gap of gaps) {
       const gapW = gap.hi - gap.lo + 0.004
       const gapX = (gap.lo + gap.hi) * 0.5
       const [backCy, backSy] = bandY(SECTION.beamBack + inset, SECTION.capTransomFront - inset)
-      const backing = metricBox(g, gasketMat, gapX, backCy, cz, gapW, backSy, rail - inset * 2, 'x', 'weld-backing')
-      if (backing) omitModelDetail(backing)
+      metricBox(g, gasketMat, gapX, backCy, cz, gapW, backSy, rail - inset * 2, 'x', 'weld-backing')
     }
-    const core = metricBox(g, gasketMat, cx, coreCy, cz, length, coreSy, SECTION.coreWidth, 'x', 'gasket-core')
-    if (core) omitModelDetail(core)
-
-    if (firstBeam) {
-      if (registerSilhouette) attachFrameSilhouetteLod(firstBeam, cx, across, cz, length, depth, rail)
-      else omitModelDetail(firstBeam)
-    }
+    metricBox(g, gasketMat, cx, coreCy, cz, length, coreSy, SECTION.coreWidth, 'x', 'gasket-core')
   }
 
   /**
@@ -352,37 +333,41 @@ function buildGlass(ctx: ModuleContext, mod: Extract<Module, { type: 'glass' }>)
     const glassW = openW + bite * 2
     const glassH = openH + bite * 2
     const [outCy, outSy] = bandY(SECTION.outerGlassBack, SECTION.outerGlassFront)
-    const [inCy, inSy] = bandY(SECTION.innerGlassBack, SECTION.innerGlassFront)
-    const outer = paneBox(g, outerGlassMat, cx, outCy, cz, glassW, outSy, glassH, 'glass-outer')
-    if (outer) {
-      outer.userData.glassPane = true
-      if (keepLowPane) surfaceModelDetail(outer, 'y')
-      else omitModelDetail(outer)
+    if (isLowDetail()) {
+      if (keepLowPane) {
+        const outer = silhouettePanel(g, outerGlassMat, cx, outCy, cz, glassW, outSy, glassH, 'glass-outer', 1)
+        if (outer) outer.userData.glassPane = true
+      }
+      return
     }
-    const inner = paneBox(g, innerGlassMat, cx, inCy, cz, glassW, inSy, glassH, 'glass-inner')
-    if (inner) omitModelDetail(inner)
+    const outer = paneBox(g, outerGlassMat, cx, outCy, cz, glassW, outSy, glassH, 'glass-outer')
+    if (outer) outer.userData.glassPane = true
+
+    const emitPerimeter = (mat: THREE.Material, py: number, psy: number, lip: number, part: string) => {
+      const innerH = Math.max(0.005, openH - lip * 2)
+      metricBox(g, mat, cx, py, z0 + lip * 0.5, openW, psy, lip, 'x', part)
+      metricBox(g, mat, cx, py, z1 - lip * 0.5, openW, psy, lip, 'x', part)
+      metricBox(g, mat, x0 + lip * 0.5, py, cz, lip, psy, innerH, 'z', part)
+      metricBox(g, mat, x1 - lip * 0.5, py, cz, lip, psy, innerH, 'z', part)
+    }
+
+    const lip = Math.min(SECTION.gasketLip, openW * 0.2, openH * 0.2)
+    const [gOutCy, gOutSy] = bandY(SECTION.gasketOutBack, SECTION.gasketOutFront)
+    emitPerimeter(gasketMat, gOutCy, gOutSy, lip, 'gasket')
+
+    if (!isHighDetail()) return
+
+    const [inCy, inSy] = bandY(SECTION.innerGlassBack, SECTION.innerGlassFront)
+    paneBox(g, innerGlassMat, cx, inCy, cz, glassW, inSy, glassH, 'glass-inner')
 
     // Warm-edge spacer bar inside the 18 mm air cavity around all 4 edges.
     const sw = Math.min(SECTION.spacerWidth, openW * 0.25, openH * 0.25)
     const [spCy, spSy] = bandY(SECTION.innerGlassFront, SECTION.outerGlassBack)
-    const emitPerimeter = (mat: THREE.Material, py: number, psy: number, lip: number, part: string) => {
-      const innerH = Math.max(0.005, openH - lip * 2)
-      const parts = [
-        metricBox(g, mat, cx, py, z0 + lip * 0.5, openW, psy, lip, 'x', part),
-        metricBox(g, mat, cx, py, z1 - lip * 0.5, openW, psy, lip, 'x', part),
-        metricBox(g, mat, x0 + lip * 0.5, py, cz, lip, psy, innerH, 'z', part),
-        metricBox(g, mat, x1 - lip * 0.5, py, cz, lip, psy, innerH, 'z', part),
-      ]
-      for (const p of parts) if (p) omitModelDetail(p)
-    }
     emitPerimeter(spacerMat, spCy, spSy, sw, 'spacer')
 
-    // Interior and exterior EPDM rubber glazing gaskets framing the daylight opening.
-    const lip = Math.min(SECTION.gasketLip, openW * 0.2, openH * 0.2)
+    // Interior EPDM rubber glazing gaskets framing the daylight opening.
     const [gInCy, gInSy] = bandY(SECTION.gasketInBack, SECTION.gasketInFront)
-    const [gOutCy, gOutSy] = bandY(SECTION.gasketOutBack, SECTION.gasketOutFront)
     emitPerimeter(gasketMat, gInCy, gInSy, lip, 'gasket')
-    emitPerimeter(gasketMat, gOutCy, gOutSy, lip, 'gasket')
   }
 
   // Horizontal transom limits: clear vertical mullions at unjoined ends, and butt flush

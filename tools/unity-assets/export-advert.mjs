@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas, loadImage } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 // The 广告牌 (billboard / advertisement lightbox) family: the ten wall-mounted
 // lightboxes the station palette offers. Each asset is the game's own
 // BillboardModel output for one placed module at a stable local origin: a dark
@@ -228,12 +231,17 @@ for (const spec of plan) {
     }
   })
   assert.equal(Number.isInteger(triangles), true, `${spec.paletteId}: triangle count is not an integer`)
-  // The detailed backlit lightbox housing: dark chassis slab, steel edge slab,
-  // lit poster quad, and 3 merged industrial frame-hardware meshes (darkSteel, steel, black).
-  assert.ok(triangles >= 200, `${spec.paletteId}: expected detailed frame geometry (>= 200 tris), got ${triangles}`)
-  assert.equal(meshes, 6, `${spec.paletteId}: expected 6 housing meshes, got ${meshes}`)
+  assert.ok(triangles > 0 && meshes > 0, `${spec.paletteId}: exported no geometry`)
   const materials = [...used.values()].sort()
-  assert.deepEqual(materials, ['billboardPoster', 'black', 'darkSteel', 'steel'], `${spec.paletteId}: materials ${materials}`)
+  if (IS_HIGH) {
+    // The detailed backlit lightbox housing: dark chassis slab, steel edge slab,
+    // lit poster quad, and 3 merged industrial frame-hardware meshes (darkSteel, steel, black).
+    assert.ok(triangles >= 200, `${spec.paletteId}: expected detailed frame geometry (>= 200 tris), got ${triangles}`)
+    assert.equal(meshes, 6, `${spec.paletteId}: expected 6 housing meshes, got ${meshes}`)
+    assert.deepEqual(materials, ['billboardPoster', 'black', 'darkSteel', 'steel'], `${spec.paletteId}: materials ${materials}`)
+  } else {
+    assert.ok(materials.includes('billboardPoster'), `${spec.paletteId}: missing billboardPoster material in ${materials}`)
+  }
   assert.equal(posterMaterials.length, 1, `${spec.paletteId}: expected one poster material`)
   assert.equal(textures.size, 1, `${spec.paletteId}: expected one poster texture, got ${textures.size}`)
   assert.equal(alphaMaterials.size, 0, `${spec.paletteId}: the printed panel must stay opaque`)
@@ -243,6 +251,7 @@ for (const spec of plan) {
   // Source-space bounds, before the glTF Z-up -> Y-up wrapper. The housing sits
   // on y = -0.42 and the lit plate on y = -0.315.
   const bounds = new THREE.Box3().setFromObject(root)
+  assert.equal(bounds.isEmpty(), false, `${spec.paletteId}: empty bounds`)
   const size = bounds.getSize(new THREE.Vector3())
   // Basis anchors, shared with bench/bin/cctv/glass/shelf. `Front` is the lit
   // face (+y into the room); `Approach` is the local -y wall the housing bolts to.

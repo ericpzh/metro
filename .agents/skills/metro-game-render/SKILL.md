@@ -38,8 +38,8 @@ and dynamic simulation buffers (`Float32Array` agent, train, and lift poses plus
   outdoor/underground IBL with a `1e-3` triplanar tie-breaker so 45° bevels never flicker,
   hybrid UV-albedo panel mode for `LiftDetail` /
   `BoothCounterPanels`, Ghost/Clear translucency bypass, preserved original `material.name`
-  and `material.color` hex for GLTF export, Low-LOD eligibility in `modelDetail.ts` /
-  `trainDetail.ts`, untextured batch canonicalization in `materialCanonical.ts` (copying
+  and `material.color` hex for GLTF export, direct 3-tier construction via `tierGeometry.ts`,
+  untextured batch canonicalization in `materialCanonical.ts` (copying
   `onBeforeCompile` and `customProgramCacheKey` when `equipmentBatches.ts` or
   `explodedRamps.ts` clones canonicalized stainless materials), and
   capped preview `metalness` in `PreviewMaterialCache`; verified by
@@ -60,13 +60,13 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 | System | Responsibility |
 | --- | --- |
 | `ChunkSystem` | 16³ voxel meshing, four passes (`s` storey, `f` floating plates, `g` street ground, `c` ceilings), content-hashed mesh reuse, incremental local dirty-chunk edits, platform PSD insets; uses `groundDisplayBand` (`1F` when `1F != 0`) for virtual ground / `painted-ground` / surface-only `z = 0` cells (while authored `z = 0` wall tops over `B1` stay in `B1`) and excludes `groundKeys` / `painted-ground` / untagged `GROUND_Z` from `ceilingCells.ts` suspended-ceiling inference. |
-| `ModuleSystem` | Incrementally diffs/retains placed module roots via `moduleDependencies.ts` spatial index (`retainedModuleIds`, `canRetainPaintedModules`), owns incremental `EquipmentBatches`, `SurfaceBatches`, `SourceGeometryDetail`, contact blobs, and selection/hover/collider boxes. |
+| `ModuleSystem` | Incrementally diffs/retains placed module roots via `moduleDependencies.ts` spatial index (`retainedModuleIds`, `canRetainPaintedModules`), owns incremental `EquipmentBatches`, `SurfaceBatches`, contact blobs, and selection/hover/collider boxes (single active tier per build; disposes and rebuilds on tier switches). |
 | `GhostSystem` | Add/remove block ghosts (auto-growing box pool), face paint quads, translucent equipment/fence previews (`EquipmentPreview`, `PreviewMaterialCache`), depth-tested surface platform rail cut/guide/above-floor-catenary previews (`TrackModel` `aboveFloorOnly`), real 3D stencil+depth-reset portal trench previews with lit inner concrete walls and realistic materials for ground/floor-cutting open tracks (`TrackModel` `addBridgePortalCut`, `FsrUpscaler` `stencilBuffer: true`), and road node handles. |
 | `LevelSystem` | Storey slicing (`levelSlicing.ts`): active crisp, lower storeys 35% ghost, upper storeys 35% ghost at grade (`activeZ >= 0`) or empty storeys and hidden only above occupied underground storeys (`activeZ < 0` + `built`, `hideAbove`), dense 20k-module neighbour bound, `hideWalls` (wall = `sim/wallDef.ts`: tagged wall/`tunnel-shell:` cells or any full-height `floorHeightAt - 1` vertical slice above the slab, flagged by `ChunkSystem` -> `meshChunk(wallCells)` `ChunkPart.wall`; round tunnel casing/lining tagged `userData.wall`; exploded front walls use the same rule; Unity mirrors it in `StationWallRules`)/`hideGround`/`hideRoof`/`autoCeiling`, `hideUI`/`cutaway` straight opaque restore, `moduleLevels` using `floorBandOrGround` for `0 m`-based external objects when `1F != 0`, `floors`/`levelBase`/`storeyHeight`-keyed view caches (`LevelSystem` + `ModuleSystem`), Q/E view prewarm. |
 | `SectionSystem` | Cutaway (`section.ts`): one scene-lifetime `THREE.Plane` shared by reference across materials, interactive highlight sheet/hatch/arrow, and `SurfaceObject` traversal (meshes, `LineSegments`, points). |
-| `TrainSystem` | Interpolated consist poses (10-float stride), per-bank door easing, platform-aligned PSD opening, parked fleet cache (≤ 8 consists, idle-prepared via `trainPreparation.ts`), cross-group static batching (`batchTrainStatic`), live livery + Type B accent recolouring (`deriveCabAccentColour`), per-consist LOD swaps, and live cab driver inspection (`visitDrivers`/`inspectDriver` over `TrainDriverRun`). |
+| `TrainSystem` | Interpolated consist poses (10-float stride), per-bank door easing, platform-aligned PSD opening, parked fleet cache (≤ 8 consists, idle-prepared via `trainPreparation.ts`), cross-group static batching (`batchTrainStatic`), live livery + Type B accent recolouring (`deriveCabAccentColour`), single-tier consist construction (unloaded/rebuilt on tier switch), and live cab driver inspection (`visitDrivers`/`inspectDriver` over `TrainDriverRun`). |
 | `LiftSystem` | Interpolated elevator cabins (7-float stride), aligned landing/cabin door easing, `animateLift` secondary hoistway/display rig (`LiftDetail.ts`), `liftPickMeshes`, and sim-clock escalator step-band rolling (`rollEscalator`). |
-| `CrowdSystem` | Dual-topology instanced passengers (`agents` + `agentsLow`), `StationStaffView` (animated/patrolling station staff + city uniforms), screen-space `pickPerson` (passengers, staff, and live train drivers with cutaway clipping and camera-space depth occlusion), eye-view tracking, turnstile wings, swing doors, sink water, LOS/zone overlays, and shared floor route ribbon (`routeLine.ts` + `renderStaffSelection`). |
+| `CrowdSystem` | Single-active-tier instanced passengers (`High`, `Balanced`, or `Low` index buffer over the shared pose atlas; reloaded on tier switch), `StationStaffView` (animated/patrolling station staff + city uniforms), screen-space `pickPerson` (passengers, staff, and live train drivers with cutaway clipping and camera-space depth occlusion), eye-view tracking, turnstile wings, swing doors, sink water, LOS/zone overlays, and shared floor route ribbon (`routeLine.ts` + `renderStaffSelection`). |
 | `RoadTrafficSystem` | Bounded instanced ambient road vehicles across 6 variants (High/Low + depth prepass) and live Chinese vehicle/pedestrian traffic-light lenses, 1 Hz `绿闪` blinks, and colour-matched 2-digit LED countdowns across intersection cantilevers, paired crosswalk poles, and standalone placed `traffic-light` modules driven by simulation time; follows per-road root visibility (`hideGround` hides only `z = 0` roads and traffic, keeping underground and elevated roads visible). |
 | `PlateSystem` | Retains and repaints canvas textures for TV station boards (`tvPlates`), wayfinding signs (`signPlates`), calligraphy/line-map faces (`decorPlates`), cycling TV ad windows, and live rail signals. |
 | `ClockSystem` | Sweeps analogue `ClockRig` hands and digital clock displays from interpolated simulation time (both placed clocks and active hover ghosts); snaps on seek jumps > 60 s. |
@@ -227,14 +227,23 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
 
 ## LOD Policy, Batching & Resource Retention
 
-* **Unified detail policy** (`detailPolicy.ts`): `low` quality forces reduced geometry
-  everywhere; `high` draws the active storey full and non-active storeys reduced;
-  `hideUI` restores full visible geometry in High quality.
-* **Three LOD tracks**: Equipment uses authored Low geometry (`modelDetail.ts`,
-  `planarArtworkDetail.ts`, `SourceGeometryDetail`) plus `MeshoptSimplifier` fallback
-  (`geometryDetail.ts`); trains swap pre-merged body, door-bank, and sorted-glass
-  geometries (`trainDetail.ts`); crowds pack into dual prepared `InstancedMesh` draws
-  (`agents` / `agentsLow`) over one shared pose atlas.
+* **Independent 3-tier model policy & loading-screen reload** (`detailPolicy.ts`,
+  `tierGeometry.ts`, `gameLoading.ts`): Every model builder (`PieceBuilder` subclasses,
+  trains, trees, road vehicles, grass, and baked 3-tier soft-human passengers) constructs
+  only the selected tier (`high` | `balanced` | `low`) directly — zero runtime
+  simplification from High, zero `lowDetailGeometry` proxies, and zero cross-storey LOD
+  step-down. Switching Model Detail invokes `switchModelDetailWithLoading` (`#game-loading`),
+  calls `SceneRenderer.switchGraphicsQuality` → `reloadModelsForQuality` to dispose all
+  previous tier geometries/batches/caches (including `unloadTreeGeometries`,
+  `disposeRoadVehicleGeometries`, `PassengerModel`, `TrainSystem`, `ModuleSystem`, and
+  `GhostSystem`), and rebuilds only the new tier while preserving station state, undo
+  history, simulation, camera pose, and active floor.
+* **Direct tier primitives (`tierGeometry.ts`)**: `withModelDetail(detail, fn)` scopes
+  `currentModelDetail()` (with `METRO_MODEL_DETAIL` env fallback for headless Unity
+  exporters); helpers `tierPanelGeometry`, `tierBeamGeometry`, `tierRodGeometry`,
+  `tierCylinderGeometry`, `tierSegments`, and `planarArtworkDetail.ts` keep High geometry
+  unchanged while emitting compact Balanced and Low geometry directly (previews and picking
+  use the active tier directly).
 * **Batching & `PanelAtlas`**: `batchStaticModule`/`batchStaticParts` merge opaque
   siblings per module; `EquipmentBatches` batches across modules in 16 / 64 / 256 m
   spatial buckets with a 4-view cache (`EQUIPMENT_VIEW_CACHE_SIZE = 4`) while keeping

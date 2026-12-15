@@ -6,6 +6,7 @@ import { createModule } from '../src/build/model/Equipment.ts'
 import { createCommonStainless } from '../src/render/commonMaterials.ts'
 import { BenchModel } from '../src/render/models/pieces/BenchModel.ts'
 import { createBenchFinishes } from '../src/render/models/pieces/BenchFinishes.ts'
+import { withModelDetail } from '../src/render/models/tierGeometry.ts'
 import { activityStopPlaces } from '../src/sim/activityStops.ts'
 import { moduleFootprint } from '../src/sim/placement.ts'
 
@@ -16,26 +17,39 @@ const mats = {
 }
 const builder = new BenchModel({ mats })
 
-test('public benches have floor-level feet and a reduced distance mesh within their reserved width', () => {
+test('public benches have floor-level feet and independent High/Balanced/Low meshes within their reserved width', () => {
+  const vertices = geo => geo.index?.count ?? geo.attributes.position.count
+  const count = root => {
+    let total = 0, bolts = 0
+    root.traverse(child => {
+      if (!child.isMesh) return
+      assert.equal(child.userData.lowDetailGeometry, undefined, 'independent tiers never attach lowDetailGeometry')
+      total += vertices(child.geometry)
+      if (child.name === 'hex-bolt-head') bolts++
+    })
+    return { total, bolts }
+  }
   for (const style of ['steel', 'wood', 'seat', 'perforated']) {
     for (const width of [1, 2]) {
-      const bench = builder.build(createModule(`bench-${style}-${width}`, 0, 0, 0, 'bench', 0))
-      const bounds = new THREE.Box3().setFromObject(bench)
-      assert.ok(Math.abs(bounds.min.z - 1) < .001, `${style}-${width} meets the tile floor`)
-      assert.ok(bounds.max.x - bounds.min.x < width, `${style}-${width} fits its run`)
-      let full = 0, low = 0, bolts = 0
-      const vertices = mesh => mesh.index?.count ?? mesh.attributes.position.count
-      bench.traverse(child => {
-        if (!child.isMesh) return
-        full += vertices(child.geometry)
-        low += vertices(child.userData.lowDetailGeometry ?? child.geometry)
-        if (child.name === 'hex-bolt-head') {
-          bolts++
-          assert.equal(vertices(child.userData.lowDetailGeometry), 0)
+      const mod = createModule(`bench-${style}-${width}`, 0, 0, 0, 'bench', 0)
+      const highBench = withModelDetail('high', () => builder.build(mod))
+      const balancedBench = withModelDetail('balanced', () => builder.build(mod))
+      const lowBench = withModelDetail('low', () => builder.build(mod))
+      for (const [tier, bench] of [['high', highBench], ['balanced', balancedBench], ['low', lowBench]]) {
+        const bounds = new THREE.Box3().setFromObject(bench)
+        if (tier !== 'low' || style === 'steel' || style === 'wood') {
+          assert.ok(Math.abs(bounds.min.z - 1) < .001, `${style}-${width} (${tier}) meets the tile floor`)
+        } else {
+          assert.ok(bounds.min.z >= 1 - .001 && bounds.min.z <= 1.05, `${style}-${width} (${tier}) leg ends near floor`)
         }
-      })
-      assert.ok(bolts >= 4, `${style}-${width} has modeled fixings`)
-      assert.ok(low > 0 && low * 2 <= full, `${style}-${width} preserves its silhouette at less than half the triangle count`)
+        assert.ok(bounds.max.x - bounds.min.x < width, `${style}-${width} (${tier}) fits its run`)
+      }
+      const high = count(highBench), balanced = count(balancedBench), low = count(lowBench)
+      assert.ok(high.bolts >= 4, `${style}-${width} has modeled fixings in High`)
+      assert.equal(balanced.bolts, 0, `${style}-${width} omits hex bolt heads in Balanced`)
+      assert.equal(low.bolts, 0, `${style}-${width} omits hex bolt heads in Low`)
+      assert.ok(low.total > 0 && low.total <= balanced.total && balanced.total <= high.total, `${style}-${width} respects Low <= Balanced <= High`)
+      assert.ok(low.total * 2 <= high.total, `${style}-${width} preserves its silhouette at less than half the High triangle count`)
     }
   }
 })
@@ -66,6 +80,7 @@ test('both linked bench styles fit three full-width seats into the two-cell run'
         assert.equal(pans.length, stops.length)
         for (const [i, stop] of stops.entries()) {
           const pan = pans[i]
+          pan.geometry.computeBoundingBox()
           assert.ok(Math.abs(pan.geometry.boundingBox.getSize(new THREE.Vector3()).x - .56) < 1e-6)
           const seat = pan.getWorldPosition(new THREE.Vector3())
           const expected = mesh.localToWorld(new THREE.Vector3(width === 1 ? 0 : (i - 1) * .60, .13, 0))

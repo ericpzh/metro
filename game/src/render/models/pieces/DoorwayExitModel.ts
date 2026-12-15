@@ -1,10 +1,10 @@
 import { cityStyleFor } from '../../../sim/cityStyles.ts'
 import * as THREE from 'three'
-import { PieceBuilder, slab, plate } from '../PieceBuilder.ts'
+import { PieceBuilder, plate } from '../PieceBuilder.ts'
 import { exitSpan } from '../../../sim/exits.ts'
 import { bindExitHeaderMap } from './ExitModel.ts'
 import { exitHeaderScale } from '../../exitHeaderResolution.ts'
-import { panelModelDetail } from '../../modelDetail.ts'
+import { tierPanelGeometry } from '../tierGeometry.ts'
 import type { Module } from '../../../sim/types.ts'
 export class DoorwayExitModel extends PieceBuilder {
   readonly kind = 'exit'
@@ -15,10 +15,14 @@ export class DoorwayExitModel extends PieceBuilder {
     const width = half * 2
     // 地面 X向 is a wall-fixed exit panel: the anchor's −y face sits flush
     // against a one-metre block. The old floor feet made it read as a totem.
-    panelModelDetail(slab(g, this.ctx.mats.darkSteel, centre, -0.475, 0.5, width, 0.05, 0.78))
+    const backing = new THREE.Mesh(tierPanelGeometry(width, 0.05, 0.78, 'y', this.detail), this.ctx.mats.darkSteel)
+    backing.position.set(centre, -0.475, 0.5)
+    g.add(backing)
     const panel = this.ownedMaterial(new THREE.MeshStandardMaterial({ color: cityStyleFor(this.ctx.data.cityStyle).entranceColour }))
     bindArtwork(g, data => panel.color.set(cityStyleFor(data.cityStyle).entranceColour))
-    panelModelDetail(slab(g, panel, centre, -0.441, 0.5, width - 0.06, 0.02, 0.68))
+    const trim = new THREE.Mesh(tierPanelGeometry(width - 0.06, 0.02, 0.68, 'y', this.detail), panel)
+    trim.position.set(centre, -0.441, 0.5)
+    g.add(trim)
     const map = bindExitHeaderMap(g, this.ctx, mod, width - .12, .48)
     const mat = this.ownedMaterial(new THREE.MeshBasicMaterial({ map }))
     plate(g, mat, width - 0.12, 0.48, centre, -0.428, 0.5, Math.PI).name='exit-doorway-sign'

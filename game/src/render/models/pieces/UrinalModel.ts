@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { createCommonStainless } from '../../commonMaterials.ts'
 import { PieceBuilder, placeLocal, ownedMaterial } from '../PieceBuilder.ts'
 import { ceramicMaterial } from './RestroomFixtures.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierSegments } from '../tierGeometry.ts'
 import type { Module } from '../../../sim/types.ts'
 
 // Each ring travels around the basin from its low front lip to the tall wall
@@ -83,43 +83,55 @@ export class UrinalModel extends PieceBuilder {
   readonly kind = 'urinal'
   build(mod: Extract<Module, { type: 'urinal' }>): THREE.Group {
     const g = new THREE.Group()
+    const high = isHighDetail()
+    const low = isLowDetail()
     const porcelain = ceramicMaterial(this.ctx)
     const chrome = ownedMaterial(this.ctx, createCommonStainless('chrome', { color: 0xd1d8df }))
-    const shell = new THREE.Mesh(shellGeometry(64, 3), porcelain)
+    const shell = new THREE.Mesh(
+      shellGeometry(tierSegments(64, 40, 12), tierSegments(3, 2, 1)),
+      porcelain,
+    )
     shell.name = 'urinal-ceramic-shell'
-    setModelDetail(shell, shellGeometry(12))
     g.add(shell)
 
+    const radial = tierSegments(24, 12, 5)
     const cylinder = (name: string, material: THREE.Material, radius: number, height: number, x: number, y: number, z: number, alongY = false, topRadius = radius) => {
-      const geometry = new THREE.CylinderGeometry(topRadius, radius, height, 24)
+      const geometry = new THREE.CylinderGeometry(topRadius, radius, height, radial)
       if (!alongY) geometry.rotateX(Math.PI / 2)
       const part = new THREE.Mesh(geometry, material)
       part.name = name
       part.position.set(x, y, z)
-      const low = new THREE.CylinderGeometry(topRadius, radius, height, 5)
-      if (!alongY) low.rotateX(Math.PI / 2)
-      setModelDetail(part, low)
       g.add(part)
       return part
     }
     // Exposed waste outlet below the bowl and a recessed steel drain in its floor.
     cylinder('urinal-waste-outlet', porcelain, .041, .13, 0, -.29, .335, false, .047)
-    cylinder('urinal-drain', chrome, .023, .006, 0, -.28, .445)
-    for (const x of [-.009, 0, .009]) {
-      cylinder('urinal-drain-hole', this.ctx.mats.darkSteel, .0025, .007, x, -.28, .449)
+    if (!low) {
+      cylinder('urinal-drain', chrome, .023, .006, 0, -.28, .445)
+      if (high) {
+        for (const x of [-.009, 0, .009]) {
+          cylinder('urinal-drain-hole', this.ctx.mats.darkSteel, .0025, .007, x, -.28, .449)
+        }
+      }
     }
 
     // Flushometer: inlet collar, riser, stepped valve, sensor and wall supply.
     cylinder('urinal-inlet-collar', chrome, .032, .025, 0, -.46, 1.267)
     cylinder('urinal-flush-pipe', chrome, .012, .18, 0, -.46, 1.365)
-    cylinder('urinal-valve-coupling', chrome, .024, .035, 0, -.46, 1.464)
-    cylinder('urinal-valve-neck', chrome, .025, .055, 0, -.46, 1.50, false, .034)
+    if (!low) {
+      cylinder('urinal-valve-coupling', chrome, .024, .035, 0, -.46, 1.464)
+      cylinder('urinal-valve-neck', chrome, .025, .055, 0, -.46, 1.50, false, .034)
+    }
     cylinder('urinal-flush-valve', chrome, .035, .18, 0, -.46, 1.61, false, .032)
-    cylinder('urinal-valve-cap', chrome, .035, .018, 0, -.46, 1.709)
-    cylinder('urinal-sensor', this.ctx.mats.darkSteel, .008, .004, 0, -.424, 1.66, true)
+    if (!low) {
+      cylinder('urinal-valve-cap', chrome, .035, .018, 0, -.46, 1.709)
+      if (high) cylinder('urinal-sensor', this.ctx.mats.darkSteel, .008, .004, 0, -.424, 1.66, true)
+    }
     cylinder('urinal-wall-supply', chrome, .017, .035, 0, -.4775, 1.585, true)
     cylinder('urinal-wall-escutcheon', chrome, .036, .009, 0, -.491, 1.585, true)
-    cylinder('urinal-flush-button', chrome, .011, .023, .043, -.46, 1.55).rotation.y = Math.PI / 2
+    if (!low) {
+      cylinder('urinal-flush-button', chrome, .011, .023, .043, -.46, 1.55).rotation.y = Math.PI / 2
+    }
     return placeLocal(g, mod)
   }
 }

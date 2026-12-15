@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, ownedMaterial, type ModuleContext } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isLowDetail, tierSegments } from '../tierGeometry.ts'
 import { EXIT_H, EXIT_REACH, EXIT_BACK, EXIT_BACK_Y } from '../../../sim/exits.ts'
 
 /** Green rolled edges follow the silver roof's descending rear profile (P3). */
@@ -55,9 +55,12 @@ export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
   const dark=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#333b3c',roughness:.7}))
   const stone=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#989c98',roughness:.95}))
   const y0=-EXIT_REACH,y1=EXIT_BACK,side=width/2-.15
+  const steps=tierSegments(64,28,2)
+  const low=isLowDetail()
+  const roofHeightAt=low?lowRoofHeight:chengduRoofHeight
   const addSkin=(name:string,x:number,w:number,a:number,b:number,offset:number,depth:number,mat:THREE.Material,bottom?:number)=>{
-    const mesh=new THREE.Mesh(skin(x,w,a,b,offset,depth,64,bottom),mat);mesh.name=name;house.add(mesh)
-    setModelDetail(mesh,skin(x,w,a,b,offset,depth,2,bottom));return mesh
+    const mesh=new THREE.Mesh(skin(x,w,a,b,offset,depth,steps,bottom),mat);mesh.name=name;house.add(mesh)
+    return mesh
   }
   // Stop both silver skins inside the green edge's inner face, including end caps.
   const innerWidth=2*(side-.14)-.008
@@ -69,7 +72,7 @@ export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
     addSkin('chengdu-dark-edge-recess',x+sign*.144,.006,y0+.04,y1-.07,.13,.085,dark)
     const fittedBand=(name:string,material:THREE.Material,w:number,lo:number,hi:number)=>{
       const mesh=new THREE.Mesh(extrudedSection(x,w,[[EXIT_BACK_Y,lo],[jambBack(lo)-JOINT_GAP,lo],[jambBack(hi)-JOINT_GAP,hi],[EXIT_BACK_Y,hi]]),material)
-      mesh.name=name;house.add(mesh);setModelDetail(mesh,mesh.geometry.clone())
+      mesh.name=name;house.add(mesh)
     }
     fittedBand('chengdu-stone-plinth',stone,.28,0,.50)
     fittedBand('chengdu-green-sill',green,.24,.504,.59)
@@ -77,21 +80,21 @@ export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
     for(let i=0;i<n;i++) {
       const a=start+i*span,b=a+span
       addSkin('chengdu-side-glass',x,.035,a+.065,i===n-1?EXIT_BACK:b-.065,-.14,0,ctx.mats.glass,.61)
-      const h=chengduRoofHeight(a)-.16-.59
+      const h=roofHeightAt(a)-.16-.59
       const mullion=slab(house,dark,x,a,.59+h/2,.095,.09,h);mullion.name='chengdu-glazing-mullion'
-      const lowH=lowRoofHeight(a)-.16-.59
-      setModelDetail(mullion,new THREE.BoxGeometry(.095,.09,lowH).translate(0,0,(lowH-h)/2))
     }
     // Horizontal end cuts seat the inclined leg on the floor, with its true rear
     // face shared by the fitted stone, sill and final glazing panel.
     const jamb=new THREE.Mesh(extrudedSection(x,.28,[[jambBack(0),0],[jambBack(0)+2*JAMB_HALF_DEPTH,0],[jambBack(JAMB_TOP)+2*JAMB_HALF_DEPTH,JAMB_TOP],[jambBack(JAMB_TOP),JAMB_TOP]]),silver)
-    jamb.name='chengdu-slanted-front-jamb';house.add(jamb);setModelDetail(jamb,jamb.geometry.clone())
+    jamb.name='chengdu-slanted-front-jamb';house.add(jamb)
   }
-  const z=.61,h=chengduRoofHeight(EXIT_BACK_Y)-.14-z
+  const z=.61,h=roofHeightAt(EXIT_BACK_Y)-.14-z
   const rear=slab(house,ctx.mats.glass,cx,EXIT_BACK_Y,z+h/2,width-.52,.035,h);rear.name='chengdu-rear-glass'
-  setModelDetail(rear,new THREE.BoxGeometry(width-.52,.035,lowRoofHeight(EXIT_BACK_Y)-.14-z).translate(0,0,(lowRoofHeight(EXIT_BACK_Y)-.14-z-h)/2))
-  for(const y of [1.7,-.4,-2.5])for(const x of [cx-width*.25,cx+width*.25]) {
-    const lamp=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.018,24),ctx.mats.glow)
-    lamp.rotation.x=Math.PI/2;lamp.position.set(x,y,chengduRoofHeight(y)-.07);lamp.name='chengdu-recessed-downlight';house.add(lamp);omitModelDetail(lamp)
+  if(!low) {
+    const lampSegs=tierSegments(24,8,4)
+    for(const y of [1.7,-.4,-2.5])for(const x of [cx-width*.25,cx+width*.25]) {
+      const lamp=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.018,lampSegs),ctx.mats.glow)
+      lamp.rotation.x=Math.PI/2;lamp.position.set(x,y,chengduRoofHeight(y)-.07);lamp.name='chengdu-recessed-downlight';house.add(lamp)
+    }
   }
 }

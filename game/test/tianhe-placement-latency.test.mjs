@@ -29,10 +29,7 @@ import { LevelSystem } from '../src/render/scene/systems/LevelSystem.ts'
 import { SceneContextData } from '../src/render/scene/systems/SceneSystem.ts'
 import { createMaterials, cellHasCustomFinish, moduleHasCustomFinish } from '../src/render/materials.ts'
 import { createModelMaterials, disposeModelMaterials } from '../src/render/models.ts'
-import { geometryDetailReady } from '../src/render/geometryDetail.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
-
-await geometryDetailReady
 
 const triangleSnapshot = (chunks) => chunks.chunkMeshes.map((m) => {
   const hash = createHash('sha256')

@@ -13,7 +13,7 @@ import {SOFT_MODEL_LIBRARY} from '../model/src/soft-human/catalog.js';
 import {ACTIVITY_NAMES,ACTIVITY_DURATION,ACTIVITY_SAMPLES,activityRailTarget} from '../game/src/sim/activities.ts';
 import {WALK_PROFILES} from '../game/src/sim/constants.ts';
 import {deltaPassengerFrames} from './passenger-bake-geometry.mjs';
-import {passengerLowTopology} from './passenger-low-topology.mjs';
+import {PASSENGER_BALANCED_RATIO,PASSENGER_LOW_RATIO,passengerLowTopology} from './passenger-low-topology.mjs';
 import {writeAsset} from '../model/scripts/write-asset.mjs';
 
 await MeshoptSimplifier.ready;
@@ -99,15 +99,29 @@ for(const variant of SOFT_MODEL_LIBRARY){
 }
 const poses=new Int16Array(vertices*3*frames),normals=new Int8Array(poses.length),regions=new Uint8Array(vertices),bind=new Float32Array(vertices*16);
 for(const p of parts){regions.fill(p.region,p.start,p.start+p.vertices);bind.set(p.bind,p.start*16);for(let f=0;f<frames;f++){poses.set(p.poses.subarray(f*p.vertices*3,(f+1)*p.vertices*3),(f*vertices+p.start)*3);normals.set(p.normals.subarray(f*p.vertices*3,(f+1)*p.vertices*3),(f*vertices+p.start)*3)}}
-const lowCache=new Map();
-for(const m of models){const key=m.indices.join(',');if(!lowCache.has(key)){const used=[...new Set(m.indices)],map=new Map(used.map((v,i)=>[v,i])),localPos=new Int16Array(used.length*3*frames),localBind=new Float32Array(used.length*16);for(let f=0;f<frames;f++)for(let i=0;i<used.length;i++)localPos.set(poses.subarray((f*vertices+used[i])*3,(f*vertices+used[i])*3+3),(f*used.length+i)*3);for(let i=0;i<used.length;i++)localBind.set(bind.subarray(used[i]*16,used[i]*16+16),i*16);const low=passengerLowTopology({indices:m.indices.map(i=>map.get(i)),poses:localPos,vertices:used.length,regions:used.map(v=>regions[v]),garmentShape:m.garmentShape,clothRegion:paletteRGB.indexOf(m.bottom),minimumClothTriangles:60,bind:localBind,boneCount}).indices.map(i=>used[i]);lowCache.set(key,low)}m.lowIndices=lowCache.get(key);m.lowTriangles=m.lowIndices.length/3}
-const corners=Math.max(...models.map(m=>m.indices.length)),lowCorners=Math.max(...models.map(m=>m.lowIndices.length)),Index=vertices>65535?Uint32Array:Uint16Array;
+const lowCache=new Map(),balancedCache=new Map();
+for(const m of models){
+ const key=m.indices.join(',');
+ if(!lowCache.has(key)){
+  const used=[...new Set(m.indices)],map=new Map(used.map((v,i)=>[v,i])),localPos=new Int16Array(used.length*3*frames),localBind=new Float32Array(used.length*16);
+  for(let f=0;f<frames;f++)for(let i=0;i<used.length;i++)localPos.set(poses.subarray((f*vertices+used[i])*3,(f*vertices+used[i])*3+3),(f*used.length+i)*3);
+  for(let i=0;i<used.length;i++)localBind.set(bind.subarray(used[i]*16,used[i]*16+16),i*16);
+  const localIndices=m.indices.map(i=>map.get(i)),localRegions=used.map(v=>regions[v]),clothRegion=paletteRGB.indexOf(m.bottom);
+  const balanced=passengerLowTopology({indices:localIndices,poses:localPos,vertices:used.length,regions:localRegions,garmentShape:m.garmentShape,targetRatio:PASSENGER_BALANCED_RATIO,clothRegion,minimumClothTriangles:220,bind:localBind,boneCount}).indices.map(i=>used[i]);
+  const low=passengerLowTopology({indices:localIndices,poses:localPos,vertices:used.length,regions:localRegions,garmentShape:m.garmentShape,targetRatio:PASSENGER_LOW_RATIO,clothRegion,minimumClothTriangles:60,bind:localBind,boneCount}).indices.map(i=>used[i]);
+  balancedCache.set(key,balanced);
+  lowCache.set(key,low);
+ }
+ m.balancedIndices=balancedCache.get(key);m.balancedTriangles=m.balancedIndices.length/3;
+ m.lowIndices=lowCache.get(key);m.lowTriangles=m.lowIndices.length/3;
+}
+const corners=Math.max(...models.map(m=>m.indices.length)),balancedCorners=Math.max(...models.map(m=>m.balancedIndices.length)),lowCorners=Math.max(...models.map(m=>m.lowIndices.length)),Index=vertices>65535?Uint32Array:Uint16Array;
 const table=(key,stride,Type=Index)=>{const a=new Type(models.length*stride);models.forEach((m,i)=>{a.fill(m[key][0],i*stride,(i+1)*stride);a.set(m[key],i*stride)});return a};
 const encode=a=>deflateSync(Buffer.from(a.buffer,a.byteOffset,a.byteLength),{level:9}).toString('base64');
-const library=models.map(({indices,lowIndices,hem,waist,...m})=>({...m,vertices:new Set(indices).size,sourceSha256,recipeSha256}));
+const library=models.map(({indices,balancedIndices,lowIndices,hem,waist,...m})=>({...m,vertices:new Set(indices).size,sourceSha256,recipeSha256}));
 const walkProfiles=WALK_PROFILES.map((p,i)=>({...p,stride:p.speed*p.cycleSeconds,firstFrame:i*walkFrames+1}));
 const provenance={source:'Selected HumanBody_Alt.fbx; authored wardrobe, mathematical straps and soft-human motion',sourcePath:'model/public'+SOFT_BASE_URL,sourceSha256,recipeSha256,sourceHashes,license:'Source readme describes a game extract; no redistribution license supplied.'};
-await writeAsset(new URL('../game/src/assets/passenger-approved.json',import.meta.url),JSON.stringify({...provenance,style:'soft-human',encoding:'zlib-base64',poseEncoding:'frame-delta',variants:library.map(m=>m.id),hairstyles:library.map(m=>m.hair),library,palette:paletteRGB.map(hex=>{const color=new T.Color(hex);return color.getHex()>>16&255}).map(v=>v/255),paletteRGB,vertices,corners,triangles:corners/3,lowCorners,lowTriangles:lowCorners/3,indexBits:Index.BYTES_PER_ELEMENT*8,frames,walkFrames,walkProfiles,height:1.7,stride:walkProfiles[0].stride,positionScale:4096,normalScale:127,regions:encode(regions),indices:encode(table('indices',corners)),lowIndices:encode(table('lowIndices',lowCorners)),positions:encode(deltaPassengerFrames(poses,vertices)),normals:encode(deltaPassengerFrames(normals,vertices))})+'\n');
+await writeAsset(new URL('../game/src/assets/passenger-approved.json',import.meta.url),JSON.stringify({...provenance,style:'soft-human',encoding:'zlib-base64',poseEncoding:'frame-delta',variants:library.map(m=>m.id),hairstyles:library.map(m=>m.hair),library,palette:paletteRGB.map(hex=>{const color=new T.Color(hex);return color.getHex()>>16&255}).map(v=>v/255),paletteRGB,vertices,corners,triangles:corners/3,balancedCorners,balancedTriangles:balancedCorners/3,lowCorners,lowTriangles:lowCorners/3,indexBits:Index.BYTES_PER_ELEMENT*8,frames,walkFrames,walkProfiles,height:1.7,stride:walkProfiles[0].stride,positionScale:4096,normalScale:127,regions:encode(regions),indices:encode(table('indices',corners)),balancedIndices:encode(table('balancedIndices',balancedCorners)),lowIndices:encode(table('lowIndices',lowCorners)),positions:encode(deltaPassengerFrames(poses,vertices)),normals:encode(deltaPassengerFrames(normals,vertices))})+'\n');
 
 // Pose the same 16-bone rig at eight size fits. Shared GPU palettes include
 // inverse binds. Instance transforms own travel and final age/height scaling.
@@ -124,5 +138,5 @@ for(const height of fits)for(const hand of handModes)for(let activity=0;activity
  }else pose(id==='walk'?'wait':id,t,{hand});
  c.body.position.set(0,0,0);c.body.rotation.set(0,0,0);c.body.scale.setScalar(1);c.body.updateMatrixWorld(true);c.body.skeleton.update();matrices.push(...c.body.skeleton.boneMatrices);
 }
-await writeAsset(new URL('../game/src/assets/passenger-activities.json',import.meta.url),JSON.stringify({...provenance,version:3,style:'soft-human',encoding:'zlib-base64',samples,boneCount,rootBone:c.bones.indexOf(c.hips),armBones:c.bones.flatMap((b,i)=>/Shoulder|Arm|Forearm/.test(b.name)?[i]:[]),boneNames:c.bones.map(b=>b.name),fits,handModes,rigs:['soft-human'],activities:ACTIVITY_NAMES,durations:ACTIVITY_DURATION,vertices,corners,lowCorners,library:models.map(m=>({id:m.id,sourceSha256,recipeSha256,triangles:m.triangles,lowTriangles:m.lowTriangles,hem:m.hem,waist:m.waist})),data:encode(bind),matrices:encode(Float32Array.from(matrices)),indices:encode(table('indices',corners,Uint32Array)),lowIndices:encode(table('lowIndices',lowCorners,Uint32Array))})+'\n');
-console.log({variants:models.length,vertices,corners,lowCorners,palette:paletteRGB.length,recipeSha256});
+await writeAsset(new URL('../game/src/assets/passenger-activities.json',import.meta.url),JSON.stringify({...provenance,version:3,style:'soft-human',encoding:'zlib-base64',samples,boneCount,rootBone:c.bones.indexOf(c.hips),armBones:c.bones.flatMap((b,i)=>/Shoulder|Arm|Forearm/.test(b.name)?[i]:[]),boneNames:c.bones.map(b=>b.name),fits,handModes,rigs:['soft-human'],activities:ACTIVITY_NAMES,durations:ACTIVITY_DURATION,vertices,corners,balancedCorners,lowCorners,library:models.map(m=>({id:m.id,sourceSha256,recipeSha256,triangles:m.triangles,balancedTriangles:m.balancedTriangles,lowTriangles:m.lowTriangles,hem:m.hem,waist:m.waist})),data:encode(bind),matrices:encode(Float32Array.from(matrices)),indices:encode(table('indices',corners,Uint32Array)),balancedIndices:encode(table('balancedIndices',balancedCorners,Uint32Array)),lowIndices:encode(table('lowIndices',lowCorners,Uint32Array))})+'\n');
+console.log({variants:models.length,vertices,corners,balancedCorners,lowCorners,palette:paletteRGB.length,recipeSha256});

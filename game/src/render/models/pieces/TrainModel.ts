@@ -6,8 +6,9 @@ import { trainDoorMotion } from '../../trainDoorMotion.ts'
 import { PieceBuilder, slab, registerDoorLeaf, canvasTexture } from '../PieceBuilder.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
 import type { CityStyle } from '../../../sim/cityStyles.ts'
+import type { ModelDetail } from '../../detailPolicy.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { currentModelDetail, isHighDetail, isLowDetail, tierSegments, withModelDetail } from '../tierGeometry.ts'
 import { STOCK, CABIN_FLOOR_Z, DOOR_HEAD_Z, DOOR_SILL_Z, doorCentres, doorWidthAt } from '../../../sim/stock.ts'
 import type { StockClass } from '../../../sim/stock.ts'
 import { buildCab } from './CabModel.ts'
@@ -71,6 +72,8 @@ export interface TrainPose {
   modelScale?: number
   lineId?: string
   cityStyle?: CityStyle
+  /** Independent LOD tier served directly by the train builder. Defaults to `high`. */
+  detail?: ModelDetail
 }
 
 /**
@@ -94,6 +97,8 @@ export interface TrainPose {
  * end. Only the coupler hangs past the nose, as it does on the real car.
  */
 export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
+  return withModelDetail(pose.detail, () => {
+  const detail = currentModelDetail()
   const g = new THREE.Group()
   g.rotation.z = pose.yaw
   const s = STOCK[pose.stock]
@@ -189,54 +194,39 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
     } else {
       for (const e of [-1, 1]) {
         if ((e < 0 && c === 0) || (e > 0 && c === pose.cars - 1)) continue
-        const profile=carShellProfile(s.width), endShape=new THREE.Shape()
+        const profile=carShellProfile(s.width, detail), endShape=new THREE.Shape()
         endShape.moveTo(-profile[0].y,profile[0].z)
         for(const p of profile)endShape.lineTo(p.y,p.z)
         for(const p of [...profile].reverse())endShape.lineTo(-p.y,p.z)
         endShape.closePath()
         cutCabinGangway(endShape)
-        const geometry=new THREE.ExtrudeGeometry(endShape,{depth:.08,bevelEnabled:false})
+        const geometry=new THREE.ExtrudeGeometry(endShape,{depth:.08,bevelEnabled:false,curveSegments:tierSegments(12,4,2,detail)})
         geometry.rotateY(Math.PI/2);geometry.rotateX(Math.PI/2)
         const end=new THREE.Mesh(geometry,refit.lining);end.name='car-end-bulkhead'
-        const lowProfile=carShellProfile(s.width,true),lowShape=new THREE.Shape()
-        lowShape.moveTo(-lowProfile[0].y,lowProfile[0].z)
-        for(const p of lowProfile)lowShape.lineTo(p.y,p.z)
-        for(const p of [...lowProfile].reverse())lowShape.lineTo(-p.y,p.z)
-        lowShape.closePath()
-        cutCabinGangway(lowShape)
-        const lowEnd=new THREE.ExtrudeGeometry(lowShape,{depth:.08,bevelEnabled:false,curveSegments:2})
-        lowEnd.rotateY(Math.PI/2);lowEnd.rotateX(Math.PI/2);setModelDetail(end,lowEnd)
         end.position.x=carCentre+e*(halfLen-.04)-.04;g.add(end)
         buildCabinGangwayFrame(g, mats, carCentre + e * halfLen, e)
       }
       // A rolled shoulder joins the flat side to the roof without a square eave. The
       // outline is `TrainGangway`'s own (`CAR_WAIST_Z`, `CAR_CROWN_Z`, `CAR_SHOULDER`),
       // because the gangway between two cars is the same section, lightly inboard.
-      const roofSection = carRoofSection(s.width)
-      const roofRuns: Array<{ start: number; end: number; section: THREE.Shape; lowSection: THREE.Shape }> = []
-      const plain = (start: number, end: number) => ({start,end,section:roofSection,lowSection:carRoofSection(s.width,true)})
+      const roofSection = carRoofSection(s.width, detail)
+      const roofRuns: Array<{ start: number; end: number; section: THREE.Shape }> = []
+      const plain = (start: number, end: number) => ({start,end,section:roofSection})
       if (pantographX === undefined) roofRuns.push(plain(shellStart,shellEnd))
       else {
         const a = pantographX - PANTOGRAPH_WELL_HALF_LENGTH, b = pantographX + PANTOGRAPH_WELL_HALF_LENGTH
-        roofRuns.push(plain(shellStart,a), {start:a,end:b,section:carRoofSection(s.width,false,PANTOGRAPH_MOUNT_Z),lowSection:carRoofSection(s.width,true,PANTOGRAPH_MOUNT_Z)}, plain(b,shellEnd))
+        roofRuns.push(plain(shellStart,a), {start:a,end:b,section:carRoofSection(s.width,detail,PANTOGRAPH_MOUNT_Z)}, plain(b,shellEnd))
       }
+      const roofCurveSegments = tierSegments(32, 12, 4, detail)
       for (const run of roofRuns) {
-        const roofGeometry = new THREE.ExtrudeGeometry(run.section, { depth: run.end - run.start, bevelEnabled: false, curveSegments: 32 })
+        const roofGeometry = new THREE.ExtrudeGeometry(run.section, { depth: run.end - run.start, bevelEnabled: false, curveSegments: roofCurveSegments })
         roofGeometry.rotateY(Math.PI / 2)
         roofGeometry.rotateX(Math.PI / 2)
         openRoofUnderside(roofGeometry, true)
-        smoothCarRoof(roofGeometry,s.width)
+        smoothCarRoof(roofGeometry,s.width,detail)
         const roof = new THREE.Mesh(roofGeometry, mats.trainBody)
         roof.name = 'car-roof'
         roof.position.set(run.start, 0, 0)
-        // Four curve segments retain both rolled shoulders at Low, including
-        // the vertical edges of the recessed pantograph mounting well.
-        const lowRoof = new THREE.ExtrudeGeometry(run.lowSection, { depth: run.end - run.start, bevelEnabled: false, curveSegments: 4 })
-        lowRoof.rotateY(Math.PI / 2)
-        lowRoof.rotateX(Math.PI / 2)
-        openRoofUnderside(lowRoof, true)
-        smoothCarRoof(lowRoof,s.width,true)
-        setModelDetail(roof, lowRoof)
         g.add(roof)
       }
       if (pantographX !== undefined) {
@@ -308,41 +298,42 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
         buildCabinDoorJamb(g, mats, refit, dx, side, s.width, s.doorWidth)
         // The doorway's own seal, at each jamb: the skin's cut edge is body colour,
         // and a door needs a frame to sit in. It does not move with the leaves.
-        // Low drops the 3 cm rubber strip: the leaf still sits in its painted
-        // aperture, which is what the doorway reads as from the platform.
-        for (const jamb of [-1, 1]) {
-          const seal=slab(g,mats.rubber,dx+(jamb*s.doorWidth)/2,face-side*.016,doorZMid,.06,.03,doorH)
-          omitModelDetail(seal);curveCarDoor(seal,s.width,side)
+        if (isHighDetail(detail)) {
+          for (const jamb of [-1, 1]) {
+            const seal=slab(g,mats.rubber,dx+(jamb*s.doorWidth)/2,face-side*.016,doorZMid,.06,.03,doorH)
+            curveCarDoor(seal,s.width,side)
+          }
         }
         for (const leaf of [-1, 1]) {
           const lw = s.doorWidth / 2
           const windowHalfW = (lw - 0.18) / 2
           const skirtZ = 0.92 - doorZMid
-          const m = new THREE.Mesh(roundedDoorLeafGeometry(lw, doorH, windowHalfW * 2, skirtZ, false), mats.trainBody)
-          setModelDetail(m, roundedDoorLeafGeometry(lw, doorH, windowHalfW * 2, skirtZ, true))
+          const m = new THREE.Mesh(roundedDoorLeafGeometry(lw, doorH, windowHalfW * 2, skirtZ, detail), mats.trainBody)
           m.position.set(dx + (leaf * s.doorWidth) / 4, face - side * 0.025, doorZMid)
           g.add(m)
           // Inset 5 mm from the aperture edges; the pane has no opaque backing.
           const paneShape = roundedPlate(lw - 0.19, 0.85, 0.070)
-          const paneGeometry = new THREE.ShapeGeometry(paneShape, 6)
+          const paneGeometry = new THREE.ShapeGeometry(paneShape, tierSegments(6, 3, 2, detail))
           paneGeometry.rotateX(Math.PI / 2)
-          const paneLow = new THREE.ShapeGeometry(paneShape, 2)
-          paneLow.rotateX(Math.PI / 2)
           const pane = new THREE.Mesh(paneGeometry, mats.glass)
           pane.position.set(0, 0, 0.28)
-          setModelDetail(pane, paneLow)
           m.add(pane)
           pane.name = 'train-door-window'
           m.name = 'passenger-curved-door'
-          const sealShape = new THREE.Shape()
-          sealShape.moveTo(-lw/2,-doorH/2); sealShape.lineTo(lw/2,-doorH/2)
-          sealShape.lineTo(lw/2,doorH/2); sealShape.lineTo(-lw/2,doorH/2); sealShape.closePath()
-          const sealHole = new THREE.Path()
-          sealHole.moveTo(-lw/2+.025,-doorH/2+.025); sealHole.lineTo(-lw/2+.025,doorH/2-.025)
-          sealHole.lineTo(lw/2-.025,doorH/2-.025); sealHole.lineTo(lw/2-.025,-doorH/2+.025); sealHole.closePath()
-          sealShape.holes.push(sealHole)
-          const sealGeometry = new THREE.ExtrudeGeometry(sealShape,{depth:.008,bevelEnabled:false})
-          sealGeometry.rotateX(Math.PI/2)
+          let sealGeometry: THREE.BufferGeometry
+          if (isLowDetail(detail)) {
+            sealGeometry = new THREE.BufferGeometry()
+          } else {
+            const sealShape = new THREE.Shape()
+            sealShape.moveTo(-lw/2,-doorH/2); sealShape.lineTo(lw/2,-doorH/2)
+            sealShape.lineTo(lw/2,doorH/2); sealShape.lineTo(-lw/2,doorH/2); sealShape.closePath()
+            const sealHole = new THREE.Path()
+            sealHole.moveTo(-lw/2+.025,-doorH/2+.025); sealHole.lineTo(-lw/2+.025,doorH/2-.025)
+            sealHole.lineTo(lw/2-.025,doorH/2-.025); sealHole.lineTo(lw/2-.025,-doorH/2+.025); sealHole.closePath()
+            sealShape.holes.push(sealHole)
+            sealGeometry = new THREE.ExtrudeGeometry(sealShape,{depth:.008,bevelEnabled:false})
+            sealGeometry.rotateX(Math.PI/2)
+          }
           const leafSeal = new THREE.Mesh(sealGeometry,mats.rubber)
           leafSeal.userData.trainDoorFrame={outer:[-lw/2,lw/2,-doorH/2,doorH/2],hole:[-lw/2+.025,lw/2-.025,-doorH/2+.025,doorH/2-.025],front:0,back:-.008}
           leafSeal.position.y = side * .031 + .004
@@ -382,6 +373,7 @@ export function buildTrain(mats: ModelMaterials, pose: TrainPose): THREE.Group {
   g.scale.setScalar(pose.modelScale ?? 1)
   g.position.set(pose.x, pose.y, pose.z)
   return g
+  })
 }
 
 /**

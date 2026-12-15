@@ -1,39 +1,47 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
-import { outdoorSurfaceGeometry } from '../src/render/models/pieces/OutdoorSurfaceModel.ts'
+import { outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from '../src/render/models/pieces/OutdoorSurfaceModel.ts'
 import { outdoorGrassGeometry } from '../src/render/models/pieces/OutdoorGrassGeometry.ts'
 import { SurfaceBatches } from '../src/render/surfaceBatches.ts'
 
-test('web lawn batches draw close blades, pick the slab and drop blades at distance', () => {
+test('web lawn batches draw blades in High/Balanced, pick the slab, and use coarse slabs in Low without distance swapping', () => {
   const root = new THREE.Group()
   const module = { id: 'lawn', type: 'lawn', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
   root.userData = { module, surfaceTile: true, surfaceHidden: false }
   const batches = new SurfaceBatches()
   const material = new THREE.MeshStandardMaterial({ vertexColors: true })
+  const slice = { activeZ: 0, straight: true, ghost: false, ghostMaterial: () => material }
+  const data = { cells: [], modules: [module] }
   try {
-    batches.sync([root], { cells: [], modules: [module] }, material, 64, 'grass',
-      { activeZ: 0, straight: true, ghost: false, ghostMaterial: () => material })
-    const [mesh] = batches.meshes()
     const slab = outdoorSurfaceGeometry('lawn')
-    const blades = mesh.geometry
-    assert.ok(blades.getIndex().count > slab.getIndex().count)
-    assert.ok(blades.boundingBox.max.z > .15)
+    const coarse = outdoorSurfaceCoarseGeometry('lawn')
+    batches.sync([root], data, material, 64, 'grass', slice, 'high')
+    const [highMesh] = batches.meshes()
+    const highBlades = highMesh.geometry
+    assert.ok(highBlades.getIndex().count > slab.getIndex().count)
+    assert.ok(highBlades.boundingBox.max.z > .15)
     const pick = new THREE.Raycaster(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1))
-    const [hit] = pick.intersectObject(mesh)
+    const [hit] = pick.intersectObject(highMesh)
     assert.ok(Math.abs(hit.point.z - .1) < 1e-6)
     assert.equal(hit.instanceId, 0)
-    assert.equal(mesh.geometry, blades)
+    assert.equal(highMesh.geometry, highBlades)
 
     const camera = new THREE.PerspectiveCamera(45, 1, .1, 1000)
     camera.position.z = 80
     camera.updateMatrixWorld()
-    batches.updateDetail(camera, 720)
-    assert.equal(mesh.geometry.getIndex().count, slab.getIndex().count)
-    camera.position.z = 8
-    camera.updateMatrixWorld()
-    batches.updateDetail(camera, 720)
-    assert.equal(mesh.geometry, blades)
+    batches.updateDetail(camera)
+    assert.equal(highMesh.geometry, highBlades, 'single-tier SurfaceBatches never swaps geometry at distance')
+
+    batches.sync([root], data, material, 64, 'grass', slice, 'balanced')
+    const [balancedMesh] = batches.meshes()
+    assert.ok(balancedMesh.geometry.getIndex().count > slab.getIndex().count)
+    assert.ok(balancedMesh.geometry.getIndex().count <= highBlades.getIndex().count)
+
+    batches.sync([root], data, material, 64, 'grass', slice, 'low')
+    const [lowMesh] = batches.meshes()
+    assert.equal(lowMesh.geometry.getIndex().count, coarse.getIndex().count)
+    assert.ok(lowMesh.geometry.getIndex().count < slab.getIndex().count)
   } finally {
     batches.dispose()
     material.dispose()

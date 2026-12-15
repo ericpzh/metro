@@ -214,15 +214,17 @@ test('every billboard variant builds detailed frame hardware inside its exact wa
   for (const variant of BILLBOARD_VARIANTS) {
     const spec = billboardSpec(variant)
     const mod = createModule(`billboard-${variant}`, 0, 0, 0, variant, 0)
-    const group = buildModule(mod, { mats, data: { cells: [], modules: [], lines: [] }, ads: adsStub, trackCells: new Set(), finish: () => mats.steel })
+    const group = buildModule(mod, { mats, data: { cells: [], modules: [], lines: [] }, ads: adsStub, trackCells: new Set(), finish: () => mats.steel, detail: 'high' })
+    const lowGroup = buildModule(mod, { mats, data: { cells: [], modules: [], lines: [] }, ads: adsStub, trackCells: new Set(), finish: () => mats.steel, detail: 'low' })
     group.updateMatrixWorld(true)
+    lowGroup.updateMatrixWorld(true)
     const hwNames = ['billboard-frame-darkSteel', 'billboard-frame-steel', 'billboard-frame-black']
     for (const name of hwNames) {
       const mesh = group.getObjectByName(name)
       assert.ok(mesh && mesh.isMesh, `${variant} includes ${name}`)
       assert.ok(mesh.geometry.index.count > 0, `${variant} ${name} has triangles`)
-      assert.ok(mesh.userData.lowDetailGeometry, `${variant} ${name} omits Low-LOD triangles`)
-      assert.equal(mesh.userData.lowDetailGeometry.index.count, 0, `${variant} ${name} drops to 0 tris at Low`)
+      assert.equal(mesh.userData.lowDetailGeometry, undefined, `${variant} ${name} uses independent tier construction`)
+      assert.equal(lowGroup.getObjectByName(name), undefined, `${variant} ${name} is omitted at Low`)
     }
     // Exact outer envelope preserved in world space (origin offset by (0.5 + (w-1)/2, 0.5, 1)).
     const box = new THREE.Box3().setFromObject(group)
@@ -230,10 +232,12 @@ test('every billboard variant builds detailed frame hardware inside its exact wa
     assert.ok(Math.abs(size.x - (spec.panelW + 0.12)) < 1e-4, `${variant} width ${size.x} matches ${spec.panelW + 0.12}`)
     assert.ok(Math.abs(size.z - (spec.panelH + 0.24)) < 1e-4, `${variant} height ${size.z} matches ${spec.panelH + 0.24}`)
     assert.ok(box.min.y >= -1e-4, `${variant} stays flush with wall plane (min.y=${box.min.y})`)
-    // Poster center remains 100% unobstructed from room side (+y).
-    const poster = group.userData.adScreen
-    const center = poster.getWorldPosition(new THREE.Vector3())
-    const ray = new THREE.Raycaster(center.clone().add(new THREE.Vector3(0, 1, 0)), new THREE.Vector3(0, -1, 0))
-    assert.equal(ray.intersectObject(group, true)[0]?.object, poster, `${variant} poster is unobstructed`)
+    // Poster center remains 100% unobstructed from room side (+y) in both High and Low.
+    for (const candidate of [group, lowGroup]) {
+      const poster = candidate.userData.adScreen
+      const center = poster.getWorldPosition(new THREE.Vector3())
+      const ray = new THREE.Raycaster(center.clone().add(new THREE.Vector3(0, 1, 0)), new THREE.Vector3(0, -1, 0))
+      assert.equal(ray.intersectObject(candidate, true)[0]?.object, poster, `${variant} poster is unobstructed`)
+    }
   }
 })

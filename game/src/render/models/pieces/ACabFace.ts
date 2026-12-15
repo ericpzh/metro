@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, tierSegments } from '../tierGeometry.ts'
 import { cabPaneOutline } from './CabApertures.ts'
 import { cabLampBand, seatCabFront } from './CabSkin.ts'
 import { buildTrainWiper } from './TrainWiper.ts'
@@ -52,25 +52,25 @@ export function buildACabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
   const reference = .2
   const basis = new THREE.Matrix4().makeBasis(
     new THREE.Vector3(0, outward, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(outward, 0, 0))
-  const fit = (name: string, material: THREE.Material, detail: (low: boolean) => THREE.BufferGeometry,
+  const fit = (name: string, material: THREE.Material, geometry: THREE.BufferGeometry,
     lift: number, y = 0, z = 0) => {
-    const part = new THREE.Mesh(detail(false), material)
+    const part = new THREE.Mesh(geometry, material)
     part.name = `a-cab-${name}`
     part.position.set(nose + outward * reference, outward * y, z)
     part.setRotationFromMatrix(basis)
-    setModelDetail(part, detail(true))
     seatCabFront(part, shell, nose, outward, reference, lift, 1)
     g.add(part)
   }
   const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number, lowSegments = 2) =>
-    fit(name, material, low => new THREE.ShapeGeometry(shape, low ? lowSegments : 8), lift)
+    fit(name, material, new THREE.ShapeGeometry(shape, tierSegments(8, Math.max(lowSegments, 4), lowSegments)), lift)
   const lens = (name: string, material: THREE.Material, radius: number, y: number, z: number, lift: number) =>
-    fit(name, material, low => new THREE.CircleGeometry(radius, low ? 8 : 24), lift, y, z)
+    fit(name, material, new THREE.CircleGeometry(radius, tierSegments(24, 12, 8)), lift, y, z)
 
-  const doorSeam = cabPaneOutline(.934, 1.846, 0, 2.058, .046)
-  doorSeam.holes.push(cabPaneOutline(.912, 1.824, 0, 2.058, .034))
-  panel('centre-door-seam', mats.rubber, doorSeam, .010)
-  omitModelDetail(g.children.at(-1)!, true)
+  if (isHighDetail()) {
+    const doorSeam = cabPaneOutline(.934, 1.846, 0, 2.058, .046)
+    doorSeam.holes.push(cabPaneOutline(.912, 1.824, 0, 2.058, .034))
+    panel('centre-door-seam', mats.rubber, doorSeam, .010)
+  }
   panel('windscreen-seal', mats.rubber, doorPane(-.039), .016)
   panel('windscreen', mats.glass, doorPane(0), .025)
 
@@ -99,7 +99,7 @@ export function buildACabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     const band = cabLampBand(insert, side)
     for (const y of [.288 * width, .370 * width]) {
       const z = band.centreHeight(y)
-      lens('lower-projector-bezel', mats.rubber, .063, side * y, z, .042)
+      if (isHighDetail()) lens('lower-projector-bezel', mats.rubber, .063, side * y, z, .042)
       lens('lower-projector', head ? mats.headlight : mats.darkSteel, .048, side * y, z, .052)
     }
 

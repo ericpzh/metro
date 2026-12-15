@@ -1,8 +1,14 @@
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { officeChair } from './OfficeChair.ts'
-import { boxModelDetail, omitModelDetail, panelModelDetail, panelStripModelDetail, setModelDetail } from '../../modelDetail.ts'
+import {
+  isHighDetail,
+  isLowDetail,
+  tierPanelGeometry,
+  tierPanelStripGeometry,
+  tierRoundedBoxGeometry,
+  tierSegments,
+} from '../tierGeometry.ts'
 import { PieceBuilder } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { benchSeatXs, benchSpec, LINKED_SEAT_PITCH } from '../../../sim/benches.ts'
@@ -22,41 +28,44 @@ function part(g: THREE.Group, name: string, material: Material, geometry: THREE.
 }
 
 function rounded(g: THREE.Group, name: string, material: Material, at: Vec3, size: Vec3, radius: number) {
-  const mesh = part(g, name, material, new RoundedBoxGeometry(...size, 1, radius), at)
-  boxModelDetail(mesh)
-  return mesh
+  return part(g, name, material, tierRoundedBoxGeometry(...size, 1, radius), at)
 }
 
-function rail(g: THREE.Group, name: string, material: Material, a: Vec3, b: Vec3, width: number, depth = width) {
+function rail(g: THREE.Group, name: string, material: Material, a: Vec3, b: Vec3, width: number, depth = width, panelAxis?: 'x' | 'y' | 'z') {
   const end = new THREE.Vector3(...b), start = new THREE.Vector3(...a)
   const direction = end.clone().sub(start)
   const centre = start.lerp(end, .5)
-  const mesh = rounded(g, name, material, [centre.x, centre.y, centre.z],
-    [width, depth, direction.length()], Math.min(width, depth) * .15)
+  const length = direction.length()
+  const geo = isLowDetail() && panelAxis
+    ? tierPanelGeometry(width, depth, length, panelAxis, 'low')
+    : tierRoundedBoxGeometry(width, depth, length, 1, Math.min(width, depth) * .15)
+  const mesh = part(g, name, material, geo, [centre.x, centre.y, centre.z])
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction.normalize())
   return mesh
 }
 
 function tube(g: THREE.Group, name: string, material: Material, points: readonly Vec3[], radius: number, segments = 12) {
   const path = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)), false, 'centripetal')
-  const mesh = part(g, name, material, new THREE.TubeGeometry(path, segments, radius, 8))
-  setModelDetail(mesh, new THREE.TubeGeometry(path, 5, radius, 4))
-  return mesh
+  const tubular = tierSegments(segments, Math.max(4, Math.round(segments * 0.55)), 5)
+  const radial = tierSegments(8, 5, 4)
+  return part(g, name, material, new THREE.TubeGeometry(path, tubular, radius, radial))
 }
 
 function fitting(g: THREE.Group, name: string, material: Material, at: Vec3, r: number, height: number, sides: number, axial = false) {
-  const geometry = new THREE.CylinderGeometry(r, r, height, sides)
+  const radial = tierSegments(sides, Math.max(5, Math.round(sides * 0.5)), Math.max(4, Math.round(sides * 0.4)))
+  const geometry = new THREE.CylinderGeometry(r, r, height, radial)
   if (axial) geometry.rotateZ(Math.PI / 2)
   else geometry.rotateX(Math.PI / 2)
   return part(g, name, material, geometry, at)
 }
 
 function bolt(g: THREE.Group, mats: ModelMaterials, at: Vec3, r = .009, axial = false) {
+  if (!isHighDetail()) return
   const [x, y, z] = at
-  omitModelDetail(fitting(g, 'bolt-washer', mats.steel, at, r * 1.46, .003, 10, axial))
+  fitting(g, 'bolt-washer', mats.steel, at, r * 1.46, .003, 10, axial)
   const offset = Math.sign(x) * .0045
   const head: Vec3 = axial ? [x + offset, y, z] : [x, y, z + .0045]
-  omitModelDetail(fitting(g, 'hex-bolt-head', mats.steel, head, r, .007, 6, axial))
+  fitting(g, 'hex-bolt-head', mats.steel, head, r, .007, 6, axial)
 }
 
 /** Bent end cap cut from a sheet. Each broad face runs continuously around the shoulder radius. */
@@ -89,35 +98,41 @@ function waterfallProfile(span: number, segments: number): THREE.BufferGeometry 
 
 function steelBench(mats: ModelMaterials, w: number): THREE.Group {
   const g = new THREE.Group(), span = w - .10
+  const high = isHighDetail()
+  if (isLowDetail()) {
+    const p = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+    for (const side of [-1, 1]) {
+      const top = side * (span / 2 - .105), edge = side * span / 2
+      part(g, 'folded-stainless-end', mats.steel, tierPanelStripGeometry([
+        [p(edge, -.245, 0), p(edge, .245, 0), p(top, .245, .49), p(top, -.245, .49)],
+      ]))
+    }
+    // The low pan spans the six slats and joins the two folded ends.
+    const end = span / 2 - .105
+    part(g, 'hemmed-stainless-slat', mats.steel, tierPanelStripGeometry([
+      [p(-end, -.245, .49), p(end, -.245, .49), p(end, .245, .49), p(-end, .245, .49)],
+    ]))
+    return g
+  }
+  const segs = high ? 16 : 6
   for (const side of [-1, 1]) {
-    const shell = part(g, 'folded-stainless-end', mats.steel, waterfallProfile(span, 16))
+    const shell = part(g, 'folded-stainless-end', mats.steel, waterfallProfile(span, segs))
     shell.rotation.z = side < 0 ? Math.PI : 0
     const x = side * (span / 2 - .051)
     rounded(g, 'recessed-anchor-shoe', mats.benchPowderCoat, [x, 0, .008], [.090, .459, .016], .004)
-    rounded(g, 'mounting-flange', mats.steel, [x, 0, .021], [.084, .441, .011], .003)
+    if (high) rounded(g, 'mounting-flange', mats.steel, [x, 0, .021], [.084, .441, .011], .003)
     for (const y of [-.164, .164]) bolt(g, mats, [x - side * .021, y, .028])
     rounded(g, 'slat-carrier', mats.benchPowderCoat, [side * (span / 2 - .153), 0, .44], [.055, .449, .036], .006)
   }
   for (let i = 0; i < 6; i++) {
     rounded(g, 'hemmed-stainless-slat', mats.steel, [0, (i - 2.5) * .080, .473], [span - .274, .069, .034], .006)
   }
-  omitModelDetail(g, true)
-  const p = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
-  for (const mesh of g.children as THREE.Mesh[]) {
-    if (mesh.name !== 'folded-stainless-end') continue
-    const side = mesh.rotation.z === 0 ? 1 : -1
-    const top = side * (span / 2 - .105), edge = side * span / 2
-    panelStripModelDetail(mesh, [[p(edge, -.245, 0), p(edge, .245, 0), p(top, .245, .49), p(top, -.245, .49)]])
-  }
-  const slat = g.getObjectByName('hemmed-stainless-slat') as THREE.Mesh
-  // The low pan spans the six slats and joins the two folded ends.
-  const end = span / 2 - .105
-  panelStripModelDetail(slat, [[p(-end, -.245, .49), p(end, -.245, .49), p(end, .245, .49), p(-end, .245, .49)]])
   return g
 }
 
 function woodBench(mats: ModelMaterials, w: number): THREE.Group {
   const g = new THREE.Group(), span = w - .1
+  const high = isHighDetail()
   for (let i = 0; i < 5; i++) {
     const slat = rounded(g, 'wood-bench-slat', mats.benchWood, [0, (i - 2) * .105, .465],
       [span, .089, .048], .008)
@@ -141,12 +156,14 @@ function woodBench(mats: ModelMaterials, w: number): THREE.Group {
       const shoeX = x - side * .035
       rounded(g, 'anchor-tab', mats.benchPowderCoat, [shoeX, y, .009], [.104, .097, .018], .004)
       bolt(g, mats, [shoeX - side * .033, y, .019])
-      omitModelDetail(tube(g, 'fillet-weld', mats.benchWeld, [
-        [x - .025, y + direction * .023, .063],
-        [x - .014, y + direction * .027, .064],
-        [x + .008, y + direction * .027, .064],
-        [x + .024, y + direction * .023, .063],
-      ], .003, 5), true)
+      if (high) {
+        tube(g, 'fillet-weld', mats.benchWeld, [
+          [x - .025, y + direction * .023, .063],
+          [x - .014, y + direction * .027, .064],
+          [x + .008, y + direction * .027, .064],
+          [x + .024, y + direction * .023, .063],
+        ], .003, 5)
+      }
     }
     for (const y of [-.21, 0, .21]) bolt(g, mats, [x, y, .486], .0055)
   }
@@ -167,7 +184,7 @@ function dish(geometry: THREE.BufferGeometry, halfDepth: number, rise: number): 
   }
 }
 
-function perforatedBack(width: number, height: number): THREE.BufferGeometry {
+function perforatedBack(width: number, height: number, pitch = .041): THREE.BufferGeometry {
   const outline = new THREE.Shape()
   const x = width / 2, y = height / 2, r = .025
   outline.moveTo(-x + r, -y)
@@ -179,7 +196,7 @@ function perforatedBack(width: number, height: number): THREE.BufferGeometry {
   outline.quadraticCurveTo(-x, y, -x, y - r)
   outline.lineTo(-x, -y + r)
   outline.quadraticCurveTo(-x, -y, -x + r, -y)
-  const pitch = .041, radius = .010
+  const radius = .010
   const columns = Math.floor((width - .086) / pitch), rows = Math.floor((height - .076) / pitch)
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
@@ -195,7 +212,7 @@ function perforatedBack(width: number, height: number): THREE.BufferGeometry {
       outline.holes.push(hole)
     }
   }
-  const geometry = new THREE.ExtrudeGeometry(outline, { depth: .003, curveSegments: 4, bevelEnabled: false })
+  const geometry = new THREE.ExtrudeGeometry(outline, { depth: .003, curveSegments: isHighDetail() ? 4 : 2, bevelEnabled: false })
     .translate(0, 0, -.0015).rotateX(Math.PI / 2)
   // Aligned holes can leave zero-area bridge triangles in the triangulated cap.
   const normal = geometry.getAttribute('normal'), valid: number[] = []
@@ -211,48 +228,66 @@ function perforatedBack(width: number, height: number): THREE.BufferGeometry {
 
 function linkedBench(mats: ModelMaterials, spec: BenchSpec): THREE.Group {
   const g = new THREE.Group()
+  const high = isHighDetail()
+  const low = isLowDetail()
   const perforated = spec.style === 'perforated'
   const width = .55
   const ends = spec.w === 1 ? .350 : .909
   const seatXs = benchSeatXs(spec).map(x => x - (spec.w - 1) / 2)
-  rounded(g, 'powder-coated-crossbeam', mats.benchPowderCoat, [0, -.055, .365], [ends * 2 + .035, .103, .080], .010)
+  if (low) {
+    part(g, 'powder-coated-crossbeam', mats.benchPowderCoat,
+      tierPanelGeometry(ends * 2 + .035, .103, .080, 'z', 'low'), [0, -.055, .365])
+  } else {
+    rounded(g, 'powder-coated-crossbeam', mats.benchPowderCoat, [0, -.055, .365], [ends * 2 + .035, .103, .080], .010)
+  }
   for (const x of [-ends + .053, ends - .053]) {
-    rounded(g, 'cast-yoke', mats.steel, [x, -.05, .319], [.091, .154, .136], .026)
+    if (!low) rounded(g, 'cast-yoke', mats.steel, [x, -.05, .319], [.091, .154, .136], .026)
     for (const y of [-.31, .31]) {
-      rail(g, 'splayed-cast-leg', mats.steel, [x, -.048, .34], [x + Math.sign(x) * .023, y, .043], .053, .046)
-      fitting(g, 'leveling-foot-pad', mats.rubber, [x + Math.sign(x) * .023, y, .009], .030, .018, 12)
-      omitModelDetail(fitting(g, 'leveling-stem-locknut', mats.steel, [x + Math.sign(x) * .023, y, .026], .016, .017, 6))
+      rail(g, 'splayed-cast-leg', mats.steel, [x, -.048, .34], [x + Math.sign(x) * .023, y, .043], .053, .046, 'y')
+      if (!low) {
+        fitting(g, 'leveling-foot-pad', mats.rubber, [x + Math.sign(x) * .023, y, .009], .030, .018, 12)
+        if (high) fitting(g, 'leveling-stem-locknut', mats.steel, [x + Math.sign(x) * .023, y, .026], .016, .017, 6)
+      }
     }
   }
-  const armXs = spec.w === 1 || perforated ? [-ends, ends] : [-ends, -LINKED_SEAT_PITCH / 2, LINKED_SEAT_PITCH / 2, ends]
-  for (const x of armXs) {
-    rounded(g, 'arm-mounting-plate', mats.benchPowderCoat, [x, -.061, .412], [.048, .115, .163], .009)
-    tube(g, 'radiused-loop-armrest', mats.steel, [
-      [x, -.101, .423], [x, -.166, .594], [x, -.117, .661], [x, .130, .656],
-      [x, .189, .605], [x, .126, .525], [x, -.021, .448],
-    ], .017, 22)
-    for (const z of [.397, .452]) bolt(g, mats, [x + (x < 0 ? -.024 : .024), -.054, z], .008, true)
+  if (!low) {
+    const armXs = spec.w === 1 || perforated ? [-ends, ends] : [-ends, -LINKED_SEAT_PITCH / 2, LINKED_SEAT_PITCH / 2, ends]
+    for (const x of armXs) {
+      rounded(g, 'arm-mounting-plate', mats.benchPowderCoat, [x, -.061, .412], [.048, .115, .163], .009)
+      tube(g, 'radiused-loop-armrest', mats.steel, [
+        [x, -.101, .423], [x, -.166, .594], [x, -.117, .661], [x, .130, .656],
+        [x, .189, .605], [x, .126, .525], [x, -.021, .448],
+      ], .017, 22)
+      for (const z of [.397, .452]) bolt(g, mats, [x + (x < 0 ? -.024 : .024), -.054, z], .008, true)
+    }
   }
   const cushionMaterial = perforated ? mats.steel : mats.benchVinyl
   for (const [i, cx] of seatXs.entries()) {
-    for (const x of [cx - width * .40, cx + width * .40]) {
-      rail(g, 'underseat-pressed-bracket', mats.steel, [x, -.192, .402], [x, .205, .415], .029, .058)
-      omitModelDetail(rounded(g, 'rubber-isolator', mats.rubber, [x, -.075, .425], [.038, .105, .011], .003))
-      for (const y of [-.153, .158]) bolt(g, mats, [x, y, .436], .007)
+    if (!low) {
+      for (const x of [cx - width * .40, cx + width * .40]) {
+        rail(g, 'underseat-pressed-bracket', mats.steel, [x, -.192, .402], [x, .205, .415], .029, .058)
+        if (high) rounded(g, 'rubber-isolator', mats.rubber, [x, -.075, .425], [.038, .105, .011], .003)
+        for (const y of [-.153, .158]) bolt(g, mats, [x, y, .436], .007)
+      }
     }
     const pan = new THREE.Group()
     pan.position.set(cx, .03, .468)
-    const shell = rounded(pan, 'formed-seat-pan', mats.steel, [0, 0, -.012], [width + .010, .473, .041], .019)
-    dish(shell.geometry, .473 / 2, .014)
-    const seat = rounded(pan, perforated ? 'rolled-seat-surface' : 'upholstered-seat-pad', cushionMaterial,
-      [0, 0, perforated ? .008 : .018], [width, .447, perforated ? .024 : .072], perforated ? .012 : .034)
-    dish(seat.geometry, .447 / 2, .021)
-    if (!perforated) {
-      const welt = tube(pan, 'seat-upholstery-welt', mats.rubber, [
-        [-width / 2 + .020, .158, .006], [-width / 2 + .029, .208, .008],
-        [0, .222, .008], [width / 2 - .029, .208, .008], [width / 2 - .020, .158, .006],
-      ], .0028, 14)
-      omitModelDetail(welt, true)
+    if (low) {
+      part(pan, perforated ? 'rolled-seat-surface' : 'upholstered-seat-pad', cushionMaterial,
+        tierPanelGeometry(width, .447, perforated ? .024 : .072, 'z', 'low'),
+        [0, 0, perforated ? .008 : .018])
+    } else {
+      const shell = rounded(pan, 'formed-seat-pan', mats.steel, [0, 0, -.012], [width + .010, .473, .041], .019)
+      if (high) dish(shell.geometry, .473 / 2, .014)
+      const seat = rounded(pan, perforated ? 'rolled-seat-surface' : 'upholstered-seat-pad', cushionMaterial,
+        [0, 0, perforated ? .008 : .018], [width, .447, perforated ? .024 : .072], perforated ? .012 : .034)
+      if (high) dish(seat.geometry, .447 / 2, .021)
+      if (!perforated && high) {
+        tube(pan, 'seat-upholstery-welt', mats.rubber, [
+          [-width / 2 + .020, .158, .006], [-width / 2 + .029, .208, .008],
+          [0, .222, .008], [width / 2 - .029, .208, .008], [width / 2 - .020, .158, .006],
+        ], .0028, 14)
+      }
     }
     g.add(pan)
     const back = new THREE.Group()
@@ -260,36 +295,31 @@ function linkedBench(mats: ModelMaterials, spec: BenchSpec): THREE.Group {
     back.rotation.x = .20
     const height = .487
     if (perforated) {
-      part(back, `punched-stainless-back-${i + 1}`, mats.steel, perforatedBack(width, height))
-      for (const z of [-height / 2 + .011, height / 2 - .011]) {
-        rounded(back, 'rolled-back-edge', mats.steel, [0, 0, z], [width, .031, .030], .014)
+      const backGeo = low
+        ? tierPanelGeometry(width, .003, height, 'y', 'low')
+        : perforatedBack(width, height, high ? .041 : .072)
+      part(back, `punched-stainless-back-${i + 1}`, mats.steel, backGeo)
+      if (!low) {
+        for (const z of [-height / 2 + .011, height / 2 - .011]) {
+          rounded(back, 'rolled-back-edge', mats.steel, [0, 0, z], [width, .031, .030], .014)
+        }
       }
+    } else if (low) {
+      part(back, 'upholstered-back-pad', cushionMaterial,
+        tierPanelGeometry(width - .038, .071, height - .031, 'y', 'low'), [0, .041, .005])
     } else {
       rounded(back, 'pressed-back-shell', mats.steel, [0, -.011, 0], [width + .006, .049, height], .022)
-      rounded(back, 'upholstery-edge-gasket', mats.rubber, [0, .017, .005], [width - .025, .020, height - .022], .009)
+      if (high) rounded(back, 'upholstery-edge-gasket', mats.rubber, [0, .017, .005], [width - .025, .020, height - .022], .009)
       rounded(back, 'upholstered-back-pad', cushionMaterial, [0, .041, .005], [width - .038, .071, height - .031], .031)
     }
-    for (const x of [-width / 2 + .019, width / 2 - .019]) {
-      rounded(back, 'back-side-channel', mats.steel, [x, -.012, -.025], [.031, .048, height - .031], .014)
-      for (const z of [-.204, .162]) bolt(back, mats, [x + Math.sign(x) * .015, -.019, z], .006, true)
+    if (!low) {
+      for (const x of [-width / 2 + .019, width / 2 - .019]) {
+        rounded(back, 'back-side-channel', mats.steel, [x, -.012, -.025], [.031, .048, height - .031], .014)
+        for (const z of [-.204, .162]) bolt(back, mats, [x + Math.sign(x) * .015, -.019, z], .006, true)
+      }
     }
     g.add(back)
   }
-  omitModelDetail(g, true)
-  g.traverse(child => {
-    if (!(child instanceof THREE.Mesh)) return
-    if (child.name.startsWith('punched-stainless-back-')) {
-      panelModelDetail(child, 'y')
-      return
-    }
-    switch (child.name) {
-      case 'splayed-cast-leg':
-      case 'upholstered-back-pad': panelModelDetail(child, 'y'); break
-      case 'powder-coated-crossbeam':
-      case 'upholstered-seat-pad':
-      case 'rolled-seat-surface': panelModelDetail(child, 'z'); break
-    }
-  })
   return g
 }
 

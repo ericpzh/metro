@@ -8,8 +8,6 @@ import { PlateSystem } from '../src/render/scene/systems/PlateSystem.ts'
 import { ModuleSystem } from '../src/render/scene/systems/ModuleSystem.ts'
 import { LiftSystem } from '../src/render/scene/systems/LiftSystem.ts'
 import { rollEscalator } from '../src/render/models/pieces/EscalatorModel.ts'
-import { omitModelDetail } from '../src/render/modelDetail.ts'
-import { SourceGeometryDetail } from '../src/render/sourceGeometryDetail.ts'
 import { ESCALATOR_SPEED } from '../src/sim/constants.ts'
 import { World } from '../src/sim/world.ts'
 import { REFERENCE_BOOT } from '../src/data/reference-station.ts'
@@ -193,13 +191,15 @@ test('stamped collision and congestion grids preserve exact replay across restar
   assert.deepEqual(Array.from(r1), Array.from(r2))
 })
 
-test('LiftSystem refreshes hidden and Low-omitted escalator parts on paused reveal or Low-to-High switch and resumes from accumulated phase', () => {
+test('LiftSystem refreshes hidden and empty-geometry escalator parts on paused reveal and resumes from accumulated phase', () => {
   const parent = new THREE.Group()
   const tread = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 1, 0.06), new THREE.MeshBasicMaterial(), 4)
-  const nose = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 1, 0.08), new THREE.MeshBasicMaterial(), 4)
-  const risers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 1, 0.3), new THREE.MeshBasicMaterial(), 4)
-  omitModelDetail(nose)
-  omitModelDetail(risers)
+  const noseGeo = new THREE.BoxGeometry(0.06, 1, 0.08)
+  const risersGeo = new THREE.BoxGeometry(0.05, 1, 0.3)
+  const emptyNoseGeo = new THREE.BufferGeometry()
+  const emptyRisersGeo = new THREE.BufferGeometry()
+  const nose = new THREE.InstancedMesh(noseGeo, new THREE.MeshBasicMaterial(), 4)
+  const risers = new THREE.InstancedMesh(risersGeo, new THREE.MeshBasicMaterial(), 4)
   parent.add(tread, nose, risers)
 
   const roll = {
@@ -221,7 +221,6 @@ test('LiftSystem refreshes hidden and Low-omitted escalator parts on paused reve
 
   const lifts = new LiftSystem({})
   lifts.escalatorRolls.push(roll)
-  const sourceDetail = new SourceGeometryDetail(true)
 
   try {
     // 1) Hide during playback: phase accumulates while skipping matrix writes.
@@ -251,27 +250,29 @@ test('LiftSystem refreshes hidden and Low-omitted escalator parts on paused reve
     lifts.updateEscalators(0.5)
     assert.equal(tread.instanceMatrix.version, treadV0 + 1)
 
-    // 3) Switch to Low detail during playback: treads advance while omitted nosings and risers skip writes.
-    sourceDetail.apply(parent, true)
+    // 3) Empty-geometry parts skip writes while active treads advance.
+    nose.geometry = emptyNoseGeo
+    risers.geometry = emptyRisersGeo
     const noseLowV = nose.instanceMatrix.version
     const risersLowV = risers.instanceMatrix.version
     lifts.setPlaying(true)
     lifts.updateEscalators(1.0)
     const phaseAfterLow = roll.phase
     assert.ok(Math.abs(phaseAfterLow - ((phaseAfterHidden + ESCALATOR_SPEED) % 4)) < 1e-6)
-    assert.equal(nose.instanceMatrix.version, noseLowV, 'Low detail omits nose writes')
-    assert.equal(risers.instanceMatrix.version, risersLowV, 'Low detail omits riser writes')
+    assert.equal(nose.instanceMatrix.version, noseLowV, 'empty geometry skips nose writes')
+    assert.equal(risers.instanceMatrix.version, risersLowV, 'empty geometry skips riser writes')
 
-    // 4) Pause and switch Low -> High: reappearing nosings and risers sync to treads at exact phase.
+    // 4) Pause and restore drawable geometry: parts sync to treads at exact phase.
     lifts.setPlaying(false)
-    sourceDetail.restore()
+    nose.geometry = noseGeo
+    risers.geometry = risersGeo
     const treadHighV = tread.instanceMatrix.version
     lifts.updateEscalators(0.25)
-    assert.equal(roll.phase, phaseAfterLow, 'paused Low->High keeps phase unchanged')
+    assert.equal(roll.phase, phaseAfterLow, 'paused restore keeps phase unchanged')
     assert.equal(tread.instanceMatrix.version, treadHighV, 'already-synced treads skip redundant write')
     assert.equal(nose.instanceMatrix.version, noseLowV + 1, 'reappearing nose syncs to tread phase')
     assert.equal(risers.instanceMatrix.version, risersLowV + 1, 'reappearing risers sync to tread phase')
-    assert.deepEqual(Array.from(nose.instanceMatrix.array), Array.from(tread.instanceMatrix.array), 'nose matches treads after paused Low->High')
+    assert.deepEqual(Array.from(nose.instanceMatrix.array), Array.from(tread.instanceMatrix.array), 'nose matches treads after paused restore')
     // Riser positions (m[12..14]) match tread positions for every step.
     for (let i = 0; i < roll.count; i++) {
       const off = i * 16
@@ -285,7 +286,9 @@ test('LiftSystem refreshes hidden and Low-omitted escalator parts on paused reve
     lifts.updateEscalators(0.5)
     assert.ok(Math.abs(roll.phase - ((phaseAfterLow + ESCALATOR_SPEED * 0.5) % 4)) < 1e-6)
   } finally {
-    sourceDetail.restore()
+    nose.geometry = noseGeo
+    risers.geometry = risersGeo
+    emptyNoseGeo.dispose(); emptyRisersGeo.dispose()
     for (const m of [tread, nose, risers]) { m.geometry.dispose(); m.material.dispose(); m.dispose() }
   }
 })

@@ -90,8 +90,9 @@ test('ballasted track builds trapezoidal gravel prism, tapered prestressed sleep
       const concreteMod = { id: `c-${kind}`, type: 'track', x: 0, y: 0, z: 0, w: 16, d: 3, rot: 0, storeyHeight: 5, cfg: baseCfg }
       const ballastMod = { ...concreteMod, id: `b-${kind}`, cfg: { ...baseCfg, trackBed: 'ballast' } }
 
-      const concreteBuilt = buildModule(concreteMod, { mats, finish, data: { cells: [], modules: [concreteMod], lines: [] } })
-      const ballastBuilt = buildModule(ballastMod, { mats, finish, data: { cells: [], modules: [ballastMod], lines: [] } })
+      const concreteBuilt = buildModule(concreteMod, { mats, finish, data: { cells: [], modules: [concreteMod], lines: [] }, detail: 'high' })
+      const ballastBuilt = buildModule(ballastMod, { mats, finish, data: { cells: [], modules: [ballastMod], lines: [] }, detail: 'high' })
+      const ballastLow = buildModule(ballastMod, { mats, finish, data: { cells: [], modules: [ballastMod], lines: [] }, detail: 'low' })
       try {
         assert.equal(collectNamed(concreteBuilt, 'ballast-').length, 0, `${kind} concrete track emits no ballast meshes`)
         assert.equal(collectNamed(concreteBuilt, 'concrete sleepers').length, 1, `${kind} concrete track keeps slab sleepers`)
@@ -110,11 +111,12 @@ test('ballasted track builds trapezoidal gravel prism, tapered prestressed sleep
         assert.ok(norm && norm.count === uv.count, `${kind} ballast-bed carries normals`)
         for (let i = 0; i < uv.array.length; i++) assert.ok(Number.isFinite(uv.array[i]))
 
-        // Low LOD reduces sleepers to a 12-triangle box and omits all 3D gravel stones.
-        assert.ok(sleepers.userData.lowDetailGeometry, `${kind} ballasted sleepers author a simplified Low LOD box`)
-        assert.ok(triangles(sleepers.userData.lowDetailGeometry) < triangles(sleepers.geometry), 'Low LOD sleeper cuts triangles')
-        assert.ok(stones.userData.lowDetailGeometry, '3D crushed gravel stones author an empty Low LOD geometry')
-        assert.equal(triangles(stones.userData.lowDetailGeometry), 0, '3D crushed gravel stones drop to 0 triangles at Low LOD')
+        // Low LOD directly reduces sleepers to a simplified box and omits all 3D gravel stones.
+        assert.equal(sleepers.userData.lowDetailGeometry, undefined)
+        const lowSleepers = collectNamed(ballastLow, 'ballast-sleepers')[0]
+        assert.ok(lowSleepers && lowSleepers.isInstancedMesh, `${kind} Low ballasted sleepers keep instanced box`)
+        assert.ok(triangles(lowSleepers.geometry) < triangles(sleepers.geometry), 'Low LOD sleeper cuts triangles')
+        assert.equal(collectNamed(ballastLow, 'ballast-stones').length, 0, '3D crushed gravel stones are omitted at Low LOD')
         assert.ok(stones.instanceColor, '3D crushed gravel stones carry deterministic per-stone colour variation')
 
         // Bridge deck survives on ballasted open tracks.
@@ -130,6 +132,7 @@ test('ballasted track builds trapezoidal gravel prism, tapered prestressed sleep
       } finally {
         disposeObject(concreteBuilt)
         disposeObject(ballastBuilt)
+        disposeObject(ballastLow)
       }
     }
 

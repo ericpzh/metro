@@ -3,8 +3,7 @@ import { dHalfWidth } from './DTrainShell.ts'
 import * as THREE from 'three'
 import { slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { boxModelDetail, omitModelDetail, panelModelDetail, setModelDetail } from '../../modelDetail.ts'
-import { trainStrapLow } from './TrainStrapLow.ts'
+import { atLeastBalanced, currentModelDetail, isHighDetail, isLowDetail, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 import { trainCabinRefitFor } from './TrainCabinRefit.ts'
 import type { TrainCabinRefit } from './TrainCabinRefit.ts'
 import { buildDTransverseBay } from './DTrainInterior.ts'
@@ -17,15 +16,16 @@ export function trainCeilingHalfWidth(shellWidth: number, express = false): numb
 }
 
 export function buildTrainCeiling(g: THREE.Group, material: THREE.Material, start: number, end: number, shellWidth: number, express = false): void {
+  const detail = currentModelDetail()
   slab(g, material, (start + end) / 2, 0, CABIN_CEILING_Z - .025, end - start, trainCeilingHalfWidth(shellWidth, express) * 2, .05).name = 'cabin-ceiling'
   // The outside skin faces away from the cabin; an inward shoulder lining closes
   // the space between the door header and the higher, continuous ceiling.
-  const lining = (side: number, low: boolean): THREE.BufferGeometry => {
-    const rows = low ? 3 : 12, positions: number[] = [], indices: number[] = []
+  const lining = (side: number): THREE.BufferGeometry => {
+    const rows = tierSegments(12, 6, 3, detail), positions: number[] = [], indices: number[] = []
     for (let row = 0; row <= rows; row++) {
       const z = DOOR_HEAD_Z + (CABIN_CEILING_Z - DOOR_HEAD_Z) * row / rows
       const y = row === rows ? trainCeilingHalfWidth(shellWidth, express)
-        : (express ? dHalfWidth(z) : carShellAt(shellWidth, z, low).y) - .02
+        : (express ? dHalfWidth(z) : carShellAt(shellWidth, z, detail).y) - .02
       for (const x of [start, end]) positions.push(x, side * y, z)
     }
     for (let row = 0; row < rows; row++) {
@@ -38,32 +38,21 @@ export function buildTrainCeiling(g: THREE.Group, material: THREE.Material, star
     return geometry
   }
   for (const side of [-1,1]) {
-    const mesh = new THREE.Mesh(lining(side,false), material)
+    const mesh = new THREE.Mesh(lining(side), material)
     mesh.name = 'cabin-roof-lining'
-    setModelDetail(mesh, lining(side,true)); g.add(mesh)
+    g.add(mesh)
   }
-}
-
-/**
- * A handrail or hanging strap is a tube on a short path: full detail samples it 16
- * times round a six-sided section. Low uses hollow flat strap loops and short
- * triangular tubes for rails. The path's own
- * ends (a rail's run, a strap's loop) are the tube's, not new geometry, so the shape
- * a passenger holds stays where it was.
- */
-function tubeDetail(mesh: THREE.Mesh): void {
-  const surface = mesh.geometry as THREE.TubeGeometry
-  const p = surface.parameters
-  setModelDetail(mesh, p.closed?trainStrapLow(p.path,p.radius):new THREE.TubeGeometry(p.path, Math.min(2,p.tubularSegments), p.radius, 3, false))
 }
 
 /** Benches, seat-end guards, handrails and lighting from the metro cabin references (§1.13). */
 export function buildTrainInterior(g: THREE.Group, mats: ModelMaterials, start: number, end: number, bays: Array<[number, number]>, doors: number[], floor: THREE.Material, express = false, overheadSpan: [number, number] = [start, end], shellWidth?: number, refit: TrainCabinRefit = trainCabinRefitFor(mats)): void {
+  const detail = currentModelDetail()
   const tube = (points: THREE.Vector3[], radius: number, mat: THREE.Material, name: string, closed = false): THREE.Mesh => {
     const curve = new THREE.CatmullRomCurve3(points, closed, 'centripetal')
-    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, radius, 6, closed), mat)
+    const tubular = tierSegments(16, 8, 2, detail)
+    const radial = tierSegments(6, 4, 3, detail)
+    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, tubular, radius, radial, closed), mat)
     mesh.name = name
-    tubeDetail(mesh)
     g.add(mesh)
     return mesh
   }
@@ -89,8 +78,10 @@ export function buildTrainInterior(g: THREE.Group, mats: ModelMaterials, start: 
     }
     floorGeometry.computeVertexNormals()
   }
-  const aisle = slab(g, refit.aisle, mid, 0, CABIN_FLOOR_Z + .001, end - start, .77, .004)
-  aisle.name = 'cabin-aisle-floor'; omitModelDetail(aisle)
+  if (isHighDetail(detail)) {
+    const aisle = slab(g, refit.aisle, mid, 0, CABIN_FLOOR_Z + .001, end - start, .77, .004)
+    aisle.name = 'cabin-aisle-floor'
+  }
   const ceiling = CABIN_CEILING_Z - .05
   const railMetal = refit.brushed
   const redGrip = refit.accent
@@ -107,46 +98,52 @@ export function buildTrainInterior(g: THREE.Group, mats: ModelMaterials, start: 
         continue
       }
       const len = b - a - 0.14
-      // Thin formed seat pan curves up into a backrest, rather than a solid box.
-      const section = new THREE.Shape()
-      section.moveTo(-0.27, 0.42)
-      section.lineTo(0.19, 0.42)
-      section.quadraticCurveTo(0.25, 0.42, 0.27, 0.53)
-      section.lineTo(0.3, 0.94)
-      section.lineTo(0.26, 0.94)
-      section.lineTo(0.23, 0.54)
-      section.quadraticCurveTo(0.21, 0.47, 0.17, 0.47)
-      section.lineTo(-0.27, 0.47)
-      section.closePath()
-      const geometry = new THREE.ExtrudeGeometry(section, { depth: len, bevelEnabled: false, curveSegments: 8 })
-      geometry.rotateY(Math.PI / 2)
-      geometry.rotateX(Math.PI / 2)
+      let geometry: THREE.BufferGeometry
+      if (isLowDetail(detail)) {
+        geometry = new THREE.BoxGeometry(len, 0.57, 0.52).translate(len / 2, 0.015, 0.68)
+      } else {
+        // Thin formed seat pan curves up into a backrest, rather than a solid box.
+        const section = new THREE.Shape()
+        section.moveTo(-0.27, 0.42)
+        section.lineTo(0.19, 0.42)
+        section.quadraticCurveTo(0.25, 0.42, 0.27, 0.53)
+        section.lineTo(0.3, 0.94)
+        section.lineTo(0.26, 0.94)
+        section.lineTo(0.23, 0.54)
+        section.quadraticCurveTo(0.21, 0.47, 0.17, 0.47)
+        section.lineTo(-0.27, 0.47)
+        section.closePath()
+        geometry = new THREE.ExtrudeGeometry(section, { depth: len, bevelEnabled: false, curveSegments: isHighDetail(detail) ? 8 : 3 })
+        geometry.rotateY(Math.PI / 2)
+        geometry.rotateX(Math.PI / 2)
+      }
       const seat = new THREE.Mesh(geometry, railMetal)
       seat.name = 'cabin-bench'
       // Mirror across the aisle without flipping the seat's height.
       seat.scale.y = side
       seat.position.set(a + 0.07, y, CABIN_FLOOR_Z)
-      // The formed pan becomes one envelope at Low: a bench is read by the row it
-      // makes down the car, not by the roll of its pan edge.
-      boxModelDetail(seat)
       g.add(seat)
       slab(g, refit.lining, (a + b) / 2, y, CABIN_FLOOR_Z + 0.23, len - 0.18, 0.3, 0.35)
       for (const x of [a + 0.07, b - 0.07]) {
-        const guardProfile = new THREE.Shape()
-        guardProfile.moveTo(-0.29, 0.08)
-        guardProfile.lineTo(-0.29, 0.43)
-        guardProfile.quadraticCurveTo(-0.25, 0.68, -0.1, 0.79)
-        guardProfile.lineTo(0.28, 1.03)
-        guardProfile.lineTo(0.28, 0.08)
-        guardProfile.closePath()
-        const guardGeometry = new THREE.ExtrudeGeometry(guardProfile, { depth: 0.06, bevelEnabled: false, curveSegments: 12 })
-        guardGeometry.rotateY(Math.PI / 2)
-        guardGeometry.rotateX(Math.PI / 2)
+        let guardGeometry: THREE.BufferGeometry
+        if (isLowDetail(detail)) {
+          guardGeometry = tierPanelGeometry(0.06, 0.57, 0.95, 'x', 'low').translate(0.03, -0.005, 0.555)
+        } else {
+          const guardProfile = new THREE.Shape()
+          guardProfile.moveTo(-0.29, 0.08)
+          guardProfile.lineTo(-0.29, 0.43)
+          guardProfile.quadraticCurveTo(-0.25, 0.68, -0.1, 0.79)
+          guardProfile.lineTo(0.28, 1.03)
+          guardProfile.lineTo(0.28, 0.08)
+          guardProfile.closePath()
+          guardGeometry = new THREE.ExtrudeGeometry(guardProfile, { depth: 0.06, bevelEnabled: false, curveSegments: isHighDetail(detail) ? 12 : 4 })
+          guardGeometry.rotateY(Math.PI / 2)
+          guardGeometry.rotateX(Math.PI / 2)
+        }
         const guard = new THREE.Mesh(guardGeometry, refit.lining)
         guard.name = 'seat-end-panel'
         guard.scale.y = side
         guard.position.set(x - 0.03, y, CABIN_FLOOR_Z)
-        panelModelDetail(guard,'x')
         g.add(guard)
         const rail = [
           new THREE.Vector3(x, y - side * 0.29, CABIN_FLOOR_Z + .42),
@@ -155,57 +152,63 @@ export function buildTrainInterior(g: THREE.Group, mats: ModelMaterials, start: 
           new THREE.Vector3(x, y + side * .24, CABIN_FLOOR_Z + 1.45),
         ]
         tube(rail, .025, railMetal, 'seat-end-handrail')
-        const curve = new THREE.CatmullRomCurve3(rail, false, 'centripetal')
-        omitModelDetail(tube([.12, .25, .38].map(t => curve.getPoint(t)), .029, redGrip, 'seat-end-grip'), true)
-        omitModelDetail(tube([
-          new THREE.Vector3(x, y - side * .29, CABIN_FLOOR_Z + .43),
-          new THREE.Vector3(x, y - side * .22, CABIN_FLOOR_Z + .65),
-          new THREE.Vector3(x, y - side * .1, CABIN_FLOOR_Z + .79),
-          new THREE.Vector3(x, y + side * .28, CABIN_FLOOR_Z + 1.03),
-        ], .019, redGrip, 'seat-end-trim'), true)
+        if (isHighDetail(detail)) {
+          const curve = new THREE.CatmullRomCurve3(rail, false, 'centripetal')
+          tube([.12, .25, .38].map(t => curve.getPoint(t)), .029, redGrip, 'seat-end-grip')
+          tube([
+            new THREE.Vector3(x, y - side * .29, CABIN_FLOOR_Z + .43),
+            new THREE.Vector3(x, y - side * .22, CABIN_FLOOR_Z + .65),
+            new THREE.Vector3(x, y - side * .1, CABIN_FLOOR_Z + .79),
+            new THREE.Vector3(x, y + side * .28, CABIN_FLOOR_Z + 1.03),
+          ], .019, redGrip, 'seat-end-trim')
+        }
       }
     }
     const railY = side * .52
     const railZ = 2.49
-    const cove = slab(g, refit.lining, lightCentre, side * .83, ceiling - .013, lightLength, .204, .035)
-    cove.name = 'cabin-light-cove'; omitModelDetail(cove)
-    const airReturn = slab(g, mats.trainDark, lightCentre, side * .665, ceiling - .009, lightLength, .118, .022)
-    airReturn.name = 'cabin-air-return'; omitModelDetail(airReturn)
-    for (const offset of [-.036, 0, .036]) {
-      const louver = slab(g, railMetal, lightCentre, side * (.665 + offset), ceiling - .019, lightLength, .008, .008)
-      louver.name = 'cabin-air-return-louver'; omitModelDetail(louver)
+    if (atLeastBalanced(detail)) {
+      const cove = slab(g, refit.lining, lightCentre, side * .83, ceiling - .013, lightLength, .204, .035)
+      cove.name = 'cabin-light-cove'
     }
-    for (const x of doors) {
-      const hanger = slab(g, railMetal, x, railY, (ceiling + railZ) / 2, .029, .029, ceiling - railZ)
-      hanger.name = 'cabin-rail-hanger'; omitModelDetail(hanger)
+    if (isHighDetail(detail)) {
+      const airReturn = slab(g, mats.trainDark, lightCentre, side * .665, ceiling - .009, lightLength, .118, .022)
+      airReturn.name = 'cabin-air-return'
+      for (const offset of [-.036, 0, .036]) {
+        const louver = slab(g, railMetal, lightCentre, side * (.665 + offset), ceiling - .019, lightLength, .008, .008)
+        louver.name = 'cabin-air-return-louver'
+      }
+      for (const x of doors) {
+        const hanger = slab(g, railMetal, x, railY, (ceiling + railZ) / 2, .029, .029, ceiling - railZ)
+        hanger.name = 'cabin-rail-hanger'
+      }
     }
     slab(g, light, lightCentre, side * .83, ceiling - .033, lightLength, .15, .025).name = 'cabin-light-strip'
     tube([new THREE.Vector3(overheadSpan[0] + .15, railY, railZ), new THREE.Vector3(overheadSpan[1] - .15, railY, railZ)], .025, railMetal, 'overhead-handrail')
-    for (let x = overheadSpan[0] + 0.7; x < overheadSpan[1] - 0.3; x += 1.15) {
-      // The strap's rubber hanger is the one fitting a passenger never reads at
-      // Low quality; the loop below it is what the eye follows down the car.
-      omitModelDetail(slab(g, mats.rubber, x, railY, railZ - .12, .035, .035, .2))
-      tube([
-        new THREE.Vector3(x, railY, railZ - .19),
-        new THREE.Vector3(x - .1, railY, railZ - .34),
-        new THREE.Vector3(x + .1, railY, railZ - .34),
-      ], .018, redGrip, 'hanging-strap', true)
+    if (isHighDetail(detail)) {
+      for (let x = overheadSpan[0] + 0.7; x < overheadSpan[1] - 0.3; x += 1.15) {
+        slab(g, mats.rubber, x, railY, railZ - .12, .035, .035, .2)
+        tube([
+          new THREE.Vector3(x, railY, railZ - .19),
+          new THREE.Vector3(x - .1, railY, railZ - .34),
+          new THREE.Vector3(x + .1, railY, railZ - .34),
+        ], .018, redGrip, 'hanging-strap', true)
+      }
     }
   }
   for (const x of doors) {
     tube([new THREE.Vector3(x, 0, CABIN_FLOOR_Z), new THREE.Vector3(x, 0, ceiling - .022)], .027, railMetal, 'cabin-centre-pole')
-    omitModelDetail(tube([new THREE.Vector3(x, 0, 1.54), new THREE.Vector3(x, 0, 2.13)], .031, redGrip, 'cabin-centre-grip'), true)
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(.034, .066, .1, 12), railMetal)
-    foot.position.set(x, 0, CABIN_FLOOR_Z + .052)
-    foot.rotation.x = Math.PI / 2
-    foot.name = 'cabin-pole-foot'
-    omitModelDetail(foot)
-    g.add(foot)
-    const radius = .32
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, .018, 6, 32), light)
-    ring.name = 'cabin-ring-light'
-    ring.position.set(x, 0, ceiling - .025)
-    setModelDetail(ring, new THREE.TorusGeometry(radius, .018, 3, 8))
-    g.add(ring)
+    if (isHighDetail(detail)) {
+      tube([new THREE.Vector3(x, 0, 1.54), new THREE.Vector3(x, 0, 2.13)], .031, redGrip, 'cabin-centre-grip')
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(.034, .066, .1, 12), railMetal)
+      foot.position.set(x, 0, CABIN_FLOOR_Z + .052)
+      foot.rotation.x = Math.PI / 2
+      foot.name = 'cabin-pole-foot'
+      g.add(foot)
+      const radius = .32
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, .018, 6, 32), light)
+      ring.name = 'cabin-ring-light'
+      ring.position.set(x, 0, ceiling - .025)
+      g.add(ring)
+    }
   }
 }

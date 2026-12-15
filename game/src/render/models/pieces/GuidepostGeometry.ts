@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { plate } from '../PieceBuilder.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { isLowDetail } from '../tierGeometry.ts'
 
 // Preserve depth and height; compress the cross-pillar width to a 30-degree nose.
 export const GUIDE_WIDTH_SCALE = (.11547 + .23094) * Math.tan(Math.PI / 12) / .2
@@ -13,21 +13,21 @@ export const GUIDE_YELLOW_PLAN: ReadonlyArray<readonly [number, number]> = [[-.1
 export const GUIDE_LOGO_BOTTOM = 3.02
 export const GUIDE_LOGO_TOP = 3.46
 
-export function triangleColumn(material: THREE.Material, height: number, scale = 1, plan = GUIDE_PLAN): THREE.Mesh {
+export function triangleColumn(material: THREE.Material, height: number, scale = 1, plan = GUIDE_PLAN, keepBottomCap = false): THREE.Mesh {
   const shape = new THREE.Shape()
   plan.forEach(([x, y], i) => i === 0 ? shape.moveTo(x * scale, y * scale) : shape.lineTo(x * scale, y * scale))
   shape.closePath()
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false })
-  const mesh = new THREE.Mesh(geometry, material)
   // The foot sits on the ground; each upper prism sits on the preceding section.
-  const low = geometry.clone(), indices: number[] = []
-  for (let i = 0; i < geometry.attributes.position.count; i += 3) {
-    if (geometry.attributes.normal.getZ(i) > -.9) indices.push(i, i + 1, i + 2)
+  if (isLowDetail() && height > .07 && !keepBottomCap) {
+    const indices: number[] = []
+    for (let i = 0; i < geometry.attributes.position.count; i += 3) {
+      if (geometry.attributes.normal.getZ(i) > -.9) indices.push(i, i + 1, i + 2)
+    }
+    geometry.setIndex(indices)
+    geometry.clearGroups()
   }
-  low.setIndex(indices); low.clearGroups()
-  if (height > .07) setModelDetail(mesh, low)
-  else low.dispose()
-  return mesh
+  return new THREE.Mesh(geometry, material)
 }
 
 /** Attach one panel to each of the three prism faces, using the actual edge normal. */

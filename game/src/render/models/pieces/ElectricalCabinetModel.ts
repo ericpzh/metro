@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Module } from '../../../sim/types.ts'
 import { electricalCabinetVariant } from '../../../sim/electricalCabinets.ts'
 import { canvasTexture, onDisposeModelMaterials, PieceBuilder, plate, slab, type ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierBoxGeometry, tierSegments } from '../tierGeometry.ts'
 import { CabinetFace } from './CabinetFace.ts'
 
 type Cabinet = Extract<Module, { type: 'electrical-cabinet' }>
@@ -53,16 +53,18 @@ class CabinetDetails {
   }
 
   box(name: string, mat: THREE.Material, x: number, z: number, w: number, h: number, d: number, face = front) {
+    if (isLowDetail()) return null
     const mesh = slab(this.group, mat, x, face - d / 2, z, w, d, h)
     mesh.name = name
-    omitModelDetail(mesh)
     return mesh
   }
 
   door(id: string, x: number, w: number, paint: Paint) {
     const h = this.doorTop - bottom
-    this.box('folded-door', cabinetMaterial(this.mats, 'cabinet-powder-coat-' + this.color.slice(1), this.color),
-      x, (this.doorTop + bottom) / 2, w, h, .026, front + .026)
+    if (!isLowDetail()) {
+      this.box('folded-door', cabinetMaterial(this.mats, 'cabinet-powder-coat-' + this.color.slice(1), this.color),
+        x, (this.doorTop + bottom) / 2, w, h, .026, front + .026)
+    }
     if (typeof document === 'undefined') return
     const print = cabinetMaterial(this.mats, 'cabinet-face-' + id, this.color, () =>
       canvasTexture(Math.ceil(w * 480), Math.ceil(h * 480), ctx => paint(new CabinetFace(ctx, w, bottom, this.doorTop, this.color))))
@@ -71,40 +73,45 @@ class CabinetDetails {
   }
 
   round(name: string, mat: THREE.Material, x: number, z: number, diameter: number, depth: number, face = front) {
+    if (isLowDetail()) return null
     const radius = diameter / 2
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * .94, radius, depth, 12), mat)
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * .94, radius, depth, tierSegments(12, 6, 3)), mat)
     mesh.position.set(x, face - depth / 2, z)
     // Positive cylinder Y is the visible cap.
     mesh.rotation.z = Math.PI
     mesh.name = name
     this.group.add(mesh)
-    omitModelDetail(mesh)
     return mesh
   }
 
   button(x: number, z: number, mat: THREE.Material, diameter = .026, face = front, name = 'push-button') {
-    this.round('button-bezel', this.mats.darkSteel, x, z, diameter + .008, .009, face)
+    if (isLowDetail()) return
+    if (isHighDetail()) this.round('button-bezel', this.mats.darkSteel, x, z, diameter + .008, .009, face)
     this.round(name, mat, x, z, diameter, .009, face - .008)
   }
 
   selector(x: number, z: number, face = front) {
-    this.round('selector-collar', this.mats.darkSteel, x, z, .036, .009, face)
+    if (isLowDetail()) return
+    if (isHighDetail()) this.round('selector-collar', this.mats.darkSteel, x, z, .036, .009, face)
     this.round('selector-knob', this.mats.black, x, z, .031, .01, face - .009)
-    this.box('selector-pointer', this.mats.white, x, z + .005, .003, .015, .002, face - .019)
+    if (isHighDetail()) this.box('selector-pointer', this.mats.white, x, z + .005, .003, .015, .002, face - .019)
   }
 
   key(x: number, z: number, face = front) {
+    if (!isHighDetail()) return
     this.round('lock-cylinder', this.mats.binSteel, x, z, .024, .007, face)
     this.box('keyway', this.mats.rubber, x, z, .003, .009, .001, face - .007)
   }
 
   towerPart(name: string, mat: THREE.Material, x: number, y: number, z: number, diameter: number, height: number) {
     const mesh = this.round(name, mat, x, z, diameter, height)
+    if (!mesh) return
     mesh.rotation.set(Math.PI / 2, 0, 0)
     mesh.position.set(x, y, z)
   }
 
   latch(x: number, z: number, silver = false) {
+    if (isLowDetail()) return
     const mat = silver ? this.mats.binSteel : this.mats.black
     this.box('latch-escutcheon', this.mats.rubber, x, z, .047, .193, .007)
     this.box('swing-handle', mat, x, z + .025, .032, .128, .018, front - .007)
@@ -112,33 +119,48 @@ class CabinetDetails {
   }
 
   pull(x: number, z: number) {
-    for (const dz of [-.064, .064]) this.box('pull-handle-foot', this.mats.rubber, x, z + dz, .029, .033, .042)
+    if (isLowDetail()) return
+    if (isHighDetail()) {
+      for (const dz of [-.064, .064]) this.box('pull-handle-foot', this.mats.rubber, x, z + dz, .029, .033, .042)
+    }
     this.box('pull-handle-grip', this.mats.black, x, z, .022, .154, .015, front - .041)
   }
 
   screen(x: number, z: number, w: number, h: number, face = front) {
+    if (isLowDetail()) return
     this.box('display-bezel', this.mats.black, x, z, w, h, .014, face)
-    this.box('display-surround', this.mats.darkSteel, x, z, w * .9, h * .85, .002, face - .014)
+    if (isHighDetail()) this.box('display-surround', this.mats.darkSteel, x, z, w * .9, h * .85, .002, face - .014)
     const lcd = cabinetMaterial(this.mats, 'cabinet-lcd', '#213740')
     this.box('lcd-glass', lcd, x, z + h * .035, w * .81, h * .67, .002, face - .016)
-    for (const i of [-1.5, -.5, .5, 1.5]) this.box('display-menu-key', this.mats.darkSteel,
-      x + i * w * .15, z - h * .38, w * .12, h * .08, .002, face - .017)
+    if (isHighDetail()) {
+      for (const i of [-1.5, -.5, .5, 1.5]) this.box('display-menu-key', this.mats.darkSteel,
+        x + i * w * .15, z - h * .38, w * .12, h * .08, .002, face - .017)
+    }
   }
 
   gauge(x: number, z: number, size = .103, face = front) {
+    if (isLowDetail()) return
     this.box('meter-case', this.mats.black, x, z, size, size, .012, face)
     this.box('meter-dial', this.mats.white, x, z + .003, size * .81, size * .77, .002, face - .012)
+    if (!isHighDetail()) return
     for (const tick of [-2, -1, 0, 1, 2]) {
       const angle = tick * .36
       const mark = this.box('dial-graduation', this.mats.darkSteel, x + Math.sin(angle) * size * .36,
         z - size * .18 + Math.cos(angle) * size * .48, .002, .006, .001, face - .014)
-      mark.rotation.y = angle
+      if (mark) mark.rotation.y = angle
     }
     const needle = this.box('meter-needle', this.mats.black, x, z + .003, .002, size * .45, .001, face - .015)
-    needle.rotation.y = -.39
+    if (needle) needle.rotation.y = -.39
   }
 
   window(x: number, z: number, w: number, h: number) {
+    if (isLowDetail()) return front - .029
+    if (!isHighDetail()) {
+      this.box('window-gasket', this.mats.rubber, x, z, w, h, .025, front)
+      this.box('inspection-window', cabinetMaterial(this.mats, 'cabinet-window-interior', '#687779'),
+        x, z, w - .041, h - .041, .004, front - .025)
+      return front - .029
+    }
     const rounded = (ww: number, hh: number, radius: number, depth: number, offset: number, mat: THREE.Material, name: string) => {
       const l = -ww / 2, r = ww / 2, b = -hh / 2, t = hh / 2
       const shape = new THREE.Shape()
@@ -151,7 +173,6 @@ class CabinetDetails {
       mesh.position.set(x, front - offset, z)
       mesh.name = name
       this.group.add(mesh)
-      omitModelDetail(mesh)
     }
     rounded(w, h, .054, .025, 0, this.mats.rubber, 'window-gasket')
     rounded(w - .041, h - .041, .036, .004, .025,
@@ -296,11 +317,16 @@ export class ElectricalCabinetModel extends PieceBuilder {
     const color = colors[variant]
     const shell = cabinetMaterial(mats, 'cabinet-powder-coat-' + color.slice(1), color)
     const height = variant === 'automation' ? 2.06 : variant === 'regulated' ? 2.12 : 2.20
-    const toe = slab(group, mats.black, 1, 0, .06, 2.86, .88, .12)
+    const toe = new THREE.Mesh(tierBoxGeometry(2.86, .88, .12), mats.black)
+    toe.position.set(1, 0, .06)
     toe.name = 'recessed-plinth'
+    group.add(toe)
     // Separate return behind the door plane exposes a tidy dark reveal between bays.
-    slab(group, shell, 1, .025, (height + .12) / 2, 2.92, .80, height - .12).name = 'coated-steel-enclosure'
-    omitModelDetail(slab(group, mats.darkSteel, 1, -.38, (height + .12) / 2, 2.905, .018, height - .13))
+    const enclosure = new THREE.Mesh(tierBoxGeometry(2.92, .80, height - .12), shell)
+    enclosure.position.set(1, .025, (height + .12) / 2)
+    enclosure.name = 'coated-steel-enclosure'
+    group.add(enclosure)
+    if (!isLowDetail()) slab(group, mats.darkSteel, 1, -.38, (height + .12) / 2, 2.905, .018, height - .13)
     buildDetails[variant](new CabinetDetails(group, mats, color, Math.min(top, height - .008)))
     return this.placeLocal(group, mod)
   }

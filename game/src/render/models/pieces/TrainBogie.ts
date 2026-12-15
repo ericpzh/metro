@@ -3,7 +3,7 @@ import { TRAIN_ORIGIN_Z } from '../../../sim/stock.ts'
 import { RAIL_HEAD_Z, RAIL_CENTRE_OFFSET } from '../../../sim/constants.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { slab } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { currentModelDetail, isBalancedDetail, isHighDetail, isLowDetail, tierSegments } from '../tierGeometry.ts'
 import { buildTrainSuspension } from './TrainSuspension.ts'
 
 /** Wheel contact derives from the lowered track and platform-aligned cabin. */
@@ -39,30 +39,32 @@ export function buildTrainBogie(parent: THREE.Group, mats: ModelMaterials, centr
     part.name = `bogie-${name}`
     return part
   }
+  const detailTier = currentModelDetail()
   const cylinder = (name: string, material: THREE.Material, x: number, y: number, z: number, radius: number, length: number, vertical = false, detail = true) => {
-    const part = mesh(new THREE.CylinderGeometry(radius, radius, length, 16), material, name)
+    const omitLow = !detail || ['brake-disc', 'bearing-cap', 'air-spring-top-plate'].includes(name)
+    const omitBalanced = !detail || ['bearing-cap', 'air-spring-top-plate'].includes(name)
+    if ((isLowDetail(detailTier) && omitLow) || (isBalancedDetail(detailTier) && omitBalanced)) return
+    const part = mesh(new THREE.CylinderGeometry(radius, radius, length, tierSegments(16, 8, 6, detailTier)), material, name)
     part.position.set(centre + x, y, z)
     if (vertical) part.rotation.x = Math.PI / 2
-    if (detail&&!['brake-disc','bearing-cap','air-spring-top-plate'].includes(name)) setModelDetail(part, new THREE.CylinderGeometry(radius, radius, length, 6))
-    else omitModelDetail(part)
     return part
   }
   const rod = (name: string, a: THREE.Vector3, b: THREE.Vector3, radius: number, material = mats.steel, detail = true) => {
-    const part = mesh(new THREE.CylinderGeometry(radius, radius, a.distanceTo(b), 10), material, name)
-    if (detail) setModelDetail(part, new THREE.CylinderGeometry(radius, radius, a.distanceTo(b), 4))
-    else omitModelDetail(part)
+    if (!detail && !isHighDetail(detailTier)) return
+    const part = mesh(new THREE.CylinderGeometry(radius, radius, a.distanceTo(b), tierSegments(10, 6, 4, detailTier)), material, name)
     part.position.copy(a).add(b).multiplyScalar(.5)
     part.position.x += centre
     part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())
     return part
   }
   const lathe = (name: string, material: THREE.Material, profile: number[][], segments: number, low: number, x: number, y: number, z: number) => {
-    const points = profile.map(([radius, axis]) => new THREE.Vector2(radius, axis))
-    const part = mesh(new THREE.LatheGeometry(points, segments), material, name)
-    const coarse=name==='wheel-web'?[[0,-.055],[.135,-.045],[.13,.045],[0,.09]]:
-      name==='wheel-tyre'?[[.178,-.058],[.178,-.042],[.165,-.03],[.165,.07]]:
-      name==='air-spring'?[[0,.425],[.16,.425],[.16,.483],[0,.483]]:profile
-    setModelDetail(part, new THREE.LatheGeometry(coarse.map(([r,z])=>new THREE.Vector2(r,z)), name==='wheel-web'?6:low))
+    const coarse = name === 'wheel-web' ? [[0, -.055], [.135, -.045], [.13, .045], [0, .09]] :
+      name === 'wheel-tyre' ? [[.178, -.058], [.178, -.042], [.165, -.03], [.165, .07]] :
+      name === 'air-spring' ? [[0, .425], [.16, .425], [.16, .483], [0, .483]] : profile
+    const activeProfile = isLowDetail(detailTier) ? coarse : profile
+    const activeSegments = tierSegments(segments, Math.max(low, Math.round(segments * 0.5)), name === 'wheel-web' ? 6 : low, detailTier)
+    const points = activeProfile.map(([radius, axis]) => new THREE.Vector2(radius, axis))
+    const part = mesh(new THREE.LatheGeometry(points, activeSegments), material, name)
     part.position.set(centre + x, y, z)
     return part
   }
@@ -76,12 +78,16 @@ export function buildTrainBogie(parent: THREE.Group, mats: ModelMaterials, centr
   outline.lineTo(.97, .40); outline.lineTo(.65, .40); outline.lineTo(.34, .35)
   outline.lineTo(-.34, .35); outline.lineTo(-.65, .40); outline.closePath()
   for (const side of [-1, 1]) {
-    const frame = new THREE.ExtrudeGeometry(outline, { depth: .10, bevelEnabled: false, curveSegments: 6 })
-    // Shape XY is the bogie's XZ elevation; extruded Z becomes its Y thickness.
-    frame.applyMatrix4(new THREE.Matrix4().set(1,0,0,0, 0,0,-1,side*.98+.05, 0,1,0,0, 0,0,0,1))
+    let frame: THREE.BufferGeometry
+    if (isLowDetail(detailTier)) {
+      frame = new THREE.BoxGeometry(1.94, .10, .10).translate(0, side * .98, .44)
+    } else {
+      frame = new THREE.ExtrudeGeometry(outline, { depth: .10, bevelEnabled: false, curveSegments: isHighDetail(detailTier) ? 6 : 2 })
+      // Shape XY is the bogie's XZ elevation; extruded Z becomes its Y thickness.
+      frame.applyMatrix4(new THREE.Matrix4().set(1,0,0,0, 0,0,-1,side*.98+.05, 0,1,0,0, 0,0,0,1))
+    }
     const part = mesh(frame, mats.darkSteel, 'side-frame')
     part.position.x = centre
-    setModelDetail(part, new THREE.BoxGeometry(1.94, .10, .10).translate(0, side*.98, .44))
     const air = lathe('air-spring', mats.rubber, [[0,.425],[.10,.425],[.145,.435],[.16,.45],[.15,.475],[.10,.483],[0,.483]], 20, 6, 0, side*.64, 0)
     air.rotation.x = Math.PI / 2
     cylinder('air-spring-top-plate', mats.steel, 0, side*.64, .49, .125, .012, true)
@@ -120,13 +126,15 @@ export function buildTrainBogie(parent: THREE.Group, mats: ModelMaterials, centr
       cylinder('bearing-centre', mats.trainDark, ax, side*1.097, BASE_AXLE_Z, .025, .014, false, false)
       rod('trailing-arm', new THREE.Vector3(ax,side*.98,BASE_AXLE_Z), new THREE.Vector3(end*.31,side*.98,.375), .023, mats.darkSteel)
       cylinder('trailing-arm-pivot', mats.steel, end*.31, side*1.04, .375, .035, .025, false, false)
-      const points: THREE.Vector3[] = []
-      for (let i=0;i<=40;i++) {
-        const t=i/40, angle=t*Math.PI*7
-        points.push(new THREE.Vector3(centre+ax+Math.cos(angle)*.042,side*1.08+Math.sin(angle)*.042,.382+t*.052))
+      if (isHighDetail(detailTier)) {
+        const points: THREE.Vector3[] = []
+        for (let i=0;i<=40;i++) {
+          const t=i/40, angle=t*Math.PI*7
+          points.push(new THREE.Vector3(centre+ax+Math.cos(angle)*.042,side*1.08+Math.sin(angle)*.042,.382+t*.052))
+        }
+        const spring = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 40, .006, 5, false), mats.steel, 'primary-coil-spring')
+        spring.geometry.computeBoundingBox()
       }
-      const spring = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 40, .006, 5, false), mats.steel, 'primary-coil-spring')
-      omitModelDetail(spring)
       cylinder('spring-seat', mats.darkSteel, ax, side*1.08, .382, .058, .012, true)
       bar('spring-seat-bracket', mats.darkSteel, ax, side*1.015, .382, .14, .14, .012)
       bar('spring-frame-bracket', mats.darkSteel, ax, side*1.045, .44, .14, .15, .018)
@@ -142,29 +150,27 @@ export function buildTrainBogie(parent: THREE.Group, mats: ModelMaterials, centr
     part.updateMatrix()
     const inverse = part.matrix.clone().invert()
     const pivotX = name==='wheel-face-bolt'||name==='brake-caliper' ? Math.sign(part.position.x-centre)*BOGIE_AXLE_HALF_SPAN : name==='primary-coil-spring' ? Math.sign((part.geometry.boundingBox?.getCenter(new THREE.Vector3()).x ?? centre)-centre)*BOGIE_AXLE_HALF_SPAN : part.position.x-centre
-    for (const geometry of [part.geometry,part.userData.lowDetailGeometry as THREE.BufferGeometry | undefined]) {
-      if (!geometry) continue
-      const p = geometry.attributes.position, n = geometry.attributes.normal
-      const point = new THREE.Vector3(), normal = new THREE.Vector3()
-      const zScale = central.has(name)||name==='axle' ? 1 : scale
-      const xScale = structural.has(name)||central.has(name)||name==='axle' ? 1 : scale
-      for (let i=0;i<p.count;i++) {
-        point.fromBufferAttribute(p,i).applyMatrix4(part.matrix)
-        const x = point.x-centre
-        point.x = centre+pivotX+(x-pivotX)*xScale
-        point.z = central.has(name) ? point.z+.10 : name==='axle' ? point.z+(AUTHORED_RAIL_Z + BOGIE_WHEEL_RADIUS-BASE_AXLE_Z) : AUTHORED_RAIL_Z+(point.z-AUTHORED_RAIL_Z)*scale
-        point.applyMatrix4(inverse);p.setXYZ(i,point.x,point.y,point.z)
-        if(n){normal.fromBufferAttribute(n,i).transformDirection(part.matrix);normal.x/=xScale;normal.z/=zScale;normal.transformDirection(inverse);n.setXYZ(i,normal.x,normal.y,normal.z)}
-      }
-      p.needsUpdate=true;if(n)n.needsUpdate=true
-      geometry.computeBoundingBox();geometry.computeBoundingSphere()
+    const geometry = part.geometry
+    const p = geometry.attributes.position, n = geometry.attributes.normal
+    const point = new THREE.Vector3(), normal = new THREE.Vector3()
+    const zScale = central.has(name)||name==='axle' ? 1 : scale
+    const xScale = structural.has(name)||central.has(name)||name==='axle' ? 1 : scale
+    for (let i=0;i<p.count;i++) {
+      point.fromBufferAttribute(p,i).applyMatrix4(part.matrix)
+      const x = point.x-centre
+      point.x = centre+pivotX+(x-pivotX)*xScale
+      point.z = central.has(name) ? point.z+.10 : name==='axle' ? point.z+(AUTHORED_RAIL_Z + BOGIE_WHEEL_RADIUS-BASE_AXLE_Z) : AUTHORED_RAIL_Z+(point.z-AUTHORED_RAIL_Z)*scale
+      point.applyMatrix4(inverse);p.setXYZ(i,point.x,point.y,point.z)
+      if(n){normal.fromBufferAttribute(n,i).transformDirection(part.matrix);normal.x/=xScale;normal.z/=zScale;normal.transformDirection(inverse);n.setXYZ(i,normal.x,normal.y,normal.z)}
     }
+    p.needsUpdate=true;if(n)n.needsUpdate=true
+    geometry.computeBoundingBox();geometry.computeBoundingSphere()
     // Retain useful axle/world centres for animation, picking and inspection.
     if(name==='axle'||name==='wheel-tyre'||name==='wheel-web') {
       const dz=AUTHORED_RAIL_Z + BOGIE_WHEEL_RADIUS-part.position.z
       part.position.z+=dz
       const localShift = new THREE.Vector3(0,0,-dz).applyQuaternion(part.quaternion.clone().invert())
-      for(const geometry of [part.geometry,part.userData.lowDetailGeometry as THREE.BufferGeometry|undefined])geometry?.translate(localShift.x,localShift.y,localShift.z)
+      geometry.translate(localShift.x,localShift.y,localShift.z)
     }
   }
 
@@ -174,21 +180,19 @@ export function buildTrainBogie(parent: THREE.Group, mats: ModelMaterials, centr
     part.updateMatrix();const inverse=part.matrix.clone().invert()
     const shape=name==='side-frame'||name==='trailing-arm'||name==='brake-pipe'
     const side=Math.sign(part.position.x-centre)
-    for(const geometry of [part.geometry,part.userData.lowDetailGeometry as THREE.BufferGeometry|undefined]){
-      if(!geometry)continue
-      const p=geometry.attributes.position,point=new THREE.Vector3()
-      for(let i=0;i<p.count;i++){
-        point.fromBufferAttribute(p,i).applyMatrix4(part.matrix)
-        const sign=name==='primary-coil-spring'?Math.sign(point.x-centre):side
-        point.x=shape?centre+(point.x-centre)*axleHalfSpan/BOGIE_AXLE_HALF_SPAN:point.x+sign*(axleHalfSpan-BOGIE_AXLE_HALF_SPAN)
-        point.applyMatrix4(inverse);p.setXYZ(i,point.x,point.y,point.z)
-      }
-      p.needsUpdate=true;geometry.computeBoundingBox();geometry.computeBoundingSphere()
+    const geometry=part.geometry
+    const p=geometry.attributes.position,point=new THREE.Vector3()
+    for(let i=0;i<p.count;i++){
+      point.fromBufferAttribute(p,i).applyMatrix4(part.matrix)
+      const sign=name==='primary-coil-spring'?Math.sign(point.x-centre):side
+      point.x=shape?centre+(point.x-centre)*axleHalfSpan/BOGIE_AXLE_HALF_SPAN:point.x+sign*(axleHalfSpan-BOGIE_AXLE_HALF_SPAN)
+      point.applyMatrix4(inverse);p.setXYZ(i,point.x,point.y,point.z)
     }
+    p.needsUpdate=true;geometry.computeBoundingBox();geometry.computeBoundingSphere()
     if(name==='axle'||name==='wheel-tyre'||name==='wheel-web'){
       const dx=side*(axleHalfSpan-BOGIE_AXLE_HALF_SPAN)
       part.position.x+=dx
-      for(const geometry of [part.geometry,part.userData.lowDetailGeometry as THREE.BufferGeometry|undefined])geometry?.translate(-dx,0,0)
+      geometry.translate(-dx,0,0)
     }
   }
 

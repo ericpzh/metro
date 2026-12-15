@@ -29,8 +29,6 @@ import {
 import { batchStaticModule } from '../../batchStaticModule.ts'
 import { batchPlatformDoors } from '../../trainBatches.ts'
 import { EquipmentBatches, type EquipmentSyncDelta } from '../../equipmentBatches.ts'
-import { SourceGeometryDetail } from '../../sourceGeometryDetail.ts'
-import { detailHeight } from '../../detailPolicy.ts'
 import { ghostMaterial } from '../../materials.ts'
 import { canRetainPaintedModules } from '../../retainPaintedModules.ts'
 import { groundWindow, GROUND_Z } from '../../../sim/ground.ts'
@@ -43,6 +41,7 @@ import {
   buildModule,
   disposeObject,
 } from '../../models.ts'
+import { unloadTreeGeometries } from '../../models/pieces/TreeModel.ts'
 import { buildRampBandDirectionArrow } from '../../models/pieces/EscalatorModel.ts'
 import { buildLiftDoorDirectionArrows } from '../../models/pieces/LiftModel.ts'
 import { buildMetalDetectorDirectionArrow } from '../../models/pieces/SecurityScreeningModel.ts'
@@ -223,7 +222,6 @@ export class ModuleSystem extends SceneSystem {
   dirtyLevelRoots: Set<THREE.Object3D> | null = null
   readonly batches = new EquipmentBatches()
   readonly contactShadows = new ContactShadowManager()
-  private readonly sourceDetail = new SourceGeometryDetail(true)
   private retainedBatches = false
   private batchView = ''
   private builtByType = new Map<Module['type'], Module[]>()
@@ -408,7 +406,6 @@ export class ModuleSystem extends SceneSystem {
       return
     }
     this.batchView = batchView
-    this.sourceDetail.restore()
     this.restoreMovingModule()
     this.batches.activeZ = this.ctx.activeZ
     this.batches.hideUI = this.ctx.hideUI
@@ -497,11 +494,8 @@ export class ModuleSystem extends SceneSystem {
           straight: this.ctx.hideUI || this.ctx.cutaway,
           ghostMaterial: base => ghostMaterial(base, this.ctx.dimMats),
         },
+        this.ctx.graphicsQuality ?? 'high',
       )
-    }
-    for (const root of this.moduleEquipmentRoots) {
-      if (this.batches.isFullyBatched(root)) continue
-      this.applySourceDetail(root)
     }
     this.applyMovingModule()
     this.ghost?.refreshFencePreviewLevels?.()
@@ -519,11 +513,14 @@ export class ModuleSystem extends SceneSystem {
     this.syncBatches()
   }
 
-  applySourceDetail(root: THREE.Object3D): void {
-    if (root.userData.surfaceTile === true) return
-    const reduced = this.ctx.detailEnabled !== false && detailHeight(root.userData.levelZs,
-      this.ctx.activeZ, this.ctx.hideUI, this.ctx.graphicsQuality ?? 'high', 1) === 0
-    this.sourceDetail.apply(root, reduced)
+  /** Unload all built module geometry, batches, surfaces, and cached trees before switching LOD tiers. */
+  unloadModels(): void {
+    this.clearModules()
+    this.surfaces.dispose()
+    unloadTreeGeometries()
+    this.batchView = ''
+    this.equipmentGenerationRev++
+    this.surfaceRevision++
   }
 
   /** The selected module's id and its highlight box, kept across a rebuild. */
@@ -704,6 +701,7 @@ export class ModuleSystem extends SceneSystem {
     this.builtTrackCells = trackCells
     this.trackInputCells = data.cells
     const ctx: ModuleContext = {
+      detail: this.ctx.graphicsQuality ?? 'high',
       mats: this.ctx.modelMats,
       ads: this.ctx.ads,
       data,
@@ -1245,6 +1243,7 @@ export class ModuleSystem extends SceneSystem {
     this.builtTrackCells=trackCells
     this.trackInputCells=data.cells
     const ctx: ModuleContext = {
+      detail: this.ctx.graphicsQuality ?? 'high',
       mats: this.ctx.modelMats,
       ads: this.ctx.ads,
       data,
@@ -1479,7 +1478,6 @@ export class ModuleSystem extends SceneSystem {
     this.dirtyLevelRoots=null
     this.pendingBatchDelta=null
     this.batchDeltaValid=false
-    this.sourceDetail.restore()
     if (!data) {
       this.batches.clear()
       this.blobKeyByModuleId.clear()

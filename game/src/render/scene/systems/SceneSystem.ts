@@ -15,6 +15,7 @@
 
 import * as THREE from 'three'
 import type { MaterialSet } from '../../materials.ts'
+import type { GraphicsQuality } from '../../detailPolicy.ts'
 import type { AdArt } from '../../adArt.ts'
 import type { LineMapArt } from '../../lineMapArt.ts'
 import type { ModelMaterials } from '../../models.ts'
@@ -170,7 +171,7 @@ export interface SceneContext {
    * lattice (`GridSystem`), not here.
    */
   hideUI: boolean
-  graphicsQuality: 'high' | 'low'
+  graphicsQuality: GraphicsQuality
   detailEnabled: boolean
   /**
    * 剖切: a surface is cutting the station. While it is on the slice is put away as
@@ -248,7 +249,7 @@ export class SceneContextData implements SceneContext {
   hideGround = false
   hideRoof = false
   hideUI = false
-  graphicsQuality: 'high' | 'low' = 'high'
+  graphicsQuality: GraphicsQuality = 'high'
   detailEnabled = true
   cutaway = false
   levelKey = ''

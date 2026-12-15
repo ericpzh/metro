@@ -28,7 +28,7 @@ import { EXIT_BASE_HEIGHT } from './ExitLanding.ts'
 import { DoorwayExitModel } from './DoorwayExitModel.ts'
 import { GuidepostModel } from './StreetDecorModel.ts'
 import type { Module } from '../../../sim/types.ts'
-import { omitModelDetail, panelModelDetail, setModelDetail, surfaceModelDetail, panelStripModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierPanelGeometry, tierPanelStripGeometry, tierSegments } from '../tierGeometry.ts'
 
 type ExitHeaderStyle = Partial<Pick<StationData, 'cityStyle' | 'lines'>>
 
@@ -189,6 +189,38 @@ function drawShenzhenHeader(g: CanvasRenderingContext2D, stationName: string, ex
  * is what lets the side glass follow the same edge with no gap. Built flat in
  * the exit's local frame (before the placement rotation), `cx` the plan centre.
  */
+function lowTubeGeometry(sx: number, sy: number, sz: number): THREE.BufferGeometry {
+  const axis = sx >= sy && sx >= sz ? 'x' : sy >= sz ? 'y' : 'z'
+  const low = new THREE.CylinderGeometry(1, 1, 1, 3, 1, true)
+  if (axis === 'x') low.rotateZ(Math.PI / 2)
+  if (axis === 'z') low.rotateX(Math.PI / 2)
+  low.computeBoundingBox()
+  const bounds = low.boundingBox!
+  const extent = bounds.getSize(new THREE.Vector3())
+  const centre = bounds.getCenter(new THREE.Vector3())
+  low.translate(-centre.x, -centre.y, -centre.z)
+  low.scale(sx / extent.x, sy / extent.y, sz / extent.z)
+  return low
+}
+
+function panelSlab(
+  parent: THREE.Object3D,
+  mat: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  axis: 'x' | 'y' | 'z' = 'y',
+  sign?: -1 | 1,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(tierPanelGeometry(sx, sy, sz, axis, undefined, sign), mat)
+  mesh.position.set(x, y, z)
+  parent.add(mesh)
+  return mesh
+}
+
 function buildWavyRoof(
   g: THREE.Group,
   mat: THREE.Material,
@@ -199,6 +231,21 @@ function buildWavyRoof(
   n: number,
   heightAt: (t: number) => number,
 ): void {
+  if (isLowDetail()) {
+    const quads = [0, 1].map(j => {
+      const a = y0 + j * (y1 - y0) / 2, b = y0 + (j + 1) * (y1 - y0) / 2
+      return [
+        new THREE.Vector3(cx - w / 2, a, heightAt(j / 2)),
+        new THREE.Vector3(cx + w / 2, a, heightAt(j / 2)),
+        new THREE.Vector3(cx + w / 2, b, heightAt((j + 1) / 2)),
+        new THREE.Vector3(cx - w / 2, b, heightAt((j + 1) / 2)),
+      ]
+    })
+    const mesh = new THREE.Mesh(tierPanelStripGeometry(quads), mat)
+    mesh.name = 'exit-canopy-segment'
+    g.add(mesh)
+    return
+  }
   const step = (y1 - y0) / n
   for (let i = 0; i < n; i++) {
     const ya = y0 + i * step
@@ -206,43 +253,41 @@ function buildWavyRoof(
     const zb = heightAt((i + 1) / n)
     const seg = slab(g, mat, cx, ya + step / 2, (za + zb) / 2, w, Math.hypot(step, zb - za) + 0.03, 0.1)
     seg.name = 'exit-canopy-segment'
-    seg.userData.coherentModelDetail = true
     // Tilt the segment so its long (y) axis follows the slope between crests.
     seg.rotation.x = Math.atan2(zb - za, step)
-    if (i === 0) {
-      const quads = [0, 1].map(j => {
-        const a = y0 + j * (y1 - y0) / 2, b = y0 + (j + 1) * (y1 - y0) / 2
-        return [new THREE.Vector3(cx - w / 2, a, heightAt(j / 2)), new THREE.Vector3(cx + w / 2, a, heightAt(j / 2)), new THREE.Vector3(cx + w / 2, b, heightAt((j + 1) / 2)), new THREE.Vector3(cx - w / 2, b, heightAt((j + 1) / 2))]
-      })
-      panelStripModelDetail(seg, quads)
-    } else omitModelDetail(seg)
   }
+}
+
+interface FloorPadRect {
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+  height: number
 }
 
 /** Merge only touching, coplanar rectangular pad tops. Different widths and
  * heights keep their own surfaces, so a stair/escalator wellway stays open.
  */
-function coalesceExitFloorDetail(pads: readonly THREE.Mesh[]): void {
-  const rectangles = pads.map(mesh => {
-    mesh.updateMatrix(); mesh.geometry.computeBoundingBox()
-    return { mesh, box: mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrix) }
-  })
+function coalesceFloorPadRects(rects: FloorPadRect[]): FloorPadRect[] {
+  const result = rects.map(r => ({ ...r }))
   const close = (a: number, b: number) => Math.abs(a - b) < 1e-6
-  for (let i = 0; i < rectangles.length; i++) for (let j = i + 1; j < rectangles.length; j++) {
-    const a = rectangles[i], b = rectangles[j]
-    if (a.mesh.material !== b.mesh.material || !close(a.box.max.z, b.box.max.z)) continue
-    const alongY = close(a.box.min.x, b.box.min.x) && close(a.box.max.x, b.box.max.x) && Math.min(a.box.max.y, b.box.max.y) >= Math.max(a.box.min.y, b.box.min.y) - 1e-6
-    const alongX = close(a.box.min.y, b.box.min.y) && close(a.box.max.y, b.box.max.y) && Math.min(a.box.max.x, b.box.max.x) >= Math.max(a.box.min.x, b.box.min.x) - 1e-6
-    if (!alongX && !alongY) continue
-    a.box.union(b.box)
-    const width = a.box.max.x - a.box.min.x, depth = a.box.max.y - a.box.min.y
-    const geometry = new THREE.PlaneGeometry(width, depth)
-    const uv = geometry.attributes.uv
-    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * width, uv.getY(k) * depth)
-    geometry.translate((a.box.min.x + a.box.max.x) / 2 - a.mesh.position.x, (a.box.min.y + a.box.max.y) / 2 - a.mesh.position.y, a.box.max.z - a.mesh.position.z)
-    setModelDetail(a.mesh, geometry); omitModelDetail(b.mesh, true)
-    rectangles.splice(j, 1); j = i // rescan the expanded rectangle
+  for (let i = 0; i < result.length; i++) {
+    for (let j = i + 1; j < result.length; j++) {
+      const a = result[i], b = result[j]
+      if (!close(a.height, b.height)) continue
+      const alongY = close(a.minX, b.minX) && close(a.maxX, b.maxX) && Math.min(a.maxY, b.maxY) >= Math.max(a.minY, b.minY) - 1e-6
+      const alongX = close(a.minY, b.minY) && close(a.maxY, b.maxY) && Math.min(a.maxX, b.maxX) >= Math.max(a.minX, b.minX) - 1e-6
+      if (!alongX && !alongY) continue
+      a.minX = Math.min(a.minX, b.minX)
+      a.maxX = Math.max(a.maxX, b.maxX)
+      a.minY = Math.min(a.minY, b.minY)
+      a.maxY = Math.max(a.maxY, b.maxY)
+      result.splice(j, 1)
+      j = i // rescan the expanded rectangle
+    }
   }
+  return result
 }
 
 /**
@@ -279,13 +324,17 @@ export function buildExitLiftBay(
   const clad = (face: THREE.Group, name: string, x: number, y: number, z: number, w: number, d: number, h: number): void => {
     finishSlab(face, stone, x, y, z, w, d, h).name = name
   }
+  const low = isLowDetail()
+  const high = isHighDetail()
+  const courseStep = high ? 0.76 : low ? cap : 1.52
+  const courseGap = high ? 0.008 : 0
   for (let turn = 0; turn < 4; turn++) {
     const face = new THREE.Group()
     face.rotation.z = turn * Math.PI / 2
     bay.add(face)
     const door = doors.includes(turn)
-    for (let bottom = 0; bottom < cap; bottom += 0.76) {
-      const course = Math.min(0.752, cap - bottom)
+    for (let bottom = 0; bottom < cap; bottom += courseStep) {
+      const course = Math.min(courseStep - courseGap, cap - bottom)
       if (course < 0.018) continue
       if (door) {
         for (const sx of [-1, 1]) clad(face, 'exit-elevator-jamb', sx * 0.858 * k, k - 0.012,
@@ -304,14 +353,17 @@ export function buildExitLiftBay(
     slab(face, mats.glass, 0, k + 0.29, canopyZ, 1.7 * k, 0.63, 0.042).name = 'exit-elevator-door-canopy'
     slab(face, mats.steel, 0, k + 0.602, canopyZ, 1.74 * k, 0.035, 0.052)
     for (const x of [-0.85 * k, 0.85 * k]) slab(face, mats.steel, x, k + 0.29, canopyZ, 0.033, 0.63, 0.052)
-    for (const x of [-0.67 * k, 0.67 * k]) {
-      const stay = slab(face, mats.steel, x, k + 0.16, canopyZ - 0.09, 0.045, 0.35, 0.045)
-      stay.rotation.x = Math.atan2(0.13, 0.35)
-      omitModelDetail(stay)
+    if (!low) {
+      for (const x of [-0.67 * k, 0.67 * k]) {
+        const stay = slab(face, mats.steel, x, k + 0.16, canopyZ - 0.09, 0.045, 0.35, 0.045)
+        stay.rotation.x = Math.atan2(0.13, 0.35)
+      }
     }
     const ventZ = cap - 0.145
     slab(face, mats.darkSteel, 0, k + 0.031, ventZ, 0.86, 0.035, 0.10).name = 'exit-elevator-vent'
-    for (const dz of [-0.027, 0, 0.027]) omitModelDetail(slab(face, mats.steel, 0, k + 0.052, ventZ + dz, 0.80, 0.016, 0.012))
+    if (high) {
+      for (const dz of [-0.027, 0, 0.027]) slab(face, mats.steel, 0, k + 0.052, ventZ + dz, 0.80, 0.016, 0.012)
+    }
 
     const signWidth = 1.66 * k
     const signHeight = 0.28
@@ -393,13 +445,17 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   // shows through at the mouth. A scaled house's back wall is rarely on a cell
   // boundary, so snap the plate's mouth edge outward to the block it removed.
   const mouthEdge = Math.floor(length.backY + 0.5) - 0.5
+  const low = isLowDetail()
+  const high = isHighDetail()
   const concrete = ctx.finish('floor.concrete')
-  const pads: THREE.Mesh[] = []
+  const padRects: FloorPadRect[] = []
   const pad = (x: number, y: number, w: number, len: number, height = EXIT_BASE_HEIGHT): void => {
+    if (low) {
+      padRects.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - len / 2, maxY: y + len / 2, height })
+      return
+    }
     const mesh = finishSlab(g, concrete, x, y, height / 2, w, len, height)
     mesh.name = 'exit-concrete-base'
-    pads.push(mesh)
-    surfaceModelDetail(mesh, 'z', 1)
   }
   // Two 125 mm risers fit inside the street-edge cell, like a stair block.
   const stepDepth = 0.3
@@ -436,7 +492,21 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     }
   }
 
-  if (!covered) coalesceExitFloorDetail(pads)
+  if (low) {
+    const finalPads = covered ? padRects : coalesceFloorPadRects(padRects)
+    for (const r of finalPads) {
+      const width = r.maxX - r.minX
+      const depth = r.maxY - r.minY
+      const geometry = new THREE.PlaneGeometry(width, depth)
+      const uv = geometry.attributes.uv
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * width, uv.getY(k) * depth)
+      geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 3).fill(1), 3))
+      const mesh = new THREE.Mesh(geometry, concrete)
+      mesh.position.set((r.minX + r.maxX) / 2, (r.minY + r.maxY) / 2, r.height)
+      mesh.name = 'exit-concrete-base'
+      g.add(mesh)
+    }
+  }
   const house = new THREE.Group()
   house.position.z = EXIT_BASE_HEIGHT
   if (length.scale !== 1) {
@@ -451,27 +521,33 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   // piece the player places by hand.
   const lowPosts = new Set<string>()
   const post = (x: number, y: number, keep: boolean): void => {
-    omitModelDetail(slab(house, mats.darkSteel, x, y, 0.02, 0.16, 0.16, 0.04))
-    const upright = slab(house, mats.steel, x, y, 0.5, 0.08, 0.08, 1.0)
-    const key = `${x.toFixed(5)},${y.toFixed(5)}`
-    if (!keep || lowPosts.has(key)) omitModelDetail(upright)
-    else { lowPosts.add(key); tubeModelDetail(upright) }
+    if (high) slab(house, mats.darkSteel, x, y, 0.02, 0.16, 0.16, 0.04)
+    if (low) {
+      const key = `${x.toFixed(5)},${y.toFixed(5)}`
+      if (!keep || lowPosts.has(key)) return
+      lowPosts.add(key)
+      const upright = new THREE.Mesh(lowTubeGeometry(0.08, 0.08, 1.0), mats.steel)
+      upright.position.set(x, y, 0.5)
+      house.add(upright)
+      return
+    }
+    slab(house, mats.steel, x, y, 0.5, 0.08, 0.08, 1.0)
   }
   const railZ = (cx: number, y0: number, y1: number): void => {
     const len = y1 - y0
     const cy = (y0 + y1) / 2
-    panelModelDetail(slab(house, mats.steel, cx, cy, 0.955, 0.07, len, 0.09), 'z')
-    omitModelDetail(slab(house, mats.steel, cx, cy, 0.06, 0.07, len, 0.08))
-    panelModelDetail(slab(house, mats.glass, cx, cy, 0.52, 0.03, len, 0.76), 'x')
+    panelSlab(house, mats.steel, cx, cy, 0.955, 0.07, len, 0.09, 'z')
+    if (!low) slab(house, mats.steel, cx, cy, 0.06, 0.07, len, 0.08)
+    panelSlab(house, mats.glass, cx, cy, 0.52, 0.03, len, 0.76, 'x', 1)
     const n = Math.max(1, Math.round(len / 1.4))
     for (let i = 0; i <= n; i++) post(cx, y0 + (len * i) / n, i === 0 || i === n)
   }
   const railX = (cy: number, x0: number, x1: number): void => {
     const len = x1 - x0
     const cx = (x0 + x1) / 2
-    panelModelDetail(slab(house, mats.steel, cx, cy, 0.955, len, 0.07, 0.09), 'z')
-    omitModelDetail(slab(house, mats.steel, cx, cy, 0.06, len, 0.07, 0.08))
-    panelModelDetail(slab(house, mats.glass, cx, cy, 0.52, len, 0.03, 0.76))
+    panelSlab(house, mats.steel, cx, cy, 0.955, len, 0.07, 0.09, 'z')
+    if (!low) slab(house, mats.steel, cx, cy, 0.06, len, 0.07, 0.08)
+    panelSlab(house, mats.glass, cx, cy, 0.52, len, 0.03, 0.76, 'y', 1)
     const n = Math.max(1, Math.round(len / 1.4))
     for (let i = 0; i <= n; i++) post(x0 + (len * i) / n, cy, i === 0 || i === n)
   }
@@ -514,14 +590,23 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     const frameSection = .22
     const frameYs = [BACKY + 0.3, (BACKY + EXIT_GLASS_Y1) / 2, EXIT_GLASS_Y1 - 0.15]
     for (const fy of frameYs) {
+      if (low && fy === frameYs[1]) continue
       for (const sx of [-1, 1]) {
-        const upright = slab(house, mats.exitRed, xc + sx * frameX, fy, frameTop / 2, .16, frameSection, frameTop)
-        if (fy === frameYs[1]) omitModelDetail(upright)
-        else tubeModelDetail(upright)
+        if (low) {
+          const upright = new THREE.Mesh(lowTubeGeometry(.16, frameSection, frameTop), mats.exitRed)
+          upright.position.set(xc + sx * frameX, fy, frameTop / 2)
+          house.add(upright)
+        } else {
+          slab(house, mats.exitRed, xc + sx * frameX, fy, frameTop / 2, .16, frameSection, frameTop)
+        }
       }
-      const beam = slab(house, mats.exitRed, xc, fy, frameTop - frameSection / 2, frameX * 2 + .16, frameSection, frameSection)
-      if (fy === frameYs[1]) omitModelDetail(beam)
-      else tubeModelDetail(beam)
+      if (low) {
+        const beam = new THREE.Mesh(lowTubeGeometry(frameX * 2 + .16, frameSection, frameSection), mats.exitRed)
+        beam.position.set(xc, fy, frameTop - frameSection / 2)
+        house.add(beam)
+      } else {
+        slab(house, mats.exitRed, xc, fy, frameTop - frameSection / 2, frameX * 2 + .16, frameSection, frameSection)
+      }
     }
     // Blue waved canopy, rising toward the street doorway (+y). `heightAt` is
     // the profile the roof, the glazing and the sign share, so the glass meets
@@ -529,8 +614,7 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     // The canopy overhangs the frame, but never past the plan the exit claims
     // (a 单向 is only three blocks, so its roof is trimmed to the floor edge).
     const roofW = Math.min(frameX * 2 + 0.6, W)
-    const roofSpans = 22
-    const lowRoofSpans = 2
+    const roofSpans = tierSegments(22, 7, 2)
     buildWavyRoof(house, mats.blue, xc, ry0, ry1, roofW, roofSpans, heightAt)
 
     const sillTop = .30
@@ -545,9 +629,8 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     const sideGlass = (sign: number, start: number, end: number): void => {
       if (end <= start) return
       const mid = (start + end) / 2
-      const sill = slab(house, mats.exitRed, xc + sign * frameX, mid, sillTop / 2, sillDepth, end - start, sillTop)
+      const sill = panelSlab(house, mats.exitRed, xc + sign * frameX, mid, sillTop / 2, sillDepth, end - start, sillTop, 'x')
       sill.name = 'exit-side-sill'
-      panelModelDetail(sill, 'x')
 
       // Shared vertices at each roof knot leave the sheet vertical and the sill edge level.
       const sheet = (spans: number): THREE.BufferGeometry => {
@@ -573,9 +656,7 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
       const panel = new THREE.Mesh(sheet(roofSpans), mats.glass)
       panel.position.set(xc + sign * side, mid, 0)
       panel.name = 'exit-side-glass'
-      panel.userData.coherentModelDetail = true
       house.add(panel)
-      setModelDetail(panel, sheet(lowRoofSpans))
     }
     for (const sx of [-1, 1]) {
       if (bayBuild && bayHeight && bayBuild.side === sx) {
@@ -589,22 +670,17 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
       const sillLo = lo === xc - side ? Math.min(hi, lo + sillInset) : lo
       const sillHi = hi === xc + side ? Math.max(sillLo, hi - sillInset) : hi
       if (sillHi > sillLo) {
-        const sill = slab(house, mats.exitRed, (sillLo + sillHi) / 2, BACKY, sillTop / 2, sillHi - sillLo, sillDepth, sillTop)
+        const sill = panelSlab(house, mats.exitRed, (sillLo + sillHi) / 2, BACKY, sillTop / 2, sillHi - sillLo, sillDepth, sillTop, 'y')
         sill.name = 'exit-rear-sill'
-        panelModelDetail(sill)
       }
-      const sheet = (spans: number): THREE.PlaneGeometry => {
-        const top = profiledHeight(BACKY, spans)
-        return new THREE.PlaneGeometry(hi - lo, top - sillTop)
-          .rotateX(Math.PI / 2)
-          .translate(0, 0, (top + sillTop) / 2)
-      }
-      const panel = new THREE.Mesh(sheet(roofSpans), mats.glass)
+      const top = profiledHeight(BACKY, roofSpans)
+      const panelGeo = new THREE.PlaneGeometry(hi - lo, top - sillTop)
+        .rotateX(Math.PI / 2)
+        .translate(0, 0, (top + sillTop) / 2)
+      const panel = new THREE.Mesh(panelGeo, mats.glass)
       panel.position.set((lo + hi) / 2, BACKY, 0)
       panel.name = 'exit-rear-glass'
-      panel.userData.coherentModelDetail = true
       house.add(panel)
-      setModelDetail(panel, sheet(lowRoofSpans))
     }
     if (bayBuild && bayHeight && bayBuild.side === 0) {
       backGlass(xc - side, bayBuild.x - bayBuild.size / 2)
@@ -612,9 +688,11 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
     } else backGlass(xc - side, xc + side)
 
     // Under-canopy light strips down the middle, tucked under the wave.
-    for (let i = 0; i < 3; i++) {
-      const ly = 1.2 - i * 2.0
-      omitModelDetail(slab(house, mats.glow, xc, ly, topAt(ly) - 0.1, 0.16, 0.9, 0.04))
+    if (high) {
+      for (let i = 0; i < 3; i++) {
+        const ly = 1.2 - i * 2.0
+        slab(house, mats.glow, xc, ly, topAt(ly) - 0.1, 0.16, 0.9, 0.04)
+      }
     }
 
   } else {
@@ -649,7 +727,7 @@ function buildExit(ctx: ModuleContext, mod: ExitModule): THREE.Group {
   const signZ = covered ? topAt(hl + 0.06) - signBoard / 2 - 0.02 : 0.52
   // Hangzhou's backing matches the printed plate's charcoal in the same lighting.
   const beam = fascia?.beamColour ? ownedMaterial(ctx, new THREE.MeshBasicMaterial({ color: fascia.beamColour })) : mats.darkSteel
-  panelModelDetail(slab(house, beam, xc, signY, signZ, fascia ? fascia.width + .04 : W - .06, 0.12, signBoard))
+  panelSlab(house, beam, xc, signY, signZ, fascia ? fascia.width + .04 : W - .06, 0.12, signBoard, 'y')
   const plateWidth = fascia?.width ?? W - .3
   const plateHeight = fascia ? .58 : .5
   const map = bindExitHeaderMap(house, ctx, mod, plateWidth, plateHeight)
@@ -675,15 +753,29 @@ export class ExitModel extends PieceBuilder {
       // from its own exit name. The synthetic guidepost links back to this exit
       // id so `guideLabels` resolves the same station + exit copy.
       const root = new GuidepostModel(this.ctx).build({ ...mod, type: 'guidepost', cfg: { exitId: mod.id } })
-      for (const child of root.children) {
-        if (!(child instanceof THREE.Mesh)) continue
-        if (child.name === 'guide-triangular-base' || child.name === 'chengdu-guide-triangular-base') omitModelDetail(child)
-        else if (root.userData.guideCityStyle === 'chengdu' || root.userData.guideCityStyle === 'chongqing' || root.userData.guideCityStyle === 'wuhan' || root.userData.guideCityStyle === 'nanjing' || isReferenceCityStyle(root.userData.guideCityStyle)) continue // Keep each city's authored Low silhouette.
-        else if (child.geometry.type === 'ExtrudeGeometry') {
-          // Adjacent column sections cover the two triangular end caps.
-          const simple = child.geometry.clone()
-          simple.setIndex(Array.from({ length: simple.attributes.position.count - 6 }, (_, i) => i + 6))
-          simple.clearGroups(); setModelDetail(child, simple)
+      if (this.isLow) {
+        const remove: THREE.Mesh[] = []
+        for (const child of root.children) {
+          if (!(child instanceof THREE.Mesh)) continue
+          if (child.name === 'guide-triangular-base' || child.name === 'chengdu-guide-triangular-base') {
+            remove.push(child)
+          } else if (root.userData.guideCityStyle === 'chengdu' || root.userData.guideCityStyle === 'chongqing' || root.userData.guideCityStyle === 'wuhan' || root.userData.guideCityStyle === 'nanjing' || isReferenceCityStyle(root.userData.guideCityStyle)) {
+            continue // Keep each city's authored Low silhouette.
+          } else if (child.geometry.type === 'ExtrudeGeometry') {
+            // Adjacent column sections cover the two triangular end caps.
+            const geo = child.geometry
+            const normal = geo.attributes.normal
+            const indices: number[] = []
+            for (let i = 0; i < geo.attributes.position.count; i += 3) {
+              if (Math.abs(normal.getZ(i)) < .9) indices.push(i, i + 1, i + 2)
+            }
+            geo.setIndex(indices)
+            geo.clearGroups()
+          }
+        }
+        for (const child of remove) {
+          root.remove(child)
+          child.geometry.dispose()
         }
       }
       return root

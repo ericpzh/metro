@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { outdoorSurfaceHidden } from '../sim/placement.ts'
 import { isFlatOutdoorSurface, lawnVariant, sidewalkVariant } from '../sim/outdoorSurfaces.ts'
-import { OUTDOOR_TILE_DETAIL_PX } from '../sim/constants.ts'
 import type { LawnVariant, Module, SidewalkVariant, StationData } from '../sim/types.ts'
+import type { ModelDetail } from './detailPolicy.ts'
 import { StaticInstances } from './staticInstances.ts'
 import { outdoorSurfaceCoarseGeometry, outdoorSurfaceGeometry } from './models/pieces/OutdoorSurfaceModel.ts'
 import { outdoorGrassGeometry } from './models/pieces/OutdoorGrassGeometry.ts'
@@ -128,10 +128,11 @@ export class SurfaceBatches {
     bucketSize: number,
     key: string,
     slice: SurfaceSlice,
+    detail: ModelDetail = 'high',
   ): void {
-    const sliceKey = `${slice.activeZ}|${slice.ghost}|${slice.straight}`
+    const sliceKey = `${slice.activeZ}|${slice.ghost}|${slice.straight}|${detail}`
     if (this.key === key && this.material === material && this.sliceKey === sliceKey) return
-    const materialChanged = this.material !== material
+    const materialChanged = this.material !== material || !this.sliceKey.endsWith(`|${detail}`)
     const previous = this.entries
     this.key = key
     this.material = material
@@ -153,29 +154,35 @@ export class SurfaceBatches {
         continue
       }
       const { type, variant, flat } = sources[0]
-      const slab = outdoorSurfaceGeometry(type, variant, flat)
-      const coarse = outdoorSurfaceCoarseGeometry(type, variant, flat)
       const lawn = type === 'lawn'
+      let drawn: THREE.BufferGeometry
+      let pickSlab: THREE.BufferGeometry | null = null
+      if (detail === 'low') {
+        drawn = outdoorSurfaceCoarseGeometry(type, variant, flat)
+      } else {
+        const slab = outdoorSurfaceGeometry(type, variant, flat)
+        if (lawn) {
+          drawn = outdoorGrassGeometry(slab, variant, detail)
+          pickSlab = slab
+        } else {
+          drawn = slab
+        }
+      }
       const mesh = new StaticInstances(
-        lawn ? outdoorGrassGeometry(slab, variant) : slab,
+        drawn,
         bucketMaterial,
         sources.map(source => source.matrix),
-        lawn ? slab : coarse,
-        1,
-        lawn ? 28 : OUTDOOR_TILE_DETAIL_PX,
-        lawn ? coarse : undefined,
-        OUTDOOR_TILE_DETAIL_PX,
       )
-      if (lawn) {
+      if (pickSlab) {
         const bladeGeometry = mesh.geometry
         const raycast = mesh.raycast.bind(mesh)
         mesh.raycast = (raycaster, hits) => {
-          const drawn = mesh.geometry
-          if (drawn === bladeGeometry) mesh.geometry = slab
+          const current = mesh.geometry
+          if (current === bladeGeometry) mesh.geometry = pickSlab
           try {
             raycast(raycaster, hits)
           } finally {
-            mesh.geometry = drawn
+            mesh.geometry = current
           }
         }
       }
@@ -232,9 +239,9 @@ export class SurfaceBatches {
     this.maskedEntries = nextMasked
   }
 
-  /** Slide LOD geometry against the final draw camera. */
-  updateDetail(camera: THREE.Camera, viewportHeight: number): void {
-    for (const entry of this.entries.values()) entry.mesh.updateDetail(camera, viewportHeight)
+  /** Sort transparent instances against the final draw camera. */
+  updateDetail(camera: THREE.Camera): void {
+    for (const entry of this.entries.values()) entry.mesh.updateDetail(camera)
   }
 
   private release(mesh: StaticInstances): void {

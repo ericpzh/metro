@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { slab, type ModelMaterials } from '../PieceBuilder.ts'
-import { panelModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { isLowDetail, tierBeamGeometry, tierPanelGeometry } from '../tierGeometry.ts'
 import { shelfSpec, type ShelfVariant } from '../../../sim/shelves.ts'
 import { ConvenienceStock } from './ConvenienceStock.ts'
 import { retailPrint } from './RetailArt.ts'
@@ -24,11 +24,22 @@ export function buildShopShelf(g: THREE.Group, mats: ModelMaterials, variant: Sh
     buildClothingFixture(g, mats, variant)
     return true
   }
+  const low = isLowDetail()
   const { height: h, depth: d } = shelfSpec(variant)
-  const board = (name: string, x: number, y: number, z: number, w: number, depth: number, height: number, mat: THREE.Material = mats.woodLight) => {
-    const mesh = slab(g, mat, x, y, z, w, depth, height); mesh.name = name
-    if (height < .06) panelModelDetail(mesh, 'z')
-    if (name === 'fixture-upright') tubeModelDetail(mesh)
+  const board = (name: string, x: number, y: number, z: number, w: number, depth: number, height: number, mat: THREE.Material = mats.woodLight, panelAxis?: 'x' | 'y' | 'z') => {
+    let mesh: THREE.Mesh
+    if (name === 'fixture-upright') {
+      mesh = new THREE.Mesh(tierBeamGeometry(w, depth, height, 'z'), mat)
+      mesh.position.set(x, y, z)
+      g.add(mesh)
+    } else if (panelAxis || height < .06) {
+      mesh = new THREE.Mesh(tierPanelGeometry(w, depth, height, panelAxis ?? 'z'), mat)
+      mesh.position.set(x, y, z)
+      g.add(mesh)
+    } else {
+      mesh = slab(g, mat, x, y, z, w, depth, height)
+    }
+    mesh.name = name
     return mesh
   }
   if (variant === 'cafe-backbar') {
@@ -38,16 +49,13 @@ export function buildShopShelf(g: THREE.Group, mats: ModelMaterials, variant: Sh
     board('backbar-cabinet', 0, .015, .475, .94, .53, .79, mats.white)
     board('backbar-worktop', 0, 0, .9, .96, d, .06, mats.woodLight)
     for (const x of [-.225, .225]) {
-      const door = board('backbar-lower-door', x, -.2625, .475, .435, .025, .71, mats.white)
-      panelModelDetail(door)
+      board('backbar-lower-door', x, -.2625, .475, .435, .025, .71, mats.white, 'y')
       stock.detail(x, -.2825, .75, .14, .015, .012, 0x626d72)
     }
     for (const x of [-.455, .455]) {
-      const side = board('backbar-side', x, .15, 1.52, .035, .3, 1.18, mats.darkSteel)
-      panelModelDetail(side, 'x')
+      board('backbar-side', x, .15, 1.52, .035, .3, 1.18, mats.darkSteel, 'x')
     }
-    const back = board('backbar-back', 0, .2875, 1.52, .875, .025, 1.18, mats.darkSteel)
-    panelModelDetail(back)
+    board('backbar-back', 0, .2875, 1.52, .875, .025, 1.18, mats.darkSteel, 'y')
     board('backbar-cap', 0, .15, h - .02, .945, .3, .04, mats.darkSteel)
     stock.taskLight(g, mats, 0, .035, 1.302, .82)
     stock.taskLight(g, mats, 0, .035, h - .046, .82)
@@ -57,8 +65,7 @@ export function buildShopShelf(g: THREE.Group, mats: ModelMaterials, variant: Sh
       board('backbar-stock-deck', 0, .14375, level, .875, .2625, .025, mats.woodLight)
       const bottom = level + .0125, top = levels[row + 1] === undefined ? h - .04 : levels[row + 1]! - .0125
       for (const x of [-.145, .145]) {
-        const divider = board('backbar-cubby-divider', x, .14375, (bottom + top) / 2, .02, .2625, top - bottom, mats.darkSteel)
-        panelModelDetail(divider, 'x')
+        board('backbar-cubby-divider', x, .14375, (bottom + top) / 2, .02, .2625, top - bottom, mats.darkSteel, 'x')
       }
       // Left cubby: porcelain saucer stacks and flared cups; centre: bean bags / tea tins; right: syrup bottles.
       stock.dishStack(-.29, .14, bottom, true)
@@ -94,17 +101,19 @@ export function buildShopShelf(g: THREE.Group, mats: ModelMaterials, variant: Sh
       board('food-deck', 0, -.015, z, .91, d - .04, .035, bakery ? mats.woodLight : mats.white)
       board('food-price-strip', 0, -d / 2 + .015, z + .025, .9, .025, .05, bakery ? mats.woodDark : mats.blue)
       board('food-shelf-guard', 0, -d / 2 + .033, z + .057, .848, .010, .046, mats.glass)
-      stock.prices(-d / 2 + .001, z + .025, .87, 5, row)
-      for (let i = 0; i < 5; i++) {
-        const x = -.35 + i * .175
-        for (let lane = 0; lane < 2; lane++) {
-          const y = -d / 2 + .125 + lane * .19
-          if (bakery) {
-            const loaf = (row + i) % 3 !== 0
-            stock.bakery(loaf ? 16 : 17, x, y, z + .0175, .144, loaf ? .163 : .112, loaf ? .14 : .092)
-          } else {
-            const tile = (i + row * 2) % 8
-            stock.snack(tile, x, y, z + .0175, .142, .09, .19 + tile % 3 * .027)
+      if (!low) {
+        stock.prices(-d / 2 + .001, z + .025, .87, 5, row)
+        for (let i = 0; i < 5; i++) {
+          const x = -.35 + i * .175
+          for (let lane = 0; lane < 2; lane++) {
+            const y = -d / 2 + .125 + lane * .19
+            if (bakery) {
+              const loaf = (row + i) % 3 !== 0
+              stock.bakery(loaf ? 16 : 17, x, y, z + .0175, .144, loaf ? .163 : .112, loaf ? .14 : .092)
+            } else {
+              const tile = (i + row * 2) % 8
+              stock.snack(tile, x, y, z + .0175, .142, .09, .19 + tile % 3 * .027)
+            }
           }
         }
       }

@@ -5,6 +5,9 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import validator from 'gltf-validator'
+
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
 import { HangerModel } from '../../game/src/render/models/pieces/HangerModel.ts'
 import { C } from '../../game/src/render/models/PieceBuilder.ts'
 import { HANGER_BAR_TOP, HANGER_POST_BAR_TOP, hangerCells, hangerRoofZ } from '../../game/src/sim/hangers.ts'
@@ -105,6 +108,7 @@ for (const spec of variants) {
   root.rotation.set(0, 0, 0)
 
   const bounds = new THREE.Box3().setFromObject(root)
+  assert.equal(bounds.isEmpty(), false, `${spec.key}: empty bounds`)
   // Basis anchors match the bench/bin recipes. The hanger is symmetric across
   // its bar (panels hang either way); `Front` is the shared basis marker.
   const anchors = {
@@ -126,9 +130,7 @@ for (const spec of variants) {
   const meshes = []
   let triangles = 0
   root.traverse(object => {
-    // Renderer-only LOD metadata (`lowDetailGeometry`) contains random UUIDs.
-    // This recipe exports the full-detail source meshes and keeps the detail
-    // decision in the manifest.
+    // Renderer-only metadata contains random UUIDs; strip it before export.
     object.userData = {}
     if (!object.isMesh) return
     const count = object.geometry.index?.count ?? object.geometry.getAttribute('position').count
@@ -149,7 +151,12 @@ for (const spec of variants) {
     }
   })
   assert.equal(Number.isInteger(triangles), true, `${spec.key} triangle count is not an integer`)
-  assert.deepEqual([...used.values()].sort(), ['black', 'darkSteel', 'steel'], `${spec.key}: unexpected material slots`)
+  assert.ok(triangles > 0 && meshes.length > 0, `${spec.key}: exported no geometry`)
+  if (IS_HIGH) {
+    assert.deepEqual([...used.values()].sort(), ['black', 'darkSteel', 'steel'], `${spec.key}: unexpected material slots`)
+  } else {
+    assert.ok([...used.values()].includes('steel'), `${spec.key}: expected steel material in ${[...used.values()]}`)
+  }
 
   // Record the parameters that fixed the roof suspension so the review can
   // assert the document's intended length instead of an empty-station fallback.

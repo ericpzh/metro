@@ -5,17 +5,17 @@ import type { Module, StationData } from '../../../sim/types.ts'
 import * as THREE from 'three'
 import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, ownedMaterial, canvasTexture, type ModuleContext } from '../PieceBuilder.ts'
-import { setModelDetail, omitModelDetail } from '../../modelDetail.ts'
+import { isLowDetail, tierPanelGeometry, tierRodGeometry, tierSegments } from '../tierGeometry.ts'
 import { EXIT_H, EXIT_BACK, EXIT_BACK_Y } from '../../../sim/exits.ts'
 
 export function nanjingRoofHeight(y:number):number {
   return EXIT_H-2.15*THREE.MathUtils.clamp((EXIT_BACK-y)/(EXIT_BACK-EXIT_BACK_Y),0,1)**2
 }
 
-function section(x:number,width:number,points:readonly (readonly [number,number])[]):THREE.BufferGeometry {
+function section(x:number,width:number,points:readonly (readonly [number,number])[],flatSheet=false):THREE.BufferGeometry {
   const s=new THREE.Shape();points.forEach(([y,z],i)=>i?s.lineTo(y,z):s.moveTo(y,z));s.closePath()
-  const geo=new THREE.ExtrudeGeometry(s,{depth:width,bevelEnabled:false,steps:1})
-  geo.applyMatrix4(new THREE.Matrix4().set(0,0,1,x-width/2, 1,0,0,0, 0,1,0,0, 0,0,0,1));return geo
+  const geo=flatSheet?new THREE.ShapeGeometry(s):new THREE.ExtrudeGeometry(s,{depth:width,bevelEnabled:false,steps:1})
+  geo.applyMatrix4(new THREE.Matrix4().set(0,0,1,flatSheet?x:x-width/2, 1,0,0,0, 0,1,0,0, 0,0,0,1));return geo
 }
 
 type Point=readonly [number,number]
@@ -51,12 +51,14 @@ export function buildNanjingCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
     const top=ys.map(y=>[y,nanjingRoofHeight(y)] as const)
     return section(x,w,[...top,...[...ys].reverse().map(y=>[y,nanjingRoofHeight(y)-.16] as const)])
   }
-  const roof=new THREE.Mesh(skin(cx,width-.808,64),silver);roof.name='nanjing-sloped-silver-roof';house.add(roof);setModelDetail(roof,skin(cx,width-.808,2))
+  const steps=tierSegments(64,28,2)
+  const low=isLowDetail()
+  const roof=new THREE.Mesh(skin(cx,width-.808,steps),silver);roof.name='nanjing-sloped-silver-roof';house.add(roof)
   for(const sign of [-1,1]){
     const x=cx+sign*(width/2-.20)
-    const edge=new THREE.Mesh(skin(x,.30,64),silver);edge.name='nanjing-folded-side-edge';house.add(edge);setModelDetail(edge,skin(x,.30,2))
+    const edge=new THREE.Mesh(skin(x,.30,steps),silver);edge.name='nanjing-folded-side-edge';house.add(edge)
     const jamb=new THREE.Mesh(section(x,.40,[[.55,0],[1.75,0],[2.30,EXIT_H-.04],[1.10,EXIT_H-.04]]),white)
-    jamb.name='nanjing-inclined-front-jamb';house.add(jamb);setModelDetail(jamb,jamb.geometry.clone())
+    jamb.name='nanjing-inclined-front-jamb';house.add(jamb)
     if(typeof document!=='undefined'){
       const paint=(g:CanvasRenderingContext2D,data:StationData)=>{
         const next=data.modules.find(m=>m.id===mod.id),exit=(next?.type==='exit'?next.cfg.name:mod.cfg.name)||'1'
@@ -66,30 +68,33 @@ export function buildNanjingCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
       const z0=.35,z1=2.65,back=(z:number)=>.55+.55*z/(EXIT_H-.04),front=(z:number)=>back(z)+1.2,xx=x+sign*.202
       const p=[xx,back(z0)+.12,z0,xx,front(z0)-.12,z0,xx,front(z1)-.12,z1,xx,back(z1)+.12,z1]
       const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(sign>0?[0,0,1,0,1,1,0,1]:[1,0,0,0,0,1,1,1],2));geo.setIndex(sign>0?[0,1,2,0,2,3]:[0,2,1,0,3,2]);geo.computeVertexNormals()
-      const face=new THREE.Mesh(geo,ink);face.name='nanjing-portal-live-label';house.add(face);setModelDetail(face,geo.clone());bindArtworkTexture(house,map,paint)
+      const face=new THREE.Mesh(geo,ink);face.name='nanjing-portal-live-label';house.add(face);bindArtworkTexture(house,map,paint)
     }
 
     // Glass and stone stop behind the inclined column's rear face.
     const back=(z:number)=>0.55+.55*z/(EXIT_H-.04)
     const plinth=new THREE.Mesh(section(x,.27,[[EXIT_BACK_Y,0],[back(0),0],[back(.35),.35],[EXIT_BACK_Y,.35]]),stone)
-    plinth.name='nanjing-stone-plinth';house.add(plinth);setModelDetail(plinth,plinth.geometry.clone())
-    const glazing=(steps:number)=>section(x,.025,behindJamb([...profile(steps).map(y=>[y,nanjingRoofHeight(y)-.16] as const),[EXIT_BACK,.35],[EXIT_BACK_Y,.35]]))
-    const glass=new THREE.Mesh(glazing(64),ctx.mats.glass);glass.name='nanjing-side-glass';house.add(glass);setModelDetail(glass,glazing(2))
+    plinth.name='nanjing-stone-plinth';house.add(plinth)
+    const glazing=(n:number)=>section(x,.025,behindJamb([...profile(n).map(y=>[y,nanjingRoofHeight(y)-.16] as const),[EXIT_BACK,.35],[EXIT_BACK_Y,.35]]),low)
+    const glass=new THREE.Mesh(glazing(steps),ctx.mats.glass);glass.name='nanjing-side-glass';house.add(glass)
     for(let i=0;i<5;i++){
-      const a=EXIT_BACK_Y+(1.40-EXIT_BACK_Y)*i/5,h=nanjingRoofHeight(a)-.16-.35
-      const post=slab(house,dark,x,a,.35+h/2,.06,.06,h);post.name='nanjing-glass-mullion'
-      if(i===2){omitModelDetail(post);continue}
-      const low=new THREE.BoxGeometry(.06,.06,lowHeight(a)-.16-.35).translate(0,0,(lowHeight(a)-.16-.35-h)/2)
-      // Roof and plinth cover these ends; retain the four visible sides at Low.
-      low.setIndex(Array.from(low.index!.array.slice(0,24)));low.clearGroups();setModelDetail(post,low)
+      if(i===2&&low) continue
+      const a=EXIT_BACK_Y+(1.40-EXIT_BACK_Y)*i/5
+      const h=(low?lowHeight(a):nanjingRoofHeight(a))-.16-.35
+      // Roof and plinth cover these ends; retain a full-circumference prism at Low.
+      const post=new THREE.Mesh(tierRodGeometry(.06,.06,h,'z'),dark)
+      post.position.set(x,a,.35+h/2);post.name='nanjing-glass-mullion';house.add(post)
     }
   }
   buildNanjingRoofSign(house,ctx,cx-width/2+.2,1.15,nanjingRoofHeight(1.15))
   const rearHeight=nanjingRoofHeight(EXIT_BACK_Y)-.16-.35
-  const rear=slab(house,ctx.mats.glass,cx,EXIT_BACK_Y,.35+rearHeight/2,width-.30,.025,rearHeight)
-  rear.name='nanjing-rear-glass';setModelDetail(rear,rear.geometry.clone())
-  const base=slab(house,stone,cx,EXIT_BACK_Y,.175,width-.30,.27,.35);base.name='nanjing-rear-plinth';setModelDetail(base,base.geometry.clone())
-  for(const y of [1.5,-.5,-2.3]){
-    const lamp=slab(house,ctx.mats.glow,cx,y,nanjingRoofHeight(y)-.17,.40,.10,.015);omitModelDetail(lamp)
+  const rear=new THREE.Mesh(tierPanelGeometry(width-.30,.025,rearHeight,'y',undefined,1),ctx.mats.glass)
+  rear.position.set(cx,EXIT_BACK_Y,.35+rearHeight/2);rear.name='nanjing-rear-glass';house.add(rear)
+  const base=new THREE.Mesh(tierPanelGeometry(width-.30,.27,.35,'y'),stone)
+  base.position.set(cx,EXIT_BACK_Y,.175);base.name='nanjing-rear-plinth';house.add(base)
+  if(!low) {
+    for(const y of [1.5,-.5,-2.3]){
+      slab(house,ctx.mats.glow,cx,y,nanjingRoofHeight(y)-.17,.40,.10,.015)
+    }
   }
 }

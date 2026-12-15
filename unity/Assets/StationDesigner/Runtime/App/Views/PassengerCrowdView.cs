@@ -565,9 +565,7 @@ namespace Metro.App.Views {
             public readonly int Profile;
 
             public LodCameraParams(Camera camera) {
-                int baseProfile = (StationGraphicsSettings.MinimumModelLod << 12) ^
-                    (StationGraphicsSettings.OtherLevelModelLod << 8) ^
-                    Mathf.RoundToInt(StationGraphicsSettings.ModelLodBias * 100f);
+                int baseProfile = (int)ModelDetailTiers.Active;
                 if (camera == null) {
                     Profile = baseProfile;
                     HasCamera = false;
@@ -1107,87 +1105,28 @@ namespace Metro.App.Views {
 
         void SelectActorMesh(PassengerCrowdActor actor, PassengerDetail detail, in LodCameraParams lod, int followId) {
             if (!actor.HasLodMeshes) return;
-            bool otherLevel = actor.Target != null && actor.Target.OtherLevelLod;
-            bool followed = actor.SimId == followId;
-            bool needsDistance = !followed && detail != PassengerDetail.Low && lod.HasCamera && !lod.Orthographic;
-            var actorPos = needsDistance
-                ? (float.IsNaN(actor.LastPosition.x) ? actor.Position : actor.LastPosition)
-                : default;
-            float viewScale = lod.ViewScale;
-            bool policyChanged = !actor.HasLodCache ||
-                actor.LastOtherLevelLod != otherLevel ||
-                actor.LastLodDetail != detail ||
-                actor.LastLodFollowed != followed ||
-                actor.LastLodProfile != lod.Profile ||
-                Mathf.Abs(actor.LastLodViewScale - viewScale) >= 1e-5f;
-            if (!policyChanged) {
-                if (!needsDistance) return;
-                float camMoveSq = (lod.Position - actor.LastLodCamPos).sqrMagnitude;
-                float actorMoveSq = (actorPos - actor.LastLodActorPos).sqrMagnitude;
-                if (Application.isPlaying) {
-                    float distSq = (actorPos - lod.Position).sqrMagnitude;
-                    float camDeadzoneSq = distSq < 100f ? 0.04f : 0.25f;
-                    if (actorMoveSq < 0.04f && camMoveSq < camDeadzoneSq) return;
-                } else if (actorMoveSq < 1e-4f && camMoveSq < 1e-4f) {
-                    return;
-                }
-            }
+            var activeTier = ModelDetailTiers.Active;
+            int desired = activeTier == ModelDetailTier.Low || detail == PassengerDetail.Low ? 2
+                : activeTier == ModelDetailTier.Balanced ? 1
+                : 0;
+            if (actor.HasLodCache && actor.MeshTier == desired) return;
             var reduced = actor.CachedReducedMesh;
             var simplified = actor.CachedSimplifiedMesh;
-            int desired = 0;
-            if (!followed) {
-                if (detail == PassengerDetail.Low) desired = 2;
-                else if (lod.HasCamera) {
-                    float viewHeight = lod.Orthographic
-                        ? lod.OrthoHeight
-                        : Mathf.Max(lod.NearClip, Vector3.Distance(actorPos, lod.Position)) * lod.TwoTanHalfFov;
-                    int previous = actor.LastOtherLevelLod == otherLevel ? actor.MeshTier : -1;
-                    desired = StationGraphicsSettings.SelectTier(
-                        (float)actor.Look.Height / Mathf.Max(.01f, viewHeight), previous, 3, otherLevel);
-                } else if (otherLevel) {
-                    desired = StationGraphicsSettings.OtherLevelTier(3);
-                }
-            }
             var chosen = desired == 2 ? simplified ?? reduced : desired == 1 ? reduced : null;
             var mesh = chosen?.mesh ?? actor.FullMesh;
-            if (ReferenceEquals(actor.AppliedMesh, mesh)) {
-                actor.MeshTier = desired;
-                actor.LastOtherLevelLod = otherLevel;
-                actor.HasLodCache = true;
-                actor.LastLodCamPos = lod.Position;
-                actor.LastLodActorPos = actorPos;
-                actor.LastLodViewScale = viewScale;
-                actor.LastLodDetail = detail;
-                actor.LastLodFollowed = followed;
-                actor.LastLodProfile = lod.Profile;
-                return;
-            }
-            // During fast camera swings/zooms in PlayMode, spread distance-driven LOD swaps
-            // across frames so hundreds of actors never stall one frame swapping SkinnedMeshRenderers.
-            // Policy changes (profile/detail/storey/first-spawn) and followed actors swap immediately.
-            bool immediateSwap = followed || actor.AppliedMesh == null || policyChanged;
-            if (!immediateSwap && globalLodSwapsBudgetLeft <= 0) {
-                return;
-            }
-            if (!immediateSwap && globalLodSwapsBudgetLeft < int.MaxValue) globalLodSwapsBudgetLeft--;
-            LodSwapsThisFrame++;
-
             actor.MeshTier = desired;
-            actor.LastOtherLevelLod = otherLevel;
             actor.HasLodCache = true;
-            actor.LastLodCamPos = lod.Position;
-            actor.LastLodActorPos = actorPos;
-            actor.LastLodViewScale = viewScale;
             actor.LastLodDetail = detail;
-            actor.LastLodFollowed = followed;
-            actor.LastLodProfile = lod.Profile;
+            actor.LastLodProfile = (int)activeTier;
+            if (ReferenceEquals(actor.AppliedMesh, mesh)) return;
 
+            LodSwapsThisFrame++;
             ClearToneBlock(actor);
             actor.LastToneMode = (StationDrawMode)(-1);
             actor.OriginalMaterials = chosen?.materials ?? actor.FullMaterials;
             actor.Skin.sharedMesh = mesh;
             actor.AppliedMesh = mesh;
-            var desiredQuality = (!followed && desired >= 1) ? SkinQuality.Bone2 : SkinQuality.Auto;
+            var desiredQuality = desired >= 1 ? SkinQuality.Bone2 : SkinQuality.Auto;
             if (actor.Skin.quality != desiredQuality) actor.Skin.quality = desiredQuality;
             var currentMode = actor.Target != null ? actor.Target.LastMode : StationDrawMode.Base;
             bool syncToneWillWriteMaterials =
@@ -2303,9 +2242,7 @@ namespace Metro.App.Views {
                 Cutaway = vis != null && vis.State.Cutaway,
                 SectionClip = vis != null && vis.SectionClipping,
                 FollowId = vis != null ? vis.State.FollowPassenger : 0,
-                GraphicsProfile = (StationGraphicsSettings.MinimumModelLod << 12) ^
-                    (StationGraphicsSettings.OtherLevelModelLod << 8) ^
-                    Mathf.RoundToInt(StationGraphicsSettings.ModelLodBias * 100f),
+                GraphicsProfile = (int)ModelDetailTiers.Active,
                 CamPos = lodCam != null ? lodCam.transform.position : Vector3.zero,
                 CamForward = lodCam != null ? lodCam.transform.forward : Vector3.forward,
                 CamViewScale = lodCam != null ? (lodCam.orthographic ? lodCam.orthographicSize : lodCam.fieldOfView) : 0f,

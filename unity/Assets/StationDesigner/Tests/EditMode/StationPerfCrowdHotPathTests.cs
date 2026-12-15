@@ -368,8 +368,8 @@ namespace Metro.EditModeTests {
                     "re-entry immediately syncs exact Root.transform.position");
                 Assert.That(Quaternion.Angle(actor.Rotation, PassengerAppearance.Rotation(Math.PI * 0.5)), Is.LessThan(0.05f),
                     "re-entry immediately syncs exact Root.transform.rotation");
-                Assert.AreSame(simplifiedMesh, actor.Skin.sharedMesh,
-                    "re-entry at 82 m updates LOD mesh to LOD2 instead of keeping stale close-up LOD0");
+                Assert.AreSame(fullMesh, actor.Skin.sharedMesh,
+                    "re-entry at 82 m stays on the active High tier mesh with zero per-frame LOD swapping");
                 var expectedGait = PassengerAppearance.Gait(in look, reentryPose.WalkDistance, reentryPose.WalkPhase, reentryPose.WalkWeight);
                 Assert.AreEqual(1, crowd.SampledThisFrame, "re-entry must immediately run fresh SampleAnimation");
                 Assert.AreEqual((float)expectedGait.SampleTime, actor.ClipTime, 1e-4f,
@@ -718,20 +718,19 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(0, crowd.FrustumCulledThisFrame, "all 200 actors are visible again");
                 Assert.LessOrEqual(crowd.SampledThisFrame, 96, "mass re-entry must obey animation sample budget");
                 Assert.Greater(crowd.SampledThisFrame, 0, "budgeted re-entry still makes immediate progress");
-                Assert.LessOrEqual(crowd.LodSwapsThisFrame, 48, "mass re-entry must obey LOD mesh swap budget");
-                Assert.Greater(crowd.LodSwapsThisFrame, 0, "budgeted LOD swaps still make immediate progress");
+                Assert.AreEqual(0, crowd.LodSwapsThisFrame, "single-tier crowd performs zero per-frame distance LOD swaps");
 
-                // Subsequent frames converge all 200 actors to simplifiedMesh (LOD2) cleanly.
+                // Subsequent frames finish animation convergence while keeping the active High tier mesh.
                 for (int f = 0; f < 6; f++) {
                     crowd.Render(movedPoses, simTimeSeconds: 3.0);
                 }
-                int atLod2 = 0;
+                int atActiveTier = 0;
                 for (int i = 0; i < count; i++) {
                     Assert.IsTrue(crowd.TryGetActor(1000 + i, out var actor));
                     Assert.IsFalse(actor.Skin.forceRenderingOff);
-                    if (ReferenceEquals(actor.Skin.sharedMesh, simplifiedMesh)) atLod2++;
+                    if (ReferenceEquals(actor.Skin.sharedMesh, fullMesh)) atActiveTier++;
                 }
-                Assert.AreEqual(count, atLod2, "all 200 actors converge to LOD2 over a few frames");
+                Assert.AreEqual(count, atActiveTier, "all 200 actors remain on the active tier mesh");
             } finally {
                 var restore = new JObject { ["profile"] = origProfile, ["upscaling"] = origUpscaling };
                 settings.TryHandle(new StationCommand { Type = "graphics.set", Payload = restore }, restore, out _, out _);

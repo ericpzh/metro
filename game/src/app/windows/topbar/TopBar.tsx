@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useStore } from '../../store.ts'
 import { ExampleStationsButton } from './ExampleStationsButton.tsx'
 import { NewStationButton } from './NewStationButton.tsx'
-import { IoIosBookmarks } from 'react-icons/io'
 import { SettingsMenu } from './SettingsMenu.tsx'
 import { SimulationControls } from './SimulationControls.tsx'
 import { openSaveWithLoading } from '../../gameLoading.ts'
@@ -137,9 +136,6 @@ export function TopBar({ files, onReturnToStartScreen }: { files?: { save: () =>
       <NewStationButton />
       <ExampleStationsButton />
       <CityStyleSelect />
-      <button className="ghost iconBtn" onClick={() => window.dispatchEvent(new Event('metro:tutorial'))} title={t('tutorial_title')} aria-label={t('tutorial_title')}>
-        <IoIosBookmarks aria-hidden="true" />
-      </button>
       <FileButtons
         onSave={files?.save ?? (host ? () => host.save() : saveToFile)}
         onOpen={() => setConfirmOpenSave(true)}

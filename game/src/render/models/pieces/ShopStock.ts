@@ -1,11 +1,12 @@
 // Coloured repeated merchandise shares the scene-owned goods material.
 import * as THREE from 'three'
-import { omitModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierSegments } from '../tierGeometry.ts'
 
 export type StockPart = { x: number; y: number; z: number; w: number; d: number; h: number; color: number; turn?: number; tilt?: number }
-export function stockBatch(g: THREE.Group, material: THREE.Material, name: string, parts: StockPart[], geometry: THREE.BufferGeometry = new THREE.BoxGeometry(1, 1, 1)): void {
-  if (!parts.length) { geometry.dispose(); return }
-  const mesh = new THREE.InstancedMesh(geometry, material, parts.length)
+export function stockBatch(g: THREE.Group, material: THREE.Material, name: string, parts: StockPart[], geometry?: THREE.BufferGeometry): void {
+  if (isLowDetail() || !parts.length) { geometry?.dispose(); return }
+  const geo = geometry ?? new THREE.BoxGeometry(1, 1, 1)
+  const mesh = new THREE.InstancedMesh(geo, material, parts.length)
   mesh.name = name
   const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'ZXY')
   const p = new THREE.Vector3(), scale = new THREE.Vector3(), color = new THREE.Color()
@@ -18,19 +19,19 @@ export function stockBatch(g: THREE.Group, material: THREE.Material, name: strin
   mesh.instanceMatrix.needsUpdate = true
   mesh.instanceColor!.needsUpdate = true
   mesh.computeBoundingSphere()
-  omitModelDetail(mesh)
   g.add(mesh)
 }
 
 function lathe(profile: readonly (readonly [number, number])[], segments = 10): THREE.BufferGeometry {
-  return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), segments).rotateX(Math.PI / 2)
+  const segs = tierSegments(segments, Math.max(4, Math.round(segments * 0.5)), 4)
+  return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), segs).rotateX(Math.PI / 2)
 }
 
-export const stockSphere = () => new THREE.SphereGeometry(0.5, 10, 6)
-export const stockCylinder = () => new THREE.CylinderGeometry(0.5, 0.5, 1, 12).rotateX(Math.PI / 2)
+export const stockSphere = () => new THREE.SphereGeometry(0.5, tierSegments(10, 6, 4), tierSegments(6, 4, 3))
+export const stockCylinder = () => new THREE.CylinderGeometry(0.5, 0.5, 1, tierSegments(12, 6, 4)).rotateX(Math.PI / 2)
 export const stockBanana = () => new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
   new THREE.Vector3(-.5, 0, .15), new THREE.Vector3(0, .2, -.25), new THREE.Vector3(.5, 0, .15),
-), 8, .12, 5, false)
+), tierSegments(8, 5, 3), .12, tierSegments(5, 4, 3), false)
 
 /** Flat pinched ice-cream bar / novelty wrapper pouch. */
 export function pillowBarGeometry(): THREE.BufferGeometry {
@@ -39,9 +40,14 @@ export function pillowBarGeometry(): THREE.BufferGeometry {
   s.quadraticCurveTo(.39, 0, .44, .44)
   s.lineTo(-.44, .44)
   s.quadraticCurveTo(-.39, 0, -.44, -.44)
+  if (isHighDetail()) {
+    return new THREE.ExtrudeGeometry(s, {
+      depth: .54, bevelThickness: .23, bevelSize: .04, bevelSegments: 2, curveSegments: 4, steps: 1,
+    }).translate(0, 0, -.27)
+  }
   return new THREE.ExtrudeGeometry(s, {
-    depth: .54, bevelThickness: .23, bevelSize: .04, bevelSegments: 2, curveSegments: 4, steps: 1,
-  }).translate(0, 0, -.27)
+    depth: .86, bevelEnabled: false, curveSegments: 2, steps: 1,
+  }).translate(0, 0, -.43)
 }
 
 /** Tapered paper cup or ice-cream pint tub with top rim. */
@@ -78,9 +84,14 @@ export const flaredCupGeometry = () => lathe([
 export function gussetBagGeometry(): THREE.BufferGeometry {
   const s = new THREE.Shape()
   s.moveTo(-.46, -.48); s.lineTo(.46, -.48); s.lineTo(.42, .48); s.lineTo(-.42, .48); s.closePath()
+  if (isHighDetail()) {
+    return new THREE.ExtrudeGeometry(s, {
+      depth: .76, bevelThickness: .12, bevelSize: .03, bevelSegments: 1, steps: 1,
+    }).rotateX(Math.PI / 2).translate(0, .38, 0)
+  }
   return new THREE.ExtrudeGeometry(s, {
-    depth: .76, bevelThickness: .12, bevelSize: .03, bevelSegments: 1, steps: 1,
-  }).rotateX(Math.PI / 2).translate(0, .38, 0)
+    depth: 1, bevelEnabled: false, steps: 1,
+  }).rotateX(Math.PI / 2).translate(0, .5, 0)
 }
 
 /** Curved flaky croissant silhouette. */
@@ -91,18 +102,28 @@ export function croissantGeometry(): THREE.BufferGeometry {
   s.quadraticCurveTo(.22, .44, .47, -.28)
   s.quadraticCurveTo(.2, .05, 0, .02)
   s.quadraticCurveTo(-.2, .05, -.47, -.28)
+  if (isHighDetail()) {
+    return new THREE.ExtrudeGeometry(s, {
+      depth: .48, bevelThickness: .26, bevelSize: .04, bevelSegments: 2, curveSegments: 6, steps: 1,
+    }).translate(0, 0, -.24)
+  }
   return new THREE.ExtrudeGeometry(s, {
-    depth: .48, bevelThickness: .26, bevelSize: .04, bevelSegments: 2, curveSegments: 6, steps: 1,
-  }).translate(0, 0, -.24)
+    depth: .86, bevelEnabled: false, curveSegments: 3, steps: 1,
+  }).translate(0, 0, -.43)
 }
 
 /** Triangular layered cake slice wedge facing forward (-y). */
 export function cakeSliceGeometry(): THREE.BufferGeometry {
   const s = new THREE.Shape()
   s.moveTo(0, -.48); s.lineTo(.48, .48); s.lineTo(-.48, .48); s.closePath()
+  if (isHighDetail()) {
+    return new THREE.ExtrudeGeometry(s, {
+      depth: .92, bevelThickness: .04, bevelSize: .015, bevelSegments: 1, steps: 1,
+    }).translate(0, 0, -.46)
+  }
   return new THREE.ExtrudeGeometry(s, {
-    depth: .92, bevelThickness: .04, bevelSize: .015, bevelSegments: 1, steps: 1,
-  }).translate(0, 0, -.46)
+    depth: 1, bevelEnabled: false, steps: 1,
+  }).translate(0, 0, -.5)
 }
 
 /** Fluted pastry tart shell with domed filling. */
@@ -114,7 +135,12 @@ export const tartGeometry = () => lathe([
 export function handbagToteGeometry(): THREE.BufferGeometry {
   const s = new THREE.Shape()
   s.moveTo(-.44, -.48); s.lineTo(.44, -.48); s.lineTo(.5, .44); s.lineTo(.36, .5); s.lineTo(-.36, .5); s.lineTo(-.5, .44); s.closePath()
+  if (isHighDetail()) {
+    return new THREE.ExtrudeGeometry(s, {
+      depth: .76, bevelThickness: .06, bevelSize: .025, bevelSegments: 1, steps: 1,
+    }).rotateX(Math.PI / 2).translate(0, .38, 0)
+  }
   return new THREE.ExtrudeGeometry(s, {
-    depth: .76, bevelThickness: .06, bevelSize: .025, bevelSegments: 1, steps: 1,
-  }).rotateX(Math.PI / 2).translate(0, .38, 0)
+    depth: .88, bevelEnabled: false, steps: 1,
+  }).rotateX(Math.PI / 2).translate(0, .44, 0)
 }

@@ -13,7 +13,7 @@ import { ESCALATOR_SPEED, ESCALATOR_STEP_PITCH, ESCALATOR_FLAT_LENGTH, ESCALATOR
 import { escalatorBalustradeWidth, escalatorBodyWidth, escalatorBandWidth, escalatorInclineRun, escalatorStepHeight } from '../../../sim/escalators.ts'
 import { RAMP_FOOT, ESCALATOR_TRUSS_DEPTH, escalatorTrussOffset } from '../../../sim/rampSurface.ts'
 import type { Module } from '../../../sim/types.ts'
-import { omitModelDetail, setModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
+import { atLeastBalanced, isHighDetail, isLowDetail } from '../tierGeometry.ts'
 
 /* --------------------------------------------------- ramp-adjacent blocks */
 
@@ -316,12 +316,13 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
   const truss = slab(g, mats.rampCladding, len / 2, 0, trussCentre, len, W, ESCALATOR_TRUSS_DEPTH)
   truss.name = 'truss'
   applyMetricCladdingUVs(truss.geometry)
-  const trussSeams = trussUndersideSeamsGeometry(len, W, trussCentre, ESCALATOR_TRUSS_DEPTH)
-  if (trussSeams) {
-    const mesh = new THREE.Mesh(trussSeams, mats.darkSteel)
-    mesh.name = 'truss-soffit-seams'
-    g.add(mesh)
-    omitModelDetail(mesh)
+  if (isHighDetail()) {
+    const trussSeams = trussUndersideSeamsGeometry(len, W, trussCentre, ESCALATOR_TRUSS_DEPTH)
+    if (trussSeams) {
+      const mesh = new THREE.Mesh(trussSeams, mats.darkSteel)
+      mesh.name = 'truss-soffit-seams'
+      g.add(mesh)
+    }
   }
   const stepW = escalatorBandWidth(mod)
   const skirtW = (W - stepW) / 2 + 0.03
@@ -332,11 +333,12 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
     skirt.name = 'side-skirt'
     skirt.position.y = y
     g.add(skirt)
-    const details = new THREE.Mesh(skirtDetailsGeometry(len, skirtW, trussCentre, s, mod.cfg.style === 'steel'), mats.darkSteel)
-    details.name = 'side-skirt-trim'
-    details.position.y = y
-    g.add(details)
-    omitModelDetail(details)
+    if (isHighDetail()) {
+      const details = new THREE.Mesh(skirtDetailsGeometry(len, skirtW, trussCentre, s, mod.cfg.style === 'steel'), mats.darkSteel)
+      details.name = 'side-skirt-trim'
+      details.position.y = y
+      g.add(details)
+    }
   }
 
   // The step band lives in a child that cancels the truss's rotation, so a box
@@ -359,28 +361,34 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
   const stepRun = Math.max(0.05, runPerM * pitch) // horizontal advance per step
   // Separate treads and risers: the latter collapse as the chain levels out at
   // each landing, while the horizontal treads continue beneath the comb teeth.
-  const tread = groovedPlate(stepRun * 1.02, stepW, 0.06, 0.008)
-  const riser = groovedPlate(stepRise, stepW, 0.05, 0.006)
-    .rotateY(-Math.PI / 2).translate(stepRun / 2 - 0.025, 0, stepRise / 2)
-  const nosing = new THREE.BoxGeometry(0.016, stepW, 0.003).translate(-stepRun / 2 + 0.009, 0, 0.001)
+  const tread = isHighDetail()
+    ? groovedPlate(stepRun * 1.02, stepW, 0.06, 0.008)
+    : isLowDetail()
+      ? new THREE.PlaneGeometry(stepRun * 1.02, stepW)
+      : new THREE.BoxGeometry(stepRun * 1.02, stepW, 0.06).translate(0, 0, -0.03)
   const steps = new THREE.InstancedMesh(tread, mats.rampTread, nSteps)
   steps.frustumCulled = false // the band is reposed every frame
   band.add(steps)
-  setModelDetail(steps, new THREE.PlaneGeometry(stepRun * 1.02, stepW))
-  const noseMesh = new THREE.InstancedMesh(nosing, mats.orange, nSteps)
-  noseMesh.frustumCulled = false
-  band.add(noseMesh)
-  omitModelDetail(noseMesh)
-  const risers = new THREE.InstancedMesh(riser, mats.rampTread, nSteps)
+  const rollParts: THREE.InstancedMesh[] = [steps]
+  if (atLeastBalanced()) {
+    const nosing = new THREE.BoxGeometry(0.016, stepW, 0.003).translate(-stepRun / 2 + 0.009, 0, 0.001)
+    const noseMesh = new THREE.InstancedMesh(nosing, mats.orange, nSteps)
+    noseMesh.frustumCulled = false
+    band.add(noseMesh)
+    rollParts.push(noseMesh)
+  }
+  const riserGeo = isHighDetail()
+    ? groovedPlate(stepRise, stepW, 0.05, 0.006).rotateY(-Math.PI / 2).translate(stepRun / 2 - 0.025, 0, stepRise / 2)
+    : isLowDetail()
+      ? new THREE.BufferGeometry()
+      : new THREE.BoxGeometry(0.05, stepW, stepRise).translate(stepRun / 2, 0, stepRise / 2)
+  const risers = new THREE.InstancedMesh(riserGeo, mats.rampTread, nSteps)
   risers.frustumCulled = false
-  band.add(risers)
-  omitModelDetail(risers)
+  if (atLeastBalanced()) band.add(risers)
 
-  const panelGeometry = balustradeGeometry(len, true)
-  const panelLow = balustradeGeometry(len, false)
-  const railGeometry = handrailGeometry(len, true)
-  const railLow = handrailGeometry(len, false)
-  const guideGeometry = handrailGeometry(len, true, true)
+  const panelGeometry = balustradeGeometry(len, !isLowDetail())
+  const railGeometry = handrailGeometry(len, !isLowDetail())
+  const guideGeometry = isHighDetail() ? handrailGeometry(len, true, true) : null
   for (const s of [-1, 1]) {
     const y = s * (railW / 2 + 0.03)
     const panel = new THREE.Mesh(panelGeometry, mod.cfg.style === 'steel' ? mats.rampSteel : mats.glass)
@@ -388,17 +396,16 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
     panel.name = 'escalator-balustrade'
     if (ctx.preview && mod.cfg.style !== 'steel') panel.userData.previewOpacity = 0.27
     g.add(panel)
-    setModelDetail(panel, panelLow)
     const rail = new THREE.Mesh(railGeometry, mats.rampRubber)
     rail.position.y = y
     rail.name = 'escalator-handrail'
     g.add(rail)
-    setModelDetail(rail, railLow)
-    const guide = new THREE.Mesh(guideGeometry, mats.rampSteel)
-    guide.position.y = y
-    guide.name = 'escalator-handrail-guide'
-    g.add(guide)
-    omitModelDetail(guide)
+    if (guideGeometry) {
+      const guide = new THREE.Mesh(guideGeometry, mats.rampSteel)
+      guide.position.y = y
+      guide.name = 'escalator-handrail-guide'
+      g.add(guide)
+    }
     for (const end of [-1, 1] as const) {
       const shoe = new THREE.Mesh(newelShoeGeometry(len, end), mats.rampSteel)
       shoe.name = 'newel-shoe'
@@ -422,16 +429,17 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
     solid.position.copy(ucPos)
     g.add(solid)
     g.userData.undercroft = solid
-    const ucSeams = undercroftSeamsGeometry(
-      ucSpec.foot, ucSpec.end, ucSpec.top, ucSpec.slope, RAMP_FOOT, ucSpec.insetWidth,
-    )
-    if (ucSeams) {
-      const mesh = new THREE.Mesh(ucSeams, mats.darkSteel)
-      mesh.name = 'undercroft-seams'
-      mesh.quaternion.copy(ucQuat)
-      mesh.position.copy(ucPos)
-      g.add(mesh)
-      omitModelDetail(mesh)
+    if (isHighDetail()) {
+      const ucSeams = undercroftSeamsGeometry(
+        ucSpec.foot, ucSpec.end, ucSpec.top, ucSpec.slope, RAMP_FOOT, ucSpec.insetWidth,
+      )
+      if (ucSeams) {
+        const mesh = new THREE.Mesh(ucSeams, mats.darkSteel)
+        mesh.name = 'undercroft-seams'
+        mesh.quaternion.copy(ucQuat)
+        mesh.position.copy(ucPos)
+        g.add(mesh)
+      }
     }
   }
   const plateLen = 0.3
@@ -449,15 +457,25 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
       mesh.name = name
       band.add(mesh)
     }
-    const comb = new THREE.Mesh(groovedPlate(combLen, stepW, 0.034, 0.003), mats.rampSteel)
+    const combGeo = isHighDetail()
+      ? groovedPlate(combLen, stepW, 0.034, 0.003)
+      : isLowDetail()
+        ? new THREE.PlaneGeometry(combLen, stepW)
+        : new THREE.BoxGeometry(combLen, stepW, 0.034).translate(0, 0, -0.017)
+    const comb = new THREE.Mesh(combGeo, mats.rampSteel)
     plate(comb, landingStart + combLen / 2, 0, 'comb-plate')
-    setModelDetail(comb, new THREE.PlaneGeometry(combLen, stepW))
-    const apron = new THREE.Mesh(groovedPlate(stepW, apronLen, 0.034, 0.004, 0.012), mats.rampSteel)
+    const apronGeo = isHighDetail()
+      ? groovedPlate(stepW, apronLen, 0.034, 0.004, 0.012)
+      : isLowDetail()
+        ? new THREE.PlaneGeometry(stepW, apronLen)
+        : new THREE.BoxGeometry(stepW, apronLen, 0.034).translate(0, 0, -0.017)
+    const apron = new THREE.Mesh(apronGeo, mats.rampSteel)
     plate(apron, flatLength - apronLen / 2, Math.PI / 2, 'landing-grip-plate')
-    setModelDetail(apron, new THREE.PlaneGeometry(stepW, apronLen))
-    const mark = new THREE.Mesh(new THREE.BoxGeometry(edgeLen, stepW, 0.007).translate(0, 0, -0.003), mats.orange)
+    const markGeo = isLowDetail()
+      ? new THREE.PlaneGeometry(edgeLen, stepW)
+      : new THREE.BoxGeometry(edgeLen, stepW, 0.007).translate(0, 0, -0.003)
+    const mark = new THREE.Mesh(markGeo, mats.orange)
     plate(mark, landingStart + combLen + edgeLen / 2, 0, 'comb-marking')
-    setModelDetail(mark, new THREE.PlaneGeometry(edgeLen, stepW))
     // Cover the outer half of each landing block cut beneath the flat track.
     const halfW = (mod.cfg.width ?? 1) / 2
     const inner = flatLength - plateLen
@@ -473,18 +491,18 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
     deckShape.lineTo(inner, -stepW / 2)
     deckShape.lineTo(0, -stepW / 2)
     deckShape.closePath()
-    const deckGeo = new THREE.ExtrudeGeometry(deckShape, { depth: 0.09, bevelEnabled: false })
-    deckGeo.translate(0, 0, -0.09)
+    const deckGeo = isLowDetail()
+      ? new THREE.ShapeGeometry(deckShape)
+      : new THREE.ExtrudeGeometry(deckShape, { depth: 0.09, bevelEnabled: false }).translate(0, 0, -0.09)
     const deck = new THREE.Mesh(deckGeo, mats.rampSteel)
     deck.position.copy(end)
     deck.position.z += ESCALATOR_SURFACE_CLEARANCE // lower apron overlays real floor
     deck.rotation.z = yaw + (dir < 0 ? Math.PI : 0)
     band.add(deck)
     deck.name = 'landing-deck'
-    surfaceModelDetail(deck, 'z', 1)
   }
   const roll: EscalatorRoll = {
-    parts: [steps, noseMesh],
+    parts: rollParts,
     count: nSteps,
     climb,
     runLen: chainLen,
@@ -518,8 +536,7 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
     }
   }
   addRampJoins(ctx, mod, g)
-  addEscalatorIndicators(ctx, g, len, railW)
-  for (const part of g.children) if (part.name === 'escalator-indicator') omitModelDetail(part)
+  if (atLeastBalanced()) addEscalatorIndicators(ctx, g, len, railW)
   return g
 }
 

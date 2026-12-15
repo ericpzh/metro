@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { RAIL_CENTRE_OFFSET, RAIL_HEAD_Z, TRACK_BED_DROP } from '../../../sim/constants.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
-import { slab } from '../PieceBuilder.ts'
+import { isHighDetail, isLowDetail, tierBoxGeometry, tierSegments } from '../tierGeometry.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 
 type Point = [number, number, number]
@@ -49,21 +48,17 @@ export function buildTrackStopper(
     h1: number,
     widthY: number,
     omitLow = false,
-  ): THREE.Mesh => {
+  ): THREE.Mesh | null => {
+    if (omitLow && !isHighDetail()) return null
     const xa = xOf(u0)
     const xb = xOf(u1)
-    const mesh = slab(
-      g,
+    const mesh = new THREE.Mesh(
+      tierBoxGeometry(Math.max(0.005, Math.abs(xb - xa)), widthY, Math.max(0.005, Math.abs(h1 - h0))),
       mat,
-      (xa + xb) / 2,
-      cy + yOff,
-      zOf((h0 + h1) / 2),
-      Math.max(0.005, Math.abs(xb - xa)),
-      widthY,
-      Math.max(0.005, Math.abs(h1 - h0)),
     )
+    mesh.position.set((xa + xb) / 2, cy + yOff, zOf((h0 + h1) / 2))
     mesh.name = name
-    if (omitLow) omitModelDetail(mesh)
+    g.add(mesh)
     return mesh
   }
 
@@ -91,12 +86,12 @@ export function buildTrackStopper(
     thickSide: number,
     thickUp: number,
     omitLow = false,
-  ): THREE.Mesh => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, thickSide, thickUp), mat)
+  ): THREE.Mesh | null => {
+    if (omitLow && !isHighDetail()) return null
+    const mesh = new THREE.Mesh(tierBoxGeometry(len, thickSide, thickUp), mat)
     mesh.name = name
     mesh.position.copy(centre)
     mesh.quaternion.copy(quat)
-    if (omitLow) omitModelDetail(mesh)
     g.add(mesh)
     return mesh
   }
@@ -120,28 +115,33 @@ export function buildTrackStopper(
       const springZ = zOf(HEAD_CENTRE_H + sz * 0.125)
       const coilR = 0.068
       const wireR = 0.021
-      const turns = 3.5
-      const steps = 28
-      const points: THREE.Vector3[] = []
-      for (let k = 0; k <= steps; k++) {
-        const t = k / steps
-        const angle = t * turns * Math.PI * 2
-        points.push(
-          new THREE.Vector3(
-            xOf(0.062 + t * (0.348 - 0.062)),
-            springY + Math.cos(angle) * coilR,
-            springZ + Math.sin(angle) * coilR,
-          ),
-        )
+      let springGeo: THREE.BufferGeometry
+      if (isLowDetail()) {
+        const lowLen = Math.abs(xOf(0.36) - xOf(0.05))
+        springGeo = new THREE.CylinderGeometry(coilR + wireR * 0.5, coilR + wireR * 0.5, lowLen, 6)
+        springGeo.rotateZ(Math.PI / 2)
+        springGeo.translate((xOf(0.05) + xOf(0.36)) / 2, springY, springZ)
+      } else {
+        const turns = 3.5
+        const steps = tierSegments(28, 14, 14)
+        const radial = tierSegments(6, 4, 4)
+        const points: THREE.Vector3[] = []
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps
+          const angle = t * turns * Math.PI * 2
+          points.push(
+            new THREE.Vector3(
+              xOf(0.062 + t * (0.348 - 0.062)),
+              springY + Math.cos(angle) * coilR,
+              springZ + Math.sin(angle) * coilR,
+            ),
+          )
+        }
+        const curve = new THREE.CatmullRomCurve3(points)
+        springGeo = new THREE.TubeGeometry(curve, steps, wireR, radial, false)
       }
-      const curve = new THREE.CatmullRomCurve3(points)
-      const spring = new THREE.Mesh(new THREE.TubeGeometry(curve, steps, wireR, 6, false), mats.stopperRed)
+      const spring = new THREE.Mesh(springGeo, mats.stopperRed)
       spring.name = 'stopper-spring'
-      const lowLen = Math.abs(xOf(0.36) - xOf(0.05))
-      const lowGeo = new THREE.CylinderGeometry(coilR + wireR * 0.5, coilR + wireR * 0.5, lowLen, 6)
-      lowGeo.rotateZ(Math.PI / 2)
-      lowGeo.translate((xOf(0.05) + xOf(0.36)) / 2, springY, springZ)
-      setModelDetail(spring, lowGeo)
       g.add(spring)
     }
   }

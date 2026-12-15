@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { type ModelMaterials, slab } from '../PieceBuilder.ts'
-import { omitModelDetail, panelModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
 import { RetailDecals, retailPrint } from './RetailArt.ts'
 import { stockBatch, stockCylinder, stockSphere, type StockPart } from './ShopStock.ts'
 import { shelfSpec } from '../../../sim/shelves.ts'
@@ -9,6 +9,7 @@ import { convenienceWorktop } from './ConvenienceWorktop.ts'
 /** Floor-standing counter with either a compartmented oden warmer or a display oven. */
 export function buildHotFoodCounter(g: THREE.Group, mats: ModelMaterials, variant: 'oden-counter' | 'oven-counter'): void {
   const h = shelfSpec(variant).height, oden = variant === 'oden-counter'
+  const low = isLowDetail(), high = isHighDetail()
   const art = new RetailDecals()
   const baseFoods: StockPart[] = [], roundFoods: StockPart[] = [], toppings: StockPart[] = [], skewers: StockPart[] = []
   const part = (name: string, mat: THREE.Material, x: number, y: number, z: number, w: number, d: number, height: number) => {
@@ -17,7 +18,10 @@ export function buildHotFoodCounter(g: THREE.Group, mats: ModelMaterials, varian
     return mesh
   }
   const glass = (name: string, x: number, y: number, z: number, w: number, d: number, height: number, axis: 'x' | 'y') => {
-    panelModelDetail(part(name, mats.glass, x, y, z, w, d, height), axis)
+    const mesh = new THREE.Mesh(tierPanelGeometry(w, d, height, axis), mats.glass)
+    mesh.position.set(x, y, z)
+    mesh.name = name
+    g.add(mesh)
   }
   part('hot-counter-toe-kick', mats.darkSteel, 0, 0, .055, 1, .72, .11)
   part('hot-counter-cabinet', mats.white, 0, .02, .515, 1, .68, .83)
@@ -33,26 +37,30 @@ export function buildHotFoodCounter(g: THREE.Group, mats: ModelMaterials, varian
     part('oden-broth', mats.woodDark, 0, -.033, 1.128, .767, .455, .015)
     for (const y of [-.287, .208]) part('oden-pan-lip', mats.steel, 0, y, 1.146, .838, .028, .035)
     for (const x of [-.402, .402]) part('oden-pan-lip', mats.steel, x, -.04, 1.146, .034, .47, .035)
-    for (const x of [-.195, 0, .195]) omitModelDetail(part('oden-pan-divider', mats.steel, x, -.033, 1.153, .009, .454, .034), true)
-    omitModelDetail(part('oden-pan-divider', mats.steel, 0, -.033, 1.153, .767, .009, .034), true)
+    if (!low) {
+      for (const x of [-.195, 0, .195]) part('oden-pan-divider', mats.steel, x, -.033, 1.153, .009, .454, .034)
+      part('oden-pan-divider', mats.steel, 0, -.033, 1.153, .767, .009, .034)
+    }
     glass('oden-sneeze-guard', 0, -.277, 1.256, .793, .009, .184, 'y')
     for (const x of [-.404, .404]) part('oden-guard-post', mats.steel, x, -.277, 1.269, .014, .024, .222)
     part('oden-guard-rail', mats.steel, 0, -.277, h - .008, .825, .021, .016)
-    for (let col = 0; col < 4; col++) for (const y of [-.145, .084]) {
-      const centre = -.29 + col * .193
-      for (let i = 0; i < 3; i++) {
-        const x = centre + (i - 1) * .044
-        const food = { x, y: y + (i === 1 ? .045 : -.018), z: 1.164, w: .045, d: .056, h: .065,
-          color: [0xf3dfb4, 0xd89a58, 0xe8be7e, 0xa0836b][col]! }
-        if (col === 0) baseFoods.push({ ...food, h: .044 })
-        else if (col === 3) baseFoods.push({ ...food, turn: .68 })
-        else roundFoods.push(food)
-        if (col > 0) skewers.push({ x, y: food.y + .045, z: 1.198, w: .0045, d: .111, h: .005, color: 0xdab77c, turn: .17 })
+    if (!low) {
+      for (let col = 0; col < 4; col++) for (const y of [-.145, .084]) {
+        const centre = -.29 + col * .193
+        for (let i = 0; i < 3; i++) {
+          const x = centre + (i - 1) * .044
+          const food = { x, y: y + (i === 1 ? .045 : -.018), z: 1.164, w: .045, d: .056, h: .065,
+            color: [0xf3dfb4, 0xd89a58, 0xe8be7e, 0xa0836b][col]! }
+          if (col === 0) baseFoods.push({ ...food, h: .044 })
+          else if (col === 3) baseFoods.push({ ...food, turn: .68 })
+          else roundFoods.push(food)
+          if (col > 0 && high) skewers.push({ x, y: food.y + .045, z: 1.198, w: .0045, d: .111, h: .005, color: 0xdab77c, turn: .17 })
+        }
       }
     }
     art.face(retailPrint.price + 3, -.237, -.304, 1.076, .106, .05)
-    omitModelDetail(part('oden-temperature-control', mats.rubber, .292, -.285, 1.045, .104, .028, .062), true)
-    omitModelDetail(part('oden-temperature-indicator', mats.retailWarmLight, .315, -.301, 1.045, .018, .006, .012), true)
+    if (!low) part('oden-temperature-control', mats.rubber, .292, -.285, 1.045, .104, .028, .062)
+    if (high) part('oden-temperature-indicator', mats.retailWarmLight, .315, -.301, 1.045, .018, .006, .012)
   } else {
     part('oven-base', mats.darkSteel, 0, .036, 1.04, .853, .576, .10)
     part('oven-canopy', mats.steel, 0, .036, h - .048, .865, .582, .096)
@@ -75,26 +83,32 @@ export function buildHotFoodCounter(g: THREE.Group, mats: ModelMaterials, varian
       for (let i = 0; i < 6; i++) {
         const x = -.317 + i * .127
         if (i % 2 === 0) art.face(retailPrint.price + row, x + .04, -.192, z + .013, .092, .026)
-        for (const y of [-.075, .105]) {
-          const color = [0xbd6228, 0xe1a150, 0xd28736][row]!
-          roundFoods.push({ x, y, z: z + .039, w: .105, d: row === 0 ? .132 : .103, h: .057, color, turn: i % 2 ? .14 : -.14 })
-          for (let crumb = 0; crumb < 3; crumb++) toppings.push({
-            x: x + (crumb - 1) * .024, y: y + (crumb % 2 ? .015 : -.01), z: z + .063,
-            w: .026, d: .021, h: .013, color: crumb % 2 ? 0xf7c174 : 0xae5e24,
-          })
+        if (!low) {
+          for (const y of [-.075, .105]) {
+            const color = [0xbd6228, 0xe1a150, 0xd28736][row]!
+            roundFoods.push({ x, y, z: z + .039, w: .105, d: row === 0 ? .132 : .103, h: .057, color, turn: i % 2 ? .14 : -.14 })
+            const crumbs = high ? 3 : 1
+            for (let crumb = 0; crumb < crumbs; crumb++) toppings.push({
+              x: x + (crumbs === 1 ? 0 : (crumb - 1) * .024), y: y + (crumb % 2 ? .015 : -.01), z: z + .063,
+              w: .026, d: .021, h: .013, color: crumb % 2 ? 0xf7c174 : 0xae5e24,
+            })
+          }
         }
       }
     }
     part('oven-controls', mats.rubber, .276, -.258, 1.042, .21, .021, .058)
     part('oven-control-display', mats.retailWarmLight, .245, -.272, 1.044, .071, .008, .024)
-    const dial = new THREE.Mesh(stockCylinder().rotateX(Math.PI / 2).scale(.039, .014, .039), mats.steel)
-    dial.position.set(.346, -.277, 1.044)
-    omitModelDetail(dial)
-    g.add(dial)
+    if (high) {
+      const dial = new THREE.Mesh(stockCylinder().rotateX(Math.PI / 2).scale(.039, .014, .039), mats.steel)
+      dial.position.set(.346, -.277, 1.044)
+      g.add(dial)
+    }
   }
-  stockBatch(g, mats.shelfGoods, 'stock-hot-food', roundFoods, stockSphere())
-  stockBatch(g, mats.shelfGoods, 'stock-oden-cuts', baseFoods, stockCylinder())
-  stockBatch(g, mats.shelfGoods, 'stock-hot-toppings', toppings, new THREE.SphereGeometry(.5, 6, 4))
-  stockBatch(g, mats.shelfGoods, 'stock-oden-skewers', skewers)
+  if (!low) {
+    if (roundFoods.length) stockBatch(g, mats.shelfGoods, 'stock-hot-food', roundFoods, stockSphere())
+    if (baseFoods.length) stockBatch(g, mats.shelfGoods, 'stock-oden-cuts', baseFoods, stockCylinder())
+    if (toppings.length) stockBatch(g, mats.shelfGoods, 'stock-hot-toppings', toppings, new THREE.SphereGeometry(.5, 6, 4))
+    if (skewers.length) stockBatch(g, mats.shelfGoods, 'stock-oden-skewers', skewers)
+  }
   art.addTo(g, mats.retailPrint)
 }

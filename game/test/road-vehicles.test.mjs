@@ -14,11 +14,11 @@ function model(variant, detail = 'high') {
 }
 const ray = (group, origin, direction) => new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction)).intersectObject(group, true)
 
-test('six vehicle variants have finite outward geometry, grounded tires and bounded instanced material bins', () => {
+test('six vehicle variants have finite outward geometry, grounded tires and bounded instanced material bins across High, Balanced, and Low', () => {
   for (const variant of ROAD_VEHICLE_VARIANTS) {
-    const high = model(variant), low = model(variant, 'low')
+    const high = model(variant, 'high'), balanced = model(variant, 'balanced'), low = model(variant, 'low')
     try {
-      for(const [detail,m] of [['high',high],['low',low]]) {
+      for(const [detail,m] of [['high',high],['balanced',balanced],['low',low]]) {
         assert.ok(m.parts.length <= 8)
         assert.ok(Math.abs(m.bounds.min.z) < .001, `${variant} ${detail}: tires contact the road`)
         assert.ok(m.bounds.max.x - m.bounds.min.x < (variant.startsWith('bus') ? 3 : variant === 'suv' || variant === 'sedan' ? 2.3 : 1))
@@ -36,18 +36,19 @@ test('six vehicle variants have finite outward geometry, grounded tires and boun
         assert.ok(ray(m.group, [0, 8, variant.startsWith('bus') ? 2 : 1.1], [0,-1,0]).length, `${variant} ${detail}: front faces are outward`)
       }
       const count = m => m.parts.reduce((n,{geometry})=>n+geometry.index.count/3,0)
+      assert.ok(count(low) <= count(balanced) && count(balanced) <= count(high), `${variant}: tier order ${count(low)} <= ${count(balanced)} <= ${count(high)}`)
       assert.ok(count(low) <= Math.floor(count(high) * .1), `${variant}: Low stays within 10% of High, including its matching depth pass (${count(low)}/${count(high)})`)
       assert.equal(count(high), { suv:3700, sedan:3592, 'bus-orange':6950, 'bus-mosaic':7071, moped:5572, bicycle:4748 }[variant], 'High matches the Unity export')
       for (const axis of ['x','y','z']) {
         assert.ok(Math.abs(high.bounds.min[axis]-low.bounds.min[axis]) < .08, `${variant}: Low retains minimum ${axis}`)
         assert.ok(Math.abs(high.bounds.max[axis]-low.bounds.max[axis]) < .08, `${variant}: Low retains maximum ${axis}`)
       }
-    } finally { high.dispose(); low.dispose() }
+    } finally { high.dispose(); balanced.dispose(); low.dispose() }
   }
 })
 
 test('car variants retain exposed wheels, sloping front glazing and distinct SUV/fastback rooflines', () => {
-  for (const detail of ['high','low']) {
+  for (const detail of ['high','balanced','low']) {
   const suv = model('suv', detail), sedan = model('sedan', detail)
   try {
     assert.ok(suv.bounds.max.z - sedan.bounds.max.z > .2)
@@ -66,7 +67,7 @@ test('car variants retain exposed wheels, sloping front glazing and distinct SUV
 })
 
 test('buses keep front LED/lamps exposed and doors only on the curb side', () => {
-  for (const detail of ['high','low']) for (const variant of ['bus-orange','bus-mosaic']) {
+  for (const detail of ['high','balanced','low']) for (const variant of ['bus-orange','bus-mosaic']) {
     const m=model(variant, detail)
     try {
       assert.equal(ray(m.group, [-.18,6,2.54], [0,-1,0])[0].object.material.color.getHex(), INK.lamp)
@@ -82,7 +83,7 @@ test('buses keep front LED/lamps exposed and doors only on the curb side', () =>
 })
 
 test('bicycle has open spoke wheels and a basket; moped has a leg shield and rear top box', () => {
-  for (const detail of ['high','low']) {
+  for (const detail of ['high','balanced','low']) {
   const bike=model('bicycle', detail), moped=model('moped', detail)
   try {
     assert.equal(ray(bike.group, [1,.78,.4], [-1,0,0]).length,0,'space between bicycle spokes stays open')
@@ -109,38 +110,46 @@ test('seeded appearance includes both variants per traffic family, and actual in
   const system=new RoadTrafficSystem(ctx)
   try {
     system.setSimTime(100);system.update(1000,roots)
-    const meshes=ctx.scene.children[0].children
-    for(const variant of ROAD_VEHICLE_VARIANTS) for(const detail of ['high','low']) {
-      const bins=meshes.filter(m=>m.userData.vehicleVariant===variant&&m.userData.vehicleDetail===detail),depth=bins.filter(m=>!m.material.colorWrite)
-      assert.equal(depth.length,1,'one depth prepass per variant')
-      assert.equal(depth[0].material.transparent,true,'depth prepass follows the opaque street, preserving the colour beneath transparent paint')
-      assert.equal(depth[0].material.depthWrite,true)
-      assert.ok(depth[0].renderOrder < Math.min(...bins.filter(m=>m.material.colorWrite).map(m=>m.renderOrder)))
-      assert.equal(depth[0].geometry.index.count,bins.filter(m=>m.material.colorWrite).reduce((n,m)=>n+m.geometry.index.count,0),'depth pass contains the exact visible surfaces')
-      assert.ok(bins.filter(m=>m.material.colorWrite).every(m=>m.material.opacity===(detail==='low' ? .45 : .7)), 'each prepared quality owns its opacity')
+    const verifyTier = (detail) => {
+      const meshes = ctx.scene.children[0].children
+      assert.ok(meshes.length > 0 && meshes.every(m => m.userData.vehicleDetail === detail), `only ${detail} vehicle tier is resident`)
+      for (const variant of ROAD_VEHICLE_VARIANTS) {
+        const bins = meshes.filter(m => m.userData.vehicleVariant === variant), depth = bins.filter(m => !m.material.colorWrite)
+        assert.equal(depth.length, 1, 'one depth prepass per variant')
+        assert.equal(depth[0].material.transparent, true, 'depth prepass follows the opaque street, preserving the colour beneath transparent paint')
+        assert.equal(depth[0].material.depthWrite, true)
+        assert.ok(depth[0].renderOrder < Math.min(...bins.filter(m => m.material.colorWrite).map(m => m.renderOrder)))
+        assert.equal(depth[0].geometry.index.count, bins.filter(m => m.material.colorWrite).reduce((n, m) => n + m.geometry.index.count, 0), 'depth pass contains the exact visible surfaces')
+        assert.ok(bins.filter(m => m.material.colorWrite).every(m => m.material.opacity === (detail === 'low' ? .45 : .7)), 'each prepared quality owns its opacity')
+      }
+      assert.deepEqual(new Set(meshes.filter(m => m.count > 0).map(m => m.userData.vehicleVariant)), new Set(ROAD_VEHICLE_VARIANTS))
+      const counts = new Map()
+      for (const mesh of meshes) {
+        const v = `${mesh.userData.vehicleVariant}:${mesh.userData.vehicleDetail}`
+        if (counts.has(v)) assert.equal(mesh.count, counts.get(v), 'all material bins pack the same variant/detail instances')
+        counts.set(v, mesh.count)
+      }
+      return meshes.slice()
     }
-    assert.deepEqual(new Set(meshes.filter(m=>m.count>0).map(m=>m.userData.vehicleVariant)),new Set(ROAD_VEHICLE_VARIANTS))
-    const counts=new Map()
-    for(const mesh of meshes) {
-      const v=`${mesh.userData.vehicleVariant}:${mesh.userData.vehicleDetail}`
-      if(counts.has(v)) assert.equal(mesh.count,counts.get(v),'all material bins pack the same variant/detail instances')
-      counts.set(v,mesh.count)
-    }
-    const allocations=meshes.map(m=>m.instanceMatrix), versions=allocations.map(a=>a.version)
-    system.update(2000,roots)
-    assert.deepEqual(meshes.map(m=>m.instanceMatrix),allocations)
-    assert.deepEqual(allocations.map(a=>a.version),versions,'paused variants do not upload buffers')
-    const highMeshes=meshes.filter(m=>m.userData.vehicleDetail==='high'),lowMeshes=meshes.filter(m=>m.userData.vehicleDetail==='low')
-    ctx.graphicsQuality='low';system.update(2000,roots)
-    assert.ok(highMeshes.every(m=>m.count===0&&!m.visible),'Low quality hides and empties the High draws')
-    assert.ok(lowMeshes.some(m=>m.count>0&&m.visible),'Low quality packs traffic into reduced geometry')
-    const lowVersions=lowMeshes.map(m=>m.instanceMatrix.version)
-    ctx.graphicsQuality='high';system.update(2000,roots)
-    assert.ok(lowMeshes.every(m=>m.count===0&&!m.visible),'High quality hides and empties the Low draws')
-    assert.ok(highMeshes.some(m=>m.count>0&&m.visible),'High quality restores full geometry')
-    assert.deepEqual(lowMeshes.map(m=>m.instanceMatrix.version),lowVersions,'return to High does not rewrite the inactive Low buffers')
-    const releases=[]
-    for(const mesh of meshes) for(const resource of [mesh,mesh.geometry,mesh.material]) { const record={count:0}; releases.push(record);resource.addEventListener('dispose',()=>record.count++) }
-    system.dispose();assert.ok(releases.every(r=>r.count===1),'each variant instance/geometry/material is released once')
+    const highMeshes = verifyTier('high')
+    const allocations = highMeshes.map(m => m.instanceMatrix), versions = allocations.map(a => a.version)
+    system.update(2000, roots)
+    assert.deepEqual(ctx.scene.children[0].children.map(m => m.instanceMatrix), allocations)
+    assert.deepEqual(allocations.map(a => a.version), versions, 'paused variants do not upload buffers')
+
+    // Switching tiers unloads previous geometry/materials cleanly and loads only the newly selected tier.
+    const highReleases = []
+    for (const mesh of highMeshes) for (const resource of [mesh, mesh.geometry, mesh.material]) { const record = { count: 0 }; highReleases.push(record); resource.addEventListener('dispose', () => record.count++) }
+    ctx.graphicsQuality = 'balanced'; system.update(2000, roots)
+    assert.ok(highReleases.every(r => r.count === 1), 'switching away from High releases every High vehicle resource once')
+    const balancedMeshes = verifyTier('balanced')
+
+    ctx.graphicsQuality = 'low'; system.update(2000, roots)
+    const lowMeshes = verifyTier('low')
+    assert.notEqual(lowMeshes[0], balancedMeshes[0])
+
+    const releases = []
+    for (const mesh of lowMeshes) for (const resource of [mesh, mesh.geometry, mesh.material]) { const record = { count: 0 }; releases.push(record); resource.addEventListener('dispose', () => record.count++) }
+    system.dispose(); assert.ok(releases.every(r => r.count === 1), 'each variant instance/geometry/material is released once')
   } finally { if(ctx.scene.children.length)system.dispose() }
 })

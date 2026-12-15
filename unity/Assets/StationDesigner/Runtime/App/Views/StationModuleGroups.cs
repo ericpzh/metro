@@ -510,7 +510,6 @@ namespace Metro.App.Views {
                     }
 
                     var go = UnityEngine.Object.Instantiate(entry.prefab, context.StagingRoot, false);
-                    StationRigidModelLods.Apply(go, entry.prefab.name);
                     StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
                     go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
                     StationEditTrace.AddInstantiatedPrefab();
@@ -614,7 +613,6 @@ namespace Metro.App.Views {
             string key, WorldState state, string part = "") {
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
-            StationRigidModelLods.Apply(go, entry.prefab.name);
             StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(ModulePlacement.Resolve(context.Index.GetModule(module.Id), entry, context.Index), ModulePlacement.Rotation(module.Rotation));
@@ -643,7 +641,6 @@ namespace Metro.App.Views {
             var mount = mounts.Resolve(module, StationCeilingMounts.FallbackFor(module, context.Document));
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
-            StationRigidModelLods.Apply(go, entry.prefab.name);
             StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             // The shared pivot rotates the rectangular prefab into its saved light orientation.
@@ -1135,23 +1132,19 @@ namespace Metro.App.Views {
             public readonly int SubmeshIndex;
             public readonly int Layer;
             public readonly UnityEngine.Rendering.ShadowCastingMode ShadowMode;
-            public readonly int ForceMeshLod;
-            public readonly bool UseMeshLods;
             public readonly int Hash;
 
             public DrawBucketKey(Mesh mesh, int submeshIndex, Material material, int layer,
-                UnityEngine.Rendering.ShadowCastingMode shadowMode, int forceMeshLod, bool useMeshLods) {
+                UnityEngine.Rendering.ShadowCastingMode shadowMode) {
                 Mesh = mesh;
                 SubmeshIndex = submeshIndex;
                 Material = material;
                 Layer = layer;
                 ShadowMode = shadowMode;
-                ForceMeshLod = forceMeshLod;
-                UseMeshLods = useMeshLods;
                 unchecked {
                     int h = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(mesh);
                     h = (h * 397) ^ System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(material);
-                    h = (h * 397) ^ (submeshIndex << 16) ^ (layer << 8) ^ ((int)shadowMode << 4) ^ (forceMeshLod + 2) ^ (useMeshLods ? 1 : 0);
+                    h = (h * 397) ^ (submeshIndex << 16) ^ (layer << 8) ^ ((int)shadowMode << 4);
                     Hash = h;
                 }
             }
@@ -1161,9 +1154,7 @@ namespace Metro.App.Views {
                 ReferenceEquals(Material, other.Material) &&
                 SubmeshIndex == other.SubmeshIndex &&
                 Layer == other.Layer &&
-                ShadowMode == other.ShadowMode &&
-                ForceMeshLod == other.ForceMeshLod &&
-                UseMeshLods == other.UseMeshLods;
+                ShadowMode == other.ShadowMode;
 
             public override bool Equals(object obj) => obj is DrawBucketKey other && Equals(other);
             public override int GetHashCode() => Hash;
@@ -1192,14 +1183,6 @@ namespace Metro.App.Views {
         readonly List<DrawBucket> bucketPool = new List<DrawBucket>(256);
         Matrix4x4[] coalesceScratch;
         MaterialPropertyBlock propertyBlock;
-        Vector3 lodCameraPosition;
-        float lodFrustumHeight;
-        float lodNearClip;
-        float lodProfileBias;
-        int lodProfileMinimum;
-        int lodProfileOtherLevelMinimum;
-        bool lodOrthographic;
-        int lodViewVersion;
         bool hasFrustumPlanes;
         static readonly List<StationInstancedSurfaceDrawer> ActiveDrawerList = new List<StationInstancedSurfaceDrawer>(4);
         public static IReadOnlyList<StationInstancedSurfaceDrawer> ActiveDrawers => ActiveDrawerList;
@@ -1295,7 +1278,6 @@ namespace Metro.App.Views {
                     ? StationViewFeature.ActiveExploded?.ViewerCamera
                     : StationViewFeature.Active?.viewCamera ?? Camera.main);
             if (activeCamera != null) {
-                SampleLodView(activeCamera);
                 SampleFrustum(activeCamera);
             } else {
                 hasFrustumPlanes = false;
@@ -1314,8 +1296,9 @@ namespace Metro.App.Views {
             bool sectionClipActive = activeVisibility != null && activeVisibility.SectionClipping;
             StationSectionPlane sectionPlane = sectionClipActive ? activeVisibility.Section : default;
 
-            bool grassSkipLow = StationGraphicsSettings.MinimumModelLod >= 1;
-            bool grassBalanced = !grassSkipLow && StationGraphicsSettings.ModelLodBias < 0.99f;
+            var activeTier = ModelDetailTiers.Active;
+            bool grassSkipLow = activeTier == ModelDetailTier.Low;
+            bool grassBalanced = activeTier == ModelDetailTier.Balanced;
             bool isOrthoCam = activeCamera != null && activeCamera.orthographic;
             float orthoGrassDist = isOrthoCam ? activeCamera.orthographicSize * 1.4f : 0f;
             float grassFadeStart = grassBalanced ? StationLawnGrass.BalancedFadeStartDistance : StationLawnGrass.HighFadeStartDistance;
@@ -1338,13 +1321,6 @@ namespace Metro.App.Views {
                 if (batch.SkipOnLowDetail && grassSkipLow) {
                     LastFrustumCulledBatches++;
                     continue;
-                }
-                if (batch.SkipWhenOtherLevel) {
-                    var visTarget = batch.ResolveVisibilityTarget();
-                    if (visTarget != null && visTarget.OtherLevelLod) {
-                        LastFrustumCulledBatches++;
-                        continue;
-                    }
                 }
 
                 var bounds = batch.WorldBounds;
@@ -1371,10 +1347,6 @@ namespace Metro.App.Views {
                         LastFrustumCulledBatches++;
                         continue;
                     }
-                    if (batch.MidDetailMesh != null &&
-                        (grassBalanced || (batch.MidDetailDistance > 0f && camDist > batch.MidDetailDistance))) {
-                        mesh = batch.MidDetailMesh;
-                    }
                 }
 
                 var mat = renderer.sharedMaterial;
@@ -1383,11 +1355,6 @@ namespace Metro.App.Views {
                     if (!mat.enableInstancing) mat.enableInstancing = true;
                     batch.LastCheckedMaterial = mat;
                 }
-                if (!ReferenceEquals(mesh, batch.LastCheckedMesh)) {
-                    batch.CachedUseMeshLods = mesh.lodCount > 1;
-                    batch.LastCheckedMesh = mesh;
-                }
-                bool useMeshLods = batch.CachedUseMeshLods;
 
                 MaterialPropertyBlock block = null;
                 if (renderer.HasPropertyBlock()) {
@@ -1399,14 +1366,6 @@ namespace Metro.App.Views {
                 var shadowMode = suppressStandaloneShadows
                     ? UnityEngine.Rendering.ShadowCastingMode.Off
                     : batch.ShadowCasting;
-                int tier = 0;
-                if (useMeshLods) {
-                    tier = activeCamera != null
-                        ? SelectMeshLod(mesh, batch, bounds, offset)
-                        : (batch.ResolveVisibilityTarget() is { OtherLevelLod: true }
-                            ? StationGraphicsSettings.OtherLevelTier(mesh.lodCount)
-                            : 0);
-                }
 
                 var slices = batch.FollowTransformOffset ? batch.ResolveDrawSlices() : rawSlices;
 
@@ -1417,18 +1376,6 @@ namespace Metro.App.Views {
                 if (sectionClipActive && !mat.HasProperty("_SectionPlane")) {
                     coalesceScratch ??= new Matrix4x4[StationInstancedSurfaceBatch.MaxInstancesPerDraw];
                     int kept = 0;
-                    var rpClip = default(RenderParams);
-                    if (useMeshLods) {
-                        rpClip = new RenderParams(mat) {
-                            camera = drawCamera,
-                            layer = layer,
-                            matProps = block,
-                            shadowCastingMode = shadowMode,
-                            receiveShadows = receiveShadows,
-                            worldBounds = bounds,
-                            forceMeshLod = tier,
-                        };
-                    }
                     bool anyKept = false;
                     for (int s = 0; s < slices.Length; s++) {
                         var slice = slices[s];
@@ -1441,11 +1388,8 @@ namespace Metro.App.Views {
                             if (kept == StationInstancedSurfaceBatch.MaxInstancesPerDraw) {
                                 anyKept = true;
                                 LastSubmittedDrawCalls++;
-                                if (useMeshLods)
-                                    Graphics.RenderMeshInstanced(rpClip, mesh, batch.SubmeshIndex, coalesceScratch, kept);
-                                else
-                                    Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, coalesceScratch, kept, block,
-                                        shadowMode, receiveShadows, layer, drawCamera);
+                                Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, coalesceScratch, kept, block,
+                                    shadowMode, receiveShadows, layer, drawCamera);
                                 kept = 0;
                             }
                         }
@@ -1453,11 +1397,8 @@ namespace Metro.App.Views {
                     if (kept > 0) {
                         anyKept = true;
                         LastSubmittedDrawCalls++;
-                        if (useMeshLods)
-                            Graphics.RenderMeshInstanced(rpClip, mesh, batch.SubmeshIndex, coalesceScratch, kept);
-                        else
-                            Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, coalesceScratch, kept, block,
-                                shadowMode, receiveShadows, layer, drawCamera);
+                        Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, coalesceScratch, kept, block,
+                            shadowMode, receiveShadows, layer, drawCamera);
                     }
                     if (anyKept) {
                         if (drawCamera == null) batch.LastGlobalSubmitFrame = currentFrame;
@@ -1469,7 +1410,7 @@ namespace Metro.App.Views {
                 // Coalesce spatial chunks that share identical GPU draw state (and carry no
                 // per-renderer MaterialPropertyBlock) into packed <=1023-instance draw calls.
                 if (block == null) {
-                    var key = new DrawBucketKey(mesh, batch.SubmeshIndex, mat, layer, shadowMode, useMeshLods ? tier : -1, useMeshLods);
+                    var key = new DrawBucketKey(mesh, batch.SubmeshIndex, mat, layer, shadowMode);
                     if (!coalesceMap.TryGetValue(key, out var bucket)) {
                         if (poolCursor < bucketPool.Count) {
                             bucket = bucketPool[poolCursor++];
@@ -1503,29 +1444,14 @@ namespace Metro.App.Views {
                     continue;
                 }
 
-                var renderParams = default(RenderParams);
-                if (useMeshLods) {
-                    renderParams = new RenderParams(mat) {
-                        camera = drawCamera,
-                        layer = layer,
-                        matProps = block,
-                        shadowCastingMode = shadowMode,
-                        receiveShadows = receiveShadows,
-                        worldBounds = bounds,
-                        forceMeshLod = tier,
-                    };
-                }
                 bool submittedAny = false;
                 for (int s = 0; s < slices.Length; s++) {
                     var slice = slices[s];
                     if (slice == null || slice.Length == 0) continue;
                     submittedAny = true;
                     if (!skipGlobalSubmittedThisFrame) LastSubmittedDrawCalls++;
-                    if (useMeshLods)
-                        Graphics.RenderMeshInstanced(renderParams, mesh, batch.SubmeshIndex, slice, slice.Length);
-                    else
-                        Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, slice, slice.Length, block,
-                            shadowMode, receiveShadows, layer, drawCamera);
+                    Graphics.DrawMeshInstanced(mesh, batch.SubmeshIndex, mat, slice, slice.Length, block,
+                        shadowMode, receiveShadows, layer, drawCamera);
                 }
                 if (submittedAny) {
                     if (drawCamera == null) batch.LastGlobalSubmitFrame = currentFrame;
@@ -1540,26 +1466,11 @@ namespace Metro.App.Views {
                 int sliceCount = bucket.Slices.Count;
                 if (sliceCount == 0) continue;
                 var key = bucket.Key;
-                var rp = default(RenderParams);
-                if (key.UseMeshLods) {
-                    rp = new RenderParams(key.Material) {
-                        camera = drawCamera,
-                        layer = key.Layer,
-                        matProps = null,
-                        shadowCastingMode = key.ShadowMode,
-                        receiveShadows = receiveShadows,
-                        worldBounds = bucket.WorldBounds,
-                        forceMeshLod = key.ForceMeshLod,
-                    };
-                }
                 if (sliceCount == 1) {
                     var only = bucket.Slices[0];
                     LastSubmittedDrawCalls++;
-                    if (key.UseMeshLods)
-                        Graphics.RenderMeshInstanced(rp, key.Mesh, key.SubmeshIndex, only, only.Length);
-                    else
-                        Graphics.DrawMeshInstanced(key.Mesh, key.SubmeshIndex, key.Material, only, only.Length, null,
-                            key.ShadowMode, receiveShadows, key.Layer, drawCamera);
+                    Graphics.DrawMeshInstanced(key.Mesh, key.SubmeshIndex, key.Material, only, only.Length, null,
+                        key.ShadowMode, receiveShadows, key.Layer, drawCamera);
                     continue;
                 }
                 coalesceScratch ??= new Matrix4x4[maxPerDraw];
@@ -1577,75 +1488,20 @@ namespace Metro.App.Views {
                         remaining -= copy;
                         if (packed == maxPerDraw) {
                             LastSubmittedDrawCalls++;
-                            if (key.UseMeshLods)
-                                Graphics.RenderMeshInstanced(rp, key.Mesh, key.SubmeshIndex, coalesceScratch, packed);
-                            else
-                                Graphics.DrawMeshInstanced(key.Mesh, key.SubmeshIndex, key.Material, coalesceScratch, packed, null,
-                                    key.ShadowMode, receiveShadows, key.Layer, drawCamera);
+                            Graphics.DrawMeshInstanced(key.Mesh, key.SubmeshIndex, key.Material, coalesceScratch, packed, null,
+                                key.ShadowMode, receiveShadows, key.Layer, drawCamera);
                             packed = 0;
                         }
                     }
                 }
                 if (packed > 0) {
                     LastSubmittedDrawCalls++;
-                    if (key.UseMeshLods)
-                        Graphics.RenderMeshInstanced(rp, key.Mesh, key.SubmeshIndex, coalesceScratch, packed);
-                    else
-                        Graphics.DrawMeshInstanced(key.Mesh, key.SubmeshIndex, key.Material, coalesceScratch, packed, null,
-                            key.ShadowMode, receiveShadows, key.Layer, drawCamera);
+                    Graphics.DrawMeshInstanced(key.Mesh, key.SubmeshIndex, key.Material, coalesceScratch, packed, null,
+                        key.ShadowMode, receiveShadows, key.Layer, drawCamera);
                 }
             }
 
             if (instT0 != 0) StationBenchmarkRecorder.RecordInstancedTicks(System.Diagnostics.Stopwatch.GetTimestamp() - instT0, LastSubmittedDrawCalls);
-        }
-
-        public void SampleLodView(Camera camera) {
-            bool orthographic = camera.orthographic;
-            var position = camera.transform.position;
-            float height = orthographic ? 2f * camera.orthographicSize :
-                2f * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f);
-            float near = camera.nearClipPlane;
-            float bias = StationGraphicsSettings.ModelLodBias;
-            int minimum = StationGraphicsSettings.MinimumModelLod;
-            int otherLevelMinimum = StationGraphicsSettings.OtherLevelModelLod;
-            bool posSame = Application.isPlaying
-                ? (position - lodCameraPosition).sqrMagnitude < 0.01f
-                : position.Equals(lodCameraPosition);
-            if (posSame && height == lodFrustumHeight &&
-                near == lodNearClip && bias == lodProfileBias && minimum == lodProfileMinimum &&
-                otherLevelMinimum == lodProfileOtherLevelMinimum && orthographic == lodOrthographic) return;
-            lodCameraPosition = position;
-            lodFrustumHeight = height;
-            lodNearClip = near;
-            lodProfileBias = bias;
-            lodProfileMinimum = minimum;
-            lodProfileOtherLevelMinimum = otherLevelMinimum;
-            lodOrthographic = orthographic;
-            lodViewVersion++;
-        }
-
-        public int SelectMeshLod(Mesh mesh, StationInstancedSurfaceBatch batch, Bounds worldBounds, Vector3 offset) {
-            if (batch.Matrices.Length == 0) return 0;
-            var target = batch.ResolveVisibilityTarget();
-            bool otherLevel = target != null && target.OtherLevelLod;
-            if (batch.LastLodViewVersion == lodViewVersion &&
-                batch.LastLodOtherLevel == otherLevel &&
-                offset.Equals(batch.LastLodOffset))
-                return batch.LastMeshLod;
-            float size = batch.CachedInstanceSize;
-            if (size < 0f) {
-                size = StationPrefabMeshTemplate.TransformBounds(mesh.bounds, batch.Matrices[0]).size.magnitude;
-                batch.CachedInstanceSize = size;
-            }
-            float viewHeight = lodOrthographic ? lodFrustumHeight : lodFrustumHeight *
-                Mathf.Max(lodNearClip, Mathf.Sqrt(worldBounds.SqrDistance(lodCameraPosition)));
-            int previous = batch.LastLodOtherLevel == otherLevel ? batch.LastMeshLod : -1;
-            batch.LastMeshLod = StationGraphicsSettings.SelectTier(
-                size / Mathf.Max(.01f, viewHeight), previous, mesh.lodCount, otherLevel);
-            batch.LastLodViewVersion = lodViewVersion;
-            batch.LastLodOtherLevel = otherLevel;
-            batch.LastLodOffset = offset;
-            return batch.LastMeshLod;
         }
     }
 
@@ -4132,7 +3988,6 @@ namespace Metro.App.Views {
             if (string.Equals(style, "doorway", StringComparison.Ordinal)) {
                 var parent = context.RoleRoot(Role);
                 root = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
-                StationRigidModelLods.Apply(root, entry.prefab.name);
                 StationCommonMaterials.UpgradePrefabHierarchy(root, entry.prefab.name);
                 root.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
                 var pivot = Pivot(module, entry);
@@ -4221,7 +4076,6 @@ namespace Metro.App.Views {
             }
             var style = module.Config != null ? module.Config.Text("style") : "";
             var root = UnityEngine.Object.Instantiate(entry.prefab, stagingRoot, false);
-            StationRigidModelLods.Apply(root, entry.prefab.name);
             StationCommonMaterials.UpgradePrefabHierarchy(root, entry.prefab.name);
             root.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             StationEditTrace.AddInstantiatedPrefab();
@@ -4287,7 +4141,6 @@ namespace Metro.App.Views {
                 return null;
             }
             var root = UnityEngine.Object.Instantiate(entry.prefab, stagingRoot, false);
-            StationRigidModelLods.Apply(root, entry.prefab.name);
             StationCommonMaterials.UpgradePrefabHierarchy(root, entry.prefab.name);
             root.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             root.transform.SetPositionAndRotation(ModulePlacement.Resolve(record, entry, index),
@@ -5276,7 +5129,6 @@ namespace Metro.App.Views {
                 StationTunnelMeshes.Lining(width, (int)depth, tunnelCasing), palette, meshes);
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
                 if (r == null) continue;
-                r.forceMeshLod = 0;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
@@ -6494,7 +6346,6 @@ namespace Metro.App.Views {
             string key, WorldState state) {
             var parent = context.RoleRoot(Role);
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
-            StationRigidModelLods.Apply(go, entry.prefab.name);
             StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(
@@ -6553,7 +6404,6 @@ namespace Metro.App.Views {
             if (visual.Key == "tvm")
                 StationTvmStyle.Apply(go, document?.City, StationTvmStyle.PrimaryLineHex(document),
                     state.TvmMaterials, state.TvmMarquees, state.Materials, state.Textures);
-            StationRigidModelLods.Apply(go, entry.prefab.name);
             StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             var record = index != null ? index.GetModule(module.Id) : null;
@@ -6659,7 +6509,6 @@ namespace Metro.App.Views {
             reportUnresolved("booth-prefab-fallback", module.Type, module.Id,
                 "the canonical booth prefab stands in for the saved " + width + "×" + depth + " m booth.");
             var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
-            StationRigidModelLods.Apply(go, entry.prefab.name);
             StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
             go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
             go.transform.SetPositionAndRotation(ModulePlacement.Resolve(index != null ? index.GetModule(module.Id) : null, entry, index),
@@ -6727,7 +6576,6 @@ namespace Metro.App.Views {
             root.name = "ghost " + (string.IsNullOrEmpty(record.Id) ? "glass" : record.Id) + " glass";
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
                 if (r == null) continue;
-                r.forceMeshLod = 0;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
@@ -7042,7 +6890,6 @@ namespace Metro.App.Views {
             root.name = "ghost " + (string.IsNullOrEmpty(record.Id) ? "mirror" : record.Id) + " mirror";
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
                 if (r == null) continue;
-                r.forceMeshLod = 0;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }

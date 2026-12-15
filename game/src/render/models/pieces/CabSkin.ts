@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js'
-import { setModelDetail } from '../../modelDetail.ts'
+import { currentModelDetail } from '../tierGeometry.ts'
 import { cabShellGeometry } from './TrainShell.ts'
 import { CabFrontSurface } from './CabFrontSurface.ts'
 
@@ -171,11 +171,16 @@ export function seatCabFront(mesh: THREE.Mesh, shell: THREE.Mesh, nose: number, 
   reference: number, lift: number, thicknessScale = .03): void {
   // Sample interiors as well as edges: a single large front triangle would
   // chord across the rounded shoulder and disappear behind the painted shell.
-  const source = mesh.geometry, low = mesh.userData.lowDetailGeometry as THREE.BufferGeometry | undefined
-  const detailed = new TessellateModifier(.12, 8).modify(source)
-  const reduced = low ? new TessellateModifier(.55, 2).modify(low) : undefined
-  source.dispose(); mesh.geometry = detailed
-  if (reduced) setModelDetail(mesh, reduced)
+  const detail = currentModelDetail()
+  const source = mesh.geometry
+  const modifier = detail === 'high'
+    ? new TessellateModifier(.12, 8)
+    : detail === 'balanced'
+      ? new TessellateModifier(.28, 4)
+      : new TessellateModifier(.55, 2)
+  const geometry = modifier.modify(source)
+  source.dispose()
+  mesh.geometry = geometry
   mesh.updateMatrix(); shell.updateMatrixWorld(true)
   const inverse = mesh.matrix.clone().invert(), point = new THREE.Vector3()
   let surface = frontSurfaces.get(shell)
@@ -183,25 +188,22 @@ export function seatCabFront(mesh: THREE.Mesh, shell: THREE.Mesh, nose: number, 
   const inverseShell = shell.matrixWorld.clone().invert()
   const ray = new THREE.Ray(), hit = new THREE.Vector3()
   const cache: Map<string,number> = shell.userData.frontSamples ??= new Map<string,number>()
-  for (const geometry of [mesh.geometry, mesh.userData.lowDetailGeometry as THREE.BufferGeometry | undefined]) {
-    if (!geometry) continue
-    const p = geometry.getAttribute('position')
-    for (let i = 0; i < p.count; i++) {
-      point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrix)
-      const key = `${point.y.toFixed(6)},${point.z.toFixed(6)}`
-      let x = cache.get(key)
-      if (x === undefined) {
-        ray.origin.set(nose+outward*4,point.y,point.z)
-        ray.direction.set(-outward,0,0)
-        ray.applyMatrix4(inverseShell)
-        if (!surface.intersect(ray, hit)) throw new Error('Cab fitting lies outside its shell')
-        x = hit.applyMatrix4(shell.matrixWorld).x
-        cache.set(key,x)
-      }
-      point.x = x + outward * (lift + (outward*(point.x-nose)-reference)*thicknessScale)
-      point.applyMatrix4(inverse); p.setXYZ(i,point.x,point.y,point.z)
+  const p = geometry.getAttribute('position')
+  for (let i = 0; i < p.count; i++) {
+    point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrix)
+    const key = `${point.y.toFixed(6)},${point.z.toFixed(6)}`
+    let x = cache.get(key)
+    if (x === undefined) {
+      ray.origin.set(nose+outward*4,point.y,point.z)
+      ray.direction.set(-outward,0,0)
+      ray.applyMatrix4(inverseShell)
+      if (!surface.intersect(ray, hit)) throw new Error('Cab fitting lies outside its shell')
+      x = hit.applyMatrix4(shell.matrixWorld).x
+      cache.set(key,x)
     }
-    p.needsUpdate = true
-    geometry.computeBoundingBox(); geometry.computeBoundingSphere()
+    point.x = x + outward * (lift + (outward*(point.x-nose)-reference)*thicknessScale)
+    point.applyMatrix4(inverse); p.setXYZ(i,point.x,point.y,point.z)
   }
+  p.needsUpdate = true
+  geometry.computeBoundingBox(); geometry.computeBoundingSphere()
 }

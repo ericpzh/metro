@@ -9,7 +9,7 @@ import type { ModuleContext } from '../PieceBuilder.ts'
 import { liftLandingRows, liftLevels, liftServesSide, liftSizeOf, liftStops, type LiftModule } from '../../../sim/lifts.ts'
 import { solidAt } from '../../../sim/ground.ts'
 import type { Module, StationData } from '../../../sim/types.ts'
-import { omitModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { atLeastBalanced, isHighDetail, isLowDetail, tierBeamGeometry, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import { batchStaticParts } from '../../batchStaticModule.ts'
 import { attachedExitLift, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
@@ -150,32 +150,35 @@ function telescopingDoors(
     // Meet the two inner leaves (i === 0, same Y track) flush at x = 0 with zero overlap while
     // stacking cleanly with the outer leaf (i === 1, separate Y track) at 0.68 m when open.
     const leafX = sign * (i === 0 ? LIFT_PANEL_W / 2 : 0.54) * k
-    const leaf = slab(
-      parent,
+    const leaf = new THREE.Mesh(
+      tierPanelGeometry(
+        (glazed ? LIFT_PANEL_W - 0.002 : LIFT_PANEL_W) * k,
+        0.035 * k,
+        glazed ? height - 0.002 : height,
+        'y',
+      ),
       panel,
-      leafX,
-      y + i * trackStep,
-      z,
-      (glazed ? LIFT_PANEL_W - 0.002 : LIFT_PANEL_W) * k,
-      0.035 * k,
-      glazed ? height - 0.002 : height,
     )
+    leaf.position.set(leafX, y + i * trackStep, z)
+    parent.add(leaf)
     leaf.name = landing ? 'landing-door-leaf' : 'cabin-door-leaf'
-    if (glazed) {
-      // Non-overlapping frame members: full-height stiles flank an inner top rail and inner kickplate.
-      for (const x of [-1, 1]) slab(leaf, steel, x * (LIFT_PANEL_W / 2 - 0.025) * k, 0, 0, stileW, frameD, height)
-      slab(leaf, steel, 0, 0, height / 2 - 0.04, innerW, frameD, 0.08)
-      slab(leaf, steel, 0, 0, -height / 2 + kickH / 2, innerW, frameD, kickH)
-      if (stripe) slab(leaf, stripe, 0, (y > 0 ? 0.024 : -0.024) * k, -0.16, innerW, 0.012 * k, 0.025)
-    }
-    if (i === 0 && sign === -1) {
-      // Recessed centre meeting-edge astragal bridging x = 0 cleanly without coplanar overlap.
-      const astragal = slab(leaf, steel, (LIFT_PANEL_W / 2) * k, 0, 0, 0.004 * k, 0.028 * k, height - 0.004)
-      astragal.name = 'door-astragal'
-    }
-    if (sticker && (!sticker.innerOnly || i === 0)) {
-      atlasPlate(leaf, sticker.mat, sticker.cell, sticker.w * k, sticker.h, 0, facing * (0.0175 * k + 0.0015), sticker.z - z,
-        facing < 0 ? 0 : Math.PI)
+    if (atLeastBalanced()) {
+      if (glazed) {
+        // Non-overlapping frame members: full-height stiles flank an inner top rail and inner kickplate.
+        for (const x of [-1, 1]) slab(leaf, steel, x * (LIFT_PANEL_W / 2 - 0.025) * k, 0, 0, stileW, frameD, height)
+        slab(leaf, steel, 0, 0, height / 2 - 0.04, innerW, frameD, 0.08)
+        slab(leaf, steel, 0, 0, -height / 2 + kickH / 2, innerW, frameD, kickH)
+        if (stripe && isHighDetail()) slab(leaf, stripe, 0, (y > 0 ? 0.024 : -0.024) * k, -0.16, innerW, 0.012 * k, 0.025)
+      }
+      if (isHighDetail() && i === 0 && sign === -1) {
+        // Recessed centre meeting-edge astragal bridging x = 0 cleanly without coplanar overlap.
+        const astragal = slab(leaf, steel, (LIFT_PANEL_W / 2) * k, 0, 0, 0.004 * k, 0.028 * k, height - 0.004)
+        astragal.name = 'door-astragal'
+      }
+      if (sticker && (!sticker.innerOnly || i === 0)) {
+        atlasPlate(leaf, sticker.mat, sticker.cell, sticker.w * k, sticker.h, 0, facing * (0.0175 * k + 0.0015), sticker.z - z,
+          facing < 0 ? 0 : Math.PI)
+      }
     }
     registerDoorLeaf(leaf, sign, i === 0 ? 0.68 - LIFT_PANEL_W / 2 : 0.14, doors, side)
   }
@@ -215,7 +218,7 @@ function steelLandingPortal(g: THREE.Group, height: number, back: boolean, mats:
   for (const x of [-0.79, 0.79]) slab(g, mats.darkSteel, x * k, y, height + 1.16, 0.18 * k, 0.16 * k, 2.32)
   slab(g, mats.darkSteel, 0, y, height + 2.43, 1.74 * k, 0.16 * k, 0.22)
   slab(g, mats.darkSteel, 0, y - side * 0.02 * k, height + 0.03, 1.9 * k, 0.22 * k, 0.06)
-  if (callPanel) {
+  if (callPanel && atLeastBalanced()) {
     slab(g, mats.black, 0.6 * k, y + side * 0.03 * k, height + 1.35, 0.3 * k, 0.04 * k, 0.18)
     slab(g, mats.ledGreen, 0.6 * k, y + side * 0.05 * k, height + 1.35, 0.12 * k, 0.02 * k, 0.07)
   }
@@ -251,21 +254,25 @@ function landingPortal(
   // Keep the landing sill inside the side shaft-crossbeams (±0.94 * k) and seat the jambs
   // cleanly on top of the 7 cm sill so neither sill nor jambs z-fight at the doorway corners.
   slab(g, steel, 0, side * 0.90 * k, L + 0.035, (glazed ? 1.76 : 1.74) * k, 0.22 * k, 0.07)
-  slab(g, mats.black, 0, side * 0.90 * k, L + 0.0705, 1.0 * k, 0.012 * k, 0.002)
+  if (isHighDetail()) slab(g, mats.black, 0, side * 0.90 * k, L + 0.0705, 1.0 * k, 0.012 * k, 0.002)
   for (const x of [-0.79, 0.79]) slab(g, steel, x * k, jambY, L + 1.195, 0.18 * k, 0.14 * k, 2.25)
   slab(g, steel, 0, jambY, L + 2.45, 1.74 * k, 0.14 * k, 0.26)
-  atlasPlate(g, rig.deco.decal, plateCell(spec.label), 0.1, 0.1, 0, face + side * 0.001, L + 2.45, yaw)
-  // Hall station on the right-hand jamb.
-  const hx = right * 0.79 * k
-  slab(g, steel, hx, face + side * 0.003, L + 1.22, 0.11 * k, 0.006, 0.42)
-  const fy = face + side * 0.006
-  indicator(g, mats, rig, spec.label, hx, fy, L + 1.36, yaw)
-  if (spec.up) pushButton(g, steel, mats.black, rig.deco.decal, LIFT_CELLS.callUp, hx, fy, L + 1.24, yaw)
-  if (spec.down) pushButton(g, steel, mats.black, rig.deco.decal, LIFT_CELLS.callDown, hx, fy, L + (spec.up ? 1.16 : 1.2), yaw)
-  rod(g, mats.darkSteel, 0.009, 0.006, hx, fy + side * 0.003, L + 1.07, 'y', 8)
-  if (spec.fireBox) {
-    slab(g, steel, hx, face + side * 0.003, L + 1.86, 0.11 * k, 0.006, 0.1)
-    atlasPlate(g, rig.deco.decal, LIFT_CELLS.fireBox, 0.084, 0.056, hx, fy + side * 0.0005, L + 1.86, yaw)
+  if (atLeastBalanced()) {
+    atlasPlate(g, rig.deco.decal, plateCell(spec.label), 0.1, 0.1, 0, face + side * 0.001, L + 2.45, yaw)
+    // Hall station on the right-hand jamb.
+    const hx = right * 0.79 * k
+    slab(g, steel, hx, face + side * 0.003, L + 1.22, 0.11 * k, 0.006, 0.42)
+    const fy = face + side * 0.006
+    indicator(g, mats, rig, spec.label, hx, fy, L + 1.36, yaw)
+    if (isHighDetail()) {
+      if (spec.up) pushButton(g, steel, mats.black, rig.deco.decal, LIFT_CELLS.callUp, hx, fy, L + 1.24, yaw)
+      if (spec.down) pushButton(g, steel, mats.black, rig.deco.decal, LIFT_CELLS.callDown, hx, fy, L + (spec.up ? 1.16 : 1.2), yaw)
+      rod(g, mats.darkSteel, 0.009, 0.006, hx, fy + side * 0.003, L + 1.07, 'y', 8)
+    }
+    if (spec.fireBox) {
+      slab(g, steel, hx, face + side * 0.003, L + 1.86, 0.11 * k, 0.006, 0.1)
+      atlasPlate(g, rig.deco.decal, LIFT_CELLS.fireBox, 0.084, 0.056, hx, fy + side * 0.0005, L + 1.86, yaw)
+    }
   }
 }
 
@@ -276,6 +283,7 @@ function landingPortal(
  * outer face of the wall they are stuck to.
  */
 function wallStickers(g: THREE.Group, deco: LiftDecals, L: number, back: boolean, k: number, plane: number, glass: boolean): void {
+  if (isLowDetail()) return
   const side = back ? 1 : -1
   const right = back ? -1 : 1
   const off = plane + 0.0015
@@ -298,6 +306,7 @@ function wallStickers(g: THREE.Group, deco: LiftDecals, L: number, back: boolean
  * its sign and `u` the position along the wall.
  */
 function spider(g: THREE.Group, steel: THREE.Material, normal: 'x' | 'y', s: number, u: number, z: number, k: number): void {
+  if (!isHighDetail()) return
   const along = (d: number, v: number, sx: number, sy: number, sz: number): THREE.Mesh =>
     normal === 'x' ? slab(g, steel, s * d, v, z, sx, sy, sz) : slab(g, steel, v, s * d, z, sy, sx, sz)
   along(0.963 * k, u, 0.026 * k, 0.03, 0.03)
@@ -367,48 +376,56 @@ function cabinInterior(
   ctx: ModuleContext, cabin: THREE.Group, steel: THREE.Material, rig: LiftRig,
   labels: string[], order: number[], k: number, glassCab: boolean, anyBack: boolean,
 ): void {
+  if (isLowDetail()) return
+  const high = isHighDetail()
   const m = ctx.mats
   const { deco } = rig
   // Polished granite tiles framed by a stainless border strip.
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.36 * k, 1.36 * k), deco.floor)
   floor.position.set(0, 0, 0.1015)
   cabin.add(floor)
-  for (const s of [-1, 1]) {
-    slab(cabin, steel, s * 0.69 * k, 0, 0.103, 0.025 * k, 1.405 * k, 0.006)
-    slab(cabin, steel, 0, s * 0.69 * k, 0.103, 1.355 * k, 0.025 * k, 0.006)
-  }
-  for (const s of anyBack ? [-1, 1] : [-1]) {
-    slab(cabin, steel, 0, s * 0.705 * k, 0.104, 1.08 * k, 0.06 * k, 0.008)
-    slab(cabin, m.black, 0, s * 0.705 * k, 0.1085, 1.0 * k, 0.008 * k, 0.002)
+  if (high) {
+    for (const s of [-1, 1]) {
+      slab(cabin, steel, s * 0.69 * k, 0, 0.103, 0.025 * k, 1.405 * k, 0.006)
+      slab(cabin, steel, 0, s * 0.69 * k, 0.103, 1.355 * k, 0.025 * k, 0.006)
+    }
+    for (const s of anyBack ? [-1, 1] : [-1]) {
+      slab(cabin, steel, 0, s * 0.705 * k, 0.104, 1.08 * k, 0.06 * k, 0.008)
+      slab(cabin, m.black, 0, s * 0.705 * k, 0.1085, 1.0 * k, 0.008 * k, 0.002)
+    }
   }
   // Suspended ceiling.
   slab(cabin, steel, 0, 0, 2.35, 1.42 * k, 1.42 * k, 0.02)
   slab(cabin, m.glow, 0, 0, 2.337, 0.82 * k, 0.82 * k, 0.006)
-  for (const s of [-1, 1]) {
-    slab(cabin, m.darkSteel, s * 0.42 * k, 0, 2.335, 0.02 * k, 0.86 * k, 0.01)
-    slab(cabin, m.darkSteel, 0, s * 0.42 * k, 2.335, 0.86 * k, 0.02 * k, 0.01)
+  if (high) {
+    for (const s of [-1, 1]) {
+      slab(cabin, m.darkSteel, s * 0.42 * k, 0, 2.335, 0.02 * k, 0.86 * k, 0.01)
+      slab(cabin, m.darkSteel, 0, s * 0.42 * k, 2.335, 0.86 * k, 0.02 * k, 0.01)
+    }
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      rod(cabin, m.darkSteel, 0.045, 0.004, sx * 0.56 * k, sy * 0.56 * k, 2.338, 'z', 12)
+      rod(cabin, m.glow, 0.034, 0.006, sx * 0.56 * k, sy * 0.56 * k, 2.336, 'z', 12)
+    }
+    rod(cabin, m.white, 0.05, 0.01, -0.3 * k, 0.6 * k, 2.335, 'z', 12)
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), m.black)
+    dome.rotation.x = Math.PI
+    dome.position.set(-0.3 * k, 0.6 * k, 2.331)
+    cabin.add(dome)
+    slab(cabin, m.darkSteel, 0.3 * k, 0.6 * k, 2.337, 0.1, 0.1, 0.004)
   }
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    rod(cabin, m.darkSteel, 0.045, 0.004, sx * 0.56 * k, sy * 0.56 * k, 2.338, 'z', 12)
-    rod(cabin, m.glow, 0.034, 0.006, sx * 0.56 * k, sy * 0.56 * k, 2.336, 'z', 12)
-  }
-  rod(cabin, m.white, 0.05, 0.01, -0.3 * k, 0.6 * k, 2.335, 'z', 12)
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), m.black)
-  dome.rotation.x = Math.PI
-  dome.position.set(-0.3 * k, 0.6 * k, 2.331)
-  cabin.add(dome)
-  slab(cabin, m.darkSteel, 0.3 * k, 0.6 * k, 2.337, 0.1, 0.1, 0.004)
 
   // Round handrails on returns, clear of both operating panels.
+  const railSegs = tierSegments(12, 6, 6)
+  const postSegs = tierSegments(10, 5, 5)
   for (const sx of [-1, 1]) {
     const y0 = sx > 0 ? -0.34 * k : -0.52 * k
     const y1 = 0.52 * k
-    rod(cabin, steel, 0.018, y1 - y0, sx * 0.635 * k, (y0 + y1) / 2, 0.88, 'y', 12)
-    for (const y of [y0, y1]) rod(cabin, steel, 0.016, 0.06 * k, sx * 0.665 * k, y, 0.88, 'x', 10)
+    rod(cabin, steel, 0.018, y1 - y0, sx * 0.635 * k, (y0 + y1) / 2, 0.88, 'y', railSegs)
+    for (const y of [y0, y1]) rod(cabin, steel, 0.016, 0.06 * k, sx * 0.665 * k, y, 0.88, 'x', postSegs)
   }
   if (!anyBack) {
-    rod(cabin, steel, 0.018, 1.0 * k, 0, 0.635 * k, 0.88, 'x', 12)
-    for (const x of [-0.5 * k, 0.5 * k]) rod(cabin, steel, 0.016, 0.06 * k, x, 0.665 * k, 0.88, 'y', 10)
+    rod(cabin, steel, 0.018, 1.0 * k, 0, 0.635 * k, 0.88, 'x', railSegs)
+    for (const x of [-0.5 * k, 0.5 * k]) rod(cabin, steel, 0.016, 0.06 * k, x, 0.665 * k, 0.88, 'y', postSegs)
   }
 
   // Main car operating panel on the +x wall beside the front door.
@@ -416,9 +433,10 @@ function cabinInterior(
   slab(cabin, steel, 0.685 * k, cy, glassCab ? 1.22 : 1.2, 0.03 * k, 0.22 * k, glassCab ? 2.24 : 1.3)
   const fx = 0.67 * k
   const yaw = -Math.PI / 2
+  indicator(cabin, m, rig, labels[order[0]] ?? '1', fx, cy, 1.62, yaw, 1.4)
+  if (!high) return
   atlasPlate(cabin, deco.decal, LIFT_CELLS.capacity, 0.165, 0.055, fx - 0.0006, cy, 1.78, yaw)
   if (glassCab) atlasPlate(cabin, deco.decal, LIFT_CELLS.inspection, 0.16, 0.08, fx - 0.0006, cy, 2.02, yaw)
-  indicator(cabin, m, rig, labels[order[0]] ?? '1', fx, cy, 1.62, yaw, 1.4)
   const shown = order.slice(0, 12)
   const rows = Math.ceil(shown.length / 2)
   shown.forEach((index, i) => {
@@ -461,18 +479,23 @@ function cabinInterior(
  * above each car door, the inspection box and a low yellow balustrade.
  */
 function carTop(cabin: THREE.Group, m: ModuleContext['mats'], k: number, anyBack: boolean): void {
+  if (isLowDetail()) return
+  const high = isHighDetail()
   for (const sx of [-1, 1]) {
     slab(cabin, m.darkSteel, sx * 0.765 * k, 0, 1.33, 0.03 * k, 0.1 * k, 2.62)
-    for (const z of [0.16, 2.56]) slab(cabin, m.black, sx * 0.78 * k, 0, z, 0.03 * k, 0.07 * k, 0.1)
+    if (high) for (const z of [0.16, 2.56]) slab(cabin, m.black, sx * 0.78 * k, 0, z, 0.03 * k, 0.07 * k, 0.1)
   }
   slab(cabin, m.darkSteel, 0, 0, 2.58, 1.53 * k, 0.1 * k, 0.12)
-  slab(cabin, m.darkSteel, -0.665 * k, 0.21 * k, 2.55, 0.05 * k, 0.42 * k, 0.05)
-  slab(cabin, m.darkSteel, -0.665 * k, 0.42 * k, 2.535, 0.06 * k, 0.08 * k, 0.05)
   for (const s of anyBack ? [-1, 1] : [-1]) {
     slab(cabin, m.darkSteel, 0, s * 0.665 * k, 2.55, 1.3 * k, 0.09 * k, 0.13)
-    slab(cabin, m.black, 0, s * 0.713 * k, 2.55, 1.12 * k, 0.006, 0.025)
-    for (const x of [-0.56, 0.56]) rod(cabin, m.black, 0.03, 0.012, x * k, s * 0.718 * k, 2.55, 'y', 12)
+    if (high) {
+      slab(cabin, m.black, 0, s * 0.713 * k, 2.55, 1.12 * k, 0.006, 0.025)
+      for (const x of [-0.56, 0.56]) rod(cabin, m.black, 0.03, 0.012, x * k, s * 0.718 * k, 2.55, 'y', 12)
+    }
   }
+  if (!high) return
+  slab(cabin, m.darkSteel, -0.665 * k, 0.21 * k, 2.55, 0.05 * k, 0.42 * k, 0.05)
+  slab(cabin, m.darkSteel, -0.665 * k, 0.42 * k, 2.535, 0.06 * k, 0.08 * k, 0.05)
   slab(cabin, m.black, 0.35 * k, -0.38 * k, 2.52, 0.16, 0.1, 0.08)
   rod(cabin, m.exitRed, 0.015, 0.02, 0.35 * k, -0.38 * k, 2.57, 'z', 10)
   const t = 0.7 * k
@@ -522,20 +545,24 @@ function shaftMachinery(
   g: THREE.Group, mats: ModuleContext['mats'], steel: THREE.Material, frame: THREE.Material, machine: THREE.Material,
   anim: LiftAnim, H: number, k: number,
 ): void {
+  if (isLowDetail()) return
+  const high = isHighDetail()
   const top = H - LIFT_CAP
   // Stop the rails at the top cap's underside; carrying them through the plate
   // leaves dark marks visible on the lift roof.
   for (const side of [-1, 1]) {
     slab(g, mats.darkSteel, side * 0.84 * k, 0, top / 2, 0.055 * k, 0.065 * k, top).name = 'guide-rail'
-    for (let z = 0.4; z < top - 0.05; z += 2) {
-      slab(g, steel, side * 0.88 * k, 0, z, 0.13 * k, 0.16 * k, 0.06).name = 'guide-rail-bracket'
+    if (high) {
+      for (let z = 0.4; z < top - 0.05; z += 2) {
+        slab(g, steel, side * 0.88 * k, 0, z, 0.13 * k, 0.16 * k, 0.06).name = 'guide-rail-bracket'
+      }
     }
   }
   const cwX = -0.815 * k
   const cwY = 0.42 * k
   for (const dy of [-0.22, 0.22]) {
     slab(g, mats.darkSteel, cwX, cwY + dy * k, top / 2, 0.03 * k, 0.022 * k, top)
-    for (let z = 0.4; z < top; z += 2) slab(g, frame, -0.85 * k, cwY + dy * k, z, 0.05 * k, 0.02 * k, 0.04)
+    if (high) for (let z = 0.4; z < top; z += 2) slab(g, frame, -0.85 * k, cwY + dy * k, z, 0.05 * k, 0.02 * k, 0.04)
   }
   const counterweight = new THREE.Group()
   counterweight.name = 'lift-counterweight'
@@ -543,7 +570,11 @@ function shaftMachinery(
   g.add(counterweight)
   for (const dy of [-0.19, 0.19]) slab(counterweight, mats.black, 0, dy * k, COUNTERWEIGHT_H / 2, 0.05 * k, 0.025 * k, COUNTERWEIGHT_H)
   for (const z of [0.03, COUNTERWEIGHT_H - 0.03]) slab(counterweight, mats.black, 0, 0, z, 0.055 * k, 0.42 * k, 0.06)
-  for (let i = 0; i < 7; i++) slab(counterweight, mats.darkSteel, 0, 0, 0.145 + i * 0.142, 0.045 * k, 0.355 * k, 0.13)
+  if (high) {
+    for (let i = 0; i < 7; i++) slab(counterweight, mats.darkSteel, 0, 0, 0.145 + i * 0.142, 0.045 * k, 0.355 * k, 0.13)
+  } else {
+    slab(counterweight, mats.darkSteel, 0, 0, COUNTERWEIGHT_H / 2, 0.045 * k, 0.355 * k, COUNTERWEIGHT_H - 0.12)
+  }
   slab(counterweight, steel, 0, 0, COUNTERWEIGHT_H + 0.025, 0.02 * k, 0.06 * k, 0.05)
   anim.counterweight = counterweight
   anim.counterweightBase = top - 0.35 - COUNTERWEIGHT_H
@@ -551,21 +582,24 @@ function shaftMachinery(
   const sheaveX = -0.74 * k
   const sheaveZ = top - 0.16
   const R = 0.075 * k
+  const machSegs = tierSegments(16, 8, 8)
+  const sheaveSegs = tierSegments(18, 8, 8)
+  const ropeSegs = tierSegments(5, 4, 4)
   slab(g, frame, sheaveX, 0, top - 0.05, 0.1 * k, 1.76 * k, 0.1)
-  for (const dy of [-0.045, 0.045]) slab(g, frame, sheaveX, cwY + dy * k, top - 0.13, 0.05 * k, 0.01, 0.16)
-  rod(g, machine, 0.085 * k, 0.26 * k, sheaveX, 0.22 * k, sheaveZ, 'y', 16)
-  rod(g, mats.darkSteel, 0.09 * k, 0.025 * k, sheaveX, 0.365 * k, sheaveZ, 'y', 16)
+  if (high) for (const dy of [-0.045, 0.045]) slab(g, frame, sheaveX, cwY + dy * k, top - 0.13, 0.05 * k, 0.01, 0.16)
+  rod(g, machine, 0.085 * k, 0.26 * k, sheaveX, 0.22 * k, sheaveZ, 'y', machSegs)
+  if (high) rod(g, mats.darkSteel, 0.09 * k, 0.025 * k, sheaveX, 0.365 * k, sheaveZ, 'y', machSegs)
   slab(g, machine, sheaveX, 0.22 * k, top - 0.08, 0.06 * k, 0.12 * k, 0.04)
-  const sheave = rod(g, mats.darkSteel, R, 0.06 * k, sheaveX, cwY, sheaveZ, 'y', 18)
+  const sheave = rod(g, mats.darkSteel, R, 0.06 * k, sheaveX, cwY, sheaveZ, 'y', sheaveSegs)
   sheave.name = 'lift-sheave'
-  for (const s of [-1, 1]) slab(sheave, mats.psu, 0, s * (0.0305 * k), s * R * 0.5, 0.014, 0.002, R * 0.9)
+  if (high) for (const s of [-1, 1]) slab(sheave, mats.psu, 0, s * (0.0305 * k), s * R * 0.5, 0.014, 0.002, R * 0.9)
   anim.sheave = sheave
   anim.sheaveRadius = R
   for (const dy of [-0.015, 0.015]) {
-    const carRope = rod(g, mats.darkSteel, 0.005, 1, sheaveX + R, cwY + dy * k, 0, 'z', 5)
+    const carRope = rod(g, mats.darkSteel, 0.005, 1, sheaveX + R, cwY + dy * k, 0, 'z', ropeSegs)
     carRope.name = 'lift-rope'
     anim.ropes.push({ mesh: carRope, top: sheaveZ, foot: CAR_HITCH, follows: 'cabin' })
-    const cwRope = rod(g, mats.darkSteel, 0.005, 1, sheaveX - R, cwY + dy * k, 0, 'z', 5)
+    const cwRope = rod(g, mats.darkSteel, 0.005, 1, sheaveX - R, cwY + dy * k, 0, 'z', ropeSegs)
     cwRope.name = 'lift-rope'
     anim.ropes.push({ mesh: cwRope, top: sheaveZ, foot: COUNTERWEIGHT_H + 0.05, follows: 'counterweight' })
   }
@@ -615,8 +649,24 @@ function cladSteelWall(
   const panelMid = outer - STEEL_PANEL_T * 0.5
   const zMid = (z0 + z1) * 0.5
   const spanZ = z1 - z0
+  if (isLowDetail()) {
+    const geo = axis === 'x'
+      ? tierPanelGeometry(outer - backInner, bayW, spanZ, 'x', 'low')
+      : tierPanelGeometry(bayW, outer - backInner, spanZ, 'y', 'low')
+    const wall = new THREE.Mesh(geo, deco.panel2x1)
+    const wallMid = (backInner + outer) * 0.5
+    wall.position.set(axis === 'x' ? sign * wallMid : 0, axis === 'x' ? 0 : sign * wallMid, zMid)
+    wall.name = 'lift-steel-panel'
+    g.add(wall)
+    return
+  }
   if (axis === 'x') slab(g, mats.darkSteel, sign * backMid, 0, zMid, backT, bayW, spanZ)
   else slab(g, mats.darkSteel, 0, sign * backMid, zMid, bayW, backT, spanZ)
+  if (!isHighDetail()) {
+    if (axis === 'x') steelPanelBox(g, deco.panel2x1, sign * panelMid, 0, zMid, STEEL_PANEL_T, bayW - STEEL_PANEL_GAP, spanZ - STEEL_PANEL_GAP, bayW, spanZ, false)
+    else steelPanelBox(g, deco.panel2x1, 0, sign * panelMid, zMid, bayW - STEEL_PANEL_GAP, STEEL_PANEL_T, spanZ - STEEL_PANEL_GAP, bayW, spanZ, false)
+    return
+  }
 
   const unit = STEEL_PANEL_UNIT
   const gap = STEEL_PANEL_GAP
@@ -654,6 +704,10 @@ function cladSteelRoof(
   g: THREE.Group, mats: ModuleContext['mats'], deco: LiftDecals,
   H: number, capPlan: number, size: number, k: number,
 ): void {
+  if (isLowDetail()) {
+    slab(g, mats.darkSteel, 0, 0, H - LIFT_CAP / 2, capPlan, capPlan, LIFT_CAP).name = 'lift-cap-top'
+    return
+  }
   const baseH = LIFT_CAP - STEEL_PANEL_T
   const topZ = H - STEEL_PANEL_T * 0.5
   slab(g, mats.darkSteel, 0, 0, H - LIFT_CAP + baseH * 0.5, capPlan, capPlan, baseH).name = 'lift-cap-top'
@@ -664,6 +718,10 @@ function cladSteelRoof(
   for (const s of [-1, 1]) {
     slab(g, mats.darkSteel, 0, s * rimMid, topZ, capPlan, rim, STEEL_PANEL_T).name = 'lift-cap-rim'
     slab(g, mats.darkSteel, s * rimMid, 0, topZ, rim, halfBay * 2, STEEL_PANEL_T).name = 'lift-cap-rim'
+  }
+  if (!isHighDetail()) {
+    steelPanelBox(g, deco.panel2x1, 0, 0, topZ, halfBay * 2 - STEEL_PANEL_GAP, halfBay * 2 - STEEL_PANEL_GAP, STEEL_PANEL_T, halfBay * 2, halfBay * 2, false)
+    return
   }
   const unit = STEEL_PANEL_UNIT
   const gap = STEEL_PANEL_GAP
@@ -726,7 +784,11 @@ function buildLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>, h
   // every wall bay is clad with unstretched 1×2 and 1×1 brushed panels over a
   // recessed dark backing so the 14 mm welding seams read cleanly.
   for (const sx of [-1, 1]) {
-    for (const sy of [-1, 1]) slab(g, mats.darkSteel, sx * outer, sy * outer, top / 2, 0.14 * k, 0.14 * k, top)
+    for (const sy of [-1, 1]) {
+      const post = new THREE.Mesh(tierBeamGeometry(0.14 * k, 0.14 * k, top, 'z'), mats.darkSteel)
+      post.position.set(sx * outer, sy * outer, top / 2)
+      g.add(post)
+    }
   }
   if (anyBack) {
     for (let i = 0; i < stories; i++) {
@@ -781,8 +843,10 @@ function buildLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>, h
   // Welded 1×2 + 1×1 roof cap over the top; low foot ring tucked beneath the
   // 7 cm doorway sill at the foot.
   cladSteelRoof(g, mats, rig.deco, H, capPlan, size, k)
-  for (const y of [-ringOffset, ringOffset]) slab(g, mats.darkSteel, 0, y, LIFT_FOOT_CAP / 2, ringWidth, ringDepth, LIFT_FOOT_CAP).name = 'lift-cap-bottom'
-  for (const x of [-ringOffset, ringOffset]) slab(g, mats.darkSteel, x, 0, LIFT_FOOT_CAP / 2, ringDepth, ringLength, LIFT_FOOT_CAP).name = 'lift-cap-bottom'
+  if (atLeastBalanced()) {
+    for (const y of [-ringOffset, ringOffset]) slab(g, mats.darkSteel, 0, y, LIFT_FOOT_CAP / 2, ringWidth, ringDepth, LIFT_FOOT_CAP).name = 'lift-cap-bottom'
+    for (const x of [-ringOffset, ringOffset]) slab(g, mats.darkSteel, x, 0, LIFT_FOOT_CAP / 2, ringDepth, ringLength, LIFT_FOOT_CAP).name = 'lift-cap-bottom'
+  }
 
   // The cabin: floor, roof, sides, with telescoping door panels on each face it
   // serves. Its local origin is the cabin floor, so the renderer only sets z.
@@ -794,11 +858,13 @@ function buildLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>, h
   slab(cabin, steel, -LIFT_INNER * k, 0, 1.24, 0.06 * k, 1.44 * k, 2.32)
   slab(cabin, steel, LIFT_INNER * k, 0, 1.24, 0.06 * k, 1.44 * k, 2.32)
   // Brushed wall panels: recessed seams, a dark kick plate and a top frieze.
-  for (const sx of [-1, 1]) {
-    const x = sx * (LIFT_INNER - 0.032) * k
-    for (const y of [-0.24, 0.24]) slab(cabin, mats.darkSteel, x, y * k, 1.23, 0.004, 0.008, 2.2)
-    slab(cabin, mats.darkSteel, x, 0, 0.17, 0.004, 1.4 * k, 0.12)
-    slab(cabin, mats.darkSteel, x, 0, 2.27, 0.004, 1.4 * k, 0.01)
+  if (isHighDetail()) {
+    for (const sx of [-1, 1]) {
+      const x = sx * (LIFT_INNER - 0.032) * k
+      for (const y of [-0.24, 0.24]) slab(cabin, mats.darkSteel, x, y * k, 1.23, 0.004, 0.008, 2.2)
+      slab(cabin, mats.darkSteel, x, 0, 0.17, 0.004, 1.4 * k, 0.12)
+      slab(cabin, mats.darkSteel, x, 0, 2.27, 0.004, 1.4 * k, 0.01)
+    }
   }
   cabinInterior(ctx, cabin, steel, rig, labels, order, k, false, anyBack)
   carTop(cabin, mats, k, anyBack)
@@ -808,9 +874,11 @@ function buildLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' }>, h
   } else {
     // Back wall with a full-width mirror above the handrail.
     slab(cabin, steel, 0, LIFT_INNER * k, 1.24, 1.5 * k, 0.06 * k, 2.32)
-    for (const x of [-0.5, 0.5]) slab(cabin, mats.darkSteel, x * k, (LIFT_INNER - 0.032) * k, 1.23, 0.008, 0.004, 2.2)
-    slab(cabin, mats.darkSteel, 0, (LIFT_INNER - 0.032) * k, 0.17, 1.4 * k, 0.004, 0.12)
-    plate(cabin, mats.screen, 0.9 * k, 1.2 * k, 0, (LIFT_INNER - 0.04) * k, 1.55, Math.PI)
+    if (isHighDetail()) {
+      for (const x of [-0.5, 0.5]) slab(cabin, mats.darkSteel, x * k, (LIFT_INNER - 0.032) * k, 1.23, 0.008, 0.004, 2.2)
+      slab(cabin, mats.darkSteel, 0, (LIFT_INNER - 0.032) * k, 0.17, 1.4 * k, 0.004, 0.12)
+    }
+    if (atLeastBalanced()) plate(cabin, mats.screen, 0.9 * k, 1.2 * k, 0, (LIFT_INNER - 0.04) * k, 1.55, Math.PI)
   }
   steelCabinDoors(cabin, false, mats, doors, k, rig.deco, steel)
   g.userData.doors = doors
@@ -880,21 +948,33 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
   // Frame: corner posts on their stainless feet, roof ring and the machine beam.
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
-      slab(g, frame, sx * P, sy * P, top / 2, 0.1 * k, 0.1 * k, top).name = 'shaft-post'
-      slab(g, steel, sx * LIFT_OUTER * k, sy * LIFT_OUTER * k, 0.04, 0.16 * k, 0.16 * k, 0.08)
+      const post = new THREE.Mesh(tierBeamGeometry(0.1 * k, 0.1 * k, top, 'z'), frame)
+      post.position.set(sx * P, sy * P, top / 2)
+      post.name = 'shaft-post'
+      g.add(post)
+      if (atLeastBalanced()) slab(g, steel, sx * LIFT_OUTER * k, sy * LIFT_OUTER * k, 0.04, 0.16 * k, 0.16 * k, 0.08)
     }
-    slab(g, frame, sx * P, 0, top - 0.05, 0.08 * k, 1.7 * k, 0.1).name = 'shaft-crossbeam'
-    slab(g, frame, 0, sx * P, top - 0.05, 1.7 * k, 0.08 * k, 0.1).name = 'shaft-crossbeam'
+    if (atLeastBalanced()) {
+      slab(g, frame, sx * P, 0, top - 0.05, 0.08 * k, 1.7 * k, 0.1).name = 'shaft-crossbeam'
+      slab(g, frame, 0, sx * P, top - 0.05, 1.7 * k, 0.08 * k, 0.1).name = 'shaft-crossbeam'
+    }
   }
   // Side walls: centre mullion (inset 2 mm from ring-beam X faces), ring beams, two panes per band.
   for (const sx of [-1, 1]) {
-    slab(g, frame, sx * P, 0, top / 2, 0.076 * k, 0.06 * k, top)
-    slab(g, steel, sx * (G + GLASS_T / 2 + 0.003), 0, 0.075, 0.006, 1.92 * k, 0.15)
+    if (atLeastBalanced()) {
+      slab(g, frame, sx * P, 0, top / 2, 0.076 * k, 0.06 * k, top)
+      slab(g, steel, sx * (G + GLASS_T / 2 + 0.003), 0, 0.075, 0.006, 1.92 * k, 0.15)
+    }
     for (const [b, t0] of bands) {
       const t = Math.min(t0, top)
       if (t - b <= 0.1) continue
-      slab(g, frame, sx * P, 0, b + 0.05, 0.08 * k, 1.7 * k, 0.1).name = 'shaft-crossbeam'
-      for (const sy of [-1, 1]) slab(g, glass, sx * G, sy * 0.485 * k, (b + t) / 2, GLASS_T, 0.95 * k, t - b - 0.03).name = 'shaft-glass'
+      if (atLeastBalanced()) slab(g, frame, sx * P, 0, b + 0.05, 0.08 * k, 1.7 * k, 0.1).name = 'shaft-crossbeam'
+      for (const sy of [-1, 1]) {
+        const pane = new THREE.Mesh(tierPanelGeometry(GLASS_T, 0.95 * k, t - b - 0.03, 'x'), glass)
+        pane.position.set(sx * G, sy * 0.485 * k, (b + t) / 2)
+        pane.name = 'shaft-glass'
+        g.add(pane)
+      }
       for (const z of spiderRows(b, t)) for (const u of [-P, 0, P]) spider(g, steel, 'x', sx, u, z, k)
     }
   }
@@ -914,15 +994,18 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
         const b = lo + ((hi - lo) * j) / n
         const t = Math.min(lo + ((hi - lo) * (j + 1)) / n, top)
         if (t - b <= 0.1) break
-        slab(g, glass, 0, s * G, (b + t) / 2, 1.92 * k, GLASS_T, t - b - 0.03).name = 'shaft-glass'
-        slab(g, frame, 0, s * P, b + 0.05, 1.7 * k, 0.08 * k, 0.1).name = 'shaft-crossbeam'
+        const pane = new THREE.Mesh(tierPanelGeometry(1.92 * k, GLASS_T, t - b - 0.03, 'y'), glass)
+        pane.position.set(0, s * G, (b + t) / 2)
+        pane.name = 'shaft-glass'
+        g.add(pane)
+        if (atLeastBalanced()) slab(g, frame, 0, s * P, b + 0.05, 1.7 * k, 0.08 * k, 0.1).name = 'shaft-crossbeam'
         for (const zz of spiderRows(b, t)) for (const u of [-P, P]) spider(g, steel, 'y', s, u, zz, k)
       }
     }
   }
   storyGlass('front', -1)
   storyGlass('back', 1)
-  if (!portalAt(stops[0], 'back')) slab(g, steel, 0, G + GLASS_T / 2 + 0.003, 0.075, 1.92 * k, 0.006, 0.15)
+  if (atLeastBalanced() && !portalAt(stops[0], 'back')) slab(g, steel, 0, G + GLASS_T / 2 + 0.003, 0.075, 1.92 * k, 0.006, 0.15)
 
   shaftMachinery(g, mats, steel, frame, machine, anim, H, k)
 
@@ -934,7 +1017,7 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
     const L = z - mod.from.z
     const i = stops.indexOf(z)
     const hi = i >= 0 && i < stories ? storyTop(i) : ceiling
-    if (L + 1.2 < top) {
+    if (atLeastBalanced() && L + 1.2 < top) {
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const dz of [0.95, 0.985]) {
         slab(g, mats.exitRed, sx * (G + GLASS_T / 2 + 0.002), sy * 0.485 * k, L + dz, 0.002, 0.93 * k, 0.012)
       }
@@ -964,8 +1047,10 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
   // Closed caps at the shaft's two ends, both inside the interval: a plate over
   // the top and a low ring tucked beneath the doorway sill at the foot.
   slab(g, steel, 0, 0, H - LIFT_CAP / 2, capPlan, capPlan, LIFT_CAP).name = 'lift-cap-top'
-  for (const y of [-ringOffset, ringOffset]) slab(g, steel, 0, y, LIFT_FOOT_CAP / 2, ringWidth, ringDepth, LIFT_FOOT_CAP).name = 'lift-cap-bottom'
-  for (const x of [-ringOffset, ringOffset]) slab(g, steel, x, 0, LIFT_FOOT_CAP / 2, ringDepth, ringLength, LIFT_FOOT_CAP).name = 'lift-cap-bottom'
+  if (atLeastBalanced()) {
+    for (const y of [-ringOffset, ringOffset]) slab(g, steel, 0, y, LIFT_FOOT_CAP / 2, ringWidth, ringDepth, LIFT_FOOT_CAP).name = 'lift-cap-bottom'
+    for (const x of [-ringOffset, ringOffset]) slab(g, steel, x, 0, LIFT_FOOT_CAP / 2, ringDepth, ringLength, LIFT_FOOT_CAP).name = 'lift-cap-bottom'
+  }
 
   // The car: glazed walls in a stainless frame, the shared interior and the car-top kit.
   const cabin = new THREE.Group()
@@ -976,21 +1061,29 @@ function buildGlassLift(ctx: ModuleContext, mod: Extract<Module, { type: 'lift' 
   slab(cabin, steel, 0, 0, 0.05, 1.5 * k, 1.5 * k, 0.1)
   slab(cabin, steel, 0, 0, 2.42, 1.54 * k, 1.54 * k, 0.12)
   for (const x of [-0.72 * k, 0.72 * k]) {
-    for (const y of [-0.72 * k, 0.72 * k]) slab(cabin, steel, x, y, 1.24, 0.055 * k, 0.055 * k, 2.32)
-    slab(cabin, glass, x, 0, 1.3, 0.025 * k, 1.38 * k, 2.12).name = 'cabin-glass'
+    if (atLeastBalanced()) {
+      for (const y of [-0.72 * k, 0.72 * k]) slab(cabin, steel, x, y, 1.24, 0.055 * k, 0.055 * k, 2.32)
+    }
+    const sideGlass = new THREE.Mesh(tierPanelGeometry(0.025 * k, 1.38 * k, 2.12, 'x'), glass)
+    sideGlass.position.set(x, 0, 1.3)
+    sideGlass.name = 'cabin-glass'
+    cabin.add(sideGlass)
     slab(cabin, steel, x, 0, 0.2, 0.055 * k, 1.385 * k, 0.2)
-    slab(cabin, steel, x, 0, 2.3, 0.055 * k, 1.385 * k, 0.12)
+    if (atLeastBalanced()) slab(cabin, steel, x, 0, 2.3, 0.055 * k, 1.385 * k, 0.12)
   }
   cabinInterior(ctx, cabin, steel, rig, labels, order, k, true, anyBack)
   carTop(cabin, mats, k, anyBack)
   // Stainless fascia across the car door head, inside the leaves' track.
-  for (const s of anyBack ? [-1, 1] : [-1]) slab(cabin, steel, 0, s * 0.625 * k, 2.36, 1.44 * k, 0.02 * k, 0.09)
+  if (atLeastBalanced()) for (const s of anyBack ? [-1, 1] : [-1]) slab(cabin, steel, 0, s * 0.625 * k, 2.36, 1.44 * k, 0.02 * k, 0.09)
   if (anyBack) {
     glassCabinDoors(cabin, true, mats, steel, glass, cabinDoors, k, rig.deco)
   } else {
-    slab(cabin, glass, 0, 0.72 * k, 1.3, 1.38 * k, 0.025 * k, 2.12).name = 'cabin-glass'
+    const backGlass = new THREE.Mesh(tierPanelGeometry(1.38 * k, 0.025 * k, 2.12, 'y'), glass)
+    backGlass.position.set(0, 0.72 * k, 1.3)
+    backGlass.name = 'cabin-glass'
+    cabin.add(backGlass)
     slab(cabin, steel, 0, 0.72 * k, 0.2, 1.385 * k, 0.055 * k, 0.2)
-    slab(cabin, steel, 0, 0.72 * k, 2.3, 1.385 * k, 0.055 * k, 0.12)
+    if (atLeastBalanced()) slab(cabin, steel, 0, 0.72 * k, 2.3, 1.385 * k, 0.055 * k, 0.12)
   }
   glassCabinDoors(cabin, false, mats, steel, glass, cabinDoors, k, rig.deco)
   g.userData.liftAnim = anim
@@ -1068,21 +1161,6 @@ export class LiftModel extends PieceBuilder {
       (ctx.preview || attachedExitLift(candidate, modelNeighbours(ctx, 'lift'))?.id === mod.id)) : undefined
     const bay = exit && exitLiftBay(exit, mod)
     const model = mod.cfg.style === 'steel' ? buildLift(ctx, mod, !!bay) : buildGlassLift(ctx, mod, !!bay)
-    model.traverse(object => {
-      if (!(object instanceof THREE.Mesh)) return
-      if (object.name === 'landing-door-leaf' || object.name === 'cabin-door-leaf') {
-        for (const trim of object.children) omitModelDetail(trim, true)
-      }
-      if (object.name === 'lift-cap-bottom') { omitModelDetail(object); return }
-      if (object.name === 'shaft-post') { tubeModelDetail(object); return }
-      const geometry = object.geometry as THREE.BufferGeometry
-      geometry.computeBoundingBox()
-      const size = geometry.boundingBox!.getSize(new THREE.Vector3()).toArray().sort((a, b) => b - a)
-      // Preserve shaft walls, portals and moving door leaves; remove clamps,
-      // narrow frame trims, guide brackets, stickers, ropes and cabin
-      // instruments at a distance.
-      if (size[0] < 0.4 || size[1] <= 0.12 || object.material === this.ctx.mats.glow || object.material === this.ctx.mats.screen) omitModelDetail(object)
-    })
     // The car and counterweight move as rigid bodies: collapse their static
     // same-material parts so a detailed interior costs a handful of draws.
     const cabin = model.userData.liftCabin as THREE.Object3D | undefined

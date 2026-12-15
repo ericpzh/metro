@@ -82,14 +82,13 @@ namespace Metro.View {
         public readonly List<Vector3> Vertices = new List<Vector3>();
         public readonly List<Vector2> UVs = new List<Vector2>();
         public readonly List<int> Triangles = new List<int>();
-        readonly List<(int Start, int Count, int LastTier)> hardware = new List<(int, int, int)>();
         public int VertexCount => Vertices.Count;
         public int TriangleCount => Triangles.Count / 3;
 
         /// <summary>Flat-shaded outward-wound textured quad.</summary>
         public void TexturedQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outwardHint,
             Vector2 uva, Vector2 uvb, Vector2 uvc, Vector2 uvd, int lastTier = 2) {
-            int triStart = Triangles.Count;
+            if ((int)ModelDetailTiers.Active > lastTier) return;
             int start = Vertices.Count;
             Vertices.Add(a); Vertices.Add(b); Vertices.Add(c); Vertices.Add(d);
             UVs.Add(uva); UVs.Add(uvb); UVs.Add(uvc); UVs.Add(uvd);
@@ -101,13 +100,12 @@ namespace Metro.View {
                 Triangles.Add(start); Triangles.Add(start + 1); Triangles.Add(start + 2);
                 Triangles.Add(start); Triangles.Add(start + 2); Triangles.Add(start + 3);
             }
-            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
         }
 
         /// <summary>Flat-shaded outward-wound textured triangle.</summary>
         public void TexturedTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 outwardHint,
             Vector2 uva, Vector2 uvb, Vector2 uvc, int lastTier = 2) {
-            int triStart = Triangles.Count;
+            if ((int)ModelDetailTiers.Active > lastTier) return;
             int start = Vertices.Count;
             Vertices.Add(a); Vertices.Add(b); Vertices.Add(c);
             UVs.Add(uva); UVs.Add(uvb); UVs.Add(uvc);
@@ -117,11 +115,11 @@ namespace Metro.View {
             } else {
                 Triangles.Add(start); Triangles.Add(start + 1); Triangles.Add(start + 2);
             }
-            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
         }
 
-        /// <summary>Low-poly 8-face angular crushed stone rock (flat shaded, LOD0 detail).</summary>
+        /// <summary>Low-poly 8-face angular crushed stone rock (flat shaded, High detail).</summary>
         public void Octahedron(Vector3 centre, Quaternion rot, Vector3 scale, float uvSeed, int lastTier = 0) {
+            if ((int)ModelDetailTiers.Active > lastTier) return;
             Vector3 P(float x, float y, float z) => centre + rot * new Vector3(x * scale.x, y * scale.y, z * scale.z);
             Vector3 px = P(1f, 0f, 0f), nx = P(-1f, 0f, 0f);
             Vector3 py = P(0f, 1f, 0f), ny = P(0f, -1f, 0f);
@@ -153,11 +151,11 @@ namespace Metro.View {
 
         /// <summary>A cylinder between two arbitrary Unity-local points.</summary>
         public void Tube(Vector3 a, Vector3 b, float radius, int radialSegments = 8, int lastTier = 2) {
+            if ((int)ModelDetailTiers.Active > lastTier) return;
             Vector3 axis = b - a;
             float length = axis.magnitude;
             if (length < 1e-5f || radius <= 0f) return;
-            int segs = Mathf.Max(3, radialSegments);
-            int triStart = Triangles.Count;
+            int segs = Mathf.Max(3, ModelDetailTiers.Select(radialSegments, Mathf.Max(4, radialSegments / 2), Mathf.Max(3, radialSegments / 3)));
             Vector3 dir = axis / length;
             Vector3 tangent = Vector3.Cross(dir, Mathf.Abs(dir.y) < .9f ? Vector3.up : Vector3.right).normalized;
             Vector3 bitangent = Vector3.Cross(dir, tangent);
@@ -184,16 +182,19 @@ namespace Metro.View {
                 Triangles.Add(start); Triangles.Add(start + i + 1); Triangles.Add(start + i);
                 Triangles.Add(start + segs); Triangles.Add(start + segs + i); Triangles.Add(start + segs + i + 1);
             }
-            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
         }
 
         /// <summary>A five-rib porcelain/composite insulator along <paramref name="a"/> → <paramref name="b"/>.</summary>
         public void RibbedInsulator(Vector3 a, Vector3 b, float radius, int radialSegments = 8, int lastTier = 2) {
+            if ((int)ModelDetailTiers.Active > lastTier) return;
             Vector3 axis = b - a;
             float length = axis.magnitude;
             if (length < 1e-5f || radius <= 0f) return;
-            int segs = Mathf.Max(4, radialSegments);
-            int triStart = Triangles.Count;
+            if (ModelDetailTiers.IsLow()) {
+                Tube(a, b, radius * .72f, 4, lastTier);
+                return;
+            }
+            int segs = Mathf.Max(4, ModelDetailTiers.Select(radialSegments, Mathf.Max(5, radialSegments / 2), 4));
             Vector3 dir = axis / length;
             Vector3 tangent = Vector3.Cross(dir, Mathf.Abs(dir.y) < .9f ? Vector3.up : Vector3.right).normalized;
             Vector3 bitangent = Vector3.Cross(dir, tangent);
@@ -229,7 +230,6 @@ namespace Metro.View {
                 Triangles.Add(start); Triangles.Add(start + i + 1); Triangles.Add(start + i);
                 Triangles.Add(lastRing); Triangles.Add(lastRing + i); Triangles.Add(lastRing + i + 1);
             }
-            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
         }
 
         /// <summary>Continuous segmented tube along a polyline (for the sagging parabolic messenger wire).</summary>
@@ -246,14 +246,13 @@ namespace Metro.View {
         /// regardless of basis handedness or track end sign.
         /// </summary>
         public void OrientedBox(Vector3 centre, Vector3 edgeX, Vector3 edgeY, Vector3 edgeZ, int lastTier = 2) {
-            int triStart = Triangles.Count;
+            if ((int)ModelDetailTiers.Active > lastTier) return;
             AppendFace(centre, edgeX, edgeY, edgeZ);
             AppendFace(centre, -edgeX, edgeY, edgeZ);
             AppendFace(centre, edgeY, edgeZ, edgeX);
             AppendFace(centre, -edgeY, edgeZ, edgeX);
             AppendFace(centre, edgeZ, edgeX, edgeY);
             AppendFace(centre, -edgeZ, edgeX, edgeY);
-            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
         }
 
         void AppendFace(Vector3 centre, Vector3 outwardEdge, Vector3 a, Vector3 b) {
@@ -282,9 +281,9 @@ namespace Metro.View {
         /// helical coil springs) with outward winding and capped ends.
         /// </summary>
         public void SweepTube(IReadOnlyList<Vector3> points, float radius, int radialSegments = 6, int lastTier = 2) {
+            if ((int)ModelDetailTiers.Active > lastTier) return;
             if (points == null || points.Count < 2 || radius <= 0f) return;
-            int segs = Mathf.Max(3, radialSegments);
-            int triStart = Triangles.Count;
+            int segs = Mathf.Max(3, ModelDetailTiers.Select(radialSegments, Mathf.Max(4, radialSegments / 2), 3));
             int start = Vertices.Count;
             Vector3 prevDir = (points[1] - points[0]).normalized;
             if (prevDir.sqrMagnitude < 1e-8f) return;
@@ -323,7 +322,6 @@ namespace Metro.View {
                 Triangles.Add(start); Triangles.Add(start + i + 1); Triangles.Add(start + i);
                 Triangles.Add(lastRing); Triangles.Add(lastRing + i); Triangles.Add(lastRing + i + 1);
             }
-            if (lastTier < 2) hardware.Add((triStart, Triangles.Count - triStart, lastTier));
         }
 
         /// <summary>A box placed in the source's YZ cross-section and extruded along local x.</summary>
@@ -362,14 +360,6 @@ namespace Metro.View {
             mesh.SetTriangles(Triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
-            if (hardware.Count > 0) {
-                var ordered = StructuralIndices();
-                int simplified = ordered.Count;
-                AppendFasteners(ordered, 1);
-                int reduced = ordered.Count;
-                AppendFasteners(ordered, 0);
-                StationMeshLodIndices.ApplySharedPrefix(mesh, ordered, reduced, simplified);
-            }
             return mesh;
         }
 
@@ -412,24 +402,6 @@ namespace Metro.View {
             }
             mesh.SetUVs(0, uvs);
             mesh.SetColors(colors);
-        }
-
-        List<int> StructuralIndices() {
-            var result = new List<int>();
-            int source = 0;
-            foreach (var item in hardware) {
-                for (; source < item.Start; source++) result.Add(Triangles[source]);
-                source = item.Start + item.Count;
-            }
-            for (; source < Triangles.Count; source++) result.Add(Triangles[source]);
-            return result;
-        }
-
-        void AppendFasteners(List<int> indices, int tier) {
-            foreach (var item in hardware) {
-                if (item.LastTier != tier) continue;
-                for (int next = item.Start; next < item.Start + item.Count; next++) indices.Add(Triangles[next]);
-            }
         }
     }
 

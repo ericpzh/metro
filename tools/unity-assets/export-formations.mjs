@@ -47,8 +47,7 @@ import { STOCK, STOCK_CLASSES, PANTOGRAPH_CONTACT_Z, doorCentres, doorWidthAt } 
 import { FORMATION_OPTIONS } from '../../game/src/sim/headway.ts'
 import { lineColourFor } from '../../game/src/sim/cityStyles.ts'
 import { Rng } from '../../game/src/sim/rng.ts'
-import { modelDetailGeometry } from '../../game/src/render/modelDetail.ts'
-import { MeshoptSimplifier } from '../../game/node_modules/meshoptimizer/meshopt_simplifier.js'
+import { withModelDetail } from '../../game/src/render/models/tierGeometry.ts'
 
 const WELL_HALF = PANTOGRAPH_WELL_HALF_LENGTH
 const WELL_LENGTH = WELL_HALF * 2
@@ -56,7 +55,11 @@ const MOUNT_OFFSET = (length) => (length - CAR_GAP) / 2 - 2
 const LIVERIES = { A: '1', B: '2', C: '4', L: '5', D: '18' }
 const POWERS = ['third-rail', 'catenary']
 const CAR_COUNTS = [...FORMATION_OPTIONS]
-const EXPORT_LODS = process.argv.includes('--lod-meshes')
+const detailFlagIndex = process.argv.indexOf('--detail')
+const DETAIL = (() => {
+  const raw = detailFlagIndex >= 0 ? process.argv[detailFlagIndex + 1] : process.env.METRO_MODEL_DETAIL
+  return raw === 'balanced' || raw === 'low' || raw === 'high' ? raw : 'high'
+})()
 
 globalThis.HTMLCanvasElement = Canvas
 globalThis.ImageData = ImageData
@@ -118,7 +121,7 @@ async function resolveZoo() {
 function buildCanonical(mats, stock, cars, colour) {
   return buildTrain(mats, {
     x: 0, y: 0, z: 0, yaw: 0, stock, cars, power: 'catenary',
-    doorsOpen: false, colour, dirSign: 1,
+    doorsOpen: false, colour, dirSign: 1, detail: DETAIL,
   })
 }
 
@@ -455,20 +458,6 @@ function centreTopZ(group) {
 /** Finish one part: deterministic materials, wrapper, GLB and manifest. */
 async function exportPart(mats, spec, context, out) {
   const { group } = spec
-  const cabDetails = new WeakMap()
-  if (EXPORT_LODS && (spec.kind === 'cab' || spec.kind === 'mid')) group.traverse(mesh => {
-    if (!mesh.isMesh || !mesh.userData.lowDetailGeometry) return
-    // Keep each fitted patch on the shared shell at every detail level.
-    const shapedCabSkin = spec.kind === 'cab' && ['A', 'B', 'C'].includes(spec.stock) &&
-      /^(cab-shell|cab-(face|livery)-paint|a-cab-apron-paint|b-cab-accent-paint|c-cab-(cheek|skirt)-)/.test(mesh.name)
-    const streamlinedCabSkin = spec.kind === 'cab' && spec.stock === 'D' && mesh.parent?.name === 'streamlined-cab'
-    const shapedDoor = /Door\d+$/.test(mesh.name) ||
-      /^(cabin-door-window-gasket|cabin-wall-lining|train-door-window|d-passenger-door-seal|d-door-interior-|d-door-window-)/.test(mesh.name)
-    if (shapedCabSkin || streamlinedCabSkin || shapedDoor || (spec.kind === 'cab' &&
-      /driver-cab|cab-windscreen|windscreen-seal|^b-cab-(upper|lower|bumper)-|^a-cab-(quarter-windscreen|upper-|lower-|bumper-|centre-door-)|^c-cab-(front-door|door-window|door-pull|lamp-|tail-light|bumper-)/.test(mesh.name))) {
-      cabDetails.set(mesh, mesh.userData.lowDetailGeometry)
-    }
-  })
   const naming = nameMaterials(mats, group, context.livery, context.badge, context.owned)
   assert.ok(naming.triangles > 0, `${spec.id}: no geometry`)
   const bounds = new THREE.Box3().setFromObject(group)
@@ -498,7 +487,6 @@ async function exportPart(mats, spec, context, out) {
   const options = { binary: true }
   if (clips.length) options.animations = clips
   const bytes = new Uint8Array(await new GLTFExporter().parseAsync(root, options))
-  const lodAssets = EXPORT_LODS ? await exportPartLods(root, group, spec.file, out, options, cabDetails) : null
   const report = await validator.validateBytes(bytes, { uri: spec.file })
   const reportName = spec.file.replace(/\.glb$/, '.validation.json')
   await writeFile(join(out, reportName), JSON.stringify(report, null, 2) + '\n')
@@ -509,7 +497,7 @@ async function exportPart(mats, spec, context, out) {
     id: spec.id,
     file: spec.file,
     kind: spec.kind,
-    ...(lodAssets ? { lodAssets } : {}),
+    detail: DETAIL,
     stock: spec.stock,
     canonicalCars: spec.canonicalCars ?? null,
     lamp: spec.lamp ?? null,
@@ -555,80 +543,6 @@ async function exportPart(mats, spec, context, out) {
   await writeFile(join(out, spec.file), bytes)
   await writeFile(join(out, spec.file.replace(/\.glb$/, '.manifest.json')), JSON.stringify(manifest, null, 2) + '\n')
   return manifest
-}
-
-async function exportPartLods(root, group, file, out, options, cabDetails) {
-  await MeshoptSimplifier.ready
-  const details = []
-  const generated = []
-  const assets = []
-  group.traverse(mesh => {
-    if (!mesh.isMesh || mesh.isInstancedMesh) return
-    const full = mesh.geometry
-    const authored = cabDetails.get(mesh) ?? modelDetailGeometry(mesh)
-    const canSimplify = !Array.isArray(mesh.material) && !mesh.material.transparent &&
-      !mesh.material.map && full.groups.length <= 1 && trainTriangles(full) >= 48
-    const reduced = canSimplify ? simplifyTrainGeometry(full, .6, generated) : null
-    const simplified = canSimplify ? simplifyTrainGeometry(full, .20, generated, true) : null
-    // Web can omit a fitting with an empty mesh. Unity matches every baked
-    // replacement to a mesh at the same node, so retain that node in the GLB.
-    const authoredTriangles = authored ? trainTriangles(authored) : 0
-    const low = authoredTriangles > 0 && authoredTriangles < trainTriangles(full) ? authored : simplified
-    const mid = trainTriangles(full) >= 256 && low && trainTriangles(low) > 0 &&
-      trainTriangles(low) < trainTriangles(reduced ?? full) ? low : reduced ?? full
-    if (reduced || low) details.push({ mesh, full, reduced: mid, low: low ?? reduced })
-  })
-  try {
-    for (const level of [1, 2]) {
-      for (const { mesh, reduced, low } of details) {
-        mesh.geometry = level === 2 && trainTriangles(low) <= trainTriangles(reduced) ? low : reduced
-      }
-      const name = file.replace(/\.glb$/, `-lod${level}.glb`)
-      const bytes = new Uint8Array(await new GLTFExporter().parseAsync(root, options))
-      const report = await validator.validateBytes(bytes, { uri: name })
-      assert.equal(report.issues.numErrors + report.issues.numWarnings, 0, name)
-      await writeFile(join(out, name), bytes)
-      let triangles = 0
-      group.traverse(mesh => {
-        if (mesh.isMesh) triangles += trainTriangles(mesh.geometry) * (mesh.isInstancedMesh ? mesh.count : 1)
-      })
-      assets.push({ level, file: name, triangles, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') })
-    }
-  } finally {
-    for (const { mesh, full } of details) mesh.geometry = full
-    for (const mesh of generated) mesh.dispose()
-  }
-  return assets
-}
-
-const trainTriangles = geometry => (geometry.index?.count ?? geometry.getAttribute('position').count) / 3
-
-function simplifyTrainGeometry(full, ratio, generated, coarse = false) {
-  const indexed = full.index ? full : mergeVertices(full)
-  const position = indexed.getAttribute('position')
-  if (indexed !== full) generated.push(indexed)
-  if (position.itemSize !== 3 || position.isInterleavedBufferAttribute) return null
-  const indices = Uint32Array.from(indexed.index.array)
-  const target = Math.floor(indices.length * ratio / 3) * 3
-  const positions = Float32Array.from(position.array)
-  const [reduced] = MeshoptSimplifier.simplify(indices, positions, 3, target, coarse ? .025 : .012,
-    coarse ? ['Permissive'] : ['LockBorder'])
-  if (reduced.length >= indices.length || reduced.length === 0) return null
-  const [remap, vertexCount] = MeshoptSimplifier.compactMesh(reduced)
-  const geometry = new THREE.BufferGeometry()
-  for (const [name, attribute] of Object.entries(indexed.attributes)) {
-    const { array, itemSize, normalized } = attribute
-    const compact = new array.constructor(vertexCount * itemSize)
-    for (let vertex = 0; vertex < remap.length; vertex++) {
-      if (remap[vertex] >= vertexCount) continue
-      compact.set(array.subarray(vertex * itemSize, (vertex + 1) * itemSize), remap[vertex] * itemSize)
-    }
-    geometry.setAttribute(name, new THREE.BufferAttribute(compact, itemSize, normalized))
-  }
-  geometry.setIndex(new THREE.Uint32BufferAttribute(reduced, 1))
-  if (indexed.groups.length === 1) geometry.addGroup(0, reduced.length, indexed.groups[0].materialIndex)
-  generated.push(geometry)
-  return geometry
 }
 
 /* ------------------------------------------------------- the 50-cell plan */

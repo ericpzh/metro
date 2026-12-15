@@ -774,29 +774,33 @@ and per-model triangle counts, see
   hidden editor sinks via `IStationActiveDuringExplodedView`, and clears native
   mesh buffers synchronously on close (`StationExplodedViewPlayTests`).
 
-## 5. Model detail profiles & non-active storey Mesh LODs
+## 5. Independent 3-tier model detail & reload lifecycle
 
-- **Profiles (`StationGraphicsSettings`, `StationModelDetailConfiguration`):**
+- **Independent tiers (`ModelDetailTier`, `StationGraphicsSettings`, `StationModelDetailConfiguration`):**
   Configured under **Project Settings → Station Designer → Graphics**
   (`StationGraphicsProjectSettings`), persisted in `PlayerPrefs`
   (`metro.graphics.model-detail`), and exposed via `graphics.get`/`graphics.set`:
-  - `high`: bias `1.0`, `MinimumModelLod = 0`, `OtherLevelModelLod = 1` (`LOD1`).
-  - `balanced`: bias `0.7`, `MinimumModelLod = 0`, `OtherLevelModelLod = 2` (`LOD2`).
-  - `low`: bias `0.4`, `MinimumModelLod = 1`, `OtherLevelModelLod = 2` (`LOD2`).
-  - Shared curve: `FullThreshold = 0.12`, `ReducedThreshold = 0.05`,
-    `Hysteresis = 0.10`, `NativeThreshold = 1.0`.
-- **Non-active storey step-down (`StationVisibilityRules.OtherLevelMeshLod`):**
-  Objects on non-active or ghosted storeys step down by one Unity LOD tier:
-  - `StationVisibilityTarget` sets `renderer.forceMeshLod` on multi-LOD
-    `MeshRenderer`s (including `Clear` walls/PSDs under `HideWalls`).
-  - `StationInstancedSurfaceDrawer.SelectMeshLod` floors instanced batches to
-    the stepped-down tier while still permitting distance drops to `LOD2`.
-  - `PassengerCrowdView.SelectActorMesh` (live and paused via `OnActorModeApplied`)
-    swaps skinned actor tiers accordingly.
-  - **Exemptions:** `HideUi`, `Cutaway`, `Grid`/`Cursor`/`Overlay` roles,
-    standalone exploded trays, placement previews (`forceMeshLod = 0`), and the
-    followed passenger retain normal detail. Profile switches reapply
-    `StationViewFeature.Active?.Visibility?.Apply()` (`StationModelLodTests`).
+  - `high`, `balanced`, and `low` each load their own independent prefabs from
+    `Resources/ModelTiers/{High,Balanced,Low}/<PrefabName>.prefab` (referencing
+    mesh-only libraries under `Generated/ModelTierMeshes/{Balanced,Low}/` and
+    sharing canonical High URP materials/textures).
+  - `RuntimeCatalogue` and `TrainCatalogue` serialize only `resourceName` (no
+    serialized `GameObject prefab` references) and lazy-load only the active tier.
+  - Procedural builders (`RailRunGeometry`, `StationLawnGrass`, `StationStructureModuleViews`,
+    etc.) emit direct single-tier geometry for `ModelDetailTiers.Active`, and local
+    soft-human passengers bind the active tier catalogue (`passenger-catalogue-{high,balanced,low}.asset`
+    strictly inside `Generated/Passengers/`).
+- **Strict single-tier residency & yielded unload → reload:**
+  - Zero cross-storey LOD step-down and zero `forceMeshLod` overrides — previews,
+    picking, non-active storeys, exploded trays, and followed passengers all use
+    the active tier's single-LOD geometry directly.
+  - Switching tiers via `graphics.set` enters `#game-loading`, tears down the active
+    visual world (`StationLoadCoordinator.ReloadWorldForModelDetailYielded`), calls
+    `ReleaseLoadedPrefabs()` + `PassengerCatalogueAnchor.ReleaseLoadedTier()` +
+    `StationLawnGrass.ClearCache()` + `Resources.UnloadUnusedAssets()`, rebuilds
+    the visual world on the new tier preserving document/revision/simulation/camera/active-storey
+    state, and acknowledges only after reload finishes (`StationModelLodTests`,
+    `StationModelTierSwitchPlayTests`).
 
 ## 6. Runtime FSR 1.0 upscaling (`StationFsrUpscaler`) & anti-aliasing (`StationAntiAliasing`)
 

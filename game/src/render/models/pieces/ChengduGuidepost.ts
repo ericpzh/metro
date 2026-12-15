@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { plate, ownedMaterial, canvasTexture, placeLocal, type ModuleContext } from '../PieceBuilder.ts'
 import { drawChengduLogo } from '../../chengduBranding.ts'
 import { bindArtwork, bindArtworkTexture } from '../../artwork.ts'
-import { setModelDetail } from '../../modelDetail.ts'
 import { triangleColumn, threeFaces } from './GuidepostGeometry.ts'
 import { t } from '../../../sim/i18n.ts'
 import type { Module, StationData } from '../../../sim/types.ts'
@@ -30,13 +29,11 @@ export function buildChengduGuidepost(ctx:ModuleContext,mod:Guide,labelsFor:Labe
   const blue=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#00a0df',roughness:.48}))
   const foot=triangleColumn(charcoal,.07,1.14,CHENGDU_PLAN);foot.name='chengdu-guide-triangular-base';root.add(foot)
   const column=triangleColumn(charcoal,2.97,1,CHENGDU_PLAN);column.position.z=.07;column.name='chengdu-guide-charcoal-blade';root.add(column)
-  const crown=triangleColumn(charcoal,.48,1,CHENGDU_PLAN);crown.position.z=3.52;crown.name='chengdu-guide-charcoal-crown';root.add(crown)
-  setModelDetail(crown,crown.geometry.clone())
+  const crown=triangleColumn(charcoal,.48,1,CHENGDU_PLAN,true);crown.position.z=3.52;crown.name='chengdu-guide-charcoal-crown';root.add(crown)
   const turn=Math.PI/6,cos=Math.cos(turn),sin=Math.sin(turn)
   const collarPlan=CHENGDU_PLAN.map(([x,y])=>[x*cos-y*sin,x*sin+y*cos] as const)
-  const collar=triangleColumn(blue,.48,1,collarPlan);collar.position.z=3.04;collar.name='chengdu-guide-blue-logo-box';root.add(collar)
   // Rotation exposes portions of both caps; neither cap is hidden by the shaft.
-  setModelDetail(collar,collar.geometry.clone())
+  const collar=triangleColumn(blue,.48,1,collarPlan,true);collar.position.z=3.04;collar.name='chengdu-guide-blue-logo-box';root.add(collar)
   root.userData.guideLabels=labelsFor(ctx.data,mod)
   bindArtwork(root,data=>{root.userData.guideLabels=labelsFor(data,mod)})
   if(typeof document!=='undefined') {

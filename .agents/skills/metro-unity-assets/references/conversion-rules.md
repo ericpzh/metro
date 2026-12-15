@@ -119,54 +119,46 @@ commands and workflows.
   from reusable `export-formations.mjs` parts (lead cab, trail cab, mid car,
   plain/well 2.24 m roof slice, gangway, pantograph) rather than monolithic
   multi-car GLBs (~21.8 MiB unbatched for 2 cars). At runtime,
-  `TrainConsistViews.CompactConsistInstance`:
-  - Combines static car and gangway meshes by `(Material, ShadowCastingMode)`
-    while protecting `Door\d+$` subtrees and anchor nodes (`DoorCentre*`,
-    `AxisX`, `Front`, `Up`, `Approach`).
-  - Drops selected opaque static details by tier (`StaticDetailLastTier`):
-    `bogie-wheel-face-bolt` and `bogie-primary-coil-spring` drop after `LOD0`;
-    `hanging-strap`, `cabin-ring-light`, and `underframe-vent` drop after
-    `LOD1`. Transparent/glass buckets never omit detail.
-  - Packs baked `TrainMeshLods` Low replacements (`Resources/ModelLods/TrainMeshes.asset`)
-    alongside High/Balanced ranges via `StationMeshLodIndices.ApplyLowOverride`,
-    and applies unbatched Low tiers to moving door leaves and pantographs
-    while preserving their transforms and materials.
-- **Train LOD bake parity (`TrainMeshLodBaker.cs`):** `export-formations.mjs
-  --lod-meshes` simplifies eligible opaque, untextured single-group meshes
-  (`>= 48` tris) with `MeshoptSimplifier` (`0.6` / `LockBorder`, `0.20` /
-  `Permissive`, preferring authored `modelDetailGeometry` when smaller).
-  `TrainMeshLodBaker.Collect` requires exact SHA-256 provenance against
-  promoted `Generated/Models/*.glb` plus identical child counts, local TRS,
-  and submesh counts between full and `-lod2.glb`.
+  `TrainConsistViews.CompactConsistInstance` combines static single-tier car and
+  gangway meshes by `(Material, ShadowCastingMode)` while protecting `Door\d+$`
+  subtrees and anchor nodes (`DoorCentre*`, `AxisX`, `Front`, `Up`, `Approach`).
+- **Independent 3-tier train exports (`export-formations.mjs --detail <tier>`):**
+  `export-model-tiers.mjs` invokes `export-formations.mjs` directly at `balanced`
+  and `low` (no runtime simplification or `MeshoptSimplifier`), and
+  `ModelTierPrefabBuilder` wraps them into independent nested prefabs under
+  `Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab` sharing canonical
+  High URP materials, door transforms, and animation clips (`~75%` Balanced and
+  `~91.5%` Low triangle savings, 50/50 pass).
 
 ## LOD triangle-budget policy and retention exceptions
 
 Per-model counts live in
 [unity-model-lod-inventory.md](../../metro-repo/references/unity-model-lod-inventory.md)
-and methodology/frame captures in
-[performance.md](../../metro-repo/references/performance.md#unity-native-mesh-lod-generation).
+and methodology/measurements in
+[performance.md](../../metro-repo/references/performance.md#independent-3-tier-model-architecture-web--unity).
 
-- **Low triangle target:** `LOD2 × 2 ≤ LOD0` before rounding (`>= 50%`
+- **Low triangle target:** `Low × 2 ≤ High` before rounding (`>= 50%`
   reduction from High to Low). Zero-triangle geometry and unchanged 2-triangle
   quads (`Calligraphy*`, `FloorMark*`, `SignWall`) are `Exception`s in
   `write-model-lod-inventory.mjs`.
-- **Rigid prefab sidecars (`StationMeshLodImporter.cs`):** Excludes
-  `Formation*.prefab` and `Train{A,B,C,D,L}.prefab`. For each readable
-  triangle-only mesh, calls `MeshLodUtility.GenerateMeshLods(mesh, 4)` and
-  packs 3 tiers `[0, 1, last]` into
-  `Resources/ModelLods/Rigid/<Prefab>.asset` (`StationRigidModelLods`), keyed
-  by `PrefabDependencyHash`. Unsimplifiable or non-triangle meshes record an
-  explicit `ReuseReason` (`StationModelLodTests`).
-- **Procedural 3-tier `StationMeshLodIndices` builders:**
+- **Independent tier prefabs (`ModelTierPrefabBuilder.cs`):** Exports all 37
+  model families via `export-model-tiers.mjs`, extracts mesh-only
+  `ModelTierMeshLibrary` + nested `<stem>.prefab` assets into
+  `Generated/ModelTierMeshes/{Balanced,Low}/`, and writes compact nested prefabs
+  under `Resources/ModelTiers/{High,Balanced,Low}/<Prefab>.prefab` sharing
+  canonical High URP materials (clamping to High if a reduced export ever
+  exceeds a promoted High prefab).
+- **Direct single-tier procedural C# builders (`ModelDetailTiers.Active`):**
   - `pillar-round` (`StructureParts.Cylinder`): closed 32 / 16 / 8 segment
-    cylinder sharing vertex positions.
-  - `track-24m` (`RailRunGeometry.Build` / `StationRailMeshes.cs`, measured for
-    concrete and ballasted `third-rail` / `catenary` variants): retains rail heads,
-    sleepers, and trapezoidal gravel prisms; drops 3D gravel stones and
-    fasteners/clips across `LOD1` / `LOD2`.
-  - `booth-ticket` / `booth-info` (`BoothModuleViews`): retains counter,
-    fascia, and glazing; omits small fittings, posts, and recess trim at `LOD2`.
-- **Explicitly retained procedural paths** (same geometry across `LOD0`–`LOD2`
+    cylinder built directly for the active tier.
+  - `track-24m` (`RailRunGeometry.Build` / `StationRailMeshes.cs`): retains rail
+    heads, sleepers, and trapezoidal gravel prisms; emits direct per-tier
+    fasteners, clips, bolts, insulators, and 3D gravel stones.
+  - `lawn grass` (`StationLawnGrass.cs`): High curved blades + flowers, Balanced
+    tapered blades, Low slab-only (`0` grass triangles).
+  - `booth-ticket` / `booth-info` (`BoothModuleViews`): retains counter, fascia,
+    and glazing; omits small fittings, posts, and recess trim at Low.
+- **Explicitly retained procedural paths** (same geometry across `High`–`Low`
   to protect motion, walk-contact, cutaways, or picking):
 
 | Family / system | Retention reason |
@@ -179,15 +171,14 @@ and methodology/frame captures in
 | `psd-end` | Retains exact return faces meeting the platform wall without opening seams. |
 | `stair` | Treads, landings, and rails keep walk-contact and section silhouettes. |
 | `station-cell-chunks` | Exposed cell faces stay exact across tiers for cuts, face picks, finishes, and AO. |
-| `construction-and-catalogue-previews` | Always renders `LOD0` (`forceMeshLod = 0`) so previews match placed geometry. |
+| `construction-and-catalogue-previews` | Uses the active tier (`ModelDetailTiers.Active`) directly so zero High geometry stays resident in Balanced or Low. |
 
-- **Skinned passenger LOD invariant:** `PassengerCatalogueBuilder.LoadMeshTier`
-  binds `Generated/Passengers/Lods/Models/...-lod{1,2}.glb` onto
-  `PassengerCatalogue` only when `skin.bones` names and `sharedMesh.bindposes`
-  match `LOD0` in exact order and `passenger-lods.json` matches
-  `passenger-library.manifest.json`'s `recipeSha256`. `LOD2` reuses the
-  topology-preserving baked `lowIndices` from `passenger-approved.json` (no
-  spatial `ConvexHull` limb-to-body bridging). Every asset under
+- **Skinned passenger tier invariant:** `PassengerCatalogueBuilder.BuildTierCatalogues`
+  builds three independent local catalogues (`passenger-catalogue-{high,balanced,low}.asset`
+  and `TierPrefabs/{Balanced,Low}/` strictly inside `Generated/Passengers/`, never
+  under `Resources/`) after verifying `skin.bones` names and `sharedMesh.bindposes`
+  match High in exact order and `passenger-lods.json` matches
+  `passenger-library.manifest.json`'s `recipeSha256`. Every asset under
   `Generated/Passengers/` remains `INTERNAL_REVIEW_ONLY`.
 
 ## Promotion stop-gates & troubleshooting
@@ -201,5 +192,5 @@ weights disappear, or a repeat import changes `.meta` or `.prefab` bytes.
 | **Export / validator** | Recipe inputs, `canvas.data = undefined` shadowing, sequential `toBlob` queue, seeded RNG, `validation.json` error/warning codes. |
 | **Editor import / GUIDs** | `com.unity.cloud.gltfast@6.19.0` resolution, supported glTF extensions, URP shader graphs, paired `.meta` files (`ensure-meta.mjs`), `TextureImporter:` block on PNGs, path length/casing. |
 | **WebGL-only failure** | URP shader stripping (`UniversalRenderPipelineGlobalSettings.asset`, `StationGlassRef.mat`, `StationUnlitTransparentRef.mat`), transparent queues (`>= 3000`), magenta pixels in `check-web-*.mjs`. |
-| **LOD bake / inventory** | Stale `PrefabDependencyHash` after prefab promotion (re-run `Bake Rigid Model LODs`), `Formation*` GLB hash drift before `metro bake_train_lods`, missing `.preview/unity/model-lod-coverage.json` or staged `passenger-lods.json` args in `write-model-lod-inventory.mjs`. |
+| **Tier build / inventory** | Missing `METRO_MODEL_DETAIL` export in `export-model-tiers.mjs`, missing `.meta` files after `build-model-tiers` (run `ensure-meta.mjs`), or stale `.preview/unity/model-lod-coverage.json` before `write-model-lod-inventory.mjs`. |
 | **Public pack passenger leak** | Run `node --test unity/tests/passenger-profile.test.mjs` and `--pack <pack-dir>`; verify `StationGameLocal.unity` has `catalogue: null`, no `Resources/` inside `Generated/Passengers/`, and neither `StationGameLocal.unity` nor `StationGameLocalWeb.unity` is in `EditorBuildSettings.asset`. |

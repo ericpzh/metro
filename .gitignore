@@ -132,6 +132,8 @@ web/pnpm-lock.yaml
 /unity/Assets/StationDesigner/Generated/Passengers/passenger-catalogue*.asset.meta
 /unity/Assets/StationDesigner/Generated/Passengers/Lods/
 /unity/Assets/StationDesigner/Generated/Passengers/Lods.meta
+/unity/Assets/StationDesigner/Generated/Passengers/TierPrefabs/
+/unity/Assets/StationDesigner/Generated/Passengers/TierPrefabs.meta
 
 /game/generated/wasm/
 /game/wasm/target/

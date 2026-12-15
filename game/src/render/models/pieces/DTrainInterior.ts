@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { CABIN_FLOOR_Z } from '../../../sim/stock.ts'
-import { boxModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import type { ModelDetail } from '../../detailPolicy.ts'
+import { atLeastBalanced, currentModelDetail, isHighDetail, tierSegments } from '../tierGeometry.ts'
 import { slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { dSection } from './DTrainShell.ts'
@@ -22,15 +23,17 @@ export function buildDCabinEnd(g: THREE.Group, mats: ModelMaterials, refit: Trai
     surface.rotateX(Math.PI / 2)
     return surface
   }
-  const bulkhead = new THREE.Mesh(wall(64, 4), refit.lining)
+  const bulkhead = new THREE.Mesh(wall(tierSegments(64, 32, 16), tierSegments(4, 2, 1)), refit.lining)
   bulkhead.name = 'car-end-bulkhead'
   bulkhead.position.x = end - (outward > 0 ? CABIN_END_DEPTH : 0)
-  setModelDetail(bulkhead, wall(16, 1))
   g.add(bulkhead)
   buildCabinGangwayFrame(g, mats, end, outward)
 }
 
-function seatShell(low = false): THREE.BufferGeometry {
+function seatShell(detail: ModelDetail): THREE.BufferGeometry {
+  if (detail === 'low') {
+    return new THREE.BoxGeometry(0.606, 0.470, 0.651).translate(-0.036, 0, 0.7465)
+  }
   // Travel is +x and the 2D section is a single moulded pan and backrest.
   const shape = new THREE.Shape()
   shape.moveTo(.23, .438)
@@ -45,8 +48,9 @@ function seatShell(low = false): THREE.BufferGeometry {
   shape.quadraticCurveTo(.06, .463, .231, .483)
   shape.quadraticCurveTo(.254, .479, .255, .458)
   shape.closePath()
+  const high = detail === 'high'
   const result = new THREE.ExtrudeGeometry(shape, {
-    depth: .446, bevelEnabled: !low, bevelSize: .012, bevelThickness: .012, bevelSegments: 2, curveSegments: low ? 2 : 5,
+    depth: .446, bevelEnabled: high, bevelSize: .012, bevelThickness: .012, bevelSegments: 2, curveSegments: high ? 5 : 3,
   })
   result.translate(0, 0, -.223)
   result.rotateX(Math.PI / 2)
@@ -54,36 +58,36 @@ function seatShell(low = false): THREE.BufferGeometry {
 }
 
 function seatRail(g: THREE.Group, material: THREE.Material, name: string, points: THREE.Vector3[], radius: number): void {
+  if (!isHighDetail()) return
   const curve = new THREE.CatmullRomCurve3(points)
   const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, radius, 6, false), material)
   mesh.name = name
-  omitModelDetail(mesh)
   g.add(mesh)
 }
 
 export function buildDTransverseBay(g: THREE.Group, mats: ModelMaterials, refit: TrainCabinRefit,
   a: number, b: number, side: number): void {
+  const detail = currentModelDetail()
   const span = b - a
   const rows = span >= 2.85 ? 4 : span >= 2 ? 2 : 1
-  const geometry = seatShell()
+  const geometry = seatShell(detail)
   for (let row = 0; row < rows; row++) {
     const facing = row < rows / 2 ? 1 : -1
     const inset = .39 + (facing > 0 ? row : rows - row - 1) * .63
     const centre = rows === 1 ? (a + b) / 2 : facing > 0 ? a + inset : b - inset
     const point = (x: number, y: number, z: number) => new THREE.Vector3(centre + x * facing, side * y, CABIN_FLOOR_Z + z)
     slab(g, mats.trainDark, centre, side * .913, CABIN_FLOOR_Z + .389, .414, 1.013, .075).name = 'd-seat-pair-base'
-    const pedestal = slab(g, mats.trainDark, centre, side * .69, CABIN_FLOOR_Z + .19, .12, .09, .38)
-    pedestal.name = 'd-seat-pedestal'
-    omitModelDetail(pedestal)
-    const trim = slab(g, refit.accent, centre, side * .642, CABIN_FLOOR_Z + .195, .038, .012, .368)
-    trim.name = 'd-seat-pedestal-trim'
-    omitModelDetail(trim)
+    if (atLeastBalanced(detail)) {
+      slab(g, mats.trainDark, centre, side * .69, CABIN_FLOOR_Z + .19, .12, .09, .38).name = 'd-seat-pedestal'
+    }
+    if (isHighDetail(detail)) {
+      slab(g, refit.accent, centre, side * .642, CABIN_FLOOR_Z + .195, .038, .012, .368).name = 'd-seat-pedestal-trim'
+    }
     for (const y of [.66, 1.17]) {
       const seat = new THREE.Mesh(geometry.clone(), refit.expressSeat ?? refit.brushed)
       seat.position.copy(point(0, y, 0))
       seat.rotation.z = facing > 0 ? 0 : Math.PI
       seat.name = 'd-transverse-seat'
-      boxModelDetail(seat)
       g.add(seat)
     }
     seatRail(g, refit.brushed, 'd-seatback-grab-handle', [point(-.29, .52, 1.045), point(-.303, .55, 1.135),

@@ -6,8 +6,9 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import {getAudioVolumes, subscribeAudioVolumes, setAudioVolume} from '../../audioSettings.ts'
 import { FaGear } from 'react-icons/fa6'
 import { FaBug } from 'react-icons/fa'
+import { IoIosBookmarks } from 'react-icons/io'
 import { IoLanguageSharp } from 'react-icons/io5'
-import { PiHighDefinition, PiGraphicsCard, PiSpeedometerBold } from 'react-icons/pi'
+import { PiSpeedometerBold } from 'react-icons/pi'
 import { CgScrollV } from 'react-icons/cg'
 import { TbWorldUpload } from 'react-icons/tb'
 import { FaPalette } from 'react-icons/fa6'
@@ -18,12 +19,107 @@ import { t } from '../../../sim/i18n.ts'
 import { useStore } from '../../store.ts'
 import { reportIssueHrefFor } from '../../reportIssueRoute.ts'
 import type { UpscalingMode } from '../../../render/upscaling.ts'
+import type { GraphicsQuality } from '../../../render/detailPolicy.ts'
 import { useStationHost, type ModelDetailProfile, type StationHost } from '../StationHost.tsx'
 
 const upscalingModes = ['native', 'ultra', 'quality', 'balanced', 'performance'] as const
-const modelDetailProfiles: readonly ModelDetailProfile[] = ['high', 'balanced', 'low']
+const modelDetailProfiles: readonly ModelDetailProfile[] = ['low', 'balanced', 'high']
 
-function ModelDetailSetting({ readOrSet }: { readOrSet: NonNullable<StationHost['modelDetail']> }): React.ReactElement {
+function modelDetailProfileLabel(profile: ModelDetailProfile | undefined): string {
+  return profile === 'high' ? t('model_detail_high')
+    : profile === 'balanced' ? t('model_detail_balanced')
+    : profile === 'low' ? t('model_detail_low')
+    : '…'
+}
+
+function upscalingModeLabel(mode: UpscalingMode | undefined): string {
+  return mode === undefined ? '…'
+    : mode === 'native' ? t('share_stats_off')
+    : t(`upscaling_${mode}`)
+}
+
+function ModelDetailSlider({
+  current,
+  failed = false,
+  disabled = false,
+  busy = false,
+  onCommit,
+}: {
+  current: ModelDetailProfile | undefined
+  failed?: boolean
+  disabled?: boolean
+  busy?: boolean
+  onCommit: (next: ModelDetailProfile) => void
+}): React.ReactElement {
+  useLanguage()
+  const [dragPreview, setDragPreview] = useState<ModelDetailProfile | undefined>()
+  const draggingRef = useRef(false)
+  const dragValueRef = useRef<ModelDetailProfile | undefined>(undefined)
+
+  const displayed = dragPreview ?? current
+  const index = displayed ? Math.max(0, modelDetailProfiles.indexOf(displayed)) : 0
+  const label = t('model_detail')
+  const profileLabel = modelDetailProfileLabel(displayed)
+  const statusLabel = failed ? t('setting_unavailable') : profileLabel
+
+  return (
+    <div
+      className="settingsScale settingsDetail"
+      role="group"
+      aria-label={label}
+      data-setting-group="model-detail"
+      data-profile={displayed ?? ''}
+    >
+      <div className="settingsScaleLabel">
+        <span>{label}</span>
+        <span className="settingsScaleReadout">
+          <output>{statusLabel}</output>
+        </span>
+      </div>
+      <div className="settingsScaleRow">
+        <span className="settingsScaleBound" aria-hidden="true">{t('model_detail_low')}</span>
+        <Slider
+          min={0}
+          max={modelDetailProfiles.length - 1}
+          step={1}
+          value={index}
+          disabled={disabled}
+          aria-label={label}
+          aria-valuetext={statusLabel}
+          aria-busy={busy}
+          data-setting="model-detail"
+          data-profile={displayed ?? ''}
+          onDragStart={() => {
+            draggingRef.current = true
+            dragValueRef.current = current
+            setDragPreview(current)
+          }}
+          onChange={(event) => {
+            const nextIndex = Math.max(0, Math.min(modelDetailProfiles.length - 1, Math.round(Number(event.target.value))))
+            const next = modelDetailProfiles[nextIndex]
+            if (!next) return
+            if (draggingRef.current) {
+              dragValueRef.current = next
+              setDragPreview(next)
+              return
+            }
+            if (next !== current) onCommit(next)
+          }}
+          onDragEnd={(completed) => {
+            const next = dragValueRef.current
+            draggingRef.current = false
+            dragValueRef.current = undefined
+            setDragPreview(undefined)
+            if (completed && next && next !== current) onCommit(next)
+          }}
+        />
+        <span className="settingsScaleBound" aria-hidden="true">{t('model_detail_high')}</span>
+      </div>
+    </div>
+  )
+}
+
+function ModelDetailSetting({ readOrSet, onBeginSwitch }: { readOrSet: NonNullable<StationHost['modelDetail']>; onBeginSwitch?: () => void }): React.ReactElement {
   const [profile, setProfile] = useState<ModelDetailProfile>()
   const [requested, setRequested] = useState<ModelDetailProfile>()
   const [failed, setFailed] = useState(false)
@@ -31,8 +127,7 @@ function ModelDetailSetting({ readOrSet }: { readOrSet: NonNullable<StationHost[
   const latest = useRef<ModelDetailProfile | undefined>(undefined)
   const queued = useRef<ModelDetailProfile | undefined>(undefined)
   const sending = useRef(false)
-  const language = useLanguage()
-  const chinese = language === 'zh-CN'
+  useLanguage()
   useEffect(() => {
     let active = true
     void readOrSet().then(value => {
@@ -71,38 +166,82 @@ function ModelDetailSetting({ readOrSet }: { readOrSet: NonNullable<StationHost[
     }
   }
 
-  function cycle(): void {
-    const base = latest.current ?? requested ?? profile
-    const next = base
-      ? modelDetailProfiles[(modelDetailProfiles.indexOf(base) + 1) % modelDetailProfiles.length]
-      : modelDetailProfiles[0]
-    latest.current = next
-    void change(next)
-  }
-
   const current = requested ?? profile
-  const label = chinese ? '模型细节' : 'Model detail'
-  const profileLabel = current === 'high' ? (chinese ? '高' : 'High')
-    : current === 'balanced' ? (chinese ? '均衡' : 'Balanced')
-    : current === 'low' ? (chinese ? '低' : 'Low')
-    : '…'
-  const statusLabel = failed ? (chinese ? '不可用' : 'Unavailable') : profileLabel
-
-  return <button
-    type="button"
-    className={`settingsToggle ${current !== undefined && current !== 'low' ? 'on' : ''}`}
-    data-setting="model-detail"
-    data-profile={current ?? ''}
-    aria-busy={requested !== undefined}
-    aria-label={current ? `${label}: ${profileLabel}` : label}
-    title={failed ? (chinese ? '无法应用设置' : 'Setting unavailable') : label}
+  return <ModelDetailSlider
+    current={current}
+    failed={failed}
+    busy={requested !== undefined}
     disabled={profile === undefined && !failed && requested === undefined}
-    onClick={cycle}
-  >
-    <PiHighDefinition aria-hidden="true"/>
-    <span>{label}</span>
-    <strong>{statusLabel}</strong>
-  </button>
+    onCommit={(next) => {
+      if (next === latest.current) return
+      latest.current = next
+      onBeginSwitch?.()
+      void change(next)
+    }}
+  />
+}
+
+function WebModelDetailSetting({ quality, onChange }: { quality: GraphicsQuality; onChange: (next: GraphicsQuality) => void }): React.ReactElement {
+  return <ModelDetailSlider current={quality} onCommit={onChange} />
+}
+
+function UpscalingSlider({
+  current,
+  failed = false,
+  disabled = false,
+  busy = false,
+  onSelect,
+}: {
+  current: UpscalingMode | undefined
+  failed?: boolean
+  disabled?: boolean
+  busy?: boolean
+  onSelect: (next: UpscalingMode) => void
+}): React.ReactElement {
+  useLanguage()
+  const index = current ? Math.max(0, upscalingModes.indexOf(current)) : 0
+  const label = t('upscaling')
+  const modeLabel = upscalingModeLabel(current)
+  const statusLabel = failed ? t('setting_unavailable') : modeLabel
+
+  return (
+    <div
+      className="settingsScale settingsFsr"
+      role="group"
+      aria-label={label}
+      data-setting-group="upscaling"
+      data-mode={current ?? ''}
+    >
+      <div className="settingsScaleLabel">
+        <span>{label}</span>
+        <span className="settingsScaleReadout">
+          <output>{statusLabel}</output>
+        </span>
+      </div>
+      <div className="settingsScaleRow">
+        <span className="settingsScaleBound" aria-hidden="true">{t('share_stats_off')}</span>
+        <Slider
+          min={0}
+          max={upscalingModes.length - 1}
+          step={1}
+          value={index}
+          disabled={disabled}
+          aria-label={label}
+          aria-valuetext={statusLabel}
+          aria-busy={busy}
+          data-setting="upscaling"
+          data-mode={current ?? ''}
+          onChange={(event) => {
+            const nextIndex = Math.max(0, Math.min(upscalingModes.length - 1, Math.round(Number(event.target.value))))
+            const next = upscalingModes[nextIndex]
+            if (!next || next === current) return
+            onSelect(next)
+          }}
+        />
+        <span className="settingsScaleBound" aria-hidden="true">{t('upscaling_performance')}</span>
+      </div>
+    </div>
+  )
 }
 
 function UpscalingSetting({ readOrSet }: { readOrSet: NonNullable<StationHost['upscaling']> }): React.ReactElement {
@@ -113,8 +252,7 @@ function UpscalingSetting({ readOrSet }: { readOrSet: NonNullable<StationHost['u
   const latest = useRef<UpscalingMode | undefined>(undefined)
   const queued = useRef<UpscalingMode | undefined>(undefined)
   const sending = useRef(false)
-  const language = useLanguage()
-  const chinese = language === 'zh-CN'
+  useLanguage()
   useEffect(() => {
     let active = true
     void readOrSet().then(value => {
@@ -153,37 +291,22 @@ function UpscalingSetting({ readOrSet }: { readOrSet: NonNullable<StationHost['u
     }
   }
 
-  function cycle(): void {
-    const base = latest.current ?? requested ?? mode
-    const next = base
-      ? upscalingModes[(upscalingModes.indexOf(base) + 1) % upscalingModes.length]
-      : upscalingModes[0]
-    latest.current = next
-    void change(next)
-  }
-
   const current = requested ?? mode
-  const label = t('upscaling')
-  const modeLabel = current === undefined ? '…'
-    : current === 'native' ? t('share_stats_off')
-    : t(`upscaling_${current}`)
-  const statusLabel = failed ? (chinese ? '不可用' : 'Unavailable') : modeLabel
-
-  return <button
-    type="button"
-    className={`settingsToggle ${current !== undefined && current !== 'native' ? 'on' : ''}`}
-    data-setting="upscaling"
-    data-mode={current ?? ''}
-    aria-busy={requested !== undefined}
-    aria-label={current ? `${label}: ${modeLabel}` : label}
-    title={failed ? (chinese ? '无法应用设置' : 'Setting unavailable') : label}
+  return <UpscalingSlider
+    current={current}
+    failed={failed}
+    busy={requested !== undefined}
     disabled={mode === undefined && !failed && requested === undefined}
-    onClick={cycle}
-  >
-    <PiGraphicsCard aria-hidden="true"/>
-    <span>{label}</span>
-    <strong>{statusLabel}</strong>
-  </button>
+    onSelect={(next) => {
+      if (next === latest.current) return
+      latest.current = next
+      void change(next)
+    }}
+  />
+}
+
+function WebUpscalingSetting({ mode, onChange }: { mode: UpscalingMode; onChange: (next: UpscalingMode) => void }): React.ReactElement {
+  return <UpscalingSlider current={mode} onSelect={onChange} />
 }
 
 export function SettingsMenu(): React.ReactElement {
@@ -230,29 +353,6 @@ export function SettingsMenu(): React.ReactElement {
       <div className="settingsHeading">
         <FaGear aria-hidden="true" />
         <span>{t('settings')}</span>
-        {stationHost?.openBenchmark ? (
-          <button
-            type="button"
-            className="ghost iconBtn settingsHeadingAction"
-            onClick={() => { if (root.current) root.current.open = false; stationHost.openBenchmark?.() }}
-            title={t('benchmark')}
-            aria-label={t('benchmark')}
-            data-setting="benchmark"
-          >
-            <PiSpeedometerBold aria-hidden="true" />
-          </button>
-        ) : (
-          <a
-            className="ghost iconBtn settingsHeadingAction"
-            href={benchmarkHrefFor(typeof location !== 'undefined' ? location.pathname : '/game/', language)}
-            onClick={() => { if (root.current) root.current.open = false }}
-            title={t('benchmark')}
-            aria-label={t('benchmark')}
-            data-setting="benchmark"
-          >
-            <PiSpeedometerBold aria-hidden="true" />
-          </a>
-        )}
       </div>
       {hostAntiAliasing ? (
         <div className="settingsSliderPair">
@@ -262,6 +362,21 @@ export function SettingsMenu(): React.ReactElement {
       ) : (
         <UiScaleSetting />
       )}
+      <div className="settingsSliderPair">
+        {modelDetail ? (
+          menuOpen && <ModelDetailSetting readOrSet={modelDetail} onBeginSwitch={() => { if (root.current) root.current.open = false }} />
+        ) : (
+          <WebModelDetailSetting
+            quality={quality}
+            onChange={(next) => { if (root.current) root.current.open = false; setQuality(next) }}
+          />
+        )}
+        {hostUpscaling ? (
+          menuOpen && <UpscalingSetting readOrSet={hostUpscaling} />
+        ) : (
+          <WebUpscalingSetting mode={upscalingMode} onChange={setUpscalingMode} />
+        )}
+      </div>
       <div className="settingsAudioGrid">
       <label className="settingsAudio"><span>{t('master_volume')}<output>{Math.round(volumes.master*100)}%</output></span><Slider min={0} max={100} step="1" value={Math.round(volumes.master*100)} aria-label={t('master_volume')} onChange={event=>setAudioVolume('master',Number(event.target.value)/100)}/></label>
       <label className="settingsAudio"><span>{t('sound_effects')}<output>{Math.round(volumes.effects*100)}%</output></span><Slider min={0} max={100} step="1" value={Math.round(volumes.effects*100)} aria-label={t('sound_effects')} onChange={event=>setAudioVolume('effects',Number(event.target.value)/100)}/></label>
@@ -269,10 +384,21 @@ export function SettingsMenu(): React.ReactElement {
       <MusicSetting/>
       </div>
       <div className="settingsToggleGrid">
-        {modelDetail ? menuOpen && <ModelDetailSetting readOrSet={modelDetail}/> : <button type="button" className={`settingsToggle ${quality === 'high' ? 'on' : ''}`} onClick={() => setQuality(quality === 'high' ? 'low' : 'high')} aria-label={`${t('graphics_quality')}: ${t(quality === 'high' ? 'graphics_high' : 'graphics_low')}`}><PiHighDefinition aria-hidden="true"/><span>{t('graphics_quality')}</span><strong>{t(quality === 'high' ? 'graphics_high_short' : 'graphics_low_short')}</strong></button>}
-        {hostUpscaling ? menuOpen && <UpscalingSetting readOrSet={hostUpscaling}/> : <button type="button" className={`settingsToggle ${upscalingMode !== 'native' ? 'on' : ''}`} onClick={() => setUpscalingMode(upscalingModes[(upscalingModes.indexOf(upscalingMode)+1)%upscalingModes.length])} aria-label={`${t('upscaling')}: ${upscalingMode === 'native' ? t('share_stats_off') : t(`upscaling_${upscalingMode}`)}`} title={t('upscaling')}>
-          <PiGraphicsCard aria-hidden="true"/><span>{t('upscaling')}</span><strong>{upscalingMode === 'native' ? t('share_stats_off') : t(`upscaling_${upscalingMode}`)}</strong>
-        </button>}
+        <button type="button" className="settingsToggle settingsTileLink" data-setting="tutorial" onClick={() => { if (root.current) root.current.open = false; window.dispatchEvent(new Event('metro:tutorial')) }} title={t('tutorial_title')} aria-label={t('tutorial_title')}>
+          <IoIosBookmarks aria-hidden="true" />
+          <strong>{t('tutorial_title')}</strong>
+        </button>
+        {stationHost?.openBenchmark ? (
+          <button type="button" className="settingsToggle settingsTileLink" data-setting="benchmark" onClick={() => { if (root.current) root.current.open = false; stationHost.openBenchmark?.() }} title={t('benchmark')} aria-label={t('benchmark')}>
+            <PiSpeedometerBold aria-hidden="true" />
+            <strong>{t('benchmark')}</strong>
+          </button>
+        ) : (
+          <a className="settingsToggle settingsTileLink" data-setting="benchmark" href={benchmarkHrefFor(typeof location !== 'undefined' ? location.pathname : '/game/', language)} onClick={() => { if (root.current) root.current.open = false }} title={t('benchmark')} aria-label={t('benchmark')}>
+            <PiSpeedometerBold aria-hidden="true" />
+            <strong>{t('benchmark')}</strong>
+          </a>
+        )}
         <button type="button" className={`settingsToggle ${edgeScrolling ? 'on' : ''}`} aria-pressed={edgeScrolling} onClick={() => setEdgeScrolling(!edgeScrolling)}><CgScrollV aria-hidden="true"/><span>{t('edge_scrolling')}</span><strong>{t(edgeScrolling ? 'share_stats_on' : 'share_stats_off')}</strong></button>
         <div className="settingsStatsTile">
           <button type="button" className={`settingsToggle ${shareStats ? 'on' : ''}`} aria-pressed={shareStats} aria-describedby={statsNoteId} onClick={() => setShareStats(!shareStats)}><TbWorldUpload aria-hidden="true"/><span>{t('share_stats')}</span><strong>{t(shareStats ? 'share_stats_on' : 'share_stats_off')}</strong></button>

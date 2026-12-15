@@ -1,6 +1,7 @@
 import {MeshoptSimplifier} from '../game/node_modules/meshoptimizer/meshopt_simplifier.js';
 
 export const PASSENGER_LOW_RATIO=.1;
+export const PASSENGER_BALANCED_RATIO=.45;
 
 const POSE_SAMPLE_FRAMES=[0,7,13,19,31,37,55,61];
 const SKINNED_SAMPLE_FRAMES=[0,13,37,61];
@@ -47,6 +48,7 @@ export function passengerLowTopology({
  regions,
  garmentShape,
  positionScale=4096,
+ targetRatio=PASSENGER_LOW_RATIO,
  maxTriangles=Infinity,
  clothRegion,
  minimumClothTriangles=200,
@@ -54,8 +56,8 @@ export function passengerLowTopology({
  boneCount=16,
 }){
  const sourceTriangles=indices.length/3;
- const budget=Math.min(maxTriangles,Math.floor(sourceTriangles*PASSENGER_LOW_RATIO));
- if(budget<1)throw Error('Passenger Low topology needs at least ten source triangles');
+ const budget=Math.min(maxTriangles,Math.floor(sourceTriangles*targetRatio));
+ if(budget<1)throw Error('Passenger simplified topology needs at least one target triangle');
  const frames=Math.max(1,Math.floor(poses.length/(vertices*3)));
  const used=[...new Set(indices)],locked=new Set();
  for(let frame=0;frame<frames;frame++)for(let axis=0;axis<3;axis++){
@@ -187,7 +189,7 @@ export function passengerLowTopology({
   if(best)break;
  }
  if(!best||!best.indices.length||best.indices.length>budget*3){
-  throw Error(`Passenger Low topology exceeds 10%: ${(best?.indices.length??0)/3}/${sourceTriangles}`);
+  throw Error(`Passenger simplified topology exceeds ${(targetRatio*100).toFixed(0)}%: ${(best?.indices.length??0)/3}/${sourceTriangles}`);
  }
  return best;
 }

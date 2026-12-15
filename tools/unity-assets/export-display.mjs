@@ -9,6 +9,9 @@ import validator from 'gltf-validator'
 import './register-retail-font.mjs'
 import { expandStockInstances } from './expand-stock-instances.mjs'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 // The display family includes clocks, passenger-information screens and machines.
 //
 //   clock          the double-faced analogue concourse clock (two pivoted hands a face)
@@ -375,7 +378,7 @@ for (const spec of models) {
     root.rotation.set(0, 0, 0)
   }
   if (spec.key === 'vending' || spec.key === 'vending-wide') {
-    expandStockInstances(root, { THREE, mergeGeometries, paletteNames })
+    expandStockInstances(root, { THREE, mergeGeometries, paletteNames, allowEmpty: DETAIL === 'low' })
   }
   if (spec.key === 'tvm') {
     // Index the triangulated cabinet panels for Unity's native simplifier.
@@ -467,17 +470,23 @@ for (const spec of models) {
   const parts = measureParts(root)
   const housing = measureHousing(parts)
   const bounds = new THREE.Box3().setFromObject(root)
+  assert.equal(bounds.isEmpty(), false, `${spec.key}: empty bounds`)
   const size = bounds.getSize(new THREE.Vector3())
+  assert.ok(triangles > 0 && meshes > 0, `${spec.key}: exported no geometry`)
 
   // The hung pieces hang from the ceiling fallback (inset by CEILING_MOUNT_CLEARANCE = 3 mm);
   // the standing ones stand on the floor.
-  if (HUNG.has(spec.key)) {
-    assert.ok(close(bounds.max.z, CEILING - 0.003, 0.002), `${spec.key}: does not clear the ${CEILING} m ceiling (${bounds.max.z})`)
+  if (IS_HIGH) {
+    if (HUNG.has(spec.key)) {
+      assert.ok(close(bounds.max.z, CEILING - 0.003, 0.002), `${spec.key}: does not clear the ${CEILING} m ceiling (${bounds.max.z})`)
+    }
+    if (EDGE_PLACEMENT[spec.key]) {
+      assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.key}: does not stand on the floor (${bounds.min.z})`)
+    }
+    assert.equal(housing.posts, SCREENS.has(spec.key) ? 2 : 0, `${spec.key}: expected one bezel housing (two posts)`)
+  } else {
+    assert.ok(size.x > 0 && size.y > 0 && size.z > 0, `${spec.key}: degenerate bounds ${size.toArray()}`)
   }
-  if (EDGE_PLACEMENT[spec.key]) {
-    assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.key}: does not stand on the floor (${bounds.min.z})`)
-  }
-  assert.equal(housing.posts, SCREENS.has(spec.key) ? 2 : 0, `${spec.key}: expected one bezel housing (two posts)`)
 
   // Basis anchors, shared with bench/bin/cctv/shelf. The lit face is local -y.
   const anchors = {
@@ -637,11 +646,13 @@ const pair = assets.find(asset => asset.variant === 'pair')
 const solo = assets.find(asset => asset.id === 'station.tv.standard')
 assert.ok(clock?.pose, 'the analogue clock manifest lost its hand pose')
 assert.ok(pair?.pair && solo?.housing, 'the tv manifests lost their housing')
-// Two thin panels, not a box as deep as the cell — and exactly twice one lone 电视.
-assert.ok(close(pair.housing.depthMetres, 2 * solo.housing.depthMetres, 0.002),
-  `pair housing ${pair.housing.depthMetres} m is not two lone 电视 bodies (${solo.housing.depthMetres} m each)`)
-assert.ok(pair.housing.depthMetres > 0.05 && pair.housing.depthMetres < 0.5,
-  `pair housing ${pair.housing.depthMetres} m is not a slim body`)
+if (IS_HIGH) {
+  // Two thin panels, not a box as deep as the cell — and exactly twice one lone 电视.
+  assert.ok(close(pair.housing.depthMetres, 2 * solo.housing.depthMetres, 0.002),
+    `pair housing ${pair.housing.depthMetres} m is not two lone 电视 bodies (${solo.housing.depthMetres} m each)`)
+  assert.ok(pair.housing.depthMetres > 0.05 && pair.housing.depthMetres < 0.5,
+    `pair housing ${pair.housing.depthMetres} m is not a slim body`)
+}
 
 const summary = {
   schemaVersion: 1,

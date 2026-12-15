@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { slab, type ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail, panelModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
 import { shelfSpec } from '../../../sim/shelves.ts'
 import {
   appleGeometry,
@@ -22,17 +22,25 @@ const berryTones = [0xd43547, 0xe24554, 0xc22a3c]
 /** Market-style wooden fruit island or tiered produce stand with sculpted varieties and chalkboard tags. */
 export function buildProduceDisplay(g: THREE.Group, mats: ModelMaterials, tiered: boolean): void {
   const { height: h, depth: d } = shelfSpec(tiered ? 'fruit-tiered' : 'fruit-island')
+  const low = isLowDetail(), high = isHighDetail()
   const apples: StockPart[] = [], pears: StockPart[] = [], oranges: StockPart[] = [], bananas: StockPart[] = []
   const grapes: StockPart[] = [], berries: StockPart[] = [], details: StockPart[] = []
   const fixtureArt = new RetailDecals(), priceArt = new RetailDecals()
   const add = (list: StockPart[], x: number, y: number, z: number, w: number, depth: number, height: number, color: number, turn = 0, tilt = 0) => {
+    if (low) return
     list.push({ x, y, z, w, d: depth, h: height, color, turn, tilt })
   }
   const board = (name: string, x: number, y: number, z: number, w: number, depth: number, height: number, mat: THREE.Material = mats.woodLight) => {
-    const mesh = slab(g, mat, x, y, z, w, depth, height); mesh.name = name
-    if (height < .06) panelModelDetail(mesh, 'z')
-    if (name === 'fruit-header-light') omitModelDetail(mesh, true)
-    return mesh
+    if (name === 'fruit-header-light' && !high) return
+    let mesh: THREE.Mesh
+    if (height < .06) {
+      mesh = new THREE.Mesh(tierPanelGeometry(w, depth, height, 'z'), mat)
+      mesh.position.set(x, y, z)
+      g.add(mesh)
+    } else {
+      mesh = slab(g, mat, x, y, z, w, depth, height)
+    }
+    mesh.name = name
   }
 
   const rows = tiered ? 3 : 2
@@ -80,6 +88,7 @@ export function buildProduceDisplay(g: THREE.Group, mats: ModelMaterials, tiered
         board('fruit-bin-side', x + edge * (binW / 2 - .008), y, z + .0675, .016, trayDepth, .1, mats.woodDark)
         board('fruit-bin-lip', x, y + edge * (trayDepth / 2 - .01), z + .0675, binW - .032, .02, .1)
       }
+      if (low) continue
       // Kraft parchment crate liner under the produce.
       add(details, x, y, z + .021, binW - .04, trayDepth - .044, .005, 0xf0e4c8)
 
@@ -93,37 +102,39 @@ export function buildProduceDisplay(g: THREE.Group, mats: ModelMaterials, tiered
         for (let i = 0; i < cols; i++) for (let j = 0; j < lanes; j++) {
           const px = xStart + i * xPitch, py = yStart + j * yPitch, pz = z + .074
           add(apples, px, py, pz, .084, .084, .082, appleTones[(i + j) % appleTones.length]!, (i - j) * .35)
-          add(details, px, py, pz + .041, .007, .007, .016, 0x5c3e26)
-          if ((i + j) % 2 === 0) add(details, px + .012, py, pz + .043, .022, .011, .004, 0x5d8d3b, .4)
+          if (high) {
+            add(details, px, py, pz + .041, .007, .007, .016, 0x5c3e26)
+            if ((i + j) % 2 === 0) add(details, px + .012, py, pz + .043, .022, .011, .004, 0x5d8d3b, .4)
+          }
         }
         for (let i = 0; i < cols - 1; i++) for (let j = 0; j < Math.max(1, lanes - 1); j++) {
           const px = xStart + (i + .5) * xPitch, py = yStart + (lanes > 1 ? (j + .5) * yPitch : 0), pz = z + .13
           add(apples, px, py, pz, .082, .082, .08, appleTones[(i + j + 1) % appleTones.length]!, i * .5)
-          add(details, px, py, pz + .04, .007, .007, .015, 0x5c3e26)
+          if (high) add(details, px, py, pz + .04, .007, .007, .015, 0x5c3e26)
         }
       } else if (kind === 1) {
         // Crisp green pears: tapered silhouette with slight natural tilt.
         for (let i = 0; i < cols; i++) for (let j = 0; j < lanes; j++) {
           const px = xStart + i * xPitch, py = yStart + j * yPitch, pz = z + .08
           add(pears, px, py, pz, .078, .078, .096, pearTones[(i + j) % pearTones.length]!, (i + j) * .4, .14)
-          add(details, px, py + .006, pz + .049, .006, .006, .016, 0x5b3f27)
+          if (high) add(details, px, py + .006, pz + .049, .006, .006, .016, 0x5b3f27)
         }
         for (let i = 0; i < cols - 1; i++) for (let j = 0; j < Math.max(1, lanes - 1); j++) {
           const px = xStart + (i + .5) * xPitch, py = yStart + (lanes > 1 ? (j + .5) * yPitch : 0), pz = z + .135
           add(pears, px, py, pz, .076, .076, .092, pearTones[(i + j + 2) % pearTones.length]!, i * .6, -.12)
-          add(details, px, py - .005, pz + .047, .006, .006, .015, 0x5b3f27)
+          if (high) add(details, px, py - .005, pz + .047, .006, .006, .015, 0x5b3f27)
         }
       } else if (kind === 2) {
         // Navel oranges: plump oblate citrus with green calyx button.
         for (let i = 0; i < cols; i++) for (let j = 0; j < lanes; j++) {
           const px = xStart + i * xPitch, py = yStart + j * yPitch, pz = z + .072
           add(oranges, px, py, pz, .085, .085, .078, orangeTones[(i + j) % orangeTones.length]!)
-          add(details, px, py, pz + .04, .012, .012, .006, 0x4b7733)
+          if (high) add(details, px, py, pz + .04, .012, .012, .006, 0x4b7733)
         }
         for (let i = 0; i < cols - 1; i++) for (let j = 0; j < Math.max(1, lanes - 1); j++) {
           const px = xStart + (i + .5) * xPitch, py = yStart + (lanes > 1 ? (j + .5) * yPitch : 0), pz = z + .126
           add(oranges, px, py, pz, .083, .083, .076, orangeTones[(i + j + 1) % orangeTones.length]!)
-          add(details, px, py, pz + .039, .012, .012, .006, 0x4b7733)
+          if (high) add(details, px, py, pz + .039, .012, .012, .006, 0x4b7733)
         }
       } else if (kind === 3) {
         // Banana hands: 3-finger curved bunches joined at a dark brown crown stalk.
@@ -142,7 +153,7 @@ export function buildProduceDisplay(g: THREE.Group, mats: ModelMaterials, tiered
         // Purple table grape clusters: 7-berry pyramidal clusters with green woody stem.
         for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
           const cx = x - .112 + i * .112, cy = y - .038 + j * .076
-          add(details, cx, cy, z + .124, .009, .024, .018, 0x5c7c37)
+          if (high) add(details, cx, cy, z + .124, .009, .024, .018, 0x5c7c37)
           const offsets: readonly [number, number, number][] = [
             [-.019, -.015, .062], [.019, -.015, .062], [0, .017, .062],
             [-.02, .004, .086], [.02, .004, .086], [0, -.014, .088], [0, .002, .108],
@@ -159,7 +170,7 @@ export function buildProduceDisplay(g: THREE.Group, mats: ModelMaterials, tiered
           for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
             const bx = px - .031 + c * .031, by = y - .028 + r * .056
             add(berries, bx, by, z + .098 + ((r + c) % 2) * .008, .031, .031, .041, berryTones[(r + c + i) % berryTones.length]!)
-            add(details, bx, by, z + .119 + ((r + c) % 2) * .008, .016, .016, .005, 0x4b8036)
+            if (high) add(details, bx, by, z + .119 + ((r + c) % 2) * .008, .016, .016, .005, 0x4b8036)
           }
         }
       }
@@ -193,13 +204,15 @@ export function buildProduceDisplay(g: THREE.Group, mats: ModelMaterials, tiered
     fixtureArt.faceBack(retailPrint.hdrFreshFruit, 0, d / 2, .46, .58, .145)
   }
 
-  stockBatch(g, mats.shelfGoods, 'stock-apples', apples, appleGeometry())
-  stockBatch(g, mats.shelfGoods, 'stock-pears', pears, pearGeometry())
-  stockBatch(g, mats.shelfGoods, 'stock-produce', oranges, stockSphere())
-  stockBatch(g, mats.shelfGoods, 'stock-bananas', bananas, stockBanana())
-  stockBatch(g, mats.shelfGoods, 'stock-grapes', grapes, stockSphere())
-  stockBatch(g, mats.shelfGoods, 'stock-berries', berries, berryGeometry())
-  stockBatch(g, mats.shelfGoods, 'stock-details', details)
+  if (!low) {
+    if (apples.length) stockBatch(g, mats.shelfGoods, 'stock-apples', apples, appleGeometry())
+    if (pears.length) stockBatch(g, mats.shelfGoods, 'stock-pears', pears, pearGeometry())
+    if (oranges.length) stockBatch(g, mats.shelfGoods, 'stock-produce', oranges, stockSphere())
+    if (bananas.length) stockBatch(g, mats.shelfGoods, 'stock-bananas', bananas, stockBanana())
+    if (grapes.length) stockBatch(g, mats.shelfGoods, 'stock-grapes', grapes, stockSphere())
+    if (berries.length) stockBatch(g, mats.shelfGoods, 'stock-berries', berries, berryGeometry())
+    if (details.length) stockBatch(g, mats.shelfGoods, 'stock-details', details)
+  }
   if (fixtureArt.hasDecals) fixtureArt.addTo(g, mats.retailPrint)
-  omitModelDetail(priceArt.addTo(g, mats.retailPrint, 'retail-price-labels'))
+  if (!low && priceArt.hasDecals) priceArt.addTo(g, mats.retailPrint, 'retail-price-labels')
 }

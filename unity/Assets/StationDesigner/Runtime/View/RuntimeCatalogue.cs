@@ -19,8 +19,12 @@ namespace Metro.View {
             public string key = "";
             /// <summary>prefab, generated, live or none.</summary>
             public string kind = "prefab";
-            public GameObject prefab;
+            [NonSerialized] public GameObject prefab;
+            [NonSerialized] internal ModelDetailTier loadedTier;
+            [NonSerialized] internal bool loadedFromResources;
             public string prefabPath = "";
+            /// <summary>Tier-independent resource stem loaded from <c>Resources/ModelTiers/&lt;Tier&gt;/&lt;resourceName&gt;</c>.</summary>
+            public string resourceName = "";
             public string generator = "";
             public string binding = "";
             public string recipeId = "";
@@ -33,12 +37,24 @@ namespace Metro.View {
             public bool palette;
         }
 
-        public int schemaVersion = 1;
+        public int schemaVersion = 2;
         public Entry[] entries = Array.Empty<Entry>();
 
         Dictionary<string, Entry> index;
 
         public int Count => entries?.Length ?? 0;
+
+        public int LoadedPrefabCount {
+            get {
+                if (entries == null) return 0;
+                int count = 0;
+                for (int i = 0; i < entries.Length; i++) {
+                    var entry = entries[i];
+                    if (entry != null && entry.loadedFromResources && entry.prefab != null) count++;
+                }
+                return count;
+            }
+        }
 
         public void EnsureIndex() {
             if (index != null && index.Count == Count) return;
@@ -56,14 +72,42 @@ namespace Metro.View {
             return index.ContainsKey(key);
         }
 
-        public bool TryGet(string key, out Entry entry) {
+        public bool TryGet(string key, out Entry entry) => TryGet(key, ModelDetailTiers.Active, out entry);
+
+        public bool TryGet(string key, ModelDetailTier tier, out Entry entry) {
             entry = null;
             if (string.IsNullOrEmpty(key)) return false;
             EnsureIndex();
-            return index.TryGetValue(key, out entry);
+            if (!index.TryGetValue(key, out entry) || entry == null) return false;
+            ResolveEntryPrefab(entry, tier);
+            return true;
         }
 
-        public GameObject Prefab(string key) => TryGet(key, out var entry) ? entry.prefab : null;
+        public GameObject Prefab(string key) => Prefab(key, ModelDetailTiers.Active);
+
+        public GameObject Prefab(string key, ModelDetailTier tier) =>
+            TryGet(key, tier, out var entry) ? entry.prefab : null;
+
+        static void ResolveEntryPrefab(Entry entry, ModelDetailTier tier) {
+            if (entry == null || string.IsNullOrEmpty(entry.resourceName)) return;
+            if (entry.prefab != null && (!entry.loadedFromResources || entry.loadedTier == tier)) return;
+            entry.prefab = Resources.Load<GameObject>(ModelDetailTiers.ResourcePath(entry.resourceName, tier));
+            entry.loadedTier = tier;
+            entry.loadedFromResources = entry.prefab != null;
+        }
+
+        /// <summary>Drop cached Resources-loaded prefabs so <see cref="Resources.UnloadUnusedAssets"/> can reclaim the previous tier.</summary>
+        public void ReleaseLoadedPrefabs() {
+            if (entries == null) return;
+            for (int i = 0; i < entries.Length; i++) {
+                var entry = entries[i];
+                if (entry == null || string.IsNullOrEmpty(entry.resourceName)) continue;
+                if (entry.loadedFromResources) {
+                    entry.prefab = null;
+                    entry.loadedFromResources = false;
+                }
+            }
+        }
 
         /// <summary>
         /// The promoted road-traffic prefab for a simulation variant

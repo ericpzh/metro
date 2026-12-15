@@ -19,9 +19,6 @@ import type { StockClass } from '../../../sim/stock.ts'
 import { SceneSystem } from './SceneSystem.ts'
 import type { SceneContext } from './SceneSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
-import { trainDetails } from '../../trainDetail.ts'
-import type { TrainDetail } from '../../trainDetail.ts'
-import { levelSide } from '../../levelSlicing.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
 import { trainDriver } from '../../stationStaffView.ts'
 import type { VisitStaffTarget } from '../../stationStaffView.ts'
@@ -71,23 +68,6 @@ export class TrainSystem extends SceneSystem {
       if(d<distance){best=p;distance=d}
     }
     return best?[best.x,best.y,best.z]:null
-  }
-  /**
-   * One swap per drawn piece of a consist. `near`/`far` are geometry references the
-   * source owns (or, for a door bank's cloned approximation, the batch owns), so a
-   * transition only reassigns a reference: no geometry is built, uploaded or rebuilt.
-   */
-  private details = new Map<THREE.Group, TrainDetail[]>()
-
-  /** Geometry changes keep the consist, door matrices and all animation references. */
-  updateGeometryDetail(): void {
-    for (const [group, details] of this.details) {
-      const reduced = this.ctx.detailEnabled !== false &&
-        (this.ctx.graphicsQuality === 'low' || (!this.ctx.hideUI && levelSide(group.userData.levelZs, this.ctx.activeZ) !== 'active'))
-      if (group.userData.trainReduced === reduced) continue
-      group.userData.trainReduced = reduced
-      for (const detail of details) detail.apply(reduced)
-    }
   }
   trainGroup: THREE.Group = new THREE.Group()
   private trainSlots = new Map<string, TrainEntry>()
@@ -154,7 +134,7 @@ export class TrainSystem extends SceneSystem {
     const cab = entry.group.getObjectByName('driver-cab-interior')
     const seat = cab?.userData.driverSeat as { position: THREE.Vector3; express: boolean } | undefined
     if (!cab || !seat) return
-    const driver = trainDriver(seat.position, seat.express, entry.sig)
+    const driver = trainDriver(seat.position, seat.express, entry.sig, this.ctx.graphicsQuality ?? 'high')
     if (this.driverMaterial) {
       driver.material.dispose()
       driver.material = this.driverMaterial
@@ -229,12 +209,15 @@ export class TrainSystem extends SceneSystem {
     for (const entry of parked.filter(entry => !wanted.has(entry.sig)).slice(0, Math.max(0, parked.length-TRAIN_PARKED_LIMIT))) {
       this.dropConsist(entry.group); this.trainSlots.delete(entry.sig)
     }
-    this.updateGeometryDetail()
     return true
   }
 
   private createEntry(sig: string, shapeKey: string, pose: TrainPose): TrainEntry {
-    const group = buildTrain(this.ctx.modelMats, {...pose,cityStyle:pose.cityStyle??this.presentationData?.cityStyle})
+    const group = buildTrain(this.ctx.modelMats, {
+      ...pose,
+      detail: this.ctx.graphicsQuality ?? 'high',
+      cityStyle: pose.cityStyle ?? this.presentationData?.cityStyle,
+    })
     group.userData.renderFamily = 'train'
     group.userData.shapeKey = shapeKey
     if (this.drawBatching) {
@@ -244,12 +227,25 @@ export class TrainSystem extends SceneSystem {
     } else {
       batchStaticParts(group, new Set(group.userData.doors as THREE.Object3D[]), false)
     }
-    this.details.set(group, trainDetails(group))
     group.userData.doorT = [0, 0]
     this.trainGroup.add(group)
     const entry = { group, sig, from: new THREE.Vector3(pose.x,pose.y,pose.z), to: new THREE.Vector3(pose.x,pose.y,pose.z), active:true, missed:0 }
     this.trainSlots.set(sig, entry)
     return entry
+  }
+
+  /** Unload all active and parked consists + driver material before switching LOD tiers. */
+  unloadModels(): void {
+    this.preparationKey = ''
+    for (const entry of this.trainSlots.values()) this.dropConsist(entry.group)
+    this.trainSlots.clear()
+    this.driverMaterial?.dispose()
+    this.driverMaterial = undefined
+  }
+
+  /** Rebuild live trains from the last simulation buffer at the new LOD tier. */
+  reloadModels(): void {
+    if (this.lastBuffer.length > 0) this.setTrains(this.lastBuffer, this.lastDriverRuns)
   }
 
   /** Profiling ablation on the same scene/assets; does not change simulation. */
@@ -506,13 +502,6 @@ export class TrainSystem extends SceneSystem {
    * the next consist too.
    */
   private dropConsist(group: THREE.Group): void {
-    const details = this.details.get(group) ?? []
-    // Restore the exact sources before disposal: a batch's swapped-in geometry is
-    // released by the batch (glass) or by the source's own dispose listener (a
-    // merged body piece). A door bank's clone is the one buffer nobody else owns.
-    for (const detail of details) detail.apply(false)
-    for (const detail of details) detail.dispose?.()
-    this.details.delete(group)
     this.trainGroup.remove(group)
     disposeObject(group)
     const owned = group.userData.ownedMats as THREE.Material[] | undefined

@@ -96,14 +96,15 @@ const lines = []
 lines.push('# Unity per-model LOD geometry inventory')
 lines.push('')
 lines.push(
-  `Measured triangle counts for Unity \`${inventory.unityVersion}\` native 3-tier Mesh LODs (\`LOD0\` High / full, \`LOD1\` Balanced / reduced, \`LOD2\` Low / simplified). ` +
+  `Measured triangle counts for Unity \`${inventory.unityVersion}\` independent 3-tier models (\`High\`, \`Balanced\`, \`Low\`). ` +
+  'Each tier ships as an independent prefab under `Resources/ModelTiers/{High,Balanced,Low}/` (sharing canonical High URP materials/textures) or direct single-tier procedural C# geometry, and switching tiers enters the loading screen, unloads the previous tier, and loads only the new tier. ' +
   'Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. ' +
-  'See [performance.md](performance.md#unity-native-mesh-lod-generation) for methodology, frame-rate captures, and open gates, and [editor-action-matrix.md](editor-action-matrix.md) for the web editor action matrix.',
+  'See [performance.md](performance.md) for methodology, frame-rate captures, and open gates, and [editor-action-matrix.md](editor-action-matrix.md) for the web editor action matrix.',
 )
 lines.push('')
 lines.push(
-  `Summary: **${rigidSorted.length} rigid prefabs** (${rigidReducedCount} with \`LOD2 < LOD0\`, ${totalRigidThreeTiers} / ${totalRigidMeshes} distinct meshes carrying 3 baked tiers), ` +
-  `**${inventory.generatedModules.length} procedural LOD probes**, **${inventory.trains.length} runtime compacted train formations**, ` +
+  `Summary: **${rigidSorted.length} rigid prefabs** (${rigidReducedCount} with \`Low < High\`, ${totalRigidThreeTiers} / ${totalRigidMeshes} distinct meshes backed by independent 3-tier prefabs), ` +
+  `**${inventory.generatedModules.length} procedural tier probes**, **${inventory.trains.length} train formations**, ` +
   `**${inventory.publicPassengers.length} public stand-in passenger assets**, and **${passengerTotal} local soft-human passenger variants**.`,
 )
 lines.push('')
@@ -139,8 +140,8 @@ lines.push('')
 lines.push('## Rigid prefabs (equipment, decor & structures)')
 lines.push('')
 lines.push(
-  'Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs/` with its resolved `StationRigidModelLods` sidecar (`Resources/ModelLods/Rigid/<Prefab>.asset`), summed across all `MeshFilter` instances in the prefab and sorted descending by `LOD0` triangles. ' +
-  'Native Mesh LOD baking tries deeper simplification levels to approach the Low triangle budget. Geometry that Unity cannot simplify and non-triangle topology such as court net lines retain their source geometry.',
+  'Every runtime rigid prefab under `unity/Assets/StationDesigner/Generated/Prefabs/` with its independent tier prefabs under `Resources/ModelTiers/{High,Balanced,Low}/<Prefab>.prefab` (referencing mesh-only libraries in `Generated/ModelTierMeshes/{Balanced,Low}/` and canonical shared URP materials), summed across all `MeshFilter` instances in each tier prefab and sorted descending by `High` triangles. ' +
+  'Each tier is constructed directly by the Three.js model builders at its target detail tier (`high`, `balanced`, `low`) with zero runtime simplification.',
 )
 lines.push('')
 lines.push('| Prefab | Runtime keys | 3-tier meshes | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Low / High | Target |')
@@ -158,7 +159,7 @@ lines.push('')
 // 2. Generated & retained procedural modules
 lines.push('## Generated & retained procedural modules')
 lines.push('')
-lines.push('Procedural C# builders that emit native 3-tier index ranges via `StationMeshLodIndices`:')
+lines.push('Procedural C# builders that directly emit single-tier geometry for `ModelDetailTier` (`High`, `Balanced`, `Low`):')
 lines.push('')
 lines.push('| Procedural model | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Low / High | Target | Policy |')
 lines.push('| --- | ---: | ---: | ---: | ---: | --- | --- |')
@@ -178,7 +179,7 @@ lines.push('| `platform-edge` | Retains platform edge, independent moving leaves
 lines.push('| `psd-end` | Retains exact return faces meeting the platform wall without opening seams. |')
 lines.push('| `stair` | Treads, landings, and rails retain walk-contact and section silhouettes. |')
 lines.push('| `station-cell-chunks` | Exposed cell faces stay exact across tiers for cuts, face picks, finishes, and ambient shading. |')
-lines.push('| `construction-and-catalogue-previews` | Uses `LOD0` (Full) so previews match placed geometry. |')
+lines.push('| `construction-and-catalogue-previews` | Uses the active tier (`ModelDetailTiers.Active`) directly so zero High geometry stays resident in Balanced or Low. |')
 lines.push('')
 
 // 3. Trains
@@ -188,14 +189,13 @@ const trainSavings = inventory.trains
 lines.push('## Train models (车辆)')
 lines.push('')
 lines.push(
-  'All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2, 3, 4, 6, or 8 cars × Third-rail / Catenary), measured after Unity runtime consist compaction (`TrainConsistViews.CompactConsistInstance`). ' +
-  'Low uses baked geometry from the train exporter for car bodies, moving door leaves, gangways, and pantographs. The original door transforms, material slots, glass and signage stay in place. The compactor also omits selected small opaque details such as bolts, springs, straps, ring lights, and vents.',
+  'All 50 selectable formations (`A`/`B`/`C`/`D`/`L` × 2, 3, 4, 6, or 8 cars × Third-rail / Catenary), exported independently at `High`, `Balanced`, and `Low` tiers into `Resources/ModelTiers/{High,Balanced,Low}/Formation*.prefab` sharing canonical High materials and door/signage hierarchy.',
 )
 lines.push('')
 if (trainSavings.length) {
   lines.push(
-    `Low submits **${pct(Math.min(...trainSavings), 1)}–${pct(Math.max(...trainSavings), 1)} fewer triangles** than High per formation when the whole formation uses LOD2. ` +
-    'The buffers carry the High and Low geometry together. These are triangle counts for the selected tier. The camera and graphics profile determine when the renderer selects each tier.',
+    `Low submits **${pct(Math.min(...trainSavings), 1)}–${pct(Math.max(...trainSavings), 1)} fewer triangles** than High per formation. ` +
+    'Only the active tier prefab is loaded in memory at a time; switching Model Detail enters the loading screen, unloads the previous tier, and loads the new tier.',
   )
   lines.push('')
 }
@@ -218,7 +218,7 @@ lines.push('')
 lines.push('| Asset | Meshes | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Target |')
 lines.push('| --- | ---: | ---: | ---: | ---: | --- |')
 for (const p of inventory.publicPassengers) {
-  lines.push(`| \`${p.name}\` | ${p.meshes} | ${p.lod2} | ${p.lod1} | ${p.lod0} | ${target(p)} |`)
+  lines.push(`| \`${p.name}\` | ${p.meshes ?? 1} | ${p.lod2} | ${p.lod1} | ${p.lod0} | ${target(p)} |`)
 }
 lines.push('')
 if (passengerGroups.length > 0) {

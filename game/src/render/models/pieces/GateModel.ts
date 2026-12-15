@@ -18,7 +18,7 @@ import { gateHasLane, gateSolidFaces } from '../../../sim/gates.ts'
 import { noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { rotateLocal } from '../../../sim/track.ts'
 import type { Module } from '../../../sim/types.ts'
-import { boxModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { atLeastBalanced, isHighDetail, isLowDetail, tierCylinderGeometry, tierSegments } from '../tierGeometry.ts'
 import {
   GATE_DECAL_CELLS,
   GATE_SCREEN_CELLS,
@@ -187,6 +187,11 @@ function buildClassicChassisGeometry(): THREE.BufferGeometry {
   const fullProfile: readonly (readonly [number, number])[] = [
     [-yMax, 0], [yMax, 0], [yMax, hSh], [yTop, h], [-yTop, h], [-yMax, hSh],
   ]
+  if (!isHighDetail()) {
+    const geo = extrudeSideProfile(fullProfile, -GATE_HALF_W, GATE_HALF_W)
+    applyMetricSteelUvs(geo, 1.55)
+    return geo
+  }
   const outerHoles = [
     ...OUTER_HATCHES.map(([y0, y1, z0, z1]) => [y0, y1, z0 - GATE_BODY_BASE, z1 - GATE_BODY_BASE] as const),
     ...NOSE_BAYS.map(([y0, y1, z0, z1]) => [y0, y1, z0 - GATE_BODY_BASE, z1 - GATE_BODY_BASE] as const),
@@ -234,6 +239,15 @@ function buildModernChassisGeometry(): THREE.BufferGeometry {
   const h = MODERN_BODY_TOP - GATE_BODY_BASE // 0.818 m
   const coreHalf = GATE_HALF_W - SIDE_SKIN_T // 0.143 m
   const r = 0.068
+  if (!isHighDetail()) {
+    const geo = new THREE.ExtrudeGeometry(roundedRectShape(GATE_W, GATE_D, r), {
+      depth: h,
+      bevelEnabled: false,
+      curveSegments: 4,
+    })
+    applyMetricSteelUvs(geo, 1.55)
+    return geo
+  }
   const midHalfY = 0.562 // weld seam sits at y = ±0.562..±0.567
 
   // Inner full-length rounded structural core (width = 0.286 m, length = 1.460 m).
@@ -361,7 +375,6 @@ function addCityGateAccents(
   if (accent === 'none') return
   const mark = (mesh: THREE.Mesh, name: string): THREE.Mesh => {
     mesh.name = name
-    omitModelDetail(mesh, true)
     return mesh
   }
   const addBox = (mat: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number, name = 'gate-city-accent') =>
@@ -667,7 +680,6 @@ function addCabinetFabricationDetails(
     if (metricUvs) applyMetricSteelUvs(geo, 1.55)
     const mesh = new THREE.Mesh(geo, mat)
     mesh.name = name
-    omitModelDetail(mesh, true)
     g.add(mesh)
     return mesh
   }
@@ -684,7 +696,6 @@ function addCabinetFabricationDetails(
     warn.name = 'gate-pinch-sticker'
     warn.rotation.set(Math.PI / 2, Math.PI / 2, 0)
     warn.position.set(doorFaceIn + 0.0008, sy, 0.768)
-    omitModelDetail(warn, true)
     g.add(warn)
   }
 
@@ -693,7 +704,6 @@ function addCabinetFabricationDetails(
   nameplate.name = 'gate-spec-sticker'
   nameplate.rotation.set(Math.PI / 2, -Math.PI / 2, 0)
   nameplate.position.set(doorFaceOut - 0.0008, 0.415, 0.178)
-  omitModelDetail(nameplate, true)
   g.add(nameplate)
 }
 
@@ -776,40 +786,43 @@ function buildGate(ctx: ModuleContext, mod: Extract<Module, { type: 'gate' }>): 
   const front = GATE_HALF_D // 0.730
 
   // Base floor-mounting plinth (stepped dark steel flange + floor contact edge).
-  if (modern) {
-    const pGeo = new THREE.ExtrudeGeometry(roundedRectShape(GATE_W - 0.016, GATE_D - 0.024, 0.060), {
-      depth: GATE_PLINTH_H,
-      bevelEnabled: false,
-      curveSegments: 6,
-    })
-    const plinth = new THREE.Mesh(pGeo, mats.darkSteel)
-    plinth.position.set(cx, 0, 0)
-    plinth.name = 'gate-plinth'
-    omitModelDetail(plinth, true)
-    g.add(plinth)
-  } else {
-    const plinth = slab(g, mats.darkSteel, cx, 0, GATE_PLINTH_H / 2, GATE_W - 0.016, GATE_D - 0.024, GATE_PLINTH_H)
-    plinth.name = 'gate-plinth'
-    omitModelDetail(plinth, true)
+  if (atLeastBalanced()) {
+    if (modern) {
+      const pGeo = new THREE.ExtrudeGeometry(roundedRectShape(GATE_W - 0.016, GATE_D - 0.024, 0.060), {
+        depth: GATE_PLINTH_H,
+        bevelEnabled: false,
+        curveSegments: isHighDetail() ? 6 : 3,
+      })
+      const plinth = new THREE.Mesh(pGeo, mats.darkSteel)
+      plinth.position.set(cx, 0, 0)
+      plinth.name = 'gate-plinth'
+      g.add(plinth)
+    } else {
+      const plinth = slab(g, mats.darkSteel, cx, 0, GATE_PLINTH_H / 2, GATE_W - 0.016, GATE_D - 0.024, GATE_PLINTH_H)
+      plinth.name = 'gate-plinth'
+    }
   }
 
   if (modern) {
     // Modern (`gate-new`): elongated 1.46 m brushed stainless body with rounded vertical corners & recessed pockets.
-    const body = new THREE.Mesh(buildModernChassisGeometry(), bodyMat)
+    const bodyGeo = isLowDetail()
+      ? new THREE.BoxGeometry(GATE_W, GATE_D, MODERN_BODY_TOP - GATE_BODY_BASE).translate(0, 0, (MODERN_BODY_TOP - GATE_BODY_BASE) / 2)
+      : buildModernChassisGeometry()
+    const body = new THREE.Mesh(bodyGeo, bodyMat)
     body.position.set(cx, 0, GATE_BODY_BASE)
-    boxModelDetail(body)
     body.name = 'gate-body'
     g.add(body)
 
     // Continuous rounded horizontal waist accent belt (strictly within GATE_W = 0.300 m).
-    const beltGeo = new THREE.ExtrudeGeometry(roundedRectShape(GATE_W, GATE_D - 0.010, 0.068), {
-      depth: MODERN_BELT_Z1 - MODERN_BELT_Z0,
-      bevelEnabled: false,
-      curveSegments: 8,
-    })
+    const beltGeo = isLowDetail()
+      ? new THREE.BoxGeometry(GATE_W, GATE_D - 0.010, MODERN_BELT_Z1 - MODERN_BELT_Z0).translate(0, 0, (MODERN_BELT_Z1 - MODERN_BELT_Z0) / 2)
+      : new THREE.ExtrudeGeometry(roundedRectShape(GATE_W, GATE_D - 0.010, 0.068), {
+          depth: MODERN_BELT_Z1 - MODERN_BELT_Z0,
+          bevelEnabled: false,
+          curveSegments: isHighDetail() ? 8 : 4,
+        })
     const belt = new THREE.Mesh(beltGeo, beltMat)
     belt.position.set(cx, 0, MODERN_BELT_Z0)
-    boxModelDetail(belt)
     belt.name = 'gate-belt'
     g.add(belt)
 
@@ -819,40 +832,47 @@ function buildGate(ctx: ModuleContext, mod: Extract<Module, { type: 'gate' }>): 
     hood.position.x = cx
     hood.name = 'gate-head'
 
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(MODERN_CROWN_R, MODERN_CROWN_R, GATE_W * 0.94, 24), headMat)
+    const crown = new THREE.Mesh(tierCylinderGeometry(MODERN_CROWN_R, MODERN_CROWN_R, GATE_W * 0.94, 24, 12, 4), headMat)
     crown.rotation.z = Math.PI / 2
-    setModelDetail(crown, new THREE.CylinderGeometry(MODERN_CROWN_R, MODERN_CROWN_R, GATE_W * 0.94, 4))
     crown.position.set(cx, 0, MODERN_CROWN_Z)
     crown.name = 'gate-head'
     g.add(crown)
 
     // City-colored cylindrical crown end-caps (strictly inside GATE_W).
-    for (const x of [cx - GATE_HALF_W + 0.005, cx + GATE_HALF_W - 0.005]) {
-      const end = new THREE.Mesh(new THREE.CylinderGeometry(MODERN_CROWN_R - 0.005, MODERN_CROWN_R - 0.005, 0.008, 24), capMat)
-      end.rotation.z = Math.PI / 2
-      end.position.set(x, 0, MODERN_CROWN_Z)
-      end.name = 'gate-cap'
-      omitModelDetail(end)
-      g.add(end)
+    if (atLeastBalanced()) {
+      for (const x of [cx - GATE_HALF_W + 0.005, cx + GATE_HALF_W - 0.005]) {
+        const end = new THREE.Mesh(tierCylinderGeometry(MODERN_CROWN_R - 0.005, MODERN_CROWN_R - 0.005, 0.008, 24, 12, 4), capMat)
+        end.rotation.z = Math.PI / 2
+        end.position.set(x, 0, MODERN_CROWN_Z)
+        end.name = 'gate-cap'
+        g.add(end)
+      }
     }
   } else {
     // Classic (`gate`): continuous brushed 304 stainless chamfered chassis (1.46 m × 0.30 m × 1.002 m).
-    const body = new THREE.Mesh(buildClassicChassisGeometry(), bodyMat)
+    const bodyGeo = isLowDetail()
+      ? new THREE.BoxGeometry(GATE_W, GATE_D, GATE_DECK_Z - GATE_BODY_BASE).translate(0, 0, (GATE_DECK_Z - GATE_BODY_BASE) / 2)
+      : buildClassicChassisGeometry()
+    const body = new THREE.Mesh(bodyGeo, bodyMat)
     body.position.set(cx, 0, GATE_BODY_BASE)
-    boxModelDetail(body)
     body.name = 'gate-body'
     g.add(body)
 
     // Recessed upper shoulder accent band (2 mm inset inside the 7 mm cheek pocket) + front/rear console collar.
-    const beltParts: THREE.BufferGeometry[] = [
-      boxGeo(0, 0, 0.913, GATE_W - 0.004, 1.082, 0.034),
-    ]
-    for (const fy of [-1, 1] as const) {
-      beltParts.push(boxGeo(0, fy * (front - 0.017), 0.662, GATE_W - 0.056, 0.042, 0.218))
+    let beltGeo: THREE.BufferGeometry
+    if (isLowDetail()) {
+      beltGeo = new THREE.BoxGeometry(GATE_W - 0.004, 1.082, 0.036).translate(0, 0, 0.913)
+    } else {
+      const beltParts: THREE.BufferGeometry[] = [
+        boxGeo(0, 0, 0.913, GATE_W - 0.004, 1.082, 0.034),
+      ]
+      for (const fy of [-1, 1] as const) {
+        beltParts.push(boxGeo(0, fy * (front - 0.017), 0.662, GATE_W - 0.056, 0.042, 0.218))
+      }
+      beltGeo = mergeClean(beltParts)
     }
-    const belt = new THREE.Mesh(mergeClean(beltParts), beltMat)
+    const belt = new THREE.Mesh(beltGeo, beltMat)
     belt.position.set(cx, 0, 0)
-    setModelDetail(belt, new THREE.BoxGeometry(GATE_W - 0.004, 1.082, 0.036).translate(0, 0, 0.913))
     belt.name = 'gate-belt'
     g.add(belt)
 
@@ -874,159 +894,143 @@ function buildGate(ctx: ModuleContext, mod: Extract<Module, { type: 'gate' }>): 
     head.name = 'gate-head'
 
     // Molded brow trim bezels capping the transition between sloped navy reader heads and brushed stainless top deck.
-    const capParts: THREE.BufferGeometry[] = []
-    for (const fy of [-1, 1] as const) {
-      capParts.push(boxGeo(0, fy * (GATE_DECK_HALF_D - 0.014), GATE_DECK_Z + 0.0035, GATE_W - 0.056, 0.044, 0.007))
+    if (atLeastBalanced()) {
+      const capParts: THREE.BufferGeometry[] = []
+      for (const fy of [-1, 1] as const) {
+        capParts.push(boxGeo(0, fy * (GATE_DECK_HALF_D - 0.014), GATE_DECK_Z + 0.0035, GATE_W - 0.056, 0.044, 0.007))
+      }
+      const cap = new THREE.Mesh(mergeClean(capParts), capMat)
+      cap.position.set(cx, 0, 0)
+      cap.name = 'gate-cap'
+      g.add(cap)
     }
-    const cap = new THREE.Mesh(mergeClean(capParts), capMat)
-    cap.position.set(cx, 0, 0)
-    cap.name = 'gate-cap'
-    omitModelDetail(cap)
-    g.add(cap)
   }
 
   // Industrial fabrication details: welded seams, recessed maint hatches, screws, locks, IR eyes, stickers.
-  addCabinetFabricationDetails(g, kit, bodyMat, cx, inner, modern)
+  if (isHighDetail()) addCabinetFabricationDetails(g, kit, bodyMat, cx, inner, modern)
 
   // Front & rear approach consoles, screens, NFC pads, QR scanners, ticket pockets, and LED indicators.
+  const nfcSegs = tierSegments(24, 12, 12)
+  const dishSegs = tierSegments(16, 8, 8)
   for (const [fy, yaw] of [
     [-1, 0],
     [1, Math.PI],
   ] as const) {
     const at = (d: number, depth = GATE_D): number => fy * (depth / 2 + d)
-    if (modern) {
-      const rampDz = MODERN_CROWN_Z - MODERN_HOOD_Z0
-      const rampDy = MODERN_RAMP_Y0 - MODERN_RAMP_Y1
-      const tilt = Math.atan(rampDy / rampDz)
-      const onRamp = (frac: number, standOff: number): [number, number] => {
-        const ry = MODERN_RAMP_Y1 + frac * rampDy
-        const rz = MODERN_CROWN_Z - frac * rampDz
-        return [fy * (ry + standOff * Math.cos(tilt)), rz + standOff * Math.sin(tilt)]
+    if (atLeastBalanced()) {
+      if (modern) {
+        const rampDz = MODERN_CROWN_Z - MODERN_HOOD_Z0
+        const rampDy = MODERN_RAMP_Y0 - MODERN_RAMP_Y1
+        const tilt = Math.atan(rampDy / rampDz)
+        const onRamp = (frac: number, standOff: number): [number, number] => {
+          const ry = MODERN_RAMP_Y1 + frac * rampDy
+          const rz = MODERN_CROWN_Z - frac * rampDz
+          return [fy * (ry + standOff * Math.cos(tilt)), rz + standOff * Math.sin(tilt)]
+        }
+
+        // Glossy recessed dark fascia deck along the sloped reader ramp.
+        const [py, pz] = onRamp(0.50, 0.003)
+        const panel = plate(g, kit.bezel, 0.232, 0.515, cx, py, pz, yaw, tilt)
+        panel.name = 'gate-bezel'
+        panel.renderOrder = 1
+
+        // Backlit passenger LCD screen near top of slope.
+        const [ly, lz] = onRamp(0.22, 0.006)
+        const lcd = slopedDecal(g, gateAtlasPlane(0.168, 0.105, GATE_SCREEN_CELLS.lcd), kit.screen, cx, ly, lz, yaw, tilt)
+        lcd.name = 'gate-lcd'
+
+        // Circular printed NFC "Tap to Ride / 请刷卡" sticker mid-slope.
+        const [ny, nz] = onRamp(0.52, 0.0065)
+        const nfc = slopedDecal(g, gateAtlasCircle(0.046, nfcSegs, GATE_DECAL_CELLS.nfcPad), kit.decal, cx, ny, nz, yaw, tilt)
+        nfc.name = 'reader-sticker'
+
+        // City-colored QR reader surround + backlit optical QR scanner glass on lower slope.
+        const [qy, qz] = onRamp(0.77, 0.006)
+        const qrFrame = plate(g, readerMat, 0.126, 0.078, cx, qy, qz, yaw, tilt)
+        qrFrame.name = 'gate-reader'
+        const [qwy, qwz] = onRamp(0.77, 0.0078)
+        const qrGlass = slopedDecal(g, gateAtlasPlane(0.094, 0.062, GATE_SCREEN_CELLS.qrWindow), kit.screen, cx, qwy, qwz, yaw, tilt)
+        qrGlass.name = 'gate-qr-window'
+
+        // Front ticket-slot trim strip at bottom lip of sloped console.
+        const [sy, sz] = onRamp(0.92, 0.006)
+        const trim = plate(g, stickerTrimMat, 0.112, 0.028, cx, sy, sz, yaw, tilt)
+        trim.name = 'gate-sticker'
+        const [slotY, slotZ] = onRamp(0.92, 0.0075)
+        const slot = plate(g, kit.seam, 0.076, 0.009, cx, slotY, slotZ, yaw, tilt)
+        slot.name = 'gate-ticket-slot'
+
+        // Top crown recessed optical sensor bar.
+        const camBar = slopedDecal(g, gateAtlasPlane(0.140, 0.052, GATE_SCREEN_CELLS.sensorBar), kit.screen, cx, fy * 0.122, 1.176, yaw, 28 * Math.PI / 180)
+        camBar.name = 'gate-sensor-bar'
+      } else {
+        // Classic sloped upper reader fascia following `GATE_SHOULDER_TILT`.
+        const onSlope = (z: number, offset = 0.005) => fy * (gateDepthAt(z) / 2 + offset)
+        const fascia = plate(g, headMat, 0.226, 0.256, cx, onSlope(0.888, 0.0045), 0.888, yaw, GATE_SHOULDER_TILT)
+        fascia.name = 'old-reader-fascia'
+
+        // Recessed dark LCD surround + backlit passenger LCD screen (`请出示车票 / Present Ticket`).
+        const lcdBezel = plate(g, kit.bezel, 0.184, 0.112, cx, onSlope(0.946, 0.0068), 0.946, yaw, GATE_SHOULDER_TILT)
+        lcdBezel.name = 'gate-bezel'
+        const lcd = slopedDecal(g, gateAtlasPlane(0.160, 0.094, GATE_SCREEN_CELLS.lcd), kit.screen, cx, onSlope(0.946, 0.0082), 0.946, yaw, GATE_SHOULDER_TILT)
+        lcd.name = 'gate-lcd'
+
+        // Printed circular NFC "Tap to Ride / 请刷卡" vinyl sticker flush on the sloped console.
+        const sticker = slopedDecal(g, gateAtlasCircle(0.044, nfcSegs, GATE_DECAL_CELLS.nfcPad), kit.decal, cx, onSlope(0.845, 0.0072), 0.845, yaw, GATE_SHOULDER_TILT)
+        sticker.name = 'reader-sticker'
+
+        // Brushed-chrome circular single-journey token / coin insertion dish (lower left of slope)
+        // + dark QR guide label with downward arrow (lower right of slope, matching ref images 3 & 4).
+        const dishZ = 0.795
+        const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 0.006, dishSegs), kit.chrome)
+        dish.position.set(cx - 0.040 * fy, onSlope(dishZ, 0.0076), dishZ)
+        dish.rotation.x = fy > 0 ? GATE_SHOULDER_TILT : Math.PI - GATE_SHOULDER_TILT
+        dish.name = 'gate-token-dish'
+        g.add(dish)
+        const coinSlot = plate(g, kit.seam, 0.0045, 0.026, cx - 0.040 * fy, onSlope(dishZ, 0.0118), dishZ, yaw, GATE_SHOULDER_TILT)
+        coinSlot.name = 'gate-token-slot'
+
+        const qrGuide = slopedDecal(g, gateAtlasPlane(0.072, 0.036, GATE_DECAL_CELLS.qrLabel), kit.decal, cx + 0.042 * fy, onSlope(dishZ + 0.002, 0.0074), dishZ + 0.002, yaw, GATE_SHOULDER_TILT)
+        qrGuide.name = 'gate-qr-guide'
+
+        // Mint-green top passage chevron sticker strip right behind the sloped console brow (ref image 5).
+        const topStrip = new THREE.Mesh(gateAtlasPlane(0.212, 0.068, GATE_DECAL_CELLS.topStrip), kit.decal)
+        topStrip.position.set(cx, fy * (GATE_DECK_HALF_D - 0.088), GATE_DECK_Z + 0.0025)
+        topStrip.rotation.z = yaw
+        topStrip.name = 'gate-top-sticker'
+        g.add(topStrip)
+
+        // Recessed square QR code scanner window below the sloped reader.
+        const qrBezel = slab(g, kit.bezel, cx, at(0.008), 0.688, 0.118, 0.018, 0.086)
+        qrBezel.name = 'gate-bezel'
+        const qrTrim = plate(g, readerMat, 0.098, 0.066, cx, at(0.018), 0.688, yaw)
+        qrTrim.name = 'gate-reader'
+        const qrWindow = slopedDecal(g, gateAtlasPlane(0.078, 0.052, GATE_SCREEN_CELLS.qrWindow), kit.screen, cx, at(0.0195), 0.688, yaw)
+        qrWindow.name = 'gate-qr-window'
+
+        // Recessed ticket-return pocket (left) + vertical white `出票口` vinyl badge (right, ref images 2 & 3).
+        const pocketFrame = slab(g, kit.bezel, cx - 0.032 * fy, at(0.006), 0.588, 0.082, 0.014, 0.068)
+        pocketFrame.name = 'gate-bezel'
+        const pocketCavity = plate(g, kit.seam, 0.064, 0.048, cx - 0.032 * fy, at(0.014), 0.588, yaw)
+        pocketCavity.name = 'gate-ticket-pocket'
+        const ticketBadge = slopedDecal(g, gateAtlasPlane(0.040, 0.074, GATE_DECAL_CELLS.ticketReturn), kit.decal, cx + 0.056 * fy, at(0.0065), 0.588, yaw)
+        ticketBadge.name = 'gate-ticket-sticker'
       }
-
-      // Glossy recessed dark fascia deck along the sloped reader ramp.
-      const [py, pz] = onRamp(0.50, 0.003)
-      const panel = plate(g, kit.bezel, 0.232, 0.515, cx, py, pz, yaw, tilt)
-      panel.name = 'gate-bezel'
-      panel.renderOrder = 1
-      omitModelDetail(panel, true)
-
-      // Backlit passenger LCD screen near top of slope.
-      const [ly, lz] = onRamp(0.22, 0.006)
-      const lcd = slopedDecal(g, gateAtlasPlane(0.168, 0.105, GATE_SCREEN_CELLS.lcd), kit.screen, cx, ly, lz, yaw, tilt)
-      lcd.name = 'gate-lcd'
-      omitModelDetail(lcd, true)
-
-      // Circular printed NFC "Tap to Ride / 请刷卡" sticker mid-slope.
-      const [ny, nz] = onRamp(0.52, 0.0065)
-      const nfc = slopedDecal(g, gateAtlasCircle(0.046, 24, GATE_DECAL_CELLS.nfcPad), kit.decal, cx, ny, nz, yaw, tilt)
-      nfc.name = 'reader-sticker'
-      omitModelDetail(nfc, true)
-
-      // City-colored QR reader surround + backlit optical QR scanner glass on lower slope.
-      const [qy, qz] = onRamp(0.77, 0.006)
-      const qrFrame = plate(g, readerMat, 0.126, 0.078, cx, qy, qz, yaw, tilt)
-      qrFrame.name = 'gate-reader'
-      omitModelDetail(qrFrame, true)
-      const [qwy, qwz] = onRamp(0.77, 0.0078)
-      const qrGlass = slopedDecal(g, gateAtlasPlane(0.094, 0.062, GATE_SCREEN_CELLS.qrWindow), kit.screen, cx, qwy, qwz, yaw, tilt)
-      qrGlass.name = 'gate-qr-window'
-      omitModelDetail(qrGlass, true)
-
-      // Front ticket-slot trim strip at bottom lip of sloped console.
-      const [sy, sz] = onRamp(0.92, 0.006)
-      const trim = plate(g, stickerTrimMat, 0.112, 0.028, cx, sy, sz, yaw, tilt)
-      trim.name = 'gate-sticker'
-      omitModelDetail(trim, true)
-      const [slotY, slotZ] = onRamp(0.92, 0.0075)
-      const slot = plate(g, kit.seam, 0.076, 0.009, cx, slotY, slotZ, yaw, tilt)
-      slot.name = 'gate-ticket-slot'
-      omitModelDetail(slot, true)
-
-      // Top crown recessed optical sensor bar.
-      const camBar = slopedDecal(g, gateAtlasPlane(0.140, 0.052, GATE_SCREEN_CELLS.sensorBar), kit.screen, cx, fy * 0.122, 1.176, yaw, 28 * Math.PI / 180)
-      camBar.name = 'gate-sensor-bar'
-      omitModelDetail(camBar, true)
-    } else {
-      // Classic sloped upper reader fascia following `GATE_SHOULDER_TILT`.
-      const onSlope = (z: number, offset = 0.005) => fy * (gateDepthAt(z) / 2 + offset)
-      const fascia = plate(g, headMat, 0.226, 0.256, cx, onSlope(0.888, 0.0045), 0.888, yaw, GATE_SHOULDER_TILT)
-      fascia.name = 'old-reader-fascia'
-      omitModelDetail(fascia, true)
-
-      // Recessed dark LCD surround + backlit passenger LCD screen (`请出示车票 / Present Ticket`).
-      const lcdBezel = plate(g, kit.bezel, 0.184, 0.112, cx, onSlope(0.946, 0.0068), 0.946, yaw, GATE_SHOULDER_TILT)
-      lcdBezel.name = 'gate-bezel'
-      omitModelDetail(lcdBezel, true)
-      const lcd = slopedDecal(g, gateAtlasPlane(0.160, 0.094, GATE_SCREEN_CELLS.lcd), kit.screen, cx, onSlope(0.946, 0.0082), 0.946, yaw, GATE_SHOULDER_TILT)
-      lcd.name = 'gate-lcd'
-      omitModelDetail(lcd, true)
-
-      // Printed circular NFC "Tap to Ride / 请刷卡" vinyl sticker flush on the sloped console.
-      const sticker = slopedDecal(g, gateAtlasCircle(0.044, 24, GATE_DECAL_CELLS.nfcPad), kit.decal, cx, onSlope(0.845, 0.0072), 0.845, yaw, GATE_SHOULDER_TILT)
-      sticker.name = 'reader-sticker'
-      omitModelDetail(sticker, true)
-
-      // Brushed-chrome circular single-journey token / coin insertion dish (lower left of slope)
-      // + dark QR guide label with downward arrow (lower right of slope, matching ref images 3 & 4).
-      const dishZ = 0.795
-      const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 0.006, 16), kit.chrome)
-      dish.position.set(cx - 0.040 * fy, onSlope(dishZ, 0.0076), dishZ)
-      dish.rotation.x = fy > 0 ? GATE_SHOULDER_TILT : Math.PI - GATE_SHOULDER_TILT
-      dish.name = 'gate-token-dish'
-      omitModelDetail(dish, true)
-      g.add(dish)
-      const coinSlot = plate(g, kit.seam, 0.0045, 0.026, cx - 0.040 * fy, onSlope(dishZ, 0.0118), dishZ, yaw, GATE_SHOULDER_TILT)
-      coinSlot.name = 'gate-token-slot'
-      omitModelDetail(coinSlot, true)
-
-      const qrGuide = slopedDecal(g, gateAtlasPlane(0.072, 0.036, GATE_DECAL_CELLS.qrLabel), kit.decal, cx + 0.042 * fy, onSlope(dishZ + 0.002, 0.0074), dishZ + 0.002, yaw, GATE_SHOULDER_TILT)
-      qrGuide.name = 'gate-qr-guide'
-      omitModelDetail(qrGuide, true)
-
-      // Mint-green top passage chevron sticker strip right behind the sloped console brow (ref image 5).
-      const topStrip = new THREE.Mesh(gateAtlasPlane(0.212, 0.068, GATE_DECAL_CELLS.topStrip), kit.decal)
-      topStrip.position.set(cx, fy * (GATE_DECK_HALF_D - 0.088), GATE_DECK_Z + 0.0025)
-      topStrip.rotation.z = yaw
-      topStrip.name = 'gate-top-sticker'
-      omitModelDetail(topStrip, true)
-      g.add(topStrip)
-
-      // Recessed square QR code scanner window below the sloped reader.
-      const qrBezel = slab(g, kit.bezel, cx, at(0.008), 0.688, 0.118, 0.018, 0.086)
-      qrBezel.name = 'gate-bezel'
-      omitModelDetail(qrBezel, true)
-      const qrTrim = plate(g, readerMat, 0.098, 0.066, cx, at(0.018), 0.688, yaw)
-      qrTrim.name = 'gate-reader'
-      omitModelDetail(qrTrim, true)
-      const qrWindow = slopedDecal(g, gateAtlasPlane(0.078, 0.052, GATE_SCREEN_CELLS.qrWindow), kit.screen, cx, at(0.0195), 0.688, yaw)
-      qrWindow.name = 'gate-qr-window'
-      omitModelDetail(qrWindow, true)
-
-      // Recessed ticket-return pocket (left) + vertical white `出票口` vinyl badge (right, ref images 2 & 3).
-      const pocketFrame = slab(g, kit.bezel, cx - 0.032 * fy, at(0.006), 0.588, 0.082, 0.014, 0.068)
-      pocketFrame.name = 'gate-bezel'
-      omitModelDetail(pocketFrame, true)
-      const pocketCavity = plate(g, kit.seam, 0.064, 0.048, cx - 0.032 * fy, at(0.014), 0.588, yaw)
-      pocketCavity.name = 'gate-ticket-pocket'
-      omitModelDetail(pocketCavity, true)
-      const ticketBadge = slopedDecal(g, gateAtlasPlane(0.040, 0.074, GATE_DECAL_CELLS.ticketReturn), kit.decal, cx + 0.056 * fy, at(0.0065), 0.588, yaw)
-      ticketBadge.name = 'gate-ticket-sticker'
-      omitModelDetail(ticketBadge, true)
     }
 
     // Recessed vertical dot-matrix LED approach indicator (green arrow or red cross; outer face at y = ±0.750 m).
     const indZ = modern ? 0.405 : 0.365
-    const indBezel = slab(g, kit.bezel, cx, at(0.009), indZ, 0.150, 0.018, 0.212)
-    indBezel.name = 'gate-bezel'
-    omitModelDetail(indBezel, true)
+    if (atLeastBalanced()) {
+      const indBezel = slab(g, kit.bezel, cx, at(0.009), indZ, 0.150, 0.018, 0.212)
+      indBezel.name = 'gate-bezel'
+    }
     const allowed = lane && (mod.cfg.dir === 'both' || (fy === -1 ? mod.cfg.dir === 'in' : mod.cfg.dir === 'out'))
     const indicator = plate(g, allowed ? (fy === -1 ? mats.gatePanel : mats.gatePanelBack) : mats.gateCross, 0.130, 0.184, cx, at(0.020), indZ, yaw)
     indicator.name = allowed ? 'entry-arrow' : 'no-entry-cross'
     indicator.renderOrder = 3
   }
 
-  if (!isGuangzhou) addCityGateAccents(g, pal.accent, cx, lineHex, painted, unlit, kit.bezel)
+  if (atLeastBalanced() && !isGuangzhou) addCityGateAccents(g, pal.accent, cx, lineHex, painted, unlit, kit.bezel)
 
   if (lane) {
     const wings = new THREE.Group()
@@ -1067,25 +1071,27 @@ function buildGate(ctx: ModuleContext, mod: Extract<Module, { type: 'gate' }>): 
     const fullW = (0.5 - inner) / 2 // 0.350 m
     const w = fullW - 0.006 // 0.344 m
     for (const [edgeX, sign] of [[inner, 1], [0.5, -1]] as const) {
-      const geom = createFilletedWingGeometry(fullW, sign)
+      let geom: THREE.BufferGeometry
+      if (isLowDetail()) {
+        // Lightweight 2D polygon silhouette for Low detail (preserves live wing retraction).
+        const outline = new THREE.Shape([
+          new THREE.Vector2(0, -0.215),
+          new THREE.Vector2(w * 0.40, -0.215),
+          new THREE.Vector2(w, 0.130),
+          new THREE.Vector2(0, 0.195),
+        ])
+        geom = new THREE.ShapeGeometry(outline)
+        const flat = geom.getAttribute('position')
+        for (let i = 0; i < flat.count; i++) flat.setXYZ(i, sign * (flat.getX(i) - fullW / 2), 0, flat.getY(i))
+        geom.computeVertexNormals()
+      } else {
+        geom = createFilletedWingGeometry(fullW, sign)
+      }
       const wing = new THREE.Mesh(geom, leafMat)
       wing.position.z = 0.640
       wings.add(wing)
       wing.name = sign === 1 ? 'left-leaf' : 'right-leaf'
       wing.userData = { fullW, edgeX, sign }
-
-      // Lightweight 2D polygon silhouette for Low detail (preserves live wing retraction).
-      const outline = new THREE.Shape([
-        new THREE.Vector2(0, -0.215),
-        new THREE.Vector2(w * 0.40, -0.215),
-        new THREE.Vector2(w, 0.130),
-        new THREE.Vector2(0, 0.195),
-      ])
-      const simple = new THREE.ShapeGeometry(outline)
-      const flat = simple.getAttribute('position')
-      for (let i = 0; i < flat.count; i++) flat.setXYZ(i, sign * (flat.getX(i) - fullW / 2), 0, flat.getY(i))
-      simple.computeVertexNormals()
-      setModelDetail(wing, simple)
     }
     setGateWing(g, 0)
   } else {

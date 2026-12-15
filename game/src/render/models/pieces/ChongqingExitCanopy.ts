@@ -1,17 +1,17 @@
 import * as THREE from 'three'
 import { createCommonStainless } from '../../commonMaterials.ts'
 import { slab, ownedMaterial, type ModuleContext } from '../PieceBuilder.ts'
-import { setModelDetail, omitModelDetail } from '../../modelDetail.ts'
+import { isLowDetail, tierPanelGeometry, tierRodGeometry, tierSegments } from '../tierGeometry.ts'
 import { EXIT_H, EXIT_BACK, EXIT_REACH, EXIT_BACK_Y } from '../../../sim/exits.ts'
 
 export function chongqingRoofHeight(y:number):number {
   const t=THREE.MathUtils.clamp((EXIT_BACK-y)/(EXIT_BACK+EXIT_REACH),0,1)
   return EXIT_H-1.95*t*t
 }
-function section(x:number,width:number,points:readonly (readonly [number,number])[]):THREE.BufferGeometry {
+function section(x:number,width:number,points:readonly (readonly [number,number])[],flatSheet=false):THREE.BufferGeometry {
   const s=new THREE.Shape();points.forEach(([y,z],i)=>i?s.lineTo(y,z):s.moveTo(y,z));s.closePath()
-  const geo=new THREE.ExtrudeGeometry(s,{depth:width,bevelEnabled:false,steps:1})
-  geo.applyMatrix4(new THREE.Matrix4().set(0,0,1,x-width/2, 1,0,0,0, 0,1,0,0, 0,0,0,1));return geo
+  const geo=flatSheet?new THREE.ShapeGeometry(s):new THREE.ExtrudeGeometry(s,{depth:width,bevelEnabled:false,steps:1})
+  geo.applyMatrix4(new THREE.Matrix4().set(0,0,1,flatSheet?x:x-width/2, 1,0,0,0, 0,1,0,0, 0,0,0,1));return geo
 }
 
 type Point=readonly [number,number]
@@ -38,31 +38,36 @@ export function buildChongqingCanopy(house:THREE.Group,ctx:ModuleContext,cx:numb
     const top=ys.map(y=>[y,chongqingRoofHeight(y)] as const)
     return section(x,w,[...top,...[...ys].reverse().map(y=>[y,chongqingRoofHeight(y)-.16] as const)])
   }
-  const roof=new THREE.Mesh(skin(cx,width-.608,64),silver);roof.name='chongqing-silver-roof';house.add(roof);setModelDetail(roof,skin(cx,width-.608,2))
+  const steps=tierSegments(64,28,2)
+  const low=isLowDetail()
+  const roof=new THREE.Mesh(skin(cx,width-.608,steps),silver);roof.name='chongqing-silver-roof';house.add(roof)
   for(const sign of [-1,1]){
     const x=cx+sign*(width/2-.15)
-    const edge=new THREE.Mesh(skin(x,.30,64),silver);edge.name='chongqing-rolled-side-edge';house.add(edge);setModelDetail(edge,skin(x,.30,2))
+    const edge=new THREE.Mesh(skin(x,.30,steps),silver);edge.name='chongqing-rolled-side-edge';house.add(edge)
     const jamb=new THREE.Mesh(section(x,.30,[[1.36,0],[1.66,0],[2.40,EXIT_H-.04],[2.06,EXIT_H-.04]]),silver)
-    jamb.name='chongqing-inclined-front-jamb';house.add(jamb);setModelDetail(jamb,jamb.geometry.clone())
+    jamb.name='chongqing-inclined-front-jamb';house.add(jamb)
     // Glass and stone stop behind the inclined column's rear face.
     const back=(z:number)=>1.36+.70*z/(EXIT_H-.04)
     const plinth=new THREE.Mesh(section(x,.27,[[EXIT_BACK_Y,0],[back(0),0],[back(.35),.35],[EXIT_BACK_Y,.35]]),stone)
-    plinth.name='chongqing-stone-plinth';house.add(plinth);setModelDetail(plinth,plinth.geometry.clone())
-    const glazing=(steps:number)=>section(x,.025,behindJamb([...profile(steps).map(y=>[y,chongqingRoofHeight(y)-.16] as const),[EXIT_BACK,.35],[EXIT_BACK_Y,.35]]))
-    const glass=new THREE.Mesh(glazing(64),ctx.mats.glass);glass.name='chongqing-side-glass';house.add(glass);setModelDetail(glass,glazing(2))
+    plinth.name='chongqing-stone-plinth';house.add(plinth)
+    const glazing=(n:number)=>section(x,.025,behindJamb([...profile(n).map(y=>[y,chongqingRoofHeight(y)-.16] as const),[EXIT_BACK,.35],[EXIT_BACK_Y,.35]]),low)
+    const glass=new THREE.Mesh(glazing(steps),ctx.mats.glass);glass.name='chongqing-side-glass';house.add(glass)
     for(let i=0;i<5;i++){
-      const a=EXIT_BACK_Y+(1.40-EXIT_BACK_Y)*i/5,h=chongqingRoofHeight(a)-.16-.35
-      const post=slab(house,dark,x,a,.35+h/2,.06,.06,h);post.name='chongqing-glass-mullion'
-      const low=new THREE.BoxGeometry(.06,.06,lowHeight(a)-.16-.35).translate(0,0,(lowHeight(a)-.16-.35-h)/2)
-      // Roof and plinth cover these ends; retain the four visible sides at Low.
-      low.setIndex(Array.from(low.index!.array.slice(0,24)));low.clearGroups();setModelDetail(post,low)
+      const a=EXIT_BACK_Y+(1.40-EXIT_BACK_Y)*i/5
+      const h=(low?lowHeight(a):chongqingRoofHeight(a))-.16-.35
+      // Roof and plinth cover these ends; retain a full-circumference prism at Low.
+      const post=new THREE.Mesh(tierRodGeometry(.06,.06,h,'z'),dark)
+      post.position.set(x,a,.35+h/2);post.name='chongqing-glass-mullion';house.add(post)
     }
   }
   const rearHeight=chongqingRoofHeight(EXIT_BACK_Y)-.16-.35
-  const rear=slab(house,ctx.mats.glass,cx,EXIT_BACK_Y,.35+rearHeight/2,width-.30,.025,rearHeight)
-  rear.name='chongqing-rear-glass';setModelDetail(rear,rear.geometry.clone())
-  const base=slab(house,stone,cx,EXIT_BACK_Y,.175,width-.30,.27,.35);base.name='chongqing-rear-plinth';setModelDetail(base,base.geometry.clone())
-  for(const y of [1.5,-.5,-2.3]){
-    const lamp=slab(house,ctx.mats.glow,cx,y,chongqingRoofHeight(y)-.17,.40,.10,.015);omitModelDetail(lamp)
+  const rear=new THREE.Mesh(tierPanelGeometry(width-.30,.025,rearHeight,'y',undefined,1),ctx.mats.glass)
+  rear.position.set(cx,EXIT_BACK_Y,.35+rearHeight/2);rear.name='chongqing-rear-glass';house.add(rear)
+  const base=new THREE.Mesh(tierPanelGeometry(width-.30,.27,.35,'y'),stone)
+  base.position.set(cx,EXIT_BACK_Y,.175);base.name='chongqing-rear-plinth';house.add(base)
+  if(!low) {
+    for(const y of [1.5,-.5,-2.3]){
+      slab(house,ctx.mats.glow,cx,y,chongqingRoofHeight(y)-.17,.40,.10,.015)
+    }
   }
 }

@@ -27,35 +27,31 @@ import bushFull from '../../../assets/trees/street-bush.json' with { type: 'json
 import bushLod from '../../../assets/trees/street-bush-lod.json' with { type: 'json' }
 import bushFar from '../../../assets/trees/street-bush-far.json' with { type: 'json' }
 import type { Module } from '../../../sim/types.ts'
-import { OUTDOOR_TREE_DETAIL_PX, OUTDOOR_TREE_FAR_PX } from '../../../sim/constants.ts'
+import type { ModelDetail } from '../../detailPolicy.ts'
 import { TREE_VARIANTS, treeSpec, treeVariant, type TreeLeafKind, type TreeVariant } from '../../../sim/trees.ts'
 import { PieceBuilder, placeLocal, type ModelMaterials } from '../PieceBuilder.ts'
 
 type MeshData = { position: number[]; normal: number[]; uv: number[]; index: number[] }
 type TreeAssetBundle = {
-  full: { branches: MeshData; leaves: MeshData }
-  lod: { branches: MeshData; leaves: MeshData }
-  far: { branches: MeshData; leaves: MeshData }
+  high: { branches: MeshData; leaves: MeshData }
+  balanced: { branches: MeshData; leaves: MeshData }
+  low: { branches: MeshData; leaves: MeshData }
 }
 type BuiltTreeGeometries = {
   branches: THREE.BufferGeometry
   leaves: THREE.BufferGeometry
-  distantBranches: THREE.BufferGeometry
-  distantLeaves: THREE.BufferGeometry
-  farBranches: THREE.BufferGeometry
-  farLeaves: THREE.BufferGeometry
 }
 
 const TREE_ASSETS: Record<TreeVariant, TreeAssetBundle> = {
-  ash: { full: ashFull, lod: ashLod, far: ashFar },
-  'ash-tall': { full: ashTallFull, lod: ashTallLod, far: ashTallFar },
-  oak: { full: oakFull, lod: oakLod, far: oakFar },
-  camphor: { full: camphorFull, lod: camphorLod, far: camphorFar },
-  aspen: { full: aspenFull, lod: aspenLod, far: aspenFar },
-  pine: { full: pineFull, lod: pineLod, far: pineFar },
-  blossom: { full: blossomFull, lod: blossomLod, far: blossomFar },
-  maple: { full: mapleFull, lod: mapleLod, far: mapleFar },
-  bush: { full: bushFull, lod: bushLod, far: bushFar },
+  ash: { high: ashFull, balanced: ashLod, low: ashFar },
+  'ash-tall': { high: ashTallFull, balanced: ashTallLod, low: ashTallFar },
+  oak: { high: oakFull, balanced: oakLod, low: oakFar },
+  camphor: { high: camphorFull, balanced: camphorLod, low: camphorFar },
+  aspen: { high: aspenFull, balanced: aspenLod, low: aspenFar },
+  pine: { high: pineFull, balanced: pineLod, low: pineFar },
+  blossom: { high: blossomFull, balanced: blossomLod, low: blossomFar },
+  maple: { high: mapleFull, balanced: mapleLod, low: mapleFar },
+  bush: { high: bushFull, balanced: bushLod, low: bushFar },
 }
 
 const VARIANT_INDEX = new Map<TreeVariant, number>(TREE_VARIANTS.map((variant, index) => [variant, index]))
@@ -71,22 +67,29 @@ function geometry(data: MeshData): THREE.BufferGeometry {
   return g
 }
 
-const geometryCache = new Map<TreeVariant, BuiltTreeGeometries>()
-function geometriesFor(variant: TreeVariant): BuiltTreeGeometries {
-  let cached = geometryCache.get(variant)
+const geometryCache = new Map<string, BuiltTreeGeometries>()
+function geometriesFor(variant: TreeVariant, detail: ModelDetail): BuiltTreeGeometries {
+  const key = `${detail}:${variant}`
+  let cached = geometryCache.get(key)
   if (!cached) {
-    const bundle = TREE_ASSETS[variant]
+    const tierData = TREE_ASSETS[variant][detail]
     cached = {
-      branches: geometry(bundle.full.branches),
-      leaves: geometry(bundle.full.leaves),
-      distantBranches: geometry(bundle.lod.branches),
-      distantLeaves: geometry(bundle.lod.leaves),
-      farBranches: geometry(bundle.far.branches),
-      farLeaves: geometry(bundle.far.leaves),
+      branches: geometry(tierData.branches),
+      leaves: geometry(tierData.leaves),
     }
-    geometryCache.set(variant, cached)
+    geometryCache.set(key, cached)
   }
   return cached
+}
+
+/** Dispose cached tree geometries when switching LOD tiers so only the active tier stays resident. */
+export function unloadTreeGeometries(detail?: ModelDetail): void {
+  for (const [key, entry] of [...geometryCache.entries()]) {
+    if (detail !== undefined && !key.startsWith(`${detail}:`)) continue
+    entry.branches.dispose()
+    entry.leaves.dispose()
+    geometryCache.delete(key)
+  }
 }
 
 let leafTextureOverrides: Partial<Record<TreeLeafKind, THREE.Texture>> | null = null
@@ -130,7 +133,7 @@ export class TreeModel extends PieceBuilder {
   build(mod: Extract<Module, { type: 'tree' }>): THREE.Group {
     const variant = treeVariant(mod.cfg?.variant)
     const spec = treeSpec(variant)
-    const geo = geometriesFor(variant)
+    const geo = geometriesFor(variant, this.detail)
     const index = VARIANT_INDEX.get(variant) ?? 0
     const group = new THREE.Group()
 
@@ -164,17 +167,7 @@ export class TreeModel extends PieceBuilder {
     trunk.name = 'tree-trunk'
     crown.name = 'tree-crown'
     trunk.userData.sharedGeometry = crown.userData.sharedGeometry = true
-    for (const [mesh, coarse, minimal] of [
-      [trunk, geo.distantBranches, geo.farBranches],
-      [crown, geo.distantLeaves, geo.farLeaves],
-    ] as const) {
-      mesh.userData.staticInstances = true
-      mesh.userData.staticDetailGeometry = coarse
-      mesh.userData.staticDetailSize = spec.height
-      mesh.userData.staticDetailPixels = OUTDOOR_TREE_DETAIL_PX
-      mesh.userData.staticFarGeometry = minimal
-      mesh.userData.staticFarPixels = OUTDOOR_TREE_FAR_PX
-    }
+    trunk.userData.staticInstances = crown.userData.staticInstances = true
     group.add(trunk, crown)
     return placeLocal(group, mod)
   }

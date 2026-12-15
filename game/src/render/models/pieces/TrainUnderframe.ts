@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { slab } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, tierSegments } from '../tierGeometry.ts'
 import { TRACK_UNDERFLOOR_DROP } from '../../../sim/constants.ts'
 
 /** Equipment hangs beneath the aisle, between the bogies (§1.12). */
@@ -9,17 +9,16 @@ export function buildTrainUnderframe(parent: THREE.Group, mats: ModelMaterials, 
   const start = bogies[0] + 1.65, end = bogies[1] - 1.65
   if (end <= start) return
   const box = (name: string, material: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number, detail = false) => {
+    if (detail && !isHighDetail()) return
     const part = slab(parent, material, x, y, z, w, d, h)
     part.name = `underframe-${name}`
-    if (detail) omitModelDetail(part)
     return part
   }
   const cylinder = (name: string, x: number, y: number, z: number, radius: number, length: number) => {
-    const part = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 20), mats.darkSteel)
+    const part = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, tierSegments(20, 10, 5)), mats.darkSteel)
     part.name = `underframe-${name}`
     part.rotation.z = Math.PI / 2
     part.position.set(x, y, z)
-    setModelDetail(part, new THREE.CylinderGeometry(radius, radius, length, 5))
     parent.add(part)
     return part
   }

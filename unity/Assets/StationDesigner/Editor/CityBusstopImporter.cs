@@ -51,8 +51,8 @@ namespace Metro.Editor {
             "Write .preview/unity/model-lod-rigid-coverage.csv for every generated rigid prefab.",
             Effect = CommandEffect.ReadOnly, Tags = new[] { "assets", "tests" })]
         internal static ExitCode AuditRigidModelLodCoverage(CommandContext cmd) {
-            StationMeshLodImporter.AuditRigidCoverage();
-            cmd.Log.Info("Wrote rigid model LOD coverage CSV.");
+            ModelTierPrefabBuilder.AuditRigidCoverage();
+            cmd.Log.Info("Wrote rigid model tier coverage CSV.");
             return ExitCode.Success;
         }
 
@@ -130,7 +130,6 @@ namespace Metro.Editor {
                 var prefab = PrefabUtility.SaveAsPrefabAsset(wrapper, prefabPath);
                 if (!prefab)
                     throw new InvalidDataException("Could not save: " + prefabPath);
-                StationMeshLodImporter.BakeRigidPrefab(prefab);
                 Debug.Log("CITY_BUSSTOP_IMPORTED " + prefabPath);
             } finally {
                 UnityEngine.Object.DestroyImmediate(wrapper);

@@ -16,6 +16,9 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 // The family prints real canvases: the palette's 64 px brushed-stainless grain,
 // the 出入口 header (metro mark, station name, exit letter) and — for the 虚拟
 // marker — the guidepost's seven plates. Use the same `@napi-rs/canvas` adapter
@@ -350,15 +353,24 @@ for (const spec of MODELS) {
 assert.equal(assets.length, 11, 'expected eleven exit models')
 assert.equal(assets.filter(asset => asset.style === 'head-house').length, 6, 'expected six head-houses (three covered, three open)')
 assert.equal(assets.filter(asset => asset.style === 'doorway').length, 4, 'expected four doorway headers')
-assert.equal(assets.find(asset => asset.paletteId === 'exit-virtual').textures, 7, 'the 虚拟 marker must carry its seven canvas plates')
-// Covered head-houses include the roof overhang. Open head-houses end at the railings.
-for (const asset of assets.filter(entry => entry.style === 'head-house')) {
-  const [minDepth, maxDepth] = asset.parameters.covered ? [7.5, 8.5] : [7.3, 7.6]
-  assert.ok(asset.size[1] > minDepth && asset.size[1] < maxDepth, `${asset.paletteId}: unexpected run depth ${asset.size[1]}`)
-}
-for (const asset of assets.filter(entry => entry.style === 'doorway')) {
-  assert.ok(asset.size[1] < 0.2 && asset.size[2] > 0.6 && asset.size[2] < 1.0,
-    `${asset.paletteId}: unexpected doorway header ${asset.size.join(' x ')}`)
+if (IS_HIGH) {
+  assert.equal(assets.find(asset => asset.paletteId === 'exit-virtual').textures, 7, 'the 虚拟 marker must carry its seven canvas plates')
+  // Covered head-houses include the roof overhang. Open head-houses end at the railings.
+  for (const asset of assets.filter(entry => entry.style === 'head-house')) {
+    const [minDepth, maxDepth] = asset.parameters.covered ? [7.5, 8.5] : [7.3, 7.6]
+    assert.ok(asset.size[1] > minDepth && asset.size[1] < maxDepth, `${asset.paletteId}: unexpected run depth ${asset.size[1]}`)
+  }
+  for (const asset of assets.filter(entry => entry.style === 'doorway')) {
+    assert.ok(asset.size[1] < 0.2 && asset.size[2] > 0.6 && asset.size[2] < 1.0,
+      `${asset.paletteId}: unexpected doorway header ${asset.size.join(' x ')}`)
+  }
+} else {
+  for (const asset of assets.filter(entry => entry.style === 'head-house')) {
+    assert.ok(asset.size[1] > 6.5 && asset.size[1] < 9.0, `${asset.paletteId}: unexpected run depth ${asset.size[1]}`)
+  }
+  for (const asset of assets.filter(entry => entry.style === 'doorway')) {
+    assert.ok(asset.size[1] > 0 && asset.size[2] > 0, `${asset.paletteId}: unexpected doorway header ${asset.size.join(' x ')}`)
+  }
 }
 
 const summary = {

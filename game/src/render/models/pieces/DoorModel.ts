@@ -22,7 +22,7 @@
 // panels that caused it are gone.
 
 import * as THREE from 'three'
-import { omitModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
+import { atLeastBalanced, isHighDetail, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 import { PieceBuilder, slab } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { DOOR_FRAME, doorLeafHeight, doorLeafWidths, doorOpeningWidth, doorPanelHeight, doorSpec } from '../../../sim/doors.ts'
@@ -84,11 +84,17 @@ export function buildDoor(
   opts: { span: number; panelH: number; leaves: number },
 ): THREE.Group {
   const { span, panelH, leaves } = opts
-  const start = g.children.length, keep = new Set<THREE.Object3D>()
   const { threshold, thresholdDepth, post, postDepth, head, leaf, leafSet, meetGap, kick, kickProud, studProud, handle } = DOOR_FRAME
   /** One member, placed by the local door frame and sized in metres. */
   const box = (mat: THREE.Material, x: number, z: number, y: number, w: number, h: number, d: number): THREE.Mesh =>
     slab(g, mat, ...at(x, z, y), w, d, h)
+  /** Primary frame/leaf panel: full box in High/Balanced, broad ±y faces only in Low. */
+  const panelBox = (mat: THREE.Material, x: number, z: number, y: number, w: number, h: number, d: number): THREE.Mesh => {
+    const mesh = new THREE.Mesh(tierPanelGeometry(w, d, h, 'y'), mat)
+    mesh.position.set(...at(x, z, y))
+    g.add(mesh)
+    return mesh
+  }
 
   const w = Math.max(post * 2 + 0.2, span)
   const postX = w / 2 - post / 2
@@ -97,19 +103,20 @@ export function buildDoor(
   // The structure the leaf hangs in: the threshold it stands on, a post at each end, and
   // the head that ties their tops together. This is what makes the piece free-standing —
   // it holds itself up on the floor, so it needs no wall behind it.
-  box(mats.frame, 0, threshold / 2, 0, w, threshold, thresholdDepth)
-  box(mats.frame, -postX, threshold + (headBottom - threshold) / 2, 0, post, headBottom - threshold, postDepth)
-  box(mats.frame, postX, threshold + (headBottom - threshold) / 2, 0, post, headBottom - threshold, postDepth)
-  box(mats.frame, 0, headBottom + head / 2, 0, w, head, postDepth)
-  for (const mesh of g.children.slice(start)) keep.add(mesh)
+  panelBox(mats.frame, 0, threshold / 2, 0, w, threshold, thresholdDepth)
+  panelBox(mats.frame, -postX, threshold + (headBottom - threshold) / 2, 0, post, headBottom - threshold, postDepth)
+  panelBox(mats.frame, postX, threshold + (headBottom - threshold) / 2, 0, post, headBottom - threshold, postDepth)
+  panelBox(mats.frame, 0, headBottom + head / 2, 0, w, head, postDepth)
   // The frame's rebate: a stop strip on each post and the head that the closed leaf seats
   // against, 16 mm proud of the post's inner face and set behind the leaf. It also hides
   // the jamb gaps so no light line runs round the leaf.
-  const stopW = 0.016, stopT = 0.012
-  const stopY = leafSet - leaf / 2 - stopT / 2
-  const stopH = headBottom - threshold - stopW
-  for (const s of [-1, 1]) box(mats.frame, s * (w / 2 - post - stopW / 2), threshold + stopH / 2, stopY, stopW, stopH, stopT)
-  box(mats.frame, 0, headBottom - stopW / 2, stopY, w - post * 2, stopW, stopT)
+  if (isHighDetail()) {
+    const stopW = 0.016, stopT = 0.012
+    const stopY = leafSet - leaf / 2 - stopT / 2
+    const stopH = headBottom - threshold - stopW
+    for (const s of [-1, 1]) box(mats.frame, s * (w / 2 - post - stopW / 2), threshold + stopH / 2, stopY, stopW, stopH, stopT)
+    box(mats.frame, 0, headBottom - stopW / 2, stopY, w - post * 2, stopW, stopT)
+  }
   const hardware = mats.stainless ? mats.handle : mats.kick
 
   // The leaves: one slab each, meeting in the middle on a 双开, hung on their own plane a
@@ -127,76 +134,75 @@ export function buildDoor(
       pivot.position.set(...at(cx - (i === 0 ? 1 : -1) * lw / 2, 0, leafSet))
       const pieces = g.children.slice(movingStart)
       g.add(pivot); g.updateWorldMatrix(true,true)
-      for (const part of pieces) {
-        if (part instanceof THREE.Mesh) {
-          if (keep.has(part)) surfaceModelDetail(part,'y'); else omitModelDetail(part)
-        }
-        pivot.attach(part)
-      }
+      for (const part of pieces) pivot.attach(part)
       const rigs = (g.userData.swingDoors ??= []) as Array<{ pivot: THREE.Group; sign: number }>
       rigs.push({pivot,sign:i === 0 ? -1 : 1})
       ;(g.userData.doors ??= []).push(pivot)
     }
-    keep.add(box(mats.leaf, cx, threshold + leafH / 2, leafSet, lw, leafH, leaf))
-    const meets = i === 0 ? 1 : -1
-    const last = i === widths.length - 1
-    const hingeX = cx - meets * lw / 2
-    const faceOf = (side: number): number => leafSet + side * (leaf / 2)
-    // Hinges: a butt hinge per 250 mm of a 2 m leaf's end quarters — three in all. Each is a
-    // pair of 32 × 100 mm plates, one wrapped onto each face of the leaf at its hinge
-    // edge, round a 22 mm knuckle that sits in the gap between leaf and post.
-    for (const z of [threshold + 0.25, threshold + leafH / 2, threshold + leafH - 0.25]) {
-      for (const side of [-1, 1]) {
-        box(hardware, hingeX + meets * 0.02, z, faceOf(side) + side * 0.0025, 0.036, 0.1, 0.005)
+    panelBox(mats.leaf, cx, threshold + leafH / 2, leafSet, lw, leafH, leaf)
+    if (atLeastBalanced()) {
+      const meets = i === 0 ? 1 : -1
+      const last = i === widths.length - 1
+      const hingeX = cx - meets * lw / 2
+      const faceOf = (side: number): number => leafSet + side * (leaf / 2)
+      const knuckleSegs = tierSegments(12, 6, 6)
+      // Hinges: a butt hinge per 250 mm of a 2 m leaf's end quarters — three in all. Each is a
+      // pair of 32 × 100 mm plates, one wrapped onto each face of the leaf at its hinge
+      // edge, round a 22 mm knuckle that sits in the gap between leaf and post.
+      for (const z of [threshold + 0.25, threshold + leafH / 2, threshold + leafH - 0.25]) {
+        if (isHighDetail()) {
+          for (const side of [-1, 1]) {
+            box(hardware, hingeX + meets * 0.02, z, faceOf(side) + side * 0.0025, 0.036, 0.1, 0.005)
+          }
+        }
+        const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.1, knuckleSegs), hardware)
+        knuckle.name = 'door-hinge-knuckle'
+        knuckle.rotation.x = Math.PI / 2
+        knuckle.position.set(...at(hingeX, z, leafSet))
+        g.add(knuckle)
       }
-      const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 12), hardware)
-      knuckle.name = 'door-hinge-knuckle'
-      knuckle.rotation.x = Math.PI / 2
-      knuckle.position.set(...at(hingeX, z, leafSet))
-      g.add(knuckle)
-    }
-    // The free edge carries the hardware, set in from it like a real latch stile.
-    const pullX = cx + meets * (lw / 2 - Math.min(0.07, lw / 4))
-    if (!mats.stainless) {
-      // The kick plate along the foot of the leaf, in steel on the wooden door too. It is
-      // a plate **on** the leaf, so it stands proud of the leaf's face by its own
-      // `kickProud` — two surfaces a couple of millimetres apart would z-fight.
-      box(mats.kick, cx, threshold + kick / 2, leafSet + leaf / 2 + kickProud, lw - 0.02, kick, 0.008)
-    }
-    for (const side of [-1, 1]) {
-      const face = faceOf(side)
-      if (leaves === 1) {
-        // A lever set at 1.0 m: a 54 mm round rose, a 16 mm spindle neck and a 125 mm
-        // lever that points back toward the hinge, like the handle in the reference photos.
-        const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.008, 20), hardware)
-        rose.name = 'door-lever-rose'
-        rose.position.set(...at(pullX, 1, face + side * 0.004))
-        g.add(rose)
-        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, handle, 12), hardware)
-        neck.name = 'door-lever-neck'
-        neck.position.set(...at(pullX, 1, face + side * (handle / 2)))
-        g.add(neck)
-        box(hardware, pullX - meets * 0.0475, 1, face + side * (handle - 0.008), 0.125, 0.02, 0.016).name = 'door-lever'
-      } else {
-        // A pair's leaves are opened with a slim 250 mm pull on two small standoffs.
-        for (const z of [0.93, 1.17]) box(hardware, pullX, z, face + side * studProud, 0.016, 0.016, 0.03)
-        box(hardware, pullX, 1.05, face + side * (studProud + 0.015 + 0.007), 0.02, 0.28, 0.02).name = 'door-pull'
+      // The free edge carries the hardware, set in from it like a real latch stile.
+      const pullX = cx + meets * (lw / 2 - Math.min(0.07, lw / 4))
+      if (!mats.stainless) {
+        // The kick plate along the foot of the leaf, in steel on the wooden door too. It is
+        // a plate **on** the leaf, so it stands proud of the leaf's face by its own
+        // `kickProud` — two surfaces a couple of millimetres apart would z-fight.
+        box(mats.kick, cx, threshold + kick / 2, leafSet + leaf / 2 + kickProud, lw - 0.02, kick, 0.008)
       }
-    }
-    // The lock cylinder: a 28 mm brushed rim set above the lever on the active leaf.
-    if (last) {
+      const roseSegs = tierSegments(20, 8, 8)
+      const neckSegs = tierSegments(12, 6, 6)
       for (const side of [-1, 1]) {
-        const lock = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.01, 16), hardware)
-        lock.name = 'door-lock-cylinder'
-        lock.position.set(...at(pullX, leaves === 1 ? 1.1 : 0.8, faceOf(side) + side * 0.005))
-        g.add(lock)
+        const face = faceOf(side)
+        if (leaves === 1) {
+          // A lever set at 1.0 m: a 54 mm round rose, a 16 mm spindle neck and a 125 mm
+          // lever that points back toward the hinge, like the handle in the reference photos.
+          const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.008, roseSegs), hardware)
+          rose.name = 'door-lever-rose'
+          rose.position.set(...at(pullX, 1, face + side * 0.004))
+          g.add(rose)
+          const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, handle, neckSegs), hardware)
+          neck.name = 'door-lever-neck'
+          neck.position.set(...at(pullX, 1, face + side * (handle / 2)))
+          g.add(neck)
+          box(hardware, pullX - meets * 0.0475, 1, face + side * (handle - 0.008), 0.125, 0.02, 0.016).name = 'door-lever'
+        } else {
+          // A pair's leaves are opened with a slim 250 mm pull on two small standoffs.
+          for (const z of [0.93, 1.17]) box(hardware, pullX, z, face + side * studProud, 0.016, 0.016, 0.03)
+          box(hardware, pullX, 1.05, face + side * (studProud + 0.015 + 0.007), 0.02, 0.28, 0.02).name = 'door-pull'
+        }
+      }
+      // The lock cylinder: a 28 mm brushed rim set above the lever on the active leaf.
+      if (last) {
+        const lockSegs = tierSegments(16, 8, 8)
+        for (const side of [-1, 1]) {
+          const lock = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.01, lockSegs), hardware)
+          lock.name = 'door-lock-cylinder'
+          lock.position.set(...at(pullX, leaves === 1 ? 1.1 : 0.8, faceOf(side) + side * 0.005))
+          g.add(lock)
+        }
       }
     }
     finishLeaf()
-  }
-  for (const mesh of g.children.slice(start)) if (mesh instanceof THREE.Mesh) {
-    if (keep.has(mesh)) surfaceModelDetail(mesh, 'y')
-    else omitModelDetail(mesh)
   }
   return g
 }

@@ -3,12 +3,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { LawnVariant, Module, SidewalkVariant } from '../../../sim/types.ts'
 import { isFlatOutdoorSurface, lawnVariant, sidewalkVariant } from '../../../sim/outdoorSurfaces.ts'
 import { outdoorSurfaceHidden } from '../../../sim/placement.ts'
-import { OUTDOOR_SURFACE_FLAT_HEIGHT, OUTDOOR_SURFACE_HEIGHT, OUTDOOR_TILE_DETAIL_PX } from '../../../sim/constants.ts'
+import { OUTDOOR_SURFACE_FLAT_HEIGHT, OUTDOOR_SURFACE_HEIGHT } from '../../../sim/constants.ts'
+import { isLowDetail } from '../tierGeometry.ts'
 import { PieceBuilder, placeLocal } from '../PieceBuilder.ts'
 
 type Surface = Extract<Module, { type: 'sidewalk' | 'lawn' }>
 const geometryCache = new Map<string, THREE.BufferGeometry>()
 const coarseCache = new Map<string, THREE.BufferGeometry>()
+const lowLawnCache = new Map<string, THREE.BufferGeometry>()
 
 const COARSE_SIDEWALK_PALETTE: Record<SidewalkVariant, { top: number; side: number }> = {
   standard: { top: 0xaeb5b7, side: 0x8f9699 },
@@ -55,6 +57,20 @@ export function outdoorSurfaceCoarseGeometry(type: Surface['type'], variant?: st
   for (let i = 0; i < normal.count; i++) (normal.getZ(i) > .5 ? top : side).toArray(colours, i * 3)
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
   coarseCache.set(key, geometry)
+  return geometry
+}
+
+/** Top-surface 2-triangle Low geometry for lawn tiles (preserves [0..h] tile bounds). */
+function outdoorLawnLowGeometry(variant?: string, flat = false): THREE.BufferGeometry {
+  const isFlat = flat === true
+  const key = surfaceCacheKey('lawn', variant, isFlat)
+  const cached = lowLawnCache.get(key)
+  if (cached) return cached
+  const geometry = outdoorSurfaceCoarseGeometry('lawn', variant, isFlat).clone()
+  // BoxGeometry face order: +x (0..5), -x (6..11), +y (12..17), -y (18..23), +z (24..29), -z (30..35)
+  geometry.setIndex(Array.from(geometry.index!.array.slice(24, 30)))
+  geometry.clearGroups()
+  lowLawnCache.set(key, geometry)
   return geometry
 }
 
@@ -315,12 +331,12 @@ export class OutdoorSurfaceModel extends PieceBuilder {
     const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg.variant) : lawnVariant(mod.cfg.variant)
     const flat = isFlatOutdoorSurface(mod)
     const material = this.ctx.mats.outdoorSurface ?? this.ownedMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }))
-    const mesh = new THREE.Mesh(outdoorSurfaceGeometry(mod.type, variant, flat), material)
+    const geometry = isLowDetail()
+      ? (mod.type === 'lawn' ? outdoorLawnLowGeometry(variant, flat) : outdoorSurfaceCoarseGeometry(mod.type, variant, flat))
+      : outdoorSurfaceGeometry(mod.type, variant, flat)
+    const mesh = new THREE.Mesh(geometry, material)
     mesh.name = 'raised-surface'; mesh.userData.sharedGeometry = true
     mesh.userData.staticInstances = true
-    mesh.userData.staticDetailGeometry = outdoorSurfaceCoarseGeometry(mod.type, variant, flat)
-    mesh.userData.staticDetailSize = 1
-    mesh.userData.staticDetailPixels = OUTDOOR_TILE_DETAIL_PX
     group.add(mesh)
     return placeLocal(group, mod)
   }

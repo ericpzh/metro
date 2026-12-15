@@ -9,29 +9,26 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 > WebGL is deprecated from performance analysis** (WebGL runtime/packaging
 > invariants below are retained solely as engineering reference).
 
-## Model detail profiles & non-active storey LODs
+## Independent 3-tier model detail & reload lifecycle
 
-- **3-tier model detail** (`StationGraphicsSettings.cs`,
-  `StationModelDetailConfiguration.cs`): `high` (bias `1.0`, min LOD `0`,
-  other-level floor `1`), `balanced` (bias `0.7`, min LOD `0`, other-level floor
-  `2`), and `low` (bias `0.4`, min LOD `1`, other-level floor `2`). Persisted in
-  `PlayerPrefs` (`metro.graphics.model-detail`) and bridged via
-  `graphics.get` / `graphics.set`.
-- **LOD curves & hysteresis**: `FullThreshold = 0.12`, `ReducedThreshold = 0.05`,
-  `Hysteresis = 0.10`, and `NativeThreshold = 1.0` drive
-  `QualitySettings.meshLodThreshold`, `StationMeshLodIndices.Configure`, and
-  `PassengerCrowdView` actor tier selection.
-- **Non-active storey LOD step-down** (`StationVisibility.cs`,
-  `StationModuleGroups.cs`, `PassengerCrowdView.cs`): Targets on non-active or
-  ghosted storeys step down to `OtherLevelMeshLod` (`LOD1` in `high`, `LOD2` in
-  `balanced`/`low`). `HideUi`, `Cutaway`, and `Grid`/`Cursor`/`Overlay` roles
-  retain normal tier selection.
-- **Mesh LOD budget**: Native 3-tier Mesh LODs target `LOD2 × 2 ≤ LOD0` (≥ 50%
+- **3-tier model detail** (`ModelDetailTier.cs`, `StationGraphicsSettings.cs`,
+  `StationModelDetailConfiguration.cs`): `high`, `balanced`, and `low` persisted in
+  `PlayerPrefs` (`metro.graphics.model-detail`) and bridged via `graphics.get` /
+  `graphics.set`. Only the active tier's prefabs (`Resources/ModelTiers/{High,Balanced,Low}/`),
+  procedural geometry, and local passenger catalogue (`passenger-catalogue-{high,balanced,low}.asset`)
+  are resident in memory — zero cross-storey LOD step-down and zero `forceMeshLod` overrides.
+- **Loading-screen unload → reload**: Switching `profile` via `graphics.set` enters
+  `#game-loading` (`runWithUnityLoading` in `game/src/unity-web/main.tsx`), runs
+  `StationLoadCoordinator.ReloadWorldForModelDetailYielded` (destroying the active visual
+  world, releasing `RuntimeCatalogue` / `TrainCatalogue` / `PassengerCatalogueAnchor` /
+  `StationLawnGrass` / `StationStaffView` caches + `Resources.UnloadUnusedAssets()`, then
+  rebuilding the visual world on the new tier while keeping document/revision/simulation/camera
+  intact), and acknowledges only after reload finishes (`StationModelTierSwitchPlayTests`).
+- **Per-tier triangle budget**: Independent tier prefabs (`ModelTierPrefabBuilder.cs`,
+  `tools/unity-assets/export-model-tiers.mjs`) target `Low × 2 ≤ High` (≥ 50%
   triangle reduction; exceptions for zero-triangle meshes, 2-triangle quads, and
-  explicitly retained procedural paths). Compacted trains and rails pack
-  shared-prefix or low-override index ranges (`StationMeshLodIndices.cs`,
-  `TrainMeshLods.cs`). Full inventory:
-  [unity-model-lod-inventory.md](unity-model-lod-inventory.md).
+  explicitly retained procedural paths), sharing canonical High URP materials/textures.
+  Full inventory: [unity-model-lod-inventory.md](unity-model-lod-inventory.md).
 
 ## Runtime FSR 1.0 upscaling
 

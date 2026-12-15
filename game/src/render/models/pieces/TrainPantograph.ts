@@ -3,7 +3,7 @@ import { PANTOGRAPH_CONTACT_Z, type StockClass } from '../../../sim/stock.ts'
 import type { FORMATION_OPTIONS } from '../../../sim/headway.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { slab } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, tierSegments } from '../tierGeometry.ts'
 
 /** Above the cabin ceiling; a roof well leaves room for the raised linkage. */
 export const PANTOGRAPH_MOUNT_Z = 2.85
@@ -48,20 +48,14 @@ export function buildTrainPantograph(parent: THREE.Group, mats: ModelMaterials, 
     g.add(part)
     return part
   }
-  const tube = (a: Point, b: Point, radius: number, material: THREE.Material, name: string, endRadius = radius) => {
+  const tube = (a: Point, b: Point, radius: number, material: THREE.Material, name: string, endRadius = radius, small = false) => {
+    if (small && !isHighDetail()) return
     const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b)
     const length = from.distanceTo(to)
-    const part = mesh(new THREE.CylinderGeometry(endRadius, radius, length, 12), material, name)
-    setModelDetail(part, new THREE.CylinderGeometry(endRadius, radius, length, 4))
+    const part = mesh(new THREE.CylinderGeometry(endRadius, radius, length, tierSegments(12, 6, 4)), material, name)
     part.position.copy(from).add(to).multiplyScalar(0.5)
     part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.sub(from).normalize())
     return part
-  }
-  const smallHardware = (part: THREE.Mesh) => {
-    const empty = new THREE.BufferGeometry()
-    empty.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
-    empty.setIndex([])
-    setModelDetail(part, empty)
   }
   const bar = (cx: number, cy: number, cz: number, w: number, d: number, h: number, material: THREE.Material, name: string) => {
     const part = slab(g, material, cx, cy, cz, w, d, h)
@@ -69,28 +63,32 @@ export function buildTrainPantograph(parent: THREE.Group, mats: ModelMaterials, 
     return part
   }
   const cable = (points: Point[], radius: number, material: THREE.Material, name: string) => {
+    if (!isHighDetail()) return
     const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)))
-    const part = mesh(new THREE.TubeGeometry(curve, 20, radius, 5, false), material, name)
-    omitModelDetail(part)
-    return part
+    return mesh(new THREE.TubeGeometry(curve, 20, radius, 5, false), material, name)
   }
 
   // Four ceramic stacks carry a rectangular steel cradle. The flared sheds
   // are surfaces of revolution, with a narrow neck and separate metal shoes.
   for (const dx of [-0.66, 0.66]) for (const y of [-0.32, 0.32]) {
     bar(dx, y, roof + 0.025, 0.27, 0.25, 0.05, mats.darkSteel, 'pantograph-mount-shoe')
-    const profile = [new THREE.Vector2(0.065, 0.016)]
-    for (let i = 0; i < 5; i++) {
-      const z = (0.055 + i * 0.072) * .4
-      profile.push(new THREE.Vector2(0.065, z), new THREE.Vector2(0.14, z + .006),
-        new THREE.Vector2(0.135, z + .014), new THREE.Vector2(0.065, z + .0208))
+    let insulatorGeo: THREE.BufferGeometry
+    if (isHighDetail()) {
+      const profile = [new THREE.Vector2(0.065, 0.016)]
+      for (let i = 0; i < 5; i++) {
+        const z = (0.055 + i * 0.072) * .4
+        profile.push(new THREE.Vector2(0.065, z), new THREE.Vector2(0.14, z + .006),
+          new THREE.Vector2(0.135, z + .014), new THREE.Vector2(0.065, z + .0208))
+      }
+      profile.push(new THREE.Vector2(0.065, .17))
+      insulatorGeo = new THREE.LatheGeometry(profile, 12)
+    } else {
+      insulatorGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.154, tierSegments(12, 8, 4)).translate(0, .093, 0)
     }
-    profile.push(new THREE.Vector2(0.065, .17))
-    const insulator = mesh(new THREE.LatheGeometry(profile, 12), mats.white, 'pantograph-ribbed-insulator')
+    const insulator = mesh(insulatorGeo, mats.white, 'pantograph-ribbed-insulator')
     // Lathe and cylinder axes are Y; stand them on the roof's Z axis.
     insulator.rotation.x = Math.PI / 2
     insulator.position.set(dx, y, roof)
-    setModelDetail(insulator, new THREE.CylinderGeometry(0.09, 0.11, 0.154, 4).translate(0, .093, 0))
     bar(dx, y, roof + .174, .17, .17, .016, mats.darkSteel, 'pantograph-insulator-cap')
   }
   for (const y of [-0.32, 0.32]) bar(0, y, roof + .22, 1.65, .09, .07, mats.trainDark, 'pantograph-base')
@@ -105,21 +103,22 @@ export function buildTrainPantograph(parent: THREE.Group, mats: ModelMaterials, 
   tube([elbow[0], -0.22, elbow[2]], [elbow[0], 0.22, elbow[2]], 0.095, mats.trainDark, 'pantograph-elbow-pivot')
   for (const side of [-1, 1]) {
     tube([elbow[0], side * 0.13, elbow[2]], [0.5, side * 0.35, headZ], 0.042, mats.darkSteel, 'pantograph-upper-arm', 0.032)
-    smallHardware(tube([0.76, side * 0.23, roof + .31], [-0.76, side * 0.23, elbow[2] - 0.07], 0.016, mats.steel, 'pantograph-tie-rod'))
+    tube([0.76, side * 0.23, roof + .31], [-0.76, side * 0.23, elbow[2] - 0.07], 0.016, mats.steel, 'pantograph-tie-rod', 0.016, true)
     tube([0.5, side * 0.35, headZ], [0.5, side * 0.35, contact - 0.055], 0.028, mats.steel, 'pantograph-head-suspension')
     tube([0.39, side * 0.35, headZ], [0.61, side * 0.35, headZ], 0.055, mats.darkSteel, 'pantograph-head-pivot')
     for (const px of [foot[0], elbow[0]]) {
       const pz = px === foot[0] ? foot[2] : elbow[2]
-      smallHardware(tube([px, side * 0.22, pz], [px, side * 0.245, pz], 0.052, mats.steel, 'pantograph-pivot-bolt'))
+      tube([px, side * 0.22, pz], [px, side * 0.245, pz], 0.052, mats.steel, 'pantograph-pivot-bolt', 0.052, true)
     }
     // Horizontal tension springs and their clevises sit inside the cradle.
-    const turns: Point[] = []
-    for (let i = 0; i <= 120; i++) {
-      const t = i / 120, angle = t * Math.PI * 24
-      turns.push([-0.36 + t * 0.73, side * 0.22 + Math.cos(angle) * 0.047, roof + .31 + Math.sin(angle) * 0.047])
+    if (isHighDetail()) {
+      const turns: Point[] = []
+      for (let i = 0; i <= 120; i++) {
+        const t = i / 120, angle = t * Math.PI * 24
+        turns.push([-0.36 + t * 0.73, side * 0.22 + Math.cos(angle) * 0.047, roof + .31 + Math.sin(angle) * 0.047])
+      }
+      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(turns.map(p => new THREE.Vector3(...p))), 120, 0.012, 4, false), mats.darkSteel, 'pantograph-tension-spring')
     }
-    const spring = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(turns.map(p => new THREE.Vector3(...p))), 120, 0.012, 4, false), mats.darkSteel, 'pantograph-tension-spring')
-    omitModelDetail(spring)
     tube([-0.49, side * 0.22, roof + .31], [-0.36, side * 0.22, roof + .31], 0.023, mats.steel, 'pantograph-spring-anchor')
     tube([0.37, side * 0.22, roof + .31], [foot[0], side * 0.22, foot[2]], 0.023, mats.steel, 'pantograph-spring-clevis')
   }
@@ -133,7 +132,7 @@ export function buildTrainPantograph(parent: THREE.Group, mats: ModelMaterials, 
   for (let i = 0; i < 5; i++) {
     const centre = new THREE.Vector3(...plugA).lerp(new THREE.Vector3(...plugB), (i + 0.5) / 5)
     const a = centre.clone().addScaledVector(axis, -0.012), b = centre.clone().addScaledVector(axis, 0.012)
-    smallHardware(tube(a.toArray() as Point, b.toArray() as Point, 0.09, mats.trainDark, 'pantograph-power-bushing-shed', 0.075))
+    tube(a.toArray() as Point, b.toArray() as Point, 0.09, mats.trainDark, 'pantograph-power-bushing-shed', 0.075, true)
   }
   cable([[-0.82, 0, roof + .18], [-0.82, -0.12, roof + .25],
     [-0.3, -0.25, roof + .27], [0.59, -0.25, roof + .31]], 0.018, mats.trainDark, 'pantograph-power-lead')

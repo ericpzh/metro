@@ -10,7 +10,6 @@ import { SceneContextData } from '../src/render/scene/systems/SceneSystem.ts'
 import { createModule } from '../src/build/model.ts'
 import { createModelMaterials, disposeModelMaterials, disposeObject, setDoors } from '../src/render/models.ts'
 import { batchPlatformDoors, batchTrainDoors, batchTrainTransparent } from '../src/render/trainBatches.ts'
-import { omitModelDetail, setModelDetail } from '../src/render/modelDetail.ts'
 import { sortedEquipmentGeometry } from '../src/render/sortedEquipmentGeometry.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 import { cameraRig } from './support/camera-rig.mjs'
@@ -107,12 +106,11 @@ test('platform-door batches keep exact source leaves and follow their direct sli
   } finally { cleanup(group); material.dispose() }
 })
 
-test('static transparent batches reuse their sorted draw list until the view or detail changes', () => {
+test('static transparent batches reuse their sorted draw list until the view changes', () => {
   const material = new THREE.MeshBasicMaterial({ transparent: true })
   const a = new THREE.Mesh(new THREE.BoxGeometry(), material)
   const b = new THREE.Mesh(new THREE.BoxGeometry(), material)
   b.position.x = 1
-  omitModelDetail(b)
   const group = new THREE.Group(), batches = new EquipmentBatches()
   group.add(root([a, b]))
   const camera = new THREE.PerspectiveCamera(60, 1, .1, 100)
@@ -126,14 +124,10 @@ test('static transparent batches reuse their sorted draw list until the view or 
     }
     const initial = draw()
     assert.equal(draw(), initial, 'a stationary camera needs no indirection upload')
+    assert.equal(mesh._multiDrawCount, 2, 'both transparent surfaces draw in the single active tier')
     camera.position.x = 1; camera.updateMatrixWorld()
     assert.equal(draw(), initial + 1)
-    batches.graphicsQuality = 'low'; batches.updateDetail(camera, 800)
-    assert.equal(draw(), initial + 2)
-    assert.equal(mesh._multiDrawCount, 1, 'an omitted Low surface consumes no subdraw')
-    batches.graphicsQuality = 'high'; batches.updateDetail(camera, 800)
-    assert.equal(draw(), initial + 3)
-    assert.equal(mesh._multiDrawCount, 2, 'High restores both subdraws')
+    assert.equal(mesh._multiDrawCount, 2)
   } finally { batches.clear(); cleanup(group); material.dispose() }
 })
 
@@ -654,15 +648,18 @@ test('surviving equipment owner uses its own live material or live atlas materia
     let matADisposed = 0, matBDisposed = 0
     matA.addEventListener('dispose', () => matADisposed++)
     matB.addEventListener('dispose', () => matBDisposed++)
-    const makeWithProxy = (id, x, mat, width) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.2, 1), mat)
-      setModelDetail(mesh, new THREE.BoxGeometry(width, 0.1, 0.5))
-      const g = root([mesh], id, 'fence')
+    const makeOwner = (id, x, mat, widths) => {
+      const meshes = widths.map((width, i) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.2, 1), mat)
+        mesh.position.y = i * 0.5
+        return mesh
+      })
+      const g = root(meshes, id, 'fence')
       g.position.x = x
       return g
     }
-    const first = makeWithProxy('fence-a', 0, matA, 1)
-    const second = makeWithProxy('fence-b', 2, matB, mode === 'merged' ? 1.5 : 1)
+    const first = makeOwner('fence-a', 0, matA, [1])
+    const second = makeOwner('fence-b', 2, matB, mode === 'merged' ? [1, 1.5] : [1, 1])
     modules.add(first, second)
     // Dense threshold (20,000 roots) selects indexed sortedEquipmentGeometry fallback on Low quality.
     const filler = []
@@ -692,14 +689,14 @@ test('surviving equipment owner uses its own live material or live atlas materia
       matA.dispose()
       batches.invalidateViews(true)
       batches.sync(modules, 'v2', 'g2', 'slice')
-      assert.equal(batches.root.children.length, 1, `${mode}: surviving owner with Low proxy stays batched`)
+      assert.equal(batches.root.children.length, 1, `${mode}: surviving multi-mesh owner stays batched`)
       assert.equal(batches.root.children[0].material, matB, `${mode}: surviving draw uses live owner material, not disposed matA`)
 
       // Undo: restore a fresh equivalent first owner and verify canonical material resumes.
       const matA2 = new THREE.MeshStandardMaterial(matOpts)
       let matA2Disposed = 0
       matA2.addEventListener('dispose', () => matA2Disposed++)
-      const restored = makeWithProxy('fence-a', 0, matA2, 1)
+      const restored = makeOwner('fence-a', 0, matA2, [1])
       modules.add(restored)
       batches.invalidateViews(true)
       batches.sync(modules, 'v3', 'g3', 'slice')
@@ -738,7 +735,7 @@ test('surviving equipment owner uses its own live material or live atlas materia
     }
   }
 
-  // Atlas-backed panels with Low proxies: deleting first owner keeps the surviving draw on its live atlas material.
+  // Atlas-backed panels: deleting first owner keeps the surviving multi-panel owner on its live atlas material.
   const previousDoc = globalThis.document
   globalThis.document = { createElement: () => canvas() }
   const modules = new THREE.Group()
@@ -747,15 +744,18 @@ test('surviving equipment owner uses its own live material or live atlas materia
   const texB = new THREE.CanvasTexture(canvas())
   const matA = new THREE.MeshBasicMaterial({ map: texA })
   const matB = new THREE.MeshBasicMaterial({ map: texB })
-  const makePanel = (id, x, mat) => {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat)
-    setModelDetail(mesh, new THREE.PlaneGeometry(1, 1))
-    const g = root([mesh], id, 'sign')
+  const makePanel = (id, x, mat, count = 1) => {
+    const meshes = Array.from({ length: count }, (_, i) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat)
+      mesh.position.y = i * 0.5
+      return mesh
+    })
+    const g = root(meshes, id, 'sign')
     g.position.x = x
     return g
   }
-  const first = makePanel('sign-a', 0, matA)
-  const second = makePanel('sign-b', 2, matB)
+  const first = makePanel('sign-a', 0, matA, 1)
+  const second = makePanel('sign-b', 2, matB, 2)
   modules.add(first, second)
   try {
     batches.sync(modules, 'av1', 'ag1', 'slice')
@@ -767,7 +767,7 @@ test('surviving equipment owner uses its own live material or live atlas materia
     texA.dispose(); matA.dispose()
     batches.invalidateViews(true)
     batches.sync(modules, 'av2', 'ag2', 'slice')
-    assert.equal(batches.root.children.length, 1, 'surviving atlas panel with Low proxy stays batched')
+    assert.equal(batches.root.children.length, 1, 'surviving atlas panel owner stays batched')
     assert.equal(batches.root.children[0].material, batches.atlas.resolve(matB)?.material, 'surviving draw uses live atlas material')
   } finally {
     batches.clear()

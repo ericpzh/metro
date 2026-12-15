@@ -72,7 +72,6 @@ namespace Metro.Editor {
                     throw new InvalidDataException($"Imported bounds differ from the web model for {modelPath}: {bounds}");
                 var prefab = PrefabUtility.SaveAsPrefabAsset(wrapper, prefabPath);
                 if (!prefab) throw new InvalidDataException("Could not save " + prefabPath);
-                StationMeshLodImporter.BakeRigidPrefab(prefab);
             } finally {
                 UnityEngine.Object.DestroyImmediate(wrapper);
             }

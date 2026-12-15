@@ -12,10 +12,10 @@ import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { sweepFamily } from '../src/app/sweep.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 
-function context(cells = []) {
+function context(cells = [], detail) {
   const mats = new Proxy({}, { get: (target, key) => target[key] ??= new THREE.MeshStandardMaterial({ name: String(key) }) })
   const concrete = new THREE.MeshStandardMaterial({ name: 'floor.concrete' })
-  return { mats, data: { name: 'Test', seed: 1, cells, modules: [], lines: [] }, owned: [], finish: id => id === 'floor.concrete' ? concrete : mats.white }
+  return { mats, data: { name: 'Test', seed: 1, cells, modules: [], lines: [] }, owned: [], detail, finish: id => id === 'floor.concrete' ? concrete : mats.white }
 }
 
 test('monitor wall backing spans three cells and every crossed wall course in all rotations', () => {
@@ -72,12 +72,15 @@ test('small hanging monitor fits one tile and suspension reaches a taller slab',
 test('ceiling and wall monitors include merged frame hardware that drops cleanly at Low detail', () => {
   for (const [paletteId, prefix] of [['monitor-ceiling', 'monitor-ceiling-frame'], ['monitor-wall', 'monitor-wall-frame']]) {
     const m = createModule(paletteId, 0, 0, 0, paletteId)
-    const model = buildModule(m, context([{ x: 0, y: 0, z: 4, fill: 'solid' }]))
+    const cells = [{ x: 0, y: 0, z: 4, fill: 'solid' }]
+    const model = buildModule(m, context(cells, 'high'))
+    const lowModel = buildModule(m, context(cells, 'low'))
     for (const suffix of ['darkSteel', 'steel', 'black']) {
       const mesh = model.getObjectByName(`${prefix}-${suffix}`)
       assert.ok(mesh && mesh.isMesh, `${paletteId} includes ${prefix}-${suffix}`)
       assert.ok(mesh.geometry.index.count > 0, `${paletteId} ${prefix}-${suffix} has frame detail geometry`)
-      assert.equal(mesh.userData.lowDetailGeometry?.index?.count, 0, `${paletteId} ${prefix}-${suffix} omits Low tris`)
+      assert.equal(mesh.userData.lowDetailGeometry, undefined, `${paletteId} ${prefix}-${suffix} uses direct tier construction`)
+      assert.equal(lowModel.getObjectByName(`${prefix}-${suffix}`), undefined, `${paletteId} ${prefix}-${suffix} omits Low tris`)
     }
   }
 })

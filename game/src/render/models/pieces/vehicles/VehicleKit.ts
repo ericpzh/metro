@@ -1,13 +1,20 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ROAD_VEHICLE_OPACITY, ROAD_VEHICLE_LOW_OPACITY } from '../../../../sim/constants.ts'
+import type { ModelDetail } from '../../../detailPolicy.ts'
 
 export const INK = { paint: 0xa5a5a5, pale: 0xe2e2e2, accent: 0x777777, glass: 0x303030, rubber: 0x202020, metal: 0xbcbcbc, lamp: 0xf4f4f4, tail: 0x555555 }
 export type Point = [number, number, number]
 
 export class VehicleKit {
+  readonly detail: ModelDetail
   readonly low: boolean
-  constructor(low = false) { this.low = low }
+  readonly balanced: boolean
+  constructor(detail: ModelDetail | boolean = 'high') {
+    this.detail = typeof detail === 'boolean' ? (detail ? 'low' : 'high') : detail
+    this.low = this.detail === 'low'
+    this.balanced = this.detail === 'balanced'
+  }
   private bins = new Map<number, THREE.BufferGeometry[]>()
   add(c: number, geo: THREE.BufferGeometry, p: Point = [0, 0, 0]): void {
     if (!geo.index) geo.setIndex(Array.from({ length: geo.getAttribute('position').count }, (_, i) => i))
@@ -25,11 +32,13 @@ export class VehicleKit {
     this.add(c, geometry, p)
   }
   ellipsoid(c: number, p: Point, size: Point): void {
-    const geo = this.low ? new THREE.OctahedronGeometry(1) : new THREE.SphereGeometry(1, 12, 8); geo.scale(...size); this.add(c, geo, p)
+    const geo = this.low ? new THREE.OctahedronGeometry(1) : this.balanced ? new THREE.SphereGeometry(1, 8, 5) : new THREE.SphereGeometry(1, 12, 8)
+    geo.scale(...size); this.add(c, geo, p)
   }
   rod(c: number, a: Point, b: Point, r: number, segments = 8, caps = false): void {
     const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), delta = to.clone().sub(from)
-    const geo = new THREE.CylinderGeometry(r, r, delta.length(), this.low ? 3 : segments, 1, this.low && !caps)
+    const segs = this.low ? 3 : this.balanced ? Math.max(4, Math.ceil(segments * .5)) : segments
+    const geo = new THREE.CylinderGeometry(r, r, delta.length(), segs, 1, this.low && !caps)
     geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()))
     this.add(c, geo, from.add(to).multiplyScalar(.5).toArray() as Point)
   }
@@ -69,7 +78,7 @@ export class VehicleKit {
   }
   /** A thin curved fender wrapping over the tread on both sides of a cycle. */
   fender(c: number, y: number, axleHeight: number, radius: number, halfWidth: number, start: number, end: number): void {
-    const steps = this.low ? 3 : 12
+    const steps = this.low ? 3 : this.balanced ? 6 : 12
     const edge = (x: number, step: number, r: number): Point => {
       const a = start + (end - start) * step / steps
       return [x, y + Math.cos(a) * r, axleHeight + Math.sin(a) * r]
@@ -93,15 +102,16 @@ export class VehicleKit {
           this.panel(INK.rubber, side>0?points.reverse():points)
         }
       } else {
-        const tire = new THREE.TorusGeometry(radius - .025, .025, 6, 24); tire.rotateY(Math.PI / 2)
+        const tire = new THREE.TorusGeometry(radius - .025, .025, this.balanced ? 4 : 6, this.balanced ? 14 : 24); tire.rotateY(Math.PI / 2)
         this.add(INK.rubber, tire, [x, y, radius])
       }
-      if (!this.low) {
+      if (!this.low && !this.balanced) {
         const rim = new THREE.TorusGeometry(radius - .055, .012, 4, 24); rim.rotateY(Math.PI / 2)
         this.add(INK.metal, rim, [x, y, radius])
       }
-      for (let i = 0; i < (this.low ? 4 : 12); i++) {
-        const a = i * Math.PI / (this.low ? 2 : 6)
+      const spokeCount = this.low ? 4 : this.balanced ? 6 : 12
+      for (let i = 0; i < spokeCount; i++) {
+        const a = i * Math.PI / (spokeCount / 2)
         if (this.low) {
           const dy=Math.cos(a)*(radius-.06),dz=Math.sin(a)*(radius-.06),w=.007
           for(const side of [-1,1]) {
@@ -123,6 +133,10 @@ export class VehicleKit {
       const tire = new THREE.CylinderGeometry(radius, radius, depth, 8)
       tire.rotateZ(Math.PI / 2)
       this.add(INK.rubber, tire, [x, y, radius])
+    } else if (this.balanced) {
+      const tire = new THREE.CylinderGeometry(radius, radius, depth, 12)
+      tire.rotateZ(Math.PI / 2)
+      this.add(INK.rubber, tire, [x, y, radius])
     } else {
       const width = depth / 2
       const profile = [
@@ -133,7 +147,7 @@ export class VehicleKit {
       tire.rotateZ(-Math.PI / 2)
       this.add(INK.rubber, tire, [x, y, radius])
     }
-    if (this.low && !bicycle) {
+    if ((this.low || this.balanced) && !bicycle) {
       // Flat hubs retain the exposed wheel face without an axle tube.
       for (const side of [-1, 1]) {
         if(x!==0&&Math.sign(x)!==side)continue // axle-side hub is inside the body

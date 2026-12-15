@@ -1,13 +1,14 @@
 import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import type { Module } from '../../../sim/types.ts'
-import { PieceBuilder, slab } from '../PieceBuilder.ts'
+import { PieceBuilder } from '../PieceBuilder.ts'
 import { tactileArms, tactileColourOf } from '../../../sim/floorDecor.ts'
-import { omitModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 
 /** One instanced dot field, shared by the square junction and the full-width strip. */
 function dotField(parent: THREE.Object3D, material: THREE.Material, positions: Array<[number, number]>): void {
-  const dots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.025, 0.006, 8), material, positions.length)
+  if (isLowDetail()) return
+  const dots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.025, 0.006, tierSegments(8, 4, 3)), material, positions.length)
   const pose = new THREE.Object3D()
   pose.rotation.x = Math.PI / 2
   for (const [i, [x, y]] of positions.entries()) {
@@ -17,7 +18,6 @@ function dotField(parent: THREE.Object3D, material: THREE.Material, positions: A
   }
   dots.instanceMatrix.needsUpdate = true
   parent.add(dots)
-  omitModelDetail(dots)
 }
 
 /** Thin 盲道 tiles in dark grey-green, safety yellow, or concrete-like grey, with lengthwise ribs or a warning dot field (§9.5). */
@@ -31,28 +31,38 @@ export class TactileModel extends PieceBuilder {
       : colour === 'grey'
         ? (this.ctx.mats.tactileGrey ?? this.ctx.mats.tactile ?? this.ctx.mats.psu)
         : (this.ctx.mats.tactile ?? this.ctx.mats.psu)
+    const topSlab = (x: number, y: number, z: number, sx: number, sy: number, sz: number, detail = this.detail, sign: 1 | undefined = 1): void => {
+      const m = new THREE.Mesh(tierPanelGeometry(sx, sy, sz, 'z', detail, sign), tactile)
+      m.position.set(x, y, z)
+      g.add(m)
+    }
     if (mod.cfg.variant === 'guide') {
-      surfaceModelDetail(slab(g, tactile, 0, 0, 0.003, 1, 0.45, 0.006), 'z', 1)
-      for (const y of [-0.15, -0.05, 0.05, 0.15]) surfaceModelDetail(slab(g, tactile, 0, y, 0.009, 0.9, 0.028, 0.006), 'z', 1)
+      topSlab(0, 0, 0.003, 1, 0.45, 0.006)
+      // In Balanced keep double-sided rib strips (4 tris each); in Low keep single top face (2 tris each).
+      const ribDetail = isHighDetail(this.detail) ? 'high' : 'low'
+      const ribSign = this.isBalanced ? undefined : 1
+      for (const y of [-0.15, -0.05, 0.05, 0.15]) topSlab(0, y, 0.009, 0.9, 0.028, 0.006, ribDetail, ribSign)
     } else {
       const arms = tactileArms(mod, modelNeighbours(this.ctx, 'tactile'))
       const strip = mod.cfg.variant === 'warning-strip'
       // A full one-metre tile top meets its run neighbours at both cell ends;
       // only a crosswise connection grows an arm to the adjoining band.
-      slab(g, tactile, 0, 0, 0.003, strip ? 1 : 0.45, 0.45, 0.006)
-      for (const [dx, dy] of arms) slab(g, tactile, dx * 0.3625, dy * 0.3625, 0.003, dx ? 0.275 : 0.45, dy ? 0.275 : 0.45, 0.006)
-      const positions: Array<[number, number]> = []
-      if (strip) {
-        for (let x = -0.44; x < 0.45; x += 0.08) for (const y of [-0.16, -0.08, 0, 0.08, 0.16]) positions.push([x, y])
-        for (const [dx, dy] of arms) for (const across of [-0.16, -0.08, 0, 0.08, 0.16]) for (const along of [0.24, 0.32, 0.4]) {
-          positions.push(dx ? [dx * along, across] : [across, dy * along])
+      topSlab(0, 0, 0.003, strip ? 1 : 0.45, 0.45, 0.006)
+      for (const [dx, dy] of arms) topSlab(dx * 0.3625, dy * 0.3625, 0.003, dx ? 0.275 : 0.45, dy ? 0.275 : 0.45, 0.006)
+      if (!this.isLow) {
+        const positions: Array<[number, number]> = []
+        if (strip) {
+          for (let x = -0.44; x < 0.45; x += 0.08) for (const y of [-0.16, -0.08, 0, 0.08, 0.16]) positions.push([x, y])
+          for (const [dx, dy] of arms) for (const across of [-0.16, -0.08, 0, 0.08, 0.16]) for (const along of [0.24, 0.32, 0.4]) {
+            positions.push(dx ? [dx * along, across] : [across, dy * along])
+          }
+        } else {
+          for (let x = -0.44; x < 0.45; x += 0.08) for (let y = -0.44; y < 0.45; y += 0.08) {
+            if ((Math.abs(x) < 0.2 && Math.abs(y) < 0.2) || arms.some(([dx, dy]) => dx ? x * dx > 0.2 && Math.abs(y) < 0.2 : y * dy > 0.2 && Math.abs(x) < 0.2)) positions.push([x, y])
+          }
         }
-      } else {
-        for (let x = -0.44; x < 0.45; x += 0.08) for (let y = -0.44; y < 0.45; y += 0.08) {
-          if ((Math.abs(x) < 0.2 && Math.abs(y) < 0.2) || arms.some(([dx, dy]) => dx ? x * dx > 0.2 && Math.abs(y) < 0.2 : y * dy > 0.2 && Math.abs(x) < 0.2)) positions.push([x, y])
-        }
+        dotField(g, tactile, positions)
       }
-      dotField(g, tactile, positions)
     }
     return this.placeLocal(g, mod)
   }

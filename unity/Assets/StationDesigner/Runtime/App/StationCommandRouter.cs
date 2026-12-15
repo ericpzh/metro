@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Metro.Build;
 using Metro.Persistence;
+using Metro.View;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -210,6 +211,45 @@ namespace Metro.App {
             }
             return false;
         }
+
+        internal readonly struct YieldedModelDetailPlan {
+            public readonly StationCommand Command;
+            public readonly ModelDetailTier TargetTier;
+            public readonly JObject Payload;
+
+            public YieldedModelDetailPlan(StationCommand command, ModelDetailTier targetTier, JObject payload) {
+                Command = command;
+                TargetTier = targetTier;
+                Payload = payload;
+            }
+        }
+
+        internal bool TryPrepareYieldedModelDetailSwitch(string json, out YieldedModelDetailPlan plan) {
+            plan = default;
+            if (string.IsNullOrEmpty(json) || !host.IsLoaded) return false;
+            if (json.IndexOf("graphics.set", StringComparison.Ordinal) < 0) return false;
+            StationCommand command;
+            try {
+                command = Decode(json);
+            } catch (StationRejectedException) {
+                return false;
+            }
+            if (!string.Equals(command.Type, "graphics.set", StringComparison.Ordinal)) return false;
+            var settings = StationGraphicsSettings.ActiveInstance;
+            if (settings == null) return false;
+            var payload = command.Payload != null ? (JObject)command.Payload.DeepClone() : new JObject();
+            if (!settings.TryValidateProfileChange(payload, out var targetTier, out bool profileChanged) || !profileChanged)
+                return false;
+            if (command.SessionId.Length > 0) host.NoteClientSession(command.SessionId);
+            plan = new YieldedModelDetailPlan(command, targetTier, payload);
+            return true;
+        }
+
+        public string FormatAck(StationCommand command, JObject payload) =>
+            Ack(command.Id, command.SessionId, payload);
+
+        public string FormatReject(StationCommand command, string code, string reason) =>
+            Reject(command.Id, command.SessionId, code, reason, host.CurrentRevision);
 
         public string FormatCommitOrReject(StationCommand command, StationLoadResult result) =>
             CommitOrReject(command, result);

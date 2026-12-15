@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 // The printed-surface family: the two marked courts and their fabric divider,
 // the three printed floor vinyls, the two wayfinding signs and the two line
 // network maps. Each asset is the game's own builder output for one placed
@@ -203,12 +206,17 @@ for (const spec of MODELS) {
   // Source-space bounds, before the glTF Z-up -> Y-up wrapper and before the
   // basis anchors are added (they must not widen the recorded envelope).
   const bounds = new THREE.Box3().setFromObject(root)
+  assert.equal(bounds.isEmpty(), false, `${spec.paletteId}: empty bounds`)
   const size = bounds.getSize(new THREE.Vector3())
-  const close = (actual, expected, tolerance, field) =>
-    assert.ok(Math.abs(actual - expected) <= tolerance, `${spec.paletteId}: ${field} ${actual.toFixed(4)} != ${expected} (+-${tolerance})`)
-  close(size.x, spec.width, 0.06, 'width')
-  close(size.y, spec.depth, 0.06, 'depth')
-  close(size.z, spec.height, 0.03, 'height')
+  if (IS_HIGH) {
+    const close = (actual, expected, tolerance, field) =>
+      assert.ok(Math.abs(actual - expected) <= tolerance, `${spec.paletteId}: ${field} ${actual.toFixed(4)} != ${expected} (+-${tolerance})`)
+    close(size.x, spec.width, 0.06, 'width')
+    close(size.y, spec.depth, 0.06, 'depth')
+    close(size.z, spec.height, 0.03, 'height')
+  } else {
+    assert.ok(size.x > 0 && (size.y > 0 || size.z > 0), `${spec.paletteId}: degenerate bounds ${size.toArray()}`)
+  }
 
   // Basis anchors, shared with bench/bin/cctv/shelf/glass. `Front` is the
   // readable side: the sign and line-map lit faces look local +y, and the floor
@@ -228,8 +236,10 @@ for (const spec of MODELS) {
   }
 
   const materials = [...used.values()].sort()
-  assert.equal(textures.size, spec.textures, `${spec.paletteId}: expected ${spec.textures} textures, got ${textures.size}`)
-  assert.equal(lineMeshes, spec.lines, `${spec.paletteId}: expected ${spec.lines} line primitives, got ${lineMeshes}`)
+  if (IS_HIGH) {
+    assert.equal(textures.size, spec.textures, `${spec.paletteId}: expected ${spec.textures} textures, got ${textures.size}`)
+    assert.equal(lineMeshes, spec.lines, `${spec.paletteId}: expected ${spec.lines} line primitives, got ${lineMeshes}`)
+  }
   if (spec.kind === 'floor-mark') {
     assert.ok(alphaMaterials.has(`floorMarkInk_${spec.variant}`), `${spec.paletteId}: the vinyl must be transparent`)
   } else {

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { omitModelDetail, surfaceModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
 import { onDisposeModelMaterials, PieceBuilder, slab } from '../PieceBuilder.ts'
 import type { ModelMaterials, ModuleContext } from '../PieceBuilder.ts'
 import { MIRROR_FRAME, mirrorSpan } from '../../../sim/mirrors.ts'
@@ -101,37 +101,42 @@ export class MirrorModel extends PieceBuilder {
     const backMat = this.ctx.mats.darkSteel
     const glassMat = mirrorGlassMaterial(this.ctx)
 
-    // Concealed recessed backing chassis + dual horizontal wall-mount French cleats.
-    const backInset = 0.022
-    const backW = Math.max(0.05, w - backInset * 2)
-    const backH = Math.max(0.05, h - backInset * 2)
-    const backing = slab(g, backMat, 0, wallY + backingDepth * 0.5, h * 0.5, backW, backingDepth, backH)
-    backing.name = 'mirror-backing'
-    omitModelDetail(backing)
+    const high = isHighDetail()
+    const low = isLowDetail()
 
-    const cleatW = Math.max(0.24, w - 0.16)
-    for (const cz of [Math.max(0.10, h * 0.22), Math.min(h - 0.10, h * 0.78)]) {
-      const cleat = slab(g, backMat, 0, wallY + 0.006, cz, cleatW, 0.012, 0.042)
-      omitModelDetail(cleat)
+    // Concealed recessed backing chassis + dual horizontal wall-mount French cleats.
+    if (high) {
+      const backInset = 0.022
+      const backW = Math.max(0.05, w - backInset * 2)
+      const backH = Math.max(0.05, h - backInset * 2)
+      const backing = slab(g, backMat, 0, wallY + backingDepth * 0.5, h * 0.5, backW, backingDepth, backH)
+      backing.name = 'mirror-backing'
+
+      const cleatW = Math.max(0.24, w - 0.16)
+      for (const cz of [Math.max(0.10, h * 0.22), Math.min(h - 0.10, h * 0.78)]) {
+        slab(g, backMat, 0, wallY + 0.006, cz, cleatW, 0.012, 0.042)
+      }
     }
 
     // Slim brushed metallic outer perimeter bezel spanning exact w × h (zero overlap at corners).
-    const rimDepth = depth - 0.014 // 18 mm deep slim surround proud of the backing reveal
-    const rimCy = wallY + depth - rimDepth * 0.5
     const innerH = Math.max(0.02, h - border * 2)
-    const bottomRail = slab(g, frameMat, 0, rimCy, border * 0.5, w, rimDepth, border)
-    const topRail = slab(g, frameMat, 0, rimCy, h - border * 0.5, w, rimDepth, border)
-    const leftStile = slab(g, frameMat, -w * 0.5 + border * 0.5, rimCy, h * 0.5, border, rimDepth, innerH)
-    const rightStile = slab(g, frameMat, w * 0.5 - border * 0.5, rimCy, h * 0.5, border, rimDepth, innerH)
-    for (const part of [bottomRail, topRail, leftStile, rightStile]) omitModelDetail(part)
+    if (!low) {
+      const rimDepth = depth - 0.014 // 18 mm deep slim surround proud of the backing reveal
+      const rimCy = wallY + depth - rimDepth * 0.5
+      slab(g, frameMat, 0, rimCy, border * 0.5, w, rimDepth, border)
+      slab(g, frameMat, 0, rimCy, h - border * 0.5, w, rimDepth, border)
+      slab(g, frameMat, -w * 0.5 + border * 0.5, rimCy, h * 0.5, border, rimDepth, innerH)
+      slab(g, frameMat, w * 0.5 - border * 0.5, rimCy, h * 0.5, border, rimDepth, innerH)
+    }
 
     // Uninterrupted silvered mirror glass sheet seated 1 mm inside the brushed bezel lip.
     const paneW = Math.max(0.02, w - border * 2)
     const paneH = innerH
     const paneCy = wallY + depth - 0.001 - glassDepth * 0.5
-    const pane = slab(g, glassMat, 0, paneCy, h * 0.5, paneW, glassDepth, paneH)
+    const pane = new THREE.Mesh(tierPanelGeometry(paneW, glassDepth, paneH, 'y'), glassMat)
+    pane.position.set(0, paneCy, h * 0.5)
     pane.name = 'mirror-glass'
-    surfaceModelDetail(pane, 'y')
+    g.add(pane)
 
     return g
   }

@@ -108,7 +108,7 @@ const STATION = toState({
  * state the two faces as the two boards they are, including an empty back. `type` picks
  * the mount, which is the piece's own (`sign-ceiling` / `sign-wall`).
  */
-function buildSignMeshes(boards = { front: [], back: [] }, type = 'sign', rot = 0, data = STATION, z = 0) {
+function buildSignMeshes(boards = { front: [], back: [] }, type = 'sign', rot = 0, data = STATION, z = 0, detail) {
   const mod = createModule(type, 2, 3, z, `sign-${type}`, rot, undefined, 'up', 'right', [LINE], boards)
   assert.equal(mod.type, 'sign')
   const plates = []
@@ -120,6 +120,7 @@ function buildSignMeshes(boards = { front: [], back: [] }, type = 'sign', rot = 
     trackCells: new Set(),
     finish: () => mats.black,
     tvPlate: () => mats.screen.map,
+    detail,
     // The scene's own face builder, reproduced: a material over the plate's texture,
     // which is what the model mounts.
     signFace: (id, layout, face, panel, bg) => {
@@ -418,10 +419,12 @@ test('3D sign models forward per-face background colours and apply Chongqing dar
       assert.ok(mesh, `${city}: hanging sign emits ${rodName}`)
       assert.equal(mesh.material, expectedRodMat, `${city}: ${rodName} uses ${steelCities.has(city) ? 'steel' : 'darkSteel'}`)
     }
+    const builtLow = buildSignMeshes({ front: FRONT, back: BACK }, 'sign-ceiling', 0, station, 0, 'low')
     for (const hwName of ['sign-frame-darkSteel', 'sign-frame-steel', 'sign-frame-black', 'sign-rod-bolts-steel']) {
       const mesh = built.meshes.find((m) => m.name === hwName)
       assert.ok(mesh, `${city}: hanging sign emits ${hwName}`)
-      assert.equal(mesh.userData.lowDetailGeometry?.index?.count, 0, `${city}: ${hwName} is omitted at Low LOD`)
+      assert.equal(mesh.userData.lowDetailGeometry, undefined, `${city}: ${hwName} uses direct tier construction`)
+      assert.equal(builtLow.meshes.find((m) => m.name === hwName), undefined, `${city}: ${hwName} is omitted at Low LOD`)
     }
     // Frame hardware stays strictly behind the ±0.052 printed faces (|y| <= 0.046) and within W + 0.01.
     const box = new THREE.Box3()

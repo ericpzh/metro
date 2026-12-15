@@ -24,7 +24,6 @@ import { isWallBlock, packKey } from '../../../sim/types.ts'
 import type { Cell, CellShape, StationData } from '../../../sim/types.ts'
 import { SceneSystem } from './SceneSystem.ts'
 import type { SceneContext } from './SceneSystem.ts'
-import { coarseGeometry } from '../../geometryDetail.ts'
 import { ceilingCells } from '../../ceilingCells.ts'
 import { localCellEdit } from '../../localCellEdit.ts'
 import { changedCellRecords } from '../../cellChanges.ts'
@@ -66,7 +65,6 @@ export class ChunkSystem extends SceneSystem {
   private preparedHiddenModulesSource: readonly StationData['modules'][number][] | null = null
   private preparedHiddenModules: readonly StationData['modules'][number][] = []
   private localRemovedColumns: Array<[number, number]> | null = null
-  private readonly details = new Map<THREE.Mesh, { near: THREE.BufferGeometry; raycast: THREE.Mesh['raycast'] }>()
 
   private shopsFor(modules: readonly StationData['modules'][number][]): readonly StationData['modules'][number][] {
     if (this.preparedShopsModules !== modules) {
@@ -84,21 +82,6 @@ export class ChunkSystem extends SceneSystem {
     return this.preparedHiddenModules
   }
 
-  /** Shared chunk/outline geometry remains owned by the full mesh cache. */
-  setGeometryDetail(mesh: THREE.Mesh, reduced: boolean): void {
-    let entry = this.details.get(mesh)
-    if (!entry) {
-      entry = { near: mesh.geometry, raycast: mesh.raycast }
-      const source = entry
-      mesh.raycast = function (ray, hits) {
-        const drawing = this.geometry
-        this.geometry = source.near
-        try { source.raycast.call(this, ray, hits) } finally { this.geometry = drawing }
-      }
-      this.details.set(mesh, entry)
-    }
-    mesh.geometry = reduced ? coarseGeometry(entry.near) ?? entry.near : entry.near
-  }
   levelGroups = new Map<number, THREE.Group>()
   chunkMeshes: THREE.Mesh[] = []
   outlineMeshes: THREE.Mesh[] = []
@@ -1408,8 +1391,6 @@ export class ChunkSystem extends SceneSystem {
    * from the cache's own pruning (see the stale sweep in `meshStation`).
    */
   releaseChunks(preserveSliceMaterials = false): void {
-    for (const [mesh, detail] of this.details) { mesh.geometry = detail.near; mesh.raycast = detail.raycast }
-    this.details.clear()
     // Geometries are shared between a chunk mesh and its outline mesh, and the
     // surface materials are shared across chunks: only the geometry and the
     // per-chunk outline material are ours to dispose.

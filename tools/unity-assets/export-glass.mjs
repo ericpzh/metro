@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 // The 玻璃板 (glass panel) family: ten 玻璃板 / 玻璃幕墙 sizes plus the default
 // 玻璃幕墙 placement. Every model is the game's own GlassModel output for one
 // placed module, exported at a stable local origin.
@@ -134,6 +137,7 @@ for (const spec of MODELS) {
 
   // Source-space bounds, before the glTF Z-up -> Y-up wrapper.
   const bounds = new THREE.Box3().setFromObject(root)
+  assert.equal(bounds.isEmpty(), false, `${spec.paletteId}: empty bounds`)
   // Basis anchors, shared with bench/bin/cctv: `Approach` is the piece's own
   // front, and the pane faces local +y away from the wall at -y.
   const anchors = {
@@ -157,9 +161,7 @@ for (const spec of MODELS) {
   let triangles = 0
   let meshes = 0
   root.traverse(object => {
-    // Renderer-only LOD metadata (`lowDetailGeometry`) carries random UUIDs.
-    // This recipe exports the full-detail source meshes and keeps its metadata
-    // in the manifest.
+    // Renderer-only metadata carries random UUIDs; strip it before export.
     object.userData = {}
     if (!object.isMesh) return
     meshes++
@@ -180,10 +182,14 @@ for (const spec of MODELS) {
     }
   })
   assert.equal(Number.isInteger(triangles), true, `${spec.paletteId}: triangle count is not an integer`)
-  // 5 boxes (sill, head, two posts, one pane) x 12 triangles. A different count
-  // means the builder took a composition path this recipe does not model.
-  assert.equal(meshes, 5, `${spec.paletteId}: expected 5 meshes, got ${meshes}`)
-  assert.equal(triangles, 60, `${spec.paletteId}: expected 60 triangles, got ${triangles}`)
+  if (IS_HIGH) {
+    // 5 boxes (sill, head, two posts, one pane) x 12 triangles. A different count
+    // means the builder took a composition path this recipe does not model.
+    assert.equal(meshes, 5, `${spec.paletteId}: expected 5 meshes, got ${meshes}`)
+    assert.equal(triangles, 60, `${spec.paletteId}: expected 60 triangles, got ${triangles}`)
+  } else {
+    assert.ok(meshes > 0 && triangles > 0, `${spec.paletteId}: exported no geometry`)
+  }
 
   const gltfRoot = new THREE.Group()
   gltfRoot.name = spec.prefab

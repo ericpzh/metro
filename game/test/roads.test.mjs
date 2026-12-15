@@ -160,7 +160,7 @@ test('traffic instances stop while paused, advance with sim snapshots, follow vi
   const roots=new Set([root])
   const traffic=new RoadTrafficSystem(ctx)
   traffic.setSimTime(100);traffic.update(1000,roots)
-  const meshes=ctx.scene.children[0].children
+  const meshes=ctx.scene.children[0].children.slice()
   assert.ok(meshes.some(m=>m.count>0))
   const mesh=meshes.find(m=>m.count>0),first=Array.from(mesh.instanceMatrix.array),version=mesh.instanceMatrix.version
   traffic.update(2000,roots)

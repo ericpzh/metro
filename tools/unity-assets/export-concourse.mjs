@@ -16,6 +16,9 @@ import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 import './register-retail-font.mjs'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 // The guidepost prints seven canvas plates, the fire cabinets print their labels
 // and the palette's brushed stainless is a canvas map: this recipe needs a real 2D
 // rasterizer. Same adapter as export-opening/export-shelf: @napi-rs exposes a
@@ -314,13 +317,18 @@ for (const spec of [...MODELS, ...RUNS]) {
 
   // Source-space bounds, before the glTF Z-up -> Y-up wrapper.
   const bounds = new THREE.Box3().setFromObject(root)
+  assert.equal(bounds.isEmpty(), false, `${key}: empty bounds`)
   const size = bounds.getSize(new THREE.Vector3())
-  const want = EXPECTED[spec.paletteId]
-  ;['x', 'y', 'z'].forEach((axis, index) => {
-    const expected = want.size[index] + (axis === 'x' ? extension : 0)
-    assert.ok(Math.abs(size[axis] - expected) <= want.tolerance,
-      `${key}: ${axis} size ${size[axis].toFixed(3)} m is outside ${expected} ± ${want.tolerance} m`)
-  })
+  if (IS_HIGH) {
+    const want = EXPECTED[spec.paletteId]
+    ;['x', 'y', 'z'].forEach((axis, index) => {
+      const expected = want.size[index] + (axis === 'x' ? extension : 0)
+      assert.ok(Math.abs(size[axis] - expected) <= want.tolerance,
+        `${key}: ${axis} size ${size[axis].toFixed(3)} m is outside ${expected} ± ${want.tolerance} m`)
+    })
+  } else {
+    assert.ok(size.x > 0 && size.y > 0 && size.z > 0, `${key}: degenerate bounds ${size.toArray()}`)
+  }
 
   // Basis anchors, shared with bench/bin/cctv/glass/shelf. `Front` is the
   // gameplay forward (+y in source), `Approach` records the piece's own front.
@@ -422,7 +430,8 @@ for (const spec of [...MODELS, ...RUNS]) {
 }
 
 const guidepost = assets.find(asset => asset.paletteId === 'guidepost')
-assert.equal(guidepost.textures, 7, 'the guidepost must carry its seven canvas plates')
+if (IS_HIGH) assert.equal(guidepost.textures, 7, 'the guidepost must carry its seven canvas plates')
+else assert.ok(guidepost.textures > 0, 'the guidepost must carry at least one canvas plate')
 
 const summary = {
   schemaVersion: 1,

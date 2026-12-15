@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail } from '../tierGeometry.ts'
 import { trainWindowLow } from './TrainWindowLow.ts'
 
 /** C stock (§1.12): small end panes and single broad inter-door windows.
@@ -41,14 +41,14 @@ export function buildCWindowBay(g: THREE.Group, mats: ModelMaterials, a: number,
   const seal = rounded(windowWidth, windowHeight, 0.09)
   seal.holes.push(rounded(windowWidth - 0.08, windowHeight - 0.08, 0.06))
   const add = (shape: THREE.Shape, material: THREE.Material, depth: number, name: string) => {
-    const geometry = (curveSegments: number) => {
-      const result = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments })
+    const geometry = () => {
+      if (isLowDetail()) return trainWindowLow(shape, depth)
+      const result = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: isHighDetail() ? 6 : 3 })
       result.rotateX(Math.PI / 2)
       result.translate(0, depth / 2, 0)
       return result
     }
-    const mesh = new THREE.Mesh(geometry(6), material)
-    setModelDetail(mesh, trainWindowLow(shape,depth))
+    const mesh = new THREE.Mesh(geometry(), material)
     mesh.position.set(x, y, z)
     mesh.name = name
     g.add(mesh)

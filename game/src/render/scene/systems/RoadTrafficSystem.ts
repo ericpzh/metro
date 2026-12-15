@@ -44,7 +44,8 @@ export class RoadTrafficSystem extends SceneSystem {
   readonly audioPositions = new Float32Array(64 * 3)
   audioCount = 0
   readonly root = new THREE.Group()
-  private meshes = new Map<RoadVehicleVariant, Record<RoadVehicleDetail, THREE.InstancedMesh[]>>()
+  private meshes = new Map<RoadVehicleVariant, THREE.InstancedMesh[]>()
+  private loadedDetail: RoadVehicleDetail | null = null
   private from = 0
   private to = 0
   private have = false
@@ -263,26 +264,27 @@ export class RoadTrafficSystem extends SceneSystem {
       this.traffic.advance(time)
       return
     }
-    if (!this.meshes.size) for (const kind of ROAD_VEHICLE_VARIANTS) {
-      const details = {} as Record<RoadVehicleDetail, THREE.InstancedMesh[]>
-      for (const detail of ['high', 'low'] as const) {
-        details[detail] = roadVehicleDrawParts(kind, detail).map(({ geometry, material }) => {
+    const detail: RoadVehicleDetail = this.ctx.graphicsQuality ?? 'high'
+    if (this.loadedDetail !== detail && this.meshes.size) this.unloadModels()
+    if (!this.meshes.size) {
+      this.loadedDetail = detail
+      for (const kind of ROAD_VEHICLE_VARIANTS) {
+        const list = roadVehicleDrawParts(kind, detail).map(({ geometry, material }) => {
           const mesh = new THREE.InstancedMesh(geometry, material, CAPACITY)
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
           mesh.frustumCulled = false
           mesh.userData.vehicleVariant = kind
           mesh.userData.vehicleDetail = detail
           mesh.renderOrder = material.colorWrite ? 0 : -1
-          mesh.visible = (this.ctx.graphicsQuality ?? 'high') === detail
+          mesh.visible = true
           this.root.add(mesh)
           return mesh
         })
+        this.meshes.set(kind, list)
       }
-      this.meshes.set(kind, details)
     }
-    const detail: RoadVehicleDetail = this.ctx.graphicsQuality === 'low' ? 'low' : 'high'
-    for (const models of this.meshes.values()) for (const quality of ['high', 'low'] as const) for (const mesh of models[quality]) {
-      mesh.visible = quality === detail
+    for (const list of this.meshes.values()) for (const mesh of list) {
+      mesh.visible = true
       this.applyClip(mesh.material as THREE.Material, clip)
     }
     // Once interpolation settles, paused views require no further buffer uploads.
@@ -312,20 +314,37 @@ export class RoadTrafficSystem extends SceneSystem {
       this.pose.rotation.set(0, 0, Math.atan2(-dx, dy)); this.pose.updateMatrix()
       const variant = roadVehicleVariant(c.kind, c.id, data.seed)
       const index = counts.get(variant) ?? 0
-      for (const mesh of this.meshes.get(variant)![detail]) mesh.setMatrixAt(index, this.pose.matrix)
+      for (const mesh of this.meshes.get(variant)!) mesh.setMatrixAt(index, this.pose.matrix)
       counts.set(variant, index + 1)
     }
-    for (const [kind, models] of this.meshes) for (const quality of ['high', 'low'] as const) for (const mesh of models[quality]) {
-      mesh.count = quality === detail ? counts.get(kind) ?? 0 : 0
-      if (quality === detail) mesh.instanceMatrix.needsUpdate = true
+    for (const [kind, list] of this.meshes) {
+      const count = counts.get(kind) ?? 0
+      for (const mesh of list) {
+        mesh.count = count
+        mesh.instanceMatrix.needsUpdate = true
+      }
     }
   }
 
-  dispose(): void {
-    for (const models of this.meshes.values()) for (const quality of ['high', 'low'] as const) for (const mesh of models[quality]) {
-      mesh.dispose(); mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose()
+  /** Unload active-tier vehicle geometries and materials before switching LOD tiers. */
+  unloadModels(): void {
+    for (const list of this.meshes.values()) {
+      for (const mesh of list) {
+        this.root.remove(mesh)
+        mesh.dispose()
+        mesh.geometry.dispose()
+        ;(mesh.material as THREE.Material).dispose()
+      }
     }
-    this.meshes.clear(); this.root.removeFromParent()
+    this.meshes.clear()
+    this.loadedDetail = null
+    this.root.userData.key = undefined
+    this.root.userData.visibility = undefined
+  }
+
+  dispose(): void {
+    this.unloadModels()
+    this.root.removeFromParent()
     for (const m of this.signalMats) m.dispose()
     this.unlit.dispose()
     for (const m of this.countdownMats.values()) {

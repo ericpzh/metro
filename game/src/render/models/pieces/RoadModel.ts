@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
-import { omitModelDetail } from '../../modelDetail.ts'
 import { batchStaticParts } from '../../batchStaticModule.ts'
 import { PieceBuilder, ownedMaterial } from '../PieceBuilder.ts'
 import { roadLayout, roadPoint } from '../../../sim/roads.ts'
@@ -288,13 +287,11 @@ export class RoadModel extends PieceBuilder {
       builder: RoadMeshBuilder,
       material: THREE.Material,
       name: string,
-      omitOnLow = false,
     ): THREE.Mesh | null => {
       const geo = builder.build()
       if (!geo) return null
       const mesh = new THREE.Mesh(geo, material)
       mesh.name = name
-      if (omitOnLow) omitModelDetail(mesh)
       g.add(mesh)
       return mesh
     }
@@ -317,23 +314,25 @@ export class RoadModel extends PieceBuilder {
 
     // 2. Granite curbstones (花岗岩立缘石), barrier-free crosswalk ramps, and
     //    yellow-black no-parking approach curbs.
-    const curbGranite = new RoadMeshBuilder()
-    const curbYellow = new RoadMeshBuilder()
-    const curbBlack = new RoadMeshBuilder()
-    for (const c of plan.curbs) {
-      const len = c.hi - c.lo
-      if (len < 0.02) continue
-      const { cx, cy, sx, sy } = worldBox(c.across, (c.lo + c.hi) / 2, c.width, len)
-      const z0 = r.z + 1.0
-      const z1 = c.kind === 'ramp' ? deckZ + 0.007 : r.z + 1.0 + ROAD_CURB_HEIGHT
-      const target = c.kind === 'no-parking-yellow' ? curbYellow
-        : c.kind === 'no-parking-black' ? curbBlack
-        : curbGranite
-      target.box(cx, cy, z0, z1, sx, sy, !acrossX, ROAD_CURB_TILE_METRES, 0.25)
+    if (!this.isLow) {
+      const curbGranite = new RoadMeshBuilder()
+      const curbYellow = new RoadMeshBuilder()
+      const curbBlack = new RoadMeshBuilder()
+      for (const c of plan.curbs) {
+        const len = c.hi - c.lo
+        if (len < 0.02) continue
+        const { cx, cy, sx, sy } = worldBox(c.across, (c.lo + c.hi) / 2, c.width, len)
+        const z0 = r.z + 1.0
+        const z1 = c.kind === 'ramp' ? deckZ + 0.007 : r.z + 1.0 + ROAD_CURB_HEIGHT
+        const target = c.kind === 'no-parking-yellow' ? curbYellow
+          : c.kind === 'no-parking-black' ? curbBlack
+          : curbGranite
+        target.box(cx, cy, z0, z1, sx, sy, !acrossX, ROAD_CURB_TILE_METRES, 0.25)
+      }
+      addMesh(curbGranite, kit.curbGranite, 'road-curb')
+      addMesh(curbYellow, kit.curbYellow, 'road-curb-yellow')
+      addMesh(curbBlack, kit.curbBlack, 'road-curb-black')
     }
-    addMesh(curbGranite, kit.curbGranite, 'road-curb', true)
-    addMesh(curbYellow, kit.curbYellow, 'road-curb-yellow', true)
-    addMesh(curbBlack, kit.curbBlack, 'road-curb-black', true)
 
     // 3. Longitudinal GB 5768.3 thermoplastic paint markings (white + yellow).
     const whitePaint = new RoadMeshBuilder()
@@ -360,26 +359,30 @@ export class RoadModel extends PieceBuilder {
     addMesh(yellowPaint, kit.paintYellow, 'road-markings-yellow')
 
     // 4. Surface wear & tear, concrete/asphalt patches, tar cracks, utility covers & storm drains.
-    if (!this.ctx.preview) {
+    if (!this.ctx.preview && !this.isLow) {
       const wearOuter = new RoadMeshBuilder()
       const wearCore = new RoadMeshBuilder()
       for (const w of plan.wheelTracks) {
         const len = w.hi - w.lo
         const { cx, cy, sx, sy } = worldBox(w.across, (w.lo + w.hi) / 2, w.width, len)
         wearOuter.worldTopQuad(cx, cy, deckZ + 0.0014, sx, sy, ROAD_ASPHALT_TILE_METRES)
-        const core = worldBox(w.across, (w.lo + w.hi) / 2, w.width * 0.54, len)
-        wearCore.worldTopQuad(core.cx, core.cy, deckZ + 0.0020, core.sx, core.sy, ROAD_ASPHALT_TILE_METRES)
+        if (this.isHigh) {
+          const core = worldBox(w.across, (w.lo + w.hi) / 2, w.width * 0.54, len)
+          wearCore.worldTopQuad(core.cx, core.cy, deckZ + 0.0020, core.sx, core.sy, ROAD_ASPHALT_TILE_METRES)
+        }
       }
-      addMesh(wearOuter, kit.wheelWear, 'road-wheel-wear', true)
-      addMesh(wearCore, kit.wheelWearCore, 'road-wheel-wear-core', true)
+      addMesh(wearOuter, kit.wheelWear, 'road-wheel-wear')
+      if (this.isHigh) {
+        addMesh(wearCore, kit.wheelWearCore, 'road-wheel-wear-core')
 
-      const brakeWear = new RoadMeshBuilder()
-      for (const b of plan.brakingPads) {
-        const len = b.hi - b.lo
-        const { cx, cy, sx, sy } = worldBox(b.across, (b.lo + b.hi) / 2, b.width, len)
-        brakeWear.worldTopQuad(cx, cy, deckZ + 0.0024, sx, sy, ROAD_ASPHALT_TILE_METRES)
+        const brakeWear = new RoadMeshBuilder()
+        for (const b of plan.brakingPads) {
+          const len = b.hi - b.lo
+          const { cx, cy, sx, sy } = worldBox(b.across, (b.lo + b.hi) / 2, b.width, len)
+          brakeWear.worldTopQuad(cx, cy, deckZ + 0.0024, sx, sy, ROAD_ASPHALT_TILE_METRES)
+        }
+        addMesh(brakeWear, kit.brakeWear, 'road-brake-wear')
       }
-      addMesh(brakeWear, kit.brakeWear, 'road-brake-wear', true)
 
       const concretePatches = new RoadMeshBuilder()
       const asphaltPatches = new RoadMeshBuilder()
@@ -388,11 +391,11 @@ export class RoadModel extends PieceBuilder {
         const { cx, cy, sx, sy } = worldBox(p.across, p.along, p.acrossSize, p.alongSize)
         const border = p.kind === 'concrete' ? 0.036 : 0.045
         // Dark tar-sealed cut perimeter framing every CJJ 36 square repair patch (hollow cutout).
-        tarSeams.worldTopFrame(cx, cy, deckZ + 0.0034, sx, sy, border, 1)
+        if (this.isHigh) tarSeams.worldTopFrame(cx, cy, deckZ + 0.0034, sx, sy, border, 1)
         if (p.kind === 'concrete') {
           concretePatches.worldTopQuad(cx, cy, deckZ + 0.0035, sx, sy, ROAD_CONCRETE_TILE_METRES)
           // Subtle expansion-joint groove across wider utility trench restoration slabs.
-          if (p.acrossSize >= 2.2) {
+          if (this.isHigh && p.acrossSize >= 2.2) {
             const [jx0, jy0] = roadPoint(r, p.across, p.along - p.alongSize / 2)
             const [jx1, jy1] = roadPoint(r, p.across, p.along + p.alongSize / 2)
             tarSeams.ribbon(jx0, jy0, jx1, jy1, deckZ + 0.0041, 0.024, 1)
@@ -401,8 +404,10 @@ export class RoadModel extends PieceBuilder {
           asphaltPatches.worldTopQuad(cx, cy, deckZ + 0.0034, sx, sy, ROAD_ASPHALT_TILE_METRES)
         }
       }
-      for (const crack of plan.cracks) {
-        tarSeams.ribbon(crack.x0, crack.y0, crack.x1, crack.y1, deckZ + 0.0040, crack.width, 1)
+      if (this.isHigh) {
+        for (const crack of plan.cracks) {
+          tarSeams.ribbon(crack.x0, crack.y0, crack.x1, crack.y1, deckZ + 0.0040, crack.width, 1)
+        }
       }
 
       // Concrete reinforcement collars & cast-iron utility covers (市政井盖).
@@ -412,14 +417,22 @@ export class RoadModel extends PieceBuilder {
         if (mh.hasConcreteCollar) {
           const collar = worldBox(mh.across, mh.along, mh.collarAcross, mh.collarAlong)
           // Dark perimeter tar seam around concrete manhole collar (hollow cutout).
-          tarSeams.worldTopFrame(collar.cx, collar.cy, deckZ + 0.0044, collar.sx, collar.sy, 0.0275, 1)
+          if (this.isHigh) tarSeams.worldTopFrame(collar.cx, collar.cy, deckZ + 0.0044, collar.sx, collar.sy, 0.0275, 1)
           concretePatches.worldTopQuad(collar.cx, collar.cy, deckZ + 0.0044, collar.sx, collar.sy, ROAD_CONCRETE_TILE_METRES)
-        } else {
+        } else if (this.isHigh) {
           // Asphalt-flush heavy ductile cast-iron ring with hollow dark bitumen seal seam.
           tarSeams.ring(mh.x, mh.y, deckZ + 0.0042, mh.coverAcross / 2, mh.coverAcross / 2 + 0.065, 18)
         }
         if (mh.kind === 'round') {
-          manholeRound.disc(mh.x, mh.y, deckZ + 0.0085, deckZ + 0.0042, mh.coverAcross / 2, mh.rot, 18)
+          manholeRound.disc(
+            mh.x,
+            mh.y,
+            deckZ + 0.0085,
+            this.isHigh ? deckZ + 0.0042 : deckZ + 0.0085,
+            mh.coverAcross / 2,
+            mh.rot,
+            this.isHigh ? 18 : 8,
+          )
         } else {
           const lid = worldBox(mh.across, mh.along, mh.coverAcross, mh.coverAlong)
           if (acrossX) manholeRect.topQuad(lid.cx, lid.cy, deckZ + 0.0080, lid.sx, lid.sy, 0, 0, 1, 1)
@@ -431,17 +444,17 @@ export class RoadModel extends PieceBuilder {
       const grates = new RoadMeshBuilder()
       for (const gr of plan.drainGrates) {
         const box = worldBox(gr.across, gr.along, gr.acrossSize, gr.alongSize)
-        tarSeams.worldTopFrame(box.cx, box.cy, deckZ + 0.0040, box.sx, box.sy, 0.025, 1)
+        if (this.isHigh) tarSeams.worldTopFrame(box.cx, box.cy, deckZ + 0.0040, box.sx, box.sy, 0.025, 1)
         if (acrossX) grates.topQuad(box.cx, box.cy, deckZ + 0.0062, box.sx, box.sy, 0, 0, 1, 1)
         else grates.topQuadRotated(box.cx, box.cy, deckZ + 0.0062, box.sx, box.sy)
       }
 
-      addMesh(tarSeams, tarMat, 'road-tar-seams', true)
-      addMesh(asphaltPatches, kit.asphaltPatch, 'road-asphalt-patches', true)
-      addMesh(concretePatches, kit.concretePatch, 'road-concrete-patches', true)
-      addMesh(manholeRound, kit.manholeRound, 'road-manholes', true)
-      addMesh(manholeRect, kit.manholeRect, 'road-handholes', true)
-      addMesh(grates, kit.drainGrate, 'road-drain-grates', true)
+      addMesh(tarSeams, tarMat, 'road-tar-seams')
+      addMesh(asphaltPatches, kit.asphaltPatch, 'road-asphalt-patches')
+      addMesh(concretePatches, kit.concretePatch, 'road-concrete-patches')
+      addMesh(manholeRound, kit.manholeRound, 'road-manholes')
+      addMesh(manholeRect, kit.manholeRect, 'road-handholes')
+      addMesh(grates, kit.drainGrate, 'road-drain-grates')
     }
 
     // 5. Preview direction arrows (read only the candidate, no topology rebuild).
@@ -583,28 +596,27 @@ export class RoadModel extends PieceBuilder {
     }
 
     if (plan.streetLamps.length && this.ctx.mats.streetLampPole) {
-      const lampBuilder = new StreetLampModel(this.ctx)
+      const lampBuilder = this.isLow ? null : new StreetLampModel(this.ctx)
       for (const lp of plan.streetLamps) {
-        const lampMod = {
-          id: `auto-${r.id}-${lp.key}`,
-          type: 'street-lamp' as const,
-          x: lp.x - 0.5,
-          y: lp.y - 0.5,
-          z: r.z,
-          rot: lp.rot,
-          cfg: {},
+        if (lampBuilder) {
+          const lampMod = {
+            id: `auto-${r.id}-${lp.key}`,
+            type: 'street-lamp' as const,
+            x: lp.x - 0.5,
+            y: lp.y - 0.5,
+            z: r.z,
+            rot: lp.rot,
+            cfg: {},
+          }
+          const lamp = lampBuilder.build(lampMod)
+          lamp.position.z += outdoorSurfaceLift(this.ctx.data.modules, {
+            ...lampMod,
+            x: Math.floor(lp.x),
+            y: Math.floor(lp.y),
+          })
+          lamp.name = 'road-street-lamp'
+          g.add(lamp)
         }
-        const lamp = lampBuilder.build(lampMod)
-        lamp.position.z += outdoorSurfaceLift(this.ctx.data.modules, {
-          ...lampMod,
-          x: Math.floor(lp.x),
-          y: Math.floor(lp.y),
-        })
-        lamp.name = 'road-street-lamp'
-        lamp.traverse(o => {
-          if ((o as THREE.Mesh).isMesh) omitModelDetail(o as THREE.Mesh)
-        })
-        g.add(lamp)
         g.userData.roadStreetLamps.push({ key: lp.key, x: lp.x, y: lp.y, rot: lp.rot })
       }
     }

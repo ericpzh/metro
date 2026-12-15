@@ -16,12 +16,6 @@ namespace Metro.Editor {
                     settings.Update();
                     EditorGUI.BeginChangeCheck();
                     Draw(settings, nameof(StationModelDetailConfiguration.DefaultProfile));
-                    Draw(settings, nameof(StationModelDetailConfiguration.BalancedBias));
-                    Draw(settings, nameof(StationModelDetailConfiguration.LowBias));
-                    Draw(settings, nameof(StationModelDetailConfiguration.FullThreshold));
-                    Draw(settings, nameof(StationModelDetailConfiguration.ReducedThreshold));
-                    Draw(settings, nameof(StationModelDetailConfiguration.Hysteresis));
-                    Draw(settings, nameof(StationModelDetailConfiguration.NativeThreshold));
                     if (!EditorGUI.EndChangeCheck()) return;
                     settings.ApplyModifiedProperties();
                     if (!AssetDatabase.Contains(settings.targetObject)) {

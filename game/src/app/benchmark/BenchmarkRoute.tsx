@@ -16,7 +16,7 @@ import './benchmark.css'
 
 type Backend = 'ts' | 'wasm'
 const local = import.meta.env?.MODE === 'wasm-experiment' && typeof location !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-type Quality = 'low' | 'high'
+type Quality = 'low' | 'balanced' | 'high'
 type View = 'regular' | 'explode' | 'tour'
 type Phase = 'setup' | 'preparing' | 'running' | 'result' | 'error'
 interface FrameSample { at: number; interval: number; tick: number }
@@ -184,6 +184,7 @@ export function BenchmarkRoute(): React.ReactElement {
   const [stationId, setStationId] = useState<ExampleStationId>('tianhe')
   const [quality, setQuality] = useState<Quality>('low')
   const [upscalingMode, setUpscalingMode] = useState<UpscalingMode>('native')
+  const detailLabels: Record<Quality, string> = { low: copy.detailLow, balanced: copy.detailBalanced, high: copy.detailHigh }
   const fsrLabels: Record<UpscalingMode, string> = { native: copy.fsrOff, ultra: copy.fsrUltra, quality: copy.fsrQuality, balanced: copy.fsrBalanced, performance: copy.fsrPerformance }
   const [view, setView] = useState<View>('regular')
   const [phase, setPhase] = useState<Phase>('setup')
@@ -481,9 +482,10 @@ export function BenchmarkRoute(): React.ReactElement {
           ))}
         </div>
       </fieldset>
-      <fieldset><legend>{copy.graphics}</legend><div className="benchmarkChoices">
-        <button type="button" aria-pressed={quality === 'low'} onClick={() => setQuality('low')}>{copy.low}</button>
-        <button type="button" aria-pressed={quality === 'high'} onClick={() => setQuality('high')}>{copy.high}</button>
+      <fieldset><legend>{copy.modelDetail}</legend><div className="benchmarkChoices">
+        <button type="button" aria-pressed={quality === 'low'} onClick={() => setQuality('low')}>{copy.detailLow}</button>
+        <button type="button" aria-pressed={quality === 'balanced'} onClick={() => setQuality('balanced')}>{copy.detailBalanced}</button>
+        <button type="button" aria-pressed={quality === 'high'} onClick={() => setQuality('high')}>{copy.detailHigh}</button>
       </div></fieldset>
       <fieldset><legend>{copy.fsr}</legend>
         <div className="benchmarkChoices benchmarkFsrModes" role="group" aria-label={copy.fsr}>
@@ -509,10 +511,10 @@ export function BenchmarkRoute(): React.ReactElement {
         <div className="benchmarkLoadingMeta"><span>{loadingProgress}%</span><span>{copy.controlsLocked}</span></div>
       </div>
     </section>}
-    {phase === 'running' && <aside className="benchmarkHud"><div><b>{copy.running}</b><span>{`${remaining}${copy.seconds} · ${copy[stationId]} · ${quality === 'low' ? copy.low : copy.high} · ${copy.fsr}: ${fsrLabels[upscalingMode]} · ${viewLabel(view, copy)} · ${copy.controlsLocked}`}</span></div></aside>}
+    {phase === 'running' && <aside className="benchmarkHud"><div><b>{copy.running}</b><span>{`${remaining}${copy.seconds} · ${copy[stationId]} · ${detailLabels[quality]} · ${copy.fsr}: ${fsrLabels[upscalingMode]} · ${viewLabel(view, copy)} · ${copy.controlsLocked}`}</span></div></aside>}
     {(phase === 'error' || phase === 'result') && <main className="benchmarkPage benchmarkResultsPage">
       {phase === 'error' ? <section className="benchmarkSetup"><h1>{copy.couldNotFinish}</h1><p role="alert">{error}</p><button type="button" className="benchmarkStart" onClick={retry}>{copy.back}</button></section> : result && <article className="benchmarkResult">
-        <header className="benchmarkResultHeader"><div><div className="benchmarkEyebrow">{copy.first30}</div><h1>{stationLabel(result.stationId, language)}</h1><p>{result.quality === 'low' ? copy.low : copy.high} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · 16× · {browserLabel(result.browser)} / {result.gpu}</p></div><button type="button" onClick={retry}>{copy.again}</button></header>
+        <header className="benchmarkResultHeader"><div><div className="benchmarkEyebrow">{copy.first30}</div><h1>{stationLabel(result.stationId, language)}</h1><p>{detailLabels[result.quality]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · 16× · {browserLabel(result.browser)} / {result.gpu}</p></div><button type="button" onClick={retry}>{copy.again}</button></header>
         <div className="benchmarkMetricRow"><div><span>{copy.average}</span><strong>{result.stats.averageFps.toFixed(2)}</strong></div><div><span>{copy.low1}</span><strong>{result.stats.onePercentLowFps.toFixed(2)}</strong></div><div><span>{copy.worst}</span><strong>{result.stats.worstFrameMs.toFixed(0)} <small>ms</small></strong></div><div><span>{copy.view}</span><strong>{viewLabel(result.view, copy)}</strong></div></div>
         <BenchmarkChart result={result} copy={copy}/>
         <section className="benchmarkFrameTimeSection"><h2>{copy.frameTimeTitle}</h2><FrameTimeChart frames={result.frames} arrivals={result.arrivals} stats={result.stats} copy={copy} levelSwitches={result.levelSwitches}/></section>
@@ -521,7 +523,7 @@ export function BenchmarkRoute(): React.ReactElement {
           <div><dt>{copy.browser}</dt><dd>{result.browser}</dd></div><div><dt>{copy.gpu}</dt><dd>{result.gpu}</dd></div>
           <div><dt>{copy.cores}</dt><dd>{result.cpuCores ?? copy.unavailable}</dd></div><div><dt>{copy.memory}</dt><dd>{result.memoryGb ? `${result.memoryGb} GB` : copy.unavailable}</dd></div>
           <div><dt>{copy.viewport}</dt><dd>{result.viewport} {copy.dpr} {result.pixelRatio.toFixed(2)}</dd></div><div><dt>{copy.geometry}</dt><dd>{result.cells.toLocaleString()} {copy.cells} · {result.modules.toLocaleString()} {copy.modules}</dd></div>
-          <div><dt>{copy.run}</dt><dd>{stationLabel(result.stationId, language)} · {result.quality === 'low' ? copy.low : copy.high} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · {viewLabel(result.view, copy)} · {result.view === 'tour' ? `${copy.tourMoves} · ` : `${copy.level} ${result.activeLevel} m · ${result.view === 'regular' ? `${copy.zoom} · ` : ''}`}16× · 30{copy.secShort}</dd></div>
+          <div><dt>{copy.run}</dt><dd>{stationLabel(result.stationId, language)} · {detailLabels[result.quality]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · {viewLabel(result.view, copy)} · {result.view === 'tour' ? `${copy.tourMoves} · ` : `${copy.level} ${result.activeLevel} m · ${result.view === 'regular' ? `${copy.zoom} · ` : ''}`}16× · 30{copy.secShort}</dd></div>
           <div><dt>{copy.backend}</dt><dd>{result.backend === 'wasm' ? 'WebAssembly' : 'TypeScript'} · {result.wasmSearches.toLocaleString()} {copy.wasmSearches} · {result.ticks.toLocaleString()} {copy.tick}</dd></div>
           <div><dt>{copy.samples}</dt><dd>{Math.max(0, result.frames.length - 1).toLocaleString()} {copy.intervals} · {result.arrivals.length} {copy.arrivals}{result.levelSwitches.length > 0 ? ` · ${result.levelSwitches.length} ${copy.levelSwitches}` : ''}</dd></div>
         </dl><p>{copy.intervalInfo}</p></section>

@@ -94,6 +94,9 @@ namespace Metro.View {
         public const string AssetPath = "Assets/StationDesigner/Generated/Passengers/passenger-catalogue.asset";
         public const string ManifestPath = "Assets/StationDesigner/Generated/Passengers/passenger-library.manifest.json";
         public const string InternalRoot = "Assets/StationDesigner/Generated/Passengers";
+        /// <summary>Per-tier local passenger catalogue path (kept strictly outside Resources/).</summary>
+        public static string TierAssetPath(ModelDetailTier tier) =>
+            InternalRoot + "/passenger-catalogue-" + ModelDetailTiers.ProfileName(tier) + ".asset";
         /// <summary>The retained Low-topology sample; the comparison target for Low parity.</summary>
         public const string LowSamplePath = "Assets/StationDesigner/Generated/Models/soft-human-adult-commuter-daypack-low.glb";
 

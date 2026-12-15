@@ -6,7 +6,6 @@ import { STOCK, STOCK_CLASSES, DOOR_HEAD_Z, CABIN_CEILING_Z, CABIN_FLOOR_Z, door
 import { carRoofSection, openRoofUnderside, carShellAt } from '../src/render/models/pieces/CarShellProfile.ts'
 import { dHalfWidth } from '../src/render/models/pieces/DTrainShell.ts'
 import { CAR_GAP } from '../src/render/models/pieces/TrainGangway.ts'
-import { modelDetailGeometry } from '../src/render/modelDetail.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 
 test('L passenger flooring stops at both cab seams and reaches the gangway', () => {
@@ -37,23 +36,21 @@ test('all Unity driver cabs have sealed passenger partitions, floors and clear w
  const mats = createModelMaterials()
  try {
   for (const stock of STOCK_CLASSES) {
-   const root = buildTrain(mats, { x:0,y:0,z:0,stock,cars:2,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0 })
-   const interiors = [], geometries = new Map()
-   root.traverse(node => {
-    if (node.name === 'driver-cab-interior') interiors.push(node)
-    if (node.isMesh) geometries.set(node,node.geometry)
-   })
-   try {
-    assert.equal(interiors.length, 2, `${stock} has two driving cabs`)
-    root.updateMatrixWorld(true)
-    for (const low of [false,true]) {
-     if (low) for (const [mesh,geometry] of geometries) mesh.geometry = modelDetailGeometry(mesh) ?? geometry
+   for (const low of [false, true]) {
+    const root = buildTrain(mats, { x:0,y:0,z:0,stock,cars:2,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0,detail:low?'low':'high' })
+    const interiors = []
+    root.traverse(node => {
+     if (node.name === 'driver-cab-interior') interiors.push(node)
+    })
+    try {
+     assert.equal(interiors.length, 2, `${stock} has two driving cabs`)
+     root.updateMatrixWorld(true)
      for (const cab of interiors) {
       const section = STOCK[stock], length = section.cabLength ?? 2
       const partition = cab.getObjectByName(`${stock.toLowerCase()}-driver-cab-partition`)
       const floor = cab.getObjectByName('driver-cab-floor')
       const seat = cab.getObjectByName('driver-cab-seat')
-      assert.ok(cab.getObjectByName('driver-cab-crew-door') && seat)
+      assert.ok((low || cab.getObjectByName('driver-cab-crew-door')) && seat)
       assert.ok(cab.getObjectByName('driver-cab-console') && cab.getObjectByName('driver-cab-instrument-display'))
       const cast = (origin, direction, target, far = 10) => new THREE.Raycaster(
        cab.localToWorld(new THREE.Vector3(...origin)), new THREE.Vector3(...direction).transformDirection(cab.matrixWorld), 0, far
@@ -71,10 +68,9 @@ test('all Unity driver cabs have sealed passenger partitions, floors and clear w
       const towardsTrack = [38 - eye[0], 0, -.65 - eye[2]]
       assert.equal(cast(eye,towardsTrack,root)[0]?.object.name, `${stock.toLowerCase()}-cab-windscreen`, `${stock} can see the track from the seat`)
      }
+    } finally {
+     disposeObject(root)
     }
-   } finally {
-    for (const [mesh,geometry] of geometries) mesh.geometry = geometry
-    disposeObject(root)
    }
   }
  } finally { disposeModelMaterials(mats); globalThis.document = previous }
@@ -87,18 +83,17 @@ test('the entire cabin ceiling is raised continuously with clear door headers at
  try {
   for(const stock of STOCK_CLASSES) {
    const line={stock,cars:2}, doors=doorCentres(line)
-   const root=buildTrain(mats,{x:0,y:0,z:0,stock,cars:2,power:'catenary',doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0})
-   try {
-    const boards=root.children.filter(m=>m.name==='cabin-route-display')
-    assert.equal(boards.length,doors.length*2)
-    const ceilings=root.children.filter(m=>m.name.startsWith('cabin-ceiling')||m.name.startsWith('cabin-door-ceiling'))
-    assert.equal(ceilings.length, 2, 'one continuous ceiling per car, with no doorway cut-outs')
-    assert.ok(ceilings.every(m=>m.name==='cabin-ceiling'))
-    for(const low of [false,true]) {
-     const originals=new Map()
-     root.traverse(m=>{if(m.isMesh){originals.set(m,m.geometry);if(low)m.geometry=modelDetailGeometry(m)??m.geometry}})
-     try {
-      for(const open of [0,1]) {
+   for(const low of [false,true]) {
+    const root=buildTrain(mats,{x:0,y:0,z:0,stock,cars:2,power:'catenary',doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0,detail:low?'low':'high'})
+    try {
+     const boards=root.children.filter(m=>m.name==='cabin-route-display')
+     assert.equal(boards.length,doors.length*2)
+     const ceilings=root.children.filter(m=>m.name.startsWith('cabin-ceiling')||m.name.startsWith('cabin-door-ceiling'))
+     assert.equal(ceilings.length, 2, 'one continuous ceiling per car, with no doorway cut-outs')
+     assert.ok(ceilings.every(m=>m.name==='cabin-ceiling'))
+     {
+      {
+       for(const open of [0,1]) {
        setDoorsSides(root,open,open)
        root.updateMatrixWorld(true)
        for(const board of boards) {
@@ -145,9 +140,10 @@ test('the entire cabin ceiling is raised continuously with clear door headers at
       }
       const centre=new THREE.Raycaster(new THREE.Vector3(doors[0],0,DOOR_HEAD_Z-.1),new THREE.Vector3(0,0,1)).intersectObjects(ceilings)[0]
       assert.ok(centre&&Math.abs(centre.point.z-(CABIN_CEILING_Z-.05))<1e-6,'centre ceiling is raised to the same 2.94 m underside')
-     } finally {for(const [mesh,geometry] of originals)mesh.geometry=geometry}
+     }
     }
    } finally {disposeObject(root)}
+  }
   }
  } finally {disposeModelMaterials(mats);globalThis.document=previous}
 })
@@ -223,12 +219,13 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
           }
         }
         for (const low of [false, true]) {
-          train.traverse(node => {
-            if (node.isMesh && low) node.geometry = modelDetailGeometry(node) ?? node.geometry
-          })
-          train.updateMatrixWorld(true)
+          const tierTrain = low ? buildTrain(mats, { ...pose, detail: 'low' }) : train
+          try {
+          tierTrain.updateMatrixWorld(true)
+          const tierDisplays = tierTrain.children.filter(node => node.name === 'cabin-route-display')
+          const tierTvs = tierTrain.children.filter(node => node.name === 'cabin-tv')
           const windowHalfW = (STOCK[stock].doorWidth / 2 - .18) / 2
-          for (const leaf of train.userData.doors) {
+          for (const leaf of tierTrain.userData.doors) {
             const gasket = leaf.getObjectByName('cabin-door-window-gasket')
             const pane = leaf.getObjectByName('train-door-window')
             const centre = gasket.getWorldPosition(new THREE.Vector3())
@@ -249,7 +246,7 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
             assert.equal(fromInside?.object, gasket, `${stock}: interior door window corner is rounded rubber (Low=${low})`)
             assert.equal(fromOutside?.object, gasket, `${stock}: exterior door window corner is rounded rubber (Low=${low})`)
           }
-          const roof = train.children.filter(node => node.name === 'car-roof' || node.name === 'car-roof-well-end')
+          const roof = tierTrain.children.filter(node => node.name === 'car-roof' || node.name === 'car-roof-well-end')
           for (const y of [-.9, 0, .9]) {
             const underRoof = new THREE.Raycaster(new THREE.Vector3(-STOCK[stock].length / 2, y, 2.8), new THREE.Vector3(1, 0, 0), 0, STOCK[stock].length / 2)
             assert.equal(underRoof.intersectObjects(roof).length, 0, `${stock}: no roof caps in the cabin`)
@@ -258,7 +255,7 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
             const intoWellEnd = new THREE.Raycaster(new THREE.Vector3(-2.125, 0, 3), new THREE.Vector3(direction, 0, 0))
             assert.equal(intoWellEnd.intersectObjects(roof)[0]?.object.name, 'car-roof-well-end', `${stock}: collector well has end walls`)
           }
-          const obstruction = train.children.filter(node => node.name === 'car-end-bulkhead' || node.name === 'cabin-gangway-frame' || node.name === 'cabin-gangway-interior')
+          const obstruction = tierTrain.children.filter(node => node.name === 'car-end-bulkhead' || node.name === 'cabin-gangway-frame' || node.name === 'cabin-gangway-interior')
           for (const y of [-.55, 0, .55]) {
             for (const z of [.68, 1.68, 2.62]) {
               const passage = new THREE.Raycaster(new THREE.Vector3(-.4, y, z), new THREE.Vector3(1, 0, 0), 0, .8)
@@ -267,19 +264,20 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
           }
           for (const x of [-.23, -.14, 0, .14, .23]) {
             const down = new THREE.Raycaster(new THREE.Vector3(x, 0, 1), new THREE.Vector3(0, 0, -1))
-            const floor = down.intersectObject(train)[0]
+            const floor = down.intersectObject(tierTrain)[0]
             assert.ok(Math.abs(floor.point.z - CABIN_FLOOR_Z) < .005, `${stock}: level floor through joint at ${x}`)
           }
-          for (const panel of [...displays, ...tvs]) {
+          for (const panel of [...tierDisplays, ...tierTvs]) {
             const screen = panel.getObjectByName(`${panel.name}-screen`)
             const target = screen.getWorldPosition(new THREE.Vector3())
             const visible = [-.4, 0, .4].some(offset => {
               const eye = new THREE.Vector3(panel.position.x + offset, Math.sign(panel.position.y) * .18, 1.94)
               const toward = target.clone().sub(eye).normalize()
-              return new THREE.Raycaster(eye, toward).intersectObject(train)[0]?.object === screen
+              return new THREE.Raycaster(eye, toward).intersectObject(tierTrain)[0]?.object === screen
             })
             assert.ok(visible, `${stock}: ${panel.name} visible from the aisle, Low=${low}`)
           }
+          } finally { if (low) disposeObject(tierTrain) }
         }
       } finally {
         disposeObject(train)
@@ -319,9 +317,14 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
     assert.equal(parts.filter(leaf => leaf.name === 'd-passenger-single-door').length, 4)
     assert.ok(parts.every(leaf => leaf.getObjectByName('cabin-door-leaf-warnings')))
     for (const low of [false, true]) {
-      if (low) train.traverse(mesh => { if (mesh.isMesh) mesh.geometry = modelDetailGeometry(mesh) ?? mesh.geometry })
-      train.updateMatrixWorld(true)
-      for (const cab of partitions) {
+      const tierTrain = low ? buildTrain(mats, { ...pose, detail: 'low' }) : train
+      try {
+      tierTrain.updateMatrixWorld(true)
+      const tierPartitions = []
+      tierTrain.traverse(mesh => { if (mesh.name === 'd-driver-cab-partition') tierPartitions.push(mesh) })
+      const tierGangways = tierTrain.children.filter(node => ['car-end-bulkhead', 'cabin-gangway-frame', 'cabin-gangway-interior'].includes(node.name))
+      const tierParts = tierTrain.userData.doors
+      for (const cab of tierPartitions) {
         const x = cab.getWorldPosition(new THREE.Vector3()).x, direction = Math.sign(x)
         for (const y of [-1.04, 0, 1.04]) for (const z of [.67, 1.55, 2.55]) {
           const across = new THREE.Raycaster(new THREE.Vector3(x - direction * .4, y, z), new THREE.Vector3(direction, 0, 0), 0, .6)
@@ -330,11 +333,11 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
       }
       for (const x of [-STOCK.D.length / 2, STOCK.D.length / 2]) {
         const across = new THREE.Raycaster(new THREE.Vector3(x - .4, 0, 1.55), new THREE.Vector3(1, 0, 0), 0, .8)
-        assert.equal(across.intersectObjects(gangways).length, 0, 'open passage between passenger cars')
+        assert.equal(across.intersectObjects(tierGangways).length, 0, 'open passage between passenger cars')
         const down = new THREE.Raycaster(new THREE.Vector3(x, 0, 1), new THREE.Vector3(0, 0, -1))
-        assert.ok(Math.abs(down.intersectObject(train)[0].point.z - CABIN_FLOOR_Z) < .004, 'flush floor bridge')
+        assert.ok(Math.abs(down.intersectObject(tierTrain)[0].point.z - CABIN_FLOOR_Z) < .004, 'flush floor bridge')
       }
-      for (const leaf of parts) {
+      for (const leaf of tierParts) {
         const pane = leaf.getObjectByName('train-door-window')
         const innerGasket = leaf.getObjectByName('cabin-door-window-gasket')
         const outerGasket = leaf.getObjectByName('d-door-window-exterior-gasket')
@@ -367,19 +370,20 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
             [dx - w / 2 + .018, CABIN_FLOOR_Z + .02], [dx + w / 2 - .018, CABIN_FLOOR_Z + .02],
           ]
           for (const [px, pz] of probes) {
-            const hit = new THREE.Raycaster(new THREE.Vector3(px, 0, pz), new THREE.Vector3(0, side, 0)).intersectObject(train)[0]
+            const hit = new THREE.Raycaster(new THREE.Vector3(px, 0, pz), new THREE.Vector3(0, side, 0)).intersectObject(tierTrain)[0]
             assert.ok(hit && !hit.object.material.transparent,
               `D closed doorway is opaque at (${px.toFixed(2)}, ${pz.toFixed(2)}), side=${side}, Low=${low}`)
           }
           for (const jamb of [-1, 1]) {
             const eye = new THREE.Vector3(dx - jamb * 1.4, 0, 1.85)
             const target = new THREE.Vector3(dx + jamb * (w / 2 - .002), side * (dHalfWidth(1.9) - .035), 1.9)
-            const oblique = new THREE.Raycaster(eye, target.sub(eye).normalize()).intersectObject(train)[0]
+            const oblique = new THREE.Raycaster(eye, target.sub(eye).normalize()).intersectObject(tierTrain)[0]
             assert.ok(oblique && !oblique.object.material.transparent,
               `D doorway jamb pocket seals oblique aisle views (jamb=${jamb}, side=${side}, Low=${low})`)
           }
         }
       }
+      } finally { if (low) disposeObject(tierTrain) }
     }
   } finally {
     disposeObject(train)

@@ -243,25 +243,28 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationCameraMath` mirrors Web's zoom limits (`MinDistance = 2f`, `OrthoZoomMin = 0.03f`)
   and visible-span `MoveSpeedForSpan` (inverse zoom-in scaling below the 40 m reference span,
   capped at `MaxBasePanSpeed = 30f` normal / `MaxShiftPanSpeed = 60f` Shift).
-  `StationGraphicsSettings` owns `high` / `balanced` / `low` (`graphics.get` /
-  `graphics.set`). Non-active storeys step down one Unity LOD tier
-  (`High → LOD1`, `Balanced`/`Low → LOD2`) via
-  `StationVisibilityRules.OtherLevelMeshLod` across `StationVisibilityTarget`,
-  `StationInstancedSurfaceDrawer.SelectMeshLod`, and `PassengerCrowdView`.
-  `HideUi`, `Cutaway`, exploded trays, placement previews (`forceMeshLod = 0`),
-  and followed passengers keep normal detail (`StationModelLodTests`).
+  `StationGraphicsSettings` + `ModelDetailTiers` own independent 3-tier models
+  (`high` / `balanced` / `low`, bridged via `graphics.get` / `graphics.set`). Only the
+  active tier's prefabs (`Resources/ModelTiers/{High,Balanced,Low}/<PrefabName>.prefab`),
+  procedural geometry, and local passenger tier catalogue are resident at runtime (zero
+  cross-storey LOD step-down, zero `forceMeshLod` overrides; previews and picking use the
+  active tier directly). Switching tiers enters `#game-loading` and runs
+  `StationLoadCoordinator.ReloadWorldForModelDetailYielded` (tearing down the visual world,
+  releasing `RuntimeCatalogue`/`TrainCatalogue`/`PassengerCatalogueAnchor` prefabs +
+  `Resources.UnloadUnusedAssets()`, and rebuilding on the new tier while preserving
+  document/revision/simulation/camera/active-storey state; verified by `StationModelLodTests`
+  and `StationModelTierSwitchPlayTests`).
   `VerticalModuleViews` GPU-instances escalator/walkway steps via
   `EscalatorStepInstancedDrawer`, `StationPrefabBatch` combines same-material
-  child meshes across multi-LOD tiers (`lodCount > 1`),
+  single-tier child meshes,
   `StationInstancedSurfaceDrawer` frustum-culls and coalesces same-key visible
   chunks across draw calls (`EquipBatchThreshold = 3`),
   `OpeningModuleViews` merges static opaque PSD parts / compacts `Gate`/`Door`/`Cubicle`
   subtrees / instances repeated `psd-end:cover` runs, and `PassengerCrowdView`
   frustum-culls early via `Skin.forceRenderingOff` (never `Skin.enabled`, which
   would poison `StationVisibilityTarget` eligibility) with O(N) two-pointer tick
-  alignment and per-frame animation/LOD/spawn budgets (`96`/`48`/`24`/`128`)
-  (`StationPerf*Tests`). Keep `GraphicsJobMode.Native` off and
-  `QualitySettings.maxQueuedFrames` at default on Win64 D3D12.
+  alignment and per-frame animation/spawn budgets (`StationPerf*Tests`). Keep
+  `GraphicsJobMode.Native` off and `QualitySettings.maxQueuedFrames` at default on Win64 D3D12.
 - **Runtime FSR 1.0 upscaling & anti-aliasing:** `StationFsrUpscaler` supports `native`, `ultra`,
   `quality`, `balanced`, and `performance`. Platforms with
   `SystemInfo.graphicsShaderLevel >= 45` use URP native FSR (`urp-fsr1`); WebGL 2

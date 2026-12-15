@@ -25,7 +25,7 @@ function build(mod, extra = {}) {
   const mats = new Proxy({}, {get:(t,k)=>(t[k]??=new THREE.MeshStandardMaterial({name:String(k)}))})
   const owned = []
   const data = { name: 't', cells: extra.cells ?? [], modules: extra.modules ?? [], lines: [] }
-  const group = buildModule(mod, { mats, data, trackCells: new Set(), finish: () => mats.steel, owned })
+  const group = buildModule(mod, { mats, data, trackCells: new Set(), finish: () => mats.steel, owned, detail: extra.detail })
   group.updateMatrixWorld(true)
   const boxes = []
   group.traverse(o => { if (o.isMesh) boxes.push({ mesh: o, mat: o.material, box: new THREE.Box3().setFromObject(o) }) })
@@ -265,8 +265,10 @@ test('information overhead top bar hangs from ceiling within 3 m and is omitted 
   for (const { mesh, box } of hardware) {
     assert.ok(box.min.z >= 1 + BOOTH_HEADER_TOP - EPS, 'hardware rests on or above header top')
     assert.ok(box.max.z <= 5 + EPS, 'hardware stays below ceiling underside')
-    assert.equal(mesh.userData.lowDetailGeometry?.index?.count, 0, 'suspension hardware omits in low LOD')
+    assert.equal(mesh.userData.lowDetailGeometry, undefined, 'independent tiers never attach lowDetailGeometry')
   }
+  const indoorLow = build(mod, { cells: ceilingSlab(mod, 5), detail: 'low' })
+  assert.equal(indoorLow.boxes.filter(({ mesh }) => mesh.name.startsWith('booth-suspension-hardware-')).length, 0, 'suspension hardware omits in low LOD')
 
   // 4. Partial ceiling (one corner missing) -> omitted so no rod hangs in air.
   const partialCells = ceilingSlab(mod, 5).filter(c => !(c.x === 0 && c.y === 0))

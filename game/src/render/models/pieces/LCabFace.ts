@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, tierSegments } from '../tierGeometry.ts'
 import { seatCabFront } from './CabSkin.ts'
 import { buildTrainWiper } from './TrainWiper.ts'
 
@@ -39,32 +39,32 @@ export function buildLCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
   const frontX = nose + outward * reference
   const basis = new THREE.Matrix4().makeBasis(
     new THREE.Vector3(0, outward, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(outward, 0, 0))
-  const fit = (name: string, material: THREE.Material, high: THREE.BufferGeometry, low: THREE.BufferGeometry,
+  const fit = (name: string, material: THREE.Material, geometry: THREE.BufferGeometry,
     lift: number, y = 0, z = 0): void => {
-    const part = new THREE.Mesh(high, material)
+    const part = new THREE.Mesh(geometry, material)
     part.name = name
     part.position.set(frontX, outward * y, z)
     part.setRotationFromMatrix(basis)
-    setModelDetail(part, low)
     seatCabFront(part, shell, nose, outward, reference, lift, 1)
     g.add(part)
   }
   const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number): void => {
-    fit(name, material, new THREE.ShapeGeometry(shape, 8), new THREE.ShapeGeometry(shape, 2), lift)
+    fit(name, material, new THREE.ShapeGeometry(shape, tierSegments(8, 4, 2)), lift)
   }
   const lens = (name: string, material: THREE.Material, y: number, z: number, radius: number, lift: number): void => {
-    fit(name, material, new THREE.CircleGeometry(radius, 32), new THREE.CircleGeometry(radius, 8), lift, y, z)
+    fit(name, material, new THREE.CircleGeometry(radius, tierSegments(32, 12, 8)), lift, y, z)
   }
   const bezel = (name: string, material: THREE.Material, y: number, z: number, radius: number, lift: number): void => {
-    lens(`${name}-bezel`, mats.rubber, y, z, radius + .010, lift)
+    if (isHighDetail()) lens(`${name}-bezel`, mats.rubber, y, z, radius + .010, lift)
     lens(name, material, y, z, radius, lift + .004)
   }
 
   panel('l-cab-windscreen-seal', mats.rubber, shield(width * .358 + .023, 1.635, 2.583, .119, .088), .013)
   panel('l-cab-windscreen', mats.glass, lCabWindscreen(width), .025)
-  fit('l-cab-windscreen-header', mats.darkSteel,
-    new THREE.PlaneGeometry(width * .683, .020), new THREE.PlaneGeometry(width * .683, .020), .031, 0, 2.522)
-  omitModelDetail(g.children.at(-1)!, true)
+  if (isHighDetail()) {
+    fit('l-cab-windscreen-header', mats.darkSteel,
+      new THREE.PlaneGeometry(width * .683, .020), .031, 0, 2.522)
+  }
 
   for (const side of [-1, 1]) {
     // Two separated round markers per corner. The inner marker leads, and
@@ -90,12 +90,11 @@ export function buildLCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
   const ventWidth = width * .153
   for (const bay of [-1, 0, 1]) {
     const y = bay * (ventWidth + .022)
-    fit('l-cab-bumper-vent', mats.trainDark, new THREE.PlaneGeometry(ventWidth, .177),
-      new THREE.PlaneGeometry(ventWidth, .177), .013, y, .767)
-    for (const z of [.705, .767, .829]) {
-      fit('l-cab-bumper-vent-slat', mats.steel, new THREE.PlaneGeometry(ventWidth, .018),
-        new THREE.PlaneGeometry(ventWidth, .018), .021, y, z)
-      omitModelDetail(g.children.at(-1)!, true)
+    fit('l-cab-bumper-vent', mats.trainDark, new THREE.PlaneGeometry(ventWidth, .177), .013, y, .767)
+    if (isHighDetail()) {
+      for (const z of [.705, .767, .829]) {
+        fit('l-cab-bumper-vent-slat', mats.steel, new THREE.PlaneGeometry(ventWidth, .018), .021, y, z)
+      }
     }
   }
   buildTrainWiper(g, mats, (y, z, lift) => new THREE.Vector3(nose + outward * (.24 + lift), y, z),

@@ -29,6 +29,7 @@ type Snapshot = ReturnType<typeof explodedView> & { source: ReturnType<typeof to
 
 function Viewer(): React.ReactElement {
   useLanguage()
+  const graphicsQuality = useStore(s => s.graphicsQuality)
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const closing = useRef(false)
   useEffect(() => {
@@ -41,7 +42,7 @@ function Viewer(): React.ReactElement {
     })
     return () => cancelAnimationFrame(frame)
   }, [])
-  return snapshot ? <PreparedViewer snapshot={snapshot} /> : <LoadingViewer onReturn={modal => {
+  return snapshot ? <PreparedViewer key={graphicsQuality} snapshot={snapshot} /> : <LoadingViewer onReturn={modal => {
     if (closing.current) return
     closing.current = true
     returnToEditor(modal)

@@ -14,11 +14,11 @@ Active performance contracts, measurement rules, and per-model geometry inventor
 ## Sub-references
 
 - [perf-web.md](perf-web.md) — Three.js interactive budgets, picking, batching, derived-index release, paving, level slicing, sparse routing, traffic scaling, and exploded-view handoff.
-- [perf-unity.md](perf-unity.md) — Unity 6 URP 3-tier LODs, non-active storey step-down, FSR 1.0 upscaling, retained edits, Windows `.exe` startup/benchmark, and sparse routing parity (Unity WebGL deprecated from perf analysis).
+- [perf-unity.md](perf-unity.md) — Unity 6 URP independent 3-tier models (`High`/`Balanced`/`Low`) with unload/reload switching, FSR 1.0 upscaling, retained edits, Windows `.exe` startup/benchmark, and sparse routing parity (Unity WebGL deprecated from perf analysis).
 - [perf-benchmarks.md](perf-benchmarks.md) — verified `npm` scripts, browser/route benchmarks, Unity EditMode/PlayMode perf suites, and standalone player benchmarks.
 - [perf-benchmark-matrix.md](perf-benchmark-matrix.md) — serial cross-engine benchmark matrix (`regular`, `explode`, and LOD0 close-up `tour`) across Web (Three.js localhost) and Unity Desktop (`.exe`).
 - [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md) — full 108-object real-click placement, movement & pick latency matrix on Tianhe Park (Paused `0×` and Live `1×` peak rush) across Unity Desktop (`.exe`) and Web (Three.js).
-- [unity-model-lod-inventory.md](unity-model-lod-inventory.md) — Unity `LOD0`/`LOD1`/`LOD2` triangle inventory across rigid prefabs, procedural probes, compacted trains, and passengers.
+- [unity-model-lod-inventory.md](unity-model-lod-inventory.md) — Unity independent 3-tier (`Low`/`Balanced`/`High`) triangle inventory across rigid prefabs, procedural probes, train formations, and passengers.
 
 ## Long tunnel erase interaction
 
@@ -82,272 +82,285 @@ Per-model generated triangle counts (not station totals, draw calls, or FPS). Eq
 
 ### Equipment and decor
 
-Default Guangzhou catalogue (**218** measured entries across `MODULE_OPTIONS` + 2/3/4 m counter widths; city-specific exit/guidepost/map variants satisfy the same budgets; open ballfield nets add 129 pickleball / 127 badminton line segments; flush `flat: true` sidewalks share the same triangle counts as raised sidewalks at 4 mm height). _Audit status (`b8f775b1` + local lawn variants): **212 / 218** pass `tools/equipment-low-budgets.mjs`; the **6** `lawn*` slabs (`lawn`, `lawn-clover`, `lawn-dry`, `lawn-meadow` `12/24`, `lawn-striped` `12/36`, `lawn-stepping-stone` `12/48`) currently miss the `< 10%` check because `equipment-low-budgets.mjs` has no minimum-shape 12-tri box floor exception for `lawn*` (unlike `sidewalk-*`). `game/test/model-detail.test.mjs` also currently fails 14 additional assertions (`12` `noise-barrier*` rotation pick + `1` `BridgeNoiseBarrier` + `1` stale `clock` High pin `2608 !== 1940`)._
+Default Guangzhou catalogue (**223** measured entries across `MODULE_OPTIONS` + 2/3/4 m counter widths; city-specific exit/guidepost/map variants satisfy the same budgets; open ballfield nets add 129 pickleball / 127 badminton line segments; flush `flat: true` sidewalks share the same triangle counts as raised sidewalks at 4 mm height). **223 / 223** pass `tools/equipment-low-budgets.mjs` (`0` failures; `game/test/model-detail.test.mjs` **379 / 379** pass).
 
-| Equipment / decor model name | Low triangles | High triangles |
-|---|---:|---:|
-| walkway | 412 | 41794 |
-| vending-wide | 710 | 30998 |
-| shelf-clothing-wall | 46 | 25110 |
-| escalator | 326 | 21146 |
-| shelf-bags | 118 | 20620 |
-| ac-unit | 240 | 20018 |
-| bridge | 720 | 20016 |
-| shelf-cooler | 642 | 19410 |
-| shelf-cooler-dark | 642 | 19410 |
-| checkout-cafe-pastry/4m | 118 | 18956 |
-| tree | 396 | 18432 |
-| shelf-clothing-shoes | 42 | 15496 |
-| tree-ash-tall | 264 | 15140 |
-| shelf-clothing-table | 50 | 14840 |
-| shelf-clothing-rail | 50 | 14450 |
-| checkout-cafe-pastry/3m | 110 | 13684 |
-| shelf-cafe-backbar-4 | 142 | 12648 |
-| shelf-fruit-island | 464 | 12612 |
-| shelf-cooler-open | 402 | 12318 |
-| shelf-white-tall | 198 | 12010 |
-| shelf-fruit-tiered | 386 | 11774 |
-| shelf-dark-tall | 198 | 11698 |
-| vending | 774 | 11116 |
-| extinguisher-glass | 32 | 10472 |
-| lift | 226 | 10452 |
-| shelf-wire | 404 | 10380 |
-| tree-pine | 272 | 9980 |
-| roof-truss | 26 | 9848 |
-| roof-canopy | 56 | 9728 |
-| rail-signal | 64 | 9544 |
-| checkout-cafe-pastry/2m | 102 | 8424 |
-| tree-maple | 256 | 7996 |
-| tree-oak | 252 | 7996 |
-| shelf-oven-counter | 354 | 7930 |
-| shelf-books | 66 | 7242 |
-| tree-aspen | 280 | 7080 |
-| shelf-white-short | 148 | 7056 |
-| bench-perforated-1 | 28 | 6928 |
-| urinal | 648 | 6880 |
-| tree-blossom | 312 | 6716 |
-| tree-camphor | 308 | 6716 |
-| cctv-post | 352 | 6304 |
-| tv-double | 28 | 6076 |
-| roof-tapered | 38 | 6016 |
-| tv | 22 | 6006 |
-| billboard-16x9-4m | 4 | 5938 |
-| cctv-ptz | 308 | 5808 |
-| gate | 44 | 5758 |
-| shelf-cafe-backbar-2 | 104 | 5738 |
-| cubicle | 72 | 5688 |
-| billboard-4x3-4m | 4 | 5482 |
-| billboard-16x9-3m | 4 | 5322 |
-| gate-new | 60 | 5314 |
-| cctv-dome | 336 | 5208 |
-| shelf-cafe-backbar | 118 | 5050 |
-| tree-bush | 248 | 5024 |
-| monitor-wall | 8 | 5017 |
-| shelf-ice-cream | 74 | 4902 |
-| shelf-food-bakery | 98 | 4898 |
-| busstop-long | 60 | 4800 |
-| shelf-food-snacks | 98 | 4658 |
-| billboard-4x3-3m | 4 | 4558 |
-| clock-countdown | 28 | 4216 |
-| clock-digital | 28 | 4216 |
-| electrical-cabinet-distribution | 28 | 4216 |
-| monitor-ceiling | 20 | 4152 |
-| bench-seat-1 | 28 | 4144 |
-| noise-barrier | 46 | 3996 |
-| checkout-cafe/4m | 102 | 3818 |
-| noise-barrier-half | 46 | 3804 |
-| sign-ceiling | 18 | 3754 |
-| hanger-post | 14 | 3632 |
-| checkout-cafe-pastry | 94 | 3536 |
-| checkout-cafe/3m | 94 | 3500 |
-| hanger-roof | 6 | 3368 |
-| billboard-panorama | 4 | 3298 |
-| stair-leftForward | 224 | 3294 |
-| stair-rightForward | 224 | 3294 |
-| stair-left180 | 216 | 3194 |
-| stair-right180 | 216 | 3194 |
-| checkout-cafe/2m | 86 | 3182 |
-| pillar-thick | 48 | 3116 |
-| busstop-short | 40 | 3100 |
-| stair-centerForward | 208 | 3092 |
-| stair-left90 | 208 | 3092 |
-| stair-right90 | 208 | 3092 |
-| billboard-large | 4 | 3082 |
-| cubicle-toilet | 256 | 3052 |
-| bench-wood-1 | 228 | 3012 |
-| billboard-portrait | 4 | 2742 |
-| cctv | 124 | 2724 |
-| billboard-standard | 4 | 2718 |
-| clock | 188 | 2608 |
-| stair-straight | 150 | 2580 |
-| pillar-slim | 16 | 2540 |
-| billboard-square | 4 | 2466 |
-| billboard-wide | 4 | 2442 |
-| checkout/2m | 70 | 2414 |
-| checkout/3m | 70 | 2414 |
-| checkout/4m | 70 | 2414 |
-| checkout | 66 | 2402 |
-| electrical-cabinet-automation | 32 | 2348 |
-| shelf-oden-counter | 210 | 2284 |
-| extinguisher | 12 | 2234 |
-| extinguisher-compact | 12 | 2210 |
-| sink | 120 | 2128 |
-| electrical-cabinet | 30 | 2126 |
-| checkout-cafe | 62 | 2066 |
-| tactile-warning-strip | 4 | 1932 |
-| bench-steel-1 | 12 | 1848 |
-| electrical-cabinet-regulated | 28 | 1808 |
-| atm | 112 | 1804 |
-| fence-steel-blue | 94 | 1668 |
-| traffic-light-arm-12 | 114 | 1624 |
-| tvm | 124 | 1570 |
-| traffic-light-arm-9 | 100 | 1502 |
-| tvm-recharge | 52 | 1374 |
-| tvm-recharge-wall | 44 | 1150 |
-| checkout-generic/4m | 28 | 1114 |
-| traffic-light-arm-6 | 76 | 1046 |
-| checkout-generic/3m | 28 | 922 |
-| roof-shell | 8 | 912 |
-| noise-barrier-railing | 16 | 868 |
-| xray-scanner | 52 | 840 |
-| tactile-warning | 4 | 812 |
-| fence-iron | 72 | 768 |
-| door-wood-1 | 20 | 732 |
-| checkout-generic/2m | 28 | 730 |
-| door-steel-1 | 20 | 720 |
-| door-glass-1 | 18 | 720 |
-| traffic-light-arm-3 | 52 | 686 |
-| desk | 60 | 652 |
-| glass-3x2 | 18 | 648 |
-| desk-screening | 54 | 626 |
-| exit | 80 | 592 |
-| exit-covered-1 | 80 | 592 |
-| exit-covered-3 | 80 | 592 |
-| exit-uncovered-2 | 52 | 554 |
-| exit-uncovered-3 | 52 | 554 |
-| curtain-wall | 18 | 552 |
-| glass-2x2 | 18 | 552 |
-| glass-3x1 | 18 | 552 |
-| metal-detector | 48 | 540 |
-| traffic-light | 34 | 538 |
-| exit-uncovered-1 | 52 | 530 |
-| roof | 4 | 476 |
-| glass-1x2 | 18 | 456 |
-| glass-2x1 | 18 | 456 |
-| fence-gate | 38 | 432 |
-| traffic-light-pedestrian | 26 | 378 |
-| checkout-generic | 28 | 368 |
-| fence | 26 | 360 |
-| glass-1x1 | 18 | 360 |
-| bench-office-1 | 16 | 360 |
-| lawn-grass-paver | 12 | 312 |
-| light-circular | 18 | 256 |
-| court-badminton | 100 | 228 |
-| sidewalk-cobble | 12 | 228 |
-| bin | 26 | 204 |
-| court-pickleball | 88 | 192 |
-| tunnel-cable-rack | 4 | 176 |
-| vent | 32 | 168 |
-| court-divider | 52 | 132 |
-| sidewalk | 12 | 132 |
-| sidewalk-red-brick | 12 | 132 |
-| sidewalk-stripe | 12 | 132 |
-| sidewalk-slate | 12 | 120 |
-| road | 8 | 118 |
-| sidewalk-basketweave | 12 | 108 |
-| sidewalk-rose-granite | 12 | 96 |
-| sidewalk-warm-stone | 12 | 96 |
-| mirror | 4 | 96 |
-| tunnel-floor-conduit | 4 | 88 |
-| psd-end | 22 | 78 |
-| guidepost | 57 | 60 |
-| exit-virtual | 46 | 60 |
-| sidewalk-checker | 12 | 60 |
-| sidewalk-granite | 12 | 60 |
-| tactile-guide | 10 | 60 |
-| tunnel-wall-light | 2 | 60 |
-| stair-block | 34 | 48 |
-| lawn-stepping-stone | 12 | 48 |
-| tunnel-junction-box | 4 | 48 |
-| linemap-stand | 16 | 40 |
-| lawn-striped | 12 | 36 |
-| exit-doorway-1 | 10 | 26 |
-| exit-doorway-2 | 10 | 26 |
-| exit-doorway-3 | 10 | 26 |
-| exit-doorway-4 | 10 | 26 |
-| linemap-wall | 4 | 26 |
-| lawn | 12 | 24 |
-| lawn-clover | 12 | 24 |
-| lawn-dry | 12 | 24 |
-| lawn-meadow | 12 | 24 |
-| light-rectangular | 6 | 24 |
-| psd-end-cover | 4 | 12 |
-| calligraphy-chenfeng | 2 | 2 |
-| calligraphy-foshu | 2 | 2 |
-| calligraphy-hei | 2 | 2 |
-| calligraphy-huangyou | 2 | 2 |
-| calligraphy-kai | 2 | 2 |
-| calligraphy-li | 2 | 2 |
-| calligraphy-liujianmaocao | 2 | 2 |
-| calligraphy-longcang | 2 | 2 |
-| calligraphy-mashanzheng | 2 | 2 |
-| calligraphy-qiuhong | 2 | 2 |
-| calligraphy-song | 2 | 2 |
-| calligraphy-wei | 2 | 2 |
-| calligraphy-wenkai | 2 | 2 |
-| calligraphy-xiaowei | 2 | 2 |
-| calligraphy-xiaxing | 2 | 2 |
-| calligraphy-xing | 2 | 2 |
-| calligraphy-yuanmo | 2 | 2 |
-| calligraphy-zhimangxing | 2 | 2 |
-| floor-mark-boarding | 2 | 2 |
-| floor-mark-direction | 2 | 2 |
-| floor-mark-waiting | 2 | 2 |
-| sign-wall | 2 | 2 |
+| Equipment / decor model name | Low triangles | Balanced triangles | High triangles |
+|---|---:|---:|---:|
+| walkway | 448 | 8026 | 42022 |
+| vending-wide | 86 | 7262 | 30998 |
+| shelf-clothing-wall | 54 | 13766 | 25110 |
+| bridge | 560 | 2888 | 22176 |
+| escalator | 362 | 5986 | 21362 |
+| shelf-bags | 118 | 10516 | 20620 |
+| ac-unit | 240 | 5936 | 20018 |
+| shelf-cooler | 642 | 10218 | 19410 |
+| shelf-cooler-dark | 642 | 10218 | 19410 |
+| checkout-cafe-pastry/4m | 218 | 6188 | 18956 |
+| tree | 396 | 5847 | 18432 |
+| tree-forest | 396 | 5847 | 18432 |
+| shelf-clothing-shoes | 50 | 9040 | 15496 |
+| tree-ash-tall | 264 | 6394 | 15140 |
+| shelf-clothing-table | 62 | 9560 | 14840 |
+| shelf-clothing-rail | 58 | 7870 | 14450 |
+| checkout-cafe-pastry/3m | 210 | 4468 | 13684 |
+| shelf-cafe-backbar-4 | 142 | 5522 | 12648 |
+| shelf-fruit-island | 464 | 5806 | 12612 |
+| shelf-cooler-open | 402 | 6282 | 12318 |
+| shelf-white-tall | 198 | 4066 | 12010 |
+| shelf-fruit-tiered | 386 | 5128 | 11774 |
+| shelf-dark-tall | 198 | 4066 | 11698 |
+| vending | 82 | 2774 | 11116 |
+| extinguisher-glass | 32 | 4504 | 10472 |
+| lift | 240 | 1932 | 10380 |
+| shelf-wire | 308 | 3164 | 10380 |
+| tree-pine | 272 | 4011 | 9980 |
+| roof-truss | 32 | 600 | 9848 |
+| roof-canopy | 56 | 888 | 9728 |
+| rail-signal | 66 | 1256 | 9544 |
+| checkout-cafe-pastry/2m | 202 | 2880 | 8424 |
+| tree-maple | 256 | 3271 | 7996 |
+| tree-oak | 252 | 3437 | 7996 |
+| shelf-oven-counter | 362 | 2986 | 7930 |
+| noise-barrier | 58 | 588 | 7476 |
+| noise-barrier-half | 58 | 588 | 7284 |
+| shelf-books | 66 | 3138 | 7242 |
+| tree-aspen | 280 | 2254 | 7080 |
+| shelf-white-short | 148 | 2304 | 7056 |
+| bench-perforated-1 | 28 | 1396 | 6928 |
+| urinal | 468 | 2808 | 6880 |
+| tree-blossom | 312 | 2444 | 6716 |
+| tree-camphor | 308 | 2519 | 6716 |
+| cctv-post | 376 | 1888 | 6304 |
+| tv-double | 28 | 2400 | 6076 |
+| roof-tapered | 48 | 684 | 6016 |
+| tv | 22 | 2066 | 6006 |
+| billboard-16x9-4m | 4 | 2334 | 5938 |
+| cctv-ptz | 332 | 1616 | 5808 |
+| gate | 44 | 1356 | 5758 |
+| shelf-cafe-backbar-2 | 104 | 2566 | 5738 |
+| cubicle | 32 | 780 | 5688 |
+| billboard-4x3-4m | 4 | 2278 | 5482 |
+| billboard-16x9-3m | 4 | 2278 | 5322 |
+| gate-new | 60 | 1496 | 5314 |
+| cctv-dome | 296 | 1468 | 5208 |
+| linemap-stand | 16 | 1916 | 5204 |
+| shelf-cafe-backbar | 118 | 2278 | 5050 |
+| tree-bush | 248 | 1582 | 5024 |
+| monitor-wall | 16 | 2045 | 5017 |
+| shelf-ice-cream | 86 | 1506 | 4902 |
+| shelf-food-bakery | 106 | 1858 | 4898 |
+| busstop-long | 60 | 1440 | 4800 |
+| shelf-food-snacks | 106 | 1058 | 4658 |
+| billboard-4x3-3m | 4 | 1958 | 4558 |
+| clock-countdown | 32 | 1084 | 4216 |
+| clock-digital | 32 | 1084 | 4216 |
+| electrical-cabinet-distribution | 16 | 1072 | 4216 |
+| monitor-ceiling | 20 | 1212 | 4152 |
+| bench-seat-1 | 28 | 540 | 4144 |
+| checkout-cafe/4m | 162 | 1748 | 3818 |
+| sign-ceiling | 18 | 1310 | 3754 |
+| sign-bracket | 42 | 1290 | 3654 |
+| hanger-post | 14 | 228 | 3632 |
+| checkout-cafe-pastry | 194 | 1288 | 3536 |
+| checkout-cafe/3m | 154 | 1590 | 3500 |
+| stair-leftForward | 234 | 2016 | 3426 |
+| stair-rightForward | 234 | 2016 | 3426 |
+| hanger-roof | 6 | 156 | 3368 |
+| stair-left180 | 224 | 1948 | 3326 |
+| stair-right180 | 224 | 1948 | 3326 |
+| billboard-panorama | 4 | 1494 | 3298 |
+| linemap-wall | 4 | 1410 | 3250 |
+| stair-centerForward | 214 | 1880 | 3224 |
+| stair-left90 | 214 | 1880 | 3224 |
+| stair-right90 | 214 | 1880 | 3224 |
+| checkout-cafe/2m | 146 | 1432 | 3182 |
+| pillar-thick | 48 | 576 | 3116 |
+| busstop-short | 40 | 908 | 3100 |
+| billboard-large | 4 | 1302 | 3082 |
+| cubicle-toilet | 220 | 672 | 3052 |
+| bench-wood-1 | 136 | 228 | 3012 |
+| fence-road-hoop | 220 | 996 | 3012 |
+| billboard-portrait | 4 | 1114 | 2742 |
+| cctv | 124 | 356 | 2724 |
+| billboard-standard | 4 | 1174 | 2718 |
+| stair-straight | 150 | 1496 | 2652 |
+| clock | 184 | 824 | 2608 |
+| pillar-slim | 16 | 240 | 2540 |
+| billboard-square | 4 | 1006 | 2466 |
+| billboard-wide | 4 | 994 | 2442 |
+| checkout/2m | 90 | 430 | 2414 |
+| checkout/3m | 90 | 430 | 2414 |
+| checkout/4m | 90 | 430 | 2414 |
+| checkout | 86 | 418 | 2402 |
+| electrical-cabinet-automation | 20 | 860 | 2348 |
+| shelf-oden-counter | 212 | 1000 | 2284 |
+| extinguisher | 12 | 358 | 2234 |
+| extinguisher-compact | 12 | 334 | 2210 |
+| sink | 112 | 800 | 2128 |
+| electrical-cabinet | 18 | 534 | 2126 |
+| checkout-cafe | 114 | 936 | 2066 |
+| noise-barrier-railing | 32 | 192 | 1948 |
+| tactile-warning-strip | 2 | 972 | 1932 |
+| bench-steel-1 | 12 | 256 | 1848 |
+| electrical-cabinet-regulated | 16 | 472 | 1808 |
+| atm | 112 | 220 | 1804 |
+| fence-steel-blue | 70 | 732 | 1668 |
+| traffic-light-arm-12 | 114 | 670 | 1624 |
+| tvm | 124 | 292 | 1570 |
+| traffic-light-arm-9 | 100 | 620 | 1502 |
+| road | 8 | 632 | 1446 |
+| tvm-recharge | 52 | 138 | 1374 |
+| street-lamp | 34 | 584 | 1328 |
+| tvm-recharge-wall | 44 | 114 | 1150 |
+| checkout-generic/4m | 28 | 654 | 1114 |
+| traffic-light-arm-6 | 76 | 418 | 1046 |
+| checkout-generic/3m | 28 | 562 | 922 |
+| roof-shell | 8 | 264 | 912 |
+| xray-scanner | 52 | 384 | 840 |
+| tactile-warning | 2 | 412 | 812 |
+| fence-iron | 72 | 384 | 768 |
+| door-wood-1 | 20 | 344 | 732 |
+| checkout-generic/2m | 28 | 470 | 730 |
+| door-glass-1 | 20 | 332 | 720 |
+| door-steel-1 | 20 | 332 | 720 |
+| traffic-light-arm-3 | 52 | 268 | 686 |
+| desk | 60 | 316 | 652 |
+| glass-3x2 | 18 | 156 | 648 |
+| desk-screening | 54 | 314 | 626 |
+| exit | 80 | 320 | 592 |
+| exit-covered-1 | 80 | 320 | 592 |
+| exit-covered-3 | 80 | 320 | 592 |
+| fence-street-picket | 54 | 372 | 564 |
+| exit-uncovered-2 | 52 | 362 | 554 |
+| exit-uncovered-3 | 52 | 362 | 554 |
+| curtain-wall | 18 | 156 | 552 |
+| glass-2x2 | 18 | 156 | 552 |
+| glass-3x1 | 18 | 156 | 552 |
+| metal-detector | 48 | 228 | 540 |
+| traffic-light | 34 | 236 | 538 |
+| exit-uncovered-1 | 52 | 350 | 530 |
+| roof | 4 | 60 | 476 |
+| glass-1x2 | 18 | 156 | 456 |
+| glass-2x1 | 18 | 156 | 456 |
+| fence-gate | 38 | 192 | 432 |
+| traffic-light-pedestrian | 26 | 174 | 378 |
+| checkout-generic | 28 | 284 | 368 |
+| bench-office-1 | 16 | 168 | 360 |
+| fence | 26 | 144 | 360 |
+| glass-1x1 | 18 | 156 | 360 |
+| lawn-grass-paver | 2 | 312 | 312 |
+| light-circular | 18 | 128 | 256 |
+| court-badminton | 100 | 228 | 228 |
+| sidewalk-cobble | 12 | 228 | 228 |
+| bin | 26 | 136 | 204 |
+| court-pickleball | 88 | 192 | 192 |
+| tunnel-cable-rack | 4 | 104 | 176 |
+| vent | 32 | 120 | 168 |
+| court-divider | 52 | 84 | 132 |
+| sidewalk | 12 | 132 | 132 |
+| sidewalk-red-brick | 12 | 132 | 132 |
+| sidewalk-stripe | 12 | 132 | 132 |
+| sidewalk-slate | 12 | 120 | 120 |
+| sidewalk-basketweave | 12 | 108 | 108 |
+| mirror | 4 | 60 | 96 |
+| sidewalk-rose-granite | 12 | 96 | 96 |
+| sidewalk-warm-stone | 12 | 96 | 96 |
+| tunnel-floor-conduit | 4 | 64 | 88 |
+| psd-end | 22 | 78 | 78 |
+| exit-virtual | 46 | 60 | 60 |
+| guidepost | 57 | 60 | 60 |
+| sidewalk-checker | 12 | 60 | 60 |
+| sidewalk-granite | 12 | 60 | 60 |
+| tactile-guide | 10 | 20 | 60 |
+| tunnel-wall-light | 2 | 36 | 60 |
+| lawn-stepping-stone | 2 | 48 | 48 |
+| stair-block | 34 | 48 | 48 |
+| tunnel-junction-box | 4 | 24 | 48 |
+| lawn-striped | 2 | 36 | 36 |
+| exit-doorway-1 | 10 | 26 | 26 |
+| exit-doorway-2 | 10 | 26 | 26 |
+| exit-doorway-3 | 10 | 26 | 26 |
+| exit-doorway-4 | 10 | 26 | 26 |
+| lawn | 2 | 24 | 24 |
+| lawn-clover | 2 | 24 | 24 |
+| lawn-dry | 2 | 24 | 24 |
+| lawn-meadow | 2 | 24 | 24 |
+| light-rectangular | 6 | 24 | 24 |
+| psd-end-cover | 4 | 12 | 12 |
+| calligraphy-chenfeng | 2 | 2 | 2 |
+| calligraphy-foshu | 2 | 2 | 2 |
+| calligraphy-hei | 2 | 2 | 2 |
+| calligraphy-huangyou | 2 | 2 | 2 |
+| calligraphy-kai | 2 | 2 | 2 |
+| calligraphy-li | 2 | 2 | 2 |
+| calligraphy-liujianmaocao | 2 | 2 | 2 |
+| calligraphy-longcang | 2 | 2 | 2 |
+| calligraphy-mashanzheng | 2 | 2 | 2 |
+| calligraphy-qiuhong | 2 | 2 | 2 |
+| calligraphy-song | 2 | 2 | 2 |
+| calligraphy-wei | 2 | 2 | 2 |
+| calligraphy-wenkai | 2 | 2 | 2 |
+| calligraphy-xiaowei | 2 | 2 | 2 |
+| calligraphy-xiaxing | 2 | 2 | 2 |
+| calligraphy-xing | 2 | 2 | 2 |
+| calligraphy-yuanmo | 2 | 2 | 2 |
+| calligraphy-zhimangxing | 2 | 2 | 2 |
+| floor-mark-boarding | 2 | 2 | 2 |
+| floor-mark-direction | 2 | 2 | 2 |
+| floor-mark-waiting | 2 | 2 | 2 |
+| sign-wall | 2 | 2 | 2 |
 
 ### Train models (车辆)
 
-All selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rail /
-catenary) with production static, door, and transparent batching (`≤ 10%` Low
-budget, pinned by `game/test/train-lod.test.mjs`).
+All selectable formations (`A`/`B`/`C`/`D`/`L` × 2/3/4/6/8 cars × third-rail / catenary) built directly per independent tier (`≤ 10%` Low budget, pinned by `game/test/train-lod.test.mjs`).
 
-| Train model | Third-rail Low | Third-rail High | Catenary Low | Catenary High |
-|---|---:|---:|---:|---:|
-| A-2 | 24464 | 264278 | 26048 | 277638 |
-| A-3 | 34334 | 366112 | 35918 | 379472 |
-| A-4 | 44204 | 467946 | 45788 | 481306 |
-| A-6 | 63944 | 671614 | 65528 | 684974 |
-| A-8 | 83684 | 875282 | 86060 | 895322 |
-| B-2 | 21616 | 229616 | 23200 | 242976 |
-| B-3 | 30174 | 317306 | 31758 | 330666 |
-| B-4 | 38732 | 404996 | 40316 | 418356 |
-| B-6 | 55848 | 580376 | 57432 | 593736 |
-| B-8 | 72964 | 755756 | 75340 | 775796 |
-| C-2 | 21868 | 225488 | 23452 | 238848 |
-| C-3 | 30626 | 314694 | 32210 | 328054 |
-| C-4 | 39384 | 403900 | 40968 | 417260 |
-| C-6 | 56900 | 582312 | 58484 | 595672 |
-| C-8 | 74416 | 760724 | 76000 | 774084 |
-| D-2 | 30736 | 336836 | 32248 | 349868 |
-| D-3 | 40346 | 432018 | 41858 | 445050 |
-| D-4 | 49956 | 527200 | 51468 | 540232 |
-| D-6 | 69176 | 717564 | 70688 | 730596 |
-| D-8 | 88396 | 907928 | 89908 | 920960 |
-| L-2 | 17866 | 196956 | 19450 | 210316 |
-| L-3 | 25384 | 272474 | 26968 | 285834 |
-| L-4 | 32902 | 347992 | 34486 | 361352 |
-| L-6 | 47938 | 499028 | 50314 | 519068 |
-| L-8 | 62974 | 650064 | 65350 | 670104 |
+| Train model | Third-rail Low | Third-rail Balanced | Third-rail High | Catenary Low | Catenary Balanced | Catenary High |
+|---|---:|---:|---:|---:|---:|---:|
+| A-2 | 21840 | 64318 | 264278 | 23424 | 66638 | 277638 |
+| A-3 | 30714 | 91684 | 366112 | 32298 | 94004 | 379472 |
+| A-4 | 39588 | 119050 | 467946 | 41172 | 121370 | 481306 |
+| A-6 | 57336 | 173782 | 671614 | 58920 | 176102 | 684974 |
+| A-8 | 75084 | 228514 | 875282 | 77460 | 231994 | 895322 |
+| B-2 | 19272 | 55338 | 229616 | 20856 | 57658 | 242976 |
+| B-3 | 27014 | 78724 | 317306 | 28598 | 81044 | 330666 |
+| B-4 | 34756 | 102110 | 404996 | 36340 | 104430 | 418356 |
+| B-6 | 50240 | 148882 | 580376 | 51824 | 151202 | 593736 |
+| B-8 | 65724 | 195654 | 755756 | 68100 | 199134 | 775796 |
+| C-2 | 19716 | 59652 | 225488 | 21300 | 61972 | 238848 |
+| C-3 | 27658 | 84038 | 314694 | 29242 | 86358 | 328054 |
+| C-4 | 35600 | 108424 | 403900 | 37184 | 110744 | 417260 |
+| C-6 | 51484 | 157196 | 582312 | 53068 | 159516 | 595672 |
+| C-8 | 67368 | 205968 | 760724 | 68952 | 208288 | 774084 |
+| D-2 | 28448 | 78762 | 336836 | 29960 | 80882 | 349868 |
+| D-3 | 36930 | 101272 | 432018 | 38442 | 103392 | 445050 |
+| D-4 | 45412 | 123782 | 527200 | 46924 | 125902 | 540232 |
+| D-6 | 62376 | 168802 | 717564 | 63888 | 170922 | 730596 |
+| D-8 | 79340 | 213822 | 907928 | 80852 | 215942 | 920960 |
+| L-2 | 15770 | 45738 | 196956 | 17354 | 48058 | 210316 |
+| L-3 | 22628 | 66192 | 272474 | 24212 | 68512 | 285834 |
+| L-4 | 29486 | 86646 | 347992 | 31070 | 88966 | 361352 |
+| L-6 | 43202 | 127554 | 499028 | 45578 | 131034 | 519068 |
+| L-8 | 56918 | 168462 | 650064 | 59294 | 171942 | 670104 |
 
 ### Passenger models (乘客)
 
-All 440 baked soft-human variants (`game/src/assets/passenger-approved.json`) share 218,396 animated vertices and pack High/Low index tables over the same pose atlas: High spans 4,179–8,101 triangles (padded to 8,101) and Low spans 412–794 triangles (padded to 794, `< 10%` per variant; pinned by `game/test/passenger-lod.test.mjs`, see `game/src/assets/PASSENGERS.md`). Ambient road vehicles use authored Low car, bus, bicycle, and scooter meshes in bounded instance pools.
+All 440 baked soft-human variants (`game/src/assets/passenger-approved.json`) share 218,396 animated vertices and ship 3 independent index buffers (`High` 4,179–8,101 tris padded to 24,303 corners, `Balanced` padded to 10,596 corners / 3,532 tris, `Low` 412–794 tris padded to 2,382 corners / `< 10%` per variant; pinned by `game/test/passenger-lod.test.mjs`, see `game/src/assets/PASSENGERS.md`). Only the active tier's index buffer is resident at runtime; switching Model Detail enters `#game-loading`, disposes the previous tier's geometries, and loads the new tier. Ambient road vehicles use direct 3-tier meshes in bounded instance pools.
 
-### Unity native Mesh LOD generation
+### Independent 3-tier model architecture (Web & Unity)
 
-Unity uses native 3-tier Mesh LODs (`LOD0` High, `LOD1` Balanced, `LOD2` Low) targeting `LOD2 × 2 ≤ LOD0` (≥ 50% reduction; zero-triangle geometry, 2-triangle quads, and explicitly retained procedural paths are exceptions).
+Both Web (`game/`) and Unity (`unity/`) serve **3 independent model tiers** (`High`, `Balanced`, `Low`) directly from model builders/prefabs with **strict single-tier residency** (zero runtime simplification from High, zero `lowDetailGeometry` proxies, zero `forceMeshLod = 0` overrides). Switching Model Detail enters the loading screen (`#game-loading`), unloads the previous tier's assets (`dispose` on Web; `ReleaseLoadedPrefabs()` + `Resources.UnloadUnusedAssets()` on Unity), and loads only the selected tier while preserving committed document/revision, undo history, simulation, camera pose, and active floor.
 
-- **Rigid prefabs**: `StationRigidModelLods` sidecars under `unity/Assets/StationDesigner/Resources/ModelLods/Rigid/`, baked via `Metro / Station Game / Bake All Rigid Model LODs` or `metro bake_rigid_model_lod --prefab <PrefabName>` (**321** rigid prefabs, **169** with `LOD2 < LOD0`, **908 / 10,238** distinct meshes carrying 3 baked tiers; Low target: **143 Pass / 162 Miss / 16 Exception / 0 Unmeasured**; `0` missing sidecar bindings, though `audit-model-lod-coverage.mjs --strict` currently reports `70` unresolved due to `65` stale `PrefabDependencyHash` entries in CSV audit and `5` newly added procedural keys `mirror`, `tunnel-cable-rack`, `tunnel-floor-conduit`, `tunnel-junction-box`, `tunnel-wall-light`).
-- **Train formations**: All 50 compacted formations (`A`–`L` × 2/3/4/6/8 × third-rail/catenary) use baked Low meshes in `Resources/ModelLods/TrainMeshes.asset` (`node tools/unity-assets/export-formations.mjs <dir> --lod-meshes` + `metro bake_train_lods --export-path <dir>`), saving **52.0%–75.3%** triangles at `LOD2` (50/50 Pass).
-- **Procedural & passengers**: Procedural builders (rails, ticket/info booths) pack 3-tier ranges with `StationMeshLodIndices`; stand-in and local soft-human passenger catalogues carry per-tier meshes.
-- **Inventory refresh**: Run `metro model_lod_inventory` in the live Editor then `node tools/unity-assets/write-model-lod-inventory.mjs --strict` to refresh [unity-model-lod-inventory.md](unity-model-lod-inventory.md).
+- **Web live switch (`zoo` demo, 4,759 modules / 14,499 cells, headless Chrome WebGL2)**:
+  - **High**: `1,562,134` triangles · `2,341` draw calls · `3,184` GPU geometries · `1,536` textures.
+  - **Balanced**: `532,478` triangles (`-65.9%`) · `1,861` draw calls (`-20.5%`) · `1,959` GPU geometries (`-38.5%`) · `490` textures.
+  - **Low**: `162,846` triangles (`-89.6%`) · `1,086` draw calls (`-53.6%`) · `1,290` GPU geometries (`-59.5%`) · `360` textures.
+  - **Round-trip High**: `1,562,134` triangles (exact) · `2,341` draw calls · `2,551` GPU geometries (zero geometry leak across 3 switches, zero WebGL/console errors).
+- **Web memory footprint (`tianhe` demo, 77,417 modules / 146,937 cells, fresh clean Chrome profile per tier, post-GC)**:
+  - **High**: `4,225.9 MB` JS heap (`724.1 MB` V8 managed heap) · `1,685.4 MB` scene geometry TypedArray buffers (`79,170` meshes / `15,561` GPU geoms / `6,530` textures) · `12,012 MB` Chrome total private RAM (`11,944 MB` working set) · `12,834,750` tris / `9,365` calls.
+  - **Balanced**: `2,247.7 MB` JS heap (`-46.8%`, `620.3 MB` V8 managed) · `667.6 MB` scene geometry buffers (`-60.4%`, `59,344` meshes / `10,703` GPU geoms / `4,034` textures) · `8,506 MB` Chrome total private RAM (`-29.2%`, `8,508 MB` WS) · `4,436,174` tris (`-65.4%`) / `6,887` calls.
+  - **Low**: `1,516.3 MB` JS heap (`-64.1%`, `510.2 MB` V8 managed) · `308.4 MB` scene geometry buffers (`-81.7%`, `43,144` meshes / `3,762` GPU geoms / `257` textures) · `6,702 MB` Chrome total private RAM (`-44.2%`, `6,733 MB` WS) · `1,028,164` tris (`-92.0%`) / `2,466` calls.
+- **Unity rigid & train tier prefabs**: Replaced the legacy `125.3 MB` `Resources/ModelLods/` native Mesh LOD sidecars with independent nested tier prefabs under `unity/Assets/StationDesigner/Resources/ModelTiers/{High,Balanced,Low}/` (`5.67 MB` High + `5.01 MB` Balanced + `5.01 MB` Low = `15.69 MB` total across 380 prefabs × 3 tiers) referencing mesh-only libraries in `Generated/ModelTierMeshes/{Balanced,Low}/` and sharing canonical High URP materials/textures (zero texture duplication). `RuntimeCatalogue` and `TrainCatalogue` store only `resourceName` (zero serialized `GameObject` prefab references) and unload on tier switch.
+  - **Rigid prefabs (`330`)**: `296` with `Low < High` (up from `169 / 321`), summed triangles **`1,120,596` (High) → `415,501` (Balanced, `-62.9%`) → `45,425` (Low, `-95.9%`)**; Low target **`283 Pass / 31 Miss / 16 Exception / 0 Unmeasured`** (up from `143 Pass / 162 Miss`), with `0` non-monotonic prefabs (`Balanced ≤ High`, `Low ≤ High`). All 9 tree species step down independently (e.g. `Tree`: `18,432 → 5,847 → 396`).
+  - **Train formations (`50`)**: All 50 selectable formations (`A`–`L` × 2/3/4/6/8 × third-rail/catenary) ship as independent High/Balanced/Low prefabs saving **`~75%` in Balanced** and **`~91.5%` in Low** (`50 / 50 Pass`, e.g. `FormationA2Overhead`: `277,638 → 66,702 → 23,532`), preserving door and signage hierarchies.
+  - **Procedural & passengers**: Procedural C# builders (`RailRunGeometry`, `StationLawnGrass`, `StationStructureModuleViews`, etc.) emit direct single-tier geometry for `ModelDetailTiers.Active` (`3 / 3 Pass`: slab track `2,592 → 1,844 → 768`, ballast track `3,206 → 2,138 → 1,062`, meadow grass `2,250 → 132 → 0`). Local soft-human passengers split into 3 tier catalogues (`passenger-catalogue-{high,balanced,low}.asset`, `440 / 440 Pass`) kept strictly inside `Generated/Passengers/` (never under `Resources/`).
+- **Tier rebuild & inventory refresh**: Run `node tools/unity-assets/export-model-tiers.mjs`, then `./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/unity/model-tiers`, then `node tools/unity-assets/write-model-lod-inventory.mjs` to refresh [unity-model-lod-inventory.md](unity-model-lod-inventory.md).

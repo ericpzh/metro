@@ -2,7 +2,7 @@
 // for the shared kit.
 
 import * as THREE from 'three'
-import { omitModelDetail, surfaceModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierPanelGeometry, tierRodGeometry } from '../tierGeometry.ts'
 import { PieceBuilder, plate, plateOf, slab } from '../PieceBuilder.ts'
 import type { ModuleContext, PrintedFace } from '../PieceBuilder.ts'
 import { lineMapSpec } from '../../../sim/linemaps.ts'
@@ -43,8 +43,8 @@ const STAND_FACE_Y = STAND_CHASSIS_DEPTH / 2 + STAND_BEZEL_DEPTH // 0.080 m
  * `StationLineMapArtwork.AdaptGeometry` can slide and 1-axis-scale each edge to
  * any non-square city map aspect ratio with zero gasket gap and zero bezel
  * distortion, while Three.js `batchStaticModule` merges siblings per material.
- * Every emitted mesh is tagged with `omitModelDetail` so Web Low LOD stays within
- * strict triangle budgets (`4` wall / `16` stand).
+ * Frame hardware is skipped entirely in Web Low LOD so Low stays within
+ * strict triangle budgets (`4` wall / `18` stand).
  */
 function addLineMapFrameHardware(
   parent: THREE.Group,
@@ -69,6 +69,7 @@ function addLineMapFrameHardware(
     mount, pw, ph, pz, bodyPadW, bodyPadH, borderW, borderH,
     gasketWidth: gw, screwRadius, chassisCenterY, chassisHalfD, faces,
   } = opts
+  const high = isHighDetail()
   const bezelProud = 0.0085
   const gasketProud = 0.0046
   const outerInset = 0.003
@@ -184,31 +185,36 @@ function addLineMapFrameHardware(
   const louverDepth = isStand ? Math.min(0.072, chassisHalfD * 1.2) : 0.076
   const topVentBanks = pw >= 1.25 ? 2 : 1
   const topBankW = Math.min(0.68, (pw * 0.72) / topVentBanks)
+  const ventSlots = high ? 5 : 2
   for (let i = 0; i < topVentBanks; i++) {
     const bx = topVentBanks === 1 ? 0 : (-0.5 + (i + 0.5) / topVentBanks) * (pw * 0.82)
-    topHw.louverBank('+z', bx, louverY, bodyPadH, topBankW, louverDepth, 5, { orient: 'horizontal', proud: 0.0055 })
+    topHw.louverBank('+z', bx, louverY, bodyPadH, topBankW, louverDepth, ventSlots, { orient: 'horizontal', proud: 0.0055 })
   }
   if (isStand) {
     // Two underside intake banks flanking the central post receiver saddle.
     const botBankW = Math.min(0.56, pw * 0.32)
     for (const sx of [-1, 1]) {
       const bx = sx * (pw * 0.28)
-      botHw.louverBank('-z', bx, louverY, -bodyPadH, botBankW, louverDepth, 5, { orient: 'horizontal', proud: 0.0055 })
-      botHw.faceBox('black', '-z', bx, -0.044, -bodyPadH, 0, 0, 0.0014, 0.022, 0.008, 0.0028)
-      botHw.faceBox('black', '-z', bx, 0.044, -bodyPadH, 0, 0, 0.0014, 0.022, 0.008, 0.0028)
+      botHw.louverBank('-z', bx, louverY, -bodyPadH, botBankW, louverDepth, ventSlots, { orient: 'horizontal', proud: 0.0055 })
+      if (high) {
+        botHw.faceBox('black', '-z', bx, -0.044, -bodyPadH, 0, 0, 0.0014, 0.022, 0.008, 0.0028)
+        botHw.faceBox('black', '-z', bx, 0.044, -bodyPadH, 0, 0, 0.0014, 0.022, 0.008, 0.0028)
+      }
     }
     // Bolted upper post receiver saddle collar on the underside of the stand chassis.
     botHw.box('darkSteel', 0, 0, -(bodyPadH + 0.007), 0.20, 0.112, 0.014)
-    for (const sx of [-0.076, 0.076]) {
-      for (const sy of [-0.038, 0.038]) {
-        botHw.cyl('steel', sx, sy, -(bodyPadH + 0.016), 0.0055, 0.006, 'z', 6)
+    if (high) {
+      for (const sx of [-0.076, 0.076]) {
+        for (const sy of [-0.038, 0.038]) {
+          botHw.cyl('steel', sx, sy, -(bodyPadH + 0.016), 0.0055, 0.006, 'z', 6)
+        }
       }
     }
   } else {
     for (let i = 0; i < topVentBanks; i++) {
       const bx = topVentBanks === 1 ? 0 : (-0.5 + (i + 0.5) / topVentBanks) * (pw * 0.82)
-      botHw.louverBank('-z', bx, louverY, -bodyPadH, topBankW, louverDepth, 5, { orient: 'horizontal', proud: 0.0055 })
-      botHw.faceBox('black', '-z', bx, -0.384, -bodyPadH, 0, 0, 0.0014, 0.022, 0.008, 0.0028)
+      botHw.louverBank('-z', bx, louverY, -bodyPadH, topBankW, louverDepth, ventSlots, { orient: 'horizontal', proud: 0.0055 })
+      if (high) botHw.faceBox('black', '-z', bx, -0.384, -bodyPadH, 0, 0, 0.0014, 0.022, 0.008, 0.0028)
     }
   }
 
@@ -225,17 +231,20 @@ function addLineMapFrameHardware(
     proud: 0.0052,
     pullHandle: hatchH >= 0.32,
   })
-  rightHw.cableGland('+x', bodyPadW, flankY - 0.010, hatchZ - hatchH / 2 - 0.042, 0.011, 0.013)
-  rightHw.screw('+x', bodyPadW, flankY + 0.026, hatchZ - hatchH / 2 - 0.042, 0.0046, 0.0026)
+  if (high) {
+    rightHw.cableGland('+x', bodyPadW, flankY - 0.010, hatchZ - hatchH / 2 - 0.042, 0.011, 0.013)
+    rightHw.screw('+x', bodyPadW, flankY + 0.026, hatchZ - hatchH / 2 - 0.042, 0.0046, 0.0026)
+  }
   if (ph >= 0.85) {
-    rightHw.louverBank('+x', bodyPadW, flankY, ph * 0.26, flankW, Math.min(0.36, ph * 0.28), 7, { orient: 'horizontal', proud: 0.0050 })
-    rightHw.nameplate('+x', bodyPadW, flankY, hatchZ + hatchH / 2 + 0.055, Math.min(0.068, flankW - 0.016), 0.046, 0.0026)
+    rightHw.louverBank('+x', bodyPadW, flankY, ph * 0.26, flankW, Math.min(0.36, ph * 0.28), high ? 7 : 3, { orient: 'horizontal', proud: 0.0050 })
+    if (high) rightHw.nameplate('+x', bodyPadW, flankY, hatchZ + hatchH / 2 + 0.055, Math.min(0.068, flankW - 0.016), 0.046, 0.0026)
   }
   const sideBanks = ph >= 2.2 ? 3 : ph >= 1.0 ? 2 : 1
   const sideBankH = Math.min(0.42, (ph * 0.64) / sideBanks)
   for (let i = 0; i < sideBanks; i++) {
     const bz = sideBanks === 1 ? 0 : (-0.5 + (i + 0.5) / sideBanks) * (ph * 0.68)
-    leftHw.louverBank('-x', -bodyPadW, flankY, bz, flankW, sideBankH, Math.max(5, Math.round(sideBankH * 22)), { orient: 'horizontal', proud: 0.0050 })
+    const slots = Math.max(high ? 5 : 2, Math.round(sideBankH * (high ? 22 : 10)))
+    leftHw.louverBank('-x', -bodyPadW, flankY, bz, flankW, sideBankH, slots, { orient: 'horizontal', proud: 0.0050 })
   }
 
   // 6. Bolted rear wall-mount standoff brackets along the y = -0.50 wall plane (`wall` only).
@@ -244,16 +253,16 @@ function addLineMapFrameHardware(
     for (let i = 0; i < cleatCount; i++) {
       const cx = cleatCount === 1 ? 0 : (-0.5 + (i + 0.5) / cleatCount) * (pw * 0.86)
       topHw.box('steel', cx, -0.489, bodyPadH + 0.008, 0.082, 0.022, 0.016)
-      topHw.cyl('steel', cx, -0.474, bodyPadH + 0.010, 0.0065, 0.008, 'y', 6)
+      if (high) topHw.cyl('steel', cx, -0.474, bodyPadH + 0.010, 0.0065, 0.008, 'y', 6)
       botHw.box('steel', cx, -0.489, -(bodyPadH + 0.008), 0.082, 0.022, 0.016)
-      botHw.cyl('steel', cx, -0.474, -(bodyPadH + 0.010), 0.0065, 0.008, 'y', 6)
+      if (high) botHw.cyl('steel', cx, -0.474, -(bodyPadH + 0.010), 0.0065, 0.008, 'y', 6)
     }
     const sideCleatZ = Math.max(0.08, ph / 2 + bodyPadH - 0.065)
     for (const sz of [-sideCleatZ, sideCleatZ]) {
       leftHw.box('steel', -(bodyPadW + 0.008), -0.489, sz, 0.016, 0.022, 0.064)
-      leftHw.cyl('steel', -(bodyPadW + 0.008), -0.474, sz, 0.0058, 0.008, 'y', 6)
+      if (high) leftHw.cyl('steel', -(bodyPadW + 0.008), -0.474, sz, 0.0058, 0.008, 'y', 6)
       rightHw.box('steel', bodyPadW + 0.008, -0.489, sz, 0.016, 0.022, 0.064)
-      rightHw.cyl('steel', bodyPadW + 0.008, -0.474, sz, 0.0058, 0.008, 'y', 6)
+      if (high) rightHw.cyl('steel', bodyPadW + 0.008, -0.474, sz, 0.0058, 0.008, 'y', 6)
     }
   }
 
@@ -273,7 +282,7 @@ function addLineMapFrameHardware(
 /**
  * Industrial plinth anchor plate, corner hex anchor bolts, and bolted post base
  * collar flange for the standing line-map totem (strictly inside the 0.62 × 0.62 m
- * plinth footprint and `omitModelDetail` for Low LOD).
+ * plinth footprint and skipped in Low LOD).
  */
 function addStandPlinthHardware(parent: THREE.Group, mats: DisplayHardwareMats): void {
   const hw = new DisplayFrameHardware()
@@ -343,6 +352,7 @@ function buildLineMap(ctx: ModuleContext, mod: Extract<Module, { type: 'linemap'
     return mesh
   }
 
+  const low = isLowDetail()
   if (spec.mount === 'stand') {
     // The totem is a two-cell run like the wall board, so it is centred on its run and
     // turned with the placement rotation: a plinth and a post under the same backlit
@@ -354,31 +364,41 @@ function buildLineMap(ctx: ModuleContext, mod: Extract<Module, { type: 'linemap'
     const base = zc - frameHeight / 2
     // Plinth and post, standing on the floor in the middle of the run: the board is
     // carried, not propped, so the whole piece fits the cell column it reserves.
-    surfaceModelDetail(slab(g, ctx.mats.darkSteel, 0, 0, 0.035, 0.62, 0.62, 0.07), 'z', 1)
-    tubeModelDetail(slab(g, ctx.mats.steel, 0, 0, base / 2 + 0.035, 0.12, 0.12, Math.max(0.1, base - 0.035)))
-    addStandPlinthHardware(g, hwMats)
+    const plinth = new THREE.Mesh(tierPanelGeometry(0.62, 0.62, 0.07, 'z', undefined, 1), ctx.mats.darkSteel)
+    plinth.position.set(0, 0, 0.035)
+    g.add(plinth)
+    const post = new THREE.Mesh(tierRodGeometry(0.12, 0.12, Math.max(0.1, base - 0.035), 'z'), ctx.mats.steel)
+    post.position.set(0, 0, base / 2 + 0.035)
+    g.add(post)
+    if (!low) addStandPlinthHardware(g, hwMats)
     // Central darkSteel chassis + front/back brushed stainless steel bezel backing slabs.
-    omitModelDetail(slab(g, ctx.mats.darkSteel, 0, 0, zc, frameWidth + 0.06, STAND_CHASSIS_DEPTH, frameHeight + 0.06))
-    surfaceModelDetail(slab(g, ctx.mats.steel, 0, -(STAND_CHASSIS_DEPTH / 2 + STAND_BEZEL_DEPTH / 2), zc, frameWidth + 0.10, STAND_BEZEL_DEPTH, frameHeight + 0.10), 'y', -1)
-    surfaceModelDetail(slab(g, ctx.mats.steel, 0, STAND_CHASSIS_DEPTH / 2 + STAND_BEZEL_DEPTH / 2, zc, frameWidth + 0.10, STAND_BEZEL_DEPTH, frameHeight + 0.10), 'y', 1)
-    addLineMapFrameHardware(g, hwMats, {
-      mount: 'stand',
-      pw: frameWidth,
-      ph: frameHeight,
-      pz: zc,
-      bodyPadW: 0.03,
-      bodyPadH: 0.03,
-      borderW: 0.05,
-      borderH: 0.05,
-      gasketWidth: 0.010,
-      screwRadius: 0.0052,
-      chassisCenterY: 0,
-      chassisHalfD: STAND_CHASSIS_DEPTH / 2,
-      faces: [
-        { dir: '-y', faceY: -STAND_FACE_Y, seamY: -0.058, hingeY: -0.052 },
-        { dir: '+y', faceY: STAND_FACE_Y, seamY: 0.058, hingeY: 0.052 },
-      ],
-    })
+    if (!low) slab(g, ctx.mats.darkSteel, 0, 0, zc, frameWidth + 0.06, STAND_CHASSIS_DEPTH, frameHeight + 0.06)
+    const frontBezel = new THREE.Mesh(tierPanelGeometry(frameWidth + 0.10, STAND_BEZEL_DEPTH, frameHeight + 0.10, 'y', undefined, -1), ctx.mats.steel)
+    frontBezel.position.set(0, -(STAND_CHASSIS_DEPTH / 2 + STAND_BEZEL_DEPTH / 2), zc)
+    g.add(frontBezel)
+    const backBezel = new THREE.Mesh(tierPanelGeometry(frameWidth + 0.10, STAND_BEZEL_DEPTH, frameHeight + 0.10, 'y', undefined, 1), ctx.mats.steel)
+    backBezel.position.set(0, STAND_CHASSIS_DEPTH / 2 + STAND_BEZEL_DEPTH / 2, zc)
+    g.add(backBezel)
+    if (!low) {
+      addLineMapFrameHardware(g, hwMats, {
+        mount: 'stand',
+        pw: frameWidth,
+        ph: frameHeight,
+        pz: zc,
+        bodyPadW: 0.03,
+        bodyPadH: 0.03,
+        borderW: 0.05,
+        borderH: 0.05,
+        gasketWidth: 0.010,
+        screwRadius: 0.0052,
+        chassisCenterY: 0,
+        chassisHalfD: STAND_CHASSIS_DEPTH / 2,
+        faces: [
+          { dir: '-y', faceY: -STAND_FACE_Y, seamY: -0.058, hingeY: -0.052 },
+          { dir: '+y', faceY: STAND_FACE_Y, seamY: 0.058, hingeY: 0.052 },
+        ],
+      })
+    }
     board(0, -0.06 - FACE_STAND_OFF, zc, 0).userData.lineMapFace = 'front'
     board(0, 0.06 + FACE_STAND_OFF, zc, Math.PI).userData.lineMapFace = 'back'
     return g
@@ -392,25 +412,29 @@ function buildLineMap(ctx: ModuleContext, mod: Extract<Module, { type: 'linemap'
   const pz = spec.panelZ
   // Housing flat against the wall, with a steel edge frame around it — the same
   // construction a 广告牌 uses, in the map's own format.
-  omitModelDetail(slab(g, ctx.mats.darkSteel, 0, -BOARD_OFFSET, pz, frameWidth + 0.08, FRAME_DEPTH, frameHeight + 0.1))
-  surfaceModelDetail(slab(g, ctx.mats.steel, 0, -BOARD_OFFSET + FRAME_DEPTH / 2, pz, frameWidth + 0.12, 0.04, frameHeight + 0.14), 'y', 1)
-  addLineMapFrameHardware(g, hwMats, {
-    mount: 'wall',
-    pw: frameWidth,
-    ph: frameHeight,
-    pz,
-    bodyPadW: 0.04,
-    bodyPadH: 0.05,
-    borderW: 0.06,
-    borderH: 0.07,
-    gasketWidth: 0.011,
-    screwRadius: 0.0056,
-    chassisCenterY: -BOARD_OFFSET,
-    chassisHalfD: FRAME_DEPTH / 2,
-    faces: [
-      { dir: '+y', faceY: -0.320, seamY: -0.364, hingeY: -0.366 },
-    ],
-  })
+  if (!low) slab(g, ctx.mats.darkSteel, 0, -BOARD_OFFSET, pz, frameWidth + 0.08, FRAME_DEPTH, frameHeight + 0.1)
+  const wallFrame = new THREE.Mesh(tierPanelGeometry(frameWidth + 0.12, 0.04, frameHeight + 0.14, 'y', undefined, 1), ctx.mats.steel)
+  wallFrame.position.set(0, -BOARD_OFFSET + FRAME_DEPTH / 2, pz)
+  g.add(wallFrame)
+  if (!low) {
+    addLineMapFrameHardware(g, hwMats, {
+      mount: 'wall',
+      pw: frameWidth,
+      ph: frameHeight,
+      pz,
+      bodyPadW: 0.04,
+      bodyPadH: 0.05,
+      borderW: 0.06,
+      borderH: 0.07,
+      gasketWidth: 0.011,
+      screwRadius: 0.0056,
+      chassisCenterY: -BOARD_OFFSET,
+      chassisHalfD: FRAME_DEPTH / 2,
+      faces: [
+        { dir: '+y', faceY: -0.320, seamY: -0.364, hingeY: -0.366 },
+      ],
+    })
+  }
   board(0, -BOARD_OFFSET + FRAME_DEPTH / 2 + FACE_STAND_OFF, pz, Math.PI).userData.lineMapFace = 'front'
   return g
 }

@@ -1,7 +1,7 @@
 import { t } from '../../../sim/i18n.ts'
 import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
-import { surfaceModelDetail } from '../../modelDetail.ts'
+import { isLowDetail, tierPanelGeometry } from '../tierGeometry.ts'
 import type { Module } from '../../../sim/types.ts'
 import { psdEndOffset, psdEndSpan } from '../../../sim/psdEnds.ts'
 import { PieceBuilder } from '../PieceBuilder.ts'
@@ -14,7 +14,7 @@ export class PsdEndModel extends PieceBuilder {
   build(mod: Extract<Module, { type: 'psd-end' }>): THREE.Group {
     if (mod.cfg.variant === 'cover') {
       const group = new THREE.Group()
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(mod.cfg.width ?? 1, mod.cfg.depth ?? 0.24, 1), this.ctx.mats.white)
+      const panel = new THREE.Mesh(tierPanelGeometry(mod.cfg.width ?? 1, mod.cfg.depth ?? 0.24, 1, 'y'), this.ctx.mats.white)
       panel.name = 'psd-cover-panel'
       panel.position.set(mod.cfg.offset?.[0] ?? 0, (mod.cfg.side === 'right' ? 0.34 : -0.34) + (mod.cfg.offset?.[1] ?? 0), 0.5)
       panel.castShadow = true
@@ -122,7 +122,32 @@ export class PsdEndModel extends PieceBuilder {
       child.geometry.computeBoundingSphere()
     }
     finishPsdHousing(group)
-    group.traverse(mesh => { if (mesh instanceof THREE.Mesh && mesh.geometry instanceof THREE.BoxGeometry) surfaceModelDetail(mesh, 'y') })
+    if (isLowDetail()) {
+      group.traverse(mesh => {
+        if (!(mesh instanceof THREE.Mesh)) return
+        const geo = mesh.geometry
+        const pos = geo.getAttribute('position')
+        const normal = geo.getAttribute('normal')
+        if (!pos || !normal) return
+        const mat = Array.isArray(mesh.material) ? null : mesh.material
+        const doubleSided = mat?.side === THREE.DoubleSide
+        const index = geo.index
+        const count = index ? index.count : pos.count
+        if (count <= 6) return
+        const kept: number[] = []
+        for (let i = 0; i < count; i += 3) {
+          const v0 = index ? index.getX(i) : i
+          const ny = normal.getY(v0)
+          if (doubleSided ? ny > 0.9 : Math.abs(ny) > 0.9) {
+            kept.push(v0, index ? index.getX(i + 1) : i + 1, index ? index.getX(i + 2) : i + 2)
+          }
+        }
+        if (kept.length > 0 && kept.length < count) {
+          geo.setIndex(kept)
+          geo.clearGroups()
+        }
+      })
+    }
     return group
   }
 }

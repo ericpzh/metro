@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System;
+using UnityEngine;
 
 namespace Metro.View {
     /// <summary>
@@ -18,15 +19,54 @@ namespace Metro.View {
 
         static PassengerCatalogueAnchor active;
         static PassengerCatalogue injected;
+        static ModelDetailTier injectedTier = ModelDetailTier.High;
+        static bool injectedFromResolver;
+        static Func<ModelDetailTier, PassengerCatalogue> tierResolver;
 
         /// <summary>The anchor the last Awake registered, if its asset is still alive.</summary>
         public static PassengerCatalogueAnchor Active => active;
 
-        public static void Inject(PassengerCatalogue catalogue) => injected = catalogue;
-        public static void ClearInjection() => injected = null;
+        public static void RegisterTierResolver(Func<ModelDetailTier, PassengerCatalogue> resolver) {
+            tierResolver = resolver;
+            if (injectedFromResolver) {
+                injected = null;
+                injectedFromResolver = false;
+            }
+        }
 
-        /// <summary>The bound catalogue, or null. Never substitutes a stand-in catalogue.</summary>
-        public static PassengerCatalogue Resolve() {
+        public static void Inject(PassengerCatalogue catalogue) {
+            injected = catalogue;
+            injectedTier = ModelDetailTiers.Active;
+            injectedFromResolver = false;
+        }
+
+        public static void ClearInjection() {
+            injected = null;
+            injectedFromResolver = false;
+        }
+
+        /// <summary>Release any dynamically resolved tier catalogue before <see cref="Resources.UnloadUnusedAssets"/>.</summary>
+        public static void ReleaseLoadedTier() {
+            if (injectedFromResolver) {
+                injected = null;
+                injectedFromResolver = false;
+            }
+        }
+
+        /// <summary>The bound catalogue for the active model detail tier, or null. Never substitutes a stand-in catalogue.</summary>
+        public static PassengerCatalogue Resolve() => Resolve(ModelDetailTiers.Active);
+
+        public static PassengerCatalogue Resolve(ModelDetailTier tier) {
+            if (injected != null && (!injectedFromResolver || injectedTier == tier)) return injected;
+            if (tierResolver != null) {
+                var resolved = tierResolver(tier);
+                if (resolved != null) {
+                    injected = resolved;
+                    injectedTier = tier;
+                    injectedFromResolver = true;
+                    return resolved;
+                }
+            }
             if (injected != null) return injected;
             if (active != null && active.catalogue != null) return active.catalogue;
             var found = FindAnyObjectByType<PassengerCatalogueAnchor>();

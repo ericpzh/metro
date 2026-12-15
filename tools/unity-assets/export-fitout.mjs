@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas, loadImage } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 // The fitout family: the shop / booth interiors generated from a station document
 // and the roadside pieces generated from the same document.
 //
@@ -337,7 +340,7 @@ async function finish(spec, built, extras = {}, options = {}) {
   root.add(built)
   root.updateMatrixWorld(true)
   const raw = new THREE.Box3().setFromObject(built)
-  if (options.floorAtZero !== false) built.position.z -= raw.min.z
+  if (options.floorAtZero !== false && !raw.isEmpty()) built.position.z -= raw.min.z
   root.updateMatrixWorld(true)
 
   const instanceColors = expandInstances(built)
@@ -397,7 +400,9 @@ async function finish(spec, built, extras = {}, options = {}) {
       if (material.normalMap) textures.add(material.normalMap)
     }
   })
-  assert.ok(meshCount > 0, `${spec.prefab}: exported no geometry`)
+  if (!options.allowEmpty) {
+    assert.ok(meshCount > 0, `${spec.prefab}: exported no geometry`)
+  }
   assert.ok(Number.isInteger(triangles), `${spec.prefab}: triangle count is not an integer`)
 
   for (const [name, position] of Object.entries(anchors)) {
@@ -408,14 +413,17 @@ async function finish(spec, built, extras = {}, options = {}) {
   }
 
   const bounds = new THREE.Box3().setFromObject(root)
-  const size = bounds.getSize(new THREE.Vector3())
+  const emptyBounds = bounds.isEmpty()
+  const size = emptyBounds ? new THREE.Vector3(0, 0, 0) : bounds.getSize(new THREE.Vector3())
   const materials = [...used.values()].sort()
 
   // A quick sanity check shared by every asset: the measured envelope has to be
   // a real three-dimensional object, and the builder's own origin has to be the
   // prefab's floor.
-  assert.ok(size.x > 0.01 && size.y > 0.01 && size.z > 0.01, `${spec.prefab}: degenerate bounds`)
-  assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.prefab}: floor is not at z=0 (min z ${bounds.min.z})`)
+  if (!options.allowEmpty || meshCount > 0) {
+    assert.ok(size.x > 0.01 && size.y > 0.01 && size.z > 0.01, `${spec.prefab}: degenerate bounds`)
+    assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.prefab}: floor is not at z=0 (min z ${bounds.min.z})`)
+  }
 
   const gltfRoot = new THREE.Group()
   gltfRoot.name = spec.prefab
@@ -447,8 +455,8 @@ async function finish(spec, built, extras = {}, options = {}) {
     provenance: 'Repository procedural fit-out geometry, station-document canvases and one repository poster; no third-party assets',
     licenseRecord: 'Repository-authored procedural geometry and canvas art',
     units: 'metres',
-    min: bounds.min.toArray(),
-    max: bounds.max.toArray(),
+    min: emptyBounds ? [0, 0, 0] : bounds.min.toArray(),
+    max: emptyBounds ? [0, 0, 0] : bounds.max.toArray(),
     size: size.toArray(),
     triangles,
     meshes: meshCount,
@@ -693,7 +701,9 @@ function spec(row, prefab, source) {
       built.add(clone)
       batches++
     })
-    assert.ok(batches > 0, `shop-stock: ${fixture.variant} produced no stock batches`)
+    if (DETAIL !== 'low') {
+      assert.ok(batches > 0, `shop-stock: ${fixture.variant} produced no stock batches`)
+    }
     cases.push({
       name: `stock-${fixture.tag}`,
       detail: `${fixture.variant} stock batches lifted from the room fit-out`,
@@ -705,7 +715,7 @@ function spec(row, prefab, source) {
   const manifest = await finish(s, built, {
     cases,
     notes: 'The shelf stock itself: the InstancedMesh batches ShopStock.stockBatch writes, extracted from four ShopShelves fit-outs so boxes, spheres, cylinders, bananas and shirts are all present, then expanded to per-colour meshes for glTF.',
-  }, { floorAtZero: true })
+  }, { floorAtZero: true, allowEmpty: DETAIL === 'low' })
   assets.push(manifest)
 }
 

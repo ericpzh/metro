@@ -787,7 +787,6 @@ export class CctvMonitorSystem extends SceneSystem {
       child === this.trains.trainGroup ||
       child === this.roads.root ||
       child === this.crowd.agents ||
-      child === this.crowd.agentsLow ||
       child === this.crowd.blobs ||
       child.userData.stationStaff === true
     ) return true
@@ -859,7 +858,7 @@ export class CctvMonitorSystem extends SceneSystem {
       if (!usedLocalOverride) {
         this.modules.batches.updateDetail(this.captureCam, h)
       }
-      this.modules.surfaces.updateDetail(this.captureCam, h)
+      this.modules.surfaces.updateDetail(this.captureCam)
 
       const levelBase = this.ctx.stationData?.levelBase ?? 0
       renderer.localClippingEnabled = false

@@ -93,6 +93,7 @@ export function stubCanvas(width = 512, height = 256) {
     strokeText: noop,
     measureText: (t) => ({ width: String(t).length * (parseFloat(g.font) || 10) * 0.95 }),
     createLinearGradient: () => ({ addColorStop: noop }),
+    createRadialGradient: () => ({ addColorStop: noop }),
     drawImage: (image, x, y, w, h) => {
       ops.images++
       ops.drawn.push({ icon: image?.__icon ?? null, x, y, w, h })

@@ -1120,7 +1120,6 @@ namespace Metro.App {
                     view.name = "ghost facility booth " + kind;
                     foreach (var renderer in view.GetComponentsInChildren<Renderer>(true)) {
                         if (renderer == null) continue;
-                        renderer.forceMeshLod = 0;
                         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                         renderer.receiveShadows = false;
                     }
@@ -2353,7 +2352,6 @@ namespace Metro.App {
                     fenceGo.transform.SetPositionAndRotation(fencePos, Quaternion.identity);
                     foreach (var renderer in fenceGo.GetComponentsInChildren<Renderer>(true)) {
                         if (renderer == null) continue;
-                        renderer.forceMeshLod = 0;
                         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                         renderer.receiveShadows = false;
                     }
@@ -2377,7 +2375,6 @@ namespace Metro.App {
                     barrierGo.transform.SetPositionAndRotation(barrierPos, ModulePlacement.Rotation(facts.Rotation));
                     foreach (var renderer in barrierGo.GetComponentsInChildren<Renderer>(true)) {
                         if (renderer == null) continue;
-                        renderer.forceMeshLod = 0;
                         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                         renderer.receiveShadows = false;
                     }
@@ -2432,7 +2429,6 @@ namespace Metro.App {
                     boothGo.name = "ghost " + draft.Id + " booth";
                     foreach (var renderer in boothGo.GetComponentsInChildren<Renderer>(true)) {
                         if (renderer == null) continue;
-                        renderer.forceMeshLod = 0;
                         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                         renderer.receiveShadows = false;
                     }
@@ -2509,7 +2505,6 @@ namespace Metro.App {
                                 arrowGo.AddComponent<MeshFilter>().sharedMesh = gateArrowMesh;
                                 var arrowRenderer = arrowGo.AddComponent<MeshRenderer>();
                                 arrowRenderer.sharedMaterial = EscalatorArrowMaterial(ok);
-                                arrowRenderer.forceMeshLod = 0;
                                 arrowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                                 arrowRenderer.receiveShadows = false;
                                 TrackOwnedMeshes(new List<Mesh> { gateArrowMesh }, target);
@@ -2565,7 +2560,6 @@ namespace Metro.App {
             Material lineMaterial = null;
             foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
                 if (renderer == null) continue;
-                renderer.forceMeshLod = 0;
                 var filter = renderer.GetComponent<MeshFilter>();
                 var mesh = filter != null ? filter.sharedMesh : null;
                 int count = renderer.sharedMaterials.Length;
@@ -2592,7 +2586,6 @@ namespace Metro.App {
                 arrowGo.AddComponent<MeshFilter>().sharedMesh = directionArrowMesh;
                 var arrowRenderer = arrowGo.AddComponent<MeshRenderer>();
                 arrowRenderer.sharedMaterial = EscalatorArrowMaterial(ok);
-                arrowRenderer.forceMeshLod = 0;
                 arrowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 arrowRenderer.receiveShadows = false;
                 TrackOwnedMeshes(new List<Mesh> { directionArrowMesh }, target);
@@ -2769,7 +2762,6 @@ namespace Metro.App {
             view.SetFaceTint(faceTint);
             foreach (var renderer in view.GetComponentsInChildren<Renderer>(true)) {
                 if (renderer == null) continue;
-                renderer.forceMeshLod = 0;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
             }
@@ -2825,7 +2817,6 @@ namespace Metro.App {
                 calligraphyBindings.Add(binding);
                 foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
                     if (renderer == null) continue;
-                    renderer.forceMeshLod = 0;
                     renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     renderer.receiveShadows = false;
                 }
@@ -2837,7 +2828,6 @@ namespace Metro.App {
             var fallbackMaterial = Tinted(ok, colour);
             foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
                 if (renderer == null) continue;
-                renderer.forceMeshLod = 0;
                 int count = renderer.sharedMaterials.Length;
                 var materials = new Material[count];
                 for (int i = 0; i < count; i++) materials[i] = fallbackMaterial;

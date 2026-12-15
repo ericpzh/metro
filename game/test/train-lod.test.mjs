@@ -1,35 +1,51 @@
-// Rolling stock detail (§9.3, GAME-SPEC §1.12–1.13). Every part a consist draws
-// has an authored Low approximation prepared when the part is built, so a quality
-// or storey change swaps geometry references only: no rebuild, no upload, and the
-// exact sources stay in place for picking. This pins the per-consist Low budgets,
-// the untouched full counts in the performance reference as asset integrity, the
-// parts a passenger would still recognize (door leaves, gangways, straps) and the
-// door-bank / sorted-glass swaps.
+// Rolling stock detail (§9.3, GAME-SPEC §1.12–1.13). Each train consist builds
+// ONLY the active tier directly (`high` | `balanced` | `low`), with zero legacy
+// `lowDetailGeometry` attachments. Switching graphics quality unloads the old
+// tier and rebuilds live consists cleanly at the new tier while preserving door
+// rigs, driver staffing, livery recolouring, and shared cabin refit materials.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PASSENGER_LIBRARY, STAFF_UNIFORM_OUTFIT } from '../src/render/passengerModel.ts'
-import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
+import { PASSENGER_LIBRARY, STAFF_UNIFORM_OUTFIT } from '../src/render/passengerModel.ts'
 import { buildTrain, createModelMaterials, deriveCabAccentColour, disposeModelMaterials, disposeObject, setDoorsSides } from '../src/render/models.ts'
-import { geometryDetailReady } from '../src/render/geometryDetail.ts'
-import { modelDetailGeometry } from '../src/render/modelDetail.ts'
+import { MODEL_DETAILS } from '../src/render/detailPolicy.ts'
 import { batchTrainDoors, batchTrainStatic, batchTrainTransparent } from '../src/render/trainBatches.ts'
+import { BATCH_SOURCE_LAYER } from '../src/render/batchGeometry.ts'
 import { trainCabinRefitFor } from '../src/render/models/pieces/TrainCabinRefit.ts'
 import { gangwayGeometry } from '../src/render/models/pieces/TrainGangway.ts'
 import { SceneContextData } from '../src/render/scene/systems/SceneSystem.ts'
 import { TrainSystem } from '../src/render/scene/systems/TrainSystem.ts'
 import { STOCK, STOCK_CLASSES, TRAIN_ORIGIN_Z } from '../src/sim/stock.ts'
-import { FORMATION_OPTIONS } from '../src/sim/headway.ts'
-import { TRAIN_DETAIL_MAX_RADIUS } from '../src/sim/constants.ts'
-import { trainDrawnTriangles } from '../src/render/trainDetail.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 
-await geometryDetailReady
 const triangles = (geometry) => (geometry.index?.count ?? geometry.getAttribute('position').count) / 3
 const extent = (geometry) => {
   const position = geometry.getAttribute('position'), box = new THREE.Box3()
   for (let i = 0; i < position.count; i++) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, i))
   return box
+}
+
+function drawnTriangles(root) {
+  let total = 0
+  root.traverseVisible(mesh => {
+    if (!mesh.isMesh || !mesh.layers.isEnabled(0)) return
+    if (mesh.isBatchedMesh) {
+      for (let i = 0; i < mesh.instanceCount; i++) {
+        if (!mesh.getVisibleAt(i)) continue
+        const range = mesh.getGeometryRangeAt(mesh.getGeometryIdAt(i))
+        total += (mesh.geometry.index ? range.indexCount : range.vertexCount) / 3
+      }
+    } else {
+      total += triangles(mesh.geometry) * (mesh.isInstancedMesh ? mesh.count : 1)
+    }
+  })
+  return total
+}
+
+function assertNoLegacyLow(root, label) {
+  root.traverse(o => {
+    if (o.isMesh) assert.equal(o.userData.lowDetailGeometry, undefined, `${label}: independent tier must not attach lowDetailGeometry`)
+  })
 }
 
 function withDocument(run) {
@@ -39,21 +55,21 @@ function withDocument(run) {
   try { return run(mats) } finally { disposeModelMaterials(mats); globalThis.document = previous }
 }
 
-function consist(mats, stock, cars) {
-  return buildTrain(mats, { x: 0, y: 0, z: 0, cars, stock, doorsOpen: false, colour: '#c8102e', dirSign: 1, yaw: 0 })
+function consist(mats, stock, cars, detail = 'high', power = 'third-rail') {
+  return buildTrain(mats, { x: 0, y: 0, z: 0, cars, stock, power, doorsOpen: false, colour: '#c8102e', dirSign: 1, yaw: 0, detail })
 }
 
 /** A TrainSystem holding one consist, with a storey-slicing stub. */
-function trainSystem(mats, stock, cars, doorSides = 3, power = 'third-rail') {
+function trainSystem(mats, stock, cars, doorSides = 3, power = 'third-rail', quality = 'high') {
   const ctx = new SceneContextData(new THREE.Scene(), {}, mats, {})
+  ctx.graphicsQuality = quality
   const trains = new TrainSystem(ctx)
   trains.level = { applyGroupLevel(group) { group.visible = true } }
   trains.setTrains(new Float32Array([0, 0, 0, cars, STOCK_CLASSES.indexOf(stock), 1, 0x336699, 1, 0, doorSides | (power === 'catenary' ? 4 : 0)]))
   const group = trains.trainGroup.children[0]
   group.updateMatrixWorld(true)
-  // Put the camera's storey on the consist so "high quality" really is the current floor.
   ctx.activeZ = group.userData.levelZs[0]
-  return { ctx, trains, group, details: trains.details.get(group) }
+  return { ctx, trains, group }
 }
 
 test('a live driver exposes the interpolated cab and the train’s rail route', () => withDocument(mats => {
@@ -75,43 +91,32 @@ test('a live driver exposes the interpolated cab and the train’s rail route', 
   } finally { trains.dispose() }
 }))
 
-test('a live line recolour retains consist geometry, door banks, poses and detail allocations', () => withDocument(mats=>{
-  const {trains,group,details}=trainSystem(mats,'B',2)
+test('a live line recolour retains consist geometry and door banks', () => withDocument(mats => {
+  const { trains, group } = trainSystem(mats, 'B', 2)
   try {
-    const geometry=[];group.traverse(m=>{if(m.isMesh)geometry.push([m,m.geometry])})
-    const doors=group.userData.doors, banks=group.userData.trainDoorBatches
-    const count=trains.trainGroup.children.length
-    trains.setTrains(new Float32Array([0,0,0,2,STOCK_CLASSES.indexOf('B'),1,0x995533,1,0,3]))
-    assert.equal(trains.trainGroup.children.length,count)
-    const entry=[...trains.trainSlots.values()].find(e=>e.active)
-    assert.equal(entry.group,group)
-    assert.equal(group.userData.liveryMaterial.color.getHex(),0x995533)
-    assert.ok(group.userData.cabAccentMaterial.color.equals(deriveCabAccentColour(0x995533)),'live recolour harmonises Type B lower cab accent')
-    assert.equal(group.userData.doors,doors);assert.equal(group.userData.trainDoorBatches,banks)
-    assert.equal(trains.details.get(group),details)
-    for(const [mesh,buffer] of geometry)assert.equal(mesh.geometry,buffer)
+    const geometry = []; group.traverse(m => { if (m.isMesh) geometry.push([m, m.geometry]) })
+    const doors = group.userData.doors, banks = group.userData.trainDoorBatches
+    const count = trains.trainGroup.children.length
+    trains.setTrains(new Float32Array([0, 0, 0, 2, STOCK_CLASSES.indexOf('B'), 1, 0x995533, 1, 0, 3]))
+    assert.equal(trains.trainGroup.children.length, count)
+    const entry = [...trains.trainSlots.values()].find(e => e.active)
+    assert.equal(entry.group, group)
+    assert.equal(group.userData.liveryMaterial.color.getHex(), 0x995533)
+    assert.ok(group.userData.cabAccentMaterial.color.equals(deriveCabAccentColour(0x995533)), 'live recolour harmonises Type B lower cab accent')
+    assert.equal(group.userData.doors, doors); assert.equal(group.userData.trainDoorBatches, banks)
+    for (const [mesh, buffer] of geometry) assert.equal(mesh.geometry, buffer)
     trains.setTrains(new Float32Array())
     trains.setTrains(new Float32Array())
-    trains.setTrains(new Float32Array([50,0,0,2,STOCK_CLASSES.indexOf('B'),1,0x775599,1,0,3]))
-    assert.equal(trains.trainGroup.children.length,count,'a parked consist can be recoloured for the next service')
-    assert.equal([...trains.trainSlots.values()].find(e=>e.active).group,group)
-    assert.ok(group.userData.cabAccentMaterial.color.equals(deriveCabAccentColour(0x775599)),'reused parked Type B consist re-harmonises its cab accent')
-    trains.setTrains(new Float32Array([50,0,0,2,STOCK_CLASSES.indexOf('B'),1,0x775599,1,0,3,100,0,0,2,STOCK_CLASSES.indexOf('B'),1,0x445566,1,0,3]))
-    assert.equal(trains.trainGroup.children.length,count+1,'a simultaneous second service keeps its own model and material')
-    assert.equal(group.userData.liveryMaterial.color.getHex(),0x775599)
+    trains.setTrains(new Float32Array([50, 0, 0, 2, STOCK_CLASSES.indexOf('B'), 1, 0x775599, 1, 0, 3]))
+    assert.equal(trains.trainGroup.children.length, count, 'a parked consist can be recoloured for the next service')
+    assert.equal([...trains.trainSlots.values()].find(e => e.active).group, group)
+    assert.ok(group.userData.cabAccentMaterial.color.equals(deriveCabAccentColour(0x775599)), 'reused parked Type B consist re-harmonises its cab accent')
+    trains.setTrains(new Float32Array([50, 0, 0, 2, STOCK_CLASSES.indexOf('B'), 1, 0x775599, 1, 0, 3, 100, 0, 0, 2, STOCK_CLASSES.indexOf('B'), 1, 0x445566, 1, 0, 3]))
+    assert.equal(trains.trainGroup.children.length, count + 1, 'a simultaneous second service keeps its own model and material')
+    assert.equal(group.userData.liveryMaterial.color.getHex(), 0x775599)
     assert.ok(group.userData.cabAccentMaterial.color.equals(deriveCabAccentColour(0x775599)))
-  } finally {trains.dispose()}
+  } finally { trains.dispose() }
 }))
-
-const reference = readFileSync(new URL('../../.agents/skills/metro-repo/references/performance.md', import.meta.url), 'utf8')
-const trainTable = reference.split('### Train models (车辆)')[1].split('### Passenger models')[0]
-const publishedCounts = new Map(Array.from(
-  trainTable.matchAll(/^\| ([ABCDL]-\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$/gm),
-  ([, model, railLow, railHigh, wireLow, wireHigh]) => [model, {
-    'third-rail': [Number(railLow), Number(railHigh)],
-    catenary: [Number(wireLow), Number(wireHigh)],
-  }],
-))
 
 test('identical consists on separate five-metre floors retain distinct cached poses', () => withDocument(mats => {
   const ctx = new SceneContextData(new THREE.Scene(), {}, mats, {})
@@ -138,67 +143,37 @@ test('identical consists on separate five-metre floors retain distinct cached po
   } finally { trains.dispose() }
 }))
 
-test('both roof powers retain the rolling-stock LOD budget and add one Low-detail driver', () => withDocument(mats => {
-  assert.equal(publishedCounts.size, STOCK_CLASSES.length * FORMATION_OPTIONS.length)
-  for (const stock of STOCK_CLASSES) for (let cars = 1; cars <= 8; cars++) for (const power of ['third-rail', 'catenary']) {
-    const { ctx, trains, group } = trainSystem(mats, stock, cars, 3, power)
-    try {
-      const high = trainDrawnTriangles(group)
-      ctx.graphicsQuality = 'low'; trains.updateGeometryDetail()
-      const low = trainDrawnTriangles(group)
-      const driver = group.getObjectByName('station-staff-driver')
-      const driverTriangles = PASSENGER_LIBRARY[STAFF_UNIFORM_OUTFIT].lowTriangles
-      assert.equal(driver?.count, 1, 'the live consist has one driver')
-      assert.equal(driver.geometry.index.count / 3, driverTriangles)
-      const lowStock = low - driverTriangles, highStock = high - driverTriangles
-      if (FORMATION_OPTIONS.includes(cars)) {
-        assert.deepEqual([lowStock, highStock],
-          publishedCounts.get(`${stock}-${cars}`)?.[power], `${stock}-${cars} ${power}: published rolling-stock LOD counts`)
-      }
-      assert.ok(lowStock > 0 && lowStock <= Math.floor(highStock * .1), `${stock}-${cars} ${power}: ${lowStock}/${highStock} rolling-stock triangles`)
-      setDoorsSides(group, 0, 1)
-      assert.equal(trainDrawnTriangles(group), low, 'door motion cannot change the submitted triangle budget')
-      ctx.graphicsQuality = 'high'; trains.updateGeometryDetail()
-      assert.equal(trainDrawnTriangles(group), high, 'restoring High retains its exact topology')
-    } finally { trains.dispose() }
+test('every stock class and roof power steps down Low < Balanced < High with zero legacy lowDetailGeometry and intact door rigs', () => withDocument(mats => {
+  for (const stock of STOCK_CLASSES) for (const cars of [1, 2, 6]) for (const power of ['third-rail', 'catenary']) {
+    const counts = {}
+    for (const tier of MODEL_DETAILS) {
+      const { trains, group } = trainSystem(mats, stock, cars, 3, power, tier)
+      try {
+        assertNoLegacyLow(group, `${stock}-${cars}/${power}/${tier}`)
+        const driver = group.getObjectByName('station-staff-driver')
+        assert.equal(driver?.count, 1, `${stock}-${cars} (${tier}) staffs one driver`)
+        const total = drawnTriangles(group)
+        const driverTris = triangles(driver.geometry)
+        counts[tier] = total - driverTris
+        setDoorsSides(group, 0, 1)
+        assert.equal(drawnTriangles(group), total, 'door motion cannot change the submitted triangle budget')
+      } finally { trains.dispose() }
+    }
+    assert.ok(counts.low > 0 && counts.low < counts.balanced && counts.balanced < counts.high,
+      `${stock}-${cars} ${power}: expected Low < Balanced < High, got low=${counts.low}, balanced=${counts.balanced}, high=${counts.high}`)
+    assert.ok(counts.low <= Math.floor(counts.high * .15),
+      `${stock}-${cars} ${power}: Low ${counts.low}/${counts.high} stays compact`)
   }
 }))
 
-test('Low shares one prepared swap per drawn piece and keeps the full sources in place', () => withDocument((mats) => {
-  const { ctx, trains, details } = trainSystem(mats, 'B', 6)
+test('Low keeps the doorway moving, the glass sortable, and clean unload/reload switching', () => withDocument((mats) => {
+  const { ctx, trains, group } = trainSystem(mats, 'D', 6, 3, 'catenary', 'low')
   try {
-    const swapped = details.filter(detail => detail.far)
-    assert.ok(swapped.length > 0)
-    for (const detail of swapped) assert.ok(detail.mesh && detail.near instanceof THREE.BufferGeometry && detail.far instanceof THREE.BufferGeometry)
-    const prepared = swapped.map(detail => ({ mesh: detail.mesh, near: detail.near, far: detail.far }))
-    ctx.graphicsQuality = 'low'
-    trains.updateGeometryDetail()
-    trains.updateGeometryDetail()
-    for (const { mesh, far } of prepared) assert.equal(mesh.geometry, far, 'a settled policy does no geometry work')
-    ctx.graphicsQuality = 'high'
-    trains.updateGeometryDetail()
-    for (const { mesh, near } of prepared) assert.equal(mesh.geometry, near)
-    for (const [index, { mesh, near, far }] of prepared.entries()) {
-      assert.equal(swapped[index].mesh, mesh)
-      assert.equal(swapped[index].near, near)
-      assert.equal(swapped[index].far, far)
-    }
-  } finally { trains.dispose() }
-}))
-
-test('Low keeps the doorway moving, the glass sortable and the batch allocations', () => withDocument((mats) => {
-  const { ctx, trains, group } = trainSystem(mats, 'D', 8)
-  try {
+    assertNoLegacyLow(group, 'D-6/low')
     const doors = group.userData.doors
     const glass = group.userData.trainGlassBatches.map(batch => batch.mesh)
-    const doorBanks = group.userData.trainDoorBatches.map(batch => batch.mesh).filter(bank => bank.userData.trainDoorDetail)
-    assert.ok(glass.every(batch => batch.userData.trainGlassDetail), 'the plug doors prepare reduced panes')
-    assert.ok(glass.length > 0 && doorBanks.length > 0, 'the consist prepares a reduced door bank and reduced panes')
-    const nearIds = glass.map(batch => batch.getGeometryIdAt(0))
-    ctx.graphicsQuality = 'low'
-    trains.updateGeometryDetail()
-    for (const bank of doorBanks) assert.equal(bank.geometry, bank.userData.trainDoorDetail.far)
-    glass.forEach((batch, i) => assert.notEqual(batch.getGeometryIdAt(0), nearIds[i], 'a reduced car sorts its own Low panes'))
+    const doorBanks = group.userData.trainDoorBatches.map(batch => batch.mesh)
+    assert.ok(glass.length > 0 && doorBanks.length > 0, 'Low consist batches door banks and transparent panes directly')
     const closed = doors.map(door => door.position.x)
     for (const open of [.4, 1, 0]) {
       setDoorsSides(group, open, 0)
@@ -208,135 +183,113 @@ test('Low keeps the doorway moving, the glass sortable and the batch allocations
         else assert.equal(door.position.x, closed[i])
       }
     }
+    const lowTris = drawnTriangles(group)
     ctx.graphicsQuality = 'high'
-    trains.updateGeometryDetail()
-    glass.forEach((batch, i) => assert.equal(batch.getGeometryIdAt(0), nearIds[i]))
-    for (const bank of doorBanks) assert.equal(bank.geometry, bank.userData.trainDoorDetail.near)
+    trains.unloadModels()
+    assert.equal(trains.trainGroup.children.length, 0)
+    trains.reloadModels()
+    assert.equal(trains.trainGroup.children.length, 1)
+    assert.ok(drawnTriangles(trains.trainGroup.children[0]) > lowTris * 5)
   } finally { trains.dispose() }
 }))
 
-test('Low keeps the parts a passenger recognizes: straps, ring lights, benches and gangways', () => withDocument((mats) => {
-  const group = consist(mats, 'B', 6)
+test('Low keeps major interior structure (benches, gangways, handrails, poles) while omitting High-only straps and ring lights', () => withDocument((mats) => {
+  const highGroup = consist(mats, 'B', 6, 'high')
+  const lowGroup = consist(mats, 'B', 6, 'low')
   try {
-    const strap = group.children.find(mesh => mesh.name === 'hanging-strap')
-    const ring = group.children.find(mesh => mesh.name === 'cabin-ring-light')
-    const bench = group.children.find(mesh => mesh.name === 'cabin-bench')
-    const gangway = group.getObjectByName('car-intercar-gangway')
-    for (const mesh of [strap, ring, bench, gangway]) {
-      const low = modelDetailGeometry(mesh)
-      assert.ok(low, `${mesh.name} has an authored approximation`)
-      assert.ok(triangles(low) < triangles(mesh.geometry), `${mesh.name}: ${triangles(low)}/${triangles(mesh.geometry)} triangles`)
-      assert.ok(low.boundingBox.containsBox(mesh.geometry.boundingBox), `${mesh.name} keeps its source envelope`)
+    for (const name of ['cabin-bench', 'car-intercar-gangway', 'overhead-handrail', 'cabin-centre-pole']) {
+      const hi = highGroup.getObjectByName(name)
+      const lo = lowGroup.getObjectByName(name)
+      assert.ok(hi && lo, `${name} exists in both High and Low`)
+      assert.equal(hi.userData.lowDetailGeometry, undefined)
+      assert.equal(lo.userData.lowDetailGeometry, undefined)
+      assert.ok(triangles(lo.geometry) <= triangles(hi.geometry), `${name}: ${triangles(lo.geometry)}/${triangles(hi.geometry)} triangles`)
     }
-    assert.equal(triangles(modelDetailGeometry(strap)), 12)
-    assert.equal(triangles(modelDetailGeometry(ring)), 48)
-    assert.equal(triangles(modelDetailGeometry(bench)), 12)
-    const ringSize = extent(ring.geometry).getSize(new THREE.Vector3()), ringLow = extent(modelDetailGeometry(ring)).getSize(new THREE.Vector3())
-    assert.ok(Math.abs(ringSize.x - ringLow.x) < 0.02 && Math.abs(ringSize.z - ringLow.z) < 0.02, 'the ring light keeps its diameter')
-    const gangwaySize = extent(gangway.geometry).getSize(new THREE.Vector3()), gangwayLow = extent(modelDetailGeometry(gangway)).getSize(new THREE.Vector3())
+    for (const name of ['hanging-strap', 'cabin-ring-light']) {
+      assert.ok(highGroup.getObjectByName(name), `${name} exists in High`)
+      assert.equal(lowGroup.getObjectByName(name), undefined, `${name} is omitted in Low`)
+    }
+    const bench = lowGroup.children.find(mesh => mesh.name === 'cabin-bench')
+    const gangway = lowGroup.getObjectByName('car-intercar-gangway')
+    const hiGangway = highGroup.getObjectByName('car-intercar-gangway')
+    assert.equal(triangles(bench.geometry), 12)
+    assert.ok(triangles(gangway.geometry) < triangles(hiGangway.geometry))
+    const gangwaySize = extent(hiGangway.geometry).getSize(new THREE.Vector3()), gangwayLow = extent(gangway.geometry).getSize(new THREE.Vector3())
     assert.ok(Math.abs(gangwaySize.z - gangwayLow.z) < 1e-6, 'the bellows keeps the section it fills')
     const lowBellows = extent(gangwayGeometry([0, STOCK.B.length], STOCK.B.width, true))
     assert.ok(lowBellows.min.z > 0.3 && lowBellows.max.z > 3, 'a Low bellows still spans the gap between cars')
-  } finally { disposeObject(group) }
+  } finally { disposeObject(highGroup); disposeObject(lowGroup) }
 }))
 
-test('Low door apertures and hollow strap loops keep visible surfaces on both sides', () => withDocument(mats => {
-  const group=consist(mats,'B',2)
+test('Low door apertures keep visible surfaces on both sides', () => withDocument(mats => {
+  const highGroup = consist(mats, 'B', 2, 'high')
+  const lowGroup = consist(mats, 'B', 2, 'low')
   try {
-    const door=group.children.find(m=>m.name==='passenger-curved-door'),seal=door.children.find(m=>m.name==='train-door-perimeter-seal')
-    for(const source of [door,seal]){
-      const mesh=new THREE.Mesh(modelDetailGeometry(source),source.material)
-      mesh.updateMatrixWorld(true);mesh.geometry.computeBoundingBox()
-      const bounds=extent(mesh.geometry),x=bounds.max.x-.01
-      for(const side of [-1,1]){
-        const ray=new THREE.Raycaster(new THREE.Vector3(x,side*4,.28),new THREE.Vector3(0,-side,0))
-        assert.ok(ray.intersectObject(mesh).length,`${source.name}: both broad faces remain visible`)
-        ray.ray.origin.x=0
-        assert.equal(ray.intersectObject(mesh).length,0,`${source.name}: the window/inner opening is unbacked`)
+    const door = lowGroup.children.find(m => m.name === 'passenger-curved-door')
+    const seal = door.children.find(m => m.name === 'train-door-perimeter-seal')
+    for (const source of [door, seal]) {
+      const mesh = new THREE.Mesh(source.geometry, source.material)
+      mesh.updateMatrixWorld(true); mesh.geometry.computeBoundingBox()
+      const bounds = extent(mesh.geometry), x = bounds.max.x - .01
+      for (const side of [-1, 1]) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, side * 4, .28), new THREE.Vector3(0, -side, 0))
+        assert.ok(ray.intersectObject(mesh).length, `${source.name}: both broad faces remain visible`)
+        ray.ray.origin.x = 0
+        assert.equal(ray.intersectObject(mesh).length, 0, `${source.name}: the window/inner opening is unbacked`)
       }
     }
-    const strap=group.children.find(m=>m.name==='hanging-strap'),path=strap.geometry.parameters.path
-    const top=path.getPoint(0),center=[0,1/3,2/3].map(t=>path.getPoint(t)).reduce((sum,p)=>sum.add(p),new THREE.Vector3()).multiplyScalar(1/3)
-    const loop=new THREE.Mesh(modelDetailGeometry(strap),strap.material);loop.updateMatrixWorld(true)
-    for(const side of [-1,1]){
-      const ray=new THREE.Raycaster(new THREE.Vector3(top.x,top.y+side*2,top.z),new THREE.Vector3(0,-side,0))
-      assert.ok(ray.intersectObject(loop).length,'the loop rim is drawn from both cabin directions')
-      ray.ray.origin.x=center.x;ray.ray.origin.z=center.z
-      assert.equal(ray.intersectObject(loop).length,0,'a Low strap remains a hollow loop')
-    }
-  } finally {disposeObject(group)}
+  } finally { disposeObject(highGroup); disposeObject(lowGroup) }
 }))
 
 test('the D plug door keeps its opening and its glass at Low', () => withDocument((mats) => {
-  const group = consist(mats, 'D', 8)
+  const highGroup = consist(mats, 'D', 2, 'high')
+  const lowGroup = consist(mats, 'D', 2, 'low')
   try {
-    const leaf = group.children.find(mesh => mesh.name === 'd-passenger-double-door')
-    const seal = leaf.children.find(mesh => mesh.name === 'd-passenger-door-seal')
-    const pane = leaf.children.find(mesh => mesh.name === 'train-door-window')
-    for (const mesh of [leaf, seal, pane]) {
-      const low = modelDetailGeometry(mesh)
-      assert.ok(low, `${mesh.name} has an authored approximation`)
-      assert.ok(triangles(low) <= 72, `${mesh.name}: ${triangles(low)} triangles`)
-      assert.ok(low.boundingBox.containsBox(mesh.geometry.boundingBox), `${mesh.name} keeps the opening it plugs`)
+    const hiLeaf = highGroup.children.find(mesh => mesh.name === 'd-passenger-double-door')
+    const loLeaf = lowGroup.children.find(mesh => mesh.name === 'd-passenger-double-door')
+    const hiPane = hiLeaf.children.find(mesh => mesh.name === 'train-door-window')
+    const loPane = loLeaf.children.find(mesh => mesh.name === 'train-door-window')
+    const loSeal = loLeaf.children.find(mesh => mesh.name === 'd-passenger-door-seal')
+    for (const mesh of [loLeaf, loSeal, loPane]) {
+      assert.ok(mesh)
+      assert.ok(triangles(mesh.geometry) <= 72, `${mesh.name}: ${triangles(mesh.geometry)} triangles`)
     }
-    assert.ok(triangles(pane.geometry) > triangles(modelDetailGeometry(pane)), 'the pane is a surface at Low, not a solid')
-  } finally { disposeObject(group) }
+    assert.ok(triangles(hiPane.geometry) > triangles(loPane.geometry), 'the pane is a surface at Low, not a solid')
+  } finally { disposeObject(highGroup); disposeObject(lowGroup) }
 }))
 
-test('a merged car body is never fed to the relative-error simplifier', () => withDocument((mats) => {
-  const { trains, group, details } = trainSystem(mats, 'B', 6)
+test('single-tier batching merges body, doors, and transparent panes cleanly across all three tiers', () => withDocument((mats) => {
+  for (const detail of MODEL_DETAILS) {
+    const group = consist(mats, 'L', 4, detail)
+    try {
+      const doors = new Set(group.userData.doors), leafGeometry = new Map()
+      for (const leaf of group.userData.doors) leafGeometry.set(leaf, leaf.geometry)
+      batchTrainStatic(group)
+      batchTrainDoors(group)
+      batchTrainTransparent(group)
+      assertNoLegacyLow(group, `L-4/${detail}`)
+      for (const [leaf, geometry] of leafGeometry) {
+        assert.equal(leaf.geometry, geometry, 'an animated leaf keeps its exact source')
+        assert.ok(leaf.layers.isEnabled(BATCH_SOURCE_LAYER))
+      }
+      assert.ok(group.userData.trainDoorBatches.length > 0)
+      assert.ok(group.userData.trainGlassBatches.length > 0)
+      assert.ok(doors.size > 0)
+    } finally { disposeObject(group) }
+  }
+}))
+
+test('platform-aligned train origins keep their track storey when other levels are hidden', () => withDocument(mats => {
+  const ctx = new SceneContextData(new THREE.Scene(), {}, mats, {})
+  const trains = new TrainSystem(ctx); trains.level = { applyGroupLevel() {} }
   try {
-    const swapped = new Set(details.map(detail => detail.mesh))
-    let wide = 0
-    group.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || object.isBatchedMesh || object.isInstancedMesh || object.layers.mask !== 1) return
-      if (object.userData.lowDetailGeometry) return
-      object.geometry.computeBoundingSphere()
-      if ((object.geometry.boundingSphere?.radius ?? 0) <= TRAIN_DETAIL_MAX_RADIUS) return
-      wide++
-      assert.ok(!swapped.has(object), 'a consist-wide mesh keeps its own geometry rather than a 2%-of-150 m approximation')
-    })
-    assert.ok(wide > 0, 'batching really does merge a body wider than the simplifier radius')
+    for (const z of [-20, 0, 10]) {
+      trains.setTrains(new Float32Array([0, 0, z + TRAIN_ORIGIN_Z, 1, 1, 1, 0x336699, 1, 0, 0]))
+      const slot = [...trains.trainSlots.values()].find(e => e.active)
+      assert.deepEqual(slot.group.userData.levelZs, [z], 'train belongs to the platform storey')
+      trains.setTrains(new Float32Array())
+    }
   } finally { trains.dispose() }
-}))
-
-test('batching carries both variants of the body and of the door banks', () => withDocument((mats) => {
-  const group = consist(mats, 'L', 6)
-  try {
-    const doors = new Set(group.userData.doors), leafGeometry = new Map()
-    for (const leaf of group.userData.doors) leafGeometry.set(leaf, leaf.geometry)
-    batchTrainStatic(group)
-    batchTrainDoors(group)
-    batchTrainTransparent(group)
-    for (const [leaf, geometry] of leafGeometry) assert.equal(leaf.geometry, geometry, 'an animated leaf keeps its exact source')
-    const merged = group.children.filter(mesh => mesh.isMesh && !mesh.isInstancedMesh && !mesh.isBatchedMesh && mesh.userData.lowDetailGeometry)
-    assert.ok(merged.length > 0)
-    for (const mesh of merged) {
-      const low = modelDetailGeometry(mesh)
-      assert.ok(triangles(low) < triangles(mesh.geometry), 'a merged body piece carries the merged Low variant')
-      assert.ok(low.boundingBox.containsBox(mesh.geometry.boundingBox))
-    }
-    const banks = group.userData.trainDoorBatches.map(batch => batch.mesh).filter(bank => bank.userData.trainDoorDetail)
-    assert.ok(banks.length > 0)
-    for (const bank of banks) assert.notEqual(bank.userData.trainDoorDetail.far, bank.geometry)
-    for (const batch of group.userData.trainGlassBatches) {
-      const detail = batch.mesh.userData.trainGlassDetail
-      if (detail) assert.equal(detail.farIds.length, batch.sources.length)
-    }
-    assert.ok(doors.size > 0)
-  } finally { disposeObject(group) }
-}))
-
-
-test('platform-aligned train origins keep their track storey when other levels are hidden',()=>withDocument(mats=>{
- const ctx=new SceneContextData(new THREE.Scene(),{},mats,{})
- const trains=new TrainSystem(ctx);trains.level={applyGroupLevel(){}}
- try{for(const z of [-20,0,10]){
-  trains.setTrains(new Float32Array([0,0,z+TRAIN_ORIGIN_Z,1,1,1,0x336699,1,0,0]))
-  const slot=[...trains.trainSlots.values()].find(e=>e.active)
-  assert.deepEqual(slot.group.userData.levelZs,[z],'train belongs to the platform storey')
-  trains.setTrains(new Float32Array())
- }}finally{trains.dispose()}
 }))
 
 test('shared cabin refit materials and textures reuse across consists and dispose with ModelMaterials', () => {

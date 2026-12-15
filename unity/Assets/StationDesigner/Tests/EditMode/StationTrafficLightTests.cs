@@ -348,7 +348,6 @@ public class StationTrafficLightTests {
             var pedGo = UnityEngine.Object.Instantiate(pedPrefab, root.transform);
             pedGo.transform.position = new Vector3(-0.35f, 0f, 0f);
             pedGo.transform.rotation = Quaternion.identity;
-            StationRigidModelLods.Apply(pedGo, pedPrefab.name);
             StationCommonMaterials.UpgradePrefabHierarchy(pedGo, pedPrefab.name);
 
             var pedFacts = new ModuleFacts {

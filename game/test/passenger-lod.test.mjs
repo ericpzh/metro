@@ -10,8 +10,8 @@ import * as THREE from 'three'
 import human from '../src/assets/passenger-approved.json' with { type: 'json' }
 import activities from '../src/assets/passenger-activities.json' with { type: 'json' }
 import {
-  passengerBody, passengerMesh, passengerMaterial, PASSENGER_HAS_LOW_DETAIL, PASSENGER_LOW_TRIANGLES,
-  PASSENGER_FULL_TRIANGLES, passengerAppearance,
+  passengerBody, passengerMesh, passengerMaterial, PASSENGER_HAS_LOW_DETAIL, PASSENGER_HAS_BALANCED_DETAIL,
+  PASSENGER_LOW_TRIANGLES, PASSENGER_BALANCED_TRIANGLES, PASSENGER_FULL_TRIANGLES, passengerAppearance,
 } from '../src/render/passengerModel.ts'
 import { CrowdSystem } from '../src/render/scene/systems/CrowdSystem.ts'
 import { decodePassengerBytes, restorePassengerFrames } from '../src/render/passengerAtlas.ts'
@@ -114,7 +114,7 @@ test('the offline reducer leaves authoritative poses and topology unchanged and 
   assert.ok(clothLow.indices.length > 0 && clothLow.indices.length <= Math.floor(cloth.triangles * .1) * 3)
   assert.deepEqual(source, [...full.subarray(0, source.length)])
   assert.deepEqual(poses, before, 'Low reduction cannot modify High geometry or animation')
-  assert.throws(() => passengerLowTopology({ indices: [0, 1, 2], poses: new Int16Array(9), vertices: 3 }), /at least ten/)
+  assert.throws(() => passengerLowTopology({ indices: [0, 1, 2], poses: new Int16Array(9), vertices: 3 }), /at least one target triangle/)
   const invalid = Array(10).fill([0, 1, 2]).flat()
   assert.throws(() => passengerLowTopology({ indices: invalid, poses: new Int16Array(9), vertices: 3, regions: [0, 1, 0] }), /crosses palette/)
 })
@@ -197,143 +197,145 @@ test('reduced bodies keep their projected surfaces, not just isolated extremum t
   }
 })
 
-test('the Low body is a coarser mesh over the same atlas, not a second pose set', () => {
-  const full = passengerBody(), low = passengerBody(true)
+test('the Low and Balanced bodies are coarser meshes over the same atlas, not separate pose sets', () => {
+  const full = passengerBody('high'), balanced = passengerBody('balanced'), low = passengerBody('low')
   try {
     assert.equal(triangles(full), PASSENGER_FULL_TRIANGLES)
+    assert.equal(triangles(balanced), PASSENGER_BALANCED_TRIANGLES)
     assert.equal(triangles(low), PASSENGER_LOW_TRIANGLES)
+    assert.ok(PASSENGER_LOW_TRIANGLES <= PASSENGER_BALANCED_TRIANGLES && PASSENGER_BALANCED_TRIANGLES <= PASSENGER_FULL_TRIANGLES)
+    if (PASSENGER_HAS_BALANCED_DETAIL) {
+      assert.equal(typeof human.balancedCorners, 'number')
+      assert.ok(human.balancedCorners > human.lowCorners && human.balancedCorners < human.corners)
+      assert.equal(balanced.getAttribute('passengerVertex').count, human.balancedCorners)
+    }
     assert.equal(low.getAttribute('passengerVertex').count, human.lowCorners)
-    assert.deepEqual(Object.keys(low.attributes).sort(), Object.keys(full.attributes).sort(), 'the shader contract is unchanged')
-    for (const [name, attribute] of Object.entries(low.attributes)) assert.equal(attribute.itemSize, full.attributes[name].itemSize)
-    // Silhouette, height and feet: the standing Low body occupies the same box.
-    full.computeBoundingBox(); low.computeBoundingBox()
-    const size = full.boundingBox.getSize(new THREE.Vector3()), lowSize = low.boundingBox.getSize(new THREE.Vector3())
-    for (const axis of ['x', 'y', 'z']) assert.ok(Math.abs(size[axis] - lowSize[axis]) < .05, `${axis}: ${size[axis]} vs ${lowSize[axis]}`)
-    assert.ok(Math.abs(full.boundingBox.min.z - low.boundingBox.min.z) < .02, 'both stand on the same floor')
-  } finally { full.dispose(); low.dispose() }
+    for (const reduced of [balanced, low]) {
+      assert.deepEqual(Object.keys(reduced.attributes).sort(), Object.keys(full.attributes).sort(), 'the shader contract is unchanged')
+      for (const [name, attribute] of Object.entries(reduced.attributes)) assert.equal(attribute.itemSize, full.attributes[name].itemSize)
+      full.computeBoundingBox(); reduced.computeBoundingBox()
+      const size = full.boundingBox.getSize(new THREE.Vector3()), redSize = reduced.boundingBox.getSize(new THREE.Vector3())
+      for (const axis of ['x', 'y', 'z']) assert.ok(Math.abs(size[axis] - redSize[axis]) < .05, `${axis}: ${size[axis]} vs ${redSize[axis]}`)
+      assert.ok(Math.abs(full.boundingBox.min.z - reduced.boundingBox.min.z) < .02, 'stands on the same floor')
+    }
+  } finally { full.dispose(); balanced.dispose(); low.dispose() }
 })
 
-test('full and Low draws share one pose atlas with separate topology and opaque depth writes', () => {
-  const full = passengerMesh(16), low = passengerMesh(16, 'low')
+test('High, Balanced, and Low draws share one pose atlas with separate topology and opaque depth writes', () => {
+  const full = passengerMesh(16, 'high'), balanced = passengerMesh(16, 'balanced'), low = passengerMesh(16, 'low')
   try {
     const compile = (mesh) => {
       const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader }
       mesh.material.onBeforeCompile(shader)
       return shader
     }
-    const fullShader = compile(full), lowShader = compile(low)
+    const fullShader = compile(full), balancedShader = compile(balanced), lowShader = compile(low)
     for (const name of ['passengerPositions', 'passengerNormals', 'passengerRegions']) {
       assert.equal(lowShader.uniforms[name].value, fullShader.uniforms[name].value, `${name} is one GPU allocation`)
+      assert.equal(balancedShader.uniforms[name].value, fullShader.uniforms[name].value, `${name} is one GPU allocation`)
     }
     assert.notEqual(lowShader.uniforms.passengerIndices.value, fullShader.uniforms.passengerIndices.value)
-    for(const [shader,stride,key] of [[lowShader,human.lowCorners,'lowIndices'],[fullShader,human.corners,'indices']]){
-      const image=shader.uniforms.passengerIndices.value.image
-      assert.equal(image.height,Math.ceil(human.library.length*stride/image.width))
-      assert(image.height<=8192,'growing catalogues widen before exceeding the GPU row budget')
-      const raw=decoded(key),source=human.indexBits===32?new Uint32Array(raw.buffer,raw.byteOffset,raw.byteLength/4):new Uint16Array(raw.buffer,raw.byteOffset,raw.byteLength/2)
-      for(const variant of [0,Math.floor(human.library.length/2),human.library.length-1])for(const corner of [0,stride-1])assert.equal(image.data[variant*stride+corner],source[variant*stride+corner],'first, middle and last catalogue rows survive widening')
+    if (PASSENGER_HAS_BALANCED_DETAIL) {
+      assert.notEqual(balancedShader.uniforms.passengerIndices.value, fullShader.uniforms.passengerIndices.value)
+      assert.notEqual(balancedShader.uniforms.passengerIndices.value, lowShader.uniforms.passengerIndices.value)
     }
-    assert.notEqual(full.material.customProgramCacheKey(), low.material.customProgramCacheKey(), 'the two strides compile separate programs')
-    assert.equal(full.material.opacity, 1, 'High bodies are fully opaque')
-    assert.equal(low.material.opacity, 1, 'Low bodies are fully opaque')
-    assert.equal(full.material.transparent, false)
-    assert.equal(low.material.transparent, false)
-    assert.equal(full.material.depthWrite, true)
-    assert.equal(full.material.depthTest, true)
-    assert.equal(low.material.depthTest, true)
-    assert.equal(low.material.depthWrite, true)
-    assert.equal(full.geometry.getAttribute('passengerPose').count, low.geometry.getAttribute('passengerPose').count, 'instance contract is shared')
-  } finally { full.geometry.dispose(); full.material.dispose(); full.dispose(); low.geometry.dispose(); low.material.dispose(); low.dispose() }
+    const checks = [[lowShader, human.lowCorners, 'lowIndices'], [fullShader, human.corners, 'indices']]
+    if (PASSENGER_HAS_BALANCED_DETAIL) checks.push([balancedShader, human.balancedCorners, 'balancedIndices'])
+    for (const [shader, stride, key] of checks) {
+      const image = shader.uniforms.passengerIndices.value.image
+      assert.equal(image.height, Math.ceil(human.library.length * stride / image.width))
+      assert(image.height <= 8192, 'growing catalogues widen before exceeding the GPU row budget')
+      const raw = decoded(key), source = human.indexBits === 32 ? new Uint32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) : new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2)
+      for (const variant of [0, Math.floor(human.library.length / 2), human.library.length - 1]) for (const corner of [0, stride - 1]) assert.equal(image.data[variant * stride + corner], source[variant * stride + corner], 'first, middle and last catalogue rows survive widening')
+    }
+    assert.notEqual(full.material.customProgramCacheKey(), low.material.customProgramCacheKey(), 'strides compile separate programs')
+    for (const mesh of [full, balanced, low]) {
+      assert.equal(mesh.material.opacity, 1)
+      assert.equal(mesh.material.transparent, false)
+      assert.equal(mesh.material.depthWrite, true)
+      assert.equal(mesh.material.depthTest, true)
+      assert.equal(mesh.geometry.getAttribute('passengerPose').count, full.geometry.getAttribute('passengerPose').count, 'instance contract is shared')
+    }
+  } finally {
+    for (const mesh of [full, balanced, low]) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose() }
+  }
 })
 
-test('高画质 draws the edited storey full and a ghosted storey reduced, per instance', () => {
+test('CrowdSystem loads only the active tier and packs active and ghost storeys into that single draw', () => {
+  for (const [quality, expectedTris] of [
+    ['high', PASSENGER_FULL_TRIANGLES],
+    ['balanced', PASSENGER_BALANCED_TRIANGLES],
+    ['low', PASSENGER_LOW_TRIANGLES],
+  ]) {
+    const single = crowdFixture(quality)
+    try {
+      assert.equal(triangles(single.crowd.agents.geometry), expectedTris, `${quality}: single crowd draw uses exact tier topology`)
+      assert.equal(single.crowd.agents.count, 2, 'the storey below is not drawn when 显示其他层 is off')
+      assert.deepEqual(levels(single.crowd.agents), [0, 0])
+    } finally { cleanup(single) }
+
+    const ghosted = crowdFixture(quality, { ghost: true })
+    try {
+      assert.equal(ghosted.crowd.agents.count, 3, 'ghosted storey packs into the same single-tier draw')
+      assert.deepEqual(levels(ghosted.crowd.agents), [0, 0, -5])
+      const outfit = ghosted.crowd.agents.geometry.getAttribute('passengerOutfit')
+      assert.equal(outfit.getX(2), passengerAppearance(11)[0])
+      const matrix = new THREE.Matrix4()
+      ghosted.crowd.agents.getMatrixAt(2, matrix)
+      assert.equal(Math.round(new THREE.Vector3().setFromMatrixPosition(matrix).z), -4)
+    } finally { cleanup(ghosted) }
+  }
+})
+
+test('CrowdSystem.switchDetail unloads the previous tier mesh cleanly and loads only the newly selected tier', () => {
   const fixture = crowdFixture('high', { ghost: true })
-  const { crowd } = fixture
+  const { ctx, crowd } = fixture
   try {
-    assert.equal(crowd.agents.count, 2, 'the storey being edited keeps the full body')
-    assert.equal(crowd.agentsLow.count, 1, 'the ghosted storey draws the reduced body')
-    assert.deepEqual(levels(crowd.agents), [0, 0], 'each instance records the storey it was classified by')
-    assert.deepEqual(levels(crowd.agentsLow), [-5])
-    // The ghosted passenger is a person, not just a slot: its outfit and position
-    // travelled into the reduced draw.
-    const outfit = crowd.agentsLow.geometry.getAttribute('passengerOutfit')
-    assert.equal(outfit.getX(0), passengerAppearance(11)[0])
-    const matrix = new THREE.Matrix4()
-    crowd.agentsLow.getMatrixAt(0, matrix)
-    assert.equal(Math.round(new THREE.Vector3().setFromMatrixPosition(matrix).z), -4)
-    // The two draws keep their own slot maps: a frame that only moves the edited
-    // storey leaves the ghosted instance where it was.
-    const ghost = crowd.agentsLow.geometry.getAttribute('passengerPose').array.slice(0, 4)
-    crowd.cur[2] = 2
-    crowd.renderAgents(crowd.ctx.lastStateTime + 900)
-    assert.equal(crowd.agentsLow.count, 1, 'the reduced draw keeps its one passenger')
-    assert.deepEqual(levels(crowd.agentsLow), [-5])
-    assert.deepEqual(crowd.agentsLow.geometry.getAttribute('passengerPose').array.slice(0, 4), ghost)
+    const highMesh = crowd.agents
+    let highGeoDisposed = 0, highMatDisposed = 0
+    highMesh.geometry.addEventListener('dispose', () => highGeoDisposed++)
+    highMesh.material.addEventListener('dispose', () => highMatDisposed++)
+
+    ctx.graphicsQuality = 'balanced'
+    crowd.switchDetail('balanced')
+    crowd.renderAgents(ctx.lastStateTime + 600)
+    assert.equal(highGeoDisposed, 1, 'previous tier geometry disposes on switch')
+    assert.equal(highMatDisposed, 1, 'previous tier material disposes on switch')
+    assert.notEqual(crowd.agents, highMesh)
+    assert.equal(triangles(crowd.agents.geometry), PASSENGER_BALANCED_TRIANGLES)
+    assert.equal(crowd.agents.count, 3)
+
+    ctx.graphicsQuality = 'low'
+    crowd.switchDetail('low')
+    crowd.renderAgents(ctx.lastStateTime + 700)
+    assert.equal(triangles(crowd.agents.geometry), PASSENGER_LOW_TRIANGLES)
+    assert.equal(crowd.agents.count, 3)
+    assert.equal(crowd.agents.material.opacity, 1)
+    assert.deepEqual(levels(crowd.agents), [0, 0, -5])
   } finally { cleanup(fixture) }
 })
 
-test('a 高画质 crowd on one storey is one draw, and 显示其他层 is what adds the second', () => {
-  const single = crowdFixture('high')
-  try {
-    assert.equal(single.crowd.agents.count, 2, 'the storey below is not drawn when 显示其他层 is off')
-    assert.equal(single.crowd.agentsLow.count, 0)
-  } finally { cleanup(single) }
-  const ghosted = crowdFixture('high', { ghost: true })
-  try {
-    assert.ok(ghosted.crowd.agentsLow.count > 0, 'the ghosted storey is where the second draw comes from')
-  } finally { cleanup(ghosted) }
-})
-
-test('低画质 draws the whole crowd reduced, including in Hide UI; disabled detail restores full bodies', () => {
-  const low = crowdFixture('low', { ghost: true, hideUI: true })
-  try {
-    assert.equal(low.crowd.agents.count, 0)
-    assert.equal(low.crowd.agentsLow.count, 3, 'every drawn passenger, on every storey, is reduced')
-    assert.equal(low.crowd.agentsLow.material.opacity, 1)
-    assert.deepEqual(levels(low.crowd.agentsLow), [0, 0, -5])
-    const outfit = low.crowd.agentsLow.geometry.getAttribute('passengerOutfit')
-    assert.equal(outfit.getX(2), passengerAppearance(11)[0], 'identity is repacked into the reduced draw')
-  } finally { cleanup(low) }
-  const hidden = crowdFixture('high', { ghost: true, hideUI: true })
-  try {
-    assert.equal(hidden.crowd.agents.count, 3, 'Hide UI is the presentation mode: full bodies on every storey')
-    assert.equal(hidden.crowd.agentsLow.count, 0)
-    assert.equal(hidden.crowd.agents.material.opacity, 1, 'presentation mode keeps people opaque')
-  } finally { cleanup(hidden) }
-  const disabled = crowdFixture('high', { ghost: true })
-  try {
-    disabled.ctx.detailEnabled = false
-    disabled.crowd.applyDetail()
-    disabled.crowd.renderAgents(disabled.ctx.lastStateTime + 900)
-    assert.equal(disabled.crowd.agents.count, 3)
-    assert.equal(disabled.crowd.agentsLow.count, 0, 'a disabled static-detail setting restores full geometry')
-  } finally { cleanup(disabled) }
-})
-
-test('picking, pause, follow and the shadow blobs do not depend on which draw a person is in', () => {
+test('picking, pause, follow and the shadow blobs work identically across all three single-tier draws', () => {
   const fixture = crowdFixture('low', { ghost: true })
   const { ctx, crowd } = fixture
   try {
     const matrix = new THREE.Matrix4(), lowMatrix = new THREE.Matrix4()
-    crowd.agentsLow.getMatrixAt(0, lowMatrix)
+    crowd.agents.getMatrixAt(0, lowMatrix)
     crowd.blobs.getMatrixAt(0, matrix)
     assert.equal(crowd.blobs.count, 2, 'ghost-floor passengers draw without contact shadows')
     assert.ok(Math.abs(matrix.elements[12] - lowMatrix.elements[12]) < 1e-6)
-    // Pausing freezes the displayed pose of whichever draw each person is in.
     crowd.setPlaying(false, ctx.lastStateTime + 1200)
-    const frozen = crowd.agentsLow.geometry.getAttribute('passengerPose').array.slice(0, 4)
+    const frozen = crowd.agents.geometry.getAttribute('passengerPose').array.slice(0, 4)
     crowd.renderAgents(ctx.lastStateTime + 1400)
-    assert.deepEqual(crowd.agentsLow.geometry.getAttribute('passengerPose').array.slice(0, 4), frozen)
+    assert.deepEqual(crowd.agents.geometry.getAttribute('passengerPose').array.slice(0, 4), frozen)
     crowd.setPlaying(true, ctx.lastStateTime + 1600)
-    assert.ok(crowd.clipMaterials().includes(crowd.agentsLow.material), 'a cut clips both crowd draws')
-    // The 选择 tool's screen-space pick never reads either mesh, so a passenger in
-    // the reduced draw is still selectable by identity.
+    assert.ok(crowd.clipMaterials().includes(crowd.agents.material), 'a cut clips the crowd draw')
     assert.equal(typeof crowd.pickAgent, 'function')
   } finally { cleanup(fixture) }
 })
 
 test('passenger shadows follow active-storey changes and whole-station views without reallocating', () => {
-  for (const quality of ['high', 'low']) {
+  for (const quality of ['high', 'balanced', 'low']) {
     const fixture = crowdFixture(quality, { ghost: true })
     const { ctx, crowd } = fixture
     try {
@@ -364,12 +366,12 @@ test('tearing the scene down releases the shared atlas exactly once', () => {
   const fixture = crowdFixture('low')
   const { ctx, crowd } = fixture
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader }
-  crowd.agentsLow.material.onBeforeCompile(shader)
+  crowd.agents.material.onBeforeCompile(shader)
   let disposed = 0
   for (const name of ['passengerPositions', 'passengerNormals', 'passengerIndices', 'passengerRegions']) shader.uniforms[name].value.addEventListener('dispose', () => disposed++)
   try {
     crowd.dispose()
-    assert.equal(disposed, 4, 'the pose atlas and the Low index table go with the scene')
+    assert.equal(disposed, 4, 'the pose atlas and active index table go with the scene')
     crowd.dispose()
     assert.equal(disposed, 4, 'a repeated teardown releases nothing twice')
   } finally { ctx.mats.blob.dispose(); globalThis.document = previous }

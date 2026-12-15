@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { slab, plate, ownedMaterial, canvasTexture, placeLocal, type ModuleContext } from '../PieceBuilder.ts'
 import { bindArtwork, bindArtworkTexture } from '../../artwork.ts'
-import { setModelDetail, omitModelDetail } from '../../modelDetail.ts'
+import { isLowDetail, tierSegments } from '../tierGeometry.ts'
 import { drawWuhanLogo } from '../../wuhanBranding.ts'
 import type { Module, StationData } from '../../../sim/types.ts'
 
@@ -28,13 +28,16 @@ export function drawWuhanGuideLabels(g:CanvasRenderingContext2D,station:string,e
 export function wuhanGuideColumn(ctx:ModuleContext,mod:Guide,labelsFor:WuhanLabels):THREE.Group {
   const root=new THREE.Group();root.userData.guideCityStyle='wuhan'
   const dark=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#41494c',metalness:.32,roughness:.6}))
-  const trim=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#788387',metalness:.48,roughness:.45}))
   const rounded=(name:string,w:number,d:number,h:number,z:number,material:THREE.Material)=>{
-    const m=new THREE.Mesh(new RoundedBoxGeometry(w,d,h,3,.009),material);m.position.z=z;m.name=name;root.add(m);setModelDetail(m,new THREE.BoxGeometry(w,d,h));return m
+    const geo=isLowDetail()?new THREE.BoxGeometry(w,d,h):new RoundedBoxGeometry(w,d,h,tierSegments(3,2,0),.009)
+    const m=new THREE.Mesh(geo,material);m.position.z=z;m.name=name;root.add(m);return m
   }
   rounded('wuhan-guide-square-shaft',.33,.33,3.35,1.675,dark)
   rounded('wuhan-guide-logo-cube',.65,.65,.65,3.675,dark)
-  omitModelDetail(slab(root,trim,0,0,.025,.39,.39,.05))
+  if(!isLowDetail()){
+    const trim=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#788387',metalness:.48,roughness:.45}))
+    slab(root,trim,0,0,.025,.39,.39,.05)
+  }
   root.userData.guideLabels=labelsFor(ctx.data,mod)
   bindArtwork(root,data=>{root.userData.guideLabels=labelsFor(data,mod)})
   if(typeof document!=='undefined'){

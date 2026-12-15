@@ -6,88 +6,68 @@ slicing, exploded view, and GPU resource retention/disposal in `game/src/render/
 [the shared performance reference](../../metro-repo/references/performance.md) for
 measured baselines and triangle budgets.
 
-## Geometry Detail Policy
+## Independent 3-Tier Model Detail Policy
 
-`detailPolicy.ts` defines the single view-detail contract shared by chunks, equipment,
-trains, crowds, and previews:
+`detailPolicy.ts` and `models/tierGeometry.ts` define the single independent-tier contract
+shared by chunks, equipment, trains, crowds, trees, road vehicles, and previews:
 
-| Setting / View | Active Storey | Non-Active (Ghosted) Storeys | Dense Station (`≥ 20,000` modules) |
-| --- | --- | --- | --- |
-| `graphicsQuality: 'high'` (normal edit) | Full (`detailHeight = viewportHeight`) | Reduced (`detailHeight = 0`) | Ghosts only adjacent storeys (`storeyNear`) |
-| `graphicsQuality: 'high'` + `hideUI` | Full (`Infinity`) | Full (`Infinity`) | Draws every storey opaque & full |
-| `graphicsQuality: 'low'` (normal or `hideUI`) | Reduced (`0`) | Reduced (`0`) | Ghosts only adjacent storeys in edit; 256 m equipment tiles |
+| Setting | Active & Non-Active Geometry | Dense Station (`≥ 20,000` modules) |
+| --- | --- | --- |
+| `graphicsQuality: 'high'` | High tier everywhere (active crisp, non-active ghosted in edit, all opaque in `hideUI`) | Ghosts only adjacent storeys (`storeyNear`) |
+| `graphicsQuality: 'balanced'` | Balanced tier everywhere (zero High geometry resident) | Ghosts only adjacent storeys (`storeyNear`) |
+| `graphicsQuality: 'low'` | Low tier everywhere (zero High/Balanced geometry resident) | Ghosts only adjacent storeys in edit; 256 m equipment tiles |
 
-* **Screen-pixel hysteresis** (`geometryDetail.ts`): `GeometryDetail` switches to Low
-  when conservative projected pixel size drops below `EQUIPMENT_DETAIL_PX` (`24 px`),
-  returning to High above `24 × STATIC_DETAIL_HYSTERESIS` (`1.2`). `StaticInstances`
-  uses `OUTDOOR_TILE_DETAIL_PX = 10` for paving and `OUTDOOR_TREE_DETAIL_PX = 45` /
-  `OUTDOOR_TREE_FAR_PX = 18` for 3-LOD trees.
-* **Meshopt fallback** (`geometryDetail.ts`): `coarseGeometry` runs `MeshoptSimplifier`
-  (UV-weighted when `uv` exists) for static meshes with `≥ 64` triangles
-  (`EQUIPMENT_DETAIL_MIN_TRIANGLES`), targeting `25%` (`EQUIPMENT_DETAIL_RATIO`) with
-  `2%` error (`EQUIPMENT_DETAIL_ERROR`), cached per source `BufferGeometry` and
-  auto-disposed on source `dispose`. If WASM init fails, full geometry is retained.
+* **Strict single-tier residency & loading-screen reload**: Zero runtime simplification
+  from High, zero `lowDetailGeometry` proxies, zero `MeshoptSimplifier` runtime passes, and
+  zero cross-storey LOD step-down. Switching Model Detail invokes
+  `switchModelDetailWithLoading` (`#game-loading`) and
+  `SceneRenderer.switchGraphicsQuality` → `reloadModelsForQuality`, disposing all previous
+  tier GPU geometries/batches/caches (`ModuleSystem`, `TrainSystem`, `CrowdSystem`,
+  `RoadTrafficSystem`, `GhostSystem`, `unloadTreeGeometries`, `disposeRoadVehicleGeometries`,
+  `PassengerModel`) and rebuilding only the new tier while preserving station state, undo
+  history, simulation, camera pose, and active floor.
 
-## Equipment, Train, Crowd & Vehicle LODs
+## Equipment, Train, Crowd & Vehicle Tiers
 
-* **Authored equipment Low** (`modelDetail.ts`, `planarArtworkDetail.ts`):
-  * Piece builders attach Low geometry via `setModelDetail(mesh, geo)` (unions
-    source/replacement bounding boxes & spheres; full source owns disposal via `dispose`
-    event), `omitModelDetail` (0-triangle replacement keeping exact source picking),
-    `boxModelDetail`, `panelModelDetail`, `beamModelDetail`, `surfaceModelDetail`,
-    `tubeModelDetail`, and `panelStripModelDetail`.
-  * `planarArtworkDetail` bakes coplanar vector artwork onto a 128 px/m canvas quad for
-    Low and marks both source and print `userData.coherentModelDetail = true` so
-    composite parts switch together on explicit Low/view reductions rather than
-    splitting across distance thresholds.
-  * `SourceGeometryDetail` swaps unbatched/moving equipment meshes in place while
-    wrapping `mesh.raycast` to test full geometry and moving 0-triangle omissions to
-    `BATCH_SOURCE_LAYER` (layer 31). `ModuleSystem` calls `sourceDetail.restore()`
-    before batching or disposal.
-  * `EquipmentPreview` applies identical `EquipmentBatches`, `SourceGeometryDetail`, and
-    distance/storey rules to hover, carried, fence, and instanced roof
-    (`instanceRoofPreview`) previews.
-  * Equipment triangle budgets live in `tools/equipment-low-budgets.mjs` (strict
-    `< 10%` of High unless an explicit minimum-shape exception applies) and are
-    validated by `npm run check:equipment-lod`.
-* **Train LODs & batching** (`batchStaticModule.ts`, `trainBatches.ts`,
-  `trainDetail.ts`, `trainPreparation.ts`):
+* **Direct 3-tier equipment (`tierGeometry.ts`, `PieceBuilder.ts`, `planarArtworkDetail.ts`)**:
+  * Every builder under `models/pieces/` constructs only the active tier (`withModelDetail`
+    / `currentModelDetail()`, with `METRO_MODEL_DETAIL` env fallback for headless Unity
+    exporters) using `tierPanelGeometry`, `tierBeamGeometry`, `tierRodGeometry`,
+    `tierCylinderGeometry`, and `tierSegments`. `High` geometry stays 100% untouched.
+  * `planarArtworkDetail` keeps vector artwork in `High`/`Balanced` and paints a single
+    128 px/m canvas quad directly in `Low`.
+  * `EquipmentPreview` builds hover, carried, fence, and instanced roof
+    (`instanceRoofPreview`) previews directly at the active tier.
+  * Equipment Low triangle budgets live in `tools/equipment-low-budgets.mjs` (strict
+    `< 10%` of High unless an explicit minimum-shape exception applies; **223 / 223** pass
+    in `game/test/model-detail.test.mjs`).
+* **Train tiers & batching (`batchStaticModule.ts`, `trainBatches.ts`, `trainPreparation.ts`)**:
+  * `buildTrain` constructs only the requested `pose.detail` (`high` | `balanced` | `low`).
   * `batchTrainStatic(group)` merges opaque siblings inside each moving door leaf before
     instancing and collapses opaque static meshes across nested refit sub-groups
     (`cabin-route-display`, `cabin-tv`, `cabin-gangway-interior`, `driver-cab-interior`,
     `a/b-cab-bumper`, `streamlined-cab`, `train-pantograph`) into consist-root batches
     (stripping unused `uv` on untextured materials, preserving empty named group anchors,
-    baking reflected winding via `bakedGeometry`, and merging authored Low variants while
-    safely filtering 0-vertex `omitModelDetail` omissions). This bounds full refit consists
-    to ~44–76 draws (down from 300–900 unbatched).
-  * `batchTrainDoors` instances identical opaque door parts into `InstancedMesh`
-    (`trainDoorDetail` holds `{ near, far }`); `batchTrainTransparent` and
-    `batchPlatformDoors` pack transparent panes/straps/PSD leaves into depth-sorted
-    `BatchedMesh` (`trainGlassDetail` holds `{ nearIds, farIds }`).
-    `syncTrainDoorBatches` updates only when door poses change.
-  * `trainDetails` prepares reference-only High/Low swaps; untagged loose parts use
-    `coarseGeometry` only when `boundingSphere.radius ≤ TRAIN_DETAIL_MAX_RADIUS`
-    (`8 m`). All 80 formations (`A`–`L` × 1–8 cars × third-rail/catenary) stay within
-    `≤ 10%` Low triangles (`game/test/train-lod.test.mjs`). Door/glass swaps restore exact
-    sources before disposal.
-  * `trainPreparationFleet` prebuilds up to `TRAIN_PARKED_LIMIT = 8` dormant consists
-    (allocating a 2nd spare per appearance where room permits) via `requestIdleCallback`
-    after opening paint. In dense Low mode with `KHR_parallel_shader_compile`,
-    `SceneRenderer.drawFrame` compiles newly visible train shaders asynchronously via
-    `compileAsync` before showing them.
-* **Passenger LODs** (`passengerModel.ts`, `passengerAtlas.ts`,
-  `passengerActivities.ts`, `CrowdSystem.ts`):
-  * Dual `InstancedMesh` draws (`agents` full, `agentsLow` reduced) share one baked pose
-    atlas (`lowIndices`/`lowCorners`) and one set of GPU bone-palette textures
-    (`passenger-activities.json`), decoded from lossless zlib/frame-delta buffers
-    (`passengerAtlas.ts`).
-  * Both LODs draw opaque (`opacity: 1`, `transparent: false`, `depthWrite: true`) at
-    `trainScaleForStorey()` (`0.98`) visual scale. Every instance records its storey in
-    `passengerLevel` and packs into `drawFull` or `drawLow` per `crowdDetail(level)`—one
-    draw for a single storey, two only when a ghosted storey is visible.
-  * `CrowdSystem` packs only visible storey/frustum instances, uploads active prefixes,
-    and skips outfit/colour uploads when slot identities are unchanged.
-* **Road vehicle LODs** (`RoadTrafficSystem.ts`, `RoadVehicleModel.ts`,
+    and baking reflected winding via `bakedGeometry`). This bounds full refit consists to
+    ~44–76 draws (down from 300–900 unbatched).
+  * `batchTrainDoors` instances identical opaque door parts into `InstancedMesh`;
+    `batchTrainTransparent` and `batchPlatformDoors` pack transparent panes/straps/PSD
+    leaves into depth-sorted `BatchedMesh`. `syncTrainDoorBatches` updates only when door
+    poses change.
+  * All 50 selectable formations (`A`–`L` × 2/3/4/6/8 cars × third-rail/catenary) stay
+    within `≤ 10%` Low triangles (`game/test/train-lod.test.mjs`).
+  * `trainPreparationFleet` prebuilds up to `TRAIN_PARKED_LIMIT = 8` dormant consists at
+    the active tier (disposed and rebuilt on tier switch).
+* **Passenger tiers (`passengerModel.ts`, `passengerAtlas.ts`, `passengerActivities.ts`, `CrowdSystem.ts`)**:
+  * Single active `InstancedMesh` draw backed by the active tier's index buffer
+    (`High`: `24,303` corners / `8,101` tris; `Balanced`: `10,596` corners / `3,532` tris;
+    `Low`: `2,382` corners / `794` tris) over the shared baked pose atlas and GPU
+    bone-palette textures (`passenger-activities.json`), reloaded on tier switch.
+  * Draws opaque (`opacity: 1`, `transparent: false`, `depthWrite: true`) at
+    `trainScaleForStorey()` (`0.98`) visual scale; `CrowdSystem` packs only visible
+    storey/frustum instances, uploads active prefixes, and skips outfit/colour uploads
+    when slot identities are unchanged.
+* **Road vehicle tiers (`RoadTrafficSystem.ts`, `RoadVehicleModel.ts`,
   `VehicleKit.ts`):
   * Prebuilds `high` (70% opacity) and `low` (45% opacity, ≤ 25% of High triangles)
     `InstancedMesh` bins per variant, each preceded by a merged depth-only prepass

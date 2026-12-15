@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, tierSegments } from '../tierGeometry.ts'
 import { cabLampBand, seatCabFront } from './CabSkin.ts'
 import { buildTrainWiper } from './TrainWiper.ts'
 
@@ -55,21 +55,20 @@ export function buildBCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
   const frontX = nose + outward * reference
   const basis = new THREE.Matrix4().makeBasis(
     new THREE.Vector3(0, outward, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(outward, 0, 0))
-  const fit = (name: string, material: THREE.Material, high: THREE.BufferGeometry, low: THREE.BufferGeometry,
+  const fit = (name: string, material: THREE.Material, geometry: THREE.BufferGeometry,
     lift: number, y = 0, z = 0): void => {
-    const part = new THREE.Mesh(high, material)
+    const part = new THREE.Mesh(geometry, material)
     part.name = `b-cab-${name}`
     part.position.set(frontX, outward * y, z)
     part.setRotationFromMatrix(basis)
-    setModelDetail(part, low)
     seatCabFront(part, shell, nose, outward, reference, lift, 1)
     g.add(part)
   }
   const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number, lowSegments = 2): void => {
-    fit(name, material, new THREE.ShapeGeometry(shape, 8), new THREE.ShapeGeometry(shape, lowSegments), lift)
+    fit(name, material, new THREE.ShapeGeometry(shape, tierSegments(8, Math.max(lowSegments, 4), lowSegments)), lift)
   }
   const lens = (name: string, material: THREE.Material, radius: number, y: number, z: number, lift: number): void => {
-    fit(name, material, new THREE.CircleGeometry(radius, 24), new THREE.CircleGeometry(radius, 8), lift, y, z)
+    fit(name, material, new THREE.CircleGeometry(radius, tierSegments(24, 12, 8)), lift, y, z)
   }
   const markerBar = (y: number, barWidth: number, material: THREE.Material): void => {
     const half = barWidth / 2, radius = .014
@@ -79,8 +78,7 @@ export function buildBCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     capsule.absarc(-half + radius, 0, radius, Math.PI / 2, 3 * Math.PI / 2, false)
     capsule.lineTo(half - radius, -radius)
     capsule.absarc(half - radius, 0, radius, -Math.PI / 2, Math.PI / 2, false)
-    fit('upper-marker-bar', material, new THREE.ShapeGeometry(capsule, 6),
-      new THREE.ShapeGeometry(capsule, 3), .037, y, 2.756)
+    fit('upper-marker-bar', material, new THREE.ShapeGeometry(capsule, tierSegments(6, 4, 3)), .037, y, 2.756)
   }
 
   panel('windscreen-seal', mats.rubber, bCabWindscreen(width, -.029, .153), .017)
@@ -88,7 +86,7 @@ export function buildBCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
   markerBar(0, .211, mats.darkSteel)
   for (const side of [-1, 1]) {
     markerBar(side * width * .229, .247, head ? mats.darkSteel : mats.taillight)
-    lens('upper-round-marker-bezel', mats.darkSteel, .056, side * width * .123, 2.756, .034)
+    if (isHighDetail()) lens('upper-round-marker-bezel', mats.darkSteel, .056, side * width * .123, 2.756, .034)
     lens('upper-round-marker', head ? mats.headlight : mats.darkSteel, .042, side * width * .123, 2.756, .042)
 
     // The housings sweep up and around the corners. Each has two circular
@@ -107,7 +105,7 @@ export function buildBCabFace(g: THREE.Group, mats: ModelMaterials, shell: THREE
     const band = cabLampBand(housing, side)
     for (const y of [width * .314, width * .380]) {
       const z = band.centreHeight(y)
-      lens('lower-projector-bezel', mats.rubber, .067, side * y, z, .035)
+      if (isHighDetail()) lens('lower-projector-bezel', mats.rubber, .067, side * y, z, .035)
       lens('lower-projector', head ? mats.headlight : mats.darkSteel, .053, side * y, z, .043)
     }
 

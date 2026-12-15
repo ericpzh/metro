@@ -25,7 +25,7 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 | [metro-unity](../metro-unity/SKILL.md) | Unity 6 URP C# runtime (`unity/Assets/StationDesigner/`), assemblies, finish/fixture/glass reflections & glazing, live Editor (`metro-editor.ps1`), isolated batches (`metro-unity.ps1`), EditMode/PlayMode tests, `tools/unity-parity/` |
 | [metro-unity-web](../metro-unity-web/SKILL.md) | Shared React/Unity UI shell (`game/src/unity-web/`), Bridge v2, WebGL & WebView2 (`tools/unity-editor-ui/`), Windows IME, WebGL/Windows packaging (`tools/unity-web/`, `tools/unity-windows-bundle/`), `unity/wrangler.jsonc`, `unity/tests/` |
 | [metro-unity-steam](../metro-unity-steam/SKILL.md) | Steam Windows x64 release (`steam/`, `tools/unity-web/{pack-windows-steam,deploy-steam}.mjs`), Steamworks SDK 1.65 flat C ABI (`StationSteamHost`), Steam Overlay input pause, Steam Auto-Cloud & SteamCMD uploads |
-| [metro-unity-assets](../metro-unity-assets/SKILL.md) | Three.js/model → Unity URP asset pipeline (`tools/unity-assets/`, `unity/asset-recipes/`), finishes & glazing textures, glTFast proofs, native 3-tier Mesh LOD baking, public vs local passenger profiles |
+| [metro-unity-assets](../metro-unity-assets/SKILL.md) | Three.js/model → Unity URP asset pipeline (`tools/unity-assets/`, `unity/asset-recipes/`), finishes & glazing textures, glTFast proofs, independent 3-tier model prefab builds (`Resources/ModelTiers/{High,Balanced,Low}/`), public vs local passenger profiles |
 | [metro-model](../metro-model/SKILL.md) | `model/` soft-human passenger library, GLB exports, `tools/bake-soft-passengers.mjs` (`npm run bake:passengers`), `model/sounds.html` sound studio, `npm run art:models` |
 | [metro-web](../metro-web/SKILL.md) | `web/` art site, `worker/` + root `wrangler.jsonc`, bilingual Unity capture sheets (`art/*.svg` and `art/4k/`), original layouts and print exports |
 | [metro-stats](../metro-stats/SKILL.md) | `stats/` Cloudflare Worker + D1 anonymous global telemetry & public bug/feature/save-share board, `stats/test/`, `tools/check-stats-reports.mjs` |
@@ -72,7 +72,7 @@ For municipal street lamps (`street-lamp`, 市政单臂路灯, CJJ 45), keep Web
 `street` palette folder, `game/public/module-thumbnails/street-lamp.png`) and Unity
 (`StationRoadDetails.cs`, `StationRoadView.cs`, `StationFootprints.cs`, `ModuleViews.cs`,
 `tools/unity-assets/export-streetlamp.mjs`, `ReviewStreetlamp.cs`, `StreetLamp.prefab`,
-`Resources/ModelLods/Rigid/StreetLamp.asset`) in sync: roads auto-populate curbside
+`Resources/ModelTiers/{High,Balanced,Low}/StreetLamp.prefab`) in sync: roads auto-populate curbside
 lamps on an 18 m pitch (`0.45 m` setback; staggered on 1–2 lane streets, opposite pairs
 on 3+ lane avenues, clear of intersections, crosswalks, and signals), while standalone
 `street-lamp` modules share the same procedural/prefab model and Low-LOD rules. Verify
@@ -918,7 +918,7 @@ captures under `.preview/perf/` or `.preview/unity/`.
 - [references/perf-benchmarks.md](references/perf-benchmarks.md) — verified web & Unity Desktop benchmark/profiling commands
 - [references/perf-benchmark-matrix.md](references/perf-benchmark-matrix.md) — serial cross-engine benchmark matrix across Web (Three.js) and Unity Desktop `.exe`
 - [references/perf-tianhe-object-latency.md](references/perf-tianhe-object-latency.md) — 108-object real-click placement, movement & pick latency matrix on Tianhe Park (`0×` Paused & `1×` Live) across Unity Desktop `.exe` and Web (Three.js)
-- [references/unity-model-lod-inventory.md](references/unity-model-lod-inventory.md) — Unity 3-tier `LOD0`/`LOD1`/`LOD2` triangle inventory
+- [references/unity-model-lod-inventory.md](references/unity-model-lod-inventory.md) — Unity independent 3-tier (`High`/`Balanced`/`Low`) triangle inventory
 - [references/tools-index.md](references/tools-index.md) — categorized index of `tools/` directories and scripts
 
 ## Root Commands

@@ -11,7 +11,7 @@ import { PieceBuilder, plate, slab, placeLocalAtEdge } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
 import { extinguisherSpec, extinguisherVariant } from '../../../sim/extinguishers.ts'
-import { omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail } from '../tierGeometry.ts'
 import {
   FIRE_ATLAS_CELLS,
   fireAtlasCylinderWrap,
@@ -60,7 +60,8 @@ function cylGeo(
   rTop: number, rBot: number, height: number,
   axis: 'x' | 'y' | 'z', segs = 10, openEnded = false,
 ): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(rTop, rBot, height, segs, 1, openEnded)
+  const radial = isHighDetail() ? segs : Math.max(5, Math.round(segs * 0.5))
+  const geo = new THREE.CylinderGeometry(rTop, rBot, height, radial, 1, openEnded)
   if (axis === 'z') geo.rotateX(Math.PI / 2)
   else if (axis === 'x') geo.rotateZ(Math.PI / 2)
   geo.translate(x, y, z)
@@ -72,8 +73,9 @@ function latheZ(
   points: readonly (readonly [number, number])[],
   segs = 14,
 ): THREE.BufferGeometry {
+  const radial = isHighDetail() ? segs : Math.max(6, Math.round(segs * 0.5))
   const profile = points.map(([r, pz]) => new THREE.Vector2(r, pz))
-  const geo = new THREE.LatheGeometry(profile, segs)
+  const geo = new THREE.LatheGeometry(profile, radial)
   geo.rotateX(Math.PI / 2)
   geo.translate(x, y, z)
   return geo
@@ -85,13 +87,16 @@ function tubeGeo(
   tubularSegs: number,
   radialSegs = 8,
 ): THREE.BufferGeometry {
+  const high = isHighDetail()
+  const tSegs = high ? tubularSegs : Math.max(5, Math.round(tubularSegs * 0.5))
+  const rSegs = high ? radialSegs : Math.max(4, Math.round(radialSegs * 0.5))
   const curve = new THREE.CatmullRomCurve3(
     points.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)),
     false,
     'catmullrom',
     0.25,
   )
-  return new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false)
+  return new THREE.TubeGeometry(curve, tSegs, radius, rSegs, false)
 }
 
 /** Outward-facing flat quad along `-y` (used for Low-detail front frame faces). */
@@ -111,39 +116,28 @@ function fiveFaceBoxGeo(x: number, y: number, z: number, sx: number, sy: number,
   return geo
 }
 
-/** Collects sub-parts into material-grouped meshes with optional authored Low LODs. */
+/** Collects sub-parts into material-grouped meshes for the active independent LOD tier. */
 class PartBuckets {
   private readonly map = new Map<string, {
     material: THREE.Material
-    high: THREE.BufferGeometry[]
-    low: THREE.BufferGeometry[]
-    keepLow: boolean
+    parts: THREE.BufferGeometry[]
   }>()
 
-  add(name: string, material: THREE.Material, geo: THREE.BufferGeometry, lowGeo?: THREE.BufferGeometry | null): void {
+  add(name: string, material: THREE.Material, geo: THREE.BufferGeometry): void {
     let bucket = this.map.get(name)
     if (!bucket) {
-      bucket = { material, high: [], low: [], keepLow: false }
+      bucket = { material, parts: [] }
       this.map.set(name, bucket)
     }
-    bucket.high.push(geo)
-    if (lowGeo) {
-      bucket.low.push(lowGeo)
-      bucket.keepLow = true
-    }
+    bucket.parts.push(geo)
   }
 
   flush(parent: THREE.Group): Map<string, THREE.Mesh> {
     const out = new Map<string, THREE.Mesh>()
     for (const [name, bucket] of this.map) {
-      if (!bucket.high.length) continue
-      const mesh = new THREE.Mesh(mergeParts(bucket.high), bucket.material)
+      if (!bucket.parts.length) continue
+      const mesh = new THREE.Mesh(mergeParts(bucket.parts), bucket.material)
       mesh.name = name
-      if (bucket.keepLow && bucket.low.length) {
-        setModelDetail(mesh, mergeParts(bucket.low))
-      } else {
-        omitModelDetail(mesh, true)
-      }
       parent.add(mesh)
       out.set(name, mesh)
     }
@@ -164,6 +158,7 @@ function addScrew(
   protrude = 0.0026,
   shadowMat?: THREE.Material,
 ): void {
+  if (!isHighDetail()) return
   const axis: 'x' | 'y' | 'z' = normal === '-x' || normal === '+x' ? 'x' : normal === '+z' ? 'z' : 'y'
   const sign = normal.startsWith('-') ? -1 : 1
   const d = protrude / 2
@@ -199,6 +194,7 @@ function addBarrelHinge(
   sideSign: -1 | 1,
   scale = 1,
 ): void {
+  const high = isHighDetail()
   const h = 0.064 * scale
   const leafW = 0.022 * scale
   const leafT = 0.0032 * scale
@@ -207,21 +203,25 @@ function addBarrelHinge(
   const knuckleY = frontY + 0.006 * scale
 
   // Carcass side leaf + front door leaf
-  parts.add('cabinet-hinge-leaf', leafMat, boxGeo(
-    edgeX - sideSign * (leafT / 2), knuckleY + leafW * 0.55, z, leafT, leafW, h * 0.88,
-  ))
-  parts.add('cabinet-hinge-leaf', leafMat, boxGeo(
-    edgeX - sideSign * (leafW * 0.58), frontY - leafT * 0.45, z, leafW, leafT, h * 0.88,
-  ))
+  if (high) {
+    parts.add('cabinet-hinge-leaf', leafMat, boxGeo(
+      edgeX - sideSign * (leafT / 2), knuckleY + leafW * 0.55, z, leafT, leafW, h * 0.88,
+    ))
+    parts.add('cabinet-hinge-leaf', leafMat, boxGeo(
+      edgeX - sideSign * (leafW * 0.58), frontY - leafT * 0.45, z, leafW, leafT, h * 0.88,
+    ))
+  }
   // Cylindrical barrel knuckle & chrome pin end-caps
   parts.add('cabinet-hardware-chrome', chromeMat, cylGeo(knuckleX, knuckleY, z, r, r, h, 'z', 8))
-  for (const dz of [-h / 2 - 0.002 * scale, h / 2 + 0.002 * scale]) {
-    parts.add('cabinet-hardware-chrome', chromeMat, cylGeo(knuckleX, knuckleY, z + dz, r * 0.65, r * 0.65, 0.004 * scale, 'z', 8))
-  }
-  // Screws on front door leaf
-  for (const dz of [-h * 0.27, h * 0.27]) {
-    addScrew(parts, 'cabinet-hardware-chrome', chromeMat,
-      edgeX - sideSign * (leafW * 0.62), frontY - leafT, z + dz, '-y', 0.0032 * scale, 0.0022 * scale)
+  if (high) {
+    for (const dz of [-h / 2 - 0.002 * scale, h / 2 + 0.002 * scale]) {
+      parts.add('cabinet-hardware-chrome', chromeMat, cylGeo(knuckleX, knuckleY, z + dz, r * 0.65, r * 0.65, 0.004 * scale, 'z', 8))
+    }
+    // Screws on front door leaf
+    for (const dz of [-h * 0.27, h * 0.27]) {
+      addScrew(parts, 'cabinet-hardware-chrome', chromeMat,
+        edgeX - sideSign * (leafW * 0.62), frontY - leafT, z + dz, '-y', 0.0032 * scale, 0.0022 * scale)
+    }
   }
 }
 
@@ -238,11 +238,13 @@ function addSideLouvers(
   count: number,
   pitch: number,
 ): void {
+  const high = isHighDetail()
   const totalH = (count - 1) * pitch + pitch * 0.9
   parts.add('cabinet-louver-slot', slotMat, boxGeo(
     wallX + sideSign * 0.0008, yCenter, zCenter, 0.0024, slotLenY, totalH,
   ))
   for (let i = 0; i < count; i++) {
+    if (!high && i % 2 === 1) continue
     const lz = zCenter + (i - (count - 1) / 2) * pitch
     parts.add('cabinet-louver-blade', bladeMat, boxGeo(
       wallX + sideSign * 0.0032, yCenter, lz, 0.0055, slotLenY + 0.004, pitch * 0.54,
@@ -260,6 +262,8 @@ function addSideLouvers(
  */
 function buildSteelCabinet(mats: ModelMaterials, compact: boolean): THREE.Group {
   const g = new THREE.Group()
+  const high = isHighDetail()
+  const low = isLowDetail()
   const kit = fireCabinetMaterials(mats)
   const spec = extinguisherSpec(compact ? 'compact' : 'standard')
 
@@ -281,6 +285,21 @@ function buildSteelCabinet(mats: ModelMaterials, compact: boolean): THREE.Group 
   const doorThick = compact ? 0.018 : 0.020
   const doorFrontY = -bodyD / 2 - doorThick
   const labelY = doorFrontY - 0.0022
+  const labelW = compact ? 0.416 : 0.512
+  const labelH = compact ? 0.352 : 0.576
+  const labelZc = compact ? 0.275 : 0.456
+  const labelMat = compact ? kit.compactLabels : mats.fireLabels
+
+  if (low) {
+    // Low detail: one closed 5-face red box + the front lettering quad (12 tris total).
+    const body = new THREE.Mesh(fiveFaceBoxGeo(0, -0.007, h / 2 - bodyZc, lidW, lidD, h), mats.exitRed)
+    body.position.set(0, 0.007, bodyZc)
+    body.name = 'cabinet-carcass'
+    g.add(body)
+    const label = plate(g, labelMat, labelW, labelH, 0, labelY, labelZc, 0)
+    label.name = 'cabinet-label'
+    return g
+  }
 
   // 1) Four corner legs (kept as 4 distinct floor-touching corner meshes).
   const legInsetX = bodyW / 2 - (compact ? 0.042 : 0.050)
@@ -291,21 +310,18 @@ function buildSteelCabinet(mats: ModelMaterials, compact: boolean): THREE.Group 
       const ly = sy * legInsetY
       const leg = slab(g, mats.exitRed, lx, ly, legH / 2, legSize, legSize, legH)
       leg.name = 'cabinet-leg'
-      omitModelDetail(leg, true)
     }
   }
 
   // 2) Dark steel undercarriage frame.
   const base = slab(g, mats.darkSteel, 0, 0, legH + baseH / 2, bodyW + 0.004, bodyD + 0.004, baseH)
   base.name = 'cabinet-base'
-  omitModelDetail(base, true)
 
   // 3) Main red sheet-steel carcass + dark shadow recess behind the split doors.
   const body = slab(g, mats.exitRed, 0, 0.007, bodyZc, bodyW, bodyD - 0.014, bodyH)
   body.name = 'cabinet-carcass'
   const recess = slab(g, mats.black, 0, -bodyD / 2 + 0.006, bodyZc, bodyW - 0.026, 0.014, bodyH - 0.022)
   recess.name = 'cabinet-door-recess'
-  omitModelDetail(recess, true)
 
   // 4) Split upper & lower doors with a crisp horizontal shadow groove.
   const grooveH = compact ? 0.010 : 0.013
@@ -322,16 +338,13 @@ function buildSteelCabinet(mats: ModelMaterials, compact: boolean): THREE.Group 
 
   const upperDoor = slab(g, mats.exitRed, 0, doorYc, upperZc, doorW, doorThick, upperH)
   upperDoor.name = 'cabinet-door-upper'
-  omitModelDetail(upperDoor, true)
 
   const lowerDoor = slab(g, mats.exitRed, 0, doorYc, lowerZc, doorW, doorThick, lowerH)
   lowerDoor.name = 'cabinet-door-lower'
-  omitModelDetail(lowerDoor, true)
 
   // 5) Overhanging folded top lid (reaches exact `z = h`, symmetric `[-lidW/2, +lidW/2]`).
   const lid = slab(g, mats.exitRed, 0, 0, h - lidH / 2, lidW, lidD, lidH)
   lid.name = 'cabinet-lid'
-  omitModelDetail(lid, true)
 
   // 6) Recessed side lift-handle on +x side (tucked cleanly under the lid overhang).
   const handleZ = upperZc
@@ -340,62 +353,62 @@ function buildSteelCabinet(mats: ModelMaterials, compact: boolean): THREE.Group 
   const handleWellH = compact ? 0.052 : 0.064
   const well = slab(g, mats.black, bodyW / 2 + handleWellW / 2 - 0.001, 0.01, handleZ, handleWellW, handleWellY, handleWellH)
   well.name = 'cabinet-side-handle-well'
-  omitModelDetail(well, true)
 
   const grip = slab(g, mats.steel, bodyW / 2 + 0.011, 0.01, handleZ, 0.014, handleWellY - 0.032, 0.015)
   grip.name = 'cabinet-side-handle-grip'
-  omitModelDetail(grip, true)
 
   // 7) Built-in frame fabrication details (merged by material for crisp draw-call budget).
   const parts = new PartBuckets()
   const s = compact ? 0.8 : 1.0
 
-  // Rubber foot collars (raised 1 mm off floor so only the 4 corner legs touch z = 0)
-  // plus welded top gusset flanges & hex mounting bolts on each leg.
-  for (const sx of [-1, 1]) {
-    for (const sy of [-1, 1]) {
-      const lx = sx * legInsetX
-      const ly = sy * legInsetY
-      parts.add('cabinet-rubber-trim', kit.rubber, boxGeo(lx, ly, 0.006, legSize + 0.008, legSize + 0.008, 0.010))
-      parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(lx, ly, legH - 0.005, legSize + 0.014, legSize + 0.014, 0.010))
-      addScrew(parts, 'cabinet-hardware-chrome', kit.chrome,
-        lx, ly + sy * (legSize / 2), legH - 0.005, sy < 0 ? '-y' : '+y', 0.0032 * s, 0.002)
-      addScrew(parts, 'cabinet-hardware-chrome', kit.chrome,
-        lx + sx * (legSize / 2), ly, legH - 0.005, sx < 0 ? '-x' : '+x', 0.0032 * s, 0.002)
-    }
-  }
-
-  // Undercarriage front/side trim flange & rivets
-  parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(0, 0, legH + 0.005, bodyW + 0.012, bodyD + 0.012, 0.010))
-  for (const fx of [-bodyW * 0.36, 0, bodyW * 0.36]) {
-    addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, fx, -bodyD / 2 - 0.002, legH + baseH * 0.55, '-y', 0.0032 * s, 0.0022)
-  }
-
-  // Folded hemmed top lid crown + drip lip + side corner rivets
-  parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, 0, h - lidH + 0.004, lidW + 0.000, lidD + 0.000, 0.008))
-  parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, 0, h - 0.003, lidW - 0.022, lidD - 0.022, 0.006))
-  for (const sx of [-1, 1]) {
-    for (const sy of [-lidD * 0.34, lidD * 0.34]) {
-      addScrew(parts, 'cabinet-hardware-chrome', kit.chrome,
-        sx * (lidW / 2 - 0.001), sy, h - lidH * 0.52, sx < 0 ? '-x' : '+x', 0.003 * s, 0.001)
-    }
-  }
-
-  // Door perimeter folded bevel strips + corner assembly screws
-  for (const [zc, dh] of [[upperZc, upperH], [lowerZc, lowerH]] as const) {
-    const bw = 0.011 * s
-    const bt = 0.003
-    const by = doorFrontY + 0.001
-    parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, by, zc + dh / 2 - bw / 2, doorW - 0.006, bt, bw))
-    parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, by, zc - dh / 2 + bw / 2, doorW - 0.006, bt, bw))
+  if (high) {
+    // Rubber foot collars (raised 1 mm off floor so only the 4 corner legs touch z = 0)
+    // plus welded top gusset flanges & hex mounting bolts on each leg.
     for (const sx of [-1, 1]) {
-      parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(sx * (doorW / 2 - bw / 2), by, zc, bw, bt, dh - 2 * bw))
-    }
-    // Corner screws tucked cleanly inside the door perimeter corners (with subtle dark washer ring)
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        const lx = sx * legInsetX
+        const ly = sy * legInsetY
+        parts.add('cabinet-rubber-trim', kit.rubber, boxGeo(lx, ly, 0.006, legSize + 0.008, legSize + 0.008, 0.010))
+        parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(lx, ly, legH - 0.005, legSize + 0.014, legSize + 0.014, 0.010))
         addScrew(parts, 'cabinet-hardware-chrome', kit.chrome,
-          sx * (doorW / 2 - 0.016 * s), doorFrontY, zc + sz * (dh / 2 - 0.016 * s), '-y', 0.0034 * s, 0.0018, mats.darkSteel)
+          lx, ly + sy * (legSize / 2), legH - 0.005, sy < 0 ? '-y' : '+y', 0.0032 * s, 0.002)
+        addScrew(parts, 'cabinet-hardware-chrome', kit.chrome,
+          lx + sx * (legSize / 2), ly, legH - 0.005, sx < 0 ? '-x' : '+x', 0.0032 * s, 0.002)
+      }
+    }
+
+    // Undercarriage front/side trim flange & rivets
+    parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(0, 0, legH + 0.005, bodyW + 0.012, bodyD + 0.012, 0.010))
+    for (const fx of [-bodyW * 0.36, 0, bodyW * 0.36]) {
+      addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, fx, -bodyD / 2 - 0.002, legH + baseH * 0.55, '-y', 0.0032 * s, 0.0022)
+    }
+
+    // Folded hemmed top lid crown + drip lip + side corner rivets
+    parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, 0, h - lidH + 0.004, lidW + 0.000, lidD + 0.000, 0.008))
+    parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, 0, h - 0.003, lidW - 0.022, lidD - 0.022, 0.006))
+    for (const sx of [-1, 1]) {
+      for (const sy of [-lidD * 0.34, lidD * 0.34]) {
+        addScrew(parts, 'cabinet-hardware-chrome', kit.chrome,
+          sx * (lidW / 2 - 0.001), sy, h - lidH * 0.52, sx < 0 ? '-x' : '+x', 0.003 * s, 0.001)
+      }
+    }
+
+    // Door perimeter folded bevel strips + corner assembly screws
+    for (const [zc, dh] of [[upperZc, upperH], [lowerZc, lowerH]] as const) {
+      const bw = 0.011 * s
+      const bt = 0.003
+      const by = doorFrontY + 0.001
+      parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, by, zc + dh / 2 - bw / 2, doorW - 0.006, bt, bw))
+      parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, by, zc - dh / 2 + bw / 2, doorW - 0.006, bt, bw))
+      for (const sx of [-1, 1]) {
+        parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(sx * (doorW / 2 - bw / 2), by, zc, bw, bt, dh - 2 * bw))
+      }
+      // Corner screws tucked cleanly inside the door perimeter corners (with subtle dark washer ring)
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addScrew(parts, 'cabinet-hardware-chrome', kit.chrome,
+            sx * (doorW / 2 - 0.016 * s), doorFrontY, zc + sz * (dh / 2 - 0.016 * s), '-y', 0.0034 * s, 0.0018, mats.darkSteel)
+        }
       }
     }
   }
@@ -415,16 +428,18 @@ function buildSteelCabinet(mats: ModelMaterials, compact: boolean): THREE.Group 
   const lockX = doorW / 2 - 0.032 * s
   const lockZ = upperZc - upperH * 0.16
   parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(lockX, doorFrontY - 0.0008, lockZ, 0.011 * s, 0.012 * s, 0.0022, 'y', 12))
-  parts.add('cabinet-hardware-dark', mats.black, boxGeo(lockX, doorFrontY - 0.0019, lockZ, 0.0022 * s, 0.0012, 0.009 * s))
+  if (high) parts.add('cabinet-hardware-dark', mats.black, boxGeo(lockX, doorFrontY - 0.0019, lockZ, 0.0022 * s, 0.0012, 0.009 * s))
   parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(0, doorFrontY + 0.005, grooveZc, doorW * 0.24, 0.006, grooveH * 0.56))
 
-  // Side lift-handle satin bezel & 4 corner mounting screws on +x
-  parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(bodyW / 2 + 0.0015, 0.01, handleZ, 0.003, handleWellY + 0.022, handleWellH + 0.020))
-  for (const dy of [-1, 1]) {
-    for (const dz of [-1, 1]) {
-      addScrew(parts, 'cabinet-hardware-chrome', kit.chrome,
-        bodyW / 2 + 0.003, 0.01 + dy * (handleWellY / 2 + 0.004), handleZ + dz * (handleWellH / 2 + 0.004),
-        '+x', 0.0028 * s, 0.002)
+  if (high) {
+    // Side lift-handle satin bezel & 4 corner mounting screws on +x
+    parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(bodyW / 2 + 0.0015, 0.01, handleZ, 0.003, handleWellY + 0.022, handleWellH + 0.020))
+    for (const dy of [-1, 1]) {
+      for (const dz of [-1, 1]) {
+        addScrew(parts, 'cabinet-hardware-chrome', kit.chrome,
+          bodyW / 2 + 0.003, 0.01 + dy * (handleWellY / 2 + 0.004), handleZ + dz * (handleWellH / 2 + 0.004),
+          '+x', 0.0028 * s, 0.002)
+      }
     }
   }
 
@@ -436,26 +451,20 @@ function buildSteelCabinet(mats: ModelMaterials, compact: boolean): THREE.Group 
     addSideLouvers(parts, kit.doorTrimRed, mats.darkSteel, side * (bodyW / 2), side, 0.01, louverZ, bodyD * 0.48, louverCount, louverPitch)
   }
 
-  // Rear vertical stiffening ribs & wall-anchor keyhole brackets on +y back face
-  for (const rx of [-bodyW * 0.30, bodyW * 0.30]) {
-    parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(rx, bodyD / 2 + 0.003, bodyZc, 0.018 * s, 0.006, bodyH * 0.84))
-    addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, rx, bodyD / 2 + 0.006, bodyZ1 - 0.04, '+y', 0.0034 * s, 0.002)
-    addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, rx, bodyD / 2 + 0.006, bodyZ0 + 0.04, '+y', 0.0034 * s, 0.002)
+  if (high) {
+    // Rear vertical stiffening ribs & wall-anchor keyhole brackets on +y back face
+    for (const rx of [-bodyW * 0.30, bodyW * 0.30]) {
+      parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(rx, bodyD / 2 + 0.003, bodyZc, 0.018 * s, 0.006, bodyH * 0.84))
+      addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, rx, bodyD / 2 + 0.006, bodyZ1 - 0.04, '+y', 0.0034 * s, 0.002)
+      addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, rx, bodyD / 2 + 0.006, bodyZ0 + 0.04, '+y', 0.0034 * s, 0.002)
+    }
   }
 
   parts.flush(g)
 
   // 8) Aspect-matched white front lettering plate (un-squished for both medium & compact).
-  const labelW = compact ? 0.416 : 0.512
-  const labelH = compact ? 0.352 : 0.576
-  const labelZc = compact ? 0.275 : 0.456
-  const labelMat = compact ? kit.compactLabels : mats.fireLabels
   const label = plate(g, labelMat, labelW, labelH, 0, labelY, labelZc, 0)
   label.name = 'cabinet-label'
-
-  // Low detail: one closed 5-face red box + the front lettering quad (12 tris total).
-  const lowBody = fiveFaceBoxGeo(0, -0.007, h / 2 - bodyZc, lidW, lidD, h)
-  setModelDetail(body, lowBody)
   return g
 }
 
@@ -502,38 +511,44 @@ function addDryPowderExtinguisher(
     [R * 0.24, neckTop],
   ], 14))
 
+  const high = isHighDetail()
   // Curved wrap-around printed ABC instruction label hugging the cylinder front
   parts.add('cabinet-gear-atlas', kit.gearAtlas, fireAtlasCylinderWrap(
     x, y, baseZ + (tankBot + shoulderZ) * 0.50,
-    R + 0.0018, (shoulderZ - tankBot) * 0.66, 1.75, FIRE_ATLAS_CELLS.abcLabel, 8,
+    R + 0.0018, (shoulderZ - tankBot) * 0.66, 1.75, FIRE_ATLAS_CELLS.abcLabel, high ? 8 : 4,
   ))
 
   // Machined brass hex neck nut & valve head body
   parts.add('cabinet-hardware-brass', kit.brass, cylGeo(x, y, baseZ + neckTop + 0.010 * scale, R * 0.30, R * 0.30, 0.020 * scale, 'z', 6))
   parts.add('cabinet-hardware-brass', kit.brass, cylGeo(x, y, baseZ + neckTop + 0.036 * scale, R * 0.24, R * 0.26, 0.036 * scale, 'z', 8))
   // Valve side discharge fitting (+x side)
-  parts.add('cabinet-hardware-brass', kit.brass, cylGeo(x + R * 0.34, y, baseZ + neckTop + 0.034 * scale, 0.011 * scale, 0.012 * scale, 0.026 * scale, 'x', 6))
+  if (high) parts.add('cabinet-hardware-brass', kit.brass, cylGeo(x + R * 0.34, y, baseZ + neckTop + 0.034 * scale, 0.011 * scale, 0.012 * scale, 0.026 * scale, 'x', 6))
 
   // Forward-facing analog pressure gauge (chrome bezel + UV pressure dial facing -y)
-  const gaugeY = y - R * 0.34
-  const gaugeZ = baseZ + neckTop + 0.036 * scale
-  parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(x, gaugeY + 0.005 * scale, gaugeZ, 0.016 * scale, 0.017 * scale, 0.013 * scale, 'y', 10))
-  parts.add('cabinet-gear-atlas', kit.gearAtlas, fireAtlasDisk(x, gaugeY - 0.002 * scale, gaugeZ, 0.014 * scale, FIRE_ATLAS_CELLS.pressureGauge, 10))
+  if (high) {
+    const gaugeY = y - R * 0.34
+    const gaugeZ = baseZ + neckTop + 0.036 * scale
+    parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(x, gaugeY + 0.005 * scale, gaugeZ, 0.016 * scale, 0.017 * scale, 0.013 * scale, 'y', 10))
+    parts.add('cabinet-gear-atlas', kit.gearAtlas, fireAtlasDisk(x, gaugeY - 0.002 * scale, gaugeZ, 0.014 * scale, FIRE_ATLAS_CELLS.pressureGauge, 10))
+  }
 
   // Twin stamped dark-steel squeeze levers (lower horizontal carry handle + upper trigger pivoting at the valve head and angling upward to the left)
   const leverZ = baseZ + neckTop + 0.048 * scale
   parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(x - 0.044 * scale, y, leverZ, 0.088 * scale, 0.020 * scale, 0.009 * scale, 0, 0.04, 0))
   parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(x - 0.042 * scale, y, leverZ + 0.022 * scale, 0.094 * scale, 0.018 * scale, 0.009 * scale, 0, 0.28, 0))
-  // Valve pivot yoke & chrome hinge rivet
-  parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(x + 0.002 * scale, y, leverZ + 0.005 * scale, 0.020 * scale, 0.022 * scale, 0.018 * scale))
-  parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(x + 0.004 * scale, y, leverZ + 0.008 * scale, 0.0045 * scale, 0.0045 * scale, 0.025 * scale, 'y', 6))
+  if (high) {
+    // Valve pivot yoke & chrome hinge rivet
+    parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(x + 0.002 * scale, y, leverZ + 0.005 * scale, 0.020 * scale, 0.022 * scale, 0.018 * scale))
+    parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(x + 0.004 * scale, y, leverZ + 0.008 * scale, 0.0045 * scale, 0.0045 * scale, 0.025 * scale, 'y', 6))
 
-  // Safety pull-pin ring & yellow tamper seal on -x valve side
-  parts.add('cabinet-gear-yellow', kit.reflectiveYellow, cylGeo(x - 0.028 * scale, y - 0.012 * scale, leverZ + 0.010 * scale, 0.011 * scale, 0.011 * scale, 0.004 * scale, 'y', 8))
-  parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(x - 0.010 * scale, y - 0.012 * scale, leverZ + 0.010 * scale, 0.003 * scale, 0.003 * scale, 0.024 * scale, 'x', 6))
+    // Safety pull-pin ring & yellow tamper seal on -x valve side
+    parts.add('cabinet-gear-yellow', kit.reflectiveYellow, cylGeo(x - 0.028 * scale, y - 0.012 * scale, leverZ + 0.010 * scale, 0.011 * scale, 0.011 * scale, 0.004 * scale, 'y', 8))
+    parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(x - 0.010 * scale, y - 0.012 * scale, leverZ + 0.010 * scale, 0.003 * scale, 0.003 * scale, 0.024 * scale, 'x', 6))
 
-  // Hose retaining strap around bottle waist + curved black rubber discharge hose + tapered nozzle
-  parts.add('cabinet-gear-rubber', kit.rubber, cylGeo(x, y, baseZ + 0.145 * scale, R + 0.004, R + 0.004, 0.018 * scale, 'z', 14, true))
+    // Hose retaining strap around bottle waist
+    parts.add('cabinet-gear-rubber', kit.rubber, cylGeo(x, y, baseZ + 0.145 * scale, R + 0.004, R + 0.004, 0.018 * scale, 'z', 14, true))
+  }
+  // Curved black rubber discharge hose + tapered nozzle
   const hx = x + R + 0.016 * scale
   parts.add('cabinet-gear-rubber', kit.rubber, tubeGeo([
     [x + R * 0.42, y, baseZ + neckTop + 0.034 * scale],
@@ -543,7 +558,7 @@ function addDryPowderExtinguisher(
     [hx - 0.002 * scale, y - 0.008 * scale, baseZ + 0.095 * scale],
   ], 0.0105 * scale, 10, 6))
   // Discharge nozzle & brass ferrule
-  parts.add('cabinet-hardware-brass', kit.brass, cylGeo(hx - 0.002 * scale, y - 0.008 * scale, baseZ + 0.095 * scale, 0.012 * scale, 0.012 * scale, 0.016 * scale, 'z', 6))
+  if (high) parts.add('cabinet-hardware-brass', kit.brass, cylGeo(hx - 0.002 * scale, y - 0.008 * scale, baseZ + 0.095 * scale, 0.012 * scale, 0.012 * scale, 0.016 * scale, 'z', 6))
   parts.add('cabinet-gear-rubber', kit.rubber, cylGeo(hx - 0.002 * scale, y - 0.008 * scale, baseZ + 0.068 * scale, 0.012 * scale, 0.016 * scale, 0.044 * scale, 'z', 8))
 }
 
@@ -578,7 +593,7 @@ function addCo2Extinguisher(
 
   // Curved CO2 cylinder label
   parts.add('cabinet-gear-atlas', kit.gearAtlas, fireAtlasCylinderWrap(
-    x, y, baseZ + 0.23, R + 0.0018, 0.24, 1.75, FIRE_ATLAS_CELLS.co2Label, 8,
+    x, y, baseZ + 0.23, R + 0.0018, 0.24, 1.75, FIRE_ATLAS_CELLS.co2Label, isHighDetail() ? 8 : 4,
   ))
 
   // Brass valve & twin squeeze levers (upper trigger pivoted at valve head, angling up-left)
@@ -715,17 +730,19 @@ function addCoiledFireHose(
   parts.add('cabinet-gear-rubber', kit.rubber, cylGeo(x, y, baseZ + height + 0.001, radius * 0.24, radius * 0.24, 0.004, 'z', 8))
   // Printed red-striped canvas stencil wrap around the visible front half of the hose coil
   parts.add('cabinet-gear-atlas', kit.gearAtlas, fireAtlasCylinderWrap(
-    x, y, baseZ + height / 2, radius + 0.0018, height * 0.90, 2.35, FIRE_ATLAS_CELLS.hoseCanvas, 10,
+    x, y, baseZ + height / 2, radius + 0.0018, height * 0.90, 2.35, FIRE_ATLAS_CELLS.hoseCanvas, isHighDetail() ? 10 : 5,
   ))
   // Machined aluminum Storz/KD coupling (接头) tucked on the +x front edge of the roll
   const cx = x + radius * 0.88
   const cy = y - radius * 0.52
   const cz = baseZ + height * 0.50
   parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(cx, cy, cz, 0.031, 0.033, 0.056, 'y', 10))
-  parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(cx, cy - 0.022, cz, 0.038, 0.038, 0.014, 'y', 10))
-  // Coupling locking lugs
-  for (const dz of [-0.036, 0.036]) {
-    parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(cx, cy - 0.022, cz + dz, 0.014, 0.016, 0.012))
+  if (isHighDetail()) {
+    parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(cx, cy - 0.022, cz, 0.038, 0.038, 0.014, 'y', 10))
+    // Coupling locking lugs
+    for (const dz of [-0.036, 0.036]) {
+      parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(cx, cy - 0.022, cz + dz, 0.014, 0.016, 0.012))
+    }
   }
 }
 
@@ -819,7 +836,7 @@ function addFireSearchlight(
   }
   // Iconic bright red circular head bezel + recessed multi-LED reflector face facing -y
   parts.add('cabinet-extinguishers', mats.exitRed, cylGeo(x, y - 0.068, zc, rHead, rBody * 1.12, 0.044, 'y', 16))
-  parts.add('cabinet-gear-atlas', kit.gearAtlas, fireAtlasDisk(x, y - 0.091, zc, rHead - 0.008, FIRE_ATLAS_CELLS.flashlightLens, 16))
+  parts.add('cabinet-gear-atlas', kit.gearAtlas, fireAtlasDisk(x, y - 0.091, zc, rHead - 0.008, FIRE_ATLAS_CELLS.flashlightLens, isHighDetail() ? 16 : 8))
 }
 
 /** Sculpted fireman's waist axe (消防腰斧) resting cleanly on a shelf. */
@@ -892,6 +909,8 @@ function addFireGloves(
  */
 function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
   const g = new THREE.Group()
+  const high = isHighDetail()
+  const low = isLowDetail()
   const kit = fireCabinetMaterials(mats)
   const { width: w, depth: d, height: h } = extinguisherSpec('glass')
   const parts = new PartBuckets()
@@ -905,23 +924,51 @@ function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
   const doorBackY = doorFrontY + 0.022
   const paneY = (doorFrontY + doorBackY) / 2 // -0.233
   const backInnerY = d / 2 - shellT // +0.228
+  const doorW = 0.718
+  const doorH = 1.868
+  const doorZc = (plinthH + 0.020 + h - roofH) / 2 // 1.028
+  const stileW = 0.062
+  const railH = 0.068
+  const glassW = doorW - 2 * stileW // 0.594
+  const glassH = doorH - 2 * railH  // 1.732
+  const bezelW = 0.011
+
+  if (low) {
+    parts.add('cabinet-shell', mats.exitRed, fiveFaceBoxGeo(0, 0.008, h / 2, w, d - 0.016, h))
+    for (const side of [-1, 1] as const) {
+      const dx = side * 0.366
+      for (const sgn of [-1, 1]) {
+        const sx = dx + sgn * (doorW / 2 - stileW / 2)
+        parts.add('cabinet-frame', mats.exitRed, frontQuadGeo(sx, doorFrontY, doorZc, stileW, doorH))
+        const rz = doorZc + sgn * (doorH / 2 - railH / 2)
+        parts.add('cabinet-frame', mats.exitRed, frontQuadGeo(dx, doorFrontY, rz, glassW, railH))
+      }
+      const pane = plate(g, mats.glass, glassW - 2 * bezelW, glassH - 2 * bezelW, dx, paneY, doorZc, 0)
+      pane.name = 'cabinet-pane'
+    }
+    parts.flush(g)
+    const label = plate(g, mats.fireStationLabels, 1.40, 1.75, 0, paneY - 0.003, 1.00, 0)
+    label.name = 'cabinet-label'
+    return g
+  }
 
   // 1) Recessed base plinth / toe-kick & 4 rubber corner leveling pads (z = 0..0.072)
-  for (const sx of [-1, 1]) {
-    for (const sy of [-1, 1]) {
-      parts.add('cabinet-gear-rubber', kit.rubber, cylGeo(
-        sx * (w / 2 - 0.075), sy * (d / 2 - 0.065), 0.006, 0.024, 0.026, 0.012, 'z', 10,
-      ))
+  if (high) {
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        parts.add('cabinet-gear-rubber', kit.rubber, cylGeo(
+          sx * (w / 2 - 0.075), sy * (d / 2 - 0.065), 0.006, 0.024, 0.026, 0.012, 'z', 10,
+        ))
+      }
     }
   }
   parts.add('cabinet-shell', mats.exitRed, boxGeo(0, 0.012, plinthH / 2 + 0.006, w - 0.016, d - 0.032, plinthH - 0.012))
   // Recessed dark shadow kickplate lip across front base
   parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(0, -d / 2 + 0.028, 0.038, w - 0.044, 0.012, 0.054))
 
-  // 2) Outer red folded sheet-steel shell (`cabinet-shell` keeps one 5-face Low box!)
-  const lowShell = fiveFaceBoxGeo(0, 0.008, h / 2, w, d - 0.016, h)
+  // 2) Outer red folded sheet-steel shell
   // Top cornice cap (exact top z = 2.000, exact width 1.500, exact back +0.250)
-  parts.add('cabinet-shell', mats.exitRed, boxGeo(0, 0.003, h - roofH / 2, w, d - 0.006, roofH), lowShell)
+  parts.add('cabinet-shell', mats.exitRed, boxGeo(0, 0.003, h - roofH / 2, w, d - 0.006, roofH))
   // Outer back panel
   parts.add('cabinet-shell', mats.exitRed, boxGeo(0, d / 2 - shellT / 2, (plinthH + h - roofH) / 2, w, shellT, h - roofH - plinthH))
   // Outer left & right side walls (inset 8.5 mm beneath the 1.500 m top cornice so side louvers stay strictly inside 1.500 m)
@@ -935,7 +982,7 @@ function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
   parts.add('cabinet-shell', mats.exitRed, boxGeo(0, 0.005, plinthH + 0.008, w - 0.012, d - 0.018, 0.016))
 
   // Top stepped crown hem, rear stiffening ribs & side ventilation louver banks
-  parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, 0.004, h - 0.003, w - 0.028, d - 0.032, 0.006))
+  if (high) parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(0, 0.004, h - 0.003, w - 0.028, d - 0.032, 0.006))
   for (const sx of [-1, 1] as const) {
     addSideLouvers(parts, kit.doorTrimRed, mats.darkSteel, sx * sideOuterX, sx, 0.01, 0.34, 0.24, 6, 0.022)
     addSideLouvers(parts, kit.doorTrimRed, mats.darkSteel, sx * sideOuterX, sx, 0.01, 1.72, 0.24, 6, 0.022)
@@ -945,8 +992,10 @@ function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
       addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, sx * sideOuterX, sy, plinthH + 0.008, sx < 0 ? '-x' : '+x', 0.0036, 0.0022)
     }
   }
-  for (const rx of [-0.46, 0, 0.46]) {
-    parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(rx, d / 2 - 0.002, 1.02, 0.026, 0.004, 1.78))
+  if (high) {
+    for (const rx of [-0.46, 0, 0.46]) {
+      parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(rx, d / 2 - 0.002, 1.02, 0.026, 0.004, 1.78))
+    }
   }
 
   // 3) Darker shaded red interior lining, central partition, pilaster tracks & folded shelves
@@ -965,10 +1014,12 @@ function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
   // Central vertical partition dividing left & right bays
   const divT = 0.020
   parts.add('cabinet-interior', kit.interiorRed, boxGeo(0, innerYc + 0.004, innerZc, divT, innerD - 0.008, innerH))
-  // Perforated vertical shelf-support pilaster tracks inside both bays (as in reference photo 2)
-  for (const px of [-innerW / 2 + 0.012, -divT / 2 - 0.008, divT / 2 + 0.008, innerW / 2 - 0.012]) {
-    for (const py of [doorBackY + 0.045, backInnerY - 0.045]) {
-      parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(px, py, innerZc, 0.008, 0.018, innerH - 0.08))
+  if (high) {
+    // Perforated vertical shelf-support pilaster tracks inside both bays (as in reference photo 2)
+    for (const px of [-innerW / 2 + 0.012, -divT / 2 - 0.008, divT / 2 + 0.008, innerW / 2 - 0.012]) {
+      for (const py of [doorBackY + 0.045, backInnerY - 0.045]) {
+        parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(px, py, innerZc, 0.008, 0.018, innerH - 0.08))
+      }
     }
   }
   // Folded steel shelves with bent 20 mm front stiffening lips + chrome support clips
@@ -980,13 +1031,15 @@ function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
   const shelfFrontY = shelfY - shelfD / 2
   const addShelf = (bx: number, z: number) => {
     parts.add('cabinet-interior', kit.interiorRed, boxGeo(bx, shelfY, z - 0.007, bayW, shelfD, 0.014))
-    // Bent front stiffening flange
-    parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(bx, shelfFrontY + 0.004, z - 0.014, bayW, 0.008, 0.022))
-    // Small chrome shelf support brackets under front corners
-    for (const side of [-1, 1]) {
-      parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(
-        bx + side * (bayW / 2 - 0.008), shelfFrontY + 0.036, z - 0.021, 0.012, 0.022, 0.014,
-      ))
+    if (high) {
+      // Bent front stiffening flange
+      parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(bx, shelfFrontY + 0.004, z - 0.014, bayW, 0.008, 0.022))
+      // Small chrome shelf support brackets under front corners
+      for (const side of [-1, 1]) {
+        parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(
+          bx + side * (bayW / 2 - 0.008), shelfFrontY + 0.036, z - 0.021, 0.012, 0.022, 0.014,
+        ))
+      }
     }
   }
   // Left bay shelves: boots (0.088..0.64), hoses/nozzles (0.64..1.10), masks/blankets (1.10..1.52), suits/helmets (1.52..1.96)
@@ -995,13 +1048,6 @@ function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
   for (const rz of [0.86, 1.22, 1.52]) addShelf(rightBayX, rz)
 
   // 4) Double glazed steel doors with rubber glazing gaskets, screws, hinges, recessed chrome handles & key lock
-  const doorW = 0.718
-  const doorH = 1.868
-  const doorZc = (plinthH + 0.020 + h - roofH) / 2 // 1.028
-  const stileW = 0.062
-  const railH = 0.068
-  const glassW = doorW - 2 * stileW // 0.594
-  const glassH = doorH - 2 * railH  // 1.732
   const doorT = doorBackY - doorFrontY // 0.022
   const doorYc = (doorFrontY + doorBackY) / 2
 
@@ -1012,54 +1058,49 @@ function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
     const outerX = dx + side * (doorW / 2)
     const innerX = dx - side * (doorW / 2)
 
-    // Main folded door frame stiles & rails (`cabinet-frame`, with flat front quads in Low)
+    // Main folded door frame stiles & rails (`cabinet-frame`)
     for (const sgn of [-1, 1]) {
       const sx = dx + sgn * (doorW / 2 - stileW / 2)
-      parts.add('cabinet-frame', mats.exitRed,
-        boxGeo(sx, doorYc, doorZc, stileW, doorT, doorH),
-        frontQuadGeo(sx, doorFrontY, doorZc, stileW, doorH),
-      )
+      parts.add('cabinet-frame', mats.exitRed, boxGeo(sx, doorYc, doorZc, stileW, doorT, doorH))
       const rz = doorZc + sgn * (doorH / 2 - railH / 2)
-      parts.add('cabinet-frame', mats.exitRed,
-        boxGeo(dx, doorYc, rz, glassW, doorT, railH),
-        frontQuadGeo(dx, doorFrontY, rz, glassW, railH),
-      )
+      parts.add('cabinet-frame', mats.exitRed, boxGeo(dx, doorYc, rz, glassW, doorT, railH))
     }
 
-    // Stepped inner glazing bezel + continuous black EPDM rubber glass-retention gasket
-    const bezelW = 0.011
-    const gasketW = 0.009
-    for (const sgn of [-1, 1]) {
-      // Vertical inner bezel & gasket
-      parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(dx + sgn * (glassW / 2 - bezelW / 2), doorFrontY + 0.004, doorZc, bezelW, 0.008, glassH))
-      parts.add('cabinet-gear-rubber', kit.rubber, boxGeo(dx + sgn * (glassW / 2 - bezelW - gasketW / 2), paneY, doorZc, gasketW, 0.012, glassH - 2 * bezelW))
-      // Horizontal inner bezel & gasket
-      parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(dx, doorFrontY + 0.004, doorZc + sgn * (glassH / 2 - bezelW / 2), glassW - 2 * bezelW, 0.008, bezelW))
-      parts.add('cabinet-gear-rubber', kit.rubber, boxGeo(dx, paneY, doorZc + sgn * (glassH / 2 - bezelW - gasketW / 2), glassW - 2 * (bezelW + gasketW), 0.012, gasketW))
-    }
-
-    // Visible stainless frame screws / rivets around the mitered perimeter & glazing retainer
-    // (with subtle dark washer collars + corner miter weld seams for crisp close-up realism)
-    const screwOuterX = outerX - side * (stileW * 0.48)
-    const screwInnerX = innerX + side * (stileW * 0.48)
-    const screwTopZ = doorZc + doorH / 2 - railH * 0.48
-    const screwBotZ = doorZc - doorH / 2 + railH * 0.48
-    for (const sx of [screwOuterX, screwInnerX]) {
-      for (const sz of [screwBotZ, doorZc - 0.44, doorZc + 0.44, screwTopZ]) {
-        addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, sx, doorFrontY, sz, '-y', 0.0050, 0.0028, mats.darkSteel)
+    if (high) {
+      // Stepped inner glazing bezel + continuous black EPDM rubber glass-retention gasket
+      const gasketW = 0.009
+      for (const sgn of [-1, 1]) {
+        // Vertical inner bezel & gasket
+        parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(dx + sgn * (glassW / 2 - bezelW / 2), doorFrontY + 0.004, doorZc, bezelW, 0.008, glassH))
+        parts.add('cabinet-gear-rubber', kit.rubber, boxGeo(dx + sgn * (glassW / 2 - bezelW - gasketW / 2), paneY, doorZc, gasketW, 0.012, glassH - 2 * bezelW))
+        // Horizontal inner bezel & gasket
+        parts.add('cabinet-trim-red', kit.doorTrimRed, boxGeo(dx, doorFrontY + 0.004, doorZc + sgn * (glassH / 2 - bezelW / 2), glassW - 2 * bezelW, 0.008, bezelW))
+        parts.add('cabinet-gear-rubber', kit.rubber, boxGeo(dx, paneY, doorZc + sgn * (glassH / 2 - bezelW - gasketW / 2), glassW - 2 * (bezelW + gasketW), 0.012, gasketW))
       }
-    }
-    for (const sz of [screwBotZ, screwTopZ]) {
-      addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, dx, doorFrontY, sz, '-y', 0.0050, 0.0028, mats.darkSteel)
-    }
-    // Subtle dark corner miter seams where door stiles meet top & bottom rails
-    for (const sxSign of [-1, 1]) {
-      for (const szSign of [-1, 1]) {
-        const mx = dx + sxSign * (doorW / 2 - stileW * 0.5)
-        const mz = doorZc + szSign * (doorH / 2 - railH * 0.5)
-        parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(
-          mx, doorFrontY - 0.0004, mz, 0.0022, 0.0012, stileW * 1.18, 0, sxSign * szSign * -0.785, 0,
-        ))
+
+      // Visible stainless frame screws / rivets around the mitered perimeter & glazing retainer
+      // (with subtle dark washer collars + corner miter weld seams for crisp close-up realism)
+      const screwOuterX = outerX - side * (stileW * 0.48)
+      const screwInnerX = innerX + side * (stileW * 0.48)
+      const screwTopZ = doorZc + doorH / 2 - railH * 0.48
+      const screwBotZ = doorZc - doorH / 2 + railH * 0.48
+      for (const sx of [screwOuterX, screwInnerX]) {
+        for (const sz of [screwBotZ, doorZc - 0.44, doorZc + 0.44, screwTopZ]) {
+          addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, sx, doorFrontY, sz, '-y', 0.0050, 0.0028, mats.darkSteel)
+        }
+      }
+      for (const sz of [screwBotZ, screwTopZ]) {
+        addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, dx, doorFrontY, sz, '-y', 0.0050, 0.0028, mats.darkSteel)
+      }
+      // Subtle dark corner miter seams where door stiles meet top & bottom rails
+      for (const sxSign of [-1, 1]) {
+        for (const szSign of [-1, 1]) {
+          const mx = dx + sxSign * (doorW / 2 - stileW * 0.5)
+          const mz = doorZc + szSign * (doorH / 2 - railH * 0.5)
+          parts.add('cabinet-hardware-dark', mats.darkSteel, boxGeo(
+            mx, doorFrontY - 0.0004, mz, 0.0022, 0.0012, stileW * 1.18, 0, sxSign * szSign * -0.785, 0,
+          ))
+        }
       }
     }
 
@@ -1073,9 +1114,11 @@ function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
     const handleZ = 1.05
     parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(handleX, doorFrontY - 0.0018, handleZ, 0.036, 0.004, 0.146))
     parts.add('cabinet-hardware-dark', mats.black, boxGeo(handleX, doorFrontY - 0.0028, handleZ, 0.022, 0.003, 0.106))
-    parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(handleX + side * 0.004, doorFrontY - 0.0036, handleZ, 0.007, 0.004, 0.098))
-    for (const dz of [-0.062, 0.062]) {
-      addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, handleX, doorFrontY - 0.0035, handleZ + dz, '-y', 0.003, 0.0014)
+    if (high) {
+      parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(handleX + side * 0.004, doorFrontY - 0.0036, handleZ, 0.007, 0.004, 0.098))
+      for (const dz of [-0.062, 0.062]) {
+        addScrew(parts, 'cabinet-hardware-chrome', kit.chrome, handleX, doorFrontY - 0.0035, handleZ + dz, '-y', 0.003, 0.0014)
+      }
     }
 
     // Clear glass glazing pane (`cabinet-pane`, kept as individual PlaneGeometry per door)
@@ -1087,14 +1130,16 @@ function buildGlassCabinet(mats: ModelMaterials): THREE.Group {
   const lockX = 0.007 + stileW * 0.50
   const lockZ = 0.925
   parts.add('cabinet-hardware-chrome', kit.chrome, cylGeo(lockX, doorFrontY - 0.0022, lockZ, 0.012, 0.013, 0.0045, 'y', 12))
-  parts.add('cabinet-hardware-dark', mats.black, boxGeo(lockX, doorFrontY - 0.0042, lockZ, 0.0026, 0.0012, 0.010))
-  // Small hanging key bow angled gently down from the keyhole (staying inside y >= -0.250)
-  parts.add('cabinet-hardware-brass', kit.brass, cylGeo(lockX, doorFrontY - 0.0040, lockZ - 0.017, 0.009, 0.009, 0.0022, 'y', 8))
-  parts.add('cabinet-hardware-brass', kit.brass, boxGeo(lockX, doorFrontY - 0.0040, lockZ - 0.007, 0.004, 0.0022, 0.012))
+  if (high) {
+    parts.add('cabinet-hardware-dark', mats.black, boxGeo(lockX, doorFrontY - 0.0042, lockZ, 0.0026, 0.0012, 0.010))
+    // Small hanging key bow angled gently down from the keyhole (staying inside y >= -0.250)
+    parts.add('cabinet-hardware-brass', kit.brass, cylGeo(lockX, doorFrontY - 0.0040, lockZ - 0.017, 0.009, 0.009, 0.0022, 'y', 8))
+    parts.add('cabinet-hardware-brass', kit.brass, boxGeo(lockX, doorFrontY - 0.0040, lockZ - 0.007, 0.004, 0.0022, 0.012))
 
-  // Magnetic catch plates at top & bottom of central divider
-  for (const cz of [deckZ + 0.016, ceilZ - 0.016]) {
-    parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(0, doorBackY + 0.012, cz, 0.044, 0.018, 0.014))
+    // Magnetic catch plates at top & bottom of central divider
+    for (const cz of [deckZ + 0.016, ceilZ - 0.016]) {
+      parts.add('cabinet-hardware-chrome', kit.chrome, boxGeo(0, doorBackY + 0.012, cz, 0.044, 0.018, 0.014))
+    }
   }
 
   // 5) Sculpted internal firefighting equipment (matching reference photos 2, 3 & 4)

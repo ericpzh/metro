@@ -1,9 +1,9 @@
 {
   "algorithm": "sha256-utf8-lf",
-  "recipeSha256": "d74a42f8012d4528feaa8ba5f923f7630c7b9269d57e0209c03be1100ae56709",
+  "recipeSha256": "6a58f959da7aeaa1be4dd9830786400315e6856fab9e6e2c482e2a3a0de74c1d",
   "sourceHashes": {
     "game/src/sim/activities.ts": "ed0a7b7cf124d6099eff9d41a2e003a1d921794ca2de97e6288c8199f2d8386d",
-    "game/src/sim/constants.ts": "ee9795c7e58c70830da9f86426993e7c8f5720e003c30f5c448aced3dfc275c1",
+    "game/src/sim/constants.ts": "663edecb0430a7c833c0a10accd87955a7b348e864ea43c09cd4d5db2707d3d5",
     "model/src/animation/interactions.js": "6a4eb48f2bc0419280fa5e9c5f8b503bc034dafb5af5b363d162586af9aa3975",
     "model/src/soft-human/imported-base.js": "884d61f344d708b0bcdb10a16a9155e2746eeb3002e5bf766c718f8aeb8c480c",
     "model/src/soft-human/character.js": "d7c4ef88355c8380fbb7d6fc237d70443fdeeb4160517faa2334141e9d3b1401",
@@ -17,7 +17,7 @@
     "model/src/soft-human/bag-shell.js": "68b111c49dff307bab480daf91ac341225db5da551355b8b6fb09212fd41f33b",
     "model/src/soft-human/bag-connectors.js": "02bf89f353fc6be32427d29e77767fa1be6678975e1bb523582cbcaac590bf87",
     "model/src/soft-human/catalog.js": "a5912fa97e95fb37d53c2afcffe589cdf28046240e827bfc162634f3dbbffc2f",
-    "tools/bake-soft-passengers.mjs": "c6e956fac8f1bfb3d2205d41f556aa50f2b74548cda0587b08a7b7fc9abf2706",
-    "tools/passenger-low-topology.mjs": "b59d8ad395ad5fc5297ee258742bab1618e1a8c506496756b26ff9588cb10edc"
+    "tools/bake-soft-passengers.mjs": "6d713996e1c75b5d6037726922ee12851a80e2b37c70ef6dd17eb32213dcc41a",
+    "tools/passenger-low-topology.mjs": "e3ee5efe362d1950ad369e12cc7bbb61cdb19e3bcedcdf61edbad56bbde622b4"
   }
 }

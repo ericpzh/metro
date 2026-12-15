@@ -373,7 +373,7 @@ export function UnityBenchmarkRoute({
         profile: modelDetail,
         upscaling: upscalingMode,
         antialiasing: antialiasingMode,
-      })
+      }, { timeoutMs: 60_000 })
       if (appliedGraphics.profile !== modelDetail || appliedGraphics.upscaling !== upscalingMode || appliedGraphics.antialiasing !== antialiasingMode) {
         throw new Error(copy.detailError)
       }

@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Module } from '../sim/types.ts'
 import { bakedGeometry } from './batchGeometry.ts'
-import { setModelDetail } from './modelDetail.ts'
 
 // Keep each module's root and every nested group: picking (§9.5), storey slicing
 // (§9.3) and selection still address the original module. Animated rigs and
@@ -31,13 +30,13 @@ export function batchStaticParts(root: THREE.Object3D, protectedObjects = new Se
       const material = child.material as THREE.Material | THREE.Material[]
       // Transparent parts need independent depth sorting. Tagged meshes may be
       // shared artwork or externally referenced; leave ownership untouched.
-      if (Array.isArray(material) || material.transparent || !child.visible || child.children.length || Object.keys(child.userData).some(key => key !== 'lowDetailGeometry' && key !== 'coherentModelDetail')) continue
+      if (Array.isArray(material) || material.transparent || !child.visible || child.children.length || Object.keys(child.userData).length > 0) continue
       if (Object.keys(geometry.morphAttributes).length || geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity) continue
       child.updateMatrix()
       if (child.matrix.determinant() === 0 || (!reflections && child.matrix.determinant() < 0)) continue
       const attributes = Object.entries(geometry.attributes).sort(([a], [b]) => a.localeCompare(b))
         .map(([name, attr]) => `${name}:${attr.itemSize}:${attr.normalized}:${attr.array.constructor.name}`).join('|')
-      const key = `${material.uuid}/${reflections ? false : !!geometry.index}/${attributes}/${child.renderOrder}/${child.castShadow}/${child.receiveShadow}/${child.layers.mask}/${child.frustumCulled}/${child.userData.coherentModelDetail === true}`
+      const key = `${material.uuid}/${reflections ? false : !!geometry.index}/${attributes}/${child.renderOrder}/${child.castShadow}/${child.receiveShadow}/${child.layers.mask}/${child.frustumCulled}`
       const bucket = buckets.get(key)
       if (bucket) bucket.push(child)
       else buckets.set(key, [child])
@@ -52,13 +51,6 @@ export function batchStaticParts(root: THREE.Object3D, protectedObjects = new Se
       geometry.computeBoundingSphere()
       const first = meshes[0]
       const merged = new THREE.Mesh(geometry, first.material)
-      if (first.userData.coherentModelDetail) merged.userData.coherentModelDetail = true
-      if (meshes.some(mesh => mesh.userData.lowDetailGeometry)) {
-        const reduced = meshes.map(mesh => bakedGeometry(mesh.userData.lowDetailGeometry ?? mesh.geometry, mesh.matrix))
-        const detail = mergeGeometries(reduced)
-        for (const copy of reduced) copy.dispose()
-        if (detail) setModelDetail(merged, detail)
-      }
       merged.renderOrder = first.renderOrder
       merged.castShadow = first.castShadow
       merged.receiveShadow = first.receiveShadow

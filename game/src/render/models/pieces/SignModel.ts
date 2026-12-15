@@ -1,7 +1,7 @@
 // Wayfinding sign (指示牌) builder. Lane E split of render/models.ts: moved verbatim, see PieceBuilder.ts.
 
 import * as THREE from 'three'
-import { omitModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierPanelGeometry, tierRodGeometry } from '../tierGeometry.ts'
 import { CEILING_MOUNT_CLEARANCE, PieceBuilder, modelCeilingLocal, slab, plate, placeLocal } from '../PieceBuilder.ts'
 import type { ModuleContext } from '../PieceBuilder.ts'
 import { mountedSignBoards, signBoardsOf, signBoardsPanel, signMountSpec, signStyleFor } from '../../../sim/sign.ts'
@@ -74,20 +74,22 @@ function buildSign(ctx: ModuleContext, mod: Extract<Module, { type: 'sign' }>): 
     slab(g, ctx.mats.darkSteel, 0, -0.487, z, 0.16, 0.014, panel.h)
     slab(g, ctx.mats.darkSteel, 0, -0.436, z, 0.076, 0.088, panel.h - 0.08)
     slab(g, ctx.mats.darkSteel, 0, -0.386, z, 0.102, 0.012, panel.h - 0.044)
-    const hardware = new DisplayFrameHardware()
-    hardware.box('black', 0, -0.497, z, 0.158, 0.006, panel.h - 0.002)
-    hardware.box('steel', 0, -0.478, z, 0.148, 0.004, panel.h - 0.012)
-    for (const side of [-1, 1]) {
-      for (const end of [-1, 1]) {
-        hardware.screw('+y', side * 0.056, -0.476, z + end * (panel.h / 2 - 0.025), 0.006)
-        hardware.screw(side < 0 ? '-x' : '+x', side * 0.051, -0.386, z + end * (panel.h / 2 - 0.06), 0.0032)
+    if (!isLowDetail()) {
+      const hardware = new DisplayFrameHardware()
+      hardware.box('black', 0, -0.497, z, 0.158, 0.006, panel.h - 0.002)
+      hardware.box('steel', 0, -0.478, z, 0.148, 0.004, panel.h - 0.012)
+      for (const side of [-1, 1]) {
+        for (const end of [-1, 1]) {
+          hardware.screw('+y', side * 0.056, -0.476, z + end * (panel.h / 2 - 0.025), 0.006)
+          hardware.screw(side < 0 ? '-x' : '+x', side * 0.051, -0.386, z + end * (panel.h / 2 - 0.06), 0.0032)
+        }
+        hardware.box('black', side * 0.039, -0.439, z, 0.002, 0.068, panel.h - 0.128)
+        for (const end of [-1, 1]) {
+          hardware.box('darkSteel', side * 0.044, -0.44, z + end * (panel.h / 2 - 0.055), 0.014, 0.076, 0.018)
+        }
       }
-      hardware.box('black', side * 0.039, -0.439, z, 0.002, 0.068, panel.h - 0.128)
-      for (const end of [-1, 1]) {
-        hardware.box('darkSteel', side * 0.044, -0.44, z + end * (panel.h / 2 - 0.055), 0.014, 0.076, 0.018)
-      }
+      hardware.flush(g, { black: ctx.mats.black, steel: ctx.mats.steel, darkSteel: ctx.mats.darkSteel }, { prefix: 'sign-wall-bracket' })
     }
-    hardware.flush(g, { black: ctx.mats.black, steel: ctx.mats.steel, darkSteel: ctx.mats.darkSteel }, { prefix: 'sign-wall-bracket' })
     mountHangingSign(ctx, mod, boards, panel, spec.panelZ, bracket)
     bracket.rotation.z = Math.PI / 2
     bracket.position.y = -0.5 + length + panel.w / 2
@@ -121,132 +123,145 @@ function mountHangingSign(
 ): void {
   const W = panel.w
   const H = panel.h
+  const low = isLowDetail(), high = isHighDetail()
   const ceiling = modelCeilingLocal(ctx, mod)
   const rodX = Math.max(0.22, W / 2 - 0.35)
   const rodMat = signStyleFor(ctx.data.cityStyle).rodFinish === 'darkSteel' ? ctx.mats.darkSteel : ctx.mats.steel
   const rodBottom = zc + H / 2
   const rodTop = ceiling - 0.04
   const rodXs = [-rodX, rodX]
-  const rodHw = new DisplayFrameHardware()
+  const rodHw = low ? null : new DisplayFrameHardware()
   for (let i = 0; mod.cfg.mount !== 'bracket' && i < rodXs.length; i++) {
     const x = rodXs[i]!
-    const rod = slab(g, rodMat, x, 0, (rodBottom + rodTop) / 2, 0.05, 0.05, rodTop - rodBottom)
+    const rod = new THREE.Mesh(tierRodGeometry(0.05, 0.05, rodTop - rodBottom, 'z'), rodMat)
+    rod.position.set(x, 0, (rodBottom + rodTop) / 2)
     rod.name = `sign-rod-${i}`
-    tubeModelDetail(rod)
-    const plateH = 0.04 - CEILING_MOUNT_CLEARANCE
-    omitModelDetail(slab(g, ctx.mats.darkSteel, x, 0, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.16, 0.16, plateH))
-    if (rodTop - rodBottom > 0.06) {
-      rodHw.ceilingMountHardware(x, 0, ceiling, 0.16, 0.16, 0.04, 0.05, rodBottom, 'rod')
+    g.add(rod)
+    if (!low) {
+      const plateH = 0.04 - CEILING_MOUNT_CLEARANCE
+      slab(g, ctx.mats.darkSteel, x, 0, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.16, 0.16, plateH)
+      if (rodTop - rodBottom > 0.06) {
+        rodHw!.ceilingMountHardware(x, 0, ceiling, 0.16, 0.16, 0.04, 0.05, rodBottom, 'rod')
+      }
     }
   }
-  rodHw.flush(
+  rodHw?.flush(
     g,
     { darkSteel: ctx.mats.darkSteel, steel: ctx.mats.steel, black: ctx.mats.black, rod: rodMat },
     { prefix: 'sign-rod-bolts', rodMeshName: 'sign-rod-hardware' },
   )
   // Panel body: a dark steel frame around a black lightbox.
-  slab(g, ctx.mats.darkSteel, 0, 0, zc, W, BOARD_T, H)
-  omitModelDetail(slab(g, ctx.mats.black, 0, 0, zc, W - 0.03, BOARD_T + 0.012, H - 0.03))
+  const body = new THREE.Mesh(tierPanelGeometry(W, BOARD_T, H, 'y'), ctx.mats.darkSteel)
+  body.position.set(0, 0, zc)
+  g.add(body)
+  if (!low) slab(g, ctx.mats.black, 0, 0, zc, W - 0.03, BOARD_T + 0.012, H - 0.03)
 
-  // Industrial sign lightbox frame details strictly within |y| <= 0.046 (flush with the black
-  // lightbox interior, 6 mm clear behind the ±0.052 printed sign plates) and within ±4.5 mm on ends/bottom.
-  const hw = new DisplayFrameHardware()
-  const halfW = W / 2
-  const halfH = H / 2
-  const halfT = BOARD_T / 2 // 0.040
-  const plateW = W - 0.06
-  const plateH = H - 0.06
-  const bezelProud = 0.0026 // bezel outer face at ±0.0426; corner screws add 0.0033 -> ±0.0459 <= 0.0460
+  if (!low) {
+    // Industrial sign lightbox frame details strictly within |y| <= 0.046 (flush with the black
+    // lightbox interior, 6 mm clear behind the ±0.052 printed sign plates) and within ±4.5 mm on ends/bottom.
+    const hw = new DisplayFrameHardware()
+    const halfW = W / 2
+    const halfH = H / 2
+    const halfT = BOARD_T / 2 // 0.040
+    const plateW = W - 0.06
+    const plateH = H - 0.06
+    const bezelProud = 0.0026 // bezel outer face at ±0.0426; corner screws add 0.0033 -> ±0.0459 <= 0.0460
 
-  // 1. Front (+y) and back (-y) stepped outer bezel rails, dark inner gasket, miters & screws.
-  for (const face of ['-y', '+y'] as const) {
-    const sign = face === '-y' ? -1 : 1
-    const faceY = sign * halfT
-    hw.frameBezelWithMiters(face, 0, faceY, zc, plateW, plateH, 0.03, 0.03, bezelProud, {
-      railBucket: 'darkSteel',
-      gasketWidth: 0.0055,
-      gasketProud: 0.0018,
-      outerInset: 0.002,
-      miterSeams: true,
-      cornerScrews: true,
-      screwRadius: 0.0036,
-    })
-    // Brushed stainless edge trim strips inlaid along the 2 mm outer reveal step.
-    hw.faceBox('steel', face, 0, faceY, zc + halfH - 0.001, 0, 0, 0.0014, W - 0.008, 0.002, 0.0028)
-    hw.faceBox('steel', face, 0, faceY, zc - halfH + 0.001, 0, 0, 0.0014, W - 0.008, 0.002, 0.0028)
-    // Scale-adaptive intermediate bezel fasteners & modular splice grooves on wider signs.
-    const screwY = faceY + sign * bezelProud
-    const spans = Math.max(2, Math.round(W / 0.85))
-    for (let i = 1; i < spans; i++) {
-      const sx = -halfW + (i * W) / spans
-      hw.screw(face, sx, screwY, zc + halfH - 0.014, 0.0034, 0.0018)
-      hw.screw(face, sx, screwY, zc - halfH + 0.014, 0.0034, 0.0018)
-    }
-    if (W >= 2.1) {
-      for (const sx of W >= 3.0 ? [-W / 4, 0, W / 4] : [0]) {
-        hw.faceBox('black', face, sx, faceY, zc + halfH - 0.014, 0, 0, bezelProud + 0.0005, 0.0024, 0.020, 0.0010)
-        hw.faceBox('black', face, sx, faceY, zc - halfH + 0.014, 0, 0, bezelProud + 0.0005, 0.0024, 0.020, 0.0010)
+    // 1. Front (+y) and back (-y) stepped outer bezel rails, dark inner gasket, miters & screws.
+    for (const face of ['-y', '+y'] as const) {
+      const sign = face === '-y' ? -1 : 1
+      const faceY = sign * halfT
+      hw.frameBezelWithMiters(face, 0, faceY, zc, plateW, plateH, 0.03, 0.03, bezelProud, {
+        railBucket: 'darkSteel',
+        gasketWidth: 0.0055,
+        gasketProud: 0.0018,
+        outerInset: 0.002,
+        miterSeams: true,
+        cornerScrews: true,
+        screwRadius: 0.0036,
+      })
+      // Brushed stainless edge trim strips inlaid along the 2 mm outer reveal step.
+      hw.faceBox('steel', face, 0, faceY, zc + halfH - 0.001, 0, 0, 0.0014, W - 0.008, 0.002, 0.0028)
+      hw.faceBox('steel', face, 0, faceY, zc - halfH + 0.001, 0, 0, 0.0014, W - 0.008, 0.002, 0.0028)
+      if (high) {
+        // Scale-adaptive intermediate bezel fasteners & modular splice grooves on wider signs.
+        const screwY = faceY + sign * bezelProud
+        const spans = Math.max(2, Math.round(W / 0.85))
+        for (let i = 1; i < spans; i++) {
+          const sx = -halfW + (i * W) / spans
+          hw.screw(face, sx, screwY, zc + halfH - 0.014, 0.0034, 0.0018)
+          hw.screw(face, sx, screwY, zc - halfH + 0.014, 0.0034, 0.0018)
+        }
+        if (W >= 2.1) {
+          for (const sx of W >= 3.0 ? [-W / 4, 0, W / 4] : [0]) {
+            hw.faceBox('black', face, sx, faceY, zc + halfH - 0.014, 0, 0, bezelProud + 0.0005, 0.0024, 0.020, 0.0010)
+            hw.faceBox('black', face, sx, faceY, zc - halfH + 0.014, 0, 0, bezelProud + 0.0005, 0.0024, 0.020, 0.0010)
+          }
+        }
       }
     }
-  }
 
-  // 2. Continuous center clamshell parting seam around top, bottom, left, and right walls.
-  hw.seam('+z', 0, 0, zc + halfH, W - 0.012, 0.0040)
-  hw.seam('-z', 0, 0, zc - halfH, W - 0.012, 0.0040)
-  hw.seam('-x', -halfW, 0, zc, 0.0040, H - 0.012)
-  hw.seam('+x', halfW, 0, zc, 0.0040, H - 0.012)
+    // 2. Continuous center clamshell parting seam around top, bottom, left, and right walls.
+    hw.seam('+z', 0, 0, zc + halfH, W - 0.012, 0.0040)
+    hw.seam('-z', 0, 0, zc - halfH, W - 0.012, 0.0040)
+    hw.seam('-x', -halfW, 0, zc, 0.0040, H - 0.012)
+    hw.seam('+x', halfW, 0, zc, 0.0040, H - 0.012)
 
-  // 3. Top exhaust cooling louvers (between & outboard of the rods) + power conduit gland.
-  const centerClear = rodX * 2 - 0.18
-  if (centerClear >= 0.24) {
-    const centerBanks = centerClear >= 1.45 ? 2 : 1
-    const bankW = Math.min(0.46, (centerClear - 0.14) / centerBanks)
-    for (let i = 0; i < centerBanks; i++) {
-      const bx = centerBanks === 1 ? 0 : (-0.5 + (i + 0.5) / centerBanks) * (centerClear * 0.72)
-      hw.louverBank('+z', bx, 0, zc + halfH, bankW, 0.052, 4, { orient: 'horizontal', proud: 0.0040 })
+    // 3. Top exhaust cooling louvers (between & outboard of the rods) + power conduit gland.
+    const louverSlots = high ? 4 : 2
+    const centerClear = rodX * 2 - 0.18
+    if (centerClear >= 0.24) {
+      const centerBanks = centerClear >= 1.45 ? 2 : 1
+      const bankW = Math.min(0.46, (centerClear - 0.14) / centerBanks)
+      for (let i = 0; i < centerBanks; i++) {
+        const bx = centerBanks === 1 ? 0 : (-0.5 + (i + 0.5) / centerBanks) * (centerClear * 0.72)
+        hw.louverBank('+z', bx, 0, zc + halfH, bankW, 0.052, louverSlots, { orient: 'horizontal', proud: 0.0040 })
+      }
     }
-  }
-  const outerClear = halfW - rodX - 0.10
-  if (outerClear >= 0.14) {
-    const obW = Math.min(0.22, outerClear - 0.04)
-    const obX = rodX + 0.08 + obW / 2
-    hw.louverBank('+z', -obX, 0, zc + halfH, obW, 0.052, 4, { orient: 'horizontal', proud: 0.0040 })
-    hw.louverBank('+z', obX, 0, zc + halfH, obW, 0.052, 4, { orient: 'horizontal', proud: 0.0040 })
-  }
-  hw.cableGland('+z', Math.max(0.08, rodX - 0.11), 0, zc + halfH, 0.009, 0.011)
+    const outerClear = halfW - rodX - 0.10
+    if (outerClear >= 0.14) {
+      const obW = Math.min(0.22, outerClear - 0.04)
+      const obX = rodX + 0.08 + obW / 2
+      hw.louverBank('+z', -obX, 0, zc + halfH, obW, 0.052, louverSlots, { orient: 'horizontal', proud: 0.0040 })
+      hw.louverBank('+z', obX, 0, zc + halfH, obW, 0.052, louverSlots, { orient: 'horizontal', proud: 0.0040 })
+    }
+    if (high) hw.cableGland('+z', Math.max(0.08, rodX - 0.11), 0, zc + halfH, 0.009, 0.011)
 
-  // 4. Bottom intake cooling louvers + underside quarter-turn release cam locks + weep slots.
-  const botBanks = W >= 2.6 ? 3 : W >= 1.55 ? 2 : 1
-  const botBankW = Math.min(0.44, (W * 0.56) / botBanks)
-  for (let i = 0; i < botBanks; i++) {
-    const bx = botBanks === 1 ? 0 : (-0.5 + (i + 0.5) / botBanks) * (W * 0.66)
-    hw.louverBank('-z', bx, 0, zc - halfH, botBankW, 0.052, 4, { orient: 'horizontal', proud: 0.0040 })
-    hw.faceBox('black', '-z', bx, 0.026, zc - halfH, 0, 0, 0.0012, 0.018, 0.005, 0.0024)
-  }
-  const lockXs = W >= 2.4 ? [-W * 0.36, 0, W * 0.36] : [-Math.min(0.32, W * 0.28), Math.min(0.32, W * 0.28)]
-  for (const lx of lockXs) {
-    hw.camLock('-z', lx, 0, zc - halfH, 0.0075, 0.0028)
-  }
+    // 4. Bottom intake cooling louvers + underside quarter-turn release cam locks + weep slots.
+    const botBanks = W >= 2.6 ? 3 : W >= 1.55 ? 2 : 1
+    const botBankW = Math.min(0.44, (W * 0.56) / botBanks)
+    for (let i = 0; i < botBanks; i++) {
+      const bx = botBanks === 1 ? 0 : (-0.5 + (i + 0.5) / botBanks) * (W * 0.66)
+      hw.louverBank('-z', bx, 0, zc - halfH, botBankW, 0.052, louverSlots, { orient: 'horizontal', proud: 0.0040 })
+      if (high) hw.faceBox('black', '-z', bx, 0.026, zc - halfH, 0, 0, 0.0012, 0.018, 0.005, 0.0024)
+    }
+    const lockXs = W >= 2.4 ? [-W * 0.36, 0, W * 0.36] : [-Math.min(0.32, W * 0.28), Math.min(0.32, W * 0.28)]
+    for (const lx of lockXs) {
+      hw.camLock('-z', lx, 0, zc - halfH, 0.0075, 0.0028)
+    }
 
-  // 5. End caps (total X growth <= 8.1 mm so bounds.size.x stays strictly inside W + 0.01):
-  // Left end-cap (-x): hinged LED ballast access hatch + ground screw.
-  hw.accessHatch('-x', -halfW, 0, zc + 0.015, 0.052, 0.21, {
-    hingeSide: 'right',
-    hinges: 2,
-    locks: 1,
-    proud: 0.0018,
-  })
-  hw.screw('-x', -halfW, 0, zc - 0.145, 0.0036, 0.0016)
-  // Right end-cap (+x): cooling louver vent grille + brushed stainless serial nameplate.
-  hw.louverBank('+x', halfW, 0, zc + 0.065, 0.052, 0.16, 6, { orient: 'horizontal', proud: 0.0026 })
-  hw.nameplate('+x', halfW, 0, zc - 0.085, 0.048, 0.062, 0.0016)
-  hw.screw('+x', halfW, 0, zc - 0.150, 0.0036, 0.0016)
+    // 5. End caps (total X growth <= 8.1 mm so bounds.size.x stays strictly inside W + 0.01):
+    // Left end-cap (-x): hinged LED ballast access hatch + ground screw.
+    hw.accessHatch('-x', -halfW, 0, zc + 0.015, 0.052, 0.21, {
+      hingeSide: 'right',
+      hinges: 2,
+      locks: 1,
+      proud: 0.0018,
+    })
+    hw.screw('-x', -halfW, 0, zc - 0.145, 0.0036, 0.0016)
+    // Right end-cap (+x): cooling louver vent grille + brushed stainless serial nameplate.
+    hw.louverBank('+x', halfW, 0, zc + 0.065, 0.052, 0.16, high ? 6 : 3, { orient: 'horizontal', proud: 0.0026 })
+    if (high) {
+      hw.nameplate('+x', halfW, 0, zc - 0.085, 0.048, 0.062, 0.0016)
+      hw.screw('+x', halfW, 0, zc - 0.150, 0.0036, 0.0016)
+    }
 
-  hw.flush(
-    g,
-    { darkSteel: ctx.mats.darkSteel, steel: ctx.mats.steel, black: ctx.mats.black },
-    { prefix: 'sign-frame' },
-  )
+    hw.flush(
+      g,
+      { darkSteel: ctx.mats.darkSteel, steel: ctx.mats.steel, black: ctx.mats.black },
+      { prefix: 'sign-frame' },
+    )
+  }
   // The lit faces, each drawn the right way up and carrying **its own** board: the
   // left face is 正面, the right is 背面, and the two yaws are what turn each plate
   // toward the passenger it serves.

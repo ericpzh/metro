@@ -62,10 +62,10 @@ namespace Metro.Editor {
                 asset = ScriptableObject.CreateInstance<Metro.View.TrainCatalogue>();
                 AssetDatabase.CreateAsset(asset, AssetPath);
             }
-            asset.schemaVersion = 1;
+            asset.schemaVersion = 2;
             asset.entries = rows.Select(row => new Metro.View.TrainCatalogue.Entry {
                 key = row.key, stock = row.stock, cars = row.cars, power = row.power,
-                prefab = AssetDatabase.LoadAssetAtPath<GameObject>(row.path), prefabPath = row.path, bakedScale = row.scale,
+                prefabPath = row.path, resourceName = Path.GetFileNameWithoutExtension(row.path), bakedScale = row.scale,
             }).ToArray();
             EditorUtility.SetDirty(asset);
             AssetDatabase.SaveAssets();
@@ -127,7 +127,8 @@ namespace Metro.Editor {
             foreach (var row in expected) {
                 if (!byKey.TryGetValue(row.key, out var entry)) { problems.Add("missing formation: " + row.key); continue; }
                 if (entry.prefabPath != row.path) problems.Add($"{row.key}: prefab {entry.prefabPath} != {row.path}");
-                if (!entry.prefab) problems.Add($"{row.key}: prefab reference not resolved");
+                var expectedResource = Path.GetFileNameWithoutExtension(row.path);
+                if (entry.resourceName != expectedResource) problems.Add($"{row.key}: resourceName {entry.resourceName} != {expectedResource}");
                 if (Math.Abs(entry.bakedScale - row.scale) > 1e-4f) problems.Add($"{row.key}: scale {entry.bakedScale} != {row.scale}");
             }
             if (actual.Length != expected.Count) problems.Add($"entry count {actual.Length} != {expected.Count}");

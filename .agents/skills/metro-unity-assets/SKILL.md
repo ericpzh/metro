@@ -1,6 +1,6 @@
 ---
 name: metro-unity-assets
-description: Convert Station Designer Three.js builders, finishes, posters, line maps, trains, and soft-human passengers into Unity 6 URP assets, bake native 3-tier Mesh LODs, and enforce public vs local passenger profiles. Use for tools/unity-assets/, unity/asset-recipes/, Unity Editor asset/LOD/catalogue scripts, and model promotion.
+description: Convert Station Designer Three.js builders, finishes, posters, line maps, trains, and soft-human passengers into Unity 6 URP assets, build independent 3-tier model prefabs (High/Balanced/Low), and enforce public vs local passenger profiles. Use for tools/unity-assets/, unity/asset-recipes/, Unity Editor asset/tier/catalogue scripts, and model promotion.
 ---
 
 # Station Designer Unity asset pipeline (`tools/unity-assets/`)
@@ -8,11 +8,11 @@ description: Convert Station Designer Three.js builders, finishes, posters, line
 Converts `game/src/` Three.js procedural builders, canvas-painted finishes, static artwork,
 rolling stock, and `model/` soft-human characters into deterministic Unity 6 URP assets under
 `unity/Assets/StationDesigner/{Generated,Resources}/`, with Khronos `gltf-validator` checks,
-repeatable `glTFast` imports, WebGL pixel proofs, and native 3-tier Mesh LOD baking.
+repeatable `glTFast` imports, WebGL pixel proofs, and independent 3-tier (`High`/`Balanced`/`Low`) prefab generation.
 
 - Conversion, basis, material, compaction, and LOD-budget contracts: [references/conversion-rules.md](references/conversion-rules.md)
 - Per-model Unity triangle inventory: [unity-model-lod-inventory.md](../metro-repo/references/unity-model-lod-inventory.md)
-- Measured Mesh LOD benchmarks & methodology: [performance.md](../metro-repo/references/performance.md#unity-native-mesh-lod-generation)
+- Measured tier triangle inventories & methodology: [performance.md](../metro-repo/references/performance.md#independent-3-tier-model-architecture-web--unity)
 - Related skills: [`metro-unity`](../metro-unity/SKILL.md), [`metro-unity-web`](../metro-unity-web/SKILL.md), [`metro-game-render`](../metro-game-render/SKILL.md), [`metro-model`](../metro-model/SKILL.md).
 
 ## Toolchain prerequisites
@@ -67,13 +67,10 @@ while refusing GUID conflicts or silent overwrites. When updating already-promot
 and sequential canvas encode/read queues), run `prove-model.ps1 -Family <family> -SkipPromote`,
 copy only the changed `.glb` files over `Generated/Models/` without touching existing `.glb.meta`
 or `.prefab`/`.prefab.meta` GUIDs, update matching rows in `unity/asset-recipes/catalogue.json`
-(or via `node tools/unity-assets/catalogue-add.mjs <row.json>`), refresh the live Editor, and bake
-only the modified prefabs via `metro bake_rigid_model_lod --prefab <PrefabName>`.
-Never overwrite a promoted `.glb` with a different mesh count or node order without
-re-baking its `Resources/ModelLods/Rigid/<PrefabName>.asset` sidecar (because
-`StationRigidModelLods.Apply` resolves `Entry.Source` by glTFast mesh `fileID` and replaces
-LOD0 with `Entry.Baked`, so shifted indices bind old hardware meshes onto wrong child
-transforms; in particular, `noise-barrier-railing.glb` is the 5-mesh uncapped interior tile
+(or via `node tools/unity-assets/catalogue-add.mjs <row.json>`), re-export Balanced/Low
+GLBs via `node tools/unity-assets/export-model-tiers.mjs`, and rebuild the independent
+tier prefabs via `./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/unity/model-tiers`
+(in particular, `noise-barrier-railing.glb` is the 5-mesh uncapped interior tile
 while `OutdoorModuleViews.AddRailingPost` builds capped ground-railing ends procedurally).
 Delete `-SkipPromote` or `-KeepEvidence` scratch folders before finishing.
 
@@ -154,19 +151,18 @@ prefab in `runtime-views.json` through `build-runtime-views.mjs` and regenerate 
   immediate no-WebView loading in `TrainLiveryBinder`.
 - **Reference-city canopies & guideposts (`ImportCityWayfinding.cs`):** Imports per-bay
   `city-exit-<city>-<1..4>.glb` and `city-guidepost-<city>.glb` exports into `Generated/{Models,Prefabs}/`
-  and bakes their rigid Mesh LOD sidecars via `StationMeshLodImporter.BakeRigidPrefab`.
+  (then rebuild tiers via `export-model-tiers.mjs` + `metro-unity.ps1 build-model-tiers`).
 - **12-city street bus stops (`export-canopy.mjs`, `export-city-busstops.mjs`, `CityBusstopImporter.cs`):**
   All 12 cities share `CityBusstopModel.ts` (bolted steel fabrication details, segmented
   transom beams, exact-aspect `306×768` route boards). Guangzhou exports to its canonical
   `busstop-short.glb` / `busstop-long.glb` (`export-canopy.mjs`, preserving existing
-  `.glb.meta` / `BusstopShort.prefab` / `BusstopLong.prefab` GUIDs, then
-  `metro bake_rigid_model_lod --prefab BusstopShort` & `BusstopLong`). The 22 non-Guangzhou
+  `.glb.meta` / `BusstopShort.prefab` / `BusstopLong.prefab` GUIDs). The 22 non-Guangzhou
   shelters (`city-busstop-<city>-<short|long>.glb`) export deterministically via
   `node tools/unity-assets/export-city-busstops.mjs`, then in the live Unity Editor run
-  `metro import_city_busstops --export-path "$PWD/.preview/unity/city-busstops"` (imports GLBs,
-  creates 180°-Y `CityBusstop<City><Short|Long>.prefab` with `≤ 0.02 m` bounds checks, and bakes
-  `Resources/ModelLods/Rigid/CityBusstop*.asset`), refresh `runtime-views.json` via
-  `node tools/unity-assets/build-runtime-views.mjs`, and run `metro generate_runtime_catalogue`.
+  `metro import_city_busstops --export-path "$PWD/.preview/unity/city-busstops"` (imports GLBs
+  and creates 180°-Y `CityBusstop<City><Short|Long>.prefab` with `≤ 0.02 m` bounds checks),
+  refresh `runtime-views.json` via `node tools/unity-assets/build-runtime-views.mjs`, and
+  rebuild tiers via `export-model-tiers.mjs` + `metro-unity.ps1 build-model-tiers`.
 
 Run `node tools/unity-assets/ensure-meta.mjs` after staging textures outside Unity to pair each
 image with a `TextureImporter` `.meta`. Color artwork uses sRGB; `StationStainless/brushed-albedo.png`
@@ -205,42 +201,39 @@ redistribution licence**: every manifest and asset carries `INTERNAL_REVIEW_ONLY
      `EditorBuildSettings.asset`; used by `./unity/scripts/metro-local-player.ps1` and loopback
      `npm start unity`).
 
-## Native Unity 3-tier Mesh LOD baking & inventory
+## Independent 3-tier model prefab build & inventory
 
 Model detail (`High` / `Balanced` / `Low`, configured under **Project Settings → Station Designer →
-Graphics** via `StationGraphicsProjectSettings`) uses native Unity 3-tier meshes (`LOD0` full,
-`LOD1` reduced, `LOD2` simplified). Low targets `LOD2 × 2 ≤ LOD0` before rounding; see
+Graphics** via `StationGraphicsProjectSettings`) serves **independent single-tier prefabs** under
+`unity/Assets/StationDesigner/Resources/ModelTiers/{High,Balanced,Low}/<PrefabName>.prefab`
+referencing mesh-only libraries under `Generated/ModelTierMeshes/{Balanced,Low}/` and sharing
+canonical High URP materials/textures (zero texture duplication). `RuntimeCatalogue` and
+`TrainCatalogue` serialize only `resourceName` and unload/reload on tier switches. Low targets
+`Low × 2 ≤ High` before rounding; see
 [references/conversion-rules.md](references/conversion-rules.md#lod-triangle-budget-policy-and-retention-exceptions).
 
-- **Rigid prefabs (`StationMeshLodImporter.cs`):**
-  - Bake one prefab: **Assets → Station Designer → Bake Rigid Model LODs** or CLI
-    `metro bake_rigid_model_lod --prefab <PrefabName>`.
-  - Bake all rigid prefabs & write `../.preview/unity/model-lod-rigid-coverage.csv`:
-    **Metro → Station Game → Bake All Rigid Model LODs** (or only missing/outdated sidecars via
-    **Metro → Station Game → Bake Outdated Rigid Model LODs** / `BakeOutdatedRigid`, and audit via
-    **Metro → Station Game → Audit Rigid Model LOD Coverage**).
-  - Tree GLBs (`export-transit.mjs` for `tree.glb`, `export-trees.mjs` for the 8 variants in
-    `trees`) decode and embed `512×512` alpha-cutout leaf PNGs via `@napi-rs/canvas` (`textures: 1`)
-    so Unity foliage matches Web instead of rendering solid untextured leaf cards.
-  - Commit sidecars under `Resources/ModelLods/Rigid/<Prefab>.asset` with paired `.meta` files, then
-    verify strict coverage:
-    ```powershell
-    node tools/unity-assets/audit-runtime-models.mjs .preview/unity/model-inventory/runtime-model-inventory.json
-    node tools/unity-assets/audit-model-lod-coverage.mjs .preview/unity/model-inventory/runtime-model-inventory.json .preview/unity/model-lod-rigid-coverage.csv .preview/unity/model-lod-coverage.json --strict
-    ```
-- **Train formations (`export-formations.mjs` + `TrainMeshLodBaker.cs`):**
+- **Export & build all 3 tiers (`export-model-tiers.mjs` + `ModelTierPrefabBuilder.cs`):**
   ```powershell
-  node tools/unity-assets/export-formations.mjs .preview/unity/train-lod-catalogue --lod-meshes
-  unity --no-banner --no-pager --format json command --project-path "$PWD/unity" --timeout 180 metro bake_train_lods --export-path "$PWD/.preview/unity/train-lod-catalogue"
+  node tools/unity-assets/export-model-tiers.mjs
+  ./unity/scripts/metro-unity.ps1 build-model-tiers -Manifest .preview/unity/model-tiers
+  node tools/unity-assets/ensure-meta.mjs
   ```
-  Writes `Resources/ModelLods/TrainMeshes.asset`, packed by
-  `TrainConsistViews.CompactConsistInstance` (`>= 50%` Low savings checked in `StationModelLodTests`).
-- **Local passenger LODs:**
+  `export-model-tiers.mjs` runs all 37 exporter configurations with `METRO_MODEL_DETAIL=balanced`
+  and `low` (`365` GLBs per tier covering all active rigid & train models, including all 9
+  `Tree*` variants with embedded `512×512` alpha-cutout leaf PNGs and all 50 `Formation*`
+  trains). `build-model-tiers` extracts mesh-only `ModelTierMeshLibrary` + nested `<stem>.prefab`
+  assets into `Generated/ModelTierMeshes/{Balanced,Low}/`, writes compact nested tier prefabs
+  into `Resources/ModelTiers/{High,Balanced,Low}/` (clamping to High if a reduced build ever
+  exceeds a promoted High prefab), splits local soft-human passengers into
+  `passenger-catalogue-{high,balanced,low}.asset` (strictly inside `Generated/Passengers/`),
+  regenerates `RuntimeCatalogue` & `TrainCatalogue`, and writes `.preview/unity/model-lod-inventory.json`
+  and `.preview/unity/model-lod-rigid-coverage.csv`.
+- **Local passenger tiers:**
   ```powershell
   node tools/unity-assets/export-passenger-library.mjs .preview/unity/passenger-lod-library --lod-meshes --stage-local-lods
   ```
-  Stages `LOD1`/`LOD2` skins and `passenger-lods.json` inside `Generated/Passengers/Lods/` for
-  `PassengerCatalogueBuilder`.
+  Stages Balanced/Low skins and `passenger-lods.json` inside `Generated/Passengers/Lods/` for
+  `PassengerCatalogueBuilder.BuildTierCatalogues()`.
 - **Regenerate `unity-model-lod-inventory.md`:**
   ```powershell
   ./unity/scripts/metro-unity.ps1 lod-inventory
@@ -249,10 +242,6 @@ Graphics** via `StationGraphicsProjectSettings`) uses native Unity 3-tier meshes
   node tools/unity-assets/audit-model-lod-coverage.mjs .preview/unity/model-inventory/runtime-model-inventory.json .preview/unity/model-lod-rigid-coverage.csv .preview/unity/model-lod-coverage.json
   node tools/unity-assets/write-model-lod-inventory.mjs
   ```
-  With the Editor already open, use **Metro → Station Game → Write Model LOD Inventory** and
-  **Audit Rigid Model LOD Coverage**, then run the Node commands above.
-  Pass `--strict` to fail if any shipped model misses the Low target or lacks valid counts. Pass
-  positional args (`<inventoryJson> <coverageJson> <passengerManifestJson> <passengerLodsJson>
-  [outputMd]`) to read staged `Generated/Passengers/Lods/passenger-lods.json` when `.preview/` lacks
-  a fresh passenger LOD export. Verify runtime LOD behavior with
-  `./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter StationModelLodTests`.
+  Verify runtime tier behavior with
+  `./unity/scripts/metro-unity.ps1 test -Mode EditMode -TestFilter StationModelLodTests` and
+  `./unity/scripts/metro-unity.ps1 test -Mode PlayMode -TestFilter StationModelTierSwitchPlayTests`.

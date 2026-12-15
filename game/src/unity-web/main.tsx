@@ -32,7 +32,7 @@ import {
 import { getUiTheme, initUiTheme, subscribeUiTheme } from '../app/uiTheme.ts'
 import { getUiScale, initUiScale } from '../app/uiScale.ts'
 import { demoStationForPath, gamePathFor } from '../app/demoRoute.ts'
-import type { StationHost } from '../app/windows/StationHost.tsx'
+import type { ModelDetailProfile, StationHost } from '../app/windows/StationHost.tsx'
 import { openingLevel } from '../app/openingLevel.ts'
 import { parse } from '../persistence/save.ts'
 import { attachCanvasCameraGestures, attachViewStateBridge, createStationCameraPort, createUnityViewCubeAdapter } from './cameraAdapter.ts'
@@ -737,12 +737,31 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     getHistory: getHostHistory,
     subscribeHistory: listener => stationBridge.subscribe(listener),
     modelDetail: async profile => {
-      const result = profile === undefined
-        ? await stationBridge.request('graphics.get')
-        : await stationBridge.request('graphics.set', { profile })
-      const applied = result.profile
-      if (applied === 'high' || applied === 'balanced' || applied === 'low') return applied
-      throw new Error('Invalid model detail reply')
+      if (profile === undefined) {
+        const result = await stationBridge.request('graphics.get')
+        const applied = result.profile
+        if (applied === 'high' || applied === 'balanced' || applied === 'low') return applied
+        throw new Error('Invalid model detail reply')
+      }
+      return await new Promise<ModelDetailProfile>((resolve, reject) => {
+        runWithUnityLoading(
+          { title: t('loading_model_detail_title'), detail: t('loading_model_detail_detail') },
+          () => {
+            void stationBridge
+              .request('graphics.set', { profile }, { timeoutMs: 60_000 })
+              .then(result => {
+                const applied = result.profile
+                dismissUnityLoadingSoon()
+                if (applied === 'high' || applied === 'balanced' || applied === 'low') resolve(applied)
+                else reject(new Error('Invalid model detail reply'))
+              }, error => {
+                dismissUnityLoadingSoon()
+                reject(error)
+              })
+          },
+          { maxMs: 65_000 },
+        )
+      })
     },
     upscaling: async mode => {
       const result = mode === undefined

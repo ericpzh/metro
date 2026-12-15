@@ -21,6 +21,7 @@ import { disposeModelMaterials } from '../src/render/models/PieceBuilder.ts'
 import { paletteIdForModule } from '../src/app/tools/PickTool.ts'
 import { prepareArtwork, repaintArtwork } from '../src/render/artwork.ts'
 import { AcUnitModel } from '../src/render/models/pieces/AcUnitModel.ts'
+import { withModelDetail } from '../src/render/models/tierGeometry.ts'
 import { isCommonStainless } from '../src/render/commonMaterials.ts'
 import { ElectricalCabinetModel } from '../src/render/models/pieces/ElectricalCabinetModel.ts'
 import { TactileModel } from '../src/render/models/pieces/TactileModel.ts'
@@ -99,9 +100,12 @@ test('air conditioner uses unstretched welded steel plates, multi-layer fins, pi
   const mats = new Proxy({}, { get: (target, key) => (target[key] ??= new THREE.MeshStandardMaterial({ name: String(key) })) })
   try {
     const mod = createModule('ac-unit', 0, 0, 0, 'ac-detail', 0)
-    const root = new AcUnitModel({ mats, data: emptyStation(), trackCells: new Set(), owned: [] }).build(mod)
+    const root = withModelDetail('high', () => new AcUnitModel({ mats, data: emptyStation(), trackCells: new Set(), owned: [] }).build(mod))
+    const lowRoot = withModelDetail('low', () => new AcUnitModel({ mats, data: emptyStation(), trackCells: new Set(), owned: [] }).build(mod))
     const byName = new Map()
+    const lowByName = new Map()
     root.traverse((o) => { if (o.isMesh) byName.set(o.name, o) })
+    lowRoot.traverse((o) => { if (o.isMesh) lowByName.set(o.name, o) })
     for (const required of [
       'ac-plates-1x1', 'ac-plates-2x1', 'ac-skid-frame', 'ac-coil-fins',
       'ac-louver-dark', 'ac-louver-light', 'ac-fan-housing', 'ac-fan-blades', 'ac-fan-guard',
@@ -119,8 +123,14 @@ test('air conditioner uses unstretched welded steel plates, multi-layer fins, pi
         assert.ok(uv.getX(i) >= -1e-6 && uv.getX(i) <= 1 + 1e-6, `${plateName} U in [0, 1]`)
         assert.ok(uv.getY(i) >= -1e-6 && uv.getY(i) <= 1 + 1e-6, `${plateName} V in [0, 1]`)
       }
-      assert.ok(mesh.userData.lowDetailGeometry, `${plateName} retains authored Low outer quads`)
+      assert.equal(mesh.userData.lowDetailGeometry, undefined, `${plateName} uses direct tier construction`)
+      const lowMesh = lowByName.get(plateName)
+      assert.ok(lowMesh, `${plateName} retains authored Low outer quads`)
+      const hiCount = mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count
+      const loCount = lowMesh.geometry.index?.count ?? lowMesh.geometry.getAttribute('position').count
+      assert.ok(loCount > 0 && loCount < hiCount, `${plateName} Low reduces geometry (${loCount} < ${hiCount})`)
     }
+    lowRoot.traverse((o) => o.geometry?.dispose())
     // Reflective metallic finishes on copper pipes and galvanized skid frame.
     assert.ok(byName.get('ac-copper').material.metalness >= 0.7)
     assert.ok(byName.get('ac-copper').material.envMap)

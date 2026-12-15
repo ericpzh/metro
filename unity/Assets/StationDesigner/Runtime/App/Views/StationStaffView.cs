@@ -81,7 +81,6 @@ namespace Metro.App.Views {
             public bool FrustumCulled;
             public bool ForceRenderingOff;
             public bool Sampled;
-            public int MeshTier = -1;
             public int LastBand = int.MinValue;
             public bool LastGradeOwned;
             public Vector3 LastPosition = new Vector3(float.NaN, float.NaN, float.NaN);
@@ -105,7 +104,6 @@ namespace Metro.App.Views {
             public double Phase;
             public bool Sampled;
             public double LastAnimTime = double.NaN;
-            public int MeshTier = -1;
             public bool Active;
         }
 
@@ -114,9 +112,7 @@ namespace Metro.App.Views {
         StationWorldView world;
         PassengerSupportResolver supportResolver;
 
-        Mesh fullStaffMesh;
-        Mesh reducedStaffMesh;
-        Mesh simplifiedStaffMesh;
+        Mesh staffMesh;
         AnimationClip idleClip;
         AnimationClip waitClip;
         AnimationClip sitClip;
@@ -149,7 +145,7 @@ namespace Metro.App.Views {
             }
         }
         public int VisibleStaffCount { get; private set; }
-        public bool HasBaseEntry => baseEntry != null && fullStaffMesh != null;
+        public bool HasBaseEntry => baseEntry != null && staffMesh != null;
 
         public static StationStaffView Build(Transform parent, PassengerCatalogue catalogue, string city) {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
@@ -170,14 +166,18 @@ namespace Metro.App.Views {
             if (baseEntry == null || baseEntry.prefab == null) return;
 
             var srcSkin = baseEntry.prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            if (srcSkin != null && srcSkin.sharedMesh != null) {
-                fullStaffMesh = StationStaffUniforms.BuildUniformMesh(srcSkin.sharedMesh, srcSkin.sharedMaterials, "staff-lod0");
+            Mesh sourceMesh = srcSkin != null ? srcSkin.sharedMesh : null;
+            Material[] sourceMaterials = srcSkin != null ? srcSkin.sharedMaterials : null;
+            var activeTier = ModelDetailTiers.Active;
+            if (activeTier == ModelDetailTier.Low && baseEntry.simplifiedMesh != null && baseEntry.simplifiedMesh.mesh != null) {
+                sourceMesh = baseEntry.simplifiedMesh.mesh;
+                sourceMaterials = baseEntry.simplifiedMesh.materials;
+            } else if (activeTier == ModelDetailTier.Balanced && baseEntry.reducedMesh != null && baseEntry.reducedMesh.mesh != null) {
+                sourceMesh = baseEntry.reducedMesh.mesh;
+                sourceMaterials = baseEntry.reducedMesh.materials;
             }
-            if (baseEntry.reducedMesh != null && baseEntry.reducedMesh.mesh != null) {
-                reducedStaffMesh = StationStaffUniforms.BuildUniformMesh(baseEntry.reducedMesh.mesh, baseEntry.reducedMesh.materials, "staff-lod1");
-            }
-            if (baseEntry.simplifiedMesh != null && baseEntry.simplifiedMesh.mesh != null) {
-                simplifiedStaffMesh = StationStaffUniforms.BuildUniformMesh(baseEntry.simplifiedMesh.mesh, baseEntry.simplifiedMesh.materials, "staff-lod2");
+            if (sourceMesh != null) {
+                staffMesh = StationStaffUniforms.BuildUniformMesh(sourceMesh, sourceMaterials, "staff-" + ModelDetailTiers.ProfileName(activeTier));
             }
 
             idleClip = cat.Clip("Idle");
@@ -265,7 +265,8 @@ namespace Metro.App.Views {
                 DestroyNow(root);
                 return null;
             }
-            skin.sharedMesh = fullStaffMesh;
+            skin.sharedMesh = staffMesh;
+            skin.quality = ModelDetailTiers.IsHigh() ? SkinQuality.Auto : SkinQuality.Bone2;
             skin.sharedMaterials = roleMaterialArrays[(int)post.Role];
             skin.updateWhenOffscreen = false;
             skin.localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
@@ -292,7 +293,6 @@ namespace Metro.App.Views {
                 Target = target,
                 RootActive = true,
                 ForceRenderingOff = true,
-                MeshTier = 0,
                 CurrentPoint = post.BasePoint,
                 Height = post.Seated ? 1.38f : 1.72f,
             };
@@ -526,9 +526,6 @@ namespace Metro.App.Views {
                 }
                 actor.FrustumCulled = false;
 
-                int desiredLod = SelectLodTier(worldPos, hasCam, camPos, band, activeLevel, everyStorey);
-                ApplyMeshTier(actor.Skin, ref actor.MeshTier, desiredLod);
-
                 double animTime = localTime ? clipTime : simTimeSeconds + clipTime;
                 double minDelta = hasCam && (worldPos - camPos).sqrMagnitude > 1600f ? 0.1 : 0.033;
                 bool needsSample = !actor.Sampled || actor.LastAnimWalking != walking ||
@@ -627,12 +624,6 @@ namespace Metro.App.Views {
                         }
                     }
 
-                    var driverWorldPos = driver.Root.transform.position;
-                    int desiredLod = SelectLodTier(driverWorldPos, hasCam, camPos, consist.LevelMin, activeLevel, everyStorey);
-                    // Drivers sit behind cab glass: cap at reduced/simplified when far.
-                    if (desiredLod < 1 && reducedStaffMesh != null) desiredLod = 1;
-                    ApplyMeshTier(driver.Skin, ref driver.MeshTier, desiredLod);
-
                     double t = simTimeSeconds + driver.Phase;
                     if (!driver.Sampled || double.IsNaN(driver.LastAnimTime) || Math.Abs(t - driver.LastAnimTime) >= 0.05) {
                         var task = driver.Express ? StaffTask.ExpressDriver : StaffTask.Driver;
@@ -675,7 +666,8 @@ namespace Metro.App.Views {
                 DestroyNow(root);
                 return null;
             }
-            skin.sharedMesh = reducedStaffMesh != null ? reducedStaffMesh : fullStaffMesh;
+            skin.sharedMesh = staffMesh;
+            skin.quality = ModelDetailTiers.IsHigh() ? SkinQuality.Auto : SkinQuality.Bone2;
             skin.sharedMaterials = roleMaterialArrays[(int)StaffRole.Driver];
             skin.updateWhenOffscreen = false;
             skin.localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
@@ -699,37 +691,8 @@ namespace Metro.App.Views {
                 Target = target,
                 Express = consist.DriverExpress,
                 Phase = StationStaffWorkPoser.WorkPhase(consist.TrainId, task),
-                MeshTier = reducedStaffMesh != null ? 1 : 0,
                 Active = true,
             };
-        }
-
-        int SelectLodTier(Vector3 worldPos, bool hasCam, Vector3 camPos, int band, int activeLevel, bool everyStorey) {
-            int minLod = StationGraphicsSettings.MinimumModelLod;
-            int desired = minLod;
-            if (!everyStorey && band != activeLevel) {
-                desired = Math.Max(desired, StationGraphicsSettings.OtherLevelModelLod);
-            }
-            if (hasCam) {
-                float dist = Vector3.Distance(worldPos, camPos);
-                float bias = Math.Max(0.25f, StationGraphicsSettings.ModelLodBias);
-                if (dist > 45f * bias) desired = Math.Max(desired, 2);
-                else if (dist > 22f * bias) desired = Math.Max(desired, 1);
-            }
-            if (desired >= 2 && simplifiedStaffMesh == null) desired = reducedStaffMesh != null ? 1 : 0;
-            if (desired == 1 && reducedStaffMesh == null) desired = 0;
-            return desired;
-        }
-
-        void ApplyMeshTier(SkinnedMeshRenderer skin, ref int currentTier, int desiredTier) {
-            if (skin == null || currentTier == desiredTier) return;
-            Mesh chosen = desiredTier >= 2 && simplifiedStaffMesh != null ? simplifiedStaffMesh
-                : desiredTier == 1 && reducedStaffMesh != null ? reducedStaffMesh
-                : fullStaffMesh;
-            if (chosen == null) return;
-            skin.sharedMesh = chosen;
-            skin.quality = desiredTier >= 1 ? SkinQuality.Bone2 : SkinQuality.Auto;
-            currentTier = desiredTier;
         }
 
         public bool TryPick(Ray ray, float blocker, StationPickContext context, out StaffPickHit hit) {
@@ -945,9 +908,7 @@ namespace Metro.App.Views {
                 world.VisibilityApplied -= RefreshContactShadows;
                 world = null;
             }
-            if (fullStaffMesh != null) { DestroyNow(fullStaffMesh); fullStaffMesh = null; }
-            if (reducedStaffMesh != null) { DestroyNow(reducedStaffMesh); reducedStaffMesh = null; }
-            if (simplifiedStaffMesh != null) { DestroyNow(simplifiedStaffMesh); simplifiedStaffMesh = null; }
+            if (staffMesh != null) { DestroyNow(staffMesh); staffMesh = null; }
             for (int i = 0; i < roleMaterials.Length; i++) {
                 if (roleMaterials[i] != null) { DestroyNow(roleMaterials[i]); roleMaterials[i] = null; }
                 roleMaterialArrays[i] = null;

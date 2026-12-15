@@ -12,8 +12,9 @@
 // `GANGWAY_SHRINK` inboard on every axis. Both are black; the outline is what differs.
 
 import * as THREE from 'three'
+import type { ModelDetail } from '../../detailPolicy.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { currentModelDetail } from '../tierGeometry.ts'
 
 /**
  * The car body's own outline, which `TrainModel` builds its roof section and its side
@@ -134,14 +135,19 @@ export function sectionOutline(
  * fold crests, with a coarser section. The section's own extrema (sill, waist, crown
  * and both flanks) survive, so the piece still fills the gap it exists to close.
  */
-export function gangwayGeometry(joints: readonly number[], width: number, low = false): THREE.BufferGeometry {
+export function gangwayGeometry(joints: readonly number[], width: number, low?: boolean | ModelDetail): THREE.BufferGeometry {
+  const tier: ModelDetail = typeof low === 'boolean' ? (low ? 'low' : 'high') : (low ?? currentModelDetail())
   const section = gangwaySection(width)
-  const outline = low ? sectionOutline(section, 2, 3, 1, 2) : sectionOutline(section)
+  const outline = tier === 'high'
+    ? sectionOutline(section)
+    : tier === 'balanced'
+      ? sectionOutline(section, 2, 4, 1, 2)
+      : sectionOutline(section, 2, 3, 1, 2)
   const mid = (section.sill + section.crown) / 2
   const length = CAR_GAP + 2 * GANGWAY_TUCK
   const ring = outline.length
-  const rings = low ? 8 : RINGS
-  const ribs = low ? 2 : RIBS
+  const rings = tier === 'high' ? RINGS : tier === 'balanced' ? 12 : 8
+  const ribs = tier === 'high' ? RIBS : tier === 'balanced' ? 3 : 2
   const positions: number[] = []
   const indices: number[] = []
   for (const joint of joints) {
@@ -177,8 +183,7 @@ export function gangwayGeometry(joints: readonly number[], width: number, low = 
  */
 export function buildConsistGangways(g: THREE.Group, mats: ModelMaterials, joints: readonly number[], width: number): void {
   if (!joints.length) return
-  const mesh = new THREE.Mesh(gangwayGeometry(joints, width), mats.rubber)
+  const mesh = new THREE.Mesh(gangwayGeometry(joints, width, currentModelDetail()), mats.rubber)
   mesh.name = 'car-intercar-gangway'
-  setModelDetail(mesh, gangwayGeometry(joints, width, true))
   g.add(mesh)
 }

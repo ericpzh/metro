@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { attributeKey, bakedGeometry, BATCH_SOURCE_LAYER, geometryKey, equalGeometry } from './batchGeometry.ts'
 import { batchStaticParts } from './batchStaticModule.ts'
-import { modelDetailGeometry, setModelDetail } from './modelDetail.ts'
 
 interface DoorBatch { mesh: THREE.InstancedMesh; sources: THREE.Mesh[] }
 
@@ -49,14 +48,14 @@ export function batchTrainStatic(root: THREE.Group): void {
           !(child instanceof THREE.SkinnedMesh) && !(child instanceof THREE.BatchedMesh) &&
           !Array.isArray(child.material) && !child.material.transparent &&
           child.visible && child.children.length === 0 &&
-          !Object.keys(child.userData).some(key => key !== 'lowDetailGeometry' && key !== 'coherentModelDetail')) {
+          Object.keys(child.userData).length === 0) {
         const geometry = child.geometry as THREE.BufferGeometry
         if (!Object.keys(geometry.morphAttributes).length &&
             geometry.drawRange.start === 0 && geometry.drawRange.count === Infinity) {
           const local = inverse.clone().multiply(child.matrixWorld)
           if (local.determinant() !== 0) {
             const keepUv = usesTextureUv(child.material)
-            const key = `${child.material.uuid}/${staticAttrSignature(geometry, keepUv)}/${child.renderOrder}/${child.castShadow}/${child.receiveShadow}/${child.layers.mask}/${child.frustumCulled}/${child.userData.coherentModelDetail === true}`
+            const key = `${child.material.uuid}/${staticAttrSignature(geometry, keepUv)}/${child.renderOrder}/${child.castShadow}/${child.receiveShadow}/${child.layers.mask}/${child.frustumCulled}`
             const bucket = buckets.get(key)
             if (bucket) bucket.push({ mesh: child, local, keepUv })
             else buckets.set(key, [{ mesh: child, local, keepUv }])
@@ -80,28 +79,6 @@ export function batchTrainStatic(root: THREE.Group): void {
     geometry.computeBoundingSphere()
     const first = items[0].mesh
     const merged = new THREE.Mesh(geometry, first.material)
-    if (first.userData.coherentModelDetail) merged.userData.coherentModelDetail = true
-    if (items.some(({ mesh }) => mesh.userData.lowDetailGeometry)) {
-      const reduced: THREE.BufferGeometry[] = []
-      for (const { mesh, local } of items) {
-        const src = (mesh.userData.lowDetailGeometry as THREE.BufferGeometry | undefined) ?? mesh.geometry
-        if ((src.index?.count ?? src.getAttribute('position').count) === 0) continue
-        reduced.push(bakeStaticCopy(src, local, keepUv))
-      }
-      let detail: THREE.BufferGeometry | null
-      if (reduced.length === 0) {
-        detail = new THREE.BufferGeometry()
-        for (const [name, attr] of Object.entries(geometry.attributes)) {
-          detail.setAttribute(name, new THREE.BufferAttribute(new Float32Array(0), attr.itemSize, attr.normalized))
-        }
-      } else if (reduced.length === 1) {
-        detail = reduced[0]
-      } else {
-        detail = mergeGeometries(reduced)
-        for (const copy of reduced) copy.dispose()
-      }
-      if (detail) setModelDetail(merged, detail)
-    }
     merged.renderOrder = first.renderOrder
     merged.castShadow = first.castShadow
     merged.receiveShadow = first.receiveShadow
@@ -150,11 +127,6 @@ export function batchTrainDoors(root: THREE.Group): void {
     // Individual door panes must sort with each other, so use the sorted glass
     // path below instead of a single unsorted transparent instance draw.
     if ((sources[0].material as THREE.Material).transparent) { near.dispose(); mesh.dispose(); continue }
-    // A door bank draws one shared leaf geometry, so its authored approximation
-    // travels with the batch: the source keeps the exact leaf for picking.
-    const low = modelDetailGeometry(sources[0])
-    const far = low ? low.clone() : null
-    if (far) mesh.userData.trainDoorDetail = { near, far }
     for (const source of sources) source.layers.set(BATCH_SOURCE_LAYER)
     mesh.renderOrder = sources[0].renderOrder
     mesh.castShadow = sources[0].castShadow; mesh.receiveShadow = sources[0].receiveShadow
@@ -202,16 +174,7 @@ function batchSortedMovingParts(root: THREE.Object3D, candidates: readonly THREE
     if (sources.length < 2) continue
     const identity = new THREE.Matrix4()
     const geometries = sources.map(s => bakedGeometry(s.geometry, identity))
-    // Every pane keeps its exact source for picking; the batch also reserves its
-    // authored Low variant, so a reduced car sorts and draws the same glass.
-    const lows = sources.map(s => modelDetailGeometry(s))
-    const distant = lows.some(Boolean) ? sources.map((s, i) => bakedGeometry(lows[i] ?? s.geometry, identity)) : []
-    const mesh = sortedBatch(sources, geometries, sources[0].material as THREE.Material, distant)
-    if (distant.length) {
-      const nearIds = sources.map((_, i) => mesh.getGeometryIdAt(i))
-      const farIds = distant.map(g => mesh.addGeometry(g))
-      mesh.userData.trainGlassDetail = { nearIds, farIds }
-    }
+    const mesh = sortedBatch(sources, geometries, sources[0].material as THREE.Material)
     geometries.forEach(g => g.dispose())
     mesh.renderOrder = sources[0].renderOrder
     mesh.castShadow = sources[0].castShadow; mesh.receiveShadow = sources[0].receiveShadow

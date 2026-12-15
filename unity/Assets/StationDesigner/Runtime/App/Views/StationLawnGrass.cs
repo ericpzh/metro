@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.View;
 using UnityEngine;
 
 namespace Metro.App.Views {
@@ -44,8 +45,9 @@ namespace Metro.App.Views {
 
         static readonly float[] GrassPaverCentres = { -1f / 3f, 0f, 1f / 3f };
 
-        static readonly Dictionary<string, (Mesh Close, Mesh Mid)> MeshCache =
-            new Dictionary<string, (Mesh Close, Mesh Mid)>(StringComparer.Ordinal);
+        static readonly Dictionary<string, Mesh> MeshCache =
+            new Dictionary<string, Mesh>(StringComparer.Ordinal);
+        static ModelDetailTier cachedTier = ModelDetailTier.High;
 
         static Shader cachedShader;
         static Material sharedMaterial;
@@ -67,18 +69,33 @@ namespace Metro.App.Views {
             return sharedMaterial;
         }
 
-        public static (Mesh Close, Mesh Mid) GetMeshes(string rawVariant) {
+        public static void ClearCache() {
+            foreach (var mesh in MeshCache.Values) {
+                if (mesh == null) continue;
+                if (Application.isPlaying) UnityEngine.Object.Destroy(mesh);
+                else UnityEngine.Object.DestroyImmediate(mesh);
+            }
+            MeshCache.Clear();
+        }
+
+        public static Mesh GetMesh(string rawVariant, ModelDetailTier? tier = null) {
+            var resolved = tier ?? ModelDetailTiers.Active;
+            if (resolved == ModelDetailTier.Low) return null;
+            if (cachedTier != resolved) {
+                ClearCache();
+                cachedTier = resolved;
+            }
             var variant = StationSurfaceRules.NormalizeLawnVariant(rawVariant);
             var key = variant.Length > 0 ? variant : "standard";
-            if (MeshCache.TryGetValue(key, out var cached) && cached.Close != null && cached.Mid != null) {
-                return cached;
-            }
-            var built = (
-                Close: BuildTileMesh(key, highDetail: true),
-                Mid: BuildTileMesh(key, highDetail: false)
-            );
+            if (MeshCache.TryGetValue(key, out var cached) && cached != null) return cached;
+            var built = BuildTileMesh(key, highDetail: resolved == ModelDetailTier.High);
             MeshCache[key] = built;
             return built;
+        }
+
+        public static (Mesh Close, Mesh Mid) GetMeshes(string rawVariant) {
+            var mesh = GetMesh(rawVariant);
+            return (mesh, null);
         }
 
         /// <summary>True when local Unity (x, z) lies inside either granite stepping stone (plus margin).</summary>
@@ -121,11 +138,7 @@ namespace Metro.App.Views {
 
         /// <summary>Dispose cached procedural meshes and shared material (used by test teardown/domain cleanup).</summary>
         public static void DisposeShared() {
-            foreach (var pair in MeshCache.Values) {
-                DestroyObject(pair.Close);
-                DestroyObject(pair.Mid);
-            }
-            MeshCache.Clear();
+            ClearCache();
             DestroyObject(sharedMaterial);
             sharedMaterial = null;
             cachedShader = null;

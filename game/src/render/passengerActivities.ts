@@ -2,12 +2,22 @@ import * as THREE from 'three'
 import asset from '../assets/passenger-activities.json' with { type: 'json' }
 import { decodePassengerBytes } from './passengerAtlas.ts'
 
+import type { ModelDetail } from './detailPolicy.ts'
+
+export type ActivityDetail = ModelDetail | 'full'
+
+function normalizeActivityDetail(detail: ActivityDetail): ModelDetail {
+  return detail === 'full' ? 'high' : detail
+}
+
 /** Shared bind geometry and bone palettes; no live passenger skeletons. */
 const read = (value: string) => decodePassengerBytes(value, asset.encoding)
 const matrices = new Float32Array(read(asset.matrices).buffer)
 const handModes = (asset as {handModes?: string[]}).handModes?.length ?? 1
 export const PASSENGER_ACTIVITY_GARMENTS = asset.library.map(m => [m.hem,m.waist] as const)
-let textures: THREE.DataTexture[] | undefined
+const bakedBalanced = asset as typeof asset & { balancedCorners?: number; balancedIndices?: string }
+let sharedBase: [THREE.DataTexture, THREE.DataTexture] | undefined
+const tierIndices = new Map<ModelDetail, THREE.DataTexture>()
 function texture(values: Float32Array | Uint32Array): THREE.DataTexture {
   const height = Math.ceil(values.length / (1024 * 4)), pixels = new Float32Array(1024 * height * 4)
   pixels.set(values)
@@ -15,7 +25,19 @@ function texture(values: Float32Array | Uint32Array): THREE.DataTexture {
   tex.needsUpdate = true
   return tex
 }
-export function disposePassengerActivities(): void { textures?.forEach(t => t.dispose()); textures = undefined }
+export function releasePassengerActivityTier(detail: ActivityDetail): void {
+  const tier = normalizeActivityDetail(detail)
+  const tex = tierIndices.get(tier)
+  if (!tex) return
+  tex.dispose()
+  tierIndices.delete(tier)
+}
+export function disposePassengerActivities(): void {
+  sharedBase?.forEach(t => t.dispose())
+  sharedBase = undefined
+  for (const t of tierIndices.values()) t.dispose()
+  tierIndices.clear()
+}
 
 /** Camera and picking follow the same seated pelvis as the GPU palette. */
 export function passengerActivityOffset(kind: number, time: number, height: number, out: number[]): number[] {
@@ -32,14 +54,20 @@ export function passengerActivityOffset(kind: number, time: number, height: numb
   return out
 }
 
-export function activityShader(detail: 'full' | 'low', staffWork = ''): { uniforms: Record<string, { value: THREE.DataTexture }>; source: string } {
-  if (!textures) textures = [texture(new Float32Array(read(asset.data).buffer)), texture(matrices)]
-  const stride = detail === 'full' ? asset.corners : asset.lowCorners
-  const index = detail === 'full' ? 2 : 3
-  const indexTex = textures[index] ??= texture(new Uint32Array(read(detail === 'full' ? asset.indices : asset.lowIndices).buffer))
+export function activityShader(detail: ActivityDetail, staffWork = ''): { uniforms: Record<string, { value: THREE.DataTexture }>; source: string } {
+  if (!sharedBase) sharedBase = [texture(new Float32Array(read(asset.data).buffer)), texture(matrices)]
+  const tier = normalizeActivityDetail(detail)
+  const useBalanced = tier === 'balanced' && bakedBalanced.balancedIndices !== undefined && bakedBalanced.balancedCorners !== undefined
+  const stride = tier === 'low' ? asset.lowCorners : useBalanced ? bakedBalanced.balancedCorners! : asset.corners
+  const rawIndices = tier === 'low' ? asset.lowIndices : useBalanced ? bakedBalanced.balancedIndices! : asset.indices
+  let indexTex = tierIndices.get(tier)
+  if (!indexTex) {
+    indexTex = texture(new Uint32Array(read(rawIndices).buffer))
+    tierIndices.set(tier, indexTex)
+  }
   const texel = (name: string, rows: number) => `vec4 ${name}At(float pixel) { return texture2D(${name}, vec2((mod(pixel,1024.0)+.5)/1024.0,(floor(pixel/1024.0)+.5)/${rows.toFixed(1)})); }`
   return {
-    uniforms: { activityData: { value: textures[0] }, activityMatrices: { value: textures[1] }, activityIndices: { value: indexTex } },
+    uniforms: { activityData: { value: sharedBase[0] }, activityMatrices: { value: sharedBase[1] }, activityIndices: { value: indexTex } },
     source: `
       attribute vec4 passengerActivity;
       attribute vec2 passengerGarment;
@@ -51,8 +79,8 @@ export function activityShader(detail: 'full' | 'low', staffWork = ''): { unifor
         return passengerActivity.x>.5 && passengerActivity.x!=12.0 && passengerActivity.x!=13.0;
       }
       ${staffWork}
-      ${texel('activityData', textures[0].image.height)}
-      ${texel('activityMatrices', textures[1].image.height)}
+      ${texel('activityData', sharedBase[0].image.height)}
+      ${texel('activityMatrices', sharedBase[1].image.height)}
       ${texel('activityIndices', indexTex.image.height)}
       float activityVertex() {
         float corner = passengerOutfit * ${stride.toFixed(1)} + (passengerVertex < ${stride.toFixed(1)} ? passengerVertex : 0.0);

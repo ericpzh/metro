@@ -430,9 +430,9 @@ namespace Metro.Tests {
                 UnityEngine.Object.DestroyImmediate(instance);
             }
 
-            var lodAsset = AssetDatabase.LoadAssetAtPath<StationRigidModelLods>(
-                "Assets/StationDesigner/Resources/ModelLods/Rigid/Sink.asset");
-            Assert.IsNotNull(lodAsset, "Rigid LOD sidecar Sink.asset missing");
+            Assert.IsNotNull(Resources.Load<GameObject>(ModelDetailTiers.ResourcePath("Sink", ModelDetailTier.High)), "High tier Sink prefab missing");
+            Assert.IsNotNull(Resources.Load<GameObject>(ModelDetailTiers.ResourcePath("Sink", ModelDetailTier.Balanced)), "Balanced tier Sink prefab missing");
+            Assert.IsNotNull(Resources.Load<GameObject>(ModelDetailTiers.ResourcePath("Sink", ModelDetailTier.Low)), "Low tier Sink prefab missing");
 
             // Adjacent sinks placed in StationWorldView must butt edge-to-edge with zero gap.
             var cells = RestroomFloorAndWall(0, 3, 1, 3);

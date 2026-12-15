@@ -368,10 +368,10 @@ test('cadence follows displayed speed and the scaled step length for adults and 
   crowd.dispose();ctx.mats.blob.dispose()
 })
 
-test('stairs walk by slope distance at both LODs and ages while escalators and lifts keep planted feet', () => {
+test('stairs walk by slope distance at every LOD tier and age while escalators and lifts keep planted feet', () => {
   const child=Array.from({length:50},(_,i)=>i+1).find(passengerIsChild)
   const adult=Array.from({length:50},(_,i)=>i+1).find(id=>!passengerIsChild(id))
-  for (const graphicsQuality of ['high','low']) for (const direction of [-1,1]) {
+  for (const graphicsQuality of ['high','balanced','low']) for (const direction of [-1,1]) {
     const ctx={scene:new THREE.Scene(),mats:{blob:new THREE.MeshBasicMaterial()},activeZ:0,levelBase:0,ghost:false,hideUI:true,stateIntervalMs:1000,graphicsQuality}
     const crowd=new CrowdSystem(ctx),ids=[child,adult]
     const frame=(x,z,order=ids,state=AgentRenderState.StairWalking)=>crowd.setAgents(new Float32Array(order.flatMap(id=>[x,id===child?0:2,z,state,0,id])),2,1000)
@@ -380,7 +380,7 @@ test('stairs walk by slope distance at both LODs and ages while escalators and l
     frame(.3,1+direction*.4)
     const time=ctx.lastStateTime
     for(let i=0;i<=20;i++)crowd.renderAgents(time+i*50,undefined,true)
-    const mesh=graphicsQuality==='low'?crowd.agentsLow:crowd.agents
+    const mesh=crowd.agents
     assert.equal(mesh.count,2)
     const pose=mesh.geometry.getAttribute('passengerPose')
     const ends=ids.map((id,i)=>{

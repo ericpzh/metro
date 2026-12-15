@@ -6,8 +6,8 @@ import { tForLanguage } from '../../../sim/i18n.ts'
 import type { LineDef, Module, StationData } from '../../../sim/types.ts'
 import { bindArtwork, bindArtworkTexture } from '../../artwork.ts'
 import { drawMetroMark } from '../../cityBranding.ts'
-import { omitModelDetail } from '../../modelDetail.ts'
-import { canvasTexture, ownedMaterial, placeLocal, plate, slab, type ModuleContext } from '../PieceBuilder.ts'
+import { isBalancedDetail, isLowDetail, tierBoxGeometry, tierSegments } from '../tierGeometry.ts'
+import { canvasTexture, ownedMaterial, placeLocal, plate, type ModuleContext } from '../PieceBuilder.ts'
 
 const hangzhouSteel = CITY_STYLES.hangzhou.entranceColour
 const styles = {
@@ -332,11 +332,23 @@ export function drawReferenceCityHeader(
 
 /** A profile in the local y/z plane, extruded across the canopy side. */
 function sideProfile(g: THREE.Group, shape: THREE.Shape, material: THREE.Material, x: number, depth: number, name: string): void {
-  const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }), material)
+  const mesh = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: tierSegments(12, 5, 2) }),
+    material,
+  )
   mesh.rotation.set(Math.PI / 2, 0, Math.PI / 2, 'ZYX')
   mesh.position.x = x - depth / 2
   mesh.name = name
   g.add(mesh)
+}
+
+function tierSlab(
+  parent: THREE.Object3D, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number,
+): THREE.Mesh {
+  const m = new THREE.Mesh(tierBoxGeometry(sx, sy, sz), mat)
+  m.position.set(x, y, z)
+  parent.add(m)
+  return m
 }
 
 function buildXianSide(
@@ -410,27 +422,31 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
   const roofFront = EXIT_BACK + style.overhang
   const roofCentre = (rear + roofFront) / 2
   const roofLength = (roofFront - rear) / Math.cos(angle)
-  const roofSheet = slab(g, style.glassRoof ? ctx.mats.glass : roof, cx, roofCentre,
+  const low = isLowDetail()
+  const balanced = isBalancedDetail()
+  const roofSheet = tierSlab(g, style.glassRoof ? ctx.mats.glass : roof, cx, roofCentre,
     height(roofCentre) + style.roofDepth / 2, width, roofLength, style.roofDepth)
   roofSheet.rotation.x = angle
   roofSheet.name = `${city}-canopy-roof`
   if (city === 'zhengzhou') {
-    const lining = slab(g, material('#c9b48a', .26), cx, roofCentre, height(roofCentre) - .026,
+    const lining = tierSlab(g, material('#c9b48a', .26), cx, roofCentre, height(roofCentre) - .026,
       width - .092, roofLength - .08, .052)
     lining.rotation.x = angle
     lining.name = 'zhengzhou-champagne-soffit'
-    for (const y of [front - .5, front - 1.8]) {
-      omitModelDetail(slab(g, ctx.mats.glow, cx, y, height(y) - .064, width * .62, .085, .025))
+    if (!low) {
+      for (const y of [front - .5, front - 1.8]) {
+        tierSlab(g, ctx.mats.glow, cx, y, height(y) - .064, width * .62, .085, .025)
+      }
     }
   }
   if (city === 'tianjin') {
     const rim = material('#929698', .5)
     for (const x of [cx - width / 2, cx + width / 2]) {
-      const trim = slab(g, rim, x, roofCentre, height(roofCentre) + style.roofDepth, .052, roofLength, .038)
+      const trim = tierSlab(g, rim, x, roofCentre, height(roofCentre) + style.roofDepth, .052, roofLength, .038)
       trim.rotation.x = angle
       trim.name = 'tianjin-canopy-roof-trim'
     }
-    slab(g, rim, cx, roofFront - .01, height(roofFront) + style.roofDepth, width, .045, .038)
+    tierSlab(g, rim, cx, roofFront - .01, height(roofFront) + style.roofDepth, width, .045, .038)
       .name = 'tianjin-canopy-roof-trim'
   }
   const side = width / 2 - style.column / 2
@@ -443,9 +459,9 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
     : style.plinth
   for (const sign of [-1, 1]) {
     const x = cx + sign * side
-    const edge = slab(g, xian ? frame : reveal, x, roofCentre, height(roofCentre) - .035, style.column, roofLength, .07)
+    const edge = tierSlab(g, xian ? frame : reveal, x, roofCentre, height(roofCentre) - .035, style.column, roofLength, .07)
     edge.rotation.x = angle
-    slab(g, stone, x, (front + rear) / 2, style.plinth / 2, style.column, front - rear, style.plinth)
+    tierSlab(g, stone, x, (front + rear) / 2, style.plinth / 2, style.column, front - rear, style.plinth)
     if (hangzhou) {
       const wedge = new THREE.Shape()
       wedge.moveTo(rear, style.plinth)
@@ -454,7 +470,7 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
       wedge.closePath()
       sideProfile(g, wedge, stone, x, style.column, 'hangzhou-rising-stone-end')
       const rake = stoneCrest - style.plinth
-      const sill = slab(g, frame, x, (rear + stoneToe) / 2, (stoneCrest + style.plinth) / 2,
+      const sill = tierSlab(g, frame, x, (rear + stoneToe) / 2, (stoneCrest + style.plinth) / 2,
         .075, Math.hypot(stoneToe - rear, rake), .065)
       sill.rotation.x = -Math.atan2(rake, stoneToe - rear)
       sill.name = 'hangzhou-diagonal-glass-sill'
@@ -475,35 +491,39 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
     }
     for (const y of hangzhou ? [front] : [rear, front]) {
       const h = height(y) - Math.abs(rise) * style.column / 2
-      slab(g, brick, x, y, h / 2, style.column, style.column, h).name = `${city}-portal-column`
+      tierSlab(g, brick, x, y, h / 2, style.column, style.column, h).name = `${city}-portal-column`
     }
-    for (let i = 1; i < 5; i++) {
-      const mullionStart = xian ? rear + 1.9 : begin
-      const y = mullionStart + (end - mullionStart) * i / 5
-      const base = panelBase(y)
-      omitModelDetail(slab(g, frame, x, y, (height(y) + base) / 2, .065, .065, height(y) - base))
+    if (!low) {
+      for (let i = 1; i < 5; i++) {
+        if (balanced && i % 2 === 0) continue
+        const mullionStart = xian ? rear + 1.9 : begin
+        const y = mullionStart + (end - mullionStart) * i / 5
+        const base = panelBase(y)
+        tierSlab(g, frame, x, y, (height(y) + base) / 2, .065, .065, height(y) - base)
+      }
     }
   }
   const rearHeight = height(rear)
   const inner = width - style.column * 2
   const rearPlinth = hangzhou ? stoneCrest : style.plinth
-  slab(g, stone, cx, rear, rearPlinth / 2, inner, style.column, rearPlinth)
+  tierSlab(g, stone, cx, rear, rearPlinth / 2, inner, style.column, rearPlinth)
   if (!hangzhou) {
-    slab(g, xian ? frame : ctx.mats.glass, cx, rear, (rearHeight + style.plinth) / 2,
+    tierSlab(g, xian ? frame : ctx.mats.glass, cx, rear, (rearHeight + style.plinth) / 2,
       xian ? width - style.column : inner, xian ? .10 : .026, rearHeight - style.plinth).name = xian ? 'xian-rear-steel' : `${city}-rear-glass`
   }
   const ribs = style.glassRoof ? 7 : 3
   for (let i = 0; i <= ribs; i++) {
+    if (i > 0 && i < ribs && !style.glassRoof && (low || balanced)) continue
+    if (balanced && style.glassRoof && i > 0 && i < ribs && i % 2 === 1) continue
     const y = rear + (front - rear) * i / ribs
-    const beam = slab(g, frame, cx, y, height(y) - .065, width - style.column, .10, .13)
-    if (i > 0 && i < ribs && !style.glassRoof) omitModelDetail(beam)
+    tierSlab(g, frame, cx, y, height(y) - .065, width - style.column, .10, .13)
   }
   if (city === 'tianjin') {
     const x = cx - side
     const roofSignY = front + .21
     const roofSignZ = height(roofSignY) + .49
-    slab(g, roof, x, roofSignY, roofSignZ - .2, .16, .14, .29)
-    slab(g, roof, x, roofSignY, roofSignZ, .53, .20, .52).name = 'tianjin-roof-sign'
+    tierSlab(g, roof, x, roofSignY, roofSignZ - .2, .16, .14, .29)
+    tierSlab(g, roof, x, roofSignY, roofSignZ, .53, .20, .52).name = 'tianjin-roof-sign'
     const bladeWidth = .41
     const columnEdge = x - style.column / 2
     const bladeGap = .09
@@ -511,9 +531,9 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
     const bladeY = front + style.column / 2 - .06
     const bladeZ = EXIT_H - .70
     const bladeMaterial = material(tianjinSignFace, .15)
-    slab(g, bladeMaterial, columnEdge - bladeGap / 2, bladeY - .035, bladeZ, bladeGap + .08, .09, .28)
+    tierSlab(g, bladeMaterial, columnEdge - bladeGap / 2, bladeY - .035, bladeZ, bladeGap + .08, .09, .28)
       .name = 'tianjin-column-sign-bracket'
-    slab(g, bladeMaterial, bladeX, bladeY, bladeZ, bladeWidth, .13, .78).name = 'tianjin-column-sign'
+    tierSlab(g, bladeMaterial, bladeX, bladeY, bladeZ, bladeWidth, .13, .78).name = 'tianjin-column-sign'
     if (typeof document !== 'undefined') {
       const ink = canvasTexture(192, 192, c => {
         c.fillStyle = '#343b40'
@@ -803,9 +823,9 @@ export function paintReferenceCityGuide(
 
 function buildTianjinGuideCrown(root: THREE.Group, ctx: ModuleContext, metal: THREE.Material): void {
   const crownCentre = guideHeight - tianjinCrownHeight / 2
-  slab(root, metal, 0, 0, tianjinShaftHeight + tianjinNeckHeight / 2, .30, .30, tianjinNeckHeight)
+  tierSlab(root, metal, 0, 0, tianjinShaftHeight + tianjinNeckHeight / 2, .30, .30, tianjinNeckHeight)
     .name = 'tianjin-guide-neck'
-  slab(root, metal, 0, 0, crownCentre, tianjinCrownWidth, tianjinCrownWidth, tianjinCrownHeight)
+  tierSlab(root, metal, 0, 0, crownCentre, tianjinCrownWidth, tianjinCrownWidth, tianjinCrownHeight)
     .name = 'tianjin-guide-crown'
   if (typeof document === 'undefined') return
   const map = canvasTexture(256, 320, paintTianjinGuideCrown)
@@ -828,9 +848,9 @@ export function buildReferenceCityGuide(ctx: ModuleContext, mod: Guide, city: Re
   const faceHeight = city === 'tianjin' ? tianjinShaftFaceHeight : guideFaceHeight
   const height = city === 'tianjin' ? tianjinShaftHeight : guideHeight
   const shell = metal(style.pylon)
-  slab(root, shell, 0, 0, height / 2, style.pylonWidth, style.pylonDepth, height)
+  tierSlab(root, shell, 0, 0, height / 2, style.pylonWidth, style.pylonDepth, height)
     .name = `${city}-guide-pylon`
-  slab(root, city === 'zhengzhou' ? shell : metal(style.edge), 0, 0, .11,
+  tierSlab(root, city === 'zhengzhou' ? shell : metal(style.edge), 0, 0, .11,
     style.pylonWidth + .05, style.pylonDepth + (city === 'hangzhou' ? .04 : .05), .22)
     .name = `${city}-guide-plinth`
   if (city === 'tianjin') buildTianjinGuideCrown(root, ctx, shell)

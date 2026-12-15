@@ -48,13 +48,14 @@ test('both game views route the shared setting to the renderer', () => {
   assert.match(exploded, /scene\.setUpscalingMode\(useStore\.getState\(\)\.upscalingMode\)/)
   assert.match(exploded, /renderer\.current\?\.setUpscalingMode\(upscalingMode\)/)
   assert.match(menu, /const upscalingModes = \['native', 'ultra', 'quality', 'balanced', 'performance'\]/)
-  assert.match(menu, /setUpscalingMode\(upscalingModes\[\(upscalingModes\.indexOf\(upscalingMode\)\+1\)%upscalingModes\.length\]\)/)
-  assert.match(menu, /<PiGraphicsCard aria-hidden="true"\s*\/>/)
+  assert.match(menu, /data-setting="upscaling"/)
+  assert.match(menu, /<WebUpscalingSetting mode=\{upscalingMode\} onChange=\{setUpscalingMode\} \/>/)
+  assert.match(menu, /className="settingsSliderPair"/)
   assert.match(menu, /className="settingsToggleGrid"/)
   assert.doesNotMatch(menu, /<select/)
   const messages = source('../src/sim/i18n/messages.ts')
   for (const [key, label] of Object.entries({ upscaling: '画质增强（FSR）', upscaling_ultra: '超高', upscaling_quality: '质量', upscaling_balanced: '平衡', upscaling_performance: '性能' })) {
     assert.match(messages, new RegExp(`${key}: \\{ zh: '${label}'`))
   }
-  assert.match(menu, /upscalingMode === 'native' \? t\('share_stats_off'\)/)
+  assert.match(menu, /mode === 'native' \? t\('share_stats_off'\)/)
 })

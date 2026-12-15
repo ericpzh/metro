@@ -13,7 +13,7 @@ import { STAIR_BODY_DROP } from '../../../sim/rampSurface.ts'
 import { stairTreadWidth, stairFlightSlides, stairFlights, stairLandingJoins, stairLaneMates, stairLandingShape, stairLandingWalls, stairTreadTrim, stairWallSides } from '../../../sim/stairs.ts'
 import type { StairFlightSlide, StairLandingEdge, StairLandingJoins, StairLandingSpan, StairLaneMate, StairLandingShape, StairLandingWalls, StairWallSides } from '../../../sim/stairs.ts'
 import type { Module, Vec3i } from '../../../sim/types.ts'
-import { omitModelDetail, setModelDetail, surfaceModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { atLeastBalanced, isHighDetail, isLowDetail, tierCylinderGeometry, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 
 // Procedural module models — the art pass behind PLAN §3 item 6 ("modules are
 // ad-hoc boxes") and the reference photos in `docs/`. Every module the builder
@@ -34,6 +34,17 @@ import { omitModelDetail, setModelDetail, surfaceModelDetail, tubeModelDetail } 
 // block, so its local origin is the cell centre at height z+1. Escalators, PSDs
 // and trains are built in world space because they span more than one cell.
 
+
+/** Keep only the requested BoxGeometry face slice in Low detail (preserving UVs and vertex colors). */
+function keepBoxFaces(mesh: THREE.Mesh, axis: 'x' | 'y' | 'z', sign?: -1 | 1): void {
+  const index = mesh.geometry.index
+  if (!index) return
+  const offset = axis === 'x' ? 0 : axis === 'y' ? 12 : 24
+  const start = sign === -1 ? offset + 6 : offset
+  const count = sign === undefined ? 12 : 6
+  mesh.geometry.setIndex(Array.from(index.array.slice(start, start + count)))
+  mesh.geometry.clearGroups()
+}
 
 /** A flight whose treads are centred on its own walking line. */
 const NO_STAIR_SLIDE: StairFlightSlide = { dx: 0, dy: 0 }
@@ -215,12 +226,12 @@ function buildStairFlight(
     // Tread: level, its top on the step line.
     const tread = finishSlab(g, surface, inner + i * going + going / 2, yMid, (i + 1) * stepRise - STAIR_TREAD_T / 2, going + 0.002, yWide, STAIR_TREAD_T)
     tread.name = 'stair-tread'
-    surfaceModelDetail(tread, 'z', 1)
+    if (isLowDetail()) keepBoxFaces(tread, 'z', 1)
     // Riser under the leading edge, from the tread below up to this one.
     const riser = finishSlab(g, surface, inner + i * going, yMid, i * stepRise + stepRise / 2, 0.05, yWide, stepRise)
     riser.name = 'stair-riser'
     // Retain a vertical face; omit the five hidden sides of each thin slab.
-    surfaceModelDetail(riser, 'x', -1)
+    if (isLowDetail()) keepBoxFaces(riser, 'x', -1)
   }
   stairStepDetails(g, mats, inner, going, stepRise, steps, yLo, yHi)
   if (liftSide && !openSides.has(liftSide)) {
@@ -282,7 +293,7 @@ function buildStairFlight(
     beam.name = 'stair-stringer'
     fitLandingEnds(beam)
     applyMetricCladdingUVs(beam.geometry)
-    surfaceModelDetail(beam, 'y')
+    if (isLowDetail()) keepBoxFaces(beam, 'y')
     if (wallSides.has(s)) {
       const acrossX = dx === 0
       const centre = acrossX ? g.position.x : g.position.y
@@ -296,10 +307,11 @@ function buildStairFlight(
     // stainless tube like the station's steel railings, not a black rubber strip.
     const rail = stairRailTube(g, mats.steel, midX, s * (half + 0.07), rise / 2 + 0.95, slopeLen, false)
     rail.rotation.y = -theta
-    for (let i = 0; i <= 2; i++) {
-      const u = inner + (i / 2) * stairRun
-      const post = slab(g, mats.steel, u, s * (half + 0.07), ((u - inner) / stairRun) * rise + 0.47, 0.05, 0.05, 0.94)
-      omitModelDetail(post)
+    if (atLeastBalanced()) {
+      for (let i = 0; i <= 2; i++) {
+        const u = inner + (i / 2) * stairRun
+        slab(g, mats.steel, u, s * (half + 0.07), ((u - inner) / stairRun) * rise + 0.47, 0.05, 0.05, 0.94)
+      }
     }
     // Vertical panel ends meet the uprights; the top and bottom follow the
     // incline, keeping glass above the treads and below the handrail (§5.1).
@@ -324,7 +336,7 @@ function buildStairFlight(
   soffit.name = 'stair-soffit'
   fitLandingEnds(soffit)
   applyMetricCladdingUVs(soffit.geometry)
-  surfaceModelDetail(soffit, 'z', -1)
+  if (isLowDetail()) keepBoxFaces(soffit, 'z', -1)
   stairFlightUndersideDetails(
     g, mats, midX, sLo, sHi, underside, STAIR_SOFFIT_T, theta,
     beamLen(STAIR_SOFFIT_T),
@@ -332,48 +344,45 @@ function buildStairFlight(
   // The outer handrails level off at each landing and turn down into a newel
   // post on the floor, so a stair rail wraps round and reaches the ground instead
   // of stopping dead above the last tread. Wall-mounted rails use brackets.
-  // `o` is the outward direction along the run: the lower landing is −x, the
-  // upper +x.
-  const returnStart = g.children.length
-  for (const s of [1, -1]) {
-    if (openSides.has(s) || wallSides.has(s)) continue
-    const y = s * (half + 0.07)
-    for (const o of [-1, 1]) {
-      const end = o < 0 ? lower : upper
-      if (!outer.has(`${end.x},${end.y},${end.z}`)) continue
-      const xEnd = o < 0 ? inner : inner + stairRun
-      const floor = o < 0 ? 0 : rise // the landing this end stands on
-      const zEnd = floor + STAIR_RAIL_H
-      // The horizontal over-run (overlapping the inclined rail's tip, so the
-      // mitre between the two leaves no gap), the quarter turn, and the post it
-      // turns into.
-      stairRailTube(g, mats.steel, xEnd + o * (STAIR_LEAD / 2 - 0.02), y, zEnd, STAIR_LEAD, false)
-      const turn = new THREE.Mesh(stairReturnGeo(), mats.steel)
-      turn.position.set(xEnd + o * STAIR_LEAD, y, zEnd - STAIR_RETURN_R)
-      if (o < 0) turn.rotation.z = Math.PI // bulge outward at both ends
-      g.add(turn)
-      setModelDetail(turn, new THREE.TorusGeometry(STAIR_RETURN_R, 0.035, 3, 1, Math.PI / 2).rotateX(Math.PI / 2))
-      const post = zEnd - STAIR_RETURN_R - floor
-      slab(g, mats.steel, xEnd + o * (STAIR_LEAD + STAIR_RETURN_R), y, floor + post / 2, 0.07, 0.07, post)
-      const panelEnd = STAIR_LEAD + STAIR_RETURN_R - 0.04
-      const points: Array<[number, number]> = [
-        [xEnd + o * 0.03, floor + 0.09], [xEnd + o * panelEnd, floor + 0.09],
-      ]
-      // Follow the curved return right up to the newel, with a small clearance
-      // beneath the steel rail instead of leaving its landing extension open.
-      for (let i = 8; i >= 0; i--) {
-        const u = STAIR_LEAD + (panelEnd - STAIR_LEAD) * i / 8
-        const h = STAIR_RAIL_H - STAIR_RETURN_R
-          + Math.sqrt(STAIR_RETURN_R ** 2 - (u - STAIR_LEAD) ** 2) - 0.06
-        points.push([xEnd + o * u, floor + h])
+  // In Low detail the continuous incline rail and infill carry the silhouette.
+  if (atLeastBalanced()) {
+    const arcSteps = isHighDetail() ? 8 : 4
+    for (const s of [1, -1]) {
+      if (openSides.has(s) || wallSides.has(s)) continue
+      const y = s * (half + 0.07)
+      for (const o of [-1, 1]) {
+        const end = o < 0 ? lower : upper
+        if (!outer.has(`${end.x},${end.y},${end.z}`)) continue
+        const xEnd = o < 0 ? inner : inner + stairRun
+        const floor = o < 0 ? 0 : rise // the landing this end stands on
+        const zEnd = floor + STAIR_RAIL_H
+        // The horizontal over-run (overlapping the inclined rail's tip, so the
+        // mitre between the two leaves no gap), the quarter turn, and the post it
+        // turns into.
+        stairRailTube(g, mats.steel, xEnd + o * (STAIR_LEAD / 2 - 0.02), y, zEnd, STAIR_LEAD, false)
+        const turn = new THREE.Mesh(stairReturnGeo(), mats.steel)
+        turn.position.set(xEnd + o * STAIR_LEAD, y, zEnd - STAIR_RETURN_R)
+        if (o < 0) turn.rotation.z = Math.PI // bulge outward at both ends
+        g.add(turn)
+        const post = zEnd - STAIR_RETURN_R - floor
+        slab(g, mats.steel, xEnd + o * (STAIR_LEAD + STAIR_RETURN_R), y, floor + post / 2, 0.07, 0.07, post)
+        const panelEnd = STAIR_LEAD + STAIR_RETURN_R - 0.04
+        const points: Array<[number, number]> = [
+          [xEnd + o * 0.03, floor + 0.09], [xEnd + o * panelEnd, floor + 0.09],
+        ]
+        // Follow the curved return right up to the newel, with a small clearance
+        // beneath the steel rail instead of leaving its landing extension open.
+        for (let i = arcSteps; i >= 0; i--) {
+          const u = STAIR_LEAD + (panelEnd - STAIR_LEAD) * i / arcSteps
+          const h = STAIR_RAIL_H - STAIR_RETURN_R
+            + Math.sqrt(STAIR_RETURN_R ** 2 - (u - STAIR_LEAD) ** 2) - 0.06
+          points.push([xEnd + o * u, floor + h])
+        }
+        points.push([xEnd + o * 0.03, floor + STAIR_RAIL_H - 0.06])
+        stairGlass(g, mats.glass, y, points)
       }
-      points.push([xEnd + o * 0.03, floor + STAIR_RAIL_H - 0.06])
-      stairGlass(g, mats.glass, y, points)
     }
   }
-  // The continuous incline rail and infill carry the Low silhouette. Its short
-  // landing returns, newels and round elbows are fine hardware at this scale.
-  for (const part of g.children.slice(returnStart)) omitModelDetail(part, true)
   return g
 }
 
@@ -390,14 +399,13 @@ const STAIR_RAIL_R = 0.035
  * the old rail occupied and still sits flush with the block edge.
  */
 function stairRailTube(g: THREE.Group, material: THREE.Material, x: number, y: number, z: number, length: number, alongY: boolean, radius = STAIR_RAIL_R): THREE.Mesh {
-  const geo = new THREE.CylinderGeometry(radius, radius, length, 16)
+  const geo = tierCylinderGeometry(radius, radius, length, 16, 8, 3, true)
   if (!alongY) geo.rotateZ(Math.PI / 2)
   const tube = new THREE.Mesh(geo, material)
   tube.position.set(x, y, z)
   tube.castShadow = true
   tube.receiveShadow = true
   g.add(tube)
-  tubeModelDetail(tube)
   return tube
 }
 /** How far a stair handrail runs level over its landing, metres. */
@@ -407,20 +415,21 @@ const STAIR_RETURN_R = 0.25
 
 /** A thin glass infill in the flight's x-z plane, centred under its rail. */
 function stairGlass(g: THREE.Group, material: THREE.Material, y: number, points: Array<[number, number]>): void {
+  if (isLowDetail()) {
+    const corners = points.length > 4 ? [points[0], points[1], points[2], points[points.length - 1]] : points
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(corners.map(([x, z]) => new THREE.Vector2(x, z))))
+    geo.rotateX(Math.PI / 2)
+    const pane = new THREE.Mesh(geo, material)
+    pane.position.y = y
+    g.add(pane)
+    return
+  }
   const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, z)))
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.025, bevelEnabled: false, steps: 1 })
   geo.rotateX(Math.PI / 2)
   const pane = new THREE.Mesh(geo, material)
   pane.position.y = y + 0.0125
   g.add(pane)
-  const corners = points.length > 4 ? [points[0], points[1], points[2], points[points.length - 1]] : points
-  const low = new THREE.ExtrudeGeometry(new THREE.Shape(corners.map(([x, z]) => new THREE.Vector2(x, z))), { depth: .025, bevelEnabled: false, steps: 1 })
-  low.rotateX(Math.PI / 2)
-  const temporary = new THREE.Mesh(low, material)
-  surfaceModelDetail(temporary, 'y')
-  const detail = temporary.userData.lowDetailGeometry as THREE.BufferGeometry
-  // Transfer ownership to the full pane; the temporary source is no longer used.
-  setModelDetail(pane, detail.clone()); low.dispose()
 }
 
 /**
@@ -430,7 +439,7 @@ function stairGlass(g: THREE.Group, material: THREE.Material, y: number, points:
  * caller disposes a module's geometry with its group, so it must not be shared.
  */
 function stairReturnGeo(): THREE.TorusGeometry {
-  const geo = new THREE.TorusGeometry(STAIR_RETURN_R, 0.035, 8, 12, Math.PI / 2)
+  const geo = new THREE.TorusGeometry(STAIR_RETURN_R, 0.035, tierSegments(8, 5, 3), tierSegments(12, 6, 1), Math.PI / 2)
   geo.rotateX(Math.PI / 2) // into the x-z plane: +x → +z
   return geo
 }
@@ -493,6 +502,7 @@ function buildStairLanding(
     // frame, so the landing is part of the piece rather than a placed block.
     const surfaceTop = finishSlab(g, surface, mx, my, top - STAIR_TREAD_T / 2, w, d, STAIR_TREAD_T)
     surfaceTop.name = 'stair-landing-surface'
+    if (isLowDetail()) keepBoxFaces(surfaceTop, 'z', 1)
     stairLandingJoints(g, mats, ax0, ay0, ax1, ay1, top)
     const frame = slab(g, mats.rampCladding, mx, my, top - STAIR_TREAD_T - (STAIR_LANDING_T - STAIR_TREAD_T) / 2, w, d, STAIR_LANDING_T - STAIR_TREAD_T)
     frame.name = 'stair-landing-frame'
@@ -563,13 +573,17 @@ function buildStairLanding(
     if (edge === 's' || edge === 'n') {
       const y = edge === 's' ? ry0 : ry1
       stairRailTube(g, mats.steel, mid, y, top + RAIL, length, false, 0.03)
-      slab(g, mats.glass, glassMid, y, top + RAIL / 2, glassLen, 0.025, RAIL - 0.16)
-      for (const px of [postLo, postHi]) omitModelDetail(slab(g, mats.steel, px, y, top + RAIL / 2, 0.05, 0.05, RAIL))
+      const pane = new THREE.Mesh(tierPanelGeometry(glassLen, 0.025, RAIL - 0.16, 'y'), mats.glass)
+      pane.position.set(glassMid, y, top + RAIL / 2)
+      g.add(pane)
+      if (atLeastBalanced()) for (const px of [postLo, postHi]) slab(g, mats.steel, px, y, top + RAIL / 2, 0.05, 0.05, RAIL)
     } else {
       const x = edge === 'w' ? rx0 : rx1
       stairRailTube(g, mats.steel, x, mid, top + RAIL, length, true, 0.03)
-      slab(g, mats.glass, x, glassMid, top + RAIL / 2, 0.025, glassLen, RAIL - 0.16)
-      for (const py of [postLo, postHi]) omitModelDetail(slab(g, mats.steel, x, py, top + RAIL / 2, 0.05, 0.05, RAIL))
+      const pane = new THREE.Mesh(tierPanelGeometry(0.025, glassLen, RAIL - 0.16, 'x'), mats.glass)
+      pane.position.set(x, glassMid, top + RAIL / 2)
+      g.add(pane)
+      if (atLeastBalanced()) for (const py of [postLo, postHi]) slab(g, mats.steel, x, py, top + RAIL / 2, 0.05, 0.05, RAIL)
     }
   }
   interface RailSegment { lo: number; hi: number; flushLo: boolean; flushHi: boolean }

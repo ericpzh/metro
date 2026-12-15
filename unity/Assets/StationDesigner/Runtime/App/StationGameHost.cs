@@ -140,6 +140,7 @@ namespace Metro.App {
             foreach (var renderer in StationRenderers.Snapshot()) coordinator.RegisterRenderer(renderer);
             coordinator.SetSimulationHost(new StationSimulationHost());
             coordinator.Committed += OnCommitted;
+            coordinator.WorldRestored += OnWorldRestored;
             router = new StationCommandRouter(this);
             foreach (var handler in StationCommandHandlers.Snapshot()) {
                 router.Register(handler);
@@ -172,6 +173,7 @@ namespace Metro.App {
             FinishRenderTrace("host-destroyed");
             if (coordinator != null) {
                 coordinator.Committed -= OnCommitted;
+                coordinator.WorldRestored -= OnWorldRestored;
                 coordinator.Dispose();
                 coordinator = null;
             }
@@ -308,6 +310,12 @@ namespace Metro.App {
                 StartCoroutine(RunYieldedOpen(plan));
                 return;
             }
+            if (isActiveAndEnabled && Application.isPlaying &&
+                router.TryPrepareYieldedModelDetailSwitch(json, out var detailPlan)) {
+                openInFlight = true;
+                StartCoroutine(RunYieldedModelDetailSwitch(detailPlan));
+                return;
+            }
             ExecuteBrowserCommandNow(json);
         }
 
@@ -366,13 +374,52 @@ namespace Metro.App {
 #endif
             }
             openInFlight = false;
+            DrainQueuedBrowserCommands();
+        }
+
+        System.Collections.IEnumerator RunYieldedModelDetailSwitch(StationCommandRouter.YieldedModelDetailPlan plan) {
+            var command = plan.Command;
+            var targetTier = plan.TargetTier;
+            var payload = plan.Payload;
+            var settings = StationGraphicsSettings.ActiveInstance;
+            settings?.ApplyNonProfilePayload(payload);
+
+            Exception reloadError = null;
+            var enumerator = coordinator.ReloadWorldForModelDetailYielded(
+                targetTier,
+                () => settings?.CommitProfile(targetTier),
+                err => reloadError = err);
+            while (enumerator.MoveNext()) {
+                yield return enumerator.Current;
+            }
+
+            if (router != null) {
+                stateTimer = 0f;
+                if (reloadError != null) {
+                    Publish(router.FormatReject(command, "model-detail-reload-failed", reloadError.Message));
+                } else {
+                    var replyPayload = settings != null ? settings.PopulateReplyPayload(payload) : payload;
+                    Publish(router.FormatAck(command, replyPayload));
+                }
+            }
+            openInFlight = false;
+            DrainQueuedBrowserCommands();
+        }
+
+        void DrainQueuedBrowserCommands() {
             while (!openInFlight && queuedBrowserCommands.Count > 0 && router != null) {
                 string next = queuedBrowserCommands.Dequeue();
                 if (isActiveAndEnabled && Application.isPlaying &&
                     router.TryPrepareYieldedOpen(next, ShouldUseYieldedOpen(), out var nextPlan)) {
                     openInFlight = true;
                     StartCoroutine(RunYieldedOpen(nextPlan));
-                    yield break;
+                    return;
+                }
+                if (isActiveAndEnabled && Application.isPlaying &&
+                    router.TryPrepareYieldedModelDetailSwitch(next, out var nextDetailPlan)) {
+                    openInFlight = true;
+                    StartCoroutine(RunYieldedModelDetailSwitch(nextDetailPlan));
+                    return;
                 }
                 ExecuteBrowserCommandNow(next);
             }
@@ -1690,6 +1737,22 @@ namespace Metro.App {
             cachedOverlayJson = null;
             cachedSignLastCommit = null;
             cachedSignJson = null;
+        }
+
+        void OnWorldRestored(StationWorldView world) {
+            ClearContributorCaches();
+            StationPaintGame.Forget();
+            StationCellTool.ForgetWorld();
+            StationZoneTool.ForgetWorld();
+            if (Application.isPlaying && !Application.isBatchMode) {
+                StationScenePicker.WarmUp(world);
+                StationCellTool.WarmUp(this);
+                StationEditHost.Ensure().EnsureBound(this);
+            }
+            Metro.App.Views.StationMonitorCctvArtwork.Reconcile(
+                Metro.App.Views.StationDisplayModuleRenderer.Active?.Current?.Displays,
+                world, Document, Index, documentStateToken);
+            StationViewFeature.Active?.SyncSky(force: true);
         }
 
         void OnCommitted(StationCommitInfo info) {

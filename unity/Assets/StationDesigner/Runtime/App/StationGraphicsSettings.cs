@@ -11,20 +11,13 @@ namespace Metro.App {
         string profile;
         string upscaling;
         string antialiasing;
-        internal static float ModelLodBias { get; private set; } = 1f;
-        internal static int MinimumModelLod { get; private set; }
-        internal static int OtherLevelModelLod { get; private set; } = 1;
-        internal static float FullThreshold { get; private set; } = .12f;
-        internal static float ReducedThreshold { get; private set; } = .05f;
-        internal static float Hysteresis { get; private set; } = .1f;
         readonly StationModelDetailConfiguration config;
+
+        internal static StationGraphicsSettings ActiveInstance { get; private set; }
+        public ModelDetailTier ActiveTier => ModelDetailTiers.TryParse(profile, out var tier) ? tier : ModelDetailTier.High;
 
         StationGraphicsSettings() {
             config = StationModelDetailConfiguration.Load();
-            FullThreshold = config.FullThreshold;
-            ReducedThreshold = config.ReducedThreshold;
-            Hysteresis = config.Hysteresis;
-            StationMeshLodIndices.Configure(FullThreshold, ReducedThreshold);
             string defaultProfile = config.DefaultProfile.ToString().ToLowerInvariant();
             profile = PlayerPrefs.GetString(Preference, defaultProfile);
             if (!Valid(profile)) profile = "high";
@@ -32,6 +25,7 @@ namespace Metro.App {
             if (!StationFsrUpscaler.IsValidMode(upscaling)) upscaling = "native";
             antialiasing = PlayerPrefs.GetString(AntiAliasingPreference, StationAntiAliasing.DefaultMode);
             if (!StationAntiAliasing.IsValidMode(antialiasing)) antialiasing = StationAntiAliasing.DefaultMode;
+            ActiveInstance = this;
             Apply();
         }
 
@@ -47,6 +41,72 @@ namespace Metro.App {
                 ["msaaSamples"] = StationAntiAliasing.MsaaSamplesFor(antialiasing),
             };
         public bool Handles(string type) => type == "graphics.get" || type == "graphics.set";
+
+        internal bool TryValidateProfileChange(JObject payload, out ModelDetailTier targetTier, out bool profileChanged) {
+            targetTier = ActiveTier;
+            profileChanged = false;
+            if (payload == null) return false;
+            bool hasProfile = payload["profile"] != null;
+            bool hasUpscaling = payload["upscaling"] != null;
+            bool hasAntiAliasing = payload["antialiasing"] != null;
+            if (!hasProfile) return false;
+            var profileValue = payload["profile"].Type == JTokenType.String ? (string)payload["profile"] : null;
+            if (!ModelDetailTiers.TryParse(profileValue, out targetTier)) return false;
+            if (hasUpscaling) {
+                var upValue = payload["upscaling"].Type == JTokenType.String ? (string)payload["upscaling"] : null;
+                if (!StationFsrUpscaler.IsValidMode(upValue)) return false;
+            }
+            if (hasAntiAliasing) {
+                var aaValue = payload["antialiasing"].Type == JTokenType.String ? (string)payload["antialiasing"] : null;
+                if (!StationAntiAliasing.IsValidMode(aaValue)) return false;
+            }
+            profileChanged = !string.Equals(ModelDetailTiers.ProfileName(targetTier), profile, System.StringComparison.Ordinal);
+            return true;
+        }
+
+        internal void ApplyNonProfilePayload(JObject payload) {
+            if (payload == null) return;
+            bool changed = false;
+            if (payload["upscaling"] != null && payload["upscaling"].Type == JTokenType.String) {
+                var value = (string)payload["upscaling"];
+                if (StationFsrUpscaler.IsValidMode(value) && value != upscaling) {
+                    upscaling = value;
+                    PlayerPrefs.SetString(UpscalingPreference, upscaling);
+                    changed = true;
+                }
+            }
+            if (payload["antialiasing"] != null && payload["antialiasing"].Type == JTokenType.String) {
+                var value = (string)payload["antialiasing"];
+                if (StationAntiAliasing.IsValidMode(value) && value != antialiasing) {
+                    antialiasing = value;
+                    PlayerPrefs.SetString(AntiAliasingPreference, antialiasing);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                StationAntiAliasing.Apply(antialiasing);
+                StationFsrUpscaler.Apply(upscaling);
+                PlayerPrefs.Save();
+            }
+        }
+
+        internal void CommitProfile(ModelDetailTier tier) {
+            profile = ModelDetailTiers.ProfileName(tier);
+            ModelDetailTiers.Active = tier;
+            PlayerPrefs.SetString(Preference, profile);
+            PlayerPrefs.Save();
+        }
+
+        internal JObject PopulateReplyPayload(JObject payload) {
+            payload ??= new JObject();
+            payload["profile"] = profile;
+            payload["upscaling"] = upscaling;
+            payload["renderScale"] = StationFsrUpscaler.ScaleFor(upscaling);
+            payload["upscalingBackend"] = StationFsrUpscaler.BackendFor(upscaling);
+            payload["antialiasing"] = antialiasing;
+            payload["msaaSamples"] = StationAntiAliasing.MsaaSamplesFor(antialiasing);
+            return payload;
+        }
 
         public bool TryHandle(StationCommand command, JObject payload, out string rejectCode, out string rejectReason) {
             rejectCode = "";
@@ -91,12 +151,10 @@ namespace Metro.App {
                     requestedAntiAliasing = value;
                 }
                 bool changed = false;
-                bool profileChanged = false;
                 if (requestedProfile != profile) {
                     profile = requestedProfile;
                     PlayerPrefs.SetString(Preference, profile);
                     changed = true;
-                    profileChanged = true;
                 }
                 if (requestedUpscaling != upscaling) {
                     upscaling = requestedUpscaling;
@@ -109,48 +167,20 @@ namespace Metro.App {
                     changed = true;
                 }
                 if (changed) {
-                    Apply(profileChanged);
+                    Apply();
                     PlayerPrefs.Save();
                 }
             }
-            payload["profile"] = profile;
-            payload["upscaling"] = upscaling;
-            payload["renderScale"] = StationFsrUpscaler.ScaleFor(upscaling);
-            payload["upscalingBackend"] = StationFsrUpscaler.BackendFor(upscaling);
-            payload["antialiasing"] = antialiasing;
-            payload["msaaSamples"] = StationAntiAliasing.MsaaSamplesFor(antialiasing);
+            PopulateReplyPayload(payload);
             return true;
         }
 
         static bool Valid(string value) => value == "high" || value == "balanced" || value == "low";
 
-        internal static int OtherLevelTier(int availableTiers) {
-            int last = Mathf.Max(0, availableTiers - 1);
-            int floor = Mathf.Max(MinimumModelLod, OtherLevelModelLod);
-            return Mathf.Clamp(floor, 0, last);
-        }
-
-        internal static int SelectTier(float screenHeight, int previous, int availableTiers, bool otherLevel = false) {
-            float ratio = screenHeight * ModelLodBias;
-            float full = FullThreshold *
-                (previous == 0 ? 1f - Hysteresis : previous < 0 ? 1f : 1f + Hysteresis);
-            float reduced = ReducedThreshold *
-                (previous == 2 ? 1f + Hysteresis : previous < 0 ? 1f : 1f - Hysteresis);
-            int tier = ratio >= full ? 0 : ratio >= reduced ? 1 : 2;
-            int last = Mathf.Max(0, availableTiers - 1);
-            int floor = otherLevel ? Mathf.Max(MinimumModelLod, OtherLevelModelLod) : MinimumModelLod;
-            return Mathf.Clamp(tier, Mathf.Min(last, floor), last);
-        }
-
-        void Apply(bool reapplyVisibility = false) {
-            ModelLodBias = profile == "high" ? 1f : profile == "balanced" ? config.BalancedBias : config.LowBias;
-            MinimumModelLod = profile == "low" ? 1 : 0;
-            OtherLevelModelLod = profile == "high" ? 1 : 2;
-            StationVisibilityRules.OtherLevelMeshLod = OtherLevelModelLod;
-            QualitySettings.meshLodThreshold = config.NativeThreshold / ModelLodBias;
+        void Apply() {
+            ModelDetailTiers.Active = ActiveTier;
             StationAntiAliasing.Apply(antialiasing);
             StationFsrUpscaler.Apply(upscaling);
-            if (reapplyVisibility) StationViewFeature.Active?.Visibility?.Apply();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

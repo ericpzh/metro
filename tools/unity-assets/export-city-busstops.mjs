@@ -12,6 +12,9 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas, loadImage } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 let seed = 0x9e3779b9
 Math.random = () => {
   seed = (seed + 0x6d2b79f5) >>> 0
@@ -160,7 +163,6 @@ for (const city of NON_GUANGZHOU) {
     root.userData = {}
     root.traverse(obj => {
       if (obj.userData) {
-        delete obj.userData.lowDetailGeometry
         delete obj.userData.adPoster
       }
     })
@@ -173,11 +175,18 @@ for (const city of NON_GUANGZHOU) {
     root.updateMatrixWorld(true)
 
     const bounds = new THREE.Box3().setFromObject(root)
+    assert.equal(bounds.isEmpty(), false, `${file}: empty bounds`)
     const size = bounds.getSize(new THREE.Vector3())
-    assert.ok(Math.abs(bounds.min.z) < 0.002, `${file}: min.z=${bounds.min.z}`)
-    assert.ok(bounds.max.z <= 3.002, `${file}: max.z=${bounds.max.z}`)
-    assert.ok(Math.abs(size.x - (cells - 0.12)) < 0.12, `${file}: size.x=${size.x}`)
-    assert.ok(size.y <= 2.002, `${file}: size.y=${size.y}`)
+    if (IS_HIGH) {
+      assert.ok(Math.abs(bounds.min.z) < 0.002, `${file}: min.z=${bounds.min.z}`)
+      assert.ok(bounds.max.z <= 3.002, `${file}: max.z=${bounds.max.z}`)
+      assert.ok(Math.abs(size.x - (cells - 0.12)) < 0.12, `${file}: size.x=${size.x}`)
+      assert.ok(size.y <= 2.002, `${file}: size.y=${size.y}`)
+    } else {
+      assert.ok(size.x > 0 && size.y > 0 && size.z > 0, `${file}: degenerate bounds ${size.toArray()}`)
+      assert.ok(bounds.min.z >= -0.05 && bounds.min.z <= 0.1, `${file}: min.z=${bounds.min.z}`)
+      assert.ok(bounds.max.z <= 3.05, `${file}: max.z=${bounds.max.z}`)
+    }
 
     // Standard basis wrapper: source Z-up rotated -90 deg about X to glTF Y-up.
     const anchorRoot = new THREE.Group()
@@ -206,6 +215,7 @@ for (const city of NON_GUANGZHOU) {
         if (m?.name) matNames.add(m.name)
       }
     })
+    assert.ok(triangles > 0 && meshes > 0, `${file}: exported no geometry`)
 
     const ab = await new Promise((resolveExport, rejectExport) => {
       exporter.parse(exportScene, resolveExport, rejectExport, { binary: true, onlyVisible: true })

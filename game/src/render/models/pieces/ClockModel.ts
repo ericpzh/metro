@@ -10,7 +10,7 @@ import { SIM_DAY, timeOfDayOf } from '../../../sim/constants.ts'
 import { DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_ROD_OFFSET } from '../../../sim/hangers.ts'
 import type { Module } from '../../../sim/types.ts'
 import type { trainCountdown } from '../../../sim/trainSchedule.ts'
-import { omitModelDetail, setModelDetail, tubeModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierBeamGeometry, tierCylinderGeometry, tierSegments } from '../tierGeometry.ts'
 import { DisplayFrameHardware } from './DisplayFrameHardware.ts'
 
 /* ------------------------------------------------------ ceiling decoration */
@@ -94,6 +94,7 @@ const CLOCK_HANG = 0.65
 
 function buildClock(mats: ModelMaterials, ceiling = 3): THREE.Group {
   const g = new THREE.Group()
+  const low = isLowDetail(), high = isHighDetail()
   const faceR = 0.38 // the dial radius; the case is a shade larger all round
   const caseR = 0.4
   // **A slim body, white at both ends and black round the rim.** The white cylinder is the dial
@@ -110,18 +111,16 @@ function buildClock(mats: ModelMaterials, ceiling = 3): THREE.Group {
   // The white body. **A `CylinderGeometry` is Y-up, so its caps already face ±y and it needs no
   // rotation**: the ends of the barrel are the two faces. A quarter-turn about x would lay it flat
   // in the X-Z plane, which is the wrong plane and no sign of that turn fixes it.
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(faceR, faceR, bodyDepth, 48), mats.white)
-  setModelDetail(body, new THREE.CylinderGeometry(faceR, faceR, bodyDepth, 12))
+  const body = new THREE.Mesh(tierCylinderGeometry(faceR, faceR, bodyDepth, 48, 24, 12), mats.white)
   body.position.set(0, bodyFront + bodyDepth / 2, dialZ)
   g.add(body)
   // The black wrap: an **open** ring around the barrel. Open-ended because a capped cylinder would
   // lay a black disc across each white face and hide the dial.
   const wrap = new THREE.Mesh(
-    new THREE.CylinderGeometry(caseR, caseR, bodyDepth + 0.05, 48, 1, true),
+    new THREE.CylinderGeometry(caseR, caseR, bodyDepth + 0.05, tierSegments(48, 24, 12), 1, true),
     mats.darkSteel,
   )
   wrap.position.set(0, bodyFront + bodyDepth / 2, dialZ)
-  setModelDetail(wrap, new THREE.CylinderGeometry(caseR, caseR, bodyDepth + 0.05, 12, 1, true))
   g.add(wrap)
   /**
    * One dial, in a **neutral frame**: the dial's face lies in the X-Z plane, its outward
@@ -169,13 +168,16 @@ function buildClock(mats: ModelMaterials, ceiling = 3): THREE.Group {
     const bossOut = -(DIAL_OUT + 0.026) // the hub, proud of both
     /** One mark: a box of `length` along the radius, its outer end at the rim. */
     const mark = (deg: number, length: number, across: number, thick: number): void => {
+      const hourMark = deg % 30 === 0
+      if (low && !hourMark) return
       const rim = faceR - 0.02
       const mid = rim - length / 2
       const a = (deg * Math.PI) / 180
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(length, thick, across), mats.black)
-      // Low keeps the twelve readable hour marks as outward-facing surfaces.
-      if (deg % 30 === 0) setModelDetail(bar, new THREE.PlaneGeometry(length, across).rotateX(Math.PI / 2).translate(0, -thick / 2, 0))
-      else omitModelDetail(bar)
+      // Low keeps the twelve readable hour marks as outward-facing surfaces; Balanced flattens minute ticks.
+      const geo = (low || (!high && !hourMark))
+        ? new THREE.PlaneGeometry(length, across).rotateX(Math.PI / 2).translate(0, -thick / 2, 0)
+        : new THREE.BoxGeometry(length, thick, across)
+      const bar = new THREE.Mesh(geo, mats.black)
       bar.position.set(Math.sin(a) * mid, markOut - thick / 2, Math.cos(a) * mid)
       // **A mark runs radially**, so its long axis points at the centre: the 12 and 6 marks stand
       // vertical in the dial's plane and the 3 and 9 marks lie horizontal along the radius, which is
@@ -216,8 +218,10 @@ function buildClock(mats: ModelMaterials, ceiling = 3): THREE.Group {
     // endpoints is the one thing that would have shown it.
     const hand = (len: number, wide: number, into: THREE.Object3D[]): THREE.Group => {
       const pivot = new THREE.Group()
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(len, 0.012, wide), mats.black)
-      setModelDetail(arm, new THREE.PlaneGeometry(len, wide).rotateX(Math.PI / 2).translate(0, -0.006, 0))
+      const armGeo = low
+        ? new THREE.PlaneGeometry(len, wide).rotateX(Math.PI / 2).translate(0, -0.006, 0)
+        : new THREE.BoxGeometry(len, 0.012, wide)
+      const arm = new THREE.Mesh(armGeo, mats.black)
       // The arm's length runs along its own local x, and the pivot's y rotation turns it: half a
       // length out along that axis is the arm's midpoint at 12 o'clock.
       arm.position.set(0, handOut - 0.006, len / 2)
@@ -230,8 +234,7 @@ function buildClock(mats: ModelMaterials, ceiling = 3): THREE.Group {
     hand(0.19, 0.032, rig.hour) // hour: 0.5 R
     hand(0.27, 0.02, rig.minute) // minute: 0.7 R
     // The centre boss, so the hands read as turning on a pivot rather than on a hole.
-    const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 16), mats.black)
-    setModelDetail(boss, new THREE.CylinderGeometry(0.022, 0.022, 0.02, 3))
+    const boss = new THREE.Mesh(tierCylinderGeometry(0.022, 0.022, 0.02, 16, 8, 3), mats.black)
     boss.position.set(0, bossOut - 0.01, 0)
     dial.add(boss)
     return dial
@@ -271,19 +274,23 @@ function buildClock(mats: ModelMaterials, ceiling = 3): THREE.Group {
   const rodBottom = caseTop - 0.02
   const rodTop = ceiling - 0.004
   slab(g, mats.darkSteel, 0, rodDepth, caseTop - 0.045, 0.09, 0.09, 0.09) // the lug on the case rim
-  slab(g, mats.steel, 0, rodDepth, (rodBottom + rodTop) / 2, 0.03, 0.03, rodTop - rodBottom)
+  const rod = new THREE.Mesh(tierBeamGeometry(0.03, 0.03, rodTop - rodBottom, 'z'), mats.steel)
+  rod.position.set(0, rodDepth, (rodBottom + rodTop) / 2)
+  g.add(rod)
   const plateH = 0.036 - CEILING_MOUNT_CLEARANCE
   slab(g, mats.darkSteel, 0, rodDepth, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, 0.15, 0.15, plateH)
-  // Bolted hanging-pole hardware matching TV / digital clock / monitor suspension fittings:
-  // ceiling flange anchor bolts, upper locknut collar, bolted saddle yoke + clevis cross-bolt
-  // on top of the rim lug, plus side lug fasteners and power/sync grommet.
-  const hw = new DisplayFrameHardware()
-  hw.ceilingMountHardware(0, rodDepth, ceiling, 0.15, 0.15, 0.036, 0.03, caseTop, 'steel')
-  for (const sx of [-1, 1]) {
-    hw.screw(sx < 0 ? '-x' : '+x', sx * 0.045, rodDepth, caseTop - 0.032, 0.0042, 0.0022)
+  if (!low) {
+    // Bolted hanging-pole hardware matching TV / digital clock / monitor suspension fittings:
+    // ceiling flange anchor bolts, upper locknut collar, bolted saddle yoke + clevis cross-bolt
+    // on top of the rim lug, plus side lug fasteners and power/sync grommet.
+    const hw = new DisplayFrameHardware()
+    hw.ceilingMountHardware(0, rodDepth, ceiling, 0.15, 0.15, 0.036, 0.03, caseTop, 'steel')
+    for (const sx of [-1, 1]) {
+      hw.screw(sx < 0 ? '-x' : '+x', sx * 0.045, rodDepth, caseTop - 0.032, 0.0042, 0.0022)
+    }
+    if (high) hw.cableGland('+x', 0.045, rodDepth, caseTop - 0.064, 0.0075, 0.009)
+    hw.flush(g, { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black }, { prefix: 'clock-pole-hardware' })
   }
-  hw.cableGland('+x', 0.045, rodDepth, caseTop - 0.064, 0.0075, 0.009)
-  hw.flush(g, { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black }, { prefix: 'clock-pole-hardware' })
   // Both dials are built, so the rig is complete: seat it on the pose a bare build draws and hand
   // it to whichever scene owns the piece. A **placed** 时钟 reads the sim clock from the frame
   // after this one (`ClockSystem.updateClocks`), so the default is only ever what a thumbnail, a
@@ -410,86 +417,100 @@ function countdownRig(mod: Extract<Module, { type: 'clock' }>, map: THREE.Canvas
 
 function buildDigitalClock(mats: ModelMaterials, ceiling: number, display = mats.clockDisplay): THREE.Group {
   const g = new THREE.Group()
+  const low = isLowDetail(), high = isHighDetail()
   const dialZ = ceiling - 0.53
   const caseTop = dialZ + 0.20
   const caseBot = dialZ - 0.20
-  const housing = new THREE.Mesh(new RoundedBoxGeometry(0.96, 0.17, 0.40, 2, 0.014), mats.darkSteel)
+  const housing = new THREE.Mesh(
+    high ? new RoundedBoxGeometry(0.96, 0.17, 0.40, 2, 0.014) : new THREE.BoxGeometry(0.96, 0.17, 0.40),
+    mats.darkSteel,
+  )
   housing.position.z = dialZ
-  setModelDetail(housing, new THREE.BoxGeometry(0.96, 0.17, 0.40))
   g.add(housing)
-  const hw = new DisplayFrameHardware()
+  const hw = low ? null : new DisplayFrameHardware()
   for (const x of [-DIGITAL_CLOCK_ROD_OFFSET, DIGITAL_CLOCK_ROD_OFFSET]) {
     const rodTop = ceiling - 0.004
-    const rod = slab(g, mats.darkSteel, x, 0, (rodTop + caseTop) / 2, 0.028, 0.028, rodTop - caseTop)
-    tubeModelDetail(rod)
-    const plateH = 0.02 - CEILING_MOUNT_CLEARANCE
-    omitModelDetail(slab(g, mats.steel, x, 0, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, plateH))
-    hw.ceilingMountHardware(x, 0, ceiling, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, 0.02, 0.028, caseTop, 'darkSteel')
+    const rod = new THREE.Mesh(tierBeamGeometry(0.028, 0.028, rodTop - caseTop, 'z'), mats.darkSteel)
+    rod.position.set(x, 0, (rodTop + caseTop) / 2)
+    g.add(rod)
+    if (!low) {
+      const plateH = 0.02 - CEILING_MOUNT_CLEARANCE
+      slab(g, mats.steel, x, 0, ceiling - CEILING_MOUNT_CLEARANCE - plateH / 2, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, plateH)
+      hw!.ceilingMountHardware(x, 0, ceiling, DIGITAL_CLOCK_MOUNT_WIDTH, DIGITAL_CLOCK_MOUNT_WIDTH, 0.02, 0.028, caseTop, 'darkSteel')
+    }
   }
   for (const side of [1, -1]) {
     const face = plate(g, display, 0.91, 0.36, 0, -side * 0.086, dialZ, side === 1 ? 0 : Math.PI)
     delete face.userData.sharedGeometry
 
-    // Front & back brushed-steel stepped snap bezels strictly outside the 0.91 x 0.36 LED lens,
-    // seated cleanly onto the flat perimeter border (embedded 2 mm to blend with corner rounding).
-    const faceDir: '-y' | '+y' = side === 1 ? '-y' : '+y'
-    const baseY = -side * 0.083
-    hw.frameBezelWithMiters(faceDir, 0, baseY, dialZ, 0.910, 0.360, 0.019, 0.016, 0.0082, {
-      railBucket: 'steel',
-      gasketWidth: 0.0048,
-      gasketProud: 0.0046,
-      outerInset: 0.0015,
-      miterSeams: true,
-      cornerScrews: false,
+    if (hw) {
+      // Front & back brushed-steel stepped snap bezels strictly outside the 0.91 x 0.36 LED lens,
+      // seated cleanly onto the flat perimeter border (embedded 2 mm to blend with corner rounding).
+      const faceDir: '-y' | '+y' = side === 1 ? '-y' : '+y'
+      const baseY = -side * 0.083
+      hw.frameBezelWithMiters(faceDir, 0, baseY, dialZ, 0.910, 0.360, 0.019, 0.016, 0.0082, {
+        railBucket: 'steel',
+        gasketWidth: 0.0048,
+        gasketProud: 0.0046,
+        outerInset: 0.0015,
+        miterSeams: true,
+        cornerScrews: false,
+      })
+      // 6 countersunk stainless bezel fasteners seated squarely on the flat bezel rails (clear of corner bevel).
+      const screwY = baseY - side * 0.0082
+      for (const sx of [-0.432, 0, 0.432]) {
+        hw.screw(faceDir, sx, screwY, dialZ + 0.188, 0.0038, 0.0020)
+        hw.screw(faceDir, sx, screwY, dialZ - 0.188, 0.0038, 0.0020)
+      }
+      for (const sx of [-0.466, 0.466]) {
+        hw.screw(faceDir, sx, screwY, dialZ, 0.0038, 0.0020)
+      }
+    }
+  }
+
+  if (hw) {
+    // Continuous center clamshell parting seam around the rounded housing at y = 0.
+    hw.seam('+z', 0, 0, caseTop, 0.90, 0.0045)
+    hw.seam('-z', 0, 0, caseBot, 0.90, 0.0045)
+    hw.seam('-x', -0.480, 0, dialZ, 0.0045, 0.34)
+    hw.seam('+x', 0.480, 0, dialZ, 0.0045, 0.34)
+
+    // Top center convection exhaust louver grille + NTP/power conduit entry gland beside the right rod.
+    hw.louverBank('+z', 0, 0, caseTop, 0.38, 0.094, high ? 5 : 2, { orient: 'horizontal', proud: 0.0048 })
+    if (high) hw.cableGland('+z', 0.225, 0, caseTop, 0.0095, 0.012)
+
+    // Bottom twin intake louver banks + quarter-turn underside bezel release cam locks.
+    for (const bx of [-0.24, 0.24]) {
+      hw.louverBank('-z', bx, 0, caseBot, 0.29, 0.094, high ? 5 : 2, { orient: 'horizontal', proud: 0.0048 })
+    }
+    for (const lx of [-0.042, 0.042]) {
+      hw.camLock('-z', lx, 0, caseBot, 0.0078, 0.0030)
+    }
+
+    // Left end-cap (-x = -0.480): hinged NTP / service access hatch + diagnostic port cover.
+    hw.accessHatch('-x', -0.480, 0, dialZ + 0.025, 0.106, 0.21, {
+      hingeSide: 'right',
+      hinges: 2,
+      locks: 1,
+      proud: 0.0046,
     })
-    // 6 countersunk stainless bezel fasteners seated squarely on the flat bezel rails (clear of corner bevel).
-    const screwY = baseY - side * 0.0082
-    for (const sx of [-0.432, 0, 0.432]) {
-      hw.screw(faceDir, sx, screwY, dialZ + 0.188, 0.0038, 0.0020)
-      hw.screw(faceDir, sx, screwY, dialZ - 0.188, 0.0038, 0.0020)
+    if (high) {
+      hw.faceBox('black', '-x', -0.480, 0, dialZ - 0.125, 0, 0, 0.0014, 0.076, 0.046, 0.0028)
+      hw.faceBox('darkSteel', '-x', -0.480, 0, dialZ - 0.125, 0, 0, 0.0024, 0.064, 0.036, 0.0022)
+      for (const sy of [-0.022, 0.022]) {
+        hw.screw('-x', -0.480 - 0.0035, sy, dialZ - 0.125, 0.0034, 0.0018)
+      }
     }
-    for (const sx of [-0.466, 0.466]) {
-      hw.screw(faceDir, sx, screwY, dialZ, 0.0038, 0.0020)
+
+    // Right end-cap (+x = +0.480): cooling louver vent grille + stainless serial nameplate + earthing bolt.
+    hw.louverBank('+x', 0.480, 0, dialZ + 0.058, 0.108, 0.165, high ? 7 : 3, { orient: 'horizontal', proud: 0.0048 })
+    if (high) {
+      hw.nameplate('+x', 0.480, 0, dialZ - 0.088, 0.092, 0.056, 0.0026)
+      hw.screw('+x', 0.480, 0, dialZ - 0.145, 0.0044, 0.0024)
     }
+
+    hw.flush(g, { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black }, { prefix: 'clock-digital-frame' })
   }
-
-  // Continuous center clamshell parting seam around the rounded housing at y = 0.
-  hw.seam('+z', 0, 0, caseTop, 0.90, 0.0045)
-  hw.seam('-z', 0, 0, caseBot, 0.90, 0.0045)
-  hw.seam('-x', -0.480, 0, dialZ, 0.0045, 0.34)
-  hw.seam('+x', 0.480, 0, dialZ, 0.0045, 0.34)
-
-  // Top center convection exhaust louver grille + NTP/power conduit entry gland beside the right rod.
-  hw.louverBank('+z', 0, 0, caseTop, 0.38, 0.094, 5, { orient: 'horizontal', proud: 0.0048 })
-  hw.cableGland('+z', 0.225, 0, caseTop, 0.0095, 0.012)
-
-  // Bottom twin intake louver banks + quarter-turn underside bezel release cam locks.
-  for (const bx of [-0.24, 0.24]) {
-    hw.louverBank('-z', bx, 0, caseBot, 0.29, 0.094, 5, { orient: 'horizontal', proud: 0.0048 })
-  }
-  for (const lx of [-0.042, 0.042]) {
-    hw.camLock('-z', lx, 0, caseBot, 0.0078, 0.0030)
-  }
-
-  // Left end-cap (-x = -0.480): hinged NTP / service access hatch + diagnostic port cover.
-  hw.accessHatch('-x', -0.480, 0, dialZ + 0.025, 0.106, 0.21, {
-    hingeSide: 'right',
-    hinges: 2,
-    locks: 1,
-    proud: 0.0046,
-  })
-  hw.faceBox('black', '-x', -0.480, 0, dialZ - 0.125, 0, 0, 0.0014, 0.076, 0.046, 0.0028)
-  hw.faceBox('darkSteel', '-x', -0.480, 0, dialZ - 0.125, 0, 0, 0.0024, 0.064, 0.036, 0.0022)
-  for (const sy of [-0.022, 0.022]) {
-    hw.screw('-x', -0.480 - 0.0035, sy, dialZ - 0.125, 0.0034, 0.0018)
-  }
-
-  // Right end-cap (+x = +0.480): cooling louver vent grille + stainless serial nameplate + earthing bolt.
-  hw.louverBank('+x', 0.480, 0, dialZ + 0.058, 0.108, 0.165, 7, { orient: 'horizontal', proud: 0.0048 })
-  hw.nameplate('+x', 0.480, 0, dialZ - 0.088, 0.092, 0.056, 0.0026)
-  hw.screw('+x', 0.480, 0, dialZ - 0.145, 0.0044, 0.0024)
-
-  hw.flush(g, { darkSteel: mats.darkSteel, steel: mats.steel, black: mats.black }, { prefix: 'clock-digital-frame' })
   return g
 }
 

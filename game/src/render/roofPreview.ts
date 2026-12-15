@@ -27,10 +27,6 @@ export function instanceRoofPreview(source: THREE.Object3D, modules: readonly Mo
       instances.userData.previewModuleZ = bucket.z
       instances.userData.sharedGeometry = mesh.userData.sharedGeometry === true || !owner
       owner = false
-      // The source geometry still owns its authored approximation. Keep the link
-      // when repeating it so previews follow the placed equipment's Low policy.
-      instances.userData.lowDetailGeometry = mesh.userData.lowDetailGeometry
-      instances.userData.coherentModelDetail = mesh.userData.coherentModelDetail
       instances.renderOrder = mesh.renderOrder
       instances.frustumCulled = false
       for (let i = 0; i < bucket.matrices.length; i++) instances.setMatrixAt(i, bucket.matrices[i])

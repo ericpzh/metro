@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { slab } from '../PieceBuilder.ts'
-import { beamModelDetail, omitModelDetail, setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail, tierBeamGeometry, tierBoxGeometry, tierCylinderGeometry, tierSegments } from '../tierGeometry.ts'
 import { CONTACT_WIRE_Z, TRACK_UNDERFLOOR_DROP } from '../../../sim/constants.ts'
 import { thirdRailSide, trackCatenaryStyle, trackHeadroom, type TrackModule } from '../../../sim/track.ts'
 import { trainContactWireZ, trainScaleForStorey } from '../../../sim/stock.ts'
@@ -17,35 +16,46 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
   const contact = trainContactWireZ(trainScaleForStorey(mod.storeyHeight))
   const cy = ((mod.d ?? 1) - 1) / 2, cx = (mod.w - 1) / 2
   const tube = (a: Point, b: Point, radius: number, material: THREE.Material, name: string, detail = true, radialSegments = 10) => {
+    if (!detail && isLowDetail()) return null
     const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), length = from.distanceTo(to)
-    const part = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, radialSegments), material)
+    const part = new THREE.Mesh(
+      tierCylinderGeometry(radius, radius, length, radialSegments, Math.max(5, Math.round(radialSegments * 0.5)), 4),
+      material,
+    )
     part.name = name
     part.position.copy(from).add(to).multiplyScalar(0.5)
     part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.sub(from).normalize())
-    if (detail) setModelDetail(part, new THREE.CylinderGeometry(radius, radius, length, 4))
-    else omitModelDetail(part)
     g.add(part)
     return part
   }
-  const bar = (name: string, material: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number) => {
-    const part = slab(g, material, x, y, z, w, d, h)
+  const bar = (name: string, material: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number, beamAxis?: 'x' | 'y' | 'z') => {
+    const geo = beamAxis ? tierBeamGeometry(w, d, h, beamAxis) : tierBoxGeometry(w, d, h)
+    const part = new THREE.Mesh(geo, material)
+    part.position.set(x, y, z)
     part.name = name
+    g.add(part)
     return part
   }
   const insulator = (a: Point, b: Point, radius: number) => {
     const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), length = from.distanceTo(to)
-    const profile = [new THREE.Vector2(radius * 0.42, 0)]
-    for (let i = 0; i < 5; i++) {
-      const z = length * (i + 0.1) / 5
-      profile.push(new THREE.Vector2(radius * 0.42, z), new THREE.Vector2(radius, z + length * 0.045),
-        new THREE.Vector2(radius * 0.88, z + length * 0.09), new THREE.Vector2(radius * 0.42, z + length * 0.15))
+    let geo: THREE.BufferGeometry
+    if (isLowDetail()) {
+      geo = new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, length, 3).translate(0, length / 2, 0)
+    } else {
+      const ribs = isHighDetail() ? 5 : 3
+      const profile = [new THREE.Vector2(radius * 0.42, 0)]
+      for (let i = 0; i < ribs; i++) {
+        const z = length * (i + 0.1) / ribs
+        profile.push(new THREE.Vector2(radius * 0.42, z), new THREE.Vector2(radius, z + length * (0.225 / ribs)),
+          new THREE.Vector2(radius * 0.88, z + length * (0.45 / ribs)), new THREE.Vector2(radius * 0.42, z + length * (0.75 / ribs)))
+      }
+      profile.push(new THREE.Vector2(radius * 0.42, length))
+      geo = new THREE.LatheGeometry(profile, tierSegments(10, 6, 3))
     }
-    profile.push(new THREE.Vector2(radius * 0.42, length))
-    const part = new THREE.Mesh(new THREE.LatheGeometry(profile, 10), mats.trainDark)
+    const part = new THREE.Mesh(geo, mats.trainDark)
     part.name = 'catenary-ribbed-insulator'
     part.position.copy(from)
     part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.sub(from).normalize())
-    setModelDetail(part, new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, length, 3).translate(0, length / 2, 0))
     g.add(part)
   }
   const insulatedArm = (a: Point, b: Point, name: string) => {
@@ -62,8 +72,8 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
     // The slab belongs to the station's upper floor, not the rail module.
     const ceiling = ceilingZ ?? trackHeadroom(mod) + 1
     // Narrow flanged aluminium conductor rail; copper sits proud beneath it.
-    beamModelDetail(bar('catenary-rigid-flange', mats.steel, cx, cy, contact + 0.062, mod.w, 0.095, 0.016), 'x')
-    beamModelDetail(bar('catenary-rigid-web', mats.steel, cx, cy, contact + 0.036, mod.w, 0.022, 0.036), 'x')
+    bar('catenary-rigid-flange', mats.steel, cx, cy, contact + 0.062, mod.w, 0.095, 0.016, 'x')
+    bar('catenary-rigid-web', mats.steel, cx, cy, contact + 0.036, mod.w, 0.022, 0.036, 'x')
     const count = Math.max(2, Math.round(mod.w / 4))
     for (let i = 0; i < count; i++) {
       const x = (i + 0.5) * mod.w / count - 0.5
@@ -83,8 +93,7 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
         insulator([x, cy - 0.45, ceiling - 0.03], [x, cy - 0.1, ceiling - 0.03], 0.023)
         tube([x, cy - 0.1, ceiling - 0.03], [x, cy, contact + 0.075], 0.012, mats.steel, 'catenary-rigid-hanger')
       }
-      const clamp = bar('catenary-rigid-clamp', mats.darkSteel, x, cy, contact + 0.075, 0.14, 0.14, 0.018)
-      omitModelDetail(clamp)
+      if (isHighDetail()) bar('catenary-rigid-clamp', mats.darkSteel, x, cy, contact + 0.075, 0.14, 0.14, 0.018)
     }
     return
   }
@@ -129,16 +138,16 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
     const height = (t: number) => messengerZ - Math.min(0.14, length * 0.025) * 4 * t * (1 - t)
     const points = Array.from({ length: 9 }, (_, i) => new THREE.Vector3(THREE.MathUtils.lerp(start, end, i / 8), cy, height(i / 8)))
     const curve = new THREE.CatmullRomCurve3(points)
-    const messenger = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(8, Math.ceil(length * 2)), 0.009, 8, false), mats.steel)
+    const tubular = tierSegments(Math.max(8, Math.ceil(length * 2)), Math.max(5, Math.ceil(length)), 4)
+    const radial = tierSegments(8, 5, 3)
+    const messenger = new THREE.Mesh(new THREE.TubeGeometry(curve, tubular, 0.009, radial, false), mats.steel)
     messenger.name = 'catenary-messenger-wire'
-    setModelDetail(messenger, new THREE.TubeGeometry(curve, 4, 0.009, 3, false))
     g.add(messenger)
     const count = Math.max(1, Math.ceil(length / 2))
     for (let i = 0; i < count; i++) {
       const t = (i + 0.5) / count, x = THREE.MathUtils.lerp(start, end, t)
       tube([x, cy, contact + 0.012], [x, cy, height(t)], 0.006, mats.steel, 'catenary-dropper', i % 2 === 0)
-      const clamp = bar('catenary-wire-clamp', mats.darkSteel, x, cy, contact + 0.026, 0.055, 0.055, 0.025)
-      omitModelDetail(clamp)
+      if (isHighDetail()) bar('catenary-wire-clamp', mats.darkSteel, x, cy, contact + 0.026, 0.055, 0.055, 0.025)
     }
   }
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { ownedMaterial, canvasTexture, plate, placeLocal, type ModuleContext } from '../PieceBuilder.ts'
 import { bindArtwork, bindArtworkTexture } from '../../artwork.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { isLowDetail, tierSegments } from '../tierGeometry.ts'
 import { drawNanjingLogo } from '../../nanjingBranding.ts'
 import { drawNanjingRailIcon } from './NanjingExitHeader.ts'
 import type { Module, StationData } from '../../../sim/types.ts'
@@ -31,7 +31,8 @@ export function drawNanjingGuideFace(g:CanvasRenderingContext2D,data:StationData
 export function buildNanjingGuidepost(ctx:ModuleContext,mod:Guide,labelsFor:Labels):THREE.Group {
   const root=new THREE.Group();root.userData.guideCityStyle='nanjing'
   const white=ownedMaterial(ctx,new THREE.MeshStandardMaterial({color:'#e5e9e7',metalness:.3,roughness:.5}))
-  const body=new THREE.Mesh(new RoundedBoxGeometry(.76,.28,3.8,3,.018),white);body.position.z=1.9;body.name='nanjing-guide-white-pylon';root.add(body);setModelDetail(body,new THREE.BoxGeometry(.76,.28,3.8))
+  const bodyGeo=isLowDetail()?new THREE.BoxGeometry(.76,.28,3.8):new RoundedBoxGeometry(.76,.28,3.8,tierSegments(3,2,0),.018)
+  const body=new THREE.Mesh(bodyGeo,white);body.position.z=1.9;body.name='nanjing-guide-white-pylon';root.add(body)
   root.userData.guideLabels=labelsFor(ctx.data,mod);bindArtwork(root,data=>{root.userData.guideLabels=labelsFor(data,mod)})
   if(typeof document!=='undefined'){
     const paint=(g:CanvasRenderingContext2D,data:StationData)=>{const labels=labelsFor(data,mod);drawNanjingGuideFace(g,data,labels.station,labels.exit)}

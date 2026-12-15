@@ -75,7 +75,8 @@ test('every overhead formation matches the car and elbow table and fits its roof
         assert.ok(pan.getObjectByName('pantograph-lower-arm'))
         assert.ok(pan.getObjectByName('pantograph-upper-arm'))
         assert.ok(new THREE.Box3().setFromObject(pan.getObjectByName('pantograph-upper-arm')).max.z > pose.z + 3.25, 'the upper arm clears the car roof with a compact reach')
-        assert.equal(pan.getObjectByName('pantograph-tie-rod').userData.lowDetailGeometry.getAttribute('position').count, 0)
+        assert.ok(pan.getObjectByName('pantograph-tie-rod'))
+        assert.equal(pan.getObjectByName('pantograph-tie-rod').userData.lowDetailGeometry, undefined)
       }
       assert.equal(actual.join(''), expected, `${stock}-${cars}: car positions and actual elbow directions`)
       for (const rotation of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
@@ -149,7 +150,7 @@ test('live power changes select a distinct cached roof without opening the wire 
 }))
 
 
-test('collector has a wide downturned bow, solid articulated arms and ribbed electrical mounts', () => withMaterials(mats => {
+test('collector has a wide downturned bow, solid articulated arms and ribbed electrical mounts', async () => withMaterials(async mats => {
   const root = new THREE.Group()
   buildTrainPantograph(root, mats, 0, 1, PANTOGRAPH_MOUNT_Z)
   try {
@@ -184,26 +185,33 @@ test('collector has a wide downturned bow, solid articulated arms and ribbed ele
     assert.ok(headBounds.min.z < stripZ - .2, 'horns turn down visibly')
     assert.ok(headBounds.max.z < stripZ, 'metal bow stays below carbon contact')
     assert.ok(new THREE.Box3().setFromObject(pan).max.z <= stripZ + 1e-6, 'no hardware penetrates the contact wire')
-    let high = 0, low = 0
-    pan.traverse(part => {
-      if (!part.isMesh) return
-      const triangles = geometry => (geometry.index?.count ?? geometry.getAttribute('position').count) / 3
-      high += triangles(part.geometry)
-      low += triangles(part.userData.lowDetailGeometry ?? part.geometry)
-    })
-    assert.ok(low < high * .25, `Low retains the silhouette with ${low}/${high} triangles`)
-    for (const spring of named('pantograph-tension-spring')) assert.equal(spring.userData.lowDetailGeometry.getAttribute('position').count, 0)
+    const { withModelDetail } = await import('../src/render/models/tierGeometry.ts')
+    const lowRoot = new THREE.Group()
+    withModelDetail('low', () => buildTrainPantograph(lowRoot, mats, 0, 1, PANTOGRAPH_MOUNT_Z))
+    try {
+      const lowPan = collectors(lowRoot)[0]
+      let high = 0, low = 0
+      const tri = geometry => (geometry.index?.count ?? geometry.getAttribute('position').count) / 3
+      pan.traverse(part => { if (part.isMesh) { assert.equal(part.userData.lowDetailGeometry, undefined); high += tri(part.geometry) } })
+      lowPan.traverse(part => { if (part.isMesh) { assert.equal(part.userData.lowDetailGeometry, undefined); low += tri(part.geometry) } })
+      assert.ok(low > 0 && low < high * .25, `Low retains the silhouette with ${low}/${high} triangles`)
+      assert.equal(lowPan.children.filter(p => p.name === 'pantograph-tension-spring').length, 0)
+      assert.equal(lowPan.getObjectByName('pantograph-tie-rod'), undefined)
+    } finally { disposeObject(lowRoot) }
   } finally { disposeObject(root) }
 }))
 
 
 test('thin roof AC units stay inside each car and clear the collector wells for every stock',()=>withMaterials(mats=>{
  for(const stock of STOCK_CLASSES)for(const power of ['third-rail','catenary']){
-  const root=buildTrain(mats,{x:0,y:0,z:0,stock,cars:1,power,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0})
+  const root=buildTrain(mats,{x:0,y:0,z:0,stock,cars:1,power,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0,detail:'high'})
+  const lowRoot=buildTrain(mats,{x:0,y:0,z:0,stock,cars:1,power,doorsOpen:false,colour:'#287db2',dirSign:1,yaw:0,detail:'low'})
   try{
    root.updateMatrixWorld(true)
    const units=root.children.filter(p=>p.name==='train-roof-ac-housing')
+   const lowUnits=lowRoot.children.filter(p=>p.name==='train-roof-ac-housing')
    assert.equal(units.length,2,`${stock}: two shallow packaged units`)
+   assert.equal(lowUnits.length,2,`${stock}: Low retains both AC housing silhouettes`)
    const roof=stock==='D'?3.25:3.15
    for(const unit of units){
     const box=new THREE.Box3().setFromObject(unit)
@@ -211,10 +219,10 @@ test('thin roof AC units stay inside each car and clear the collector wells for 
     assert.ok(box.min.x>-STOCK[stock].length/2&&box.max.x<STOCK[stock].length/2,'unit stays on its car')
     assert.ok(box.min.y>-STOCK[stock].width/2&&box.max.y<STOCK[stock].width/2,'unit clears rolled roof shoulders')
     if(power==='catenary')assert.ok(box.max.x < -1.12 || box.min.x > 1.12,'AC does not cover the central collector recess')
-    assert.ok(unit.userData.lowDetailGeometry,'Low retains the housing silhouette')
+    assert.equal(unit.userData.lowDetailGeometry,undefined)
    }
    assert.equal(root.children.filter(p=>p.name==='train-roof-ac-fan-grille').length,4)
    assert.ok(root.children.some(p=>p.name==='train-roof-ac-side-vent'))
-  }finally{disposeObject(root)}
+  }finally{disposeObject(root);disposeObject(lowRoot)}
  }
 }))

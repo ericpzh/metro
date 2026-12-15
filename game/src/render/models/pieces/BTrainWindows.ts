@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { slab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
-import { setModelDetail } from '../../modelDetail.ts'
+import { isHighDetail, isLowDetail } from '../tierGeometry.ts'
 import { trainWindowLow } from './TrainWindowLow.ts'
 
 /** A/B stock's inset windows leave broad painted pillars beside every doorway (§1.12). */
@@ -35,15 +35,14 @@ export function buildBWindowBay(g: THREE.Group, mats: ModelMaterials, a: number,
   const seal = rounded(windowWidth, windowHeight, 0.1)
   seal.holes.push(rounded(windowWidth - 0.08, windowHeight - 0.08, 0.07))
   const add = (shape: THREE.Shape, material: THREE.Material, depth: number, name: string) => {
-    const geometry = (curveSegments: number) => {
-      const result = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments })
+    const geometry = () => {
+      if (isLowDetail()) return trainWindowLow(shape, depth)
+      const result = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: isHighDetail() ? 6 : 3 })
       result.rotateX(Math.PI / 2)
       result.translate(0, depth / 2, 0)
       return result
     }
-    const mesh = new THREE.Mesh(geometry(6), material)
-    // Low keeps the aperture and rubber surround, with chamfered corners.
-    setModelDetail(mesh, trainWindowLow(shape,depth))
+    const mesh = new THREE.Mesh(geometry(), material)
     mesh.position.set(x, y, z)
     mesh.name = name
     g.add(mesh)

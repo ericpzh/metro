@@ -1,20 +1,19 @@
 import * as THREE from 'three'
-import { omitModelDetail, setModelDetail } from './modelDetail.ts'
+import { isLowDetail } from './models/tierGeometry.ts'
 
-/** Print static, coplanar coloured artwork once. High keeps the original vectors;
- * Low draws their same artwork on a quad, with no per-frame canvas work.
- * Inputs must be untextured MeshBasicMaterial graphics in the parent's X/Z plane.
+/** Print static, coplanar coloured artwork onto a single quad in Low detail.
+ * High and Balanced retain their original vector meshes untouched; Low replaces
+ * them immediately with a 128 px/m canvas quad and disposes the temporary vectors.
  */
 export function planarArtworkDetail(
   parent: THREE.Group, artwork: readonly THREE.Object3D[],
   width: number, height: number, y: number, z: number, rear: boolean,
   own: (material: THREE.MeshBasicMaterial) => THREE.MeshBasicMaterial,
 ): void {
+  if (!isLowDetail()) return
   // CPU-only placement/bounds probes have no canvas and keep the vector graph.
   if (typeof document === 'undefined') return
   const canvas = document.createElement('canvas')
-  // Low feeds are small in the scene. Bound their print to 128 px/metre:
-  // the three-metre wall uses 384x256, rather than a multi-megapixel texture.
   canvas.width = Math.max(128, Math.ceil(width * 128)); canvas.height = Math.max(128, Math.ceil(height * 128))
   const context = canvas.getContext('2d')!
   parent.updateMatrixWorld(true)
@@ -40,19 +39,16 @@ export function planarArtworkDetail(
       }
       context.closePath(); context.fill()
     }
-    omitModelDetail(mesh)
-    mesh.userData.coherentModelDetail = true
+    mesh.geometry.dispose()
   }
+  for (const root of artwork) root.removeFromParent()
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace
   const material = own(new THREE.MeshBasicMaterial({ map: texture }))
-  // A zero-index High draw retains valid attributes/bounds and no source faces.
-  const full = new THREE.PlaneGeometry(width, height); full.setIndex([])
-  const print = new THREE.Mesh(full, material)
+  const print = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material)
   print.name = 'low-planar-artwork'
-  print.userData.coherentModelDetail = true
   print.rotation.order = 'ZXY'
   print.rotation.x = Math.PI / 2
   if (rear) print.rotation.z = Math.PI
   print.position.set(0, y, z)
-  parent.add(print); setModelDetail(print, new THREE.PlaneGeometry(width, height))
+  parent.add(print)
 }

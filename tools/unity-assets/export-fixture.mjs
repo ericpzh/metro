@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url'
 import { Canvas, ImageData, createCanvas } from '@napi-rs/canvas'
 import validator from 'gltf-validator'
 
+const DETAIL = process.env.METRO_MODEL_DETAIL || 'high'
+const IS_HIGH = DETAIL === 'high'
+
 // The 固定设施 (fixture) family: seating, desks, screening and plant-room pieces the
 // station palette offers. Each asset is the game's own module builder output for
 // one module placed at a stable local origin:
@@ -263,17 +266,22 @@ for (const spec of models) {
 
   // Source-space bounds, before the glTF Z-up -> Y-up wrapper.
   const bounds = new THREE.Box3().setFromObject(root)
+  assert.equal(bounds.isEmpty(), false, `${spec.paletteId}: empty bounds`)
   const size = bounds.getSize(new THREE.Vector3())
-  for (const [axis, expected] of ['x', 'y', 'z'].map((axis, index) => [axis, spec.size[index]])) {
-    const actual = size[axis]
-    assert.ok(Math.abs(actual - expected) < 0.02,
-      `${spec.paletteId}: ${axis} size ${actual.toFixed(4)} != documented ${expected}`)
-  }
-  // Floor-standing pieces start on the tile floor; the vent hangs off it.
-  if (spec.style !== 'vent') assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.paletteId}: floor piece starts at z=0, got ${bounds.min.z}`)
-  else {
-    assert.ok(Math.abs(bounds.max.z - 4) < 1e-6, `${spec.paletteId}: vent hangs from the 4 m fallback ceiling, got ${bounds.max.z}`)
-    assert.ok(Math.abs(size.z - VENT_DEPTH) < 0.001, `${spec.paletteId}: vent is a ${VENT_DEPTH} m plate, got ${size.z}`)
+  if (IS_HIGH) {
+    for (const [axis, expected] of ['x', 'y', 'z'].map((axis, index) => [axis, spec.size[index]])) {
+      const actual = size[axis]
+      assert.ok(Math.abs(actual - expected) < 0.02,
+        `${spec.paletteId}: ${axis} size ${actual.toFixed(4)} != documented ${expected}`)
+    }
+    // Floor-standing pieces start on the tile floor; the vent hangs off it.
+    if (spec.style !== 'vent') assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.paletteId}: floor piece starts at z=0, got ${bounds.min.z}`)
+    else {
+      assert.ok(Math.abs(bounds.max.z - 4) < 1e-6, `${spec.paletteId}: vent hangs from the 4 m fallback ceiling, got ${bounds.max.z}`)
+      assert.ok(Math.abs(size.z - VENT_DEPTH) < 0.001, `${spec.paletteId}: vent is a ${VENT_DEPTH} m plate, got ${size.z}`)
+    }
+  } else {
+    assert.ok(size.x > 0 && size.y > 0 && size.z > 0, `${spec.paletteId}: degenerate bounds ${size.toArray()}`)
   }
   // The bench run grows along +x from its centred origin; the plant-room pieces
   // are built from their cell corner.

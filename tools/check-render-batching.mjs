@@ -10,7 +10,7 @@ mkdirSync('.preview/perf', { recursive: true })
 const server = await serveDir(resolve(process.env.BENCH_DIST ?? 'game/dist'), 0)
 let page
 try {
-  page = await withPage({ url: `http://127.0.0.1:${server.address().port}/`,
+  page = await withPage({ url: `http://127.0.0.1:${server.address().port}/?skipStartScreen=1`,
     profile: resolve(`.preview/perf/chrome-batching-check-${process.pid}`),
     debugPort: Number(process.env.BATCH_CHECK_PORT ?? 9357),
     softwareGpu: process.argv.includes('--software-gpu'), windowSize: '1400,900' })

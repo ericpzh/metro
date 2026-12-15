@@ -6,10 +6,12 @@ import { buildRoadCar } from './vehicles/RoadCar.ts'
 import { buildRoadBus } from './vehicles/RoadBus.ts'
 import { buildRoadCycle } from './vehicles/RoadCycle.ts'
 
+import type { ModelDetail } from '../../detailPolicy.ts'
+
 export type RoadVehicleKind = 'car' | 'bus' | 'bike' | 'scooter'
 export const ROAD_VEHICLE_VARIANTS = ['suv', 'sedan', 'bus-orange', 'bus-mosaic', 'moped', 'bicycle'] as const
 export type RoadVehicleVariant = typeof ROAD_VEHICLE_VARIANTS[number]
-export type RoadVehicleDetail = 'low' | 'high'
+export type RoadVehicleDetail = ModelDetail
 
 /** Appearance is stable across frames/seeks and never consumes the traffic RNG (§4.1). */
 export function roadVehicleVariant(kind: RoadVehicleKind, id: number, seed: number): RoadVehicleVariant {
@@ -22,7 +24,7 @@ export function roadVehicleVariant(kind: RoadVehicleKind, id: number, seed: numb
 /** Procedural models face +Y, Z up. Colour bins remain bounded instanced draws. */
 export function roadVehicleParts(kind: RoadVehicleKind | RoadVehicleVariant, detail: RoadVehicleDetail = 'high'): Array<{ geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }> {
   const variant = kind === 'car' ? 'suv' : kind === 'bus' ? 'bus-orange' : kind === 'bike' ? 'bicycle' : kind === 'scooter' ? 'moped' : kind
-  const kit = new VehicleKit(detail === 'low')
+  const kit = new VehicleKit(detail)
   if (variant === 'suv' || variant === 'sedan') buildRoadCar(kit, variant === 'suv')
   else if (variant === 'bus-orange' || variant === 'bus-mosaic') buildRoadBus(kit, variant === 'bus-mosaic')
   else buildRoadCycle(kit, variant === 'bicycle')

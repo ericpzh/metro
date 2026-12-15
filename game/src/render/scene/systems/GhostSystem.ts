@@ -732,6 +732,7 @@ export class GhostSystem extends SceneSystem {
   /** Every model preview shares document, neighbour-overlay and plate ownership. */
   private modelContext(data: StationData, candidates: readonly Module[], preview: boolean, owned: THREE.Material[]): ModuleContext {
     const ctx: ModuleContext = {
+      detail: this.ctx.graphicsQuality ?? 'high',
       mats: this.ctx.modelMats,
       ads: this.ctx.ads,
       data,

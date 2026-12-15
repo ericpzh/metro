@@ -388,7 +388,7 @@ test('the plate is cut to the panel at the face resolution', () => {
 /* ----------------------------------------------------------------- the model */
 
 /** Build one map, recording the face the model asked the scene for. */
-function build(mod) {
+function build(mod, detail) {
   const mats = new Proxy({}, { get: (t, k) => (t[k] ??= new THREE.MeshBasicMaterial({ name: String(k) })) })
   const asked = []
   const group = buildModule(mod, {
@@ -396,6 +396,7 @@ function build(mod) {
     data: { name: '公园前', seed: 1, cells: [], modules: [], lines: LINES },
     trackCells: new Set(),
     finish: () => mats.steel,
+    detail,
     lineMapFace: (id, panel) => {
       asked.push({ id, panel })
       return { material: new THREE.MeshBasicMaterial({ name: 'map' }) }
@@ -429,8 +430,10 @@ test('the wall board hangs one lit face on the wall with billboard-style framing
   assert.ok(hwMeshes.length >= 12, 'all four edges emit merged darkSteel/steel/black hardware meshes')
   for (const m of hwMeshes) {
     assert.ok(m.geometry.index.count > 0, `${m.name} has triangles`)
-    assert.equal(m.userData.lowDetailGeometry?.index?.count, 0, `${m.name} omits Low-LOD triangles`)
+    assert.equal(m.userData.lowDetailGeometry, undefined, `${m.name} uses direct tier construction`)
   }
+  const lowWall = build(mod, 'low')
+  assert.equal(lowWall.meshes.filter((m) => m.name.startsWith('linemap-')).length, 0, 'wall linemap omits framing hardware at Low')
   const faces = meshes.filter((m) => m.geometry.type === 'PlaneGeometry')
   assert.equal(faces.length, 1, 'a board on a wall is read from one side')
   assert.equal(faces[0].userData.lineMapFace, 'front')
@@ -457,8 +460,10 @@ test('the totem prints the map on both faces, off one texture, with dual-sided f
   assert.ok(hwMeshes.length >= 15, 'stand emits four edge groups plus plinth hardware')
   for (const m of hwMeshes) {
     assert.ok(m.geometry.index.count > 0, `${m.name} has triangles`)
-    assert.equal(m.userData.lowDetailGeometry?.index?.count, 0, `${m.name} omits Low-LOD triangles`)
+    assert.equal(m.userData.lowDetailGeometry, undefined, `${m.name} uses direct tier construction`)
   }
+  const lowStand = build(mod, 'low')
+  assert.equal(lowStand.meshes.filter((m) => m.name.startsWith('linemap-')).length, 0, 'stand linemap omits framing hardware at Low')
   assert.equal(asked.length, 1, 'the two faces are one map, so the scene mints one plate')
   const faces = meshes.filter((m) => m.geometry.type === 'PlaneGeometry')
   assert.equal(faces.length, 2, 'both faces are lit')

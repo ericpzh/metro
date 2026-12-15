@@ -7,6 +7,7 @@ import { MECHANIC_INSPECTION_SECONDS, OFFICE_SHIFT_SECONDS, type StaffPoint, typ
 import { levelSide } from './levelSlicing.ts'
 import { PASSENGER_ACTIVITY_GARMENTS } from './passengerActivities.ts'
 import { PASSENGER_LIBRARY, STAFF_UNIFORM_OUTFIT, passengerFrames, passengerMesh, type PassengerDetail } from './passengerModel.ts'
+import type { ModelDetail } from './detailPolicy.ts'
 import { setStaffUniformCity } from './staffUniforms.ts'
 import { setStaffWorkTime, staffWorkAction, staffWorkDuration, staffWorkPhase, type StaffWorkClip } from './staffWork.ts'
 import type { SceneContext } from './scene/systems/SceneSystem.ts'
@@ -66,10 +67,16 @@ function uniformedStaffMesh(capacity: number, detail: PassengerDetail, role: Sta
   mesh.name = 'station-staff-' + role
   // The crowd submits padded rows to mix outfits. Staff wear one base outfit
   // so their draw can stop at its last real triangle.
-  const outfit = PASSENGER_LIBRARY[STAFF_UNIFORM_OUTFIT]
-  const triangles = detail === 'low' ? outfit.lowTriangles : outfit.triangles
+  const outfit = PASSENGER_LIBRARY[STAFF_UNIFORM_OUTFIT] as (typeof PASSENGER_LIBRARY)[number] & { balancedTriangles?: number }
+  const triangles = detail === 'low'
+    ? outfit.lowTriangles
+    : detail === 'balanced' && outfit.balancedTriangles !== undefined
+      ? outfit.balancedTriangles
+      : detail === 'balanced'
+        ? outfit.lowTriangles
+        : outfit.triangles
   const index = mesh.geometry.getIndex()!
-  mesh.geometry.setIndex(new THREE.BufferAttribute(index.array.subarray(0, triangles * 3), 1))
+  mesh.geometry.setIndex(new THREE.BufferAttribute(index.array.subarray(0, Math.min(index.count, triangles * 3)), 1))
   return mesh
 }
 
@@ -105,8 +112,8 @@ function upload(draw: StaffDraw): void {
 }
 
 /** A single crew member, parented to the leading cab so it interpolates with the train. */
-export function trainDriver(spot: THREE.Vector3, express: boolean, identity: string): StaffMesh {
-  const mesh = uniformedStaffMesh(1, 'low', 'driver')
+export function trainDriver(spot: THREE.Vector3, express: boolean, identity: string, detail: ModelDetail = 'high'): StaffMesh {
+  const mesh = uniformedStaffMesh(1, detail, 'driver')
   const clip = express ? 'expressDriver' : 'driver'
   writeStaff(mesh, 0, { x: spot.x, y: spot.y, z: spot.z, yaw: 0 }, 1, staffWorkAction(clip), staffWorkPhase(identity, clip))
   upload({ mesh, slots: 1 })
@@ -118,7 +125,8 @@ export class StationStaffView {
   private doorPatrols: Worker[] = []
   private ctx: SceneContext
   private roster?: readonly StaffPost[]
-  private roles = new Map<StaffRole, { workers: Worker[]; draws: Partial<Record<PassengerDetail, StaffDraw>> }>()
+  private roles = new Map<StaffRole, { workers: Worker[]; draw?: StaffDraw }>()
+  private loadedDetail: ModelDetail | null = null
   private shown = true
   private lastTime = 0
   private lastView = ''
@@ -142,7 +150,7 @@ export class StationStaffView {
     for (const post of roster) {
       let role = this.roles.get(post.role)
       if (!role) {
-        role = { workers: [], draws: {} }
+        role = { workers: [] }
         this.roles.set(post.role, role)
       }
       const worker = makeWorker(post)
@@ -151,20 +159,34 @@ export class StationStaffView {
       if (worker.legs.some(leg => leg.from.doorKey !== undefined)) this.doorPatrols.push(worker)
     }
     for (const [id, role] of this.roles) if (!role.workers.length) {
-      for (const draw of Object.values(role.draws)) this.remove(draw.mesh)
+      if (role.draw) this.remove(role.draw.mesh)
       this.roles.delete(id)
     }
     return true
   }
 
+  /** Unload all staff meshes when switching LOD tiers so only the active tier stays resident. */
+  unloadModels(): void {
+    for (const role of this.roles.values()) {
+      if (role.draw) {
+        this.remove(role.draw.mesh)
+        role.draw = undefined
+      }
+    }
+    this.loadedDetail = null
+    this.lastView = ''
+  }
+
   setVisible(shown: boolean): void {
     if (shown && !this.shown) this.lastView = ''
     this.shown = shown
-    for (const role of this.roles.values()) for (const draw of Object.values(role.draws)) draw.mesh.visible = shown
+    for (const role of this.roles.values()) if (role.draw) role.draw.mesh.visible = shown
   }
 
   clipMaterials(): THREE.Material[] {
-    return [...this.roles.values()].flatMap(role => Object.values(role.draws).map(draw => draw.mesh.material))
+    const mats: THREE.Material[] = []
+    for (const role of this.roles.values()) if (role.draw) mats.push(role.draw.mesh.material)
+    return mats
   }
 
   visitTargets(visit: VisitStaffTarget): void {
@@ -212,18 +234,22 @@ export class StationStaffView {
     const city = normalizeCityStyle(this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
     if (this.city !== city) {
       this.city = city
-      for (const role of this.roles.values()) for (const draw of Object.values(role.draws)) {
-        setStaffUniformCity(draw.mesh.material, city)
+      for (const role of this.roles.values()) if (role.draw) {
+        setStaffUniformCity(role.draw.mesh.material, city)
       }
     }
-    const view = `${activeZ}|${ghost}|${hideUI}|${cutaway}|${levelBase}|${storeyHeight}|${floorsKey(floors)}|${detailEnabled}|${graphicsQuality}`
+    const detail: ModelDetail = graphicsQuality ?? 'high'
+    if (this.loadedDetail !== null && this.loadedDetail !== detail) this.unloadModels()
+    this.loadedDetail = detail
+    const view = `${activeZ}|${ghost}|${hideUI}|${cutaway}|${levelBase}|${storeyHeight}|${floorsKey(floors)}|${detailEnabled}|${detail}`
     const changed = this.lastView !== view
     this.lastView = view
     const scale = trainScaleForStorey(storeyHeight)
-    for (const [id, { workers, draws }] of this.roles) {
-      if (timeChanged || changed) for (const draw of Object.values(draws)) setStaffWorkTime(draw.mesh.material, this.lastTime)
+    for (const [id, role] of this.roles) {
+      const { workers } = role
+      if (timeChanged || changed) if (role.draw) setStaffWorkTime(role.draw.mesh.material, this.lastTime)
       if (!changed && !(timeChanged && workers.some(worker => worker.duration > 0))) continue
-      for (const draw of Object.values(draws)) draw.slots = 0
+      if (role.draw) role.draw.slots = 0
       for (const { post, legs, duration, stagger, action, phase: offset } of workers) {
         const staffBand = floorBandOrGround(post.z - 1, floors, levelBase, storeyHeight)
         const staffSide = levelSide([staffBand], activeZ)
@@ -231,9 +257,7 @@ export class StationStaffView {
           this.drawn.delete(post.id)
           continue
         }
-        const detail = detailEnabled && (graphicsQuality === 'low' || (!hideUI &&
-          staffBand !== activeZ)) ? 'low' : 'full'
-        let draw = draws[detail]
+        let draw = role.draw
         if (!draw || draw.mesh.instanceMatrix.count < workers.length) {
           const old = draw
           const mesh = uniformedStaffMesh(workers.length, detail, id)
@@ -243,7 +267,7 @@ export class StationStaffView {
           mesh.material.clippingPlanes = plane ? [plane] : null
           this.ctx.scene.add(mesh)
           if (old) this.remove(old.mesh)
-          draw = draws[detail] = { mesh, slots: 0 }
+          draw = role.draw = { mesh, slots: 0 }
         }
         let activity = action, time = offset, distance = 0, gait = 0, localTime = false
         let point: StaffPoint = post
@@ -304,7 +328,7 @@ export class StationStaffView {
         } else this.drawn.set(post.id, { target: { id: post.id, role: id, moving: legs.length > 1 }, point: { ...point }, height })
         writeStaff(draw.mesh, draw.slots++, point, scale, activity, time, distance, gait, localTime)
       }
-      for (const draw of Object.values(draws)) upload(draw)
+      if (role.draw) upload(role.draw)
     }
   }
 

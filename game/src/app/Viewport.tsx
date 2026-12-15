@@ -3,14 +3,14 @@ import {gameAudio} from './gameAudio.ts'
 import {actionSound} from './audioActions.ts'
 import {getAudioVolumes,subscribeAudioVolumes} from './audioSettings.ts'
 import { getUiTheme, subscribeUiTheme, themeVoidColor } from './uiTheme.ts'
-import { showGameLoading } from './gameLoading.ts'
+import { showGameLoading, switchModelDetailWithLoading } from './gameLoading.ts'
 import { replayDensityHandler, replayFrameHandler, setDensityHandler, setSimDensityDemand } from './store/slices/SimSlice.ts'
 import { TouchZoom } from './touchZoom.ts'
 import { placementSurface } from './tools/placementSurface.ts'
 import { clearToolPreview } from './tools/clearPreview.ts'
 import { populationEdit } from '../sim/populationEdit.ts'
 import { FrameTask } from './frameTask.ts'
-import { msg, translate } from '../sim/i18n.ts'
+import { msg, t, translate } from '../sim/i18n.ts'
 import { useLanguage } from './i18n.ts'
 // The viewport: owns the SceneRenderer lifecycle and dispatches pointer input
 // to the active tool controller. Panels stay in React; only this file (and the
@@ -260,6 +260,7 @@ export function Viewport(): React.ReactElement {
   const tunnelTrackBed = useStore((s) => s.trackBed)
   const activeZ = useStore((s) => s.activeZ)
   const graphicsQuality = useStore((s) => s.graphicsQuality)
+  const appliedQualityRef = useRef(graphicsQuality)
   const upscalingMode = useStore((s) => s.upscalingMode)
   const edgeScrolling = useStore((s) => s.edgeScrolling)
   const ghostOther = useStore((s) => s.ghostOtherLevels)
@@ -365,7 +366,18 @@ export function Viewport(): React.ReactElement {
   }, [activeZ, ghostOther, exploded])
 
   useEffect(() => {
-    sceneRef.current?.setGraphicsQuality(graphicsQuality)
+    const scene = sceneRef.current
+    if (!scene || exploded) return
+    if (appliedQualityRef.current === graphicsQuality) return
+    appliedQualityRef.current = graphicsQuality
+    if (document.body.dataset.metroBenchmarkActive === 'true') {
+      scene.setGraphicsQuality(graphicsQuality)
+      return
+    }
+    void switchModelDetailWithLoading(
+      () => scene.switchGraphicsQuality(graphicsQuality),
+      { title: t('loading_model_detail_title'), detail: t('loading_model_detail_detail') },
+    )
   }, [graphicsQuality, exploded])
 
   useEffect(() => {
@@ -545,7 +557,9 @@ export function Viewport(): React.ReactElement {
     const canvas = canvasRef.current
     if (!canvas) return
     const scene = new SceneRenderer(canvas)
-    scene.setGraphicsQuality(useStore.getState().graphicsQuality)
+    const initialQuality = useStore.getState().graphicsQuality
+    appliedQualityRef.current = initialQuality
+    scene.setGraphicsQuality(initialQuality)
     scene.setUpscalingMode(useStore.getState().upscalingMode)
     const updateVoid = (): void => scene.setVoidColor(themeVoidColor(getUiTheme()))
     updateVoid()

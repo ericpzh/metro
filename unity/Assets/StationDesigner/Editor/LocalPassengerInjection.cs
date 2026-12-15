@@ -28,16 +28,24 @@ namespace Metro.Editor {
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
         }
 
+        /// <summary>Resolve the tier-specific local passenger catalogue, falling back to the base asset if unsplit.</summary>
+        public static PassengerCatalogue LoadTierCatalogue(ModelDetailTier tier) {
+            string tierPath = PassengerCatalogue.TierAssetPath(tier);
+            var tierAsset = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(tierPath);
+            if (tierAsset != null) return tierAsset;
+            return AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
+        }
+
         /// <summary>Inject now (a menu item and the smoke command can call this in Play Mode).</summary>
         [MenuItem("Metro/Station Game/Inject Local Passenger Catalogue (Play Mode)")]
         public static void InjectNow() {
-            var catalogue = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
+            PassengerCatalogueAnchor.RegisterTierResolver(LoadTierCatalogue);
+            var catalogue = PassengerCatalogueAnchor.Resolve(ModelDetailTiers.Active);
             if (!catalogue) {
                 Debug.LogError("LOCAL_PASSENGER_INJECT_FAILED: no catalogue at " + PassengerCatalogue.AssetPath);
                 return;
             }
-            PassengerCatalogueAnchor.Inject(catalogue);
-            Debug.Log($"STATION_LOCAL_PASSENGER_INJECTED scene={SceneManager.GetActiveScene().name} count={catalogue.Count} rights={catalogue.rights}");
+            Debug.Log($"STATION_LOCAL_PASSENGER_INJECTED scene={SceneManager.GetActiveScene().name} tier={ModelDetailTiers.ProfileName(ModelDetailTiers.Active)} count={catalogue.Count} rights={catalogue.rights}");
         }
 
         static void OnPlayModeChanged(PlayModeStateChange change) {
@@ -51,6 +59,7 @@ namespace Metro.Editor {
                 if (!isLocalScene && !isInteractiveStationGame) return;
                 InjectNow();
             } else if (change == PlayModeStateChange.EnteredEditMode) {
+                PassengerCatalogueAnchor.RegisterTierResolver(null);
                 PassengerCatalogueAnchor.ClearInjection();
             }
         }

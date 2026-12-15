@@ -390,6 +390,73 @@ namespace Metro.App {
         }
 
         /// <summary>
+        /// Unload the active model-detail tier's visual world and cached tier prefabs,
+        /// run <see cref="Resources.UnloadUnusedAssets"/>, commit <paramref name="targetTier"/>,
+        /// and rebuild the visual world on the existing committed document and live simulation.
+        /// </summary>
+        public IEnumerator ReloadWorldForModelDetailYielded(
+            ModelDetailTier targetTier,
+            Action onTierCommitted,
+            Action<Exception> onComplete) {
+            if (disposed) {
+                onComplete?.Invoke(new ObjectDisposedException(nameof(StationLoadCoordinator)));
+                yield break;
+            }
+            yield return null;
+            if (disposed) yield break;
+
+            if (world != null) {
+                BeforePreviousDispose?.Invoke(world);
+                world.Dispose();
+                world = null;
+            }
+            Assets?.Catalogue?.ReleaseLoadedPrefabs();
+            Assets?.TrainCatalogue?.ReleaseLoadedPrefabs();
+            PassengerCatalogueAnchor.ReleaseLoadedTier();
+            StationLawnGrass.ClearCache();
+
+            yield return null;
+            if (disposed) yield break;
+            var unloadOp = Resources.UnloadUnusedAssets();
+            while (unloadOp != null && !unloadOp.isDone) {
+                yield return null;
+                if (disposed) yield break;
+            }
+            RequestWebGlSweep();
+            yield return null;
+            if (disposed) yield break;
+
+            ModelDetailTiers.Active = targetTier;
+            onTierCommitted?.Invoke();
+
+            if (document == null || index == null) {
+                onComplete?.Invoke(null);
+                yield break;
+            }
+
+            Action<string> markLoad = StationLoadProbe.Begin("model-detail:" + ModelDetailTiers.ProfileName(targetTier), true);
+            var candidate = new StationWorldView(parent, "Station " + (string.IsNullOrEmpty(sourceId) ? document.Name : sourceId), renderers, Assets);
+            Exception buildError = null;
+            var buildEnum = candidate.BuildYielded(document, index, markLoad, err => buildError = err);
+            while (buildEnum.MoveNext()) {
+                yield return buildEnum.Current;
+                if (disposed) {
+                    candidate.Dispose();
+                    yield break;
+                }
+            }
+            if (buildError != null) {
+                candidate.Dispose();
+                onComplete?.Invoke(buildError);
+                yield break;
+            }
+            world = candidate;
+            world.Activate();
+            WorldRestored?.Invoke(world);
+            onComplete?.Invoke(null);
+        }
+
+        /// <summary>
         /// Frame-yielded station open for WebGL: yields frames between teardown, parse/repair,
         /// inactive world build, and commit so Boehm GC can sweep transient multi-hundred-MiB
         /// staging buffers on an empty stack while preserving atomic candidate install and rollback.
@@ -416,7 +483,9 @@ namespace Metro.App {
                 BeforePreviousDispose?.Invoke(world);
                 world.Dispose();
                 world = null;
+                Assets?.Catalogue?.ReleaseLoadedPrefabs();
                 Assets?.TrainCatalogue?.ReleaseDeferredPrefabs();
+                StationLawnGrass.ClearCache();
                 releasedPreviousVisual = true;
                 yield return null;
                 if (disposed) yield break;
@@ -450,7 +519,9 @@ namespace Metro.App {
                 BeforePreviousDispose?.Invoke(world);
                 world.Dispose();
                 world = null;
+                Assets?.Catalogue?.ReleaseLoadedPrefabs();
                 Assets?.TrainCatalogue?.ReleaseDeferredPrefabs();
+                StationLawnGrass.ClearCache();
                 releasedPreviousVisual = true;
                 yield return null;
                 if (disposed) yield break;

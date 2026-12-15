@@ -1,6 +1,17 @@
-import { levelSide } from './levelSlicing.ts'
+export type GraphicsQuality = 'high' | 'balanced' | 'low'
 
-export type GraphicsQuality = 'high' | 'low'
+/** Independent model detail tier served directly by each model builder. */
+export type ModelDetail = GraphicsQuality
+
+export const MODEL_DETAILS: readonly ModelDetail[] = ['high', 'balanced', 'low']
+
+export function isGraphicsQuality(value: unknown): value is GraphicsQuality {
+  return value === 'high' || value === 'balanced' || value === 'low'
+}
+
+export function nextGraphicsQuality(current: GraphicsQuality): GraphicsQuality {
+  return MODEL_DETAILS[(MODEL_DETAILS.indexOf(current) + 1) % MODEL_DETAILS.length]
+}
 
 /**
  * Above this many modules, 显示其他层 ghosts only the storeys next to the active
@@ -14,12 +25,4 @@ export const DENSE_STATION_MODULES = 20_000
 /** True when the document is large enough to bound its distant ghost fixtures. */
 export function isDenseStation(moduleCount: number): boolean {
   return moduleCount >= DENSE_STATION_MODULES
-}
-
-/** Low quality keeps reduced geometry in every view; Hide UI only disables storey-based reduction. */
-export function detailHeight(levels: number[] | undefined, activeZ: number, hideUI: boolean, quality: GraphicsQuality, height: number): number {
-  if (quality === 'low') return 0
-  if (hideUI) return Infinity
-  if (levelSide(levels, activeZ) !== 'active') return 0
-  return height
 }
