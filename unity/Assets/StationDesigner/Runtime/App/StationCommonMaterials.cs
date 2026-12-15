@@ -567,7 +567,7 @@ namespace Metro.App {
                 if (mats == null || mats.Length == 0) continue;
                 bool changed = false;
                 for (int s = 0; s < mats.Length; s++) {
-                    var replaced = ResolveRampCladdingMaterial(ResolveStainlessMaterial(mats[s]));
+                    var replaced = ResolveOutdoorSurfaceMaterial(ResolveRampCladdingMaterial(ResolveStainlessMaterial(mats[s])));
                     if (!ReferenceEquals(replaced, mats[s])) {
                         mats[s] = replaced;
                         changed = true;

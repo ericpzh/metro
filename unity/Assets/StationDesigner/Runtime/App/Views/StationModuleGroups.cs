@@ -1551,7 +1551,8 @@ namespace Metro.App.Views {
             public Material InstancedMaterialFor(Material source) {
                 if (source == null) return null;
                 if (InstancedMaterials.TryGetValue(source, out var existing) && existing != null) return existing;
-                var clone = new Material(source) { name = source.name, enableInstancing = true };
+                var resolved = StationCommonMaterials.ResolveOutdoorSurfaceMaterial(source);
+                var clone = new Material(resolved) { name = resolved.name, enableInstancing = true };
                 InstancedMaterials[source] = clone;
                 return clone;
             }
@@ -1560,13 +1561,14 @@ namespace Metro.App.Views {
                 if (source == null) return null;
                 bool yellow = string.Equals(colour, "yellow", StringComparison.Ordinal);
                 bool grey = !yellow && string.Equals(colour, "grey", StringComparison.Ordinal);
-                if (!yellow && !grey) return source;
+                if (!yellow && !grey) return StationCommonMaterials.ResolveOutdoorSurfaceMaterial(source);
                 var key = (source, yellow ? "yellow" : "grey");
                 if (TactileMaterials.TryGetValue(key, out var existing) && existing != null) return existing;
                 var srgb = yellow ? TactileYellowColor : TactileGreyColor;
                 float roughness = yellow ? 0.72f : 0.92f;
                 float metallic = yellow ? 0.04f : 0.02f;
-                var clone = new Material(source) { name = yellow ? "tactile-yellow" : "tactile-grey" };
+                var resolved = StationCommonMaterials.ResolveOutdoorSurfaceMaterial(source);
+                var clone = new Material(resolved) { name = yellow ? "tactile-yellow" : "tactile-grey", enableInstancing = true };
                 if (clone.HasProperty("baseColorFactor")) clone.SetColor("baseColorFactor", srgb);
                 if (clone.HasProperty("_BaseColor")) clone.SetColor("_BaseColor", srgb);
                 if (clone.HasProperty("_Color")) clone.SetColor("_Color", srgb);
@@ -2129,7 +2131,7 @@ namespace Metro.App.Views {
                     go.transform.SetParent(roleRoot, false);
                     go.AddComponent<MeshFilter>().sharedMesh = mesh;
                     var renderer = go.AddComponent<MeshRenderer>();
-                    renderer.sharedMaterial = bucket.Material;
+                    renderer.sharedMaterial = StationCommonMaterials.ResolveOutdoorSurfaceMaterial(bucket.Material);
                     renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
                 state.Meshes.Add(mesh);
@@ -2618,7 +2620,7 @@ namespace Metro.App.Views {
                         go.transform.SetParent(context.StagingRoot, false);
                         go.AddComponent<MeshFilter>().sharedMesh = mesh;
                         var renderer = go.AddComponent<MeshRenderer>();
-                        renderer.sharedMaterial = bucketMaterial[pair.Key];
+                        renderer.sharedMaterial = StationCommonMaterials.ResolveOutdoorSurfaceMaterial(bucketMaterial[pair.Key]);
                         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     }
                     cb.Meshes.Add(mesh);

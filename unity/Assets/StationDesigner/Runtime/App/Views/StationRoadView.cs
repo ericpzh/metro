@@ -1689,7 +1689,7 @@ namespace Metro.App.Views {
 
             RoadVehicleViews newlyStagedVehicles = null;
             if (state.Vehicles == null && nextRecords.Count > 0) {
-                Shader shader = state.Shader != null ? state.Shader : Shader.Find("Universal Render Pipeline/Lit");
+                Shader shader = StationFinishLibrary.FindShader() ?? state.Shader ?? Shader.Find("Universal Render Pipeline/Lit");
                 var vehiclesGo = new GameObject("roads-vehicles");
                 vehiclesGo.transform.SetParent(stagedContainer.transform, false);
                 newlyStagedVehicles = RoadVehicleViews.BuildMultiComponent(vehiclesGo.transform, shader, false,
@@ -1949,7 +1949,7 @@ namespace Metro.App.Views {
                 records.Add(StationRoadRecord.FromFacts(module.Facts));
             }
             var root = context.RoleRoot(Role);
-            Shader shader = context.Shader != null ? context.Shader : Shader.Find("Universal Render Pipeline/Lit");
+            Shader shader = StationFinishLibrary.FindShader() ?? context.Shader ?? Shader.Find("Universal Render Pipeline/Lit");
             var contentGo = new GameObject("roads-content");
             contentGo.transform.SetParent(root, false);
 

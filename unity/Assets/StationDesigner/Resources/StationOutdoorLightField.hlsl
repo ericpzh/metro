@@ -24,21 +24,21 @@ half3 SampleStationOutdoorLight(float3 positionWS, half3 normalWS)
 
     half2 field = SAMPLE_TEXTURE2D_LOD(_StationOutdoorLightField, sampler_StationOutdoorLightField, uv, 0.0).rg;
 
-    // Height-gate grade street lamps strictly below elevated viaduct decks (y >= 6.2 m)
-    // so ground street lamps illuminate roads, sidewalks, lawns, and lower piers without
-    // bleeding onto elevated concourse floors above them.
-    half gradeHeight = smoothstep(-0.5h, 0.5h, (half)positionWS.y) * smoothstep(6.2h, 3.6h, (half)positionWS.y);
-    half gradeIrr = field.r * 2.5h * gradeHeight * (half)_StationOutdoorLightParams.x;
+    // Height-gate grade street lamps to ground/sidewalk/road/plaza level and lower piers,
+    // tapering above 2.2 m so concrete exit roofs (~4 m) stay subdued and elevated viaduct
+    // concourse decks (y >= 5.4 m) never receive ground bleed.
+    half gradeHeight = smoothstep(-0.5h, 0.35h, (half)positionWS.y) * smoothstep(5.4h, 2.2h, (half)positionWS.y);
+    half gradeIrr = field.r * gradeHeight * (half)_StationOutdoorLightParams.x;
 
     // Height-gate elevated street lamps (e.g. elevated viaduct roads) to their own deck band.
     half elevBase = (half)_StationOutdoorLightParams.z;
     half elevHeight = smoothstep(elevBase - 1.0h, elevBase, (half)positionWS.y) *
-        smoothstep(elevBase + 6.0h, elevBase + 3.6h, (half)positionWS.y);
-    half elevIrr = field.g * 2.5h * elevHeight * (half)_StationOutdoorLightParams.y;
+        smoothstep(elevBase + 5.2h, elevBase + 2.2h, (half)positionWS.y);
+    half elevIrr = field.g * elevHeight * (half)_StationOutdoorLightParams.y;
 
     half totalIrr = gradeIrr + elevIrr;
-    // Upward roads/sidewalks/lawns get full irradiance; vertical walls/poles/piers get grazing fill.
-    half facing = saturate(normalWS.y * 0.72h + 0.28h);
+    // Upward roads/sidewalks/lawns get full irradiance; vertical walls/poles/piers get gentle grazing fill.
+    half facing = saturate(normalWS.y * 0.84h + 0.16h);
     // Warm municipal LED streetlight spectrum (linear matching sRGB (1.0, 0.91, 0.77)).
     return half3(1.0h, 0.81h, 0.55h) * (totalIrr * facing);
 }

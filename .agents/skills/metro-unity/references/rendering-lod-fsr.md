@@ -593,16 +593,22 @@ and per-model triangle counts, see
     illuminate the street). To eliminate camera-rotation popping and visual-distance
     cutoffs across large parks, `StationBulbLights` bakes a camera-independent 2D
     world-space irradiance map (`_StationOutdoorLightField`, up to `512 × 512`,
-    `R` = grade lamps strictly height-gated below elevated viaduct decks `y < 6.2 m`,
-    `G` = elevated road lamps) evaluated by `StationOutdoorLightField.hlsl` in
-    `StationFinish.shader`, `StationStainless.hlsl`, and `StationGrass.shader`
-    (with `StationCommonMaterials.ResolveOutdoorSurfaceMaterial` converting imported
-    glTF `outdoorSurface` sidewalk/lawn paving and `tactile` tiles to cached
-    `Metro/Station Finish`). The real URP `Point`/`Spot` pool binds up to `48`
-    desktop Forward+ (`8` WebGL) shadowless lights ranked strictly by smooth
-    `distSq * priorityBias` (no frustum cliff), using gentle nearby street-lamp
-    spots (`intensity: 12`, `range: 14 m`, fading `36–64 m`) for 3D trees/props
-    and live-phase traffic lights (`intensity: 22 / 6.5`, fading `100–160 m`).
+    soft-knee rolled off via `raw / (1 + 0.55 * raw)` up to `1.0` linear, `R` = grade
+    lamps height-gated `2.2–5.4 m` so exit concrete roofs stay subdued and elevated
+    viaduct decks never bleed, `G` = elevated road lamps, `0.16` vertical-wall
+    grazing factor) evaluated by `StationOutdoorLightField.hlsl` in
+    `StationFinish.shader`, `StationStainless.hlsl`, and `StationGrass.shader`.
+    `StationRoadRenderer` resolves `StationFinishLibrary.FindShader()` (`Metro/Station
+    Finish`) for all road decks/curbs/markings, and `StationSurfaceRenderer`
+    (`InstancedMaterialFor`, `TactileMaterialFor`, combined surfaces) plus
+    `StationCommonMaterials.UpgradePrefabHierarchy` route imported glTF
+    `outdoorSurface` sidewalk/lawn paving and `tactile` tiles through
+    `StationCommonMaterials.ResolveOutdoorSurfaceMaterial`. The real URP
+    `Point`/`Spot` pool binds up to `48` desktop Forward+ (`8` WebGL) shadowless
+    lights ranked strictly by smooth `distSq * priorityBias` (no frustum cliff),
+    using gentle nearby street-lamp spots (`intensity: 8`, `range: 14 m`, fading
+    `36–64 m`) for 3D trees/props and live-phase traffic lights (`intensity: 22 /
+    6.5`, fading `100–160 m`).
     Road vehicles (`RoadVehicleViews`, cars/buses/mopeds, skipping bicycles) attach
     shared GPU-instanced `VehicleLampRig` additive headlight beams and crimson
     taillight flares (`Metro/Station Train Beam` / `Metro/Station Train Flare`)

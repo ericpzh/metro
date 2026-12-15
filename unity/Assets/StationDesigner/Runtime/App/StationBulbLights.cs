@@ -326,7 +326,7 @@ namespace Metro.App {
         const float StreetLampRealFadeStart = 36f;
         const float StreetLampRealFadeEnd = 64f;
         const int OutdoorFieldMaxEdge = 512;
-        const float OutdoorFieldMaxIrradiance = 2.5f;
+        const float OutdoorFieldMaxIrradiance = 1.0f;
 
         readonly List<Emitter> emitters = new List<Emitter>(128);
         readonly List<RankedEmitter> ranked = new List<RankedEmitter>(128);
@@ -714,7 +714,7 @@ namespace Metro.App {
                         float smooth = 1f - dSq * dSq * invRange4;
                         float distAtten = (smooth * smooth) / dSq;
                         float ndl = lampHeight / d;
-                        float irr = 56f * distAtten * angleAtten * ndl;
+                        float irr = 28f * distAtten * angleAtten * ndl;
                         target[row + ix] += irr;
                     }
                 }
@@ -722,9 +722,12 @@ namespace Metro.App {
 
             var pixels = new Color32[width * height];
             for (int p = 0; p < pixels.Length; p++) {
-                byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(gradeAccum[p] / OutdoorFieldMaxIrradiance) * 255f), 0, 255);
+                float gradeSoft = gradeAccum[p] / (1f + gradeAccum[p] * 0.55f);
+                byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(gradeSoft / OutdoorFieldMaxIrradiance) * 255f), 0, 255);
+                float elevRaw = elevAccum != null ? elevAccum[p] : 0f;
+                float elevSoft = elevRaw / (1f + elevRaw * 0.55f);
                 byte g = elevAccum != null
-                    ? (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(elevAccum[p] / OutdoorFieldMaxIrradiance) * 255f), 0, 255)
+                    ? (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(elevSoft / OutdoorFieldMaxIrradiance) * 255f), 0, 255)
                     : (byte)0;
                 pixels[p] = new Color32(r, g, 0, 255);
             }
@@ -757,7 +760,7 @@ namespace Metro.App {
                 var position = pivot + rotation * new Vector3(0f, 6.90f, -2.10f);
                 var forward = rotation * new Vector3(0f, -0.97f, -0.24f);
                 emitters.Add(new Emitter(position, new Color(1f, 0.91f, 0.77f),
-                    range: 14f, intensity: 12f, priorityBias: 0.45f, forward: forward,
+                    range: 14f, intensity: 8f, priorityBias: 0.45f, forward: forward,
                     spotAngle: 112f, streetLamp: true, atGrade: atGrade, worldZ: worldZ));
             }
 
