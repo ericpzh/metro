@@ -62,6 +62,8 @@ namespace Metro.View {
             OverheadTrackDeck,
             /// <summary>The virtual street plane directly over the piece's own cell.</summary>
             OverheadGround,
+            /// <summary>A flat thin roof directly over the piece's own cell.</summary>
+            OverheadRoof,
             /// <summary>An authored roof hanger (`mount == "roof"`) carrying the piece at 4 m local (`3 + 1` uplift).</summary>
             HangerRoof,
             /// <summary>An authored post hanger (`mount != "roof"`) carrying the piece at 3 m local.</summary>
@@ -72,6 +74,8 @@ namespace Metro.View {
             CeilingTrackDeck,
             /// <summary>Unexcavated virtual street underside above the footprint (`ceilingMountHeight`).</summary>
             CeilingGround,
+            /// <summary>Nearest exposed flat thin roof underside above the footprint (`ceilingMountHeight`).</summary>
+            CeilingRoof,
             /// <summary>Nothing overhead: the family fallback stands in.</summary>
             Fallback,
         }
@@ -96,11 +100,13 @@ namespace Metro.View {
                         case SupportKind.OverheadSolid: return "overhead-solid";
                         case SupportKind.OverheadTrackDeck: return "overhead-track-deck";
                         case SupportKind.OverheadGround: return "overhead-ground";
+                        case SupportKind.OverheadRoof: return "overhead-roof";
                         case SupportKind.HangerRoof: return "hanger-roof";
                         case SupportKind.HangerPost: return "hanger-post";
                         case SupportKind.CeilingSolid: return "ceiling-solid";
                         case SupportKind.CeilingTrackDeck: return "ceiling-track-deck";
                         case SupportKind.CeilingGround: return "ceiling-ground";
+                        case SupportKind.CeilingRoof: return "ceiling-roof";
                         default: return "fallback";
                     }
                 }
@@ -114,6 +120,7 @@ namespace Metro.View {
         readonly Dictionary<long, List<int>> undersides = new Dictionary<long, List<int>>();
         readonly List<ModuleFacts> tracks = new List<ModuleFacts>();
         readonly List<ModuleFacts> hangers = new List<ModuleFacts>();
+        readonly List<(ModuleFacts Roof, double Underside)> flatRoofs = new List<(ModuleFacts, double)>();
         StationIndex backingIndex;
 
         /// <summary>
@@ -132,6 +139,13 @@ namespace Metro.View {
             for (int i = 0; i < hangerRecords.Count; i++) {
                 var m = hangerRecords[i];
                 if (m?.Facts != null) mounts.hangers.Add(m.Facts);
+            }
+            var roofRecords = index.ModulesOfType("roof");
+            for (int i = 0; i < roofRecords.Count; i++) {
+                var m = roofRecords[i];
+                if (m?.Facts != null && TryFlatRoofUnderside(m.Facts, out double underside)) {
+                    mounts.flatRoofs.Add((m.Facts, underside));
+                }
             }
             return mounts;
         }
@@ -164,6 +178,7 @@ namespace Metro.View {
                 var module = modules[i];
                 if (IsCeilingTrack(module.Facts)) mounts.tracks.Add(module.Facts);
                 else if (string.Equals(module.Type, "hanger", StringComparison.Ordinal)) mounts.hangers.Add(module.Facts);
+                else if (TryFlatRoofUnderside(module.Facts, out double underside)) mounts.flatRoofs.Add((module.Facts, underside));
             }
             return mounts;
         }
@@ -223,13 +238,55 @@ namespace Metro.View {
             return false;
         }
 
+        /// <summary>Port of <c>sim/placement.ts:flatRoofUnderside</c>: underside elevation of a flat thin roof.</summary>
+        public static bool TryFlatRoofUnderside(ModuleFacts roof, out double underside) {
+            underside = 0;
+            if (roof == null || !string.Equals(roof.Type, "roof", StringComparison.Ordinal)) return false;
+            if (!string.IsNullOrEmpty(roof.Config.Text("variant"))) return false;
+            string snap = roof.Config.Text("plateSnap");
+            if (string.Equals(snap, "lower", StringComparison.Ordinal)) {
+                underside = roof.Z;
+                return true;
+            }
+            if (string.Equals(snap, "upper", StringComparison.Ordinal)) {
+                underside = roof.Z + 0.75;
+                return true;
+            }
+            underside = roof.Z + 1 + StationRoofRules.Base;
+            return true;
+        }
+
+        public static bool FlatRoofCellAt(ModuleFacts roof, double x, double y) {
+            if (roof == null) return false;
+            RotateLocal(-roof.Rotation, x - roof.X, y - roof.Y, out var i, out var j);
+            int width = Math.Max(1, roof.Width);
+            int depth = Math.Max(1, roof.Depth);
+            return i >= -Epsilon && i < width - Epsilon && j >= -Epsilon && j < depth - Epsilon;
+        }
+
+        public bool FlatRoofCeilingAt(double x, double y, double z) {
+            for (int i = 0; i < flatRoofs.Count; i++) {
+                var entry = flatRoofs[i];
+                if (Math.Abs(entry.Underside - z) > Epsilon) continue;
+                if (FlatRoofCellAt(entry.Roof, x, y)) return true;
+            }
+            return false;
+        }
+
         /// <summary>
-        /// Port of <c>topBlockOver</c>: a solid cell, the street plane or a rail deck sits
-        /// directly over the piece's own cell, so that block *is* its ceiling.
+        /// Port of <c>directOverheadCeiling</c>: a solid cell, the street plane, a rail deck,
+        /// or a flat thin roof sits directly over the piece's own cell, so that surface *is* its ceiling.
         /// </summary>
-        public bool TopBlockOver(ModuleFacts module, out SupportKind kind) {
+        public bool TryDirectOverhead(ModuleFacts module, out double local, out SupportKind kind) {
+            local = 0;
             kind = SupportKind.OverheadSolid;
             if (module == null) return false;
+            bool cellSolid = SolidAt(module.X, module.Y, module.Z);
+            if (!cellSolid && FlatRoofCeilingAt(module.X, module.Y, module.Z + 0.75)) {
+                local = -0.25;
+                kind = SupportKind.OverheadRoof;
+                return true;
+            }
             if (SolidAt(module.X, module.Y, module.Z + 1)) {
                 kind = SupportKind.OverheadSolid;
                 return true;
@@ -242,8 +299,19 @@ namespace Metro.View {
                 kind = SupportKind.OverheadTrackDeck;
                 return true;
             }
+            if (!cellSolid && FlatRoofCeilingAt(module.X, module.Y, module.Z + 1)) {
+                kind = SupportKind.OverheadRoof;
+                return true;
+            }
             return false;
         }
+
+        /// <summary>
+        /// Port of <c>topBlockOver</c>: a solid cell, the street plane, a rail deck, or a flat thin
+        /// roof sits directly over the piece's own cell, so that surface *is* its ceiling.
+        /// </summary>
+        public bool TopBlockOver(ModuleFacts module, out SupportKind kind) =>
+            TryDirectOverhead(module, out _, out kind);
 
         /// <summary>
         /// Port of <c>hangers.ts:hangerCells</c>: the rotated plan cells a hanger crossbar spans.
@@ -269,9 +337,13 @@ namespace Metro.View {
             bool isTv = string.Equals(item.Type, "tv", StringComparison.Ordinal);
             bool isClock = string.Equals(item.Type, "clock", StringComparison.Ordinal);
             bool isCctv = string.Equals(item.Type, "cctv", StringComparison.Ordinal);
+            bool isLight = string.Equals(item.Type, "light", StringComparison.Ordinal);
+            bool isVent = string.Equals(item.Type, "vent", StringComparison.Ordinal);
+            bool isCeilingMonitor = string.Equals(item.Type, "monitor", StringComparison.Ordinal) &&
+                !string.Equals(item.Config.Text("mount"), "wall", StringComparison.Ordinal);
             bool isHungSign = string.Equals(item.Type, "sign", StringComparison.Ordinal) &&
                 item.Config.Text("mount") != "wall" && item.Config.Text("mount") != "bracket";
-            if (!isTv && !isClock && !isCctv && !isHungSign) return false;
+            if (!isTv && !isClock && !isCctv && !isHungSign && !isLight && !isVent && !isCeilingMonitor) return false;
 
             var run = HangerCells(hanger);
             bool onRun = false;
@@ -281,18 +353,30 @@ namespace Metro.View {
             if (!onRun) return false;
 
             bool centredClock = isClock && StationFootprints.ClockPaletteId(item.Config) == "clock";
-            if (!centredClock && (item.Rotation - hanger.Rotation) % 2 != 0) return false;
+            bool circularLight = isLight && !string.Equals(item.Config.Text("variant"), "rectangular", StringComparison.Ordinal);
+            bool rotationFree = centredClock || circularLight || isVent;
+            if (!rotationFree && (item.Rotation - hanger.Rotation) % 2 != 0) return false;
             if (isCctv && string.Equals(item.Config.Text("variant"), "post", StringComparison.Ordinal)) return false;
 
             RotateLocal(-hanger.Rotation, item.X - hanger.X, item.Y - hanger.Y, out var along, out _);
+            double alongOff = 0.0;
+            if (isLight && !circularLight) {
+                var light = StationFootprints.LightPlan(item.Rotation, item.Config);
+                RotateLocal(-hanger.Rotation, light.OffsetX, light.OffsetY, out double dx, out double dy);
+                if (Math.Abs(dy) > 0.1 + Epsilon) return false;
+                alongOff = dx;
+            }
             double rodHalf = isHungSign
                 ? Math.Max(0.22, StationFootprints.SignBoardWidth(item.Config) * 0.5 - 0.35) + 0.08
                 : isTv ? 0.5
                 : isCctv ? 0.18
                 : centredClock ? 0.075
+                : isLight ? (circularLight ? 0.25 : 0.4)
+                : isVent ? 0.35
+                : isCeilingMonitor ? 0.36
                 : DigitalClockRodOffset + DigitalClockMountWidth * 0.5;
             int width = Math.Max(1, hanger.Width);
-            return along + 0.5 - rodHalf >= -Epsilon && along + 0.5 + rodHalf <= width + Epsilon;
+            return along + 0.5 + alongOff - rodHalf >= -Epsilon && along + 0.5 + alongOff + rodHalf <= width + Epsilon;
         }
 
         /// <summary>
@@ -306,7 +390,7 @@ namespace Metro.View {
         /// </summary>
         public Mount Resolve(ModuleFacts module, double fallback) {
             if (module == null) return new Mount(SupportKind.Fallback, fallback, 0);
-            if (TopBlockOver(module, out var kind)) return new Mount(kind, 0, module.Z);
+            if (TryDirectOverhead(module, out double directLocal, out var kind)) return new Mount(kind, directLocal, module.Z);
             if (StationFootprints.IsCeilingHung(module)) {
                 bool anyHanger = false;
                 bool roofHanger = false;
@@ -363,6 +447,13 @@ namespace Metro.View {
                 if (underside < candidate.Z + 2 - Epsilon) continue;
                 if (TrackCellAt(track, first.X, first.Y, track.Z)) AddDistinct(candidates, underside);
             }
+            for (int i = 0; i < flatRoofs.Count; i++) {
+                var entry = flatRoofs[i];
+                if (entry.Underside <= candidate.Z + 1 + Epsilon) continue;
+                if (!FlatRoofCellAt(entry.Roof, first.X, first.Y)) continue;
+                if (SolidAt(first.X, first.Y, (int)Math.Ceiling(entry.Underside) - 1)) continue;
+                AddDistinct(candidates, entry.Underside);
+            }
             if (GroundZ > candidate.Z + 1 && VirtualSolidAt(first.X, first.Y, GroundZ)) {
                 AddDistinct(candidates, GroundZ);
             }
@@ -389,7 +480,8 @@ namespace Metro.View {
         bool BackingAt(int x, int y, double z) {
             int zi = (int)Math.Round(z);
             if (Math.Abs(z - zi) <= Epsilon && (SolidAt(x, y, zi) || VirtualSolidAt(x, y, zi))) return true;
-            return TrackCeilingAt(x, y, z);
+            if (TrackCeilingAt(x, y, z)) return true;
+            return !SolidAt(x, y, (int)Math.Ceiling(z) - 1) && FlatRoofCeilingAt(x, y, z);
         }
 
         SupportKind ClassifyBacking(int x, int y, double z) {
@@ -398,7 +490,8 @@ namespace Metro.View {
                 if (SolidAt(x, y, zi)) return SupportKind.CeilingSolid;
                 if (VirtualSolidAt(x, y, zi)) return SupportKind.CeilingGround;
             }
-            return SupportKind.CeilingTrackDeck;
+            if (TrackCeilingAt(x, y, z)) return SupportKind.CeilingTrackDeck;
+            return SupportKind.CeilingRoof;
         }
 
         static (int X, int Y)[] BaseCells(ModuleFacts module) {

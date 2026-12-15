@@ -4,6 +4,8 @@ import { msg } from './i18n.ts'
 import { rotateLocal, trackCells } from './track.ts'
 import { CANOPY_ROOF_DROP, TRUSS_ROOF_BASE, TRUSS_ROOF_EAVE, trussRoofRidge } from './structures.ts'
 import { signBoardsOf, signBoardsPanel } from './sign.ts'
+import { lightOffset } from './lights.ts'
+import { VENT_WIDTH } from './vents.ts'
 import type { Cell, Module } from './types.ts'
 
 export type HangerModule = Extract<Module, { type: 'hanger' }>
@@ -59,7 +61,9 @@ export function hangerRoofZ(cells: readonly Cell[], modules: readonly Module[], 
     const [, localY] = rotateLocal(-(roof.rot ?? 0), x - roof.x, y - roof.y)
     const ridge = trussRoofRidge(roof.d)
     const height = ridge - (ridge - TRUSS_ROOF_EAVE) * Math.abs(localY - (roof.d - 1) / 2) / (roof.d / 2)
-    const z = !roof.cfg.variant ? roof.z + 1 + TRUSS_ROOF_BASE : roof.z + 1 + height - (roof.cfg.variant === 'canopy' ? CANOPY_ROOF_DROP : 0)
+    const z = !roof.cfg.variant
+      ? (roof.cfg.plateSnap === 'lower' ? roof.z : roof.cfg.plateSnap === 'upper' ? roof.z + 0.75 : roof.z + 1 + TRUSS_ROOF_BASE)
+      : roof.z + 1 + height - (roof.cfg.variant === 'canopy' ? CANOPY_ROOF_DROP : 0)
     if (z >= barTop && (backing === undefined || z < backing)) backing = z
   }
   return backing
@@ -74,15 +78,34 @@ export function hangerRoofMissing(cells: readonly Cell[], modules: readonly Modu
 /** Hanging rods must land on the bar centreline, rather than beside the beam. */
 export function hangerSupports(hanger: Module, item: Module): boolean {
   if (hanger.type !== 'hanger' || hanger.z !== item.z) return false
-  if (item.type !== 'tv' && item.type !== 'clock' && item.type !== 'cctv' && !(item.type === 'sign' && signMountSpec(item.cfg.mount).hung)) return false
+  const isCeilingMonitor = item.type === 'monitor' && item.cfg.mount !== 'wall'
+  const isHungSign = item.type === 'sign' && signMountSpec(item.cfg.mount).hung
+  if (item.type !== 'tv' && item.type !== 'clock' && item.type !== 'cctv' && !isHungSign
+    && item.type !== 'light' && item.type !== 'vent' && !isCeilingMonitor) return false
   if (!hangerCells(hanger).some(([x, y]) => x === item.x && y === item.y)) return false
-  // The analogue clock's centre rod stays on the bar in every rotation.
+  // Rotation-symmetric pieces (analogue clock, circular light, square vent) fit in every rotation.
   const centredClock = item.type === 'clock' && item.cfg?.variant !== 'digital' && item.cfg?.variant !== 'countdown'
-  if (!centredClock && ((item.rot ?? 0) - (hanger.rot ?? 0)) % 2 !== 0) return false
+  const circularLight = item.type === 'light' && item.cfg.variant !== 'rectangular'
+  const rotationFree = centredClock || circularLight || item.type === 'vent'
+  if (!rotationFree && ((item.rot ?? 0) - (hanger.rot ?? 0)) % 2 !== 0) return false
   const [along] = rotateLocal(-(hanger.rot ?? 0), item.x - hanger.x, item.y - hanger.y)
   if (item.type === 'cctv' && item.cfg.variant === 'post') return false
-  const rodHalf = item.type === 'sign' ? Math.max(0.22, signBoardsPanel(signBoardsOf(item.cfg)).w / 2 - 0.35) + 0.08 : item.type === 'tv' ? 0.5 : item.type === 'cctv' ? 0.18 : centredClock ? 0.075 : DIGITAL_CLOCK_ROD_OFFSET + DIGITAL_CLOCK_MOUNT_WIDTH / 2
-  return along + 0.5 - rodHalf >= 0 && along + 0.5 + rodHalf <= hanger.w
+  let alongOff = 0
+  if (item.type === 'light' && item.cfg.variant === 'rectangular') {
+    const offset = lightOffset(item)
+    const [dx, dy] = rotateLocal(-(hanger.rot ?? 0), offset.x, offset.y)
+    if (Math.abs(dy) > 0.1 + 1e-9) return false
+    alongOff = dx
+  }
+  const rodHalf = isHungSign ? Math.max(0.22, signBoardsPanel(signBoardsOf(item.cfg)).w / 2 - 0.35) + 0.08
+    : item.type === 'tv' ? 0.5
+    : item.type === 'cctv' ? 0.18
+    : centredClock ? 0.075
+    : item.type === 'light' ? (circularLight ? 0.25 : 0.4)
+    : item.type === 'vent' ? VENT_WIDTH / 2
+    : isCeilingMonitor ? 0.36
+    : DIGITAL_CLOCK_ROD_OFFSET + DIGITAL_CLOCK_MOUNT_WIDTH / 2
+  return along + 0.5 + alongOff - rodHalf >= -1e-9 && along + 0.5 + alongOff + rodHalf <= hanger.w + 1e-9
 }
 
 /** Roof-mounted fittings rise with their bar; the floor post version stays put. */

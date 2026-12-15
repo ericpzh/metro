@@ -2252,7 +2252,7 @@ namespace Metro.Build {
             if (StationHangerRules.IsHanger(record.Type))
                 return !StationHangerRules.RoofMissing(index, record, draft.SourceId);
             if (StationCeilingAim.TopBlockOver(index, draft.X, draft.Y, draft.Z)) return true;
-            if (StationCeilingAim.TryTopBlockZ(index, draft.X, draft.Y, draft.Z + 2, out _)) return true;
+            if (StationCeilingAim.TryTopBlockZ(index, draft.X, draft.Y, draft.Z + 1 + 1e-6, out _)) return true;
             foreach (var module in index.Document.Modules) {
                 if (string.Equals(module.Id, draft.SourceId, StringComparison.Ordinal)) continue;
                 if (HangerSupports(module, record)) return true;
@@ -2263,10 +2263,15 @@ namespace Metro.Build {
         /// <summary>True when a piece family/variant can hang from a steel <c>hanger</c> beam (<c>placementSurface.ts</c>).</summary>
         public static bool HangerAcceptsPiece(string type, string variant, string mount) {
             if (string.Equals(type, "tv", StringComparison.Ordinal) ||
-                string.Equals(type, "clock", StringComparison.Ordinal)) return true;
+                string.Equals(type, "clock", StringComparison.Ordinal) ||
+                string.Equals(type, "light", StringComparison.Ordinal) ||
+                string.Equals(type, "vent", StringComparison.Ordinal)) return true;
             if (string.Equals(type, "cctv", StringComparison.Ordinal))
                 return !string.Equals(variant, "post", StringComparison.Ordinal);
             if (string.Equals(type, "sign", StringComparison.Ordinal))
+                return !string.Equals(mount, "wall", StringComparison.Ordinal) &&
+                    !string.Equals(mount, "bracket", StringComparison.Ordinal);
+            if (string.Equals(type, "monitor", StringComparison.Ordinal))
                 return !string.Equals(mount, "wall", StringComparison.Ordinal);
             return false;
         }
@@ -2286,17 +2291,32 @@ namespace Metro.Build {
                 }
             }
             if (!onCell) return false;
+            bool isLight = string.Equals(item.Type, "light", StringComparison.Ordinal);
+            bool isVent = string.Equals(item.Type, "vent", StringComparison.Ordinal);
+            bool isMonitor = string.Equals(item.Type, "monitor", StringComparison.Ordinal);
             bool centredClock = string.Equals(item.Type, "clock", StringComparison.Ordinal) &&
                 StationFootprints.ClockPaletteId(item.Config) == "clock";
-            if (!centredClock && ((item.Rotation - hanger.Rotation) % 2) != 0) return false;
+            bool circularLight = isLight && !string.Equals(item.Config.Text("variant"), "rectangular", StringComparison.Ordinal);
+            bool rotationFree = centredClock || circularLight || isVent;
+            if (!rotationFree && ((item.Rotation - hanger.Rotation) % 2) != 0) return false;
             StationFootprints.RotateLocal(-hanger.Rotation, item.X - hanger.X, item.Y - hanger.Y, out var along, out _);
+            double alongOff = 0.0;
+            if (isLight && !circularLight) {
+                var light = StationFootprints.LightPlan(item.Rotation, item.Config);
+                StationFootprints.RotateLocal(-hanger.Rotation, light.OffsetX, light.OffsetY, out double dx, out double dy);
+                if (Math.Abs(dy) > 0.1 + 1e-9) return false;
+                alongOff = dx;
+            }
             double rodHalf = string.Equals(item.Type, "sign", StringComparison.Ordinal)
                 ? Math.Max(0.22, StationFootprints.SignBoardWidth(item.Config) * 0.5 - 0.35) + 0.08
                 : string.Equals(item.Type, "tv", StringComparison.Ordinal) ? 0.5
                 : string.Equals(item.Type, "cctv", StringComparison.Ordinal) ? 0.18
                 : centredClock ? 0.075
+                : isLight ? (circularLight ? 0.25 : 0.4)
+                : isVent ? 0.35
+                : isMonitor ? 0.36
                 : 0.32 + 0.09 * 0.5;
-            return along + 0.5 - rodHalf >= 0.0 && along + 0.5 + rodHalf <= width;
+            return along + 0.5 + alongOff - rodHalf >= -1e-9 && along + 0.5 + alongOff + rodHalf <= width + 1e-9;
         }
 
         /// <summary>The module a piece stands on / hangs from, for the plan's support id.</summary>

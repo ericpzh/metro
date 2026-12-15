@@ -159,6 +159,12 @@ namespace Metro.Persistence {
             if (prev.HasFrom != next.HasFrom || prev.HasTo != next.HasTo) return false;
             if (prev.HasFrom && (Math.Abs(prev.From.X - next.From.X) > 1e-6 || Math.Abs(prev.From.Y - next.From.Y) > 1e-6)) return false;
             if (prev.HasTo && (Math.Abs(prev.To.X - next.To.X) > 1e-6 || Math.Abs(prev.To.Y - next.To.Y) > 1e-6)) return false;
+            int prevRemoved = prev.RemovedFixtures?.Length ?? 0;
+            int nextRemoved = next.RemovedFixtures?.Length ?? 0;
+            if (prevRemoved != nextRemoved) return false;
+            for (int i = 0; i < prevRemoved; i++) {
+                if (!string.Equals(prev.RemovedFixtures[i], next.RemovedFixtures[i], StringComparison.Ordinal)) return false;
+            }
             return true;
         }
 
@@ -1096,6 +1102,12 @@ namespace Metro.Persistence {
                     for (int i = 0; i < width; i++) {
                         StationFootprints.RotateLocal(m.Rotation, i, 0, out var dx, out var dy);
                         Touch(m.X + (int)Math.Round(dx), m.Y + (int)Math.Round(dy));
+                    }
+                } else if (string.Equals(m.Type, "roof", StringComparison.Ordinal) &&
+                    string.IsNullOrEmpty(m.Config.Text("variant"))) {
+                    var cells = StationFootprints.TrackCells(m);
+                    for (int i = 0; i < cells.Length; i++) {
+                        Touch((int)Math.Round(cells[i].X), (int)Math.Round(cells[i].Y));
                     }
                 }
             }

@@ -1331,6 +1331,29 @@ function trackCeilingAt(tracks: readonly Extract<Module, { type: 'track' }>[] | 
   return false
 }
 
+/** The underside elevation of a flat thin roof (`roof` with no truss/canopy variant). */
+export function flatRoofUnderside(m: Module): number | null {
+  if (m.type !== 'roof' || m.cfg.variant) return null
+  if (m.cfg.plateSnap === 'lower') return m.z
+  if (m.cfg.plateSnap === 'upper') return m.z + 0.75
+  return m.z + 1 + TRUSS_ROOF_BASE
+}
+
+/** True when a flat thin roof covers plan cell `(x, y)`. */
+function flatRoofCovers(roof: RoofMod, x: number, y: number): boolean {
+  const [lx, ly] = rotateLocal(-(roof.rot ?? 0), x - roof.x, y - roof.y)
+  return lx >= -1e-9 && lx < roof.w - 1e-9 && ly >= -1e-9 && ly < roof.d - 1e-9
+}
+
+/** True when any flat thin roof in `roofs` covers `(x, y)`. */
+function flatRoofCeilingAt(roofs: readonly RoofMod[] | undefined, x: number, y: number): boolean {
+  if (!roofs) return false
+  for (const m of roofs) {
+    if (flatRoofCovers(m, x, y)) return true
+  }
+  return false
+}
+
 /** Aim one cell below the nearest actual exposed underside in the face-adjacent column. With no ceiling, retain the real floor or pointer height; support validation refuses unsupported pieces. */
 export function hungCeilingAim(
   cell: readonly [number, number, number],
@@ -1348,7 +1371,7 @@ export function hungCeilingAim(
   const from = !side && place[2] < cell[2] ? cell[2] : cell[2] + 1
   const top = topBlockZ(cells, x, y, from, modules)
   if (top === null) return ceilingMountStandCell(cell, place, levelBase, cells, storeyHeight, modules)
-  return [x, y, top - 1]
+  return [x, y, Math.ceil(top) - 1]
 }
 
 /**
@@ -1378,6 +1401,12 @@ export function topBlockZ(cells: readonly Cell[], x: number, y: number, from: nu
     if (index.solid.has(surfaceKey(x, y, underside - 1))) continue
     top = underside
   }
+  for (const { roof, underside } of supports.flatRoofs) {
+    if (underside < from || (top !== null && underside >= top)) continue
+    if (!flatRoofCovers(roof, x, y)) continue
+    if (index.solid.has(surfaceKey(x, y, Math.ceil(underside) - 1))) continue
+    top = underside
+  }
   if (GROUND_Z >= from && (top === null || GROUND_Z < top) && !index.solid.has(surfaceKey(x, y, GROUND_Z - 1))) {
     const isGround = Number.isInteger(x) && Number.isInteger(y)
       ? blockIndex(cells, modules).ground(x, y, GROUND_Z)
@@ -1388,19 +1417,38 @@ export function topBlockZ(cells: readonly Cell[], x: number, y: number, from: nu
 }
 
 /**
- * True when a solid cell, virtual street, or track underside sits **directly over**
- * the piece's own cell (`m.z + 1`). Such a piece hangs directly from that plane.
+ * The underside elevation of a solid cell, virtual street, track underside, or flat
+ * thin roof sitting directly over the piece's own cell (`m.z`). Returns `null` when
+ * none covers `(m.x, m.y)` directly overhead.
  */
-export function topBlockOver(cells: readonly Cell[], m: { x: number; y: number; z: number }, modules: readonly Module[] = []): boolean {
+function directOverheadCeiling(cells: readonly Cell[], m: { x: number; y: number; z: number }, modules: readonly Module[] = []): number | null {
+  const index = ceilingCellIndex(cells)
+  const supports = ceilingModuleSupports(modules)
+  const upperRoof = m.z + 0.75
+  if (!index.solid.has(surfaceKey(m.x, m.y, m.z)) && flatRoofCeilingAt(supports.flatRoofsByUnderside.get(upperRoof), m.x, m.y)) {
+    return upperRoof
+  }
   const over = m.z + 1
-  if (ceilingCellIndex(cells).solid.has(surfaceKey(m.x, m.y, over))) return true
+  if (index.solid.has(surfaceKey(m.x, m.y, over))) return over
   if (over === GROUND_Z) {
     const isGround = Number.isInteger(m.x) && Number.isInteger(m.y)
       ? blockIndex(cells, modules).ground(m.x, m.y, over)
       : virtualSolidAt(cells, modules, m.x, m.y, over)
-    if (isGround) return true
+    if (isGround) return over
   }
-  return trackCeilingAt(ceilingModuleSupports(modules).tracksByUnderside.get(over), m.x, m.y, over)
+  if (trackCeilingAt(supports.tracksByUnderside.get(over), m.x, m.y, over)) return over
+  if (!index.solid.has(surfaceKey(m.x, m.y, m.z)) && flatRoofCeilingAt(supports.flatRoofsByUnderside.get(over), m.x, m.y)) {
+    return over
+  }
+  return null
+}
+
+/**
+ * True when a solid cell, virtual street, track underside, or flat thin roof sits
+ * **directly over** the piece's own cell (`m.z`). Such a piece hangs directly from that plane.
+ */
+export function topBlockOver(cells: readonly Cell[], m: { x: number; y: number; z: number }, modules: readonly Module[] = []): boolean {
+  return directOverheadCeiling(cells, m, modules) !== null
 }
 
 export type CeilingSupportKind = 'top-block' | 'hanger-roof' | 'hanger-post' | 'ceiling' | 'authored-anchor' | 'fallback'
@@ -1434,7 +1482,8 @@ export function resolveCeilingMount(
 ): CeilingMount {
   const defaultLocal = fallbackLocal ?? ((m as { storeyHeight?: number }).storeyHeight ?? STOREY_HEIGHT) - 1
   if (cells) {
-    if (topBlockOver(cells, m, modules)) return { ceiling: m.z + 1, local: 0, support: 'top-block' }
+    const direct = directOverheadCeiling(cells, m, modules)
+    if (direct !== null) return { ceiling: direct, local: direct - (m.z + 1), support: 'top-block' }
     if (isCeilingHung(m)) {
       if (m.type !== 'hanger') {
         const { hangers } = ceilingModuleSupports(modules)
@@ -1478,7 +1527,7 @@ export function reconcileCeilingModule(m: Module, cells: readonly Cell[], module
     return m.ceilingAnchored ? m : { ...m, ceilingAnchored: true }
   }
   if (mount.support === 'ceiling') {
-    const nextZ = mount.ceiling - 1
+    const nextZ = Math.ceil(mount.ceiling) - 1
     if (m.z === nextZ && m.ceilingAnchored) return m
     return { ...m, z: nextZ, ceilingAnchored: true }
   }
@@ -1544,13 +1593,17 @@ export function reconcileCeilingAfterEdit(
         for (const [x, y] of tunnelCells(m)) columns.add(`${x},${y}`)
       } else if (m.type === 'hanger') {
         for (const [x, y] of hangerCells(m)) columns.add(`${x},${y}`)
+      } else if (m.type === 'roof' && !m.cfg.variant) {
+        for (const [x, y] of trackCells(m)) columns.add(`${x},${y}`)
       }
     }
+    const isSupport = (m: Module): boolean =>
+      m.type === 'track' || m.type === 'hanger' || (m.type === 'roof' && !m.cfg.variant)
     const prevById = new Map<string, Module>()
-    for (const m of prevModules) if (m.type === 'track' || m.type === 'hanger') prevById.set(m.id, m)
+    for (const m of prevModules) if (isSupport(m)) prevById.set(m.id, m)
     const seen = new Set<string>()
     for (const m of nextModules) {
-      if (m.type !== 'track' && m.type !== 'hanger') continue
+      if (!isSupport(m)) continue
       seen.add(m.id)
       const old = prevById.get(m.id)
       if (!old) { addSupportColumns(m); continue }
@@ -1819,7 +1872,14 @@ export function ceilingMountMissing(cells: readonly Cell[], candidate: Module, m
 const ceilingCells = new WeakMap<readonly Cell[], { solid: Set<string>; undersides: Map<string, number[]> }>()
 type TrackMod = Extract<Module, { type: 'track' }>
 type HangerMod = Extract<Module, { type: 'hanger' }>
-const ceilingModules = new WeakMap<readonly Module[], { hangers: HangerMod[]; tracks: TrackMod[]; tracksByUnderside: Map<number, TrackMod[]> }>()
+type RoofMod = Extract<Module, { type: 'roof' }>
+const ceilingModules = new WeakMap<readonly Module[], {
+  hangers: HangerMod[]
+  tracks: TrackMod[]
+  tracksByUnderside: Map<number, TrackMod[]>
+  flatRoofs: Array<{ roof: RoofMod; underside: number }>
+  flatRoofsByUnderside: Map<number, RoofMod[]>
+}>()
 
 function ceilingModuleSupports(modules: readonly Module[]) {
   let supports = ceilingModules.get(modules)
@@ -1827,6 +1887,8 @@ function ceilingModuleSupports(modules: readonly Module[]) {
   const hangers: HangerMod[] = []
   const tracks: TrackMod[] = []
   const tracksByUnderside = new Map<number, TrackMod[]>()
+  const flatRoofs: Array<{ roof: RoofMod; underside: number }> = []
+  const flatRoofsByUnderside = new Map<number, RoofMod[]>()
   for (const m of modules) {
     if (m.type === 'hanger') hangers.push(m)
     else if (m.type === 'track') {
@@ -1835,9 +1897,15 @@ function ceilingModuleSupports(modules: readonly Module[]) {
       let list = tracksByUnderside.get(u)
       if (!list) tracksByUnderside.set(u, list = [])
       list.push(m)
+    } else if (m.type === 'roof' && !m.cfg.variant) {
+      const u = flatRoofUnderside(m)!
+      flatRoofs.push({ roof: m, underside: u })
+      let list = flatRoofsByUnderside.get(u)
+      if (!list) flatRoofsByUnderside.set(u, list = [])
+      list.push(m)
     }
   }
-  supports = { hangers, tracks, tracksByUnderside }
+  supports = { hangers, tracks, tracksByUnderside, flatRoofs, flatRoofsByUnderside }
   ceilingModules.set(modules, supports)
   return supports
 }
@@ -1880,13 +1948,20 @@ export function ceilingMountHeight(cells: readonly Cell[], candidate: Module, mo
     if (!trackUndersideCovers(m, firstX, firstY)) continue
     candidates.add(underside)
   }
+  for (const { roof, underside } of supports.flatRoofs) {
+    if (underside <= candidate.z + 1) continue
+    if (!flatRoofCovers(roof, firstX, firstY)) continue
+    if (index.solid.has(surfaceKey(firstX, firstY, Math.ceil(underside) - 1))) continue
+    candidates.add(underside)
+  }
   // The real street underside is valid at any room height unless excavated.
   if (GROUND_Z > candidate.z + 1 && ground(firstX, firstY, GROUND_Z)) candidates.add(GROUND_Z)
   const ceilingZ = [...candidates].sort((a, b) => a - b).find((z) =>
     footprint.every(([x, y]) =>
       index.solid.has(surfaceKey(x, y, z)) ||
       ground(x, y, z) ||
-      trackCeilingAt(supports.tracksByUnderside.get(z), x, y, z),
+      trackCeilingAt(supports.tracksByUnderside.get(z), x, y, z) ||
+      (!index.solid.has(surfaceKey(x, y, Math.ceil(z) - 1)) && flatRoofCeilingAt(supports.flatRoofsByUnderside.get(z), x, y)),
     ),
   )
   return ceilingZ === undefined ? null : ceilingZ - candidate.z - 1

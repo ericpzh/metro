@@ -54,7 +54,8 @@ namespace Metro.Build {
             // Only a slab's own underside aimed at is the ceiling itself; every other hit looks
             // above the block the pointer is on.
             int from = !side && hit.PlaceZ < hit.Z ? hit.Z : hit.Z + 1;
-            if (index != null && TryTopBlockZ(index, x, y, from, out var top)) return new StationPoint(x, y, top - 1);
+            if (index != null && TryTopBlockZ(index, x, y, from, out double top))
+                return new StationPoint(x, y, Math.Ceiling(top) - 1);
             return stand;
         }
 
@@ -70,6 +71,12 @@ namespace Metro.Build {
                 case "cctv-dome":
                 case "sign":
                 case "sign-ceiling":
+                case "light":
+                case "light-circular":
+                case "light-rectangular":
+                case "vent":
+                case "monitor":
+                case "monitor-ceiling":
                     return true;
                 default:
                     return false;
@@ -101,19 +108,80 @@ namespace Metro.Build {
             return StationRailRules.Covers(track, x, y, track.Z);
         }
 
-        /// <summary>Port of <c>sim/placement.ts:topBlockOver</c>.</summary>
-        public static bool TopBlockOver(StationIndex index, int x, int y, int z) {
+        /// <summary>Port of <c>sim/placement.ts:flatRoofUnderside</c>: underside elevation of a flat thin roof.</summary>
+        public static bool TryFlatRoofUnderside(StationModuleRecord roof, out double underside) {
+            underside = 0;
+            if (roof == null || !string.Equals(roof.Type, "roof", StringComparison.Ordinal)) return false;
+            if (!string.IsNullOrEmpty(roof.Config.Text("variant"))) return false;
+            string snap = roof.Config.Text("plateSnap");
+            if (string.Equals(snap, "lower", StringComparison.Ordinal)) {
+                underside = roof.Z;
+                return true;
+            }
+            if (string.Equals(snap, "upper", StringComparison.Ordinal)) {
+                underside = roof.Z + 0.75;
+                return true;
+            }
+            underside = roof.Z + 1 + StationRoofRules.Base;
+            return true;
+        }
+
+        /// <summary>True when a flat thin roof covers plan cell <c>(x, y)</c>.</summary>
+        public static bool FlatRoofCovers(StationModuleRecord roof, int x, int y) {
+            if (roof == null) return false;
+            StationFootprints.RotateLocal(-roof.Rotation, x - roof.X, y - roof.Y, out double i, out double j);
+            int width = Math.Max(1, roof.Width);
+            int depth = Math.Max(1, roof.Depth);
+            return i >= -1e-9 && i < width - 1e-9 && j >= -1e-9 && j < depth - 1e-9;
+        }
+
+        static bool HasFlatRoofUndersideAt(StationIndex index, int x, int y, double targetUnderside) {
+            var roofs = index.ModulesOfType("roof");
+            for (int i = 0; i < roofs.Count; i++) {
+                var roof = roofs[i];
+                if (!TryFlatRoofUnderside(roof, out double underside)) continue;
+                if (Math.Abs(underside - targetUnderside) > 1e-9) continue;
+                if (FlatRoofCovers(roof, x, y)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Port of <c>sim/placement.ts:directOverheadCeiling</c>: the underside elevation of a
+        /// solid cell, virtual street, track underside, or flat thin roof directly over <c>(x, y, z)</c>.
+        /// </summary>
+        public static bool TryDirectOverheadCeiling(StationIndex index, int x, int y, int z, out double ceiling) {
+            ceiling = 0;
             if (index == null) return false;
+            bool cellSolid = index.GetCell(x, y, z)?.IsSolid == true;
+            if (!cellSolid && HasFlatRoofUndersideAt(index, x, y, z + 0.75)) {
+                ceiling = z + 0.75;
+                return true;
+            }
             int over = z + 1;
-            if (StationFootprints.IsSolidAt(index, x, y, over)) return true;
+            if (StationFootprints.IsSolidAt(index, x, y, over)) {
+                ceiling = over;
+                return true;
+            }
             var tracks = index.ModulesOfType("track");
             for (int i = 0; i < tracks.Count; i++) {
                 var track = tracks[i];
                 if (track == null || track.Z - 1 != over) continue;
-                if (TrackUndersideCovers(track, x, y)) return true;
+                if (TrackUndersideCovers(track, x, y)) {
+                    ceiling = over;
+                    return true;
+                }
+            }
+            if (!cellSolid && HasFlatRoofUndersideAt(index, x, y, over)) {
+                ceiling = over;
+                return true;
             }
             return false;
         }
+
+        /// <summary>Port of <c>sim/placement.ts:topBlockOver</c>.</summary>
+        public static bool TopBlockOver(StationIndex index, int x, int y, int z) =>
+            TryDirectOverheadCeiling(index, x, y, z, out _);
 
         public enum CeilingMountKind {
             TopBlock = 0,
@@ -134,9 +202,9 @@ namespace Metro.Build {
             double fallbackCeiling, out CeilingMountKind kind) {
             if (module == null) { kind = CeilingMountKind.Fallback; return fallbackCeiling; }
             if (index != null) {
-                if (TopBlockOver(index, module.X, module.Y, module.Z)) {
+                if (TryDirectOverheadCeiling(index, module.X, module.Y, module.Z, out double direct)) {
                     kind = CeilingMountKind.TopBlock;
-                    return module.Z + 1;
+                    return direct;
                 }
                 bool isHanger = string.Equals(module.Type, "hanger", StringComparison.Ordinal);
                 bool anyHanger = false;
@@ -162,7 +230,7 @@ namespace Metro.Build {
                     return module.Z + 1;
                 }
                 if (StationFootprints.IsCeilingHung(module) &&
-                    TryTopBlockZ(index, module.X, module.Y, module.Z + 2, out int above)) {
+                    TryTopBlockZ(index, module.X, module.Y, module.Z + 1 + 1e-6, out double above)) {
                     kind = CeilingMountKind.Ceiling;
                     return above;
                 }
@@ -196,7 +264,7 @@ namespace Metro.Build {
                     nextCeilingAnchored = true;
                     break;
                 case CeilingMountKind.Ceiling:
-                    nextZ = (int)Math.Round(ceiling) - 1;
+                    nextZ = (int)Math.Ceiling(ceiling) - 1;
                     nextCeilingAnchored = true;
                     break;
                 case CeilingMountKind.HangerRoof:
@@ -220,16 +288,15 @@ namespace Metro.Build {
         }
 
         /// <summary>
-        /// `topBlockZ`: the lowest solid course at or above <paramref name="from"/> whose own cell
-        /// below is open air — the first **underside** overhead. A wall's stacked courses are
-        /// skipped, and a non-tunnel track's deck (one course below its anchor) counts as one.
+        /// `topBlockZ`: the lowest solid course, track underside, or flat thin roof underside at or
+        /// above <paramref name="from"/> whose own cell below is open air — the first **underside** overhead.
         /// </summary>
-        public static bool TryTopBlockZ(StationIndex index, int x, int y, int from, out int top) {
-            top = int.MaxValue;
+        public static bool TryTopBlockZ(StationIndex index, int x, int y, double from, out double top) {
+            top = double.PositiveInfinity;
             bool found = false;
             var bounds = index.Bounds;
             if (!bounds.IsEmpty && x >= bounds.MinX && x <= bounds.MaxX && y >= bounds.MinY && y <= bounds.MaxY) {
-                int minZ = Math.Max(from, bounds.MinZ);
+                int minZ = Math.Max((int)Math.Ceiling(from), bounds.MinZ);
                 for (int z = minZ; z <= bounds.MaxZ; z++) {
                     var cell = index.GetCell(x, y, z);
                     if (cell == null || !cell.IsSolid) continue;
@@ -245,15 +312,27 @@ namespace Metro.Build {
                 var module = tracks[i];
                 if (module == null) continue;
                 int underside = module.Z - 1;
-                if (underside < from || (found && underside >= top)) continue;
+                if (underside < from - 1e-9 || (found && underside >= top)) continue;
                 if (!TrackUndersideCovers(module, x, y)) continue;
                 var below = index.GetCell(x, y, underside - 1);
                 if (below != null && below.IsSolid) continue;
                 top = underside;
                 found = true;
             }
+            var roofs = index.ModulesOfType("roof");
+            for (int i = 0; i < roofs.Count; i++) {
+                var roof = roofs[i];
+                if (!TryFlatRoofUnderside(roof, out double underside)) continue;
+                if (underside < from - 1e-9 || (found && underside >= top)) continue;
+                if (!FlatRoofCovers(roof, x, y)) continue;
+                int belowZ = (int)Math.Ceiling(underside) - 1;
+                var below = index.GetCell(x, y, belowZ);
+                if (below != null && below.IsSolid) continue;
+                top = underside;
+                found = true;
+            }
             int ground = (int)Math.Round(StationFootprints.GroundZ);
-            if (from <= ground && (!found || top > ground) && !StationFootprints.IsGroundHole(index, x, y)) {
+            if (from <= ground + 1e-9 && (!found || top > ground) && !StationFootprints.IsGroundHole(index, x, y)) {
                 var belowGround = index.GetCell(x, y, ground - 1);
                 if (belowGround == null || !belowGround.IsSolid) {
                     top = ground;
@@ -261,6 +340,16 @@ namespace Metro.Build {
                 }
             }
             return found;
+        }
+
+        /// <summary>Integer-ceiling overload of <see cref="TryTopBlockZ(StationIndex,int,int,double,out double)"/>.</summary>
+        public static bool TryTopBlockZ(StationIndex index, int x, int y, int from, out int top) {
+            if (TryTopBlockZ(index, x, y, (double)from, out double raw)) {
+                top = (int)Math.Ceiling(raw);
+                return true;
+            }
+            top = int.MaxValue;
+            return false;
         }
     }
 }

@@ -679,5 +679,140 @@ namespace Metro.Tests {
             Assert.AreEqual(6d, stayedLegacyMount.Underside, 1e-9);
             Assert.AreEqual(0d, stayedLegacyMount.Local, 1e-9);
         }
+
+        [Test]
+        public void CeilingPropsStickToThinRoofsAcrossLowerUpperAndDefaultPlateSnaps() {
+            JObject Roof(string id, int x, int y, int z, string plateSnap = null) {
+                var cfg = new JObject();
+                if (!string.IsNullOrEmpty(plateSnap)) cfg["plateSnap"] = plateSnap;
+                return new JObject {
+                    ["id"] = id, ["type"] = "roof", ["x"] = x, ["y"] = y, ["z"] = z,
+                    ["w"] = 2, ["d"] = 2, ["rot"] = 0, ["cfg"] = cfg,
+                };
+            }
+
+            var read = StationDocumentReader.Read(Save(new JArray {
+                Roof("roof-lower", 2, 2, 5, "lower"),
+                Roof("roof-upper", 4, 2, 5, "upper"),
+                Roof("roof-default", 6, 2, 0),
+                Module("light-lower", "light", 2, 2, 4, cfg: new JObject { ["variant"] = "circular" }),
+                Module("light-upper", "light", 4, 2, 5, cfg: new JObject { ["variant"] = "circular" }),
+                Module("light-default", "light", 6, 2, 5, cfg: new JObject { ["variant"] = "circular" }),
+                Module("light-floor-unanchored", "light", 4, 3, 0, cfg: new JObject { ["variant"] = "circular" }),
+            }, new JArray {
+                Cell(2, 2, 0), Cell(4, 2, 0), Cell(4, 3, 0), Cell(6, 2, 0),
+            }).ToString(Newtonsoft.Json.Formatting.None), new StationSource("thin roof ceiling mounts", ""));
+            var index = read.Index;
+            var mounts = StationCeilingMounts.ForIndex(index);
+
+            // 1. Aiming at the floor below each thin roof snaps to the cell directly below the underside.
+            StationPlacementHit FloorHit(int x, int y, int z) =>
+                new StationPlacementHit(x, y, z, x, y, z + 1, true, new StationPoint(x + 0.5, y + 0.5, z + 1), z + 1);
+
+            var aimLower = StationCeilingAim.Aim(index, new StationPlacementRequest { Hit = FloorHit(2, 2, 0) }, "light");
+            Assert.AreEqual(4, aimLower.Z, "lower thin roof at z=5 aims to z=4");
+
+            var aimUpper = StationCeilingAim.Aim(index, new StationPlacementRequest { Hit = FloorHit(4, 2, 0) }, "light");
+            Assert.AreEqual(5, aimUpper.Z, "upper thin roof at z=5 (underside 5.75) aims to z=5");
+
+            var aimDefault = StationCeilingAim.Aim(index, new StationPlacementRequest { Hit = FloorHit(6, 2, 0) }, "light");
+            Assert.AreEqual(5, aimDefault.Z, "default thin roof at z=0 (underside 6) aims to z=5");
+
+            // 2. Direct overhead support, mount resolution, and clearance boxes match all three thin roofs.
+            Assert.IsTrue(StationCeilingAim.TopBlockOver(index, 2, 2, 4));
+            Assert.IsTrue(StationCeilingAim.TopBlockOver(index, 4, 2, 5));
+            Assert.IsTrue(StationCeilingAim.TopBlockOver(index, 6, 2, 5));
+
+            var mLower = mounts.Resolve(Facts(read.Document, "light-lower"), 4);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.OverheadRoof, mLower.Support);
+            Assert.AreEqual(5d, mLower.Underside, 1e-9);
+            Assert.AreEqual(0d, mLower.Local, 1e-9);
+
+            var mUpper = mounts.Resolve(Facts(read.Document, "light-upper"), 4);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.OverheadRoof, mUpper.Support);
+            Assert.AreEqual(5.75d, mUpper.Underside, 1e-9);
+            Assert.AreEqual(-0.25d, mUpper.Local, 1e-9);
+
+            var mDefault = mounts.Resolve(Facts(read.Document, "light-default"), 4);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.OverheadRoof, mDefault.Support);
+            Assert.AreEqual(6d, mDefault.Underside, 1e-9);
+            Assert.AreEqual(0d, mDefault.Local, 1e-9);
+
+            // Clearance box of the upper-snapped light touches [5.75, 6.0] without overlapping it.
+            Assert.IsTrue(StationFootprints.TryClearance(index.GetModule("light-upper"), index, out var lightBox, out _));
+            Assert.IsTrue(StationFootprints.TryClearance(index.GetModule("roof-upper"), index, out var roofBox, out _));
+            Assert.AreEqual(5.75d, lightBox.Z1, 1e-9);
+            Assert.AreEqual(5.75d, roofBox.Z0, 1e-9);
+            Assert.IsFalse(lightBox.Overlaps(roofBox), "ceiling light must not collide with its thin roof");
+
+            // 3. Unanchored prop below an upper thin roof resolves and reconciles to z=5 / underside 5.75.
+            var mFloor = mounts.Resolve(Facts(read.Document, "light-floor-unanchored"), 4);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.CeilingRoof, mFloor.Support);
+            Assert.AreEqual(5.75d, mFloor.Underside, 1e-9);
+            Assert.IsTrue(StationCeilingAim.TryReconcile(index, index.GetModule("light-floor-unanchored"), out int recZ, out bool recAnchored));
+            Assert.AreEqual(5, recZ);
+            Assert.IsTrue(recAnchored);
+
+            // 4. Placement planning accepts a fresh light aimed at the floor below each thin roof.
+            var placePlan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                ToolType = "light",
+                Rotation = 0,
+                Hit = FloorHit(5, 2, 0),
+            });
+            Assert.IsTrue(placePlan.Ok, "light placement under upper thin roof should be valid: " + placePlan.Reason);
+            Assert.AreEqual(5, placePlan.Candidate.Z);
+            Assert.IsTrue(placePlan.Candidate.CeilingAnchored);
+        }
+
+        [Test]
+        public void AllCeilingPropFamiliesStickToRoofAndPostHangers() {
+            JObject Hanger(string id, int x, int y, int z, string mount) => new JObject {
+                ["id"] = id, ["type"] = "hanger", ["x"] = x, ["y"] = y, ["z"] = z,
+                ["w"] = 4, ["h"] = 1, ["rot"] = 0, ["cfg"] = new JObject { ["mount"] = mount },
+            };
+
+            var read = StationDocumentReader.Read(Save(new JArray {
+                Hanger("h-roof", 2, 2, 0, "roof"),
+                Hanger("h-post", 2, 5, 0, "post"),
+                Module("l-rect", "light", 3, 2, 0, cfg: new JObject { ["variant"] = "rectangular", ["position"] = 0 }),
+                Module("l-circ", "light", 4, 2, 0, cfg: new JObject { ["variant"] = "circular" }),
+                Module("v-1", "vent", 2, 2, 0, cfg: new JObject()),
+                Module("m-ceil", "monitor", 5, 2, 0, cfg: new JObject { ["mount"] = "ceiling" }),
+                Module("l-post", "light", 3, 5, 0, cfg: new JObject { ["variant"] = "rectangular", ["position"] = 0 }),
+            }, new JArray {
+                Cell(2, 2, 0), Cell(3, 2, 0), Cell(4, 2, 0), Cell(5, 2, 0), Cell(3, 5, 0),
+            }).ToString(Newtonsoft.Json.Formatting.None), new StationSource("hanger ceiling props", ""));
+            var index = read.Index;
+            var mounts = StationCeilingMounts.ForIndex(index);
+
+            foreach (var id in new[] { "l-rect", "l-circ", "v-1", "m-ceil" }) {
+                var mount = mounts.Resolve(Facts(read.Document, id), 4);
+                Assert.AreEqual(StationCeilingMounts.SupportKind.HangerRoof, mount.Support, id + " on roof hanger");
+                Assert.AreEqual(4.8d, mount.Underside, 1e-9, id + " sticks to roof hanger underside at 4.8 m");
+                Assert.AreEqual(3.8d, mount.Local, 1e-9, id);
+                double resolved = StationCeilingAim.ResolveCeilingZ(index, index.GetModule(id), 5, out var kind);
+                Assert.AreEqual(StationCeilingAim.CeilingMountKind.HangerRoof, kind, id);
+                Assert.AreEqual(4.8d, resolved, 1e-9, id);
+            }
+
+            var postMount = mounts.Resolve(Facts(read.Document, "l-post"), 4);
+            Assert.AreEqual(StationCeilingMounts.SupportKind.HangerPost, postMount.Support);
+            Assert.AreEqual(3.8d, postMount.Underside, 1e-9);
+
+            // Placement planning accepts light, vent, and ceiling monitor aimed at the floor under the hanger.
+            var hit = new StationPlacementHit(3, 2, 0, 3, 2, 1, true, new StationPoint(3.5, 2.5, 1), 1);
+            foreach (var tool in new[] { "light-rectangular", "light-circular", "vent", "monitor-ceiling" }) {
+                var aim = StationCeilingAim.Aim(index, new StationPlacementRequest { Hit = hit }, tool);
+                Assert.AreEqual(0, aim.Z, tool + " aims at hanger base z=0");
+                var plan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                    ToolType = tool,
+                    Rotation = 0,
+                    Hit = new StationPlacementHit(2, 5, 0, 2, 5, 1, true, new StationPoint(2.5, 5.5, 1), 1),
+                });
+                Assert.IsTrue(plan.Ok, tool + " should be valid on post hanger: " + plan.Reason);
+                Assert.AreEqual(0, plan.Candidate.Z, tool);
+                Assert.IsFalse(plan.Candidate.CeilingAnchored, tool);
+            }
+        }
     }
 }

@@ -101,8 +101,11 @@ namespace Metro.Build {
                 double ridge = StationRoofRules.Ridge;
                 double height = ridge - (ridge - StationRoofRules.Eave) * Math.Abs(localY - (depth - 1) / 2.0) / (depth / 2.0);
                 string variant = roof.Config.Text("variant");
+                string snap = roof.Config.Text("plateSnap");
                 double z = string.IsNullOrEmpty(variant)
-                    ? roof.Z + 1 + StationRoofRules.Base
+                    ? (string.Equals(snap, "lower", StringComparison.Ordinal) ? roof.Z
+                        : string.Equals(snap, "upper", StringComparison.Ordinal) ? roof.Z + 0.75
+                        : roof.Z + 1 + StationRoofRules.Base)
                     : roof.Z + 1 + height - (string.Equals(variant, "canopy", StringComparison.Ordinal) ? StationRoofRules.Drop : 0);
                 if (z >= barTop && (!found || z < backing)) {
                     backing = z;

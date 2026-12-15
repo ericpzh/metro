@@ -331,7 +331,7 @@ function equipmentRetainedIds(before: StationData, after: StationData): Set<stri
     // centre, so adding/lifting a curtain rebuilds the furniture leaning on it.
     if (isEdgeDecor(mod) && changes.some(c => c.type === 'glass' && edgeDecorCurtainShare(c, mod))) continue
     if (changes.some(h => h.type === 'hanger' && hangerSupports(h, mod))) continue
-    if (isCeilingHung(mod) && openingChanged && changes.some(m=>isOpening(m)&&nearby(mod,m)) && !equal(ceilingModelInputs(before, mod), ceilingModelInputs(after, mod))) continue
+    if (isCeilingHung(mod) && (openingChanged || types.has('roof')) && changes.some(m=>(isOpening(m) || m.type === 'roof')&&nearby(mod,m)) && !equal(ceilingModelInputs(before, mod), ceilingModelInputs(after, mod))) continue
     if (STANDALONE.has(mod.type)) { retained.add(mod.id); continue }
     if (mod.type === 'tactile' && changes.some(m => m.type === 'tactile' && adjacent(m, mod))) continue
     if ((mod.type === 'fence' || mod.type === 'gate') && changes.some(m => (m.type === 'fence' || m.type === 'gate') && adjacent(m, mod))) continue
@@ -583,14 +583,16 @@ export function moduleEditDelta(
         if (changes.some(h => h.type === 'hanger' && hangerSupports(h, mod))) markRebuild(mod)
       }
     }
-    if (openingChanged) {
+    if (openingChanged || types.has('roof')) {
       for (const mod of nonSurface) {
         if (changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue
-        if (isCeilingHung(mod) && changes.some(m => isOpening(m) && nearby(mod, m)) &&
+        if (isCeilingHung(mod) && changes.some(m => (isOpening(m) || m.type === 'roof') && nearby(mod, m)) &&
           !equal(ceilingModelInputs(before, mod), ceilingModelInputs(after, mod))) {
           markRebuild(mod)
         }
       }
+    }
+    if (openingChanged) {
       for (const t of ['stair', 'escalator', 'walkway', 'lift'] as const) {
         for (const mod of byType.get(t) ?? []) {
           if (changedIds.has(mod.id) || rebuildIds.has(mod.id)) continue

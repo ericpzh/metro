@@ -211,8 +211,11 @@ namespace Metro.App.Views {
             const double canopyDrop = 5d;         // CANOPY_ROOF_DROP
             double height = ridge - (ridge - eave) * Math.Abs(localY - (depth - 1d) * 0.5d) / (depth * 0.5d);
             string variant = roof.Config.Text("variant");
+            string snap = roof.Config.Text("plateSnap");
             z = variant.Length == 0
-                ? roof.Z + 1d + baseHeight
+                ? (string.Equals(snap, "lower", StringComparison.Ordinal) ? roof.Z
+                    : string.Equals(snap, "upper", StringComparison.Ordinal) ? roof.Z + 0.75d
+                    : roof.Z + 1d + baseHeight)
                 : roof.Z + 1d + height - (string.Equals(variant, "canopy", StringComparison.Ordinal) ? canopyDrop : 0d);
             return true;
         }

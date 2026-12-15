@@ -122,9 +122,9 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
     case 'tactile': return new TactileModel(ctx).build(mod)
     case 'floor-mark': return new FloorMarkModel(ctx).build(mod)
     case 'vent':
-      return new VentModel(ctx).build(mod)
+      return raised(new VentModel(ctx).build(mod))
     case 'light':
-      return new LightModel(ctx).build(mod)
+      return raised(new LightModel(ctx).build(mod))
     case 'tunnel-fixture':
       return buildStandaloneTunnelFixture(mod, ctx.mats)
     case 'clock':
@@ -141,7 +141,7 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
       return new CalligraphyModel(ctx).build(mod)
     case 'linemap':
       return new LineMapModel(ctx).build(mod)
-    case 'monitor': return new MonitorModel(ctx).build(mod)
+    case 'monitor': return raised(new MonitorModel(ctx).build(mod))
     case 'traffic-light': return new TrafficLightModel(ctx).build(mod)
     case 'street-lamp': return new StreetLampModel(ctx).build(mod)
     case 'rail-signal': return new RailSignalModel(ctx).build(mod)

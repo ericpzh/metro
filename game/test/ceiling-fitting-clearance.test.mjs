@@ -2,8 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   blockReason,
+  ceilingMountMissing,
   equipmentBlockingCell,
+  flatRoofUnderside,
   hangCeilingLocal,
+  hungCeilingAim,
   moduleBlockedCells,
   moduleEnvelope,
   placementBlocked,
@@ -11,9 +14,12 @@ import {
   reconcileCeilingModules,
   resolveCeilingMount,
   topBlockOver,
+  topBlockZ,
 } from '../src/sim/placement.ts'
 import { blockIndex } from '../src/sim/blockIndex.ts'
 import { lightCeilingZ } from '../src/sim/lights.ts'
+import { hangerLiftFor, hangerSupports } from '../src/sim/hangers.ts'
+import { moduleAim } from '../src/app/tools/moduleAim.ts'
 import { removeCells, toState } from '../src/build/model.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
 import { useStore } from '../src/app/store.ts'
@@ -248,4 +254,126 @@ test('elevated roofs and wall-mounted pieces leave no phantom occupied anchor ce
   const atSign = blockReason([], modules, 2, 3, 2, level)
   assert.equal(atSign.reason, 'equipment')
   assert.deepEqual(atSign.blockers.map((b) => b.id), ['sign-wall-1'])
+})
+
+test('ceiling props stick to thin roofs across lower, upper, and default plateSnap heights', () => {
+  const floorCells = [solid(2, 2, 0), solid(4, 2, 0), solid(6, 2, 0)]
+  const lowerRoof = { id: 'roof-lower', type: 'roof', x: 2, y: 2, z: 5, rot: 0, w: 2, d: 2, cfg: { plateSnap: 'lower' } }
+  const upperRoof = { id: 'roof-upper', type: 'roof', x: 4, y: 2, z: 5, rot: 0, w: 2, d: 2, cfg: { plateSnap: 'upper' } }
+  const defaultRoof = { id: 'roof-default', type: 'roof', x: 6, y: 2, z: 0, rot: 0, w: 2, d: 2, cfg: {} }
+  const roofs = [lowerRoof, upperRoof, defaultRoof]
+
+  assert.equal(flatRoofUnderside(lowerRoof), 5)
+  assert.equal(flatRoofUnderside(upperRoof), 5.75)
+  assert.equal(flatRoofUnderside(defaultRoof), 6)
+
+  // 1. Aiming at the floor below each thin roof snaps up to the thin roof underside.
+  assert.equal(topBlockZ(floorCells, 2, 2, 1, roofs), 5)
+  assert.deepEqual(hungCeilingAim([2, 2, 0], [2, 2, 1], 0, floorCells, roofs), [2, 2, 4])
+
+  assert.equal(topBlockZ(floorCells, 4, 2, 1, roofs), 5.75)
+  assert.deepEqual(hungCeilingAim([4, 2, 0], [4, 2, 1], 0, floorCells, roofs), [4, 2, 5])
+
+  assert.equal(topBlockZ(floorCells, 6, 2, 1, roofs), 6)
+  assert.deepEqual(hungCeilingAim([6, 2, 0], [6, 2, 1], 0, floorCells, roofs), [6, 2, 5])
+
+  // Aiming directly at the underside of a plateSnap:'upper' thin roof also resolves to z = 5.
+  assert.deepEqual(hungCeilingAim([4, 2, 5], [4, 2, 4], 0, floorCells, roofs), [4, 2, 5])
+
+  // 2. Support validation, mount resolution, and collision clearance under all three thin roofs.
+  const lLower = light(2, 2, 4)
+  const lUpper = light(4, 2, 5)
+  const lDefault = light(6, 2, 5)
+  for (const [fitting, expectedCeiling, expectedLocal] of [
+    [lLower, 5, 0],
+    [lUpper, 5.75, -0.25],
+    [lDefault, 6, 0],
+  ]) {
+    assert.equal(topBlockOver(floorCells, fitting, roofs), true, fitting.id)
+    assert.equal(ceilingMountMissing(floorCells, fitting, roofs), false, fitting.id)
+    assert.equal(placementBlocked(roofs, fitting, undefined, floorCells), false, `${fitting.id} must not collide with its thin roof`)
+    const mount = resolveCeilingMount(fitting, floorCells, roofs)
+    assert.equal(mount.support, 'top-block', fitting.id)
+    assert.equal(mount.ceiling, expectedCeiling, fitting.id)
+    assert.equal(mount.local, expectedLocal, fitting.id)
+    const box = moduleEnvelope(fitting, roofs, floorCells)
+    assert.ok(box, fitting.id)
+    assert.equal(box.z1, expectedCeiling, fitting.id)
+    assert.equal(box.z0, expectedCeiling - 0.08, fitting.id)
+  }
+
+  // 3. Other ceiling-hung families (sign, tv, clock, cctv, vent, monitor) also stick to plateSnap:'upper' thin roof.
+  const otherFamilies = [
+    { id: 'vent-u', type: 'vent', x: 4, y: 2, z: 5, rot: 0, cfg: {} },
+    { id: 'sign-u', type: 'sign', x: 4, y: 2, z: 5, rot: 0, cfg: { mount: 'ceiling', front: [], back: [] } },
+    { id: 'clock-u', type: 'clock', x: 4, y: 2, z: 5, rot: 0, cfg: {} },
+    { id: 'tv-u', type: 'tv', x: 4, y: 2, z: 5, rot: 0, cfg: {} },
+    { id: 'cctv-u', type: 'cctv', x: 4, y: 2, z: 5, rot: 0, cfg: { variant: 'ptz' } },
+    { id: 'mon-u', type: 'monitor', x: 4, y: 2, z: 5, rot: 0, w: 1, cfg: { mount: 'ceiling' } },
+  ]
+  for (const mod of otherFamilies) {
+    assert.equal(ceilingMountMissing(floorCells, mod, roofs), false, mod.id)
+    assert.equal(placementBlocked(roofs, mod, undefined, floorCells), false, mod.id)
+    const mount = resolveCeilingMount(mod, floorCells, roofs)
+    assert.equal(mount.ceiling, 5.75, mod.id)
+    assert.equal(mount.local, -0.25, mod.id)
+  }
+
+  // 4. An unanchored floor-level prop reconciles up to the thin roof above it, and stays anchored if the roof is deleted.
+  const floorLight = light(4, 2, 0)
+  const reconciled = reconcileCeilingAfterEdit(floorCells, floorCells, [], [upperRoof, floorLight])
+  const anchored = reconciled.find((m) => m.id === floorLight.id)
+  assert.equal(anchored.z, 5)
+  assert.equal(anchored.ceilingAnchored, true)
+  assert.equal(resolveCeilingMount(anchored, floorCells, [upperRoof, anchored]).ceiling, 5.75)
+
+  const afterRoofDelete = reconcileCeilingAfterEdit(floorCells, floorCells, [upperRoof, anchored], [anchored])
+  const stayed = afterRoofDelete.find((m) => m.id === floorLight.id)
+  assert.equal(stayed.z, 5)
+  assert.equal(stayed.ceilingAnchored, true)
+})
+
+test('all ceiling-hung prop families (including light, vent, and ceiling monitor) stick to roof and post hangers', () => {
+  const floorCells = [solid(2, 2, 0), solid(3, 2, 0), solid(4, 2, 0), solid(5, 2, 0)]
+  const roofHanger = { id: 'h-roof', type: 'hanger', x: 2, y: 2, z: 0, rot: 0, w: 4, cfg: { mount: 'roof' } }
+  const postHanger = { id: 'h-post', type: 'hanger', x: 2, y: 5, z: 0, rot: 0, w: 4, cfg: { mount: 'post' } }
+  const station = { cells: floorCells, modules: [roofHanger, postHanger], levelBase: 0, storeyHeight: 5 }
+
+  // Aiming at the floor under the hanger keeps the hanger's base anchor for every ceiling prop palette id.
+  for (const paletteId of ['light', 'light-circular', 'light-rectangular', 'vent', 'monitor-ceiling']) {
+    assert.deepEqual(
+      moduleAim(station, paletteId, { cell: [3, 2, 0], place: [3, 2, 1], solid: true }),
+      [3, 2, 0],
+      `${paletteId} aims at hanger anchor`,
+    )
+  }
+
+  const roofProps = [
+    { id: 'l-rect', type: 'light', x: 3, y: 2, z: 0, rot: 0, cfg: { variant: 'rectangular', position: 0 } },
+    { id: 'l-circ', type: 'light', x: 4, y: 2, z: 0, rot: 1, cfg: { variant: 'circular' } },
+    { id: 'v-1', type: 'vent', x: 2, y: 2, z: 0, rot: 1, cfg: {} },
+    { id: 'm-ceil', type: 'monitor', x: 5, y: 2, z: 0, rot: 0, w: 1, cfg: { mount: 'ceiling' } },
+  ]
+  for (const prop of roofProps) {
+    assert.equal(hangerSupports(roofHanger, prop), true, `${prop.id} supported by roof hanger`)
+    assert.equal(hangerLiftFor([roofHanger], prop), 1, `${prop.id} gets 1 m roof-hanger lift`)
+    assert.equal(ceilingMountMissing(floorCells, prop, [roofHanger]), false, prop.id)
+    assert.equal(placementBlocked([roofHanger], prop, undefined, floorCells), false, prop.id)
+    const mount = resolveCeilingMount(prop, floorCells, [roofHanger])
+    assert.equal(mount.support, 'hanger-roof', prop.id)
+    assert.equal(mount.ceiling, 4.8, `${prop.id} sticks to roof hanger underside at 4.8 m`)
+  }
+
+  // Post hanger mounts at 3.8 m with zero roof lift.
+  const postLight = { id: 'l-post', type: 'light', x: 3, y: 5, z: 0, rot: 0, cfg: { variant: 'rectangular', position: 0 } }
+  assert.equal(hangerSupports(postHanger, postLight), true)
+  assert.equal(hangerLiftFor([postHanger], postLight), 0)
+  const postMount = resolveCeilingMount(postLight, floorCells, [postHanger])
+  assert.equal(postMount.support, 'hanger-post')
+  assert.equal(postMount.ceiling, 3.8)
+
+  // Rectangular light rotated across the bar or shifted off the bar centreline is refused; wall monitor is never hanger-mounted.
+  assert.equal(hangerSupports(roofHanger, { id: 'l-perp', type: 'light', x: 3, y: 2, z: 0, rot: 1, cfg: { variant: 'rectangular', position: 0 } }), false)
+  assert.equal(hangerSupports(roofHanger, { id: 'l-off', type: 'light', x: 3, y: 2, z: 0, rot: 0, cfg: { variant: 'rectangular', position: 2 } }), false)
+  assert.equal(hangerSupports(roofHanger, { id: 'm-wall', type: 'monitor', x: 3, y: 2, z: 0, rot: 0, w: 3, cfg: { mount: 'wall' } }), false)
 })
