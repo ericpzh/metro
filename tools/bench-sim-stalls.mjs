@@ -35,7 +35,7 @@ if (canvasSize && (canvasSize.length !== 2 || canvasSize.some(value => !Number.i
 const profile = process.env.BENCH_PROFILE === '1'
 const trace = process.env.BENCH_TRACE === '1'
 const ablation = process.env.BENCH_ABLATE ?? ''
-if (!['zoo','tanwei','tianhe'].includes(demo) || !['regular','explode'].includes(mode) || !['low','high'].includes(quality) ||
+if (!['zoo','tanwei','tianhe'].includes(demo) || !['regular','explode'].includes(mode) || !['low','balanced','high'].includes(quality) ||
     ![1,4,16,64].includes(speed) || !Number.isFinite(seconds) || seconds < 1 || !Number.isFinite(pixelRatio) || pixelRatio <= 0 || pixelRatio > 2) throw new Error('Invalid playback benchmark configuration')
 if (profile && trace) throw new Error('Collect CPU profiles and traces in separate runs')
 const output = resolve(process.env.BENCH_OUTPUT ?? `.preview/perf/sim-stalls/${demo}-${mode}-${quality}.json`)
@@ -44,7 +44,7 @@ const server = await serveDir(resolve(process.env.BENCH_DIST ?? 'game/dist'), 0)
 let page
 let memTimer = null
 try {
-  page = await withPage({ url: `http://127.0.0.1:${server.address().port}/`,
+  page = await withPage({ url: `http://127.0.0.1:${server.address().port}/?skipStartScreen=1`,
     profile: resolve('.preview/perf/sim-stalls', `chrome-${process.pid}`),
     debugPort: 9600 + process.pid % 200, windowSize: '1400,900', softwareGpu: false })
   await waitFor(page.evaluate, '!!window.__scene && !!window.__metro', { what: 'game shell' })
@@ -251,7 +251,7 @@ try {
           .map(root => ({ level: root.userData.levelZs[0], visible: root.visible, count: root.count })),
         passengerShadows: scene.crowd.blobs.count },
       draws: scene.renderer.info.render.calls, triangles: scene.renderer.info.render.triangles,
-      passengerMaterials: [scene.crowd.agents,scene.crowd.agentsLow].map(mesh=>({opacity:mesh.material.opacity,transparent:mesh.material.transparent,depthWrite:mesh.material.depthWrite,count:mesh.count})) };
+      passengerMaterials: [scene.crowd.agents].filter(Boolean).map(mesh=>({opacity:mesh.material.opacity,transparent:mesh.material.transparent,depthWrite:mesh.material.depthWrite,count:mesh.count})) };
   })()`)
   if (memTimer) { clearInterval(memTimer); memTimer = null }
   await pollProcessMem()

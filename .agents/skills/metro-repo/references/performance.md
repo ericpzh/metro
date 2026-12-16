@@ -78,20 +78,19 @@ Root causes fixed: (1) `StationPlacementPreview.ShowSurface` previously called `
 
 ## Unity Tianhe Park player-session benchmark (Desktop `.exe`)
 
-Unity 6000.6.8f1 Windows Standalone (`MetroStation.exe` / `StationDesigner.exe`, Mono, Direct3D12, NVIDIA GeForce RTX 4080 SUPER, Intel Core i7-14700KF, `1600×900`, Quality `PC`, `-metroSessionDemo tianhe -metroSessionWaves 4`). Fixture: shipped `tianhe` (146,937 cells, 77,417 modules). Timing boundaries: **Host Present** = native C# `StationGameHost.BrowserCommand` entry → `WaitForEndOfFrame` after URP render; **E2E Present** = WebView2 pointer release → first presented Unity frame. Raw captures live in `.preview/perf/tianhe-session/` (`baseline.json`, `phase1.json`, `phase2.json`, `phase2-v2.json`, `phase3.json`, `phase4.json`, `phase4b.json`).
+Unity 6000.6.8f1 Windows Standalone (`MetroStation.exe` / `StationDesigner.exe`, Mono, Direct3D12, NVIDIA GeForce RTX 4080 SUPER, Intel Core i7-14700KF, `1600×900`, Quality `PC`, `-metroSessionDemo tianhe -metroSessionWaves 4`). Fixture: shipped `tianhe` (146,937 cells, 77,417 modules). Timing boundaries: **Host Present** = native C# `StationGameHost.BrowserCommand` entry → `WaitForEndOfFrame` after URP render; **E2E Present** = WebView2 pointer release → first presented Unity frame. Raw captures live in `.preview/perf/tianhe-session/` (`baseline.json`, `phase1.json`, `phase3.json`, `phase4b.json`, `refresh-b08858a8.json`).
 
-| Metric | Baseline (before Plan 43) | Phase 1 (5 scen., 10-click) | Phase 3 (6 scen., 20-click, 193 m WASD pan) | **Current: Plan 43 Phase 4b (6 scen., 20-click, 200 m continuous line)** |
-|---|---:|---:|---:|---:|
-| Overall commits (misses / fallbacks) | 40 (45 / 0) | 109 (3 / 0) | 118 (6 / 0) | **135 (7 / 0)** |
-| **E2E WebView2 Present P50 / P95** | 982.8 / 2,587.9 ms | 62.2 / 225.7 ms | 28.6 / 128.7 ms | **31.0 / 117.0 ms** (`phase4`: 29.0 / 69.3 ms; **≤ 500 ms target met**) |
-| **Host Present P50 / P95** | — | 56.9 / 219.9 ms | 21.2 / 80.0 ms | **19.9 / 98.5 ms** (`phase4`: 21.6 / 52.8 ms; **≤ 200 ms target met**) |
-| **10 Hz rapid bursts committed / intended** | 17 / 130 | 119 / 130 | 252 / 300 | **271 / 320** (`tv` **8.6 ms**, `bench` **16.0 ms**, `rush-bench` **16.7 ms**, `ctrl-z` 14.0 ms P50) |
-| `live-rush-build` Host / E2E Present P50 / Max | — | — | 21.4 / 75.8 ms | **15.3 / 51.9 ms** / **21.1 / 55.8 ms** |
-| `zone-map` Host Present P50 / Max · Hover P50 / Max | — | 192–241 ms | 74.9 / 125.5 ms · 1.1 / 2.1 ms | **50.7 / 52.8 ms** · **1.0 / 2.1 ms** (Avg 89.9–100.6 FPS) |
-| `preview-pan-drag` WASD preview/drag 1% Low FPS (51–200 m travel) | — | — | 34.4–223.1 FPS on 8/9 sessions (`zone` 66.7 FPS) | **33.3–160.0 FPS** on 8/10 sessions (`zone` drag+WASD **136.2 FPS**, `gate` **50.3 FPS**; `continuous-200m-line-7m-bench` **327.0 FPS avg / 2.4 ms P50 / 4.3 ms P95 / 19.8 FPS 1% low** due to 473 ms GC spike) |
-| Managed allocations across 87 traced commits | — | — | 733.8 MB (`CommitLocalWorld` 165.0 MB) | **327.5 MB (−55.4%)** (`CommitLocalWorld` **11.1 MB**, **−93.3%**) |
-| Scenario 1% Low FPS (incl. Mono Gen2 GC stalls) | 5.6–9.0 FPS | 4.2–7.5 FPS | 1.7–15.8 FPS | **0.7–13.4 FPS** (open: Mono Boehm Gen2 ~473–608 ms pauses on 1.1 GB heap) |
-| Soak `Materials` delta (6 waves + cleanup) | +42 (5,480 → 5,522) | +53 (5,866 → 5,919) | +47 (6,396 → 6,443) | **+48** (6,384 → 6,432; Avg **124.9 FPS**, idle frame 2.35–2.62 ms, no leak/slowdown) |
+| Metric | Baseline (before Plan 43) | Plan 43 Phase 4b | **Current (`b08858a8`, `build-20261215073825262`, 6 scen., 20-click, 200 m line)** |
+|---|---:|---:|---:|
+| Overall commits (misses / fallbacks) | 40 (45 / 0) | 135 (7 / 0) | **117 (7 / 0)** |
+| **E2E WebView2 Present P50 / P95** | 982.8 / 2,587.9 ms | 31.0 / 117.0 ms | **26.4 / 103.6 ms** (**≤ 500 ms target met**) |
+| **Host Present P50 / P95** | — | 19.9 / 98.5 ms | **15.7 / 76.0 ms** (**≤ 200 ms target met**) |
+| **10 Hz rapid bursts committed / intended** | 17 / 130 | 271 / 320 | **253 / 300** (`tv` **8.1 ms**, `bench` **15.7 ms**, `rush-bench` **16.0 ms**, `ctrl-z` **5.6 ms** P50) |
+| `live-rush-build` Host / E2E Present P50 / Max | — | 15.3 / 51.9 ms · 21.1 / 55.8 ms | **15.7 / 64.6 ms** · **24.5 / 68.5 ms** |
+| `zone-map` Host Present P50 / Max · Hover P50 / Max | — | 50.7 / 52.8 ms · 1.0 / 2.1 ms | **64.5 / 76.0 ms** · **0.9 / 1.7 ms** (Avg **94.3 FPS**) |
+| `preview-pan-drag` WASD preview/drag 1% Low FPS (51–200 m travel) | — | 33.3–160.0 FPS on 8/10 sessions | **34.7–208.3 FPS** on 8/10 sessions (`block-delete` **208.3 FPS**, `block-build` **175.8 FPS**, `zone` **102.3 FPS**, `gate` **48.6 FPS**; `continuous-200m-line-7m-bench` **361.0 FPS avg / 2.1 ms P50 / 3.1 ms P95 / 19.9 FPS 1% low** due to 438.7 ms GC spike) |
+| Scenario 1% Low FPS (incl. Mono Gen2 GC stalls) | 5.6–9.0 FPS | 0.7–13.4 FPS | **1.8–14.2 FPS** (open: Mono Boehm Gen2 ~439–542 ms pauses on ~1.1 GB heap) |
+| Soak `Materials` / Total Mem delta (4 waves + cleanup) | +42 (5,480 → 5,522) | +48 (6,384 → 6,432) | **+45** (6,384 → 6,429), Total Mem **−400.3 MB** (`6,163.9 → 5,763.7 MB`, idle frame **2.24–2.40 ms**, no leak/slowdown) |
 
 Root causes fixed in Plan 43 Phases 1–4b:
 - **Phase 1**: (1) `StationPointerRouter` tracks `activePressRevision` so `stale-revision` only cancels mid-gesture `pointer.up` mutations instead of dropping fresh `pointer.down`/`pointer.move` events; (2) `game/src/unity-web/main.tsx` omits strict `expectedRevision` on `edit.undo`/`edit.redo`, stops triggering `stationBridge.resync()` on transient `pointer.*` `stale-revision` rejects, and parses incoming Unity → WebView2 JSON **once** instead of 6×; (3) `game/src/unity-web/stationBridge.ts` coalesces concurrent `resync()` calls, settles `activeQueuedLoad` on no-op `station.resync` commits (`next === before`), and cancels superseded queued `station.resync` entries on `stationEpoch` changes; (4) `StationDesktopUiPresenter` + `tools/unity-editor-ui/Program.cs` frame single-line bridge replies with raw `B<json>`, prioritize `mouse`/`key` input ahead of bridge replies, and stop calling `notifyDirty()` on non-DOM messages.
