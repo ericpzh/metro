@@ -939,6 +939,25 @@ for performance work — do not create parallel performance docs (such as
 changes a budget or procedure; measure the reported interaction and keep raw
 captures under `.preview/perf/` or `.preview/unity/`.
 
+Benchmark hygiene (learned from the Zoo Exploded Low 10 FPS false alarm):
+
+- **Rebuild before measuring**: `game/dist` goes stale against the working tree
+  (`bench:sim-stalls` does not rebuild unless run through the npm script). Run
+  `npm --prefix game run build` and record the commit plus dirty files before
+  comparing tiers; a stale bundle once showed Low at ~10 FPS (p50 ~90 ms) that
+  the current tree runs at ~47 FPS.
+- **Suspect panel-atlas re-uploads first** when frame time is flat (~90 ms),
+  resolution-independent, and the main thread is idle: a redrawn
+  `PanelAtlas` source that lacks `userData.livePanel = true` lands on a static
+  page and re-uploads the whole 2048² (16 MB) canvas every change. Live clock,
+  countdown, and TV canvases must set `livePanel`. Verify by hiding groups
+  during playback (not paused — paused renders hide the cost) and by wrapping
+  `explodedLayout.atlas.update`.
+- **Exploded view has its own atlas** (`explodedLayout.atlas`);
+  `BENCH_ABLATE=atlas` covers it as well as `modules.batches.atlas`.
+- **Interpreting GPU %**: a high `gpu` column with low CPU, few draws, and
+  unchanged FPS at half canvas size is a stall (upload/sync), not fill rate.
+
 - [references/performance.md](references/performance.md) — measurement rules & web per-model geometry inventories
 - [references/perf-web.md](references/perf-web.md) — Three.js / Web Worker performance contracts
 - [references/perf-unity.md](references/perf-unity.md) — Unity 6 URP performance contracts (Windows Desktop `.exe` & EditMode/PlayMode; Unity WebGL is deprecated from performance analysis)

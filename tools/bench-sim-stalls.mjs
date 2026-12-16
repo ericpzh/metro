@@ -105,7 +105,10 @@ try {
     const events = [], frames = [], rafFrames = [], snapshots = [], errors = [], checkpoints = [];
     const measuredScene = ${mode === 'explode' ? 'window.__explodedScene' : 'window.__scene'};
     if (${JSON.stringify(ablation)} === 'plates') measuredScene.plates.setSimClock = () => {};
-    if (${JSON.stringify(ablation)} === 'atlas') measuredScene.modules.batches.atlas.update = () => {};
+    if (${JSON.stringify(ablation)} === 'atlas') {
+      measuredScene.modules.batches.atlas.update = () => {};
+      if (measuredScene.explodedLayout?.atlas) measuredScene.explodedLayout.atlas.update = () => {};
+    }
     if (${JSON.stringify(ablation)} === 'render') measuredScene.renderer.render = () => {};
     if (${JSON.stringify(ablation)} === 'crowd') {
       measuredScene.crowd.agents.removeFromParent(); measuredScene.crowd.agentsLow.removeFromParent(); measuredScene.crowd.blobs.removeFromParent();
