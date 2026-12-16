@@ -1425,6 +1425,7 @@ namespace Metro.App {
             imeCompositionText = "";
             pendingHighSurrogate = '\0';
             ResetOverlayCursor();
+            boundHost?.GetComponent<StationViewRig>()?.CameraController?.ClearHeld();
             for (int i = 0; i < KeyBindings.Length; i++) {
                 if (keyRepeatAt[i] == 0) continue;
                 var binding = KeyBindings[i];

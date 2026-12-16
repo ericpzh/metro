@@ -136,6 +136,7 @@ export function attachKeyboardNavigation(port: CameraPort, options: KeyboardNavi
       return
     }
     if (control) return
+    if (event.repeat) return
     if (PLANAR_KEYS.includes(key)) {
       if (held.has(key)) return
       held.add(key)

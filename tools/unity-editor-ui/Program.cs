@@ -1707,8 +1707,8 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
                     break;
                 }
                 case "key": {
-                    if (Volatile.Read(ref nativeDialogActive) != 0) break;
                     string ev = root.TryGetProperty("ev", out var pev) ? pev.GetString() ?? "down" : "down";
+                    if (Volatile.Read(ref nativeDialogActive) != 0 && ev != "up") break;
                     int vk = root.TryGetProperty("vk", out var pvk) ? pvk.GetInt32() : 0;
                     string key = root.TryGetProperty("key", out var pkey) ? pkey.GetString() ?? "" : "";
                     string code = root.TryGetProperty("code", out var pcode) ? pcode.GetString() ?? "" : "";

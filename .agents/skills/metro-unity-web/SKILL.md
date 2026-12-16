@@ -180,7 +180,11 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   and `MetroEditorWebView` + `desktopFiles.ts` expose `window.__metroDesktopFiles`
   (native WinForms `OpenFileDialog`/`SaveFileDialog` on a dedicated STA thread owned by Unity's
   HWND, with `AllowSetForegroundWindow` and `modalDialog` input gating in
-  `StationDesktopUiPresenter`) because Chromium's `<input type="file">` / `<a download>` cannot
+  `StationDesktopUiPresenter`; `MetroEditorWebView` still forwards `"up"` key events while
+  `nativeDialogActive != 0`, `StationDesktopUiPresenter.ReleaseHeldInput()` calls
+  `StationViewRig.CameraController.ClearHeld()`, and `keyboardNavigation.ts` ignores
+  `event.repeat` on `PLANAR_KEYS` so `Ctrl+S` / focus-loss transitions never leave WASD pan stuck)
+  because Chromium's `<input type="file">` / `<a download>` cannot
   surface OS file pickers from the offscreen `1×1` `HWND_BOTTOM` composition host (`files.pickOpen`
   in `TopBar.tsx`; WebGL keeps the standard DOM file input and blob download).
 - **Artwork recapture:** Whenever runtime code binds or swaps textures/materials after world
