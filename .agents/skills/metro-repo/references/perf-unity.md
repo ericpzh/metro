@@ -286,20 +286,20 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
      non-active storeys (`renderQueue >= 3000`); and capped cross-storey `fullOpaqueDirty` CCTV
      captures to `MaxFullOpaqueBurstTilesPerFrame = 2` to prevent 100+ ms single-frame stalls on
      monitor frustum entry.
-  - **Measured Unity Desktop standalone camera-swing results** (`build-20261216012603350`,
-    `.preview/perf/tianhe-camera-swing/unity-exe-after-fix1-full.json`; RTX 4080
+  - **Measured Unity Desktop standalone camera-swing results** (`build-20261216020646629`,
+    `.preview/perf/tianhe-camera-swing/unity-exe-after-fix2-full.json`; RTX 4080
     SUPER, i7-14700KF, Win64 Mono D3D12, `1600×900`, `native` FSR, default `4×`
     MSAA, 12 s continuous large-camera-swing choreography per case):
-    - `paused-high-showLevels-mouse`: **178.6 FPS** (`1%` **11.0 ms** / 91.1 fps, `0.1%` **24.0 ms** / 41.7 fps, max **44.5 ms**, `jit99` **2.6 ms**, `>33/50 ms` **1/0**, `pWait` 0.4 ms)
-    - `paused-high-showLevels-bridge`: **176.0 FPS** (`1%` **8.9 ms** / 112.3 fps, `0.1%` **11.6 ms** / 86.6 fps, max **12.2 ms**, `jit99` **2.1 ms**, `>33/50 ms` **0/0**, `pWait` 0.4 ms)
-    - `live1x-high-showLevels-mouse` (`2,420 pax`): **83.9 FPS** (`1%` **21.3 ms** / 46.9 fps, `0.1%` **25.9 ms** / 38.7 fps, max **29.9 ms**, `jit99` **6.6 ms**, `>33/50 ms` **0/0**, `pWait` 4.6 ms)
-    - `live1x-high-showLevels-bridge` (`2,675 pax`): **76.6 FPS** (`1%` **22.1 ms** / 45.3 fps, `0.1%` **25.6 ms** / 39.0 fps, max **25.6 ms**, `jit99` **6.1 ms**, `>33/50 ms` **0/0**, `pWait` 5.1 ms)
-    - `live1x-high-selectPan-mouse` (`2,862 pax`): **73.9 FPS** (`1%` **22.2 ms** / 45.0 fps, `0.1%` **26.7 ms** / 37.4 fps, max **26.7 ms**, `jit99` **6.6 ms**, `>33/50 ms` **0/0**, `pWait` 5.5 ms)
-    - `live1x-high-hideUi-mouse` (`3,050 pax`): **59.1 FPS** (`1%` **33.3 ms** / 30.0 fps, `0.1%` **43.8 ms** / 22.9 fps, max **43.8 ms**, `jit99` **12.5 ms**, `>33/50 ms` **2/0**, `pWait` 5.5 ms)
-    - `live1x-high-hideUi-bridge` (`3,020 pax`): **59.3 FPS** (`1%` **29.3 ms** / 34.1 fps, `0.1%` **31.3 ms** / 32.0 fps, max **31.3 ms**, `jit99` **9.9 ms**, `>33/50 ms` **0/0**, `pWait` 5.3 ms)
-    - `live1x-low-showLevels-mouse` (`2,987 pax`): **86.4 FPS** (`1%` **20.0 ms** / 50.1 fps, `0.1%` **21.0 ms** / 47.6 fps, max **21.2 ms**, `jit99` **5.3 ms**, `>33/50 ms` **0/0**, `pWait` 4.6 ms, `dc=231` vs `757` High)
-    - `live16x-high-showLevels-mouse` (`2,952 pax`): **58.7 FPS** (`1%` **34.0 ms** / 29.4 fps, `0.1%` **39.7 ms** / 25.2 fps, max **39.7 ms**, `jit99` **12.0 ms**, `>33/50 ms` **2/0**, `pWait` 7.4 ms)
-    - `live16x-high-showLevels-bridge` (`4,001 pax`): **47.3 FPS** (`1%` **44.6 ms** / 22.4 fps, `0.1%` **47.8 ms** / 20.9 fps, max **47.8 ms**, `jit99` **18.3 ms**, `>33/50 ms` **21/0**, `pWait` 9.7 ms)
+    - `paused-high-showLevels-mouse`: **141.5 FPS** (`1%` **14.5 ms** / 68.9 fps, `0.1%` **27.1 ms** / 36.9 fps, max **37.1 ms**, `jit99` **5.9 ms**, `>33/50 ms` **1/0**, `pWait` 2.0 ms)
+    - `paused-high-showLevels-bridge`: **131.3 FPS** (`1%` **13.9 ms** / 71.8 fps, `0.1%` **17.0 ms** / 58.7 fps, max **19.7 ms**, `jit99` **6.6 ms**, `>33/50 ms` **0/0**, `pWait` 2.2 ms)
+    - `live1x-high-showLevels-mouse` (`2,420 pax`): **61.2 FPS** (`1%` **38.9 ms** / 25.7 fps, `0.1%` **43.2 ms** / 23.1 fps, max **43.2 ms**, `jit99` **24.1 ms**, `>33/50 ms` **90/0**, `pWait` 7.7 ms)
+    - `live1x-high-showLevels-bridge` (`2,675 pax`): **63.4 FPS** (`1%` **35.2 ms** / 28.4 fps, `0.1%` **36.4 ms** / 27.5 fps, max **36.4 ms**, `jit99` **22.2 ms**, `>33/50 ms` **27/0**, `pWait` 7.3 ms)
+    - `live1x-high-selectPan-mouse` (`2,862 pax`): **62.4 FPS** (`1%` **33.4 ms** / 30.0 fps, `0.1%` **34.7 ms** / 28.8 fps, max **34.7 ms**, `jit99` **19.5 ms**, `>33/50 ms` **5/0**, `pWait` 7.2 ms)
+    - `live1x-high-hideUi-mouse` (`3,048 pax`): **53.6 FPS** (`1%` **39.1 ms** / 25.6 fps, `0.1%` **45.6 ms** / 21.9 fps, max **45.6 ms**, `jit99` **18.4 ms**, `>33/50 ms` **23/0**, `pWait` 6.9 ms)
+    - `live1x-high-hideUi-bridge` (`3,015 pax`): **51.3 FPS** (`1%` **38.1 ms** / 26.2 fps, `0.1%` **40.1 ms** / 24.9 fps, max **40.1 ms**, `jit99` **18.6 ms**, `>33/50 ms` **20/0**, `pWait` 7.2 ms)
+    - `live1x-low-showLevels-mouse` (`2,984 pax`): **79.6 FPS** (`1%` **24.8 ms** / 40.4 fps, `0.1%` **28.3 ms** / 35.4 fps, max **28.3 ms**, `jit99` **9.7 ms**, `>33/50 ms` **0/0**, `pWait` 5.1 ms, `dc=231` vs `757` High)
+    - `live16x-high-showLevels-mouse` (`2,948 pax`): **49.8 FPS** (`1%` **44.4 ms** / 22.5 fps, `0.1%` **46.3 ms** / 21.6 fps, max **46.3 ms**, `jit99` **20.6 ms**, `>33/50 ms` **70/0**, `pWait` 9.6 ms)
+    - `live16x-high-showLevels-bridge` (`4,001 pax`): **42.3 FPS** (`1%` **50.7 ms** / 19.7 fps, `0.1%` **55.3 ms** / 18.1 fps, max **55.3 ms**, `jit99` **19.3 ms**, `>33/50 ms` **75/3**, `pWait` 11.7 ms)
 - **Measured Unity Desktop standalone playback results** (all 3 stations refreshed on
   `b08858a8`, `build-20261215073825262`, default `4×` MSAA;
   [perf-benchmark-matrix.md](perf-benchmark-matrix.md); RTX 4080 SUPER,

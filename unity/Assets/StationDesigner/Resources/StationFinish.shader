@@ -92,12 +92,6 @@ Shader "Metro/Station Finish"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "StationFinishRelief.hlsl"
-            #include "StationFixtureReflection.hlsl"
-            #include "StationGlassReflection.hlsl"
-            #include "StationTrainBeamLight.hlsl"
-            #include "StationSurfaceLight.hlsl"
-            #include "StationOutdoorLightField.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -117,6 +111,12 @@ Shader "Metro/Station Finish"
             CBUFFER_END
             #define STATION_SECTION_CLIP_IN_CBUFFER
             #include "StationSectionClip.hlsl"
+            #include "StationFinishRelief.hlsl"
+            #include "StationFixtureReflection.hlsl"
+            #include "StationGlassReflection.hlsl"
+            #include "StationTrainBeamLight.hlsl"
+            #include "StationSurfaceLight.hlsl"
+            #include "StationOutdoorLightField.hlsl"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
