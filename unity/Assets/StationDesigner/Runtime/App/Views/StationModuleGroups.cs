@@ -1355,6 +1355,12 @@ namespace Metro.App.Views {
 
                 var mat = renderer.sharedMaterial;
                 if (mat == null) continue;
+                // 3D grass blades (`StationGrass.shader`) are opaque-only ground detail; skip them
+                // on ghosted/clear non-active storeys (the underlying lawn slab already draws ghosted).
+                if (batch.SkipOnLowDetail && mat.renderQueue >= 3000) {
+                    LastFrustumCulledBatches++;
+                    continue;
+                }
                 if (!ReferenceEquals(mat, batch.LastCheckedMaterial)) {
                     if (!mat.enableInstancing) mat.enableInstancing = true;
                     batch.LastCheckedMaterial = mat;

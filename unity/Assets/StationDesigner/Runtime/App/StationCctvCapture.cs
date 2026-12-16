@@ -26,6 +26,7 @@ namespace Metro.App {
         const float MaxViewDistance = 42f;
         const int StrobeFrameInterval = 14;
         const int MaxBurstTilesPerFrame = 12;
+        const int MaxFullOpaqueBurstTilesPerFrame = 2;
         const float WallFovDeg = 58f;
         const float CeilingFovDeg = 52f;
         const float CctvNear = 0.22f;
@@ -125,7 +126,7 @@ namespace Metro.App {
 
             if (fullOpaqueDirty.Count > 0) {
                 using (CaptureMarker.Auto()) {
-                    CaptureBatch(context, source, vis, fullOpaqueDirty, Math.Min(fullOpaqueDirty.Count, MaxBurstTilesPerFrame), forceFullOpaque: true, levelBase);
+                    CaptureBatch(context, source, vis, fullOpaqueDirty, Math.Min(fullOpaqueDirty.Count, MaxFullOpaqueBurstTilesPerFrame), forceFullOpaque: true, levelBase);
                 }
                 return;
             }

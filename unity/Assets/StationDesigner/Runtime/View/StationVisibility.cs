@@ -1114,18 +1114,29 @@ namespace Metro.View {
                 }
                 if (hasFlag == 2) {
                     SectionShaderActive = true;
-                    bool planeDirty = appliedSectionPlaneValid[index] == 0 ||
-                        appliedSectionPlaneClip[index] != palette.SectionClipping ||
-                        (palette.SectionClipping && appliedSectionPlaneVec[index] != palette.SectionPlane);
-                    if (planeDirty) {
-                        sectionBlock ??= new MaterialPropertyBlock();
-                        renderer.GetPropertyBlock(sectionBlock);
-                        sectionBlock.SetVector("_SectionPlane", palette.SectionPlane);
-                        sectionBlock.SetFloat("_SectionClip", palette.SectionClipping ? 1f : 0f);
-                        renderer.SetPropertyBlock(sectionBlock);
+                    bool clipNow = palette.SectionClipping;
+                    if (!clipNow) {
+                        if (appliedSectionPlaneValid[index] != 0 && appliedSectionPlaneClip[index]) {
+                            // Clear the main section PropertyBlock so URP SRP Batcher and
+                            // StationInstancedSurfaceDrawer cross-chunk coalescing resume when cutaway ends.
+                            renderer.SetPropertyBlock(null);
+                        }
                         appliedSectionPlaneValid[index] = 1;
-                        appliedSectionPlaneClip[index] = palette.SectionClipping;
-                        appliedSectionPlaneVec[index] = palette.SectionPlane;
+                        appliedSectionPlaneClip[index] = false;
+                    } else {
+                        bool planeDirty = appliedSectionPlaneValid[index] == 0 ||
+                            !appliedSectionPlaneClip[index] ||
+                            appliedSectionPlaneVec[index] != palette.SectionPlane;
+                        if (planeDirty) {
+                            sectionBlock ??= new MaterialPropertyBlock();
+                            renderer.GetPropertyBlock(sectionBlock);
+                            sectionBlock.SetVector("_SectionPlane", palette.SectionPlane);
+                            sectionBlock.SetFloat("_SectionClip", 1f);
+                            renderer.SetPropertyBlock(sectionBlock);
+                            appliedSectionPlaneValid[index] = 1;
+                            appliedSectionPlaneClip[index] = true;
+                            appliedSectionPlaneVec[index] = palette.SectionPlane;
+                        }
                     }
                 }
             }

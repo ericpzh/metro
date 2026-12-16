@@ -1456,4 +1456,46 @@ public class StationVisibilityTests {
             UnityEngine.Object.DestroyImmediate(hostGo);
         }
     }
+
+    [Test]
+    public void SectionPropertyBlockIsOmittedWhenCutawayOffAndClearedWhenCutawayEnds() {
+        var shader = Resources.Load<Shader>("StationFinish") ?? Shader.Find("Metro/Station Finish");
+        Assert.IsNotNull(shader, "StationFinish shader must resolve");
+        var mat = new Material(shader);
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        try {
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = mat;
+            go.transform.position = StationCameraSpace.ToWorld(new Vector3(0, -10, 0));
+
+            var registry = new StationVisibilityRegistry();
+            registry.Register(go.transform, StationPartRole.Prop, new[] { 0 });
+            registry.State.ActiveLevel = 0;
+            registry.SectionClipping = false;
+            registry.Apply();
+
+            Assert.IsFalse(renderer.HasPropertyBlock(),
+                "When cutaway is off, StationVisibility must not stamp a MaterialPropertyBlock (preserves SRP Batcher and instanced cross-chunk coalescing)");
+
+            registry.Section = new StationSectionPlane { Anchor = new Vector3(0, 0, -8), Azimuth = 0, Offset = 0 };
+            registry.SectionClipping = true;
+            registry.State.Cutaway = true;
+            registry.Apply();
+
+            Assert.IsTrue(renderer.HasPropertyBlock(), "Cutaway on must write the section PropertyBlock");
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            Assert.AreEqual(1f, block.GetFloat("_SectionClip"), 1e-4f);
+
+            registry.SectionClipping = false;
+            registry.State.Cutaway = false;
+            registry.Apply();
+
+            Assert.IsFalse(renderer.HasPropertyBlock(),
+                "Turning cutaway off must clear the main section PropertyBlock so coalescing and SRP Batcher resume");
+        } finally {
+            UnityEngine.Object.DestroyImmediate(go);
+            UnityEngine.Object.DestroyImmediate(mat);
+        }
+    }
 }

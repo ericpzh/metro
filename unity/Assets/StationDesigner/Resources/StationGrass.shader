@@ -38,7 +38,10 @@ Shader "Metro/Station Grass"
             float _WindSpeed;
             float _WindFreq;
             half _PatchStrength;
+            float4 _SectionPlane;
+            float _SectionClip;
         CBUFFER_END
+        #define STATION_SECTION_CLIP_IN_CBUFFER
 
         // Global per-camera fade driven by `StationInstancedSurfaceDrawer`:
         // x = fadeStart (m), y = fadeEnd (m), z = isOrtho (0 or 1), w = orthoEffectiveDist (m).

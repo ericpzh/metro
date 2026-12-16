@@ -516,7 +516,19 @@ and per-model triangle counts, see
   and `_ENVIRONMENTREFLECTIONS_OFF`) so straddling glTF/instanced props (`psd-end`
   covers, lights, CCTV, equipment) clip per-pixel, and
   `StationInstancedSurfaceDrawer.SubmitNow` culls cut-away instances on any
-  remaining non-section shaders.
+  remaining non-section shaders. When cutaway is off (`!SectionClipping`),
+  `StationVisibilityTarget.ApplyMaterial` must not stamp a `_SectionClip = 0`
+  `MaterialPropertyBlock` (and clears it via `renderer.SetPropertyBlock(null)`
+  when cutaway turns off) so `StationInstancedSurfaceDrawer` cross-chunk
+  coalescing and URP's SRP Batcher stay active across static chunks, models, and
+  skinned passengers (`StationVisibilityTests.SectionPropertyBlockIsOmittedWhenCutawayOffAndClearedWhenCutawayEnds`);
+  `StationFinish.shader` and `StationGrass.shader` declare `_SectionPlane` /
+  `_SectionClip` inside `CBUFFER_START(UnityPerMaterial)` (via
+  `STATION_SECTION_CLIP_IN_CBUFFER` in `StationSectionClip.hlsl`),
+  `StationInstancedSurfaceDrawer.SubmitNow` skips opaque-only 3D grass blades
+  (`batch.SkipOnLowDetail`) on ghosted/clear non-active storeys
+  (`renderQueue >= 3000`), and `StationCctvCapture` caps cross-storey
+  `fullOpaqueDirty` bursts to `MaxFullOpaqueBurstTilesPerFrame = 2`.
 
 ### Station finish projection and relief
 
