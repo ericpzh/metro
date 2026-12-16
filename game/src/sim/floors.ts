@@ -128,6 +128,51 @@ export function normalizeFloors(
   })
 }
 
+const FLOOR_LUT_SPAN = FLOOR_MAX_Z - FLOOR_MIN_Z + 1
+
+interface FloorLut {
+  readonly index: Int16Array
+  readonly band: Int16Array
+  readonly hasGround: boolean
+  readonly groundBand: number
+}
+
+const floorLutCache = new WeakMap<readonly FloorDef[], FloorLut | null>()
+
+function getFloorLut(floors: readonly FloorDef[]): FloorLut | null {
+  let cached = floorLutCache.get(floors)
+  if (cached !== undefined) return cached
+  const n = floors.length
+  if (n === 0) { floorLutCache.set(floors, null); return null }
+  for (let i = 0; i < n; i++) {
+    const z = floors[i].z
+    if (!Number.isInteger(z) || z < FLOOR_MIN_Z || z > FLOOR_MAX_Z || (i > 0 && z < floors[i - 1].z)) {
+      floorLutCache.set(floors, null)
+      return null
+    }
+  }
+  const index = new Int16Array(FLOOR_LUT_SPAN)
+  const band = new Int16Array(FLOOR_LUT_SPAN)
+  let cur = 0
+  let hasGround = false
+  let groundBand = 0
+  let foundGroundBand = false
+  for (let i = 0; i < n; i++) {
+    const fz = floors[i].z
+    if (fz === 0) hasGround = true
+    if (!foundGroundBand && fz >= 0) { groundBand = fz; foundGroundBand = true }
+  }
+  for (let z = FLOOR_MIN_Z; z <= FLOOR_MAX_Z; z++) {
+    while (cur + 1 < n && z >= floors[cur + 1].z) cur++
+    const slot = z - FLOOR_MIN_Z
+    index[slot] = cur
+    band[slot] = floors[cur].z
+  }
+  cached = { index, band, hasGround, groundBand }
+  floorLutCache.set(floors, cached)
+  return cached
+}
+
 /** True when the floor ladder explicitly defines a floor at the 0 m ground datum. */
 export function hasGroundFloor(
   floors?: readonly FloorDef[],
@@ -135,6 +180,8 @@ export function hasGroundFloor(
   step = STOREY_HEIGHT,
 ): boolean {
   if (floors && floors.length > 0) {
+    const lut = getFloorLut(floors)
+    if (lut) return lut.hasGround
     for (let i = 0; i < floors.length; i++) {
       if (floors[i].z === 0) return true
     }
@@ -161,6 +208,8 @@ export function groundDisplayBand(
   step = STOREY_HEIGHT,
 ): number {
   if (floors && floors.length > 0) {
+    const lut = getFloorLut(floors)
+    if (lut) return lut.groundBand
     for (let i = 0; i < floors.length; i++) {
       if (floors[i].z >= 0) return floors[i].z
     }
@@ -171,6 +220,13 @@ export function groundDisplayBand(
 
 /** Index of the floor band owning `z` inside an ascending `floors` list. */
 export function floorBandIndex(z: number, floors: readonly FloorDef[]): number {
+  const lut = getFloorLut(floors)
+  if (lut) {
+    const iz = Math.floor(z)
+    if (iz >= FLOOR_MIN_Z && iz <= FLOOR_MAX_Z) return lut.index[iz - FLOOR_MIN_Z]
+    if (iz < FLOOR_MIN_Z) return 0
+    if (iz > FLOOR_MAX_Z) return floors.length - 1
+  }
   for (let i = floors.length - 1; i >= 0; i--) {
     if (z >= floors[i].z) return i
   }
@@ -189,6 +245,13 @@ export function floorBand(
   step = STOREY_HEIGHT,
 ): number {
   if (floors && floors.length > 0) {
+    const lut = getFloorLut(floors)
+    if (lut) {
+      const iz = Math.floor(z)
+      if (iz >= FLOOR_MIN_Z && iz <= FLOOR_MAX_Z) return lut.band[iz - FLOOR_MIN_Z]
+      if (iz < FLOOR_MIN_Z) return floors[0].z
+      if (iz > FLOOR_MAX_Z) return floors[floors.length - 1].z
+    }
     for (let i = floors.length - 1; i >= 0; i--) {
       if (z >= floors[i].z) return floors[i].z
     }

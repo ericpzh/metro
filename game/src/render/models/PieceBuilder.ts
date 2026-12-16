@@ -783,6 +783,8 @@ export function createModelMaterials(): ModelMaterials {
   )
   const rampReflection = rampReflectionTexture()
   const retailAtlasMap = canvasTexture(...retailAtlasSize, drawRetailAtlas)
+  const clockDisplayMap = canvasTexture(384, 152, () => {})
+  clockDisplayMap.userData.livePanel = true
   const materials: ModelMaterials = {
     ...createBenchFinishes(),
     outdoorSurface: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }),
@@ -794,7 +796,7 @@ export function createModelMaterials(): ModelMaterials {
     darkSteel: new THREE.MeshStandardMaterial({ color: C.darkSteel, roughness: 0.55, metalness: 0.4 }),
     streetLampPole: new THREE.MeshStandardMaterial({ color: C.streetLampPole, roughness: 0.46, metalness: 0 }),
     streetLampHousing: new THREE.MeshStandardMaterial({ color: C.streetLampHousing, roughness: 0.40, metalness: 0 }),
-    clockDisplay: new THREE.MeshBasicMaterial({ map: canvasTexture(384, 152, () => {}), toneMapped: false }),
+    clockDisplay: new THREE.MeshBasicMaterial({ map: clockDisplayMap, toneMapped: false }),
     black: new THREE.MeshStandardMaterial({ color: C.black, roughness: 0.6, metalness: 0.2 }),
     rubber: new THREE.MeshStandardMaterial({ color: C.rubber, roughness: 0.8, metalness: 0.05 }),
     gateRed: new THREE.MeshStandardMaterial({ color: C.gateRed, roughness: 0.35, metalness: 0.1, transparent: true, opacity: 0.82, side: THREE.DoubleSide }),

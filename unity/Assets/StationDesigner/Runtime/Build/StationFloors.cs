@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Metro.Build {
@@ -128,8 +129,61 @@ namespace Metro.Build {
             return f.ToString(CultureInfo.InvariantCulture) + "F";
         }
 
+        const int LutSpan = MaxZ - MinZ + 1;
+
+        sealed class FloorLut {
+            public readonly short[] Index;
+            public readonly short[] Band;
+            public readonly bool HasGround;
+            public readonly int GroundBand;
+            public readonly bool Valid;
+
+            public FloorLut(short[] index, short[] band, bool hasGround, int groundBand, bool valid) {
+                Index = index;
+                Band = band;
+                HasGround = hasGround;
+                GroundBand = groundBand;
+                Valid = valid;
+            }
+        }
+
+        static readonly FloorLut InvalidLut = new FloorLut(null, null, false, 0, false);
+        static readonly ConditionalWeakTable<IReadOnlyList<StationFloorDef>, FloorLut> LutCache =
+            new ConditionalWeakTable<IReadOnlyList<StationFloorDef>, FloorLut>();
+
+        static FloorLut GetLut(IReadOnlyList<StationFloorDef> floors) {
+            if (floors == null || floors.Count == 0) return InvalidLut;
+            return LutCache.GetValue(floors, BuildLut);
+        }
+
+        static FloorLut BuildLut(IReadOnlyList<StationFloorDef> floors) {
+            int n = floors.Count;
+            if (n == 0) return InvalidLut;
+            bool hasGround = false;
+            int groundBand = 0;
+            bool foundGroundBand = false;
+            for (int i = 0; i < n; i++) {
+                int z = floors[i].Z;
+                if (z < MinZ || z > MaxZ || (i > 0 && z < floors[i - 1].Z)) return InvalidLut;
+                if (z == 0) hasGround = true;
+                if (!foundGroundBand && z >= 0) { groundBand = z; foundGroundBand = true; }
+            }
+            var index = new short[LutSpan];
+            var band = new short[LutSpan];
+            int cur = 0;
+            for (int z = MinZ; z <= MaxZ; z++) {
+                while (cur + 1 < n && z >= floors[cur + 1].Z) cur++;
+                int slot = z - MinZ;
+                index[slot] = (short)cur;
+                band[slot] = (short)floors[cur].Z;
+            }
+            return new FloorLut(index, band, hasGround, groundBand, true);
+        }
+
         public static bool HasGroundFloor(IReadOnlyList<StationFloorDef> floors, int levelBase = 0, int step = DefaultStep) {
             if (floors != null && floors.Count > 0) {
+                var lut = GetLut(floors);
+                if (lut.Valid) return lut.HasGround;
                 for (int i = 0; i < floors.Count; i++) {
                     if (floors[i].Z == 0) return true;
                 }
@@ -145,6 +199,8 @@ namespace Metro.Build {
         /// </summary>
         public static int GroundDisplayBand(IReadOnlyList<StationFloorDef> floors, int levelBase = 0, int step = DefaultStep) {
             if (floors != null && floors.Count > 0) {
+                var lut = GetLut(floors);
+                if (lut.Valid) return lut.GroundBand;
                 for (int i = 0; i < floors.Count; i++) {
                     if (floors[i].Z >= 0) return floors[i].Z;
                 }
@@ -154,6 +210,13 @@ namespace Metro.Build {
         }
 
         public static int BandIndex(double z, IReadOnlyList<StationFloorDef> floors) {
+            var lut = GetLut(floors);
+            if (lut.Valid && !double.IsNaN(z)) {
+                int iz = (int)Math.Floor(z);
+                if (iz >= MinZ && iz <= MaxZ) return lut.Index[iz - MinZ];
+                if (iz < MinZ) return 0;
+                return floors.Count - 1;
+            }
             for (int i = floors.Count - 1; i >= 0; i--) {
                 if (z >= floors[i].Z) return i;
             }
@@ -162,6 +225,13 @@ namespace Metro.Build {
 
         public static int Band(double z, IReadOnlyList<StationFloorDef> floors, int levelBase = 0, int step = DefaultStep) {
             if (floors != null && floors.Count > 0) {
+                var lut = GetLut(floors);
+                if (lut.Valid && !double.IsNaN(z)) {
+                    int iz = (int)Math.Floor(z);
+                    if (iz >= MinZ && iz <= MaxZ) return lut.Band[iz - MinZ];
+                    if (iz < MinZ) return floors[0].Z;
+                    return floors[floors.Count - 1].Z;
+                }
                 for (int i = floors.Count - 1; i >= 0; i--) {
                     if (z >= floors[i].Z) return floors[i].Z;
                 }

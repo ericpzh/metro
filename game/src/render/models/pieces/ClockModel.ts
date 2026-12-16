@@ -521,6 +521,7 @@ export class ClockModel extends PieceBuilder {
     const mats = this.ctx.mats
     if (mod.cfg?.variant === 'countdown') {
       const map = canvasTexture(384, 152, () => {})
+      map.userData.livePanel = true
       const display = new THREE.MeshBasicMaterial({ map, toneMapped: false })
       this.ctx.owned?.push(display)
       const clock = buildDigitalClock(mats, ceiling, display)

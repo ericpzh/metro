@@ -895,6 +895,7 @@ export class SceneRenderer {
       return
     }
     if (this.ctx.cutaway || this.ctx.hideUI || this.chunks.levelGroups.size === 0) return
+    if (this.ctx.graphicsQuality === 'high' && isDenseStation(this.ctx.stationData?.modules.length ?? 0)) return
     // Populate the renderer's buffer/program caches too. A tiny offscreen target
     // uploads the exact visible batches without presenting temporary storeys.
     const target = new THREE.WebGLRenderTarget(1, 1)

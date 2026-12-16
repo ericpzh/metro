@@ -284,19 +284,26 @@ export class EquipmentBatches {
       if (coverage.onlySources) this.sourceOnlyRoots.add(root)
     }
     if (generation !== undefined && revision !== undefined) {
+      const limit = this.viewCacheLimit()
       this.views.delete(revision)
       this.views.set(revision, { entries: this.entries, sources: this.sources, buckets: this.sourceBuckets, roots: this.sourceRoots })
-      if (this.views.size > EQUIPMENT_VIEW_CACHE_SIZE) this.views.delete(this.views.keys().next().value!)
+      while (this.views.size > limit) this.views.delete(this.views.keys().next().value!)
     }
     this.releaseUnusedEntries()
+  }
+
+  /** Dense High stations keep only one active storey view resident to avoid multi-GB GC stalls. */
+  private viewCacheLimit(rootCount = this.lastSync.roots): number {
+    return this.graphicsQuality === 'high' && isDenseStation(rootCount) ? 1 : EQUIPMENT_VIEW_CACHE_SIZE
   }
 
   private releaseUnusedEntries(): void {
     const retained = new Set(this.entries.values())
     for (const view of this.views.values()) for (const entry of view.entries.values()) retained.add(entry)
+    const immediate = this.viewCacheLimit() <= 1
     for (const entry of this.owned) if (!retained.has(entry)) {
       this.owned.delete(entry)
-      if (typeof requestIdleCallback === 'function') this.retired.add(entry)
+      if (!immediate && typeof requestIdleCallback === 'function') this.retired.add(entry)
       else this.drop(entry)
     }
     this.scheduleRetirement()
@@ -370,9 +377,10 @@ export class EquipmentBatches {
         }
       })
       if (sourceView !== undefined) {
+        const limit = this.viewCacheLimit()
         const retained = views ?? new Map<string, RootSources>()
         retained.set(key, record)
-        if (retained.size > EQUIPMENT_VIEW_CACHE_SIZE) retained.delete(retained.keys().next().value!)
+        while (retained.size > limit) retained.delete(retained.keys().next().value!)
         this.rootSources.set(root, retained)
       }
     }
@@ -671,9 +679,10 @@ export class EquipmentBatches {
     for (const entry of retiredEntries) this.retireEntry(entry)
 
     if (generation !== undefined && revision !== undefined) {
+      const limit = this.viewCacheLimit(modules.children.length)
       this.views.delete(revision)
       this.views.set(revision, { entries: this.entries, sources: this.sources, buckets: this.sourceBuckets, roots: this.sourceRoots })
-      if (this.views.size > EQUIPMENT_VIEW_CACHE_SIZE) this.views.delete(this.views.keys().next().value!)
+      while (this.views.size > limit) this.views.delete(this.views.keys().next().value!)
     }
     this.atlas.update()
   }

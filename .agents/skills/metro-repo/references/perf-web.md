@@ -69,21 +69,28 @@ inventories, and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   with synchronized clipping planes in `SectionSystem.applyClip`; sorted
   transparent buckets in `EquipmentBatches` may canonicalize normal-blended
   transparent materials because `sortedBatch`/`sortedEquipmentGeometry` sort per
-  surface), bounded view caching (`EQUIPMENT_VIEW_CACHE_SIZE`), cached
+  surface), bounded view caching (`EQUIPMENT_VIEW_CACHE_SIZE = 4`, capped to `1`
+  resident view with immediate eviction disposal on dense `high` stations
+  `>= DENSE_STATION_MODULES` while skipping redundant Q/E neighbour prewarm in
+  `SceneRenderer.prepareBuildViews`), cached
   static-transparent draw sorting (`cacheBatchOrder`), and deterministic
   `lastSync` work counters pinned by `batching-lifecycle.test.mjs`. Unchanged
   buckets retain GPU allocations; shrinking below the merge threshold restores
   surviving sources to layer 0.
-- **Panel atlas & budgeted TV repaints** (`game/src/render/panelAtlas.ts`,
-  `PlateSystem.ts`, `ModuleSystem.ts`): Releasing a deleted panel returns its
-  rect to the page free list without invalidating surviving roots' UVs (only
-  dormant storey views drop). `PlateSystem` caches TV coordinates and
-  per-service status keys and drains coalesced dirty TVs at 1 panel/frame
-  prioritizing visible modules via `ModuleSystem.moduleRootsById` O(1) live
-  ancestor visibility checks (zero root array scans as station size grows). Live
-  atlas panels compare dirty pixel bounds, upload at most one changed live panel
-  per frame, retain CPU pages for context restoration, and request frames until
-  pending uploads drain.
+- **Panel atlas & budgeted live repaints** (`game/src/render/panelAtlas.ts`,
+  `PlateSystem.ts`, `ModuleSystem.ts`, `PieceBuilder.ts`, `ClockModel.ts`):
+  Releasing a deleted panel returns its rect to the page free list without
+  invalidating surviving roots' UVs (only dormant storey views drop).
+  `PlateSystem` caches TV coordinates and per-service status keys and drains
+  coalesced dirty TVs at 1 panel/frame prioritizing visible modules via
+  `ModuleSystem.moduleRootsById` O(1) live ancestor visibility checks (zero root
+  array scans as station size grows). All ticking `CanvasTexture`s (TVs,
+  `mats.clockDisplay`, and countdown clocks) MUST set `userData.livePanel = true`
+  so `PanelAtlas` routes them onto `DataTexture` live pages (uploading only dirty
+  sub-rects via `copyTextureToTexture` at ≤ 1 panel/frame) rather than
+  re-uploading full 16 MB `2048×2048` static `CanvasTexture` pages every frame.
+  Live atlas pages retain CPU backing for context restoration and request frames
+  until pending uploads drain.
 - **Outdoor paving instances** (`game/src/render/surfaceBatches.ts`): `lawn` and
   `sidewalk` tiles draw directly from the document via `StaticInstances` in
   `64 m` buckets (`SURFACE_BUCKET_SIZE = 64`) per finish and storey, resolving
@@ -235,14 +242,20 @@ measured after deferred opening staging completes
 | **Exploded Low** | **13.2** / **13.2** (1.39) | **10.0** / **7.5** | **98.7** / **117.2** / **131.3** / **134.0** | **1,727** (3.37M) | **21.1** / **26.9** | 1,719 MiB / **3.65** / **7.06** / **10.12** GiB | 485 / **0** (7 cMiss) / 1.7 / 43.3 ms |
 | **Exploded High** | **31.4** / **31.4** (1.45) | **11.8** / **9.4** | **96.7** / **100.3** / **106.3** / **106.3** | **2,170** (32.64M) | **26.0** / **49.3** | 1,892 MiB / **5.08** / **9.89** / **13.79** GiB | 484 / **0** (17 cMiss) / 10.5 / 39.0 ms |
 
-> [!WARNING]
-> Compared to `b8f775b1`, independent 3-tier LOD residency cut Tianhe Regular Low
-> memory sharply (`Peak JS` `4.59 → 2.36 GiB`, `Peak WS` `7.70 → 5.50 GiB`,
-> `equipmentReadyMs` `25.5 → 17.1 s`, and `1×` steady `57.7 FPS` / `4.92 GiB` WS),
-> and resolved the `~16 s` `CctvMonitorSystem` edit stall. However, 16× WebGL
-> steady frame time regressed to `~91–111 ms` (`~9–11 FPS`, `gpu=88–98%` in the
-> benchmark matrix) across Zoo, Tanwei, and Tianhe Regular Low following the
-> `4ae82217` night-lighting shader / 16-plane indoor field changes.
+> [!NOTE]
+> **Post-`018daec0` Web perf fixes verified (live clock atlas + dense-High single-view residency + O(1) floor LUT):**
+> The `018daec0` 16× WebGL FPS collapse (`~7–11 FPS`, `gpu=88–98%`) was caused by
+> digital/countdown clock `CanvasTexture`s missing `userData.livePanel = true`
+> (`PieceBuilder.ts`, `ClockModel.ts`), which packed ticking clocks onto static
+> `2048×2048` `CanvasTexture` atlas pages and re-uploaded 16 MB pages every frame.
+> Marking them `livePanel = true` plus capping dense `high` `EquipmentBatches` to
+> `1` resident view (`equipmentBatches.ts`, `SceneRenderer.ts`) and adding an O(1)
+> `floors.ts` / `StationFloors.cs` LUT recovered:
+> - `zoo / explode / low` (`bench-sim-stalls`): `10.0 → 46.8 FPS` (`p50 91.3 → 18.0 ms`, `92 → 3` frames >100 ms); matrix `10.33 → 45.24 FPS` (`gpu 94.7% → 36.9%`).
+> - `tianhe / regular / low` (matrix): `7.23 → 15.78 FPS` (`1% low 3.35 → 7.96`, worst `535 → 177 ms`, `gpu 97.5% → 44.7%`).
+> - `tianhe / regular / high` (matrix): `5.80 → 12.78 FPS`, JS Heap `6,305 → 4,541 MB` (−1.76 GB), OS WS `8,961 → 6,227 MB` (−2.73 GB).
+> - `tianhe / tour / high` (matrix, 7 storey switches): `5.03 → 37.37 FPS` (`1% low 0.12 → 1.24`, `p99 4,163 → 88.6 ms`, worst `12,597 → 2,649 ms`, JS Heap `7,786 → 4,890 MB`, OS WS `10,949 → 7,855 MB`).
+> - **Dense-High single-view A/B (with live clock fix active in both):** without single-view residency (`views = 4`), `tianhe / tour / high` collapsed to `1.41 FPS` (worst `23.7 s`, `7,832 MB` JS Heap), `tianhe / regular / high` was `6.61 FPS` (`6,249 MB` JS / `8,989 MB` WS), and a 10× Q/E + `hideUI` switch probe timed out (`>120 s`); with `views = 1`, the probe completed in `55 s` (`≤ 4,885 MB` JS Heap).
 
 ### Smaller-station matched guards (`018daec0`, 20 s at 16×, steady = `10–20 s`)
 
