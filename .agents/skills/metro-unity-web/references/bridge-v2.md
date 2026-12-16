@@ -234,7 +234,9 @@ producing one stylesheet shared by the player and benchmark route.
   `unity/tests/unsaved-close.test.mjs`). `StopWorker` sends `{"kind":"quit"}` and waits up to
   `1000 ms` before `Kill()` so Chromium flushes `localStorage`. Standalone Windows builds
   atomically autosave to `Application.persistentDataPath/autosave.metro.json` every 15 s
-  (when revision advances) and on destroy/quit, skipping benchmark runs and restoring the
+  (when revision advances) and on destroy/quit — clearing any cached startup
+  `autosaveReadTask` so returning to the start screen peeks and restores the newly written
+  autosave instead of a stale pre-read — skipping benchmark runs and restoring the
   pre-benchmark station (preserving unsaved status) + `station.resync` when returning from
   benchmark mode. On startup,
   standalone autosave restore is deferred past WebView2 launch:

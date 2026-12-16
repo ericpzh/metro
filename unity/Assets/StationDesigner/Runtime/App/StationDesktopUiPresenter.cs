@@ -1181,6 +1181,7 @@ namespace Metro.App {
                 try { File.Delete(tmp); } catch { }
                 lastAutosavedRevision = rev;
                 lastAutosavedLevel = level;
+                autosaveReadTask = null;
             } catch (Exception ex) {
                 UnityEngine.Debug.LogWarning("[ReactUI] Could not write standalone autosave: " + ex.Message);
             }
