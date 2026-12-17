@@ -289,13 +289,15 @@ namespace Metro.View {
         public StationCellKey Anchor;
         /// <summary>Whether <see cref="Anchor"/> is meaningful (always true for a built group).</summary>
         public bool HasAnchor;
+        /// <summary>Optional multi-storey visibility span (e.g. a split-ground z=0 wall top cap shared by B1 and 1F).</summary>
+        public int[] LevelBands;
 
         internal int RetainedVertexCount;
         internal int RetainedTriangleCount;
 
         public int VertexCount => Positions != null ? Positions.Length : RetainedVertexCount;
         public int TriangleCount => Indices != null ? Indices.Length / 3 : RetainedTriangleCount;
-        public string GroupKey => ChunkX + "," + ChunkY + "|" + Storey + "|" + Role + "|" + FinishId;
+        public string GroupKey => ChunkX + "," + ChunkY + "|" + Storey + "|" + Role + "|" + FinishId + (LevelBands != null ? "|cap" : "");
         public override string ToString() => GroupKey + " tris=" + TriangleCount;
 
         /// <summary>
@@ -457,6 +459,8 @@ namespace Metro.View {
         bool IsPassSolid(StationCellKey key, int band, StationSurfaceRole passRole);
         bool IsBandSolid(StationCellKey key, int band);
         bool IsEmitted(StationCellKey key, int band, StationSurfaceRole passRole);
+        int GroundDisplayBand();
+        bool IsSplitGroundCap(int x, int y, int z, int band);
         void NoteCellDrawn();
         void EmitGroup(StationCellMeshGroup group);
         bool StreamDirect { get; }
@@ -662,8 +666,10 @@ namespace Metro.View {
         }
 
         int StoreyBand(int z) => StationFloors.Band(z, input.Floors, input.LevelBase, input.StoreyHeight);
-        int GroundDisplayBand() => StationFloors.GroundDisplayBand(input.Floors, input.LevelBase, input.StoreyHeight);
+        public int GroundDisplayBand() => StationFloors.GroundDisplayBand(input.Floors, input.LevelBase, input.StoreyHeight);
         int BandHeight(int bandZ) => StationFloors.BandHeight(bandZ, input.Floors, input.LevelBase, input.StoreyHeight);
+        public bool IsSplitGroundCap(int x, int y, int z, int band) =>
+            !input.IsolateBandOcclusion && input.VirtualGround && z == input.GroundZ && band != GroundDisplayBand();
 
         static bool HasWallFinish(in StationFinishSet f) =>
             (f.Top != null && f.Top.StartsWith("wall.", StringComparison.Ordinal)) ||
@@ -828,8 +834,11 @@ namespace Metro.View {
         public bool HasSlope(StationCellKey key) => slope.ContainsKey(key);
         public bool IsSuspended(StationCellKey key) => suspended.Contains(key);
 
-        public bool IsBandSolid(StationCellKey key, int band) =>
-            input.IsolateBandOcclusion ? (emitByBand.TryGetValue(band, out var e) && e.Contains(key)) : cells.ContainsKey(key);
+        public bool IsBandSolid(StationCellKey key, int band) {
+            if (input.IsolateBandOcclusion) return emitByBand.TryGetValue(band, out var e) && e.Contains(key);
+            if (groundKeys.Contains(key) && GroundDisplayBand() != band) return false;
+            return cells.ContainsKey(key);
+        }
 
         public bool IsPassSolid(StationCellKey key, int band, StationSurfaceRole passRole) {
             if (passRole == StationSurfaceRole.Ground) return cells.ContainsKey(key);
@@ -896,11 +905,11 @@ namespace Metro.View {
                 hasNonOccluding = role != StationSurfaceRole.Ceiling;
             }
 
-            static long BuilderKey(StationSurfaceRole builtRole, int finishIndex) =>
-                ((long)(int)builtRole << 32) | (uint)finishIndex;
+            static long BuilderKey(StationSurfaceRole builtRole, int finishIndex, bool streetCap = false) =>
+                ((long)(int)builtRole << 32) | ((streetCap ? 1L : 0L) << 40) | (uint)finishIndex;
 
-            VecBuilder Builder(StationSurfaceRole builtRole, int finishIndex) {
-                var entry = BuilderKey(builtRole, finishIndex);
+            VecBuilder Builder(StationSurfaceRole builtRole, int finishIndex, bool streetCap = false) {
+                var entry = BuilderKey(builtRole, finishIndex, streetCap);
                 if (!builders.TryGetValue(entry, out var builder)) {
                     builders[entry] = builder = session.RentBuilder();
                     builderOrder.Add(entry);
@@ -1187,8 +1196,9 @@ namespace Metro.View {
                     VecBuilder topBuilder = null;
                     VecBuilder bottomBuilder = null;
                     if (up) {
-                        topRole = SurfaceRole(x, y, z, topI, false, true);
-                        topBuilder = Builder(topRole, topI);
+                        bool streetCap = role == StationSurfaceRole.Cell && session.IsSplitGroundCap(x, y, z, band);
+                        topRole = streetCap ? StationSurfaceRole.Cell : SurfaceRole(x, y, z, topI, false, true);
+                        topBuilder = Builder(topRole, topI, streetCap);
                     }
                     if (down) {
                         bottomRole = SurfaceRole(x, y, z, bottomI, false, false);
@@ -1319,15 +1329,18 @@ namespace Metro.View {
                         if (builder.Triangles == 0) continue;
                         var finishIndex = (int)(entry & 0xffffffffL);
                         var finishId = session.FinishId(finishIndex);
-                        var role = (StationSurfaceRole)(int)(entry >> 32);
+                        var role = (StationSurfaceRole)(int)((entry >> 32) & 0xffL);
+                        var streetCap = (entry & (1L << 40)) != 0;
                         var hasAnchor = anchors.TryGetValue(finishIndex, out var anchor);
                         if (session.UsesContinuousUv(finishId)) builder.ProjectFinishUvs();
                         if (session.StreamDirect) {
                             var group = builder.BuildMetadataOnly(cx, cy, band, role, finishId, anchor, hasAnchor, session);
+                            if (streetCap) group.LevelBands = new[] { band, session.GroundDisplayBand() };
                             session.EmitStreamedGroup(group, new StationCellMeshBuffers(
                                 builder.Positions, builder.Normals, builder.Colors, builder.Uvs, builder.Indices));
                         } else {
                             var group = builder.Build(cx, cy, band, role, finishId, anchor, hasAnchor, session);
+                            if (streetCap) group.LevelBands = new[] { band, session.GroundDisplayBand() };
                             session.EmitGroup(group);
                         }
                     } finally {

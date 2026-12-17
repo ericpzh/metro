@@ -303,6 +303,92 @@ namespace Metro.Tests {
             Assert.AreEqual(5, StationFloors.BandHeight(1, basis1.Document.Floors));
         }
 
+        [Test]
+        public void SplitGroundB1WallAtGroundDatumEmitsExposedSidesAndSharedStreetCap() {
+            var floors = new[] {
+                new StationFloorDef("B2", -10),
+                new StationFloorDef("B1", -5),
+                new StationFloorDef("1F", 1),
+                new StationFloorDef("2F", 6),
+            };
+            // Two adjacent B1 wall columns (x=0, y=0 and x=0, y=1) rising from z=-4 through z=0
+            // surrounded by untouched virtual 0m ground (displayed in 1F = 1m).
+            var cells = new List<StationMeshCell> {
+                new StationMeshCell { X = 0, Y = 0, Z = -5, Solid = true, Shape = StationCellShape.Full },
+                new StationMeshCell { X = 0, Y = 1, Z = -5, Solid = true, Shape = StationCellShape.Full },
+            };
+            for (int z = -4; z <= 0; z++) {
+                cells.Add(new StationMeshCell { X = 0, Y = 0, Z = z, Solid = true, Shape = StationCellShape.Full, Flags = StationMeshCellFlags.Wall });
+                cells.Add(new StationMeshCell { X = 0, Y = 1, Z = z, Solid = true, Shape = StationCellShape.Full, Flags = StationMeshCellFlags.Wall });
+            }
+            var input = new StationCellMeshInput {
+                Floors = floors,
+                LevelBase = 0,
+                StoreyHeight = 5,
+                VirtualGround = true,
+                GroundZ = 0,
+                GroundMargin = 2,
+                Cells = cells,
+            };
+
+            void VerifyGroups(IEnumerable<StationCellMeshGroup> groups, string label) {
+                var list = groups.ToList();
+                var z0WallSides = list
+                    .Where(g => g.Storey == -5 && g.Role == StationSurfaceRole.Wall)
+                    .SelectMany(g => g.LocalFaces ?? Array.Empty<StationCellFaceRecord>())
+                    .Where(f => f.Z == 0)
+                    .ToList();
+                // (0,0,0) borders virtual ground on E, W, S; (0,1,0) borders virtual ground on E, W, N.
+                // Their shared N/S face between (0,0,0) and (0,1,0) must remain culled.
+                Assert.IsTrue(z0WallSides.Any(f => f.X == 0 && f.Y == 0 && f.Face == StationFace.E), $"{label}: (0,0,0) emits E side");
+                Assert.IsTrue(z0WallSides.Any(f => f.X == 0 && f.Y == 0 && f.Face == StationFace.W), $"{label}: (0,0,0) emits W side");
+                Assert.IsTrue(z0WallSides.Any(f => f.X == 0 && f.Y == 0 && f.Face == StationFace.S), $"{label}: (0,0,0) emits S side");
+                Assert.IsFalse(z0WallSides.Any(f => f.X == 0 && f.Y == 0 && f.Face == StationFace.N), $"{label}: (0,0,0) culls internal N seam");
+                Assert.IsTrue(z0WallSides.Any(f => f.X == 0 && f.Y == 1 && f.Face == StationFace.N), $"{label}: (0,1,0) emits N side");
+                Assert.IsFalse(z0WallSides.Any(f => f.X == 0 && f.Y == 1 && f.Face == StationFace.S), $"{label}: (0,1,0) culls internal S seam");
+
+                // The exposed z=0 top face is emitted once as a shared B1/1F street cap (Role=Cell, LevelBands=[-5, 1])
+                // so it renders opaque on both B1 and 1F without dark ghosted holes or Z-fighting.
+                var capGroups = list.Where(g => g.LevelBands != null).ToList();
+                Assert.AreEqual(1, capGroups.Count, $"{label}: one shared street-cap group");
+                var cap = capGroups[0];
+                Assert.AreEqual(-5, cap.Storey, $"{label}: cap stays owned by B1 chunk bookkeeping");
+                Assert.AreEqual(StationSurfaceRole.Cell, cap.Role, $"{label}: cap uses Slab/Cell role so HideWalls does not punch street holes");
+                CollectionAssert.AreEqual(new[] { -5, 1 }, cap.LevelBands, $"{label}: cap spans B1 (-5) and 1F (1)");
+                Assert.AreEqual(StationLevelSide.Active, StationVisibilityRules.LevelSide(cap.LevelBands, -5), $"{label}: cap active on B1");
+                Assert.AreEqual(StationLevelSide.Active, StationVisibilityRules.LevelSide(cap.LevelBands, 1), $"{label}: cap active on 1F");
+                Assert.AreEqual(StationLevelSide.Above, StationVisibilityRules.LevelSide(cap.LevelBands, -10), $"{label}: cap above B2");
+                Assert.AreEqual(StationLevelSide.Below, StationVisibilityRules.LevelSide(cap.LevelBands, 6), $"{label}: cap below 2F");
+                var capTops = (cap.LocalFaces ?? Array.Empty<StationCellFaceRecord>())
+                    .Where(f => f.Z == 0 && f.Face == StationFace.Top)
+                    .ToList();
+                Assert.AreEqual(2, capTops.Count, $"{label}: both z=0 wall tops emitted in shared cap group");
+                Assert.IsFalse(z0WallSides.Any(f => f.Face == StationFace.Top), $"{label}: z=0 wall tops are not duplicated in Wall group");
+            }
+
+            var meshed = StationCellMesher.Mesh(input);
+            VerifyGroups(meshed.Groups, "StationCellMesher");
+
+            var workspace = StationCellMeshWorkspace.Create(input);
+            var wsGroups = new List<StationCellMeshGroup>();
+            workspace.ForEachChunkMesh((_, g) => wsGroups.Add(g));
+            VerifyGroups(wsGroups, "StationCellMeshWorkspace");
+
+            // Isolated band occlusion (exploded trays) keeps single-storey ownership with no multi-band LevelBands.
+            var isolatedInput = new StationCellMeshInput {
+                Floors = floors,
+                LevelBase = 0,
+                StoreyHeight = 5,
+                VirtualGround = true,
+                GroundZ = 0,
+                GroundMargin = 2,
+                IsolateBandOcclusion = true,
+                Cells = cells,
+            };
+            var isolated = StationCellMesher.Mesh(isolatedInput);
+            Assert.IsFalse(isolated.Groups.Any(g => g.LevelBands != null), "IsolateBandOcclusion keeps single-storey groups");
+        }
+
         static StationReadResult MakeRead(IReadOnlyList<StationFloorDef> floors, JArray cells) {
             var root = new JObject {
                 ["format"] = "metro-save",

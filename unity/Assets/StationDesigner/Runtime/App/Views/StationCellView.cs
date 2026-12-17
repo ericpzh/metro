@@ -76,6 +76,7 @@ namespace Metro.App.Views {
         public int ChunkX => Data.ChunkX;
         public int ChunkY => Data.ChunkY;
         public int Storey => Data.Storey;
+        public int[] LevelBands => Data.LevelBands;
         public int Triangles => Data.TriangleCount;
         public bool Wall { get; internal set; }
 
@@ -1187,7 +1188,7 @@ namespace Metro.App.Views {
                         Role = RoleName,
                         CellKey = anchor.ToString(),
                         View = group.GameObject,
-                        LevelBands = new[] { group.Storey },
+                        LevelBands = group.LevelBands ?? new[] { group.Storey },
                     });
                 }
             }
@@ -1481,7 +1482,7 @@ namespace Metro.App.Views {
                 } else {
                     continue;
                 }
-                context.World.RegisterCell(RoleName, anchor, group.GameObject, new[] { group.Storey });
+                context.World.RegisterCell(RoleName, anchor, group.GameObject, group.LevelBands ?? new[] { group.Storey });
                 registered++;
             }
             if (view.Triangles == 0 && finishes != null) {

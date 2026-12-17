@@ -1247,9 +1247,11 @@ namespace Metro.View {
         /* ----------------------------------------------- IMeshCellSource queries */
 
         int StoreyBand(int z) => StationFloors.Band(z, floors, levelBase, storeyHeight);
-        int GroundDisplayBand() => StationFloors.GroundDisplayBand(floors, levelBase, storeyHeight);
+        public int GroundDisplayBand() => StationFloors.GroundDisplayBand(floors, levelBase, storeyHeight);
         bool SplitGround => floors != null && floors.Count > 0 && !StationFloors.HasGroundFloor(floors, levelBase, storeyHeight);
         int BandHeight(int bandZ) => StationFloors.BandHeight(bandZ, floors, levelBase, storeyHeight);
+        public bool IsSplitGroundCap(int x, int y, int z, int band) =>
+            !isolateBandOcclusion && virtualGround && z == groundZ && band != GroundDisplayBand();
 
         static bool HasWallFinish(in StationFinishSet f) =>
             (f.Top != null && f.Top.StartsWith("wall.", StringComparison.Ordinal)) ||
@@ -1366,8 +1368,11 @@ namespace Metro.View {
         public StationCellInset InsetAt(StationCellKey key) =>
             insets.TryGetValue(key, out var inset) ? inset : StationCellInset.Full;
 
-        public bool IsBandSolid(StationCellKey key, int band) =>
-            isolateBandOcclusion ? IsBandEmitted(key, band) : HasAnyCell(key.X, key.Y, key.Z);
+        public bool IsBandSolid(StationCellKey key, int band) {
+            if (isolateBandOcclusion) return IsBandEmitted(key, band);
+            if (IsGroundPassKey(key) && GroundDisplayBand() != band) return false;
+            return HasAnyCell(key.X, key.Y, key.Z);
+        }
 
         public bool IsPassSolid(StationCellKey key, int band, StationSurfaceRole passRole) {
             if (passRole == StationSurfaceRole.Ground) return HasAnyCell(key.X, key.Y, key.Z);
