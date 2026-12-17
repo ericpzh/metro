@@ -403,6 +403,7 @@ Shader "Metro/Station Finish"
                 half4 color = StationFinishPBR(lighting, surface, undergroundFill, localSmoothness);
                 color.rgb += StationTrainBeamLighting(input.positionWS, lighting.normalWS, lighting.viewDirectionWS,
                     surface.albedo, beamSmoothness, surface.metallic, _Surface);
+                color.rgb += StationTrainCabinLighting(input.positionWS, lighting.normalWS, surface.albedo, _Surface);
                 color.rgb += StationSurfaceLighting(input.positionWS, lighting.normalWS, lighting.viewDirectionWS,
                     surface.albedo, beamSmoothness, surface.metallic, _Surface);
                 half allowFieldLight = (_Surface <= 0.5h || _BaseColor.a > 0.95h) ? 1.0h : 0.0h;

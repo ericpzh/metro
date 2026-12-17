@@ -75,6 +75,7 @@ Shader "Metro/Station Section Lit"
             #include "StationSectionClip.hlsl"
             #include "StationFixtureReflection.hlsl"
             #include "StationOutdoorLightField.hlsl"
+            #include "StationTrainBeamLight.hlsl"
             float _StationOutdoorNight;
 
             half4 SectionLitFragment(Varyings input) : SV_Target
@@ -106,6 +107,19 @@ Shader "Metro/Station Section Lit"
                         fieldContrib = MixFogColor(fieldContrib, half3(0.0h, 0.0h, 0.0h), fogCoord);
                         color.rgb += fieldContrib;
                     }
+                }
+                UNITY_BRANCH
+                if (_StationTrainCabinCount >= 0.5 && _Surface <= 0.5h)
+                {
+                    half3 cabinAlbedo = SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap)).rgb * _BaseColor.rgb;
+                    half3 cabinLight = StationTrainCabinLighting(input.positionWS, normalize(input.normalWS), cabinAlbedo, _Surface);
+                    #ifdef _ADDITIONAL_LIGHTS_VERTEX
+                        half cabinRawFog = input.fogFactorAndVertexLight.x;
+                    #else
+                        half cabinRawFog = input.fogFactor;
+                    #endif
+                    half cabinFog = InitializeInputDataFog(float4(input.positionWS, 1.0), cabinRawFog);
+                    color.rgb += MixFogColor(cabinLight, half3(0.0h, 0.0h, 0.0h), cabinFog);
                 }
                 return color;
             }

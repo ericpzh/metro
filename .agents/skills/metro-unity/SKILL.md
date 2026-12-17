@@ -427,7 +427,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   and analytical tunnel/rail spotlight illumination (`TrainBeamLights`,
   `StationTrainBeamLight.hlsl` in `StationFinish.shader`) across all five stocks
   (`A/B/C/D/L`, `TrainConsistViewTests`, `StationBulbLightsTests`).
-  Launching `MetroStation.exe` with opt-in
+  Train cabins are lit analytically too: `TrainLampRig.Measure` records each car's `cabin-floor`/`cabin-ceiling` volume (`TrainCabinBox`, `TrainConsistView.CabinBoxes`), `TrainCabinLights.Sync` (from `TrainBeamLights.Sync`, 16 cabins max) publishes `_StationTrainCabin*` arrays, and `StationTrainCabinLighting` (`StationTrainBeamLight.hlsl`, used by `StationFinish`, `StationStainless`, `StationSectionLit`) lights interiors from a ceiling line light and spills it through the side window band onto platform/track/tunnel (full in tunnels, night-scaled above ground). Launching `MetroStation.exe` with opt-in
   `-metroVideoPort <port> -metroSimSync` activates `StationVideoCaptureHost.cs`
   (inert otherwise), forcing native `renderScale = 1.0`, `4× MSAA`, and `lodBias = 4`
   and explicitly submitting GPU-instanced drawers,

@@ -80,6 +80,82 @@ half3 StationTrainBeamLighting(
     return total;
 }
 
+#define MAX_STATION_TRAIN_CABINS 16
+
+float _StationTrainCabinCount;
+float4 _StationTrainCabinPos[MAX_STATION_TRAIN_CABINS];   // xyz = cabin centre WS, w = half length
+float4 _StationTrainCabinAxis[MAX_STATION_TRAIN_CABINS];  // xyz = unit long axis WS, w = half height
+float4 _StationTrainCabinSide[MAX_STATION_TRAIN_CABINS];  // xyz = unit lateral axis WS, w = half width
+float4 _StationTrainCabinColor[MAX_STATION_TRAIN_CABINS]; // rgb = lamp colour, w = outward window spill strength
+
+// Train cabin interior lighting. Surfaces inside a car are lit by the overhead ring-light
+// line; the same light then leaves through the side window band and washes the platform,
+// track bed, PSDs and tunnel walls next to the car. Evaluated analytically (no URP light slots).
+half3 StationTrainCabinLighting(float3 positionWS, half3 normalWS, half3 albedo, half transparent)
+{
+    half3 total = half3(0.0h, 0.0h, 0.0h);
+    UNITY_BRANCH
+    if (_StationTrainCabinCount >= 0.5 && transparent <= 0.5h) {
+        int count = (int)_StationTrainCabinCount;
+        [loop]
+        for (int i = 0; i < MAX_STATION_TRAIN_CABINS; i++) {
+            if (i >= count) break;
+            float4 pos = _StationTrainCabinPos[i];
+            float4 axis = _StationTrainCabinAxis[i];
+            float4 side = _StationTrainCabinSide[i];
+            float4 col = _StationTrainCabinColor[i];
+            float hx = pos.w;
+            float hy = axis.w;
+            float hz = side.w;
+
+            float3 d = positionWS - pos.xyz;
+            float lx = dot(d, axis.xyz);
+            float lz = dot(d, side.xyz);
+            float ly = d.y;
+            float ax = abs(lx);
+            float az = abs(lz);
+            if (ax > hx + 8.0 || az > hz + 8.0 || abs(ly) > hy + 3.0) continue;
+
+            // 1. Cabin interior: ceiling ring-light line lights floor, seats, walls and poles.
+            half inside = (half)(smoothstep(hx + 0.12, hx - 0.04, ax) *
+                                 smoothstep(hz + 0.30, hz + 0.18, az) *
+                                 smoothstep(hy + 0.30, hy + 0.15, abs(ly)));
+            if (inside > 0.001h) {
+                float3 lampPos = pos.xyz + axis.xyz * clamp(lx, -(hx - 0.6), hx - 0.6) + float3(0.0, hy - 0.10, 0.0);
+                float3 toLamp = lampPos - positionWS;
+                float dist = length(toLamp);
+                float3 L = toLamp / max(dist, 1e-3);
+                half ndl = saturate((half)dot(normalWS, (half3)L));
+                half wrap = saturate((half)dot(normalWS, (half3)L) * 0.65h + 0.35h);
+                half diff = lerp(ndl, wrap, 0.4h);
+                half atten = (half)(1.0 / (1.0 + dist * dist * 0.22));
+                total += albedo * (half3)col.rgb * (inside * atten * diff * 1.35h);
+            }
+
+            // 2. Window spill: light leaves through the side window band (about 0.85-1.8 m above the floor).
+            half outside = (half)smoothstep(hz + 0.10, hz + 0.30, az);
+            if (outside > 0.001h && col.w > 0.001) {
+                float sgn = lz >= 0.0 ? 1.0 : -1.0;
+                float y0 = -hy + 0.85;
+                float y1 = min(-hy + 1.80, hy - 0.30);
+                float3 win = pos.xyz + axis.xyz * clamp(lx, -(hx - 0.4), hx - 0.4)
+                    + float3(0.0, clamp(ly, y0, y1), 0.0) + side.xyz * (sgn * hz);
+                float3 r = positionWS - win;
+                float dist = max(length(r), 0.05);
+                float3 rd = r / dist;
+                half cosE = saturate((half)dot(rd, side.xyz * sgn));
+                half ndl = saturate((half)dot(normalWS, (half3)(-rd)));
+                half atten = (half)((1.0 / (1.0 + dist * dist * 0.55)) * (1.0 - smoothstep(4.5, 7.5, dist)));
+                half endFade = (half)smoothstep(hx + 1.2, hx - 0.2, ax);
+                half band = (half)(smoothstep(-hy - 1.7, -hy - 0.6, ly) * smoothstep(hy + 0.9, hy + 0.1, ly));
+                half diff = cosE * (0.25h + 0.75h * ndl);
+                total += albedo * (half3)col.rgb * (outside * atten * endFade * band * diff * (half)col.w * 1.7h);
+            }
+        }
+    }
+    return total;
+}
+
 // Crisp specular highlight when a train headlight sweeps across platform screen door glass.
 half3 StationTrainBeamGlassGlint(float3 positionWS, half3 normalWS, half3 viewWS)
 {

@@ -130,6 +130,9 @@ namespace Metro.App.Views {
         public TrainLiveryBinding LiveryBinding;
         /// <summary>Volumetric headlight/taillight beam cones and optical lamp glares for this consist.</summary>
         public TrainLampRig LampRig;
+        /// <summary>Measured passenger-cabin volumes (consist-local) lit by the interior ring lights.</summary>
+        public TrainCabinBox[] CabinBoxes = Array.Empty<TrainCabinBox>();
+        public bool CabinsUnderground;
         /// <summary>The saved track's document band, used for section classification.</summary>
         public StationBox ConsistBounds;
         public bool HasConsistBounds;
@@ -1299,6 +1302,8 @@ namespace Metro.App.Views {
                 ownedLiveryMaterials,
                 recaptureVisibility: false);
             view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
+            view.CabinBoxes = lampLayout.Cabins.ToArray();
+            view.CabinsUnderground = track.Z < 0;
             var grid = StationLevelGrid.FromDocument(document);
             var bands = StationModuleLevels.Of(track.Facts, grid);
             int trackLevel = bands.Length > 0 ? bands[0] : StationModuleLevels.Band(grid, track.Z);
@@ -1791,6 +1796,8 @@ namespace Metro.App.Views {
                 newLiveryMaterials,
                 recaptureVisibility: false);
             view.LampRig = TrainLampRig.Attach(instance, lampLayout, track.Z < 0);
+            view.CabinBoxes = lampLayout.Cabins.ToArray();
+            view.CabinsUnderground = track.Z < 0;
 
             var grid = StationLevelGrid.FromDocument(document);
             var bands = StationModuleLevels.Of(track.Facts, grid);

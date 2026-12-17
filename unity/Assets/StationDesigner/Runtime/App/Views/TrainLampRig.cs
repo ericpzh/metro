@@ -6,8 +6,15 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Metro.App.Views {
+    /// <summary>One passenger cabin volume in consist-local space (X along the car, Y up, Z across).</summary>
+    public struct TrainCabinBox {
+        public Vector3 Center;
+        public Vector3 Half;
+    }
+
     /// <summary>Measured consist-local lamp clusters discovered on one train formation before static-body compaction.</summary>
     public sealed class TrainLampLayout {
+        public readonly List<TrainCabinBox> Cabins = new List<TrainCabinBox>(8);
         public struct Cluster {
             public bool Present;
             public Vector3 Center;
@@ -247,7 +254,40 @@ namespace Metro.App.Views {
                 layout.TailUpperRight = hiR.Finish(layout.TailDirX);
             }
 
+            MeasureCabins(consistRoot, cars, layout);
             return layout;
+        }
+
+        /// <summary>Measure every car's passenger cabin from its `cabin-floor` / `cabin-ceiling` meshes.</summary>
+        static void MeasureCabins(GameObject consistRoot, IReadOnlyList<TrainCarView> cars, TrainLampLayout layout) {
+            if (cars == null) return;
+            var rootInv = consistRoot.transform.worldToLocalMatrix;
+            for (int c = 0; c < cars.Count; c++) {
+                var carTransform = cars[c]?.Transform;
+                if (carTransform == null) continue;
+                ClusterAcc floor = default, ceiling = default;
+                var filters = carTransform.GetComponentsInChildren<MeshFilter>(includeInactive: true);
+                for (int i = 0; i < filters.Length; i++) {
+                    var mf = filters[i];
+                    if (mf == null || mf.sharedMesh == null) continue;
+                    string n = mf.gameObject.name;
+                    bool isFloor = n.StartsWith("cabin-floor", StringComparison.Ordinal);
+                    bool isCeiling = !isFloor && n.StartsWith("cabin-ceiling", StringComparison.Ordinal);
+                    if (!isFloor && !isCeiling) continue;
+                    var b = TransformBounds(mf.sharedMesh.bounds, rootInv * mf.transform.localToWorldMatrix);
+                    if (isFloor) floor.Include(b); else ceiling.Include(b);
+                }
+                if (!floor.Any) continue;
+                float floorTop = floor.Bounds.max.y;
+                float ceilBottom = ceiling.Any ? ceiling.Bounds.min.y : floorTop + 2.2f;
+                if (ceilBottom - floorTop < 1.2f) continue;
+                var xr = floor.Bounds;
+                if (ceiling.Any) xr.Encapsulate(ceiling.Bounds);
+                layout.Cabins.Add(new TrainCabinBox {
+                    Center = new Vector3(xr.center.x, 0.5f * (floorTop + ceilBottom), floor.Bounds.center.z),
+                    Half = new Vector3(xr.extents.x, 0.5f * (ceilBottom - floorTop), floor.Bounds.extents.z),
+                });
+            }
         }
 
         /// <summary>Build and attach volumetric beam cones and optical lamp glares onto one consist root.</summary>
@@ -572,6 +612,7 @@ namespace Metro.App.Views {
             float sunIntensity = RenderSettings.sun != null ? RenderSettings.sun.intensity : (1.5f / Mathf.PI);
             float nightFactor = Mathf.Clamp01(1f - sunIntensity / (1.5f / Mathf.PI));
             TrainLampRig.SyncSurfaceDaylightFactor(nightFactor);
+            TrainCabinLights.Sync(consists, camera, nightFactor);
 
             bool hasCam = camera != null;
             Vector3 camPos = hasCam ? camera.transform.position : Vector3.zero;
@@ -619,7 +660,7 @@ namespace Metro.App.Views {
             }
 
             if (Candidates.Count == 0) {
-                Clear();
+                ClearBeams();
                 return;
             }
 
@@ -654,7 +695,101 @@ namespace Metro.App.Views {
         }
 
         public static void Clear() {
+            TrainCabinLights.Clear();
+            ClearBeams();
+        }
+
+        static void ClearBeams() {
             currentOwner = null;
+            if (publishedCount == 0) {
+                Shader.SetGlobalFloat(CountId, 0f);
+                return;
+            }
+            publishedCount = 0;
+            Shader.SetGlobalFloat(CountId, 0f);
+        }
+    }
+
+    /// <summary>
+    /// Publishes each train car's interior ring-light volume into global shader arrays consumed by
+    /// <c>StationTrainCabinLighting</c> (<c>StationTrainBeamLight.hlsl</c>): the cabin's own surfaces are
+    /// lit by the ceiling lights and the light spills out through the side windows onto the platform,
+    /// rails and tunnel walls.
+    /// </summary>
+    public static class TrainCabinLights {
+        public const int MaxCabins = 16;
+        static readonly int CountId = Shader.PropertyToID("_StationTrainCabinCount");
+        static readonly int PosId = Shader.PropertyToID("_StationTrainCabinPos");
+        static readonly int AxisId = Shader.PropertyToID("_StationTrainCabinAxis");
+        static readonly int SideId = Shader.PropertyToID("_StationTrainCabinSide");
+        static readonly int ColorId = Shader.PropertyToID("_StationTrainCabinColor");
+
+        struct Candidate {
+            public float Priority;
+            public Vector4 Pos, Axis, Side, Color;
+        }
+
+        static readonly List<Candidate> Candidates = new List<Candidate>(32);
+        static readonly Vector4[] PosBuf = new Vector4[MaxCabins];
+        static readonly Vector4[] AxisBuf = new Vector4[MaxCabins];
+        static readonly Vector4[] SideBuf = new Vector4[MaxCabins];
+        static readonly Vector4[] ColorBuf = new Vector4[MaxCabins];
+        static int publishedCount;
+
+        public static int LastCabinCount => publishedCount;
+
+        public static void Sync(IReadOnlyList<TrainConsistView> consists, Camera camera, float nightFactor) {
+            Candidates.Clear();
+            bool hasCam = camera != null;
+            Vector3 camPos = hasCam ? camera.transform.position : Vector3.zero;
+            for (int i = 0; i < consists.Count; i++) {
+                var view = consists[i];
+                if (view == null || view.Root == null || !view.Root.activeInHierarchy) continue;
+                var boxes = view.CabinBoxes;
+                if (boxes == null || boxes.Length == 0) continue;
+                var target = view.Target;
+                if (target != null && (target.Parked || target.LastMode != StationDrawMode.Base)) continue;
+                var xform = view.Root.transform;
+                var scale = xform.lossyScale;
+                var axisX = xform.TransformDirection(Vector3.right).normalized;
+                var axisZ = xform.TransformDirection(Vector3.forward).normalized;
+                // Interior lights are always on; the outward spill reads strongly only in tunnels and at night.
+                float spill = view.CabinsUnderground ? 1f : Mathf.Lerp(0.30f, 1f, nightFactor);
+                for (int b = 0; b < boxes.Length; b++) {
+                    var box = boxes[b];
+                    var centre = xform.TransformPoint(box.Center);
+                    float dist = hasCam ? Vector3.SqrMagnitude(centre - camPos) : 0f;
+                    Candidates.Add(new Candidate {
+                        Priority = dist,
+                        Pos = new Vector4(centre.x, centre.y, centre.z, box.Half.x * Mathf.Abs(scale.x)),
+                        Axis = new Vector4(axisX.x, axisX.y, axisX.z, box.Half.y * Mathf.Abs(scale.y)),
+                        Side = new Vector4(axisZ.x, axisZ.y, axisZ.z, box.Half.z * Mathf.Abs(scale.z)),
+                        Color = new Vector4(1.0f, 0.925f, 0.80f, spill),
+                    });
+                }
+            }
+            if (Candidates.Count == 0) {
+                Clear();
+                return;
+            }
+            if (Candidates.Count > MaxCabins) Candidates.Sort((a, b) => a.Priority.CompareTo(b.Priority));
+            int count = Mathf.Min(MaxCabins, Candidates.Count);
+            for (int i = 0; i < count; i++) {
+                var c = Candidates[i];
+                PosBuf[i] = c.Pos; AxisBuf[i] = c.Axis; SideBuf[i] = c.Side; ColorBuf[i] = c.Color;
+            }
+            for (int i = count; i < MaxCabins; i++) {
+                PosBuf[i] = AxisBuf[i] = SideBuf[i] = ColorBuf[i] = Vector4.zero;
+            }
+            publishedCount = count;
+            Shader.SetGlobalVectorArray(PosId, PosBuf);
+            Shader.SetGlobalVectorArray(AxisId, AxisBuf);
+            Shader.SetGlobalVectorArray(SideId, SideBuf);
+            Shader.SetGlobalVectorArray(ColorId, ColorBuf);
+            Shader.SetGlobalFloat(CountId, count);
+        }
+
+        public static void Clear() {
             if (publishedCount == 0) {
                 Shader.SetGlobalFloat(CountId, 0f);
                 return;

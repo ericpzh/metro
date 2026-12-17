@@ -515,6 +515,7 @@ half4 EvaluateStationStainless(
             1.0h - roughness, fixtureProfile, surfaceTransparent);
         half3 trainBeam = StationTrainBeamLighting(positionWS, N, viewWS,
             albedo.rgb, 1.0h - roughness, metallic, surfaceTransparent);
+        trainBeam += StationTrainCabinLighting(positionWS, N, albedo.rgb, surfaceTransparent);
         half3 surfaceLight = StationSurfaceLighting(positionWS, N, viewWS,
             albedo.rgb, 1.0h - roughness, metallic, surfaceTransparent);
         half nightFactor = saturate((half)_StationOutdoorNight);
