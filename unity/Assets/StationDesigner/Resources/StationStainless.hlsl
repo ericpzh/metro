@@ -521,6 +521,10 @@ half4 EvaluateStationStainless(
         half nightFactor = saturate((half)_StationOutdoorNight);
         half3 indoorRoom = IndoorFixtureNightLight(positionWS, geometricNormal, nightFactor, 1.0h);
         half3 outdoorLamp = SampleStationOutdoorLight(positionWS, geometricNormal);
+        half3 nightSum = indoorRoom + outdoorLamp;
+        half nightScale = dot(StationNightLightLimit(nightSum, positionWS, geometricNormal), half3(1,1,1)) / max(dot(nightSum, half3(1,1,1)), 1e-4h);
+        indoorRoom *= nightScale;
+        outdoorLamp *= nightScale;
         half3 roomAndOutdoorMetal = (diffuseColor + f0 * 0.42h) * indoorRoom + (diffuseColor + f0 * 0.32h) * outdoorLamp;
 
         half3 finalRgb = indirectDiffuse + indirectSpec + globalDirect * undergroundFill + localDirect + trainBeam + surfaceLight + roomAndOutdoorMetal;

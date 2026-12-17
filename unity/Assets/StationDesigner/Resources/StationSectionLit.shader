@@ -92,7 +92,7 @@ Shader "Metro/Station Section Lit"
                     half3 nWS = normalize(input.normalWS);
                     half3 indoorRoom = IndoorFixtureNightLight(input.positionWS, nWS, nightFactor, allowField);
                     half3 outdoorLamp = SampleStationOutdoorLight(input.positionWS, nWS);
-                    half3 fieldLight = indoorRoom + outdoorLamp;
+                    half3 fieldLight = StationNightLightLimit(indoorRoom + outdoorLamp, input.positionWS, nWS);
                     if (any(fieldLight > 0.001h))
                     {
                         half3 baseAlbedo = SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap)).rgb * _BaseColor.rgb;
