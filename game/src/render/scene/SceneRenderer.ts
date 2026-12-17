@@ -1431,7 +1431,7 @@ export class SceneRenderer {
       )
       if (!this.standalonePresentation) {
         const street = this.ctx.hideGround || this.ctx.cutaway ? null : this.chunks.streetBounds
-        this.sky.update(this.ctx.hideUI, street, drawCamera)
+        this.sky.update(this.ctx.hideUI, street, drawCamera, this.ctx.stationData)
       }
       const anchor=this.onExplodedFloorAnchor?this.getExplodedFloorAnchor():null
       if(anchor)this.onExplodedFloorAnchor?.(anchor)

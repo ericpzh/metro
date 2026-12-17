@@ -7,7 +7,6 @@ Shader "Metro/Station Sky"
     Properties
     {
         [NoScaleOffset] _SkyMap("Sky Cubemap", Cube) = "" {}
-        [NoScaleOffset] _Roofline("CBD Roofline", 2D) = "black" {}
         [NoScaleOffset] _Panorama("Distant Panorama", 2D) = "black" {}
         [NoScaleOffset] _Detail0("Panorama Detail 0", 2D) = "black" {}
         [NoScaleOffset] _Detail1("Panorama Detail 1", 2D) = "black" {}
@@ -59,8 +58,6 @@ Shader "Metro/Station Sky"
 
             TEXTURECUBE(_SkyMap);
             SAMPLER(sampler_SkyMap);
-            TEXTURE2D(_Roofline);
-            SAMPLER(sampler_Roofline);
             TEXTURE2D(_Panorama);
             SAMPLER(sampler_Panorama);
             TEXTURE2D(_Detail0);
@@ -94,13 +91,6 @@ Shader "Metro/Station Sky"
             float Luma(float3 color)
             {
                 return dot(color, float3(0.2126, 0.7152, 0.0722));
-            }
-
-            float NoiseCell(float2 cell)
-            {
-                float3 p = frac(float3(cell.x, cell.y, cell.x) * 0.1031);
-                p += dot(p, p.yzx + 33.33);
-                return frac((p.x + p.y) * p.z);
             }
 
             float3 PanoramaColor(float2 uv)
@@ -162,14 +152,8 @@ Shader "Metro/Station Sky"
                 sky += float3(0.34, 0.115, 0.035) * warmLight * towardHorizon;
                 sky = lerp(air, sky, smoothstep(0.0, 0.48, elevation));
 
-                // Shared source rows measured from the top of the 8192 x 4096 photos.
-                float roof = _PanoramaCity > 1.5 ? 2341.0 : 2010.0;
-                float feather = _PanoramaCity > 1.5 ? 9.0 : 64.0;
-                if (_PanoramaCity == 1.0) {
-                    roof = 2110.0 + SAMPLE_TEXTURE2D(_Roofline, sampler_Roofline, float2(uv.x * 2.0, 0.5)).r * 255.0;
-                    feather = 3.0;
-                }
-                float coverage = smoothstep(roof - feather, roof + feather, (1.0 - uv.y) * 4096.0);
+                if (_PanoramaCity > 0.5) return sky;
+                float coverage = smoothstep(1946.0, 2074.0, (1.0 - uv.y) * 4096.0);
                 if (coverage <= 0.0) return sky;
                 float3 art = PanoramaColor(uv);
                 if (_PanoramaCity == 0.0) {
@@ -181,22 +165,6 @@ Shader "Metro/Station Sky"
                 color *= lerp(float3(1.0, 1.0, 1.0), float3(1.36, 0.94, 0.66), warmLight * (0.45 + 0.55 * smoothstep(0.10, 0.45, Luma(art))));
                 color += float3(0.34, 0.115, 0.035) * warmLight * towardHorizon * lerp(0.09, 0.61, atmosphere);
                 color += float3(0.006, 0.012, 0.028) * night * atmosphere;
-
-                if (_PanoramaCity > 0.5 && _PanoramaLighting.w > 0.001)
-                {
-                    // Match the angular window grid and occupancy in SkyPanorama.ts.
-                    const float2 windowUnit = 1.0 / float2(1774.0, 887.0);
-                    float3 neighbor = PanoramaColor(uv + windowUnit * float2(2.0, 1.5));
-                    float detail = smoothstep(0.022, 0.13, Luma(neighbor) - Luma(art));
-                    float2 cell = uv / (windowUnit * float2(3.0, 2.0));
-                    float2 edge = abs(frac(cell) - 0.5);
-                    float windowShape = (1.0 - smoothstep(0.26, 0.49, edge.x)) * (1.0 - smoothstep(0.19, 0.49, edge.y));
-                    float shopBand = step(1.5, _PanoramaCity) * (1.0 - smoothstep(0.012, 0.036, abs(artElevation + 0.132)));
-                    float occupied = smoothstep(0.80 - 0.18 * shopBand, 0.95, NoiseCell(floor(cell)));
-                    float belowSky = 1.0 - smoothstep(0.20, 0.43, art.b - art.r);
-                    float buildings = smoothstep(-0.17, -0.042, artElevation) * (1.0 - smoothstep(0.055, 0.19, artElevation));
-                    color += float3(1.0, 0.62, 0.27) * (0.20 * buildings * detail * occupied * windowShape * belowSky * _PanoramaLighting.w);
-                }
 
                 return lerp(sky, lerp(air, color, visibility * (1.0 - haze)), coverage);
             }

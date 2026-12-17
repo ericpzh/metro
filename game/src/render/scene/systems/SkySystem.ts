@@ -2,9 +2,11 @@ import * as THREE from 'three'
 import { STATION_CLEAR } from '../lightRig.ts'
 import { DEFAULT_SIM_TIME, timeOfDayOf } from '../../../sim/constants.ts'
 import { normalizeSkyStyle, type SkyStyle } from '../../../sim/skyStyles.ts'
+import { CityBlocks } from './CityBlocks.ts'
 import { SkyPanorama } from './SkyPanorama.ts'
 import { PanoramaGround, PHOTO_DEPTH } from './PanoramaGround.ts'
 import type { GroundBounds } from '../../../sim/ground.ts'
+import type { StationData } from '../../../sim/types.ts'
 
 const CUBEMAP_SIZE = 512
 const HORIZON = new THREE.Color('#d4e6ef')
@@ -35,7 +37,7 @@ function panoramaLighting(hour: number, target: THREE.Vector4): void {
   const morning = smooth(4.85, 5.65, hour) * (1 - smooth(6.45, 7.55, hour))
   const evening = smooth(16.45, 17.55, hour) * (1 - smooth(18.35, 19.50, hour))
   const lamps = 1 - smooth(0.10, 0.63, day)
-  target.set(day, Math.max(morning, evening), hour < 12 ? 1 : -1, lamps)
+  target.set(day, Math.max(morning, evening), 1 - 2 * smooth(8, 16, hour), lamps)
 }
 
 function smooth(a: number, b: number, value: number): number {
@@ -125,6 +127,7 @@ export class SkySystem {
   private appliedHour = NaN
   private lighting = new THREE.Vector4()
   private horizon = new THREE.Color()
+  private readonly city = new CityBlocks(this.lighting, this.horizon)
   private style: SkyStyle = 'clouds'
   private appliedStyle?: SkyStyle
   private shown = false
@@ -137,7 +140,7 @@ export class SkySystem {
     this.scene = scene
     this.originalFogFar = scene.fog instanceof THREE.Fog ? scene.fog.far : 320
     this.ground = new PanoramaGround(pavement)
-    scene.add(this.ground)
+    scene.add(this.ground, this.city)
     this.panorama = new SkyPanorama(scene, () => {
       this.appliedStyle = undefined
       invalidate()
@@ -162,9 +165,10 @@ export class SkySystem {
     if (!this.shown && this.scene.fog instanceof THREE.Fog) this.scene.fog.color.copy(this.voidColor)
   }
 
-  update(hideUI: boolean, street?: GroundBounds | null, camera?: THREE.Camera): void {
+  update(hideUI: boolean, street?: GroundBounds | null, camera?: THREE.Camera, data?: StationData | null): void {
     this.updateBackground(hideUI)
     this.ground.visible = this.panoramic && !!street && !!camera
+    this.city.update(this.style, this.ground.visible ? street : null, camera, data)
     if (this.ground.visible && street && camera) this.ground.update(street, camera)
   }
 
@@ -200,6 +204,7 @@ export class SkySystem {
     if (this.shown) this.scene.background = null
     this.scene.backgroundIntensity = 1
     this.clouds?.dispose()
+    this.city.dispose()
     this.ground.removeFromParent()
     this.ground.geometry.dispose()
     this.panorama.dispose()

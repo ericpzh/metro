@@ -1,0 +1,224 @@
+import * as THREE from 'three'
+import { stationFrontage } from './StationFrontage.ts'
+import type { StationData } from '../../../sim/types.ts'
+import kit from '../../../../../unity/Assets/StationDesigner/Resources/SkyPanoramas/CityBlocks.json' with { type: 'json' }
+import type { GroundBounds } from '../../../sim/ground.ts'
+import type { SkyStyle } from '../../../sim/skyStyles.ts'
+import { STREET_TOP, PHOTO_DEPTH } from './PanoramaGround.ts'
+
+// Shared with StationCityBlocks.cs. Decode each model once, including the
+// recessed window frames. Only the opaque architectural parts need six faces.
+function model(parts: number[]): THREE.BufferGeometry {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = []
+  const color = new THREE.Color()
+  for (let i = 0; i < parts.length; i += 8) {
+    const x = parts[i]/100, y = parts[i+1]/100, z = parts[i+2]/100
+    const w = parts[i+3]/100, d = parts[i+4]/100, h = parts[i+5]/100
+    color.setHex(parts[i+6])
+    const lamp = parts[i+7]
+    const a = x - w/2, b = x + w/2
+    function quad(...coords: number[]) {
+      const base = positions.length/3
+      positions.push(...coords)
+      for (let j=0; j<4; j++) colors.push(color.r,color.g,color.b,lamp)
+      indices.push(base,base+1,base+2,base,base+2,base+3)
+    }
+    if (h < 0) {
+      // A low-poly crown with a narrow base and a broad middle ring.
+      const point = (j: number, level: number) => {
+        const angle = j*Math.PI/3 + x
+        const radius = level === 1 ? 1 : .38
+        return [x+w*radius*Math.cos(angle), y+d*radius*Math.sin(angle), z-h*(level-1)]
+      }
+      for (let j=0; j<6; j++) {
+        for (let k=0; k<2; k++) quad(...point(j,k),...point(j+1,k),...point(j+1,k+1),...point(j,k+1))
+        quad(x,y,z-h,...point(j,2),...point(j+1,2),x,y,z-h)
+        quad(x,y,z+h,...point(j+1,0),...point(j,0),x,y,z+h)
+      }
+      continue
+    }
+    if (!h) {
+      quad(a,y,z, b,y,z, b,y+d,z, a,y+d,z)
+      continue
+    }
+    if (w) quad(a,y,z, b,y,z, b,y,z+h, a,y,z+h)
+    if (d) {
+      const start = d < 0 ? y-d : y, end = d < 0 ? y : y+d
+      quad(b,start,z, b,end,z, b,end,z+h, b,start,z+h)
+    }
+    if (!d || !w) continue
+    quad(b,y+d,z, a,y+d,z, a,y+d,z+h, b,y+d,z+h)
+    quad(a,y+d,z, a,y,z, a,y,z+h, a,y+d,z+h)
+    quad(a,y,z+h, b,y,z+h, b,y+d,z+h, a,y+d,z+h)
+    quad(a,y+d,z, b,y+d,z, b,y,z, a,y,z)
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions,3))
+  geo.setAttribute('paint', new THREE.Float32BufferAttribute(colors,4))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
+}
+
+export class CityBlocks extends THREE.Group {
+  private models = new Map<number, THREE.BufferGeometry>()
+  private layout = ''
+  private source?: StationData | null
+  private frontage?: ReturnType<typeof stationFrontage>
+  private apron?: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  private readonly streets = new THREE.Group()
+  private readonly shops = new THREE.Group()
+  private forward = new THREE.Vector3()
+  private facade: THREE.ShaderMaterial
+
+  constructor(lighting: THREE.Vector4, horizon: THREE.Color) {
+    super()
+    this.name = 'Panorama streets'
+    this.visible = false
+    this.facade = new THREE.ShaderMaterial({
+      uniforms: { lightPhase: {value:lighting}, haze: {value:horizon}, depthLimit: {value:PHOTO_DEPTH} },
+      vertexShader: `
+        attribute vec4 paint;
+        uniform vec4 lightPhase;
+        varying vec3 shade;
+        varying float distanceZ;
+        varying vec4 surface;
+        void main() {
+          vec4 view = modelViewMatrix * vec4(position,1.);
+          gl_Position = projectionMatrix * view;
+          distanceZ = -view.z;
+          vec3 n = normalize(mat3(modelMatrix)*normal);
+          surface = vec4((modelMatrix*vec4(position,1.)).xyz,paint.w);
+          if (paint.w==5. && abs(n.z)>.5) surface.w = 0.;
+          float sun = max(0.,dot(n,normalize(vec3(lightPhase.z,-.56,.92))));
+          vec3 direct = mix(vec3(1.),vec3(1.3,.78,.49),lightPhase.y);
+          vec3 tint = vec3(.014,.022,.04) + lightPhase.x*(vec3(.42,.48,.56)+sun*direct*.68);
+          shade = paint.rgb*tint*(.65+.35*smoothstep(0.,14.,position.z));
+          if(paint.w>0. && paint.w<3.5) shade += lightPhase.w*(paint.w>2.5?vec3(.125,.095,.065):paint.w>1.5?vec3(.33,.34,.29):vec3(.54,.32,.13));
+        }`,
+      fragmentShader: `
+        uniform vec3 haze;
+        uniform float depthLimit;
+        uniform vec4 lightPhase;
+        varying vec4 surface;
+        varying vec3 shade;
+        varying float distanceZ;
+        float hashCell(vec3 p) {
+          p = fract(p*.1031);
+          p += dot(p,p.yzx+33.33);
+          return fract((p.x+p.y)*p.z);
+        }
+        void main() {
+          vec3 color = shade;
+          if (surface.w>5.5) {
+            color *= .84+.32*hashCell(floor(surface.xyz*12.));
+          } else if (surface.w>4.5) {
+            vec2 uv = vec2((surface.x+surface.y)/3.1,(surface.z-1.)/3.45);
+            vec2 mask = 1.-smoothstep(vec2(.34,.26),vec2(.42,.34),abs(fract(uv)-.5));
+            float room = hashCell(vec3(floor(uv),17.));
+            vec3 glass = color*vec3(.33,.46,.58)*(.65+.55*room);
+            if (room>.78) glass += lightPhase.w*vec3(.39,.25,.12);
+            color = mix(color,glass,mask.x*mask.y);
+          } else if (surface.w>3.5) {
+            float leaf = hashCell(floor(surface.xyz*8.));
+            if (leaf<.12) discard;
+            color *= .58+.64*leaf+.36*hashCell(floor(surface.xyz*2.));
+          }
+          gl_FragColor = vec4(mix(color,haze,.035+.965*smoothstep(10.,depthLimit,distanceZ)),1.);
+          #include <colorspace_fragment>
+        }`,
+    })
+  }
+
+  update(style: SkyStyle, street?: GroundBounds | null, camera?: THREE.Camera, data?: StationData | null): void {
+    this.visible = false
+    if (!street || !camera || (style !== 'cbd' && style !== 'apartments')) return
+    if (data !== this.source) {
+      this.source = data
+      this.frontage = data && stationFrontage(data)
+      this.apron?.removeFromParent()
+      this.apron?.geometry.dispose()
+      this.apron = undefined
+      if (this.frontage) {
+        this.apron = new THREE.Mesh(model(this.frontage.parts), this.facade)
+        this.apron.name = 'Station frontage'
+        this.apron.position.z = STREET_TOP
+        this.apron.raycast = () => {}
+      }
+    }
+    const {x0,y0,x1,y1} = this.frontage?.bounds ?? street
+    const key = [style,x0,y0,x1,y1].join('/')
+    if (this.layout !== key) {
+      this.clear()
+      this.streets.clear()
+      this.shops.clear()
+      this.layout = key
+      this.row(x0-5,y1+6,x1+11-x0,0,style)
+      this.row(x0-5,y0-5,y1+11-y0,1,style)
+      this.row(x1+6,y0-5,x1+11-x0,2,style)
+      this.row(x1+6,y1+6,y1+11-y0,3,style)
+      this.add(this.streets,this.shops)
+    }
+    if (this.apron && !this.apron.parent) this.add(this.apron)
+    // A shallow orthographic orbit can start behind the near street.
+    // In perspective, retain side streets in the peripheral field of view.
+    const perspective = camera instanceof THREE.PerspectiveCamera
+    const eye = camera.position
+    camera.getWorldDirection(this.forward)
+    const {x,y} = this.forward
+    const overhead = this.forward.z < -.86
+    const facing = [y,-x,-y,x]
+    const inside = [eye.y<=y1+1,eye.x>=x0,eye.y>=y0,eye.x<=x1+1]
+    for (let i=0;i<4;i++) {
+      this.children[i].visible = overhead || facing[i] > .001 || (perspective && inside[i])
+      this.shops.children[i].visible = this.children[i].visible || this.forward.z < -.53
+    }
+    this.visible = true
+  }
+
+  private row(x: number, y: number, length: number, side: number, style: SkyStyle): void {
+    const group = new THREE.Group()
+    group.rotation.z = side*Math.PI/2
+    group.position.set(x,y,STREET_TOP)
+    this.add(group)
+    const street = group.clone(false), shops = group.clone(false)
+    this.streets.add(street)
+    this.shops.add(shops)
+    const {size, variants, blocks, districts} = kit
+    const columns = Math.max(1, Math.round(length/size))
+    const place = (id: number, parts: number[], cx: number, cy: number, scale: number, parent=group) => {
+      if (!this.models.has(id)) this.models.set(id,model(parts))
+      const mesh = new THREE.Mesh(this.models.get(id),this.facade)
+      mesh.position.set(cx,cy,0)
+      mesh.scale.x = scale
+      mesh.raycast = () => {}
+      parent.add(mesh)
+    }
+    place(-1,kit.edge.parts,(length-5)/2,-5,(length-5)/size,street)
+    // Fit the central columns once. Extend both ends in whole tiles,
+    // with one extra corner per side so adjoining streets never overlap.
+    for (let layer=0; layer*size<PHOTO_DEPTH; layer++) {
+      const tier = Math.min(2,layer) + (style === 'cbd' ? 3 : 0)
+      for (let col=-layer; col<=columns+layer; col++) {
+        const scale = col<0 || col>=columns ? 1 : length/(columns*size)
+        const cx = col>=columns ? length+(col-columns+.5)*size : (col+.5)*size*scale
+        const cy = layer*size
+        const variant = (side*7+layer*11+(col+layer)*5+Math.floor((col+layer)/4))%variants
+        const index = tier*variants+variant
+        const {parts,lots} = districts[index]
+        place(blocks.length+index,parts,cx,cy,scale,layer===0 ? street : group)
+        for (let i=0; i<lots.length; i+=4) {
+          const id = lots[i]
+          place(id,blocks[id].parts,cx+lots[i+1]*scale,cy+lots[i+2],scale*lots[i+3],i<8 ? shops : group)
+        }
+      }
+    }
+  }
+
+  dispose(): void {
+    this.removeFromParent()
+    this.apron?.geometry.dispose()
+    this.facade.dispose()
+    for (const model of this.models.values()) model.dispose()
+  }
+}

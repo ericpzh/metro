@@ -34,20 +34,32 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
-For Hide UI photo skies, keep Web `SkyPanorama.ts`, `PanoramaGround.ts`,
+For Hide UI skies, keep Web `SkyPanorama.ts`, `PanoramaGround.ts`,
 `SkySystem.ts` and Unity `StationSkySystem.cs`, `StationSky.shader` aligned.
-Use 440 m of camera-forward depth for both the photograph and the fog endpoint.
+Use 440 m of camera-forward depth for the sky and the fog endpoint.
 Keep the street top at 1 m and leave the padded station window open for excavations.
 Web extends the concrete with eight triangles and Unity intersects the sky ray
 with grade. Check shallow orthographic views as well as perspective.
-Stream three neighbouring detail tiles, wrapping within CBD sectors 2–5
-(1.75× height), apartment sectors 1–6 (1.4×), or forest sectors 0–7 (1×).
-Blend the game cloud cubemap above the skyline. Both renderers read
-`unity/Assets/StationDesigner/Resources/SkyPanoramas/CbdRoofline.json` as
-4096 source row offsets from row 2110, repeated twice across the 8192 px photo.
-Retrace that profile when replacing the CBD image. Verify the tower edges at
-dusk and the longitude wrap with `game/test/sky.test.mjs` and graphics-enabled
-Unity `HideUiPanorama` tests.
+Only forest streams photography, with three neighbouring detail tiles
+wrapping across sectors 0–7. The retired urban sources and credits live in
+`unity/archived-sky-panoramas/` outside Unity Resources. Test sky changes
+with `game/test/sky.test.mjs` and graphics-enabled Unity `HideUiPanorama` tests.
+
+For urban scenery, regenerate `SkyPanoramas/CityBlocks.json` with
+`node tools/city-blocks.mjs`. Keep Web `CityBlocks.ts` and Unity
+`StationCityBlocks.cs` / `StationCityBlocks.shader` aligned. Each 72 m block
+includes half the surrounding roads. Detail drops from modelled shopfronts
+to shaded windows with fins, then simple distant buildings. Fit the central
+columns to the surface bounds and add a corner per side per ring. Keep
+the first row of roads and planting visible when hiding near-side towers.
+
+Web `StationFrontage.ts` and Unity `StationFrontage.cs` derive a 14 m
+landscaped border from authored surface footprints. Underground extents
+still control the ground mesh, independently of the city. A street-level
+road can extend only if every cell across its end is exposed. Rebuild on
+document changes even when bounds stay fixed. The border and connections
+are Hide UI scenery only, excluded from picking, traffic, building and saves.
+Check Tanwei's four connections and a road blocked by an excavation.
 
 For outdoor dusk and night lighting, keep the daylight curve and light levels in sync
 between Web (`SkySystem.ts`, `lightRig.ts`) and Unity (`StationSkySystem.cs`,
