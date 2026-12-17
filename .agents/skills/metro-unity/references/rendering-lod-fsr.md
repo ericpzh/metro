@@ -542,7 +542,9 @@ and per-model triangle counts, see
 - `StationFinish.shader` reads the optional linear surface map for tangent-space
   slopes and roughness. `StationFinishRelief.hlsl` uses a separate repeating
   relief profile in original mesh coordinates. `ceil.baffle` and `ceil.baffle-cross`
-  give perpendicular rows of fins with a dark recess. `ceil.metal` has shallow
+  give perpendicular rows of fins (`0.28 m` pitch, `0.28` slat ratio, `0.060 m` depth)
+  with a dark recess and depth-based side cavity shading (`0.68` → `0.22`) so bars
+  stay distinct at grazing angles. `ceil.metal` has shallow
   cassette seams, `wall.enamel` and its tints have panel gaps, and `floor.tile`
   has recessed grout. Keep profile selection in `StationFinishLibrary` and
   shared paint IDs in `game/src/sim/finishes.ts`. These effects shade the existing

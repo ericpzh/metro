@@ -39,12 +39,18 @@ void ApplyBaffleRelief(float3 positionOS, float3 rayOS, float4 profile, half3 ti
     float sweep = clamp(ray.x * throughRecess / profile.y, -1.0, 1.0);
     float fin = FinishBand(phase + max(0.0, sweep), min(1.0, profile.z + abs(sweep)), footprint);
     float side = max(0.0, fin - front);
+    float u = frac(phase);
+    float gapU = u < profile.z * 0.5 ? (1.0 - profile.z) : max(0.0, u - profile.z);
+    float distFromEdge = sweep > 0.0 ? (1.0 - profile.z) - gapU : gapU;
+    float visibleSideSpan = min(1.0 - profile.z, max(0.001, abs(sweep)));
+    float slotDepth = lerp(saturate(distFromEdge / visibleSideSpan), 0.5, smoothstep(0.25, 0.75, footprint));
+    half sideShade = lerp(0.68h, 0.22h, (half)slotDepth);
     float hangerCycle = (planePosition.y + ray.y * throughRecess) / 1.25;
     float hanger = FinishBand(frac(hangerCycle), 0.045, fwidth(hangerCycle));
     half3 recess = lerp(half3(0.035h, 0.040h, 0.050h), half3(0.10h, 0.11h, 0.12h), hanger);
     half3 slat = tint * half3(0.86h, 0.87h, 0.85h);
-    // Keep side paint darker within the slot, with its own response to light.
-    surface.albedo = recess * (1.0h - fin) + slat * (front + side * 0.69h);
+    // Darken fin sides deeper inside each slot so adjacent bars stay distinct even when occluded.
+    surface.albedo = recess * (1.0h - fin) + slat * (front + side * sideShade);
     surface.smoothness = lerp(0.25h, 0.49h, fin);
     float3 sideOS = crosswise ? float3(0, 0, -sign(sweep)) : float3(-sign(sweep), 0, 0);
     half3 sideWS = TransformObjectToWorldNormal(sideOS, false);

@@ -151,7 +151,10 @@ and `floor.tile`), keep the dedicated `ceiling` (`天花`) palette
 sub-group in `game/src/sim/finishes.ts`, `StationLoadCoordinator.cs`, Web shaders
 (`game/src/render/finishRelief.ts` `BaffleCeilingMaterial`/`PanelReliefMaterial` and
 `ceilingLattice.ts`), and Unity `StationFinishRelief.hlsl` (profiles `1`–`5`, `9`–`12`,
-bound in `StationFinishLibrary.cs`) in sync. Project strip cassette UVs in document
+bound in `StationFinishLibrary.cs`) in sync. Keep `ceil.baffle`/`ceil.baffle-cross`
+at `0.28 m` pitch, `0.28` slat ratio, and `0.060 m` fin depth with depth-based
+slot cavity shading (`0.68` → `0.22` along `slotDepth`) so dark gaps remain visible
+to ~16.6° elevation and individual bars stay separated at grazing angles. Project strip cassette UVs in document
 metres across cell boundaries. Each 2 m strip cassette groups five strips with
 thin folded seams and wide dark channels between groups. Match the cassette
 insets and seam pitch in the albedo and both relief shaders, including the

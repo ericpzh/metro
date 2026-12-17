@@ -190,7 +190,7 @@ public class StationFinishLibraryTests {
         var concrete = library.For("floor.concrete").GetVector("_FinishRelief");
         var aluzinc = library.For("roof.aluzinc").GetVector("_FinishRelief");
         var roofTile = library.For("roof.tile").GetVector("_FinishRelief");
-        Assert.AreEqual(new Vector4(1, .28f, .28f, .115f), baffle);
+        Assert.AreEqual(new Vector4(1, .28f, .28f, .06f), baffle);
         Assert.AreEqual(new Vector4(2, baffle.y, baffle.z, baffle.w), crosswise);
         Assert.AreEqual(new Vector4(3, .6f, 1.2f, .012f), panel);
         Assert.AreEqual(new Vector4(4, 1, 1, .008f), enamel);

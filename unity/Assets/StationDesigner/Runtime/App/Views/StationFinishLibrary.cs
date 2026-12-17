@@ -441,8 +441,8 @@ namespace Metro.App.Views {
             if (material.HasProperty("_SmoothnessTextureChannel")) material.SetFloat("_SmoothnessTextureChannel", 0f);
             if (material.HasProperty("_FinishRelief")) {
                 var relief = resolved.Facts.BaseId switch {
-                    "ceil.baffle" => new Vector4(1f, .28f, .28f, .115f),
-                    "ceil.baffle-cross" => new Vector4(2f, .28f, .28f, .115f),
+                    "ceil.baffle" => new Vector4(1f, .28f, .28f, .06f),
+                    "ceil.baffle-cross" => new Vector4(2f, .28f, .28f, .06f),
                     "ceil.metal" => new Vector4(3f, .6f, 1.2f, .012f),
                     "wall.enamel" => new Vector4(4f, 1f, 1f, .008f),
                     "floor.tile" => new Vector4(5f, .5f, .5f, .004f),
