@@ -73,8 +73,17 @@ Regenerate city plant placements with `node tools/city-blocks.mjs`. Give each
 near street tile independent tree indices. Keep shop meshes shared because
 planter shrubs add foliage without changing indices. Web restores the original
 indices beyond the 5 m hysteresis band. Unity builds the full planted border
-once per layout and tier without a distance cutoff. Hide all generated scenery
-below grade (Web camera Z < 1, Unity camera Y < 1) and restore it on resurfacing.
+once per layout and tier without a distance cutoff.
+
+Check camera height on every panorama update, including frames where time and
+style stay fixed. Use Web camera Z against `STREET_TOP` and Unity camera Y
+against the sky shader's grade plane (1 m). Below grade hide the generated
+streets, frontage, buildings, vegetation and extended pavement together.
+Keep the sky visible. Restore the scenery at grade. The selected editor floor
+does not determine camera height. Test both perspective and orthographic
+cameras above, below and back at grade for CBD, apartments and forest with
+`node --test game/test/sky.test.mjs` and Unity's `HideUiPanorama` tests.
+
 Keep shared tree meshes and materials alive when releasing the instances.
 
 For outdoor dusk and night lighting, keep the daylight curve and light levels in sync
