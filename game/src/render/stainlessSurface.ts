@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { injectRoomNightField } from './roomNightField.ts'
 
 /**
  * Physically-based #4 hairline-brushed 304 stainless steel surface module for Three.js.
@@ -649,7 +650,9 @@ const FRAGMENT_EVAL = /* glsl */ `
 		stIndirectSpec *= stUndersideOcclusion;
 
 		vec3 stIndirectDiffuse = stDiffuseCol * stAmbient * stCavityAo;
-		vec3 stFinalRgb = stHighlightShoulder( stIndirectDiffuse + stIndirectSpec + stDirect );
+		vec3 stRoomNight = sampleRoomNightIrradiance( vStainlessWorldPos, stGeomN );
+		vec3 stRoomNightMetal = ( stDiffuseCol + stF0 * 0.42 ) * stRoomNight;
+		vec3 stFinalRgb = stHighlightShoulder( stIndirectDiffuse + stIndirectSpec + stDirect + stRoomNightMetal );
 
 		reflectedLight.directDiffuse = vec3( 0.0 );
 		reflectedLight.directSpecular = vec3( 0.0 );
@@ -718,6 +721,7 @@ export function stainlessOnBeforeCompile(
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>\n${FRAGMENT_HELPERS}`)
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FRAGMENT_EVAL}`)
+  injectRoomNightField(shader, { skipStandardEval: true })
 }
 
 /** True when `material` carries the station's brushed stainless `onBeforeCompile` hook. */

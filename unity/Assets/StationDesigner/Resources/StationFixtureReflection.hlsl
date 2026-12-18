@@ -111,9 +111,9 @@ half3 IndoorFixtureNightLight(float3 positionWS, float3 normalWS, half nightFact
             half room = saturate(raw * 1.45h);
             room = room / (0.28h + 0.72h * room);
             half facing = lerp(0.52h, 1.0h, saturate((half)normalWS.y * 0.5h + 0.5h));
-            // Night fill targets the daytime room irradiance (ambient + sun share, ~0.6) so a room reads the same
+            // Night fill targets the daytime room irradiance (ambient + sun share, ~0.5) so a room reads the same
             // at day and night. One uniform gain for every point: no indoor/outdoor or storey test.
-            half strength = (room * facing * 0.62h + signGlow * 0.5h) * nightFactor;
+            half strength = (room * facing * 0.50h + signGlow * 0.5h) * nightFactor;
             irr = half3(0.98h, 0.96h, 0.91h) * strength;
         }
     }
@@ -125,8 +125,8 @@ half3 IndoorFixtureNightLight(float3 positionWS, float3 normalWS, half nightFact
 half3 StationNightLightLimit(half3 light, float3 positionWS, half3 normalWS)
 {
     half peak = max(light.r, max(light.g, light.b));
-    half over = max(peak - 0.62h, 0.0h);
-    half limited = min(peak, 0.62h) + over / (1.0h + over * 1.6h);
+    half over = max(peak - 0.50h, 0.0h);
+    half limited = min(peak, 0.50h) + over / (1.0h + over * 1.6h);
     return light * (limited / max(peak, 1e-4h));
 }
 

@@ -1,4 +1,5 @@
 import { MeshStandardMaterial } from 'three'
+import { injectRoomNightField } from './roomNightField.ts'
 
 // Shared slope-aware 3D roof projection for both 铝锌屋顶 and 瓦片.
 //
@@ -321,6 +322,7 @@ export class AluzincRoofMaterial extends MeshStandardMaterial {
         vec3 aluzincEye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
         applyAluzincRoofRelief(aluzincEye, nonPerturbedNormal, diffuseColor.rgb, normal, roughnessFactor);
       `)
+    injectRoomNightField(shader)
   }
 
   override customProgramCacheKey(): string {
@@ -343,6 +345,7 @@ export class RoofTileMaterial extends MeshStandardMaterial {
         vec3 roofTileEye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
         applyRoofTileRelief(roofTileEye, nonPerturbedNormal, diffuseColor.rgb, normal, roughnessFactor);
       `)
+    injectRoomNightField(shader)
   }
 
   override customProgramCacheKey(): string {

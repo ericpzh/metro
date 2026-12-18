@@ -1,4 +1,5 @@
 import { Color, MeshStandardMaterial } from 'three'
+import { injectRoomNightField } from './roomNightField.ts'
 
 const varyings = /* glsl */ `
 varying vec3 vLatticeFace;
@@ -79,6 +80,7 @@ export class TriangularLatticeMaterial extends MeshStandardMaterial {
         #endif
         applyLattice(latticeEye, nonPerturbedNormal, latticeShade, diffuseColor.rgb, normal, roughnessFactor, metalnessFactor);
       `)
+    injectRoomNightField(shader)
   }
 
   override customProgramCacheKey(): string {

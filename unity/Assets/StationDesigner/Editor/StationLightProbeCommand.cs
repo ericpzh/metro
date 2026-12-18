@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using Metro.App;
+using Newtonsoft.Json.Linq;
 using Unity.Pipeline.Commands;
 using UnityEngine;
 
@@ -23,6 +24,17 @@ namespace Metro.Editor {
             return best;
         }
 
+        static void Send(StationGameHost host, string key, JToken value) {
+            var envelope = new JObject {
+                ["schemaVersion"] = StationCommandRouter.SchemaVersion,
+                ["id"] = "light-probe-" + key,
+                ["sessionId"] = "light-probe",
+                ["type"] = "view.set",
+                ["payload"] = new JObject { ["key"] = key, ["value"] = value },
+            };
+            host.SendForTest(envelope.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
         static Vector3 Parse(string text, Vector3 fallback) {
             if (string.IsNullOrEmpty(text)) return fallback;
             var p = text.Split(',');
@@ -42,10 +54,20 @@ namespace Metro.Editor {
             [CliArg("target", "World point to look at x,y,z; empty keeps the current rotation.")] string target = "",
             [CliArg("daylights", "Comma list of daylight levels to render.")] string daylights = "1,0",
             [CliArg("output-prefix", "Path prefix for the PNGs.")] string outputPrefix = ".preview/light-probe",
+            [CliArg("level", "Active storey in metres (e.g. -10); blank keeps the current one.")] string level = "",
+            [CliArg("full-view", "Show ceiling, walls, ground and roof like normal play.")] bool fullView = false,
             [CliArg("width", "Image width.")] int width = 1280,
             [CliArg("height", "Image height.")] int height = 720) {
             var cam = FindViewCamera();
             if (cam == null) { cmd.Log.Error("No view camera. Enter Play Mode with a station loaded."); return ExitCode.Failed; }
+            var host = UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
+            if (host != null) {
+                if (fullView) {
+                    Send(host, "ceiling", true); Send(host, "walls", true); Send(host, "ground", true); Send(host, "roof", true);
+                }
+                if (!string.IsNullOrEmpty(level))
+                    Send(host, "level", JToken.FromObject(float.Parse(level, CultureInfo.InvariantCulture)));
+            }
             var savedPos = cam.transform.position;
             var savedRot = cam.transform.rotation;
             var savedTarget = cam.targetTexture;
@@ -57,8 +79,8 @@ namespace Metro.Editor {
                 string prefix = Path.GetFullPath(outputPrefix);
                 Directory.CreateDirectory(Path.GetDirectoryName(prefix));
                 foreach (var part in daylights.Split(',')) {
-                    float level = Mathf.Clamp01(float.Parse(part.Trim(), CultureInfo.InvariantCulture));
-                    StationRenderRig.SetOutdoorDaylight(level);
+                    float day = Mathf.Clamp01(float.Parse(part.Trim(), CultureInfo.InvariantCulture));
+                    StationRenderRig.SetOutdoorDaylight(day);
                     cam.targetTexture = rt;
                     cam.Render();
                     cam.targetTexture = null;
@@ -71,9 +93,9 @@ namespace Metro.Editor {
                     double sum = 0;
                     for (int i = 0; i < px.Length; i += 7) sum += 0.2126 * px[i].r + 0.7152 * px[i].g + 0.0722 * px[i].b;
                     double mean = sum / (px.Length / 7 + 1) / 255.0;
-                    string path = prefix + "-d" + level.ToString("0.##", CultureInfo.InvariantCulture) + ".png";
+                    string path = prefix + "-d" + day.ToString("0.##", CultureInfo.InvariantCulture) + ".png";
                     File.WriteAllBytes(path, tex.EncodeToPNG());
-                    cmd.Log.Info("daylight " + level + " mean luma " + mean.ToString("0.000", CultureInfo.InvariantCulture) + " -> " + path);
+                    cmd.Log.Info("daylight " + day + " mean luma " + mean.ToString("0.000", CultureInfo.InvariantCulture) + " -> " + path);
                 }
                 return ExitCode.Success;
             } catch (Exception e) {

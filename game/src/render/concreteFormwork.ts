@@ -1,4 +1,5 @@
 import { MeshStandardMaterial } from 'three'
+import { injectRoomNightField } from './roomNightField.ts'
 
 const varyings = /* glsl */ `
 varying vec3 vConcreteFace;
@@ -103,6 +104,7 @@ export class ConcreteFormworkMaterial extends MeshStandardMaterial {
         vec3 concreteEye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
         applyConcreteRelief(concreteEye, nonPerturbedNormal, diffuseColor.rgb, normal, roughnessFactor);
       `)
+    injectRoomNightField(shader)
   }
 
   override customProgramCacheKey(): string {

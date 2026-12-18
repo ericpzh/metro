@@ -1,4 +1,5 @@
 import { Color, MeshStandardMaterial } from 'three'
+import { injectRoomNightField } from './roomNightField.ts'
 
 // Station finish relief shaders mirrored from Unity `StationFinishRelief.hlsl`
 // so baffle ceilings (`ceil.baffle`, `ceil.baffle-cross`) and recessed panel
@@ -102,6 +103,7 @@ export class BaffleCeilingMaterial extends MeshStandardMaterial {
         #endif
         applyBaffleRelief(baffleEye, nonPerturbedNormal, baffleShade, diffuseColor.rgb, normal, roughnessFactor);
       `)
+    injectRoomNightField(shader)
   }
 
   override customProgramCacheKey(): string {
@@ -252,6 +254,7 @@ export class PanelReliefMaterial extends MeshStandardMaterial {
         vec3 panelEye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
         applyPanelRelief(panelEye, nonPerturbedNormal, diffuseColor.rgb, normal, roughnessFactor);
       `)
+    injectRoomNightField(shader)
   }
 
   override customProgramCacheKey(): string {

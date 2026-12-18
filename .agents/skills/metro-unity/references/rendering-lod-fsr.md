@@ -577,7 +577,7 @@ and per-model triangle counts, see
   `12 m` reach, `384 px` max tile edge, computing each plane's `minFloor` from
   its fixtures' own `StationFloors.Band(facts.Z, ...)` so high-mounted lights
   such as Tanwei 3F `z = 11` / `16 m` hangers never mis-band to 4F, zero
-  `ActiveLevel` dependency) evaluated by `IndoorFixtureNightLight` in
+  `ActiveLevel` dependency) evaluated by `IndoorFixtureNightLight` (uniform `0.50h` gain + position-independent `StationNightLightLimit` soft cap, zero indoor/outdoor detection) in
   `StationFinish.shader`, `StationStainless.hlsl`, `StationSectionLit.shader`,
   and `StationStaffUniform.shader` (opaque surfaces + lit decals, excluding
   Ghost/Clear clones; metallic painted finishes retain `lerp(1.0, 0.35, metallic)`

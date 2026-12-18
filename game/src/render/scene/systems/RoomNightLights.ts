@@ -4,16 +4,47 @@ import { STOREY_HEIGHT } from '../../../sim/constants.ts'
 import { floorHeightAt } from '../../../sim/floors.ts'
 import { WALL_LIGHT_HEAD, isWallLight, LIGHT_DEPTH, lightCeilingZ, lightOffset } from '../../../sim/lights.ts'
 import { hangCeilingLocal } from '../../../sim/placement.ts'
+import {
+  buildRoomNightField,
+  clearRoomNightField,
+  setRoomNightFieldFactor,
+} from '../../roomNightField.ts'
 
 export const ROOM_NIGHT_LIGHT_POOL_SIZE = 12
-export const STREET_NIGHT_LIGHT_POOL_SIZE = 12
+export const STREET_NIGHT_LIGHT_POOL_SIZE = 6
+export const WALL_NIGHT_LIGHT_POOL_SIZE = 4
+
+function nightLightSignature(modules: readonly Module[]): string {
+  let count = 0
+  let hash = 2166136261
+  for (let i = 0; i < modules.length; i++) {
+    const mod = modules[i]
+    const t = mod.type
+    if (t !== 'light' && t !== 'street-lamp' && t !== 'road') continue
+    count++
+    const tag = t === 'light' ? 1 : t === 'street-lamp' ? 2 : 3
+    hash = Math.imul(hash ^ tag, 16777619)
+    hash = Math.imul(hash ^ mod.x, 16777619)
+    hash = Math.imul(hash ^ mod.y, 16777619)
+    hash = Math.imul(hash ^ mod.z, 16777619)
+    hash = Math.imul(hash ^ (mod.rot ?? 0), 16777619)
+    if (t === 'light') {
+      const v = mod.cfg?.variant
+      const vc = v === 'spot' ? 1 : v === 'wall' ? 2 : v === 'rectangular' ? 3 : 0
+      hash = Math.imul(hash ^ vc, 16777619)
+    } else if (t === 'road') {
+      hash = Math.imul(hash ^ (mod.w ?? 0), 16777619)
+      hash = Math.imul(hash ^ (mod.d ?? 0), 16777619)
+    }
+  }
+  return `${count}:${hash >>> 0}`
+}
 
 const ROOM_CLUSTER_METRES = 8
 const STREET_CLUSTER_METRES = 14
 const FADE_START_METRES = 90
 const FADE_END_METRES = 150
-const ROOM_LIGHT_RANGE = 22
-const ROOM_LIGHT_DECAY = 1.6
+const WALL_LIGHT_DECAY = 1.6
 const STREET_LIGHT_RANGE = 28
 const STREET_LIGHT_DECAY = 1.45
 const ROOM_LIGHT_COLOR = 0xfff7eb
@@ -162,6 +193,7 @@ function updateLightPool(
   focus: THREE.Vector3,
   nightScale: number,
   range: number,
+  gain = 1,
 ): number {
   const maxDistSq = FADE_END_METRES * FADE_END_METRES
   const ranked: { cluster: NightLightCluster; distSq: number; score: number }[] = []
@@ -188,7 +220,7 @@ function updateLightPool(
     const fade = dist <= FADE_START_METRES
       ? 1
       : Math.max(0, (FADE_END_METRES - dist) / (FADE_END_METRES - FADE_START_METRES))
-    const intensity = cluster.intensity * fade * fade * nightScale
+    const intensity = cluster.intensity * fade * fade * nightScale * gain
     const light = pool[i]!
     if (intensity <= 0.01) {
       light.intensity = 0
@@ -219,14 +251,17 @@ function updateLightPool(
 }
 
 /**
- * Bounded pools of night-only point and spot lights for indoor ceiling and wall fixtures
- * and outdoor street lamps (manual + road-generated). Completely detached in daytime /
- * editing mode; when active at night in Hide UI mode, all pool slots stay attached so
- * camera motion never triggers WebGL shader recompilations.
+ * Night lighting coordinator:
+ * - Ceiling `light` fixtures are rasterized into the floor-agnostic 2D tiled shader light
+ *   field (`roomNightField.ts`, mirroring Unity's `_StationIndoorNightField`) so rooms
+ *   across every elevation receive even, bounded diffuse illumination without point-light
+ *   specular blowouts or pitch-black pillar back-faces.
+ * - Wall sconces/spotlights (`wallPool`) and outdoor street lamps (`streetPool`) use
+ *   bounded Three.js light pools that detach completely in daylight / editing mode.
  */
 export class RoomNightLights {
   private readonly scene: THREE.Scene
-  private readonly roomPool: THREE.PointLight[]
+  private readonly roomPoolLimit: number
   private readonly streetPool: THREE.PointLight[]
   private readonly wallPool: THREE.SpotLight[] = []
   private walls: NightLightCluster[] = []
@@ -235,7 +270,9 @@ export class RoomNightLights {
   private streetClusters: NightLightCluster[] = []
   private sourceModules: readonly Module[] | null = null
   private sourceCells: readonly unknown[] | null = null
+  private sourceFloors: unknown = null
   private sourceRoadRootCount = -1
+  private sourceLightSig = ''
   private activeRoomCount = 0
   private activeStreetCount = 0
 
@@ -245,11 +282,7 @@ export class RoomNightLights {
     streetPoolSize = STREET_NIGHT_LIGHT_POOL_SIZE,
   ) {
     this.scene = scene
-    this.roomPool = Array.from({ length: roomPoolSize }, () => {
-      const light = new THREE.PointLight(ROOM_LIGHT_COLOR, 0, ROOM_LIGHT_RANGE, ROOM_LIGHT_DECAY)
-      light.position.set(0, 0, -9999)
-      return light
-    })
+    this.roomPoolLimit = roomPoolSize
     this.streetPool = Array.from({ length: streetPoolSize }, () => {
       const light = new THREE.PointLight(STREET_LIGHT_COLOR, 0, STREET_LIGHT_RANGE, STREET_LIGHT_DECAY)
       light.position.set(0, 0, -9999)
@@ -273,6 +306,10 @@ export class RoomNightLights {
     return this.activeStreetCount
   }
 
+  get shaderLightKey(): string {
+    return `${this.attached ? 1 : 0}:${this.streetPool.length}:${this.wallPool.length}`
+  }
+
   update(
     data: StationData | null,
     appliedDaylight: number,
@@ -282,7 +319,8 @@ export class RoomNightLights {
   ): void {
     const nightFactor = THREE.MathUtils.clamp(1 - appliedDaylight, 0, 1)
     const nightScale = nightFactor > 0.15 ? smoothstep(0.15, 0.75, nightFactor) : 0
-    if (!enabled || !data || !camera || nightScale <= 0.001) {
+    if (!enabled || !data || !camera || nightFactor <= 0.001) {
+      setRoomNightFieldFactor(0)
       this.detach()
       return
     }
@@ -294,49 +332,58 @@ export class RoomNightLights {
     if (
       this.sourceModules !== data.modules ||
       this.sourceCells !== data.cells ||
+      this.sourceFloors !== data.floors ||
       this.sourceRoadRootCount !== roadRootCount
     ) {
+      const lightSig = this.sourceModules === data.modules ? this.sourceLightSig : nightLightSignature(data.modules)
+      const geometryChanged =
+        this.sourceCells !== data.cells ||
+        this.sourceFloors !== data.floors ||
+        this.sourceRoadRootCount !== roadRootCount ||
+        lightSig !== this.sourceLightSig
       this.sourceModules = data.modules
       this.sourceCells = data.cells
+      this.sourceFloors = data.floors
       this.sourceRoadRootCount = roadRootCount
-      this.walls = []
-      for (const mod of data.modules) {
-        if (mod.type !== 'light' || !isWallLight(mod.cfg)) continue
-        const { inset, pitch, throwOffset, halfAngle, intensity } = WALL_LIGHT_HEAD[mod.cfg.variant === 'spot' ? 'spot' : 'wall']
-        const yaw = (mod.rot ?? 0) * Math.PI / 2
-        const forward = new THREE.Vector3(-Math.sin(yaw), Math.cos(yaw), 0)
-        const direction = forward.clone().multiplyScalar(Math.cos(pitch)).setZ(-Math.sin(pitch))
-        const { x, y, z } = new THREE.Vector3(mod.x + .5, mod.y + .5, mod.z + 1.5)
-          .addScaledVector(forward, inset).addScaledVector(direction, throwOffset)
-        this.walls.push({ x, y, z, count: 1, intensity, beam: { direction, angle: THREE.MathUtils.degToRad(halfAngle) } })
+      this.sourceLightSig = lightSig
+      if (geometryChanged) {
+        this.walls = []
+        for (const mod of data.modules) {
+          if (mod.type !== 'light' || !isWallLight(mod.cfg)) continue
+          const { inset, pitch, throwOffset, halfAngle, intensity } = WALL_LIGHT_HEAD[mod.cfg.variant === 'spot' ? 'spot' : 'wall']
+          const yaw = (mod.rot ?? 0) * Math.PI / 2
+          const forward = new THREE.Vector3(-Math.sin(yaw), Math.cos(yaw), 0)
+          const direction = forward.clone().multiplyScalar(Math.cos(pitch)).setZ(-Math.sin(pitch))
+          const { x, y, z } = new THREE.Vector3(mod.x + .5, mod.y + .5, mod.z + 1.5)
+            .addScaledVector(forward, inset).addScaledVector(direction, throwOffset)
+          this.walls.push({ x, y, z, count: 1, intensity, beam: { direction, angle: THREE.MathUtils.degToRad(halfAngle) } })
+        }
+        this.roomClusters = clusterCeilingRoomLights(data)
+        this.streetClusters = clusterStreetLamps(data, roadRoots)
+        buildRoomNightField(data)
       }
-      this.roomClusters = clusterCeilingRoomLights(data)
-      this.streetClusters = clusterStreetLamps(data, roadRoots)
     }
 
     if (!this.walls.length && this.roomClusters.length === 0 && this.streetClusters.length === 0) {
+      setRoomNightFieldFactor(0)
       this.detach()
       return
     }
 
-    const count = Math.min(8, this.walls.length)
+    setRoomNightFieldFactor(nightFactor)
+
+    const count = Math.min(WALL_NIGHT_LIGHT_POOL_SIZE, this.walls.length)
     if (count !== this.wallPool.length) {
       this.detach()
       this.wallPool.length = 0
-      for (let i = 0; i < count; i++) this.wallPool.push(new THREE.SpotLight(ROOM_LIGHT_COLOR, 0, 10, 1, .42, ROOM_LIGHT_DECAY))
+      for (let i = 0; i < count; i++) this.wallPool.push(new THREE.SpotLight(ROOM_LIGHT_COLOR, 0, 10, 1, .42, WALL_LIGHT_DECAY))
     }
     this.attach()
 
     const camPos = camera.position
     const focus = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(18).add(camPos)
-    this.activeRoomCount = updateLightPool(
-      this.roomPool,
-      this.roomClusters,
-      camPos,
-      focus,
-      nightScale,
-      ROOM_LIGHT_RANGE,
-    )
+    // Ceiling lights illuminate every room uniformly through the shader light field.
+    this.activeRoomCount = this.roomPoolLimit > 0 ? this.roomClusters.length : 0
     this.activeRoomCount += updateLightPool(this.wallPool, this.walls, camPos, focus, nightScale, 10)
     this.activeStreetCount = updateLightPool(
       this.streetPool,
@@ -350,7 +397,6 @@ export class RoomNightLights {
 
   private attach(): void {
     if (this.attached) return
-    for (const light of this.roomPool) this.scene.add(light)
     for (const light of this.streetPool) this.scene.add(light)
     for (const light of this.wallPool) this.scene.add(light, light.target)
     this.attached = true
@@ -360,10 +406,6 @@ export class RoomNightLights {
     this.activeRoomCount = 0
     this.activeStreetCount = 0
     if (!this.attached) return
-    for (const light of this.roomPool) {
-      light.intensity = 0
-      light.removeFromParent()
-    }
     for (const light of this.streetPool) {
       light.intensity = 0
       light.removeFromParent()
@@ -373,12 +415,15 @@ export class RoomNightLights {
   }
 
   dispose(): void {
+    clearRoomNightField()
     this.detach()
     this.walls = []
     this.roomClusters = []
     this.streetClusters = []
     this.sourceModules = null
     this.sourceCells = null
+    this.sourceFloors = null
     this.sourceRoadRootCount = -1
+    this.sourceLightSig = ''
   }
 }
