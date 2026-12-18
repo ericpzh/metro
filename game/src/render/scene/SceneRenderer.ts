@@ -1433,6 +1433,7 @@ export class SceneRenderer {
       if (nightLightKey !== this.lastNightLightKey) {
         this.lastNightLightKey = nightLightKey
         this.trainPrograms = new WeakMap()
+        this.cctvMonitors.invalidateCompiledPrograms()
       }
       if (!this.standalonePresentation) {
         const street = this.ctx.hideGround || this.ctx.cutaway ? null : this.chunks.streetBounds

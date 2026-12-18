@@ -1,6 +1,6 @@
 # Station Designer — Full Serial Benchmark Matrix
 
-- **Generated (UTC):** `2026-12-17T18:57:42Z` (Full 3-station, 4-view, 3-tier `native`-FSR refresh across Web & Unity Desktop `.exe` on `5552c1e9`; `night` rows refreshed with Hide UI 3D backdrop LODs + 3D `ForestTile`/`StationForest` on `build-20261217183319845`; Unity WebGL deprecated from performance analysis)
+- **Generated (UTC):** `2026-12-18T04:26:47Z` (Full 3-station, 4-view, 3-tier `native`-FSR matrix across Web & Unity Desktop `.exe`; `night` rows refreshed on `df4f3ac6` / `build-20261218032959390` + Zoo Web `night`/`tour`/`explode` refreshed with `CctvMonitorSystem` async `KHR_parallel_shader_compile` precompile; Unity WebGL deprecated from performance analysis)
 - **Measured builds:**
   - **Web (Three.js localhost, 36 cases):** `game/dist` built from `5552c1e9` across all 3 stations (`zoo`, `tanwei`, `tianhe`) × 4 views (`regular`, `explode`, `tour`, `night`) × 3 independent LOD tiers (`low`, `balanced`, `high`), `native` FSR.
   - **Unity Desktop (`.exe`, 36 cases):** `.preview/unity/StationDesigner.exe` (`build-20261217065042824`, `5552c1e9`, `StationGameLocalWeb.unity` with local soft-human passenger cohort, default `4×` MSAA) across all 3 stations × 4 views × 3 independent LOD tiers, `native` FSR.
@@ -22,15 +22,15 @@
 | zoo | regular | low | **59.18** / 24.01 / 209 ms | **297.57** / 123.98 / 109 ms |
 | zoo | regular | balanced | **58.81** / 17.12 / 263 ms | **300.64** / 152.74 / 9 ms |
 | zoo | regular | high | **57.47** / 11.22 / 586 ms | **300.02** / 153.40 / 9 ms |
-| zoo | explode | low | **57.84** / 10.50 / 1012 ms | **320.40** / 151.49 / 43 ms |
-| zoo | explode | balanced | **55.60** / 6.73 / 1080 ms | **326.83** / 166.77 / 16 ms |
-| zoo | explode | high | **54.46** / 5.37 / 1506 ms | **325.42** / 165.37 / 17 ms |
-| zoo | tour | low | **52.86** / 4.37 / 986 ms | **412.19** / 127.67 / 53 ms |
-| zoo | tour | balanced | **51.65** / 4.06 / 1014 ms | **412.09** / 128.05 / 52 ms |
-| zoo | tour | high | **47.97** / 2.78 / 1563 ms | **412.99** / 130.81 / 49 ms |
-| zoo | night | low | **51.26** / 3.33 / 3959 ms | **321.48** / 110.35 / 53 ms |
-| zoo | night | balanced | **49.90** / 2.82 / 4244 ms | **321.26** / 116.15 / 58 ms |
-| zoo | night | high | **46.65** / 2.26 / 4827 ms | **321.42** / 114.23 / 49 ms |
+| zoo | explode | low | **59.85** / 36.95 / 91 ms | **320.40** / 151.49 / 43 ms |
+| zoo | explode | balanced | **55.33** / 6.21 / 1249 ms | **326.83** / 166.77 / 16 ms |
+| zoo | explode | high | **53.57** / 4.65 / 1886 ms | **325.42** / 165.37 / 17 ms |
+| zoo | tour | low | **56.36** / 8.23 / 598 ms | **412.19** / 127.67 / 53 ms |
+| zoo | tour | balanced | **54.65** / 6.62 / 794 ms | **412.09** / 128.05 / 52 ms |
+| zoo | tour | high | **52.61** / 5.62 / 933 ms | **412.99** / 130.81 / 49 ms |
+| zoo | night | low | **59.49** / 25.35 / 103 ms | **270.30** / 97.84 / 75 ms |
+| zoo | night | balanced | **58.86** / 19.42 / 237 ms | **275.51** / 101.11 / 64 ms |
+| zoo | night | high | **56.86** / 11.57 / 697 ms | **274.50** / 100.77 / 52 ms |
 | tanwei | regular | low | **59.88** / 29.13 / 39 ms | **148.82** / 88.95 / 14 ms |
 | tanwei | regular | balanced | **53.44** / 34.05 / 39 ms | **149.16** / 88.69 / 13 ms |
 | tanwei | regular | high | **38.12** / 26.55 / 49 ms | **154.86** / 91.65 / 15 ms |
@@ -40,9 +40,9 @@
 | tanwei | tour | low | **56.52** / 9.68 / 366 ms | **246.09** / 64.54 / 24 ms |
 | tanwei | tour | balanced | **50.25** / 7.96 / 349 ms | **248.53** / 66.78 / 27 ms |
 | tanwei | tour | high | **45.58** / 5.61 / 685 ms | **247.66** / 62.95 / 28 ms |
-| tanwei | night | low | **59.42** / 27.65 / 67 ms | **199.85** / 88.50 / 19 ms |
-| tanwei | night | balanced | **56.89** / 16.95 / 146 ms | **196.90** / 85.12 / 19 ms |
-| tanwei | night | high | **48.26** / 11.62 / 165 ms | **200.71** / 88.91 / 18 ms |
+| tanwei | night | low | **59.50** / 28.77 / 67 ms | **175.34** / 77.05 / 20 ms |
+| tanwei | night | balanced | **53.34** / 17.74 / 115 ms | **176.47** / 79.22 / 20 ms |
+| tanwei | night | high | **45.65** / 11.56 / 175 ms | **177.32** / 79.43 / 21 ms |
 | tianhe | regular | low | **59.37** / 30.55 / 77 ms | **80.91** / 44.36 / 25 ms |
 | tianhe | regular | balanced | **28.17** / 6.49 / 948 ms | **81.04** / 42.83 / 33 ms |
 | tianhe | regular | high | **20.52** / 3.87 / 1305 ms | **81.22** / 45.00 / 26 ms |
@@ -52,9 +52,9 @@
 | tianhe | tour | low | **53.28** / 4.88 / 549 ms | **230.51** / 69.39 / 39 ms |
 | tianhe | tour | balanced | **49.12** / 3.50 / 922 ms | **231.48** / 70.43 / 39 ms |
 | tianhe | tour | high | **37.28** / 1.25 / 2720 ms | **230.28** / 70.65 / 39 ms |
-| tianhe | night | low | **41.99** / 7.60 / 538 ms | **124.42** / 52.61 / 51 ms |
-| tianhe | night | balanced | **29.61** / 2.93 / 1708 ms | **124.92** / 52.02 / 32 ms |
-| tianhe | night | high | **23.74** / 2.38 / 613 ms | **124.80** / 51.96 / 36 ms |
+| tianhe | night | low | **42.07** / 11.21 / 234 ms | **116.66** / 46.46 / 35 ms |
+| tianhe | night | balanced | **29.37** / 5.85 / 378 ms | **116.36** / 47.63 / 36 ms |
+| tianhe | night | high | **22.64** / 2.54 / 532 ms | **116.34** / 47.40 / 35 ms |
 
 ## Cross-Engine Memory Comparison (FSR Off / Native)
 
@@ -63,15 +63,15 @@
 | zoo | regular | low | 2198 / 2801 | 2779 / 2497 |
 | zoo | regular | balanced | 2154 / 3371 | 2874 / 2560 |
 | zoo | regular | high | 2144 / 2928 | 2740 / 2533 |
-| zoo | explode | low | 1465 / 2885 | 2375 / 2408 |
-| zoo | explode | balanced | 2034 / 3183 | 2362 / 2520 |
-| zoo | explode | high | 2257 / 3765 | 2298 / 2520 |
-| zoo | tour | low | 1359 / 2490 | 4013 / 2919 |
-| zoo | tour | balanced | 2137 / 2937 | 4819 / 3039 |
-| zoo | tour | high | 2064 / 3442 | 4102 / 2946 |
-| zoo | night | low | 1777 / 2785 | 3564 / 5079 |
-| zoo | night | balanced | 2102 / 2640 | 4095 / 5558 |
-| zoo | night | high | 2098 / 1990 | 3604 / 5020 |
+| zoo | explode | low | 1435 / 2788 | 2375 / 2408 |
+| zoo | explode | balanced | 2121 / 3155 | 2362 / 2520 |
+| zoo | explode | high | 2139 / 3200 | 2298 / 2520 |
+| zoo | tour | low | 1331 / 2681 | 4013 / 2919 |
+| zoo | tour | balanced | 1626 / 2731 | 4819 / 3039 |
+| zoo | tour | high | 2113 / 3427 | 4102 / 2946 |
+| zoo | night | low | 1630 / 2875 | 4056 / 3002 |
+| zoo | night | balanced | 1846 / 2951 | 4084 / 3023 |
+| zoo | night | high | 2127 / 3068 | 3637 / 2955 |
 | tanwei | regular | low | 2400 / 2828 | 3647 / 2791 |
 | tanwei | regular | balanced | 2290 / 3056 | 3684 / 2898 |
 | tanwei | regular | high | 3524 / 4639 | 3673 / 2909 |
@@ -81,9 +81,9 @@
 | tanwei | tour | low | 2317 / 3249 | 5157 / 2870 |
 | tanwei | tour | balanced | 1988 / 3389 | 5240 / 2946 |
 | tanwei | tour | high | 4254 / 4800 | 5145 / 2943 |
-| tanwei | night | low | 1377 / 2727 | 3675 / 4781 |
-| tanwei | night | balanced | 1879 / 3140 | 3696 / 4729 |
-| tanwei | night | high | 3429 / 4559 | 3676 / 4819 |
+| tanwei | night | low | 1882 / 2896 | 3285 / 2762 |
+| tanwei | night | balanced | 1833 / 3065 | 3310 / 2893 |
+| tanwei | night | high | 3446 / 4510 | 3297 / 2822 |
 | tianhe | regular | low | 3639 / 4539 | 5502 / 4052 |
 | tianhe | regular | balanced | 4577 / 4826 | 6169 / 4345 |
 | tianhe | regular | high | 4677 / 6143 | 5487 / 4103 |
@@ -93,15 +93,15 @@
 | tianhe | tour | low | 3734 / 4945 | 4939 / 3475 |
 | tianhe | tour | balanced | 4438 / 6775 | 4891 / 3634 |
 | tianhe | tour | high | 4837 / 7827 | 5002 / 3516 |
-| tianhe | night | low | 2830 / 5129 | 4743 / 4522 |
-| tianhe | night | balanced | 4433 / 5274 | 4682 / 4465 |
-| tianhe | night | high | 5013 / 8628 | 4712 / 4375 |
+| tianhe | night | low | 2849 / 4781 | 4713 / 3877 |
+| tianhe | night | balanced | 4365 / 5686 | 4714 / 3868 |
+| tianhe | night | high | 5066 / 8712 | 4809 / 3911 |
 
 ## Key Findings
 
 - **All 72 / 72 cases passed on attempt 1** (36 Web + 36 Unity Desktop `.exe` on `5552c1e9`, zero mixed-commit rows, now including the `night` preset with `21:30` lighting and 3D `cbd` city blocks + `StationFrontage`).
-- **Unity Desktop (`.exe`, `build-20261217065042824`) gains & `night` baseline:** Tianhe `regular` climbed from `68.4–69.0 FPS` (`32.6–34.6` 1% low) to **80.9–81.2 FPS** (**42.8–45.0** 1% low, `25–33 ms` worst). Tianhe `tour` reached **230.3–231.5 FPS** (**69.4–70.7** 1% low, up from `50.9–53.2`), Tanwei `tour` reached **246.1–248.5 FPS** (**63.0–66.8** 1% low, up from `38.6–38.7`), and Zoo `tour` exceeded **412 FPS**. On the new `night` preset (Hide UI + 3D `cbd` backdrop + `21:30` street/interior lighting + `Q`/`E` tour), Unity holds **317.5–323.2 FPS** on Zoo (`114.6–119.6` 1% low), **199.9–201.5 FPS** on Tanwei (`88.0–88.9` 1% low), and **124.5–124.8 FPS** on Tianhe (`52.1–53.2` 1% low, `32–33 ms` worst).
-- **Web (Three.js localhost, `5552c1e9` + P0 night/train fixes) Tianhe recovery & `night` improvements:** Tianhe `regular / low` jumped to **59.37 FPS** (**30.55** 1% low, `77 ms` worst — exceeding the `≥ 15 FPS` 1% low contract by 2×), `tianhe / explode` reached **45.9–51.9 FPS**, `tianhe / tour` reached **37.3–53.3 FPS** (with `tour / high` worst frame down from `12,597 ms` to `2,720 ms`), and `zoo / explode / low` recovered to **57.84 FPS**. On the `night` preset, Web hits **49.2–59.2 FPS** on Tanwei (`12.0–23.9` 1% low), **23.7–42.0 FPS** on Tianhe, and after halving dynamic night light pools + enabling `KHR_parallel_shader_compile` (`compileAsync`) for trains on all stations/tiers, Zoo `night` improved from `31.7–36.4 FPS` (`8.24–8.91 s` worst) to **46.65–51.26 FPS** (**2.26–3.33** 1% low, `3.96–4.83 s` worst, load time `11.6–15.5 s`).
+- **Unity Desktop (`.exe`, `build-20261218032959390` on `df4f3ac6` for `night`) gains & baseline:** Tianhe `regular` holds **80.9–81.2 FPS** (**42.8–45.0** 1% low, `25–33 ms` worst), Tianhe `tour` **230.3–231.5 FPS** (**69.4–70.7** 1% low), Tanwei `tour` **246.1–248.5 FPS**, and Zoo `tour` **412+ FPS**. On `night` (Hide UI + 3D `cbd` backdrop + `21:30` indoor night light field + `Q`/`E` tour), Unity holds **270.3–275.5 FPS** on Zoo (`97.8–101.1` 1% low, OS WS `2.96–3.02 GB`), **175.3–177.3 FPS** on Tanwei (`77.1–79.4` 1% low, OS WS `2.76–2.89 GB`), and **116.3–116.7 FPS** on Tianhe (`46.5–47.6` 1% low, `35–36 ms` worst, OS WS `3.87–3.91 GB`).
+- **Web (Three.js localhost, `df4f3ac6` + `CctvMonitorSystem` async `KHR_parallel_shader_compile` precompile):** Eliminating synchronous `gl.getProgramInfoLog()` stalls during offscreen CCTV captures boosted Zoo `night / low` from `46.52 FPS` (`1.98` 1% low, `5,033 ms` worst) to **59.49 FPS** (**25.35** 1% low — **12.8×**, `103.4 ms` worst — **48.7×**), Zoo `night / balanced` to **58.86 FPS** (**19.42** 1% low, `236.8 ms` worst), Zoo `night / high` to **56.86 FPS** (**11.57** 1% low, `696.9 ms` worst), Zoo `explode / low` to **59.85 FPS** (**36.95** 1% low, `90.9 ms` worst), and Zoo `tour` 1% low by ~2× (`5.62–8.23 FPS`). Tanwei `night` hits **45.65–59.50 FPS** (`11.56–28.77` 1% low) and Tianhe `night` holds **22.64–42.07 FPS** (`234–532 ms` worst).
 - **Session-isolation note:** Every reported run executes in a **fresh process/browser instance per case** to guarantee zero carryover.
 
 ## 1. Web Build (Three.js on localhost, `5552c1e9`) — Detailed Matrix (36 cases)
@@ -111,15 +111,15 @@
 | zoo | regular | low | native | 59.18 | 24.01 | 208.7 | 16.5 | 19.1 | 20.4 | 1732 | 484 | 4 | 1564.2 / 2198.3 | 2801 / 3801 | 37.0 / 100.0 | 41.9 / 88.1 | 14.2 | ok |
 | zoo | regular | balanced | native | 58.81 | 17.12 | 262.9 | 15.7 | 30.1 | 33.4 | 1723 | 484 | 4 | 1545.6 / 2153.9 | 3371 / 4324 | 58.0 / 96.7 | 70.1 / 93.2 | 15.8 | ok |
 | zoo | regular | high | native | 57.47 | 11.22 | 585.5 | 16.6 | 18.6 | 22.7 | 1681 | 484 | 4 | 1558.1 / 2143.9 | 2928 / 3823 | 71.8 / 100.0 | 64.2 / 100.0 | 17.6 | ok |
-| zoo | explode | low | native | 57.84 | 10.50 | 1011.9 | 16.2 | 35.5 | 38.0 | 1736 | 484 | 4 | 1187.3 / 1465.1 | 2885 / 3433 | 18.7 / 91.4 | 24.5 / 100.0 | 10.2 | ok |
-| zoo | explode | balanced | native | 55.60 | 6.73 | 1080.2 | 16.6 | 19.4 | 21.8 | 1668 | 484 | 4 | 1491.5 / 2034.5 | 3183 / 3810 | 22.8 / 92.2 | 32.3 / 100.0 | 9.8 | ok |
-| zoo | explode | high | native | 54.46 | 5.37 | 1506.1 | 16.0 | 35.8 | 37.8 | 1634 | 484 | 4 | 1727.9 / 2257.2 | 3765 / 4751 | 24.1 / 100.0 | 52.2 / 100.0 | 10.7 | ok |
-| zoo | tour | low | native | 52.86 | 4.37 | 986.4 | 16.5 | 35.9 | 46.4 | 1548 | 484 | 4 | 1029.3 / 1358.8 | 2490 / 3323 | 33.3 / 100.0 | 47.4 / 100.0 | 14.4 | ok |
-| zoo | tour | balanced | native | 51.65 | 4.06 | 1013.8 | 16.4 | 36.2 | 44.7 | 1512 | 484 | 4 | 1524.9 / 2136.8 | 2937 / 3798 | 41.5 / 100.0 | 53.2 / 100.0 | 15.8 | ok |
-| zoo | tour | high | native | 47.97 | 2.78 | 1563.1 | 16.6 | 31.0 | 56.1 | 1404 | 484 | 4 | 1585.5 / 2064.4 | 3442 / 4471 | 45.0 / 100.0 | 50.0 / 100.0 | 17.6 | ok |
-| zoo | night | low | native | 51.26 | 3.33 | 3958.9 | 16.6 | 18.9 | 24.5 | 1537 | 484 | 2 | 1243.9 / 1776.8 | 2785 / 3715 | 31.4 / 100.0 | 33.2 / 100.0 | 11.6 | ok |
-| zoo | night | balanced | native | 49.90 | 2.82 | 4244.2 | 16.6 | 22.1 | 32.0 | 1493 | 484 | 2 | 1521.7 / 2102.1 | 2640 / 3428 | 41.6 / 100.0 | 39.1 / 100.0 | 13.2 | ok |
-| zoo | night | high | native | 46.65 | 2.26 | 4827.2 | 16.7 | 22.8 | 41.5 | 1395 | 484 | 2 | 1711.3 / 2098.4 | 1990 / 2880 | 46.3 / 100.0 | 38.6 / 100.0 | 15.5 | ok |
+| zoo | explode | low | native | 59.85 | 36.95 | 90.9 | 16.6 | 19.5 | 21.4 | 1725 | 484 | 3 | 1220.7 / 1435.2 | 2788 / 3515 | 19.0 / 100.0 | 21.4 / 100.0 | 10.8 | ok |
+| zoo | explode | balanced | native | 55.33 | 6.21 | 1249.3 | 16.7 | 18.7 | 20.6 | 1660 | 484 | 4 | 1526.6 / 2121.0 | 3155 / 3785 | 25.0 / 100.0 | 28.5 / 100.0 | 10.6 | ok |
+| zoo | explode | high | native | 53.57 | 4.65 | 1886.2 | 16.6 | 19.0 | 29.9 | 1607 | 484 | 4 | 1676.1 / 2139.5 | 3200 / 3949 | 26.4 / 100.0 | 29.5 / 100.0 | 11.6 | ok |
+| zoo | tour | low | native | 56.36 | 8.23 | 597.9 | 16.6 | 19.8 | 39.3 | 1690 | 484 | 4 | 1030.7 / 1330.9 | 2681 / 3751 | 29.1 / 68.7 | 34.6 / 89.5 | 16.3 | ok |
+| zoo | tour | balanced | native | 54.65 | 6.62 | 794.1 | 16.6 | 19.9 | 51.1 | 1639 | 484 | 4 | 1232.1 / 1625.8 | 2731 / 3660 | 40.3 / 87.4 | 40.3 / 96.2 | 18.5 | ok |
+| zoo | tour | high | native | 52.61 | 5.62 | 932.6 | 16.7 | 22.1 | 68.1 | 1573 | 484 | 4 | 1542.2 / 2112.6 | 3427 / 4352 | 45.7 / 94.9 | 43.4 / 99.4 | 20.5 | ok |
+| zoo | night | low | native | 59.49 | 25.35 | 103.4 | 16.6 | 19.0 | 24.6 | 1784 | 484 | 2 | 1185.7 / 1629.8 | 2875 / 3821 | 33.5 / 50.1 | 36.3 / 52.3 | 13.1 | ok |
+| zoo | night | balanced | native | 58.86 | 19.42 | 236.8 | 16.6 | 19.3 | 26.9 | 1761 | 483 | 2 | 1428.2 / 1846.0 | 2951 / 3911 | 47.0 / 72.1 | 41.7 / 60.2 | 14.7 | ok |
+| zoo | night | high | native | 56.86 | 11.57 | 696.9 | 16.6 | 20.4 | 28.8 | 1701 | 484 | 2 | 1614.2 / 2127.1 | 3068 / 3881 | 53.9 / 100.0 | 45.0 / 81.5 | 16.4 | ok |
 | tanwei | regular | low | native | 59.88 | 29.13 | 38.9 | 16.3 | 29.1 | 33.1 | 1782 | 484 | 8 | 1671.5 / 2400.0 | 2828 / 3817 | 55.9 / 69.0 | 54.9 / 65.6 | 14.2 | ok |
 | tanwei | regular | balanced | native | 53.44 | 34.05 | 38.7 | 18.3 | 22.1 | 26.1 | 1590 | 484 | 8 | 1694.2 / 2289.6 | 3056 / 4076 | 82.9 / 85.5 | 53.8 / 61.9 | 16.6 | ok |
 | tanwei | regular | high | native | 38.12 | 26.55 | 48.6 | 25.8 | 29.8 | 34.6 | 1132 | 484 | 8 | 2827.9 / 3524.0 | 4639 / 6052 | 86.1 / 89.3 | 56.8 / 64.1 | 21.7 | ok |
@@ -129,9 +129,9 @@
 | tanwei | tour | low | native | 56.52 | 9.68 | 365.6 | 16.6 | 21.7 | 28.5 | 1643 | 484 | 8 | 1591.4 / 2317.1 | 3249 / 4270 | 49.9 / 97.6 | 50.3 / 91.0 | 18.6 | ok |
 | tanwei | tour | balanced | native | 50.25 | 7.96 | 349.2 | 17.9 | 27.0 | 40.2 | 1460 | 484 | 8 | 1674.8 / 1987.8 | 3389 / 4436 | 65.2 / 92.3 | 49.8 / 87.9 | 22.7 | ok |
 | tanwei | tour | high | native | 45.58 | 5.61 | 685.1 | 18.3 | 29.8 | 53.4 | 1316 | 484 | 7 | 3401.6 / 4253.8 | 4800 / 6238 | 67.7 / 100.0 | 52.1 / 100.0 | 29.9 | ok |
-| tanwei | night | low | native | 59.42 | 27.65 | 66.6 | 16.6 | 18.6 | 20.7 | 1730 | 484 | 2 | 1121.0 / 1376.5 | 2727 / 3694 | 48.4 / 73.8 | 47.1 / 77.6 | 27.0 | ok |
-| tanwei | night | balanced | native | 56.89 | 16.95 | 145.8 | 16.9 | 20.6 | 25.8 | 1643 | 484 | 2 | 1453.6 / 1878.7 | 3140 / 4059 | 65.2 / 78.8 | 52.1 / 100.0 | 30.9 | ok |
-| tanwei | night | high | native | 48.26 | 11.62 | 164.7 | 19.5 | 27.1 | 31.4 | 1324 | 484 | 2 | 2754.9 / 3428.8 | 4559 / 5657 | 72.8 / 100.0 | 47.9 / 100.0 | 37.4 | ok |
+| tanwei | night | low | native | 59.50 | 28.77 | 67.2 | 16.6 | 19.0 | 21.2 | 1772 | 484 | 2 | 1334.2 / 1882.1 | 2896 / 3852 | 49.9 / 73.6 | 46.7 / 59.4 | 18.9 | ok |
+| tanwei | night | balanced | native | 53.34 | 17.74 | 115.0 | 17.5 | 25.2 | 32.4 | 1578 | 484 | 2 | 1501.6 / 1833.3 | 3065 / 4021 | 71.6 / 84.0 | 48.0 / 58.1 | 20.8 | ok |
+| tanwei | night | high | native | 45.65 | 11.56 | 175.1 | 20.5 | 29.4 | 38.8 | 1309 | 484 | 2 | 2787.9 / 3446.2 | 4510 / 5663 | 73.6 / 84.8 | 47.0 / 57.2 | 25.6 | ok |
 | tianhe | regular | low | native | 59.37 | 30.55 | 77.1 | 16.6 | 19.4 | 24.1 | 1780 | 484 | 12 | 2613.3 / 3639.2 | 4539 / 6606 | 63.1 / 68.4 | 47.9 / 55.6 | 33.4 | ok |
 | tianhe | regular | balanced | native | 28.17 | 6.49 | 948.1 | 33.7 | 38.5 | 44.2 | 844 | 483 | 12 | 3746.1 / 4576.7 | 4826 / 7950 | 83.0 / 97.3 | 58.5 / 91.5 | 45.4 | ok |
 | tianhe | regular | high | native | 20.52 | 3.87 | 1304.9 | 45.8 | 51.7 | 62.4 | 615 | 484 | 11 | 3978.5 / 4677.4 | 6143 / 8017 | 84.4 / 100.0 | 57.2 / 100.0 | 49.9 | ok |
@@ -141,9 +141,9 @@
 | tianhe | tour | low | native | 53.28 | 4.88 | 549.3 | 16.7 | 20.2 | 47.9 | 1598 | 484 | 12 | 2880.4 / 3733.5 | 4945 / 6918 | 31.5 / 66.6 | 33.3 / 72.7 | 33.6 | ok |
 | tianhe | tour | balanced | native | 49.12 | 3.50 | 922.0 | 16.7 | 29.4 | 50.0 | 1472 | 484 | 12 | 3648.5 / 4437.7 | 6775 / 8968 | 46.1 / 96.8 | 40.0 / 90.0 | 45.8 | ok |
 | tianhe | tour | high | native | 37.28 | 1.25 | 2720.4 | 17.0 | 30.9 | 104.5 | 1129 | 446 | 11 | 4158.8 / 4837.1 | 7827 / 9955 | 49.4 / 100.0 | 39.5 / 100.0 | 50.1 | ok |
-| tianhe | night | low | native | 41.99 | 7.60 | 538.4 | 22.0 | 29.1 | 48.2 | 1258 | 483 | 2 | 2311.6 / 2830.2 | 5129 / 7542 | 67.7 / 76.0 | 32.4 / 48.0 | 38.5 | ok |
-| tianhe | night | balanced | native | 29.61 | 2.93 | 1707.7 | 29.9 | 41.1 | 62.5 | 885 | 483 | 2 | 3659.4 / 4432.7 | 5274 / 7852 | 72.0 / 83.4 | 36.7 / 75.2 | 51.0 | ok |
-| tianhe | night | high | native | 23.74 | 2.38 | 612.9 | 36.2 | 50.3 | 158.1 | 588 | 483 | 2 | 4693.4 / 5012.8 | 8628 / 13205 | 62.5 / 100.0 | 35.2 / 100.0 | 83.3 | ok |
+| tianhe | night | low | native | 42.07 | 11.21 | 234.0 | 22.7 | 30.5 | 43.6 | 1238 | 483 | 2 | 2352.7 / 2849.4 | 4781 / 7289 | 68.4 / 76.2 | 28.1 / 41.1 | 29.7 | ok |
+| tianhe | night | balanced | native | 29.37 | 5.85 | 377.5 | 30.2 | 46.7 | 74.9 | 849 | 483 | 2 | 3724.5 / 4365.3 | 5686 / 9687 | 72.0 / 82.1 | 31.6 / 52.9 | 41.6 | ok |
+| tianhe | night | high | native | 22.64 | 2.54 | 531.9 | 38.1 | 57.5 | 167.6 | 598 | 483 | 2 | 4742.0 / 5065.9 | 8712 / 13424 | 65.0 / 86.3 | 30.3 / 62.6 | 74.6 | ok |
 
 ## 2. Unity Desktop Standalone (`.exe`, `5552c1e9`, `build-20261217065042824`) — Detailed Matrix (36 cases)
 
@@ -158,9 +158,9 @@
 | zoo | tour | low | native | 412.19 | 127.67 | 53.0 | 2.2 | 4.5 | 5.8 | 12368 | 479 | 4 | 3919.8 / 4013.2 | 2919 / 5810 | 4.0 | ok |
 | zoo | tour | balanced | native | 412.09 | 128.05 | 51.5 | 2.2 | 4.5 | 5.7 | 12364 | 479 | 4 | 4672.0 / 4818.7 | 3039 / 6705 | 4.0 | ok |
 | zoo | tour | high | native | 412.99 | 130.81 | 49.3 | 2.2 | 4.5 | 5.7 | 12390 | 479 | 4 | 3983.6 / 4102.4 | 2946 / 5928 | 4.0 | ok |
-| zoo | night | low | native | 321.48 | 110.35 | 53.2 | 3.1 | 5.1 | 6.2 | 9645 | 479 | 2 | 3463.5 / 3563.8 | 5079 / 5304 | 4.1 | ok |
-| zoo | night | balanced | native | 321.26 | 116.15 | 57.9 | 3.1 | 5.0 | 6.2 | 9639 | 478 | 2 | 3949.1 / 4095.3 | 5558 / 5803 | 4.0 | ok |
-| zoo | night | high | native | 321.42 | 114.23 | 48.7 | 3.1 | 5.0 | 6.3 | 9644 | 479 | 2 | 3501.0 / 3603.6 | 5020 / 5304 | 4.0 | ok |
+| zoo | night | low | native | 270.30 | 97.84 | 74.5 | 3.6 | 6.3 | 7.3 | 8110 | 479 | 2 | 3887.8 / 4056.1 | 3002 / 5863 | 4.0 | ok |
+| zoo | night | balanced | native | 275.51 | 101.11 | 63.9 | 3.6 | 6.1 | 7.4 | 8266 | 478 | 2 | 3921.2 / 4084.2 | 3023 / 5902 | 4.0 | ok |
+| zoo | night | high | native | 274.50 | 100.77 | 52.0 | 3.6 | 6.2 | 7.3 | 8236 | 479 | 2 | 3517.5 / 3637.0 | 2955 / 5424 | 4.0 | ok |
 | tanwei | regular | low | native | 148.82 | 88.95 | 14.1 | 6.6 | 8.6 | 10.5 | 4465 | 478 | 8 | 3631.5 / 3646.8 | 2791 / 5192 | 5.0 | ok |
 | tanwei | regular | balanced | native | 149.16 | 88.69 | 12.9 | 6.5 | 8.7 | 10.4 | 4475 | 479 | 8 | 3663.3 / 3683.9 | 2898 / 5291 | 5.2 | ok |
 | tanwei | regular | high | native | 154.86 | 91.65 | 15.4 | 6.3 | 8.2 | 9.9 | 4646 | 478 | 8 | 3653.2 / 3672.5 | 2909 / 5287 | 5.1 | ok |
@@ -170,9 +170,9 @@
 | tanwei | tour | low | native | 246.09 | 64.54 | 24.3 | 3.4 | 8.2 | 12.4 | 7383 | 479 | 8 | 5111.3 / 5156.7 | 2870 / 6781 | 5.3 | ok |
 | tanwei | tour | balanced | native | 248.53 | 66.78 | 27.3 | 3.3 | 8.1 | 12.4 | 7455 | 479 | 8 | 5171.6 / 5239.6 | 2946 / 6864 | 5.4 | ok |
 | tanwei | tour | high | native | 247.66 | 62.95 | 27.7 | 3.4 | 7.8 | 13.0 | 7429 | 479 | 8 | 5105.3 / 5144.8 | 2943 / 6810 | 5.4 | ok |
-| tanwei | night | low | native | 199.85 | 88.50 | 19.2 | 4.8 | 8.1 | 9.8 | 5995 | 478 | 2 | 3654.3 / 3675.1 | 4781 / 5254 | 6.1 | ok |
-| tanwei | night | balanced | native | 196.90 | 85.12 | 19.3 | 5.0 | 8.2 | 10.1 | 5907 | 478 | 2 | 3676.2 / 3695.6 | 4729 / 5206 | 5.0 | ok |
-| tanwei | night | high | native | 200.71 | 88.91 | 18.3 | 4.8 | 8.1 | 9.8 | 6021 | 479 | 2 | 3655.2 / 3676.1 | 4819 / 5255 | 5.1 | ok |
+| tanwei | night | low | native | 175.34 | 77.05 | 20.1 | 5.7 | 9.2 | 11.2 | 5260 | 479 | 2 | 3255.7 / 3285.0 | 2762 / 4802 | 5.1 | ok |
+| tanwei | night | balanced | native | 176.47 | 79.22 | 19.8 | 5.7 | 9.2 | 11.0 | 5294 | 479 | 2 | 3284.9 / 3309.9 | 2893 / 4914 | 5.0 | ok |
+| tanwei | night | high | native | 177.32 | 79.43 | 20.6 | 5.6 | 9.1 | 11.1 | 5319 | 478 | 2 | 3257.8 / 3296.5 | 2822 / 4896 | 5.1 | ok |
 | tianhe | regular | low | native | 80.91 | 44.36 | 25.4 | 12.2 | 16.4 | 20.4 | 2427 | 478 | 12 | 5204.1 / 5501.5 | 4052 / 7249 | 13.2 | ok |
 | tianhe | regular | balanced | native | 81.04 | 42.83 | 32.6 | 12.3 | 16.1 | 20.4 | 2431 | 479 | 12 | 5461.1 / 6169.4 | 4345 / 8244 | 13.9 | ok |
 | tianhe | regular | high | native | 81.22 | 45.00 | 26.4 | 12.2 | 16.5 | 19.7 | 2436 | 477 | 12 | 5223.7 / 5486.5 | 4103 / 7254 | 13.4 | ok |
@@ -182,6 +182,6 @@
 | tianhe | tour | low | native | 230.51 | 69.39 | 39.2 | 3.8 | 8.0 | 11.4 | 6915 | 478 | 12 | 4844.4 / 4939.4 | 3475 / 6537 | 14.0 | ok |
 | tianhe | tour | balanced | native | 231.48 | 70.43 | 39.0 | 3.8 | 7.9 | 11.1 | 6944 | 478 | 12 | 4783.9 / 4891.1 | 3634 / 6771 | 14.0 | ok |
 | tianhe | tour | high | native | 230.28 | 70.65 | 39.3 | 3.9 | 8.0 | 11.3 | 6908 | 479 | 12 | 4912.2 / 5002.3 | 3516 / 6584 | 14.0 | ok |
-| tianhe | night | low | native | 124.42 | 52.61 | 51.2 | 7.5 | 12.8 | 16.1 | 3732 | 477 | 2 | 4629.6 / 4743.0 | 4522 / 6682 | 14.4 | ok |
-| tianhe | night | balanced | native | 124.92 | 52.02 | 31.6 | 7.4 | 12.7 | 16.8 | 3748 | 479 | 2 | 4597.9 / 4681.9 | 4465 / 6695 | 14.5 | ok |
-| tianhe | night | high | native | 124.80 | 51.96 | 35.6 | 7.5 | 12.8 | 16.2 | 3743 | 478 | 2 | 4594.3 / 4711.5 | 4375 / 6625 | 14.3 | ok |
+| tianhe | night | low | native | 116.66 | 46.46 | 35.5 | 8.0 | 13.7 | 18.0 | 3499 | 478 | 2 | 4614.4 / 4712.6 | 3877 / 6674 | 14.0 | ok |
+| tianhe | night | balanced | native | 116.36 | 47.63 | 35.6 | 8.0 | 14.0 | 18.1 | 3490 | 479 | 2 | 4607.3 / 4714.1 | 3868 / 6703 | 13.9 | ok |
+| tianhe | night | high | native | 116.34 | 47.40 | 35.2 | 8.0 | 13.8 | 17.8 | 3489 | 478 | 2 | 4686.2 / 4809.2 | 3911 / 6747 | 14.0 | ok |

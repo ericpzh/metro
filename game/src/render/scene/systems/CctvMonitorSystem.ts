@@ -90,6 +90,10 @@ interface MonitorRuntime {
   strobeCursor: number
 }
 
+interface CompilableProgram {
+  isReady?: () => boolean
+}
+
 interface PendingPboReadback {
   pbo: WebGLBuffer
   sync: WebGLSync
@@ -129,8 +133,12 @@ export class CctvMonitorSystem extends SceneSystem {
   private readonly captureCam = new THREE.PerspectiveCamera(WALL_FOV_DEG, 2, CCTV_NEAR, CCTV_FAR)
   private readonly frustum = new THREE.Frustum()
   private readonly projScreen = new THREE.Matrix4()
+  private readonly captureFrustum = new THREE.Frustum()
+  private readonly captureProjScreen = new THREE.Matrix4()
   private readonly sphere = new THREE.Sphere()
   private readonly lookTarget = new THREE.Vector3()
+  private compiledCctvMaterials = new WeakMap<THREE.Object3D, THREE.Material | THREE.Material[]>()
+  private readonly pendingPrograms = new Set<CompilableProgram>()
   private frameCounter = 0
   private enabled = true
   private disposed = false
@@ -157,6 +165,12 @@ export class CctvMonitorSystem extends SceneSystem {
 
   setEnabled(on: boolean): void {
     this.enabled = on
+  }
+
+  /** Reset cached offscreen-RT shader precompile tracking (e.g. when active night light count changes). */
+  invalidateCompiledPrograms(): void {
+    this.compiledCctvMaterials = new WeakMap()
+    this.pendingPrograms.clear()
   }
 
   /** Mark every bound monitor pane dirty so it re-snapshots asynchronously when next in view. */
@@ -634,6 +648,10 @@ export class CctvMonitorSystem extends SceneSystem {
       if (this.pendingReadback) return true
     }
 
+    // 1b. Poll in-flight KHR_parallel_shader_compile programs for the offscreen CCTV RT.
+    // Never call renderer.render() while background FXC/GLSL compilation is still running.
+    if (this.pollPendingPrograms()) return true
+
     if (this.monitors.size === 0 || this.catalog.length === 0) return false
 
     // Never compete with an edit commit frame — wait until edits settle.
@@ -719,7 +737,7 @@ export class CctvMonitorSystem extends SceneSystem {
 
   /** True if any visible monitor still has uncaptured dirty slots ready to capture or an in-flight readback. */
   hasPendingBursts(): boolean {
-    if (this.pendingReadback) return true
+    if (this.pendingReadback || this.pendingPrograms.size > 0) return true
     if (performance.now() - this.lastEditTime < EDIT_COOLDOWN_MS) return false
     for (const mon of this.monitors.values()) {
       if (!mon.root?.visible) continue
@@ -872,13 +890,20 @@ export class CctvMonitorSystem extends SceneSystem {
       if (usedLocalOverride) {
         // Render directly from unbatched source meshes on layer 0 + BATCH_SOURCE_LAYER.
         this.captureCam.layers.enable(BATCH_SOURCE_LAYER)
+        if (this.precompileCaptureView(renderer)) return
         renderer.render(this.ctx.scene, this.captureCam)
       } else {
+        let deferredForCompile = false
         this.modules.batches.withHiddenSources(this.captureCam, () => {
           this.modules.moduleMeshes.withVisibleRoots(() => {
+            if (this.precompileCaptureView(renderer)) {
+              deferredForCompile = true
+              return
+            }
             renderer.render(this.ctx.scene, this.captureCam)
           })
         })
+        if (deferredForCompile) return
       }
       rt.scissorTest = false
 
@@ -902,6 +927,71 @@ export class CctvMonitorSystem extends SceneSystem {
       renderer.localClippingEnabled = prevLocalClipping
       for (const child of hiddenEditorChildren) child.visible = true
     }
+  }
+
+  private pollPendingPrograms(): boolean {
+    if (this.pendingPrograms.size === 0) return false
+    for (const program of this.pendingPrograms) {
+      if (typeof program.isReady !== 'function' || program.isReady()) {
+        this.pendingPrograms.delete(program)
+      }
+    }
+    return this.pendingPrograms.size > 0
+  }
+
+  /**
+   * Kick off non-blocking `KHR_parallel_shader_compile` for any visible objects in
+   * `captureCam` whose offscreen-RT shader program has not been compiled yet.
+   * Returns `true` if background compilation is still running and `renderer.render()`
+   * must be deferred to a subsequent frame to avoid blocking in `getProgramInfoLog()`.
+   */
+  private precompileCaptureView(renderer: THREE.WebGLRenderer): boolean {
+    if (!renderer.extensions?.get('KHR_parallel_shader_compile')) return false
+    this.captureProjScreen.multiplyMatrices(this.captureCam.projectionMatrix, this.captureCam.matrixWorldInverse)
+    this.captureFrustum.setFromProjectionMatrix(this.captureProjScreen)
+
+    const uncompiled: THREE.Object3D[] = []
+    this.ctx.scene.traverseVisible((obj) => {
+      const renderable = obj as THREE.Mesh & { isPoints?: boolean; isLine?: boolean; isSprite?: boolean; isInstancedMesh?: boolean; isBatchedMesh?: boolean }
+      if (!(renderable.isMesh || renderable.isPoints || renderable.isLine || renderable.isSprite)) return
+      if (!obj.layers.test(this.captureCam.layers)) return
+      const mat = renderable.material
+      if (!mat || this.compiledCctvMaterials.get(obj) === mat) return
+      if (
+        !renderable.isInstancedMesh &&
+        !renderable.isBatchedMesh &&
+        obj.frustumCulled &&
+        renderable.geometry?.boundingSphere &&
+        !this.captureFrustum.intersectsObject(obj)
+      ) return
+      uncompiled.push(obj)
+    })
+
+    if (uncompiled.length === 0) return false
+
+    const existingPrograms = new Set<CompilableProgram>((renderer.info.programs ?? []) as CompilableProgram[])
+    const subsetProxy = {
+      traverse(cb: (o: THREE.Object3D) => void) {
+        for (let i = 0; i < uncompiled.length; i++) cb(uncompiled[i]!)
+      },
+      traverseVisible() {},
+    } as unknown as THREE.Object3D
+
+    renderer.compile(subsetProxy, this.captureCam, this.ctx.scene)
+    for (let i = 0; i < uncompiled.length; i++) {
+      const obj = uncompiled[i]!
+      this.compiledCctvMaterials.set(obj, (obj as THREE.Mesh).material)
+    }
+
+    const allPrograms = (renderer.info.programs ?? []) as CompilableProgram[]
+    for (let i = 0; i < allPrograms.length; i++) {
+      const prog = allPrograms[i]!
+      if (existingPrograms.has(prog)) continue
+      if (typeof prog.isReady === 'function' && !prog.isReady()) {
+        this.pendingPrograms.add(prog)
+      }
+    }
+    return this.pendingPrograms.size > 0
   }
 
   /**
@@ -1167,6 +1257,7 @@ export class CctvMonitorSystem extends SceneSystem {
     this.rootsByBand.clear()
     this.catalog = []
     this.pendingSyncData = null
+    this.invalidateCompiledPrograms()
     this.renderTarget?.dispose()
     this.renderTarget = null
     this.fallbackTileCanvas = null
