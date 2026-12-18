@@ -352,5 +352,84 @@ namespace Metro.EditModeTests {
             if (floor) Assert.AreEqual(1, box.Z0, 1e-6);
             else Assert.AreEqual(2.5, (box.Z0 + box.Z1) / 2, 1e-6);
         }
+
+        [Test]
+        public void PerpendicularWiringFixturesConnectWhileParallelOverlapsStayBlocked() {
+            // Corner cell (9, 6, 2) has backing rock on south (9, 5, 2); add an east wall at (10, 6, 2) for a 90° corner.
+            var wallPatch = new StationCellPatch();
+            wallPatch.Writes.Add(StationCellWrite.Set(new StationCellKey(10, 6, 2), false));
+            var addWall = StationEditSession.TryApplyCells(host, wallPatch,
+                "add-corner-wall", null, out _, out var cellCode);
+            Assert.IsTrue(addWall, cellCode);
+
+            var hitSouth = new StationPlacementHit(9, 5, 2, 9, 6, 2, true, new StationPoint(9.5, 6, 2.5), 2.5);
+            var hitEast = new StationPlacementHit(10, 6, 2, 9, 6, 2, true, new StationPoint(10, 6.5, 2.5), 2.5);
+            var planSouth = StationModulePlacement.Resolve(host.Index,
+                new StationPlacementRequest { ToolType = "tunnel-cable-rack", Hit = hitSouth });
+            Assert.IsTrue(planSouth.Ok, planSouth.Reason);
+            planSouth.Candidate.Id = StationModulePlacement.NextId(host.Index, planSouth.Candidate.Type);
+            Assert.IsTrue(StationEditSession.TryApply(host, StationModuleEditMode.Add, planSouth.Candidate,
+                null, "place", null, out _, out var code), code);
+
+            var planEast = StationModulePlacement.Resolve(host.Index,
+                new StationPlacementRequest { ToolType = "tunnel-cable-rack", Hit = hitEast });
+            Assert.IsTrue(planEast.Ok, "perpendicular wall cable racks connect at corners: " + planEast.Reason);
+
+            var planDup = StationModulePlacement.Resolve(host.Index,
+                new StationPlacementRequest { ToolType = "tunnel-cable-rack", Hit = hitSouth });
+            Assert.IsFalse(planDup.Ok, "same-wall cable rack still collides");
+
+            var hitFloor = StationCellFixture.Hit(8, 6, 0, true).Cell;
+            var planCondX = StationModulePlacement.Resolve(host.Index,
+                new StationPlacementRequest { ToolType = "tunnel-floor-conduit", Hit = hitFloor, Rotation = 0 });
+            Assert.IsTrue(planCondX.Ok, planCondX.Reason);
+            planCondX.Candidate.Id = StationModulePlacement.NextId(host.Index, planCondX.Candidate.Type);
+            Assert.IsTrue(StationEditSession.TryApply(host, StationModuleEditMode.Add, planCondX.Candidate,
+                null, "place", null, out _, out code), code);
+
+            var planCondY = StationModulePlacement.Resolve(host.Index,
+                new StationPlacementRequest { ToolType = "tunnel-floor-conduit", Hit = hitFloor, Rotation = 1 });
+            Assert.IsTrue(planCondY.Ok, "perpendicular floor conduits connect: " + planCondY.Reason);
+
+            var planCondParallel = StationModulePlacement.Resolve(host.Index,
+                new StationPlacementRequest { ToolType = "tunnel-floor-conduit", Hit = hitFloor, Rotation = 2 });
+            Assert.IsFalse(planCondParallel.Ok, "parallel floor conduit in same cell still collides");
+
+            // Ray clipping the existing south cable rack while aiming at the east corner wall passes through to the wall cell.
+            var existingRack = host.Index.GetModule(planSouth.Candidate.Id);
+            var clippedHit = new StationSceneHit {
+                Module = existingRack,
+                ModuleDistance = 1f,
+                ModuleExact = true,
+                ModulePoint = new StationPoint(9.9, 6.08, 2.5),
+                ModuleNormal = new StationPoint(0, 1, 0),
+                Cell = hitEast,
+                CellDistance = 2f,
+            };
+            var passReq = StationPointerRouter.BuildRequest(null, new Ray(Vector3.zero, Vector3.forward),
+                default, clippedHit, null, 0, "tunnel-cable-rack", "", 0, "", 4);
+            Assert.AreEqual(hitEast.X, passReq.Hit.X);
+            Assert.AreEqual(hitEast.Y, passReq.Hit.Y);
+            Assert.AreEqual("", passReq.TargetModuleId);
+            var passPlan = StationModulePlacement.Resolve(host.Index, passReq);
+            Assert.IsTrue(passPlan.Ok, "passing through existing cable rack resolves the 90° corner wall cleanly: " + passPlan.Reason);
+            Assert.AreEqual(1, passPlan.Candidate.Rotation);
+        }
+
+        [Test]
+        public void RoundTunnelCableRacksAlignWithBlockCourseHeight() {
+            var lining = StationTunnelMeshes.Lining(6f, 3);
+            Assert.Greater(lining.Copper.VertexCount, 0);
+            float minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
+            foreach (var v in lining.Copper.Vertices) {
+                // Sample the cable ring at the start portal (excludes junction-box earthing studs).
+                if (Mathf.Abs(v.x - (-0.5f)) > 0.01f) continue;
+                if (v.y < minY) minY = v.y;
+                if (v.y > maxY) maxY = v.y;
+            }
+            float centreY = (minY + maxY) * 0.5f;
+            // Left and right bore copper cables mirror around local z = 1.50 m.
+            Assert.That(centreY, Is.InRange(1.47f, 1.53f), "tunnel cable rack should align with the 1.50 m block course centre");
+        }
     }
 }

@@ -7,45 +7,205 @@ import { atLeastBalanced, isHighDetail, isLowDetail, tierBeamGeometry, tierCylin
 
 /** Wall pieces use a backing plane at y=0. The conduit starts at floor z=0. */
 export function buildTunnelFixture(g: THREE.Group, mats: ModelMaterials, variant: TunnelFixture, length = 1): void {
+  const high = isHighDetail()
   const box = (name: string, mat: THREE.Material, x: number, y: number, z: number, w: number, d: number, h: number) => {
     slab(g, mat, x, y, z, w, d, h).name = name
   }
-  const pipe = (name: string, mat: THREE.Material, y: number, z: number, r: number) => {
-    const mesh = new THREE.Mesh(tierCylinderGeometry(r, r, length, 8, 5, 3, true), mat)
+  const pipe = (name: string, mat: THREE.Material, x0: number, x1: number, y: number, z: number, r: number, highSeg = 16, balSeg = 8, openEnded = false) => {
+    const span = Math.abs(x1 - x0)
+    if (span < 1e-5) return
+    const mesh = new THREE.Mesh(tierCylinderGeometry(r, r, span, highSeg, balSeg, 6, openEnded), mat)
     mesh.name = name
     mesh.rotateZ(Math.PI / 2)
-    mesh.position.set(0, y, z)
+    mesh.position.set((x0 + x1) / 2, y, z)
+    g.add(mesh)
+  }
+  const cylY = (name: string, mat: THREE.Material, x: number, y0: number, y1: number, z: number, r: number, seg = 8) => {
+    const span = Math.abs(y1 - y0)
+    if (span < 1e-5) return
+    const mesh = new THREE.Mesh(tierCylinderGeometry(r, r, span, seg, Math.max(6, seg >> 1), 4, false), mat)
+    mesh.name = name
+    mesh.position.set(x, (y0 + y1) / 2, z)
+    g.add(mesh)
+  }
+  const cylZ = (name: string, mat: THREE.Material, x: number, y: number, z0: number, z1: number, r: number, seg = 8) => {
+    const span = Math.abs(z1 - z0)
+    if (span < 1e-5) return
+    const mesh = new THREE.Mesh(tierCylinderGeometry(r, r, span, seg, Math.max(6, seg >> 1), 4, false), mat)
+    mesh.name = name
+    mesh.rotateX(Math.PI / 2)
+    mesh.position.set(x, y, (z0 + z1) / 2)
     g.add(mesh)
   }
   switch (variant) {
     case 'wall-light':
-      box('tunnel-light-bracket', mats.darkSteel, 0, .025, 0, .83, .05, .18)
-      box('tunnel-light-housing', mats.steel, 0, .071, 0, .79, .056, .14)
-      box('tunnel-light-diffuser', mats.lightDiffuser, 0, .112, 0, .68, .033, .10)
-      if (isHighDetail()) for (const x of [-.365, .365]) box('tunnel-light-end-cap', mats.darkSteel, x, .105, 0, .054, .046, .15)
+      // Mounting channel + stamped wall ears + 4 corner hex anchor bolts
+      box('tunnel-light-bracket', mats.darkSteel, 0, .013, 0, .79, .026, .166)
+      for (const sx of [-1, 1]) {
+        box('tunnel-light-ear', mats.darkSteel, sx * .392, .007, 0, .046, .014, .180)
+        if (high) for (const sz of [-.064, .064]) {
+          cylY('tunnel-light-bolt-washer', mats.steel, sx * .395, .014, .018, sz, .011, 6)
+          cylY('tunnel-light-bolt', mats.steel, sx * .395, .018, .026, sz, .007, 6)
+        }
+      }
+      // Cast-aluminium ribbed body + upper/lower gasket flanges
+      box('tunnel-light-housing', mats.steel, 0, .052, 0, .76, .054, .138)
+      for (const sz of [-.070, .070]) box('tunnel-light-flange', mats.darkSteel, 0, .068, sz, .74, .034, .012)
+      // Rounded cylindrical polycarbonate diffuser lens (y = 0.080..0.128)
+      pipe('tunnel-light-diffuser', mats.lightDiffuser, -.336, .336, .080, 0, .048, 16, 10, false)
+      // Waterproof end caps + 4 stainless hex screws
+      for (const sx of [-1, 1]) {
+        box('tunnel-light-end-cap', mats.darkSteel, sx * .364, .092, 0, .056, .068, .150)
+        if (high) for (const sz of [-.052, .052]) {
+          cylY('tunnel-light-cap-screw', mats.steel, sx * .364, .125, .130, sz, .006, 6)
+        }
+      }
+      if (high) {
+        // Stainless diffuser retention toggle clips along top & bottom rails
+        for (const x of [-.24, -.08, .08, .24]) {
+          for (const sz of [-1, 1]) {
+            box('tunnel-light-clip', mats.steel, x, .098, sz * .066, .020, .036, .014)
+            box('tunnel-light-clip-latch', mats.darkSteel, x, .116, sz * .058, .014, .010, .018)
+          }
+        }
+        // Right-side PG cable gland + locknut + flexible cable stub; left-side blind plug
+        pipe('tunnel-light-gland-nut', mats.steel, .392, .401, .052, 0, .014, 6, 6)
+        pipe('tunnel-light-gland', mats.darkSteel, .401, .412, .052, 0, .010, 10, 6)
+        pipe('tunnel-light-cable-stub', mats.trainDark, .412, .415, .052, 0, .007, 8, 6)
+        pipe('tunnel-light-plug', mats.darkSteel, -.404, -.392, .052, 0, .011, 8, 6)
+      }
       break
-    case 'cable-rack':
-      for (const z of [-.115, -.039, .039, .115]) pipe('tunnel-cable', z === -.039 ? mats.wood : mats.trainDark, .096, z, .026)
+    case 'cable-rack': {
+      const cableZs = [-.115, -.039, .039, .115] as const
+      for (const z of cableZs) {
+        pipe('tunnel-cable', z === -.039 ? mats.wood : mats.trainDark, -length / 2, length / 2, .096, z, .026, 16, 10, true)
+      }
       for (const x of [-.36, .36]) {
-        box('tunnel-cable-bracket', mats.steel, x * length, .044, 0, .055, .088, .32)
-        if (isHighDetail()) box('tunnel-cable-strap', mats.darkSteel, x * length, .12, 0, .035, .033, .30)
+        const bx = x * length
+        // Wall anchor plate + C-channel stanchion spine
+        box('tunnel-cable-anchor-plate', mats.steel, bx, .007, 0, .072, .014, .320)
+        box('tunnel-cable-bracket', mats.steel, bx, .038, 0, .048, .056, .292)
+        // Front retaining strap bar
+        box('tunnel-cable-strap', mats.darkSteel, bx, .128, 0, .030, .016, .300)
+        if (high) {
+          // Wall anchor bolts + washers at top and bottom of stanchion
+          for (const sz of [-.142, .142]) {
+            cylY('tunnel-cable-bolt-washer', mats.darkSteel, bx, .014, .018, sz, .011, 6)
+            cylY('tunnel-cable-bolt', mats.darkSteel, bx, .018, .026, sz, .007, 6)
+          }
+          // Cantilever cradle arms + cable saddle clamp collars + clamping bolts
+          for (const z of cableZs) {
+            box('tunnel-cable-arm', mats.steel, bx, .082, z - .030, .040, .078, .012)
+            pipe('tunnel-cable-collar', mats.darkSteel, bx - .013, bx + .013, .096, z, .029, 12, 8)
+            cylY('tunnel-cable-clamp-bolt', mats.steel, bx, .134, .140, z, .0055, 6)
+          }
+          // Lower earthing lug clip
+          box('tunnel-cable-earth-lug', mats.wood, bx, .024, -.154, .022, .020, .010)
+        }
       }
       break
-    case 'floor-conduit':
-      pipe('tunnel-floor-conduit', mats.darkSteel, -.065, .074, .055)
-      pipe('tunnel-floor-conduit', mats.steel, .067, .052, .034)
+    }
+    case 'floor-conduit': {
+      // Main HV conduit and secondary signal conduit with smooth circular cross-sections
+      pipe('tunnel-floor-conduit', mats.darkSteel, -length / 2, length / 2, -.065, .074, .055, 18, 10, true)
+      pipe('tunnel-floor-conduit', mats.steel, -length / 2, length / 2, .067, .052, .034, 16, 10, true)
       const saddles = Math.max(2, Math.ceil(length / 2))
-      for (let i = 0; i < saddles; i++) box('tunnel-conduit-saddle', mats.steel,
-        ((i + .5) / saddles - .5) * length, 0, .015, .075, .27, .03)
-      break
-    default:
-      box('tunnel-junction-box', mats.darkSteel, 0, .065, 0, .41, .13, .52)
-      box('tunnel-junction-cover', mats.steel, 0, .129, .012, .365, .055, .46)
-      if (isHighDetail()) {
-        box('tunnel-junction-warning', mats.psu, -.071, .158, .092, .09, .004, .08)
-        box('tunnel-junction-latch', mats.trainDark, .132, .158, -.015, .04, .004, .08)
+      for (let i = 0; i < saddles; i++) {
+        const sx = ((i + .5) / saddles - .5) * length
+        // Floor anchor baseplate + pipe cradles
+        box('tunnel-conduit-saddle', mats.steel, sx, 0, .008, .080, .268, .016)
+        box('tunnel-conduit-cradle', mats.darkSteel, sx, -.065, .022, .062, .096, .018)
+        box('tunnel-conduit-cradle', mats.steel, sx, .067, .020, .056, .064, .014)
+        if (high) {
+          // 3 floor anchor hex bolts + washers
+          for (const sy of [-.120, .012, .120]) {
+            cylZ('tunnel-conduit-bolt-washer', mats.darkSteel, sx, sy, .016, .020, .011, 6)
+            cylZ('tunnel-conduit-bolt', mats.darkSteel, sx, sy, .020, .028, .007, 6)
+          }
+          // Wrap-around U-bolt pipe clamp collars + clamping lugs
+          pipe('tunnel-conduit-clamp', mats.steel, sx - .013, sx + .013, -.065, .074, .060, 16, 8)
+          pipe('tunnel-conduit-clamp', mats.darkSteel, sx - .011, sx + .011, .067, .052, .039, 14, 8)
+          for (const sy of [-.124, -.004]) {
+            box('tunnel-conduit-clamp-ear', mats.steel, sx, sy, .048, .024, .016, .014)
+            cylZ('tunnel-conduit-clamp-nut', mats.darkSteel, sx, sy, .055, .063, .0055, 6)
+          }
+          for (const sy of [.028, .106]) {
+            box('tunnel-conduit-clamp-ear', mats.darkSteel, sx, sy, .036, .020, .014, .012)
+            cylZ('tunnel-conduit-clamp-nut', mats.steel, sx, sy, .042, .049, .005, 6)
+          }
+        }
+      }
+      if (high) {
+        // Threaded mechanical union couplings near the end of each conduit span
+        const ux = length / 2 - .14
+        pipe('tunnel-conduit-union', mats.steel, ux - .024, ux + .024, -.065, .074, .062, 16, 8)
+        for (const dx of [-.020, .020]) pipe('tunnel-conduit-union-nut', mats.darkSteel, ux + dx - .005, ux + dx + .005, -.065, .074, .066, 8, 6)
+        pipe('tunnel-conduit-union', mats.darkSteel, ux - .020, ux + .020, .067, .052, .040, 14, 8)
+        for (const dx of [-.016, .016]) pipe('tunnel-conduit-union-nut', mats.steel, ux + dx - .004, ux + dx + .004, .067, .052, .044, 8, 6)
       }
       break
+    }
+    default: {
+      // Enclosure shifted slightly up (+0.024) so bottom cable glands fit cleanly within the 0.52 m envelope
+      const cz = .024
+      // 4 corner wall mounting lugs + hex anchor bolts
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          box('tunnel-junction-lug', mats.darkSteel, sx * .176, .008, cz + sz * .210, .056, .016, .044)
+          if (high) {
+            cylY('tunnel-junction-lug-washer', mats.steel, sx * .182, .016, .020, cz + sz * .212, .010, 6)
+            cylY('tunnel-junction-lug-bolt', mats.steel, sx * .182, .020, .028, cz + sz * .212, .0065, 6)
+          }
+        }
+      }
+      // Deep cast-steel body + neoprene perimeter weather gasket
+      box('tunnel-junction-box', mats.darkSteel, 0, .058, cz, .396, .112, .456)
+      box('tunnel-junction-gasket', mats.trainDark, 0, .118, cz, .384, .012, .444)
+      // Hinged front access hatch door + stepped perimeter bezel frame
+      box('tunnel-junction-cover', mats.steel, 0, .135, cz, .372, .026, .432)
+      if (high) {
+        // Raised bezel lip around door perimeter creating a recessed front hatch face
+        for (const sz of [-.204, .204]) box('tunnel-junction-bezel', mats.steel, 0, .150, cz + sz, .370, .008, .022)
+        for (const sx of [-.174, .174]) box('tunnel-junction-bezel', mats.steel, sx, .150, cz, .022, .008, .388)
+        // 4 corner cover screws
+        for (const sx of [-.172, .172]) {
+          for (const sz of [-.202, .202]) {
+            cylY('tunnel-junction-screw', mats.darkSteel, sx, .153, .158, cz + sz, .006, 6)
+          }
+        }
+        // 2 cylindrical barrel hinges on the left edge
+        for (const sz of [-.135, .135]) {
+          cylZ('tunnel-junction-hinge', mats.steel, -.196, .122, cz + sz - .024, cz + sz + .024, .010, 10)
+          box('tunnel-junction-hinge-leaf', mats.darkSteel, -.186, .122, cz + sz, .018, .022, .040)
+        }
+        // 2 quarter-turn cam locks + central recessed pull handle on the right edge
+        for (const sz of [-.130, .130]) {
+          cylY('tunnel-junction-lock', mats.darkSteel, .148, .148, .157, cz + sz, .012, 10)
+          box('tunnel-junction-lock-slot', mats.steel, .148, .158, cz + sz, .016, .003, .004)
+        }
+        box('tunnel-junction-latch', mats.trainDark, .148, .153, cz, .028, .010, .092)
+        box('tunnel-junction-latch-grip', mats.darkSteel, .148, .158, cz, .014, .006, .064)
+        // High-voltage warning plate with dark border + lower engraved nameplate with rivets
+        box('tunnel-junction-warning-frame', mats.trainDark, -.066, .150, cz + .088, .102, .004, .090)
+        box('tunnel-junction-warning', mats.psu, -.066, .153, cz + .088, .092, .004, .080)
+        box('tunnel-junction-nameplate', mats.darkSteel, -.066, .151, cz - .092, .112, .004, .038)
+        for (const rx of [-.112, -.020]) cylY('tunnel-junction-rivet', mats.steel, rx, .153, .156, cz - .092, .0035, 6)
+        // Side breather louver slats
+        for (const sz of [-.024, 0, .024]) box('tunnel-junction-louver', mats.trainDark, .199, .060, cz + sz, .006, .064, .010)
+        // 3 bottom cable glands + locknuts + strain-relief cable stubs (within z >= -0.26)
+        for (const gx of [-.095, 0, .095]) {
+          cylZ('tunnel-junction-gland-nut', mats.steel, gx, .062, -.218, -.204, .018, 6)
+          cylZ('tunnel-junction-gland', mats.darkSteel, gx, .062, -.240, -.218, .013, 10)
+          cylZ('tunnel-junction-cable-stub', mats.trainDark, gx, .062, -.260, -.240, .009, 10)
+        }
+        // Copper earthing stud on lower right side
+        pipe('tunnel-junction-earth', mats.wood, .198, .205, .058, cz - .175, .009, 8, 6)
+      } else {
+        box('tunnel-junction-warning', mats.psu, -.066, .150, cz + .088, .092, .004, .080)
+        box('tunnel-junction-latch', mats.trainDark, .148, .150, cz, .028, .006, .088)
+      }
+      break
+    }
   }
 }
 
@@ -218,10 +378,12 @@ export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: Trac
     g.add(fixture)
   }
   const racks = Math.ceil(mod.w / 2)
+  // Mount angle aligns the bore cable rack centre to local z = 1.50 m (the 2nd concrete block course).
+  const rackAngle = .108
   for (let i = 0; i < racks; i++) {
     const length = mod.w / racks
-    if (rightBore >= TUNNEL_RADIUS) wallFixture('cable-rack', start + (i + .5) * length, .11, length)
-    if (leftBore >= TUNNEL_RADIUS) wallFixture('cable-rack', start + (i + .5) * length, Math.PI + .13, length)
+    if (rightBore >= TUNNEL_RADIUS) wallFixture('cable-rack', start + (i + .5) * length, -rackAngle, length)
+    if (leftBore >= TUNNEL_RADIUS) wallFixture('cable-rack', start + (i + .5) * length, Math.PI + rackAngle, length)
   }
   for (let i = 0; i < lampCount; i++) {
     const x = lampX(i)

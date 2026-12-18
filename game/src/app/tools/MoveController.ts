@@ -153,13 +153,15 @@ export class MoveController extends ToolController {
     // sign on the block it was aimed at, and its `cfg.mountZ` names that course, so the
     // camera must not re-aim it at a neighbour (`autofaceWallMount`'s ranking would).
     let aimedAtBlock = false
-    if (h && current.type === 'exit' && current.cfg.style === 'doorway') {
+    if (h && ((current.type === 'exit' && current.cfg.style === 'doorway') || (current.type === 'tunnel-fixture' && isWallMounted(current)))) {
       const backing = st.station.cells.find((c) => c.fill === 'solid'
         && c.x === h.cell[0] && c.y === h.cell[1] && c.z === h.cell[2])
       if (backing) {
-        // A ground exit is supported by the exact block face under the pointer.
-        // Carrying the old mountZ offset makes a higher target snap one course up.
-        current = { ...current, cfg: { ...current.cfg, mountZ: current.z + (backing.z - at.z) } }
+        if (current.type === 'exit' && current.cfg.style === 'doorway') {
+          // A ground exit is supported by the exact block face under the pointer.
+          // Carrying the old mountZ offset makes a higher target snap one course up.
+          current = { ...current, cfg: { ...current.cfg, mountZ: current.z + (backing.z - at.z) } }
+        }
         const dx = backing.x - at.x
         const dy = backing.y - at.y
         // A step to a **neighbouring** cell names the face the panel hangs on; a hit

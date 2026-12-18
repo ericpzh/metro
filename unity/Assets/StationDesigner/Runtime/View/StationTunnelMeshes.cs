@@ -54,37 +54,145 @@ namespace Metro.View {
 
         void AddFixture(string variant, Vector3 origin, Vector3 forward, Vector3 up, float length) {
             Vector3 P(float x, float y, float z) => origin + Vector3.right * x + forward * y + up * z;
-            void Box(RailMeshBin bin, float x, float y, float z, float w, float d, float h) =>
-                bin.OrientedBox(P(x, y, z), Vector3.right * w, up * h, forward * d);
-            void Pipe(RailMeshBin bin, float y, float z, float r) =>
-                bin.Tube(P(-length / 2, y, z), P(length / 2, y, z), r, 8);
+            void Box(RailMeshBin bin, float x, float y, float z, float w, float d, float h, int lastTier = 2) =>
+                bin.OrientedBox(P(x, y, z), Vector3.right * w, up * h, forward * d, lastTier);
+            void Pipe(RailMeshBin bin, float x0, float x1, float y, float z, float r, int segs = 16, int lastTier = 2) =>
+                bin.Tube(P(x0, y, z), P(x1, y, z), r, segs, lastTier);
+            void CylY(RailMeshBin bin, float x, float y0, float y1, float z, float r, int segs = 8, int lastTier = 0) =>
+                bin.Tube(P(x, y0, z), P(x, y1, z), r, segs, lastTier);
+            void CylZ(RailMeshBin bin, float x, float y, float z0, float z1, float r, int segs = 8, int lastTier = 0) =>
+                bin.Tube(P(x, y, z0), P(x, y, z1), r, segs, lastTier);
             switch (variant) {
                 case "wall-light":
-                    Box(Dark, 0, .025f, 0, .83f, .05f, .18f);
-                    Box(Steel, 0, .071f, 0, .79f, .056f, .14f);
-                    Box(Lamp, 0, LampDepth, 0, .68f, .033f, .10f);
-                    foreach (float x in new[] { -.365f, .365f }) Box(Dark, x, .105f, 0, .054f, .046f, .15f);
+                    // Mounting channel + stamped wall ears + 4 corner hex anchor bolts
+                    Box(Dark, 0, .013f, 0, .79f, .026f, .166f);
+                    foreach (float sx in new[] { -1f, 1f }) {
+                        Box(Dark, sx * .392f, .007f, 0, .046f, .014f, .180f);
+                        foreach (float sz in new[] { -.064f, .064f }) {
+                            CylY(Steel, sx * .395f, .014f, .018f, sz, .011f, 6, 0);
+                            CylY(Steel, sx * .395f, .018f, .026f, sz, .007f, 6, 0);
+                        }
+                    }
+                    // Cast-aluminium ribbed body + upper/lower gasket flanges
+                    Box(Steel, 0, .052f, 0, .76f, .054f, .138f);
+                    foreach (float sz in new[] { -.070f, .070f }) Box(Dark, 0, .068f, sz, .74f, .034f, .012f);
+                    // Rounded cylindrical polycarbonate diffuser lens (y = 0.080..0.128)
+                    Pipe(Lamp, -.336f, .336f, .080f, 0, .048f, 16);
+                    // Waterproof end caps + 4 stainless hex screws
+                    foreach (float sx in new[] { -1f, 1f }) {
+                        Box(Dark, sx * .364f, .092f, 0, .056f, .068f, .150f);
+                        foreach (float sz in new[] { -.052f, .052f }) {
+                            CylY(Steel, sx * .364f, .125f, .130f, sz, .006f, 6, 0);
+                        }
+                    }
+                    // Stainless diffuser retention toggle clips along top & bottom rails
+                    foreach (float x in new[] { -.24f, -.08f, .08f, .24f }) {
+                        foreach (float sz in new[] { -1f, 1f }) {
+                            Box(Steel, x, .098f, sz * .066f, .020f, .036f, .014f, 0);
+                            Box(Dark, x, .116f, sz * .058f, .014f, .010f, .018f, 0);
+                        }
+                    }
+                    // Right-side PG cable gland + locknut + flexible cable stub; left-side blind plug
+                    Pipe(Steel, .392f, .401f, .052f, 0, .014f, 6, 0);
+                    Pipe(Dark, .401f, .412f, .052f, 0, .010f, 10, 0);
+                    Pipe(Dark, .412f, .415f, .052f, 0, .007f, 8, 0);
+                    Pipe(Dark, -.404f, -.392f, .052f, 0, .011f, 8, 0);
                     break;
-                case "cable-rack":
-                    foreach (float z in new[] { -.115f, -.039f, .039f, .115f })
-                        Pipe(z == -.039f ? Copper : Dark, .096f, z, .026f);
+                case "cable-rack": {
+                    var cableZs = new[] { -.115f, -.039f, .039f, .115f };
+                    foreach (float z in cableZs)
+                        Pipe(z == -.039f ? Copper : Dark, -length / 2, length / 2, .096f, z, .026f, 16);
                     foreach (float x in new[] { -.36f, .36f }) {
-                        Box(Steel, x * length, .044f, 0, .055f, .088f, .32f);
-                        Box(Dark, x * length, .12f, 0, .035f, .033f, .30f);
+                        float bx = x * length;
+                        Box(Steel, bx, .007f, 0, .072f, .014f, .320f);
+                        Box(Steel, bx, .038f, 0, .048f, .056f, .292f);
+                        Box(Dark, bx, .128f, 0, .030f, .016f, .300f);
+                        foreach (float sz in new[] { -.142f, .142f }) {
+                            CylY(Dark, bx, .014f, .018f, sz, .011f, 6, 0);
+                            CylY(Dark, bx, .018f, .026f, sz, .007f, 6, 0);
+                        }
+                        foreach (float z in cableZs) {
+                            Box(Steel, bx, .082f, z - .030f, .040f, .078f, .012f, 0);
+                            Pipe(Dark, bx - .013f, bx + .013f, .096f, z, .029f, 12, 0);
+                            CylY(Steel, bx, .134f, .140f, z, .0055f, 6, 0);
+                        }
+                        Box(Copper, bx, .024f, -.154f, .022f, .020f, .010f, 0);
                     }
                     break;
-                case "floor-conduit":
-                    Pipe(Dark, -.065f, .074f, .055f);
-                    Pipe(Steel, .067f, .052f, .034f);
+                }
+                case "floor-conduit": {
+                    Pipe(Dark, -length / 2, length / 2, -.065f, .074f, .055f, 18);
+                    Pipe(Steel, -length / 2, length / 2, .067f, .052f, .034f, 16);
                     int saddles = Mathf.Max(2, Mathf.CeilToInt(length / 2));
-                    for (int i = 0; i < saddles; i++) Box(Steel, ((i + .5f) / saddles - .5f) * length, 0, .015f, .075f, .27f, .03f);
+                    for (int i = 0; i < saddles; i++) {
+                        float sx = ((i + .5f) / saddles - .5f) * length;
+                        Box(Steel, sx, 0, .008f, .080f, .268f, .016f);
+                        Box(Dark, sx, -.065f, .022f, .062f, .096f, .018f);
+                        Box(Steel, sx, .067f, .020f, .056f, .064f, .014f);
+                        foreach (float sy in new[] { -.120f, .012f, .120f }) {
+                            CylZ(Dark, sx, sy, .016f, .020f, .011f, 6, 0);
+                            CylZ(Dark, sx, sy, .020f, .028f, .007f, 6, 0);
+                        }
+                        Pipe(Steel, sx - .013f, sx + .013f, -.065f, .074f, .060f, 16, 0);
+                        Pipe(Dark, sx - .011f, sx + .011f, .067f, .052f, .039f, 14, 0);
+                        foreach (float sy in new[] { -.124f, -.004f }) {
+                            Box(Steel, sx, sy, .048f, .024f, .016f, .014f, 0);
+                            CylZ(Dark, sx, sy, .055f, .063f, .0055f, 6, 0);
+                        }
+                        foreach (float sy in new[] { .028f, .106f }) {
+                            Box(Steel, sx, sy, .036f, .020f, .014f, .012f, 0);
+                            CylZ(Steel, sx, sy, .042f, .049f, .005f, 6, 0);
+                        }
+                    }
+                    float ux = length / 2 - .14f;
+                    Pipe(Steel, ux - .024f, ux + .024f, -.065f, .074f, .062f, 16, 0);
+                    foreach (float dx in new[] { -.020f, .020f }) Pipe(Dark, ux + dx - .005f, ux + dx + .005f, -.065f, .074f, .066f, 8, 0);
+                    Pipe(Dark, ux - .020f, ux + .020f, .067f, .052f, .040f, 14, 0);
+                    foreach (float dx in new[] { -.016f, .016f }) Pipe(Steel, ux + dx - .004f, ux + dx + .004f, .067f, .052f, .044f, 8, 0);
                     break;
-                default:
-                    Box(Dark, 0, .065f, 0, .41f, .13f, .52f);
-                    Box(Steel, 0, .129f, .012f, .365f, .055f, .46f);
-                    Box(Warning, -.071f, .158f, .092f, .09f, .004f, .08f);
-                    Box(Dark, .132f, .158f, -.015f, .04f, .004f, .08f);
+                }
+                default: {
+                    const float cz = .024f;
+                    foreach (float sx in new[] { -1f, 1f }) {
+                        foreach (float sz in new[] { -1f, 1f }) {
+                            Box(Dark, sx * .176f, .008f, cz + sz * .210f, .056f, .016f, .044f);
+                            CylY(Steel, sx * .182f, .016f, .020f, cz + sz * .212f, .010f, 6, 0);
+                            CylY(Steel, sx * .182f, .020f, .028f, cz + sz * .212f, .0065f, 6, 0);
+                        }
+                    }
+                    Box(Dark, 0, .058f, cz, .396f, .112f, .456f);
+                    Box(Dark, 0, .118f, cz, .384f, .012f, .444f);
+                    Box(Steel, 0, .135f, cz, .372f, .026f, .432f);
+                    foreach (float sz in new[] { -.204f, .204f }) Box(Steel, 0, .150f, cz + sz, .370f, .008f, .022f, 0);
+                    foreach (float sx in new[] { -.174f, .174f }) Box(Steel, sx, .150f, cz, .022f, .008f, .388f, 0);
+                    foreach (float sx in new[] { -.172f, .172f }) {
+                        foreach (float sz in new[] { -.202f, .202f }) {
+                            CylY(Dark, sx, .153f, .158f, cz + sz, .006f, 6, 0);
+                        }
+                    }
+                    foreach (float sz in new[] { -.135f, .135f }) {
+                        CylZ(Steel, -.196f, .122f, cz + sz - .024f, cz + sz + .024f, .010f, 10, 0);
+                        Box(Dark, -.186f, .122f, cz + sz, .018f, .022f, .040f, 0);
+                    }
+                    foreach (float sz in new[] { -.130f, .130f }) {
+                        CylY(Dark, .148f, .148f, .157f, cz + sz, .012f, 10, 0);
+                        Box(Steel, .148f, .158f, cz + sz, .016f, .003f, .004f, 0);
+                    }
+                    Box(Dark, .148f, .153f, cz, .028f, .010f, .092f);
+                    Box(Dark, .148f, .158f, cz, .014f, .006f, .064f, 0);
+                    Box(Dark, -.066f, .150f, cz + .088f, .102f, .004f, .090f, 0);
+                    Box(Warning, -.066f, .153f, cz + .088f, .092f, .004f, .080f);
+                    Box(Dark, -.066f, .151f, cz - .092f, .112f, .004f, .038f, 0);
+                    foreach (float rx in new[] { -.112f, -.020f }) CylY(Steel, rx, .153f, .156f, cz - .092f, .0035f, 6, 0);
+                    foreach (float sz in new[] { -.024f, 0f, .024f }) Box(Dark, .199f, .060f, cz + sz, .006f, .064f, .010f, 0);
+                    foreach (float gx in new[] { -.095f, 0f, .095f }) {
+                        CylZ(Steel, gx, .062f, -.218f, -.204f, .018f, 6, 0);
+                        CylZ(Dark, gx, .062f, -.240f, -.218f, .013f, 10, 0);
+                        CylZ(Dark, gx, .062f, -.260f, -.240f, .009f, 10, 0);
+                    }
+                    Pipe(Copper, .198f, .205f, .058f, cz - .175f, .009f, 8, 0);
                     break;
+                }
             }
         }
 
@@ -190,10 +298,12 @@ namespace Metro.View {
                 V(0, Mathf.Sin(angle), -Mathf.Cos(angle)), length);
             int racks = Mathf.CeilToInt(width / 2);
             float rackLength = width / racks;
+            // Mount angle aligns the bore cable rack centre to local z = 1.50 m (the 2nd concrete block course).
+            const float rackAngle = .108f;
             for (int i = 0; i < racks; i++) {
                 float x = start + (i + .5f) * rackLength;
-                if (rightBore >= r) Mount("cable-rack", x, .11f, rackLength);
-                if (leftBore >= r) Mount("cable-rack", x, Mathf.PI + .13f, rackLength);
+                if (rightBore >= r) Mount("cable-rack", x, -rackAngle, rackLength);
+                if (leftBore >= r) Mount("cable-rack", x, Mathf.PI + rackAngle, rackLength);
             }
             foreach (var (origin, inward, up) in LiningLampMounts(width, depth, casing)) {
                 parts.AddFixture("wall-light", origin, inward, up, 1);

@@ -2696,6 +2696,16 @@ function collisionCandidates(modules: readonly Module[], bounds: ModuleBox, incl
   return [...local].sort((a, b) => a.order - b.order)
 }
 
+/** Two wiring fixtures of the same kind (`cable-rack` or `floor-conduit`) may meet at a 90° corner. */
+function isPerpendicularTunnelWiringPair(a: Module, b: Module): boolean {
+  if (a.type !== 'tunnel-fixture' || b.type !== 'tunnel-fixture') return false
+  const v = a.cfg.variant
+  if ((v !== 'cable-rack' && v !== 'floor-conduit') || b.cfg.variant !== v) return false
+  const turnA = wallFaceOf(a)?.turn ?? normRot(a.rot)
+  const turnB = wallFaceOf(b)?.turn ?? normRot(b.rot)
+  return Math.abs(Math.cos((turnA - turnB) * Math.PI / 2)) < 1e-3
+}
+
 export function placementColliders(modules: readonly Module[], candidate: Module, cells?: readonly Cell[]): Module[] {
   const out: Module[] = []
   const c = moduleEnvelope(candidate, modules, cells)
@@ -2760,6 +2770,7 @@ export function placementColliders(modules: readonly Module[], candidate: Module
     if (m.type === 'psd-end' && m.cfg.variant === 'cover' &&
       candidate.type === 'psd-end' && candidate.cfg.variant === 'cover') continue
     if (isPsdCornerPair(m, candidate) || isPsdEndJoin(m, candidate) || isPsdEndCoverSupport(m, candidate)) continue
+    if (isPerpendicularTunnelWiringPair(m, candidate)) continue
     if (isTvPair(m, candidate)) continue
     if (isHangingShare(m, candidate)) continue
     // A hung fitting hangs *from* a 站台 or 轨道桥 deck: the deck over its cell

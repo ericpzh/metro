@@ -11,6 +11,8 @@ import { trackCentre } from '../src/sim/track.ts'
 import { buildModule, createModelMaterials, disposeModelMaterials, disposeObject } from '../src/render/models.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { moduleAim } from '../src/app/tools/moduleAim.ts'
+import { EquipmentTool } from '../src/app/tools/EquipmentTool.ts'
+import { useStore } from '../src/app/store.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 
 const track = makeTrack({ id: 'track-source', x: 2, y: 4, z: 0, rot: 0, w: 4, d: 3, lineId: '1', power: 'catenary', dir: 'up' })
@@ -139,6 +141,80 @@ test('both preview and placed round tunnel meshes have an open bore, flat exteri
     disposeObject(group)
   } finally {
     finish.dispose()
+    disposeModelMaterials(mats)
+    globalThis.document = old
+  }
+})
+
+test('perpendicular cable racks and floor conduits connect cleanly while parallel overlaps stay blocked', () => {
+  // Corner cell (7, 4, 2) has backing walls on south (7, 3, 2) and east (8, 4, 2)
+  const cells = [solid(7, 3, 2), solid(8, 4, 2), solid(7, 4, 0)]
+  const rackSouth = createModule('tunnel-cable-rack', 7, 4, 1.34, 'rack-s', 0)
+  const rackEast = createModule('tunnel-cable-rack', 7, 4, 1.34, 'rack-e', 1)
+  const rackDup = createModule('tunnel-cable-rack', 7, 4, 1.34, 'rack-dup', 0)
+  assert.equal(equipmentReason(cells, [], rackSouth), '')
+  assert.equal(equipmentReason(cells, [rackSouth], rackEast), '', 'perpendicular wall cable racks connect at corners')
+  assert.equal(equipmentReason(cells, [rackSouth], rackDup), 'occupied', 'same-wall cable rack still collides')
+
+  const conduitX = createModule('tunnel-floor-conduit', 7, 4, 0, 'cond-x', 0)
+  const conduitY = createModule('tunnel-floor-conduit', 7, 4, 0, 'cond-y', 1)
+  const conduitParallel = createModule('tunnel-floor-conduit', 7, 4, 0, 'cond-p', 2)
+  assert.equal(equipmentReason(cells, [], conduitX), '')
+  assert.equal(equipmentReason(cells, [conduitX], conduitY), '', 'perpendicular floor conduits connect')
+  assert.equal(equipmentReason(cells, [conduitX], conduitParallel), 'occupied', 'parallel floor conduit in same cell still collides')
+
+  // Aiming at the east wall of a 90° corner must snap to the east wall (rot 1) even when
+  // the camera faces the south wall (which already holds a cable rack).
+  const before = useStore.getState()
+  try {
+    useStore.setState({
+      station: toState({ name: 'Corner', seed: 1, cells, modules: [rackSouth], lines: [] }),
+      moduleType: 'tunnel-cable-rack',
+      moduleRot: 0,
+    })
+    // Camera facing north (eye is north -> look vector is south, straight into the south wall rot 0).
+    const tool = new EquipmentTool({ facing: () => [0, 1], scene: () => null })
+    const aimed = tool.wallMountPlacement([8, 4, 2], [7, 4, 2], 'rack-e', [8, 4.5, 2.5])
+    assert.ok(aimed)
+    assert.equal(aimed.rot, 1, 'aimed 90° corner wall wins over camera facing')
+    assert.equal(equipmentReason(cells, [rackSouth], aimed), '', 'corner placement on perpendicular wall is valid')
+  } finally {
+    useStore.setState(before)
+  }
+})
+
+test('tunnel cable racks align with the block course height and all four fixtures include detailed hardware', () => {
+  const old = globalThis.document
+  globalThis.document = { createElement: () => ({ getContext: () => stubCanvas().g }) }
+  const mats = createModelMaterials()
+  try {
+    const round = makeTunnel(track, 1, 6, 'round', undefined, 'round')
+    const group = buildModule(round, { mats, data: { cells: [], modules: [], lines: [] }, finish: () => undefined })
+    group.updateMatrixWorld(true)
+    const cables = group.getObjectsByProperty('name', 'tunnel-cable')
+    assert.ok(cables.length >= 8)
+    const cableBox = new THREE.Box3()
+    for (const c of cables) cableBox.expandByObject(c)
+    const centreZ = (cableBox.min.z + cableBox.max.z) / 2
+    // Standalone wall-mounted cable-rack on course track.z + 1 ([1, 2]) sits at world z = track.z + 1.50.
+    assert.ok(Math.abs(centreZ - (round.z + 1.5)) < 0.03, `expected tunnel cable rack centre near ${round.z + 1.5}, got ${centreZ}`)
+    disposeObject(group)
+
+    const expectedParts = {
+      'wall-light': ['tunnel-light-bolt', 'tunnel-light-clip', 'tunnel-light-gland'],
+      'cable-rack': ['tunnel-cable-bolt', 'tunnel-cable-arm', 'tunnel-cable-collar'],
+      'floor-conduit': ['tunnel-conduit-bolt', 'tunnel-conduit-clamp', 'tunnel-conduit-union'],
+      'junction-box': ['tunnel-junction-hinge', 'tunnel-junction-lock', 'tunnel-junction-gland'],
+    }
+    for (const fixture of TUNNEL_FIXTURES) {
+      const mod = createModule(`tunnel-${fixture}`, 0, 0, 0, `f-${fixture}`, 0)
+      const built = buildModule(mod, { mats, data: { cells: [], modules: [], lines: [] }, finish: () => undefined })
+      for (const part of expectedParts[fixture]) {
+        assert.ok(built.getObjectByName(part), `${fixture} should include ${part}`)
+      }
+      disposeObject(built)
+    }
+  } finally {
     disposeModelMaterials(mats)
     globalThis.document = old
   }

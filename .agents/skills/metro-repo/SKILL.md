@@ -311,9 +311,21 @@ in sync. Derive placement bounds, the casing mesh, and the bottom of the rail
 bed from the same casing dimensions so a stacked track clears the lower bore
 while retaining its rail elevation. Keep the exterior finish on `tunnelFinish`
 and let the material brush target it from an exposed liner in cutaway. Keep
-fixtures as standalone `tunnel-fixture` records. Check fixture commits
-and save/reload alongside snapping. Run `game/test/tunnel-lining.test.mjs` and
-Unity `StationTunnelShellTests` for tunnel changes.
+fixtures as standalone `tunnel-fixture` records, mount round-bore cable racks
+symmetrically at `-0.108` / `π + 0.108` rad (`local z = 1.50 m`, aligned with
+the concrete block course centre), and keep High-detail hardware (bolts,
+16–18-segment circular profiles, hinged hatch/locks/glands, clamps; gated via
+`isHighDetail()` / `lastTier = 0`) in sync across `TunnelModel.ts`,
+`StationTunnelMeshes.cs`, and the four `tunnel-*.png` menu thumbnails. Allow
+90° perpendicular corner/crossing connections between same-variant
+`tunnel-cable-rack` or `tunnel-floor-conduit` pairs
+(`isPerpendicularTunnelWiringPair` / `IsPerpendicularTunnelWiringPair`), lock
+wall-side hits to the aimed face (`EquipmentTool.ts`, `MoveController.ts`,
+`StationWallAim.FaceRotation`), and pass placement/move picks through existing
+same-kind wiring (`Viewport.tsx` / `StationPointerRouter.cs`) to the wall or
+floor behind it. Check fixture commits and save/reload alongside snapping. Run
+`game/test/tunnel-lining.test.mjs` and Unity `StationTunnelShellTests` for
+tunnel changes.
 
 For tunnel lighting, derive the baked liner glow from the actual lamp spacing,
 mount angle, and last fixture in each run (`TunnelModel.ts` and

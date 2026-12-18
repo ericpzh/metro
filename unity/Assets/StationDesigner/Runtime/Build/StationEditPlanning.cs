@@ -1947,6 +1947,7 @@ namespace Metro.Build {
                         StationPsdEndRules.CoverSharesSupport(placed, candidate) ||
                         (candidate.Type == "psd-end" && placed.Type == "psd-end" &&
                          candidate.Config.Text("variant") == "cover" && placed.Config.Text("variant") == "cover")) continue;
+                    if (IsPerpendicularTunnelWiringPair(candidate, placed)) continue;
                     if (GlassDoorShare(candidate, placed)) continue;
                     if (EdgeDecorGlassShare(candidate, placed)) continue;
                     if (string.Equals(candidate.Type, "glass", StringComparison.Ordinal) &&
@@ -2127,6 +2128,18 @@ namespace Metro.Build {
                 dx = -dx;
                 dy = -dy;
             }
+        }
+
+        /// <summary>Two wiring fixtures of the same kind (`cable-rack` or `floor-conduit`) may meet at a 90° corner.</summary>
+        static bool IsPerpendicularTunnelWiringPair(StationModuleRecord a, StationModuleRecord b) {
+            if (!string.Equals(a.Type, "tunnel-fixture", StringComparison.Ordinal) ||
+                !string.Equals(b.Type, "tunnel-fixture", StringComparison.Ordinal)) return false;
+            string v = a.Config.Text("variant");
+            if ((v != "cable-rack" && v != "floor-conduit") ||
+                !string.Equals(b.Config.Text("variant"), v, StringComparison.Ordinal)) return false;
+            double turnA = StationBracketFaces.TryWallFace(a.Config, out var faceA) ? faceA.Turn : StationFootprints.NormRot(a.Rotation);
+            double turnB = StationBracketFaces.TryWallFace(b.Config, out var faceB) ? faceB.Turn : StationFootprints.NormRot(b.Rotation);
+            return Math.Abs(Math.Cos((turnA - turnB) * Math.PI / 2.0)) < 1e-3;
         }
 
         /// <summary>`curtainDoorShare`: a 门 fitted into a floor-standing 玻璃幕墙.</summary>

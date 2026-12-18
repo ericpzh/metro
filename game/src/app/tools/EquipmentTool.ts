@@ -1433,7 +1433,10 @@ export class EquipmentTool extends ToolController {
     const at = moduleAim(st.station, type, { cell, place, solid: true, point: near ? [...near] : undefined }, { calligraphyAxis: st.calligraphyAxis, mirrorHeight: st.mirrorHeight })
     const hitBlock = st.station.cells.some((block) => block.fill === 'solid'
       && block.x === cell[0] && block.y === cell[1] && block.z === cell[2])
-    const snappedRot = groundExit && hitBlock
+    // A side hit on a solid wall block names the exact face the player aimed at for
+    // ground exits and tunnel fixtures, so a 90° corner never flips onto the perpendicular
+    // wall under shallow camera angles. Floor hits still auto-face from the camera.
+    const snappedRot = (groundExit || type.startsWith('tunnel-')) && hitBlock
       ? wallRotationForSide(cell[0] - at[0], cell[1] - at[1])
       : null
     // The piece is built the way the hung one is — the tool's own settings, and for a

@@ -917,9 +917,22 @@ export function Viewport(): React.ReactElement {
     if ((st.moveDraft || ['module', 'block', 'wall', 'rail'].includes(st.tool))
       && button !== 2 && dragRef.current?.mode !== 'remove') {
       const surface = scene.pickPlacement(clientX, clientY, st.activeZ)
-      return st.moveDraft || st.tool === 'module'
-        ? placementSurface(st.station, st.moveDraft?.module ?? st.moduleType, surface)
-        : surface
+      if (st.moveDraft || st.tool === 'module') {
+        const piece = st.moveDraft?.module ?? st.moduleType
+        const wiringVariant = typeof piece === 'string'
+          ? (piece === 'tunnel-cable-rack' ? 'cable-rack' : piece === 'tunnel-floor-conduit' ? 'floor-conduit' : null)
+          : (piece.type === 'tunnel-fixture' && (piece.cfg.variant === 'cable-rack' || piece.cfg.variant === 'floor-conduit') ? piece.cfg.variant : null)
+        if (wiringVariant && surface?.moduleId) {
+          const hitMod = st.station.modules.find(m => m.id === surface.moduleId)
+          if (hitMod?.type === 'tunnel-fixture' && hitMod.cfg.variant === wiringVariant) {
+            // Pass through existing wiring of the same kind so 90° wall corners and
+            // crossing floor conduits aim cleanly at the wall or floor behind it.
+            return scene.pick(clientX, clientY, st.activeZ) ?? surface
+          }
+        }
+        return placementSurface(st.station, piece, surface)
+      }
+      return surface
     }
     return scene.pick(clientX, clientY, st.activeZ)
   }
