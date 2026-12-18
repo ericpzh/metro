@@ -457,6 +457,18 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   tiles stay vertically upright across both D3D12/Vulkan/Metal and OpenGL/WebGL
   (`StationCctvMonitorTests`, `StationCctvMonitorPlayTests`). CCTV feeds are fixed props
   tied to placed monitors with no user controls.
+- **Async bridge artwork scopes & off-storey recapture:** `PsdHeaderArtwork`,
+  `StationSignSignage`, and `StationExitArtwork` mint globally unique request IDs
+  (`Interlocked.Increment`), route `Receive`/`Pump` across `liveScopes` so inactive
+  background-preloaded worlds (`RunBackgroundWorldPreload`) never hijack the active world's
+  `Scope`, and promote/retry pending panels on `StationWorldView.Activate()` (`ActivateWorld`).
+  Every async artwork applier (`PsdHeaderSlotBinding.Apply`/`Clear`,
+  `StationCalligraphyFaceCache.Apply`, `StationExitArtwork`, `StationMonitorCctvArtwork`)
+  must restore its authored `Material` onto `Renderer.sharedMaterial` before calling
+  `StationVisibilityTarget.Recapture` / `RecaptureArtwork` so replies arriving while a
+  storey is in `Ghost`/`Clear` mode never poison `baseMaterials` with a translucent Ghost
+  clone (`OpeningModuleViewTests.BackgroundPreloadedWorldDoesNotHijackActivePsdHeaderRepliesAndActivationPromotesScope`,
+  `PsdHeaderReplyWhileGhostedDoesNotPoisonBaseMaterialOnLevelSwitch`).
 - **Brushed 304 stainless steel & common materials:** `StationCommonMaterials.cs`
   (with backwards-compatible facade `StationStainlessMaterials.cs`) centralizes 5
   calibrated `StationStainlessPreset` presets (`Brushed304`, `SatinSheet`,

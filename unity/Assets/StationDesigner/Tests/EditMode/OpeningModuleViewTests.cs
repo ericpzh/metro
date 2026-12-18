@@ -3629,6 +3629,144 @@ public class OpeningModuleViewTests {
         }
     }
 
+    [Test]
+    public void PsdHeaderReplyWhileGhostedDoesNotPoisonBaseMaterialOnLevelSwitch() {
+        var cells = new JArray();
+        for (int x = 0; x < 6; x++) {
+            cells.Add(new JObject { ["x"] = x, ["y"] = 0, ["z"] = -10, ["fill"] = "solid" });
+            cells.Add(new JObject { ["x"] = x, ["y"] = 0, ["z"] = 10, ["fill"] = "solid" });
+        }
+        var save = new JObject {
+            ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
+            ["savedAt"] = "2026-01-01T00:00:00.000Z",
+            ["name"] = "坦尾", ["nameEn"] = "Tanwei", ["city"] = "guangzhou", ["seed"] = 1,
+            ["levelBase"] = -10, ["storeyHeight"] = 5,
+            ["static"] = new JObject {
+                ["cells"] = cells,
+                ["lines"] = new JArray {
+                    new JObject { ["id"] = "6", ["name"] = "6号线", ["colour"] = "#6e0346", ["psd"] = "full" },
+                },
+                ["modules"] = new JArray {
+                    new JObject {
+                        ["id"] = "edge-line6", ["type"] = "platform-edge",
+                        ["x"] = 1, ["y"] = 0, ["z"] = -10, ["rot"] = 0, ["w"] = 4, ["d"] = 1,
+                        ["cfg"] = new JObject { ["psd"] = "full", ["side"] = "left", ["line"] = "6", ["dir"] = "down" },
+                    },
+                },
+            },
+        };
+
+        var sent = new List<JObject>();
+        var previousHook = PsdHeaderArtwork.SendHook;
+        PsdHeaderArtwork.SendHook = json => sent.Add(JObject.Parse(json));
+        try {
+            var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(read.Document, out var index, out var rej), rej?.ToString() ?? "");
+            var root = Root("psd-ghost-recapture");
+            var renderer = new OpeningModuleRenderer();
+            var world = new StationWorldView(root, "tanwei-ghost", new IStationViewRenderer[] { renderer },
+                new StationViewAssets { Catalogue = catalogue, Shader = shader });
+            worlds.Add(world);
+            world.Build(read.Document, index);
+            world.Activate();
+
+            var scope = root.GetComponentInChildren<PsdHeaderArtworkScope>(true);
+            Assert.IsNotNull(scope);
+            Assert.Greater(scope.Bindings.Count, 0);
+            Assert.AreEqual(1, sent.Count);
+
+            // Put the B2 (-10 m) PSD into Ghost mode by viewing 3F (10 m) with ShowLevels=true,
+            // matching Tanwei's start-screen flythrough shot.
+            using var visibility = new StationVisibilityRegistry(shader);
+            visibility.State.ActiveLevel = 10;
+            visibility.State.ShowLevels = true;
+            StationViewFeature.RegisterWorld(visibility, world);
+
+            var firstBinding = scope.Bindings[0];
+            Assert.AreNotSame(firstBinding.Material, firstBinding.Renderer.sharedMaterial,
+                "off-storey PSD quad should wear a Ghost clone while viewing 3F");
+
+            // Deliver the painted PNGs while B2 is still in Ghost mode.
+            var payload = (JObject)sent[0]["payload"];
+            var requestId = (string)payload["requestId"];
+            var revision = (int)payload["revision"];
+            var sessionId = (string)payload["sessionId"] ?? "";
+            var painted = new JArray();
+            foreach (JObject panel in (JArray)payload["panels"]) {
+                int w = (int)panel["pixels"];
+                int h = (int)panel["pixelHeight"];
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                var fill = new Color32[w * h];
+                var ink = new Color32(110, 3, 70, 255);
+                for (int i = 0; i < fill.Length; i++) fill[i] = ink;
+                tex.SetPixels32(fill);
+                tex.Apply(false, false);
+                var png = tex.EncodeToPNG();
+                UnityEngine.Object.DestroyImmediate(tex);
+                string b64 = Convert.ToBase64String(png);
+                const int slice = 48 * 1024;
+                int count = Math.Max(1, (b64.Length + slice - 1) / slice);
+                for (int idx = 0; idx < count; idx++) {
+                    int start = idx * slice;
+                    int len = Math.Min(slice, b64.Length - start);
+                    PsdHeaderArtwork.Receive(new JObject {
+                        ["schemaVersion"] = 2,
+                        ["type"] = "psd.headerChunk",
+                        ["payload"] = new JObject {
+                            ["requestId"] = requestId,
+                            ["revision"] = revision,
+                            ["sessionId"] = sessionId,
+                            ["key"] = (string)panel["key"],
+                            ["moduleId"] = (string)panel["moduleId"],
+                            ["kind"] = (string)panel["kind"],
+                            ["width"] = w,
+                            ["height"] = h,
+                            ["index"] = idx,
+                            ["count"] = count,
+                            ["data"] = b64.Substring(start, len),
+                        },
+                    }.ToString(Formatting.None));
+                }
+                painted.Add(new JObject {
+                    ["key"] = (string)panel["key"],
+                    ["moduleId"] = (string)panel["moduleId"],
+                    ["kind"] = (string)panel["kind"],
+                    ["width"] = w,
+                    ["height"] = h,
+                    ["ink"] = 1.0,
+                    ["bytes"] = png.Length,
+                });
+            }
+            PsdHeaderArtwork.Receive(new JObject {
+                ["schemaVersion"] = 2,
+                ["type"] = "psd.headerReady",
+                ["payload"] = new JObject {
+                    ["requestId"] = requestId,
+                    ["revision"] = revision,
+                    ["sessionId"] = sessionId,
+                    ["artReady"] = true,
+                    ["painted"] = painted,
+                    ["pending"] = new JArray(),
+                },
+            }.ToString(Formatting.None));
+            PsdHeaderArtwork.Pump();
+
+            // Now switch down to B2 (-10 m): every PSD quad must wear its real painted base material.
+            visibility.State.ActiveLevel = -10;
+            visibility.Apply();
+
+            foreach (var binding in scope.Bindings) {
+                Assert.IsTrue(binding.HasTexture, "binding should have decoded texture");
+                Assert.AreSame(binding.Material, binding.Renderer.sharedMaterial,
+                    "switching to B2 Base mode must restore the painted base material, not a Ghost clone");
+                Assert.AreSame(binding.Texture, binding.Renderer.sharedMaterial.mainTexture,
+                    "restored PSD base material must carry the painted texture");
+            }
+        } finally {
+            PsdHeaderArtwork.SendHook = previousHook;
+        }
+    }
+
     /* --------------------------------------------------------------- helpers */
 
     /// <summary>

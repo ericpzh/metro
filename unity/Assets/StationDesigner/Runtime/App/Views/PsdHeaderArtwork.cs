@@ -1117,6 +1117,9 @@ namespace Metro.App {
                 if (Material.HasProperty("_MainTex")) Material.SetTextureScale("_MainTex", tile);
             }
             if (Renderer != null) {
+                // Restore the authored base material before Recapture so an off-storey
+                // Ghost/Clear clone never poisons StationVisibilityTarget's baseMaterials.
+                if (Material != null) Renderer.sharedMaterial = Material;
                 var target = Renderer.GetComponentInParent<Metro.View.StationVisibilityTarget>(true);
                 if (target != null) target.Recapture(Renderer);
             }
@@ -1126,6 +1129,11 @@ namespace Metro.App {
             Texture = null;
             Fingerprint = "";
             PsdHeaderTextureCache.ApplyArtwork(Material, null, Slot.Transparent);
+            if (Renderer != null) {
+                if (Material != null) Renderer.sharedMaterial = Material;
+                var target = Renderer.GetComponentInParent<Metro.View.StationVisibilityTarget>(true);
+                if (target != null) target.Recapture(Renderer);
+            }
         }
 
         /// <summary>Re-read the view's current painted plan; a changed key is new pixels.</summary>

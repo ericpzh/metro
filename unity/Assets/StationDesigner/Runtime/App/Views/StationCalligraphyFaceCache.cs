@@ -736,6 +736,9 @@ namespace Metro.App.Views {
             binding.Texture = entry.Texture;
             binding.Fingerprint = entry.Fingerprint;
             ApplyInkTexture(binding.Material, entry.Texture, binding.Tint ?? Color.white);
+            if (binding.Renderer != null && binding.Material != null) {
+                binding.Renderer.sharedMaterial = binding.Material;
+            }
             if (binding.World != null) binding.World.RecaptureArtwork(binding.Renderer);
         }
 
