@@ -32,6 +32,15 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 | [metro-video](../metro-video/SKILL.md) | `video/` deliverables and `tools/demo-video*` automated browser recording, Studio graphics, audio mix, and retake pipeline |
 | [metro-wasm-experiment](../metro-wasm-experiment/SKILL.md) | `game/wasm/` opt-in Rust/WASM A* routing prototype and release-isolation checks |
 
+### Faceless commuter experiment
+
+For Concept 01, the trench-coat commuter, tote strap or realistic passenger
+study, follow [the experiment guide](../../../tools/commuter-study/README.md)
+and load metro-unity for Editor work. The guide preserves the reference, v3
+mesh, MakeHuman provenance, Python bake, animation checks and Unity recording.
+Use **Metro → Passengers → Commuter study** for review. Keep the experiment
+outside shipped passenger catalogues and runtime scenes.
+
 ## What Lives Where
 
 For the **anime passenger experiment**, follow the [Unity asset skill](../metro-unity-assets/SKILL.md#anime-passenger-experiment)
