@@ -138,7 +138,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationCellTool` (`CellOf`/`PointOf`) anchor block/cut/wall adds onto the
   exact displayed grid level over visible off-level street ground and ghosted
   non-active storeys while still extending from active-storey geometry
-  (`StationWorkPlanePlacementTests`).
+  (`StationWorkPlanePlacementTests`); `StationCellTool.WantsWorkPlane` stays restricted to structure cell tools (never `module`/`ModuleRun`), and `StationPointerRouter.BuildRequest` (`CanPlaceOnWorkPlane`) keeps ground-only non-structure elements off non-solid virtual-grid `WorkPlane` hits so they require real floor/ground, visible virtual street (`WorkPlane.Solid`), or `IsExitFloorAt` while wall/ceiling pieces still resolve over air.
   `StationPlacementPreview` keeps hover, selection, ghosts, and the 1 m grid
   cursor ring (`cursorOwned` / `BuildCursorRing`) separate outside document
   commits, uses `StationHighlight.shader` for retained erase batches,

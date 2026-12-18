@@ -712,9 +712,8 @@ namespace Metro.App {
         /// evaluates the plane and whether the anchor may read it.
         /// </summary>
         public static bool WantsWorkPlane(string tool) {
-            if (HasGesture) return !gesture.Remove;
+            if (HasGesture) return !gesture.Remove && gesture.Kind != StationCellGestureKind.ModuleRun;
             if (string.Equals(tool, "delete", StringComparison.Ordinal)) return false;
-            if (string.Equals(tool, "module", StringComparison.Ordinal)) return true;
             return StationPointerRouter.IsCellTool(tool);
         }
 

@@ -1270,7 +1270,7 @@ namespace Metro.App {
                     StationEditSession.Plan = refused;
                     editHost.EnsureBound(host);
                     editHost.Preview?.Show(refused);
-                    reason = !string.IsNullOrEmpty(refused?.Reason) ? refused.Reason : "floor";
+                    reason = refused?.Candidate != null && !string.IsNullOrEmpty(refused.Reason) ? refused.Reason : "floor";
                     reply["reason"] = reason;
                     return;
                 }
@@ -2118,7 +2118,7 @@ namespace Metro.App {
             if (plan.Candidate == null) {
                 StationEditSession.Plan = plan;
                 editHost.Preview?.Show(plan);
-                reason = "no-candidate";
+                reason = hit != null && hit.HasWorkPlane && !hit.WorkPlane.Solid ? "floor" : "no-candidate";
                 reply["edit"] = StationEditSession.ToJson();
                 return;
             }
@@ -2385,6 +2385,17 @@ namespace Metro.App {
                     placementHit = new StationPlacementHit(
                         cx, cy, stackZ, cx, cy, stackZ,
                         true, hit.ModulePoint, stackZ + 1, placementHit.Normal);
+                } else if (string.Equals(host.Type, "tunnel-fixture", StringComparison.Ordinal) &&
+                           string.Equals(pieceType, "tunnel-fixture", StringComparison.Ordinal) &&
+                           (string.Equals(pieceVariant, "cable-rack", StringComparison.Ordinal) ||
+                            string.Equals(pieceVariant, "floor-conduit", StringComparison.Ordinal)) &&
+                           string.Equals(host.Config.Text("variant"), pieceVariant, StringComparison.Ordinal) &&
+                           hit.HasCell) {
+                    // Pass through existing wiring of the same kind so 90° wall corners and
+                    // crossing floor conduits aim cleanly at the wall or floor behind it.
+                    placementHit = hit.Cell;
+                    targetModuleId = "";
+                    modulePoint = null;
                 } else if ((string.Equals(host.Type, "platform-edge", StringComparison.Ordinal) ||
                             string.Equals(host.Type, "psd-end", StringComparison.Ordinal)) &&
                            string.Equals(pieceType, "psd-end", StringComparison.Ordinal) &&
@@ -2407,7 +2418,8 @@ namespace Metro.App {
                 }
             } else if (hit != null && hit.HasCell) {
                 placementHit = hit.Cell;
-            } else if (hit != null && hit.HasWorkPlane) {
+            } else if (hit != null && hit.HasWorkPlane &&
+                       CanPlaceOnWorkPlane(world?.Index, hit.WorkPlane, carried, toolType, pieceVariant)) {
                 placementHit = hit.WorkPlane;
             }
 
@@ -2458,6 +2470,31 @@ namespace Metro.App {
         static bool IsOutdoorSurface(string type) =>
             string.Equals(type, "sidewalk", StringComparison.Ordinal) ||
             string.Equals(type, "lawn", StringComparison.Ordinal);
+
+        /// <summary>
+        /// True when a module placement or move may anchor on <paramref name="workPlane"/> (no real
+        /// block or module triangle answered along the ray). Ground-only non-structure elements must
+        /// stand on an actual visible floor surface (<c>workPlane.Solid</c> on visible virtual street
+        /// outside the materialized ground window, or an exit's floor slab), never follow the empty
+        /// virtual editing grid. Wall-mounted and ceiling-hung pieces still resolve their backing wall
+        /// or overhead slab from the aim column (`canPlaceWithoutFloorHit`).
+        /// </summary>
+        static bool CanPlaceOnWorkPlane(StationIndex index, in StationPlacementHit workPlane,
+            StationModuleRecord carried, string toolType, string pieceVariant) {
+            if (!workPlane.HasCell) return false;
+            if (workPlane.Solid) return true;
+            if (carried != null) {
+                if (StationFootprints.IsWallMounted(carried) || StationFootprints.IsCeilingHung(carried)) return true;
+            } else {
+                if (StationModuleFamilies.IsWallPalette(toolType)) return true;
+                if (StationCeilingAim.IsCeilingPiece(toolType) &&
+                    !(string.Equals(toolType, "cctv", StringComparison.Ordinal) &&
+                      string.Equals(pieceVariant, "post", StringComparison.Ordinal))) {
+                    return true;
+                }
+            }
+            return index != null && StationFootprints.IsExitFloorAt(index, workPlane.X, workPlane.Y, workPlane.Z);
+        }
 
         static StationPlacementPlan ResolvePlacement(StationGameHost host, StationWorldView world, Ray ray,
             in StationPickContext pickContext, StationSceneHit hit) {

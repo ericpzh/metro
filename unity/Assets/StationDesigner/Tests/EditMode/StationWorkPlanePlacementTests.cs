@@ -172,9 +172,11 @@ namespace Metro.EditModeTests {
             return payload;
         }
 
-        JObject Handle(string type, JObject payload) {
+        JObject Handle(string type, JObject payload) => Handle(type, payload, out _);
+
+        JObject Handle(string type, JObject payload, out string reason) {
             var reply = new JObject();
-            Assert.IsTrue(StationPointerRouter.Handle(host, type, payload, reply, out var code, out var reason),
+            Assert.IsTrue(StationPointerRouter.Handle(host, type, payload, reply, out var code, out reason),
                 type + " " + payload + " -> " + code + " " + reason);
             return reply;
         }
@@ -581,6 +583,113 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(rev + 1, host.CurrentRevision);
             AssertSolid(host, 2, 2, -5);
             Assert.IsNull(host.Index.GetCell(2, 2, 1), "must not place on top of the ghosted 0 m ground");
+        }
+
+        [Test]
+        public void GroundOnlyModuleDoesNotFollowHiddenGroundVirtualGridAndPlacesOnActualFloor() {
+            // Active level is grade (0 m) with street ground hidden (`HideGround = true`) and a real
+            // floor slab visible below at z = -5. A ground-only non-structure element (`rail-signal`)
+            // must not preview or place on the hidden-ground virtual grid, and must still place on the
+            // actual visible floor below.
+            Open(Slab(-5), 0, 0);
+            Assert.IsTrue(rig.Visibility.State.HideGround, "ground is hidden so grade has only the virtual grid");
+            Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var toolCode), toolCode);
+            StationToolSelection.ApplySettings(new JObject { ["moduleType"] = "rail-signal" });
+
+            int rev = host.CurrentRevision;
+            Handle("pointer.move", Pointer(VoidX, VoidY, 1f, button: 0, buttons: 0));
+            Assert.IsNull(StationEditSession.Plan?.Candidate,
+                "ground-only module must not preview on the virtual grid when ground is hidden");
+
+            var down = Handle("pointer.down", Pointer(VoidX, VoidY, 1f));
+            Assert.AreEqual("floor", (string)down["reason"],
+                "clicking a ground-only module on empty virtual grid refuses with floor: " + down);
+            Handle("pointer.up", Pointer(VoidX, VoidY, 1f));
+            Assert.AreEqual(rev, host.CurrentRevision, "no module is committed on the virtual grid");
+            Assert.AreEqual(0, host.Index.ModulesOfType("rail-signal").Count);
+
+            // Aiming at the actual visible floor slab at z = -5 previews and commits on that floor.
+            Handle("pointer.move", Pointer(1.5, 1.5, -4f, button: 0, buttons: 0));
+            Assert.IsNotNull(StationEditSession.Plan?.Candidate, "visible floor produces a valid candidate");
+            Assert.IsTrue(StationEditSession.Plan.Ok, "actual floor is valid: " + StationEditSession.Plan.Reason);
+            Assert.AreEqual(-5, StationEditSession.Plan.Candidate.Z, "candidate sits on the actual z = -5 floor");
+
+            Handle("pointer.down", Pointer(1.5, 1.5, -4f));
+            Handle("pointer.up", Pointer(1.5, 1.5, -4f));
+            Assert.AreEqual(rev + 1, host.CurrentRevision, "click on actual floor commits the rail-signal");
+            var placed = host.Index.ModulesOfType("rail-signal");
+            Assert.AreEqual(1, placed.Count);
+            Assert.AreEqual(1, placed[0].X);
+            Assert.AreEqual(1, placed[0].Y);
+            Assert.AreEqual(-5, placed[0].Z);
+        }
+
+        [Test]
+        public void GroundOnlyModuleDoesNotFollowEmptyDepthVirtualGrid() {
+            // At a non-grade level (-5 m), hovering or clicking a ground-only module over empty air
+            // (virtual grid only) must not show a floating preview or commit.
+            Open(Slab(-5), 0, -5);
+            Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var toolCode), toolCode);
+            StationToolSelection.ApplySettings(new JObject { ["moduleType"] = "rail-signal" });
+
+            int rev = host.CurrentRevision;
+            Handle("pointer.move", Pointer(VoidX, VoidY, -4f, button: 0, buttons: 0));
+            Assert.IsNull(StationEditSession.Plan?.Candidate,
+                "ground-only module must not preview on empty depth virtual grid");
+
+            var down = Handle("pointer.down", Pointer(VoidX, VoidY, -4f));
+            Assert.AreEqual("floor", (string)down["reason"]);
+            Handle("pointer.up", Pointer(VoidX, VoidY, -4f));
+            Assert.AreEqual(rev, host.CurrentRevision);
+
+            // Same for a non-run ground-only module (single-click Place path).
+            StationToolSelection.ApplySettings(new JObject { ["moduleType"] = "exit" });
+            Handle("pointer.move", Pointer(VoidX, VoidY, -4f, button: 0, buttons: 0));
+            Assert.IsNull(StationEditSession.Plan?.Candidate,
+                "non-run ground-only module must not preview on empty depth virtual grid");
+            var exitDown = Handle("pointer.down", Pointer(VoidX, VoidY, -4f), out var exitReason);
+            Assert.AreEqual("floor", exitReason, "non-run ground-only module refuses with floor: " + exitDown);
+            Assert.AreEqual(rev, host.CurrentRevision);
+        }
+
+        [Test]
+        public void GroundOnlyModuleStillPlacesOnVisibleStreetGroundOutsideMeshWindow() {
+            // When street ground IS visible (`HideGround = false`), untouched street outside the
+            // materialized mesh window is actual visible ground (`WorkPlane.Solid == true`), so
+            // ground-only equipment still previews and places on it.
+            var opened = host.OpenDocument(Envelope(new JArray(), 0), "file");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            rig = StationViewFeature.Attach(host);
+            StationEditFeature.Attach(host);
+            Assert.IsTrue(rig.Execute(new JObject {
+                ["type"] = "camera.snap",
+                ["payload"] = new JObject { ["face"] = "top", ["ortho"] = true },
+            }.ToString(Newtonsoft.Json.Formatting.None), out var snapCode), snapCode);
+            Assert.IsTrue(rig.Execute(new JObject {
+                ["type"] = "camera.zoom",
+                ["payload"] = new JObject { ["factor"] = 3 },
+            }.ToString(Newtonsoft.Json.Formatting.None), out var zoomCode), zoomCode);
+            rig.Tick(0f);
+            SetLevel(0);
+            Assert.IsFalse(rig.Visibility.State.HideGround, "ground is visible");
+            Assert.IsTrue(StationToolSelection.TrySelect("module", out _, out var toolCode), toolCode);
+            StationToolSelection.ApplySettings(new JObject { ["moduleType"] = "rail-signal" });
+
+            const double outsideX = -19.5, outsideY = 0.5;
+            int rev = host.CurrentRevision;
+            Handle("pointer.move", Pointer(outsideX, outsideY, 1f, button: 0, buttons: 0));
+            Assert.IsNotNull(StationEditSession.Plan?.Candidate, "visible virtual street ground produces a candidate");
+            Assert.IsTrue(StationEditSession.Plan.Ok, "visible street ground is valid: " + StationEditSession.Plan.Reason);
+            Assert.AreEqual(0, StationEditSession.Plan.Candidate.Z);
+
+            Handle("pointer.down", Pointer(outsideX, outsideY, 1f));
+            Handle("pointer.up", Pointer(outsideX, outsideY, 1f));
+            Assert.AreEqual(rev + 1, host.CurrentRevision);
+            var placed = host.Index.ModulesOfType("rail-signal");
+            Assert.AreEqual(1, placed.Count);
+            Assert.AreEqual(-20, placed[0].X);
+            Assert.AreEqual(0, placed[0].Y);
+            Assert.AreEqual(0, placed[0].Z);
         }
     }
 }
