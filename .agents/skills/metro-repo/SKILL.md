@@ -34,6 +34,10 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 
 ## What Lives Where
 
+For the **anime passenger experiment**, follow the [Unity asset skill](../metro-unity-assets/SKILL.md#anime-passenger-experiment)
+and [reproduction guide](../../../tools/unity-assets/anime-passenger-study.md).
+The fitted Lin mesh requires three local turnaround images. Keep this Editor study separate from runtime passenger promotion.
+
 For Hide UI skies, keep Web `SkyPanorama.ts`, `PanoramaGround.ts`,
 `SkySystem.ts` and Unity `StationSkySystem.cs`, `StationSky.shader` aligned.
 Use 440 m of camera-forward depth for the sky and the fog endpoint.

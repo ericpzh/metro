@@ -170,6 +170,18 @@ uses trilinear filtering (`filterMode: 2`) and `8×` anisotropy (`aniso: 8`), wh
 surface maps (`StationFinishes/surface/`) and `StationStainless/brushed-surface.png` use linear
 data, trilinear filtering, `8×` anisotropy, and uncompressed texture import (`unity/tests/asset-meta.test.mjs`).
 
+## Anime passenger experiment
+
+Use the [experiment guide](../../../tools/unity-assets/anime-passenger-study.md)
+for the faceless skinned passenger prototype. Restore the private inputs before
+reviewing Lin. Missing views select a procedural fallback that can also pass
+the animation tests. Check the Reference toggle and a freshly rendered
+`fitted.png` at 328 × 777. Edit `TurnaroundPassenger.cs` for the cross sections,
+atlas and weights, `AnimePassengerMesh.cs` for procedural variants, and
+`AnimePassengerStudy.cs` for retargeting and preview cameras. Keep the
+`AnimePassengerTests.RecordSkins` binary layout and `export-anime-study.mjs`
+reader in sync. Keep captures, inputs and sampled motion exports local.
+
 ## Passenger library & three passenger profiles
 
 The 440-recipe soft-human library (`220` male / `220` female, 16 bones, 49 legacy clips) under

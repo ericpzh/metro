@@ -1,0 +1,451 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Metro.View;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using static UnityEngine.Mathf;
+
+namespace Metro.Editor {
+    public sealed class AnimePassengerStudy : EditorWindow {
+        static readonly string[] Views={"Lineup","Lin · jade dress","Jun · commuter","Haru · child","Mei · senior"};
+        static readonly string[] Sides={"Left","Right"};
+        readonly List<Object> owned=new();
+        PreviewRenderUtility preview;
+        PassengerClipSet clips;
+        Animation source;
+        Dictionary<string,Transform> driver;
+        Actor[] actors;
+        int clip,view;
+        float phase,yaw=14;
+        bool playing=true,portrait,bindView;
+        public Texture2D Atlas {get;private set;}
+        double last;
+
+        [MenuItem("Metro/Passengers/Anime passenger study")]
+        static void Open() => GetWindow<AnimePassengerStudy>("Anime passengers");
+
+        T Own<T>(T item) where T:Object {
+            item.hideFlags=HideFlags.HideAndDontSave;
+            owned.Add(item);
+            return item;
+        }
+
+        void OnDisable() {
+            preview?.Cleanup();
+            preview=null;
+            foreach(var o in owned) DestroyImmediate(o);
+            owned.Clear();
+            actors=null;
+            Atlas=null;
+            last=0;
+        }
+
+        public bool Setup() {
+            if(preview!=null) return true;
+            var catalogue=AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
+            if(!catalogue || catalogue.entries.Length==0) return false;
+            clips=catalogue.clipSet;
+            clip=Array.IndexOf(clips.clipNames,"Idle");
+            view=1;
+            preview=new PreviewRenderUtility();
+            preview.camera.clearFlags=CameraClearFlags.SolidColor;
+            preview.camera.backgroundColor=new Color(.86f,.9f,.935f);
+            preview.camera.orthographic=true;
+            preview.camera.nearClipPlane=.1f;
+            preview.camera.farClipPlane=20;
+            var rig=preview.InstantiatePrefabInScene(catalogue.entries[0].prefab);
+            foreach(var r in rig.GetComponentsInChildren<Renderer>()) r.enabled=false;
+            source=rig.GetComponentInChildren<Animation>();
+            source.enabled=false;
+            driver=source.GetComponentsInChildren<Transform>().Where(t=>clips.bones.Contains(t.name)).ToDictionary(t=>t.name);
+            var shader=Shader.Find("Hidden/Metro/AnimePassenger");
+            var color=Own(new Material(shader));
+            var ink=Own(new Material(shader));
+            ink.SetFloat("_Outline",1);
+            ink.SetInt("_Cull",1);
+            var shadow=Own(new Material(shader));
+            shadow.SetFloat("_Outline",2);
+            shadow.renderQueue=3000;
+            var wash=Own(new Material(shader));
+            wash.SetFloat("_Outline",3);
+            wash.renderQueue=1000;
+            var backdrop=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            preview.AddSingleGO(backdrop);
+            backdrop.GetComponent<Renderer>().sharedMaterial=wash;
+            actors=new Actor[4];
+            for(int i=0;i<actors.Length;i++) {
+                var root=new GameObject(Views[i+1]);
+                preview.AddSingleGO(root);
+                var skin=root.AddComponent<SkinnedMeshRenderer>();
+                var mesh=Own(new Mesh { name=Views[i+1] });
+                float stature;
+                var materials=new[]{color,ink};
+                bool fitted=i==0 && TurnaroundPassenger.Available;
+                if(fitted) {
+                    var fittedMesh=new TurnaroundPassenger(root.transform,tex=>Own(tex));
+                    Atlas=Own(fittedMesh.Build(skin,mesh));
+                    stature=TurnaroundPassenger.Scale;
+                    materials=new[]{Own(new Material(color)),Own(new Material(ink))};
+                    foreach(var mat in materials) {
+                        mat.SetTexture("_Atlas",Atlas);
+                        mat.SetFloat("_Painted",1);
+                    }
+                    bindView=true;
+                    yaw=0;
+                } else {
+                    var design=new AnimePassengerMesh(root.transform,i);
+                    design.Build(skin,mesh);
+                    stature=design.StatureScale;
+                }
+                var display=new GameObject("Cel shading");
+                display.transform.SetParent(root.transform,false);
+                var posed=Own(new Mesh { indexFormat=mesh.indexFormat });
+                display.AddComponent<MeshFilter>().sharedMesh=posed;
+                display.AddComponent<MeshRenderer>().sharedMaterials=materials;
+                var ground=GameObject.CreatePrimitive(PrimitiveType.Quad);
+                preview.AddSingleGO(ground);
+                ground.transform.SetParent(root.transform,false);
+                ground.transform.localRotation=Quaternion.Euler(90,0,0);
+                ground.transform.localScale=new Vector3(1.2f,1.48f,1);
+                ground.GetComponent<Renderer>().sharedMaterial=shadow;
+                actors[i]=new Actor(skin,posed,stature,fitted);
+            }
+            return true;
+        }
+
+        sealed class Actor {
+            public readonly SkinnedMeshRenderer skin;
+            public readonly Mesh posed;
+            readonly Dictionary<string,Transform> joints;
+            readonly Vector3 hips;
+            public readonly float scale;
+            readonly bool fitted;
+            readonly Transform[] rig;
+            readonly Vector3[] rest;
+            public Transform Root => skin.transform;
+            public Transform Joint(string name) => joints[name];
+            public Actor(SkinnedMeshRenderer skin,Mesh posed,float statureScale,bool fitted) {
+                this.skin=skin;
+                this.fitted=fitted;
+                rig=skin.bones;
+                rest=rig.Select(b=>b.localPosition).ToArray();
+                this.posed=posed;
+                joints=skin.bones.ToDictionary(t=>t.name);
+                hips=Joint("Hips").localPosition;
+                scale=statureScale;
+            }
+
+            void Reset() {
+                for(int j=0;j<rig.Length;j++) {
+                    rig[j].localPosition=rest[j];
+                    rig[j].localRotation=Quaternion.identity;
+                }
+            }
+
+            public void Reference() {
+                Reset();
+                skin.BakeMesh(posed);
+            }
+
+            public void Sample(Dictionary<string,Transform> driver,string name,float cycle,float stride,bool bake) {
+                Root.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+                Reset();
+                var pelvis=Joint("Hips");
+                pelvis.localPosition=hips;
+                if(fitted) {
+                    // Remove the projected height difference between the boots
+                    // before solving contact on a level station floor.
+                    Joint("LeftFoot").localPosition+=Vector3.up*(5*TurnaroundPassenger.Pixel);
+                    Joint("RightFoot").localPosition-=Vector3.up*(6*TurnaroundPassenger.Pixel);
+                }
+                foreach(var pair in joints)
+                    pair.Value.localRotation=driver.TryGetValue(pair.Key,out var bone)?bone.localRotation:Quaternion.identity;
+                bool walking=stride>0;
+                float t=cycle*2*PI;
+                if(walking) {
+                    pelvis.localPosition+=scale*new Vector3(-.031f*Sin(t),-.023f-.018f*Cos(2*t),0);
+                    pelvis.localRotation*=Quaternion.Euler(0,5*Cos(t),0);
+                    Joint("Chest").localRotation*=Quaternion.Euler(-2,-10*Cos(t),0);
+                    Joint("Head").localRotation*=Quaternion.Euler(-3,5*Cos(t),0);
+                } else {
+                    pelvis.localPosition+=Vector3.right*(driver["Hips"].localPosition.x*scale);
+                    if(name=="Idle") {
+                        // The source idle is a single held pose.
+                        Joint("Chest").localRotation*=Quaternion.Euler(.85f*Sin(t),0,0);
+                        Joint("Head").localRotation*=Quaternion.Euler(-.65f*Sin(t),1.6f*Sin(t),0);
+                    }
+                }
+                bool seated=name.StartsWith("Sit",StringComparison.Ordinal)||name.StartsWith("Toilet",StringComparison.Ordinal);
+                for(int i=0;i<2;i++) {
+                    string side=Sides[i];
+                    float s=i*2-1;
+                    var arm=Joint(side+"Arm");
+                    var fore=Joint(side+"Forearm");
+                    if(walking) {
+                        arm.localRotation*=Quaternion.Euler(5,0,(fitted?-9:5)*s);
+                        fore.localRotation*=Quaternion.Euler(-6,0,(fitted?-2:-3)*s);
+                    } else {
+                        // The catalogue binds its arms in an A pose. Transfer
+                        // segment directions, removing twist around the long axis.
+                        Vector3 upper=arm.localRotation*new Vector3(s*.261f,-.282f,.076f);
+                        Vector3 lower=arm.localRotation*fore.localRotation*new Vector3(s*.69f,-.72f,0);
+                        arm.localRotation=Quaternion.FromToRotation(fore.localPosition,upper);
+                        fore.localRotation=Quaternion.FromToRotation(Joint(side+"Wrist").localPosition,
+                            Quaternion.Inverse(arm.localRotation)*lower);
+                    }
+                    Joint(side+"Foot").rotation=Quaternion.identity;
+                }
+                if(walking) Walk(cycle,stride*scale);
+                else if(name=="Idle") {
+                    // Hold a staggered stance. The free knee softens as the
+                    // pelvis drifts towards the supporting leg.
+                    float weight=Sin(t-.4f);
+                    pelvis.localPosition+=new Vector3(.036f+.013f*weight,-.018f-.005f*Cos(t),.013f)*scale;
+                    pelvis.localRotation=Quaternion.Euler(0,-7+3*weight,3.6f+weight);
+                    for(int i=0;i<2;i++) {
+                        float s=i*2-1;
+                        PlaceFoot(i,new Vector3(s*(i==0?.110f:.077f),.08f,-.076f*s)*scale,
+                                  Quaternion.Euler(0,s*11,0));
+                    }
+                }
+                else {
+                    float floor=Min(Joint("LeftFoot").position.y,Joint("RightFoot").position.y);
+                    pelvis.position+=Vector3.up*(.08f*scale-floor);
+                    if(seated) {
+                        float sit=Clamp01(Abs(Joint("LeftThigh").forward.y));
+                        var p=pelvis.position;
+                        p.y=Lerp(p.y,(.111f*scale+Joint("LeftFoot").localPosition.magnitude),sit);
+                        pelvis.position=p;
+                    }
+                }
+                if(seated) {
+                    float sit=Clamp01(Abs(Joint("LeftThigh").forward.y));
+                    for(int i=0;i<2;i++) {
+                        var arm=Joint(Sides[i]+"Arm");
+                        var fore=Joint(Sides[i]+"Forearm");
+                        arm.localRotation=Quaternion.Slerp(arm.localRotation,Quaternion.Euler(-9,0,0),sit);
+                        fore.localRotation=Quaternion.Slerp(fore.localRotation,Quaternion.Euler(-71,0,0),sit);
+                    }
+                }
+                if(joints.ContainsKey("SkirtFront")) {
+                    float Heading(string side) {
+                        var thigh=Joint(side+"Thigh");
+                        var axis=pelvis.InverseTransformDirection(thigh.up);
+                        return Atan2(axis.z,axis.y)*Rad2Deg;
+                    }
+                    float left=Heading("Left"),right=Heading("Right");
+                    Joint("SkirtFront").localRotation=Quaternion.Euler(Min(left,right),0,0);
+                    Joint("SkirtBack").localRotation=Quaternion.Euler(Max(left,right),0,0);
+                }
+                FollowThrough(name,cycle,walking);
+                // PreviewRenderUtility can render multiple poses per editor frame.
+                if(bake) skin.BakeMesh(posed);
+            }
+
+            // Sample secondary motion analytically so scrubbing, capture and
+            // playback agree, including the join between successive strides.
+            void FollowThrough(string name,float cycle,bool walking) {
+                float t=cycle*2*PI*(walking||name=="Idle"?1:3);
+                bool dress=joints.ContainsKey("Ribbon");
+                if(name=="Idle") {
+                    float shift=Sin(t-.4f);
+                    Joint("Chest").localRotation*=Quaternion.Euler(1.8f+1.4f*Cos(t),10+5*shift,-6-2*shift);
+                    Joint("Head").localRotation*=Quaternion.Euler(5*Cos(t-.4f),-12*shift,4*Sin(t-.6f));
+                    for(int i=0;i<2;i++) {
+                        string side=Sides[i];
+                        float s=2*i-1;
+                        float lift=dress ? 5+3*Sin(t+.4f*s) : 4+2*Sin(t);
+                        if(fitted) lift-=9;
+                        Joint(side+"Arm").localRotation=Quaternion.Euler(8+6*shift*s,0,lift*s);
+                        Joint(side+"Forearm").localRotation=Quaternion.Euler(-18-7*shift*s,0,(dress?8:-2)*s);
+                        Joint(side+"Wrist").localRotation=Quaternion.Euler(-9,0,s*(dress?13+6*Cos(t):1));
+                    }
+                    if(dress) {
+                        float raise=SmoothStep(0,1,.5f+.5f*Sin(t-.08f));
+                        var upper=Joint("LeftArm");
+                        var lower=Joint("LeftForearm");
+                        var wrist=Joint("LeftWrist");
+                        upper.localRotation=Quaternion.Slerp(upper.localRotation,Quaternion.Euler(-8,0,fitted?-7:-16),raise);
+                        lower.localRotation=Quaternion.Slerp(lower.localRotation,Quaternion.Euler(-121,2,-12),raise);
+                        wrist.localRotation=Quaternion.Slerp(wrist.localRotation,Quaternion.Euler(-21,-28,9),raise);
+                    }
+                }
+                if(walking) {
+                    for(int i=0;i<2;i++) {
+                        float s=2*i-1;
+                        Joint(Sides[i]+"Wrist").localRotation=Quaternion.Euler(8*Cos(t-.6f)*s,0,5*s);
+                        if(dress) Joint(Sides[i]+"Arm").localRotation*=Quaternion.Euler(0,0,4*s);
+                    }
+                }
+                float wave=Sin(t-.81f),bob=Sin(t*2-.66f);
+                Joint("Fringe").localRotation=Quaternion.Euler(2*bob,0,3*wave);
+                if(!dress) return;
+                for(int i=0;i<2;i++) {
+                    float k=i==0&&name=="Idle"?SmoothStep(0,1,.5f+.5f*Sin(t-.08f)):0;
+                    float curl=12+43*k+3*wave;
+                    Joint(Sides[i]+"Fingers").localRotation=Quaternion.Euler(0,0,(1-2*i)*curl);
+                    Joint(Sides[i]+"Tips").localRotation=Quaternion.Euler(0,0,(1-2*i)*curl*.68f);
+                }
+                if(!fitted) Joint("Streamers").localRotation=Quaternion.Euler(7*Sin(2*t-1.1f),4*wave,-10+10*wave);
+                Joint("Lengths").localRotation=Quaternion.Euler(1+(walking?3:2)*bob,-3*wave,10*wave+4);
+                Joint("Ends").localRotation=Quaternion.Euler(5*Sin(2*t-1.4f),0,13*Sin(t-1.45f));
+                Joint("Ribbon").localRotation=Quaternion.Euler(-2+4*bob,0,7*wave);
+                foreach(string panel in new[]{"SkirtFront","SkirtBack"}) {
+                    var joint=Joint(panel);
+                    float flutter=walking ? 2.5f : 1.4f;
+                    joint.localRotation*=Quaternion.Euler(flutter*bob,2*wave,flutter*wave);
+                }
+            }
+
+            void Walk(float cycle,float stride) {
+                Vector3 Goal(int i,out Quaternion roll) {
+                    float phase=Repeat(cycle+i*.5f,1);
+                    float swing=Clamp01((phase-.56f)/.44f);
+                    float pitch=-9+9*SmoothStep(0,1,phase/.12f)+31*SmoothStep(0,1,(phase-.4f)/.22f)
+                                -40*SmoothStep(0,1,(phase-.62f)/.32f);
+                    roll=Quaternion.Euler(pitch,0,0);
+                    float sole=fitted?.95f:joints.ContainsKey("Ribbon")?.9f:1;
+                    var pivot=new Vector3(0,-.08f,(pitch>0?.157f:-.067f)*sole)*scale;
+                    return new Vector3((2*i-1)*.071f*scale,(.08f+.085f*Sin(PI*swing))*scale,
+                        stride*(.28f-phase+SmoothStep(0,1,swing)))+pivot-roll*pivot;
+                }
+                // Lower the pelvis only as far as necessary for both legs to reach.
+                for(int i=0;i<2;i++) {
+                    var hip=Joint(Sides[i]+"Thigh");
+                    Vector3 d=hip.position-Goal(i,out _);
+                    float reach=Sqrt(Max(0,Pow(Joint(Sides[i]+"Leg").localPosition.magnitude+
+                        Joint(Sides[i]+"Foot").localPosition.magnitude-.0001f,2)-d.x*d.x-d.z*d.z));
+                    Joint("Hips").position-=Vector3.up*Max(0,d.y-reach);
+                }
+                for(int i=0;i<2;i++) {
+                    var goal=Goal(i,out var roll);
+                    PlaceFoot(i,goal,roll);
+                }
+            }
+
+            void PlaceFoot(int i,Vector3 target,Quaternion roll) {
+                string side=Sides[i];
+                var hip=Joint(side+"Thigh");
+                var knee=Joint(side+"Leg");
+                var foot=Joint(side+"Foot");
+                Vector3 delta=target-hip.position;
+                float a=knee.localPosition.magnitude,b=foot.localPosition.magnitude;
+                float along=(a*a-b*b+delta.sqrMagnitude)/(2*delta.magnitude);
+                Vector3 pole=Vector3.ProjectOnPlane(Vector3.forward,delta).normalized;
+                Vector3 bend=delta.normalized*along+pole*Sqrt(Max(0,a*a-along*along));
+                hip.rotation=Quaternion.FromToRotation(knee.localPosition,bend);
+                knee.rotation=Quaternion.FromToRotation(foot.localPosition,target-knee.position);
+                foot.rotation=roll;
+            }
+        }
+
+        public float StatureScale(int index) => actors[index].scale;
+        public string[] ClipNames => clips.clipNames;
+        public SkinnedMeshRenderer Skin(int index) => actors[index].skin;
+        public float Duration(string name) => name=="Idle"?4:clips.clips[Array.IndexOf(clips.clipNames,name)].length;
+        public Transform Bone(int index,string name) => actors[index].Joint(name);
+        public void Pose(string name,float time,int selection=0,float angle=0,bool bake=true) {
+            int index=Array.IndexOf(clips.clipNames,name);
+            var motion=clips.clips[index];
+            motion.SampleAnimation(source.gameObject,time*motion.length);
+            float stride=0;
+            string profile=name switch { "WalkSlow"=>"slow","Walk"=>"medium","WalkFast"=>"fast",_=>null };
+            foreach(var walk in clips.walkProfiles)
+                if(walk.name==profile) stride=(float)walk.stride;
+            for(int i=0;i<actors.Length;i++) {
+                var actor=actors[i];
+                bool active=selection==0||selection==i+1;
+                actor.Root.gameObject.SetActive(active);
+                if(!active) continue;
+                actor.Sample(driver,name,time,stride,bake);
+                actor.Root.SetPositionAndRotation(Vector3.right*(selection==0?(1.5f-i)*.85f:0),
+                                                  Quaternion.Euler(0,angle,0));
+            }
+        }
+
+        void Draw(Rect rect) {
+            if(bindView && view==1 && Atlas) {
+                for(int i=0;i<actors.Length;i++) actors[i].Root.gameObject.SetActive(i==0);
+                actors[0].Root.SetPositionAndRotation(Vector3.zero,Quaternion.Euler(0,yaw,0));
+                actors[0].Reference();
+                var cam=preview.camera;
+                cam.orthographicSize=Max(388.5f,164*rect.height/rect.width)*TurnaroundPassenger.Pixel;
+                cam.transform.SetPositionAndRotation(new Vector3(-7*TurnaroundPassenger.Pixel,
+                    358.5f*TurnaroundPassenger.Pixel,5),Quaternion.Euler(0,180,0));
+                preview.Render(true);
+                return;
+            }
+            Pose(clips.clipNames[clip],phase,view,yaw);
+            var camera=preview.camera;
+            bool close=portrait&&view!=0;
+            float height=view==0 ? 1.84f : actors[view-1].skin.sharedMesh.bounds.max.y;
+            float y=close?actors[view-1].Joint("Head").position.y+.058f:height*.50f;
+            float radius=view==0 ? 1.86f : close ? .23f : .6f;
+            camera.orthographicSize=Max(close ? .30f : height*.561f,radius*rect.height/rect.width);
+            var rotation=Quaternion.Euler(close?0:3.4f,180,0);
+            camera.transform.SetPositionAndRotation(Vector3.up*y-rotation*Vector3.forward*5,rotation);
+            preview.Render(true);
+        }
+
+        public Texture2D Capture(string name,float time,float angle,int selection,bool close,int width,int height) {
+            bindView=name=="Reference";
+            clip=bindView?0:Array.IndexOf(clips.clipNames,name);
+            phase=time; yaw=angle; view=selection; portrait=close;
+            // Supersample small stills so subpixel ink strokes stay continuous.
+            int scale=height<=850 && !close ? 2 : 1;
+            var rect=new Rect(0,0,width*scale,height*scale);
+            preview.BeginStaticPreview(rect);
+            Draw(rect);
+            var rendered=preview.EndStaticPreview();
+            if(scale==1) return rendered;
+            try {
+                var pixels=rendered.GetPixels32();
+                var small=new Color32[width*height];
+                for(int y=0;y<height;y++) for(int x=0;x<width;x++) {
+                    int i=2*x+4*y*width;
+                    int j=i+2*width;
+                    small[y*width+x]=((Color)pixels[i]+pixels[i+1]+pixels[j]+pixels[j+1])*.25f;
+                }
+                var result=new Texture2D(width,height,TextureFormat.RGB24,false);
+                result.SetPixels32(small);
+                result.Apply();
+                return result;
+            } finally { DestroyImmediate(rendered); }
+        }
+
+        void Update() {
+            double now=EditorApplication.timeSinceStartup;
+            if(playing&&!(bindView&&view==1)&&preview!=null&&last>0) {
+                phase=Repeat(phase+(float)(now-last)/Duration(clips.clipNames[clip]),1);
+                Repaint();
+            }
+            last=now;
+        }
+        void OnGUI() {
+            if(!Setup()) {
+                EditorGUILayout.HelpBox("Build the local passenger catalogue to preview its animations.",MessageType.Info);
+                return;
+            }
+            using(new EditorGUILayout.HorizontalScope()) {
+                view=EditorGUILayout.Popup(view,Views);
+                if(view==1 && Atlas) bindView=GUILayout.Toggle(bindView,"Reference","Button",GUILayout.Width(85));
+                using(new EditorGUI.DisabledScope(view==0 || (bindView&&view==1)))
+                    portrait=GUILayout.Toggle(portrait,"Portrait","Button",GUILayout.Width(75));
+                int next=EditorGUILayout.Popup(clip,clips.clipNames);
+                if(next!=clip) { clip=next; bindView=false; phase=0; }
+                if(view==1 && bindView) {
+                    if(GUILayout.Button("Play",GUILayout.Width(60))) { bindView=false; playing=true; }
+                } else playing=GUILayout.Toggle(playing,"Play","Button",GUILayout.Width(60));
+            }
+            phase=EditorGUILayout.Slider("Cycle",phase,0,1);
+            yaw=EditorGUILayout.Slider("Turn",yaw,-180,180);
+            var rect=GUILayoutUtility.GetRect(1,1,GUILayout.ExpandHeight(true),GUILayout.ExpandWidth(true));
+            if(Event.current.type!=EventType.Repaint || rect.width<2 || rect.height<2) return;
+            preview.BeginPreview(rect,GUIStyle.none);
+            Draw(rect);
+            preview.EndAndDrawPreview(rect);
+        }
+    }
+}
