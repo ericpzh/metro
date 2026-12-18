@@ -381,10 +381,10 @@ public class StationRenderTests {
         }
     }
 
-    [TestCase("cbd", 1f)]
-    [TestCase("apartments", 2f)]
-    [TestCase("trees", 0f)]
-    public void HideUiPanoramaRendersWithContinuousDayAndNightGrade(string style, float cityLights) {
+    [TestCase("cbd")]
+    [TestCase("apartments")]
+    [TestCase("trees")]
+    public void HideUiPanoramaRendersWithContinuousDayAndNightGrade(string style) {
         var go = new GameObject("panorama test camera", typeof(Camera));
         var camera = go.GetComponent<Camera>();
         camera.cullingMask = 0;
@@ -392,31 +392,13 @@ public class StationRenderTests {
         var readback = new Texture2D(33, 33, TextureFormat.RGBA32, false);
         var saved = Snapshot();
         try {
-            for (int sector = 0; style == "trees" && sector < 8; sector++) {
-                var tile = Resources.Load<Texture2D>("SkyPanoramas/Detail/" + style + "-" + sector);
-                Assert.IsNotNull(tile);
-                Assert.AreEqual(4104, tile.width);
-                Assert.AreEqual(4104, tile.height);
-                Resources.UnloadAsset(tile);
-            }
-
             using var sky = new StationSkySystem();
             sky.SetStyle(style);
             sky.SetSimTime(12 * 3600);
             sky.Update(camera, true);
             var material = go.GetComponent<Skybox>().material;
-            var panorama = material.GetTexture("_Panorama");
             Assert.IsTrue(material.shader.isSupported);
-            if (style == "trees") {
-                Assert.IsNotNull(panorama);
-                Assert.AreEqual(style, panorama.name);
-                Assert.AreEqual(8192, panorama.width);
-                Assert.AreEqual(4096, panorama.height);
-            } else {
-                Assert.IsNull(panorama);
-                Assert.AreEqual(-Vector4.one, material.GetVector("_DetailIds"));
-            }
-            Assert.AreEqual(cityLights, material.GetFloat("_PanoramaCity"));
+            Assert.IsFalse(material.HasProperty("_Panorama"));
             Assert.IsNotNull(material.GetTexture("_SkyMap"));
             Assert.AreEqual(440f, RenderSettings.fogEndDistance);
 
@@ -436,11 +418,15 @@ public class StationRenderTests {
                 null, null, null, 0, 0, StationSource.None, "", "");
             sky.SetGroundWindow(new StationIndex(empty));
             sky.ExtendGround = true;
-            var streetView = new Vector3(.22f, .23f, 1);
+            var streetView = new Vector3(.22f, style=="trees" ? .045f : .23f, 1);
             var backdrop = RenderCenterPixel(camera, rt, readback, streetView, Vector3.up, false, 3, sky);
             camera.cullingMask = 1;
             var street = RenderCenterPixel(camera, rt, readback, streetView, Vector3.up, false, 3, sky);
-            if (style == "trees") AssertColor32Near(backdrop, street, 3, "forest has no buildings");
+            if (style == "trees") {
+                Assert.Greater(Mathf.Abs(street.b - backdrop.b),10,"forest occludes the sky");
+                Assert.IsTrue(Resources.FindObjectsOfTypeAll<MeshFilter>().Any(f =>
+                    f.name=="Backdrop block" && f.sharedMesh.name=="Forest tile"));
+            }
             else {
                 Assert.IsTrue(Resources.Load<Shader>("StationCityBlocks").isSupported);
                 Assert.Greater(Mathf.Abs(street.b - backdrop.b), 10, "shop houses occlude the skyline");
@@ -466,7 +452,7 @@ public class StationRenderTests {
             sky.SetSimTime(2 * 3600);
             sky.Update(camera, true);
             var night = RenderCenterPixel(camera, rt, readback, direction, Vector3.up, orthographic: false);
-            Assert.AreSame(panorama, material.GetTexture("_Panorama"), "night must hold the same skyline");
+            Assert.IsNotNull(material.GetTexture("_SkyMap"));
             Assert.Greater(day.g, night.g + 30);
             Assert.AreEqual(1f, material.GetVector("_PanoramaLighting").w);
         } finally {
@@ -474,6 +460,82 @@ public class StationRenderTests {
             rt.Release();
             Object.DestroyImmediate(rt);
             Object.DestroyImmediate(readback);
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    // Same single-cell fixture and triangle totals as game/test/sky.test.mjs.
+    [TestCase("cbd",285382,142232,23600)]
+    [TestCase("apartments",243224,140240,23488)]
+    [TestCase("trees",312536,214760,90344)]
+    public void HideUiPanoramaSwitchesDetailWithoutMovingTheCity(string style,int highCount,int balancedCount,int lowCount) {
+        var go = new GameObject("city tier test", typeof(Camera));
+        var camera = go.GetComponent<Camera>();
+        var saved = Snapshot();
+        var original = ModelDetailTiers.Active;
+        try {
+            using var sky = new StationSkySystem { ExtendGround = true };
+            sky.SetStyle(style);
+            sky.SetGroundWindow(new StationIndex(new StationDocument("test","","guangzhou",1,0,5,default,
+                new[] {new StationCellRecord(14,7,0,"block","void",null,null,null,null,"{}")},
+                new StationModuleRecord[0],null,0,0,StationSource.None,"","")));
+            camera.transform.position = new Vector3(0,180,0);
+            (long indices, int count, int apron) Measure(ModelDetailTier tier) {
+                ModelDetailTiers.Active = tier;
+                sky.Update(camera,true);
+                var all = Resources.FindObjectsOfTypeAll<MeshFilter>();
+                var blocks = all.Where(f => f.name == "Backdrop block").ToArray();
+                return (blocks.Sum(f => (long)f.sharedMesh.GetIndexCount(0)), blocks.Length,
+                    all.Single(f => f.name == "Station frontage").sharedMesh.vertexCount);
+            }
+            var high = Measure(ModelDetailTier.High);
+            var medium = Measure(ModelDetailTier.Balanced);
+            var low = Measure(ModelDetailTier.Low);
+            Assert.AreEqual(highCount*3,high.indices);
+            Assert.AreEqual(balancedCount*3,medium.indices);
+            Assert.AreEqual(lowCount*3,low.indices);
+            Assert.Greater(high.apron, medium.apron);
+            Assert.Greater(medium.apron, low.apron);
+            Assert.AreEqual(high.count,medium.count);
+            Assert.AreEqual(high.count,low.count);
+            Assert.AreEqual(high,Measure(ModelDetailTier.High));
+            var apron = Resources.FindObjectsOfTypeAll<MeshFilter>().Single(m=>m.name=="Station frontage");
+            camera.transform.position = new Vector3(0,180,0);
+            sky.Update(camera,true);
+            var distant = apron.sharedMesh.triangles;
+            camera.transform.position = new Vector3(14,3,7);
+            sky.Update(camera,true);
+            var children = apron.GetComponentsInChildren<Transform>();
+            Assert.IsTrue(children.Any(t=>t.name=="Frontage BenchWood2"));
+            Assert.IsTrue(children.Any(t=>t.name=="Frontage Grass"));
+            Assert.IsTrue(children.Any(t=>t.name=="Frontage TreeBush"));
+            var vergeName = style=="trees" ? "Forest tile" : "City verge";
+            var verge = Resources.FindObjectsOfTypeAll<MeshFilter>().Where(f =>
+                f.name=="Backdrop block" && f.sharedMesh.name==vergeName)
+                .SelectMany(f=>f.GetComponentsInChildren<Transform>()).ToArray();
+            Assert.IsTrue(verge.Any(t=>t.name.StartsWith("Frontage Tree")),style);
+            if (style!="trees") Assert.IsTrue(verge.Any(t=>t.name=="Frontage Grass"),style);
+            Assert.IsTrue(children.Any(t=>t.name.StartsWith("Frontage Tree")));
+            Assert.IsFalse(apron.GetComponentsInChildren<Collider>().Any(c=>c.enabled));
+            CollectionAssert.AreEqual(distant,apron.sharedMesh.triangles);
+            foreach (bool ortho in new[] {false,true}) {
+                camera.orthographic = ortho;
+                camera.transform.position = new Vector3(0,180,0);
+                sky.Update(camera,true);
+                Assert.IsTrue(children.Concat(verge).All(t=>t.gameObject.activeInHierarchy),style);
+                camera.transform.position = new Vector3(0,-14,0);
+                sky.Update(camera,true);
+                Assert.IsFalse(apron.gameObject.activeInHierarchy);
+                Assert.IsFalse(Resources.FindObjectsOfTypeAll<MeshFilter>().Any(f=>
+                    f.name=="Backdrop block" && f.gameObject.activeInHierarchy),style);
+                camera.transform.position = new Vector3(14,3,7);
+                sky.Update(camera,true);
+                Assert.IsTrue(apron.gameObject.activeInHierarchy);
+                Assert.IsTrue(verge.All(t=>t.gameObject.activeInHierarchy),style);
+            }
+        } finally {
+            ModelDetailTiers.Active = original;
+            Restore(saved);
             Object.DestroyImmediate(go);
         }
     }
@@ -495,6 +557,7 @@ public class StationRenderTests {
         try {
             using var sky = new StationSkySystem { ExtendGround = true };
             sky.SetStyle("apartments");
+            camera.transform.position = Vector3.up*3;
             sky.SetGroundWindow(Index(5));
             sky.Update(camera,true);
             var mesh = Frontage().sharedMesh;
@@ -512,42 +575,6 @@ public class StationRenderTests {
             Assert.IsNull(frontage.GetComponent<Collider>());
             sky.Update(camera,false);
             Assert.IsFalse(frontage.gameObject.activeSelf);
-        } finally {
-            Restore(saved);
-            Object.DestroyImmediate(go);
-        }
-    }
-
-    [UnityTest]
-    public IEnumerator HideUiPanoramaStreamsAndRetainsAdjacentDetailSectors() {
-        var go = new GameObject("panorama orbit test camera", typeof(Camera));
-        var camera = go.GetComponent<Camera>();
-        var saved = Snapshot();
-        try {
-            using var sky = new StationSkySystem();
-            sky.SetStyle("trees");
-            camera.transform.forward = new Vector3(0.985f, 0f, 0.174f);
-            sky.Update(camera, true);
-            float deadline = Time.realtimeSinceStartup + 12;
-            while (sky.Material.GetVector("_DetailIds").z < 0 && Time.realtimeSinceStartup < deadline) {
-                yield return null;
-                sky.Update(camera, true);
-            }
-            Assert.AreEqual(new Vector3(3, 4, 5), (Vector3)sky.Material.GetVector("_DetailIds"));
-            var shared = sky.Material.GetTexture("_Detail1");
-            Assert.AreEqual(4104, shared.width);
-
-            camera.transform.forward = new Vector3(0.5f, 0f, 0.866f);
-            sky.Update(camera, true);
-            Assert.AreSame(shared, sky.Material.GetTexture("_Detail0"));
-            deadline = Time.realtimeSinceStartup + 12;
-            while (sky.Material.GetVector("_DetailIds").z < 0 && Time.realtimeSinceStartup < deadline) {
-                yield return null;
-                sky.Update(camera, true);
-            }
-            Assert.AreEqual(new Vector3(4, 5, 6), (Vector3)sky.Material.GetVector("_DetailIds"));
-            sky.Update(camera, false);
-            Assert.AreEqual(-Vector4.one, sky.Material.GetVector("_DetailIds"));
         } finally {
             Restore(saved);
             Object.DestroyImmediate(go);

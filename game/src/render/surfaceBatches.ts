@@ -92,7 +92,7 @@ export function visibleSurfaceSources(
     // matrix here is cheaper than walking the parent chain per tile, and a bare
     // tile root never carries a parent transform of its own.
     root.updateMatrix()
-    const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg.variant) : lawnVariant(mod.cfg.variant)
+    const variant = mod.type === 'sidewalk' ? sidewalkVariant(mod.cfg?.variant) : lawnVariant(mod.cfg?.variant)
     const flat = isFlatOutdoorSurface(mod)
     sources.push({ id: mod.id, type: mod.type, ...(variant ? { variant } : {}), ...(flat ? { flat: true } : {}), level: (root.userData.levelZs as number[] | undefined)?.[0] ?? mod.z, matrix: root.matrix })
   }

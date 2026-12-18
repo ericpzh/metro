@@ -470,7 +470,7 @@ namespace Metro.App {
         readonly Dictionary<string, PsdHeaderPanel> wanted = new Dictionary<string, PsdHeaderPanel>(StringComparer.Ordinal);
         readonly Dictionary<string, float> askedAt = new Dictionary<string, float>(StringComparer.Ordinal);
         readonly Dictionary<string, int> attempts = new Dictionary<string, int>(StringComparer.Ordinal);
-        int counter;
+        static int nextRequestId;
         int unresolved;
         bool disposed;
 
@@ -718,7 +718,7 @@ namespace Metro.App {
             }
             if (keys.Count == 0) return;
             var batch = new PsdHeaderBatch {
-                RequestId = "psd-req-" + (++counter),
+                RequestId = "psd-req-" + System.Threading.Interlocked.Increment(ref nextRequestId),
                 Panels = new PsdHeaderPanel[keys.Count],
             };
             for (int i = 0; i < keys.Count; i++) {
@@ -1156,6 +1156,7 @@ namespace Metro.App {
     /// candidate, so per-world state must belong to the world, not to the renderer).
     /// </summary>
     public sealed class PsdHeaderArtworkScope : MonoBehaviour {
+        public StationWorldView World;
         public PsdHeaderWebProvider Provider;
         public PsdHeaderTextureCache Cache;
         /// <summary>The host-bound publisher; null means only the WebGL bridge can be tried.</summary>
@@ -1181,6 +1182,8 @@ namespace Metro.App {
         /// <summary>A test/verifier seam that captures the C#→JS requests (null = the bridge).</summary>
         public static Action<string> SendHook;
 
+        static readonly List<PsdHeaderArtworkScope> liveScopes = new List<PsdHeaderArtworkScope>();
+
         /// <summary>The world scope the current provider/cache belong to.</summary>
         public static PsdHeaderArtworkScope Scope { get; private set; }
         public static PsdHeaderWebProvider Provider => Scope != null ? Scope.Provider : null;
@@ -1188,14 +1191,76 @@ namespace Metro.App {
 
         public static readonly PsdHeaderArtworkState State = new PsdHeaderArtworkState();
 
-        internal static void Attach(PsdHeaderArtworkScope scope) {
+        static void PruneDeadScopes() {
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var candidate = liveScopes[i];
+                if (candidate == null || candidate.gameObject == null) liveScopes.RemoveAt(i);
+            }
+        }
+
+        static bool IsLiveActivated(PsdHeaderArtworkScope candidate) =>
+            candidate != null && candidate.gameObject != null &&
+            candidate.World != null && candidate.World.IsActivated && !candidate.World.IsDisposed;
+
+        static void UnlinkFromChain(PsdHeaderArtworkScope scope) {
+            if (Scope == scope) {
+                Scope = scope.Previous;
+                scope.Previous = null;
+                return;
+            }
+            var cursor = Scope;
+            while (cursor != null) {
+                if (cursor.Previous == scope) {
+                    cursor.Previous = scope.Previous;
+                    scope.Previous = null;
+                    return;
+                }
+                cursor = cursor.Previous;
+            }
+            scope.Previous = null;
+        }
+
+        static void PromoteToCurrent(PsdHeaderArtworkScope scope) {
             if (scope == null || scope.Cache == null) return;
+            if (Scope == scope) return;
+            UnlinkFromChain(scope);
             scope.Previous = Scope;
             Scope = scope;
         }
 
+        internal static void Attach(PsdHeaderArtworkScope scope) {
+            if (scope == null || scope.Cache == null) return;
+            PruneDeadScopes();
+            if (!liveScopes.Contains(scope)) liveScopes.Add(scope);
+            // A background preloaded world (inactive) must not hijack the active live world's
+            // current scope; it stays in `liveScopes` so its own replies still route, and
+            // `ActivateWorld` promotes it when the world actually activates.
+            if (scope.World != null && !scope.World.IsActivated && IsLiveActivated(Scope)) return;
+            PromoteToCurrent(scope);
+        }
+
+        /// <summary>
+        /// Promote the scope owned by a newly activated world (e.g. resident demo swap)
+        /// and immediately re-request any panels still pending without waiting on backoff.
+        /// </summary>
+        internal static void ActivateWorld(StationWorldView world) {
+            if (world == null) return;
+            PruneDeadScopes();
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var candidate = liveScopes[i];
+                if (candidate == null || candidate.Cache == null || !ReferenceEquals(candidate.World, world)) continue;
+                PromoteToCurrent(candidate);
+                if (candidate.Cache.PendingCount > 0) {
+                    candidate.Cache.RetryNow();
+                    candidate.Cache.Pump();
+                }
+                return;
+            }
+        }
+
         internal static void Detach(PsdHeaderArtworkScope scope) {
             if (scope == null) return;
+            liveScopes.Remove(scope);
             if (Scope == scope) {
                 var previous = scope.Previous;
                 scope.Previous = null;
@@ -1219,27 +1284,56 @@ namespace Metro.App {
             scope.Previous = null;
         }
 
-        /// <summary>Route one `psd.*` command's raw JSON to the painter's reply channel.</summary>
-        public static bool Receive(string json) => Provider != null && Provider.Receive(json);
+        /// <summary>Route one `psd.*` command's raw JSON to every live world's reply channel.</summary>
+        public static bool Receive(string json) {
+            if (string.IsNullOrEmpty(json)) return false;
+            PruneDeadScopes();
+            bool handled = false;
+            var currentScope = Scope;
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var scope = liveScopes[i];
+                if (scope == null || scope.Provider == null) continue;
+                if (scope.Provider.Receive(json)) handled = true;
+            }
+            if (!handled && currentScope != null && currentScope.Provider != null && !liveScopes.Contains(currentScope)) {
+                handled = currentScope.Provider.Receive(json);
+            }
+            return handled;
+        }
 
-        /// <summary>Upload whatever the painter has already answered.</summary>
-        public static void Pump() => Cache?.Pump();
+        /// <summary>Upload whatever the painter has already answered across all live worlds.</summary>
+        public static void Pump() {
+            PruneDeadScopes();
+            var currentScope = Scope;
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var scope = liveScopes[i];
+                if (scope != null && scope.Cache != null) scope.Cache.Pump();
+            }
+            if (currentScope != null && currentScope.Cache != null && !liveScopes.Contains(currentScope)) {
+                currentScope.Cache.Pump();
+            }
+        }
 
         /// <summary>
         /// Send one C#→JS message: a test's hook first (the verifier seam), then the
-        /// committed world's host-bound publisher, then the WebGL bridge. The desktop player
-        /// has no WebGL bridge, so a header request that skipped the host could never reach
+        /// owning or committed world's host-bound publisher, then the WebGL bridge. The desktop
+        /// player has no WebGL bridge, so a header request that skipped the host could never reach
         /// the React painter (the transport rule RCA 14 §4.1 established for sign faces).
         /// </summary>
-        public static bool Send(string json) {
+        public static bool Send(string json) => Send(Scope, json);
+
+        internal static bool Send(PsdHeaderArtworkScope sender, string json) {
             if (string.IsNullOrEmpty(json)) return false;
             var hook = SendHook;
             if (hook != null) {
                 hook(json);
                 return true;
             }
-            var scope = Scope;
-            var publish = scope != null ? scope.Publish : null;
+            var publish = sender != null ? sender.Publish : null;
+            if (publish == null) {
+                var scope = Scope;
+                publish = scope != null ? scope.Publish : null;
+            }
             if (publish != null) return publish(json);
             return StationWebBridge.Publish(json);
         }
@@ -1247,6 +1341,7 @@ namespace Metro.App {
         /// <summary>Free one world's cache, textures, materials and quads. Idempotent.</summary>
         internal static void ReleaseScope(PsdHeaderArtworkScope released, bool destroyQuads = true) {
             if (released == null) return;
+            Detach(released);
             // Pixels and subscriptions first: the cache clears every binding's slot.
             if (released.Cache != null) {
                 released.Cache.Dispose();
@@ -1266,6 +1361,7 @@ namespace Metro.App {
             }
             released.Bindings.Clear();
             released.Provider = null;
+            released.World = null;
             released.Publish = null;
         }
 

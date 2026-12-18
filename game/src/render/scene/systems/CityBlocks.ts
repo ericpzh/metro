@@ -1,5 +1,9 @@
+import type { GraphicsQuality } from '../../detailPolicy.ts'
 import * as THREE from 'three'
-import { stationFrontage } from './StationFrontage.ts'
+import type { ModelMaterials } from '../../models/PieceBuilder.ts'
+import { FrontageProps } from './FrontageProps.ts'
+import { forestTile } from './ForestTile.ts'
+import { stationFrontage, type FrontageProp } from './StationFrontage.ts'
 import type { StationData } from '../../../sim/types.ts'
 import kit from '../../../../../unity/Assets/StationDesigner/Resources/SkyPanoramas/CityBlocks.json' with { type: 'json' }
 import type { GroundBounds } from '../../../sim/ground.ts'
@@ -8,50 +12,66 @@ import { STREET_TOP, PHOTO_DEPTH } from './PanoramaGround.ts'
 
 // Shared with StationCityBlocks.cs. Decode each model once, including the
 // recessed window frames. Only the opaque architectural parts need six faces.
-function model(parts: number[]): THREE.BufferGeometry {
+function model(parts: number[], quality: GraphicsQuality, offsets?: number[], frontage = false): THREE.BufferGeometry {
+  const sides = quality === 'low' ? (frontage ? 5 : 4) : quality === 'balanced' ? 5 : 6
   const positions: number[] = [], colors: number[] = [], indices: number[] = []
   const color = new THREE.Color()
   for (let i = 0; i < parts.length; i += 8) {
+    offsets?.push(indices.length)
     const x = parts[i]/100, y = parts[i+1]/100, z = parts[i+2]/100
     const w = parts[i+3]/100, d = parts[i+4]/100, h = parts[i+5]/100
     color.setHex(parts[i+6])
     const lamp = parts[i+7]
     const a = x - w/2, b = x + w/2
-    function quad(...coords: number[]) {
+    function face(...coords: number[]) {
       const base = positions.length/3
       positions.push(...coords)
-      for (let j=0; j<4; j++) colors.push(color.r,color.g,color.b,lamp)
-      indices.push(base,base+1,base+2,base,base+2,base+3)
+      for (let j=0; j<coords.length; j+=3) colors.push(color.r,color.g,color.b,lamp)
+      indices.push(base,base+1,base+2)
+      if (coords.length===12) indices.push(base,base+2,base+3)
     }
     if (h < 0) {
       // A low-poly crown with a narrow base and a broad middle ring.
       const point = (j: number, level: number) => {
-        const angle = j*Math.PI/3 + x
+        const angle = j*2*Math.PI/sides + x
         const radius = level === 1 ? 1 : .38
         return [x+w*radius*Math.cos(angle), y+d*radius*Math.sin(angle), z-h*(level-1)]
       }
-      for (let j=0; j<6; j++) {
-        for (let k=0; k<2; k++) quad(...point(j,k),...point(j+1,k),...point(j+1,k+1),...point(j,k+1))
-        quad(x,y,z-h,...point(j,2),...point(j+1,2),x,y,z-h)
-        quad(x,y,z+h,...point(j+1,0),...point(j,0),x,y,z+h)
+      for (let j=0; j<sides; j++) {
+        if (quality==='low') {
+          // A second ring rounds out the trees closest to the station.
+          const ring = (i: number, sign: number) => {
+            if (!frontage) return point(i,1)
+            const angle = i*2*Math.PI/sides + x + sign*.18
+            return [x+w*Math.cos(angle)*.88, y+d*Math.sin(angle)*.88, z-sign*h*.46]
+          }
+          if (frontage) face(...ring(j,-1),...ring(j+1,-1),...ring(j+1,1),...ring(j,1))
+          face(...ring(j,1),...ring(j+1,1),x,y,z-h)
+          face(...ring(j+1,-1),...ring(j,-1),x,y,z+h)
+          continue
+        }
+        for (let k=0; k<2; k++) face(...point(j,k),...point(j+1,k),...point(j+1,k+1),...point(j,k+1))
+        face(x,y,z-h,...point(j,2),...point(j+1,2),x,y,z-h)
+        face(x,y,z+h,...point(j+1,0),...point(j,0),x,y,z+h)
       }
       continue
     }
     if (!h) {
-      quad(a,y,z, b,y,z, b,y+d,z, a,y+d,z)
+      face(a,y,z, b,y,z, b,y+d,z, a,y+d,z)
       continue
     }
-    if (w) quad(a,y,z, b,y,z, b,y,z+h, a,y,z+h)
+    if (w) face(a,y,z, b,y,z, b,y,z+h, a,y,z+h)
     if (d) {
       const start = d < 0 ? y-d : y, end = d < 0 ? y : y+d
-      quad(b,start,z, b,end,z, b,end,z+h, b,start,z+h)
+      face(b,start,z, b,end,z, b,end,z+h, b,start,z+h)
     }
     if (!d || !w) continue
-    quad(b,y+d,z, a,y+d,z, a,y+d,z+h, b,y+d,z+h)
-    quad(a,y+d,z, a,y,z, a,y,z+h, a,y+d,z+h)
-    quad(a,y,z+h, b,y,z+h, b,y+d,z+h, a,y+d,z+h)
-    quad(a,y+d,z, b,y+d,z, b,y,z, a,y,z)
+    face(b,y+d,z, a,y+d,z, a,y+d,z+h, b,y+d,z+h)
+    face(a,y+d,z, a,y,z, a,y,z+h, a,y+d,z+h)
+    face(a,y,z+h, b,y,z+h, b,y+d,z+h, a,y+d,z+h)
+    if (quality==='high' || lamp!==5) face(a,y+d,z, b,y+d,z, b,y,z, a,y,z)
   }
+  offsets?.push(indices.length)
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions,3))
   geo.setAttribute('paint', new THREE.Float32BufferAttribute(colors,4))
@@ -62,8 +82,10 @@ function model(parts: number[]): THREE.BufferGeometry {
 
 export class CityBlocks extends THREE.Group {
   private models = new Map<number, THREE.BufferGeometry>()
+  private quality: GraphicsQuality = 'high'
   private layout = ''
-  private source?: StationData | null
+  private sourceCells?: StationData['cells'] | null
+  private sourceModules?: StationData['modules'] | null
   private frontage?: ReturnType<typeof stationFrontage>
   private apron?: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
   private readonly streets = new THREE.Group()
@@ -71,8 +93,13 @@ export class CityBlocks extends THREE.Group {
   private forward = new THREE.Vector3()
   private facade: THREE.ShaderMaterial
 
-  constructor(lighting: THREE.Vector4, horizon: THREE.Color) {
+  private props?: FrontageProps
+  private verges: FrontageProps[] = []
+  private mats?: ModelMaterials
+
+  constructor(lighting: THREE.Vector4, horizon: THREE.Color, mats?: ModelMaterials) {
     super()
+    this.mats = mats
     this.name = 'Panorama streets'
     this.visible = false
     this.facade = new THREE.ShaderMaterial({
@@ -110,7 +137,13 @@ export class CityBlocks extends THREE.Group {
         }
         void main() {
           vec3 color = shade;
-          if (surface.w>5.5) {
+          if (surface.w>8.5) {
+            color *= .48+.88*hashCell(floor(surface.xyz*17.))+.32*hashCell(floor(surface.xyz*4.));
+          } else if (surface.w>7.5) {
+            color *= .65+.55*hashCell(floor(surface.xyz*38.))+.22*hashCell(floor(surface.xyz*3.));
+          } else if (surface.w>6.5) {
+            color *= .74+.55*hashCell(floor(surface.xyz*1.2));
+          } else if (surface.w>5.5) {
             color *= .84+.32*hashCell(floor(surface.xyz*12.));
           } else if (surface.w>4.5) {
             vec2 uv = vec2((surface.x+surface.y)/3.1,(surface.z-1.)/3.45);
@@ -130,35 +163,56 @@ export class CityBlocks extends THREE.Group {
     })
   }
 
-  update(style: SkyStyle, street?: GroundBounds | null, camera?: THREE.Camera, data?: StationData | null): void {
+  update(style: SkyStyle, street?: GroundBounds | null, camera?: THREE.Camera, data?: StationData | null,
+    quality: GraphicsQuality = 'high'): void {
     this.visible = false
-    if (!street || !camera || (style !== 'cbd' && style !== 'apartments')) return
-    if (data !== this.source) {
-      this.source = data
-      this.frontage = data && stationFrontage(data)
+    if (quality !== this.quality) {
+      this.clearModels()
+      this.quality = quality
+    }
+    if (!street || !camera || (style !== 'cbd' && style !== 'apartments' && style !== 'trees')) return
+    if ((data?.cells ?? null) !== this.sourceCells || (data?.modules ?? null) !== this.sourceModules) {
+      this.sourceCells = data?.cells ?? null
+      this.sourceModules = data?.modules ?? null
+      this.frontage = data && stationFrontage(data, quality)
+      this.props?.dispose()
+      this.props = undefined
       this.apron?.removeFromParent()
       this.apron?.geometry.dispose()
       this.apron = undefined
       if (this.frontage) {
-        this.apron = new THREE.Mesh(model(this.frontage.parts), this.facade)
+        const offsets: number[] = []
+        this.apron = new THREE.Mesh(model(this.frontage.parts, quality, offsets, true), this.facade)
+        if (this.mats) this.props = new FrontageProps(this.apron,this.frontage.props,offsets,this.mats,quality)
         this.apron.name = 'Station frontage'
         this.apron.position.z = STREET_TOP
         this.apron.raycast = () => {}
       }
     }
+    this.props?.update(camera)
     const {x0,y0,x1,y1} = this.frontage?.bounds ?? street
     const key = [style,x0,y0,x1,y1].join('/')
     if (this.layout !== key) {
       this.clear()
       this.streets.clear()
       this.shops.clear()
+      this.clearVerges()
+      // Only per-tile forest/verge geometries (id <= -2) depend on bounds/style;
+      // retain shared architectural block/district geometries (id >= -1) across style switches.
+      for (const [id, geo] of this.models) {
+        if (id <= -2) {
+          geo.dispose()
+          this.models.delete(id)
+        }
+      }
       this.layout = key
-      this.row(x0-5,y1+6,x1+11-x0,0,style)
-      this.row(x0-5,y0-5,y1+11-y0,1,style)
-      this.row(x1+6,y0-5,x1+11-x0,2,style)
-      this.row(x1+6,y1+6,y1+11-y0,3,style)
+      this.row(x0-5,y1+6,x1+11-x0,0,style,{x0,y0,x1,y1})
+      this.row(x0-5,y0-5,y1+11-y0,1,style,{x0,y0,x1,y1})
+      this.row(x1+6,y0-5,x1+11-x0,2,style,{x0,y0,x1,y1})
+      this.row(x1+6,y1+6,y1+11-y0,3,style,{x0,y0,x1,y1})
       this.add(this.streets,this.shops)
     }
+    for (const verge of this.verges) verge.update(camera)
     if (this.apron && !this.apron.parent) this.add(this.apron)
     // A shallow orthographic orbit can start behind the near street.
     // In perspective, retain side streets in the peripheral field of view.
@@ -176,7 +230,7 @@ export class CityBlocks extends THREE.Group {
     this.visible = true
   }
 
-  private row(x: number, y: number, length: number, side: number, style: SkyStyle): void {
+  private row(x: number, y: number, length: number, side: number, style: SkyStyle, bounds: GroundBounds): void {
     const group = new THREE.Group()
     group.rotation.z = side*Math.PI/2
     group.position.set(x,y,STREET_TOP)
@@ -186,14 +240,18 @@ export class CityBlocks extends THREE.Group {
     this.shops.add(shops)
     const {size, variants, blocks, districts} = kit
     const columns = Math.max(1, Math.round(length/size))
-    const place = (id: number, parts: number[], cx: number, cy: number, scale: number, parent=group) => {
-      if (!this.models.has(id)) this.models.set(id,model(parts))
+    const place = (id: number, parts: number[] | THREE.BufferGeometry, cx: number, cy: number, scale: number, parent=group) => {
+      if (!this.models.has(id)) this.models.set(id,Array.isArray(parts) ? model(parts,this.quality) : parts)
       const mesh = new THREE.Mesh(this.models.get(id),this.facade)
+      if (id < -1) mesh.name = style==='trees' ? 'Forest tile' : 'City verge'
       mesh.position.set(cx,cy,0)
       mesh.scale.x = scale
       mesh.raycast = () => {}
       parent.add(mesh)
+      return mesh
     }
+    const detail = this.quality === 'high' ? 'parts' : this.quality
+    const planting = this.quality==='high' ? 'plants' : this.quality==='balanced' ? 'balancedPlants' : 'lowPlants'
     place(-1,kit.edge.parts,(length-5)/2,-5,(length-5)/size,street)
     // Fit the central columns once. Extend both ends in whole tiles,
     // with one extra corner per side so adjoining streets never overlap.
@@ -203,13 +261,33 @@ export class CityBlocks extends THREE.Group {
         const scale = col<0 || col>=columns ? 1 : length/(columns*size)
         const cx = col>=columns ? length+(col-columns+.5)*size : (col+.5)*size*scale
         const cy = layer*size
+        if (style==='trees') {
+          const verge: FrontageProp[] = []
+          const tile = forestTile(cx,cy,scale,side,layer,col,columns,x,y,bounds,this.quality,verge)
+          const mesh = place(-2-this.models.size,tile,cx,cy,scale,street)
+          if (this.mats && verge.length) this.verges.push(new FrontageProps(mesh,verge,null,this.mats,this.quality))
+          continue
+        }
         const variant = (side*7+layer*11+(col+layer)*5+Math.floor((col+layer)/4))%variants
         const index = tier*variants+variant
-        const {parts,lots} = districts[index]
-        place(blocks.length+index,parts,cx,cy,scale,layer===0 ? street : group)
+        const district = districts[index]
+        const {lots} = district
+        if (layer===0 && this.mats) {
+          // Only the nearest tiles need independent, writable tree indices.
+          const offsets: number[] = []
+          const tile = model(district[detail],this.quality,offsets)
+          const mesh = place(-2-this.models.size,tile,cx,cy,scale,street)
+          const verge = district[planting].map(p=>({...p,start:offsets[p.start],end:offsets[p.end]}))
+          this.verges.push(new FrontageProps(mesh,verge as FrontageProp[],null,this.mats,this.quality))
+        } else {
+          place(blocks.length+index,district[detail],cx,cy,scale,layer===0 ? street : group)
+        }
         for (let i=0; i<lots.length; i+=4) {
           const id = lots[i]
-          place(id,blocks[id].parts,cx+lots[i+1]*scale,cy+lots[i+2],scale*lots[i+3],i<8 ? shops : group)
+          const shop = place(id,blocks[id][detail],cx+lots[i+1]*scale,cy+lots[i+2],scale*lots[i+3],i<8 ? shops : group)
+          const shrubs = blocks[id][planting]
+          if (this.mats && i<8 && shrubs?.length)
+            this.verges.push(new FrontageProps(shop,shrubs as FrontageProp[],null,this.mats,this.quality))
         }
       }
     }
@@ -217,8 +295,29 @@ export class CityBlocks extends THREE.Group {
 
   dispose(): void {
     this.removeFromParent()
-    this.apron?.geometry.dispose()
     this.facade.dispose()
+    this.clearModels()
+  }
+
+  private clearVerges(): void {
+    for (const verge of this.verges) verge.dispose()
+    this.verges.length = 0
+  }
+
+  private clearModels(): void {
+    this.clearVerges()
+    this.clear()
+    this.streets.clear()
+    this.shops.clear()
+    this.layout = ''
+    this.sourceCells = undefined
+    this.sourceModules = undefined
+    this.frontage = undefined
+    this.props?.dispose()
+    this.props = undefined
+    this.apron?.geometry.dispose()
+    this.apron = undefined
     for (const model of this.models.values()) model.dispose()
+    this.models.clear()
   }
 }

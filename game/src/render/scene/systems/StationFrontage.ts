@@ -1,3 +1,4 @@
+import type { GraphicsQuality } from '../../detailPolicy.ts'
 import { exitFootprintCells } from '../../../sim/exits.ts'
 import { moduleFootprint } from '../../../sim/placement.ts'
 import { roadLayout, type Road } from '../../../sim/roads.ts'
@@ -7,9 +8,14 @@ import type { StationData } from '../../../sim/types.ts'
 // beyond an entrance, and the chunk window also includes unbuilt ground.
 const MARGIN = 14
 type Span = { lo: number; hi: number }
+export type FrontageProp = {
+  kind: 'ash' | 'oak' | 'camphor' | 'bench' | 'bush' | 'grass'
+  x: number; y: number; z: number; scale: number; angle: number
+  start: number; end: number; depth?: number
+}
 type Link = Span & { length: number; lanes: number }
 
-export function stationFrontage(data: Pick<StationData, 'cells' | 'modules'>) {
+export function stationFrontage(data: Pick<StationData, 'cells' | 'modules'>, quality: GraphicsQuality = 'high') {
   const rows = new Map<number,Span>(), cols = new Map<number,Span>()
   const roads: Road[] = []
   let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity
@@ -41,6 +47,7 @@ export function stationFrontage(data: Pick<StationData, 'cells' | 'modules'>) {
   }
   if (!Number.isFinite(left)) return null
   const parts: number[] = []
+  const props: FrontageProp[] = []
   const links: {vertical:boolean; high:boolean; lo:number; hi:number; length:number}[] = []
   function side(vertical: boolean, high: boolean, edge: number, start: number, end: number) {
     const sign = high ? -1 : 1
@@ -76,22 +83,48 @@ export function stationFrontage(data: Pick<StationData, 'cells' | 'modules'>) {
         const variant = Math.abs(Math.floor(u*13+edge*17))%3
         const depth = variant===0 ? 4.5 : 7
         rect(u,3,w,depth,3,16,0xb5b6aa)
-        rect(u+.2,3.2,w-.4,depth-.4,19,5,0x65804b)
-        rect(u+.4,3.35,w-.8,.68,24,52,0x385933)
+        rect(u+.2,3.2,w-.4,depth-.4,19,5,0x65804b,8)
+        if (quality!=='low') {
+          const x = u+w/2, y = edge+sign*(3+depth/2)
+          props.push({kind:'grass',x:vertical?x:y,y:vertical?y:x,z:.24,scale:w-.4,depth:depth-.4,
+            angle:vertical?0:Math.PI/2,start:0,end:0})
+        }
+        const shrubs = Math.max(1,Math.round((w-.8)/1.35)), spacing = (w-.8)/shrubs
+        rect(u+.4,3.51,w-.8,.58,24,37,0x3d602b,9)
+        for (let j=0;j<shrubs;j++) {
+          const x = u+.4+(j+.5)*spacing, y = edge+sign*(3.8+.07*Math.sin(x))
+          props.push({kind:'bush',x:vertical?x:y,y:vertical?y:x,z:.24,scale:.77+.08*Math.sin(x*5),
+            angle:x*2.4,start:0,end:0})
+        }
         for (let j=0;j<Math.floor(w/5);j++) {
           const x = u+2.6+j*5, y = 5.3+(variant===0 ? 0 : (i+j)%2*2)
           const h = 4.1+((i*3+j+variant)%5)*.54
+          const species = (i+j+variant)%3
+          const start = parts.length/8
           rect(x-.12,y-.12,.24,.24,24,Math.round(h*65),0x514638)
-          for (let k=0;k<5;k++) {
+          if (quality==='low') {
+            parts.push(Math.round((vertical?x:edge+sign*y)*100),Math.round((vertical?edge+sign*y:x)*100),
+              Math.round(h*79),204,197,-202,0x54753e,4)
+          } else for (let k=0;k<5;k+=quality==='balanced' ? 2 : 1) {
             const cx = x+Math.sin(k*2.4)*.88, cy = y+Math.cos(k*2.4)*.84
             const z = h*(.63+.08*k)
             parts.push(Math.round((vertical?cx:edge+sign*cy)*100),Math.round((vertical?edge+sign*cy:cx)*100),
               Math.round(z*100),136,131,-145,k%2 ? 0x456932 : 0x54753e,4)
           }
+          props.push({
+            kind: (['ash','oak','camphor'] as const)[species],
+            x: vertical ? x : edge+sign*y, y: vertical ? edge+sign*y : x,
+            z: .24, angle: (x+y)*2.4, scale: (h+.55)/[4.5,5.2,4.2][species],
+            start, end: parts.length/8,
+          })
         }
         if (w>8) {
-          rect(u+1,3+depth+.25,3,.56,3,38,0x62605a)
-          rect(u+.92,3+depth+.2,3.16,.67,41,9,0x9e7650)
+          const x = u+2.5, y = edge+sign*(depth+3.6)
+          const start = parts.length/8
+          props.push({kind:'bench',x:vertical?x:y,y:vertical?y:x,z:.03,scale:1,
+            angle: vertical ? 0 : Math.PI/2,start,end:start+2})
+          rect(u+1.6,depth+3.4,1.8,.4,3,38,0x43474a)
+          rect(u+1.55,depth+3.35,1.9,.5,41,9,0x9e7650)
         }
       }
     }
@@ -119,5 +152,5 @@ export function stationFrontage(data: Pick<StationData, 'cells' | 'modules'>) {
   side(true,true,top+MARGIN,left-MARGIN,right+MARGIN)
   side(false,false,left-MARGIN,bottom,top)
   side(false,true,right+MARGIN,bottom,top)
-  return {parts,links,bounds:{x0:left-MARGIN,x1:right+MARGIN-1,y0:bottom-MARGIN,y1:top+MARGIN-1}}
+  return {parts,props,links,bounds:{x0:left-MARGIN,x1:right+MARGIN-1,y0:bottom-MARGIN,y1:top+MARGIN-1}}
 }

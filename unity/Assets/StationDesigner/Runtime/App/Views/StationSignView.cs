@@ -3128,6 +3128,7 @@ namespace Metro.App {
         /// `ReplyPublished`); null means the build had no host and
         /// <see cref="StationSignSignage.Send"/> falls back to the WebGL bridge.
         /// </summary>
+        public StationWorldView World;
         public Func<string, bool> Publish;
         public readonly List<StationSignView> Views = new List<StationSignView>();
         public readonly List<StationSignViewBinding> Bindings = new List<StationSignViewBinding>();
@@ -3166,6 +3167,7 @@ namespace Metro.App {
 
         /// <summary>The world scope the current provider/cache/renderer belong to.</summary>
         public static StationSignSignageScope Scope { get; private set; }
+        static readonly List<StationSignSignageScope> liveScopes = new List<StationSignSignageScope>();
         /// <summary>
         /// The world's painter connection. The properties read through the scope and
         /// answer null once the scope's world has been destroyed, even when the
@@ -3179,14 +3181,69 @@ namespace Metro.App {
         public static Newtonsoft.Json.Linq.JObject LastCommit;
         public static readonly StationSignCommitState State = new StationSignCommitState();
 
-        internal static void Attach(StationSignSignageScope scope) {
+        static void PruneDeadScopes() {
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var candidate = liveScopes[i];
+                if (candidate == null || candidate.gameObject == null) liveScopes.RemoveAt(i);
+            }
+        }
+
+        static bool IsLiveActivated(StationSignSignageScope candidate) =>
+            candidate != null && candidate.gameObject != null &&
+            candidate.World != null && candidate.World.IsActivated && !candidate.World.IsDisposed;
+
+        static void UnlinkFromChain(StationSignSignageScope scope) {
+            if (Scope == scope) {
+                Scope = scope.Previous;
+                scope.Previous = null;
+                return;
+            }
+            var cursor = Scope;
+            while (cursor != null) {
+                if (cursor.Previous == scope) {
+                    cursor.Previous = scope.Previous;
+                    scope.Previous = null;
+                    return;
+                }
+                cursor = cursor.Previous;
+            }
+            scope.Previous = null;
+        }
+
+        static void PromoteToCurrent(StationSignSignageScope scope) {
             if (scope == null || scope.Cache == null) return;
+            if (Scope == scope) return;
+            UnlinkFromChain(scope);
             scope.Previous = Scope;
             Scope = scope;
         }
 
+        internal static void Attach(StationSignSignageScope scope) {
+            if (scope == null || scope.Cache == null) return;
+            PruneDeadScopes();
+            if (!liveScopes.Contains(scope)) liveScopes.Add(scope);
+            if (scope.World != null && !scope.World.IsActivated && IsLiveActivated(Scope)) return;
+            PromoteToCurrent(scope);
+        }
+
+        internal static void ActivateWorld(StationWorldView world) {
+            if (world == null) return;
+            PruneDeadScopes();
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var candidate = liveScopes[i];
+                if (candidate == null || candidate.Cache == null || !ReferenceEquals(candidate.World, world)) continue;
+                PromoteToCurrent(candidate);
+                if (candidate.Cache.PendingFaceCount > 0) {
+                    candidate.Cache.RetryNow();
+                    candidate.Cache.Pump();
+                }
+                return;
+            }
+        }
+
         internal static void Detach(StationSignSignageScope scope) {
             if (scope == null) return;
+            liveScopes.Remove(scope);
             if (Scope == scope) {
                 var previous = scope.Previous;
                 scope.Previous = null;
@@ -3210,28 +3267,57 @@ namespace Metro.App {
             scope.Previous = null;
         }
 
-        /// <summary>Route one `sign.*` command's raw JSON to the painter's reply channel.</summary>
-        public static bool Receive(string json) => Provider != null && Provider.Receive(json);
+        /// <summary>Route one `sign.*` command's raw JSON to every live world's reply channel.</summary>
+        public static bool Receive(string json) {
+            if (string.IsNullOrEmpty(json)) return false;
+            PruneDeadScopes();
+            bool handled = false;
+            var currentScope = Scope;
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var scope = liveScopes[i];
+                if (scope == null || scope.Provider == null) continue;
+                if (scope.Provider.Receive(json)) handled = true;
+            }
+            if (!handled && currentScope != null && currentScope.Provider != null && !liveScopes.Contains(currentScope)) {
+                handled = currentScope.Provider.Receive(json);
+            }
+            return handled;
+        }
 
-        /// <summary>Upload whatever the painter has already answered.</summary>
-        public static void Pump() => Cache?.Pump();
+        /// <summary>Upload whatever the painter has already answered across all live worlds.</summary>
+        public static void Pump() {
+            PruneDeadScopes();
+            var currentScope = Scope;
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var scope = liveScopes[i];
+                if (scope != null && scope.Cache != null) scope.Cache.Pump();
+            }
+            if (currentScope != null && currentScope.Cache != null && !liveScopes.Contains(currentScope)) {
+                currentScope.Cache.Pump();
+            }
+        }
 
         /// <summary>
         /// Send one C#→JS message: a test's hook first (the verifier seam), then the
-        /// committed world's host-bound publisher, then the WebGL bridge. The desktop
+        /// owning or committed world's host-bound publisher, then the WebGL bridge. The desktop
         /// player has no WebGL bridge, so a sign request that skipped the host could
         /// never reach the React painter there — the confirmed transport fault in
         /// RCA 14 §4.1.
         /// </summary>
-        public static bool Send(string json) {
+        public static bool Send(string json) => Send(Scope, json);
+
+        internal static bool Send(StationSignSignageScope sender, string json) {
             if (string.IsNullOrEmpty(json)) return false;
             var hook = SendHook;
             if (hook != null) {
                 hook(json);
                 return true;
             }
-            var scope = Scope;
-            var publish = scope != null ? scope.Publish : null;
+            var publish = sender != null ? sender.Publish : null;
+            if (publish == null) {
+                var scope = Scope;
+                publish = scope != null ? scope.Publish : null;
+            }
             if (publish != null) return publish(json);
             return StationWebBridge.Publish(json);
         }
@@ -3392,6 +3478,7 @@ namespace Metro.App {
             // The world's own scope; its destruction (an old station, or an aborted
             // candidate) releases exactly this world's views, cache and palette.
             var built = root.gameObject.AddComponent<StationSignSignageScope>();
+            built.World = context.World;
             built.Renderer = this;
             built.Palette = palette;
             built.FaceTemplate = faceTemplate;
@@ -3408,7 +3495,7 @@ namespace Metro.App {
                 context.ReportUnresolved("sign-transport", "renderer", Role,
                     "No StationGameHost is in the scene; sign face requests can only use the WebGL bridge.");
             }
-            built.Provider = new StationSignWebProvider(StationSignSignage.Send, CurrentContext);
+            built.Provider = new StationSignWebProvider(json => StationSignSignage.Send(built, json), CurrentContext);
             built.Cache = new StationSignTextureCache(built.Provider);
 
             var lines = StationSignViews.Lines(context.Document);

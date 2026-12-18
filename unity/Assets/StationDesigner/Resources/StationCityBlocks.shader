@@ -36,7 +36,13 @@ Shader "Metro/Station City Blocks" {
             }
             half4 Frag(Varyings i) : SV_Target {
                 float3 color = i.shade;
-                if (i.surface.w>5.5) {
+                if (i.surface.w>8.5) {
+                    color *= .48+.88*HashCell(floor(i.surface.xyz*17.))+.32*HashCell(floor(i.surface.xyz*4.));
+                } else if (i.surface.w>7.5) {
+                    color *= .65+.55*HashCell(floor(i.surface.xyz*38.))+.22*HashCell(floor(i.surface.xyz*3.));
+                } else if (i.surface.w>6.5) {
+                    color *= .74+.55*HashCell(floor(i.surface.xyz*1.2));
+                } else if (i.surface.w>5.5) {
                     color *= .84+.32*HashCell(floor(i.surface.xyz*12.));
                 } else if (i.surface.w>4.5) {
                     float2 uv = float2((i.surface.x+i.surface.y)/3.1,(i.surface.z-1.)/3.45);

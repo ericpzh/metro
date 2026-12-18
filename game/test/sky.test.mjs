@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Color, CubeTexture, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Raycaster, Scene, Texture, TextureLoader, Vector3, Vector4 } from 'three'
+import { Color, CubeTexture, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Raycaster, Scene, TextureLoader, Vector3, Vector4 } from 'three'
 import { PanoramaGround } from '../src/render/scene/systems/PanoramaGround.ts'
+import { TREE_VARIANTS } from '../src/sim/trees.ts'
 import { CityBlocks } from '../src/render/scene/systems/CityBlocks.ts'
 import { stationFrontage } from '../src/render/scene/systems/StationFrontage.ts'
 import { SkyPanorama } from '../src/render/scene/systems/SkyPanorama.ts'
 import { addStationLights } from '../src/render/scene/lightRig.ts'
-import { outdoorDaylight, skyIntensity } from '../src/render/scene/systems/SkySystem.ts'
+import { outdoorDaylight, skyIntensity, SkySystem } from '../src/render/scene/systems/SkySystem.ts'
 import { cloneState, toState } from '../src/build/model/State.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { normalizeSkyStyle, SKY_STYLES } from '../src/sim/skyStyles.ts'
@@ -53,6 +54,50 @@ test('Tanwei joins both ends of the main boulevard and the two clear perpendicul
     [true,false,-26,-20],[true,false,32,38],[false,false,15,27],[false,true,15,27],
   ])
   assert.equal(JSON.stringify(station)===before,true)
+})
+
+test('Tanwei backdrop detail switches in place, releasing the previous meshes and preserving connections', t => {
+  const data = JSON.parse(readFileSync(new URL('../src/data/tanwei-station.json',import.meta.url),'utf8'))
+  const camera = new PerspectiveCamera()
+  const {bounds,links} = stationFrontage(data)
+  for (const style of ['cbd','apartments','trees']) {
+    const city = new CityBlocks(new Vector4(),new Color())
+    let previous, layout
+    const totals = []
+    for (const quality of ['high','balanced','low','high']) {
+      const plan = stationFrontage(data,quality)
+      assert.deepEqual(plan.bounds,bounds)
+      assert.deepEqual(plan.links,links)
+      city.update(style,bounds,camera,data,quality)
+      if (previous) assert.equal(previous.size,0)
+      const geometries = new Set(), placements = []
+      let triangles = 0
+      city.updateMatrixWorld()
+      city.traverse(obj => {
+        if (!obj.isMesh) return
+        triangles += obj.geometry.index.count/3
+        placements.push(obj.matrixWorld.toArray())
+        geometries.add(obj.geometry)
+      })
+      if (layout) assert.deepEqual(placements,layout)
+      layout = placements
+      totals.push(triangles)
+      for (const g of geometries) g.addEventListener('dispose',()=>geometries.delete(g))
+      previous = geometries
+      const row = city.children[0]
+      city.update(style,bounds,camera,data,quality)
+      assert.equal(city.children[0],row)
+    }
+    t.diagnostic(style+' triangles '+totals.join(' / '))
+    assert.ok(totals[0]>totals[1] && totals[1]>totals[2] && totals[2]>0)
+    const limit = style==='trees' ? .30 : .10
+    assert.ok(totals[2] < limit*totals[0], 'Low exceeds its Tanwei triangle budget')
+    assert.equal(totals[0],totals[3])
+    city.update(style,null,camera,data,'low')
+    assert.equal(previous.size,0)
+    city.dispose()
+    assert.equal(previous.size,0)
+  }
 })
 
 test('urban scenery stays outside the station, reuses models and clears near-side sight lines', () => {
@@ -102,56 +147,125 @@ test('urban scenery stays outside the station, reuses models and clears near-sid
   assert.ok(maxHeight() > 60)
   city.update('apartments', bounds, camera)
   assert.ok(maxHeight() < 32)
-  for (const style of ['trees','clouds']) {
-    city.update(style, bounds, camera)
-    assert.equal(city.visible, false)
-  }
+  city.update('trees',bounds,camera)
+  assert.ok(city.visible)
+  assert.ok(maxHeight() > 35)
+  city.update('clouds',bounds,camera)
+  assert.equal(city.visible,false)
   city.update('cbd', null, camera)
   assert.equal(city.visible, false)
   city.dispose()
 })
 
-test('urban skies never load photos and forest detail wraps around the horizon', async t => {
-  const requests = []
-  t.mock.method(TextureLoader.prototype, 'load', (_url, loaded) => {
-    requests.push(_url)
-    const texture = new Texture({ width: 1, height: 1 })
-    queueMicrotask(() => loaded(texture))
-    return texture
-  })
+test('all three backdrops match Unity tier budgets and release forest tiles on resize', () => {
+  const city = new CityBlocks(new Vector4(),new Color())
+  const camera = new PerspectiveCamera()
+  const data = {cells:[{x:14,y:7,z:0,fill:'void'}],modules:[]}
+  const {bounds} = stationFrontage(data)
+  // Match StationRenderTests.HideUiPanoramaSwitchesDetailWithoutMovingTheCity.
+  const expected = {
+    cbd: [285382,142232,23600],
+    apartments: [243224,140240,23488],
+    trees: [312536,214760,90344],
+  }
+  for (const [style,totals] of Object.entries(expected)) {
+    const counts = ['high','balanced','low'].map(quality=>{
+      city.update(style,bounds,camera,data,quality)
+      let triangles = 0
+      city.traverse(m=>{
+        if (m.isMesh && m.name!=='Station frontage') triangles+=m.geometry.index.count/3
+      })
+      if (style==='trees') {
+        const tile = city.getObjectByName('Forest tile')
+        assert.ok(tile.geometry.getAttribute('paint').array.some((v,i)=>i%4===3 && v===4))
+        camera.lookAt(1,0,0)
+        city.update(style,bounds,camera,data,quality)
+        assert.equal(city.getObjectByName('Forest tile'),tile)
+      }
+      return triangles
+    })
+    assert.deepEqual(counts,totals)
+  }
+  const tile = city.getObjectByName('Forest tile')
+  let disposed = false
+  tile.geometry.addEventListener('dispose',()=>{disposed=true})
+  city.update('trees',{...bounds,x1:bounds.x1+30},camera,null,'low')
+  assert.ok(disposed)
+  city.dispose()
+})
+
+test('frontage replaces distant proxies with shared station props only near the camera', () => {
+  const material = new MeshBasicMaterial()
+  const mats = {outdoorSurface:material,benchWood:material,benchPowderCoat:material,steel:material,benchWeld:material,
+    treeVariantBark:TREE_VARIANTS.map(()=>material),treeVariantLeaves:TREE_VARIANTS.map(()=>material)}
+  const city = new CityBlocks(new Vector4(),new Color(),mats)
+  const camera = new PerspectiveCamera(140,2,.1,500)
+  const data = {cells:[{x:14,y:7,z:0,fill:'void'}],modules:[]}
+  const {bounds} = stationFrontage(data)
+  try {
+    for (const quality of ['high','balanced','low']) for (const style of ['trees','cbd','apartments']) {
+      const draw = () => {
+        camera.lookAt(14,7,1)
+        camera.updateMatrixWorld()
+        city.update(style,bounds,camera,data,quality)
+      }
+      camera.position.set(14,7,180)
+      draw()
+      const apron = city.getObjectByName('Station frontage')
+      const distant = apron.geometry.index.array.slice()
+      const verge = city.getObjectByName(style==='trees'?'Forest tile':'City verge')
+      const proxies = verge.geometry.index.array.slice()
+      camera.position.set(14,7,19)
+      draw()
+      const oak = apron.getObjectByName('Frontage oak')
+      assert.ok(oak.isInstancedMesh && oak.count>0)
+      assert.ok(apron.getObjectByName('Frontage bench').count>0)
+      assert.ok(apron.getObjectByName('Frontage bush').count>0)
+      assert.equal(!!apron.getObjectByName('Frontage grass'),quality!=='low')
+      assert.ok(verge.children.some(m=>m.count>0),style)
+      assert.ok(verge.geometry.index.array.some((v,i)=>v!==proxies[i]),style)
+      if (style!=='trees' && quality!=='low') {
+        assert.ok(verge.getObjectByName('Frontage grass').count>0)
+        assert.ok(city.getObjectsByProperty('name','Frontage bush').some(m=>m.parent!==apron && m.count>0))
+      }
+
+      assert.ok(mats.treeVariantBark.includes(oak.material))
+      assert.notDeepEqual(apron.geometry.index.array,distant)
+      assert.deepEqual(new Raycaster().intersectObject(apron),[])
+      camera.position.z = 180
+      draw()
+      assert.ok(apron.children.every(m=>!m.visible))
+      assert.deepEqual(apron.geometry.index.array,distant)
+      assert.ok(verge.geometry.index.array.every((v,i)=>v===proxies[i]))
+      camera.position.z = 19
+      draw()
+      assert.ok(apron.getObjectByName('Frontage oak')===oak)
+    }
+  } finally {
+    city.dispose()
+    material.dispose()
+  }
+})
+
+test('the procedural sky renders immediately without photo requests', t => {
+  t.mock.method(TextureLoader.prototype, 'load', () => assert.fail('unexpected photo request'))
   const scene = new Scene()
-  const panorama = new SkyPanorama(scene, () => {})
+  const panorama = new SkyPanorama(scene)
   const clouds = new CubeTexture()
   const mesh = scene.getObjectByName('Distant sky panorama')
-  const uniforms = mesh.material.uniforms
+  panorama.show(new Vector4(),new Color(),clouds)
+  assert.equal(mesh.material.uniforms.clouds.value,clouds)
+  assert.ok(mesh.visible)
   const camera = new PerspectiveCamera()
-  const renderer = { capabilities: { maxTextureSize: 8192 } }
-  for (const style of ['cbd','apartments','trees']) {
-    panorama.show(style, new Vector4(), new Color(), clouds)
-    await Promise.resolve()
-    assert.ok(panorama.show(style, new Vector4(), new Color(), clouds))
-    assert.equal(uniforms.clouds.value, clouds)
-
-    for (const sign of [-1, 1]) {
-      camera.lookAt(-1, sign * 0.001, 0)
-      camera.updateMatrixWorld()
-      mesh.onBeforeRender(renderer, scene, camera)
-      await Promise.resolve()
-      if (style !== 'trees') {
-        assert.equal(uniforms.panorama.value, null)
-        assert.deepEqual(requests, [])
-        continue
-      }
-      assert.deepEqual(uniforms.detailIds.value.toArray(), sign < 0
-        ? [7,0,1] : [6,7,0])
-    }
+  for (const sign of [-1,1]) {
+    camera.lookAt(-1,sign*.001,0)
+    camera.updateMatrixWorld()
+    mesh.onBeforeRender({},scene,camera)
+    assert.deepEqual(mesh.material.uniforms.viewToWorld.value,camera.matrixWorld)
   }
-  panorama.show('cbd', new Vector4(), new Color(), clouds)
-  assert.deepEqual(uniforms.detailIds.value.toArray(), [-1,-1,-1])
-  assert.equal(uniforms.panorama.value, null)
   panorama.dispose()
   clouds.dispose()
-  assert.equal(scene.children.length, 0)
+  assert.equal(scene.children.length,0)
 })
 
 test('shallow orthographic panoramas keep the near street in frame and restore editor clipping', () => {
@@ -171,6 +285,32 @@ test('shallow orthographic panoramas keep the near street in frame and restore e
   ctx.hideUI = false
   cam.syncOrtho()
   assert.equal(cam.ortho.near, 0.1)
+})
+
+test('underground views hide the generated streets and pavement until the camera resurfaces', () => {
+  const pavement = new MeshBasicMaterial()
+  const sky = new SkySystem(new Scene(), pavement)
+  sky.clouds = new CubeTexture() // Skip browser canvas generation.
+  const data = {cells:[{x:14,y:7,z:0,fill:'void'}],modules:[]}
+  const {bounds} = stationFrontage(data)
+  try {
+    for (const style of ['cbd','apartments','trees']) {
+      sky.setStyle(style)
+      for (const camera of [new PerspectiveCamera(),new OrthographicCamera()]) {
+        for (const z of [3,0.99,-14,1]) {
+          camera.position.set(14,7,z)
+          camera.updateMatrixWorld()
+          sky.update(true,bounds,camera,data,'low')
+          assert.equal(sky.ground.visible,z>=1)
+          assert.equal(sky.city.visible,z>=1)
+          assert.ok(sky.city.getObjectByName('Station frontage'))
+        }
+      }
+    }
+  } finally {
+    sky.dispose()
+    pavement.dispose()
+  }
 })
 
 test('panorama pavement meets the inclusive street edges and leaves the station open', () => {

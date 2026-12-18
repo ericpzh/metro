@@ -535,7 +535,7 @@ namespace Metro.App {
         readonly Dictionary<string, float> askedAt = new Dictionary<string, float>(StringComparer.Ordinal);
         /// <summary>How many times a missing board was asked for, for the backoff.</summary>
         readonly Dictionary<string, int> attempts = new Dictionary<string, int>(StringComparer.Ordinal);
-        int counter;
+        static int nextRequestId;
         string fontStamp = "";
         bool disposed;
 
@@ -710,7 +710,7 @@ namespace Metro.App {
             }
             if (keys.Count == 0) return;
             var batch = new StationSignFaceBatch {
-                RequestId = "sign-req-" + (++counter),
+                RequestId = "sign-req-" + System.Threading.Interlocked.Increment(ref nextRequestId),
                 Locale = "",
                 Faces = new StationSignFaceRequest[keys.Count],
             };

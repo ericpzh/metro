@@ -70,6 +70,7 @@ Owned by [metro-web](../../metro-web/SKILL.md) (and [metro-model](../../metro-mo
 | `passenger-{anime,bake-geometry,capture-plan,hair,low-topology}.mjs` | Shared geometry, hair, Low-LOD topology, and capture-batch helpers for passenger bakes. | [metro-model](../../metro-model/SKILL.md) |
 | `bake-demo-station.mjs` | Re-bakes `game/src/data/demo-station.json` from an authored `metro-save` envelope. | [metro-game](../../metro-game/SKILL.md) |
 | `bake-street-tree.mjs`, `bake-street-tree-lod.mjs`, `bake-tree-variants.mjs` | Bakes the 9 street tree & shrub variants, leaf atlases, and derived Low/Far LODs under `game/src/assets/trees/`. | [metro-game](../../metro-game/SKILL.md) |
+| `city-blocks.mjs` | Regenerates `unity/Assets/StationDesigner/Resources/SkyPanoramas/CityBlocks.json` (shared 3-tier urban blocks, districts, and planted street verges for Web `CityBlocks.ts` and Unity `StationCityBlocks.cs`). | [metro-game-render](../../metro-game-render/SKILL.md) |
 | `prepare-game-audio.mjs`, `collect-game-music.py` | Bakes interaction WAVs (`game/public/audio/`) and collects full background music MP3s + manifests (`game/public/audio/music/`). | [metro-model](../../metro-model/SKILL.md) / [metro-game](../../metro-game/SKILL.md) |
 | `prep-posters.py`, `prep-sign-icons.py`, `sign-icons-sheet.py` | Prepares deterministic WebP poster catalogues and sign-board pictograms + contact sheet. | [metro-game-render](../../metro-game-render/SKILL.md) |
 | `trace-{chengdu,chongqing,nanjing,wuhan}-branding.py` | Traces city transit emblem references into vector contours for city-style branding. | [metro-game-render](../../metro-game-render/SKILL.md) |
@@ -97,7 +98,7 @@ See [perf-benchmarks.md](perf-benchmarks.md) for flags, environment variables, a
 | Family | Scripts |
 | --- | --- |
 | Simulation & routing | `bench-demos.mjs`, `bench-sim.mjs`, `bench-crowd-routing.mjs`, `bench-passenger-activities.mjs`, `profile-sim.mjs` |
-| Playback, demo load & exploded view | `bench-browser.mjs`, `bench-sim-stalls.mjs`, `bench-demo-load.mjs`, `bench-exploded-view.mjs`, `bench-explode-generation.mjs`, `bench-explode-snapshot.mjs`, `bench-explode-memory.ps1`, `bench-usage-tour.mjs` |
+| Playback, demo load & exploded view | `bench-browser.mjs`, `bench-night-backdrop.mjs`, `bench-sim-stalls.mjs`, `bench-demo-load.mjs`, `bench-exploded-view.mjs`, `bench-explode-generation.mjs`, `bench-explode-snapshot.mjs`, `bench-explode-memory.ps1`, `bench-usage-tour.mjs` |
 | Action matrix & placement latency | `bench-editor-actions.mjs`, `bench-placement-latency.mjs`, `bench-drag-latency.mjs`, `bench-block-commit.mjs`, `bench-block-drag.mjs`, `bench-block-edit-audit.mjs` |
 | Tool drags & specialized audits | `bench-curtain-preview.mjs`, `bench-fence-drag.mjs`, `bench-level-switch.mjs`, `bench-menu-thumbnails.mjs`, `bench-outdoor-surfaces.mjs`, `bench-passenger-lod.mjs`, `bench-population-edit.mjs`, `bench-preview-audit.mjs`, `bench-road-drag.mjs`, `bench-roof-drag.mjs`, `bench-settings-audit.mjs`, `bench-stair-drag.mjs`, `bench-transport-lod.mjs`, `bench-tree-placement.mjs` |
 | Shared perf helpers & budgets | `equipment-low-budgets.mjs`, `perf-fixture.mjs`, `perf-stats.mjs`, `placement-benchmark-targets.mjs`, `update-editor-action-matrix.mjs` |

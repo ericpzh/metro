@@ -73,5 +73,24 @@ namespace Metro.Tests.EditMode {
             Assert.AreEqual(12, (int)summary["unityObjectDeltas"]["renderTextures"]);
             Assert.Greater(((JArray)summary["findings"]).Count, 0);
         }
+
+        [Test]
+        public void SessionBenchmarkExpandsDefaultExtendedAndAllScenarioAliases() {
+            var def = StationSessionBenchmark.ExpandScenarioArgs(null);
+            CollectionAssert.AreEqual(StationSessionBenchmark.DefaultScenarios, def);
+
+            var ext = StationSessionBenchmark.ExpandScenarioArgs("extended");
+            CollectionAssert.AreEqual(StationSessionBenchmark.ExtendedScenarios, ext);
+            CollectionAssert.Contains(ext, "backdrop-orbit");
+            CollectionAssert.Contains(ext, "time-scrub");
+            CollectionAssert.Contains(ext, "night-rush-edit");
+            CollectionAssert.Contains(ext, "outdoor-brushes");
+            CollectionAssert.Contains(ext, "floors-commit");
+            CollectionAssert.Contains(ext, "lod-switch");
+            CollectionAssert.Contains(ext, "start-flythrough");
+
+            var all = StationSessionBenchmark.ExpandScenarioArgs("all");
+            Assert.AreEqual(StationSessionBenchmark.DefaultScenarios.Length + StationSessionBenchmark.ExtendedScenarios.Length, all.Length);
+        }
     }
 }

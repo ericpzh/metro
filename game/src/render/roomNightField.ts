@@ -344,7 +344,7 @@ vec3 sampleRoomNightIrradiance(vec3 posWS, vec3 normalWS) {
 `
 
 const FRAGMENT_EVAL = /* glsl */ `
-if ( uRoomNightParams.w > 0.5 && uRoomNightParams.y > 0.001 && diffuseColor.a > 0.95 ) {
+if ( uRoomNightParams.w > 0.5 && uRoomNightParams.y > 0.001 ) {
   vec3 _rnWorldN = inverseTransformDirection( geometryNormal, viewMatrix );
   irradiance += sampleRoomNightIrradiance( vRoomNightPos, _rnWorldN ) * PI;
 }
@@ -372,7 +372,7 @@ export function injectRoomNightField(
       .replace('#include <project_vertex>', `${VERTEX_BODY}\n#include <project_vertex>`)
   }
 
-  if (!shader.fragmentShader.includes('sampleRoomNightIrradiance')) {
+  if (!shader.fragmentShader.includes('vec3 sampleRoomNightIrradiance(')) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAGMENT_HELPERS}`)
   }

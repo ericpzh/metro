@@ -24,10 +24,42 @@ namespace Metro.App {
     public sealed class StationSessionBenchmark : MonoBehaviour {
         static readonly double TicksToMs = 1000.0 / Stopwatch.Frequency;
 
+        public static readonly string[] DefaultScenarios = {
+            "rapid-burst", "heavy-build", "preview-pan-drag", "zone-map", "live-rush-build", "soak-leak",
+        };
+        public static readonly string[] ExtendedScenarios = {
+            "backdrop-orbit", "time-scrub", "night-rush-edit", "outdoor-brushes", "floors-commit", "lod-switch", "start-flythrough",
+        };
+
+        public static string[] ExpandScenarioArgs(string raw) {
+            if (string.IsNullOrWhiteSpace(raw)) return (string[])DefaultScenarios.Clone();
+            var list = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void AddOne(string name) {
+                if (seen.Add(name)) list.Add(name);
+            }
+            foreach (var token in raw.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) {
+                string s = token.Trim().ToLowerInvariant();
+                if (s == "default") {
+                    foreach (var d in DefaultScenarios) AddOne(d);
+                } else if (s == "extended") {
+                    foreach (var e in ExtendedScenarios) AddOne(e);
+                } else if (s == "all") {
+                    foreach (var d in DefaultScenarios) AddOne(d);
+                    foreach (var e in ExtendedScenarios) AddOne(e);
+                } else {
+                    AddOne(s);
+                }
+            }
+            return list.Count > 0 ? list.ToArray() : (string[])DefaultScenarios.Clone();
+        }
+
         string reportPath = "";
         string targetDemo = "tianhe";
-        string[] targetScenarios = { "rapid-burst", "heavy-build", "preview-pan-drag", "zone-map", "live-rush-build", "soak-leak" };
+        string[] targetScenarios = (string[])DefaultScenarios.Clone();
         int soakWaves = 6;
+        double startupWaitMs;
+        double initialOpenDemoMs;
 
         readonly List<double> scenarioFrameMs = new List<double>(4096);
         bool measuringFrames;
@@ -46,13 +78,10 @@ namespace Metro.App {
                 demo = args[demoIdx + 1].Trim().ToLowerInvariant();
             }
 
-            string[] scenarios = { "rapid-burst", "heavy-build", "preview-pan-drag", "zone-map", "live-rush-build", "soak-leak" };
+            string[] scenarios = (string[])DefaultScenarios.Clone();
             int scenIdx = Array.IndexOf(args, "-metroSessionScenarios");
             if (scenIdx >= 0 && scenIdx + 1 < args.Length && !string.IsNullOrWhiteSpace(args[scenIdx + 1])) {
-                scenarios = args[scenIdx + 1]
-                    .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(s => s.Trim().ToLowerInvariant())
-                    .ToArray();
+                scenarios = ExpandScenarioArgs(args[scenIdx + 1]);
             }
 
             int waves = 6;
@@ -151,6 +180,7 @@ namespace Metro.App {
         }
 
         IEnumerator RunSuiteCoroutine(JObject report) {
+            long startupT0 = Stopwatch.GetTimestamp();
             StationGameHost host = null;
             float waitHost = 0f;
             while ((host = FindAnyObjectByType<StationGameHost>()) == null && waitHost < 30f) {
@@ -167,6 +197,7 @@ namespace Metro.App {
             if (StationDesktopUiPresenter.Active == null || !StationDesktopUiPresenter.Active.IsWebReady || !host.IsLoaded) {
                 throw new InvalidOperationException("Startup did not finish within 30s.");
             }
+            startupWaitMs = (Stopwatch.GetTimestamp() - startupT0) * TicksToMs;
 
             for (int f = 0; f < 30; f++) yield return null;
             StationDesktopUiPresenter.Active.SuppressPhysicalInput = true;
@@ -177,8 +208,12 @@ namespace Metro.App {
             StationEditProfileCommandHandler.SetActive(true);
             StationEditProfileCommandHandler.DrainSamplesJson(clear: true);
 
-            // Open Tianhe Park once and settle cold open:
+            // Open target demo once and settle cold open:
+            long openT0 = Stopwatch.GetTimestamp();
             yield return OpenAndSettleDemoCoroutine(host, targetDemo);
+            initialOpenDemoMs = (Stopwatch.GetTimestamp() - openT0) * TicksToMs;
+            report["startupWaitMs"] = Math.Round(startupWaitMs, 1);
+            report["initialOpenDemoMs"] = Math.Round(initialOpenDemoMs, 1);
 
             report["sourceHash"] = host.CurrentSourceHash;
             report["initialCells"] = host.Document.Cells.Count;
@@ -229,6 +264,27 @@ namespace Metro.App {
                         break;
                     case "soak-leak":
                         yield return RunSoakLeakScenario(host, sOut, allCommitRecords, allBurstRecords);
+                        break;
+                    case "backdrop-orbit":
+                        yield return RunBackdropOrbitScenario(host, sOut, allCommitRecords);
+                        break;
+                    case "time-scrub":
+                        yield return RunTimeScrubScenario(host, sOut);
+                        break;
+                    case "night-rush-edit":
+                        yield return RunNightRushEditScenario(host, sOut, allCommitRecords, allBurstRecords);
+                        break;
+                    case "outdoor-brushes":
+                        yield return RunOutdoorBrushesScenario(host, sOut, allCommitRecords);
+                        break;
+                    case "floors-commit":
+                        yield return RunFloorsCommitScenario(host, sOut, allCommitRecords);
+                        break;
+                    case "lod-switch":
+                        yield return RunLodSwitchScenario(host, sOut);
+                        break;
+                    case "start-flythrough":
+                        yield return RunStartFlythroughScenario(host, sOut);
                         break;
                     default:
                         sOut["skipped"] = true;
@@ -294,6 +350,17 @@ namespace Metro.App {
                 ["payload"] = payload ?? new JObject(),
             };
             return host.SendForTest(env.ToString(Formatting.None));
+        }
+
+        static void HostBrowserCmd(StationGameHost host, string type, JObject payload = null) {
+            var env = new JObject {
+                ["schemaVersion"] = 2,
+                ["id"] = "sbench-" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                ["sessionId"] = host.ClientSessionId,
+                ["type"] = type,
+                ["payload"] = payload ?? new JObject(),
+            };
+            host.BrowserCommand(env.ToString(Formatting.None));
         }
 
         IEnumerator OpenAndSettleDemoCoroutine(StationGameHost host, string demoId) {
@@ -1268,6 +1335,418 @@ namespace Metro.App {
         }
 
         // =====================================================================
+        // Scenario 6: backdrop-orbit (Hide UI 3D CityBlocks, forest streaming,
+        //             and post-edit StationFrontage rebuild timing)
+        // =====================================================================
+        IEnumerator RunBackdropOrbitScenario(StationGameHost host, JObject sOut, List<JObject> allCommits) {
+            HostCmd(host, "sim.play", new JObject { ["playing"] = false });
+            HostCmd(host, "sim.seek", new JObject { ["simTimeSeconds"] = 4 * 86400 + 21 * 3600 + 30 * 60 }); // 21:30 night
+            HostCmd(host, "view.set", new JObject { ["key"] = "level", ["value"] = 0 });
+            HostCmd(host, "view.set", new JObject { ["key"] = "ground", ["value"] = false });
+            HostCmd(host, "camera.frame", new JObject());
+            HostCmd(host, "camera.zoom", new JObject { ["factor"] = 0.65 });
+            for (int f = 0; f < 6; f++) yield return null;
+
+            var views = new JArray();
+            var backdrops = new JObject();
+            var commits = new JArray();
+            sOut["viewSwitches"] = views;
+            sOut["backdrops"] = backdrops;
+            sOut["commits"] = commits;
+
+            string[] styles = { "cbd", "apartments", "trees" };
+            foreach (string style in styles) {
+                StationSessionProfiler.SetContext("backdrop-orbit", 0, "style-" + style);
+                HostBrowserCmd(host, "edit.skyStyle", new JObject { ["skyStyle"] = style });
+                HostCmd(host, "camera.preset", new JObject { ["preset"] = "iso" });
+                HostCmd(host, "camera.frame", new JObject());
+                HostCmd(host, "camera.zoom", new JObject { ["factor"] = 0.65 });
+                yield return RunViewSetCoroutine(host, "hideUi", true, "hideUi-on-" + style, views);
+                for (int f = 0; f < 6; f++) yield return null;
+
+                var styleFrames = new List<double>(256);
+                // 360-degree yaw orbit (36 steps x ~10 deg) exercising all 4 CityBlocks near-side rows & forest sectors:
+                for (int step = 0; step < 36; step++) {
+                    long t0 = Stopwatch.GetTimestamp();
+                    HostCmd(host, "camera.orbit", new JObject { ["dx"] = 21.8166, ["dy"] = 0.0 });
+                    yield return new WaitForEndOfFrame();
+                    styleFrames.Add((Stopwatch.GetTimestamp() - t0) * TicksToMs);
+                }
+                // Shallow-angle pan sweep:
+                for (int step = 0; step < 12; step++) {
+                    long t0 = Stopwatch.GetTimestamp();
+                    HostCmd(host, "camera.pan", new JObject { ["dx"] = 14.0, ["dy"] = 4.0 });
+                    yield return new WaitForEndOfFrame();
+                    styleFrames.Add((Stopwatch.GetTimestamp() - t0) * TicksToMs);
+                }
+                backdrops[style] = SummarizeFrames(styleFrames);
+            }
+
+            // Measure post-edit StationFrontage rebuild cost: edit with Hide UI off -> toggle Hide UI on,
+            // then edit while Hide UI is already active (catches full 146k-cell / 77k-module frontage scans):
+            HostBrowserCmd(host, "edit.skyStyle", new JObject { ["skyStyle"] = "cbd" });
+            yield return RunViewSetCoroutine(host, "hideUi", false, "hideUi-off-before-edit", views);
+            var used = new HashSet<StationCellKey>();
+            var spot = FindOpenFloorRow(host, 0, 2, 1, used);
+            if (spot.Count >= 1) {
+                yield return SetToolAndLevelAndSyncCoroutine(host, 0, "module", new JObject { ["moduleType"] = "bench-steel-1", ["rotation"] = 0 });
+                var p0 = ProbeCoord(host, spot[0], focus: true, distance: 32f, solidCenter: true, exactCell: true);
+                if (p0 != null) {
+                    yield return RunDragCommitCoroutine(host, (double)p0["u"], (double)p0["v"], (double)p0["u"], (double)p0["v"], "left", 1, 1, "frontage-pre-hideui-bench", commits, allCommits);
+                    yield return RunViewSetCoroutine(host, "hideUi", true, "hideUi-on-after-edit-frontage", views);
+                    if (spot.Count >= 2) {
+                        var p1 = ProbeCoord(host, spot[1], focus: false, distance: 32f, solidCenter: true, exactCell: true);
+                        if (p1 != null) {
+                            yield return RunDragCommitCoroutine(host, (double)p1["u"], (double)p1["v"], (double)p1["u"], (double)p1["v"], "left", 1, 1, "frontage-live-hideui-bench", commits, allCommits);
+                        }
+                    }
+                    yield return SendCtrlShortcutAndWaitCommit(host, 0x5A, "z", "KeyZ", "frontage-undo-1", commits, allCommits);
+                }
+            }
+            yield return RunViewSetCoroutine(host, "hideUi", false, "hideUi-restore", views);
+            sOut["commitSummary"] = SummarizeCommitRecords(commits);
+        }
+
+        // =====================================================================
+        // Scenario 7: time-scrub (dusk-to-night & 24h TimeOfDaySlider sim.seek)
+        // =====================================================================
+        IEnumerator RunTimeScrubScenario(StationGameHost host, JObject sOut) {
+            HostCmd(host, "sim.play", new JObject { ["playing"] = false });
+            HostCmd(host, "view.set", new JObject { ["key"] = "level", ["value"] = 0 });
+            HostCmd(host, "view.set", new JObject { ["key"] = "ground", ["value"] = false });
+            HostBrowserCmd(host, "edit.skyStyle", new JObject { ["skyStyle"] = "cbd" });
+            HostCmd(host, "view.set", new JObject { ["key"] = "hideUi", ["value"] = true });
+            HostCmd(host, "camera.frame", new JObject());
+            HostCmd(host, "camera.zoom", new JObject { ["factor"] = 0.65 });
+            for (int f = 0; f < 6; f++) yield return null;
+
+            const int baseDay = 4 * 86400;
+            var duskPausedMs = new List<double>(32);
+            StationSessionProfiler.SetContext("time-scrub", 0, "dusk-paused");
+            for (int i = 0; i <= 24; i++) {
+                int sec = baseDay + (16 * 3600 + 30 * 60) + i * 600; // 16:30 -> 20:30 (10-min steps)
+                long t0 = Stopwatch.GetTimestamp();
+                HostCmd(host, "sim.seek", new JObject { ["simTimeSeconds"] = sec });
+                host.PublishStateNow();
+                yield return new WaitForEndOfFrame();
+                duskPausedMs.Add((Stopwatch.GetTimestamp() - t0) * TicksToMs);
+            }
+
+            var fullDayPausedMs = new List<double>(32);
+            StationSessionProfiler.SetContext("time-scrub", 0, "full24h-paused");
+            for (int h = 0; h < 24; h++) {
+                int sec = baseDay + h * 3600;
+                long t0 = Stopwatch.GetTimestamp();
+                HostCmd(host, "sim.seek", new JObject { ["simTimeSeconds"] = sec });
+                host.PublishStateNow();
+                yield return new WaitForEndOfFrame();
+                fullDayPausedMs.Add((Stopwatch.GetTimestamp() - t0) * TicksToMs);
+            }
+
+            HostCmd(host, "sim.speed", new JObject { ["speed"] = 1 });
+            HostCmd(host, "sim.play", new JObject { ["playing"] = true });
+            var duskLiveMs = new List<double>(32);
+            StationSessionProfiler.SetContext("time-scrub", 0, "dusk-live-1x");
+            for (int i = 0; i <= 24; i++) {
+                int sec = baseDay + (16 * 3600 + 30 * 60) + i * 600;
+                long t0 = Stopwatch.GetTimestamp();
+                HostCmd(host, "sim.seek", new JObject { ["simTimeSeconds"] = sec });
+                host.PublishStateNow();
+                yield return new WaitForEndOfFrame();
+                duskLiveMs.Add((Stopwatch.GetTimestamp() - t0) * TicksToMs);
+            }
+
+            HostCmd(host, "sim.play", new JObject { ["playing"] = false });
+            HostCmd(host, "view.set", new JObject { ["key"] = "hideUi", ["value"] = false });
+            sOut["duskPausedMs"] = SummarizeFrames(duskPausedMs);
+            sOut["full24hPausedMs"] = SummarizeFrames(fullDayPausedMs);
+            sOut["duskLive1xMs"] = SummarizeFrames(duskLiveMs);
+        }
+
+        // =====================================================================
+        // Scenario 8: night-rush-edit (21:30 live 1x rush + street-lamp lightmap rebuild)
+        // =====================================================================
+        IEnumerator RunNightRushEditScenario(
+            StationGameHost host, JObject sOut, List<JObject> allCommits, List<JObject> allBursts) {
+            HostBrowserCmd(host, "edit.skyStyle", new JObject { ["skyStyle"] = "cbd" });
+            HostCmd(host, "view.set", new JObject { ["key"] = "hideUi", ["value"] = true });
+            HostCmd(host, "sim.seek", new JObject { ["simTimeSeconds"] = 4 * 86400 + 21 * 3600 + 30 * 60 }); // 21:30
+            HostCmd(host, "sim.speed", new JObject { ["speed"] = 4 });
+            HostCmd(host, "sim.play", new JObject { ["playing"] = true });
+            host.Coordinator.Tick(35.0);
+            HostCmd(host, "sim.speed", new JObject { ["speed"] = 1 });
+            for (int f = 0; f < 10; f++) yield return null;
+
+            var commits = new JArray();
+            var bursts = new JArray();
+            sOut["commits"] = commits;
+            sOut["bursts"] = bursts;
+
+            var used = new HashSet<StationCellKey>();
+            // 1. Place 10 Hz street-lamp burst on 0 m street level (exercises RebuildOutdoorLightField):
+            StationSessionProfiler.SetContext("night-rush-edit", 0, "night-10hz-street-lamp");
+            yield return SetToolAndLevelAndSyncCoroutine(host, 0, "module", new JObject { ["moduleType"] = "street-lamp", ["rotation"] = 0 });
+            var lampRow = FindOpenFloorCluster(host, 0, 12, 3, used);
+            if (lampRow.Count >= 4) {
+                ProbeCoord(host, lampRow[lampRow.Count / 2], focus: true, distance: 36f, solidCenter: true, exactCell: true);
+                for (int f = 0; f < 6; f++) yield return null;
+                var pts = new List<(double u, double v)>();
+                foreach (var c in lampRow) {
+                    var p = ProbeCoord(host, c, focus: false, distance: 36f, solidCenter: true, exactCell: true);
+                    if (p != null && p["u"] != null && p["v"] != null) {
+                        double u = (double)p["u"], v = (double)p["v"];
+                        if (u > 0.08 && u < 0.92 && v > 0.10 && v < 0.88) pts.Add((u, v));
+                    }
+                }
+                if (pts.Count >= 3) {
+                    yield return RunRapidPlacementBurstCoroutine(host, "night-10hz-street-lamp", pts, 100.0, bursts, allBursts);
+                }
+            }
+
+            // 2. Undo 4 street-lamps (exercises outdoor lightmap teardown/rebuild):
+            for (int u = 0; u < 4; u++) {
+                StationSessionProfiler.SetContext("night-rush-edit", 0, "night-lamp-undo-" + u);
+                yield return SendCtrlShortcutAndWaitCommit(host, 0x5A, "z", "KeyZ", "night-lamp-undo-" + u, commits, allCommits);
+            }
+
+            // 3. Concourse night bench burst under 16-plane indoor night light field:
+            int concourseZ = host.Index.Levels.Contains(-5) ? -5 : host.Document.OpeningLevel;
+            StationSessionProfiler.SetContext("night-rush-edit", 0, "night-10hz-concourse-bench");
+            yield return SetToolAndLevelAndSyncCoroutine(host, concourseZ, "module", new JObject { ["moduleType"] = "bench-steel-1", ["rotation"] = 0 });
+            var benchRow = FindOpenFloorCluster(host, concourseZ, 12, 2, used);
+            if (benchRow.Count >= 4) {
+                ProbeCoord(host, benchRow[benchRow.Count / 2], focus: true, distance: 34f, solidCenter: true, exactCell: true);
+                for (int f = 0; f < 6; f++) yield return null;
+                var pts = new List<(double u, double v)>();
+                foreach (var c in benchRow) {
+                    var p = ProbeCoord(host, c, focus: false, distance: 34f, solidCenter: true, exactCell: true);
+                    if (p != null && p["u"] != null && p["v"] != null) {
+                        double u = (double)p["u"], v = (double)p["v"];
+                        if (u > 0.08 && u < 0.92 && v > 0.10 && v < 0.88) pts.Add((u, v));
+                    }
+                }
+                if (pts.Count >= 3) {
+                    yield return RunRapidPlacementBurstCoroutine(host, "night-10hz-concourse-bench", pts, 100.0, bursts, allBursts);
+                }
+            }
+
+            HostCmd(host, "sim.play", new JObject { ["playing"] = false });
+            HostCmd(host, "view.set", new JObject { ["key"] = "hideUi", ["value"] = false });
+            sOut["commitSummary"] = SummarizeCommitRecords(commits);
+        }
+
+        // =====================================================================
+        // Scenario 9: outdoor-brushes (tree-forest brush + spaced lawn-meadow & sidewalk)
+        // =====================================================================
+        IEnumerator RunOutdoorBrushesScenario(StationGameHost host, JObject sOut, List<JObject> allCommits) {
+            HostCmd(host, "sim.play", new JObject { ["playing"] = false });
+            HostCmd(host, "view.set", new JObject { ["key"] = "level", ["value"] = 0 });
+            HostCmd(host, "view.set", new JObject { ["key"] = "ground", ["value"] = false });
+            for (int f = 0; f < 6; f++) yield return null;
+
+            var commits = new JArray();
+            sOut["commits"] = commits;
+            var used = new HashSet<StationCellKey>();
+
+            // 1. Dense tree-forest rectangular drag + right-drag erase:
+            var forestOrigin = FindOpenFloorRectOrigin(host, 0, 8, 6, used);
+            if (forestOrigin.HasValue) {
+                var p0 = ProbeCoord(host, forestOrigin.Value, focus: true, distance: 36f, solidCenter: true, exactCell: true);
+                var p1 = ProbeCoord(host, new StationCellKey(forestOrigin.Value.X + 7, forestOrigin.Value.Y + 5, 0), focus: false, distance: 36f, solidCenter: true, exactCell: true);
+                if (p0 != null && p1 != null) {
+                    StationSessionProfiler.SetContext("outdoor-brushes", 0, "tree-forest-drag");
+                    yield return SetToolAndLevelAndSyncCoroutine(host, 0, "module", new JObject {
+                        ["moduleType"] = "tree-forest",
+                        ["forestDensity"] = "dense",
+                    });
+                    yield return RunDragCommitCoroutine(host, (double)p0["u"], (double)p0["v"], (double)p1["u"], (double)p1["v"], "left", 1, 6, "tree-forest-dense-drag", commits, allCommits);
+                    StationSessionProfiler.SetContext("outdoor-brushes", 0, "tree-forest-erase");
+                    yield return RunDragCommitCoroutine(host, (double)p0["u"], (double)p0["v"], (double)p1["u"], (double)p1["v"], "right", 2, 6, "tree-forest-right-erase", commits, allCommits);
+                }
+            }
+
+            // 2. Spaced-line lawn-meadow (3D instanced grass) drag + right-drag erase:
+            var lawnOrigin = FindOpenFloorRectOrigin(host, 0, 12, 2, used);
+            if (lawnOrigin.HasValue) {
+                var p0 = ProbeCoord(host, lawnOrigin.Value, focus: true, distance: 34f, solidCenter: true, exactCell: true);
+                var p1 = ProbeCoord(host, new StationCellKey(lawnOrigin.Value.X + 11, lawnOrigin.Value.Y, 0), focus: false, distance: 34f, solidCenter: true, exactCell: true);
+                if (p0 != null && p1 != null) {
+                    StationSessionProfiler.SetContext("outdoor-brushes", 0, "lawn-meadow-line");
+                    yield return SetToolAndLevelAndSyncCoroutine(host, 0, "module", new JObject {
+                        ["moduleType"] = "lawn-meadow",
+                        ["lineSpacing"] = 2,
+                    });
+                    yield return RunDragCommitCoroutine(host, (double)p0["u"], (double)p0["v"], (double)p1["u"], (double)p1["v"], "left", 1, 6, "lawn-meadow-spaced-drag", commits, allCommits);
+                    yield return RunDragCommitCoroutine(host, (double)p0["u"], (double)p0["v"], (double)p1["u"], (double)p1["v"], "right", 2, 6, "lawn-meadow-right-erase", commits, allCommits);
+                }
+            }
+
+            // 3. Spaced-line sidewalk drag + undo:
+            var walkOrigin = FindOpenFloorRectOrigin(host, 0, 12, 2, used);
+            if (walkOrigin.HasValue) {
+                var p0 = ProbeCoord(host, walkOrigin.Value, focus: true, distance: 34f, solidCenter: true, exactCell: true);
+                var p1 = ProbeCoord(host, new StationCellKey(walkOrigin.Value.X + 11, walkOrigin.Value.Y, 0), focus: false, distance: 34f, solidCenter: true, exactCell: true);
+                if (p0 != null && p1 != null) {
+                    StationSessionProfiler.SetContext("outdoor-brushes", 0, "sidewalk-line");
+                    yield return SetToolAndLevelAndSyncCoroutine(host, 0, "module", new JObject {
+                        ["moduleType"] = "sidewalk",
+                        ["lineSpacing"] = 2,
+                    });
+                    yield return RunDragCommitCoroutine(host, (double)p0["u"], (double)p0["v"], (double)p1["u"], (double)p1["v"], "left", 1, 6, "sidewalk-spaced-drag", commits, allCommits);
+                    yield return SendCtrlShortcutAndWaitCommit(host, 0x5A, "z", "KeyZ", "sidewalk-spaced-undo", commits, allCommits);
+                }
+            }
+
+            sOut["commitSummary"] = SummarizeCommitRecords(commits);
+        }
+
+        // =====================================================================
+        // Scenario 10: floors-commit (custom floor elevation Structural rebuild + undo)
+        // =====================================================================
+        IEnumerator RunFloorsCommitScenario(StationGameHost host, JObject sOut, List<JObject> allCommits) {
+            HostCmd(host, "sim.play", new JObject { ["playing"] = false });
+            var commits = new JArray();
+            sOut["commits"] = commits;
+
+            var baseFloors = host.Document.Floors ?? StationFloors.Legacy(host.Document.LevelBase);
+            var shifted = new JArray();
+            foreach (var f in baseFloors) {
+                int z = f.Z >= 5 ? f.Z + 1 : f.Z;
+                shifted.Add(new JObject { ["label"] = f.Label, ["z"] = z });
+            }
+
+            StationSessionProfiler.SetContext("floors-commit", 0, "edit-floors");
+            int revBefore = host.CurrentRevision;
+            long t0 = Stopwatch.GetTimestamp();
+            HostBrowserCmd(host, "edit.floors", new JObject { ["floors"] = shifted });
+            yield return new WaitForEndOfFrame();
+            double commitMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
+            for (int f = 0; f < 4; f++) yield return null;
+
+            var rec = new JObject {
+                ["op"] = "edit-floors-structural",
+                ["committed"] = host.CurrentRevision > revBefore,
+                ["releaseToCommitMs"] = Math.Round(commitMs, 3),
+                ["releaseToFirstFrameMs"] = Math.Round(commitMs, 3),
+                ["hostCommandToPresentMs"] = Math.Round(commitMs, 3),
+            };
+            commits.Add(rec);
+            allCommits.Add(rec);
+
+            StationSessionProfiler.SetContext("floors-commit", 0, "edit-floors-undo");
+            yield return SendCtrlShortcutAndWaitCommit(host, 0x5A, "z", "KeyZ", "edit-floors-undo", commits, allCommits);
+            sOut["commitSummary"] = SummarizeCommitRecords(commits);
+        }
+
+        // =====================================================================
+        // Scenario 11: lod-switch (live High -> Balanced -> Low -> High round-trip + leak check)
+        // =====================================================================
+        IEnumerator RunLodSwitchScenario(StationGameHost host, JObject sOut) {
+            HostCmd(host, "sim.play", new JObject { ["playing"] = false });
+            var checkpoints = new List<JObject>();
+            var switches = new JArray();
+            sOut["switches"] = switches;
+
+            string initialProfile = "high";
+            try {
+                var getResp = JObject.Parse(HostCmd(host, "graphics.get", new JObject()));
+                var p = getResp?["payload"]?["profile"]?.ToString();
+                if (!string.IsNullOrEmpty(p)) initialProfile = p;
+            } catch { }
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            yield return Resources.UnloadUnusedAssets();
+            yield return new WaitForSecondsRealtime(0.25f);
+            var baseIdle = new double[2];
+            yield return MeasureIdleFramesCoroutine(0.8f, baseIdle);
+            checkpoints.Add(StationSessionProfiler.TakeCheckpoint("baseline", host, 0, baseIdle[0], baseIdle[1]));
+
+            string[] sequence = { "high", "balanced", "low", "high" };
+            for (int i = 0; i < sequence.Length; i++) {
+                string tier = sequence[i];
+                StationSessionProfiler.SetContext("lod-switch", i + 1, "tier-" + tier);
+                long t0 = Stopwatch.GetTimestamp();
+                HostCmd(host, "graphics.set", new JObject { ["profile"] = tier });
+                // Wait for reload & settle:
+                for (int f = 0; f < 10; f++) yield return new WaitForEndOfFrame();
+                double switchMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
+
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                yield return Resources.UnloadUnusedAssets();
+                yield return new WaitForSecondsRealtime(0.2f);
+                var idle = new double[2];
+                yield return MeasureIdleFramesCoroutine(0.6f, idle);
+                var cp = StationSessionProfiler.TakeCheckpoint("tier-" + tier + "-" + (i + 1), host, i + 1, idle[0], idle[1]);
+                checkpoints.Add(cp);
+                switches.Add(new JObject {
+                    ["step"] = i + 1,
+                    ["profile"] = tier,
+                    ["switchMs"] = Math.Round(switchMs, 1),
+                    ["checkpoint"] = cp,
+                });
+            }
+
+            if (initialProfile != "high") {
+                HostCmd(host, "graphics.set", new JObject { ["profile"] = initialProfile });
+                for (int f = 0; f < 6; f++) yield return null;
+            }
+
+            sOut["checkpoints"] = new JArray(checkpoints);
+            sOut["leakAndDrift"] = StationSessionProfiler.BuildDriftAndLeakSummary(checkpoints);
+        }
+
+        // =====================================================================
+        // Scenario 12: start-flythrough (cold boot metrics + multi-shot camera cuts)
+        // =====================================================================
+        IEnumerator RunStartFlythroughScenario(StationGameHost host, JObject sOut) {
+            HostBrowserCmd(host, "edit.skyStyle", new JObject { ["skyStyle"] = "cbd" });
+            HostCmd(host, "view.set", new JObject { ["key"] = "hideUi", ["value"] = true });
+            HostCmd(host, "sim.speed", new JObject { ["speed"] = 1 });
+            HostCmd(host, "sim.play", new JObject { ["playing"] = true });
+
+            var shots = new JArray();
+            sOut["startupWaitMs"] = Math.Round(startupWaitMs, 1);
+            sOut["initialOpenDemoMs"] = Math.Round(initialOpenDemoMs, 1);
+            sOut["shots"] = shots;
+
+            int[] shotLevels = {
+                0,
+                host.Index.Levels.Contains(-5) ? -5 : host.Document.OpeningLevel,
+                host.Index.Levels.Contains(-10) ? -10 : host.Document.OpeningLevel,
+            };
+            for (int s = 0; s < shotLevels.Length; s++) {
+                StationSessionProfiler.SetContext("start-flythrough", s + 1, "shot-" + s);
+                long cutT0 = Stopwatch.GetTimestamp();
+                HostCmd(host, "view.set", new JObject { ["key"] = "level", ["value"] = shotLevels[s] });
+                HostCmd(host, "camera.frame", new JObject());
+                HostCmd(host, "camera.zoom", new JObject { ["factor"] = s == 0 ? 0.65 : 0.45 });
+                yield return new WaitForEndOfFrame();
+                double cutMs = (Stopwatch.GetTimestamp() - cutT0) * TicksToMs;
+
+                var shotFrames = new List<double>(120);
+                for (int f = 0; f < 60; f++) {
+                    long ft0 = Stopwatch.GetTimestamp();
+                    HostCmd(host, "camera.orbit", new JObject { ["dx"] = 3.0, ["dy"] = 0.0 });
+                    yield return new WaitForEndOfFrame();
+                    shotFrames.Add((Stopwatch.GetTimestamp() - ft0) * TicksToMs);
+                }
+                shots.Add(new JObject {
+                    ["shot"] = s + 1,
+                    ["level"] = shotLevels[s],
+                    ["cutMs"] = Math.Round(cutMs, 2),
+                    ["framePacingMs"] = SummarizeFrames(shotFrames),
+                });
+            }
+
+            HostCmd(host, "sim.play", new JObject { ["playing"] = false });
+            HostCmd(host, "view.set", new JObject { ["key"] = "hideUi", ["value"] = false });
+        }
+
+        // =====================================================================
         // Core input & profiling coroutines
         // =====================================================================
 
@@ -2008,8 +2487,8 @@ namespace Metro.App {
             int misses = 0, fallbacks = 0;
             foreach (JObject r in records) {
                 if ((bool?)r["committed"] != true) { misses++; continue; }
-                commitVals.Add((double)r["releaseToCommitMs"]);
-                presentVals.Add((double)r["releaseToFirstFrameMs"]);
+                commitVals.Add((double?)r["releaseToCommitMs"] ?? 0.0);
+                presentVals.Add((double?)r["releaseToFirstFrameMs"] ?? 0.0);
                 if (r["hostCommandToPresentMs"] != null && r["hostCommandToPresentMs"].Type != JTokenType.Null) {
                     hostPresentVals.Add((double)r["hostCommandToPresentMs"]);
                 }
@@ -2037,9 +2516,9 @@ namespace Metro.App {
 
             foreach (var r in allCommits) {
                 if ((bool?)r["committed"] != true) { misses++; continue; }
-                double pMs = (double)r["releaseToFirstFrameMs"];
+                double pMs = (double?)r["releaseToFirstFrameMs"] ?? 0.0;
                 double hMs = (double?)r["hostCommandToPresentMs"] ?? pMs;
-                commitVals.Add((double)r["releaseToCommitMs"]);
+                commitVals.Add((double?)r["releaseToCommitMs"] ?? pMs);
                 presentVals.Add(pMs);
                 if (r["hostCommandToPresentMs"] != null && r["hostCommandToPresentMs"].Type != JTokenType.Null) {
                     hostPresentVals.Add((double)r["hostCommandToPresentMs"]);

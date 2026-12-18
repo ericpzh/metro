@@ -4525,7 +4525,7 @@ namespace Metro.App.Views {
                 if (state.Faces.World == null) state.Faces.World = world;
                 return state.Faces;
             }
-            state.Faces = StationExitArtwork.CreateScope(world.RoleRoot(Role));
+            state.Faces = StationExitArtwork.CreateScope(world.RoleRoot(Role), world);
             if (state.Faces != null) state.Faces.World = world;
             return state.Faces;
         }

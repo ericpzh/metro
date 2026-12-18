@@ -3473,6 +3473,162 @@ public class OpeningModuleViewTests {
         }
     }
 
+    [Test]
+    public void BackgroundPreloadedWorldDoesNotHijackActivePsdHeaderRepliesAndActivationPromotesScope() {
+        JObject MakePsdSave(string stationName, string lineId, string colour) {
+            var cells = new JArray();
+            for (int x = 0; x < 6; x++) {
+                cells.Add(new JObject { ["x"] = x, ["y"] = 0, ["z"] = -10, ["fill"] = "solid" });
+            }
+            return new JObject {
+                ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
+                ["savedAt"] = "2026-01-01T00:00:00.000Z",
+                ["name"] = stationName, ["nameEn"] = stationName, ["city"] = "guangzhou", ["seed"] = 1,
+                ["levelBase"] = -10, ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = cells,
+                    ["lines"] = new JArray {
+                        new JObject { ["id"] = lineId, ["name"] = lineId + "号线", ["colour"] = colour, ["psd"] = "full" },
+                    },
+                    ["modules"] = new JArray {
+                        new JObject {
+                            ["id"] = "edge-" + lineId, ["type"] = "platform-edge",
+                            ["x"] = 1, ["y"] = 0, ["z"] = -10, ["rot"] = 0, ["w"] = 4, ["d"] = 1,
+                            ["cfg"] = new JObject { ["psd"] = "full", ["side"] = "left", ["line"] = lineId, ["dir"] = "up" },
+                        },
+                    },
+                },
+            };
+        }
+
+        static void ReplyWithSolidPng(JObject requestEnvelope) {
+            var payload = (JObject)requestEnvelope["payload"];
+            var requestId = (string)payload["requestId"];
+            var revision = (int)payload["revision"];
+            var sessionId = (string)payload["sessionId"] ?? "";
+            var painted = new JArray();
+            foreach (JObject panel in (JArray)payload["panels"]) {
+                int w = (int)panel["pixels"];
+                int h = (int)panel["pixelHeight"];
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                var fill = new Color32[w * h];
+                var ink = new Color32(40, 60, 80, 255);
+                for (int i = 0; i < fill.Length; i++) fill[i] = ink;
+                tex.SetPixels32(fill);
+                tex.Apply(false, false);
+                var png = tex.EncodeToPNG();
+                UnityEngine.Object.DestroyImmediate(tex);
+                string b64 = Convert.ToBase64String(png);
+                const int slice = 48 * 1024;
+                int count = Math.Max(1, (b64.Length + slice - 1) / slice);
+                for (int idx = 0; idx < count; idx++) {
+                    int start = idx * slice;
+                    int len = Math.Min(slice, b64.Length - start);
+                    var chunk = new JObject {
+                        ["schemaVersion"] = 2,
+                        ["type"] = "psd.headerChunk",
+                        ["payload"] = new JObject {
+                            ["requestId"] = requestId,
+                            ["revision"] = revision,
+                            ["sessionId"] = sessionId,
+                            ["key"] = (string)panel["key"],
+                            ["moduleId"] = (string)panel["moduleId"],
+                            ["kind"] = (string)panel["kind"],
+                            ["width"] = w,
+                            ["height"] = h,
+                            ["index"] = idx,
+                            ["count"] = count,
+                            ["data"] = b64.Substring(start, len),
+                        },
+                    };
+                    PsdHeaderArtwork.Receive(chunk.ToString(Formatting.None));
+                }
+                painted.Add(new JObject {
+                    ["key"] = (string)panel["key"],
+                    ["moduleId"] = (string)panel["moduleId"],
+                    ["kind"] = (string)panel["kind"],
+                    ["width"] = w,
+                    ["height"] = h,
+                    ["ink"] = 1.0,
+                    ["bytes"] = png.Length,
+                });
+            }
+            var ready = new JObject {
+                ["schemaVersion"] = 2,
+                ["type"] = "psd.headerReady",
+                ["payload"] = new JObject {
+                    ["requestId"] = requestId,
+                    ["revision"] = revision,
+                    ["sessionId"] = sessionId,
+                    ["artReady"] = true,
+                    ["painted"] = painted,
+                    ["pending"] = new JArray(),
+                },
+            };
+            PsdHeaderArtwork.Receive(ready.ToString(Formatting.None));
+            PsdHeaderArtwork.Pump();
+        }
+
+        var sent = new List<JObject>();
+        var previousHook = PsdHeaderArtwork.SendHook;
+        PsdHeaderArtwork.SendHook = json => sent.Add(JObject.Parse(json));
+        try {
+            var readA = StationDocumentReader.Read(MakePsdSave("坦尾", "5", "#c70541").ToString(Formatting.None), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(readA.Document, out var indexA, out var rejA), rejA?.ToString() ?? "");
+            var rootA = Root("psd-preload-world-a");
+            var renderer = new OpeningModuleRenderer();
+            var worldA = new StationWorldView(rootA, "tanwei", new IStationViewRenderer[] { renderer },
+                new StationViewAssets { Catalogue = catalogue, Shader = shader });
+            worlds.Add(worldA);
+            worldA.Build(readA.Document, indexA);
+            worldA.Activate();
+
+            var scopeA = rootA.GetComponentInChildren<PsdHeaderArtworkScope>(true);
+            Assert.IsNotNull(scopeA);
+            Assert.AreSame(scopeA, PsdHeaderArtwork.Scope, "active world A must own PsdHeaderArtwork.Scope");
+            Assert.AreEqual(1, sent.Count, "world A should send one initial PSD header request");
+            var reqA = sent[0];
+            string reqIdA = (string)reqA["payload"]["requestId"];
+
+            // Build an inactive background preloaded world B while world A's reply is still in flight.
+            var readB = StationDocumentReader.Read(MakePsdSave("天河公园", "11", "#ffb300").ToString(Formatting.None), StationSource.None);
+            Assert.IsTrue(StationIndex.TryCreate(readB.Document, out var indexB, out var rejB), rejB?.ToString() ?? "");
+            var rootB = Root("psd-preload-world-b");
+            var worldB = new StationWorldView(rootB, "tianhe", new IStationViewRenderer[] { renderer },
+                new StationViewAssets { Catalogue = catalogue, Shader = shader });
+            worlds.Add(worldB);
+            worldB.Build(readB.Document, indexB);
+
+            var scopeB = rootB.GetComponentInChildren<PsdHeaderArtworkScope>(true);
+            Assert.IsNotNull(scopeB);
+            Assert.AreSame(scopeA, PsdHeaderArtwork.Scope,
+                "inactive background preload must not hijack PsdHeaderArtwork.Scope from active world A");
+            Assert.AreEqual(2, sent.Count, "world B preload should send its own PSD header request");
+            var reqB = sent[1];
+            string reqIdB = (string)reqB["payload"]["requestId"];
+            Assert.AreNotEqual(reqIdA, reqIdB, "distinct worlds must mint globally unique PSD requestIds");
+
+            // World A's reply arrives AFTER world B built: world A must still receive and paint all slots.
+            ReplyWithSolidPng(reqA);
+            Assert.AreEqual(0, scopeA.Cache.PendingCount, "world A must have zero pending PSD panels after reply");
+            Assert.AreEqual(scopeA.Cache.SlotCount, scopeA.Cache.ServedCount, "world A must serve every PSD slot");
+            Assert.Greater(scopeB.Cache.PendingCount, 0, "world B should remain pending until its own reply arrives");
+
+            // Swap to resident world B: Activate() must promote scope B and immediately re-request pending panels.
+            worldA.Deactivate();
+            int sentBeforeActivateB = sent.Count;
+            worldB.Activate();
+            Assert.AreSame(scopeB, PsdHeaderArtwork.Scope, "activating resident world B must promote its scope");
+            Assert.Greater(sent.Count, sentBeforeActivateB, "activating world B with pending panels must retry immediately");
+
+            ReplyWithSolidPng(sent[sent.Count - 1]);
+            Assert.AreEqual(0, scopeB.Cache.PendingCount, "world B must have zero pending PSD panels after reply");
+            Assert.AreEqual(scopeB.Cache.SlotCount, scopeB.Cache.ServedCount, "world B must serve every PSD slot");
+        } finally {
+            PsdHeaderArtwork.SendHook = previousHook;
+        }
+    }
+
     /* --------------------------------------------------------------- helpers */
 
     /// <summary>

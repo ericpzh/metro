@@ -202,3 +202,22 @@ test('stage-deploy refuses local-only soft-human packs, stages public packs, and
     rmSync(sandbox, { recursive: true, force: true })
   }
 })
+
+test('Web and Unity benchmark routes and session suites keep Night + Backdrop and extended scenarios in parity', () => {
+  const webRoute = readFileSync(join(repo, 'game/src/app/benchmark/BenchmarkRoute.tsx'), 'utf8')
+  const unityRoute = readFileSync(join(repo, 'game/src/unity-web/UnityBenchmarkRoute.tsx'), 'utf8')
+  for (const [label, src] of [['BenchmarkRoute.tsx', webRoute], ['UnityBenchmarkRoute.tsx', unityRoute]]) {
+    assert.match(src, /data-view="night"/, `${label} exposes Night & city view button`)
+    assert.match(src, /NIGHT_BENCHMARK_TIME_OF_DAY_SEC/, `${label} seeks to 21:30 night time`)
+    assert.match(src, /NIGHT_BENCHMARK_SKY_STYLE/, `${label} applies default CBD sky backdrop`)
+  }
+  assert.match(unityRoute, /stationBridge\.send\('edit\.skyStyle'/, 'UnityBenchmarkRoute sets skyStyle over bridge')
+  assert.match(unityRoute, /stationBridge\.send\('sim\.seek'/, 'UnityBenchmarkRoute seeks sim clock over bridge')
+
+  const sessionCs = readFileSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationSessionBenchmark.cs'), 'utf8')
+  const webScript = readFileSync(join(repo, 'tools/bench-night-backdrop.mjs'), 'utf8')
+  for (const scenario of ['backdrop-orbit', 'time-scrub', 'night-rush-edit', 'outdoor-brushes', 'floors-commit', 'lod-switch', 'start-flythrough']) {
+    assert.ok(sessionCs.includes(`"${scenario}"`), `StationSessionBenchmark.cs supports ${scenario}`)
+    assert.ok(webScript.includes(`'${scenario}'`), `tools/bench-night-backdrop.mjs supports ${scenario}`)
+  }
+})

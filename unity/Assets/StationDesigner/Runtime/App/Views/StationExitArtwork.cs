@@ -645,7 +645,7 @@ namespace Metro.App {
         readonly Dictionary<string, ExitFaceFacts> wanted = new Dictionary<string, ExitFaceFacts>(StringComparer.Ordinal);
         readonly Dictionary<string, float> askedAt = new Dictionary<string, float>(StringComparer.Ordinal);
         readonly Dictionary<string, int> attempts = new Dictionary<string, int>(StringComparer.Ordinal);
-        int counter;
+        static int nextRequestId;
         bool disposed;
 
         public ExitFaceTextureCache(IExitFaceProvider provider) {
@@ -790,7 +790,7 @@ namespace Metro.App {
             }
             if (keys.Count == 0) return;
             var batch = new ExitFaceBatch {
-                RequestId = "exit-req-" + (++counter),
+                RequestId = "exit-req-" + System.Threading.Interlocked.Increment(ref nextRequestId),
                 Faces = new ExitFaceFacts[keys.Count],
             };
             for (int i = 0; i < keys.Count; i++) {
@@ -1078,14 +1078,69 @@ namespace Metro.App {
 
         public static readonly ExitFaceArtworkState State = new ExitFaceArtworkState();
 
-        internal static void Attach(StationExitArtworkScope scope) {
+        static void PruneDeadScopes() {
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var candidate = liveScopes[i];
+                if (candidate == null || candidate.gameObject == null) liveScopes.RemoveAt(i);
+            }
+        }
+
+        static bool IsLiveActivated(StationExitArtworkScope candidate) =>
+            candidate != null && candidate.gameObject != null &&
+            candidate.World != null && candidate.World.IsActivated && !candidate.World.IsDisposed;
+
+        static void UnlinkFromChain(StationExitArtworkScope scope) {
+            if (current == scope) {
+                current = scope.Previous;
+                scope.Previous = null;
+                return;
+            }
+            var cursor = current;
+            while (cursor != null) {
+                if (cursor.Previous == scope) {
+                    cursor.Previous = scope.Previous;
+                    scope.Previous = null;
+                    return;
+                }
+                cursor = cursor.Previous;
+            }
+            scope.Previous = null;
+        }
+
+        static void PromoteToCurrent(StationExitArtworkScope scope) {
             if (scope == null || scope.Cache == null) return;
+            if (current == scope) return;
+            UnlinkFromChain(scope);
             scope.Previous = current;
             current = scope;
         }
 
+        internal static void Attach(StationExitArtworkScope scope) {
+            if (scope == null || scope.Cache == null) return;
+            PruneDeadScopes();
+            if (!liveScopes.Contains(scope)) liveScopes.Add(scope);
+            if (scope.World != null && !scope.World.IsActivated && IsLiveActivated(Scope)) return;
+            PromoteToCurrent(scope);
+        }
+
+        internal static void ActivateWorld(StationWorldView world) {
+            if (world == null) return;
+            PruneDeadScopes();
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var candidate = liveScopes[i];
+                if (candidate == null || candidate.Cache == null || !ReferenceEquals(candidate.World, world)) continue;
+                PromoteToCurrent(candidate);
+                if (candidate.Cache.PendingCount > 0) {
+                    candidate.Cache.RetryNow();
+                    candidate.Cache.Pump();
+                }
+                return;
+            }
+        }
+
         internal static void Detach(StationExitArtworkScope scope) {
             if (scope == null) return;
+            liveScopes.Remove(scope);
             if (current == scope) {
                 var previous = scope.Previous;
                 scope.Previous = null;
@@ -1109,27 +1164,56 @@ namespace Metro.App {
             scope.Previous = null;
         }
 
-        /// <summary>Route one `exit.faceChunk` / `exit.faceReady` into the active painter.</summary>
-        public static bool Receive(string json) => Provider != null && Provider.Receive(json);
+        /// <summary>Route one `exit.faceChunk` / `exit.faceReady` into every live world's painter.</summary>
+        public static bool Receive(string json) {
+            if (string.IsNullOrEmpty(json)) return false;
+            PruneDeadScopes();
+            bool handled = false;
+            var currentScope = Scope;
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var scope = liveScopes[i];
+                if (scope == null || scope.Provider == null) continue;
+                if (scope.Provider.Receive(json)) handled = true;
+            }
+            if (!handled && currentScope != null && currentScope.Provider != null && !liveScopes.Contains(currentScope)) {
+                handled = currentScope.Provider.Receive(json);
+            }
+            return handled;
+        }
 
-        /// <summary>Upload whatever the painter has already answered.</summary>
-        public static void Pump() => Cache?.Pump();
+        /// <summary>Upload whatever the painter has already answered across all live worlds.</summary>
+        public static void Pump() {
+            PruneDeadScopes();
+            var currentScope = Scope;
+            for (int i = liveScopes.Count - 1; i >= 0; i--) {
+                var scope = liveScopes[i];
+                if (scope != null && scope.Cache != null) scope.Cache.Pump();
+            }
+            if (currentScope != null && currentScope.Cache != null && !liveScopes.Contains(currentScope)) {
+                currentScope.Cache.Pump();
+            }
+        }
 
         /// <summary>
         /// Send one C#→JS message: a test's hook first (the verifier seam), then the
-        /// committed world's host-bound publisher, then the WebGL bridge. The desktop player
-        /// has no WebGL bridge, so a request that skipped the host could never reach the
+        /// owning or committed world's host-bound publisher, then the WebGL bridge. The desktop
+        /// player has no WebGL bridge, so a request that skipped the host could never reach the
         /// React painter (the transport rule RCA 14 §4.1 established for sign faces).
         /// </summary>
-        public static bool Send(string json) {
+        public static bool Send(string json) => Send(Scope, json);
+
+        internal static bool Send(StationExitArtworkScope sender, string json) {
             if (string.IsNullOrEmpty(json)) return false;
             var hook = SendHook;
             if (hook != null) {
                 hook(json);
                 return true;
             }
-            var scope = Scope;
-            var publish = scope != null ? scope.Publish : null;
+            var publish = sender != null ? sender.Publish : null;
+            if (publish == null) {
+                var scope = Scope;
+                publish = scope != null ? scope.Publish : null;
+            }
             if (publish != null) return publish(json);
             return StationWebBridge.Publish(json);
         }
@@ -1782,11 +1866,12 @@ namespace Metro.App {
         }
 
         /// <summary>Create the per-world provider/cache on the street role root.</summary>
-        public static StationExitArtworkScope CreateScope(Transform parent) {
+        public static StationExitArtworkScope CreateScope(Transform parent, StationWorldView world = null) {
             if (parent == null) return null;
             var scope = parent.gameObject.AddComponent<StationExitArtworkScope>();
+            scope.World = world;
             StationGameHost host = UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
-            scope.Provider = new ExitFaceWebProvider(Send, () => {
+            scope.Provider = new ExitFaceWebProvider(json => Send(scope, json), () => {
                 var current = host != null ? host : UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
                 return new ExitFaceContext {
                     SessionId = current != null ? current.ClientSessionId : "",

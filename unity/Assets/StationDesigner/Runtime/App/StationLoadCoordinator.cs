@@ -2258,8 +2258,7 @@ namespace Metro.App {
                 return Classify(before?.Document, after?.Document);
             if (before.Document.Seed != after.Document.Seed ||
                 before.Document.LevelBase != after.Document.LevelBase ||
-                before.Document.StoreyHeight != after.Document.StoreyHeight ||
-                !StationFloors.SequenceEqual(before.Document.Floors, after.Document.Floors)) {
+                before.Document.StoreyHeight != after.Document.StoreyHeight) {
                 return StationDocumentEditKind.Structural;
             }
             if (!SameExtraRootTrees(before.Envelope, after.Envelope)) return StationDocumentEditKind.Structural;
@@ -2320,8 +2319,7 @@ namespace Metro.App {
             if (before == null || after == null) return StationDocumentEditKind.Structural;
             if (before.Seed != after.Seed ||
                 before.LevelBase != after.LevelBase ||
-                before.StoreyHeight != after.StoreyHeight ||
-                !StationFloors.SequenceEqual(before.Floors, after.Floors)) {
+                before.StoreyHeight != after.StoreyHeight) {
                 return StationDocumentEditKind.Structural;
             }
             if (!extraRootsEqual) {

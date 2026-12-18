@@ -8,7 +8,14 @@ import { benchmarkRoutingDiagnostic, prepareBenchmarkWorker } from '../store/sli
 import { setLanguage, useLanguage } from '../i18n.ts'
 import { benchmarkLanguagePath } from '../languageRoute.ts'
 import { EXAMPLE_STATION_IDS, type ExampleStationId } from '../../data/reference-station.ts'
-import { CameraTourDriver, cameraTourPlanFor, type TourLevelSwitchRecord } from './benchmarkCameraTour.ts'
+import { normalizeSkyStyle, type SkyStyle } from '../../sim/skyStyles.ts'
+import {
+  CameraTourDriver,
+  NIGHT_BENCHMARK_SKY_STYLE,
+  NIGHT_BENCHMARK_TIME_OF_DAY_SEC,
+  cameraTourPlanFor,
+  type TourLevelSwitchRecord,
+} from './benchmarkCameraTour.ts'
 import { summarizeFrameIntervals } from './benchmarkStats.ts'
 import { BENCHMARK_COPY, benchmarkCopy } from './benchmarkCopy.ts'
 import { FrameTimeChart } from './FrameTimeChart.tsx'
@@ -17,7 +24,13 @@ import './benchmark.css'
 type Backend = 'ts' | 'wasm'
 const local = import.meta.env?.MODE === 'wasm-experiment' && typeof location !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 type Quality = 'low' | 'balanced' | 'high'
-type View = 'regular' | 'explode' | 'tour'
+type View = 'regular' | 'explode' | 'tour' | 'night'
+const isView = (value: string | null): value is View =>
+  value === 'regular' || value === 'explode' || value === 'tour' || value === 'night'
+const parseNightSky = (): SkyStyle => {
+  const raw = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sky') : null
+  return raw ? normalizeSkyStyle(raw) : NIGHT_BENCHMARK_SKY_STYLE
+}
 type Phase = 'setup' | 'preparing' | 'running' | 'result' | 'error'
 interface FrameSample { at: number; interval: number; tick: number }
 interface ArrivalSample { at: number; tick: number }
@@ -68,7 +81,7 @@ function browserLabel(userAgent: string): string {
 }
 
 function viewLabel(view: View, copy: ReturnType<typeof benchmarkCopy>): string {
-  return view === 'explode' ? copy.explode : view === 'tour' ? copy.tour : copy.normal
+  return view === 'explode' ? copy.explode : view === 'tour' ? copy.tour : view === 'night' ? copy.night : copy.normal
 }
 
 function sceneFor(view: View): {
@@ -186,7 +199,10 @@ export function BenchmarkRoute(): React.ReactElement {
   const [upscalingMode, setUpscalingMode] = useState<UpscalingMode>('native')
   const detailLabels: Record<Quality, string> = { low: copy.detailLow, balanced: copy.detailBalanced, high: copy.detailHigh }
   const fsrLabels: Record<UpscalingMode, string> = { native: copy.fsrOff, ultra: copy.fsrUltra, quality: copy.fsrQuality, balanced: copy.fsrBalanced, performance: copy.fsrPerformance }
-  const [view, setView] = useState<View>('regular')
+  const [view, setView] = useState<View>(() => {
+    const param = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('view') : null
+    return isView(param) ? param : 'regular'
+  })
   const [phase, setPhase] = useState<Phase>('setup')
   const [remaining, setRemaining] = useState(30)
   const [loadingProgress, setLoadingProgress] = useState(0)
@@ -242,7 +258,7 @@ export function BenchmarkRoute(): React.ReactElement {
     store.setPlaying(false)
     store.setSpeed(SPEED)
     store.setExplodedView(view === 'explode')
-    store.setHideUI(view === 'regular' && stationId === 'tanwei')
+    store.setHideUI((view === 'regular' && stationId === 'tanwei') || view === 'night')
     store.setHideGround(view === 'regular' && stationId === 'zoo')
     store.setGhostOther(true)
     setLoadingStep(copy.loadingStation)
@@ -251,8 +267,8 @@ export function BenchmarkRoute(): React.ReactElement {
     store.loadReference(stationId)
     // The Regular preset fixes the storey each demo is measured at: the Zoo
     // platform and the Tianhe Park concourse. Tanwei keeps its opening level.
-    // The Camera tour preset opens on each station's scripted starting storey.
-    const tourPlan = view === 'tour' ? cameraTourPlanFor(stationId) : null
+    // The Camera tour and Night presets open on each station's scripted starting storey.
+    const tourPlan = view === 'tour' || view === 'night' ? cameraTourPlanFor(stationId, view) : null
     if (tourPlan) useStore.getState().setActiveZ(tourPlan.initialLevel)
     else if (view === 'regular' && stationId === 'zoo') useStore.getState().setActiveZ(-15)
     else if (view === 'regular' && stationId === 'tianhe') useStore.getState().setActiveZ(-5)
@@ -285,6 +301,11 @@ export function BenchmarkRoute(): React.ReactElement {
       }
       setLoadingProgress(78)
       setLoadingStep(copy.settling)
+      if (view === 'night') {
+        const currentStore = useStore.getState()
+        currentStore.setSkyStyle(parseNightSky())
+        currentStore.seekToTimeOfDay(NIGHT_BENCHMARK_TIME_OF_DAY_SEC)
+      }
       // Let the opening scene and asset uploads settle before measuring playback.
       await new Promise((resolve) => window.setTimeout(resolve, 900))
       const scene = sceneFor(view)
@@ -323,6 +344,7 @@ export function BenchmarkRoute(): React.ReactElement {
                   initialDistance: capturedPose.position.distanceTo(capturedPose.target),
                 }
               : undefined,
+            view === 'night' ? 'night' : 'tour',
           )
         : null
       const gl = scene.renderer.getContext() as WebGL2RenderingContext
@@ -493,9 +515,10 @@ export function BenchmarkRoute(): React.ReactElement {
         </div>
       </fieldset>
       <fieldset><legend>{copy.view}</legend><div className="benchmarkChoices">
-        <button type="button" aria-pressed={view === 'regular'} onClick={() => setView('regular')}>{copy.normal}</button>
-        <button type="button" aria-pressed={view === 'explode'} onClick={() => setView('explode')}>{copy.explode}</button>
-        <button type="button" aria-pressed={view === 'tour'} onClick={() => setView('tour')}>{copy.tour}</button>
+        <button type="button" data-view="regular" aria-pressed={view === 'regular'} onClick={() => setView('regular')}>{copy.normal}</button>
+        <button type="button" data-view="explode" aria-pressed={view === 'explode'} onClick={() => setView('explode')}>{copy.explode}</button>
+        <button type="button" data-view="tour" aria-pressed={view === 'tour'} onClick={() => setView('tour')}>{copy.tour}</button>
+        <button type="button" data-view="night" aria-pressed={view === 'night'} onClick={() => setView('night')}>{copy.night}</button>
       </div></fieldset>
       <button className="benchmarkStart" type="button" onClick={() => void begin()}>{copy.start}</button>
       <small>{copy.keepVisible}</small>
@@ -523,7 +546,7 @@ export function BenchmarkRoute(): React.ReactElement {
           <div><dt>{copy.browser}</dt><dd>{result.browser}</dd></div><div><dt>{copy.gpu}</dt><dd>{result.gpu}</dd></div>
           <div><dt>{copy.cores}</dt><dd>{result.cpuCores ?? copy.unavailable}</dd></div><div><dt>{copy.memory}</dt><dd>{result.memoryGb ? `${result.memoryGb} GB` : copy.unavailable}</dd></div>
           <div><dt>{copy.viewport}</dt><dd>{result.viewport} {copy.dpr} {result.pixelRatio.toFixed(2)}</dd></div><div><dt>{copy.geometry}</dt><dd>{result.cells.toLocaleString()} {copy.cells} · {result.modules.toLocaleString()} {copy.modules}</dd></div>
-          <div><dt>{copy.run}</dt><dd>{stationLabel(result.stationId, language)} · {detailLabels[result.quality]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · {viewLabel(result.view, copy)} · {result.view === 'tour' ? `${copy.tourMoves} · ` : `${copy.level} ${result.activeLevel} m · ${result.view === 'regular' ? `${copy.zoom} · ` : ''}`}16× · 30{copy.secShort}</dd></div>
+          <div><dt>{copy.run}</dt><dd>{stationLabel(result.stationId, language)} · {detailLabels[result.quality]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · {viewLabel(result.view, copy)} · {result.view === 'tour' ? `${copy.tourMoves} · ` : result.view === 'night' ? `${copy.nightMoves} · ` : `${copy.level} ${result.activeLevel} m · ${result.view === 'regular' ? `${copy.zoom} · ` : ''}`}16× · 30{copy.secShort}</dd></div>
           <div><dt>{copy.backend}</dt><dd>{result.backend === 'wasm' ? 'WebAssembly' : 'TypeScript'} · {result.wasmSearches.toLocaleString()} {copy.wasmSearches} · {result.ticks.toLocaleString()} {copy.tick}</dd></div>
           <div><dt>{copy.samples}</dt><dd>{Math.max(0, result.frames.length - 1).toLocaleString()} {copy.intervals} · {result.arrivals.length} {copy.arrivals}{result.levelSwitches.length > 0 ? ` · ${result.levelSwitches.length} ${copy.levelSwitches}` : ''}</dd></div>
         </dl><p>{copy.intervalInfo}</p></section>

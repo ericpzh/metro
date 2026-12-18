@@ -689,12 +689,15 @@ export class ModuleSystem extends SceneSystem {
     const tvScreens = goneTypes.has('tv') ? new Map(this.plates.tvScreens.map(r => [r.moduleId, r])) : null
     const removedBatchRoots = new Set<THREE.Object3D>()
     const addedBatchRoots = new Set<THREE.Object3D>()
+    const goneRootSet = new Set<THREE.Object3D>(goneRoots)
     for (const root of goneRoots) {
       if (root.userData.surfaceTile !== true) removedBatchRoots.add(root)
       disposeObject(root)
-      this.moduleMeshes.remove(root)
     }
-    if (goneRoots.length > 0) this.filterRegistrations(new Set(goneRoots), false)
+    if (goneRootSet.size > 0) {
+      this.removeModuleChildren(goneRootSet)
+      this.filterRegistrations(goneRootSet, false)
+    }
 
     const trackCells = reuseTrackCells && this.builtTrackCells && this.trackInputCells === data.cells
       ? this.builtTrackCells : trackBedKeys(data.cells, data.modules)
@@ -1520,13 +1523,81 @@ export class ModuleSystem extends SceneSystem {
       m.dispose()
     }
     this.ctx.ownedMats = this.ctx.ownedMats.filter(m => keptMaterials.has(m))
-    for (const child of [...this.moduleMeshes.children]) {
-      if (kept.has(child)) continue
-      if (child.userData.surfaceTile === true) this.surfaceRevision++
-      disposeObject(child)
-      this.moduleMeshes.remove(child)
+    if (kept.size === 0) {
+      let sawSurface = false
+      for (const child of this.moduleMeshes.children) {
+        if (child.userData.surfaceTile === true) sawSurface = true
+        disposeObject(child)
+        child.parent = null
+      }
+      if (sawSurface) this.surfaceRevision++
+      this.moduleMeshes.children.length = 0
+      this.roadTrafficRoots.clear()
+      this.moduleRootsById.clear()
+      this.contactBlobsByKey.clear()
+      this.equipmentRoots.length = 0
+      if (this.moduleEquipmentRoots.length > 0) {
+        this.moduleEquipmentRoots.length = 0
+        this.equipmentGenerationRev++
+      }
+    } else {
+      const removed = new Set<THREE.Object3D>()
+      let sawSurface = false
+      for (const child of this.moduleMeshes.children) {
+        if (kept.has(child)) continue
+        if (child.userData.surfaceTile === true) sawSurface = true
+        disposeObject(child)
+        removed.add(child)
+      }
+      if (sawSurface) this.surfaceRevision++
+      this.removeModuleChildren(removed)
     }
     this.filterRegistrations(registered,true)
+  }
+
+  /** Detach a batch of module roots in O(N) instead of O(N*K) via Group.remove(). */
+  private removeModuleChildren(removed: ReadonlySet<THREE.Object3D>): void {
+    if (removed.size === 0) return
+    let removedEquipment = false
+    let removedModuleEquipment = false
+    for (const child of removed) {
+      child.parent = null
+      this.roadTrafficRoots.delete(child)
+      const id = child.userData.moduleId
+      if (typeof id === 'string' && this.moduleRootsById.get(id) === child) this.moduleRootsById.delete(id)
+      const blobKey = child.userData.contactBlobKey
+      if (typeof blobKey === 'string' && this.contactBlobsByKey.get(blobKey) === child) {
+        this.contactBlobsByKey.delete(blobKey)
+      }
+      if (child.userData.surfaceTile !== true) {
+        removedEquipment = true
+        if (blobKey === undefined) removedModuleEquipment = true
+      }
+    }
+    const children = this.moduleMeshes.children
+    let write = 0
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]
+      if (!removed.has(child)) children[write++] = child
+    }
+    children.length = write
+    if (removedEquipment) {
+      let ew = 0
+      for (let i = 0; i < this.equipmentRoots.length; i++) {
+        const root = this.equipmentRoots[i]
+        if (!removed.has(root)) this.equipmentRoots[ew++] = root
+      }
+      this.equipmentRoots.length = ew
+    }
+    if (removedModuleEquipment) {
+      let mw = 0
+      for (let i = 0; i < this.moduleEquipmentRoots.length; i++) {
+        const root = this.moduleEquipmentRoots[i]
+        if (!removed.has(root)) this.moduleEquipmentRoots[mw++] = root
+      }
+      this.moduleEquipmentRoots.length = mw
+      this.equipmentGenerationRev++
+    }
   }
 
   /** Retire only owners that the dependency check could not retain. Remote
@@ -1550,7 +1621,8 @@ export class ModuleSystem extends SceneSystem {
       }
       this.ctx.ownedMats=this.ctx.ownedMats.filter(material=>!materials.has(material))
     }
-    for(const root of gone){disposeObject(root);this.moduleMeshes.remove(root)}
+    for(const root of gone) disposeObject(root)
+    this.removeModuleChildren(gone)
     this.filterRegistrations(gone,false)
   }
 

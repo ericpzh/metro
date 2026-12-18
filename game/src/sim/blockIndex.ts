@@ -16,6 +16,21 @@ export interface BlockIndex {
 }
 
 const cache = new WeakMap<readonly Cell[], WeakMap<readonly Module[], BlockIndex>>()
+const cellSetsCache = new WeakMap<readonly Cell[], { solid: Set<string>; voidGround: Set<string> }>()
+
+function cellSets(cells: readonly Cell[]): { solid: Set<string>; voidGround: Set<string> } {
+  let entry = cellSetsCache.get(cells)
+  if (entry) return entry
+  const solid = new Set<string>()
+  const voidGround = new Set<string>()
+  for (const c of cells) {
+    if (c.fill === 'solid') solid.add(`${c.x},${c.y},${c.z}`)
+    else if (c.z === 0) voidGround.add(`${c.x},${c.y}`)
+  }
+  entry = { solid, voidGround }
+  cellSetsCache.set(cells, entry)
+  return entry
+}
 
 /** Immutable document arrays own the index; a new edit invalidates it naturally.
  * §5: enumerate each ramp's own footprint, never scan all modules per candidate. */
@@ -27,8 +42,8 @@ export function blockIndex(cells: readonly Cell[], modules: readonly Module[]): 
   const index = blockedCellsByLevel(modules, cells) as BlockIndex
   index.checks = new Map()
   index.track = trackBedKeys(cells, modules)
-  index.solid = new Set(cells.filter(c => c.fill === 'solid').map(c => `${c.x},${c.y},${c.z}`))
-  const voidGround = new Set(cells.filter(c => c.z === 0 && c.fill !== 'solid').map(c => `${c.x},${c.y}`))
+  const { solid, voidGround } = cellSets(cells)
+  index.solid = solid
   const exits = new Set<string>()
   const trackGround = new Set<string>()
   for (const mod of modules) if (mod.type === 'track' && trackCutsGround(mod)) {
@@ -56,5 +71,8 @@ export function blockIndex(cells: readonly Cell[], modules: readonly Module[]): 
 registerDocumentCache((cells, modules, liveCells, liveModules) => {
   if (cells === liveCells && modules === liveModules) return
   if (modules !== liveModules) cache.get(cells)?.delete(modules)
-  if (cells !== liveCells) cache.delete(cells)
+  if (cells !== liveCells) {
+    cache.delete(cells)
+    cellSetsCache.delete(cells)
+  }
 })

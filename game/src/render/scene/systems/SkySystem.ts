@@ -1,10 +1,12 @@
+import type { ModelMaterials } from '../../models/PieceBuilder.ts'
+import type { GraphicsQuality } from '../../detailPolicy.ts'
 import * as THREE from 'three'
 import { STATION_CLEAR } from '../lightRig.ts'
 import { DEFAULT_SIM_TIME, timeOfDayOf } from '../../../sim/constants.ts'
 import { normalizeSkyStyle, type SkyStyle } from '../../../sim/skyStyles.ts'
 import { CityBlocks } from './CityBlocks.ts'
 import { SkyPanorama } from './SkyPanorama.ts'
-import { PanoramaGround, PHOTO_DEPTH } from './PanoramaGround.ts'
+import { PanoramaGround, PHOTO_DEPTH, STREET_TOP } from './PanoramaGround.ts'
 import type { GroundBounds } from '../../../sim/ground.ts'
 import type { StationData } from '../../../sim/types.ts'
 
@@ -127,7 +129,7 @@ export class SkySystem {
   private appliedHour = NaN
   private lighting = new THREE.Vector4()
   private horizon = new THREE.Color()
-  private readonly city = new CityBlocks(this.lighting, this.horizon)
+  private readonly city: CityBlocks
   private style: SkyStyle = 'clouds'
   private appliedStyle?: SkyStyle
   private shown = false
@@ -136,15 +138,13 @@ export class SkySystem {
   private scene: THREE.Scene
   private voidColor = new THREE.Color(STATION_CLEAR)
 
-  constructor(scene: THREE.Scene, pavement: THREE.Material, invalidate: () => void = () => {}) {
+  constructor(scene: THREE.Scene, pavement: THREE.Material, mats: ModelMaterials) {
+    this.city = new CityBlocks(this.lighting,this.horizon,mats)
     this.scene = scene
     this.originalFogFar = scene.fog instanceof THREE.Fog ? scene.fog.far : 320
     this.ground = new PanoramaGround(pavement)
     scene.add(this.ground, this.city)
-    this.panorama = new SkyPanorama(scene, () => {
-      this.appliedStyle = undefined
-      invalidate()
-    })
+    this.panorama = new SkyPanorama(scene)
   }
 
   setSimTime(simTime: number): void {
@@ -156,7 +156,7 @@ export class SkySystem {
     const style = normalizeSkyStyle(value)
     if (style === this.style) return false
     this.style = style
-    if (style === 'clouds') this.panorama.clear()
+    if (style === 'clouds') this.panorama.hide()
     return true
   }
 
@@ -165,10 +165,12 @@ export class SkySystem {
     if (!this.shown && this.scene.fog instanceof THREE.Fog) this.scene.fog.color.copy(this.voidColor)
   }
 
-  update(hideUI: boolean, street?: GroundBounds | null, camera?: THREE.Camera, data?: StationData | null): void {
+  update(hideUI: boolean, street?: GroundBounds | null, camera?: THREE.Camera, data?: StationData | null,
+    quality: GraphicsQuality = 'high'): void {
     this.updateBackground(hideUI)
-    this.ground.visible = this.panoramic && !!street && !!camera
-    this.city.update(this.style, this.ground.visible ? street : null, camera, data)
+    // Open street and building undersides overlap when viewed from below.
+    this.ground.visible = this.panoramic && !!street && !!camera && camera.position.z >= STREET_TOP
+    this.city.update(this.style, this.ground.visible ? street : null, camera, data, quality)
     if (this.ground.visible && street && camera) this.ground.update(street, camera)
   }
 
@@ -186,7 +188,8 @@ export class SkySystem {
       panoramaLighting(this.hour, this.lighting)
       this.horizon.copy(PANORAMA_NIGHT_FOG).lerp(PANORAMA_DAY_FOG, this.lighting.x)
       this.horizon.lerp(PANORAMA_TWILIGHT_FOG, this.lighting.y * 0.46)
-      panoramic = this.panorama.show(this.style, this.lighting, this.horizon, this.clouds ??= createSky())
+      panoramic = true
+      this.panorama.show(this.lighting, this.horizon, this.clouds ??= createSky())
     }
 
     this.panoramic = panoramic

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.Build;
+using Metro.View;
 using UnityEngine;
 
 namespace Metro.App {
@@ -11,6 +12,18 @@ namespace Metro.App {
         readonly Dictionary<int,(int lo,int hi)> rows = new(), cols = new();
         readonly List<StationModuleRecord> roads = new();
         readonly List<int> parts = new();
+        internal readonly struct Prop {
+            public readonly string Name;
+            public readonly Vector3 Point;
+            public readonly float Angle, Scale, Depth;
+            public readonly int Start, End;
+            public Prop(string name,Vector3 point,float angle,float scale,int start,int end,float depth=0) {
+                Name=name; Point=point; Angle=angle; Scale=scale; Start=start; End=end; Depth=depth;
+            }
+        }
+        public readonly List<Prop> Props = new();
+        static readonly string[] Trees = {"Tree","TreeOak","TreeCamphor"};
+        static readonly double[] Heights = {4.5,5.2,4.2};
         int left = int.MaxValue, right = int.MinValue, bottom = int.MaxValue, top = int.MinValue;
 
         static void Span(Dictionary<int,(int lo,int hi)> map, int key, int lo, int hi) {
@@ -92,21 +105,42 @@ namespace Metro.App {
                     int variant=(int)Math.Abs(Math.Floor(u*13+edge*17))%3;
                     double depth=variant==0 ? 4.5 : 7;
                     Rect(u,3,w,depth,3,16,0xb5b6aa);
-                    Rect(u+.2,3.2,w-.4,depth-.4,19,5,0x65804b);
-                    Rect(u+.4,3.35,w-.8,.68,24,52,0x385933);
+                    Rect(u+.2,3.2,w-.4,depth-.4,19,5,0x65804b,8);
+                    if (!ModelDetailTiers.IsLow()) {
+                        double x=u+w/2, y=edge+sign*(3+depth/2);
+                        Props.Add(new Prop("Grass",new Vector3((float)(vertical ? x : y),.24f,(float)(vertical ? y : x)),
+                            vertical ? 0 : Mathf.PI/2,(float)(w-.4),0,0,(float)(depth-.4)));
+                    }
+                    int shrubs=Math.Max(1,(int)Math.Floor((w-.8)/1.35+.5));
+                    double spacing=(w-.8)/shrubs;
+                    Rect(u+.4,3.51,w-.8,.58,24,37,0x3d602b,9);
+                    for (int j=0;j<shrubs;j++) {
+                        double x=u+.4+(j+.5)*spacing, y=edge+sign*(3.8+.07*Math.Sin(x));
+                        Props.Add(new Prop("TreeBush",new Vector3((float)(vertical ? x : y),.24f,(float)(vertical ? y : x)),
+                            (float)(x*2.4),(float)(.77+.08*Math.Sin(x*5)),0,0));
+                    }
                     for (int j=0;j<Math.Floor(w/5);j++) {
                         double x=u+2.6+j*5, y=5.3+(variant==0 ? 0 : (i+j)%2*2);
                         double h=4.1+((i*3+j+variant)%5)*.54;
+                        int species=(i+j+variant)%3, startPart=parts.Count/8;
                         Rect(x-.12,y-.12,.24,.24,24,Cm(h*.65),0x514638);
-                        for (int k=0;k<5;k++) {
+                        if (ModelDetailTiers.Active == ModelDetailTier.Low) {
+                            Part(vertical ? x : edge+sign*y,vertical ? edge+sign*y : x,Cm(h*.79),204,197,-202,0x54753e,4);
+                        } else for (int k=0;k<5;k+=ModelDetailTiers.Active==ModelDetailTier.Balanced ? 2 : 1) {
                             double cx=x+Math.Sin(k*2.4)*.88, cy=y+Math.Cos(k*2.4)*.84;
                             Part(vertical ? cx : edge+sign*cy,vertical ? edge+sign*cy : cx,Cm(h*(.63+.08*k)),
                                 136,131,-145,k%2==1 ? 0x456932 : 0x54753e,4);
                         }
+                        Props.Add(new Prop(Trees[species],new Vector3((float)(vertical ? x : edge+sign*y),.24f,
+                            (float)(vertical ? edge+sign*y : x)),(float)((x+y)*2.4),(float)((h+.55)/Heights[species]),
+                            startPart,parts.Count/8));
                     }
                     if (w>8) {
-                        Rect(u+1,3+depth+.25,3,.56,3,38,0x62605a);
-                        Rect(u+.92,3+depth+.2,3.16,.67,41,9,0x9e7650);
+                        double x=u+2.5, y=edge+sign*(depth+3.6);
+                        Props.Add(new Prop("BenchWood2",new Vector3((float)(vertical ? x : y),.03f,(float)(vertical ? y : x)),
+                            vertical ? 0 : Mathf.PI/2,1,parts.Count/8,parts.Count/8+2));
+                        Rect(u+1.6,depth+3.4,1.8,.4,3,38,0x43474a);
+                        Rect(u+1.55,depth+3.35,1.9,.5,41,9,0x9e7650);
                     }
                 }
             }

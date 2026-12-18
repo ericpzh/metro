@@ -4883,9 +4883,10 @@ namespace Metro.App {
             }
             host = host != null ? host : UnityEngine.Object.FindAnyObjectByType<StationGameHost>();
             var scope = roleRoot.gameObject.AddComponent<PsdHeaderArtworkScope>();
+            scope.World = state.World;
             var publishHost = host;
             if (publishHost != null) scope.Publish = json => publishHost != null && publishHost.PublishOutbound(json);
-            scope.Provider = new PsdHeaderWebProvider(PsdHeaderArtwork.Send, CurrentContext);
+            scope.Provider = new PsdHeaderWebProvider(json => PsdHeaderArtwork.Send(scope, json), CurrentContext);
             scope.Cache = new PsdHeaderTextureCache(scope.Provider, template);
             foreach (var view in views) {
                 int bound = 0;

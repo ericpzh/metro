@@ -130,7 +130,7 @@ function steelBench(mats: ModelMaterials, w: number): THREE.Group {
   return g
 }
 
-function woodBench(mats: ModelMaterials, w: number): THREE.Group {
+export function woodBench(mats: ModelMaterials, w: number): THREE.Group {
   const g = new THREE.Group(), span = w - .1
   const high = isHighDetail()
   for (let i = 0; i < 5; i++) {

@@ -1213,6 +1213,22 @@ namespace Metro.App.Views {
             }
         }
 
+        sealed class CellFloorsMetadataStage : IStationLocalRendererStage {
+            readonly StationCellMeshWorkspace workspace;
+            readonly IReadOnlyList<StationFloorDef> nextFloors;
+
+            public CellFloorsMetadataStage(StationCellMeshWorkspace workspace, IReadOnlyList<StationFloorDef> nextFloors) {
+                this.workspace = workspace;
+                this.nextFloors = nextFloors;
+            }
+
+            void IStationLocalRendererStage.Commit(StationWorldView world, StationLocalViewCommit commit) {
+                workspace?.SyncFloorsMetadata(nextFloors);
+            }
+
+            public void Dispose() { }
+        }
+
         public bool TryStageLocalDelta(
             StationLocalDeltaContext context,
             out IStationLocalRendererStage stage,
@@ -1226,6 +1242,9 @@ namespace Metro.App.Views {
             }
             if (!context.CellsChanged && context.TouchedModuleIds.Count == 0) {
                 StationEditTrace.AddRebuiltChunks(0, state.View.ChunkCount);
+                if (!StationFloors.SequenceEqual(context.PrevDocument?.Floors, context.NextDocument?.Floors)) {
+                    stage = new CellFloorsMetadataStage(state.Workspace, context.NextDocument?.Floors);
+                }
                 return true;
             }
             stage = StageLocalDelta(context.World, context.NextDocument, context.NextIndex, context.Delta, context.StagingRoot);

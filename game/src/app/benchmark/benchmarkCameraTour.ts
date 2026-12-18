@@ -1,4 +1,14 @@
 import type { ExampleStationId } from '../../data/reference-station.ts'
+import type { SkyStyle } from '../../sim/skyStyles.ts'
+
+/** Night + urban backdrop benchmark time of day (21:30 = 77,400 s). */
+export const NIGHT_BENCHMARK_TIME_OF_DAY_SEC = 21 * 3600 + 30 * 60
+
+/** Default Hide UI sky backdrop for the night benchmark preset. */
+export const NIGHT_BENCHMARK_SKY_STYLE: SkyStyle = 'cbd'
+
+/** Camera tour mode: daytime LOD0 interior tour (`tour`) or night + 3D backdrop tour (`night`). */
+export type BenchmarkTourMode = 'tour' | 'night'
 
 /** Shared orbit sensitivity matching `CameraSystem.orbitBy` and `StationCameraController.OrbitByPixels`. */
 export const TOUR_ORBIT_RADIANS_PER_PIXEL = 0.008
@@ -241,8 +251,123 @@ export const STATION_CAMERA_TOURS: Record<ExampleStationId, StationCameraTourPla
   },
 }
 
-export function cameraTourPlanFor(stationId: ExampleStationId): StationCameraTourPlan {
-  return STATION_CAMERA_TOURS[stationId]
+/**
+ * Station-specific 30-second night-time + Hide UI 3D city backdrop tours (21:30, `cbd` skyline).
+ *
+ * Each tour starts on the `0 m` street plane so `CityBlocks`, `StationFrontage`, outdoor
+ * street-lamp lightmaps, road-vehicle headlights/taillights, and 3D lawns are active from
+ * frame 1, performs a full 360° skyline orbit (exercising all 4 near-side row visibility
+ * transitions in `CityBlocks` / `StationCityBlocks` and dynamic light-pool churning), then
+ * zooms into close-up LOD0 (`13.5–14.5 m`) and steps across concourse, platform, and elevated
+ * levels via `Q`/`E` to stress indoor night light fields, analytical screen lights, glass
+ * reflections, retail fixtures, and train cabin spill.
+ */
+export const STATION_NIGHT_CAMERA_TOURS: Record<ExampleStationId, StationCameraTourPlan> = {
+  zoo: {
+    stationId: 'zoo',
+    initialLevel: 0,
+    initialDirection: [-1, 1, 0.72],
+    initialZoom: 2 / 3,
+    defaultPose: { centerX: 67.5, centerY: 12.5, initialDistance: 111.6 },
+    levelSteps: [
+      { atMs: 11_400, level: -5, key: 'Q', focus: [58, 16] },
+      { atMs: 13_400, level: -10, key: 'Q', focus: [56, 17] },
+      { atMs: 15_600, level: -15, key: 'Q', focus: [64, 16] },
+      { atMs: 21_400, level: -20, key: 'Q', focus: [58, 0] },
+      { atMs: 25_600, level: -15, key: 'E', focus: [70, 10] },
+      { atMs: 27_400, level: -10, key: 'E', focus: [56, 17] },
+      { atMs: 28_600, level: -5, key: 'E', focus: [58, 16] },
+      { atMs: 29_400, level: 0, key: 'E', focus: [63, 16] },
+    ],
+    motions: [
+      // 0 m plaza: focus street exits & lamps, drop to skyline orbit distance, full 360° yaw sweep
+      { kind: 'focusPan', startMs: 200, endMs: 900, target: [63, 16] },
+      { kind: 'orbitZoom', startMs: 950, endMs: 2_600, yawDeg: 20, pitchDeg: -6, targetDistance: 36 },
+      { kind: 'orbitZoom', startMs: 2_700, endMs: 8_800, yawDeg: 360, targetDistance: 36 },
+      // Zoom into close-up LOD0 on 0 m street lamps, exits & trees
+      { kind: 'orbitZoom', startMs: 8_900, endMs: 11_100, yawDeg: -24, pitchDeg: 8, targetDistance: 14.0 },
+      // -5 m & -10 m transit passes across lighted escalators & shops
+      { kind: 'worldPan', startMs: 11_600, endMs: 13_200, dx: 12, dy: 0 },
+      { kind: 'worldPan', startMs: 13_600, endMs: 15_400, dx: 12, dy: 1 },
+      // -15 m concourse & upper platform: close sweep across fare gates, backlit signs, glass & trains
+      { kind: 'worldPan', startMs: 15_800, endMs: 19_200, dx: 10, dy: -14 },
+      { kind: 'orbitZoom', startMs: 19_400, endMs: 21_100, yawDeg: 42, targetDistance: 13.8 },
+      // -20 m deep platform & tunnel lamps: pan along PSDs, TVs, clocks & lit train cabins
+      { kind: 'worldPan', startMs: 21_600, endMs: 25_200, dx: 24, dy: 0 },
+      // Ascent passes back to street
+      { kind: 'worldPan', startMs: 25_800, endMs: 27_200, dx: -8, dy: 4 },
+      { kind: 'orbitZoom', startMs: 27_600, endMs: 28_400, yawDeg: -20, targetDistance: 14.2 },
+    ],
+  },
+  tanwei: {
+    stationId: 'tanwei',
+    initialLevel: 0,
+    initialDirection: [1, -1.2, 0.72],
+    initialZoom: 2 / 3,
+    defaultPose: { centerX: 0.5, centerY: 15.5, initialDistance: 157.8 },
+    levelSteps: [
+      { atMs: 12_200, level: 5, key: 'E', focus: [12, 1] },
+      { atMs: 17_400, level: 10, key: 'E', focus: [8, 0] },
+      { atMs: 22_800, level: 5, key: 'Q', focus: [12, 1] },
+      { atMs: 24_600, level: 0, key: 'Q', focus: [14, -14] },
+      { atMs: 26_200, level: -5, key: 'Q', focus: [16, 6] },
+      { atMs: 27_800, level: -10, key: 'Q', focus: [16, 6] },
+    ],
+    motions: [
+      // 0 m ground plaza: 360° orbit across all 4 frontage road connections, street lamps & CBD skyline
+      { kind: 'focusPan', startMs: 200, endMs: 900, target: [12, 6] },
+      { kind: 'orbitZoom', startMs: 950, endMs: 2_600, yawDeg: 18, pitchDeg: -6, targetDistance: 40 },
+      { kind: 'orbitZoom', startMs: 2_700, endMs: 8_800, yawDeg: 360, targetDistance: 40 },
+      // Zoom into close-up LOD0 on 0 m entrance, glass & street traffic
+      { kind: 'orbitZoom', startMs: 8_900, endMs: 11_800, yawDeg: -28, pitchDeg: 8, targetDistance: 14.0 },
+      // +5 m elevated concourse: fare gates, backlit clocks/screens & glass curtain walls
+      { kind: 'worldPan', startMs: 12_400, endMs: 15_400, dx: 16, dy: -1 },
+      { kind: 'orbitZoom', startMs: 15_500, endMs: 17_100, yawDeg: 38, targetDistance: 13.8 },
+      // +10 m elevated platform: lit train cabins against night CBD skyline
+      { kind: 'worldPan', startMs: 17_600, endMs: 20_800, dx: 20, dy: 0 },
+      { kind: 'orbitZoom', startMs: 20_900, endMs: 22_500, yawDeg: -36, targetDistance: 14.2 },
+      // Descent passes through +5 m, 0 m, -5 m into -10 m underground Line 6 platform
+      { kind: 'worldPan', startMs: 23_000, endMs: 24_400, dx: -8, dy: 0 },
+      { kind: 'worldPan', startMs: 24_800, endMs: 26_000, dx: 2, dy: 10 },
+      { kind: 'orbitZoom', startMs: 26_400, endMs: 27_600, yawDeg: 24, targetDistance: 13.8 },
+      { kind: 'worldPan', startMs: 28_000, endMs: 29_800, dx: 0, dy: 20 },
+    ],
+  },
+  tianhe: {
+    stationId: 'tianhe',
+    initialLevel: 0,
+    initialDirection: [1, -1.2, 0.72],
+    initialZoom: 2 / 3,
+    defaultPose: { centerX: 85.5, centerY: -40.0, initialDistance: 266.7 },
+    levelSteps: [
+      { atMs: 13_400, level: -5, key: 'Q', focus: [-14, 24] },
+      { atMs: 20_400, level: -10, key: 'Q', focus: [-10, -6] },
+      { atMs: 26_400, level: -5, key: 'E', focus: [16, -112] },
+      { atMs: 28_200, level: 0, key: 'E', focus: [173, -140] },
+    ],
+    motions: [
+      // 0 m Tianhe Park surface: 360° orbit over 77k modules, roads, street lamps, 3D lawns & CBD skyline
+      { kind: 'focusPan', startMs: 200, endMs: 900, target: [40, -20] },
+      { kind: 'orbitZoom', startMs: 950, endMs: 2_600, yawDeg: 18, pitchDeg: -6, targetDistance: 44 },
+      { kind: 'orbitZoom', startMs: 2_700, endMs: 9_000, yawDeg: 360, targetDistance: 44 },
+      // Zoom into close-up LOD0 on street-level roads, street lamps, vehicles & lawns
+      { kind: 'orbitZoom', startMs: 9_100, endMs: 11_400, yawDeg: -26, pitchDeg: 8, targetDistance: 14.0 },
+      { kind: 'worldPan', startMs: 11_500, endMs: 13_100, dx: 16, dy: -10 },
+      // -5 m concourse: indoor 16-plane night light field, fare gates, retail & backlit monitors
+      { kind: 'worldPan', startMs: 13_600, endMs: 18_200, dx: 0, dy: -36 },
+      { kind: 'orbitZoom', startMs: 18_300, endMs: 20_100, yawDeg: 40, targetDistance: 13.8 },
+      // -10 m Line 11/13 island platform: lit train cabins, PSDs, escalators & glass lifts
+      { kind: 'worldPan', startMs: 20_600, endMs: 24_600, dx: 0, dy: -36 },
+      { kind: 'orbitZoom', startMs: 24_700, endMs: 26_100, yawDeg: -38, targetDistance: 14.0 },
+      // Return to -5 m concourse & 0 m park exit finale
+      { kind: 'worldPan', startMs: 26_600, endMs: 28_000, dx: -12, dy: 0 },
+      { kind: 'orbitZoom', startMs: 28_400, endMs: 29_800, yawDeg: 28, targetDistance: 14.2 },
+    ],
+  },
+}
+
+export function cameraTourPlanFor(stationId: ExampleStationId, mode: BenchmarkTourMode = 'tour'): StationCameraTourPlan {
+  return mode === 'night' ? STATION_NIGHT_CAMERA_TOURS[stationId] : STATION_CAMERA_TOURS[stationId]
 }
 
 function clampUnit(value: number): number {
@@ -292,8 +417,8 @@ export class CameraTourDriver {
   private readonly resolvedZoom: number[]
   private readonly resolvedPan: Array<{ dx: number; dy: number }>
 
-  constructor(stationId: ExampleStationId, initialPose?: Partial<TourInitialPose>) {
-    this.plan = cameraTourPlanFor(stationId)
+  constructor(stationId: ExampleStationId, initialPose?: Partial<TourInitialPose>, mode: BenchmarkTourMode = 'tour') {
+    this.plan = cameraTourPlanFor(stationId, mode)
     this.pose = resolveInitialPose(this.plan, initialPose)
     const dir = this.plan.initialDirection ?? DEFAULT_ISO_DIRECTION
     this.theta = Math.atan2(dir[1], dir[0])

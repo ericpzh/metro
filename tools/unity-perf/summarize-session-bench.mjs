@@ -180,6 +180,81 @@ if (soak?.leakAndDrift) {
   }
 }
 
+// Backdrop & StationFrontage Orbit
+const backdrop = report.scenarios?.['backdrop-orbit'];
+if (backdrop?.backdrops || backdrop?.viewSwitches?.length) {
+  lines.push('## Hide UI Backdrops & Frontage Rebuild');
+  lines.push('');
+  if (backdrop.backdrops) {
+    lines.push('| Sky Style | Avg FPS | 1% Low FPS | P50 (ms) | P95 (ms) | Max (ms) |');
+    lines.push('| --- | ---: | ---: | ---: | ---: | ---: |');
+    for (const [style, fp] of Object.entries(backdrop.backdrops)) {
+      lines.push(`| \`${style}\` | ${fmt(fp.averageFps)} | ${fmt(fp.onePercentLowFps)} | ${fmt(fp.p50Ms)} | ${fmt(fp.p95Ms)} | ${fmt(fp.maxMs)} |`);
+    }
+    lines.push('');
+  }
+  if (backdrop.viewSwitches?.length) {
+    lines.push('| Hide UI / Frontage Toggle | Present (ms) |');
+    lines.push('| --- | ---: |');
+    for (const v of backdrop.viewSwitches) lines.push(`| \`${v.op}\` | ${fmt(v.presentMs)} |`);
+    lines.push('');
+  }
+}
+
+// Time-of-day scrub
+const timeScrub = report.scenarios?.['time-scrub'];
+if (timeScrub?.duskPausedMs) {
+  lines.push('## Time-of-Day Scrub (`sim.seek`)');
+  lines.push('');
+  lines.push('| Sweep | Avg FPS | 1% Low FPS | P50 (ms) | P95 (ms) | Max (ms) |');
+  lines.push('| --- | ---: | ---: | ---: | ---: | ---: |');
+  for (const [label, fp] of [
+    ['dusk-paused (16:30→20:30)', timeScrub.duskPausedMs],
+    ['full-24h-paused (00:00→23:00)', timeScrub.full24hPausedMs],
+    ['dusk-live-1x (16:30→20:30)', timeScrub.duskLive1xMs],
+  ]) {
+    if (!fp) continue;
+    lines.push(`| \`${label}\` | ${fmt(fp.averageFps)} | ${fmt(fp.onePercentLowFps)} | ${fmt(fp.p50Ms)} | ${fmt(fp.p95Ms)} | ${fmt(fp.maxMs)} |`);
+  }
+  lines.push('');
+}
+
+// Live 3-tier LOD switch
+const lodSwitch = report.scenarios?.['lod-switch'];
+if (lodSwitch?.switches?.length) {
+  lines.push('## Live 3-Tier Model Detail Switch (`High → Balanced → Low → High`)');
+  lines.push('');
+  lines.push('| Step | Profile | Switch (ms) | Total Mem (MB) | Materials | Meshes |');
+  lines.push('| ---: | --- | ---: | ---: | ---: | ---: |');
+  for (const sw of lodSwitch.switches) {
+    lines.push(
+      `| ${sw.step} | \`${sw.profile}\` | ${fmt(sw.switchMs)} | ${fmt(sw.checkpoint?.memoryMb?.totalUsed)} | ` +
+      `${sw.checkpoint?.unityObjects?.materials ?? 0} | ${sw.checkpoint?.unityObjects?.meshes ?? 0} |`
+    );
+  }
+  if (lodSwitch.leakAndDrift) {
+    lines.push('');
+    lines.push(`- **LOD Switch Leak Suspected**: \`${Boolean(lodSwitch.leakAndDrift.leakSuspected)}\` (Total Used Memory delta: ${fmt(lodSwitch.leakAndDrift.totalUsedMemoryDeltaMb, 1)} MB)`);
+  }
+  lines.push('');
+}
+
+// Start-screen / cold boot & flythrough
+const fly = report.scenarios?.['start-flythrough'];
+if (fly?.shots?.length) {
+  lines.push('## Cold Boot & Multi-Shot Flythrough');
+  lines.push('');
+  lines.push(`- **Startup Ready**: ${fmt(fly.startupWaitMs)} ms · **Initial Demo Open**: ${fmt(fly.initialOpenDemoMs)} ms`);
+  lines.push('');
+  lines.push('| Shot | Level | Cut (ms) | Avg FPS | 1% Low FPS | Max (ms) |');
+  lines.push('| ---: | ---: | ---: | ---: | ---: | ---: |');
+  for (const sh of fly.shots) {
+    const fp = sh.framePacingMs ?? {};
+    lines.push(`| ${sh.shot} | ${sh.level} m | ${fmt(sh.cutMs)} | ${fmt(fp.averageFps)} | ${fmt(fp.onePercentLowFps)} | ${fmt(fp.maxMs)} |`);
+  }
+  lines.push('');
+}
+
 // Top 10 spikes
 if (overall.topSpikes?.length) {
   lines.push('## Top Latency Spikes');

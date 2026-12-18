@@ -4,7 +4,10 @@ import { EXAMPLE_STATION_IDS, referenceStationDocument } from '../src/data/refer
 import { STOREY_HEIGHT, storeyBand } from '../src/sim/constants.ts'
 import {
   CameraTourDriver,
+  NIGHT_BENCHMARK_SKY_STYLE,
+  NIGHT_BENCHMARK_TIME_OF_DAY_SEC,
   STATION_CAMERA_TOURS,
+  STATION_NIGHT_CAMERA_TOURS,
   TOUR_FOV_DEG,
   TOUR_LOD0_MAX_DISTANCE,
   TOUR_MIN_DISTANCE,
@@ -299,6 +302,46 @@ test('Web groundWindow bounds and Unity StationIndex bounds converge to identica
           assert.ok(Math.abs(w.target[i] - u.target[i]) < 1e-6, `${stationId} t=${t} ms target[${i}] parity`)
           assert.ok(Math.abs(w.position[i] - u.position[i]) < 1e-6, `${stationId} t=${t} ms position[${i}] parity`)
         }
+      }
+    }
+  }
+})
+
+test('night + backdrop benchmark tours cover all demos at 21:30 CBD with 360-deg orbit, +/-5m steps, and framerate invariance', () => {
+  assert.equal(NIGHT_BENCHMARK_TIME_OF_DAY_SEC, 21 * 3600 + 30 * 60)
+  assert.equal(NIGHT_BENCHMARK_SKY_STYLE, 'cbd')
+
+  for (const stationId of EXAMPLE_STATION_IDS) {
+    const plan = cameraTourPlanFor(stationId, 'night')
+    assert.equal(plan, STATION_NIGHT_CAMERA_TOURS[stationId])
+    assert.equal(plan.initialLevel, 0, `${stationId} night tour opens on 0 m street level`)
+    assert.ok(plan.motions.some(m => m.kind === 'orbitZoom' && Math.abs(m.yawDeg ?? 0) >= 360), `${stationId} night tour performs a full 360-deg skyline orbit`)
+
+    let prevLevel = plan.initialLevel
+    for (const step of plan.levelSteps) {
+      const diff = step.level - prevLevel
+      assert.equal(Math.abs(diff), STOREY_HEIGHT, `${stationId} night step at ${step.atMs} ms is +/-5 m`)
+      assert.equal(step.key, diff < 0 ? 'Q' : 'E')
+      prevLevel = step.level
+    }
+
+    // Framerate invariance: 7 FPS vs 60 FPS vs 240 FPS converge to identical end poses.
+    const runAt = (fps) => {
+      const driver = new CameraTourDriver(stationId, plan.defaultPose, 'night')
+      const rig = createVirtualCameraRig(plan, driver.pose)
+      const dt = 1000 / fps
+      for (let t = dt; t <= 30_000; t += dt) rig.apply(driver.advance(t))
+      rig.apply(driver.advance(30_000))
+      return rig.snapshot()
+    }
+    const ref = runAt(60)
+    for (const fps of [7, 240]) {
+      const cur = runAt(fps)
+      assert.equal(cur.level, ref.level, `${stationId} night (${fps} FPS) final level matches 60 FPS`)
+      assert.ok(Math.abs(cur.distance - ref.distance) < 1e-5, `${stationId} night (${fps} FPS) final distance matches 60 FPS`)
+      for (let i = 0; i < 3; i++) {
+        assert.ok(Math.abs(cur.target[i] - ref.target[i]) < 1e-4, `${stationId} night (${fps} FPS) target[${i}] parity`)
+        assert.ok(Math.abs(cur.position[i] - ref.position[i]) < 1e-4, `${stationId} night (${fps} FPS) position[${i}] parity`)
       }
     }
   }

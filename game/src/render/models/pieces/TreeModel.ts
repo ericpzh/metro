@@ -68,7 +68,7 @@ function geometry(data: MeshData): THREE.BufferGeometry {
 }
 
 const geometryCache = new Map<string, BuiltTreeGeometries>()
-function geometriesFor(variant: TreeVariant, detail: ModelDetail): BuiltTreeGeometries {
+export function treeGeometriesFor(variant: TreeVariant, detail: ModelDetail): BuiltTreeGeometries {
   const key = `${detail}:${variant}`
   let cached = geometryCache.get(key)
   if (!cached) {
@@ -133,7 +133,7 @@ export class TreeModel extends PieceBuilder {
   build(mod: Extract<Module, { type: 'tree' }>): THREE.Group {
     const variant = treeVariant(mod.cfg?.variant)
     const spec = treeSpec(variant)
-    const geo = geometriesFor(variant, this.detail)
+    const geo = treeGeometriesFor(variant, this.detail)
     const index = VARIANT_INDEX.get(variant) ?? 0
     const group = new THREE.Group()
 

@@ -16,7 +16,7 @@ Active performance contracts, measurement rules, and per-model geometry inventor
 - [perf-web.md](perf-web.md) — Three.js interactive budgets, picking, batching, derived-index release, paving, level slicing, sparse routing, traffic scaling, and exploded-view handoff.
 - [perf-unity.md](perf-unity.md) — Unity 6 URP independent 3-tier models (`High`/`Balanced`/`Low`) with unload/reload switching, FSR 1.0 upscaling, retained edits, Windows `.exe` startup/benchmark, and sparse routing parity (Unity WebGL deprecated from perf analysis).
 - [perf-benchmarks.md](perf-benchmarks.md) — verified `npm` scripts, browser/route benchmarks, Unity EditMode/PlayMode perf suites, and standalone player benchmarks.
-- [perf-benchmark-matrix.md](perf-benchmark-matrix.md) — serial cross-engine benchmark matrix (`regular`, `explode`, and LOD0 close-up `tour`) across Web (Three.js localhost) and Unity Desktop (`.exe`).
+- [perf-benchmark-matrix.md](perf-benchmark-matrix.md) — serial cross-engine benchmark matrix (`regular`, `explode`, LOD0 close-up `tour`, and `21:30` 3D backdrop `night`) across Web (Three.js localhost) and Unity Desktop (`.exe`).
 - [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md) — full 108-object real-click placement, movement & pick latency matrix on Tianhe Park (Paused `0×` and Live `1×` peak rush) across Unity Desktop (`.exe`) and Web (Three.js).
 - [unity-model-lod-inventory.md](unity-model-lod-inventory.md) — Unity independent 3-tier (`Low`/`Balanced`/`High`) triangle inventory across rigid prefabs, procedural probes, train formations, and passengers.
 
@@ -78,25 +78,72 @@ Root causes fixed: (1) `StationPlacementPreview.ShowSurface` previously called `
 
 ## Unity Tianhe Park player-session benchmark (Desktop `.exe`)
 
-Unity 6000.6.8f1 Windows Standalone (`MetroStation.exe` / `StationDesigner.exe`, Mono, Direct3D12, NVIDIA GeForce RTX 4080 SUPER, Intel Core i7-14700KF, `1600×900`, Quality `PC`, `-metroSessionDemo tianhe -metroSessionWaves 4`). Fixture: shipped `tianhe` (146,937 cells, 77,417 modules). Timing boundaries: **Host Present** = native C# `StationGameHost.BrowserCommand` entry → `WaitForEndOfFrame` after URP render; **E2E Present** = WebView2 pointer release → first presented Unity frame. Raw captures live in `.preview/perf/tianhe-session/` (`baseline.json`, `phase1.json`, `phase3.json`, `phase4b.json`, `refresh-b08858a8.json`).
+Unity 6000.6.8f1 Windows Standalone (`StationDesigner.exe`, Mono, Direct3D12, NVIDIA GeForce RTX 4080 SUPER, Intel Core i7-14700KF, `1600×900`, Quality `PC`, `-metroSessionDemo tianhe -metroSessionWaves 4`). Fixture: shipped `tianhe` (146,937 cells, 77,417 modules). Timing boundaries: **Host Present** = native C# `StationGameHost.BrowserCommand` entry → `WaitForEndOfFrame` after URP render; **E2E Present** = WebView2 pointer release → first presented Unity frame. Raw captures live in `.preview/perf/tianhe-session/` (`baseline.json`, `phase4b.json`, `refresh-b08858a8.json`, `default-latest.json`, `extended-latest.json`).
 
-| Metric | Baseline (before Plan 43) | Plan 43 Phase 4b | **Current (`b08858a8`, `build-20261215073825262`, 6 scen., 20-click, 200 m line)** |
+| Metric | Baseline (before Plan 43) | Plan 43 Phase 4b | **Current (`5552c1e9`, `build-20261217062702629`, 6 scen., 20-click, 200 m line)** |
 |---|---:|---:|---:|
 | Overall commits (misses / fallbacks) | 40 (45 / 0) | 135 (7 / 0) | **117 (7 / 0)** |
-| **E2E WebView2 Present P50 / P95** | 982.8 / 2,587.9 ms | 31.0 / 117.0 ms | **26.4 / 103.6 ms** (**≤ 500 ms target met**) |
-| **Host Present P50 / P95** | — | 19.9 / 98.5 ms | **15.7 / 76.0 ms** (**≤ 200 ms target met**) |
-| **10 Hz rapid bursts committed / intended** | 17 / 130 | 271 / 320 | **253 / 300** (`tv` **8.1 ms**, `bench` **15.7 ms**, `rush-bench` **16.0 ms**, `ctrl-z` **5.6 ms** P50) |
-| `live-rush-build` Host / E2E Present P50 / Max | — | 15.3 / 51.9 ms · 21.1 / 55.8 ms | **15.7 / 64.6 ms** · **24.5 / 68.5 ms** |
-| `zone-map` Host Present P50 / Max · Hover P50 / Max | — | 50.7 / 52.8 ms · 1.0 / 2.1 ms | **64.5 / 76.0 ms** · **0.9 / 1.7 ms** (Avg **94.3 FPS**) |
-| `preview-pan-drag` WASD preview/drag 1% Low FPS (51–200 m travel) | — | 33.3–160.0 FPS on 8/10 sessions | **34.7–208.3 FPS** on 8/10 sessions (`block-delete` **208.3 FPS**, `block-build` **175.8 FPS**, `zone` **102.3 FPS**, `gate` **48.6 FPS**; `continuous-200m-line-7m-bench` **361.0 FPS avg / 2.1 ms P50 / 3.1 ms P95 / 19.9 FPS 1% low** due to 438.7 ms GC spike) |
-| Scenario 1% Low FPS (incl. Mono Gen2 GC stalls) | 5.6–9.0 FPS | 0.7–13.4 FPS | **1.8–14.2 FPS** (open: Mono Boehm Gen2 ~439–542 ms pauses on ~1.1 GB heap) |
-| Soak `Materials` / Total Mem delta (4 waves + cleanup) | +42 (5,480 → 5,522) | +48 (6,384 → 6,432) | **+45** (6,384 → 6,429), Total Mem **−400.3 MB** (`6,163.9 → 5,763.7 MB`, idle frame **2.24–2.40 ms**, no leak/slowdown) |
+| **E2E WebView2 Present P50 / P95** | 982.8 / 2,587.9 ms | 31.0 / 117.0 ms | **21.2 / 97.4 ms** (**≤ 500 ms target met**) |
+| **Host Present P50 / P95** | — | 19.9 / 98.5 ms | **15.6 / 71.5 ms** (**≤ 200 ms target met**) |
+| **10 Hz rapid bursts committed / intended** | 17 / 130 | 271 / 320 | **252 / 300** (`tv` **7.8 ms**, `bench` **15.8 ms**, `rush-bench` **15.8 ms**, `ctrl-z` **5.5 ms** P50) |
+| `live-rush-build` Host / E2E Present P50 / Max | — | 15.3 / 51.9 ms · 21.1 / 55.8 ms | **15.5 / 94.1 ms** · **20.9 / 97.4 ms** |
+| `zone-map` Host Present P50 / Max · Hover P50 / Max | — | 50.7 / 52.8 ms · 1.0 / 2.1 ms | **64.4 / 71.5 ms** · **0.8 / 1.6 ms** (Avg **107.0 FPS**) |
+| `preview-pan-drag` WASD preview/drag 1% Low FPS (51–200 m travel) | — | 33.3–160.0 FPS on 8/10 sessions | **33.9–148.9 FPS** on 8/10 sessions (`block` **148.9 FPS**, `block-build` **136.4 FPS**, `block-delete` **126.7 FPS**, `zone` **105.1 FPS**, `gate` **48.7 FPS**; `continuous-200m-line-7m-bench` **374.3 FPS avg / 2.1 ms P50 / 3.1 ms P95 / 21.3 FPS 1% low** due to 464.1 ms GC spike) |
+| Scenario 1% Low FPS (incl. Mono Gen2 GC stalls) | 5.6–9.0 FPS | 0.7–13.4 FPS | **1.8–15.0 FPS** (open: Mono Boehm Gen2 ~464–584 ms pauses on ~1.2 GB heap) |
+| Soak `Materials` / Total Mem delta (4 waves + cleanup) | +42 (5,480 → 5,522) | +48 (6,384 → 6,432) | **+5** (7,387 → 7,392), Total Mem **−386.9 MB** (`5,315.4 → 4,928.4 MB`, idle frame **2.10–2.18 ms**, no leak/slowdown) |
+
+## Night, 3D backdrop, time-scrub, brushes & LOD-switch benchmark (Tianhe Park — Web & Unity Desktop)
+
+Hardware GPU (`RTX 4080 SUPER` / `i7-14700KF`, `5552c1e9` + P0 freeze fixes on `build-20261218012754324`) comparing the 7 extended parity scenarios across **Web (Three.js)** (`node tools/bench-night-backdrop.mjs --demo=tianhe`, `high`, `.preview/perf/night-backdrop/tianhe-high.json`) and **Unity Desktop (`.exe`)** (`StationDesigner.exe -metroSessionDemo tianhe -metroSessionScenarios extended`, `.preview/perf/tianhe-session/extended-p0.json`).
+
+| Scenario / Metric | Web (Three.js, `high`) | Unity Desktop (`.exe`, `PC`) |
+| --- | ---: | ---: |
+| **Cold boot / Initial Tianhe open** (`start-flythrough`) | `3,809.5 ms` / `4,576.2 ms` | `5,296.1 ms` / `11,175.9 ms` |
+| `start-flythrough` shots `0 m` / `-5 m` / `-10 m` Avg FPS (cut ms) | `14.1 (1,182.2 ms)` / `25.4 (469.2 ms)` / `23.0 (468.5 ms)` | `84.7 (7.2 ms)` / `218.3 (38.6 ms)` / `224.0 (68.9 ms)` |
+| `backdrop-orbit` (`21:30` Hide UI) `cbd` / `apartments` / `trees` Avg (1% Low) FPS | `12.0 (10.1)` / `10.9 (7.4)` / `12.4 (11.3)` | `90.3 (57.8)` / `105.7 (65.9)` / `113.8 (71.2)` |
+| `hideUi-on-cbd` cold / `apartments` / `trees` / post-edit `frontage` rebuild | `3,102.7` / `228.6` / `265.5` / `2,400.6 ms` | `158.6` / `13.1` / `11.8` / `41.3 ms` |
+| `frontage-pre-hideui` / `frontage-live-hideui` bench commit | `296.0 ms` / `239.4 ms` | `68.3` / `35.1 ms` Host (`71.5` / `37.8 ms` E2E) |
+| `time-scrub` (`16:30→20:30` paused / `24h` paused / `16:30→20:30` `1×`) Avg (1% Low) FPS | `13.0 (7.1)` / `8.8 (1.0)` / `12.0 (10.0)` | `35.8` / `22.4` / `14.8 ms` max |
+| `night-rush-edit` (`21:30` `1×`) street-lamp commit / undo P50 | `244.3 ms` / `213.7 ms` | `22.1 ms` Host Commit / `56.2 ms` Present (`12/12` burst, `0` dropped) / `41.8 ms` E2E undo |
+| `outdoor-brushes` `tree-forest` / `lawn-meadow` / `sidewalk` drag commit | `215.8` / `233.6` / `244.6 ms` (undo `213.3–220.7 ms`) | `61.2` / `50.1` / `89.3 ms` Host (`65.6` / `53.4` / `92.0 ms` E2E) |
+| `floors-commit` (`edit.floors` shifting `2F` `z=5→6`, changing `1F` height `5→6 m`) | `16,810.2 ms` (undo `13,090.1 ms`) | `6,175.1 ms` Host/E2E (undo `6,123.1 ms`, `simFb=""`) |
+| `lod-switch` (`high → balanced → low → high`) switch latency / leak delta | `8.8–14.5 s` (`8,593→5,780→2,293→8,356` draws) / `−1,604 MB` heap | `25.8–28.2 ms` / `−210.0 MB` (`32,251` meshes steady, no leak) |
+
+P0 freeze root causes fixed: (1) **Web `ModuleSystem.ts`** replaced O(N²) `moduleMeshes.remove(child)` loops (`~28.7 s` on Tianhe) with O(N) bulk clear / single-pass compaction, guarded `mod.cfg?.variant` in `surfaceBatches.ts`, and cached `solid`/`voidGround` cell sets independently of module edits in `sim/blockIndex.ts` (`lawn` `45.6 s → 233.6 ms`, `sidewalk` `28.7 s + crash → 244.6 ms`); (2) **Web `RoomNightLights.ts` + `SceneRenderer.ts` + `CityBlocks.ts`** halved dynamic night light pools (`12→6` street `PointLight`, `8→4` wall `SpotLight`), gated light re-clustering on lighting-module signature, enabled `KHR_parallel_shader_compile` (`compileAsync`) for trains across all stations and quality tiers (`zoo / night` worst frame `8.26–8.90 s → 3.96–4.83 s`, cold `hideUi-on-cbd` `12.4 s → 3.1 s`), and preserved shared architectural geometries + skipped metadata-only frontage rebuilds; (3) **Unity `StationWorldView.cs` + `StationLoadCoordinator.cs` + `StationCellView.cs`** classified `Floors` edits as `Cosmetic` for simulation (`simFb: ""`) and retained the world locally whenever `Floors` changes do not alter occupied `Band(z)` / `BandHeight(z)`; (4) **Unity `StationSkySystem.cs` + `StationCityBlocks.cs` + `StationSessionBenchmark.cs`** parallelized `CreateSkyCubemap()` at `256 px` across 6 threads (`hideUi-on-cbd` `413.5 → 158.6 ms`), skipped metadata-only frontage rebuilds and retained shared meshes across style switches (`hideUi-on-apartments/trees` `13.1/11.8 ms`, post-edit frontage `76.9 → 41.3 ms`), and dispatched mutating `edit.*` benchmark commands via `host.BrowserCommand` so WebView2 revisions stay in sync (`frontage-pre-hideui-bench` E2E `1,357.5 → 71.5 ms`, `night-10hz-street-lamp` `1/12 → 12/12` committed, `night-lamp-undo-0` E2E `872.0 → 41.8 ms`).
 
 Root causes fixed in Plan 43 Phases 1–4b:
 - **Phase 1**: (1) `StationPointerRouter` tracks `activePressRevision` so `stale-revision` only cancels mid-gesture `pointer.up` mutations instead of dropping fresh `pointer.down`/`pointer.move` events; (2) `game/src/unity-web/main.tsx` omits strict `expectedRevision` on `edit.undo`/`edit.redo`, stops triggering `stationBridge.resync()` on transient `pointer.*` `stale-revision` rejects, and parses incoming Unity → WebView2 JSON **once** instead of 6×; (3) `game/src/unity-web/stationBridge.ts` coalesces concurrent `resync()` calls, settles `activeQueuedLoad` on no-op `station.resync` commits (`next === before`), and cancels superseded queued `station.resync` entries on `stationEpoch` changes; (4) `StationDesktopUiPresenter` + `tools/unity-editor-ui/Program.cs` frame single-line bridge replies with raw `B<json>`, prioritize `mouse`/`key` input ahead of bridge replies, and stop calling `notifyDirty()` on non-DOM messages.
 - **Phase 2**: (1) `StationMonitorCctvArtwork.Reconcile` gated on `cctv`/`monitor`/`LevelBase`/`StoreyHeight`/`Floors` deltas with static `Color32[]` HUD scratch buffers and static glyph tables; (2) `StationSessionDocument.Modules` replaced by 256-entry paged copy-on-write `StationModuleFactList` + O(1) indexed `metal-detector` check; (3) `StationRoutePlanner` 7 search buffers made lazy and reused across incremental edits (`AdoptScratchBuffers`), and `walkScratchPool` preallocated on load on desktop (`!UNITY_WEBGL`); (4) `StationStaffPlanner` switched `document.Cells` loops to `foreach` and replaced `StationCellEditWorld.Build(index)` with a lazy `track`/`lift` ground-hole check, while `StationStaffRenderer` preserves `StagedStaffSkip` across graph swaps and diffs/reuses unchanged `StaffActor` rigs in `SetRoster`; (5) `StationBulbLights`, `StationSurfaceLights`, and `StationFixtureReflections` gated on relevant `ModulesOfType` + `Document.Cells` references with persistent `Texture2D` + scratch buffer reuse; (6) `StationVisibilityPalette.PruneDeadSources()` evicts destroyed source material clones on `Apply()`, and `StationOverlayViews` reuses fixed zone-tint materials on `OverlayState.SharedZoneMaterials`.
 - **Phase 3**: (1) Passed `world?.Index` through `StationRailSignalArtwork.Apply` → `StationTvSchedule.TryNearestTrain` → `StationTvSchedule.Anchors` to eliminate unindexed 77k-module scans during `CommitLocalWorld`; (2) Backed `StationZoneWorld.Build(StationIndex)` directly by `StationIndex` with lazy module ground holes, cached `StationZoneSurfaceLiftIndex.Build(index)` by `(sidewalk, lawn, road)` references + `Z` bucketing, and chunked `CachedZoneBand` (32×32 indexed quads) with incremental `PendingZoneUpdates` for zone-only edits; (3) Bounded `exitChanged` thinning in `StationCellMeshWorkspace` to exit AABB and skipped `exit-virtual`/`doorway`; (4) Replaced `AutoWallSync.FloodBox` `HashSet` with `[ThreadStatic]` pooled flat `FloodMask` bitmap + stack, and made `StationScenePicker.ApplyLocalCommit` incremental (`TryApplyIncrementalSpatialDelta`); (5) Cached `ModuleFacts[]` by `Document.ModulePages` in `StationPlacementPreview` and `OpeningModuleViews`, replaced 6× `FindAnyObjectByType<StationGameHost>()` with `ResolveActive()`, and expanded `IsCoarseBoundedType` in `CollectColliders`.
 - **Phase 4 / 4b**: (1) Routed `StationWorldView.TryGetModuleRecord` through O(1) `index.TryGetModule` instead of rebuilding a 77k-entry `modulesById` dictionary after `CommitLocalWorld`; (2) Passed `StationIndex` into `StationTvSchedule.Select` and `StationClockArtwork.CountdownSecondsAt`, and deferred uncached PlayMode TV plate paints from `StationDisplayTvArtwork.Bind` to budgeted `Advance()` frames (`burst-10hz-tv` 52.6 → **8.6 ms P50**); (3) Skipped `StationCellMeshWorkspace.NoteDirtyCoord` on zone/room-only cell edits and pooled chunk band scratch lists (`zone-map` Max 125.5 → **52.8 ms**, `click-drag-wasd-pan-zone-paint` 66.7 → **136.2 FPS 1% low**); (4) Raised desktop `StationWalkGraphScratchPool` headroom to `+4096` nodes and switched `EnsurePassagesWritable`/`EnsureFixturesWritable` to copy-on-write per-coord list cloning; (5) Gated `PassengerSupportResolver.WithDocument` on `ReferenceEquals` across the 9 support module types (`track`, `exit`, `stair`, `escalator`, `walkway`, `lift`, `sidewalk`, `lawn`, `road`) and iterated indexed buckets instead of all 77k `document.Modules`, cutting `CommitLocalWorld` allocations by **−93.3%** (165.0 → **11.1 MB**) and total commit allocations by **−55.4%** (733.8 → **327.5 MB**). Remaining full-scenario 1% low ceiling is Mono Boehm Gen2 GC pauses (~473–608 ms on 1.1 GB heap; future lever: IL2CPP build A/B).
+
+## Hide UI backgrounds on Tanwei
+
+Run `node --test --test-name-pattern="Tanwei backdrop detail" game/test/sky.test.mjs`.
+The test switches High → Balanced → Low → High on the same document. It counts indexed
+triangles across all district instances and the station frontage before camera culling.
+These base totals include repeated placements of shared meshes and exclude station
+models and camera-dependent close replacements. The apron keeps its index count
+when the renderer collapses hidden proxy triangles.
+With Hide UI on Web Tanwei, place the perspective camera at `(-48,-15,16)`
+aimed at `(-62,-44,2)` in a 1400 × 820 browser window. Switch the model
+detail from High to Balanced to Low. Sum each background InstancedMesh's
+triangle count times its active instance count after the close-range and
+view checks. The extra vegetation and benches contribute 638,175 / 206,645 /
+19,960 triangles for forest and 667,621 / 239,320 / 14,584 for each of CBD
+and apartments with the opposite street trees, lawns and storefront planting.
+
+| Style | High | Balanced | Low |
+| --- | ---: | ---: | ---: |
+| CBD | 472,416 | 231,280 | 38,996 |
+| Apartments | 401,846 | 227,984 | 38,792 |
+| Forest | 471,052 | 327,568 | 134,084 |
+
+Both renderers use `tools/city-blocks.mjs` to define the urban tiers in
+`SkyPanoramas/CityBlocks.json`. Keep the seeded lots and road joins stable.
+Forest tiers vary crown geometry and the distant canopy grid while keeping trunks
+fixed. Only the active tier builds meshes. Unity checks tier changes and frontage replacement
+in `HideUiPanoramaSwitchesDetailWithoutMovingTheCity`.
 
 ## Per-model geometry detail inventory (Web Three.js)
 

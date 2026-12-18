@@ -40,10 +40,14 @@ Use 440 m of camera-forward depth for the sky and the fog endpoint.
 Keep the street top at 1 m and leave the padded station window open for excavations.
 Web extends the concrete with eight triangles and Unity intersects the sky ray
 with grade. Check shallow orthographic views as well as perspective.
-Only forest streams photography, with three neighbouring detail tiles
-wrapping across sectors 0–7. The retired urban sources and credits live in
-`unity/archived-sky-panoramas/` outside Unity Resources. Test sky changes
-with `game/test/sky.test.mjs` and graphics-enabled Unity `HideUiPanorama` tests.
+CBD, apartments and forest all use 3D meshes with a shared procedural sky.
+Retired photos live in `unity/archived-sky-panoramas/` outside Unity Resources.
+Keep `ForestTile.ts` and `StationForest.cs` aligned on seeded tree positions,
+world-space hills, canopy edges and the road around the station. Build only
+the active High, Balanced or Low mesh tier, including the landscaped border.
+Release old meshes on detail changes and rebuild forest tiles on bounds changes.
+Check matching triangle counts with `game/test/sky.test.mjs` and graphics-enabled
+Unity `HideUiPanorama` tests.
 
 For urban scenery, regenerate `SkyPanoramas/CityBlocks.json` with
 `node tools/city-blocks.mjs`. Keep Web `CityBlocks.ts` and Unity
@@ -60,6 +64,18 @@ road can extend only if every cell across its end is exposed. Rebuild on
 document changes even when bounds stay fixed. The border and connections
 are Hide UI scenery only, excluded from picking, traffic, building and saves.
 Check Tanwei's four connections and a road blocked by an excavation.
+For the planted border, pair `FrontageProps.ts` with `StationFrontageProps.cs`.
+Use active-tier station trees, bushes and wooden benches along the planted border.
+Use station grass blades on High and Balanced and textured turf on Low.
+Include the first tree row and undergrowth across the forest road, plus
+street trees, grass strips and shop planters across the CBD and apartment roads.
+Regenerate city plant placements with `node tools/city-blocks.mjs`. Give each
+near street tile independent tree indices. Keep shop meshes shared because
+planter shrubs add foliage without changing indices. Web restores the original
+indices beyond the 5 m hysteresis band. Unity builds the full planted border
+once per layout and tier without a distance cutoff. Hide all generated scenery
+below grade (Web camera Z < 1, Unity camera Y < 1) and restore it on resurfacing.
+Keep shared tree meshes and materials alive when releasing the instances.
 
 For outdoor dusk and night lighting, keep the daylight curve and light levels in sync
 between Web (`SkySystem.ts`, `lightRig.ts`) and Unity (`StationSkySystem.cs`,

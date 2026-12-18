@@ -617,6 +617,48 @@ namespace Metro.App {
             return true;
         }
 
+        static bool FloorsAffectOccupiedLevels(
+            StationDocument before,
+            StationDocument after,
+            StationIndex beforeIndex,
+            StationIndex afterIndex) {
+            if (StationFloors.SequenceEqual(before.Floors, after.Floors)) return false;
+            int levelBase = before.LevelBase;
+            int storeyHeight = before.StoreyHeight;
+            if (StationFloors.HasGroundFloor(before.Floors, levelBase, storeyHeight) !=
+                StationFloors.HasGroundFloor(after.Floors, levelBase, storeyHeight)) {
+                return true;
+            }
+            if (StationFloors.GroundDisplayBand(before.Floors, levelBase, storeyHeight) !=
+                StationFloors.GroundDisplayBand(after.Floors, levelBase, storeyHeight)) {
+                return true;
+            }
+            int minZ = int.MaxValue;
+            int maxZ = int.MinValue;
+            if (beforeIndex != null && !beforeIndex.Bounds.IsEmpty) {
+                minZ = Math.Min(minZ, beforeIndex.Bounds.MinZ);
+                maxZ = Math.Max(maxZ, beforeIndex.Bounds.MaxZ);
+            }
+            if (afterIndex != null && !afterIndex.Bounds.IsEmpty) {
+                minZ = Math.Min(minZ, afterIndex.Bounds.MinZ);
+                maxZ = Math.Max(maxZ, afterIndex.Bounds.MaxZ);
+            }
+            if (minZ > maxZ) return false;
+            minZ = Math.Min(minZ, 0);
+            maxZ = Math.Max(maxZ, 1);
+            for (int z = minZ; z <= maxZ; z++) {
+                if (StationFloors.Band(z, before.Floors, levelBase, storeyHeight) !=
+                    StationFloors.Band(z, after.Floors, levelBase, storeyHeight)) {
+                    return true;
+                }
+                if (StationFloors.BandHeight(z, before.Floors, levelBase, storeyHeight) !=
+                    StationFloors.BandHeight(z, after.Floors, levelBase, storeyHeight)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public LocalWorldStage StageLocalWorld(StationDocument next, StationIndex nextIndex, StationIndexDelta delta) {
             using var editSample = StationEditProfiling.Measure("StationEdit.StageLocalWorld");
             if (!IsBuilt || IsDisposed || delta == null || document == null || index == null || next == null || nextIndex == null) {
@@ -624,7 +666,7 @@ namespace Metro.App {
             }
             if (document.LevelBase != next.LevelBase ||
                 document.StoreyHeight != next.StoreyHeight ||
-                !StationFloors.SequenceEqual(document.Floors, next.Floors) ||
+                FloorsAffectOccupiedLevels(document, next, index, nextIndex) ||
                 document.Seed != next.Seed) {
                 StationEditTrace.NoteViewFallback("global-station-metadata");
                 return null;
@@ -798,6 +840,9 @@ namespace Metro.App {
             }
 #endif
             rootObject.SetActive(true);
+            PsdHeaderArtwork.ActivateWorld(this);
+            StationSignSignage.ActivateWorld(this);
+            StationExitArtwork.ActivateWorld(this);
         }
 
         /// <summary>Park a built world inactive without disposing its meshes or renderer states.</summary>

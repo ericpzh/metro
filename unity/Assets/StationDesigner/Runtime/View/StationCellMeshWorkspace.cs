@@ -179,6 +179,7 @@ namespace Metro.View {
         MeshSession.Profile[] IMeshCellSource.BlockProfiles => blockProfiles;
         public HashSet<StationCellKey> GroundHoles => groundHoles;
         public StationRampOpenings.PreparedRampOpenings PreparedRamps => preparedRamps;
+        public void SyncFloorsMetadata(IReadOnlyList<StationFloorDef> nextFloors) { floors = nextFloors; }
 
         readonly StationCellSurfacePolicy.CellLookup lookup;
 

@@ -241,6 +241,7 @@ export class SceneRenderer {
   private readonly artworkReady: Promise<void>
   private pendingBuildViews: StationData | null = null
   private trainPrograms = new WeakMap<THREE.Object3D, boolean>()
+  private lastNightLightKey = ''
   private readonly restoreFrame = (): void => {
     this.trainPrograms = new WeakMap()
     this.requestRender()
@@ -440,9 +441,9 @@ export class SceneRenderer {
     scene.matrixAutoUpdate = false
     scene.fog = new THREE.Fog(STATION_CLEAR, 120, 320)
     const mats = createMaterials()
-    this.sky = new SkySystem(scene, mats.finish(DEFAULT_MATERIAL), () => this.requestRender())
-    this.roomNightLights = new RoomNightLights(scene)
     const modelMats = createModelMaterials()
+    this.sky = new SkySystem(scene, mats.finish(DEFAULT_MATERIAL),modelMats)
+    this.roomNightLights = new RoomNightLights(scene)
     // The station's ad artwork, one cache per scene so every screen shares a
     // texture per poster and nothing re-uploads on a rebuild. The JPEGs decode
     // in the background; until they land a 装饰 screen prints the placeholder
@@ -1304,8 +1305,7 @@ export class SceneRenderer {
 
   private drawFrame(camera: THREE.Camera): void {
     const render = () => this.renderer.render(this.ctx.scene, camera)
-    if (this.standalonePresentation || this.ctx.graphicsQuality !== 'low' ||
-        !isDenseStation(this.ctx.stationData?.modules.length ?? 0) ||
+    if (this.standalonePresentation ||
         !this.renderer.extensions.has('KHR_parallel_shader_compile')) {
       render()
       return
@@ -1429,9 +1429,14 @@ export class SceneRenderer {
         !this.standalonePresentation,
         this.modules.roadTrafficRoots,
       )
+      const nightLightKey = this.roomNightLights.shaderLightKey
+      if (nightLightKey !== this.lastNightLightKey) {
+        this.lastNightLightKey = nightLightKey
+        this.trainPrograms = new WeakMap()
+      }
       if (!this.standalonePresentation) {
         const street = this.ctx.hideGround || this.ctx.cutaway ? null : this.chunks.streetBounds
-        this.sky.update(this.ctx.hideUI, street, drawCamera, this.ctx.stationData)
+        this.sky.update(this.ctx.hideUI, street, drawCamera, this.ctx.stationData, this.ctx.graphicsQuality)
       }
       const anchor=this.onExplodedFloorAnchor?this.getExplodedFloorAnchor():null
       if(anchor)this.onExplodedFloorAnchor?.(anchor)

@@ -6,15 +6,28 @@ import { ANTI_ALIASING_MODES, type AntiAliasingMode, type ModelDetailProfile } f
 import { useStore } from '../app/store.ts'
 import { setLanguage, useLanguage } from '../app/i18n.ts'
 import { benchmarkHrefFor, benchmarkLanguagePath, isBenchmarkPath } from '../app/languageRoute.ts'
+import { normalizeSkyStyle, type SkyStyle } from '../sim/skyStyles.ts'
 import { summarizeFrameIntervals } from '../app/benchmark/benchmarkStats.ts'
-import { CameraTourDriver, cameraTourPlanFor, type TourLevelSwitchRecord } from '../app/benchmark/benchmarkCameraTour.ts'
+import {
+  CameraTourDriver,
+  NIGHT_BENCHMARK_SKY_STYLE,
+  NIGHT_BENCHMARK_TIME_OF_DAY_SEC,
+  cameraTourPlanFor,
+  type TourLevelSwitchRecord,
+} from '../app/benchmark/benchmarkCameraTour.ts'
 import { BENCHMARK_COPY, benchmarkCopy } from '../app/benchmark/benchmarkCopy.ts'
 import { FrameTimeChart } from '../app/benchmark/FrameTimeChart.tsx'
 import { parseExplodedHostState } from './explodedInput.ts'
 import { stationBridge } from './stationBridge.ts'
 import '../app/benchmark/benchmark.css'
 
-type View = 'regular' | 'explode' | 'tour'
+type View = 'regular' | 'explode' | 'tour' | 'night'
+const isView = (value: string | null): value is View =>
+  value === 'regular' || value === 'explode' || value === 'tour' || value === 'night'
+const parseNightSky = (): SkyStyle => {
+  const raw = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sky') : null
+  return raw ? normalizeSkyStyle(raw) : NIGHT_BENCHMARK_SKY_STYLE
+}
 type Phase = 'setup' | 'preparing' | 'running' | 'result' | 'error'
 interface FrameSample { at: number; interval: number; tick: number }
 interface ArrivalSample { at: number; tick: number }
@@ -95,7 +108,7 @@ function stationLabel(id: ExampleStationId, language: string): string {
 }
 
 function viewLabel(view: View, copy: ReturnType<typeof benchmarkCopy>): string {
-  return view === 'explode' ? copy.explode : view === 'tour' ? copy.tour : copy.normal
+  return view === 'explode' ? copy.explode : view === 'tour' ? copy.tour : view === 'night' ? copy.night : copy.normal
 }
 
 function browserLabel(userAgent: string): string {
@@ -280,7 +293,10 @@ export function UnityBenchmarkRoute({
     msaa2: copy.aaMsaa2,
     msaa4: copy.aaMsaa4,
   }
-  const [view, setView] = useState<View>('regular')
+  const [view, setView] = useState<View>(() => {
+    const param = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('view') : null
+    return isView(param) ? param : 'regular'
+  })
   const [phase, setPhase] = useState<Phase>('setup')
   const [remaining, setRemaining] = useState(30)
   const [loadingProgress, setLoadingProgress] = useState(0)
@@ -409,7 +425,7 @@ export function UnityBenchmarkRoute({
       stationBridge.send('sim.play', { playing: false })
       stationBridge.send('sim.speed', { speed: SPEED })
 
-      const hideUI = view === 'regular' && stationId === 'tanwei'
+      const hideUI = (view === 'regular' && stationId === 'tanwei') || view === 'night'
       const hideGround = view === 'regular' && stationId === 'zoo'
       const currentStore = useStore.getState()
       currentStore.setHideUI(hideUI)
@@ -418,9 +434,13 @@ export function UnityBenchmarkRoute({
       stationBridge.send('view.set', { key: 'hideUi', value: hideUI })
       stationBridge.send('view.set', { key: 'ground', value: hideGround })
       stationBridge.send('view.set', { key: 'showLevels', value: true })
+      if (view === 'night') {
+        stationBridge.send('edit.skyStyle', { skyStyle: parseNightSky() })
+        stationBridge.send('sim.seek', { simTimeSeconds: NIGHT_BENCHMARK_TIME_OF_DAY_SEC })
+      }
 
       // Mirror the exact /game/benchmark per-demo storeys and framing.
-      const tourPlan = view === 'tour' ? cameraTourPlanFor(stationId) : null
+      const tourPlan = view === 'tour' || view === 'night' ? cameraTourPlanFor(stationId, view) : null
       if (view === 'regular' && stationId === 'zoo') {
         useStore.getState().setActiveZ(-15)
         stationBridge.send('view.set', { key: 'level', value: -15 })
@@ -501,6 +521,7 @@ export function UnityBenchmarkRoute({
             camTarget && camDistance
               ? { centerX: camTarget[0]!, centerY: camTarget[1]!, initialDistance: camDistance }
               : undefined,
+            view === 'night' ? 'night' : 'tour',
           )
         : null
       const memoryApi = performance as Performance & { memory?: { usedJSHeapSize?: number } }
@@ -719,9 +740,10 @@ export function UnityBenchmarkRoute({
         </div>
       </fieldset>
       <fieldset><legend>{copy.view}</legend><div className="benchmarkChoices">
-        <button type="button" aria-pressed={view === 'regular'} onClick={() => setView('regular')}>{copy.normal}</button>
-        <button type="button" aria-pressed={view === 'explode'} onClick={() => setView('explode')}>{copy.explode}</button>
-        <button type="button" aria-pressed={view === 'tour'} onClick={() => setView('tour')}>{copy.tour}</button>
+        <button type="button" data-view="regular" aria-pressed={view === 'regular'} onClick={() => setView('regular')}>{copy.normal}</button>
+        <button type="button" data-view="explode" aria-pressed={view === 'explode'} onClick={() => setView('explode')}>{copy.explode}</button>
+        <button type="button" data-view="tour" aria-pressed={view === 'tour'} onClick={() => setView('tour')}>{copy.tour}</button>
+        <button type="button" data-view="night" aria-pressed={view === 'night'} onClick={() => setView('night')}>{copy.night}</button>
       </div></fieldset>
       <button className="benchmarkStart" type="button" onClick={() => void begin()}>{copy.start}</button>
       <small>{desktop ? copy.unityDesktopKeepVisible : copy.keepVisible}</small>
@@ -750,7 +772,7 @@ export function UnityBenchmarkRoute({
           <div><dt>{copy.gpu}</dt><dd>{result.gpu}</dd></div><div><dt>{copy.cores}</dt><dd>{result.cpuCores ?? copy.unavailable}</dd></div>
           <div><dt>{copy.memory}</dt><dd>{result.memoryGb ? `${result.memoryGb} GB` : copy.unavailable}</dd></div><div><dt>{copy.viewport}</dt><dd>{result.viewport} {copy.dpr} {result.pixelRatio.toFixed(2)}</dd></div>
           <div><dt>{copy.geometry}</dt><dd>{result.cells.toLocaleString()} {copy.cells} · {result.modules.toLocaleString()} {copy.modules}</dd></div>
-          <div><dt>{copy.run}</dt><dd>{stationLabel(result.stationId, language)} · {detailLabels[result.modelDetail]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · {copy.aa}: {aaLabels[result.antialiasingMode]} · {viewLabel(result.view, copy)} · {result.view === 'tour' ? `${copy.tourMoves} · ` : `${copy.level} ${result.activeLevel} m · ${result.view === 'regular' ? `${copy.zoom} · ` : ''}`}16× · 30{copy.secShort} · {result.ticks.toLocaleString()} {copy.tick}</dd></div>
+          <div><dt>{copy.run}</dt><dd>{stationLabel(result.stationId, language)} · {detailLabels[result.modelDetail]} · {copy.fsr}: {fsrLabels[result.upscalingMode]} · {copy.aa}: {aaLabels[result.antialiasingMode]} · {viewLabel(result.view, copy)} · {result.view === 'tour' ? `${copy.tourMoves} · ` : result.view === 'night' ? `${copy.nightMoves} · ` : `${copy.level} ${result.activeLevel} m · ${result.view === 'regular' ? `${copy.zoom} · ` : ''}`}16× · 30{copy.secShort} · {result.ticks.toLocaleString()} {copy.tick}</dd></div>
           <div><dt>{copy.samples}</dt><dd>{Math.max(0, result.frames.length - 1).toLocaleString()} {copy.intervals} · {result.arrivals.length} {copy.arrivals}{result.levelSwitches.length > 0 ? ` · ${result.levelSwitches.length} ${copy.levelSwitches}` : ''}</dd></div>
         </dl><p>{result.isDesktop ? copy.unityDesktopIntervalInfo : copy.unityIntervalInfo}</p></section>
       </article>}

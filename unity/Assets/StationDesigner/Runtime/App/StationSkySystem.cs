@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Threading.Tasks;
 using Metro.Build;
 using Metro.Sim;
 using Metro.View;
@@ -20,7 +20,7 @@ namespace Metro.App {
     /// grading. Scene lighting and environment reflections remain independent.
     /// </summary>
     public sealed class StationSkySystem : IDisposable {
-        public const int CubemapSize = 512;
+        public const int CubemapSize = 256;
         public const string ShaderResourcePath = "StationSky";
         public const string ShaderName = "Metro/Station Sky";
         public const float MinSkyIntensity = 0.015f;
@@ -74,9 +74,7 @@ namespace Metro.App {
         string style = StationSkyStyles.Clouds;
         string appliedStyle;
         const float PhotoDepth = 440f;
-        Texture2D panorama;
         bool Landscape => style != StationSkyStyles.Clouds;
-        readonly PanoramaDetail detail = new PanoramaDetail();
         double hour = TimeOfDayOf(DefaultSimTime) / 3600.0;
         double appliedHour = double.NaN;
         float intensity = SkyIntensity(DefaultSimTime);
@@ -219,10 +217,7 @@ namespace Metro.App {
             appliedHour = hour;
 
             if (hideUi) {
-                if (style != appliedStyle) {
-                    panorama = style == StationSkyStyles.Trees ? Resources.Load<Texture2D>("SkyPanoramas/trees") : null;
-                    appliedStyle = style;
-                }
+                appliedStyle = style;
                 Color fog = HorizonFogColor(intensity);
                 var mat = EnsureMaterial();
                 if (mat != null) {
@@ -232,17 +227,11 @@ namespace Metro.App {
                         var lighting = PanoramaLighting(hour);
                         var haze = Color.Lerp(PanoramaNightFog, PanoramaDayFog, lighting.x);
                         haze = Color.Lerp(haze, PanoramaTwilightFog, lighting.y * 0.46f);
-                        mat.SetTexture("_Panorama", panorama);
-                        if (panorama == null) detail.Clear(mat);
                         mat.SetVector("_Strip", new Vector4(0, 1, 1, PhotoDepth));
-                        mat.SetFloat("_PanoramaCity", style == StationSkyStyles.Trees ? 0f : style == StationSkyStyles.Apartments ? 2f : 1f);
-                        mat.SetFloat("_PanoramaGrade", 0.4f);
                         mat.SetVector("_PanoramaLighting", lighting);
                         mat.SetVector("_PanoramaFog", new Vector4(haze.r, haze.g, haze.b, 1));
                         fog = QualitySettings.activeColorSpace == ColorSpace.Linear ? haze.gamma : haze;
                     } else {
-                        detail.Clear(mat);
-                        mat.SetTexture("_Panorama", null);
                         mat.SetFloat("_Intensity", intensity);
                     }
                     var skybox = camera.GetComponent<Skybox>();
@@ -259,7 +248,6 @@ namespace Metro.App {
                 RenderSettings.fogEndDistance = Landscape ? PhotoDepth : StationRenderRig.FogEnd;
                 RenderSettings.fogColor = fog;
             } else {
-                detail.Clear(skyMaterial);
                 RestoreVoidOnCamera(camera);
                 RenderSettings.reflectionIntensity = 0f;
                 RenderSettings.fog = true;
@@ -277,7 +265,10 @@ namespace Metro.App {
             material.SetVector("_GroundWindow", groundWindow);
             var view = camera.transform;
             var forward = view.forward;
-            if (extendGround) city.Update(style, groundWindow, camera, material, PhotoDepth);
+            // Match StationSky.shader's grade plane. The street slabs are open
+            // underneath and would overlap when viewed from underground.
+            if (extendGround && view.position.y < 1f) city.Hide();
+            else if (extendGround) city.Update(style, groundWindow, camera, material, PhotoDepth);
             camera.clearFlags = CameraClearFlags.Skybox;
             material.SetVector("_PanoramaOrthoForward", new Vector4(forward.x, forward.y, forward.z, camera.orthographic ? 1f : 0f));
             if (camera.orthographic) {
@@ -295,7 +286,6 @@ namespace Metro.App {
                     return;
                 }
             }
-            if (panorama != null) detail.Update(material, style, forward);
         }
 
         public JObject SnapshotJson(Camera camera = null) {
@@ -320,106 +310,10 @@ namespace Metro.App {
             appliedIntensity = float.NaN;
             appliedStyle = null;
             appliedHour = double.NaN;
-            panorama = null;
             boundCamera = null;
-            detail.Clear(skyMaterial);
             if (skyMaterial != null) {
                 DestroyNow(skyMaterial);
                 skyMaterial = null;
-            }
-        }
-
-        sealed class PanoramaDetail {
-            const int SectorCount = 8;
-            const int SlotCount = 3;
-            static readonly Dictionary<string, Tile> Loaded = new Dictionary<string, Tile>();
-            static readonly int[] TextureIds = {
-                Shader.PropertyToID("_Detail0"), Shader.PropertyToID("_Detail1"), Shader.PropertyToID("_Detail2"),
-            };
-            static readonly int IndicesId = Shader.PropertyToID("_DetailIds");
-
-            sealed class Tile {
-                public int Sector;
-                public int Users;
-                public string Path;
-                public ResourceRequest Request;
-            }
-
-            readonly Tile[] slots = new Tile[SlotCount];
-            readonly Tile[] previousSlots = new Tile[SlotCount];
-            readonly Texture2D[] bound = new Texture2D[SlotCount];
-            string currentStyle;
-            int currentSector = -1;
-            Vector4 indices = -Vector4.one;
-
-            public void Update(Material material, string style, Vector3 forward) {
-                if (material == null) return;
-                const int count = SectorCount;
-                int sector = Mathf.FloorToInt((Mathf.Atan2(forward.z, forward.x) / (2 * Mathf.PI) + 0.5f) * count) % count;
-                bool windowChanged = sector != currentSector || currentStyle != style;
-                if (windowChanged) {
-                    currentStyle = style;
-                    currentSector = sector;
-                    for (int i = 0; i < SlotCount; i++) {
-                        int nextSector = (sector + i + count - 1) % count;
-                        previousSlots[i] = slots[i];
-                        slots[i] = SystemInfo.maxTextureSize >= 4104 ? Acquire(style, nextSector) : null;
-                    }
-                }
-
-                bool changed = false;
-                for (int i = 0; i < SlotCount; i++) {
-                    var tile = slots[i];
-                    var texture = tile != null && tile.Request.isDone ? tile.Request.asset as Texture2D : null;
-                    if (texture == bound[i]) continue;
-                    bound[i] = texture;
-                    indices[i] = texture != null ? tile.Sector : -1;
-                    material.SetTexture(TextureIds[i], texture);
-                    changed = true;
-                }
-                if (changed) material.SetVector(IndicesId, indices);
-                if (windowChanged) {
-                    // Retain shared sectors across an orbit step and unbind tiles before unloading them.
-                    for (int i = 0; i < SlotCount; i++) {
-                        Release(previousSlots[i]);
-                        previousSlots[i] = null;
-                    }
-                }
-            }
-
-            public void Clear(Material material) {
-                currentStyle = null;
-                currentSector = -1;
-                indices = -Vector4.one;
-                if (material != null) material.SetVector(IndicesId, indices);
-                for (int i = 0; i < SlotCount; i++) {
-                    if (material != null) material.SetTexture(TextureIds[i], null);
-                    bound[i] = null;
-                    Release(slots[i]);
-                    slots[i] = null;
-                }
-            }
-
-            static Tile Acquire(string style, int sector) {
-                string path = "SkyPanoramas/Detail/" + style + "-" + sector;
-                if (!Loaded.TryGetValue(path, out var tile)) {
-                    tile = new Tile { Sector = sector, Path = path, Request = Resources.LoadAsync<Texture2D>(path) };
-                    Loaded.Add(path, tile);
-                }
-                tile.Users++;
-                return tile;
-            }
-
-            static void Release(Tile tile) {
-                if (tile == null || --tile.Users != 0) return;
-                if (tile.Request.isDone) FreeIfUnused(tile);
-                else tile.Request.completed += _ => FreeIfUnused(tile);
-            }
-
-            static void FreeIfUnused(Tile tile) {
-                if (tile.Users != 0 || !Loaded.TryGetValue(tile.Path, out var current) || current != tile) return;
-                Loaded.Remove(tile.Path);
-                if (tile.Request.asset != null) Resources.UnloadAsset(tile.Request.asset);
             }
         }
 
@@ -457,10 +351,10 @@ namespace Metro.App {
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear,
             };
-            var pixels = new Color32[size * size];
-            var hashCache = new HashSlot[8192];
-
-            for (int face = 0; face < 6; face++) {
+            var facePixels = new Color32[6][];
+            Parallel.For(0, 6, face => {
+                var pixels = new Color32[size * size];
+                var hashCache = new HashSlot[8192];
                 for (int row = 0; row < size; row++) {
                     double v = 1.0 - 2.0 * (row + 0.5) / size;
                     int rowOffset = row * size;
@@ -478,7 +372,10 @@ namespace Metro.App {
                         pixels[rowOffset + col] = EvaluateWorldDirectionSrgb(wx, wy, wz, hashCache);
                     }
                 }
-                cubemap.SetPixelData(pixels, 0, FaceOrder[face]);
+                facePixels[face] = pixels;
+            });
+            for (int face = 0; face < 6; face++) {
+                cubemap.SetPixelData(facePixels[face], 0, FaceOrder[face]);
             }
 
             cubemap.Apply(updateMipmaps: false, makeNoLongerReadable: true);

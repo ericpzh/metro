@@ -17,9 +17,16 @@ export function outdoorGrassGeometry(slab: THREE.BufferGeometry, variant?: strin
   const cache = detail === 'balanced' ? detailedBalanced : detailedHigh
   const cached = cache.get(slab)
   if (cached) return cached
-  const balanced = detail === 'balanced'
   slab.computeBoundingBox()
-  const top = slab.boundingBox!.max.z
+  const grass = grassBlades(slab.boundingBox!.max.z, variant, detail)
+  const geometry = mergeGeometries([slab, grass])!
+  grass.dispose()
+  cache.set(slab, geometry)
+  return geometry
+}
+
+export function grassBlades(top: number, variant: string | undefined, detail: 'high' | 'balanced') {
+  const balanced = detail === 'balanced'
   const rng = new Rng(0x47524153)
   const random = () => rng.next()
   const positions: number[] = [], colours: number[] = [], uvs: number[] = [], indices: number[] = []
@@ -122,8 +129,5 @@ export function outdoorGrassGeometry(slab: THREE.BufferGeometry, variant?: strin
   grass.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
   grass.setIndex(indices)
   grass.computeVertexNormals()
-  const geometry = mergeGeometries([slab, grass])!
-  grass.dispose()
-  cache.set(slab, geometry)
-  return geometry
+  return grass
 }

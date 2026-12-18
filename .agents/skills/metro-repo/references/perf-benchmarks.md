@@ -33,7 +33,12 @@ measurement. See [performance.md](performance.md) for engineering rules,
   world-space pans, orbits, and `Q`/`E` ±5 m populated-storey switches +
   `frame()` across every built floor of Zoo, Tanwei, and Tianhe Park, with live
   initial-pose normalization so Web (`groundWindow`) and Unity (`StationIndex`)
-  bounds converge to identical 3D world poses).
+  bounds converge to identical 3D world poses), and **Night & city** (`night`,
+  `STATION_NIGHT_CAMERA_TOURS` in `benchmarkCameraTour.ts`: seeks to `21:30`,
+  enables Hide UI with `cbd` — or `?sky=` — 3D city blocks and `StationFrontage`,
+  opens on `0 m`, runs a full 360° skyline orbit across all 4 near-side row
+  visibility transitions, then zooms to LOD0 and steps via `Q`/`E` across lit
+  concourses, platforms, glass reflections, and train cabin spill).
 
 ## Web (Three.js) commands
 
@@ -64,6 +69,7 @@ measurement. See [performance.md](performance.md) for engineering rules,
 | Real-pointer placement & block commits | `npm run bench:placement`, `npm run bench:block`, `npm run bench:block-edits`, `npm run bench:block-drag` |
 | Road, stair, level & usage-tour probes | `npm run bench:road`, `npm run bench:stair`, `npm run bench:levels`, `npm run bench:usage-tour` |
 | Fence, outdoor surface, tree & audits | `node tools/bench-fence-drag.mjs`, `node tools/bench-outdoor-surfaces.mjs`, `node tools/bench-tree-placement.mjs`, `node tools/bench-settings-audit.mjs`, `node tools/bench-preview-audit.mjs` |
+| Night, 3D backdrop, scrub, LOD switch & brushes | `npm run bench:night-backdrop` (`BENCH_DEMO=zoo\|tanwei\|tianhe`, `BENCH_QUALITY=low\|balanced\|high`, `BENCH_SCENARIOS=all\|backdrop-orbit,time-scrub,night-rush-edit,outdoor-brushes,floors-commit,lod-switch,start-flythrough`, `BENCH_OUTPUT`) |
 | Exploded snapshot, generation & memory | `npm run bench:explode`, `node --expose-gc tools/bench-explode-snapshot.mjs <save>`, `node tools/bench-explode-generation.mjs <save>`, `./tools/bench-explode-memory.ps1 <save>` |
 
 ### Interactive web benchmark route & WASM comparison
@@ -120,11 +126,15 @@ unity --no-banner --no-pager --format json command --project-path "$PWD/unity" -
   metro player_benchmark_start --exe <path-to-MetroStation.exe> `
   --out-path .preview/unity/<report>.json --demos zoo,tanwei,tianhe --model-detail true
 
-# Realistic Tianhe Park player-session benchmark (10 Hz rapid-burst, heavy-build, zone-map, live-rush-build, soak-leak)
-# Uses StationSessionBenchmark + opt-in StationSessionProfiler (hover/zone-overlay/drop-reasons/leak-drift)
-MetroStation.exe -metroSessionBenchOut .preview/perf/tianhe-session/run.json `
-  -metroSessionDemo tianhe -metroSessionScenarios rapid-burst,heavy-build,zone-map,live-rush-build,soak-leak `
-  -metroSessionWaves 6 -logFile .preview/perf/tianhe-session/player.log
+# Realistic Tianhe Park player-session benchmark (default 6 scenarios; pass `extended` or `all` for night/backdrop/scrub/LOD-switch/brushes/floors/flythrough)
+# Launch via StationDesigner.exe (stages the embedded MetroEditorWebView runtime alongside MetroStation.exe)
+".preview/unity/StationDesigner.exe" -metroSessionBenchOut "$PWD\.preview\perf\tianhe-session\default.json" `
+  -metroSessionDemo tianhe -metroSessionScenarios default -metroSessionWaves 4 `
+  -screen-fullscreen 0 -screen-width 1600 -screen-height 900 -logFile "$PWD\.preview\perf\tianhe-session\default.log"
+# Extended scenarios (backdrop-orbit, time-scrub, night-rush-edit, outdoor-brushes, floors-commit, lod-switch, start-flythrough):
+".preview/unity/StationDesigner.exe" -metroSessionBenchOut "$PWD\.preview\perf\tianhe-session\extended.json" `
+  -metroSessionDemo tianhe -metroSessionScenarios extended `
+  -screen-fullscreen 0 -screen-width 1600 -screen-height 900 -logFile "$PWD\.preview\perf\tianhe-session\extended.log"
 # Or launch via live Editor CLI:
 unity --no-banner --no-pager --format json command --project-path "$PWD/unity" --timeout 20 `
   metro session_benchmark_start --exe <path-to-MetroStation.exe> `
