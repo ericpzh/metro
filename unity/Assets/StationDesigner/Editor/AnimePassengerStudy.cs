@@ -8,8 +8,8 @@ using Object = UnityEngine.Object;
 using static UnityEngine.Mathf;
 
 namespace Metro.Editor {
-    public sealed class AnimePassengerStudy : EditorWindow {
-        static readonly string[] Views={"Lineup","Lin · jade dress","Jun · commuter","Haru · child","Mei · senior"};
+    public sealed partial class AnimePassengerStudy : EditorWindow {
+        static readonly string[] Views={"Lineup","Lin · wardrobe","Jun · commuter","Haru · child","Mei · senior"};
         static readonly string[] Sides={"Left","Right"};
         readonly List<Object> owned=new();
         PreviewRenderUtility preview;
@@ -20,8 +20,22 @@ namespace Metro.Editor {
         int clip,view;
         float phase,yaw=14;
         bool playing=true,portrait,bindView;
+        public bool HandDetail {get;set;}
         public Texture2D Atlas {get;private set;}
         double last;
+        TurnaroundPassenger wardrobe;
+        TurnaroundPassenger.Top top;
+        TurnaroundPassenger.Bottom bottom;
+        float build=1;
+
+        public void Dress(int shirt,int lower,float width) {
+            if(wardrobe==null) throw new InvalidOperationException("The fitted turnaround is required.");
+            top=(TurnaroundPassenger.Top)shirt;
+            bottom=(TurnaroundPassenger.Bottom)lower;
+            build=Clamp(width,.88f,1.22f);
+            wardrobe.Fit(top,bottom,build);
+            actors[0].Rebind(bottom==TurnaroundPassenger.Bottom.Jade);
+        }
 
         [MenuItem("Metro/Passengers/Anime passenger study")]
         static void Open() => GetWindow<AnimePassengerStudy>("Anime passengers");
@@ -38,6 +52,7 @@ namespace Metro.Editor {
             foreach(var o in owned) DestroyImmediate(o);
             owned.Clear();
             actors=null;
+            wardrobe=null;
             Atlas=null;
             last=0;
         }
@@ -73,6 +88,7 @@ namespace Metro.Editor {
             wash.renderQueue=1000;
             var backdrop=GameObject.CreatePrimitive(PrimitiveType.Quad);
             preview.AddSingleGO(backdrop);
+            backdrop.transform.localScale=Vector3.one*5;
             backdrop.GetComponent<Renderer>().sharedMaterial=wash;
             actors=new Actor[4];
             for(int i=0;i<actors.Length;i++) {
@@ -84,8 +100,8 @@ namespace Metro.Editor {
                 var materials=new[]{color,ink};
                 bool fitted=i==0 && TurnaroundPassenger.Available;
                 if(fitted) {
-                    var fittedMesh=new TurnaroundPassenger(root.transform,tex=>Own(tex));
-                    Atlas=Own(fittedMesh.Build(skin,mesh));
+                    wardrobe=new TurnaroundPassenger(root.transform,tex=>Own(tex));
+                    Atlas=Own(wardrobe.Build(skin,mesh));
                     stature=TurnaroundPassenger.Scale;
                     materials=new[]{Own(new Material(color)),Own(new Material(ink))};
                     foreach(var mat in materials) {
@@ -112,10 +128,12 @@ namespace Metro.Editor {
                 ground.GetComponent<Renderer>().sharedMaterial=shadow;
                 actors[i]=new Actor(skin,posed,stature,fitted);
             }
+            if(wardrobe!=null && (top!=0 || bottom!=0 || build!=1))
+                Dress((int)top,(int)bottom,build);
             return true;
         }
 
-        sealed class Actor {
+        sealed partial class Actor {
             public readonly SkinnedMeshRenderer skin;
             public readonly Mesh posed;
             readonly Dictionary<string,Transform> joints;
@@ -135,6 +153,14 @@ namespace Metro.Editor {
                 joints=skin.bones.ToDictionary(t=>t.name);
                 hips=Joint("Hips").localPosition;
                 scale=statureScale;
+                if(fitted) MeasureSoles();
+            }
+
+            public void Rebind(bool skirt) {
+                wearingSkirt=skirt;
+                MeasureSoles();
+                for(int i=0;i<rig.Length;i++) rest[i]=rig[i].localPosition;
+                cycles.Clear();
             }
 
             void Reset() {
@@ -160,15 +186,13 @@ namespace Metro.Editor {
                     Joint("LeftFoot").localPosition+=Vector3.up*(5*TurnaroundPassenger.Pixel);
                     Joint("RightFoot").localPosition-=Vector3.up*(6*TurnaroundPassenger.Pixel);
                 }
-                foreach(var pair in joints)
-                    pair.Value.localRotation=driver.TryGetValue(pair.Key,out var bone)?bone.localRotation:Quaternion.identity;
                 bool walking=stride>0;
+                if(!walking)
+                    foreach(var pair in joints)
+                        if(driver.TryGetValue(pair.Key,out var bone)) pair.Value.localRotation=bone.localRotation;
                 float t=cycle*2*PI;
                 if(walking) {
-                    pelvis.localPosition+=scale*new Vector3(-.031f*Sin(t),-.023f-.018f*Cos(2*t),0);
-                    pelvis.localRotation*=Quaternion.Euler(0,5*Cos(t),0);
-                    Joint("Chest").localRotation*=Quaternion.Euler(-2,-10*Cos(t),0);
-                    Joint("Head").localRotation*=Quaternion.Euler(-3,5*Cos(t),0);
+                    Walk(cycle,stride*scale);
                 } else {
                     pelvis.localPosition+=Vector3.right*(driver["Hips"].localPosition.x*scale);
                     if(name=="Idle") {
@@ -178,27 +202,21 @@ namespace Metro.Editor {
                     }
                 }
                 bool seated=name.StartsWith("Sit",StringComparison.Ordinal)||name.StartsWith("Toilet",StringComparison.Ordinal);
-                for(int i=0;i<2;i++) {
+                for(int i=0;i<2 && !walking;i++) {
                     string side=Sides[i];
                     float s=i*2-1;
                     var arm=Joint(side+"Arm");
                     var fore=Joint(side+"Forearm");
-                    if(walking) {
-                        arm.localRotation*=Quaternion.Euler(5,0,(fitted?-9:5)*s);
-                        fore.localRotation*=Quaternion.Euler(-6,0,(fitted?-2:-3)*s);
-                    } else {
-                        // The catalogue binds its arms in an A pose. Transfer
-                        // segment directions, removing twist around the long axis.
-                        Vector3 upper=arm.localRotation*new Vector3(s*.261f,-.282f,.076f);
-                        Vector3 lower=arm.localRotation*fore.localRotation*new Vector3(s*.69f,-.72f,0);
-                        arm.localRotation=Quaternion.FromToRotation(fore.localPosition,upper);
-                        fore.localRotation=Quaternion.FromToRotation(Joint(side+"Wrist").localPosition,
-                            Quaternion.Inverse(arm.localRotation)*lower);
-                    }
+                    // The catalogue binds its arms in an A pose. Transfer
+                    // segment directions, removing twist around the long axis.
+                    Vector3 upper=arm.localRotation*new Vector3(s*.261f,-.282f,.076f);
+                    Vector3 lower=arm.localRotation*fore.localRotation*new Vector3(s*.69f,-.72f,0);
+                    arm.localRotation=Quaternion.FromToRotation(fore.localPosition,upper);
+                    fore.localRotation=Quaternion.FromToRotation(Joint(side+"Wrist").localPosition,
+                        Quaternion.Inverse(arm.localRotation)*lower);
                     Joint(side+"Foot").rotation=Quaternion.identity;
                 }
-                if(walking) Walk(cycle,stride*scale);
-                else if(name=="Idle") {
+                if(name=="Idle") {
                     // Hold a staggered stance. The free knee softens as the
                     // pelvis drifts towards the supporting leg.
                     float weight=Sin(t-.4f);
@@ -210,7 +228,7 @@ namespace Metro.Editor {
                                   Quaternion.Euler(0,s*11,0));
                     }
                 }
-                else {
+                else if(!walking) {
                     float floor=Min(Joint("LeftFoot").position.y,Joint("RightFoot").position.y);
                     pelvis.position+=Vector3.up*(.08f*scale-floor);
                     if(seated) {
@@ -240,6 +258,12 @@ namespace Metro.Editor {
                     Joint("SkirtBack").localRotation=Quaternion.Euler(Max(left,right),0,0);
                 }
                 FollowThrough(name,cycle,walking);
+                if(fitted) {
+                    if(walking) DrapeWalk(name,cycle,stride*scale);
+                    else DrapePose(t);
+                    RelaxHands(name,t,walking);
+                    if(wearingSkirt && (walking || name=="Idle")) ClearSkirt();
+                }
                 // PreviewRenderUtility can render multiple poses per editor frame.
                 if(bake) skin.BakeMesh(posed);
             }
@@ -272,56 +296,24 @@ namespace Metro.Editor {
                         wrist.localRotation=Quaternion.Slerp(wrist.localRotation,Quaternion.Euler(-21,-28,9),raise);
                     }
                 }
-                if(walking) {
-                    for(int i=0;i<2;i++) {
-                        float s=2*i-1;
-                        Joint(Sides[i]+"Wrist").localRotation=Quaternion.Euler(8*Cos(t-.6f)*s,0,5*s);
-                        if(dress) Joint(Sides[i]+"Arm").localRotation*=Quaternion.Euler(0,0,4*s);
-                    }
-                }
                 float wave=Sin(t-.81f),bob=Sin(t*2-.66f);
                 Joint("Fringe").localRotation=Quaternion.Euler(2*bob,0,3*wave);
                 if(!dress) return;
+                Joint("Ribbon").localRotation=Quaternion.Euler(-2+4*bob,0,7*wave);
+                if(fitted) return;
                 for(int i=0;i<2;i++) {
                     float k=i==0&&name=="Idle"?SmoothStep(0,1,.5f+.5f*Sin(t-.08f)):0;
                     float curl=12+43*k+3*wave;
                     Joint(Sides[i]+"Fingers").localRotation=Quaternion.Euler(0,0,(1-2*i)*curl);
                     Joint(Sides[i]+"Tips").localRotation=Quaternion.Euler(0,0,(1-2*i)*curl*.68f);
                 }
-                if(!fitted) Joint("Streamers").localRotation=Quaternion.Euler(7*Sin(2*t-1.1f),4*wave,-10+10*wave);
+                Joint("Streamers").localRotation=Quaternion.Euler(7*Sin(2*t-1.1f),4*wave,-10+10*wave);
                 Joint("Lengths").localRotation=Quaternion.Euler(1+(walking?3:2)*bob,-3*wave,10*wave+4);
                 Joint("Ends").localRotation=Quaternion.Euler(5*Sin(2*t-1.4f),0,13*Sin(t-1.45f));
-                Joint("Ribbon").localRotation=Quaternion.Euler(-2+4*bob,0,7*wave);
                 foreach(string panel in new[]{"SkirtFront","SkirtBack"}) {
                     var joint=Joint(panel);
                     float flutter=walking ? 2.5f : 1.4f;
                     joint.localRotation*=Quaternion.Euler(flutter*bob,2*wave,flutter*wave);
-                }
-            }
-
-            void Walk(float cycle,float stride) {
-                Vector3 Goal(int i,out Quaternion roll) {
-                    float phase=Repeat(cycle+i*.5f,1);
-                    float swing=Clamp01((phase-.56f)/.44f);
-                    float pitch=-9+9*SmoothStep(0,1,phase/.12f)+31*SmoothStep(0,1,(phase-.4f)/.22f)
-                                -40*SmoothStep(0,1,(phase-.62f)/.32f);
-                    roll=Quaternion.Euler(pitch,0,0);
-                    float sole=fitted?.95f:joints.ContainsKey("Ribbon")?.9f:1;
-                    var pivot=new Vector3(0,-.08f,(pitch>0?.157f:-.067f)*sole)*scale;
-                    return new Vector3((2*i-1)*.071f*scale,(.08f+.085f*Sin(PI*swing))*scale,
-                        stride*(.28f-phase+SmoothStep(0,1,swing)))+pivot-roll*pivot;
-                }
-                // Lower the pelvis only as far as necessary for both legs to reach.
-                for(int i=0;i<2;i++) {
-                    var hip=Joint(Sides[i]+"Thigh");
-                    Vector3 d=hip.position-Goal(i,out _);
-                    float reach=Sqrt(Max(0,Pow(Joint(Sides[i]+"Leg").localPosition.magnitude+
-                        Joint(Sides[i]+"Foot").localPosition.magnitude-.0001f,2)-d.x*d.x-d.z*d.z));
-                    Joint("Hips").position-=Vector3.up*Max(0,d.y-reach);
-                }
-                for(int i=0;i<2;i++) {
-                    var goal=Goal(i,out var roll);
-                    PlaceFoot(i,goal,roll);
                 }
             }
 
@@ -379,6 +371,14 @@ namespace Metro.Editor {
             }
             Pose(clips.clipNames[clip],phase,view,yaw);
             var camera=preview.camera;
+            if(HandDetail && view==1 && wardrobe!=null) {
+                var hand=actors[0].Joint(yaw>=0?"LeftWrist":"RightWrist");
+                camera.orthographicSize=Max(.205f,.157f*rect.height/rect.width);
+                camera.transform.SetPositionAndRotation(hand.position+Vector3.forward*5-Vector3.up*.018f,
+                    Quaternion.Euler(0,180,0));
+                preview.Render(true);
+                return;
+            }
             bool close=portrait&&view!=0;
             float height=view==0 ? 1.84f : actors[view-1].skin.sharedMesh.bounds.max.y;
             float y=close?actors[view-1].Joint("Head").position.y+.058f:height*.50f;
@@ -394,7 +394,7 @@ namespace Metro.Editor {
             clip=bindView?0:Array.IndexOf(clips.clipNames,name);
             phase=time; yaw=angle; view=selection; portrait=close;
             // Supersample small stills so subpixel ink strokes stay continuous.
-            int scale=height<=850 && !close ? 2 : 1;
+            int scale=height<=850 || selection==1 && height<=1680 ? 2 : 1;
             var rect=new Rect(0,0,width*scale,height*scale);
             preview.BeginStaticPreview(rect);
             Draw(rect);
@@ -438,6 +438,17 @@ namespace Metro.Editor {
                 if(view==1 && bindView) {
                     if(GUILayout.Button("Play",GUILayout.Width(60))) { bindView=false; playing=true; }
                 } else playing=GUILayout.Toggle(playing,"Play","Button",GUILayout.Width(60));
+            }
+            if(view==1 && wardrobe!=null) {
+                using(new EditorGUILayout.HorizontalScope()) {
+                    using(new EditorGUI.DisabledScope(bindView))
+                        HandDetail=GUILayout.Toggle(HandDetail,"Hand","Button",GUILayout.Width(52));
+                    var shirt=(TurnaroundPassenger.Top)EditorGUILayout.EnumPopup(top);
+                    var lower=(TurnaroundPassenger.Bottom)EditorGUILayout.EnumPopup(bottom);
+                    GUILayout.Label("Build",GUILayout.Width(34));
+                    float width=EditorGUILayout.Slider(build,.88f,1.22f);
+                    if(shirt!=top || lower!=bottom || width!=build) Dress((int)shirt,(int)lower,width);
+                }
             }
             phase=EditorGUILayout.Slider("Cycle",phase,0,1);
             yaw=EditorGUILayout.Slider("Turn",yaw,-180,180);

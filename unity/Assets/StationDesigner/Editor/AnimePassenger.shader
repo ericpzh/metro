@@ -52,6 +52,10 @@ Shader "Hidden/Metro/AnimePassenger" {
                 if(_Painted>.5) {
                     c=SAMPLE_TEXTURE2D(_Atlas,sampler_Atlas,i.tex).rgb;
                     if(_Outline>.5) c=c*float3(.42,.31,.37)+float3(.053,.035,.068);
+                    else {
+                        float key=dot(n,normalize(float3(.46,.73,.56)));
+                        c*=.95+.055*smoothstep(-.08,.11,key)+.03*smoothstep(.5,.95,key);
+                    }
                 } else if(_Outline>2.5) {
                     float2 uv=i.ground;
                     float y=saturate(uv.y+.5);

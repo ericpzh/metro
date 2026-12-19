@@ -177,10 +177,18 @@ for the faceless skinned passenger prototype. Restore the private inputs before
 reviewing Lin. Missing views select a procedural fallback that can also pass
 the animation tests. Check the Reference toggle and a freshly rendered
 `fitted.png` at 328 × 777. Edit `TurnaroundPassenger.cs` for the cross sections,
-atlas and weights, `AnimePassengerMesh.cs` for procedural variants, and
+base layers and weights, `TurnaroundWardrobe.cs` for garment artwork,
+`AnimePassengerMotion.cs` for gait, clearance and spring curves,
+`AnimePassengerMesh.cs` for procedural variants, and
 `AnimePassengerStudy.cs` for retargeting and preview cameras. Keep the
 `AnimePassengerTests.RecordSkins` binary layout and `export-anime-study.mjs`
-reader in sync. Keep captures, inputs and sampled motion exports local.
+reader in sync. Use the `Wardrobe` marker and `--movies` for v3 review.
+Confirm all three `AnimePassengerTests` passed and `study.bin` was regenerated.
+Inspect `Lin-atlas.png` at 4096 × 4096 and `detail.png` at 1536 × 3072.
+Adjust patch dimensions independently of mesh subdivisions. Generate strands
+and trim in surface coordinates using the stills only for palette samples.
+Check the Hand toggle, `Hands.mp4` at half speed and `nose.png` for the profile.
+Keep captures, inputs and sampled motion exports local.
 
 ## Passenger library & three passenger profiles
 

@@ -8,22 +8,34 @@ namespace Metro.Editor {
     // A skinned reconstruction from the three local review stills. Author
     // cross sections in front-view pixel coordinates. Depth is in the same
     // units, with +Z toward the viewer. The atlas is built once in bind space.
-    internal sealed class TurnaroundPassenger {
+    internal sealed partial class TurnaroundPassenger {
         public const string Folder="../.preview/unity/anime-passengers/source/";
         public const float Pixel=.00236f;
         public static bool Available => File.Exists(Folder+"front.png") &&
             File.Exists(Folder+"back.png") && File.Exists(Folder+"side.png");
         public const float Scale=Pixel*699/1.70f;
-        const int Size=2048;
+        const int Size=4096;
+        public const int Panels=12;
+        public const int Locks=7;
+        public enum Top { Waistcoat, Pullover, Base }
+        public enum Bottom { Jade, Trousers, Base }
+        // Each part owns a range of triangles on one bind mesh. Swapping a
+        // garment changes the visible index buffer, never the joint hierarchy.
+        enum Part { Body, Torso, Shorts, Legs, Waistcoat, Pullover, Jade, Trousers }
+        readonly Dictionary<Part,List<int>> layers=new();
+        Part part;
+        List<int> indices => layers[part];
+        Mesh body;
+        Vector3[] neutral;
+        readonly List<int> visible=new();
         readonly List<Vector3> points=new();
         readonly List<Vector2> uv=new();
-        readonly List<int> indices=new();
         readonly List<BoneWeight> weights=new();
         readonly Dictionary<string,int> joints=new();
         readonly List<Transform> bones=new();
         readonly Transform root;
         readonly Texture2D front,back,side;
-        readonly Color32[] paint=new Color32[Size*Size];
+        Color32[] paint=new Color32[Size*Size];
         readonly int[] skyline=new int[Size];
         Func<Vector3,BoneWeight> bind;
         static Vector3 World(Vector3 p)=>new Vector3(157-p.x,747-p.y,p.z)*Pixel;
@@ -31,6 +43,7 @@ namespace Metro.Editor {
 
         public TurnaroundPassenger(Transform root,Func<Texture2D,Texture2D> own) {
             this.root=root;
+            foreach(Part piece in Enum.GetValues(typeof(Part))) layers.Add(piece,new List<int>());
             Texture2D Read(string file,int width,int height) {
                 var tex=own(new Texture2D(2,2,TextureFormat.RGBA32,false,true));
                 if(!tex.LoadImage(File.ReadAllBytes(Folder+file)) || tex.width!=width || tex.height!=height)
@@ -59,19 +72,16 @@ namespace Metro.Editor {
             bind=_=>weight;
         }
 
-        // Round trips to the source projections happen only during atlas
-        // generation. Occluded parts use the adjoining material's base tone.
+        // Sample palette anchors without projecting the source into the UVs.
         static Color Sample(Texture2D image,float x,float y,int fallback) {
             Color c=image.GetPixelBilinear(x/image.width,1-y/image.height);
             bool sky=c.b>c.r+.328f && c.g>c.r+.21f;
             return sky?RGB(fallback):c;
         }
-        Color Front(Vector3 p,int fallback)=>Sample(front,p.x,p.y,fallback);
-        static float Rear(float u)=>SmoothStep(0,1,InverseLerp(.12f,-.25f,Cos(2*PI*u)));
 
         void Patch(int width,int height,int nx,int ny,Func<float,float,Vector3> surface,
                    Func<Vector3,float,float,Color> pigment) {
-            const int pad=2;
+            const int pad=5;
             int span=width+2*pad,top=Size,left=0;
             for(int start=0;start+span<=Size;start++) {
                 int h=0;
@@ -115,9 +125,37 @@ namespace Metro.Editor {
             }
         }
 
-        void Wrap(int width,int height,Func<Vector3,float,float,Color> pigment,params Section[] rings) {
+        void Wrap(int width,int height,Func<Vector3,float,float,Color> pigment,params Section[] rings) =>
+            Loft(width,height,false,pigment,rings);
+
+        void Loft(int width,int height,bool head,Func<Vector3,float,float,Color> pigment,params Section[] rings) {
+            float prev=-1;
+            Vector4 row=default;
             Vector3 Surface(float u,float v) {
                 float y=Lerp(rings[0].y,rings[^1].y,v);
+                if(v!=prev) {
+                    row=Interpolate(y);
+                    prev=v;
+                }
+                float a=2*PI*u;
+                if(head) a-=.75f*Sin(a); // concentrate vertices along the bridge
+                float x=row.x+row.y*Sin(a),z=row.w+row.z*Cos(a);
+                if(head && z>14 && y<108) {
+                    float d=y-HairArc(x-157);
+                    z+=3.6f*Exp(-d*d/75)*SmoothStep(0,1,InverseLerp(14,35,z));
+                }
+                if(head && z>32 && y>102 && y<157) {
+                    // Rounded bridge, a small projecting tip and a soft plane
+                    // beneath it. Continuous with the cheek, with no decals.
+                    float dx=x-157;
+                    float ridge=SmoothStep(0,1,InverseLerp(107,134,y))*SmoothStep(0,1,InverseLerp(141,134,y));
+                    float tip=Exp(-Pow((y-133.5f)/(y<133.5f?5.2f:3.1f),2));
+                    z+=2.4f*ridge*Exp(-dx*dx/37)+3.3f*tip*Exp(-dx*dx/16);
+                    z+=.92f*Exp(-Pow((y-141)/9,2)-dx*dx/190);
+                }
+                return new Vector3(x,y,z);
+            }
+            Vector4 Interpolate(float y) {
                 int i=0;
                 while(i<rings.Length-2 && y>rings[i+1].y) i++;
                 float t=InverseLerp(rings[i].y,rings[i+1].y,y);
@@ -132,9 +170,10 @@ namespace Metro.Editor {
                     float n=db*d<=0?0:Sign(d)*Min(Abs(db),Abs(d));
                     q[j]+=k*((1-t)*(m-d)-t*(n-d));
                 }
-                return new Vector3(q.x+q.y*Sin(2*PI*u),y,q.w+q.z*Cos(2*PI*u));
+                return q;
             }
-            Patch(width,height,Clamp(width/8,16,96),Max(10,rings.Length*4),Surface,pigment);
+            if(head) Patch(width,height,112,96,Surface,(p,u,v)=>pigment(p,u-.75f*Sin(2*PI*u)/(2*PI),v));
+            else Patch(width,height,Clamp(width/8,16,96),Max(10,rings.Length*4),Surface,pigment);
         }
 
         public Texture2D Build(SkinnedMeshRenderer renderer,Mesh mesh) {
@@ -145,313 +184,355 @@ namespace Metro.Editor {
             Joint("Lengths","Head",157,122,-29);
             Joint("Ends","Lengths",157,177,-53);
             Joint("Ribbon","Chest",157,186,42);
-            Joint("SkirtFront","Hips",157,338);
-            Joint("SkirtBack","Hips",157,338);
+            for(int i=0;i<Panels;i++) {
+                float a=2*PI*i/Panels;
+                Joint("Pleat"+i,"Hips",159+48*Sin(a),316,41*Cos(a));
+                Joint("Hem"+i,"Pleat"+i,159+80*Sin(a),386,65*Cos(a));
+            }
+            for(int i=0;i<Locks;i++) {
+                float x=157+(i-3)*16;
+                Joint("Lock"+i,"Lengths",x,143,-49);
+                Joint("Tip"+i,"Lock"+i,x,189,-61);
+            }
             foreach(int s in new[]{-1,1}) {
                 string key=s==1?"Left":"Right";
                 Joint(key+"Thigh","Hips",157+s*27,338);
-                Joint(key+"Leg",key+"Thigh",157+s*36,522);
+                Joint(key+"Leg",key+"Thigh",s>0?210:121,522);
                 Joint(key+"Foot",key+"Leg",s>0?227:115,(s>0?752:741)-.08f*Scale/Pixel);
                 Joint(key+"Arm","Chest",157+s*47,195);
                 Joint(key+"Forearm",key+"Arm",157+s*82,296,-3);
                 Joint(key+"Wrist",key+"Forearm",s>0?270:36,365,8);
-                Joint(key+"Fingers",key+"Wrist",s>0?284:20,386,9);
-                Joint(key+"Tips",key+"Fingers",s>0?291:14,398,9);
+                HandJoints(s,key);
             }
-            Bodice();
-            Skirt();
+            BaseBody();
             Hair();
-            foreach(int s in new[]{-1,1}) {
-                string key=s==1?"Left":"Right";
-                Legs(s,key);
-                Sleeves(s,key);
-            }
-            var tex=new Texture2D(Size,Size,TextureFormat.RGBA32,true,true) {name="Turnaround colour",mipMapBias=-.85f,anisoLevel=4};
+            part=Part.Waistcoat;
+            Bodice();
+            part=Part.Pullover;
+            Pullover();
+            part=Part.Jade;
+            Skirt();
+            part=Part.Trousers;
+            Trousers();
+            var tex=new Texture2D(Size,Size,TextureFormat.RGBA32,true,true) {
+                name="Tailoring and turnaround",mipMapBias=-.52f,anisoLevel=12,filterMode=FilterMode.Trilinear
+            };
             tex.SetPixels32(paint);
             tex.Apply();
+            paint=null;
+            body=mesh;
+            neutral=bones.ConvertAll(t=>t.localPosition).ToArray();
             mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(points);
             mesh.SetUVs(0,uv);
-            mesh.SetTriangles(indices,0);
             mesh.boneWeights=weights.ToArray();
-            mesh.bindposes=bones.ConvertAll(t=>t.worldToLocalMatrix*root.localToWorldMatrix).ToArray();
-            mesh.RecalculateNormals();
+            Fit(Top.Waistcoat,Bottom.Jade,1);
             renderer.sharedMesh=mesh;
             renderer.bones=bones.ToArray();
             renderer.rootBone=bones[0];
             renderer.enabled=false;
+            renderer.quality=SkinQuality.Bone4;
             return tex;
         }
 
+        // Apply the same shape map to body landmarks, seams and attachments.
+        // The head and hands retain their proportions as the torso broadens.
+        public void Fit(Top top,Bottom bottom,float build) {
+            build=Clamp(build,.88f,1.22f);
+            Vector3 Shape(Vector3 p) {
+                float amount=(build-1)*SmoothStep(0,1,InverseLerp(1.39f,1.29f,p.y));
+                p.x+=amount*Clamp(p.x,-.20f,.20f);
+                p.z*=1+.55f*amount;
+                return p;
+            }
+            var matrices=new Matrix4x4[bones.Count];
+            Vector3[] origins=new Vector3[bones.Count];
+            for(int i=0;i<bones.Count;i++) {
+                var parent=bones[i].parent;
+                origins[i]=neutral[i]+(parent==root?Vector3.zero:origins[joints[parent.name]]);
+                bones[i].localRotation=Quaternion.identity;
+                bones[i].position=root.TransformPoint(Shape(origins[i]));
+                matrices[i]=bones[i].worldToLocalMatrix*root.localToWorldMatrix;
+            }
+            body.bindposes=matrices;
+            body.SetVertices(points.ConvertAll(Shape));
+            visible.Clear();
+            void Show(Part piece) => visible.AddRange(layers[piece]);
+            Show(Part.Body);
+            Show(top switch { Top.Waistcoat=>Part.Waistcoat, Top.Pullover=>Part.Pullover, _=>Part.Torso });
+            if(bottom==Bottom.Trousers) Show(Part.Trousers);
+            else {
+                Show(Part.Legs);
+                Show(Part.Shorts);
+                if(bottom==Bottom.Jade) Show(Part.Jade);
+            }
+            body.SetTriangles(visible,0);
+            body.RecalculateNormals();
+        }
+
+        // Use the three views for the palette only. Strand edges and
+        // highlights are evaluated in bind space at the atlas texel centres.
         void Hair() {
-            const int gold=0xe3c576;
-            // Back fall. The top of the rear photo continues onto the crown.
-            bind=p=>p.y<164?Blend("Head","Lengths",InverseLerp(119,164,p.y))
-                            :Blend("Lengths","Ends",InverseLerp(164,223,p.y));
-            Wrap(568,284,(p,u,v)=>{
-                float x=258-(p.x-157)*.93f;
-                var rear=Sample(back,x,Min(215,p.y-8),gold);
-                if(rear.b>rear.r*.81f || rear.r<.49f) rear=RGB(0xcda85c);
-                if(p.x>123 && p.x<190 && p.y<=183) {
-                    float shade=.5f+.42f*Sin(p.x*.24f+p.y*.061f);
-                    var hidden=Color.Lerp(RGB(0xaf813a),RGB(0xdabe6b),shade);
-                    return Color.Lerp(hidden,rear,Max(Rear(u),SmoothStep(0,1,InverseLerp(166,184,p.y))));
-                }
-                var c=Front(p,gold);
-                float fade=SmoothStep(0,1,InverseLerp(163,195,p.y));
-                if(c.b>c.r*.83f||c.r<.47f) c=RGB(0xbd974e);
-                return Color.Lerp(c,rear,Max(Rear(u),fade));
+            var crown=Sample(front,162,67,0xf6dc90);
+            var fall=Sample(back,257,134,0xe9c975);
+            var temple=Sample(side,103,113,0xd3ae61);
+            var gold=Color.Lerp(RGB(0xebce78),(crown+fall+temple)/3,.46f);
+            var shadow=RGB(0xa97735);
+            var ink=RGB(0x85552d);
+            var shine=RGB(0xfff1b9);
+
+            // Separate the broad cel tone from the thin tapered brush marks.
+            Color Silk(float flow,float light,float glint,float strength) {
+                float fine=Sin(flow*2.7f)+.5f*Sin(flow*5.1f);
+                float groove=Repeat(flow,16)-8;
+                float taper=.5f+.42f*Sin(flow*.18f+.065f*glint);
+                var color=Color.Lerp(shadow,gold,light+.05f*Sin(.39f*flow)+.009f*fine);
+                color=Color.Lerp(color,ink,strength*Line(groove,.14f+.26f*taper,.20f));
+                color=Color.Lerp(color,shine,.29f*strength*Line(groove-.83f,.22f,.17f));
+                // Break up specular strokes along individual locks instead
+                // of painting a continuous bright ring around the head.
+                float lobe=SmoothStep(0,1,InverseLerp(-.55f,.68f,Sin(flow*.37f)+.45f*Cos(flow*.84f)));
+                float dash=Line(glint+.13f*fine+.55f*Sin(flow*.67f),.31f+1.32f*taper,.32f);
+                return Color.Lerp(color,shine,.66f*dash*lobe+.19f*Line(glint,2.3f,2.6f));
+            }
+
+            bind=p=>p.y<164 ? Blend("Head","Lengths",InverseLerp(119,164,p.y))
+                            : Blend("Lengths","Ends",InverseLerp(164,223,p.y));
+            Wrap(1336,752,(p,u,v)=>{
+                float a=2*PI*u;
+                float flow=304*u+5*Sin(5*v+2*a);
+                float light=.72f-.25f*Cos(a)+.09f*Cos(9*a-3*v)-.26f*v*v;
+                return Silk(flow,light,p.y-172-13*Cos(a)-4*Sin(3*a),.71f*Sin(PI*v));
             },new(83,135,180,8,-22),new(103,109,203,22,-27),
               new(131,106,207,24,-31),new(150,101,212,25,-36),
               new(179,91,224,24,-43),new(200,94,222,22,-48),
-              new(220,112,202,15,-51),new(232,146,172,6,-52),new(233,159,159,0,-53));
+              new(213,113,201,14,-51),new(220,140,174,6,-52),new(221,159,159,0,-53));
 
-            // Individually curved tips sit behind the shoulders.
-            for(int i=-3;i<=3;i++) {
-                float x=157+i*16,h=241-Abs(i)*6+9*Sin(4*i);
-                Wrap(116,202,(p,u,v)=>{
-                    var c=Sample(back,258-(p.x-157)*.94f,p.y-8,gold);
-                    return c.r<.47f||c.b>c.r*.81f?RGB(0xd8b564):c;
-                },new(127,x,x,.1f,-46),new(157,x-11,x+11,10,-54),
-                  new(189,x-13,x+11,13,-64),new(h-19,x-12,x+6,8,-66),
-                  new(h,x+2,x+2,0,-56));
+            for(int k=0;k<Locks;k++) {
+                int i=k-3;
+                float x=157+i*16,h=248-Abs(i)*5+9*Sin(4*i);
+                string lockName="Lock"+k,tipName="Tip"+k;
+                bind=p=>p.y<173 ? Blend("Lengths",lockName,InverseLerp(138,173,p.y))
+                                  : Blend(lockName,tipName,InverseLerp(173,212,p.y));
+                Wrap(312,496,(p,u,v)=>{
+                    float a=2*PI*u;
+                    float light=.57f-.34f*Cos(a-.51f)+.075f*Sin(5*a+4*v)-.16f*v*v;
+                    float glint=p.y-164-9*Cos(a)-6*Sin(i);
+                    float flow=64*u+3.4f*Sin(4*v+i);
+                    float lift=SmoothStep(0,1,InverseLerp(143,194,p.y));
+                    return Silk(flow,Lerp(.84f,light,lift),glint,.65f*Sin(PI*v));
+                },new(126,x,x,.1f,-42),new(152,x-11,x+13,9,-50),
+                  new(184,x-14,x+11,12,-62+Abs(i)*2),new(h-19,x-12,x+6,7,-68+Abs(i)*3),
+                  new(h-6,x-8,x+1,3,-63+Abs(i)*3),new(h,x+3,x+3,0,-58+Abs(i)*3));
             }
 
             Attach("Head");
-            Wrap(572,263,(p,u,v)=>{
-                float dx=p.x-157;
-                var c=Front(p,gold);
-                if(p.y>93 && p.y<157 && Abs(dx)<29.3f) {
-                    // Preserve the marginal hair shadow. The open face has no
-                    // eyes, nose, mouth, decals or feature geometry.
-                    float edge=SmoothStep(0,1,InverseLerp(22,29,Abs(dx)));
-                    float face=SmoothStep(0,1,InverseLerp(94,104,p.y))*SmoothStep(0,1,InverseLerp(156,143,p.y));
-                    c=Color.Lerp(c,Color.Lerp(RGB(0xeaddda),RGB(0xe4d4ce),edge),face);
+            Loft(2144,736,true,(p,u,v)=>{
+                float x=p.x-157,y=p.y,a=u*2*PI;
+                float edge=Abs(x+.45f);
+                float part=Abs(x+12);
+                float arc=HairArc(x);
+                float frontWeight=SmoothStep(0,1,InverseLerp(.08f,.66f,Cos(a)));
+                float line=90+.017f*Pow(Max(0,edge-10),2)+1.5f*Exp(-part*part/13);
+                float mask=SmoothStep(0,1,InverseLerp(24,32,p.z))*
+                    SmoothStep(0,1,InverseLerp(33,28,edge))*SmoothStep(0,1,InverseLerp(line-.25f,line+.26f,y));
+                // The front opening continues around the underside of the jaw.
+                mask=Max(mask,SmoothStep(0,1,InverseLerp(135,149,y))*SmoothStep(0,1,InverseLerp(12,23,p.z)));
+                var skin=Color.Lerp(RGB(0xefe0dc),RGB(0xdfbfb5),.39f*SmoothStep(0,1,InverseLerp(15,29,edge)));
+                float under=Exp(-Pow((y-137)/2.5f,2)-x*x/26);
+                skin=Color.Lerp(skin,RGB(0xc88e80),.23f*under+.48f*Exp(-Abs(y-line)*.35f));
+                if(mask>=1) return skin;
+                float upper=SmoothStep(0,1,InverseLerp(53,79,y));
+                float light=.94f-.38f*SmoothStep(0,1,InverseLerp(87,146,y));
+                float flow=272*u+7*Sin(a*2+v*4);
+                float sheen=y-82+5*Sin(a*3+.6f);
+                var hair=Silk(flow,light,sheen,.43f*upper);
+                if(frontWeight>0) {
+                    float d=y-arc;
+                    float sweep=.93f-.45f*SmoothStep(0,1,InverseLerp(3,10,d));
+                    var band=Silk(1.2f*d+3*Sin(x*.04f),sweep,y-75+.34f*x,.18f);
+                    float end=SmoothStep(0,1,InverseLerp(42,26,edge));
+                    float pressure=SmoothStep(0,1,InverseLerp(0,10,part))*end;
+                    band=Color.Lerp(band,ink,.8f*Line(d-6,.52f,.23f)*pressure);
+                    band=Color.Lerp(band,ink,.63f*Line(d+5,.32f,.19f)*pressure);
+                    band=Color.Lerp(band,shine,.58f*Line(d+4,.48f,.28f)*pressure);
+                    band=Color.Lerp(band,ink,.72f*Line(x+12+.23f*(y-86),.58f,.27f)*
+                        SmoothStep(0,1,InverseLerp(64,83,y)));
+                    band=Color.Lerp(band,ink,.75f*Line(y-line,.6f,.2f)*end);
+                    hair=Color.Lerp(hair,band,frontWeight);
                 }
-                var r=Sample(back,258-dx,p.y-9,gold);
-                if(p.y<91 && (c.b>c.r*.85f || c.r<.49f)) c=RGB(0xe4cc80);
-                if(r.b>r.r*.81f || r.r<.49f) r=RGB(gold);
-                float w=SmoothStep(0,1,InverseLerp(.77f,.22f,Abs(Cos(2*PI*u))));
-                var profile=Sample(side,139+p.z,p.y-9,gold);
-                if(profile.r<.53f||profile.b>profile.r*.78f) profile=RGB(0xe5d086);
-                if(p.y>140 && p.z>19 && Abs(dx)<36) {
-                    w*=SmoothStep(0,1,InverseLerp(18,34,Abs(dx)));
-                    r=RGB(0xecdcd8);
-                }
-                return Color.Lerp(Color.Lerp(c,r,Rear(u)),profile,w);
+                return Color.Lerp(hair,skin,mask);
             },new(51,156,157,.5f),new(53,141,172,15),new(57,132,182,26),
               new(67,120,193,38),new(79,113,199,46),new(97,109,204,50),
               new(112,109,204,49),new(132,113,200,45,1),new(144,122,192,39,5),
               new(155,138,176,23,20),new(163,151,163,7,33),new(164,157,157,.1f,36));
-            // Swept side locks. Keep the roots fixed at the crown.
+
             bind=p=>Blend("Head","Fringe",InverseLerp(96,145,p.y));
             foreach(int s in new[]{-1,1}) {
                 float x=157+39*s;
-                Wrap(116,166,(p,u,v)=>{
-                    var c=Front(p,gold);
-                    float shade=.5f+.36f*Cos(PI*4*u+.35f);
-                    var goldPaint=Color.Lerp(RGB(0xb68a41),RGB(0xf0db91),shade);
-                    float amount=SmoothStep(0,1,InverseLerp(.14f,.75f,Cos(PI*2*u)));
-                    return Color.Lerp(goldPaint,c, c.r<.45f||c.b>c.r*.82f?0:amount);
-                },new(79,x,x,0,20),new(103,x-9,x+9,10,28),
-                  new(116,x-8,x+9,10,27),new(139,x-7-3*s,x+7-3*s,8,29),
-                  new(151,x-7-5*s,x+5-5*s,6,31),new(161,x-4*s,x-4*s,.1f,34));
-                float tip=157+s*57;
-                Wrap(60,62,(p,u,v)=>Color.Lerp(RGB(0xd0ab56),Front(p,gold),.55f),new(100,x,x,0,13),
-                     new(113,x-8,x+9,6,18),new(116,Min(x,tip),Max(x,tip),3,17),
-                     new(121,x+6*s,x+6*s,.1f,17));
+                Wrap(340,496,(p,u,v)=>{
+                    float a=2*PI*u;
+                    float light=.65f+.31f*Cos(a-.24f*s)-.18f*v*v;
+                    return Silk(64*u+2.5f*Sin(4*v),light,p.y-95+Sin(a)*3,.76f*Sin(PI*v));
+                },new(72,x-8*s,x-8*s,0,20),new(86,x-7-3*s,x+7-3*s,8,24),new(95,x-9,x+9,11,25),
+                  new(109,x-10,x+9,11,28),new(127,x-9-2*s,x+8-2*s,9,28),
+                  new(143,x-7-5*s,x+7-5*s,8,30),new(154,x-5-6*s,x+4-6*s,5,32),
+                  new(161,x-4*s,x-4*s,.1f,34));
             }
         }
 
-        void Bodice() {
+        // Off-centre part and two unequal sweeps over the forehead.
+        static float HairArc(float x) {
+            float d=Abs(x+12);
+            return 88-1.32f*d+(x < -12?.044f:.029f)*d*d;
+        }
+
+        void BaseBody() {
+            part=Part.Body;
             Attach("Chest");
-            Wrap(176,84,(p,u,v)=>p.y<164?RGB(0xe9c8bf):Front(p,0xf0e7df),
-                 new(141,139,175,17),new(165,144,170,17),new(172,139,176,21),
-                 new(182,133,181,25));
-            bind=p=>Blend("Chest","Hips",InverseLerp(247,301,p.y));
-            Wrap(573,285,(p,u,v)=>{
-                var r=Sample(back,267-(p.x-157),p.y-6,0x353244);
-                if(r.r>.55f&&r.b<.7f*r.r) r=RGB(0x393648);
-                if(p.y<180) r=RGB(0xe6e3e2);
-                var f=Front(p,0x373447);
-                if(p.y>216 && f.r>.56f && Abs(p.x-157)>32) f=RGB(0x353241);
-                float q=SmoothStep(0,1,InverseLerp(.56f,.16f,Abs(Cos(2*PI*u))));
-                return Color.Lerp(Color.Lerp(f,r,Rear(u)),RGB(p.y<209?0xe0dfdd:0x3c3946),q);
-            },new(174,142,173,22),new(178,131,184,27),new(184,115,199,33),
-              new(194,108,206,37),new(212,113,203,43,5),new(228,113,201,46,8),
-              new(243,119,197,39,5),new(264,122,196,33,3),new(283,120,198,33,2),
-              new(297,117,201,35,1),new(299,118,200,35,1),new(301,139,176,20,0));
-            bind=p=>Blend("Chest","Ribbon",InverseLerp(177,205,p.y));
-            Wrap(258,107,(p,u,v)=>Front(p,0x7ab4b1),
-                 new(176,135,178,2,31),new(181,131,181,7,34),
-                 new(194,134,179,9,40),new(201,138,175,6,43));
+            Wrap(192,96,(p,u,v)=>Color.Lerp(RGB(0xd59c94),RGB(0xf3d7cb),v),
+                new(141,139,175,17),new(165,144,170,16),new(177,141,173,18),new(186,133,181,23));
+            part=Part.Torso;
+            Waist();
+            Wrap(640,320,(p,u,v)=>Knit(u,v,0x384059,0x575f7c),
+                 new(170,141,173,17),new(180,125,189,26),new(191,106,208,32),
+                 new(210,114,200,39,4),new(228,115,199,41,7),new(248,123,191,32,4),
+                 new(277,124,190,29),new(304,118,196,33),new(321,112,202,36));
+            part=Part.Shorts;
+            Attach("Hips");
+            Wrap(512,164,(p,u,v)=>Knit(u,v,0x26263d,0x45475f),
+                 new(288,121,193,32),new(306,115,199,36),new(338,105,209,40),
+                 new(356,107,207,36),new(369,116,198,29),new(378,151,163,6));
             foreach(int s in new[]{-1,1}) {
-                float x=157+12*s;
-                Wrap(67,67,(p,u,v)=>Front(p,0x7ab4b1),new(192,x-4,x+4,4,44),
-                     new(207,x-5,x+6,3,50),new(219,x-6+s*3,x+6+s*3,2,55));
+                string key=s==1?"Left":"Right";
+                part=Part.Body;
+                Arm(s,key);
+                Legs(s,key);
             }
         }
 
-        void Skirt() {
-            bind=p=>{
-                float k=SmoothStep(0,1,InverseLerp(300,413,p.y));
-                float f=SmoothStep(0,1,InverseLerp(-60,60,p.z));
-                return new BoneWeight {
-                    boneIndex0=joints["Hips"],weight0=1-k,
-                    boneIndex1=joints["SkirtFront"],weight1=k*f,
-                    boneIndex2=joints["SkirtBack"],weight2=k*(1-f)
-                };
-            };
-            // The side photograph sets the depth of the flare. Rounded
-            // side seams keep the dark border continuous around the dress.
-            Vector3 Drape(float u,float v,bool lining) {
-                float a=u*PI*2,x=Sin(a),z=Cos(a);
-                float r=1-Pow(1-v,1.29f);
-                float hem=454-15*SmoothStep(0,1,Abs(x)*1.56f)+2*x;
-                float fold=lining ? 2.5f*Cos(22*a)-3 : 0;
-                float y=Lerp(lining?404:290,lining?hem+16+4*Cos(10*a):hem,v);
-                float flare=lining?Lerp(.756f,1.014f,v):r;
-                float width=39+62*flare+fold;
-                float depth=33+50*flare+fold;
-                return new Vector3(159+x*width,y,depth*z);
-            }
-            foreach(bool liner in new[]{false,true}) {
-                Patch(1056,liner?132:333,112,liner?14:36,(u,v)=>Drape(u,v,liner),(p,u,v)=>{
-                    int fill=liner?0xd2cbd3:0x719e9e;
-                    float dx=p.x-158;
-                    var f=Front(p,fill);
-                    if(!liner && p.y>392 && f.g>f.r+.26f && f.b>f.r+.30f) f=RGB(0x346880);
-                    var b=Sample(back,263-dx*.92f,p.y-3,fill);
-                    if(!liner && Abs(dx)>42 && p.y<390) {
-                        float fade=SmoothStep(0,1,InverseLerp(42,52,Abs(dx)));
-                        float t=InverseLerp(310,390,p.y);
-                        var cloth=Color.Lerp(RGB(0x86bab5),RGB(0x64a0a8),t);
-                        if(f.r<.28f) f=Color.Lerp(f,cloth,fade);
-                        if(b.r<.28f) b=Color.Lerp(b,cloth,fade);
-                    }
-                    if(liner) {
-                        if(f.r>f.b+.058f || f.r<.49f) f=RGB(fill);
-                        if(b.r>b.b+.058f || b.r<.49f) b=RGB(fill);
-                    }
-                    float edge=SmoothStep(0,1,InverseLerp(.36f,.055f,Abs(Cos(u*PI*2))));
-                    float r=InverseLerp(295,439,p.y);
-                    var other=Color.Lerp(RGB(0x749da0),RGB(0x47829a),r);
-                    if(liner) other=RGB(0xc4c2cb);
-                    else if(p.y>418 && p.y<429) other=RGB(0x2f6075);
-                    if(!liner && p.y>407 && Abs(dx)>59) {
-                        float band=422+6*InverseLerp(61,97,Abs(dx));
-                        other=Color.Lerp(RGB(0x5c96a1),RGB(0x305f76),SmoothStep(0,1,InverseLerp(5,3,Abs(p.y-band))));
-                        edge=Max(edge,SmoothStep(0,1,InverseLerp(60,78,Abs(dx))));
-                    }
-                    return Color.Lerp(Color.Lerp(f,b,Rear(u)),other,edge);
-                });
-            }
-            // Folded side tabs continue beyond the skirt silhouette.
-            foreach(int sign in new[]{-1,1}) {
-                for(int k=0;k<2;k++) {
-                    float x=159+sign*(53+24*k),y=321+46*k;
-                    Wrap(94,55,(p,u,v)=>{
-                        var c=Sample(side,141+Sin(PI*2*u)*16,312+53*k+20*v,0x294d63);
-                        return c.r>.31f?RGB(0x29465b):c;
-                    },new(y-10,x-4-3*sign,x+4-3*sign,10,13),new(y-5,x-6-2*sign,x+6-2*sign,16,13),
-                      new(y,x-7,x+7,15,13),new(y+9,x-6+sign*3,x+6+sign*3,15,13),
-                      new(y+11,x+sign*3,x+sign*3,.1f,13));
-                }
-            }
+        void Waist() => bind=p=>Blend("Chest","Hips",InverseLerp(247,301,p.y));
+
+        static Color Skin(Vector3 p,float u,float v) {
+            float light=.55f+.37f*Cos(2*PI*u-.34f)+.08f*Sin(4*PI*u);
+            var skin=Color.Lerp(RGB(0xdea9a5),RGB(0xffe7df),light);
+            return Color.Lerp(skin,RGB(0xe4aaa0),.26f*Exp(-Pow((p.y-521)/14,2)));
         }
 
         void Legs(int s,string key) {
-            bool right=s>0;
-            float x=right?227:115;
-            float sole=right?752:741;
-            bind=p=>Blend(key+"Thigh",key+"Leg",InverseLerp(494,548,p.y));
-            Color Skin(Vector3 p,float u,float v) {
-                float sy=Max(472,p.y);
-                var c=Sample(front,p.x,sy,0xeadedb);
-                if(sy<480 && p.x>136 && p.x<148) c=RGB(0xdbc1bc);
-                float w=SmoothStep(0,1,InverseLerp(.63f,.31f,Abs(Cos(2*PI*u))));
-                var edge=Color.Lerp(RGB(0xdabcb7),RGB(0xe6d7d2),.51f+.46f*Sin(2*PI*u));
-                if(c.r<.77f || c.g>c.r+.05f) c=edge;
-                return Color.Lerp(RGB(0xd9b5af),Color.Lerp(c,edge,w),SmoothStep(0,1,InverseLerp(439,475,p.y)));
-            }
-            if(right) {
-                Wrap(227,470,Skin,new(346,165,206,20),new(436,175,223,26),
+            float x=s>0?227:115;
+            float sole=s>0?752:741;
+            float hip=157+27*s;
+            part=Part.Shorts;
+            bind=p=>Blend("Hips",key+"Thigh",InverseLerp(326,362,p.y));
+            Wrap(248,162,(p,u,v)=>Knit(u,v,0x29283d,0x48475e),
+                 new(322,hip-19,hip+19,24),new(350,hip-26,hip+26,29),
+                 new(385,hip-27+5*s,hip+27+5*s,28),new(402,hip-26+6*s,hip+26+6*s,26));
+            part=Part.Legs;
+            bind=p=>Blend(key+"Thigh",key+"Leg",InverseLerp(492,548,p.y));
+            if(s>0)
+                Wrap(252,574,Skin,new(350,163,205,22),new(397,167,213,23),new(438,172,220,25),
                      new(467,179,227,24),new(505,185,228,22,2),new(530,190,230,21,3),
-                     new(561,198,238,22,0),new(583,202,241,21,-2),
-                     new(635,214,239,14),new(664,217,237,12));
-            } else {
-                Wrap(227,470,Skin,new(346,109,150,20),new(436,99,143,25),
-                     new(468,99,144,23),new(503,101,142,21,2),new(526,101,140,20,3),
-                     new(552,97,135,22),new(576,97,135,21,-2),
-                     new(620,102,129,15),new(652,104,126,12));
-            }
+                     new(561,198,238,22),new(583,202,241,21,-2),new(635,214,239,14),new(664,217,237,12));
+            else
+                Wrap(252,574,Skin,new(350,109,151,22),new(397,102,148,23),new(438,99,145,24),
+                     new(467,99,144,23),new(503,101,142,21,2),new(526,101,140,20,3),
+                     new(552,97,135,22),new(576,97,135,21,-2),new(620,102,129,15),new(652,104,126,12));
+            part=Part.Body;
             bind=p=>Blend(key+"Leg",key+"Foot",InverseLerp(sole-73,sole-43,p.y));
             float h=sole-100;
-            Wrap(341,206,(p,u,v)=>{
-                var c=Front(p,0x373341);
-                if(c.r>.49f || c.b>c.r+.15f) c=RGB(0x393644);
-                var r=Sample(back,(right?297:184)+(x-p.x)*.95f,p.y-(right?3:10),0x373545);
-                float z=p.z;
-                var soleColor=Sample(side,113+z,p.y+757-sole,0x373241);
-                float edge=SmoothStep(0,1,InverseLerp(.62f,.08f,Abs(Cos(2*PI*u))));
-                return Color.Lerp(Color.Lerp(c,r.r>.52f?RGB(0x393744):r,Rear(u)),
-                                  soleColor.r>.55f||soleColor.b>soleColor.r+.15f?RGB(0x383441):soleColor,edge);
-            },new(h-3,x-8,x+8,11),new(h,x-16,x+16,17),
-              new(h+7,x-17,x+16,18),new(h+28,x-16,x+15,17),
-              new(h+45,x-14,x+14,16),new(h+60,x-15,x+15,21,4),
-              new(h+72,x-16,x+(right?19:16),33,15),new(h+83,x-18,x+(right?23:16),41,22),
-              new(h+94,x-18,x+(right?24:16),42,22),new(h+99,x-13,x+(right?17:12),36,22),
-              new(sole,x,x,0,22));
+            Wrap(600,416,Boot,new(h-3,x-8,x+8,11),new(h,x-16,x+16,17),
+              new(h+7,x-17,x+17,18),new(h+25,x-16,x+16,17),new(h+29,x-17,x+17,18),
+              new(h+33,x-15,x+15,15),new(h+45,x-14,x+14,16),new(h+60,x-15,x+15,21,4),
+              new(h+72,x-17,x+17,33,15),new(h+83,x-19,x+19,41,22),
+              new(h+92,x-19,x+19,42,22),new(h+96,x-18,x+18,41,22),
+              new(h+99,x-17,x+17,38,22),new(sole,x,x,0,22));
         }
 
-        void Sleeves(int s,string key) {
-            bool right=s>0;
-            // The two elbows in the front reference sit at different heights.
-            Section Pair(float y,float a,float b,float depth,float z=0) {
-                return right ? new Section(y,a,b,depth,z) :
-                    new Section(y,313-b,313-a,depth,z);
+        // Palm coordinates in the same bind space as the forearm. Use
+        // the same arch and knuckle offsets for skinning and joint pivots.
+        public static readonly string[] Digits={"Index","Middle","Ring","Little"};
+        static readonly float[] FingerLengths={29.5f,32,29.8f,23.5f};
+        static float Across(int j)=>(j-1.5f)*6.12f;
+        static float Knuckle(int j)=>32-.025f*Across(j)*Across(j)-.45f*j;
+        static Vector3 Hand(int s,float along,float across,float depth) {
+            float wide=.68f*across+.733f*depth;
+            return new Vector3((s>0?270:36)+s*(.48f*along+.877f*wide),365+.877f*along-.48f*wide,
+                               8-.733f*across+.68f*depth);
+        }
+
+        void HandJoints(int s,string key) {
+            void Pivot(string name,string parent,Vector3 p) => Joint(key+name,key+parent,p.x,p.y,p.z);
+            Pivot("Thumb","Wrist",Hand(s,11,-8,-2));
+            Pivot("ThumbEnd","Thumb",Hand(s,25,-14,-4));
+            for(int j=0;j<Digits.Length;j++) {
+                var digit=Digits[j];
+                float x=Across(j),y=Knuckle(j),d=-.014f*x*x,length=FingerLengths[j];
+                Pivot(digit,"Wrist",Hand(s,y,x,d));
+                Pivot(digit+"Mid",digit,Hand(s,y+.46f*length,x,d));
+                Pivot(digit+"End",digit+"Mid",Hand(s,y+.76f*length,x,d));
             }
-            Attach(key+"Arm");
-            Wrap(265,174,(p,u,v)=>{
-                var c=Front(p,0xd5d2d8);
-                if(c.r<.40f && p.y<227 || c.g>c.r+.12f) c=RGB(0xc5c3ca);
-                float edge=SmoothStep(0,1,InverseLerp(.7f,.18f,Abs(Cos(2*PI*u))));
-                var other=Sample(side,122+p.z,p.y-7,0xd3d0d4);
-                if(other.r<.47f||other.r>other.g+.066f) other=RGB(0xcccbd0);
-                return Color.Lerp(c,other,edge);
-            },Pair(184,189,196,9),Pair(191,186,208,21),Pair(207,188,220,27),
-              Pair(229,196,232,27),Pair(235,196,234,25),Pair(245,198,231,18),
-              Pair(251,198,231,18),Pair(259,198,235,20),Pair(265,199,236,19),Pair(266,202,219,14));
-            bind=p=>Blend(key+"Arm",key+"Forearm",InverseLerp(275,314,p.y));
-            Color Skin(Vector3 p,float u,float v) {
-                var c=Front(p,0xefd6d0);
-                float w=SmoothStep(0,1,InverseLerp(.78f,.40f,Abs(Cos(2*PI*u))));
-                if(c.r<.73f || c.g>c.r+.04f) c=RGB(0xe9d7d2);
-                return Color.Lerp(c,RGB(0xe5cfca),w);
+        }
+
+        void Arm(int s,string key) {
+            float wrist=s>0?270:36;
+            Section Pair(float y,float a,float b,float depth,float z=0) =>
+                s>0 ? new Section(y,a,b,depth,z) : new Section(y,314-b,314-a,depth,z);
+            bind=p=>p.y<342 ? Blend(key+"Arm",key+"Forearm",InverseLerp(275,314,p.y))
+                            : Blend(key+"Forearm",key+"Wrist",InverseLerp(353,375,p.y));
+            part=Part.Torso;
+            Wrap(212,186,Skin,Pair(186,198,205,6),Pair(197,188,218,16),Pair(217,194,225,16),
+                Pair(242,203,232,15),Pair(253,208,235,14));
+            part=Part.Body;
+            // The palm and roots share a wash across the knuckle line.
+            Color HandSkin(Vector3 p,float u,float v) {
+                float along=.48f*s*(p.x-wrist)+.877f*(p.y-365);
+                float edge=InverseLerp(15,2,Abs(along-32));
+                return Color.Lerp(Skin(p,u,v),RGB(0xf8dcd4),edge*.86f);
             }
-            if(right)
-                Wrap(160,222,Skin,new(251,207,227,12),new(265,209,235,13),new(291,219,247,12,-3),
-                    new(305,225,254,13,-2),new(330,241,263,11,3),new(359,258,275,8,8),new(365,260,280,7,8));
-            else
-                Wrap(160,222,Skin,new(251,84,107,12),new(265,77,105,13),new(291,65,94,13,-3),
-                    new(305,58,85,13,-2),new(330,46,69,11,3),new(359,31,48,8,8),new(365,27,47,7,8));
-            bind=p=>Blend(key+"Forearm",key+"Wrist",InverseLerp(353,370,p.y));
-            Section Hand(float y,float a,float b,float d,float z=9)=>right ?
-                new Section(y,a,b,d,z) : new Section(y,308-b,308-a,d,z);
-            Wrap(126,84,Skin,Hand(358,259,274,7,8),Hand(365,260,281,8,8),
-                 Hand(380,266,295,7),Hand(386,272,298,6));
-            bind=p=>p.y<393?Blend(key+"Wrist",key+"Fingers",InverseLerp(379,391,p.y))
-                             :Blend(key+"Fingers",key+"Tips",InverseLerp(394,404,p.y));
-            Wrap(42,50,Skin,Hand(374,264,273,4,10),Hand(390,273,281,3,11),Hand(400,279,282,1,12));
-            for(int j=0;j<4;j++) {
-                float x=281+j*4.6f;
-                float tip=290+3.6f*j;
-                // Stagger the fingertips in depth as the palm rolls inward.
-                float z=12-2.3f*j;
-                float end=412-Abs(j-1)*3;
-                Wrap(40,58,Skin,Hand(381,x-3,x+3,3,Lerp(9,z,.58f)),
-                     Hand(394,tip-3,tip+1,2.4f,z),Hand(end-3,tip-2,tip+1,1.9f,z+2),
-                     Hand(end,tip-1,tip-1,0,z+3));
+            // Transport the cross section from elbow to knuckles. Joining
+            // both on one grid removes the overlapping seam at the wrist.
+            Patch(244,422,32,66,(u,v)=>{
+                float angle=2*PI*u;
+                float y=Lerp(251,395.70f,v);
+                float t=InverseLerp(251,365,y);
+                float x=Lerp(s>0?220.5f:93.5f,wrist,t)-s*5*Sin(PI*t);
+                float r=13+.7f*Sin(PI*t)-5.9f*SmoothStep(0,1,InverseLerp(294,364,y));
+                float z=-3*Sin(t*PI)+8*SmoothStep(0,1,InverseLerp(294,361,y));
+                var arm=new Vector3(x+r*Sin(angle),y,z+r*.96f*Cos(angle));
+                float a=s*angle-.823f;
+                float palm=InverseLerp(365,395.70f,y);
+                float w=7.55f+5.2f*SmoothStep(0,1,InverseLerp(0,.72f,palm))-2.4f*SmoothStep(0,1,InverseLerp(.85f,1,palm));
+                float width=w*Sin(a);
+                var hand=Hand(s,(y-365)/.877f-.025f*width*width*palm,width,
+                    (6.8f-2.55f*palm)*Cos(a)-.014f*width*width*palm);
+                return Vector3.Lerp(arm,hand,SmoothStep(0,1,InverseLerp(340,365,y)));
+            },HandSkin);
+            bind=p=>{
+                float along=.48f*s*(p.x-wrist)+.877f*(p.y-365);
+                return along<19 ? Blend(key+"Wrist",key+"Thumb",InverseLerp(8,16,along))
+                                : Blend(key+"Thumb",key+"ThumbEnd",InverseLerp(22,28,along));
+            };
+            Patch(84,104,16,20,(u,v)=>{
+                float a=s*2*PI*u-.823f,r=(4.7f-2.3f*v)*Sqrt(Clamp01((1-v)*9))*SmoothStep(0,1,v*5);
+                return Hand(s,6+32*v,-4-10.2f*Sin(v*1.8f)+r*Sin(a),-1-5*v+r*Cos(a));
+            },HandSkin);
+            for(int j=0;j<Digits.Length;j++) {
+                float x=Across(j),start=Knuckle(j),length=FingerLengths[j];
+                string baseJoint=key+Digits[j],middle=baseJoint+"Mid",end=baseJoint+"End";
+                bind=p=>{
+                    float along=.48f*s*(p.x-wrist)+.877f*(p.y-365)-start;
+                    float t=along/length;
+                    if(t<.26f) return Blend(key+"Wrist",baseJoint,InverseLerp(-3,4,along));
+                    if(t<.62f) return Blend(baseJoint,middle,InverseLerp(.34f,.58f,t));
+                    return Blend(middle,end,InverseLerp(.65f,.87f,t));
+                };
+                Patch(80,106,16,24,(u,v)=>{
+                    float a=s*2*PI*u-.823f;
+                    float r=(3.4f-.92f*v-.17f*Max(0,j-1))*Sqrt(Clamp01(1-Pow(v,24)));
+                    float y=start-5+(length+5)*v;
+                    return Hand(s,y,x*(1-.024f*v)+r*Sin(a),-.014f*x*x+.98f*r*Cos(a));
+                },HandSkin);
             }
         }
     }

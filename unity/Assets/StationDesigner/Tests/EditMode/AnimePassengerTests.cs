@@ -15,7 +15,7 @@ public sealed class AnimePassengerTests {
 
     [SetUp]
     public void Open() {
-        type=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetType("Metro.Editor.AnimePassengerStudy")).First(t=>t!=null);
+        type=UnityEditor.TypeCache.GetTypesDerivedFrom<UnityEditor.EditorWindow>().First(t=>t.FullName=="Metro.Editor.AnimePassengerStudy");
         window=ScriptableObject.CreateInstance(type);
         if(!(bool)Invoke("Setup")) Assert.Ignore("Internal review catalogue required.");
     }
@@ -80,6 +80,87 @@ public sealed class AnimePassengerTests {
         }
     }
 
+    [Test]
+    public void FittedWardrobeAndGait() {
+        var atlas=(Texture2D)type.GetProperty("Atlas").GetValue(window);
+        if(!atlas) Assert.Ignore("The three private turnaround images are required.");
+        Assert.AreEqual(4096,atlas.width);
+        var skin=(SkinnedMeshRenderer)Invoke("Skin",0);
+        var mesh=skin.sharedMesh;
+        var bind=mesh.bindposes;
+        var original=mesh.triangles;
+        var bones=skin.bones;
+        var layouts=new System.Collections.Generic.HashSet<string>();
+        for(int shirt=0;shirt<3;shirt++)
+            for(int lower=0;lower<3;lower++) {
+                Invoke("Dress",shirt,lower,1f);
+                CollectionAssert.AreEqual(bones,skin.bones);
+                var indices=mesh.triangles;
+                Assert.IsTrue(indices.All(i=>i>=0 && i<mesh.vertexCount));
+                var current=mesh.bindposes;
+                for(int i=0;i<bind.Length;i++)
+                    Assert.Less(Vector3.Distance(bind[i].inverse.MultiplyPoint3x4(Vector3.zero),
+                        current[i].inverse.MultiplyPoint3x4(Vector3.zero)),.00001f);
+                layouts.Add($"{indices.Length}/{indices[^1]}/{indices.Max()}");
+                Invoke("Pose","Walk",.44f,1,0f,false);
+            }
+        Assert.AreEqual(9,layouts.Count);
+        Invoke("Dress",1,0,1.18f);
+        float broad=Joint(0,"LeftArm").localPosition.x;
+        Invoke("Dress",0,0,1f);
+        Assert.Greater(Mathf.Abs(broad),Mathf.Abs(Joint(0,"LeftArm").localPosition.x));
+        CollectionAssert.AreEqual(original,mesh.triangles);
+        var vertices=mesh.vertices;
+        // The profile must project forward on the centreline and taper
+        // smoothly into the cheek at the same height.
+        var nose=vertices.Where(p=>Mathf.Abs(p.y-(747-133.5f)*.00236f)<.0024f).ToArray();
+        float projection=nose.Where(p=>Mathf.Abs(p.x)<.002f).Max(p=>p.z)
+            -nose.Where(p=>Mathf.Abs(Mathf.Abs(p.x)-.019f)<.003f).Max(p=>p.z);
+        Assert.That(projection,Is.InRange(.007f,.019f),"Nose relief");
+        var weights=mesh.boneWeights;
+        var foot=Array.IndexOf(bones,Joint(0,"LeftFoot"));
+        var sole=Enumerable.Range(0,vertices.Length).Where(i=>vertices[i].y<.006f &&
+            weights[i].boneIndex1==foot && weights[i].weight1>.999f).ToArray();
+        Assert.Greater(sole.Length,20);
+        foreach(var (walk,speed) in new[]{("WalkSlow",.9f),("Walk",1.15f),("WalkFast",1.4f)}) {
+            float travel=(float)Invoke("Duration",walk)*speed*(float)Invoke("StatureScale",0);
+            float hemBend=0,fan=0,skid=0,clearance=0;
+            Vector3 anchor=default;
+            Invoke("Pose",walk,0f,1,0f,false);
+            var begin=bones.Select(b=>b.localRotation).ToArray();
+            for(int f=0;f<=64;f++) {
+                float phase=f/64f;
+                Invoke("Pose",walk,phase,1,0f,false);
+                foreach(string side in new[]{"Left","Right"}) {
+                    Vector3 wrist=Joint(0,side+"Wrist").position;
+                    Vector3 forearm=wrist-Joint(0,side+"Forearm").position;
+                    Vector3 palm=.5f*(Joint(0,side+"Middle").position+Joint(0,side+"Ring").position)-wrist;
+                    Assert.Less(Vector3.Angle(palm,forearm),13f,walk+" wrist bend "+side);
+                    var index=Joint(0,side+"IndexMid").localRotation;
+                    var little=Joint(0,side+"LittleMid").localRotation;
+                    Assert.Greater(Quaternion.Angle(index,little),7f,walk+" independent finger curl");
+                }
+                hemBend=Mathf.Max(hemBend,Quaternion.Angle(Joint(0,"Hem1").localRotation,Joint(0,"Hem7").localRotation));
+                fan=Mathf.Max(fan,Quaternion.Angle(Joint(0,"Tip0").localRotation,Joint(0,"Tip6").localRotation));
+                Matrix4x4 shoe=bones[foot].localToWorldMatrix*bind[foot];
+                float floor=sole.Min(i=>shoe.MultiplyPoint3x4(vertices[i]).y);
+                if(phase<=.58f) clearance=Mathf.Max(clearance,Mathf.Abs(floor));
+                Assert.Greater(floor,-.003f,walk+" floor penetration at "+f);
+                if(f<8 || f>25) continue;
+                Vector3 point=shoe.MultiplyPoint3x4(vertices[sole[0]])+Vector3.forward*(phase*travel);
+                if(f==8) anchor=point;
+                skid=Mathf.Max(skid,Vector3.Distance(point,anchor));
+            }
+            Assert.Less(skid,.001f,walk+" stance slide");
+            Assert.Less(clearance,.004f,walk+" sole clearance");
+            Assert.Greater(hemBend,2f,walk+" independent hem panels");
+            Assert.Greater(fan,1f,walk+" independent hair tips");
+            for(int i=0;i<bones.Length;i++)
+                Assert.Less(Quaternion.Angle(begin[i],bones[i].localRotation),.1f,walk+" loop "+bones[i].name);
+            TestContext.WriteLine($"{walk} max slide {skid*1000:F3} mm, contact error {clearance*1000:F2} mm, hem {hemBend:F1}°, hair {fan:F1}°");
+        }
+    }
+
     // Optional local interchange for tools/unity-assets/export-anime-study.mjs.
     // Bind transforms come from the mesh, independent of the current preview pose.
     void RecordSkins() {
@@ -88,7 +169,7 @@ public sealed class AnimePassengerTests {
         var feet=skeletons.Select(bones=>new[]{bones.First(b=>b.name=="LeftFoot"),bones.First(b=>b.name=="RightFoot")}).ToArray();
         using var file=new BinaryWriter(File.Create(Folder+"/study.bin"));
         void Point(Vector3 p) { file.Write(-p.x); file.Write(p.y); file.Write(p.z); }
-        file.Write(2); // Binary layout version
+        file.Write(3); // Four skin influences and named wardrobe index buffers.
         file.Write(skins.Length);
         for(int i=0;i<skins.Length;i++) {
             var bones=skeletons[i];
@@ -120,13 +201,25 @@ public sealed class AnimePassengerTests {
                 }
             }
             foreach(var w in mesh.boneWeights) {
-                file.Write(w.boneIndex0); file.Write(w.boneIndex1); file.Write(w.boneIndex2);
-                file.Write(w.weight0); file.Write(w.weight1); file.Write(w.weight2);
+                file.Write(w.boneIndex0); file.Write(w.boneIndex1); file.Write(w.boneIndex2); file.Write(w.boneIndex3);
+                file.Write(w.weight0); file.Write(w.weight1); file.Write(w.weight2); file.Write(w.weight3);
             }
-            var indices=mesh.triangles;
-            file.Write(indices.Length);
-            for(int j=0;j<indices.Length;j+=3) {
-                file.Write(indices[j]); file.Write(indices[j+2]); file.Write(indices[j+1]);
+            void Outfit(string id) {
+                file.Write(id);
+                var indices=mesh.triangles;
+                file.Write(indices.Length);
+                for(int j=0;j<indices.Length;j+=3) {
+                    file.Write(indices[j]); file.Write(indices[j+2]); file.Write(indices[j+1]);
+                }
+            }
+            file.Write(atlas?3:1);
+            Outfit("");
+            if(atlas) {
+                Invoke("Dress",1,1,1f);
+                Outfit("Pullover");
+                Invoke("Dress",2,2,1f);
+                Outfit("Base");
+                Invoke("Dress",0,0,1f);
             }
         }
         var names=(string[])type.GetProperty("ClipNames").GetValue(window);
@@ -166,6 +259,26 @@ public sealed class AnimePassengerTests {
             Frame("fittedLarge","Reference",0,0,1,false,656,1554);
             Frame("fittedBack","Reference",0,180,1,false,450,850);
             Frame("fittedSide","Reference",0,90,1,false,450,850);
+            for(int j=0;j<8;j++)
+                Frame("step"+j,"Walk",j/8f,90,1,false,640,1280);
+            Frame("detail","Walk",.23f,21,1,false,1536,3072);
+            Frame("nose","Walk",.1f,90,1,true,800,800);
+            Frame("frontFace","Walk",.1f,0,1,true,800,800);
+            var detail=type.GetProperty("HandDetail");
+            detail.SetValue(window,true);
+            Frame("handPassing","Walk",.27f,90,1,false,560,704);
+            Frame("handForward","Walk",.52f,65,1,false,560,704);
+            Frame("handBack","Walk",0,90,1,false,560,704);
+            Frame("handFront","Walk",.07f,4,1,false,560,704);
+            detail.SetValue(window,false);
+            Frame("walkRear","Walk",.31f,147,1,false,728,1280);
+            Invoke("Dress",2,2,1f);
+            Frame("base","Reference",0,0,1,false,656,1554);
+            Invoke("Dress",1,1,1f);
+            Frame("pullover","Walk",.14f,25,1,false,728,1280);
+            Invoke("Dress",1,0,1.19f);
+            Frame("mix","Walk",.14f,-32,1,false,728,1280);
+            Invoke("Dress",0,0,1f);
         }
         Frame("lin","Idle",.21f,12,1,false,1008,1680);
         Frame("profile","Idle",.38f,86,1,false,800,1280);
@@ -178,6 +291,25 @@ public sealed class AnimePassengerTests {
         Frame("ticket","Ticket",.4f,50);
         Frame("seat","Sit",.5f,70);
         for(int i=1;i<=4;i++) Frame("face"+i,"Idle",0,15,i,true,600,600);
+        if(File.Exists(Folder+"/Wardrobe")) {
+            RecordSkins();
+            var detail=type.GetProperty("HandDetail");
+            detail.SetValue(window,true);
+            for(int j=0;j<56;j++) {
+                Frame($"handWalk{j:D2}","Walk",j/56f,90,1,false,480,640);
+                Frame($"handAngle{j:D2}","Walk",j/56f,32,1,false,480,640);
+            }
+            detail.SetValue(window,false);
+            foreach(var (sequence,shirt,lower,angle) in new[]{
+                ("profileWalk",0,0,90),("obliqueWalk",0,0,25),("rearWalk",0,0,155),
+                ("knitWalk",1,1,25),("baseWalk",2,2,25),("mixWalk",1,0,25)
+            }) {
+                Invoke("Dress",shirt,lower,1f);
+                for(int j=0;j<56;j++)
+                    Frame($"{sequence}{j:D2}","Walk",j/56f,angle,1,false,640,1280);
+            }
+            Invoke("Dress",0,0,1f);
+        }
         if(File.Exists(Folder+"/Record")) {
             RecordSkins();
             for(int i=0;i<50;i++) Frame($"linMotion{i:D3}","Reference",0,0,1,false,656,1554);

@@ -45,7 +45,11 @@ outside shipped passenger catalogues and runtime scenes.
 
 For the **anime passenger experiment**, follow the [Unity asset skill](../metro-unity-assets/SKILL.md#anime-passenger-experiment)
 and [reproduction guide](../../../tools/unity-assets/anime-passenger-study.md).
-The fitted Lin mesh requires three local turnaround images. Keep this Editor study separate from runtime passenger promotion.
+Open **Metro → Passengers → Anime passenger study → Lin · wardrobe** for the
+v3 modular outfits, articulated hands and procedural hair. The fitted mesh
+requires three private turnaround images. Restore them from the local
+`AnimePassengers-v3.zip` as described in the guide. Keep this Editor study
+separate from runtime passenger promotion.
 
 For Hide UI skies, keep Web `SkyPanorama.ts`, `PanoramaGround.ts`,
 `SkySystem.ts` and Unity `StationSkySystem.cs`, `StationSky.shader` aligned.
