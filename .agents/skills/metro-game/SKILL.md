@@ -262,6 +262,11 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     `GATE_FENCE_THUMBNAILS` in `moduleThumbnailAssets.ts`, `moduleThumbnails.ts`,
     and `tools/render-menu-thumbnails.mjs`). `PickTool` and `toolAdapter.ts`
     preserve both `gateDoor` and `gateDir`.
+  - Escalators (`escalator`) and moving walkways (`walkway`) expose their `玻璃`/`钢板`
+    balustrade style tile (`balustradeStyle`) in `builderAttributes.ts` with
+    `visual: 'balustrade-style'`, rendered in `ActionRow.tsx` via `BalustradeStyleArt`
+    (`app/rail/shared/AttributeArt.tsx`) as distinct sloped vs level side-elevation
+    glass/steel glyphs matching `LiftStyleArt`.
   - Structure has eight top-level tiles. The Block tool places individual cut
     courses, and the Wall tool exposes full blocks, thin walls, thin corners,
     and wedges for storey-height columns and runs. Use the shared `CUT_MODES`

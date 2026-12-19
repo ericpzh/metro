@@ -119,6 +119,7 @@ test('both ramp finish tiles update the placement preview and the eyedropper res
       useStore.setState({ moduleType: type, balustradeStyle: 'glass' })
       const key = placementPreviewKey(useStore.getState())
       const tile = () => moduleBuilderAttributes(type, useStore.getState()).find(a => a.kind === 'style')
+      assert.equal(tile().visual, 'balustrade-style', `${type} style tile uses balustrade-style preview art`)
       const glassLabel = tile().label
       tile().activate()
       assert.equal(useStore.getState().balustradeStyle, 'steel')
@@ -323,6 +324,7 @@ test('all width action tiles use the shared width glyph and the shell delegates 
   assert.match(actions, /align=\{dimensionMarkAlign\(attribute\.kind\)\}/)
   assert.match(actions, /<StoreyArt span=\{state\.escalatorSpan\}/)
   assert.match(actions, /<LiftSizeArt size=\{state\.liftSize\}/)
+  assert.match(actions, /<BalustradeStyleArt kind=\{moduleType === 'walkway' \? 'walkway' : 'escalator'\} style=\{state\.balustradeStyle\}/)
   const structure = fs.readFileSync(new URL('../src/app/rail/menus/StructurePanel.tsx', import.meta.url), 'utf8')
   assert.match(structure, /DimensionArt selected=\{TRACK_RUN_LENGTHS\.indexOf\(bridgeLength/)
   const rail = fs.readFileSync(new URL('../src/app/rail/folders/RailFolder.tsx', import.meta.url), 'utf8')

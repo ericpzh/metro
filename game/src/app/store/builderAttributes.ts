@@ -36,7 +36,7 @@ export interface BuilderAttribute {
   shortcut: 'R' | 'Tab' | 'Shift+Tab' | undefined
   activate: () => void
   transform?: boolean
-  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift' | 'lift-style' | 'forest-density'
+  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift' | 'lift-style' | 'balustrade-style' | 'forest-density'
   /** Optional colour swatch rendered by `Block` instead of a generic style icon. */
   tone?: string
 }
@@ -179,7 +179,7 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
     attrs.push(variant('height', mirrorHeightLabel(s.mirrorHeight), s.cycleMirrorHeight))
   }
   if (type === 'escalator' || type === 'walkway') {
-    attrs.push(variant('style', msg(s.balustradeStyle), s.cycleBalustradeStyle))
+    attrs.push({ ...variant('style', msg(s.balustradeStyle), s.cycleBalustradeStyle), visual: 'balustrade-style' })
   }
   if (type === 'escalator') {
     attrs.push(variant('width', escalatorWidthLabel(s.escalatorWidth), s.cycleEscalatorWidth))

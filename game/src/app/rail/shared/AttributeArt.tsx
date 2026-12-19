@@ -91,6 +91,57 @@ export function LiftStyleArt({ style }: { style: 'glass' | 'steel' }): React.Rea
 }
 
 /**
+ * Escalator / moving-walkway balustrade finish, drawn as a side elevation so the
+ * tile changes with the toggle: 玻璃 is a see-through glass balustrade with pane
+ * seams, glints and the steps/belt visible behind it; 钢板 is a solid brushed
+ * stainless-steel balustrade with vertical panel seams.
+ */
+export function BalustradeStyleArt({ kind, style }: { kind: 'escalator' | 'walkway'; style: 'glass' | 'steel' }): React.ReactElement {
+  if (kind === 'walkway') {
+    const panel = 'M2.2 12.2V8.2A1.6 1.6 0 0 1 3.8 6.6H16.2A1.6 1.6 0 0 1 17.8 8.2V12.2Z'
+    const handrail = 'M2.2 11.6V8.2A1.6 1.6 0 0 1 3.8 6.6H16.2A1.6 1.6 0 0 1 17.8 8.2V11.6'
+    if (style === 'glass') {
+      return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+        <path d={panel} fill="currentColor" fillOpacity="0.14" strokeWidth="0.6" />
+        <path d="M6.2 6.6V12.2M10 6.6V12.2M13.8 6.6V12.2" strokeWidth="0.45" opacity="0.55" />
+        <path d="M3.4 10.4 5.2 8.2M7.4 10.4 9.2 8.2M11.2 10.4 13 8.2M14.8 10.4 16.6 8.2" strokeWidth="0.5" opacity="0.65" />
+        <path d="M3.2 11.3H16.8" strokeDasharray="1.8 0.9" strokeWidth="0.65" opacity="0.7" />
+        <path d={handrail} strokeWidth="1.25" strokeLinecap="round" />
+        <rect x="1.8" y="12.2" width="16.4" height="2.2" rx="0.4" fill="currentColor" fillOpacity="0.85" stroke="none" />
+      </svg>
+    }
+    return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+      <path d={panel} fill="currentColor" fillOpacity="0.65" strokeWidth="0.6" />
+      <path d="M3.4 8.4H16.6M3.4 9.7H16.6" strokeWidth="0.4" opacity="0.45" />
+      <path d="M6.2 7V12.2M10 7V12.2M13.8 7V12.2" stroke="#0b0f16" strokeWidth="0.55" opacity="0.85" />
+      <path d={handrail} strokeWidth="1.25" strokeLinecap="round" />
+      <rect x="1.8" y="12.2" width="16.4" height="2.2" rx="0.4" fill="currentColor" fillOpacity="0.88" stroke="none" />
+    </svg>
+  }
+
+  const panel = 'M2.4 15.4V12.1A1.3 1.3 0 0 1 3.7 10.8H5L13.8 3.8H16.3A1.3 1.3 0 0 1 17.6 5.1V8.4H14.3L5.5 15.4Z'
+  const handrail = 'M2.4 14.8V12.1A1.3 1.3 0 0 1 3.7 10.8H5L13.8 3.8H16.3A1.3 1.3 0 0 1 17.6 5.1V7.8'
+  const truss = 'M2 15.4H5.5L14.3 8.4H18V10.2H15L6.2 17.2H2Z'
+  if (style === 'glass') {
+    return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+      <path d={panel} fill="currentColor" fillOpacity="0.14" strokeWidth="0.6" />
+      <path d="M5.8 14.8V13.55H7.4V12.3H9V11.05H10.6V9.8H12.2V8.55H13.8" strokeWidth="0.65" opacity="0.72" />
+      <path d="M6.8 9.4V14.3M10.2 6.7V11.6M13.6 4V8.9" strokeWidth="0.45" opacity="0.5" />
+      <path d="M3.6 13.8 5.2 12.1M7.8 10.4 9.4 8.7M11.4 7.5 13 5.8M15 6.8 16.4 5.3" strokeWidth="0.5" opacity="0.65" />
+      <path d={handrail} strokeWidth="1.25" strokeLinecap="round" />
+      <path d={truss} fill="currentColor" fillOpacity="0.85" stroke="none" />
+    </svg>
+  }
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+    <path d={panel} fill="currentColor" fillOpacity="0.65" strokeWidth="0.6" />
+    <path d="M5.4 12.3 13.6 5.8M5.8 13.6 14 7.1" strokeWidth="0.4" opacity="0.45" />
+    <path d="M6.8 9.6V14.3M10.2 6.9V11.6M13.6 4.2V8.9" stroke="#0b0f16" strokeWidth="0.55" opacity="0.85" />
+    <path d={handrail} strokeWidth="1.25" strokeLinecap="round" />
+    <path d={truss} fill="currentColor" fillOpacity="0.88" stroke="none" />
+  </svg>
+}
+
+/**
  * Sidewalk slab thickness: 平铺 (flush/material-like) fills only the top plane over an
  * outlined block; 凸起 (raised) fills the whole 3D slab solid.
  */
