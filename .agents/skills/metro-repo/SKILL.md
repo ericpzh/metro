@@ -562,6 +562,11 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
     `StationPaintTool.TryResolveFace` rejects module hits (`HasModule &&
     ModuleWins`) rather than flooding the cell underneath a stair or placed
     object.
+  - **45° `tri-plan` diagonal walls**: When flooding a `tri-plan:<side>` slope
+    face (`triangleSlopeFace('plan', side)`), step diagonally along
+    `(±1, ±1, 0)` for `n`/`s` or `(±1, ∓1, 0)` for `e`/`w` plus `(0, 0, ±1)`,
+    and restrict the walk to cells with the same `tri-plan` side so flat walls
+    and perpendicular slopes sharing `'e'`/`'w'` never merge.
 - Verify with `game/test/surfaces.test.mjs`, `game/test/paint-mode.test.mjs`,
   and Unity EditMode filter `WholeWallFlood`.
 

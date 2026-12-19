@@ -18,6 +18,7 @@ import {
   type CellShape,
   type Face,
   type FinishId,
+  type TriSide,
 } from '../../sim/types.ts';
 import { cellKey, cloneCell } from './Cells.ts';
 import type { StationState } from './State.ts';
@@ -282,6 +283,11 @@ export function fillSurface(state: StationState, x: number, y: number, z: number
   const thin = thinWallSideMap(state.cells, state.modules);
   const step = FACE_STEP[face];
   const vertical = step[2] === 0;
+  const planSlopeSide = (shape: CellShape | undefined): TriSide | null =>
+    shape?.kind === 'triangle' && shape.triangle === 'plan' && triangleSlopeFace('plan', shape.side) === face
+      ? shape.side
+      : null;
+  const anchorPlan = vertical ? planSlopeSide(thin.get(cellKey(x, y, z))) : null;
   const slope = vertical || face === 'top' ? stationRampSlopeCuts(state.modules) : undefined;
   const anchorBand = vertical ? floorBand(z, state.floors, state.levelBase, state.storeyHeight) : 0;
   const inPackRange = (n: number): boolean => Number.isInteger(n) && n >= -4095 && n <= 4094;
@@ -305,6 +311,7 @@ export function fillSurface(state: StationState, x: number, y: number, z: number
     (!ceilings.has(cellKey(px, py, pz)) && solid.has(cellKey(px, py, pz))) || index.ground(px, py, pz);
   const exposed = (px: number, py: number, pz: number): boolean => {
     if (vertical && floorBand(pz, state.floors, state.levelBase, state.storeyHeight) !== anchorBand) return false;
+    if (vertical && planSlopeSide(thin.get(cellKey(px, py, pz))) !== anchorPlan) return false;
     if (isStairCut(px, py, pz)) return false;
     const levels = ceilingLevels.get(cellKey(px, py, 0));
     if (levels?.some(level => z <= level ? pz > level : pz <= level)) return false;
@@ -320,7 +327,11 @@ export function fillSurface(state: StationState, x: number, y: number, z: number
   const seen = new Set<string>([cellKey(x, y, z)]);
   const queue: Array<[number, number, number]> = [[x, y, z]];
   const region: Array<[number, number, number]> = [];
-  const plane = FACE_PLANE[face];
+  const plane: Array<[number, number, number]> = anchorPlan
+    ? anchorPlan === 'n' || anchorPlan === 's'
+      ? [[1, 1, 0], [-1, -1, 0], [0, 0, 1], [0, 0, -1]]
+      : [[1, -1, 0], [-1, 1, 0], [0, 0, 1], [0, 0, -1]]
+    : FACE_PLANE[face];
   while (queue.length > 0) {
     const [cx, cy, cz] = queue.pop() as [number, number, number];
     region.push([cx, cy, cz]);

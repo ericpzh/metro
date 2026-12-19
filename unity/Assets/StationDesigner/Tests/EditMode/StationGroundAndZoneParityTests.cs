@@ -1432,5 +1432,31 @@ namespace Metro.EditModeTests {
             Assert.IsFalse(StationPaintTool.TryResolveFace(modHit, out _, out _),
                 "TryResolveFace must not fall back to flooding the cell under a module");
         }
+
+        [Test]
+        public void WholeWallFloodFollowsCoplanar45DegreeTriPlanWalls() {
+            var snapE = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
+            for (int i = 0; i < 4; i++)
+                for (int z = -5; z <= 0; z++)
+                    snapE.Add(i, -i, z, true, new[] { "tri-plan:e" });
+            snapE.Add(-1, 0, -2, true); // flat neighbour sharing slot 'w'
+            snapE.Index();
+
+            var regionE = StationFinishEdits.FloodRegion(snapE, new StationCellKey(1, -1, -3), StationFace.W);
+            Assert.AreEqual(20, regionE.Count, "tri-plan:e flood must cover 4 diagonal columns x 5 courses in B1 [-5..-1]");
+            CollectionAssert.DoesNotContain(regionE, new StationCellKey(0, 0, 0), "45° flood must stop at floor boundary z=0");
+            CollectionAssert.DoesNotContain(regionE, new StationCellKey(-1, 0, -2), "flat wall must not join tri-plan:e flood");
+
+            var snapN = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
+            for (int i = 0; i < 3; i++)
+                for (int z = -4; z <= -2; z++)
+                    snapN.Add(i, i, z, true, new[] { "tri-plan:n" });
+            snapN.Add(1, 0, -3, true, new[] { "tri-plan:w" }); // perpendicular slope sharing slot 'e'
+            snapN.Index();
+
+            var regionN = StationFinishEdits.FloodRegion(snapN, new StationCellKey(0, 0, -3), StationFace.E);
+            Assert.AreEqual(9, regionN.Count, "tri-plan:n flood must cover 3 diagonal columns x 3 courses");
+            CollectionAssert.DoesNotContain(regionN, new StationCellKey(1, 0, -3), "perpendicular tri-plan:w must not join tri-plan:n flood");
+        }
     }
 }

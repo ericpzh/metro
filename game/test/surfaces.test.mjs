@@ -670,3 +670,44 @@ test('whole-wall fill stops at floor level and floor fill excludes stair slope c
       `floor fill must not include stair cut cell (${x},1,${z})`)
   }
 })
+
+test('whole-wall fill floods coplanar 45-degree tri-plan walls and rejects non-coplanar faces', () => {
+  // Diagonal tri-plan:e wall along (x, -x) at B1 (z=-4..-1), slot 'w'.
+  const cells = []
+  for (let i = 0; i < 4; i++) {
+    for (let z = -5; z <= 0; z++) {
+      cells.push({ x: i, y: -i, z, fill: 'solid', tags: ['tri-plan:e'] })
+    }
+  }
+  // Adjacent flat wall block wearing slot 'w' at (-1, 0, -2) must not join the 45° flood.
+  cells.push({ x: -1, y: 0, z: -2, fill: 'solid' })
+  const base = toState({ name: 't', seed: 1, cells, modules: [], lines: [] })
+  const filledE = fillSurface(base, 1, -1, -3, 'w', 'wall.enamel#2e6fa8')
+  for (let i = 0; i < 4; i++) {
+    for (let z = -5; z <= 0; z++) {
+      const actual = filledE.cells.find((c) => c.x === i && c.y === -i && c.z === z)?.finish?.w
+      const expected = z <= -1 ? 'wall.enamel#2e6fa8' : undefined
+      assert.equal(actual, expected, `tri-plan:e (${i},${-i},${z}) should flood within B1 [-5..-1] only`)
+    }
+  }
+  assert.equal(filledE.cells.find((c) => c.x === -1 && c.y === 0 && c.z === -2)?.finish?.w, undefined,
+    'flat wall beside tri-plan:e must not join the 45° flood')
+
+  // Orthogonal diagonal tri-plan:n wall along (x, x) at B1, slot 'e', plus a perpendicular tri-plan:w cell.
+  const cellsN = []
+  for (let i = 0; i < 3; i++) {
+    for (let z = -4; z <= -2; z++) {
+      cellsN.push({ x: i, y: i, z, fill: 'solid', tags: ['tri-plan:n'] })
+    }
+  }
+  cellsN.push({ x: 1, y: 0, z: -3, fill: 'solid', tags: ['tri-plan:w'] })
+  const baseN = toState({ name: 't', seed: 1, cells: cellsN, modules: [], lines: [] })
+  const filledN = fillSurface(baseN, 0, 0, -3, 'e', 'wall.tile')
+  for (let i = 0; i < 3; i++) {
+    for (let z = -4; z <= -2; z++) {
+      assert.equal(filledN.cells.find((c) => c.x === i && c.y === i && c.z === z)?.finish?.e, 'wall.tile')
+    }
+  }
+  assert.equal(filledN.cells.find((c) => c.x === 1 && c.y === 0 && c.z === -3)?.finish?.e, undefined,
+    'perpendicular tri-plan:w sharing slot e must not join tri-plan:n flood')
+})

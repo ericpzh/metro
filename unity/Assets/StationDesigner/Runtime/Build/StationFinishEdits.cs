@@ -1072,6 +1072,8 @@ namespace Metro.Build {
             // source bounds it: the cell directly under a ceiling plate keeps its face,
             // but the walk may not cross the course to the other side of it.
             var vertical = face != StationFace.Top && face != StationFace.Bottom;
+            var anchorPlanSide = StationWallSide.N;
+            var anchorIsPlan = vertical && IsPlanSlope(snapshot.ShapeAt(anchor), face, out anchorPlanSide);
             var ceilings = new HashSet<StationCellKey>();
             var ceilingLevels = new Dictionary<StationCellKey, List<int>>();
             var anchorZ = anchor.Z;
@@ -1092,6 +1094,10 @@ namespace Metro.Build {
                 (!ceilings.Contains(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
             bool Exposed(StationCellKey key) {
                 if (vertical && StationFloors.Band(key.Z, snapshot.Floors, snapshot.LevelBase, snapshot.StoreyHeight) != anchorBand) return false;
+                if (vertical) {
+                    var keyIsPlan = IsPlanSlope(snapshot.ShapeAt(key), face, out var keyPlanSide);
+                    if (keyIsPlan != anchorIsPlan || (anchorIsPlan && keyPlanSide != anchorPlanSide)) return false;
+                }
                 if (face == StationFace.Top && snapshot.IsStairCutCell(key)) return false;
                 if (ceilingLevels.TryGetValue(new StationCellKey(key.X, key.Y, 0), out var levels)) {
                     foreach (var level in levels) {
@@ -1105,12 +1111,17 @@ namespace Metro.Build {
             var queue = new Stack<StationCellKey>();
             queue.Push(anchor);
             StationFaces.Plane(face, out var ax, out var ay, out var az, out var bx, out var by, out var bz);
+            var steps = anchorIsPlan
+                ? (anchorPlanSide == StationWallSide.N || anchorPlanSide == StationWallSide.S
+                    ? new[] { (1, 1, 0), (-1, -1, 0), (0, 0, 1), (0, 0, -1) }
+                    : new[] { (1, -1, 0), (-1, 1, 0), (0, 0, 1), (0, 0, -1) })
+                : new[] { (ax, ay, az), (bx, by, bz), (-ax, -ay, -az), (-bx, -by, -bz) };
             while (queue.Count > 0) {
                 var current = queue.Pop();
                 result.Add(current);
                 if (result.Count > limit) break;
                 var inset = InsetSurface(snapshot.ShapeAt(current), face);
-                foreach (var (dx, dy, dz) in new[] { (ax, ay, az), (bx, by, bz), (-ax, -ay, -az), (-bx, -by, -bz) }) {
+                foreach (var (dx, dy, dz) in steps) {
                     var next = new StationCellKey(current.X + dx, current.Y + dy, current.Z + dz);
                     if (seen.Contains(next)) continue;
                     if (!Exposed(next)) continue;
@@ -1120,6 +1131,16 @@ namespace Metro.Build {
                 }
             }
             return result;
+        }
+
+        static bool IsPlanSlope(StationCellShape shape, StationFace face, out StationWallSide side) {
+            if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan &&
+                StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side) == face) {
+                side = shape.Side;
+                return true;
+            }
+            side = StationWallSide.N;
+            return false;
         }
 
         /// <summary>Whether a cell's presented face is an inset surface inside its own cell.</summary>
