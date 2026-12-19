@@ -448,6 +448,26 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   across clear train doorways (`doorW - 0.08`). Verify with `psd-end.test.mjs`,
   `module-build.test.mjs`, and Unity `OpeningModuleViewTests`.
 
+### Chunk & Suspended-Ceiling Depth Priority
+
+- Keep coplanar placed objects (including `psd-end` covers/`psd-cover-panel`,
+  fittings, and signage) strictly ahead of chunk/structure blocks and suspended
+  ceilings via positive depth bias on chunk materials while leaving base
+  `finish()` / `For()` materials unbiased `(0, 0)` and preserving existing
+  negative-offset decals (`road`, `floor-mark`, `glass`, grid, previews):
+  - **Structure blocks** (`s`/`f`/`g` passes; `StationSurfaceRole` ≠ `Ceiling`):
+    factor `1`, units `2`.
+  - **Suspended ceilings** (`c` pass; `StationSurfaceRole.Ceiling`):
+    factor `2`, units `4`.
+- Keep Web (`MaterialSet.chunkFinish` in `game/src/render/materials.ts` used by
+  `ChunkSystem.ts`, optional on the interface for minimal chunk test mocks) and
+  Unity (`_OffsetFactor`/`_OffsetUnits` + `Offset[_OffsetFactor], [_OffsetUnits]`
+  across `ForwardLit`/`DepthOnly`/`DepthNormals` in `StationFinish.shader`,
+  `StationFinishLibrary.ForChunk` used by `StationCellView.cs` and
+  `StationExplodedTrayBuilder.cs`) in sync. Verify with
+  `game/test/chunk-depth-priority.test.mjs` and Unity
+  `StationFinishLibraryTests.ChunkMaterialsPushBackBehindObjectsAndCeilingsStepFurther`.
+
 ### Bilingual URL-Pinned i18n
 
 - Chinese is the default at `/`, `/game/`, `/game/unity/`, and `/stats/`.

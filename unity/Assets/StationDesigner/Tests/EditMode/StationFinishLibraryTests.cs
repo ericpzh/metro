@@ -431,4 +431,31 @@ public class StationFinishLibraryTests {
             library.Dispose();
         }
     }
+
+    [Test]
+    public void ChunkMaterialsPushBackBehindObjectsAndCeilingsStepFurther() {
+        var library = StationFinishLibrary.LoadFromResources("StationFinishes");
+        try {
+            var baseMat = library.For("ceil.baffle");
+            var chunkMat = library.ForChunk("ceil.baffle", suspendedCeiling: false);
+            var ceilingMat = library.ForChunk("ceil.baffle", suspendedCeiling: true);
+
+            Assert.AreSame(chunkMat, library.ForChunk("ceil.baffle", suspendedCeiling: false), "chunk variant must be cached");
+            Assert.AreSame(ceilingMat, library.ForChunk("ceil.baffle", suspendedCeiling: true), "ceiling variant must be cached");
+            Assert.AreNotSame(baseMat, chunkMat);
+            Assert.AreNotSame(baseMat, ceilingMat);
+            Assert.AreNotSame(chunkMat, ceilingMat);
+
+            Assert.AreEqual(0f, baseMat.GetFloat("_OffsetFactor"), 1e-4f, "base finish material stays unbiased for modules");
+            Assert.AreEqual(0f, baseMat.GetFloat("_OffsetUnits"), 1e-4f);
+            Assert.AreEqual(1f, chunkMat.GetFloat("_OffsetFactor"), 1e-4f, "structure blocks yield to coplanar objects");
+            Assert.AreEqual(2f, chunkMat.GetFloat("_OffsetUnits"), 1e-4f);
+            Assert.AreEqual(2f, ceilingMat.GetFloat("_OffsetFactor"), 1e-4f, "suspended ceilings yield behind objects and structure blocks");
+            Assert.AreEqual(4f, ceilingMat.GetFloat("_OffsetUnits"), 1e-4f);
+            Assert.AreSame(baseMat.GetTexture("_BaseMap"), chunkMat.GetTexture("_BaseMap"));
+            Assert.AreSame(baseMat.GetTexture("_BaseMap"), ceilingMat.GetTexture("_BaseMap"));
+        } finally {
+            library.Dispose();
+        }
+    }
 }

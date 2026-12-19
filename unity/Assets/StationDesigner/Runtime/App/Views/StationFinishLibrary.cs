@@ -144,6 +144,8 @@ namespace Metro.App.Views {
 
         readonly Dictionary<string, StationFinishEntry> byId = new Dictionary<string, StationFinishEntry>(StringComparer.Ordinal);
         readonly Dictionary<string, Material> materials = new Dictionary<string, Material>(StringComparer.Ordinal);
+        readonly Dictionary<string, Material> chunkMaterials = new Dictionary<string, Material>(StringComparer.Ordinal);
+        readonly Dictionary<string, Material> ceilingChunkMaterials = new Dictionary<string, Material>(StringComparer.Ordinal);
         readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         readonly List<Texture2D> ownedTextures = new List<Texture2D>();
         readonly List<Material> ownedMaterials = new List<Material>();
@@ -294,6 +296,25 @@ namespace Metro.App.Views {
             var resolved = Resolve(id);
             var material = CreateMaterial(resolved);
             materials[id] = material;
+            ownedMaterials.Add(material);
+            return material;
+        }
+
+        /// <summary>
+        /// Cached depth-biased finish material for chunk/structure block meshes.
+        /// Pushes blocks slightly farther in the depth buffer so coplanar placed
+        /// objects (e.g. PSD cover panels, fittings, signs) win the depth test;
+        /// suspended ceilings yield one extra step behind other structure blocks.
+        /// </summary>
+        public Material ForChunk(string id, bool suspendedCeiling = false) {
+            if (string.IsNullOrEmpty(id)) id = FallbackId;
+            var target = suspendedCeiling ? ceilingChunkMaterials : chunkMaterials;
+            if (target.TryGetValue(id, out var cached)) return cached;
+            var source = For(id);
+            var material = new Material(source) { name = source.name + (suspendedCeiling ? " (ceiling)" : " (chunk)") };
+            if (material.HasProperty("_OffsetFactor")) material.SetFloat("_OffsetFactor", suspendedCeiling ? 2f : 1f);
+            if (material.HasProperty("_OffsetUnits")) material.SetFloat("_OffsetUnits", suspendedCeiling ? 4f : 2f);
+            target[id] = material;
             ownedMaterials.Add(material);
             return material;
         }
@@ -546,6 +567,8 @@ namespace Metro.App.Views {
             foreach (var material in ownedMaterials) if (material) Destroy(material);
             ownedMaterials.Clear();
             materials.Clear();
+            chunkMaterials.Clear();
+            ceilingChunkMaterials.Clear();
             foreach (var texture in ownedTextures) if (texture) Destroy(texture);
             ownedTextures.Clear();
             textures.Clear();

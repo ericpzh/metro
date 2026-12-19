@@ -43,6 +43,8 @@ Shader "Metro/Station Finish"
         [HideInInspector] _SrcBlend("__src", Float) = 1
         [HideInInspector] _DstBlend("__dst", Float) = 0
         [HideInInspector] _ZWrite("__zw", Float) = 1
+        [HideInInspector] _OffsetFactor("Offset Factor", Float) = 0
+        [HideInInspector] _OffsetUnits("Offset Units", Float) = 0
         [HideInInspector] _SectionPlane("Section Plane", Vector) = (0,0,0,0)
         [HideInInspector] _SectionClip("Section Clip", Float) = 0
     }
@@ -65,6 +67,7 @@ Shader "Metro/Station Finish"
             Blend[_SrcBlend][_DstBlend]
             ZWrite[_ZWrite]
             Cull[_Cull]
+            Offset[_OffsetFactor], [_OffsetUnits]
 
             HLSLPROGRAM
             #pragma target 3.0
@@ -438,6 +441,7 @@ Shader "Metro/Station Finish"
             ZWrite On
             ColorMask R
             Cull[_Cull]
+            Offset[_OffsetFactor], [_OffsetUnits]
 
             HLSLPROGRAM
             #pragma target 3.0
@@ -516,6 +520,7 @@ Shader "Metro/Station Finish"
             Tags { "LightMode" = "DepthNormals" }
             ZWrite On
             Cull[_Cull]
+            Offset[_OffsetFactor], [_OffsetUnits]
 
             HLSLPROGRAM
             #pragma target 3.0

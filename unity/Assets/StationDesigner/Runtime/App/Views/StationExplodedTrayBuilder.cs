@@ -478,7 +478,7 @@ namespace Metro.App.Views {
                 if (trayIndex < 0) continue;
                 var tray = trays[trayIndex];
                 var spec = plan.Trays[trayIndex];
-                var baseMat = ResolveFinishMaterial(group.FinishId);
+                var baseMat = ResolveFinishMaterial(group.FinishId, group.Role);
                 EmitCellGroupSplit(tray, spec.FrontWallCellSet, group, meshResult.Faces, baseMat);
             }
 
@@ -515,8 +515,8 @@ namespace Metro.App.Views {
             }
         }
 
-        Material ResolveFinishMaterial(string finishId) {
-            if (finishLibrary != null) return finishLibrary.For(finishId);
+        Material ResolveFinishMaterial(string finishId, StationSurfaceRole role = StationSurfaceRole.Cell) {
+            if (finishLibrary != null) return finishLibrary.ForChunk(finishId, role == StationSurfaceRole.Ceiling);
             var fallback = new Material(fallbackShader) { name = "ExplodedFallback " + (finishId ?? "default") };
             ownedMaterials.Add(fallback);
             return fallback;

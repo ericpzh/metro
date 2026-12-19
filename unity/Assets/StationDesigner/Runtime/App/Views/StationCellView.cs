@@ -475,7 +475,7 @@ namespace Metro.App.Views {
             List<Vector3> scratchNormals,
             List<Color> scratchColors,
             List<Vector2> scratchUvs) {
-            var material = Resolve(request, group.FinishId);
+            var material = Resolve(request, group.FinishId, group.Role);
             var child = new GameObject(group.GroupKey);
             var transform = child.transform;
             transform.SetParent(parentTransform, false);
@@ -520,7 +520,7 @@ namespace Metro.App.Views {
         }
 
         StationCellGroupView CreateGroupView(StationCellViewRequest request, StationCellMeshGroup group, Transform parentTransform) {
-            var material = Resolve(request, group.FinishId);
+            var material = Resolve(request, group.FinishId, group.Role);
             var child = new GameObject(group.GroupKey);
             var transform = child.transform;
             transform.SetParent(parentTransform, false);
@@ -770,9 +770,9 @@ namespace Metro.App.Views {
             return mesh;
         }
 
-        Material Resolve(StationCellViewRequest request, string finishId) {
+        Material Resolve(StationCellViewRequest request, string finishId, StationSurfaceRole role) {
             if (request.ResolveFinish != null) return request.ResolveFinish(finishId);
-            if (request.Finishes != null) return request.Finishes.For(finishId);
+            if (request.Finishes != null) return request.Finishes.ForChunk(finishId, role == StationSurfaceRole.Ceiling);
             if (request.FallbackMaterial != null) return request.FallbackMaterial;
             throw new InvalidOperationException("StationCellViewRequest has no finish resolver (Finishes, ResolveFinish or FallbackMaterial)");
         }

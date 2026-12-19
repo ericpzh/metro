@@ -1240,7 +1240,7 @@ export class ChunkSystem extends SceneSystem {
           geo.setIndex(new THREE.BufferAttribute(part.indices, 1))
           geo.computeBoundingBox()
           if (geo.boundingBox) box.union(geo.boundingBox)
-          const mesh = new THREE.Mesh(geo, this.ctx.mats.finish(part.finish))
+          const mesh = new THREE.Mesh(geo, this.ctx.mats.chunkFinish ? this.ctx.mats.chunkFinish(part.finish, pass === 'c') : this.ctx.mats.finish(part.finish))
           mesh.matrixAutoUpdate = false
           mesh.userData.levelZ = levelZ
           mesh.userData.cells = chunkCells.length

@@ -508,6 +508,13 @@ export function finishMaterialProperties(def: FinishDef): { roughness: number; m
 export interface MaterialSet {
   /** The material for a finish id (§4.3). Cached. */
   finish: (id: FinishId) => THREE.MeshStandardMaterial
+  /**
+   * Cached depth-biased finish material for chunk/structure block meshes.
+   * Pushes blocks slightly farther in the depth buffer so coplanar placed
+   * objects (e.g. PSD cover panels, fittings, signs) win the depth test;
+   * suspended ceilings yield one extra step behind other structure blocks.
+   */
+  chunkFinish?: (id: FinishId, suspendedCeiling?: boolean) => THREE.MeshStandardMaterial
   /** Every finish material built so far, so a caller can test ownership. */
   finishCache: Map<FinishId, THREE.MeshStandardMaterial>
   /**
@@ -566,6 +573,8 @@ export function finishesInUse(data: StationData): Set<FinishId> {
 
 export function createMaterials(): MaterialSet {
   const cache = new Map<FinishId, THREE.MeshStandardMaterial>()
+  const chunkCache = new Map<FinishId, THREE.MeshStandardMaterial>()
+  const ceilingCache = new Map<FinishId, THREE.MeshStandardMaterial>()
   let customCount = 0
   let unretainedCustom = false
   /** Everything this set minted, for `owns` — including finishes minted after it. */
@@ -580,6 +589,24 @@ export function createMaterials(): MaterialSet {
         customCount++
         unretainedCustom = true
       }
+    }
+    return m
+  }
+  const chunkFinish = (id: FinishId, suspendedCeiling = false): THREE.MeshStandardMaterial => {
+    const target = suspendedCeiling ? ceilingCache : chunkCache
+    let m = target.get(id)
+    if (!m) {
+      const base = finish(id)
+      m = base.clone()
+      if (m.onBeforeCompile !== base.onBeforeCompile) m.onBeforeCompile = base.onBeforeCompile
+      if (m.customProgramCacheKey !== base.customProgramCacheKey) m.customProgramCacheKey = base.customProgramCacheKey
+      // Keep structure blocks behind coplanar placed objects in the depth buffer;
+      // suspended ceilings step one tier further back than walls/slabs/ground.
+      m.polygonOffset = true
+      m.polygonOffsetFactor = suspendedCeiling ? 2 : 1
+      m.polygonOffsetUnits = suspendedCeiling ? 4 : 2
+      minted.add(m)
+      target.set(id, m)
     }
     return m
   }
@@ -621,9 +648,17 @@ export function createMaterials(): MaterialSet {
   }
   return {
     finish,
+    chunkFinish,
     finishCache: cache,
     owns: (mat) => minted.has(mat),
     retain: (inUse) => {
+      for (const target of [chunkCache, ceilingCache]) {
+        for (const [id, m] of [...target]) {
+          if (inUse.has(id)) continue
+          m.dispose()
+          target.delete(id)
+        }
+      }
       for (const [id, m] of [...cache]) {
         if (inUse.has(id)) continue
         drop(m)
@@ -640,6 +675,10 @@ export function createMaterials(): MaterialSet {
     tactile,
     platform: finish('floor.granite'),
     dispose: () => {
+      for (const target of [chunkCache, ceilingCache]) {
+        for (const m of target.values()) m.dispose()
+        target.clear()
+      }
       for (const m of cache.values()) drop(m)
       cache.clear()
       customCount = 0
