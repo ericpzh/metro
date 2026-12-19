@@ -45,6 +45,11 @@ outside shipped passenger catalogues and runtime scenes.
 
 For the **anime passenger experiment**, follow the [Unity asset skill](../metro-unity-assets/SKILL.md#anime-passenger-experiment)
 and [reproduction guide](../../../tools/unity-assets/anime-passenger-study.md).
+Start with **Metro → Passengers → Anime base models** for Lin, Jun, Haru
+and Yui. This lineup uses the local passenger catalogue without private
+stills. Use it for hair, body proportions and the 49 station clips.
+Run `AnimePassengerTests` in Edit Mode and `AnimePassengerPlayTests` in
+Play Mode through `unity/scripts/metro-editor.ps1`. Keep renders and GLBs local.
 Open **Metro → Passengers → Anime passenger study → Lin · wardrobe** for the
 v3 modular outfits, articulated hands and procedural hair. The fitted mesh
 requires three private turnaround images. Restore them from the local

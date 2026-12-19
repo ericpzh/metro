@@ -172,6 +172,28 @@ data, trilinear filtering, `8×` anisotropy, and uncompressed texture import (`u
 
 ## Anime passenger experiment
 
+For the [base models](../../../tools/unity-assets/anime-passenger-study.md#base-models)
+open **Metro → Passengers → Anime base models**. Use `PassengerBases.cs`
+for landmark proportions and fitting layers. All four use the articulated
+rig and default black hair. Verify the deterministic 5% station exception,
+child scaling and seated clearance with `AnimePassengerTests.BaseModels`.
+Use the `ExportBases` marker and `--bases` to regenerate the local GLBs.
+For the [complete animation review](../../../tools/unity-assets/anime-passenger-study.md#complete-animation-review)
+use the `RecordCatalogue` marker and `review-anime-animations.mjs`. Keep
+the version 4 translation tracks for the knee, lap and skirt helpers.
+This mode needs the passenger catalogue but no private stills.
+
+Edit the guides in `PassengerHair.cs` for Lin’s long layers, Jun’s side
+part, Haru’s crop and Yui’s bob. Preserve the root-to-tip UVs, half-alpha
+dye mask, outline taper in UV channel 1 and fringe and lock weights.
+Check the crown, temple seams and moving tips from all sides. For fresh
+captures create `ExportBases` and `HairMotion` in `unity/Library/AnimePassengers/`,
+run the full `AnimePassengerTests` Edit Mode suite, then remove both markers.
+Verify fresh `bases.bin` and `hair-167.png` before running
+`node tools/unity-assets/export-anime-study.mjs --bases --movies --hair`.
+Review `hair/Turnaround.mp4` and `bases/Walk.mp4` under
+`.preview/unity/anime-passengers/`. The complete animation review is separate.
+
 Use the [experiment guide](../../../tools/unity-assets/anime-passenger-study.md)
 for the faceless skinned passenger prototype. Restore the private inputs before
 reviewing Lin. Missing views select a procedural fallback that can also pass
@@ -183,7 +205,11 @@ base layers and weights, `TurnaroundWardrobe.cs` for garment artwork,
 `AnimePassengerStudy.cs` for retargeting and preview cameras. Keep the
 `AnimePassengerTests.RecordSkins` binary layout and `export-anime-study.mjs`
 reader in sync. Use the `Wardrobe` marker and `--movies` for v3 review.
-Confirm all three `AnimePassengerTests` passed and `study.bin` was regenerated.
+Confirm all `AnimePassengerTests` passed and `study.bin` was regenerated.
+For [station actions](../../../tools/unity-assets/anime-passenger-study.md#station-actions),
+check `AnimePassengerActivities.cs`, `AnimePassengerStation.cs` and the
+Editor-only presentation hook. Run `AnimePassengerPlayTests` in Play Mode too.
+Keep the live replacement opt-in and local to one passenger.
 Inspect `Lin-atlas.png` at 4096 × 4096 and `detail.png` at 1536 × 3072.
 Adjust patch dimensions independently of mesh subdivisions. Generate strands
 and trim in surface coordinates using the stills only for palette samples.

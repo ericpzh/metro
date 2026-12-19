@@ -16,11 +16,13 @@ namespace Metro.Editor {
                 var points=mesh.vertices;
                 for(int i=0;i<2;i++) {
                     soles[i].Clear();
+                    ankleHeight[i]=0;
                     int foot=System.Array.IndexOf(rig,Joint(Sides[i]+"Foot"));
                     for(int j=0;j<points.Length;j++) {
-                        if(weights[j].boneIndex1!=foot || weights[j].weight1<.999f) continue;
+                        if(weights[j].boneIndex0!=foot || weights[j].weight0<.999f) continue;
                         Vector3 p=bind[foot].MultiplyPoint3x4(points[j]);
-                        if(p.y<-.058f) soles[i].Add(p);
+                        if(p.y<-.055f*scale) soles[i].Add(p);
+                        ankleHeight[i]=Max(ankleHeight[i],-p.y);
                     }
                 }
             }

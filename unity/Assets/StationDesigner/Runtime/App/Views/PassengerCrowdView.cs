@@ -481,6 +481,9 @@ namespace Metro.App.Views {
         internal Transform RootTransform;
         internal bool RootActive;
         internal bool ForceRenderingOff;
+#if UNITY_EDITOR
+        public bool SuppressedByView => ForceRenderingOff;
+#endif
         internal bool HasPendingTransform;
         internal Vector3 PendingPosition = new Vector3(float.NaN, float.NaN, float.NaN);
         internal double PendingHeading = double.NaN;
@@ -695,6 +698,11 @@ namespace Metro.App.Views {
         public int SkippedUnchangedAnimationThisFrame { get; private set; }
         public int FrustumCulledThisFrame { get; private set; }
         public double LastSimTime { get; private set; }
+#if UNITY_EDITOR
+        // Local character studies can follow the presented (interpolated)
+        // frame without re-reading or mutating the simulation feed.
+        public event Action<PassengerCrowdView,IReadOnlyList<PassengerPose>> Presented;
+#endif
         public IReadOnlyList<Diagnostic> Diagnostics => diagnostics;
         public PassengerCatalogue Catalogue => catalogue;
         /// <summary>True when the bound catalogue carries at least one simplified Low mesh.</summary>
@@ -929,6 +937,9 @@ namespace Metro.App.Views {
                 for (int i = 0; i < goneScratch.Count; i++) Hide(goneScratch[i]);
             }
             VisibleActors = visibleCount;
+#if UNITY_EDITOR
+            Presented?.Invoke(this,poses);
+#endif
         }
 
         void LateUpdate() {

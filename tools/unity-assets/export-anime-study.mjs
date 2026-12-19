@@ -23,7 +23,8 @@ globalThis.FileReader ??= class {
 }
 
 const root = resolve(import.meta.dirname, '../..')
-const data = readFileSync(resolve(root, 'unity/Library/AnimePassengers/study.bin'))
+const bases = process.argv.includes('--bases')
+const data = readFileSync(resolve(root, 'unity/Library/AnimePassengers', bases ? 'bases.bin' : 'study.bin'))
 let offset = 0
 const int = () => data.readInt32LE((offset += 4) - 4)
 const float = () => data.readFloatLE((offset += 4) - 4)
@@ -37,9 +38,9 @@ function label() {
 }
 
 const version = int()
-assert([2, 3].includes(version), 'Record the current version of AnimePassengerTests first')
+assert([2, 3, 4].includes(version), 'Record the current version of AnimePassengerTests first')
 const people = array(int(), (_, index) => {
-  const name = ['Lin', 'Jun', 'Haru', 'Mei'][index]
+  const name = (bases ? ['LinWoman', 'JunMan', 'HaruBoy', 'YuiGirl'] : ['Lin', 'Jun', 'Haru', 'Mei'])[index]
   const scene = new T.Scene()
   const bones = []
   const count = int()
@@ -68,7 +69,7 @@ const people = array(int(), (_, index) => {
   }
   const joints = [], weights = []
   for (let j = 0; j < vertices; j++) {
-    const ids = array(version === 3 ? 4 : 3, int)
+    const ids = array(version >= 3 ? 4 : 3, int)
     const w = array(ids.length, float)
     assert(Math.abs(w.reduce((a, b) => a + b, 0) - 1) < .0001)
     const influences = new Map()
@@ -87,8 +88,8 @@ const people = array(int(), (_, index) => {
   }
   geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(joints, 4))
   geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
-  const outfits = array(version === 3 ? int() : 1, () => ({
-    suffix: version === 3 ? label() : '',
+  const outfits = array(version >= 3 ? int() : 1, () => ({
+    suffix: version >= 3 ? label() : '',
     indices: array(int(), int)
   }))
   const mesh = new T.SkinnedMesh(geometry, material)
@@ -102,14 +103,26 @@ const people = array(int(), (_, index) => {
 
 // The articulated take uses the same interchange as the v2 wardrobe.
 const articulated = people[0].bones.some(b => b.name === 'RightIndexMid')
-const out = resolve(root, '.preview/unity/anime-passengers', articulated ? 'v3' : version === 3 ? 'v2' : '')
+if (bases) {
+  assert.equal(people.length, 4)
+  const rig = people[0].bones.map(b => b.name)
+  for (const person of people) {
+    assert(articulated && person.png && person.outfits.length === 1, 'Record AnimePassengerTests.BaseModels first')
+    assert.deepEqual(person.bones.map(b => b.name), rig)
+  }
+}
+const out = resolve(root, '.preview/unity/anime-passengers', bases ? 'bases' : articulated ? 'v3' : version >= 3 ? 'v2' : '')
 mkdirSync(out, { recursive: true })
+for (const person of people) {
+  person.translations = version >= 4 ? array(int(), label) : ['Hips', 'LeftFoot', 'RightFoot']
+  assert(person.translations.every(key => person.bones.some(b => b.name === key)))
+}
 const clips = int()
 for (let i = 0; i < clips; i++) {
   const name = label(), duration = float(), steps = int()
   const times = array(steps + 1, (_, j) => duration * j / steps)
-  const tracks = people.map(({ bones }) => [
-    ...['Hips', 'LeftFoot', 'RightFoot'].map(key =>
+  const tracks = people.map(({ bones, translations }) => [
+    ...translations.map(key =>
       new T.VectorKeyframeTrack(key + '.position', times, new Float32Array(times.length * 3))),
     ...bones.map(b => new T.QuaternionKeyframeTrack(b.name + '.quaternion', times, new Float32Array(times.length * 4)))
   ])
@@ -167,9 +180,10 @@ for (const { scene, name: actor, animations, geometry, mesh, outfits, material, 
     const report = await validator.validateBytes(new Uint8Array(glb), { maxIssues: 10 })
     assert.equal(report.issues.numErrors, 0, JSON.stringify(report.issues.messages))
     const loaded = await new GLTFLoader().parseAsync(glb, '')
-    if (png) assert.equal(loaded.scene.getObjectByName(name).material.map.image.width, version === 3 ? 4096 : 2048)
+    if (png) assert.equal(loaded.scene.getObjectByName(name).material.map.image.width, version >= 3 ? 4096 : 2048)
     assert.equal(loaded.animations.length, 49)
     for (const clip of loaded.animations) {
+      assert(clip.tracks.every(t => t.values.every(Number.isFinite)), name + ' invalid pose in ' + clip.name)
       assert(clip.tracks.some(t => t.values.some((value, i) =>
         Math.abs(value - t.values[i % t.getValueSize()]) > .001)), name + ' static clip ' + clip.name)
     }
@@ -180,9 +194,25 @@ for (const { scene, name: actor, animations, geometry, mesh, outfits, material, 
 }
 
 if (process.argv.includes('--movies')) {
-  assert(version === 3 && people[0].png, 'Record the fitted Wardrobe review first')
+  assert(version >= 3 && people[0].png, 'Record the fitted Wardrobe review first')
   const frames = resolve(root, 'unity/Library/AnimePassengers')
-  if (articulated) {
+  if (bases) {
+    for (const still of ['front', 'side', 'back', 'walk', 'idle', 'seat0', 'seat1', 'seat2', 'seat3']) {
+      copyFileSync(resolve(frames, 'bases-' + still + '.png'), resolve(out, still + '.png'))
+    }
+    if (process.argv.includes('--hair')) {
+      const hair = resolve(out, '../hair')
+      mkdirSync(hair, { recursive: true })
+      for (const view of ['front', 'angle', 'side', 'back']) {
+        copyFileSync(resolve(frames, 'hair-' + view + '.png'), resolve(hair, view + '.png'))
+      }
+      execFileSync('ffmpeg', [
+        '-v', 'error', '-y', '-framerate', '25', '-i', resolve(frames, 'hair-%03d.png'),
+        '-frames:v', '168', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '14',
+        '-movflags', '+faststart', resolve(hair, 'Turnaround.mp4')
+      ], { stdio: 'inherit' })
+    }
+  } else if (articulated) {
     for (const still of ['detail', 'nose', 'frontFace', 'handFront', 'handBack', 'handForward',
       'handPassing', 'base', 'mix', 'pullover', 'lin', 'linStride', 'fitted', 'fittedSide',
       'fittedLarge', 'fittedBack', 'walkRear', 'step0', 'step2', 'step6']) {
@@ -190,7 +220,8 @@ if (process.argv.includes('--movies')) {
     }
   }
   function movie(name, sequences, fps = 50) {
-    const stack = sequences.map((_, i) => `[${i}:v]`).join('') + 'hstack=inputs=' + sequences.length
+    const stack = sequences.length === 1 ? '[0:v]null'
+      : sequences.map((_, i) => `[${i}:v]`).join('') + 'hstack=inputs=' + sequences.length
     const inputs = sequences.flatMap(seq => ['-framerate', String(fps), '-i', resolve(frames, seq + '%02d.png')])
     execFileSync('ffmpeg', [
       '-v', 'error', '-y', ...inputs,
@@ -199,7 +230,10 @@ if (process.argv.includes('--movies')) {
       '-movflags', '+faststart', resolve(out, name + '.mp4')
     ], { stdio: 'inherit' })
   }
-  movie('Walk', ['obliqueWalk', 'profileWalk', 'rearWalk'])
-  if (articulated) movie('Hands', ['handAngle', 'handWalk'], 25)
-  movie('Wardrobe', ['baseWalk', 'mixWalk', 'knitWalk'])
+  if (bases) movie('Walk', ['bases-cycle'])
+  else {
+    movie('Walk', ['obliqueWalk', 'profileWalk', 'rearWalk'])
+    if (articulated) movie('Hands', ['handAngle', 'handWalk'], 25)
+    movie('Wardrobe', ['baseWalk', 'mixWalk', 'knitWalk'])
+  }
 }

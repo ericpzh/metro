@@ -3,6 +3,7 @@ Shader "Hidden/Metro/AnimePassenger" {
         _Outline ("Outline", Float) = 0
         _Atlas ("Turnaround", 2D) = "white" {}
         _Painted ("Illustrated", Float) = 0
+        _RareHair ("Distinct hair", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Int) = 0
     }
     SubShader {
@@ -14,7 +15,7 @@ Shader "Hidden/Metro/AnimePassenger" {
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            float _Outline, _Painted;
+            float _Outline, _Painted, _RareHair;
             TEXTURE2D(_Atlas);
             SAMPLER(sampler_Atlas);
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
@@ -36,6 +37,7 @@ Shader "Hidden/Metro/AnimePassenger" {
             Pixel vert(Vertex v) {
                 Pixel o;
                 float expand = (_Outline==1 && v.style.x<2.5) ? lerp(.00172,.00184,_Painted) : 0;
+                if(_Painted>.5) expand*=1-saturate(v.style.y);
                 o.position=TransformObjectToHClip(v.position.xyz+_Outline*expand*v.normal);
                 o.normal=TransformObjectToWorldNormal(v.normal);
                 o.color=v.color;
@@ -50,7 +52,11 @@ Shader "Hidden/Metro/AnimePassenger" {
                 float3 c=i.color.rgb;
                 float h=i.style.y;
                 if(_Painted>.5) {
-                    c=SAMPLE_TEXTURE2D(_Atlas,sampler_Atlas,i.tex).rgb;
+                    float4 pigment=SAMPLE_TEXTURE2D(_Atlas,sampler_Atlas,i.tex);
+                    c=pigment.rgb;
+                    float hair=saturate(2*(1-pigment.a))*_RareHair;
+                    float3 gold=lerp(float3(.52,.32,.14),float3(1,.91,.62),saturate((c.r-.05)*6));
+                    c=lerp(c,gold,hair);
                     if(_Outline>.5) c=c*float3(.42,.31,.37)+float3(.053,.035,.068);
                     else {
                         float key=dot(n,normalize(float3(.46,.73,.56)));

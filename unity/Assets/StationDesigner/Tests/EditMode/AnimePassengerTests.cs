@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using Metro.App.Views;
+using Metro.View;
 using NUnit.Framework;
 using UnityEngine;
 using Object=UnityEngine.Object;
@@ -17,6 +19,7 @@ public sealed class AnimePassengerTests {
     public void Open() {
         type=UnityEditor.TypeCache.GetTypesDerivedFrom<UnityEditor.EditorWindow>().First(t=>t.FullName=="Metro.Editor.AnimePassengerStudy");
         window=ScriptableObject.CreateInstance(type);
+        if(TestContext.CurrentContext.Test.MethodName is nameof(BaseModels) or nameof(HairReview)) Invoke("UseBases",true);
         if(!(bool)Invoke("Setup")) Assert.Ignore("Internal review catalogue required.");
     }
 
@@ -30,6 +33,7 @@ public sealed class AnimePassengerTests {
         for(int i=0;i<4;i++) {
             var mesh=((SkinnedMeshRenderer)Invoke("Skin",i)).sharedMesh;
             Assert.IsTrue(mesh.boneWeights.All(w=>Mathf.Abs(w.weight0+w.weight1+w.weight2+w.weight3-1)<.0001f),"skin weights");
+            Assert.IsTrue(mesh.boneWeights.All(w=>w.weight0>=w.weight1 && w.weight1>=w.weight2 && w.weight2>=w.weight3),"skin weight order");
             Assert.AreEqual(mesh.vertexCount,mesh.boneWeights.Length);
             Assert.IsTrue(mesh.vertices.All(p=>float.IsFinite(p.sqrMagnitude)),"mesh vertices");
         }
@@ -120,7 +124,7 @@ public sealed class AnimePassengerTests {
         var weights=mesh.boneWeights;
         var foot=Array.IndexOf(bones,Joint(0,"LeftFoot"));
         var sole=Enumerable.Range(0,vertices.Length).Where(i=>vertices[i].y<.006f &&
-            weights[i].boneIndex1==foot && weights[i].weight1>.999f).ToArray();
+            weights[i].boneIndex0==foot && weights[i].weight0>.999f).ToArray();
         Assert.Greater(sole.Length,20);
         foreach(var (walk,speed) in new[]{("WalkSlow",.9f),("Walk",1.15f),("WalkFast",1.4f)}) {
             float travel=(float)Invoke("Duration",walk)*speed*(float)Invoke("StatureScale",0);
@@ -163,13 +167,16 @@ public sealed class AnimePassengerTests {
 
     // Optional local interchange for tools/unity-assets/export-anime-study.mjs.
     // Bind transforms come from the mesh, independent of the current preview pose.
-    void RecordSkins() {
+    void RecordSkins(bool bases=false) {
         var skins=Enumerable.Range(0,4).Select(i=>(SkinnedMeshRenderer)Invoke("Skin",i)).ToArray();
         var skeletons=skins.Select(s=>s.bones).ToArray();
-        var feet=skeletons.Select(bones=>new[]{bones.First(b=>b.name=="LeftFoot"),bones.First(b=>b.name=="RightFoot")}).ToArray();
-        using var file=new BinaryWriter(File.Create(Folder+"/study.bin"));
+        // Include cloth and knee translations as well as rotations.
+        var moving=skeletons.Select(bones=>bones.Where(b=>b.name=="Hips" || b.name.EndsWith("Foot")
+            || b.name.EndsWith("Fold") || b.name.EndsWith("Lap")
+            || b.name.StartsWith("Pleat") || b.name.StartsWith("Hem")).ToArray()).ToArray();
+        using var file=new BinaryWriter(File.Create(Folder+(bases?"/bases.bin":"/study.bin")));
         void Point(Vector3 p) { file.Write(-p.x); file.Write(p.y); file.Write(p.z); }
-        file.Write(3); // Four skin influences and named wardrobe index buffers.
+        file.Write(4); // Named translation channels, including seated cloth.
         file.Write(skins.Length);
         for(int i=0;i<skins.Length;i++) {
             var bones=skeletons[i];
@@ -185,7 +192,7 @@ public sealed class AnimePassengerTests {
             }
             file.Write(mesh.vertexCount);
             foreach(var p in mesh.vertices) Point(p);
-            var atlas=i==0?(Texture2D)type.GetProperty("Atlas").GetValue(window):null;
+            var atlas=bases?(Texture2D)Invoke("BaseAtlas",i):i==0?(Texture2D)type.GetProperty("Atlas").GetValue(window):null;
             file.Write(atlas!=null);
             if(atlas) {
                 var bytes=atlas.EncodeToPNG();
@@ -212,15 +219,19 @@ public sealed class AnimePassengerTests {
                     file.Write(indices[j]); file.Write(indices[j+2]); file.Write(indices[j+1]);
                 }
             }
-            file.Write(atlas?3:1);
+            file.Write(atlas && !bases?3:1);
             Outfit("");
-            if(atlas) {
+            if(atlas && !bases) {
                 Invoke("Dress",1,1,1f);
                 Outfit("Pullover");
                 Invoke("Dress",2,2,1f);
                 Outfit("Base");
                 Invoke("Dress",0,0,1f);
             }
+        }
+        foreach(var group in moving) {
+            file.Write(group.Length);
+            foreach(var joint in group) file.Write(joint.name);
         }
         var names=(string[])type.GetProperty("ClipNames").GetValue(window);
         file.Write(names.Length);
@@ -234,11 +245,360 @@ public sealed class AnimePassengerTests {
                 Invoke("Pose",name,(float)j/steps,0,0f,false);
                 for(int i=0;i<skeletons.Length;i++) {
                     var bones=skeletons[i];
-                    Point(bones[0].localPosition);
-                    foreach(var foot in feet[i]) Point(foot.localPosition);
+                    foreach(var joint in moving[i]) Point(joint.localPosition);
                     foreach(var bone in bones) {
                         var q=bone.localRotation;
                         file.Write(q.x); file.Write(-q.y); file.Write(-q.z); file.Write(q.w);
+                    }
+                }
+            }
+        }
+    }
+
+    [Test,Timeout(420000)]
+    public void HairReview() {
+        Directory.CreateDirectory(Folder);
+        void Render(string path,float angle,float cycle=0,bool walking=false) {
+            var image=(Texture2D)Invoke("HairFrame",angle,cycle,walking);
+            try {
+                Assert.AreEqual(3*image.height,image.width);
+                File.WriteAllBytes($"{Folder}/hair-{path}.png",image.EncodeToPNG());
+            } finally { Object.DestroyImmediate(image); }
+        }
+        Render("front",0);
+        Render("angle",36);
+        Render("side",90);
+        Render("back",175);
+        if(File.Exists(Folder+"/HairMotion"))
+            for(int i=0;i<168;i++) Render($"{i:D3}",i*360f/168,i%28/28f,true);
+    }
+
+    [Test,Timeout(2280000)] // Optional full catalogue capture renders 10,185 frames.
+    public void BaseModels() {
+        Directory.CreateDirectory(Folder);
+        void Frame(string path,string clip,float phase,float angle,int who=0) {
+            var frame=(Texture2D)Invoke("Capture",clip,phase,angle,who,false,who==0?1944:568,1080);
+            try { File.WriteAllBytes($"{Folder}/bases-{path}.png",frame.EncodeToPNG()); }
+            finally { Object.DestroyImmediate(frame); }
+        }
+        var expected=new[]{1.644f,1.776f,1.294f,1.246f};
+        for(int i=0;i<4;i++) {
+            var mesh=((SkinnedMeshRenderer)Invoke("Skin",i)).sharedMesh;
+            Assert.That(mesh.bounds.max.y,Is.EqualTo(expected[i]).Within(.007f));
+            Assert.That(mesh.bounds.min.y,Is.EqualTo(0).Within(.003f));
+            Assert.IsTrue(mesh.vertices.All(p=>float.IsFinite(p.sqrMagnitude)));
+            Assert.IsTrue(mesh.boneWeights.All(w=>Mathf.Abs(w.weight0+w.weight1+w.weight2+w.weight3-1)<.0001f));
+            var atlas=(Texture2D)Invoke("BaseAtlas",i);
+            Assert.AreEqual(4096,atlas.width);
+            int count=0;
+            float light=0;
+            for(int y=0;y<atlas.height;y+=16)
+                for(int x=0;x<atlas.width;x+=16) {
+                    Color c=atlas.GetPixel(x,y);
+                    if(Mathf.Abs(c.a-.5f)>.01f) continue;
+                    count++;
+                    light+=c.grayscale;
+                }
+            Assert.Greater(count,500);
+            Assert.Less(light/count,.19f,"default hair must be black");
+        }
+        Frame("idle","Idle",.38f,18);
+        Frame("front","Wait",0,0);
+        Frame("back","Wait",0,180);
+        Frame("side","Walk",.05f,90);
+        Frame("walk","Walk",.07f,27);
+        for(int i=0;i<4;i++) Frame("person"+i,"Wait",.32f,15,i+1);
+        type.GetProperty("StationProps").SetValue(window,true);
+        for(int i=0;i<4;i++) {
+            Frame("seat"+i,"Sit",.5f,55,i+1);
+            foreach(string side in new[]{"Left","Right"}) {
+                Assert.Greater(Joint(i,side+"Leg").position.y,.52f,"knee clears bench");
+                if(i>=2) Assert.Greater(Joint(i,side+"Foot").position.y,.15f,"child feet hang above floor");
+            }
+        }
+        type.GetProperty("StationProps").SetValue(window,false);
+        CheckContacts(4);
+        VerifyBaseCrowd();
+        if(File.Exists(Folder+"/RecordCatalogue") || File.Exists(Folder+"/RecordPilot"))
+            Invoke("RecordCatalogue",Folder,!File.Exists(Folder+"/RecordCatalogue"));
+        if(File.Exists(Folder+"/ExportBases")) {
+            RecordSkins(true);
+            for(int j=0;j<56;j++) Frame($"cycle{j:D2}","Walk",j/56f,22);
+        }
+    }
+
+    // Measure the rendered surfaces at the heel and centre of each palm.
+    // The solver's target alone cannot detect a wardrobe gap or penetration.
+    void CheckContacts(int count) {
+        var names=(string[])type.GetProperty("ClipNames").GetValue(window);
+        foreach(var name in names.Where(n=>n.StartsWith("Escalator"))) {
+            string side=name.EndsWith("_Left") || name=="EscalatorLeft"?"Left":"Right";
+            for(int frame=0;frame<=92;frame++) {
+                Invoke("Pose",name,frame/92f,0,0f,false);
+                for(int i=0;i<count;i++) {
+                    var wrist=Joint(i,side+"Wrist");
+                    var forearm=wrist.position-Joint(i,side+"Forearm").position;
+                    var hand=(Joint(i,side+"Index").position+Joint(i,side+"Little").position)*.5f-wrist.position;
+                    float bend=Vector3.Angle(forearm,hand);
+                    Assert.Less(bend,30,$"{name} body {i} frame {frame} wrist");
+                }
+            }
+        }
+        Invoke("Pose","Sit",.5f,0,0f,false);
+        var mesh=new Mesh {indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};
+        try {
+            for(int i=0;i<count;i++) {
+                var skin=(SkinnedMeshRenderer)Invoke("Skin",i);
+                skin.BakeMesh(mesh);
+                var vertices=mesh.vertices;
+                var triangles=skin.sharedMesh.triangles;
+                var weights=skin.sharedMesh.boneWeights;
+                var bones=skin.bones.Select(b=>b.name).ToArray();
+                foreach(string side in new[]{"Left","Right"}) {
+                    var cap=Joint(i,side+"Kneecap");
+                    var thigh=Joint(i,side+"Thigh");
+                    var shin=Joint(i,side+"Leg");
+                    Assert.Less(Quaternion.Angle(cap.rotation,Quaternion.Slerp(thigh.rotation,shin.rotation,.5f)),.1f);
+                    var wrist=Joint(i,side+"Wrist");
+                    var centre=Vector3.Lerp(wrist.position,Joint(i,side+"Middle").position,.62f);
+                    var ray=skin.transform.InverseTransformPoint(centre);
+                    float palm=float.PositiveInfinity,cloth=float.NegativeInfinity;
+                    for(int j=0;j<triangles.Length;j+=3) {
+                        int v=triangles[j];
+                        Vector3 a=vertices[v],b=vertices[triangles[j+1]],c=vertices[triangles[j+2]];
+                        if(ray.x<Mathf.Min(a.x,Mathf.Min(b.x,c.x)) || ray.x>Mathf.Max(a.x,Mathf.Max(b.x,c.x))) continue;
+                        Vector3 d=ray-a;
+                        b-=a;c-=a;
+                        float det=b.x*c.z-b.z*c.x;
+                        if(Mathf.Abs(det)<1e-10f) continue;
+                        float u=(d.x*c.z-d.z*c.x)/det,w=(d.z*b.x-d.x*b.z)/det;
+                        if(u<0 || w<0 || u+w>1) continue;
+                        float y=a.y+b.y*u+c.y*w;
+                        string joint=bones[weights[v].boneIndex0];
+                        if(joint==side+"Wrist") palm=Mathf.Min(y,palm);
+                        if(joint==side+"Thigh" || joint==side+"Lap" || joint.StartsWith("Pleat") || joint.StartsWith("Hem"))
+                            cloth=Mathf.Max(y,cloth);
+                    }
+                    float gap=(palm-cloth)*1000;
+                    TestContext.WriteLine($"Body {i} {side} palm to fabric {gap:F2} mm");
+                    Assert.That(gap,Is.InRange(-12f,12f),$"Body {i} {side} palm gap in mm");
+                }
+            }
+        } finally { Object.DestroyImmediate(mesh); }
+    }
+
+    void VerifyBaseCrowd() {
+        bool Rare(int id)=>(bool)Invoke("RareHair",id);
+        for(int group=0;group<100;group++)
+            Assert.AreEqual(1,Enumerable.Range(group*20,20).Count(Rare));
+        var catalogue=UnityEditor.AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
+        var go=new GameObject("Base presentation test");
+        try {
+            var view=PassengerCrowdView.Build(go.transform,catalogue);
+            for(int i=0;i<4;i++) {
+                int id=Enumerable.Range(1,5000).First(n=>{
+                    var look=PassengerAppearance.Look(catalogue,n);
+                    return look.IsChild==(i>=2) && (look.Entry.sex=="male")==(i==1 || i==2) && Rare(n)==(i==1);
+                });
+                Invoke("BindStation",view,id);
+                var pose=new PassengerPose {SimId=id,Visible=true,HasWalkWeight=true,WalkWeight=1,X=3,Y=4,Z=1};
+                view.Render(new[]{pose},i+.5);
+                Assert.IsTrue(view.TryGetActor(id,out var actor));
+                Assert.AreEqual(id,type.GetProperty("LiveId").GetValue(window));
+                var display=actor.Root.GetComponentsInChildren<MeshRenderer>()
+                    .Single(r=>r.name.EndsWith(" · local study"));
+                Assert.AreSame(Invoke("BaseAtlas",i),display.sharedMaterial.GetTexture("_Atlas"));
+                var props=new MaterialPropertyBlock();
+                display.GetPropertyBlock(props);
+                Assert.AreEqual(Rare(id)?1:0,props.GetFloat("_RareHair"));
+                Assert.That(display.transform.lossyScale.y,Is.InRange(.8f,1.2f));
+            }
+        } finally {
+            Invoke("BindStation",null,-1);
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    [Test]
+    public void PresentedCrowdDrivesLin() {
+        if(!(Texture2D)type.GetProperty("Atlas").GetValue(window)) Assert.Ignore("Private turnaround required.");
+        var catalogue=UnityEditor.AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
+        var go=new GameObject("Lin presentation test");
+        try {
+            var view=PassengerCrowdView.Build(go.transform,catalogue);
+            int id=Enumerable.Range(1,500).First(n=>{
+                var look=PassengerAppearance.Look(catalogue,n);
+                return !look.IsChild && look.Entry.accessoryType!="purse" && look.Entry.accessoryType!="handbag"
+                    && Math.Abs(look.Height-1)<.04 && Math.Abs(look.Width-1)<.06;
+            });
+            Invoke("BindStation",view,id);
+            var pose=new PassengerPose {SimId=id,Visible=true,HasWalkWeight=true,WalkWeight=1,Heading=.4,X=3,Y=4,Z=1};
+            double seconds=0;
+            void Present(double advance=.5) {
+                seconds+=advance;
+                view.Render(new[]{pose},seconds);
+                Assert.IsTrue(view.TryGetActor(id,out var actor));
+                Assert.AreEqual(actor.ClipName,type.GetProperty("LiveClip").GetValue(window));
+                Assert.IsTrue(actor.Skin.forceRenderingOff);
+                Assert.AreEqual(id,type.GetProperty("LiveId").GetValue(window));
+            }
+            Present();
+            view.TryGetActor(id,out var passenger);
+            var display=passenger.Root.transform.Find("Lin · local study");
+            Assert.IsNotNull(display);
+            Assert.That(display.GetComponent<MeshFilter>().sharedMesh.vertexCount,Is.GreaterThan(10000));
+            Assert.IsNotNull(display.GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_Atlas"));
+            var right=Joint(0,"RightWrist");
+            var left=Joint(0,"LeftWrist");
+            var hips=Joint(0,"Hips");
+            pose.WalkWeight=0;
+            Present();
+            Assert.AreEqual("Idle",passenger.ClipName);
+            foreach(PassengerActivity action in Enum.GetValues(typeof(PassengerActivity))) {
+                pose.Activity=action;
+                pose.WalkWeight=1;
+                pose.ActivitySeconds=4.5;
+                pose.PreferredHand=0;
+                pose.RideSeconds=0;
+                Present();
+                Assert.AreEqual(PassengerAppearance.ClipName(action,passenger.Look.WalkProfile,
+                    PassengerAppearance.ActionMode(id,passenger.Entry,action)),passenger.ClipName);
+            }
+            pose.Activity=PassengerActivity.Sit;
+            pose.WalkWeight=0;
+            float standing=hips.position.y;
+            pose.ActivitySeconds=0;
+            Present(.04);
+            Assert.That(hips.position.y,Is.EqualTo(standing).Within(.0001),"Blend starts at previous pose");
+            foreach(double elapsed in new[]{2.5,6,10,20,32,42.99,43.01,45}) {
+                pose.ActivitySeconds=Metro.Sim.StationPassengerWalking.DwellTimeline(elapsed,45,Metro.Sim.StationPassengerActivity.Sit);
+                Present(.25);
+                if(elapsed<43.1) Assert.Less(hips.position.y,.65,"Dwell hold");
+                else Assert.Greater(hips.position.y,.91,"Stand up");
+            }
+            foreach(var action in new[]{PassengerActivity.Card,PassengerActivity.Qr}) {
+                pose.Activity=action;
+                pose.WalkWeight=1;
+                foreach(int hand in new[]{1,2}) {
+                    pose.PreferredHand=hand;
+                    pose.ActivitySeconds=.28;
+                    pose.WalkDistance=1;
+                    Present();
+                    var wrist=hand==1?right:left;
+                    Assert.Greater(wrist.position.y,.995f,passenger.ClipName);
+                    Assert.Greater(Mathf.Abs(wrist.position.x),.27f,passenger.ClipName);
+                    Vector3 ankle=Joint(0,"LeftFoot").position;
+                    pose.WalkDistance+=.22;
+                    Present(.18);
+                    Assert.Greater(Vector3.Distance(ankle,Joint(0,"LeftFoot").position),.06f,"Gate gait");
+                    pose.ActivitySeconds=1.92;
+                    Present();
+                    Assert.Less(wrist.position.z,.19f,"Tap released");
+                }
+            }
+            pose.PreferredHand=0;
+            pose.RideSeconds=12;
+            pose.WalkWeight=0;
+            foreach(var action in new[]{PassengerActivity.Escalator,PassengerActivity.EscalatorLeft}) {
+                pose.Activity=action;
+                for(int band=0;band<4;band++) {
+                    var wrist=action==PassengerActivity.Escalator?right:left;
+                    pose.RailVariant=band;
+                    pose.RideProgress=0;
+                    Present();
+                    float start=wrist.position.y;
+                    pose.RideProgress=.5;
+                    Present();
+                    Assert.Greater(wrist.position.y,start+.16f,passenger.ClipName);
+                    Assert.That(Mathf.Abs(wrist.position.x*passenger.Scale.x),Is.EqualTo(band%2==0?.334f:.467f).Within(.02f));
+                    Vector3 held=wrist.position;
+                    Present(0);
+                    Assert.Less((wrist.position-held).magnitude,.00001f,"Paused");
+                    pose.RideProgress=1;
+                    Present();
+                    Assert.Less(wrist.position.y,start+.05f,"Rail released");
+                }
+            }
+            view.Render(Array.Empty<PassengerPose>(),seconds);
+            Assert.IsFalse(passenger.Skin.forceRenderingOff);
+            Assert.IsTrue(display==null);
+            Present();
+            Invoke("BindStation",null,-1);
+            Assert.IsFalse(passenger.Skin.forceRenderingOff);
+        } finally {
+            Invoke("BindStation",null,-1);
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    [Test]
+    public void StationActions() {
+        if(!(Texture2D)type.GetProperty("Atlas").GetValue(window)) Assert.Ignore("Private turnaround required.");
+        Directory.CreateDirectory(Folder);
+        var names=(string[])type.GetProperty("ClipNames").GetValue(window);
+        var skin=(SkinnedMeshRenderer)Invoke("Skin",0);
+        var bones=skin.bones;
+        var soles=new[]{Joint(0,"LeftFoot"),Joint(0,"RightFoot")};
+        var hand=Joint(0,"RightWrist");
+        var hips=Joint(0,"Hips");
+        void Frame(string name,float time,int yaw,int set=0) {
+            var frame=(Texture2D)Invoke("Capture",name,time,(float)yaw,1,false,416,656);
+            try { File.WriteAllBytes($"{Folder}/action-{set}-{name}-{yaw}.png",frame.EncodeToPNG()); }
+            finally { Object.DestroyImmediate(frame); }
+        }
+        type.GetProperty("HandDetail").SetValue(window,true);
+        Frame("EscalatorLeft_Left",20.5f/23,40,10);
+        Frame("Escalator_Right",2.5f/23,-75,10);
+        Frame("Sit",.5f,75,10);
+        type.GetProperty("HandDetail").SetValue(window,false);
+        CheckContacts(1);
+        Frame("Sit",.5f,90);
+        Frame("Sit",.5f,28);
+        Frame("Sit",.18f,64);
+        Frame("Sit",.5f,145);
+        Frame("Ticket_Left",.46f,35);
+        Frame("Escalator_Right",2.5f/23,-48);
+        Frame("EscalatorLeft_Left",20.5f/23,55);
+        Frame("Wash",.44f,58);
+        Frame("Card_Right",.136f,-35);
+        Frame("Wait",.55f,15);
+        type.GetProperty("StationProps").SetValue(window,true);
+        Frame("Sit",.5f,68,9);
+        Frame("Sit",.5f,-45,9);
+        Frame("Escalator_Right",2.5f/23,153,9);
+        Frame("EscalatorLeft_Left",14.5f/23,-26,9);
+        Frame("Card_Right",.135f,32,9);
+        if(File.Exists(Folder+"/StationMotion")) {
+            // A compact contact reel. Shorten only the seated hold and
+            // keep the handrail timeline inside one six-frame band.
+            void Take(int index,string name,float phase,float yaw) {
+                var shot=(Texture2D)Invoke("Capture",name,phase,yaw,1,false,576,832);
+                try { File.WriteAllBytes($"{Folder}/station{index:D3}.png",shot.EncodeToPNG()); }
+                finally { Object.DestroyImmediate(shot); }
+            }
+            for(int f=0;f<144;f++) {
+                float t=f/24f;
+                Take(f,"Sit",t<3?t/10:(t+4)/10,64);
+                Take(144+f,"EscalatorLeft_Left",(float)PassengerAppearance.RailTimeline(t,6,2)/10,-20);
+                if(f<48) Take(288+f,"Card_Right",t/2,30);
+            }
+        }
+        type.GetProperty("StationProps").SetValue(window,false);
+        for(int outfit=0;outfit<9;outfit++) {
+            Invoke("Dress",outfit/3,outfit%3,1f);
+            if(outfit!=0) Frame("Sit",.5f,65,outfit);
+            foreach(string name in names) {
+                for(int i=0;i<=23;i++) {
+                    Invoke("Pose",name,i/23f,1,0f,false);
+                    foreach(var b in bones)
+                        if(!float.IsFinite(b.position.sqrMagnitude)) Assert.Fail($"{name} {i} {b.name}");
+                    if(name=="Sit" || name=="Toilet") {
+                        if(i>=6 && i<=18) {
+                            Assert.That(hips.position.y,Is.EqualTo(name=="Sit"?.599f:.539f).Within(.002f));
+                            Assert.Greater(hand.position.z-hips.position.z,.18f);
+                            foreach(var foot in soles) Assert.That(foot.position.y,Is.InRange(.07f,.09f));
+                        }
+                        if(i==0||i==23) Assert.Greater(hips.position.y,.91f,"Returned to standing");
                     }
                 }
             }

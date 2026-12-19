@@ -9,7 +9,12 @@ using static UnityEngine.Mathf;
 
 namespace Metro.Editor {
     public sealed partial class AnimePassengerStudy : EditorWindow {
-        static readonly string[] Views={"Lineup","Lin · wardrobe","Jun · commuter","Haru · child","Mei · senior"};
+        static readonly string[] WardrobeViews={"Lineup","Lin · wardrobe","Jun · commuter","Haru · child","Mei · senior"};
+        static readonly string[] BaseViews={"Base lineup","Lin · woman","Jun · man","Haru · boy","Yui · girl"};
+        [SerializeField] bool bases;
+        string[] Views=>bases?BaseViews:WardrobeViews;
+        readonly Texture2D[] atlases=new Texture2D[4];
+        public Texture2D BaseAtlas(int index)=>atlases[index];
         static readonly string[] Sides={"Left","Right"};
         readonly List<Object> owned=new();
         PreviewRenderUtility preview;
@@ -38,7 +43,21 @@ namespace Metro.Editor {
         }
 
         [MenuItem("Metro/Passengers/Anime passenger study")]
-        static void Open() => GetWindow<AnimePassengerStudy>("Anime passengers");
+        static void Open() => GetWindow<AnimePassengerStudy>("Anime passengers").UseBases(false);
+
+        [MenuItem("Metro/Passengers/Anime base models")]
+        static void OpenBases() => GetWindow<AnimePassengerStudy>("Anime passengers").UseBases(true);
+
+        public void UseBases(bool enabled) {
+            if(bases==enabled) return;
+            OnDisable();
+            bases=enabled;
+            bindView=false;
+            portrait=HandDetail=StationProps=false;
+            playing=true;
+            phase=yaw=0;
+            Repaint();
+        }
 
         T Own<T>(T item) where T:Object {
             item.hideFlags=HideFlags.HideAndDontSave;
@@ -47,13 +66,17 @@ namespace Metro.Editor {
         }
 
         void OnDisable() {
+            BindStation(null,-1);
             preview?.Cleanup();
             preview=null;
             foreach(var o in owned) DestroyImmediate(o);
             owned.Clear();
             actors=null;
+            fixtures.Clear();
+            wings.Clear();
             wardrobe=null;
             Atlas=null;
+            Array.Clear(atlases,0,atlases.Length);
             last=0;
         }
 
@@ -62,8 +85,8 @@ namespace Metro.Editor {
             var catalogue=AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
             if(!catalogue || catalogue.entries.Length==0) return false;
             clips=catalogue.clipSet;
-            clip=Array.IndexOf(clips.clipNames,"Idle");
-            view=1;
+            clip=Array.IndexOf(clips.clipNames,bases?"Walk":"Idle");
+            view=bases?0:1;
             preview=new PreviewRenderUtility();
             preview.camera.clearFlags=CameraClearFlags.SolidColor;
             preview.camera.backgroundColor=new Color(.86f,.9f,.935f);
@@ -75,6 +98,7 @@ namespace Metro.Editor {
             source=rig.GetComponentInChildren<Animation>();
             source.enabled=false;
             driver=source.GetComponentsInChildren<Transform>().Where(t=>clips.bones.Contains(t.name)).ToDictionary(t=>t.name);
+            clips.clips[clip].SampleAnimation(source.gameObject,0);
             var shader=Shader.Find("Hidden/Metro/AnimePassenger");
             var color=Own(new Material(shader));
             var ink=Own(new Material(shader));
@@ -98,18 +122,23 @@ namespace Metro.Editor {
                 var mesh=Own(new Mesh { name=Views[i+1] });
                 float stature;
                 var materials=new[]{color,ink};
-                bool fitted=i==0 && TurnaroundPassenger.Available;
+                bool fitted=bases || i==0 && TurnaroundPassenger.Available;
                 if(fitted) {
-                    wardrobe=new TurnaroundPassenger(root.transform,tex=>Own(tex));
-                    Atlas=Own(wardrobe.Build(skin,mesh));
-                    stature=TurnaroundPassenger.Scale;
+                    var design=bases?new TurnaroundPassenger(root.transform,(TurnaroundPassenger.Body)i):
+                        new TurnaroundPassenger(root.transform,tex=>Own(tex));
+                    atlases[i]=Own(design.Build(skin,mesh));
+                    stature=bases?design.GaitScale:TurnaroundPassenger.Scale;
+                    if(!bases) {
+                        wardrobe=design;
+                        Atlas=atlases[i];
+                        bindView=true;
+                        yaw=0;
+                    }
                     materials=new[]{Own(new Material(color)),Own(new Material(ink))};
                     foreach(var mat in materials) {
-                        mat.SetTexture("_Atlas",Atlas);
+                        mat.SetTexture("_Atlas",atlases[i]);
                         mat.SetFloat("_Painted",1);
                     }
-                    bindView=true;
-                    yaw=0;
                 } else {
                     var design=new AnimePassengerMesh(root.transform,i);
                     design.Build(skin,mesh);
@@ -126,10 +155,12 @@ namespace Metro.Editor {
                 ground.transform.localRotation=Quaternion.Euler(90,0,0);
                 ground.transform.localScale=new Vector3(1.2f,1.48f,1);
                 ground.GetComponent<Renderer>().sharedMaterial=shadow;
-                actors[i]=new Actor(skin,posed,stature,fitted);
+                actors[i]=new Actor(skin,posed,stature,fitted,bases);
+                if(fitted) actors[i].MeasureRestArms(driver);
             }
             if(wardrobe!=null && (top!=0 || bottom!=0 || build!=1))
                 Dress((int)top,(int)bottom,build);
+            if(bases) clip=Array.IndexOf(clips.clipNames,"Walk");
             return true;
         }
 
@@ -140,13 +171,16 @@ namespace Metro.Editor {
             readonly Vector3 hips;
             public readonly float scale;
             readonly bool fitted;
+            readonly bool baseModel;
             readonly Transform[] rig;
             readonly Vector3[] rest;
             public Transform Root => skin.transform;
             public Transform Joint(string name) => joints[name];
-            public Actor(SkinnedMeshRenderer skin,Mesh posed,float statureScale,bool fitted) {
+            public Actor(SkinnedMeshRenderer skin,Mesh posed,float statureScale,bool fitted,bool baseModel) {
                 this.skin=skin;
                 this.fitted=fitted;
+                this.baseModel=baseModel;
+                wearingSkirt=!baseModel;
                 rig=skin.bones;
                 rest=rig.Select(b=>b.localPosition).ToArray();
                 this.posed=posed;
@@ -175,7 +209,8 @@ namespace Metro.Editor {
                 skin.BakeMesh(posed);
             }
 
-            public void Sample(Dictionary<string,Transform> driver,string name,float cycle,float stride,bool bake) {
+            public void Sample(Dictionary<string,Transform> driver,string name,float cycle,float stride,bool bake,
+                               float travelPhase=-1,Vector3 displayScale=default,int profile=1) {
                 Root.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
                 Reset();
                 var pelvis=Joint("Hips");
@@ -183,8 +218,15 @@ namespace Metro.Editor {
                 if(fitted) {
                     // Remove the projected height difference between the boots
                     // before solving contact on a level station floor.
-                    Joint("LeftFoot").localPosition+=Vector3.up*(5*TurnaroundPassenger.Pixel);
-                    Joint("RightFoot").localPosition-=Vector3.up*(6*TurnaroundPassenger.Pixel);
+                    if(!baseModel) {
+                        Joint("LeftFoot").localPosition+=Vector3.up*(5*TurnaroundPassenger.Pixel);
+                        Joint("RightFoot").localPosition-=Vector3.up*(6*TurnaroundPassenger.Pixel);
+                    }
+                    if(stride==0 && name!="Idle") {
+                        Activity(driver,name,cycle,travelPhase,displayScale==default?Vector3.one:displayScale,profile);
+                        if(bake) skin.BakeMesh(posed);
+                        return;
+                    }
                 }
                 bool walking=stride>0;
                 if(!walking)
@@ -224,7 +266,7 @@ namespace Metro.Editor {
                     pelvis.localRotation=Quaternion.Euler(0,-7+3*weight,3.6f+weight);
                     for(int i=0;i<2;i++) {
                         float s=i*2-1;
-                        PlaceFoot(i,new Vector3(s*(i==0?.110f:.077f),.08f,-.076f*s)*scale,
+                        PlaceFoot(i,new Vector3(s*(i==0?.110f:.077f),baseModel?ankleHeight[i]/scale:.08f,-.076f*s)*scale,
                                   Quaternion.Euler(0,s*11,0));
                     }
                 }
@@ -259,7 +301,7 @@ namespace Metro.Editor {
                 }
                 FollowThrough(name,cycle,walking);
                 if(fitted) {
-                    if(walking) DrapeWalk(name,cycle,stride*scale);
+                    if(walking) DrapeWalk(displayScale==default?name:"Live"+name,cycle,stride*scale);
                     else DrapePose(t);
                     RelaxHands(name,t,walking);
                     if(wearingSkirt && (walking || name=="Idle")) ClearSkirt();
@@ -330,6 +372,13 @@ namespace Metro.Editor {
                 hip.rotation=Quaternion.FromToRotation(knee.localPosition,bend);
                 knee.rotation=Quaternion.FromToRotation(foot.localPosition,target-knee.position);
                 foot.rotation=roll;
+                if(!fitted) return;
+                var cap=Joint(side+"Kneecap");
+                cap.rotation=Quaternion.Slerp(hip.rotation,knee.rotation,.5f);
+                float halfAngle=Quaternion.Angle(hip.rotation,knee.rotation)*Deg2Rad*.5f;
+                float gather=.046f*Clamp(scale,.77f,1.12f)*Min(1.35f,Tan(halfAngle));
+                Joint(side+"UpperFold").position=knee.position+hip.up*gather;
+                Joint(side+"LowerFold").position=knee.position-knee.up*gather;
             }
         }
 
@@ -341,7 +390,8 @@ namespace Metro.Editor {
         public void Pose(string name,float time,int selection=0,float angle=0,bool bake=true) {
             int index=Array.IndexOf(clips.clipNames,name);
             var motion=clips.clips[index];
-            motion.SampleAnimation(source.gameObject,time*motion.length);
+            bool solo=selection>0 && (bases || selection==1 && wardrobe!=null);
+            motion.SampleAnimation(source.gameObject,(solo?SourcePhase(name,time):time)*motion.length);
             float stride=0;
             string profile=name switch { "WalkSlow"=>"slow","Walk"=>"medium","WalkFast"=>"fast",_=>null };
             foreach(var walk in clips.walkProfiles)
@@ -351,13 +401,16 @@ namespace Metro.Editor {
                 bool active=selection==0||selection==i+1;
                 actor.Root.gameObject.SetActive(active);
                 if(!active) continue;
-                actor.Sample(driver,name,time,stride,bake);
+                float travel=solo && (name.StartsWith("Card") || name.StartsWith("QR"))
+                    ? Repeat(time*2/1.12f,1) : -1;
+                actor.Sample(driver,name,time,stride,bake,travel);
                 actor.Root.SetPositionAndRotation(Vector3.right*(selection==0?(1.5f-i)*.85f:0),
                                                   Quaternion.Euler(0,angle,0));
             }
         }
 
         void Draw(Rect rect) {
+            foreach(var item in fixtures.Values) item.SetActive(false);
             if(bindView && view==1 && Atlas) {
                 for(int i=0;i<actors.Length;i++) actors[i].Root.gameObject.SetActive(i==0);
                 actors[0].Root.SetPositionAndRotation(Vector3.zero,Quaternion.Euler(0,yaw,0));
@@ -370,9 +423,11 @@ namespace Metro.Editor {
                 return;
             }
             Pose(clips.clipNames[clip],phase,view,yaw);
+            if(view>0 && (bases || view==1 && wardrobe!=null) && StationProps) ShowFixture(clips.clipNames[clip],phase);
             var camera=preview.camera;
             if(HandDetail && view==1 && wardrobe!=null) {
                 var hand=actors[0].Joint(yaw>=0?"LeftWrist":"RightWrist");
+                actors[0].Root.GetComponentInChildren<MeshRenderer>(true).localBounds=actors[0].posed.bounds;
                 camera.orthographicSize=Max(.205f,.157f*rect.height/rect.width);
                 camera.transform.SetPositionAndRotation(hand.position+Vector3.forward*5-Vector3.up*.018f,
                     Quaternion.Euler(0,180,0));
@@ -384,7 +439,7 @@ namespace Metro.Editor {
             float y=close?actors[view-1].Joint("Head").position.y+.058f:height*.50f;
             float radius=view==0 ? 1.86f : close ? .23f : .6f;
             camera.orthographicSize=Max(close ? .30f : height*.561f,radius*rect.height/rect.width);
-            var rotation=Quaternion.Euler(close?0:3.4f,180,0);
+            var rotation=Quaternion.Euler(close?0:StationProps && view>0?17:3.4f,180,0);
             camera.transform.SetPositionAndRotation(Vector3.up*y-rotation*Vector3.forward*5,rotation);
             preview.Render(true);
         }
@@ -417,8 +472,11 @@ namespace Metro.Editor {
 
         void Update() {
             double now=EditorApplication.timeSinceStartup;
+            UpdateStation(now);
             if(playing&&!(bindView&&view==1)&&preview!=null&&last>0) {
-                phase=Repeat(phase+(float)(now-last)/Duration(clips.clipNames[clip]),1);
+                string name=clips.clipNames[clip];
+                bool tap=view>0 && (bases || view==1 && wardrobe!=null) && (name.StartsWith("Card") || name.StartsWith("QR"));
+                phase=Repeat(phase+(float)(now-last)/(tap?2:Duration(name)),1);
                 Repaint();
             }
             last=now;
@@ -439,6 +497,7 @@ namespace Metro.Editor {
                     if(GUILayout.Button("Play",GUILayout.Width(60))) { bindView=false; playing=true; }
                 } else playing=GUILayout.Toggle(playing,"Play","Button",GUILayout.Width(60));
             }
+            if(bases || view==1 && wardrobe!=null) DrawStationControls();
             if(view==1 && wardrobe!=null) {
                 using(new EditorGUILayout.HorizontalScope()) {
                     using(new EditorGUI.DisabledScope(bindView))

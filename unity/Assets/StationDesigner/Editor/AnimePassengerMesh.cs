@@ -7,6 +7,29 @@ namespace Metro.Editor {
     // The design space is in millimetres, with +Z facing the viewer. Every surface
     // shares one indexed skin. Secondary UV identifies the shading treatment.
     internal sealed class AnimePassengerMesh {
+        // Unity may evaluate just the strongest one or two influences in
+        // Play Mode. Pack in descending order, including fully bent hems.
+        internal static BoneWeight[] OrderedWeights(List<BoneWeight> source) {
+            var result=source.ToArray();
+            Span<(float weight,int bone)> slots=stackalloc (float,int)[4];
+            for(int i=0;i<result.Length;i++) {
+                var w=result[i];
+                slots[0]=(w.weight0,w.boneIndex0);
+                slots[1]=(w.weight1,w.boneIndex1);
+                slots[2]=(w.weight2,w.boneIndex2);
+                slots[3]=(w.weight3,w.boneIndex3);
+                for(int k=1;k<4;k++)
+                    for(int j=k;j>0 && slots[j].weight>slots[j-1].weight;j--)
+                        (slots[j-1],slots[j])=(slots[j],slots[j-1]);
+                result[i]=new BoneWeight {
+                    weight0=slots[0].weight,boneIndex0=slots[0].bone,
+                    weight1=slots[1].weight,boneIndex1=slots[1].bone,
+                    weight2=slots[2].weight,boneIndex2=slots[2].bone,
+                    weight3=slots[3].weight,boneIndex3=slots[3].bone
+                };
+            }
+            return result;
+        }
         readonly List<Vector3> points = new();
         readonly List<Color32> colors = new();
         readonly List<Vector2> style = new();
@@ -37,7 +60,7 @@ namespace Metro.Editor {
             build = new[]{.819f,1.044f,.94f,1.026f}[id];
             headSize = new[]{.936f,.886f,1.16f,.95f}[id];
             skin = new[]{0xffe8e3,0xfcd4bf,0xffdeca,0xf5cdb7}[id];
-            hair = new[]{0x36304d,0x242439,0x483042,0x878596}[id];
+            hair = 0x1c1c24;
             top = new[]{0x75bfb8,0x405475,0xfabd53,0x458e8e}[id];
             trim = new[]{0x303049,0x252840,0x2b4c65,0x254361}[id];
             pants = new[]{0x37334f,0x253044,0x295378,0x353347}[id];
@@ -201,7 +224,7 @@ namespace Metro.Editor {
             mesh.SetColors(colors);
             mesh.SetUVs(1,style);
             mesh.SetTriangles(triangles,0);
-            mesh.boneWeights=weights.ToArray();
+            mesh.boneWeights=OrderedWeights(weights);
             mesh.bindposes=bones.ConvertAll(t=>t.worldToLocalMatrix*root.localToWorldMatrix).ToArray();
             mesh.RecalculateNormals();
             renderer.sharedMesh=mesh;
@@ -236,7 +259,7 @@ namespace Metro.Editor {
                 float w=width*Pow(1-t,.69f)*(.53f+1.32f*Sin(PI*t));
                 return Path(t)+w*(across*Sin(2*PI*u)+outwards*depth*Cos(2*PI*u));
             }
-            Color light=RGB(senior?0xeaeafa:girl?0xada3c9:man?0x8085ad:0xc18d91);
+            Color light=RGB(0x646477);
             Grid(24,36,Point,hair,Hair,true,(u,t)=>{
                 float k=Sin(2*PI*u),y=Point(u,t).y;
                 float shine=y-1604+8*k+3*Sin(7*k);

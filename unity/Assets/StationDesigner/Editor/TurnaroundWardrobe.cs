@@ -255,7 +255,7 @@ namespace Metro.Editor {
                     return new Section(y,x-r,x+r,r,z);
                 }
                 bind=p=>p.y<400 ? Blend("Hips",key+"Thigh",InverseLerp(324,364,p.y))
-                                : Blend(key+"Thigh",key+"Leg",InverseLerp(490,549,p.y));
+                                : p.y<466 ? Lap(key,p) : Knee(key,p);
                 float ankle=s==1?70:42;
                 float h=s==1?652:641;
                 Wrap(510,816,Twill,Round(324,27,20),Round(347,27,28),Round(376,29,30),
