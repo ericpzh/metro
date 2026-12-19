@@ -589,7 +589,10 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   `StationCellTool.cs`, `StationPointerRouter.cs`, `StationCalligraphyArtwork.cs`,
   `StationCalligraphyFaceCache.cs`; `"colour"` is already in `StringConfigKeys`).
   Append `|ink=<hex>` to plate/cache `ContentKey`s only when a custom colour is
-  set so default keys stay unchanged. Verify with `game/test/calligraphy.test.mjs`,
+  set so default keys stay unchanged. In `StationEditPlanning.cs`, pass
+  `candidate.Set("colour", inkColour)` (string overload is `(key, value)`,
+  unlike the `(bool value, string key)` overload used for `showEnglish`).
+  Verify with `game/test/calligraphy.test.mjs`,
   `game/test/builder-attributes.test.mjs`, `unity/tests/tool-adapter.test.mjs`,
   `unity/tests/calligraphy-face.test.mjs`, and Unity EditMode
   `StationCalligraphyBridgeTests`.

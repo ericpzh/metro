@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Metro.App.Views;
+using Metro.Build;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -142,6 +143,35 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void PlacementStoresNormalizedCalligraphyColourUnderColourKey() {
+            var doc = new StationDocument("西望", "Xiwang", "guangzhou", 1, 0, 5, default,
+                null, null, null, 0, 0, StationSource.None, "", "");
+            var index = new StationIndex(doc);
+            var plan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                ToolType = "calligraphy-zhimangxing",
+                Rotation = 0,
+                CalligraphyAxis = "h",
+                CalligraphyColour = "#B60000",
+                Hit = new StationPlacementHit(0, 0, 0, 0, 0, 1, true, new StationPoint(0.5, 0.5, 1.0), 1, new StationPoint(0, 0, 1)),
+            });
+            Assert.IsNotNull(plan.Candidate, "calligraphy placement produces a candidate");
+            Assert.AreEqual("#b60000", plan.Candidate.Text("colour"), "custom ink colour must be saved under cfg.colour");
+            Assert.IsFalse(plan.Candidate.Config.ContainsKey("#b60000"), "colour hex must not be written as a config key");
+            Assert.AreEqual("zhimangxing", plan.Candidate.Text("style"));
+            Assert.AreEqual("h", plan.Candidate.Text("axis"));
+
+            var defaultPlan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                ToolType = "calligraphy-zhimangxing",
+                Rotation = 0,
+                CalligraphyAxis = "h",
+                CalligraphyColour = "",
+                Hit = new StationPlacementHit(0, 0, 0, 0, 0, 1, true, new StationPoint(0.5, 0.5, 1.0), 1, new StationPoint(0, 0, 1)),
+            });
+            Assert.IsNotNull(defaultPlan.Candidate);
+            Assert.IsFalse(defaultPlan.Candidate.Config.ContainsKey("colour"), "default ink colour omits cfg.colour");
+        }
+
+        [Test]
         public void TheRequestEnvelopeNamesTheFaceAndTheMeasuredOrientation() {
             string sent = null;
             var provider = new StationCalligraphyWebProvider(json => { sent = json; return true; },
@@ -150,6 +180,7 @@ namespace Metro.EditModeTests {
             request.MirrorU = true;
             request.FlipV = false;
             request.ShowEnglish = true;
+            request.Colour = "#B60000";
             Assert.IsTrue(provider.Request(new StationCalligraphyFaceBatch {
                 RequestId = "calligraphy-req-1", Faces = new[] { request },
             }), "the request is published when a transport accepts it");
@@ -166,6 +197,7 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(true, (bool)face["mirrorU"]);
             Assert.AreEqual(false, (bool)face["flipV"]);
             Assert.AreEqual(true, (bool)face["showEnglish"]);
+            Assert.AreEqual("#b60000", (string)face["colour"]);
             Assert.AreEqual(.5f, (float)face["w"]);
             Assert.AreEqual(.5f, (float)face["h"]);
             // A provider with no route reports the failure instead of pretending it sent it.

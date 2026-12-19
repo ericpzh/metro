@@ -1043,7 +1043,7 @@ namespace Metro.Build {
                         candidate.Set(true, "showEnglish");
                     string inkColour = StationCalligraphy.NormalizeColour(request.CalligraphyColour);
                     if (inkColour.Length > 0)
-                        candidate.Set(inkColour, "colour");
+                        candidate.Set("colour", inkColour);
                     break;
                 }
                 case "billboard":
