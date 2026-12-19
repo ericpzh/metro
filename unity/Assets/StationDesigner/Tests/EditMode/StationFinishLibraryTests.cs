@@ -434,6 +434,8 @@ public class StationFinishLibraryTests {
             Assert.Greater(colour.r, 0.9f, "the painted colour is the material's base colour");
             Assert.Less(colour.g, 0.4f, "the painted colour is red, not the stock enamel blue");
             var facts = library.Facts(painted);
+            Assert.AreEqual(0.22f, facts.Roughness, 1e-4f, "enamel stays glossy");
+            Assert.AreEqual(0.06f, facts.Metalness, 1e-4f, "enamel uses low dielectric metalness so custom colours stay faithful without env reflections");
             Assert.AreEqual(1f, facts.RepeatU, 0.001f, "the export repeats one tile per metre");
             Assert.AreEqual(1f, facts.RepeatV, 0.001f, "the export repeats one tile per metre");
 

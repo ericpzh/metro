@@ -10,6 +10,7 @@ import { buildGraph } from '../src/sim/station.ts'
 import { FINISH_LIST, finishPaletteGroups, finishesForFace, finishOf, floorSpeed, finishMapOf, customFinishId, finishBaseId, finishDef, finishLabel, finishTint } from '../src/sim/finishes.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { buildSolidSet, meshChunk } from '../src/render/chunkMesher.ts'
+import { finishMaterialProperties } from '../src/render/materials.ts'
 import { buildModule } from '../src/render/models.ts'
 import { STAIR_WIDTH_NARROW } from '../src/sim/stairs.ts'
 import { packKey } from '../src/sim/types.ts'
@@ -391,6 +392,7 @@ test('搪瓷板 takes a custom colour on top of the stock finish', () => {
   assert.equal(def.family, 'wall', 'the custom panel must keep the wall family')
   assert.equal(def.tint, 0xff8800)
   assert.equal(def.speed, finishDef('wall.enamel').speed, 'colour must not change behaviour')
+  assert.deepEqual(finishMaterialProperties(def), { roughness: 0.22, metalness: 0.06 })
   assert.equal(finishLabel(id), '搪瓷板', 'the label is the base finish, not the hex')
 
   // A stock id parses back to itself and carries no tint.

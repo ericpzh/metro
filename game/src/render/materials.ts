@@ -578,10 +578,11 @@ export function finishMaterialProperties(def: FinishDef): { roughness: number; m
   if (def.look === 'triangular-lattice') return { roughness: 0.43, metalness: 0.5 }
   if (def.look === 'ceramic') return { roughness: 0.18, metalness: 0.06 }
   if (def.look === 'marble') return { roughness: 0.18, metalness: 0.04 }
+  if (def.look === 'enamel') return { roughness: 0.22, metalness: 0.06 }
   if (finishBaseId(def.id) === 'ceil.metal') return { roughness: 0.36, metalness: 0.08 }
-  const glossy = def.look === 'metal' || def.look === 'steel' || def.look === 'enamel'
+  const glossy = def.look === 'metal' || def.look === 'steel'
   return {
-    roughness: def.look === 'enamel' ? 0.22 : def.look === 'obsidian' ? 0.24 : def.look === 'steel' ? 0.55 : glossy ? 0.35 : def.look === 'track' ? 0.95 : 0.78,
+    roughness: def.look === 'obsidian' ? 0.24 : def.look === 'steel' ? 0.55 : glossy ? 0.35 : def.look === 'track' ? 0.95 : 0.78,
     metalness: def.look === 'steel' ? 0.4 : glossy ? 0.6 : 0.02,
   }
 }

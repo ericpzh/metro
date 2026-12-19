@@ -208,7 +208,9 @@ For ceiling finishes and shared finish relief (`ceil.baffle`/`ceil.baffle-cross`
 `ceil.metal` with custom colour via `detail/ceil.metal.png`, `metalCeilingColour`,
 pure-DOM `ColourTile` popovers, and powder-coated `metalness: 0.08` so ceiling
 undersides preserve custom colours without environment reflections, plus `wall.enamel`
-and `floor.tile`), keep the dedicated `ceiling` (`天花`) palette
+with dielectric `metalness: 0.06` / `roughness: 0.22` so custom enamel colours stay
+faithful in 3D and baked `finish-wall-enamel.png` previews without environment
+reflections, and `floor.tile`), keep the dedicated `ceiling` (`天花`) palette
 sub-group in `game/src/sim/finishes.ts`, `StationLoadCoordinator.cs`, Web shaders
 (`game/src/render/finishRelief.ts` `BaffleCeilingMaterial`/`PanelReliefMaterial` and
 `ceilingLattice.ts`), and Unity `StationFinishRelief.hlsl` (profiles `1`–`5`, `9`–`12`,

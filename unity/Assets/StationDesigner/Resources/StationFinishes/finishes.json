@@ -683,7 +683,7 @@
       "repeatV": 1,
       "metresPerTile": 1,
       "roughness": 0.22,
-      "metalness": 0.6,
+      "metalness": 0.06,
       "width": 128,
       "height": 128,
       "doubleSided": false,
