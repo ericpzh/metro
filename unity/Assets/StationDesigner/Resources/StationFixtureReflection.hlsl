@@ -156,7 +156,7 @@ float TraceFixturePlanes(float3 positionWS, float3 ray, float blur, half receive
 }
 
 float FixtureReflection(float3 positionWS, float3 viewWS, float3 normalWS,
-    float3 geometricNormal, float smoothness, float4 profile, float transparent)
+    float3 geometricNormal, float smoothness, float4 profile, float transparent, float normalWeight)
 {
     bool glass = profile.z > 2.5 && profile.z < 3.5;
     float rawFacing = dot(viewWS, geometricNormal);
@@ -171,7 +171,7 @@ float FixtureReflection(float3 positionWS, float3 viewWS, float3 normalWS,
         InFixtureBand(positionWS, faceGeo) &&
         reflectiveFace && (glass ? facing > 0.0 : rawFacing > 0.0)) {
         // A ray from the finish toward the virtual image crosses the real diffuser plane.
-        float3 normal = SafeNormalize(lerp(faceGeo, faceNormal, glass ? 0.0 : 0.055));
+        float3 normal = SafeNormalize(lerp(faceGeo, faceNormal, glass ? 0.0 : normalWeight));
         float3 ray = reflect(-viewWS, normal);
         UNITY_BRANCH
         if (ray.y >= 0.005) {
@@ -184,6 +184,12 @@ float FixtureReflection(float3 positionWS, float3 viewWS, float3 normalWS,
         }
     }
     return reflection;
+}
+
+float FixtureReflection(float3 positionWS, float3 viewWS, float3 normalWS,
+    float3 geometricNormal, float smoothness, float4 profile, float transparent)
+{
+    return FixtureReflection(positionWS, viewWS, normalWS, geometricNormal, smoothness, profile, transparent, 0.055);
 }
 
 #endif

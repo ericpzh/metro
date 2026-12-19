@@ -224,6 +224,27 @@ and verify with Web `surfaces`, `paint-mode`, `menu-thumbnails`, and Unity
 `unity-preview-pipeline`, `asset-meta`, `StationFinishLibraryTests`, and
 `StationGroundAndZoneParityTests`.
 
+For polished marble floor stone (`floor.marble` 大理石), keep Web
+([`marbleFinish.ts`](../../../game/src/render/marbleFinish.ts),
+[`marbleRelief.ts`](../../../game/src/render/marbleRelief.ts) `MarbleTileMaterial`,
+`materials.ts`, `chunkMesher.ts`, `marbleColour` in `PaintSlice.ts`/`PaintFolder.tsx`,
+and `finish-floor-marble.png`) and Unity (`MARBLE_RELIEF = 13.0` in
+`StationFinishRelief.hlsl`, `EvaluateMarbleEnvironmentReflection` in
+`StationFinish.shader`, `_FixtureReflection` `(0.88, 0.22, 1, 0)` with `0.65` normal
+tilt weight in `StationFixtureReflection.hlsl` and `StationFinishLibrary.cs`, plus
+neutral `detail/floor.marble.png` and linear `surface/floor.marble.png` exported via
+`export-station-finishes.mjs` + `ensure-meta.mjs`) in sync. `floor.marble` uses a
+deterministic seamless `1024²` (`4 m` repeat) fine salt-and-pepper mineral speckle field
+applied multiplicatively so any custom colour keeps the same pattern; `1.00 × 1.00 m`
+tile seams align exactly to the block grid with anti-aliased `4 mm` recessed matte grout
+(`2.6 mm` grazing parallax), `9 mm` chamfered micro-bevel edge normals, `18 mm` edge AO,
+per-tile tone/roughness variation and subtle lippage normal tilt, `roughness: 0.18` /
+`metalness: 0.04`, and grazing Fresnel architectural reflection (plus real placed ceiling
+fixture reflection in Unity) masked to zero inside grout seams. Verify with Web
+`surfaces`, `paint-mode`, `menu-thumbnails`, `chunk-depth-priority`,
+`export-station-finishes.mjs --check`, `asset-meta`, and Unity
+`StationFinishLibraryTests`.
+
 For roof finishes (`roof.aluzinc` 铝锌屋顶 with custom colour and `roof.tile` 瓦片,
 grouped under `other` in `game/src/sim/finishes.ts`), keep the isotropic grain
 (`game/src/render/roofFinish.ts`) and slope-aware 3D parallax/normal relief

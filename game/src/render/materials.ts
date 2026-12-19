@@ -5,6 +5,8 @@
 
 import * as THREE from 'three'
 import { AGGREGATE_METRES, AGGREGATE_RESOLUTION, aggregateSampler, isAggregateLook } from './aggregateFinish.ts'
+import { MARBLE_METRES, MARBLE_RESOLUTION, isMarbleLook, marbleSampler } from './marbleFinish.ts'
+import { MarbleTileMaterial } from './marbleRelief.ts'
 import { createCommonStainless } from './commonMaterials.ts'
 import { TriangularLatticeMaterial } from './ceilingLattice.ts'
 import { ConcreteFormworkMaterial } from './concreteFormwork.ts'
@@ -69,6 +71,18 @@ function aggregateCanvas(look: 'concrete' | 'granite', tint: number): HTMLCanvas
   const { c, g } = canvas(size)
   const pixels = g.createImageData(size, size)
   const sample = aggregateSampler(look, tint)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    sample(pixels.data, (y * size + x) * 4, x + 0.5, y + 0.5)
+  }
+  g.putImageData(pixels, 0, 0)
+  return c
+}
+
+function marbleCanvas(tint: number): HTMLCanvasElement {
+  const size = MARBLE_RESOLUTION
+  const { c, g } = canvas(size)
+  const pixels = g.createImageData(size, size)
+  const sample = marbleSampler(tint)
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     sample(pixels.data, (y * size + x) * 4, x + 0.5, y + 0.5)
   }
@@ -387,6 +401,7 @@ function canvasFor(def: FinishDef): HTMLCanvasElement {
     case 'obsidian':
       return obsidianCanvas()
     case 'marble':
+      return marbleCanvas(def.tint)
     case 'limestone':
     case 'sandstone':
     case 'slate':
@@ -440,10 +455,11 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   }
   const props = finishMaterialProperties(def)
   const aggregate = isAggregateLook(def.look)
+  const marble = isMarbleLook(def.look)
   const roof = isRoofLook(def.look)
   const strips = def.look === 'metal-strips'
-  const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : roof ? 1 / ROOF_GRAIN_METRES : strips ? 1 / METAL_STRIP_TILE_METRES : 1)
-  if (aggregate || roof) map.anisotropy = 8
+  const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : marble ? 1 / MARBLE_METRES : roof ? 1 / ROOF_GRAIN_METRES : strips ? 1 / METAL_STRIP_TILE_METRES : 1)
+  if (aggregate || marble || roof) map.anisotropy = 8
   const baseId = finishBaseId(def.id)
   const panelRelief: PanelReliefConfig | null = baseId === 'ceil.metal'
     ? { mode: 'ceiling', size: [0.6, 1.2], jointWidth: 0.012, depth: 0.012 }
@@ -456,15 +472,17 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
         : null
   const Material = def.look === 'concrete'
     ? ConcreteFormworkMaterial
-    : def.look === 'aluzinc'
-      ? AluzincRoofMaterial
-      : def.look === 'roof-tile'
-        ? RoofTileMaterial
-        : def.look === 'baffle'
-          ? BaffleCeilingMaterial
-          : def.look === 'triangular-lattice'
-            ? TriangularLatticeMaterial
-            : panelRelief ? PanelReliefMaterial : THREE.MeshStandardMaterial
+    : marble
+      ? MarbleTileMaterial
+      : def.look === 'aluzinc'
+        ? AluzincRoofMaterial
+        : def.look === 'roof-tile'
+          ? RoofTileMaterial
+          : def.look === 'baffle'
+            ? BaffleCeilingMaterial
+            : def.look === 'triangular-lattice'
+              ? TriangularLatticeMaterial
+              : panelRelief ? PanelReliefMaterial : THREE.MeshStandardMaterial
   const material = new Material({
     map,
     ...(strips && { bumpMap: map, bumpScale: 0.012 }),
@@ -497,10 +515,11 @@ export function finishMaterialProperties(def: FinishDef): { roughness: number; m
   if (def.look === 'roof-tile') return { roughness: 0.78, metalness: 0.02 }
   if (def.look === 'metal-strips') return { roughness: 0.4, metalness: 0.5 }
   if (def.look === 'triangular-lattice') return { roughness: 0.43, metalness: 0.5 }
+  if (def.look === 'marble') return { roughness: 0.18, metalness: 0.04 }
   if (finishBaseId(def.id) === 'ceil.metal') return { roughness: 0.36, metalness: 0.08 }
   const glossy = def.look === 'metal' || def.look === 'steel' || def.look === 'enamel'
   return {
-    roughness: def.look === 'enamel' ? 0.22 : def.look === 'obsidian' ? 0.24 : def.look === 'marble' ? 0.3 : def.look === 'steel' ? 0.55 : glossy ? 0.35 : def.look === 'track' ? 0.95 : 0.78,
+    roughness: def.look === 'enamel' ? 0.22 : def.look === 'obsidian' ? 0.24 : def.look === 'steel' ? 0.55 : glossy ? 0.35 : def.look === 'track' ? 0.95 : 0.78,
     metalness: def.look === 'steel' ? 0.4 : glossy ? 0.6 : 0.02,
   }
 }

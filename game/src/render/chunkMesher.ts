@@ -16,6 +16,7 @@
 
 import type { BlockInset } from './platformBlockInsets.ts'
 import { AGGREGATE_METRES, isAggregateLook } from './aggregateFinish.ts'
+import { isMarbleLook } from './marbleFinish.ts'
 import { HALF_WALL_T } from '../sim/constants.ts'
 import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishDef } from '../sim/finishes.ts'
 import { rampSurfaceRegions, rampSurfaceHeight } from './rampSurfaceMesh.ts'
@@ -977,7 +978,7 @@ export function meshChunk(
     if (!b) continue
     const finish = FINISH_IDS[i]
     const { look } = finishDef(finish)
-    if (isAggregateLook(look) || look === 'metal-strips') projectFinishUvs(b, cx, cy)
+    if (isAggregateLook(look) || isMarbleLook(look) || look === 'metal-strips') projectFinishUvs(b, cx, cy)
     parts.push({
       finish,
       positions: new Float32Array(b.pos),

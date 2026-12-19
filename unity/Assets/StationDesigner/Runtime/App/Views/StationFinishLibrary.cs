@@ -474,6 +474,7 @@ namespace Metro.App.Views {
                     "ceil.triangular-lattice-cross" => new Vector4(10f, 1f, .048f, .13f),
                     "ceil.metal-strips" => new Vector4(11f, 0f, 0f, 0f),
                     "ceil.metal-strips-cross" => new Vector4(12f, 0f, 0f, 0f),
+                    "floor.marble" => new Vector4(13f, 1f, .004f, .0026f),
                     _ => Vector4.zero,
                 };
                 material.SetVector("_FinishRelief", relief);
@@ -482,6 +483,7 @@ namespace Metro.App.Views {
                 var reflection = resolved.Facts.BaseId switch {
                     "floor.concrete" => new Vector4(.55f, .45f, 1f, 0f),
                     "floor.granite" => new Vector4(.70f, .38f, 1f, 0f),
+                    "floor.marble" => new Vector4(.88f, .22f, 1f, 0f),
                     "floor.obsidian" => new Vector4(.78f, .28f, 1f, 0f),
                     "floor.tile" => new Vector4(.63f, .38f, 1f, 0f),
                     "wall.enamel" => new Vector4(.62f, .9f, 2f, 0f),

@@ -70,6 +70,7 @@ globalThis.document = {
 
 const { METAL_STRIP_TILE_METRES, createMaterials, finishCanvas, finishMaterialProperties } = await import('../../game/src/render/materials.ts')
 const { isAggregateLook } = await import('../../game/src/render/aggregateFinish.ts')
+const { isMarbleLook, marbleToneField } = await import('../../game/src/render/marbleFinish.ts')
 const { isRoofLook } = await import('../../game/src/render/roofFinish.ts')
 const {
   DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, customFinishId, finishBaseId,
@@ -153,7 +154,7 @@ function neutralCanvas(id) {
  * are tinted by the rail's colour pickers (`PaintFolder.tsx`), and a white-base
  * map lets Unity render custom tints without shipping a texture per colour.
  */
-const TINTABLE_IDS = new Set(['wall.plaster', 'wall.enamel', 'roof.aluzinc', 'ceil.metal'])
+const TINTABLE_IDS = new Set(['wall.plaster', 'wall.enamel', 'roof.aluzinc', 'ceil.metal', 'floor.marble'])
 const BRUSHED_LOOKS = new Set(['metal', 'stainless', 'steel', 'metal-strips'])
 const clamp01 = (value) => Math.max(0, Math.min(1, value))
 const byte = (value) => Math.round(clamp01(value) * 255)
@@ -170,13 +171,15 @@ function jointDistance(pixel, spacing, offset) {
 async function surfaceFor(def, canvas, baseRoughness) {
   const brushed = BRUSHED_LOOKS.has(def.look)
   const stone = isAggregateLook(def.look)
+  const marble = isMarbleLook(def.look)
   const roof = isRoofLook(def.look)
   const tile = def.look === 'tile'
   const enamel = def.look === 'enamel'
-  if (!brushed && !stone && !roof && !tile && !enamel) return null
+  if (!brushed && !stone && !marble && !roof && !tile && !enamel) return null
 
   const { width, height } = canvas
   const source = canvas.getContext('2d').getImageData(0, 0, width, height).data
+  const marbleField = marble ? marbleToneField() : null
   const output = createCanvas(width, height)
   const context = output.getContext('2d')
   const pixels = context.createImageData(width, height)
@@ -190,6 +193,11 @@ async function surfaceFor(def, canvas, baseRoughness) {
   }
   const relief = (x, y) => {
     if (tile || enamel) return joint(x, y) * (tile ? 0.38 : 0.2)
+    if (marble && marbleField) {
+      const mx = (x + width) % width
+      const my = (y + height) % height
+      return marbleField[my * width + mx] * 0.08
+    }
     return luminance(index(x, y)) * (brushed ? 0.7 : def.look === 'concrete' ? 0.36 : def.look === 'aluzinc' ? 0.28 : def.look === 'roof-tile' ? 0.42 : 0.16)
   }
   for (let y = 0; y < height; y++) {
@@ -200,6 +208,10 @@ async function surfaceFor(def, canvas, baseRoughness) {
       if (tile || enamel) {
         const faceRoughness = tile ? 0.34 : baseRoughness
         roughness = 0.82 + (faceRoughness - 0.82) * joint(x, y)
+      } else if (marble && marbleField) {
+        // Quartz/mica crystal specks vary slightly in polish around baseRoughness (0.18).
+        const mTone = marbleField[y * width + x] - 0.915
+        roughness = clamp01(baseRoughness - mTone * 0.42)
       } else if (def.look === 'granite') {
         roughness = 0.44 - tone * 0.16
       } else if (def.look === 'concrete') {

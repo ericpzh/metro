@@ -17,20 +17,22 @@ export function PaintFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey 
   const tool = useStore((s) => s.tool)
   const paintMode = useStore((s) => s.paintMode)
   const paintFinish = useStore((s) => s.paintFinish)
-  const openColourMenu = subMenu === 'paint:wall.enamel' || subMenu === 'paint:wall.plaster' || subMenu === 'paint:roof.aluzinc' || subMenu === 'paint:ceil.metal'
+  const openColourMenu = subMenu === 'paint:wall.enamel' || subMenu === 'paint:wall.plaster' || subMenu === 'paint:roof.aluzinc' || subMenu === 'paint:ceil.metal' || subMenu === 'paint:floor.marble'
   const station = useStore((s) => (openColourMenu ? s.station : null))
   const enamelColour = useStore((s) => s.enamelColour)
   const plasterColour = useStore((s) => s.plasterColour)
   const aluzincColour = useStore((s) => s.aluzincColour)
   const metalCeilingColour = useStore((s) => s.metalCeilingColour)
+  const marbleColour = useStore((s) => s.marbleColour)
   const finishThumb = useFinishThumbnail()
   const st = useStore.getState
-  const colourFor = (id: string): number => id === 'wall.enamel' ? enamelColour : id === 'roof.aluzinc' ? aluzincColour : id === 'ceil.metal' ? metalCeilingColour : plasterColour
-  const menuFor = (id: string): 'enamel' | 'plaster' | 'aluzinc' | 'metal-ceiling' | null => id === 'wall.enamel' ? 'enamel' : id === 'wall.plaster' ? 'plaster' : id === 'roof.aluzinc' ? 'aluzinc' : id === 'ceil.metal' ? 'metal-ceiling' : null
+  const colourFor = (id: string): number => id === 'wall.enamel' ? enamelColour : id === 'roof.aluzinc' ? aluzincColour : id === 'ceil.metal' ? metalCeilingColour : id === 'floor.marble' ? marbleColour : plasterColour
+  const menuFor = (id: string): 'enamel' | 'plaster' | 'aluzinc' | 'metal-ceiling' | 'marble' | null => id === 'wall.enamel' ? 'enamel' : id === 'wall.plaster' ? 'plaster' : id === 'roof.aluzinc' ? 'aluzinc' : id === 'ceil.metal' ? 'metal-ceiling' : id === 'floor.marble' ? 'marble' : null
   const changeColour = (id: string, colour: number): void => {
     if (id === 'wall.enamel') st().setEnamelColour(colour)
     else if (id === 'roof.aluzinc') st().setAluzincColour(colour)
     else if (id === 'ceil.metal') st().setMetalCeilingColour(colour)
+    else if (id === 'floor.marble') st().setMarbleColour(colour)
     else st().setPlasterColour(colour)
     st().selectPaintFinish(customFinishId(id, colour))
   }
@@ -43,6 +45,7 @@ export function PaintFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey 
     if (base === 'wall.plaster') st().setPlasterColour(tint)
     if (base === 'roof.aluzinc') st().setAluzincColour(tint)
     if (base === 'ceil.metal') st().setMetalCeilingColour(tint)
+    if (base === 'floor.marble') st().setMarbleColour(tint)
   }, [paintFinish])
 
   return (

@@ -158,6 +158,66 @@ Shader "Metro/Station Finish"
                 return _StationAmbient.rgb + lerp(_StationHemiGround.rgb, _StationHemiSky.rgb, up);
             }
 
+            // Analytical + probe architectural reflection for polished metro marble tiles.
+            // Matches Web `evaluateMarbleReflection` (Fresnel curve, clean softbox/fill sheen,
+            // bevel glints, lippage stepping across joints, zero reflection in grout).
+            half3 EvaluateMarbleEnvironmentReflection(float3 positionWS, half3 geometricNormal,
+                half3 viewWS, float2 tileTilt, half smoothness, half tileSpecMask,
+                half tileBevelMask, half tileAoMask)
+            {
+                if (tileSpecMask <= 0.002h) return half3(0.0h, 0.0h, 0.0h);
+
+                float3 acrossWS = abs(geometricNormal.y) < 0.1 && abs(geometricNormal.x) > abs(geometricNormal.z)
+                    ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+                float3 upWS = abs(geometricNormal.y) < 0.1
+                    ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0);
+                float3 reflN = SafeNormalize((float3)geometricNormal + acrossWS * (tileTilt.x * 1.45) + upWS * (tileTilt.y * 1.45));
+                float3 R = reflect(-viewWS, reflN);
+
+                float ndotv = max(0.0, dot(reflN, viewWS));
+                float grazing = 1.0 - ndotv;
+                float fresnel = 0.028 + 0.54 * pow(grazing, 3.2);
+                float roughness = 1.0 - (float)smoothness;
+                float polish = clamp(1.0 - (roughness - 0.14) * 2.2, 0.15, 1.0);
+
+                float upH = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+                float horz = 1.0 - abs(R.y);
+                half3 env = lerp(
+                    half3(0.14h, 0.15h, 0.17h),
+                    lerp(half3(0.42h, 0.45h, 0.49h), half3(0.62h, 0.65h, 0.69h), (half)pow(upH, 0.75)),
+                    (half)smoothstep(0.12, 0.88, upH));
+                env += half3(0.18h, 0.19h, 0.21h) * (half)pow(horz, 2.8);
+
+                // Blend the real station cubemap probe when present so nearby walls/signs reflect naturally.
+                UNITY_BRANCH
+                if (_StationGlassProbeCenter.w > 0.5) {
+                    float3 localPos = positionWS - _StationGlassProbeCenter.xyz;
+                    float3 edge = _StationGlassProbeExtents - abs(localPos);
+                    half probeW = (half)smoothstep(0.0, 2.0, min(edge.x, min(edge.y, edge.z))) * 0.72h;
+                    if (probeW > 0.001h) {
+                        float3 side = step(0.0, R) * 2.0 - 1.0;
+                        float3 hit = (side * _StationGlassProbeExtents - localPos) / (side * max(abs(R), 0.0001));
+                        float3 lookup = localPos + min(hit.x, min(hit.y, hit.z)) * R;
+                        half lod = lerp(2.2h, 0.5h, (half)polish);
+                        half3 probeCol = SAMPLE_TEXTURECUBE_LOD(_StationGlassProbe, sampler_StationGlassProbe, lookup, lod).rgb;
+                        env = lerp(env, probeCol, probeW);
+                    }
+                }
+
+                // Broad overhead softbox & fill sheen matching Web (no synthetic floating dots).
+                // Real placed ceiling fixtures reflect sharply via FixtureReflection above.
+                float3 softboxDir = normalize(float3(0.42, 0.69, 0.58));
+                float broadLobe = pow(max(0.0, dot(R, softboxDir)), 10.0) * (0.28 + 0.45 * polish);
+                float tightLobe = pow(max(0.0, dot(R, softboxDir)), 48.0) * (0.42 * polish);
+                float3 fillDir = normalize(float3(-0.55, 0.70, -0.45));
+                float fillLobe = pow(max(0.0, dot(R, fillDir)), 14.0) * (0.16 + 0.22 * polish);
+
+                float bevelGlint = (float)tileBevelMask * (0.22 + 0.58 * grazing);
+                half3 reflection = env * (half)(0.48 + 0.28 * polish) + half3(1.0h, 0.99h, 0.97h) * (half)(broadLobe + tightLobe + fillLobe);
+                half strength = (half)((fresnel * (0.65 + 0.35 * polish) + bevelGlint * 0.24) * (float)tileSpecMask * lerp(0.75, 1.0, (float)tileAoMask));
+                return reflection * strength;
+            }
+
             // Evaluate URP PBR while keeping local point/spot light sources (rail signals,
             // switchboard indicator bulbs, monitors, TVs, kiosks, traffic lights) uncrushed
             // by the underground sun/ambient darkening factor (`undergroundFill`).
@@ -362,8 +422,18 @@ Shader "Metro/Station Finish"
                 #endif
                 if (bakedJoints && _FinishRelief.x == 5.0) surface.smoothness = 0.66h;
                 lighting.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                ApplyFinishRelief(input.positionWS, lighting.viewDirectionWS, geometricNormal, _FinishRelief,
-                    _BaseColor.rgb * lerp(1.0h, input.color.rgb, _VertexColorWeight), bakedJoints, surface, lighting.normalWS);
+                bool isMarble = _FinishRelief.x == MARBLE_RELIEF;
+                half marbleSpecMask = 1.0h;
+                half marbleBevelMask = 0.0h;
+                half marbleAoMask = 1.0h;
+                float2 marbleTilt = float2(0.0, 0.0);
+                if (isMarble) {
+                    ApplyMarbleTileRelief(input.positionWS, lighting.viewDirectionWS, geometricNormal,
+                        _FinishRelief, surface, lighting.normalWS, marbleSpecMask, marbleBevelMask, marbleAoMask, marbleTilt);
+                } else {
+                    ApplyFinishRelief(input.positionWS, lighting.viewDirectionWS, geometricNormal, _FinishRelief,
+                        _BaseColor.rgb * lerp(1.0h, input.color.rgb, _VertexColorWeight), bakedJoints, surface, lighting.normalWS);
+                }
                 lighting.shadowCoord = 0.0;
                 lighting.fogCoord = input.fogFactor;
                 lighting.vertexLighting = half3(0.0h, 0.0h, 0.0h);
@@ -372,7 +442,8 @@ Shader "Metro/Station Finish"
                 lighting.shadowMask = half4(0.0h, 0.0h, 0.0h, 0.0h);
 
                 half fixture = FixtureReflection(input.positionWS, lighting.viewDirectionWS, lighting.normalWS,
-                    geometricNormal, surface.smoothness, _FixtureReflection, _Surface);
+                    geometricNormal, surface.smoothness, _FixtureReflection, _Surface, isMarble ? 0.65 : 0.055);
+                if (isMarble) fixture *= marbleSpecMask;
                 UNITY_BRANCH
                 if (_GlassOptics.w > 1.5) {
                     half4 mirrorCol = CompositeStationMirror(input.positionWS, geometricNormal, lighting.viewDirectionWS,
@@ -422,6 +493,11 @@ Shader "Metro/Station Finish"
                 }
                 if (_FixtureReflection.z > 2.5 && _FixtureReflection.z < 3.5) fixture /= max(surface.alpha, 0.23h);
                 color.rgb += fixture * half3(1.0h, 0.98h, 0.94h);
+                if (isMarble && _Surface <= 0.5h) {
+                    color.rgb += EvaluateMarbleEnvironmentReflection(input.positionWS, geometricNormal,
+                        lighting.viewDirectionWS, marbleTilt, surface.smoothness,
+                        marbleSpecMask, marbleBevelMask, marbleAoMask);
+                }
                 color.rgb = MixFog(color.rgb, lighting.fogCoord);
                 // Opaque surfaces write alpha 1; a ghosted (storey-cutaway) clone keeps
                 // its alpha so the transparent blend reads. This is URP Lit's

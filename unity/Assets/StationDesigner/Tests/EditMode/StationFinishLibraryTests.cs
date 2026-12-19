@@ -38,6 +38,9 @@ public class StationFinishLibraryTests {
             "Assets/StationDesigner/Resources/StationFinishes/detail/wall.enamel.png",
             "Assets/StationDesigner/Resources/StationFinishes/detail/roof.aluzinc.png",
             "Assets/StationDesigner/Resources/StationFinishes/detail/ceil.metal.png",
+            "Assets/StationDesigner/Resources/StationFinishes/detail/floor.marble.png",
+            "Assets/StationDesigner/Resources/StationFinishes/floor.marble.png",
+            "Assets/StationDesigner/Resources/StationFinishes/surface/floor.marble.png",
             "Assets/StationDesigner/Resources/StationFinishes/roof.aluzinc.png",
             "Assets/StationDesigner/Resources/StationFinishes/roof.tile.png",
         };
@@ -118,8 +121,13 @@ public class StationFinishLibraryTests {
         using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
         var concrete = library.For("floor.concrete").GetVector("_FixtureReflection");
         var granite = library.For("floor.granite").GetVector("_FixtureReflection");
+        var marble = library.For("floor.marble").GetVector("_FixtureReflection");
         Assert.Greater(concrete.x, 0f);
         Assert.Greater(granite.x, concrete.x);
+        Assert.Greater(marble.x, granite.x, "polished marble has stronger ceiling fixture reflections than granite");
+        Assert.Less(marble.y, granite.y, "polished marble reflects fixtures more sharply than granite");
+        Assert.AreEqual(1f, marble.z, "polished marble reflects on upward faces");
+        Assert.AreEqual(marble, library.For("floor.marble#3c4044").GetVector("_FixtureReflection"));
         Assert.AreEqual(1f, granite.z, "polished stone reflects on upward faces");
         var enamel = library.For("wall.enamel").GetVector("_FixtureReflection");
         Assert.Greater(enamel.x, 0f);
@@ -140,7 +148,7 @@ public class StationFinishLibraryTests {
     [Test]
     public void PhysicalSurfaceMapsAreLinearSharedAndBoundOnlyToSupportedFinishes() {
         using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
-        foreach (string id in new[] { "floor.tile", "floor.granite", "floor.concrete",
+        foreach (string id in new[] { "floor.tile", "floor.granite", "floor.concrete", "floor.marble",
                      "wall.stainless", "wall.aluminum", "wall.enamel", "ceil.steel", "ceil.metal",
                      "roof.aluzinc", "roof.tile", "ceil.metal-strips", "ceil.metal-strips-cross" }) {
             var material = library.For(id);
@@ -157,6 +165,8 @@ public class StationFinishLibraryTests {
             library.For("roof.aluzinc#384a5e").GetTexture("_FinishSurface"));
         Assert.AreSame(library.For("ceil.metal").GetTexture("_FinishSurface"),
             library.For("ceil.metal#556677").GetTexture("_FinishSurface"));
+        Assert.AreSame(library.For("floor.marble").GetTexture("_FinishSurface"),
+            library.For("floor.marble#3c4044").GetTexture("_FinishSurface"));
         Assert.IsFalse(library.For("floor.track").IsKeywordEnabled("_STATION_SURFACE_MAP"));
         Assert.IsEmpty(TextureProblems(library));
     }
@@ -210,6 +220,10 @@ public class StationFinishLibraryTests {
         Assert.AreEqual(panel, library.For("ceil.metal#556677").GetVector("_FinishRelief"));
         Assert.AreEqual(Vector4.zero, library.For("ceil.steel").GetVector("_FinishRelief"));
         Assert.AreEqual(concrete, library.For("unknown-material").GetVector("_FinishRelief"));
+        Assert.AreEqual(new Vector4(13f, 1f, .004f, .0026f), library.For("floor.marble").GetVector("_FinishRelief"));
+        Assert.AreEqual(new Vector4(13f, 1f, .004f, .0026f), library.For("floor.marble#3c4044").GetVector("_FinishRelief"));
+        Assert.AreEqual(new Vector2(.25f, .25f), library.For("floor.marble").GetTextureScale("_BaseMap"));
+        Assert.IsTrue(library.UsesContinuousUv("floor.marble"));
         Assert.AreEqual(Vector4.zero, library.For("floor.granite").GetVector("_FinishRelief"));
     }
 
@@ -427,6 +441,15 @@ public class StationFinishLibraryTests {
             Assert.Greater(metalCeilingCol.r, 0.9f, "custom metal ceiling keeps its painted red channel");
             Assert.Less(metalCeilingCol.g, 0.4f, "custom metal ceiling is red, not stock grey");
             Assert.IsTrue(library.Facts(paintedMetalCeiling).HasNeutralDetail, "metal ceiling ships a neutral white-base detail map");
+
+            const string paintedMarble = "floor.marble#3c4044";
+            Assert.IsTrue(library.IsKnown(paintedMarble), "a custom marble tint must resolve");
+            var marbleMat = library.For(paintedMarble);
+            Assert.IsNotNull(marbleMat.GetTexture("_BaseMap"), "custom marble must bind its neutral detail map");
+            var marbleCol = marbleMat.GetColor("_BaseColor");
+            Assert.Less(marbleCol.r, 0.30f, "custom charcoal marble stays dark");
+            Assert.Greater(marbleCol.b, marbleCol.r, "custom charcoal marble keeps its cool slate-charcoal tint");
+            Assert.IsTrue(library.Facts(paintedMarble).HasNeutralDetail, "marble ships a neutral white-base detail map");
         } finally {
             library.Dispose();
         }

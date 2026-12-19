@@ -6,6 +6,7 @@ static const float ALUZINC_RELIEF = 7.0;
 static const float ROOF_TILE_RELIEF = 8.0;
 static const float TRIANGULAR_LATTICE_RELIEF = 9.0;
 static const float TRIANGULAR_LATTICE_CROSS_RELIEF = 10.0;
+static const float MARBLE_RELIEF = 13.0;
 
 // Integrate a periodic band over a pixel footprint so distant slats and narrow
 // panel joints do not alternate between solid and empty as the camera moves.
@@ -411,6 +412,114 @@ void ApplyRoofTileRelief(float3 positionOS, float3 viewDirectionWS, float3 geome
     surface.smoothness = lerp(surface.smoothness, 0.08h, (half)saturate(valleyMask * 0.7 + courseShadow * 0.8));
 
     normalWS = normalize(normalWS - (half3)acrossWS * (half)slopeAcross - (half3)downWS * (half)slopeDown);
+}
+
+float MarbleHash(float2 p)
+{
+    return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);
+}
+
+void ApplyMarbleTileRelief(float3 positionWS, float3 viewDirectionWS, float3 geometricNormal,
+    float4 profile, inout SurfaceData surface, inout half3 normalWS,
+    out half tileSpecMask, out half tileBevelMask, out half tileAoMask, out float2 tileTilt)
+{
+    tileSpecMask = 1.0h;
+    tileBevelMask = 0.0h;
+    tileAoMask = 1.0h;
+    tileTilt = float2(0.0, 0.0);
+
+    float facing = dot(viewDirectionWS, geometricNormal);
+    bool floorOrCeil = abs(geometricNormal.y) > 0.9;
+    bool wallFace = abs(geometricNormal.y) < 0.1;
+    UNITY_BRANCH
+    if (!(floorOrCeil || wallFace) || facing <= 0.0) return;
+
+    float3 positionOS = TransformWorldToObject(positionWS);
+    float3 normalOS = TransformWorldToObjectNormal(geometricNormal);
+    float3 rayOS = TransformWorldToObjectDir(-viewDirectionWS, false);
+
+    float3 acrossOS = wallFace && abs(normalOS.x) > abs(normalOS.z) ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+    float3 upOS = wallFace ? float3(0.0, 1.0, 0.0) : float3(0.0, 0.0, 1.0);
+    float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));
+    float2 ray = float2(dot(rayOS, acrossOS), dot(rayOS, upOS)) / max(0.04, -dot(rayOS, normalOS));
+
+    float tileSize = max(0.1, profile.y);
+    float jointWidthM = profile.z > 0.0 ? profile.z : 0.0040;
+    float jointDepthM = profile.w > 0.0 ? profile.w : 0.0026;
+    const float bevelWidthM = 0.009;
+    const float aoWidthM = 0.018;
+
+    float2 footprintM = fwidth(plane);
+    float pixelM = max(0.0005, max(footprintM.x, footprintM.y));
+    float detailFade = 1.0 - smoothstep(0.04, 0.22, pixelM);
+
+    float2 cycles = plane / tileSize;
+    float2 tileId = floor(cycles + 0.5 * (jointWidthM / tileSize));
+    float2 tileLocalM = frac(cycles) * tileSize;
+    float2 distEdgeM = min(tileLocalM, tileSize - tileLocalM);
+    float2 jointWidth = jointWidthM / tileSize;
+    float2 footprint = footprintM / tileSize;
+    float2 phase = frac(cycles + jointWidth * 0.5);
+    float2 gap = float2(
+        FinishBand(phase.x, jointWidth.x, footprint.x),
+        FinishBand(phase.y, jointWidth.y, footprint.y));
+
+    float2 travel = clamp(ray * jointDepthM / tileSize, -jointWidth, jointWidth);
+    float2 sideWidth = abs(travel);
+    float2 sidePhase = phase - (jointWidth - sideWidth) * step(0.0, travel);
+    float2 side = float2(
+        FinishBand(sidePhase.x, sideWidth.x, footprint.x),
+        FinishBand(sidePhase.y, sideWidth.y, footprint.y));
+    half joint = (half)max(gap.x, gap.y);
+    half visibleSide = (half)min(joint, max(side.x, side.y));
+
+    float hTone = MarbleHash(tileId + float2(0.5, 1.7)) - 0.5;
+    float hRough = MarbleHash(tileId * 1.47 + float2(5.3, 2.1)) - 0.5;
+    float hLx = MarbleHash(tileId * 1.13 + float2(3.7, 19.3)) - 0.5;
+    float hLy = MarbleHash(tileId * 1.71 + float2(11.1, 7.9)) - 0.5;
+    float2 lippage = float2(hLx, hLy) * (0.032 * detailFade);
+    surface.albedo *= (half)(1.0 + hTone * 0.068 * (1.0 - smoothstep(0.10, 0.45, pixelM)));
+
+    float halfJoint = jointWidthM * 0.5;
+    float2 distFromJointM = max(float2(0.0, 0.0), distEdgeM - halfJoint);
+    float2 edgeSign = float2(
+        tileLocalM.x < tileSize * 0.5 ? -1.0 : 1.0,
+        tileLocalM.y < tileSize * 0.5 ? -1.0 : 1.0);
+    float bevelFade = 1.0 - smoothstep(0.008, 0.045, pixelM);
+    float bevelX = (1.0 - smoothstep(0.0, bevelWidthM, distFromJointM.x)) * (1.0 - gap.x) * bevelFade;
+    float bevelY = (1.0 - smoothstep(0.0, bevelWidthM, distFromJointM.y)) * (1.0 - gap.y) * bevelFade;
+    float2 bevelSlope = edgeSign * float2(bevelX, bevelY) * 0.42;
+
+    float minEdgeDist = min(distFromJointM.x, distFromJointM.y);
+    half ao = (half)(1.0 - (1.0 - smoothstep(0.0, aoWidthM, minEdgeDist)) * 0.09 * detailFade);
+    surface.albedo *= ao;
+
+    half luma = dot(surface.albedo, half3(0.2126h, 0.7152h, 0.0722h));
+    half3 groutCol = lerp(surface.albedo * 0.42h + half3(0.018h, 0.018h, 0.018h),
+        surface.albedo * 0.56h + half3(0.024h, 0.024h, 0.024h), smoothstep(0.04h, 0.25h, luma));
+    groutCol *= 1.0h + visibleSide * 0.20h;
+    surface.albedo = lerp(surface.albedo, groutCol, joint);
+
+    half baseRough = 1.0h - surface.smoothness;
+    half mineralRough = clamp((0.88h - luma) * 0.05h, -0.025h, 0.030h);
+    half slabRough = clamp(baseRough + (half)(hRough * 0.045) + mineralRough, 0.11h, 0.32h);
+    half bevelAmt = (half)max(bevelX, bevelY);
+    half finalRough = lerp(slabRough, 0.88h, joint);
+    finalRough = lerp(finalRough, min(0.46h, slabRough + 0.12h), bevelAmt * 0.55h);
+    surface.smoothness = 1.0h - finalRough;
+
+    float2 groutSlope = -sign(travel) * side * 0.85;
+    float2 netTilt = lippage + bevelSlope;
+    tileTilt = netTilt;
+    float3 acrossWS = SafeNormalize(TransformObjectToWorldDir(acrossOS, false));
+    float3 upWS = SafeNormalize(TransformObjectToWorldDir(upOS, false));
+    normalWS = normalize(normalWS * (1.0h - visibleSide * 0.55h)
+        + (half3)acrossWS * (half)(groutSlope.x + netTilt.x)
+        + (half3)upWS * (half)(groutSlope.y + netTilt.y));
+
+    tileSpecMask = 1.0h - joint;
+    tileBevelMask = bevelAmt * tileSpecMask;
+    tileAoMask = ao;
 }
 
 void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometricNormal,
