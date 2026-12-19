@@ -776,3 +776,24 @@ test('surviving equipment owner uses its own live material or live atlas materia
     globalThis.document = previousDoc
   }
 })
+
+test('tunnel-fixture modules batch statically and merge cross-module in EquipmentBatches', () => {
+  const material = new THREE.MeshBasicMaterial(), group = new THREE.Group(), batches = new EquipmentBatches()
+  const a = root([new THREE.Mesh(new THREE.BoxGeometry(), material), new THREE.Mesh(new THREE.BoxGeometry(), material)], 'tf-a', 'tunnel-fixture')
+  const b = root([new THREE.Mesh(new THREE.BoxGeometry(), material)], 'tf-b', 'tunnel-fixture')
+  b.position.x = 2
+  group.add(a, b)
+  const camera = new THREE.PerspectiveCamera()
+  try {
+    batches.sync(group, 'tf-v1', 'tf-g1')
+    assert.equal(batches.root.children.length, 1, 'same-material tunnel fixtures collapse into one cross-module batch')
+    batches.withHiddenSources(camera, () => {
+      assert.equal(a.visible, false, 'batched tunnel-fixture source tree is hidden from individual draw submission')
+      assert.equal(b.visible, false)
+    })
+  } finally {
+    batches.clear()
+    cleanup(group)
+    material.dispose()
+  }
+})

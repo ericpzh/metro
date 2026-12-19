@@ -324,7 +324,9 @@ in sync. Derive placement bounds, the casing mesh, and the bottom of the rail
 bed from the same casing dimensions so a stacked track clears the lower bore
 while retaining its rail elevation. Keep the exterior finish on `tunnelFinish`
 and let the material brush target it from an exposed liner in cutaway. Keep
-fixtures as standalone `tunnel-fixture` records, mount round-bore cable racks
+fixtures as standalone `tunnel-fixture` records (and keep `'tunnel-fixture'` in
+`STATIC_TYPES` in both `batchStaticModule.ts` and `equipmentBatches.ts` so
+high-detail hardware batches across modules), mount round-bore cable racks
 symmetrically at `-0.108` / `π + 0.108` rad (`local z = 1.50 m`, aligned with
 the concrete block course centre), and keep High-detail hardware (bolts,
 16–18-segment circular profiles, hinged hatch/locks/glands, clamps; gated via

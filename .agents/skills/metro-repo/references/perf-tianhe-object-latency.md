@@ -8,10 +8,10 @@ Real-click end-to-end **placement**, **movement** (Move pickup + +1 m Move commi
 
 | Build | Speed | Commit | Runtime / Scripting / GPU | Canvas | Baseline FPS | Frame ms | OK / 108 | Local / Fallback | Unsupported / OOM |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| **Unity Desktop (.exe)** | Paused (0×) | `b08858a8` (`build-20261215073825262`) | Unity 6000.6.8f1 / Mono / Direct3D12 (NVIDIA GeForce RTX 4080 SUPER) | 1600×900 | 138.1 | 7.24 | 106 / 108 | 106 / 0 | 0 / 0 |
-| **Unity Desktop (.exe)** | Live (1×) | `b08858a8` (`build-20261215073825262`) | Unity 6000.6.8f1 / Mono / Direct3D12 (NVIDIA GeForce RTX 4080 SUPER) | 1600×900 | 137.5 | 7.27 | 106 / 108 | 106 / 0 | 0 / 0 |
-| **Web (Three.js)** | Paused (0×) | `018daec0` | Chrome V8 / Three.js WebGL2 (ANGLE D3D11 RTX 4080 SUPER) | 1600×900 | 13.8 | 72.28 | 108 / 108 | 62 / 46 | 0 / 0 |
-| **Web (Three.js)** | Live (1×) | `018daec0` | Chrome V8 / Three.js WebGL2 (ANGLE D3D11 RTX 4080 SUPER) | 1600×900 | 11.9 | 84.33 | 108 / 108 | 64 / 44 | 0 / 0 |
+| **Unity Desktop (.exe)** | Paused (0×) | `89f3c004` | Unity 6000.6.8f1 / Mono / Direct3D12 (NVIDIA GeForce RTX 4080 SUPER) | 1600×900 | 163.0 | 6.13 | 106 / 108 | 106 / 0 | 0 / 0 |
+| **Unity Desktop (.exe)** | Live (1×) | `89f3c004` | Unity 6000.6.8f1 / Mono / Direct3D12 (NVIDIA GeForce RTX 4080 SUPER) | 1600×900 | 164.1 | 6.09 | 106 / 108 | 106 / 0 | 0 / 0 |
+| **Web (Three.js)** | Paused (0×) | `89f3c004` | Chrome V8 / Three.js WebGL2 (ANGLE D3D11 RTX 4080 SUPER) | 1600×900 | 13.4 | 74.66 | 108 / 108 | 107 / 1 | 0 / 0 |
+| **Web (Three.js)** | Live (1×) | `89f3c004` | Chrome V8 / Three.js WebGL2 (ANGLE D3D11 RTX 4080 SUPER) | 1600×900 | 13.5 | 73.87 | 108 / 108 | 108 / 0 | 0 / 0 |
 
 ## Timing Boundaries
 
@@ -30,32 +30,31 @@ _Target SLA: **P50 ≤ 100 ms**, **P90 ≤ 500 ms**, **Max ≤ 1,000 ms**._
 
 | Build | Speed | Place P50 (ms) | Place Mean (ms) | Place P90 (ms) | Place P95 (ms) | Place Max (ms) | SLA | Local-Only P50 (ms) | Fallback P50 (ms) | Move Pick P50 (ms) | Move Drop P50 / P90 / Max (ms) | Eye/Sel Pick P50 (ms) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| **Unity Desktop (.exe)** | Paused (0×) | 16.4 | 27.6 | 51.0 | 64.6 | 223.9 | PASS (106/106) | 16.4 | — | 11.7 | 26.1 / 52.5 / 71.3 | 8.5 |
-| **Unity Desktop (.exe)** | Live (1×) | 22.4 | 30.6 | 52.5 | 68.0 | 173.9 | PASS (106/106) | 22.4 | — | 12.1 | 32.4 / 56.7 / 71.6 | 10.3 |
-| **Web (Three.js)** | Paused (0×) | 317.5 | 432.9 | 875.9 | 1176.8 | 1455.2 | MISS | 280.5 | 603.8 | 266.1 | 220.5 / 534.6 / 942.3 | 50.8 |
-| **Web (Three.js)** | Live (1×) | 321.5 | 411.6 | 890.6 | 1274.5 | 1488.0 | MISS | 257.8 | 604.5 | 227.6 | 298.1 / 562.6 / 973.4 | 54.4 |
+| **Unity Desktop (.exe)** | Paused (0×) | 17.2 | 28.4 | 51.6 | 66.3 | 184.0 | PASS (106/106) | 17.2 | — | 12.5 | 27.5 / 52.9 / 72.7 | 9.3 |
+| **Unity Desktop (.exe)** | Live (1×) | 24.4 | 32.7 | 55.5 | 69.6 | 186.1 | PASS (106/106) | 24.4 | — | 13.2 | 34.3 / 60.5 / 143.7 | 9.7 |
+| **Web (Three.js)** | Paused (0×) | 79.7 | 134.0 | 302.7 | 345.0 | 596.0 | PASS | 79.7 | 435.5 | 90.3 | 78.6 / 128.7 / 327.0 | 42.6 |
+| **Web (Three.js)** | Live (1×) | 80.9 | 132.0 | 294.0 | 351.2 | 484.0 | PASS | 80.9 | — | 89.2 | 80.8 / 209.3 / 282.7 | 43.0 |
 
 ## Key Findings & Bottleneck Diagnosis
 
-1. **Unity Desktop (`.exe`) local delta coverage & tail**: **106/106** supported objects stay on the local retained-view path (**0** full fallbacks) with P50 **16.4 ms** (0×) / **22.4 ms** (1×), P90 **51.0 ms** / **52.5 ms**, and Max **223.9 ms** / **173.9 ms**.
-2. **Move & pick latency (Unity Desktop)**: Real-click host `ack` is **8.5 ms** (0×) / **10.3 ms** (1×) median for Eyedropper/Select and **11.7 ms** / **12.1 ms** for Move pickup (React UI adoption: **47.4–47.4 ms**). Actual **+1 m Move commit/drop** across **76** movable objects (**76** local / **0** fallback) achieves P50 **26.1 ms** (0×) / **32.4 ms** (1×), P90 **52.5 ms** / **56.7 ms**, and Max **71.3 ms** / **71.6 ms**.
+1. **Unity Desktop (`.exe`) local delta coverage & tail**: **106/106** supported objects stay on the local retained-view path (**0** full fallbacks) with P50 **17.2 ms** (0×) / **24.4 ms** (1×), P90 **51.6 ms** / **55.5 ms**, and Max **184.0 ms** / **186.1 ms**.
+2. **Move & pick latency (Unity Desktop)**: Real-click host `ack` is **9.3 ms** (0×) / **9.7 ms** (1×) median for Eyedropper/Select and **12.5 ms** / **13.2 ms** for Move pickup (React UI adoption: **49.2–49.0 ms**). Actual **+1 m Move commit/drop** across **76** movable objects (**76** local / **0** fallback) achieves P50 **27.5 ms** (0×) / **34.3 ms** (1×), P90 **52.9 ms** / **60.5 ms**, and Max **72.7 ms** / **143.7 ms**.
 3. **Unity placement refusals & parity**: `exit-doorway-1` (refused: exit-below-ground), `psd-end-cover` (refused: floor).
-4. **Web (Three.js, `018daec0`)**: **108/108** objects succeed with click→render P50 **317.5 ms** (0×) / **321.5 ms** (1×) — down **49× / 47×** from `15,478.7 / 15,077.8 ms` in `b8f775b1` after the independent 3-tier LOD architecture eliminated the `CctvMonitorSystem` `hideUI` double-rebuild regression — P90 **875.9 ms** / **890.6 ms**, P95 **1,176.8 ms** / **1,274.5 ms**, and Max **1,455.2 ms** / **1,488.0 ms** (slowest cases: `road` `1,455 / 1,275 ms`, `room:toilet` `1,432 / 1,435 ms`, `room:office` `1,369 / 1,414 ms`, `zone:unpaid` `1,367 / 1,401 ms`, `bridge` `1,221 / 1,315 ms`, `room:store` `1,177 / 1,488 ms`). Move pickup is **266.1 ms** (0×) / **227.6 ms** (1×), **+1 m Move commit/drop** across **77** movable objects is P50 **220.5 ms** (0×) / **298.1 ms** (1×) (down **72× / 52×** from `15,859 / 15,584 ms`; P90 **534.6 / 562.6 ms**, Max **942.3 / 973.4 ms**), and Eyedropper/Select pick is **50.8 ms** (0×) / **54.4 ms** (1×).
-   - **Remaining Web bottleneck**: Concourse/platform edits no longer trigger `~16 s` full-station `BatchedMesh` rebuilds (`300 / 299 ms` P50 vs `359 / 407 ms` away from monitors), and multi-level vertical modules (`escalator` / `lift` / `stair-*`) dropped from `4.5–6.0 s` to `665–883 ms`. Remaining `~300–1,488 ms` latency is dominated by Web `setStation` chunk/module diffing (`~20–530 ms`) plus the slower `018daec0` baseline WebGL frame time (`72–84 ms/frame` on Tianhe High).
+4. **Web (Three.js, `89f3c004`)**: **108/108** objects succeed and **PASS** all SLA targets (`P50 ≤ 100 ms`, `P90 ≤ 500 ms`, `Max ≤ 1,000 ms`) with click→render P50 **79.7 ms** (0×) / **80.9 ms** (1×), P90 **302.7 ms** / **294.0 ms**, P95 **345.0 ms** / **351.2 ms**, and Max **596.0 ms** / **484.0 ms** (slowest ≥ 250 ms: `block/auto-walls` 596/484 ms, `platform` 436/388 ms, `tunnel` 427/441 ms, `room:store` 384/361 ms, `room:office` 367/351 ms, `zone:unpaid` 345/359 ms). Move pickup is **90.3 ms** (0×) / **89.2 ms** (1×), **+1 m Move commit/drop** across **77** movable objects is P50 **78.6 ms** (0×) / **80.8 ms** (1×) (P90 **128.7 / 209.3 ms**, Max **327.0 / 282.7 ms**), and Eyedropper/Select pick is **42.6 ms** (0×) / **43.0 ms** (1×).
 
 ## Category Summary (Median Place / Median Eye-Sel Pick, ms)
 
 | Category | Cases | Unity Exe 0× Place P50 | Unity Exe 0× Place Max | Unity Exe 0× Pick P50 | Unity Exe 1× Place P50 | Unity Exe 1× Place Max | Unity Exe 1× Pick P50 | Web 0× Place P50 | Web 0× Place Max | Web 0× Pick P50 | Web 1× Place P50 | Web 1× Place Max | Web 1× Pick P50 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Rooms (房间/亭) | 5 | 37.8 | 117.5 | 11.2 | 42.0 | 119.3 | 12.9 | 1176.8 | 1431.6 | 64.6 | 1414.4 | 1488.0 | 114.1 |
-| Fare Zones (分区) | 3 | 37.4 | 43.7 | 10.1 | 41.3 | 47.3 | 14.9 | 1141.4 | 1367.4 | 145.5 | 1197.2 | 1401.1 | 146.3 |
-| Structural & Roofs (结构/屋顶) | 15 | 43.1 | 50.9 | 11.8 | 46.1 | 57.3 | 10.6 | 564.0 | 875.9 | 127.1 | 408.8 | 897.7 | 90.9 |
-| Rail / Tunnel / Bridge (轨道) | 3 | 126.4 | 170.4 | 9.0 | 131.1 | 173.1 | 16.2 | 765.1 | 1221.4 | 67.5 | 792.3 | 1315.3 | 57.1 |
-| Equipment & Vertical (设备/扶梯/电梯/出入口) | 15 | 28.4 | 64.6 | 8.2 | 30.8 | 68.0 | 9.0 | 554.2 | 916.7 | 50.8 | 573.8 | 924.4 | 54.8 |
-| Decor — Ceiling (吊顶装饰) | 13 | 9.9 | 51.5 | 9.3 | 11.3 | 53.7 | 9.8 | 286.8 | 771.4 | 43.4 | 296.6 | 605.7 | 91.2 |
-| Decor — Wall (壁挂装饰) | 9 | 4.2 | 27.7 | 8.2 | 5.8 | 28.7 | 8.4 | 78.4 | 297.8 | 45.1 | 249.4 | 325.0 | 46.5 |
-| Decor — Floor (地面装饰) | 33 | 14.8 | 18.4 | 8.1 | 20.9 | 27.3 | 10.7 | 290.0 | 603.8 | 47.2 | 292.2 | 571.0 | 48.6 |
-| Decor — Outdoor (室外设施) | 12 | 12.4 | 223.9 | 6.5 | 18.2 | 173.9 | 12.0 | 342.7 | 1455.2 | 51.5 | 350.0 | 1274.5 | 53.9 |
+| Rooms (房间/亭) | 5 | 39.3 | 136.9 | 13.5 | 44.2 | 123.6 | 15.6 | 329.9 | 383.6 | 72.0 | 314.5 | 361.1 | 61.4 |
+| Fare Zones (分区) | 3 | 38.4 | 44.5 | 11.1 | 45.8 | 50.3 | 8.9 | 318.4 | 345.0 | 64.1 | 321.5 | 359.0 | 64.1 |
+| Structural & Roofs (结构/屋顶) | 15 | 44.4 | 51.6 | 11.7 | 47.8 | 69.6 | 11.8 | 164.3 | 596.0 | 62.5 | 162.0 | 484.0 | 61.0 |
+| Rail / Tunnel / Bridge (轨道) | 3 | 135.8 | 184.0 | 9.6 | 155.6 | 186.1 | 12.6 | 426.6 | 435.5 | 50.6 | 388.2 | 440.7 | 49.1 |
+| Equipment & Vertical (设备/扶梯/电梯/出入口) | 15 | 28.9 | 66.3 | 9.3 | 37.3 | 69.4 | 10.1 | 100.7 | 335.8 | 44.2 | 99.6 | 259.9 | 45.4 |
+| Decor — Ceiling (吊顶装饰) | 13 | 11.1 | 53.4 | 10.1 | 11.1 | 57.0 | 10.5 | 60.9 | 91.3 | 39.1 | 64.6 | 82.2 | 40.1 |
+| Decor — Wall (壁挂装饰) | 9 | 4.7 | 26.9 | 8.8 | 7.0 | 28.4 | 9.0 | 62.1 | 137.7 | 36.3 | 64.3 | 164.1 | 31.1 |
+| Decor — Floor (地面装饰) | 33 | 15.4 | 22.7 | 8.9 | 21.8 | 28.6 | 9.4 | 72.9 | 107.7 | 40.0 | 74.6 | 120.2 | 40.4 |
+| Decor — Outdoor (室外设施) | 12 | 13.2 | 170.2 | 8.3 | 19.2 | 165.2 | 8.1 | 89.5 | 290.0 | 44.6 | 89.6 | 346.6 | 42.4 |
 
 ## Complete 108-Object Placement Latency Matrix (ms, Click → Rendered)
 
@@ -63,114 +62,114 @@ _Unity columns show native C# `first-frame-presented` (`hostPresentMs`); Web col
 
 | # | Object ID | Label | Category | Gesture | Unity Exe 0× | Unity Exe 1× | Web 0× | Web 1× | Unity Path / Fallback | Unity Top Stage (Paused) |
 | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| 1 | `room:ticket` | Ticket Booth (售票亭) | room | drag | 117.5 | 119.3 | 503.0 | 501.3 | `local` | `StationEdit.StageLocalWorld` (38 ms) |
-| 2 | `room:info` | Info Desk (客服中心) | room | drag | 22.4 | 23.1 | 322.5 | 91.9 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
-| 3 | `room:store` | Store Room Zone (商铺) | room | drag | 45.1 | 47.6 | 1176.8 | 1488.0 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
-| 4 | `room:toilet` | Restroom Zone (卫生间) | room | drag | 37.8 | 42.0 | 1431.6 | 1435.3 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
-| 5 | `room:office` | Office Room Zone (办公区) | room | drag | 37.7 | 41.9 | 1368.8 | 1414.4 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
-| 6 | `zone:unpaid` | Unpaid Zone (非付费区) | zone | drag | 43.7 | 47.3 | 1367.4 | 1401.1 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
-| 7 | `zone:paid` | Paid Zone (付费区) | zone | drag | 37.4 | 41.0 | 1141.4 | 1197.2 | `local` | `StationEdit.StageLocalInstall` (8 ms) |
-| 8 | `zone:none` | Erase Zone (无分区) | zone | drag | 36.8 | 41.3 | 1087.5 | 1109.6 | `local` | `StationEdit.StageLocalInstall` (8 ms) |
-| 9 | `block` | Block (方块) | structural | tap | 50.9 | 57.3 | 875.9 | 669.0 | `local` | `StationEdit.CellFinish` (25 ms) |
-| 10 | `block/auto-walls` | Floor + Auto-Walls (自动墙) | structural | tap-hold | 43.3 | 46.1 | 860.8 | 637.1 | `local` | `StationEdit.CellFinish` (20 ms) |
-| 11 | `wall` | Wall Column 4m (墙) | structural | tap | 44.9 | 48.3 | 857.4 | 897.7 | `local` | `StationEdit.CellFinish` (21 ms) |
-| 12 | `half-wall` | Half Wall (半墙) | structural | tap | 43.9 | 47.0 | 564.0 | 341.4 | `local` | `StationEdit.CellFinish` (20 ms) |
-| 13 | `half-corner` | Half Wall Corner (半墙角) | structural | tap | 43.1 | 46.9 | 339.6 | 336.1 | `local` | `StationEdit.CellFinish` (19 ms) |
-| 14 | `tri-upper` | Upper Wedge (三角上) | structural | tap | 44.7 | 48.2 | 649.6 | 851.0 | `local` | `StationEdit.CellFinish` (21 ms) |
-| 15 | `tri-lower` | Lower Wedge (三角下) | structural | tap | 43.5 | 47.0 | 318.1 | 330.5 | `local` | `StationEdit.CellFinish` (19 ms) |
-| 16 | `suspended-ceiling` | Suspended Ceiling (吊顶) | structural | tap | 44.3 | 46.9 | 581.1 | 573.8 | `local` | `StationEdit.CellFinish` (20 ms) |
-| 17 | `platform` | Platform Track (站台轨道) | rail | tap | 170.4 | 173.1 | 763.1 | 792.3 | `local` | `StationEdit.StageLocalWorld` (81 ms) |
-| 18 | `tunnel` | Tunnel Extension (隧道) | rail | tap | 126.4 | 131.1 | 765.1 | 748.3 | `local` | `StationEdit.CommitLocalWorld` (47 ms) |
-| 19 | `bridge` | Railway Bridge (轨道桥) | rail | tap | 106.4 | 107.1 | 1221.4 | 1315.3 | `local` | `StationEdit.CommitLocalWorld` (46 ms) |
-| 20 | `pillar-slim` | Slim Pillar (细柱) | structural | tap | 17.8 | 21.3 | 310.6 | 296.4 | `local` | `StationEdit.CellFinish` (14 ms) |
-| 21 | `pillar-thick` | Thick Pillar (粗柱) | structural | tap | 15.0 | 18.2 | 538.2 | 289.1 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 22 | `roof` | Roof Slab (屋顶板) | structural | tap | 26.4 | 29.6 | 147.6 | 369.7 | `local` | `StationEdit.StageLocalInstall` (8 ms) |
-| 23 | `roof-shell` | Roof Shell (无桁架屋顶) | structural | tap | 25.4 | 28.7 | 571.9 | 426.8 | `local` | `StationEdit.StageLocalInstall` (8 ms) |
-| 24 | `roof-truss` | Roof Truss (桁架屋顶) | structural | tap | 25.8 | 28.5 | 660.7 | 641.6 | `local` | `StationEdit.StageLocalInstall` (8 ms) |
-| 25 | `roof-tapered` | Roof Tapered Truss (锥形桁架) | structural | tap | 26.1 | 29.0 | 394.8 | 406.8 | `local` | `StationEdit.StageLocalInstall` (8 ms) |
-| 26 | `roof-canopy` | Roof Column Canopy (雨棚) | structural | tap | 26.5 | 29.6 | 358.8 | 408.8 | `local` | `StationEdit.StageLocalInstall` (8 ms) |
-| 27 | `gate` | Fare Gate Old (旧闸机) | equipment | tap | 28.4 | 30.8 | 554.2 | 573.8 | `local` | `StationEdit.CellFinish` (23 ms) |
-| 28 | `gate-new` | Fare Gate New (新闸机) | equipment | tap | 20.2 | 23.3 | 311.6 | 366.3 | `local` | `StationEdit.CellFinish` (15 ms) |
-| 29 | `fence` | Glass Fence (玻璃围栏) | equipment | tap | 16.3 | 20.1 | 65.9 | 74.1 | `local` | `StationEdit.CellFinish` (13 ms) |
-| 30 | `fence-gate` | Fence Door (围栏门) | equipment | tap | 14.7 | 18.6 | 278.9 | 74.2 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 31 | `fence-steel-blue` | Blue Steel Fence (蓝钢围栏) | equipment | tap | 15.2 | 19.4 | 66.6 | 63.8 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 32 | `fence-iron` | Iron Fence (铁艺围栏) | equipment | tap | 19.6 | 22.7 | 279.6 | 73.6 | `local` | `StationEdit.CellFinish` (15 ms) |
-| 33 | `escalator` | Escalator (扶梯) | equipment | tap | 64.6 | 68.0 | 710.6 | 703.9 | `local` | `StationEdit.StageLocalWorld` (28 ms) |
-| 34 | `walkway` | Moving Walkway (自动步道) | equipment | tap | 39.3 | 50.6 | 83.3 | 84.6 | `local` | `StationEdit.StageLocalWorld` (16 ms) |
-| 35 | `lift` | Lift / Elevator (电梯) | equipment | tap | 53.1 | 56.6 | 861.5 | 632.6 | `local` | `StationEdit.StageLocalWorld` (21 ms) |
-| 36 | `stair-straight` | Straight Stairs (直跑楼梯) | equipment | tap | 45.3 | 54.9 | 883.4 | 924.4 | `local` | `StationEdit.StageLocalWorld` (25 ms) |
-| 37 | `stair-block` | Stair Block (楼梯块) | equipment | tap | 44.7 | 48.8 | 542.5 | 344.2 | `local` | `StationEdit.StageLocalWorld` (22 ms) |
-| 38 | `stair-left90` | Turning Stairs 90° (左转楼梯) | equipment | tap | 52.9 | 49.0 | 664.9 | 684.5 | `local` | `StationEdit.StageLocalWorld` (25 ms) |
-| 39 | `exit` | Covered Exit (有棚出入口) | equipment | tap | 46.0 | 49.2 | 690.7 | 713.5 | `local` | `StationEdit.StageLocalWorld` (22 ms) |
-| 40 | `exit-doorway-1` | Ground Doorway Exit (地面出入口) | equipment | tap | _refused_ | _refused_ | 649.8 | 671.5 | `refused` | — |
-| 41 | `exit-virtual` | Virtual Exit (虚拟出入口) | equipment | tap | 24.4 | 28.6 | 916.7 | 890.6 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
-| 42 | `sign-ceiling` | Overhead Sign (吊挂指示牌) | decor-ceiling | tap | 33.7 | 37.1 | 284.9 | 292.5 | `local` | `StationEdit.CellFinish` (12 ms) |
-| 43 | `tv` | Single Ceiling TV (单面电视) | decor-ceiling | tap | 9.6 | 11.3 | 771.4 | 605.7 | `local` | `StationEdit.CellFinish` (5 ms) |
-| 44 | `tv-double` | Double Ceiling TV (双面电视) | decor-ceiling | tap | 9.9 | 8.4 | 579.5 | 310.2 | `local` | `StationEdit.CellFinish` (4 ms) |
-| 45 | `monitor-ceiling` | Ceiling Monitor (吊顶显示器) | decor-ceiling | tap | 22.9 | 24.4 | 277.5 | 76.3 | `local` | `StationEdit.CellFinish` (5 ms) |
-| 46 | `clock` | Analogue Clock (指针时钟) | decor-ceiling | tap | 51.2 | 53.7 | 286.8 | 378.0 | `local` | `StationEdit.CellFinish` (46 ms) |
-| 47 | `clock-digital` | Digital Clock (数字时钟) | decor-ceiling | tap | 47.1 | 49.0 | 286.9 | 296.6 | `local` | `StationEdit.CellFinish` (43 ms) |
-| 48 | `cctv` | Bullet CCTV (枪机监控) | decor-ceiling | tap | 9.1 | 8.8 | 509.2 | 66.6 | `local` | `StationEdit.CellFinish` (5 ms) |
-| 49 | `cctv-ptz` | PTZ CCTV (球机监控) | decor-ceiling | tap | 8.0 | 9.3 | 355.3 | 78.8 | `local` | `StationEdit.CellFinish` (4 ms) |
-| 50 | `cctv-dome` | Dome CCTV (半球监控) | decor-ceiling | tap | 7.7 | 9.3 | 280.5 | 559.6 | `local` | `StationEdit.CellFinish` (4 ms) |
-| 51 | `light-circular` | Circular Light (圆灯) | decor-ceiling | tap | 51.0 | 51.8 | 54.2 | 287.2 | `local` | `StationEdit.CellFinish` (9 ms) |
-| 52 | `light-rectangular` | Strip Light (条灯) | decor-ceiling | tap | 51.5 | 52.5 | 53.6 | 56.2 | `local` | `StationEdit.CellFinish` (10 ms) |
-| 53 | `vent` | Ceiling Vent (通风口) | decor-ceiling | tap | 5.4 | 7.2 | 273.4 | 346.6 | `local` | `StationEdit.CellFinish` (2 ms) |
-| 54 | `hanger-roof` | Roof Hanger (吊顶挂架) | decor-ceiling | tap | 7.6 | 9.1 | 289.1 | 525.0 | `local` | `StationEdit.CellFinish` (4 ms) |
-| 55 | `sign-wall` | Wall Sign (壁挂指示牌) | decor-wall | tap | 27.7 | 28.7 | 53.2 | 55.2 | `local` | `StationEdit.CellFinish` (6 ms) |
-| 56 | `billboard-wide` | Billboard 16:9 (广告牌) | decor-wall | tap | 4.2 | 5.6 | 245.4 | 257.8 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 57 | `billboard-16x9-4m` | Large Billboard 4m (大型广告牌) | decor-wall | tap | 4.2 | 5.5 | 297.8 | 325.0 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 58 | `glass-2x2` | Wall Glass 2×2 (玻璃板) | decor-wall | tap | 5.4 | 6.5 | 78.4 | 86.7 | `local` | `StationEdit.CellFinish` (2 ms) |
-| 59 | `calligraphy-wei-h` | Station Name Calligraphy (站名书法) | decor-wall | tap | 3.9 | 5.5 | 62.4 | 68.6 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 60 | `linemap-wall` | Wall Network Map (壁挂线网图) | decor-wall | tap | 4.2 | 5.5 | 241.3 | 249.4 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 61 | `monitor-wall` | Wall Monitor (壁挂显示器) | decor-wall | tap | 18.2 | 19.6 | 250.9 | 264.1 | `local` | `StationEdit.CellFinish` (5 ms) |
-| 62 | `urinal` | Urinal (小便池) | decor-wall | tap | 3.8 | 5.8 | 62.7 | 69.5 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 63 | `mirror` | Wall Mirror 2×2 (壁挂镜) | decor-wall | tap | 6.7 | 9.2 | 52.9 | 271.4 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 64 | `tvm` | Ticket Machine (售票机) | decor-floor | tap | 15.2 | 20.7 | 340.1 | 74.2 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 65 | `vending` | Vending Machine (自动售货机) | decor-floor | tap | 16.1 | 20.9 | 572.5 | 571.0 | `local` | `StationEdit.CellFinish` (12 ms) |
-| 66 | `vending-wide` | Wide Vending Machine (宽幅售货机) | decor-floor | tap | 16.9 | 22.5 | 603.8 | 400.0 | `local` | `StationEdit.CellFinish` (13 ms) |
-| 67 | `atm` | ATM Machine (自动取款机) | decor-floor | tap | 15.2 | 21.1 | 338.3 | 73.3 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 68 | `xray-scanner` | X-Ray Baggage Scanner (安检机) | decor-floor | tap | 16.4 | 21.9 | 295.2 | 538.7 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 69 | `metal-detector` | Metal Detector Arch (安检门) | decor-floor | tap | 17.6 | 23.4 | 283.3 | 293.2 | `local` | `StationEdit.CellFinish` (12 ms) |
-| 70 | `hanger-post` | Post Hanger (立柱挂架) | decor-floor | tap | 16.8 | 22.0 | 536.1 | 312.9 | `local` | `StationEdit.CellFinish` (13 ms) |
-| 71 | `electrical-cabinet` | Equipment Cabinet (设备柜) | decor-floor | tap | 15.3 | 20.4 | 289.5 | 301.0 | `local` | `StationEdit.CellFinish` (10 ms) |
-| 72 | `tactile-guide` | Tactile Guide (行进盲道) | decor-floor | tap | 8.6 | 9.9 | 65.3 | 72.6 | `local` | `StationEdit.CellFinish` (5 ms) |
-| 73 | `tactile-warning` | Tactile Warning (提示盲道) | decor-floor | tap | 8.3 | 9.3 | 77.1 | 83.8 | `local` | `StationEdit.CellFinish` (5 ms) |
-| 74 | `tactile-warning-strip` | Tactile Warning Strip (条状盲道) | decor-floor | tap | 8.0 | 9.3 | 72.5 | 83.6 | `local` | `StationEdit.CellFinish` (4 ms) |
-| 75 | `floor-mark-boarding` | Boarding Arrows (候车箭头) | decor-floor | tap | 8.3 | 9.7 | 273.7 | 71.2 | `local` | `StationEdit.CellFinish` (5 ms) |
-| 76 | `floor-mark-waiting` | Queue Lines (排队线) | decor-floor | tap | 8.0 | 9.2 | 286.3 | 68.5 | `local` | `StationEdit.CellFinish` (4 ms) |
-| 77 | `floor-mark-direction` | Direction Guide (方向指引) | decor-floor | tap | 8.2 | 9.4 | 67.2 | 290.0 | `local` | `StationEdit.CellFinish` (4 ms) |
-| 78 | `bench-steel-1` | Steel Bench (不锈钢座椅) | decor-floor | tap | 15.0 | 21.5 | 64.6 | 292.2 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 79 | `bench-wood-1` | Wooden Bench (木座椅) | decor-floor | tap | 15.2 | 21.6 | 70.8 | 71.8 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 80 | `shelf-dark-tall` | Tall Retail Shelf (高货架) | decor-floor | tap | 15.4 | 20.7 | 334.6 | 347.7 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 81 | `shelf-cooler` | Cooler Shelf (冷柜货架) | decor-floor | tap | 16.4 | 22.4 | 539.6 | 558.6 | `local` | `StationEdit.CellFinish` (12 ms) |
-| 82 | `desk` | Office Desk (办公桌) | decor-floor | tap | 4.7 | 6.0 | 73.3 | 69.7 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 83 | `checkout` | Shop Checkout (收银台) | decor-floor | tap | 14.8 | 21.1 | 312.2 | 313.9 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 84 | `checkout-cafe-pastry` | Cafe Pastry Counter (烘焙柜台) | decor-floor | tap | 14.8 | 22.5 | 317.5 | 553.9 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 85 | `cubicle` | Toilet Cubicle (厕所隔间) | decor-floor | tap | 15.2 | 23.1 | 289.7 | 299.2 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 86 | `cubicle-toilet` | Standalone Toilet (独立马桶) | decor-floor | tap | 14.8 | 24.8 | 288.8 | 69.6 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 87 | `sink` | Restroom Sink (洗手池) | decor-floor | tap | 14.6 | 23.5 | 290.7 | 298.2 | `local` | `StationEdit.CellFinish` (11 ms) |
-| 88 | `bin` | Trash Bin (垃圾桶) | decor-floor | tap | 5.2 | 6.9 | 292.7 | 67.6 | `local` | `StationEdit.CellFinish` (2 ms) |
-| 89 | `extinguisher` | Fire Cabinet (灭火器箱) | decor-floor | tap | 4.9 | 6.8 | 290.0 | 299.0 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 90 | `curtain-wall` | Glass Curtain Wall (玻璃幕墙) | decor-floor | tap | 5.6 | 7.5 | 300.4 | 77.5 | `local` | `StationEdit.CellFinish` (2 ms) |
-| 91 | `psd-end` | PSD End Door (屏蔽端门) | decor-floor | tap | 17.7 | 23.8 | 68.1 | 67.6 | `local` | `StationEdit.CellFinish` (14 ms) |
-| 92 | `psd-end-cover` | PSD Screen Cover (屏蔽门盖板) | decor-floor | tap | _refused_ | _refused_ | 112.9 | 64.8 | `refused` | — |
-| 93 | `rail-signal` | Rail Signal (信号机) | decor-floor | tap | 6.1 | 8.2 | 299.0 | 551.7 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 94 | `linemap-stand` | Standing Network Map (立式线网图) | decor-floor | tap | 4.9 | 6.9 | 299.8 | 292.6 | `local` | `StationEdit.CellFinish` (1 ms) |
-| 95 | `door-steel-1` | Steel Doorway (不锈钢门) | decor-floor | tap | 18.4 | 27.3 | 64.6 | 285.9 | `local` | `StationEdit.CellFinish` (15 ms) |
-| 96 | `noise-barrier` | Noise Barrier (全高声屏障) | decor-floor | tap | 15.1 | 23.6 | 552.7 | 304.5 | `local` | `StationEdit.CellFinish` (12 ms) |
-| 97 | `sidewalk` | Sidewalk Tile (人行道) | decor-outdoor | tap | 19.9 | 22.1 | 577.4 | 350.0 | `local` | `StationEdit.StageLocalWorld` (8 ms) |
-| 98 | `lawn` | Lawn Tile (草坪) | decor-outdoor | tap | 16.5 | 18.7 | 329.4 | 357.7 | `local` | `StationEdit.StageLocalWorld` (8 ms) |
-| 99 | `lawn-striped` | Striped Lawn Tile (条纹草坪) | decor-outdoor | tap | 16.4 | 18.2 | 350.8 | 442.5 | `local` | `StationEdit.StageLocalWorld` (7 ms) |
-| 100 | `tree` | Street Tree (行道树) | decor-outdoor | tap | 5.3 | 7.2 | 324.8 | 320.3 | `local` | `StationEdit.CellFinish` (3 ms) |
-| 101 | `road` | Road Segment 14m (道路) | decor-outdoor | drag | 223.9 | 173.9 | 1455.2 | 1274.5 | `local` | `StationEdit.StageLocalWorld` (99 ms) |
-| 102 | `traffic-light` | Traffic Light (红绿灯) | decor-outdoor | tap | 7.1 | 8.6 | 301.2 | 324.6 | `local` | `StationEdit.CellFinish` (3 ms) |
-| 103 | `ac-unit` | Outdoor AC Unit (空调外机) | decor-outdoor | tap | 12.7 | 21.2 | 342.7 | 321.5 | `local` | `StationEdit.CellFinish` (10 ms) |
-| 104 | `guidepost` | Wayfinding Post (导向柱) | decor-outdoor | tap | 4.9 | 7.3 | 560.8 | 604.5 | `local` | `StationEdit.CellFinish` (2 ms) |
-| 105 | `busstop-short` | Bus Stop Shelter (公交站) | decor-outdoor | tap | 4.7 | 7.1 | 455.6 | 461.3 | `local` | `StationEdit.CellFinish` (2 ms) |
-| 106 | `cctv-post` | Outdoor Post CCTV (立柱监控) | decor-outdoor | tap | 6.8 | 8.8 | 294.5 | 74.2 | `local` | `StationEdit.CellFinish` (4 ms) |
-| 107 | `court-pickleball` | Pickleball Court (匹克球场) | decor-outdoor | tap | 19.0 | 27.9 | 345.7 | 351.4 | `local` | `StationEdit.CellFinish` (16 ms) |
-| 108 | `court-divider` | Court Divider Net (球场分隔网) | decor-outdoor | tap | 12.4 | 20.9 | 70.5 | 74.0 | `local` | `StationEdit.CellFinish` (10 ms) |
+| 1 | `room:ticket` | Ticket Booth (售票亭) | room | drag | 136.9 | 123.6 | 299.2 | 294.0 | `local` | `StationEdit.StageLocalWorld` (47 ms) |
+| 2 | `room:info` | Info Desk (客服中心) | room | drag | 23.5 | 24.8 | 97.9 | 97.2 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 3 | `room:store` | Store Room Zone (商铺) | room | drag | 47.7 | 51.0 | 383.6 | 361.1 | `local` | `StationEdit.StageLocalInstall` (10 ms) |
+| 4 | `room:toilet` | Restroom Zone (卫生间) | room | drag | 39.3 | 44.2 | 329.9 | 314.5 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 5 | `room:office` | Office Room Zone (办公区) | room | drag | 38.7 | 43.1 | 367.4 | 351.2 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 6 | `zone:unpaid` | Unpaid Zone (非付费区) | zone | drag | 44.5 | 50.3 | 345.0 | 359.0 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 7 | `zone:paid` | Paid Zone (付费区) | zone | drag | 38.4 | 45.8 | 318.4 | 321.5 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 8 | `zone:none` | Erase Zone (无分区) | zone | drag | 38.4 | 43.0 | 256.1 | 273.2 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 9 | `block` | Block (方块) | structural | tap | 51.6 | 67.6 | 278.7 | 271.5 | `local` | `StationEdit.CellFinish` (26 ms) |
+| 10 | `block/auto-walls` | Floor + Auto-Walls (自动墙) | structural | tap-hold | 49.6 | 48.1 | 596.0 | 484.0 | `local` | `StationEdit.CellFinish` (24 ms) |
+| 11 | `wall` | Wall Column 4m (墙) | structural | tap | 45.8 | 50.1 | 271.2 | 265.4 | `local` | `StationEdit.CellFinish` (21 ms) |
+| 12 | `half-wall` | Half Wall (半墙) | structural | tap | 45.4 | 48.3 | 178.0 | 198.9 | `local` | `StationEdit.CellFinish` (20 ms) |
+| 13 | `half-corner` | Half Wall Corner (半墙角) | structural | tap | 44.4 | 48.3 | 158.3 | 154.8 | `local` | `StationEdit.CellFinish` (20 ms) |
+| 14 | `tri-upper` | Upper Wedge (三角上) | structural | tap | 46.6 | 49.7 | 271.5 | 250.7 | `local` | `StationEdit.CellFinish` (22 ms) |
+| 15 | `tri-lower` | Lower Wedge (三角下) | structural | tap | 45.5 | 69.6 | 157.0 | 153.2 | `local` | `StationEdit.CellFinish` (20 ms) |
+| 16 | `suspended-ceiling` | Suspended Ceiling (吊顶) | structural | tap | 45.1 | 47.8 | 189.6 | 191.7 | `local` | `StationEdit.CellFinish` (20 ms) |
+| 17 | `platform` | Platform Track (站台轨道) | rail | tap | 184.0 | 186.1 | 435.5 | 388.2 | `local` | `StationEdit.StageLocalWorld` (94 ms) |
+| 18 | `tunnel` | Tunnel Extension (隧道) | rail | tap | 135.8 | 155.6 | 426.6 | 440.7 | `local` | `StationEdit.CommitLocalWorld` (49 ms) |
+| 19 | `bridge` | Railway Bridge (轨道桥) | rail | tap | 107.0 | 110.3 | 334.6 | 323.4 | `local` | `StationEdit.CommitLocalWorld` (49 ms) |
+| 20 | `pillar-slim` | Slim Pillar (细柱) | structural | tap | 17.9 | 21.8 | 72.0 | 119.3 | `local` | `StationEdit.CellFinish` (14 ms) |
+| 21 | `pillar-thick` | Thick Pillar (粗柱) | structural | tap | 15.3 | 19.3 | 69.4 | 68.2 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 22 | `roof` | Roof Slab (屋顶板) | structural | tap | 27.2 | 31.1 | 165.7 | 136.2 | `local` | `StationEdit.StageLocalInstall` (8 ms) |
+| 23 | `roof-shell` | Roof Shell (无桁架屋顶) | structural | tap | 25.4 | 29.1 | 164.3 | 165.2 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 24 | `roof-truss` | Roof Truss (桁架屋顶) | structural | tap | 26.3 | 30.4 | 164.0 | 162.0 | `local` | `StationEdit.StageLocalInstall` (8 ms) |
+| 25 | `roof-tapered` | Roof Tapered Truss (锥形桁架) | structural | tap | 25.8 | 30.6 | 154.1 | 151.9 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 26 | `roof-canopy` | Roof Column Canopy (雨棚) | structural | tap | 27.0 | 31.4 | 138.2 | 133.6 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 27 | `gate` | Fare Gate Old (旧闸机) | equipment | tap | 28.9 | 32.3 | 100.7 | 89.4 | `local` | `StationEdit.CellFinish` (23 ms) |
+| 28 | `gate-new` | Fare Gate New (新闸机) | equipment | tap | 20.6 | 24.6 | 95.6 | 99.6 | `local` | `StationEdit.CellFinish` (15 ms) |
+| 29 | `fence` | Glass Fence (玻璃围栏) | equipment | tap | 17.2 | 37.3 | 88.9 | 65.9 | `local` | `StationEdit.CellFinish` (13 ms) |
+| 30 | `fence-gate` | Fence Door (围栏门) | equipment | tap | 15.2 | 19.6 | 65.9 | 68.7 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 31 | `fence-steel-blue` | Blue Steel Fence (蓝钢围栏) | equipment | tap | 15.6 | 20.2 | 69.8 | 64.3 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 32 | `fence-iron` | Iron Fence (铁艺围栏) | equipment | tap | 19.0 | 23.6 | 62.8 | 70.7 | `local` | `StationEdit.CellFinish` (15 ms) |
+| 33 | `escalator` | Escalator (扶梯) | equipment | tap | 66.3 | 69.4 | 302.7 | 259.9 | `local` | `StationEdit.StageLocalWorld` (29 ms) |
+| 34 | `walkway` | Moving Walkway (自动步道) | equipment | tap | 43.9 | 48.6 | 78.5 | 87.4 | `local` | `StationEdit.StageLocalWorld` (17 ms) |
+| 35 | `lift` | Lift / Elevator (电梯) | equipment | tap | 57.3 | 64.8 | 183.4 | 175.3 | `local` | `StationEdit.StageLocalWorld` (22 ms) |
+| 36 | `stair-straight` | Straight Stairs (直跑楼梯) | equipment | tap | 49.2 | 51.7 | 224.6 | 226.8 | `local` | `StationEdit.StageLocalWorld` (26 ms) |
+| 37 | `stair-block` | Stair Block (楼梯块) | equipment | tap | 46.9 | 55.5 | 89.5 | 88.6 | `local` | `StationEdit.StageLocalWorld` (23 ms) |
+| 38 | `stair-left90` | Turning Stairs 90° (左转楼梯) | equipment | tap | 45.2 | 50.7 | 236.4 | 235.8 | `local` | `StationEdit.StageLocalWorld` (26 ms) |
+| 39 | `exit` | Covered Exit (有棚出入口) | equipment | tap | 52.3 | 53.3 | 221.1 | 212.7 | `local` | `StationEdit.StageLocalWorld` (27 ms) |
+| 40 | `exit-doorway-1` | Ground Doorway Exit (地面出入口) | equipment | tap | _refused_ | _refused_ | 335.8 | 247.6 | `refused` | — |
+| 41 | `exit-virtual` | Virtual Exit (虚拟出入口) | equipment | tap | 24.7 | 30.2 | 224.0 | 248.7 | `local` | `StationEdit.StageLocalInstall` (9 ms) |
+| 42 | `sign-ceiling` | Overhead Sign (吊挂指示牌) | decor-ceiling | tap | 34.6 | 37.6 | 66.1 | 59.4 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 43 | `tv` | Single Ceiling TV (单面电视) | decor-ceiling | tap | 9.5 | 11.1 | 73.2 | 68.4 | `local` | `StationEdit.CellFinish` (5 ms) |
+| 44 | `tv-double` | Double Ceiling TV (双面电视) | decor-ceiling | tap | 7.0 | 8.6 | 91.3 | 82.2 | `local` | `StationEdit.CellFinish` (3 ms) |
+| 45 | `monitor-ceiling` | Ceiling Monitor (吊顶显示器) | decor-ceiling | tap | 21.9 | 27.6 | 60.3 | 64.1 | `local` | `StationEdit.CellFinish` (4 ms) |
+| 46 | `clock` | Analogue Clock (指针时钟) | decor-ceiling | tap | 53.4 | 57.0 | 62.1 | 67.6 | `local` | `StationEdit.CellFinish` (49 ms) |
+| 47 | `clock-digital` | Digital Clock (数字时钟) | decor-ceiling | tap | 48.7 | 49.7 | 60.9 | 64.6 | `local` | `StationEdit.CellFinish` (44 ms) |
+| 48 | `cctv` | Bullet CCTV (枪机监控) | decor-ceiling | tap | 7.9 | 9.5 | 60.1 | 60.3 | `local` | `StationEdit.CellFinish` (4 ms) |
+| 49 | `cctv-ptz` | PTZ CCTV (球机监控) | decor-ceiling | tap | 8.1 | 10.8 | 62.0 | 69.4 | `local` | `StationEdit.CellFinish` (4 ms) |
+| 50 | `cctv-dome` | Dome CCTV (半球监控) | decor-ceiling | tap | 11.1 | 9.7 | 60.4 | 68.0 | `local` | `StationEdit.CellFinish` (7 ms) |
+| 51 | `light-circular` | Circular Light (圆灯) | decor-ceiling | tap | 52.2 | 52.9 | 52.9 | 54.3 | `local` | `StationEdit.CellFinish` (9 ms) |
+| 52 | `light-rectangular` | Strip Light (条灯) | decor-ceiling | tap | 51.1 | 52.3 | 56.2 | 57.0 | `local` | `StationEdit.CellFinish` (9 ms) |
+| 53 | `vent` | Ceiling Vent (通风口) | decor-ceiling | tap | 5.7 | 6.7 | 60.9 | 60.1 | `local` | `StationEdit.CellFinish` (2 ms) |
+| 54 | `hanger-roof` | Roof Hanger (吊顶挂架) | decor-ceiling | tap | 7.7 | 9.6 | 71.7 | 71.2 | `local` | `StationEdit.CellFinish` (4 ms) |
+| 55 | `sign-wall` | Wall Sign (壁挂指示牌) | decor-wall | tap | 26.9 | 28.4 | 69.4 | 75.9 | `local` | `StationEdit.CellFinish` (5 ms) |
+| 56 | `billboard-wide` | Billboard 16:9 (广告牌) | decor-wall | tap | 4.7 | 9.3 | 75.1 | 54.0 | `local` | `StationEdit.CellFinish` (1 ms) |
+| 57 | `billboard-16x9-4m` | Large Billboard 4m (大型广告牌) | decor-wall | tap | 4.5 | 5.5 | 137.7 | 164.1 | `local` | `StationEdit.CellFinish` (1 ms) |
+| 58 | `glass-2x2` | Wall Glass 2×2 (玻璃板) | decor-wall | tap | 5.7 | 6.6 | 75.7 | 75.6 | `local` | `StationEdit.CellFinish` (2 ms) |
+| 59 | `calligraphy-wei-h` | Station Name Calligraphy (站名书法) | decor-wall | tap | 4.5 | 7.0 | 62.0 | 64.9 | `local` | `StationEdit.CellFinish` (1 ms) |
+| 60 | `linemap-wall` | Wall Network Map (壁挂线网图) | decor-wall | tap | 4.3 | 5.8 | 58.9 | 63.4 | `local` | `StationEdit.CellFinish` (1 ms) |
+| 61 | `monitor-wall` | Wall Monitor (壁挂显示器) | decor-wall | tap | 17.6 | 20.8 | 62.1 | 64.3 | `local` | `StationEdit.CellFinish` (5 ms) |
+| 62 | `urinal` | Urinal (小便池) | decor-wall | tap | 4.2 | 5.2 | 59.2 | 61.9 | `local` | `StationEdit.CellFinish` (1 ms) |
+| 63 | `mirror` | Wall Mirror 2×2 (壁挂镜) | decor-wall | tap | 7.2 | 8.5 | 59.9 | 51.8 | `local` | `StationEdit.CellFinish` (1 ms) |
+| 64 | `tvm` | Ticket Machine (售票机) | decor-floor | tap | 15.6 | 21.7 | 72.4 | 80.9 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 65 | `vending` | Vending Machine (自动售货机) | decor-floor | tap | 16.2 | 21.7 | 103.5 | 95.6 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 66 | `vending-wide` | Wide Vending Machine (宽幅售货机) | decor-floor | tap | 18.6 | 23.5 | 104.9 | 97.7 | `local` | `StationEdit.CellFinish` (14 ms) |
+| 67 | `atm` | ATM Machine (自动取款机) | decor-floor | tap | 15.8 | 22.0 | 74.7 | 72.7 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 68 | `xray-scanner` | X-Ray Baggage Scanner (安检机) | decor-floor | tap | 17.5 | 23.0 | 72.4 | 77.3 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 69 | `metal-detector` | Metal Detector Arch (安检门) | decor-floor | tap | 17.1 | 27.3 | 107.7 | 71.1 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 70 | `hanger-post` | Post Hanger (立柱挂架) | decor-floor | tap | 17.4 | 22.9 | 100.8 | 77.8 | `local` | `StationEdit.CellFinish` (13 ms) |
+| 71 | `electrical-cabinet` | Equipment Cabinet (设备柜) | decor-floor | tap | 15.6 | 22.3 | 71.7 | 99.1 | `local` | `StationEdit.CellFinish` (10 ms) |
+| 72 | `tactile-guide` | Tactile Guide (行进盲道) | decor-floor | tap | 9.3 | 10.5 | 65.5 | 71.3 | `local` | `StationEdit.CellFinish` (5 ms) |
+| 73 | `tactile-warning` | Tactile Warning (提示盲道) | decor-floor | tap | 13.4 | 9.9 | 79.7 | 74.6 | `local` | `StationEdit.CellFinish` (8 ms) |
+| 74 | `tactile-warning-strip` | Tactile Warning Strip (条状盲道) | decor-floor | tap | 8.8 | 20.0 | 74.6 | 73.7 | `local` | `StationEdit.CellFinish` (5 ms) |
+| 75 | `floor-mark-boarding` | Boarding Arrows (候车箭头) | decor-floor | tap | 8.0 | 10.1 | 65.2 | 68.0 | `local` | `StationEdit.CellFinish` (4 ms) |
+| 76 | `floor-mark-waiting` | Queue Lines (排队线) | decor-floor | tap | 8.6 | 9.5 | 70.3 | 74.9 | `local` | `StationEdit.CellFinish` (5 ms) |
+| 77 | `floor-mark-direction` | Direction Guide (方向指引) | decor-floor | tap | 8.1 | 9.6 | 64.6 | 65.5 | `local` | `StationEdit.CellFinish` (4 ms) |
+| 78 | `bench-steel-1` | Steel Bench (不锈钢座椅) | decor-floor | tap | 15.4 | 22.3 | 67.0 | 78.6 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 79 | `bench-wood-1` | Wooden Bench (木座椅) | decor-floor | tap | 19.1 | 21.8 | 67.7 | 73.8 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 80 | `shelf-dark-tall` | Tall Retail Shelf (高货架) | decor-floor | tap | 15.8 | 21.8 | 90.2 | 120.2 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 81 | `shelf-cooler` | Cooler Shelf (冷柜货架) | decor-floor | tap | 17.0 | 23.3 | 89.4 | 91.7 | `local` | `StationEdit.CellFinish` (13 ms) |
+| 82 | `desk` | Office Desk (办公桌) | decor-floor | tap | 5.1 | 6.4 | 72.8 | 67.7 | `local` | `StationEdit.CellFinish` (1 ms) |
+| 83 | `checkout` | Shop Checkout (收银台) | decor-floor | tap | 14.9 | 24.5 | 81.0 | 81.2 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 84 | `checkout-cafe-pastry` | Cafe Pastry Counter (烘焙柜台) | decor-floor | tap | 16.0 | 25.8 | 87.4 | 86.6 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 85 | `cubicle` | Toilet Cubicle (厕所隔间) | decor-floor | tap | 15.9 | 24.6 | 84.2 | 76.3 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 86 | `cubicle-toilet` | Standalone Toilet (独立马桶) | decor-floor | tap | 15.5 | 27.7 | 65.0 | 76.0 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 87 | `sink` | Restroom Sink (洗手池) | decor-floor | tap | 15.0 | 24.4 | 89.1 | 68.9 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 88 | `bin` | Trash Bin (垃圾桶) | decor-floor | tap | 6.0 | 7.4 | 64.5 | 65.8 | `local` | `StationEdit.CellFinish` (2 ms) |
+| 89 | `extinguisher` | Fire Cabinet (灭火器箱) | decor-floor | tap | 5.4 | 7.5 | 71.3 | 84.9 | `local` | `StationEdit.CellFinish` (1 ms) |
+| 90 | `curtain-wall` | Glass Curtain Wall (玻璃幕墙) | decor-floor | tap | 6.4 | 7.7 | 75.4 | 74.0 | `local` | `StationEdit.CellFinish` (2 ms) |
+| 91 | `psd-end` | PSD End Door (屏蔽端门) | decor-floor | tap | 15.0 | 24.8 | 66.3 | 71.8 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 92 | `psd-end-cover` | PSD Screen Cover (屏蔽门盖板) | decor-floor | tap | _refused_ | _refused_ | 72.4 | 64.1 | `refused` | — |
+| 93 | `rail-signal` | Rail Signal (信号机) | decor-floor | tap | 7.1 | 8.6 | 75.6 | 75.6 | `local` | `StationEdit.CellFinish` (2 ms) |
+| 94 | `linemap-stand` | Standing Network Map (立式线网图) | decor-floor | tap | 5.2 | 7.8 | 72.9 | 74.1 | `local` | `StationEdit.CellFinish` (1 ms) |
+| 95 | `door-steel-1` | Steel Doorway (不锈钢门) | decor-floor | tap | 22.7 | 28.6 | 62.4 | 65.1 | `local` | `StationEdit.CellFinish` (18 ms) |
+| 96 | `noise-barrier` | Noise Barrier (全高声屏障) | decor-floor | tap | 16.0 | 26.7 | 78.4 | 73.2 | `local` | `StationEdit.CellFinish` (12 ms) |
+| 97 | `sidewalk` | Sidewalk Tile (人行道) | decor-outdoor | tap | 20.6 | 23.4 | 102.4 | 101.4 | `local` | `StationEdit.StageLocalWorld` (8 ms) |
+| 98 | `lawn` | Lawn Tile (草坪) | decor-outdoor | tap | 17.1 | 19.2 | 93.9 | 89.6 | `local` | `StationEdit.StageLocalWorld` (8 ms) |
+| 99 | `lawn-striped` | Striped Lawn Tile (条纹草坪) | decor-outdoor | tap | 17.7 | 28.6 | 90.2 | 91.4 | `local` | `StationEdit.StageLocalWorld` (8 ms) |
+| 100 | `tree` | Street Tree (行道树) | decor-outdoor | tap | 11.2 | 7.2 | 77.7 | 77.9 | `local` | `StationEdit.CellFinish` (5 ms) |
+| 101 | `road` | Road Segment 14m (道路) | decor-outdoor | drag | 170.2 | 165.2 | 290.0 | 346.6 | `local` | `StationEdit.StageLocalWorld` (66 ms) |
+| 102 | `traffic-light` | Traffic Light (红绿灯) | decor-outdoor | tap | 7.0 | 9.6 | 75.9 | 104.5 | `local` | `StationEdit.CellFinish` (3 ms) |
+| 103 | `ac-unit` | Outdoor AC Unit (空调外机) | decor-outdoor | tap | 13.4 | 22.7 | 89.5 | 81.4 | `local` | `StationEdit.CellFinish` (11 ms) |
+| 104 | `guidepost` | Wayfinding Post (导向柱) | decor-outdoor | tap | 5.4 | 7.6 | 65.7 | 64.8 | `local` | `StationEdit.CellFinish` (2 ms) |
+| 105 | `busstop-short` | Bus Stop Shelter (公交站) | decor-outdoor | tap | 5.0 | 7.4 | 274.0 | 282.4 | `local` | `StationEdit.CellFinish` (2 ms) |
+| 106 | `cctv-post` | Outdoor Post CCTV (立柱监控) | decor-outdoor | tap | 7.5 | 9.9 | 68.6 | 64.5 | `local` | `StationEdit.CellFinish` (5 ms) |
+| 107 | `court-pickleball` | Pickleball Court (匹克球场) | decor-outdoor | tap | 22.3 | 28.9 | 118.7 | 122.7 | `local` | `StationEdit.CellFinish` (19 ms) |
+| 108 | `court-divider` | Court Divider Net (球场分隔网) | decor-outdoor | tap | 13.2 | 22.0 | 65.8 | 65.3 | `local` | `StationEdit.CellFinish` (10 ms) |
 
 ## Complete 108-Object Movement & Pick Latency Matrix (ms, Click → Picked / Relocated / Rendered)
 
@@ -178,112 +177,112 @@ _Format: `Move Pick` = Unity `Host Ack / React UI Adopt` or Web `Render End / Pr
 
 | # | Object ID | Category | Unity Exe 0× Move Pick | Unity Exe 0× Move Drop | Unity Exe 0× Eye/Sel | Unity Exe 1× Move Pick | Unity Exe 1× Move Drop | Unity Exe 1× Eye/Sel | Web 0× Move Pick | Web 0× Move Drop | Web 0× Eye/Sel | Web 1× Move Pick | Web 1× Move Drop | Web 1× Eye/Sel |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | `room:ticket` | room | n/a | n/a | 11.2 / 47.7 | n/a | n/a | 11.6 / 47.6 | n/a | n/a | 50.2 / 118.4 | n/a | n/a | 49.2 / 133.3 |
-| 2 | `room:info` | room | n/a | n/a | 7.7 / 40.3 | n/a | n/a | 8.7 / 46.4 | n/a | n/a | 53.7 / 148.6 | n/a | n/a | 43.2 / 113.8 |
-| 3 | `room:store` | room | n/a | n/a | 10.1 / 47.2 | n/a | n/a | 15.2 / 48.7 | n/a | n/a | 64.6 / 119.6 | n/a | n/a | 133.0 / 205.0 |
-| 4 | `room:toilet` | room | n/a | n/a | 12.8 / 47.4 | n/a | n/a | 12.9 / 48.3 | n/a | n/a | 94.5 / 228.0 | n/a | n/a | 114.1 / 182.5 |
-| 5 | `room:office` | room | n/a | n/a | 12.9 / 47.5 | n/a | n/a | 13.9 / 46.3 | n/a | n/a | 65.6 / 133.8 | n/a | n/a | 289.9 / 367.1 |
-| 6 | `zone:unpaid` | zone | n/a | n/a | 14.4 / 47.9 | n/a | n/a | 18.0 / 40.8 | n/a | n/a | 145.5 / 303.8 | n/a | n/a | 146.3 / 257.4 |
-| 7 | `zone:paid` | zone | n/a | n/a | 6.1 / 44.9 | n/a | n/a | 14.9 / 47.4 | n/a | n/a | 129.5 / 184.3 | n/a | n/a | 172.0 / 239.0 |
-| 8 | `zone:none` | zone | n/a | n/a | 10.1 / 46.9 | n/a | n/a | 12.7 / 45.0 | n/a | n/a | 278.9 / 338.1 | n/a | n/a | 81.6 / 191.4 |
-| 9 | `block` | structural | n/a | n/a | 10.6 / 47.4 | n/a | n/a | 6.1 / 46.0 | n/a | n/a | 273.6 / 337.8 | n/a | n/a | 133.9 / 200.9 |
-| 10 | `block/auto-walls` | structural | n/a | n/a | 11.6 / 45.0 | n/a | n/a | 14.7 / 40.2 | n/a | n/a | 76.6 / 188.6 | n/a | n/a | 113.5 / 175.6 |
-| 11 | `wall` | structural | n/a | n/a | 16.6 / 41.3 | n/a | n/a | 9.8 / 46.3 | n/a | n/a | 137.2 / 235.0 | n/a | n/a | 64.8 / 135.1 |
-| 12 | `half-wall` | structural | n/a | n/a | 9.5 / 47.9 | n/a | n/a | 6.4 / 31.7 | n/a | n/a | 78.5 / 218.3 | n/a | n/a | 136.0 / 216.0 |
-| 13 | `half-corner` | structural | n/a | n/a | 14.1 / 47.7 | n/a | n/a | 15.0 / 41.8 | n/a | n/a | 127.4 / 204.0 | n/a | n/a | 132.8 / 204.2 |
-| 14 | `tri-upper` | structural | n/a | n/a | 8.3 / 46.2 | n/a | n/a | 14.1 / 47.2 | n/a | n/a | 128.2 / 216.6 | n/a | n/a | 90.9 / 224.7 |
-| 15 | `tri-lower` | structural | n/a | n/a | 11.8 / 46.9 | n/a | n/a | 5.2 / 47.0 | n/a | n/a | 159.0 / 241.8 | n/a | n/a | 94.1 / 198.7 |
-| 16 | `suspended-ceiling` | structural | n/a | n/a | 11.9 / 46.9 | n/a | n/a | 7.6 / 47.0 | n/a | n/a | 124.9 / 184.2 | n/a | n/a | 133.0 / 190.2 |
-| 17 | `platform` | rail | n/a | n/a | 11.5 / 50.3 | n/a | n/a | 16.2 / 46.3 | n/a | n/a | 67.5 / 211.2 | n/a | n/a | 287.5 / 395.7 |
-| 18 | `tunnel` | rail | n/a | n/a | 8.1 / 46.7 | n/a | n/a | 8.1 / 46.3 | n/a | n/a | 221.2 / 294.2 | n/a | n/a | 55.3 / 151.2 |
-| 19 | `bridge` | rail | n/a | n/a | 9.0 / 48.0 | n/a | n/a | 16.7 / 46.1 | n/a | n/a | 35.5 / 78.0 | n/a | n/a | 57.1 / 144.1 |
-| 20 | `pillar-slim` | structural | 16.2 / 48.4 | 28.6 | 7.9 / 47.1 | 16.6 / 51.5 | 32.9 | 10.6 / 51.8 | 195.6 / 276.1 | 126.7 | 42.9 / 191.6 | 165.2 / 288.6 | 298.2 | 70.5 / 151.7 |
-| 21 | `pillar-thick` | structural | 14.3 / 60.3 | 25.8 | 16.2 / 45.5 | 10.4 / 45.7 | 29.0 | 15.2 / 44.7 | 159.5 / 325.3 | 297.2 | 54.1 / 116.7 | 169.3 / 456.8 | 557.8 | 54.6 / 150.8 |
-| 22 | `roof` | structural | n/a | n/a | 8.7 / 49.2 | n/a | n/a | 8.3 / 47.2 | n/a | n/a | 79.6 / 260.7 | n/a | n/a | 73.9 / 407.1 |
-| 23 | `roof-shell` | structural | n/a | n/a | 22.3 / 47.2 | n/a | n/a | 23.8 / 52.0 | n/a | n/a | 127.1 / 184.1 | n/a | n/a | 85.6 / 217.0 |
-| 24 | `roof-truss` | structural | n/a | n/a | 21.9 / 49.2 | n/a | n/a | 22.3 / 33.8 | n/a | n/a | 180.9 / 234.2 | n/a | n/a | 302.0 / 588.0 |
-| 25 | `roof-tapered` | structural | n/a | n/a | 17.8 / 44.8 | n/a | n/a | 7.5 / 47.6 | n/a | n/a | 72.1 / 159.4 | n/a | n/a | 54.4 / 185.0 |
-| 26 | `roof-canopy` | structural | n/a | n/a | 7.3 / 31.9 | n/a | n/a | 16.8 / 55.3 | n/a | n/a | 299.3 / 352.5 | n/a | n/a | 72.9 / 372.2 |
-| 27 | `gate` | equipment | 12.1 / 47.8 | 33.3 | 7.9 / 58.0 | 11.4 / 36.8 | 36.1 | 8.8 / 53.6 | 602.7 / 643.1 | 327.5 | 73.3 / 156.8 | 509.8 / 588.8 | 337.3 | 69.2 / 155.8 |
-| 28 | `gate-new` | equipment | 11.2 / 46.8 | 31.9 | 8.6 / 46.3 | 15.9 / 47.2 | 34.6 | 13.8 / 50.9 | 552.6 / 633.2 | 321.0 | 78.8 / 162.8 | 506.2 / 568.2 | 312.3 | 78.4 / 162.9 |
-| 29 | `fence` | equipment | 14.3 / 77.3 | 26.6 | 7.6 / 46.0 | 9.6 / 47.6 | 30.9 | 6.7 / 45.3 | 182.2 / 250.7 | 273.8 | 42.1 / 132.7 | 192.9 / 266.7 | 295.3 | 44.9 / 219.6 |
-| 30 | `fence-gate` | equipment | 11.0 / 47.9 | 26.0 | 13.9 / 53.6 | 11.7 / 46.5 | 30.6 | 8.0 / 47.6 | 159.8 / 287.6 | 157.1 | 136.3 / 205.7 | 184.5 / 496.2 | 307.7 | 147.1 / 236.1 |
-| 31 | `fence-steel-blue` | equipment | 13.4 / 39.5 | 26.7 | 8.3 / 50.6 | 11.9 / 45.2 | 30.2 | 13.8 / 53.4 | 104.3 / 408.3 | 74.4 | 47.1 / 142.2 | 206.4 / 287.5 | 125.2 | 51.2 / 264.8 |
-| 32 | `fence-iron` | equipment | 10.2 / 46.8 | 26.0 | 6.4 / 45.0 | 13.6 / 46.9 | 30.1 | 10.0 / 46.7 | 320.3 / 383.3 | 71.1 | 42.3 / 168.5 | 177.8 / 465.9 | 298.1 | 44.4 / 186.9 |
-| 33 | `escalator` | equipment | 13.8 / 48.2 | 65.8 | 8.4 / 45.7 | 15.2 / 48.1 | 71.6 | 14.2 / 51.6 | 417.4 / 498.3 | 932.8 | 50.8 / 193.6 | 366.2 / 664.4 | 973.4 | 67.3 / 161.3 |
-| 34 | `walkway` | equipment | 12.4 / 46.8 | 52.5 | 10.3 / 55.5 | 14.2 / 43.9 | 59.1 | 13.6 / 54.1 | 460.3 / 738.8 | 408.2 | 138.0 / 209.0 | 247.9 / 578.1 | 226.5 | 61.5 / 233.1 |
-| 35 | `lift` | equipment | n/a | n/a | 8.1 / 47.4 | n/a | n/a | 7.2 / 54.6 | n/a | n/a | 51.2 / 118.9 | n/a | n/a | 250.1 / 342.9 |
-| 36 | `stair-straight` | equipment | 15.5 / 45.9 | 51.3 | 6.7 / 47.0 | 17.1 / 46.7 | 56.7 | 8.4 / 46.0 | 320.1 / 389.3 | 562.5 | 57.0 / 203.5 | 331.5 / 442.2 | 693.6 | 45.6 / 129.0 |
-| 37 | `stair-block` | equipment | 8.8 / 46.2 | 50.5 | 8.5 / 44.2 | 10.2 / 48.7 | 58.8 | 9.4 / 51.7 | 106.4 / 403.2 | 315.6 | 35.9 / 369.5 | 185.7 / 505.8 | 317.4 | 56.3 / 160.9 |
-| 38 | `stair-left90` | equipment | 13.7 / 39.6 | 71.3 | 16.5 / 46.5 | 12.4 / 47.6 | 56.7 | 19.0 / 46.7 | 146.5 / 286.9 | 534.6 | 50.6 / 193.1 | 99.4 / 190.5 | 599.2 | 48.1 / 146.3 |
-| 39 | `exit` | equipment | 15.7 / 46.4 | 52.5 | 8.2 / 45.5 | 15.2 / 47.4 | 55.8 | 7.6 / 46.6 | 838.5 / 922.6 | 453.5 | 60.3 / 158.6 | 843.4 / 926.5 | 463.9 | 51.8 / 151.5 |
-| 40 | `exit-doorway-1` | equipment | _refused_ | _refused_ | _refused_ | _refused_ | _refused_ | _refused_ | 479.4 / 545.1 | 687.5 | 50.2 / 132.6 | 536.4 / 600.3 | 666.1 | 54.8 / 124.5 |
-| 41 | `exit-virtual` | equipment | 13.4 / 45.8 | 31.1 | 6.8 / 44.9 | 14.3 / 64.9 | 34.7 | 9.0 / 45.6 | 1315.5 / 1402.1 | 942.3 | 43.6 / 138.7 | 1448.3 / 1525.7 | 751.9 | 43.7 / 127.0 |
-| 42 | `sign-ceiling` | decor-ceiling | n/a | n/a | 22.4 / 45.2 | n/a | n/a | 23.0 / 46.5 | 504.8 / 575.1 | 296.9 | 52.4 / 117.2 | 509.1 / 564.0 | 302.9 | 60.1 / 293.9 |
-| 43 | `tv` | decor-ceiling | 10.0 / 45.4 | 13.2 | 16.8 / 47.9 | 10.9 / 47.7 | 15.2 | 7.4 / 46.8 | 783.4 / 873.6 | 81.5 | 38.5 / 382.0 | 743.3 / 833.5 | 87.2 | 49.9 / 256.4 |
-| 44 | `tv-double` | decor-ceiling | 16.1 / 46.2 | 14.4 | 8.1 / 32.1 | 15.9 / 42.1 | 16.0 | 7.1 / 46.9 | 787.9 / 870.7 | 77.7 | 41.6 / 395.0 | 1064.7 / 1163.3 | 244.9 | 266.0 / 366.5 |
-| 45 | `monitor-ceiling` | decor-ceiling | 8.5 / 44.3 | 20.3 | 6.2 / 45.7 | 9.9 / 32.4 | 22.3 | 13.5 / 50.1 | 210.6 / 261.1 | 191.0 | 37.6 / 123.1 | 191.2 / 557.7 | 489.5 | 91.2 / 160.3 |
-| 46 | `clock` | decor-ceiling | 9.6 / 47.6 | 55.1 | 16.4 / 46.1 | 13.8 / 48.8 | 57.8 | 10.3 / 53.4 | 159.2 / 233.6 | 161.2 | 44.2 / 163.4 | 161.6 / 216.2 | 303.9 | 261.1 / 334.9 |
-| 47 | `clock-digital` | decor-ceiling | 13.0 / 51.3 | 55.5 | 8.3 / 45.0 | 9.4 / 47.7 | 55.1 | 7.2 / 44.8 | 536.8 / 635.4 | 310.2 | 56.1 / 147.7 | 542.8 / 859.7 | 303.4 | 54.9 / 234.6 |
-| 48 | `cctv` | decor-ceiling | 9.6 / 45.8 | 15.4 | 16.6 / 47.5 | 9.3 / 46.8 | 16.2 | 14.8 / 57.8 | 149.9 / 217.8 | 300.4 | 44.4 / 175.2 | 185.6 / 268.8 | 295.3 | 98.7 / 181.9 |
-| 49 | `cctv-ptz` | decor-ceiling | 13.3 / 46.8 | 15.1 | 14.8 / 54.8 | 12.2 / 46.8 | 15.9 | 7.3 / 47.9 | 149.1 / 221.7 | 577.4 | 42.1 / 166.0 | 305.4 / 402.4 | 81.6 | 126.1 / 204.7 |
-| 50 | `cctv-dome` | decor-ceiling | 10.4 / 45.6 | 14.8 | 8.5 / 49.7 | 13.8 / 48.1 | 16.1 | 9.7 / 49.3 | 293.8 / 364.3 | 300.8 | 43.1 / 161.4 | 166.8 / 263.1 | 305.7 | 131.4 / 445.0 |
-| 51 | `light-circular` | decor-ceiling | 11.4 / 45.3 | 58.0 | 16.9 / 47.6 | 11.2 / 46.4 | 58.0 | 9.9 / 48.9 | 178.6 / 241.1 | 220.5 | 43.2 / 172.2 | 162.3 / 256.7 | 303.7 | 44.2 / 356.9 |
-| 52 | `light-rectangular` | decor-ceiling | 14.2 / 39.2 | 56.5 | 9.3 / 54.2 | 12.6 / 47.3 | 58.5 | 6.3 / 47.2 | 185.3 / 476.3 | 281.1 | 44.2 / 183.7 | 204.6 / 282.2 | 168.4 | 47.8 / 209.9 |
-| 53 | `vent` | decor-ceiling | 16.1 / 50.5 | 18.7 | 7.6 / 50.1 | 11.3 / 46.0 | 12.7 | 9.8 / 46.8 | 297.7 / 367.3 | 139.0 | 43.4 / 167.2 | 156.8 / 253.5 | 301.6 | 46.0 / 201.9 |
-| 54 | `hanger-roof` | decor-ceiling | 17.1 / 48.3 | 22.1 | 6.9 / 33.2 | 15.4 / 46.7 | 23.4 | 9.8 / 48.6 | 185.5 / 250.9 | 315.8 | 64.6 / 143.6 | 138.0 / 275.3 | 83.2 | 112.3 / 193.6 |
-| 55 | `sign-wall` | decor-wall | 9.8 / 45.7 | 33.7 | 15.0 / 60.2 | 11.9 / 45.9 | 35.3 | 8.0 / 46.8 | 693.7 / 753.5 | 67.6 | 50.8 / 103.3 | 722.7 / 781.4 | 68.2 | 50.4 / 119.8 |
-| 56 | `billboard-wide` | decor-wall | 12.6 / 46.8 | 10.7 | 6.1 / 45.8 | 10.6 / 45.2 | 11.7 | 18.4 / 44.1 | 354.4 / 424.5 | 156.7 | 38.7 / 143.5 | 297.5 / 359.9 | 143.6 | 53.7 / 118.1 |
-| 57 | `billboard-16x9-4m` | decor-wall | 9.4 / 47.1 | 10.8 | 8.2 / 59.8 | 15.2 / 37.5 | 11.8 | 8.1 / 46.4 | 568.9 / 632.8 | 132.0 | 48.7 / 118.1 | 285.8 / 364.0 | 97.6 | 41.7 / 137.9 |
-| 58 | `glass-2x2` | decor-wall | 14.6 / 48.0 | 16.3 | 6.4 / 47.8 | 11.1 / 46.9 | 17.2 | 12.7 / 50.2 | 154.6 / 218.0 | 144.6 | 45.1 / 113.9 | 100.6 / 365.7 | 124.6 | 38.1 / 149.3 |
-| 59 | `calligraphy-wei-h` | decor-wall | 14.6 / 47.8 | 10.8 | 16.5 / 53.9 | 13.5 / 48.5 | 12.2 | 7.9 / 47.3 | 325.0 / 393.7 | 61.8 | 141.3 / 197.2 | 508.2 / 569.7 | 67.3 | 46.5 / 146.3 |
-| 60 | `linemap-wall` | decor-wall | 14.4 / 50.5 | 10.9 | 7.5 / 48.4 | 9.5 / 45.2 | 12.1 | 8.4 / 46.3 | 165.3 / 406.5 | 60.6 | 31.8 / 94.6 | 185.7 / 440.4 | 253.9 | 53.0 / 106.1 |
-| 61 | `monitor-wall` | decor-wall | 12.2 / 46.8 | 26.3 | 17.2 / 45.7 | 12.9 / 48.4 | 28.2 | 8.4 / 47.6 | 290.8 / 356.8 | _refused_ | 86.2 / 193.5 | 231.1 / 284.5 | _refused_ | 119.3 / 241.9 |
-| 62 | `urinal` | decor-wall | 17.5 / 50.3 | 10.5 | 7.7 / 47.0 | 8.8 / 46.8 | 11.9 | 11.4 / 50.8 | 197.5 / 270.9 | 136.9 | 38.9 / 161.8 | 197.6 / 266.6 | 137.1 | 32.5 / 98.1 |
-| 63 | `mirror` | decor-wall | 10.5 / 46.0 | 11.1 | 8.7 / 46.4 | 9.7 / 46.2 | 12.4 | 6.3 / 47.5 | 206.2 / 252.5 | 110.8 | 31.7 / 112.2 | 182.6 / 235.3 | 77.0 | 40.7 / 187.7 |
-| 64 | `tvm` | decor-floor | 10.3 / 46.1 | 26.1 | 13.5 / 74.0 | 11.2 / 48.1 | 32.8 | 15.2 / 77.5 | 545.5 / 665.7 | 308.3 | 39.9 / 142.2 | 543.4 / 925.3 | 93.8 | 44.6 / 130.4 |
-| 65 | `vending` | decor-floor | 15.6 / 55.0 | 28.1 | 8.4 / 47.7 | 14.4 / 52.5 | 33.0 | 17.1 / 46.5 | 580.0 / 710.1 | 570.2 | 53.8 / 134.9 | 493.7 / 616.0 | 602.4 | 41.5 / 378.2 |
-| 66 | `vending-wide` | decor-floor | 11.9 / 47.8 | 30.4 | 9.4 / 48.0 | 13.4 / 47.8 | 35.4 | 17.7 / 46.0 | 797.2 / 927.3 | 562.2 | 48.5 / 153.1 | 554.8 / 914.8 | 562.6 | 44.3 / 420.3 |
-| 67 | `atm` | decor-floor | 9.5 / 44.9 | 27.5 | 15.2 / 54.8 | 9.5 / 46.0 | 32.1 | 8.6 / 50.3 | 572.2 / 632.0 | 295.2 | 57.2 / 133.9 | 827.3 / 957.0 | 291.2 | 50.9 / 156.4 |
-| 68 | `xray-scanner` | decor-floor | 9.5 / 45.0 | 29.2 | 7.2 / 46.9 | 13.5 / 44.2 | 34.6 | 10.8 / 50.9 | 173.7 / 247.3 | 295.1 | 46.2 / 161.1 | 160.3 / 457.2 | 308.2 | 51.9 / 198.4 |
-| 69 | `metal-detector` | decor-floor | 10.0 / 46.9 | 27.3 | 8.1 / 48.4 | 10.2 / 48.1 | 32.9 | 13.4 / 55.5 | 179.3 / 245.7 | 135.4 | 143.8 / 209.3 | 189.6 / 510.8 | 77.4 | 44.8 / 156.6 |
-| 70 | `hanger-post` | decor-floor | 10.9 / 44.4 | 27.4 | 6.8 / 44.8 | 10.3 / 31.0 | 33.3 | 19.8 / 52.4 | 163.4 / 253.8 | 155.5 | 50.9 / 112.9 | 162.9 / 232.5 | 312.1 | 44.8 / 88.3 |
-| 71 | `electrical-cabinet` | decor-floor | 15.3 / 39.5 | 27.0 | 6.8 / 50.3 | 15.0 / 39.4 | 32.5 | 15.4 / 54.0 | 203.0 / 283.7 | 277.3 | 45.1 / 214.8 | 302.7 / 416.9 | 79.8 | 123.8 / 209.3 |
-| 72 | `tactile-guide` | decor-floor | 11.1 / 34.6 | 14.3 | 8.1 / 49.8 | 11.0 / 46.9 | 15.8 | 9.9 / 46.3 | 164.9 / 232.9 | 302.7 | 43.3 / 115.7 | 167.3 / 244.3 | 79.3 | 45.8 / 193.5 |
-| 73 | `tactile-warning` | decor-floor | 9.1 / 44.5 | 14.6 | 7.6 / 49.0 | 8.7 / 43.9 | 15.5 | 9.4 / 45.5 | 193.3 / 256.3 | 163.5 | 49.1 / 189.0 | 349.5 / 426.6 | 79.9 | 51.6 / 219.8 |
-| 74 | `tactile-warning-strip` | decor-floor | 9.9 / 43.6 | 14.2 | 14.3 / 71.5 | 8.8 / 45.0 | 16.6 | 15.7 / 54.3 | 266.1 / 329.9 | 83.5 | 43.1 / 124.3 | 423.9 / 505.2 | 140.7 | 49.0 / 104.5 |
-| 75 | `floor-mark-boarding` | decor-floor | 16.8 / 49.0 | 14.4 | 7.5 / 45.7 | 12.6 / 39.0 | 15.8 | 9.1 / 45.2 | 168.9 / 340.2 | 65.8 | 44.2 / 180.6 | 227.6 / 474.4 | 152.8 | 56.0 / 138.1 |
-| 76 | `floor-mark-waiting` | decor-floor | 8.7 / 46.0 | 14.4 | 15.9 / 46.7 | 11.9 / 47.1 | 15.1 | 8.1 / 47.0 | 317.3 / 433.3 | 303.7 | 158.6 / 253.9 | 183.3 / 312.8 | 298.3 | 46.0 / 164.0 |
-| 77 | `floor-mark-direction` | decor-floor | 17.1 / 51.8 | 14.2 | 6.7 / 50.4 | 9.4 / 46.1 | 15.5 | 6.8 / 45.2 | 174.1 / 297.2 | 290.4 | 49.3 / 193.5 | 254.6 / 561.9 | 291.1 | 50.8 / 120.2 |
-| 78 | `bench-steel-1` | decor-floor | 11.2 / 47.1 | 26.9 | 7.3 / 46.7 | 11.2 / 45.1 | 32.4 | 12.6 / 49.9 | 256.3 / 362.9 | 125.5 | 138.4 / 199.5 | 378.3 / 452.3 | 172.5 | 51.8 / 178.8 |
-| 79 | `bench-wood-1` | decor-floor | 11.1 / 46.5 | 26.6 | 10.0 / 51.0 | 15.9 / 49.0 | 32.5 | 9.4 / 33.4 | 336.0 / 395.7 | 76.9 | 44.2 / 152.4 | 344.8 / 402.9 | 304.1 | 43.6 / 124.1 |
-| 80 | `shelf-dark-tall` | decor-floor | 11.0 / 47.9 | 27.5 | 8.0 / 48.0 | 12.1 / 45.3 | 34.5 | 14.5 / 57.6 | 457.9 / 577.8 | 335.4 | 104.3 / 270.4 | 236.6 / 608.7 | 567.1 | 173.8 / 262.2 |
-| 81 | `shelf-cooler` | decor-floor | 9.3 / 46.2 | 28.8 | 9.0 / 63.4 | 9.8 / 45.3 | 52.6 | 18.1 / 47.8 | 415.8 / 504.9 | 328.0 | 137.6 / 228.4 | 169.6 / 312.9 | 332.3 | 150.8 / 243.2 |
-| 82 | `desk` | decor-floor | 13.3 / 47.5 | 16.6 | 7.2 / 46.5 | 10.4 / 45.4 | 18.4 | 7.7 / 53.9 | 490.7 / 619.0 | 72.9 | 39.7 / 384.1 | 508.0 / 649.8 | 77.5 | 54.3 / 159.1 |
-| 83 | `checkout` | decor-floor | 11.1 / 46.9 | 33.1 | 6.8 / 45.7 | 12.1 / 48.3 | 38.3 | 7.9 / 50.1 | 509.6 / 576.9 | 318.7 | 50.4 / 142.9 | 584.9 / 715.8 | 321.6 | 64.8 / 152.5 |
-| 84 | `checkout-cafe-pastry` | decor-floor | 11.2 / 47.0 | 26.8 | 8.5 / 45.0 | 10.5 / 50.5 | 37.3 | 12.4 / 46.4 | 506.0 / 571.0 | 314.9 | 53.3 / 138.2 | 584.2 / 666.9 | 340.0 | 39.9 / 418.3 |
-| 85 | `cubicle` | decor-floor | 13.3 / 54.2 | 26.7 | 6.8 / 49.8 | 11.5 / 49.9 | 35.7 | 10.2 / 45.8 | 332.8 / 437.4 | 143.6 | 43.5 / 132.4 | 170.9 / 304.2 | 308.4 | 46.7 / 208.2 |
-| 86 | `cubicle-toilet` | decor-floor | 11.0 / 47.9 | 25.9 | 8.6 / 46.0 | 11.9 / 44.4 | 39.9 | 8.0 / 45.5 | 314.7 / 389.3 | 299.9 | 56.5 / 218.9 | 172.9 / 240.4 | 80.7 | 98.3 / 162.9 |
-| 87 | `sink` | decor-floor | 9.8 / 46.5 | 26.6 | 6.4 / 45.3 | 12.1 / 46.4 | 35.1 | 9.2 / 45.3 | 167.8 / 263.9 | 84.4 | 46.9 / 188.6 | 327.1 / 383.7 | 303.9 | 40.9 / 132.2 |
-| 88 | `bin` | decor-floor | 9.9 / 49.7 | 15.7 | 7.3 / 45.2 | 14.3 / 46.7 | 18.5 | 7.1 / 49.1 | 165.2 / 247.4 | 181.4 | 47.2 / 168.7 | 175.8 / 258.3 | 100.0 | 314.0 / 391.6 |
-| 89 | `extinguisher` | decor-floor | 11.2 / 47.2 | 11.9 | 14.4 / 55.2 | 11.9 / 49.1 | 13.8 | 14.1 / 52.1 | 163.0 / 459.2 | 308.4 | 46.0 / 164.5 | 107.8 / 300.4 | 150.2 | 48.6 / 198.6 |
-| 90 | `curtain-wall` | decor-floor | 11.7 / 46.7 | 17.9 | 7.2 / 43.9 | 15.6 / 49.5 | 18.2 | 9.4 / 47.7 | 402.6 / 557.3 | 83.9 | 44.4 / 200.9 | 172.4 / 471.2 | 86.6 | 43.8 / 213.7 |
-| 91 | `psd-end` | decor-floor | 12.2 / 46.9 | 27.1 | 8.6 / 46.6 | 16.0 / 55.3 | 35.9 | 9.6 / 45.5 | 190.4 / 266.5 | 138.3 | 43.9 / 208.4 | 198.4 / 505.7 | 303.3 | 48.6 / 201.2 |
-| 92 | `psd-end-cover` | decor-floor | _refused_ | _refused_ | _refused_ | _refused_ | _refused_ | _refused_ | 136.8 / 200.9 | — | 97.0 / 162.3 | 187.1 / 447.6 | — | 40.9 / 97.6 |
-| 93 | `rail-signal` | decor-floor | 9.8 / 46.0 | 12.3 | 17.2 / 58.4 | n/a | n/a | 11.3 / 47.8 | 166.9 / 344.3 | 180.7 | 57.3 / 230.0 | 193.2 / 255.5 | 299.1 | 45.0 / 183.6 |
-| 94 | `linemap-stand` | decor-floor | 16.4 / 52.3 | 11.7 | 9.0 / 51.2 | 20.7 / 64.9 | 14.0 | 17.2 / 58.5 | 182.2 / 530.1 | 149.3 | 45.6 / 110.5 | 183.1 / 478.4 | 317.7 | 43.1 / 124.3 |
-| 95 | `door-steel-1` | decor-floor | 10.5 / 46.8 | 30.1 | 7.5 / 61.0 | 17.1 / 40.1 | 39.2 | 10.7 / 38.5 | 106.1 / 481.1 | 72.7 | 43.2 / 193.1 | 205.4 / 524.8 | 70.9 | 48.9 / 122.6 |
-| 96 | `noise-barrier` | decor-floor | 9.9 / 46.9 | 26.2 | 14.1 / 56.8 | 13.4 / 55.5 | 35.3 | 10.7 / 52.7 | 172.3 / 483.1 | 247.1 | 46.4 / 175.9 | 160.3 / 286.3 | 243.0 | 44.1 / 188.8 |
-| 97 | `sidewalk` | decor-outdoor | n/a | n/a | 7.8 / 49.4 | n/a | n/a | 17.8 / 55.8 | n/a | n/a | 59.5 / 178.9 | n/a | n/a | 53.1 / 145.7 |
-| 98 | `lawn` | decor-outdoor | n/a | n/a | 15.7 / 56.6 | n/a | n/a | 14.4 / 51.2 | n/a | n/a | 66.8 / 165.2 | n/a | n/a | 65.8 / 207.0 |
-| 99 | `lawn-striped` | decor-outdoor | n/a | n/a | 8.7 / 48.8 | n/a | n/a | 19.2 / 49.2 | n/a | n/a | 51.6 / 120.3 | n/a | n/a | 61.3 / 200.1 |
-| 100 | `tree` | decor-outdoor | 9.9 / 46.7 | 12.7 | 8.1 / 46.3 | 12.5 / 44.8 | 14.9 | 10.9 / 45.3 | 246.9 / 308.6 | 319.3 | 140.5 / 229.5 | 364.3 / 424.6 | 317.8 | 78.2 / 269.0 |
-| 101 | `road` | decor-outdoor | n/a | n/a | 13.5 / 54.8 | n/a | n/a | 7.7 / 54.2 | n/a | n/a | 40.0 / 116.3 | n/a | n/a | 46.8 / 111.8 |
-| 102 | `traffic-light` | decor-outdoor | 15.1 / 49.0 | 11.8 | 5.7 / 48.3 | 8.6 / 46.8 | 13.5 | 12.0 / 52.0 | 357.7 / 421.9 | 94.2 | 247.3 / 346.2 | 242.4 / 317.0 | 298.8 | 192.9 / 273.1 |
-| 103 | `ac-unit` | decor-outdoor | 13.9 / 52.2 | 26.8 | 6.5 / 56.0 | 16.7 / 42.8 | 32.6 | 18.9 / 48.7 | 280.5 / 343.4 | 83.1 | 56.1 / 206.2 | 300.3 / 398.2 | 84.3 | 53.9 / 204.6 |
-| 104 | `guidepost` | decor-outdoor | 59.4 / 66.4 | 11.1 | 6.3 / 45.8 | 12.1 / 47.1 | 36.6 | 6.9 / 46.3 | 1388.2 / 1478.2 | 367.6 | 40.9 / 142.1 | 1386.8 / 1470.2 | 360.5 | 44.1 / 157.6 |
-| 105 | `busstop-short` | decor-outdoor | 13.5 / 38.7 | 11.5 | 6.2 / 48.4 | 10.1 / 46.0 | 13.2 | 19.3 / 48.2 | 529.7 / 625.3 | 187.5 | 45.4 / 143.0 | 563.0 / 906.6 | 105.0 | 45.7 / 431.2 |
-| 106 | `cctv-post` | decor-outdoor | 10.7 / 47.6 | 14.2 | 17.0 / 58.6 | 15.3 / 40.4 | 17.0 | 8.8 / 47.4 | 172.9 / 305.0 | 73.5 | 50.6 / 134.3 | 206.8 / 537.0 | 79.9 | 53.6 / 200.0 |
-| 107 | `court-pickleball` | decor-outdoor | 13.1 / 47.3 | 26.9 | 6.4 / 48.6 | 11.2 / 46.1 | 35.5 | 18.6 / 58.1 | 398.2 / 465.0 | 70.8 | 49.8 / 193.4 | 403.5 / 495.1 | 78.4 | 63.3 / 149.4 |
-| 108 | `court-divider` | decor-outdoor | 14.1 / 41.5 | 23.8 | 6.0 / 45.3 | 19.2 / 46.0 | 33.6 | 6.6 / 47.7 | 202.5 / 263.0 | 301.8 | 51.5 / 179.0 | 112.2 / 442.9 | 324.7 | 55.4 / 244.5 |
+| 1 | `room:ticket` | room | n/a | n/a | 14.3 / 53.6 | n/a | n/a | 18.6 / 54.8 | n/a | n/a | 56.0 / 121.0 | n/a | n/a | 57.9 / 116.3 |
+| 2 | `room:info` | room | n/a | n/a | 10.0 / 46.1 | n/a | n/a | 7.7 / 45.8 | n/a | n/a | 98.5 / 169.7 | n/a | n/a | 39.6 / 123.0 |
+| 3 | `room:store` | room | n/a | n/a | 13.9 / 48.1 | n/a | n/a | 15.8 / 39.9 | n/a | n/a | 72.0 / 149.8 | n/a | n/a | 67.6 / 148.9 |
+| 4 | `room:toilet` | room | n/a | n/a | 13.5 / 48.0 | n/a | n/a | 15.6 / 41.5 | n/a | n/a | 67.1 / 140.4 | n/a | n/a | 66.3 / 144.5 |
+| 5 | `room:office` | room | n/a | n/a | 4.9 / 43.8 | n/a | n/a | 14.7 / 48.6 | n/a | n/a | 76.1 / 153.7 | n/a | n/a | 61.4 / 140.4 |
+| 6 | `zone:unpaid` | zone | n/a | n/a | 11.1 / 45.2 | n/a | n/a | 8.9 / 47.6 | n/a | n/a | 143.8 / 204.9 | n/a | n/a | 143.7 / 202.8 |
+| 7 | `zone:paid` | zone | n/a | n/a | 12.4 / 46.5 | n/a | n/a | 6.7 / 47.2 | n/a | n/a | 63.2 / 134.2 | n/a | n/a | 64.1 / 141.5 |
+| 8 | `zone:none` | zone | n/a | n/a | 10.6 / 47.1 | n/a | n/a | 16.6 / 40.5 | n/a | n/a | 64.1 / 138.7 | n/a | n/a | 62.0 / 135.6 |
+| 9 | `block` | structural | n/a | n/a | 15.8 / 50.1 | n/a | n/a | 11.8 / 46.5 | n/a | n/a | 64.8 / 150.9 | n/a | n/a | 64.0 / 154.5 |
+| 10 | `block/auto-walls` | structural | n/a | n/a | 11.7 / 36.0 | n/a | n/a | 7.9 / 45.7 | n/a | n/a | 57.7 / 126.1 | n/a | n/a | 55.3 / 122.4 |
+| 11 | `wall` | structural | n/a | n/a | 4.1 / 44.8 | n/a | n/a | 12.1 / 46.9 | n/a | n/a | 62.5 / 146.4 | n/a | n/a | 61.9 / 152.6 |
+| 12 | `half-wall` | structural | n/a | n/a | 11.6 / 36.4 | n/a | n/a | 9.3 / 49.0 | n/a | n/a | 64.8 / 149.7 | n/a | n/a | 61.0 / 146.8 |
+| 13 | `half-corner` | structural | n/a | n/a | 14.5 / 37.8 | n/a | n/a | 15.8 / 49.4 | n/a | n/a | 66.5 / 150.6 | n/a | n/a | 63.5 / 151.8 |
+| 14 | `tri-upper` | structural | n/a | n/a | 7.9 / 46.6 | n/a | n/a | 8.6 / 44.8 | n/a | n/a | 65.6 / 152.9 | n/a | n/a | 61.7 / 161.7 |
+| 15 | `tri-lower` | structural | n/a | n/a | 12.9 / 45.9 | n/a | n/a | 14.7 / 47.4 | n/a | n/a | 66.6 / 162.3 | n/a | n/a | 79.0 / 172.8 |
+| 16 | `suspended-ceiling` | structural | n/a | n/a | 11.2 / 47.5 | n/a | n/a | 10.9 / 44.4 | n/a | n/a | 66.4 / 138.5 | n/a | n/a | 59.1 / 131.8 |
+| 17 | `platform` | rail | n/a | n/a | 10.4 / 46.5 | n/a | n/a | 9.6 / 52.3 | n/a | n/a | 50.6 / 111.8 | n/a | n/a | 49.1 / 136.2 |
+| 18 | `tunnel` | rail | n/a | n/a | 9.3 / 54.1 | n/a | n/a | 19.4 / 47.9 | n/a | n/a | 58.5 / 173.5 | n/a | n/a | 61.5 / 159.3 |
+| 19 | `bridge` | rail | n/a | n/a | 9.6 / 44.5 | n/a | n/a | 12.6 / 47.3 | n/a | n/a | 43.0 / 120.8 | n/a | n/a | 48.1 / 119.6 |
+| 20 | `pillar-slim` | structural | 13.4 / 59.5 | 30.1 | 9.8 / 49.2 | 14.9 / 51.9 | 35.8 | 10.1 / 48.2 | 91.8 / 157.9 | 86.8 | 41.7 / 123.8 | 88.4 / 162.3 | 89.5 | 38.9 / 118.6 |
+| 21 | `pillar-thick` | structural | 10.7 / 48.1 | 31.2 | 9.0 / 46.6 | 12.0 / 48.5 | 34.8 | 17.7 / 47.0 | 85.6 / 160.1 | 76.3 | 38.4 / 118.8 | 83.9 / 172.1 | 74.9 | 39.3 / 121.5 |
+| 22 | `roof` | structural | n/a | n/a | 11.9 / 46.2 | n/a | n/a | 8.1 / 57.0 | n/a | n/a | 56.3 / 144.2 | n/a | n/a | 62.5 / 149.7 |
+| 23 | `roof-shell` | structural | n/a | n/a | 23.6 / 52.1 | n/a | n/a | 46.9 / 80.4 | n/a | n/a | 54.9 / 131.0 | n/a | n/a | 51.7 / 134.6 |
+| 24 | `roof-truss` | structural | n/a | n/a | 22.3 / 51.0 | n/a | n/a | 24.4 / 46.7 | n/a | n/a | 60.0 / 132.2 | n/a | n/a | 73.4 / 142.8 |
+| 25 | `roof-tapered` | structural | n/a | n/a | 7.4 / 48.9 | n/a | n/a | 8.9 / 49.2 | n/a | n/a | 53.1 / 133.5 | n/a | n/a | 58.3 / 160.7 |
+| 26 | `roof-canopy` | structural | n/a | n/a | 17.9 / 57.6 | n/a | n/a | 19.3 / 57.5 | n/a | n/a | 68.2 / 167.9 | n/a | n/a | 56.1 / 125.5 |
+| 27 | `gate` | equipment | 13.5 / 50.5 | 34.0 | 10.1 / 116.3 | 12.5 / 66.4 | 49.6 | 9.5 / 48.1 | 105.1 / 195.3 | 98.9 | 52.4 / 140.8 | 244.3 / 314.1 | 95.4 | 53.5 / 140.8 |
+| 28 | `gate-new` | equipment | 12.2 / 47.4 | 33.2 | 8.6 / 43.6 | 14.9 / 49.1 | 37.1 | 9.8 / 48.6 | 102.7 / 175.6 | 101.2 | 71.1 / 157.9 | 102.5 / 169.9 | 104.4 | 54.6 / 109.7 |
+| 29 | `fence` | equipment | 11.5 / 48.0 | 27.5 | 8.6 / 46.8 | 10.0 / 47.2 | 31.9 | 7.5 / 48.2 | 84.9 / 185.1 | 77.8 | 42.5 / 125.3 | 77.3 / 167.5 | 82.7 | 38.0 / 120.3 |
+| 30 | `fence-gate` | equipment | 20.3 / 71.7 | 27.8 | 9.3 / 49.7 | 12.1 / 47.3 | 31.5 | 18.2 / 47.9 | 108.2 / 201.6 | 75.8 | 38.9 / 95.6 | 91.7 / 179.7 | 76.8 | 42.2 / 126.4 |
+| 31 | `fence-steel-blue` | equipment | 15.4 / 50.0 | 28.2 | 10.2 / 48.7 | 15.2 / 61.8 | 31.3 | 12.2 / 47.8 | 79.8 / 175.2 | 72.8 | 174.1 / 239.3 | 90.9 / 200.4 | 70.9 | 40.2 / 125.7 |
+| 32 | `fence-iron` | equipment | 10.1 / 46.5 | 28.3 | 8.5 / 48.3 | 13.2 / 50.0 | 31.1 | 10.8 / 47.7 | 77.1 / 166.5 | 74.3 | 38.6 / 119.8 | 89.7 / 190.4 | 106.2 | 57.1 / 176.3 |
+| 33 | `escalator` | equipment | 14.4 / 55.5 | 72.7 | 11.1 / 48.2 | 16.4 / 64.4 | 74.8 | 13.5 / 49.2 | 169.5 / 250.8 | 326.2 | 50.5 / 150.1 | 103.5 / 181.4 | 271.9 | 53.0 / 131.1 |
+| 34 | `walkway` | equipment | 13.4 / 49.7 | 52.1 | 9.2 / 48.6 | 12.2 / 49.9 | 54.5 | 13.2 / 48.4 | 124.2 / 205.5 | 139.7 | 50.6 / 140.0 | 140.5 / 222.8 | 166.5 | 50.0 / 135.2 |
+| 35 | `lift` | equipment | n/a | n/a | 10.7 / 59.0 | n/a | n/a | 8.2 / 47.2 | n/a | n/a | 55.4 / 160.8 | n/a | n/a | 46.7 / 127.5 |
+| 36 | `stair-straight` | equipment | 16.2 / 55.4 | 55.9 | 8.1 / 47.1 | 23.1 / 62.7 | 59.0 | 9.6 / 61.9 | 94.4 / 190.5 | 237.3 | 55.2 / 133.6 | 131.8 / 198.9 | 241.6 | 49.8 / 143.2 |
+| 37 | `stair-block` | equipment | 15.7 / 65.1 | 50.8 | 7.3 / 46.5 | 14.6 / 50.5 | 55.2 | 10.1 / 48.2 | 87.0 / 174.4 | 95.5 | 44.0 / 104.6 | 85.3 / 153.3 | 94.4 | 38.7 / 119.3 |
+| 38 | `stair-left90` | equipment | 13.0 / 50.7 | 54.8 | 9.5 / 47.7 | 14.9 / 64.9 | 61.4 | 8.7 / 52.7 | 98.3 / 189.1 | 237.9 | 40.7 / 127.8 | 101.7 / 188.6 | 231.8 | 43.5 / 148.0 |
+| 39 | `exit` | equipment | 13.4 / 64.2 | 52.9 | 9.8 / 64.6 | 13.6 / 51.0 | 61.9 | 10.9 / 65.7 | 88.6 / 160.7 | 223.8 | 41.3 / 129.3 | 87.3 / 160.6 | 209.3 | 42.6 / 121.2 |
+| 40 | `exit-doorway-1` | equipment | _refused_ | _refused_ | _refused_ | _refused_ | _refused_ | _refused_ | 141.9 / 252.9 | 327.0 | 44.2 / 133.3 | 106.5 / 192.0 | 282.7 | 45.4 / 137.8 |
+| 41 | `exit-virtual` | equipment | 12.5 / 48.7 | 32.9 | 9.8 / 57.4 | 13.5 / 50.6 | 36.1 | 13.4 / 47.2 | 86.8 / 152.0 | 287.5 | 42.6 / 121.1 | 87.2 / 176.6 | 245.3 | 40.1 / 117.0 |
+| 42 | `sign-ceiling` | decor-ceiling | n/a | n/a | 22.5 / 57.6 | n/a | n/a | 20.8 / 56.6 | 104.8 / 198.3 | 72.6 | 38.1 / 116.5 | 101.6 / 197.0 | 72.6 | 37.8 / 120.9 |
+| 43 | `tv` | decor-ceiling | 12.7 / 53.0 | 13.9 | 9.5 / 56.2 | 15.7 / 65.9 | 15.6 | 9.5 / 48.9 | 194.8 / 324.4 | 78.6 | 41.5 / 121.1 | 146.6 / 233.8 | 73.4 | 40.1 / 126.0 |
+| 44 | `tv-double` | decor-ceiling | 9.6 / 46.3 | 14.4 | 17.6 / 45.7 | 12.2 / 48.6 | 16.5 | 10.5 / 47.7 | 113.8 / 202.6 | 74.9 | 39.3 / 120.6 | 111.1 / 191.2 | 75.7 | 39.4 / 119.2 |
+| 45 | `monitor-ceiling` | decor-ceiling | 15.4 / 51.4 | 21.0 | 10.1 / 60.3 | 9.2 / 47.2 | 24.1 | 14.2 / 51.4 | 103.1 / 180.8 | 75.1 | 38.3 / 118.9 | 93.9 / 186.3 | 70.8 | 38.9 / 126.8 |
+| 46 | `clock` | decor-ceiling | 9.3 / 46.1 | 56.8 | 10.5 / 51.8 | 12.8 / 48.2 | 58.2 | 10.7 / 49.3 | 99.6 / 163.9 | 66.0 | 39.1 / 120.6 | 120.0 / 196.3 | 82.9 | 40.0 / 141.4 |
+| 47 | `clock-digital` | decor-ceiling | 13.0 / 49.1 | 57.3 | 9.6 / 55.2 | 13.8 / 51.2 | 57.7 | 9.4 / 46.5 | 128.2 / 209.2 | 70.0 | 38.3 / 117.6 | 127.2 / 191.9 | 68.6 | 40.5 / 134.7 |
+| 48 | `cctv` | decor-ceiling | 15.2 / 50.9 | 15.1 | 13.3 / 51.3 | 15.0 / 50.6 | 17.9 | 8.2 / 51.5 | 90.2 / 174.3 | 69.1 | 38.7 / 116.6 | 91.1 / 175.4 | 67.2 | 44.2 / 159.7 |
+| 49 | `cctv-ptz` | decor-ceiling | 12.5 / 50.6 | 14.7 | 7.7 / 49.2 | 14.3 / 49.7 | 17.4 | 7.9 / 50.6 | 92.9 / 174.9 | 72.7 | 39.1 / 116.4 | 100.5 / 170.6 | 71.1 | 39.2 / 141.8 |
+| 50 | `cctv-dome` | decor-ceiling | 13.0 / 48.9 | 15.5 | 7.1 / 46.6 | 12.2 / 47.8 | 16.6 | 10.8 / 48.7 | 96.7 / 189.6 | 67.2 | 40.6 / 118.5 | 94.9 / 190.7 | 67.5 | 43.2 / 148.5 |
+| 51 | `light-circular` | decor-ceiling | 13.2 / 49.0 | 59.6 | 8.7 / 48.8 | 15.6 / 50.4 | 60.5 | 14.1 / 53.7 | 99.1 / 191.2 | 60.1 | 38.4 / 115.6 | 88.5 / 174.1 | 59.7 | 40.2 / 124.2 |
+| 52 | `light-rectangular` | decor-ceiling | 9.6 / 47.0 | 59.6 | 15.7 / 55.2 | 13.6 / 49.7 | 76.5 | 7.4 / 45.1 | 86.3 / 173.2 | 59.8 | 38.4 / 118.4 | 101.5 / 186.7 | 65.8 | 41.3 / 134.8 |
+| 53 | `vent` | decor-ceiling | 15.0 / 54.0 | 11.8 | 9.0 / 48.4 | 12.0 / 48.6 | 13.7 | 16.6 / 55.0 | 213.9 / 309.8 | 64.0 | 40.3 / 118.9 | 89.2 / 158.6 | 65.4 | 39.6 / 120.7 |
+| 54 | `hanger-roof` | decor-ceiling | 18.7 / 66.5 | 22.6 | 14.3 / 50.2 | 17.1 / 66.4 | 23.6 | 9.3 / 48.0 | 100.5 / 180.3 | 73.3 | 67.9 / 146.0 | 104.9 / 173.8 | 91.2 | 69.2 / 160.8 |
+| 55 | `sign-wall` | decor-wall | 15.0 / 66.3 | 34.3 | 16.2 / 92.1 | 9.7 / 56.5 | 35.8 | 10.5 / 95.8 | 113.4 / 228.5 | 118.2 | 36.3 / 117.0 | 84.2 / 143.1 | 64.4 | 52.9 / 122.6 |
+| 56 | `billboard-wide` | decor-wall | 10.0 / 47.7 | 11.8 | 7.3 / 45.3 | 16.0 / 54.4 | 12.1 | 7.9 / 47.8 | 85.6 / 160.5 | 85.0 | 42.8 / 100.3 | 79.3 / 144.6 | 93.5 | 50.3 / 149.4 |
+| 57 | `billboard-16x9-4m` | decor-wall | 11.5 / 47.2 | 10.8 | 7.1 / 46.3 | 11.8 / 51.6 | 12.7 | 19.3 / 54.7 | 207.2 / 266.7 | 98.7 | 34.3 / 100.6 | 193.7 / 254.5 | 94.4 | 30.8 / 91.0 |
+| 58 | `glass-2x2` | decor-wall | 14.3 / 50.4 | 17.3 | 15.6 / 56.0 | 14.5 / 62.2 | 18.5 | 7.5 / 50.0 | 75.0 / 141.5 | 92.3 | 32.9 / 112.4 | 93.6 / 183.3 | 81.3 | 30.3 / 96.8 |
+| 59 | `calligraphy-wei-h` | decor-wall | 12.4 / 66.2 | 10.6 | 8.8 / 65.0 | 14.4 / 67.9 | 30.2 | 9.0 / 54.0 | 100.5 / 175.8 | 66.9 | 34.5 / 128.2 | 109.1 / 183.0 | 63.3 | 30.8 / 95.0 |
+| 60 | `linemap-wall` | decor-wall | 9.8 / 48.1 | 11.1 | 17.3 / 55.7 | 10.8 / 48.9 | 12.3 | 8.1 / 49.3 | 86.3 / 148.3 | 66.0 | 53.0 / 124.7 | 103.6 / 175.6 | 66.1 | 30.8 / 108.5 |
+| 61 | `monitor-wall` | decor-wall | 13.1 / 50.7 | 25.3 | 7.4 / 55.3 | 20.2 / 65.4 | 29.0 | 10.5 / 63.5 | 97.1 / 177.9 | _refused_ | 59.0 / 138.5 | 95.3 / 172.4 | _refused_ | 96.7 / 214.5 |
+| 62 | `urinal` | decor-wall | 12.5 / 50.1 | 11.0 | 9.2 / 47.9 | 9.8 / 46.4 | 12.0 | 9.3 / 49.3 | 99.7 / 168.6 | 61.2 | 38.1 / 110.5 | 94.0 / 162.5 | 66.9 | 31.1 / 96.9 |
+| 63 | `mirror` | decor-wall | 9.8 / 46.0 | 11.4 | 7.8 / 57.3 | 8.9 / 45.4 | 12.4 | 8.6 / 47.8 | 84.8 / 151.0 | 58.9 | 30.3 / 89.8 | 85.4 / 138.8 | 56.0 | 53.7 / 101.3 |
+| 64 | `tvm` | decor-floor | 13.4 / 48.7 | 27.2 | 7.5 / 59.2 | 12.6 / 48.1 | 36.4 | 11.7 / 52.7 | 82.2 / 167.4 | 84.2 | 42.6 / 128.1 | 80.2 / 175.5 | 92.4 | 40.0 / 129.8 |
+| 65 | `vending` | decor-floor | 9.8 / 62.9 | 28.9 | 7.7 / 46.9 | 10.5 / 63.9 | 34.5 | 9.0 / 75.1 | 113.6 / 215.9 | 111.3 | 38.9 / 125.1 | 105.9 / 207.3 | 119.9 | 67.0 / 155.2 |
+| 66 | `vending-wide` | decor-floor | 12.5 / 50.2 | 32.2 | 9.2 / 49.6 | 14.9 / 65.7 | 37.7 | 10.4 / 51.3 | 107.8 / 199.5 | 118.0 | 111.3 / 266.9 | 108.5 / 203.6 | 143.7 | 77.3 / 166.3 |
+| 67 | `atm` | decor-floor | 9.6 / 46.5 | 28.3 | 7.7 / 48.5 | 9.7 / 49.1 | 35.0 | 9.0 / 60.3 | 94.0 / 180.0 | 82.4 | 39.1 / 121.2 | 82.7 / 156.6 | 102.2 | 45.0 / 144.8 |
+| 68 | `xray-scanner` | decor-floor | 12.2 / 50.5 | 29.7 | 13.5 / 44.7 | 13.0 / 51.7 | 37.1 | 9.9 / 43.7 | 83.3 / 169.0 | 114.5 | 50.6 / 144.7 | 103.2 / 178.5 | 80.5 | 38.6 / 125.7 |
+| 69 | `metal-detector` | decor-floor | 12.1 / 47.6 | 28.8 | 9.4 / 46.3 | 11.8 / 48.2 | 143.7 | 6.7 / 53.2 | 82.5 / 144.6 | 74.5 | 39.5 / 130.0 | 82.1 / 168.6 | 77.2 | 41.6 / 132.4 |
+| 70 | `hanger-post` | decor-floor | 9.6 / 48.2 | 30.8 | 8.1 / 46.5 | 15.1 / 52.4 | 34.6 | 9.7 / 48.4 | 87.3 / 158.6 | 77.4 | 37.5 / 121.5 | 88.4 / 185.6 | 81.1 | 39.2 / 124.0 |
+| 71 | `electrical-cabinet` | decor-floor | 9.2 / 48.0 | 28.8 | 17.3 / 56.7 | 17.5 / 56.8 | 34.2 | 9.0 / 49.8 | 80.5 / 170.6 | 80.8 | 38.4 / 120.3 | 85.0 / 149.7 | 76.2 | 39.6 / 138.7 |
+| 72 | `tactile-guide` | decor-floor | 14.3 / 51.1 | 14.6 | 8.3 / 60.1 | 11.3 / 48.8 | 17.2 | 8.0 / 63.9 | 78.5 / 162.1 | 74.8 | 38.3 / 124.2 | 78.0 / 170.1 | 74.3 | 40.4 / 137.5 |
+| 73 | `tactile-warning` | decor-floor | 10.5 / 49.3 | 15.4 | 9.9 / 48.0 | 10.7 / 47.9 | 17.1 | 9.4 / 47.7 | 93.6 / 185.6 | 80.1 | 42.8 / 126.7 | 88.8 / 185.1 | 81.9 | 42.7 / 133.0 |
+| 74 | `tactile-warning-strip` | decor-floor | 14.6 / 50.6 | 15.5 | 7.7 / 101.9 | 85.4 / 109.7 | 16.5 | 8.6 / 48.4 | 115.7 / 196.7 | 84.3 | 50.4 / 132.8 | 91.1 / 155.2 | 79.9 | 50.8 / 145.6 |
+| 75 | `floor-mark-boarding` | decor-floor | 14.6 / 51.4 | 14.8 | 6.8 / 49.1 | 12.7 / 50.7 | 16.2 | 7.6 / 75.4 | 80.9 / 174.6 | 70.0 | 39.3 / 124.0 | 79.5 / 169.0 | 73.7 | 41.3 / 130.4 |
+| 76 | `floor-mark-waiting` | decor-floor | 12.6 / 50.2 | 14.3 | 18.3 / 48.2 | 8.9 / 45.5 | 15.9 | 16.3 / 57.6 | 88.5 / 173.0 | 70.1 | 40.4 / 123.5 | 80.8 / 164.2 | 82.0 | 39.1 / 104.2 |
+| 77 | `floor-mark-direction` | decor-floor | 12.4 / 53.1 | 15.0 | 9.7 / 46.6 | 10.7 / 48.1 | 16.3 | 10.6 / 47.1 | 77.8 / 164.4 | 73.4 | 38.5 / 124.3 | 76.6 / 166.4 | 91.4 | 39.4 / 126.8 |
+| 78 | `bench-steel-1` | decor-floor | 11.4 / 49.5 | 28.5 | 8.0 / 49.2 | 12.1 / 63.3 | 34.3 | 9.3 / 55.9 | 81.6 / 168.6 | 73.4 | 37.9 / 125.7 | 86.8 / 158.0 | 79.4 | 38.7 / 124.9 |
+| 79 | `bench-wood-1` | decor-floor | 11.9 / 63.0 | 29.0 | 8.1 / 61.1 | 14.1 / 66.4 | 36.6 | 8.2 / 47.1 | 88.9 / 169.3 | 83.6 | 38.0 / 121.1 | 87.6 / 161.2 | 78.9 | 39.8 / 126.9 |
+| 80 | `shelf-dark-tall` | decor-floor | 9.7 / 60.4 | 33.0 | 16.9 / 59.1 | 12.6 / 51.1 | 36.1 | 8.4 / 65.9 | 106.5 / 197.3 | 115.9 | 71.3 / 156.4 | 103.5 / 191.9 | 122.9 | 63.8 / 157.1 |
+| 81 | `shelf-cooler` | decor-floor | 14.3 / 49.7 | 29.5 | 10.5 / 51.2 | 12.0 / 62.1 | 37.9 | 10.0 / 46.8 | 99.8 / 179.7 | 111.6 | 55.0 / 191.4 | 103.6 / 193.4 | 114.4 | 58.9 / 146.7 |
+| 82 | `desk` | decor-floor | 14.1 / 51.1 | 17.7 | 7.6 / 48.7 | 11.5 / 61.2 | 34.5 | 16.3 / 58.6 | 85.6 / 170.2 | 75.1 | 40.8 / 126.8 | 79.6 / 169.8 | 77.0 | 40.2 / 155.2 |
+| 83 | `checkout` | decor-floor | 13.7 / 47.1 | 29.0 | 9.5 / 50.1 | 11.8 / 45.9 | 36.6 | 10.4 / 53.2 | 90.3 / 168.3 | 99.3 | 49.8 / 132.3 | 88.9 / 154.3 | 98.7 | 53.3 / 138.8 |
+| 84 | `checkout-cafe-pastry` | decor-floor | 9.2 / 47.2 | 28.4 | 8.5 / 50.0 | 13.4 / 54.1 | 66.0 | 9.1 / 50.6 | 96.9 / 180.0 | 107.4 | 55.9 / 148.4 | 97.3 / 191.4 | 224.0 | 56.8 / 146.1 |
+| 85 | `cubicle` | decor-floor | 13.5 / 65.4 | 28.2 | 8.9 / 49.0 | 12.4 / 62.3 | 67.9 | 6.8 / 48.2 | 83.5 / 171.5 | 80.7 | 40.0 / 122.5 | 85.8 / 172.4 | 83.3 | 43.0 / 130.3 |
+| 86 | `cubicle-toilet` | decor-floor | 15.6 / 52.2 | 26.8 | 8.6 / 53.2 | 9.8 / 47.6 | 36.7 | 9.5 / 45.7 | 82.7 / 169.2 | 78.5 | 130.8 / 204.5 | 86.6 / 170.6 | 78.7 | 39.6 / 128.1 |
+| 87 | `sink` | decor-floor | 11.7 / 50.0 | 27.7 | 9.3 / 49.4 | 13.4 / 49.0 | 37.1 | 11.6 / 53.8 | 77.6 / 161.7 | 80.9 | 38.2 / 121.4 | 78.9 / 143.8 | 77.9 | 40.4 / 133.7 |
+| 88 | `bin` | decor-floor | 11.1 / 46.2 | 16.6 | 8.0 / 47.3 | 13.5 / 51.9 | 19.0 | 7.4 / 57.4 | 77.8 / 178.0 | 76.4 | 41.6 / 127.6 | 85.0 / 128.1 | 76.1 | 45.0 / 131.2 |
+| 89 | `extinguisher` | decor-floor | 12.4 / 78.9 | 12.7 | 11.6 / 53.3 | 13.8 / 69.0 | 14.7 | 8.1 / 44.7 | 80.2 / 165.4 | 76.9 | 39.2 / 121.3 | 82.0 / 174.9 | 77.8 | 39.6 / 129.5 |
+| 90 | `curtain-wall` | decor-floor | 13.5 / 52.2 | 17.5 | 7.9 / 48.3 | 12.9 / 49.8 | 19.6 | 10.1 / 53.6 | 86.1 / 167.0 | 83.8 | 38.4 / 124.2 | 85.7 / 182.7 | 84.8 | 40.5 / 145.6 |
+| 91 | `psd-end` | decor-floor | 15.0 / 68.8 | 37.7 | 10.0 / 59.9 | 13.5 / 75.2 | 37.0 | 15.5 / 45.9 | 86.2 / 169.4 | 75.8 | 37.4 / 125.9 | 83.3 / 169.6 | 75.4 | 39.0 / 131.1 |
+| 92 | `psd-end-cover` | decor-floor | _refused_ | _refused_ | _refused_ | _refused_ | _refused_ | _refused_ | 123.5 / 186.7 | — | 40.3 / 112.6 | 82.1 / 165.5 | — | 39.7 / 121.4 |
+| 93 | `rail-signal` | decor-floor | 12.8 / 78.7 | 16.4 | 7.7 / 46.2 | 11.9 / 69.8 | 15.6 | 7.8 / 76.7 | 87.5 / 151.1 | 117.3 | 38.5 / 120.8 | 86.1 / 128.3 | 88.8 | 39.9 / 124.1 |
+| 94 | `linemap-stand` | decor-floor | 13.7 / 92.3 | 12.2 | 9.7 / 50.4 | 14.0 / 84.5 | 14.4 | 18.8 / 58.9 | 79.7 / 171.3 | 83.6 | 40.0 / 121.9 | 80.3 / 170.8 | 80.8 | 39.2 / 126.6 |
+| 95 | `door-steel-1` | decor-floor | 13.3 / 67.4 | 31.4 | 9.0 / 65.0 | 13.9 / 67.2 | 39.6 | 22.9 / 45.7 | 77.2 / 164.5 | 69.3 | 40.4 / 131.4 | 77.2 / 147.3 | 70.6 | 39.3 / 134.1 |
+| 96 | `noise-barrier` | decor-floor | 11.4 / 64.7 | 28.9 | 17.5 / 57.9 | 13.5 / 69.6 | 37.3 | 10.9 / 49.3 | 86.8 / 128.9 | 85.2 | 44.0 / 133.0 | 84.9 / 158.7 | 82.8 | 41.6 / 128.8 |
+| 97 | `sidewalk` | decor-outdoor | n/a | n/a | 8.3 / 52.6 | n/a | n/a | 7.6 / 47.4 | n/a | n/a | 44.9 / 133.0 | n/a | n/a | 43.8 / 126.9 |
+| 98 | `lawn` | decor-outdoor | n/a | n/a | 9.3 / 52.5 | n/a | n/a | 11.4 / 54.5 | n/a | n/a | 48.8 / 137.6 | n/a | n/a | 45.2 / 133.4 |
+| 99 | `lawn-striped` | decor-outdoor | n/a | n/a | 9.0 / 47.5 | n/a | n/a | 8.2 / 47.7 | n/a | n/a | 47.5 / 138.0 | n/a | n/a | 46.6 / 134.3 |
+| 100 | `tree` | decor-outdoor | 11.1 / 47.2 | 12.5 | 10.1 / 61.1 | 15.4 / 50.5 | 15.2 | 12.9 / 53.5 | 99.6 / 217.3 | 82.2 | 66.8 / 154.6 | 99.2 / 164.3 | 213.6 | 46.5 / 147.7 |
+| 101 | `road` | decor-outdoor | n/a | n/a | 8.4 / 49.5 | n/a | n/a | 7.8 / 59.2 | n/a | n/a | 41.9 / 122.5 | n/a | n/a | 49.1 / 134.9 |
+| 102 | `traffic-light` | decor-outdoor | 11.5 / 49.1 | 12.2 | 8.3 / 50.1 | 14.4 / 53.3 | 15.1 | 14.3 / 54.6 | 91.1 / 159.0 | 72.1 | 39.4 / 114.5 | 92.0 / 173.9 | 74.0 | 42.2 / 117.5 |
+| 103 | `ac-unit` | decor-outdoor | 14.0 / 53.1 | 25.4 | 8.9 / 50.2 | 11.2 / 45.8 | 37.8 | 7.9 / 49.7 | 109.7 / 199.3 | 82.0 | 47.0 / 145.4 | 111.7 / 211.4 | 78.9 | 39.6 / 119.3 |
+| 104 | `guidepost` | decor-outdoor | 11.8 / 51.0 | 11.3 | 8.3 / 47.6 | 10.4 / 49.1 | 16.5 | 7.7 / 47.0 | 93.4 / 172.4 | 128.7 | 45.7 / 123.4 | 89.1 / 163.0 | 126.8 | 42.4 / 126.2 |
+| 105 | `busstop-short` | decor-outdoor | 10.2 / 77.0 | 11.7 | 7.5 / 49.7 | 14.4 / 53.2 | 13.8 | 8.1 / 45.3 | 84.5 / 166.3 | 90.7 | 44.6 / 124.0 | 86.8 / 166.2 | 88.9 | 39.2 / 116.2 |
+| 106 | `cctv-post` | decor-outdoor | 10.5 / 46.5 | 14.6 | 8.4 / 47.7 | 15.0 / 47.9 | 17.6 | 9.6 / 90.1 | 87.5 / 171.1 | 77.0 | 41.3 / 118.6 | 197.9 / 268.3 | 78.1 | 52.2 / 131.6 |
+| 107 | `court-pickleball` | decor-outdoor | 12.4 / 64.2 | 28.0 | 7.8 / 62.1 | 13.3 / 65.0 | 38.7 | 7.3 / 49.4 | 142.6 / 221.6 | 72.3 | 39.9 / 117.8 | 135.7 / 197.3 | 68.5 | 40.0 / 122.4 |
+| 108 | `court-divider` | decor-outdoor | 11.1 / 45.7 | 25.6 | 7.1 / 57.8 | 12.7 / 53.2 | 35.8 | 8.8 / 57.7 | 88.4 / 170.0 | 74.8 | 39.6 / 117.5 | 85.2 / 169.6 | 94.4 | 39.5 / 117.3 |
 

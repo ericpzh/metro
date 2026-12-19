@@ -65,11 +65,15 @@ export class LevelSystem extends SceneSystem {
     this.applyLevel()
   }
 
+  /** Adjacent Q/E storeys around the current editing level. */
+  adjacentViewLevels(): number[] {
+    return floorElevations(this.ctx.floors, this.ctx.stationData?.levelBase, STOREY_HEIGHT)
+      .filter(z => areFloorsNear([z], this.ctx.activeZ, this.ctx.floors, STOREY_HEIGHT))
+  }
+
   /** Prepare immutable slice batches during station opening, without moving the view. */
   prepareAdjacentViews(prepared?: () => void): void {
-    const levels = floorElevations(this.ctx.floors, this.ctx.stationData?.levelBase, STOREY_HEIGHT)
-      .filter(z => areFloorsNear([z], this.ctx.activeZ, this.ctx.floors, STOREY_HEIGHT))
-    this.prepareViews(levels, prepared)
+    this.prepareViews(this.adjacentViewLevels(), prepared)
   }
 
   prepareViews(levels: readonly number[], prepared?: () => void): void {

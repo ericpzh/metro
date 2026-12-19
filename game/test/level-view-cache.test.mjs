@@ -42,7 +42,8 @@ test('opening prepares both five-metre Q/E neighbours of the edited storey, incl
       assert.ok(f.modules.batches.views.size <= 4)
     }
     const renderer = readFileSync(new URL('../src/render/scene/SceneRenderer.ts',import.meta.url),'utf8')
-    assert.match(renderer,/this.level.prepareAdjacentViews\(/,'opening uses the tested neighbour selection')
+    assert.match(renderer,/this\.level\.adjacentViewLevels\(\)/,'opening uses the tested neighbour selection')
+    assert.match(renderer,/this\.stepBuildViewsPrewarm\(\)/,'opening prewarm runs non-blockingly one storey per frame')
   } finally { f.dispose() }
 })
 

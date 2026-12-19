@@ -151,7 +151,7 @@ Per-model generated triangle counts (not station totals, draw calls, or FPS). Eq
 
 ### Equipment and decor
 
-Default Guangzhou catalogue (**223** measured entries across `MODULE_OPTIONS` + 2/3/4 m counter widths; city-specific exit/guidepost/map variants satisfy the same budgets; open ballfield nets add 129 pickleball / 127 badminton line segments; flush `flat: true` sidewalks share the same triangle counts as raised sidewalks at 4 mm height). **223 / 223** pass `tools/equipment-low-budgets.mjs` (`0` failures; `game/test/model-detail.test.mjs` **379 / 379** pass).
+Default Guangzhou catalogue (**225** measured entries across `MODULE_OPTIONS` + 2/3/4 m counter widths; city-specific exit/guidepost/map variants satisfy the same budgets; open ballfield nets add 129 pickleball / 127 badminton line segments; flush `flat: true` sidewalks share the same triangle counts as raised sidewalks at 4 mm height). **223 / 225** pass `tools/equipment-low-budgets.mjs` (`light-wall` `60/264` and `light-spot` `240/816` exceed strict `< 10%`; `game/test/model-detail.test.mjs` **379 / 381** pass, `2` fail).
 
 | Equipment / decor model name | Low triangles | Balanced triangles | High triangles |
 |---|---:|---:|---:|
@@ -280,14 +280,19 @@ Default Guangzhou catalogue (**223** measured entries across `MODULE_OPTIONS` + 
 | road | 8 | 632 | 1446 |
 | tvm-recharge | 52 | 138 | 1374 |
 | street-lamp | 34 | 584 | 1328 |
+| tunnel-floor-conduit | 4 | 152 | 1272 |
+| tunnel-cable-rack | 4 | 232 | 1216 |
 | tvm-recharge-wall | 44 | 114 | 1150 |
+| tunnel-junction-box | 4 | 108 | 1116 |
 | checkout-generic/4m | 28 | 654 | 1114 |
 | traffic-light-arm-6 | 76 | 418 | 1046 |
 | checkout-generic/3m | 28 | 562 | 922 |
 | roof-shell | 8 | 264 | 912 |
 | xray-scanner | 52 | 384 | 840 |
+| light-spot | 240 | 432 | 816 |
 | tactile-warning | 2 | 412 | 812 |
 | fence-iron | 72 | 384 | 768 |
+| tunnel-wall-light | 2 | 136 | 768 |
 | door-wood-1 | 20 | 344 | 732 |
 | checkout-generic/2m | 28 | 470 | 730 |
 | door-glass-1 | 20 | 332 | 720 |
@@ -318,12 +323,12 @@ Default Guangzhou catalogue (**223** measured entries across `MODULE_OPTIONS` + 
 | fence | 26 | 144 | 360 |
 | glass-1x1 | 18 | 156 | 360 |
 | lawn-grass-paver | 2 | 312 | 312 |
+| light-wall | 60 | 264 | 264 |
 | light-circular | 18 | 128 | 256 |
 | court-badminton | 100 | 228 | 228 |
 | sidewalk-cobble | 12 | 228 | 228 |
 | bin | 26 | 136 | 204 |
 | court-pickleball | 88 | 192 | 192 |
-| tunnel-cable-rack | 4 | 104 | 176 |
 | vent | 32 | 120 | 168 |
 | court-divider | 52 | 84 | 132 |
 | sidewalk | 12 | 132 | 132 |
@@ -334,17 +339,14 @@ Default Guangzhou catalogue (**223** measured entries across `MODULE_OPTIONS` + 
 | mirror | 4 | 60 | 96 |
 | sidewalk-rose-granite | 12 | 96 | 96 |
 | sidewalk-warm-stone | 12 | 96 | 96 |
-| tunnel-floor-conduit | 4 | 64 | 88 |
 | psd-end | 22 | 78 | 78 |
 | exit-virtual | 46 | 60 | 60 |
 | guidepost | 57 | 60 | 60 |
 | sidewalk-checker | 12 | 60 | 60 |
 | sidewalk-granite | 12 | 60 | 60 |
 | tactile-guide | 10 | 20 | 60 |
-| tunnel-wall-light | 2 | 36 | 60 |
 | lawn-stepping-stone | 2 | 48 | 48 |
 | stair-block | 34 | 48 | 48 |
-| tunnel-junction-box | 4 | 24 | 48 |
 | lawn-striped | 2 | 36 | 36 |
 | exit-doorway-1 | 10 | 26 | 26 |
 | exit-doorway-2 | 10 | 26 | 26 |

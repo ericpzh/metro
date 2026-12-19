@@ -9,7 +9,7 @@ import { bakedGeometry } from './batchGeometry.ts'
 const STATIC_TYPES = new Set<Module['type']>([
   'bench', 'fence', 'light', 'vent', 'cctv', 'bin', 'extinguisher', 'shelf',
   'desk', 'xray-scanner', 'metal-detector', 'cubicle', 'sink', 'urinal', 'mirror', 'stair', 'track', 'pillar', 'roof',
-  'hanger', 'tactile', 'door', 'shop', 'exit', 'guidepost', 'busstop', 'checkout',
+  'hanger', 'tactile', 'door', 'shop', 'exit', 'guidepost', 'busstop', 'checkout', 'tunnel-fixture',
 ])
 
 /** Collapse same-material opaque siblings into one draw, without changing art. */

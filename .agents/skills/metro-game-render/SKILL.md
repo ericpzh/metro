@@ -247,10 +247,13 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   unchanged while emitting compact Balanced and Low geometry directly (previews and picking
   use the active tier directly).
 * **Batching & `PanelAtlas`**: `batchStaticModule`/`batchStaticParts` merge opaque
-  siblings per module; `EquipmentBatches` batches across modules in 16 / 32 / 64 / 256 m
-  spatial buckets with a 4-view cache (`EQUIPMENT_VIEW_CACHE_SIZE = 4`, capped to `1`
-  resident view with immediate eviction disposal on dense `high` stations `>= 20,000`
-  modules, skipping redundant Q/E neighbour prewarm in `SceneRenderer.prepareBuildViews`)
+  siblings per module (including `tunnel-fixture`); `EquipmentBatches` batches across
+  modules (including `tunnel-fixture`) in 16 / 32 / 64 / 256 m spatial buckets with a
+  4-view cache (`EQUIPMENT_VIEW_CACHE_SIZE = 4`, capped to `1` resident view with
+  immediate eviction disposal on dense `high` stations `>= 20,000` modules;
+  `SceneRenderer.prepareBuildViews` prewarms Q/E neighbours non-blockingly one storey
+  per frame via `stepBuildViewsPrewarm()` and skips prewarm across all tiers on dense
+  stations `>= 20,000` modules)
   while keeping original picking meshes on layer 31; `SurfaceBatches` instances paving in
   64 m buckets; `PanelAtlas` packs full-resolution canvas panels onto 2048² pages with
   2 px gutters, using CPU-backed `DataTexture` live pages (`userData.livePanel = true` on

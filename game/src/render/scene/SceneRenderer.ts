@@ -240,6 +240,7 @@ export class SceneRenderer {
   private artReady = false
   private readonly artworkReady: Promise<void>
   private pendingBuildViews: StationData | null = null
+  private pendingPrewarm: { data: StationData; levels: number[]; index: number; selectionDone: boolean } | null = null
   private trainPrograms = new WeakMap<THREE.Object3D, boolean>()
   private lastNightLightKey = ''
   private readonly restoreFrame = (): void => {
@@ -470,7 +471,7 @@ export class SceneRenderer {
       if (this.ctx.disposed) return
       this.artReady = true
       if (icons.size > 0) refreshSignFaceMaterial(this.ctx.modelMats)
-      if (this.ctx.stationData && !this.standalonePresentation) {
+      if (this.ctx.stationData && !this.standalonePresentation && !this.pendingModuleStages) {
         if (artChanged || icons.size > 0) this.modules.buildModules(this.ctx.stationData, new Set())
         else this.modules.batches.invalidateViews()
         this.ctx.levelKey = ''; this.level.applyLevel()
@@ -883,12 +884,14 @@ export class SceneRenderer {
   /* ------------------------------------------------------------- levels */
 
   setLevel(z: number, ghost: boolean): void {
+    this.pendingPrewarm = null
     this.requestRender()
     this.level.setLevel(z, ghost)
     this.grid.buildGrid()
   }
 
-  /** Opening work only: prepare both Q/E neighbours of the actual editing storey. */
+  /** Opening work only: prepare both Q/E neighbours of the actual editing storey
+   * non-blockingly, one adjacent storey per animation frame. */
   prepareBuildViews(): void {
     this.requestRender()
     if (!this.artReady) {
@@ -896,17 +899,40 @@ export class SceneRenderer {
       return
     }
     if (this.ctx.cutaway || this.ctx.hideUI || this.chunks.levelGroups.size === 0) return
-    if (this.ctx.graphicsQuality === 'high' && isDenseStation(this.ctx.stationData?.modules.length ?? 0)) return
-    // Populate the renderer's buffer/program caches too. A tiny offscreen target
-    // uploads the exact visible batches without presenting temporary storeys.
+    if (isDenseStation(this.ctx.stationData?.modules.length ?? 0)) return
+    const data = this.ctx.stationData
+    if (!data) return
+    const levels = this.level.adjacentViewLevels()
+    if (levels.length === 0) return
+    this.pendingPrewarm = { data, levels, index: 0, selectionDone: false }
+  }
+
+  private stepBuildViewsPrewarm(): boolean {
+    const task = this.pendingPrewarm
+    if (!task) return false
+    if (
+      task.data !== this.ctx.stationData ||
+      this.ctx.cutaway ||
+      this.ctx.hideUI ||
+      this.chunks.levelGroups.size === 0 ||
+      task.index >= task.levels.length
+    ) {
+      this.pendingPrewarm = null
+      return false
+    }
+    const level = task.levels[task.index++]!
+    if (task.index >= task.levels.length) this.pendingPrewarm = null
+    // Populate the renderer's buffer/program caches one storey per frame so
+    // station opening never stalls the main thread across all neighbours at once.
     const target = new THREE.WebGLRenderTarget(1, 1)
     const previous = this.renderer.getRenderTarget()
     try {
-      // Prepare this hidden helper with the onscreen output configuration;
-      // the offscreen target uses a different output-colour shader variant.
-      this.modules.prepareSelection(helper=>this.renderer.compile(helper,this.cameraSys.activeCamera(),this.ctx.scene))
+      if (!task.selectionDone) {
+        task.selectionDone = true
+        this.modules.prepareSelection(helper => this.renderer.compile(helper, this.cameraSys.activeCamera(), this.ctx.scene))
+      }
       this.renderer.setRenderTarget(target)
-      this.level.prepareAdjacentViews(() => {
+      this.level.prepareViews([level], () => {
         const camera = this.cameraSys.activeCamera()
         camera.updateMatrixWorld()
         this.modules.batches.updateDetail(camera, this.renderer.domElement.clientHeight)
@@ -919,6 +945,7 @@ export class SceneRenderer {
       this.renderer.setRenderTarget(previous)
       target.dispose()
     }
+    return true
   }
 
   /** 隐藏天花板: stop hiding the ceilings of the storey above the active one. */
@@ -1456,6 +1483,8 @@ export class SceneRenderer {
       const afterFrame = this.onNextFrame
       this.onNextFrame = undefined
       afterFrame?.()
+    } else {
+      this.stepBuildViewsPrewarm()
     }
     if(this.onAudioFrame && now-this.lastAudioTime>=(this.audioSpeed>1?33:100)){
       this.lastAudioTime=now
@@ -1511,6 +1540,7 @@ export class SceneRenderer {
   }
 
   dispose(): void {
+    this.pendingPrewarm = null
     this.pendingModuleStages?.stages.return(undefined)
     this.pendingModuleStages = null
     this.explodedModuleStages?.return(undefined)

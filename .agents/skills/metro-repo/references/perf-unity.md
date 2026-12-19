@@ -169,22 +169,21 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   suppression, and single-level target indexing to visit only affected storey
   bands on Q/E switches. Unchanged accepted `view.set level` commands no-op
   without running `Visibility.Apply` or `RefreshHover`.
-- **Measured Tianhe Park 108-object placement, movement & pick latency (`b08858a8`, `build-20261215073825262`, `high` / `native` FSR, default `4×` MSAA desktop, `0×` & `1×`)**:
+- **Measured Tianhe Park 108-object placement, movement & pick latency (`89f3c004`, `StationDesigner.exe` built `2026-12-17 22:58`, `high` / `native` FSR, default `4×` MSAA desktop, `0×` & `1×`)**:
   Full matrix in [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
-  All **106 / 106** supported objects (including `bridge`, down **107×** from
-  `11,369.4 ms` fallback to **`106.4 ms`** local!) stay on Unity's local
+  All **106 / 106** supported objects stay on Unity's local
   retained-view path with **zero fallbacks**, and all **76** movable objects
   relocate `+1 m` on the local path with zero fallbacks:
-  - **Unity Desktop `.exe` (Mono, D3D12, `build-20261215073825262`)**: `106/108` OK
+  - **Unity Desktop `.exe` (Mono, D3D12)**: `106/108` OK
     (**106** local / **0** fallback, **PASS** across all SLA targets); Paused `0×`
-    P50 **`16.4 ms`** (down from `44.6 ms`), Mean **`27.6 ms`**, P90 **`51.0 ms`**,
-    P95 **`64.6 ms`**, Max **`223.9 ms`** (`road`); Live `1×` P50 **`22.4 ms`**,
-    Mean **`30.6 ms`**, P90 **`52.5 ms`**, P95 **`68.0 ms`**, Max **`173.9 ms`**
-    (`road`). Real-click pick host `ack` is **`8.5 ms`** (0×) / **`10.3 ms`** (1×)
-    median for Eyedropper/Select and **`11.7 ms`** / **`12.1 ms`** for Move pickup
-    (React UI adoption **`47.4 ms`**); **`+1 m` Move commit/drop** across **76**
-    movable objects (**76** local / **0** fallback) hits P50 **`26.1 ms`** (0×) /
-    **`32.4 ms`** (1×), P90 **`52.5 / 56.7 ms`**, Max **`71.3 / 71.6 ms`**.
+    P50 **`17.2 ms`**, Mean **`28.4 ms`**, P90 **`51.6 ms`**,
+    P95 **`66.3 ms`**, Max **`184.0 ms`** (`platform`); Live `1×` P50 **`24.4 ms`**,
+    Mean **`32.7 ms`**, P90 **`55.5 ms`**, P95 **`69.6 ms`**, Max **`186.1 ms`**
+    (`platform`). Real-click pick host `ack` is **`9.3 ms`** (0×) / **`9.7 ms`** (1×)
+    median for Eyedropper/Select and **`12.5 ms`** / **`13.2 ms`** for Move pickup
+    (React UI adoption **`49.2 / 49.0 ms`**); **`+1 m` Move commit/drop** across **76**
+    movable objects (**76** local / **0** fallback) hits P50 **`27.5 ms`** (0×) /
+    **`34.3 ms`** (1×), P90 **`52.9 / 60.5 ms`**, Max **`72.7 / 143.7 ms`**.
   - Two harness cases return expected placement refusals in Unity: `exit-doorway-1`
     (`refused: exit-below-ground` on concourse `z = -5`) and `psd-end-cover`
     (`refused: floor` at `[-5, -10, -10]` on `edge-track-11-left`).
@@ -301,14 +300,14 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
     - `live16x-high-showLevels-mouse` (`2,948 pax`): **49.8 FPS** (`1%` **44.4 ms** / 22.5 fps, `0.1%` **46.3 ms** / 21.6 fps, max **46.3 ms**, `jit99` **20.6 ms**, `>33/50 ms` **70/0**, `pWait` 9.6 ms)
     - `live16x-high-showLevels-bridge` (`4,001 pax`): **42.3 FPS** (`1%` **50.7 ms** / 19.7 fps, `0.1%` **55.3 ms** / 18.1 fps, max **55.3 ms**, `jit99` **19.3 ms**, `>33/50 ms` **75/3**, `pWait` 11.7 ms)
 - **Measured Unity Desktop standalone playback results** (all 3 stations refreshed on
-  `b08858a8`, `build-20261215073825262`, default `4×` MSAA;
+  `5552c1e9`, `build-20261217065042824`, default `4×` MSAA;
   [perf-benchmark-matrix.md](perf-benchmark-matrix.md); RTX 4080 SUPER,
-  i7-14700KF, Win64 Mono D3D12, `1600×900`, 16×, `native` FSR, `478–480` ticks/30 s):
-  - `zoo` Low / Balanced / High Regular: **286.1 / 289.8 / 290.2 FPS** (1% low **155.8 / 156.4 / 152.7**, worst **11.8–12.2 ms**, Unity RAM **2.24–2.30 GB**, OS WS **3.41–3.55 GB**)
-  - `tanwei` Low / Balanced / High Regular: **153.0 / 153.6 / 154.0 FPS** (1% low **93.4 / 91.5 / 94.1**, worst **13.4–13.7 ms**, Unity RAM **3.57–3.65 GB**, OS WS **4.85–4.91 GB**)
-  - `tianhe` Low / Balanced / High Regular: **68.5 / 69.0 / 68.4 FPS** (1% low **33.7 / 34.6 / 32.6**, worst **32.0 / 32.0 / 45.3 ms**, peak Unity RAM **5.71 / 5.71 / 5.78 GB**, OS WS **4.88 / 4.98 / 4.90 GB** — recovered above `≥ 60 FPS / ≥ 30 1% low` target from `50.8 FPS / 23.0` in `b8f775b1`, with **`−1.28 GB`** lower Unity RAM)
-  - `tianhe` Low / Balanced / High Exploded: **88.3 / 88.5 / 87.8 FPS** (1% low **49.7 / 49.8 / 48.3**, worst **27.7 / 24.4 / 28.7 ms**, peak Unity RAM **5.25 / 5.29 / 5.28 GB**, OS WS **4.76 / 4.83 / 4.68 GB** — **`−1.34 GB`** lower Unity RAM vs `b8f775b1`)
-  - `tianhe` Low / Balanced / High Tour: **219.9 / 220.6 / 218.9 FPS** (1% low **53.2 / 52.6 / 50.9**, worst **38.0 / 38.4 / 38.0 ms**, peak Unity RAM **5.29 / 5.26 / 5.31 GB**, OS WS **4.46 / 4.19 / 4.33 GB** — `1% low` up from `38.4–41.8` in `b8f775b1`)
+  i7-14700KF, Win64 Mono D3D12, `1600×900`, 16×, `native` FSR, `480` ticks/30 s):
+  - `zoo` Low / Balanced / High Regular: **297.6 / 300.6 / 300.0 FPS** (1% low **124.0 / 152.7 / 153.4**, worst **109 / 9 / 9 ms**, Unity RAM **2.78 / 2.87 / 2.74 GB**, OS WS **2.50 / 2.56 / 2.53 GB**)
+  - `tanwei` Low / Balanced / High Regular: **148.8 / 149.2 / 154.9 FPS** (1% low **89.0 / 88.7 / 91.7**, worst **13–15 ms**, Unity RAM **3.65 / 3.68 / 3.67 GB**, OS WS **2.79 / 2.90 / 2.91 GB**)
+  - `tianhe` Low / Balanced / High Regular: **80.9 / 81.0 / 81.2 FPS** (1% low **44.4 / 42.8 / 45.0**, worst **25 / 33 / 26 ms**, peak Unity RAM **5.50 / 6.17 / 5.49 GB**, OS WS **4.05 / 4.35 / 4.10 GB**)
+  - `tianhe` Low / Balanced / High Exploded: **88.4 / 88.8 / 89.0 FPS** (1% low **45.6 / 47.3 / 46.2**, worst **28 / 25 / 29 ms**, peak Unity RAM **5.00 / 5.24 / 4.97 GB**, OS WS **4.07 / 4.30 / 4.25 GB**)
+  - `tianhe` Low / Balanced / High Tour: **230.5 / 231.5 / 230.3 FPS** (1% low **69.4 / 70.4 / 70.7**, worst **39 / 39 / 39 ms**, peak Unity RAM **4.94 / 4.89 / 5.00 GB**, OS WS **3.48 / 3.63 / 3.52 GB**)
 - **Exploded view (`StationExplodedTrayBuilder.cs`, `StationExplodedView.cs`)**:
   Borrows the active `StationFinishLibrary`, builds only service-track consists
   using `CompactConsistInstance`, keeps `StationInstancedSurfaceBatch` props

@@ -11,15 +11,13 @@ inventories, and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   separately. Run `npm run bench:editor-actions` (see
   [perf-benchmarks.md](perf-benchmarks.md)) for per-action captures under
   `.preview/perf/editor-actions/`. For real-click full-catalog placement,
-  movement (`+1 m` Move drop), and pick latencies on Tianhe Park (`018daec0`,
-  `high` / `native` FSR, `0×` & `1×`: `108/108` objects OK; the previous `~16 s`
-  `CctvMonitorSystem` `hideUI` double-rebuild regression is resolved — overall
-  click→render P50 dropped **49× / 47×** from `15,478.7 / 15,077.8 ms` to
-  **`317.5 / 321.5 ms`**, P90 **`875.9 / 890.6 ms`**, Max **`1,455.2 / 1,488.0 ms`**,
-  Move pickup P50 **`266.1 / 227.6 ms`**, `+1 m` Move drop P50 dropped **72× / 52×**
-  to **`220.5 / 298.1 ms`**, and Eyedropper/Select pick P50 **`50.8 / 54.4 ms`**;
-  slowest cases are `road` `1,455 / 1,275 ms`, `room:*` / `zone:*` `1,177–1,488 ms`,
-  and `bridge` `1,221 / 1,315 ms`), see
+  movement (`+1 m` Move drop), and pick latencies on Tianhe Park (`89f3c004`,
+  `high` / `native` FSR, `0×` & `1×`: `108/108` objects OK, **PASS** across all
+  SLAs; click→render P50 **`79.7 / 80.9 ms`**, P90 **`302.7 / 294.0 ms`**,
+  Max **`596.0 / 484.0 ms`**, Move pickup P50 **`90.3 / 89.2 ms`**, `+1 m` Move
+  drop P50 **`78.6 / 80.8 ms`**, and Eyedropper/Select pick P50 **`42.6 / 43.0 ms`**;
+  slowest cases are `block/auto-walls` `596 / 484 ms`, `platform` `436 / 388 ms`,
+  and `tunnel` `427 / 441 ms`), see
   [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
 - **Single scene pick**: Resolve at most one scene raycast per pointer event and
   share it across tools, surface aims, selection, and audio
@@ -207,61 +205,46 @@ inventories, and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 ## Measured Tianhe Park playback (`bench-sim-stalls.mjs`, hardware ANGLE D3D11)
 
 Captured serially with `tools/bench-sim-stalls.mjs` on
-`NVIDIA GeForce RTX 4080 SUPER` / `Intel Core i7-14700KF`, `HeadlessChrome/158.0.0.0`,
-`1600×900`, DPR 1, 60 Hz display, 16× speed (`018daec0`; raw captures under
-`.preview/perf/threejs-tianhe-refresh-018daec0/`). Post-staging steady state is
+`NVIDIA GeForce RTX 4080 SUPER` / `Intel Core i7-14700KF`, `Chrome 159`,
+`1600×900`, DPR 1, 60 Hz display, 16× speed (`89f3c004`; raw captures under
+`.preview/perf/threejs-tianhe-refresh-latest/`). Post-staging steady state is
 measured after deferred opening staging completes
-(`at ≥ max(16 s, equipmentReadyAt + 0.5 s)` on Tianhe, `10–20 s` on Zoo/Tanwei;
+(`at ≥ max(16 s, equipmentReadyAt + 0.5 s)` on Tianhe, `≥ 10 s` on Zoo/Tanwei;
 `structureReadyMs` and `equipmentReadyMs` are reported separately).
 
 - **Source-to-frame publication check (Tianhe 30 s at 16×, expected `480 ± 1` ticks):**
-  Completed `482–485` worker ticks at the source with **`0` worker timer misses**
-  across all 5 Tianhe 16× runs (`maxTickLag = 0`, median render lag `39.0–107.6 ms`;
-  median delivery lag `1.7–10.5 ms` Exploded, `10.6 ms` Regular Low,
-  `1,489.3 ms` Regular Balanced, `2,594.5 ms` Regular High while deferred staging drains).
-- **Headless simulation (`npm run bench:sim`, Node 24, Tianhe Park `018daec0`, `146,937` cells / `77,417` modules / `160,573` walk nodes):**
-  `sim.coldWorld.ms` median **`5,400.6 ms`** (mean `5,599.2 ms`), `sim.opening.tick.ms`
-  **`29.24 ms`** (`p95 35.05 ms`, max `81.30 ms`), `sim.settled.tick.ms` **`34.59 ms`**
-  (`p95 39.24 ms`, max `81.13 ms`), `sim.morningPeak.tick.ms` **`36.43 ms`**
-  (`p95 41.71 ms`, max `138.37 ms`, peak `4,046` pax), `sim.liveRebuild.ms`
-  **`2,797.4 ms`** (raw report at `.preview/perf/sim-tianhe-park.json`).
-- **Tianhe 1× presentation check (30 s, Regular Low, `struct 4.4 s / equip 16.9 s`, steady `17.4–30 s`):**
-  Steady **`57.7 FPS`** (`1% low 19.1 FPS`, steady `p50 16.7 ms` / `p95 17.8 ms` /
-  `p99 41.5 ms` / worst `81.8 ms`; full-30 s `p50 16.7 ms`, `p95 19.1 ms`,
-  `p99 46.3 ms`, worst `12,420.7 ms` during initial deferred staging), `30` completed
-  worker ticks / `0` worker timer misses, `2,351` draws (`1.66 M` tris), **`4.92 GiB`**
-  peak WS (down from `7.19 GiB` in `b8f775b1`).
+  Completed `483–484` worker ticks at the source with **`0` worker timer misses**
+  across all 5 Tianhe 16× runs (`maxTickLag = 0`, median render lag `34.6–47.8 ms`;
+  median delivery lag `10.9–16.8 ms` Exploded, `12.7 ms` Regular Low,
+  `29.1 ms` Regular Balanced, `142.3 ms` Regular High while deferred staging drains).
+- **Headless simulation (`npm run bench:sim`, Node 24, Tianhe Park `89f3c004`, `146,937` cells / `77,417` modules / `160,573` walk nodes):**
+  `sim.coldWorld.ms` median **`6,383.4 ms`** (mean `6,180.1 ms`), `sim.opening.tick.ms`
+  **`31.60 ms`** (`p95 38.47 ms`, max `72.11 ms`), `sim.settled.tick.ms` **`37.69 ms`**
+  (`p95 44.16 ms`, max `80.92 ms`), `sim.morningPeak.tick.ms` **`39.47 ms`**
+  (`p95 45.19 ms`, max `137.88 ms`, peak `4,046` pax), `sim.liveRebuild.ms`
+  **`3,060.6 ms`** (raw report at `.preview/perf/sim-tianhe-park.json`).
+- **Tianhe 1× presentation check (30 s, Regular Low, `struct 5.2 s / equip 12.3 s`, steady `16.0–30 s`):**
+  Steady **`59.9 FPS`** (`1% low 52.9 FPS`, steady `p50 16.7 ms` / `p95 17.6 ms` /
+  `p99 18.1 ms` / worst `21.1 ms`; full-30 s `44.4 FPS`, `p50 16.7 ms`, `p95 17.7 ms`,
+  `p99 20.4 ms`, worst `7,093.8 ms` during initial deferred staging),
+  `30` completed worker ticks / `0` worker timer misses, `2,203` draws (`1.66 M` tris),
+  **`4.44 GiB`** peak WS.
 
-### Tianhe Park (`018daec0`, 30 s at 16×)
+### Tianhe Park (`89f3c004` + `tunnel-fixture` batching & non-blocking `prepareBuildViews`, 30 s at 16×)
 
 | Case | Full 30 s sub / rAF FPS (1% low) | Post-staging steady FPS / 1% low | Steady `p50 / p95 / p99 / worst` (ms) | Draws (Tris) | Struct / Equip ready (s) | Steady CDP JS / Peak JS / Peak WS / Peak Priv | Worker ticks / misses / lag (del/ren p50) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Regular Low** | **5.7** / **7.0** (0.15) | **10.0** / **7.8** | **97.7** / **117.9** / **127.1** / **128.6** | **2,282** (2.47M) | **4.4** / **17.1** | 762 MiB / **2.36** / **5.50** / **7.73** GiB | 484 / **0** (8 cMiss) / 10.6 / 50.3 ms |
-| **Regular Balanced** | **3.4** / **5.3** (0.10) | **9.0** / **2.6** | **111.1** / **131.9** / **388.5** / **388.5** | **6,256** (10.57M) | **4.8** / **23.5** | 841 MiB / **2.96** / **6.94** / **9.77** GiB | 482 / **0** (84 cMiss) / 1,489.3 / 107.6 ms |
-| **Regular High** | **1.1** / **3.8** (0.04) | **4.9** / **0.6** | **104.8** / **1,417.8** / **1,637.5** / **1,637.5** | **8,526** (27.32M) | **5.0** / **28.4** | 917 MiB / **4.44** / **10.01** / **14.09** GiB | 482 / **0** (49 cMiss) / 2,594.5 / 100.3 ms |
-| **Exploded Low** | **13.2** / **13.2** (1.39) | **10.0** / **7.5** | **98.7** / **117.2** / **131.3** / **134.0** | **1,727** (3.37M) | **21.1** / **26.9** | 1,719 MiB / **3.65** / **7.06** / **10.12** GiB | 485 / **0** (7 cMiss) / 1.7 / 43.3 ms |
-| **Exploded High** | **31.4** / **31.4** (1.45) | **11.8** / **9.4** | **96.7** / **100.3** / **106.3** / **106.3** | **2,170** (32.64M) | **26.0** / **49.3** | 1,892 MiB / **5.08** / **9.89** / **13.79** GiB | 484 / **0** (17 cMiss) / 10.5 / 39.0 ms |
+| **Regular Low** | **42.6** / **43.8** (1.51) | **58.3** / **35.0** | **16.8** / **19.7** / **24.1** / **37.4** | **2,134** (2.47M) | **5.2** / **12.6** | 474 MiB / **2.16** / **4.87** / **7.01** GiB | 484 / **0** (9 cMiss) / 12.7 / 34.6 ms |
+| **Regular Balanced** | **16.3** / **18.3** (0.41) | **27.5** / **22.6** | **36.0** / **39.4** / **41.6** / **48.7** | **5,602** (10.58M) | **5.6** / **16.9** | 684 MiB / **3.05** / **6.15** / **8.62** GiB | 484 / **0** (14 cMiss) / 29.1 / 37.0 ms |
+| **Regular High** | **7.0** / **9.7** (0.15) | **17.8** / **2.0** | **48.9** / **54.8** / **93.6** / **1,274.4** | **7,627** (27.70M) | **5.8** / **23.9** | 783 MiB / **3.86** / **7.72** / **10.67** GiB | 484 / **0** (64 cMiss) / 142.3 / 47.8 ms |
+| **Exploded Low** | **48.8** / **48.8** (3.32) | **57.0** / **29.2** | **16.8** / **24.2** / **29.9** / **48.9** | **1,727** (3.37M) | **21.7** / **28.7** | 1,756 MiB / **4.09** / **7.39** / **10.37** GiB | 483 / **0** (15 cMiss) / 10.9 / 36.2 ms |
+| **Exploded High** | **36.5** / **36.5** (1.46) | **42.9** / **18.4** | **20.7** / **38.3** / **42.2** / **64.6** | **2,192** (33.58M) | **27.5** / **53.9** | 1,861 MiB / **5.15** / **9.89** / **13.91** GiB | 484 / **0** (23 cMiss) / 16.8 / 37.6 ms |
 
-> [!NOTE]
-> **Post-`018daec0` Web perf fixes verified (live clock atlas + dense-High single-view residency + O(1) floor LUT):**
-> The `018daec0` 16× WebGL FPS collapse (`~7–11 FPS`, `gpu=88–98%`) was caused by
-> digital/countdown clock `CanvasTexture`s missing `userData.livePanel = true`
-> (`PieceBuilder.ts`, `ClockModel.ts`), which packed ticking clocks onto static
-> `2048×2048` `CanvasTexture` atlas pages and re-uploaded 16 MB pages every frame.
-> Marking them `livePanel = true` plus capping dense `high` `EquipmentBatches` to
-> `1` resident view (`equipmentBatches.ts`, `SceneRenderer.ts`) and adding an O(1)
-> `floors.ts` / `StationFloors.cs` LUT recovered:
-> - `zoo / explode / low` (`bench-sim-stalls`): `10.0 → 46.8 FPS` (`p50 91.3 → 18.0 ms`, `92 → 3` frames >100 ms); matrix `10.33 → 45.24 FPS` (`gpu 94.7% → 36.9%`).
-> - `tianhe / regular / low` (matrix): `7.23 → 15.78 FPS` (`1% low 3.35 → 7.96`, worst `535 → 177 ms`, `gpu 97.5% → 44.7%`).
-> - `tianhe / regular / high` (matrix): `5.80 → 12.78 FPS`, JS Heap `6,305 → 4,541 MB` (−1.76 GB), OS WS `8,961 → 6,227 MB` (−2.73 GB).
-> - `tianhe / tour / high` (matrix, 7 storey switches): `5.03 → 37.37 FPS` (`1% low 0.12 → 1.24`, `p99 4,163 → 88.6 ms`, worst `12,597 → 2,649 ms`, JS Heap `7,786 → 4,890 MB`, OS WS `10,949 → 7,855 MB`).
-> - **Dense-High single-view A/B (with live clock fix active in both):** without single-view residency (`views = 4`), `tianhe / tour / high` collapsed to `1.41 FPS` (worst `23.7 s`, `7,832 MB` JS Heap), `tianhe / regular / high` was `6.61 FPS` (`6,249 MB` JS / `8,989 MB` WS), and a 10× Q/E + `hideUI` switch probe timed out (`>120 s`); with `views = 1`, the probe completed in `55 s` (`≤ 4,885 MB` JS Heap).
-
-### Smaller-station matched guards (`018daec0`, 20 s at 16×, steady = `10–20 s`)
+### Smaller-station matched guards (`89f3c004`, 20 s at 16×, steady = `10–20 s`)
 
 | Case | Full 20 s FPS | Steady FPS / 1% low | Steady `p50 / p95 / p99 / worst` (ms) | Draws (Tris) | Struct / Equip (s) | Steady CDP JS / Peak WS | Worker ticks / misses |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Zoo Regular Low** | **10.5** | **10.4** / **8.7** | 91.5 / 112.6 / **113.7** / **115.2** | **1,103** (0.49M) | 9.0 / 9.0 | 169 MiB / **3.26** GiB | 324 / **0** |
-| **Zoo Exploded Low** | **10.0** | **10.2** / **8.8** | 91.3 / 112.3 / **113.4** / **113.9** | **516** (0.67M) | 5.8 / 5.8 | 347 MiB / **3.46** GiB | 323 / **0** |
-| **Tanwei Regular Low** | **11.2** | **10.6** / **7.9** | 92.4 / 115.3 / **120.4** / **131.4** | **1,921** (1.68M) | 13.6 / 13.6 | 321 MiB / **4.17** GiB | 323 / **0** |
-| **Tanwei Exploded Low** | **49.5** | **56.1** / **23.2** | 16.5 / 34.6 / **38.0** / **52.7** | **688** (0.95M) | 8.7 / 10.7 | 593 MiB / **3.77** GiB | 323 / **0** |
+| **Zoo Regular Low** | **59.9** | **59.9** / **43.5** | 16.7 / 18.6 / **20.7** / **30.3** | **1,103** (0.49M) | 12.7 / 12.7 | 168 MiB / **3.05** GiB | 323 / **0** |
+| **Zoo Exploded Low** | **56.6** | **59.9** / **45.1** | 16.6 / 18.8 / **20.2** / **25.5** | **516** (0.67M) | 6.3 / 6.3 | 362 MiB / **3.67** GiB | 323 / **0** |
+| **Tanwei Regular Low** | **59.5** | **59.1** / **30.5** | 16.6 / 20.1 / **27.5** / **46.0** | **2,025** (1.70M) | 23.2 / 23.2 | 265 MiB / **3.44** GiB | 323 / **0** |
+| **Tanwei Exploded Low** | **52.9** | **60.0** / **47.9** | 16.7 / 18.3 / **19.7** / **21.6** | **688** (0.95M) | 9.3 / 11.6 | 641 MiB / **4.18** GiB | 323 / **0** |
