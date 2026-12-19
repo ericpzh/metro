@@ -11,6 +11,7 @@ import { msg } from '../../../sim/i18n.ts'
 // viewport's own Escape already ends for a drag and for 移动.
 
 import type { ToolModuleAlign } from '../../../sim/moduleAlign.ts'
+import type { ExitLightArrow } from '../../../sim/exitLights.ts'
 import type { StateCreator } from 'zustand'
 import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, GateDoor, GateMode, FinishId, StairLiftSide, TactileColour, TrackBed, TrackCatenaryStyle, TunnelLining } from '../../../sim/types.ts'
 import type { RampLength, RampSpan } from '../../../sim/rampLengths.ts'
@@ -81,6 +82,7 @@ export interface PickDraft {
   psdEndHeight: 'half' | 'full'
   gateDoor: GateDoor
   gateDir: GateMode
+  exitLightArrow: ExitLightArrow
   tactileColour: TactileColour
   sidewalkFlat: boolean
   doorWide: boolean
@@ -165,6 +167,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         psdEndHeight: s.psdEndHeight,
         gateDoor: s.gateDoor,
         gateDir: s.gateDir,
+        exitLightArrow: s.exitLightArrow,
         tactileColour: s.tactileColour,
         sidewalkFlat: s.sidewalkFlat,
         doorWide: s.doorWide,
@@ -228,6 +231,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       psdEndHeight: d.psdEndHeight,
       gateDoor: d.gateDoor,
       gateDir: d.gateDir,
+      exitLightArrow: d.exitLightArrow,
       tactileColour: d.tactileColour,
       sidewalkFlat: d.sidewalkFlat,
       doorWide: d.doorWide,

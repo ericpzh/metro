@@ -1503,6 +1503,7 @@ namespace Metro.App {
                 LightPosition = StationToolSelection.SettingInt("lightPosition", 0),
                 GateDoor = StationToolSelection.Setting("gateDoor"),
                 GateDir = StationToolSelection.Setting("gateDir"),
+                ExitLightArrow = StationToolSelection.Setting("exitLightArrow"),
                 LiftStyle = StationToolSelection.Setting("liftStyle"),
                 BalustradeStyle = StationToolSelection.Setting("balustradeStyle"),
                 TactileColour = StationToolSelection.Setting("tactileColour"),

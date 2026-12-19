@@ -1513,6 +1513,26 @@ export const messages = {
     "zh": "疏散指示灯",
     "en": "Exit light"
   },
+  "exit_light_wall": {
+    "zh": "壁挂",
+    "en": "Wall"
+  },
+  "exit_light_floor": {
+    "zh": "地埋",
+    "en": "Floor"
+  },
+  "exit_light_arrow_left": {
+    "zh": "向左",
+    "en": "Left"
+  },
+  "exit_light_arrow_right": {
+    "zh": "向右",
+    "en": "Right"
+  },
+  "exit_light_arrow_both": {
+    "zh": "双向",
+    "en": "Both"
+  },
   "exit_light_wall_left": {
     "zh": "壁挂 ←",
     "en": "Wall ←"

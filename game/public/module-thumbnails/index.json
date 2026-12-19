@@ -1414,34 +1414,14 @@
       "bytes": 20098
     },
     {
-      "id": "exit-light-wall-left",
-      "file": "exit-light-wall-left.png",
-      "bytes": 4770
-    },
-    {
-      "id": "exit-light-wall-right",
-      "file": "exit-light-wall-right.png",
-      "bytes": 4767
-    },
-    {
-      "id": "exit-light-wall-both",
-      "file": "exit-light-wall-both.png",
+      "id": "exit-light-wall",
+      "file": "exit-light-wall.png",
       "bytes": 4911
     },
     {
-      "id": "exit-light-floor-left",
-      "file": "exit-light-floor-left.png",
-      "bytes": 2791
-    },
-    {
-      "id": "exit-light-floor-right",
-      "file": "exit-light-floor-right.png",
+      "id": "exit-light-floor",
+      "file": "exit-light-floor.png",
       "bytes": 2796
-    },
-    {
-      "id": "exit-light-floor-both",
-      "file": "exit-light-floor-both.png",
-      "bytes": 2716
     }
   ]
 }

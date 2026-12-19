@@ -20,6 +20,16 @@ namespace Metro.EditModeTests {
 
         [Test]
         public void PaletteParsingAndWallRulesMatchWeb() {
+            Assert.IsTrue(StationFootprints.TryParseExitLightPaletteId("exit-light-wall", out var wallMount));
+            Assert.AreEqual("wall", wallMount);
+            Assert.IsTrue(StationModuleFamilies.IsWallPalette("exit-light-wall"));
+            Assert.IsTrue(StationModuleRuns.SupportsDragPlacement("exit-light-wall"));
+
+            Assert.IsTrue(StationFootprints.TryParseExitLightPaletteId("exit-light-floor", out var floorMount));
+            Assert.AreEqual("floor", floorMount);
+            Assert.IsFalse(StationModuleFamilies.IsWallPalette("exit-light-floor"));
+            Assert.IsTrue(StationModuleRuns.SupportsDragPlacement("exit-light-floor"));
+
             foreach (var variant in Variants) {
                 var id = "exit-light-" + variant;
                 Assert.IsTrue(StationFootprints.TryParseExitLightPaletteId(id, out var parsed), id);
@@ -34,7 +44,7 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(wall, StationFootprints.AllowsNarrowWallFace(rec));
                 Assert.IsTrue(StationModulePlacement.IsMovableModule(rec));
                 Assert.IsTrue(StationEditClassifier.IsSimInertDecorModule(rec));
-                Assert.AreEqual(id, StationModulePick.PaletteIdFor(rec));
+                Assert.AreEqual(wall ? "exit-light-wall" : "exit-light-floor", StationModulePick.PaletteIdFor(rec));
 
                 Assert.IsTrue(StationFootprints.TryClearance(rec, out var box, out _));
                 if (wall) {

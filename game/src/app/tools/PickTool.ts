@@ -12,7 +12,7 @@ import { trafficLightPaletteId } from '../../sim/trafficLights.ts'
 import { treePaletteId } from '../../sim/trees.ts'
 import { lawnPaletteId, sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
 import { normalizeCalligraphyColour } from '../../sim/calligraphy.ts'
-import { exitLightPaletteId, exitLightVariantOf } from '../../sim/exitLights.ts'
+import { exitLightArrow, exitLightMountOf, exitLightMountPaletteId } from '../../sim/exitLights.ts'
 import { msg } from '../../sim/i18n.ts'
 import { escalatorLength, escalatorSpanOf, escalatorWidthOf } from '../../sim/escalators.ts'
 import { walkwayLengthOf } from '../../sim/walkways.ts'
@@ -155,7 +155,7 @@ export function paletteIdForModule(mod: Module): string | null {
       id = mod.cfg.variant === 'compact' ? 'extinguisher-compact' : mod.cfg.variant === 'glass' ? 'extinguisher-glass' : 'extinguisher'
       break
     case 'exit-light':
-      id = exitLightPaletteId(exitLightVariantOf(mod.cfg))
+      id = exitLightMountPaletteId(exitLightMountOf(mod.cfg))
       break
     case 'psd-end':
       id = mod.cfg.variant === 'cover' ? 'psd-end-cover' : 'psd-end'
@@ -388,6 +388,9 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'gate') {
     st.setGateDoor(gateDoorOf(mod))
     st.setGateDir(gateModeOf(mod.cfg.dir))
+  }
+  if (mod.type === 'exit-light') {
+    st.setExitLightArrow(exitLightArrow(mod.cfg))
   }
   st.setTool('module')
   if (shouldSelect) st.select({ kind: 'module', key: mod.id, label })

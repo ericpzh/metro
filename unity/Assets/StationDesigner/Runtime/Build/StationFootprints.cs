@@ -74,6 +74,12 @@ namespace Metro.Build {
         public const double ExitLightFloorInnerRadius = 0.072;
         public const double ExitLightFloorHeight = 0.004;
 
+        public static string ExitLightArrowOf(string arrow) =>
+            arrow is "right" or "both" ? arrow : "left";
+
+        public static string ExitLightVariantFor(string mount, string arrow) =>
+            (mount == "floor" ? "floor" : "wall") + "-" + ExitLightArrowOf(arrow);
+
         public static string ExitLightVariant(ModuleConfig config) {
             var v = config?.Text("variant") ?? "";
             return v is "wall-left" or "wall-right" or "wall-both" or "floor-left" or "floor-right" or "floor-both"
@@ -86,13 +92,17 @@ namespace Metro.Build {
         public static bool IsFloorExitLight(string type, ModuleConfig config) =>
             type == "exit-light" && ExitLightVariant(config).StartsWith("floor-", StringComparison.Ordinal);
 
+        public static string ExitLightMountPaletteId(ModuleConfig config) =>
+            IsFloorExitLight("exit-light", config) ? "exit-light-floor" : "exit-light-wall";
+
         public static string ExitLightPaletteId(ModuleConfig config) =>
             "exit-light-" + ExitLightVariant(config);
 
         public static bool TryParseExitLightPaletteId(string id, out string variant) {
             variant = "";
             if (string.IsNullOrEmpty(id)) return false;
-            if (id == "exit-light") { variant = "wall-left"; return true; }
+            if (id == "exit-light" || id == "exit-light-wall") { variant = "wall"; return true; }
+            if (id == "exit-light-floor") { variant = "floor"; return true; }
             if (!id.StartsWith("exit-light-", StringComparison.Ordinal)) return false;
             var suffix = id.Substring("exit-light-".Length);
             if (suffix is "wall-left" or "wall-right" or "wall-both" or "floor-left" or "floor-right" or "floor-both") {

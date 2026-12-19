@@ -10,6 +10,7 @@ import type { StateCreator } from 'zustand'
 import { nextEscalatorDir } from '../../../build/model.ts'
 import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators.ts'
 import { gateModeOf, nextGateDoor, nextGateMode } from '../../../sim/gates.ts'
+import { DEFAULT_EXIT_LIGHT_ARROW, exitLightArrowOf, nextExitLightArrow, type ExitLightArrow } from '../../../sim/exitLights.ts'
 import { DEFAULT_TACTILE_COLOUR, nextTactileColour, tactileColourOf } from '../../../sim/floorDecor.ts'
 import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, DoorHeight, GateDoor, GateMode, StairLiftSide, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
 import { DEFAULT_CALLIGRAPHY_AXIS, normalizeCalligraphyColour } from '../../../sim/calligraphy.ts'
@@ -204,6 +205,8 @@ export interface ToolSlice {
   gateDoor: GateDoor
   /** Fare-gate travel direction: `both` (two-way default), `in` (forward), or `out` (reverse). */
   gateDir: GateMode
+  /** Emergency exit light arrow direction (`left` | `right` | `both`), cycled with Tab. */
+  exitLightArrow: ExitLightArrow
   /** Tactile paving colour variant, cycled with Tab (`default` | `yellow` | `grey`). */
   tactileColour: TactileColour
   /** Sidewalk thickness mode: false = raised 10 cm curb (default), true = flush/material-like. */
@@ -310,6 +313,7 @@ export interface ToolSlice {
   setLiftStyle: (style: 'glass' | 'steel') => void
   cycleGateDoor: () => void
   cycleGateDir: () => void
+  cycleExitLightArrow: () => void
   cycleTactileColour: () => void
   setTactileColour: (colour: TactileColour) => void
   forestDensity: ForestDensity
@@ -333,6 +337,8 @@ export interface ToolSlice {
   setGateDoor: (door: GateDoor) => void
   /** Point the 闸机 direction at an absolute value (the 吸取 tool copies it). */
   setGateDir: (dir: GateMode) => void
+  /** Point the 疏散指示灯 arrow direction at an absolute value (the 吸取 tool copies it). */
+  setExitLightArrow: (arrow: ExitLightArrow) => void
 }
 
 export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, get) => ({
@@ -424,6 +430,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   cyclePsdEndHeight: () => set((s) => ({ psdEndHeight: s.psdEndHeight === 'half' ? 'full' : 'half' })),
   gateDoor: 'lane',
   gateDir: 'both',
+  exitLightArrow: DEFAULT_EXIT_LIGHT_ARROW,
   tactileColour: DEFAULT_TACTILE_COLOUR,
   sidewalkFlat: false,
   setSidewalkFlat: (flat) => set({ sidewalkFlat: flat }),
@@ -511,6 +518,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   setLiftStyle: (style) => set({ liftStyle: style === 'steel' ? 'steel' : 'glass' }),
   cycleGateDoor: () => set((s) => ({ gateDoor: nextGateDoor(s.gateDoor) })),
   cycleGateDir: () => set((s) => ({ gateDir: nextGateMode(s.gateDir) })),
+  cycleExitLightArrow: () => set((s) => ({ exitLightArrow: nextExitLightArrow(s.exitLightArrow) })),
   cycleTactileColour: () => set((s) => ({ tactileColour: nextTactileColour(s.tactileColour) })),
   setTactileColour: (colour) => set({ tactileColour: tactileColourOf(colour) }),
   setZoneBrush: (z) => set({ zoneBrush: z }),
@@ -525,4 +533,5 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   setWalkwayLength: (walkwayLength) => set({ walkwayLength }),
   setGateDoor: (door) => set({ gateDoor: door === 'fence' ? 'fence' : 'lane' }),
   setGateDir: (dir) => set({ gateDir: gateModeOf(dir) }),
+  setExitLightArrow: (arrow) => set({ exitLightArrow: exitLightArrowOf(arrow) }),
 })

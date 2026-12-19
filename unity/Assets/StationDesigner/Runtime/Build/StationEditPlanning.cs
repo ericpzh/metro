@@ -279,6 +279,8 @@ namespace Metro.Build {
         public string GateDoor = "";
         /// <summary>Fare gate travel direction (`both` | `in` | `out`, `gateDir`).</summary>
         public string GateDir = "";
+        /// <summary>Emergency exit light arrow direction (`left` | `right` | `both`, `exitLightArrow`).</summary>
+        public string ExitLightArrow = "";
         /// <summary>Lift cabin wall style (`steel` | `glass`, `liftStyle`).</summary>
         public string LiftStyle = "";
         public string BalustradeStyle = "";
@@ -748,7 +750,7 @@ namespace Metro.Build {
         public static bool IsWallPalette(string paletteId) {
             var id = paletteId ?? "";
             if (StationTunnelRules.FixtureVariant(id) is string fixture) return fixture != "floor-conduit";
-            if (id == "light-wall" || id == "light-spot" || id.StartsWith("exit-light-wall-", StringComparison.Ordinal) || id == "tvm-recharge-wall" || id == "urinal" || id == "mirror" || id == "monitor-wall" || id == "sign-wall" || id == "sign-bracket") return true;
+            if (id == "light-wall" || id == "light-spot" || id == "exit-light-wall" || id.StartsWith("exit-light-wall-", StringComparison.Ordinal) || id == "tvm-recharge-wall" || id == "urinal" || id == "mirror" || id == "monitor-wall" || id == "sign-wall" || id == "sign-bracket") return true;
             if (id == "billboard" || id.StartsWith("billboard-", StringComparison.Ordinal)) return true;
             if (id == "calligraphy" || id.StartsWith("calligraphy-", StringComparison.Ordinal)) return true;
             if (id.StartsWith("linemap-", StringComparison.Ordinal) && id != "linemap-stand") return true;
@@ -960,9 +962,13 @@ namespace Metro.Build {
                 case "tunnel-fixture":
                     candidate.Set("variant", family.Variant);
                     break;
-                case "exit-light":
-                    candidate.Set("variant", family.Variant);
+                case "exit-light": {
+                    var resolved = family.Variant is "wall" or "floor"
+                        ? StationFootprints.ExitLightVariantFor(family.Variant, request.ExitLightArrow)
+                        : family.Variant;
+                    candidate.Set("variant", resolved);
                     break;
+                }
                 case "light":
                     candidate.Set("variant", family.Variant);
                     if (family.Variant == "rectangular" && request.LightPosition.HasValue)

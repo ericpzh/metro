@@ -4,7 +4,7 @@
   "counts": {
     "prefab": 209,
     "live": 105,
-    "generated": 30
+    "generated": 26
   },
   "problems": [],
   "views": [
@@ -2699,7 +2699,7 @@
       ]
     },
     {
-      "key": "exit-light-floor-both",
+      "key": "exit-light-floor",
       "kind": "generated",
       "generator": "exit-light",
       "palette": true,
@@ -2711,55 +2711,7 @@
       ]
     },
     {
-      "key": "exit-light-floor-left",
-      "kind": "generated",
-      "generator": "exit-light",
-      "palette": true,
-      "status": "DONE",
-      "offset": [
-        0.5,
-        0.5,
-        1
-      ]
-    },
-    {
-      "key": "exit-light-floor-right",
-      "kind": "generated",
-      "generator": "exit-light",
-      "palette": true,
-      "status": "DONE",
-      "offset": [
-        0.5,
-        0.5,
-        1
-      ]
-    },
-    {
-      "key": "exit-light-wall-both",
-      "kind": "generated",
-      "generator": "exit-light",
-      "palette": true,
-      "status": "DONE",
-      "offset": [
-        0.5,
-        0.5,
-        1
-      ]
-    },
-    {
-      "key": "exit-light-wall-left",
-      "kind": "generated",
-      "generator": "exit-light",
-      "palette": true,
-      "status": "DONE",
-      "offset": [
-        0.5,
-        0.5,
-        1
-      ]
-    },
-    {
-      "key": "exit-light-wall-right",
+      "key": "exit-light-wall",
       "kind": "generated",
       "generator": "exit-light",
       "palette": true,

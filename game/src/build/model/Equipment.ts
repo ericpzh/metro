@@ -5,7 +5,7 @@ import { msg } from '../../sim/i18n.ts'
 // Sign-board repair lives here too: a 指示牌 is equipment with a document.
 
 import { extinguisherVariant } from '../../sim/extinguishers.ts';
-import { parseExitLightPaletteId } from '../../sim/exitLights.ts';
+import { exitLightVariantFor, parseExitLightMount, parseExitLightPaletteId, type ExitLightArrow } from '../../sim/exitLights.ts';
 import { counterVariant, counterLength, counterCells } from '../../sim/counters.ts';
 import { shelfVariant, shelfCells } from '../../sim/shelves.ts';
 import { treeVariant } from '../../sim/trees.ts';
@@ -147,6 +147,8 @@ export interface ModuleBuildSettings {
   calligraphyColour?: string | null
   /** 闸机 only: passage direction mode (`both` default, `in` forward, `out` reverse). */
   gateDir?: GateMode
+  /** 疏散指示灯 only: arrow direction (`left` default, `right`, or `both`). */
+  exitLightArrow?: ExitLightArrow
   /** Optional centre-vs-edge placement alignment; omitted when matching the piece's default. */
   moduleAlign?: ModuleAlign
 }
@@ -189,7 +191,8 @@ function createModuleRaw(
   if (tunnelFixture) return { id, type: 'tunnel-fixture', x, y, z, rot, cfg: { variant: tunnelFixture } }
   const exitLightVariant = parseExitLightPaletteId(type)
   if (exitLightVariant) return { id, type: 'exit-light', x, y, z, rot, cfg: { variant: exitLightVariant } }
-  if (type === 'exit-light') return { id, type: 'exit-light', x, y, z, rot, cfg: { variant: 'wall-left' } }
+  const exitLightMount = parseExitLightMount(type)
+  if (exitLightMount) return { id, type: 'exit-light', x, y, z, rot, cfg: { variant: exitLightVariantFor(exitLightMount, settings.exitLightArrow) } }
   const storeyHeight = settings.storeyHeight ?? STOREY_HEIGHT
   const curtainHeight = settings.curtainHeight ?? 4
   const span = settings.escalatorSpan ?? 'single'

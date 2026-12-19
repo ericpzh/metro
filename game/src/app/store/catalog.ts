@@ -18,7 +18,7 @@ import { TREE_VARIANTS, treePaletteId, treeSpec } from '../../sim/trees.ts'
 import { FOREST_BRUSH_ID } from '../../sim/forestBrush.ts'
 import { LAWN_VARIANTS, SIDEWALK_VARIANTS, isLawnType, isSidewalkType, lawnPaletteId, lawnSpec, sidewalkPaletteId, sidewalkSpec } from '../../sim/outdoorSurfaces.ts'
 import { CALLIGRAPHY_STYLES, CALLIGRAPHY_STYLE_LIST } from '../../sim/calligraphy.ts'
-import { exitLightPaletteId, exitLightVariantOf } from '../../sim/exitLights.ts'
+import { exitLightMountOf, exitLightMountPaletteId } from '../../sim/exitLights.ts'
 
 export interface ModuleOption {
   id: string
@@ -109,12 +109,8 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'extinguisher', label: msg('fire_cabinet_medium'), type: 'extinguisher', w: 1, h: 1 },
   { id: 'extinguisher-compact', label: msg('fire_cabinet_small'), type: 'extinguisher', w: 1, h: 1 },
   { id: 'extinguisher-glass', label: msg('fire_cabinet_large'), type: 'extinguisher', w: 2, h: 1 },
-  { id: 'exit-light-wall-left', label: msg('exit_light_wall_left'), type: 'exit-light', w: 1, h: 1 },
-  { id: 'exit-light-wall-right', label: msg('exit_light_wall_right'), type: 'exit-light', w: 1, h: 1 },
-  { id: 'exit-light-wall-both', label: msg('exit_light_wall_both'), type: 'exit-light', w: 1, h: 1 },
-  { id: 'exit-light-floor-left', label: msg('exit_light_floor_left'), type: 'exit-light', w: 1, h: 1 },
-  { id: 'exit-light-floor-right', label: msg('exit_light_floor_right'), type: 'exit-light', w: 1, h: 1 },
-  { id: 'exit-light-floor-both', label: msg('exit_light_floor_both'), type: 'exit-light', w: 1, h: 1 },
+  { id: 'exit-light-wall', label: msg('exit_light_wall'), type: 'exit-light', w: 1, h: 1 },
+  { id: 'exit-light-floor', label: msg('exit_light_floor'), type: 'exit-light', w: 1, h: 1 },
   { id: 'vent', label: msg('vent'), type: 'vent', w: 1, h: 1 },
   { id: 'light-circular', label: msg('round'), type: 'light', w: 1, h: 1 },
   { id: 'light-rectangular', label: msg('strip'), type: 'light', w: 1, h: 1 },
@@ -376,7 +372,7 @@ export function isSignType(type: string): boolean {
 export function isWallMountedType(type: string): boolean {
   const tunnelFixture = tunnelFixtureVariant(type)
   if (tunnelFixture) return tunnelFixture !== 'floor-conduit'
-  return type === 'light-wall' || type === 'light-spot' || type.startsWith('exit-light-wall-') || type === 'tvm-recharge-wall' || type === 'urinal' || type === 'mirror' || type === 'monitor-wall' || isBillboardType(type) || isGlassType(type) || isCalligraphyType(type) || type === 'sign-wall' || type === 'sign-bracket' || type.startsWith('exit-doorway-') || (isLineMapType(type) && type !== 'linemap-stand')
+  return type === 'light-wall' || type === 'light-spot' || type === 'exit-light-wall' || type.startsWith('exit-light-wall-') || type === 'tvm-recharge-wall' || type === 'urinal' || type === 'mirror' || type === 'monitor-wall' || isBillboardType(type) || isGlassType(type) || isCalligraphyType(type) || type === 'sign-wall' || type === 'sign-bracket' || type.startsWith('exit-doorway-') || (isLineMapType(type) && type !== 'linemap-stand')
 }
 
 /** True for the fence piece, which drags out a run like the wall tool. */
@@ -1101,7 +1097,7 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
     if (type.type === 'clock' && type.cfg?.variant === 'countdown') return msg('countdown_clock')
     if (type.type === 'light' && type.cfg.variant === 'wall') return msg('wall_lamp')
     if (type.type === 'light' && type.cfg.variant === 'spot') return msg('wall_spot')
-    if (type.type === 'exit-light') return MODULE_OPTIONS.find((m) => m.id === exitLightPaletteId(exitLightVariantOf(type.cfg)))?.label ?? msg('exit_light')
+    if (type.type === 'exit-light') return MODULE_OPTIONS.find((m) => m.id === exitLightMountPaletteId(exitLightMountOf(type.cfg)))?.label ?? msg('exit_light')
     if (type.type === 'traffic-light') return MODULE_OPTIONS.find((m) => m.id === trafficLightPaletteId(type.cfg?.variant))?.label ?? msg('traffic_light')
     if (type.type === 'sidewalk') return sidewalkSpec(type.cfg.variant).label
     if (type.type === 'lawn') return lawnSpec(type.cfg.variant).label
@@ -1134,9 +1130,9 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
 export function placementPreviewKey(
   s: Pick<
     AppState,
-    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'exitWidth' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'moduleAlign' | 'forestDensity' | 'calligraphyAxis' | 'calligraphyEnglish' | 'calligraphyColour' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'gateDir' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'doorHeight' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
+    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'exitWidth' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'moduleAlign' | 'forestDensity' | 'calligraphyAxis' | 'calligraphyEnglish' | 'calligraphyColour' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'gateDir' | 'exitLightArrow' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'doorHeight' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
   >,
 ): string {
-  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.exitWidth}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.moduleAlign}|${s.forestDensity}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.calligraphyColour ?? ''}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.gateDir ?? 'both'}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.doorHeight}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
+  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.exitWidth}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.moduleAlign}|${s.forestDensity}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.calligraphyColour ?? ''}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.gateDir ?? 'both'}|${s.exitLightArrow ?? 'left'}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.doorHeight}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
 }
 import { tunnelFixtureVariant } from '../../sim/tunnel.ts'

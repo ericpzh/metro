@@ -1336,6 +1336,7 @@ export class EquipmentTool extends ToolController {
           calligraphyAxis: st.calligraphyAxis,
           calligraphyColour: st.calligraphyColour,
           gateDir: st.gateDir,
+          exitLightArrow: st.exitLightArrow,
           moduleAlign: resolveToolModuleAlign(placementType, st.moduleAlign),
         },
       )
@@ -1553,7 +1554,7 @@ export class EquipmentTool extends ToolController {
       st.gateDoor,
       st.station,
       st.currentBoards,
-      { calligraphyAxis: st.calligraphyAxis, calligraphyColour: st.calligraphyColour, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth, gateDir: st.gateDir, moduleAlign: resolveToolModuleAlign(type, st.moduleAlign) },
+      { calligraphyAxis: st.calligraphyAxis, calligraphyColour: st.calligraphyColour, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth, gateDir: st.gateDir, exitLightArrow: st.exitLightArrow, moduleAlign: resolveToolModuleAlign(type, st.moduleAlign) },
     )
     if (!draft) return null
     if (draft.type === 'calligraphy') draft.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()

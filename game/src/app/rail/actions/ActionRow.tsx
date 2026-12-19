@@ -194,7 +194,7 @@ function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: Bui
     : attribute.visual === 'lift-style' ? <LiftStyleArt style={state.liftStyle} />
     : attribute.visual === 'calligraphy-axis' ? <CalligraphyAxisArt axis={state.calligraphyAxis} />
     : dimension ? <DimensionArt vertical={attribute.kind === 'height' || (attribute.kind === 'length' && (moduleType.startsWith('pillar') || moduleType === 'lift' || isDoorType(moduleType)))} {...dimension} align={dimensionMarkAlign(attribute.kind)} />
-    : attribute.kind === 'direction' ? <DirectionArt direction={moduleType === 'road' ? state.roadDirection : isGateType(moduleType) ? (state.gateDir === 'both' ? 'two-way' : state.gateDir === 'in' ? 'up' : 'down') : state.escalatorDir} />
+    : attribute.kind === 'direction' ? <DirectionArt direction={moduleType === 'road' ? state.roadDirection : isGateType(moduleType) ? (state.gateDir === 'both' ? 'two-way' : state.gateDir === 'in' ? 'up' : 'down') : (moduleType === 'exit-light-wall' || moduleType === 'exit-light-floor') ? state.exitLightArrow : state.escalatorDir} />
     : attribute.visual === 'roof-snap' ? (state.roofPlateSnap === 'lower' ? <LuArrowDownToLine /> : <LuArrowUpToLine />)
     : undefined
   const icon = gateThumb || attribute.tone || art ? undefined : attribute.kind === 'style' ? 'block' : undefined

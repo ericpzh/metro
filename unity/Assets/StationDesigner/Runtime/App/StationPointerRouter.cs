@@ -2287,6 +2287,7 @@ namespace Metro.App {
                 request.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", 0));
                 request.GateDoor = StationToolSelection.Setting("gateDoor");
                 request.GateDir = StationToolSelection.Setting("gateDir");
+                request.ExitLightArrow = StationToolSelection.Setting("exitLightArrow");
                 request.LiftStyle = StationToolSelection.Setting("liftStyle");
                 request.BalustradeStyle = StationToolSelection.Setting("balustradeStyle");
                 request.TactileColour = StationToolSelection.Setting("tactileColour");
@@ -3996,7 +3997,7 @@ namespace Metro.App {
                 case "tactile": return "tactile-" + Fallback(module.Config.Text("variant"), "guide");
                 case "floor-mark": return "floor-mark-" + Fallback(module.Config.Text("variant"), "boarding");
                 case "light": return StationFootprints.IsWallLight(module.Type, module.Config) ? "light-" + module.Config.Text("variant") : module.Config.Text("variant") == "rectangular" ? "light-rectangular" : "light-circular";
-                case "exit-light": return StationFootprints.ExitLightPaletteId(module.Config);
+                case "exit-light": return StationFootprints.ExitLightMountPaletteId(module.Config);
                 case "tunnel-fixture": return "tunnel-" + module.Config.Text("variant");
                 case "pillar": {
                     var size = module.Config.Text("size");
