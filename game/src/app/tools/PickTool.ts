@@ -1,4 +1,5 @@
 import { exitSpan } from '../../sim/exits.ts'
+import { effectiveModuleAlign, supportsModuleAlign } from '../../sim/moduleAlign.ts'
 import { gateDoorOf, gateModeOf } from '../../sim/gates.ts'
 import { ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { vendingPaletteId } from '../../sim/vendingMachines.ts'
@@ -11,6 +12,7 @@ import { trafficLightPaletteId } from '../../sim/trafficLights.ts'
 import { treePaletteId } from '../../sim/trees.ts'
 import { lawnPaletteId, sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
 import { normalizeCalligraphyColour } from '../../sim/calligraphy.ts'
+import { exitLightPaletteId, exitLightVariantOf } from '../../sim/exitLights.ts'
 import { msg } from '../../sim/i18n.ts'
 import { escalatorLength, escalatorSpanOf, escalatorWidthOf } from '../../sim/escalators.ts'
 import { walkwayLengthOf } from '../../sim/walkways.ts'
@@ -151,6 +153,9 @@ export function paletteIdForModule(mod: Module): string | null {
       break
     case 'extinguisher':
       id = mod.cfg.variant === 'compact' ? 'extinguisher-compact' : mod.cfg.variant === 'glass' ? 'extinguisher-glass' : 'extinguisher'
+      break
+    case 'exit-light':
+      id = exitLightPaletteId(exitLightVariantOf(mod.cfg))
       break
     case 'psd-end':
       id = mod.cfg.variant === 'cover' ? 'psd-end-cover' : 'psd-end'
@@ -300,6 +305,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   // the next click hangs are the one the player pointed at.
   if (mod.type === 'sign') st.adoptSignBoards(signBoardsOf(mod.cfg, st.station))
   st.setModuleType(optionId)
+  if (supportsModuleAlign(mod)) st.setModuleAlign(effectiveModuleAlign(mod))
   if (mod.type === 'exit' && mod.cfg.style !== 'virtual') useStore.setState({ exitWidth: Math.max(3, exitSpan(mod).half * 2) })
   if (mod.type === 'calligraphy') useStore.setState({ calligraphyAxis: mod.cfg.axis === 'v' ? 'v' : 'h', calligraphyEnglish: !!mod.cfg.showEnglish, calligraphyColour: normalizeCalligraphyColour(mod.cfg.colour) })
   if (mod.type === 'road') {

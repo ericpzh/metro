@@ -63,7 +63,7 @@ namespace Metro.View {
                     (float)module.ExactZ + offset.z + (float)face.Lift,
                     (float)(module.Y + face.Y - Math.Sin(angle) * localCenterX + Math.Cos(angle) * 0.5) + faceLocal.z);
             }
-            var local = Rotation(module) * new Vector3(offset.x - .5f, 0, offset.y - .5f);
+            var local = Rotation(module) * new Vector3(offset.x - .5f, 0, offset.y - .5f + (float)AlignDeltaY(module));
             if (module.Type == "bench" && module.Config.TryNumbers("seatOffset", out var seat) && seat.Length == 2)
                 local = new Vector3((float)seat[0], 0f, (float)seat[1]);
             if (module.Type == "light") {
@@ -80,6 +80,7 @@ namespace Metro.View {
             if (index == null) return position;
             position.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module);
             if (!StationModulePlacement.IsEdgeDecor(module.Type) || StationFootprints.IsWallMounted(module)) return position;
+            if (string.Equals(EffectiveAlign(module.Facts), StationModuleAlign.Center, StringComparison.Ordinal)) return position;
             if (module.Type == "shelf" && StationActivityStops.IsHotFoodCounter(module.Config.Text("variant"))) return position;
             var glass = index.ModulesOfType("glass");
             for (int i = 0; i < glass.Count; i++) {
@@ -121,6 +122,37 @@ namespace Metro.View {
 
         /// <summary>The cutaway rule shared with the existing authored geometry: a storey shows two levels above.</summary>
         public static bool VisibleAt(ModuleFacts module, int level) => module.Z <= level + 2;
+
+        public static double AlignDeltaY(ModuleFacts module) {
+            if (module == null) return 0.0;
+            return StationModuleAlign.DeltaY(
+                module.Type,
+                module.Config.Text("variant"),
+                module.Config.Text("mount"),
+                module.Config.Text("style"),
+                module.Config.Has("curtainHeight"),
+                module.Config.Text("align"));
+        }
+
+        public static string EffectiveAlign(ModuleFacts module) {
+            if (module == null) return StationModuleAlign.Center;
+            return StationModuleAlign.EffectiveAlign(
+                module.Type,
+                module.Config.Text("variant"),
+                module.Config.Text("mount"),
+                module.Config.Text("style"),
+                module.Config.Has("curtainHeight"),
+                module.Config.Text("align"));
+        }
+
+        /// <summary>Unity world-space (x, 0, z) offset for a module's centre/edge alignment.</summary>
+        public static Vector3 AlignWorldOffset(ModuleFacts module) {
+            if (module == null) return Vector3.zero;
+            double deltaY = AlignDeltaY(module);
+            if (deltaY == 0.0) return Vector3.zero;
+            StationModuleAlign.WorldOffset(module.Rotation, deltaY, out var dx, out var dy);
+            return new Vector3((float)dx, 0f, (float)dy);
+        }
 
         public static Vector3Int Cell(ModuleFacts module) => new Vector3Int(module.X, module.Y, module.Z);
     }

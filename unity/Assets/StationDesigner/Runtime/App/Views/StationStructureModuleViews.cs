@@ -983,7 +983,7 @@ namespace Metro.App.Views {
                     root.transform.SetParent(context.StagingRoot, false);
                     float lift = StationOutdoorSurfaceLift.ForIndex(context.NextIndex).LiftOf(module, record);
                     root.transform.SetPositionAndRotation(
-                        StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)),
+                        StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AlignWorldOffset(module),
                         turn ? ModulePlacement.Rotation(module.Rotation) : Quaternion.identity);
                     var meshes = new List<Mesh>(4);
                     parts.Emit(root.transform, meshes, kind);
@@ -1055,7 +1055,7 @@ namespace Metro.App.Views {
             root.transform.SetParent(parent, false);
             float lift = StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module);
             root.transform.SetPositionAndRotation(
-                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)),
+                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AlignWorldOffset(module),
                 turn ? ModulePlacement.Rotation(module.Rotation) : Quaternion.identity);
             meshes = new List<Mesh>(4);
             parts.Emit(root.transform, meshes, kind);
@@ -1816,7 +1816,7 @@ namespace Metro.App.Views {
             root.transform.SetParent(parent, false);
             float lift = StationOutdoorSurfaceLift.ForIndex(context.Index).LiftOf(module);
             root.transform.SetPositionAndRotation(
-                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)),
+                StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, (float)module.ExactZ + 1f + lift)) + ModulePlacement.AlignWorldOffset(module),
                 turn ? ModulePlacement.Rotation(module.Rotation) : Quaternion.identity);
             parts.Emit(root.transform, state.Meshes, kind);
             AttachHangerPostShadowFoot(root, module);

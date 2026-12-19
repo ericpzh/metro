@@ -1,4 +1,5 @@
 import { moduleAim } from './moduleAim.ts'
+import { resolveToolModuleAlign } from '../../sim/moduleAlign.ts'
 import { DeleteTool } from './DeleteTool.ts'
 import { RoadTool } from './RoadTool.ts'
 import { msg } from '../../sim/i18n.ts'
@@ -513,7 +514,7 @@ export class EquipmentTool extends ToolController {
         const k = cellKey(x, y, z)
         if (seen.has(k)) continue
         seen.add(k)
-        const mod = createModule(st.moduleType, x, y, z, nextModuleId(next.modules, 'fence'), rot)
+        const mod = createModule(st.moduleType, x, y, z, nextModuleId(next.modules, 'fence'), rot, undefined, 'up', 'lane', [], undefined, { moduleAlign: resolveToolModuleAlign(st.moduleType, st.moduleAlign) })
         if (!mod) continue
         // A fence stands on floor like any equipment, and is refused by the one
         // verdict every other piece answers to (`equipmentReason`), which already
@@ -1172,7 +1173,7 @@ export class EquipmentTool extends ToolController {
       const k = cellKey(x, y, z)
       if (seen.has(k)) continue
       seen.add(k)
-      const mod = createModule(st.moduleType, x, y, z, 'preview', rot)
+      const mod = createModule(st.moduleType, x, y, z, 'preview', rot, undefined, 'up', 'lane', [], undefined, { moduleAlign: resolveToolModuleAlign(st.moduleType, st.moduleAlign) })
       if (!mod) continue
       // Use the release verdict for each panel, so only skipped cells are red.
       const check = checkModulePlacements(st.station, [{ id: mod.id, module: mod }])
@@ -1335,6 +1336,7 @@ export class EquipmentTool extends ToolController {
           calligraphyAxis: st.calligraphyAxis,
           calligraphyColour: st.calligraphyColour,
           gateDir: st.gateDir,
+          moduleAlign: resolveToolModuleAlign(placementType, st.moduleAlign),
         },
       )
     }
@@ -1551,7 +1553,7 @@ export class EquipmentTool extends ToolController {
       st.gateDoor,
       st.station,
       st.currentBoards,
-      { calligraphyAxis: st.calligraphyAxis, calligraphyColour: st.calligraphyColour, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth, gateDir: st.gateDir },
+      { calligraphyAxis: st.calligraphyAxis, calligraphyColour: st.calligraphyColour, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth, gateDir: st.gateDir, moduleAlign: resolveToolModuleAlign(type, st.moduleAlign) },
     )
     if (!draft) return null
     if (draft.type === 'calligraphy') draft.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()

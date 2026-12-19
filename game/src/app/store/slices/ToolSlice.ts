@@ -2,6 +2,7 @@
 // rotation, the 方块 tool's cut modes and 生成墙壁 ring, the Tab cycles (stair and roof width,
 // escalator width and direction, 闸机 door) and the zone tool's brush (§4.5, §5.7).
 
+import { resolveToolModuleAlign, type ToolModuleAlign } from '../../../sim/moduleAlign.ts'
 import { counterLength, nextCounterLength, type CounterLength } from '../../../sim/counters.ts'
 import { DEFAULT_DOOR_HEIGHT, doorHeightOf, nextDoorHeight } from '../../../sim/doors.ts'
 import { DEFAULT_MIRROR_HEIGHT, DEFAULT_MIRROR_WIDTH, nextMirrorSpan, type MirrorSpan } from '../../../sim/mirrors.ts'
@@ -48,6 +49,10 @@ export interface ToolSlice {
   toggleRoadDirection: () => void
   /** Quarter-turn applied to the equipment being placed: 0..3. */
   moduleRot: number
+  /** Centre-vs-edge placement override (`default` keeps each piece's own default). */
+  moduleAlign: ToolModuleAlign
+  setModuleAlign: (align: ToolModuleAlign) => void
+  toggleModuleAlign: () => void
   /**
    * The number of **empty blocks** a line drag leaves between two pieces,
    * 0 (极短, the default: continuous) … 6 (极长). It is a tool setting, not a
@@ -344,6 +349,11 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   roadDirection: 'two-way',
   toggleRoadDirection: () => set(s => ({ roadDirection: s.roadDirection === 'one-way' ? 'two-way' : 'one-way' })),
   moduleRot: 0,
+  moduleAlign: 'default',
+  setModuleAlign: (align) => set({ moduleAlign: align === 'center' || align === 'edge' ? align : 'default' }),
+  toggleModuleAlign: () => set((s) => ({
+    moduleAlign: resolveToolModuleAlign(s.moduleType, s.moduleAlign) === 'center' ? 'edge' : 'center',
+  })),
   lineSpacing: LINE_SPACING_DEFAULT,
   setLineSpacing: (spacing) => set({ lineSpacing: lineSpacingValue(spacing) }),
   cycleLineSpacing: () => set((s) => ({ lineSpacing: nextLineSpacing(s.lineSpacing) })),
@@ -439,7 +449,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   // The 间隔 is a property of the piece being laid **now**, not a remembered
   // preference: switching the armed decor / equipment resets it to 超短, so the
   // next piece never starts with the last one's distance.
-  setModuleType: (t) => set((s) => (t === s.moduleType ? s : { moduleType: t, lineSpacing: LINE_SPACING_DEFAULT })),
+  setModuleType: (t) => set((s) => (t === s.moduleType ? s : { moduleType: t, lineSpacing: LINE_SPACING_DEFAULT, moduleAlign: 'default' })),
   // Clockwise on screen: the world turns +x toward −y in the isometric view.
   // A fixed-angle piece simply ignores the turn, so the guard lives here as well
   // as on the rail button.

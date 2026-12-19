@@ -25,7 +25,8 @@ import type { Module } from '../sim/types.ts'
 /** The ghost identity of one module, ignoring its id (a ghost is a prototype). */
 export function moduleGhostKey(mod: Module): string {
   const incline = mod.type === 'escalator' ? mod.cfg.incline ?? '' : ''
-  return `${modelGhostKey(mod)}:storey:${mod.storeyHeight ?? STOREY_HEIGHT}:${incline}:${mod.ceilingAnchored ?? false}`
+  const align = mod.cfg?.align ?? ''
+  return `${modelGhostKey(mod)}:storey:${mod.storeyHeight ?? STOREY_HEIGHT}:${incline}:${mod.ceilingAnchored ?? false}:${align}`
 }
 
 function modelGhostKey(mod: Module): string {
@@ -42,6 +43,7 @@ function modelGhostKey(mod: Module): string {
   if (mod.type === 'tvm' || mod.type === 'vending') return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}`
   if (mod.type === 'clock') return `clock:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg?.variant ?? 'analogue'}`
   if (mod.type === 'tunnel-fixture') return `tunnel-fixture:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant}`
+  if (mod.type === 'exit-light') return `exit-light:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${JSON.stringify(mod.cfg)}`
   if (mod.type === 'shelf') return `shelf:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'dark-tall'}`
   if (mod.type === 'checkout') return `checkout:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'checkout'}:${mod.w ?? 1}`
   if (mod.type === 'tactile' || mod.type === 'floor-mark') return `${mod.type}:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${JSON.stringify(mod.cfg)}`

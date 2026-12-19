@@ -1,5 +1,7 @@
 // Shared UI, catalogue, validation and display copy. Keep both locales together.
 export const messages = {
+  align_center: { zh: '居中', en: 'Center' },
+  align_edge: { zh: '靠边', en: 'Edge' },
   station_staff: { zh: '车站员工', en: 'Station staff' },
   staff_role_security: { zh: '安检员', en: 'Security officer' },
   staff_role_ticketing: { zh: '票务员', en: 'Ticketing agent' },
@@ -1506,6 +1508,34 @@ export const messages = {
   "extinguisher": {
     "zh": "灭火器",
     "en": "Extinguisher"
+  },
+  "exit_light": {
+    "zh": "疏散指示灯",
+    "en": "Exit light"
+  },
+  "exit_light_wall_left": {
+    "zh": "壁挂 ←",
+    "en": "Wall ←"
+  },
+  "exit_light_wall_right": {
+    "zh": "壁挂 →",
+    "en": "Wall →"
+  },
+  "exit_light_wall_both": {
+    "zh": "壁挂 ↔",
+    "en": "Wall ↔"
+  },
+  "exit_light_floor_left": {
+    "zh": "地埋 ←",
+    "en": "Floor ←"
+  },
+  "exit_light_floor_right": {
+    "zh": "地埋 →",
+    "en": "Floor →"
+  },
+  "exit_light_floor_both": {
+    "zh": "地埋 ↔",
+    "en": "Floor ↔"
   },
   "vent": {
     "zh": "通风口",

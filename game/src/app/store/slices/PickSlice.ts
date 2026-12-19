@@ -10,6 +10,7 @@ import { msg } from '../../../sim/i18n.ts'
 // and put back in one go — the same "the thing you are in the middle of" the
 // viewport's own Escape already ends for a drag and for 移动.
 
+import type { ToolModuleAlign } from '../../../sim/moduleAlign.ts'
 import type { StateCreator } from 'zustand'
 import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, GateDoor, GateMode, FinishId, StairLiftSide, TactileColour, TrackBed, TrackCatenaryStyle, TunnelLining } from '../../../sim/types.ts'
 import type { RampLength, RampSpan } from '../../../sim/rampLengths.ts'
@@ -41,6 +42,7 @@ export interface PickDraft {
   roadWidth: number
   roadDirection: 'one-way' | 'two-way'
   moduleRot: number
+  moduleAlign: ToolModuleAlign
   calligraphyAxis: CalligraphyAxis
   calligraphyEnglish: boolean
   calligraphyColour: string | null
@@ -124,6 +126,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         roadWidth: s.roadWidth,
         roadDirection: s.roadDirection,
         moduleRot: s.moduleRot,
+        moduleAlign: s.moduleAlign,
         calligraphyAxis: s.calligraphyAxis,
         calligraphyEnglish: s.calligraphyEnglish,
         calligraphyColour: s.calligraphyColour,
@@ -186,6 +189,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       pickDraft: null,
       moduleType: d.moduleType,
       moduleRot: d.moduleRot,
+      moduleAlign: d.moduleAlign,
       calligraphyAxis: d.calligraphyAxis,
       calligraphyEnglish: d.calligraphyEnglish,
       calligraphyColour: d.calligraphyColour,

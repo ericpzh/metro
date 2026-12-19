@@ -60,6 +60,8 @@ function variant(kind: Exclude<BuilderAttributeKind, 'rotation'>, label: string,
 const BUILDER_STATE_KEYS = [
   'moduleRot',
   'rotateModule',
+  'moduleAlign',
+  'toggleModuleAlign',
   'lineSpacing',
   'setLineSpacing',
   'cycleLineSpacing',

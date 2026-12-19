@@ -1185,7 +1185,8 @@ namespace Metro.App {
                 request.LineColour = line.Colour;
                 request.LineName = line.Name;
                 if (request.Dir == Metro.Sim.StationTrainPose.TerminalDirection) {
-                    request.Dir = Metro.Sim.StationTrainPose.DestinationDirection(request.Dir, line.Direction);
+                    request.Dir = Metro.Sim.StationTrainPose.DestinationDirection(
+                        request.Dir, line.Direction, line.UpTerminus, line.DownTerminus, index?.Document?.Name);
                 }
                 request.UpTerminus = line.UpTerminus;
                 request.DownTerminus = line.DownTerminus;
@@ -1269,7 +1270,9 @@ namespace Metro.App {
         /// reported through <see cref="PsdHeaderPlan.DirectionFallback"/> rather than hidden.
         /// </summary>
         public static PsdHeaderPlan PsdHeaderFor(OpeningRequest request) {
-            bool down = string.Equals(request.Dir, "down", StringComparison.Ordinal);
+            string effectiveDir = Metro.Sim.StationTrainPose.DestinationDirection(
+                request.Dir, "up", request.UpTerminus, request.DownTerminus, request.StationName);
+            bool down = string.Equals(effectiveDir, "down", StringComparison.Ordinal);
             bool right = string.Equals(request.Side, "right", StringComparison.Ordinal);
             string rawStation = (request.StationName ?? "").Trim();
             string rawDestination = ((down ? request.DownTerminus : request.UpTerminus) ?? "").Trim();
@@ -3046,7 +3049,8 @@ namespace Metro.App {
             holder.SetParent(parent, false);
             var pivot = Pivot(facts, new Vector3(.5f, .5f, floorTop ? 1f : 0f), floorTop);
             pivot.y += lift;
-            holder.SetPositionAndRotation(pivot + ModulePlacement.Rotation(facts.Rotation) * extraLocal,
+            var shiftedLocal = new Vector3(extraLocal.x, extraLocal.y, extraLocal.z + (float)ModulePlacement.AlignDeltaY(facts));
+            holder.SetPositionAndRotation(pivot + ModulePlacement.Rotation(facts.Rotation) * shiftedLocal,
                 ModulePlacement.Rotation(facts.Rotation));
             return holder;
         }

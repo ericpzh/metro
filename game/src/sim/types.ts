@@ -508,6 +508,8 @@ export interface ExitCfg {
   width?: number
 }
 
+export type ModuleAlign = 'center' | 'edge'
+
 export interface ModuleBase {
   /** Station storey spacing, five metres. */
   storeyHeight?: number
@@ -646,7 +648,7 @@ export type TactileColour = 'default' | 'yellow' | 'grey'
 export type LiftDoorSide = 'front' | 'back' | 'both' | 'none'
 export type StairLiftSide = 'none' | 'left' | 'right'
 
-export type Module =
+type ModuleRaw =
   | (ModuleBase & { type: 'sidewalk'; cfg: { variant?: SidewalkVariant; flat?: boolean } })
   | (ModuleBase & { type: 'lawn'; cfg: { variant?: LawnVariant; flat?: boolean } })
   | (ModuleBase & { type: 'tree'; cfg: { variant?: TreeVariant } })
@@ -786,6 +788,7 @@ export type Module =
   | (ModuleBase & { type: 'floor-mark'; cfg: { variant: 'boarding' | 'waiting' | 'direction'; line?: string; edgeId?: string; offset?: { x: number; y: number } } })
   | (ModuleBase & { type: 'vent'; cfg: Record<string, never> })
   | (ModuleBase & { type: 'light'; cfg: { variant: 'circular' | 'rectangular' | 'wall' | 'spot'; position?: number; wallFace?: import('./bracketFaces.ts').BracketFace; pillarId?: string } })
+  | (ModuleBase & { type: 'exit-light'; cfg: { variant?: import('./exitLights.ts').ExitLightVariant; wallFace?: import('./bracketFaces.ts').BracketFace; pillarId?: string } })
   | (ModuleBase & { type: 'tunnel-fixture'; cfg: { variant: TunnelFixture; wallFace?: import('./bracketFaces.ts').BracketFace; pillarId?: string } })
   /** Double-faced ceiling clock. Omitted variant is the original analogue dial. */
   | (ModuleBase & { type: 'clock'; cfg: { variant?: 'digital' | 'countdown' } })
@@ -970,6 +973,10 @@ export type Module =
       /** A pure tunnel run: an extension of a line's track, never platform doors. */
         cfg: { line: string; power: 'third-rail' | 'catenary'; dir?: RailDirection; tunnel?: boolean; tunnelLining?: TunnelLining; tunnelFinish?: FinishId; bridge?: boolean; trackBed?: TrackBed; catenaryStyle?: TrackCatenaryStyle; bridgeRailing?: BridgeRailing; bridgeStopper?: BridgeStopper; bridgeFinish?: FinishId; surfaceFinishes?: Partial<Record<Face, FinishId>>; removedBridgePillars?: string[]; removedPsdSides?: Array<'left' | 'right'> }
     })
+
+type WithModuleAlign<M> = M extends { cfg: infer C } ? Omit<M, 'cfg'> & { cfg: C & { align?: ModuleAlign } } : M
+
+export type Module = WithModuleAlign<ModuleRaw>
 
 export type ModuleType = Module['type']
 

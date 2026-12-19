@@ -483,6 +483,13 @@ namespace Metro.App {
                 sb.Append("N:").Append(index?.Document?.Name ?? "").Append('|')
                   .Append(index?.Document?.NameEn ?? "").Append('|');
             }
+            if (string.Equals(plan?.Candidate?.Type, "floor-mark", StringComparison.Ordinal) &&
+                plan.Candidate.Config != null &&
+                plan.Candidate.Config.TryGetValue("variant", out var fmVariant) &&
+                string.Equals(fmVariant, "direction", StringComparison.Ordinal)) {
+                plan.Candidate.Config.TryGetValue("line", out var fmLine);
+                sb.Append("FM:").Append(Views.StationFloorMarkArtwork.ResolveLine(fmLine, index?.Document?.Lines).ContentKey).Append('|');
+            }
             AppendPlanKey(sb, plan);
             return sb.ToString();
         }
@@ -2521,7 +2528,7 @@ namespace Metro.App {
                 var neighbours = OutdoorModuleViews.Neighbours(facts, conns);
                 if (OutdoorModuleViews.TryBuildFencePreview("ghost " + draft.Id + " fence",
                     draft.Text("variant"), draft.Rotation, neighbours, transform, material, out var fenceGo)) {
-                    var fencePos = StationCoordinates.FloorTop(draft.X, draft.Y, draft.Z);
+                    var fencePos = StationCoordinates.FloorTop(draft.X, draft.Y, draft.Z) + ModulePlacement.AlignWorldOffset(facts);
                     fencePos.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(facts, record);
                     fenceGo.transform.SetPositionAndRotation(fencePos, Quaternion.identity);
                     foreach (var renderer in fenceGo.GetComponentsInChildren<Renderer>(true)) {
@@ -2584,7 +2591,7 @@ namespace Metro.App {
                 }
             }
 
-            if (draft.Type == "mirror" || StationFootprints.IsWallLight(record.Type, record.Config)) {
+            if (draft.Type == "mirror" || draft.Type == "exit-light" || StationFootprints.IsWallLight(record.Type, record.Config)) {
                 if (Views.StationEquipmentModuleRenderer.TryBuildWallFixturePreview(record, transform, material,
                         out var mirrorGo, out var mirrorMeshes)) {
                     TrackOwnedMeshes(mirrorMeshes, target);
@@ -2730,6 +2737,7 @@ namespace Metro.App {
             if (string.Equals(draft.Type, "linemap", StringComparison.Ordinal)) {
                 Views.StationLineMapArtwork.FitPreview(go, index.Document?.City, facts);
             }
+            bool isDirectionFloorMark = Views.StationFloorMarkArtwork.IsDirectionMark(facts);
             var displayArrowMesh = TryBuildDisplayDirectionArrowMesh(go, facts, visual.Key);
             Material lineMaterial = null;
             foreach (var renderer in go.GetComponentsInChildren<Renderer>(true)) {
@@ -2742,9 +2750,12 @@ namespace Metro.App {
                 for (int i = 0; i < count; i++) {
                     bool isLine = mesh != null && mesh.subMeshCount > 0 &&
                         mesh.GetTopology(Mathf.Min(i, mesh.subMeshCount - 1)) != MeshTopology.Triangles;
+                    var sourceMat = isDirectionFloorMark && !isLine
+                        ? Views.StationFloorMarkArtwork.MaterialFor(sourceMaterials[i], facts, index?.Document)
+                        : sourceMaterials[i];
                     materials[i] = isLine
                         ? (lineMaterial ??= TintedUnlit(ok, colour))
-                        : GhostMaterialFor(sourceMaterials[i], ok, colour);
+                        : GhostMaterialFor(sourceMat, ok, colour);
                 }
                 renderer.sharedMaterials = materials;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

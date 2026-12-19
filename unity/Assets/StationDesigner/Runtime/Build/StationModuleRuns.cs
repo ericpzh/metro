@@ -137,7 +137,7 @@ namespace Metro.Build {
             if (SpacingExcluded.Contains(paletteId)) return false;
             if (paletteId == "stair" || paletteId.StartsWith("stair-", StringComparison.Ordinal)) return false;
             if (paletteId == "escalator" || paletteId == "walkway") return false;
-            if (paletteId == "exit" || paletteId.StartsWith("exit-", StringComparison.Ordinal)) return false;
+            if (paletteId == "exit" || (paletteId.StartsWith("exit-", StringComparison.Ordinal) && !paletteId.StartsWith("exit-light", StringComparison.Ordinal))) return false;
             if (paletteId == "roof" || paletteId.StartsWith("roof-", StringComparison.Ordinal)) return false;
             if (paletteId == "tactile" || paletteId.StartsWith("tactile-", StringComparison.Ordinal)) return false;
             return true;
@@ -675,6 +675,7 @@ namespace Metro.Build {
                 CalligraphyEnglish = template.CalligraphyEnglish,
                 CalligraphyColour = template.CalligraphyColour,
                 PsdEndHeight = template.PsdEndHeight,
+                ModuleAlign = template.ModuleAlign,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap,
                 LockStackRotation = template.LockStackRotation,
                 ManualRotation = template.ManualRotation,
@@ -733,6 +734,7 @@ namespace Metro.Build {
                 CalligraphyEnglish = template.CalligraphyEnglish,
                 CalligraphyColour = template.CalligraphyColour,
                 PsdEndHeight = template.PsdEndHeight,
+                ModuleAlign = template.ModuleAlign,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap,
                 LockStackRotation = template.LockStackRotation,
                 ManualRotation = template.ManualRotation,

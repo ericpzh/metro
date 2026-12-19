@@ -1,9 +1,11 @@
+import { defaultModuleAlign, normalizeModuleAlign, supportsModuleAlign } from '../../sim/moduleAlign.ts';
 import { rechargeVariant } from '../../sim/ticketMachines.ts';
 import { msg } from '../../sim/i18n.ts'
 // Build model: equipment modules — placement payloads, posters, add/remove (§5).
 // Sign-board repair lives here too: a 指示牌 is equipment with a document.
 
 import { extinguisherVariant } from '../../sim/extinguishers.ts';
+import { parseExitLightPaletteId } from '../../sim/exitLights.ts';
 import { counterVariant, counterLength, counterCells } from '../../sim/counters.ts';
 import { shelfVariant, shelfCells } from '../../sim/shelves.ts';
 import { treeVariant } from '../../sim/trees.ts';
@@ -47,7 +49,7 @@ import { STAIR_WIDTH_NARROW, stairBuildWidth, stairFlightsFor, stairLandings, st
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { makeSignBoards, normalizeSignBg, normalizeSignLayout, signBoardsOf, signMountSpec, DEFAULT_SIGN_MOUNT, type SignBoardsDraft, type SignLineSource, type SignMount } from '../../sim/sign.ts';
 import { gateModeOf } from '../../sim/gates.ts';
-import type { BenchVariant, BillboardVariant, CalligraphyAxis, DoorVariant, GateDoor, GateMode, GlassVariant, LineMapVariant, Module, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
+import type { BenchVariant, BillboardVariant, CalligraphyAxis, DoorVariant, GateDoor, GateMode, GlassVariant, LineMapVariant, Module, ModuleAlign, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
 import { tactileColourOf, type TactileVariant } from '../../sim/floorDecor.ts';
 import { registerDocumentCache } from '../../sim/documentCaches.ts';
 import { cellKey } from './Cells.ts';
@@ -145,6 +147,8 @@ export interface ModuleBuildSettings {
   calligraphyColour?: string | null
   /** 闸机 only: passage direction mode (`both` default, `in` forward, `out` reverse). */
   gateDir?: GateMode
+  /** Optional centre-vs-edge placement alignment; omitted when matching the piece's default. */
+  moduleAlign?: ModuleAlign
 }
 
 /** The tactile variant a palette id builds; placement and variant-safe removal share it. */
@@ -158,6 +162,12 @@ export function createModule(...args: Parameters<typeof createModuleRaw>): Modul
   const height=args[11]?.storeyHeight
   if(mod && height!==undefined)mod.storeyHeight=height
   if(mod && args[11]?.ceilingAnchored)mod.ceilingAnchored=true
+  if(mod){
+    const requested=normalizeModuleAlign(args[11]?.moduleAlign)
+    if(requested && supportsModuleAlign(mod) && requested!==defaultModuleAlign(mod)){
+      mod.cfg={...mod.cfg,align:requested}
+    }
+  }
   return mod
 }
 
@@ -177,6 +187,9 @@ function createModuleRaw(
 ): Module | null {
   const tunnelFixture = tunnelFixtureVariant(type)
   if (tunnelFixture) return { id, type: 'tunnel-fixture', x, y, z, rot, cfg: { variant: tunnelFixture } }
+  const exitLightVariant = parseExitLightPaletteId(type)
+  if (exitLightVariant) return { id, type: 'exit-light', x, y, z, rot, cfg: { variant: exitLightVariant } }
+  if (type === 'exit-light') return { id, type: 'exit-light', x, y, z, rot, cfg: { variant: 'wall-left' } }
   const storeyHeight = settings.storeyHeight ?? STOREY_HEIGHT
   const curtainHeight = settings.curtainHeight ?? 4
   const span = settings.escalatorSpan ?? 'single'

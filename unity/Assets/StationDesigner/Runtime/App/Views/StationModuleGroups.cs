@@ -43,7 +43,7 @@ namespace Metro.App.Views {
 
         /// <summary>Types drawn by `StationEquipmentModuleRenderer` (one prefab instance each).</summary>
         static readonly HashSet<string> equipment = new HashSet<string>(StringComparer.Ordinal) {
-            "light", "cctv", "desk", "xray-scanner", "metal-detector", "extinguisher", "bin", "bench", "shelf",
+            "light", "cctv", "desk", "xray-scanner", "metal-detector", "extinguisher", "exit-light", "bin", "bench", "shelf",
             "electrical-cabinet", "tvm", "sink", "urinal", "mirror", "vending", "checkout", "booth", "glass", "ac-unit", "court",
         };
 
@@ -1607,6 +1607,20 @@ namespace Metro.App.Views {
                 }
             }
 
+            public static void ApplyFloorMarkArtwork(GameObject view, ModuleFacts module, StationDocument document) {
+                if (!view || !StationFloorMarkArtwork.IsDirectionMark(module)) return;
+                foreach (var renderer in view.GetComponentsInChildren<Renderer>(true)) {
+                    if (!renderer) continue;
+                    var mats = renderer.sharedMaterials;
+                    bool changed = false;
+                    for (int i = 0; i < mats.Length; i++) {
+                        var next = StationFloorMarkArtwork.MaterialFor(mats[i], module, document);
+                        if (next != mats[i]) { mats[i] = next; changed = true; }
+                    }
+                    if (changed) renderer.sharedMaterials = mats;
+                }
+            }
+
             public void DisposeMaterials() {
                 foreach (var kv in InstancedMaterials) {
                     if (kv.Value != null) Destroy(kv.Value);
@@ -1993,11 +2007,14 @@ namespace Metro.App.Views {
                 parts.Clear();
                 var tactileColour = string.Equals(module.Type, "tactile", StringComparison.Ordinal)
                     ? module.Config.Text("colour") : "";
+                bool isDirectionMark = StationFloorMarkArtwork.IsDirectionMark(module);
                 for (int p = 0; p < baseParts.Length; p++) {
                     var part = baseParts[p];
                     var mat = tactileColour.Length > 0
                         ? surfaceCache.TactileMaterialFor(part.Material, tactileColour)
-                        : part.Material;
+                        : isDirectionMark
+                            ? StationFloorMarkArtwork.MaterialFor(part.Material, module, context.Document)
+                            : part.Material;
                     parts.Add(mat == part.Material ? part : new SurfacePart(part.Mesh, part.Submesh, mat, part.Local));
                 }
                 if (StationTactileArms.Applies(module)) {
@@ -2203,6 +2220,7 @@ namespace Metro.App.Views {
             foreach (var item in fallback) {
                 var placed = Place(context, item.module, item.entry, item.key, state);
                 surfaceCache.ApplyTactileColour(placed.View, item.module);
+                SurfaceWorldCache.ApplyFloorMarkArtwork(placed.View, item.module, context.Document);
                 var cb = EnsureChunkBucket(surfaceCache.Chunks, ChunkCoord(item.module.X), ChunkCoord(item.module.Y));
                 cb.Views.Add(placed.View);
                 cb.BuiltModules.Add(placed);
@@ -2494,11 +2512,14 @@ namespace Metro.App.Views {
                     parts.Clear();
                     var tactileColour = string.Equals(module.Type, "tactile", StringComparison.Ordinal)
                         ? module.Config.Text("colour") : "";
+                    bool isDirectionMark = StationFloorMarkArtwork.IsDirectionMark(module);
                     for (int p = 0; p < cachedPrefab.Parts.Length; p++) {
                         var part = cachedPrefab.Parts[p];
                         var mat = tactileColour.Length > 0
                             ? cache.TactileMaterialFor(part.Material, tactileColour)
-                            : part.Material;
+                            : isDirectionMark
+                                ? StationFloorMarkArtwork.MaterialFor(part.Material, module, context.NextDocument)
+                                : part.Material;
                         parts.Add(mat == part.Material ? part : new SurfacePart(part.Mesh, part.Submesh, mat, part.Local));
                     }
 
@@ -2698,6 +2719,7 @@ namespace Metro.App.Views {
                     StationCommonMaterials.UpgradePrefabHierarchy(go, item.entry.prefab.name);
                     go.name = (string.IsNullOrEmpty(item.module.Id) ? "module" : item.module.Id) + " " + item.module.Type;
                     cache.ApplyTactileColour(go, item.module);
+                    SurfaceWorldCache.ApplyFloorMarkArtwork(go, item.module, context.NextDocument);
                     go.transform.SetPositionAndRotation(ModulePlacement.Resolve(modRec, item.entry, context.NextIndex),
                         ModulePlacement.Rotation(item.module));
                     StationEditTrace.AddInstantiatedPrefab();
@@ -3002,7 +3024,8 @@ namespace Metro.App.Views {
             RuntimeCatalogue catalogue,
             List<SurfacePart> parts,
             out Matrix4x4 placement,
-            out string catalogueKey) {
+            out string catalogueKey,
+            StationDocument document = null) {
             placement = Matrix4x4.identity;
             catalogueKey = null;
             if (parts == null) throw new ArgumentNullException(nameof(parts));
@@ -3014,6 +3037,13 @@ namespace Metro.App.Views {
             }
             EnumerateParts(entry.prefab, parts);
             if (parts.Count == 0) return false;
+            if (StationFloorMarkArtwork.IsDirectionMark(module)) {
+                for (int p = 0; p < parts.Count; p++) {
+                    var part = parts[p];
+                    var mat = StationFloorMarkArtwork.MaterialFor(part.Material, module, document);
+                    if (mat != part.Material) parts[p] = new SurfacePart(part.Mesh, part.Submesh, mat, part.Local);
+                }
+            }
             if (StationTactileArms.Applies(module)) {
                 var arms = StationTactileArms.Arms(module, station);
                 bool strip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
@@ -5745,6 +5775,7 @@ namespace Metro.App.Views {
         static bool IsBatchableEquipment(string type) =>
             !string.Equals(type, "glass", StringComparison.Ordinal) &&
             !string.Equals(type, "mirror", StringComparison.Ordinal) &&
+            !string.Equals(type, "exit-light", StringComparison.Ordinal) &&
             !string.Equals(type, "booth", StringComparison.Ordinal) &&
             !string.Equals(type, "tvm", StringComparison.Ordinal);
 
@@ -5833,7 +5864,7 @@ namespace Metro.App.Views {
                 if (module.Type == "glass") {
                     if (BuildWallGlass(context, module, station, state, batchCache)) continue;
                 }
-                if (module.Type == "mirror" || StationFootprints.IsWallLight(module.Type, module.Config)) {
+                if (module.Type == "mirror" || module.Type == "exit-light" || StationFootprints.IsWallLight(module.Type, module.Config)) {
                     if (BuildWallFixture(context, module, state, batchCache)) continue;
                 }
                 if (module.Type == "booth") {
@@ -6284,7 +6315,7 @@ namespace Metro.App.Views {
                             builtItem = BuildWallGlassCore(context.NextDocument, context.NextIndex, context.World.Shader,
                                 context.StagingRoot, context.World.Root, modRec, state, context.ReportUnresolved,
                                 recordNote: false);
-                        } else if (modRec.Type == "mirror" || StationFootprints.IsWallLight(modRec.Type, modRec.Config)) {
+                        } else if (modRec.Type == "mirror" || modRec.Type == "exit-light" || StationFootprints.IsWallLight(modRec.Type, modRec.Config)) {
                             builtItem = BuildWallFixtureCore(context.NextDocument, context.World.Shader,
                                 context.StagingRoot, context.World.Root, modRec, state, context.ReportUnresolved);
                         } else if (string.Equals(modRec.Type, "booth", StringComparison.Ordinal)) {
@@ -6609,7 +6640,8 @@ namespace Metro.App.Views {
             floorStanding = StationFootprints.GlassStandsOnFloor(module.Config);
             // The group origin: the run's centre, on the leading edge for a floor-standing
             // curtain (`buildGlass`'s `edgeIn`) or on the cell centre for wall cladding.
-            StationFootprints.RotateLocal(module.Rotation, (run - 1) * .5, floorStanding ? GlassEdgeIn : 0,
+            double glassAcross = (floorStanding ? GlassEdgeIn : 0) + ModulePlacement.AlignDeltaY(module);
+            StationFootprints.RotateLocal(module.Rotation, (run - 1) * .5, glassAcross,
                 out var centreX, out var centreY);
             root = new GameObject((string.IsNullOrEmpty(module.Id) ? "glass" : module.Id) + " glass");
             root.transform.SetParent(parent, false);
@@ -6911,6 +6943,8 @@ namespace Metro.App.Views {
             if (record?.Facts == null || parent == null || ghostMaterial == null) return false;
             if (StationFootprints.IsWallLight(record.Type, record.Config))
                 BuildWallLight(record.Facts, parent, ghostMaterial, ghostMaterial, ghostMaterial, out root, out meshes);
+            else if (record.Type == "exit-light")
+                BuildExitLight(record.Facts, parent, ghostMaterial, ghostMaterial, ghostMaterial, out root, out meshes, out _);
             else
                 BuildWallMirrorGeometry(record.Facts, parent, ghostMaterial, ghostMaterial, ghostMaterial,
                     out root, out meshes, out _);
@@ -6964,6 +6998,110 @@ namespace Metro.App.Views {
             }
             mount.Emit(root.transform, meshes, "lamp mount");
             head.Emit(pivot, meshes, "lamp head");
+        }
+
+        static void BuildExitLight(
+            ModuleFacts module, Transform parent, Material steel, Material dark, Material faceMat,
+            out GameObject root, out List<Mesh> meshes, out float h) {
+            var variant = StationFootprints.ExitLightVariant(module.Config);
+            bool wall = StationFootprints.IsWallExitLight(module.Type, module.Config);
+            root = new GameObject((string.IsNullOrEmpty(module.Id) ? "exit-light" : module.Id) + " exit-light-" + variant);
+            root.transform.SetParent(parent, false);
+            meshes = new List<Mesh>();
+
+            if (wall) {
+                h = 1f;
+                if (ModulePlacement.TryWallFacePose(module, out var pos, out var rot)) {
+                    root.transform.SetPositionAndRotation(pos, rot);
+                } else {
+                    root.transform.SetPositionAndRotation(
+                        StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ),
+                        ModulePlacement.Rotation(module.Rotation));
+                }
+
+                float w = (float)StationFootprints.ExitLightWallWidth;
+                float sh = (float)StationFootprints.ExitLightWallHeight;
+                float depth = (float)StationFootprints.ExitLightWallDepth;
+                float cz = (float)StationFootprints.ExitLightWallCenterZ;
+                const float wallY = -0.5f;
+                const float bezelW = 0.011f;
+                float bodyDepth = depth - 0.004f;
+
+                var body = new StructureParts();
+                body.RotatedXBox(steel, 0f, wallY + bodyDepth * 0.5f, cz, w, bodyDepth, sh, 0f);
+                body.RotatedXBox(dark, 0f, wallY + bodyDepth + 0.001f, cz, w - bezelW * 2f, 0.004f, sh - bezelW * 2f, 0f);
+                body.Emit(root.transform, meshes, "exit-light-housing");
+
+                var face = new GlassParts();
+                float faceW = w - bezelW * 2.4f;
+                float faceH = sh - bezelW * 2.4f;
+                face.AddQuadUnitUv(
+                    new Vector3(0f, cz, wallY + depth),
+                    Vector3.forward,
+                    new Vector3(-faceW, 0f, 0f),
+                    new Vector3(0f, faceH, 0f));
+                face.Emit(root.transform, meshes, "exit-light-face", faceMat);
+                var faceTf = root.transform.Find("exit-light-face");
+                if (faceTf != null && faceTf.TryGetComponent<MeshRenderer>(out var faceRenderer)) {
+                    faceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    faceRenderer.receiveShadows = false;
+                }
+                return;
+            }
+
+            // Ground-mounted flush circular indicator
+            float r = (float)StationFootprints.ExitLightFloorRadius;
+            float ir = (float)StationFootprints.ExitLightFloorInnerRadius;
+            float fh = (float)StationFootprints.ExitLightFloorHeight;
+            h = fh;
+            root.transform.SetPositionAndRotation(
+                StationCoordinates.FloorTop(module.X, module.Y, module.ExactZ),
+                ModulePlacement.Rotation(module.Rotation));
+
+            var discBody = new StructureParts();
+            discBody.CylinderAxis(steel, 0f, 0f, fh * 0.375f, r, fh * 0.75f, 2, 24);
+            discBody.CylinderAxis(dark, 0f, 0f, fh * 0.78f, ir + 0.005f, fh * 0.16f, 2, 24);
+            discBody.Emit(root.transform, meshes, "exit-light-bezel");
+
+            var lensMesh = BuildHorizontalDiscMesh(ir, fh, 24);
+            meshes.Add(lensMesh);
+            var lensGo = new GameObject("exit-light-lens");
+            lensGo.transform.SetParent(root.transform, false);
+            lensGo.AddComponent<MeshFilter>().sharedMesh = lensMesh;
+            var lensRenderer = lensGo.AddComponent<MeshRenderer>();
+            lensRenderer.sharedMaterial = faceMat;
+            lensRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lensRenderer.receiveShadows = false;
+        }
+
+        static Mesh BuildHorizontalDiscMesh(float radius, float y, int segments) {
+            int segs = Mathf.Max(8, segments);
+            var verts = new Vector3[segs + 1];
+            var normals = new Vector3[segs + 1];
+            var uvs = new Vector2[segs + 1];
+            var tris = new int[segs * 3];
+            verts[0] = new Vector3(0f, y, 0f);
+            normals[0] = Vector3.up;
+            uvs[0] = new Vector2(0.5f, 0.5f);
+            for (int i = 0; i < segs; i++) {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                float c = Mathf.Cos(a);
+                float s = Mathf.Sin(a);
+                verts[i + 1] = new Vector3(c * radius, y, s * radius);
+                normals[i + 1] = Vector3.up;
+                uvs[i + 1] = new Vector2(0.5f + 0.5f * c, 0.5f + 0.5f * s);
+                int next = (i + 1) % segs;
+                tris[i * 3] = 0;
+                tris[i * 3 + 1] = next + 1;
+                tris[i * 3 + 2] = i + 1;
+            }
+            var mesh = new Mesh { name = "exit-light-floor-lens" };
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         static void BuildWallMirrorGeometry(
@@ -7040,6 +7178,11 @@ namespace Metro.App.Views {
             if (StationFootprints.IsWallLight(module.Type, module.Config)) {
                 BuildWallLight(module, parent, Mat(materials, StationMaterials.Steel),
                     Mat(materials, StationMaterials.Dark), StationBulbMaterials.TunnelLamp, out root, out meshes);
+            } else if (module.Type == "exit-light") {
+                var variant = StationFootprints.ExitLightVariant(module.Config);
+                BuildExitLight(module, parent, Mat(materials, StationMaterials.Steel),
+                    Mat(materials, StationMaterials.Dark), StationExitLightArtwork.MaterialFor(variant),
+                    out root, out meshes, out h);
             } else {
                 EnsureArchitecturalGlazing(state, materials);
                 BuildWallMirrorGeometry(module, parent,

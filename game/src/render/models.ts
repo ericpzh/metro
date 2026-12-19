@@ -1,4 +1,5 @@
 import { outdoorSurfaceLift } from '../sim/placement.ts'
+import { moduleAlignWorldOffset } from '../sim/moduleAlign.ts'
 import { OutdoorSurfaceModel } from './models/pieces/OutdoorSurfaceModel.ts'
 import { TreeModel } from './models/pieces/TreeModel.ts'
 import { TrafficLightModel } from './models/pieces/TrafficLightModel.ts'
@@ -38,6 +39,7 @@ import { TactileModel } from './models/pieces/TactileModel.ts'
 import { FloorMarkModel } from './models/pieces/FloorMarkModel.ts'
 import { VentModel } from './models/pieces/VentModel.ts'
 import { LightModel } from './models/pieces/LightModel.ts'
+import { ExitLightModel } from './models/pieces/ExitLightModel.ts'
 import { buildStandaloneTunnelFixture } from './models/pieces/TunnelModel.ts'
 import { ClockModel } from './models/pieces/ClockModel.ts'
 import { CctvModel } from './models/pieces/CctvModel.ts'
@@ -70,7 +72,14 @@ import { BoothModel } from './models/pieces/BoothModel.ts'
  */
 export function buildModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null {
   const model = withModelDetail(ctx.detail, () => buildRawModule(mod, ctx))
-  if (model) model.position.z += outdoorSurfaceLift(ctx.data.modules, mod)
+  if (model) {
+    model.position.z += outdoorSurfaceLift(ctx.data.modules, mod)
+    const [ax, ay] = moduleAlignWorldOffset(mod)
+    if (ax || ay) {
+      model.position.x += ax
+      model.position.y += ay
+    }
+  }
   return model
 }
 
@@ -117,6 +126,8 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
       return new BinModel(ctx).build(mod)
     case 'extinguisher':
       return new ExtinguisherModel(ctx).build(mod)
+    case 'exit-light':
+      return new ExitLightModel(ctx).build(mod)
     case 'ac-unit': return new AcUnitModel(ctx).build(mod)
     case 'electrical-cabinet': return new ElectricalCabinetModel(ctx).build(mod)
     case 'tactile': return new TactileModel(ctx).build(mod)

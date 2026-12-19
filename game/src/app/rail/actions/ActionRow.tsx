@@ -47,7 +47,9 @@ import { moduleThumbnail, WEDGE_THUMBNAILS } from '../../moduleThumbnailAssets.t
 import { PositionTile, RotateTile } from '../shared/RotateTile.tsx'
 import { ColourTile, hexColour } from '../shared/ColourTile.tsx'
 import { InlineExpand } from '../shared/InlinePanel.tsx'
+import { AlignTile } from '../shared/AlignTile.tsx'
 import { SpacingTile } from '../shared/SpacingTile.tsx'
+import { resolveToolModuleAlign, supportsModuleAlign } from '../../../sim/moduleAlign.ts'
 
 import { calligraphyInkHex, parseCalligraphyPaletteId } from '../../../sim/calligraphy.ts'
 import type { CalligraphyAxis } from '../../../sim/types.ts'
@@ -160,6 +162,7 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
           onClick={() => st().openSignComposer()}
         />
       ) : null}
+      {piece !== null && supportsModuleAlign(piece) ? <AlignTile align={resolveToolModuleAlign(piece, state.moduleAlign)} onToggle={state.toggleModuleAlign} /> : null}
       {piece !== null && supportsLinePlacement(piece) ? <SpacingTile spacing={state.lineSpacing} onCycle={state.cycleLineSpacing} /> : null}
     </>
   )

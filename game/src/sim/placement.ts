@@ -10,6 +10,7 @@ import {
 } from './bracketFaces.ts'
 import { firstAuthoredCell, hasAuthoredSolid, solidCellsInBounds } from './solidCellIndex.ts'
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
+import { effectiveModuleAlign } from './moduleAlign.ts'
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
 import { isFlatOutdoorSurface, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from './outdoorSurfaces.ts'
 import { registerDocumentCache } from './documentCaches.ts'
@@ -43,6 +44,7 @@ import { isPsdCornerPair, isPsdEndCoverSupport, isPsdEndJoin, psdEndOffset, psdE
 import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snapBoardingMark } from './floorDecor.ts'
 import { VENT_WIDTH, VENT_DEPTH, ventCeilingZ } from './vents.ts'
 import { isWallLight, LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec } from './lights.ts'
+import { EXIT_LIGHT_FLOOR, EXIT_LIGHT_WALL, isWallExitLight } from './exitLights.ts'
 import { canopyBodyBoxes, canopyPostCells, CANOPY_ROOF_DROP, pillarSupportsBridge, pillarWidth, pillarOffset, ROOF_THICKNESS, TRUSS_ROOF_BASE, trussRoofTop, BRIDGE_DECK_DEPTH, bridgeBarrierTop } from './structures.ts'
 import { EXIT_L, attachedExitLift, exitDoorCell, exitSpan, exitFloorAt, exitLiftBay, isExitHeadHouse } from './exits.ts'
 import { calligraphyBottom, calligraphyCourses } from './calligraphy.ts'
@@ -401,6 +403,7 @@ export function edgeDecorCurtainShare(a: Module, b: Module): boolean {
  */
 export function edgeDecorCurtainOffset(modules: readonly Module[], decor: Module): [number, number] {
   if (!isEdgeDecor(decor)) return [0, 0]
+  if (effectiveModuleAlign(decor) === 'center') return [0, 0]
   for (const m of outdoorSurfaceIndex(modules).glass) {
     if (m.id === decor.id || m.type !== 'glass') continue
     if (edgeDecorCurtainShare(m, decor)) {
@@ -586,6 +589,25 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       const cy = m.y + 0.5 + offset.y
       const ceiling = lightCeilingZ(m)
       return { x0: cx - width / 2, y0: cy - depth / 2, z0: ceiling - LIGHT_DEPTH, x1: cx + width / 2, y1: cy + depth / 2, z1: ceiling }
+    }
+    case 'exit-light': {
+      if (isWallExitLight(m.cfg)) {
+        const halfD = EXIT_LIGHT_WALL.depth / 2
+        const [dx, dy] = rotateLocal(m.rot, 0, -0.5 + halfD)
+        const [w, d] = rotateLocal(m.rot, EXIT_LIGHT_WALL.width / 2, halfD)
+        const x = m.x + 0.5 + dx
+        const y = m.y + 0.5 + dy
+        const halfH = EXIT_LIGHT_WALL.height / 2
+        return {
+          x0: x - Math.abs(w), y0: y - Math.abs(d), z0: z0 + EXIT_LIGHT_WALL.centerZ - halfH,
+          x1: x + Math.abs(w), y1: y + Math.abs(d), z1: z0 + EXIT_LIGHT_WALL.centerZ + halfH,
+        }
+      }
+      const r = EXIT_LIGHT_FLOOR.radius
+      return {
+        x0: m.x + 0.5 - r, y0: m.y + 0.5 - r, z0,
+        x1: m.x + 0.5 + r, y1: m.y + 0.5 + r, z1: z0 + EXIT_LIGHT_FLOOR.height,
+      }
     }
     case 'sign': {
       // A **hanging** 指示牌 spans the whole storey column, like the 电视 and the
@@ -1108,6 +1130,7 @@ const CEILING_MOUNTED: ReadonlySet<string> = new Set(['tv', 'clock', 'clock-digi
  */
 export function isWallMounted(m: Module): boolean {
   if (m.type === 'light') return isWallLight(m.cfg)
+  if (m.type === 'exit-light') return isWallExitLight(m.cfg)
   if (m.type === 'tvm') return m.cfg.variant === 'recharge-wall'
   if (m.type === 'tunnel-fixture') return m.cfg.variant !== 'floor-conduit'
   if (m.type === 'monitor') return m.cfg.mount === 'wall'
@@ -1133,6 +1156,7 @@ export function wallMountCourses(m: Module): number[] {
   switch (m.type) {
     case 'tvm': return isWallMounted(m) ? [0, 1] : []
     case 'light': return isWallMounted(m) ? [0] : []
+    case 'exit-light': return isWallMounted(m) ? [0] : []
     case 'tunnel-fixture': return isWallMounted(m) ? [0] : []
     case 'urinal': return [0, 1]
     case 'monitor': return m.cfg.mount === 'wall' ? [0, 1, 2] : []
@@ -1201,7 +1225,7 @@ export function wallSide(rot: number | undefined): [number, number] {
 
 /** Align decor to a wall cell; a sub-metre sign has equal top/bottom margins. */
 export function wallDecorAnchorZ(mod: Module, course: number): number {
-  if (mod.type === 'light' && isWallLight(mod.cfg)) return course - 1
+  if ((mod.type === 'light' && isWallLight(mod.cfg)) || (mod.type === 'exit-light' && isWallExitLight(mod.cfg))) return course - 1
   const box = moduleEnvelope(mod)
   if (!box) return course
   const height = box.z1 - box.z0
@@ -1753,6 +1777,7 @@ export function wallFaceOf(m: Module): BracketFace | undefined {
  */
 export function allowsNarrowWallFace(m: Module): boolean {
   if (m.type === 'light') return isWallLight(m.cfg)
+  if (m.type === 'exit-light') return isWallExitLight(m.cfg)
   if (m.type === 'tunnel-fixture') return m.cfg.variant === 'junction-box'
   if (m.type === 'sign') return m.cfg.mount === 'bracket'
   return false
@@ -1778,6 +1803,16 @@ export function wallFaceSpec(m: Module): WallFaceSpec | null {
     case 'light': {
       const spot = m.cfg.variant === 'spot'
       return { halfW: 0.16, depth: spot ? 0.44 : 0.28, z0: z0 + 0.24, z1: z0 + 0.76, narrowAllowed }
+    }
+    case 'exit-light': {
+      const halfH = EXIT_LIGHT_WALL.height / 2
+      return {
+        halfW: EXIT_LIGHT_WALL.width / 2,
+        depth: EXIT_LIGHT_WALL.depth + 0.02,
+        z0: z0 + EXIT_LIGHT_WALL.centerZ - halfH,
+        z1: z0 + EXIT_LIGHT_WALL.centerZ + halfH,
+        narrowAllowed,
+      }
     }
     case 'tunnel-fixture': {
       const [w, d, h] = TUNNEL_FIXTURE_SIZE[m.cfg.variant] ?? TUNNEL_FIXTURE_SIZE['junction-box']
@@ -3073,6 +3108,7 @@ const MOVABLE_TYPES: ReadonlySet<string> = new Set([
   'busstop',
   'bin',
   'extinguisher',
+  'exit-light',
   'vent',
   'light',
   'clock',
@@ -3260,7 +3296,7 @@ export type EquipmentRefusal =
 const FLOOR_EQUIPMENT_BLOCK_CHECK = new Set([
   'gate', 'tvm', 'vending', 'bench', 'cubicle', 'sink', 'urinal',
   'bin', 'extinguisher', 'guidepost', 'busstop', 'clock', 'cctv',
-  'tv', 'sign', 'linemap', 'door', 'tunnel-fixture',
+  'tv', 'sign', 'linemap', 'door', 'tunnel-fixture', 'exit-light',
 ])
 
 const moduleByIdCache = new WeakMap<readonly Module[], Map<string, Module>>()
@@ -3528,6 +3564,7 @@ const MODULE_TYPE_LABELS: Record<string, string> = {
   busstop: msg('bus_stop'),
   bin: msg('bin'),
   extinguisher: msg('extinguisher'),
+  'exit-light': msg('exit_light'),
   'ac-unit': msg('air_conditioner'),
   'tunnel-fixture': msg('tunnel'),
   'electrical-cabinet': msg('equipment_cabinet'),

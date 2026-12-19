@@ -291,6 +291,8 @@ namespace Metro.Build {
         public string CalligraphyColour = "";
         /// <summary>PSD end panel height (`half` | `full`, `psdEndHeight`).</summary>
         public string PsdEndHeight = "";
+        /// <summary>Optional centre-vs-edge placement override (`default` | `center` | `edge`, `moduleAlign`).</summary>
+        public string ModuleAlign = "";
         /// <summary>Skip PSD snapping when probing an unadjusted footprint.</summary>
         public bool SkipPsdCornerSnap;
         internal StationModuleRecord PreviousPsdEnd;
@@ -561,6 +563,9 @@ namespace Metro.Build {
             } else if (StationTunnelRules.FixtureVariant(id) is string tunnelFixture) {
                 parsed.Type = "tunnel-fixture";
                 parsed.Variant = tunnelFixture;
+            } else if (StationFootprints.TryParseExitLightPaletteId(id, out var exitLightVariant)) {
+                parsed.Type = "exit-light";
+                parsed.Variant = exitLightVariant;
             } else if (id == "light-wall" || id == "light-spot" || id == "light-circular" || id == "light-rectangular" || id == "light") {
                 parsed.Type = "light";
                 parsed.Variant = id == "light-wall" ? "wall" : id == "light-spot" ? "spot" : id == "light-rectangular" ? "rectangular" : "circular";
@@ -743,7 +748,7 @@ namespace Metro.Build {
         public static bool IsWallPalette(string paletteId) {
             var id = paletteId ?? "";
             if (StationTunnelRules.FixtureVariant(id) is string fixture) return fixture != "floor-conduit";
-            if (id == "light-wall" || id == "light-spot" || id == "tvm-recharge-wall" || id == "urinal" || id == "mirror" || id == "monitor-wall" || id == "sign-wall" || id == "sign-bracket") return true;
+            if (id == "light-wall" || id == "light-spot" || id.StartsWith("exit-light-wall-", StringComparison.Ordinal) || id == "tvm-recharge-wall" || id == "urinal" || id == "mirror" || id == "monitor-wall" || id == "sign-wall" || id == "sign-bracket") return true;
             if (id == "billboard" || id.StartsWith("billboard-", StringComparison.Ordinal)) return true;
             if (id == "calligraphy" || id.StartsWith("calligraphy-", StringComparison.Ordinal)) return true;
             if (id.StartsWith("linemap-", StringComparison.Ordinal) && id != "linemap-stand") return true;
@@ -953,6 +958,9 @@ namespace Metro.Build {
                     candidate.Set("variant", family.Variant);
                     break;
                 case "tunnel-fixture":
+                    candidate.Set("variant", family.Variant);
+                    break;
+                case "exit-light":
                     candidate.Set("variant", family.Variant);
                     break;
                 case "light":
@@ -1179,6 +1187,17 @@ namespace Metro.Build {
                 default:
                     // Every remaining migrated type has an empty authored cfg.
                     break;
+            }
+            var requestedAlign = Metro.Sim.StationModuleAlign.Normalize(request.ModuleAlign);
+            if (requestedAlign != null && Metro.Sim.StationModuleAlign.TrySpec(
+                    candidate.Type,
+                    candidate.Text("variant"),
+                    candidate.Text("mount"),
+                    candidate.Text("style"),
+                    candidate.Config.ContainsKey("curtainHeight"),
+                    out var alignSpec) &&
+                !string.Equals(requestedAlign, alignSpec.DefaultAlign, StringComparison.Ordinal)) {
+                candidate.Set("align", requestedAlign);
             }
             StationWallAim.AlignDecor(candidate, request.Hit);
             if (index != null) StationWallAim.SnapFixture(index, candidate, request);
@@ -1530,7 +1549,7 @@ namespace Metro.Build {
             "tree", "monitor", "traffic-light", "street-lamp", "rail-signal", "hanger", "court", "ac-unit",
             "electrical-cabinet", "xray-scanner", "metal-detector", "tactile", "floor-mark", "gate", "psd-end", "fence", "tvm",
             "vending", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror",
-            "guidepost", "busstop", "bin", "extinguisher", "vent", "light", "clock", "cctv", "tunnel-fixture",
+            "guidepost", "busstop", "bin", "extinguisher", "exit-light", "vent", "light", "clock", "cctv", "tunnel-fixture",
             "billboard", "glass", "door", "calligraphy", "linemap", "tv", "sign", "exit",
             "pillar", "stair", "escalator", "walkway"
         };
@@ -2190,7 +2209,7 @@ namespace Metro.Build {
             type == "tv" || type == "bench" || type == "cubicle" || type == "gate" ||
             type == "desk" || type == "bin" || type == "door" || type == "calligraphy" ||
             type == "sink" || type == "urinal" || type == "mirror" || type == "tvm" ||
-            type == "vending" || type == "extinguisher" || type == "vent" || type == "clock" ||
+            type == "vending" || type == "extinguisher" || type == "exit-light" || type == "vent" || type == "clock" ||
             type == "monitor" || type == "linemap" || type == "guidepost" || type == "traffic-light" || type == "street-lamp" ||
             type == "rail-signal" || type == "ac-unit" || type == "tree" ||
             type == "metal-detector" || type == "xray-scanner" || type == "checkout" ||

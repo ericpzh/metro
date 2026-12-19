@@ -31,6 +31,7 @@ export interface ToolAdapterState {
   tool: ShellTool
   moduleType: string
   moduleRot: number
+  moduleAlign?: Setting
   gateDoor: Setting
   gateDir?: Setting
   tactileColour?: Setting
@@ -105,6 +106,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
   return {
     moduleType: state.moduleType,
     rotation: state.moduleRot,
+    moduleAlign: state.moduleAlign ?? 'default',
     rotationRail: state.railRot,
     lineId: state.railLineId,
     gateDoor: state.gateDoor,

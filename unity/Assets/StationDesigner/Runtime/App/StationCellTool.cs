@@ -1511,6 +1511,7 @@ namespace Metro.App {
                 CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish"),
                 CalligraphyColour = StationToolSelection.Setting("calligraphyColour"),
                 PsdEndHeight = StationToolSelection.Setting("psdEndHeight"),
+                ModuleAlign = StationToolSelection.Setting("moduleAlign"),
             };
         }
 

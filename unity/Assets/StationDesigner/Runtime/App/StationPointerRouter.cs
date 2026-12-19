@@ -2295,6 +2295,7 @@ namespace Metro.App {
                 request.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
                 request.CalligraphyColour = StationToolSelection.Setting("calligraphyColour");
                 request.PsdEndHeight = StationToolSelection.Setting("psdEndHeight");
+                request.ModuleAlign = StationToolSelection.Setting("moduleAlign");
             }
             return request;
         }
@@ -3995,6 +3996,7 @@ namespace Metro.App {
                 case "tactile": return "tactile-" + Fallback(module.Config.Text("variant"), "guide");
                 case "floor-mark": return "floor-mark-" + Fallback(module.Config.Text("variant"), "boarding");
                 case "light": return StationFootprints.IsWallLight(module.Type, module.Config) ? "light-" + module.Config.Text("variant") : module.Config.Text("variant") == "rectangular" ? "light-rectangular" : "light-circular";
+                case "exit-light": return StationFootprints.ExitLightPaletteId(module.Config);
                 case "tunnel-fixture": return "tunnel-" + module.Config.Text("variant");
                 case "pillar": {
                     var size = module.Config.Text("size");
