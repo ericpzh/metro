@@ -136,7 +136,34 @@ if ($Task -in @('build-web','build-windows')) {
     [pscustomobject]@{ Head=$headAtStart; Inputs=$inputsAtStart; Fixtures=$fixturesAtStart } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 ($build+'.inputs-before.json')
 }
 $p = Start-Process -FilePath $editor -ArgumentList $argsList -WindowStyle Hidden -PassThru
-if (!$p.WaitForExit($TimeoutSeconds * 1000)) { $p.Kill(); $p.WaitForExit(); throw "Unity timed out; see $log" }
+try {
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while (!$p.WaitForExit(250)) {
+        if ([DateTime]::UtcNow -ge $deadline) {
+            if ($IsWindows -or $env:OS -eq 'Windows_NT') {
+                & taskkill /T /F /PID $p.Id 2>$null | Out-Null
+            } else {
+                try { $p.Kill() } catch {}
+            }
+            $p.WaitForExit()
+            throw "Unity timed out; see $log"
+        }
+    }
+    $p.WaitForExit()
+} finally {
+    if ($p -and !$p.HasExited) {
+        if ($IsWindows -or $env:OS -eq 'Windows_NT') {
+            & taskkill /T /F /PID $p.Id 2>$null | Out-Null
+        } else {
+            try { $p.Kill() } catch {}
+        }
+        try { $p.WaitForExit(5000) | Out-Null } catch {}
+        $lockFile = Join-Path $project 'Temp/UnityLockfile'
+        if (Test-Path -LiteralPath $lockFile) {
+            Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
 if ($p.ExitCode -ne 0) { throw "Unity exited $($p.ExitCode); see $log" }
 if ($Task -eq 'test') {
     if (!(Test-Path $xml)) { throw 'Unity did not produce test XML.' }

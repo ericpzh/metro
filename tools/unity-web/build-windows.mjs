@@ -4,7 +4,7 @@
 // Unity Editor and WebGL dev-workspace untouched), rebuilds MetroEditorWebView
 // and game/dist-unity-ui, switches the isolated workspace to Win64, and builds
 // MetroStation.exe via unity/scripts/metro-unity.ps1 build-windows.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { packWindowsExe } from './pack-windows-exe.mjs'
@@ -70,11 +70,79 @@ if (!outDir) {
   outDir = join(workspace, 'builds', `build-${stamp}`)
 }
 
+let activeChild = null
+let shuttingDown = false
+
+function killProcessTree(pid) {
+  if (!pid) return
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true })
+  } else {
+    try { process.kill(-pid, 'SIGTERM') } catch {
+      try { process.kill(pid, 'SIGTERM') } catch {}
+    }
+  }
+}
+
+function stopWorkspaceUnityProcesses() {
+  if (process.platform === 'win32') {
+    const winDir = projectDir.replace(/\//g, '\\').replace(/'/g, "''")
+    const posixDir = projectDir.replace(/\\/g, '/').replace(/'/g, "''")
+    const ps = [
+      `$w = '${winDir}'`,
+      `$p = '${posixDir}'`,
+      "Get-CimInstance Win32_Process -Filter 'Name = \"Unity.exe\"' -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and ($_.CommandLine.IndexOf($w, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.CommandLine.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) } | ForEach-Object { taskkill /T /F /PID $_.ProcessId | Out-Null }",
+    ].join('; ')
+    spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], { stdio: 'ignore', windowsHide: true })
+  }
+  const lockFile = join(projectDir, 'Temp/UnityLockfile')
+  try {
+    if (existsSync(lockFile)) rmSync(lockFile, { force: true })
+  } catch {
+    // Ignore if another unrelated process still holds it.
+  }
+}
+
+function handleInterrupt(signal) {
+  if (shuttingDown) return
+  shuttingDown = true
+  console.log(`\n[unity-win] Interrupted (${signal}); stopping child build processes and releasing workspace lock...`)
+  if (activeChild?.pid) {
+    killProcessTree(activeChild.pid)
+    activeChild = null
+  }
+  stopWorkspaceUnityProcesses()
+  const code = signal === 'SIGINT' ? 130 : signal === 'SIGTERM' ? 143 : 129
+  process.exit(code)
+}
+
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => handleInterrupt(sig))
+}
+
 function run(cmd, cmdArgs, label, opts = {}) {
   console.log(`[unity-win] ${label}...`)
-  const res = spawnSync(cmd, cmdArgs, { cwd: repo, stdio: 'inherit', shell: false, ...opts })
-  if (res.error) throw res.error
-  if ((res.status ?? 1) !== 0) throw new Error(`${label} failed with exit code ${res.status}`)
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(cmd, cmdArgs, {
+      cwd: repo,
+      stdio: 'inherit',
+      shell: false,
+      detached: process.platform !== 'win32',
+      ...opts,
+    })
+    activeChild = child
+    child.on('error', (err) => {
+      if (activeChild === child) activeChild = null
+      rejectPromise(err)
+    })
+    child.on('close', (code, signal) => {
+      if (activeChild === child) activeChild = null
+      if (shuttingDown) return
+      if (signal) return rejectPromise(new Error(`${label} terminated by ${signal}`))
+      if ((code ?? 1) !== 0) return rejectPromise(new Error(`${label} failed with exit code ${code}`))
+      resolvePromise()
+    })
+  })
 }
 
 function robocopy(src, dst, flags) {
@@ -98,11 +166,11 @@ function resolveUnityEditor() {
 }
 
 // 1. Rebuild WebView2 host + React UI bundle so StreamingAssets/MetroUi is always fresh.
-run('dotnet', ['build', join(repo, 'tools/unity-editor-ui/MetroEditorWebView.csproj'), '-c', 'Release'], 'Building MetroEditorWebView.exe')
+await run('dotnet', ['build', join(repo, 'tools/unity-editor-ui/MetroEditorWebView.csproj'), '-c', 'Release'], 'Building MetroEditorWebView.exe')
 if (process.platform === 'win32') {
-  run('cmd.exe', ['/d', '/s', '/c', 'npm --prefix game run build:unity-ui'], 'Building React UI bundle (game/dist-unity-ui)')
+  await run('cmd.exe', ['/d', '/s', '/c', 'npm --prefix game run build:unity-ui'], 'Building React UI bundle (game/dist-unity-ui)')
 } else {
-  run('npm', ['--prefix', 'game', 'run', 'build:unity-ui'], 'Building React UI bundle (game/dist-unity-ui)')
+  await run('npm', ['--prefix', 'game', 'run', 'build:unity-ui'], 'Building React UI bundle (game/dist-unity-ui)')
 }
 
 // 2. Sync unity/ sources into isolated .preview/unity/win-workspace/project.
@@ -164,12 +232,12 @@ if (needsBootstrap || needsPassengerScene || !existsSync(targetMarker)) {
   const prepArgs = ['-batchmode', '-nographics', '-quit', '-projectPath', projectDir, '-buildTarget', 'Win64', '-logFile', prepLog]
   if (needsPassengerScene) {
     prepArgs.push('-executeMethod', 'Metro.Editor.StationLocalProfile.PrepareLocalWebBuild')
-    run(editorExe, prepArgs, 'Preparing Win64 scene with local soft-human passenger cohort')
+    await run(editorExe, prepArgs, 'Preparing Win64 scene with local soft-human passenger cohort')
   } else if (needsBootstrap) {
     prepArgs.push('-executeMethod', 'Metro.Editor.StationGameScene.Generate')
-    run(editorExe, prepArgs, 'Bootstrapping StationGameLocal on Win64')
+    await run(editorExe, prepArgs, 'Bootstrapping StationGameLocal on Win64')
   } else {
-    run(editorExe, prepArgs, 'Switching isolated workspace target to Win64')
+    await run(editorExe, prepArgs, 'Switching isolated workspace target to Win64')
   }
   writeFileSync(targetMarker, new Date().toISOString())
 }
@@ -187,7 +255,7 @@ const buildWinArgs = [
 if (hasLocalPassengers) {
   buildWinArgs.push('-ScenePath', localPassengerScene)
 }
-run('powershell', buildWinArgs, `Building MetroStation.exe (${configuration}${hasLocalPassengers ? ', with passengers' : ''})`)
+await run('powershell', buildWinArgs, `Building MetroStation.exe (${configuration}${hasLocalPassengers ? ', with passengers' : ''})`)
 
 const playerDir = join(outDir, `windows-${configuration}`)
 const exePath = join(playerDir, 'MetroStation.exe')
@@ -250,7 +318,7 @@ if (buildMsix) {
 } else {
   const stagedWebViewBin = join(playerDir, 'MetroStation_Data/StreamingAssets/MetroUi/bin')
   rmSync(stagedWebViewBin, { recursive: true, force: true })
-  run('dotnet', [
+  await run('dotnet', [
     'publish',
     join(repo, 'tools/unity-editor-ui/MetroEditorWebView.csproj'),
     '-c', 'Release',
