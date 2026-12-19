@@ -1352,7 +1352,8 @@ namespace Metro.App {
         /// </summary>
         public static bool TryBuildPreview(
             StationModuleRecord record, StationIndex index, RuntimeCatalogue catalogue,
-            Transform parent, Material ghostMaterial, out GameObject root, out List<Mesh> meshes) {
+            Transform parent, Material ghostMaterial, out GameObject root, out List<Mesh> meshes,
+            Func<Material, Material> tintMaterial = null) {
             root = null;
             meshes = null;
             if (record?.Facts == null || parent == null || ghostMaterial == null || !Owns(record.Type)) return false;
@@ -1396,9 +1397,15 @@ namespace Metro.App {
             }
             foreach (var r in root.GetComponentsInChildren<Renderer>(true)) {
                 if (r == null) continue;
-                int count = Mathf.Max(1, r.sharedMaterials.Length);
+                var src = r.sharedMaterials;
+                int count = Mathf.Max(1, src.Length);
                 var mats = new Material[count];
-                for (int i = 0; i < count; i++) mats[i] = ghostMaterial;
+                for (int i = 0; i < count; i++) {
+                    var sourceMat = i < src.Length ? src[i] : null;
+                    mats[i] = tintMaterial != null && sourceMat != null && sourceMat != ghostMaterial
+                        ? tintMaterial(sourceMat)
+                        : ghostMaterial;
+                }
                 r.sharedMaterials = mats;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;

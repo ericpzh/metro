@@ -275,21 +275,37 @@ and per-model triangle counts, see
     `CanPreviewBuildHoverAndRefreshInHideUiMode`).
   - Selection draws the module's rendered bounds expanded by `SelectionPad = 0.06 m`
     as a `#55b6ff` `MeshTopology.Lines` box.
-  - Placement previews pin `renderer.forceMeshLod = 0` so ghosts stay full detail,
-    and `Tinted` uses `StationGlass.Create` straight-alpha URP Lit materials so
-    player builds preserve transparency.
+  - Catalogue prefab previews and prefab-backed openings (`OpeningModuleViews.TryBuildPreview`
+    `tintMaterial` callback) clone and lightly tint each source material via
+    `StationPlacementPreview.GhostMaterialFor` / `ApplyPreviewTint` (cached per
+    valid/blocked state, pruned/destroyed in `OnDestroy`) so textures, per-part
+    colour contrast, emissive screens, and alpha-cutout foliage (`_ALPHATEST_ON`
+    with scaled cutoff) remain visible instead of flattening to one blue material:
+    valid clones lerp `28%` toward `(0.16, 0.62, 1)` (`58%` toward `(1, 0.22, 0.18)`
+    when blocked), clear `_GlassOptics`/`_StainlessParams`/`_ShowcaseLight`, clamp
+    metallic to `0.55`, keep original backface culling, and write depth (`_ZWrite = 1`)
+    on opaque-source parts at `Transparent` (`0.78` valid / `0.72` blocked alpha)
+    while keeping already-transparent glass panes clearer (`_ZWrite = 0`,
+    `Transparent + 1`, `0.6x` tint strength). Fallback `Tinted` uses
+    `StationGlass.Create` straight-alpha single-sided URP Lit materials with
+    `_ZWrite = 1` so player builds preserve transparency
+    (`StationPreviewShapeParityTests.PrefabPlacementPreviewPreservesPerPartMaterialsAndDetail`).
   - Sign previews (`TryBuildSignGhost`) build through `StationSignView.Build`
     with `StationCeilingMounts.ForIndex` (`hangCeilingLocal`) and
     `StationSignViews.Placement` so ceiling, hanger, wall, and booth ghosts
     match final snapped heights and board widths; face slots render via a
     single-sided unlit `Metro/Station Highlight` template (`renderQueue = Transparent + 5`)
-    with `StationSignView.SetFaceTint`, bind to `StationSignSignage.Cache`
+    with `StationSignView.SetFaceTint` (`#289eff` 30% valid / `#ff3030` 55% refused,
+    `0.80` alpha), bind to `StationSignSignage.Cache`
     (preserving subscriptions across hover moves via `DetachSignBindings` /
     `ReleaseSignBindings`), and read composed/picked `signBoards` forwarded by
     `toolAdapter.ts` (`StationSelectionPreviewTests`).
   - Room tool previews (`ShowZone` after `editHost.EnsureBound(host)`) render
     translucent 3D booths via `BoothModuleViews.TryBuild` +
-    `StationMaterials.CreateGhost` (`#168cff` valid / `#ff3030` refused) plus
+    `StationMaterials.CreateGhost` (`#289eff` valid at `0.76`/`0.28` alpha &
+    `0.30` tint strength / `#ff3030` refused at `0.68`/`0.34` alpha & `0.58`
+    tint strength, `doubleSided: false`, `_ZWrite = 1` on solid parts, glass at
+    `Transparent + 1`) plus
     auto-stocked staff benches (`StationFacilityPlanner.BoothBenchSpots`), clash
     outlines, and the flat corner cursor ring; zone hover/paint uses a dedicated
     per-colour `zoneMaterial` and clears on refused/stale releases (`StationZoneBrushTests`).

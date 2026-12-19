@@ -1459,5 +1459,60 @@ namespace Metro.EditModeTests {
             preview.ClearSelection();
             Assert.AreEqual(0, ArrowCount());
         }
+
+        [Test]
+        public void PrefabPlacementPreviewPreservesPerPartMaterialsAndDetail() {
+            LoadStation(FloorStationJson(minX: -6, maxX: 14, minY: -6, maxY: 14, floorZ: 0), activeLevel: 0);
+            var preview = StationEditHost.Ensure().Preview;
+
+            var vending = new StationEditDraft { Id = "g-vending", Type = "vending", X = 4, Y = 4, Z = 0, Rotation = 0 };
+            preview.Show(new StationPlacementPlan { Candidate = vending, Reason = "" });
+
+            var okMats = preview.GetComponentsInChildren<Renderer>(false)
+                .Where(r => r != null && r.gameObject.name != "preview-direction-arrow")
+                .SelectMany(r => r.sharedMaterials)
+                .Where(m => m != null)
+                .Distinct()
+                .ToArray();
+
+            Assert.Greater(okMats.Length, 1,
+                "Vending machine preview must preserve distinct per-part materials instead of collapsing to one flat blue material");
+            Assert.IsTrue(okMats.All(m => m.name.EndsWith(" (preview ok)", StringComparison.Ordinal)),
+                "Every prefab preview material should be a cached per-source preview clone");
+            Assert.IsTrue(okMats.Any(m => m.renderQueue == (int)UnityEngine.Rendering.RenderQueue.Transparent &&
+                (!m.HasProperty("_ZWrite") || m.GetFloat("_ZWrite") > 0.5f)),
+                "Opaque-source preview parts should write depth at Transparent queue to prevent backface/interior muddying");
+            Assert.IsTrue(okMats.Any(m =>
+                (m.HasProperty("_BaseColor") && m.GetColor("_BaseColor").a < 0.5f) ||
+                (m.HasProperty("baseColorFactor") && m.GetColor("baseColorFactor").a < 0.5f)),
+                "Already-transparent glass panes on vending previews should remain clearer than solid chassis parts");
+
+            // Blocked preview switches to distinct red-tinted per-part clones without overwriting valid cache.
+            preview.Show(new StationPlacementPlan { Candidate = vending, Reason = "occupied" });
+            var badMats = preview.GetComponentsInChildren<Renderer>(false)
+                .Where(r => r != null && r.gameObject.name != "preview-direction-arrow")
+                .SelectMany(r => r.sharedMaterials)
+                .Where(m => m != null)
+                .Distinct()
+                .ToArray();
+            Assert.Greater(badMats.Length, 1, "Blocked vending preview must still preserve distinct per-part materials");
+            Assert.IsTrue(badMats.All(m => m.name.EndsWith(" (preview bad)", StringComparison.Ordinal)),
+                "Blocked prefab preview materials should use distinct bad preview clones");
+
+            // Prefab-backed fare gate opening also preserves per-part materials.
+            var gate = new StationEditDraft { Id = "g-gate-mat", Type = "gate", X = 6, Y = 4, Z = 0, Rotation = 0 };
+            gate.Set("door", "lane");
+            preview.Show(new StationPlacementPlan { Candidate = gate, Reason = "" });
+            var gateMats = preview.GetComponentsInChildren<Renderer>(false)
+                .Where(r => r != null && r.gameObject.name != "preview-direction-arrow")
+                .SelectMany(r => r.sharedMaterials)
+                .Where(m => m != null)
+                .Distinct()
+                .ToArray();
+            Assert.Greater(gateMats.Length, 1,
+                "Gate preview must preserve distinct prefab materials instead of flattening to one blue material");
+
+            preview.ClearAll();
+        }
     }
 }

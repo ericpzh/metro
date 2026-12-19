@@ -134,6 +134,9 @@ namespace Metro.App {
         Views.StationStreetModuleRenderer.TrackPreviewPalette bridgeOkPalette;
         Views.StationStreetModuleRenderer.TrackPreviewPalette bridgeBadPalette;
         readonly List<Material> bridgePaletteOwned = new List<Material>();
+        readonly Dictionary<Material, Material> prefabOkMaterials = new Dictionary<Material, Material>();
+        readonly Dictionary<Material, Material> prefabBadMaterials = new Dictionary<Material, Material>();
+        readonly List<Material> deadPreviewMaterialKeys = new List<Material>();
         StationMaterials boothOkMaterials;
         StationMaterials boothBadMaterials;
         StationIndex index;
@@ -1138,9 +1141,15 @@ namespace Metro.App {
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
             if (shader == null) return null;
             var tint = ok
-                ? new Color(0x16 / 255f, 0x8c / 255f, 1f, 1f)
+                ? new Color(0x28 / 255f, 0x9e / 255f, 1f, 1f)
                 : new Color(1f, 0x30 / 255f, 0x30 / 255f, 1f);
-            var palette = StationMaterials.CreateGhost(shader, tint, 0.62f, 0.34f);
+            var palette = StationMaterials.CreateGhost(
+                shader,
+                tint,
+                solidOpacity: ok ? 0.76f : 0.68f,
+                glassOpacity: ok ? 0.28f : 0.34f,
+                tintStrength: ok ? 0.30f : 0.58f,
+                doubleSided: false);
             if (ok) boothOkMaterials = palette; else boothBadMaterials = palette;
             return palette;
         }
@@ -2344,6 +2353,7 @@ namespace Metro.App {
             boothOkMaterials = null;
             boothBadMaterials?.Dispose();
             boothBadMaterials = null;
+            ClearPrefabPreviewMaterials();
         }
 
         static void Destroy(UnityEngine.Object value) {
@@ -2524,7 +2534,7 @@ namespace Metro.App {
                 string.Equals(draft.Type, "gate", StringComparison.Ordinal) ||
                 string.Equals(draft.Type, "platform-edge", StringComparison.Ordinal)) {
                 if (OpeningModuleViews.TryBuildPreview(record, index, world?.Catalogue, transform, material,
-                        out var openGo, out var openMeshes)) {
+                        out var openGo, out var openMeshes, src => GhostMaterialFor(src, ok, colour))) {
                     TrackOwnedMeshes(openMeshes, target);
                     if (string.Equals(draft.Type, "gate", StringComparison.Ordinal)) {
                         string gateDoor = record.Config.Text("door");
@@ -2600,12 +2610,15 @@ namespace Metro.App {
                 if (renderer == null) continue;
                 var filter = renderer.GetComponent<MeshFilter>();
                 var mesh = filter != null ? filter.sharedMesh : null;
-                int count = renderer.sharedMaterials.Length;
+                var sourceMaterials = renderer.sharedMaterials;
+                int count = sourceMaterials.Length;
                 var materials = new Material[count];
                 for (int i = 0; i < count; i++) {
                     bool isLine = mesh != null && mesh.subMeshCount > 0 &&
                         mesh.GetTopology(Mathf.Min(i, mesh.subMeshCount - 1)) != MeshTopology.Triangles;
-                    materials[i] = isLine ? (lineMaterial ??= TintedUnlit(ok, colour)) : material;
+                    materials[i] = isLine
+                        ? (lineMaterial ??= TintedUnlit(ok, colour))
+                        : GhostMaterialFor(sourceMaterials[i], ok, colour);
                 }
                 renderer.sharedMaterials = materials;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -2793,10 +2806,10 @@ namespace Metro.App {
                 StationSignViews.Placement(record),
                 StationSignViews.Rotation(record));
             var baseTint = ok
-                ? new Color(0x16 / 255f, 0x8c / 255f, 1f, 1f)
+                ? new Color(0x28 / 255f, 0x9e / 255f, 1f, 1f)
                 : new Color(1f, 0x30 / 255f, 0x30 / 255f, 1f);
-            var faceTint = Color.Lerp(Color.white, baseTint, ok ? 0.45f : 0.55f);
-            faceTint.a = 0.78f;
+            var faceTint = Color.Lerp(Color.white, baseTint, ok ? 0.30f : 0.55f);
+            faceTint.a = 0.80f;
             view.SetFaceTint(faceTint);
             foreach (var renderer in view.GetComponentsInChildren<Renderer>(true)) {
                 if (renderer == null) continue;
@@ -3191,15 +3204,163 @@ namespace Metro.App {
             return index != null ? index.GetModule(moduleId) : null;
         }
 
-        /// <summary>The one accepted (blue) or refused (red) ghost material, cached per preview.</summary>
+        /// <summary>
+        /// Clone and lightly tint one prefab source material for placement previews, preserving
+        /// textures, per-part colour contrast, glass transparency, alpha-cutout foliage, and
+        /// backface culling so model detail stays clearly readable instead of turning into flat blue.
+        /// </summary>
+        Material GhostMaterialFor(Material source, bool ok, Color fallbackColour) {
+            if (source == null) return Tinted(ok, fallbackColour);
+            var cache = ok ? prefabOkMaterials : prefabBadMaterials;
+            if (cache.TryGetValue(source, out var cached) && cached != null) return cached;
+            if (cache.Count > 256) PruneDeadPreviewMaterials(cache);
+            var clone = new Material(source) {
+                name = source.name + (ok ? " (preview ok)" : " (preview bad)"),
+                enableInstancing = source.enableInstancing,
+            };
+            ApplyPreviewTint(source, clone, ok);
+            cache[source] = clone;
+            return clone;
+        }
+
+        static void ApplyPreviewTint(Material source, Material clone, bool ok) {
+            if (clone.HasProperty("_GlassOptics")) clone.SetVector("_GlassOptics", Vector4.zero);
+            if (clone.HasProperty("_StainlessParams")) clone.SetVector("_StainlessParams", Vector4.zero);
+            if (clone.HasProperty("_ShowcaseLight")) clone.SetVector("_ShowcaseLight", Vector4.zero);
+            if (clone.HasProperty("_Surface")) clone.SetFloat("_Surface", 1f);
+            if (clone.HasProperty("_Blend")) clone.SetFloat("_Blend", 0f);
+            if (clone.HasProperty("_BlendModePreserveSpecular")) clone.SetFloat("_BlendModePreserveSpecular", 0f);
+            if (clone.HasProperty("_SrcBlend")) clone.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (clone.HasProperty("_DstBlend")) clone.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (clone.HasProperty("_SrcBlendAlpha")) clone.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            if (clone.HasProperty("_DstBlendAlpha")) clone.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (clone.HasProperty("_AlphaDstBlend")) clone.SetFloat("_AlphaDstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (clone.HasProperty("_ZTestGBuffer")) clone.SetFloat("_ZTestGBuffer", (float)UnityEngine.Rendering.CompareFunction.Equal);
+            if (clone.HasProperty("_CastShadows")) clone.SetFloat("_CastShadows", 0f);
+
+            float baseAlpha = source.HasProperty("_BaseColor") ? source.GetColor("_BaseColor").a
+                : source.HasProperty("_Color") ? source.GetColor("_Color").a
+                : source.HasProperty("baseColorFactor") ? source.GetColor("baseColorFactor").a : 1f;
+            bool sourceTransparent = baseAlpha < 0.999f ||
+                source.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") ||
+                string.Equals(source.GetTag("RenderType", false), "Transparent", StringComparison.OrdinalIgnoreCase);
+            bool sourceAlphaCutout = source.IsKeywordEnabled("_ALPHATEST_ON");
+
+            var tint = ok
+                ? new Color(0.16f, 0.62f, 1f, 1f)
+                : new Color(1f, 0.22f, 0.18f, 1f);
+            float tintStrength = ok ? 0.28f : 0.58f;
+            if (sourceTransparent) tintStrength *= 0.6f;
+
+            float resolvedAlpha = sourceTransparent
+                ? Mathf.Clamp01(baseAlpha * (ok ? 0.65f : 0.70f))
+                : (ok ? 0.78f : 0.72f);
+
+            if (clone.HasProperty("_BaseColor")) {
+                var c = source.HasProperty("_BaseColor") ? source.GetColor("_BaseColor") : clone.GetColor("_BaseColor");
+                c = Color.Lerp(c, tint, tintStrength);
+                c.a = resolvedAlpha;
+                clone.SetColor("_BaseColor", c);
+            }
+            if (clone.HasProperty("_Color")) {
+                var c = source.HasProperty("_Color") ? source.GetColor("_Color") : clone.GetColor("_Color");
+                c = Color.Lerp(c, tint, tintStrength);
+                c.a = resolvedAlpha;
+                clone.SetColor("_Color", c);
+            }
+            if (clone.HasProperty("baseColorFactor")) {
+                var c = source.HasProperty("baseColorFactor") ? source.GetColor("baseColorFactor") : clone.GetColor("baseColorFactor");
+                c = Color.Lerp(c, tint, tintStrength);
+                c.a = resolvedAlpha;
+                clone.SetColor("baseColorFactor", c);
+            }
+            if (clone.HasProperty("_EmissionColor") && source.HasProperty("_EmissionColor")) {
+                var em = source.GetColor("_EmissionColor");
+                if (em.maxColorComponent > 0.001f) {
+                    clone.SetColor("_EmissionColor", Color.Lerp(em, tint * em.maxColorComponent, tintStrength) * 0.75f);
+                }
+            }
+            if (clone.HasProperty("emissiveFactor") && source.HasProperty("emissiveFactor")) {
+                var em = source.GetColor("emissiveFactor");
+                if (em.maxColorComponent > 0.001f) {
+                    clone.SetColor("emissiveFactor", Color.Lerp(em, tint * em.maxColorComponent, tintStrength) * 0.75f);
+                }
+            }
+            if (clone.HasProperty("_Metallic")) {
+                clone.SetFloat("_Metallic", Mathf.Min(clone.GetFloat("_Metallic"), 0.55f));
+            }
+            if (clone.HasProperty("metallicFactor")) {
+                clone.SetFloat("metallicFactor", Mathf.Min(clone.GetFloat("metallicFactor"), 0.55f));
+            }
+
+            // Opaque-source preview parts write depth so front details (buttons, bezels, trim)
+            // never get muddied by interior/back faces alpha-stacking over them, while still
+            // blending translucently over the already-drawn opaque station behind them.
+            bool writeDepth = !sourceTransparent && !sourceAlphaCutout;
+            if (clone.HasProperty("_ZWrite")) clone.SetFloat("_ZWrite", writeDepth ? 1f : 0f);
+
+            clone.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            clone.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            if (clone.shader != null && clone.shader.name.StartsWith("Shader Graphs/glTF-", StringComparison.Ordinal)) {
+                clone.EnableKeyword("_DISABLE_SSR_TRANSPARENT");
+                clone.EnableKeyword("_ENABLE_FOG_ON_TRANSPARENT");
+                clone.SetShaderPassEnabled("TransparentDepthPrepass", false);
+                clone.SetShaderPassEnabled("TransparentDepthPostpass", false);
+                clone.SetShaderPassEnabled("TransparentBackface", false);
+                clone.SetShaderPassEnabled("RayTracingPrepass", false);
+                clone.SetShaderPassEnabled("DepthOnly", false);
+                clone.SetShaderPassEnabled("ShadowCaster", false);
+            }
+            if (!sourceAlphaCutout) {
+                clone.DisableKeyword("_ALPHATEST_ON");
+            } else {
+                if (clone.HasProperty("alphaCutoff") && source.HasProperty("alphaCutoff"))
+                    clone.SetFloat("alphaCutoff", source.GetFloat("alphaCutoff") * resolvedAlpha);
+                if (clone.HasProperty("_Cutoff") && source.HasProperty("_Cutoff"))
+                    clone.SetFloat("_Cutoff", source.GetFloat("_Cutoff") * resolvedAlpha);
+            }
+            clone.SetOverrideTag("RenderType", "Transparent");
+            clone.renderQueue = sourceTransparent
+                ? (int)UnityEngine.Rendering.RenderQueue.Transparent + 1
+                : (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
+
+        void PruneDeadPreviewMaterials(Dictionary<Material, Material> cache) {
+            deadPreviewMaterialKeys.Clear();
+            foreach (var kv in cache) {
+                if (kv.Key == null || kv.Value == null) deadPreviewMaterialKeys.Add(kv.Key);
+            }
+            for (int i = 0; i < deadPreviewMaterialKeys.Count; i++) {
+                var key = deadPreviewMaterialKeys[i];
+                if (cache.TryGetValue(key, out var clone) && clone != null) Destroy(clone);
+                cache.Remove(key);
+            }
+            deadPreviewMaterialKeys.Clear();
+        }
+
+        void ClearPrefabPreviewMaterials() {
+            foreach (var clone in prefabOkMaterials.Values) {
+                if (clone != null) Destroy(clone);
+            }
+            prefabOkMaterials.Clear();
+            foreach (var clone in prefabBadMaterials.Values) {
+                if (clone != null) Destroy(clone);
+            }
+            prefabBadMaterials.Clear();
+        }
+
+        /// <summary>The one accepted (blue) or refused (red) fallback ghost material, cached per preview.</summary>
         Material Tinted(bool ok, Color colour) {
             if (ok && okMaterial != null) return okMaterial;
             if (!ok && badMaterial != null) return badMaterial;
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
+            var tint = ok ? new Color(0.24f, 0.66f, 1f, 1f) : new Color(colour.r, colour.g, colour.b, 1f);
+            float alpha = ok ? 0.56f : 0.58f;
             var material = shader != null
                 ? StationGlass.Create(shader, ok ? "edit ghost" : "edit refusal",
-                    new Color(colour.r, colour.g, colour.b, 1f), colour.a, 0.25f, 0f, doubleSided: true)
+                    tint, alpha, 0.32f, 0f, doubleSided: false)
                 : new Material(Shader.Find("Sprites/Default")) { name = ok ? "edit ghost" : "edit refusal" };
+            if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 1f);
             if (ok) okMaterial = material; else badMaterial = material;
             return material;
         }

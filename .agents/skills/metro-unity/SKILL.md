@@ -141,7 +141,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (`StationWorkPlanePlacementTests`); `StationCellTool.WantsWorkPlane` stays restricted to structure cell tools (never `module`/`ModuleRun`), and `StationPointerRouter.BuildRequest` (`CanPlaceOnWorkPlane`) keeps ground-only non-structure elements off non-solid virtual-grid `WorkPlane` hits so they require real floor/ground, visible virtual street (`WorkPlane.Solid`), or `IsExitFloorAt` while wall/ceiling pieces still resolve over air.
   `StationPlacementPreview` keeps hover, selection, ghosts, and the 1 m grid
   cursor ring (`cursorOwned` / `BuildCursorRing`) separate outside document
-  commits, uses `StationHighlight.shader` for retained erase batches,
+  commits, clones and lightly tints per-part prefab materials via `GhostMaterialFor` / `ApplyPreviewTint` (also wired through `OpeningModuleViews.TryBuildPreview`'s `tintMaterial` callback; `_ZWrite = 1` on opaque-source parts, backface culling kept, glass panes clearer at `Transparent + 1`, with matching single-sided `StationMaterials.CreateGhost` booth palettes and `Tinted` fallback; `StationPreviewShapeParityTests.PrefabPlacementPreviewPreservesPerPartMaterialsAndDetail`), uses `StationHighlight.shader` for retained erase batches,
   `ShowCellHover` (including compound cuts), and live station-name calligraphy
   previews (`TryBuildCalligraphyGhost` → `StationCalligraphyArtwork.BindPreview`
   with `_CALLIGRAPHY_TINT` transparent stroke tinting, sharing the world's

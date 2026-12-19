@@ -48,15 +48,20 @@ namespace Metro.App {
         /// distinct inside a translucent room preview.
         /// </summary>
         public static StationMaterials CreateGhost(Shader shader, Color tint, float solidOpacity = 0.62f,
-            float glassOpacity = 0.34f) {
+            float glassOpacity = 0.34f, float tintStrength = 0.72f, bool doubleSided = true) {
             if (!shader) throw new ArgumentNullException(nameof(shader));
             var mats = new Material[Colours.Length];
             for (int i = 0; i < mats.Length; i++) {
                 Color baseColour = i == Glass ? (Color)StationGlass.DefaultTint : (Color)Colours[i];
-                Color washed = Color.Lerp(baseColour, tint, 0.72f);
+                Color washed = Color.Lerp(baseColour, tint, tintStrength);
                 float alpha = i == Glass ? glassOpacity : solidOpacity;
                 float smoothness = i == Glass ? 0.85f : 0.25f;
-                mats[i] = StationGlass.Create(shader, "ghost palette " + i, washed, alpha, smoothness, 0f, true);
+                var mat = StationGlass.Create(shader, "ghost palette " + i, washed, alpha, smoothness, 0f, doubleSided);
+                if (!doubleSided && i != Glass && mat.HasProperty("_ZWrite")) {
+                    mat.SetFloat("_ZWrite", 1f);
+                }
+                if (i == Glass) mat.renderQueue = StationGlass.TransparentQueue + 1;
+                mats[i] = mat;
             }
             return new StationMaterials(mats);
         }
