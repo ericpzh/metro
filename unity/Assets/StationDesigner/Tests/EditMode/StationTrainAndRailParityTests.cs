@@ -1696,6 +1696,28 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(-1, OpeningModuleViews.PsdHeaderFor(new OpeningModuleViews.OpeningRequest {
                 Dir = "down", Side = "right", StationName = "A", DownTerminus = "B",
             }).Arrow, "down/right arrow");
+
+            // 6. Stub-end ('terminal') platforms flip to the opposite outbound direction at a terminus.
+            var stubAtUpEnd = OpeningModuleViews.PsdHeaderFor(new OpeningModuleViews.OpeningRequest {
+                Dir = StationTrainPose.TerminalDirection, Side = "right", LineId = "1",
+                StationName = " 西塱 ", UpTerminus = "西塱", UpTerminusEn = "Xilang",
+                DownTerminus = "广州东站", DownTerminusEn = "Guangzhou East Railway Station",
+            });
+            Assert.IsFalse(stubAtUpEnd.Terminal, "stub-end platform must not display Terminal");
+            Assert.AreEqual("down", stubAtUpEnd.Direction, "stub-end platform flips to opposite outbound direction");
+            Assert.AreEqual("广州东站", stubAtUpEnd.Destination, "stub-end platform displays outbound destination");
+            Assert.AreEqual("Guangzhou East Railway Station", stubAtUpEnd.DestinationEn);
+            Assert.AreEqual(-1, stubAtUpEnd.Arrow, "stub-end arrow matches flipped outbound direction");
+
+            Assert.AreEqual("up", StationTrainPose.DestinationDirection(
+                StationTrainPose.TerminalDirection, "down", "西塱", "广州东站", "广州东站"),
+                "down-default line flips to up at down terminus");
+            Assert.AreEqual("down", StationTrainPose.DestinationDirection(
+                StationTrainPose.TerminalDirection, "down", "西塱", "广州东站", "西塱"),
+                "down-default line stays outbound at up terminus");
+            Assert.AreEqual("up", StationTrainPose.DestinationDirection(
+                StationTrainPose.TerminalDirection, "up", "西塱", "广州东站", "动物园"),
+                "intermediate station keeps line default direction");
         }
 
         [Test]

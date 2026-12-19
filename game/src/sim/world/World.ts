@@ -990,7 +990,7 @@ export class World {
         if (!anchor) continue
         const active = this.trains.find((t) => t.line === line.id && t.track === trackId)
         services.push({
-          lineId: line.id, trackId, trainState: active?.state, direction: railLineDirection(track?.cfg.dir, line.direction),
+          lineId: line.id, trackId, trainState: active?.state, direction: railLineDirection(track?.cfg.dir, line.direction, line, this.data.name),
           x: anchor.x, y: anchor.y, z: anchor.z, fx: anchor.fx, fy: anchor.fy,
           halfLength: track ? track.w / 2 : 0,
           departureSeconds: trainDepartureSeconds(active),

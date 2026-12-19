@@ -59,9 +59,23 @@ namespace Metro.Sim {
     public static class StationTrainPose {
         public const string TerminalDirection = "terminal";
 
-        /// <summary>A terminal uses the line's configured direction for destination signage.</summary>
-        public static string DestinationDirection(string direction, string fallback = "up") =>
-            direction == "up" || direction == "down" ? direction : fallback == "down" ? "down" : "up";
+        /// <summary>
+        /// A terminal platform uses the line's configured direction for destination signage,
+        /// flipping to the opposite outbound direction when that direction terminates at this station.
+        /// </summary>
+        public static string DestinationDirection(string direction, string fallback = "up",
+            string upTerminus = null, string downTerminus = null, string stationName = null) {
+            if (direction == "up" || direction == "down") return direction;
+            string resolved = fallback == "down" ? "down" : "up";
+            if (direction == TerminalDirection && !string.IsNullOrWhiteSpace(stationName)) {
+                string station = stationName.Trim();
+                string primaryDest = ((resolved == "down" ? downTerminus : upTerminus) ?? "").Trim();
+                if (primaryDest.Length > 0 && string.Equals(primaryDest, station, StringComparison.Ordinal)) {
+                    return resolved == "down" ? "up" : "down";
+                }
+            }
+            return resolved;
+        }
 
         /// <summary>Use the sole connected end. The local negative end wins when both or neither connect.</summary>
         public static int TerminalApproachSign(double width, double back, double forward) =>

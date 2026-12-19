@@ -117,6 +117,7 @@ namespace Metro.App.Views {
             var curTracks = activeIdx?.ModulesOfType("track");
             var curEdges = activeIdx?.ModulesOfType("platform-edge");
             if (anchorCache != null && anchorDocument != null &&
+                string.Equals(document.Name, anchorDocument.Name, StringComparison.Ordinal) &&
                 (ReferenceEquals(document, anchorDocument) ||
                  (ReferenceEquals(document.ModulePages, anchorDocument.ModulePages) && ReferenceEquals(document.Lines, anchorDocument.Lines)) ||
                  (curTracks != null && ReferenceEquals(curTracks, anchorTracks) && ReferenceEquals(curEdges, anchorPlatformEdges) && ReferenceEquals(document.Lines, anchorDocument.Lines)))) {
@@ -137,7 +138,7 @@ namespace Metro.App.Views {
                     map[track.Id] = new StationRailAnchor {
                         TrackId = track.Id,
                         LineId = line.Id,
-                        Direction = TrackDirection(track, line),
+                        Direction = TrackDirection(track, line, document.Name),
                         X = berth.DocumentPosition.x,
                         Y = berth.DocumentPosition.y,
                         Z = berth.DocumentPosition.z,
@@ -159,10 +160,11 @@ namespace Metro.App.Views {
         static readonly Dictionary<string, StationRailAnchor> Empty =
             new Dictionary<string, StationRailAnchor>(StringComparer.Ordinal);
 
-        /// <summary>`cfg.dir` with the line's own direction as the fallback.</summary>
-        static string TrackDirection(StationModuleRecord track, StationLineRecord line) {
+        /// <summary>`cfg.dir` with the line's own direction as the fallback, flipping terminal platforms outbound.</summary>
+        static string TrackDirection(StationModuleRecord track, StationLineRecord line, string stationName) {
             var direction = track != null ? track.Config.Text("dir") : "";
-            return StationTrainPose.DestinationDirection(direction, line?.Direction);
+            return StationTrainPose.DestinationDirection(
+                direction, line?.Direction, line?.UpTerminus, line?.DownTerminus, stationName);
         }
 
         /// <summary>

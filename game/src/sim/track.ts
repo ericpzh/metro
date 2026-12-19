@@ -63,9 +63,28 @@ export function bridgeStopperForEnd(end: 1 | -1): Exclude<BridgeStopper, 'none'>
   return end > 0 ? 'end' : 'start'
 }
 
-/** A terminal platform uses the line's configured direction for destination signage. */
-export function railLineDirection(direction: RailDirection | undefined, fallback: LineDirection = 'up'): LineDirection {
-  return direction === 'up' || direction === 'down' ? direction : fallback
+/**
+ * A terminal platform uses the line's configured direction for destination signage,
+ * flipping to the opposite outbound direction when that direction terminates at this station.
+ */
+export function railLineDirection(
+  direction: RailDirection | undefined,
+  fallback: LineDirection = 'up',
+  line?: Pick<LineDef, 'upTerminus' | 'downTerminus'>,
+  stationName?: string,
+): LineDirection {
+  if (direction === 'up' || direction === 'down') return direction
+  if (direction === 'terminal' && line && stationName) {
+    const station = stationName.trim()
+    if (station) {
+      const primary = fallback === 'down' ? 'down' : 'up'
+      const primaryDest = (primary === 'down' ? line.downTerminus : line.upTerminus)?.trim() ?? ''
+      if (primaryDest === station) {
+        return primary === 'down' ? 'up' : 'down'
+      }
+    }
+  }
+  return fallback
 }
 
 /** Clear courses above the bed, including the overhead support assembly. */

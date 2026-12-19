@@ -24,7 +24,7 @@ function stationCodeOnLine(line: LineDef | undefined, stationName: string): stri
 }
 
 export function psdHeaderInfo(line: LineDef | undefined, mod: PlatformEdgeModule, name: string) {
-  const down = railLineDirection(mod.cfg.dir, line?.direction) === 'down'
+  const down = railLineDirection(mod.cfg.dir, line?.direction, line, name) === 'down'
   const destination = (down ? line?.downTerminus : line?.upTerminus)?.trim() ?? ''
   const rawLineName = line?.name?.trim() ?? ''
   const lineNumber = rawLineName ? signLineNumber(rawLineName) : (line?.id?.trim() ?? '')

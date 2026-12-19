@@ -22,6 +22,43 @@ test('terminal signage matches only the platform direction, with no empty-name m
   }
 })
 
+test('stub-end (terminal) platforms flip to the other outbound direction at either terminus', () => {
+  const bilingual = {
+    direction: 'up',
+    upTerminus: '西塱',
+    upTerminusEn: 'Xilang',
+    downTerminus: '广州东站',
+    downTerminusEn: 'Guangzhou East Railway Station',
+    upNextStation: '坑口',
+    downNextStation: '坑口',
+  }
+  // When the line's default direction ('up') terminates at 西塱, a stub-end platform displays the opposite outbound direction ('down').
+  const atUpEnd = psdHeaderInfo(bilingual, edge('terminal', 'right'), ' 西塱 ')
+  assert.equal(atUpEnd.terminal, false)
+  assert.equal(atUpEnd.destination, '广州东站')
+  assert.equal(atUpEnd.destinationEn, 'Guangzhou East Railway Station')
+  assert.equal(atUpEnd.arrow, -1)
+
+  // When the line's default direction ('down') terminates at 广州东站, a stub-end platform flips to 'up'.
+  const atDownEnd = psdHeaderInfo({ ...bilingual, direction: 'down' }, edge('terminal', 'right'), '广州东站')
+  assert.equal(atDownEnd.terminal, false)
+  assert.equal(atDownEnd.destination, '西塱')
+  assert.equal(atDownEnd.destinationEn, 'Xilang')
+  assert.equal(atDownEnd.arrow, 1)
+
+  // When the line's default direction already runs outbound from this terminus, keep it.
+  const alreadyOutbound = psdHeaderInfo({ ...bilingual, direction: 'down' }, edge('terminal', 'right'), '西塱')
+  assert.equal(alreadyOutbound.terminal, false)
+  assert.equal(alreadyOutbound.destination, '广州东站')
+  assert.equal(alreadyOutbound.arrow, -1)
+
+  // At an intermediate station, keep the line's configured direction.
+  const intermediate = psdHeaderInfo(bilingual, edge('terminal', 'right'), '动物园')
+  assert.equal(intermediate.terminal, false)
+  assert.equal(intermediate.destination, '西塱')
+  assert.equal(intermediate.arrow, 1)
+})
+
 test('arrows follow train travel as seen from either platform bank', () => {
   assert.equal(psdHeaderInfo(line, edge('up', 'left'), '').arrow, -1)
   assert.equal(psdHeaderInfo(line, edge('down', 'left'), '').arrow, 1)

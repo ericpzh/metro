@@ -497,6 +497,15 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 - Screen doors follow the berthed train through opening, closing, pause and city
   presentation changes. Unity exploded trays retain independently animated
   screen leaves and sample the same motion frame as the train.
+- For stub-end (`尽头`, `dir: 'terminal'`) platforms at a line terminus, keep Web
+  (`sim/track.ts` `railLineDirection`, `PsdHeader.ts` `psdHeaderInfo`,
+  `World.ts` `trainServices`) and Unity (`StationTrainPose.DestinationDirection`,
+  `OpeningModuleViews.RequestFor` / `PsdHeaderFor`, `StationTvSchedule.TrackDirection`
+  with station-name anchor cache invalidation) in sync: when the line's default
+  direction terminates at `stationName.trim()`, flip `'up'` ↔ `'down'` so PSD
+  headers and nearby PIDS TVs display the opposite outbound direction instead of
+  `终点站 / Terminal`. Verify with `game/test/psd-header.test.mjs` and Unity
+  `StationTrainAndRailParityTests.PsdHeaderTerminalMatchingWhitespaceFallbackAndAllFourArrowDirections`.
 - In Unity, `StationPsdEndRules` resolves screen endpoints and straight or 90°
   joins between fixed panels. `StationModuleRuns` passes the preceding accepted
   panel through the shared placement resolver so drag preview and commit carry
