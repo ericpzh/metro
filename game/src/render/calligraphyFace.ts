@@ -32,6 +32,7 @@ import {
   CALLIGRAPHY_AXIS_LABEL,
   CALLIGRAPHY_INK_MAX,
   CALLIGRAPHY_PAD,
+  calligraphyInkHex,
   calligraphyStyle,
   type CalligraphyStyleSpec,
 } from '../sim/calligraphy.ts'
@@ -173,6 +174,8 @@ export interface CalligraphyFaceOptions {
   style: CalligraphyStyle
   /** The way it runs: 横排 along the wall, 竖排 down it. */
   axis: CalligraphyAxis
+  /** Optional custom ink colour (`#rrggbb`); defaults to the hand's built-in ink. */
+  colour?: string
   /** The panel's size, metres. */
   panel: CalligraphyPanelSize
   /** Pixels per metre. Defaults to the plate's own resolution. */
@@ -191,6 +194,7 @@ export interface CalligraphyFaceOptions {
 export function drawCalligraphyPanel(g: CanvasRenderingContext2D, opts: CalligraphyFaceOptions): CalligraphyLayout {
   const ppm = opts.ppm ?? PX_PER_METRE
   const spec = calligraphyStyle(opts.style)
+  const ink = calligraphyInkHex(opts.style, opts.colour)
   const chars = Array.from(opts.text.trim())
   const english = opts.english?.trim() ?? ''
   const inkPanel = english ? (opts.axis === 'v' ? { w: opts.panel.w * 0.72, h: opts.panel.h } : { w: opts.panel.w, h: opts.panel.h * 0.72 }) : opts.panel
@@ -211,7 +215,7 @@ export function drawCalligraphyPanel(g: CanvasRenderingContext2D, opts: Calligra
     g.translate((glyph.x + washX) * ppm, (glyph.y + washY) * ppm)
     g.rotate(glyph.turn)
     g.scale(spec.stretch, 1)
-    g.fillStyle = spec.ink
+    g.fillStyle = ink
     g.globalAlpha = 1
     const size = glyph.size * ppm
     g.font = `${spec.italic ? 'italic ' : ''}${spec.weight} ${size}px ${spec.family}`
@@ -229,7 +233,7 @@ export function drawCalligraphyPanel(g: CanvasRenderingContext2D, opts: Calligra
 
   if (english) {
     g.save()
-    g.fillStyle = spec.ink
+    g.fillStyle = ink
     g.globalAlpha = 1
     g.textAlign = 'center'
     g.textBaseline = 'middle'

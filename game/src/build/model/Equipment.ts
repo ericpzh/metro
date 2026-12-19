@@ -16,6 +16,7 @@ import {
   DEFAULT_CALLIGRAPHY_AXIS,
   calligraphyGeometry,
   isCalligraphyAxis,
+  normalizeCalligraphyColour,
   parseCalligraphyPaletteId,
 } from '../../sim/calligraphy.ts';
 import { escalatorModule, escalatorLandings, type EscalatorDir } from '../../sim/escalators.ts';
@@ -140,6 +141,8 @@ export interface ModuleBuildSettings {
   sidewalkFlat?: boolean
   /** 站名 only: horizontal (`h`) or vertical (`v`) layout when the palette id carries no axis suffix. */
   calligraphyAxis?: CalligraphyAxis
+  /** 站名 only: optional custom ink colour (`#rrggbb`); omitted when using the hand's default ink. */
+  calligraphyColour?: string | null
   /** 闸机 only: passage direction mode (`both` default, `in` forward, `out` reverse). */
   gateDir?: GateMode
 }
@@ -201,9 +204,10 @@ function createModuleRaw(
     const parsed = parseCalligraphyPaletteId(type);
     if (!parsed) return null;
     const axis: CalligraphyAxis = parsed.axis ?? (isCalligraphyAxis(settings.calligraphyAxis) ? settings.calligraphyAxis : DEFAULT_CALLIGRAPHY_AXIS);
+    const colour = normalizeCalligraphyColour(settings.calligraphyColour);
     const geo = calligraphyGeometry(stationNameOf(lines), axis);
     const [ox, oy] = trackOriginForCentre(rot, x, y, geo.cells, 1);
-    return { id, type: 'calligraphy', x: ox, y: oy, z, rot, w: geo.cells, panelH: geo.panelH, cfg: { style: parsed.style, axis } };
+    return { id, type: 'calligraphy', x: ox, y: oy, z, rot, w: geo.cells, panelH: geo.panelH, cfg: { style: parsed.style, axis, ...(colour ? { colour } : {}) } };
   }
   switch (type) {
     case 'sidewalk':

@@ -43,6 +43,7 @@ export interface PickDraft {
   moduleRot: number
   calligraphyAxis: CalligraphyAxis
   calligraphyEnglish: boolean
+  calligraphyColour: string | null
   railLineId: string
   railCatenaryStyle: 'canopy' | 'gantry'
   trackBed: TrackBed
@@ -125,6 +126,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         moduleRot: s.moduleRot,
         calligraphyAxis: s.calligraphyAxis,
         calligraphyEnglish: s.calligraphyEnglish,
+        calligraphyColour: s.calligraphyColour,
         railLineId: s.railLineId,
         railCatenaryStyle: s.railCatenaryStyle,
         trackBed: s.trackBed,
@@ -186,6 +188,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       moduleRot: d.moduleRot,
       calligraphyAxis: d.calligraphyAxis,
       calligraphyEnglish: d.calligraphyEnglish,
+      calligraphyColour: d.calligraphyColour,
       railLineId: d.railLineId,
       railCatenaryStyle: d.railCatenaryStyle,
       trackBed: d.trackBed,

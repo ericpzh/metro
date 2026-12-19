@@ -38,7 +38,7 @@ import {
   type CalligraphyFaceProbeResult,
   type CalligraphyFaceResolution,
 } from '../sim/calligraphyFonts.ts'
-import { isCalligraphyAxis, isCalligraphyStyle } from '../sim/calligraphy.ts'
+import { isCalligraphyAxis, isCalligraphyStyle, normalizeCalligraphyColour } from '../sim/calligraphy.ts'
 import { PX_PER_METRE, calligraphyPlate, drawCalligraphyPanel } from '../render/calligraphyFace.ts'
 import { loadCalligraphyFont } from '../render/calligraphyFontLoader.ts'
 import type { CalligraphyAxis, CalligraphyStyle } from '../sim/types.ts'
@@ -62,6 +62,8 @@ export interface CalligraphyFaceFacts {
   style: CalligraphyStyle
   /** 横排 (`h`) across the panel, 竖排 (`v`) down it. An unknown value is 横排. */
   axis: CalligraphyAxis
+  /** Optional custom ink colour (`#rrggbb`); defaults to the hand's built-in ink. */
+  colour?: string
   /** The panel's size in metres (`calligraphyPanelSize`). */
   w: number
   h: number
@@ -308,6 +310,7 @@ export function paintCalligraphyFace(
       english: face.showEnglish ? face.english : undefined,
       style: face.style,
       axis: face.axis,
+      colour: face.colour,
       panel,
       ppm: PX_PER_METRE,
     })
@@ -431,6 +434,7 @@ export function calligraphyFaceFactsOf(value: unknown): CalligraphyFaceFacts | n
     english: typeof face.english === 'string' ? face.english : '',
     style: isCalligraphyStyle(face.style) ? face.style : 'kai',
     axis: isCalligraphyAxis(face.axis) ? face.axis : 'h',
+    colour: normalizeCalligraphyColour(face.colour) ?? undefined,
     w,
     h,
     showEnglish: face.showEnglish === true,

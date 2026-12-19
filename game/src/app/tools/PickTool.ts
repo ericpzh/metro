@@ -10,6 +10,7 @@ import { electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
 import { trafficLightPaletteId } from '../../sim/trafficLights.ts'
 import { treePaletteId } from '../../sim/trees.ts'
 import { lawnPaletteId, sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
+import { normalizeCalligraphyColour } from '../../sim/calligraphy.ts'
 import { msg } from '../../sim/i18n.ts'
 import { escalatorLength, escalatorSpanOf, escalatorWidthOf } from '../../sim/escalators.ts'
 import { walkwayLengthOf } from '../../sim/walkways.ts'
@@ -300,7 +301,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'sign') st.adoptSignBoards(signBoardsOf(mod.cfg, st.station))
   st.setModuleType(optionId)
   if (mod.type === 'exit' && mod.cfg.style !== 'virtual') useStore.setState({ exitWidth: Math.max(3, exitSpan(mod).half * 2) })
-  if (mod.type === 'calligraphy') useStore.setState({ calligraphyAxis: mod.cfg.axis === 'v' ? 'v' : 'h', calligraphyEnglish: !!mod.cfg.showEnglish })
+  if (mod.type === 'calligraphy') useStore.setState({ calligraphyAxis: mod.cfg.axis === 'v' ? 'v' : 'h', calligraphyEnglish: !!mod.cfg.showEnglish, calligraphyColour: normalizeCalligraphyColour(mod.cfg.colour) })
   if (mod.type === 'road') {
     const rawWidth = (mod.rot ?? 0) % 2 ? mod.d : mod.w
     const roadWidth = rawWidth === 6 || rawWidth === 12 || rawWidth === 18 || rawWidth === 24 ? rawWidth : 6

@@ -1470,6 +1470,7 @@ namespace Metro.App {
                 }
                 live.CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis");
                 live.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
+                live.CalligraphyColour = StationToolSelection.Setting("calligraphyColour");
                 live.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", live.LineSpacing));
                 live.TactileColour = StationToolSelection.Setting("tactileColour");
                 return live;
@@ -1508,6 +1509,7 @@ namespace Metro.App {
                 GuideExitId = StationToolSelection.Setting("guideExitId"),
                 CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis"),
                 CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish"),
+                CalligraphyColour = StationToolSelection.Setting("calligraphyColour"),
                 PsdEndHeight = StationToolSelection.Setting("psdEndHeight"),
             };
         }

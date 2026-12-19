@@ -409,7 +409,7 @@ test('toolAdapter forwards calligraphyAxis and adoptPickedModule restores merged
     assert.equal(vert.calligraphyAxis, 'v')
     assert.notEqual(settingsKey('module', horiz), settingsKey('module', vert))
 
-    useStore.setState({ tool: 'pick', moduleType: 'gate', calligraphyAxis: 'h', calligraphyEnglish: false })
+    useStore.setState({ tool: 'pick', moduleType: 'gate', calligraphyAxis: 'h', calligraphyEnglish: false, calligraphyColour: null })
     assert.equal(adoptPickedModule({
       id: 'c-msz',
       type: 'calligraphy',
@@ -419,13 +419,15 @@ test('toolAdapter forwards calligraphyAxis and adoptPickedModule restores merged
       rot: 2,
       w: 1,
       panelH: 2.6,
-      cfg: { style: 'zhimangxing', axis: 'v', showEnglish: true },
+      cfg: { style: 'zhimangxing', axis: 'v', showEnglish: true, colour: '#D93829' },
     }, { select: false, notify: false }), true)
     const st = useStore.getState()
     assert.equal(st.moduleType, 'calligraphy-zhimangxing')
     assert.equal(st.calligraphyAxis, 'v')
     assert.equal(st.calligraphyEnglish, true)
+    assert.equal(st.calligraphyColour, '#d93829')
     assert.equal(settingsFor(st).calligraphyAxis, 'v')
+    assert.equal(settingsFor(st).calligraphyColour, '#d93829')
   } finally {
     useStore.setState(before)
   }

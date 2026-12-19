@@ -288,6 +288,7 @@ namespace Metro.Build {
         public string GuideExitId = "";
         public string CalligraphyAxis = "";
         public bool CalligraphyEnglish;
+        public string CalligraphyColour = "";
         /// <summary>PSD end panel height (`half` | `full`, `psdEndHeight`).</summary>
         public string PsdEndHeight = "";
         /// <summary>Skip PSD snapping when probing an unadjusted footprint.</summary>
@@ -1040,6 +1041,9 @@ namespace Metro.Build {
                     candidate.Set("axis", axis);
                     if (request.CalligraphyEnglish && !string.IsNullOrWhiteSpace(index?.Document.NameEn))
                         candidate.Set(true, "showEnglish");
+                    string inkColour = StationCalligraphy.NormalizeColour(request.CalligraphyColour);
+                    if (inkColour.Length > 0)
+                        candidate.Set(inkColour, "colour");
                     break;
                 }
                 case "billboard":

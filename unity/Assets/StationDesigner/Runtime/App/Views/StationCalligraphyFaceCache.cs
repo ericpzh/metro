@@ -25,6 +25,7 @@ namespace Metro.App.Views {
         public string English = "";
         public string Style = "kai";
         public string Axis = "h";
+        public string Colour = "";
         public float PanelWidth = 1f;
         public float PanelHeight = 1.6f;
         public bool ShowEnglish;
@@ -37,7 +38,7 @@ namespace Metro.App.Views {
 
         /// <summary>The artwork's own content key (`StationCalligraphyArtwork.ContentKey`).</summary>
         public string ContentKey => StationCalligraphyArtwork.ContentKey(Text, English, ShowEnglish, Style, Axis,
-            new Vector2(PanelWidth, PanelHeight));
+            new Vector2(PanelWidth, PanelHeight), Colour);
 
         /// <summary>The cache identity: content + manifest version + plate orientation.</summary>
         public string Key => StationCalligraphyArtwork.BridgeKey(ContentKey, MirrorU, FlipV);
@@ -203,19 +204,24 @@ namespace Metro.App.Views {
             return true;
         }
 
-        static JObject FaceJson(StationCalligraphyFaceRequest face) => new JObject {
-            ["key"] = face.Key,
-            ["moduleId"] = face.ModuleId ?? "",
-            ["text"] = face.Text ?? "",
-            ["english"] = face.ShowEnglish ? face.English ?? "" : "",
-            ["style"] = face.Style ?? "kai",
-            ["axis"] = face.Axis ?? "h",
-            ["w"] = face.PanelWidth,
-            ["h"] = face.PanelHeight,
-            ["showEnglish"] = face.ShowEnglish,
-            ["mirrorU"] = face.MirrorU,
-            ["flipV"] = face.FlipV,
-        };
+        static JObject FaceJson(StationCalligraphyFaceRequest face) {
+            var json = new JObject {
+                ["key"] = face.Key,
+                ["moduleId"] = face.ModuleId ?? "",
+                ["text"] = face.Text ?? "",
+                ["english"] = face.ShowEnglish ? face.English ?? "" : "",
+                ["style"] = face.Style ?? "kai",
+                ["axis"] = face.Axis ?? "h",
+                ["w"] = face.PanelWidth,
+                ["h"] = face.PanelHeight,
+                ["showEnglish"] = face.ShowEnglish,
+                ["mirrorU"] = face.MirrorU,
+                ["flipV"] = face.FlipV,
+            };
+            var inkColour = StationCalligraphyArtwork.NormalizeColour(face.Colour);
+            if (inkColour.Length > 0) json["colour"] = inkColour;
+            return json;
+        }
 
         /* -------------------------------------------------------------- replies */
 

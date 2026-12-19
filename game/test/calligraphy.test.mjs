@@ -717,3 +717,37 @@ test('calligraphy model defaults missing width to 1 cell so its transform stays 
   assert.deepEqual(group.position.toArray(), [10.5, -66.5, -9])
   assert.ok(group.matrixWorld.elements.every(Number.isFinite), 'missing w must not poison matrixWorld with NaN')
 })
+
+test('custom calligraphy ink colour normalizes, persists, paints glyphs and English, and keys ghost/sweep state', async () => {
+  const { calligraphyInkHex, normalizeCalligraphyColour } = await import('../src/sim/calligraphy.ts')
+  const { moduleGhostKey } = await import('../src/render/moduleGhostKey.ts')
+  const { sweepFamily } = await import('../src/app/sweep.ts')
+
+  assert.equal(normalizeCalligraphyColour('#D93829'), '#d93829')
+  assert.equal(normalizeCalligraphyColour('00AAFF'), '#00aaff')
+  assert.equal(normalizeCalligraphyColour('not-a-hex'), null)
+  assert.equal(normalizeCalligraphyColour(undefined), null)
+  assert.equal(calligraphyInkHex('kai', null), calligraphyStyle('kai').ink)
+  assert.equal(calligraphyInkHex('kai', '#D93829'), '#d93829')
+
+  const plain = createModule('calligraphy-kai', 2, 2, 0, 'c-plain', 0, undefined, 'up', 'lane', [{ id: '5', name: '5号线', colour: '#c5192d', stations: ['海傍'] }], undefined, { calligraphyAxis: 'h' })
+  assert.equal('colour' in plain.cfg, false, 'default ink colour is omitted from saved cfg')
+  const tinted = createModule('calligraphy-kai', 2, 2, 0, 'c-tinted', 0, undefined, 'up', 'lane', [{ id: '5', name: '5号线', colour: '#c5192d', stations: ['海傍'] }], undefined, { calligraphyAxis: 'h', calligraphyColour: '#FF5500' })
+  assert.equal(tinted.cfg.colour, '#ff5500')
+
+  const saved = parse(serialize({ name: '海傍', seed: 1, cells: [], modules: [plain, tinted], lines: [LINE] }))
+  assert.equal(saved.ok, true)
+  assert.equal(saved.state.modules[1].cfg.colour, '#ff5500')
+  assert.notEqual(moduleGhostKey(plain), moduleGhostKey(tinted))
+  assert.notEqual(sweepFamily(plain), sweepFamily(tinted))
+
+  const fills = []
+  const ctx = {
+    textAlign: '', textBaseline: '', fillStyle: '', globalAlpha: 1, font: '',
+    save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+    fillText() { fills.push(this.fillStyle) },
+  }
+  drawCalligraphyPanel(ctx, { text: '海傍', english: 'Haibang', style: 'kai', axis: 'h', colour: '#ff5500', panel: { w: 3, h: 1 } })
+  assert.ok(fills.length >= 3)
+  assert.ok(fills.every((f) => f === '#ff5500'), `expected all glyph and English fills to use custom ink, got ${JSON.stringify(fills)}`)
+})

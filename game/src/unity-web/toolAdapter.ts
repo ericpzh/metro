@@ -70,6 +70,7 @@ export interface ToolAdapterState {
   lightPosition: Setting
   calligraphyAxis?: Setting
   calligraphyEnglish: Setting
+  calligraphyColour?: Setting
   guideExitId: string | null
   roadWidth: Setting
   roadDirection: Setting
@@ -145,6 +146,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     lightPosition: state.lightPosition,
     calligraphyAxis: state.calligraphyAxis ?? 'h',
     calligraphyEnglish: state.calligraphyEnglish,
+    calligraphyColour: state.calligraphyColour ?? '',
     guideExitId: state.guideExitId,
     roadWidth: state.roadWidth,
     roadDirection: state.roadDirection,

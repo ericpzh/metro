@@ -25,7 +25,7 @@ import { calligraphyPlate, drawCalligraphyPanel } from '../../calligraphyFace.ts
 import { isCalligraphyFontLoaded, loadCalligraphyFont } from '../../calligraphyFontLoader.ts'
 import { drawLineMapPlaceholder, lineMapPlaceholderPlate } from '../../lineMapFace.ts'
 import { drawSignPanel } from '../../signFace.ts'
-import { calligraphyPanelSize } from '../../../sim/calligraphy.ts'
+import { calligraphyPanelSize, normalizeCalligraphyColour } from '../../../sim/calligraphy.ts'
 import { lineMapSpec } from '../../../sim/linemaps.ts'
 import { mountedSignBoards, resolveSignBg, signBoardsOf, signBoardsPanel, signFaceBg, signFaceLayout, signPlate } from '../../../sim/sign.ts'
 import { normalizeCityStyle, type CityStyle } from '../../../sim/cityStyles.ts'
@@ -139,7 +139,7 @@ export class PlateSystem extends SceneSystem {
     face: PrintedFace
     owned: boolean
     kind: 'calligraphy' | 'linemap'
-    calligraphy?: { style: CalligraphyStyle; axis: CalligraphyAxis; panel: { w: number; h: number }; showEnglish?: boolean }
+    calligraphy?: { style: CalligraphyStyle; axis: CalligraphyAxis; panel: { w: number; h: number }; showEnglish?: boolean; colour?: string }
   }>()
   /**
    * What the 电视 plates were last drawn from: the station's name and, for every
@@ -381,7 +381,8 @@ export class PlateSystem extends SceneSystem {
     if (mod.type === 'calligraphy') {
       const axis = mod.cfg?.axis === 'v' ? 'v' : 'h'
       const panel = calligraphyPanelSize(axis, mod.w, mod.panelH)
-      return `${mod.id}|calligraphy|${mod.cfg?.style ?? 'kai'}|${axis}|${panel.w.toFixed(3)}x${panel.h.toFixed(3)}|${!!mod.cfg?.showEnglish}`
+      const colour = normalizeCalligraphyColour(mod.cfg?.colour)
+      return `${mod.id}|calligraphy|${mod.cfg?.style ?? 'kai'}|${axis}|${panel.w.toFixed(3)}x${panel.h.toFixed(3)}|${!!mod.cfg?.showEnglish}${colour ? `|ink=${colour}` : ''}`
     }
     if (mod.type === 'linemap') {
       const spec = lineMapSpec(mod.cfg?.mount)
@@ -437,14 +438,15 @@ export class PlateSystem extends SceneSystem {
    * an inscription is brush strokes on the wall rather than a printed board: the
    * pixels the brush does not cover must be the wall's, not a ground of the plate's.
    */
-  makeCalligraphyPlate(id: string, spec: { style: CalligraphyStyle; axis: CalligraphyAxis; panel: { w: number; h: number }; showEnglish?: boolean }): PrintedFace {
-    const key = `${id}|calligraphy|${spec.style}|${spec.axis}|${spec.panel.w.toFixed(3)}x${spec.panel.h.toFixed(3)}|${!!spec.showEnglish}`
+  makeCalligraphyPlate(id: string, spec: { style: CalligraphyStyle; axis: CalligraphyAxis; panel: { w: number; h: number }; showEnglish?: boolean; colour?: string }): PrintedFace {
+    const colour = normalizeCalligraphyColour(spec.colour) ?? undefined
+    const key = `${id}|calligraphy|${spec.style}|${spec.axis}|${spec.panel.w.toFixed(3)}x${spec.panel.h.toFixed(3)}|${!!spec.showEnglish}${colour ? `|ink=${colour}` : ''}`
     const existing = this.decorPlates.get(key)
     if (existing) return existing.face
     const text = this.ctx.stationData?.name ?? ''
     const plate = calligraphyPlate(spec.panel)
     const texture = canvasTexture(plate.width, plate.height, (g) => {
-      drawCalligraphyPanel(g, { text, english: spec.showEnglish ? this.ctx.stationData?.nameEn : undefined, style: spec.style, axis: spec.axis, panel: spec.panel })
+      drawCalligraphyPanel(g, { text, english: spec.showEnglish ? this.ctx.stationData?.nameEn : undefined, style: spec.style, axis: spec.axis, colour, panel: spec.panel })
     })
     const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.FrontSide })
     this.mintedTextures.add(texture)
@@ -453,7 +455,7 @@ export class PlateSystem extends SceneSystem {
       face,
       owned: true,
       kind: 'calligraphy',
-      calligraphy: { style: spec.style, axis: spec.axis, panel: { w: spec.panel.w, h: spec.panel.h }, showEnglish: spec.showEnglish },
+      calligraphy: { style: spec.style, axis: spec.axis, panel: { w: spec.panel.w, h: spec.panel.h }, showEnglish: spec.showEnglish, colour },
     })
     if (!isCalligraphyFontLoaded(spec.style)) {
       void loadCalligraphyFont(spec.style, { sample: text }).then((ok) => {
@@ -479,6 +481,7 @@ export class PlateSystem extends SceneSystem {
         english: entry.calligraphy.showEnglish ? nameEn : undefined,
         style: entry.calligraphy.style,
         axis: entry.calligraphy.axis,
+        colour: entry.calligraphy.colour,
         panel: entry.calligraphy.panel,
       })
       entry.face.texture.needsUpdate = true
@@ -567,7 +570,7 @@ export class PlateSystem extends SceneSystem {
         // The ink has no ground, so the old strokes have to be taken off the canvas
         // before the new ones go down — a redraw over a redraw would double-print.
         g.clearRect(0, 0, canvas.width, canvas.height)
-        drawCalligraphyPanel(g, { text: data.name, english: mod.cfg?.showEnglish ? data.nameEn : undefined, style: mod.cfg?.style ?? 'kai', axis, panel })
+        drawCalligraphyPanel(g, { text: data.name, english: mod.cfg?.showEnglish ? data.nameEn : undefined, style: mod.cfg?.style ?? 'kai', axis, colour: mod.cfg?.colour, panel })
         entry.face.texture.needsUpdate = true
       } else if (mod.type === 'linemap') {
         const spec = lineMapSpec(mod.cfg?.mount)

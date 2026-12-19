@@ -2293,6 +2293,7 @@ namespace Metro.App {
                 request.GuideExitId = StationToolSelection.Setting("guideExitId");
                 request.CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis");
                 request.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
+                request.CalligraphyColour = StationToolSelection.Setting("calligraphyColour");
                 request.PsdEndHeight = StationToolSelection.Setting("psdEndHeight");
             }
             return request;

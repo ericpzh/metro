@@ -121,16 +121,22 @@ namespace Metro.App.Views {
         /// <summary>The ink run: the document's name, the English name when the module opts in.</summary>
         public static string NameOf(StationDocument document) => document?.Name ?? "";
 
+        public static string NormalizeColour(string value) => StationCalligraphy.NormalizeColour(value);
+
         /// <summary>
-        /// The content key of one inscription: the name, opt-in English name, style, axis and
-        /// panel dimensions. A repaint is keyed by exactly these, so a station rename cannot
-        /// reuse the previous plate and an unrelated edit cannot repaint one.
+        /// The content key of one inscription: the name, opt-in English name, style, axis, panel
+        /// dimensions, and optional custom ink colour. A repaint is keyed by exactly these, so a
+        /// station rename or ink change cannot reuse the previous plate and an unrelated edit cannot
+        /// repaint one.
         /// </summary>
         public static string ContentKey(string name, string nameEn, bool showEnglish, string style, string axis,
-            Vector2 panel) =>
-            "calligraphy|" + (name ?? "") + "|" + (showEnglish ? nameEn ?? "" : "") + "|" + (style ?? "") + "|" +
-            (axis ?? "") + "|" + panel.x.ToString("0.###", CultureInfo.InvariantCulture) + "x" +
-            panel.y.ToString("0.###", CultureInfo.InvariantCulture);
+            Vector2 panel, string colour = "") {
+            var normalized = NormalizeColour(colour);
+            return "calligraphy|" + (name ?? "") + "|" + (showEnglish ? nameEn ?? "" : "") + "|" + (style ?? "") + "|" +
+                (axis ?? "") + "|" + panel.x.ToString("0.###", CultureInfo.InvariantCulture) + "x" +
+                panel.y.ToString("0.###", CultureInfo.InvariantCulture) +
+                (normalized.Length > 0 ? "|ink=" + normalized : "");
+        }
 
         /// <summary>
         /// `calligraphyLayout`, metres on the panel. `chars` is the inscription's text; a panel
@@ -430,6 +436,7 @@ namespace Metro.App.Views {
             var style = module.Config.Text("style");
             var axis = module.Config.Text("axis");
             bool showEnglish = module.Config.Bool("showEnglish") || module.Config.Bool("nameEn");
+            var inkColour = NormalizeColour(module.Config.Text("colour"));
             var panel = PanelSize(axis, module.Width, (float)PanelHeightOf(document, module, world ?? scope.World));
             bool pillarWrapped = !string.IsNullOrEmpty(module.Config.Text("pillarId")) &&
                 string.Equals(axis, "v", StringComparison.Ordinal);
@@ -439,7 +446,7 @@ namespace Metro.App.Views {
                 FitPlanarInkScale(root, renderer, axis, panel);
             }
             MeasureInkOrientation(root, renderer, out bool mirrorU, out bool flipV);
-            var contentKey = ContentKey(name, nameEn, showEnglish, style, axis, panel);
+            var contentKey = ContentKey(name, nameEn, showEnglish, style, axis, panel, inkColour);
             var materialKey = BridgeKey(contentKey, mirrorU, flipV);
             var plate = renderer.sharedMaterial ? renderer.sharedMaterial.name : "calligraphyInk";
             Material material;
@@ -455,6 +462,7 @@ namespace Metro.App.Views {
                     English = showEnglish ? nameEn : "",
                     Style = style,
                     Axis = axis,
+                    Colour = inkColour,
                     PanelWidth = panel.x,
                     PanelHeight = panel.y,
                     ShowEnglish = showEnglish,
@@ -479,13 +487,13 @@ namespace Metro.App.Views {
                     Material = material,
                     World = scope.World,
                     NativePaint = () => PaintTexture(name, showEnglish ? nameEn : "", style, axis, panel,
-                        nativeFont, mirrorU, flipV, out _),
+                        nativeFont, mirrorU, flipV, out _, inkColour),
                 }, request);
                 bridged = true;
             } else if (!scope.Materials.TryGetValue(materialKey, out material) || !material) {
                 try {
                     material = Paint(name, showEnglish ? nameEn : "", style, axis, panel, font, mirrorU, flipV,
-                        out var note);
+                        out var note, inkColour);
                     if (!string.IsNullOrEmpty(note)) scope.Notes.Add("calligraphy-paint:" + module.Id + ":" + note);
                 } catch (Exception error) {
                     scope.LastError = error.GetType().Name + ": " + error.Message;
@@ -577,9 +585,10 @@ namespace Metro.App.Views {
             var style = module.Config.Text("style");
             var axis = string.Equals(module.Config.Text("axis"), "v", StringComparison.Ordinal) ? "v" : "h";
             bool showEnglish = module.Config.Bool("showEnglish") || module.Config.Bool("nameEn");
+            var inkColour = NormalizeColour(module.Config.Text("colour"));
             var panel = PanelSize(axis, module.Width, (float)(panelHeight > 0 ? panelHeight : 1.6));
             MeasureInkOrientation(root, renderer, out bool mirrorU, out bool flipV);
-            var contentKey = ContentKey(name, nameEn, showEnglish, style, axis, panel);
+            var contentKey = ContentKey(name, nameEn, showEnglish, style, axis, panel, inkColour);
             var materialKey = BridgeKey(contentKey, mirrorU, flipV);
             var nativeFont = font != null ? font : scope?.Font;
 
@@ -592,6 +601,7 @@ namespace Metro.App.Views {
                     English = showEnglish ? nameEn : "",
                     Style = style,
                     Axis = axis,
+                    Colour = inkColour,
                     PanelWidth = panel.x,
                     PanelHeight = panel.y,
                     ShowEnglish = showEnglish,
@@ -608,7 +618,7 @@ namespace Metro.App.Views {
                     World = null,
                     Tint = tint,
                     NativePaint = () => PaintTexture(name, showEnglish ? nameEn : "", style, axis, panel,
-                        nativeFont, mirrorU, flipV, out _),
+                        nativeFont, mirrorU, flipV, out _, inkColour),
                 };
                 scope.Cache.Bind(faceBinding, request);
                 renderer.sharedMaterial = material;
@@ -625,14 +635,14 @@ namespace Metro.App.Views {
             if (texture == null && nativeFont != null) {
                 if (scope != null) {
                     var baseMat = Paint(name, showEnglish ? nameEn : "", style, axis, panel, nativeFont,
-                        mirrorU, flipV, out _);
+                        mirrorU, flipV, out _, inkColour);
                     if (baseMat != null) {
                         scope.Materials[materialKey] = baseMat;
                         texture = baseMat.HasProperty("_BaseMap") ? baseMat.GetTexture("_BaseMap") as Texture2D : null;
                     }
                 } else {
                     ownedTexture = PaintTexture(name, showEnglish ? nameEn : "", style, axis, panel,
-                        nativeFont, mirrorU, flipV, out _);
+                        nativeFont, mirrorU, flipV, out _, inkColour);
                     texture = ownedTexture;
                 }
             }
@@ -866,8 +876,8 @@ namespace Metro.App.Views {
             Paint(text, english, style, axis, panel, font, false, false, out note);
 
         public static Material Paint(string text, string english, string style, string axis, Vector2 panel,
-            Font font, bool mirrorU, bool flipV, out string note) {
-            var texture = PaintTexture(text, english, style, axis, panel, font, mirrorU, flipV, out note);
+            Font font, bool mirrorU, bool flipV, out string note, string colour = "") {
+            var texture = PaintTexture(text, english, style, axis, panel, font, mirrorU, flipV, out note, colour);
             if (texture == null) return null;
             var material = CreateInkMaterial(texture);
             if (material == null) {
@@ -890,13 +900,15 @@ namespace Metro.App.Views {
         /// already installed, instead of a second material that would lose the plate.
         /// </summary>
         public static Texture2D PaintTexture(string text, string english, string style, string axis, Vector2 panel,
-            Font font, bool mirrorU, bool flipV, out string note) {
+            Font font, bool mirrorU, bool flipV, out string note, string colour = "") {
             note = "";
             if (font == null) {
                 note = "no-font";
                 return null;
             }
             var spec = Style(style);
+            var normalizedColour = NormalizeColour(colour);
+            var ink = normalizedColour.Length > 0 ? ParseColour(normalizedColour) : spec.Ink;
             bool vertical = string.Equals(axis, "v", StringComparison.Ordinal);
             int width = Mathf.Max(64, Mathf.RoundToInt(panel.x * PxPerMetre));
             int height = Mathf.Max(64, Mathf.RoundToInt(panel.y * PxPerMetre));
@@ -967,10 +979,10 @@ namespace Metro.App.Views {
                     holderRect.localEulerAngles = new Vector3(0f, 0f, -glyph.Turn * Mathf.Rad2Deg);
                     holderRect.localScale = new Vector3(spec.Stretch * glyphScale, glyphScale, 1f);
 
-                    AddGlyphPass(holder.transform, "ink", font, glyphText, raster, glyphStyle, spec.Ink,
+                    AddGlyphPass(holder.transform, "ink", font, glyphText, raster, glyphStyle, ink,
                         Vector2.zero);
                     if (spec.Strike > 0f) {
-                        var dry = new Color(spec.Ink.r, spec.Ink.g, spec.Ink.b, spec.Ink.a * .42f);
+                        var dry = new Color(ink.r, ink.g, ink.b, ink.a * .42f);
                         AddGlyphPass(holder.transform, "strike", font, glyphText, raster, glyphStyle, dry,
                             new Vector2(raster * spec.Strike, -raster * spec.Strike * .7f));
                     }
@@ -984,7 +996,7 @@ namespace Metro.App.Views {
                     ui.text = cleanEnglish;
                     ui.fontStyle = FontStyle.Normal;
                     ui.alignment = TextAnchor.MiddleCenter;
-                    ui.color = spec.Ink;
+                    ui.color = ink;
                     ui.horizontalOverflow = HorizontalWrapMode.Overflow;
                     ui.verticalOverflow = VerticalWrapMode.Overflow;
                     ui.raycastTarget = false;

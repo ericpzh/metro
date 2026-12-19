@@ -287,6 +287,20 @@ export function isCalligraphyAxis(v: unknown): v is CalligraphyAxis {
   return v === 'h' || v === 'v'
 }
 
+/** Normalize an optional custom calligraphy ink colour to lowercase `#rrggbb`, or null when unset/invalid. */
+export function normalizeCalligraphyColour(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const trimmed = v.trim()
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase()
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) return `#${trimmed.toLowerCase()}`
+  return null
+}
+
+/** Resolve the effective ink hex (`#rrggbb`) for a calligraphy hand and optional custom colour. */
+export function calligraphyInkHex(style: CalligraphyStyle | undefined, colour?: string | null): string {
+  return normalizeCalligraphyColour(colour) ?? calligraphyStyle(style).ink
+}
+
 /**
  * Parse a calligraphy palette id: bare `calligraphy`, merged `calligraphy-<style>`,
  * or legacy axis-suffixed `calligraphy-<style>-<h|v>`. Returns null for unknown hands.

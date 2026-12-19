@@ -518,6 +518,24 @@ test('every calligraphy font variant exposes a Tab-toggled horizontal/vertical c
     adoptPickedModule(createModule('calligraphy-zhimangxing', 0, 0, 0, 'picked-h', 0, undefined, 'up', 'lane', [], undefined, { calligraphyAxis: 'h' }))
     assert.equal(useStore.getState().moduleType, 'calligraphy-zhimangxing')
     assert.equal(useStore.getState().calligraphyAxis, 'h')
+
+    useStore.getState().setCalligraphyColour('#D93829')
+    assert.equal(useStore.getState().calligraphyColour, '#d93829')
+    const colourKey = placementPreviewKey(useStore.getState())
+    useStore.getState().setCalligraphyColour('#123456')
+    assert.notEqual(placementPreviewKey(useStore.getState()), colourKey)
+    adoptPickedModule(createModule('calligraphy-kai', 0, 0, 0, 'picked-c', 0, undefined, 'up', 'lane', [], undefined, { calligraphyAxis: 'h', calligraphyColour: '#00AA55' }))
+    assert.equal(useStore.getState().calligraphyColour, '#00aa55')
+    assert.equal(useStore.getState().cancelPick(), true)
+    assert.equal(useStore.getState().calligraphyColour, '#123456')
+
+    const actionRow = fs.readFileSync(new URL('../src/app/rail/actions/ActionRow.tsx', import.meta.url), 'utf8')
+    const colourTileIdx = actionRow.indexOf('<ColourTile')
+    const spacingTileIdx = actionRow.indexOf('<SpacingTile')
+    const signTileIdx = actionRow.indexOf("icon=\"board\"")
+    assert.ok(colourTileIdx > 0, 'ActionRow renders a ColourTile for calligraphy')
+    assert.ok(spacingTileIdx > colourTileIdx, 'SpacingTile renders after calligraphy ColourTile')
+    assert.ok(spacingTileIdx > signTileIdx, 'SpacingTile is always the last tile in ActionRow')
   } finally { useStore.setState(before, true) }
 })
 

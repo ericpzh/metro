@@ -45,9 +45,11 @@ import { dimensionSelection } from '../shared/dimensionSelection.ts'
 import { Block } from '../shared/Block.tsx'
 import { moduleThumbnail, WEDGE_THUMBNAILS } from '../../moduleThumbnailAssets.ts'
 import { PositionTile, RotateTile } from '../shared/RotateTile.tsx'
+import { ColourTile, hexColour } from '../shared/ColourTile.tsx'
 import { InlineExpand } from '../shared/InlinePanel.tsx'
 import { SpacingTile } from '../shared/SpacingTile.tsx'
 
+import { calligraphyInkHex, parseCalligraphyPaletteId } from '../../../sim/calligraphy.ts'
 import type { CalligraphyAxis } from '../../../sim/types.ts'
 import type { AppState } from '../../store/Store.ts'
 import { builderAttributeState } from '../../store/builderAttributes.ts'
@@ -56,7 +58,7 @@ function actionTileState(state:AppState){
   return {...builderAttributeState(state),tool:state.tool,moduleType:state.moduleType,
     railLineId:state.railLineId,guideExitId:state.guideExitId,wallSnapCycle:state.wallSnapCycle,
     halfWall:state.halfWall,halfCorner:state.halfCorner,triangles:state.triangles,triKind:state.triKind,
-    calligraphyEnglish:state.calligraphyEnglish,cityStyle:state.station.cityStyle,
+    calligraphyEnglish:state.calligraphyEnglish,calligraphyColour:state.calligraphyColour,cityStyle:state.station.cityStyle,
     station:{nameEn:state.station.nameEn,lines:state.station.lines,modules:state.station.modules.filter(m=>m.type==='exit')}}
 }
 type ActionTileState=ReturnType<typeof actionTileState>
@@ -127,9 +129,15 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
         />
       ) : null}
       {piece !== null ? moduleBuilderAttributes(piece, state).map((attribute, index) => <BuilderAttributeTile key={`${attribute.kind}-${index}`} attribute={attribute} moduleType={piece} state={state} />) : null}
-      {piece !== null && supportsLinePlacement(piece) ? <SpacingTile spacing={state.lineSpacing} onCycle={state.cycleLineSpacing} /> : null}
       {piece?.startsWith('calligraphy') && state.station.nameEn?.trim() ? (
         <Block label={t(state.calligraphyEnglish ? 'english_name_on' : 'english_name_off')} active={state.calligraphyEnglish} onClick={() => st().toggleCalligraphyEnglish()} art={<svg viewBox="0 0 100 70" fill="none" stroke="currentColor" strokeWidth="4"><rect x="8" y="12" width="84" height="30" rx="15" fill="currentColor"/><rect x="24" y="53" width="52" height="9" rx="2" fill={state.calligraphyEnglish ? "currentColor" : "none"} /></svg>} />
+      ) : null}
+      {piece?.startsWith('calligraphy') ? (
+        <ColourTile
+          colour={Number.parseInt(calligraphyInkHex(parseCalligraphyPaletteId(piece)?.style, state.calligraphyColour).slice(1), 16)}
+          current
+          onChange={(next) => st().setCalligraphyColour(hexColour(next))}
+        />
       ) : null}
       {piece === 'floor-mark-direction' ? (
         <div className="floorLineTiles" role="group" aria-label={t('choose_floor_guide_line')}>
@@ -152,6 +160,7 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
           onClick={() => st().openSignComposer()}
         />
       ) : null}
+      {piece !== null && supportsLinePlacement(piece) ? <SpacingTile spacing={state.lineSpacing} onCycle={state.cycleLineSpacing} /> : null}
     </>
   )
 }

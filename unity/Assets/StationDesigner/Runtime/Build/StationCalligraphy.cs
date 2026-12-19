@@ -110,5 +110,22 @@ namespace Metro.Build {
             for (int course = first; course <= last; course++) courses.Add(course);
             return courses;
         }
+
+        /// <summary>
+        /// Normalize an optional custom ink colour (`#rrggbb` or `rrggbb`) to lowercase `#rrggbb`,
+        /// or <c>""</c> when unset or invalid (`normalizeCalligraphyColour`).
+        /// </summary>
+        public static string NormalizeColour(string value) {
+            if (string.IsNullOrEmpty(value)) return "";
+            var trimmed = value.Trim();
+            int offset = trimmed.StartsWith("#", StringComparison.Ordinal) ? 1 : 0;
+            if (trimmed.Length - offset != 6) return "";
+            for (int i = offset; i < trimmed.Length; i++) {
+                char c = trimmed[i];
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!hex) return "";
+            }
+            return "#" + trimmed.Substring(offset, 6).ToLowerInvariant();
+        }
     }
 }

@@ -118,6 +118,8 @@ namespace Metro.EditModeTests {
             mirrored.MirrorU = true;
             var flipped = Request();
             flipped.FlipV = true;
+            var tinted = Request();
+            tinted.Colour = "#D93829";
 
             StringAssert.Contains("calligraphy|动物园|", baseline.Key, "the artwork's content key is the base");
             StringAssert.Contains("font=" + StationCalligraphyArtwork.FontVersion, baseline.Key,
@@ -127,6 +129,9 @@ namespace Metro.EditModeTests {
             Assert.AreNotEqual(baseline.Key, wider.Key, "the panel is part of the key");
             Assert.AreNotEqual(baseline.Key, mirrored.Key, "a U-mirrored plate needs its own pixels");
             Assert.AreNotEqual(baseline.Key, flipped.Key, "a V-flipped plate needs its own pixels");
+            Assert.AreNotEqual(baseline.Key, tinted.Key, "custom ink colour is part of the key");
+            StringAssert.Contains("|ink=#d93829|", tinted.Key);
+            Assert.IsFalse(baseline.Key.Contains("|ink="), "default ink omits |ink= suffix");
             Assert.AreNotEqual(mirrored.Key, flipped.Key);
             Assert.AreEqual(baseline.Key, Request().Key, "the same content is the same texture");
             StringAssert.Contains("u1", mirrored.Key);

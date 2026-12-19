@@ -50,7 +50,7 @@ function buildCalligraphy(ctx: ModuleContext, mod: Extract<Module, { type: 'call
   // kit's own neutral inscription for a ctx with no scene behind it. The plate is the
   // panel's size and its alpha is the strokes, so everything it does not cover is the
   // wall.
-  const material = ctx.calligraphyFace?.(mod.id, { style, axis, panel, showEnglish: mod.cfg.showEnglish }).material ?? ctx.mats.calligraphyInk
+  const material = ctx.calligraphyFace?.(mod.id, { style, axis, panel, showEnglish: mod.cfg.showEnglish, colour: mod.cfg.colour }).material ?? ctx.mats.calligraphyInk
   let ink: THREE.Mesh
   if (mod.cfg.pillarId && axis === 'v') {
     // Project the flat artwork around the shaft, retaining its full UV width.

@@ -11,7 +11,7 @@ import { nextEscalatorWidth, type EscalatorWidth } from '../../../sim/escalators
 import { gateModeOf, nextGateDoor, nextGateMode } from '../../../sim/gates.ts'
 import { DEFAULT_TACTILE_COLOUR, nextTactileColour, tactileColourOf } from '../../../sim/floorDecor.ts'
 import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, DoorHeight, GateDoor, GateMode, StairLiftSide, TactileColour, TrackCatenaryStyle, TriangleKind } from '../../../sim/types.ts'
-import { DEFAULT_CALLIGRAPHY_AXIS } from '../../../sim/calligraphy.ts'
+import { DEFAULT_CALLIGRAPHY_AXIS, normalizeCalligraphyColour } from '../../../sim/calligraphy.ts'
 import { RAMP_LENGTH_DEFAULT, DOUBLE_RAMP_LENGTH_DEFAULT, nextRampLength, type RampLength, type RampSpan } from '../../../sim/rampLengths.ts'
 import { LIFT_INTERVAL_DEFAULT, LIFT_SIZE, nextLiftInterval, nextLiftSize, type LiftInterval, type LiftSize } from '../../../sim/lifts.ts'
 import { WALKWAY_LENGTH_DEFAULT, nextWalkwayLength, type WalkwayLength } from '../../../sim/walkways.ts'
@@ -66,6 +66,8 @@ export interface ToolSlice {
   toggleCalligraphyAxis: () => void
   calligraphyEnglish: boolean
   toggleCalligraphyEnglish: () => void
+  calligraphyColour: string | null
+  setCalligraphyColour: (colour: string | null) => void
   guideExitId: string | null
   setGuideExitId: (id: string | null) => void
   lightPosition: number
@@ -350,6 +352,8 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   toggleCalligraphyAxis: () => set(s => ({ calligraphyAxis: s.calligraphyAxis === 'v' ? 'h' : 'v' })),
   calligraphyEnglish: false,
   toggleCalligraphyEnglish: () => set(s => ({ calligraphyEnglish: !s.calligraphyEnglish })),
+  calligraphyColour: null,
+  setCalligraphyColour: (colour) => set({ calligraphyColour: normalizeCalligraphyColour(colour) }),
   guideExitId: null,
   setGuideExitId: (id) => set({ guideExitId: id }),
   lightPosition: 0,

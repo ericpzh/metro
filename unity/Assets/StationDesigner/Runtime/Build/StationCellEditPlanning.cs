@@ -1469,10 +1469,13 @@ namespace Metro.Build {
                         ? "door:" + doorVariant
                         : "door:" + doorVariant + ":" + doorHeight.ToString(CultureInfo.InvariantCulture);
                 }
-                case "calligraphy":
+                case "calligraphy": {
+                    var inkColour = StationCalligraphy.NormalizeColour(cfg.Text("colour"));
                     return "calligraphy:" + (cfg.Text("style").Length == 0 ? "kai" : cfg.Text("style")) +
                         ":" + (cfg.Text("axis").Length == 0 ? "h" : cfg.Text("axis")) +
-                        ":" + (cfg.Bool("showEnglish") ? "1" : "0");
+                        ":" + (cfg.Bool("showEnglish") ? "1" : "0") +
+                        (inkColour.Length > 0 ? ":" + inkColour : "");
+                }
                 // `lineMapSpec`/`signMountSpec` answer a mount the two-value sets can name.
                 case "linemap": return "linemap:" + (cfg.Text("mount") == "stand" ? "stand" : "wall");
                 case "sign": return "sign:" + (cfg.Text("mount") is "wall" or "bracket" ? cfg.Text("mount") : "ceiling");

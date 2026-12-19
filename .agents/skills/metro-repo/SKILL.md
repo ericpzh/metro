@@ -572,8 +572,27 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
 - Route exit, road, curtain wall, mirror, escalator/walkway, bench/door,
   counter, pillar, lift interval, ramp, track run, roof, stair, and the 7-rung
   间隔 (line spacing) labels through `sizeScaleLabel`; keep semantic pairs
-  (小/大, 半高/全高, 平铺/凸起) out of the scale. Verify with
+  (小/大, 半高/全高, 平铺/凸起) out of the scale. Keep `<SpacingTile />` as the
+  **last** tile rendered in `ActionRow.tsx` (`ActionTiles`) for every piece
+  where `supportsLinePlacement` is true. Verify with
   `game/test/builder-attributes.test.mjs` and `game/test/decor-line.test.mjs`.
+- **Station-name calligraphy custom ink colour (`cfg.colour`)**: Keep optional
+  custom ink colour (`normalizeCalligraphyColour` / `StationCalligraphy.NormalizeColour`,
+  lowercase `#rrggbb`, omitted when unset/default) in sync across Web
+  (`sim/calligraphy.ts`, `calligraphyFace.ts`, `CalligraphyModel.ts`,
+  `PieceBuilder.ts`, `PlateSystem.ts`, `moduleGhostKey.ts`, `sweep.ts`,
+  `ToolSlice.ts`, `PickSlice.ts`, `PickTool.ts`, `catalog.ts`, `Equipment.ts`,
+  **both** `createModule` sites in `EquipmentTool.ts`, and the pure-DOM
+  `ColourTile` popover in `ActionRow.tsx` placed before `<SpacingTile />`) and
+  Unity (`toolAdapter.ts`, `calligraphyFaceProvider.ts`, `StationCalligraphy.cs`,
+  `StationEditPlanning.cs`, `StationModuleRuns.cs`, `StationCellEditPlanning.cs`,
+  `StationCellTool.cs`, `StationPointerRouter.cs`, `StationCalligraphyArtwork.cs`,
+  `StationCalligraphyFaceCache.cs`; `"colour"` is already in `StringConfigKeys`).
+  Append `|ink=<hex>` to plate/cache `ContentKey`s only when a custom colour is
+  set so default keys stay unchanged. Verify with `game/test/calligraphy.test.mjs`,
+  `game/test/builder-attributes.test.mjs`, `unity/tests/tool-adapter.test.mjs`,
+  `unity/tests/calligraphy-face.test.mjs`, and Unity EditMode
+  `StationCalligraphyBridgeTests`.
 
 ### Shared Branding
 

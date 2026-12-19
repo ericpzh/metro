@@ -447,10 +447,12 @@ test('in-flight work is deduplicated by key across requests, and only in flight'
 })
 
 test('the request parser normalises legacy axes and hands like the source', () => {
-  const facts = calligraphyFaceFactsOf({ key: 'k', w: '3', h: '1', text: '动物园', style: 'nonsense', axis: 'x' })
+  const facts = calligraphyFaceFactsOf({ key: 'k', w: '3', h: '1', text: '动物园', style: 'nonsense', axis: 'x', colour: '#D93829' })
   assert.equal(facts.style, 'kai', 'an unknown hand is 楷书')
   assert.equal(facts.axis, 'h', 'an unknown axis is 横排')
+  assert.equal(facts.colour, '#d93829', 'custom ink colour is normalised to lowercase #rrggbb')
   assert.equal(facts.w, 3)
+  assert.equal(calligraphyFaceFactsOf({ key: 'k', w: 1, h: 1, colour: 'invalid' }).colour, undefined)
   assert.equal(calligraphyFaceFactsOf({ id: 'legacy-id', w: 1, h: 1 }).key, 'legacy-id', 'a legacy record may carry id instead of key')
   assert.equal(calligraphyFaceFactsOf({ key: 'k', w: 0, h: 1 }), null, 'a panel with no width is unusable')
   assert.equal(calligraphyFaceFactsOf({ w: 1, h: 1 }), null, 'a face with no key cannot be matched to a plate')
