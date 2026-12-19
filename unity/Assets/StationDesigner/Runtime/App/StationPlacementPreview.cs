@@ -975,6 +975,25 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary("faces");
                 return;
             }
+            if (preview.PillarId.Length > 0) {
+                bool ok = preview.Mode != "erase";
+                var colour = ok ? new Color(0.45f, 0.82f, 1f, 0.42f) : new Color(1f, 0.27f, 0.2f, 0.42f);
+                var pillarMat = CellMaterial(ok, colour);
+                var pillar = FindModule(preview.PillarId);
+                if (pillar != null && Views.StationStructureModuleRenderer.TryBuildPreview(pillar.Facts, index, transform,
+                        pillarMat, out var pillarGo, out var pillarMeshes)) {
+                    TrackOwnedMeshes(pillarMeshes, cellOwned);
+                    cellOwned.Add(pillarGo);
+                    StationEditSession.Ghost = Summary("faces");
+                    return;
+                }
+                if (TryBlockerBounds(preview.PillarId, out var pillarBounds)) {
+                    pillarBounds.Expand(0.01f);
+                    BuildBox(pillarBounds, pillarMat, cellOwned);
+                    StationEditSession.Ghost = Summary("faces");
+                    return;
+                }
+            }
             if (preview.RoofIds.Count > 0) {
                 var roofMat = preview.Mode == "erase"
                     ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))

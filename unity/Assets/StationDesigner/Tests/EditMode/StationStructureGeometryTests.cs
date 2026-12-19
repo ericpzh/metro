@@ -491,5 +491,59 @@ namespace Metro.Tests {
                 UnityEngine.Object.DestroyImmediate(root);
             }
         }
+
+        [Test]
+        public void ThickAndSlimPillarsWearAuthoredFinishWhileUnpaintedSlimStaysDarkSteel() {
+            var save = new JObject {
+                ["format"] = StationDocumentReader.SaveFormat,
+                ["formatVersion"] = StationDocumentReader.SupportedVersion,
+                ["savedAt"] = StationDocumentReader.FixedSavedAt,
+                ["name"] = "pillar finish probe", ["city"] = "guangzhou", ["seed"] = 7,
+                ["levelBase"] = 0, ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray(),
+                    ["modules"] = new JArray {
+                        Module("p-thick", "pillar", 2, 2, 0, cfg: new JObject {
+                            ["size"] = "thick", ["height"] = 5, ["finish"] = "wall.enamel",
+                        }),
+                        Module("p-slim-painted", "pillar", 4, 2, 0, cfg: new JObject {
+                            ["size"] = "slim", ["height"] = 5, ["finish"] = "wall.enamel",
+                        }),
+                        Module("p-slim-bare", "pillar", 6, 2, 0, cfg: new JObject {
+                            ["size"] = "slim", ["height"] = 5,
+                        }),
+                    },
+                    ["lines"] = new JArray(),
+                },
+            };
+            var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("pillar finish probe", ""));
+            var root = new GameObject("pillar finish view");
+            var structure = new StationStructureModuleRenderer();
+            var world = new StationWorldView(root.transform, "pillar finish probe",
+                new IStationViewRenderer[] { structure },
+                new StationViewAssets { Catalogue = Catalogue(), Shader = FindShader() });
+            try {
+                world.Build(read.Document, read.Index);
+                world.Activate();
+
+                var thickMats = ModuleOf(world, "p-thick").View.GetComponentsInChildren<MeshRenderer>()
+                    .Select(r => r.sharedMaterial?.name ?? "").ToArray();
+                var slimPaintedMats = ModuleOf(world, "p-slim-painted").View.GetComponentsInChildren<MeshRenderer>()
+                    .Select(r => r.sharedMaterial?.name ?? "").ToArray();
+                var slimBareMats = ModuleOf(world, "p-slim-bare").View.GetComponentsInChildren<MeshRenderer>()
+                    .Select(r => r.sharedMaterial?.name ?? "").ToArray();
+
+                Assert.IsTrue(thickMats.Any(n => n.Contains("wall.enamel")),
+                    "thick pillar shaft wears its authored finish: " + string.Join(", ", thickMats));
+                Assert.IsTrue(slimPaintedMats.Any(n => n.Contains("wall.enamel")),
+                    "slim pillar shaft wears its authored finish: " + string.Join(", ", slimPaintedMats));
+                Assert.IsFalse(slimBareMats.Any(n => n.Contains("wall.enamel")),
+                    "unpainted slim pillar stays dark steel: " + string.Join(", ", slimBareMats));
+                Assert.IsTrue(structure.PillarNotes.Any(n => n.Contains("p-slim-bare") && n.Contains("darkSteel")));
+            } finally {
+                world.Dispose();
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
     }
 }

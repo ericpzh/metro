@@ -119,8 +119,15 @@ For Structure and Rail palette previews and Wall tool shapes, use
 [metro-game](../metro-game/SKILL.md), [metro-game-render](../metro-game-render/SKILL.md),
 and [metro-unity](../metro-unity/SKILL.md). Bake the 3D tile PNGs with
 `tools/render-menu-thumbnails.mjs` and use `MENU_BASE_IDS` to refresh only the
-affected base assets. Verify Wall placement with `column-delete.test.mjs` and
-Unity `StationStructureBuilderTests`.
+affected base assets. Keep `pillar` material painting (`cfg.finish`, click paint,
+right-click erase, `pick` defaulting to `floor.concrete` for thick / `ceil.steel` for
+slim, and rendering on both thick and slim shafts with unpainted slim staying
+`darkSteel`) in sync across Web (`PaintTool.ts`, `build/model/Paint.ts`,
+`PillarModel.ts`) and Unity (`StationPaintTool.cs` `IsPillar`/`PillarId`,
+`StationPlacementPreview.ShowFaces`, `StationStructureModuleViews.BuildPillarParts`).
+Verify Wall placement and pillar painting with `column-delete.test.mjs`,
+`paint-mode.test.mjs`, and Unity `StationStructureBuilderTests` /
+`StationStructureGeometryTests`.
 
 For roads across Web and Unity, use the simulation, renderer, and Unity skills together.
 Keep `sim/roadPlacement.ts` (`roadSurfaceReason`) and `StationRoadLayout.SurfaceReason`

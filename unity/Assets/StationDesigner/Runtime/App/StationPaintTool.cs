@@ -22,10 +22,11 @@ namespace Metro.App {
         public string Mode = "single";
         public string Finish = "";
         public string TunnelId = "";
+        public string PillarId = "";
         /// <summary>A stable code when the whole gesture is refused (`no-face`, `over-limit`).</summary>
         public string Notice = "";
 
-        public bool HasPlan => Cells.Count > 0 || Notice.Length > 0 || TunnelId.Length > 0 || RoofIds.Count > 0;
+        public bool HasPlan => Cells.Count > 0 || Notice.Length > 0 || TunnelId.Length > 0 || PillarId.Length > 0 || RoofIds.Count > 0;
 
         public JObject ToJson() {
             if (!HasPlan) return null;
@@ -37,6 +38,7 @@ namespace Metro.App {
                 ["notice"] = Notice ?? "",
             };
             if (TunnelId.Length > 0) json["moduleId"] = TunnelId;
+            else if (PillarId.Length > 0) json["moduleId"] = PillarId;
             if (RoofIds.Count > 0) json["roofIds"] = new JArray(RoofIds);
             var cells = new JArray();
             foreach (var cell in Cells) cells.Add(new JArray(cell.X, cell.Y, cell.Z));
@@ -80,6 +82,7 @@ namespace Metro.App {
             public bool Dragging;
             public int Revision;
             public string TunnelId = "";
+            public string PillarId = "";
             public string RoofId = "";
             public string RoofVariant = "";
             public string RoofPlateSnap = "";
@@ -128,6 +131,29 @@ namespace Metro.App {
                 }
                 gesture = new StationPaintGesture {
                     TunnelId = hit.Module.Id, Mode = mode, Finish = finish, Revision = host.CurrentRevision,
+                };
+                return true;
+            }
+            if (IsPillar(hit)) {
+                if (mode == "pick") {
+                    var painted = hit.Module.Config.Text("finish");
+                    string fallback = string.Equals(hit.Module.Config.Text("size"), "thick", StringComparison.Ordinal)
+                        ? StationFinishIds.DefaultMaterial
+                        : "ceil.steel";
+                    string lifted = painted.Length > 0 ? painted : fallback;
+                    preview = PillarPreview(hit, mode, lifted);
+                    StationEditSession.Paint = preview;
+                    StationEditSession.PaintPick = new JObject {
+                        ["cell"] = new JArray(hit.Module.X, hit.Module.Y, hit.Module.Z),
+                        ["face"] = StationFaces.Name(preview.Face),
+                        ["finish"] = lifted,
+                    };
+                    return true;
+                }
+                preview = PillarPreview(hit, mode, finish);
+                StationEditSession.Paint = preview;
+                gesture = new StationPaintGesture {
+                    PillarId = hit.Module.Id, Mode = mode, Finish = finish, Revision = host.CurrentRevision,
                 };
                 return true;
             }
@@ -210,7 +236,7 @@ namespace Metro.App {
         /// <summary>Re-aim the brush at one fresh hit (a move, or a re-aimed cached pointer).</summary>
         public static void Aim(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
             bool fresh = false, Ray ray = default) {
-            if (gesture != null && gesture.TunnelId.Length > 0) return;
+            if (gesture != null && (gesture.TunnelId.Length > 0 || gesture.PillarId.Length > 0)) return;
             if (gesture != null && gesture.RoofId.Length > 0) {
                 if (host?.Index == null) return;
                 var anchorRoof = host.Index.GetModule(gesture.RoofId);
@@ -226,6 +252,13 @@ namespace Metro.App {
             }
             if (gesture == null && IsTunnelCasing(hit)) {
                 preview = TunnelPreview(hit, ArmedMode(), ArmedFinish());
+                StationEditSession.Paint = preview;
+                return;
+            }
+            if (gesture == null && IsPillar(hit)) {
+                string mode = ArmedMode();
+                if (mode == "pick") { preview = new StationPaintPreview(); StationEditSession.Paint = null; return; }
+                preview = PillarPreview(hit, mode, ArmedFinish());
                 StationEditSession.Paint = preview;
                 return;
             }
@@ -300,6 +333,22 @@ namespace Metro.App {
                 var patch = new StationCellPatch();
                 patch.ReplaceModule(draft);
                 return StationEditSession.TryApplyCells(host, patch, "paint tunnel", null, out _, out code);
+            }
+            if (current.PillarId.Length > 0) {
+                Cancel();
+                var pillar = host.Index?.GetModule(current.PillarId);
+                if (pillar == null || !string.Equals(pillar.Type, "pillar", StringComparison.Ordinal)) {
+                    reason = "no-face";
+                    return false;
+                }
+                string finish = current.Mode == "erase" ? "" : current.Finish;
+                if (string.Equals(pillar.Config.Text("finish"), finish, StringComparison.Ordinal)) return false;
+                var draft = StationModulePlacement.DraftOf(pillar);
+                if (finish.Length == 0) draft.Config.Remove("finish");
+                else draft.Set("finish", finish);
+                var patch = new StationCellPatch();
+                patch.ReplaceModule(draft);
+                return StationEditSession.TryApplyCells(host, patch, "paint pillar", null, out _, out code);
             }
             if (current.RoofId.Length > 0) {
                 Cancel();
@@ -385,11 +434,20 @@ namespace Metro.App {
         static bool IsTunnelCasing(StationSceneHit hit) => hit != null && hit.ModuleWins &&
             hit.Module.Type == "track" && StationTunnelRules.IsRound(hit.Module.Config);
 
+        static bool IsPillar(StationSceneHit hit) => hit != null && hit.HasModule && hit.ModuleWins &&
+            hit.Module != null && string.Equals(hit.Module.Type, "pillar", StringComparison.Ordinal);
+
         static bool IsRoof(StationSceneHit hit) => hit != null && hit.HasModule && hit.ModuleWins &&
             hit.Module != null && string.Equals(hit.Module.Type, "roof", StringComparison.Ordinal);
 
         static StationPaintPreview TunnelPreview(StationSceneHit hit, string mode, string finish) => new StationPaintPreview {
             TunnelId = hit.Module.Id,
+            Anchor = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z),
+            Face = DominantFace(hit.ModuleNormal), Mode = mode, Finish = finish,
+        };
+
+        static StationPaintPreview PillarPreview(StationSceneHit hit, string mode, string finish) => new StationPaintPreview {
+            PillarId = hit.Module.Id,
             Anchor = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z),
             Face = DominantFace(hit.ModuleNormal), Mode = mode, Finish = finish,
         };

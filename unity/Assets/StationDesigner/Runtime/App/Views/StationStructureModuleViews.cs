@@ -1602,10 +1602,12 @@ namespace Metro.App.Views {
             Action<string, string, string, string> reportUnresolved,
             out bool thick, out float h, out ModuleFacts bridge, out string finishId) {
             bool isThick = module.Config.Text("size") == "thick";
-            finishId = module.Config.Text("finish");
-            if (finishId.Length == 0) finishId = StationStructureGeometry.DefaultRoofFinish;
-            var shaftMaterial = isThick
-                ? FinishMaterial(shader, state, finishId, reportUnresolved) ?? (palette != null ? palette[StationMaterials.Platform] : null)
+            string rawFinish = module.Config.Text("finish");
+            finishId = rawFinish.Length > 0
+                ? rawFinish
+                : isThick ? StationStructureGeometry.DefaultRoofFinish : "darkSteel";
+            var shaftMaterial = rawFinish.Length > 0 || isThick
+                ? FinishMaterial(shader, state, rawFinish.Length > 0 ? rawFinish : StationStructureGeometry.DefaultRoofFinish, reportUnresolved) ?? (palette != null ? palette[StationMaterials.Platform] : null)
                 : palette != null ? palette[StationMaterials.Dark] : null;
             var collarMaterial = palette != null ? palette[StationMaterials.Steel] : shaftMaterial;
             if (!shaftMaterial) shaftMaterial = collarMaterial;

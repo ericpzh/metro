@@ -176,7 +176,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   projecting drags onto `FlatRoofZ` / truss elevation even across void/sky
   misses in `StationPointerRouter`, highlighting `RoofIds` in
   `StationPlacementPreview.ShowFaces`, and committing in one `StationCellPatch`
-  (`StationRoofTests`). See
+  (`StationRoofTests`), plus `pillar` modules (click paint, right-click erase, `pick` eyedropper defaulting to `floor.concrete` for thick / `ceil.steel` for slim, intercepted ahead of `TryResolveFace` so hits never fall through to the floor underneath, previewed via `PillarId` with `StationStructureModuleRenderer.TryBuildPreview` in `ShowFaces`, and applied to both thick and slim pillar shafts in `StationStructureModuleRenderer.BuildPillarParts` while unpainted slim pillars stay `darkSteel`; `StationStructureBuilderTests`, `StationStructureGeometryTests`). See
   [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md).
 - **Equipment placement parity:** `StationModulePlacement` handles authored
   traffic lights, street lamps (coexisting with `fence` and outdoor surfaces, with

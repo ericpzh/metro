@@ -374,5 +374,105 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(tunnel.X, bridge.X, "one aim, the same free end");
             Assert.AreEqual(tunnel.Y, bridge.Y);
         }
+
+        [Test]
+        public void PaintingAPillarWinsOverTheFloorCellBehindItAndSupportsPickEraseAndUndo() {
+            ArmModule("pillar-thick");
+            var thickReq = new StationPlacementRequest {
+                ToolType = "pillar-thick", Rotation = 0, PillarLength = 5,
+                Hit = StationCellFixture.Hit(4, 4, 0, true).Cell,
+            };
+            Assert.IsTrue(StationModuleFamilies.TryCreate(host.Index, thickReq, null, out var thickDraft, out var createReason), createReason);
+            thickDraft.Id = StationModulePlacement.NextId(host.Index, "pillar");
+
+            ArmModule("pillar-slim");
+            var slimReq = new StationPlacementRequest {
+                ToolType = "pillar-slim", Rotation = 0, PillarLength = 5,
+                Hit = StationCellFixture.Hit(6, 4, 0, true).Cell,
+            };
+            Assert.IsTrue(StationModuleFamilies.TryCreate(host.Index, slimReq, null, out var slimDraft, out createReason), createReason);
+            slimDraft.Id = StationModulePlacement.NextId(host.Index, "pillar");
+            if (slimDraft.Id == thickDraft.Id) slimDraft.Id = "pillar-slim-test";
+
+            var setup = new StationCellPatch();
+            setup.AddModule(thickDraft);
+            setup.AddModule(slimDraft);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, setup, "place pillars", null, out _, out var code), code);
+
+            StationPaintTool.Reset();
+            Assert.IsTrue(StationToolSelection.TrySelect("paint", out _, out code), code);
+            StationToolSelection.ApplySettings(new JObject {
+                ["paintMode"] = "single",
+                ["paintFinish"] = "wall.enamel#2266cc",
+            });
+
+            StationSceneHit PillarOverFloor(string id) {
+                var mod = host.Index.GetModule(id);
+                return new StationSceneHit {
+                    Level = 0,
+                    Module = mod,
+                    ModuleExact = true,
+                    ModuleDistance = 1f,
+                    ModuleNormal = new StationPoint(0, -1, 0),
+                    Cell = new StationPlacementHit(mod.X, mod.Y, 0, mod.X, mod.Y, 1, true,
+                        new StationPoint(mod.X + 0.5, mod.Y + 0.5, 1.0), 5f),
+                };
+            }
+
+            try {
+                // Hovering a thick pillar over solid floor previews the pillar, never the floor cell behind it.
+                StationPaintTool.Aim(host, PillarOverFloor(thickDraft.Id), Pointer(100, 100, 0));
+                Assert.AreEqual(thickDraft.Id, StationPaintTool.Preview.PillarId);
+                Assert.AreEqual(0, StationPaintTool.Preview.Cells.Count);
+                Assert.AreEqual(thickDraft.Id, (string)StationPaintTool.Preview.ToJson()["moduleId"]);
+
+                // Eyedropper defaults match Web: floor.concrete for unpainted thick, ceil.steel for unpainted slim.
+                StationToolSelection.ApplySettings(new JObject { ["paintMode"] = "pick" });
+                Assert.IsTrue(StationPaintTool.Begin(host, PillarOverFloor(thickDraft.Id), Pointer(100, 100, 10), 0, out var reason), reason);
+                Assert.IsFalse(StationPaintTool.HasGesture);
+                Assert.AreEqual(StationFinishIds.DefaultMaterial, (string)StationEditSession.PaintPick?["finish"]);
+                Assert.IsTrue(StationPaintTool.Begin(host, PillarOverFloor(slimDraft.Id), Pointer(100, 100, 20), 0, out reason), reason);
+                Assert.AreEqual("ceil.steel", (string)StationEditSession.PaintPick?["finish"]);
+
+                // Single click paints the thick pillar in one revision and persists across save/reload.
+                StationToolSelection.ApplySettings(new JObject {
+                    ["paintMode"] = "single",
+                    ["paintFinish"] = "wall.enamel#2266cc",
+                });
+                int before = host.CurrentRevision;
+                Assert.IsTrue(StationPaintTool.Begin(host, PillarOverFloor(thickDraft.Id), Pointer(100, 100, 30), 0, out reason), reason);
+                Assert.IsTrue(StationPaintTool.Finish(host, PillarOverFloor(thickDraft.Id), Pointer(100, 100, 60), out code, out reason), code ?? reason);
+                Assert.AreEqual(before + 1, host.CurrentRevision);
+                Assert.AreEqual("wall.enamel#2266cc", host.Index.GetModule(thickDraft.Id).Config.Text("finish"));
+                var saved = StationDocumentReader.Read(host.SaveDocument(), StationSource.None);
+                Assert.AreEqual("wall.enamel#2266cc", saved.Index.GetModule(thickDraft.Id).Config.Text("finish"));
+                Assert.IsTrue(string.IsNullOrEmpty(host.Index.GetCell(4, 4, 0)?.FinishOf("top")),
+                    "the floor underneath the pillar must not be painted");
+
+                // Repeating the same finish is a no-op.
+                Assert.IsTrue(StationPaintTool.Begin(host, PillarOverFloor(thickDraft.Id), Pointer(100, 100, 70), 0, out reason), reason);
+                Assert.IsFalse(StationPaintTool.Finish(host, PillarOverFloor(thickDraft.Id), Pointer(100, 100, 90), out code, out reason));
+                Assert.AreEqual(before + 1, host.CurrentRevision);
+
+                // Eyedropper lifts the painted finish without editing.
+                StationToolSelection.ApplySettings(new JObject { ["paintMode"] = "pick" });
+                Assert.IsTrue(StationPaintTool.Begin(host, PillarOverFloor(thickDraft.Id), Pointer(100, 100, 100), 0, out reason), reason);
+                Assert.AreEqual("wall.enamel#2266cc", (string)StationEditSession.PaintPick?["finish"]);
+                Assert.AreEqual(before + 1, host.CurrentRevision);
+
+                // Right click clears the pillar finish back to default.
+                StationToolSelection.ApplySettings(new JObject { ["paintMode"] = "single" });
+                Assert.IsTrue(StationPaintTool.Begin(host, PillarOverFloor(thickDraft.Id), Pointer(100, 100, 110, 2), 2, out reason), reason);
+                Assert.IsTrue(StationPaintTool.Finish(host, PillarOverFloor(thickDraft.Id), Pointer(100, 100, 130, 2), out code, out reason), code ?? reason);
+                Assert.IsFalse(host.Index.GetModule(thickDraft.Id).Config.Has("finish"));
+                Assert.AreEqual(before + 2, host.CurrentRevision);
+
+                // Undo restores the painted finish.
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+                Assert.AreEqual("wall.enamel#2266cc", host.Index.GetModule(thickDraft.Id).Config.Text("finish"));
+            } finally {
+                StationPaintTool.Reset();
+            }
+        }
     }
 }
