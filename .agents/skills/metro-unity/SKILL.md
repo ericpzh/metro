@@ -364,11 +364,16 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
 - **Save `cfg` JSON typing, saved depth level & load normalization:** `StationModuleEdits.ToSaveRecord` /
   `Scalar(key, text)` enforces v1 JSON scalar types using `StringConfigKeys` (so numeric
   line IDs like `"1"`, exit names, and module-reference IDs never serialize as JSON
-  numbers and break strict `m.cfg.line === lineId` matching in Web) and `BoolConfigKeys`
+  numbers and break strict `m.cfg.line === lineId` matching in Web), `BoolConfigKeys`
   (so `track` `bridge`/`tunnel` flags always serialize as JSON booleans; `StationRailPlanner`
-  sets `draft.Set(true, "bridge")`). Both `StationSaveCandidate` and
-  `StationDocumentStreamingReader` run `StationModuleEdits.NormalizeModuleConfigInPlace`
-  (with `StationLineRepair` coercing numeric `lines[].id` to strings) and read optional
+  sets `draft.Set(true, "bridge")`), and `long.TryParse` before `double.TryParse` (so
+  integer config values never emit `.0` floats). `StationDocumentReader.Str` formats
+  integral `JTokenType.Float` tokens without trailing `.0` (`1.0` -> `"1"`), and both
+  `StationSaveCandidate` and `StationDocumentStreamingReader` run
+  `StationModuleEdits.NormalizeModuleConfigInPlace` (plus `StationLineRepair`) to coerce
+  numeric and legacy stringified-float line IDs (`1.0` / `"1.0"` -> `"1"` via
+  `NormalizeLegacyFloatId`) so `OpeningModuleViews.LineOf` never misses a line and
+  shrinks PSD runs to 1 car; both readers also read optional
   root `activeLevel` (clamped `-100..100` m) into `StationDocument.SavedLevel` so
   `OpeningLevel` restores the depth level recorded at save and defaults to `0 m` when
   absent; `StationGameHost.SaveDocument()` stamps live `ActiveLevel` via

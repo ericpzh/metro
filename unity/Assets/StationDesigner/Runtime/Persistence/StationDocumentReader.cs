@@ -682,6 +682,14 @@ namespace Metro.Persistence {
             if (token.Type == JTokenType.Date)
                 return ((DateTime)token).ToUniversalTime()
                     .ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+            if (token.Type == JTokenType.Float) {
+                double dv = Convert.ToDouble(((JValue)token).Value, CultureInfo.InvariantCulture);
+                if (!double.IsNaN(dv) && !double.IsInfinity(dv) && Math.Truncate(dv) == dv &&
+                    dv >= long.MinValue && dv <= long.MaxValue) {
+                    return ((long)dv).ToString(CultureInfo.InvariantCulture);
+                }
+                return dv.ToString("G17", CultureInfo.InvariantCulture);
+            }
             return token.Type == JTokenType.String ? (string)token : token.ToString(Formatting.None);
         }
 

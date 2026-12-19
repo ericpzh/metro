@@ -23,6 +23,10 @@ namespace Metro.Persistence {
                 var line = (JObject)value.DeepClone();
                 if (line["id"] != null && (line["id"].Type == JTokenType.Integer || line["id"].Type == JTokenType.Float)) {
                     line["id"] = StationDocumentReader.Str(line["id"]);
+                } else if (line["id"]?.Type == JTokenType.String) {
+                    var rawId = (string)line["id"] ?? "";
+                    var repairedId = StationModuleEdits.NormalizeLegacyFloatId(rawId);
+                    if (!string.Equals(repairedId, rawId, StringComparison.Ordinal)) line["id"] = repairedId;
                 }
                 line["modelScale"] = 0.98;
                 if (line["upTerminus"] == null || line["upTerminus"].Type == JTokenType.Null) line["upTerminus"] = "";

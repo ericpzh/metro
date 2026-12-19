@@ -767,11 +767,11 @@ namespace Metro.EditModeTests {
                     ["modules"] = new JArray {
                         new JObject {
                             ["id"] = "track-1", ["type"] = "track", ["x"] = 0, ["y"] = 4, ["z"] = 5, ["rot"] = 0, ["w"] = 16, ["d"] = 3,
-                            ["cfg"] = new JObject { ["line"] = 1, ["power"] = "catenary", ["dir"] = "up" },
+                            ["cfg"] = new JObject { ["line"] = 1.0, ["power"] = "catenary", ["dir"] = "up" },
                         },
                         new JObject {
                             ["id"] = "edge-1", ["type"] = "platform-edge", ["x"] = 0, ["y"] = 3, ["z"] = 5, ["rot"] = 0, ["w"] = 16,
-                            ["cfg"] = new JObject { ["name"] = "站台门", ["line"] = 1, ["dir"] = "up", ["side"] = "right", ["psd"] = "none", ["from"] = "track-1" },
+                            ["cfg"] = new JObject { ["name"] = "站台门", ["line"] = "1.0", ["dir"] = "up", ["side"] = "right", ["psd"] = "none", ["from"] = "track-1" },
                         },
                         new JObject {
                             ["id"] = "bridge-1", ["type"] = "track", ["x"] = 16, ["y"] = 4, ["z"] = 5, ["rot"] = 0, ["w"] = 16, ["d"] = 3,
@@ -780,7 +780,7 @@ namespace Metro.EditModeTests {
                     },
                     ["lines"] = new JArray {
                         new JObject {
-                            ["id"] = 1, ["name"] = "1号线", ["colour"] = "#f3d03e", ["stock"] = "A", ["cars"] = 4,
+                            ["id"] = 1.0, ["name"] = "1号线", ["colour"] = "#f3d03e", ["stock"] = "A", ["cars"] = 4,
                             ["power"] = "catenary", ["psd"] = "none", ["direction"] = "up",
                             ["headwayProfile"] = new JObject { ["peak"] = 60, ["offpeak"] = 60, ["late"] = 60 },
                         },
@@ -788,7 +788,7 @@ namespace Metro.EditModeTests {
                 },
             }.ToString(Newtonsoft.Json.Formatting.None);
 
-            // Both the JObject path (StationSaveV1) and the streaming reader (via StationDocumentReader.Read) normalize numeric cfg.line and cfg.bridge.
+            // Both the JObject path (StationSaveV1) and the streaming reader (via StationDocumentReader.Read) normalize numeric/float cfg.line and cfg.bridge.
             var save = StationSaveV1.Read(rawSave);
             var written = JObject.Parse(save.Write(DateTimeOffset.UtcNow));
             Assert.AreEqual(JTokenType.String, written["static"]["lines"][0]["id"].Type);
@@ -798,15 +798,22 @@ namespace Metro.EditModeTests {
             var savedEdge = (JObject)savedModules[1];
             var savedBridge = (JObject)savedModules[2];
             Assert.AreEqual(JTokenType.String, savedTrack["cfg"]["line"].Type);
+            Assert.AreEqual("1", (string)savedTrack["cfg"]["line"]);
             Assert.AreEqual(JTokenType.String, savedEdge["cfg"]["line"].Type);
+            Assert.AreEqual("1", (string)savedEdge["cfg"]["line"]);
             Assert.AreEqual(JTokenType.String, savedBridge["cfg"]["line"].Type);
+            Assert.AreEqual("1", (string)savedBridge["cfg"]["line"]);
             Assert.AreEqual(JTokenType.Boolean, savedBridge["cfg"]["bridge"].Type);
             Assert.IsTrue((bool)savedBridge["cfg"]["bridge"]);
 
             var read = StationDocumentReader.Read(rawSave, new StationSource("legacy-numeric", ""));
             var exported = JObject.Parse(StationDocumentReader.Write(read.Document, DateTimeOffset.UtcNow));
-            var streamBridge = (JObject)((JArray)exported["static"]["modules"])[2];
+            var streamModules = (JArray)exported["static"]["modules"];
+            Assert.AreEqual("1", (string)streamModules[0]["cfg"]["line"]);
+            Assert.AreEqual("1", (string)streamModules[1]["cfg"]["line"]);
+            var streamBridge = (JObject)streamModules[2];
             Assert.AreEqual(JTokenType.String, streamBridge["cfg"]["line"].Type);
+            Assert.AreEqual("1", (string)streamBridge["cfg"]["line"]);
             Assert.AreEqual(JTokenType.Boolean, streamBridge["cfg"]["bridge"].Type);
             Assert.IsTrue((bool)streamBridge["cfg"]["bridge"]);
             var loadedIndex = new StationIndex(read.Document);

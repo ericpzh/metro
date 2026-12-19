@@ -107,14 +107,30 @@ namespace Metro.Persistence {
             }
             if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase)) return true;
             if (string.Equals(text, "false", StringComparison.OrdinalIgnoreCase)) return false;
+            if (long.TryParse(text, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var integer)) return integer;
             if (double.TryParse(text, System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var number)) return number;
             return text;
         }
 
         /// <summary>
-        /// Repair legacy saves written with numeric string-typed cfg fields (such as <c>"line": 1</c>)
-        /// or numeric track boolean flags (<c>"bridge": 1</c> / <c>"tunnel": 1</c>) in place.
+        /// Strip a legacy decimal-zero suffix from a stringified float id (e.g. <c>"1.0"</c> → <c>"1"</c>)
+        /// created when an older normalizer stringified JSON floats via <c>JToken.ToString(Formatting.None)</c>.
+        /// </summary>
+        internal static string NormalizeLegacyFloatId(string text) {
+            if (string.IsNullOrEmpty(text)) return text;
+            int dot = text.IndexOf('.');
+            if (dot <= 0 || dot == text.Length - 1) return text;
+            for (int i = 0; i < dot; i++) if (text[i] < '0' || text[i] > '9') return text;
+            for (int i = dot + 1; i < text.Length; i++) if (text[i] != '0') return text;
+            return text.Substring(0, dot);
+        }
+
+        /// <summary>
+        /// Repair legacy saves written with numeric string-typed cfg fields (such as <c>"line": 1</c>
+        /// or <c>"line": 1.0</c>), stringified float line ids (<c>"line": "1.0"</c>), or numeric track
+        /// boolean flags (<c>"bridge": 1</c> / <c>"tunnel": 1</c>) in place.
         /// </summary>
         internal static void NormalizeModuleConfigInPlace(JObject module) {
             if (module == null || !(module["cfg"] is JObject cfg)) return;
@@ -124,6 +140,12 @@ namespace Metro.Persistence {
                 if (StringConfigKeys.Contains(prop.Name)) {
                     if (value.Type == JTokenType.Integer || value.Type == JTokenType.Float || value.Type == JTokenType.Boolean) {
                         prop.Value = new JValue(StationDocumentReader.Str(value));
+                    } else if (string.Equals(prop.Name, "line", StringComparison.Ordinal) && value.Type == JTokenType.String) {
+                        var raw = (string)value ?? "";
+                        var repaired = NormalizeLegacyFloatId(raw);
+                        if (!string.Equals(repaired, raw, StringComparison.Ordinal)) {
+                            prop.Value = new JValue(repaired);
+                        }
                     }
                 }
             }
