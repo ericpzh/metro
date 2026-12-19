@@ -3,6 +3,7 @@ using Metro.Build;
 using Metro.Persistence;
 using Metro.Sim;
 using Metro.View;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -95,6 +96,47 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, centerGuide }).Count);
             Assert.AreEqual(0, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, edgeOpp }).Count);
             Assert.AreEqual(1, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, edgeGuide }).Count);
+
+            var saveJson = new JObject {
+                ["format"] = StationDocumentReader.SaveFormat,
+                ["formatVersion"] = StationDocumentReader.SupportedVersion,
+                ["gameVersion"] = "0.2.0",
+                ["savedAt"] = StationDocumentReader.FixedSavedAt,
+                ["name"] = "TactileRot",
+                ["nameEn"] = "TactileRot",
+                ["city"] = "guangzhou",
+                ["seed"] = 1,
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray { new JObject { ["x"] = 2, ["y"] = 3, ["z"] = 0, ["s"] = 1 } },
+                    ["modules"] = new JArray(),
+                    ["lines"] = new JArray(),
+                },
+            }.ToString();
+            var index = StationDocumentReader.Read(saveJson, StationSource.None).Index;
+            var hit = new StationPlacementHit(2, 3, 0, 2, 3, 1, true, new StationPoint(2.5, 3.5, 1), 1, new StationPoint(0, 0, 1));
+            var expectedEdgeOffsets = new[] {
+                new Vector3(0f, 0f, 0.275f),
+                new Vector3(-0.275f, 0f, 0f),
+                new Vector3(0f, 0f, -0.275f),
+                new Vector3(0.275f, 0f, 0f),
+            };
+            for (int rot = 0; rot < 4; rot++) {
+                var plan = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                    ToolType = "tactile-guide",
+                    Rotation = rot,
+                    ModuleAlign = "edge",
+                    Hit = hit,
+                });
+                Assert.IsTrue(plan.Ok, "rot=" + rot);
+                Assert.AreEqual(rot, plan.Candidate.Rotation, "rot=" + rot);
+                Assert.AreEqual("edge", plan.Candidate.Text("align"), "rot=" + rot);
+                var facts = StationModulePlacement.ToRecord(plan.Candidate).Facts;
+                var pos = ModulePlacement.Position(facts, new Vector3(0.5f, 0.5f, 1f));
+                Assert.AreEqual(2.5f + expectedEdgeOffsets[rot].x, pos.x, 1e-4f, "rot=" + rot);
+                Assert.AreEqual(3.5f + expectedEdgeOffsets[rot].z, pos.z, 1e-4f, "rot=" + rot);
+            }
         }
 
         [Test]

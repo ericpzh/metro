@@ -51,7 +51,7 @@ export class TactileTool extends ToolController {
       const scene = this.ctx.scene()
       if (!scene) return
       scene?.setCursor(dragging ? target : drag.anchor, !over)
-      const key = [...drag.anchor, ...target, drag.z, drag.tileType, drag.mode, useStore.getState().tactileColour, useStore.getState().moduleAlign, useStore.getState().stationEpoch].join(':')
+      const key = [...drag.anchor, ...target, drag.z, drag.tileType, drag.mode, useStore.getState().moduleRot, useStore.getState().tactileColour, useStore.getState().moduleAlign, useStore.getState().stationEpoch].join(':')
       if (over) {
         this.multiPlace.deferRefusal(scene, key, () => {
           if (this.ctx.drag.current !== drag) return
@@ -90,7 +90,7 @@ export class TactileTool extends ToolController {
     const type = d?.tileType ?? st.moduleType
     const variant = tactileVariantForPalette(type)
     const lineRot = fenceRotForLine(cells)
-    const rot = lineRot === undefined ? st.moduleRot : (st.moduleRot % 2 === lineRot % 2 ? st.moduleRot : lineRot)
+    const rot = lineRot === null ? st.moduleRot : (st.moduleRot % 2 === lineRot % 2 ? st.moduleRot : lineRot)
     const moduleAlign = resolveToolModuleAlign(type, st.moduleAlign)
     return cells.flatMap(([x, y, z]) => {
       if (d?.mode === 'remove') {

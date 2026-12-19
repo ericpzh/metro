@@ -21,6 +21,7 @@ import { buildModule } from '../src/render/models.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { placementPreviewKey, useStore } from '../src/app/store.ts'
 import { adoptPickedModule } from '../src/app/tools/PickTool.ts'
+import { TactileTool } from '../src/app/tools/TactileTool.ts'
 import { settingsFor } from '../src/unity-web/toolAdapter.ts'
 
 function dummyCtx(modules = []) {
@@ -286,6 +287,39 @@ test('signs support lateral spanAlign (cell vs seam) independently of center/edg
     assert.equal(restored.state.modules[0].cfg.spanAlign, 'seam')
     assert.equal(effectiveModuleSpanAlign(restored.state.modules[1]), 'cell')
     assert.equal(restored.state.modules[1].cfg.spanAlign, undefined)
+  } finally {
+    useStore.setState(before, true)
+  }
+})
+
+test('TactileTool reflects all four rotations in single-cell hover preview', () => {
+  const before = useStore.getState()
+  try {
+    const station = toState({ name: 'TactileRot', seed: 1, cells: [{ x: 2, y: 3, z: 0, s: 1 }], modules: [], lines: [] })
+    useStore.setState({ tool: 'module', moduleType: 'tactile-guide', moduleRot: 0, moduleAlign: 'edge', station })
+    let lastPreview = null
+    const scene = {
+      setGhost: () => {},
+      setModulePreview: (mods) => { lastPreview = mods },
+      setCollisionHighlight: () => {},
+      setCursor: () => {},
+    }
+    const ctx = {
+      scene: () => scene,
+      hover: { current: null },
+      drag: { current: null },
+      showMeasure: () => {},
+      hideMeasure: () => {},
+    }
+    const tool = new TactileTool(ctx)
+    tool.onMove({ hit: { cell: [2, 3, 0], place: [2, 3, 1], solid: true }, clientX: 0, clientY: 0, button: 0, preventDefault: () => {} })
+    for (const rot of [0, 3, 2, 1]) {
+      useStore.getState().setModuleRot(rot)
+      tool.refreshHover()
+      assert.equal(Array.isArray(lastPreview) && lastPreview.length, 1, `rot=${rot}`)
+      assert.equal(lastPreview[0].rot, rot, `preview rot should match moduleRot=${rot}`)
+      assert.equal(lastPreview[0].cfg.align, 'edge', `preview align should stay edge for rot=${rot}`)
+    }
   } finally {
     useStore.setState(before, true)
   }
