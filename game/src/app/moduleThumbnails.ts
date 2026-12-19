@@ -52,7 +52,7 @@ import { boreTunnel } from '../build/model/TunnelShell.ts'
 import { meshChunk } from '../render/chunkMesher.ts'
 import { packKey } from '../sim/types.ts'
 import { FINISH_LIST } from '../sim/finishes.ts'
-import { FINISH_THUMBNAILS, GATE_FENCE_THUMBNAILS, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TOOL_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, VIEW_THUMBNAILS, WEDGE_THUMBNAILS, ZONE_THUMBNAILS, type ToolThumbnailKey, type ViewThumbnailKey, type ZoneThumbnailKey } from './moduleThumbnailAssets.ts'
+import { FINISH_THUMBNAILS, GATE_FENCE_THUMBNAILS, RAIL_SECTION_THUMBNAILS, STAIR_LIFT_THUMBNAILS, STRUCTURE_THUMBNAILS, TOOL_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, VIEW_THUMBNAILS, WEDGE_THUMBNAILS, ZONE_THUMBNAILS, type ToolThumbnailKey, type ViewThumbnailKey, type ZoneThumbnailKey } from './moduleThumbnailAssets.ts'
 import { buildToolThumbnail, buildZoneThumbnail } from './toolZoneThumbnails.ts'
 import { buildViewThumbnail } from './viewThumbnails.ts'
 import type { CellShape, Face, FinishId, BenchVariant, BillboardShape, BillboardVariant, CalligraphyAxis, DoorVariant, ExitBays, GlassVariant, LineMapVariant, Module, StationData, Vec3i } from '../sim/types.ts'
@@ -1427,6 +1427,36 @@ export async function renderModulePieces(
         if (!wants(id)) continue
         const dir = zoneKey === 'platform' ? new THREE.Vector3(1, -1.25, 1.15) : ISO.clone()
         drawSection(id, buildZoneThumbnail(zoneKey, ctx, station, blockSection), dir)
+      }
+      for (const side of ['none', 'left', 'right'] as const) {
+        const id = STAIR_LIFT_THUMBNAILS[side]
+        if (!wants(id)) continue
+        station.modules = []
+        const mod: Extract<Module, { type: 'stair' }> = {
+          id,
+          type: 'stair',
+          x: 0,
+          y: 0,
+          z: 0,
+          from: { x: 0, y: 0, z: 0 },
+          to: { x: 3, y: 0, z: 1 },
+          cfg: {
+            width: 1.6,
+            style: 'straight',
+            flights: [{ from: { x: 0, y: 0, z: 0 }, to: { x: 3, y: 0, z: 1 } }],
+            ...(side === 'none' ? {} : { stairLift: side }),
+          },
+        }
+        const group = buildModule(mod, ctx)
+        if (!group) continue
+        // Look up the lower steps from the foot of the flight so left stays on the left,
+        // right stays on the right, and the folded lift's front wheelchair panel faces the camera.
+        const view = side === 'left'
+          ? new THREE.Vector3(-1.35, -0.55, 0.85)
+          : side === 'right'
+            ? new THREE.Vector3(-1.35, 0.55, 0.85)
+            : new THREE.Vector3(-1.35, -0.25, 0.85)
+        drawSection(id, group, view)
       }
     }
     const wanted = elevations

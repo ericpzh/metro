@@ -1,6 +1,6 @@
 import type { CityStyle } from '../sim/cityStyles.ts'
 import { FINISH_LIST } from '../sim/finishes.ts'
-import type { FinishId, TriangleKind, TunnelLining } from '../sim/types.ts'
+import type { FinishId, StairLiftSide, TriangleKind, TunnelLining } from '../sim/types.ts'
 // Build-rail thumbnails are pre-rendered into public PNG assets. Keep their URLs small
 // and let <img loading="lazy"> fetch them only as a palette tile nears the viewport.
 
@@ -27,6 +27,12 @@ export const STRUCTURE_THUMBNAILS = {
 export const RAIL_SECTION_THUMBNAILS = { platform: 'platform-section', track: 'track-section' } as const
 
 export const GATE_FENCE_THUMBNAILS = { old: 'gate-fence', new: 'gate-new-fence' } as const
+
+export const STAIR_LIFT_THUMBNAILS = {
+  none: 'stair-lift-none',
+  left: 'stair-lift-left',
+  right: 'stair-lift-right',
+} as const satisfies Record<StairLiftSide, string>
 
 export const VIEW_THUMBNAILS = {
   ghost: 'view-ghost',

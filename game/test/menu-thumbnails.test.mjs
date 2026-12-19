@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { MODULE_OPTIONS } from '../src/app/store/catalog.ts'
 import { REFERENCE_CITY_STYLES } from '../src/sim/cityStyles.ts'
-import { FINISH_THUMBNAILS, GATE_FENCE_THUMBNAILS, isCitySpecificThumbnailId, RAIL_SECTION_THUMBNAILS, STRUCTURE_THUMBNAILS, TOOL_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, VIEW_THUMBNAILS, WEDGE_THUMBNAILS, ZONE_THUMBNAILS } from '../src/app/moduleThumbnailAssets.ts'
+import { FINISH_THUMBNAILS, GATE_FENCE_THUMBNAILS, isCitySpecificThumbnailId, RAIL_SECTION_THUMBNAILS, STAIR_LIFT_THUMBNAILS, STRUCTURE_THUMBNAILS, TOOL_THUMBNAILS, TUNNEL_LINING_THUMBNAILS, VIEW_THUMBNAILS, WEDGE_THUMBNAILS, ZONE_THUMBNAILS } from '../src/app/moduleThumbnailAssets.ts'
 import { recolorFinishPixel } from '../src/app/liveFinishThumbnails.ts'
 
 const assetDir = new URL('../public/module-thumbnails/', import.meta.url)
@@ -12,7 +12,7 @@ const read = (path) => readFileSync(new URL(path, new URL('../src/', import.meta
 
 test('the complete menu catalogue has generated 132 px PNG thumbnails', () => {
   const indexedIds = index.thumbnails.map((thumbnail) => thumbnail.id).sort()
-  const catalogueIds = [...MODULE_OPTIONS.map((option) => option.id), 'ticket', 'info', ...Object.values(WEDGE_THUMBNAILS), ...Object.values(STRUCTURE_THUMBNAILS), ...Object.values(RAIL_SECTION_THUMBNAILS), ...Object.values(TUNNEL_LINING_THUMBNAILS), ...Object.values(GATE_FENCE_THUMBNAILS), ...Object.values(FINISH_THUMBNAILS), ...Object.values(VIEW_THUMBNAILS), ...Object.values(TOOL_THUMBNAILS), ...Object.values(ZONE_THUMBNAILS)].sort()
+  const catalogueIds = [...MODULE_OPTIONS.map((option) => option.id), 'ticket', 'info', ...Object.values(WEDGE_THUMBNAILS), ...Object.values(STRUCTURE_THUMBNAILS), ...Object.values(RAIL_SECTION_THUMBNAILS), ...Object.values(TUNNEL_LINING_THUMBNAILS), ...Object.values(GATE_FENCE_THUMBNAILS), ...Object.values(STAIR_LIFT_THUMBNAILS), ...Object.values(FINISH_THUMBNAILS), ...Object.values(VIEW_THUMBNAILS), ...Object.values(TOOL_THUMBNAILS), ...Object.values(ZONE_THUMBNAILS)].sort()
   assert.deepEqual(indexedIds, catalogueIds, 'every previewed palette option has one generated thumbnail')
   assert.equal(index.width, 132)
   assert.equal(index.height, 132)

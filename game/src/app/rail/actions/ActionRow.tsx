@@ -43,7 +43,7 @@ import { BalustradeStyleArt, DimensionArt, DirectionArt, ForestDensityArt, LiftS
 import { dimensionMarkAlign } from '../shared/dimensionMark.ts'
 import { dimensionSelection } from '../shared/dimensionSelection.ts'
 import { Block } from '../shared/Block.tsx'
-import { moduleThumbnail, WEDGE_THUMBNAILS } from '../../moduleThumbnailAssets.ts'
+import { moduleThumbnail, STAIR_LIFT_THUMBNAILS, WEDGE_THUMBNAILS } from '../../moduleThumbnailAssets.ts'
 import { PositionTile, RotateTile } from '../shared/RotateTile.tsx'
 import { ColourTile, hexColour } from '../shared/ColourTile.tsx'
 import { InlineExpand } from '../shared/InlinePanel.tsx'
@@ -171,13 +171,7 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
 function BuilderAttributeTile({ attribute, moduleType, state }: { attribute: BuilderAttribute; moduleType: string; state: ActionTileState }): React.ReactElement {
   if (attribute.kind === 'rotation') return <RotateTile rotation={state.moduleRot} label={translate(attribute.label)} onClick={attribute.activate} />
   if (attribute.visual === 'stair-lift') {
-    const art = (
-      <svg viewBox="0 0 70 70" aria-hidden="true" stroke="currentColor" strokeWidth="5">
-        <rect x="13" y="10" width="13" height="50" rx="2" fill={state.stairLift === 'left' ? 'currentColor' : 'none'} />
-        <rect x="44" y="10" width="13" height="50" rx="2" fill={state.stairLift === 'right' ? 'currentColor' : 'none'} />
-      </svg>
-    )
-    return <Block label={translate(attribute.label)} art={art} onClick={attribute.activate} />
+    return <Block label={translate(attribute.label)} thumb={moduleThumbnail(STAIR_LIFT_THUMBNAILS[state.stairLift])} onClick={attribute.activate} />
   }
   if (attribute.visual === 'grid-position') {
     const position = moduleType.startsWith('pillar-slim') ? state.moduleRot : state.lightPosition

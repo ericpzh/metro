@@ -1422,6 +1422,21 @@
       "id": "exit-light-floor",
       "file": "exit-light-floor.png",
       "bytes": 2796
+    },
+    {
+      "id": "stair-lift-none",
+      "file": "stair-lift-none.png",
+      "bytes": 15525
+    },
+    {
+      "id": "stair-lift-left",
+      "file": "stair-lift-left.png",
+      "bytes": 17365
+    },
+    {
+      "id": "stair-lift-right",
+      "file": "stair-lift-right.png",
+      "bytes": 17055
     }
   ]
 }
