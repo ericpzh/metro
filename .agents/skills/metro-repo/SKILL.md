@@ -534,6 +534,37 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   `game/test/chunk-depth-priority.test.mjs` and Unity
   `StationFinishLibraryTests.ChunkMaterialsPushBackBehindObjectsAndCeilingsStepFurther`.
 
+### Whole-Face Paint Flood & Slope-Cut Exposure
+
+- Keep vertical wall face exposure, whole-face (`surface`) flooding, and
+  contact-finish preservation in sync across Web (`rampSurface.ts`
+  `slopePatchesExposeFace`, `contactFinishes.ts` `slopeCutExposesBoundary` /
+  `clearContactFinishes`, `Paint.ts` `facePresent` / `fillSurface`,
+  `stationGeometry.ts` `slopes`, `PaintTool.ts`, `PickTool.ts`,
+  `StationSlice.ts`, `State.ts`) and Unity (`StationFinishEdits.cs`
+  `StationSlopePatch` / `SlopePatchesExposeFace` / `SlopeCutExposesBoundary` /
+  `StationCellRules.SlopePatchesResolver` / `StationPaintSnapshot` /
+  `FacePresentCore` / `FloodRegion`, `StationRampOpenings.cs`
+  `SlopePatchesFromCuts` / `BuildSlopePatches` / `StairCutKeysFromCuts`,
+  `StationCellView.cs`, `StationPaintTool.cs`, `StationCellNormalization.cs`,
+  `StationLocalEdit.cs`, `StationDocumentStreamingReader.cs`,
+  `StationSaveCandidate.cs`):
+  - **Slope-exposed wall faces**: A solid neighbour cell shaved by a stair or
+    escalator `SlopeCut` below `1 - 1e-8` along the shared vertical boundary
+    edge leaves the adjacent wall face paintable, floodable, and preserved by
+    commit/save normalization. Uncut or `base >= 1` full-height neighbours stay
+    blocked.
+  - **Floor-level clamping**: Vertical whole-face floods stay within the
+    anchor's floor band (`floorBand` / `StationFloors.Band`) and stop at floor
+    boundaries instead of climbing into adjacent storeys.
+  - **Stair and module exclusion**: Horizontal `top` whole-face floods exclude
+    stair-owned sloped ground cuts (`cut.noFill` / `cut.NoFill`), and Unity
+    `StationPaintTool.TryResolveFace` rejects module hits (`HasModule &&
+    ModuleWins`) rather than flooding the cell underneath a stair or placed
+    object.
+- Verify with `game/test/surfaces.test.mjs`, `game/test/paint-mode.test.mjs`,
+  and Unity EditMode filter `WholeWallFlood`.
+
 ### Bilingual URL-Pinned i18n
 
 - Chinese is the default at `/`, `/game/`, `/game/unity/`, and `/stats/`.

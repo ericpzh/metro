@@ -72,3 +72,53 @@ export function rampSurfaceRetainsVolume(patches: readonly RampSurfacePatch[]): 
   }
   return pieces.length > 0
 }
+
+/**
+ * Whether a ramp underside cut lowers any part of the shared vertical boundary
+ * edge below full cell height (`< 1 - 1e-8`), exposing the adjacent wall face
+ * on the `face` side of the neighbouring cell (`chunkMesher` `otherHeight`).
+ */
+export function slopePatchesExposeFace(
+  patches: readonly RampSurfacePatch[] | undefined,
+  face: 'n' | 'e' | 's' | 'w',
+  span0 = 0,
+  span1 = 1,
+): boolean {
+  if (!patches || patches.length === 0 || span1 <= span0 + 1e-9) return false
+  const eps = 1e-8
+  for (const p of patches) {
+    let loT: number
+    let hiT: number
+    let fixedX = 0
+    let fixedY = 0
+    const alongX = face === 'n' || face === 's'
+    if (face === 'n') {
+      if (p.y0 > eps || p.y1 < -eps) continue
+      fixedY = 0
+      loT = Math.max(span0, p.x0)
+      hiT = Math.min(span1, p.x1)
+    } else if (face === 's') {
+      if (p.y1 < 1 - eps || p.y0 > 1 + eps) continue
+      fixedY = 1
+      loT = Math.max(span0, p.x0)
+      hiT = Math.min(span1, p.x1)
+    } else if (face === 'e') {
+      if (p.x0 > eps || p.x1 < -eps) continue
+      fixedX = 0
+      loT = Math.max(span0, p.y0)
+      hiT = Math.min(span1, p.y1)
+    } else {
+      if (p.x1 < 1 - eps || p.x0 > 1 + eps) continue
+      fixedX = 1
+      loT = Math.max(span0, p.y0)
+      hiT = Math.min(span1, p.y1)
+    }
+    if (hiT <= loT + 1e-9) continue
+    const h0 = p.lo + (p.hi - p.lo) * (p.axis === 'x' ? (alongX ? loT : fixedX) : (alongX ? fixedY : loT))
+    const h1 = p.lo + (p.hi - p.lo) * (p.axis === 'x' ? (alongX ? hiT : fixedX) : (alongX ? fixedY : hiT))
+    let minH = Math.min(h0, h1)
+    if (p.base !== undefined) minH = Math.max(p.base, minH)
+    if (minH < 1 - eps) return true
+  }
+  return false
+}

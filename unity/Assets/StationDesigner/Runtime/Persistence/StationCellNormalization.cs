@@ -105,6 +105,30 @@ namespace Metro.Persistence {
             foreach(var x in xs)foreach(var y in ys)foreach(var z in zs) {var p=new Point(x,y,z);if(Contains(s,p))points.Add(p);}
             if(points.Count<3)points.Clear();return points;
         }
+        static StationCellShape ToCellShape(Shape shape) {
+            if (shape == null) return StationCellShape.Full;
+            var side = string.IsNullOrEmpty(shape.side) ? StationWallSide.N : (StationWallSide)Array.IndexOf(Sides, shape.side);
+            if (shape.kind == "half") return StationCellShape.Half(side);
+            if (shape.kind == "corner") return StationCellShape.Corner(side);
+            if (shape.kind == "cuts") return StationCellShape.Cuts(shape.mask);
+            var tri = shape.triangle == "plan" ? StationTriangleKind.Plan
+                : shape.triangle == "lower" ? StationTriangleKind.Lower
+                : StationTriangleKind.Upper;
+            return StationCellShape.Wedge(tri, side);
+        }
+
+        internal static bool SlopeExposes(
+            Shape shape,
+            (string face, int x, int y, int z) d,
+            IReadOnlyDictionary<StationCellKey, StationSlopePatch[]> slopePatches,
+            int x, int y, int z) {
+            if (slopePatches == null || d.z != 0) return false;
+            if (!slopePatches.TryGetValue(new StationCellKey(x + d.x, y + d.y, z + d.z), out var patches) || patches == null)
+                return false;
+            if (!StationFaces.TryParse(d.face, out var face)) return false;
+            return StationCellRules.SlopeCutExposesBoundary(ToCellShape(shape), face, patches);
+        }
+
         internal static bool Covered(Shape shape,Shape neighbour,(string face,int x,int y,int z) d) {
             if(shape?.kind=="cuts"&&InnerFace(shape.mask,d.face))return false;
             var points=Boundary(shape,d.face);return points.Count>0&&points.All(p=>Contains(neighbour,new Point(p.x-d.x,p.y-d.y,p.z-d.z)));
@@ -148,7 +172,8 @@ namespace Metro.Persistence {
             }
         }
 
-        internal static void NormalizeArrayInPlace(JArray cells, int levelBase = 0, IReadOnlyList<Metro.Build.StationFloorDef> floors = null) {
+        internal static void NormalizeArrayInPlace(JArray cells, int levelBase = 0, IReadOnlyList<Metro.Build.StationFloorDef> floors = null,
+            IReadOnlyDictionary<StationCellKey, StationSlopePatch[]> slopePatches = null) {
             var solids=new Dictionary<(double,double,double),Shape>(cells.Count);
             foreach(var value in cells) {
                 if(!(value is JObject c))throw new FormatException("Invalid cell");
@@ -162,6 +187,7 @@ namespace Metro.Persistence {
                 var shape=ShapeOf(c);bool changed=false;
                 foreach(var d in Directions) {
                     if(finish.Property(d.face)==null||!solids.TryGetValue((x+d.x,y+d.y,z+d.z),out var neighbour)||!Covered(shape,neighbour,d))continue;
+                    if(SlopeExposes(shape,d,slopePatches,(int)Math.Round(x),(int)Math.Round(y),(int)Math.Round(z)))continue;
                     finish.Remove(d.face);changed=true;
                 }
                 if(changed&&!finish.HasValues)c.Remove("finish");
@@ -177,7 +203,8 @@ namespace Metro.Persistence {
         /// station (plan 30 §3). The rule is the same one the open path runs; the two are pinned
         /// against each other by <c>StationLocalEditTests</c>.
         /// </summary>
-        internal static void NormalizeCellRecord(JObject cell, Func<int,int,int,Metro.Build.StationCellRecord> neighbourAt, int levelBase = 0, IReadOnlyList<Metro.Build.StationFloorDef> floors = null) {
+        internal static void NormalizeCellRecord(JObject cell, Func<int,int,int,Metro.Build.StationCellRecord> neighbourAt, int levelBase = 0, IReadOnlyList<Metro.Build.StationFloorDef> floors = null,
+            IReadOnlyDictionary<StationCellKey, StationSlopePatch[]> slopePatches = null) {
             if (cell == null) return;
             var (x,y,z)=Coordinates(cell);
             if (Tagged(cell,"suspended-ceiling")||(Tagged(cell,"opening-ceiling")&&Metro.Build.StationZoneLimits.IsOpeningCeilingPlate((int)z,levelBase,5,floors))) { cell.Remove("zone"); cell.Remove("room"); }
@@ -190,6 +217,7 @@ namespace Metro.Persistence {
                 var neighbour = neighbourAt((int)x+d.x,(int)y+d.y,(int)z+d.z);
                 if (neighbour == null || !neighbour.IsSolid || neighbour.HasTag("suspended-ceiling")) continue;
                 if (!Covered(shape, ShapeOfTags(neighbour.Tags), d)) continue;
+                if (SlopeExposes(shape, d, slopePatches, (int)x, (int)y, (int)z)) continue;
                 finish.Remove(d.face); changed=true;
             }
             if (changed && !finish.HasValues) cell.Remove("finish");

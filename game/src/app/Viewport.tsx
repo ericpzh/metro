@@ -107,6 +107,7 @@ export function Viewport(): React.ReactElement {
    * wall was a surface the brush would not colour.
    */
   const thinRef = useRef<Map<string, CellShape>>(new Map())
+  const slopeRef = useRef<ReadonlyMap<number, import('../sim/openings.ts').SlopeCut>>(new Map())
   /** True once the first station build has framed the home view (refresh only, not edits). */
   const framedRef = useRef(false)
   /**
@@ -176,6 +177,7 @@ export function Viewport(): React.ReactElement {
       solids: () => solidRef.current,
       floors: () => floorRef.current,
       thins: () => thinRef.current,
+      slopes: () => slopeRef.current,
       hover: hoverRef,
       drag: dragRef,
       paint: paintRef,
@@ -786,6 +788,7 @@ export function Viewport(): React.ReactElement {
     // not store, and never on a wall coping, which the map could not tint.
     floorRef.current = geometry.floors
     thinRef.current = geometry.thins
+    slopeRef.current = geometry.slopes
     // The board the editor is arranging, drawn where the sign it belongs to hangs —
     // while the move effect hides a lifted piece without changing drawn data.
     const stationData = st.signPreview

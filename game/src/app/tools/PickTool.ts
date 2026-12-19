@@ -472,7 +472,7 @@ export class PickTool extends ToolController {
         return
       }
       const face = dominantFace(hit.normal)
-      if (!facePresent(this.ctx.solids(), this.ctx.thins(), x, y, z, face)) return
+      if (!facePresent(this.ctx.solids(), this.ctx.thins(), x, y, z, face, undefined, this.ctx.slopes?.())) return
       const finish = faceFinish(st.station.cells, x, y, z, face)
       // A face is a pick like any other — it hands the tool and the brush over —
       // so it notes the state it stands on for Esc as well.

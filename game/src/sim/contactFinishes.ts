@@ -1,3 +1,4 @@
+import { slopePatchesExposeFace, type RampSurfacePatch } from './rampSurface.ts'
 import {
   cutInnerFaces,
   cutRectangles,
@@ -77,19 +78,58 @@ export function boundaryFace(shape: CellShape | null, face: Face): Point[] {
   return points.length >= 3 ? points : []
 }
 
+/**
+ * Whether a slope-cut neighbour lowers the shared vertical boundary edge of
+ * `shape` below full height (`< 1 - 1e-8`), leaving part of `face` visible.
+ */
+export function slopeCutExposesBoundary(
+  shape: CellShape | null,
+  face: Face,
+  patches: readonly RampSurfacePatch[] | undefined,
+): boolean {
+  if (face === 'top' || face === 'bottom' || !patches || patches.length === 0) return false
+  if (!shape) return slopePatchesExposeFace(patches, face, 0, 1)
+  const points = boundaryFace(shape, face)
+  if (points.length === 0) return false
+  const alongX = face === 'n' || face === 's'
+  let minT = Infinity
+  let maxT = -Infinity
+  for (const p of points) {
+    const t = alongX ? p[0] : p[1]
+    if (t < minT) minT = t
+    if (t > maxT) maxT = t
+  }
+  return slopePatchesExposeFace(patches, face, minT, maxT)
+}
+
 /** Whether the adjacent convex block covers the whole boundary face. */
-export function contactFaceCovered(shape: CellShape | null, neighbour: CellShape | null, face: Face): boolean {
+export function contactFaceCovered(
+  shape: CellShape | null,
+  neighbour: CellShape | null,
+  face: Face,
+  neighbourSlopePatches?: readonly RampSurfacePatch[],
+): boolean {
   // A compound cut may paint an inner half-cell face in the same slot as its
   // boundary face. That inner surface is never covered by the neighbour, so the
   // slot's finish must survive even when the boundary part is fully hidden.
   if (shape?.kind === 'cuts' && cutInnerFaces(shape.mask).includes(face)) return false
+  if (neighbourSlopePatches && slopeCutExposesBoundary(shape, face, neighbourSlopePatches)) return false
   const direction = neighbours.find(([name]) => name === face)!
   const [, dx, dy, dz] = direction
   const points = boundaryFace(shape, face)
   return points.length > 0 && points.every(([x, y, z]) => contains(neighbour, [x - dx, y - dy, z - dz]))
 }
 
+type SlopePatchMap = ReadonlyMap<number, { axis: 'x' | 'y'; lo: number; hi: number; base?: number; patches?: readonly RampSurfacePatch[] }>
+
+function patchesOfCut(cut: { axis: 'x' | 'y'; lo: number; hi: number; base?: number; patches?: readonly RampSurfacePatch[] } | undefined): readonly RampSurfacePatch[] | undefined {
+  if (!cut) return undefined
+  if (cut.patches) return cut.patches
+  return [{ axis: cut.axis, lo: cut.lo, hi: cut.hi, ...(cut.base !== undefined ? { base: cut.base } : {}), x0: 0, x1: 1, y0: 0, y1: 1 }]
+}
+
 const cleanedCells = new WeakSet<readonly Cell[]>()
+const cleanedSlopes = new WeakMap<readonly Cell[], SlopePatchMap | undefined>()
 const MAX_INCREMENTAL_CONTACT_CHANGES = 512
 
 const packable = (n: number): boolean => Number.isInteger(n) && n >= -4094 && n <= 4093
@@ -128,10 +168,12 @@ function collectChangedCells(previous: readonly Cell[], next: readonly Cell[]): 
   return added
 }
 
-/** Clear wholly covered solid faces; suspended ceilings retain finishes on both sides. */
-export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cell[]): Cell[] {
-  if (cleanedCells.has(cells)) return cells
-  if (previousCells && cleanedCells.has(previousCells)) {
+/** Clear wholly covered solid faces; suspended ceilings and slope-exposed walls retain finishes. */
+export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cell[], slopeCuts?: SlopePatchMap): Cell[] {
+  const prevSlopes = previousCells ? cleanedSlopes.get(previousCells) : undefined
+  const sameSlopes = !slopeCuts ? !prevSlopes : slopeCuts === prevSlopes
+  if (cleanedCells.has(cells) && cleanedSlopes.get(cells) === slopeCuts) return cells
+  if (previousCells && cleanedCells.has(previousCells) && sameSlopes) {
     const touched = collectChangedCells(previousCells, cells)
     if (touched !== null) {
       if (touched.length === 0) {
@@ -183,7 +225,8 @@ export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cel
             if (finish[face] === undefined) continue
             const neighbourKey = packKey(c.x + dx, c.y + dy, c.z + dz)
             if (!solids.has(neighbourKey)) continue
-            if (!contactFaceCovered(shape, solids.get(neighbourKey)!, face)) continue
+            const cut = slopeCuts?.get(neighbourKey)
+            if (!contactFaceCovered(shape, solids.get(neighbourKey)!, face, patchesOfCut(cut))) continue
             if (finish === c.finish) finish = { ...finish }
             delete finish[face]
           }
@@ -197,6 +240,7 @@ export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cel
         }
         const final = out ?? cells
         cleanedCells.add(final)
+        cleanedSlopes.set(final, slopeCuts)
         return final
       }
     }
@@ -215,9 +259,11 @@ export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cel
     let finish = c.finish
     for (const [face, dx, dy, dz] of neighbours) {
       if (finish[face] === undefined) continue
-      const neighbourKey = keyOf(c.x + dx, c.y + dy, c.z + dz)
+      const nx = c.x + dx, ny = c.y + dy, nz = c.z + dz
+      const neighbourKey = keyOf(nx, ny, nz)
       if (!solids.has(neighbourKey)) continue
-      if (!contactFaceCovered(shape, solids.get(neighbourKey)!, face)) continue
+      const cut = slopeCuts && canPack(nx) && canPack(ny) && canPack(nz) ? slopeCuts.get(packKey(nx, ny, nz)) : undefined
+      if (!contactFaceCovered(shape, solids.get(neighbourKey)!, face, patchesOfCut(cut))) continue
       if (finish === c.finish) finish = { ...finish }
       delete finish[face]
     }
@@ -231,5 +277,6 @@ export function clearContactFinishes(cells: Cell[], previousCells?: readonly Cel
   }
   const final = out ?? cells
   cleanedCells.add(final)
+  cleanedSlopes.set(final, slopeCuts)
   return final
 }

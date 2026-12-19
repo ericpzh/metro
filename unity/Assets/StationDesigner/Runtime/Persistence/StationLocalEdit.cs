@@ -512,9 +512,12 @@ namespace Metro.Persistence {
 
             int levelBase = previousIndex?.Document?.LevelBase ?? 0;
             var floors = previousIndex?.Document?.Floors;
+            var slopePatches = previousIndex?.Document?.Modules != null
+                ? StationCellRules.SlopePatchesResolver?.Invoke(previousIndex.Document.Modules)
+                : null;
             foreach (var pair in working) {
                 if (pair.Value.Json == null) continue;
-                StationCellNormalization.NormalizeCellRecord(pair.Value.Json, LookupNeighbour, levelBase, floors);
+                StationCellNormalization.NormalizeCellRecord(pair.Value.Json, LookupNeighbour, levelBase, floors, slopePatches);
             }
 
             foreach (var pair in working) {

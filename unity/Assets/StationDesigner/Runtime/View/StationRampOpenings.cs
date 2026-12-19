@@ -312,6 +312,49 @@ namespace Metro.View {
         public static Dictionary<StationCellKey, StationSlopeCut> RampSlopeCuts(IReadOnlyList<StationModuleRecord> modules) =>
             RampSlopeCuts(ExtractFacts(modules));
 
+        /// <summary>Project derived <see cref="StationSlopeCut"/> records into engine-free
+        /// <see cref="StationSlopePatch"/> arrays for paint exposure and finish normalization.</summary>
+        public static Dictionary<StationCellKey, StationSlopePatch[]> SlopePatchesFromCuts(
+            IReadOnlyDictionary<StationCellKey, StationSlopeCut> cuts) {
+            if (cuts == null || cuts.Count == 0) return null;
+            var result = new Dictionary<StationCellKey, StationSlopePatch[]>(cuts.Count);
+            foreach (var pair in cuts) {
+                var cut = pair.Value;
+                if (cut == null) continue;
+                var list = cut.PatchList;
+                if (list == null || list.Count == 0) continue;
+                var patches = new StationSlopePatch[list.Count];
+                for (int i = 0; i < list.Count; i++) {
+                    var p = list[i];
+                    patches[i] = new StationSlopePatch(p.Axis, p.Lo, p.Hi, p.HasBase, p.Base, p.X0, p.X1, p.Y0, p.Y1);
+                }
+                result[pair.Key] = patches;
+            }
+            return result.Count > 0 ? result : null;
+        }
+
+        public static Dictionary<StationCellKey, StationSlopePatch[]> BuildSlopePatches(
+            IReadOnlyList<StationModuleRecord> modules) =>
+            modules == null || modules.Count == 0 ? null : SlopePatchesFromCuts(RampSlopeCuts(modules));
+
+        /// <summary>Collect cell keys whose slope cut belongs to a stair (<c>NoFill</c>),
+        /// so horizontal floor floods never paint a staircase's sloped ground.</summary>
+        public static HashSet<StationCellKey> StairCutKeysFromCuts(
+            IReadOnlyDictionary<StationCellKey, StationSlopeCut> cuts) {
+            if (cuts == null || cuts.Count == 0) return null;
+            HashSet<StationCellKey> result = null;
+            foreach (var pair in cuts) {
+                if (pair.Value != null && pair.Value.NoFill) {
+                    result ??= new HashSet<StationCellKey>();
+                    result.Add(pair.Key);
+                }
+            }
+            return result;
+        }
+
+        public static HashSet<StationCellKey> BuildStairCutKeys(IReadOnlyList<StationModuleRecord> modules) =>
+            modules == null || modules.Count == 0 ? null : StairCutKeysFromCuts(RampSlopeCuts(modules));
+
         /// <summary>Port of <c>rampSlopeCuts</c> (<c>sim/openings.ts</c>).</summary>
         public static Dictionary<StationCellKey, StationSlopeCut> RampSlopeCuts(IReadOnlyList<ModuleFacts> modules) =>
             RampSlopeCutsCore(modules, null);

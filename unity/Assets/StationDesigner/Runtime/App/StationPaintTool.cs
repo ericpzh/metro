@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Metro.App.Views;
 using Metro.Build;
+using Metro.View;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
@@ -554,6 +555,7 @@ namespace Metro.App {
             cell = default;
             face = StationFace.Top;
             if (hit == null) return false;
+            if (hit.HasModule && hit.ModuleWins) return false;
             if (hit.HasCell) {
                 cell = hit.CellKey;
                 if (hit.CellSlope) {
@@ -561,11 +563,6 @@ namespace Metro.App {
                 } else {
                     face = hit.CellFace;
                 }
-                return true;
-            }
-            if (hit.HasModule && hit.ModuleWins) {
-                cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
-                face = DominantFace(hit.ModuleNormal);
                 return true;
             }
             return false;
@@ -620,7 +617,10 @@ namespace Metro.App {
         public StationPaintSnapshot Snapshot { get; }
 
         StationPaintGame(StationGameHost host) {
-            Snapshot = StationPaintSnapshot.FromDocument(host.Index.Document, null, host.CurrentRevision);
+            var cuts = StationRampOpenings.RampSlopeCuts(host.Index.Document.Modules);
+            Snapshot = StationPaintSnapshot.FromDocument(host.Index.Document, null, host.CurrentRevision)
+                .SetSlopePatches(StationRampOpenings.SlopePatchesFromCuts(cuts))
+                .SetStairCutCells(StationRampOpenings.StairCutKeysFromCuts(cuts));
         }
 
         /// <summary>The host the brush reads; a tiny indirection so tests can drive it directly.</summary>

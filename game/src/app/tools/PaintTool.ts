@@ -190,7 +190,7 @@ export class PaintTool extends ToolController {
       sy: info.clientY,
       downTime: performance.now(),
     }
-    scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins()), face, paintColour(info.button, st.paintFinish))
+    scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(info.button, st.paintFinish))
   }
 
   onMove(info: PointerInfo): void {
@@ -236,11 +236,11 @@ export class PaintTool extends ToolController {
       this.multiPlace.deferPreview(scene, key, () => {
         if (this.ctx.paint.current !== p) return
         const cells = planeCells(p.anchor, hit.cell, p.face)
-        scene.setFaceGhost(faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins()), p.face, paintColour(p.button, st.paintFinish))
+        scene.setFaceGhost(faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), p.face, paintColour(p.button, st.paintFinish))
       })
     } else if (st.paintMode !== 'pick' && hit.solid) {
       const face = dominantFace(hit.normal)
-      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins()), face, paintColour(0, st.paintFinish))
+      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(0, st.paintFinish))
     } else {
       scene.clearFaceGhost()
     }
@@ -275,7 +275,7 @@ export class PaintTool extends ToolController {
       const hit = info.hit
       const rect = performance.now() - p.downTime >= LONG_PRESS_MS && isMoved(p, info)
       const cells = rect ? planeCells(p.anchor, hit ? hit.cell : p.anchor, p.face) : [p.anchor]
-      const targets = faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins())
+      const targets = faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
       if (targets.length === 0) return
       const st = useStore.getState()
       const next =

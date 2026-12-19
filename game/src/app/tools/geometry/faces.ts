@@ -4,6 +4,7 @@
 
 import { faceAxis } from '../../../render/pickCell.ts'
 import { facePresent } from '../../../build/model.ts'
+import type { SlopeCut } from '../../../sim/openings.ts'
 import type { CellShape, Face } from '../../../sim/types.ts'
 
 /** Which `Face` each axis names, facing negative then positive. */
@@ -65,6 +66,7 @@ export function faceTargets(
   face: Face,
   solid: Set<string>,
   thin: Map<string, CellShape> = new Map(),
+  slope?: ReadonlyMap<number, SlopeCut>,
 ): Array<[number, number, number]> {
-  return cells.filter(([x, y, z]) => facePresent(solid, thin, x, y, z, face))
+  return cells.filter(([x, y, z]) => facePresent(solid, thin, x, y, z, face, undefined, slope))
 }

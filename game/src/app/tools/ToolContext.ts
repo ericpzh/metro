@@ -10,6 +10,7 @@
 import type { PickResult, SceneRenderer } from '../../render/scene.ts'
 import type { RoadFixtureHit } from '../../render/scene/systems/CameraSystem.ts'
 import type { WallDir } from '../../build/model.ts'
+import type { SlopeCut } from '../../sim/openings.ts'
 import type { CellShape, Face } from '../../sim/types.ts'
 import type { ZoneBrush } from '../store.ts'
 
@@ -224,6 +225,8 @@ export interface ToolContext {
   floors: () => Set<string>
   /** Half-block-thick cells (半墙 and ramp-kept panels), refreshed with the station. */
   thins: () => Map<string, CellShape>
+  /** Derived ramp underside cuts (stairs/escalators), refreshed with the station. */
+  slopes?: () => ReadonlyMap<number, SlopeCut>
   hover: { current: HoverTile | null }
   drag: { current: AreaDrag | null }
   paint: { current: PaintDrag | null }

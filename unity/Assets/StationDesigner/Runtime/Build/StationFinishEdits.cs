@@ -189,12 +189,32 @@ namespace Metro.Build {
         public StationCellPoint(double x, double y, double z) { X = x; Y = y; Z = z; }
     }
 
+    /// <summary>Pure-data projection of one ramp underside patch (<c>RampSurfacePatch</c>)
+    /// used to check whether a solid neighbour's slope cut exposes a vertical wall face.</summary>
+    public readonly struct StationSlopePatch {
+        public readonly char Axis;
+        public readonly double Lo, Hi;
+        public readonly bool HasBase;
+        public readonly double Base;
+        public readonly double X0, X1, Y0, Y1;
+
+        public StationSlopePatch(char axis, double lo, double hi, bool hasBase, double baseZ,
+            double x0, double x1, double y0, double y1) {
+            Axis = axis; Lo = lo; Hi = hi; HasBase = hasBase; Base = baseZ;
+            X0 = x0; X1 = x1; Y0 = y0; Y1 = y1;
+        }
+    }
+
     /// <summary>
     /// The one port of `sim/types.ts`'s shape helpers plus
     /// `sim/contactFinishes.ts`'s geometry. Every consumer of a cell shape  the
     /// mesher, the paint brush, the contact-finish cleanup  goes through here.
     /// </summary>
     public static class StationCellRules {
+        /// <summary>Optional resolver registered by <c>Metro.View</c>/<c>Metro.App</c> so
+        /// <c>Metro.Persistence</c> can keep slope-exposed wall finishes during local edits
+        /// without adding a persistence-to-view assembly reference.</summary>
+        public static Func<IReadOnlyList<StationModuleRecord>, Dictionary<StationCellKey, StationSlopePatch[]>> SlopePatchesResolver;
         // The four quarters, clockwise from the north-west: NW (n), NE (e), SE (s), SW (w).
         public static int CornerMask(StationWallSide side) => side switch {
             StationWallSide.N => 0b0001,
@@ -427,12 +447,88 @@ namespace Metro.Build {
         }
 
         /// <summary>
+        /// Whether a ramp underside cut lowers any part of the shared vertical boundary
+        /// edge below full cell height (<c>&lt; 1 - 1e-8</c>), exposing the adjacent wall
+        /// face on the <paramref name="face"/> side of the neighbouring cell.
+        /// </summary>
+        public static bool SlopePatchesExposeFace(
+            IReadOnlyList<StationSlopePatch> patches,
+            StationFace face,
+            double span0 = 0,
+            double span1 = 1) {
+            if (patches == null || patches.Count == 0 || span1 <= span0 + 1e-9) return false;
+            if (face == StationFace.Top || face == StationFace.Bottom) return false;
+            const double eps = 1e-8;
+            bool alongX = face == StationFace.N || face == StationFace.S;
+            for (int i = 0; i < patches.Count; i++) {
+                var p = patches[i];
+                double loT, hiT, fixedX = 0, fixedY = 0;
+                if (face == StationFace.N) {
+                    if (p.Y0 > eps || p.Y1 < -eps) continue;
+                    fixedY = 0;
+                    loT = Math.Max(span0, p.X0);
+                    hiT = Math.Min(span1, p.X1);
+                } else if (face == StationFace.S) {
+                    if (p.Y1 < 1 - eps || p.Y0 > 1 + eps) continue;
+                    fixedY = 1;
+                    loT = Math.Max(span0, p.X0);
+                    hiT = Math.Min(span1, p.X1);
+                } else if (face == StationFace.E) {
+                    if (p.X0 > eps || p.X1 < -eps) continue;
+                    fixedX = 0;
+                    loT = Math.Max(span0, p.Y0);
+                    hiT = Math.Min(span1, p.Y1);
+                } else {
+                    if (p.X1 < 1 - eps || p.X0 > 1 + eps) continue;
+                    fixedX = 1;
+                    loT = Math.Max(span0, p.Y0);
+                    hiT = Math.Min(span1, p.Y1);
+                }
+                if (hiT <= loT + 1e-9) continue;
+                var h0 = p.Lo + (p.Hi - p.Lo) * (p.Axis == 'x' ? (alongX ? loT : fixedX) : (alongX ? fixedY : loT));
+                var h1 = p.Lo + (p.Hi - p.Lo) * (p.Axis == 'x' ? (alongX ? hiT : fixedX) : (alongX ? fixedY : hiT));
+                var minH = Math.Min(h0, h1);
+                if (p.HasBase) minH = Math.Max(p.Base, minH);
+                if (minH < 1 - eps) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Whether a slope-cut neighbour lowers the shared vertical boundary edge of
+        /// <paramref name="shape"/> below full height (<c>&lt; 1 - 1e-8</c>).
+        /// </summary>
+        public static bool SlopeCutExposesBoundary(
+            StationCellShape shape,
+            StationFace face,
+            IReadOnlyList<StationSlopePatch> neighbourPatches) {
+            if (face == StationFace.Top || face == StationFace.Bottom || neighbourPatches == null || neighbourPatches.Count == 0)
+                return false;
+            if (shape.IsFull) return SlopePatchesExposeFace(neighbourPatches, face, 0, 1);
+            var points = BoundaryFace(shape, face);
+            if (points.Count == 0) return false;
+            bool alongX = face == StationFace.N || face == StationFace.S;
+            double minT = double.MaxValue, maxT = double.MinValue;
+            for (int i = 0; i < points.Count; i++) {
+                var t = alongX ? points[i].X : points[i].Y;
+                if (t < minT) minT = t;
+                if (t > maxT) maxT = t;
+            }
+            return SlopePatchesExposeFace(neighbourPatches, face, minT, maxT);
+        }
+
+        /// <summary>
         /// Whether the neighbour fully covers the boundary face (`contactFaceCovered`).
         /// A compound cut may paint an inner half-cell face in the same slot as its
         /// boundary face, and that surface is never covered, so the slot survives.
         /// </summary>
-        public static bool ContactFaceCovered(StationCellShape shape, StationCellShape neighbour, StationFace face) {
+        public static bool ContactFaceCovered(StationCellShape shape, StationCellShape neighbour, StationFace face) =>
+            ContactFaceCovered(shape, neighbour, face, null);
+
+        public static bool ContactFaceCovered(StationCellShape shape, StationCellShape neighbour, StationFace face,
+            IReadOnlyList<StationSlopePatch> neighbourSlopePatches) {
             if (shape.Kind == StationShapeKind.Cuts && CutInnerFaces(shape.Mask).Contains(face)) return false;
+            if (neighbourSlopePatches != null && SlopeCutExposesBoundary(shape, face, neighbourSlopePatches)) return false;
             StationFaces.Step(face, out var dx, out var dy, out var dz);
             var points = BoundaryFace(shape, face);
             if (points.Count == 0) return false;
@@ -526,6 +622,7 @@ namespace Metro.Build {
         public int GroundLevel = GroundZ;
         public int LevelBase;
         public int StoreyHeight = 5;
+        public IReadOnlyList<StationFloorDef> Floors;
         /// <summary>The committed document revision the snapshot was built at, or -1.</summary>
         public int Revision = -1;
 
@@ -533,7 +630,28 @@ namespace Metro.Build {
         readonly Dictionary<StationCellKey, int> slotByKey = new Dictionary<StationCellKey, int>();
         readonly Dictionary<StationCellKey, StationCellShape> shapes = new Dictionary<StationCellKey, StationCellShape>();
         readonly HashSet<StationCellKey> suspendedCeilings = new HashSet<StationCellKey>();
+        Dictionary<StationCellKey, StationSlopePatch[]> slopePatches;
+        HashSet<StationCellKey> stairCutCells;
         internal IEnumerable<StationCellKey> SuspendedCeilingKeys => suspendedCeilings;
+
+        /// <summary>Attach derived ramp underside slope patches (from <c>StationRampOpenings</c>)
+        /// so <see cref="StationFinishEdits"/> exposes vertical wall faces beside stairs and escalators.</summary>
+        public StationPaintSnapshot SetSlopePatches(Dictionary<StationCellKey, StationSlopePatch[]> patches) {
+            slopePatches = patches != null && patches.Count > 0 ? patches : null;
+            return this;
+        }
+
+        /// <summary>Attach stair-owned slope-cut cells (<c>cut.NoFill</c>) so horizontal floor
+        /// floods never paint the sloped ground belonging to a staircase.</summary>
+        public StationPaintSnapshot SetStairCutCells(HashSet<StationCellKey> cells) {
+            stairCutCells = cells != null && cells.Count > 0 ? cells : null;
+            return this;
+        }
+
+        public bool IsStairCutCell(StationCellKey key) => stairCutCells != null && stairCutCells.Contains(key);
+
+        public StationSlopePatch[] SlopePatchesAt(StationCellKey key) =>
+            slopePatches != null && slopePatches.TryGetValue(key, out var patches) ? patches : null;
 
         /// <summary>Index the cells by key. Call after the fields are set.</summary>
         public StationPaintSnapshot Index() {
@@ -597,6 +715,7 @@ namespace Metro.Build {
             if (nextDoc != null) {
                 LevelBase = nextDoc.LevelBase;
                 StoreyHeight = nextDoc.StoreyHeight;
+                Floors = nextDoc.Floors;
             }
             Revision = revision;
             if (delta != null) {
@@ -626,6 +745,7 @@ namespace Metro.Build {
             var snapshot = new StationPaintSnapshot {
                 LevelBase = document.LevelBase,
                 StoreyHeight = document.StoreyHeight,
+                Floors = document.Floors,
                 Revision = revision,
             };
             snapshot.Cells.AddRange(document.Cells);
@@ -652,6 +772,7 @@ namespace Metro.Build {
             var snapshot = new StationPaintSnapshot {
                 LevelBase = document.LevelBase,
                 StoreyHeight = document.StoreyHeight,
+                Floors = document.Floors,
                 Revision = revision,
             };
             snapshot.Cells.AddRange(document.Cells);
@@ -902,10 +1023,13 @@ namespace Metro.Build {
             StationFaces.Step(face, out var dx, out var dy, out var dz);
             var neighbour = new StationCellKey(key.X + dx, key.Y + dy, key.Z + dz);
             if (!occupied(neighbour)) return true;
-            // Cut neighbours can cover only part of this face: the exposed part stays
+            // Cut neighbours — and solid blocks shaved down by a stair or escalator's
+            // derived slope cut — can cover only part of this face: the exposed part stays
             // paintable, using the same geometric contact rule as the finish cleanup.
             var neighbourShape = snapshot.ShapeAt(neighbour);
-            return !neighbourShape.IsFull && !StationCellRules.ContactFaceCovered(shape, neighbourShape, face);
+            var neighbourPatches = vertical ? snapshot.SlopePatchesAt(neighbour) : null;
+            if (neighbourShape.IsFull && neighbourPatches == null) return false;
+            return !StationCellRules.ContactFaceCovered(shape, neighbourShape, face, neighbourPatches);
         }
 
         /// <summary>The cells a paint drag covers on the pressed face's plane (`planeCells`).</summary>
@@ -951,6 +1075,7 @@ namespace Metro.Build {
             var ceilings = new HashSet<StationCellKey>();
             var ceilingLevels = new Dictionary<StationCellKey, List<int>>();
             var anchorZ = anchor.Z;
+            var anchorBand = vertical ? StationFloors.Band(anchorZ, snapshot.Floors, snapshot.LevelBase, snapshot.StoreyHeight) : 0;
             if (vertical) {
                 StationFaces.Step(face, out var sx, out var sy, out var sz);
                 foreach (var key in snapshot.SuspendedCeilingKeys) {
@@ -966,6 +1091,8 @@ namespace Metro.Build {
             bool Occupied(StationCellKey key) =>
                 (!ceilings.Contains(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
             bool Exposed(StationCellKey key) {
+                if (vertical && StationFloors.Band(key.Z, snapshot.Floors, snapshot.LevelBase, snapshot.StoreyHeight) != anchorBand) return false;
+                if (face == StationFace.Top && snapshot.IsStairCutCell(key)) return false;
                 if (ceilingLevels.TryGetValue(new StationCellKey(key.X, key.Y, 0), out var levels)) {
                     foreach (var level in levels) {
                         if (anchorZ <= level ? key.Z > level : key.Z <= level) return false;

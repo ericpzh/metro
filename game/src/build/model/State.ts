@@ -18,6 +18,7 @@ import { repairGrid } from './Grid.ts';
 import { syncBridgePillars } from './BridgePillars.ts';
 import { clearCeilingZoneLabels } from './Zones.ts';
 import { clearContactFinishes } from '../../sim/contactFinishes.ts';
+import { stationRampSlopeCuts } from '../../sim/openings.ts';
 import { trackCells } from '../../sim/track.ts';
 
 export interface StationState {
@@ -159,7 +160,14 @@ function toStateFrom(data: StationData, repaired: ReturnType<typeof repairGrid>)
     // be cleaned from inside the game (`repairGrid`). A zone label sitting on a
     // ceiling plate — dead paint no overlay draws, which the 分区 brush could not
     // even reach to erase — goes the same way (§4.5, `clearCeilingZoneLabels`).
-    cells: clearContactFinishes(clearCeilingZoneLabels(clearTrackBedCells(repaired.cells.map(cloneCell), normalizedModules), levelBase, storeyHeight, floors)),
+    cells: clearContactFinishes(
+      clearCeilingZoneLabels(clearTrackBedCells(repaired.cells.map(cloneCell), normalizedModules), levelBase, storeyHeight, floors),
+      undefined,
+      (() => {
+        const slopes = stationRampSlopeCuts(normalizedModules);
+        return slopes.size > 0 ? slopes : undefined;
+      })(),
+    ),
     // A save written before ad screens carried a poster (or the demo) gets one
     // printed now, so a loaded station shows the same campaign on every frame
     // instead of re-rolling it at draw time.

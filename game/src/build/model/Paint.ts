@@ -4,12 +4,15 @@ import { DEFAULT_FINISH, finishOf } from '../../sim/finishes.ts';
 import { GROUND_Z, PAINTED_GROUND, withGround } from '../../sim/ground.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
 import { boundaryFace, contactFaceCovered } from '../../sim/contactFinishes.ts';
+import { floorBand } from '../../sim/floors.ts';
+import { stationRampSlopeCuts, type SlopeCut } from '../../sim/openings.ts';
 import { blockReason } from '../validation.ts';
 import {
   cutInnerFaces,
   halfWallInnerFace,
   isHalfWallShape,
   isTriangleShape,
+  packKey,
   triangleSlopeFace,
   type Cell,
   type CellShape,
@@ -69,6 +72,7 @@ export function facePresent(
   z: number,
   face: Face,
   occupied: (x: number, y: number, z: number) => boolean = (nx, ny, nz) => solid.has(cellKey(nx, ny, nz)),
+  slope?: ReadonlyMap<number, SlopeCut>,
 ): boolean {
   const k = cellKey(x, y, z);
   if (!solid.has(k)) return false;
@@ -82,13 +86,27 @@ export function facePresent(
   if (isTriangleShape(shape) && triangleSlopeFace(shape.triangle, shape.side) === face) return true;
   if (isTriangleShape(shape) && shape.triangle === 'plan' && boundaryFace(shape, face).length === 0) return false;
   const step = FACE_STEP[face];
-  const neighbourKey = cellKey(x + step[0], y + step[1], z + step[2]);
-  if (!occupied(x + step[0], y + step[1], z + step[2])) return true;
+  const nx = x + step[0];
+  const ny = y + step[1];
+  const nz = z + step[2];
+  const neighbourKey = cellKey(nx, ny, nz);
+  if (!occupied(nx, ny, nz)) return true;
 
-  // Cut neighbours can cover only part of this face. Keep the exposed part
+  // Cut neighbours — and solid blocks shaved down by a stair or escalator's
+  // derived slope cut — can cover only part of this face. Keep the exposed part
   // paintable, using the same geometric contact rule as finish cleanup.
   const neighbour = thin.get(neighbourKey);
-  return neighbour !== undefined && !contactFaceCovered(shape ?? null, neighbour, face);
+  const cut = slope && step[2] === 0 &&
+    Number.isInteger(nx) && nx >= -4095 && nx <= 4094 &&
+    Number.isInteger(ny) && ny >= -4095 && ny <= 4094 &&
+    Number.isInteger(nz) && nz >= -4095 && nz <= 4094
+    ? slope.get(packKey(nx, ny, nz))
+    : undefined;
+  const patches = cut
+    ? (cut.patches ?? [{ axis: cut.axis, lo: cut.lo, hi: cut.hi, ...(cut.base !== undefined ? { base: cut.base } : {}), x0: 0, x1: 1, y0: 0, y1: 1 }])
+    : undefined;
+  if (neighbour === undefined && patches === undefined) return false;
+  return !contactFaceCovered(shape ?? null, neighbour ?? null, face, patches);
 }
 
 /* ---------------------------------------------------------- surfaces (§4.3) */
@@ -262,10 +280,15 @@ export function fillSurface(state: StationState, x: number, y: number, z: number
     }
   }
   const thin = thinWallSideMap(state.cells, state.modules);
-  // Generated street outside the flood still occludes other faces. Treating it
-  // as air lets a wall flood bridge a buried row at z=0.
   const step = FACE_STEP[face];
   const vertical = step[2] === 0;
+  const slope = vertical || face === 'top' ? stationRampSlopeCuts(state.modules) : undefined;
+  const anchorBand = vertical ? floorBand(z, state.floors, state.levelBase, state.storeyHeight) : 0;
+  const inPackRange = (n: number): boolean => Number.isInteger(n) && n >= -4095 && n <= 4094;
+  const isStairCut = (px: number, py: number, pz: number): boolean =>
+    face === 'top' && !!slope && inPackRange(px) && inPackRange(py) && inPackRange(pz) && slope.get(packKey(px, py, pz))?.noFill === true;
+  // Generated street outside the flood still occludes other faces. Treating it
+  // as air lets a wall flood bridge a buried row at z=0.
   const ceilings = new Set<string>();
   const ceilingLevels = new Map<string, number[]>();
   if (vertical) for (const c of state.cells) {
@@ -281,9 +304,11 @@ export function fillSurface(state: StationState, x: number, y: number, z: number
   const occupied = (px: number, py: number, pz: number): boolean =>
     (!ceilings.has(cellKey(px, py, pz)) && solid.has(cellKey(px, py, pz))) || index.ground(px, py, pz);
   const exposed = (px: number, py: number, pz: number): boolean => {
+    if (vertical && floorBand(pz, state.floors, state.levelBase, state.storeyHeight) !== anchorBand) return false;
+    if (isStairCut(px, py, pz)) return false;
     const levels = ceilingLevels.get(cellKey(px, py, 0));
     if (levels?.some(level => z <= level ? pz > level : pz <= level)) return false;
-    return facePresent(solid, thin, px, py, pz, face, occupied);
+    return facePresent(solid, thin, px, py, pz, face, occupied, slope);
   };
   const inset = (px: number, py: number, pz: number): boolean => {
     const shape = thin.get(cellKey(px, py, pz));

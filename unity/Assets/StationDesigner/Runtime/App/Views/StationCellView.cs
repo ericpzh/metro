@@ -1169,6 +1169,11 @@ namespace Metro.App.Views {
                     stagedMesh.GroundY0,
                     stagedMesh.GroundY1,
                     -1);
+                if (delta != null && delta.ChangedModules.Count + delta.RemovedModules.Count > 0) {
+                    var nextCuts = StationRampOpenings.RampSlopeCuts(nextDoc?.Modules);
+                    state.Snapshot?.SetSlopePatches(StationRampOpenings.SlopePatchesFromCuts(nextCuts));
+                    state.Snapshot?.SetStairCutCells(StationRampOpenings.StairCutKeysFromCuts(nextCuts));
+                }
                 addedRecords = new List<StationViewRecord>(addedGroups.Count);
                 for (int i = 0; i < addedGroups.Count; i++) {
                     var group = addedGroups[i];
@@ -1282,8 +1287,16 @@ namespace Metro.App.Views {
         /// <summary>The finish library the current build used (null when missing).</summary>
         public StationFinishLibrary Library => Current?.Finishes;
 
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+        static void RegisterSlopePatchesInEditor() {
+            StationCellRules.SlopePatchesResolver = StationRampOpenings.BuildSlopePatches;
+        }
+#endif
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Register() {
+            StationCellRules.SlopePatchesResolver = StationRampOpenings.BuildSlopePatches;
             StationRenderers.Add(new StationCellRenderer());
             StationCommandHandlers.Add(new StationFinishPaintHandler());
         }
@@ -1377,6 +1390,8 @@ namespace Metro.App.Views {
             var snapshot = context.Index != null
                 ? StationPaintSnapshot.FromIndex(context.Index, input.GroundHoles, -1, input.GroundMargin)
                 : StationPaintSnapshot.FromDocument(context.Document, input.GroundHoles, -1, input.GroundMargin);
+            snapshot.SetSlopePatches(StationRampOpenings.SlopePatchesFromCuts(input.SlopeCuts));
+            snapshot.SetStairCutCells(StationRampOpenings.StairCutKeysFromCuts(input.SlopeCuts));
             unthinnedShapes = null;
             preparedRamps = null;
             input = null;
@@ -1427,6 +1442,8 @@ namespace Metro.App.Views {
             var snapshot = context.Index != null
                 ? StationPaintSnapshot.FromIndex(context.Index, input.GroundHoles, -1, input.GroundMargin)
                 : StationPaintSnapshot.FromDocument(context.Document, input.GroundHoles, -1, input.GroundMargin);
+            snapshot.SetSlopePatches(StationRampOpenings.SlopePatchesFromCuts(input.SlopeCuts));
+            snapshot.SetStairCutCells(StationRampOpenings.StairCutKeysFromCuts(input.SlopeCuts));
             unthinnedShapes = null;
             preparedRamps = null;
             input = null;

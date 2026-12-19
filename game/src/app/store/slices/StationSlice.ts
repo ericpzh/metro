@@ -3,6 +3,7 @@ import { msg } from '../../../sim/i18n.ts'
 import { normalizeSkyStyle, type SkyStyle } from '../../../sim/skyStyles.ts'
 import { populationEdit } from '../../../sim/populationEdit.ts'
 import { clearContactFinishes } from '../../../sim/contactFinishes.ts'
+import { stationRampSlopeCuts } from '../../../sim/openings.ts'
 import { reconcileCeilingAfterEdit } from '../../../sim/placement.ts'
 // The station-document slice: the document itself, the undo stack, the
 // selection, the transient toast, and opening/saving/renaming/reference
@@ -245,9 +246,12 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
         modulesTouchTrackOrPillar(cur.modules, next.modules)))) {
       next = syncBridgePillars(next)
     }
-    if (next.cells !== cur.cells) {
-      const cells = clearContactFinishes(next.cells, cur.cells)
-      if (cells !== next.cells) next = { ...next, cells }
+    if (next.cells !== cur.cells || (!settingsOnly && next.modules !== cur.modules)) {
+      const slopes = stationRampSlopeCuts(next.modules)
+      if (next.cells !== cur.cells || slopes !== stationRampSlopeCuts(cur.modules)) {
+        const cells = clearContactFinishes(next.cells, cur.cells, slopes.size > 0 ? slopes : undefined)
+        if (cells !== next.cells) next = { ...next, cells }
+      }
     }
     if (!settingsOnly && (next.cells !== cur.cells || next.modules !== cur.modules)) {
       const modules = reconcileCeilingAfterEdit(cur.cells, next.cells, cur.modules, next.modules)

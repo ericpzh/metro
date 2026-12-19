@@ -57,7 +57,21 @@ namespace Metro.Persistence {
             int levelBase=(int)Math.Max(0,Math.Min(4,Math.Floor(level+.5)));
             var customFloors = TryReadFloors(source["floors"]);
             StationCellNormalization.StripTrackBedCellsInPlace(keptCells, keptModules);
-            StationCellNormalization.NormalizeArrayInPlace(keptCells, levelBase, customFloors);
+            Dictionary<StationCellKey, StationSlopePatch[]> slopePatches = null;
+            if (StationCellRules.SlopePatchesResolver != null && keptModules.Count > 0) {
+                List<StationModuleRecord> rampModules = null;
+                for (int i = 0; i < keptModules.Count; i++) {
+                    if (!(keptModules[i] is JObject mod)) continue;
+                    string type = (string)mod["type"];
+                    if (type != "stair" && type != "escalator" && type != "exit") continue;
+                    rampModules ??= new List<StationModuleRecord>();
+                    try { rampModules.Add(StationDocumentReader.BuildModule(mod, "")); } catch { }
+                }
+                if (rampModules != null && rampModules.Count > 0) {
+                    slopePatches = StationCellRules.SlopePatchesResolver(rampModules);
+                }
+            }
+            StationCellNormalization.NormalizeArrayInPlace(keptCells, levelBase, customFloors, slopePatches);
             // The day repair reads four authored keys only: repair a small object instead of
             // serializing and re-parsing the whole station for it (plan 29 §3).
             var dayInput=new JObject {

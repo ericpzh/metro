@@ -633,6 +633,9 @@ namespace Metro.Persistence {
                 }
             }
             int count = rawCells.Count;
+            var slopePatches = modules != null && modules.Count > 0
+                ? StationCellRules.SlopePatchesResolver?.Invoke(modules)
+                : null;
             var solids = new Dictionary<StationCellKey, StationCellNormalization.Shape>(count);
             for (int i = 0; i < count; i++) {
                 var c = rawCells[i];
@@ -668,6 +671,7 @@ namespace Metro.Persistence {
                             if (finishObj.Property(dir.face) == null) continue;
                             if (!solids.TryGetValue(new StationCellKey(c.X + dir.x, c.Y + dir.y, c.Z + dir.z), out var neighbour)) continue;
                             if (!StationCellNormalization.Covered(shape, neighbour, dir)) continue;
+                            if (StationCellNormalization.SlopeExposes(shape, dir, slopePatches, c.X, c.Y, c.Z)) continue;
                             finishObj.Remove(dir.face);
                             changed = true;
                         }
@@ -714,7 +718,8 @@ namespace Metro.Persistence {
                             if (!string.Equals(dirs[d].face, faceName, StringComparison.Ordinal)) continue;
                             var dir = dirs[d];
                             if (solids.TryGetValue(new StationCellKey(c.X + dir.x, c.Y + dir.y, c.Z + dir.z), out var neighbour) &&
-                                StationCellNormalization.Covered(shape, neighbour, dir)) {
+                                StationCellNormalization.Covered(shape, neighbour, dir) &&
+                                !StationCellNormalization.SlopeExposes(shape, dir, slopePatches, c.X, c.Y, c.Z)) {
                                 covered = true;
                             }
                             break;

@@ -17,7 +17,9 @@ import { groundWindow, PAINTED_GROUND, withGround } from '../src/sim/ground.ts'
 import { StationGeometry } from '../src/app/stationGeometry.ts'
 import { PaintTool } from '../src/app/tools/PaintTool.ts'
 import { useStore } from '../src/app/store.ts'
-import { createModule, eraseFace, eraseFaces, faceFinish, fillSurface, paintFace, paintFaces, paintStairSurface, toData, toState } from '../src/build/model.ts'
+import { createModule, eraseFace, eraseFaces, faceFinish, facePresent, fillSurface, paintFace, paintFaces, paintStairSurface, toData, toState } from '../src/build/model.ts'
+import { stationRampSlopeCuts } from '../src/sim/openings.ts'
+import { clearContactFinishes } from '../src/sim/contactFinishes.ts'
 
 function corridor() {
   const cells = []
@@ -284,10 +286,11 @@ test('whole-wall fill stops at floors and does not bridge the Tianhe Park wall g
   assert.equal(finish(194, -117, -2), undefined, 'the floor must not connect separate walls')
   assert.equal(state.cells.find(c => c.x === 184 && c.y === -117 && c.z === -2).finish, undefined)
 
-  // A real opening in the virtual street exposes the connecting row.
+  // Opening the street row at z=0 must still not let a B1 wall flood cross into 1F (z=0).
   const open = { ...state, cells: [...state.cells, ...Array.from({ length: 11 }, (_, i) => ({ x: 184 + i, y: -116, z: 0, fill: 'void' }))] }
   const throughOpening = fillSurface(open, 184, -117, -2, 'n', 'wall.tile')
-  assert.equal(throughOpening.cells.find(c => c.x === 194 && c.y === -117 && c.z === -2).finish?.n, 'wall.tile')
+  assert.equal(throughOpening.cells.find(c => c.x === 194 && c.y === -117 && c.z === -2).finish?.n, undefined)
+  assert.equal(throughOpening.cells.find(c => c.x === 184 && c.y === -117 && c.z === 0).finish?.n, undefined)
 })
 
 test('whole-wall fill reaches behind suspended ceilings but stops above them', () => {
@@ -313,13 +316,13 @@ test('whole-wall fill reaches behind suspended ceilings but stops above them', (
 
 test('whole-wall fill stays between two suspended-ceiling levels', () => {
   const cells = []
-  for (let z = -9; z <= -3; z++) cells.push({ x:0, y:0, z, fill:'solid' })
-  for (const z of [-7,-5]) cells.push({ x:0, y:1, z, fill:'solid', tags:['suspended-ceiling'] })
+  for (let z = -10; z <= -1; z++) cells.push({ x:0, y:0, z, fill:'solid' })
+  for (const z of [-4,-2]) cells.push({ x:0, y:1, z, fill:'solid', tags:['suspended-ceiling'] })
   const base = toState({ name:'t', seed:1, cells, modules:[], lines:[] })
-  const painted = fillSurface(base, 0, 0, -6, 'n', 'wall.tile')
-  for (let z = -9; z <= -3; z++) {
+  const painted = fillSurface(base, 0, 0, -3, 'n', 'wall.tile')
+  for (let z = -10; z <= -1; z++) {
     const cell = painted.cells.find(c => c.x === 0 && c.y === 0 && c.z === z)
-    assert.equal(cell.finish?.n, z === -6 || z === -5 ? 'wall.tile' : undefined, `wall course ${z}`)
+    assert.equal(cell.finish?.n, z === -3 || z === -2 ? 'wall.tile' : undefined, `wall course ${z}`)
   }
 })
 
@@ -558,4 +561,112 @@ test('painting a stair’s surface is immutable, targeted and reversible', () =>
   assert.equal('finish' in cfgOf(cleared, 's1'), false, 'clearing should drop the key, not set null')
   assert.equal(cfgOf(cleared, 's1').width, cfgOf(base, 's1').width, 'the rest of the piece survives')
   assert.equal(paintStairSurface(cleared, 's1', null), cleared)
+})
+
+test('whole-wall fill and contact cleanup preserve wall faces exposed by a stair slope cut', () => {
+  // Build a straight stair rising from z=-6 to z=-1 along +x (rot=1) at y=1, with a solid
+  // wall behind it at y=0 (facing 'n') and solid blocks under the flight at y=1.
+  const stair = createModule('stair-straight', 0, 1, -6, 's-wall', 1, STAIR_WIDTH_NARROW)
+  assert.ok(stair && stair.type === 'stair')
+  const slopes = stationRampSlopeCuts([stair])
+  assert.ok(slopes.size > 0, `expected stair (${stair.from.x},${stair.from.y},${stair.from.z})->(${stair.to.x},${stair.to.y},${stair.to.z}) to produce slope cuts`)
+  const minX = Math.min(stair.from.x, stair.to.x)
+  const maxX = Math.max(stair.from.x, stair.to.x)
+  const stairY = stair.from.y
+  const wallY = stairY - 1
+  const cells = []
+  const wallKeys = []
+  for (let x = minX; x <= maxX; x++) {
+    for (let z = -6; z <= -1; z++) {
+      cells.push({ x, y: wallY, z, fill: 'solid' })
+      wallKeys.push([x, z])
+    }
+  }
+  const exposedBySlope = []
+  const fullyCovered = []
+  for (const [x, z] of wallKeys) {
+    // Only add a solid neighbour at stairY where the stair cuts it (or below the
+    // stair to test that an uncut solid neighbour still blocks the face).
+    const cut = slopes.get(packKey(x, stairY, z))
+    if (cut) {
+      cells.push({ x, y: stairY, z, fill: 'solid' })
+      // A cut clamped to `base: 1` leaves a full 1 m block that still covers the wall.
+      if (cut.base !== undefined && cut.base >= 1) fullyCovered.push([x, z])
+      else exposedBySlope.push([x, z])
+    } else if (x === maxX && z === -6) {
+      cells.push({ x, y: stairY, z, fill: 'solid' })
+      fullyCovered.push([x, z])
+    }
+  }
+  assert.ok(exposedBySlope.length > 0, 'fixture stair must produce slope-cut cells against the wall')
+
+  const base = toState({ name: 't', seed: 1, cells, modules: [stair], lines: [] })
+  const filled = fillSurface(base, minX, wallY, -1, 'n', 'wall.enamel#7a2614')
+  const finishOfWall = (s, x, z) => s.cells.find((c) => c.x === x && c.y === wallY && c.z === z)?.finish?.n
+
+  for (const [x, z] of exposedBySlope) {
+    assert.equal(finishOfWall(filled, x, z), 'wall.enamel#7a2614', `wall (${x},${wallY},${z}) behind stair slope cut must be flooded`)
+  }
+  for (const [x, z] of fullyCovered) {
+    assert.equal(finishOfWall(filled, x, z), undefined, `uncut solid neighbour (${x},${stairY},${z}) must still block wall (${x},${wallY},${z})`)
+  }
+
+  // Contact cleanup on commit and save/reload must keep the painted faces behind the stair.
+  const cleaned = clearContactFinishes(filled.cells, undefined, slopes)
+  for (const [x, z] of exposedBySlope) {
+    assert.equal(cleaned.find((c) => c.x === x && c.y === wallY && c.z === z)?.finish?.n, 'wall.enamel#7a2614',
+      `clearContactFinishes must preserve wall (${x},${wallY},${z}) finish exposed by stair slope cut`)
+  }
+  const reloaded = parse(serialize(filled))
+  for (const [x, z] of exposedBySlope) {
+    assert.equal(finishOfWall(reloaded.state, x, z), 'wall.enamel#7a2614',
+      `save/reload must preserve wall (${x},${wallY},${z}) finish exposed by stair slope cut`)
+  }
+
+  // StationGeometry exposes the same slope map for single-face PaintTool/PickTool checks.
+  const geom = new StationGeometry().resolve(toData(filled))
+  const [sx, sz] = exposedBySlope[0]
+  assert.equal(facePresent(geom.solids, geom.thins, sx, wallY, sz, 'n', undefined, geom.slopes), true)
+  assert.equal(facePresent(geom.solids, geom.thins, sx, wallY, sz, 'n'), false, 'without slope map, raw full neighbour hides the face')
+})
+
+test('whole-wall fill stops at floor level and floor fill excludes stair slope cuts', () => {
+  // B4 at levelBase=4 has floor band [-21..-17]; B3 starts at -16 and B5 ends at -22.
+  const wallCells = []
+  for (let z = -23; z <= -14; z++) wallCells.push({ x: 0, y: 0, z, fill: 'solid' })
+  const wallState = toState({ name: 't', seed: 1, levelBase: 4, cells: wallCells, modules: [], lines: [] })
+  const paintedWall = fillSurface(wallState, 0, 0, -19, 'n', 'wall.enamel#7a2614')
+  for (let z = -23; z <= -14; z++) {
+    const actual = paintedWall.cells.find((c) => c.x === 0 && c.y === 0 && c.z === z)?.finish?.n
+    const expected = z >= -21 && z <= -17 ? 'wall.enamel#7a2614' : undefined
+    assert.equal(actual, expected, `wall course z=${z} must respect B4 floor band [-21..-17]`)
+  }
+
+  // Horizontal top fill must not colour stair-owned sloped ground cells (cut.noFill).
+  const stair = createModule('stair-straight', 1, 1, -6, 's-top', 1, STAIR_WIDTH_NARROW)
+  assert.ok(stair && stair.type === 'stair')
+  const cuts = stationRampSlopeCuts([stair])
+  const floorCells = [{ x: 0, y: 1, z: -6, fill: 'solid' }]
+  const stairTopKeys = []
+  for (const [k, cut] of cuts) {
+    if (!cut.noFill) continue
+    for (let x = stair.from.x; x <= stair.to.x; x++) {
+      if (packKey(x, 1, -5) === k) {
+        floorCells.push({ x, y: 1, z: -5, fill: 'solid' })
+        stairTopKeys.push([x, -5])
+      }
+      if (packKey(x, 1, -6) === k) {
+        floorCells.push({ x, y: 1, z: -6, fill: 'solid' })
+        stairTopKeys.push([x, -6])
+      }
+    }
+  }
+  assert.ok(stairTopKeys.some(([, z]) => z === -6), 'expected at least one stair cut cell at z=-6')
+  const floorState = toState({ name: 't', seed: 1, cells: floorCells, modules: [stair], lines: [] })
+  const paintedFloor = fillSurface(floorState, 0, 1, -6, 'top', 'floor.tile')
+  assert.equal(paintedFloor.cells.find((c) => c.x === 0 && c.y === 1 && c.z === -6)?.finish?.top, 'floor.tile')
+  for (const [x, z] of stairTopKeys) {
+    assert.equal(paintedFloor.cells.find((c) => c.x === x && c.y === 1 && c.z === z)?.finish?.top, undefined,
+      `floor fill must not include stair cut cell (${x},1,${z})`)
+  }
 })

@@ -946,15 +946,15 @@ namespace Metro.EditModeTests {
             var flood = StationFinishEdits.FloodRegion(bigSnap, new StationCellKey(71, 71, -5), StationFace.Top);
             Assert.AreEqual(total, flood.Count, "FloodRegion must flood full 142x142 (20,164 cells) surface");
 
-            // 2. Double suspended ceiling at z=-7 and z=-5 bounds vertical wall flood starting at z=-6 to exactly z=-6 and z=-5.
+            // 2. Double suspended ceiling at z=-4 and z=-2 bounds vertical wall flood starting at z=-3 to exactly z=-3 and z=-2.
             var ceilSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
             for (int z = -10; z <= -1; z++) ceilSnap.Add(0, 0, z, true, new[] { "wall" });
-            ceilSnap.Add(1, 0, -7, true, new[] { "suspended-ceiling" });
-            ceilSnap.Add(1, 0, -5, true, new[] { "suspended-ceiling" });
+            ceilSnap.Add(1, 0, -4, true, new[] { "suspended-ceiling" });
+            ceilSnap.Add(1, 0, -2, true, new[] { "suspended-ceiling" });
             ceilSnap.Index();
-            var wallBand = StationFinishEdits.FloodRegion(ceilSnap, new StationCellKey(0, 0, -6), StationFace.E);
-            CollectionAssert.AreEquivalent(new[] { -6, -5 }, wallBand.Select(c => c.Z).ToArray(),
-                "double suspended ceilings at z=-7,-5 must bound vertical wall flood to z=-6,-5");
+            var wallBand = StationFinishEdits.FloodRegion(ceilSnap, new StationCellKey(0, 0, -3), StationFace.E);
+            CollectionAssert.AreEquivalent(new[] { -3, -2 }, wallBand.Select(c => c.Z).ToArray(),
+                "double suspended ceilings at z=-4,-2 must bound vertical wall flood to z=-3,-2");
 
             // 3. floor.track and floor.soil are non-walkable in StationWalkGraphBuilder.
             var walkSave = BaseSave(new JArray {
@@ -1308,6 +1308,129 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual((ex0, ex1, ey0, ey1), (demoSnap.GroundX0, demoSnap.GroundX1, demoSnap.GroundY0, demoSnap.GroundY1),
                     file + ": PaintSnapshot ground window must match Web");
             }
+        }
+
+        [Test]
+        public void WholeWallFloodAndNormalizationPreserveFacesExposedByStairSlopeCut() {
+            var stairModule = new JObject {
+                ["id"] = "s-wall",
+                ["type"] = "stair",
+                ["x"] = 0, ["y"] = 1, ["z"] = -6,
+                ["w"] = 1, ["d"] = 1, ["rot"] = 0,
+                ["from"] = new JObject { ["x"] = 0, ["y"] = 1, ["z"] = -6 },
+                ["to"] = new JObject { ["x"] = 7, ["y"] = 1, ["z"] = -1 },
+                ["cfg"] = new JObject { ["width"] = 0.79 },
+            };
+            var cells = new JArray();
+            var saveJson = BaseSave(cells, new JArray { stairModule });
+            var read = ReadSave(saveJson);
+            var slopeCuts = StationRampOpenings.RampSlopeCuts(read.Document.Modules);
+            var slopePatches = StationRampOpenings.SlopePatchesFromCuts(slopeCuts);
+            Assert.IsNotNull(slopePatches, "fixture stair must produce slope cuts");
+
+            var exposedWall = new List<StationCellKey>();
+            var coveredWall = new List<StationCellKey>();
+            var wallCells = new JArray();
+            for (int x = 0; x <= 7; x++) {
+                for (int z = -6; z <= -1; z++) {
+                    wallCells.Add(CellJson(x, 0, z, finish: new JObject { ["n"] = "wall.enamel#7a2614" }));
+                    var cutKey = new StationCellKey(x, 1, z);
+                    if (slopePatches.TryGetValue(cutKey, out var patches)) {
+                        wallCells.Add(CellJson(x, 1, z));
+                        if (StationCellRules.SlopePatchesExposeFace(patches, StationFace.N))
+                            exposedWall.Add(new StationCellKey(x, 0, z));
+                        else
+                            coveredWall.Add(new StationCellKey(x, 0, z));
+                    } else if (x == 7 && z == -6) {
+                        wallCells.Add(CellJson(x, 1, z));
+                        coveredWall.Add(new StationCellKey(x, 0, z));
+                    }
+                }
+            }
+            Assert.IsNotEmpty(exposedWall, "fixture stair must expose at least one solid wall face");
+            Assert.IsNotEmpty(coveredWall, "fixture must include at least one fully covered wall face");
+
+            // Save/load normalization must keep finishes on wall faces exposed by slope cuts and strip fully covered ones.
+            StationCellRules.SlopePatchesResolver = StationRampOpenings.BuildSlopePatches;
+            var candidate = StationSaveCandidate.InspectV1(BaseSave(wallCells, new JArray { stairModule }));
+            var normalizedCells = (JArray)JObject.Parse(candidate.InspectJson())["cells"];
+            var byCoord = normalizedCells.OfType<JObject>().ToDictionary(c => new StationCellKey((int)c["x"], (int)c["y"], (int)c["z"]));
+            foreach (var wk in exposedWall) {
+                Assert.AreEqual("wall.enamel#7a2614", (string)byCoord[wk]["finish"]?["n"],
+                    $"normalization must preserve slope-exposed wall face at {wk}");
+            }
+            foreach (var wk in coveredWall) {
+                Assert.IsNull(byCoord[wk]["finish"],
+                    $"normalization must still strip a face fully covered by a neighbour at {wk}");
+            }
+
+            // Paint snapshot flood must reach every slope-exposed wall cell behind the stair.
+            var snap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
+            foreach (var c in byCoord.Values) {
+                snap.Add((int)c["x"], (int)c["y"], (int)c["z"], true);
+            }
+            snap.Index();
+            snap.SetSlopePatches(slopePatches);
+            var region = StationFinishEdits.FloodRegion(snap, new StationCellKey(0, 0, -1), StationFace.N);
+            foreach (var wk in exposedWall) {
+                CollectionAssert.Contains(region, wk, $"FloodRegion must include slope-exposed wall face at {wk}");
+                Assert.IsTrue(StationFinishEdits.FacePresent(snap, wk, StationFace.N),
+                    $"FacePresent must allow single paint on slope-exposed wall face at {wk}");
+            }
+            foreach (var wk in coveredWall) {
+                CollectionAssert.DoesNotContain(region, wk,
+                    $"FloodRegion must stop at a fully covered neighbour at {wk}");
+            }
+        }
+
+        [Test]
+        public void WholeWallFloodStopsAtFloorLevelAndExcludesStairCutsAndModules() {
+            // B4 at levelBase=4 covers [-21..-17]; B3 starts at -16 and B5 ends at -22.
+            var bandSnap = new StationPaintSnapshot { LevelBase = 4, StoreyHeight = 5 };
+            for (int z = -23; z <= -14; z++) bandSnap.Add(0, 0, z, true);
+            bandSnap.Index();
+            var bandRegion = StationFinishEdits.FloodRegion(bandSnap, new StationCellKey(0, 0, -19), StationFace.N);
+            CollectionAssert.AreEquivalent(new[] { -21, -20, -19, -18, -17 }, bandRegion.Select(c => c.Z).ToArray(),
+                "vertical FloodRegion must stop at floor level boundaries");
+
+            // Horizontal Top flood must skip stair-owned slope-cut cells.
+            var stairSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
+            stairSnap.Add(0, 0, -5, true);
+            stairSnap.Add(1, 0, -5, true);
+            stairSnap.Add(2, 0, -5, true);
+            stairSnap.Index();
+            stairSnap.SetStairCutCells(new HashSet<StationCellKey> { new StationCellKey(1, 0, -5) });
+            var floorRegion = StationFinishEdits.FloodRegion(stairSnap, new StationCellKey(0, 0, -5), StationFace.Top);
+            CollectionAssert.Contains(floorRegion, new StationCellKey(0, 0, -5));
+            CollectionAssert.DoesNotContain(floorRegion, new StationCellKey(1, 0, -5),
+                "Top flood must exclude stair cut cells");
+            CollectionAssert.DoesNotContain(floorRegion, new StationCellKey(2, 0, -5),
+                "Top flood must not cross through excluded stair cut cells");
+
+            // TryResolveFace must refuse a module hit (stair or object sitting on top of a face).
+            var stairSave = BaseSave(new JArray { CellJson(0, 0, -5) }, new JArray {
+                new JObject {
+                    ["id"] = "s-hit",
+                    ["type"] = "stair",
+                    ["x"] = 0, ["y"] = 0, ["z"] = -5,
+                    ["w"] = 1, ["d"] = 1, ["rot"] = 0,
+                    ["from"] = new JObject { ["x"] = 0, ["y"] = 0, ["z"] = -5 },
+                    ["to"] = new JObject { ["x"] = 7, ["y"] = 0, ["z"] = 0 },
+                    ["cfg"] = new JObject { ["width"] = 0.79 },
+                },
+            });
+            var stairMod = ReadSave(stairSave).Document.Modules[0];
+            var modHit = new StationSceneHit {
+                Cell = new StationPlacementHit(0, 0, -5, 0, 0, -4, true, new StationPoint(0.5, 0.5, -4), -4),
+                CellKey = new StationCellKey(0, 0, -5),
+                CellFace = StationFace.Top,
+                CellDistance = 10f,
+                Module = stairMod,
+                ModuleDistance = 5f,
+            };
+            Assert.IsTrue(modHit.ModuleWins);
+            Assert.IsFalse(StationPaintTool.TryResolveFace(modHit, out _, out _),
+                "TryResolveFace must not fall back to flooding the cell under a module");
         }
     }
 }

@@ -4,7 +4,7 @@ import { groundWindow, patchGround, resizeGround, withGround } from '../sim/grou
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { floorsEqual } from '../sim/floors.ts'
 import { packKey, type StationData } from '../sim/types.ts'
-import { thinWallCells } from '../sim/openings.ts'
+import { stationRampSlopeCuts, thinWallCells } from '../sim/openings.ts'
 import { isBridgeModelEdit, isEquipmentContentEdit, isEquipmentModelEdit, signBoardsOnlyChange } from '../render/moduleDependencies.ts'
 import { localCellEdit } from '../render/localCellEdit.ts'
 import { changedCellRecords } from '../render/cellChanges.ts'
@@ -18,6 +18,7 @@ function geometryOf(data: StationData, thins = thinWallSideMap(data.cells, data.
     solids,
     floors: zoneFloorKeys(ground, solids, thins, data.levelBase ?? 0, data.storeyHeight ?? STOREY_HEIGHT, data.floors),
     thins,
+    slopes: stationRampSlopeCuts(data.modules),
   }
 }
 
@@ -50,7 +51,7 @@ export class StationGeometry {
           const c=ground[i]
           if(outside(c,previousWindow)){const key=cellKey(c.x,c.y,c.z);solids.add(key);floors.add(key)}
         }
-        return {ground,solids,floors,thins}
+        return {ground,solids,floors,thins,slopes:this.geometry!.slopes}
       }
     }
     const candidates=new Map<number,Cell>()
@@ -78,7 +79,7 @@ export class StationGeometry {
     for(const c of ground)if(candidates.has(packKey(c.x,c.y,c.z)))affected.push(c)
     for(const c of affected)if(c.fill==='solid')solids.add(cellKey(c.x,c.y,c.z))
     for(const key of zoneFloorKeys(affected,solids,thins,data.levelBase??0,data.storeyHeight??STOREY_HEIGHT,data.floors))floors.add(key)
-    return {ground,solids,floors,thins}
+    return {ground,solids,floors,thins,slopes:stationRampSlopeCuts(data.modules)}
   }
 
   resolve(data: StationData): ReturnType<typeof geometryOf> {
@@ -165,7 +166,7 @@ export class StationGeometry {
       }
       for (const c of thinWallCells(affectedEdited, data.modules)) thins.set(cellKey(c.x, c.y, c.z), c.shape)
       for (const k of zoneFloorKeys(affected, solids, thins, data.levelBase ?? 0, data.storeyHeight ?? STOREY_HEIGHT, data.floors)) floors.add(k)
-      this.geometry = { ground, solids, floors, thins }
+      this.geometry = { ground, solids, floors, thins, slopes: this.geometry.slopes }
       this.data = data
       return this.geometry
     }
