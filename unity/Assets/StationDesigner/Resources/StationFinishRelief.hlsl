@@ -566,6 +566,278 @@ void ApplyCeramicTileRelief(float3 positionOS, float3 rayOS, float3 normalOS,
     surface.smoothness = lerp(0.82h, 0.14h, joint);
 }
 
+float StripModPos(float x, float period)
+{
+    return frac(x / period) * period;
+}
+
+float3 EvalExtrudedStripBar(float coord, float rayAxis, float period, float center,
+    float widthM, float depthM, float fpCycle, float maxSweepM)
+{
+    float bw = widthM / period;
+    float start = center - widthM * 0.5;
+    float phase = frac((coord - start) / period);
+    float front = FinishBand(phase, bw, fpCycle);
+    float trueSweep = rayAxis * depthM / period;
+    float sweepM = clamp(rayAxis * depthM, -maxSweepM, maxSweepM);
+    float sweep = sweepM / period;
+    float covered = FinishBand(phase + max(0.0, sweep), min(1.0, bw + abs(sweep)), fpCycle);
+    float side = max(0.0, covered - front);
+    float u = frac(phase);
+    float gapU = u < bw * 0.5 ? (1.0 - bw) : max(0.0, u - bw);
+    float distFromEdge = sweep > 0.0 ? (1.0 - bw) - gapU : gapU;
+    float visSpan = max(0.0004, abs(trueSweep));
+    float tDepth = lerp(saturate(distFromEdge / visSpan), 0.5, smoothstep(0.25, 0.75, fpCycle));
+    return float3(front, side, tDepth);
+}
+
+void AccumulateStripBar(float3 bar, float depthM, float raySign, float3 axisDir, float mask,
+    inout float bestFront, inout float bestSide, inout float bestZ, inout float bestT, inout float3 bestSideNormal)
+{
+    float f = bar.x * mask;
+    float s = bar.y * mask;
+    float cov = min(1.0, f + s);
+    if (cov <= 0.001) return;
+    float zHit = f >= s ? 0.0 : bar.z * depthM;
+    if (f > 0.001) {
+        bestFront = max(bestFront, f);
+    }
+    if (s > 0.001 && (zHit < bestZ || bestSide <= 0.001)) {
+        bestZ = zHit;
+        bestT = bar.z;
+        bestSide = max(bestSide, s);
+        bestSideNormal = axisDir * (-raySign);
+    } else if (s > 0.001) {
+        bestSide = max(bestSide, s);
+    }
+}
+
+void ApplyMetalStripRelief(float3 positionOS, float3 rayOS, float3 geometricNormal,
+    bool crosswise, half3 tint, inout SurfaceData surface, inout half3 normalWS)
+{
+    // Match `game/src/render/ceilingStrips.ts` 1:1 in document metres (4.0 m x 2.0 m module).
+    float2 plane = crosswise ? positionOS.zx : positionOS.xz;
+    float2 ray = (crosswise ? rayOS.zx : rayOS.xz) / max(0.030, rayOS.y);
+    float3 acrossOS = crosswise ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+    float3 alongOS = crosswise ? float3(1.0, 0.0, 0.0) : float3(0.0, 0.0, 1.0);
+    float3 acrossDir = SafeNormalize(TransformObjectToWorldDir(acrossOS, false));
+    float3 alongDir = SafeNormalize(TransformObjectToWorldDir(alongOS, false));
+
+    float fpX4 = fwidth(plane.x * 0.25);
+    float fpY2 = fwidth(plane.y * 0.5);
+    float pixelM = max(0.0006, max(fpX4 * 4.0, fpY2 * 2.0));
+
+    // Stock #dce0e6 powder-coated aluminum in linear RGB.
+    float3 stripTint = float3(0.7157, 0.7454, 0.7913);
+
+    const float beamDepth = 0.105;
+    float rxSign = ray.x >= 0.0 ? 1.0 : -1.0;
+    float rySign = ray.y >= 0.0 ? 1.0 : -1.0;
+
+    // --- Group A & B: Foreground aluminum carrier frame + sparse open-grid bars (z = 0..0.105 m) ---
+    float fgFront = 0.0;
+    float fgSide = 0.0;
+    float fgZ = 10.0;
+    float fgT = 0.5;
+    float3 fgSideNormal = float3(0.0, 0.0, 0.0);
+
+    // Longitudinal main carrier box beams at x = 0.00, 2.00, 2.245 (period 4.0 m).
+    AccumulateStripBar(EvalExtrudedStripBar(plane.x, ray.x, 4.0, 0.000, 0.070, beamDepth, fpX4, 1.85),
+        beamDepth, rxSign, acrossDir, 1.0, fgFront, fgSide, fgZ, fgT, fgSideNormal);
+    AccumulateStripBar(EvalExtrudedStripBar(plane.x, ray.x, 4.0, 2.000, 0.070, beamDepth, fpX4, 1.85),
+        beamDepth, rxSign, acrossDir, 1.0, fgFront, fgSide, fgZ, fgT, fgSideNormal);
+    AccumulateStripBar(EvalExtrudedStripBar(plane.x, ray.x, 4.0, 2.245, 0.056, beamDepth, fpX4, 0.36),
+        beamDepth, rxSign, acrossDir, 1.0, fgFront, fgSide, fgZ, fgT, fgSideNormal);
+
+    // Sparse open-grid longitudinal bars at x = 2.696, 3.119, 3.542 (423 mm pitch, 58 mm width -> 365 mm voids).
+    AccumulateStripBar(EvalExtrudedStripBar(plane.x, ray.x, 4.0, 2.696, 0.058, beamDepth, fpX4, 0.365),
+        beamDepth, rxSign, acrossDir, 1.0, fgFront, fgSide, fgZ, fgT, fgSideNormal);
+    AccumulateStripBar(EvalExtrudedStripBar(plane.x, ray.x, 4.0, 3.119, 0.058, beamDepth, fpX4, 0.365),
+        beamDepth, rxSign, acrossDir, 1.0, fgFront, fgSide, fgZ, fgT, fgSideNormal);
+    AccumulateStripBar(EvalExtrudedStripBar(plane.x, ray.x, 4.0, 3.542, 0.058, beamDepth, fpX4, 0.365),
+        beamDepth, rxSign, acrossDir, 1.0, fgFront, fgSide, fgZ, fgT, fgSideNormal);
+
+    // Transverse main carrier beam at y = 0.00 (period 2.0 m), continuous across dense & sparse,
+    // interrupted cleanly across the linear HVAC slot diffuser channel [2.035, 2.217].
+    float3 barT0 = EvalExtrudedStripBar(plane.y, ray.y, 2.0, 0.000, 0.070, beamDepth, fpY2, 0.92);
+    float zT0 = barT0.x >= barT0.y ? 0.0 : barT0.z * beamDepth;
+    float uT0 = StripModPos(plane.x + ray.x * zT0, 4.0);
+    float notDiffuserT0 = 1.0 - FinishBand(frac((uT0 - 2.035) * 0.25), 0.182 * 0.25, fpX4);
+    AccumulateStripBar(barT0, beamDepth, rySign, alongDir, notDiffuserT0, fgFront, fgSide, fgZ, fgT, fgSideNormal);
+
+    // Mid-bay transverse sparse cross-bar at y = 1.00 (period 2.0 m), inside sparse bay [2.245, 4.00].
+    float3 barT1 = EvalExtrudedStripBar(plane.y, ray.y, 2.0, 1.000, 0.058, beamDepth, fpY2, 0.92);
+    float zT1 = barT1.x >= barT1.y ? 0.0 : barT1.z * beamDepth;
+    float uT1 = StripModPos(plane.x + ray.x * zT1, 4.0);
+    float inSparseT1 = FinishBand(frac((uT1 - 2.245) * 0.25), 1.755 * 0.25, fpX4);
+    AccumulateStripBar(barT1, beamDepth, rySign, alongDir, inSparseT1, fgFront, fgSide, fgZ, fgT, fgSideNormal);
+
+    // --- Group E: Deep dark structural ceiling plenum (z = 0.165..0.30 m) ---
+    float2 pSlab = plane + ray * 0.30;
+    float slabMod = 0.86 + 0.28 * RoofHash(floor(pSlab * 1.5));
+    float slabRib = FinishBand(frac((pSlab.y - 0.45) * 0.5), 0.11, fpY2);
+    float3 plenumCol = lerp(float3(0.0085, 0.0098, 0.0128) * slabMod, float3(0.015, 0.017, 0.022), slabRib * 0.55);
+    float plenumRough = 0.91;
+    float plenumMetal = 0.03;
+    float3 plenumNormal = geometricNormal;
+
+    // Dark MEP cable tray & cylindrical conduit pipes at z = 0.235 m inside sparse bay.
+    float2 pMep = plane + ray * 0.235;
+    float uMep = StripModPos(pMep.x, 4.0);
+    float trayMask = FinishBand(frac((uMep - 2.86) * 0.25), 0.30 * 0.25, fpX4);
+    float trayRung = FinishBand(frac(pMep.y * 4.0), 0.14, fwidth(pMep.y * 4.0));
+    float trayRail = FinishBand(frac((uMep - 2.86) * 0.25), 0.024 * 0.25, fpX4)
+        + FinishBand(frac((uMep - 3.136) * 0.25), 0.024 * 0.25, fpX4);
+    float trayCover = saturate(max(trayRail, trayMask * (0.28 + 0.55 * trayRung)));
+    float3 trayCol = lerp(float3(0.014, 0.017, 0.023), float3(0.030, 0.035, 0.044), min(1.0, trayRail));
+    plenumCol = lerp(plenumCol, trayCol, trayCover);
+    plenumRough = lerp(plenumRough, 0.72, trayCover);
+
+    // Two dark steel conduit pipes running longitudinally inside sparse bay (x = 2.52, 3.58).
+    float pipe1 = FinishBand(frac((uMep - 2.496) * 0.25), 0.048 * 0.25, fpX4);
+    float pipe2 = FinishBand(frac((uMep - 3.556) * 0.25), 0.048 * 0.25, fpX4);
+    float pipeMask = saturate(pipe1 + pipe2);
+    if (pipeMask > 0.001) {
+        float pRel = pipe1 >= pipe2 ? (uMep - 2.52) / 0.024 : (uMep - 3.58) / 0.024;
+        float cyl = sqrt(max(0.08, 1.0 - clamp(pRel * pRel, 0.0, 0.92)));
+        float3 pipeCol = float3(0.024, 0.028, 0.036) * (0.55 + 0.65 * cyl);
+        plenumCol = lerp(plenumCol, pipeCol, pipeMask);
+        plenumRough = lerp(plenumRough, 0.56, pipeMask);
+        plenumMetal = lerp(plenumMetal, 0.14, pipeMask);
+        plenumNormal = normalize(lerp(plenumNormal, normalize(geometricNormal + acrossDir * (pRel * 0.55)), pipeMask));
+    }
+
+    // Dark steel unistrut hanger channels at z = 0.165 m (transverse every 1.0 m, offset 0.5 m).
+    float2 pHanger = plane + ray * 0.165;
+    float hangerMask = FinishBand(frac(pHanger.y - 0.476), 0.048, fwidth(pHanger.y));
+    plenumCol = lerp(plenumCol, float3(0.022, 0.026, 0.034), hangerMask);
+    plenumRough = lerp(plenumRough, 0.76, hangerMask);
+
+    float3 bgCol = plenumCol;
+    float bgRough = plenumRough;
+    float bgMetal = plenumMetal;
+    float3 bgNormal = plenumNormal;
+    float bgDepth = 0.165;
+
+    // --- Group D: Linear HVAC slot diffuser (x in [2.035, 2.217], z = 0.012..0.056 m) ---
+    float2 pDiff = plane + ray * 0.012;
+    float uDiff = StripModPos(pDiff.x, 4.0);
+    float inDiff = FinishBand(frac((uDiff - 2.035) * 0.25), 0.182 * 0.25, fpX4);
+    if (inDiff > 0.001) {
+        float3 ductCol = float3(0.006, 0.007, 0.010);
+        float fpVane = fwidth(pDiff.x / 0.0455);
+        float3 vane = EvalExtrudedStripBar(uDiff - 2.035, ray.x, 0.0455, 0.0, 0.011, 0.024, fpVane, 0.0345);
+        float vFront = vane.x;
+        float vSide = vane.y;
+        float vCov = min(1.0, vFront + vSide);
+        float vShade = lerp(0.40, 0.14, vane.z);
+        float3 vaneCol = stripTint * (0.88 * vFront + 0.85 * vShade * vSide);
+        float3 diffCol = ductCol * (1.0 - vCov) + vaneCol;
+        float3 diffNorm = normalize(geometricNormal * (1.0 - 0.65 * vSide) + acrossDir * (-rxSign * vSide * 0.65));
+        bgCol = lerp(bgCol, diffCol, inDiff);
+        bgRough = lerp(bgRough, lerp(0.90, 0.42, vCov), inDiff);
+        bgMetal = lerp(bgMetal, lerp(0.02, 0.14, vCov), inDiff);
+        bgNormal = normalize(lerp(bgNormal, diffNorm, inDiff));
+        bgDepth = lerp(bgDepth, 0.012, inDiff);
+    }
+
+    // --- Group C: Dense metal strip cassette (x in [0.035, 1.965], y in [0.035, 1.965], z = 0.016..0.048 m) ---
+    float2 pDense = plane + ray * 0.016;
+    float uD = StripModPos(pDense.x, 4.0);
+    float vD = StripModPos(pDense.y, 2.0);
+    float inDenseBay = FinishBand(frac((uD - 0.035) * 0.25), 1.930 * 0.25, fpX4)
+        * FinishBand(frac((vD - 0.035) * 0.5), 1.930 * 0.5, fpY2);
+    if (inDenseBay > 0.001) {
+        float3 denseCol = float3(0.014, 0.016, 0.021);
+        float denseRough = 0.86;
+        float denseMetal = 0.03;
+        float3 denseNormal = geometricNormal;
+        float denseZ = 0.052;
+
+        float envX = FinishBand(frac((uD - 0.060) * 0.25), 1.880 * 0.25, fpX4);
+        float envY = FinishBand(frac((vD - 0.079) * 0.5), 1.842 * 0.5, fpY2);
+        float inCassette = envX * envY;
+
+        float fpStrip = fwidth(pDense.y / 0.310);
+        float3 stripBar = EvalExtrudedStripBar(vD - 0.079, ray.y, 0.310, 0.146, 0.292, 0.032, fpStrip, 0.018);
+        float3 endX = EvalExtrudedStripBar(pDense.x, ray.x, 4.0, 1.000, 1.880, 0.032, fpX4, 0.025);
+        float3 endY = EvalExtrudedStripBar(pDense.y, ray.y, 2.0, 1.000, 1.842, 0.032, fpY2, 0.044);
+
+        float sFront = stripBar.x * inCassette;
+        float sSideY = max(stripBar.y * inCassette, endY.y * envX);
+        float sSideX = endX.y * envY;
+        float sSide = saturate(max(sSideY, sSideX));
+        float sCover = saturate(sFront + sSide);
+
+        if (sCover > 0.001) {
+            float stripIdx = floor(clamp((vD - 0.079) / 0.310, 0.0, 5.99));
+            float2 bayId = float2(floor(pDense.x * 0.25), floor(pDense.y * 0.5));
+            float toneVar = (RoofHash(bayId * 7.3 + float2(stripIdx * 3.1, 1.7)) - 0.5) * 0.045;
+            float varFade = 1.0 - smoothstep(0.08, 0.35, pixelM);
+
+            float microFade = 1.0 - smoothstep(0.007, 0.028, pixelM);
+            float ribWave = sin(pDense.y * 448.8) * 0.5 + 0.5;
+            float perfDot = (sin(pDense.x * 360.0) * sin(pDense.y * 360.0)) * 0.5 + 0.5;
+            float microGrain = ((ribWave - 0.5) * 0.032 + (perfDot - 0.5) * 0.022) * microFade;
+
+            float localStripY = StripModPos(vD - 0.079, 0.310);
+            float edgeDist = min(localStripY, max(0.0, 0.292 - localStripY));
+            float bevelFade = 1.0 - smoothstep(0.008, 0.045, pixelM);
+            float edgeBevel = (1.0 - smoothstep(0.0, 0.011, edgeDist)) * bevelFade;
+            float edgeSign = localStripY < 0.146 ? -1.0 : 1.0;
+
+            float frameDist = min(min(uD - 0.060, 1.940 - uD), min(vD - 0.079, 1.921 - vD));
+            float frameAo = 1.0 - (1.0 - smoothstep(0.0, 0.045, max(0.0, frameDist))) * 0.14;
+
+            float3 panelFaceCol = stripTint * float3(0.845, 0.855, 0.868)
+                * (1.0 + toneVar * varFade + microGrain - edgeBevel * 0.09) * frameAo;
+            float sideDepthFrac = sSideY >= sSideX ? stripBar.z : endX.z;
+            float flangeShade = lerp(0.58, 0.18, sideDepthFrac);
+            float3 flangeCol = stripTint * float3(0.84, 0.85, 0.87) * flangeShade;
+
+            float sideWeight = max(0.0, sCover - sFront);
+            float3 stripHitCol = (panelFaceCol * sFront + flangeCol * sideWeight) / max(0.001, sCover);
+            float3 flangeNormal = sSideY >= sSideX ? alongDir * (-rySign) : acrossDir * (-rxSign);
+            float3 bevelNormal = normalize(geometricNormal + alongDir * (edgeSign * edgeBevel * 0.16));
+            float3 stripHitNorm = normalize(bevelNormal * (1.0 - 0.72 * sideWeight) + flangeNormal * (0.72 * sideWeight));
+
+            denseCol = lerp(denseCol, stripHitCol, sCover);
+            denseRough = lerp(denseRough, lerp(0.38 + (1.0 - perfDot) * 0.04 * microFade, 0.48, sideWeight), sCover);
+            denseMetal = lerp(denseMetal, lerp(0.15, 0.12, sideWeight), sCover);
+            denseNormal = normalize(lerp(denseNormal, stripHitNorm, sCover));
+            denseZ = lerp(0.052, lerp(0.016, 0.032, sideWeight), sCover);
+        }
+
+        bgCol = lerp(bgCol, denseCol, inDenseBay);
+        bgRough = lerp(bgRough, denseRough, inDenseBay);
+        bgMetal = lerp(bgMetal, denseMetal, inDenseBay);
+        bgNormal = normalize(lerp(bgNormal, denseNormal, inDenseBay));
+        bgDepth = lerp(bgDepth, denseZ, inDenseBay);
+    }
+
+    // --- Composite foreground carrier frame & sparse open-grid over background layers ---
+    float inRecessed = max(inDenseBay, inDiff);
+    float fgBehindRecessed = smoothstep(bgDepth - 0.002, bgDepth + 0.002, fgZ) * inRecessed * (1.0 - fgFront);
+    float fgSideVisible = fgSide * (1.0 - fgBehindRecessed);
+    float fgCover = saturate(fgFront + fgSideVisible);
+    float fgSideWeight = max(0.0, fgCover - fgFront);
+
+    float beamSideShade = lerp(0.78, 0.28, fgT);
+    float3 beamFrontCol = stripTint * float3(1.03, 1.035, 1.045);
+    float3 beamSideCol = stripTint * float3(0.98, 0.99, 1.00) * beamSideShade;
+    float3 fgCol = (beamFrontCol * fgFront + beamSideCol * fgSideWeight) / max(0.001, fgCover);
+    float3 fgNorm = normalize(geometricNormal * (1.0 - 0.78 * fgSideWeight) + fgSideNormal * (0.78 * fgSideWeight));
+
+    float3 finalCol = lerp(bgCol, fgCol, fgCover);
+    float finalRough = lerp(bgRough, lerp(0.35, 0.44, fgSideWeight), fgCover);
+    float finalMetal = lerp(bgMetal, 0.12, fgCover);
+
+    surface.albedo = tint * (half3)finalCol;
+    surface.smoothness = 1.0h - (half)finalRough;
+    surface.metallic = (half)finalMetal;
+    normalWS = (half3)normalize(lerp(bgNormal, fgNorm, fgCover));
+}
+
 void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometricNormal,
     float4 profile, half3 tint, bool bakedJoints, inout SurfaceData surface, inout half3 normalWS)
 {
@@ -601,33 +873,7 @@ void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometr
         return;
     }
     if (strips) {
-        bool crosswise = profile.x == 12.0;
-        float2 plane = crosswise ? positionOS.zx : positionOS.xz;
-        float2 ray = (crosswise ? rayOS.zx : rayOS.xz) / max(0.035, rayOS.y);
-        // Cassette perimeter and four folded strip seams. Match finishRelief.ts.
-        float stripScale = 444.0 / 490.0;
-        float3 pitch = float3(2.0, 2.0, 0.375 * stripScale);
-        float3 cycles = float3(plane, plane.y - 1.0 + 0.9375 * stripScale) / pitch;
-        float3 width = float3(88.0 / 256.0, 68.0 / 256.0, 0.020 * stripScale) / pitch;
-        float3 footprint = fwidth(cycles);
-        float3 phase = frac(cycles + width * 0.5);
-        float3 travel = clamp(float3(ray, ray.y) * float3(0.065, 0.065, 0.018) / pitch, -width, width);
-        float3 sideWidth = abs(travel);
-        float3 sidePhase = phase - (width - sideWidth) * step(0.0, travel);
-        float2 cassette = frac(plane / 2.0) * 2.0;
-        float2 insideFrame = step(float2(44.0, 34.0) / 256.0, cassette)
-            * step(cassette, float2(468.0, 478.0) / 256.0);
-        float interiorRow = step(0.32, cassette.y) * step(cassette.y, 1.68);
-        float3 side = float3(FinishBand(sidePhase.x, sideWidth.x, footprint.x) * insideFrame.y,
-            FinishBand(sidePhase.y, sideWidth.y, footprint.y) * insideFrame.x,
-            FinishBand(sidePhase.z, sideWidth.z, footprint.z) * interiorRow * insideFrame.x);
-        float visibleSide = max(side.x, max(side.y, side.z));
-        float3 slope = -sign(travel) * side;
-        float3 normalOS = crosswise ? float3(slope.y + slope.z, 0.0, slope.x)
-            : float3(slope.x, 0.0, slope.y + slope.z);
-        normalWS = normalize(normalWS * (1.0 - 0.7 * visibleSide) + TransformObjectToWorldNormal(normalOS, false));
-        surface.albedo *= 1.0 + 2.5 * visibleSide;
-        surface.smoothness = lerp(surface.smoothness, 0.48, visibleSide);
+        ApplyMetalStripRelief(positionOS, rayOS, geometricNormal, profile.x == 12.0, tint, surface, normalWS);
         return;
     }
     if (lattice) {

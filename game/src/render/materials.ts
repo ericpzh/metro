@@ -9,6 +9,7 @@ import { MARBLE_METRES, MARBLE_RESOLUTION, isMarbleLook, marbleSampler } from '.
 import { MarbleTileMaterial } from './marbleRelief.ts'
 import { createCommonStainless } from './commonMaterials.ts'
 import { TriangularLatticeMaterial } from './ceilingLattice.ts'
+import { MetalStripCeilingMaterial } from './ceilingStrips.ts'
 import { ConcreteFormworkMaterial } from './concreteFormwork.ts'
 import { BaffleCeilingMaterial, CeramicTileMaterial, PanelReliefMaterial, type PanelReliefConfig } from './finishRelief.ts'
 import { ROOF_GRAIN_METRES, ROOF_GRAIN_RESOLUTION, isRoofLook, roofGrainSampler } from './roofFinish.ts'
@@ -22,7 +23,7 @@ const STOCK_FINISHES: ReadonlySet<FinishId> = new Set<FinishId>([
   RAMP_SOFFIT_FINISH,
 ])
 
-export const METAL_STRIP_TILE_METRES = 2
+export const METAL_STRIP_TILE_METRES = 4
 export const CERAMIC_TILE_COLS = 16
 export const CERAMIC_TILE_ROWS = 4
 
@@ -269,29 +270,145 @@ function baffleCanvas(crosswise: boolean): HTMLCanvasElement {
   return c
 }
 
-/** Five folded metal strips inside a 2 m cassette, with wider joints between cassettes. */
+/**
+ * Real-life metro sparse-and-dense metal strip ceiling (4 m × 4 m tile, 1024 px).
+ * Matches `ceilingStrips.ts` and Unity `StationFinishRelief.hlsl` (profiles 11/12):
+ * 2.0 m dense 6-strip cassette bay + 0.18 m 3-vane HVAC slot diffuser + 1.70 m
+ * sparse open aluminum box-beam grid over a dark structural MEP plenum.
+ */
 function metalStripCanvas(tint: number, crosswise: boolean): HTMLCanvasElement {
-  const size = 512
+  const size = 1024
+  const pxPerM = size / METAL_STRIP_TILE_METRES
   const { c, g } = canvas(size)
   const base = new THREE.Color(tint)
-  g.fillStyle = '#18191d'
-  g.fillRect(0, 0, size, size)
-  // Separate the five-strip cassettes with wide channels in both directions.
-  // Draw the same cassette in either orientation before applying the inset.
-  g.translate(size / 2, size / 2)
-  g.scale((crosswise ? 444 : 424) / 490, (crosswise ? 424 : 444) / 490)
-  g.translate(-size / 2, -size / 2)
-  g.fillStyle = base.clone().multiplyScalar(0.68).getStyle()
-  g.fillRect(11, 11, size - 22, size - 22)
-  for (let strip = 0; strip < 5; strip++) {
-    const start = Math.round(16 + strip * 96)
-    g.fillStyle = '#383639'
-    if (crosswise) g.fillRect(start, 15, 96, size - 30)
-    else g.fillRect(15, start, size - 30, 96)
-    g.fillStyle = base.clone().multiplyScalar(0.96 + (strip % 3) * 0.02).getStyle()
-    if (crosswise) g.fillRect(start + 3, 17, 91, size - 34)
-    else g.fillRect(17, start + 3, size - 34, 91)
+  const beamCol = base.clone().multiplyScalar(1.02).getStyle()
+  const beamEdge = base.clone().multiplyScalar(0.76).getStyle()
+  const panelStyle = (s: number) => base.clone().multiplyScalar(s).getStyle()
+
+  // Helper drawing rectangles in (px, py) metres with `crosswise` swapping axes.
+  const rectM = (x0: number, y0: number, w: number, h: number) => {
+    const u0 = x0 * pxPerM
+    const v0 = y0 * pxPerM
+    const uw = w * pxPerM
+    const vh = h * pxPerM
+    if (crosswise) {
+      g.fillRect(v0, size - (u0 + uw), vh, uw)
+    } else {
+      g.fillRect(u0, size - (v0 + vh), uw, vh)
+    }
   }
+
+  // Deep matte dark structural plenum background.
+  g.fillStyle = '#0e1116'
+  g.fillRect(0, 0, size, size)
+
+  // Subtle dark plenum structural soffit ribs, cable tray, conduits & hanger rails in sparse bay.
+  g.fillStyle = '#151921'
+  for (let bay = 0; bay < 2; bay++) {
+    rectM(2.245, bay * 2 + 0.45, 1.755, 0.22)
+  }
+  // Dark steel MEP cable tray (x ∈ [2.86, 3.16]) with transverse rungs.
+  g.fillStyle = '#171c25'
+  rectM(2.86, 0, 0.30, 4.0)
+  g.fillStyle = '#222834'
+  rectM(2.86, 0, 0.024, 4.0)
+  rectM(3.136, 0, 0.024, 4.0)
+  for (let r = 0; r < 16; r++) rectM(2.884, r * 0.25 + 0.09, 0.252, 0.035)
+  // Two overhead dark galvanized conduit pipes (x = 2.52, 3.58).
+  for (const cx of [2.52, 3.58]) {
+    g.fillStyle = '#1b2029'
+    rectM(cx - 0.024, 0, 0.048, 4.0)
+    g.fillStyle = '#2a303c'
+    rectM(cx - 0.010, 0, 0.020, 4.0)
+  }
+  // Overhead dark unistrut hanger cross-runners every 1.0 m (offset 0.5 m).
+  g.fillStyle = '#1e242e'
+  for (let i = 0; i < 4; i++) rectM(2.245, i + 0.476, 1.755, 0.048)
+
+  // Dense bay recessed backing & 6 closely-spaced wide metal strip panels per 2.0 m bay.
+  for (let bay = 0; bay < 2; bay++) {
+    const by = bay * 2
+    g.fillStyle = '#161a21'
+    rectM(0.035, by + 0.035, 1.930, 1.930)
+    for (let s = 0; s < 6; s++) {
+      const sy = by + 0.079 + s * 0.310
+      const shade = 0.87 + (((bay * 5 + s * 3) % 5) - 2) * 0.012
+      // Folded return shadow edge.
+      g.fillStyle = '#262b33'
+      rectM(0.056, sy - 0.004, 1.888, 0.300)
+      // Main powder-coated aluminum strip panel face.
+      g.fillStyle = panelStyle(shade)
+      rectM(0.060, sy, 1.880, 0.292)
+      // Subtle folded edge bevel shade along seam boundaries.
+      g.fillStyle = panelStyle(shade * 0.91)
+      rectM(0.060, sy, 1.880, 0.008)
+      rectM(0.060, sy + 0.284, 1.880, 0.008)
+      // Subtle micro-ribbed acoustic grain lines.
+      g.fillStyle = panelStyle(shade * 0.968)
+      for (let rib = 1; rib < 18; rib++) {
+        rectM(0.064, sy + rib * (0.292 / 18), 1.872, 0.004)
+      }
+    }
+  }
+
+  // Linear HVAC slot diffuser channel (x ∈ [2.035, 2.217]) with 3 crisp silver vanes.
+  g.fillStyle = '#090b0f'
+  rectM(2.035, 0, 0.182, 4.0)
+  g.fillStyle = panelStyle(0.92)
+  for (let v = 1; v <= 3; v++) {
+    const vx = 2.035 + v * 0.0455 - 0.0055
+    rectM(vx, 0, 0.011, 4.0)
+  }
+
+  // Foreground structural aluminum carrier beams + sparse open-grid bars (z = 0).
+  const drawBeamX = (cx: number, w: number) => {
+    const x0 = cx - w * 0.5
+    if (x0 < 0) {
+      g.fillStyle = beamEdge
+      rectM(0, 0, x0 + w + 0.006, 4.0)
+      rectM(4.0 + x0 - 0.006, 0, -x0 + 0.006, 4.0)
+      g.fillStyle = beamCol
+      rectM(0, 0, x0 + w, 4.0)
+      rectM(4.0 + x0, 0, -x0, 4.0)
+    } else {
+      g.fillStyle = beamEdge
+      rectM(x0 - 0.006, 0, w + 0.012, 4.0)
+      g.fillStyle = beamCol
+      rectM(x0, 0, w, 4.0)
+    }
+  }
+  const drawBeamY = (cy: number, w: number, x0: number, spanX: number) => {
+    const y0 = cy - w * 0.5
+    if (y0 < 0) {
+      g.fillStyle = beamEdge
+      rectM(x0, 0, spanX, y0 + w + 0.006)
+      rectM(x0, 4.0 + y0 - 0.006, spanX, -y0 + 0.006)
+      g.fillStyle = beamCol
+      rectM(x0, 0, spanX, y0 + w)
+      rectM(x0, 4.0 + y0, spanX, -y0)
+    } else {
+      g.fillStyle = beamEdge
+      rectM(x0, y0 - 0.006, spanX, w + 0.012)
+      g.fillStyle = beamCol
+      rectM(x0, y0, spanX, w)
+    }
+  }
+
+  // Transverse carrier beams (main at y = 0, 2 across dense & sparse; mid-bay at y = 1, 3 in sparse).
+  for (const cy of [0.0, 2.0]) {
+    drawBeamY(cy, 0.070, 0.0, 2.035)
+    drawBeamY(cy, 0.070, 2.217, 1.783)
+  }
+  for (const cy of [1.0, 3.0]) {
+    drawBeamY(cy, 0.058, 2.245, 1.755)
+  }
+  // Longitudinal main carrier beams & 3 interior sparse open-grid bars.
+  drawBeamX(0.000, 0.070)
+  drawBeamX(2.000, 0.070)
+  drawBeamX(2.245, 0.056)
+  drawBeamX(2.696, 0.058)
+  drawBeamX(3.119, 0.058)
+  drawBeamX(3.542, 0.058)
   return c
 }
 
@@ -518,12 +635,10 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   const roof = isRoofLook(def.look)
   const strips = def.look === 'metal-strips'
   const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : marble ? 1 / MARBLE_METRES : roof ? 1 / ROOF_GRAIN_METRES : strips ? 1 / METAL_STRIP_TILE_METRES : 1)
-  if (aggregate || marble || roof || def.look === 'ceramic') map.anisotropy = 8
+  if (aggregate || marble || roof || strips || def.look === 'ceramic') map.anisotropy = 8
   const baseId = finishBaseId(def.id)
   const panelRelief: PanelReliefConfig | null = baseId === 'ceil.metal'
     ? { mode: 'ceiling', size: [0.6, 1.2], jointWidth: 0.012, depth: 0.012 }
-    : strips
-      ? { mode: 'ceiling', size: [2, 2], jointWidth: 0.086, depth: 0.035, strips: baseId === 'ceil.metal-strips-cross' ? 'crosswise' : 'longitudinal' }
     : baseId === 'wall.enamel'
       ? { mode: 'wall', size: [1, 1], jointWidth: 0.012, depth: 0.008 }
       : baseId === 'floor.tile'
@@ -539,14 +654,16 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
           ? RoofTileMaterial
           : def.look === 'baffle'
             ? BaffleCeilingMaterial
-            : def.look === 'triangular-lattice'
-              ? TriangularLatticeMaterial
-              : def.look === 'ceramic'
-                ? CeramicTileMaterial
-                : panelRelief ? PanelReliefMaterial : THREE.MeshStandardMaterial
+            : strips
+              ? MetalStripCeilingMaterial
+              : def.look === 'triangular-lattice'
+                ? TriangularLatticeMaterial
+                : def.look === 'ceramic'
+                  ? CeramicTileMaterial
+                  : panelRelief ? PanelReliefMaterial : THREE.MeshStandardMaterial
   const material = new Material({
     map,
-    ...(strips && { bumpMap: map, bumpScale: 0.012 }),
+    ...(strips && { bumpMap: map, bumpScale: 0.008 }),
     vertexColors: true,
     // 钢板 is the run's own truss colour: the escalator's dark steel is roughness
     // 0.55 / metalness 0.4 (`PieceBuilder` C.darkSteel), so the filling and the truss
@@ -558,6 +675,10 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   if (material instanceof BaffleCeilingMaterial) {
     material.userData.baffleTint = def.tint
     material.userData.baffleCrosswise = baseId === 'ceil.baffle-cross'
+  }
+  if (material instanceof MetalStripCeilingMaterial) {
+    material.userData.stripTint = def.tint
+    material.userData.stripCrosswise = baseId === 'ceil.metal-strips-cross'
   }
   if (material instanceof TriangularLatticeMaterial) {
     material.userData.latticeTint = def.tint
@@ -574,7 +695,7 @@ export function finishMaterialProperties(def: FinishDef): { roughness: number; m
   if (def.look === 'stainless') return { roughness: 0.28, metalness: 0.89 }
   if (def.look === 'aluzinc') return { roughness: 0.32, metalness: 0.24 }
   if (def.look === 'roof-tile') return { roughness: 0.78, metalness: 0.02 }
-  if (def.look === 'metal-strips') return { roughness: 0.4, metalness: 0.5 }
+  if (def.look === 'metal-strips') return { roughness: 0.38, metalness: 0.14 }
   if (def.look === 'triangular-lattice') return { roughness: 0.43, metalness: 0.5 }
   if (def.look === 'ceramic') return { roughness: 0.18, metalness: 0.06 }
   if (def.look === 'marble') return { roughness: 0.18, metalness: 0.04 }

@@ -222,8 +222,10 @@ public class StationFinishLibraryTests {
         Assert.AreEqual(new Vector4(8, .25f, 1f / 3f, .052f), roofTile);
         Assert.AreEqual(new Vector4(9, 1f, .048f, .13f), library.For("ceil.triangular-lattice").GetVector("_FinishRelief"));
         Assert.AreEqual(new Vector4(10, 1f, .048f, .13f), library.For("ceil.triangular-lattice-cross").GetVector("_FinishRelief"));
-        Assert.AreEqual(new Vector2(.5f, .5f), library.For("ceil.metal-strips").GetTextureScale("_BaseMap"));
-        Assert.AreEqual(new Vector2(.5f, .5f), library.For("ceil.metal-strips-cross").GetTextureScale("_BaseMap"));
+        Assert.AreEqual(new Vector2(.25f, .25f), library.For("ceil.metal-strips").GetTextureScale("_BaseMap"));
+        Assert.AreEqual(new Vector2(.25f, .25f), library.For("ceil.metal-strips-cross").GetTextureScale("_BaseMap"));
+        Assert.IsTrue(library.UsesContinuousUv("ceil.metal-strips"));
+        Assert.IsTrue(library.UsesContinuousUv("ceil.metal-strips-cross"));
         Assert.AreEqual(11f, library.For("ceil.metal-strips").GetVector("_FinishRelief").x);
         Assert.AreEqual(12f, library.For("ceil.metal-strips-cross").GetVector("_FinishRelief").x);
         Assert.AreEqual(crosswise, library.For("ceil.baffle-cross#bcddaa").GetVector("_FinishRelief"));
@@ -414,6 +416,99 @@ public class StationFinishLibraryTests {
             Object.DestroyImmediate(lightObject);
             Object.DestroyImmediate(cameraObject);
             Object.DestroyImmediate(sheet);
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(image);
+            Object.DestroyImmediate(target);
+        }
+    }
+
+    [Test]
+    public void GpuMetalStripCeilingRendersSparseAndDenseZonesWithParallaxRelief() {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("GPU check requires graphics.");
+        var shader = StationFinishLibrary.FindShader();
+        using var library = StationFinishLibrary.LoadFromResources(Folder, shader);
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        var uvs = new List<Vector2>();
+        // 16 m x 12 m ceiling soffit at y = 4 m facing straight down (-Y) in document metres.
+        BoxFaces.AppendFaceUv(vertices, triangles, uvs, new Vector3(0f, 4f, 0f), Vector3.down,
+            Vector3.right * 16f, Vector3.forward * 12f);
+        var mesh = new Mesh();
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.SetUVs(0, uvs);
+        mesh.RecalculateNormals();
+
+        const int layer = 31;
+        var ceiling = new GameObject("Metal strips finish test", typeof(MeshFilter), typeof(MeshRenderer)) { layer = layer };
+        ceiling.GetComponent<MeshFilter>().sharedMesh = mesh;
+        var renderer = ceiling.GetComponent<MeshRenderer>();
+        var lightObject = new GameObject("Metal strips test key light", typeof(Light));
+        var keyLight = lightObject.GetComponent<Light>();
+        keyLight.type = LightType.Directional;
+        keyLight.color = new Color(1f, 0.99f, 0.97f);
+        keyLight.intensity = 1.15f;
+        lightObject.transform.rotation = Quaternion.LookRotation(new Vector3(0.35f, 0.72f, 0.58f).normalized);
+        var cameraObject = new GameObject("Metal strips test camera", typeof(Camera));
+        var camera = cameraObject.GetComponent<Camera>();
+        var target = new RenderTexture(1200, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var image = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+        var previousTarget = RenderTexture.active;
+        var ambient = Shader.GetGlobalColor("_StationAmbient");
+        var hemiSky = Shader.GetGlobalColor("_StationHemiSky");
+        var hemiGround = Shader.GetGlobalColor("_StationHemiGround");
+        try {
+            Shader.SetGlobalColor("_StationAmbient", StationRenderRig.AmbientEquator);
+            Shader.SetGlobalColor("_StationHemiSky", new Color(0.42f, 0.48f, 0.56f, 1f));
+            Shader.SetGlobalColor("_StationHemiGround", new Color(0.26f, 0.27f, 0.29f, 1f));
+            camera.cullingMask = 1 << layer;
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.06f, 0.07f, 0.09f);
+            camera.targetTexture = target;
+            camera.fieldOfView = 50f;
+            // Realistic station platform gaze looking obliquely up along the ceiling.
+            camera.transform.position = new Vector3(4.0f, 1.55f, 0.6f);
+            camera.transform.LookAt(new Vector3(6.8f, 3.85f, 8.2f));
+
+            foreach (string finishId in new[] { "ceil.metal-strips", "ceil.metal-strips-cross" }) {
+                renderer.sharedMaterial = library.For(finishId);
+                camera.Render();
+                Assert.IsFalse(ShaderUtil.ShaderHasError(shader), "StationFinish.shader must compile cleanly for " + finishId);
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                var px = image.GetPixels32();
+                int darkPixels = 0, brightPixels = 0;
+                for (int y = target.height / 4; y < target.height * 3 / 4; y++) {
+                    for (int x = target.width / 8; x < target.width * 7 / 8; x++) {
+                        var c = px[y * target.width + x];
+                        int l = (c.r * 3 + c.g * 6 + c.b) / 10;
+                        if (l < 32) darkPixels++;
+                        else if (l > 75) brightPixels++;
+                    }
+                }
+                Assert.Greater(darkPixels, 4000, finishId + " must show open dark sparse plenum bays");
+                Assert.Greater(brightPixels, 4000, finishId + " must show bright powder-coated aluminum panels and bars");
+                var dumpDir = System.Environment.GetEnvironmentVariable("METRO_CEILING_VISUAL_DIR");
+                if (string.IsNullOrEmpty(dumpDir)) {
+                    var marker = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".preview", "unity", "dump-ceiling-visual.txt"));
+                    if (File.Exists(marker)) dumpDir = File.ReadAllText(marker).Trim();
+                }
+                if (!string.IsNullOrEmpty(dumpDir)) {
+                    Directory.CreateDirectory(dumpDir);
+                    File.WriteAllBytes(Path.Combine(dumpDir, "unity-" + finishId + ".png"), image.EncodeToPNG());
+                }
+            }
+        } finally {
+            Shader.SetGlobalColor("_StationAmbient", ambient);
+            Shader.SetGlobalColor("_StationHemiSky", hemiSky);
+            Shader.SetGlobalColor("_StationHemiGround", hemiGround);
+            camera.targetTexture = null;
+            RenderTexture.active = previousTarget;
+            Object.DestroyImmediate(lightObject);
+            Object.DestroyImmediate(cameraObject);
+            Object.DestroyImmediate(ceiling);
             Object.DestroyImmediate(mesh);
             Object.DestroyImmediate(image);
             Object.DestroyImmediate(target);

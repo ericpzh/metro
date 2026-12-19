@@ -212,16 +212,25 @@ with dielectric `metalness: 0.06` / `roughness: 0.22` so custom enamel colours s
 faithful in 3D and baked `finish-wall-enamel.png` previews without environment
 reflections, and `floor.tile`), keep the dedicated `ceiling` (`天花`) palette
 sub-group in `game/src/sim/finishes.ts`, `StationLoadCoordinator.cs`, Web shaders
-(`game/src/render/finishRelief.ts` `BaffleCeilingMaterial`/`PanelReliefMaterial` and
-`ceilingLattice.ts`), and Unity `StationFinishRelief.hlsl` (profiles `1`–`5`, `9`–`12`,
-bound in `StationFinishLibrary.cs`) in sync. Keep `ceil.baffle`/`ceil.baffle-cross`
+(`game/src/render/finishRelief.ts` `BaffleCeilingMaterial`/`PanelReliefMaterial`,
+`ceilingStrips.ts` `MetalStripCeilingMaterial`, and `ceilingLattice.ts`), and
+Unity `StationFinishRelief.hlsl` (profiles `1`–`5`, `9`–`12`, bound in
+`StationFinishLibrary.cs`) in sync. Keep `ceil.baffle`/`ceil.baffle-cross`
 at `0.28 m` pitch, `0.28` slat ratio, and `0.060 m` fin depth with depth-based
 slot cavity shading (`0.68` → `0.22` along `slotDepth`) so dark gaps remain visible
-to ~16.6° elevation and individual bars stay separated at grazing angles. Project strip cassette UVs in document
-metres across cell boundaries. Each 2 m strip cassette groups five strips with
-thin folded seams and wide dark channels between groups. Match the cassette
-insets and seam pitch in the albedo and both relief shaders, including the
-crosswise orientation. Verify the channels at a grazing angle from below.
+to ~16.6° elevation and individual bars stay separated at grazing angles. Project
+`ceil.metal-strips`/`ceil.metal-strips-cross` UVs in document metres across cell
+boundaries over a `4 m` tile (`METAL_STRIP_TILE_METRES = 4`, `1024²` albedo,
+powder-coated `#dce0e6`, `roughness: 0.38`, `metalness: 0.14`). Each `4.0 m × 2.0 m`
+repeating sparse-and-dense module pairs a `2.0 m` dense cassette bay (6 recessed
+`292 mm` wide micro-ribbed aluminum strip panels with `18 mm` folded seams framed
+by proud `70 mm × 105 mm` carrier beams) and a continuous `182 mm` 3-vane linear
+HVAC slot diffuser alongside a `1.70 m` sparse open-grid bay (3 widely spaced
+`58 mm × 105 mm` longitudinal box bars at `423 mm` pitch + `1.0 m` cross-bars)
+revealing a deep dark parallax MEP plenum (hanger channels, cable tray, conduit
+pipes). Keep `ceilingStrips.ts`, `metalStripCanvas`, and Unity `ApplyMetalStripRelief`
+(profiles `11`/`12`) aligned in both orientations and verify at a grazing angle
+from below.
 Material palette tiles in `PaintFolder.tsx` render flat, full-bleed 3D surface captures
 (`FINISH_THUMBNAILS` in `moduleThumbnailAssets.ts`, `drawFlatFinish` in `moduleThumbnails.ts`,
 and dynamic custom-tint recolouring in `liveFinishThumbnails.ts`) baked into

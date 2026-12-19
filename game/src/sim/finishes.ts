@@ -58,8 +58,8 @@ export const FINISH_LIST: readonly FinishDef[] = [
   // 天花 Ceiling finish — bottom face.
   { id: 'ceil.baffle', label: msg('grille_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'baffle', tint: 0xe8ebef },
   { id: 'ceil.baffle-cross', label: msg('crosswise_baffle_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'baffle', tint: 0xe8ebef },
-  { id: 'ceil.metal-strips', label: msg('metal_strip_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'metal-strips', tint: 0xb6b3af },
-  { id: 'ceil.metal-strips-cross', label: msg('crosswise_metal_strip_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'metal-strips', tint: 0xb6b3af },
+  { id: 'ceil.metal-strips', label: msg('metal_strip_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'metal-strips', tint: 0xdce0e6 },
+  { id: 'ceil.metal-strips-cross', label: msg('crosswise_metal_strip_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'metal-strips', tint: 0xdce0e6 },
   { id: 'ceil.triangular-lattice', label: msg('triangular_lattice_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'triangular-lattice', tint: 0xa8a39c },
   { id: 'ceil.triangular-lattice-cross', label: msg('crosswise_triangular_lattice_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'triangular-lattice', tint: 0xa8a39c },
   { id: 'ceil.metal', label: msg('metal_ceiling'), family: 'ceiling', speed: 1.0, cover: true, look: 'metal', tint: 0x6b7480 },

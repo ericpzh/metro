@@ -1343,6 +1343,7 @@ export async function renderModulePieces(
       const drawFlatFinish = (id: string, finish: FinishId) => {
         const isWall = finish === 'floor.concrete' || finish.startsWith('wall.')
         const isUnderside = finish === 'ceil.baffle' || finish === 'ceil.baffle-cross' || finish === 'ceil.metal'
+          || finish === 'ceil.metal-strips' || finish === 'ceil.metal-strips-cross'
           || finish === 'ceil.triangular-lattice' || finish === 'ceil.triangular-lattice-cross'
         const group = isWall ? blockSection(4, 1, 4, undefined, finish) : blockSection(4, 4, 1, undefined, finish)
         scene.add(group)
@@ -1351,7 +1352,7 @@ export async function renderModulePieces(
           : new THREE.Vector3(2, 2, isUnderside ? 0 : 1)
         const dir = isWall
           ? new THREE.Vector3(0, -1, 0.22).normalize()
-          : finish === 'ceil.baffle'
+          : finish === 'ceil.baffle' || finish === 'ceil.metal-strips'
             ? new THREE.Vector3(0.22, 0, -1).normalize()
             : isUnderside
               ? new THREE.Vector3(0, -0.22, -1).normalize()
@@ -1360,7 +1361,7 @@ export async function renderModulePieces(
           ? 0.7
           : finish === 'wall.ceramic'
             ? 0.55
-            : finish.startsWith('ceil.metal-strips') ? 1.1 : finish.startsWith('roof.') ? 0.9 : 1.0
+            : finish.startsWith('ceil.metal-strips') ? 1.85 : finish.startsWith('roof.') ? 0.9 : 1.0
         const aspect = frame.height > 0 ? frame.width / frame.height : 1
         camera.up.set(0, isWall ? 0 : 1, isWall ? 1 : 0)
         camera.position.copy(centre).addScaledVector(dir, 10)
