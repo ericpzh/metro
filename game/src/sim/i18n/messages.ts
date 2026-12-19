@@ -2,6 +2,8 @@
 export const messages = {
   align_center: { zh: '居中', en: 'Center' },
   align_edge: { zh: '靠边', en: 'Edge' },
+  span_align_cell: { zh: '格中', en: 'Cell' },
+  span_align_seam: { zh: '跨格', en: 'Seam' },
   station_staff: { zh: '车站员工', en: 'Station staff' },
   staff_role_security: { zh: '安检员', en: 'Security officer' },
   staff_role_ticketing: { zh: '票务员', en: 'Ticketing agent' },

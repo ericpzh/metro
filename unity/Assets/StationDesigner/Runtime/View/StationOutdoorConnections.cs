@@ -1149,7 +1149,29 @@ namespace Metro.View {
     /// <summary>One arm of a tactile tile, in the tile's own frame (`dx`/`dy` are −1, 0 or 1).</summary>
     public readonly struct StationTactileArm {
         public readonly int DX, DY;
-        public StationTactileArm(int dx, int dy) { DX = dx; DY = dy; }
+        public readonly float CX, CY, SX, SY;
+        public readonly bool IsStandard;
+
+        public StationTactileArm(int dx, int dy) {
+            DX = dx;
+            DY = dy;
+            CX = dx * .3625f;
+            CY = dy * .3625f;
+            SX = dx != 0 ? .275f : .45f;
+            SY = dy != 0 ? .275f : .45f;
+            IsStandard = true;
+        }
+
+        public StationTactileArm(int dx, int dy, float cx, float cy, float sx, float sy, bool isStandard = false) {
+            DX = dx;
+            DY = dy;
+            CX = cx;
+            CY = cy;
+            SX = sx;
+            SY = sy;
+            IsStandard = isStandard;
+        }
+
         public override string ToString() => "(" + DX + "," + DY + ")";
     }
 
@@ -1176,24 +1198,49 @@ namespace Metro.View {
                    string.Equals(variant, "warning-strip", StringComparison.Ordinal);
         }
 
+        const double TactileEdgeOffset = 0.275;
+
         /// <summary>`tactileArms`: the local one-cell steps this tile grows an arm along.</summary>
         public static List<StationTactileArm> Arms(ModuleFacts tactile, IReadOnlyList<ModuleFacts> station) {
             var arms = new List<StationTactileArm>(4);
             if (!Applies(tactile) || station == null) return arms;
             bool strip = string.Equals(tactile.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
+            var align = ModulePlacement.EffectiveAlign(tactile);
+            int mRot = StationRunGeometry.NormRot(tactile.Rotation);
             for (int i = 0; i < Steps.GetLength(0); i++) {
                 int dx = Steps[i, 0], dy = Steps[i, 1];
                 var neighbour = TactileAt(station, tactile.X + dx, tactile.Y + dy, tactile.Z);
                 if (neighbour == null) continue;
+                if (!string.Equals(ModulePlacement.EffectiveAlign(neighbour), align, StringComparison.Ordinal)) continue;
                 bool junction = string.Equals(neighbour.Config.Text("variant"), "warning", StringComparison.Ordinal);
                 // A band crosses the shared edge only along its own spine; a junction square
                 // reaches every edge with its own arm.
                 bool continues = StationRunGeometry.NormRot(neighbour.Rotation) % 2 == 0 ? dy == 0 : dx == 0;
                 if (strip ? junction || !continues : !junction && !continues) continue;
-                StationFootprints.RotateLocal(-tactile.Rotation, dx, dy, out var lx, out var ly);
+                StationFootprints.RotateLocal(-mRot, dx, dy, out var lx, out var ly);
                 // The strip's own one-metre top already covers the run's shared edges.
                 if (strip && Math.Abs(ly) < 1e-9) continue;
-                arms.Add(new StationTactileArm((int)Math.Round(lx), (int)Math.Round(ly)));
+                int ilx = (int)Math.Round(lx), ily = (int)Math.Round(ly);
+                if (string.Equals(align, Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal)) {
+                    arms.Add(new StationTactileArm(ilx, ily));
+                    continue;
+                }
+                int relRot = StationRunGeometry.NormRot(StationRunGeometry.NormRot(neighbour.Rotation) - mRot);
+                StationFootprints.RotateLocal(relRot, 0, TactileEdgeOffset, out var nx, out var ny);
+                if (ily == 0) {
+                    if (Math.Abs(ny - TactileEdgeOffset) > 1e-4) continue;
+                    arms.Add(new StationTactileArm(ilx, 0));
+                } else if (ily > 0) {
+                    if (strip || Math.Abs(nx) < 1e-4) continue;
+                    int sxSign = nx > 0 ? 1 : -1;
+                    arms.Add(new StationTactileArm(sxSign, 0));
+                } else {
+                    if (strip || Math.Abs(nx) < 1e-4) {
+                        arms.Add(new StationTactileArm(0, -1, (float)nx, -.5f, .45f, .55f, false));
+                    } else {
+                        arms.Add(new StationTactileArm(0, -1, (float)nx, -.275f, .45f, 1f, false));
+                    }
+                }
             }
             return arms;
         }

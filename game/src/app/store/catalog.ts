@@ -1,4 +1,4 @@
-import { supportsModuleAlign } from '../../sim/moduleAlign.ts'
+import { supportsModuleAlign, supportsModuleSpanAlign } from '../../sim/moduleAlign.ts'
 import { rechargeVariant, ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { msg } from '../../sim/i18n.ts'
 import { ELECTRICAL_CABINET_VARIANTS, electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
@@ -865,6 +865,7 @@ export function hasModuleActions(moduleType: string): boolean {
   return (
     isRotatableType(moduleType) ||
     supportsModuleAlign(moduleType) ||
+    supportsModuleSpanAlign(moduleType) ||
     supportsLinePlacement(moduleType) ||
     moduleType === 'hanger-roof' || moduleType === 'hanger-post' ||
     isSignType(moduleType) ||
@@ -1130,9 +1131,9 @@ export function moduleLabel(type: string | Module, roomKind?: string): string {
 export function placementPreviewKey(
   s: Pick<
     AppState,
-    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'exitWidth' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'moduleAlign' | 'forestDensity' | 'calligraphyAxis' | 'calligraphyEnglish' | 'calligraphyColour' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'gateDir' | 'exitLightArrow' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'doorHeight' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
+    'roadWidth' | 'roadDirection' | 'railLineId' | 'railCatenaryStyle' | 'trackBed' | 'counterLength' | 'hangerLength' | 'exitWidth' | 'curtainWidth' | 'curtainHeight' | 'mirrorWidth' | 'mirrorHeight' | 'psdEndHeight' | 'guideExitId' | 'bridgeLength' | 'bridgeRailing' | 'bridgeCatenaryStyle' | 'bridgeStopper' | 'moduleType' | 'moduleRot' | 'moduleAlign' | 'moduleSpanAlign' | 'forestDensity' | 'calligraphyAxis' | 'calligraphyEnglish' | 'calligraphyColour' | 'lightPosition' | 'stairWidth' | 'stairLift' | 'stairBlockHeight' | 'pillarLength' | 'roofWidth' | 'roofPlateSnap' | 'escalatorDir' | 'escalatorWidth' | 'balustradeStyle' | 'rampLength' | 'escalatorSpan' | 'doubleRampLength' | 'tripleRampLength' | 'liftInterval' | 'liftSize' | 'walkwayLength' | 'liftStyle' | 'gateDoor' | 'gateDir' | 'exitLightArrow' | 'tactileColour' | 'sidewalkFlat' | 'doorWide' | 'doorHeight' | 'suspendedCeiling' | 'halfWall' | 'halfCorner' | 'triangles' | 'triKind' | 'wallSnapCycle'
   >,
 ): string {
-  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.exitWidth}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.moduleAlign}|${s.forestDensity}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.calligraphyColour ?? ''}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.gateDir ?? 'both'}|${s.exitLightArrow ?? 'left'}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.doorHeight}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
+  return `${s.roadWidth}|${s.roadDirection}|${s.railLineId}|${s.railCatenaryStyle}|${s.trackBed}|${s.counterLength}|${s.hangerLength}|${s.exitWidth}|${s.curtainWidth}|${s.curtainHeight}|${s.mirrorWidth}|${s.mirrorHeight}|${s.psdEndHeight}|${s.guideExitId ?? ''}|${s.bridgeLength}|${s.bridgeRailing}|${s.bridgeCatenaryStyle}|${s.bridgeStopper}|${s.moduleType}|${s.moduleRot}|${s.moduleAlign}|${s.moduleSpanAlign}|${s.forestDensity}|${s.calligraphyAxis}|${s.calligraphyEnglish}|${s.calligraphyColour ?? ''}|${s.lightPosition}|${s.stairWidth}|${s.stairLift}|${s.stairBlockHeight}|${s.pillarLength}|${s.roofWidth}|${s.roofPlateSnap}|${s.escalatorDir}|${s.escalatorWidth}|${s.balustradeStyle}|${s.rampLength}|${s.escalatorSpan}|${s.doubleRampLength}|${s.tripleRampLength}|${s.liftInterval}|${s.liftSize}|${s.walkwayLength}|${s.liftStyle}|${s.gateDoor}|${s.gateDir ?? 'both'}|${s.exitLightArrow ?? 'left'}|${s.tactileColour}|${s.sidewalkFlat}|${s.doorWide}|${s.doorHeight}|${s.suspendedCeiling}|${s.halfWall}|${s.halfCorner}|${s.triangles}|${s.triKind}|${s.wallSnapCycle}`
 }
 import { tunnelFixtureVariant } from '../../sim/tunnel.ts'

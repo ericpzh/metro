@@ -1,5 +1,5 @@
 import { exitSpan } from '../../sim/exits.ts'
-import { effectiveModuleAlign, supportsModuleAlign } from '../../sim/moduleAlign.ts'
+import { effectiveModuleAlign, effectiveModuleSpanAlign, supportsModuleAlign, supportsModuleSpanAlign } from '../../sim/moduleAlign.ts'
 import { gateDoorOf, gateModeOf } from '../../sim/gates.ts'
 import { ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { vendingPaletteId } from '../../sim/vendingMachines.ts'
@@ -306,6 +306,7 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'sign') st.adoptSignBoards(signBoardsOf(mod.cfg, st.station))
   st.setModuleType(optionId)
   if (supportsModuleAlign(mod)) st.setModuleAlign(effectiveModuleAlign(mod))
+  if (supportsModuleSpanAlign(mod)) st.setModuleSpanAlign(effectiveModuleSpanAlign(mod))
   if (mod.type === 'exit' && mod.cfg.style !== 'virtual') useStore.setState({ exitWidth: Math.max(3, exitSpan(mod).half * 2) })
   if (mod.type === 'calligraphy') useStore.setState({ calligraphyAxis: mod.cfg.axis === 'v' ? 'v' : 'h', calligraphyEnglish: !!mod.cfg.showEnglish, calligraphyColour: normalizeCalligraphyColour(mod.cfg.colour) })
   if (mod.type === 'road') {

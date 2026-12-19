@@ -26,7 +26,8 @@ import type { Module } from '../sim/types.ts'
 export function moduleGhostKey(mod: Module): string {
   const incline = mod.type === 'escalator' ? mod.cfg.incline ?? '' : ''
   const align = mod.cfg?.align ?? ''
-  return `${modelGhostKey(mod)}:storey:${mod.storeyHeight ?? STOREY_HEIGHT}:${incline}:${mod.ceilingAnchored ?? false}:${align}`
+  const spanAlign = mod.cfg?.spanAlign ?? ''
+  return `${modelGhostKey(mod)}:storey:${mod.storeyHeight ?? STOREY_HEIGHT}:${incline}:${mod.ceilingAnchored ?? false}:${align}:${spanAlign}`
 }
 
 function modelGhostKey(mod: Module): string {

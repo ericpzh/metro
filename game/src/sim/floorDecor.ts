@@ -1,6 +1,7 @@
 import { msg } from './i18n.ts'
 import type { Module, LineDef, TactileColour } from './types.ts'
-import { rotateLocal } from './track.ts'
+import { normRot, rotateLocal } from './track.ts'
+import { effectiveModuleAlign } from './moduleAlign.ts'
 import { doorRunOffsets, doorWidthAt, trainScaleForStorey } from './stock.ts'
 import { DESK_HEIGHT, PSD_FULL_DOOR_WIDTH_SCALE } from './constants.ts'
 import { registerDocumentCache } from './documentCaches.ts'
@@ -91,23 +92,70 @@ export function floorDecorBounds(m: FloorDecorModule): { x0: number; y0: number;
  * that shared edge. A junction square beside a strip stays unjoined for the same
  * reason it stays unjoined beside a guide: the square's arm would meet no band.
  */
-export function tactileArms(m: Extract<Module, { type: 'tactile' }>, modules: readonly Module[]): Array<[number, number]> {
-  const out: Array<[number, number]> = []
+export interface TactileArmBox {
+  dx: number
+  dy: number
+  cx: number
+  cy: number
+  sx: number
+  sy: number
+}
+
+const TACTILE_EDGE_OFFSET = 0.275
+
+/**
+ * Resolve exact local arm rectangles for a tactile `warning` or `warning-strip` tile.
+ * Center-aligned tiles snap only to center-aligned neighbours, and edge-aligned tiles
+ * snap only to edge-aligned neighbours.
+ */
+export function tactileArmBoxes(m: Extract<Module, { type: 'tactile' }>, modules: readonly Module[]): TactileArmBox[] {
+  const out: TactileArmBox[] = []
   const strip = m.cfg.variant === 'warning-strip'
+  const align = effectiveModuleAlign(m)
+  const mRot = normRot(m.rot)
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const neighbor = tactileAt(modules, m.x + dx, m.y + dy, m.z)
     if (neighbor?.type !== 'tactile') continue
+    if (effectiveModuleAlign(neighbor) !== align) continue
     const junction = neighbor.cfg.variant === 'warning'
     // A band crosses the shared edge only along its own spine; a junction square
     // reaches every edge with its own arm.
-    const continues = (neighbor.rot ?? 0) % 2 === 0 ? dy === 0 : dx === 0
+    const continues = normRot(neighbor.rot) % 2 === 0 ? dy === 0 : dx === 0
     if (strip ? junction || !continues : !junction && !continues) continue
-    const [lx, ly] = rotateLocal(-(m.rot ?? 0), dx, dy)
+    const [lx, ly] = rotateLocal(-mRot, dx, dy)
     // The strip's own one-metre top already covers the run's shared edges.
     if (strip && ly === 0) continue
-    out.push([lx, ly])
+    if (align === 'center') {
+      out.push({ dx: lx, dy: ly, cx: lx * 0.3625, cy: ly * 0.3625, sx: lx ? 0.275 : 0.45, sy: ly ? 0.275 : 0.45 })
+      continue
+    }
+    const relRot = normRot(normRot(neighbor.rot) - mRot)
+    const [nx, ny] = rotateLocal(relRot, 0, TACTILE_EDGE_OFFSET)
+    if (ly === 0) {
+      // Along the run: only connect when the neighbour sits on the same edge.
+      if (Math.abs(ny - TACTILE_EDGE_OFFSET) > 1e-4) continue
+      out.push({ dx: lx, dy: 0, cx: lx * 0.3625, cy: 0, sx: 0.275, sy: 0.45 })
+    } else if (ly > 0) {
+      // Tile's +Y face is already flush with the +Y cell edge; only a warning square
+      // meeting an X-offset neighbour needs a horizontal bridge along the +Y edge.
+      if (strip || Math.abs(nx) < 1e-4) continue
+      const sxSign = nx > 0 ? 1 : -1
+      out.push({ dx: sxSign, dy: 0, cx: sxSign * 0.3625, cy: 0, sx: 0.275, sy: 0.45 })
+    } else {
+      // Across toward -Y: bridge from y = -0.225 down to the cell's -Y edge (y = -0.775).
+      if (strip || Math.abs(nx) < 1e-4) {
+        out.push({ dx: 0, dy: -1, cx: nx, cy: -0.5, sx: 0.45, sy: 0.55 })
+      } else {
+        // 90° L-corner on a warning square: span full [−0.775, +0.225] at nx = ±0.275.
+        out.push({ dx: 0, dy: -1, cx: nx, cy: -0.275, sx: 0.45, sy: 1 })
+      }
+    }
   }
   return out
+}
+
+export function tactileArms(m: Extract<Module, { type: 'tactile' }>, modules: readonly Module[]): Array<[number, number]> {
+  return tactileArmBoxes(m, modules).map((a) => [a.dx, a.dy])
 }
 
 export function floorMarkLine(m: Extract<Module, { type: 'floor-mark' }>, lines: readonly LineDef[]): { name: string; colour: string; id: string } {

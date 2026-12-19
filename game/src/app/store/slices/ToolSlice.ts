@@ -2,7 +2,12 @@
 // rotation, the 方块 tool's cut modes and 生成墙壁 ring, the Tab cycles (stair and roof width,
 // escalator width and direction, 闸机 door) and the zone tool's brush (§4.5, §5.7).
 
-import { resolveToolModuleAlign, type ToolModuleAlign } from '../../../sim/moduleAlign.ts'
+import {
+  resolveToolModuleAlign,
+  resolveToolModuleSpanAlign,
+  type ToolModuleAlign,
+  type ToolModuleSpanAlign,
+} from '../../../sim/moduleAlign.ts'
 import { counterLength, nextCounterLength, type CounterLength } from '../../../sim/counters.ts'
 import { DEFAULT_DOOR_HEIGHT, doorHeightOf, nextDoorHeight } from '../../../sim/doors.ts'
 import { DEFAULT_MIRROR_HEIGHT, DEFAULT_MIRROR_WIDTH, nextMirrorSpan, type MirrorSpan } from '../../../sim/mirrors.ts'
@@ -54,6 +59,10 @@ export interface ToolSlice {
   moduleAlign: ToolModuleAlign
   setModuleAlign: (align: ToolModuleAlign) => void
   toggleModuleAlign: () => void
+  /** Lateral half-block span alignment for signs (`default` keeps 'cell'). */
+  moduleSpanAlign: ToolModuleSpanAlign
+  setModuleSpanAlign: (align: ToolModuleSpanAlign) => void
+  toggleModuleSpanAlign: () => void
   /**
    * The number of **empty blocks** a line drag leaves between two pieces,
    * 0 (极短, the default: continuous) … 6 (极长). It is a tool setting, not a
@@ -360,6 +369,11 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   toggleModuleAlign: () => set((s) => ({
     moduleAlign: resolveToolModuleAlign(s.moduleType, s.moduleAlign) === 'center' ? 'edge' : 'center',
   })),
+  moduleSpanAlign: 'default',
+  setModuleSpanAlign: (align) => set({ moduleSpanAlign: align === 'cell' || align === 'seam' ? align : 'default' }),
+  toggleModuleSpanAlign: () => set((s) => ({
+    moduleSpanAlign: resolveToolModuleSpanAlign(s.moduleType, s.moduleSpanAlign) === 'cell' ? 'seam' : 'cell',
+  })),
   lineSpacing: LINE_SPACING_DEFAULT,
   setLineSpacing: (spacing) => set({ lineSpacing: lineSpacingValue(spacing) }),
   cycleLineSpacing: () => set((s) => ({ lineSpacing: nextLineSpacing(s.lineSpacing) })),
@@ -456,7 +470,7 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   // The 间隔 is a property of the piece being laid **now**, not a remembered
   // preference: switching the armed decor / equipment resets it to 超短, so the
   // next piece never starts with the last one's distance.
-  setModuleType: (t) => set((s) => (t === s.moduleType ? s : { moduleType: t, lineSpacing: LINE_SPACING_DEFAULT, moduleAlign: 'default' })),
+  setModuleType: (t) => set((s) => (t === s.moduleType ? s : { moduleType: t, lineSpacing: LINE_SPACING_DEFAULT, moduleAlign: 'default', moduleSpanAlign: 'default' })),
   // Clockwise on screen: the world turns +x toward −y in the isometric view.
   // A fixed-angle piece simply ignores the turn, so the guard lives here as well
   // as on the rail button.

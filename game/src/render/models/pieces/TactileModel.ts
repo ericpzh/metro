@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { modelNeighbours } from '../../modelNeighbours.ts'
 import type { Module } from '../../../sim/types.ts'
 import { PieceBuilder } from '../PieceBuilder.ts'
-import { tactileArms, tactileColourOf } from '../../../sim/floorDecor.ts'
+import { tactileArmBoxes, tactileColourOf } from '../../../sim/floorDecor.ts'
 import { isHighDetail, isLowDetail, tierPanelGeometry, tierSegments } from '../tierGeometry.ts'
 
 /** One instanced dot field, shared by the square junction and the full-width strip. */
@@ -43,22 +43,41 @@ export class TactileModel extends PieceBuilder {
       const ribSign = this.isBalanced ? undefined : 1
       for (const y of [-0.15, -0.05, 0.05, 0.15]) topSlab(0, y, 0.009, 0.9, 0.028, 0.006, ribDetail, ribSign)
     } else {
-      const arms = tactileArms(mod, modelNeighbours(this.ctx, 'tactile'))
+      const arms = tactileArmBoxes(mod, modelNeighbours(this.ctx, 'tactile'))
       const strip = mod.cfg.variant === 'warning-strip'
       // A full one-metre tile top meets its run neighbours at both cell ends;
       // only a crosswise connection grows an arm to the adjoining band.
       topSlab(0, 0, 0.003, strip ? 1 : 0.45, 0.45, 0.006)
-      for (const [dx, dy] of arms) topSlab(dx * 0.3625, dy * 0.3625, 0.003, dx ? 0.275 : 0.45, dy ? 0.275 : 0.45, 0.006)
+      for (const arm of arms) topSlab(arm.cx, arm.cy, 0.003, arm.sx, arm.sy, 0.006)
       if (!this.isLow) {
         const positions: Array<[number, number]> = []
+        const inBase = (x: number, y: number): boolean =>
+          strip ? (Math.abs(x) < 0.45 && Math.abs(y) < 0.2) : (Math.abs(x) < 0.2 && Math.abs(y) < 0.2)
         if (strip) {
           for (let x = -0.44; x < 0.45; x += 0.08) for (const y of [-0.16, -0.08, 0, 0.08, 0.16]) positions.push([x, y])
-          for (const [dx, dy] of arms) for (const across of [-0.16, -0.08, 0, 0.08, 0.16]) for (const along of [0.24, 0.32, 0.4]) {
-            positions.push(dx ? [dx * along, across] : [across, dy * along])
+          for (const arm of arms) {
+            if (Math.abs(arm.cx) < 1e-4 && Math.abs(arm.sy - 0.275) < 1e-4) {
+              for (const across of [-0.16, -0.08, 0, 0.08, 0.16]) for (const along of [0.24, 0.32, 0.4]) {
+                positions.push(arm.dx ? [arm.dx * along, across] : [across, arm.dy * along])
+              }
+            } else {
+              const x0 = arm.cx - arm.sx / 2 + 0.065
+              const x1 = arm.cx + arm.sx / 2 - 0.06
+              const y0 = arm.cy - arm.sy / 2 + 0.065
+              const y1 = arm.cy + arm.sy / 2 - 0.015
+              for (let x = x0; x <= x1 + 1e-4; x += 0.08) {
+                for (let y = y0; y <= y1 + 1e-4; y += 0.08) {
+                  if (!inBase(x, y)) positions.push([x, y])
+                }
+              }
+            }
           }
         } else {
-          for (let x = -0.44; x < 0.45; x += 0.08) for (let y = -0.44; y < 0.45; y += 0.08) {
-            if ((Math.abs(x) < 0.2 && Math.abs(y) < 0.2) || arms.some(([dx, dy]) => dx ? x * dx > 0.2 && Math.abs(y) < 0.2 : y * dy > 0.2 && Math.abs(x) < 0.2)) positions.push([x, y])
+          for (let x = -0.44; x < 0.45; x += 0.08) for (let y = -0.76; y < 0.45; y += 0.08) {
+            if (inBase(x, y) || arms.some((arm) =>
+              x >= arm.cx - arm.sx / 2 + 0.04 && x <= arm.cx + arm.sx / 2 - 0.04 &&
+              y >= arm.cy - arm.sy / 2 + 0.04 && y <= arm.cy + arm.sy / 2 - 0.04
+            )) positions.push([x, y])
           }
         }
         dotField(g, tactile, positions)

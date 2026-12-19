@@ -1,4 +1,11 @@
-import { defaultModuleAlign, normalizeModuleAlign, supportsModuleAlign } from '../../sim/moduleAlign.ts';
+import {
+  defaultModuleAlign,
+  defaultModuleSpanAlign,
+  normalizeModuleAlign,
+  normalizeModuleSpanAlign,
+  supportsModuleAlign,
+  supportsModuleSpanAlign,
+} from '../../sim/moduleAlign.ts';
 import { rechargeVariant } from '../../sim/ticketMachines.ts';
 import { msg } from '../../sim/i18n.ts'
 // Build model: equipment modules — placement payloads, posters, add/remove (§5).
@@ -49,7 +56,7 @@ import { STAIR_WIDTH_NARROW, stairBuildWidth, stairFlightsFor, stairLandings, st
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { makeSignBoards, normalizeSignBg, normalizeSignLayout, signBoardsOf, signMountSpec, DEFAULT_SIGN_MOUNT, type SignBoardsDraft, type SignLineSource, type SignMount } from '../../sim/sign.ts';
 import { gateModeOf } from '../../sim/gates.ts';
-import type { BenchVariant, BillboardVariant, CalligraphyAxis, DoorVariant, GateDoor, GateMode, GlassVariant, LineMapVariant, Module, ModuleAlign, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
+import type { BenchVariant, BillboardVariant, CalligraphyAxis, DoorVariant, GateDoor, GateMode, GlassVariant, LineMapVariant, Module, ModuleAlign, ModuleSpanAlign, StairStyle, StationData, TactileColour, Vec3i } from '../../sim/types.ts';
 import { tactileColourOf, type TactileVariant } from '../../sim/floorDecor.ts';
 import { registerDocumentCache } from '../../sim/documentCaches.ts';
 import { cellKey } from './Cells.ts';
@@ -151,6 +158,8 @@ export interface ModuleBuildSettings {
   exitLightArrow?: ExitLightArrow
   /** Optional centre-vs-edge placement alignment; omitted when matching the piece's default. */
   moduleAlign?: ModuleAlign
+  /** Optional lateral half-block span alignment for signs; omitted when matching default ('cell'). */
+  moduleSpanAlign?: ModuleSpanAlign
 }
 
 /** The tactile variant a palette id builds; placement and variant-safe removal share it. */
@@ -168,6 +177,10 @@ export function createModule(...args: Parameters<typeof createModuleRaw>): Modul
     const requested=normalizeModuleAlign(args[11]?.moduleAlign)
     if(requested && supportsModuleAlign(mod) && requested!==defaultModuleAlign(mod)){
       mod.cfg={...mod.cfg,align:requested}
+    }
+    const requestedSpan=normalizeModuleSpanAlign(args[11]?.moduleSpanAlign)
+    if(requestedSpan && supportsModuleSpanAlign(mod) && requestedSpan!==defaultModuleSpanAlign(mod)){
+      mod.cfg={...mod.cfg,spanAlign:requestedSpan}
     }
   }
   return mod
@@ -819,6 +832,8 @@ export function ensureSignLayouts(modules: readonly Module[], lines: SignLineSou
     if (mod.cfg.bracketOffset !== undefined) cfg.bracketOffset = { ...mod.cfg.bracketOffset };
     if (mod.cfg.boothId !== undefined) cfg.boothId = mod.cfg.boothId;
     if (mod.cfg.boothOffset !== undefined) cfg.boothOffset = { ...mod.cfg.boothOffset };
+    if (mod.cfg.align !== undefined) cfg.align = mod.cfg.align;
+    if (mod.cfg.spanAlign !== undefined) cfg.spanAlign = mod.cfg.spanAlign;
     return { ...mod, cfg };
   });
   return changed ? out : [...modules];

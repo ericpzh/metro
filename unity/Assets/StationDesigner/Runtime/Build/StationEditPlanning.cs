@@ -295,6 +295,8 @@ namespace Metro.Build {
         public string PsdEndHeight = "";
         /// <summary>Optional centre-vs-edge placement override (`default` | `center` | `edge`, `moduleAlign`).</summary>
         public string ModuleAlign = "";
+        /// <summary>Optional lateral half-block span alignment for signs (`default` | `cell` | `seam`, `moduleSpanAlign`).</summary>
+        public string ModuleSpanAlign = "";
         /// <summary>Skip PSD snapping when probing an unadjusted footprint.</summary>
         public bool SkipPsdCornerSnap;
         internal StationModuleRecord PreviousPsdEnd;
@@ -1204,6 +1206,12 @@ namespace Metro.Build {
                     out var alignSpec) &&
                 !string.Equals(requestedAlign, alignSpec.DefaultAlign, StringComparison.Ordinal)) {
                 candidate.Set("align", requestedAlign);
+            }
+            var requestedSpanAlign = Metro.Sim.StationModuleAlign.NormalizeSpan(request.ModuleSpanAlign);
+            if (requestedSpanAlign != null &&
+                Metro.Sim.StationModuleAlign.SupportsSpan(candidate.Type, candidate.Text("mount")) &&
+                !string.Equals(requestedSpanAlign, Metro.Sim.StationModuleAlign.Cell, StringComparison.Ordinal)) {
+                candidate.Set("spanAlign", requestedSpanAlign);
             }
             StationWallAim.AlignDecor(candidate, request.Hit);
             if (index != null) StationWallAim.SnapFixture(index, candidate, request);

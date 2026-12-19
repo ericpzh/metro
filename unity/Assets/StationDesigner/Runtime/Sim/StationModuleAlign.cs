@@ -9,6 +9,8 @@ namespace Metro.Sim {
     public static class StationModuleAlign {
         public const string Center = "center";
         public const string Edge = "edge";
+        public const string Cell = "cell";
+        public const string Seam = "seam";
 
         private const double DoorPostDepth = 0.18;
         private const double GlassFrameDepth = 0.14;
@@ -28,6 +30,26 @@ namespace Metro.Sim {
             if (string.Equals(value, Center, StringComparison.OrdinalIgnoreCase)) return Center;
             if (string.Equals(value, Edge, StringComparison.OrdinalIgnoreCase)) return Edge;
             return null;
+        }
+
+        public static string NormalizeSpan(string value) {
+            if (string.Equals(value, Cell, StringComparison.OrdinalIgnoreCase)) return Cell;
+            if (string.Equals(value, Seam, StringComparison.OrdinalIgnoreCase)) return Seam;
+            return null;
+        }
+
+        public static bool SupportsSpan(string type, string mount) =>
+            string.Equals(type, "sign", StringComparison.Ordinal) &&
+            !string.Equals(mount, "bracket", StringComparison.Ordinal);
+
+        public static string EffectiveSpan(string type, string mount, string savedSpanAlign) {
+            if (!SupportsSpan(type, mount)) return Cell;
+            return NormalizeSpan(savedSpanAlign) ?? Cell;
+        }
+
+        public static double DeltaX(string type, string mount, bool hasBoothId, bool hasWallFace, string savedSpanAlign) {
+            if (!SupportsSpan(type, mount) || hasBoothId || hasWallFace) return 0.0;
+            return string.Equals(EffectiveSpan(type, mount, savedSpanAlign), Seam, StringComparison.Ordinal) ? 0.5 : 0.0;
         }
 
         private static double BenchEdgeShift(string variant) {
@@ -240,6 +262,9 @@ namespace Metro.Sim {
                         return true;
                     }
                     return false;
+                case "tactile":
+                    spec = new AlignSpec(Center, 0.275);
+                    return true;
                 case "tree":
                     spec = new AlignSpec(Center, 0.35);
                     return true;
@@ -282,8 +307,15 @@ namespace Metro.Sim {
             int rotation,
             double deltaY,
             out double dx,
+            out double dy) => WorldOffset(rotation, 0.0, deltaY, out dx, out dy);
+
+        public static void WorldOffset(
+            int rotation,
+            double deltaX,
+            double deltaY,
+            out double dx,
             out double dy) {
-            if (deltaY == 0.0) {
+            if (deltaX == 0.0 && deltaY == 0.0) {
                 dx = 0.0;
                 dy = 0.0;
                 return;
@@ -292,18 +324,18 @@ namespace Metro.Sim {
             switch (rot) {
                 case 1:
                     dx = -deltaY;
-                    dy = 0.0;
+                    dy = deltaX;
                     break;
                 case 2:
-                    dx = 0.0;
+                    dx = -deltaX;
                     dy = -deltaY;
                     break;
                 case 3:
                     dx = deltaY;
-                    dy = 0.0;
+                    dy = -deltaX;
                     break;
                 default:
-                    dx = 0.0;
+                    dx = deltaX;
                     dy = deltaY;
                     break;
             }

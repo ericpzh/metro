@@ -78,5 +78,60 @@ namespace Metro.EditModeTests {
             var json = StationModuleEdits.ToSaveRecord(draft);
             Assert.AreEqual("center", (string)json["cfg"]["align"]);
         }
+
+        [Test]
+        public void TactileAlignSnapsStrictlyWithinSameMode() {
+            Assert.AreEqual(StationModuleAlign.Center, StationModuleAlign.DefaultAlign("tactile", "guide", "", "", false));
+            Assert.AreEqual(0.275, StationModuleAlign.DeltaY("tactile", "guide", "", "", false, "edge"), 1e-6);
+
+            var centerWarn = new ModuleFacts { Id = "cw", Type = "tactile", X = 0, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "warning" }) };
+            var centerGuide = new ModuleFacts { Id = "cg", Type = "tactile", X = 1, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "guide" }) };
+            var edgeWarn = new ModuleFacts { Id = "ew", Type = "tactile", X = 0, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "warning", ["align"] = "edge" }) };
+            var edgeGuide = new ModuleFacts { Id = "eg", Type = "tactile", X = 1, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "guide", ["align"] = "edge" }) };
+            var edgeOpp = new ModuleFacts { Id = "eo", Type = "tactile", X = 1, Y = 0, Z = 0, Rotation = 2, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "guide", ["align"] = "edge" }) };
+
+            Assert.AreEqual(1, StationTactileArms.Arms(centerWarn, new[] { centerWarn, centerGuide }).Count);
+            Assert.AreEqual(0, StationTactileArms.Arms(centerWarn, new[] { centerWarn, edgeGuide }).Count);
+            Assert.AreEqual(0, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, centerGuide }).Count);
+            Assert.AreEqual(0, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, edgeOpp }).Count);
+            Assert.AreEqual(1, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, edgeGuide }).Count);
+        }
+
+        [Test]
+        public void SignSpanAlignShiftsHalfBlockAlongLocalXAndCombinesWithEdgeAlign() {
+            Assert.IsTrue(StationModuleAlign.SupportsSpan("sign", "ceiling"));
+            Assert.IsTrue(StationModuleAlign.SupportsSpan("sign", "wall"));
+            Assert.IsFalse(StationModuleAlign.SupportsSpan("sign", "bracket"));
+            Assert.IsFalse(StationModuleAlign.SupportsSpan("bench", ""));
+
+            Assert.AreEqual(0.0, StationModuleAlign.DeltaX("sign", "ceiling", false, false, ""), 1e-6);
+            Assert.AreEqual(0.0, StationModuleAlign.DeltaX("sign", "ceiling", false, false, "cell"), 1e-6);
+            Assert.AreEqual(0.5, StationModuleAlign.DeltaX("sign", "ceiling", false, false, "seam"), 1e-6);
+            Assert.AreEqual(0.0, StationModuleAlign.DeltaX("sign", "wall", true, false, "seam"), 1e-6);
+
+            var expected = new[] {
+                new Vector3(0.5f, 0f, 0.42f),
+                new Vector3(-0.42f, 0f, 0.5f),
+                new Vector3(-0.5f, 0f, -0.42f),
+                new Vector3(0.42f, 0f, -0.5f),
+            };
+            for (int rot = 0; rot < 4; rot++) {
+                var baseFacts = MakeFacts("sign", rot, ("mount", "ceiling"));
+                var shiftedFacts = MakeFacts("sign", rot, ("mount", "ceiling"), ("align", "edge"), ("spanAlign", "seam"));
+                var basePos = ModulePlacement.Position(baseFacts, new Vector3(0.5f, 0.5f, 1f));
+                var shiftedPos = ModulePlacement.Position(shiftedFacts, new Vector3(0.5f, 0.5f, 1f));
+                var delta = shiftedPos - basePos;
+                Assert.AreEqual(expected[rot].x, delta.x, 1e-4f, "rot=" + rot);
+                Assert.AreEqual(expected[rot].z, delta.z, 1e-4f, "rot=" + rot);
+            }
+
+            var signDraft = new StationEditDraft { Id = "s1", Type = "sign", X = 0, Y = 0, Z = 0, Rotation = 0 };
+            signDraft.Set("mount", "ceiling");
+            signDraft.Set("align", "edge");
+            signDraft.Set("spanAlign", "seam");
+            var signJson = StationModuleEdits.ToSaveRecord(signDraft);
+            Assert.AreEqual("edge", (string)signJson["cfg"]["align"]);
+            Assert.AreEqual("seam", (string)signJson["cfg"]["spanAlign"]);
+        }
     }
 }

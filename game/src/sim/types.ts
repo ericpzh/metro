@@ -509,6 +509,7 @@ export interface ExitCfg {
 }
 
 export type ModuleAlign = 'center' | 'edge'
+export type ModuleSpanAlign = 'cell' | 'seam'
 
 export interface ModuleBase {
   /** Station storey spacing, five metres. */
@@ -974,7 +975,7 @@ type ModuleRaw =
         cfg: { line: string; power: 'third-rail' | 'catenary'; dir?: RailDirection; tunnel?: boolean; tunnelLining?: TunnelLining; tunnelFinish?: FinishId; bridge?: boolean; trackBed?: TrackBed; catenaryStyle?: TrackCatenaryStyle; bridgeRailing?: BridgeRailing; bridgeStopper?: BridgeStopper; bridgeFinish?: FinishId; surfaceFinishes?: Partial<Record<Face, FinishId>>; removedBridgePillars?: string[]; removedPsdSides?: Array<'left' | 'right'> }
     })
 
-type WithModuleAlign<M> = M extends { cfg: infer C } ? Omit<M, 'cfg'> & { cfg: C & { align?: ModuleAlign } } : M
+type WithModuleAlign<M> = M extends { cfg: infer C } ? Omit<M, 'cfg'> & { cfg: C & { align?: ModuleAlign; spanAlign?: ModuleSpanAlign } } : M
 
 export type Module = WithModuleAlign<ModuleRaw>
 

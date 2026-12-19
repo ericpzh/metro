@@ -3,12 +3,18 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import {
   defaultModuleAlign,
+  defaultModuleSpanAlign,
   effectiveModuleAlign,
+  effectiveModuleSpanAlign,
+  moduleAlignDeltaX,
   moduleAlignDeltaY,
   moduleAlignWorldOffset,
   resolveToolModuleAlign,
+  resolveToolModuleSpanAlign,
   supportsModuleAlign,
+  supportsModuleSpanAlign,
 } from '../src/sim/moduleAlign.ts'
+import { tactileArmBoxes, tactileArms } from '../src/sim/floorDecor.ts'
 import { createModule, toState } from '../src/build/model.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { buildModule } from '../src/render/models.ts'
@@ -60,7 +66,7 @@ test('default alignment keeps current positions and omits cfg.align', () => {
     assert.equal(mod.cfg.align, undefined, `${id} omits cfg.align when matching default`)
     assert.equal(moduleAlignDeltaY(mod), 0, `${id} has zero delta at default`)
   }
-  for (const id of ['bench-steel-1', 'fence', 'gate', 'metal-detector', 'clock', 'sign-ceiling', 'hanger-roof', 'rail-signal', 'tree']) {
+  for (const id of ['bench-steel-1', 'fence', 'gate', 'metal-detector', 'clock', 'sign-ceiling', 'hanger-roof', 'rail-signal', 'tactile-guide', 'tactile-warning', 'tactile-warning-strip', 'tree']) {
     assert.equal(supportsModuleAlign(id), true, id)
     assert.equal(defaultModuleAlign(id), 'center', id)
     const mod = createModule(id, 0, 0, 0, 'm1', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'center' })
@@ -75,7 +81,7 @@ test('wall-mounted, 9-position, and grid-locked models are excluded from center/
     'billboard-wide', 'glass-1x1', 'calligraphy-kai', 'linemap-wall', 'sign-wall', 'sign-bracket',
     'mirror', 'urinal', 'tvm-recharge-wall', 'monitor-wall', 'light-wall', 'light-spot',
     'pillar-slim', 'pillar-thick', 'light-rectangular',
-    'sidewalk', 'lawn', 'tactile-guide', 'floor-mark-boarding', 'roof', 'road', 'bridge',
+    'sidewalk', 'lawn', 'floor-mark-boarding', 'roof', 'road', 'bridge',
     'stair-straight', 'escalator', 'walkway', 'lift', 'exit', 'psd-end', 'tree-forest',
   ]) {
     assert.equal(supportsModuleAlign(id), false, `${id} should not expose center/edge toggle`)
@@ -165,6 +171,121 @@ test('ToolSlice, preview keys, PickTool, toolAdapter, and save/load preserve mod
     assert.equal(restored.state.modules[0].cfg.align, 'center')
     assert.equal(effectiveModuleAlign(restored.state.modules[1]), 'edge')
     assert.equal(restored.state.modules[1].cfg.align, undefined)
+  } finally {
+    useStore.setState(before, true)
+  }
+})
+
+test('tactile supports center/edge alignment and snaps strictly within the same mode', () => {
+  const centerWarn = createModule('tactile-warning', 0, 0, 0, 'cw', 0)
+  const centerGuide = createModule('tactile-guide', 1, 0, 0, 'cg', 0)
+  const edgeWarn = createModule('tactile-warning', 0, 0, 0, 'ew', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'edge' })
+  const edgeGuideEast = createModule('tactile-guide', 1, 0, 0, 'ege', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'edge' })
+  const edgeGuideOpp = createModule('tactile-guide', 1, 0, 0, 'ego', 2, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'edge' })
+  const edgeGuideSouthWest = createModule('tactile-guide', 0, -1, 0, 'egsw', 1, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'edge' })
+
+  // Edge mode shifts flush to the +Y tile edge (y in [0.55, 1.00]).
+  const edgeBox = boxOf(edgeGuideEast)
+  assert.ok(Math.abs(edgeBox.min.y - 0.55) < 0.01 && Math.abs(edgeBox.max.y - 1.0) < 0.01)
+
+  // Center snaps to center, never to edge.
+  assert.deepEqual(tactileArms(centerWarn, [centerWarn, centerGuide]), [[1, 0]])
+  assert.deepEqual(tactileArms(centerWarn, [centerWarn, edgeGuideEast]), [])
+
+  // Edge snaps to edge on the same edge, never to center or opposite edge.
+  assert.deepEqual(tactileArms(edgeWarn, [edgeWarn, centerGuide]), [])
+  assert.deepEqual(tactileArms(edgeWarn, [edgeWarn, edgeGuideOpp]), [])
+  assert.deepEqual(tactileArms(edgeWarn, [edgeWarn, edgeGuideEast]), [[1, 0]])
+
+  // Edge 90-degree L-corner bridges flush to perpendicular West-edge run on South neighbour.
+  const lArms = tactileArmBoxes(edgeWarn, [edgeWarn, edgeGuideEast, edgeGuideSouthWest])
+  assert.equal(lArms.length, 2)
+  const southArm = lArms.find((a) => a.dy === -1)
+  assert.ok(southArm)
+  assert.ok(Math.abs(southArm.cx - (-0.275)) < 1e-4)
+  assert.ok(Math.abs(southArm.sy - 1.0) < 1e-4)
+})
+
+test('signs support lateral spanAlign (cell vs seam) independently of center/edge alignment', () => {
+  assert.equal(supportsModuleSpanAlign('sign-ceiling'), true)
+  assert.equal(supportsModuleSpanAlign('sign-wall'), true)
+  assert.equal(supportsModuleSpanAlign('sign-bracket'), false)
+  assert.equal(supportsModuleSpanAlign('bench-steel-1'), false)
+  assert.equal(defaultModuleSpanAlign('sign-ceiling'), 'cell')
+
+  // Default cell alignment omits cfg.spanAlign and produces zero local-X shift.
+  const cellSign = createModule('sign-ceiling', 2, 3, 0, 's0', 0, undefined, 'up', 'lane', [], undefined, { moduleSpanAlign: 'cell' })
+  assert.equal(cellSign.cfg.spanAlign, undefined)
+  assert.equal(moduleAlignDeltaX(cellSign), 0)
+
+  // Seam alignment shifts +0.5 m along local X across all 4 rotations and combines cleanly with edge depth alignment.
+  const expectedOffsets = [
+    [0.5, 0.42],
+    [-0.42, 0.5],
+    [-0.5, -0.42],
+    [0.42, -0.5],
+  ]
+  for (let rot = 0; rot < 4; rot++) {
+    const base = createModule('sign-ceiling', 2, 3, 0, `sb${rot}`, rot)
+    const seamEdge = createModule('sign-ceiling', 2, 3, 0, `se${rot}`, rot, undefined, 'up', 'lane', [], undefined, {
+      moduleAlign: 'edge',
+      moduleSpanAlign: 'seam',
+    })
+    assert.equal(seamEdge.cfg.align, 'edge')
+    assert.equal(seamEdge.cfg.spanAlign, 'seam')
+    assert.equal(moduleAlignDeltaX(seamEdge), 0.5)
+    assert.equal(moduleAlignDeltaY(seamEdge), 0.42)
+    const [dx, dy] = moduleAlignWorldOffset(seamEdge)
+    assert.ok(Math.abs(dx - expectedOffsets[rot][0]) < 1e-9, `rot=${rot} dx=${dx}`)
+    assert.ok(Math.abs(dy - expectedOffsets[rot][1]) < 1e-9, `rot=${rot} dy=${dy}`)
+    const baseBox = boxOf(base)
+    const seamBox = boxOf(seamEdge)
+    const shiftX = ((seamBox.min.x + seamBox.max.x) / 2) - ((baseBox.min.x + baseBox.max.x) / 2)
+    const shiftY = ((seamBox.min.y + seamBox.max.y) / 2) - ((baseBox.min.y + baseBox.max.y) / 2)
+    assert.ok(Math.abs(shiftX - dx) < 0.01, `rot=${rot} box shiftX=${shiftX} vs ${dx}`)
+    assert.ok(Math.abs(shiftY - dy) < 0.01, `rot=${rot} box shiftY=${shiftY} vs ${dy}`)
+  }
+
+  // Wall sign supports seam shift on flat walls, omits center/edge align, and ignores seam when bound to a booth.
+  const wallSeam = createModule('sign-wall', 1, 1, 0, 'sw1', 0, undefined, 'up', 'lane', [], undefined, {
+    moduleAlign: 'edge',
+    moduleSpanAlign: 'seam',
+  })
+  assert.equal(wallSeam.cfg.align, undefined)
+  assert.equal(wallSeam.cfg.spanAlign, 'seam')
+  assert.deepEqual(moduleAlignWorldOffset(wallSeam), [0.5, 0])
+  assert.equal(moduleAlignDeltaX({ ...wallSeam, cfg: { ...wallSeam.cfg, boothId: 'b1' } }), 0)
+
+  // Store, preview keys, ghost key, PickTool, toolAdapter, and save/load preserve moduleSpanAlign.
+  const before = useStore.getState()
+  try {
+    useStore.getState().setModuleType('sign-ceiling')
+    assert.equal(useStore.getState().moduleSpanAlign, 'default')
+    assert.equal(resolveToolModuleSpanAlign('sign-ceiling', useStore.getState().moduleSpanAlign), 'cell')
+
+    const keyBefore = placementPreviewKey(useStore.getState())
+    useStore.getState().toggleModuleSpanAlign()
+    assert.equal(useStore.getState().moduleSpanAlign, 'seam')
+    assert.notEqual(placementPreviewKey(useStore.getState()), keyBefore)
+    assert.equal(settingsFor(useStore.getState()).moduleSpanAlign, 'seam')
+
+    const seamSign = createModule('sign-ceiling', 0, 0, 0, 'sc1', 0, undefined, 'up', 'lane', [], undefined, { moduleSpanAlign: 'seam' })
+    assert.notEqual(moduleGhostKey(seamSign), moduleGhostKey(cellSign))
+
+    useStore.setState({ tool: 'pick', moduleType: 'bench-steel-1', moduleSpanAlign: 'default' })
+    adoptPickedModule(seamSign, { select: false, notify: false })
+    assert.equal(useStore.getState().moduleType, 'sign-ceiling')
+    assert.equal(useStore.getState().moduleSpanAlign, 'seam')
+    useStore.getState().cancelPick()
+    assert.equal(useStore.getState().moduleType, 'bench-steel-1')
+    assert.equal(useStore.getState().moduleSpanAlign, 'default')
+
+    const state = toState({ name: 'SpanAlignSave', seed: 1, cells: [], modules: [seamSign, cellSign], lines: [] })
+    const restored = parse(serialize(state))
+    assert.equal(effectiveModuleSpanAlign(restored.state.modules[0]), 'seam')
+    assert.equal(restored.state.modules[0].cfg.spanAlign, 'seam')
+    assert.equal(effectiveModuleSpanAlign(restored.state.modules[1]), 'cell')
+    assert.equal(restored.state.modules[1].cfg.spanAlign, undefined)
   } finally {
     useStore.setState(before, true)
   }

@@ -5,10 +5,11 @@ import { GLASS_FRAME, glassModuleSpec, glassStandsOnFloor } from './glassPanels.
 import { isHotFoodCounter, shelfEdgeDepth, shelfVariant } from './shelves.ts'
 import { rotateLocal } from './track.ts'
 import { vendingSpec } from './vendingMachines.ts'
-import type { Module, ModuleAlign } from './types.ts'
+import type { Module, ModuleAlign, ModuleSpanAlign } from './types.ts'
 
-export type { ModuleAlign } from './types.ts'
+export type { ModuleAlign, ModuleSpanAlign } from './types.ts'
 export type ToolModuleAlign = 'default' | ModuleAlign
+export type ToolModuleSpanAlign = 'default' | ModuleSpanAlign
 
 export interface ModuleAlignSpec {
   defaultAlign: ModuleAlign
@@ -27,7 +28,6 @@ export interface ModuleAlignSpec {
 const EXCLUDED_TYPES: ReadonlySet<string> = new Set([
   'sidewalk',
   'lawn',
-  'tactile',
   'floor-mark',
   'roof',
   'pillar',
@@ -51,7 +51,6 @@ const EXCLUDED_TYPES: ReadonlySet<string> = new Set([
 const EXCLUDED_PALETTE_PREFIXES = [
   'sidewalk',
   'lawn',
-  'tactile',
   'floor-mark',
   'roof',
   'pillar',
@@ -94,6 +93,48 @@ const EXCLUDED_PALETTE_IDS: ReadonlySet<string> = new Set([
 
 export function normalizeModuleAlign(value: unknown): ModuleAlign | undefined {
   return value === 'center' || value === 'edge' ? value : undefined
+}
+
+export function normalizeModuleSpanAlign(value: unknown): ModuleSpanAlign | undefined {
+  return value === 'cell' || value === 'seam' ? value : undefined
+}
+
+/**
+ * Lateral half-block alignment along a sign's width axis (`格中` / `跨格`, Cell / Seam)
+ * so multi-block signs can sit centred on a block boundary instead of a single cell.
+ */
+export function supportsModuleSpanAlign(modOrPaletteId: string | Pick<Module, 'type' | 'cfg'>): boolean {
+  if (typeof modOrPaletteId === 'string') {
+    return modOrPaletteId === 'sign-ceiling' || modOrPaletteId === 'sign-wall'
+  }
+  if (modOrPaletteId.type !== 'sign') return false
+  const mount = (modOrPaletteId.cfg as { mount?: unknown } | undefined)?.mount
+  return mount !== 'bracket'
+}
+
+export function defaultModuleSpanAlign(_modOrPaletteId?: string | Pick<Module, 'type' | 'cfg'>): ModuleSpanAlign {
+  return 'cell'
+}
+
+export function resolveToolModuleSpanAlign(
+  paletteId: string,
+  toolSpanAlign: ToolModuleSpanAlign | undefined,
+): ModuleSpanAlign {
+  if (toolSpanAlign === 'cell' || toolSpanAlign === 'seam') return toolSpanAlign
+  return defaultModuleSpanAlign(paletteId)
+}
+
+export function effectiveModuleSpanAlign(mod: Pick<Module, 'type' | 'cfg'>): ModuleSpanAlign {
+  const saved = normalizeModuleSpanAlign((mod.cfg as { spanAlign?: unknown } | undefined)?.spanAlign)
+  return saved ?? defaultModuleSpanAlign(mod)
+}
+
+/** Signed local-X shift (metres, at rot = 0) for lateral span alignment. */
+export function moduleAlignDeltaX(mod: Pick<Module, 'type' | 'cfg'>): number {
+  if (!supportsModuleSpanAlign(mod)) return 0
+  const cfg = mod.cfg as { boothId?: unknown; wallFace?: unknown } | undefined
+  if (cfg?.boothId || cfg?.wallFace) return 0
+  return effectiveModuleSpanAlign(mod) === 'seam' ? 0.5 : 0
 }
 
 function benchEdgeShift(variant?: string): number {
@@ -159,6 +200,7 @@ function alignSpecForPaletteId(id: string): ModuleAlignSpec | null {
   if (id === 'cctv' || id.startsWith('cctv-')) return { defaultAlign: 'center', edgeOffsetY: 0.3 }
   if (id === 'rail-signal') return { defaultAlign: 'center', edgeOffsetY: 0.35 }
   if (id === 'tunnel-floor-conduit') return { defaultAlign: 'center', edgeOffsetY: 0.366 }
+  if (id === 'tactile' || id.startsWith('tactile-')) return { defaultAlign: 'center', edgeOffsetY: 0.275 }
   if (id === 'tree' || id.startsWith('tree-')) return { defaultAlign: 'center', edgeOffsetY: 0.35 }
   return null
 }
@@ -261,6 +303,8 @@ export function moduleAlignSpec(modOrPaletteId: string | Pick<Module, 'type' | '
       return { defaultAlign: 'center', edgeOffsetY: 0.35 }
     case 'tunnel-fixture':
       return cfg.variant === 'floor-conduit' ? { defaultAlign: 'center', edgeOffsetY: 0.366 } : null
+    case 'tactile':
+      return { defaultAlign: 'center', edgeOffsetY: 0.275 }
     case 'tree':
       return { defaultAlign: 'center', edgeOffsetY: 0.35 }
     default:
@@ -297,7 +341,8 @@ export function moduleAlignDeltaY(mod: Pick<Module, 'type' | 'cfg'>): number {
 
 /** World-space (dx, dy) shift in document metres from the module's default placement. */
 export function moduleAlignWorldOffset(mod: Pick<Module, 'type' | 'rot' | 'cfg'>): [number, number] {
+  const dx = moduleAlignDeltaX(mod)
   const dy = moduleAlignDeltaY(mod)
-  if (dy === 0) return [0, 0]
-  return rotateLocal(mod.rot, 0, dy)
+  if (dx === 0 && dy === 0) return [0, 0]
+  return rotateLocal(mod.rot, dx, dy)
 }

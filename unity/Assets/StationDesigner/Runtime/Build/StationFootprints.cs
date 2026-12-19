@@ -999,7 +999,11 @@ namespace Metro.Build {
                     if (m.Config.Text("mount") == "bracket") return false;
                     const double half = 0.2, standOff = 0.003, panelZ = 1.65;
                     double width = SignBoardWidth(m.Config);
-                    spec = new StationBracketFaces.WallFaceSpec(width * 0.5, standOff, z0 + panelZ - half, z0 + panelZ + half, 0, narrowAllowed);
+                    int widthCells = string.Equals(
+                        Metro.Sim.StationModuleAlign.EffectiveSpan(m.Type, m.Config.Text("mount"), m.Config.Text("spanAlign")),
+                        Metro.Sim.StationModuleAlign.Seam,
+                        StringComparison.Ordinal) ? 2 : 0;
+                    spec = new StationBracketFaces.WallFaceSpec(width * 0.5, standOff, z0 + panelZ - half, z0 + panelZ + half, widthCells, narrowAllowed);
                     return true;
                 }
                 case "exit": {
@@ -1501,6 +1505,14 @@ namespace Metro.Build {
                             Math.Max(x, endX) + Math.Abs(sy) * 0.08,
                             Math.Max(y, endY) + Math.Abs(sx) * 0.08, z0 + panelZ + half);
                         return true;
+                    }
+                    double spanDx = Metro.Sim.StationModuleAlign.DeltaX(
+                        m.Type, m.Config.Text("mount"), !string.IsNullOrEmpty(m.Config.Text("boothId")),
+                        StationBracketFaces.TryWallFace(m.Config, out _), m.Config.Text("spanAlign"));
+                    if (spanDx != 0.0) {
+                        Metro.Sim.StationModuleAlign.WorldOffset(rot, spanDx, 0.0, out var ax, out var ay);
+                        cx += ax;
+                        cy += ay;
                     }
                     double wallX = cx + sx * 0.5, wallY = cy + sy * 0.5;
                     double x0 = rot % 2 == 1 ? Math.Min(wallX, wallX - sx * standOff) : cx - width * 0.5;

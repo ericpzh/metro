@@ -63,7 +63,7 @@ namespace Metro.View {
                     (float)module.ExactZ + offset.z + (float)face.Lift,
                     (float)(module.Y + face.Y - Math.Sin(angle) * localCenterX + Math.Cos(angle) * 0.5) + faceLocal.z);
             }
-            var local = Rotation(module) * new Vector3(offset.x - .5f, 0, offset.y - .5f + (float)AlignDeltaY(module));
+            var local = Rotation(module) * new Vector3(offset.x - .5f + (float)AlignDeltaX(module), 0, offset.y - .5f + (float)AlignDeltaY(module));
             if (module.Type == "bench" && module.Config.TryNumbers("seatOffset", out var seat) && seat.Length == 2)
                 local = new Vector3((float)seat[0], 0f, (float)seat[1]);
             if (module.Type == "light") {
@@ -123,6 +123,16 @@ namespace Metro.View {
         /// <summary>The cutaway rule shared with the existing authored geometry: a storey shows two levels above.</summary>
         public static bool VisibleAt(ModuleFacts module, int level) => module.Z <= level + 2;
 
+        public static double AlignDeltaX(ModuleFacts module) {
+            if (module == null) return 0.0;
+            return StationModuleAlign.DeltaX(
+                module.Type,
+                module.Config.Text("mount"),
+                !string.IsNullOrEmpty(module.Config.Text("boothId")),
+                StationBracketFaces.TryWallFace(module.Config, out _),
+                module.Config.Text("spanAlign"));
+        }
+
         public static double AlignDeltaY(ModuleFacts module) {
             if (module == null) return 0.0;
             return StationModuleAlign.DeltaY(
@@ -145,12 +155,13 @@ namespace Metro.View {
                 module.Config.Text("align"));
         }
 
-        /// <summary>Unity world-space (x, 0, z) offset for a module's centre/edge alignment.</summary>
+        /// <summary>Unity world-space (x, 0, z) offset for a module's centre/edge and lateral span alignment.</summary>
         public static Vector3 AlignWorldOffset(ModuleFacts module) {
             if (module == null) return Vector3.zero;
+            double deltaX = AlignDeltaX(module);
             double deltaY = AlignDeltaY(module);
-            if (deltaY == 0.0) return Vector3.zero;
-            StationModuleAlign.WorldOffset(module.Rotation, deltaY, out var dx, out var dy);
+            if (deltaX == 0.0 && deltaY == 0.0) return Vector3.zero;
+            StationModuleAlign.WorldOffset(module.Rotation, deltaX, deltaY, out var dx, out var dy);
             return new Vector3((float)dx, 0f, (float)dy);
         }
 

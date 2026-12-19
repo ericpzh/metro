@@ -1,5 +1,5 @@
 import { moduleAim } from './moduleAim.ts'
-import { resolveToolModuleAlign } from '../../sim/moduleAlign.ts'
+import { resolveToolModuleAlign, resolveToolModuleSpanAlign } from '../../sim/moduleAlign.ts'
 import { DeleteTool } from './DeleteTool.ts'
 import { RoadTool } from './RoadTool.ts'
 import { msg } from '../../sim/i18n.ts'
@@ -1338,6 +1338,7 @@ export class EquipmentTool extends ToolController {
           gateDir: st.gateDir,
           exitLightArrow: st.exitLightArrow,
           moduleAlign: resolveToolModuleAlign(placementType, st.moduleAlign),
+          moduleSpanAlign: resolveToolModuleSpanAlign(placementType, st.moduleSpanAlign),
         },
       )
     }
@@ -1554,7 +1555,7 @@ export class EquipmentTool extends ToolController {
       st.gateDoor,
       st.station,
       st.currentBoards,
-      { calligraphyAxis: st.calligraphyAxis, calligraphyColour: st.calligraphyColour, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth, gateDir: st.gateDir, exitLightArrow: st.exitLightArrow, moduleAlign: resolveToolModuleAlign(type, st.moduleAlign) },
+      { calligraphyAxis: st.calligraphyAxis, calligraphyColour: st.calligraphyColour, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth, gateDir: st.gateDir, exitLightArrow: st.exitLightArrow, moduleAlign: resolveToolModuleAlign(type, st.moduleAlign), moduleSpanAlign: resolveToolModuleSpanAlign(type, st.moduleSpanAlign) },
     )
     if (!draft) return null
     if (draft.type === 'calligraphy') draft.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()

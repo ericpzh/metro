@@ -2022,7 +2022,7 @@ namespace Metro.App.Views {
                     bool strip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
                     var armMaterial = parts[0].Material;
                     for (int a = 0; a < arms.Count; a++) {
-                        var armMesh = TactileArmMesh(strip, arms[a].DX, arms[a].DY);
+                        var armMesh = TactileArmMesh(strip, arms[a]);
                         if (!armMesh || !armMaterial) continue;
                         parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                         TactileArmParts++;
@@ -2528,7 +2528,7 @@ namespace Metro.App.Views {
                         bool strip = string.Equals(module.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
                         var armMaterial = parts[0].Material;
                         for (int a = 0; a < arms.Count; a++) {
-                            var armMesh = TactileArmMesh(strip, arms[a].DX, arms[a].DY);
+                            var armMesh = TactileArmMesh(strip, arms[a]);
                             if (!armMesh || !armMaterial) continue;
                             parts.Add(new SurfacePart(armMesh, 0, armMaterial, Matrix4x4.identity));
                         }
@@ -2827,6 +2827,42 @@ namespace Metro.App.Views {
         /// (variant, direction) because every warning tile shares the mesh; it belongs to no
         /// world, so it is never destroyed with one.
         /// </summary>
+        public static Mesh TactileArmMesh(bool strip, StationTactileArm arm) {
+            if (arm.IsStandard) return TactileArmMesh(strip, arm.DX, arm.DY);
+            string key = (strip ? "s:" : "w:") +
+                Mathf.RoundToInt(arm.CX * 1000f) + ":" +
+                Mathf.RoundToInt(arm.CY * 1000f) + ":" +
+                Mathf.RoundToInt(arm.SX * 1000f) + ":" +
+                Mathf.RoundToInt(arm.SY * 1000f);
+            if (customTactileArmMeshes.TryGetValue(key, out var cached) && cached) return cached;
+            var vertices = new List<Vector3>(160);
+            var triangles = new List<int>(240);
+            BoxFaces.AppendAxisAligned(vertices, triangles,
+                new Vector3(arm.CX, .003f, arm.CY),
+                new Vector3(arm.SX, .006f, arm.SY));
+            float x0 = arm.CX - arm.SX * .5f + .065f;
+            float x1 = arm.CX + arm.SX * .5f - .06f;
+            float y0 = arm.CY - arm.SY * .5f + .065f;
+            float y1 = arm.CY + arm.SY * .5f - .06f;
+            for (float x = x0; x <= x1 + 1e-4f; x += .08f) {
+                for (float y = y0; y <= y1 + 1e-4f; y += .08f) {
+                    bool inBase = strip
+                        ? (Mathf.Abs(x) < .45f && Mathf.Abs(y) < .2f)
+                        : (Mathf.Abs(x) < .2f && Mathf.Abs(y) < .2f);
+                    if (!inBase) AppendTactileDot(vertices, triangles, new Vector3(x, .009f, y));
+                }
+            }
+            var mesh = new Mesh { name = "tactile arm " + key };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            customTactileArmMeshes[key] = mesh;
+            return mesh;
+        }
+
+        static readonly Dictionary<string, Mesh> customTactileArmMeshes = new Dictionary<string, Mesh>(StringComparer.Ordinal);
+
         public static Mesh TactileArmMesh(bool strip, int dx, int dy) {
             if (dx == 0 && dy == 0) return null;
             int slot = (strip ? 4 : 0) + (dx > 0 ? 0 : dx < 0 ? 1 : dy > 0 ? 2 : 3);

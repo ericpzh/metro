@@ -32,6 +32,7 @@ export interface ToolAdapterState {
   moduleType: string
   moduleRot: number
   moduleAlign?: Setting
+  moduleSpanAlign?: Setting
   gateDoor: Setting
   gateDir?: Setting
   exitLightArrow?: Setting
@@ -108,6 +109,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     moduleType: state.moduleType,
     rotation: state.moduleRot,
     moduleAlign: state.moduleAlign ?? 'default',
+    moduleSpanAlign: state.moduleSpanAlign ?? 'default',
     rotationRail: state.railRot,
     lineId: state.railLineId,
     gateDoor: state.gateDoor,

@@ -109,7 +109,7 @@ namespace Metro.Persistence {
                 front=Face(JArray.Parse(StationSignLayouts.Default(null))); back=new JArray();
             }
             var next=new JObject {["front"]=front,["back"]=back};
-            foreach(string name in new[]{"mount","boothId","boothOffset","pillarId","bracketOffset","bracketFace","wallFace"}) if(cfg.Property(name)!=null) next[name]=cfg[name].DeepClone();
+            foreach(string name in new[]{"mount","boothId","boothOffset","pillarId","bracketOffset","bracketFace","wallFace","align","spanAlign"}) if(cfg.Property(name)!=null) next[name]=cfg[name].DeepClone();
             string frontBg=NormalizeBg(cfg["frontBg"]); if(frontBg!=null) next["frontBg"]=frontBg;
             string backBg=NormalizeBg(cfg["backBg"]); if(backBg!=null) next["backBg"]=backBg;
             if ((string)cfg["mount"] == "bracket") {

@@ -47,9 +47,9 @@ import { moduleThumbnail, STAIR_LIFT_THUMBNAILS, WEDGE_THUMBNAILS } from '../../
 import { PositionTile, RotateTile } from '../shared/RotateTile.tsx'
 import { ColourTile, hexColour } from '../shared/ColourTile.tsx'
 import { InlineExpand } from '../shared/InlinePanel.tsx'
-import { AlignTile } from '../shared/AlignTile.tsx'
+import { AlignTile, SpanAlignTile } from '../shared/AlignTile.tsx'
 import { SpacingTile } from '../shared/SpacingTile.tsx'
-import { resolveToolModuleAlign, supportsModuleAlign } from '../../../sim/moduleAlign.ts'
+import { resolveToolModuleAlign, resolveToolModuleSpanAlign, supportsModuleAlign, supportsModuleSpanAlign } from '../../../sim/moduleAlign.ts'
 
 import { calligraphyInkHex, parseCalligraphyPaletteId } from '../../../sim/calligraphy.ts'
 import type { CalligraphyAxis } from '../../../sim/types.ts'
@@ -163,6 +163,7 @@ function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
         />
       ) : null}
       {piece !== null && supportsModuleAlign(piece) ? <AlignTile align={resolveToolModuleAlign(piece, state.moduleAlign)} onToggle={state.toggleModuleAlign} /> : null}
+      {piece !== null && supportsModuleSpanAlign(piece) ? <SpanAlignTile spanAlign={resolveToolModuleSpanAlign(piece, state.moduleSpanAlign)} onToggle={state.toggleModuleSpanAlign} /> : null}
       {piece !== null && supportsLinePlacement(piece) ? <SpacingTile spacing={state.lineSpacing} onCycle={state.cycleLineSpacing} /> : null}
     </>
   )

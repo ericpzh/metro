@@ -2297,6 +2297,7 @@ namespace Metro.App {
                 request.CalligraphyColour = StationToolSelection.Setting("calligraphyColour");
                 request.PsdEndHeight = StationToolSelection.Setting("psdEndHeight");
                 request.ModuleAlign = StationToolSelection.Setting("moduleAlign");
+                request.ModuleSpanAlign = StationToolSelection.Setting("moduleSpanAlign");
             }
             return request;
         }
@@ -2550,6 +2551,12 @@ namespace Metro.App {
                     if (string.Equals(tactileColour, "yellow", StringComparison.Ordinal) ||
                         string.Equals(tactileColour, "grey", StringComparison.Ordinal)) {
                         candidate.Set("colour", tactileColour);
+                    }
+                    var align = Metro.Sim.StationModuleAlign.Normalize(StationToolSelection.Setting("moduleAlign"));
+                    if (string.Equals(align, Metro.Sim.StationModuleAlign.Edge, StringComparison.Ordinal)) {
+                        candidate.Set("align", align);
+                    } else {
+                        candidate.Config.Remove("align");
                     }
                     break;
                 }

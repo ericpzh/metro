@@ -91,7 +91,7 @@ namespace Metro.Persistence {
             "line", "name", "from", "exitId", "edgeId", "bridgeId", "boothId", "pillarId",
             "support", "corner", "flight", "poster", "finish", "bridgeFinish", "tunnelFinish",
             "style", "variant", "colour", "dir", "direction", "power", "psd", "side", "mount",
-            "axis", "kind", "door", "align", "plateSnap", "trackBed", "tunnelLining", "catenaryStyle", "bridgeRailing", "bridgeStopper",
+            "axis", "kind", "door", "align", "spanAlign", "plateSnap", "trackBed", "tunnelLining", "catenaryStyle", "bridgeRailing", "bridgeStopper",
         };
 
         /// <summary>Config keys whose v1 save schema is a JSON boolean.</summary>

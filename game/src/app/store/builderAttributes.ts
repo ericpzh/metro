@@ -63,6 +63,8 @@ const BUILDER_STATE_KEYS = [
   'rotateModule',
   'moduleAlign',
   'toggleModuleAlign',
+  'moduleSpanAlign',
+  'toggleModuleSpanAlign',
   'lineSpacing',
   'setLineSpacing',
   'cycleLineSpacing',

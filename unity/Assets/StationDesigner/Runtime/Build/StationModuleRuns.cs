@@ -316,6 +316,14 @@ namespace Metro.Build {
                 return LineAnchors(anchor, target, step);
             }
             if (!SupportsLineSpacing(paletteId)) {
+                if ((paletteId == "tactile" || paletteId.StartsWith("tactile-", StringComparison.Ordinal)) &&
+                    (anchor.X != target.X || anchor.Y != target.Y) &&
+                    (template == null || !template.ManualRotation)) {
+                    int wantParity = axis == 0 ? 0 : 1;
+                    if (effectiveRotation % 2 != wantParity) {
+                        effectiveRotation = (effectiveRotation + (effectiveRotation % 2 == 0 ? 1 : 3)) % 4;
+                    }
+                }
                 return LineCells(anchor, target, anchor.Z);
             }
             int gap = template != null ? ClampSpacing(template.LineSpacing) : 0;
@@ -677,6 +685,7 @@ namespace Metro.Build {
                 CalligraphyColour = template.CalligraphyColour,
                 PsdEndHeight = template.PsdEndHeight,
                 ModuleAlign = template.ModuleAlign,
+                ModuleSpanAlign = template.ModuleSpanAlign,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap,
                 LockStackRotation = template.LockStackRotation,
                 ManualRotation = template.ManualRotation,
@@ -737,6 +746,7 @@ namespace Metro.Build {
                 CalligraphyColour = template.CalligraphyColour,
                 PsdEndHeight = template.PsdEndHeight,
                 ModuleAlign = template.ModuleAlign,
+                ModuleSpanAlign = template.ModuleSpanAlign,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap,
                 LockStackRotation = template.LockStackRotation,
                 ManualRotation = template.ManualRotation,

@@ -10,7 +10,7 @@ import { msg } from '../../../sim/i18n.ts'
 // and put back in one go — the same "the thing you are in the middle of" the
 // viewport's own Escape already ends for a drag and for 移动.
 
-import type { ToolModuleAlign } from '../../../sim/moduleAlign.ts'
+import type { ToolModuleAlign, ToolModuleSpanAlign } from '../../../sim/moduleAlign.ts'
 import type { ExitLightArrow } from '../../../sim/exitLights.ts'
 import type { StateCreator } from 'zustand'
 import type { BalustradeStyle, BridgeRailing, CalligraphyAxis, GateDoor, GateMode, FinishId, StairLiftSide, TactileColour, TrackBed, TrackCatenaryStyle, TunnelLining } from '../../../sim/types.ts'
@@ -44,6 +44,7 @@ export interface PickDraft {
   roadDirection: 'one-way' | 'two-way'
   moduleRot: number
   moduleAlign: ToolModuleAlign
+  moduleSpanAlign: ToolModuleSpanAlign
   calligraphyAxis: CalligraphyAxis
   calligraphyEnglish: boolean
   calligraphyColour: string | null
@@ -129,6 +130,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         roadDirection: s.roadDirection,
         moduleRot: s.moduleRot,
         moduleAlign: s.moduleAlign,
+        moduleSpanAlign: s.moduleSpanAlign,
         calligraphyAxis: s.calligraphyAxis,
         calligraphyEnglish: s.calligraphyEnglish,
         calligraphyColour: s.calligraphyColour,
@@ -193,6 +195,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
       moduleType: d.moduleType,
       moduleRot: d.moduleRot,
       moduleAlign: d.moduleAlign,
+      moduleSpanAlign: d.moduleSpanAlign,
       calligraphyAxis: d.calligraphyAxis,
       calligraphyEnglish: d.calligraphyEnglish,
       calligraphyColour: d.calligraphyColour,

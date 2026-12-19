@@ -2,6 +2,7 @@ import { msg } from '../../sim/i18n.ts'
 import { addEquipment, createModule, fenceRotForLine, nextModuleId, removeModule, tactileVariantForPalette } from '../../build/model.ts'
 import { checkModulePlacements } from '../../build/validation.ts'
 import { tactileAt } from '../../sim/floorDecor.ts'
+import { resolveToolModuleAlign } from '../../sim/moduleAlign.ts'
 import { equipmentReason, equipmentRefusalNotice, placementColliders } from '../../sim/placement.ts'
 import type { Module } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
@@ -50,7 +51,7 @@ export class TactileTool extends ToolController {
       const scene = this.ctx.scene()
       if (!scene) return
       scene?.setCursor(dragging ? target : drag.anchor, !over)
-      const key = [...drag.anchor, ...target, drag.z, drag.tileType, drag.mode, useStore.getState().tactileColour, useStore.getState().stationEpoch].join(':')
+      const key = [...drag.anchor, ...target, drag.z, drag.tileType, drag.mode, useStore.getState().tactileColour, useStore.getState().moduleAlign, useStore.getState().stationEpoch].join(':')
       if (over) {
         this.multiPlace.deferRefusal(scene, key, () => {
           if (this.ctx.drag.current !== drag) return
@@ -88,14 +89,16 @@ export class TactileTool extends ToolController {
     const d = this.ctx.drag.current
     const type = d?.tileType ?? st.moduleType
     const variant = tactileVariantForPalette(type)
-    const rot = fenceRotForLine(cells) ?? st.moduleRot
+    const lineRot = fenceRotForLine(cells)
+    const rot = lineRot === undefined ? st.moduleRot : (st.moduleRot % 2 === lineRot % 2 ? st.moduleRot : lineRot)
+    const moduleAlign = resolveToolModuleAlign(type, st.moduleAlign)
     return cells.flatMap(([x, y, z]) => {
       if (d?.mode === 'remove') {
         const old = tactileAt(st.station.modules, x, y, z, variant)
         return old ? [old] : []
       }
       if (tactileAt(st.station.modules, x, y, z)) return []
-      const m = createModule(type, x, y, z, `tactile-preview-${x}-${y}`, rot, undefined, 'up', 'lane', [], undefined, { tactileColour: st.tactileColour })
+      const m = createModule(type, x, y, z, `tactile-preview-${x}-${y}`, rot, undefined, 'up', 'lane', [], undefined, { tactileColour: st.tactileColour, moduleAlign })
       return m ? [m] : []
     })
   }

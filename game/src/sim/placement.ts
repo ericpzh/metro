@@ -10,7 +10,7 @@ import {
 } from './bracketFaces.ts'
 import { firstAuthoredCell, hasAuthoredSolid, solidCellsInBounds } from './solidCellIndex.ts'
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
-import { effectiveModuleAlign } from './moduleAlign.ts'
+import { effectiveModuleAlign, effectiveModuleSpanAlign, moduleAlignWorldOffset } from './moduleAlign.ts'
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
 import { isFlatOutdoorSurface, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from './outdoorSurfaces.ts'
 import { registerDocumentCache } from './documentCaches.ts'
@@ -653,7 +653,8 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       // of the backing to prevent z-fighting; reserve that thin plane, not a box.
       const rot = normRot(m.rot)
       const [sx, sy] = wallSide(rot)
-      const cx = m.x + 0.5, cy = m.y + 0.5
+      const [ax, ay] = moduleAlignWorldOffset(m)
+      const cx = m.x + 0.5 + ax, cy = m.y + 0.5 + ay
       const wallX = cx + sx * 0.5, wallY = cy + sy * 0.5
       return {
         x0: rot % 2 ? Math.min(wallX, wallX - sx * WALL_SIGN_STAND_OFF) : cx - width / 2,
@@ -1853,7 +1854,8 @@ export function wallFaceSpec(m: Module): WallFaceSpec | null {
       const spec = signMountSpec(m.cfg.mount)
       const half = PANEL_MIN_H / 2
       const width = signBoardsPanel(mountedSignBoards('wall', signBoardsOf(m.cfg))).w
-      return { halfW: width / 2, depth: WALL_SIGN_STAND_OFF, z0: z0 + spec.panelZ - half, z1: z0 + spec.panelZ + half, narrowAllowed }
+      const widthCells = effectiveModuleSpanAlign(m) === 'seam' ? 2 : undefined
+      return { halfW: width / 2, depth: WALL_SIGN_STAND_OFF, z0: z0 + spec.panelZ - half, z1: z0 + spec.panelZ + half, widthCells, narrowAllowed }
     }
     case 'exit': {
       if (m.cfg.style !== 'doorway') return null
