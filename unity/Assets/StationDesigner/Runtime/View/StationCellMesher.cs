@@ -477,7 +477,6 @@ namespace Metro.View {
 
         readonly Dictionary<StationCellKey, StationMeshCell> cells;
         readonly HashSet<StationCellKey> groundKeys = new HashSet<StationCellKey>();
-        readonly HashSet<long> undergroundColumns = new HashSet<long>();
         readonly Dictionary<long, int> groundOfColumn;
         readonly HashSet<StationCellKey> suspended = new HashSet<StationCellKey>();
         readonly HashSet<StationCellKey> floating = new HashSet<StationCellKey>();
@@ -621,21 +620,11 @@ namespace Metro.View {
                 }
             }
             foreach (var cell in input.Cells) {
-                if ((cell.Flags & StationMeshCellFlags.PaintedGround) != 0 && cell.Z == input.GroundZ) groundKeys.Add(cell.Key);
+                if (cell.Solid && cell.Z == input.GroundZ && !hidden.Contains(cell.Key)) groundKeys.Add(cell.Key);
             }
         }
 
         void Classify() {
-            undergroundColumns.Clear();
-            bool splitGround = input.Floors != null && input.Floors.Count > 0 &&
-                !StationFloors.HasGroundFloor(input.Floors, input.LevelBase, input.StoreyHeight);
-            if (splitGround) {
-                foreach (var pair in cells) {
-                    if (pair.Value.Solid && pair.Key.Z < input.GroundZ) {
-                        undergroundColumns.Add(PackColumn(pair.Key.X, pair.Key.Y));
-                    }
-                }
-            }
             foreach (var pair in cells) {
                 if (groundKeys.Contains(pair.Key)) continue;
                 int b = StoreyBand(pair.Key.Z);
@@ -649,7 +638,7 @@ namespace Metro.View {
             foreach (var pair in cells) {
                 var cell = pair.Value;
                 if (!cell.Solid) continue;
-                var band = DisplayBand(pair.Key, cell, splitGround);
+                var band = StoreyBand(cell.Z);
                 var column = PackColumn(cell.X, cell.Y);
                 if (!groundOfColumn.TryGetValue(column, out var current) || band < current) groundOfColumn[column] = band;
             }
@@ -657,7 +646,7 @@ namespace Metro.View {
                 var cell = pair.Value;
                 if (!cell.Solid) continue;
                 if ((cell.Flags & StationMeshCellFlags.OpeningCeiling) != 0 || suspended.Contains(pair.Key)) continue;
-                var band = DisplayBand(pair.Key, cell, splitGround);
+                var band = StoreyBand(cell.Z);
                 if (groundOfColumn.TryGetValue(PackColumn(cell.X, cell.Y), out var ground) && band == ground) floating.Add(pair.Key);
             }
             groundOfColumn.Clear();
@@ -666,35 +655,13 @@ namespace Metro.View {
         }
 
         int StoreyBand(int z) => StationFloors.Band(z, input.Floors, input.LevelBase, input.StoreyHeight);
-        public int GroundDisplayBand() => StationFloors.GroundDisplayBand(input.Floors, input.LevelBase, input.StoreyHeight);
+        public int GroundDisplayBand() => StoreyBand(input.GroundZ);
         int BandHeight(int bandZ) => StationFloors.BandHeight(bandZ, input.Floors, input.LevelBase, input.StoreyHeight);
-        public bool IsSplitGroundCap(int x, int y, int z, int band) =>
-            !input.IsolateBandOcclusion && input.VirtualGround && z == input.GroundZ && band != GroundDisplayBand();
-
-        static bool HasWallFinish(in StationFinishSet f) =>
-            (f.Top != null && f.Top.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.Bottom != null && f.Bottom.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.N != null && f.N.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.E != null && f.E.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.S != null && f.S.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.W != null && f.W.StartsWith("wall.", StringComparison.Ordinal));
-
-        int DisplayBand(StationCellKey key, in StationMeshCell cell, bool splitGround) {
-            if (groundKeys.Contains(key)) return GroundDisplayBand();
-            if (splitGround && cell.Z == input.GroundZ &&
-                !undergroundColumns.Contains(PackColumn(cell.X, cell.Y)) &&
-                (cell.Flags & StationMeshCellFlags.Wall) == 0 &&
-                !HasWallFinish(cell.Finish)) {
-                return GroundDisplayBand();
-            }
-            return StoreyBand(cell.Z);
-        }
+        public bool IsSplitGroundCap(int x, int y, int z, int band) => false;
 
         /* ------------------------------------------------------------- meshing */
 
         void MeshBands() {
-            bool splitGround = input.Floors != null && input.Floors.Count > 0 &&
-                !StationFloors.HasGroundFloor(input.Floors, input.LevelBase, input.StoreyHeight);
             var authoredByBand = new SortedDictionary<int, List<StationCellKey>>();
             foreach (var pair in cells) {
                 var cell = pair.Value;
@@ -704,7 +671,7 @@ namespace Metro.View {
                 // cap either: leaving it in `emit` suppressed the cap under a hidden
                 // independent layer and left a hole (`18 §1`).
                 if (hidden.Contains(pair.Key)) continue;
-                var band = DisplayBand(pair.Key, cell, splitGround);
+                var band = StoreyBand(cell.Z);
                 if (!authoredByBand.TryGetValue(band, out var list)) authoredByBand[band] = list = new List<StationCellKey>();
                 list.Add(pair.Key);
             }
@@ -757,8 +724,16 @@ namespace Metro.View {
         void MeshGround() {
             if (groundKeys.Count == 0) return;
             var band = GroundDisplayBand();
+            var ordered = new List<StationCellKey>(groundKeys.Count + 8);
             groundEmitSet = new HashSet<StationCellKey>(groundKeys);
-            var ordered = new List<StationCellKey>(groundKeys);
+            foreach (var key in groundKeys) {
+                ordered.Add(key);
+                var fill = new StationCellKey(key.X, key.Y, key.Z + 1);
+                if (fills.Contains(fill)) {
+                    ordered.Add(fill);
+                    groundEmitSet.Add(fill);
+                }
+            }
             ordered.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.Z.CompareTo(b.Z));
             var byChunk = GroupByChunk(ordered);
             foreach (var chunk in byChunk) {
@@ -836,13 +811,12 @@ namespace Metro.View {
 
         public bool IsBandSolid(StationCellKey key, int band) {
             if (input.IsolateBandOcclusion) return emitByBand.TryGetValue(band, out var e) && e.Contains(key);
-            if (groundKeys.Contains(key) && GroundDisplayBand() != band) return false;
-            return cells.ContainsKey(key);
+            return !groundKeys.Contains(key) && cells.ContainsKey(key);
         }
 
         public bool IsPassSolid(StationCellKey key, int band, StationSurfaceRole passRole) {
             if (passRole == StationSurfaceRole.Ground) return cells.ContainsKey(key);
-            if (passRole == StationSurfaceRole.Plate) return floating.Contains(key);
+            if (passRole == StationSurfaceRole.Plate) return !groundKeys.Contains(key) && floating.Contains(key);
             return IsBandSolid(key, band);
         }
 

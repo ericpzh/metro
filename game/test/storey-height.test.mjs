@@ -470,17 +470,18 @@ test('switching to a non-zero levelBase re-bands z=1..6 storeys and updates Leve
   level.setLevel(1, true)
   assert.equal(chunks.levelGroups.has(1), false, 'band 1 does not exist while levelBase=0')
 
-  // Switching levelBase to 1 with activeZ still 1 re-bands z=1..5 and z=0 ground into band 1 (1F), and z=6 into band 6.
+  // Switching levelBase to 1 with activeZ still 1 re-bands z=1..5 into band 1 (1F), z=6 into band 6,
+  // and z=0 ground into its assigned band floorBand(0) = -4 (B1).
   ctx.levelBase = 1
   ctx.floors = shiftedStation.floors
   chunks.prepareStation(toData(shiftedStation))
   chunks.meshStation()
   level.applyLevel()
-  assert.deepEqual([...chunks.levelGroups.keys()].sort((a, b) => a - b), [1, 6])
+  assert.deepEqual([...chunks.levelGroups.keys()].sort((a, b) => a - b), [-4, 1, 6])
   const band1Meshes = chunks.levelGroups.get(1).children.filter(c => c.isMesh)
   const band6Meshes = chunks.levelGroups.get(6).children.filter(c => c.isMesh)
-  const bandGroundMeshes = chunks.levelGroups.get(1).children.filter(c => c.isMesh && c.userData.ground === true)
-  assert.ok(band1Meshes.length > 0 && band1Meshes.every(m => m.visible && !m.material.transparent), 'active band 1 and 0m ground draw opaque')
+  const bandGroundMeshes = chunks.levelGroups.get(-4).children.filter(c => c.isMesh && c.userData.ground === true)
+  assert.ok(band1Meshes.length > 0 && band1Meshes.every(m => m.visible && !m.material.transparent), 'active band 1 draws opaque')
   assert.ok(band6Meshes.length > 0 && band6Meshes.every(m => m.visible && m.material.transparent && m.material.opacity === 0.35), 'above-grade band 6 ghosts transparently above occupied band 1')
-  assert.ok(bandGroundMeshes.length > 0 && bandGroundMeshes.every(m => m.visible && !m.material.transparent), '0m ground displays opaque with 1F when 1F != 0m')
+  assert.ok(bandGroundMeshes.length > 0 && bandGroundMeshes.every(m => m.visible && m.material.transparent && m.material.opacity === 0.35), '0m ground ghosts with its assigned band (-4) below active 1F')
 })

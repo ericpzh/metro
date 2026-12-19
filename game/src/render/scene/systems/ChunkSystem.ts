@@ -12,15 +12,15 @@ import { platformBlockInsets, type BlockInset } from '../../platformBlockInsets.
 import { buildSolidSet, CHUNK, meshChunk } from '../../chunkMesher.ts'
 import type { ChunkGeometry } from '../../chunkMesher.ts'
 import { finishDef, finishMapOf } from '../../../sim/finishes.ts'
-import { floorBand, floorHeightAt, floorsEqual, groundDisplayBand, hasGroundFloor } from '../../../sim/floors.ts'
+import { floorBand, floorHeightAt, floorsEqual } from '../../../sim/floors.ts'
 import { isFullStoreyColumn, taggedWallKeys } from '../../../sim/wallDef.ts'
-import { GROUND_Z, withGround, groundWindow, isPaintedGround } from '../../../sim/ground.ts'
+import { GROUND_Z, withGround, groundWindow } from '../../../sim/ground.ts'
 import { trackBedKeys, moduleEnvelope } from '../../../sim/placement.ts'
 import { OPENING_CEILING, rampFillKeys, stationRampSlopeCuts, thinWallCells } from '../../../sim/openings.ts'
 import { stairTurnCells } from '../../../sim/stairs.ts'
 import { liftFootprintCells, liftLevels } from '../../../sim/lifts.ts'
 import { facilityWallCells } from '../../../build/model.ts'
-import { isWallBlock, packKey } from '../../../sim/types.ts'
+import { packKey } from '../../../sim/types.ts'
 import type { Cell, CellShape, StationData } from '../../../sim/types.ts'
 import { SceneSystem } from './SceneSystem.ts'
 import type { SceneContext } from './SceneSystem.ts'
@@ -339,7 +339,7 @@ export class ChunkSystem extends SceneSystem {
         const localLevels = new Set<number>()
         const localBands = new Map<number, Set<number> | null>()
         const localOrigins = new Map<number, [number, number]>()
-        const gBand = groundDisplayBand(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+        const gBand = floorBand(GROUND_Z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
         const addAuthoredHalo = (c: Cell): void => {
           for (let dz = -2; dz <= 1; dz++) localLevels.add(floorBand(c.z + dz, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight))
           if (c.z <= GROUND_Z) localLevels.add(gBand)
@@ -481,7 +481,7 @@ export class ChunkSystem extends SceneSystem {
       })
       if(this.groundWindowOnly){
         for(const key of removed){const x=Math.floor(key/(8192*8192))-4096,y=Math.floor(key/8192)%8192-4096;this.ctx.groundOf.delete(`${x},${y}`)}
-        const gBand = groundDisplayBand(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+        const gBand = floorBand(GROUND_Z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
         for(const c of added)this.ctx.groundOf.set(`${c.x},${c.y}`,gBand)
       }
       for(const key of removed){this.ctx.solid.delete(key);if(incremental){nextGround.delete(key);const x=Math.floor(key/(8192*8192))-4096,y=Math.floor(key/8192)%8192-4096;this.cellsByChunk.get(chunkColumn(x,y))?.delete(key)}}
@@ -505,7 +505,7 @@ export class ChunkSystem extends SceneSystem {
       }
       if (columns.size <= 256) {
         this.localChunks=columns
-        this.localLevels=new Set([groundDisplayBand(this.ctx.floors,this.ctx.levelBase,this.ctx.storeyHeight)])
+        this.localLevels=new Set([floorBand(GROUND_Z,this.ctx.floors,this.ctx.levelBase,this.ctx.storeyHeight)])
         if(!incremental)this.indexEffectiveCells(columns)
       } else if(!incremental)this.indexEffectiveCells()
       this.groundKeys = nextGround
@@ -777,24 +777,9 @@ export class ChunkSystem extends SceneSystem {
     // even when its storey sits above the one being looked at. Anything with a
     // storey below it is that lower room's ceiling and goes with the cut.
     const previousGround = local && !this.groundWindowOnly ? new Map<string, number | undefined>() : null
-    const gBand = groundDisplayBand(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
-    const splitGround = !!this.ctx.floors?.length && !hasGroundFloor(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
-    let undergroundCols: Set<number> | null = null
-    if (splitGround && !this.groundWindowOnly) {
-      undergroundCols = new Set<number>()
-      for (const c of this.effectiveCells) {
-        if (c.fill === 'solid' && c.z < GROUND_Z) undergroundCols.add(packKey(c.x, c.y, 0))
-      }
-    }
-    const cellDisplayBand = (c: Cell, k: number): number => {
-      if (this.groundKeys.has(k) || isPaintedGround(c)) return gBand
-      if (splitGround && c.z === GROUND_Z && undergroundCols !== null &&
-          !undergroundCols.has(packKey(c.x, c.y, 0)) && !isWallBlock(c) &&
-          !(c.finish && Object.values(c.finish).some(f => f !== undefined && finishDef(f).family === 'wall'))) {
-        return gBand
-      }
-      return floorBand(c.z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
-    }
+    const gBand = floorBand(GROUND_Z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
+    const cellDisplayBand = (c: Cell): number =>
+      floorBand(c.z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
     if (!this.groundWindowOnly) {
       if (!local) this.ctx.groundOf.clear()
       else {
@@ -814,7 +799,7 @@ export class ChunkSystem extends SceneSystem {
       for (const c of this.effectiveCells) {
         if (c.fill !== 'solid') continue
         const k = packKey(c.x, c.y, c.z)
-        const band = cellDisplayBand(c, k)
+        const band = cellDisplayBand(c)
         bandOfCell.set(k, band)
         const col = `${c.x},${c.y}`
         const prev = this.ctx.groundOf.get(col)
@@ -887,7 +872,7 @@ export class ChunkSystem extends SceneSystem {
       const levels=this.localBands?this.localBands.get(chunkColumn(c.x,c.y)):this.localLevels
       if(local&&levels&&!levels.has(this.groundWindowOnly?gBand:bandOfCell.get(k)!))continue
       const fill = this.ctx.slopeFills.has(packKey(c.x, c.y, c.z + 1))
-      if (this.groundKeys.has(k) || isPaintedGround(c)) {
+      if (c.z === GROUND_Z) {
         groundCells.push({ x: c.x, y: c.y, z: c.z })
         if (fill) groundCells.push({ x: c.x, y: c.y, z: c.z + 1 })
         continue
@@ -932,6 +917,13 @@ export class ChunkSystem extends SceneSystem {
     // chunk belongs to is part of what it draws, and a chunk that changes pass must
     // re-mesh.
     //
+    // Independently hidden passes (ceilings and the z = 0 ground plane) must never
+    // cull faces of blocks in other passes, so 隐藏天花板 and 隐藏地面 never leave
+    // adjacent blocks hollow or missing their caps/sides.
+    const groundKeyZ = 4096 + GROUND_Z
+    const isNonOccluding = (pass: ChunkPass, k: number): boolean =>
+      (pass !== 'c' && suspended.has(k)) ||
+      (pass !== 'g' && (k % 8192) === groundKeyZ)
     // The mesher culls every face against its immediate neighbour, which often
     // lives in the next chunk: without the 1-cell halo below, deleting a block
     // leaves the neighbouring chunk's key unchanged, so its stale mesh (with the
@@ -1015,7 +1007,7 @@ export class ChunkSystem extends SceneSystem {
         // slab laid overhead must change their key, or the old cap is reused.
         if (pass !== 's') {
           const above = packKey(c.x, c.y, c.z + 1)
-          const covered = !(pass !== 'c' && suspended.has(above)) &&
+          const covered = !isNonOccluding(pass, above) &&
             (this.ctx.solid.has(above) || this.ctx.slopeFills.has(above))
           h = Math.imul(h ^ (covered ? 11 : 3), 16777619)
         }
@@ -1054,15 +1046,15 @@ export class ChunkSystem extends SceneSystem {
           h = Math.imul(h ^ nb.y, 16777619)
           h = Math.imul(h ^ nb.z, 16777619)
           const vote =
-            sideSolid.has(hk) && !(pass !== 'c' && suspended.has(hk)) && !this.ctx.hiddenCells.has(hk) && !this.ctx.slopeFills.has(hk) ? 1 : 0
+            sideSolid.has(hk) && !isNonOccluding(pass, hk) && !this.ctx.hiddenCells.has(hk) && !this.ctx.slopeFills.has(hk) ? 1 : 0
           h = Math.imul(h ^ (vote + 2), 16777619)
-          const drawsHere = !(pass !== 'c' && suspended.has(hk)) && (sideSolid.has(hk) || this.ctx.slopeFills.has(hk)) ? 1 : 0
+          const drawsHere = !isNonOccluding(pass, hk) && (sideSolid.has(hk) || this.ctx.slopeFills.has(hk)) ? 1 : 0
           h = Math.imul(h ^ (drawsHere + 5), 16777619)
           if (cover !== undefined) {
-            const coveredHere = !(pass !== 'c' && suspended.has(hk)) && (cover.has(hk) || this.ctx.slopeFills.has(hk)) ? 1 : 0
+            const coveredHere = !isNonOccluding(pass, hk) && (cover.has(hk) || this.ctx.slopeFills.has(hk)) ? 1 : 0
             h = Math.imul(h ^ (coveredHere + 9), 16777619)
           } else {
-            h = Math.imul(h ^ (emit.has(hk) && !(pass !== 'c' && suspended.has(hk)) ? 14 : 7), 16777619)
+            h = Math.imul(h ^ (emit.has(hk) && !isNonOccluding(pass, hk) ? 14 : 7), 16777619)
           }
           const inset = this.platformInsets.get(hk)
           if (inset) for (const value of Object.values(inset)) h = Math.imul(h ^ Math.round(value * 1024), 16777619)
@@ -1222,7 +1214,8 @@ export class ChunkSystem extends SceneSystem {
             if (full || this.wallTagged.has(packKey(c.x, c.y, c.z))) (wallCells ??= new Set()).add(packKey(c.x, c.y, c.z))
           }
         }
-        const build=()=>meshChunk(solid, this.ctx.finishes, cx, cy, levelZ, levelZ, emit, this.ctx.hiddenCells, chunkCells, this.ctx.thinSides, this.ctx.slopeCuts, this.ctx.slopeFills, cover, this.platformInsets, pass === 'c' ? undefined : suspended, wallCells)
+        const nonOccluding = { has: (k: number): boolean => isNonOccluding(pass, k) }
+        const build=()=>meshChunk(solid, this.ctx.finishes, cx, cy, levelZ, levelZ, emit, this.ctx.hiddenCells, chunkCells, this.ctx.thinSides, this.ctx.slopeCuts, this.ctx.slopeFills, cover, this.platformInsets, nonOccluding, wallCells)
         let chunk:ChunkGeometry
         if(pass==='g'&&nextWindow)chunk=this.plainGround(chunkCells,cx,cy,nextWindow,build)
         else {this.meshedCellVisits+=chunkCells.length;chunk=build()}
@@ -1244,8 +1237,9 @@ export class ChunkSystem extends SceneSystem {
           mesh.matrixAutoUpdate = false
           mesh.userData.levelZ = levelZ
           mesh.userData.cells = chunkCells.length
-          // Tag wall faces so 隐藏墙壁 can fade them (and their outline) alone.
-          mesh.userData.wall = part.wall === true || finishDef(part.finish).family === 'wall'
+          // Tag wall faces so 隐藏墙壁 can fade them alone; z = 0 ground pass cells are
+          // treated uniformly regardless of wall/authored/default origin.
+          mesh.userData.wall = pass !== 'g' && (part.wall === true || finishDef(part.finish).family === 'wall')
           // An unsupported plate — and, on its own pass, the street: a plate is the
           // one thing 隐藏天花板 keeps above the room being edited, and the street is
           // the one plate 隐藏地面 can take away whole.

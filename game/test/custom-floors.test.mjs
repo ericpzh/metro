@@ -229,25 +229,25 @@ test('ChunkSystem, LevelSystem, explodedView and CCTV catalog use custom floor h
   level.modules = { moduleMeshes: new THREE.Group(), syncBatches() {}, restoreMovingModule() {} }
   level.trains = { trainGroup: new THREE.Group() }
 
-  // ChunkSystem + LevelSystem display z=0 virtual ground with 1F (1m) when 1F != 0m — no standalone G band,
-  // and hidden when viewing B1 (-15m) with showOtherLevels=false.
+  // ChunkSystem + LevelSystem assign all z=0 cells (including virtual ground) to floorBand(0) (-15m),
+  // treating default ground, painted ground, walls and authored blocks identically.
   chunks.prepareStation(data)
   chunks.meshStation()
   assert.deepEqual([...chunks.levelGroups.keys()].sort((a, b) => a - b), [-15, 1, 10])
   level.setLevel(-15, false)
-  const groundMeshes = chunks.levelGroups.get(1).children.filter(c => c.isMesh && c.userData.ground === true)
-  assert.ok(groundMeshes.length > 0 && groundMeshes.every(m => !m.visible), '0m ground stays hidden while editing B1')
-  level.setLevel(1, false)
-  assert.ok(groundMeshes.every(m => m.visible && !m.material.transparent), '0m ground displays opaque with 1F when 1F != 0m')
+  const groundMeshes = chunks.levelGroups.get(-15).children.filter(c => c.isMesh && c.userData.ground === true)
+  assert.ok(groundMeshes.length > 0 && groundMeshes.every(m => m.visible && !m.material.transparent), '0m ground displays opaque with its assigned band (B1)')
   level.setHideGround(true)
-  assert.ok(groundMeshes.every(m => !m.visible), 'hideGround hides 0m ground on 1F')
+  assert.ok(groundMeshes.every(m => !m.visible), 'hideGround hides 0m ground on B1')
   level.setHideGround(false)
+  level.setLevel(1, false)
+  assert.ok(groundMeshes.every(m => !m.visible), '0m ground stays hidden while editing 1F without showOtherLevels')
   level.setLevel(1, true)
   const b1Meshes = chunks.levelGroups.get(-15).children.filter(c => c.isMesh)
   const f1Meshes = chunks.levelGroups.get(1).children.filter(c => c.isMesh)
   const f2Meshes = chunks.levelGroups.get(10).children.filter(c => c.isMesh)
-  assert.ok(f1Meshes.every(m => m.visible && !m.material.transparent), 'active custom 1F and 0m ground draw opaque')
-  assert.ok(b1Meshes.every(m => m.visible && m.material.transparent), 'lower custom B1 ghosts')
+  assert.ok(f1Meshes.every(m => m.visible && !m.material.transparent), 'active custom 1F draws opaque')
+  assert.ok(b1Meshes.every(m => m.visible && m.material.transparent), 'lower custom B1 and 0m ground ghost')
   assert.ok(f2Meshes.every(m => m.visible && m.material.transparent), 'upper custom 2F ghosts')
 
   // Exploded view groups trays at the custom floor elevations [-15, 1, 10].
@@ -416,7 +416,8 @@ test('standalone 0m ground display rule when 1F != 0m (Tanwei B1=-5, 1F=1, 2F=6)
   assert.equal(levelSide(moduleLevels(b1ExitStair, 0, 5, tanweiFloors), -5), 'active')
   assert.equal(levelSide(moduleLevels(b1ExitStair, 0, 5, tanweiFloors), 1), 'active')
 
-  // Authored z=0 wall on top of B1 stays in B1 (-5); surface-only z=0 ground cell (nothing below) displays with 1F (1).
+  // All z=0 cells (default virtual ground, painted-ground, wall top, and untagged authored block)
+  // belong strictly to floorBand(0) = B1 (-5) with no special casing by cell kind.
   const cells = [
     { x: 0, y: 0, z: -5, fill: 'solid' },
     { x: 0, y: 0, z: -4, fill: 'solid', tags: ['wall'] },
@@ -427,6 +428,7 @@ test('standalone 0m ground display rule when 1F != 0m (Tanwei B1=-5, 1F=1, 2F=6)
     { x: 1, y: 0, z: -5, fill: 'solid' },
     { x: 1, y: 0, z: 0, fill: 'void' },
     { x: 8, y: 0, z: 0, fill: 'solid', zone: 'restricted' }, // surface-only 0m block with nothing below
+    { x: 9, y: 0, z: 0, fill: 'solid', tags: ['painted-ground'] }, // painted 0m ground
     { x: 8, y: 0, z: 1, fill: 'solid' },
   ]
   const station = toState({ ...emptyStation(), floors: tanweiFloors, cells })
@@ -441,10 +443,45 @@ test('standalone 0m ground display rule when 1F != 0m (Tanwei B1=-5, 1F=1, 2F=6)
   chunks.prepareStation(data)
   chunks.meshStation()
   assert.deepEqual([...chunks.levelGroups.keys()].sort((a, b) => a - b), [-5, 1])
-  // At B1 (-5m), only B1 (-5) meshes (including B1's z=0 wall top) are visible; 1F + 0m virtual ground + surface-only 0m cell are hidden.
+  // At B1 (-5m), all z=0 cells (wall, authored block, painted ground, default ground) are visible; only 1F (z=1) is hidden.
   level.setLevel(-5, false)
   assert.ok(chunks.levelGroups.get(-5).children.filter(c => c.isMesh).every(m => m.visible))
   assert.ok(chunks.levelGroups.get(1).children.filter(c => c.isMesh).every(m => !m.visible))
+  // At 1F (1m) with showOtherLevels=false, all z=0 cells are hidden with B1.
+  level.setLevel(1, false)
+  assert.ok(chunks.levelGroups.get(-5).children.filter(c => c.isMesh).every(m => !m.visible))
+  assert.ok(chunks.levelGroups.get(1).children.filter(c => c.isMesh).every(m => m.visible))
+  // All z=0 cells (wall, authored block, painted ground, default ground) belong to the ground pass
+  // and hide uniformly under 隐藏地面, while z=-1 below them keeps its top cap so it never looks hollow.
+  level.setLevel(-5, false)
+  level.setHideGround(true)
+  const b1Meshes = chunks.levelGroups.get(-5).children.filter(c => c.isMesh)
+  const b1Ground = b1Meshes.filter(c => c.userData.ground === true)
+  const b1NonGround = b1Meshes.filter(c => !c.userData.ground && !c.userData.float)
+  assert.ok(b1Ground.length > 0 && b1Ground.every(m => !m.visible), '隐藏地面 hides all z=0 cells uniformly')
+  assert.ok(b1NonGround.length > 0 && b1NonGround.every(m => m.visible), 'z<0 B1 structure stays visible under 隐藏地面')
+  let z0NonGroundTris = 0
+  let zMinus1TopTris = 0
+  for (const m of b1NonGround) {
+    const pos = m.geometry.getAttribute('position')
+    const norm = m.geometry.getAttribute('normal')
+    const idx = m.geometry.getIndex()
+    for (let i = 0; i < idx.count; i += 3) {
+      const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2)
+      const zMin = Math.min(pos.getZ(a), pos.getZ(b), pos.getZ(c))
+      const zMax = Math.max(pos.getZ(a), pos.getZ(b), pos.getZ(c))
+      const xMid = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3
+      const yMid = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3
+      const nz = norm.getZ(a)
+      if (zMax > 0.01) z0NonGroundTris++
+      if (Math.abs(zMin) < 0.01 && Math.abs(zMax) < 0.01 && nz > 0.5 && xMid >= -0.01 && xMid <= 1.01 && yMid >= -0.01 && yMid <= 1.01) {
+        zMinus1TopTris++
+      }
+    }
+  }
+  assert.equal(z0NonGroundTris, 0, 'no z=0 cell leaks outside the ground pass')
+  assert.ok(zMinus1TopTris >= 2, 'z=-1 wall emits its top cap at z=0 so 隐藏地面 never leaves it hollow')
+  level.setHideGround(false)
 
   // Virtual ground at z=0 above an open B1 (-5m) floor must never be misclassified as a suspended ceiling.
   const groundOverB1 = [

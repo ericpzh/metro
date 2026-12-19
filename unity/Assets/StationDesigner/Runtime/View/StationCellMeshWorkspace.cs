@@ -441,7 +441,7 @@ namespace Metro.View {
                     }
                 }
                 foreach (var kv in authoredCells) {
-                    if (kv.Key.Z == groundZ && (kv.Value.Flags & StationMeshCellFlags.PaintedGround) != 0) {
+                    if (kv.Key.Z == groundZ && kv.Value.Solid && !hiddenCells.Contains(kv.Key)) {
                         set.Add(new ChunkBandKey(FloorChunk(kv.Key.X), FloorChunk(kv.Key.Y), gBand, true));
                     }
                 }
@@ -563,10 +563,16 @@ namespace Metro.View {
             if (chunkCells.TryGetValue((cx, cy), out var set)) {
                 foreach (var key in set) {
                     if (key.Z == groundZ && authoredCells.TryGetValue(key, out var c) &&
-                        (c.Flags & StationMeshCellFlags.PaintedGround) != 0) {
+                        c.Solid && !hiddenCells.Contains(key)) {
                         visits.Add(key);
                     }
                 }
+            }
+            int baseCount = visits.Count;
+            for (int i = 0; i < baseCount; i++) {
+                var k = visits[i];
+                var fill = new StationCellKey(k.X, k.Y, k.Z + 1);
+                if (slopeFills.Contains(fill)) visits.Add(fill);
             }
             if (visits.Count == 0) return;
             visits.Sort(CompareCellKeys);
@@ -975,8 +981,6 @@ namespace Metro.View {
                         int groundReadMax = buildCeilings ? groundZ + 3 : groundZ + 2;
                         bool touchesGround = virtualGround && buildGround && p.Z >= groundReadMin && p.Z <= groundReadMax;
                         int gBand = GroundDisplayBand();
-                        bool touchesSurfaceGroundAuthored = SplitGround && p.Z <= groundZ &&
-                            (p.Z == groundZ || authoredCells.ContainsKey(new StationCellKey(p.X, p.Y, groundZ)));
 
                         // Ceiling classification reads one horizontal neighbour, then that
                         // cell's visibility can expose faces one more cell out. A roof
@@ -989,8 +993,6 @@ namespace Metro.View {
                                 dirtySet.Add(new ChunkBandKey(cx, cy, b1, false));
                                 if (b0 != b1) dirtySet.Add(new ChunkBandKey(cx, cy, b0, false));
                                 if (b2 != b1 && b2 != b0) dirtySet.Add(new ChunkBandKey(cx, cy, b2, false));
-                                if (touchesSurfaceGroundAuthored && gBand != b1 && gBand != b0 && gBand != b2)
-                                    dirtySet.Add(new ChunkBandKey(cx, cy, gBand, false));
                                 if (touchesGround) dirtySet.Add(new ChunkBandKey(cx, cy, gBand, true));
                             }
                         }
@@ -1248,33 +1250,11 @@ namespace Metro.View {
         /* ----------------------------------------------- IMeshCellSource queries */
 
         int StoreyBand(int z) => StationFloors.Band(z, floors, levelBase, storeyHeight);
-        public int GroundDisplayBand() => StationFloors.GroundDisplayBand(floors, levelBase, storeyHeight);
-        bool SplitGround => floors != null && floors.Count > 0 && !StationFloors.HasGroundFloor(floors, levelBase, storeyHeight);
+        public int GroundDisplayBand() => StoreyBand(groundZ);
         int BandHeight(int bandZ) => StationFloors.BandHeight(bandZ, floors, levelBase, storeyHeight);
-        public bool IsSplitGroundCap(int x, int y, int z, int band) =>
-            !isolateBandOcclusion && virtualGround && z == groundZ && band != GroundDisplayBand();
+        public bool IsSplitGroundCap(int x, int y, int z, int band) => false;
 
-        static bool HasWallFinish(in StationFinishSet f) =>
-            (f.Top != null && f.Top.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.Bottom != null && f.Bottom.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.N != null && f.N.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.E != null && f.E.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.S != null && f.S.StartsWith("wall.", StringComparison.Ordinal)) ||
-            (f.W != null && f.W.StartsWith("wall.", StringComparison.Ordinal));
-
-        bool ColumnHasUnderground(int x, int y) =>
-            columnZs.TryGetValue(PackColumn(x, y), out var zs) && zs.Count > 0 && zs[0] < groundZ;
-
-        int DisplayBand(StationCellKey key) {
-            if (IsGroundPassKey(key)) return GroundDisplayBand();
-            if (SplitGround && key.Z == groundZ && authoredCells.TryGetValue(key, out var cell) &&
-                !ColumnHasUnderground(key.X, key.Y) &&
-                (cell.Flags & StationMeshCellFlags.Wall) == 0 &&
-                !HasWallFinish(cell.Finish)) {
-                return GroundDisplayBand();
-            }
-            return StoreyBand(key.Z);
-        }
+        int DisplayBand(StationCellKey key) => StoreyBand(key.Z);
 
         bool IsGeneratedGround(int x, int y) {
             if (!virtualGround) return false;
@@ -1287,7 +1267,7 @@ namespace Metro.View {
         bool IsGroundPassKey(StationCellKey key) {
             if (!virtualGround || key.Z != groundZ) return false;
             if (IsGeneratedGround(key.X, key.Y)) return true;
-            return authoredCells.TryGetValue(key, out var c) && (c.Flags & StationMeshCellFlags.PaintedGround) != 0;
+            return authoredCells.TryGetValue(key, out var c) && c.Solid && !hiddenCells.Contains(key);
         }
 
         bool HasAnyCell(int x, int y, int z) =>
@@ -1371,18 +1351,22 @@ namespace Metro.View {
 
         public bool IsBandSolid(StationCellKey key, int band) {
             if (isolateBandOcclusion) return IsBandEmitted(key, band);
-            if (IsGroundPassKey(key) && GroundDisplayBand() != band) return false;
-            return HasAnyCell(key.X, key.Y, key.Z);
+            return !IsGroundPassKey(key) && HasAnyCell(key.X, key.Y, key.Z);
         }
 
         public bool IsPassSolid(StationCellKey key, int band, StationSurfaceRole passRole) {
             if (passRole == StationSurfaceRole.Ground) return HasAnyCell(key.X, key.Y, key.Z);
-            if (passRole == StationSurfaceRole.Plate) return IsFloating(key);
+            if (passRole == StationSurfaceRole.Plate) return !IsGroundPassKey(key) && IsFloating(key);
             return IsBandSolid(key, band);
         }
 
-        public bool IsEmitted(StationCellKey key, int band, StationSurfaceRole passRole) =>
-            passRole == StationSurfaceRole.Ground ? IsGroundPassKey(key) : IsBandEmitted(key, band);
+        public bool IsEmitted(StationCellKey key, int band, StationSurfaceRole passRole) {
+            if (passRole == StationSurfaceRole.Ground) {
+                if (IsGroundPassKey(key)) return true;
+                return slopeFills.Contains(key) && IsGroundPassKey(new StationCellKey(key.X, key.Y, key.Z - 1));
+            }
+            return IsBandEmitted(key, band);
+        }
 
         bool IsBandEmitted(StationCellKey key, int band) {
             if (authoredCells.TryGetValue(key, out var c) && c.Solid && !hiddenCells.Contains(key) &&

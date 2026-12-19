@@ -162,15 +162,17 @@ test('ceiling-attached decor on the active storey stays visible when ceilings ar
 })
 
 test('the street is meshed once, not by every pass that could draw it', () => {
-  // Every street cell is a plate with nothing under it, so the unsupported-plate
-  // pass claims it too — and the storey pass used to emit it as well. Two of those
-  // three copies were the same surface drawn over itself.
-  const { chunks } = rig(station([{ x: 0, y: 0, z: 0, fill: 'solid' }]))
+  // Every z = 0 cell (default street or authored block) shares the ground pass
+  // uniformly so neighbouring z = 0 tiles never behave differently; blocks off
+  // z = 0 remain in their own storey pass.
+  const { chunks } = rig(station([
+    { x: 0, y: 0, z: 0, fill: 'solid' },
+    { x: 2, y: 0, z: 1, fill: 'solid' },
+  ]))
   assert.deepEqual(drawnBy(chunks, 10, 10, 0), ['g'], 'a street cell away from the build is drawn once')
-  // And the same holds for a street cell that touches the build: the document's
-  // own block at (0,0,0) is solid, so the pavement beside it is a half-inset cap.
-  assert.deepEqual(drawnBy(chunks, 1, 0, 0), ['g'], 'a street cell against a block is drawn once')
-  assert.ok(ownMeshes(chunks).length > 0, 'the block the document owns is not part of the street')
+  assert.deepEqual(drawnBy(chunks, 1, 0, 0), ['g'], 'a street cell against an authored z=0 block is drawn once')
+  assert.deepEqual(drawnBy(chunks, 0, 0, 0), ['g'], 'an authored z=0 cell shares the ground pass uniformly')
+  assert.ok(ownMeshes(chunks).length > 0, 'blocks off z = 0 stay outside the ground pass')
 })
 
 test('the street wears the plate tags: hidden by 隐藏地面, kept by 隐藏天花板', () => {
@@ -183,7 +185,10 @@ test('the street wears the plate tags: hidden by 隐藏地面, kept by 隐藏天
 /* ---------------------------------------------------------------- the toggle */
 
 test('隐藏地面 takes the street away, in every mode, and gives it back', () => {
-  const { chunks, level } = rig(station([{ x: 0, y: 0, z: 0, fill: 'solid' }]))
+  const { chunks, level } = rig(station([
+    { x: 0, y: 0, z: 0, fill: 'solid' },
+    { x: 0, y: 0, z: 1, fill: 'solid' },
+  ]))
   const visible = (list) => list.map((m) => m.visible)
   level.setLevel(0, true)
   assert.ok(
@@ -192,10 +197,10 @@ test('隐藏地面 takes the street away, in every mode, and gives it back', () 
   )
 
   level.setHideGround(true)
-  assert.deepEqual(new Set(visible(streetMeshes(chunks))), new Set([false]), 'the street is gone')
+  assert.deepEqual(new Set(visible(streetMeshes(chunks))), new Set([false]), 'all z=0 ground cells hide together')
   assert.ok(
     ownMeshes(chunks).every((m) => m.visible),
-    '隐藏地面 took a block the document owns with it: it is not the street',
+    '隐藏地面 leaves non-ground blocks visible',
   )
 
   // **Every mode**, one at a time: the slice toggles, 隐藏界面 and the cut are all

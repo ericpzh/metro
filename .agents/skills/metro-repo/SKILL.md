@@ -559,15 +559,21 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   `activeZ` ahead of host commit); Unity classifies floor edits as `Structural`,
   rebuilds storey bands, snaps `ActiveLevel` + editing grid height, and preserves
   `floors` through Bridge v2 deltas, undo/redo, and save/reopen. There is **no
-  standalone `G` level**: when `1F != 0`, `groundDisplayBand` / `floorBandOrGround`
-  displays virtual/painted/surface-only `z = 0` ground cells, `0 m`-based external
-  modules (`exit`, `stair`, `escalator`, `lift`, `walkway`, outdoor `pillar`,
-  `road`, `sidewalk`, `lawn`, `tree`, `fence`, `busstop`, `guidepost`,
-  `traffic-light`, `street-lamp`, `door`), and street crowd/staff/contact-shadows in `1F`, while
-  authored `z = 0` wall tops over `B1` and `z < 0` pillars stay in `B1`; both
-  `ceilingCells.ts` and `StationCellMesher.cs` / `StationCellMeshWorkspace.cs`
-  exclude virtual/painted/untagged `z = 0` ground cells from suspended-ceiling
-  inference so ground over open `B1` never renders hollow.
+  standalone `G` level**: all `z = 0` **cells** (default virtual ground,
+  `painted-ground`, authored blocks, and walls alike) are assigned uniformly to
+  `floorBand(0)` in the single ground pass (`g` / `StationSurfaceRole.Ground`)
+  with no split-ground band override, no `userData.wall` flag on pass `g`, and
+  `nonOccluding` exclusion for non-ground passes so `隐藏地面` hides every `z = 0`
+  cell together without leaving adjacent `z = -1` / `z = 1` blocks hollow
+  (`ChunkSystem.ts` / `chunkMesher.ts` / `StationCellMesher.cs` /
+  `StationCellMeshWorkspace.cs`). Non-cell `0 m`-based external modules (`exit`,
+  `stair`, `escalator`, `lift`, `walkway`, outdoor `pillar`, `road`, `sidewalk`,
+  `lawn`, `tree`, `fence`, `busstop`, `guidepost`, `traffic-light`,
+  `street-lamp`, `door`) and street crowd/staff/contact-shadows still use
+  `groundDisplayBand` / `floorBandOrGround` when `1F != 0` (while `z < 0` pillars
+  stay in `B1`); both `ceilingCells.ts` and `StationCellMesher.cs` /
+  `StationCellMeshWorkspace.cs` exclude virtual/painted/untagged `z = 0` ground
+  cells from suspended-ceiling inference.
 - **Storey slicing (`显示其他层` / `hideAbove`)**: Keep Web (`levelSlicing.ts` /
   `LevelSystem.ts`) and Unity (`StationVisibility.cs`) aligned: `hideAbove`
   hides upper storeys only on **occupied underground** levels (`activeZ < 0` and

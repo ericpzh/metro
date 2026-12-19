@@ -639,8 +639,8 @@ export function meshChunk(
   fill?: ReadonlySet<number>,
   cover?: ReadonlySet<number>,
   insets?: ReadonlyMap<number, BlockInset>,
-  /** Independently hidden ceilings must not remove adjacent block faces. */
-  nonOccluding?: ReadonlySet<number>,
+  /** Independently hidden passes (ceilings, street ground) must not remove adjacent block faces. */
+  nonOccluding?: { has(key: number): boolean },
   /** Cells standing in a full-storey vertical slice: their faces are tagged as wall. */
   wallCells?: ReadonlySet<number>,
 ): ChunkGeometry {
