@@ -1384,7 +1384,7 @@ namespace Metro.Build {
         static readonly HashSet<string> Sweepable = new HashSet<string>(StringComparer.Ordinal) {
             "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "floor-mark", "gate", "tvm", "vending", "escalator", "walkway", "lift",
             "psd-end", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror", "guidepost", "busstop", "bin",
-            "extinguisher", "vent", "light", "tunnel-fixture", "clock", "cctv", "billboard", "glass", "door", "calligraphy",
+            "extinguisher", "exit-light", "vent", "light", "tunnel-fixture", "clock", "cctv", "billboard", "glass", "door", "calligraphy",
             "linemap", "tv", "sign", "tree", "hanger", "pillar", "court",
         };
 
@@ -1480,6 +1480,7 @@ namespace Metro.Build {
                 case "linemap": return "linemap:" + (cfg.Text("mount") == "stand" ? "stand" : "wall");
                 case "sign": return "sign:" + (cfg.Text("mount") is "wall" or "bracket" ? cfg.Text("mount") : "ceiling");
                 case "tunnel-fixture": return "tunnel-fixture:" + cfg.Text("variant");
+                case "exit-light": return "exit-light:" + StationFootprints.ExitLightVariant(cfg);
                 case "tree": return "tree:" + Default(cfg.Text("variant"), "default");
                 case "hanger": return "hanger:" + cfg.Text("mount") + ":" + module.Width.ToString(CultureInfo.InvariantCulture);
                 case "pillar": return "pillar:" + cfg.Text("size");

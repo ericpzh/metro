@@ -16,7 +16,7 @@ import { canonicalUntexturedMaterialKey } from './materialCanonical.ts'
 const STATIC_TYPES = new Set(['bench', 'fence', 'light', 'vent', 'cctv', 'bin', 'extinguisher', 'shelf',
   'desk', 'xray-scanner', 'metal-detector', 'cubicle', 'sink', 'urinal', 'mirror', 'stair', 'track', 'pillar', 'roof', 'hanger', 'tactile', 'door', 'shop',
   'exit', 'guidepost', 'busstop', 'tvm', 'vending', 'court', 'checkout', 'ac-unit', 'electrical-cabinet', 'sign', 'tv', 'billboard',
-  'calligraphy', 'linemap', 'monitor', 'clock', 'gate', 'platform-edge', 'psd-end', 'lift', 'escalator', 'walkway', 'booth', 'street-lamp', 'rail-signal', 'floor-mark', 'glass', 'sidewalk', 'lawn', 'tree', 'tunnel-fixture'])
+  'calligraphy', 'linemap', 'monitor', 'clock', 'gate', 'platform-edge', 'psd-end', 'lift', 'escalator', 'walkway', 'booth', 'street-lamp', 'rail-signal', 'floor-mark', 'glass', 'sidewalk', 'lawn', 'tree', 'tunnel-fixture', 'exit-light'])
 // Low quality is also the game's performance mode. Larger buckets reduce draw
 // submission cost there; High retains finer culling and preview locality.
 const BATCH_TILE_SIZE: Record<GraphicsQuality, number> = { high: 16, balanced: 32, low: 64 }

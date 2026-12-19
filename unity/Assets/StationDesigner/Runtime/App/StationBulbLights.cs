@@ -1342,6 +1342,36 @@ namespace Metro.App {
                         roomLight: true));
                 }
             }
+            // 15. Compact glowing emergency exit direction lights (疏散指示灯):
+            //     always-on dim emerald-green light spilling softly off wall signs
+            //     and upward from flush floor directional discs.
+            var exitLights = index.ModulesOfType("exit-light");
+            if (exitLights.Count > 0) {
+                var exitGreen = new Color(0.22f, 0.96f, 0.46f);
+                for (int i = 0; i < exitLights.Count; i++) {
+                    var facts = exitLights[i]?.Facts;
+                    if (facts == null) continue;
+                    if (StationFootprints.IsWallExitLight(facts.Type, facts.Config)) {
+                        var hasWf = ModulePlacement.TryWallFacePose(facts, out var wfPivot, out var wfYaw);
+                        var yaw = hasWf ? wfYaw : ModulePlacement.Rotation(facts.Rotation);
+                        var pivot = hasWf ? wfPivot : StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ);
+                        var dir = yaw * Vector3.forward;
+                        var localOrigin = new Vector3(0f, (float)StationFootprints.ExitLightWallCenterZ,
+                            -0.5f + (float)StationFootprints.ExitLightWallDepth + 0.04f);
+                        emitters.Add(new Emitter(pivot + yaw * localOrigin,
+                            exitGreen, range: 2.2f, intensity: 0.45f,
+                            priorityBias: 0.02f, forward: dir, spotAngle: 130f,
+                            roomLight: false));
+                    } else {
+                        var origin = StationCoordinates.FloorTop(facts.X, facts.Y, facts.ExactZ)
+                            + new Vector3(0f, (float)StationFootprints.ExitLightFloorHeight + 0.03f, 0f);
+                        emitters.Add(new Emitter(origin,
+                            exitGreen, range: 1.6f, intensity: 0.35f,
+                            priorityBias: 0.02f, forward: Vector3.up, spotAngle: 135f,
+                            roomLight: false));
+                    }
+                }
+            }
             // Screen-based & backlit showcase equipment (vending/ATM, TVM/recharge, wall & ceiling
             // monitors, hanging PIDS TVs, digital/countdown clocks, powered retail shelves) uses
             // analytical flat-plane rectangular surface lights (`StationSurfaceLights`) rather than

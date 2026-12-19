@@ -77,7 +77,7 @@ export const FINISH_THUMBNAILS: Record<string, string> = Object.fromEntries(
 )
 
 export function isCitySpecificThumbnailId(id: string): boolean {
-  return id === 'exit' || id.startsWith('exit-') || id === 'guidepost' || id.startsWith('linemap-')
+  return id === 'exit' || (id.startsWith('exit-') && !id.startsWith('exit-light')) || id === 'guidepost' || id.startsWith('linemap-')
     || id === 'tvm' || id === 'gate' || id === 'gate-new' || id === 'gate-fence' || id === 'gate-new-fence'
     || id === 'busstop-short' || id === 'busstop-long'
 }

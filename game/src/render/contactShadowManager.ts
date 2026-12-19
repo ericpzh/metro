@@ -88,6 +88,7 @@ export function blobRadius(target: Module['type'] | Module): number {
     // Flush floor decoration must not cast an equipment contact blob over itself.
     case 'tactile':
     case 'floor-mark':
+    case 'exit-light':
     case 'track':
     case 'platform-edge':
     case 'psd-end': // Fixed infill and elevated covers belong to the PSD, without floor blobs.

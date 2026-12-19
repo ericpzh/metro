@@ -66,6 +66,42 @@ namespace Metro.Build {
         public static bool IsWallLight(string type, ModuleConfig config) =>
             type == "light" && (config?.Text("variant") is "wall" or "spot");
 
+        public const double ExitLightWallWidth = 0.36;
+        public const double ExitLightWallHeight = 0.16;
+        public const double ExitLightWallDepth = 0.024;
+        public const double ExitLightWallCenterZ = 0.5;
+        public const double ExitLightFloorRadius = 0.09;
+        public const double ExitLightFloorInnerRadius = 0.072;
+        public const double ExitLightFloorHeight = 0.004;
+
+        public static string ExitLightVariant(ModuleConfig config) {
+            var v = config?.Text("variant") ?? "";
+            return v is "wall-left" or "wall-right" or "wall-both" or "floor-left" or "floor-right" or "floor-both"
+                ? v : "wall-left";
+        }
+
+        public static bool IsWallExitLight(string type, ModuleConfig config) =>
+            type == "exit-light" && ExitLightVariant(config).StartsWith("wall-", StringComparison.Ordinal);
+
+        public static bool IsFloorExitLight(string type, ModuleConfig config) =>
+            type == "exit-light" && ExitLightVariant(config).StartsWith("floor-", StringComparison.Ordinal);
+
+        public static string ExitLightPaletteId(ModuleConfig config) =>
+            "exit-light-" + ExitLightVariant(config);
+
+        public static bool TryParseExitLightPaletteId(string id, out string variant) {
+            variant = "";
+            if (string.IsNullOrEmpty(id)) return false;
+            if (id == "exit-light") { variant = "wall-left"; return true; }
+            if (!id.StartsWith("exit-light-", StringComparison.Ordinal)) return false;
+            var suffix = id.Substring("exit-light-".Length);
+            if (suffix is "wall-left" or "wall-right" or "wall-both" or "floor-left" or "floor-right" or "floor-both") {
+                variant = suffix;
+                return true;
+            }
+            return false;
+        }
+
         public static string ElectricalCabinetPaletteId(string variant) =>
             variant == "regulated" || variant == "automation" || variant == "distribution"
                 ? "electrical-cabinet-" + variant : "electrical-cabinet";
@@ -850,6 +886,7 @@ namespace Metro.Build {
         public static bool IsWallMounted(StationModuleRecord m) {
             switch (m.Type) {
                 case "light": return IsWallLight(m.Type, m.Config);
+                case "exit-light": return IsWallExitLight(m.Type, m.Config);
                 case "tunnel-fixture": return m.Config.Text("variant") != "floor-conduit";
                 case "monitor": return m.Config.Text("mount") == "wall";
                 case "tvm": return IsWallRecharge(m.Config);
@@ -874,6 +911,7 @@ namespace Metro.Build {
         public static bool AllowsNarrowWallFace(StationModuleRecord m) {
             if (m == null) return false;
             if (m.Type == "light") return IsWallLight(m.Type, m.Config);
+            if (m.Type == "exit-light") return IsWallExitLight(m.Type, m.Config);
             if (m.Type == "tunnel-fixture") return m.Config.Text("variant") == "junction-box";
             if (m.Type == "sign") return m.Config.Text("mount") == "bracket";
             return false;
@@ -889,6 +927,14 @@ namespace Metro.Build {
                 case "light": {
                     bool spot = m.Config.Text("variant") == "spot";
                     spec = new StationBracketFaces.WallFaceSpec(0.16, spot ? 0.44 : 0.28, z0 + 0.24, z0 + 0.76, 0, narrowAllowed);
+                    return true;
+                }
+                case "exit-light": {
+                    double halfH = ExitLightWallHeight * 0.5;
+                    spec = new StationBracketFaces.WallFaceSpec(
+                        ExitLightWallWidth * 0.5, ExitLightWallDepth + 0.02,
+                        z0 + ExitLightWallCenterZ - halfH, z0 + ExitLightWallCenterZ + halfH,
+                        0, narrowAllowed);
                     return true;
                 }
                 case "tunnel-fixture": {
@@ -1084,6 +1130,7 @@ namespace Metro.Build {
         public static int[] WallCourses(StationModuleRecord m) {
             switch (m.Type) {
                 case "light": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
+                case "exit-light": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
                 case "tunnel-fixture": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
                 case "urinal": return new[] { 0, 1 };
                 case "tvm": return IsWallRecharge(m.Config) ? new[] { 0, 1 } : Array.Empty<int>();
@@ -1317,6 +1364,24 @@ namespace Metro.Build {
                     // `lightSpec`/`lightCeilingZ`: a shallow fitting hanging from its slab —
                     // a 0.5 m disc, or a 0.8 × 0.12 bar turned with the piece, 8 cm deep.
                     box = CeilingFittingBox(m, m.CeilingAnchored ? m.Z + 1 : m.Z + 5);
+                    return true;
+                }
+                case "exit-light": {
+                    if (IsWallExitLight(m.Type, m.Config)) {
+                        double halfD = ExitLightWallDepth * 0.5;
+                        RotateLocal(m.Rotation, 0, -0.5 + halfD, out var dx, out var dy);
+                        RotateLocal(m.Rotation, ExitLightWallWidth * 0.5, halfD, out var w, out var d);
+                        double cx = m.X + 0.5 + dx, cy = m.Y + 0.5 + dy;
+                        double halfH = ExitLightWallHeight * 0.5;
+                        box = new StationBox(
+                            cx - Math.Abs(w), cy - Math.Abs(d), z0 + ExitLightWallCenterZ - halfH,
+                            cx + Math.Abs(w), cy + Math.Abs(d), z0 + ExitLightWallCenterZ + halfH);
+                        return true;
+                    }
+                    double r = ExitLightFloorRadius;
+                    box = new StationBox(
+                        m.X + 0.5 - r, m.Y + 0.5 - r, z0,
+                        m.X + 0.5 + r, m.Y + 0.5 + r, z0 + ExitLightFloorHeight);
                     return true;
                 }
                 case "vent": {

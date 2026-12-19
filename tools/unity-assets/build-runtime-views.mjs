@@ -193,6 +193,14 @@ export async function build() {
       add({ key: option.id, kind: 'generated', generator: 'mirror-panel', palette: true, status: 'DONE' })
       continue
     }
+    if (option.type === 'exit-light') {
+      add({ key: option.id, kind: 'generated', generator: 'exit-light', palette: true, status: 'DONE' })
+      continue
+    }
+    if (option.id === 'light-wall' || option.id === 'light-spot') {
+      add({ key: option.id, kind: 'generated', generator: 'wall-light', palette: true, status: 'DONE' })
+      continue
+    }
     if (option.id === 'sign-bracket') {
       add({ key: option.id, kind: 'generated', generator: 'sign-bracket', binding: 'sign-panels', palette: true, status: 'DONE' })
       continue

@@ -18,12 +18,12 @@ import { registerDocumentCache } from '../sim/documentCaches.ts'
 // never carve floors or derive chunk walls. Keep this separate from sim-inert.
 const EQUIPMENT_ONLY = new Set<Module['type']>([
   'bench', 'tvm', 'vending', 'gate', 'fence', 'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'hanger', 'roof', 'booth', 'road', 'psd-end', 'walkway',
-  'door', 'shelf', 'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'tunnel-fixture', 'xray-scanner', 'metal-detector', 'desk',
+  'door', 'shelf', 'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'tunnel-fixture', 'exit-light', 'xray-scanner', 'metal-detector', 'desk',
 ])
 const STANDALONE = new Set<Module['type']>([
   'bench', 'tvm', 'vending', 'bin', 'extinguisher', 'shelf', 'desk', 'xray-scanner', 'metal-detector', 'checkout', 'sink', 'urinal', 'mirror',
   'court', 'ac-unit', 'electrical-cabinet', 'roof', 'door', 'calligraphy', 'linemap',
-  'billboard', 'busstop', 'floor-mark', 'traffic-light', 'street-lamp', 'rail-signal', 'shop', 'tree', 'tunnel-fixture',
+  'billboard', 'busstop', 'floor-mark', 'traffic-light', 'street-lamp', 'rail-signal', 'shop', 'tree', 'tunnel-fixture', 'exit-light',
 ])
 const RAMPS = new Set<Module['type']>(['stair', 'escalator', 'walkway'])
 const OPENINGS = new Set<Module['type']>(['stair', 'escalator', 'exit', 'track'])

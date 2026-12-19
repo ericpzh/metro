@@ -246,6 +246,8 @@ function viewDir(id: string): THREE.Vector3 {
   if (id === 'cctv-post') return ISO
   if (id === 'cctv' || id.startsWith('cctv-')) return CCTV
   if (id === 'light-wall' || id === 'light-spot') return new THREE.Vector3(.55, 1, -.34).normalize()
+  if (id.startsWith('exit-light-wall-')) return new THREE.Vector3(.26, 1, .20).normalize()
+  if (id.startsWith('exit-light-floor-')) return new THREE.Vector3(0, -.32, 1).normalize()
   if (id === 'vent' || id.startsWith('light-')) return CEILING
   // A backed seat reads best from the front (its cushions and arms), but the
   // backless stainless bench has nothing to hide and looks best on the lit
@@ -410,6 +412,13 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
       return { id, type: 'extinguisher', x: 0, y: 0, z: 0, rot: 0, cfg: { variant: id === 'extinguisher-compact' ? 'compact' : 'glass' } }
     case 'extinguisher':
       return { id, type: 'extinguisher', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
+    case 'exit-light-wall-left':
+    case 'exit-light-wall-right':
+    case 'exit-light-wall-both':
+    case 'exit-light-floor-left':
+    case 'exit-light-floor-right':
+    case 'exit-light-floor-both':
+      return { id, type: 'exit-light', x: 0, y: 0, z: 0, rot: 0, cfg: { variant: id.slice('exit-light-'.length) as 'wall-left' | 'wall-right' | 'wall-both' | 'floor-left' | 'floor-right' | 'floor-both' } }
     case 'vent':
       return { id, type: 'vent', x: 0, y: 0, z: 0, rot: 0, cfg: {} }
     case 'light-wall':

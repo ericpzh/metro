@@ -4,7 +4,7 @@
   "counts": {
     "prefab": 209,
     "live": 105,
-    "generated": 22
+    "generated": 30
   },
   "problems": [],
   "views": [
@@ -2699,6 +2699,78 @@
       ]
     },
     {
+      "key": "exit-light-floor-both",
+      "kind": "generated",
+      "generator": "exit-light",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "exit-light-floor-left",
+      "kind": "generated",
+      "generator": "exit-light",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "exit-light-floor-right",
+      "kind": "generated",
+      "generator": "exit-light",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "exit-light-wall-both",
+      "kind": "generated",
+      "generator": "exit-light",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "exit-light-wall-left",
+      "kind": "generated",
+      "generator": "exit-light",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "exit-light-wall-right",
+      "kind": "generated",
+      "generator": "exit-light",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
       "key": "exit-uncovered-1",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/ExitUncovered1.prefab",
@@ -3237,6 +3309,30 @@
       "palette": true,
       "status": "DONE",
       "recipeId": "station.light.rectangular",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "light-spot",
+      "kind": "generated",
+      "generator": "wall-light",
+      "palette": true,
+      "status": "DONE",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "light-wall",
+      "kind": "generated",
+      "generator": "wall-light",
+      "palette": true,
+      "status": "DONE",
       "offset": [
         0.5,
         0.5,

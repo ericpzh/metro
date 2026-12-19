@@ -588,6 +588,7 @@ namespace Metro.App.Views {
                 case "court":
                 case "tactile":
                 case "floor-mark":
+                case "exit-light":
                 case "track":
                 case "platform-edge":
                 case "psd-end":

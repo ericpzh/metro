@@ -197,6 +197,7 @@ namespace Metro.View {
                 case "light": return StationFootprints.IsWallLight("light", cfg)
                     ? new ModuleVisual("light-" + cfg.Text("variant"), ModuleViewKind.Generated, "")
                     : Key(cfg.Text("variant") == "rectangular" ? "light-rectangular" : "light-circular");
+                case "exit-light": return new ModuleVisual("exit-light-" + StationFootprints.ExitLightVariant(cfg), ModuleViewKind.Generated, "");
                 case "mirror": return new ModuleVisual("mirror", ModuleViewKind.Generated, "");
                 case "tunnel-fixture": return new ModuleVisual("tunnel-" + cfg.Text("variant"), ModuleViewKind.Generated, "");
                 // Saved pillars range over 3–11 m heights; the palette prefab is one 5 m section.
