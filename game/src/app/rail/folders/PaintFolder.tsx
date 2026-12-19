@@ -2,7 +2,7 @@ import { msg, translate } from '../../../sim/i18n.ts'
 import { useLanguage } from '../../i18n.ts'
 import { useEffect } from 'react'
 import { useStore } from '../../store.ts'
-import { finishPaletteGroups, customFinishId, finishBaseId, finishTint } from '../../../sim/finishes.ts'
+import { finishPaletteGroups, customFinishId, finishBaseId, finishDef, finishTint } from '../../../sim/finishes.ts'
 import { Block } from '../shared/Block.tsx'
 import { ColourTile, NewColorTile } from '../shared/ColourTile.tsx'
 import { InlinePanel, interleaveRows } from '../shared/InlinePanel.tsx'
@@ -42,9 +42,9 @@ export function PaintFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey 
   }
   // Eyedropping keeps each colour picker in step with the sampled finish.
   useEffect(() => {
-    const tint = finishTint(paintFinish)
-    if (tint === null) return
     const base = finishBaseId(paintFinish)
+    if (!menuFor(base)) return
+    const tint = finishTint(paintFinish) ?? finishDef(base).tint
     if (base === 'wall.enamel') st().setEnamelColour(tint)
     if (base === 'wall.ceramic') st().setCeramicColour(tint)
     if (base === 'floor.tile') st().setFloorTileColour(tint)

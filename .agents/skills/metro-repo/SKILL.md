@@ -235,6 +235,13 @@ Material palette tiles in `PaintFolder.tsx` render flat, full-bleed 3D surface c
 (`FINISH_THUMBNAILS` in `moduleThumbnailAssets.ts`, `drawFlatFinish` in `moduleThumbnails.ts`,
 and dynamic custom-tint recolouring in `liveFinishThumbnails.ts`) baked into
 `game/public/module-thumbnails/finish-*.png` and packaged with the Unity UI.
+For all colourable finishes (`wall.enamel`, `wall.ceramic`, `floor.tile`, `wall.plaster`,
+`roof.aluzinc`, `ceil.metal`, `floor.marble`), `customPaintColoursInStation`
+(`game/src/app/rail/paintColours.ts`) collects every station-used colour for that base
+material as `finishTint(finish) ?? finishDef(base).tint` without excluding stock tints or
+enamel blue (`#2f7ef2`), while `PaintFolder.tsx` filters out `currentColour` and syncs
+eyedropped bare stock finishes back to `finishDef(base).tint` (shared with Unity via
+`npm --prefix game run build:unity-ui`; guarded by `game/test/paint-mode.test.mjs`).
 After changing strip relief or albedo, rebuild the game and run
 `tools/render-menu-thumbnails.mjs` with `MENU_BASE_IDS` set to
 `finish-ceil-metal-strips,finish-ceil-metal-strips-cross`. Check both PNGs and

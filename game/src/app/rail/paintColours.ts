@@ -13,11 +13,9 @@ export function customPaintColoursInStation(
   if (!station) return []
   const found = new Set<number>()
   const stockTint = finishDef(base).tint
-  const defaultEnamelTint = finishDef('wall.enamel').tint
   const add = (finish: FinishId | undefined): void => {
     if (!finish || finishBaseId(finish) !== base) return
-    const tint = finishTint(finish)
-    if (tint !== null && tint !== stockTint && tint !== defaultEnamelTint) found.add(tint)
+    found.add(finishTint(finish) ?? stockTint)
   }
 
   for (const cell of station.cells) {

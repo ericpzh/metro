@@ -162,11 +162,12 @@ test('取色 borrows the brush and hands it back in the mode it was entered with
   assert.equal(st().paintMode, 'surface')
 })
 
-test('saved custom colors are collected from the station and omit stock swatches', () => {
+test('station-used colors are collected for every colourable material including stock and enamel-blue tints', () => {
   const station = {
     cells: [
       { finish: { n: 'wall.enamel#f72b2b', top: 'wall.enamel#f72b2b' } },
       { finish: { e: 'wall.enamel#2f7ef2', s: 'wall.plaster#abcdef', top: 'roof.aluzinc#34495e', bottom: 'ceil.metal#556677', w: 'floor.marble#3c4044' } },
+      { finish: { n: 'wall.ceramic', e: 'wall.ceramic#ffbecb', s: 'wall.ceramic#2f7ef2', top: 'floor.tile', bottom: 'ceil.metal' } },
     ],
     modules: [
       { cfg: { finish: 'wall.enamel#ff4242' } },
@@ -174,13 +175,18 @@ test('saved custom colors are collected from the station and omit stock swatches
       { cfg: { finish: 'wall.plaster#123456' } },
       { cfg: { finish: 'roof.aluzinc#223344' } },
       { cfg: { finish: 'floor.marble#c8ccd0' } },
+      { cfg: { finish: 'floor.tile#c8d2dc' } },
+      { cfg: { tunnelFinish: 'wall.ceramic#e7dfca' } },
     ],
   }
-  assert.deepEqual(customPaintColoursInStation(station, 'wall.enamel'), [0xf72b2b, 0xf94848, 0xff4242])
+  assert.deepEqual(customPaintColoursInStation(station, 'wall.enamel'), [0x2f7ef2, 0xf72b2b, 0xf94848, 0xff4242])
+  assert.deepEqual(customPaintColoursInStation(station, 'wall.ceramic'), [0x2f7ef2, 0xe7dfca, 0xffbecb])
+  assert.deepEqual(customPaintColoursInStation(station, 'floor.tile'), [0xc8d2dc, 0xd7dbe1])
   assert.deepEqual(customPaintColoursInStation(station, 'wall.plaster'), [0x123456, 0xabcdef])
   assert.deepEqual(customPaintColoursInStation(station, 'roof.aluzinc'), [0x223344, 0x34495e])
-  assert.deepEqual(customPaintColoursInStation(station, 'ceil.metal'), [0x556677])
+  assert.deepEqual(customPaintColoursInStation(station, 'ceil.metal'), [0x556677, 0x6b7480])
   assert.deepEqual(customPaintColoursInStation(station, 'floor.marble'), [0x3c4044, 0xc8ccd0])
+  assert.deepEqual(customPaintColoursInStation({ cells: [], modules: [] }, 'wall.ceramic'), [])
 })
 
 test('each material owns a two-mode submenu, with Tab cycling and no current-color tile row', () => {
