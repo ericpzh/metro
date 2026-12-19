@@ -181,10 +181,12 @@ only.
   `workerCompletedTicks`, `workerTimerMisses`, and `postedAt` diagnostics.
 - `World` uses per-tick stamped cell linked lists and CSR `cellNodes` touched-cell congestion
   pricing for bit-for-bit exact replay.
-- Cosmetic and sim-inert decor edits (`sim/cosmeticEdit.ts`, `sim/decorInert.ts`) skip graph
-  rebuilds; structural builds coalesce over `BUILD_COALESCE_MS` (`100 ms`). A `dirty` flag
-  suppresses idle paused snapshots.
-- Station-sized `WeakMap` caches register with `sim/documentCaches.ts` so retired undo frames
+- Cosmetic and sim-inert decor edits (`sim/cosmeticEdit.ts`, `sim/decorInert.ts`, including
+  elevated `psd-end` covers with `cfg.variant === 'cover'` skipped from `fenceCells` in
+  `sim/station.ts`) skip graph rebuilds; structural builds coalesce over `BUILD_COALESCE_MS`
+  (`100 ms`). A `dirty` flag suppresses idle paused snapshots.
+- Station-sized `WeakMap` caches (including `moduleByIdCache` in `sim/placement.ts` for O(1)
+  `hasPsdEndCoverSupport` lookup) register with `sim/documentCaches.ts` so retired undo frames
   release derived indexes.
 
 ## References and Related Skills

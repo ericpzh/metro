@@ -2449,8 +2449,10 @@ namespace Metro.Sim {
                     contrib.PassageRotation = module.Rot;
                     break;
                 case "fence":
-                case "psd-end":
                     obstacles = new List<long>(1) { Pack3(module.X, module.Y, module.Z) };
+                    break;
+                case "psd-end":
+                    if (module.Variant != "cover") obstacles = new List<long>(1) { Pack3(module.X, module.Y, module.Z) };
                     break;
                 case "tvm":
                     obstacles = new List<long>(1) { Pack3(module.X, module.Y, module.Z) };

@@ -195,7 +195,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   across floors and open space beneath the upper slope / above the lower run
   stays clear (`StationRampCorridorTests`). PSD cover placement
   resolves one preview and commit batch from the picked full-height support,
-  skips covered tiles, and commits a whole screen run in one undo frame.
+  skips covered tiles, and commits a whole screen run in one undo frame; `StationPsdEndRules.ResolveCoverPlacement` pre-indexes existing covers and prefilters once via `StationModulePlacement.CollectCandidateCollidersForBounds` / `ResolveWithPrefilteredColliders` (`O(M + W)`), `Support`/`CeilingSupport`/`NextExitName`/`TrySnap`/`TrySnapCover` use `ModulesOfType(...)`, and `psd-end` covers (`variant == "cover"`) are sim-inert across `StationEditClassifier.IsSimInertDecorModule`, `StationWalkGraphBuilder`, and `StationWalkGraphWorkspace`.
   `StationRoofTool` owns stair-block clicks and held drags. It converts the UI
   heading with `NormRot(1 - rotation)` and lays the drag across the treads.
   Verify with `StationDecorTests`, `StationWallAimTests`,

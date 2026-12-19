@@ -3263,9 +3263,28 @@ const FLOOR_EQUIPMENT_BLOCK_CHECK = new Set([
   'tv', 'sign', 'linemap', 'door', 'tunnel-fixture',
 ])
 
+const moduleByIdCache = new WeakMap<readonly Module[], Map<string, Module>>()
+
+function moduleById(modules: readonly Module[]): Map<string, Module> {
+  let map = moduleByIdCache.get(modules)
+  if (!map) {
+    map = new Map()
+    for (let i = 0; i < modules.length; i++) map.set(modules[i].id, modules[i])
+    moduleByIdCache.set(modules, map)
+  }
+  return map
+}
+
+function hasPsdEndCoverSupport(candidate: Module, modules: readonly Module[]): boolean {
+  if (candidate.type !== 'psd-end' || candidate.cfg.variant !== 'cover' || !candidate.cfg.support) return false
+  const support = moduleById(modules).get(candidate.cfg.support)
+  return !!support && isPsdEndCoverSupport(candidate, support)
+}
+
 export function equipmentReason(cells: readonly Cell[], modules: readonly Module[], candidate: Module, layer = false): EquipmentRefusal {
-  if (candidate.type === 'psd-end' && candidate.cfg.variant === 'cover' &&
-    !modules.some((m) => isPsdEndCoverSupport(candidate, m))) return 'floor'
+  const isPsdCover = candidate.type === 'psd-end' && candidate.cfg.variant === 'cover'
+  const coverSupported = isPsdCover ? hasPsdEndCoverSupport(candidate, modules) : false
+  if (isPsdCover && !coverSupported) return 'floor'
   if (isOutdoorSurface(candidate)) {
     if (candidate.z < 0) return 'outdoor-below-ground'
     const { x, y, z } = candidate, occupied = blockIndex(cells, modules)
@@ -3392,7 +3411,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
   // It is still refused standing on a track bed, in another piece's space and
   // under open sky — but a 站台 or 轨道桥 deck over its cell is its ceiling, not
   // the bed it stands on (`placementOnTrack` lets a hung fitting hang under one).
-  if (!(candidate.type === 'psd-end' && candidate.cfg.variant === 'cover' && modules.some((m) => isPsdEndCoverSupport(candidate, m))) &&
+  if (!coverSupported &&
     !isCeilingHung(candidate) && candidate.type !== 'escalator' && !moduleFloorOk(cells, modules, candidate)) {
     return candidate.type === 'lift' ? 'lift-footprint' : 'floor'
   }
@@ -3647,6 +3666,7 @@ registerDocumentCache((cells, modules, liveCells, liveModules) => {
     pavingCollisionCache.delete(modules)
     ceilingModules.delete(modules)
     trackReaders.delete(modules)
+    moduleByIdCache.delete(modules)
   }
   if (cells !== liveCells) {
     ceilingCells.delete(cells)

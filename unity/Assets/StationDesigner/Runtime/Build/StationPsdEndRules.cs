@@ -132,8 +132,8 @@ namespace Metro.Build {
                 ApplyJoin(index, draft, previous, priorX, priorY, priorRotation);
                 return true;
             }
-            foreach (var screen in index.Document.Modules) {
-                if (screen == null || screen.Type != "platform-edge") continue;
+            foreach (var screen in index.ModulesOfType("platform-edge")) {
+                if (screen == null) continue;
                 if (screen.Z != draft.Z) continue;
                 if (!string.Equals(ScreenHeight(index, screen), psd, StringComparison.Ordinal)) continue;
                 if (!TryCorner(screen, draft.X, draft.Y, draft.Rotation, out var ox, out var oy, out var distance, out var facing) ||
@@ -239,7 +239,6 @@ namespace Metro.Build {
         public static bool TrySnapCover(StationIndex index, StationEditDraft draft, string preferredId) {
             if (index == null || draft == null) return false;
             if (!string.Equals(draft.Text("variant"), "cover", StringComparison.Ordinal)) return false;
-            var modules = index.Document.Modules;
             StationModuleRecord preferred = null;
             if (!string.IsNullOrEmpty(preferredId) && preferredId != draft.Id)
                 index.TryGetModule(preferredId, out preferred);
@@ -264,8 +263,8 @@ namespace Metro.Build {
             }
             if (!string.IsNullOrEmpty(preferredId)) return false;
             StationModuleRecord cover = null;
-            foreach (var module in modules) {
-                if (module == null || module.Type != "psd-end") continue;
+            foreach (var module in index.ModulesOfType("psd-end")) {
+                if (module == null) continue;
                 if (!string.Equals(module.Config.Text("variant"), "cover", StringComparison.Ordinal)) continue;
                 if (string.Equals(module.Id, draft.Id, StringComparison.Ordinal)) continue;
                 if (module.X != draft.X || module.Y != draft.Y || module.Z != draft.Z) continue;
@@ -275,8 +274,8 @@ namespace Metro.Build {
                 StackOnCover(draft, cover);
                 return true;
             }
-            foreach (var screen in modules) {
-                if (screen == null || screen.Type != "platform-edge") continue;
+            foreach (var screen in index.ModulesOfType("platform-edge")) {
+                if (screen == null) continue;
                 if (screen.Z != draft.Z) continue;
                 if (!string.Equals(ScreenHeight(index, screen), "full", StringComparison.Ordinal)) continue;
                 if (!Covers(screen, draft.X, draft.Y)) continue;
@@ -362,15 +361,45 @@ namespace Metro.Build {
                 plans.Add(plan);
                 return plans;
             }
-            foreach (var cell in StationFootprints.Footprint(support)) {
+            var cells = StationFootprints.Footprint(support);
+            if (cells.Length == 0) return plans;
+
+            int coverZ = support.Z + 1 + (int)Math.Round(StationFootprints.PsdFullHeight);
+            double minX = double.PositiveInfinity, minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+            for (int i = 0; i < cells.Length; i++) {
+                double cx = cells[i].X, cy = cells[i].Y;
+                if (cx < minX) minX = cx;
+                if (cy < minY) minY = cy;
+                if (cx > maxX) maxX = cx;
+                if (cy > maxY) maxY = cy;
+            }
+            var runBounds = new StationBox(minX - 1, minY - 1, support.Z - 1, maxX + 2, maxY + 2, coverZ + 2);
+            var prefiltered = StationModulePlacement.CollectCandidateCollidersForBounds(
+                index, "psd-end", candidateCover: true, runBounds);
+
+            HashSet<(int X, int Y, int Z)> covered = null;
+            var psdEnds = index.ModulesOfType("psd-end");
+            for (int i = 0; i < psdEnds.Count; i++) {
+                var placed = psdEnds[i];
+                if (placed == null) continue;
+                if (placed.Config.Text("variant") == "cover" && placed.Config.Text("support") == support.Id) {
+                    (covered ??= new HashSet<(int, int, int)>()).Add((placed.X, placed.Y, placed.Z));
+                }
+            }
+
+            foreach (var cell in cells) {
                 int x = (int)cell.X, y = (int)cell.Y;
                 var tile = new StationPlacementRequest {
                     ToolType = request.ToolType, Rotation = request.Rotation, TargetModuleId = support.Id,
                     Hit = StationPlacementHit.FromCellFace(x, y, support.Z, 0, 0, 1, true,
                         new StationPoint(x + 0.5, y + 0.5, support.Z + 1))
                 };
-                var plan = StationModulePlacement.Resolve(index, tile);
-                if (plan.Candidate == null || !AlreadyCovered(index, plan.Candidate)) plans.Add(plan);
+                var plan = StationModulePlacement.ResolveWithPrefilteredColliders(index, tile, prefiltered);
+                if (plan.Candidate == null || covered == null ||
+                    !covered.Contains((plan.Candidate.X, plan.Candidate.Y, plan.Candidate.Z))) {
+                    plans.Add(plan);
+                }
             }
             return plans;
         }

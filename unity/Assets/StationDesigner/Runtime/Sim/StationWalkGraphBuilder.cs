@@ -416,8 +416,10 @@ namespace Metro.Sim {
                         passageLanes[key] = (module.Rot, null);
                         break;
                     case "fence":
-                    case "psd-end":
                         fenceCells.Add(key);
+                        break;
+                    case "psd-end":
+                        if (module.Variant != "cover") fenceCells.Add(key);
                         break;
                     case "tvm":
                         fenceCells.Add(key);

@@ -25,6 +25,7 @@ const INERT_TYPES: ReadonlySet<Module['type']> = new Set([
 export function isSimInertDecorModule(mod: Module): boolean {
   if (mod.type === 'hanger') return mod.cfg.mount === 'roof'
   if (mod.type === 'desk') return mod.cfg.variant !== 'screening'
+  if (mod.type === 'psd-end') return mod.cfg.variant === 'cover'
   return INERT_TYPES.has(mod.type)
 }
 

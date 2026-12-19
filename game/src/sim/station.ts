@@ -351,7 +351,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       (m.type === 'desk' && m.cfg.variant === 'screening')) {
       for (const [x, y] of floorDecorCells(m)) fenceCells.add(cellKey(x, y, m.z))
     }
-    if (m.type !== 'fence' && m.type !== 'psd-end') continue
+    if (m.type !== 'fence' && (m.type !== 'psd-end' || m.cfg.variant === 'cover')) continue
     fenceCells.add(cellKey(m.x, m.y, m.z))
   }
 

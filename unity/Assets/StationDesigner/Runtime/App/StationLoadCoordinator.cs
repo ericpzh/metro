@@ -2249,6 +2249,9 @@ namespace Metro.App {
                 return string.Equals(module.Config.Text("mount"), "roof", StringComparison.Ordinal);
             }
             if (module.Type == "desk") return module.Config.Text("variant") != "screening";
+            if (string.Equals(module.Type, "psd-end", StringComparison.Ordinal)) {
+                return string.Equals(module.Config.Text("variant"), "cover", StringComparison.Ordinal);
+            }
             return InertModuleTypes.Contains(module.Type ?? "");
         }
 

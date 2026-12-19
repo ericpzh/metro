@@ -93,10 +93,13 @@ export function snapPsdEndCover(
   modules: readonly Module[],
   lines: readonly LineDef[] = [],
   preferredSupportId?: string,
+  preferredSupport?: Module,
 ): Extract<Module, { type: 'psd-end' }> | null {
   type PsdEnd = Extract<Module, { type: 'psd-end' }>
   if (mod.cfg.variant !== 'cover') return null
-  const preferred = preferredSupportId ? modules.find((m) => m.id === preferredSupportId) : undefined
+  const preferred = preferredSupport && (!preferredSupportId || preferredSupport.id === preferredSupportId)
+    ? preferredSupport
+    : preferredSupportId ? modules.find((m) => m.id === preferredSupportId) : undefined
   const fromEnd = (end: PsdEnd, support: Module): PsdEnd => {
     const [ox, oy] = psdEndOffset(end)
     const [a, b] = psdEndSpan(end)

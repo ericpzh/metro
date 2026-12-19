@@ -429,5 +429,141 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(detached.Ok, detached.Reason);
             Assert.AreEqual("", detached.Candidate.Text("line"), "moving onto open floor clears stale line");
         }
+
+        [Test]
+        public void ResolveCoverPlacementMatchesPerTileResolveOnTianheAndZoo() {
+            void RunForDemo(string demoName, string edgeId, bool stripAllCovers = false, bool checkEquivalence = false) {
+                var path = System.IO.Path.Combine(Application.dataPath, "StationDesigner", "Demos", demoName + ".metro.json");
+                var hostObj = new GameObject(StationGameHost.ObjectName);
+                var previewObj = new GameObject("psd-cover-preview");
+                try {
+                    var host = hostObj.AddComponent<StationGameHost>();
+                    host.frameCameraOnCommit = false;
+                    host.catalogue = UnityEditor.AssetDatabase.LoadAssetAtPath<Metro.View.RuntimeCatalogue>(Metro.View.RuntimeCatalogue.AssetPath);
+                    host.trainCatalogue = UnityEditor.AssetDatabase.LoadAssetAtPath<Metro.View.TrainCatalogue>(Metro.View.TrainCatalogue.AssetPath);
+                    host.stationShader = Metro.App.Views.StationFinishLibrary.FindShader();
+                    host.font = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/StationDesigner/Fonts/NotoSansSC.ttf");
+                    typeof(StationGameHost).GetMethod("Awake",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(host, null);
+                    host.RegisterRenderer(new Metro.App.Views.StationCellRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.StationSurfaceModuleRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.StationStreetModuleRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.StationEquipmentModuleRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.StationStructureModuleRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.StationContactShadowRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.StationGridRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.StationOverlayRenderer());
+                    host.RegisterRenderer(new OpeningModuleRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.StationRoadRenderer());
+                    host.RegisterRenderer(new StationSignRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.TrainConsistRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.VerticalModuleRenderer());
+                    host.RegisterRenderer(new OutdoorModuleRenderer());
+                    host.RegisterRenderer(new Metro.App.Views.PassengerCrowdRenderer());
+                    var staffRenderer = new Metro.App.Views.StationStaffRenderer();
+                    host.RegisterRenderer(staffRenderer);
+                    StationViewFeature.Attach(host);
+
+                    var json = System.IO.File.ReadAllText(path);
+                    var docObj = JObject.Parse(json);
+                    var mods = (JArray)docObj["static"]["modules"];
+                    int removedCovers = 0;
+                    for (int i = mods.Count - 1; i >= 0; i--) {
+                        var m = (JObject)mods[i];
+                        if ((string)m["type"] == "psd-end" && (string)m["cfg"]?["variant"] == "cover" &&
+                            (stripAllCovers || (string)m["cfg"]?["support"] == edgeId)) {
+                            mods.RemoveAt(i);
+                            removedCovers++;
+                        }
+                    }
+
+                    var opened = host.OpenDocument(docObj.ToString(Newtonsoft.Json.Formatting.None), demoName + "-psd-probe");
+                    Assert.IsTrue(opened.Accepted, opened.Rejection?.Reason ?? "open failed");
+                    var frameClock = new StationFrameClock(0, 0, 0, 0, 0, false);
+                    staffRenderer.Tick(host.Document, host.Index, frameClock);
+                    StationScenePicker.WarmUp(host.Coordinator.World);
+
+                    var preview = previewObj.AddComponent<StationPlacementPreview>();
+                    preview.Bind(host.Index);
+
+                    Assert.IsTrue(host.Index.TryGetModule(edgeId, out var edge));
+                    var req = new StationPlacementRequest {
+                        ToolType = "psd-end-cover",
+                        Rotation = edge.Rotation,
+                        TargetModuleId = edge.Id,
+                        Hit = StationPlacementHit.FromCellFace(edge.X, edge.Y, edge.Z, 0, 0, 1, true,
+                            new StationPoint(edge.X + 0.5, edge.Y + 0.5, edge.Z + 1)),
+                    };
+
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var covers = StationPsdEndRules.ResolveCoverPlacement(host.Index, req);
+                    sw.Stop();
+                    double resolveMs = sw.Elapsed.TotalMilliseconds;
+
+                    if (checkEquivalence) {
+                        var cells = StationFootprints.Footprint(edge);
+                        Assert.AreEqual(cells.Length, covers.Count);
+                        for (int i = 0; i < cells.Length; i++) {
+                            int x = (int)cells[i].X, y = (int)cells[i].Y;
+                            var tile = new StationPlacementRequest {
+                                ToolType = req.ToolType, Rotation = req.Rotation, TargetModuleId = edge.Id,
+                                Hit = StationPlacementHit.FromCellFace(x, y, edge.Z, 0, 0, 1, true,
+                                    new StationPoint(x + 0.5, y + 0.5, edge.Z + 1)),
+                            };
+                            var expected = StationModulePlacement.Resolve(host.Index, tile);
+                            Assert.AreEqual(expected.Ok, covers[i].Ok, $"tile {i} Ok mismatch");
+                            Assert.AreEqual(expected.Reason, covers[i].Reason, $"tile {i} Reason mismatch");
+                            CollectionAssert.AreEquivalent(expected.ColliderIds, covers[i].ColliderIds, $"tile {i} ColliderIds mismatch");
+                            CollectionAssert.AreEquivalent(expected.UnverifiedIds, covers[i].UnverifiedIds, $"tile {i} UnverifiedIds mismatch");
+                        }
+                    }
+
+                    sw.Restart();
+                    preview.ShowModules(covers);
+                    sw.Stop();
+                    double previewMs = sw.Elapsed.TotalMilliseconds;
+
+                    var patch = new StationCellPatch();
+                    int suffix = host.Index.Document.ModuleCount + 1;
+                    foreach (var cover in covers) {
+                        Assert.IsTrue(cover.Ok, cover.Reason);
+                        string id;
+                        do { id = "psd-end-" + suffix++; } while (host.Index.GetModule(id) != null);
+                        cover.Candidate.Id = id;
+                        patch.AddModule(cover.Candidate);
+                    }
+
+                    using var trace = StationEditTrace.BeginMetrics();
+                    sw.Restart();
+                    bool ok = StationEditSession.TryApplyCells(host, patch, "place PSD covers", null, out _, out var code);
+                    sw.Stop();
+                    double commitMs = sw.Elapsed.TotalMilliseconds;
+                    Assert.IsTrue(ok, code);
+
+                    sw.Restart();
+                    staffRenderer.Tick(host.Document, host.Index, frameClock);
+                    sw.Stop();
+                    double staffTickMs = sw.Elapsed.TotalMilliseconds;
+
+                    var mtr = trace.Metrics;
+                    Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "[PSD-COVER-PERF] {0}{1} edge={2} (w={3}, stripped={4}, covers={5}): resolve={6:F2}ms preview={7:F2}ms commit={8:F2}ms staffTick={9:F2}ms docFb={10} viewFb={11} simFb={12} graphNodes={13} touchedNodes={14} instPrefabs={15}",
+                        demoName, stripAllCovers ? "-unbatched" : "", edgeId, edge.Width, removedCovers, covers.Count,
+                        resolveMs, previewMs, commitMs, staffTickMs,
+                        string.IsNullOrEmpty(mtr.DocumentFallbackReason) ? "-" : mtr.DocumentFallbackReason,
+                        string.IsNullOrEmpty(mtr.ViewFallbackReason) ? "-" : mtr.ViewFallbackReason,
+                        string.IsNullOrEmpty(mtr.SimFallbackReason) ? "-" : mtr.SimFallbackReason,
+                        mtr.GraphNodes, mtr.TouchedGraphNodes, mtr.InstantiatedPrefabs));
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(previewObj);
+                    UnityEngine.Object.DestroyImmediate(hostObj);
+                    StationScenePicker.Reset();
+                }
+            }
+
+            RunForDemo("zoo", "edge-track-1-left-1", checkEquivalence: true);
+            RunForDemo("tianhe", "edge-track-53-left", stripAllCovers: false);
+            RunForDemo("tianhe", "edge-track-53-left", stripAllCovers: true);
+        }
     }
 }

@@ -1295,7 +1295,7 @@ export class EquipmentTool extends ToolController {
     }
     if (mod?.type === 'psd-end') {
       if (mod.cfg.variant === 'cover') {
-        mod = snapPsdEndCover(mod, st.station.modules, st.station.lines, directTarget?.id)
+        mod = snapPsdEndCover(mod, st.station.modules, st.station.lines, directTarget?.id, directTarget)
       } else {
         mod.cfg.psd = st.psdEndHeight
         mod = snapPsdEnd(mod, st.station.modules, st.station.lines)
@@ -1389,17 +1389,35 @@ export class EquipmentTool extends ToolController {
     const cells = direct?.type === 'platform-edge'
       ? edgeCells(direct)
       : direct?.type === 'psd-end' ? [[direct.x, direct.y, direct.z] as [number, number, number]] : [cell]
+    let coveredKeys: Set<string> | undefined
+    if (direct) {
+      coveredKeys = new Set()
+      const placedModules = st.station.modules
+      for (let i = 0; i < placedModules.length; i++) {
+        const placed = placedModules[i]
+        if (placed.type === 'psd-end' && placed.cfg.variant === 'cover' && placed.cfg.support === direct.id) {
+          coveredKeys.add(`${placed.x},${placed.y},${placed.z}`)
+        }
+      }
+    }
+    const baseId = nextModuleId(st.station.modules, 'psd-end-cover')
+    const dash = baseId.lastIndexOf('-')
+    const prefix = dash >= 0 ? baseId.slice(0, dash + 1) : 'psd-end-cover-'
+    let nextNum = dash >= 0 ? parseInt(baseId.slice(dash + 1), 10) : st.station.modules.length + 1
+    if (!Number.isFinite(nextNum)) nextNum = st.station.modules.length + 1
     const mods: Module[] = []
     for (const target of cells) {
-      const id = nextModuleId([...st.station.modules, ...mods], 'psd-end-cover')
+      const id = `${prefix}${nextNum}`
       const mod = this.buildPlacementModule('psd-end-cover', target, id, undefined, direct)
       if (!mod) continue
       // A run click fills uncovered cells. Existing covers at the same course
       // already satisfy that tile, so they are not a placement collision.
-      const alreadyCovered = !!direct && st.station.modules.some((placed) => placed.type === 'psd-end' &&
-        placed.cfg.variant === 'cover' && mod.type === 'psd-end' && placed.cfg.support === mod.cfg.support &&
-        placed.x === mod.x && placed.y === mod.y && placed.z === mod.z)
-      if (!alreadyCovered) mods.push(mod)
+      const alreadyCovered = coveredKeys !== undefined && mod.type === 'psd-end' &&
+        mod.cfg.support === direct!.id && coveredKeys.has(`${mod.x},${mod.y},${mod.z}`)
+      if (!alreadyCovered) {
+        mods.push(mod)
+        nextNum++
+      }
     }
     return mods
   }
@@ -1692,7 +1710,7 @@ export class EquipmentTool extends ToolController {
           return
         }
       }
-      st.commit(mods.reduce((state, mod) => addEquipment(state, mod), st.station))
+      st.commit({ ...st.station, modules: [...st.station.modules, ...mods] })
       return
     }
     // A wall-mounted 广告牌 needs only a wall behind it — it may hang over a
@@ -1731,7 +1749,7 @@ export class EquipmentTool extends ToolController {
           return
         }
       }
-      st.commit(mods.reduce((state, mod) => addEquipment(state, mod), st.station))
+      st.commit({ ...st.station, modules: [...st.station.modules, ...mods] })
       return
     }
     const at = moduleAim(st.station, type, { cell, place, solid })
