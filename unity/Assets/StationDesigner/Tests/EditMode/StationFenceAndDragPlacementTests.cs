@@ -947,6 +947,82 @@ namespace Metro.EditModeTests {
             }
         }
 
+        [Test]
+        public void DirectionalAxisObjectsAlignWithDragAndRespondToRRotation() {
+            foreach (var id in new[] {
+                "tv", "tv-double", "clock", "clock-digital", "clock-countdown",
+                "monitor", "monitor-ceiling", "sign", "sign-ceiling",
+                "gate", "gate-new", "metal-detector", "cubicle", "cubicle-toilet",
+            }) {
+                Assert.IsTrue(StationModuleRuns.HasDefinedAxisDirection(id), id + " must align its axis direction on drag");
+            }
+            foreach (var id in new[] { "monitor-wall", "sign-wall", "sign-bracket", "bench-steel-2", "court-pickleball", "fence" }) {
+                Assert.IsFalse(StationModuleRuns.HasDefinedAxisDirection(id), id + " must not use local ±y axis auto-alignment");
+            }
+            Assert.AreEqual(1, StationModuleRuns.LineAxisAlignedRotation(0, 0));
+            Assert.AreEqual(3, StationModuleRuns.LineAxisAlignedRotation(2, 0));
+            Assert.AreEqual(1, StationModuleRuns.LineAxisAlignedRotation(1, 0));
+            Assert.AreEqual(0, StationModuleRuns.LineAxisAlignedRotation(1, 1));
+            Assert.AreEqual(2, StationModuleRuns.LineAxisAlignedRotation(3, 1));
+            Assert.AreEqual(0, StationModuleRuns.LineAxisAlignedRotation(0, 1));
+
+            // 1. Double-sided TV dragged along X aligns viewing arrows along X ([1, 3], pitch 1+1=2 with spacing=1).
+            int rot = 0;
+            ArmModule("tv-double", new JObject { ["rotation"] = rot, ["lineSpacing"] = 1 });
+            Assert.IsTrue(Handle("pointer.down", PointerAtFloor(2, 5, -5, 0, 1, timeMs: 1000)));
+            Assert.IsTrue(Handle("pointer.move", PointerAtFloor(6, 5, -5, -1, 1, timeMs: 1300)));
+            var run = StationCellTool.Preview?.RunPlan;
+            Assert.IsNotNull(run);
+            CollectionAssert.AreEqual(new[] { 1, 3 }, run.Accepted.Where(d => d.X == 2).Select(d => d.Rotation).OrderBy(r => r).ToArray(),
+                "drag along X aligns tv-double viewing arrows along X");
+            CollectionAssert.AreEqual(new[] { 2, 4, 6 }, run.Accepted.Select(d => d.X).Distinct().OrderBy(x => x).ToArray(),
+                "edge-on tv-double pitch = 1 + spacing 1");
+
+            // Pressing R (rotation delta +3 mod 4) mid-drag rotates cleanly 90° every press and updates pitch.
+            (int[] Rots, int[] Xs)[] expected = {
+                (new[] { 0, 2 }, new[] { 2, 5 }),    // broadside pitch = 2 + 1
+                (new[] { 1, 3 }, new[] { 2, 4, 6 }),
+                (new[] { 0, 2 }, new[] { 2, 5 }),
+                (new[] { 1, 3 }, new[] { 2, 4, 6 }),
+            };
+            for (int i = 0; i < expected.Length; i++) {
+                rot = (rot + 3) % 4;
+                ArmModule("tv-double", new JObject { ["rotation"] = rot, ["lineSpacing"] = 1 });
+                run = StationCellTool.Preview?.RunPlan;
+                Assert.IsNotNull(run);
+                CollectionAssert.AreEqual(expected[i].Rots, run.Accepted.Where(d => d.X == 2).Select(d => d.Rotation).OrderBy(r => r).ToArray(),
+                    "R step " + (i + 1) + " rotates tv-double by 90°");
+                CollectionAssert.AreEqual(expected[i].Xs, run.Accepted.Select(d => d.X).Distinct().OrderBy(x => x).ToArray(),
+                    "R step " + (i + 1) + " updates tv-double pitch");
+            }
+            // One more R -> broadside [0, 2], then release commits exact rotated orientation.
+            rot = (rot + 3) % 4;
+            ArmModule("tv-double", new JObject { ["rotation"] = rot, ["lineSpacing"] = 1 });
+            Assert.IsTrue(Handle("pointer.up", PointerAtFloor(6, 5, -5, 0, 0, timeMs: 1350)));
+            var tvs = host.Index.Document.Modules.Where(m => m.Type == "tv").ToArray();
+            Assert.AreEqual(4, tvs.Length);
+            CollectionAssert.AreEqual(new[] { 2, 5 }, tvs.Select(m => m.X).Distinct().OrderBy(x => x).ToArray());
+            CollectionAssert.AreEqual(new[] { 0, 2 }, tvs.Where(m => m.X == 2).Select(m => m.Rotation).OrderBy(r => r).ToArray());
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out var code), code);
+
+            // 2. Single-cell directional pieces align on X and Y drags.
+            foreach (var id in new[] { "gate", "metal-detector", "cubicle" }) {
+                ArmModule(id, new JObject { ["rotation"] = 0, ["lineSpacing"] = 0 });
+                DragFloor(2, 6, -5, 5, 6, -5, button: 0);
+                var placedX = host.Index.Document.Modules.Where(m => m.Type == id).ToArray();
+                Assert.AreEqual(4, placedX.Length, id + " X drag count");
+                Assert.IsTrue(placedX.All(m => m.Rotation == 1), id + " dragged along X aligns to rot 1");
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+
+                ArmModule(id, new JObject { ["rotation"] = 1, ["lineSpacing"] = 0 });
+                DragFloor(8, 2, -5, 8, 5, -5, button: 0);
+                var placedY = host.Index.Document.Modules.Where(m => m.Type == id).ToArray();
+                Assert.AreEqual(4, placedY.Length, id + " Y drag count");
+                Assert.IsTrue(placedY.All(m => m.Rotation == 0), id + " dragged along Y aligns to rot 0");
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+            }
+        }
+
         // ----------------------- 4. No blue selection highlight after place / right-click
 
         [Test]

@@ -295,6 +295,8 @@ namespace Metro.Build {
         internal StationModuleRecord PreviousPsdEnd;
         /// <summary>When true, a dragged stacked 玻璃幕墙 row keeps the lower curtain's facing rotation.</summary>
         public bool LockStackRotation;
+        /// <summary>When true, the player pressed R during a directional drag; skip auto-alignment and keep <see cref="Rotation"/>.</summary>
+        public bool ManualRotation;
         /// <summary>When true, multi-cell dragged run slots skip single-click curtain stack clamping.</summary>
         public bool SkipCurtainStackSnap;
         /// <summary>Wall-line press metadata captured when dragging a wall-mounted run along a wall face.</summary>

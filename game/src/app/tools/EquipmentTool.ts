@@ -63,7 +63,7 @@ import type { Module } from '../../sim/types.ts'
 import { isCounterType } from '../store/catalog.ts'
 import { isDecorType, isFenceType, isStairType, isWallMountedType, signModuleWithPreview, supportsLinePlacement, useStore } from '../store.ts'
 import { straightLineCells } from './geometry/cells.ts'
-import { lineAnchorCount, lineAnchors, lineAxis, lineRunRotation, lineSpan, lineStep, type LineCell } from './geometry/linePlacement.ts'
+import { hasDefinedAxisDirection, lineAnchorCount, lineAnchors, lineAxis, lineAxisAlignedRotation, lineRunRotation, lineSpan, lineStep, type LineCell } from './geometry/linePlacement.ts'
 import { isLineDeletable } from '../../sim/lineDeletion.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
 import { TactileTool } from './TactileTool.ts'
@@ -75,6 +75,7 @@ import type { AreaDrag, HoverTile, PointerInfo } from './ToolContext.ts'
 import { deletionTarget } from './deletionTarget.ts'
 import { canPlaceWithoutFloorHit } from './placementInput.ts'
 import { snapSignToBooth } from '../../sim/boothSigns.ts'
+import { tvBackToBack } from '../../sim/tvs.ts'
 import { boothSignAim, boothSignHitOf } from './boothSignHit.ts'
 
 /** Rotation whose local back points from the stand cell to the hit block. */
@@ -610,6 +611,7 @@ export class EquipmentTool extends ToolController {
       lineDrag: false,
       lineWall,
       lineStackRot,
+      lineLastModuleRot: st.moduleRot,
       linePress: [hit.cell[0], hit.cell[1], hit.cell[2]],
       lineTarget: anchor,
       lineHit: hit.place && hit.point ? {
@@ -780,19 +782,46 @@ export class EquipmentTool extends ToolController {
   }
 
   /**
-   * The run's own rotation and pitch. The first piece is built at the R
-   * rotation so its footprint can say which way it is long; a piece wider than
-   * one tile turns so that long axis follows the drag, and the pitch is that
-   * footprint plus the 间隔 (never less than one cell).
+   * Detect live R rotation changes during an active directional line drag and step
+   * cleanly from the currently displayed effective rotation (so the first R press
+   * always turns 90° instead of repeating an auto-aligned axis).
    */
-  private lineRunSpec(type: string, anchor: LineCell, target: LineCell, wall?: AreaDrag['lineWall'], stackRot?: number): { rot: number; step: number } {
+  private syncLineManualRotation(drag: AreaDrag, moduleRot: number): void {
+    if (!drag.decorLine || drag.mode === 'remove') return
+    const type = drag.lineType ?? ''
+    if (drag.lineLastModuleRot === undefined) {
+      drag.lineLastModuleRot = moduleRot
+      return
+    }
+    if (moduleRot === drag.lineLastModuleRot) return
+    if (drag.lineDrag && !drag.lineWall && drag.lineStackRot === undefined && hasDefinedAxisDirection(type)) {
+      const delta = (((moduleRot - drag.lineLastModuleRot) % 4) + 4) % 4
+      const from = drag.lineManualRot ?? drag.lineLastEffectiveRot ?? drag.lineLastModuleRot
+      drag.lineManualRot = (from + delta) % 4
+      drag.lineLastEffectiveRot = drag.lineManualRot
+    }
+    drag.lineLastModuleRot = moduleRot
+  }
+
+  /**
+   * The run's own rotation and pitch. Objects with defined local ±y axis directions
+   * align that axis with the drag unless the player pressed R during the drag
+   * (`manualRot`), which overrides auto-alignment and rotates freely by 90°.
+   * Non-square footprint pieces (benches, courts) keep turning their long axis
+   * along the drag; the pitch is always the resolved footprint plus the 间隔.
+   */
+  private lineRunSpec(type: string, anchor: LineCell, target: LineCell, wall?: AreaDrag['lineWall'], stackRot?: number, manualRot?: number): { rot: number; step: number } {
     const st = useStore.getState()
     const axis = lineAxis(anchor, target)
     const baseRot = wall?.rot ?? stackRot ?? st.moduleRot
     const base = this.buildLineModules(type, anchor, 'line-probe', baseRot, wall)
     const rotated = isWallMountedType(type) || stackRot !== undefined
       ? baseRot
-      : lineRunRotation(baseRot, axis, lineSpan(base, 0), lineSpan(base, 1))
+      : manualRot !== undefined
+        ? normRot(manualRot)
+        : hasDefinedAxisDirection(type)
+          ? lineAxisAlignedRotation(baseRot, axis)
+          : lineRunRotation(baseRot, axis, lineSpan(base, 0), lineSpan(base, 1))
     const first = rotated === baseRot ? base : this.buildLineModules(type, anchor, 'line-probe-aligned', rotated, wall)
     return { rot: rotated, step: lineStep(first, axis, st.lineSpacing) }
   }
@@ -821,12 +850,20 @@ export class EquipmentTool extends ToolController {
     colliderIds: string[]
   } {
     const check = checkModulePlacements(station, mods.map((module) => ({ id: module.id, module, layer: true })))
-    const used = new Set<string>()
+    const used = new Map<string, Module[]>()
     const blocked = new Set<string>()
     const accepted: Module[] = []
     let reason: EquipmentRefusal | '' = ''
     const block = (module: Module): void => {
       for (const [x, y] of moduleFootprint(module)) blocked.add(`${x},${y},${module.z}`)
+    }
+    const canShare = (key: string, module: Module): boolean => {
+      const occupants = used.get(key)
+      if (!occupants || occupants.length === 0) return true
+      return module.type === 'tv' &&
+        occupants.length === 1 &&
+        occupants[0]!.type === 'tv' &&
+        tvBackToBack(occupants[0]!, module)
     }
     for (const module of mods) {
       const refused = check.refused.get(module.id)
@@ -836,11 +873,15 @@ export class EquipmentTool extends ToolController {
         continue
       }
       const cells = moduleFootprint(module).map(([x, y]) => `${x},${y},${module.z}`)
-      if (cells.some((key) => used.has(key))) {
+      if (cells.some((key) => !canShare(key, module))) {
         block(module)
         continue
       }
-      for (const key of cells) used.add(key)
+      for (const key of cells) {
+        const list = used.get(key)
+        if (list) list.push(module)
+        else used.set(key, [module])
+      }
       accepted.push(module)
     }
     return {
@@ -873,8 +914,9 @@ export class EquipmentTool extends ToolController {
     let anchors: LineCell[] = [drag.anchor]
     let rot = drag.lineStackRot ?? st.moduleRot
     if (!snapped && dragging && (target[0] !== drag.anchor[0] || target[1] !== drag.anchor[1])) {
-      const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
+      const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot, drag.lineManualRot)
       rot = spec.rot
+      drag.lineLastEffectiveRot = spec.rot
       anchors = lineAnchors(drag.anchor, target, spec.step)
     }
     const mods = snapped ?? this.lineCandidates(anchors, type, rot, 'line-preview', drag.lineWall)
@@ -977,9 +1019,11 @@ export class EquipmentTool extends ToolController {
       })
       return
     }
-    const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
+    this.syncLineManualRotation(drag, st.moduleRot)
+    const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot, drag.lineManualRot)
+    drag.lineLastEffectiveRot = spec.rot
     const count = lineAnchorCount(drag.anchor, target, spec.step)
-    const key = [...drag.anchor, ...target, type, drag.lineStackRot ?? st.moduleRot, st.lineSpacing, spec.step, spec.rot, st.stationEpoch].join(':')
+    const key = [...drag.anchor, ...target, type, drag.lineStackRot ?? drag.lineManualRot ?? st.moduleRot, st.lineSpacing, spec.step, spec.rot, st.stationEpoch].join(':')
     if (this.multiPlace.check(count)) {
       scene.setCursor(target, false)
       this.multiPlace.deferRefusal(scene, key, () => {
@@ -1060,8 +1104,9 @@ export class EquipmentTool extends ToolController {
       )
       return
     }
+    this.syncLineManualRotation(drag, st.moduleRot)
     const snapped = this.floorMarkRunCandidates(type, drag.anchor, target, 'line-new')
-    const spec = snapped ? null : this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
+    const spec = snapped ? null : this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot, drag.lineManualRot)
     const anchors = snapped ? [] : lineAnchors(drag.anchor, target, spec!.step)
     const count = snapped ? snapped.length : anchors.length
     this.multiPlace.setNotice(count > this.multiPlace.limit)
@@ -1593,6 +1638,7 @@ export class EquipmentTool extends ToolController {
         return
       }
       if (activeLine.lineDrag) {
+        this.syncLineManualRotation(activeLine, st.moduleRot)
         this.drawLineAdd(target, true)
         return
       }

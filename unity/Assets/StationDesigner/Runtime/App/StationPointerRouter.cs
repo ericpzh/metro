@@ -865,7 +865,8 @@ namespace Metro.App {
             var preview = StationCellTool.Preview;
             if (preview != null && string.Equals(preview.Kind, "run", StringComparison.Ordinal)) {
                 if (StationCellTool.HasGesture && !StationCellTool.Gesture.Dragging &&
-                    !StationCellTool.Gesture.Remove && StationCellTool.Gesture.SingleClickPlan != null) {
+                    !StationCellTool.Gesture.Remove && StationCellTool.Gesture.SingleClickPlan != null &&
+                    StationCellTool.Gesture.SettingsGeneration == StationToolSelection.SettingsGeneration) {
                     editHost.Preview?.Show(StationCellTool.Gesture.SingleClickPlan);
                     StationEditSession.Ghost = editHost.Preview?.Summary("module");
                     return;

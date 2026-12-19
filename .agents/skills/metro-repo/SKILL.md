@@ -905,6 +905,24 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   single-storey runs, multiple along multi-storey escalators and moving walkways)
   floating `0.5 m` above the handrails. Guard with Web `module-build` /
   `model-detail` and Unity `StationPreviewShapeParityTests`.
+- **Drag axis alignment & live `R` rotation**: Non-wall-mounted objects with
+  defined local `±y` viewing, flow, or door axes (`tv`, `tv-double`, `clock`,
+  `clock-digital`, `clock-countdown`, `monitor`, `monitor-ceiling`, `sign`,
+  `sign-ceiling`, `gate`, `gate-new`, `metal-detector`, `cubicle`,
+  `cubicle-toilet`) align that axis **with** the drag direction by default
+  (`x` drag → odd `1`/`3`, `y` drag → even `0`/`2`) while wall-mounted variants
+  stay on their wall face and non-directional footprint pieces (`bench-*`,
+  `court-*`) keep aligning their long footprint axis. Pressing `R` mid-drag
+  steps 90° from the currently displayed effective rotation, locks manual
+  rotation for that drag (overriding auto-alignment and
+  `lineRunRotation` / `LineRunRotation`), recomputes pitch (e.g. `tv`/`tv-double`
+  edge-on = `1`, broadside = `2`), and commits the previewed orientation. Keep
+  Web (`linePlacement.ts`, `ToolContext.ts`, `EquipmentTool.ts` including
+  `tvBackToBack` sharing in `lineAccepted`) and Unity (`StationEditPlanning.cs`,
+  `StationModuleRuns.cs`, `StationCellTool.cs`, `StationPointerRouter.cs`
+  `SettingsGeneration` guard on cached `SingleClickPlan`) in sync. Verify with
+  `game/test/decor-line.test.mjs` and Unity EditMode
+  `StationFenceAndDragPlacementTests.DirectionalAxisObjectsAlignWithDragAndRespondToRRotation`.
 
 ### Per-City TVMs and Turnstiles
 

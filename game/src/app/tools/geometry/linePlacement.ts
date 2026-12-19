@@ -62,6 +62,49 @@ export function lineSpan(modules: readonly Module[], axis: LineAxis): number {
 }
 
 /**
+ * Palette ids whose model defines an explicit viewing, flow, or door axis along
+ * local ±y (`rot = 0 / 2` points north–south / y, `rot = 1 / 3` points east–west / x).
+ * On drag these align that axis **with** the drag direction by default; pressing R
+ * during the drag overrides the alignment and rotates freely by 90°.
+ *
+ * Wall-mounted variants (`monitor-wall`, `sign-wall`, `sign-bracket`) stay on their
+ * aimed wall face and are intentionally excluded.
+ */
+const AXIS_DIRECTION_PALETTES: ReadonlySet<string> = new Set([
+  'tv',
+  'tv-double',
+  'clock',
+  'clock-digital',
+  'clock-countdown',
+  'monitor',
+  'monitor-ceiling',
+  'sign',
+  'sign-ceiling',
+  'gate',
+  'gate-new',
+  'metal-detector',
+  'cubicle',
+  'cubicle-toilet',
+])
+
+/** True when a dragged palette piece has a defined local ±y axis direction. */
+export function hasDefinedAxisDirection(paletteId: string): boolean {
+  return AXIS_DIRECTION_PALETTES.has(paletteId)
+}
+
+/**
+ * Align a piece's local ±y axis direction with `axis`: `axis = 0` (east–west / x)
+ * uses odd rotations (`1` / `3`), `axis = 1` (north–south / y) uses even rotations
+ * (`0` / `2`). Preserves the player's half-turn when swapping axes.
+ */
+export function lineAxisAlignedRotation(baseRot: number, axis: LineAxis): number {
+  const rot = ((baseRot % 4) + 4) % 4
+  const wantParity = axis === 0 ? 1 : 0
+  if (rot % 2 === wantParity) return rot
+  return (rot + (rot % 2 === 0 ? 1 : 3)) % 4
+}
+
+/**
  * Turn a piece whose footprint is not square so its **long axis runs with the
  * drag** — the "thing > 1 m tile follows the drag direction" rule. A square
  * piece (a 1 m tile, a 2 × 2 fixture) keeps the R rotation.

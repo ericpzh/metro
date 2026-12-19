@@ -174,6 +174,46 @@ namespace Metro.Build {
         }
 
         /// <summary>
+        /// Palette ids whose model defines an explicit viewing, flow, or door axis along local ±y
+        /// (`rot = 0 / 2` points north–south / Y, `rot = 1 / 3` points east–west / X).
+        /// On drag these align that axis **with** the drag direction by default; pressing R during
+        /// the drag sets <see cref="StationPlacementRequest.ManualRotation"/> and rotates freely
+        /// by 90° (`linePlacement.ts:hasDefinedAxisDirection`).
+        /// </summary>
+        static readonly HashSet<string> AxisDirectionPalettes = new HashSet<string>(StringComparer.Ordinal) {
+            "tv",
+            "tv-double",
+            "clock",
+            "clock-digital",
+            "clock-countdown",
+            "monitor",
+            "monitor-ceiling",
+            "sign",
+            "sign-ceiling",
+            "gate",
+            "gate-new",
+            "metal-detector",
+            "cubicle",
+            "cubicle-toilet",
+        };
+
+        /// <summary>True when a dragged palette piece has a defined local ±y axis direction.</summary>
+        public static bool HasDefinedAxisDirection(string paletteId) =>
+            !string.IsNullOrEmpty(paletteId) && AxisDirectionPalettes.Contains(paletteId);
+
+        /// <summary>
+        /// Align a piece's local ±y axis direction with <paramref name="axis"/>:
+        /// `axis = 0` (east–west / X) uses odd rotations (`1` / `3`), `axis = 1` (north–south / Y)
+        /// uses even rotations (`0` / `2`), preserving the player's half-turn.
+        /// </summary>
+        public static int LineAxisAlignedRotation(int baseRot, int axis) {
+            int rot = StationFootprints.NormRot(baseRot);
+            int wantParity = axis == 0 ? 1 : 0;
+            if (rot % 2 == wantParity) return rot;
+            return (rot + (rot % 2 == 0 ? 1 : 3)) % 4;
+        }
+
+        /// <summary>
         /// Turn a non-square piece so its long axis runs with the drag while preserving the player's
         /// half-turn (`linePlacement.ts:lineRunRotation`). Square pieces keep <paramref name="baseRot"/>.
         /// </summary>
@@ -292,12 +332,16 @@ namespace Metro.Build {
             int spanX = probe != null ? LineSpan(probe, 0) : 1;
             int spanY = probe != null ? LineSpan(probe, 1) : 1;
             // Wall-mounted pieces keep their wall-facing rotation; slim pillars keep their 0..8 spot;
-            // stacked curtain-wall rows keep the supporting lower curtain's edge orientation.
+            // stacked curtain-wall rows keep the supporting lower curtain's edge orientation;
+            // manual R overrides during a directional drag keep the player's exact 90° rotation;
+            // objects with defined local ±y axis directions align that axis with the drag.
             effectiveRotation = StationModuleFamilies.IsWallPalette(paletteId) ||
                                 IsSlimPillarPalette(paletteId) ||
-                                (template != null && template.LockStackRotation)
+                                (template != null && (template.LockStackRotation || template.ManualRotation))
                 ? baseRot
-                : LineRunRotation(baseRot, axis, spanX, spanY);
+                : HasDefinedAxisDirection(paletteId)
+                    ? LineAxisAlignedRotation(baseRot, axis)
+                    : LineRunRotation(baseRot, axis, spanX, spanY);
             if (effectiveRotation != baseRot && index != null && template != null) {
                 var alignedReq = CloneForCell(template, probeCell, effectiveRotation);
                 alignedReq.SkipPsdCornerSnap = true;
@@ -632,6 +676,7 @@ namespace Metro.Build {
                 PsdEndHeight = template.PsdEndHeight,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap,
                 LockStackRotation = template.LockStackRotation,
+                ManualRotation = template.ManualRotation,
                 SkipCurtainStackSnap = template.SkipCurtainStackSnap || skipCurtainSnap,
                 HasWallLine = template.HasWallLine,
                 WallCourse = template.WallCourse,
@@ -688,6 +733,7 @@ namespace Metro.Build {
                 PsdEndHeight = template.PsdEndHeight,
                 SkipPsdCornerSnap = template.SkipPsdCornerSnap,
                 LockStackRotation = template.LockStackRotation,
+                ManualRotation = template.ManualRotation,
                 SkipCurtainStackSnap = true,
                 HasWallLine = template.HasWallLine,
                 WallCourse = template.WallCourse,

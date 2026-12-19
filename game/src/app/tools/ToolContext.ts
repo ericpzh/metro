@@ -83,6 +83,12 @@ export interface AreaDrag {
   lineWall?: { rot: number; course: number; normal: [number, number] }
   /** Locked facing rotation when dragging a stacked row of 玻璃幕墙 above lower curtains. */
   lineStackRot?: number
+  /** Last store `moduleRot` observed during this line drag, used to detect live R steps. */
+  lineLastModuleRot?: number
+  /** Last effective rotation applied to the dragged run (after auto-alignment or R override). */
+  lineLastEffectiveRot?: number
+  /** Manual rotation override set when the player presses R during a directional line drag. */
+  lineManualRot?: number
   /** The pointed piece a right-drag line delete always includes. */
   lineRemoveId?: string
   /**

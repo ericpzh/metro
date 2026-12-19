@@ -126,6 +126,14 @@ namespace Metro.App {
         public string LineRemoveId = "";
         /// <summary>Whether the flat floor cursor ring should draw during this run gesture.</summary>
         public bool ShowCursor = true;
+        /// <summary>Last tool `rotation` setting observed during this run gesture (for live R steps).</summary>
+        public int LastSettingsRotation;
+        /// <summary>Last effective rotation applied to the dragged run (after auto-alignment or R override).</summary>
+        public int LastEffectiveRotation;
+        /// <summary>True once the player pressed R during a directional drag to override auto-alignment.</summary>
+        public bool HasManualRotation;
+        /// <summary>Manual 90° rotation chosen via R during a directional drag.</summary>
+        public int ManualRotation;
         /// <summary>The previous aim in canvas pixels, for the sampled screen path (plan 30 §2).</summary>
         public float LastAimX, LastAimY;
         public bool HasLastAim;
@@ -366,6 +374,8 @@ namespace Metro.App {
                     Revision = host.CurrentRevision,
                     ToolGeneration = StationToolSelection.Generation,
                     SettingsGeneration = StationToolSelection.SettingsGeneration,
+                    LastSettingsRotation = StationToolSelection.SettingInt("rotation", 0),
+                    LastEffectiveRotation = StationToolSelection.SettingInt("rotation", 0),
                 };
                 Aim(host, hit, pointer, true);
                 return true;
@@ -451,6 +461,8 @@ namespace Metro.App {
                     Revision = host.CurrentRevision,
                     ToolGeneration = StationToolSelection.Generation,
                     SettingsGeneration = StationToolSelection.SettingsGeneration,
+                    LastSettingsRotation = StationToolSelection.SettingInt("rotation", 0),
+                    LastEffectiveRotation = StationToolSelection.SettingInt("rotation", 0),
                 };
                 Aim(host, hit, pointer, true);
                 return true;
@@ -515,6 +527,8 @@ namespace Metro.App {
                 Revision = host.CurrentRevision,
                 ToolGeneration = StationToolSelection.Generation,
                 SettingsGeneration = StationToolSelection.SettingsGeneration,
+                LastSettingsRotation = StationToolSelection.SettingInt("rotation", template.Rotation),
+                LastEffectiveRotation = template.Rotation,
             };
             Aim(host, hit, pointer, true);
             return true;
@@ -1419,6 +1433,7 @@ namespace Metro.App {
                 return previewOut;
             }
             var plan = StationModuleRuns.PlanRun(worldRef.Index, template, anchor, target, current.Dragging, current.Remove);
+            current.LastEffectiveRotation = StationFootprints.NormRot(plan.EffectiveRotation);
             previewOut.RunPlan = plan;
             previewOut.Check = StationModuleRuns.ToCheck(plan);
             var patch = StationModuleRuns.ToPatch(plan);
@@ -1438,7 +1453,21 @@ namespace Metro.App {
             if (current.Run != null) {
                 // Keep wall-face and stacked-curtain orientation metadata from press while following live R / lineSpacing edits.
                 var live = current.Run;
-                if (!live.HasWallLine && !live.LockStackRotation) live.Rotation = StationToolSelection.SettingInt("rotation", live.Rotation);
+                if (!live.HasWallLine && !live.LockStackRotation) {
+                    int settingRot = StationToolSelection.SettingInt("rotation", current.LastSettingsRotation);
+                    if (current.Dragging &&
+                        StationModuleRuns.HasDefinedAxisDirection(live.ToolType) &&
+                        settingRot != current.LastSettingsRotation) {
+                        int delta = ((settingRot - current.LastSettingsRotation) % 4 + 4) % 4;
+                        int from = current.HasManualRotation ? current.ManualRotation : current.LastEffectiveRotation;
+                        current.ManualRotation = (from + delta) % 4;
+                        current.HasManualRotation = true;
+                        current.LastEffectiveRotation = current.ManualRotation;
+                    }
+                    current.LastSettingsRotation = settingRot;
+                    live.ManualRotation = current.HasManualRotation;
+                    live.Rotation = current.HasManualRotation ? current.ManualRotation : settingRot;
+                }
                 live.CalligraphyAxis = StationToolSelection.Setting("calligraphyAxis");
                 live.CalligraphyEnglish = StationToolSelection.SettingBool("calligraphyEnglish");
                 live.LineSpacing = StationModuleRuns.ClampSpacing(StationToolSelection.SettingInt("lineSpacing", live.LineSpacing));

@@ -16,8 +16,10 @@ import { createModule, toState } from '../src/build/model.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
 import { LONG_PRESS_MS } from '../src/app/tools/geometry/pointer.ts'
 import {
+  hasDefinedAxisDirection,
   lineAnchorCount,
   lineAnchors,
+  lineAxisAlignedRotation,
   lineRunRotation,
   lineSpan,
   lineStep,
@@ -243,20 +245,99 @@ test('ceiling fittings space along the slab at the 间隔', () => {
   assert.equal(useStore.getState().past.length, 1)
 })
 
-test('a 1.56 m TV row uses a two-cell pitch at 极短 so screens do not overlap', () => {
+test('a 1.56 m TV row aligns its viewing axis with the drag and uses a two-cell pitch when rotated broadside with R', () => {
   const cells = [
     ...Array.from({ length: 7 }, (_, x) => solid(x, 0, 0)),
     ...Array.from({ length: 7 }, (_, x) => solid(x, 0, 3)),
   ]
-  const h = harness({ cells, type: 'tv' })
-  const preview = h.dragTo([0, 0], [4, 0])
-  assert.equal(preview.mods.length, 3, '极短: a TV spans its own two-cell width, not one cell')
+  const h = harness({ cells, type: 'tv', rot: 0 })
+  h.tool.onDown(h.event(0, 0, 0))
+  h.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+  h.tool.onMove(h.event(4, 0, 0))
+  h.tool.multiPlace.flushPreview()
+  const aligned = h.lastPreview()
+  assert.equal(aligned.mods.length, 5, 'axis-aligned TV is edge-on along X (pitch 1)')
+  assert.deepEqual(aligned.mods.map((m) => [m.x, m.rot]), [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1]])
+
+  // Pressing R mid-drag rotates 90° from the effective aligned rotation (1 -> 0, broadside along X -> pitch 2).
+  useStore.getState().rotateModule()
+  h.tool.refreshHover()
+  const rotated = h.lastPreview()
+  assert.equal(rotated.mods.length, 3, '极短: a broadside TV spans its own two-cell width, not one cell')
+  assert.deepEqual(rotated.mods.map((m) => [m.x, m.rot]), [[0, 0], [2, 0], [4, 0]])
+
+  h.tool.onUp(h.event(4, 0, 0))
   const placed = useStore.getState().station.modules
-  assert.deepEqual(placed.map((m) => m.x), [0, 2, 4])
+  assert.deepEqual(placed.map((m) => [m.x, m.rot]), [[0, 0], [2, 0], [4, 0]])
   assert.ok(placed.every((m) => m.type === 'tv' && m.ceilingAnchored))
   assert.equal(lineStep([createModule('tv', 0, 0, 0, 'probe')], 0, 0), 2)
   assert.ok(TV_MODEL_WIDTH < 2, 'the drawn screen fits inside the two-cell pitch')
   assert.equal(useStore.getState().past.length, 1)
+})
+
+test('objects with defined axis directions align with drag and respond cleanly to R mid-drag', () => {
+  for (const id of [
+    'tv', 'tv-double', 'clock', 'clock-digital', 'clock-countdown',
+    'monitor', 'monitor-ceiling', 'sign', 'sign-ceiling',
+    'gate', 'gate-new', 'metal-detector', 'cubicle', 'cubicle-toilet',
+  ]) {
+    assert.equal(hasDefinedAxisDirection(id), true, id)
+  }
+  for (const id of ['monitor-wall', 'sign-wall', 'sign-bracket', 'bench-steel-2', 'court-pickleball', 'fence']) {
+    assert.equal(hasDefinedAxisDirection(id), false, id)
+  }
+  assert.equal(lineAxisAlignedRotation(0, 0), 1)
+  assert.equal(lineAxisAlignedRotation(2, 0), 3)
+  assert.equal(lineAxisAlignedRotation(1, 0), 1)
+  assert.equal(lineAxisAlignedRotation(1, 1), 0)
+  assert.equal(lineAxisAlignedRotation(3, 1), 2)
+  assert.equal(lineAxisAlignedRotation(0, 1), 0)
+
+  const cells = [
+    ...Array.from({ length: 7 }, (_, x) => solid(x, 0, 0)),
+    ...Array.from({ length: 7 }, (_, x) => solid(x, 0, 3)),
+    ...Array.from({ length: 5 }, (_, y) => solid(0, y, 0)),
+  ]
+  const h = harness({ cells, type: 'tv-double', rot: 0, spacing: 1 })
+  h.tool.onDown(h.event(0, 0, 0))
+  h.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+  h.tool.onMove(h.event(4, 0, 0))
+  h.tool.multiPlace.flushPreview()
+  const rotsAt = (x) => h.lastPreview().mods.filter((m) => m.x === x).map((m) => m.rot).sort((a, b) => a - b)
+  assert.deepEqual(rotsAt(0), [1, 3], 'drag along X aligns tv-double viewing arrows along X')
+  assert.deepEqual([...new Set(h.lastPreview().mods.map((m) => m.x))], [0, 2, 4], 'edge-on pitch = 1 + 1')
+
+  const expected = [
+    { rots: [0, 2], xs: [0, 3] }, // broadside pitch = 2 + 1
+    { rots: [1, 3], xs: [0, 2, 4] },
+    { rots: [0, 2], xs: [0, 3] },
+    { rots: [1, 3], xs: [0, 2, 4] },
+  ]
+  for (let i = 0; i < expected.length; i++) {
+    useStore.getState().rotateModule()
+    h.tool.refreshHover()
+    assert.deepEqual(rotsAt(0), expected[i].rots, `R step ${i + 1} rotates tv-double by 90°`)
+    assert.deepEqual([...new Set(h.lastPreview().mods.map((m) => m.x))], expected[i].xs, `R step ${i + 1} updates pitch`)
+  }
+  // One more R rotates back to [0, 2] and release commits that exact orientation.
+  useStore.getState().rotateModule()
+  h.tool.refreshHover()
+  h.tool.onUp(h.event(4, 0, 0))
+  const placed = useStore.getState().station.modules
+  assert.equal(placed.length, 4)
+  assert.deepEqual([...new Set(placed.map((m) => m.x))].sort((a, b) => a - b), [0, 3])
+  assert.deepEqual(placed.filter((m) => m.x === 0).map((m) => m.rot).sort((a, b) => a - b), [0, 2])
+
+  // Single-cell directional floor pieces (gate, metal-detector, cubicle) align on drag along X and Y.
+  for (const id of ['gate', 'metal-detector', 'cubicle']) {
+    const alongX = harness({ cells, type: id, rot: 0 })
+    alongX.dragTo([0, 0], [3, 0])
+    assert.ok(useStore.getState().station.modules.every((m) => m.rot === 1), `${id} dragged along X aligns to rot 1`)
+
+    const alongY = harness({ cells, type: id, rot: 1 })
+    alongY.dragTo([0, 0], [0, 3])
+    assert.ok(useStore.getState().station.modules.every((m) => m.rot === 0), `${id} dragged along Y aligns to rot 0`)
+  }
 })
 
 test('a right-drag line delete lifts a gapped row whole and restores it in one undo', () => {
