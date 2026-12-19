@@ -323,7 +323,11 @@ namespace Metro.View {
             if (modules == null || modules.Count == 0) return cuts;
 
             var exits = new List<ModuleFacts>();
-            var protect = new HashSet<(int x, int y)>();
+            var protect = new HashSet<StationCellKey>();
+            static void AddProtected(HashSet<StationCellKey> set, StationRunPoint p) {
+                if (Math.Abs(p.Z - Math.Round(p.Z)) >= 1e-6) return;
+                set.Add(new StationCellKey(RoundCell(p.X), RoundCell(p.Y), RoundCell(p.Z)));
+            }
             for (int i = 0; i < modules.Count; i++) {
                 var m = modules[i];
                 if (m == null) continue;
@@ -332,11 +336,11 @@ namespace Metro.View {
                     continue;
                 }
                 if (string.Equals(m.Type, "stair", StringComparison.Ordinal)) {
-                    foreach (var p in StairLandings(m)) protect.Add((RoundCell(p.X), RoundCell(p.Y)));
+                    foreach (var p in StairLandings(m)) AddProtected(protect, p);
                 } else if (string.Equals(m.Type, "escalator", StringComparison.Ordinal)) {
                     double baseZ = Math.Min(m.From.Z, m.To.Z);
                     foreach (var p in StationRunGeometry.EscalatorLandings(m)) {
-                        if (Math.Abs(p.Z - baseZ) <= 1e-9) protect.Add((RoundCell(p.X), RoundCell(p.Y)));
+                        if (Math.Abs(p.Z - baseZ) <= 1e-9) AddProtected(protect, p);
                     }
                 }
             }
@@ -433,25 +437,34 @@ namespace Metro.View {
                     for (int tIdx = 0; tIdx < tiles.Count; tIdx++) {
                         var t = tiles[tIdx];
                         char axis = t.AlongX ? 'x' : 'y';
-                        double ua = t.A - foot;
-                        double ub = t.B - foot;
-                        int first = (int)Math.Floor(Math.Min(ua, ub) + 1e-9);
-                        int last = (int)Math.Ceiling(Math.Max(ua, ub) - 1e-9) - 1;
-                        double across = t.AlongX ? t.Y + .5 + t.Sy : t.X + .5 + t.Sx;
                         double fromAlong = t.AlongX ? s.From.X : s.From.Y;
                         double toAlong = t.AlongX ? s.To.X : s.To.Y;
                         double minAlong = Math.Min(fromAlong, toAlong) + .5 + trim;
                         double maxAlong = Math.Max(fromAlong, toAlong) + .5 - trim;
+                        int tileCoord = t.AlongX ? t.X : t.Y;
+                        double along0 = Math.Max(0.0, minAlong - tileCoord);
+                        double along1 = Math.Min(1.0, maxAlong - tileCoord);
+                        if (along1 <= along0 + 1e-9) continue;
+                        double ua = t.A - foot;
+                        double ub = t.B - foot;
+                        double pa = ua + (ub - ua) * along0;
+                        double pb = ua + (ub - ua) * along1;
+                        int first = (int)Math.Floor(Math.Min(pa, pb) + 1e-9);
+                        int last = (int)Math.Ceiling(Math.Max(pa, pb) - 1e-9) - 1;
+                        double across = t.AlongX ? t.Y + .5 + t.Sy : t.X + .5 + t.Sx;
 
                         var bandCells = CellsOnBand(t, bandHalf);
                         for (int cIdx = 0; cIdx < bandCells.Count; cIdx++) {
                             var (x, y) = bandCells[cIdx];
-                            if (protect.Contains((x, y))) continue;
                             for (int z = first; z <= last; z++) {
+                                var key = new StationCellKey(x, y, z);
+                                if (protect.Contains(key)) continue;
                                 double lo = ua - z;
                                 double hi = ub - z;
-                                if (lo >= 1.0 && hi >= 1.0) continue;
-                                if (lo <= 0.0 && hi <= 0.0) continue;
+                                double pLo = pa - z;
+                                double pHi = pb - z;
+                                if (pLo >= 1.0 && pHi >= 1.0) continue;
+                                if (pLo <= 0.0 && pHi <= 0.0) continue;
 
                                 double baseZ = hasFlightBase ? flightBase - z : 0.0;
                                 bool loRaised = hasFlightBase && lo <= baseZ + 1e-9;
@@ -466,7 +479,6 @@ namespace Metro.View {
                                 if (x1 <= x0 + 1e-9 || y1 <= y0 + 1e-9) continue;
 
                                 var patch = new StationRampPatch(axis, lo, hi, x0, x1, y0, y1, hasFlightBase, baseZ);
-                                var key = new StationCellKey(x, y, z);
                                 if (moduleCutKeys != null) {
                                     ownKeys ??= new HashSet<StationCellKey>();
                                     ownKeys.Add(key);

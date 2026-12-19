@@ -376,7 +376,7 @@ export function rampSlopeCuts(modules: readonly Module[]): Map<number, SlopeCut>
   const exits = modules.filter(m => m.type === 'exit')
   const protect = new Set<string>()
   const protectPoint = (p: Vec3i): void => {
-    protect.add(`${p.x},${p.y}`)
+    protect.add(`${p.x},${p.y},${p.z}`)
   }
   for (const m of modules) {
     if (m.type !== 'stair' && m.type !== 'escalator') continue
@@ -463,29 +463,45 @@ export function rampSlopeCuts(modules: readonly Module[]): Map<number, SlopeCut>
        * piece stands on.
        */
       const base = trimLandings && standsOnOuterBase[flightIndex] ? Math.min(s.from.z, s.to.z) + 1 : undefined
+      const trim = trimLandings ? stairTreadTrim(Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y)) : 0
+      const half = m.type === 'stair' && !stairOnBlockGrid(stairTreadWidth(m)) ? rampBodyHalf(m) : s.coreHalf
       for (const t of tiles) {
         const axis: 'x' | 'y' = t.alongX ? 'x' : 'y'
+        const minAlong = Math.min(s.from[axis], s.to[axis]) + 0.5 + trim
+        const maxAlong = Math.max(s.from[axis], s.to[axis]) + 0.5 - trim
+        const tileCoord = t.alongX ? t.x : t.y
+        const along0 = Math.max(0, minAlong - tileCoord)
+        const along1 = Math.min(1, maxAlong - tileCoord)
+        if (along1 <= along0 + 1e-9) continue
         // Which way round `a`/`b` sit only decides which end of the block is the
         // high one; the block is cut by the plane either way.
         const ua = t.a - foot
         const ub = t.b - foot
+        // Evaluate vertical bounds over the active portion `[along0, along1]` of the
+        // tile so an inset escalator's extrapolated end does not emit phantom cuts
+        // in cells above/below its actual incline span.
+        const pa = ua + (ub - ua) * along0
+        const pb = ua + (ub - ua) * along1
         // The cells the underside passes through: the deepest one it enters, up to
         // the highest one it has not left again. A block entirely under the plane
         // is never reached, and one entirely above it is not reported.
-        const first = Math.floor(Math.min(ua, ub) + 1e-9)
-        const last = Math.ceil(Math.max(ua, ub) - 1e-9) - 1
-        for (const [x, y] of cellsOnBand(t, m.type === 'stair' && !stairOnBlockGrid(stairTreadWidth(m)) ? rampBodyHalf(m) : s.coreHalf)) {
-          if (protect.has(`${x},${y}`)) continue
+        const first = Math.floor(Math.min(pa, pb) + 1e-9)
+        const last = Math.ceil(Math.max(pa, pb) - 1e-9) - 1
+        const across = t.alongX ? t.y + 0.5 + t.sy : t.x + 0.5 + t.sx
+        for (const [x, y] of cellsOnBand(t, half)) {
           for (let z = first; z <= last; z++) {
+            if (protect.has(`${x},${y},${z}`)) continue
             // The plane where it crosses this block, kept unclamped so its slope is the
             // run's: the reader flattens whatever falls outside the block it draws.
             const lo = ua - z
             const hi = ub - z
+            const pLo = pa - z
+            const pHi = pb - z
             // A plane entirely past the block's ceiling cuts nothing; one entirely
             // under its floor has already taken the whole block, which is the carve's
             // business (the run's own cell), not a shave.
-            if (lo >= 1 && hi >= 1) continue
-            if (lo <= 0 && hi <= 0) continue
+            if (pLo >= 1 && pHi >= 1) continue
+            if (pLo <= 0 && pHi <= 0) continue
             // A stair never takes ground below its own base plane (`SlopeCut.base`): an edge of the
             // plane **at or under** it is raised to it, and a cell the plane reaches nowhere above
             // it is left as the whole, level block it is — no shave below the floor the piece stands
@@ -525,11 +541,6 @@ export function rampSlopeCuts(modules: readonly Module[]): Map<number, SlopeCut>
               // wears the piece's own finish unless the block's own top face was painted.
               if (m.cfg.finish) cut.finish = m.cfg.finish
             }
-            const across = t.alongX ? t.y + 0.5 + t.sy : t.x + 0.5 + t.sx
-            const half = m.type === 'stair' && !stairOnBlockGrid(stairTreadWidth(m)) ? rampBodyHalf(m) : s.coreHalf
-            const trim = trimLandings ? stairTreadTrim(Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y)) : 0
-            const minAlong = Math.min(s.from[t.alongX ? 'x' : 'y'], s.to[t.alongX ? 'x' : 'y']) + 0.5 + trim
-            const maxAlong = Math.max(s.from[t.alongX ? 'x' : 'y'], s.to[t.alongX ? 'x' : 'y']) + 0.5 - trim
             const patch: RampSurfacePatch = {
               axis, lo, hi, base: baseZ,
               x0: Math.max(0, (t.alongX ? minAlong : across - half) - x),

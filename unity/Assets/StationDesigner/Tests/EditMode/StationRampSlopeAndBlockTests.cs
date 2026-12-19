@@ -782,5 +782,34 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(zonesAfter.Any(f => f.X == 2 && f.Y == 2 && f.Z == -1),
                 "clearing opening-ceiling must restore the slab as a floor in StationZoneMap");
         }
+
+        [Test]
+        public void UpperLandingDoesNotSuppressLowerStoreySlopeCutAndInsetEmitsNoPhantomCuts() {
+            var upper = EscalatorJson("esc-upper", 36, 2, -10, 36, -18, 1, width: 2, dir: "up");
+            upper["rot"] = 2;
+            upper["cfg"]["incline"] = 30;
+            var lower = EscalatorJson("esc-lower", 36, -8, -10, 36, 10, -20, width: 2, dir: "down");
+            lower["rot"] = 2;
+            lower["cfg"]["incline"] = 30;
+            var read = ReadSave(BaseSave(null, new JArray { upper, lower }));
+            var cuts = StationRampOpenings.RampSlopeCuts(read.Document.Modules);
+
+            foreach (var x in new[] { 35, 36 }) {
+                Assert.IsTrue(cuts.TryGetValue(new StationCellKey(x, 2, -16), out var lowerCut),
+                    $"lower escalator must cut ({x}, 2, -16) beneath upper escalator landing");
+                Assert.AreEqual('y', lowerCut.Axis);
+                Assert.Greater(lowerCut.Lo, 1.0);
+                Assert.Greater(lowerCut.Hi, 0.5);
+                Assert.Less(lowerCut.Hi, 0.7);
+                Assert.IsFalse(cuts.ContainsKey(new StationCellKey(x, 2, -10)),
+                    $"upper escalator lower landing ({x}, 2, -10) must stay protected");
+                Assert.IsFalse(cuts.ContainsKey(new StationCellKey(x, 2, -11)),
+                    $"inset upper escalator must not emit phantom cut at ({x}, 2, -11)");
+                Assert.IsFalse(cuts.ContainsKey(new StationCellKey(x, -18, 2)),
+                    $"inset upper escalator must not emit phantom cut at ({x}, -18, 2)");
+                Assert.IsTrue(cuts.ContainsKey(new StationCellKey(x, -18, 1)),
+                    $"upper escalator upper landing ({x}, -18, 1) must keep its recess and incline cut");
+            }
+        }
     }
 }

@@ -185,11 +185,15 @@ encoding (`World.trainRenderState`) and renderer decoding.
     (`e.z0 > m.z + 1.25`) reserve **only** the cells their actual 3D body intersects; never add
     raw `occupyingCells(m)` at `m.z` for them, or empty air at `m.z` becomes an invisible
     blocker with `blockers: []`.
-- **Exact ramp undersides and carving (`sim/openings.ts`, `sim/rampSurface.ts`, `build/model/Lifts.ts`)** — Vertical
+- **Exact ramp undersides and carving (`sim/openings.ts`, `sim/rampSurface.ts`, `build/model/Lifts.ts`, Unity `StationRampOpenings`)** — Vertical
   underside drops below the walking line are `RAMP_FOOT = 0.5 m` (escalators) and
   `STAIR_BODY_DROP = 0.36 m` (stairs). `carveRampOpenings` opens only a ramp's lane span
   (`Ramp.coreHalf`); grazed side blocks become derived `rampThinCells` (preserving user-cut
-  `CellShape`s). Lift shafts emit vertical segments (`Ramp.liftSize = 2 | 3`) so fresh
+  `CellShape`s). `rampSlopeCuts` / `StationRampOpenings.RampSlopeCutsCore` key landing
+  protection by 3D `(x, y, z)` (integer `z` only, matching `carveRampOpenings`) so a ramp
+  landing on one storey never suppresses slope cuts for stacked ramps on another storey, and
+  evaluate each tile's vertical cell range over its clipped active span `[along0, along1]` so
+  inset escalators never emit phantom cuts above/below their incline ends. Lift shafts emit vertical segments (`Ramp.liftSize = 2 | 3`) so fresh
   placement (`addEquipment`) and upward/downward `extendLift` displace solid blocks and wall
   blocks strictly inside `size × size × (lo, hi)` while protecting the base floor at `lo`,
   leaving the upper cap slab at `hi` intact, and deriving virtual street ground openings and

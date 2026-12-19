@@ -787,3 +787,37 @@ test('a 扶梯 derives no filling: its own piece draws that body', () => {
   assert.equal(rampFillKeys(solid, cuts).size, 0, 'the escalator derives a filling its piece already draws')
   for (const cut of cuts.values()) assert.equal(cut.ownBody, true, 'the cut does not say its piece draws the body')
 })
+
+test('a landing on one storey does not suppress slope cuts on another storey in the same column', () => {
+  // Stacked multi-level escalators (西塱): upper escalator's lower landing sits at (36, 2, -10)
+  // while the lower escalator climbs under (36, 2, -16) and (35, 2, -16). Landing protection
+  // must be keyed by 3D (x, y, z) rather than 2D (x, y), and an inset escalator must not emit
+  // phantom cuts in cells above/below its active incline span.
+  const upper = {
+    id: 'esc-upper',
+    type: 'escalator',
+    x: 36, y: 2, z: -10, rot: 2,
+    from: { x: 36, y: 2, z: -10 },
+    to: { x: 36, y: -18, z: 1 },
+    cfg: { incline: 30, dir: 'up', width: 2, style: 'glass' },
+  }
+  const lower = {
+    id: 'esc-lower',
+    type: 'escalator',
+    x: 36, y: 10, z: -20, rot: 2,
+    from: { x: 36, y: -8, z: -10 },
+    to: { x: 36, y: 10, z: -20 },
+    cfg: { incline: 30, dir: 'down', width: 2, style: 'glass' },
+  }
+  const cuts = rampSlopeCuts([upper, lower])
+  for (const x of [35, 36]) {
+    const cut = cuts.get(packKey(x, 2, -16))
+    assert.ok(cut, `lower escalator must still cut (${x}, 2, -16) beneath upper escalator landing`)
+    assert.equal(cut.axis, 'y')
+    assert.ok(cut.lo > 1 && cut.hi > 0.5 && cut.hi < 0.7, `unexpected cut at (${x}, 2, -16): ${cut.lo}..${cut.hi}`)
+    assert.equal(cuts.get(packKey(x, 2, -10)), undefined, `upper escalator lower landing (${x}, 2, -10) stays protected`)
+    assert.equal(cuts.get(packKey(x, 2, -11)), undefined, `inset upper escalator must not emit phantom cut at (${x}, 2, -11)`)
+    assert.equal(cuts.get(packKey(x, -18, 2)), undefined, `inset upper escalator must not emit phantom cut at (${x}, -18, 2)`)
+    assert.ok(cuts.get(packKey(x, -18, 1)), `upper escalator upper landing (${x}, -18, 1) keeps its recess and incline cut`)
+  }
+})
