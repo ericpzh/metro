@@ -561,3 +561,15 @@ place the emitter 52.5 mm forward along the tilted lens normal.
 (114° and 42° full angles) with the existing night gate. Exclude these from
 ceiling clusters, ceiling reflections and the indoor ceiling field.
 Run `StationBulbLightsTests.WallLightAimsFromItsOwnCourse` in EditMode.
+
+## Direction ground arrows (`floor-mark` `direction`)
+
+`StationFloorMarkArtwork` (`Metro.App.Views`, paired with `game/src/unity-web/floorMarkProvider.ts`
+wired in `main.tsx`) binds `floor-mark` (`variant: "direction"`) arrows to their selected line's
+colour and name (`ResolveLine` mirrors Web's `floorMarkLine`), synthesizing an immediate C# arrow
+texture on frame 0 and upgrading the cached `Texture2D` in-place via `floorMarkRequest` →
+`floorMark.chunk` / `floorMark.ready` (vertically flipped for glTFast UVs) across
+`StationSurfaceModuleRenderer` (initial build, incremental delta, fallback, and
+`TryExtractTileParts`), `StationPlacementPreview`, `StationExplodedTrayBuilder`, and
+`StationVideoCaptureHost`. Verify with `StationFloorMarkArtworkTests` and
+`unity/tests/unity-providers-and-verbs.test.mjs`.

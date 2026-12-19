@@ -8,6 +8,15 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { stubCanvas } from '../../game/test/support/stub-canvas.mjs'
 import {
+  FLOOR_MARK_DEFAULT_COLOUR,
+  FLOOR_MARK_HEIGHT,
+  FLOOR_MARK_WIDTH,
+  createFloorMarkPort,
+  floorMarkColour,
+  isFloorMarkRequest,
+  paintFloorMarkCanvas,
+} from '../../game/src/unity-web/floorMarkProvider.ts'
+import {
   PSD_HEADER_DEFAULT_COLOUR,
   PSD_HEADER_PANEL_HEIGHT,
   createPsdHeaderPort,
@@ -805,4 +814,59 @@ test('setLevelBase delegates to host commitLevelBase without mutating local stor
     registerStationHostCommit(prevPort)
     useStore.setState({ station: prevStation, activeZ: prevActiveZ })
   }
+})
+
+/* ----------------------------------------------------------- floor-mark direction provider */
+
+test('paintFloorMarkCanvas draws selected line name, Line id subtitle, and colour, and port streams chunks', () => {
+  assert.equal(floorMarkColour('#F3CF19'), '#f3cf19')
+  assert.equal(floorMarkColour('#abc'), '#abc')
+  assert.equal(floorMarkColour('not-a-hex'), FLOOR_MARK_DEFAULT_COLOUR)
+
+  const factory = surfaceFactory({ png: 'YWJjZGVm' })
+  const painted = paintFloorMarkCanvas(
+    { key: 'fm-dir|1|1号线|#f3cf19', lineId: '1', lineName: '1号线', colour: '#f3cf19' },
+    { createSurface: factory.factory },
+  )
+  assert.ok(painted)
+  assert.equal(painted.width, FLOOR_MARK_WIDTH)
+  assert.equal(painted.height, FLOOR_MARK_HEIGHT)
+  assert.equal(painted.pngBase64, 'YWJjZGVm')
+  assert.ok(factory.created[0].record.texts.includes('1号线'))
+  assert.ok(factory.created[0].record.texts.includes('Line 1'))
+
+  const sent = []
+  const port = createFloorMarkPort(
+    (type, payload) => sent.push({ type, payload }),
+    item => paintFloorMarkCanvas(item, { createSurface: surfaceFactory({ png: 'UE5H' }).factory }),
+  )
+  const req = JSON.stringify({
+    schemaVersion: 2,
+    kind: 'floorMarkRequest',
+    id: 'fm-1',
+    sessionId: 's-1',
+    revision: 4,
+    payload: {
+      requestId: 'fm-1',
+      marks: [{ key: 'fm-dir|1|1号线|#f3cf19', lineId: '1', lineName: '1号线', colour: '#f3cf19' }],
+    },
+  })
+  assert.equal(isFloorMarkRequest(req), true)
+  assert.equal(isFloorMarkRequest({ kind: 'other' }), false)
+  assert.equal(port.receive(req), true)
+  assert.equal(sent.length, 2)
+  assert.equal(sent[0].type, 'floorMark.chunk')
+  assert.equal(sent[0].payload.key, 'fm-dir|1|1号线|#f3cf19')
+  assert.equal(sent[0].payload.index, 0)
+  assert.equal(sent[0].payload.data, 'UE5H')
+  assert.equal(sent[1].type, 'floorMark.ready')
+  assert.equal(sent[1].payload.requestId, 'fm-1')
+  assert.deepEqual(sent[1].payload.marks, [{ key: 'fm-dir|1|1号线|#f3cf19', width: FLOOR_MARK_WIDTH, height: FLOOR_MARK_HEIGHT }])
+
+  port.dispose()
+  assert.equal(port.receive(req), false)
+
+  const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
+  assert.match(mainSource, /createFloorMarkPort\(\)/)
+  assert.match(mainSource, /floorMarks\.receive\(parsed\)/)
 })

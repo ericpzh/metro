@@ -464,7 +464,8 @@ namespace Metro.App {
                     (StationExitArtwork.Provider?.OpenRequests ?? 0) +
                     (PsdHeaderArtwork.Provider?.OpenRequests ?? 0) +
                     (StationCalligraphyArtwork.CurrentScope?.Provider?.OpenRequests ?? 0) +
-                    TrainMarkTextureCache.InFlightCount;
+                    TrainMarkTextureCache.InFlightCount +
+                    StationFloorMarkArtwork.InFlightCount;
 
                 if (open == 0) settled++;
                 else settled = 0;

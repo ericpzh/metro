@@ -1068,7 +1068,7 @@ namespace Metro.App.Views {
                     int trayIdx = plan.IndexOfLevel(ownerLevel);
                     if (trayIdx < 0 || !modulesById.TryGetValue(id, out var modRecord) || modRecord?.Facts == null) continue;
                     if (!StationSurfaceModuleRenderer.TryExtractTileParts(
-                            modRecord.Facts, allModuleFacts, catalogue, tempSurfaceParts, out var placement, out _)) {
+                            modRecord.Facts, allModuleFacts, catalogue, tempSurfaceParts, out var placement, out _, document)) {
                         continue;
                     }
                     for (int p = 0; p < tempSurfaceParts.Count; p++) {

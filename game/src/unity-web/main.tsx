@@ -51,6 +51,7 @@ import { createPsdHeaderPort } from './psdHeaderProvider.ts'
 import { createExitFacePort } from './exitFaceProvider.ts'
 import { createCalligraphyFacePort } from './calligraphyFaceProvider.ts'
 import { createTrainMarkPort } from './trainMarkProvider.ts'
+import { createFloorMarkPort } from './floorMarkProvider.ts'
 import { attachKeyboardNavigation } from './keyboardNavigation.ts'
 import { applyUnityClock, bindSimulationPort, createSimulationPort, receiveHostState, simulationStoreActions } from './simulationAdapter.ts'
 import { applyHostStatistics, createStatisticsAdapter } from './statisticsAdapter.ts'
@@ -641,6 +642,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   const exitFaces = createExitFacePort()
   const calligraphyFaces = createCalligraphyFacePort()
   const trainMarks = createTrainMarkPort()
+  const floorMarks = createFloorMarkPort()
   const onState = (event: Event): void => {
     const detail = (event as CustomEvent<string>).detail
     let parsed: unknown = detail
@@ -652,6 +654,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     if (exitFaces.receive(parsed)) return
     if (calligraphyFaces.receive(parsed)) return
     if (trainMarks.receive(parsed)) return
+    if (floorMarks.receive(parsed)) return
     stationBridge.receiveObject(parsed)
   }
   window.addEventListener('metro:station-state', onState)
@@ -1487,6 +1490,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     exitFaces.dispose()
     calligraphyFaces.dispose()
     trainMarks.dispose()
+    floorMarks.dispose()
     detachCanvas()
     detachUnsavedBeforeUnload()
     detachPointer()
