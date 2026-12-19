@@ -685,7 +685,7 @@ export function meshChunk(
    * Without this the block behind a 半墙 culled the very face its clear half
    * leaves exposed, and the end of a run showed a hole into the block behind.
    */
-  const coversSide = (nx: number, ny: number, nz: number, facing: 'e' | 'w' | 'n' | 's', current?: BlockInset, currentShape?: CellShape): boolean => {
+  const coversSide = (nx: number, ny: number, nz: number, facing: 'e' | 'w' | 'n' | 's', current?: BlockInset, currentShape?: CellShape, ignoreSlope = false): boolean => {
     const neighbor = insets?.get(key(nx, ny, nz))
     if (neighbor) {
       if ((facing === 'e' && neighbor.x1 < 1) || (facing === 'w' && neighbor.x0 > 0) ||
@@ -695,7 +695,7 @@ export function meshChunk(
       } else if (neighbor.x0 > (current?.x0 ?? 0) || neighbor.x1 < (current?.x1 ?? 1)) return false
     }
     const shape = thin?.get(key(nx, ny, nz))
-    if (slope?.has(key(nx, ny, nz))) return false
+    if (!ignoreSlope && slope?.has(key(nx, ny, nz))) return false
     if (shape === undefined) return true
     if (shape.kind === 'triangle') {
       if (shape.triangle !== 'plan') return shape.side === facing
@@ -878,10 +878,10 @@ export function meshChunk(
     }
 
     const nearSlope = cut !== undefined || slope?.has(key(x + 1, y, z)) || slope?.has(key(x - 1, y, z)) || slope?.has(key(x, y + 1, z)) || slope?.has(key(x, y - 1, z))
-    const neighbours = (nearSlope ? [[1, 0], [-1, 0], [0, 1], [0, -1]] : []).flatMap(([dx, dy]) => {
+    const neighbours = (nearSlope ? ([[1, 0, 'w'], [-1, 0, 'e'], [0, 1, 's'], [0, -1, 'n']] as const) : []).flatMap(([dx, dy, facing]) => {
       if (!isSolid(x + dx, y + dy, z)) return []
       const neighbour = slope?.get(key(x + dx, y + dy, z))
-      if (!neighbour) return []
+      if (!neighbour || !coversSide(x + dx, y + dy, z, facing, insets?.get(k), ownShape, true)) return []
       const patches = (neighbour.patches ?? [{ ...neighbour, x0: 0, x1: 1, y0: 0, y1: 1 }]).map(p => ({ ...p,
         lo: p.lo - (p.hi - p.lo) * (p.axis === 'x' ? dx : dy),
         hi: p.hi - (p.hi - p.lo) * (p.axis === 'x' ? dx : dy),
@@ -930,6 +930,8 @@ export function meshChunk(
               if (!cellBoundary) return 0
               const dx = Math.round(nx), dy = Math.round(ny)
               if (!isSolid(x + dx, y + dy, z)) return 0
+              const facing: 'e' | 'w' | 'n' | 's' = dx > 0 ? 'w' : dx < 0 ? 'e' : dy > 0 ? 's' : 'n'
+              if (!coversSide(x + dx, y + dy, z, facing, insets?.get(k), ownShape, true)) return 0
               const other = slope?.get(key(x + dx, y + dy, z))
               return other ? rampSurfaceHeight(other, px - dx, py - dy) : 1
             }

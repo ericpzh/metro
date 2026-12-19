@@ -1019,7 +1019,8 @@ namespace Metro.View {
                         var (dx, dy) = CardinalOffsets[ni];
                         if (!IsSolid(x + dx, y + dy, z)) continue;
                         var neighbour = CutAt(x + dx, y + dy, z);
-                        if (neighbour == null) continue;
+                        var nFacing = dx > 0 ? StationFace.W : dx < 0 ? StationFace.E : dy > 0 ? StationFace.S : StationFace.N;
+                        if (neighbour == null || !CoversSide(x + dx, y + dy, z, nFacing, session.InsetAt(key), shape, true)) continue;
                         var patches = new List<StationRampPatch>();
                         foreach (var patch in neighbour.PatchList) {
                             var shift = patch.Axis == 'x' ? dx : dy;
@@ -1110,6 +1111,8 @@ namespace Metro.View {
                                     var ddx = (int)Math.Round(nx);
                                     var ddy = (int)Math.Round(ny);
                                     if (!IsSolid(x + ddx, y + ddy, z)) return 0;
+                                    var oFacing = ddx > 0 ? StationFace.W : ddx < 0 ? StationFace.E : ddy > 0 ? StationFace.S : StationFace.N;
+                                    if (!CoversSide(x + ddx, y + ddy, z, oFacing, session.InsetAt(key), shape, true)) return 0;
                                     var other = CutAt(x + ddx, y + ddy, z);
                                     return other != null ? RampSurfaceHeight(other, px - ddx, py - ddy) : 1;
                                 }
@@ -1391,7 +1394,7 @@ namespace Metro.View {
 
             /* ----------------------------------------------------- neighbour tests */
 
-            bool CoversSide(int nx, int ny, int nz, StationFace facing, StationCellInset current, StationCellShape currentShape) {
+            bool CoversSide(int nx, int ny, int nz, StationFace facing, StationCellInset current, StationCellShape currentShape, bool ignoreSlope = false) {
                 var neighbourKey = new StationCellKey(nx, ny, nz);
                 var inset = session.InsetAt(neighbourKey);
                 if (!inset.IsFull) {
@@ -1401,7 +1404,7 @@ namespace Metro.View {
                         if (inset.Y0 > current.Y0 || inset.Y1 < current.Y1) return false;
                     } else if (inset.X0 > current.X0 || inset.X1 < current.X1) return false;
                 }
-                if (session.HasSlope(neighbourKey)) return false;
+                if (!ignoreSlope && session.HasSlope(neighbourKey)) return false;
                 var shape = session.ShapeAt(neighbourKey);
                 if (shape.IsFull) return true;
                 if (shape.IsTriangle) {

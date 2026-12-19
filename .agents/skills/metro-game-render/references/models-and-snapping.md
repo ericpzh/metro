@@ -323,9 +323,13 @@ identical.
 ## Exact Ramp Undersides, Chunk Meshing & Ceilings
 
 * **Sharp blockwork** (`chunkMesher.ts`): 1 m cube profiles with zero bevel/rounding;
-  exposed sides cull only against covering neighbours (`coversSide`). Supports
-  half-walls, quarter-cell corners, compound cut masks (`cuts`), 45° upper/lower wedges
-  (`wedgeSlope`), and PSD track-side `platformBlockInsets`.
+  exposed sides cull only against covering neighbours (`coversSide`), including inside
+  the slope-partitioning path (`neighbours` and `otherHeight` check
+  `coversSide(..., ignoreSlope = true)` so non-covering half-walls, corners, compound
+  cuts, wedges, and insets never cull adjacent faces; mirrored in Unity's
+  `StationCellMesher.cs` `CoversSide`). Supports half-walls, quarter-cell corners,
+  compound cut masks (`cuts`), 45° upper/lower wedges (`wedgeSlope`), and PSD
+  track-side `platformBlockInsets`.
 * **Exact ramp underside surfaces** (`rampSurfaceMesh.ts`): `rampSurfaceRegions` splits
   every slope-cut cell at all `SlopeCut.patches` footprint bounds, `[0, 1]` clamps,
   `SlopeCut.base` clamps (outer lower landing only — interior stair landings never

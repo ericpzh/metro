@@ -190,3 +190,48 @@ test('footprint-only changes invalidate the cut chunk and its neighbour across a
     assert.deepEqual(snapshot(incremental), snapshot(fresh), 'chunk halo reused a stale wall beside the changed cut')
   } finally { incremental.disposeChunks(); fresh.disposeChunks(); material.dispose() }
 })
+
+test('non-covering half-wall neighbours keep their full adjoining face next to slope cuts', () => {
+  const k = packKey(0, 0, 0)
+  const solid = buildSolidSet([
+    { x: 0, y: 0, z: 0, fill: 'solid' },
+    { x: 1, y: 0, z: 0, fill: 'solid' },
+    { x: 0, y: -1, z: 0, fill: 'solid' },
+  ])
+  const thin = new Map([
+    [packKey(1, 0, 0), { kind: 'half', side: 's' }],
+    [packKey(0, -1, 0), { kind: 'half', side: 'e' }],
+  ])
+  const slope = new Map([
+    [packKey(1, 0, 0), { axis: 'y', lo: 0.2, hi: 0.9 }],
+  ])
+  const mesh = meshChunk(solid, new Map(), 0, -16, 0, 0, new Set([k]), undefined, [{ x: 0, y: 0, z: 0 }], thin, slope)
+  const faceZRange = (nx, ny) => {
+    let minZ = Infinity, maxZ = -Infinity, count = 0
+    for (const part of mesh.parts) for (let i = 0; i < part.positions.length; i += 3) {
+      if (Math.abs(part.normals[i] - nx) > 0.1 || Math.abs(part.normals[i + 1] - ny) > 0.1) continue
+      minZ = Math.min(minZ, part.positions[i + 2])
+      maxZ = Math.max(maxZ, part.positions[i + 2])
+      count++
+    }
+    return { count, minZ, maxZ }
+  }
+  const south = faceZRange(0, -1)
+  assert.ok(south.count > 0, 'south face against uncut half-wall:e was culled')
+  close(south.minZ, 0)
+  close(south.maxZ, 1)
+  const east = faceZRange(1, 0)
+  assert.ok(east.count > 0, 'east face against slope-cut half-wall:s was culled')
+  close(east.minZ, 0)
+  close(east.maxZ, 1)
+
+  // Also when the cell itself has a slope cut (or a covering slope neighbour),
+  // otherHeight must still not cull a face against a non-covering half-wall.
+  const cutSelf = new Map([[k, { axis: 'x', lo: 0.4, hi: 0.9 }]])
+  const meshSelf = meshChunk(solid, new Map(), 0, -16, 0, 0, new Set([k]), undefined, [{ x: 0, y: 0, z: 0 }], thin, cutSelf)
+  let southSelf = 0
+  for (const part of meshSelf.parts) for (let i = 0; i < part.normals.length; i += 3) {
+    if (part.normals[i + 1] < -0.9) southSelf++
+  }
+  assert.ok(southSelf > 0, 'slope-cut block culled its face against a non-covering half-wall')
+})
