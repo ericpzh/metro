@@ -28,6 +28,8 @@ test.beforeEach(() => {
     paintBaseMode: 'single',
     paintFinish: 'floor.granite',
     enamelColour: finishDef('wall.enamel').tint,
+    ceramicColour: finishDef('wall.ceramic').tint,
+    floorTileColour: finishDef('floor.tile').tint,
     plasterColour: finishDef('wall.plaster').tint,
     aluzincColour: finishDef('roof.aluzinc').tint,
     marbleColour: finishDef('floor.marble').tint,
@@ -68,6 +70,28 @@ test('a fresh 搪瓷板 colour keeps the mode and reaches the brush', () => {
   assert.equal(st().paintMode, 'surface')
   assert.equal(finishBaseId(st().paintFinish), 'wall.enamel')
   assert.equal(finishTint(st().paintFinish), 0xff8800, 'the brush must carry the picked colour, not the previous one')
+})
+
+test('瓷砖 remembers its own colour independently and keeps the brush mode', () => {
+  st().setPaintMode('surface')
+  st().setEnamelColour(0x1188ee)
+  st().setCeramicColour(0xdfb9c1)
+  st().selectPaintFinish(customFinishId('wall.ceramic', st().ceramicColour))
+  assert.equal(st().paintMode, 'surface')
+  assert.equal(finishBaseId(st().paintFinish), 'wall.ceramic')
+  assert.equal(finishTint(st().paintFinish), 0xdfb9c1)
+  assert.equal(st().enamelColour, 0x1188ee)
+})
+
+test('地砖 remembers its own colour independently and keeps the brush mode', () => {
+  st().setPaintMode('surface')
+  st().setCeramicColour(0xdfb9c1)
+  st().setFloorTileColour(0xc8d2dc)
+  st().selectPaintFinish(customFinishId('floor.tile', st().floorTileColour))
+  assert.equal(st().paintMode, 'surface')
+  assert.equal(finishBaseId(st().paintFinish), 'floor.tile')
+  assert.equal(finishTint(st().paintFinish), 0xc8d2dc)
+  assert.equal(st().ceramicColour, 0xdfb9c1)
 })
 
 test('涂料 remembers its own colour and keeps the surface brush mode', () => {

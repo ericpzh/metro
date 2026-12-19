@@ -1407,6 +1407,11 @@
       "id": "light-spot",
       "file": "light-spot.png",
       "bytes": 4974
+    },
+    {
+      "id": "finish-wall-ceramic",
+      "file": "finish-wall-ceramic.png",
+      "bytes": 20098
     }
   ]
 }

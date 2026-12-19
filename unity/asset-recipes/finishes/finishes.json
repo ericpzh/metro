@@ -2,7 +2,7 @@
   "version": 1,
   "generatedBy": "tools/unity-assets/export-station-finishes.mjs",
   "source": {
-    "sha": "5a6c6974b4cc85cc024ae3e71015442994f8374a",
+    "sha": "4bed90ccf22a64ec7df84000ab899547f8362f26",
     "finishes": "game/src/sim/finishes.ts",
     "materials": "game/src/render/materials.ts",
     "contactFinishes": "game/src/sim/contactFinishes.ts"
@@ -84,15 +84,22 @@
       ]
     },
     {
+      "fam": "tile",
+      "label": "砖",
+      "ids": [
+        "wall.ceramic",
+        "floor.tile",
+        "roof.tile"
+      ]
+    },
+    {
       "fam": "other",
       "label": "其他",
       "ids": [
         "wall.enamel",
         "wall.plaster",
         "floor.track",
-        "floor.tile",
-        "roof.aluzinc",
-        "roof.tile"
+        "roof.aluzinc"
       ]
     }
   ],
@@ -331,13 +338,13 @@
       "albedo": "floor.tile.png",
       "albedoBytes": 505,
       "albedoSha256": "1ff00b5824404a797adf67ce96903a148d5b8c8df0fb79c2b6a4e991ea74abfe",
-      "detail": null,
-      "detailSha256": null,
+      "detail": "detail/floor.tile.png",
+      "detailSha256": "cd9dd1f4000e5611d74f3284265818c25113e91929c837ca72907f7ffa9f9495",
       "surface": "surface/floor.tile.png",
       "surfaceSha256": "80a35d45140ce71f05c89ec6ea37668ab7ac06cafe82c1cb9df1c6c6a4c1af94",
       "tintMode": "baked",
       "baseTint": null,
-      "neutral": false,
+      "neutral": true,
       "repeatU": 1,
       "repeatV": 1,
       "metresPerTile": 1,
@@ -683,6 +690,35 @@
       "colorSpace": "sRGB"
     },
     {
+      "id": "wall.ceramic",
+      "baseId": "wall.ceramic",
+      "label": "瓷砖",
+      "family": "wall",
+      "look": "ceramic",
+      "tint": "e7dfca",
+      "speed": 1,
+      "cover": false,
+      "albedo": "wall.ceramic.png",
+      "albedoBytes": 56721,
+      "albedoSha256": "20b6478eea6a0b8d37d68b7b35c00bec7210da4e277b30bf31363c1dd79a334b",
+      "detail": "detail/wall.ceramic.png",
+      "detailSha256": "b3106c887e90b843ee58571514b3fbb2dc9b7751d7e614859e651b0ff071712d",
+      "surface": "surface/wall.ceramic.png",
+      "surfaceSha256": "db5d93c7efaa6ce7ed2e29fb3f3ced5f793211ba5b2ffa13a549f57f5ca1375d",
+      "tintMode": "baked",
+      "baseTint": null,
+      "neutral": true,
+      "repeatU": 1,
+      "repeatV": 1,
+      "metresPerTile": 1,
+      "roughness": 0.18,
+      "metalness": 0.06,
+      "width": 512,
+      "height": 512,
+      "doubleSided": false,
+      "colorSpace": "sRGB"
+    },
+    {
       "id": "wall.stainless",
       "baseId": "wall.stainless",
       "label": "不锈钢",
@@ -883,12 +919,12 @@
     }
   ],
   "totals": {
-    "finishes": 28,
-    "stockFinishes": 27,
+    "finishes": 29,
+    "stockFinishes": 28,
     "tintedFinishes": 1,
-    "textures": 28,
-    "detailTextures": 5,
-    "surfaceTextures": 13,
-    "bytes": 18235001
+    "textures": 29,
+    "detailTextures": 7,
+    "surfaceTextures": 14,
+    "bytes": 18314816
   }
 }

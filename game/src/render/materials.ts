@@ -10,7 +10,7 @@ import { MarbleTileMaterial } from './marbleRelief.ts'
 import { createCommonStainless } from './commonMaterials.ts'
 import { TriangularLatticeMaterial } from './ceilingLattice.ts'
 import { ConcreteFormworkMaterial } from './concreteFormwork.ts'
-import { BaffleCeilingMaterial, PanelReliefMaterial, type PanelReliefConfig } from './finishRelief.ts'
+import { BaffleCeilingMaterial, CeramicTileMaterial, PanelReliefMaterial, type PanelReliefConfig } from './finishRelief.ts'
 import { ROOF_GRAIN_METRES, ROOF_GRAIN_RESOLUTION, isRoofLook, roofGrainSampler } from './roofFinish.ts'
 import { AluzincRoofMaterial, RoofTileMaterial } from './roofRelief.ts'
 import { DEFAULT_FINISH, FINISH_LIST, RAMP_SOFFIT_FINISH, finishBaseId, finishDef, finishTint, type FinishDef } from '../sim/finishes.ts'
@@ -23,6 +23,8 @@ const STOCK_FINISHES: ReadonlySet<FinishId> = new Set<FinishId>([
 ])
 
 export const METAL_STRIP_TILE_METRES = 2
+export const CERAMIC_TILE_COLS = 16
+export const CERAMIC_TILE_ROWS = 4
 
 export function isStockFinish(id: FinishId): boolean {
   return STOCK_FINISHES.has(id)
@@ -194,6 +196,61 @@ function enamelCanvas(colour: number): HTMLCanvasElement {
   g.fillRect(0, 0, 128, 2)
   g.fillStyle = 'rgba(255,255,255,0.18)'
   g.fillRect(2, 2, 1, 126)
+  return c
+}
+
+/** Deterministic hash in [0, 1) for per-tile kiln variation without touching Math.random. */
+function tileHash(col: number, row: number): number {
+  let h = (Math.imul(col + 17, 374761393) + Math.imul(row + 31, 668265263)) >>> 0
+  h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0
+  h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+/** Vertical glazed ceramic strip tiles (16×4 per 1 m², 62.5 × 250 mm) with dark recessed grout. */
+function ceramicCanvas(colour: number): HTMLCanvasElement {
+  const size = 512
+  const { c, g } = canvas(size)
+  const pixels = g.createImageData(size, size)
+  const data = pixels.data
+  const br = (colour >> 16) & 0xff
+  const bg = (colour >> 8) & 0xff
+  const bb = colour & 0xff
+  const tileW = size / CERAMIC_TILE_COLS // 32 px
+  const tileH = size / CERAMIC_TILE_ROWS // 128 px
+  for (let y = 0; y < size; y++) {
+    const row = Math.floor(y / tileH)
+    const ly = y - row * tileH
+    const distY = Math.min(ly, tileH - 1 - ly)
+    const hJoint = distY === 0
+    const hEdge = !hJoint && distY === 1
+    const vNorm = ly / (tileH - 1)
+    for (let x = 0; x < size; x++) {
+      const col = Math.floor(x / tileW)
+      const lx = x - col * tileW
+      const distX = Math.min(lx, tileW - 1 - lx)
+      const vJoint = distX === 0
+      const vEdge = !vJoint && distX === 1
+      let shade: number
+      if (vJoint || hJoint) {
+        shade = 0.24
+      } else {
+        const kiln = 1 + (tileHash(col, row) - 0.5) * 0.065
+        const uNorm = lx / (tileW - 1)
+        // Gentle glaze cushion highlight across tile width + slight vertical sheen.
+        const pillow = 1 - 0.045 * Math.pow((uNorm - 0.5) * 2, 2)
+        const sheen = 1 + 0.035 * (0.5 - vNorm)
+        const bevel = hEdge ? 0.78 : vEdge ? 0.84 : 1
+        shade = kiln * pillow * sheen * bevel
+      }
+      const i = (y * size + x) * 4
+      data[i] = Math.max(0, Math.min(255, Math.round(br * shade)))
+      data[i + 1] = Math.max(0, Math.min(255, Math.round(bg * shade)))
+      data[i + 2] = Math.max(0, Math.min(255, Math.round(bb * shade)))
+      data[i + 3] = 255
+    }
+  }
+  g.putImageData(pixels, 0, 0)
   return c
 }
 
@@ -429,6 +486,8 @@ function canvasFor(def: FinishDef): HTMLCanvasElement {
       return plasterCanvas(def.tint)
     case 'enamel':
       return enamelCanvas(def.tint)
+    case 'ceramic':
+      return ceramicCanvas(def.tint)
     case 'soil':
       return soilCanvas()
     case 'aluzinc':
@@ -459,7 +518,7 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   const roof = isRoofLook(def.look)
   const strips = def.look === 'metal-strips'
   const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : marble ? 1 / MARBLE_METRES : roof ? 1 / ROOF_GRAIN_METRES : strips ? 1 / METAL_STRIP_TILE_METRES : 1)
-  if (aggregate || marble || roof) map.anisotropy = 8
+  if (aggregate || marble || roof || def.look === 'ceramic') map.anisotropy = 8
   const baseId = finishBaseId(def.id)
   const panelRelief: PanelReliefConfig | null = baseId === 'ceil.metal'
     ? { mode: 'ceiling', size: [0.6, 1.2], jointWidth: 0.012, depth: 0.012 }
@@ -482,7 +541,9 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
             ? BaffleCeilingMaterial
             : def.look === 'triangular-lattice'
               ? TriangularLatticeMaterial
-              : panelRelief ? PanelReliefMaterial : THREE.MeshStandardMaterial
+              : def.look === 'ceramic'
+                ? CeramicTileMaterial
+                : panelRelief ? PanelReliefMaterial : THREE.MeshStandardMaterial
   const material = new Material({
     map,
     ...(strips && { bumpMap: map, bumpScale: 0.012 }),
@@ -515,6 +576,7 @@ export function finishMaterialProperties(def: FinishDef): { roughness: number; m
   if (def.look === 'roof-tile') return { roughness: 0.78, metalness: 0.02 }
   if (def.look === 'metal-strips') return { roughness: 0.4, metalness: 0.5 }
   if (def.look === 'triangular-lattice') return { roughness: 0.43, metalness: 0.5 }
+  if (def.look === 'ceramic') return { roughness: 0.18, metalness: 0.06 }
   if (def.look === 'marble') return { roughness: 0.18, metalness: 0.04 }
   if (finishBaseId(def.id) === 'ceil.metal') return { roughness: 0.36, metalness: 0.08 }
   const glossy = def.look === 'metal' || def.look === 'steel' || def.look === 'enamel'

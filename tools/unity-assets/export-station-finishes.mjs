@@ -68,7 +68,7 @@ globalThis.document = {
   },
 }
 
-const { METAL_STRIP_TILE_METRES, createMaterials, finishCanvas, finishMaterialProperties } = await import('../../game/src/render/materials.ts')
+const { CERAMIC_TILE_COLS, CERAMIC_TILE_ROWS, METAL_STRIP_TILE_METRES, createMaterials, finishCanvas, finishMaterialProperties } = await import('../../game/src/render/materials.ts')
 const { isAggregateLook } = await import('../../game/src/render/aggregateFinish.ts')
 const { isMarbleLook, marbleToneField } = await import('../../game/src/render/marbleFinish.ts')
 const { isRoofLook } = await import('../../game/src/render/roofFinish.ts')
@@ -145,6 +145,9 @@ function neutralCanvas(id) {
     }
     return c
   }
+  if (base === 'wall.ceramic' || base === 'floor.tile') {
+    return finishCanvas(finishDef(customFinishId(base, 0xffffff)))
+  }
   return canvasFor(customFinishId(base, 0xffffff))
 }
 
@@ -154,7 +157,7 @@ function neutralCanvas(id) {
  * are tinted by the rail's colour pickers (`PaintFolder.tsx`), and a white-base
  * map lets Unity render custom tints without shipping a texture per colour.
  */
-const TINTABLE_IDS = new Set(['wall.plaster', 'wall.enamel', 'roof.aluzinc', 'ceil.metal', 'floor.marble'])
+const TINTABLE_IDS = new Set(['wall.plaster', 'wall.enamel', 'wall.ceramic', 'floor.tile', 'roof.aluzinc', 'ceil.metal', 'floor.marble'])
 const BRUSHED_LOOKS = new Set(['metal', 'stainless', 'steel', 'metal-strips'])
 const clamp01 = (value) => Math.max(0, Math.min(1, value))
 const byte = (value) => Math.round(clamp01(value) * 255)
@@ -175,7 +178,8 @@ async function surfaceFor(def, canvas, baseRoughness) {
   const roof = isRoofLook(def.look)
   const tile = def.look === 'tile'
   const enamel = def.look === 'enamel'
-  if (!brushed && !stone && !marble && !roof && !tile && !enamel) return null
+  const ceramic = def.look === 'ceramic'
+  if (!brushed && !stone && !marble && !roof && !tile && !enamel && !ceramic) return null
 
   const { width, height } = canvas
   const source = canvas.getContext('2d').getImageData(0, 0, width, height).data
@@ -186,12 +190,18 @@ async function surfaceFor(def, canvas, baseRoughness) {
   const index = (x, y) => ((y + height) % height * width + (x + width) % width) * 4
   const luminance = (i) => (source[i] * 0.2126 + source[i + 1] * 0.7152 + source[i + 2] * 0.0722) / 255
   const joint = (x, y) => {
+    if (ceramic) {
+      const dx = jointDistance(x, width / CERAMIC_TILE_COLS, 0)
+      const dy = jointDistance(y, height / CERAMIC_TILE_ROWS, 0)
+      return eased((Math.min(dx, dy) - 0.5) / 1.5)
+    }
     const offset = tile ? 0 : 1
     const dx = jointDistance(x, tile ? width / 2 : width, offset)
     const dy = jointDistance(y, tile ? height / 2 : height, offset)
     return eased((Math.min(dx, dy) - 0.6) / 2)
   }
   const relief = (x, y) => {
+    if (ceramic) return joint(x, y) * 0.34
     if (tile || enamel) return joint(x, y) * (tile ? 0.38 : 0.2)
     if (marble && marbleField) {
       const mx = (x + width) % width
@@ -205,7 +215,9 @@ async function surfaceFor(def, canvas, baseRoughness) {
       const i = index(x, y)
       const tone = luminance(i) - 0.5
       let roughness = baseRoughness
-      if (tile || enamel) {
+      if (ceramic) {
+        roughness = 0.86 + (baseRoughness - 0.86) * joint(x, y)
+      } else if (tile || enamel) {
         const faceRoughness = tile ? 0.34 : baseRoughness
         roughness = 0.82 + (faceRoughness - 0.82) * joint(x, y)
       } else if (marble && marbleField) {
@@ -268,7 +280,7 @@ for (const id of libraryIds) {
   // MeshStandardMaterial and CanvasTexture allocate random UUIDs. Export the
   // deterministic ceiling art directly to preserve the legacy finish RNG sequence.
   const strips = def.look === 'metal-strips'
-  const newCeiling = strips || def.look === 'triangular-lattice'
+  const newCeiling = strips || def.look === 'triangular-lattice' || def.look === 'ceramic'
   const canvas = newCeiling ? finishCanvas(def) : canvasFor(id)
   const mat = newCeiling ? null : mats.finish(id)
   const metresPerTile = strips ? METAL_STRIP_TILE_METRES : def.look === 'obsidian' ? 4 : mat?.map ? 1 / mat.map.repeat.x : 1

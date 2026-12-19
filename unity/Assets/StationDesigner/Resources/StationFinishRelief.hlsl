@@ -6,6 +6,7 @@ static const float ALUZINC_RELIEF = 7.0;
 static const float ROOF_TILE_RELIEF = 8.0;
 static const float TRIANGULAR_LATTICE_RELIEF = 9.0;
 static const float TRIANGULAR_LATTICE_CROSS_RELIEF = 10.0;
+static const float CERAMIC_TILE_RELIEF = 14.0;
 static const float MARBLE_RELIEF = 13.0;
 
 // Integrate a periodic band over a pixel footprint so distant slats and narrow
@@ -522,6 +523,49 @@ void ApplyMarbleTileRelief(float3 positionWS, float3 viewDirectionWS, float3 geo
     tileAoMask = ao;
 }
 
+void ApplyCeramicTileRelief(float3 positionOS, float3 rayOS, float3 normalOS,
+    float4 profile, inout SurfaceData surface, inout half3 normalWS)
+{
+    // 16 x 4 vertical glazed ceramic strip tiles per 1 m^2 (0.0625 m x 0.25 m).
+    bool wall = abs(normalOS.y) < 0.5;
+    float3 acrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
+    float3 upOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
+    float2 tileSize = profile.yz;
+    float2 jointMetres = float2(0.004, 0.005);
+    float depth = profile.w;
+
+    float2 planePosition = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));
+    float2 ray = float2(dot(rayOS, acrossOS), dot(rayOS, upOS)) / max(0.035, -dot(rayOS, normalOS));
+    float2 cycles = planePosition / tileSize;
+    float2 jointWidth = jointMetres / tileSize;
+    float2 footprint = fwidth(cycles);
+    float2 phase = frac(cycles + jointWidth * 0.5);
+    float2 gap = float2(FinishBand(phase.x, jointWidth.x, footprint.x),
+        FinishBand(phase.y, jointWidth.y, footprint.y));
+    float2 travel = clamp(ray * depth / tileSize, -jointWidth, jointWidth);
+    float2 sideWidth = abs(travel);
+    float2 sidePhase = phase - (jointWidth - sideWidth) * step(0.0, travel);
+    float2 side = float2(FinishBand(sidePhase.x, sideWidth.x, footprint.x),
+        FinishBand(sidePhase.y, sideWidth.y, footprint.y));
+    half joint = max(gap.x, gap.y);
+    half visibleSide = min(joint, max(side.x, side.y));
+
+    // Subtle kiln-glazed pillow curvature across each tile so reflections roll across strips.
+    float2 tileUv = saturate((phase - jointWidth) / max(float2(0.01, 0.01), 1.0 - jointWidth));
+    float pillowFade = 1.0 - smoothstep(0.18, 0.55, max(footprint.x, footprint.y));
+    float2 pillow = (tileUv - 0.5) * 2.0 * (1.0 - joint) * pillowFade;
+
+    float2 tileId = floor(cycles + jointWidth * 0.5);
+    half variation = (half)((RoofHash(tileId) - 0.5) * 0.05 * (1.0 - smoothstep(0.25, 0.85, max(footprint.x, footprint.y))));
+    surface.albedo *= 1.0h + variation * (1.0h - joint);
+
+    float2 slope = -sign(travel) * side * 0.72 + pillow * float2(0.12, 0.045);
+    float3 sideOS = slope.x * acrossOS + slope.y * upOS;
+    normalWS = normalize(normalWS * (1.0h - visibleSide * 0.55h) + TransformObjectToWorldDir(sideOS, false));
+    surface.albedo *= 1.0h - joint * 0.42h + visibleSide * 0.18h;
+    surface.smoothness = lerp(0.82h, 0.14h, joint);
+}
+
 void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometricNormal,
     float4 profile, half3 tint, bool bakedJoints, inout SurfaceData surface, inout half3 normalWS)
 {
@@ -530,13 +574,14 @@ void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometr
     bool concrete = profile.x == CONCRETE_RELIEF;
     bool aluzinc = profile.x == ALUZINC_RELIEF;
     bool roofTile = profile.x == ROOF_TILE_RELIEF;
+    bool ceramic = profile.x == CERAMIC_TILE_RELIEF;
     bool concreteWall = concrete && abs(geometricNormal.y) < 0.001;
     bool concreteFloor = concrete && geometricNormal.y > 0.999;
     bool lattice = profile.x == TRIANGULAR_LATTICE_RELIEF || profile.x == TRIANGULAR_LATTICE_CROSS_RELIEF;
     bool strips = profile.x == 11.0 || profile.x == 12.0;
     bool ceiling = ((profile.x >= 1.0 && profile.x <= 3.0) || lattice || strips) && geometricNormal.y < -0.9;
     UNITY_BRANCH
-    if (!(bakedJoints || concreteWall || concreteFloor || ceiling || aluzinc || roofTile)
+    if (!(bakedJoints || concreteWall || concreteFloor || ceiling || aluzinc || roofTile || ceramic)
         || dot(viewDirectionWS, geometricNormal) <= 0.0) return;
     float3 positionOS = TransformWorldToObject(positionWS);
     if (aluzinc) {
@@ -550,6 +595,11 @@ void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometr
         return;
     }
     float3 rayOS = TransformWorldToObjectDir(-viewDirectionWS, false);
+    if (ceramic) {
+        ApplyCeramicTileRelief(positionOS, rayOS, TransformWorldToObjectNormal(geometricNormal),
+            profile, surface, normalWS);
+        return;
+    }
     if (strips) {
         bool crosswise = profile.x == 12.0;
         float2 plane = crosswise ? positionOS.zx : positionOS.xz;

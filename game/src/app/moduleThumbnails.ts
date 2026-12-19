@@ -1358,7 +1358,9 @@ export async function renderModulePieces(
               : new THREE.Vector3(0, -0.22, 1).normalize()
         const half = finish === 'ceil.baffle' || finish === 'ceil.baffle-cross'
           ? 0.7
-          : finish.startsWith('ceil.metal-strips') ? 1.1 : finish.startsWith('roof.') ? 0.9 : 1.0
+          : finish === 'wall.ceramic'
+            ? 0.55
+            : finish.startsWith('ceil.metal-strips') ? 1.1 : finish.startsWith('roof.') ? 0.9 : 1.0
         const aspect = frame.height > 0 ? frame.width / frame.height : 1
         camera.up.set(0, isWall ? 0 : 1, isWall ? 1 : 0)
         camera.position.copy(centre).addScaledVector(dir, 10)

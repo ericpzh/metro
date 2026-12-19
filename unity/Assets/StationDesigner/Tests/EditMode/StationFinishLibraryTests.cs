@@ -36,6 +36,10 @@ public class StationFinishLibraryTests {
         var roots = new[] {
             "Assets/StationDesigner/Resources/StationFinishes/floor.concrete.png",
             "Assets/StationDesigner/Resources/StationFinishes/detail/wall.enamel.png",
+            "Assets/StationDesigner/Resources/StationFinishes/detail/wall.ceramic.png",
+            "Assets/StationDesigner/Resources/StationFinishes/detail/floor.tile.png",
+            "Assets/StationDesigner/Resources/StationFinishes/wall.ceramic.png",
+            "Assets/StationDesigner/Resources/StationFinishes/surface/wall.ceramic.png",
             "Assets/StationDesigner/Resources/StationFinishes/detail/roof.aluzinc.png",
             "Assets/StationDesigner/Resources/StationFinishes/detail/ceil.metal.png",
             "Assets/StationDesigner/Resources/StationFinishes/detail/floor.marble.png",
@@ -60,10 +64,14 @@ public class StationFinishLibraryTests {
     public void TheStagedExportLoadsEveryAlbedoFromResources() {
         var library = Load(out _);
         try {
-            Assert.AreEqual(27, library.FinishCount, "the export carries the 27 stock finishes");
+            Assert.AreEqual(28, library.FinishCount, "the export carries the 28 stock finishes");
+            Assert.IsTrue(library.Facts("wall.ceramic").HasNeutralDetail, "ceramic tiles have a neutral detail map for custom colours");
+            Assert.IsTrue(library.Facts("floor.tile").HasNeutralDetail, "floor tiles have a neutral detail map for custom colours");
             Assert.IsTrue(library.Facts("ceil.metal").HasNeutralDetail, "metal ceiling has a neutral detail map for custom colours");
-            Assert.AreEqual(5, library.PaletteGroups.Count, "stone, metal, wood, ceiling, other");
+            Assert.AreEqual(6, library.PaletteGroups.Count, "stone, metal, wood, ceiling, tile, other");
             Assert.AreEqual("ceiling", library.PaletteGroups[3].fam);
+            Assert.AreEqual("tile", library.PaletteGroups[4].fam);
+            CollectionAssert.AreEqual(new[] { "wall.ceramic", "floor.tile", "roof.tile" }, library.PaletteGroups[4].ids);
             var missing = new List<string>();
             var albedos = new HashSet<Texture>();
             foreach (var id in library.Ids) {
@@ -133,6 +141,10 @@ public class StationFinishLibraryTests {
         Assert.Greater(enamel.x, 0f);
         Assert.AreEqual(2f, enamel.z, "enamel reflects on upright faces");
         Assert.AreEqual(enamel, library.For("wall.enamel#e2fdd3").GetVector("_FixtureReflection"));
+        var ceramic = library.For("wall.ceramic").GetVector("_FixtureReflection");
+        Assert.Greater(ceramic.x, 0f);
+        Assert.AreEqual(2f, ceramic.z, "ceramic tiles reflect on upright faces");
+        Assert.AreEqual(ceramic, library.For("wall.ceramic#dfb9c1").GetVector("_FixtureReflection"));
         Assert.AreEqual(Vector4.zero, library.For("wall.plaster").GetVector("_FixtureReflection"));
         var stainless = library.For("wall.stainless").GetVector("_FixtureReflection");
         var aluminum = library.For("wall.aluminum").GetVector("_FixtureReflection");
@@ -149,7 +161,7 @@ public class StationFinishLibraryTests {
     public void PhysicalSurfaceMapsAreLinearSharedAndBoundOnlyToSupportedFinishes() {
         using var library = StationFinishLibrary.LoadFromResources(Folder, StationFinishLibrary.FindShader());
         foreach (string id in new[] { "floor.tile", "floor.granite", "floor.concrete", "floor.marble",
-                     "wall.stainless", "wall.aluminum", "wall.enamel", "ceil.steel", "ceil.metal",
+                     "wall.stainless", "wall.aluminum", "wall.enamel", "wall.ceramic", "ceil.steel", "ceil.metal",
                      "roof.aluzinc", "roof.tile", "ceil.metal-strips", "ceil.metal-strips-cross" }) {
             var material = library.For(id);
             var surface = material.GetTexture("_FinishSurface") as Texture2D;
@@ -424,6 +436,22 @@ public class StationFinishLibraryTests {
             var facts = library.Facts(painted);
             Assert.AreEqual(1f, facts.RepeatU, 0.001f, "the export repeats one tile per metre");
             Assert.AreEqual(1f, facts.RepeatV, 0.001f, "the export repeats one tile per metre");
+
+            const string paintedCeramic = "wall.ceramic#dfb9c1";
+            Assert.IsTrue(library.IsKnown(paintedCeramic), "a custom ceramic tile tint must resolve");
+            var ceramicMat = library.For(paintedCeramic);
+            Assert.IsNotNull(ceramicMat.GetTexture("_BaseMap"), "custom ceramic tiles must bind their neutral detail map");
+            var ceramicCol = ceramicMat.GetColor("_BaseColor");
+            Assert.Greater(ceramicCol.r, ceramicCol.g, "custom ceramic keeps its dusty-pink tint");
+            Assert.IsTrue(library.Facts(paintedCeramic).HasNeutralDetail, "ceramic tiles ship a neutral white-base detail map");
+
+            const string paintedFloorTile = "floor.tile#c8d2dc";
+            Assert.IsTrue(library.IsKnown(paintedFloorTile), "a custom floor tile tint must resolve");
+            var floorTileMat = library.For(paintedFloorTile);
+            Assert.IsNotNull(floorTileMat.GetTexture("_BaseMap"), "custom floor tiles must bind their neutral detail map");
+            var floorTileCol = floorTileMat.GetColor("_BaseColor");
+            Assert.Greater(floorTileCol.b, floorTileCol.r, "custom floor tile keeps its cool slate-blue tint");
+            Assert.IsTrue(library.Facts(paintedFloorTile).HasNeutralDetail, "floor tiles ship a neutral white-base detail map");
 
             const string paintedAluzinc = "roof.aluzinc#2c4a6b";
             Assert.IsTrue(library.IsKnown(paintedAluzinc), "a custom aluzinc tint must resolve");

@@ -2104,6 +2104,7 @@ namespace Metro.App {
                 case "floor.obsidian":
                 case "wall.plaster":
                 case "wall.enamel":
+                case "wall.ceramic":
                 case "wall.stainless":
                 case "wall.aluminum":
                 case "wall.soil":
@@ -2148,6 +2149,7 @@ namespace Metro.App {
                 case "ceil.steel":
                 case "wall.plaster":
                 case "wall.enamel":
+                case "wall.ceramic":
                 case "wall.stainless":
                 case "wall.aluminum":
                 case "wall.soil":

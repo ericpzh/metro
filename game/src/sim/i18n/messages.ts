@@ -480,6 +480,7 @@ export const messages = {
   "material_metal": { "zh": "金属", "en": "Metal" },
   "material_wood": { "zh": "木材", "en": "Wood" },
   "material_ceiling": { "zh": "天花", "en": "Ceiling" },
+  "material_tile": { "zh": "砖", "en": "Tiles" },
   "material_other": { "zh": "其他", "en": "Other" },
   "new_color": { "zh": "新颜色", "en": "New Color" },
   "marble": { "zh": "大理石", "en": "Marble" },
@@ -3695,6 +3696,10 @@ export const messages = {
   "enamel_panels": {
     "zh": "搪瓷板",
     "en": "Enamel panels"
+  },
+  "ceramic_tiles": {
+    "zh": "瓷砖",
+    "en": "Ceramic tiles"
   },
   "brushed_steel": {
     "zh": "拉丝不锈钢",

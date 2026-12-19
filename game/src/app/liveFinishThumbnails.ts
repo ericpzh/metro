@@ -2,8 +2,8 @@
 //
 // Every stock finish uses its pre-rendered 3D block capture directly from
 // `module-thumbnails/finish-*.png`. When the player chooses a custom tint for a
-// colourable finish (`wall.enamel`, `wall.plaster`, `roof.aluzinc`, `ceil.metal`,
-// `floor.marble`), the baked
+// colourable finish (`wall.enamel`, `wall.ceramic`, `floor.tile`, `wall.plaster`, `roof.aluzinc`,
+// `ceil.metal`, `floor.marble`), the baked
 // 3D block is recoloured on a small offscreen canvas so the tile keeps its real
 // 3D lighting, specular sheen, ribs, and seams in the chosen colour.
 

@@ -224,6 +224,24 @@ and verify with Web `surfaces`, `paint-mode`, `menu-thumbnails`, and Unity
 `unity-preview-pipeline`, `asset-meta`, `StationFinishLibraryTests`, and
 `StationGroundAndZoneParityTests`.
 
+For tile finishes and the `tile` (`砖` / `Tiles`) material palette sub-group
+(`wall.ceramic` 瓷砖, `floor.tile` 地砖, and `roof.tile` 瓦片, moved out of `other`
+in `game/src/sim/finishes.ts`), keep Web (`CeramicTileMaterial` in
+`game/src/render/finishRelief.ts`, deterministic 512² `ceramicCanvas` in
+`game/src/render/materials.ts` with avalanche `tileHash`, `ceramicColour` and
+`floorTileColour` in `PaintSlice.ts`/`PaintFolder.tsx`, and `finish-wall-ceramic.png`
+framed at `half = 0.55` in `moduleThumbnails.ts`) and Unity (`CERAMIC_TILE_RELIEF = 14.0`
+in `StationFinishRelief.hlsl`, `StationFinishLibrary.cs` `_FixtureReflection`
+`(0.58, 0.76, 2, 0)`, skipped raw `_FinishSurface` slopes for `wall.ceramic` in
+`StationFinish.shader`, `StationLoadCoordinator.cs`, and neutral `detail/wall.ceramic.png`
++ `detail/floor.tile.png` + `surface/wall.ceramic.png` exported via
+`export-station-finishes.mjs` + `ensure-meta.mjs`) in sync. `wall.ceramic` tiles are
+`16 × 4` per `1 × 1 m` (`0.0625 × 0.25 m`, 62.5 × 250 mm, `4 mm` V / `5 mm` H grout
+recessed `5 mm`, roughness `0.18` glazed / `0.86` grout, `metalness: 0.06`, default tint
+`#e7dfca`). Verify with Web `surfaces`, `paint-mode`, `menu-thumbnails`, `layering`,
+`export-station-finishes.mjs --check`, `asset-meta`, and Unity
+`StationFinishLibraryTests` / `StationGroundAndZoneParityTests`.
+
 For polished marble floor stone (`floor.marble` 大理石), keep Web
 ([`marbleFinish.ts`](../../../game/src/render/marbleFinish.ts),
 [`marbleRelief.ts`](../../../game/src/render/marbleRelief.ts) `MarbleTileMaterial`,
@@ -245,8 +263,8 @@ fixture reflection in Unity) masked to zero inside grout seams. Verify with Web
 `export-station-finishes.mjs --check`, `asset-meta`, and Unity
 `StationFinishLibraryTests`.
 
-For roof finishes (`roof.aluzinc` 铝锌屋顶 with custom colour and `roof.tile` 瓦片,
-grouped under `other` in `game/src/sim/finishes.ts`), keep the isotropic grain
+For roof finishes (`roof.aluzinc` 铝锌屋顶 with custom colour and `roof.tile` 瓦片
+in the `tile` group of `game/src/sim/finishes.ts`), keep the isotropic grain
 (`game/src/render/roofFinish.ts`) and slope-aware 3D parallax/normal relief
 (`game/src/render/roofRelief.ts` and Unity `StationFinishRelief.hlsl` profiles `7`
 and `8`, bound in `StationFinishLibrary.cs` and registered in `StationLoadCoordinator.cs`)

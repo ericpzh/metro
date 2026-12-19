@@ -262,3 +262,100 @@ export class PanelReliefMaterial extends MeshStandardMaterial {
     return `station-panel-relief-${cfg?.mode ?? 'wall'}`
   }
 }
+
+const ceramicVaryings = /* glsl */ `
+varying vec3 vCeramicFace;
+varying vec3 vCeramicAcrossView;
+varying vec3 vCeramicUpView;
+`
+
+const ceramicRelief = /* glsl */ `
+${bandHelpers}
+
+void applyCeramicTileRelief(vec3 eye, vec3 geometricNormal, inout vec3 albedo,
+  inout vec3 surfaceNormal, inout float roughness) {
+  float facing = dot(eye, geometricNormal);
+  if (!gl_FrontFacing || facing <= 0.0) return;
+
+  // 16 x 4 vertical glazed ceramic strip tiles per 1 m² (0.0625 m × 0.25 m).
+  const vec2 tileSize = vec2(0.0625, 0.25);
+  const vec2 jointMetres = vec2(0.004, 0.005);
+  const float depth = 0.005;
+
+  vec3 across = normalize(vCeramicAcrossView);
+  vec3 up = normalize(vCeramicUpView);
+  vec2 cycles = vCeramicFace.xy / tileSize;
+  vec2 jointWidth = jointMetres / tileSize;
+  vec2 footprint = fwidth(cycles);
+  vec2 phase = fract(cycles + jointWidth * 0.5);
+  vec2 gap = vec2(
+    finishBand(phase.x, jointWidth.x, footprint.x),
+    finishBand(phase.y, jointWidth.y, footprint.y)
+  );
+  vec2 axisScale = vec2(max(0.0001, length(vCeramicAcrossView)), max(0.0001, length(vCeramicUpView)));
+  vec2 ray = -vec2(dot(eye, across), dot(eye, up)) / (axisScale * max(0.035, facing));
+  vec2 travel = clamp(ray * depth / tileSize, -jointWidth, jointWidth);
+  vec2 sideWidth = abs(travel);
+  vec2 sidePhase = phase - (jointWidth - sideWidth) * step(vec2(0.0), travel);
+  vec2 side = vec2(
+    finishBand(sidePhase.x, sideWidth.x, footprint.x),
+    finishBand(sidePhase.y, sideWidth.y, footprint.y)
+  );
+  float joint = max(gap.x, gap.y);
+  float visibleSide = min(joint, max(side.x, side.y));
+
+  // Subtle kiln-glazed pillow curvature across each tile so specular highlights roll across strips.
+  vec2 tileUv = clamp((phase - jointWidth) / max(vec2(0.01), vec2(1.0) - jointWidth), 0.0, 1.0);
+  float pillowFade = 1.0 - smoothstep(0.18, 0.55, max(footprint.x, footprint.y));
+  vec2 pillow = (tileUv - 0.5) * 2.0 * (1.0 - joint) * pillowFade;
+
+  // Deterministic subtle per-tile tonal variation across distance fade.
+  vec2 tileId = floor(cycles + jointWidth * 0.5);
+  float h = fract(sin(dot(tileId, vec2(127.1, 311.7))) * 43758.5453123);
+  float varFade = 1.0 - smoothstep(0.25, 0.85, max(footprint.x, footprint.y));
+  albedo *= 1.0 + (h - 0.5) * 0.05 * varFade * (1.0 - joint);
+
+  vec2 slope = -sign(travel) * side * 0.72 + pillow * vec2(0.12, 0.045);
+  vec3 sideNormal = slope.x * across + slope.y * up;
+  surfaceNormal = normalize(surfaceNormal * (1.0 - visibleSide * 0.55) + sideNormal);
+  albedo *= 1.0 - joint * 0.42 + visibleSide * 0.18;
+  roughness = mix(0.18, 0.86, joint);
+}
+`
+
+/** 3D parallax recessed vertical glazed ceramic strip tiles (16×4 per 1 m²). */
+export class CeramicTileMaterial extends MeshStandardMaterial {
+  override onBeforeCompile(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]): void {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${ceramicVaryings}`)
+      .replace('#include <project_vertex>', `
+        bool ceramicIsWall = abs(normal.z) < 0.5;
+        vec3 ceramicAcross = ceramicIsWall && abs(normal.x) > abs(normal.y)
+          ? vec3(0.0, 1.0, 0.0)
+          : vec3(1.0, 0.0, 0.0);
+        vec3 ceramicUp = ceramicIsWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        vCeramicFace = vec3(dot(position, ceramicAcross), dot(position, ceramicUp), normal.z);
+        mat3 ceramicToView = mat3(modelViewMatrix);
+        #ifdef USE_INSTANCING
+          ceramicToView *= mat3(instanceMatrix);
+        #endif
+        #ifdef USE_BATCHING
+          ceramicToView *= mat3(batchingMatrix);
+        #endif
+        vCeramicAcrossView = ceramicToView * ceramicAcross;
+        vCeramicUpView = ceramicToView * ceramicUp;
+        #include <project_vertex>
+      `)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${ceramicVaryings}\n${ceramicRelief}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec3 ceramicEye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+        applyCeramicTileRelief(ceramicEye, nonPerturbedNormal, diffuseColor.rgb, normal, roughnessFactor);
+      `)
+    injectRoomNightField(shader)
+  }
+
+  override customProgramCacheKey(): string {
+    return 'station-ceramic-tiles'
+  }
+}

@@ -122,13 +122,14 @@ test('whole-surface ceiling paint follows exposed ground even where there is no 
 
 test('the material palette lists each finish once in stone, metal, wood, ceiling and other', () => {
   const groups = finishPaletteGroups()
-  assert.deepEqual(groups.map((g) => g.label), ['石材', '金属', '木材', '天花', '其他'])
+  assert.deepEqual(groups.map((g) => g.label), ['石材', '金属', '木材', '天花', '砖', '其他'])
   assert.deepEqual(groups.map((g) => g.items.map((f) => f.label)), [
     ['混凝土', '花岗岩', '大理石', '石灰石', '砂岩', '板石', '覆土', '黑曜石'],
     ['不锈钢', '钢板', '铝板'],
     ['软木', '硬木'],
     ['格栅天花', '横向格栅天花', '金属条板天花', '横向金属条板天花', '三角格栅天花', '横向三角格栅天花', '金属吊顶'],
-    ['搪瓷板', '涂料', '道床', '地砖', '铝锌屋顶', '瓦片'],
+    ['瓷砖', '地砖', '瓦片'],
+    ['搪瓷板', '涂料', '道床', '铝锌屋顶'],
   ])
   const ids = groups.flatMap((g) => g.items.map((f) => f.id))
   assert.equal(new Set(ids).size, FINISH_LIST.length)
@@ -392,6 +393,30 @@ test('搪瓷板 takes a custom colour on top of the stock finish', () => {
   // A stock id parses back to itself and carries no tint.
   assert.equal(finishBaseId('wall.enamel'), 'wall.enamel')
   assert.equal(finishTint('wall.enamel'), null)
+})
+
+test('瓷砖 takes a custom colour on top of the stock vertical tile finish', () => {
+  const stock = finishDef('wall.ceramic')
+  assert.equal(stock.look, 'ceramic')
+  assert.equal(stock.family, 'wall')
+  assert.equal(stock.label, '瓷砖')
+
+  const pink = customFinishId('wall.ceramic', 0xdfb9c1)
+  assert.equal(pink, 'wall.ceramic#dfb9c1')
+  assert.equal(finishBaseId(pink), 'wall.ceramic')
+  assert.equal(finishTint(pink), 0xdfb9c1)
+  assert.equal(finishDef(pink).look, 'ceramic')
+  assert.equal(finishDef(pink).tint, 0xdfb9c1)
+  assert.equal(finishLabel(pink), '瓷砖')
+
+  const cells = [
+    { x: 0, y: 0, z: 0, fill: 'solid', finish: { n: 'wall.ceramic' } },
+    { x: 2, y: 0, z: 0, fill: 'solid', finish: { n: pink } },
+  ]
+  const chunk = meshChunk(buildSolidSet(cells), finishMapOf(cells), 0, 0, 0)
+  const finishes = new Set(chunk.parts.map((p) => p.finish))
+  assert.ok(finishes.has('wall.ceramic'))
+  assert.ok(finishes.has(pink))
 })
 
 test('the mesher keeps two enamel tints in separate parts, not the default', () => {

@@ -35,7 +35,7 @@ export interface FinishDef {
   /** Rain cover / light, cosmetic in the base game (§4.3). */
   cover: boolean
   /** Which procedural base the renderer draws. */
-  look: 'granite' | 'concrete' | 'marble' | 'limestone' | 'sandstone' | 'slate' | 'obsidian' | 'softwood' | 'hardwood' | 'tile' | 'track' | 'baffle' | 'metal-strips' | 'triangular-lattice' | 'metal' | 'steel' | 'plaster' | 'enamel' | 'stainless' | 'soil' | 'aluzinc' | 'roof-tile'
+  look: 'granite' | 'concrete' | 'marble' | 'limestone' | 'sandstone' | 'slate' | 'obsidian' | 'softwood' | 'hardwood' | 'tile' | 'track' | 'baffle' | 'metal-strips' | 'triangular-lattice' | 'metal' | 'steel' | 'plaster' | 'enamel' | 'ceramic' | 'stainless' | 'soil' | 'aluzinc' | 'roof-tile'
   /** Base tint, hexadecimal. */
   tint: number
 }
@@ -70,6 +70,7 @@ export const FINISH_LIST: readonly FinishDef[] = [
   // 墙面 Wall finish — n/e/s/w.
   { id: 'wall.plaster', label: msg('paint'), family: 'wall', speed: 1.0, cover: false, look: 'plaster', tint: 0xe4e6ea },
   { id: 'wall.enamel', label: msg('enamel_panels'), family: 'wall', speed: 1.0, cover: false, look: 'enamel', tint: 0x2f7ef2 },
+  { id: 'wall.ceramic', label: msg('ceramic_tiles'), family: 'wall', speed: 1.0, cover: false, look: 'ceramic', tint: 0xe7dfca },
   { id: 'wall.stainless', label: msg('stainless_steel'), family: 'wall', speed: 1.0, cover: false, look: 'stainless', tint: 0x9aa2ab },
   { id: 'wall.aluminum', label: msg('aluminum_panels'), family: 'wall', speed: 1, cover: false, look: 'metal', tint: 0xc2c8cd },
   { id: 'floor.obsidian', label: msg('obsidian'), family: 'floor', speed: 1.0, cover: false, look: 'obsidian', tint: 0x282b2a },
@@ -85,7 +86,7 @@ BY_ID.set('wall.soil', { id: 'wall.soil', label: msg('earth_wall'), family: 'wal
 /** A family block in the 材质 folder's palette, as it is headed there. */
 export interface FinishGroup {
   /** Material category; independent of the legacy face family. */
-  fam: 'stone' | 'metal' | 'wood' | 'ceiling' | 'other'
+  fam: 'stone' | 'metal' | 'wood' | 'ceiling' | 'tile' | 'other'
   /** The heading the folder prints over the block. */
   label: string
   items: FinishDef[]
@@ -98,7 +99,8 @@ export function finishPaletteGroups(): FinishGroup[] {
     { fam: 'metal', label: msg('material_metal'), ids: ['wall.stainless', RAMP_SOFFIT_FINISH, 'wall.aluminum'] },
     { fam: 'wood', label: msg('material_wood'), ids: ['floor.softwood', 'floor.hardwood'] },
     { fam: 'ceiling', label: msg('material_ceiling'), ids: ['ceil.baffle', 'ceil.baffle-cross', 'ceil.metal-strips', 'ceil.metal-strips-cross', 'ceil.triangular-lattice', 'ceil.triangular-lattice-cross', 'ceil.metal'] },
-    { fam: 'other', label: msg('material_other'), ids: ['wall.enamel', 'wall.plaster', 'floor.track', 'floor.tile', 'roof.aluzinc', 'roof.tile'] },
+    { fam: 'tile', label: msg('material_tile'), ids: ['wall.ceramic', 'floor.tile', 'roof.tile'] },
+    { fam: 'other', label: msg('material_other'), ids: ['wall.enamel', 'wall.plaster', 'floor.track', 'roof.aluzinc'] },
   ].map(({ fam, label, ids }) => ({ fam: fam as FinishGroup['fam'], label, items: ids.map((id) => finishDef(id)) }))
 }
 

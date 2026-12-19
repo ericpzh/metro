@@ -32,6 +32,8 @@ export interface PaintSlice {
    * its own colour; this is just the current picker setting.
    */
   enamelColour: number
+  ceramicColour: number
+  floorTileColour: number
   plasterColour: number
   aluzincColour: number
   metalCeilingColour: number
@@ -48,6 +50,8 @@ export interface PaintSlice {
   setPaintFinish: (id: FinishId) => void
   /** Remember the 搪瓷板 picker's colour for the next enamel paint. */
   setEnamelColour: (colour: number) => void
+  setCeramicColour: (colour: number) => void
+  setFloorTileColour: (colour: number) => void
   setPlasterColour: (colour: number) => void
   setAluzincColour: (colour: number) => void
   setMetalCeilingColour: (colour: number) => void
@@ -59,6 +63,8 @@ export const createPaintSlice: StateCreator<AppState, [], [], PaintSlice> = (set
   paintBaseMode: 'single',
   paintFinish: DEFAULT_MATERIAL,
   enamelColour: finishDef('wall.enamel').tint,
+  ceramicColour: finishDef('wall.ceramic').tint,
+  floorTileColour: finishDef('floor.tile').tint,
   plasterColour: finishDef('wall.plaster').tint,
   aluzincColour: finishDef('roof.aluzinc').tint,
   metalCeilingColour: finishDef('ceil.metal').tint,
@@ -77,6 +83,8 @@ export const createPaintSlice: StateCreator<AppState, [], [], PaintSlice> = (set
   },
   setPaintFinish: (id) => set({ paintFinish: id }),
   setEnamelColour: (colour) => set({ enamelColour: colour }),
+  setCeramicColour: (colour) => set({ ceramicColour: colour }),
+  setFloorTileColour: (colour) => set({ floorTileColour: colour }),
   setPlasterColour: (colour) => set({ plasterColour: colour }),
   setAluzincColour: (colour) => set({ aluzincColour: colour }),
   setMetalCeilingColour: (colour) => set({ metalCeilingColour: colour }),

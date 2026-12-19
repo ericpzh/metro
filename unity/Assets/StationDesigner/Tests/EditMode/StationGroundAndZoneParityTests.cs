@@ -30,7 +30,7 @@ namespace Metro.EditModeTests {
             "floor.sandstone", "floor.slate", "floor.softwood", "floor.hardwood",
             "floor.tile", "floor.track", "floor.soil", "floor.obsidian",
             "ceil.baffle", "ceil.baffle-cross", "ceil.metal-strips", "ceil.triangular-lattice", "ceil.metal", "ceil.steel",
-            "wall.plaster", "wall.enamel", "wall.stainless", "wall.aluminum", "wall.soil",
+            "wall.plaster", "wall.enamel", "wall.ceramic", "wall.stainless", "wall.aluminum", "wall.soil",
             "roof.aluzinc", "roof.tile",
         };
 

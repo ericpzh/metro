@@ -159,8 +159,8 @@ Shader "Metro/Station Finish"
             }
 
             // Analytical + probe architectural reflection for polished metro marble tiles.
-            // Matches Web `evaluateMarbleReflection` (Fresnel curve, clean softbox/fill sheen,
-            // bevel glints, lippage stepping across joints, zero reflection in grout).
+            // Matches Web `evaluateMarbleReflection` (Fresnel curve, parallax ceiling strips/
+            // downlights, bevel glints, lippage stepping across joints, zero reflection in grout).
             half3 EvaluateMarbleEnvironmentReflection(float3 positionWS, half3 geometricNormal,
                 half3 viewWS, float2 tileTilt, half smoothness, half tileSpecMask,
                 half tileBevelMask, half tileAoMask)
@@ -413,7 +413,7 @@ Shader "Metro/Station Finish"
                 lighting.positionWS = input.positionWS;
                 lighting.normalWS = geometricNormal;
                 #if defined(_STATION_SURFACE_MAP)
-                    if (!bakedJoints) {
+                    if (!bakedJoints && _FinishRelief.x != CERAMIC_TILE_RELIEF) {
                         half3 finish = SAMPLE_TEXTURE2D(_FinishSurface, sampler_FinishSurface, input.uv).rgb;
                         half2 slopes = (finish.rg * 255.0h - 128.0h) / 127.0h;
                         lighting.normalWS = FinishSurfaceNormal(input.positionWS, input.uv, lighting.normalWS, slopes);
