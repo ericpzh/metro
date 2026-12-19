@@ -1012,10 +1012,10 @@ namespace Metro.App {
                 : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
             var wedgeVertices = new List<Vector3>();
             var wedgeIndices = new List<int>();
+            var world = CurrentWorld();
+            var face = preview.Face;
             foreach (var cell in preview.Cells) {
-                var record = index?.GetCell(cell);
-                var shape = record == null ? StationCellShape.Full : StationCellRules.ShapeOf(record.Tags);
-                var face = preview.Face;
+                var shape = EffectiveCellShape(world, cell);
                 if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan &&
                     (face == StationFace.Top || face == StationFace.Bottom ||
                      face == StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side))) {
@@ -1037,20 +1037,120 @@ namespace Metro.App {
                         wedgeIndices.AddRange(new[] { start, start + 2, start + 3 });
                     }
                     wedgeIndices.AddRange(new[] { start, start + 1, start + 2 });
+                } else if (shape.IsTriangle &&
+                    face == StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side)) {
+                    AppendVerticalWedgeSlopePreview(cell, shape, wedgeVertices, wedgeIndices);
+                } else if (shape.Kind == StationShapeKind.Cuts) {
+                    BuildCutFacePreview(cell, face, shape.Mask, material);
+                } else if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner) {
+                    BuildBox(FaceBounds(cell, face, StationCellRules.Bounds(shape)), material, cellOwned);
                 } else {
                     BuildBox(FaceBounds(cell, face), material, cellOwned);
                 }
             }
             if (wedgeIndices.Count > 0) {
-                var mesh = new Mesh { name = "plan wedge paint surfaces", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                var mesh = new Mesh { name = "wedge paint surfaces", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 mesh.SetVertices(wedgeVertices);
                 mesh.SetTriangles(wedgeIndices, 0);
-                var group = new GameObject("plan wedge paint preview");
+                var group = new GameObject("wedge paint preview");
                 group.transform.SetParent(transform, false);
                 cellOwned.Add(group);
-                AttachGuideMesh(group.transform, "plan wedge paint surfaces", mesh, material);
+                AttachGuideMesh(group.transform, "wedge paint surfaces", mesh, material);
             }
             StationEditSession.Ghost = Summary("faces");
+        }
+
+        StationCellShape EffectiveCellShape(StationWorldView world, StationCellKey cell) {
+            if (world != null && Views.StationCellRenderer.TryGetCellShape(world, cell, out var effective)) {
+                return effective;
+            }
+            var record = index?.GetCell(cell);
+            return record == null ? StationCellShape.Full : StationCellRules.ShapeOf(record.Tags);
+        }
+
+        void BuildCutFacePreview(StationCellKey cell, StationFace face, int mask, Material material) {
+            var rects = StationCellRules.CutRectangles(mask);
+            if (face == StationFace.Top || face == StationFace.Bottom) {
+                for (int i = 0; i < rects.Count; i++) {
+                    BuildBox(FaceBounds(cell, face, rects[i]), material, cellOwned);
+                }
+                return;
+            }
+            for (int i = 0; i < rects.Count; i++) {
+                var r = rects[i];
+                if ((face == StationFace.E && r.X1 == 1d) ||
+                    (face == StationFace.W && r.X0 == 0d) ||
+                    (face == StationFace.N && r.Y1 == 1d) ||
+                    (face == StationFace.S && r.Y0 == 0d)) {
+                    BuildBox(FaceBounds(cell, face, r), material, cellOwned);
+                }
+            }
+            int n = StationCellRules.CornerMask(StationWallSide.N);
+            int e = StationCellRules.CornerMask(StationWallSide.E);
+            int s = StationCellRules.CornerMask(StationWallSide.S);
+            int w = StationCellRules.CornerMask(StationWallSide.W);
+            switch (face) {
+                case StationFace.E:
+                    if ((mask & n) != 0 && (mask & e) == 0) BuildBox(FaceBounds(cell, face, new StationCutRect(0, 0.5, 0.5, 1)), material, cellOwned);
+                    if ((mask & w) != 0 && (mask & s) == 0) BuildBox(FaceBounds(cell, face, new StationCutRect(0, 0.5, 0, 0.5)), material, cellOwned);
+                    break;
+                case StationFace.W:
+                    if ((mask & e) != 0 && (mask & n) == 0) BuildBox(FaceBounds(cell, face, new StationCutRect(0.5, 1, 0.5, 1)), material, cellOwned);
+                    if ((mask & s) != 0 && (mask & w) == 0) BuildBox(FaceBounds(cell, face, new StationCutRect(0.5, 1, 0, 0.5)), material, cellOwned);
+                    break;
+                case StationFace.N:
+                    if ((mask & w) != 0 && (mask & n) == 0) BuildBox(FaceBounds(cell, face, new StationCutRect(0, 0.5, 0, 0.5)), material, cellOwned);
+                    if ((mask & s) != 0 && (mask & e) == 0) BuildBox(FaceBounds(cell, face, new StationCutRect(0.5, 1, 0, 0.5)), material, cellOwned);
+                    break;
+                case StationFace.S:
+                    if ((mask & n) != 0 && (mask & w) == 0) BuildBox(FaceBounds(cell, face, new StationCutRect(0, 0.5, 0.5, 1)), material, cellOwned);
+                    if ((mask & e) != 0 && (mask & s) == 0) BuildBox(FaceBounds(cell, face, new StationCutRect(0.5, 1, 0.5, 1)), material, cellOwned);
+                    break;
+            }
+        }
+
+        static void AppendVerticalWedgeSlopePreview(StationCellKey cell, StationCellShape shape,
+            List<Vector3> vertices, List<int> indices) {
+            const float d = 0.0035f;
+            bool lower = shape.Triangle == StationTriangleKind.Lower;
+            float z0 = lower ? 1f : 0f;
+            float z1 = lower ? 0f : 1f;
+            float dz = lower ? -d : d;
+            int start = vertices.Count;
+            void Point(float x, float y, float z) =>
+                vertices.Add(StationCoordinates.Point(new Vector3(cell.X + x, cell.Y + y, cell.Z + z)));
+            switch (shape.Side) {
+                case StationWallSide.N:
+                    Point(0f, -d, z0 + dz);
+                    Point(1f, -d, z0 + dz);
+                    Point(1f, 1f - d, z1 + dz);
+                    Point(0f, 1f - d, z1 + dz);
+                    break;
+                case StationWallSide.S:
+                    Point(0f, 1f + d, z0 + dz);
+                    Point(1f, 1f + d, z0 + dz);
+                    Point(1f, d, z1 + dz);
+                    Point(0f, d, z1 + dz);
+                    break;
+                case StationWallSide.E:
+                    Point(-d, 0f, z0 + dz);
+                    Point(-d, 1f, z0 + dz);
+                    Point(1f - d, 1f, z1 + dz);
+                    Point(1f - d, 0f, z1 + dz);
+                    break;
+                default:
+                    Point(1f + d, 0f, z0 + dz);
+                    Point(1f + d, 1f, z0 + dz);
+                    Point(d, 1f, z1 + dz);
+                    Point(d, 0f, z1 + dz);
+                    break;
+            }
+            indices.Add(start);
+            indices.Add(start + 1);
+            indices.Add(start + 2);
+            indices.Add(start);
+            indices.Add(start + 2);
+            indices.Add(start + 3);
         }
 
         /// <summary>
@@ -1816,8 +1916,15 @@ namespace Metro.App {
         }
 
         /// <summary>A 2 cm slab standing just proud of one cell face, in document axes.</summary>
-        static Bounds FaceBounds(StationCellKey cell, StationFace face) {            const double pad = 0.02;
-            double x0 = cell.X, x1 = cell.X + 1, y0 = cell.Y, y1 = cell.Y + 1, z0 = cell.Z, z1 = cell.Z + 1;
+        static Bounds FaceBounds(StationCellKey cell, StationFace face) =>
+            FaceBounds(cell, face, new StationCutRect(0, 1, 0, 1));
+
+        /// <summary>A 2 cm slab standing just proud of one cut rectangle's face, in document axes.</summary>
+        static Bounds FaceBounds(StationCellKey cell, StationFace face, StationCutRect rect) {
+            const double pad = 0.02;
+            double x0 = cell.X + rect.X0, x1 = cell.X + rect.X1;
+            double y0 = cell.Y + rect.Y0, y1 = cell.Y + rect.Y1;
+            double z0 = cell.Z, z1 = cell.Z + 1;
             switch (face) {
                 case StationFace.Top: z0 = z1; z1 = z1 + pad; break;
                 case StationFace.Bottom: z1 = z0; z0 = z0 - pad; break;

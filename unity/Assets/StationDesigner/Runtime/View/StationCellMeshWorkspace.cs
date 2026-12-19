@@ -181,6 +181,16 @@ namespace Metro.View {
         public StationRampOpenings.PreparedRampOpenings PreparedRamps => preparedRamps;
         public void SyncFloorsMetadata(IReadOnlyList<StationFloorDef> nextFloors) { floors = nextFloors; }
 
+        /// <summary>Look up a solid cell's effective meshed shape (including ramp-thinned half walls).</summary>
+        public bool TryGetCellShape(StationCellKey key, out StationCellShape shape) {
+            if (authoredCells.TryGetValue(key, out var cell) && cell.Solid) {
+                shape = cell.Shape;
+                return true;
+            }
+            shape = StationCellShape.Full;
+            return false;
+        }
+
         readonly StationCellSurfacePolicy.CellLookup lookup;
 
         StationCellMeshWorkspace() {

@@ -1514,5 +1514,105 @@ namespace Metro.EditModeTests {
 
             preview.ClearAll();
         }
+
+        [Test]
+        public void FacePaintPreviewHugsHalfWallCornerCutAndWedgeSurfaces() {
+            var cells = new JArray();
+            for (int x = 0; x <= 6; x++) {
+                for (int y = 0; y <= 4; y++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 0, ["fill"] = "solid" });
+                }
+            }
+            void AddCutWall(int x, int y, params string[] tags) {
+                var arr = new JArray { "wall" };
+                for (int i = 0; i < tags.Length; i++) arr.Add(tags[i]);
+                cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = 1, ["fill"] = "solid", ["tags"] = arr });
+            }
+            AddCutWall(1, 2, "half-wall:n");
+            AddCutWall(2, 2, "half-wall:s");
+            AddCutWall(3, 2, "half-wall:e");
+            AddCutWall(4, 2, "half-wall:w");
+            AddCutWall(5, 2, "half-corner:n");
+            AddCutWall(6, 2, "half-wall:n", "half-corner:w");
+            AddCutWall(1, 3, "tri-upper:n");
+
+            var station = new JObject {
+                ["format"] = StationDocumentReader.SaveFormat,
+                ["formatVersion"] = StationDocumentReader.SupportedVersion,
+                ["savedAt"] = StationDocumentReader.FixedSavedAt,
+                ["name"] = "half-wall-paint-preview",
+                ["city"] = "shanghai",
+                ["seed"] = 13,
+                ["storeyHeight"] = 5,
+                ["levelBase"] = 0,
+                ["static"] = new JObject {
+                    ["cells"] = cells,
+                    ["modules"] = new JArray(),
+                    ["lines"] = new JArray(),
+                },
+            };
+            LoadStation(station.ToString(Newtonsoft.Json.Formatting.None), activeLevel: 0);
+            var preview = StationEditHost.Ensure().Preview;
+
+            Bounds[] ShowAndMeasure(StationCellKey cell, StationFace face) {
+                var paint = new StationPaintPreview { Anchor = cell, Face = face, Mode = "single", Finish = "wall.enamel" };
+                paint.Cells.Add(cell);
+                preview.ShowFaces(paint);
+                return preview.GetComponentsInChildren<MeshRenderer>(false)
+                    .Where(r => r != null && r.enabled && r.gameObject.activeInHierarchy)
+                    .Select(r => r.bounds)
+                    .ToArray();
+            }
+
+            // Document (x, y, z) maps to Unity world (x, z, y).
+            // half-wall:n at (1, 2, 1) spans x:[1,2], y:[2.5,3], z:[1,2] -> inner face S sits at world z = 2.48..2.50.
+            var hwNInner = ShowAndMeasure(new StationCellKey(1, 2, 1), StationFace.S);
+            Assert.AreEqual(1, hwNInner.Length);
+            Assert.AreEqual(2.49f, hwNInner[0].center.z, 1e-3f, "half-wall:n inner S face must hug y=2.5, not cell boundary y=2.0");
+            Assert.AreEqual(0.02f, hwNInner[0].size.z, 1e-3f);
+            Assert.AreEqual(1f, hwNInner[0].size.x, 1e-3f);
+
+            // half-wall:n east end spans only y:[2.5,3] (depth 0.5 m), not full 1.0 m.
+            var hwNEnd = ShowAndMeasure(new StationCellKey(1, 2, 1), StationFace.E);
+            Assert.AreEqual(1, hwNEnd.Length);
+            Assert.AreEqual(2.75f, hwNEnd[0].center.z, 1e-3f, "half-wall:n end face must span only the north 0.5 m panel");
+            Assert.AreEqual(0.5f, hwNEnd[0].size.z, 1e-3f);
+            Assert.AreEqual(2.01f, hwNEnd[0].center.x, 1e-3f);
+
+            // half-wall:s at (2, 2, 1) spans y:[2,2.5] -> inner face N sits at world z = 2.50..2.52.
+            var hwSInner = ShowAndMeasure(new StationCellKey(2, 2, 1), StationFace.N);
+            Assert.AreEqual(1, hwSInner.Length);
+            Assert.AreEqual(2.51f, hwSInner[0].center.z, 1e-3f, "half-wall:s inner N face must hug y=2.5");
+
+            // half-wall:e at (3, 2, 1) spans x:[3.5,4] -> inner face W sits at world x = 3.48..3.50.
+            var hwEInner = ShowAndMeasure(new StationCellKey(3, 2, 1), StationFace.W);
+            Assert.AreEqual(1, hwEInner.Length);
+            Assert.AreEqual(3.49f, hwEInner[0].center.x, 1e-3f, "half-wall:e inner W face must hug x=3.5");
+
+            // half-wall:w at (4, 2, 1) spans x:[4,4.5] -> inner face E sits at world x = 4.50..4.52.
+            var hwWInner = ShowAndMeasure(new StationCellKey(4, 2, 1), StationFace.E);
+            Assert.AreEqual(1, hwWInner.Length);
+            Assert.AreEqual(4.51f, hwWInner[0].center.x, 1e-3f, "half-wall:w inner E face must hug x=4.5");
+
+            // half-corner:n at (5, 2, 1) spans x:[5,5.5], y:[2.5,3] -> inner S face hugs y=2.5 and spans x=0.5 m.
+            var cornerS = ShowAndMeasure(new StationCellKey(5, 2, 1), StationFace.S);
+            Assert.AreEqual(1, cornerS.Length);
+            Assert.AreEqual(5.25f, cornerS[0].center.x, 1e-3f);
+            Assert.AreEqual(0.5f, cornerS[0].size.x, 1e-3f);
+            Assert.AreEqual(2.49f, cornerS[0].center.z, 1e-3f);
+
+            // Compound L-cut at (6, 2, 1) has N, E, W quarters solid (SE empty): E face has both outer N half (x=7.01) and inner SW half (x=6.51).
+            var cutE = ShowAndMeasure(new StationCellKey(6, 2, 1), StationFace.E);
+            Assert.AreEqual(2, cutE.Length, "Compound L-cut E face should draw both outer and inner half-cell quads");
+            Assert.IsTrue(cutE.Any(b => Mathf.Abs(b.center.x - 7.01f) < 1e-3f && Mathf.Abs(b.center.z - 2.75f) < 1e-3f && Mathf.Abs(b.size.z - 0.5f) < 1e-3f));
+            Assert.IsTrue(cutE.Any(b => Mathf.Abs(b.center.x - 6.51f) < 1e-3f && Mathf.Abs(b.center.z - 2.25f) < 1e-3f && Mathf.Abs(b.size.z - 0.5f) < 1e-3f));
+
+            // Upper wedge tri-upper:n at (1, 3, 1) slope face (Top) spans y:[1,2] in Unity world (z: 1..2 in doc) diagonally instead of a flat top slab.
+            var wedgeSlope = ShowAndMeasure(new StationCellKey(1, 3, 1), StationFace.Top);
+            Assert.AreEqual(1, wedgeSlope.Length);
+            Assert.AreEqual(1.0f, wedgeSlope[0].size.y, 0.02f, "Upper wedge slope preview must span full 1 m vertical diagonal");
+
+            preview.ClearAll();
+        }
     }
 }

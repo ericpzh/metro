@@ -1333,6 +1333,14 @@ namespace Metro.App.Views {
             return false;
         }
 
+        /// <summary>Look up a solid cell's effective meshed shape (including ramp-thinned half walls) for <paramref name="world"/>.</summary>
+        public static bool TryGetCellShape(StationWorldView world, StationCellKey key, out StationCellShape shape) {
+            var state = FindState(world);
+            if (state?.Workspace != null && state.Workspace.TryGetCellShape(key, out shape)) return true;
+            shape = StationCellShape.Full;
+            return false;
+        }
+
         public static StagedCellRendererDelta StageLocalDelta(
             StationWorldView world,
             StationDocument nextDoc,
