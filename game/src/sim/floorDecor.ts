@@ -117,6 +117,123 @@ export function floorMarkLine(m: Extract<Module, { type: 'floor-mark' }>, lines:
   return lines.find((l) => l.id === m.cfg.line) ?? lines.find((l) => l.id === '5') ?? lines[0] ?? fallback
 }
 
+interface PlatformDoorTarget {
+  x: number
+  y: number
+  rot: number
+  edgeId: string
+}
+
+/** Same opening cadence and clipping as PsdModel for every screen edge on storey `z`. */
+function platformEdgeDoorways(modules: readonly Module[], lines: readonly LineDef[], z: number): PlatformDoorTarget[] {
+  const out: PlatformDoorTarget[] = []
+  for (const edge of modules) {
+    if (edge.type !== 'platform-edge' || edge.z !== z) continue
+    const line = lines.find((l) => l.id === edge.cfg.line) ?? lines[0]
+    const stock = line?.stock ?? 'B'
+    const cars = line?.cars ?? 6
+    // The screen is cut open at the consist's *drawn* door centres, so the vinyl
+    // has to repeat that same five-metre-profile scale. Without it every opening
+    // drift grows with its distance from the consist centre (~1.7 m at either end
+    // of a 173 m, eight-car platform) while the doors themselves stay put.
+    const modelScale = line?.modelScale ?? trainScaleForStorey()
+    const rail = modules.find((r) => r.id === edge.cfg.from)
+    const bed = rail?.type === 'track' ? rail : undefined
+    const width = bed?.w ?? edge.w
+    const i0 = bed ? rotateLocal(-(bed.rot ?? 0), edge.x - bed.x, edge.y - bed.y)[0] : (width - edge.w) / 2
+    const toward = edge.cfg.side === 'right' ? 1 : -1
+    const rot = ((edge.rot ?? 0) + (toward < 0 ? 2 : 0)) % 4
+    for (const at of doorRunOffsets({ stock, cars, modelScale }, width)) {
+      const doorWidth = doorWidthAt({ stock, cars, modelScale }, at - width / 2) * ((edge.cfg.psd ?? line?.psd) === 'half' ? 1 : PSD_FULL_DOOR_WIDTH_SCALE)
+      const dx = at - i0 - 0.5
+      if (dx - doorWidth / 2 <= -0.4 || dx + doorWidth / 2 >= edge.w - 0.6) continue
+      const [ox, oy] = rotateLocal(edge.rot, dx, toward * -0.02)
+      out.push({ x: edge.x + 0.5 + ox, y: edge.y + 0.5 + oy, rot, edgeId: edge.id })
+    }
+  }
+  return out
+}
+
+function anchoredFloorMark(
+  id: string,
+  variant: 'boarding' | 'waiting',
+  z: number,
+  target: { x: number; y: number; rot: number; edgeId?: string },
+): Extract<Module, { type: 'floor-mark' }> {
+  const [dx, dy] = rotateLocal(target.rot, 1, variant === 'waiting' ? 0.5 + 1.15 : 0)
+  const x = Math.floor(target.x - dx)
+  const y = Math.floor(target.y - dy)
+  return {
+    id,
+    type: 'floor-mark',
+    x,
+    y,
+    z,
+    rot: target.rot,
+    cfg: {
+      variant,
+      ...(target.edgeId ? { edgeId: target.edgeId } : {}),
+      offset: { x: target.x - (x + 0.5 + dx), y: target.y - (y + 0.5 + dy) },
+    },
+  }
+}
+
+/**
+ * Snap a dragged boarding or waiting floor-mark line to the actual PSD doorways
+ * (or existing boarding strips for queues) along the drag span. Returns `null`
+ * when no parallel doorway lies within snap reach so callers fall back to grid
+ * spacing.
+ */
+export function snapFloorMarkRun(
+  variant: FloorMarkVariant,
+  anchor: readonly [number, number, number],
+  target: readonly [number, number, number],
+  modules: readonly Module[],
+  lines: readonly LineDef[],
+): Array<Extract<Module, { type: 'floor-mark' }>> | null {
+  if (variant !== 'boarding' && variant !== 'waiting') return null
+  if (anchor[0] === target[0] && anchor[1] === target[1]) return null
+  const z = anchor[2]
+  const axis = Math.abs(target[0] - anchor[0]) >= Math.abs(target[1] - anchor[1]) ? 0 : 1
+  const fixed = (axis === 0 ? anchor[1] : anchor[0]) + 0.5
+  const start = axis === 0 ? anchor[0] : anchor[1]
+  const end = axis === 0 ? target[0] : target[1]
+  const lo = Math.min(start, end)
+  const hi = Math.max(start, end) + 1
+  const dir = end >= start ? 1 : -1
+  const maxPerp = variant === 'waiting' ? 2.5 : 1.5
+  const targets: Array<{ x: number; y: number; rot: number; edgeId?: string }> = []
+  const nearExisting = (x: number, y: number, radius: number): boolean =>
+    targets.some((t) => Math.hypot(t.x - x, t.y - y) < radius)
+  if (variant === 'waiting') {
+    for (const mark of modules) {
+      if (mark.type !== 'floor-mark' || mark.cfg.variant !== 'boarding' || mark.z !== z) continue
+      const rot = ((mark.rot ?? 0) % 4 + 4) % 4
+      if (rot % 2 !== axis) continue
+      const b = floorDecorBounds(mark)
+      const cx = (b.x0 + b.x1) / 2
+      const cy = (b.y0 + b.y1) / 2
+      const along = axis === 0 ? cx : cy
+      const perp = axis === 0 ? cy : cx
+      if (along < lo || along > hi || Math.abs(perp - fixed) > maxPerp) continue
+      if (nearExisting(cx, cy, 0.1)) continue
+      targets.push({ x: cx, y: cy, rot, edgeId: mark.cfg.edgeId })
+    }
+  }
+  const doorFallbackRadius = variant === 'waiting' ? 1.5 : 0.1
+  for (const door of platformEdgeDoorways(modules, lines, z)) {
+    if (door.rot % 2 !== axis) continue
+    const along = axis === 0 ? door.x : door.y
+    const perp = axis === 0 ? door.y : door.x
+    if (along < lo || along > hi || Math.abs(perp - fixed) > maxPerp) continue
+    if (nearExisting(door.x, door.y, doorFallbackRadius)) continue
+    targets.push(door)
+  }
+  if (targets.length === 0) return null
+  targets.sort((a, b) => dir * ((axis === 0 ? a.x - b.x : a.y - b.y)))
+  return targets.map((t, i) => anchoredFloorMark(`floor-mark-run-${i}`, variant, z, t))
+}
+
 /** Same opening cadence and clipping as PsdModel; snap only within 1.5 m on the same floor. */
 export function snapBoardingMark(m: Extract<Module, { type: 'floor-mark' }>, modules: readonly Module[], lines: readonly LineDef[]): Extract<Module, { type: 'floor-mark' }> {
   if (m.cfg.variant === 'waiting') {
@@ -141,33 +258,11 @@ export function snapBoardingMark(m: Extract<Module, { type: 'floor-mark' }>, mod
       offset: { x: (b.x0 + b.x1) / 2 - m.x - 0.5 - dx, y: (b.y0 + b.y1) / 2 - m.y - 0.5 - dy } } }
   }
   if (m.cfg.variant !== 'boarding') return m
-  let best: { x: number; y: number; rot: number; edgeId: string } | undefined
+  let best: PlatformDoorTarget | undefined
   let distance = 1.5
-  for (const edge of modules) {
-    if (edge.type !== 'platform-edge' || edge.z !== m.z) continue
-    const line = lines.find((l) => l.id === edge.cfg.line) ?? lines[0]
-    const stock = line?.stock ?? 'B'
-    const cars = line?.cars ?? 6
-    // The screen is cut open at the consist's *drawn* door centres, so the vinyl
-    // has to repeat that same five-metre-profile scale. Without it every opening
-    // drift grows with its distance from the consist centre (~1.7 m at either end
-    // of a 173 m, eight-car platform) while the doors themselves stay put.
-    const modelScale = line?.modelScale ?? trainScaleForStorey()
-    const rail = modules.find((r) => r.id === edge.cfg.from)
-    const bed = rail?.type === 'track' ? rail : undefined
-    const width = bed?.w ?? edge.w
-    const i0 = bed ? rotateLocal(-(bed.rot ?? 0), edge.x - bed.x, edge.y - bed.y)[0] : (width - edge.w) / 2
-    const toward = edge.cfg.side === 'right' ? 1 : -1
-    for (const at of doorRunOffsets({ stock, cars, modelScale }, width)) {
-      const doorWidth = doorWidthAt({ stock, cars, modelScale }, at - width / 2) * ((edge.cfg.psd ?? line?.psd) === 'half' ? 1 : PSD_FULL_DOOR_WIDTH_SCALE)
-      const dx = at - i0 - 0.5
-      if (dx - doorWidth / 2 <= -0.4 || dx + doorWidth / 2 >= edge.w - 0.6) continue
-      const [ox, oy] = rotateLocal(edge.rot, dx, toward * -0.02)
-      const x = edge.x + 0.5 + ox
-      const y = edge.y + 0.5 + oy
-      const d = Math.hypot(x - (m.x + 0.5), y - (m.y + 0.5))
-      if (d < distance) { distance = d; best = { x, y, rot: ((edge.rot ?? 0) + (toward < 0 ? 2 : 0)) % 4, edgeId: edge.id } }
-    }
+  for (const door of platformEdgeDoorways(modules, lines, m.z)) {
+    const d = Math.hypot(door.x - (m.x + 0.5), door.y - (m.y + 0.5))
+    if (d < distance) { distance = d; best = door }
   }
   if (!best) return m
   const [dx, dy] = rotateLocal(best.rot, 1, 0)

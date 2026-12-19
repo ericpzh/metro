@@ -2573,7 +2573,7 @@ namespace Metro.App {
             go.name = "ghost " + draft.Id + " " + draft.Type;
             var position = ModulePlacement.Resolve(record, entry, index);
             if (string.Equals(draft.Type, "floor-mark", StringComparison.Ordinal)) {
-                position += Views.StationSurfaceModuleRenderer.FloorMarkOffset(facts);
+                position += StationCoordinates.Point(new Vector3((float)draft.OffsetX, (float)draft.OffsetY, 0f));
             }
             var rotation = ModulePlacement.Rotation(facts);
             if (string.Equals(draft.Type, "exit", StringComparison.Ordinal) &&

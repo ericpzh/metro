@@ -703,6 +703,131 @@ namespace Metro.EditModeTests {
             }
         }
 
+        [Test]
+        public void FloorMarkDragSnapsPreviewAndCommitToPsdDoorways() {
+            var cells = new JArray();
+            for (int x = 0; x < 40; x++) {
+                for (int y = 0; y < 5; y++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = y, ["z"] = -5, ["fill"] = "solid" });
+                }
+            }
+            var envelope = new JObject {
+                ["format"] = StationDocumentReader.SaveFormat,
+                ["formatVersion"] = StationDocumentReader.SupportedVersion,
+                ["savedAt"] = StationDocumentReader.FixedSavedAt,
+                ["name"] = "PSD Floor Mark Drag",
+                ["city"] = "guangzhou",
+                ["seed"] = 1,
+                ["levelBase"] = 0,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = cells,
+                    ["lines"] = new JArray {
+                        new JObject {
+                            ["id"] = "5",
+                            ["name"] = "5号线",
+                            ["colour"] = "#c8102e",
+                            ["stock"] = "B",
+                            ["cars"] = 6,
+                            ["modelScale"] = 0.98,
+                        },
+                    },
+                    ["modules"] = new JArray {
+                        new JObject {
+                            ["id"] = "psd-drag-test",
+                            ["type"] = "platform-edge",
+                            ["x"] = 0, ["y"] = 0, ["z"] = -5, ["rot"] = 0, ["w"] = 40,
+                            ["cfg"] = new JObject { ["line"] = "5", ["side"] = "left", ["psd"] = "full" },
+                        },
+                    },
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None);
+            var opened = host.OpenDocument(envelope, "file");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            Exec("view.set", new JObject { ["key"] = "level", ["value"] = -5 });
+            rig.Tick(0f);
+            var editHost = StationEditHost.Ensure();
+            editHost.Bind(host);
+            var preview = editHost.Preview;
+            Assert.IsNotNull(preview);
+
+            var doorways = StationPlatformDoorways.CollectDoorways(host.Index, -5);
+            Assert.Greater(doorways.Count, 2, "test PSD exposes multiple doorways");
+
+            var boardingTemplate = new StationPlacementRequest {
+                ToolType = "floor-mark-boarding",
+                Variant = "boarding",
+                Rotation = 0,
+                LineSpacing = 0,
+            };
+            // `StationModuleRuns.PlanRun` uses the air-above-floor convention (`moduleZ + 1`).
+            var plan = StationModuleRuns.PlanRun(
+                host.Index, boardingTemplate,
+                new StationCellKey(2, 0, -4), new StationCellKey(38, 0, -4),
+                dragging: true, remove: false);
+            Assert.AreEqual(0, plan.Blocked.Count, "no false blocked cells in gaps between doors");
+            Assert.AreEqual(doorways.Count, plan.Accepted.Count, "every doorway gets one snapped boarding mark");
+            for (int i = 0; i < doorways.Count; i++) {
+                Assert.AreEqual(-5, plan.Accepted[i].Z, "draft lands on the floor storey");
+                var centre = StationPlatformDoorways.MarkCentre(StationModulePlacement.ToRecord(plan.Accepted[i]));
+                Assert.AreEqual(doorways[i].MarkX, centre.X, 1e-6, "door " + i + " X aligns to PSD doorway");
+                Assert.AreEqual(doorways[i].MarkY, centre.Y, 1e-6, "door " + i + " Y aligns to PSD doorway");
+                Assert.AreEqual("psd-drag-test", plan.Accepted[i].Text("edgeId"));
+            }
+
+            // Preview ghost must apply draft.OffsetX / draft.OffsetY directly (not cfg["offset"]).
+            preview.ShowModuleRun(plan, new StationCellKey(38, 0, -5), showCursor: true);
+            var ghosts = new List<Transform>();
+            foreach (Transform child in preview.transform) {
+                if (child.name.StartsWith("ghost floor-mark-", StringComparison.Ordinal)) ghosts.Add(child);
+            }
+            if (ghosts.Count > 0) {
+                Assert.AreEqual(doorways.Count, ghosts.Count, "one ghost rendered per doorway");
+                var firstDraft = plan.Accepted[0];
+                var firstRecord = StationModulePlacement.ToRecord(firstDraft);
+                var catalogue = host.Coordinator.World?.Catalogue;
+                if (catalogue != null) {
+                    var visual = ModuleViews.Resolve(firstRecord.Facts, null, catalogue, host.Index.Document?.City);
+                    if (visual.HasModel && catalogue.TryGet(visual.Key, out var entry) && entry.prefab != null) {
+                        var expected = ModulePlacement.Resolve(firstRecord, entry, host.Index) +
+                            StationCoordinates.Point(new Vector3((float)firstDraft.OffsetX, (float)firstDraft.OffsetY, 0f));
+                        Assert.AreEqual(expected.x, ghosts[0].position.x, 1e-4f, "preview ghost applies snapped X offset");
+                        Assert.AreEqual(expected.z, ghosts[0].position.z, 1e-4f, "preview ghost applies snapped Z offset");
+                    }
+                }
+            }
+            preview.ClearGhost();
+
+            // Waiting drag snaps behind the doorways as well.
+            var waitingTemplate = new StationPlacementRequest {
+                ToolType = "floor-mark-waiting",
+                Variant = "waiting",
+                Rotation = 0,
+                LineSpacing = 0,
+            };
+            var waitingPlan = StationModuleRuns.PlanRun(
+                host.Index, waitingTemplate,
+                new StationCellKey(2, 1, -4), new StationCellKey(38, 1, -4),
+                dragging: true, remove: false);
+            Assert.AreEqual(0, waitingPlan.Blocked.Count);
+            Assert.AreEqual(doorways.Count, waitingPlan.Accepted.Count, "every doorway gets one snapped waiting mark");
+            for (int i = 0; i < doorways.Count; i++) {
+                Assert.AreEqual(-5, waitingPlan.Accepted[i].Z);
+                var centre = StationPlatformDoorways.MarkCentre(StationModulePlacement.ToRecord(waitingPlan.Accepted[i]));
+                Assert.AreEqual(doorways[i].MarkX, centre.X, 1e-6);
+                Assert.AreEqual(doorways[i].MarkY + 1.15, centre.Y, 1e-6);
+            }
+
+            // Dragging off the platform keeps normal grid spacing.
+            var offPlan = StationModuleRuns.PlanRun(
+                host.Index, boardingTemplate,
+                new StationCellKey(2, 4, -4), new StationCellKey(10, 4, -4),
+                dragging: true, remove: false);
+            CollectionAssert.AreEqual(new[] { 2, 5, 8 }, offPlan.Accepted.Select(d => d.X).ToArray(),
+                "off-platform drag retains grid spacing step=3");
+            Assert.IsTrue(offPlan.Accepted.All(d => string.IsNullOrEmpty(d.Text("edgeId"))));
+        }
+
         // -------------------------------- 3. Full drag placement across all palettes
 
         [Test]

@@ -69,7 +69,7 @@ import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
 import { TactileTool } from './TactileTool.ts'
 import { TileEquipmentTool } from './TileEquipmentTool.ts'
 import { ForestTool } from './ForestTool.ts'
-import { snapBoardingMark } from '../../sim/floorDecor.ts'
+import { snapBoardingMark, snapFloorMarkRun } from '../../sim/floorDecor.ts'
 import { ToolController } from './ToolController.ts'
 import type { AreaDrag, HoverTile, PointerInfo } from './ToolContext.ts'
 import { deletionTarget } from './deletionTarget.ts'
@@ -854,6 +854,14 @@ export class EquipmentTool extends ToolController {
     }
   }
 
+  private floorMarkRunCandidates(type: string, anchor: LineCell, target: LineCell, prefix: string): Module[] | null {
+    if (type !== 'floor-mark-boarding' && type !== 'floor-mark-waiting') return null
+    const st = useStore.getState()
+    const variant = type === 'floor-mark-waiting' ? 'waiting' : 'boarding'
+    const snapped = snapFloorMarkRun(variant, anchor, target, st.station.modules, st.station.lines)
+    return snapped ? snapped.map((mod, index) => ({ ...mod, id: `${prefix}-${index}` })) : null
+  }
+
   /** Preview a live add run. `target` is already in the anchor's own row. */
   private drawLineAdd(target: LineCell, dragging: boolean): void {
     const drag = this.ctx.drag.current
@@ -861,20 +869,24 @@ export class EquipmentTool extends ToolController {
     if (!drag?.decorLine || !scene) return
     const st = useStore.getState()
     const type = drag.lineType ?? st.moduleType
+    const snapped = dragging ? this.floorMarkRunCandidates(type, drag.anchor, target, 'line-preview') : null
     let anchors: LineCell[] = [drag.anchor]
     let rot = drag.lineStackRot ?? st.moduleRot
-    if (dragging && (target[0] !== drag.anchor[0] || target[1] !== drag.anchor[1])) {
+    if (!snapped && dragging && (target[0] !== drag.anchor[0] || target[1] !== drag.anchor[1])) {
       const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
       rot = spec.rot
       anchors = lineAnchors(drag.anchor, target, spec.step)
     }
-    const mods = this.lineCandidates(anchors, type, rot, 'line-preview', drag.lineWall)
+    const mods = snapped ?? this.lineCandidates(anchors, type, rot, 'line-preview', drag.lineWall)
     const { accepted, blockedCells, colliderIds } = this.lineAccepted(mods, st.station)
     const mounted = isWallMountedType(type) || isCeilingHung({ type })
+    const lastCursor: LineCell = snapped
+      ? [snapped[snapped.length - 1]!.x, snapped[snapped.length - 1]!.y, snapped[snapped.length - 1]!.z]
+      : anchors[anchors.length - 1] ?? drag.anchor
     scene.setGhost([], 'add', undefined, undefined, blockedCells)
     scene.setModulePreview(accepted.length ? accepted : null, false)
     scene.setCollisionHighlight(colliderIds.length ? colliderIds : null)
-    scene.setCursor(mounted ? null : anchors[anchors.length - 1] ?? drag.anchor, blockedCells.length === 0)
+    scene.setCursor(mounted ? null : lastCursor, blockedCells.length === 0)
   }
 
   /** The pieces a right-drag line would lift: the pressed one plus every footprint on the line. */
@@ -944,6 +956,25 @@ export class EquipmentTool extends ToolController {
         point: [hit.point[0], hit.point[1], hit.point[2]],
       }
       this.refreshHover()
+      return
+    }
+    const snapped = this.floorMarkRunCandidates(type, drag.anchor, target, 'line-probe')
+    if (snapped) {
+      const count = snapped.length
+      const key = [...drag.anchor, ...target, type, 'psd', count, st.stationEpoch].join(':')
+      if (this.multiPlace.check(count)) {
+        scene.setCursor(target, false)
+        this.multiPlace.deferRefusal(scene, key, () => {
+          if (this.ctx.drag.current !== drag) return
+          this.multiPlace.refuse(this.ctx.scene(), snapped.map((m) => [m.x, m.y, m.z] as LineCell), target)
+        })
+        return
+      }
+      this.multiPlace.setNotice(false)
+      this.multiPlace.deferPreview(scene, key, () => {
+        if (this.ctx.drag.current !== drag) return
+        this.drawLineAdd(target, true)
+      })
       return
     }
     const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
@@ -1029,12 +1060,13 @@ export class EquipmentTool extends ToolController {
       )
       return
     }
-    const spec = this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
-    const anchors = lineAnchors(drag.anchor, target, spec.step)
-    const rot = spec.rot
-    this.multiPlace.setNotice(anchors.length > this.multiPlace.limit)
-    if (anchors.length > this.multiPlace.limit) return
-    const mods = this.lineCandidates(anchors, type, rot, 'line-new', drag.lineWall)
+    const snapped = this.floorMarkRunCandidates(type, drag.anchor, target, 'line-new')
+    const spec = snapped ? null : this.lineRunSpec(type, drag.anchor, target, drag.lineWall, drag.lineStackRot)
+    const anchors = snapped ? [] : lineAnchors(drag.anchor, target, spec!.step)
+    const count = snapped ? snapped.length : anchors.length
+    this.multiPlace.setNotice(count > this.multiPlace.limit)
+    if (count > this.multiPlace.limit) return
+    const mods = snapped ?? this.lineCandidates(anchors, type, spec!.rot, 'line-new', drag.lineWall)
     const { accepted, blockedCells, reason, colliderIds } = this.lineAccepted(mods, st.station)
     const blockers = colliderIds
       .map((id) => st.station.modules.find((mod) => mod.id === id))

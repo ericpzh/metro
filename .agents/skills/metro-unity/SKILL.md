@@ -204,8 +204,13 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
 - **Equipment variants and attachments:** A double-sided TV is two opposing
   records in one edit, including in a dragged run. Reuse the same pair verdict
   in preview and commit. `StationPlatformDoorways` snaps boarding ink using
-  consist cadence and places waiting ink behind existing boarding marks before
-  falling back to a doorway. Preserve `edgeId` and world-space `cfg.offset`
+  consist cadence (`CollectDoorways` / `SnapFloorMark` / `BuildRunMarks`) and places
+  waiting ink behind existing boarding marks before falling back to a doorway —
+  both for single clicks/moves and dragged runs (`StationModuleRuns.RunSlots` /
+  `PlanRun`, converting `anchor.Z - 1` / `target.Z - 1` from air-above-floor
+  `moduleZ + 1` to `moduleZ`). `StationPlacementPreview` applies
+  `draft.OffsetX`/`draft.OffsetY` directly for `floor-mark` ghosts rather than
+  reading `cfg["offset"]`. Preserve `edgeId` and world-space `cfg.offset`
   through move and save edits. `StationWallAim` carries vertical calligraphy
   mounts and booth-header sign attachments. `StationCeilingMounts` and `StationCeilingAim`
   resolve hanger-mounted fixtures strictly to the crossbar underside (`3.8 m` roof / `2.8 m`

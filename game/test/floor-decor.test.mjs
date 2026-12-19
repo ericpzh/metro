@@ -649,3 +649,102 @@ test('tactile colour variants render distinct materials, persist through save/lo
     useStore.setState(before, true)
   }
 })
+
+test('dragging boarding and waiting floor marks along a PSD snaps preview and commit to every doorway', () => {
+  const before = useStore.getState()
+  const line = { id: '5', name: '5号线', colour: '#c8102e', stock: 'B', cars: 6, modelScale: 0.98 }
+  const edge = { id: 'edge-1', type: 'platform-edge', x: 0, y: 0, z: 0, rot: 0, w: 40, cfg: { line: '5', side: 'left', psd: 'full' } }
+  const doors = doorRunOffsets(line, 40).filter((x) => x > 1 && x < 39)
+  const cells = []
+  for (let x = 0; x < 40; x++) for (let y = 0; y < 5; y++) cells.push({ x, y, z: 0, fill: 'solid' })
+  const makeHarness = (type, modules) => {
+    useStore.setState({
+      station: toState({ name: 'PSD drag', seed: 1, cells, modules, lines: [line] }),
+      past: [],
+      future: [],
+      tool: 'module',
+      moduleType: type,
+      moduleRot: 0,
+      lineSpacing: 0,
+      selected: null,
+    })
+    let ghost = []
+    let blocked = []
+    const drag = { current: null }
+    const ctx = {
+      scene: () => ({
+        setModulePreview: (mods) => { ghost = mods ?? [] },
+        setGhost: (_c, _k, _col, _o, b) => { blocked = b ?? [] },
+        setCollisionHighlight() {},
+        setCursor() {},
+      }),
+      drag,
+      hover: { current: null },
+      pickModule: () => null,
+    }
+    const ev = (x, y, button = 0) => ({
+      clientX: x * 20, clientY: y * 20, button, buttons: 1,
+      hit: { cell: [x, y, 0], place: [x, y, 1], solid: true, point: [x + 0.5, y + 0.5, 1] },
+      preventDefault() {},
+    })
+    return { tool: new EquipmentTool(ctx), drag, ev, ghost: () => ghost, blocked: () => blocked }
+  }
+  try {
+    // 1. Drag boarding across all doors on the platform edge.
+    const h1 = makeHarness('floor-mark-boarding', [edge])
+    h1.tool.onDown(h1.ev(2, 0))
+    h1.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+    h1.tool.onMove(h1.ev(38, 0))
+    h1.tool.multiPlace.flushPreview()
+    assert.equal(h1.blocked().length, 0, 'no false blocked cells in gaps between doors')
+    assert.equal(h1.ghost().length, doors.length, 'preview snaps to every doorway along the drag')
+    h1.ghost().forEach((m, i) => {
+      assert.equal(m.cfg.edgeId, 'edge-1')
+      const b = floorDecorBounds(m)
+      assert.ok(Math.abs((b.x0 + b.x1) / 2 - doors[i]) < 1e-8, `preview ${i} centres on door ${doors[i]}`)
+      assert.ok(Math.abs((b.y0 + b.y1) / 2 - 0.52) < 1e-8)
+    })
+    h1.tool.onUp(h1.ev(38, 0))
+    const placed = useStore.getState().station.modules.filter((m) => m.type === 'floor-mark')
+    assert.equal(placed.length, doors.length, 'commit matches preview exactly')
+    placed.forEach((m, i) => {
+      const b = floorDecorBounds(m)
+      assert.ok(Math.abs((b.x0 + b.x1) / 2 - doors[i]) < 1e-8)
+    })
+
+    // 2. Existing boarding strip at one door blocks only that door and leaves the rest snapped.
+    const occupied = placed[2]
+    const h2 = makeHarness('floor-mark-boarding', [edge, occupied])
+    h2.tool.onDown(h2.ev(2, 0))
+    h2.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+    h2.tool.onMove(h2.ev(38, 0))
+    h2.tool.multiPlace.flushPreview()
+    assert.equal(h2.ghost().length, doors.length - 1, 'all unoccupied doors preview cleanly')
+    assert.ok(h2.blocked().length > 0, 'occupied door is flagged blocked')
+
+    // 3. Drag waiting along the same edge snaps behind existing boarding mark and remaining doorways.
+    const shifted = { ...placed[1], x: placed[1].x, cfg: { ...placed[1].cfg, offset: { x: (placed[1].cfg.offset?.x ?? 0) + 0.15, y: placed[1].cfg.offset?.y ?? 0 } } }
+    const h3 = makeHarness('floor-mark-waiting', [edge, shifted])
+    h3.tool.onDown(h3.ev(2, 1))
+    h3.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+    h3.tool.onMove(h3.ev(38, 1))
+    h3.tool.multiPlace.flushPreview()
+    assert.equal(h3.blocked().length, 0)
+    assert.equal(h3.ghost().length, doors.length)
+    const sb = floorDecorBounds(shifted)
+    const wb = floorDecorBounds(h3.ghost()[1])
+    assert.ok(Math.abs((wb.x0 + wb.x1) / 2 - (sb.x0 + sb.x1) / 2) < 1e-8, 'waiting prefers existing boarding ink')
+    assert.ok(Math.abs((wb.y0 + wb.y1) / 2 - ((sb.y0 + sb.y1) / 2 + 1.15)) < 1e-8)
+
+    // 4. Drag away from any PSD keeps normal grid spacing.
+    const h4 = makeHarness('floor-mark-boarding', [edge])
+    h4.tool.onDown(h4.ev(2, 4))
+    h4.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+    h4.tool.onMove(h4.ev(10, 4))
+    h4.tool.multiPlace.flushPreview()
+    assert.ok(h4.ghost().every((m) => !m.cfg.edgeId), 'off-platform drag does not claim a PSD')
+    assert.deepEqual(h4.ghost().map((m) => m.x), [2, 5, 8], 'grid spacing remains step=3')
+  } finally {
+    useStore.setState(before, true)
+  }
+})

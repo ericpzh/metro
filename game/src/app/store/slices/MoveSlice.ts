@@ -169,6 +169,7 @@ export const createMoveSlice: StateCreator<AppState, [], [], MoveSlice> = (set, 
     // nothing the player can see, so the card is not re-rendered for it.
     const samePosition = d.candidate?.type !== 'light' || candidate?.type !== 'light' || d.candidate.cfg.position === candidate.cfg.position
     const sameMount = exitMountZ(d.candidate) === exitMountZ(candidate)
+      && floorMarkAnchor(d.candidate) === floorMarkAnchor(candidate)
       && bracketMount(d.candidate) === bracketMount(candidate)
       && (d.candidate?.type !== 'calligraphy' || candidate?.type !== 'calligraphy'
         || (d.candidate.cfg.pillarId === candidate.cfg.pillarId && d.candidate.x === candidate.x && d.candidate.y === candidate.y && d.candidate.z === candidate.z))

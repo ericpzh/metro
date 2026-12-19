@@ -447,6 +447,22 @@ For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live c
   (`half-door-bottom-rail`), and `platform-edge` emits `psd-warning-strip` only
   across clear train doorways (`doorW - 0.08`). Verify with `psd-end.test.mjs`,
   `module-build.test.mjs`, and Unity `OpeningModuleViewTests`.
+- For dragged ground markings (`floor-mark-boarding` and `floor-mark-waiting`)
+  along parallel PSD edges, keep Web (`sim/floorDecor.ts` `platformEdgeDoorways`
+  + `snapFloorMarkRun`, wired through `EquipmentTool.ts` `floorMarkRunCandidates`
+  for `moveLine`, `drawLineAdd`, and `finishLine`, plus `floorMarkAnchor` in
+  `MoveSlice.ts` `aimMove`) and Unity (`StationPlatformDoorways.CollectDoorways`
+  + `BuildRunMarks`, wired through `StationModuleRuns.RunSlots` / `PlanRun` /
+  `PlanSnappedFloorMarks` converting between air-above-floor `moduleZ + 1` and
+  `moduleZ`, validated via `StationModulePlacement.ValidateExtension`) in sync:
+  snap directly to the actual PSD doorways (preferring existing `boarding` marks
+  within `1.5 m` for `waiting` runs) and fall back to normal grid spacing when
+  no parallel doorway lies within snap reach (`1.5 m` boarding, `2.5 m` waiting).
+  In Unity `StationPlacementPreview.TryBuildPrefabGhost`, always apply
+  `draft.OffsetX` / `draft.OffsetY` directly for `floor-mark` ghosts (since
+  `SetFloorMarkSnap` writes the draft fields rather than `cfg["offset"]`).
+  Verify with `game/test/floor-decor.test.mjs`, `game/test/move.test.mjs`, and
+  Unity `StationFenceAndDragPlacementTests.FloorMarkDragSnapsPreviewAndCommitToPsdDoorways`.
 
 ### Chunk & Suspended-Ceiling Depth Priority
 

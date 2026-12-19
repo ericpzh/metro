@@ -712,6 +712,24 @@ test('the 移动 commit lands the doorway the ghost showed, including a stale st
   assert.equal(st().past.length, 1, 're-aligning the stale strip in place is one commit')
 })
 
+test('aimMove refreshes moveDraft when only the floor-mark snap anchor changes in the same cell', () => {
+  const { cells, modules, lines } = platform()
+  const door = doorsOn(doorLine, 40)[2]
+  const aim = at(Math.floor(door), 0, 0)
+  useStore.setState({
+    station: toState({ name: '移动测试', seed: 1, cells, modules, lines: lines.map((l) => ({ ...l })) }),
+    moveDraft: null, selected: null, past: [], future: [], notice: null, version: 0,
+  })
+  st().liftModule('mark-1')
+  const unsnapped = { ...held('mark-1'), x: aim.x, y: aim.y, z: aim.z, rot: 2, cfg: { variant: 'boarding' } }
+  const snapped = moveCandidate(st().station.cells, st().station.modules, held('mark-1'), aim, 2, undefined, undefined, st().station.lines).module
+  st().aimMove(aim, unsnapped, '')
+  assert.equal(st().moveDraft?.candidate?.cfg?.edgeId, undefined)
+  st().aimMove(aim, snapped, '')
+  assert.equal(st().moveDraft?.candidate?.cfg?.edgeId, 'edge-1')
+  assert.deepEqual(st().moveDraft?.candidate?.cfg?.offset, snapped.cfg.offset)
+})
+
 test('what lands is the live piece, not a snapshot taken at the lift', () => {
   const sign = piece('sign', 3, 3)
   load(station(ceilingRun).cells, [sign])

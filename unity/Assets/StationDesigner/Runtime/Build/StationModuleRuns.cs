@@ -240,6 +240,16 @@ namespace Metro.Build {
                 ? ((rotation % 9) + 9) % 9
                 : StationFootprints.NormRot(rotation);
 
+        static string FloorMarkRunVariant(StationPlacementRequest template) {
+            if (template == null) return "";
+            string id = template.ToolType ?? "";
+            if (id == "floor-mark-boarding") return "boarding";
+            if (id == "floor-mark-waiting") return "waiting";
+            if (id == "floor-mark" && (template.Variant == "boarding" || template.Variant == "waiting"))
+                return template.Variant;
+            return "";
+        }
+
         public static List<StationCellKey> RunSlots(StationIndex index, StationPlacementRequest template,
             StationCellKey anchor, StationCellKey target, bool dragging, bool remove,
             out int effectiveRotation, out int step) {
@@ -248,6 +258,18 @@ namespace Metro.Build {
             effectiveRotation = baseRot;
             step = 1;
             if (!dragging) return new List<StationCellKey> { anchor };
+            string markVariant = remove ? "" : FloorMarkRunVariant(template);
+            if (markVariant.Length > 0 &&
+                StationPlatformDoorways.BuildRunMarks(index, markVariant,
+                    new StationCellKey(anchor.X, anchor.Y, anchor.Z - 1),
+                    new StationCellKey(target.X, target.Y, target.Z - 1), out var snappedMarks)) {
+                effectiveRotation = snappedMarks[0].Rotation;
+                var slots = new List<StationCellKey>(snappedMarks.Count);
+                for (int i = 0; i < snappedMarks.Count; i++) {
+                    slots.Add(new StationCellKey(snappedMarks[i].X, snappedMarks[i].Y, snappedMarks[i].Z + 1));
+                }
+                return slots;
+            }
             int axis = LineAxis(anchor, target);
             if (paletteId == "psd-end" && (anchor.X != target.X || anchor.Y != target.Y)) {
                 effectiveRotation = baseRot % 2 == axis ? baseRot : baseRot ^ 1;
@@ -303,6 +325,13 @@ namespace Metro.Build {
         /// </summary>
         public static StationModuleRunPlan PlanRun(StationIndex index, StationPlacementRequest template,
             StationCellKey anchor, StationCellKey target, bool dragging, bool remove) {
+            string markVariant = remove || !dragging ? "" : FloorMarkRunVariant(template);
+            if (markVariant.Length > 0 &&
+                StationPlatformDoorways.BuildRunMarks(index, markVariant,
+                    new StationCellKey(anchor.X, anchor.Y, anchor.Z - 1),
+                    new StationCellKey(target.X, target.Y, target.Z - 1), out var snappedMarks)) {
+                return PlanSnappedFloorMarks(index, template, snappedMarks);
+            }
             var cells = RunSlots(index, template, anchor, target, dragging, remove, out var rot, out var step);
             var effectiveTemplate = template;
             bool skipCurtainSnap = dragging && cells.Count > 1;
@@ -312,6 +341,53 @@ namespace Metro.Build {
             var plan = PlanAdd(index, effectiveTemplate, null, cells, remove);
             plan.EffectiveRotation = rot;
             plan.Step = step;
+            return plan;
+        }
+
+        static StationModuleRunPlan PlanSnappedFloorMarks(StationIndex index, StationPlacementRequest template,
+            List<StationEditDraft> drafts) {
+            var plan = new StationModuleRunPlan {
+                Kind = "add",
+                EffectiveRotation = drafts.Count > 0 ? drafts[0].Rotation : 0,
+                Step = 1,
+            };
+            if (index == null || template == null) { plan.Reason = "no-document"; return plan; }
+            if (drafts.Count > MaxRunCells) { plan.Reason = "over-limit"; return plan; }
+            var taken = new HashSet<string>(StringComparer.Ordinal);
+            var usedCells = new HashSet<StationCellKey>();
+            int next = index.Document.ModuleCount + 1;
+            for (int i = 0; i < drafts.Count; i++) {
+                var draft = drafts[i];
+                var cell = new StationCellKey(draft.X, draft.Y, draft.Z + 1);
+                draft.Id = NextRunId(index, "floor-mark", ref next, taken);
+                var colliders = new List<string>();
+                var unverified = new List<string>();
+                string reason = StationModulePlacement.ValidateExtension(index, null, draft, colliders, unverified);
+                if (reason.Length > 0) {
+                    plan.Blocked.Add(cell);
+                    if (plan.Reason.Length == 0) plan.Reason = reason;
+                    for (int c = 0; c < colliders.Count; c++) {
+                        if (!plan.ColliderIds.Contains(colliders[c])) plan.ColliderIds.Add(colliders[c]);
+                    }
+                    continue;
+                }
+                var footprint = StationFootprints.Footprint(StationModulePlacement.ToRecord(draft));
+                bool overlapsSelf = false;
+                for (int f = 0; f < footprint.Length; f++) {
+                    var key = new StationCellKey((int)Math.Round(footprint[f].X), (int)Math.Round(footprint[f].Y), draft.Z);
+                    if (usedCells.Contains(key)) { overlapsSelf = true; break; }
+                }
+                if (overlapsSelf) {
+                    plan.Blocked.Add(cell);
+                    if (plan.Reason.Length == 0) plan.Reason = "overlap";
+                    continue;
+                }
+                for (int f = 0; f < footprint.Length; f++) {
+                    usedCells.Add(new StationCellKey((int)Math.Round(footprint[f].X), (int)Math.Round(footprint[f].Y), draft.Z));
+                }
+                plan.Accepted.Add(draft);
+                plan.AcceptedCells.Add(cell);
+            }
             return plan;
         }
 

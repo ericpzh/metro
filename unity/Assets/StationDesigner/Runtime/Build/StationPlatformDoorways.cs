@@ -175,6 +175,114 @@ namespace Metro.Build {
             return found;
         }
 
+        /// <summary>Every valid screen doorway on storey <paramref name="z"/> in document metres.</summary>
+        public static List<StationDoorway> CollectDoorways(StationIndex index, int z) {
+            var doorways = new List<StationDoorway>();
+            if (index == null) return doorways;
+            foreach (var edge in index.ModulesOfType("platform-edge")) {
+                if (edge.Z != z) continue;
+                var line = StationRailPlanner.ResolveLine(index, edge.Config.Text("line"));
+                double scale = line != null && TryJsonNumber(line.RawJson, "modelScale", out var saved) && saved > 0 ? saved : 0.98;
+                string stock = line?.Stock ?? "B";
+                int cars = line != null && line.Cars > 0 ? line.Cars : 6;
+                var track = index.GetModule(edge.Config.Text("from"));
+                bool onTrack = track != null && track.Type == "track";
+                int bed = onTrack ? track.Width : edge.Width;
+                double start = (bed - edge.Width) * 0.5;
+                if (onTrack)
+                    StationFootprints.RotateLocal(-track.Rotation, edge.X - track.X, edge.Y - track.Y, out start, out _);
+                double widthScale = (edge.Config.Has("psd") ? edge.Config.Text("psd") : line?.Psd) == "half" ? 1 : 1.5;
+                var offsets = StationServiceCadence.DoorRunOffsets(stock, cars, scale, bed);
+                for (int i = 0; i < offsets.Length; i++) {
+                    double run = offsets[i] - start - 0.5;
+                    double width = StationServiceCadence.DoorWidthAt(stock, cars, scale, offsets[i] - bed * 0.5) * widthScale;
+                    if (run - width * 0.5 <= -0.4 || run + width * 0.5 >= edge.Width - 0.6) continue;
+                    doorways.Add(At(edge, i, run, width));
+                }
+            }
+            return doorways;
+        }
+
+        /// <summary>
+        /// Snap a dragged boarding or waiting floor-mark line to the actual PSD doorways
+        /// (or existing boarding strips for queues) along the drag span. Returns false when
+        /// no parallel doorway lies within snap reach so callers fall back to grid spacing.
+        /// </summary>
+        public static bool BuildRunMarks(StationIndex index, string variant, StationCellKey anchor,
+            StationCellKey target, out List<StationEditDraft> drafts) {
+            drafts = null;
+            if (index == null) return false;
+            if (variant != "boarding" && variant != "waiting") return false;
+            if (anchor.X == target.X && anchor.Y == target.Y) return false;
+            int z = anchor.Z;
+            int axis = Math.Abs(target.X - anchor.X) >= Math.Abs(target.Y - anchor.Y) ? 0 : 1;
+            double fixedCoord = (axis == 0 ? anchor.Y : anchor.X) + 0.5;
+            int start = axis == 0 ? anchor.X : anchor.Y;
+            int end = axis == 0 ? target.X : target.Y;
+            double lo = Math.Min(start, end);
+            double hi = Math.Max(start, end) + 1;
+            int dir = end >= start ? 1 : -1;
+            double maxPerp = variant == "waiting" ? 2.5 : SnapRadius;
+            var targets = new List<(double X, double Y, int Rotation, string EdgeId)>();
+            bool NearExisting(double x, double y, double radius) {
+                double r2 = radius * radius;
+                for (int i = 0; i < targets.Count; i++) {
+                    if (DistanceSquared(targets[i].X, targets[i].Y, x, y) < r2) return true;
+                }
+                return false;
+            }
+            if (variant == "waiting") {
+                foreach (var mark in index.ModulesOfType("floor-mark")) {
+                    if (mark.Z != z || mark.Config.Text("variant") != "boarding") continue;
+                    int rot = StationFootprints.NormRot(mark.Rotation);
+                    if (rot % 2 != axis) continue;
+                    var centre = MarkCentre(mark);
+                    double along = axis == 0 ? centre.X : centre.Y;
+                    double perp = axis == 0 ? centre.Y : centre.X;
+                    if (along < lo || along > hi || Math.Abs(perp - fixedCoord) > maxPerp) continue;
+                    if (NearExisting(centre.X, centre.Y, 0.1)) continue;
+                    targets.Add((centre.X, centre.Y, rot, mark.Config.Text("edgeId")));
+                }
+            }
+            double doorFallbackRadius = variant == "waiting" ? SnapRadius : 0.1;
+            var doorways = CollectDoorways(index, z);
+            for (int i = 0; i < doorways.Count; i++) {
+                var door = doorways[i];
+                if (door.MarkRotation % 2 != axis) continue;
+                double along = axis == 0 ? door.MarkX : door.MarkY;
+                double perp = axis == 0 ? door.MarkY : door.MarkX;
+                if (along < lo || along > hi || Math.Abs(perp - fixedCoord) > maxPerp) continue;
+                if (NearExisting(door.MarkX, door.MarkY, doorFallbackRadius)) continue;
+                targets.Add((door.MarkX, door.MarkY, door.MarkRotation, door.EdgeId));
+            }
+            if (targets.Count == 0) return false;
+            targets.Sort((a, b) => {
+                double da = axis == 0 ? a.X - b.X : a.Y - b.Y;
+                return (dir * da).CompareTo(0);
+            });
+            double back = variant == "waiting" ? 1.65 : 0;
+            drafts = new List<StationEditDraft>(targets.Count);
+            for (int i = 0; i < targets.Count; i++) {
+                var t = targets[i];
+                StationFootprints.RotateLocal(t.Rotation, 1, back, out var dx, out var dy);
+                int mx = (int)Math.Floor(t.X - dx);
+                int my = (int)Math.Floor(t.Y - dy);
+                var draft = new StationEditDraft {
+                    Type = "floor-mark",
+                    X = mx,
+                    Y = my,
+                    Z = z,
+                    Rotation = t.Rotation,
+                    OffsetX = t.X - (mx + 0.5 + dx),
+                    OffsetY = t.Y - (my + 0.5 + dy),
+                };
+                draft.Set("variant", variant);
+                if (!string.IsNullOrEmpty(t.EdgeId)) draft.Set("edgeId", t.EdgeId);
+                drafts.Add(draft);
+            }
+            return true;
+        }
+
         public static void SnapFloorMark(StationIndex index, StationEditDraft draft) {
             string variant = draft.Text("variant");
             if (variant == "direction") return;
@@ -203,30 +311,13 @@ namespace Metro.Build {
 
             best = SnapRadius * SnapRadius;
             StationDoorway? match = null;
-            foreach (var edge in index.ModulesOfType("platform-edge")) {
-                if (edge.Z != draft.Z) continue;
-                var line = StationRailPlanner.ResolveLine(index, edge.Config.Text("line"));
-                double scale = line != null && TryJsonNumber(line.RawJson, "modelScale", out var saved) && saved > 0 ? saved : 0.98;
-                string stock = line?.Stock ?? "B";
-                int cars = line != null && line.Cars > 0 ? line.Cars : 6;
-                var track = index.GetModule(edge.Config.Text("from"));
-                bool onTrack = track != null && track.Type == "track";
-                int bed = onTrack ? track.Width : edge.Width;
-                double start = (bed - edge.Width) * 0.5;
-                if (onTrack)
-                    StationFootprints.RotateLocal(-track.Rotation, edge.X - track.X, edge.Y - track.Y, out start, out _);
-                double widthScale = (edge.Config.Has("psd") ? edge.Config.Text("psd") : line?.Psd) == "half" ? 1 : 1.5;
-                var offsets = StationServiceCadence.DoorRunOffsets(stock, cars, scale, bed);
-                for (int i = 0; i < offsets.Length; i++) {
-                    double run = offsets[i] - start - 0.5;
-                    double width = StationServiceCadence.DoorWidthAt(stock, cars, scale, offsets[i] - bed * 0.5) * widthScale;
-                    if (run - width * 0.5 <= -0.4 || run + width * 0.5 >= edge.Width - 0.6) continue;
-                    var door = At(edge, i, run, width);
-                    double distance = DistanceSquared(x, y, door.MarkX, door.MarkY);
-                    if (distance >= best) continue;
-                    best = distance;
-                    match = door;
-                }
+            var doorways = CollectDoorways(index, draft.Z);
+            for (int i = 0; i < doorways.Count; i++) {
+                var door = doorways[i];
+                double distance = DistanceSquared(x, y, door.MarkX, door.MarkY);
+                if (distance >= best) continue;
+                best = distance;
+                match = door;
             }
             if (match.HasValue) {
                 var door = match.Value;
