@@ -51,6 +51,9 @@ stills. Use it for hair, body proportions and the 49 station clips.
 The outfit and hairstyle selectors work independently. For the 20 black
 cuts and four animated comparisons follow the [hairstyle guide](../../../tools/unity-assets/anime-passenger-study.md#black-anime-hairstyles).
 Lin and Yui share F01–F10. Jun and Haru share M01–M10.
+For [shoulder fit](../../../tools/unity-assets/anime-passenger-study.md#shoulder-fit)
+across base shirts, streetwear and uniforms, start with `PassengerShoulders.cs`
+and the `AnimePassengerTests.StaffShoulders` close-ups.
 For the [staff uniform study](../../../tools/unity-assets/anime-passenger-study.md#staff-uniforms),
 open **Metro → Passengers → Anime staff uniforms**. The Editor fits all
 seven jobs across 12 cities to Lin and Jun. Use the Unity asset skill for

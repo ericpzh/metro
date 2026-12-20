@@ -495,6 +495,10 @@ namespace Metro.Editor {
                 return;
             }
             bool close=portrait&&view!=0;
+            if(close) {
+                var actor=actors[view-1];
+                actor.Root.GetComponentInChildren<MeshRenderer>(true).localBounds=actor.posed.bounds;
+            }
             float height=view==0 ? 1.84f : actors[view-1].skin.sharedMesh.bounds.max.y;
             float y=close?actors[view-1].Joint("Head").position.y+.058f:height*.50f;
             float radius=view==0 ? 1.86f : close ? .23f : .6f;

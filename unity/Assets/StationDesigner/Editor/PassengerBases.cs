@@ -76,11 +76,11 @@ namespace Metro.Editor {
             Waist();
             float shoulder=man?66:child?56:54;
             float hem=man?53:child?51:47;
-            Wrap(1696,860,Shirt,new(174,137,177,22),new(181,118,196,29),
+            ShirtPanel(1696,860,96,40,SectionSurface(false,new(174,137,177,22),new(181,118,196,29),
                 new(192,157-shoulder,157+shoulder,34),new(209,157-shoulder,157+shoulder,39),
                 new(232,103,211,man?41:39,child?1:5),new(260,157-hem,157+hem,36,2),
                 new(284,158-hem,156+hem,34),new(301,156-hem,158+hem,37),
-                new(317,154-hem,160+hem,40),new(322,155-hem,159+hem,39));
+                new(317,154-hem,160+hem,40),new(322,155-hem,159+hem,39)),Shirt);
             Attach("Chest");
             Wrap(520,104,(p,u,v)=>Tone(jersey,.72f+.05f*Sin(132*u*PI)+.18f*Line(v-.14f,.04f,.025f)),
                 new(171,138,176,20),new(173,135,179,23),new(179,129,185,28),new(182,126,188,28));
@@ -104,8 +104,8 @@ namespace Metro.Editor {
                 }
                 part=Part.Torso;
                 Attach(key+"Arm");
-                Wrap(656,420,Shirt,Round(185,40,3,6),Round(192,46,16,20),Round(205,51,19,23),
-                    Round(224,57,19,22),Round(249,68,20,21),Round(259,72,20,21),Round(261,73,19,20));
+                SetInSleeve(s,key,656,420,Shirt,Round(242,65,20,21),Round(249,68,20,21),
+                    Round(259,72,20,21),Round(261,73,19,20));
                 region=Region.Body;
                 part=Part.Shorts;
                 bind=p=>p.y<379?Blend("Hips",key+"Thigh",InverseLerp(324,379,p.y)):Lap(key,p);

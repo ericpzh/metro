@@ -102,6 +102,8 @@ namespace Metro.Editor {
         }
 
         void Underlayer() {
+            // Keep the shirt inside the jacket's fitted underarm even when
+            // the sleeve swings away. Preserve the depth at the opening.
             bool shirt=look==Look.Suit;
             const float end=312;
             Wrap(840,512,(p,u,v)=>{
@@ -115,7 +117,8 @@ namespace Metro.Editor {
                     if(y<201-.89f*Abs(x-12)) light+=Groove(y-200+Abs(x-12)*.89f);
                 }
                 return Tone(c,light);
-            },Ring(171,19,20),Ring(189,48,32),Ring(225,53,40,0,3),Ring(267,48,36,0,3),
+            },Ring(171,19,20),Ring(189,36,32),Ring(209,38,39,0,3),Ring(226,34,40,0,3),
+              Ring(240,36,39,0,3),Ring(267,48,36,0,3),
               Ring(303,48,38),Ring(end,shirt?46:54,shirt?36:42));
         }
 
@@ -170,7 +173,7 @@ namespace Metro.Editor {
             int start=points.Count;
             shellPoint=ShellPoint;
             int rows=look==Look.Trench?96:54;
-            Patch(1496,look==Look.Trench?1416:792,120,rows,ShellPoint,(p,u,v)=>{
+            ShirtPanel(1496,look==Look.Trench?1416:792,120,rows,ShellPoint,(p,u,v)=>{
                 float x=p.x-157,y=p.y,w=Abs(x);
                 float a=Lerp(Opening(y),2*PI-Opening(y),u),c=Cos(a);
                 float edge=Min(u,1-u)*336;
@@ -275,7 +278,7 @@ namespace Metro.Editor {
             bool suit=look==Look.Suit;
             float r=suit?19:look is Look.Hoodie or Look.Bomber or Look.Cardigan?27:23;
             Section C(float y,float center,float radius,float z=0)=>Ring(y,radius,radius*1.05f,s*center,z);
-            Wrap(545,660,(p,u,v)=>{
+            SetInSleeve(s,key,545,660,(p,u,v)=>{
                 float a=u*2*PI,y=p.y;
                 float x=a*r;
                 Color c=RGB(look==Look.Vest?0xf3e3ca:Shell);
@@ -294,8 +297,9 @@ namespace Metro.Editor {
                     if(look==Look.Breton) c=RGB(0x414760);
                     if(look is Look.Trench or Look.Denim or Look.Rain) c=Snap(c,(u-.5f)*130,y-349,true);
                 }
-                return Tone(c,light+Groove(x-r*PI)+.18f*Stitch(x-r*PI+2,y));
-            },C(181,40,3),C(189,45,r*.74f),C(207,49,r),C(235,60,r),
+                float seam=Groove(x-r*PI)+.18f*Stitch(x-r*PI+2,y);
+                return Tone(c,light+seam*SmoothStep(0,1,InverseLerp(219,245,y)));
+            },C(242,63,r),
               C(267,72,r-1,-2),C(284,79,r,-3),C(296,82,r-1,-3),
               C(309,86,r-1,-2),C(321,91,r-1),C(337,99,r,3),C(345,103,suit?15:17,5),
               C(357,109,suit?14:16,7),C(360,110,10,7),C(361,111,7,7));

@@ -107,7 +107,8 @@ namespace Metro.Editor {
             return new Vector2Int(x,y);
         }
 
-        void SurfaceGrid(Vector2Int origin,int width,int height,int nx,int ny,Func<float,float,Vector3> surface) {
+        void SurfaceGrid(Vector2Int origin,int width,int height,int nx,int ny,Func<float,float,Vector3> surface,
+                         Func<int,int,bool> cut=null) {
             int x=origin.x,y=origin.y;
             for(int j=0;j<=ny;j++) {
                 float v=(float)j/ny;
@@ -118,7 +119,7 @@ namespace Metro.Editor {
                     points.Add(ShapePoint(p));
                     weights.Add(bind(p));
                     uv.Add(new Vector2((x+width*u)/Size,(y+height*v)/Size));
-                    if(i==0||j==0) continue;
+                    if(i==0||j==0||cut!=null && cut(i-1,j-1)) continue;
                     int a=last-nx-2;
                     indices.Add(a); indices.Add(a+1); indices.Add(last);
                     indices.Add(a); indices.Add(last); indices.Add(last-1);
@@ -138,7 +139,7 @@ namespace Metro.Editor {
         void Wrap(int width,int height,Func<Vector3,float,float,Color> pigment,params Section[] rings) =>
             Loft(width,height,false,pigment,rings);
 
-        void Loft(int width,int height,bool head,Func<Vector3,float,float,Color> pigment,params Section[] rings) {
+        Func<float,float,Vector3> SectionSurface(bool head,params Section[] rings) {
             float prev=-1;
             Vector4 row=default;
             Vector3 Surface(float u,float v) {
@@ -187,12 +188,17 @@ namespace Metro.Editor {
                 }
                 return q;
             }
+            return Surface;
+        }
+
+        void Loft(int width,int height,bool head,Func<Vector3,float,float,Color> pigment,params Section[] rings) {
+            var surface=SectionSurface(head,rings);
             if(head) {
                 headStart=points.Count;
-                Patch(width,height,112,96,Surface,(p,u,v)=>pigment(p,u-.75f*Sin(2*PI*u)/(2*PI),v));
+                Patch(width,height,112,96,surface,(p,u,v)=>pigment(p,u-.75f*Sin(2*PI*u)/(2*PI),v));
             } else {
                 bool knee=rings[0].y<490 && rings[^1].y>550;
-                Patch(width,height,Clamp(width/8,16,96),Max(knee?88:10,rings.Length*4),Surface,pigment);
+                Patch(width,height,Clamp(width/8,16,96),Max(knee?88:10,rings.Length*4),surface,pigment);
             }
         }
 
@@ -324,6 +330,12 @@ namespace Metro.Editor {
             }
             foreach(var (a,b,_) in strandSeams)
                 normals[a]=normals[b]=(normals[a]+normals[b]).normalized;
+            foreach(var (a,b,c) in sleeveSeams) {
+                var normal=normals[a]+normals[b];
+                if(c>=0) normal+=normals[c];
+                normals[a]=normals[b]=normal.normalized;
+                if(c>=0) normals[c]=normals[a];
+            }
             body.normals=normals;
         }
 

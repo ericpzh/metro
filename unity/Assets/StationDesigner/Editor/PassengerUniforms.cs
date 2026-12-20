@@ -50,10 +50,10 @@ namespace Metro.Editor {
         void UniformTop() {
             Waist();
             float end=blazer?354:trades?342:vest?330:306;
-            Patch(1216,632,112,64,(u,v)=>Tunic((u-.5f)*2*PI,Lerp(170,end,v)),(p,u,v)=>{
+            ShirtPanel(1216,632,112,64,(u,v)=>Tunic((u-.5f)*2*PI,Lerp(170,end,v)),(p,u,v)=>{
                 float a=(u-.5f)*2*PI,s=Abs(a)*53,y=p.y,x=p.x-157;
                 float c=Cos(a),w=Abs(x);
-                float light=.95f+.064f*c-.11f*Sin(a)*Sin(a)+Weave(a*50,y);
+                float light=.95f+.064f*c-.11f*Sin(a)*Sin(a)*SmoothStep(0,1,InverseLerp(211,256,y))+Weave(a*50,y);
                 light+=Crease(y-275-.32f*w,4,.09f)*SmoothStep(0,1,w/42);
                 light+=Groove(y-end+4)+.15f*Stitch(y-end+6,s);
                 Color cloth=RGB(jacket);
@@ -146,13 +146,6 @@ namespace Metro.Editor {
                     float y=Lerp(168+7*u,201,v);
                     return Tunic(sign*a,y,4+3*Sin(v*PI));
                 },(p,u,v)=>Tone(RGB(band),1.08f-.17f*u+Groove(u*23-1)));
-                if(epaulettes) {
-                    Patch(132,86,16,12,(u,v)=>{
-                        float x=Lerp(23,man?72:56,u);
-                        return new Vector3(157+sign*x,173+11*u+3*Pow(2*v-1,2),Lerp(-9,12,v));
-                    },(p,u,v)=>Snap(RGB(u>.57f && u<.89f && Repeat(u*100,12)<5?hardware:
-                        blazer?Pants:uniform.Accent),u*38-6,v*21-11));
-                }
             }
             bool scarf=Has(Mark.Scarf) || role==StaffRole.Ticketing && !Has(Mark.Tie);
             bool tie=Has(Mark.Tie) || Has(Mark.StripedTie) || role==StaffRole.Driver && !Has(Mark.Harness);
@@ -275,6 +268,24 @@ namespace Metro.Editor {
             BindCloth(start,72,44,304,456,Panel);
         }
 
+        // Follow the actual shoulder rows and their weights. A flat board
+        // fixed to the chest would lift off the cloth as the arm swings.
+        void ShoulderBoard(int s,int start,int stride,int[] rim) {
+            var origin=PaintPatch(132,86,(u,v)=>Snap(RGB(u>.57f && u<.89f && Repeat(u*100,12)<5?hardware:
+                blazer?Pants:uniform.Accent),u*38-6,v*21-11));
+            int crown=rim.Length*(s>0?1:3)/4;
+            for(int j=-2;j<=6;j++) for(int i=-5;i<=5;i++) {
+                int source=j<0?rim[crown+i]+j*shirtStride:start+j*stride+crown+i;
+                int n=points.Count;
+                points.Add(points[source]+Vector3.up*(1.4f*Pixel));
+                weights.Add(weights[source]);
+                uv.Add(new Vector2(origin.x+132*(j+2)/8f,origin.y+86*(i+5)/10f)/Size);
+                if(j==-2 || i==-5) continue;
+                indices.Add(n-12); indices.Add(n-11); indices.Add(n);
+                indices.Add(n-12); indices.Add(n); indices.Add(n-1);
+            }
+        }
+
         void UniformSleeve(int s,string key) {
             bind=p=>Blend(key+"Arm",key+"Forearm",SmoothStep(0,1,InverseLerp(271,319,p.y)));
             bool rolled=apron || role==StaffRole.Cleaner || role==StaffRole.Security && !blazer;
@@ -284,7 +295,8 @@ namespace Metro.Editor {
             Color Cloth(Vector3 p,float u,float v) {
                 float y=p.y,x=u*2*PI*r,side=s*Sin(u*2*PI),z=Cos(2*PI*u);
                 float cuff=(rolled?267:358)-y;
-                float light=.93f+.083f*z+Weave(x,y)+Crease(y-295+side*11,4,.085f);
+                float light=Lerp(.95f+.044f*z,.93f+.083f*z,SmoothStep(0,1,InverseLerp(210,250,y)))
+                    +Weave(x,y)+Crease(y-295+side*11,4,.085f);
                 Color c=RGB(fabric);
                 if(uniform.Cut==CutKind.TwoTone && y<216) c=RGB(uniform.Accent);
                 if(Has(Mark.Piping) && side>.98f) c=RGB(uniform.Trim);
@@ -300,11 +312,10 @@ namespace Metro.Editor {
                 }
                 if((Has(Mark.CuffBands) || role==StaffRole.Driver) &&
                    (Abs(cuff-19)<2 || Abs(cuff-26)<1.5f)) c=RGB(hardware);
-                return Tone(c,light+Groove(x-PI*r));
+                return Tone(c,light+Groove(x-PI*r)*SmoothStep(0,1,InverseLerp(219,245,y)));
             }
-            if(rolled) Wrap(436,322,Cloth,C(180,40,3),C(190,44,16),C(205,50,r),
-                C(235,60,r),C(253,66,r-2),C(257,67,r+1),C(266,70,r+1),C(268,71,13));
-            else Wrap(448,590,Cloth,C(184,38,4),C(190,45,r*.74f),C(207,49,r),C(235,60,r),
+            if(rolled) SetInSleeve(s,key,436,322,Cloth,C(242,63,r),C(253,66,r-2),C(257,67,r+1),C(266,70,r+1),C(268,71,13));
+            else SetInSleeve(s,key,448,590,Cloth,C(242,63,r),
                 C(267,72,r-1,-2),C(284,79,r,-3),C(296,82,r-1,-3),C(309,86,r-1,-2),
                 C(321,91,r-1),C(337,99,r-1,3),C(345,103,15,5),C(357,109,14,7),C(360,110,9,7));
         }

@@ -183,6 +183,13 @@ use the `RecordCatalogue` marker and `review-anime-animations.mjs`. Keep
 the version 4 translation tracks for the knee, lap and skirt helpers.
 This mode needs the passenger catalogue but no private stills.
 
+For [shoulder fit](../../../tools/unity-assets/anime-passenger-study.md#shoulder-fit),
+pair `ShirtPanel` with `SetInSleeve` in `PassengerShoulders.cs`. Keep positions,
+normals and weights identical across the armhole UV split. Preserve the grid
+stride for `BindCloth` and fit shoulder boards to the finished sleeve rows.
+Run `AnimePassengerTests.StaffShoulders`, `StaffUniforms`, `Streetwear` and
+`BaseModels` in Edit Mode. Check jacket lining clearance during arm swing.
+
 For [staff uniforms](../../../tools/unity-assets/anime-passenger-study.md#staff-uniforms),
 open **Metro → Passengers → Anime staff uniforms**. Keep the adult and
 black hairstyle selection in `AnimePassengerStaff.cs` deterministic by city,

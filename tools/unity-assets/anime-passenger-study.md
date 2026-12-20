@@ -51,6 +51,32 @@ In **Metro → Passengers → Anime base models**, select an outfit for each pas
 3. With `ExportLooks`, run `node tools/unity-assets/export-anime-study.mjs --outfits=1` and repeat with `4` and `6`. Each recording takes its name from the first outfit in the group.
 4. Run `node tools/unity-assets/review-anime-outfits.mjs` for the numbered sheets. Use `--movie` for `LookMotion` and `--seating` for `SeatMotion` with FFmpeg on PATH. Add `--faces` after running `AnimePassengerTests.HairReview` for all four face profiles. The optional `--compare` sheet reads prior `sit.png`, `back.png` and `hair-side.png` from the local `streetwear/before/` directory. Open `.preview/unity/anime-passengers/streetwear/index.html` to review the poses, reel and links to the ten models. Keep these files private.
 
+### Shoulder fit
+
+The four fitting shirts, ten streetwear outfits and staff uniforms share
+`PassengerShoulders.cs`. `ShirtPanel` cuts rounded armholes in the outer layer.
+`SetInSleeve` follows each opening down to the upper arm and blends movement
+from the chest to the arm. `SmoothArmhole` smooths both sides before
+`ShoulderBoard` fits the epaulettes. Keep the first sleeve ring aligned with
+the shirt when adjusting either pattern. Check the underlayer separately on
+the suit and cardigan, where a wider shirt can show through the armpit.
+
+Run these commands from the repository root with the live Editor open and
+the local catalogue installed. No capture markers are needed for close-ups.
+
+```powershell
+foreach ($test in 'StaffShoulders','StaffUniforms','Streetwear','BaseModels') {
+    ./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter "AnimePassengerTests.$test" -TimeoutSeconds 1800
+    if ($LASTEXITCODE) { throw "Failed $test" }
+}
+```
+
+Check the twelve fresh PNGs in `unity/Library/AnimePassengers/shoulders/`.
+The Guangzhou ticketing, store and driver portraits show the front, rear,
+opposite arm swing and card reach. Inspect the collar-to-sleeve curve and
+watch for raised epaulettes. Use the full staff review below to refresh the
+gallery and walking reel. Keep all captures local.
+
 ### Staff uniforms
 
 Open **Metro → Passengers → Anime staff uniforms** in the Unity Editor with the local passenger catalogue. Choose a city and job, then use **Shuffle** to change the worker. The integer beside it is the roster seed. Seed 0 reproduces the review. Only Lin and Jun are eligible. Hair is black, with a smaller selection of short or secured styles for headwear, mechanics and store staff. The clip, cycle, turn, portrait and fixture controls work on the selected model. Each new combination builds one fitted mesh and atlas.

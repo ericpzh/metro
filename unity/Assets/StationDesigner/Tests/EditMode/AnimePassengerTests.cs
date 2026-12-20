@@ -21,7 +21,7 @@ public sealed class AnimePassengerTests {
         type=UnityEditor.TypeCache.GetTypesDerivedFrom<UnityEditor.EditorWindow>().First(t=>t.FullName=="Metro.Editor.AnimePassengerStudy");
         window=ScriptableObject.CreateInstance(type);
         if(TestContext.CurrentContext.Test.MethodName is nameof(BaseModels) or nameof(HairReview) or nameof(HairStyles) or nameof(Streetwear)) Invoke("UseBases",true);
-        if(TestContext.CurrentContext.Test.MethodName==nameof(StaffUniforms))
+        if(TestContext.CurrentContext.Test.MethodName is nameof(StaffUniforms) or nameof(StaffShoulders))
             Invoke("SetStaff",0,StaffRole.Security,0);
         if(TestContext.CurrentContext.Test.MethodName==nameof(Streetwear))
             for(int i=0;i<4;i++) Invoke("SetLook",i,new[]{1,2,8,7}[i]);
@@ -260,6 +260,61 @@ public sealed class AnimePassengerTests {
         }
     }
 
+    static void CheckShoulders(SkinnedMeshRenderer skin) {
+        var mesh=skin.sharedMesh;
+        var points=mesh.vertices;
+        var normals=mesh.normals;
+        var weights=mesh.boneWeights;
+        int Bone(string name)=>Array.FindIndex(skin.bones,b=>b.name==name);
+        int chest=Bone("Chest");
+        var triangles=mesh.triangles;
+        var shirt=new System.Collections.Generic.HashSet<(Vector3,Vector3)>();
+        bool OnChest(int n)=>weights[n].boneIndex0==chest && weights[n].weight0==1;
+        for(int i=0;i<triangles.Length;i+=3) {
+            if(!OnChest(triangles[i]) || !OnChest(triangles[i+1]) || !OnChest(triangles[i+2])) continue;
+            for(int j=0;j<3;j++) {
+                int n=triangles[i+j];
+                shirt.Add((points[n],normals[n]));
+            }
+        }
+        foreach(string side in new[]{"Left","Right"}) {
+            int arm=Bone(side+"Arm");
+            var rim=new System.Collections.Generic.HashSet<int>();
+            for(int i=0;i<triangles.Length;i+=3) {
+                for(int j=0;j<3;j++) {
+                    var w=weights[triangles[i+j]];
+                    if(w.boneIndex0!=chest || w.boneIndex1!=arm || w.weight1<=0) continue;
+                    for(int k=0;k<3;k++) {
+                        int n=triangles[i+k];
+                        if(OnChest(n)) rim.Add(n);
+                    }
+                }
+            }
+            Assert.Greater(rim.Count,40,side+" sleeve must blend onto the chest");
+            Assert.IsTrue(rim.All(n=>shirt.Contains((points[n],normals[n]))),side+" armhole must match across UVs");
+        }
+    }
+
+    [Test]
+    public void StaffShoulders() {
+        string folder=Folder+"/shoulders";
+        Directory.CreateDirectory(folder);
+        foreach(var role in new[]{StaffRole.Ticketing,StaffRole.Store,StaffRole.Driver}) {
+            Invoke("SetStaff",0,role,0);
+            var skin=(SkinnedMeshRenderer)Invoke("Skin",0);
+            CheckShoulders(skin);
+            foreach(var (tag,clip,phase,angle) in new[]{("front","Walk",.065f,-16f),("rear","Wait",.24f,153f),
+                ("swing","Walk",.55f,32f),("reach","Card_Right",.52f,-48f)}) {
+                var image=(Texture2D)Invoke("Capture",clip,phase,angle,1,true,900,768);
+                try {
+                    Assert.Greater(Mathf.Abs(image.GetPixel(450,180).r-image.GetPixel(0,180).r),.05f,"Shoulder portrait is empty");
+                    File.WriteAllBytes($"{folder}/{role}-{tag}.png",image.EncodeToPNG());
+                }
+                finally { Object.DestroyImmediate(image); }
+            }
+        }
+    }
+
     [Test,Timeout(1800000)]
     public void StaffUniforms() {
         const string folder=Folder+"/staff";
@@ -281,6 +336,7 @@ public sealed class AnimePassengerTests {
                 string label=Name();
                 Assert.That(label,Does.Match(@"^(Lin · F|Jun · M)(0[1-9]|10) "));
                 var skin=(SkinnedMeshRenderer)Invoke("Skin",0);
+                CheckShoulders(skin);
                 var mesh=skin.sharedMesh;
                 Assert.That(mesh.bounds.max.y,Is.InRange(1.61f,1.94f));
                 Assert.That(mesh.bounds.min.y,Is.EqualTo(0).Within(.003f));
@@ -323,6 +379,7 @@ public sealed class AnimePassengerTests {
                 if(!seen.Add(id)) continue;
                 Invoke("SetLook",i,id);
                 var skin=(SkinnedMeshRenderer)Invoke("Skin",i);
+                CheckShoulders(skin);
                 var mesh=skin.sharedMesh;
                 Assert.That(mesh.bounds.min.y,Is.EqualTo(0).Within(.003f));
                 Assert.IsTrue(mesh.vertices.All(p=>float.IsFinite(p.sqrMagnitude)));
@@ -441,6 +498,7 @@ public sealed class AnimePassengerTests {
         }
         var expected=new[]{1.644f,1.776f,1.294f,1.246f};
         for(int i=0;i<4;i++) {
+            CheckShoulders((SkinnedMeshRenderer)Invoke("Skin",i));
             var mesh=((SkinnedMeshRenderer)Invoke("Skin",i)).sharedMesh;
             Assert.That(mesh.bounds.max.y,Is.EqualTo(expected[i]).Within(.007f));
             Assert.That(mesh.bounds.min.y,Is.EqualTo(0).Within(.003f));
