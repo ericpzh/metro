@@ -72,10 +72,12 @@ namespace Metro.App {
         static StationCellKey hoverSurfaceCell;
         static StationFace hoverSurfaceFace;
         static List<StationCellKey> hoverSurfaceRegion;
+        static bool hoverSurfaceOverLimit;
         static StationPaintSnapshot hoverVolumeSnapshot;
         static int hoverVolumeRevision = -1;
         static StationCellKey hoverVolumeCell;
         static List<StationFaceTarget> hoverVolumeFaces;
+        static bool hoverVolumeOverLimit;
 
         /// <summary>The last aimed region (null when the brush is not aiming a face).</summary>
         public static StationPaintPreview Preview => preview;
@@ -100,8 +102,10 @@ namespace Metro.App {
             public string RoofPlateSnap = "";
             /// <summary>The flood region resolved once at the press, reused for preview and commit.</summary>
             public List<StationCellKey> Region;
+            public bool RegionOverLimit;
             /// <summary>The whole-volume (`整块`) exposed faces resolved once at the press.</summary>
             public List<StationFaceTarget> VolumeFaces;
+            public bool VolumeOverLimit;
         }
 
         public static void Reset() {
@@ -110,35 +114,41 @@ namespace Metro.App {
             hoverSurfaceSnapshot = null;
             hoverSurfaceRevision = -1;
             hoverSurfaceRegion = null;
+            hoverSurfaceOverLimit = false;
             hoverVolumeSnapshot = null;
             hoverVolumeRevision = -1;
             hoverVolumeFaces = null;
+            hoverVolumeOverLimit = false;
         }
 
-        static List<StationCellKey> CachedSurfaceRegion(StationPaintSnapshot snapshot, int revision, StationCellKey cell, StationFace face) {
+        static List<StationCellKey> CachedSurfaceRegion(StationPaintSnapshot snapshot, int revision, StationCellKey cell, StationFace face, out bool overLimit) {
             if (ReferenceEquals(hoverSurfaceSnapshot, snapshot) && hoverSurfaceRevision == revision &&
                 hoverSurfaceCell.Equals(cell) && hoverSurfaceFace == face && hoverSurfaceRegion != null) {
+                overLimit = hoverSurfaceOverLimit;
                 return hoverSurfaceRegion;
             }
-            var region = StationFinishEdits.FloodRegion(snapshot, cell, face, StationFinishEdits.DefaultMaxRegionCells);
+            var region = StationFinishEdits.FloodRegion(snapshot, cell, face, out overLimit, StationFinishEdits.DefaultMaxRegionCells);
             hoverSurfaceSnapshot = snapshot;
             hoverSurfaceRevision = revision;
             hoverSurfaceCell = cell;
             hoverSurfaceFace = face;
             hoverSurfaceRegion = region;
+            hoverSurfaceOverLimit = overLimit;
             return region;
         }
 
-        static List<StationFaceTarget> CachedVolumeFaces(StationPaintSnapshot snapshot, int revision, StationCellKey cell) {
+        static List<StationFaceTarget> CachedVolumeFaces(StationPaintSnapshot snapshot, int revision, StationCellKey cell, out bool overLimit) {
             if (ReferenceEquals(hoverVolumeSnapshot, snapshot) && hoverVolumeRevision == revision &&
                 hoverVolumeCell.Equals(cell) && hoverVolumeFaces != null) {
+                overLimit = hoverVolumeOverLimit;
                 return hoverVolumeFaces;
             }
-            var faces = StationFinishEdits.VolumeFaces(snapshot, cell);
+            var faces = StationFinishEdits.VolumeFaces(snapshot, cell, out overLimit);
             hoverVolumeSnapshot = snapshot;
             hoverVolumeRevision = revision;
             hoverVolumeCell = cell;
             hoverVolumeFaces = faces;
+            hoverVolumeOverLimit = overLimit;
             return faces;
         }
 
@@ -266,19 +276,22 @@ namespace Metro.App {
             if (mode == "surface") {
                 // The connected region is resolved once: a flood is the expensive half of the
                 // gesture, and neither the preview nor the release can change during the drag.
-                gesture.Region = CachedSurfaceRegion(game.Snapshot, host.CurrentRevision, cell, face);
-                if (gesture.Region.Count == 0) {
+                gesture.Region = CachedSurfaceRegion(game.Snapshot, host.CurrentRevision, cell, face, out gesture.RegionOverLimit);
+                if (gesture.RegionOverLimit || gesture.Region.Count == 0) {
                     preview = new StationPaintPreview {
-                        Anchor = cell, Face = face, Mode = mode, Finish = finish, Notice = "no-face",
+                        Anchor = cell, Face = face, Mode = mode, Finish = finish,
+                        Notice = gesture.RegionOverLimit ? "over-limit" : "no-face",
                     };
+                    if (gesture.RegionOverLimit) preview.Cells.Add(cell);
                     StationEditSession.Paint = preview;
                     return true;
                 }
             } else if (mode == "volume") {
-                gesture.VolumeFaces = CachedVolumeFaces(game.Snapshot, host.CurrentRevision, cell);
-                if (gesture.VolumeFaces.Count == 0) {
+                gesture.VolumeFaces = CachedVolumeFaces(game.Snapshot, host.CurrentRevision, cell, out gesture.VolumeOverLimit);
+                if (gesture.VolumeOverLimit || gesture.VolumeFaces.Count == 0) {
                     preview = new StationPaintPreview {
-                        Anchor = cell, Face = face, Mode = mode, Finish = finish, Notice = "not-a-block",
+                        Anchor = cell, Face = face, Mode = mode, Finish = finish,
+                        Notice = gesture.VolumeOverLimit ? "over-limit" : "not-a-block",
                     };
                     preview.Cells.Add(cell);
                     StationEditSession.Paint = preview;
@@ -337,16 +350,22 @@ namespace Metro.App {
                 };
                 int rev = host != null ? host.CurrentRevision : game.Snapshot.Revision;
                 if (mode == "volume") {
-                    var volume = CachedVolumeFaces(game.Snapshot, rev, cell);
-                    if (volume.Count > 0) {
+                    var volume = CachedVolumeFaces(game.Snapshot, rev, cell, out var volOver);
+                    if (volOver) {
+                        preview.Notice = "over-limit";
+                        preview.Cells.Add(cell);
+                    } else if (volume.Count > 0) {
                         preview.FaceTargets.AddRange(volume);
                     } else {
                         preview.Notice = "not-a-block";
                         preview.Cells.Add(cell);
                     }
                 } else if (mode == "surface") {
-                    var surfaceRegion = CachedSurfaceRegion(game.Snapshot, rev, cell, face);
-                    if (surfaceRegion.Count > 0) {
+                    var surfaceRegion = CachedSurfaceRegion(game.Snapshot, rev, cell, face, out var surfOver);
+                    if (surfOver) {
+                        preview.Notice = "over-limit";
+                        preview.Cells.Add(cell);
+                    } else if (surfaceRegion.Count > 0) {
                         preview.Cells.AddRange(surfaceRegion);
                     } else {
                         var cells = StationFinishEdits.FaceTargets(game.Snapshot, new[] { cell }, face);
@@ -365,12 +384,32 @@ namespace Metro.App {
                 preview = new StationPaintPreview {
                     Anchor = gesture.Anchor, Face = gesture.Face, Mode = gesture.Mode, Finish = gesture.Finish,
                 };
-                if (gesture.VolumeFaces != null && gesture.VolumeFaces.Count > 0) {
+                if (gesture.VolumeOverLimit) {
+                    preview.Notice = "over-limit";
+                    preview.Cells.Add(gesture.Anchor);
+                } else if (gesture.VolumeFaces != null && gesture.VolumeFaces.Count > 0) {
                     preview.FaceTargets.AddRange(gesture.VolumeFaces);
                 } else {
                     preview.Notice = "not-a-block";
                     preview.Cells.Add(gesture.Anchor);
                 }
+                StationEditSession.Paint = preview;
+                return;
+            }
+            if (gesture.Mode == "surface" && !gesture.Dragging && gesture.RegionOverLimit) {
+                preview = new StationPaintPreview {
+                    Anchor = gesture.Anchor, Face = gesture.Face, Mode = gesture.Mode, Finish = gesture.Finish, Notice = "over-limit",
+                };
+                preview.Cells.Add(gesture.Anchor);
+                StationEditSession.Paint = preview;
+                return;
+            }
+            if (gesture.Dragging && hit != null && hit.HasCell &&
+                StationFinishEdits.PlaneCellCount(gesture.Anchor, new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z), gesture.Face) > StationFinishEdits.MaxPaintCells) {
+                preview = new StationPaintPreview {
+                    Anchor = gesture.Anchor, Face = gesture.Face, Mode = gesture.Mode, Finish = gesture.Finish, Notice = "over-limit",
+                };
+                preview.Cells.Add(gesture.Anchor);
                 StationEditSession.Paint = preview;
                 return;
             }
@@ -471,8 +510,9 @@ namespace Metro.App {
             if (game == null) { reason = "no-session"; return false; }
             current.Dragging = IsDeliberate(current, pointer);
             if (current.Mode == "volume" && !current.Dragging) {
-                if (current.VolumeFaces == null || current.VolumeFaces.Count == 0) {
-                    reason = "not-a-block";
+                if (current.VolumeOverLimit || current.VolumeFaces == null || current.VolumeFaces.Count == 0) {
+                    code = current.VolumeOverLimit ? "over-limit" : "not-a-block";
+                    reason = code;
                     preview = new StationPaintPreview();
                     StationEditSession.Paint = null;
                     return false;
@@ -486,7 +526,8 @@ namespace Metro.App {
                 };
                 var volResult = StationFinishEdits.Paint(game.Snapshot, volRequest);
                 if (!volResult.Accepted) {
-                    reason = string.IsNullOrEmpty(volResult.Code) ? "rejected" : volResult.Code;
+                    code = string.IsNullOrEmpty(volResult.Code) ? "rejected" : volResult.Code;
+                    reason = code;
                     preview = new StationPaintPreview();
                     StationEditSession.Paint = null;
                     return false;
@@ -499,6 +540,21 @@ namespace Metro.App {
                 StationEditSession.Paint = null;
                 preview = new StationPaintPreview();
                 return true;
+            }
+            if (current.Mode == "surface" && !current.Dragging && current.RegionOverLimit) {
+                code = "over-limit";
+                reason = "over-limit";
+                preview = new StationPaintPreview();
+                StationEditSession.Paint = null;
+                return false;
+            }
+            if (current.Dragging && hit != null && hit.HasCell &&
+                StationFinishEdits.PlaneCellCount(current.Anchor, new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z), current.Face) > StationFinishEdits.MaxPaintCells) {
+                code = "over-limit";
+                reason = "over-limit";
+                preview = new StationPaintPreview();
+                StationEditSession.Paint = null;
+                return false;
             }
             var region = RegionFor(game, current, hit);
             var targets = StationFinishEdits.FaceTargets(game.Snapshot, region, current.Face);

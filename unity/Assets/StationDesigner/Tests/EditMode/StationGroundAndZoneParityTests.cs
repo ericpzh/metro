@@ -935,16 +935,27 @@ namespace Metro.EditModeTests {
 
         [Test]
         public void SurfacesFlood142x142DoubleSuspendedCeilingNonWalkableFinishesAndAllStockFinishesOnSixFaces() {
-            // 1. StationFinishEdits.FloodRegion 142x142 (20,164 cells).
-            const int side = 142;
+            // 1. StationFinishEdits.FloodRegion caps at MaxPaintCells (10,000) and refuses whole past it.
+            const int side = 100;
             const int total = side * side;
             var bigSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
             for (int y = 0; y < side; y++)
                 for (int x = 0; x < side; x++)
                     bigSnap.Add(x, y, -5, true);
             bigSnap.Index();
-            var flood = StationFinishEdits.FloodRegion(bigSnap, new StationCellKey(71, 71, -5), StationFace.Top);
-            Assert.AreEqual(total, flood.Count, "FloodRegion must flood full 142x142 (20,164 cells) surface");
+            var flood = StationFinishEdits.FloodRegion(bigSnap, new StationCellKey(50, 50, -5), StationFace.Top, out var atCapOver);
+            Assert.IsFalse(atCapOver);
+            Assert.AreEqual(total, flood.Count, "FloodRegion must flood full 100x100 (10,000 cells) surface");
+            bigSnap.Add(side, 0, -5, true);
+            bigSnap.Index();
+            var overFlood = StationFinishEdits.FloodRegion(bigSnap, new StationCellKey(50, 50, -5), StationFace.Top, out var overLimit);
+            Assert.IsTrue(overLimit, "FloodRegion past MaxPaintCells must report overLimit");
+            Assert.AreEqual(0, overFlood.Count, "over-limit FloodRegion must refuse whole");
+            var overPaint = StationFinishEdits.Paint(bigSnap, new StationPaintRequest {
+                X = 50, Y = 50, Z = -5, Face = StationFace.Top, Finish = "floor.tile", Mode = StationPaintMode.Surface,
+            });
+            Assert.IsFalse(overPaint.Accepted);
+            Assert.AreEqual("over-limit", overPaint.Code);
 
             // 2. Double suspended ceiling at z=-4 and z=-2 bounds vertical wall flood starting at z=-3 to exactly z=-3 and z=-2.
             var ceilSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
@@ -1579,6 +1590,14 @@ namespace Metro.EditModeTests {
             });
             Assert.IsTrue(paintOk.Accepted);
             Assert.AreEqual(16, paintOk.Writes.Count);
+
+            // Over-limit drag rectangle refuses whole with "over-limit".
+            var overDrag = StationFinishEdits.Paint(snap, new StationPaintRequest {
+                X = 0, Y = 0, Z = -5, Face = StationFace.Top, Finish = "floor.tile", Mode = StationPaintMode.Single,
+                HasDrag = true, ToX = 100, ToY = 100, ToZ = -5,
+            });
+            Assert.IsFalse(overDrag.Accepted);
+            Assert.AreEqual("over-limit", overDrag.Code);
 
             // Refusals.
             foreach (var (bad, face) in new[] {

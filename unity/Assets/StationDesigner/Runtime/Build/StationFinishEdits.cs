@@ -996,8 +996,10 @@ namespace Metro.Build {
     }
 
     public static class StationFinishEdits {
-        /// <summary>Fails a flood that would leave the committed document (host safety cap).</summary>
-        public const int DefaultMaxRegionCells = 200000;
+        /// <summary>Maximum cells one paint gesture (drag, 整面 flood, or 整块 volume) may affect.</summary>
+        public const int MaxPaintCells = StationCellPlanner.MaxDragCells;
+        /// <summary>Default safety cap for surface floods (matches <see cref="MaxPaintCells"/>).</summary>
+        public const int DefaultMaxRegionCells = MaxPaintCells;
         /// <summary>Caps on rectangular volume detection (`整块`).</summary>
         public const int MaxVolumeFootprint = 256;
         public const int MaxVolumeHeight = 64;
@@ -1047,6 +1049,17 @@ namespace Metro.Build {
             return !StationCellRules.ContactFaceCovered(shape, neighbourShape, face, neighbourPatches);
         }
 
+        /// <summary>Number of cells <see cref="PlaneCells"/> would enumerate, computed in O(1).</summary>
+        public static long PlaneCellCount(StationCellKey anchor, StationCellKey end, StationFace face) {
+            if (face == StationFace.Top || face == StationFace.Bottom) {
+                return (Math.Abs((long)anchor.X - end.X) + 1) * (Math.Abs((long)anchor.Y - end.Y) + 1);
+            }
+            if (face == StationFace.E || face == StationFace.W) {
+                return (Math.Abs((long)anchor.Y - end.Y) + 1) * (Math.Abs((long)anchor.Z - end.Z) + 1);
+            }
+            return (Math.Abs((long)anchor.X - end.X) + 1) * (Math.Abs((long)anchor.Z - end.Z) + 1);
+        }
+
         /// <summary>The cells a paint drag covers on the pressed face's plane (`planeCells`).</summary>
         public static List<StationCellKey> PlaneCells(StationCellKey anchor, StationCellKey end, StationFace face) {
             var result = new List<StationCellKey>();
@@ -1079,7 +1092,11 @@ namespace Metro.Build {
         /// finish, because you are painting a surface. `maxCells` only guards a
         /// runaway payload; 0 means the source's unbounded walk.
         /// </summary>
-        public static List<StationCellKey> FloodRegion(StationPaintSnapshot snapshot, StationCellKey anchor, StationFace face, int maxCells = 0) {
+        public static List<StationCellKey> FloodRegion(StationPaintSnapshot snapshot, StationCellKey anchor, StationFace face, int maxCells = 0) =>
+            FloodRegion(snapshot, anchor, face, out _, maxCells);
+
+        public static List<StationCellKey> FloodRegion(StationPaintSnapshot snapshot, StationCellKey anchor, StationFace face, out bool overLimit, int maxCells = 0) {
+            overLimit = false;
             var result = new List<StationCellKey>();
             if (!FacePresent(snapshot, anchor, face)) return result;
             var limit = maxCells > 0 ? maxCells : DefaultMaxRegionCells;
@@ -1164,7 +1181,6 @@ namespace Metro.Build {
             while (queue.Count > 0) {
                 var current = queue.Pop();
                 result.Add(current);
-                if (result.Count > limit) break;
                 var inset = InsetSurface(snapshot.ShapeAt(current), face);
                 foreach (var (dx, dy, dz) in steps) {
                     var next = new StationCellKey(current.X + dx, current.Y + dy, current.Z + dz);
@@ -1173,6 +1189,11 @@ namespace Metro.Build {
                     if (InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
                     if (!SharedEdgeOpen(current, next, dx, dy)) continue;
                     seen.Add(next);
+                    if (seen.Count > limit) {
+                        overLimit = true;
+                        result.Clear();
+                        return result;
+                    }
                     queue.Push(next);
                 }
             }
@@ -1196,9 +1217,14 @@ namespace Metro.Build {
         /// to a rectangular cuboid (L/T/U walls, hollow perimeters, doorway/stepped walls,
         /// floors with structures on them, cut shapes, suspended ceilings, or virtual ground).
         /// </summary>
-        public static List<StationFaceTarget> VolumeFaces(StationPaintSnapshot snapshot, StationCellKey anchor) {
+        public static List<StationFaceTarget> VolumeFaces(StationPaintSnapshot snapshot, StationCellKey anchor, int maxCells = 0) =>
+            VolumeFaces(snapshot, anchor, out _, maxCells);
+
+        public static List<StationFaceTarget> VolumeFaces(StationPaintSnapshot snapshot, StationCellKey anchor, out bool overLimit, int maxCells = 0) {
+            overLimit = false;
             var result = new List<StationFaceTarget>();
             if (snapshot == null) return result;
+            var limit = maxCells > 0 ? maxCells : MaxPaintCells;
             bool IsVolumeCell(StationCellKey key) =>
                 snapshot.HasExplicitSolid(key) && !snapshot.IsSuspendedCeiling(key) && snapshot.ShapeAt(key).IsFull;
             bool IsAnySolid(StationCellKey key) =>
@@ -1252,8 +1278,9 @@ namespace Metro.Build {
             int z1 = z;
             while (LayerMatches(z1 + 1)) {
                 z1++;
-                if (z1 - z0 + 1 > MaxVolumeHeight) return result;
+                if (z1 - z0 + 1 > MaxVolumeHeight) { overLimit = true; return result; }
             }
+            if ((long)area * (z1 - z0 + 1) > limit) { overLimit = true; return result; }
 
             for (int pz = z0; pz <= z1; pz++) {
                 for (int py = y0; py <= y1; py++) {
@@ -1315,7 +1342,12 @@ namespace Metro.Build {
                 return result;
             }
             if (request.Mode == StationPaintMode.Volume) {
-                var volume = VolumeFaces(snapshot, anchor);
+                var volume = VolumeFaces(snapshot, anchor, out var volOverLimit);
+                if (volOverLimit) {
+                    result.Code = "over-limit";
+                    result.Message = "volume exceeds maximum of " + MaxPaintCells + " cells";
+                    return result;
+                }
                 if (volume.Count == 0) {
                     result.Code = "not-a-block";
                     result.Message = "cell at " + anchor + " is not part of a rectangular block volume";
@@ -1333,7 +1365,12 @@ namespace Metro.Build {
             }
             List<StationCellKey> region;
             if (request.Mode == StationPaintMode.Surface) {
-                region = FloodRegion(snapshot, anchor, request.Face);
+                region = FloodRegion(snapshot, anchor, request.Face, out var surfaceOverLimit);
+                if (surfaceOverLimit) {
+                    result.Code = "over-limit";
+                    result.Message = "surface exceeds maximum of " + MaxPaintCells + " cells";
+                    return result;
+                }
                 if (region.Count == 0) {
                     // The source's `fillSurface` returns the same station, so the brush
                     // paints nothing: a visible surface the walk cannot start on (the
@@ -1344,6 +1381,11 @@ namespace Metro.Build {
                 }
             } else if (request.HasDrag) {
                 var end = new StationCellKey(request.ToX, request.ToY, request.ToZ);
+                if (PlaneCellCount(anchor, end, request.Face) > MaxPaintCells) {
+                    result.Code = "over-limit";
+                    result.Message = "drag rectangle exceeds maximum of " + MaxPaintCells + " cells";
+                    return result;
+                }
                 region = FaceTargets(snapshot, PlaneCells(anchor, end, request.Face), request.Face);
             } else {
                 region = new List<StationCellKey> { anchor };

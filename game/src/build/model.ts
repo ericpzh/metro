@@ -44,6 +44,7 @@ export {
   paintPillarSurface,
   surfaceRegion,
   volumeFaces,
+  type SurfaceRegionResult,
   type VolumeFaceTarget,
 } from './model/Paint.ts';
 export {

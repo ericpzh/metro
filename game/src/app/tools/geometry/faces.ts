@@ -34,6 +34,14 @@ export const FACE_NORMAL: Record<Face, [number, number, number]> = {
   w: [-1, 0, 0],
 }
 
+/** Number of cells `planeCells(a, b, face)` would enumerate, computed in O(1). */
+export function planeCellCount(a: [number, number, number], b: [number, number, number], face: Face): number {
+  const [nx, , nz] = FACE_NORMAL[face]
+  if (nz !== 0) return (Math.abs(a[0] - b[0]) + 1) * (Math.abs(a[1] - b[1]) + 1)
+  if (nx !== 0) return (Math.abs(a[1] - b[1]) + 1) * (Math.abs(a[2] - b[2]) + 1)
+  return (Math.abs(a[0] - b[0]) + 1) * (Math.abs(a[2] - b[2]) + 1)
+}
+
 /**
  * The cells a paint drag covers: the rectangle between the pressed cell and the
  * pointer, on the pressed face's plane. Only the two in-plane axes change; the

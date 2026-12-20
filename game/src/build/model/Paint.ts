@@ -1,5 +1,6 @@
 // Build model: paint — face finishes, the 材质 brush and its floods (§4.3).
 
+import { MAX_PAINT_CELLS } from '../../sim/constants.ts';
 import { DEFAULT_FINISH, finishOf } from '../../sim/finishes.ts';
 import { GROUND_Z, PAINTED_GROUND, withGround } from '../../sim/ground.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
@@ -267,7 +268,19 @@ export function paintPillarSurface(state: StationState, id: string, finish: Fini
  * cut off a depth-first walk in an order the player cannot see: a large
  * floor could lose cells beside the one that was clicked while the rest painted.
  */
-export function surfaceRegion(state: StationState, x: number, y: number, z: number, face: Face): Array<[number, number, number]> {
+export interface SurfaceRegionResult {
+  cells: Array<[number, number, number]>;
+  overLimit: boolean;
+}
+
+export function surfaceRegion(
+  state: StationState,
+  x: number,
+  y: number,
+  z: number,
+  face: Face,
+  maxCells = MAX_PAINT_CELLS,
+): SurfaceRegionResult {
   const index = blockIndex(state.cells, state.modules);
   let solid = index.solid;
   if (z === GROUND_Z && face === 'bottom') {
@@ -353,7 +366,8 @@ export function surfaceRegion(state: StationState, x: number, y: number, z: numb
     }
     return false;
   };
-  if (!exposed(x, y, z)) return [];
+  if (!exposed(x, y, z)) return { cells: [], overLimit: false };
+  const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
   const seen = new Set<string>([cellKey(x, y, z)]);
   const queue: Array<[number, number, number]> = [[x, y, z]];
   const region: Array<[number, number, number]> = [];
@@ -372,15 +386,24 @@ export function surfaceRegion(state: StationState, x: number, y: number, z: numb
       const k = cellKey(nx, ny, nz);
       if (seen.has(k) || !exposed(nx, ny, nz) || inset(cx, cy, cz) !== inset(nx, ny, nz) || !sharedEdgeOpen(cx, cy, cz, dx, dy)) continue;
       seen.add(k);
+      if (seen.size > limit) return { cells: [], overLimit: true };
       queue.push([nx, ny, nz]);
     }
   }
-  return region;
+  return { cells: region, overLimit: false };
 }
 
-export function fillSurface(state: StationState, x: number, y: number, z: number, face: Face, finish: FinishId): StationState {
-  const region = surfaceRegion(state, x, y, z, face);
-  return region.length > 0 ? paintFaces(state, region, face, finish) : state;
+export function fillSurface(
+  state: StationState,
+  x: number,
+  y: number,
+  z: number,
+  face: Face,
+  finish: FinishId,
+  maxCells = MAX_PAINT_CELLS,
+): StationState {
+  const { cells, overLimit } = surfaceRegion(state, x, y, z, face, maxCells);
+  return !overLimit && cells.length > 0 ? paintFaces(state, cells, face, finish) : state;
 }
 
 /** One exposed face of a detected rectangular volume (`整块`). */
@@ -404,7 +427,13 @@ const MAX_VOLUME_HEIGHT = 64;
  * doorway/stepped walls, floors with structures on them, cut shapes, suspended
  * ceilings, or virtual ground).
  */
-export function volumeFaces(state: StationState, x: number, y: number, z: number): VolumeFaceTarget[] {
+export function volumeFaces(
+  state: StationState,
+  x: number,
+  y: number,
+  z: number,
+  maxCells = MAX_PAINT_CELLS,
+): VolumeFaceTarget[] {
   const index = blockIndex(state.cells, state.modules);
   const solid = index.solid;
   const thin = thinWallSideMap(state.cells, state.modules);
@@ -482,6 +511,9 @@ export function volumeFaces(state: StationState, x: number, y: number, z: number
     if (z1 - z0 + 1 > MAX_VOLUME_HEIGHT) return [];
   }
 
+  const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
+  if (area * (z1 - z0 + 1) > limit) return [];
+
   // 3. Collect all exposed exterior faces of the cuboid [x0..x1] × [y0..y1] × [z0..z1].
   const out: VolumeFaceTarget[] = [];
   for (let pz = z0; pz <= z1; pz++) {
@@ -508,8 +540,15 @@ export function volumeFaces(state: StationState, x: number, y: number, z: number
  * `(x, y, z)`. Refuses (returns the same state) when `(x, y, z)` does not belong
  * to an unambiguous rectangular cuboid.
  */
-export function fillVolume(state: StationState, x: number, y: number, z: number, finish: FinishId): StationState {
-  const targets = volumeFaces(state, x, y, z);
+export function fillVolume(
+  state: StationState,
+  x: number,
+  y: number,
+  z: number,
+  finish: FinishId,
+  maxCells = MAX_PAINT_CELLS,
+): StationState {
+  const targets = volumeFaces(state, x, y, z, maxCells);
   if (targets.length === 0) return state;
   const byCell = new Map<string, Face[]>();
   for (const { cell: [cx, cy, cz], face } of targets) {

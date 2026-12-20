@@ -18,7 +18,8 @@ import { groundWindow, PAINTED_GROUND, withGround } from '../src/sim/ground.ts'
 import { StationGeometry } from '../src/app/stationGeometry.ts'
 import { PaintTool } from '../src/app/tools/PaintTool.ts'
 import { useStore } from '../src/app/store.ts'
-import { createModule, eraseFace, eraseFaces, faceFinish, facePresent, fillSurface, fillVolume, paintFace, paintFaces, paintStairSurface, toData, toState, volumeFaces } from '../src/build/model.ts'
+import { createModule, eraseFace, eraseFaces, faceFinish, facePresent, fillSurface, fillVolume, paintFace, paintFaces, paintStairSurface, surfaceRegion, toData, toState, volumeFaces } from '../src/build/model.ts'
+import { MAX_PAINT_CELLS } from '../src/sim/constants.ts'
 import { stationRampSlopeCuts } from '../src/sim/openings.ts'
 import { clearContactFinishes } from '../src/sim/contactFinishes.ts'
 
@@ -246,28 +247,20 @@ test('paint, fill and erase are immutable and reversible', () => {
   assert.equal(floorSpeed({ finish: { top: 'floor.concrete' } }), 0.9)
 })
 
-test('the whole-surface flood reaches the true edge of a large floor', () => {
-  // 142×142 = 20,164 cells: just past the old 20,000-cell budget. That budget
-  // was spent in depth-first order, so a click near the middle could leave the
-  // cell immediately beside it unpainted while the rest of the floor filled.
-  const side = 142
-  const cells = []
-  for (let x = 0; x < side; x++) for (let y = 0; y < side; y++) cells.push({ x, y, z: 0, fill: 'solid' })
-  const base = toState({
-    name: 't',
-    seed: 1,
-    cells,
-    modules: [],
-    lines: [],
-  })
+test('whole-surface flood fills up to MAX_PAINT_CELLS and refuses whole beyond the limit', () => {
+  // 100×100 = 10,000 cells (at the cap) fills completely.
+  const atCapCells = []
+  for (let x = 0; x < 100; x++) for (let y = 0; y < 100; y++) atCapCells.push({ x, y, z: -5, fill: 'solid' })
+  const atCap = toState({ name: 't', seed: 1, cells: atCapCells, modules: [], lines: [] })
+  const filled = fillSurface(atCap, 50, 50, -5, 'top', 'floor.tile')
+  assert.equal(filled.cells.filter((c) => c.finish?.top === 'floor.tile').length, MAX_PAINT_CELLS)
 
-  const anchor = side >> 1
-  const filled = fillSurface(base, anchor, anchor, 0, 'top', 'floor.tile')
-  assert.equal(filled.cells.filter((c) => c.finish?.top === 'floor.tile').length, side * side, 'the flood stopped short of the floor edge')
-  for (const [x, y] of [[anchor + 1, anchor], [anchor - 1, anchor], [anchor, anchor + 1], [anchor, anchor - 1]]) {
-    const cell = filled.cells.find((c) => c.x === x && c.y === y)
-    assert.equal(cell?.finish?.top, 'floor.tile', `the cell beside the click (${x},${y}) was skipped`)
-  }
+  // 100×100 + 1 = 10,001 cells (past the cap) refuses whole rather than clipping.
+  const overCap = toState({ name: 't', seed: 1, cells: [...atCapCells, { x: 100, y: 0, z: -5, fill: 'solid' }], modules: [], lines: [] })
+  const check = surfaceRegion(overCap, 50, 50, -5, 'top')
+  assert.equal(check.overLimit, true, 'flood past MAX_PAINT_CELLS must report overLimit')
+  assert.equal(check.cells.length, 0, 'over-limit flood must return no partial cells')
+  assert.equal(fillSurface(overCap, 50, 50, -5, 'top', 'floor.tile'), overCap, 'over-limit fillSurface must refuse whole')
 })
 
 test('whole-wall fill stops at floors and does not bridge the Tianhe Park wall gap', () => {

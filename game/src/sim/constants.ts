@@ -57,6 +57,9 @@ export const MAX_DRAG_CELLS = 10000
 /** The original name for the 方块-specific end of the shared drag budget. */
 export const MAX_BLOCK_DRAG_CELLS = MAX_DRAG_CELLS
 
+/** Maximum cells one paint gesture (rectangle drag, 整面 flood, or 整块 volume) may affect. */
+export const MAX_PAINT_CELLS = MAX_DRAG_CELLS
+
 /** The only supported station storey grid, in metres. */
 export const STOREY_HEIGHT = 5
 export const LEVEL_STEPS: number[] = Array.from({length:15},(_,i)=>(i-8)*STOREY_HEIGHT)
