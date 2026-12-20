@@ -23,12 +23,11 @@ and `DEFAULT_CITY_STYLE = 'guangzhou'`).
   English keys and full Chinese aliases where defined in `sim/cityStyles.ts`.
   `cityLineColourPresets(city)` deduplicates the active city's table (preserving order and
   grouped aliases) to populate the predefined swatches inside `LineColourPicker`.
-- **New-exit naming (`build/model/Equipment.ts` `nextExitName`):**
-  - `shanghai`: numeric `1号口`, `2号口`, ...
-  - `chongqing`, `nanjing`: numeric `1口`, `2口`, ...
-  - `guangzhou`, `shenzhen`, `beijing`, `chengdu`, `wuhan`, `tianjin`, `hangzhou`,
-    `xian`, `zhengzhou`: alphabetic `A`–`Z` via `nextExitLetter` wrapped in
-    `exit_value` (`A口`, `B口`, ...).
+- **New-exit naming (`build/model/Equipment.ts` `nextExitName`, Unity `StationModuleFamilies.NextExitName`):**
+  - Unified across all cities and all four exit types (`有盖`, `无盖`, `地面` doorway, `虚拟`):
+    the next available bare letter `A`–`Z` starting from `A` via `nextExitLetter` / `NextExitLetter`
+    (reusing freed gaps, still recognizing existing suffixed names like `A口` / `E1口` and legacy
+    `Exit A` prefixes, and falling back to `未命名口` only when all 26 letters are taken).
 
 ## Shared Rendering, Artwork, and Presentation Invalidation
 

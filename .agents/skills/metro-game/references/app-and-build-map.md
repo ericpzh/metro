@@ -40,7 +40,7 @@ Pure document-editing commands (`build/` imports `sim/` only; never `render/` or
 | `build/model/Paint.ts` | Face finish overrides and surface floods (`paintFace`, `eraseFace`, `paintFaces`, `fillSurface`, `paintStairSurface`, `paintPillarSurface`). |
 | `build/model/BridgePaint.ts`, `TrackPaint.ts`, `RoofPaint.ts` | Independent finish painting for bridge structures, track beds, and connected roofs. |
 | `build/model/BridgePillars.ts`, `TunnelShell.ts` | Bridge-owned pier generation (`syncBridgePillars`) and tunnel shell boring/stripping (`boreTunnel`, `stripTunnelShell`). |
-| `build/model/Equipment.ts` | Module factories (`createModule`), poster/sign backfill (`assignAdPosters`, `ensureSignLayouts`), CRUD/move (`addEquipment`, `moveEquipment`, `replaceEquipment`, `removeModule`), city-aware `nextExitName`. |
+| `build/model/Equipment.ts` | Module factories (`createModule`), poster/sign backfill (`assignAdPosters`, `ensureSignLayouts`), CRUD/move (`addEquipment`, `moveEquipment`, `replaceEquipment`, `removeModule`), unified bare-letter `nextExitName`/`nextExitLetter`. |
 | `build/model/Lifts.ts` | Elevator column lookup (`liftInColumn`) and storey extension/trim (`extendLift`, `removeLiftExtension`). |
 | `build/model/OutdoorSurfaces.ts` | Batch sidewalk/lawn tile placement and replacement (`editOutdoorSurfaces`). |
 | `build/model/Roads.ts` | Authored road segment additions and splits (`addRoadSegment`, `removeRoadSegment`). |
@@ -72,7 +72,7 @@ Pure document-editing commands (`build/` imports `sim/` only; never `render/` or
 | `i18n.ts`, `uiTheme.ts`, `uiScale.ts`, `graphicsQuality.ts`, `upscaling.ts`, `edgeScrolling.ts`, `statsSettings.ts` | Reactive language hook/init, resolution-aware `75%–150%` UI scaling (`--ui-scale`), and localStorage-backed player preferences outside station saves. |
 | `globalStats.ts` | Anonymous 5-minute global telemetry collector, write-lease manager, retry queue, and `pagehide` beacon (`metro-stats`). |
 | `gameAudio.ts`, `ambientPlayback.ts`, `audioActions.ts`, `audioSettings.ts`, `gameMusic.ts`, `musicTracks.ts` | Browser Web Audio SFX, speed-scaled spatial ambience, volume prefs, and single-element music streamer ([references/audio.md](audio.md)). |
-| `stationHostBridge.ts`, `stationGeometry.ts`, `frameTask.ts`, `pointerDrag.ts`, `Slider.tsx`, `touchZoom.ts`, `sweep.ts` | Shared Unity host commit seam, geometry helper, rAF coalescing, pointer-drag/scrollbar/slider helpers, pinch zoom, delete-sweep sampling. |
+| `stationHostBridge.ts`, `stationGeometry.ts`, `frameTask.ts`, `pointerDrag.ts`, `Slider.tsx`, `touchZoom.ts`, `sweep.ts` | Shared Unity host commit seam, geometry helper, rAF coalescing, pointer-drag/scrollbar/slider & outside-pointerdown textbox-blur helpers, pinch zoom, delete-sweep sampling. |
 | `moduleThumbnailAssets.ts`, `moduleThumbnails.ts`, `zoneThumbnails.ts` | Static LHS thumbnail URL resolver, offline PNG/elevation/isometric capture renderer, and zone icons. |
 | `captureBlocks.ts`, `captureCards.ts`, `capturePassengers.ts`, `captureRamp.ts`, `captureRoadVehicles.ts`, `captureTrains.ts` | Concept-art capture passes invoked via `?capture-*` query routes (`main.tsx`). |
 

@@ -429,8 +429,9 @@ namespace Metro.Build {
         }
 
         /// <summary>
-        /// The first free A ~ Z among the station's exits (`nextExitLetter`). Both
-        /// legacy bare letters and the Web's named head-houses reserve their first letter.
+        /// The first free A ~ Z among the station's exits (`nextExitLetter`). Bare
+        /// letters, suffixed names (`A口`, `E1口`), and legacy `Exit A` prefixes all
+        /// reserve their letter.
         /// </summary>
         public static string NextExitLetter(StationIndex index) {
             var used = new HashSet<string>(StringComparer.Ordinal);
@@ -438,7 +439,15 @@ namespace Metro.Build {
                 foreach (var module in index.ModulesOfType("exit")) {
                     var name = module.Config.Text("name").Trim();
                     if (name.Length == 0) continue;
-                    var letter = name.Substring(0, 1).ToUpperInvariant();
+                    int pos = 0;
+                    if (name.Length > 5 &&
+                        name.StartsWith("exit", StringComparison.OrdinalIgnoreCase) &&
+                        char.IsWhiteSpace(name[4])) {
+                        pos = 5;
+                        while (pos < name.Length && char.IsWhiteSpace(name[pos])) pos++;
+                    }
+                    if (pos >= name.Length) continue;
+                    var letter = name.Substring(pos, 1).ToUpperInvariant();
                     if (letter.Length == 1 && letter[0] >= 'A' && letter[0] <= 'Z') used.Add(letter);
                 }
             }
@@ -449,25 +458,11 @@ namespace Metro.Build {
             return "";
         }
 
-        // Canonical save names from Equipment.nextExitName and the shared message catalogue.
+        // Canonical save names from Equipment.nextExitName: unified bare letter A ~ Z across all exit types.
         const string UnnamedExit = "未命名口";
-        internal static string NextExitName(StationIndex index, bool virtualExit) {
-            if (index.Document.City == "shanghai") {
-                var used = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var exit in index.ModulesOfType("exit")) {
-                    string name = exit.Config.Text("name");
-                    if (name.EndsWith("号口", StringComparison.Ordinal)) name = name.Substring(0, name.Length - 2);
-                    else if (name.EndsWith("口", StringComparison.Ordinal)) name = name.Substring(0, name.Length - 1);
-                    used.Add(name);
-                }
-                for (int n = 1; ; n++) {
-                    string number = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    if (!used.Contains(number)) return number + "号口";
-                }
-            }
+        internal static string NextExitName(StationIndex index) {
             string letter = NextExitLetter(index);
-            if (letter.Length == 0) return UnnamedExit;
-            return virtualExit ? letter : letter + "口";
+            return letter.Length == 0 ? UnnamedExit : letter;
         }
 
         /// <summary>Bench variants, in palette order (<c>sim/benches.ts</c>).</summary>
@@ -839,8 +834,8 @@ namespace Metro.Build {
                     if (doorway && StationWallAim.IsSide(request.Hit))
                         candidate.Set(request.Hit.Z, "mountZ");
                 }
-                // Wall doorways keep the catalogue default. The resolver assigns names to
-                // head-houses and virtual exits using the committed station's existing exits.
+                // Placeholder name from createModule; the resolver assigns the next free
+                // bare letter A ~ Z to all exit types (covered, uncovered, doorway, virtual).
                 candidate.Set("name", UnnamedExit);
                 candidate.Set(900, "inRate");
                 candidate.Set(true, "open");
@@ -1360,8 +1355,8 @@ namespace Metro.Build {
                     TrySnapCurtainToStack(index, candidate, request.TargetModuleId, request.Hit);
                 }
                 if (candidate.Type == "lift") StationExitSnapping.TrySnapLift(index, candidate, request.TargetModuleId, request.ModulePoint);
-                if (candidate.Type == "exit" && candidate.Text("style") != "doorway")
-                    candidate.Set("name", StationModuleFamilies.NextExitName(index, candidate.Text("style") == "virtual"));
+                if (candidate.Type == "exit")
+                    candidate.Set("name", StationModuleFamilies.NextExitName(index));
             }
             if (candidate.Type == "exit" && index.TryGetModule(request.TargetModuleId, out var ramp) &&
                 StationExitSnapping.TrySnapExitToRamp(ToRecord(candidate), ramp, out var exitSnap, out _, index.Document.Modules)) {

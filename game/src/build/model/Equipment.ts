@@ -1083,33 +1083,27 @@ export function nextModuleId(modules: readonly Module[], type: string): string {
 }
 
 /**
- * The default name for a freshly placed exit: the first free letter A ~ Z, as
- * `A口` / `B口` / … (GAME-SPEC.md §5.6). Real signage letters its exits rather
- * than leaving every one 未命名口, and a deleted exit frees its letter for reuse.
- * A rename to anything not starting A ~ Z simply keeps that name; once all 26
+ * The default name for a freshly placed exit: the first free bare letter A ~ Z
+ * (`A` / `B` / …) across all exit types (covered, uncovered, doorway, virtual)
+ * and all city styles. A deleted exit frees its letter for reuse; once all 26
  * letters are taken the placeholder comes back.
  */
-export function nextExitName(modules: readonly Module[], city?: import('../../sim/cityStyles.ts').CityStyle): string {
-  if(city === 'shanghai' || city === 'chongqing' || city === 'nanjing') {
-    const used=new Set(modules.filter(m=>m.type==='exit').map(m=>m.type==='exit'?m.cfg.name.match(/^([0-9]+)(?:号口|口)?$/)?.[1]:undefined));
-    let number=1;while(used.has(String(number)))number++;
-    return city!=='shanghai'?`${number}口`:`${number}号口`;
-  }
-  const letter = nextExitLetter(modules);
-  return letter === null ? msg('unnamed_exit') : msg('exit_value', letter);
+export function nextExitName(modules: readonly Module[], _city?: import('../../sim/cityStyles.ts').CityStyle): string {
+  return nextExitLetter(modules) ?? msg('unnamed_exit');
 }
 
 /**
- * The bare first free letter A ~ Z, or `null` once all 26 are taken. The 虚拟
- * exit names itself with the letter alone (`C`, not `C口`); every other exit
- * wraps it in `exit_value` via `nextExitName`. Letter-claiming is shared, so a
- * virtual pillar and a head-house never take the same letter.
+ * The bare first free letter A ~ Z, or `null` once all 26 are taken. All exit
+ * types share this letter pool, and existing names with suffixes (`A口`, `E1口`)
+ * or legacy `Exit A` prefixes still claim their letter.
  */
 export function nextExitLetter(modules: readonly Module[]): string | null {
   const used = new Set<string>();
   for (const m of modules) {
     if (m.type !== 'exit') continue;
-    const letter = m.cfg.name.trim().charAt(0).toUpperCase();
+    const trimmed = m.cfg.name.trim();
+    const match = /^exit\s+([a-z])/i.exec(trimmed);
+    const letter = (match ? match[1] : trimmed.charAt(0)).toUpperCase();
     if (letter >= 'A' && letter <= 'Z') used.add(letter);
   }
   for (let i = 0; i < 26; i++) {

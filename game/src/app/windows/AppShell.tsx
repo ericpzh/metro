@@ -20,7 +20,7 @@ import { Tutorial } from './tutorial/Tutorial.tsx'
 import { ExplodedView } from './ExplodedView.tsx'
 import { StationHostProvider, type StationHost } from './StationHost.tsx'
 import { hostOwnsVerb } from '../stationHostBridge.ts'
-import { attachScrollbarDragFallback } from '../pointerDrag.ts'
+import { attachScrollbarDragFallback, attachTextboxBlurOnOutsidePointerDown } from '../pointerDrag.ts'
 import { resolveEditorEscapeAction } from '../startScreenState.ts'
 
 export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }: { viewport?: React.ReactNode; files?: { save: () => void; open: (text: string) => void; pickOpen?: () => void }; zooStatus?: { queued: number; boarded: number }; host?: StationHost; onReturnToStartScreen?: () => void } = {}): React.ReactElement {
@@ -32,6 +32,7 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
   const save = files?.save ?? host?.save
 
   useEffect(() => attachScrollbarDragFallback(), [])
+  useEffect(() => attachTextboxBlurOnOutsidePointerDown(), [])
 
   useEffect(() => {
     if (!notice) return

@@ -1803,18 +1803,29 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("guangzhou", ReadStation(FloorPad(0, 1, 0, 1, 0), city: "atlantis").Document.City);
         }
 
-        [TestCase("guangzhou", "B口", "B")]
-        [TestCase("shanghai", "2号口", "2号口")]
-        public void ExitPlacementNamesHeadHousesAndVirtualExitsByCity(string city, string headHouse, string virtualExit) {
-            var read = ReadStation(FloorPad(0, 20, 0, 20, 0), new[] {
+        [TestCase("guangzhou")]
+        [TestCase("shanghai")]
+        public void ExitPlacementNamesAllExitTypesWithNextAvailableLetter(string city) {
+            var cells = FloorPad(0, 20, 0, 20, 0);
+            for (int x = 10; x <= 14; x++)
+                for (int z = 1; z <= 3; z++)
+                    cells.Add(Cell(x, 12, z));
+            var read = ReadStation(cells, new[] {
                 Module("old-letter", "exit", 1, 1, 0, cfg: new JObject { ["name"] = "A口" }),
                 Module("first-number", "exit", 2, 1, 0, cfg: new JObject { ["name"] = "1口" }),
                 Module("third-number", "exit", 3, 1, 0, cfg: new JObject { ["name"] = "3号口" }),
             }, city: city);
-            var house = StationModulePlacement.Resolve(read.Index, FloorHit("exit-covered-1", 8, 8, 0));
+            var covered = StationModulePlacement.Resolve(read.Index, FloorHit("exit-covered-1", 8, 8, 0));
+            var uncovered = StationModulePlacement.Resolve(read.Index, FloorHit("exit-uncovered-2", 8, 8, 0));
             var virtualPlan = StationModulePlacement.Resolve(read.Index, FloorHit("exit-virtual", 8, 8, 0));
-            Assert.AreEqual(headHouse, (string)StationModuleEdits.ToSaveRecord(house.Candidate)["cfg"]["name"]);
-            Assert.AreEqual(virtualExit, (string)StationModuleEdits.ToSaveRecord(virtualPlan.Candidate)["cfg"]["name"]);
+            var doorway = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
+                ToolType = "exit-doorway-1", Rotation = 0,
+                Hit = new StationPlacementHit(12, 12, 1, 12, 11, 1, true, new StationPoint(12.5, 11.99, 1.5), 1),
+            });
+            Assert.AreEqual("B", (string)StationModuleEdits.ToSaveRecord(covered.Candidate)["cfg"]["name"]);
+            Assert.AreEqual("B", (string)StationModuleEdits.ToSaveRecord(uncovered.Candidate)["cfg"]["name"]);
+            Assert.AreEqual("B", (string)StationModuleEdits.ToSaveRecord(virtualPlan.Candidate)["cfg"]["name"]);
+            Assert.AreEqual("B", (string)StationModuleEdits.ToSaveRecord(doorway.Candidate)["cfg"]["name"]);
         }
 
         [TestCase("", "z-first")]

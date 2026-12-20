@@ -310,3 +310,51 @@ export function attachScrollbarDragFallback(): () => void {
     activeCleanup?.()
   }
 }
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit',
+])
+
+/** True when `el` is a text-entry control (text/number/etc. `<input>`, `<textarea>`, or contenteditable). */
+export function isEditableTextbox(el: EventTarget | null): el is HTMLElement {
+  if (!el || typeof el !== 'object') return false
+  const node = el as Partial<HTMLElement & HTMLInputElement>
+  if (typeof node.blur !== 'function') return false
+  const tag = typeof node.tagName === 'string' ? node.tagName.toUpperCase() : ''
+  if (tag === 'TEXTAREA') return true
+  if (tag === 'INPUT') {
+    const type = typeof node.type === 'string' && node.type.length > 0 ? node.type.toLowerCase() : 'text'
+    return !NON_TEXT_INPUT_TYPES.has(type)
+  }
+  return node.isContentEditable === true
+}
+
+/**
+ * Deactivate any active textbox on any pointer press (left, middle, right, or touch)
+ * outside that textbox. Runs in capture phase so canvas camera drags, right-click
+ * deletions, sliders, or other controls that call `preventDefault()` never leave a
+ * textbox stuck focused and swallowing subsequent hotkeys/WASD. Does not call
+ * `preventDefault()`, so clicking directly into another textbox activates it normally.
+ */
+export function attachTextboxBlurOnOutsidePointerDown(): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {}
+  const controller = new AbortController()
+  const onPointerDown = (event: PointerEvent): void => {
+    const active = document.activeElement
+    if (!isEditableTextbox(active)) return
+    const target = event.target
+    if (target === active) return
+    if (typeof active.contains === 'function' && target && typeof target === 'object') {
+      try {
+        if (active.contains(target as Node)) return
+      } catch {
+        /* non-Node synthetic target */
+      }
+    }
+    active.blur()
+  }
+  window.addEventListener('pointerdown', onPointerDown, { capture: true, signal: controller.signal })
+  return () => {
+    controller.abort()
+  }
+}

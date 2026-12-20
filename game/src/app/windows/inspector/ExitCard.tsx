@@ -25,6 +25,7 @@ export function ExitCard({ mod }: { mod: Extract<Module, { type: 'exit' }> }): R
   const [name, setName] = useState(modName)
   const [rate, setRate] = useState(modInRate)
   const dragging = useRef(false)
+  const reverting = useRef(false)
   const pendingRate = useRef<number | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => setName(modName), [mod.id, modName])
@@ -59,6 +60,11 @@ export function ExitCard({ mod }: { mod: Extract<Module, { type: 'exit' }> }): R
     commit({ ...station, modules })
   }
   const commitName = (): void => {
+    if (reverting.current) {
+      reverting.current = false
+      setName(modName)
+      return
+    }
     const t = name.trim()
     if (t && t !== modName) patch({ name: t })
     else setName(modName)
@@ -79,8 +85,12 @@ export function ExitCard({ mod }: { mod: Extract<Module, { type: 'exit' }> }): R
             onChange={(e) => setName(e.target.value)}
             onBlur={commitName}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-              else if (e.key === 'Escape') {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                e.currentTarget.blur()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                reverting.current = true
                 setName(modName)
                 e.currentTarget.blur()
               }

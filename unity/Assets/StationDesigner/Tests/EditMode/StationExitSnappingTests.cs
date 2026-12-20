@@ -1175,7 +1175,7 @@ public class StationExitSnappingTests {
         Assert.AreEqual((int)expected["z"], plan.Candidate.Z);
         Assert.AreEqual((int)expected["rot"], plan.Candidate.Rotation);
         Assert.AreEqual("exit", plan.Candidate.Type);
-        Assert.AreEqual("A口", plan.Candidate.Text("name"), "a fresh head-house takes the canonical exit name");
+        Assert.AreEqual("A", plan.Candidate.Text("name"), "a fresh head-house takes the next available exit letter");
         Assert.AreEqual(2, (int)plan.Candidate.Number("bays"), "the palette id's bay count");
         Assert.AreEqual("false", plan.Candidate.Text("covered"), "the -uncovered- id drops the canopy");
 

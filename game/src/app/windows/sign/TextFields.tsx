@@ -79,6 +79,12 @@ export function TextFields({
           setZh(e.target.value)
           push(e.target.value, en)
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === 'Escape') {
+            e.preventDefault()
+            e.currentTarget.blur()
+          }
+        }}
       />
       <input
         className="signCaption"
@@ -89,6 +95,12 @@ export function TextFields({
         onChange={(e) => {
           setEn(e.target.value)
           push(zh, e.target.value)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === 'Escape') {
+            e.preventDefault()
+            e.currentTarget.blur()
+          }
         }}
       />
     </>

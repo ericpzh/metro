@@ -2,7 +2,7 @@ import { moduleAim } from './moduleAim.ts'
 import { effectiveModuleAlign, resolveToolModuleAlign, resolveToolModuleSpanAlign } from '../../sim/moduleAlign.ts'
 import { DeleteTool } from './DeleteTool.ts'
 import { RoadTool } from './RoadTool.ts'
-import { msg } from '../../sim/i18n.ts'
+import { getLanguage, msg } from '../../sim/i18n.ts'
 // The 设备 (equipment) tool: press to place the chosen module — fence runs drag
 // out like walls, lifts extend in-column, stairs place as complete flights, billboards
 // autoface their wall. Moved verbatim from app/Viewport.tsx (GAME-SPEC §5–§6).
@@ -14,7 +14,6 @@ import {
   extendLift,
   facilityAt,
   fenceRotForLine,
-  nextExitLetter,
   nextExitName,
   nextModuleId,
   randomAdSlug,
@@ -29,7 +28,7 @@ import { escalatorLengthSpec, escalatorModule } from '../../sim/escalators.ts'
 import { walkwayModule } from '../../sim/walkways.ts'
 import { RAMP_LENGTH_DEFAULT, stairLengthSpec, type RampLength, type RampLengthSpec } from '../../sim/rampLengths.ts'
 import { STAIR_WIDTH_NARROW } from '../../sim/stairs.ts'
-import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, isSnapRamp, snapExitToRamp, snapLiftToExitBay } from '../../sim/exits.ts'
+import { acceptsLiftBay, exitFloorAt, exitForAttachedLift, exitLiftBayHeight, exitRunSnap, isSnapRamp, snapExitToRamp, snapLiftToExitBay, sortedExits } from '../../sim/exits.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { isForestBrushPalette } from '../../sim/forestBrush.ts'
 import { glassModuleSpec, glassStandsOnFloor } from '../../sim/glassPanels.ts'
@@ -1394,7 +1393,8 @@ export class EquipmentTool extends ToolController {
       }
     }
     if (mod?.type === 'guidepost') {
-      const exit = st.station.modules.find((m) => m.type === 'exit' && m.id === st.guideExitId) ?? st.station.modules.find((m) => m.type === 'exit');
+      const exits = sortedExits(st.station.modules, getLanguage())
+      const exit = exits.find((m) => m.id === st.guideExitId) ?? exits[0];
       mod.cfg.exitId = exit?.id;
     }
     if (mod?.type === 'psd-end') {
@@ -1421,13 +1421,10 @@ export class EquipmentTool extends ToolController {
     }
     // A sign whose board is open in the editor draws the board being arranged.
     if (mod) mod = signModuleWithPreview(mod, st.signPreview)
-    // A fresh exit letters itself A ~ Z rather than wearing the 未命名口
-    // placeholder, so the card and the 3D header read like real signage. A 虚拟
-    // exit takes the bare letter (`C`, not `C口`), matching the pillar it reuses.
+    // A fresh exit of any type (covered, uncovered, doorway, virtual) letters
+    // itself with the next free bare letter A ~ Z rather than 未命名口.
     if (mod && mod.type === 'exit' && mod.cfg.name === msg('unnamed_exit')) {
-      mod.cfg.name = st.station.cityStyle === 'shanghai' ? nextExitName(st.station.modules, 'shanghai') : mod.cfg.style === 'virtual'
-        ? (nextExitLetter(st.station.modules) ?? msg('unnamed_exit'))
-        : nextExitName(st.station.modules)
+      mod.cfg.name = nextExitName(st.station.modules)
     }
     if (mod && mod.type !== 'hanger' && isCeilingHung(mod)) {
       const { ceilingAnchored: _drop, ...bare } = mod
@@ -1583,6 +1580,9 @@ export class EquipmentTool extends ToolController {
     if (draft.type === 'calligraphy') draft.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()
     const pillarMounted = calligraphyOnPillar(draft, st.station.modules.find(m => m.id === targetId), near)
     if (pillarMounted) return pillarMounted
+    if (draft.type === 'exit' && draft.cfg.name === msg('unnamed_exit')) {
+      draft.cfg.name = nextExitName(st.station.modules)
+    }
     if (groundExit && hitBlock && draft.type === 'exit') draft.cfg.mountZ = cell[2]
     if (draft.type === 'billboard' && draft.cfg.poster === undefined) {
       draft.cfg.poster = randomAdSlug(draft)

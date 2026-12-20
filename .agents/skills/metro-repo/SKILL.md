@@ -484,6 +484,19 @@ and the shared work/rail route overlay (`InfoCard` + `CrowdSystem.renderStaffSel
 For uniforms (`Metro/Station Staff Uniform` / `StationStaffUniforms`) and live city switching, use the
 [city styles reference](../metro-game/references/city-styles.md).
 
+For exit naming, `导向柱` exit ordering, and textbox focus across Web and Unity, keep all four exit types
+(`有盖`, `无盖`, `地面` doorway, `虚拟`) and all city styles unified to the next available bare letter `A`–`Z`
+starting from `A` (reusing freed gaps and parsing legacy suffixed `A口` / `E1口` or `Exit A` names via
+Web `build/model/Equipment.ts` `nextExitName`/`nextExitLetter` + `EquipmentTool.ts` floor and `wallMountPlacement`,
+and Unity `StationEditPlanning.cs` `StationModuleFamilies.NextExitName`/`NextExitLetter`), sort exits identically
+in the RHS `出入口` panel and `导向柱` selector via shared `sim/exits.ts` `sortedExits` (`Inspector.tsx`,
+`ActionRow.tsx`, `EquipmentTool.ts`), and deactivate any focused textbox on outside `pointerdown` (left/middle/right/touch)
+via capture-phase `attachTextboxBlurOnOutsidePointerDown()` in `app/pointerDrag.ts` + `AppShell.tsx` (without
+`preventDefault`, so clicking another textbox focuses it cleanly while `Enter`/`Escape` blur cleanly without
+committing reverted `Escape` drafts in `ExitCard.tsx`). Verify with `game/test/placement.test.mjs`,
+`game/test/city-style.test.mjs`, `unity/tests/ui-pointer-drag.test.mjs`, and Unity `StationEquipmentParityTests`,
+`StationVerticalParityTests`, `StationExitSnappingTests`, and `StationWallAimTests`.
+
 | Path | Role |
 | --- | --- |
 | `GAME-SPEC.md` | Behavioral design specification — source of truth for *what* the game does. |

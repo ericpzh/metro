@@ -5,7 +5,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   attachScrollbarDragFallback,
+  attachTextboxBlurOnOutsidePointerDown,
   beginPointerDrag,
+  isEditableTextbox,
   sliderValueForPointer,
 } from '../../game/src/app/pointerDrag.ts'
 
@@ -259,4 +261,88 @@ test('all sliders, curve grips, depth rail, scrollbars and Unity CDP forwarding 
   const presenterSrc = read('unity/Assets/StationDesigner/Runtime/App/StationDesktopUiPresenter.cs')
   assert.match(presenterSrc, /HeldButtonName/)
   assert.match(presenterSrc, /SendMouse\("move", rx, ry, HeldButtonName\(buttons\), buttons, mods, 0, 0, 0\)/)
+
+  assert.match(appShellSrc, /attachTextboxBlurOnOutsidePointerDown\(\)/)
+})
+
+test('attachTextboxBlurOnOutsidePointerDown blurs active textboxes on any outside pointerdown without blocking new focus', () => {
+  const originalWindow = globalThis.window
+  const originalDocument = globalThis.document
+  const fakeWindow = new EventTarget()
+  const makeEl = (tagName, type = 'text', extra = {}) => {
+    const el = {
+      tagName,
+      type,
+      blurs: 0,
+      blur() {
+        this.blurs += 1
+        if (fakeDoc.activeElement === this) fakeDoc.activeElement = fakeDoc.body
+      },
+      contains(other) {
+        return other === this
+      },
+      ...extra,
+    }
+    return el
+  }
+  const body = makeEl('BODY', '')
+  const inputA = makeEl('INPUT', 'text')
+  const inputB = makeEl('INPUT', 'text')
+  const rangeSlider = makeEl('INPUT', 'range')
+  const canvas = makeEl('CANVAS', '')
+  const fakeDoc = { activeElement: inputA, body }
+  globalThis.window = fakeWindow
+  globalThis.document = fakeDoc
+
+  try {
+    assert.equal(isEditableTextbox(inputA), true)
+    assert.equal(isEditableTextbox(makeEl('TEXTAREA', '')), true)
+    assert.equal(isEditableTextbox(makeEl('INPUT', 'number')), true)
+    assert.equal(isEditableTextbox(rangeSlider), false)
+    assert.equal(isEditableTextbox(canvas), false)
+
+    const detach = attachTextboxBlurOnOutsidePointerDown()
+
+    const fireDown = (target, button = 0) => {
+      let prevented = false
+      const ev = new Event('pointerdown')
+      Object.defineProperty(ev, 'target', { value: target })
+      ev.button = button
+      ev.preventDefault = () => { prevented = true }
+      fakeWindow.dispatchEvent(ev)
+      return prevented
+    }
+
+    // Clicking inside the active textbox itself keeps it active.
+    fireDown(inputA, 0)
+    assert.equal(inputA.blurs, 0)
+    assert.equal(fakeDoc.activeElement, inputA)
+
+    // Right-clicking the 3D canvas blurs the textbox without preventing default.
+    assert.equal(fireDown(canvas, 2), false)
+    assert.equal(inputA.blurs, 1)
+    assert.equal(fakeDoc.activeElement, body)
+
+    // Middle-clicking or clicking a slider also blurs the textbox.
+    fakeDoc.activeElement = inputA
+    fireDown(canvas, 1)
+    assert.equal(inputA.blurs, 2)
+
+    fakeDoc.activeElement = inputA
+    fireDown(rangeSlider, 0)
+    assert.equal(inputA.blurs, 3)
+
+    // Clicking directly into another textbox blurs the previous one without preventDefault so the new one can focus.
+    fakeDoc.activeElement = inputA
+    assert.equal(fireDown(inputB, 0), false)
+    assert.equal(inputA.blurs, 4)
+
+    detach()
+    fakeDoc.activeElement = inputA
+    fireDown(canvas, 0)
+    assert.equal(inputA.blurs, 4, 'detached listener no longer blurs')
+  } finally {
+    globalThis.window = originalWindow
+    globalThis.document = originalDocument
+  }
 })

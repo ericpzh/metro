@@ -71,6 +71,13 @@ export const EXIT_GLASS_Y1 = 1.8
 
 export type ExitModule = Extract<Module, { type: 'exit' }>
 
+/** Exits sorted by display name, matching the 出入口 inspector and 导向柱 selector. */
+export function sortedExits(modules: readonly Module[], language?: string): ExitModule[] {
+  return modules
+    .filter((m): m is ExitModule => m.type === 'exit')
+    .sort((a, b) => String(a.cfg?.name ?? '').localeCompare(String(b.cfg?.name ?? ''), language, { sensitivity: 'base', numeric: true }))
+}
+
 /** True when the exit is a street head-house (not a 地面 panel, not a 虚拟 pillar). */
 export function isExitHeadHouse(m: ExitModule): boolean {
   return m.cfg.style !== 'doorway' && m.cfg.style !== 'virtual'

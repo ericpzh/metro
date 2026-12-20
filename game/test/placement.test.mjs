@@ -6,6 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { autofaceWallMount, boxesOverlap, equipmentReason, isCeilingHung, isTrackBed, isWallMounted, moduleAt, moduleBlockedCells, moduleEnvelope, placementBlocked, placementOnTrack, reservedOpening, wallMountMissing, wallMountStandCell, wallSide } from '../src/sim/placement.ts'
 import { addCells, addEquipment, addFloor, createModule, GROUND_Z, nextExitLetter, nextExitName, nextModuleId, randomAdSlug, removeModule, toData, toState } from '../src/build/model.ts'
+import { sortedExits } from '../src/sim/exits.ts'
 import { billboardSpec, postersFor } from '../src/sim/billboards.ts'
 import { referenceStation } from '../src/data/reference-station.ts'
 import { stairTurnCells } from '../src/sim/stairs.ts'
@@ -538,39 +539,81 @@ test('a fresh id is never one already in use', () => {
   assert.equal([state.modules[1]].some((m) => m.id === id), false)
 })
 
-test('a new exit letters itself A ~ Z and reuses a freed letter', () => {
-  // An empty station's first exit is A口, the next B口, and so on.
-  assert.equal(nextExitName([]), 'A口')
+test('a new exit letters itself A ~ Z (letter only) and reuses a freed letter', () => {
+  // An empty station's first exit is A, the next B, and so on.
+  assert.equal(nextExitName([]), 'A')
   const a = exit(0, 0, 0, 'exit-1')
-  assert.equal(nextExitName([a]), 'B口')
+  assert.equal(nextExitName([a]), 'B')
   const b = { ...exit(1, 0, 0, 'exit-2'), cfg: { name: 'B口', inRate: 900, open: true } }
-  assert.equal(nextExitName([a, b]), 'C口')
+  assert.equal(nextExitName([a, b]), 'C')
+  // Legacy English "Exit A" names also claim their letter.
+  const enA = { ...exit(1, 0, 0, 'exit-en'), cfg: { name: 'Exit A', inRate: 900, open: true } }
+  assert.equal(nextExitName([enA]), 'B')
   // A rename that does not start A ~ Z does not claim a letter.
   const renamed = { ...a, cfg: { name: '北广场', inRate: 900, open: true } }
-  assert.equal(nextExitName([renamed]), 'A口')
-  // Editing A口 away frees A for the next piece.
-  assert.equal(nextExitName([b]), 'A口')
+  assert.equal(nextExitName([renamed]), 'A')
+  // Editing A away frees A for the next piece.
+  assert.equal(nextExitName([b]), 'A')
   // Only exits count: other equipment never claims a letter.
-  assert.equal(nextExitName([gate(0, 0, 0, 'g')]), 'A口')
+  assert.equal(nextExitName([gate(0, 0, 0, 'g')]), 'A')
 })
 
-test('a 虚拟 exit takes the same free letter bare, without the 口 suffix', () => {
-  // The letter pool is shared with head-houses: a bare `C` claims C.
+test('all exit types share the bare letter pool starting from A', () => {
+  // Covered, uncovered, doorway, and virtual exits all take bare letters from one pool.
   assert.equal(nextExitLetter([]), 'A')
   const a = exit(0, 0, 0, 'exit-1')
   const b = { ...exit(1, 0, 0, 'exit-2'), cfg: { name: 'B口', inRate: 900, open: true } }
   assert.equal(nextExitLetter([a, b]), 'C')
   const bare = { ...exit(2, 0, 0, 'exit-3'), cfg: { name: 'C', inRate: 900, open: true, style: 'virtual' } }
-  assert.equal(nextExitName([a, b, bare]), 'D口', 'a bare letter still claims its slot')
-  assert.equal(nextExitLetter([a, b, bare]), 'D')
+  const doorway = { ...exit(3, 0, 0, 'exit-4'), cfg: { name: 'D', inRate: 900, open: true, style: 'doorway' } }
+  assert.equal(nextExitName([a, b, bare]), 'D', 'a bare letter still claims its slot')
+  assert.equal(nextExitName([a, b, bare, doorway]), 'E')
+  assert.equal(nextExitLetter([a, b, bare, doorway]), 'E')
 })
 
 test('the placeholder returns once all 26 letters are taken', () => {
   const mods = Array.from({ length: 26 }, (_, i) => ({
     ...exit(i, 0, 0, `exit-${i}`),
-    cfg: { name: `${String.fromCharCode(65 + i)}口`, inRate: 900, open: true },
+    cfg: { name: String.fromCharCode(65 + i), inRate: 900, open: true },
   }))
   assert.equal(nextExitName(mods), '未命名口')
+})
+
+test('sortedExits orders exits consistently by display name for inspector and guidepost', () => {
+  const mods = [
+    { ...exit(0, 0, 0, 'e-j'), cfg: { name: 'J', inRate: 900, open: true } },
+    { ...exit(1, 0, 0, 'e-l'), cfg: { name: 'L', inRate: 900, open: true } },
+    { ...exit(2, 0, 0, 'e-b'), cfg: { name: 'B', inRate: 900, open: true } },
+    { ...exit(3, 0, 0, 'e-a'), cfg: { name: 'A', inRate: 900, open: true } },
+    gate(4, 0, 0, 'g-1'),
+  ]
+  assert.deepEqual(sortedExits(mods, 'zh-CN').map((m) => m.cfg.name), ['A', 'B', 'J', 'L'])
+})
+
+test('adding and removing an exit never mutates existing exit names', () => {
+  const initial = toState({
+    name: 't',
+    seed: 1,
+    cells: [],
+    modules: [
+      { ...exit(0, 0, 0, 'exit-1'), cfg: { name: 'A', inRate: 900, open: true } },
+      { ...exit(5, 0, 0, 'exit-2'), cfg: { name: 'D', inRate: 900, open: true, style: 'virtual' } },
+    ],
+    lines: [],
+  })
+  const added = createModule('exit-virtual', 10, 0, 0, nextModuleId(initial.modules, 'exit-virtual'))
+  added.cfg.name = nextExitName(initial.modules)
+  assert.equal(added.cfg.name, 'B')
+  const withAdded = addEquipment(initial, added)
+  assert.deepEqual(
+    withAdded.modules.filter((m) => m.type === 'exit').map((m) => [m.id, m.cfg.name]),
+    [['exit-1', 'A'], ['exit-2', 'D'], [added.id, 'B']],
+  )
+  const afterRemove = removeModule(withAdded, added.id)
+  assert.deepEqual(
+    afterRemove.modules.filter((m) => m.type === 'exit').map((m) => [m.id, m.cfg.name]),
+    [['exit-1', 'A'], ['exit-2', 'D']],
+  )
 })
 
 /* ------------------------------------------------------- rail track beds */

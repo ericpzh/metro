@@ -468,11 +468,11 @@ test('virtual exits and decor pylons rebuild their city shell and retain name re
   }
 })
 
-test('Shanghai branding, numeric exits and palette preserve existing station data',async()=>{
+test('Shanghai branding, unified letter exits and palette preserve existing station data',async()=>{
   const {nextExitName,createModule}=await import('../src/build/model.ts')
-  assert.equal(nextExitName([],'shanghai'),'1号口')
-  const exit=createModule('exit',0,0,0,'e');exit.cfg.name='1号口'
-  assert.equal(nextExitName([exit],'shanghai'),'2号口')
+  assert.equal(nextExitName([],'shanghai'),'A')
+  const exit=createModule('exit',0,0,0,'e');exit.cfg.name='A'
+  assert.equal(nextExitName([exit],'shanghai'),'B')
   assert.equal(lineColourFor('12','shanghai'),'#007b61')
   const old=globalThis.document
   try {

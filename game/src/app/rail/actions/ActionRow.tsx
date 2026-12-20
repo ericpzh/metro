@@ -1,4 +1,5 @@
 import { msg, translate, t } from '../../../sim/i18n.ts'
+import { sortedExits } from '../../../sim/exits.ts'
 import { useLanguage } from '../../i18n.ts'
 // Every contextual action tile in the rail, and the one row they fold out in (§5.4).
 //
@@ -105,11 +106,11 @@ export function ActionRow({
  * live — and the guards say so rather than relying on that.
  */
 function ActionTiles({state}:{state:ActionTileState}): React.ReactElement {
-  useLanguage()
+  const language = useLanguage()
   const {tool,moduleType,railLineId,guideExitId}=state
   const lines = state.station.lines
   const floorLine = lines.find((l) => l.id === railLineId) ?? lines.find((l) => l.id === '5') ?? lines[0]
-  const exits = state.station.modules.filter((m) => m.type === 'exit')
+  const exits = sortedExits(state.station.modules, language)
   const selectedExitId = exits.find((m) => m.id === guideExitId)?.id ?? exits[0]?.id
   const st = useStore.getState
   // The cut piece the 方块 click will lay, if any: its orientation is the one thing a
