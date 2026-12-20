@@ -52,6 +52,7 @@ namespace Metro.Editor {
                 bool waiting=action=="Wait" || action=="Queue" || action=="WalkWait";
                 bool left=split<0 ? action=="EscalatorLeft" || (!rail && !gate)
                     : name.EndsWith("_Left",System.StringComparison.Ordinal);
+                if(joints.ContainsKey((left?"Left":"Right")+"Carry")) left=!left;
                 float t=cycle*2*PI;
                 float reach=seat||waiting?0:Extension(driver,action);
                 float sit=seat?SmoothStep(0,1,Quaternion.Angle(Quaternion.identity,

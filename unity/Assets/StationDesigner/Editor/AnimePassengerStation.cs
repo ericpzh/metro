@@ -78,10 +78,15 @@ namespace Metro.Editor {
                     live=GUILayout.Toggle(live,"In station","Button",GUILayout.Width(83));
                     GUILayout.Label("Sim ID (−1 auto)",GUILayout.Width(102));
                     requested=EditorGUILayout.IntField(requested,GUILayout.Width(54));
+                if(bases && passenger!=null && GUILayout.Button("Use passenger outfit")) UsePassengerOutfit();
                 }
                 GUILayout.Label(!EditorApplication.isPlaying?"Available in Play Mode":
                     passenger!=null?$"#{LiveId}   {LiveClip}":live?"Waiting for passenger":"");
             }
+        }
+
+        public void UsePassengerOutfit() {
+            if(bases && !staff && passenger!=null) SetRecipe(ModelIndex(passenger),passenger.Look.Recipe);
         }
 
         void UpdateStation(double now) {

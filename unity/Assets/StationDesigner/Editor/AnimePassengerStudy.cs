@@ -33,12 +33,7 @@ namespace Metro.Editor {
             "04  Cardigan & pleats","05  Denim & hood","06  Puffer vest","07  Raincoat & wellies",
             "08  Breton stripes","09  Hoodie & cargos","10  Quilted bomber"};
 
-        public void SetLook(int index,int number) {
-            if(!bases || staff || number<0 || number>=Looks.Length) throw new ArgumentOutOfRangeException();
-            if(looks[index]==number) return;
-            looks[index]=number;
-            RebuildSkin(index);
-        }
+        public void SetLook(int index,int number) => SelectOutfit(index,number,bags[index]);
 
         void RebuildSkin(int index) {
             if(actors==null) return;
@@ -63,7 +58,7 @@ namespace Metro.Editor {
         }
 
         TurnaroundPassenger BaseDesign(Transform root,int i) =>
-            designs[i]=staff ? StaffDesign(root) : new(root,(TurnaroundPassenger.Body)i,(TurnaroundPassenger.Look)looks[i],cuts[i]);
+            designs[i]=staff ? StaffDesign(root) : DressBase(root,i);
         string[] Views=>bases?BaseViews:WardrobeViews;
         readonly Texture2D[] atlases=new Texture2D[4];
         public Texture2D BaseAtlas(int index)=>atlases[index];
@@ -284,6 +279,7 @@ namespace Metro.Editor {
                     }
                     if(stride==0 && name!="Idle") {
                         Activity(driver,name,cycle,travelPhase,displayScale==default?Vector3.one:displayScale,profile);
+                        CarryBag(cycle,false);
                         if(bake) skin.BakeMesh(posed);
                         return;
                     }
@@ -365,6 +361,7 @@ namespace Metro.Editor {
                     else DrapePose(t);
                     RelaxHands(name,t,walking);
                     if(wearingSkirt && (walking || name=="Idle")) ClearSkirt();
+                    CarryBag(cycle,walking);
                 }
                 // PreviewRenderUtility can render multiple poses per editor frame.
                 if(bake) skin.BakeMesh(posed);
@@ -568,7 +565,7 @@ namespace Metro.Editor {
                     for(int i=0;i<4;i++) {
                         if(view!=0 && view!=i+1) continue;
                         using(new EditorGUILayout.VerticalScope()) {
-                            SetLook(i,EditorGUILayout.Popup(looks[i],Looks));
+                            DrawOutfit(i);
                             SetHair(i,EditorGUILayout.Popup(cuts[i],HairOptions(i)));
                         }
                     }

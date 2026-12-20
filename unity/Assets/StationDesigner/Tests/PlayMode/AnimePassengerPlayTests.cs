@@ -52,6 +52,11 @@ public sealed class AnimePassengerPlayTests {
                     var mesh=renderer.GetComponent<MeshFilter>().sharedMesh;
                     Assert.That(mesh.bounds.size.y,Is.InRange(.75f,2.1f),name+" pose "+action);
                     Assert.That(renderer.bounds.size.y,Is.InRange(.70f,2.2f),name+" culling "+action);
+                    if(action==StationPassengerActivity.Walk) {
+                        type.GetMethod("UsePassengerOutfit").Invoke(study,null);
+                        int index=child?(sex=="male"?2:3):(sex=="male"?1:0);
+                        Assert.AreEqual(actor.Look.Recipe,type.GetMethod("CurrentRecipe").Invoke(study,new object[]{index}));
+                    }
                     yield return null;
                 }
                 type.GetMethod("BindStation").Invoke(study,new object[]{null,-1});

@@ -204,6 +204,24 @@ Verify a fresh 84-row `staff/staff.tsv` before running
 `node tools/unity-assets/review-anime-staff.mjs` with optional `--movie`.
 Keep the gallery and motion files local.
 
+For [passenger clothing](../../../tools/unity-assets/anime-passenger-study.md#passenger-clothing),
+open **Metro → Passengers → Anime passenger clothing**. Regenerate
+`PassengerOutfits.cs` from soft-human wardrobe metadata with
+`node tools/unity-assets/export-anime-wardrobe.mjs`. Add `--check` to verify.
+Keep the 440 recipe IDs and eligibility in sync through `AnimePassengerWardrobe.cs`.
+Fit clothing in `PassengerDaywear.cs`, accessories in `PassengerLuggage.cs`
+and shared straps and suits in `PassengerStreetwear.cs`. Inspect collar
+clearance, carrying hands and seated hems on all four bodies.
+
+Run the Edit Mode filter `AnimePassengerTests.PassengerClothing` for catalogue
+parity and the 49-clip lineup. For all 80 fittings and the walking turnaround,
+create `ClothingCatalogue` and `ClothingMotion` in `unity/Library/AnimePassengers/`
+before testing and remove them afterwards. Check for 80 fresh rows in
+`clothing/clothing.tsv` and frame `clothing/turn111.png` before running
+`node tools/unity-assets/review-anime-wardrobe.mjs --movie`. Keep the gallery
+local. Verify one-time recipe copying in Play Mode with
+`AnimePassengerPlayTests.BaseModelsFollowStationActivities`.
+
 For the ten streetwear outfits, edit `PassengerStreetwear.cs` for garment
 shapes and `PassengerDrape.cs` for walking and seated folds. Run
 `AnimePassengerTests.Streetwear` and `node tools/unity-assets/review-anime-outfits.mjs`.

@@ -97,13 +97,18 @@ namespace Metro.Editor {
             if(top+height+2*pad>Size) throw new InvalidOperationException("Passenger atlas overflow");
             int x=left+pad,y=top+pad;
             for(int k=left;k<left+span;k++) skyline[k]=top+height+2*pad;
-            for(int j=-pad;j<height+pad;j++) {
+            void PaintRow(int j) {
                 float v=Clamp01((j+.5f)/height);
                 for(int i=-pad;i<width+pad;i++) {
                     float u=Clamp01((i+.5f)/width);
                     paint[(y+j)*Size+x+i]=pigment(u,v);
                 }
             }
+            // Catalogue pigments are procedural. Each row writes disjoint
+            // pixels. Keep the fitted study's Texture2D reads on Unity's thread.
+            if(outfit!=null && width*height>=100000)
+                System.Threading.Tasks.Parallel.For(-pad,height+pad,PaintRow);
+            else for(int j=-pad;j<height+pad;j++) PaintRow(j);
             return new Vector2Int(x,y);
         }
 
@@ -139,15 +144,15 @@ namespace Metro.Editor {
         void Wrap(int width,int height,Func<Vector3,float,float,Color> pigment,params Section[] rings) =>
             Loft(width,height,false,pigment,rings);
 
+        // Pixel sampling reuses a section along each scanline. Workers must
+        // never share the current row, even on adjacent strips of one sleeve.
+        [ThreadStatic] static (Section[] rings,float y,Vector4 shape) lastSection;
         Func<float,float,Vector3> SectionSurface(bool head,params Section[] rings) {
-            float prev=-1;
-            Vector4 row=default;
             Vector3 Surface(float u,float v) {
                 float y=Lerp(rings[0].y,rings[^1].y,v);
-                if(v!=prev) {
-                    row=Interpolate(y);
-                    prev=v;
-                }
+                if(lastSection.rings!=rings || lastSection.y!=y)
+                    lastSection=(rings,y,Interpolate(y));
+                var row=lastSection.shape;
                 float a=2*PI*u;
                 if(head) a-=.75f*Sin(a); // concentrate vertices along the bridge
                 float x=row.x+row.y*Sin(a),z=row.w+row.z*Cos(a);

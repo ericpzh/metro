@@ -5,18 +5,18 @@ namespace Metro.Editor {
     // One fitted atlas per active look. Coordinates are the same garment
     // landmarks as the training layer, before the adult/child shape map.
     internal sealed partial class TurnaroundPassenger {
-        public enum Look { Fitting, Trench, Suit, Field, Cardigan, Denim, Vest, Rain, Breton, Hoodie, Bomber, Uniform, Apron }
+        public enum Look { Fitting, Trench, Suit, Field, Cardigan, Denim, Vest, Rain, Breton, Hoodie, Bomber, Uniform, Apron, Everyday, Skater, Midi }
         public Look Outfit=>look;
         readonly Look look;
-        public bool Flared=>look is Look.Cardigan or Look.Trench or Look.Rain;
+        public bool Flared=>look is Look.Cardigan or Look.Trench or Look.Rain or Look.Skater or Look.Midi;
         bool Hooded=>look is Look.Denim or Look.Hoodie or Look.Rain or Look.Field;
         bool Single=>look is Look.Breton or Look.Hoodie or Look.Rain;
-        int Shell=>look switch {
+        int Shell=>outfit?.top ?? look switch {
             Look.Trench=>0xcebba6, Look.Suit=>0x373949, Look.Field=>0x62604b,
             Look.Cardigan=>0x514e55, Look.Denim=>0x68809c, Look.Vest=>0x633945,
             Look.Rain=>0xf1b434, Look.Breton=>0xece4d4, Look.Hoodie=>0xda9eaa, _=>0x505642
         };
-        int Pants=>look switch {
+        int Pants=>outfit?.bottom ?? look switch {
             Look.Uniform or Look.Apron=>uniform.Trousers,
             Look.Trench or Look.Breton=>0x577394, Look.Suit=>0x303141, Look.Field=>0xb39a80,
             Look.Cardigan=>0xa09f89, Look.Denim=>0x343441, Look.Vest=>0x554c4c,
@@ -25,7 +25,7 @@ namespace Metro.Editor {
         int Lining=>look switch {
             Look.Field=>0x454446, Look.Denim or Look.Bomber=>0xbebbbd, _=>0xf6f1eb
         };
-        float JacketEnd=>look switch {
+        float JacketEnd=>outfit!=null?DayHem:look switch {
             Look.Trench=>625, Look.Rain=>456, Look.Cardigan=>341, Look.Suit=>365,
             Look.Denim=>332, Look.Field=>366, Look.Vest=>360, Look.Hoodie=>354, _=>350
         };
@@ -39,6 +39,7 @@ namespace Metro.Editor {
             part=Part.Torso;
             Waist();
             if(onDuty) UniformTop();
+            else if(outfit!=null) DayTop();
             else {
                 if(!Single) Underlayer();
                 Outerwear();
@@ -46,24 +47,30 @@ namespace Metro.Editor {
             }
             part=Part.Shorts;
             Attach("Hips");
-            Wrap(736,302,(p,u,v)=>Tone(RGB(Pants),.86f+.09f*Cos(2*PI*u)-.19f*Line(p.y-316,5)),
-                Ring(298,46,37),Ring(322,54,41),Ring(342,56,39),Ring(361,55,35),
+            Wrap(736,302,(p,u,v)=>outfit!=null
+                ? Tone(RGB(Pants),.95f+.061f*Cos(2*PI*u)+Weave(304*u,p.y))
+                : Tone(RGB(Pants),.86f+.09f*Cos(2*PI*u)-.19f*Line(p.y-316,5)),
+                Ring(look is Look.Midi or Look.Skater?308:298,46,37),Ring(322,54,41),Ring(342,56,39),Ring(361,55,35),
                 Ring(372,42,28),Ring(378,20,17),Ring(380,1,1));
             if(look==Look.Cardigan) PleatedSkirt();
+            if(look is Look.Skater or Look.Midi) DaySkirt();
             foreach(int side in new[]{-1,1}) {
                 string key=side==1?"Left":"Right";
                 region=Region.Arm;
                 Arm(side,key);
                 part=Part.Torso;
                 if(onDuty) UniformSleeve(side,key);
+                else if(outfit!=null && look!=Look.Suit) DaySleeve(side,key);
                 else Sleeve(side,key);
                 region=Region.Body;
                 part=Part.Legs;
-                TrouserLeg(side,key);
+                if(outfit!=null && (Shorts || look==Look.Skater)) DayLeg(side,key);
+                else TrouserLeg(side,key);
                 Shoes(side,key);
             }
             part=Part.Torso;
             if(onDuty) UniformHat();
+            if(outfit!=null) DayBag();
             if(look==Look.Bomber) Cap();
             if(look is Look.Trench or Look.Cardigan or Look.Denim) ShoulderBag();
             if(look is Look.Field or Look.Breton or Look.Hoodie or Look.Rain or Look.Bomber) Pack();
@@ -115,6 +122,10 @@ namespace Metro.Editor {
                     light+=Groove(x-4);
                     c=Snap(c,x,Repeat(y-184,25)-12);
                     if(y<201-.89f*Abs(x-12)) light+=Groove(y-200+Abs(x-12)*.89f);
+                    if(outfit!=null && x<Min(4.3f+.029f*(y-183),282-y)) {
+                        c=RGB(outfit.tie);
+                        light+=Groove(y-193)+.16f*Line(Repeat(y+.6f*(p.x-157),13)-6,.85f);
+                    }
                 }
                 return Tone(c,light);
             },Ring(171,19,20),Ring(189,36,32),Ring(209,38,39,0,3),Ring(226,34,40,0,3),
@@ -204,6 +215,10 @@ namespace Metro.Editor {
                         if(look is Look.Rain or Look.Cardigan) light+=Groove(edge-6);
                     }
                     if(look is Look.Trench or Look.Suit) {
+                        if(outfit!=null && x>0 && Abs(w-34)<12) {
+                            if(Abs(y-233)<3) fabric=RGB(outfit.tie);
+                            light+=Groove(y-236);
+                        }
                         float lapel=16*Clamp01((273-y)/59)+6;
                         if(y<268 && edge<lapel) light+=.11f+Groove(y-207+edge*.45f);
                         if(y<268) light+=Groove(edge-lapel)-.12f*Line(edge-lapel-2,2);
@@ -306,7 +321,7 @@ namespace Metro.Editor {
         }
 
         void TrouserLeg(int s,string key) {
-            bool skirt=look==Look.Cardigan, slim=look==Look.Rain, formal=look==Look.Suit || onDuty && !utility;
+            bool skirt=look is Look.Cardigan or Look.Midi, slim=look==Look.Rain, formal=look==Look.Suit || onDuty && !utility;
             bool cargo=look is Look.Field or Look.Hoodie || utility;
             float ankle=formal?21:slim?14:cargo || look==Look.Bomber?19:29;
             float knee=slim?20:formal?24:30;
@@ -346,7 +361,7 @@ namespace Metro.Editor {
 
         void Shoes(int s,string key) {
             float at=49*s;
-            bool boot=look==Look.Rain,formal=look==Look.Suit || onDuty && !utility && look!=Look.Apron,flat=look==Look.Cardigan;
+            bool boot=look==Look.Rain,formal=look==Look.Suit || onDuty && !utility && look!=Look.Apron,flat=look is Look.Cardigan or Look.Midi;
             int upper=boot?0xe3a32b:formal?0x332d33:look==Look.Bomber?0x465472:0xf1e9de;
             if(onDuty) upper=utility?0x313744:look==Look.Apron?0xeeeae2:0x262638;
             if(boot) {
@@ -417,9 +432,9 @@ namespace Metro.Editor {
         void ShoulderBag() {
             // The sling runs continuously over the shoulder and around the
             // back. Both ends enter the top edge of the satchel.
-            bool tote=look==Look.Trench;
-            int leather=tote?0xe2d4b9:look==Look.Denim?0x272932:0x644439;
-            int side=look==Look.Denim?1:-1;
+            bool tote=look==Look.Trench || carry.StartsWith("shoulder");
+            int leather=outfit?.bag ?? (tote?0xe2d4b9:look==Look.Denim?0x272932:0x644439);
+            int side=outfit!=null?BagSide:look==Look.Denim?1:-1;
             Joint("Satchel","Hips",157+side*(tote?81:71),320);
             bind=p=>p.y<282?Blend("Chest","Hips",InverseLerp(234,282,p.y)):
                 Blend("Hips","Satchel",SmoothStep(0,1,InverseLerp(282,321,p.y)));
@@ -427,9 +442,22 @@ namespace Metro.Editor {
                 float a=2*PI*u,t=Abs(v*2-1);
                 float across=tote?34+45*t:-41+114*t;
                 float y=181+145*t-(tote?0:3)*Sin(a);
+                if(outfit!=null) {
+                    if(tote) across=33+46*t*t;
+                    y-=3*Sin(PI*Clamp01(t*7));
+                }
                 float x=(across+Sin(a)*(tote?6:look==Look.Denim?8:5))*side;
-                var p=StrapPoint(x,y,v>.5f,2.2f+Cos(a)*1.5f);
-                p.z*=SmoothStep(0,1,t*9);
+                float clearance=outfit!=null?4:2.2f;
+                if(outfit!=null && Collared) clearance+=4*(1-InverseLerp(202,219,y));
+                var p=StrapPoint(x,y,v>.5f,clearance+Cos(a)*1.5f);
+                if(outfit!=null) {
+                    // Round the top of the shoulder before laying the strap
+                    // on the chest. A section above the armscye is narrower
+                    // than the sleeve and otherwise swallows the strap.
+                    float wrap=Sin(PI*.5f*Clamp01(t/.105f));
+                    float cap=(v>.5f?41:37)+Cos(a)*1.5f;
+                    p.z=(v>.5f?1:-1)*Max(Abs(p.z),cap*(1-SmoothStep(0,1,InverseLerp(.12f,.38f,t))))*wrap;
+                } else p.z*=SmoothStep(0,1,t*9);
                 float tail=SmoothStep(0,1,InverseLerp(.84f,1,t));
                 p.z=Lerp(p.z,(v>.5f?1:-1)*(tote?22:17),tail);
                 return p;
@@ -471,7 +499,7 @@ namespace Metro.Editor {
 
         void Pack() {
             Attach("Chest");
-            int bag=look switch {
+            int bag=outfit?.bag ?? look switch {
                 Look.Hoodie=>0xcdb8a2, Look.Rain=>0xb38ca5, Look.Bomber=>0x323956, _=>0x292a35
             };
             Wrap(690,512,(p,u,v)=>{
@@ -492,6 +520,12 @@ namespace Metro.Editor {
                     if(v<.5f) {
                         p.z*=SmoothStep(0,1,Abs(t-.5f)*4);
                         p.z=Lerp(p.z,-60,1-SmoothStep(0,1,t*3));
+                        if(outfit!=null) {
+                            float k=Abs(t-.5f)*2;
+                            float cap=(t>.5f?39:36)+Cos(a)*2;
+                            p.y-=4*(1-SmoothStep(0,1,k*3));
+                            p.z=(t>.5f?1:-1)*Max(Abs(p.z),cap*Sin(PI*.5f*Clamp01(k*2)));
+                        }
                     }
                     if(turn>0) {
                         float theta=Lerp(.75f,2.32f,turn);

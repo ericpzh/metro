@@ -51,6 +51,11 @@ stills. Use it for hair, body proportions and the 49 station clips.
 The outfit and hairstyle selectors work independently. For the 20 black
 cuts and four animated comparisons follow the [hairstyle guide](../../../tools/unity-assets/anime-passenger-study.md#black-anime-hairstyles).
 Lin and Yui share F01–F10. Jun and Haru share M01–M10.
+For [passenger clothing](../../../tools/unity-assets/anime-passenger-study.md#passenger-clothing),
+open **Metro → Passengers → Anime passenger clothing**. The Unity asset skill
+covers the 25 soft-human outfits, 11 bag choices and 80 adult and child
+fittings. Use **In station → Use passenger outfit** in Play Mode to copy
+one passenger's recipe into the study. The shipped crowd stays unchanged.
 For [shoulder fit](../../../tools/unity-assets/anime-passenger-study.md#shoulder-fit)
 across base shirts, streetwear and uniforms, start with `PassengerShoulders.cs`
 and the `AnimePassengerTests.StaffShoulders` close-ups.

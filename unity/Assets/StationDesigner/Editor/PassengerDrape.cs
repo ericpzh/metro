@@ -8,7 +8,7 @@ namespace Metro.Editor {
         // Keep the two front edges independent on the open coat.
         internal static readonly float[] LongRows={304,357,414,470,495,519,550,627};
         internal static readonly float[] ShortRows={304,352,410,456};
-        internal static float[] Rows(Look outfit)=>outfit is Look.Rain or Look.Apron?ShortRows:LongRows;
+        internal static float[] Rows(Look outfit)=>outfit is Look.Rain or Look.Apron or Look.Skater?ShortRows:LongRows;
         internal static int PanelCount(Look outfit)=>outfit is Look.Trench or Look.Apron?Panels+1:Panels;
         internal static float PanelAngle(Look outfit,int i,float y) {
             if(outfit==Look.Apron) return Lerp(-1.38f,1.38f,i/(float)Panels);
@@ -79,7 +79,7 @@ namespace Metro.Editor {
                         feet[k]=actor.Joint(Sides[k]+"Foot");
                     }
                     width=Abs(actor.Joint("LeftThigh").localPosition.x)/(27*Pixel);
-                    depth=look==Look.Rain?.065f:look is Look.Cardigan or Look.Apron?.074f:.085f;
+                    depth=look==Look.Rain?.065f:look is Look.Cardigan or Look.Apron or Look.Skater or Look.Midi?.074f:.085f;
                     depth*=Clamp(width,.83f,1.1f);
                 }
 
@@ -171,7 +171,7 @@ namespace Metro.Editor {
                                     reachZ=.090f*width+.93f*k*knee.z-.037f*x*x;
                                     height=lap-.067f*Pow(Abs(x),6)-.014f*k*k;
                                 }
-                                if(look==Look.Rain) {
+                                if(look is Look.Rain or Look.Skater) {
                                     // A short coat finishes on the thigh, well
                                     // before the free fall below the knee.
                                     reachZ=Lerp(-.11f*width+1.08f*k*thigh,

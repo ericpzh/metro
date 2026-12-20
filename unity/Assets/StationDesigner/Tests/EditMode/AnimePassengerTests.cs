@@ -20,7 +20,8 @@ public sealed class AnimePassengerTests {
     public void Open() {
         type=UnityEditor.TypeCache.GetTypesDerivedFrom<UnityEditor.EditorWindow>().First(t=>t.FullName=="Metro.Editor.AnimePassengerStudy");
         window=ScriptableObject.CreateInstance(type);
-        if(TestContext.CurrentContext.Test.MethodName is nameof(BaseModels) or nameof(HairReview) or nameof(HairStyles) or nameof(Streetwear)) Invoke("UseBases",true);
+        if(TestContext.CurrentContext.Test.MethodName==nameof(PassengerClothingActions)) Invoke("ClothingLineup");
+        if(TestContext.CurrentContext.Test.MethodName is nameof(BaseModels) or nameof(HairReview) or nameof(HairStyles) or nameof(Streetwear) or nameof(PassengerClothing)) Invoke("UseBases",true);
         if(TestContext.CurrentContext.Test.MethodName is nameof(StaffUniforms) or nameof(StaffShoulders))
             Invoke("SetStaff",0,StaffRole.Security,0);
         if(TestContext.CurrentContext.Test.MethodName==nameof(Streetwear))
@@ -313,6 +314,94 @@ public sealed class AnimePassengerTests {
                 finally { Object.DestroyImmediate(image); }
             }
         }
+    }
+
+    [Test,Timeout(300000)]
+    public void PassengerClothingActions() {
+        var clips=(string[])type.GetProperty("ClipNames").GetValue(window);
+        Assert.AreEqual(49,clips.Distinct().Count());
+        var bag=Joint(1,"LeftCarry");
+        var hem=Joint(0,"Cloth7_0");
+        Invoke("Pose","Walk",.31f,0,0f,true);
+        var initial=(hem.position,bag.position,bag.rotation);
+        foreach(string clip in clips) {
+            Invoke("Pose",clip,.46f,0,0f,true);
+            Assert.Greater(Vector3.Dot(bag.up,Vector3.up),.98f,clip);
+            for(int i=0;i<4;i++) {
+                var skin=(SkinnedMeshRenderer)Invoke("Skin",i);
+                Assert.IsTrue(skin.bones.All(b=>float.IsFinite(b.position.sqrMagnitude)),clip);
+            }
+        }
+        Invoke("Pose","Walk",.31f,0,0f,true);
+        Assert.That(Vector3.Distance(initial.Item1,hem.position),Is.LessThan(.0001f));
+        Assert.That(Vector3.Distance(initial.Item2,bag.position),Is.LessThan(.0001f));
+        Assert.That(Quaternion.Angle(initial.Item3,bag.rotation),Is.LessThan(.1f));
+        if(File.Exists(Folder+"/ClothingMotion")) {
+            Directory.CreateDirectory(Folder+"/clothing");
+            for(int f=0;f<112;f++) {
+                var image=(Texture2D)Invoke("Capture","Walk",f%28/28f,360f*f/112-13,0,false,1920,1060);
+                try { File.WriteAllBytes($"{Folder}/clothing/turn{f:D3}.png",image.EncodeToPNG()); }
+                finally { Object.DestroyImmediate(image); }
+            }
+        }
+    }
+
+    [Test,Timeout(1800000)]
+    public void PassengerClothing() {
+        const string folder=Folder+"/clothing";
+        Directory.CreateDirectory(folder);
+        bool full=File.Exists(Folder+"/ClothingCatalogue");
+        var entries=UnityEditor.AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath).entries;
+        Assert.AreEqual(440,entries.Length);
+        var lines=new System.Collections.Generic.List<string>();
+        var names=new[]{"Lin","Jun","Haru","Yui"};
+        for(int i=0;i<4;i++) {
+            var recipes=(string[])Invoke("PassengerRecipes",i);
+            var eligible=entries.Where(e=>e.sex==(i is 1 or 2?"male":"female") &&
+                (i<2?e.adultEligible:e.childEligible)).ToArray();
+            CollectionAssert.AreEquivalent(eligible.Select(e=>e.recipe),recipes);
+            Assert.AreEqual(220,recipes.Distinct().Count());
+            var groups=eligible.GroupBy(e=>e.outfit).ToArray();
+            Assert.AreEqual(20,groups.Length);
+            for(int j=0;j<groups.Length;j++) {
+                var group=groups[j].ToArray();
+                Assert.AreEqual(11,group.Length);
+                if(!full && j%4!=i) continue;
+                var row=group[(3*j+5*i)%11];
+                int cut=(7*j+i*3)%10;
+                Invoke("SetRecipe",i,row.recipe);
+                Invoke("SetHair",i,cut);
+                Assert.AreEqual(row.recipe,Invoke("CurrentRecipe",i));
+                var skin=(SkinnedMeshRenderer)Invoke("Skin",i);
+                CheckShoulders(skin);
+                var mesh=skin.sharedMesh;
+                Assert.That(mesh.bounds.min.y,Is.EqualTo(0).Within(.003f));
+                Assert.IsTrue(mesh.vertices.All(p=>float.IsFinite(p.sqrMagnitude)));
+                Assert.IsTrue(mesh.boneWeights.All(w=>Mathf.Abs(w.weight0+w.weight1+w.weight2+w.weight3-1)<.0001f));
+                Assert.IsTrue(mesh.uv.All(p=>p.x>0 && p.y>0 && p.x<1 && p.y<1));
+                string id=names[i]+"-"+row.outfit;
+                void Frame(string tag,string clip,float time,float angle) {
+                    var image=(Texture2D)Invoke("Capture",clip,time,angle,i+1,false,624,1016);
+                    try { File.WriteAllBytes($"{folder}/{id}-{tag}.png",image.EncodeToPNG()); }
+                    finally { Object.DestroyImmediate(image); }
+                }
+                Frame("front","Walk",.065f,-13);
+                Frame("rear","Wait",.24f,156);
+                Frame("sit","Sit",.5f,69);
+                if(row.accessoryType is "handbag" or "purse") {
+                    var carry=Joint(i,row.accessorySide=="left"?"LeftCarry":"RightCarry");
+                    Assert.Greater(Vector3.Dot(carry.up,Vector3.up),.99f);
+                }
+                if(row.garmentShape=="skirt") {
+                    bool midi=row.outfit is "blouse-skirt" or "rose-slate-skirt";
+                    float hem=Joint(i,midi?"Cloth7_0":"Cloth3_0").position.y;
+                    float knee=Joint(i,"LeftLeg").position.y;
+                    Assert.IsTrue(midi?hem<knee-.09f:hem>knee,row.recipe);
+                }
+                lines.Add($"{names[i]}\t{row.recipe}\t{cut+1:D2}");
+            }
+        }
+        if(full) File.WriteAllLines(folder+"/clothing.tsv",lines);
     }
 
     [Test,Timeout(1800000)]
