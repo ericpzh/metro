@@ -1465,7 +1465,7 @@ namespace Metro.Build {
                         if (StationFootprints.CurtainStackHostTopZ(candidateHost) != nearZ) continue;
                         var run = RunCells(candidateHost);
                         if (!run.Exists(cell => (int)Math.Round(cell.X) == nearX && (int)Math.Round(cell.Y) == nearY)) continue;
-                        if (StationFootprints.NormRot(candidateHost.Rotation) == wantRot) { host = candidateHost; return; }
+                        if (StationFootprints.NormRot(candidateHost.Rotation) % 2 == wantRot % 2) { host = candidateHost; return; }
                         if (fallback == null) fallback = candidateHost;
                     }
                 }
@@ -1477,12 +1477,29 @@ namespace Metro.Build {
 
             int hostW = Math.Max(1, StationFootprints.CurtainStackHostWidth(host));
             int stackZ = StationFootprints.CurtainStackHostTopZ(host);
-            int rot = StationFootprints.NormRot(host.Rotation);
+            int hostRot = StationFootprints.NormRot(host.Rotation);
+            string hostAlign = StationFootprints.CurtainStackAlignOf(host);
+            int curtainRot = StationFootprints.NormRot(curtain.Rotation);
+            bool flipped = curtainRot == (hostRot + 2) % 4;
+            int rot = flipped ? curtainRot : hostRot;
+            string snappedAlign = StationFootprints.CurtainStackAlignForRot(hostRot, hostAlign, rot);
+            if (string.Equals(snappedAlign, Metro.Sim.StationModuleAlign.Edge, StringComparison.Ordinal)) {
+                curtain.Config.Remove("align");
+                curtain.JsonKeys.Remove("align");
+            } else {
+                curtain.Set("align", snappedAlign);
+            }
             int w = Math.Max(1, curtain.Width > 0 ? curtain.Width : StationFootprints.GlassSpec(new ModuleConfig(curtain.Config)).W);
-            // Same-width curtain aimed directly at a lower curtain aligns column-for-column on its grid bay.
+            // Same-width curtain aimed directly at a lower host aligns column-for-column on its grid bay.
             if (w == hostW) {
-                curtain.X = host.X;
-                curtain.Y = host.Y;
+                if (flipped && hostW > 1) {
+                    StationFootprints.RotateLocal(hostRot, 1, 0, out var huxD, out var huyD);
+                    curtain.X = host.X + (hostW - 1) * (int)Math.Round(huxD);
+                    curtain.Y = host.Y + (hostW - 1) * (int)Math.Round(huyD);
+                } else {
+                    curtain.X = host.X;
+                    curtain.Y = host.Y;
+                }
                 curtain.Z = stackZ;
                 curtain.Rotation = rot;
                 return true;
@@ -1494,7 +1511,7 @@ namespace Metro.Build {
                 StationFootprints.IsSolidAt(index, cx, cy, stackZ) ||
                 StationFootprints.IsExitFloorAt(index, cx, cy, stackZ) ||
                 (stackZ == 0 && !StationFootprints.IsGroundHole(index, cx, cy)) ||
-                StationFootprints.CurtainStackSupportedCell(index, cx, cy, stackZ, rot, curtain.Id);
+                StationFootprints.CurtainStackSupportedCell(index, cx, cy, stackZ, rot, curtain.Id, snappedAlign);
 
             int minOff = 0, maxOff = 0;
             if (Supported(nearX, nearY)) {

@@ -484,6 +484,9 @@ namespace Metro.App {
                 StationFootprints.IsCurtainStackHost(stackHost)) {
                 var snapped = singleClickPlan.Candidate;
                 template.Rotation = StationFootprints.NormRot(snapped.Rotation);
+                template.ModuleAlign = Metro.Sim.StationModuleAlign.EffectiveAlign(
+                    snapped.Type, snapped.Text("variant"), snapped.Text("mount"), snapped.Text("style"),
+                    snapped.Config.ContainsKey("curtainHeight"), snapped.Text("align"));
                 template.LockStackRotation = true;
                 int pw = Math.Max(1, snapped.Width > 0 ? snapped.Width : template.Width);
                 StationFootprints.RotateLocal(snapped.Rotation, (pw - 1) / 2, 0, out var ox, out var oy);

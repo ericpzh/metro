@@ -1,5 +1,5 @@
 import { moduleAim } from './moduleAim.ts'
-import { resolveToolModuleAlign, resolveToolModuleSpanAlign } from '../../sim/moduleAlign.ts'
+import { effectiveModuleAlign, resolveToolModuleAlign, resolveToolModuleSpanAlign } from '../../sim/moduleAlign.ts'
 import { DeleteTool } from './DeleteTool.ts'
 import { RoadTool } from './RoadTool.ts'
 import { msg } from '../../sim/i18n.ts'
@@ -586,10 +586,12 @@ export class EquipmentTool extends ToolController {
     }, { calligraphyAxis: st.calligraphyAxis })
     const directHost = hit.moduleId ? st.station.modules.find((m) => m.id === hit.moduleId) : undefined
     let lineStackRot: number | undefined
+    let lineStackAlign: AreaDrag['lineStackAlign']
     if (st.moduleType === 'curtain-wall' && isCurtainStackHost(directHost)) {
       const probe = this.buildPlacementModule(st.moduleType, anchor, 'line-stack-probe', undefined, directHost)
       if (probe && isFloorCurtain(probe)) {
         lineStackRot = normRot(probe.rot)
+        lineStackAlign = effectiveModuleAlign(probe)
         const pw = probe.w > 0 ? probe.w : st.curtainWidth
         const [ox, oy] = rotateLocal(probe.rot, Math.floor((pw - 1) / 2), 0)
         anchor = [probe.x + ox, probe.y + oy, probe.z]
@@ -615,6 +617,7 @@ export class EquipmentTool extends ToolController {
       lineDrag: false,
       lineWall,
       lineStackRot,
+      lineStackAlign,
       lineLastModuleRot: st.moduleRot,
       linePress: [hit.cell[0], hit.cell[1], hit.cell[2]],
       lineTarget: anchor,
@@ -831,11 +834,27 @@ export class EquipmentTool extends ToolController {
   }
 
   /** Build one module list per anchor, with ids unique for the preview and for posters. */
-  private lineCandidates(anchors: readonly LineCell[], type: string, rot: number, prefix: string, wall?: AreaDrag['lineWall']): Module[] {
+  private lineCandidates(
+    anchors: readonly LineCell[],
+    type: string,
+    rot: number,
+    prefix: string,
+    wall?: AreaDrag['lineWall'],
+    stackAlign?: AreaDrag['lineStackAlign'],
+  ): Module[] {
     const out: Module[] = []
     anchors.forEach((cell, index) => {
       const built = this.buildLineModules(type, cell, `${prefix}-${index}`, rot, wall)
-      built.forEach((mod, slot) => out.push({ ...mod, id: `${prefix}-${index}-${slot}` }))
+      built.forEach((mod, slot) => {
+        if (stackAlign && mod.type === 'glass' && isFloorCurtain(mod)) {
+          const cfg = { ...(mod.cfg ?? {}) }
+          if (stackAlign === 'edge') delete cfg.align
+          else cfg.align = stackAlign
+          out.push({ ...mod, id: `${prefix}-${index}-${slot}`, cfg })
+        } else {
+          out.push({ ...mod, id: `${prefix}-${index}-${slot}` })
+        }
+      })
     })
     return out
   }
@@ -923,7 +942,7 @@ export class EquipmentTool extends ToolController {
       drag.lineLastEffectiveRot = spec.rot
       anchors = lineAnchors(drag.anchor, target, spec.step)
     }
-    const mods = snapped ?? this.lineCandidates(anchors, type, rot, 'line-preview', drag.lineWall)
+    const mods = snapped ?? this.lineCandidates(anchors, type, rot, 'line-preview', drag.lineWall, drag.lineStackAlign)
     const { accepted, blockedCells, colliderIds } = this.lineAccepted(mods, st.station)
     const mounted = isWallMountedType(type) || isCeilingHung({ type })
     const lastCursor: LineCell = snapped
@@ -1115,7 +1134,7 @@ export class EquipmentTool extends ToolController {
     const count = snapped ? snapped.length : anchors.length
     this.multiPlace.setNotice(count > this.multiPlace.limit)
     if (count > this.multiPlace.limit) return
-    const mods = snapped ?? this.lineCandidates(anchors, type, spec!.rot, 'line-new', drag.lineWall)
+    const mods = snapped ?? this.lineCandidates(anchors, type, spec!.rot, 'line-new', drag.lineWall, drag.lineStackAlign)
     const { accepted, blockedCells, reason, colliderIds } = this.lineAccepted(mods, st.station)
     const blockers = colliderIds
       .map((id) => st.station.modules.find((mod) => mod.id === id))
@@ -1364,7 +1383,7 @@ export class EquipmentTool extends ToolController {
         : !moduleFloorOk(st.station.cells, st.station.modules, curtain)
           ? st.station.modules.find((placed) => isCurtainStackHost(placed)
             && curtainStackHostTopZ(placed) === cell[2]
-            && normRot(placed.rot) === normRot(curtain.rot)
+            && normRot(placed.rot) % 2 === normRot(curtain.rot) % 2
             && curtainStackHostCells(placed).some(([cx, cy]) => cx === cell[0] && cy === cell[1]))
             ?? st.station.modules.find((placed) => isCurtainStackHost(placed)
               && curtainStackHostTopZ(placed) === cell[2]

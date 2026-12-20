@@ -474,7 +474,7 @@ namespace Metro.Tests {
 
             // Stacking directly on top of a lower curtain aligns edge, clamps run, and validates OK.
             var stacked = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
-                ToolType = "curtain-wall", Width = 2, Rotation = 2, CurtainHeight = 4,
+                ToolType = "curtain-wall", Width = 2, Rotation = 1, CurtainHeight = 4,
                 TargetModuleId = "c-0-0",
                 Hit = new StationPlacementHit(1, 0, 4, 1, 0, 4, true, new StationPoint(1.4, .01, 5), 5),
             });
@@ -482,7 +482,19 @@ namespace Metro.Tests {
             Assert.AreEqual(0, stacked.Candidate.X);
             Assert.AreEqual(0, stacked.Candidate.Y);
             Assert.AreEqual(4, stacked.Candidate.Z);
-            Assert.AreEqual(0, stacked.Candidate.Rotation, "stacked curtain aligns to host facing edge");
+            Assert.AreEqual(0, stacked.Candidate.Rotation, "perpendicular stacked curtain snaps to host facing edge");
+
+            var stackedFlipped = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 2, Rotation = 2, CurtainHeight = 4,
+                TargetModuleId = "c-0-0",
+                Hit = new StationPlacementHit(1, 0, 4, 1, 0, 4, true, new StationPoint(1.4, .01, 5), 5),
+            });
+            Assert.IsTrue(stackedFlipped.Ok, stackedFlipped.Reason);
+            Assert.AreEqual(1, stackedFlipped.Candidate.X);
+            Assert.AreEqual(0, stackedFlipped.Candidate.Y);
+            Assert.AreEqual(4, stackedFlipped.Candidate.Z);
+            Assert.AreEqual(2, stackedFlipped.Candidate.Rotation, "180° rotated stacked curtain preserves rotation");
+            Assert.AreEqual("front", stackedFlipped.Candidate.Text("align"), "180° rotated stacked curtain mirrors edge align");
 
             // Dragging horizontally along the lower curtain row lays a full upper row in one run.
             var runTemplate = new StationPlacementRequest {
@@ -638,7 +650,7 @@ namespace Metro.Tests {
 
             // A 4x2 curtain wall aimed at one of two adjacent 2 m doors clamps across both doors at z = 2.
             var transomSpan = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
-                ToolType = "curtain-wall", Width = 4, Rotation = 2, CurtainHeight = 2,
+                ToolType = "curtain-wall", Width = 4, Rotation = 1, CurtainHeight = 2,
                 TargetModuleId = "d-0",
                 Hit = new StationPlacementHit(1, 0, 2, 1, 0, 2, true, new StationPoint(1.4, .01, 3), 3),
             });
@@ -647,11 +659,25 @@ namespace Metro.Tests {
             Assert.AreEqual(0, transomSpan.Candidate.X);
             Assert.AreEqual(0, transomSpan.Candidate.Y);
             Assert.AreEqual(2, transomSpan.Candidate.Z);
-            Assert.AreEqual(0, transomSpan.Candidate.Rotation, "curtain stacked on doors aligns to door facing edge");
+            Assert.AreEqual(0, transomSpan.Candidate.Rotation, "perpendicular curtain snaps to door facing edge");
 
-            // A curtain wall also stacks on a 3 m door at z = 3.
+            // Pressing R to 180° (rot = 2) keeps the stacked curtain on the exact same physical edge (`align: front`).
+            var transomFlipped = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 4, Rotation = 2, CurtainHeight = 2,
+                TargetModuleId = "d-0",
+                Hit = new StationPlacementHit(1, 0, 2, 1, 0, 2, true, new StationPoint(1.4, .01, 3), 3),
+            });
+            Assert.IsTrue(transomFlipped.Ok, transomFlipped.Reason);
+            Assert.IsEmpty(transomFlipped.ColliderIds);
+            Assert.AreEqual(3, transomFlipped.Candidate.X);
+            Assert.AreEqual(0, transomFlipped.Candidate.Y);
+            Assert.AreEqual(2, transomFlipped.Candidate.Z);
+            Assert.AreEqual(2, transomFlipped.Candidate.Rotation, "180° rotated curtain preserves rotation");
+            Assert.AreEqual("front", transomFlipped.Candidate.Text("align"), "180° rotated curtain mirrors edge align onto door plane");
+
+            // A curtain wall also stacks on a 3 m door at z = 3 (including 180° rotation).
             var overTall = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
-                ToolType = "curtain-wall", Width = 2, Rotation = 2, CurtainHeight = 2,
+                ToolType = "curtain-wall", Width = 2, Rotation = 1, CurtainHeight = 2,
                 TargetModuleId = "d-tall",
                 Hit = new StationPlacementHit(4, 0, 3, 4, 0, 3, true, new StationPoint(4.5, .01, 4), 4),
             });
@@ -660,6 +686,40 @@ namespace Metro.Tests {
             Assert.AreEqual(4, overTall.Candidate.X);
             Assert.AreEqual(3, overTall.Candidate.Z);
             Assert.AreEqual(0, overTall.Candidate.Rotation);
+
+            var overTallFlipped = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 2, Rotation = 2, CurtainHeight = 2,
+                TargetModuleId = "d-tall",
+                Hit = new StationPlacementHit(4, 0, 3, 4, 0, 3, true, new StationPoint(4.5, .01, 4), 4),
+            });
+            Assert.IsTrue(overTallFlipped.Ok, overTallFlipped.Reason);
+            Assert.AreEqual(5, overTallFlipped.Candidate.X);
+            Assert.AreEqual(3, overTallFlipped.Candidate.Z);
+            Assert.AreEqual(2, overTallFlipped.Candidate.Rotation);
+            Assert.AreEqual("front", overTallFlipped.Candidate.Text("align"));
+
+            // Front-aligned door aligns stacked curtains to its physical edge and allows 180° rotation with default edge align.
+            var frontDoorDoc = Read(Save(new JArray {
+                Module("d-front", "door", 0, 0, 0, 2, 0, new JObject { ["variant"] = "glass-2", ["align"] = "front" }),
+            }, cells));
+            var onFrontSame = StationModulePlacement.Resolve(frontDoorDoc.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 2, Rotation = 0, CurtainHeight = 2,
+                TargetModuleId = "d-front",
+                Hit = new StationPlacementHit(0, 0, 2, 0, 0, 2, true, new StationPoint(.5, .95, 3), 3),
+            });
+            Assert.IsTrue(onFrontSame.Ok, onFrontSame.Reason);
+            Assert.AreEqual(0, onFrontSame.Candidate.Rotation);
+            Assert.AreEqual("front", onFrontSame.Candidate.Text("align"));
+
+            var onFrontFlip = StationModulePlacement.Resolve(frontDoorDoc.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 2, Rotation = 2, CurtainHeight = 2,
+                TargetModuleId = "d-front",
+                Hit = new StationPlacementHit(0, 0, 2, 0, 0, 2, true, new StationPoint(.5, .95, 3), 3),
+            });
+            Assert.IsTrue(onFrontFlip.Ok, onFrontFlip.Reason);
+            Assert.AreEqual(1, onFrontFlip.Candidate.X);
+            Assert.AreEqual(2, onFrontFlip.Candidate.Rotation);
+            Assert.AreEqual("", onFrontFlip.Candidate.Text("align"), "default edge align is omitted on 180° flip over front-aligned door");
 
             // Vertical gap above a 2 m door remains refused.
             var gapAboveDoor = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {

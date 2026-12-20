@@ -10,7 +10,7 @@ import {
 } from './bracketFaces.ts'
 import { firstAuthoredCell, hasAuthoredSolid, solidCellsInBounds } from './solidCellIndex.ts'
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
-import { effectiveModuleAlign, effectiveModuleSpanAlign, moduleAlignWorldOffset } from './moduleAlign.ts'
+import { effectiveModuleAlign, effectiveModuleSpanAlign, moduleAlignWorldOffset, type ModuleAlign } from './moduleAlign.ts'
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
 import { isFlatOutdoorSurface, isOutdoorSurface, outdoorSurfaceHeightOf, outdoorSurfaceIndex, sameOutdoorSurface, surfaceKey } from './outdoorSurfaces.ts'
 import { registerDocumentCache } from './documentCaches.ts'
@@ -218,9 +218,39 @@ export function curtainStackCell(
 }
 
 /**
+ * Alignment a floor-standing 玻璃幕墙 needs at `targetRot` to sit on the exact same
+ * physical tile line (edge / center / front) as a coplanar lower host at `(hostRot, hostAlign)`.
+ */
+export function curtainStackAlignForRot(
+  hostRot: number,
+  hostAlign: ModuleAlign,
+  targetRot: number,
+): ModuleAlign {
+  if (normRot(targetRot) === normRot(hostRot)) return hostAlign
+  if (hostAlign === 'center') return 'center'
+  return hostAlign === 'front' ? 'edge' : 'front'
+}
+
+/**
+ * True when `(rot, align)` sits on the exact same physical tile line as `(hostRot, hostAlign)` —
+ * either same facing and same align, or rotated 180° with opposite edge align (or shared center).
+ */
+export function curtainStackLineMatches(
+  hostRot: number,
+  hostAlign: ModuleAlign,
+  rot: number,
+  align: ModuleAlign,
+): boolean {
+  const hRot = normRot(hostRot)
+  const tRot = normRot(rot)
+  if (hRot % 2 !== tRot % 2) return false
+  return align === curtainStackAlignForRot(hRot, hostAlign, tRot)
+}
+
+/**
  * True when a floor-standing curtain cell `(bx, by)` at elevation `z` with facing `rot`
- * rests directly on top of a coplanar lower floor-standing curtain wall or standing door
- * whose top meets `z`.
+ * and tile alignment `align` rests directly on top of a coplanar lower floor-standing
+ * curtain wall or standing door whose top meets `z`.
  */
 export function curtainStackSupportedCell(
   modules: readonly Module[],
@@ -229,11 +259,12 @@ export function curtainStackSupportedCell(
   z: number,
   rot: number,
   excludeId?: string,
+  align: ModuleAlign = 'edge',
 ): boolean {
   const wantRot = normRot(rot)
   for (const other of modules) {
     if (!isCurtainStackHost(other) || (excludeId !== undefined && other.id === excludeId)) continue
-    if (normRot(other.rot) !== wantRot) continue
+    if (!curtainStackLineMatches(other.rot ?? 0, effectiveModuleAlign(other), wantRot, align)) continue
     if (curtainStackHostTopZ(other) !== z) continue
     if (curtainStackHostCells(other).some(([cx, cy]) => cx === bx && cy === by)) return true
   }
@@ -242,9 +273,10 @@ export function curtainStackSupportedCell(
 
 /**
  * Snap a floor-standing 玻璃幕墙 onto the top of a lower curtain or door `host` (or any
- * coplanar lower curtain/door whose top matches `curtain.z`). Aligns elevation and facing
- * edge with `host` and clamps multi-cell widths inward into the contiguous supported
- * row along `host`'s run axis so full curtain-wall grids and transoms above doors stack cleanly.
+ * coplanar lower curtain/door whose top matches `curtain.z`). Aligns elevation and physical
+ * tile line with `host` (preserving a 180° flip of `curtain.rot` by mirroring `'edge' ↔ 'front'`
+ * so rotating a stacked glass panel on a door or lower curtain works cleanly) and clamps
+ * multi-cell widths inward into the contiguous supported row along the run axis.
  */
 export function snapCurtainToStack(
   curtain: Extract<Module, { type: 'glass' }>,
@@ -260,20 +292,42 @@ export function snapCurtainToStack(
       ? doorSpec(host.cfg?.variant).w
       : glassModuleSpec(host.cfg?.variant, host.cfg?.curtainHeight).w
   const stackZ = curtainStackHostTopZ(host)
-  const rot = normRot(host.rot)
+  const hostRot = normRot(host.rot)
+  const hostAlign = effectiveModuleAlign(host)
+  const curtainRot = normRot(curtain.rot)
+  const flipped = curtainRot === (hostRot + 2) % 4
+  const rot = flipped ? curtainRot : hostRot
+  const snappedAlign = curtainStackAlignForRot(hostRot, hostAlign, rot)
+  const baseCfg = { ...(curtain.cfg ?? {}) }
+  if (snappedAlign === 'edge') {
+    delete baseCfg.align
+  } else {
+    baseCfg.align = snappedAlign
+  }
   const w = curtain.w > 0 ? curtain.w : glassModuleSpec(curtain.cfg?.variant, curtain.cfg?.curtainHeight).w
-  // Same-width curtain aimed directly at a lower curtain aligns column-for-column on its grid bay.
+  // Same-width curtain aimed directly at a lower host aligns column-for-column on its grid bay.
   if (w === hostW) {
-    return { ...curtain, x: host.x, y: host.y, z: stackZ, rot }
+    if (flipped && hostW > 1) {
+      const [hux, huy] = rotateLocal(hostRot, 1, 0)
+      return {
+        ...curtain,
+        x: host.x + (hostW - 1) * hux,
+        y: host.y + (hostW - 1) * huy,
+        z: stackZ,
+        rot,
+        cfg: baseCfg,
+      }
+    }
+    return { ...curtain, x: host.x, y: host.y, z: stackZ, rot, cfg: baseCfg }
   }
   const [ux, uy] = rotateLocal(rot, 1, 0)
   const isCellSupported = (cx: number, cy: number): boolean =>
     hasAuthoredSolid(cells, cx, cy, stackZ) ||
     exitFloorAt(modules, cx, cy, stackZ) ||
     (stackZ === GROUND_Z && virtualSolidAt(cells, modules, cx, cy, stackZ)) ||
-    curtainStackSupportedCell(modules, cx, cy, stackZ, rot, curtain.id)
+    curtainStackSupportedCell(modules, cx, cy, stackZ, rot, curtain.id, snappedAlign)
 
-  // Measure the contiguous supported span around `nearCell` along `host`'s run axis.
+  // Measure the contiguous supported span around `nearCell` along the run axis.
   let minOff = 0
   let maxOff = 0
   if (isCellSupported(nearCell[0], nearCell[1])) {
@@ -290,6 +344,7 @@ export function snapCurtainToStack(
     y: nearCell[1] + startOff * uy,
     z: stackZ,
     rot,
+    cfg: baseCfg,
   }
 }
 
@@ -3272,7 +3327,7 @@ export function moduleFloorOk(cells: readonly Cell[], modules: readonly Module[]
       (candidate.z === GROUND_Z && (candidate.type === 'pillar'
         ? !groundHoleReader(cells, modules)(bx, by)
         : virtualSolidAt(cells, modules, bx, by, candidate.z))) ||
-      (floorCurtain && curtainStackSupportedCell(modules, bx, by, candidate.z, candidate.rot ?? 0, candidate.id))
+      (floorCurtain && curtainStackSupportedCell(modules, bx, by, candidate.z, candidate.rot ?? 0, candidate.id, effectiveModuleAlign(candidate)))
   if (candidate.type === 'exit' && isExitHeadHouse(candidate)) {
     const [streetX, streetY] = exitDoorCell(candidate)
     return floorAt(candidate.x, candidate.y) || floorAt(streetX, streetY)

@@ -198,7 +198,7 @@ export class MoveController extends ToolController {
         && curtainStackHostTopZ(m) === at.z)
       : undefined
     const stackCandidate = stackHost && isFloorCurtain(current) && isCurtainStackHost(stackHost)
-      ? snapCurtainToStack(current, stackHost, [at.x, at.y], st.station.modules, st.station.cells)
+      ? snapCurtainToStack({ ...current, rot }, stackHost, [at.x, at.y], st.station.modules, st.station.cells)
       : null
     const { module: candidate, reason } = bracket && !pillarCandidate
       ? { module: d.candidate ?? bracket, reason: 'wall' }

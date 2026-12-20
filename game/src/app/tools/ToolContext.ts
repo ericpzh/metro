@@ -84,6 +84,8 @@ export interface AreaDrag {
   lineWall?: { rot: number; course: number; normal: [number, number] }
   /** Locked facing rotation when dragging a stacked row of 玻璃幕墙 above lower curtains. */
   lineStackRot?: number
+  /** Locked tile alignment (`edge` / `center` / `front`) matching the lower stack host during a stacked curtain drag. */
+  lineStackAlign?: 'edge' | 'center' | 'front'
   /** Last store `moduleRot` observed during this line drag, used to detect live R steps. */
   lineLastModuleRot?: number
   /** Last effective rotation applied to the dragged run (after auto-alignment or R override). */

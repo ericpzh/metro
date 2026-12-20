@@ -740,19 +740,59 @@ namespace Metro.Build {
         }
 
         /// <summary>
-        /// True when a floor-standing curtain cell (<paramref name="bx"/>, <paramref name="by"/>)
-        /// at elevation <paramref name="z"/> and facing <paramref name="rot"/> rests directly on
-        /// top of a coplanar lower floor-standing curtain wall or standing door whose top meets <paramref name="z"/>.
+        /// Effective tile alignment (<c>"edge"</c> / <c>"center"</c> / <c>"front"</c>) of a
+        /// floor-standing curtain or standing door module.
         /// </summary>
-        public static bool CurtainStackSupportedCell(StationIndex index, int bx, int by, int z, int rot, string excludeId = null) {
+        public static string CurtainStackAlignOf(StationModuleRecord module) {
+            if (module == null) return Metro.Sim.StationModuleAlign.Edge;
+            return Metro.Sim.StationModuleAlign.EffectiveAlign(
+                module.Type, module.Config.Text("variant"), module.Config.Text("mount"),
+                module.Config.Text("style"), module.Config.Has("curtainHeight"), module.Config.Text("align"));
+        }
+
+        /// <summary>
+        /// Alignment a floor-standing 玻璃幕墙 needs at <paramref name="targetRot"/> to sit on the
+        /// exact same physical tile line as a coplanar lower host at (<paramref name="hostRot"/>, <paramref name="hostAlign"/>).
+        /// </summary>
+        public static string CurtainStackAlignForRot(int hostRot, string hostAlign, int targetRot) {
+            string normalized = Metro.Sim.StationModuleAlign.Normalize(hostAlign) ?? Metro.Sim.StationModuleAlign.Edge;
+            if (NormRot(targetRot) == NormRot(hostRot)) return normalized;
+            if (string.Equals(normalized, Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal))
+                return Metro.Sim.StationModuleAlign.Center;
+            return string.Equals(normalized, Metro.Sim.StationModuleAlign.Front, StringComparison.Ordinal)
+                ? Metro.Sim.StationModuleAlign.Edge
+                : Metro.Sim.StationModuleAlign.Front;
+        }
+
+        /// <summary>
+        /// True when (<paramref name="rot"/>, <paramref name="align"/>) sits on the exact same
+        /// physical tile line as (<paramref name="hostRot"/>, <paramref name="hostAlign"/>).
+        /// </summary>
+        public static bool CurtainStackLineMatches(int hostRot, string hostAlign, int rot, string align) {
+            int hRot = NormRot(hostRot);
+            int tRot = NormRot(rot);
+            if (hRot % 2 != tRot % 2) return false;
+            string normalizedAlign = Metro.Sim.StationModuleAlign.Normalize(align) ?? Metro.Sim.StationModuleAlign.Edge;
+            return string.Equals(normalizedAlign, CurtainStackAlignForRot(hRot, hostAlign, tRot), StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// True when a floor-standing curtain cell (<paramref name="bx"/>, <paramref name="by"/>)
+        /// at elevation <paramref name="z"/>, facing <paramref name="rot"/>, and tile alignment
+        /// <paramref name="align"/> rests directly on top of a coplanar lower floor-standing
+        /// curtain wall or standing door whose top meets <paramref name="z"/>.
+        /// </summary>
+        public static bool CurtainStackSupportedCell(StationIndex index, int bx, int by, int z, int rot,
+            string excludeId = null, string align = null) {
             if (index == null) return false;
             int wantRot = NormRot(rot);
+            string wantAlign = Metro.Sim.StationModuleAlign.Normalize(align) ?? Metro.Sim.StationModuleAlign.Edge;
             bool SupportedByList(IReadOnlyList<StationModuleRecord> list) {
                 for (int i = 0; i < list.Count; i++) {
                     var other = list[i];
                     if (!IsCurtainStackHost(other)) continue;
                     if (!string.IsNullOrEmpty(excludeId) && string.Equals(other.Id, excludeId, StringComparison.Ordinal)) continue;
-                    if (NormRot(other.Rotation) != wantRot) continue;
+                    if (!CurtainStackLineMatches(other.Rotation, CurtainStackAlignOf(other), wantRot, wantAlign)) continue;
                     if (CurtainStackHostTopZ(other) != z) continue;
                     int run = Math.Max(1, CurtainStackHostWidth(other));
                     for (int j = 0; j < run; j++) {
@@ -773,12 +813,13 @@ namespace Metro.Build {
                     ? new[] { module.Point }
                     : Footprint(module);
             bool floorCurtain = IsFloorCurtain(module);
+            string curtainAlign = floorCurtain ? CurtainStackAlignOf(module) : null;
             bool FloorAt(StationPoint cell) {
                 int x = (int)Math.Round(cell.X), y = (int)Math.Round(cell.Y);
                 return IsSolidAt(index, x, y, module.Z) ||
                        IsExitFloorAt(index, x, y, module.Z) ||
                        (module.Z == 0 && !IsGroundHole(index, x, y)) ||
-                       (floorCurtain && CurtainStackSupportedCell(index, x, y, module.Z, module.Rotation, module.Id));
+                       (floorCurtain && CurtainStackSupportedCell(index, x, y, module.Z, module.Rotation, module.Id, curtainAlign));
             }
             if (StationExitSnapping.IsHeadHouse(module))
                 return FloorAt(module.Point) || FloorAt(ExitDoorCell(module));

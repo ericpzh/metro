@@ -563,14 +563,20 @@ test('floor-standing 玻璃幕墙 stacks vertically into full multi-row facade g
     { cell: [1, -1, 2], place: [1, -1, 2], solid: true, normal: [0, -1, 0], point: [1.4, -0.0001, 2.5], moduleId: row0Left.id },
   )
   assert.deepEqual(snappedHit.cell, [1, 0, 4], 'placementSurface snaps directly onto host head rail elevation')
-  const snappedMod = snapCurtainToStack(curtain(1, 0, 4, 2, 'c-new', '2x4', 4), row0Left, [1, 0], [row0Left], floor)
-  assert.deepEqual([snappedMod.x, snappedMod.y, snappedMod.z, snappedMod.rot], [0, 0, 4, 0], 'clamps inside host run and aligns facing edge')
+  const snappedMod = snapCurtainToStack(curtain(1, 0, 4, 1, 'c-new', '2x4', 4), row0Left, [1, 0], [row0Left], floor)
+  assert.deepEqual([snappedMod.x, snappedMod.y, snappedMod.z, snappedMod.rot, snappedMod.cfg.align], [0, 0, 4, 0, undefined], 'perpendicular input snaps inside host run and aligns facing edge')
+  const snappedFlipped = snapCurtainToStack(curtain(1, 0, 4, 2, 'c-flip', '2x4', 4), row0Left, [1, 0], [row0Left], floor)
+  assert.deepEqual([snappedFlipped.x, snappedFlipped.y, snappedFlipped.z, snappedFlipped.rot, snappedFlipped.cfg.align], [1, 0, 4, 2, 'front'], '180-degree rotated curtain preserves rot and mirrors edge align onto same physical plane')
+  assert.equal(equipmentReason(floor, [row0Left], snappedFlipped), '', '180-degree flipped stacked curtain is supported on lower curtain')
 
   // Moving a curtain onto another curtain snaps cleanly, and a curtain cannot support itself.
-  const carried = curtain(2, 0, 0, 2, 'c-move', '2x4', 4)
-  const moved = moveCandidate(floor, [row0Left, carried], carried, { x: 1, y: 0, z: 4 }, 2)
+  const carried = curtain(2, 0, 0, 1, 'c-move', '2x4', 4)
+  const moved = moveCandidate(floor, [row0Left, carried], carried, { x: 1, y: 0, z: 4 }, 1)
   assert.equal(moved.reason, '', 'moving a curtain onto another lower curtain succeeds')
   assert.deepEqual([moved.module.x, moved.module.y, moved.module.z, moved.module.rot], [0, 0, 4, 0])
+  const movedFlipped = moveCandidate(floor, [row0Left, carried], carried, { x: 1, y: 0, z: 4 }, 2)
+  assert.equal(movedFlipped.reason, '', 'moving a curtain with 180-degree rotation onto another lower curtain succeeds')
+  assert.deepEqual([movedFlipped.module.x, movedFlipped.module.y, movedFlipped.module.z, movedFlipped.module.rot, movedFlipped.module.cfg.align], [1, 0, 4, 2, 'front'])
   const selfFloat = moveCandidate(floor, [carried], carried, { x: 2, y: 0, z: 4 }, 2)
   assert.notEqual(selfFloat.reason, '', 'a lifted curtain cannot use itself as lower stack support')
 
@@ -630,13 +636,34 @@ test('floor-standing 玻璃幕墙 can also stack on top of standing doors (2 m a
   )
   assert.deepEqual(tallDoorHit.cell, [4, 0, 3], 'placementSurface snaps onto a 3 m door top elevation')
 
-  const snappedWide = snapCurtainToStack(curtain(1, 0, 2, 2, 'c-snap', '4x4', 2), doorLeft, [1, 0], doors, floor)
-  assert.deepEqual([snappedWide.x, snappedWide.y, snappedWide.z, snappedWide.rot], [0, 0, 2, 0], '4 m curtain clamps across both doors and aligns facing edge')
+  const snappedWide = snapCurtainToStack(curtain(1, 0, 2, 1, 'c-snap', '4x4', 2), doorLeft, [1, 0], doors, floor)
+  assert.deepEqual([snappedWide.x, snappedWide.y, snappedWide.z, snappedWide.rot, snappedWide.cfg.align], [0, 0, 2, 0, undefined], '4 m curtain clamps across both doors and aligns facing edge')
+  const snappedWideFlipped = snapCurtainToStack(curtain(1, 0, 2, 2, 'c-snap-flip', '4x4', 2), doorLeft, [1, 0], doors, floor)
+  assert.deepEqual([snappedWideFlipped.x, snappedWideFlipped.y, snappedWideFlipped.z, snappedWideFlipped.rot, snappedWideFlipped.cfg.align], [3, 0, 2, 2, 'front'], '4 m curtain flipped 180° stays coplanar across both doors')
+  assert.equal(equipmentReason(floor, doors, snappedWideFlipped), '', '180° flipped 4 m transom is supported across both doors')
 
-  const carried = curtain(0, 2, 0, 2, 'c-move', '2x4', 2)
-  const moved = moveCandidate(floor, [...doors, carried], carried, { x: 1, y: 0, z: 2 }, 2)
+  // Doors with explicit `align: 'front'` or `'center'` align stacked curtains to the exact same physical line,
+  // and refuse misaligned edges that float 0.84 m off the door.
+  const frontDoor = { id: 'd-front', type: 'door', x: 0, y: 0, z: 0, w: 2, rot: 0, cfg: { variant: 'glass-2', align: 'front' } }
+  const centerDoor = { id: 'd-center', type: 'door', x: 0, y: 0, z: 0, w: 2, rot: 0, cfg: { variant: 'glass-2', align: 'center' } }
+  assert.equal(equipmentReason(floor, [frontDoor], curtain(0, 0, 2, 0, 'c-wrong-edge', '2x4', 2)), 'floor', 'curtain on opposite edge of front-aligned door is refused')
+  const snapFrontSame = snapCurtainToStack(curtain(0, 0, 2, 0, 'c-f-same', '2x4', 2), frontDoor, [0, 0], [frontDoor], floor)
+  assert.deepEqual([snapFrontSame.x, snapFrontSame.y, snapFrontSame.z, snapFrontSame.rot, snapFrontSame.cfg.align], [0, 0, 2, 0, 'front'], 'curtain inherits front alignment from front-aligned door')
+  assert.equal(equipmentReason(floor, [frontDoor], snapFrontSame), '')
+  const snapFrontFlip = snapCurtainToStack(curtain(0, 0, 2, 2, 'c-f-flip', '2x4', 2), frontDoor, [0, 0], [frontDoor], floor)
+  assert.deepEqual([snapFrontFlip.x, snapFrontFlip.y, snapFrontFlip.z, snapFrontFlip.rot, snapFrontFlip.cfg.align], [1, 0, 2, 2, undefined], '180° rotated curtain on front-aligned door uses default edge align on the same plane')
+  assert.equal(equipmentReason(floor, [frontDoor], snapFrontFlip), '')
+  const snapCenterFlip = snapCurtainToStack(curtain(0, 0, 2, 2, 'c-c-flip', '2x4', 2), centerDoor, [0, 0], [centerDoor], floor)
+  assert.deepEqual([snapCenterFlip.x, snapCenterFlip.y, snapCenterFlip.z, snapCenterFlip.rot, snapCenterFlip.cfg.align], [1, 0, 2, 2, 'center'], '180° rotated curtain on center-aligned door stays centered')
+  assert.equal(equipmentReason(floor, [centerDoor], snapCenterFlip), '')
+
+  const carried = curtain(0, 2, 0, 1, 'c-move', '2x4', 2)
+  const moved = moveCandidate(floor, [...doors, carried], carried, { x: 1, y: 0, z: 2 }, 1)
   assert.equal(moved.reason, '', 'moving a curtain wall onto top of a door succeeds')
   assert.deepEqual([moved.module.x, moved.module.y, moved.module.z, moved.module.rot], [0, 0, 2, 0])
+  const movedFlip = moveCandidate(floor, [...doors, carried], carried, { x: 1, y: 0, z: 2 }, 2)
+  assert.equal(movedFlip.reason, '', 'moving a 180° rotated curtain wall onto top of a door succeeds')
+  assert.deepEqual([movedFlip.module.x, movedFlip.module.y, movedFlip.module.z, movedFlip.module.rot, movedFlip.module.cfg.align], [1, 0, 2, 2, 'front'])
 })
 
 test('stacked 玻璃幕墙 on a raised sidewalk shrinks bottom height so every row ends on exact integer metres', () => {
