@@ -1373,6 +1373,60 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void TerminalTrackExtensionsPreserveTwoWayDirectionAndSyncOnPlatformEdit() {
+            var platform = new JObject {
+                ["id"] = "plat", ["type"] = "track", ["x"] = 0, ["y"] = 0, ["z"] = 0, ["w"] = 40, ["d"] = 3, ["rot"] = 1,
+                ["cfg"] = new JObject { ["line"] = "1", ["dir"] = "terminal", ["power"] = "third-rail" },
+            };
+            var before = ReadSave("terminal-ext", new JArray(), new JArray { platform },
+                new JArray { LineJson("1", "B", 2, "third-rail") });
+
+            // Extending a tunnel off a terminal platform preserves two-way (`terminal`) direction and rotation.
+            var tunnelPlan = StationRailPlanner.PlanTunnel(before.Index, "plat", 32, 1, 39, true);
+            Assert.IsTrue(tunnelPlan.Ok, tunnelPlan.Reason);
+            Assert.AreEqual("terminal", tunnelPlan.Direction);
+            Assert.AreEqual("terminal", tunnelPlan.Track.Text("dir"));
+            Assert.AreEqual(1, tunnelPlan.Rotation);
+            tunnelPlan.Track.Id = "tunnel-1";
+            var afterTunnel = StationLocalEdit.TryApplyCells(before, tunnelPlan.ToPatch(), "terminal-ext", out var error);
+            Assert.IsNotNull(afterTunnel, error);
+            Assert.IsTrue(afterTunnel.Index.TryGetModule("tunnel-1", out var tunnelRec));
+            Assert.AreEqual("terminal", tunnelRec.Config.Text("dir"));
+
+            // Chaining an open track (bridge) off that two-way tunnel also keeps `terminal` direction.
+            var bridgePlan = StationRailPlanner.PlanBridge(afterTunnel.Index, tunnelRec.Id, 16, 0, 71, true, "railing");
+            Assert.IsTrue(bridgePlan.Ok, bridgePlan.Reason);
+            Assert.AreEqual("terminal", bridgePlan.Direction);
+            Assert.AreEqual("terminal", bridgePlan.Track.Text("dir"));
+            bridgePlan.Track.Id = "bridge-1";
+            var afterBridge = StationLocalEdit.TryApplyCells(afterTunnel, bridgePlan.ToPatch(), "terminal-ext", out error);
+            Assert.IsNotNull(afterBridge, error);
+            Assert.IsTrue(afterBridge.Index.TryGetModule("bridge-1", out var bridgeRec));
+            Assert.AreEqual("terminal", bridgeRec.Config.Text("dir"));
+
+            // Switching the platform direction syncs both connected extensions.
+            var flipPatch = StationHostEdits.PlanPlatformDirection(afterBridge.Index, "plat", "down", out error);
+            Assert.IsNotNull(flipPatch, error);
+            var flipped = StationLocalEdit.TryApplyCells(afterBridge, flipPatch, "terminal-ext", out error);
+            Assert.IsNotNull(flipped, error);
+            Assert.IsTrue(flipped.Index.TryGetModule(tunnelRec.Id, out var flippedTunnel));
+            Assert.IsTrue(flipped.Index.TryGetModule(bridgeRec.Id, out var flippedBridge));
+            Assert.AreEqual("down", flippedTunnel.Config.Text("dir"));
+            Assert.AreEqual("down", flippedBridge.Config.Text("dir"));
+
+            // Train berth on the terminal platform with two-way extensions approaches and departs along the extended track.
+            var doc = new StationSessionDocument();
+            var line = new StationLineFact { Id = "1", Stock = "B", Cars = 2, Direction = "up" };
+            doc.Modules.Add(new StationModuleFact { Id = "plat", Type = "track", X = 0, Y = 0, Z = 0, Width = 40, Depth = 3, Rot = 1, LineId = "1", Dir = "terminal" });
+            doc.Modules.Add(new StationModuleFact { Id = "ext", Type = "track", X = 0, Y = 40, Z = 0, Width = 32, Depth = 3, Rot = 1, LineId = "1", Dir = "terminal", Tunnel = true });
+            Assert.IsTrue(StationTrainPose.TryBerth(doc, line, true, "plat", .98, out var berth, out error), error);
+            Assert.IsTrue(berth.Terminal);
+            Assert.AreEqual(-1, berth.DirectionSign, "approaches from the +y extended track");
+            Assert.AreEqual(52.0, berth.ApproachRun, 1e-6);
+            Assert.AreEqual(52.0, berth.DepartRun, 1e-6, "departs back along the same extended track");
+        }
+
+        [Test]
         public void RailPlannerResizeCollisionRefusalDeepBedAndQuarterTurns() {
             var slab = new JArray();
             for (int x = 0; x < 70; x++) {

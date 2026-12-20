@@ -1326,12 +1326,30 @@ namespace Metro.App {
             }
             var colour = plan.Ok ? new Color(0.09f, 0.55f, 1f, 0.55f) : new Color(1f, 0.27f, 0.2f, 0.55f);
             bool builtTrack = previewTrack != null && TryBuildPrefabGhost(previewTrack, colour, null, cellOwned);
+            bool hasPortal = false;
             if (!builtTrack) {
                 var boxColour = plan.Ok ? new Color(0.09f, 0.55f, 1f, 0.4f) : new Color(1f, 0.27f, 0.2f, 0.42f);
                 var material = CellMaterial(plan.Ok, boxColour);
                 foreach (var cell in plan.Bed) BuildBox(CellBounds(cell, StationCellShape.Full), material, cellOwned);
             } else if (isBridge) {
-                ShowBridgePortalCut(plan, previewFacts);
+                hasPortal = ShowBridgePortalCut(plan, previewFacts);
+            }
+            if (!hasPortal) {
+                int width = Math.Max(1, plan.Width);
+                int depth = Math.Max(1, plan.Depth);
+                int stopperEnd = previewFacts != null
+                    ? StationRailGeometry.BridgeStopperEnd(previewFacts.Config.Text("bridgeStopper"))
+                    : 0;
+                if (stopperEnd == 0 || width > 4) {
+                    var arrowRoot = new GameObject("rail direction arrows");
+                    arrowRoot.transform.SetParent(transform, false);
+                    arrowRoot.transform.SetPositionAndRotation(
+                        StationCoordinates.Point(new Vector3(plan.X + 0.5f, plan.Y + 0.5f, plan.Z)),
+                        ModulePlacement.Rotation(plan.Rotation));
+                    cellOwned.Add(arrowRoot);
+                    BuildPlatformDirectionArrows(arrowRoot.transform, width, depth, plan.Direction,
+                        RailArrowMaterial(plan.Ok), 0, 0.82f);
+                }
             }
             // A bridge's piers are part of the run the press builds, so they are part of the
             // ghost as real round pillar meshes (plan 28 §3c).
@@ -1512,8 +1530,8 @@ namespace Metro.App {
         /// 4. `bridge-perimeter` + `bridge-direction-arrow` (`3018`): crisp hairline rim on the trench
         ///    lip and travel-direction arrow right over the real 3D rails inside the trench.
         /// </summary>
-        void ShowBridgePortalCut(StationRailPlan plan, ModuleFacts previewFacts) {
-            if (index == null || plan == null || previewFacts == null) return;
+        bool ShowBridgePortalCut(StationRailPlan plan, ModuleFacts previewFacts) {
+            if (index == null || plan == null || previewFacts == null) return false;
             int width = Math.Max(1, plan.Width);
             int depth = Math.Max(1, plan.Depth);
             int z = plan.Z;
@@ -1537,7 +1555,7 @@ namespace Metro.App {
                     if (lv >= 0) anyCut = true;
                 }
             }
-            if (!anyCut) return;
+            if (!anyCut) return false;
 
             int LevelAt(int i, int j) =>
                 i >= 0 && i < width && j >= 0 && j < depth ? cutMap[i * depth + j] : -1;
@@ -1653,6 +1671,7 @@ namespace Metro.App {
                 BuildPlatformDirectionArrows(portalRoot.transform, width, depth, plan.Direction,
                     BridgeArrowMaterial(ok), 0, -0.14f);
             }
+            return true;
         }
 
         void BuildPlatformPerimeterLines(Transform parent, int w, int d, Material material, int startI = 0, float up = 1.022f) {

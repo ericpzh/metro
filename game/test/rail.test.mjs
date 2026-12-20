@@ -643,3 +643,57 @@ test('derivePlatformEdges trims cab-end overhang cells past the outermost open P
     assert.equal(edge.w, piece.w - 2 * trim, `${stock}-${cars}c PSD trims ${trim} cells at each end`)
   }
 })
+
+test('tracks extended from a 尽头 (terminal) platform stay two-way along the platform direction and run trains both ways', async () => {
+  const { TRAIN_DEPART_S } = await import('../src/sim/constants.ts')
+  const { makeTrack } = await import('../src/build/rail.ts')
+  const cells = []
+  for (let x = 0; x < 40; x++) {
+    for (let y = 0; y < 3; y++) cells.push({ x, y, z: 0, fill: 'solid' })
+  }
+  const base = placeTrack(toState(station(cells)), {
+    lineId: '1', dir: 'terminal', power: 'third-rail', rot: 0, x: 0, y: 0, z: 0, w: 40, d: 3,
+  })
+  const platform = base.modules.find((m) => m.type === 'track')
+  assert.ok(platform)
+  assert.equal(platform.cfg.dir, 'terminal')
+
+  // Extending a tunnel off the terminal platform keeps two-way (`terminal`) direction and platform rotation.
+  const withTunnel = placeTunnel(base, platform.id, 32, [39, 1, 0])
+  const tunnel = withTunnel.modules.find((m) => m.type === 'track' && m.cfg.tunnel)
+  assert.ok(tunnel, 'tunnel extended from terminal platform')
+  assert.equal(tunnel.cfg.dir, 'terminal', 'tunnel extended from terminal platform is two-way')
+  assert.equal(tunnel.rot, platform.rot)
+  assert.equal(tunnel.x, 40)
+
+  // Chaining an open track (bridge) off that two-way tunnel also stays two-way.
+  const bridge = makeBridge(tunnel, 1, 16, 'bridge-ext')
+  assert.equal(bridge.cfg.dir, 'terminal', 'chained open track stays two-way')
+  assert.equal(bridge.rot, platform.rot)
+  assert.equal(bridge.x, 72)
+
+  // Switching platform direction syncs connected extensions and stops before any unrelated platform.
+  const flipped = setPlatformDirection(withTunnel, platform.id, 'down')
+  assert.equal(flipped.modules.find((m) => m.id === platform.id)?.cfg.dir, 'down')
+  assert.equal(flipped.modules.find((m) => m.id === tunnel.id)?.cfg.dir, 'down')
+  const restored = setPlatformDirection(flipped, platform.id, 'terminal')
+  assert.equal(restored.modules.find((m) => m.id === tunnel.id)?.cfg.dir, 'terminal')
+
+  // Trains approach from the extended two-way track into the platform and reverse back out along it.
+  const line = { ...defaultLine('1', 'up', 'third-rail'), alightPerTrain: 0 }
+  const rotatedPlatform = makeTrack({ id: 'plat', lineId: '1', dir: 'terminal', power: 'third-rail', rot: 1, x: 0, y: 0, z: 0, w: 40, d: 3 })
+  const ext = makeBridge(rotatedPlatform, 1, 32, 'ext-bridge')
+  assert.equal(ext.cfg.dir, 'terminal')
+  assert.equal(ext.rot, 1)
+  const world = new World({ ...station([]), lines: [line], modules: [rotatedPlatform, ext] })
+  world.tickOnce()
+  const entry = world.trainRenderState()
+  const [train] = world.trains
+  while (train.state !== 'dwell') world.tickOnce()
+  const berth = world.trainRenderState()
+  while (train.state !== 'depart' || train.t !== TRAIN_DEPART_S - 1) world.tickOnce()
+  const departure = world.trainRenderState()
+  assert.ok(entry[1] > berth[1] + 50, 'train enters along the +y two-way extension')
+  assert.equal(departure[0], entry[0], 'train departs back along the same x axis')
+  assert.equal(departure[1], entry[1], 'train reverses out along the same two-way extension')
+})

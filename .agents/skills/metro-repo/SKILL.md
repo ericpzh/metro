@@ -227,6 +227,18 @@ bridge tracks when adjacent `z - 1` cells change. Verify with
 `game/test/overground.test.mjs`, `game/test/module-build.test.mjs`, and Unity
 `StationRailGeometryTests`.
 
+For two-way tracks extended from stub-end (`尽头`, `dir: 'terminal'`) platforms, keep Web
+(`build/rail.ts` `makeTunnel`/`makeBridge` preserving `src.cfg.dir ?? 'up'`,
+`sim/track.ts` `connectedTrackExtensionIds`, `build/rail.ts` `setPlatformDirection`, and
+`TrackModel.ts` twin opposing preview arrows) and Unity (`StationRailPlanner.MakeTunnel`/
+`ConnectedExtensionIds`, `StationHostEdits.PlanPlatformDirection`, and
+`StationPlacementPreview.cs` `ShowRail`/`ShowBridgePortalCut` direction arrows at `0.82f` / `-0.14f`)
+in lockstep so tunnels, open tracks, and chained extensions inherit `'terminal'` along the
+platform's axis, sync when the platform direction changes (stopping before any other platform
+track), and run trains both ways into and back out of the platform. Verify with
+`game/test/rail.test.mjs`, `game/test/trains.test.mjs`, and Unity
+`StationTrainAndRailParityTests.TerminalTrackExtensionsPreserveTwoWayDirectionAndSyncOnPlatformEdit`.
+
 For ceiling finishes and shared finish relief (`ceil.baffle`/`ceil.baffle-cross`,
 `ceil.metal-strips`/`ceil.metal-strips-cross`, `ceil.triangular-lattice`/`ceil.triangular-lattice-cross`,
 `ceil.metal` with custom colour via `detail/ceil.metal.png`, `metalCeilingColour`,

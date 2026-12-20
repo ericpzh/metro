@@ -566,6 +566,15 @@ namespace Metro.Persistence {
             var draft = StationModulePlacement.DraftOf(track);
             draft.Set("dir", direction);
             patch.ReplaceModule(draft);
+            var extensionIds = StationRailPlanner.ConnectedExtensionIds(index, track);
+            if (extensionIds.Count > 0) {
+                foreach (var ext in index.ModulesOfType("track")) {
+                    if (ext == null || !extensionIds.Contains(ext.Id)) continue;
+                    var extDraft = StationModulePlacement.DraftOf(ext);
+                    extDraft.Set("dir", direction);
+                    patch.ReplaceModule(extDraft);
+                }
+            }
             foreach (var edge in index.ModulesOfType("platform-edge")) {
                 if (edge.Config.Text("from") != trackId) continue;
                 var edgeDraft = StationModulePlacement.DraftOf(edge);

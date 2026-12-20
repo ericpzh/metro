@@ -792,13 +792,65 @@ namespace Metro.Build {
             };
             draft.Set("line", src.Config.Text("line"));
             var dir = src.Config.Text("dir");
-            draft.Set("dir", StationTrainPose.DestinationDirection(dir));
+            draft.Set("dir", dir == "down" || dir == StationTrainPose.TerminalDirection ? dir : "up");
             var power = src.Config.Text("power");
             draft.Set("power", string.IsNullOrEmpty(power) ? "third-rail" : power);
             var resolvedBed = string.IsNullOrEmpty(trackBed) ? src.Config.Text("trackBed") : trackBed;
             if (string.Equals(resolvedBed, "ballast", StringComparison.Ordinal)) draft.Set("trackBed", "ballast");
             draft.Set(true, "tunnel");
             return draft;
+        }
+
+        /// <summary>
+        /// Connected tunnel/bridge extensions contiguously attached to <paramref name="track"/> along
+        /// the same line, elevation, rotation and bed overlap, stopping before any other platform
+        /// track so direction updates stay scoped to this platform's extensions
+        /// (`sim/track.ts` `connectedTrackExtensionIds`).
+        /// </summary>
+        public static HashSet<string> ConnectedExtensionIds(StationIndex index, StationModuleRecord track) {
+            var outIds = new HashSet<string>(StringComparer.Ordinal);
+            if (index == null || track == null) return outIds;
+            int rot = StationTrainPose.NormTurn(track.Rotation);
+            StationRailRules.RotateLocal(rot, 1, 0, out double fx, out double fy);
+            StationRailRules.RotateLocal(rot, 0, 1, out double sx, out double sy);
+            int depth = Math.Max(1, track.Depth);
+            string line = track.Config.Text("line");
+            var spans = new List<(string id, double start, double end, bool isExtension)>();
+            var tracks = index.ModulesOfType("track");
+            for (int i = 0; i < tracks.Count; i++) {
+                var module = tracks[i];
+                if (module == null || string.Equals(module.Id, track.Id, StringComparison.Ordinal)) continue;
+                if (!string.Equals(module.Config.Text("line"), line, StringComparison.Ordinal)) continue;
+                if (module.Z != track.Z || StationTrainPose.NormTurn(module.Rotation) != rot) continue;
+                double dx = module.X - track.X;
+                double dy = module.Y - track.Y;
+                double across = dx * sx + dy * sy;
+                int otherDepth = Math.Max(1, module.Depth);
+                if (across >= depth || across + otherDepth <= 0) continue;
+                double along = dx * fx + dy * fy;
+                bool isExtension = module.Config.Bool("tunnel") || module.Config.Bool("bridge");
+                spans.Add((module.Id, along, along + Math.Max(1, module.Width), isExtension));
+            }
+            spans.Sort((a, b) => a.start.CompareTo(b.start));
+            double hi = Math.Max(1, track.Width);
+            for (int i = 0; i < spans.Count; i++) {
+                var span = spans[i];
+                if (span.start <= hi && span.end > hi) {
+                    if (!span.isExtension) break;
+                    outIds.Add(span.id);
+                    hi = span.end;
+                }
+            }
+            double lo = 0;
+            for (int i = spans.Count - 1; i >= 0; i--) {
+                var span = spans[i];
+                if (span.end >= lo && span.start < lo) {
+                    if (!span.isExtension) break;
+                    outIds.Add(span.id);
+                    lo = span.start;
+                }
+            }
+            return outIds;
         }
 
         /// <summary>

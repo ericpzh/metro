@@ -17,7 +17,7 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { boxesOverlap, blockerLabels, equipmentReason, isCeilingHung, isOutdoorSurface, moduleEnvelope, trackAt, type ModuleBox } from '../sim/placement.ts'
 import { rampBodyBoxes } from '../sim/openings.ts'
 import { STOCK, doorCentres, trainLength, trainScaleForStorey } from '../sim/stock.ts'
-import { bridgeStopperForEnd, psdEndTrim, railLineDirection, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
+import { bridgeStopperForEnd, connectedTrackExtensionIds, psdEndTrim, rotateLocal, trackCatenaryStyle, trackCellAt, trackCells, trackHeadroom, type TrackModule } from '../sim/track.ts'
 import type { BridgeStopper, Cell, LineDef, LineDirection, Module, PsdHeight, RailDirection, TrackBed, TrackCatenaryStyle, TunnelLining } from '../sim/types.ts'
 import { hasRoundTunnel } from '../sim/tunnel.ts'
 import { lineColourFor, type CityStyle } from '../sim/cityStyles.ts'
@@ -261,12 +261,13 @@ export function regenerateRailEdges(state: StationState, trackId: string, resetS
   return { ...cleaned, modules: [...cleaned.modules, ...derivePlatformEdges(cleaned, track)] }
 }
 
-/** Change service direction while preserving the platform's existing screen sections. */
+/** Change service direction while preserving the platform's existing screen sections and syncing connected extensions. */
 export function setPlatformDirection(state: StationState, trackId: string, dir: RailDirection): StationState {
   const track = state.modules.find((m): m is TrackModule => m.id === trackId && m.type === 'track')
   if (!track || track.cfg.tunnel || track.cfg.bridge || track.cfg.dir === dir) return state
+  const extensionIds = connectedTrackExtensionIds(track, state.modules)
   const modules = state.modules.map((m) => {
-    if (m.type === 'track' && m === track) return { ...m, cfg: { ...m.cfg, dir } }
+    if (m.type === 'track' && (m === track || extensionIds.has(m.id))) return { ...m, cfg: { ...m.cfg, dir } }
     if (m.type === 'platform-edge' && m.cfg.from === trackId) return { ...m, cfg: { ...m.cfg, dir } }
     return m
   })
@@ -631,7 +632,7 @@ export function makeTunnel(src: TrackModule, end: 1 | -1, length: number, id: st
   const track = makeTrack({
     id,
     lineId: src.cfg.line,
-    dir: railLineDirection(src.cfg.dir),
+    dir: src.cfg.dir ?? 'up',
     power: src.cfg.power,
     rot: src.rot ?? 0,
     x: src.x + dx,

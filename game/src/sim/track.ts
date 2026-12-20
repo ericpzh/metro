@@ -165,6 +165,53 @@ export function connectedRailRun(track: TrackModule, modules: readonly Module[])
   return { back: centre - lo, fwd: hi - centre, backStopped, fwdStopped }
 }
 
+/**
+ * Connected tunnel/bridge extensions contiguously attached to `track` along the
+ * same line, elevation, rotation and bed overlap, stopping before any other
+ * platform track so direction updates stay scoped to this platform's extensions.
+ */
+export function connectedTrackExtensionIds(track: TrackModule, modules: readonly Module[]): Set<string> {
+  const rot = normRot(track.rot)
+  const [fx, fy] = trackFacing(rot)
+  const [sx, sy] = trackSide(rot)
+  const depth = track.d ?? 1
+  const spans: Array<{ id: string; start: number; end: number; isExtension: boolean }> = []
+  for (const module of modules) {
+    if (module.type !== 'track' || module.id === track.id || module.cfg.line !== track.cfg.line || module.z !== track.z || normRot(module.rot) !== rot) continue
+    const dx = module.x - track.x
+    const dy = module.y - track.y
+    const across = dx * sx + dy * sy
+    if (across >= depth || across + (module.d ?? 1) <= 0) continue
+    const along = dx * fx + dy * fy
+    spans.push({
+      id: module.id,
+      start: along,
+      end: along + module.w,
+      isExtension: !!(module.cfg.tunnel || module.cfg.bridge),
+    })
+  }
+  spans.sort((a, b) => a.start - b.start)
+  const out = new Set<string>()
+  let hi = track.w
+  for (const span of spans) {
+    if (span.start <= hi && span.end > hi) {
+      if (!span.isExtension) break
+      out.add(span.id)
+      hi = span.end
+    }
+  }
+  let lo = 0
+  for (let i = spans.length - 1; i >= 0; i--) {
+    const span = spans[i]!
+    if (span.end >= lo && span.start < lo) {
+      if (!span.isExtension) break
+      out.add(span.id)
+      lo = span.start
+    }
+  }
+  return out
+}
+
 export function trainApproachSign(track: TrackModule, line: LineDef, run?: { back: number; fwd: number; backStopped?: boolean; fwdStopped?: boolean }): number {
   if (track.cfg.dir === 'terminal' && run) {
     if (run.backStopped && !run.fwdStopped) return -1
