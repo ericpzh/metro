@@ -14,9 +14,11 @@ namespace Metro.Editor {
         readonly float breadth,headBreadth;
         public float GaitScale=>hipHeight/(412*Pixel)*Scale;
 
-        public TurnaroundPassenger(Transform root,Body profile) {
+        public TurnaroundPassenger(Transform root,Body profile,Look outfit=Look.Fitting,int style=0) {
             this.root=root;
             this.profile=profile;
+            look=outfit;
+            cut=style;
             baseModel=true;
             foreach(Part piece in System.Enum.GetValues(typeof(Part))) layers.Add(piece,new());
             // Floor-space landmarks in metres. Head size, leg length and

@@ -23,8 +23,10 @@ globalThis.FileReader ??= class {
 }
 
 const root = resolve(import.meta.dirname, '../..')
-const bases = process.argv.includes('--bases')
-const data = readFileSync(resolve(root, 'unity/Library/AnimePassengers', bases ? 'bases.bin' : 'study.bin'))
+const wardrobe = process.argv.find(option => option.startsWith('--outfits='))?.split('=')[1]
+if (wardrobe) assert(['1', '4', '6'].includes(wardrobe))
+const bases = !!wardrobe || process.argv.includes('--bases')
+const data = readFileSync(resolve(root, 'unity/Library/AnimePassengers', wardrobe ? `outfits${wardrobe}.bin` : bases ? 'bases.bin' : 'study.bin'))
 let offset = 0
 const int = () => data.readInt32LE((offset += 4) - 4)
 const float = () => data.readFloatLE((offset += 4) - 4)
@@ -104,14 +106,15 @@ const people = array(int(), (_, index) => {
 // The articulated take uses the same interchange as the v2 wardrobe.
 const articulated = people[0].bones.some(b => b.name === 'RightIndexMid')
 if (bases) {
-  assert.equal(people.length, 4)
+  assert.equal(people.length, wardrobe === '6' ? 2 : 4)
   const rig = people[0].bones.map(b => b.name)
   for (const person of people) {
     assert(articulated && person.png && person.outfits.length === 1, 'Record AnimePassengerTests.BaseModels first')
-    assert.deepEqual(person.bones.map(b => b.name), rig)
+    const common = names => names.filter(name => !wardrobe || (!name.startsWith('Cloth') && name !== 'Satchel'))
+    assert.deepEqual(common(person.bones.map(b => b.name)), common(rig))
   }
 }
-const out = resolve(root, '.preview/unity/anime-passengers', bases ? 'bases' : articulated ? 'v3' : version >= 3 ? 'v2' : '')
+const out = resolve(root, '.preview/unity/anime-passengers', wardrobe ? 'streetwear' : bases ? 'bases' : articulated ? 'v3' : version >= 3 ? 'v2' : '')
 mkdirSync(out, { recursive: true })
 for (const person of people) {
   person.translations = version >= 4 ? array(int(), label) : ['Hips', 'LeftFoot', 'RightFoot']
@@ -165,7 +168,7 @@ for (const { scene, name: actor, animations, geometry, mesh, outfits, material, 
     material.map.colorSpace = T.SRGBColorSpace
     material.map.flipY = false
     material.map.needsUpdate = true
-    if (articulated) writeFileSync(resolve(out, actor + '-atlas.png'), png)
+    if (articulated && !wardrobe) writeFileSync(resolve(out, actor + '-atlas.png'), png)
   }
   // Lead with a moving cycle in single-animation viewers.
   const walk = animations.findIndex(a => a.name === 'Walk')

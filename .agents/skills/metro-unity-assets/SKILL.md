@@ -183,11 +183,21 @@ use the `RecordCatalogue` marker and `review-anime-animations.mjs`. Keep
 the version 4 translation tracks for the knee, lap and skirt helpers.
 This mode needs the passenger catalogue but no private stills.
 
-Edit the guides in `PassengerHair.cs` for Lin’s long layers, Jun’s side
-part, Haru’s crop and Yui’s bob. Preserve the root-to-tip UVs, half-alpha
-dye mask, outline taper in UV channel 1 and fringe and lock weights.
-Check the crown, temple seams and moving tips from all sides. For fresh
-captures create `ExportBases` and `HairMotion` in `unity/Library/AnimePassengers/`,
+For the ten streetwear outfits, edit `PassengerStreetwear.cs` for garment
+shapes and `PassengerDrape.cs` for walking and seated folds. Run
+`AnimePassengerTests.Streetwear` and `node tools/unity-assets/review-anime-outfits.mjs`.
+Check the seated hems, hand contact and cap clearance. Keep the hairstyle
+as the last geometry in each base mesh so switching cuts preserves clothing.
+
+For [black anime hairstyles](../../../tools/unity-assets/anime-passenger-study.md#black-anime-hairstyles)
+edit the shared guides and palette in `PassengerHair.cs`. Keep the F and M
+menu IDs stable across the adult and child rigs. Preserve the height and
+lighting UVs, half-alpha dye mask, outline taper in UV channel 1 and
+fringe and lock weights. Check the crown, temple seams and moving tips
+from all sides. For the twenty cuts use `AnimePassengerTests.HairStyles`
+and `node tools/unity-assets/review-anime-cuts.mjs`. The optional
+`CutMotion` marker and `--movie` flag produce four walking turnarounds.
+For fresh default base captures create `ExportBases` and `HairMotion` in `unity/Library/AnimePassengers/`,
 run the full `AnimePassengerTests` Edit Mode suite, then remove both markers.
 Verify fresh `bases.bin` and `hair-167.png` before running
 `node tools/unity-assets/export-anime-study.mjs --bases --movies --hair`.

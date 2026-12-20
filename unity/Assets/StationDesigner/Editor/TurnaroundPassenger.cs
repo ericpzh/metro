@@ -150,13 +150,22 @@ namespace Metro.Editor {
                 float a=2*PI*u;
                 if(head) a-=.75f*Sin(a); // concentrate vertices along the bridge
                 float x=row.x+row.y*Sin(a),z=row.w+row.z*Cos(a);
+                // The cheeks and chin are sections of one rounded volume.
+                // Move the centre forward as the jaw narrows under the face.
+                if(head && y>=112) {
+                    float t=InverseLerp(112,164,y),q=t*t;
+                    float radius=Sqrt(1-q);
+                    float cheek=47.5f*radius*(1-(child?.055f:.14f)*q);
+                    x=157+cheek*Sin(a);
+                    z=29*q+49*radius*(1-.33f*q)*Cos(a);
+                }
                 if(head && z>32 && y>102 && y<157) {
                     // Rounded bridge, a small projecting tip and a soft plane
                     // beneath it. Continuous with the cheek, with no decals.
                     float dx=x-157;
                     float ridge=SmoothStep(0,1,InverseLerp(107,134,y))*SmoothStep(0,1,InverseLerp(141,134,y));
                     float tip=Exp(-Pow((y-133.5f)/(y<133.5f?5.2f:3.1f),2));
-                    z+=2.4f*ridge*Exp(-dx*dx/37)+3.3f*tip*Exp(-dx*dx/16);
+                    z+=2.1f*ridge*Exp(-dx*dx/43)+2.7f*tip*Exp(-dx*dx/18);
                     z+=.92f*Exp(-Pow((y-141)/9,2)-dx*dx/190);
                 }
                 return new Vector3(x,y,z);
@@ -227,8 +236,9 @@ namespace Metro.Editor {
                 HandJoints(s,key);
             }
             region=Region.Body;
-            if(baseModel) TrainingLayer();
-            else BaseBody();
+            if(!baseModel) BaseBody();
+            else if(look==Look.Fitting) TrainingLayer();
+            else Streetwear();
             part=Part.Body;
             region=Region.Head;
             Hair();
@@ -252,6 +262,16 @@ namespace Metro.Editor {
             body=mesh;
             neutral=bones.ConvertAll(t=>t.localPosition).ToArray();
             mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+            PublishMesh(mesh);
+            renderer.sharedMesh=mesh;
+            renderer.bones=bones.ToArray();
+            renderer.rootBone=bones[0];
+            renderer.enabled=false;
+            renderer.quality=SkinQuality.Bone4;
+            return tex;
+        }
+
+        void PublishMesh(Mesh mesh) {
             mesh.SetVertices(points);
             mesh.SetUVs(0,uv);
             var style=new Vector2[points.Count];
@@ -260,12 +280,6 @@ namespace Metro.Editor {
             mesh.SetUVs(1,style);
             mesh.boneWeights=AnimePassengerMesh.OrderedWeights(weights);
             Fit(baseModel?Top.Base:Top.Waistcoat,baseModel?Bottom.Base:Bottom.Jade,1);
-            renderer.sharedMesh=mesh;
-            renderer.bones=bones.ToArray();
-            renderer.rootBone=bones[0];
-            renderer.enabled=false;
-            renderer.quality=SkinQuality.Bone4;
-            return tex;
         }
 
         // Apply the same shape map to body landmarks, seams and attachments.
@@ -316,7 +330,7 @@ namespace Metro.Editor {
         void Head() {
             Attach("Head");
             Loft(2144,736,true,(p,u,v)=>{
-                float x=p.x-157,y=p.y,a=u*2*PI;
+                float x=p.x-157,y=p.y;
                 float edge=Abs(x);
                 float line=(profile==Body.Girl || profile==Body.Boy?80:85)+.015f*Pow(Max(0,edge-9),2)+1.8f*Sin(.16f*x);
                 float temple=Lerp(23,-12,SmoothStep(0,1,InverseLerp(97,143,y)))+1.55f*Sin(.25f*y);
@@ -326,14 +340,11 @@ namespace Metro.Editor {
                 float under=Exp(-Pow((y-137)/2.5f,2)-x*x/26);
                 skin=Color.Lerp(skin,RGB(0xc88e80),.23f*under+.48f*Exp(-Abs(y-line)*.35f));
                 if(mask>=1) return skin;
-                float sweep=Sin(2*a+.8f+3*v);
-                float path=314*u+7*sweep+1.2f*Sin(a*5+4*v);
-                var hair=Fibre(path,.56f-.33f*v,y-70-6*sweep,.56f-.39f*v);
+                var hair=InkHair(y,.18f);
                 return Color.Lerp(hair,skin,mask);
             },new(51,156,157,.5f),new(53,141,172,15),new(57,132,182,26),
               new(67,120,193,38),new(79,113,199,46),new(97,109,204,50),
-              new(112,109,204,49),new(132,113,200,45,1),new(144,122,192,39,5),
-              new(155,138,176,23,20),new(163,151,163,7,33),new(164,157,157,.1f,36));
+              new(112,109.5f,204.5f,49),new(164,157,157,0,29));
 
         }
 

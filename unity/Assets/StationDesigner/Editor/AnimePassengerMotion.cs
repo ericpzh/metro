@@ -134,7 +134,9 @@ namespace Metro.Editor {
             const int Channels=Panels+Locks;
             readonly Dictionary<string,Vector2[,]> cycles=new();
 
-            Vector2[,] SolveSprings(float stride) {
+            readonly Dictionary<string,Vector4[]> swings=new();
+
+            Vector2[,] SolveSprings(string name,float stride) {
                 var drive=new Vector2[Frames,Channels];
                 var result=new Vector2[Frames,Channels];
                 var head=new Vector3[Frames];
@@ -149,6 +151,7 @@ namespace Metro.Editor {
                         knees[f,i]=pelvis.InverseTransformPoint(Joint(Sides[i]+"Leg").position);
                 }
                 const float dt=1.12f/Frames;
+                if(drape!=null) swings[name]=drape.Swing(hip,knees,dt);
                 // A wider symmetric difference rejects high-frequency foot
                 // contact noise before it can excite the free ends.
                 Vector3 Acceleration(Vector3[] path,int f) =>
@@ -242,7 +245,7 @@ namespace Metro.Editor {
 
             void DrapeWalk(string name,float cycle,float stride) {
                 if(!cycles.TryGetValue(name,out var loop)) {
-                    cycles[name]=loop=SolveSprings(stride);
+                    cycles[name]=loop=SolveSprings(name,stride);
                     Walk(cycle,stride);
                 }
                 Vector2 Sample(int j,float lag=0) {
@@ -261,6 +264,12 @@ namespace Metro.Editor {
                     Joint("Hem"+i).localRotation=Quaternion.AngleAxis(Max(press-bend,1.16f*hem.x-.51f*root.x),tangent)*
                         Quaternion.Euler(0,.38f*hem.y,hem.y-.38f*root.y);
                 }
+                if(drape!=null) {
+                    float frame=Repeat(cycle*Frames,Frames);
+                    int a=FloorToInt(frame)%Frames;
+                    var path=swings[name];
+                    drape.Pose(0,Vector4.Lerp(path[a],path[(a+1)%Frames],frame-Floor(frame)));
+                }
                 var main=Sample(Panels+3);
                 Joint("Lengths").localRotation=Quaternion.Euler(.39f*main.x,0,.37f*main.y);
                 Joint("Ends").localRotation=Quaternion.Euler(.5f*main.x,0,.36f*main.y);
@@ -273,6 +282,7 @@ namespace Metro.Editor {
             }
 
             void DrapePose(float t) {
+                drape?.Pose(0);
                 float Pitch(string side) {
                     var v=Joint("Hips").InverseTransformDirection(Joint(side+"Thigh").up);
                     return Atan2(v.z,v.y)*Rad2Deg;

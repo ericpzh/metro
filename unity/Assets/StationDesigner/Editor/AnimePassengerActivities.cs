@@ -223,6 +223,11 @@ namespace Metro.Editor {
             }
 
             void SeatedCloth(float sit) {
+                if(joints.TryGetValue("Satchel",out var bag)) {
+                    float lift=bag.localPosition.x>0 && drape!=null?.094f:.047f;
+                    bag.localPosition+=sit*new Vector3(.045f*Sign(bag.localPosition.x),lift,.045f);
+                }
+                if(drape!=null) { drape.Pose(sit); return; }
                 for(int i=0;i<Panels;i++) {
                     float z=Cos(i*2*PI/Panels);
                     float front=SmoothStep(0,1,InverseLerp(-.28f,.65f,z));

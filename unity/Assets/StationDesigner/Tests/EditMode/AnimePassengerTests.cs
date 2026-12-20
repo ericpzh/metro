@@ -19,7 +19,9 @@ public sealed class AnimePassengerTests {
     public void Open() {
         type=UnityEditor.TypeCache.GetTypesDerivedFrom<UnityEditor.EditorWindow>().First(t=>t.FullName=="Metro.Editor.AnimePassengerStudy");
         window=ScriptableObject.CreateInstance(type);
-        if(TestContext.CurrentContext.Test.MethodName is nameof(BaseModels) or nameof(HairReview)) Invoke("UseBases",true);
+        if(TestContext.CurrentContext.Test.MethodName is nameof(BaseModels) or nameof(HairReview) or nameof(HairStyles) or nameof(Streetwear)) Invoke("UseBases",true);
+        if(TestContext.CurrentContext.Test.MethodName==nameof(Streetwear))
+            for(int i=0;i<4;i++) Invoke("SetLook",i,new[]{1,2,8,7}[i]);
         if(!(bool)Invoke("Setup")) Assert.Ignore("Internal review catalogue required.");
     }
 
@@ -167,14 +169,14 @@ public sealed class AnimePassengerTests {
 
     // Optional local interchange for tools/unity-assets/export-anime-study.mjs.
     // Bind transforms come from the mesh, independent of the current preview pose.
-    void RecordSkins(bool bases=false) {
-        var skins=Enumerable.Range(0,4).Select(i=>(SkinnedMeshRenderer)Invoke("Skin",i)).ToArray();
+    void RecordSkins(bool bases=false,int[] looks=null) {
+        var skins=Enumerable.Range(0,looks?.Length??4).Select(i=>(SkinnedMeshRenderer)Invoke("Skin",i)).ToArray();
         var skeletons=skins.Select(s=>s.bones).ToArray();
         // Include cloth and knee translations as well as rotations.
         var moving=skeletons.Select(bones=>bones.Where(b=>b.name=="Hips" || b.name.EndsWith("Foot")
             || b.name.EndsWith("Fold") || b.name.EndsWith("Lap")
-            || b.name.StartsWith("Pleat") || b.name.StartsWith("Hem")).ToArray()).ToArray();
-        using var file=new BinaryWriter(File.Create(Folder+(bases?"/bases.bin":"/study.bin")));
+            || b.name=="Satchel" || b.name.StartsWith("Cloth") || b.name.StartsWith("Pleat") || b.name.StartsWith("Hem")).ToArray()).ToArray();
+        using var file=new BinaryWriter(File.Create(Folder+(looks!=null?$"/outfits{looks[0]}.bin":bases?"/bases.bin":"/study.bin")));
         void Point(Vector3 p) { file.Write(-p.x); file.Write(p.y); file.Write(p.z); }
         file.Write(4); // Named translation channels, including seated cloth.
         file.Write(skins.Length);
@@ -220,7 +222,7 @@ public sealed class AnimePassengerTests {
                 }
             }
             file.Write(atlas && !bases?3:1);
-            Outfit("");
+            Outfit(looks==null?"":$"-{looks[i]:D2}");
             if(atlas && !bases) {
                 Invoke("Dress",1,1,1f);
                 Outfit("Pullover");
@@ -252,6 +254,106 @@ public sealed class AnimePassengerTests {
                     }
                 }
             }
+        }
+    }
+
+    [Test,Timeout(1200000)]
+    public void Streetwear() {
+        Directory.CreateDirectory(Folder);
+        var seen=new System.Collections.Generic.HashSet<int>();
+        foreach(var looks in new[]{new[]{1,2,8,7},new[]{4,3,10,9},new[]{6,5}}) {
+            for(int i=0;i<looks.Length;i++) {
+                int id=looks[i];
+                if(!seen.Add(id)) continue;
+                Invoke("SetLook",i,id);
+                var skin=(SkinnedMeshRenderer)Invoke("Skin",i);
+                var mesh=skin.sharedMesh;
+                Assert.That(mesh.bounds.min.y,Is.EqualTo(0).Within(.003f));
+                Assert.IsTrue(mesh.vertices.All(p=>float.IsFinite(p.sqrMagnitude)));
+                Assert.IsTrue(mesh.boneWeights.All(w=>Mathf.Abs(w.weight0+w.weight1+w.weight2+w.weight3-1)<.0001f));
+                Assert.IsTrue(mesh.uv.All(p=>p.x>0 && p.y>0 && p.x<1 && p.y<1));
+                void Frame(string tag,string clip,float phase,float angle,bool small=false) {
+                    var image=(Texture2D)Invoke("Capture",clip,phase,angle,i+1,false,small?384:735,small?628:1200);
+                    try { File.WriteAllBytes($"{Folder}/look-{id:D2}-{tag}.png",image.EncodeToPNG()); }
+                    finally { Object.DestroyImmediate(image); }
+                }
+                Frame("walk","Walk",.065f,12);
+                Frame("back","Wait",.24f,157);
+                Frame("sit","Sit",.5f,68);
+                Frame("side","Walk",.52f,90);
+                if(File.Exists(Folder+"/LookMotion"))
+                    for(int j=0;j<56;j++) Frame($"cycle{j:D2}","Walk",j/28f,12+50*Mathf.Pow(Mathf.Sin(Mathf.PI*j/56f),2),true);
+                if((id is 1 or 3 or 4 or 7) && File.Exists(Folder+"/SeatMotion")) {
+                    for(int j=0;j<144;j++) {
+                        float time=j/24f;
+                        Frame($"seat{j:D3}","Sit",(time<3?time:time+4)/10,68,true);
+                    }
+                }
+                if(id is 1 or 4 or 7) {
+                    // Scrubbing from another action must yield an identical
+                    // cloth pose, including at the loop seam.
+                    int last=id==7?3:7;
+                    Vector3 Edge(float t) {
+                        Invoke("Pose","Walk",t,i+1,0f,false);
+                        return Joint(i,$"Cloth{last}_0").position;
+                    }
+                    var start=Edge(0);
+                    var stride=Edge(.28f);
+                    Assert.Greater((stride-start).magnitude,.01f);
+                    Assert.Less((Edge(1)-start).magnitude,.002f);
+                    Invoke("Pose","Sit",.5f,i+1,0f,true);
+                    var knee=Joint(i,"LeftLeg").position;
+                    if(id==7) {
+                        Assert.Less(Joint(i,"Cloth3_0").position.z,knee.z,"Raincoat ends on lap");
+                    } else {
+                        var edge=Joint(i,"Cloth7_0").position;
+                        var bend=Joint(i,"Cloth6_0").position;
+                        Assert.Less(edge.y,knee.y-.13f,"Hem falls below the knee");
+                        Assert.Less(Mathf.Abs(edge.z-bend.z),.035f,"Free edge hangs downward");
+                    }
+                    Assert.Less((Edge(.28f)-stride).magnitude,.0001f);
+                }
+            }
+            if(File.Exists(Folder+"/ExportLooks")) RecordSkins(true,looks);
+        }
+        CollectionAssert.AreEquivalent(Enumerable.Range(1,10),seen);
+    }
+
+    [Test,Timeout(900000)]
+    public void HairStyles() {
+        string folder=Folder+"/cuts";
+        Directory.CreateDirectory(folder);
+        bool motion=File.Exists(Folder+"/CutMotion");
+        var skins=Enumerable.Range(0,4).Select(i=>(SkinnedMeshRenderer)Invoke("Skin",i)).ToArray();
+        var atlases=Enumerable.Range(0,4).Select(i=>Invoke("BaseAtlas",i)).ToArray();
+        var names=Enumerable.Range(0,4).Select(i=>(string[])Invoke("HairOptions",i)).ToArray();
+        CollectionAssert.AreEqual(names[0],names[3]);
+        CollectionAssert.AreEqual(names[1],names[2]);
+        Assert.AreEqual(20,names[0].Concat(names[1]).Distinct().Count());
+        File.WriteAllLines(folder+"/names.txt",names[0].Concat(names[1]));
+        var variants=skins.Select(_=>new System.Collections.Generic.HashSet<int>()).ToArray();
+        for(int k=0;k<10;k++) {
+            for(int i=0;i<4;i++) {
+                Invoke("SetHair",i,k);
+                Assert.AreSame(atlases[i],Invoke("BaseAtlas",i));
+                var mesh=skins[i].sharedMesh;
+                Assert.IsTrue(mesh.vertices.All(v=>float.IsFinite(v.sqrMagnitude)),names[i][k]);
+                var signature=new HashCode();
+                foreach(var v in mesh.vertices) signature.Add(v);
+                Assert.IsTrue(variants[i].Add(signature.ToHashCode()),"Repeated geometry "+names[i][k]);
+                Assert.IsTrue(mesh.boneWeights.All(w=>Mathf.Abs(w.weight0+w.weight1+w.weight2+w.weight3-1)<.0001f));
+            }
+            void Render(string id,float yaw,float cycle=0,bool walking=false) {
+                var image=(Texture2D)Invoke("CutFrame",yaw,cycle,walking);
+                try { File.WriteAllBytes($"{folder}/{k}-{id}.png",image.EncodeToPNG()); }
+                finally { Object.DestroyImmediate(image); }
+            }
+            Render("front",0);
+            Render("angle",38);
+            Render("back",168);
+            Render("side",90);
+            if(motion)
+                for(int j=0;j<112;j++) Render($"{j:D3}",j*360f/112,j%28/28f,true);
         }
     }
 

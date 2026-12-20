@@ -8,16 +8,19 @@ using Process=System.Diagnostics.Process;
 namespace Metro.Editor {
     public sealed partial class AnimePassengerStudy {
         // Align head pivots so all four styles can be inspected at one scale.
-        public Texture2D HairFrame(float angle,float cycle,bool walking) {
+        public Texture2D HairFrame(float angle,float cycle,bool walking)=>HairPortraits(angle,cycle,walking,false);
+        public Texture2D CutFrame(float angle,float cycle,bool walking)=>HairPortraits(angle,cycle,walking,true);
+
+        Texture2D HairPortraits(float angle,float cycle,bool walking,bool wide) {
             if(!bases) throw new InvalidOperationException("Base models required");
-            int width=walking?1920:2880;
-            float radius=walking?.305f:.285f;
-            var rect=new Rect(0,0,width,width/3);
+            int height=walking?640:960;
+            float radius=wide?.356f:walking?.305f:.285f;
+            var rect=new Rect(0,0,height*(wide?4:3),height);
             preview.BeginStaticPreview(rect);
             Pose(walking?"Walk":"Wait",cycle,0,angle);
             for(int i=0;i<actors.Length;i++) {
                 var actor=actors[i];
-                actor.Root.position+=Vector3.right*((1.5f-i)*radius*1.5f)-actor.Joint("Head").position;
+                actor.Root.position+=Vector3.right*((1.5f-i)*radius*(wide?2:1.5f))-actor.Joint("Head").position;
                 // Publish the first bake before the close camera culls.
                 actor.Root.GetComponentInChildren<MeshRenderer>(true).localBounds=actor.posed.bounds;
             }

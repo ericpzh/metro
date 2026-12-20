@@ -3,43 +3,58 @@ using static UnityEngine.Mathf;
 
 namespace Metro.Editor {
     internal sealed partial class TurnaroundPassenger {
-        // Values are authored in atlas colour space. Half alpha identifies the
-        // hair dye region in the station shader. Both materials are opaque.
-        static Color Fibre(float path,float value,float distance,float sheen) {
-            float a=path+.135f*Sin(path*.73f+distance*.036f)+.09f*Sin(1.61f*path);
-            float locks=.52f*Cos(.61f*a)+.28f*Sin(1.44f*a)+.2f*Cos(2.02f*a);
-            float grain=.6f*Sin(4.36f*a)+.4f*Sin(6.02f*a+.3f*locks);
-            float line=Pow(.5f+.5f*Cos(2.94f*a+.85f*Sin(.82f*a)),6);
-            float d=distance+3.8f*locks+1.15f*grain;
-            float glint=Exp(-d*d*.0039f)*.54f+Exp(-d*d*.025f)*.46f;
-            float thread=(.52f+.25f*locks+.22f*grain+.19f*line);
-            float shade=.045f+.138f*value+.032f*locks+.017f*grain-.029f*line
-                +sheen*(.28f*glint*thread+.047f*Max(0,grain)*(.55f+.45f*Sin(a*.41f+.064f*d)));
-            shade=Clamp(shade,.033f,.47f);
-            return new Color(shade*.993f,shade*.987f,shade*1.035f+.006f,.5f);
-        }
+        static readonly string[] feminine={
+            "F01  Silk curtains","F02  Tulip bob","F03  High cascade","F04  Flipped layers",
+            "F05  Twin ribbons","F06  Side pixie","F07  Low chignon","F08  Princess fringe",
+            "F09  Double buns","F10  Side braid"
+        };
+        static readonly string[] masculine={
+            "M01  Side part","M02  Tousled crop","M03  Centre wings","M04  Long sweep",
+            "M05  Brush up","M06  Wolf cut","M07  Topknot","M08  Round crop",
+            "M09  Windswept","M10  Tied layers"
+        };
+        public static string[] Cuts(Body body)=>body is Body.Man or Body.Boy?masculine:feminine;
 
-        // Reuse strand swatches without projecting the same highlight across
-        // the head. Each lock carries its own root-to-tip UVs and taper.
-        const int SwatchWidth=352,SwatchHeight=640;
-        readonly Vector2Int[] swatches=new Vector2Int[8];
+        // Atlas coordinates are height in bind space and light across a lock.
+        // Sharp value steps and a broken band of reflected sky, no fibre noise.
+        const int RampWidth=768,RampHeight=256;
+        Vector2Int ramp;
+        int cut,hairStart,hairIndices;
+        static Color InkHair(float y,float light) {
+            float shade=.061f+.039f*light+.037f*SmoothStep(0,1,InverseLerp(.50f,.54f,light))
+                +.028f*SmoothStep(0,1,InverseLerp(.78f,.82f,light));
+            shade*=1-.24f*SmoothStep(0,1,InverseLerp(92,157,y));
+            float band=1-SmoothStep(0,1,InverseLerp(2.45f,3.05f,Abs(y-79)));
+            float gloss=band*SmoothStep(0,1,InverseLerp(.70f,.74f,light));
+            shade+=.134f*gloss;
+            return new Color(shade*.94f,shade,shade*1.18f+.022f+gloss*.016f,.5f);
+        }
         void Hair() {
             Head();
-            for(int k=0;k<swatches.Length;k++) {
-                float seed=k*2.39996f;
-                swatches[k]=PaintPatch(SwatchWidth,SwatchHeight,(u,v)=>{
-                    float a=u*2*PI;
-                    float facing=.5f+.5f*Cos(a);
-                    float path=66*u+seed*4+.88f*Sin(5*v+seed)+.41f*Sin(2*a+seed+7*v);
-                    float offset=v-.34f-.064f*Sin(seed)-.062f*Sin(a+seed)-.03f*Cos(a*3+1);
-                    float light=.17f+.49f*facing+.135f*Cos(a*3+seed+v*2)+.06f*Sin(seed*2+v*4);
-                    float ends=SmoothStep(0,1,v*6)*(1-.64f*Pow(v,3));
-                    return Fibre(path,light*ends,offset*105,ends*(.34f+.76f*facing));
-                });
-            }
-            if(!baseModel || profile==Body.Woman) Layers(false);
-            else if(profile==Body.Girl) Layers(true);
-            else ShortHair(profile==Body.Boy);
+            ramp=PaintPatch(RampWidth,RampHeight,(u,v)=>InkHair(256*u,v));
+            hairStart=points.Count;
+            hairIndices=indices.Count;
+            Style();
+        }
+
+        // Base meshes end with the cut. Preserve the body, painted atlas,
+        // joint indices and the pose driver's renderer when trying another.
+        public void ChangeHair(int style) {
+            if(!baseModel || style<0 || style>=Cuts(profile).Length) throw new System.ArgumentOutOfRangeException();
+            root.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+            part=Part.Body;
+            region=Region.Head;
+            int count=points.Count-hairStart;
+            points.RemoveRange(hairStart,count);
+            weights.RemoveRange(hairStart,count);
+            uv.RemoveRange(hairStart,count);
+            indices.RemoveRange(hairIndices,indices.Count-hairIndices);
+            strandSeams.Clear();
+            cut=style;
+            Style();
+            region=Region.Body;
+            body.Clear();
+            PublishMesh(body);
         }
 
         // Control points are relative to the centreline, in the same units
@@ -56,7 +71,7 @@ namespace Metro.Editor {
         void Sweep(Vector3 across,float round,params Guide[] path) {
             int index=lockIndex++;
             int segments=(path.Length-1)*5;
-            int around=round>.68f?8:16;
+            int around=round>.85f?32:20;
             int start=points.Count;
             float last=-1,w=0;
             Vector3 centre=default,right=default,outward=default;
@@ -79,10 +94,35 @@ namespace Metro.Editor {
                         t*(d.width-a.width+3*(b.width-c.width)))));
                 }
                 float angle=u*2*PI;
-                float ridge=1+.046f*Sin(4*angle+3*v+index)+.028f*Cos(7*angle-4*v);
-                return centre+w*(right*Sin(angle)+outward*(round*Cos(angle)*ridge));
+                float side=Sin(angle),face=Cos(angle);
+                Vector3 p=centre+w*(right*side+outward*(round*face));
+                // Curve the bangs over the forehead. Pinch the tips into
+                // graphic points even where the guide turns sideways.
+                if(across==Vector3.right) {
+                    float edge=Abs(p.x-157);
+                    float surface=Sqrt(Max(0,54*54-edge*edge));
+                    p.z=Lerp(p.z,.48f*p.z+.52f*surface,SmoothStep(0,1,InverseLerp(68,98,p.y)));
+                }
+                // Tuck hair under the baseball cap, including lifted tufts.
+                if(look==Look.Bomber) {
+                    float pressure=1-SmoothStep(0,1,InverseLerp(86,109,p.y));
+                    p.y=Max(p.y,55);
+                    var radial=new Vector2(p.x-157,p.z);
+                    radial=Vector2.Lerp(radial,Vector2.ClampMagnitude(radial,Min(55,28+.95f*(p.y-55))),pressure);
+                    p.x=157+radial.x;
+                    p.z=radial.y;
+                }
+                float light=.38f+.57f*face-.12f*side+.046f*Sin(2.4f*index);
+                if(round>.6f) light=Max(light,.30f-.51f*face+.08f*side);
+                float notch=(index%2==0?1:-1)*3.6f*Max(0,1-Abs(side-.28f)*2.4f);
+                float height=p.y+2*side+notch+1.7f*Sin(index*4)-.0014f*(p.x-157)*(p.x-157);
+                coords.Add(new Vector2((ramp.x+RampWidth*Clamp01(height/256))/Size,
+                                       (ramp.y+RampHeight*Clamp01(light))/Size));
+                return p;
             }
-            SurfaceGrid(swatches[(index*5)%swatches.Length],SwatchWidth,SwatchHeight,around,segments,Surface);
+            SurfaceGrid(ramp,RampWidth,RampHeight,around,segments,Surface);
+            for(int j=0;j<coords.Count;j++) uv[start+j]=coords[j];
+            coords.Clear();
             // Match the normals at the duplicated UV seam of the swept tube.
             for(int row=0;row<=segments;row++) {
                 int j=start+row*(around+1);
@@ -105,177 +145,242 @@ namespace Metro.Editor {
             };
         }
 
-        void ShortHair(bool boy) {
-            // Shorter nape, overlapping crown and swept temple layers.
-            for(int i=-4;i<=4;i++) {
-                float t=i/4f,x=(boy?44:42)*t;
-                float z=(boy?-48:-46)+25*t*t,h=(boy?145:142)-10*Abs(t)+3*Sin(4*i);
-                Back(Clamp(3+i,0,6),96,h,.18f);
-                Sweep(Vector3.left,.51f,new(-6+x*.21f,54,-8),new(x*.66f,66,z*.76f,10),
-                    new(x-4,87,z,12),new(x,109,z-1,11),new(x+3,129-9*t*t,z+6,8),
-                    new(x+1,h,z+14));
-                Sweep(Vector3.left,.48f,new(5,55,-11),new(x*.61f,64,z*.69f,6),
-                    new(x+5,84,z-4,8),new(x+7,99,z-5,7),new(x+5,115,z-2,5),new(x-2,h-8,z+5));
-                if(boy) Sweep(Vector3.left,.52f,new(x*.42f,59,-17),new(x*.87f,76,z*.96f,5),
-                    new(x-5,92,z-6,6),new(x-7,112,z-5,5),new(x-2,h-13,z+2,3),new(x+4,h,z+10));
-            }
-            foreach(int s in new[]{-1,1}) {
-                Attach("Head");
-                var axis=Vector3.back*s;
-                for(int i=0;i<4;i++) {
-                    float z=24-i*14;
-                    float edge=(boy?48:46)-z*z*.008f;
-                    float tip=boy?124+6*Sin(i*5):119+4*i;
-                    Sweep(axis,.54f,new(s*10,55,4),new(s*33,65,z*.66f,10),
-                        new(s*edge,87,z,13),new((edge+1)*s,103,z-6,10),
-                        new((edge-2)*s,tip-7,z-14,6),new((edge-8)*s,tip,z-19));
-                    Sweep(axis,.53f,new(s*24,60,7),new(s*42,73,z+3,6),
-                        new(s*(edge+3),92,z-3,6),new(s*(edge+2),105,z-12,4),
-                        new(s*(edge+(boy?6:-7)),108+5*i,z-21));
-                    Sweep(axis,.42f,new(s*39,78,z),new(s*edge,97,z-5,7),
-                        new(s*(edge-1),114,z-16,8),new(s*(edge-7),128,z-18,5),
-                        new(s*(edge-16),138-i*2,z-16));
-                }
-                Fringe();
-                Sweep(axis,.46f,new(24*s,64,22),new(42*s,82,27,8),
-                    new(45*s,99,23,8),new(42*s,113,24,5),new(38*s,124,22));
-            }
-            Fringe();
-            if(boy) {
-                // Vary the fringe length, lean and spacing across the brow.
-                for(int i=-5;i<=5;i++) {
-                    float t=i/5f,x=38*t;
-                    float z=51-17*t*t,sign=i%2==0?1:-1;
-                    float h=101+5*Sin(1.76f*i+.46f)+9*t*t;
-                    float dx=4*Sin(2.8f*i)+3*sign;
-                    Sweep(Vector3.right,.58f,new(-5+x*.37f,54,5),
-                        new(x*.66f+dx,62+4*t*t,30-6*t*t,7),new(x+dx,80,z,8),
-                        new(x,91,z+1+sign,5),new(x-dx*.9f-4,h,z-1));
-                    Sweep(Vector3.right,.49f,new(x*.4f,56,13),new(x*.83f-3,68,z*.82f,4),
-                        new(x-4,82,z+5,4),new(x+1,94,z+4,2),new(x+4+dx*.6f,h+5*sign,z+1));
-                    Sweep(Vector3.right,.74f,new(x-7,69,z*.75f),new(x-7,83,z+6,1.2f),
-                        new(x-3,94,z+5,1.12f),new(x+dx-5,h+3,z+2));
-                }
-                for(int s=-1;s<=1;s+=2) {
-                    Sweep(Vector3.back*s,.41f,new(23*s,60,15),new(40*s,73,28,6),
-                        new(48*s,85,22,6),new(57*s,91,14,3),new(60*s,89,10));
+        readonly System.Collections.Generic.List<Vector2> coords=new();
+        void Style() {
+            lockIndex=0;
+            bool female=profile is Body.Woman or Body.Girl;
+            if(female) {
+                switch(cut) {
+                    case 0: Mantle(228); Curtains(0,1); Temples(169); break;
+                    case 1: Mantle(159); Bangs(103,0); Temples(149,-8); break;
+                    case 2: Mantle(136); SidePart(-1); Temples(146); Tail(0,70,236); break;
+                    case 3: Mantle(194,17); Split(1); Temples(173,22); break;
+                    case 4: Mantle(143); Petal(); Temples(139,-8); Tail(-1,91,217); Tail(1,91,217); break;
+                    case 5: Mantle(140,5); Slash(1); Temples(124); break;
+                    case 6: Mantle(143); Curtains(-9,0); Temples(156,-7); Bun(0,132,-52,26); break;
+                    case 7: Mantle(246); Bangs(109,1); Temples(143,-4,true); break;
+                    case 8: Mantle(147); Split(-1); Temples(153); Bun(-47,67,-20,23); Bun(47,67,-20,23); break;
+                    case 9: Mantle(149); SidePart(1); Temples(139,-6); Braid(); break;
                 }
             } else {
-                // An offset part, lifted at the root and swept back at the temples.
-                foreach(int s in new[]{-1,1}) {
-                    var axis=new Vector3(.78f,-s*.58f,-.16f);
-                    for(int i=0;i<5;i++) {
-                        float u=i/4f;
-                        float part=-14+u*8;
-                        float x=s>0?8:-30;
-                        Sweep(axis,.53f,new(part,62,29-25*u),
-                            new(part+s*7,58+8*(1-u),40-22*u,7),
-                            new(x+6*u*s,68+9*(1-u),s>0?48-14*u:39-13*u,10),
-                            new(s*(29+13*u),87-10*u,44-19*u,9),
-                            new(s*(39+11*u),92-6*u,32-27*u,7),
-                            new(s*(44+3*u),95+4*u,25-35*u,4),new(s*(42-3*u),99+5*u,11-38*u));
-                        if(i%2==0) Sweep(axis,.7f,new(part,65,28-u*9),
-                            new(x-2*s,67+12*(1-u),s>0?53-15*u:43-14*u,1.8f),
-                            new(s*(28+13*u),88-11*u,49-19*u,1.5f),
-                            new(s*(41+8*u),94-6*u,33-28*u,1),new(s*43,98,18-35*u));
-                    }
-                    Sweep(axis,.44f,new(-13,67,35),new(-13+s*4,76,46,3),
-                        new(s>0?1:-26,87,50-(s<0?6:0),4),new(s>0?13:-33,94,48-(s<0?8:0),2),
-                        new(s>0?16:-36,101,s>0?48:35));
+                switch(cut) {
+                    case 0: Mantle(135,3); SidePart(1); Temples(116,-3); break;
+                    case 1: Mantle(142,8); Split(1); Temples(122); break;
+                    case 2: Mantle(149,7); Curtains(0,2); Temples(132,-6); break;
+                    case 3: Mantle(146); Slash(-1); Temples(130); break;
+                    case 4: Mantle(128); Brush(); Temples(112,-5); break;
+                    case 5: Mantle(176,13); Bangs(106,-1); Temples(139,10); Wings(-1); Wings(1); break;
+                    case 6: Mantle(127); Curtains(5,0); Temples(115); Bun(0,57,-43,20); break;
+                    case 7: Mantle(138); Bangs(98,1); Temples(116,-5,true); break;
+                    case 8: Mantle(143,12); SidePart(-1); Wings(-1); Tuft(); Temples(121); break;
+                    case 9: Mantle(143); Petal(); Temples(164); Tail(0,125,214); break;
                 }
             }
         }
 
-        void Layers(bool bob) {
-            float nape=bob?178:231;
-            bind=p=>p.y<163?Blend("Head","Lengths",InverseLerp(113,163,p.y))
-                :Blend("Lengths","Ends",InverseLerp(163,225,p.y));
-            Wrap(1000,716,(p,u,v)=>Fibre(202*u+2*Sin(5*v+9*u),.46f-.27f*v,p.y-102,.56f),
-                new(65,139,175,16,-10),new(89,115,199,25,-22),
-                new(117,109,205,28,-23),new(145,105,209,23,-25),
-                new(nape-16,108,206,20,bob?-23:-39),new(nape-6,121,193,12,bob?-22:-40),
-                new(nape,157,157,1,bob?-23:-41));
-            for(int i=-5;i<=5;i++) {
-                float t=i/5f,x=t*45;
-                float z=-49+25*t*t;
-                int k=Clamp(i+3,0,6);
-                float h=nape+(bob?4:8)+Sin(4.7f*i+1)*(bob?3:6)-(bob?0:15*Abs(t));
-                Back(k,115,h,bob?.65f:1);
-                float end=z-(bob?0:14);
-                float wave=(bob?1:6)*Sin(i*1.4f+1);
-                Sweep(Vector3.left,.54f,new(x*.15f,53,-9),new(x*.66f,66,z*.76f,9),
-                    new(x-2,92,z,12),new(x,123,z-3,12),
-                    new(x*1.17f+wave,h-29,end-6,12),new(x*1.17f+wave,h-12,end+1,8),
-                    new(x*1.11f+wave,h,end+7));
-                Sweep(Vector3.left,.44f,new(x*.21f,54,-12),new(x*.69f+3,70,z*.82f,5),
-                    new(x+4,96,z-5,7),new(x+7,132,z-7,7),
-                    new(x*1.18f+wave+3,h-25,end-10,7),new(x*1.16f+wave+5,h-6,end-5,4),
-                    new(x*1.11f+8+wave,h+5,end+3));
-                if(!bob) Sweep(Vector3.left,.65f,new(x,101,z-6),new(x+5,143,z-12,2),
-                    new(x+wave+8,182,end-10,2.4f),new(x*1.27f+wave,h-16,end-13,2),
-                    new(x*1.16f+wave-3,h+5,end+1));
+        // Lapped panels form a continuous nape. Pull their ends apart only
+        // below the occiput so animated tips cannot expose the scalp.
+        void Mantle(float end,float flare=0) {
+            bool longHair=end>154;
+            for(int i=-3;i<=3;i++) {
+                float t=i/3f,a=1.27f*t,s=Sin(a),c=Cos(a);
+                var axis=new Vector3(-c,0,-s);
+                float x=51*s,z=-52*c;
+                float h=Max(138,end)-(longHair?10:5)*t*t+4*Sin(4*i);
+                float curl=5*Sin(5*i+.8f);
+                Back(i+3,113,h,longHair?1:.24f);
+                if(longHair) {
+                    float rear=Max(0,end-150)*.22f;
+                    float reach=(h-113)*.38f;
+                    Sweep(axis,.42f,new(0,51,0),new(24*s,58,-26*c,11),
+                        new(44*s,77,-46*c,16),new(x-1,101,z,16),
+                        new(x+curl*.46f,110+reach,z-rear*.4f,16),
+                        new(x+curl,h-20,z-rear,13),
+                        new(x+curl*.6f+s*flare*.38f,h-8,z-rear-c*flare*.4f,7),
+                        new(x+curl-6*c+s*flare,h,z-rear-flare*c+4));
+                } else {
+                    float lift=flare*Max(.1f,Abs(t));
+                    Sweep(axis,.44f,new(0,51,0),new(24*s,58,-26*c,11),
+                        new(43*s,77,-45*c,15),new(x-1,98,z,16),
+                        new(.96f*x,114,.96f*z,14),
+                        new(.85f*x+2,h-10,.85f*z,9),
+                        new(.73f*x+s*lift+curl,h,.70f*z-c*lift));
+                }
             }
+            // A second, shorter fall crosses the underlying panel joins.
+            // Use the same chain at each anchor so the layers travel together.
+            if(longHair && end>180 && cut!=7) {
+                for(int i=-2;i<=2;i++) {
+                    float a=i*.47f,x=Sin(a),z=-Cos(a);
+                    float tip=end-22+10*Sin(2*i+1);
+                    Back(i+3,113,end,1);
+                    Sweep(new Vector3(z,0,-x),.32f,new(0,52,-2),
+                        new(33*x-5,64,33*z,9),new(53*x-6,88,53*z,13),
+                        new(55*x+2,116,55*z,14),new(54*x+7,tip-25,56*z-9,13),
+                        new(53*x+1,tip-9,56*z-16,7),new(52*x-12,tip,54*z-17));
+                }
+            }
+            // Feathered overhangs sweep around the sides and break up the
+            // edge of the nape. Keep them pinned above the jaw.
             foreach(int s in new[]{-1,1}) {
-                Vector3 axis=Vector3.back*s;
-                for(int i=0;i<5;i++) {
-                    float z=25-i*11;
-                    float edge=48-.009f*z*z;
-                    float h=bob?173+4*Sin(i*4):206+5*i+6*s;
-                    Back(s<0?0:6,110,h,bob?.64f:.86f);
-                    Sweep(axis,.54f,new(s*9,54,4),new(33*s,67,z*.82f,9),
-                        new(s*edge,93,z,12),new(s*(edge+1),124,z-4,11),
-                        new(52*s,h-26,z-(bob?7:26),11),
-                        new(51*s,h-8,z-(bob?11:43),8),new(43*s,h,z-(bob?14:48)));
-                    Sweep(axis,.45f,new(s*18,57,11),new(s*40,73,z+2,6),
-                        new(s*(edge+4),96,z,7),new(s*(edge+6),131,z-6,6),
-                        new((bob?58:61)*s,h-22,z-(bob?8:32),5),
-                        new(54*s,h-3,z-(bob?11:50),3),new(s*46,h+5,z-(bob?14:54)));
-                    if(i%2==0) Sweep(axis,.77f,new(42*s,78,z),new(53*s,106,z-4,1.4f),
-                        new((bob?56:53)*s,135,z-(bob?6:10),1.5f),
-                        new((bob?62:65)*s,h-26,z-(bob?5:29),1.25f),
-                        new(s*56,h-5,z-(bob?4:41),.85f),new(s*51,h+2,z-(bob?8:42)));
+                Back(3+3*s,109,end,longHair?1:.23f);
+                var axis=Vector3.back*s;
+                Sweep(axis,.42f,new(15*s,55,4),new(39*s,69,9,12),
+                    new(50*s,91,12,16),new(51*s,109,7,14),
+                    new((longHair?52:47)*s,124,-3,10),
+                    new((longHair?49:39+flare)*s,longHair?Min(end-4,157):136,-15));
+                if(!longHair && flare>0) {
+                    Sweep(Vector3.left,.4f,new(0,54,-18),
+                        new(24*s,70,-39,12),new(38*s,93,-43,14),
+                        new(37*s,114,-41,11),new(29*s,end-5,-41,7),
+                        new((32+flare)*s,end+6,-35));
                 }
+                if(flare>0) {
+                    Sweep(axis,.46f,new(30*s,63,-9),new(47*s,81,-8,13),
+                        new(53*s,98,-12,13),new((53+flare*.34f)*s,110,-21,8),
+                        new((49+flare)*s,115-flare*.6f,-36));
+                }
+            }
+        }
+
+        void Temples(float end,float flip=0,bool blunt=false) {
+            foreach(int s in new[]{-1,1}) {
                 Fringe();
-                float length=bob?169:157+6*s;
-                Sweep(new Vector3(.63f,0,-s*.78f),.51f,new(6*s,56,14),
-                    new(28*s,71,34,9),new(40*s,93,32,10),new(41*s,117,27,8),
-                    new(40*s,length-16,31,5),new(35*s,length,33));
-                Sweep(new Vector3(.64f,0,-s*.76f),.48f,new(22*s,68,28),
-                    new(36*s,86,39,3),new(36*s,111,34,3),new(34*s,131,37,1.6f),
-                    new(30*s,140,40));
+                Vector3 axis=new Vector3(.48f,0,-.88f*s);
+                Sweep(axis,.38f,new(10*s,54,6),new(34*s,66,20,11),
+                    new(44*s,86,26,15),new(45*s,99,25,14),
+                    new(44*s,Lerp(99,end,blunt?.93f:.60f),29,blunt?12:8),
+                    new((40+flip)*s,end,blunt?33:38));
+                // A swept bridge from crown to temple softens the step
+                // between forehead and rear panels in three-quarter view.
+                Sweep(axis,.38f,new(2*s,52,4),new(28*s,61,17,10),
+                    new(43*s,78,25,13),new(49*s,96,21,10),
+                    new(50*s,109,8,6),new(47*s,113,-7));
+                if(end>130) Sweep(axis,.34f,new(35*s,73,18),new(48*s,95,19,12),
+                    new(49*s,116,17,10),new(44*s,end-4,31));
             }
+        }
+
+        void Front(params Guide[] path)=>Sweep(Vector3.right,.42f,path);
+        void Curtains(float offset,int lift) {
             Fringe();
-            if(!bob) {
-                // Split the long cut into loose curtains. Keep the cheek
-                // pieces independent of the heavier layers behind the neck.
-                foreach(int s in new[]{-1,1}) {
-                    var axis=new Vector3(.88f,-.38f*s,0);
-                    for(int i=0;i<4;i++) {
-                        float u=i/3f;
-                        Sweep(axis,.54f,new(-7,53,5),new(-6+s*(12+12*u),62,32-9*u,8),
-                            new(s*(19+18*u),76,45-9*u,10),
-                            new(s*(31+11*u),93,40-13*u,8),
-                            new(s*(38+8*u),112,32-15*u,5),
-                            new(s*(34+9*u),138+14*u,34-18*u));
-                    }
-                    Sweep(axis,.61f,new(-6,59,18),new(s*11-4,73,44,3),
-                        new(s*23,91,47,3),new(s*30,110,40,1.6f),new(s*27,129,44));
-                    Sweep(axis,.73f,new(-5,67,31),new(s*11-4,80,50,1.1f),
-                        new(s*21,100,49,1.1f),new(s*25,117,46));
-                }
-                return;
+            foreach(int s in new[]{-1,1}) {
+                Front(new(offset,54,12),new(offset+s*15,62,36,12),
+                    new(30*s,78,43,14),new(42*s,93,36,10),new((49+lift*6)*s,99-lift*3,21));
+                Front(new(offset,54,19),new(offset+s*8,61-lift*2,39,9),
+                    new(offset*.6f+17*s,78,52,12),new(28*s,97,48,11),
+                    new(41*s,110,37,6),new((45+lift*4)*s,118-5*lift,27));
+                if(lift>0) Front(new(offset,54,21),new(offset+s*9,65,46,7),
+                    new(23*s,81,54,9),new(36*s,91,48,7),new((48+lift*3)*s,91-lift,35));
             }
-            for(int i=-5;i<=5;i++) {
-                float t=i/5f,x=35*t,z=50-14*t*t;
-                float dx=3*Sin(3*i+.6f),u=Abs(t);
-                float h=99+2.4f*Sin(i*4.5f)+12*u*u;
-                float w=4.8f;
-                Sweep(Vector3.right,.52f,new(x*.28f-3,54,5),new(x*.7f-1,65,32-7*u,6),
-                    new(x+dx*.4f,81,z+1,w+1),new(x+dx,h-5,z+2,w*.63f),
-                    new(x+4*t+dx,h,z+1));
-                if(i%3!=0) Sweep(Vector3.right,.72f,new(x*.74f,66,28-6*u),
-                    new(x-3,80,z+4,1.6f),new(x-4,91,z+4,1.1f),new(x+2*t-2,h+4,z+3));
+        }
+        void Bangs(float end,int blunt) {
+            Fringe();
+            for(int i=-2;i<=2;i++) {
+                float x=i*16,edge=i*i,z=55-2.65f*edge;
+                float h=end+(blunt==1?-edge:(i%2==0?6:-4)+i*2);
+                Front(new(-5,52,10),new(x*.54f-4,63,36-edge*2,9),
+                    new(x*.94f-2,81,z-3,12),new(x,h-(blunt==1?3:13),z,blunt==1?10:9),
+                    new(x+(blunt==1?1:i%2==0?-7:5),h,z-3,blunt==1?6:0));
             }
+        }
+        void SidePart(int s) {
+            Fringe();
+            Front(new(-20*s,56,13),new(-31*s,68,33,11),new(-39*s,87,40,12),new(-54*s,105,23));
+            Front(new(-21*s,57,22),new(-18*s,67,42,10),new(-27*s,89,52,13),new(-40*s,116,40));
+            Front(new(-18*s,56,19),new(-7*s,61,37,15),new(15*s,75,50,18),
+                new(34*s,89,43,13),new(51*s,92,27));
+            Front(new(-18*s,58,19),new(-10*s,70,47,13),new(6*s,88,56,16),
+                new(23*s,99,48,11),new(42*s,109,33));
+            Front(new(-15*s,70,40),new(-9*s,89,55,9),new(6*s,110,52));
+            Front(new(5*s,68,37),new(24*s,83,46,12),new(35*s,98,43,10),new(39*s,117,34));
+        }
+        void Split(int s) {
+            Fringe();
+            foreach(int d in new[]{s,-s}) {
+                Front(new(0,52,14),new(22*d,65,36,14),new(37*d,86,41,15),
+                    new(43*d,100,35,9),new(38*d,121,38));
+                Front(new(1,53,16),new(10*d,65,41,13),new(18*d,84,53,15),
+                    new(24*d,99,52,11),new(35*d,110,45));
+            }
+            Front(new(0,54,20),new(-3*s,69,47,10),new(1*s,88,59,13),
+                new(4*s,103,58,8),new(-4*s,122,53));
+            Front(new(0,79,53),new(-9*s,96,56,8),new(-18*s,113,53));
+        }
+        void Petal() {
+            Curtains(0,0);
+            Front(new(0,54,16),new(-5,67,44,12),new(-3,91,56,16),
+                new(4,109,55,11),new(13,114,53));
+            Front(new(0,61,32),new(10,78,53,10),new(13,91,54,9),new(15,106,51));
+        }
+        void Slash(int s) {
+            Fringe();
+            Front(new(-27*s,60,16),new(-38*s,79,34,14),new(-41*s,96,36,11),new(-48*s,113,23));
+            Front(new(-23*s,57,12),new(1,59,31,14),new(28*s,76,44,18),
+                new(43*s,98,37,13),new(48*s,129,24));
+            Front(new(-24*s,58,18),new(-15*s,70,45,14),new(8*s,88,56,21),
+                new(25*s,110,49,17),new(27*s,130,44));
+            Front(new(-22*s,62,24),new(-20*s,84,51,12),new(-11*s,101,56,11),new(11*s,118,55));
+        }
+        void Brush() {
+            Fringe();
+            for(int i=-2;i<=2;i++) {
+                float x=17*i,z=44-2*i*i;
+                Sweep(Vector3.left,.68f,new(x,84,z),new(x-2,69,z+6,13),
+                    new(x+7,52+i*i*3,z-9,14),new(x+16,51+i*i*4,6,11),new(x+19,66,-23));
+            }
+        }
+        void Wings(int s) {
+            Fringe();
+            for(int i=0;i<2;i++) {
+                float h=81+22*i;
+                Sweep(Vector3.back*s,.54f,new(23*s,h-21,12),new(43*s,h-9,14,14),
+                    new(53*s,h+6,8,12),new(65*s,h+7,-6,6),new(72*s,h,-18));
+            }
+        }
+        void Tuft() {
+            if(look!=Look.Bomber) Sweep(Vector3.forward,.64f,
+                new(-4,58,8),new(0,45,9,5),new(14,33,8,4),new(25,33,9,3),new(33,42,12));
+        }
+
+        void Bun(float x,float y,float z,float r) {
+            Attach("Head");
+            Sweep(Vector3.left,1,new(x,y-r,z),new(x,y-.72f*r,z,.74f*r),
+                new(x,y,z,r),new(x,y+.72f*r,z,.74f*r),new(x,y+r,z));
+            for(int i=-1;i<=1;i+=2)
+                Sweep(Vector3.left,.38f,new(x-i*r*.63f,y+.38f*r,z),
+                    new(x-i*r*.75f,y-.47f*r,z-.42f*r,.35f*r),
+                    new(x,y-i*r*.31f,z-r,.42f*r),new(x+i*r*.77f,y+.33f*r,z-.46f*r,.32f*r),
+                    new(x+i*r*.57f,y+.26f*r,z));
+        }
+        void Tail(int s,float y,float end) {
+            float x=43*s,z=s==0?-48:-28;
+            Bun(x,y,z,s==0?15:11);
+            for(int i=-1;i<=1;i++) {
+                float off=10*i,w=s==0?15:11;
+                Back(Clamp(3+s*2+i,0,6),Max(y,106),end,1);
+                Sweep(Vector3.left,.69f,new(x,y,z),
+                    new(x+11*s+off*.41f,y-4,z-16,w*.67f),
+                    new(x+19*s+off,y+13,z-28,w),
+                    new(x+23*s+off,Lerp(y,end,.55f),z-28+6*i,w*.98f),
+                    new(x+14*s+off,end-28,z-39+5*i,w*.74f),
+                    new(x+25*s+off,end-15*Abs(i),z-29+8*i));
+                if(i==0) Sweep(Vector3.left,.44f,new(x,y,z),
+                    new(x+11*s,y-3,z-22,8),new(x+21*s,y+18,z-39,11),
+                    new(x+27*s+6,Lerp(y,end,.58f),z-42,12),
+                    new(x+17*s+3,end-26,z-48,9),new(x+25*s-11,end-10,z-40));
+            }
+        }
+        void Braid() {
+            // Bind each crossover to the same chain as its neighbours.
+            Back(6,129,233,1);
+            for(int i=0;i<7;i++) {
+                float s=i%2==0?1:-1,x=38+i*3,y=123+i*13,z=-31-i*5;
+                Sweep(Vector3.left,.84f,new(x-6*s,y,z),
+                    new(x+2*s,y+9,z-3,12-i*.62f),new(x+6*s,y+16,z-7,10-i*.6f),
+                    new(x-4*s,y+26,z-9));
+            }
+            Sweep(Vector3.left,.74f,new(58,211,-66),new(60,222,-70,9),new(57,234,-72,8),new(45,245,-68));
         }
     }
 }

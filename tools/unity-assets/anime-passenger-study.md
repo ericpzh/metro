@@ -8,16 +8,48 @@ Open **Metro → Passengers → Anime base models** for the fitting lineup. This
 
 | Model | Standing height | Hair | Shirt |
 | --- | ---: | --- | --- |
-| Lin · woman | 1.644 m | Long layers | Teal |
-| Jun · man | 1.776 m | Side part | Blue |
-| Haru · boy | 1.294 m | Tousled crop | Amber |
-| Yui · girl | 1.246 m | Bob with fringe | Coral |
+| Lin · woman | 1.644 m | F01 Silk curtains | Teal |
+| Jun · man | 1.776 m | M01 Side part | Blue |
+| Haru · boy | 1.294 m | M02 Tousled crop | Amber |
+| Yui · girl | 1.246 m | F02 Tulip bob | Coral |
 
-`PassengerBases.cs` maps the same canonical coordinates to mesh vertices and bone anchors using knee, hip, shoulder, chin and crown heights. Arm reach, head size and shoulder breadth vary separately. Author additional pieces against these landmarks. The opaque fitting layers replace covered surfaces. Only the separate Lin wardrobe study has garment selectors. Seated poses use the measured leg segments so children's feet can hang above the floor.
+`PassengerBases.cs` maps the same canonical coordinates to mesh vertices and bone anchors using knee, hip, shoulder, chin and crown heights. Arm reach, head size and shoulder breadth vary separately. Author additional pieces against these landmarks. The opaque fitting layers replace covered surfaces. Each base has a complete outfit selector. The separate Lin study has independent upper and lower selectors. Seated poses use the measured leg segments so children's feet can hang above the floor.
 
 **In station** follows one visible passenger, including children. The passenger's catalogue sex and age select the mesh independently of the studio dropdown. The child meshes already include their own proportions, so the replacement cancels the parent’s uniform age factors while preserving individual variation. The default atlas and GLBs use black hair. In the station preview, `RareHair` picks one stable gold-haired ID per block of twenty by hashing the block number. The share in a visible group can vary. A renderer property switches only the hair pixels identified by atlas alpha. Render the material as opaque.
 
 To regenerate the local review, create an empty `unity/Library/AnimePassengers/ExportBases` marker, run `./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter AnimePassengerTests.BaseModels` and remove the marker afterwards. Check that the test passed and `bases.bin` is fresh. Run `node tools/unity-assets/export-anime-study.mjs --bases --movies` to render the walk loop, validate and reload the four GLBs in `.preview/unity/anime-passengers/bases/`. The Unity captures in `unity/Library/AnimePassengers` include `bases-front.png`, `bases-side.png`, `bases-back.png`, `bases-seat0.png` through `bases-seat3.png` and a 56-frame `bases-cycle%02d.png` sequence for playback at 50 fps. Keep the sampled motion and review files local.
+
+### Black anime hairstyles
+
+The second dropdown on each base selects hair independently of the outfit. Lin and Yui share F01–F10. Jun and Haru share M01–M10. The menu order in `PassengerHair.cs` also labels the review sheets. The studio previews the chosen cut on the active base and on the matching passenger in the opt-in station preview. The regular catalogue is unchanged. The optional gold tint still uses the station rule above.
+
+Each cut combines curved sections for the fringe, temples, nape and any tied lengths. Loft coordinates are relative to the centre of the head. Bind the root to Head, the front to Fringe and longer falls to the existing Lock and Tip chains. The baseball cap compresses the hair around its crown. Check the fit with bulky tied styles and hoods before using a pairing. Base meshes append the cut last so `ChangeHair` can replace the vertices, weights, seams and indices while keeping the same rig and clothing atlas. Keep later additions above the hair in the base build order.
+
+To reproduce the hairstyle review with the local catalogue installed, run `./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter AnimePassengerTests.HairStyles -TimeoutSeconds 900` and then `node tools/unity-assets/review-anime-cuts.mjs`. Add an empty `unity/Library/AnimePassengers/CutMotion` marker before the test and remove it afterwards to record 112 walking frames per cut. Use `--movie` on the Node command with FFmpeg available. The camera centres the four heads at the same height. Open `.preview/unity/anime-passengers/cuts/index.html` for all four angles and optional turnarounds. Keep the review files local.
+
+### Streetwear outfits 01–10
+
+In **Metro → Passengers → Anime base models**, select an outfit for each passenger in lineup order or choose a single passenger and use its dropdown. Allow a few seconds for the Editor to build each mesh and 4096² atlas. Choose **Fitting outfit** to restore the base. Clothes follow the model into the opt-in station preview. Builds and saved stations keep the regular passenger catalogue.
+
+| Reference | Review base | Clothing |
+| --- | --- | --- |
+| 01 | Lin | Long tan trench, white tee, blue jeans and tote |
+| 02 | Jun | Dark two-piece suit, white shirt and leather shoes |
+| 03 | Jun | Olive field parka, cargo pants and backpack |
+| 04 | Lin | Charcoal knit cardigan, pleated sage skirt and satchel |
+| 05 | Jun | Denim jacket, grey hoodie, loose trousers and sling |
+| 06 | Lin | Burgundy puffer vest, cream knit and brown trousers |
+| 07 | Yui | Yellow raincoat, leggings, wellies and pink backpack |
+| 08 | Haru | Breton sweater, jeans and dark backpack |
+| 09 | Yui | Pink hoodie, sand cargos and cream backpack |
+| 10 | Haru | Olive quilted bomber, dark joggers and navy backpack with matching cap |
+
+`PassengerStreetwear.cs` builds the layers against the body landmarks. It reuses the head, hand, knee and hair builders. Pants replace covered leg surfaces. `PassengerDrape.cs` weights the long coat, pleated skirt and raincoat in rows along the fabric. A damped pendulum driven by hip acceleration supplies the walking lag. Each column follows the leg envelope. When seated, the short coat stops on the lap while the longer garments fold over the knees. The solver uses the leg joints and approximate garment thickness. It does not simulate self-collision or arbitrary seats. Backpack straps follow the shell cross section, and shoulder bags shift on the Satchel joint. The clothing export includes the Cloth and Satchel position tracks. Inspect extreme reaches and seated interactions for clipping. Handheld props and custom carry gestures are outside this study.
+
+1. For the walking reel, add an empty `LookMotion` marker to `unity/Library/AnimePassengers`. For the sit-and-rise reel of 01, 03, 04 and 07 add `SeatMotion`. For animated GLBs add `ExportLooks` in the same folder. No marker is needed for stills.
+2. Run `./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter AnimePassengerTests.Streetwear -TimeoutSeconds 1200` and remove your markers afterwards. Check for a passing test and fresh `look-*.png` files in the capture folder.
+3. With `ExportLooks`, run `node tools/unity-assets/export-anime-study.mjs --outfits=1` and repeat with `4` and `6`. Each recording takes its name from the first outfit in the group.
+4. Run `node tools/unity-assets/review-anime-outfits.mjs` for the numbered sheets. Use `--movie` for `LookMotion` and `--seating` for `SeatMotion` with FFmpeg on PATH. Add `--faces` after running `AnimePassengerTests.HairReview` for all four face profiles. The optional `--compare` sheet reads prior `sit.png`, `back.png` and `hair-side.png` from the local `streetwear/before/` directory. Open `.preview/unity/anime-passengers/streetwear/index.html` to review the poses, reel and links to the ten models. Keep these files private.
 
 ### Complete animation review
 
@@ -75,9 +107,9 @@ The other three meshes and their skeletons are authored in `AnimePassengerMesh.c
 
 ## Texture and capture detail
 
-Each character has a 4096² atlas with a five-texel gutter around each patch. Specify the UV dimensions in the `Wrap`, `Loft` or `Patch` call separately from the mesh subdivisions. The head uses 2144 × 736 texels, the hair backing 1000 × 716, the waistcoat 1640 × 748 and the outer skirt 2816 × 770. The allocator checks available space and throws on overflow. Recheck the entire wardrobe when adding new pieces.
+Each character has a 4096² atlas with a five-texel gutter around each patch. Specify the UV dimensions in the `Wrap`, `Loft` or `Patch` call separately from the mesh subdivisions. The head uses 2144 × 736 texels, the shared hair ramp 768 × 256, the waistcoat 1640 × 748 and the outer skirt 2816 × 770. The allocator checks available space and throws on overflow. Recheck the entire wardrobe when adding new pieces.
 
-`PassengerHair.cs` uses tapered curves to shape the cut. Eight 352 × 640 strand swatches share atlas space across the locks. Each uses root-to-tip coordinates and its own highlight position. The forehead and crown use the same fibre palette. Keep the hair mask at half alpha for the station colour override. The fringe and back use the existing animated joints. `TurnaroundWardrobe.cs` paints piping and stitches in cloth coordinates.
+`PassengerHair.cs` maps height and cross-section lighting to a shared black palette. A stepped shadow and a broken highlight band define the broad locks. The scalp uses the same palette. Keep the hair mask at half alpha for the station colour override. The fringe and back use the existing animated joints. `TurnaroundWardrobe.cs` paints piping and stitches in cloth coordinates.
 
 For a close review, create empty `ExportBases` and `HairMotion` markers in `unity/Library/AnimePassengers`. Run `./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter AnimePassengerTests -TimeoutSeconds 900` and remove both markers after the run. Run `node tools/unity-assets/export-anime-study.mjs --bases --movies --hair` to export the GLBs, four views and a 168-frame turn at 25 fps. Look under `.preview/unity/anime-passengers/hair/` for the close-ups. The camera aligns head pivots to compare hair at equal scale. The full-body walk in the sibling `bases/` folder preserves stature differences.
 

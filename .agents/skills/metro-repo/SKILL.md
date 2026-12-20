@@ -48,6 +48,9 @@ and [reproduction guide](../../../tools/unity-assets/anime-passenger-study.md).
 Start with **Metro → Passengers → Anime base models** for Lin, Jun, Haru
 and Yui. This lineup uses the local passenger catalogue without private
 stills. Use it for hair, body proportions and the 49 station clips.
+The outfit and hairstyle selectors work independently. For the 20 black
+cuts and four animated comparisons follow the [hairstyle guide](../../../tools/unity-assets/anime-passenger-study.md#black-anime-hairstyles).
+Lin and Yui share F01–F10. Jun and Haru share M01–M10.
 Run `AnimePassengerTests` in Edit Mode and `AnimePassengerPlayTests` in
 Play Mode through `unity/scripts/metro-editor.ps1`. Keep renders and GLBs local.
 Open **Metro → Passengers → Anime passenger study → Lin · wardrobe** for the
