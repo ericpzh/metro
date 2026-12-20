@@ -262,6 +262,15 @@ namespace Metro.Sim {
         public const double EscalatorBand = 0.68;
         public const double EscalatorBalustrade = 0.82;
         public const double EscalatorSkirtInset = 0.08;
+        public const double EscalatorWideBalustradeInset = 0.62;
+        public const double EscalatorTripleBalustradeInset = 0.96;
+
+        internal static double EscalatorBalustradeHalf(string type, int widthBlocks) {
+            int w = Math.Max(1, widthBlocks);
+            return string.Equals(type, "escalator", StringComparison.Ordinal) && w >= 2
+                ? (w - (w == 3 ? EscalatorTripleBalustradeInset : EscalatorWideBalustradeInset)) * 0.5
+                : (EscalatorBalustrade + (w - 1) - 2 * EscalatorSkirtInset) * 0.5;
+        }
         public const double EscalatorRate = 0.5 / 0.4;
         public const double WalkwayRate = WalkwaySpeed / 0.8;
         public const double GateRate = 25.0 / 60.0;
@@ -566,7 +575,7 @@ namespace Metro.Sim {
                 if (module.Type != "escalator" && module.Type != "walkway") continue;
                 if (!module.HasEndpoints) continue;
                 int widthBlocks = Math.Max(1, module.Width);
-                double half = (EscalatorBalustrade + (widthBlocks - 1) - 2 * EscalatorSkirtInset) / 2;
+                double half = EscalatorBalustradeHalf(module.Type, widthBlocks);
                 AddRampWalls(rampWalls, module, half, unported);
             }
 

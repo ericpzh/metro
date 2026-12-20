@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { ESCALATOR_SURFACE_CLEARANCE } from '../../../sim/constants.ts'
 
 // One sheet with sloping groove walls, shared by the treads, risers and fixed landing plates.
 // The solid box backs the relief and closes the sides below the grooves.
@@ -53,22 +54,50 @@ export function rampSkirtCrown(length: number): ReadonlyArray<readonly [number, 
 }
 
 /** Brake-formed skirting with turned-down ends where the newel covers begin. */
-export function skirtGeometry(length: number, width: number): THREE.BufferGeometry {
-  return sideExtrusion([
-    [0, -0.29], [length, -0.29], ...[...rampSkirtCrown(length)].reverse(),
+export function skirtGeometry(length: number, width: number, plinthOffsetY?: number): THREE.BufferGeometry {
+  const inset = Math.min(ESCALATOR_SURFACE_CLEARANCE, length * 0.1)
+  const crown = rampSkirtCrown(length).map(([x, z]): readonly [number, number] => [
+    x === 0 ? inset : x === length ? length - inset : x,
+    z,
+  ])
+  const base = sideExtrusion([
+    [inset, -0.29], [length - inset, -0.29], ...[...crown].reverse(),
   ], width)
+  if (plinthOffsetY === undefined) return base
+  const plinth = balustradePlinthGeometry(length).translate(0, plinthOffsetY, 0)
+  const merged = mergeGeometries([base, plinth])
+  base.dispose()
+  plinth.dispose()
+  return merged
 }
 
-export function newelShoeGeometry(length: number, end: -1 | 1): THREE.BufferGeometry {
+export function newelShoeGeometry(length: number, end: -1 | 1, width = 0.13): THREE.BufferGeometry {
   const seat = end < 0 ? 0 : length
   return sideExtrusion([
     [-0.29, -0.045], [0.20, -0.045], [0.22, 0.19], [0.12, 0.155], [-0.24, 0.075],
     [-0.29, 0.026],
-  ].map(([x, z]) => [seat - end * x, z]), 0.13)
+  ].map(([x, z]) => [seat - end * x, z]), width)
+}
+
+/** Brushed-stainless balustrade clamping rail seated atop a thickened wide-escalator deck. */
+export function balustradePlinthGeometry(length: number, width = 0.076): THREE.BufferGeometry {
+  const full = rampSkirtCrown(length)
+  const crown = length > 0.35 ? full.slice(1, -1) : full
+  return sideExtrusion([
+    ...crown.map(([x, z]): readonly [number, number] => [x, z - 0.004]),
+    ...[...crown].reverse().map(([x, z]): readonly [number, number] => [x, z + 0.032]),
+  ], width)
 }
 
 /** Recessed panel joints and the dark kick strip immediately beside the steps. */
-export function skirtDetailsGeometry(length: number, skirtWidth: number, trussCentre: number, sign: number, steelPanel: boolean): THREE.BufferGeometry {
+export function skirtDetailsGeometry(
+  length: number,
+  skirtWidth: number,
+  trussCentre: number,
+  sign: number,
+  steelPanel: boolean,
+  railLocalY = 0.01 * sign,
+): THREE.BufferGeometry {
   const detailBox = (dx: number, dy: number, dz: number, x: number, y: number, z: number): THREE.BufferGeometry => {
     const box = new THREE.BoxGeometry(dx, dy, dz).translate(x, y, z)
     const geometry = box.toNonIndexed()
@@ -80,12 +109,23 @@ export function skirtDetailsGeometry(length: number, skirtWidth: number, trussCe
     detailBox(length - 0.55, 0.004, 0.011, length / 2, sign * (skirtWidth / 2 + 0.001), -0.18),
     detailBox(length - 0.65, 0.004, 0.012, length / 2, sign * (skirtWidth / 2 - 0.029), trussCentre - 0.12),
   ]
+  const wideDeck = skirtWidth > 0.25
+  if (wideDeck && length > 0.96) {
+    boxes.push(detailBox(length - 0.88, 0.007, 0.003, length / 2, sign * (skirtWidth / 2 - 0.025), 0.271))
+  }
+  const outerDeckStart = railLocalY + sign * 0.040
+  const outerDeckEnd = sign * (skirtWidth / 2 - 0.004)
+  const outerDeckSpan = Math.abs(outerDeckEnd - outerDeckStart)
+  const outerDeckMid = (outerDeckStart + outerDeckEnd) / 2
   const count = Math.ceil(length / 1.7)
   for (let i = 1; i < count; i++) {
     const x = i * length / count
     boxes.push(detailBox(0.007, 0.004, 0.43, x, sign * (skirtWidth / 2 + 0.001), 0.014))
     boxes.push(detailBox(0.006, 0.004, 0.25, x, sign * (skirtWidth / 2 - 0.029), trussCentre - 0.025))
-    if (steelPanel) boxes.push(detailBox(0.008, 0.015, 0.74, x, 0.015 * sign, 0.61))
+    if (wideDeck && x > 0.45 && x < length - 0.45 && outerDeckSpan > 0.04) {
+      boxes.push(detailBox(0.007, outerDeckSpan, 0.003, x, outerDeckMid, 0.271))
+    }
+    if (steelPanel) boxes.push(detailBox(0.008, 0.015, 0.74, x, railLocalY + 0.005 * sign, 0.61))
   }
   const detail = mergeGeometries(boxes)
   for (const geometry of boxes) geometry.dispose()

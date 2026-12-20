@@ -691,7 +691,7 @@ test('a wider escalator has one continuous moving band and only two outer balust
       assert.equal(glass, 2, 'glass only at the outer edges')
       const part = wide.group.userData.escalator.parts[0]
       part.geometry.computeBoundingBox()
-      assert.equal(round(part.geometry.boundingBox.max.y - part.geometry.boundingBox.min.y), 0.52 + (width - 1), 'the broader shoulders narrow the moving band by 8 cm per side')
+      assert.equal(round(part.geometry.boundingBox.max.y - part.geometry.boundingBox.min.y), width === 3 ? 1.74 : 1.16, 'thickened wide escalator shells keep realistic step proportions inside the exact plan profile')
       const bounds = box(wide.group)
       const size = bounds.getSize(new THREE.Vector3())
       assert.equal(round(rot % 2 === 0 ? size.x : size.y), width, 'landing aprons fit exactly inside the plan blocks')
@@ -719,7 +719,7 @@ test('double- and triple-storey escalators draw every plan width', () => {
     assert.equal(glass, 2, `${span} width ${width} keeps two outer balustrades`)
     const part = group.userData.escalator.parts[0]
     part.geometry.computeBoundingBox()
-    assert.equal(round(part.geometry.boundingBox.max.y - part.geometry.boundingBox.min.y), 0.52 + (width - 1))
+    assert.equal(round(part.geometry.boundingBox.max.y - part.geometry.boundingBox.min.y), width === 3 ? 1.74 : 1.16)
   }
 })
 
@@ -764,7 +764,7 @@ test('both ramp bands carry recessed treads and combs, with segmented glass or s
       ray.set(new THREE.Vector3(0, y, 1), new THREE.Vector3(0, 0, -1))
       return ray.intersectObject(mesh)[0].point.z
     }
-    const width = 1.52, pitch = width / Math.round(width / 0.023)
+    const width = type === 'escalator' ? 1.16 : 1.52, pitch = width / Math.round(width / 0.023)
     assert.ok(Math.abs(top(tread, -width / 2 + pitch * 0.2)) < 1e-6)
     assert.ok(Math.abs(top(tread, -width / 2 + pitch * 0.78) + 0.008) < 1e-6)
     const comb = new THREE.Mesh(group.getObjectByName('comb-plate').geometry, mats.rampSteel)
@@ -825,12 +825,31 @@ test('escalator steps flatten smoothly at both combs and wrap while hidden', () 
     assert.ok(partialRiser, 'risers shrink gradually through the bend')
     assert.ok(hidden, 'step return is covered by the fixed combs')
     const skirts = []
-    group.traverse((o) => { if (o.name === 'side-skirt') skirts.push(o) })
+    const shoes = []
+    group.traverse((o) => {
+      if (o.name === 'side-skirt') skirts.push(o)
+      if (o.name === 'newel-shoe') shoes.push(o)
+    })
     assert.equal(skirts.length, 2)
+    const expectedSkirtWidth = width === 3 ? 0.62 : width === 2 ? 0.41 : 0.18
+    const trussLen = group.getObjectByName('truss').geometry.parameters.width
     for (const skirt of skirts) {
       skirt.geometry.computeBoundingBox()
-      assert.equal(round(skirt.geometry.boundingBox.max.y - skirt.geometry.boundingBox.min.y), 0.18,
-        'the formed skirt retains its 18 cm width')
+      assert.equal(round(skirt.geometry.boundingBox.max.y - skirt.geometry.boundingBox.min.y), expectedSkirtWidth,
+        `the formed skirt retains its ${Math.round(expectedSkirtWidth * 100)} cm width`)
+      assert.ok(skirt.geometry.boundingBox.min.x >= 0.004 && skirt.geometry.boundingBox.max.x <= trussLen - 0.004,
+        'skirt end faces stay inset inside the truss end planes to avoid coplanar z-fighting')
+    }
+    if (width >= 2) {
+      const outerLimit = width / 2 - 0.01
+      for (const shoe of shoes) {
+        shoe.geometry.computeBoundingBox()
+        const maxAbsY = Math.max(
+          Math.abs(shoe.position.y + shoe.geometry.boundingBox.min.y),
+          Math.abs(shoe.position.y + shoe.geometry.boundingBox.max.y),
+        )
+        assert.ok(maxAbsY <= outerLimit - 0.004, 'newel shoe outer flank stays inset inside the side-skirt outer face')
+      }
     }
   }
 })

@@ -214,7 +214,7 @@ namespace Metro.View {
                 return StationRunGeometry.StairTreadWidth(m) * .5 + StationRunGeometry.StairRailProud;
             if (string.Equals(m.Type, "escalator", StringComparison.Ordinal) ||
                 string.Equals(m.Type, "walkway", StringComparison.Ordinal))
-                return StationRunGeometry.EscalatorBodyWidth(m) * .5 + StationRunGeometry.EscalatorCasingProud;
+                return StationRunGeometry.EscalatorCorridorHalf(m);
             return EscalatorCorridorHalf;
         }
 

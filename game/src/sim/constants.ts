@@ -97,6 +97,18 @@ export const ESCALATOR_BALUSTRADE = 0.82
 export const ESCALATOR_BAND = 0.68
 /** Wider metal shoulders: glass and tread edges move inward by this amount on each side. */
 export const ESCALATOR_SKIRT_INSET = 0.08
+/**
+ * Heavy-duty outer shell offsets for 2 m and 3 m escalators (`width >= 2`,
+ * excluding moving walkways). Keeps the outer casing at `width - 0.02 m`
+ * (within the exact 2 m / 3 m cell profile) while scaling the thickened outer
+ * shell proportionally (~58.5% step-to-casing ratio on both: `1.16 m` steps /
+ * `0.41 m` side shells at 2 m, and `1.74 m` steps / `0.62 m` side shells at 3 m).
+ */
+export const ESCALATOR_WIDE_BODY_INSET = 0.08
+export const ESCALATOR_WIDE_BALUSTRADE_INSET = 0.62
+export const ESCALATOR_WIDE_BAND_INSET = 0.84
+export const ESCALATOR_TRIPLE_BALUSTRADE_INSET = 0.96
+export const ESCALATOR_TRIPLE_BAND_INSET = 1.26
 /** Flat moving step track inside each landing cell, metres. */
 export const ESCALATOR_FLAT_LENGTH = 0.5
 /** Horizontal length of each half of the smooth incline-to-flat bend. */

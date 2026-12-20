@@ -169,6 +169,7 @@ namespace Metro.App.Views {
         public float AuthoredHorizontal, AuthoredRise, ExitLift, YawDegrees, PrefabYawDegrees, TravelSign;
         public int Count;
         public bool PrefabFrame;
+        public bool WideShell;
     }
 
     /// <summary>One driven step: its tread+nosing mesh and its separate riser mesh.</summary>
@@ -533,6 +534,11 @@ namespace Metro.App.Views {
         const float EscalatorBandBase = .68f;
         const float EscalatorBalustradeSpacing = .82f;
         const float EscalatorSkirtInset = .08f;
+        const float EscalatorWideBodyInset = .08f;
+        const float EscalatorWideBalustradeInset = .62f;
+        const float EscalatorWideBandInset = .84f;
+        const float EscalatorTripleBalustradeInset = .96f;
+        const float EscalatorTripleBandInset = 1.26f;
         const float EscalatorFlatLength = .5f;
         const float EscalatorTrussDepth = .34f;
         const float EscalatorSurfaceClearance = .005f;
@@ -2781,16 +2787,32 @@ namespace Metro.App.Views {
             }
 
             float skirtWidth = (band.BodyWidth - band.BandWidth) * .5f + .03f;
+            bool wideDeck = skirtWidth > .25f;
             for (int side = -1; side <= 1; side += 2) {
                 float skirtY = side * (band.BandWidth * .5f + skirtWidth * .5f);
                 float railY = side * (band.RailWidth * .5f + .03f);
                 var crown = BandSkirtCrown(band.Length);
+                float skirtInset = Mathf.Min(EscalatorSurfaceClearance, band.Length * .1f);
                 var skirtOutline = new List<Vector2>(crown.Length + 2) {
-                    new Vector2(0f, -.29f), new Vector2(band.Length, -.29f),
+                    new Vector2(skirtInset, -.29f), new Vector2(band.Length - skirtInset, -.29f),
                 };
-                for (int i = crown.Length - 1; i >= 0; i--) skirtOutline.Add(crown[i]);
+                for (int i = crown.Length - 1; i >= 0; i--) {
+                    float cx = i == 0 ? skirtInset : i == crown.Length - 1 ? band.Length - skirtInset : crown[i].x;
+                    skirtOutline.Add(new Vector2(cx, crown[i].y));
+                }
                 skirt.ExtrudePolygonDoc(skirtOutline, band.Lower + basis.y * (skirtY - skirtWidth * .5f),
                     basis.x, basis.z, basis.y, skirtWidth);
+                if (band.WideShell) {
+                    int pStart = band.Length > .35f ? 1 : 0;
+                    int pEnd = band.Length > .35f ? crown.Length - 2 : crown.Length - 1;
+                    var plinthOutline = new List<Vector2>((pEnd - pStart + 1) * 2);
+                    for (int i = pStart; i <= pEnd; i++) plinthOutline.Add(new Vector2(crown[i].x, crown[i].y - .004f));
+                    for (int i = pEnd; i >= pStart; i--) plinthOutline.Add(new Vector2(crown[i].x, crown[i].y + .032f));
+                    skirt.ExtrudePolygonDoc(plinthOutline, band.Lower + basis.y * (railY - .038f),
+                        basis.x, basis.z, basis.y, .076f);
+                }
+                float shoeWidth = band.WideShell ? skirtWidth - .020f : .13f;
+                float shoeY = band.WideShell ? side * (band.BandWidth * .5f + .015f + shoeWidth * .5f) : railY;
                 for (int end = -1; end <= 1; end += 2) {
                     float seat = end < 0 ? 0f : band.Length;
                     var shoe = new[] {
@@ -2798,8 +2820,8 @@ namespace Metro.App.Views {
                         new Vector2(seat - end * .22f, .19f), new Vector2(seat - end * .12f, .155f),
                         new Vector2(seat + end * .24f, .075f), new Vector2(seat + end * .29f, .026f),
                     };
-                    skirt.ExtrudePolygonDoc(shoe, band.Lower + basis.y * (railY - .065f),
-                        basis.x, basis.z, basis.y, .13f);
+                    skirt.ExtrudePolygonDoc(shoe, band.Lower + basis.y * (shoeY - shoeWidth * .5f),
+                        basis.x, basis.z, basis.y, shoeWidth);
                 }
                 void Trim(Vector3 offset, Vector3 size) =>
                     skirtTrim.Box(band.Lower + runRotation * offset, size, runRotation);
@@ -2808,13 +2830,21 @@ namespace Metro.App.Views {
                 Trim(new Vector3(band.Length * .5f, skirtY + lipY, -.18f), new Vector3(band.Length - .55f, .004f, .011f));
                 float trussSide = skirtY + side * (skirtWidth * .5f - .029f);
                 Trim(new Vector3(band.Length * .5f, trussSide, -trussOffset - .12f), new Vector3(band.Length - .65f, .004f, .012f));
+                if (wideDeck && band.Length > .96f)
+                    Trim(new Vector3(band.Length * .5f, skirtY + side * (skirtWidth * .5f - .025f), .271f), new Vector3(band.Length - .88f, .007f, .003f));
+                float outerDeckStart = railY + side * .040f;
+                float outerDeckEnd = skirtY + side * (skirtWidth * .5f - .004f);
+                float outerDeckSpan = Mathf.Abs(outerDeckEnd - outerDeckStart);
+                float outerDeckMid = (outerDeckStart + outerDeckEnd) * .5f;
                 int panels = Mathf.CeilToInt(band.Length / 1.7f);
                 for (int i = 1; i < panels; i++) {
                     float x = band.Length * i / panels;
                     Trim(new Vector3(x, skirtY + lipY, .014f), new Vector3(.007f, .004f, .43f));
                     Trim(new Vector3(x, trussSide, -trussOffset - .025f), new Vector3(.006f, .004f, .25f));
+                    if (wideDeck && x > .45f && x < band.Length - .45f && outerDeckSpan > .04f)
+                        Trim(new Vector3(x, outerDeckMid, .271f), new Vector3(.007f, outerDeckSpan, .003f));
                     if (steelBalustrade)
-                        Trim(new Vector3(x, skirtY + side * .015f, .61f), new Vector3(.008f, .015f, .74f));
+                        Trim(new Vector3(x, railY + side * .005f, .61f), new Vector3(.008f, .015f, .74f));
                 }
 
                 Vector3 railOrigin = band.Lower + basis.y * railY;
@@ -4472,9 +4502,15 @@ namespace Metro.App.Views {
             float pitch = chain / count;
             float stepRise = Mathf.Max(.05f, climb.z * pitch);
             float stepRun = Mathf.Max(.05f, runPerMetre * pitch);
-            float bodyWidth = EscalatorBalustradeSpacing + (widthBlocks - 1f);
-            float bandWidth = EscalatorBandBase + (widthBlocks - 1f) - 2f * EscalatorSkirtInset;
-            float railWidth = bodyWidth - 2f * EscalatorSkirtInset;
+            bool wideShell = escalator && widthBlocks >= 2f;
+            bool tripleShell = escalator && widthBlocks >= 2.5f;
+            float bodyWidth = wideShell ? widthBlocks - EscalatorWideBodyInset : EscalatorBalustradeSpacing + (widthBlocks - 1f);
+            float bandWidth = wideShell
+                ? widthBlocks - (tripleShell ? EscalatorTripleBandInset : EscalatorWideBandInset)
+                : EscalatorBandBase + (widthBlocks - 1f) - 2f * EscalatorSkirtInset;
+            float railWidth = wideShell
+                ? widthBlocks - (tripleShell ? EscalatorTripleBalustradeInset : EscalatorWideBalustradeInset)
+                : bodyWidth - 2f * EscalatorSkirtInset;
             return new BandRig {
                 A = a, B = b, Lower = lower, Upper = upper, Climb = climb,
                 Length = length, InclineLength = length, RunPerMetre = runPerMetre, FlatLength = flatLength, Flat = flat,
@@ -4486,6 +4522,7 @@ namespace Metro.App.Views {
                 YawDegrees = Mathf.Atan2(climb.y, climb.x) * Mathf.Rad2Deg,
                 PrefabYawDegrees = Mathf.Atan2(-climb.y, climb.x) * Mathf.Rad2Deg,
                 TravelSign = ascends ? 1f : -1f,
+                WideShell = wideShell,
             };
         }
 

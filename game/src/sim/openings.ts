@@ -28,8 +28,8 @@
 //   * pure data, no DOM, no three.
 
 import { isWallBlock, packKey, shapeOf, type Cell, type CellShape, type FinishId, type Module, type Vec3i, type WallSide } from './types.ts'
-import { ESCALATOR_BAND, ESCALATOR_RAIL_PROUD, ESCALATOR_CASING_PROUD, STAIR_RAIL_PROUD } from './constants.ts'
-import { escalatorInclineRun, escalatorBandWidth, escalatorBodyWidth, escalatorRun, escalatorLandings } from './escalators.ts'
+import { ESCALATOR_BAND, ESCALATOR_RAIL_PROUD, STAIR_RAIL_PROUD } from './constants.ts'
+import { escalatorInclineRun, escalatorBandWidth, escalatorBodyWidth, escalatorCorridorHalf, escalatorRun, escalatorLandings } from './escalators.ts'
 import { exitLandingHeight } from './exitLanding.ts'
 import { ESCALATOR_LANDING_RECESS, RAMP_FOOT, STAIR_BODY_DROP, rampSurfaceRetainsVolume, type RampSurfacePatch } from './rampSurface.ts'
 import { registerDocumentCache } from './documentCaches.ts'
@@ -98,7 +98,7 @@ const ESCALATOR_CORRIDOR_HALF = ESCALATOR_BAND / 2 + ESCALATOR_RAIL_PROUD
  */
 export function rampCorridorHalf(m: Module): number {
   if (m.type === 'stair') return stairTreadWidth(m) / 2 + STAIR_RAIL_PROUD
-  if (m.type === 'escalator' || m.type === 'walkway') return escalatorBodyWidth(m) / 2 + ESCALATOR_CASING_PROUD
+  if (m.type === 'escalator' || m.type === 'walkway') return escalatorCorridorHalf(m)
   return ESCALATOR_CORRIDOR_HALF
 }
 

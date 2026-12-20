@@ -47,6 +47,12 @@ namespace Metro.View {
         public const double EscalatorBalustrade = .82;
         /// <summary>`ESCALATOR_SKIRT_INSET` (`sim/constants.ts`).</summary>
         public const double EscalatorSkirtInset = .08;
+        /// <summary>Heavy-duty outer shell offsets for 2 m / 3 m escalators (`sim/constants.ts`).</summary>
+        public const double EscalatorWideBodyInset = .08;
+        public const double EscalatorWideBalustradeInset = .62;
+        public const double EscalatorWideBandInset = .84;
+        public const double EscalatorTripleBalustradeInset = .96;
+        public const double EscalatorTripleBandInset = 1.26;
         /// <summary>`ESCALATOR_CASING_PROUD` (`sim/constants.ts`).</summary>
         public const double EscalatorCasingProud = .08;
         /// <summary>`STAIR_RAIL_PROUD` (`sim/constants.ts`).</summary>
@@ -66,14 +72,35 @@ namespace Metro.View {
             return width == 3 ? 3 : width == 2 ? 2 : 1;
         }
 
-        /// <summary>Port of `escalatorBodyWidth`: the balustrade plus one metre per extra lane.</summary>
-        public static double EscalatorBodyWidth(ModuleFacts m) => EscalatorBalustrade + (EscalatorWidth(m) - 1);
+        /// <summary>Port of `isWideEscalatorShell`: true for 2 m / 3 m escalators (walkways excluded).</summary>
+        public static bool IsWideEscalatorShell(ModuleFacts m) =>
+            m != null && string.Equals(m.Type, "escalator", StringComparison.Ordinal) && EscalatorWidth(m) >= 2;
+
+        /// <summary>Port of `escalatorBodyWidth`: truss/casing width; wide escalators expand close to the cell edge.</summary>
+        public static double EscalatorBodyWidth(ModuleFacts m) {
+            int width = EscalatorWidth(m);
+            return IsWideEscalatorShell(m) ? width - EscalatorWideBodyInset : EscalatorBalustrade + (width - 1);
+        }
 
         /// <summary>Port of `escalatorBandWidth`: clear moving step band between skirts.</summary>
-        public static double EscalatorBandWidth(ModuleFacts m) => EscalatorBand + (EscalatorWidth(m) - 1) - 2 * EscalatorSkirtInset;
+        public static double EscalatorBandWidth(ModuleFacts m) {
+            int width = EscalatorWidth(m);
+            return IsWideEscalatorShell(m)
+                ? width - (width == 3 ? EscalatorTripleBandInset : EscalatorWideBandInset)
+                : EscalatorBand + (width - 1) - 2 * EscalatorSkirtInset;
+        }
 
         /// <summary>Port of `escalatorBalustradeWidth`: clear glass spacing inside the casing.</summary>
-        public static double EscalatorBalustradeWidth(ModuleFacts m) => EscalatorBodyWidth(m) - 2 * EscalatorSkirtInset;
+        public static double EscalatorBalustradeWidth(ModuleFacts m) {
+            int width = EscalatorWidth(m);
+            return IsWideEscalatorShell(m)
+                ? width - (width == 3 ? EscalatorTripleBalustradeInset : EscalatorWideBalustradeInset)
+                : EscalatorBodyWidth(m) - 2 * EscalatorSkirtInset;
+        }
+
+        /// <summary>Port of `escalatorCorridorHalf`: swept casing half-width clamped inside the plan blocks.</summary>
+        public static double EscalatorCorridorHalf(ModuleFacts m) =>
+            Math.Min(EscalatorWidth(m) * .5 - .01, EscalatorBodyWidth(m) * .5 + EscalatorCasingProud);
 
         /// <summary>Port of `stairTreadTrim` (`sim/stairs.ts`).</summary>
         public static double StairTreadTrim(double run) => Math.Min(.5, Math.Max(0, (run - .4) * .5));
@@ -342,7 +369,7 @@ namespace Metro.View {
         public static double ExitRunHalf(ModuleFacts run) {
             double swept = 0;
             switch (run.Type) {
-                case "escalator": swept = EscalatorBodyWidth(run) / 2 + EscalatorCasingProud; break;
+                case "escalator": swept = EscalatorCorridorHalf(run); break;
                 case "stair": swept = StairTreadWidth(run) / 2 + StairRailProud; break;
                 case "lift": swept = LiftSize(run) / 2.0; break;
             }

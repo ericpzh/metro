@@ -69,7 +69,9 @@ test('one metal cap fills every shared escalator seam, in all rotations and trav
     assert.equal(caps[0].mesh.material, mats.rampSteel)
     const size = caps[0].bounds.getSize(new THREE.Vector3())
     assert.ok((dx === 0 ? size.y : size.x) > 5, 'cap follows the full incline between the rounded rail ends')
-    assert.ok(Math.abs((dx === 0 ? size.x : size.y) - 0.198) < 1e-5, 'ends just inside the outside edge of each rubber belt')
+    const halfCap = (w) => w === 3 ? 0.409 : w === 2 ? 0.239 : 0.099
+    const expectedCap = halfCap(width) + 0.099
+    assert.ok(Math.abs((dx === 0 ? size.x : size.y) - expectedCap) < 1e-5, 'ends just inside the outside edge of each rubber belt')
     assert.equal(joins([b, a]).length, 1, 'document order does not duplicate or remove the seam')
     assert.equal(joins([a]).length, 0, 'removing the neighbour removes the connector')
   }
@@ -94,7 +96,9 @@ test('parallel escalators one empty block apart share a widened cap', () => {
     assert.equal(caps[0].mesh.material, mats.rampSteel)
     const size = caps[0].bounds.getSize(new THREE.Vector3())
     assert.ok((dx === 0 ? size.y : size.x) > 5, 'cap follows the full incline')
-    assert.ok(Math.abs((dx === 0 ? size.x : size.y) - 1.198) < 1e-5, 'spans the empty block and touches both rubber belts')
+    const halfCap = (w) => w === 3 ? 0.409 : w === 2 ? 0.239 : 0.099
+    const expectedWideCap = 1 + halfCap(width) + halfCap(otherWidth)
+    assert.ok(Math.abs((dx === 0 ? size.x : size.y) - expectedWideCap) < 1e-5, 'spans the empty block and touches both rubber belts')
     assert.equal(joins([b, a]).length, 1, 'document order does not duplicate or remove the seam')
     assert.equal(joins([a]).length, 0, 'removing the neighbour removes the connector')
   }
@@ -150,7 +154,7 @@ test('a run that ends beyond one landing does not suppress a widened seam', () =
   const caps = joins([a, b, stair])
   assert.equal(caps.length, 1, 'the two escalators share their widened cap')
   const size = caps[0].bounds.getSize(new THREE.Vector3())
-  assert.ok(Math.abs(size.y - 1.198) < 1e-5, 'the cap spans the one empty block')
+  assert.ok(Math.abs(size.y - 1.478) < 1e-5, 'the cap spans the one empty block')
   // The same stair moved onto the seam does suppress it.
   const onSeam = { ...stair, x: 171, from: { x: 171, y: -102, z: -20 }, to: { x: 148, y: -102, z: -5 }, cfg: { ...stair.cfg, flights: [{ from: { x: 171, y: -102, z: -20 }, to: { x: 148, y: -102, z: -5 } }] } }
   assert.equal(joins([a, b, onSeam]).length, 0, 'a stair overlapping the seam stops the span')

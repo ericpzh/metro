@@ -6,8 +6,8 @@
 // sides or the back wall (§5.6). Pure data — no three, no DOM.
 
 import type { ExitBays, LiftDoorSide, Module, Vec3i } from './types.ts'
-import { ESCALATOR_CASING_PROUD, STAIR_RAIL_PROUD } from './constants.ts'
-import { escalatorBodyWidth, escalatorRun } from './escalators.ts'
+import { STAIR_RAIL_PROUD } from './constants.ts'
+import { escalatorCorridorHalf, escalatorRun } from './escalators.ts'
 import { liftDoorSide, liftLevels, liftSizeOf, liftStops, type LiftModule } from './lifts.ts'
 import { STAIR_RISE, STAIR_RUN, stairTreadWidth, stairRotFor, stairFlightSlides } from './stairs.ts'
 import { registerDocumentCache } from './documentCaches.ts'
@@ -133,7 +133,7 @@ export function exitCentre(bays: ExitBays): number {
 export function exitRunHalf(run: Module): number {
   const swept =
     run.type === 'escalator'
-      ? escalatorBodyWidth(run) / 2 + ESCALATOR_CASING_PROUD
+      ? escalatorCorridorHalf(run)
       : run.type === 'stair'
         ? stairTreadWidth(run) / 2 + STAIR_RAIL_PROUD
         : run.type === 'lift'

@@ -1047,6 +1047,45 @@ public class VerticalModuleViewTests {
         Assert.AreEqual(6f, Document(sixMetre, "upper-landing").z - Document(sixMetre, "lower-landing").z, 1e-3f,
             "stair-right90-9516 spans the full 6 m rise");
     }
+
+    [Test]
+    public void WideEscalatorsUseThickenedOuterShellInsideExactProfileWhileWalkwaysStayUnchanged() {
+        var emptySave = new JObject { ["static"] = new JObject { ["cells"] = new JArray(), ["modules"] = new JArray() } };
+        void Check(string type, int width, float expectedBody, float expectedBand, float expectedRail, float expectedSkirtOuter) {
+            bool escalator = type == "escalator";
+            var module = new JObject {
+                ["id"] = $"{type}-{width}",
+                ["type"] = type,
+                ["x"] = 4, ["y"] = 4, ["z"] = 0, ["rot"] = 0,
+                ["from"] = new JObject { ["x"] = 4, ["y"] = 4, ["z"] = 0 },
+                ["to"] = new JObject { ["x"] = 4, ["y"] = escalator ? 13 : 34, ["z"] = escalator ? 5 : 0 },
+                ["cfg"] = escalator
+                    ? new JObject { ["incline"] = 30, ["dir"] = "up", ["width"] = width }
+                    : new JObject { ["dir"] = "up", ["width"] = width },
+            };
+            var facts = ModuleFactsReader.Read(module);
+            Assert.AreEqual(expectedBody, (float)StationRunGeometry.EscalatorBodyWidth(facts), 1e-4f, $"{type} w={width} body");
+            Assert.AreEqual(expectedBand, (float)StationRunGeometry.EscalatorBandWidth(facts), 1e-4f, $"{type} w={width} band");
+            Assert.AreEqual(expectedRail, (float)StationRunGeometry.EscalatorBalustradeWidth(facts), 1e-4f, $"{type} w={width} rail");
+            Assert.AreEqual(width * .5f - .01f, (float)StationRunGeometry.EscalatorCorridorHalf(facts), 1e-4f, $"{type} w={width} corridor");
+
+            var view = Build(emptySave, module);
+            var trussVerts = MeshVerticesInDoc(view.Root, "truss");
+            Assert.AreEqual(expectedBody, trussVerts.Max(v => v.x) - trussVerts.Min(v => v.x), 1e-3f, $"{type} w={width} truss span");
+            var combVerts = MeshVerticesInDoc(view.Root, "comb-plate");
+            Assert.AreEqual(expectedBand, combVerts.Max(v => v.x) - combVerts.Min(v => v.x), 1e-3f, $"{type} w={width} band span");
+            var deckVerts = MeshVerticesInDoc(view.Root, "landing-deck");
+            Assert.AreEqual(width, deckVerts.Max(v => v.x) - deckVerts.Min(v => v.x), 1e-3f, $"{type} w={width} exact outer profile");
+            var skirtVerts = MeshVerticesInDoc(view.Root, "skirt");
+            Assert.AreEqual(expectedSkirtOuter, skirtVerts.Max(v => v.x) - skirtVerts.Min(v => v.x), 1e-3f, $"{type} w={width} skirt outer span");
+        }
+
+        Check("escalator", 1, .82f, .52f, .66f, .88f);
+        Check("escalator", 2, 1.92f, 1.16f, 1.38f, 1.98f);
+        Check("escalator", 3, 2.92f, 1.74f, 2.04f, 2.98f);
+        Check("walkway", 2, 1.82f, 1.52f, 1.66f, 1.88f);
+        Check("walkway", 3, 2.82f, 2.52f, 2.66f, 2.88f);
+    }
 }
 
 

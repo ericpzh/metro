@@ -24,7 +24,12 @@
 import type { Module, Vec3i } from './types.ts'
 import { defaultRampLength, rampLengthOf, rampLengthSpec, type RampLength, type RampSpan } from './rampLengths.ts'
 import { STAIR_RISE, stairFacing } from './stairs.ts'
-import { ESCALATOR_BAND, ESCALATOR_BALUSTRADE, ESCALATOR_SKIRT_INSET, ESCALATOR_TRANSITION_LENGTH, STOREY_HEIGHT } from './constants.ts'
+import {
+  ESCALATOR_BAND, ESCALATOR_BALUSTRADE, ESCALATOR_CASING_PROUD, ESCALATOR_SKIRT_INSET,
+  ESCALATOR_TRANSITION_LENGTH, ESCALATOR_TRIPLE_BALUSTRADE_INSET, ESCALATOR_TRIPLE_BAND_INSET,
+  ESCALATOR_WIDE_BAND_INSET, ESCALATOR_WIDE_BALUSTRADE_INSET,
+  ESCALATOR_WIDE_BODY_INSET, STOREY_HEIGHT,
+} from './constants.ts'
 import { sizeScaleLabel } from './scaleLabels.ts'
 
 type Escalator = Extract<Module, { type: 'escalator' }>
@@ -64,18 +69,34 @@ export function escalatorStepHeight(along: number, len: number, risePerM: number
   return along <= len / 2 ? bottom(along) : len * risePerM - bottom(len - along)
 }
 
-/** Clear moving band and glass spacing; each extra block widens the band by one. */
-export function escalatorBandWidth(m: RampPiece): number {
-  return ESCALATOR_BAND + (escalatorWidthOf(m) - 1) - 2 * ESCALATOR_SKIRT_INSET
+/** Whether a ramp piece uses the heavy-duty thickened outer shell (2 m / 3 m escalators, excluding walkways). */
+export function isWideEscalatorShell(m: Pick<RampPiece, 'type' | 'cfg'>): boolean {
+  return m.type === 'escalator' && escalatorWidthOf(m) >= 2
 }
 
-export function escalatorBalustradeWidth(m: RampPiece): number {
+/** Clear moving band between skirts; 2 m / 3 m escalators keep realistic step proportions inside thickened shells. */
+export function escalatorBandWidth(m: Pick<RampPiece, 'type' | 'cfg'>): number {
+  const width = escalatorWidthOf(m)
+  if (isWideEscalatorShell(m)) return width - (width === 3 ? ESCALATOR_TRIPLE_BAND_INSET : ESCALATOR_WIDE_BAND_INSET)
+  return ESCALATOR_BAND + (width - 1) - 2 * ESCALATOR_SKIRT_INSET
+}
+
+export function escalatorBalustradeWidth(m: Pick<RampPiece, 'type' | 'cfg'>): number {
+  const width = escalatorWidthOf(m)
+  if (isWideEscalatorShell(m)) return width - (width === 3 ? ESCALATOR_TRIPLE_BALUSTRADE_INSET : ESCALATOR_WIDE_BALUSTRADE_INSET)
   return escalatorBodyWidth(m) - 2 * ESCALATOR_SKIRT_INSET
 }
 
-/** The metal casing retains the original envelope while the glass moves inward. */
-export function escalatorBodyWidth(m: RampPiece): number {
-  return ESCALATOR_BALUSTRADE + (escalatorWidthOf(m) - 1)
+/** The metal truss/casing width; wide escalators expand their shell close to the full cell profile. */
+export function escalatorBodyWidth(m: Pick<RampPiece, 'type' | 'cfg'>): number {
+  const width = escalatorWidthOf(m)
+  if (isWideEscalatorShell(m)) return width - ESCALATOR_WIDE_BODY_INSET
+  return ESCALATOR_BALUSTRADE + (width - 1)
+}
+
+/** Half-width the full escalator/walkway casing sweeps, always staying inside its plan blocks. */
+export function escalatorCorridorHalf(m: Pick<RampPiece, 'type' | 'cfg'>): number {
+  return Math.min(escalatorWidthOf(m) / 2 - 0.01, escalatorBodyWidth(m) / 2 + ESCALATOR_CASING_PROUD)
 }
 
 /**

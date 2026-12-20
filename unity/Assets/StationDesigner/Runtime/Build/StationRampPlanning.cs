@@ -33,6 +33,10 @@ namespace Metro.Build {
         public const double Balustrade = 0.82;
         /// <summary>Skirt inset inside an escalator's balustrade (`ESCALATOR_SKIRT_INSET`).</summary>
         public const double SkirtInset = 0.08;
+        /// <summary>Heavy-duty outer shell offsets for 2 m / 3 m escalators (`sim/constants.ts`).</summary>
+        public const double WideBodyInset = 0.08;
+        public const double WideBandInset = 0.84;
+        public const double TripleBandInset = 1.26;
         /// <summary>How far an escalator's casing stands proud of its body (`ESCALATOR_CASING_PROUD`).</summary>
         public const double CasingProud = 0.08;
         /// <summary>A stair handrail's proud run (`STAIR_RAIL_PROUD`).</summary>
@@ -70,22 +74,31 @@ namespace Metro.Build {
         /// <summary>`rampBodyHalf`: half the drawn body, handrails excluded.</summary>
         public static double BodyHalf(StationModuleRecord m) {
             if (m.Type == "stair") return StairTreadWidth(m) / 2;
-            if (m.Type == "escalator" || m.Type == "walkway") return EscalatorBodyWidth(Width(m)) / 2;
+            if (m.Type == "escalator" || m.Type == "walkway") return EscalatorBodyWidth(Width(m), m.Type == "escalator") / 2;
             return Band / 2;
         }
 
         /// <summary>`rampCorridorHalf`: the body plus its handrail/casing proud.</summary>
         public static double CorridorHalf(StationModuleRecord m) {
             if (m.Type == "stair") return StairTreadWidth(m) / 2 + StairRailProud;
-            if (m.Type == "escalator" || m.Type == "walkway") return EscalatorBodyWidth(Width(m)) / 2 + CasingProud;
+            if (m.Type == "escalator" || m.Type == "walkway") {
+                int w = Width(m);
+                return Math.Min(w * 0.5 - 0.01, EscalatorBodyWidth(w, m.Type == "escalator") / 2 + CasingProud);
+            }
             return Band / 2 + CasingProud;
         }
 
         /// <summary>`escalatorBodyWidth`: the casing's width for a lane count.</summary>
-        public static double EscalatorBodyWidth(int width) => Balustrade + (Math.Max(1, width) - 1);
+        public static double EscalatorBodyWidth(int width, bool escalator = true) {
+            int w = Math.Max(1, width);
+            return escalator && w >= 2 ? w - WideBodyInset : Balustrade + (w - 1);
+        }
 
         /// <summary>`escalatorBandWidth`: the clear step band width for a lane count.</summary>
-        public static double EscalatorBandWidth(int width) => Band + (Math.Max(1, width) - 1) - 2 * SkirtInset;
+        public static double EscalatorBandWidth(int width, bool escalator = true) {
+            int w = Math.Max(1, width);
+            return escalator && w >= 2 ? w - (w == 3 ? TripleBandInset : WideBandInset) : Band + (w - 1) - 2 * SkirtInset;
+        }
 
         /// <summary>`stairTreadTrim`: half a landing cell trim at each end of a stair flight.</summary>
         public static double StairTreadTrim(double run) => Math.Min(0.5, Math.Max(0.0, (run - 0.4) / 2.0));
@@ -94,7 +107,7 @@ namespace Metro.Build {
         public static double PhysicalBodyHalf(StationModuleRecord m) {
             if (m == null) return Band / 2;
             if (m.Type == "stair") return StairTreadWidth(m) / 2;
-            if (m.Type == "escalator" || m.Type == "walkway") return EscalatorBandWidth(Width(m)) / 2;
+            if (m.Type == "escalator" || m.Type == "walkway") return EscalatorBandWidth(Width(m), m.Type == "escalator") / 2;
             return Band / 2;
         }
 

@@ -164,7 +164,8 @@ namespace Metro.EditModeTests {
                         float along = dx == 0 ? size.y : size.x;
                         float across = dx == 0 ? size.x : size.y;
                         Assert.Greater(along, 5f, $"rot={rot} w={width} dir={dir}: cap spans the incline");
-                        Assert.AreEqual(0.198f, across, 0.001f,
+                        float expectedAcross = (width == 3 ? 0.409f : width == 2 ? 0.239f : 0.099f) + 0.099f;
+                        Assert.AreEqual(expectedAcross, across, 0.001f,
                             $"rot={rot} w={width} dir={dir}: flush cap stops at the facing rubber shoulders");
 
                         // Reversed neighbour list order must still assign the cap to "a" once.

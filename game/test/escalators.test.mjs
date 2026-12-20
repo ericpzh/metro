@@ -5,12 +5,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createModule, ESCALATOR_RISE, ESCALATOR_RUN, nextEscalatorDir, toState, addEquipment } from '../src/build/model.ts'
-import { escalatorModule, escalatorSpanOf } from '../src/sim/escalators.ts'
+import { escalatorBandWidth, escalatorBalustradeWidth, escalatorBodyWidth, escalatorCorridorHalf, escalatorLandings, escalatorModule, escalatorSpanOf } from '../src/sim/escalators.ts'
 import { DOUBLE_RAMP_LENGTHS } from '../src/sim/rampLengths.ts'
 import { scenarioStation } from './support/scenario-station.ts'
 import { moduleEnvelope, placementBlocked } from '../src/sim/placement.ts'
 import { stairFacing } from '../src/sim/stairs.ts'
-import { escalatorLandings } from '../src/sim/escalators.ts'
 import { escalatorBasesSolid, rampOpeningAt, rampSlopeCuts } from '../src/sim/openings.ts'
 import { packKey } from '../src/sim/types.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
@@ -257,5 +256,33 @@ test('the demo pre-places the equipment escalator, exact same dimensions', () =>
     const run = Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y)
     assert.equal(run, ESCALATOR_RUN, `${m.id} run is not the equipment's ${ESCALATOR_RUN}`)
     assert.equal(Math.abs(m.to.z - m.from.z), ESCALATOR_RISE, `${m.id} does not climb one storey`)
+  }
+})
+
+test('2 m and 3 m escalators use thickened outer shells inside their exact plan profiles while walkways stay excluded', () => {
+  const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} !== ${b}`)
+  for (const [width, body, balustrade, band, corridor] of [
+    [1, 0.82, 0.66, 0.52, 0.49],
+    [2, 1.92, 1.38, 1.16, 0.99],
+    [3, 2.92, 2.04, 1.74, 1.49],
+  ]) {
+    const esc = createModule('escalator', 0, 0, -5, `esc-${width}`, 0, width, 'up')
+    near(escalatorBodyWidth(esc), body, `escalator ${width}m body`)
+    near(escalatorBalustradeWidth(esc), balustrade, `escalator ${width}m balustrade`)
+    near(escalatorBandWidth(esc), band, `escalator ${width}m band`)
+    near(escalatorCorridorHalf(esc), corridor, `escalator ${width}m corridorHalf`)
+    const env = moduleEnvelope(esc)
+    assert.equal(env.x1 - env.x0, width, `escalator ${width}m profile stays exactly ${width}m`)
+  }
+  for (const [width, body, balustrade, band, corridor] of [
+    [1, 0.82, 0.66, 0.52, 0.49],
+    [2, 1.82, 1.66, 1.52, 0.99],
+    [3, 2.82, 2.66, 2.52, 1.49],
+  ]) {
+    const walk = createModule('walkway', 0, 0, -5, `walk-${width}`, 0, width, 'up')
+    near(escalatorBodyWidth(walk), body, `walkway ${width}m body unchanged`)
+    near(escalatorBalustradeWidth(walk), balustrade, `walkway ${width}m balustrade unchanged`)
+    near(escalatorBandWidth(walk), band, `walkway ${width}m band unchanged`)
+    near(escalatorCorridorHalf(walk), corridor, `walkway ${width}m corridorHalf unchanged`)
   }
 })

@@ -10,7 +10,7 @@ import { balustradeGeometry, groovedPlate, handrailGeometry, newelShoeGeometry, 
 import { applyMetricCladdingUVs } from './RampCladding.ts'
 import { addEscalatorIndicators } from './EscalatorIndicatorModel.ts'
 import { ESCALATOR_SPEED, ESCALATOR_STEP_PITCH, ESCALATOR_FLAT_LENGTH, ESCALATOR_SURFACE_CLEARANCE, ESCALATOR_BASE_BURY } from '../../../sim/constants.ts'
-import { escalatorBalustradeWidth, escalatorBodyWidth, escalatorBandWidth, escalatorInclineRun, escalatorStepHeight } from '../../../sim/escalators.ts'
+import { escalatorBalustradeWidth, escalatorBodyWidth, escalatorBandWidth, escalatorInclineRun, escalatorStepHeight, isWideEscalatorShell } from '../../../sim/escalators.ts'
 import { RAMP_FOOT, ESCALATOR_TRUSS_DEPTH, escalatorTrussOffset } from '../../../sim/rampSurface.ts'
 import type { Module } from '../../../sim/types.ts'
 import { atLeastBalanced, isHighDetail, isLowDetail } from '../tierGeometry.ts'
@@ -325,16 +325,22 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
     }
   }
   const stepW = escalatorBandWidth(mod)
+  const wideShell = isWideEscalatorShell(mod)
   const skirtW = (W - stepW) / 2 + 0.03
-  const skirtShape = skirtGeometry(len, skirtW)
+  const baseSkirtShape = wideShell && atLeastBalanced() ? null : skirtGeometry(len, skirtW)
   for (const s of [-1, 1]) {
     const y = s * (stepW / 2 + skirtW / 2)
+    const railY = s * (railW / 2 + 0.03)
+    const skirtShape = baseSkirtShape ?? skirtGeometry(len, skirtW, railY - y)
     const skirt = new THREE.Mesh(skirtShape, mats.rampSteel)
     skirt.name = 'side-skirt'
     skirt.position.y = y
     g.add(skirt)
     if (isHighDetail()) {
-      const details = new THREE.Mesh(skirtDetailsGeometry(len, skirtW, trussCentre, s, mod.cfg.style === 'steel'), mats.darkSteel)
+      const details = new THREE.Mesh(
+        skirtDetailsGeometry(len, skirtW, trussCentre, s, mod.cfg.style === 'steel', railY - y),
+        mats.darkSteel,
+      )
       details.name = 'side-skirt-trim'
       details.position.y = y
       g.add(details)
@@ -406,10 +412,12 @@ export function buildRampBand(ctx: ModuleContext, mod: Extract<Module, { type: '
       guide.name = 'escalator-handrail-guide'
       g.add(guide)
     }
+    const shoeWidth = wideShell ? skirtW - 0.020 : 0.13
+    const shoeY = wideShell ? s * (stepW / 2 + 0.015 + shoeWidth / 2) : y
     for (const end of [-1, 1] as const) {
-      const shoe = new THREE.Mesh(newelShoeGeometry(len, end), mats.rampSteel)
+      const shoe = new THREE.Mesh(newelShoeGeometry(len, end, shoeWidth), mats.rampSteel)
       shoe.name = 'newel-shoe'
-      shoe.position.y = y
+      shoe.position.y = shoeY
       g.add(shoe)
     }
   }

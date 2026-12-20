@@ -2538,7 +2538,7 @@ namespace Metro.Sim {
                             if (blocked.Count > 0) obstacles = blocked;
                         }
                         int widthBlocks = Math.Max(1, module.Width);
-                        double half = (StationWalkGraphBuilder.EscalatorBalustrade + (widthBlocks - 1) - 2 * StationWalkGraphBuilder.EscalatorSkirtInset) / 2.0;
+                        double half = StationWalkGraphBuilder.EscalatorBalustradeHalf(module.Type, widthBlocks);
                         double dx = module.ToX - module.FromX, dy = module.ToY - module.FromY;
                         double length = Math.Sqrt(dx * dx + dy * dy);
                         if (length >= 1e-6) {
