@@ -7731,6 +7731,97 @@
       }
     },
     {
+      "id": "station.billboard.16x9-2m",
+      "catalogueId": "billboard-16x9-2m",
+      "family": "advertising billboards",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/billboards.ts",
+        "game/src/sim/posterCatalogue.ts",
+        "game/src/render/panelUv.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository-authored procedural billboard lightbox housing (dark steel slab and steel edge frame); the printed poster pixels come from the repository poster catalogue under game/src/assets/posters (landscape-1-jfif)",
+      "licenseRecord": "The housing is repository-authored procedural geometry; the poster artwork is the repository poster catalogue under game/src/assets/posters",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"16x9-2m\"; shape landscape; fixed poster landscape-1-jfif; panel 3.1289 x 1.76 m at 1 m on the local -y wall"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1.6244,
+          -0.5,
+          0
+        ],
+        "max": [
+          1.6244,
+          -0.3078,
+          2
+        ]
+      },
+      "triangles": 3990,
+      "materials": [
+        "billboardPoster",
+        "black",
+        "darkSteel",
+        "steel"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Advert.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/billboard-16x9-2m.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/Billboard16x9_2m.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Advert.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-advert.mjs .preview/unity/advert-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family advert",
+      "parameters": {
+        "paletteId": "billboard-16x9-2m",
+        "variant": "16x9-2m",
+        "shape": "landscape",
+        "posterSlug": "landscape-1-jfif",
+        "posterImage": "512x288",
+        "cells": 4,
+        "panelW": 3.1289,
+        "panelH": 1.76,
+        "panelZ": 1,
+        "totalHeightMetres": 2,
+        "mountFace": "local -y wall",
+        "litFace": "local +y",
+        "stationData": "empty station document (no neighbours, no raised finish)"
+      }
+    },
+    {
       "id": "station.billboard.16x9-3m",
       "catalogueId": "billboard-16x9-3m",
       "family": "advertising billboards",
@@ -7907,6 +7998,97 @@
         "panelH": 3.76,
         "panelZ": 2,
         "totalHeightMetres": 4,
+        "mountFace": "local -y wall",
+        "litFace": "local +y",
+        "stationData": "empty station document (no neighbours, no raised finish)"
+      }
+    },
+    {
+      "id": "station.billboard.4x3-2m",
+      "catalogueId": "billboard-4x3-2m",
+      "family": "advertising billboards",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BillboardModel.ts",
+        "game/src/render/models/pieces/DisplayFrameHardware.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/billboards.ts",
+        "game/src/sim/posterCatalogue.ts",
+        "game/src/render/panelUv.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository-authored procedural billboard lightbox housing (dark steel slab and steel edge frame); the printed poster pixels come from the repository poster catalogue under game/src/assets/posters (landscape-1-jfif)",
+      "licenseRecord": "The housing is repository-authored procedural geometry; the poster artwork is the repository poster catalogue under game/src/assets/posters",
+      "classification": "procedural",
+      "variants": [
+        "cfg.variant = \"4x3-2m\"; shape landscape; fixed poster landscape-1-jfif; panel 2.3467 x 1.76 m at 1 m on the local -y wall"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -1.2333,
+          -0.5,
+          0
+        ],
+        "max": [
+          1.2333,
+          -0.3078,
+          2
+        ]
+      },
+      "triangles": 3766,
+      "materials": [
+        "billboardPoster",
+        "black",
+        "darkSteel",
+        "steel"
+      ],
+      "alphaMaterials": [],
+      "textures": 1,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Advert.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/billboard-4x3-2m.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/Billboard4x3_2m.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Advert.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-advert.mjs .preview/unity/advert-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family advert",
+      "parameters": {
+        "paletteId": "billboard-4x3-2m",
+        "variant": "4x3-2m",
+        "shape": "landscape",
+        "posterSlug": "landscape-1-jfif",
+        "posterImage": "512x288",
+        "cells": 3,
+        "panelW": 2.3467,
+        "panelH": 1.76,
+        "panelZ": 1,
+        "totalHeightMetres": 2,
         "mountFace": "local -y wall",
         "litFace": "local +y",
         "stationData": "empty station document (no neighbours, no raised finish)"

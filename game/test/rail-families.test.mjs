@@ -131,6 +131,14 @@ test('every palette option resolves to a unique folder and isDecorType stays ali
   assert.equal(familyFor('bench-office-1'), null, 'office chair is a plain tile in office')
   assert.equal(folderForModule('bench-steel-1'), 'concourse')
   assert.equal(familyFor('bench-steel-2')?.key, 'bench', 'wide station bench stays in the bench family')
+  assert.equal(folderForModule('billboard-16x9-2m'), 'advertising')
+  assert.equal(familyFor('billboard-16x9-2m')?.key, 'billboard-giant')
+  assert.equal(folderForModule('billboard-4x3-2m'), 'advertising')
+  assert.equal(familyFor('billboard-4x3-2m')?.key, 'billboard-giant')
+  assert.deepEqual(
+    familyOptions(familyFor('billboard-16x9-2m')).map((o) => o.id),
+    ['billboard-16x9-2m', 'billboard-4x3-2m', 'billboard-16x9-3m', 'billboard-4x3-3m', 'billboard-16x9-4m', 'billboard-4x3-4m'],
+  )
   assert.equal(folderForModule('billboard-16x9-3m'), 'advertising')
   assert.equal(familyFor('billboard-16x9-3m')?.key, 'billboard-giant')
   assert.equal(familyFor('billboard-wide')?.key, 'billboard')

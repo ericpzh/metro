@@ -1437,6 +1437,16 @@
       "id": "stair-lift-right",
       "file": "stair-lift-right.png",
       "bytes": 17055
+    },
+    {
+      "id": "billboard-16x9-2m",
+      "file": "billboard-16x9-2m.png",
+      "bytes": 7639
+    },
+    {
+      "id": "billboard-4x3-2m",
+      "file": "billboard-4x3-2m.png",
+      "bytes": 8111
     }
   ]
 }

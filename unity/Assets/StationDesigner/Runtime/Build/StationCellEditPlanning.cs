@@ -1405,7 +1405,7 @@ namespace Metro.Build {
             "1x1", "2x1", "3x1", "1x2", "2x2", "3x2", "1x4", "2x4", "3x4", "4x4",
         };
         static readonly HashSet<string> BillboardVariants = new HashSet<string>(StringComparer.Ordinal) {
-            "16x9-3m", "16x9-4m", "4x3-3m", "4x3-4m", "panorama", "portrait", "square", "standard", "large", "wide",
+            "16x9-2m", "16x9-3m", "16x9-4m", "4x3-2m", "4x3-3m", "4x3-4m", "panorama", "portrait", "square", "standard", "large", "wide",
         };
 
         /// <summary>One spec table's answered variant: an unknown value reads as its default.</summary>

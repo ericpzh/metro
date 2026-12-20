@@ -50,16 +50,20 @@ namespace Metro.Editor {
             Effect = CommandEffect.Destructive, Tags = new[] { "assets" })]
         internal static ExitCode BuildModelTiersCli(
             CommandContext cmd,
-            [CliArg("export-path", "Directory containing balanced/ and low/ exported GLBs.")] string exportPath = null) {
+            [CliArg("export-path", "Directory containing balanced/ and low/ exported GLBs.")] string exportPath = null,
+            [CliArg("only", "Optional comma-separated prefab stems to rebuild without touching other prefabs.")] string only = null) {
             string root = string.IsNullOrWhiteSpace(exportPath)
                 ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".preview", "unity", "model-tiers"))
                 : Path.GetFullPath(exportPath);
-            BuildAllFromExport(root);
+            var filter = string.IsNullOrWhiteSpace(only)
+                ? null
+                : only.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
+            BuildAllFromExport(root, filter);
             cmd.Log.Info("Built independent High/Balanced/Low model tier prefabs from " + root);
             return ExitCode.Success;
         }
 
-        public static void BuildAllFromExport(string exportRoot) {
+        public static void BuildAllFromExport(string exportRoot, IEnumerable<string> onlyPrefabs = null) {
             EnsureFolder("Assets/StationDesigner/Resources");
             EnsureFolder("Assets/StationDesigner/Resources/ModelTiers");
             EnsureFolder(ResourcesTiersRoot + "High");
@@ -70,6 +74,10 @@ namespace Metro.Editor {
             EnsureFolder(TierMeshesRoot + "Low");
 
             var prefabs = RuntimeAndTrainPrefabPaths().ToList();
+            if (onlyPrefabs != null) {
+                var allowed = new HashSet<string>(onlyPrefabs, StringComparer.OrdinalIgnoreCase);
+                prefabs = prefabs.Where(p => allowed.Contains(Path.GetFileNameWithoutExtension(p))).ToList();
+            }
             Debug.Log($"MODEL_TIERS_START prefabs={prefabs.Count} exportRoot={exportRoot}");
 
             // 1. Canonical High tier prefabs: lightweight wrappers referencing Generated/Models/*.glb directly.

@@ -136,7 +136,7 @@ test('a format prints the poster it was given, and an unknown slug a placeholder
 })
 
 test('the formats are a palette of real panels', () => {
-  assert.equal(BILLBOARD_VARIANTS.length, 10)
+  assert.equal(BILLBOARD_VARIANTS.length, 12)
   // The drawn panel fits its run and stays clear of the floor and of the ceiling
   // slab two storeys up — the band `moduleEnvelope` reserves is exactly this one
   // (`panelZ` ± `panelH` / 2, `sim/placement.ts`), which is why a 座椅 on the floor
@@ -184,7 +184,7 @@ test('one material per poster serves every panel size; one geometry per panel', 
  test('large posters retain exact aspect, size and wall backing', async () => {
   const { createModule } = await import('../src/build/model.ts')
   const { wallMountCourses, wallMountMissing } = await import('../src/sim/placement.ts')
-  for (const [variant, ratio, height] of [['16x9-3m', 16/9, 3], ['16x9-4m', 16/9, 4], ['4x3-3m', 4/3, 3], ['4x3-4m', 4/3, 4]]) {
+  for (const [variant, ratio, height] of [['16x9-2m', 16/9, 2], ['16x9-3m', 16/9, 3], ['16x9-4m', 16/9, 4], ['4x3-2m', 4/3, 2], ['4x3-3m', 4/3, 3], ['4x3-4m', 4/3, 4]]) {
     const spec = billboardSpec(variant)
     assert.equal(spec.totalHeight, height)
     assert.ok(Math.abs(spec.panelH + 0.24 - height) < 1e-12)

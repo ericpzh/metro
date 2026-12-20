@@ -1112,6 +1112,10 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   `StationExitArtworkTests`, `RuntimeCatalogueAssetTests`, and `StationModelLodTests`. See
   [city-styles.md](../metro-game/references/city-styles.md).
 
+### Giant Billboards (`billboard-giant`)
+
+- Keep the six multi-metre wall-mounted advertising lightboxes (`16x9-2m` `横版 16:9` `w: 4`, `4x3-2m` `横版 4:3` `w: 3`, `16x9-3m` `特大横版 16:9` `w: 6`, `4x3-3m` `特大横版 4:3` `w: 4`, `16x9-4m` `超大横版 16:9` `w: 7`, `4x3-4m` `超大横版 4:3` `w: 6`, with `totalHeight = 2/3/4 m`, `panelH = totalHeight - 0.24`, `panelZ = totalHeight / 2`, paired 2-column size rows `16:9` then `4:3` in `catalog.ts` `MODULE_OPTIONS` / `GIANT_BILLBOARD_IDS`) in sync across Web (`sim/billboards.ts`, `sim/types.ts`, `build/model/Equipment.ts`, `moduleThumbnails.ts`, `game/public/module-thumbnails/billboard-*.png`, `tools/equipment-low-budgets.mjs`) and Unity (`StationFootprints.BillboardSpec`, `StationEditPlanning.BillboardWidth`, `StationCellEditPlanning.BillboardVariants`, `tools/unity-assets/export-advert.mjs`, `ReviewAdvert.cs`, `catalogue.json`, `runtime-views.json`, `Resources/ModelTiers/{High,Balanced,Low}/Billboard*.prefab`, and `ModelTierPrefabBuilder` `--only` targeted tier rebuilds). Verify with Web `billboard`, `menu-thumbnails`, `rail-families`, `unity/tests/runtime-views.test.mjs`, and Unity EditMode `StationWallAimTests`, `StationModelLodTests`, and `StationPerfLockFreeAndTvTests`.
+
 ### Per-City Network Maps (`linemap`)
 
 - Both `linemap-wall` and `linemap-stand` (`LineMapModel.ts` + `DisplayFrameHardware.ts`)

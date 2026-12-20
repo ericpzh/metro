@@ -354,6 +354,14 @@ namespace Metro.EditModeTests {
             var bare = StationModulePlacement.Resolve(index, WallHit("billboard", 2, 2, 2, 2, 3));
             Assert.AreEqual("wide", bare.Candidate.Text("variant"), "a bare id is the small landscape");
             Assert.AreEqual(1, bare.Candidate.Width);
+            var twoMetre = StationModulePlacement.Resolve(index, WallHit("billboard-16x9-2m", 2, 2, 2, 2, 3));
+            Assert.IsNotNull(twoMetre.Candidate);
+            Assert.AreEqual("16x9-2m", twoMetre.Candidate.Text("variant"));
+            Assert.AreEqual(4, twoMetre.Candidate.Width, "the two-metre 16:9 panel fills four cells");
+            var twoMetre4x3 = StationModulePlacement.Resolve(index, WallHit("billboard-4x3-2m", 2, 2, 2, 2, 3));
+            Assert.IsNotNull(twoMetre4x3.Candidate);
+            Assert.AreEqual("4x3-2m", twoMetre4x3.Candidate.Text("variant"));
+            Assert.AreEqual(3, twoMetre4x3.Candidate.Width, "the two-metre 4:3 panel fills three cells");
         }
 
         [Test]

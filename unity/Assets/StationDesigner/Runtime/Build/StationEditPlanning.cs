@@ -725,8 +725,10 @@ namespace Metro.Build {
         /// <summary>`billboardSpec(variant).w`: the cells a board fills (the sized panels first).</summary>
         public static int BillboardWidth(string variant) {
             switch (variant ?? "") {
+                case "16x9-2m": return 4;
                 case "16x9-3m": return 6;
                 case "16x9-4m": return 7;
+                case "4x3-2m": return 3;
                 case "4x3-3m": return 4;
                 case "4x3-4m": return 6;
                 case "panorama": return 3;

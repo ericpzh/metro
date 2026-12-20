@@ -34,8 +34,10 @@ const MODELS = [
   { paletteId: 'billboard-panorama', prefab: 'BillboardPanorama', id: 'station.billboard.panorama' },
   { paletteId: 'billboard-portrait', prefab: 'BillboardPortrait', id: 'station.billboard.portrait' },
   { paletteId: 'billboard-square', prefab: 'BillboardSquare', id: 'station.billboard.square' },
+  { paletteId: 'billboard-16x9-2m', prefab: 'Billboard16x9_2m', id: 'station.billboard.16x9-2m' },
   { paletteId: 'billboard-16x9-3m', prefab: 'Billboard16x9_3m', id: 'station.billboard.16x9-3m' },
   { paletteId: 'billboard-16x9-4m', prefab: 'Billboard16x9_4m', id: 'station.billboard.16x9-4m' },
+  { paletteId: 'billboard-4x3-2m', prefab: 'Billboard4x3_2m', id: 'station.billboard.4x3-2m' },
   { paletteId: 'billboard-4x3-3m', prefab: 'Billboard4x3_3m', id: 'station.billboard.4x3-3m' },
   { paletteId: 'billboard-4x3-4m', prefab: 'Billboard4x3_4m', id: 'station.billboard.4x3-4m' },
 ].map(spec => ({ ...spec, file: `${spec.paletteId}.glb` }))

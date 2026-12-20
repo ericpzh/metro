@@ -1207,8 +1207,10 @@ namespace Metro.Build {
         /// <summary>Port of <c>billboardSpec</c> (the placement/clearance fields only).</summary>
         public static BillboardSpecValue BillboardSpec(StationModuleRecord m) {
             switch (m.Config.Text("variant")) {
+                case "16x9-2m": return new BillboardSpecValue(4, (2 - 0.24) * 16 / 9, 2 - 0.24, 1, 2);
                 case "16x9-3m": return new BillboardSpecValue(6, (3 - 0.24) * 16 / 9, 3 - 0.24, 1.5, 3);
                 case "16x9-4m": return new BillboardSpecValue(7, (4 - 0.24) * 16 / 9, 4 - 0.24, 2, 4);
+                case "4x3-2m": return new BillboardSpecValue(3, (2 - 0.24) * 4 / 3, 2 - 0.24, 1, 2);
                 case "4x3-3m": return new BillboardSpecValue(4, (3 - 0.24) * 4 / 3, 3 - 0.24, 1.5, 3);
                 case "4x3-4m": return new BillboardSpecValue(6, (4 - 0.24) * 4 / 3, 4 - 0.24, 2, 4);
                 case "panorama": return new BillboardSpecValue(3, 2.82, 0.75, 1.65, 0);

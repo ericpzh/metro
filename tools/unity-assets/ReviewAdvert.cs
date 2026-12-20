@@ -21,7 +21,7 @@ namespace Metro.AssetExample
     {
         private const string Folder = "Assets/AdvertProof";
         private const string Scene = Folder + "/Advert.unity";
-        private const int Count = 10;
+        private const int Count = 12;
         /// <summary>Row spacing, metres: the 6.8 m 16x9-4m panel is the widest piece.</summary>
         private const float Spacing = 7.2f;
 
@@ -117,8 +117,10 @@ namespace Metro.AssetExample
             new Expected { paletteId = "billboard-panorama", variant = "panorama", prefab = "BillboardPanorama", id = "station.billboard.panorama", shape = "panorama", posterSlug = "landscape-1-jfif", cells = 3, panelW = 2.82f, panelH = 0.75f, panelZ = 1.65f },
             new Expected { paletteId = "billboard-portrait", variant = "portrait", prefab = "BillboardPortrait", id = "station.billboard.portrait", shape = "portrait", posterSlug = "portrait-1-jpeg", cells = 1, panelW = 0.8f, panelH = 1.16f, panelZ = 1.7f },
             new Expected { paletteId = "billboard-square", variant = "square", prefab = "BillboardSquare", id = "station.billboard.square", shape = "square", posterSlug = "square-18-jpg", cells = 1, panelW = 0.8f, panelH = 0.8f, panelZ = 1.55f },
+            new Expected { paletteId = "billboard-16x9-2m", variant = "16x9-2m", prefab = "Billboard16x9_2m", id = "station.billboard.16x9-2m", shape = "landscape", posterSlug = "landscape-1-jfif", cells = 4, panelW = 1.76f * 16f / 9f, panelH = 1.76f, panelZ = 1f, totalHeight = 2f },
             new Expected { paletteId = "billboard-16x9-3m", variant = "16x9-3m", prefab = "Billboard16x9_3m", id = "station.billboard.16x9-3m", shape = "landscape", posterSlug = "landscape-1-jfif", cells = 6, panelW = 2.76f * 16f / 9f, panelH = 2.76f, panelZ = 1.5f, totalHeight = 3f },
             new Expected { paletteId = "billboard-16x9-4m", variant = "16x9-4m", prefab = "Billboard16x9_4m", id = "station.billboard.16x9-4m", shape = "landscape", posterSlug = "landscape-1-jfif", cells = 7, panelW = 3.76f * 16f / 9f, panelH = 3.76f, panelZ = 2f, totalHeight = 4f },
+            new Expected { paletteId = "billboard-4x3-2m", variant = "4x3-2m", prefab = "Billboard4x3_2m", id = "station.billboard.4x3-2m", shape = "landscape", posterSlug = "landscape-1-jfif", cells = 3, panelW = 1.76f * 4f / 3f, panelH = 1.76f, panelZ = 1f, totalHeight = 2f },
             new Expected { paletteId = "billboard-4x3-3m", variant = "4x3-3m", prefab = "Billboard4x3_3m", id = "station.billboard.4x3-3m", shape = "landscape", posterSlug = "landscape-1-jfif", cells = 4, panelW = 2.76f * 4f / 3f, panelH = 2.76f, panelZ = 1.5f, totalHeight = 3f },
             new Expected { paletteId = "billboard-4x3-4m", variant = "4x3-4m", prefab = "Billboard4x3_4m", id = "station.billboard.4x3-4m", shape = "landscape", posterSlug = "landscape-1-jfif", cells = 6, panelW = 3.76f * 4f / 3f, panelH = 3.76f, panelZ = 2f, totalHeight = 4f },
         };

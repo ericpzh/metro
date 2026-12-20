@@ -48,8 +48,10 @@ export interface BillboardSpec {
  * without stretching, and the portrait and square sit inside their cells.
  */
 export const BILLBOARD_SPECS: Record<BillboardVariant, BillboardSpec> = {
+  '16x9-2m': { variant: '16x9-2m', label: msg('billboard_16x9_2m'), w: 4, panelW: (2 - 0.24) * 16 / 9, panelH: 2 - 0.24, panelZ: 2 / 2, totalHeight: 2, shape: 'landscape', family: ['16x9-2m'] },
   '16x9-3m': { variant: '16x9-3m', label: msg('billboard_16x9_3m'), w: 6, panelW: (3 - 0.24) * 16 / 9, panelH: 3 - 0.24, panelZ: 3 / 2, totalHeight: 3, shape: 'landscape', family: ['16x9-3m'] },
   '16x9-4m': { variant: '16x9-4m', label: msg('billboard_16x9_4m'), w: 7, panelW: (4 - 0.24) * 16 / 9, panelH: 4 - 0.24, panelZ: 4 / 2, totalHeight: 4, shape: 'landscape', family: ['16x9-4m'] },
+  '4x3-2m': { variant: '4x3-2m', label: msg('billboard_4x3_2m'), w: 3, panelW: (2 - 0.24) * 4 / 3, panelH: 2 - 0.24, panelZ: 2 / 2, totalHeight: 2, shape: 'landscape', family: ['4x3-2m'] },
   '4x3-3m': { variant: '4x3-3m', label: msg('billboard_4x3_3m'), w: 4, panelW: (3 - 0.24) * 4 / 3, panelH: 3 - 0.24, panelZ: 3 / 2, totalHeight: 3, shape: 'landscape', family: ['4x3-3m'] },
   '4x3-4m': { variant: '4x3-4m', label: msg('billboard_4x3_4m'), w: 6, panelW: (4 - 0.24) * 4 / 3, panelH: 4 - 0.24, panelZ: 4 / 2, totalHeight: 4, shape: 'landscape', family: ['4x3-4m'] },
   wide: {
@@ -119,7 +121,7 @@ export const BILLBOARD_SPECS: Record<BillboardVariant, BillboardSpec> = {
  * Every variant, in palette order: the landscape family shortest first, so the
  * sub-menu reads 横版 → 标准 → 大横版 → 长幅, then the tall ones.
  */
-export const BILLBOARD_VARIANTS: readonly BillboardVariant[] = ['wide', 'standard', 'large', 'panorama', 'portrait', 'square', '16x9-3m', '16x9-4m', '4x3-3m', '4x3-4m']
+export const BILLBOARD_VARIANTS: readonly BillboardVariant[] = ['wide', 'standard', 'large', 'panorama', 'portrait', 'square', '16x9-2m', '4x3-2m', '16x9-3m', '4x3-3m', '16x9-4m', '4x3-4m']
 
 /** The variant the palette shows first in the 广告牌 sub-menu. */
 export const DEFAULT_BILLBOARD_VARIANT: BillboardVariant = 'wide'

@@ -3,7 +3,7 @@
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
     "prefab": 209,
-    "live": 105,
+    "live": 107,
     "generated": 26
   },
   "problems": [],
@@ -162,6 +162,21 @@
       "cells": 2
     },
     {
+      "key": "billboard-16x9-2m",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/Billboard16x9_2m.prefab",
+      "palette": true,
+      "status": "DONE",
+      "binding": "poster-panels",
+      "recipeId": "station.billboard.16x9-2m",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 4
+    },
+    {
       "key": "billboard-16x9-3m",
       "kind": "live",
       "prefab": "Assets/StationDesigner/Generated/Prefabs/Billboard16x9_3m.prefab",
@@ -190,6 +205,21 @@
         1
       ],
       "cells": 7
+    },
+    {
+      "key": "billboard-4x3-2m",
+      "kind": "live",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/Billboard4x3_2m.prefab",
+      "palette": true,
+      "status": "DONE",
+      "binding": "poster-panels",
+      "recipeId": "station.billboard.4x3-2m",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 3
     },
     {
       "key": "billboard-4x3-3m",

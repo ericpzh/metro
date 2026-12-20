@@ -133,9 +133,11 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'billboard-panorama', label: msg('wide_3_75_1'), type: 'billboard', w: 3, h: 1 },
   { id: 'billboard-portrait', label: msg('portrait_0_7_1'), type: 'billboard', w: 1, h: 1 },
   { id: 'billboard-square', label: msg('square_1_1'), type: 'billboard', w: 1, h: 1 },
+  { id: 'billboard-16x9-2m', label: msg('billboard_16x9_2m'), type: 'billboard', w: 4, h: 2 },
+  { id: 'billboard-4x3-2m', label: msg('billboard_4x3_2m'), type: 'billboard', w: 3, h: 2 },
   { id: 'billboard-16x9-3m', label: msg('billboard_16x9_3m'), type: 'billboard', w: 6, h: 3 },
-  { id: 'billboard-16x9-4m', label: msg('billboard_16x9_4m'), type: 'billboard', w: 7, h: 4 },
   { id: 'billboard-4x3-3m', label: msg('billboard_4x3_3m'), type: 'billboard', w: 4, h: 3 },
+  { id: 'billboard-16x9-4m', label: msg('billboard_16x9_4m'), type: 'billboard', w: 7, h: 4 },
   { id: 'billboard-4x3-4m', label: msg('billboard_4x3_4m'), type: 'billboard', w: 6, h: 4 },
   { id: 'monitor-ceiling', label: msg('monitor_ceiling'), type: 'monitor', w: 1, h: 1 },
   { id: 'monitor-wall', label: msg('monitor_wall'), type: 'monitor', w: 3, h: 1 },
@@ -619,7 +621,7 @@ function isStairFamilyType(id: string): boolean {
 }
 
 const GIANT_BILLBOARD_IDS: ReadonlySet<string> = new Set([
-  'billboard-16x9-3m', 'billboard-16x9-4m', 'billboard-4x3-3m', 'billboard-4x3-4m',
+  'billboard-16x9-2m', 'billboard-4x3-2m', 'billboard-16x9-3m', 'billboard-4x3-3m', 'billboard-16x9-4m', 'billboard-4x3-4m',
 ])
 
 function isGiantBillboardType(id: string): boolean {
