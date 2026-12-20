@@ -4,11 +4,11 @@
 // players reach for — it lifts equipment as well as finishes. Moved verbatim
 // from app/Viewport.tsx (GAME-SPEC §8: 材质 paint tools).
 
-import { eraseFaces, faceFinish, fillSurface, paintFaces, paintRoofModules, paintRoofSurface, paintStairSurface, paintPillarSurface, paintBridgeSurface, paintTrackSurface, paintTunnelCasing, roofsInRect } from '../../build/model.ts'
+import { eraseFaces, faceFinish, fillSurface, fillVolume, paintFaces, paintRoofModules, paintRoofSurface, paintStairSurface, paintPillarSurface, paintBridgeSurface, paintTrackSurface, paintTunnelCasing, roofsInRect, surfaceRegion, volumeFaces, type StationState, type VolumeFaceTarget } from '../../build/model.ts'
 import { DEFAULT_ROOF_FINISH, ROOF_THICKNESS, TRUSS_ROOF_BASE } from '../../sim/structures.ts'
 import { DEFAULT_MATERIAL, finishDef } from '../../sim/finishes.ts'
 import { hasRoundTunnel } from '../../sim/tunnel.ts'
-import type { FinishId, Module } from '../../sim/types.ts'
+import type { Face, FinishId, Module } from '../../sim/types.ts'
 import type { SceneRenderer } from '../../render/scene.ts'
 import { useStore } from '../store.ts'
 import { dominantFace, faceTargets, planeCells } from './geometry/faces.ts'
@@ -43,6 +43,33 @@ function previewRoof(m: RoofModule): RoofModule {
 
 export class PaintTool extends ToolController {
   readonly tool = 'paint' as const
+  private surfaceCache: { station: StationState; key: string; cells: Array<[number, number, number]> } | null = null
+  private volumeCache: { station: StationState; key: string; targets: VolumeFaceTarget[] } | null = null
+  private lastHover: NonNullable<PointerInfo['hit']> | null = null
+
+  clearHover(): void {
+    this.lastHover = null
+  }
+
+  private cachedSurface(station: StationState, cell: [number, number, number], face: Face): Array<[number, number, number]> {
+    const key = `${cell[0]},${cell[1]},${cell[2]}:${face}`
+    if (this.surfaceCache && this.surfaceCache.station === station && this.surfaceCache.key === key) {
+      return this.surfaceCache.cells
+    }
+    const cells = surfaceRegion(station, cell[0], cell[1], cell[2], face)
+    this.surfaceCache = { station, key, cells }
+    return cells
+  }
+
+  private cachedVolume(station: StationState, cell: [number, number, number]): VolumeFaceTarget[] {
+    const key = `${cell[0]},${cell[1]},${cell[2]}`
+    if (this.volumeCache && this.volumeCache.station === station && this.volumeCache.key === key) {
+      return this.volumeCache.targets
+    }
+    const targets = volumeFaces(station, cell[0], cell[1], cell[2])
+    this.volumeCache = { station, key, targets }
+    return targets
+  }
 
   private resolveRoofTarget(
     scene: SceneRenderer | null,
@@ -67,6 +94,44 @@ export class PaintTool extends ToolController {
     }
     if (info.hit) return [info.hit.cell[0], info.hit.cell[1], p.anchor[2]]
     return p.anchor
+  }
+
+  private renderHoverFace(
+    scene: SceneRenderer,
+    st: ReturnType<typeof useStore.getState>,
+    hit: NonNullable<PointerInfo['hit']>,
+  ): void {
+    if (st.paintMode === 'pick' || !hit.solid) {
+      scene.clearFaceGhost()
+      return
+    }
+    const face = dominantFace(hit.normal)
+    if (st.paintMode === 'volume') {
+      const vol = this.cachedVolume(st.station, hit.cell)
+      if (vol.length > 0 && typeof scene.setMultiFaceGhost === 'function') {
+        scene.setMultiFaceGhost(vol, paintColour(0, st.paintFinish))
+      } else {
+        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+      }
+    } else if (st.paintMode === 'surface') {
+      const region = this.cachedSurface(st.station, hit.cell, face)
+      scene.setFaceGhost(
+        region.length > 0 ? region : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
+        face,
+        paintColour(0, st.paintFinish),
+      )
+    } else {
+      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(0, st.paintFinish))
+    }
+  }
+
+  override refreshHover(): void {
+    const scene = this.ctx.scene()
+    const hit = this.lastHover
+    if (!scene || !hit || this.ctx.paint?.current?.active) return
+    const st = useStore.getState()
+    if (st.tool !== 'paint') return
+    this.renderHoverFace(scene, st, hit)
   }
 
   onDown(info: PointerInfo): void {
@@ -190,7 +255,23 @@ export class PaintTool extends ToolController {
       sy: info.clientY,
       downTime: performance.now(),
     }
-    scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(info.button, st.paintFinish))
+    if (info.button !== 2 && st.paintMode === 'volume') {
+      const vol = this.cachedVolume(st.station, hit.cell)
+      if (vol.length > 0 && typeof scene.setMultiFaceGhost === 'function') {
+        scene.setMultiFaceGhost(vol, paintColour(0, st.paintFinish))
+      } else {
+        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+      }
+    } else if (info.button !== 2 && st.paintMode === 'surface') {
+      const region = this.cachedSurface(st.station, hit.cell, face)
+      scene.setFaceGhost(
+        region.length > 0 ? region : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
+        face,
+        paintColour(0, st.paintFinish),
+      )
+    } else {
+      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(info.button, st.paintFinish))
+    }
   }
 
   onMove(info: PointerInfo): void {
@@ -223,13 +304,18 @@ export class PaintTool extends ToolController {
     const stairId = this.pickModuleAt(info)
     const stair = stairId ? st.station.modules.find((m) => m.id === stairId) : undefined
     if (stair && (stair.type === 'stair' || stair.type === 'roof' || stair.type === 'pillar' || stair.type === 'track')) {
+      this.lastHover = null
       scene.clearFaceGhost()
       scene.setModulePreview(stair.type === 'track' && hasRoundTunnel(stair) ? null : stair, false)
       scene.setCursor([stair.x, stair.y, stair.z], true)
       return
     }
     scene.setModulePreview(null)
-    if (!hit) return
+    if (!hit) {
+      this.lastHover = null
+      return
+    }
+    this.lastHover = hit
     if (p?.active) {
       // The rectangle runs to the cell under the pointer, on the anchor plane.
       const key = [...p.anchor, ...hit.cell, p.face, p.button, st.paintFinish].join(':')
@@ -238,11 +324,8 @@ export class PaintTool extends ToolController {
         const cells = planeCells(p.anchor, hit.cell, p.face)
         scene.setFaceGhost(faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), p.face, paintColour(p.button, st.paintFinish))
       })
-    } else if (st.paintMode !== 'pick' && hit.solid) {
-      const face = dominantFace(hit.normal)
-      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(0, st.paintFinish))
     } else {
-      scene.clearFaceGhost()
+      this.renderHoverFace(scene, st, hit)
     }
     scene.setCursor(hit.cell, true)
   }
@@ -283,7 +366,9 @@ export class PaintTool extends ToolController {
           ? eraseFaces(st.station, targets, p.face)
           : !rect && st.paintMode === 'surface'
             ? fillSurface(st.station, p.anchor[0], p.anchor[1], p.anchor[2], p.face, st.paintFinish)
-            : paintFaces(st.station, targets, p.face, st.paintFinish)
+            : !rect && st.paintMode === 'volume'
+              ? fillVolume(st.station, p.anchor[0], p.anchor[1], p.anchor[2], st.paintFinish)
+              : paintFaces(st.station, targets, p.face, st.paintFinish)
       if (next !== st.station) st.commit(next)
     }
   }

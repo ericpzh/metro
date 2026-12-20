@@ -1106,6 +1106,10 @@ export const messages = {
     "zh": "整面",
     "en": "Whole face"
   },
+  "whole_volume": {
+    "zh": "整块",
+    "en": "Whole volume"
+  },
   "block": {
     "zh": "方块",
     "en": "Block"

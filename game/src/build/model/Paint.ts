@@ -3,7 +3,7 @@
 import { DEFAULT_FINISH, finishOf } from '../../sim/finishes.ts';
 import { GROUND_Z, PAINTED_GROUND, withGround } from '../../sim/ground.ts';
 import { blockIndex } from '../../sim/blockIndex.ts';
-import { boundaryFace, contactFaceCovered } from '../../sim/contactFinishes.ts';
+import { boundaryFace, contactFaceCovered, shapeContains } from '../../sim/contactFinishes.ts';
 import { floorBand } from '../../sim/floors.ts';
 import { stationRampSlopeCuts, type SlopeCut } from '../../sim/openings.ts';
 import { blockReason } from '../validation.ts';
@@ -267,7 +267,7 @@ export function paintPillarSurface(state: StationState, id: string, finish: Fini
  * cut off a depth-first walk in an order the player cannot see: a large
  * floor could lose cells beside the one that was clicked while the rest painted.
  */
-export function fillSurface(state: StationState, x: number, y: number, z: number, face: Face, finish: FinishId): StationState {
+export function surfaceRegion(state: StationState, x: number, y: number, z: number, face: Face): Array<[number, number, number]> {
   const index = blockIndex(state.cells, state.modules);
   let solid = index.solid;
   if (z === GROUND_Z && face === 'bottom') {
@@ -323,7 +323,37 @@ export function fillSurface(state: StationState, x: number, y: number, z: number
       (shape?.kind === 'cuts' && cutInnerFaces(shape.mask).includes(face)) ||
       (isHalfWallShape(shape) && halfWallInnerFace(shape.side) === face);
   };
-  if (!exposed(x, y, z)) return state;
+  // On horizontal surfaces (ceilings and floors), two exposed neighbours only
+  // belong to one surface when their unoccluded regions actually meet along the
+  // shared cell edge. A thin wall, corner, or 45° tri-plan wall beneath a
+  // ceiling leaves part of each cell exposed while sealing the edge between the
+  // two sides.
+  const sharedEdgeOpen = (cx: number, cy: number, cz: number, dx: number, dy: number): boolean => {
+    if (vertical) return true;
+    const shapeA = thin.get(cellKey(cx, cy, cz)) ?? null;
+    const shapeB = thin.get(cellKey(cx + dx, cy + dy, cz)) ?? null;
+    const slopeA = shapeA?.kind === 'triangle' && triangleSlopeFace(shapeA.triangle, shapeA.side) === face;
+    const slopeB = shapeB?.kind === 'triangle' && triangleSlopeFace(shapeB.triangle, shapeB.side) === face;
+    const [sx, sy, sz] = step;
+    const occA = !slopeA && occupied(cx + sx, cy + sy, cz + sz);
+    const occB = !slopeB && occupied(cx + dx + sx, cy + dy + sy, cz + sz);
+    if (!shapeA && !shapeB && !occA && !occB) return true;
+    const shapeOccA = occA ? (thin.get(cellKey(cx + sx, cy + sy, cz + sz)) ?? null) : null;
+    const shapeOccB = occB ? (thin.get(cellKey(cx + dx + sx, cy + dy + sy, cz + sz)) ?? null) : null;
+    for (const t of [0.25, 0.75]) {
+      const ax = dx !== 0 ? (dx > 0 ? 1 : 0) : t;
+      const ay = dy !== 0 ? (dy > 0 ? 1 : 0) : t;
+      const az = sz > 0 ? 1 : 0;
+      const openA = (slopeA || shapeContains(shapeA, [ax, ay, az])) && !(occA && shapeContains(shapeOccA, [ax, ay, az - sz]));
+      if (!openA) continue;
+      const bx = ax - dx;
+      const by = ay - dy;
+      const openB = (slopeB || shapeContains(shapeB, [bx, by, az])) && !(occB && shapeContains(shapeOccB, [bx, by, az - sz]));
+      if (openB) return true;
+    }
+    return false;
+  };
+  if (!exposed(x, y, z)) return [];
   const seen = new Set<string>([cellKey(x, y, z)]);
   const queue: Array<[number, number, number]> = [[x, y, z]];
   const region: Array<[number, number, number]> = [];
@@ -340,12 +370,169 @@ export function fillSurface(state: StationState, x: number, y: number, z: number
       const ny = cy + dy;
       const nz = cz + dz;
       const k = cellKey(nx, ny, nz);
-      if (seen.has(k) || !exposed(nx, ny, nz) || inset(cx, cy, cz) !== inset(nx, ny, nz)) continue;
+      if (seen.has(k) || !exposed(nx, ny, nz) || inset(cx, cy, cz) !== inset(nx, ny, nz) || !sharedEdgeOpen(cx, cy, cz, dx, dy)) continue;
       seen.add(k);
       queue.push([nx, ny, nz]);
     }
   }
-  return paintFaces(state, region, face, finish);
+  return region;
+}
+
+export function fillSurface(state: StationState, x: number, y: number, z: number, face: Face, finish: FinishId): StationState {
+  const region = surfaceRegion(state, x, y, z, face);
+  return region.length > 0 ? paintFaces(state, region, face, finish) : state;
+}
+
+/** One exposed face of a detected rectangular volume (`整块`). */
+export interface VolumeFaceTarget {
+  cell: [number, number, number];
+  face: Face;
+}
+
+/** Caps on rectangular volume detection (`整块`) so huge floor slabs are refused cleanly. */
+const MAX_VOLUME_FOOTPRINT = 256;
+const MAX_VOLUME_HEIGHT = 64;
+
+/**
+ * Detect whether `(x, y, z)` belongs to an unambiguous rectangular cuboid volume
+ * (`整块`) — e.g. a freestanding `1×1×4` pillar, an `a×b×4` wall between floor
+ * and ceiling, or an `a×b×2` trunk resting on a floor — and return all of its
+ * exposed exterior faces.
+ *
+ * Returns an empty array (refusal) whenever the cell cannot be unambiguously
+ * assigned to a rectangular full-block cuboid (L/T/U walls, hollow perimeters,
+ * doorway/stepped walls, floors with structures on them, cut shapes, suspended
+ * ceilings, or virtual ground).
+ */
+export function volumeFaces(state: StationState, x: number, y: number, z: number): VolumeFaceTarget[] {
+  const index = blockIndex(state.cells, state.modules);
+  const solid = index.solid;
+  const thin = thinWallSideMap(state.cells, state.modules);
+  const ceilings = new Set<string>();
+  for (const c of state.cells) {
+    if (c.fill === 'solid' && c.tags?.includes('suspended-ceiling')) {
+      ceilings.add(cellKey(c.x, c.y, c.z));
+    }
+  }
+  const isVolumeCell = (px: number, py: number, pz: number): boolean => {
+    const k = cellKey(px, py, pz);
+    return solid.has(k) && !ceilings.has(k) && !thin.has(k);
+  };
+  const isAnySolid = (px: number, py: number, pz: number): boolean => {
+    const k = cellKey(px, py, pz);
+    return (!ceilings.has(k) && solid.has(k)) || index.ground(px, py, pz);
+  };
+
+  if (!isVolumeCell(x, y, z)) return [];
+
+  // 1. Horizontal 4-connected component at z through all non-ceiling solids.
+  const seen = new Set<string>([cellKey(x, y, z)]);
+  const queue: Array<[number, number]> = [[x, y]];
+  let x0 = x;
+  let x1 = x;
+  let y0 = y;
+  let y1 = y;
+  while (queue.length > 0) {
+    const [cx, cy] = queue.pop() as [number, number];
+    if (cx < x0) x0 = cx;
+    if (cx > x1) x1 = cx;
+    if (cy < y0) y0 = cy;
+    if (cy > y1) y1 = cy;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      const nk = cellKey(nx, ny, z);
+      if (seen.has(nk) || !isAnySolid(nx, ny, z)) continue;
+      if (!isVolumeCell(nx, ny, z)) return [];
+      seen.add(nk);
+      if (seen.size > MAX_VOLUME_FOOTPRINT) return [];
+      queue.push([nx, ny]);
+    }
+  }
+  const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+  if (seen.size !== area) return [];
+
+  // 2. Greedily extrude downward and upward while adjacent layers share the
+  //    exact same rectangular footprint with a clear lateral perimeter. Stop at
+  //    any layer that differs (air, wider slab, or smaller stepped block above/below).
+  const layerMatches = (pz: number): boolean => {
+    for (let px = x0; px <= x1; px++) {
+      for (let py = y0; py <= y1; py++) {
+        if (!isVolumeCell(px, py, pz)) return false;
+      }
+    }
+    for (let px = x0; px <= x1; px++) {
+      if (isAnySolid(px, y0 - 1, pz) || isAnySolid(px, y1 + 1, pz)) return false;
+    }
+    for (let py = y0; py <= y1; py++) {
+      if (isAnySolid(x0 - 1, py, pz) || isAnySolid(x1 + 1, py, pz)) return false;
+    }
+    return true;
+  };
+
+  let z0 = z;
+  while (layerMatches(z0 - 1)) {
+    z0--;
+    if (z - z0 + 1 > MAX_VOLUME_HEIGHT) return [];
+  }
+
+  let z1 = z;
+  while (layerMatches(z1 + 1)) {
+    z1++;
+    if (z1 - z0 + 1 > MAX_VOLUME_HEIGHT) return [];
+  }
+
+  // 3. Collect all exposed exterior faces of the cuboid [x0..x1] × [y0..y1] × [z0..z1].
+  const out: VolumeFaceTarget[] = [];
+  for (let pz = z0; pz <= z1; pz++) {
+    for (let py = y0; py <= y1; py++) {
+      out.push({ cell: [x0, py, pz], face: 'w' });
+      out.push({ cell: [x1, py, pz], face: 'e' });
+    }
+    for (let px = x0; px <= x1; px++) {
+      out.push({ cell: [px, y0, pz], face: 's' });
+      out.push({ cell: [px, y1, pz], face: 'n' });
+    }
+  }
+  for (let px = x0; px <= x1; px++) {
+    for (let py = y0; py <= y1; py++) {
+      if (!isAnySolid(px, py, z0 - 1)) out.push({ cell: [px, py, z0], face: 'bottom' });
+      if (!isAnySolid(px, py, z1 + 1)) out.push({ cell: [px, py, z1], face: 'top' });
+    }
+  }
+  return out;
+}
+
+/**
+ * Paint every exposed face of the rectangular cuboid volume (`整块`) containing
+ * `(x, y, z)`. Refuses (returns the same state) when `(x, y, z)` does not belong
+ * to an unambiguous rectangular cuboid.
+ */
+export function fillVolume(state: StationState, x: number, y: number, z: number, finish: FinishId): StationState {
+  const targets = volumeFaces(state, x, y, z);
+  if (targets.length === 0) return state;
+  const byCell = new Map<string, Face[]>();
+  for (const { cell: [cx, cy, cz], face } of targets) {
+    const k = cellKey(cx, cy, cz);
+    const list = byCell.get(k);
+    if (list) list.push(face);
+    else byCell.set(k, [face]);
+  }
+  let changed = false;
+  const next = state.cells.map((c) => {
+    if (c.fill !== 'solid') return c;
+    const faces = byCell.get(cellKey(c.x, c.y, c.z));
+    if (!faces) return c;
+    let finishMap = c.finish;
+    for (const face of faces) {
+      if (finishMap?.[face] === finish) continue;
+      if (finishMap === c.finish) finishMap = { ...c.finish };
+      finishMap![face] = finish;
+      changed = true;
+    }
+    return finishMap === c.finish ? c : { ...c, finish: finishMap };
+  });
+  return changed ? { ...state, cells: next } : state;
 }
 
 /** The finish a face currently wears — used by the eyedropper. */

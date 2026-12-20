@@ -1252,6 +1252,11 @@ export class SceneRenderer {
     this.ghostSys.setFaceGhost(cells, face, colour, liftAboveSurfaces)
   }
 
+  setMultiFaceGhost(targets: ReadonlyArray<{ cell: [number, number, number]; face: Face }>, colour: number): void {
+    this.requestRender()
+    this.ghostSys.setMultiFaceGhost(targets, colour)
+  }
+
   clearFaceGhost(): void {
     this.requestRender()
     this.ghostSys.clearFaceGhost()

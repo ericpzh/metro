@@ -171,3 +171,39 @@ export function ForestDensityArt({ density }: { density: 'sparse' | 'medium' | '
     ))}
   </svg>
 }
+
+/**
+ * Paint brush scope glyph on one shared isometric 3D block:
+ * 单块 lights a single face cell, 整面 lights the entire front face with tile
+ * seams, and 整块 shades all three visible faces of the whole block volume.
+ */
+export function PaintModeArt({ mode }: { mode: 'single' | 'surface' | 'volume' }): React.ReactElement {
+  const top = 'M10 2.4L17 6.2L10 10L3 6.2Z'
+  const left = 'M3 6.2L10 10V17.6L3 13.8Z'
+  const right = 'M10 10L17 6.2V13.8L10 17.6Z'
+  const singleCell = 'M6.5 8.1L10 10V13.8L6.5 11.9Z'
+  if (mode === 'volume') {
+    return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.85" strokeLinejoin="round">
+      <path d={top} fill="currentColor" fillOpacity="0.92" />
+      <path d={left} fill="currentColor" fillOpacity="0.58" />
+      <path d={right} fill="currentColor" fillOpacity="0.34" />
+      <path d="M10 2.4L17 6.2V13.8L10 17.6L3 13.8V6.2Z" strokeWidth="0.95" />
+      <path d="M3 6.2L10 10L17 6.2M10 10V17.6" strokeWidth="0.8" opacity="0.9" />
+    </svg>
+  }
+  if (mode === 'surface') {
+    return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+      <path d={top} opacity="0.32" />
+      <path d={right} opacity="0.32" />
+      <path d={left} fill="currentColor" fillOpacity="0.82" strokeWidth="0.95" />
+      <path d="M6.5 8.1V15.7M3 10L10 13.8" stroke="#0b0f16" strokeWidth="0.6" opacity="0.55" />
+    </svg>
+  }
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.8" strokeLinejoin="round">
+    <path d={top} opacity="0.32" />
+    <path d={left} opacity="0.38" />
+    <path d={right} opacity="0.32" />
+    <path d="M6.5 8.1V15.7M3 10L10 13.8" strokeWidth="0.55" opacity="0.28" />
+    <path d={singleCell} fill="currentColor" fillOpacity="0.92" strokeWidth="0.95" />
+  </svg>
+}

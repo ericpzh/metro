@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useStore } from '../../store.ts'
 import { finishPaletteGroups, customFinishId, finishBaseId, finishDef, finishTint } from '../../../sim/finishes.ts'
 import { Block } from '../shared/Block.tsx'
+import { PaintModeArt } from '../shared/AttributeArt.tsx'
 import { ColourTile, NewColorTile } from '../shared/ColourTile.tsx'
 import { InlinePanel, interleaveRows } from '../shared/InlinePanel.tsx'
 import type { SubMenuKey } from '../helpers.ts'
@@ -86,17 +87,15 @@ export function PaintFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey 
               // event and close the OS picker before the player could confirm.
               const menu = `paint:${anchor}` as const
               const savedColours = colourMenu ? customPaintColoursInStation(station, anchor).filter((colour) => colour !== currentColour) : []
+              const activeMode = paintMode === 'surface' || paintMode === 'volume' ? paintMode : 'single'
+              const nextMode = activeMode === 'single' ? 'surface' : activeMode === 'surface' ? 'volume' : 'single'
+              const modeLabel = activeMode === 'single' ? msg('single_block') : activeMode === 'surface' ? msg('whole_face') : msg('whole_volume')
               return [
                 <InlinePanel key={`${menu}-options`} open={subMenu === menu}>
                   <div className="blockGrid">
-                    {([
-                      { id: 'single', label: msg('single_block'), icon: 'single' },
-                      { id: 'surface', label: msg('whole_face'), icon: 'surface' },
-                    ] as const).map((mode) => (
-                      <Block key={mode.id} label={translate(mode.label)} icon={mode.icon} shortcut="Tab"
-                        active={tool === 'paint' && paintMode === mode.id}
-                        onClick={() => { st().setTool('paint'); st().setPaintMode(mode.id) }} />
-                    ))}
+                    <Block label={translate(modeLabel)} art={<PaintModeArt mode={activeMode} />} shortcut="Tab"
+                      active={tool === 'paint'}
+                      onClick={() => { st().setTool('paint'); st().setPaintMode(nextMode) }} />
                   </div>
                   {colourMenu ? (
                     <div className="blockGrid">

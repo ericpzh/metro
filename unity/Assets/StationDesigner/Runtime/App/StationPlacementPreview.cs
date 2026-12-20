@@ -1013,8 +1013,19 @@ namespace Metro.App {
                 StationEditSession.Ghost = Summary("faces");
                 return;
             }
+            if (preview.FaceTargets.Count > 0) {
+                var volMat = preview.Mode == "erase" || preview.Notice.Length > 0
+                    ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
+                    : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
+                for (int i = 0; i < preview.FaceTargets.Count; i++) {
+                    var target = preview.FaceTargets[i];
+                    BuildBox(FaceBounds(target.Cell, target.Face), volMat, cellOwned);
+                }
+                StationEditSession.Ghost = Summary("faces");
+                return;
+            }
             if (preview.Cells.Count == 0) return;
-            var material = preview.Mode == "erase"
+            var material = preview.Mode == "erase" || preview.Notice.Length > 0
                 ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
                 : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
             var wedgeVertices = new List<Vector3>();

@@ -37,10 +37,14 @@ export {
   faceOverride,
   facePresent,
   fillSurface,
+  fillVolume,
   paintFace,
   paintFaces,
   paintStairSurface,
   paintPillarSurface,
+  surfaceRegion,
+  volumeFaces,
+  type VolumeFaceTarget,
 } from './model/Paint.ts';
 export {
   clearCeilingZoneLabels,

@@ -18,7 +18,7 @@ import { groundWindow, PAINTED_GROUND, withGround } from '../src/sim/ground.ts'
 import { StationGeometry } from '../src/app/stationGeometry.ts'
 import { PaintTool } from '../src/app/tools/PaintTool.ts'
 import { useStore } from '../src/app/store.ts'
-import { createModule, eraseFace, eraseFaces, faceFinish, facePresent, fillSurface, paintFace, paintFaces, paintStairSurface, toData, toState } from '../src/build/model.ts'
+import { createModule, eraseFace, eraseFaces, faceFinish, facePresent, fillSurface, fillVolume, paintFace, paintFaces, paintStairSurface, toData, toState, volumeFaces } from '../src/build/model.ts'
 import { stationRampSlopeCuts } from '../src/sim/openings.ts'
 import { clearContactFinishes } from '../src/sim/contactFinishes.ts'
 
@@ -712,4 +712,206 @@ test('whole-wall fill floods coplanar 45-degree tri-plan walls and rejects non-c
   }
   assert.equal(filledN.cells.find((c) => c.x === 1 && c.y === 0 && c.z === -3)?.finish?.e, undefined,
     'perpendicular tri-plan:w sharing slot e must not join tri-plan:n flood')
+})
+
+test('whole-surface ceiling and floor floods do not escape across 45-degree tri-plan or half-wall partitions', () => {
+  // 1. Virtual-ground ceiling at z=0 enclosed by straight walls on W/N/S and a
+  //    45-degree tri-plan:s + tri-plan:n diagonal wall on the SE (matching 西塱).
+  const cells = []
+  // West wall x=0, y=0..5; North wall y=5, x=0..5; South wall y=0, x=0..1; East wall x=5, y=4..5
+  for (let y = 0; y <= 5; y++) cells.push({ x: 0, y, z: -1, fill: 'solid', tags: ['wall'] })
+  for (let x = 1; x <= 5; x++) cells.push({ x, y: 5, z: -1, fill: 'solid', tags: ['wall'] })
+  cells.push({ x: 1, y: 0, z: -1, fill: 'solid', tags: ['wall'] })
+  cells.push({ x: 5, y: 4, z: -1, fill: 'solid', tags: ['wall'] })
+  // Diagonal barrier at z=-1 separating NW (inside) from SE (outside virtual ground).
+  for (let y = 0; y <= 3; y++) {
+    cells.push({ x: y + 1, y, z: -1, fill: 'solid', tags: ['wall', 'tri-plan:s'] })
+    cells.push({ x: y + 2, y, z: -1, fill: 'solid', tags: ['wall', 'tri-plan:n'] })
+  }
+  const base = toState({ name: 't', seed: 1, cells, modules: [], lines: [] })
+  const painted = fillSurface(base, 1, 3, 0, 'bottom', 'ceil.panel')
+  // Inside cell above tri-plan:s has an exposed NW triangle connected to the room.
+  assert.equal(painted.cells.find((c) => c.x === 2 && c.y === 1 && c.z === 0)?.finish?.bottom, 'ceil.panel',
+    'ceiling cell above tri-plan:s keeps its exposed NW side in the room flood')
+  // Outside cell above tri-plan:n and beyond must NOT be painted.
+  assert.equal(painted.cells.find((c) => c.x === 3 && c.y === 1 && c.z === 0)?.finish?.bottom, undefined,
+    'ceiling flood must not cross sealed tri-plan:s / tri-plan:n edge')
+  assert.equal(painted.cells.find((c) => c.x === 5 && c.y === 0 && c.z === 0)?.finish?.bottom, undefined,
+    'ceiling flood must stay confined on the room side of the diagonal wall')
+
+  // 2. Ceiling at z=-5 split by a half-wall:e along x=2 at z=-6.
+  const hwCells = []
+  for (let x = 0; x <= 4; x++) {
+    for (let y = 0; y <= 2; y++) {
+      hwCells.push({ x, y, z: -5, fill: 'solid' })
+    }
+  }
+  for (let y = 0; y <= 2; y++) {
+    hwCells.push({ x: 2, y, z: -6, fill: 'solid', tags: ['wall', 'half-wall:e'] })
+  }
+  const hwBase = toState({ name: 't', seed: 1, cells: hwCells, modules: [], lines: [] })
+  const hwPainted = fillSurface(hwBase, 0, 1, -5, 'bottom', 'ceil.panel')
+  assert.equal(hwPainted.cells.find((c) => c.x === 2 && c.y === 1 && c.z === -5)?.finish?.bottom, 'ceil.panel',
+    'west-exposed half of ceiling over half-wall:e joins west room')
+  assert.equal(hwPainted.cells.find((c) => c.x === 3 && c.y === 1 && c.z === -5)?.finish?.bottom, undefined,
+    'ceiling flood must not cross the sealed east edge of half-wall:e')
+
+  // 3. Floor at z=-5 split by a 45-degree tri-plan:s + tri-plan:n wall standing at z=-4.
+  const floorCells = []
+  for (let x = 0; x <= 4; x++) {
+    for (let y = 0; y <= 3; y++) {
+      floorCells.push({ x, y, z: -5, fill: 'solid' })
+    }
+  }
+  for (let y = 0; y <= 3; y++) {
+    floorCells.push({ x: y, y, z: -4, fill: 'solid', tags: ['wall', 'tri-plan:s'] })
+    floorCells.push({ x: y + 1, y, z: -4, fill: 'solid', tags: ['wall', 'tri-plan:n'] })
+  }
+  const floorBase = toState({ name: 't', seed: 1, cells: floorCells, modules: [], lines: [] })
+  const floorPainted = fillSurface(floorBase, 0, 2, -5, 'top', 'floor.tile')
+  assert.equal(floorPainted.cells.find((c) => c.x === 1 && c.y === 1 && c.z === -5)?.finish?.top, 'floor.tile',
+    'floor cell under tri-plan:s keeps its exposed NW side in the room flood')
+  assert.equal(floorPainted.cells.find((c) => c.x === 2 && c.y === 1 && c.z === -5)?.finish?.top, undefined,
+    'floor flood must not cross sealed tri-plan:s / tri-plan:n edge')
+})
+
+test('whole-volume (整块) paints rectangular pillars, walls, and trunks and refuses ambiguous shapes', () => {
+  // Floor slab at z=-5 (0..12 x 0..12) and ceiling slab at z=0 (0..12 x 0..12).
+  const cells = []
+  for (let x = 0; x <= 12; x++) {
+    for (let y = 0; y <= 12; y++) {
+      cells.push({ x, y, z: -5, fill: 'solid' })
+      cells.push({ x, y, z: 0, fill: 'solid' })
+    }
+  }
+  // 1. 1x1x4 pillar at (2, 2, -4..-1), surrounded by a suspended-ceiling ring at z=-1.
+  for (let z = -4; z <= -1; z++) cells.push({ x: 2, y: 2, z, fill: 'solid', tags: ['wall'] })
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    cells.push({ x: 2 + dx, y: 2 + dy, z: -1, fill: 'solid', tags: ['suspended-ceiling'] })
+  }
+  // 2. 3x2x4 freestanding wall at (5..7, 2..3, -4..-1).
+  for (let x = 5; x <= 7; x++)
+    for (let y = 2; y <= 3; y++)
+      for (let z = -4; z <= -1; z++)
+        cells.push({ x, y, z, fill: 'solid', tags: ['wall'] })
+  // 3. 2x3x2 trunk standing on the floor at (2..3, 6..8, -4..-3).
+  for (let x = 2; x <= 3; x++)
+    for (let y = 6; y <= 8; y++)
+      for (let z = -4; z <= -3; z++)
+        cells.push({ x, y, z, fill: 'solid', tags: ['wall'] })
+  // 4. L-shaped wall at (9..10, 6, -4..-1) + (9, 7, -4..-1) — non-rectangular, must refuse.
+  for (let z = -4; z <= -1; z++) {
+    cells.push({ x: 9, y: 6, z, fill: 'solid', tags: ['wall'] })
+    cells.push({ x: 10, y: 6, z, fill: 'solid', tags: ['wall'] })
+    cells.push({ x: 9, y: 7, z, fill: 'solid', tags: ['wall'] })
+  }
+  // 5. Stepped block on floor: bottom 3x2 at (6..8, 10..11, -4) with top 2x2 at (6..7, 10..11, -3).
+  for (let x = 6; x <= 8; x++)
+    for (let y = 10; y <= 11; y++)
+      cells.push({ x, y, z: -4, fill: 'solid', tags: ['wall'] })
+  for (let x = 6; x <= 7; x++)
+    for (let y = 10; y <= 11; y++)
+      cells.push({ x, y, z: -3, fill: 'solid', tags: ['wall'] })
+  // 6. Half-wall at (11, 2, -4..-1) — non-full shape, must refuse.
+  for (let z = -4; z <= -1; z++) {
+    cells.push({ x: 11, y: 2, z, fill: 'solid', tags: ['wall', 'half-wall:e'] })
+  }
+
+  const base = toState({ name: 't', seed: 1, cells, modules: [], lines: [] })
+
+  // 1x1x4 pillar -> 4 sides x 4 courses = 16 faces (no top/bottom).
+  const pillarTargets = volumeFaces(base, 2, 2, -3)
+  assert.equal(pillarTargets.length, 16)
+  const paintedPillar = fillVolume(base, 2, 2, -3, 'wall.tile')
+  for (let z = -4; z <= -1; z++) {
+    const c = paintedPillar.cells.find((cc) => cc.x === 2 && cc.y === 2 && cc.z === z)
+    assert.deepEqual(c?.finish, { w: 'wall.tile', e: 'wall.tile', s: 'wall.tile', n: 'wall.tile' })
+  }
+  assert.equal(paintedPillar.cells.find((cc) => cc.x === 2 && cc.y === 2 && cc.z === -5)?.finish, undefined)
+
+  // 3x2x4 wall -> (3+3+2+2) * 4 = 40 side faces (no top/bottom).
+  assert.equal(volumeFaces(base, 6, 2, -2).length, 40)
+  const paintedWall = fillVolume(base, 6, 2, -2, 'wall.enamel')
+  assert.equal(paintedWall.cells.find((cc) => cc.x === 5 && cc.y === 2 && cc.z === -4)?.finish?.w, 'wall.enamel')
+  assert.equal(paintedWall.cells.find((cc) => cc.x === 5 && cc.y === 2 && cc.z === -4)?.finish?.s, 'wall.enamel')
+  assert.equal(paintedWall.cells.find((cc) => cc.x === 5 && cc.y === 2 && cc.z === -4)?.finish?.e, undefined)
+  assert.equal(paintedWall.cells.find((cc) => cc.x === 7 && cc.y === 3 && cc.z === -1)?.finish?.e, 'wall.enamel')
+  assert.equal(paintedWall.cells.find((cc) => cc.x === 7 && cc.y === 3 && cc.z === -1)?.finish?.n, 'wall.enamel')
+  assert.equal(paintedWall.cells.find((cc) => cc.x === 7 && cc.y === 3 && cc.z === -1)?.finish?.top, undefined)
+
+  // 2x3x2 trunk on floor -> (2+2+3+3)*2 sides + 2*3 top = 26 faces (5 sides, no bottom).
+  const trunkTargets = volumeFaces(base, 2, 7, -3)
+  assert.equal(trunkTargets.length, 26)
+  const paintedTrunk = fillVolume(base, 2, 7, -3, 'wall.plaster')
+  assert.equal(paintedTrunk.cells.find((cc) => cc.x === 2 && cc.y === 6 && cc.z === -3)?.finish?.top, 'wall.plaster')
+  assert.equal(paintedTrunk.cells.find((cc) => cc.x === 2 && cc.y === 6 && cc.z === -3)?.finish?.w, 'wall.plaster')
+  assert.equal(paintedTrunk.cells.find((cc) => cc.x === 2 && cc.y === 6 && cc.z === -3)?.finish?.s, 'wall.plaster')
+  assert.equal(paintedTrunk.cells.find((cc) => cc.x === 2 && cc.y === 6 && cc.z === -4)?.finish?.bottom, undefined)
+
+  // Stepped 2x2 over 3x2: picking bottom 3x2 greedily colors only z=-4 (10 sides + 2 exposed tops = 12) and ignores top 2x2.
+  const bottomStep = volumeFaces(base, 8, 10, -4)
+  assert.equal(bottomStep.length, 12, 'bottom 3x2 tier exposes 10 sides + 2 uncovered top faces')
+  const paintedStep = fillVolume(base, 8, 10, -4, 'wall.tile')
+  assert.equal(paintedStep.cells.find((cc) => cc.x === 8 && cc.y === 10 && cc.z === -4)?.finish?.top, 'wall.tile')
+  assert.equal(paintedStep.cells.find((cc) => cc.x === 6 && cc.y === 10 && cc.z === -4)?.finish?.top, undefined, 'covered top under 2x2 is not painted')
+  assert.equal(paintedStep.cells.find((cc) => cc.x === 6 && cc.y === 10 && cc.z === -3)?.finish, undefined, 'top 2x2 tier is ignored')
+  // Picking top 2x2 colors only the top 2x2 tier (8 sides + 4 tops = 12).
+  assert.equal(volumeFaces(base, 6, 10, -3).length, 12)
+
+  // Refusals: L-wall, virtual ground, suspended ceiling, half-wall.
+  assert.equal(fillVolume(base, 9, 6, -3, 'wall.tile'), base, 'L-shaped wall must be refused')
+  assert.equal(fillVolume(base, 20, 20, 0, 'wall.tile'), base, 'virtual ground must be refused')
+  assert.equal(fillVolume(base, 3, 2, -1, 'wall.tile'), base, 'suspended ceiling must be refused')
+  assert.equal(fillVolume(base, 11, 2, -3, 'wall.tile'), base, 'half-wall must be refused')
+})
+
+test('PaintTool previews the entire flooded surface when hovering in 整面 mode and updates in place on Tab', () => {
+  const cells = []
+  for (let x = 0; x < 4; x++) {
+    for (let z = -3; z <= -1; z++) {
+      cells.push({ x, y: 0, z, fill: 'solid', tags: ['wall'] })
+    }
+  }
+  const station = toState({ name: 'surface-hover', seed: 1, cells, modules: [], lines: [] })
+  const geometry = new StationGeometry().resolve(toData(station))
+  const previews = []
+  const hover = { current: null }
+  const tool = new PaintTool({
+    scene: () => ({
+      setFaceGhost: (targets, face) => previews.push({ kind: 'face', targets, face }),
+      setMultiFaceGhost: (targets) => previews.push({ kind: 'multi', targets }),
+      clearFaceGhost: () => {},
+      setModulePreview: () => {},
+      setCursor: () => {},
+    }),
+    solids: () => geometry.solids,
+    thins: () => geometry.thinSides,
+    slopes: () => geometry.slopeCuts,
+    hover,
+    pickModule: () => null,
+    paint: { current: null },
+  })
+  useStore.setState({ station, tool: 'paint', paintMode: 'single', paintBaseMode: 'single', paintFinish: 'wall.tile' })
+  tool.onMove({
+    clientX: 100,
+    clientY: 100,
+    button: 0,
+    pointerType: 'mouse',
+    hit: { cell: [1, 0, -2], normal: [0, 1, 0], solid: true },
+    preventDefault: () => {},
+  })
+  assert.equal(previews.at(-1).targets.length, 1, 'single mode previews 1 face')
+
+  // Switching to 整面 and refreshing hover updates immediately without pointer move.
+  useStore.setState({ paintMode: 'surface', paintBaseMode: 'surface' })
+  tool.refreshHover()
+  assert.equal(previews.at(-1).kind, 'face')
+  assert.equal(previews.at(-1).face, 'n')
+  assert.equal(previews.at(-1).targets.length, 12, 'hovering in 整面 mode must preview all 12 connected wall faces')
+
+  // Switching to 整块 and refreshing hover updates immediately to the whole cuboid volume.
+  useStore.setState({ paintMode: 'volume', paintBaseMode: 'volume' })
+  tool.refreshHover()
+  assert.equal(previews.at(-1).kind, 'multi')
+  assert.equal(previews.at(-1).targets.length, 34, '整块 refreshHover previews all 34 exposed faces of the 4x1x3 wall under virtual ground z=0')
 })

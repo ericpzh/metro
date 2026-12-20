@@ -234,6 +234,13 @@ export function Icon({ name }: { name: string }): React.ReactElement {
           <path {...s} d="M8 4v12M12 4v12M4 8h12M4 12h12" />
         </>,
       )
+    case 'volume':
+      return svg(
+        <>
+          <path {...s} d="M10 3.2L16.2 6.6v6.8L10 16.8l-6.2-3.4V6.6z" />
+          <path {...s} d="M3.8 6.6L10 10l6.2-3.4M10 10v6.8" />
+        </>,
+      )
     // A turnstile: the cabinet block, its leaf, and the way through beside it.
     case 'turnstile':
       return svg(

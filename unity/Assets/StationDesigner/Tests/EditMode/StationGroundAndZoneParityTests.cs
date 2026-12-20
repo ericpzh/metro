@@ -1458,5 +1458,142 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(9, regionN.Count, "tri-plan:n flood must cover 3 diagonal columns x 3 courses");
             CollectionAssert.DoesNotContain(regionN, new StationCellKey(1, 0, -3), "perpendicular tri-plan:w must not join tri-plan:n flood");
         }
+
+        [Test]
+        public void WholeSurfaceFloodStopsAtTriPlanAndHalfWallPartitions() {
+            // 1. Virtual-ground ceiling at z=0 enclosed by straight walls and a
+            //    45-degree tri-plan:s / tri-plan:n diagonal wall at z=-1.
+            var diag = new StationPaintSnapshot { VirtualGround = true, LevelBase = 0, StoreyHeight = 5 };
+            for (int y = 0; y <= 5; y++) diag.Add(0, y, -1, true, new[] { "wall" });
+            for (int x = 1; x <= 5; x++) diag.Add(x, 5, -1, true, new[] { "wall" });
+            diag.Add(1, 0, -1, true, new[] { "wall" });
+            diag.Add(5, 4, -1, true, new[] { "wall" });
+            for (int y = 0; y <= 3; y++) {
+                diag.Add(y + 1, y, -1, true, new[] { "wall", "tri-plan:s" });
+                diag.Add(y + 2, y, -1, true, new[] { "wall", "tri-plan:n" });
+            }
+            diag.Index().BuildGroundWindow(4);
+
+            var diagRegion = StationFinishEdits.FloodRegion(diag, new StationCellKey(1, 3, 0), StationFace.Bottom);
+            CollectionAssert.Contains(diagRegion, new StationCellKey(2, 1, 0),
+                "ceiling cell above tri-plan:s keeps its exposed NW side in the room flood");
+            CollectionAssert.DoesNotContain(diagRegion, new StationCellKey(3, 1, 0),
+                "ceiling flood must not cross sealed tri-plan:s / tri-plan:n edge");
+            CollectionAssert.DoesNotContain(diagRegion, new StationCellKey(5, 0, 0),
+                "ceiling flood must stay confined on the room side of the diagonal wall");
+
+            // 2. Ceiling at z=-5 split by a half-wall:e along x=2 at z=-6.
+            var hw = new StationPaintSnapshot { VirtualGround = false, LevelBase = 0, StoreyHeight = 5 };
+            for (int x = 0; x <= 4; x++)
+                for (int y = 0; y <= 2; y++)
+                    hw.Add(x, y, -5, true);
+            for (int y = 0; y <= 2; y++)
+                hw.Add(2, y, -6, true, new[] { "wall", "half-wall:e" });
+            hw.Index();
+
+            var hwRegion = StationFinishEdits.FloodRegion(hw, new StationCellKey(0, 1, -5), StationFace.Bottom);
+            CollectionAssert.Contains(hwRegion, new StationCellKey(2, 1, -5),
+                "west-exposed half of ceiling over half-wall:e joins west room");
+            CollectionAssert.DoesNotContain(hwRegion, new StationCellKey(3, 1, -5),
+                "ceiling flood must not cross sealed east edge of half-wall:e");
+
+            // 3. Floor at z=-5 split by a 45-degree tri-plan:s + tri-plan:n wall standing at z=-4.
+            var floor = new StationPaintSnapshot { VirtualGround = false, LevelBase = 0, StoreyHeight = 5 };
+            for (int x = 0; x <= 4; x++)
+                for (int y = 0; y <= 3; y++)
+                    floor.Add(x, y, -5, true);
+            for (int y = 0; y <= 3; y++) {
+                floor.Add(y, y, -4, true, new[] { "wall", "tri-plan:s" });
+                floor.Add(y + 1, y, -4, true, new[] { "wall", "tri-plan:n" });
+            }
+            floor.Index();
+
+            var floorRegion = StationFinishEdits.FloodRegion(floor, new StationCellKey(0, 2, -5), StationFace.Top);
+            CollectionAssert.Contains(floorRegion, new StationCellKey(1, 1, -5),
+                "floor cell under tri-plan:s keeps its exposed NW side in the room flood");
+            CollectionAssert.DoesNotContain(floorRegion, new StationCellKey(2, 1, -5),
+                "floor flood must not cross sealed tri-plan:s / tri-plan:n edge");
+        }
+
+        [Test]
+        public void WholeVolumePaintsRectangularPillarsWallsTrunksAndRefusesAmbiguousShapes() {
+            var snap = new StationPaintSnapshot { VirtualGround = true, LevelBase = 0, StoreyHeight = 5 };
+            for (int x = 0; x <= 12; x++) {
+                for (int y = 0; y <= 12; y++) {
+                    snap.Add(x, y, -5, true);
+                    snap.Add(x, y, 0, true);
+                }
+            }
+            // 1. 1x1x4 pillar at (2, 2, -4..-1) with suspended ceiling ring at z=-1.
+            for (int z = -4; z <= -1; z++) snap.Add(2, 2, z, true, new[] { "wall" });
+            snap.Add(3, 2, -1, true, new[] { "suspended-ceiling" });
+            snap.Add(1, 2, -1, true, new[] { "suspended-ceiling" });
+            snap.Add(2, 3, -1, true, new[] { "suspended-ceiling" });
+            snap.Add(2, 1, -1, true, new[] { "suspended-ceiling" });
+            // 2. 3x2x4 wall at (5..7, 2..3, -4..-1).
+            for (int x = 5; x <= 7; x++)
+                for (int y = 2; y <= 3; y++)
+                    for (int z = -4; z <= -1; z++)
+                        snap.Add(x, y, z, true, new[] { "wall" });
+            // 3. 2x3x2 trunk on floor at (2..3, 6..8, -4..-3).
+            for (int x = 2; x <= 3; x++)
+                for (int y = 6; y <= 8; y++)
+                    for (int z = -4; z <= -3; z++)
+                        snap.Add(x, y, z, true, new[] { "wall" });
+            // 4. L-wall at (9..10, 6) + (9, 7).
+            for (int z = -4; z <= -1; z++) {
+                snap.Add(9, 6, z, true, new[] { "wall" });
+                snap.Add(10, 6, z, true, new[] { "wall" });
+                snap.Add(9, 7, z, true, new[] { "wall" });
+            }
+            // 5. Stepped block: bottom 3x2 at (6..8, 10..11, -4) with top 2x2 at (6..7, 10..11, -3).
+            for (int x = 6; x <= 8; x++)
+                for (int y = 10; y <= 11; y++)
+                    snap.Add(x, y, -4, true, new[] { "wall" });
+            for (int x = 6; x <= 7; x++)
+                for (int y = 10; y <= 11; y++)
+                    snap.Add(x, y, -3, true, new[] { "wall" });
+            // 6. Half-wall at (11, 2, -4..-1).
+            for (int z = -4; z <= -1; z++) snap.Add(11, 2, z, true, new[] { "wall", "half-wall:e" });
+            snap.Index().BuildGroundWindow(4);
+
+            Assert.AreEqual(16, StationFinishEdits.VolumeFaces(snap, new StationCellKey(2, 2, -3)).Count,
+                "1x1x4 pillar must expose 16 side faces");
+            Assert.AreEqual(40, StationFinishEdits.VolumeFaces(snap, new StationCellKey(6, 2, -2)).Count,
+                "3x2x4 wall must expose 40 side faces");
+            var trunk = StationFinishEdits.VolumeFaces(snap, new StationCellKey(2, 7, -3));
+            Assert.AreEqual(26, trunk.Count, "2x3x2 trunk on floor must expose 26 faces (5 sides, no bottom)");
+            Assert.IsFalse(trunk.Any(t => t.Face == StationFace.Bottom), "trunk must not paint ground-facing bottom");
+            Assert.AreEqual(6, trunk.Count(t => t.Face == StationFace.Top), "trunk must paint all 6 top faces");
+
+            // Stepped 2x2 over 3x2: bottom 3x2 greedily paints z=-4 only (10 sides + 2 uncovered top = 12).
+            var bottomStep = StationFinishEdits.VolumeFaces(snap, new StationCellKey(8, 10, -4));
+            Assert.AreEqual(12, bottomStep.Count, "bottom 3x2 tier must expose 10 sides + 2 uncovered top faces");
+            Assert.IsTrue(bottomStep.All(t => t.Cell.Z == -4), "bottom 3x2 tier must ignore top 2x2");
+            Assert.AreEqual(2, bottomStep.Count(t => t.Face == StationFace.Top));
+            Assert.AreEqual(12, StationFinishEdits.VolumeFaces(snap, new StationCellKey(6, 10, -3)).Count,
+                "top 2x2 tier must expose 8 sides + 4 top faces");
+
+            var paintOk = StationFinishEdits.Paint(snap, new StationPaintRequest {
+                X = 2, Y = 2, Z = -3, Face = StationFace.N, Finish = "wall.tile", Mode = StationPaintMode.Volume,
+            });
+            Assert.IsTrue(paintOk.Accepted);
+            Assert.AreEqual(16, paintOk.Writes.Count);
+
+            // Refusals.
+            foreach (var (bad, face) in new[] {
+                (new StationCellKey(9, 6, -3), StationFace.S),  // L-wall
+                (new StationCellKey(15, 15, 0), StationFace.Top), // virtual ground (within ground window)
+                (new StationCellKey(3, 2, -1), StationFace.Bottom), // suspended ceiling
+                (new StationCellKey(11, 2, -3), StationFace.E), // half-wall
+            }) {
+                Assert.AreEqual(0, StationFinishEdits.VolumeFaces(snap, bad).Count, $"Expected refusal at {bad}");
+                var rej = StationFinishEdits.Paint(snap, new StationPaintRequest {
+                    X = bad.X, Y = bad.Y, Z = bad.Z, Face = face, Finish = "wall.tile", Mode = StationPaintMode.Volume,
+                });
+                Assert.IsFalse(rej.Accepted, $"Paint must refuse at {bad}");
+                Assert.AreEqual("not-a-block", rej.Code, $"Expected not-a-block at {bad}");
+            }
+        }
     }
 }

@@ -185,7 +185,7 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
           // for the piece being placed: rail direction, stair or roof width, escalator
           // direction, the 闸机's lane or fence.
           e.preventDefault()
-          if (st.tool === 'paint') st.setPaintMode(st.paintMode === 'single' ? 'surface' : 'single')
+          if (st.tool === 'paint') st.setPaintMode(st.paintMode === 'single' ? 'surface' : st.paintMode === 'surface' ? 'volume' : 'single')
           else if (hostOwnsVerb('cycleCarriedLightPosition')) break
           else if (st.moveDraft?.module.type === 'light') st.cycleMoveLightPosition()
           else if (st.tool === 'module') activateModuleBuilderShortcut(st.moduleType, st, e.shiftKey ? 'Shift+Tab' : 'Tab')

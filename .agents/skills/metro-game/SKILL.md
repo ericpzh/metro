@@ -121,6 +121,20 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     family, and `plateSnap`, previews via `setModulePreview` (normalized so mixed
     finishes still batch), and commits paint or right-drag erase in one undo frame
     while keeping click, `surface` flood, `pick`, and touch tap intact.
+  - Material painting exposes one collapsed `Tab`-cycling mode tile (`PaintFolder.tsx`
+    with isometric `PaintModeArt` in `AttributeArt.tsx`) cycling `single` (`单块`) →
+    `surface` (`整面`) → `volume` (`整块`). Horizontal `surfaceRegion`/`fillSurface`
+    (`build/model/Paint.ts`) and Unity `StationFinishEdits.FloodRegion` require an open
+    shared cell edge (`shapeContains` / `StationCellRules.Contains`) so ceiling/floor
+    floods never cross sealed 45° `tri-plan` or `half-wall` partitions. `volumeFaces` /
+    `fillVolume` (Unity `VolumeFaces` / `StationPaintMode.Volume`) greedily extrude the
+    nearest full-block rectangular cuboid vertically (stopping at air, slabs, or stepped
+    layers), painting only exposed exterior faces and refusing non-rectangular XY
+    footprints, virtual ground, suspended ceilings, and cut pieces. Both Web
+    (`PaintTool.refreshHover` + `Viewport.tsx` `paintMode`/`paintFinish` effect +
+    `GhostSystem.setMultiFaceGhost`) and Unity (`StationPaintTool` hover caches +
+    `StationPlacementPreview.ShowFaces`) preview full `整面` and `整块` targets on hover
+    and refresh immediately on `Tab`.
   - `store`, `toilet`, and `office` are room-purpose zone paints (`Cell.room`) applied
     via `ZoneTool`; buildable `ticket` / `info` booth counters live in the Concourse
     folder (`ConcourseFolder.tsx`) and stand on the pointed block's floor (`facilityStandZ`).

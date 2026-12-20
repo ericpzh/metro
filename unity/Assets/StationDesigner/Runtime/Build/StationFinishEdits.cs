@@ -633,6 +633,7 @@ namespace Metro.Build {
         Dictionary<StationCellKey, StationSlopePatch[]> slopePatches;
         HashSet<StationCellKey> stairCutCells;
         internal IEnumerable<StationCellKey> SuspendedCeilingKeys => suspendedCeilings;
+        public bool IsSuspendedCeiling(StationCellKey key) => suspendedCeilings.Contains(key);
 
         /// <summary>Attach derived ramp underside slope patches (from <c>StationRampOpenings</c>)
         /// so <see cref="StationFinishEdits"/> exposes vertical wall faces beside stairs and escalators.</summary>
@@ -870,8 +871,19 @@ namespace Metro.Build {
         public bool IsGround(StationCellKey key) => IsVirtualGround(key);
     }
 
+    /// <summary>One `(cell, face)` surface target (used by `整块` multi-face volume paint).</summary>
+    public readonly struct StationFaceTarget : IEquatable<StationFaceTarget> {
+        public readonly StationCellKey Cell;
+        public readonly StationFace Face;
+        public StationFaceTarget(StationCellKey cell, StationFace face) { Cell = cell; Face = face; }
+        public bool Equals(StationFaceTarget other) => Cell.Equals(other.Cell) && Face == other.Face;
+        public override bool Equals(object obj) => obj is StationFaceTarget other && Equals(other);
+        public override int GetHashCode() => (Cell.GetHashCode() * 397) ^ (int)Face;
+        public override string ToString() => Cell + "/" + StationFaces.Name(Face);
+    }
+
     /// <summary>How the brush was invoked (`PaintTool`'s left/right button + mode).</summary>
-    public enum StationPaintMode { Single = 0, Surface = 1, Erase = 2 }
+    public enum StationPaintMode { Single = 0, Surface = 1, Erase = 2, Volume = 3 }
 
     /// <summary>
     /// One resolved brush action. The caller resolves the pointer **once** into
@@ -926,7 +938,7 @@ namespace Metro.Build {
             var text = new StringBuilder(160 + Writes.Count * 80);
             text.Append('{');
             text.Append("\"revision\":").Append(ExpectedRevision.ToString(CultureInfo.InvariantCulture));
-            text.Append(",\"mode\":\"").Append(Mode == StationPaintMode.Surface ? "surface" : Mode == StationPaintMode.Erase ? "erase" : "single").Append('"');
+            text.Append(",\"mode\":\"").Append(Mode == StationPaintMode.Volume ? "volume" : Mode == StationPaintMode.Surface ? "surface" : Mode == StationPaintMode.Erase ? "erase" : "single").Append('"');
             text.Append(",\"accepted\":").Append(Accepted ? "true" : "false");
             text.Append(",\"code\":\"").Append(Code).Append('"');
             if (Hit.Finish != null || Accepted) {
@@ -986,6 +998,9 @@ namespace Metro.Build {
     public static class StationFinishEdits {
         /// <summary>Fails a flood that would leave the committed document (host safety cap).</summary>
         public const int DefaultMaxRegionCells = 200000;
+        /// <summary>Caps on rectangular volume detection (`整块`).</summary>
+        public const int MaxVolumeFootprint = 256;
+        public const int MaxVolumeHeight = 64;
 
         /// <summary>
         /// Whether a solid cell presents `face` to the brush (`facePresent`): the face
@@ -1078,11 +1093,11 @@ namespace Metro.Build {
             var ceilingLevels = new Dictionary<StationCellKey, List<int>>();
             var anchorZ = anchor.Z;
             var anchorBand = vertical ? StationFloors.Band(anchorZ, snapshot.Floors, snapshot.LevelBase, snapshot.StoreyHeight) : 0;
+            StationFaces.Step(face, out var stepX, out var stepY, out var stepZ);
             if (vertical) {
-                StationFaces.Step(face, out var sx, out var sy, out var sz);
                 foreach (var key in snapshot.SuspendedCeilingKeys) {
                     ceilings.Add(key);
-                    var column = new StationCellKey(key.X - sx, key.Y - sy, 0);
+                    var column = new StationCellKey(key.X - stepX, key.Y - stepY, 0);
                     if (!ceilingLevels.TryGetValue(column, out var levels)) ceilingLevels[column] = levels = new List<int>();
                     levels.Add(key.Z);
                 }
@@ -1092,6 +1107,36 @@ namespace Metro.Build {
             var groundIsSurface = face == StationFace.Bottom && anchor.Z == StationPaintSnapshot.GroundZ;
             bool Occupied(StationCellKey key) =>
                 (!ceilings.Contains(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
+            bool SharedEdgeOpen(StationCellKey current, StationCellKey next, int dx, int dy) {
+                if (vertical) return true;
+                var shapeA = snapshot.ShapeAt(current);
+                var shapeB = snapshot.ShapeAt(next);
+                var slopeA = shapeA.IsTriangle && StationCellRules.TriangleSlopeFace(shapeA.Triangle, shapeA.Side) == face;
+                var slopeB = shapeB.IsTriangle && StationCellRules.TriangleSlopeFace(shapeB.Triangle, shapeB.Side) == face;
+                var occKeyA = new StationCellKey(current.X + stepX, current.Y + stepY, current.Z + stepZ);
+                var occKeyB = new StationCellKey(next.X + stepX, next.Y + stepY, next.Z + stepZ);
+                var occA = !slopeA && Occupied(occKeyA);
+                var occB = !slopeB && Occupied(occKeyB);
+                if (shapeA.IsFull && shapeB.IsFull && !occA && !occB) return true;
+                var shapeOccA = occA ? snapshot.ShapeAt(occKeyA) : StationCellShape.Full;
+                var shapeOccB = occB ? snapshot.ShapeAt(occKeyB) : StationCellShape.Full;
+                var az = stepZ > 0 ? 1d : 0d;
+                var occZ = az - stepZ;
+                for (int s = 0; s < 2; s++) {
+                    var t = s == 0 ? 0.25 : 0.75;
+                    var ax = dx != 0 ? (dx > 0 ? 1d : 0d) : t;
+                    var ay = dy != 0 ? (dy > 0 ? 1d : 0d) : t;
+                    var openA = (slopeA || StationCellRules.Contains(shapeA, new StationCellPoint(ax, ay, az)))
+                        && !(occA && StationCellRules.Contains(shapeOccA, new StationCellPoint(ax, ay, occZ)));
+                    if (!openA) continue;
+                    var bx = ax - dx;
+                    var by = ay - dy;
+                    var openB = (slopeB || StationCellRules.Contains(shapeB, new StationCellPoint(bx, by, az)))
+                        && !(occB && StationCellRules.Contains(shapeOccB, new StationCellPoint(bx, by, occZ)));
+                    if (openB) return true;
+                }
+                return false;
+            }
             bool Exposed(StationCellKey key) {
                 if (vertical && StationFloors.Band(key.Z, snapshot.Floors, snapshot.LevelBase, snapshot.StoreyHeight) != anchorBand) return false;
                 if (vertical) {
@@ -1126,6 +1171,7 @@ namespace Metro.Build {
                     if (seen.Contains(next)) continue;
                     if (!Exposed(next)) continue;
                     if (InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
+                    if (!SharedEdgeOpen(current, next, dx, dy)) continue;
                     seen.Add(next);
                     queue.Push(next);
                 }
@@ -1141,6 +1187,93 @@ namespace Metro.Build {
             }
             side = StationWallSide.N;
             return false;
+        }
+
+        /// <summary>
+        /// Detect whether <paramref name="anchor"/> belongs to an unambiguous rectangular
+        /// full-block cuboid volume (`整块`) and return all of its exposed exterior faces.
+        /// Returns an empty list (refusal) whenever the cell cannot be unambiguously assigned
+        /// to a rectangular cuboid (L/T/U walls, hollow perimeters, doorway/stepped walls,
+        /// floors with structures on them, cut shapes, suspended ceilings, or virtual ground).
+        /// </summary>
+        public static List<StationFaceTarget> VolumeFaces(StationPaintSnapshot snapshot, StationCellKey anchor) {
+            var result = new List<StationFaceTarget>();
+            if (snapshot == null) return result;
+            bool IsVolumeCell(StationCellKey key) =>
+                snapshot.HasExplicitSolid(key) && !snapshot.IsSuspendedCeiling(key) && snapshot.ShapeAt(key).IsFull;
+            bool IsAnySolid(StationCellKey key) =>
+                (!snapshot.IsSuspendedCeiling(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
+
+            if (!IsVolumeCell(anchor)) return result;
+
+            var seen = new HashSet<StationCellKey> { anchor };
+            var queue = new Stack<StationCellKey>();
+            queue.Push(anchor);
+            int x0 = anchor.X, x1 = anchor.X, y0 = anchor.Y, y1 = anchor.Y, z = anchor.Z;
+            while (queue.Count > 0) {
+                var cur = queue.Pop();
+                if (cur.X < x0) x0 = cur.X;
+                if (cur.X > x1) x1 = cur.X;
+                if (cur.Y < y0) y0 = cur.Y;
+                if (cur.Y > y1) y1 = cur.Y;
+                for (int d = 0; d < 4; d++) {
+                    int nx = cur.X + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                    int ny = cur.Y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                    var next = new StationCellKey(nx, ny, z);
+                    if (seen.Contains(next) || !IsAnySolid(next)) continue;
+                    if (!IsVolumeCell(next)) return result;
+                    seen.Add(next);
+                    if (seen.Count > MaxVolumeFootprint) return result;
+                    queue.Push(next);
+                }
+            }
+            int area = (x1 - x0 + 1) * (y1 - y0 + 1);
+            if (seen.Count != area) return result;
+
+            bool LayerMatches(int pz) {
+                for (int px = x0; px <= x1; px++)
+                    for (int py = y0; py <= y1; py++)
+                        if (!IsVolumeCell(new StationCellKey(px, py, pz))) return false;
+                for (int px = x0; px <= x1; px++)
+                    if (IsAnySolid(new StationCellKey(px, y0 - 1, pz)) || IsAnySolid(new StationCellKey(px, y1 + 1, pz)))
+                        return false;
+                for (int py = y0; py <= y1; py++)
+                    if (IsAnySolid(new StationCellKey(x0 - 1, py, pz)) || IsAnySolid(new StationCellKey(x1 + 1, py, pz)))
+                        return false;
+                return true;
+            }
+
+            int z0 = z;
+            while (LayerMatches(z0 - 1)) {
+                z0--;
+                if (z - z0 + 1 > MaxVolumeHeight) return result;
+            }
+
+            int z1 = z;
+            while (LayerMatches(z1 + 1)) {
+                z1++;
+                if (z1 - z0 + 1 > MaxVolumeHeight) return result;
+            }
+
+            for (int pz = z0; pz <= z1; pz++) {
+                for (int py = y0; py <= y1; py++) {
+                    result.Add(new StationFaceTarget(new StationCellKey(x0, py, pz), StationFace.W));
+                    result.Add(new StationFaceTarget(new StationCellKey(x1, py, pz), StationFace.E));
+                }
+                for (int px = x0; px <= x1; px++) {
+                    result.Add(new StationFaceTarget(new StationCellKey(px, y0, pz), StationFace.S));
+                    result.Add(new StationFaceTarget(new StationCellKey(px, y1, pz), StationFace.N));
+                }
+            }
+            for (int px = x0; px <= x1; px++) {
+                for (int py = y0; py <= y1; py++) {
+                    if (!IsAnySolid(new StationCellKey(px, py, z0 - 1)))
+                        result.Add(new StationFaceTarget(new StationCellKey(px, py, z0), StationFace.Bottom));
+                    if (!IsAnySolid(new StationCellKey(px, py, z1 + 1)))
+                        result.Add(new StationFaceTarget(new StationCellKey(px, py, z1), StationFace.Top));
+                }
+            }
+            return result;
         }
 
         /// <summary>Whether a cell's presented face is an inset surface inside its own cell.</summary>
@@ -1179,6 +1312,23 @@ namespace Metro.Build {
             if (!FacePresent(snapshot, anchor, request.Face)) {
                 result.Code = "face-not-present";
                 result.Message = "no exposed " + StationFaces.Name(request.Face) + " face at " + anchor;
+                return result;
+            }
+            if (request.Mode == StationPaintMode.Volume) {
+                var volume = VolumeFaces(snapshot, anchor);
+                if (volume.Count == 0) {
+                    result.Code = "not-a-block";
+                    result.Message = "cell at " + anchor + " is not part of a rectangular block volume";
+                    return result;
+                }
+                var seenRegion = new HashSet<StationCellKey>();
+                foreach (var target in volume) {
+                    if (seenRegion.Add(target.Cell)) result.Region.Add(target.Cell);
+                    if (snapshot.Find(target.Cell) != null && snapshot.FinishOf(target.Cell, target.Face) == request.Finish) continue;
+                    result.Writes.Add(new StationFaceWrite(target.Cell.X, target.Cell.Y, target.Cell.Z, target.Face, request.Finish));
+                }
+                result.Accepted = true;
+                result.Code = result.Writes.Count == 0 ? "no-change" : "ok";
                 return result;
             }
             List<StationCellKey> region;

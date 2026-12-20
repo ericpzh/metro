@@ -21,7 +21,7 @@ const key = (x: number, y: number, z: number) => `${x},${y},${z}`
 type Point = [number, number, number]
 
 /** A convex piece contains this point in its own unit cell. */
-function contains(shape: CellShape | null, [x, y, z]: Point): boolean {
+export function shapeContains(shape: CellShape | null, [x, y, z]: Point): boolean {
   if (!shape) return true
   if (shape.kind === 'triangle') {
     if (shape.triangle === 'plan') {
@@ -72,7 +72,7 @@ export function boundaryFace(shape: CellShape | null, face: Face): Point[] {
   const points: Point[] = []
   for (const x of xs) for (const y of ys) for (const z of zs) {
     const point: Point = [x, y, z]
-    if (contains(shape, point)) points.push(point)
+    if (shapeContains(shape, point)) points.push(point)
   }
   // A wedge's zero-area edge is not a paintable face.
   return points.length >= 3 ? points : []
@@ -117,7 +117,7 @@ export function contactFaceCovered(
   const direction = neighbours.find(([name]) => name === face)!
   const [, dx, dy, dz] = direction
   const points = boundaryFace(shape, face)
-  return points.length > 0 && points.every(([x, y, z]) => contains(neighbour, [x - dx, y - dy, z - dz]))
+  return points.length > 0 && points.every(([x, y, z]) => shapeContains(neighbour, [x - dx, y - dy, z - dz]))
 }
 
 type SlopePatchMap = ReadonlyMap<number, { axis: 'x' | 'y'; lo: number; hi: number; base?: number; patches?: readonly RampSurfacePatch[] }>

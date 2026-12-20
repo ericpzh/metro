@@ -602,6 +602,51 @@ export class GhostSystem extends SceneSystem {
     if (this.faceGhost.instanceColor) this.faceGhost.instanceColor.needsUpdate = true
   }
 
+  /**
+   * Preview multiple `(cell, face)` quads at once — used by `整块` (whole-volume)
+   * paint mode to highlight every exposed face of a detected rectangular cuboid.
+   */
+  setMultiFaceGhost(targets: ReadonlyArray<{ cell: [number, number, number]; face: Face }>, colour: number): void {
+    this.clearFaceGhost()
+    const n = targets.length
+    if (n === 0) return
+    if (this.faceGhost && n > this.faceGhostCapacity) {
+      this.faceGhost.removeFromParent()
+      this.faceGhost.geometry.dispose()
+      ;(this.faceGhost.material as THREE.Material).dispose()
+      this.faceGhost.dispose()
+      this.faceGhost = null
+    }
+    if (!this.faceGhost) {
+      while (this.faceGhostCapacity < n) this.faceGhostCapacity *= 2
+      const g = new THREE.PlaneGeometry(1, 1)
+      const m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })
+      this.faceGhost = new THREE.InstancedMesh(g, m, this.faceGhostCapacity)
+      this.faceGhost.renderOrder = 4
+      this.faceGhost.frustumCulled = false
+      this.ctx.scene.add(this.faceGhost)
+    }
+    const q = new THREE.Quaternion()
+    const mat = new THREE.Matrix4()
+    const col = new THREE.Color(colour)
+    const pos = new THREE.Vector3()
+    const scale = new THREE.Vector3(1, 1, 1)
+    const az = new THREE.Vector3()
+    for (let i = 0; i < n; i++) {
+      const { cell: [x, y, z], face } = targets[i]
+      const [nx, ny, nz] = FACE_NORMAL[face]
+      pos.set(x + 0.5 + nx * 0.505, y + 0.5 + ny * 0.505, z + 0.5 + nz * 0.505)
+      q.setFromUnitVectors(FACE_UP, az.set(nx, ny, nz))
+      mat.compose(pos, q, scale)
+      this.faceGhost.setMatrixAt(i, mat)
+      this.faceGhost.setColorAt(i, col)
+    }
+    this.faceGhost.count = n
+    this.faceGhost.visible = true
+    this.faceGhost.instanceMatrix.needsUpdate = true
+    if (this.faceGhost.instanceColor) this.faceGhost.instanceColor.needsUpdate = true
+  }
+
   private showTriangularFaceGhost(caps: Array<{ cell: [number, number, number]; corner: [number, number] }>, top: boolean, colour: number): void {
     if (!this.triangularFaceGhost || this.triangularFaceGhost.instanceMatrix.count < caps.length) {
       const old = this.triangularFaceGhost

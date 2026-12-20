@@ -9,9 +9,9 @@ import { DEFAULT_MATERIAL, finishDef } from '../../../sim/finishes.ts'
 import type { FinishId } from '../../../sim/types.ts'
 import type { AppState } from '../Store.ts'
 
-export type PaintMode = 'single' | 'surface' | 'pick'
-/** The 材质 brush setting: the two modes each material submenu offers. */
-export type PaintBaseMode = 'single' | 'surface'
+export type PaintMode = 'single' | 'surface' | 'volume' | 'pick'
+/** The 材质 brush setting: the three modes each material submenu offers. */
+export type PaintBaseMode = 'single' | 'surface' | 'volume'
 
 export interface PaintSlice {
   paintMode: PaintMode

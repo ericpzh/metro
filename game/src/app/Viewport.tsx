@@ -157,6 +157,8 @@ export function Viewport(): React.ReactElement {
   const [deletePointer, setDeletePointer] = useState<PointerPosition | null>(null)
   const [pickerPointer, setPickerPointer] = useState<PointerPosition | null>(null)
   const activeTool = useStore((state) => state.tool)
+  const paintMode = useStore((state) => state.paintMode)
+  const paintFinish = useStore((state) => state.paintFinish)
 
   useEffect(() => {
     sceneRef.current?.setHoverHighlight(null)
@@ -517,6 +519,7 @@ export function Viewport(): React.ReactElement {
     hoverRef.current = null
     pointerFrame.current.cancel()
     tools.block.cancelPreview()
+    tools.paint.clearHover()
     dragRef.current = null
     paintRef.current = null
     zoneDragRef.current = null
@@ -545,6 +548,12 @@ export function Viewport(): React.ReactElement {
   useEffect(() => {
     tools.tunnel.refreshHover()
   }, [tunnelLength, tunnelLining, tunnelTrackBed, tools, exploded])
+
+  // Cycling paint mode (Tab: 单块 / 整面 / 整块) or changing finish rebuilds the
+  // hovered face/volume ghost in place without waiting for pointer movement.
+  useEffect(() => {
+    tools.paint.refreshHover()
+  }, [paintMode, paintFinish, tools, exploded])
 
   // Music and audio subscriptions survive swapping the two renderers.
   useEffect(() => {
@@ -1266,6 +1275,7 @@ export function Viewport(): React.ReactElement {
         onPointerLeave={() => {
           pointerFrame.current.cancel()
           tools.block.cancelPreview()
+          tools.paint.clearHover()
           hoverRef.current = null
           sceneRef.current?.setHoverHighlight(null)
           setBuildMeasure(null)
