@@ -92,7 +92,7 @@ const EXCLUDED_PALETTE_IDS: ReadonlySet<string> = new Set([
 ])
 
 export function normalizeModuleAlign(value: unknown): ModuleAlign | undefined {
-  return value === 'center' || value === 'edge' ? value : undefined
+  return value === 'center' || value === 'edge' || value === 'front' ? value : undefined
 }
 
 export function normalizeModuleSpanAlign(value: unknown): ModuleSpanAlign | undefined {
@@ -321,8 +321,14 @@ export function defaultModuleAlign(modOrPaletteId: string | Pick<Module, 'type' 
 }
 
 export function resolveToolModuleAlign(paletteId: string, toolAlign: ToolModuleAlign | undefined): ModuleAlign {
-  if (toolAlign === 'center' || toolAlign === 'edge') return toolAlign
+  if (toolAlign === 'center' || toolAlign === 'edge' || toolAlign === 'front') return toolAlign
   return defaultModuleAlign(paletteId)
+}
+
+export function nextModuleAlign(current: ModuleAlign): ModuleAlign {
+  if (current === 'center') return 'edge'
+  if (current === 'edge') return 'front'
+  return 'center'
 }
 
 export function effectiveModuleAlign(mod: Pick<Module, 'type' | 'cfg'>): ModuleAlign {
@@ -336,7 +342,10 @@ export function moduleAlignDeltaY(mod: Pick<Module, 'type' | 'cfg'>): number {
   if (!spec) return 0
   const effective = effectiveModuleAlign(mod)
   if (effective === spec.defaultAlign) return 0
-  return spec.defaultAlign === 'edge' ? -spec.edgeOffsetY : spec.edgeOffsetY
+  if (spec.defaultAlign === 'edge') {
+    return effective === 'front' ? -2 * spec.edgeOffsetY : -spec.edgeOffsetY
+  }
+  return effective === 'front' ? -spec.edgeOffsetY : spec.edgeOffsetY
 }
 
 /** World-space (dx, dy) shift in document metres from the module's default placement. */

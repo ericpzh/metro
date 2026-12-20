@@ -4,16 +4,17 @@ import { useLanguage } from '../../i18n.ts'
 import { Block } from './Block.tsx'
 
 /**
- * Tile alignment toggle (`居中` / `靠边`, Center / Edge) for placeable models.
- * Drawn as a square tile outline with a solid bar either centered in the cell
- * or flush against the tile edge.
+ * Tile alignment toggle (`靠后` / `居中` / `靠前`, Back / Center / Front) for placeable models.
+ * Drawn as a square tile outline with a solid bar flush against the back edge,
+ * centered in the cell, or flush against the front edge.
  */
 export function AlignTile({ align, onToggle }: { align: ModuleAlign; onToggle: () => void }): React.ReactElement {
   useLanguage()
+  const labelKey = align === 'edge' ? 'align_edge' : align === 'front' ? 'align_front' : 'align_center'
   return (
     <Block
       tile="__align"
-      label={t(align === 'edge' ? 'align_edge' : 'align_center')}
+      label={t(labelKey)}
       art={<AlignArt align={align} />}
       onClick={onToggle}
     />
@@ -21,7 +22,7 @@ export function AlignTile({ align, onToggle }: { align: ModuleAlign; onToggle: (
 }
 
 function AlignArt({ align }: { align: ModuleAlign }): React.ReactElement {
-  const barY = align === 'edge' ? 19.5 : 13
+  const barY = align === 'edge' ? 19.5 : align === 'front' ? 6.5 : 13
   return (
     <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.5">
       <rect x="4" y="4" width="24" height="24" rx="2.5" opacity="0.48" />

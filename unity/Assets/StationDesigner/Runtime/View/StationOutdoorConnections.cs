@@ -1206,12 +1206,16 @@ namespace Metro.View {
             if (!Applies(tactile) || station == null) return arms;
             bool strip = string.Equals(tactile.Config.Text("variant"), "warning-strip", StringComparison.Ordinal);
             var align = ModulePlacement.EffectiveAlign(tactile);
+            bool mIsCenter = string.Equals(align, Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal);
+            int mSign = string.Equals(align, Metro.Sim.StationModuleAlign.Front, StringComparison.Ordinal) ? -1 : 1;
+            double mOff = mSign * TactileEdgeOffset;
             int mRot = StationRunGeometry.NormRot(tactile.Rotation);
             for (int i = 0; i < Steps.GetLength(0); i++) {
                 int dx = Steps[i, 0], dy = Steps[i, 1];
                 var neighbour = TactileAt(station, tactile.X + dx, tactile.Y + dy, tactile.Z);
                 if (neighbour == null) continue;
-                if (!string.Equals(ModulePlacement.EffectiveAlign(neighbour), align, StringComparison.Ordinal)) continue;
+                var nAlign = ModulePlacement.EffectiveAlign(neighbour);
+                if (string.Equals(nAlign, Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal) != mIsCenter) continue;
                 bool junction = string.Equals(neighbour.Config.Text("variant"), "warning", StringComparison.Ordinal);
                 // A band crosses the shared edge only along its own spine; a junction square
                 // reaches every edge with its own arm.
@@ -1221,24 +1225,25 @@ namespace Metro.View {
                 // The strip's own one-metre top already covers the run's shared edges.
                 if (strip && Math.Abs(ly) < 1e-9) continue;
                 int ilx = (int)Math.Round(lx), ily = (int)Math.Round(ly);
-                if (string.Equals(align, Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal)) {
+                if (mIsCenter) {
                     arms.Add(new StationTactileArm(ilx, ily));
                     continue;
                 }
+                double nOff = (string.Equals(nAlign, Metro.Sim.StationModuleAlign.Front, StringComparison.Ordinal) ? -1 : 1) * TactileEdgeOffset;
                 int relRot = StationRunGeometry.NormRot(StationRunGeometry.NormRot(neighbour.Rotation) - mRot);
-                StationFootprints.RotateLocal(relRot, 0, TactileEdgeOffset, out var nx, out var ny);
+                StationFootprints.RotateLocal(relRot, 0, nOff, out var nx, out var ny);
                 if (ily == 0) {
-                    if (Math.Abs(ny - TactileEdgeOffset) > 1e-4) continue;
+                    if (Math.Abs(ny - mOff) > 1e-4) continue;
                     arms.Add(new StationTactileArm(ilx, 0));
-                } else if (ily > 0) {
+                } else if (ily == mSign) {
                     if (strip || Math.Abs(nx) < 1e-4) continue;
                     int sxSign = nx > 0 ? 1 : -1;
                     arms.Add(new StationTactileArm(sxSign, 0));
                 } else {
                     if (strip || Math.Abs(nx) < 1e-4) {
-                        arms.Add(new StationTactileArm(0, -1, (float)nx, -.5f, .45f, .55f, false));
+                        arms.Add(new StationTactileArm(0, -mSign, (float)nx, -mSign * .5f, .45f, .55f, false));
                     } else {
-                        arms.Add(new StationTactileArm(0, -1, (float)nx, -.275f, .45f, 1f, false));
+                        arms.Add(new StationTactileArm(0, -mSign, (float)nx, -mSign * .275f, .45f, 1f, false));
                     }
                 }
             }

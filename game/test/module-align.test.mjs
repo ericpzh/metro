@@ -89,47 +89,70 @@ test('wall-mounted, 9-position, and grid-locked models are excluded from center/
   }
 })
 
-test('switching door and curtain-wall to center puts their geometry dead center in the tile at every rotation', () => {
+test('switching door and curtain-wall to center and front places them symmetrically across the tile at every rotation', () => {
   for (const id of ['door-steel-1', 'curtain-wall', 'noise-barrier']) {
     for (const rot of [0, 1, 2, 3]) {
       const atEdge = createModule(id, 2, 3, 0, 'e', rot)
       const atCenter = createModule(id, 2, 3, 0, 'c', rot, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'center' })
+      const atFront = createModule(id, 2, 3, 0, 'f', rot, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'front' })
       assert.equal(atCenter.cfg.align, 'center')
+      assert.equal(atFront.cfg.align, 'front')
       const centerBox = boxOf(atCenter)
       const edgeBox = boxOf(atEdge)
+      const frontBox = boxOf(atFront)
       const cx = (centerBox.min.x + centerBox.max.x) / 2
       const cy = (centerBox.min.y + centerBox.max.y) / 2
       assert.ok(Math.abs(cx - 2.5) < 0.02, `${id} rot=${rot} center X=${cx}`)
       assert.ok(Math.abs(cy - 3.5) < 0.02, `${id} rot=${rot} center Y=${cy}`)
       const ex = (edgeBox.min.x + edgeBox.max.x) / 2
       const ey = (edgeBox.min.y + edgeBox.max.y) / 2
+      const fx = (frontBox.min.x + frontBox.max.x) / 2
+      const fy = (frontBox.min.y + frontBox.max.y) / 2
       const dist = Math.hypot(cx - ex, cy - ey)
       assert.ok(dist > 0.3, `${id} rot=${rot} edge vs center must differ (dist=${dist})`)
+      // Front edge mirrors back edge across the tile centre.
+      assert.ok(Math.abs((ex + fx) / 2 - cx) < 0.02, `${id} rot=${rot} front/edge X symmetry`)
+      assert.ok(Math.abs((ey + fy) / 2 - cy) < 0.02, `${id} rot=${rot} front/edge Y symmetry`)
     }
   }
 })
 
-test('switching edge-default equipment (tvm, bin, sink, shelf) to center centers them in the tile', () => {
+test('switching edge-default equipment (tvm, bin, sink, shelf) to center and front shifts them cleanly', () => {
   for (const id of ['tvm', 'bin', 'sink', 'shelf-dark-tall']) {
+    const atEdge = createModule(id, 0, 0, 0, 'e', 0)
     const atCenter = createModule(id, 0, 0, 0, 'c', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'center' })
+    const atFront = createModule(id, 0, 0, 0, 'f', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'front' })
     assert.equal(atCenter.cfg.align, 'center')
-    const box = boxOf(atCenter)
-    const cy = (box.min.y + box.max.y) / 2
+    assert.equal(atFront.cfg.align, 'front')
+    const eBox = boxOf(atEdge)
+    const cBox = boxOf(atCenter)
+    const fBox = boxOf(atFront)
+    const ey = (eBox.min.y + eBox.max.y) / 2
+    const cy = (cBox.min.y + cBox.max.y) / 2
+    const fy = (fBox.min.y + fBox.max.y) / 2
     assert.ok(Math.abs(cy - 0.5) < 0.02, `${id} centered Y=${cy}`)
+    assert.ok(Math.abs((ey + fy) / 2 - 0.5) < 0.02, `${id} front/edge mirror around 0.5 (ey=${ey}, fy=${fy})`)
   }
 })
 
-test('switching center-default models (bench, fence, metal-detector, sign-ceiling) to edge shifts them cleanly', () => {
+test('switching center-default models (bench, fence, metal-detector, sign-ceiling) to edge and front mirrors cleanly', () => {
   for (const id of ['bench-steel-1', 'fence', 'metal-detector', 'sign-ceiling']) {
     const atCenter = createModule(id, 0, 0, 0, 'c', 0)
     const atEdge = createModule(id, 0, 0, 0, 'e', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'edge' })
+    const atFront = createModule(id, 0, 0, 0, 'f', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'front' })
     assert.equal(atEdge.cfg.align, 'edge')
+    assert.equal(atFront.cfg.align, 'front')
     const [dx, dy] = moduleAlignWorldOffset(atEdge)
+    const [fdx, fdy] = moduleAlignWorldOffset(atFront)
     assert.ok(Math.abs(dx) < 1e-9 && Math.abs(dy) > 0.15, `${id} rot=0 edge shift=${dy}`)
+    assert.ok(Math.abs(fdx) < 1e-9 && Math.abs(fdy + dy) < 1e-9, `${id} rot=0 front shift=${fdy} vs -${dy}`)
     const cBox = boxOf(atCenter)
     const eBox = boxOf(atEdge)
+    const fBox = boxOf(atFront)
     const shift = ((eBox.min.y + eBox.max.y) / 2) - ((cBox.min.y + cBox.max.y) / 2)
+    const frontShift = ((fBox.min.y + fBox.max.y) / 2) - ((cBox.min.y + cBox.max.y) / 2)
     assert.ok(Math.abs(shift - dy) < 0.01, `${id} box shift ${shift} matches delta ${dy}`)
+    assert.ok(Math.abs(frontShift - fdy) < 0.01, `${id} front box shift ${frontShift} matches delta ${fdy}`)
   }
 })
 
@@ -142,61 +165,90 @@ test('ToolSlice, preview keys, PickTool, toolAdapter, and save/load preserve mod
 
     const keyBefore = placementPreviewKey(useStore.getState())
     useStore.getState().toggleModuleAlign()
-    assert.equal(useStore.getState().moduleAlign, 'center')
+    assert.equal(useStore.getState().moduleAlign, 'front')
     assert.notEqual(placementPreviewKey(useStore.getState()), keyBefore)
+    assert.equal(settingsFor(useStore.getState()).moduleAlign, 'front')
+
+    useStore.getState().toggleModuleAlign()
+    assert.equal(useStore.getState().moduleAlign, 'center')
     assert.equal(settingsFor(useStore.getState()).moduleAlign, 'center')
+
+    useStore.getState().toggleModuleAlign()
+    assert.equal(useStore.getState().moduleAlign, 'edge')
 
     // Switching to another model resets to that model's default position.
     useStore.getState().setModuleType('bench-steel-1')
     assert.equal(useStore.getState().moduleAlign, 'default')
     assert.equal(resolveToolModuleAlign('bench-steel-1', useStore.getState().moduleAlign), 'center')
+    useStore.getState().toggleModuleAlign()
+    assert.equal(useStore.getState().moduleAlign, 'edge')
+    useStore.getState().toggleModuleAlign()
+    assert.equal(useStore.getState().moduleAlign, 'front')
+    useStore.getState().toggleModuleAlign()
+    assert.equal(useStore.getState().moduleAlign, 'center')
 
-    // Ghost key distinguishes center vs edge.
+    // Ghost key distinguishes center, edge, and front.
     const centeredDoor = createModule('door-steel-1', 0, 0, 0, 'd1', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'center' })
     const edgeDoor = createModule('door-steel-1', 0, 0, 0, 'd2', 0)
+    const frontDoor = createModule('door-steel-1', 0, 0, 0, 'd3', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'front' })
     assert.notEqual(moduleGhostKey(centeredDoor), moduleGhostKey(edgeDoor))
+    assert.notEqual(moduleGhostKey(frontDoor), moduleGhostKey(edgeDoor))
+    assert.notEqual(moduleGhostKey(frontDoor), moduleGhostKey(centeredDoor))
 
     // PickTool adopts alignment and cancelPick restores prior state.
     useStore.setState({ tool: 'pick', moduleType: 'bench-steel-1', moduleAlign: 'default' })
-    adoptPickedModule(centeredDoor, { select: false, notify: false })
+    adoptPickedModule(frontDoor, { select: false, notify: false })
     assert.equal(useStore.getState().moduleType, 'door-steel-1')
-    assert.equal(useStore.getState().moduleAlign, 'center')
+    assert.equal(useStore.getState().moduleAlign, 'front')
     useStore.getState().cancelPick()
     assert.equal(useStore.getState().moduleType, 'bench-steel-1')
     assert.equal(useStore.getState().moduleAlign, 'default')
 
     // Save/load round-trip preserves cfg.align and keeps legacy saves at default.
-    const state = toState({ name: 'AlignSave', seed: 1, cells: [], modules: [centeredDoor, edgeDoor], lines: [] })
+    const state = toState({ name: 'AlignSave', seed: 1, cells: [], modules: [centeredDoor, edgeDoor, frontDoor], lines: [] })
     const restored = parse(serialize(state))
     assert.equal(effectiveModuleAlign(restored.state.modules[0]), 'center')
     assert.equal(restored.state.modules[0].cfg.align, 'center')
     assert.equal(effectiveModuleAlign(restored.state.modules[1]), 'edge')
     assert.equal(restored.state.modules[1].cfg.align, undefined)
+    assert.equal(effectiveModuleAlign(restored.state.modules[2]), 'front')
+    assert.equal(restored.state.modules[2].cfg.align, 'front')
   } finally {
     useStore.setState(before, true)
   }
 })
 
-test('tactile supports center/edge alignment and snaps strictly within the same mode', () => {
+test('tactile supports center/edge/front alignment and snaps strictly within the same mode', () => {
   const centerWarn = createModule('tactile-warning', 0, 0, 0, 'cw', 0)
   const centerGuide = createModule('tactile-guide', 1, 0, 0, 'cg', 0)
   const edgeWarn = createModule('tactile-warning', 0, 0, 0, 'ew', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'edge' })
   const edgeGuideEast = createModule('tactile-guide', 1, 0, 0, 'ege', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'edge' })
   const edgeGuideOpp = createModule('tactile-guide', 1, 0, 0, 'ego', 2, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'edge' })
   const edgeGuideSouthWest = createModule('tactile-guide', 0, -1, 0, 'egsw', 1, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'edge' })
+  const frontWarn = createModule('tactile-warning', 0, 0, 0, 'fw', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'front' })
+  const frontGuideEast = createModule('tactile-guide', 1, 0, 0, 'fge', 0, undefined, 'up', 'lane', [], undefined, { moduleAlign: 'front' })
 
-  // Edge mode shifts flush to the +Y tile edge (y in [0.55, 1.00]).
+  // Edge mode shifts flush to the +Y tile edge (y in [0.55, 1.00]); front mode shifts flush to -Y (y in [0.00, 0.45]).
   const edgeBox = boxOf(edgeGuideEast)
   assert.ok(Math.abs(edgeBox.min.y - 0.55) < 0.01 && Math.abs(edgeBox.max.y - 1.0) < 0.01)
+  const frontBox = boxOf(frontGuideEast)
+  assert.ok(Math.abs(frontBox.min.y - 0.0) < 0.01 && Math.abs(frontBox.max.y - 0.45) < 0.01)
 
-  // Center snaps to center, never to edge.
+  // Center snaps to center, never to edge or front.
   assert.deepEqual(tactileArms(centerWarn, [centerWarn, centerGuide]), [[1, 0]])
   assert.deepEqual(tactileArms(centerWarn, [centerWarn, edgeGuideEast]), [])
+  assert.deepEqual(tactileArms(centerWarn, [centerWarn, frontGuideEast]), [])
 
   // Edge snaps to edge on the same edge, never to center or opposite edge.
   assert.deepEqual(tactileArms(edgeWarn, [edgeWarn, centerGuide]), [])
   assert.deepEqual(tactileArms(edgeWarn, [edgeWarn, edgeGuideOpp]), [])
+  assert.deepEqual(tactileArms(edgeWarn, [edgeWarn, frontGuideEast]), [])
   assert.deepEqual(tactileArms(edgeWarn, [edgeWarn, edgeGuideEast]), [[1, 0]])
+
+  // Front snaps to front on the same edge and to a 180-deg rotated edge tile on that same physical edge.
+  assert.deepEqual(tactileArms(frontWarn, [frontWarn, frontGuideEast]), [[1, 0]])
+  assert.deepEqual(tactileArms(frontWarn, [frontWarn, edgeGuideOpp]), [[1, 0]])
+  assert.deepEqual(tactileArms(frontWarn, [frontWarn, edgeGuideEast]), [])
 
   // Edge 90-degree L-corner bridges flush to perpendicular West-edge run on South neighbour.
   const lArms = tactileArmBoxes(edgeWarn, [edgeWarn, edgeGuideEast, edgeGuideSouthWest])

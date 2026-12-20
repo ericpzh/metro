@@ -2552,7 +2552,7 @@ namespace Metro.App {
                         candidate.Set("colour", tactileColour);
                     }
                     var align = Metro.Sim.StationModuleAlign.Normalize(StationToolSelection.Setting("moduleAlign"));
-                    if (string.Equals(align, Metro.Sim.StationModuleAlign.Edge, StringComparison.Ordinal)) {
+                    if (align != null && !string.Equals(align, Metro.Sim.StationModuleAlign.Center, StringComparison.Ordinal)) {
                         candidate.Set("align", align);
                     } else {
                         candidate.Config.Remove("align");

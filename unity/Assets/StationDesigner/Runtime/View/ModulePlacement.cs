@@ -80,7 +80,7 @@ namespace Metro.View {
             if (index == null) return position;
             position.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module);
             if (!StationModulePlacement.IsEdgeDecor(module.Type) || StationFootprints.IsWallMounted(module)) return position;
-            if (string.Equals(EffectiveAlign(module.Facts), StationModuleAlign.Center, StringComparison.Ordinal)) return position;
+            if (!string.Equals(EffectiveAlign(module.Facts), StationModuleAlign.Edge, StringComparison.Ordinal)) return position;
             if (module.Type == "shelf" && StationActivityStops.IsHotFoodCounter(module.Config.Text("variant"))) return position;
             var glass = index.ModulesOfType("glass");
             for (int i = 0; i < glass.Count; i++) {

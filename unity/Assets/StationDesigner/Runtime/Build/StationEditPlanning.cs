@@ -293,7 +293,7 @@ namespace Metro.Build {
         public string CalligraphyColour = "";
         /// <summary>PSD end panel height (`half` | `full`, `psdEndHeight`).</summary>
         public string PsdEndHeight = "";
-        /// <summary>Optional centre-vs-edge placement override (`default` | `center` | `edge`, `moduleAlign`).</summary>
+        /// <summary>Optional alignment override (`default` | `center` | `edge` | `front`, `moduleAlign`).</summary>
         public string ModuleAlign = "";
         /// <summary>Optional lateral half-block span alignment for signs (`default` | `cell` | `seam`, `moduleSpanAlign`).</summary>
         public string ModuleSpanAlign = "";

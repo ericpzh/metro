@@ -57,18 +57,25 @@ namespace Metro.EditModeTests {
             for (int rot = 0; rot < 4; rot++) {
                 var atEdge = MakeFacts("tvm", rot);
                 var atCenter = MakeFacts("tvm", rot, ("align", "center"));
+                var atFront = MakeFacts("tvm", rot, ("align", "front"));
                 var edgePos = ModulePlacement.Position(atEdge, offset);
                 var centerPos = ModulePlacement.Position(atCenter, offset);
+                var frontPos = ModulePlacement.Position(atFront, offset);
                 Assert.AreEqual(2.5f, centerPos.x, 1e-4f, "rot=" + rot);
                 Assert.AreEqual(3.5f, centerPos.z, 1e-4f, "rot=" + rot);
                 Assert.Greater(Vector3.Distance(edgePos, centerPos), 0.19f, "rot=" + rot);
+                Assert.AreEqual(centerPos.x, (edgePos.x + frontPos.x) * 0.5f, 1e-4f, "front/edge X symmetry rot=" + rot);
+                Assert.AreEqual(centerPos.z, (edgePos.z + frontPos.z) * 0.5f, 1e-4f, "front/edge Z symmetry rot=" + rot);
             }
 
             var benchCenter = MakeFacts("bench", 0, ("variant", "steel-1"));
             var benchEdge = MakeFacts("bench", 0, ("variant", "steel-1"), ("align", "edge"));
+            var benchFront = MakeFacts("bench", 0, ("variant", "steel-1"), ("align", "front"));
             var bcPos = ModulePlacement.Position(benchCenter, new Vector3(0.5f, 0.575f, 1f));
             var bePos = ModulePlacement.Position(benchEdge, new Vector3(0.5f, 0.575f, 1f));
+            var bfPos = ModulePlacement.Position(benchFront, new Vector3(0.5f, 0.575f, 1f));
             Assert.AreEqual(0.18f, bePos.z - bcPos.z, 1e-4f);
+            Assert.AreEqual(-0.18f, bfPos.z - bcPos.z, 1e-4f);
         }
 
         [Test]
@@ -84,18 +91,26 @@ namespace Metro.EditModeTests {
         public void TactileAlignSnapsStrictlyWithinSameMode() {
             Assert.AreEqual(StationModuleAlign.Center, StationModuleAlign.DefaultAlign("tactile", "guide", "", "", false));
             Assert.AreEqual(0.275, StationModuleAlign.DeltaY("tactile", "guide", "", "", false, "edge"), 1e-6);
+            Assert.AreEqual(-0.275, StationModuleAlign.DeltaY("tactile", "guide", "", "", false, "front"), 1e-6);
 
             var centerWarn = new ModuleFacts { Id = "cw", Type = "tactile", X = 0, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "warning" }) };
             var centerGuide = new ModuleFacts { Id = "cg", Type = "tactile", X = 1, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "guide" }) };
             var edgeWarn = new ModuleFacts { Id = "ew", Type = "tactile", X = 0, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "warning", ["align"] = "edge" }) };
             var edgeGuide = new ModuleFacts { Id = "eg", Type = "tactile", X = 1, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "guide", ["align"] = "edge" }) };
             var edgeOpp = new ModuleFacts { Id = "eo", Type = "tactile", X = 1, Y = 0, Z = 0, Rotation = 2, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "guide", ["align"] = "edge" }) };
+            var frontWarn = new ModuleFacts { Id = "fw", Type = "tactile", X = 0, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "warning", ["align"] = "front" }) };
+            var frontGuide = new ModuleFacts { Id = "fg", Type = "tactile", X = 1, Y = 0, Z = 0, Rotation = 0, Width = 1, Depth = 1, Config = new ModuleConfig(new Dictionary<string, string> { ["variant"] = "guide", ["align"] = "front" }) };
 
             Assert.AreEqual(1, StationTactileArms.Arms(centerWarn, new[] { centerWarn, centerGuide }).Count);
             Assert.AreEqual(0, StationTactileArms.Arms(centerWarn, new[] { centerWarn, edgeGuide }).Count);
+            Assert.AreEqual(0, StationTactileArms.Arms(centerWarn, new[] { centerWarn, frontGuide }).Count);
             Assert.AreEqual(0, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, centerGuide }).Count);
             Assert.AreEqual(0, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, edgeOpp }).Count);
+            Assert.AreEqual(0, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, frontGuide }).Count);
             Assert.AreEqual(1, StationTactileArms.Arms(edgeWarn, new[] { edgeWarn, edgeGuide }).Count);
+            Assert.AreEqual(1, StationTactileArms.Arms(frontWarn, new[] { frontWarn, frontGuide }).Count);
+            Assert.AreEqual(1, StationTactileArms.Arms(frontWarn, new[] { frontWarn, edgeOpp }).Count);
+            Assert.AreEqual(0, StationTactileArms.Arms(frontWarn, new[] { frontWarn, edgeGuide }).Count);
 
             var saveJson = new JObject {
                 ["format"] = StationDocumentReader.SaveFormat,

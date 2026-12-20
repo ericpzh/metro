@@ -9,6 +9,7 @@ namespace Metro.Sim {
     public static class StationModuleAlign {
         public const string Center = "center";
         public const string Edge = "edge";
+        public const string Front = "front";
         public const string Cell = "cell";
         public const string Seam = "seam";
 
@@ -29,6 +30,7 @@ namespace Metro.Sim {
         public static string Normalize(string value) {
             if (string.Equals(value, Center, StringComparison.OrdinalIgnoreCase)) return Center;
             if (string.Equals(value, Edge, StringComparison.OrdinalIgnoreCase)) return Edge;
+            if (string.Equals(value, Front, StringComparison.OrdinalIgnoreCase)) return Front;
             return null;
         }
 
@@ -298,7 +300,12 @@ namespace Metro.Sim {
             if (!TrySpec(type, variant, mount, style, hasCurtainHeight, out var spec)) return 0.0;
             var effective = Normalize(savedAlign) ?? spec.DefaultAlign;
             if (string.Equals(effective, spec.DefaultAlign, StringComparison.Ordinal)) return 0.0;
-            return string.Equals(spec.DefaultAlign, Edge, StringComparison.Ordinal)
+            if (string.Equals(spec.DefaultAlign, Edge, StringComparison.Ordinal)) {
+                return string.Equals(effective, Front, StringComparison.Ordinal)
+                    ? -2.0 * spec.EdgeOffsetY
+                    : -spec.EdgeOffsetY;
+            }
+            return string.Equals(effective, Front, StringComparison.Ordinal)
                 ? -spec.EdgeOffsetY
                 : spec.EdgeOffsetY;
         }

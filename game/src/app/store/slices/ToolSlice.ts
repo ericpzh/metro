@@ -3,6 +3,7 @@
 // escalator width and direction, 闸机 door) and the zone tool's brush (§4.5, §5.7).
 
 import {
+  nextModuleAlign,
   resolveToolModuleAlign,
   resolveToolModuleSpanAlign,
   type ToolModuleAlign,
@@ -365,9 +366,9 @@ export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, 
   toggleRoadDirection: () => set(s => ({ roadDirection: s.roadDirection === 'one-way' ? 'two-way' : 'one-way' })),
   moduleRot: 0,
   moduleAlign: 'default',
-  setModuleAlign: (align) => set({ moduleAlign: align === 'center' || align === 'edge' ? align : 'default' }),
+  setModuleAlign: (align) => set({ moduleAlign: align === 'center' || align === 'edge' || align === 'front' ? align : 'default' }),
   toggleModuleAlign: () => set((s) => ({
-    moduleAlign: resolveToolModuleAlign(s.moduleType, s.moduleAlign) === 'center' ? 'edge' : 'center',
+    moduleAlign: nextModuleAlign(resolveToolModuleAlign(s.moduleType, s.moduleAlign)),
   })),
   moduleSpanAlign: 'default',
   setModuleSpanAlign: (align) => set({ moduleSpanAlign: align === 'cell' || align === 'seam' ? align : 'default' }),

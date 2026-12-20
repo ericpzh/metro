@@ -508,7 +508,7 @@ export interface ExitCfg {
   width?: number
 }
 
-export type ModuleAlign = 'center' | 'edge'
+export type ModuleAlign = 'center' | 'edge' | 'front'
 export type ModuleSpanAlign = 'cell' | 'seam'
 
 export interface ModuleBase {

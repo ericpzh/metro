@@ -1,7 +1,8 @@
 // Shared UI, catalogue, validation and display copy. Keep both locales together.
 export const messages = {
   align_center: { zh: '居中', en: 'Center' },
-  align_edge: { zh: '靠边', en: 'Edge' },
+  align_edge: { zh: '靠后', en: 'Back' },
+  align_front: { zh: '靠前', en: 'Front' },
   span_align_cell: { zh: '格中', en: 'Cell' },
   span_align_seam: { zh: '跨格', en: 'Seam' },
   station_staff: { zh: '车站员工', en: 'Station staff' },
