@@ -183,6 +183,20 @@ use the `RecordCatalogue` marker and `review-anime-animations.mjs`. Keep
 the version 4 translation tracks for the knee, lap and skirt helpers.
 This mode needs the passenger catalogue but no private stills.
 
+For [staff uniforms](../../../tools/unity-assets/anime-passenger-study.md#staff-uniforms),
+open **Metro → Passengers → Anime staff uniforms**. Keep the adult and
+black hairstyle selection in `AnimePassengerStaff.cs` deterministic by city,
+role and roster seed. Seed 0 reproduces the gallery. Fit garments in
+`PassengerUniforms.cs` using `StationStaffUniforms.For` and check cap clearance,
+glove coverage and the open apron panels in `PassengerDrape.cs`.
+Run `AnimePassengerTests.StaffUniforms` through the live Editor in Edit Mode.
+The default sample covers seven jobs. Add `StaffCatalogue` under
+`unity/Library/AnimePassengers/` for all 84 combinations and `StaffMotion`
+for the seven walking turnarounds. Remove the markers after capture.
+Verify a fresh 84-row `staff/staff.tsv` before running
+`node tools/unity-assets/review-anime-staff.mjs` with optional `--movie`.
+Keep the gallery and motion files local.
+
 For the ten streetwear outfits, edit `PassengerStreetwear.cs` for garment
 shapes and `PassengerDrape.cs` for walking and seated folds. Run
 `AnimePassengerTests.Streetwear` and `node tools/unity-assets/review-anime-outfits.mjs`.

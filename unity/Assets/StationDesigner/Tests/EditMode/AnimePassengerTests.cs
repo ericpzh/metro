@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Metro.App.Views;
+using Metro.Build;
 using Metro.View;
 using NUnit.Framework;
 using UnityEngine;
@@ -20,6 +21,8 @@ public sealed class AnimePassengerTests {
         type=UnityEditor.TypeCache.GetTypesDerivedFrom<UnityEditor.EditorWindow>().First(t=>t.FullName=="Metro.Editor.AnimePassengerStudy");
         window=ScriptableObject.CreateInstance(type);
         if(TestContext.CurrentContext.Test.MethodName is nameof(BaseModels) or nameof(HairReview) or nameof(HairStyles) or nameof(Streetwear)) Invoke("UseBases",true);
+        if(TestContext.CurrentContext.Test.MethodName==nameof(StaffUniforms))
+            Invoke("SetStaff",0,StaffRole.Security,0);
         if(TestContext.CurrentContext.Test.MethodName==nameof(Streetwear))
             for(int i=0;i<4;i++) Invoke("SetLook",i,new[]{1,2,8,7}[i]);
         if(!(bool)Invoke("Setup")) Assert.Ignore("Internal review catalogue required.");
@@ -255,6 +258,59 @@ public sealed class AnimePassengerTests {
                 }
             }
         }
+    }
+
+    [Test,Timeout(1800000)]
+    public void StaffUniforms() {
+        const string folder=Folder+"/staff";
+        Directory.CreateDirectory(folder);
+        bool full=File.Exists(Folder+"/StaffCatalogue");
+        bool motion=File.Exists(Folder+"/StaffMotion");
+        // A representative crew exercises seven distinct city palettes,
+        // including a double-breasted coat, striped apron and hard hat.
+        string[] crew={"guangzhou","shanghai","beijing","nanjing","chongqing","chengdu","xian"};
+        string Name()=>(string)type.GetProperty("StaffName").GetValue(window);
+        var ids=new System.Collections.Generic.List<string>();
+        for(int city=0;city<StationCityStyles.CityIds.Length;city++) {
+            string key=StationCityStyles.CityIds[city];
+            Assert.AreEqual(key,StationStaffUniforms.NormalizeCity(key));
+            foreach(StaffRole role in Enum.GetValues(typeof(StaffRole))) {
+                bool featured=key==crew[(int)role];
+                if(!full && !featured) continue;
+                Invoke("SetStaff",city,role,0);
+                string label=Name();
+                Assert.That(label,Does.Match(@"^(Lin · F|Jun · M)(0[1-9]|10) "));
+                var skin=(SkinnedMeshRenderer)Invoke("Skin",0);
+                var mesh=skin.sharedMesh;
+                Assert.That(mesh.bounds.max.y,Is.InRange(1.61f,1.94f));
+                Assert.That(mesh.bounds.min.y,Is.EqualTo(0).Within(.003f));
+                Assert.IsTrue(mesh.vertices.All(p=>float.IsFinite(p.sqrMagnitude)));
+                Assert.IsTrue(mesh.boneWeights.All(w=>Mathf.Abs(w.weight0+w.weight1+w.weight2+w.weight3-1)<.0001f));
+                Assert.IsTrue(mesh.uv.All(p=>p.x>0 && p.y>0 && p.x<1 && p.y<1));
+                string id=key+"-"+role;
+                void Frame(string tag,string clip,float time,float angle,bool small=false) {
+                    var image=(Texture2D)Invoke("Capture",clip,time,angle,1,false,small?384:672,small?628:1096);
+                    try { File.WriteAllBytes($"{folder}/{id}-{tag}.png",image.EncodeToPNG()); }
+                    finally { Object.DestroyImmediate(image); }
+                }
+                Frame("front","Walk",.065f,-16);
+                Frame("rear","Wait",.24f,153);
+                Frame("sit","Sit",.5f,63);
+                if(featured && motion)
+                    for(int f=0;f<112;f++) Frame($"turn{f:D3}","Walk",(f%28)/28f,360f*f/112-16,true);
+                Assert.AreEqual(label,Name());
+                ids.Add($"{key}\t{role}\t{label}");
+            }
+        }
+        Assert.That(ids.Count,Is.EqualTo(full?crew.Length*StationCityStyles.CityIds.Length:crew.Length));
+        Assert.IsTrue(ids.Any(id=>id.Contains("Jun · M")) && ids.Any(id=>id.Contains("Lin · F")));
+        if(full) File.WriteAllLines(folder+"/staff.tsv",ids);
+        File.WriteAllLines(folder+"/crew.txt",crew);
+        Invoke("SetStaff",0,StaffRole.Security,0);
+        Assert.AreEqual(ids[0].Split('\t')[2],Name());
+        var initial=Name();
+        for(int seed=1;seed<=8 && Name()==initial;seed++) Invoke("SetStaff",0,StaffRole.Security,seed);
+        Assert.AreNotEqual(initial,Name());
     }
 
     [Test,Timeout(1200000)]

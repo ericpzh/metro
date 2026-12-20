@@ -8,8 +8,10 @@ namespace Metro.Editor {
         // Keep the two front edges independent on the open coat.
         internal static readonly float[] LongRows={304,357,414,470,495,519,550,627};
         internal static readonly float[] ShortRows={304,352,410,456};
-        internal static float[] Rows(Look outfit)=>outfit==Look.Rain?ShortRows:LongRows;
+        internal static float[] Rows(Look outfit)=>outfit is Look.Rain or Look.Apron?ShortRows:LongRows;
+        internal static int PanelCount(Look outfit)=>outfit is Look.Trench or Look.Apron?Panels+1:Panels;
         internal static float PanelAngle(Look outfit,int i,float y) {
+            if(outfit==Look.Apron) return Lerp(-1.38f,1.38f,i/(float)Panels);
             float gap=outfit==Look.Trench?.55f+.14f*InverseLerp(278,590,y):0;
             return Lerp(gap,2*PI-gap,i/(float)Panels);
         }
@@ -18,7 +20,7 @@ namespace Metro.Editor {
         // follows sewing coordinates, including the split at the coat front.
         void BindCloth(int start,int columns,int rows,float top,float end,System.Func<float,float,Vector3> surface) {
             float[] levels=Rows(look);
-            int count=look==Look.Trench?Panels+1:Panels;
+            int count=PanelCount(look);
             var control=new int[levels.Length,count];
             for(int j=0;j<levels.Length;j++) for(int i=0;i<count;i++) {
                 if(j==0) { control[j,i]=joints["Hips"]; continue; }
@@ -63,7 +65,7 @@ namespace Metro.Editor {
                     this.look=look;
                     hips=actor.Joint("Hips");
                     levels=Rows(look);
-                    int count=look==Look.Trench?Panels+1:Panels;
+                    int count=TurnaroundPassenger.PanelCount(look);
                     nodes=new Transform[levels.Length,count];
                     rest=new Vector3[levels.Length,count];
                     column=new Vector3[levels.Length];
@@ -77,7 +79,7 @@ namespace Metro.Editor {
                         feet[k]=actor.Joint(Sides[k]+"Foot");
                     }
                     width=Abs(actor.Joint("LeftThigh").localPosition.x)/(27*Pixel);
-                    depth=look==Look.Rain?.065f:look==Look.Cardigan?.074f:.085f;
+                    depth=look==Look.Rain?.065f:look is Look.Cardigan or Look.Apron?.074f:.085f;
                     depth*=Clamp(width,.83f,1.1f);
                 }
 
@@ -164,6 +166,11 @@ namespace Metro.Editor {
                                 // leaving a nearly level, unsupported lower edge.
                                 height+=SmoothStep(0,1,InverseLerp(550,627,y))*(1-front)*depth*.78f;
                                 float reachZ=Lerp(rear,forward,around);
+                                if(look==Look.Apron) {
+                                    // An apron ends on top of the thighs, with no rear skirt to tuck.
+                                    reachZ=.090f*width+.93f*k*knee.z-.037f*x*x;
+                                    height=lap-.067f*Pow(Abs(x),6)-.014f*k*k;
+                                }
                                 if(look==Look.Rain) {
                                     // A short coat finishes on the thigh, well
                                     // before the free fall below the knee.

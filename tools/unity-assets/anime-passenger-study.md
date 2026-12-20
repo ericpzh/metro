@@ -51,6 +51,16 @@ In **Metro → Passengers → Anime base models**, select an outfit for each pas
 3. With `ExportLooks`, run `node tools/unity-assets/export-anime-study.mjs --outfits=1` and repeat with `4` and `6`. Each recording takes its name from the first outfit in the group.
 4. Run `node tools/unity-assets/review-anime-outfits.mjs` for the numbered sheets. Use `--movie` for `LookMotion` and `--seating` for `SeatMotion` with FFmpeg on PATH. Add `--faces` after running `AnimePassengerTests.HairReview` for all four face profiles. The optional `--compare` sheet reads prior `sit.png`, `back.png` and `hair-side.png` from the local `streetwear/before/` directory. Open `.preview/unity/anime-passengers/streetwear/index.html` to review the poses, reel and links to the ten models. Keep these files private.
 
+### Staff uniforms
+
+Open **Metro → Passengers → Anime staff uniforms** in the Unity Editor with the local passenger catalogue. Choose a city and job, then use **Shuffle** to change the worker. The integer beside it is the roster seed. Seed 0 reproduces the review. Only Lin and Jun are eligible. Hair is black, with a smaller selection of short or secured styles for headwear, mechanics and store staff. The clip, cycle, turn, portrait and fixture controls work on the selected model. Each new combination builds one fitted mesh and atlas.
+
+`AnimePassengerStaff.cs` reads the city IDs, roles and existing uniform specs from `StationCityStyles`, `StaffRole` and `StationStaffUniforms.For`. `PassengerUniforms.cs` interprets those palettes, cuts and marks on the adult rigs. The apron uses the short cloth rows with open edges and lap support in `PassengerDrape.cs`. This study uses the passenger animations. Live staff, their work-specific actions and the shipped catalogue remain separate.
+
+1. Run `./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter AnimePassengerTests.StaffUniforms -TimeoutSeconds 1800` for a seven-role sample. For the full review, first create an empty `unity/Library/AnimePassengers/StaffCatalogue` marker. Add `StaffMotion` in the same directory for the seven-person walking turnaround. Remove the markers you created after the run.
+2. Verify the full test passed and `unity/Library/AnimePassengers/staff/staff.tsv` contains 84 fresh entries. Run `node tools/unity-assets/review-anime-staff.mjs` with the Unity asset tool dependencies installed. Add `--movie` with FFmpeg on PATH if you captured motion.
+3. Open `.preview/unity/anime-passengers/staff/index.html` to compare by city or job. Select a worker for walk, back and seated views. Keep renders and clips local.
+
 ### Complete animation review
 
 The local review at `.preview/unity/anime-passengers/animation-review/index.html` switches between all four subjects and a single model while preserving playback time. `All.mp4` contains the complete lineup. The other four MP4s have the same chapter order. Each matching folder holds one looping MP4 per clip. All 49 names come from the Unity catalogue, including all default, left and right variants. The review preserves full catalogue timing to the nearest frame at 24 fps. Gate taps in the live station use a shorter action clock. The comparative camera leaves fixtures out to keep the hands and legs visible.

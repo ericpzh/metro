@@ -5,7 +5,8 @@ namespace Metro.Editor {
     // One fitted atlas per active look. Coordinates are the same garment
     // landmarks as the training layer, before the adult/child shape map.
     internal sealed partial class TurnaroundPassenger {
-        public enum Look { Fitting, Trench, Suit, Field, Cardigan, Denim, Vest, Rain, Breton, Hoodie, Bomber }
+        public enum Look { Fitting, Trench, Suit, Field, Cardigan, Denim, Vest, Rain, Breton, Hoodie, Bomber, Uniform, Apron }
+        public Look Outfit=>look;
         readonly Look look;
         public bool Flared=>look is Look.Cardigan or Look.Trench or Look.Rain;
         bool Hooded=>look is Look.Denim or Look.Hoodie or Look.Rain or Look.Field;
@@ -16,6 +17,7 @@ namespace Metro.Editor {
             Look.Rain=>0xf1b434, Look.Breton=>0xece4d4, Look.Hoodie=>0xda9eaa, _=>0x505642
         };
         int Pants=>look switch {
+            Look.Uniform or Look.Apron=>uniform.Trousers,
             Look.Trench or Look.Breton=>0x577394, Look.Suit=>0x303141, Look.Field=>0xb39a80,
             Look.Cardigan=>0xa09f89, Look.Denim=>0x343441, Look.Vest=>0x554c4c,
             Look.Rain=>0x393849, Look.Hoodie=>0xd6c2a7, _=>0x414046
@@ -36,9 +38,12 @@ namespace Metro.Editor {
             Wrap(240,156,Skin,Ring(152,15,15),Ring(171,17,17),Ring(192,26,23));
             part=Part.Torso;
             Waist();
-            if(!Single) Underlayer();
-            Outerwear();
-            Neckwear();
+            if(onDuty) UniformTop();
+            else {
+                if(!Single) Underlayer();
+                Outerwear();
+                Neckwear();
+            }
             part=Part.Shorts;
             Attach("Hips");
             Wrap(736,302,(p,u,v)=>Tone(RGB(Pants),.86f+.09f*Cos(2*PI*u)-.19f*Line(p.y-316,5)),
@@ -50,13 +55,15 @@ namespace Metro.Editor {
                 region=Region.Arm;
                 Arm(side,key);
                 part=Part.Torso;
-                Sleeve(side,key);
+                if(onDuty) UniformSleeve(side,key);
+                else Sleeve(side,key);
                 region=Region.Body;
                 part=Part.Legs;
                 TrouserLeg(side,key);
                 Shoes(side,key);
             }
             part=Part.Torso;
+            if(onDuty) UniformHat();
             if(look==Look.Bomber) Cap();
             if(look is Look.Trench or Look.Cardigan or Look.Denim) ShoulderBag();
             if(look is Look.Field or Look.Breton or Look.Hoodie or Look.Rain or Look.Bomber) Pack();
@@ -295,8 +302,8 @@ namespace Metro.Editor {
         }
 
         void TrouserLeg(int s,string key) {
-            bool skirt=look==Look.Cardigan, slim=look==Look.Rain, formal=look==Look.Suit;
-            bool cargo=look is Look.Field or Look.Hoodie;
+            bool skirt=look==Look.Cardigan, slim=look==Look.Rain, formal=look==Look.Suit || onDuty && !utility;
+            bool cargo=look is Look.Field or Look.Hoodie || utility;
             float ankle=formal?21:slim?14:cargo || look==Look.Bomber?19:29;
             float knee=slim?20:formal?24:30;
             float thigh=slim?26:formal?29:33;
@@ -325,6 +332,7 @@ namespace Metro.Editor {
                     light+=Groove(z*26-4)*Line(y-452,18);
                 }
                 if(y>685) light+=Groove(y-689)+.14f*Stitch(y-692,x*26);
+                if(utility) return DutyTwill(y,x,z,light);
                 return Tone(RGB(Pants),light);
             },C(313,18),C(342,24),C(375,thigh),C(404,thigh),C(461,thigh-1),
               C(495,knee+1),C(519,knee,2),C(537,knee-1),C(569,knee+1,-4),
@@ -334,8 +342,9 @@ namespace Metro.Editor {
 
         void Shoes(int s,string key) {
             float at=49*s;
-            bool boot=look==Look.Rain,formal=look==Look.Suit,flat=look==Look.Cardigan;
+            bool boot=look==Look.Rain,formal=look==Look.Suit || onDuty && !utility && look!=Look.Apron,flat=look==Look.Cardigan;
             int upper=boot?0xe3a32b:formal?0x332d33:look==Look.Bomber?0x465472:0xf1e9de;
+            if(onDuty) upper=utility?0x313744:look==Look.Apron?0xeeeae2:0x262638;
             if(boot) {
                 Attach(key+"Leg");
                 Wrap(420,375,(p,u,v)=>Tone(RGB(v<.085f?0xfdf3e0:upper),
@@ -346,7 +355,7 @@ namespace Metro.Editor {
             bind=p=>Blend(key+"Leg",key+"Foot",InverseLerp(686,706,p.y));
             Wrap(605,268,(p,u,v)=>{
                 float a=2*PI*u,x=Sin(a)*20,y=p.y,z=Cos(a);
-                int sole=formal?0x1d1a22:0xf4eee2;
+                int sole=formal || utility?0x1d1a22:0xf4eee2;
                 Color c=RGB(upper);
                 if(y>=737) return Tone(RGB(y>744?0x574a41:sole),1+Groove(y-740));
                 if(!formal && !flat && !boot) {

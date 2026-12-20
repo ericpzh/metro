@@ -472,6 +472,7 @@ namespace Metro.Editor {
             // The palm and roots share a wash across the knuckle line.
             Color HandSkin(Vector3 p,float u,float v) {
                 float along=.48f*s*(p.x-wrist)+.877f*(p.y-365);
+                if(gloved && along>-29) return Glove(along,u);
                 float edge=InverseLerp(15,2,Abs(along-32));
                 return Color.Lerp(Skin(p,u,v),RGB(0xf8dcd4),edge*.86f);
             }

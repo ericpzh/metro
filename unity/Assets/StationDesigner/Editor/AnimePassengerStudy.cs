@@ -19,7 +19,7 @@ namespace Metro.Editor {
         public string[] HairOptions(int i)=>TurnaroundPassenger.Cuts((TurnaroundPassenger.Body)i);
 
         public void SetHair(int i,int style) {
-            if(!bases || style<0 || style>=HairOptions(i).Length) throw new ArgumentOutOfRangeException();
+            if(!bases || staff || style<0 || style>=HairOptions(i).Length) throw new ArgumentOutOfRangeException();
             if(cuts[i]==style) return;
             if(actors!=null) {
                 ReleasePassenger();
@@ -34,9 +34,13 @@ namespace Metro.Editor {
             "08  Breton stripes","09  Hoodie & cargos","10  Quilted bomber"};
 
         public void SetLook(int index,int number) {
-            if(!bases || number<0 || number>=Looks.Length) throw new ArgumentOutOfRangeException();
+            if(!bases || staff || number<0 || number>=Looks.Length) throw new ArgumentOutOfRangeException();
             if(looks[index]==number) return;
             looks[index]=number;
+            RebuildSkin(index);
+        }
+
+        void RebuildSkin(int index) {
             if(actors==null) return;
             // Replace just this skin. Keep the camera, selected action and phase.
             ReleasePassenger();
@@ -52,14 +56,14 @@ namespace Metro.Editor {
             foreach(var mat in previous.Root.Find("Cel shading").GetComponent<MeshRenderer>().sharedMaterials)
                 mat.SetTexture("_Atlas",atlases[index]);
             clips.clips[Array.IndexOf(clips.clipNames,"Walk")].SampleAnimation(source.gameObject,0);
-            var actor=new Actor(skin,previous.posed,design.GaitScale,true,true,(TurnaroundPassenger.Look)number);
+            var actor=new Actor(skin,previous.posed,design.GaitScale,true,true,design.Outfit);
             actor.Rebind(design.Flared);
             actor.MeasureRestArms(driver);
             actors[index]=actor;
         }
 
         TurnaroundPassenger BaseDesign(Transform root,int i) =>
-            designs[i]=new(root,(TurnaroundPassenger.Body)i,(TurnaroundPassenger.Look)looks[i],cuts[i]);
+            designs[i]=staff ? StaffDesign(root) : new(root,(TurnaroundPassenger.Body)i,(TurnaroundPassenger.Look)looks[i],cuts[i]);
         string[] Views=>bases?BaseViews:WardrobeViews;
         readonly Texture2D[] atlases=new Texture2D[4];
         public Texture2D BaseAtlas(int index)=>atlases[index];
@@ -97,7 +101,8 @@ namespace Metro.Editor {
         static void OpenBases() => GetWindow<AnimePassengerStudy>("Anime passengers").UseBases(true);
 
         public void UseBases(bool enabled) {
-            if(bases==enabled) return;
+            if(bases==enabled && !staff) return;
+            staff=false;
             OnDisable();
             bases=enabled;
             bindView=false;
@@ -135,7 +140,7 @@ namespace Metro.Editor {
             if(!catalogue || catalogue.entries.Length==0) return false;
             clips=catalogue.clipSet;
             clip=Array.IndexOf(clips.clipNames,bases?"Walk":"Idle");
-            view=bases?0:1;
+            view=bases && !staff?0:1;
             preview=new PreviewRenderUtility();
             preview.camera.clearFlags=CameraClearFlags.SolidColor;
             preview.camera.backgroundColor=new Color(.86f,.9f,.935f);
@@ -163,12 +168,12 @@ namespace Metro.Editor {
             preview.AddSingleGO(backdrop);
             backdrop.transform.localScale=Vector3.one*5;
             backdrop.GetComponent<Renderer>().sharedMaterial=wash;
-            actors=new Actor[4];
+            actors=new Actor[staff?1:4];
             for(int i=0;i<actors.Length;i++) {
-                var root=new GameObject(Views[i+1]);
+                var root=new GameObject(staff?"Station staff":Views[i+1]);
                 preview.AddSingleGO(root);
                 var skin=root.AddComponent<SkinnedMeshRenderer>();
-                var mesh=Own(new Mesh { name=Views[i+1] });
+                var mesh=Own(new Mesh { name=root.name });
                 float stature;
                 var materials=new[]{color,ink};
                 bool flared=false;
@@ -206,7 +211,7 @@ namespace Metro.Editor {
                 ground.transform.localRotation=Quaternion.Euler(90,0,0);
                 ground.transform.localScale=new Vector3(1.2f,1.48f,1);
                 ground.GetComponent<Renderer>().sharedMaterial=shadow;
-                actors[i]=new Actor(skin,posed,stature,fitted,bases,(TurnaroundPassenger.Look)looks[i]);
+                actors[i]=new Actor(skin,posed,stature,fitted,bases,bases?designs[i].Outfit:default);
                 if(bases && flared) actors[i].Rebind(true);
                 if(fitted) actors[i].MeasureRestArms(driver);
             }
@@ -542,7 +547,8 @@ namespace Metro.Editor {
                 return;
             }
             using(new EditorGUILayout.HorizontalScope()) {
-                view=EditorGUILayout.Popup(view,Views);
+                if(staff) GUILayout.Label(StaffName,GUILayout.MinWidth(130));
+                else view=EditorGUILayout.Popup(view,Views);
                 if(view==1 && Atlas) bindView=GUILayout.Toggle(bindView,"Reference","Button",GUILayout.Width(85));
                 using(new EditorGUI.DisabledScope(view==0 || (bindView&&view==1)))
                     portrait=GUILayout.Toggle(portrait,"Portrait","Button",GUILayout.Width(75));
@@ -552,7 +558,8 @@ namespace Metro.Editor {
                     if(GUILayout.Button("Play",GUILayout.Width(60))) { bindView=false; playing=true; }
                 } else playing=GUILayout.Toggle(playing,"Play","Button",GUILayout.Width(60));
             }
-            if(bases) {
+            if(staff) DrawStaffControls();
+            else if(bases) {
                 using(new EditorGUILayout.HorizontalScope()) {
                     for(int i=0;i<4;i++) {
                         if(view!=0 && view!=i+1) continue;
@@ -563,7 +570,7 @@ namespace Metro.Editor {
                     }
                 }
             }
-            if(bases || view==1 && wardrobe!=null) DrawStationControls();
+            if(!staff && (bases || view==1 && wardrobe!=null)) DrawStationControls();
             if(view==1 && wardrobe!=null) {
                 using(new EditorGUILayout.HorizontalScope()) {
                     using(new EditorGUI.DisabledScope(bindView))

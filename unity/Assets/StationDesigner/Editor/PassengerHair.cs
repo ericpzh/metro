@@ -104,7 +104,7 @@ namespace Metro.Editor {
                     p.z=Lerp(p.z,.48f*p.z+.52f*surface,SmoothStep(0,1,InverseLerp(68,98,p.y)));
                 }
                 // Tuck hair under the baseball cap, including lifted tufts.
-                if(look==Look.Bomber) {
+                if(look==Look.Bomber || dutyHat) {
                     float pressure=1-SmoothStep(0,1,InverseLerp(86,109,p.y));
                     p.y=Max(p.y,55);
                     var radial=new Vector2(p.x-157,p.z);
@@ -339,7 +339,7 @@ namespace Metro.Editor {
             }
         }
         void Tuft() {
-            if(look!=Look.Bomber) Sweep(Vector3.forward,.64f,
+            if(look!=Look.Bomber && !dutyHat) Sweep(Vector3.forward,.64f,
                 new(-4,58,8),new(0,45,9,5),new(14,33,8,4),new(25,33,9,3),new(33,42,12));
         }
 
