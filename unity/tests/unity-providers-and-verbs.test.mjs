@@ -438,6 +438,12 @@ test('stationHostBridge dispatches all 7 hostOwnsVerb verbs and commitExit when 
       moduleId: 'exit-7',
       patch: { name: 'D', inRate: 180, open: false },
     })
+
+    // main.tsx pipelines edit.exit without strict expectedRevision so rapid renames, toggles,
+    // slider drags, or clicking away onto the canvas never trip revision-mismatch resyncs.
+    const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
+    assert.match(mainSource, /commitExit:\s*\(moduleId, patch\)\s*=>\s*\{[\s\S]*?stationBridge\.send\('edit\.exit', \{ moduleId, \.\.\.patch \}\)/)
+    assert.doesNotMatch(mainSource, /commitExit:[\s\S]*?sendRevisionedEdit\('edit\.exit'/)
   } finally {
     registerStationHostCommit(null)
   }

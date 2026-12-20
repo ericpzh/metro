@@ -1347,7 +1347,13 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   registerStationHostCommit({
     ownsStation: () => unityHostOwnsStation(),
     commitSignBoards: (moduleId, boards) => commitSignBoardsToHost(moduleId, boards),
-    commitExit: (moduleId, patch) => sendRevisionedEdit('edit.exit', { moduleId, ...patch }),
+    commitExit: (moduleId, patch) => {
+      // Patching one exit module's name/inRate/open in place pipelines cleanly without strict
+      // expectedRevision (like edit.undo/edit.redo), so back-to-back renames, open toggles,
+      // 60 Hz slider drags, or clicking away onto the canvas never trip revision-mismatch.
+      stationBridge.send('edit.exit', { moduleId, ...patch })
+      return true
+    },
     commitCityStyle: city => sendRevisionedEdit('edit.city', { city }),
     commitSkyStyle: (skyStyle) => sendRevisionedEdit('edit.skyStyle', { skyStyle }),
     commitStationName: (name, nameEn) => sendRevisionedEdit('edit.rename', { name, nameEn }),

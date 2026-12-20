@@ -50,8 +50,8 @@ including optional `undo`/`redo`/`getHistory`/`subscribeHistory`),
 `commitBridgeRailing`, `commitRailCatenaryStyle`, `commitBridgeStopper`,
 `commitRailTrackBed`, `startMove`, `undo`, `redo`,
 `deleteSelection`, `cancelGesture`, `confirmMove`, `rotateCarried`,
-`cycleCarriedLightPosition`, `getCarriedMove`, `subscribeCarriedMove`), `pointerDrag.ts` (`beginPointerDrag` +
-`attachScrollbarDragFallback`), `ViewCubeAdapter.ts`, `windows/ExplodedViewShell.tsx`,
+`cycleCarriedLightPosition`, `getCarriedMove`, `subscribeCarriedMove`), `pointerDrag.ts` (`beginPointerDrag`,
+`attachScrollbarDragFallback`, `attachTextboxBlurOnOutsidePointerDown`), `ViewCubeAdapter.ts`, `windows/ExplodedViewShell.tsx`,
 `windows/topbar/SettingsMenu.tsx`, `windows/tutorial/Tutorial.tsx`, and `languageRoute.ts`.
 
 `game/vite.unity-ui.config.ts` (`unityHostStubs`, `cssCodeSplit: false`,
@@ -68,7 +68,11 @@ producing one stylesheet shared by the player and benchmark route.
   `{ schemaVersion: 2, id: "c-<n>", sessionId, expectedRevision?, type, payload }`.
   - Document-mutating commands carry `expectedRevision` (checked by `StationCommandRouter` →
     `revision-mismatch` on drift) or commit through `StationEditSession` with
-    `documentRevision` fencing. Height-basis switches (`ViewSlice.setLevelBase`) delegate
+    `documentRevision` fencing. `edit.undo`, `edit.redo`, and `edit.exit` (`commitExit` in
+    `main.tsx`) intentionally omit strict `expectedRevision` (while remaining session-fenced and
+    load-queued via `targetsStationDocument`) so rapid undo/redo bursts, back-to-back exit renames,
+    open toggles, 60 Hz `inRate` slider drags, and blur-on-canvas-click transitions pipeline
+    cleanly without tripping `revision-mismatch` resync storms. Height-basis switches (`ViewSlice.setLevelBase`) delegate
     through `commitLevelBase` → revisioned `edit.levelBase` without mutating local
     `station.levelBase` or `activeZ` ahead of the host commit (which publishes the updated
     `delta.levelBase` and shifted `state.level`, and preserves undo/redo on the local delta path).
