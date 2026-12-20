@@ -160,7 +160,9 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   `mats.rampCladding` + `applyMetricCladdingUVs`) paired with subtle recessed panel seams
   (`stairFlightUndersideDetails` / `stairLandingUndersideDetails` in `StairDetails.ts`,
   `trussUndersideSeamsGeometry` / `undercroftSeamsGeometry` in `RampBandSurfaces.ts`, all
-  `omitModelDetail` to preserve Low-LOD budgets);
+  `omitModelDetail` to preserve Low-LOD budgets), and stair flights terminate stringers and
+  soffits vertically at both `inner` and `inner + stairRun` with 1 mm-inset `stair-end-cap`
+  bulkheads sealing the top and bottom soffit-to-step cavities across all detail tiers;
   `SinkModel.ts` builds a cantilevered `1.000 × 0.580 × 0.476 m` floating Nero Marquina black-marble
   vanity slab (`blackMarbleMaterial` in `RestroomFixtures.ts`, WeakMap-cached seamless 512² vein
   `CanvasTexture`) with flush side returns, recessed oval white porcelain basin, and

@@ -984,7 +984,7 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
 ### Stair Finishes, Handrails, and Platform Lifts
 
 - For concrete and granite grain, use the [shared finish bake workflow](../metro-unity-assets/SKILL.md#finishes-posters-city-line-maps--train-marks). Check a close stair and wall view plus a floor at a shallow viewing angle.
-- Keep Three.js `StairModel` / `StairDetails` and Unity `VerticalModuleViews` aligned for tread and landing joints, anti-slip strips, riser markers, and bracketed handrails where blocks replace balustrades.
+- Keep Three.js `StairModel` / `StairDetails` and Unity `VerticalModuleViews` aligned for tread and landing joints, anti-slip strips, riser markers, vertical stringer/soffit ends with 1 mm-inset top/bottom `stair-end-cap` bulkheads sealing the soffit-to-step cavities, and bracketed handrails where blocks replace balustrades.
 - Keep stair glass handrails round stainless steel. Fences on outer landing cells stop at the balustrade face, including preview and retained rebuilds. A fence beside a landing shares its steel receiver with the stair rail.
 - In Unity, use the shared `StationGlazing` surface for stair glass. Keep each flight side and landing edge in its own coplanar renderer so the reflection pass can resolve the pane's thin axis.
 - Full stairs save the optional `cfg.stairLift` side relative to looking uphill from the lower landing. The folded model is decorative. The builder tile shows 升降椅（无）/（左）/（右） with two outlined bars and fills the selected side. Keep placement previews, eyedropper settings, and the Unity tool bridge in sync.

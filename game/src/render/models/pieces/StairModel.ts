@@ -259,8 +259,9 @@ function buildStairFlight(
   const underside = rise / 2 - STAIR_BODY_DROP
   /** The length that puts a beam's square-cut lower corner on the treads' edge. */
   const beamLen = (thickness: number): number => slopeLen - thickness * Math.tan(theta)
-  // Interior joints meet a vertical landing fascia. Extend the square-cut beam
-  // corners to that plane, preserving the sloping top and underside.
+  // Both ends of every flight meet a vertical landing or floor-slab plane at
+  // `x = inner` and `x = inner + stairRun`. Extend the square-cut beam corners
+  // to those vertical planes, preserving the sloping top and underside.
   const fitLandingEnds = (mesh: THREE.Mesh): void => {
     const positions = mesh.geometry.getAttribute('position')
     const point = new THREE.Vector3()
@@ -268,12 +269,9 @@ function buildStairFlight(
       point.fromBufferAttribute(positions, i)
       const side = point.x < 0 ? -1 : 1
       point.applyAxisAngle(new THREE.Vector3(0, 1, 0), -theta)
-      const end = side < 0 ? lower : upper
-      if (!outer.has(`${end.x},${end.y},${end.z}`)) {
-        const x = side * stairRun / 2
-        point.z += (x - point.x) * Math.tan(theta)
-        point.x = x
-      }
+      const x = side * stairRun / 2
+      point.z += (x - point.x) * Math.tan(theta)
+      point.x = x
       point.applyAxisAngle(new THREE.Vector3(0, 1, 0), theta)
       positions.setXYZ(i, point.x, point.y, point.z)
     }
@@ -337,6 +335,45 @@ function buildStairFlight(
   fitLandingEnds(soffit)
   applyMetricCladdingUVs(soffit.geometry)
   if (isLowDetail()) keepBoxFaces(soffit, 'z', -1)
+  // Close the vertical cavity between the soffit and the first riser (bottom) /
+  // top tread (top) so neither end of a flight is see-through when viewed from
+  // behind or below. Inset 1 mm from the flight end planes to avoid coplanar
+  // z-fighting with the stringers, soffit, landing fascia, or adjoining floor blocks.
+  const capDepth = Math.min(0.05, going * 0.5)
+  const capBottomZ0 = -STAIR_BODY_DROP + 0.002
+  const capBottomZ1 = 0.001
+  if (capBottomZ1 - capBottomZ0 > 1e-4) {
+    const bottomCap = slab(
+      g,
+      mats.rampCladding,
+      inner + 0.001 + capDepth / 2,
+      (sLo + sHi) / 2,
+      (capBottomZ0 + capBottomZ1) / 2,
+      capDepth,
+      sHi - sLo,
+      capBottomZ1 - capBottomZ0,
+    )
+    bottomCap.name = 'stair-end-cap'
+    applyMetricCladdingUVs(bottomCap.geometry)
+    if (isLowDetail()) keepBoxFaces(bottomCap, 'x', -1)
+  }
+  const capTopZ0 = rise - STAIR_BODY_DROP + 0.002
+  const capTopZ1 = rise - STAIR_TREAD_T + 0.002
+  if (capTopZ1 - capTopZ0 > 1e-4) {
+    const topCap = slab(
+      g,
+      mats.rampCladding,
+      inner + stairRun - 0.001 - capDepth / 2,
+      (sLo + sHi) / 2,
+      (capTopZ0 + capTopZ1) / 2,
+      capDepth,
+      sHi - sLo,
+      capTopZ1 - capTopZ0,
+    )
+    topCap.name = 'stair-end-cap'
+    applyMetricCladdingUVs(topCap.geometry)
+    if (isLowDetail()) keepBoxFaces(topCap, 'x', 1)
+  }
   stairFlightUndersideDetails(
     g, mats, midX, sLo, sHi, underside, STAIR_SOFFIT_T, theta,
     beamLen(STAIR_SOFFIT_T),

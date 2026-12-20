@@ -9,6 +9,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { StairModel } from '../src/render/models/pieces/StairModel.ts'
+import { withModelDetail } from '../src/render/models/tierGeometry.ts'
 import { scenarioStation } from './support/scenario-station.ts'
 import { buildGraph, cellKey, EDGE_KIND, PathFinder } from '../src/sim/station.ts'
 import { buildSparseTopology } from '../src/sim/sparseGraph.ts'
@@ -1537,4 +1538,62 @@ test('every multi-run stair style repeats its turn at each platform, and no run 
       }
     }
   }
+})
+
+
+test('stair flights seal both top and bottom ends without see-through gaps across all detail tiers', () => {
+  const mats = new Proxy({}, { get: (o, k) => o[k] ??= new THREE.MeshStandardMaterial() })
+  const finish = () => mats.concrete
+  for (const detail of ['high', 'balanced', 'low']) {
+    for (const style of ['stair-straight', 'stair-left90', 'stair-right180']) {
+      for (const width of [STAIR_WIDTH_NARROW, STAIR_WIDTH_DOUBLE]) {
+        const mod = createModule(style, 0, 0, -5, 'cap-test', 0, width)
+        const group = withModelDetail(detail, () =>
+          new StairModel({ mats, finish, data: { name: 'cap', seed: 1, cells: [], modules: [mod], lines: [] }, preview: false }).build(mod))
+        group.updateMatrixWorld(true)
+        const flights = stairFlights(mod)
+        for (let fi = 0; fi < flights.length; fi++) {
+          const flightGroup = group.children[fi]
+          const f = flights[fi]
+          const run = Math.hypot(f.to.x - f.from.x, f.to.y - f.from.y)
+          const rise = Math.abs(f.to.z - f.from.z)
+          const inner = 0.5
+          const endX = run - inner
+          // Both stringers and soffit must have vertical ends at x = inner and x = endX.
+          for (const part of flightGroup.children.filter(p => p.name === 'stair-stringer' || p.name === 'stair-soffit')) {
+            const pos = part.geometry.getAttribute('position')
+            let atStart = 0, atEnd = 0
+            for (let v = 0; v < pos.count; v++) {
+              const p = new THREE.Vector3().fromBufferAttribute(pos, v).applyMatrix4(part.matrix)
+              assert.ok(p.x >= inner - 1e-4 && p.x <= endX + 1e-4, `${detail}/${style}/${part.name}: x=${p.x} outside [${inner}, ${endX}]`)
+              if (Math.abs(p.x - inner) < 1e-4) atStart++
+              if (Math.abs(p.x - endX) < 1e-4) atEnd++
+            }
+            assert.ok(atStart >= 2, `${detail}/${style}/${part.name}: missing vertical bottom end`)
+            assert.ok(atEnd >= 2, `${detail}/${style}/${part.name}: missing vertical top end`)
+          }
+          // Horizontal rays into the gap between soffit and first riser (bottom) / top tread (top)
+          // must hit an opaque end-cap mesh rather than passing through the flight.
+          const caps = flightGroup.children.filter(p => p.name === 'stair-end-cap')
+          assert.equal(caps.length, 2, `${detail}/${style}: flight ${fi} has both top and bottom end caps`)
+          const ray = new THREE.Raycaster()
+          for (const yFrac of [-0.35, 0, 0.35]) {
+            const y = yFrac * width
+            // Ray aimed at the bottom end gap (from -x toward +x)
+            const bottomOrigin = new THREE.Vector3(inner - 0.5, y, -0.18).applyMatrix4(flightGroup.matrixWorld)
+            const bottomDir = new THREE.Vector3(1, 0, 0).transformDirection(flightGroup.matrixWorld)
+            ray.set(bottomOrigin, bottomDir)
+            assert.ok(ray.intersectObjects(caps, false).length > 0, `${detail}/${style}: bottom end gap see-through at y=${y}`)
+            // Ray aimed at the top end gap (from +x toward -x)
+            const topOrigin = new THREE.Vector3(endX + 0.5, y, rise - 0.18).applyMatrix4(flightGroup.matrixWorld)
+            const topDir = new THREE.Vector3(-1, 0, 0).transformDirection(flightGroup.matrixWorld)
+            ray.set(topOrigin, topDir)
+            assert.ok(ray.intersectObjects(caps, false).length > 0, `${detail}/${style}: top end gap see-through at y=${y}`)
+          }
+        }
+        group.traverse(o => { if (o.geometry) o.geometry.dispose() })
+      }
+    }
+  }
+  for (const m of Object.values(mats)) m.dispose()
 })

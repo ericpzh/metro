@@ -2092,7 +2092,7 @@ namespace Metro.App.Views {
         }
 
         static void AppendFittedBeam(PartMesh target, float inner, float stairRun, float midX, float yCenter,
-            float width, float zCenter, float thickness, float theta, bool outerLower, bool outerUpper) {
+            float width, float zCenter, float thickness, float theta) {
             float cosT = Mathf.Cos(theta), sinT = Mathf.Sin(theta), tanT = Mathf.Tan(theta);
             float slopeLen = Mathf.Sqrt(stairRun * stairRun + (stairRun * tanT) * (stairRun * tanT));
             float halfLen = (slopeLen - thickness * tanT) * .5f;
@@ -2101,15 +2101,11 @@ namespace Metro.App.Views {
             var ub = new Vector2(midX + halfLen * cosT + halfT * sinT, zCenter + halfLen * sinT - halfT * cosT);
             var ut = new Vector2(midX + halfLen * cosT - halfT * sinT, zCenter + halfLen * sinT + halfT * cosT);
             var lt = new Vector2(midX - halfLen * cosT - halfT * sinT, zCenter - halfLen * sinT + halfT * cosT);
-            if (!outerLower) {
-                lb = new Vector2(inner, lb.y + (inner - lb.x) * tanT);
-                lt = new Vector2(inner, lt.y + (inner - lt.x) * tanT);
-            }
-            if (!outerUpper) {
-                float endX = inner + stairRun;
-                ub = new Vector2(endX, ub.y + (endX - ub.x) * tanT);
-                ut = new Vector2(endX, ut.y + (endX - ut.x) * tanT);
-            }
+            lb = new Vector2(inner, lb.y + (inner - lb.x) * tanT);
+            lt = new Vector2(inner, lt.y + (inner - lt.x) * tanT);
+            float endX = inner + stairRun;
+            ub = new Vector2(endX, ub.y + (endX - ub.x) * tanT);
+            ut = new Vector2(endX, ut.y + (endX - ut.x) * tanT);
             target.ExtrudePolygonDoc(new[] { lb, ub, ut, lt },
                 new Vector3(0f, yCenter - width * .5f, 0f),
                 new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, 1f), new Vector3(0f, 1f, 0f), width);
@@ -2173,9 +2169,9 @@ namespace Metro.App.Views {
                 if (open) continue;
                 bool walled = sign > 0 ? spec.WallLeft : spec.WallRight;
                 string railName = (sign > 0 ? "handrail-left-" : "handrail-right-") + spec.Index;
-                // The stringer keeps every non-open side, a walled one included, and extends vertically into interior landings.
+                // The stringer keeps every non-open side, a walled one included, and meets vertical planes at both ends.
                 AppendFittedBeam(stringers, inner, stairRun, midX, sign * (half + .05f), .11f,
-                    stringerZ, StairStringerThickness, theta, spec.OuterLower, spec.OuterUpper);
+                    stringerZ, StairStringerThickness, theta);
                 if (walled) {
                     bool acrossX = Mathf.Abs(spec.From.x - spec.To.x) < 1e-6f;
                     float yaw = spec.YawDegrees * Mathf.Deg2Rad;
@@ -2214,8 +2210,20 @@ namespace Metro.App.Views {
             float sLo = yLo - (spec.JoinRight ? 0f : .03f);
             float sHi = yHi + (spec.JoinLeft ? 0f : .03f);
             AppendFittedBeam(soffit, inner, stairRun, midX, (sLo + sHi) * .5f, sHi - sLo,
-                underside + StairSoffitThickness / (2f * Mathf.Cos(theta)), StairSoffitThickness, theta,
-                spec.OuterLower, spec.OuterUpper);
+                underside + StairSoffitThickness / (2f * Mathf.Cos(theta)), StairSoffitThickness, theta);
+            float capDepth = Mathf.Min(.05f, going * .5f);
+            float capBottomZ0 = -StairBodyDrop + .002f;
+            float capBottomZ1 = .001f;
+            if (capBottomZ1 - capBottomZ0 > 1e-4f) {
+                soffit.Box(new Vector3(inner + .001f + capDepth * .5f, (sLo + sHi) * .5f, (capBottomZ0 + capBottomZ1) * .5f),
+                    new Vector3(capDepth, sHi - sLo, capBottomZ1 - capBottomZ0), Quaternion.identity);
+            }
+            float capTopZ0 = spec.Rise - StairBodyDrop + .002f;
+            float capTopZ1 = spec.Rise - StairTreadThickness + .002f;
+            if (capTopZ1 - capTopZ0 > 1e-4f) {
+                soffit.Box(new Vector3(inner + stairRun - .001f - capDepth * .5f, (sLo + sHi) * .5f, (capTopZ0 + capTopZ1) * .5f),
+                    new Vector3(capDepth, sHi - sLo, capTopZ1 - capTopZ0), Quaternion.identity);
+            }
 
             // Outer handrails level off, wrap a quarter-turn elbow and drop into a newel post
             // at the landings the piece owns (the module's two authored endpoints), with curved glass infill.
