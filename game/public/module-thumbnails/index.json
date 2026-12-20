@@ -1447,6 +1447,11 @@
       "id": "billboard-4x3-2m",
       "file": "billboard-4x3-2m.png",
       "bytes": 8111
+    },
+    {
+      "id": "finish-floor-gravel",
+      "file": "finish-floor-gravel.png",
+      "bytes": 23453
     }
   ]
 }

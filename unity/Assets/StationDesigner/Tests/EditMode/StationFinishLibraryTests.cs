@@ -64,7 +64,8 @@ public class StationFinishLibraryTests {
     public void TheStagedExportLoadsEveryAlbedoFromResources() {
         var library = Load(out _);
         try {
-            Assert.AreEqual(28, library.FinishCount, "the export carries the 28 stock finishes");
+            Assert.AreEqual(29, library.FinishCount, "the export carries the 29 stock finishes");
+            Assert.AreEqual("gravel", library.Facts("floor.gravel").Look, "track gravel is exported as a stock finish");
             Assert.IsTrue(library.Facts("wall.ceramic").HasNeutralDetail, "ceramic tiles have a neutral detail map for custom colours");
             Assert.IsTrue(library.Facts("floor.tile").HasNeutralDetail, "floor tiles have a neutral detail map for custom colours");
             Assert.IsTrue(library.Facts("ceil.metal").HasNeutralDetail, "metal ceiling has a neutral detail map for custom colours");

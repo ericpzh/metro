@@ -222,6 +222,77 @@ export function trainApproachSign(track: TrackModule, line: LineDef, run?: { bac
   return (line.travelSign ?? 1) >= 0 ? 1 : -1
 }
 
+/**
+ * Resolve the inbound (approach) travel sign (`+1` along local `+x`, `-1` along
+ * local `-x`) for a `terminal` platform or any two-way track extended from it,
+ * matching `trainApproachSign` / `World` when `track` is present in `modules`.
+ */
+export function terminalApproachSignForTrack(track: TrackModule, modules: readonly Module[] = []): 1 | -1 {
+  const combined: Module[] = []
+  let replaced = false
+  for (const m of modules) {
+    if (m.id === track.id) {
+      combined.push(track)
+      replaced = true
+    } else {
+      combined.push(m)
+    }
+  }
+  if (!replaced) combined.push(track)
+
+  let anchor: TrackModule | undefined = !track.cfg.tunnel && !track.cfg.bridge ? track : undefined
+  if (!anchor) {
+    const rot = normRot(track.rot)
+    const [fx, fy] = trackFacing(rot)
+    const [sx, sy] = trackSide(rot)
+    const depth = track.d ?? 1
+    const spans: Array<{ mod: TrackModule; start: number; end: number }> = []
+    for (const module of combined) {
+      if (module.type !== 'track' || module.cfg.line !== track.cfg.line || module.z !== track.z || normRot(module.rot) !== rot) continue
+      const dx = module.x - track.x
+      const dy = module.y - track.y
+      const across = dx * sx + dy * sy
+      if (across >= depth || across + (module.d ?? 1) <= 0) continue
+      const along = dx * fx + dy * fy
+      spans.push({ mod: module, start: along, end: along + module.w })
+    }
+    spans.sort((a, b) => a.start - b.start)
+    let hi = track.w
+    for (const span of spans) {
+      if (span.start <= hi && span.end >= 0) {
+        if (!span.mod.cfg.tunnel && !span.mod.cfg.bridge && span.mod.cfg.dir === 'terminal') {
+          anchor = span.mod
+          break
+        }
+        if (span.end > hi) hi = span.end
+      }
+    }
+    if (!anchor) {
+      let lo = 0
+      for (let i = spans.length - 1; i >= 0; i--) {
+        const span = spans[i]!
+        if (span.end >= lo && span.start <= track.w) {
+          if (!span.mod.cfg.tunnel && !span.mod.cfg.bridge && span.mod.cfg.dir === 'terminal') {
+            anchor = span.mod
+            break
+          }
+          if (span.start < lo) lo = span.start
+        }
+      }
+    }
+  }
+
+  if (anchor) {
+    const run = connectedRailRun(anchor, combined)
+    if (run.backStopped && !run.fwdStopped) return -1
+    if (run.fwdStopped && !run.backStopped) return 1
+    return run.back === anchor.w / 2 && run.fwd > anchor.w / 2 ? -1 : 1
+  }
+  const stopper = bridgeStopperEnd(track)
+  if (stopper < 0) return -1
+  return 1
+}
+
 /** Normalise a quarter-turn index to 0..3. */
 export function normRot(rot: number | undefined): number {
   return ((Math.round(rot ?? 0) % 4) + 4) % 4

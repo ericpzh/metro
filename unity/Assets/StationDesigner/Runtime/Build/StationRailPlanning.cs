@@ -854,6 +854,124 @@ namespace Metro.Build {
         }
 
         /// <summary>
+        /// Resolve the inbound (approach) travel sign (`+1` along local `+x`, `-1` along local `-x`)
+        /// for a `terminal` platform or any two-way track extended from it (`sim/track.ts`
+        /// `terminalApproachSignForTrack`).
+        /// </summary>
+        public static int TerminalApproachSignForTrack(StationIndex index, ModuleFacts track) {
+            if (track == null) return 1;
+            var tracks = new List<ModuleFacts>();
+            bool replaced = false;
+            if (index != null) {
+                var existing = index.ModulesOfType("track");
+                for (int i = 0; i < existing.Count; i++) {
+                    var m = existing[i];
+                    if (m?.Facts == null) continue;
+                    if (!string.IsNullOrEmpty(track.Id) && string.Equals(m.Id, track.Id, StringComparison.Ordinal)) {
+                        tracks.Add(track);
+                        replaced = true;
+                    } else {
+                        tracks.Add(m.Facts);
+                    }
+                }
+            }
+            if (!replaced) tracks.Add(track);
+
+            bool isPlatform = !track.Config.Bool("tunnel") && !track.Config.Bool("bridge");
+            ModuleFacts anchor = isPlatform ? track : null;
+            int rot = StationTrainPose.NormTurn(track.Rotation);
+            StationRailRules.RotateLocal(rot, 1, 0, out double fx, out double fy);
+            StationRailRules.RotateLocal(rot, 0, 1, out double sx, out double sy);
+            int depth = Math.Max(1, track.Depth);
+            string line = track.Config.Text("line");
+
+            if (anchor == null) {
+                var spans = new List<(ModuleFacts mod, double start, double end)>();
+                for (int i = 0; i < tracks.Count; i++) {
+                    var m = tracks[i];
+                    if (!string.Equals(m.Config.Text("line"), line, StringComparison.Ordinal)) continue;
+                    if (m.Z != track.Z || StationTrainPose.NormTurn(m.Rotation) != rot) continue;
+                    double dx = m.X - track.X;
+                    double dy = m.Y - track.Y;
+                    double across = dx * sx + dy * sy;
+                    if (across >= depth || across + Math.Max(1, m.Depth) <= 0) continue;
+                    double along = dx * fx + dy * fy;
+                    spans.Add((m, along, along + Math.Max(1, m.Width)));
+                }
+                spans.Sort((a, b) => a.start.CompareTo(b.start));
+                double hi = Math.Max(1, track.Width);
+                for (int i = 0; i < spans.Count; i++) {
+                    var span = spans[i];
+                    if (span.start <= hi && span.end >= 0) {
+                        if (!span.mod.Config.Bool("tunnel") && !span.mod.Config.Bool("bridge") &&
+                            string.Equals(span.mod.Config.Text("dir"), StationTrainPose.TerminalDirection, StringComparison.Ordinal)) {
+                            anchor = span.mod;
+                            break;
+                        }
+                        if (span.end > hi) hi = span.end;
+                    }
+                }
+                if (anchor == null) {
+                    double lo = 0;
+                    for (int i = spans.Count - 1; i >= 0; i--) {
+                        var span = spans[i];
+                        if (span.end >= lo && span.start <= Math.Max(1, track.Width)) {
+                            if (!span.mod.Config.Bool("tunnel") && !span.mod.Config.Bool("bridge") &&
+                                string.Equals(span.mod.Config.Text("dir"), StationTrainPose.TerminalDirection, StringComparison.Ordinal)) {
+                                anchor = span.mod;
+                                break;
+                            }
+                            if (span.start < lo) lo = span.start;
+                        }
+                    }
+                }
+            }
+
+            if (anchor != null) {
+                int anchorW = Math.Max(1, anchor.Width);
+                int anchorD = Math.Max(1, anchor.Depth);
+                double centre = anchorW * 0.5;
+                var spans = new List<(double start, double end, bool startStopped, bool endStopped)>();
+                for (int i = 0; i < tracks.Count; i++) {
+                    var m = tracks[i];
+                    if (!string.Equals(m.Config.Text("line"), line, StringComparison.Ordinal)) continue;
+                    if (m.Z != anchor.Z || StationTrainPose.NormTurn(m.Rotation) != rot) continue;
+                    double dx = m.X - anchor.X;
+                    double dy = m.Y - anchor.Y;
+                    double across = dx * sx + dy * sy;
+                    if (across >= anchorD || across + Math.Max(1, m.Depth) <= 0) continue;
+                    double along = dx * fx + dy * fy;
+                    string stopper = m.Config.Text("bridgeStopper");
+                    spans.Add((along, along + Math.Max(1, m.Width),
+                        string.Equals(stopper, "start", StringComparison.Ordinal),
+                        string.Equals(stopper, "end", StringComparison.Ordinal)));
+                }
+                spans.Sort((a, b) => a.start.CompareTo(b.start));
+                double lo = 0, hi = anchorW;
+                string anchorStopper = anchor.Config.Text("bridgeStopper");
+                bool backStopped = string.Equals(anchorStopper, "start", StringComparison.Ordinal);
+                bool fwdStopped = string.Equals(anchorStopper, "end", StringComparison.Ordinal);
+                for (int i = 0; i < spans.Count; i++) {
+                    var span = spans[i];
+                    if (span.start <= hi && span.end >= 0) {
+                        if (span.end > hi) { hi = span.end; fwdStopped = span.endStopped; }
+                        else if (span.end == hi && span.endStopped) fwdStopped = true;
+                    }
+                }
+                for (int i = spans.Count - 1; i >= 0; i--) {
+                    var span = spans[i];
+                    if (span.end >= lo && span.start <= anchorW) {
+                        if (span.start < lo) { lo = span.start; backStopped = span.startStopped; }
+                        else if (span.start == lo && span.startStopped) backStopped = true;
+                    }
+                }
+                return StationTrainPose.TerminalApproachSign(anchorW, centre - lo, hi - centre, backStopped, fwdStopped);
+            }
+
+            return string.Equals(track.Config.Text("bridgeStopper"), "start", StringComparison.Ordinal) ? -1 : 1;
+        }
+
+        /// <summary>
         /// The tunnel tool's plan (plan 27 §6): a fixed-length extension hung off the free end of
         /// the hovered rail, along that rail's own axis. A tunnel bores through walls and hangs
         /// over void, so only another rail's bed in the way refuses it. The shell

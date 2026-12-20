@@ -234,15 +234,27 @@ bridge tracks when adjacent `z - 1` cells change. Verify with
 
 For two-way tracks extended from stub-end (`尽头`, `dir: 'terminal'`) platforms, keep Web
 (`build/rail.ts` `makeTunnel`/`makeBridge` preserving `src.cfg.dir ?? 'up'`,
-`sim/track.ts` `connectedTrackExtensionIds`, `build/rail.ts` `setPlatformDirection`, and
-`TrackModel.ts` twin opposing preview arrows) and Unity (`StationRailPlanner.MakeTunnel`/
-`ConnectedExtensionIds`, `StationHostEdits.PlanPlatformDirection`, and
-`StationPlacementPreview.cs` `ShowRail`/`ShowBridgePortalCut` direction arrows at `0.82f` / `-0.14f`)
-in lockstep so tunnels, open tracks, and chained extensions inherit `'terminal'` along the
-platform's axis, sync when the platform direction changes (stopping before any other platform
-track), and run trains both ways into and back out of the platform. Verify with
+`sim/track.ts` `connectedTrackExtensionIds` / `terminalApproachSignForTrack`,
+`build/rail.ts` `setPlatformDirection`, `TrackModel.ts` `buildTrackDirectionOverlay`, and
+`ModuleSystem.ts` hover/selection overlays) and Unity (`StationRailPlanner.MakeTunnel`/
+`ConnectedExtensionIds`/`TerminalApproachSignForTrack`, `StationHostEdits.PlanPlatformDirection`,
+and `StationPlacementPreview.cs` `BuildTrackDirectionArrowMesh`/`ShowRail`/`ShowBridgePortalCut`/
+`BuildDirectionArrowOverlay`) in lockstep so tunnels, open tracks, and chained extensions inherit
+`'terminal'` along the platform's axis, sync when the platform direction changes (stopping before
+any other platform track), run trains both ways into and back out of the platform, and render a
+U-turn direction arrow (entry leg along `inboundSign`, 180° bend at the dead-end side, arrowhead
+pointing outbound along `-inboundSign`) on both platforms and extended tracks in placement previews
+and hover/selection overlays. Verify with
 `game/test/rail.test.mjs`, `game/test/trains.test.mjs`, and Unity
 `StationTrainAndRailParityTests.TerminalTrackExtensionsPreserveTwoWayDirectionAndSyncOnPlatformEdit`.
+
+For track gravel (`floor.gravel`, `碎石` / `Gravel`) in the `stone` palette group, keep Web
+(`sim/finishes.ts`, `render/materials.ts` `drawBallastTexture` shared with `PieceBuilder.ts`,
+`roughness: 0.96`, `metalness: 0.02`, `1.35` repeats/m, and `finish-floor-gravel.png`) and Unity
+(`StationLoadCoordinator.cs`, `export-station-finishes.mjs` + `ensure-meta.mjs` staging
+`floor.gravel.png` and `finishes.json`) in sync. Verify with `game/test/surfaces.test.mjs`,
+`game/test/menu-thumbnails.test.mjs`, and Unity `StationFinishLibraryTests` /
+`StationGroundAndZoneParityTests`.
 
 For ceiling finishes and shared finish relief (`ceil.baffle`/`ceil.baffle-cross`,
 `ceil.metal-strips`/`ceil.metal-strips-cross`, `ceil.triangular-lattice`/`ceil.triangular-lattice-cross`,

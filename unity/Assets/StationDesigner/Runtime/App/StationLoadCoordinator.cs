@@ -2102,6 +2102,7 @@ namespace Metro.App {
                 case "floor.hardwood":
                 case "floor.tile":
                 case "floor.obsidian":
+                case "floor.gravel":
                 case "wall.plaster":
                 case "wall.enamel":
                 case "wall.ceramic":
@@ -2137,6 +2138,7 @@ namespace Metro.App {
                 case "floor.hardwood":
                 case "floor.tile":
                 case "floor.obsidian":
+                case "floor.gravel":
                 case "floor.track":
                 case "floor.soil":
                 case "ceil.baffle":

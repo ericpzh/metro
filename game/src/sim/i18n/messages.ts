@@ -493,6 +493,7 @@ export const messages = {
   "sandstone": { "zh": "砂岩", "en": "Sandstone" },
   "slate": { "zh": "板石", "en": "Slate" },
   "obsidian": { "zh": "黑曜石", "en": "Obsidian" },
+  "gravel": { "zh": "碎石", "en": "Gravel" },
   "softwood": { "zh": "软木", "en": "Softwood" },
   "hardwood": { "zh": "硬木", "en": "Hardwood" },
   "aluminum_panels": { "zh": "铝板", "en": "Aluminum panels" },

@@ -68,7 +68,7 @@ const { emptyStation } = await import('../../game/src/data/reference-station.ts'
 // material family it belongs to (granite vs. plaster vs. steel). No maps.
 const LOOK = {
   granite: [0.55, 0.0], concrete: [0.92, 0.0], marble: [0.38, 0.02], limestone: [0.8, 0.0],
-  sandstone: [0.86, 0.0], slate: [0.7, 0.04], obsidian: [0.32, 0.08], softwood: [0.78, 0.0],
+  sandstone: [0.86, 0.0], slate: [0.7, 0.04], obsidian: [0.32, 0.08], gravel: [0.96, 0.02], softwood: [0.78, 0.0],
   hardwood: [0.58, 0.0], tile: [0.42, 0.04], track: [0.9, 0.05], soil: [1.0, 0.0],
   baffle: [0.7, 0.2], metal: [0.48, 0.55], steel: [0.4, 0.7], plaster: [0.9, 0.0],
   enamel: [0.34, 0.08], stainless: [0.3, 0.82],

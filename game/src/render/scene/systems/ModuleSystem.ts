@@ -43,6 +43,7 @@ import {
 } from '../../models.ts'
 import { unloadTreeGeometries } from '../../models/pieces/TreeModel.ts'
 import { buildRampBandDirectionArrow } from '../../models/pieces/EscalatorModel.ts'
+import { buildTrackDirectionOverlay } from '../../models/pieces/TrackModel.ts'
 import { buildLiftDoorDirectionArrows } from '../../models/pieces/LiftModel.ts'
 import { buildMetalDetectorDirectionArrow } from '../../models/pieces/SecurityScreeningModel.ts'
 import { buildCubicleDoorDirectionArrow } from '../../models/pieces/CubicleModel.ts'
@@ -1718,6 +1719,14 @@ export class ModuleSystem extends SceneSystem {
         attachedExitLift(candidate, data.modules)?.id === mod.id) : undefined
       const bay = exit ? exitLiftBay(exit, mod) ?? undefined : undefined
       arrow = buildLiftDoorDirectionArrows(mod, data, this.ensureDirectionArrowMaterial(), false, exit, bay)
+    } else if (type === 'track') {
+      const data = this.ctx.stationData
+      const id = group.userData.moduleId as string | undefined
+      const mod = id && data
+        ? data.modules.find((m): m is Extract<Module, { type: 'track' }> => m.type === 'track' && m.id === id)
+        : undefined
+      if (!mod || !data || mod.cfg.dir !== 'terminal') return null
+      arrow = buildTrackDirectionOverlay(mod, data.modules, this.ensureDirectionArrowMaterial())
     }
     if (!arrow) return null
     arrow.position.copy(group.position)

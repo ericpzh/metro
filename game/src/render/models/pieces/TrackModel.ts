@@ -9,7 +9,7 @@ import { STOCK, TRAIN_ORIGIN_Z, trainOriginForScale, trainScaleForStorey } from 
 import { PieceBuilder, slab, finishSlab } from '../PieceBuilder.ts'
 import type { ModelMaterials } from '../PieceBuilder.ts'
 import { BRIDGE_DECK_DEPTH, GROUND_TRACK_MAX_Z, bridgeBarrierTop } from '../../../sim/structures.ts'
-import { bridgeStopperEnd, rotateLocal, thirdRailSide, trackBedStyle, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
+import { bridgeStopperEnd, rotateLocal, terminalApproachSignForTrack, thirdRailSide, trackBedStyle, trackCatenaryStyle, trackSideFixtureOffset, trackCeilingUnderside } from '../../../sim/track.ts'
 import { shapeOf, shapeRectangles, type Cell, type Module } from '../../../sim/types.ts'
 import { buildTrackCatenary } from './CatenaryModel.ts'
 import { buildBallastTrackDetails } from './BallastTrackModel.ts'
@@ -25,10 +25,57 @@ import { buildRoundTunnel } from './TunnelModel.ts'
 
 /* ------------------------------------------------------------------ track */
 
+const UTURN_STROKE = 0.28
+const UTURN_OUTER_R = 0.86
+const UTURN_INNER_R = UTURN_OUTER_R - UTURN_STROKE
+const UTURN_MID_R = (UTURN_OUTER_R + UTURN_INNER_R) / 2
+const UTURN_BEND_X = 0.55
+const UTURN_TAIL_X = -1.25
+const UTURN_HEAD_BASE = -0.60
+const UTURN_TIP_X = -1.55
+const UTURN_HEAD_HALF = 0.48
+const UTURN_ARC_SEGMENTS = 12
+
+/**
+ * A flat U-turn arrow lying on the bed for `terminal` (`尽头`) platforms and
+ * their two-way extensions. For `inboundSign = +1` (`flip = false`), the entry
+ * leg enters from −x along −y, curves 180° around the +x dead-end, and exits
+ * with an arrowhead pointing −x along +y; `flip = true` rotates 180° for
+ * `inboundSign = −1`.
+ */
+function buildUTurnArrow(mat: THREE.Material, x: number, y: number, z: number, flip: boolean): THREE.Group {
+  const g = new THREE.Group()
+  const shape = new THREE.Shape()
+  // Start at outer edge of incoming leg tail (-x, -outerR) and trace counter-clockwise.
+  shape.moveTo(UTURN_TAIL_X, -UTURN_OUTER_R)
+  shape.lineTo(UTURN_BEND_X, -UTURN_OUTER_R)
+  for (let i = 1; i <= UTURN_ARC_SEGMENTS; i++) {
+    const a = -Math.PI / 2 + (Math.PI * i) / UTURN_ARC_SEGMENTS
+    shape.lineTo(UTURN_BEND_X + Math.cos(a) * UTURN_OUTER_R, Math.sin(a) * UTURN_OUTER_R)
+  }
+  shape.lineTo(UTURN_HEAD_BASE, UTURN_OUTER_R)
+  shape.lineTo(UTURN_HEAD_BASE, UTURN_MID_R + UTURN_HEAD_HALF)
+  shape.lineTo(UTURN_TIP_X, UTURN_MID_R)
+  shape.lineTo(UTURN_HEAD_BASE, UTURN_MID_R - UTURN_HEAD_HALF)
+  shape.lineTo(UTURN_HEAD_BASE, UTURN_INNER_R)
+  shape.lineTo(UTURN_BEND_X, UTURN_INNER_R)
+  for (let i = UTURN_ARC_SEGMENTS - 1; i >= 0; i--) {
+    const a = -Math.PI / 2 + (Math.PI * i) / UTURN_ARC_SEGMENTS
+    shape.lineTo(UTURN_BEND_X + Math.cos(a) * UTURN_INNER_R, Math.sin(a) * UTURN_INNER_R)
+  }
+  shape.lineTo(UTURN_TAIL_X, -UTURN_INNER_R)
+  shape.closePath()
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), mat)
+  g.add(mesh)
+  g.position.set(x, y, z)
+  if (flip) g.rotation.z = Math.PI
+  return g
+}
+
 /**
  * A flat arrow lying on the bed, pointing along local +x (or −x when `flip`).
- * Used only by the placement ghost, so the player sees which way the track's
- * service runs before committing.
+ * Used by placement ghosts and terminal hover/selection overlays so the player
+ * sees which way the track's service runs before and after committing.
  */
 function buildDirectionArrow(mat: THREE.Material, x: number, y: number, z: number, flip: boolean): THREE.Group {
   const g = new THREE.Group()
@@ -48,8 +95,57 @@ function buildDirectionArrow(mat: THREE.Material, x: number, y: number, z: numbe
   const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), mat)
   g.add(mesh)
   g.position.set(x, y, z)
-  // The shape lies flat on the bed; flip it 180° for a 下行 run.
+  // The shape lies flat on the bed; flip it 180° for a −x run.
   if (flip) g.rotation.z = Math.PI
+  return g
+}
+
+function appendTrackDirectionArrows(
+  target: THREE.Group,
+  mat: THREE.Material,
+  mod: Extract<Module, { type: 'track' }>,
+  modules: readonly Module[] | undefined,
+  arrowZ: number,
+  tagMesh?: (mesh: THREE.Mesh, role: 'u-turn' | 'single', inboundSign: 1 | -1) => void,
+): void {
+  const d = mod.d ?? 1
+  const cy = (d - 1) / 2
+  const flip = mod.cfg.dir === 'down'
+  const count = Math.max(1, Math.min(8, Math.round(mod.w / 18)))
+  const inbound = mod.cfg.dir === 'terminal' ? terminalApproachSignForTrack(mod, modules) : (flip ? -1 : 1)
+  for (let i = 0; i < count; i++) {
+    const x = ((i + 0.5) / count) * mod.w - 0.5
+    if (mod.cfg.dir === 'terminal') {
+      const uturn = buildUTurnArrow(mat, x, cy, arrowZ, inbound < 0)
+      if (tagMesh) {
+        uturn.traverse(o => { if ((o as THREE.Mesh).isMesh) tagMesh(o as THREE.Mesh, 'u-turn', inbound) })
+      }
+      target.add(uturn)
+    } else {
+      const arrow = buildDirectionArrow(mat, x, cy, arrowZ, flip)
+      if (tagMesh) {
+        arrow.traverse(o => { if ((o as THREE.Mesh).isMesh) tagMesh(o as THREE.Mesh, 'single', inbound) })
+      }
+      target.add(arrow)
+    }
+  }
+}
+
+/** Local-space direction arrow overlay for a placed terminal platform or two-way track. */
+export function buildTrackDirectionOverlay(
+  mod: Extract<Module, { type: 'track' }>,
+  modules: readonly Module[],
+  mat: THREE.Material,
+): THREE.Group | null {
+  if (mod.cfg.dir !== 'terminal') return null
+  const stopperEnd = bridgeStopperEnd(mod)
+  if (stopperEnd !== 0 && mod.w <= 4) return null
+  const g = new THREE.Group()
+  appendTrackDirectionArrows(g, mat, mod, modules, 0.82, (mesh, role, inboundSign) => {
+    mesh.name = mod.cfg.bridge ? 'bridge-direction-arrow' : 'platform-direction-arrow'
+    mesh.userData.directionRole = role
+    mesh.userData.inboundSign = inboundSign
+  })
   return g
 }
 
@@ -100,6 +196,7 @@ function buildPlatformPreview(
   thirdRail: 1 | -1,
   vehicleWidth: number,
   ceilingZ?: number,
+  modules?: readonly Module[],
 ): THREE.Group {
   const g = new THREE.Group()
   const d = mod.d ?? 1
@@ -142,23 +239,13 @@ function buildPlatformPreview(
     addTagged(slab(g, mats.steel, x, cy, 1.023, 0.12, sleeperSpan, 0.004), 'platform-sleeper-guide', 0.72)
   }
 
-  // 4. Service direction arrows on z + 1.032.
-  const flip = mod.cfg.dir === 'down'
-  const arrowCount = Math.max(1, Math.min(8, Math.round(mod.w / 18)))
-  for (let i = 0; i < arrowCount; i++) {
-    const x = ((i + 0.5) / arrowCount) * mod.w - 0.5
-    if (mod.cfg.dir === 'terminal') {
-      const a = buildDirectionArrow(mats.glow, x, cy - 0.6, 1.032, false)
-      const b = buildDirectionArrow(mats.glow, x, cy + 0.6, 1.032, true)
-      a.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.name = 'platform-direction-arrow'; o.userData.previewOpacity = 0.94 } })
-      b.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.name = 'platform-direction-arrow'; o.userData.previewOpacity = 0.94 } })
-      g.add(a, b)
-    } else {
-      const arrow = buildDirectionArrow(mats.glow, x, cy, 1.032, flip)
-      arrow.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.name = 'platform-direction-arrow'; o.userData.previewOpacity = 0.94 } })
-      g.add(arrow)
-    }
-  }
+  // 4. Service direction arrows on z + 1.032 (U-turn for terminal).
+  appendTrackDirectionArrows(g, mats.glow, mod, modules, 1.032, (mesh, role, inboundSign) => {
+    mesh.name = 'platform-direction-arrow'
+    mesh.userData.previewOpacity = 0.94
+    mesh.userData.directionRole = role
+    mesh.userData.inboundSign = inboundSign
+  })
 
   // 5. Derived platform edge (PSD) indicator strips along walkable adjacent floor on z + 1.028.
   for (const run of previewPlatformEdgeRuns(cells, mod)) {
@@ -552,7 +639,7 @@ function bridgeSideCoverage(
 
 function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }>, concrete: THREE.Material, surfaceMats: THREE.Material[], railWeb: THREE.Material, preview = false, deckMat: THREE.Material = mats.white, thirdRail: 1 | -1 = -1, neighborPosts: readonly { x: number; y: number }[] = [], vehicleWidth = 0, ceilingZ?: number, cells?: readonly Cell[], modules?: readonly Module[], owned?: THREE.Material[], tunnelFinish?: THREE.Material, barrierCaps?: { neg: NoiseBarrierCaps; pos: NoiseBarrierCaps }): THREE.Group {
   if (preview && !mod.cfg.tunnel && !mod.cfg.bridge) {
-    return buildPlatformPreview(mats, mod, cells, thirdRail, vehicleWidth, ceilingZ)
+    return buildPlatformPreview(mats, mod, cells, thirdRail, vehicleWidth, ceilingZ, modules)
   }
   const g = new THREE.Group()
   const d = mod.d ?? 1
@@ -659,33 +746,20 @@ function buildTrack(mats: ModelMaterials, mod: Extract<Module, { type: 'track' }
   // (see `thirdRailSide`).
   if (mod.cfg.power === 'catenary') buildTrackCatenary(g, mats, mod, thirdRail, vehicleWidth, casing ? TUNNEL_CENTRE + TUNNEL_RADIUS : ceilingZ)
   else buildThirdRail(hardware, mats, mod.w, cx, cy, thirdRail)
-  // Terminal trains traverse the same rail in both directions.
+  // Terminal trains traverse the same rail in both directions (U-turn arrow).
   if (preview) {
     const hasPortal = mod.cfg.bridge ? addBridgePortalCut(g, mats, concrete, mod, bedTop, cells, modules, owned) : false
-    const flip = mod.cfg.dir === 'down'
-    const n = Math.max(1, Math.min(8, Math.round(mod.w / 18)))
     const arrowZ = hasPortal ? -0.14 : 0.82
-    for (let i = 0; i < n; i++) {
-      const x = ((i + 0.5) / n) * mod.w - 0.5
-      if (stopperEnd !== 0 && mod.w <= 4) continue
-      const tagArrow = (group: THREE.Group): THREE.Group => {
+    if (stopperEnd === 0 || mod.w > 4) {
+      appendTrackDirectionArrows(g, mats.glow, mod, modules, arrowZ, (mesh, role, inboundSign) => {
+        mesh.userData.directionRole = role
+        mesh.userData.inboundSign = inboundSign
         if (mod.cfg.bridge) {
-          group.traverse(o => {
-            if ((o as THREE.Mesh).isMesh) {
-              o.name = 'bridge-direction-arrow'
-              o.userData.previewPortalRole = 'overlay'
-              o.userData.previewOpacity = 0.85
-            }
-          })
+          mesh.name = 'bridge-direction-arrow'
+          mesh.userData.previewPortalRole = 'overlay'
+          mesh.userData.previewOpacity = 0.85
         }
-        return group
-      }
-      if (mod.cfg.dir === 'terminal') {
-        g.add(tagArrow(buildDirectionArrow(mats.glow, x, cy - 0.6, arrowZ, false)))
-        g.add(tagArrow(buildDirectionArrow(mats.glow, x, cy + 0.6, arrowZ, true)))
-      } else {
-        g.add(tagArrow(buildDirectionArrow(mats.glow, x, cy, arrowZ, flip)))
-      }
+      })
     }
   }
   g.position.set(mod.x + 0.5, mod.y + 0.5, mod.z)

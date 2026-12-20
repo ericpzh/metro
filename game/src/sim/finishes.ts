@@ -35,7 +35,7 @@ export interface FinishDef {
   /** Rain cover / light, cosmetic in the base game (§4.3). */
   cover: boolean
   /** Which procedural base the renderer draws. */
-  look: 'granite' | 'concrete' | 'marble' | 'limestone' | 'sandstone' | 'slate' | 'obsidian' | 'softwood' | 'hardwood' | 'tile' | 'track' | 'baffle' | 'metal-strips' | 'triangular-lattice' | 'metal' | 'steel' | 'plaster' | 'enamel' | 'ceramic' | 'stainless' | 'soil' | 'aluzinc' | 'roof-tile'
+  look: 'granite' | 'concrete' | 'marble' | 'limestone' | 'sandstone' | 'slate' | 'obsidian' | 'gravel' | 'softwood' | 'hardwood' | 'tile' | 'track' | 'baffle' | 'metal-strips' | 'triangular-lattice' | 'metal' | 'steel' | 'plaster' | 'enamel' | 'ceramic' | 'stainless' | 'soil' | 'aluzinc' | 'roof-tile'
   /** Base tint, hexadecimal. */
   tint: number
 }
@@ -74,6 +74,7 @@ export const FINISH_LIST: readonly FinishDef[] = [
   { id: 'wall.stainless', label: msg('stainless_steel'), family: 'wall', speed: 1.0, cover: false, look: 'stainless', tint: 0x9aa2ab },
   { id: 'wall.aluminum', label: msg('aluminum_panels'), family: 'wall', speed: 1, cover: false, look: 'metal', tint: 0xc2c8cd },
   { id: 'floor.obsidian', label: msg('obsidian'), family: 'floor', speed: 1.0, cover: false, look: 'obsidian', tint: 0x282b2a },
+  { id: 'floor.gravel', label: msg('gravel'), family: 'floor', speed: 1.0, cover: false, look: 'gravel', tint: 0x686a6e },
   // 屋顶 Roof materials — exposed in the 其他 palette category; paint any face.
   { id: 'roof.aluzinc', label: msg('aluzinc_roof'), family: 'floor', speed: 1.0, cover: false, look: 'aluzinc', tint: 0x94a3b2 },
   { id: 'roof.tile', label: msg('roof_tiles'), family: 'floor', speed: 1.0, cover: false, look: 'roof-tile', tint: 0xc26745 },
@@ -95,7 +96,7 @@ export interface FinishGroup {
 /** Shared palette order for the rail and captures (§4.3). Every material paints every face. */
 export function finishPaletteGroups(): FinishGroup[] {
   return [
-    { fam: 'stone', label: msg('material_stone'), ids: ['floor.concrete', 'floor.granite', 'floor.marble', 'floor.limestone', 'floor.sandstone', 'floor.slate', 'floor.soil', 'floor.obsidian'] },
+    { fam: 'stone', label: msg('material_stone'), ids: ['floor.concrete', 'floor.granite', 'floor.marble', 'floor.limestone', 'floor.sandstone', 'floor.slate', 'floor.soil', 'floor.obsidian', 'floor.gravel'] },
     { fam: 'metal', label: msg('material_metal'), ids: ['wall.stainless', RAMP_SOFFIT_FINISH, 'wall.aluminum'] },
     { fam: 'wood', label: msg('material_wood'), ids: ['floor.softwood', 'floor.hardwood'] },
     { fam: 'ceiling', label: msg('material_ceiling'), ids: ['ceil.baffle', 'ceil.baffle-cross', 'ceil.metal-strips', 'ceil.metal-strips-cross', 'ceil.triangular-lattice', 'ceil.triangular-lattice-cross', 'ceil.metal'] },

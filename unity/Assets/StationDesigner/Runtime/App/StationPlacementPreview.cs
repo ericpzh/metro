@@ -1341,6 +1341,9 @@ namespace Metro.App {
                     ? StationRailGeometry.BridgeStopperEnd(previewFacts.Config.Text("bridgeStopper"))
                     : 0;
                 if (stopperEnd == 0 || width > 4) {
+                    int inboundSign = string.Equals(plan.Direction, "terminal", StringComparison.Ordinal) && previewFacts != null
+                        ? StationRailPlanner.TerminalApproachSignForTrack(index, previewFacts)
+                        : 1;
                     var arrowRoot = new GameObject("rail direction arrows");
                     arrowRoot.transform.SetParent(transform, false);
                     arrowRoot.transform.SetPositionAndRotation(
@@ -1348,7 +1351,7 @@ namespace Metro.App {
                         ModulePlacement.Rotation(plan.Rotation));
                     cellOwned.Add(arrowRoot);
                     BuildPlatformDirectionArrows(arrowRoot.transform, width, depth, plan.Direction,
-                        RailArrowMaterial(plan.Ok), 0, 0.82f);
+                        RailArrowMaterial(plan.Ok), 0, 0.82f, inboundSign);
                 }
             }
             // A bridge's piers are part of the run the press builds, so they are part of the
@@ -1404,7 +1407,10 @@ namespace Metro.App {
             BuildPlatformPerimeterLines(overlayRoot.transform, width, depth, CursorMaterial(ok));
             BuildPlatformTrackGuides(overlayRoot.transform, width, depth, RailGuideMaterial(ok),
                 ballasted: previewTrack != null && StationRailGeometry.IsBallasted(previewTrack.Text("trackBed")));
-            BuildPlatformDirectionArrows(overlayRoot.transform, width, depth, plan.Direction, RailArrowMaterial(ok));
+            int platformInboundSign = string.Equals(plan.Direction, "terminal", StringComparison.Ordinal) && previewTrack != null
+                ? StationRailPlanner.TerminalApproachSignForTrack(index, StationModulePlacement.ToRecord(previewTrack).Facts)
+                : 1;
+            BuildPlatformDirectionArrows(overlayRoot.transform, width, depth, plan.Direction, RailArrowMaterial(ok), 0, 1.032f, platformInboundSign);
             if (plan.PreviewDerivedEdges.Count > 0) {
                 BuildPlatformDerivedEdges(overlayRoot.transform, plan, depth, RailEdgeMaterial(ok));
             }
@@ -1668,8 +1674,11 @@ namespace Metro.App {
 
             int stopperEnd = StationRailGeometry.BridgeStopperEnd(previewFacts.Config.Text("bridgeStopper"));
             if (stopperEnd == 0 || width > 4) {
+                int inboundSign = string.Equals(plan.Direction, "terminal", StringComparison.Ordinal)
+                    ? StationRailPlanner.TerminalApproachSignForTrack(index, previewFacts)
+                    : 1;
                 BuildPlatformDirectionArrows(portalRoot.transform, width, depth, plan.Direction,
-                    BridgeArrowMaterial(ok), 0, -0.14f);
+                    BridgeArrowMaterial(ok), 0, -0.14f, inboundSign);
             }
             return true;
         }
@@ -1725,14 +1734,25 @@ namespace Metro.App {
             AttachGuideMesh(parent, "platform track guides", mesh, material);
         }
 
-        void BuildPlatformDirectionArrows(Transform parent, int w, int d, string direction, Material material, int startI = 0, float up = 1.032f) {
+        public static Mesh BuildTrackDirectionArrowMesh(int w, int d, string direction, int inboundSign = 1, int startI = 0, float up = 1.032f) {
+            const float uturnStroke = 0.28f;
+            const float uturnOuterR = 0.86f;
+            const float uturnInnerR = uturnOuterR - uturnStroke;
+            const float uturnMidR = (uturnOuterR + uturnInnerR) * 0.5f;
+            const float uturnBendX = 0.55f;
+            const float uturnTailX = -1.25f;
+            const float uturnHeadBase = -0.60f;
+            const float uturnTipX = -1.55f;
+            const float uturnHeadHalf = 0.48f;
+            const int uturnSegments = 12;
             float cy = (d - 1f) * 0.5f;
             float x0 = startI - 0.5f;
             bool terminal = string.Equals(direction, "terminal", StringComparison.Ordinal);
             bool flip = string.Equals(direction, "down", StringComparison.Ordinal);
+            int inSign = inboundSign < 0 ? -1 : 1;
             int count = Mathf.Max(1, Mathf.Min(8, Mathf.RoundToInt(w / 18f)));
-            var vertices = new List<Vector3>(count * (terminal ? 14 : 7));
-            var triangles = new List<int>(count * (terminal ? 18 : 9));
+            var vertices = new List<Vector3>(count * (terminal ? (uturnSegments * 4 + 11) : 7));
+            var triangles = new List<int>(count * (terminal ? (uturnSegments * 6 + 15) : 9));
             void AppendArrow(float cx, float cz, bool reverse) {
                 float s = reverse ? -1f : 1f;
                 float shaftA = cx + s * (-1.1f);
@@ -1751,11 +1771,44 @@ namespace Metro.App {
                 }
                 triangles.Add(start); triangles.Add(start + 1); triangles.Add(start + 2);
             }
+            void AppendUTurn(float cx, float cz, int sign) {
+                // Local (lx, lz) maps to (cx + sign * lx, up, cz + sign * lz), matching 180 deg rotation.
+                Vector3 Pt(float lx, float lz) => new Vector3(cx + sign * lx, up, cz + sign * lz);
+                void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 e) {
+                    int st = vertices.Count;
+                    vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(e);
+                    triangles.Add(st); triangles.Add(st + 1); triangles.Add(st + 2);
+                    triangles.Add(st); triangles.Add(st + 2); triangles.Add(st + 3);
+                }
+                // Incoming straight leg along -outerR..-innerR.
+                Quad(Pt(uturnTailX, -uturnOuterR), Pt(uturnTailX, -uturnInnerR),
+                    Pt(uturnBendX, -uturnInnerR), Pt(uturnBendX, -uturnOuterR));
+                // 180-degree semicircular U-turn bend around +bendX.
+                for (int seg = 0; seg < uturnSegments; seg++) {
+                    float a0 = -Mathf.PI * 0.5f + Mathf.PI * seg / uturnSegments;
+                    float a1 = -Mathf.PI * 0.5f + Mathf.PI * (seg + 1) / uturnSegments;
+                    float c0 = Mathf.Cos(a0), s0 = Mathf.Sin(a0);
+                    float c1 = Mathf.Cos(a1), s1 = Mathf.Sin(a1);
+                    Quad(
+                        Pt(uturnBendX + c0 * uturnOuterR, s0 * uturnOuterR),
+                        Pt(uturnBendX + c0 * uturnInnerR, s0 * uturnInnerR),
+                        Pt(uturnBendX + c1 * uturnInnerR, s1 * uturnInnerR),
+                        Pt(uturnBendX + c1 * uturnOuterR, s1 * uturnOuterR));
+                }
+                // Outgoing straight leg from bend back to headBase.
+                Quad(Pt(uturnHeadBase, uturnInnerR), Pt(uturnHeadBase, uturnOuterR),
+                    Pt(uturnBendX, uturnOuterR), Pt(uturnBendX, uturnInnerR));
+                // Outgoing arrowhead pointing -x (outbound).
+                int hs = vertices.Count;
+                vertices.Add(Pt(uturnHeadBase, uturnMidR + uturnHeadHalf));
+                vertices.Add(Pt(uturnHeadBase, uturnMidR - uturnHeadHalf));
+                vertices.Add(Pt(uturnTipX, uturnMidR));
+                triangles.Add(hs); triangles.Add(hs + 1); triangles.Add(hs + 2);
+            }
             for (int i = 0; i < count; i++) {
                 float x = x0 + ((i + 0.5f) / count) * w;
                 if (terminal) {
-                    AppendArrow(x, cy - 0.6f, false);
-                    AppendArrow(x, cy + 0.6f, true);
+                    AppendUTurn(x, cy, inSign);
                 } else {
                     AppendArrow(x, cy, flip);
                 }
@@ -1765,6 +1818,11 @@ namespace Metro.App {
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        void BuildPlatformDirectionArrows(Transform parent, int w, int d, string direction, Material material, int startI = 0, float up = 1.032f, int inboundSign = 1) {
+            var mesh = BuildTrackDirectionArrowMesh(w, d, direction, inboundSign, startI, up);
             AttachGuideMesh(parent, "platform direction arrows", mesh, material);
         }
 
@@ -2102,6 +2160,28 @@ namespace Metro.App {
 
         void BuildDirectionArrowOverlay(StationModuleRecord module, List<GameObject> into) {
             if (module == null || into == null) return;
+            if (string.Equals(module.Type, "track", StringComparison.Ordinal)) {
+                if (!string.Equals(module.Config.Text("dir"), Metro.Sim.StationTrainPose.TerminalDirection, StringComparison.Ordinal)) return;
+                int width = Math.Max(1, module.Width);
+                int depth = Math.Max(1, module.Depth);
+                int stopperEnd = StationRailGeometry.BridgeStopperEnd(module.Config.Text("bridgeStopper"));
+                if (stopperEnd != 0 && width <= 4) return;
+                int inboundSign = StationRailPlanner.TerminalApproachSignForTrack(index, module.Facts);
+                var mesh = BuildTrackDirectionArrowMesh(width, depth, Metro.Sim.StationTrainPose.TerminalDirection, inboundSign, 0, 0.82f);
+                var go = new GameObject("track direction arrows");
+                go.transform.SetParent(transform, false);
+                go.transform.SetPositionAndRotation(
+                    StationCoordinates.Point(new Vector3(module.X + 0.5f, module.Y + 0.5f, module.Z)),
+                    ModulePlacement.Rotation(module.Rotation));
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = EscalatorArrowMaterial(true);
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                overlayMeshes.Add(mesh);
+                into.Add(go);
+                return;
+            }
             if (!string.Equals(module.Type, "escalator", StringComparison.Ordinal) &&
                 !string.Equals(module.Type, "walkway", StringComparison.Ordinal) &&
                 !string.Equals(module.Type, "metal-detector", StringComparison.Ordinal) &&

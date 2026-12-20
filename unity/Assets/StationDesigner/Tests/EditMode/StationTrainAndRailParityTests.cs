@@ -1424,6 +1424,27 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(-1, berth.DirectionSign, "approaches from the +y extended track");
             Assert.AreEqual(52.0, berth.ApproachRun, 1e-6);
             Assert.AreEqual(52.0, berth.DepartRun, 1e-6, "departs back along the same extended track");
+
+            // Inbound direction resolver agrees on both the platform and its extended two-way tracks,
+            // and the arrow mesh draws a bigger inbound arrow + smaller outbound arrow.
+            Assert.IsTrue(afterBridge.Index.TryGetModule("plat", out var placedPlat));
+            Assert.AreEqual(-1, StationRailPlanner.TerminalApproachSignForTrack(afterBridge.Index, placedPlat.Facts));
+            Assert.AreEqual(-1, StationRailPlanner.TerminalApproachSignForTrack(afterBridge.Index, tunnelRec.Facts));
+            Assert.AreEqual(-1, StationRailPlanner.TerminalApproachSignForTrack(afterBridge.Index, bridgeRec.Facts));
+            Assert.AreEqual(1, StationRailPlanner.TerminalApproachSignForTrack(before.Index, before.Index.ModulesOfType("track")[0].Facts));
+
+            var arrowMesh = StationPlacementPreview.BuildTrackDirectionArrowMesh(18, 3, "terminal", -1, 0, 1.032f);
+            try {
+                var verts = arrowMesh.vertices;
+                Assert.Greater(verts.Length, 20, "U-turn arrow includes curved bend and arrowhead");
+                // The last 3 vertices are the outbound arrowhead (base+, base-, tip).
+                // For inboundSign == -1 (train approaches -x, departs +x), the arrowhead tip points +x.
+                var tip = verts[verts.Length - 1];
+                var baseA = verts[verts.Length - 3];
+                Assert.Greater(tip.x, baseA.x, "U-turn arrowhead points along +x outbound direction when inboundSign == -1");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(arrowMesh);
+            }
         }
 
         [Test]

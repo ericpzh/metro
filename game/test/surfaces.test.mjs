@@ -131,7 +131,7 @@ test('the material palette lists each finish once in stone, metal, wood, ceiling
   const groups = finishPaletteGroups()
   assert.deepEqual(groups.map((g) => g.label), ['石材', '金属', '木材', '天花', '砖', '其他'])
   assert.deepEqual(groups.map((g) => g.items.map((f) => f.label)), [
-    ['混凝土', '花岗岩', '大理石', '石灰石', '砂岩', '板石', '覆土', '黑曜石'],
+    ['混凝土', '花岗岩', '大理石', '石灰石', '砂岩', '板石', '覆土', '黑曜石', '碎石'],
     ['不锈钢', '钢板', '铝板'],
     ['软木', '硬木'],
     ['格栅天花', '横向格栅天花', '金属条板天花', '横向金属条板天花', '三角格栅天花', '横向三角格栅天花', '金属吊顶'],
@@ -162,6 +162,9 @@ test('red granite and obsidian have distinct identities while legacy earth walls
   const granite = finishDef('floor.granite')
   assert.ok((granite.tint >> 16) > ((granite.tint >> 8) & 255), 'granite has a warm red hue')
   assert.equal(finishDef('floor.obsidian').look, 'obsidian')
+  assert.equal(finishDef('floor.gravel').look, 'gravel')
+  assert.equal(finishDef('floor.gravel').speed, 1.0)
+  assert.ok(finishPaletteGroups().find((g) => g.fam === 'stone')?.items.some((f) => f.id === 'floor.gravel'), 'gravel is listed in the stone palette group')
   assert.equal(finishDef('roof.aluzinc').look, 'aluzinc')
   assert.equal(finishDef('roof.tile').look, 'roof-tile')
   assert.equal(finishDef('roof.aluzinc#2f4156').look, 'aluzinc')

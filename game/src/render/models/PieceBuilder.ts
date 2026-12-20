@@ -10,6 +10,7 @@ import { t } from '../../sim/i18n.ts'
 
 import * as THREE from 'three'
 import { createCommonStainless } from '../commonMaterials.ts'
+import { drawBallastTexture } from '../materials.ts'
 import { currentModelDetail, isHighDetail, isLowDetail, tierCylinderGeometry, tierPanelGeometry } from './tierGeometry.ts'
 import { drawDesktopScreen } from './desktopScreen.ts'
 import { VENDING_FACES, drawAtmMarquee, drawAtmScreen, drawVendingBase, drawVendingPanel } from './VendingArtwork.ts'
@@ -589,98 +590,6 @@ function gateArrowCanvas(turn = 3 * Math.PI / 4): HTMLCanvasElement {
   g.fillStyle = '#48e08a'
   for (const [cx, cy] of cells) g.fillRect(2 + cx * 7.5, 8 + cy * 7.5, 7, 7)
   return c
-}
-
-/** Deterministic seamless crushed-gravel railway ballast texture (256×256, tiles per metre). */
-function drawBallastTexture(g: CanvasRenderingContext2D): void {
-  const size = 256
-  // Deep shadow gravel base between crushed stones.
-  g.fillStyle = '#47494d'
-  g.fillRect(0, 0, size, size)
-  // Deterministic mulberry32 PRNG so textures never vary across runs.
-  let seed = 0x5b411a57
-  const rand = (): number => {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-  // Palette of real crushed granite/basalt ballast stones: dark crevices, mid basalt, cool grey, warm quartz.
-  const tones: readonly [number, number, number][] = [
-    [76, 78, 82],
-    [94, 96, 100],
-    [112, 113, 116],
-    [130, 129, 127],
-    [146, 143, 138],
-    [104, 100, 96],
-    [66, 68, 73],
-    [156, 155, 152],
-  ]
-  const offsets = [-size, 0, size]
-  const drawStone = (x: number, y: number, rx: number, ry: number, rot: number, sides: number, fill: string): void => {
-    const radii: number[] = []
-    for (let k = 0; k < sides; k++) radii.push(0.72 + rand() * 0.42)
-    g.fillStyle = fill
-    for (const dx of offsets) {
-      for (const dy of offsets) {
-        const cx = x + dx
-        const cy = y + dy
-        if (cx + rx < -4 || cx - rx > size + 4 || cy + ry < -4 || cy - ry > size + 4) continue
-        g.beginPath()
-        for (let k = 0; k < sides; k++) {
-          const a = (k / sides) * Math.PI * 2
-          const lx = Math.cos(a) * rx * radii[k]!
-          const ly = Math.sin(a) * ry * radii[k]!
-          const px = cx + lx * Math.cos(rot) - ly * Math.sin(rot)
-          const py = cy + lx * Math.sin(rot) + ly * Math.cos(rot)
-          if (k === 0) g.moveTo(px, py)
-          else g.lineTo(px, py)
-        }
-        g.closePath()
-        g.fill()
-      }
-    }
-  }
-  // Pass 1: coarse dark under-layer stones to create depth and crevices.
-  for (let i = 0; i < 650; i++) {
-    const x = rand() * size
-    const y = rand() * size
-    const rx = 4.5 + rand() * 5.5
-    const ry = rx * (0.55 + rand() * 0.45)
-    const rot = rand() * Math.PI * 2
-    const shade = 44 + Math.floor(rand() * 34)
-    drawStone(x, y, rx, ry, rot, 5, `rgb(${shade},${shade + 1},${shade + 3})`)
-  }
-  // Pass 2: main angular crushed ballast stones with shadow drop + bright top facet.
-  for (let i = 0; i < 1100; i++) {
-    const x = rand() * size
-    const y = rand() * size
-    const rx = 3.2 + rand() * 5.2
-    const ry = rx * (0.52 + rand() * 0.48)
-    const rot = rand() * Math.PI * 2
-    const sides = rand() < 0.55 ? 5 : 6
-    const tone = tones[Math.floor(rand() * tones.length)]!
-    const jitter = Math.floor(rand() * 18) - 9
-    const r = Math.max(24, Math.min(220, tone[0] + jitter))
-    const gr = Math.max(24, Math.min(220, tone[1] + jitter))
-    const b = Math.max(24, Math.min(220, tone[2] + jitter))
-    // Slight shadow rim beneath each stone for sharp angular relief.
-    drawStone(x + 1.1, y + 1.2, rx * 1.02, ry * 1.02, rot, sides, 'rgba(26,28,32,0.55)')
-    drawStone(x, y, rx, ry, rot, sides, `rgb(${r},${gr},${b})`)
-    // Upper sun-catching crushed crystal facet.
-    if (rand() < 0.65) {
-      const hr = Math.min(235, r + 26)
-      const hg = Math.min(235, gr + 25)
-      const hb = Math.min(235, b + 23)
-      drawStone(x - rx * 0.16, y - ry * 0.16, rx * 0.46, ry * 0.42, rot, 4, `rgba(${hr},${hg},${hb},0.52)`)
-    }
-  }
-  // Pass 3: fine stone grit & dust speckles.
-  for (let i = 0; i < 2400; i++) {
-    const v = 50 + Math.floor(rand() * 135)
-    g.fillStyle = `rgba(${v},${v},${v - 2},0.35)`
-    g.fillRect(Math.floor(rand() * size), Math.floor(rand() * size), 2, 2)
-  }
 }
 
 // A small room reflection for polished fittings. The station scene has no

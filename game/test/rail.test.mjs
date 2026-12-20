@@ -697,3 +697,64 @@ test('tracks extended from a 尽头 (terminal) platform stay two-way along the p
   assert.equal(departure[0], entry[0], 'train departs back along the same x axis')
   assert.equal(departure[1], entry[1], 'train reverses out along the same two-way extension')
 })
+
+test('terminal platforms and extended two-way tracks draw a U-turn arrow aligned to the inbound approach direction', async () => {
+  const { terminalApproachSignForTrack } = await import('../src/sim/track.ts')
+  const { makeTrack, makeTunnel } = await import('../src/build/rail.ts')
+  const { buildTrackDirectionOverlay } = await import('../src/render/models/pieces/TrackModel.ts')
+  const { buildModule, createModelMaterials, disposeModelMaterials, disposeObject } = await import('../src/render/models.ts')
+  const { stubCanvas } = await import('./support/stub-canvas.mjs')
+  const THREE = await import('three')
+
+  const plat = makeTrack({ id: 'plat', lineId: '1', dir: 'terminal', power: 'third-rail', rot: 0, x: 0, y: 0, z: 0, w: 40, d: 3 })
+  const fwdExt = makeTunnel(plat, 1, 32, 'ext-fwd')
+  const fwdChain = makeBridge(fwdExt, 1, 16, 'ext-fwd-2')
+  const backExt = makeTunnel(plat, -1, 32, 'ext-back')
+
+  assert.equal(terminalApproachSignForTrack(plat, []), 1, 'standalone terminal defaults to +x inbound')
+  assert.equal(terminalApproachSignForTrack(plat, [plat, fwdExt]), -1, '+x extension makes inbound -x on platform')
+  assert.equal(terminalApproachSignForTrack(fwdExt, [plat]), -1, '+x extension preview resolves inbound -x')
+  assert.equal(terminalApproachSignForTrack(fwdChain, [plat, fwdExt]), -1, 'chained +x extension resolves inbound -x')
+  assert.equal(terminalApproachSignForTrack(backExt, [plat]), 1, '-x extension preview resolves inbound +x')
+
+  const previousDoc = globalThis.document
+  globalThis.document = {
+    createElement() {
+      const c = { width: 0, height: 0 }
+      const { g } = stubCanvas()
+      g.canvas = c
+      c.getContext = () => g
+      return c
+    },
+  }
+  const mats = createModelMaterials()
+  const finish = () => mats.concrete
+  try {
+    for (const [label, target, mods, expectedInbound] of [
+      ['platform preview (+x ext)', plat, [plat, fwdExt], -1],
+      ['tunnel extension preview (+x)', fwdExt, [plat], -1],
+      ['bridge extension preview (-x)', makeBridge(plat, -1, 32, 'br-back'), [plat], 1],
+    ]) {
+      const built = buildModule(target, { mats, finish, data: { cells: [], modules: mods, lines: [] }, preview: true })
+      const uturnMeshes = []
+      built.traverse((o) => {
+        if (o.isMesh && o.userData.directionRole === 'u-turn') uturnMeshes.push(o)
+      })
+      assert.ok(uturnMeshes.length >= 1, `${label}: has U-turn arrow(s)`)
+      assert.equal(uturnMeshes[0].userData.inboundSign, expectedInbound, `${label}: U-turn records inbound sign`)
+      const flipped = Math.abs(uturnMeshes[0].parent.rotation.z - Math.PI) < 1e-4
+      assert.equal(flipped, expectedInbound < 0, `${label}: U-turn bend sits on dead-end side and arrowhead points outbound`)
+      disposeObject(built)
+    }
+  } finally {
+    disposeModelMaterials(mats)
+    globalThis.document = previousDoc
+  }
+
+  // Hover/selection overlay works on both placed terminal platform and its extended two-way track.
+  const overlayMat = new THREE.MeshBasicMaterial()
+  const platOverlay = buildTrackDirectionOverlay(plat, [plat, fwdExt], overlayMat)
+  const extOverlay = buildTrackDirectionOverlay(fwdExt, [plat, fwdExt], overlayMat)
+  assert.ok(platOverlay && extOverlay, 'both placed terminal platform and extension build U-turn overlays')
+  overlayMat.dispose()
+})
