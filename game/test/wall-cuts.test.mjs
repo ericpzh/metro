@@ -151,16 +151,34 @@ test('an overlapping piece is refused, and a full wall is simply already there',
   assert.equal(intoWedge.state, wedge)
 })
 
-test('two half walls may share a cell only on opposite sides', () => {
+test('perpendicular half walls merge into a 3-quarter corner, and opposite halves fill the cell', () => {
   const north = addWalls(empty(), [[0, 0, 0]], 'n', 1).state
   const south = addWalls(north, [[0, 0, 0]], 's', 1)
   assert.equal(south.changed, 1, 'the opposite half joins')
   assert.equal(south.blocked, 0)
   assert.equal(wallCutMask(south.state.cells[0]), 15)
-  // The same click on an adjacent side shares the north-east quarter: no.
+
+  // A perpendicular half wall shares one corner (NE) and adds one free quarter (SE),
+  // forming a 3-quarter L-corner (NW + NE + SE = 7).
   const east = addWalls(north, [[0, 0, 0]], 'e', 1)
-  assert.equal(east.changed, 0)
-  assert.equal(east.blocked, 1)
+  assert.equal(east.changed, 1, 'a perpendicular half wall merges into a 3-quarter corner')
+  assert.equal(east.blocked, 0)
+  assert.equal(east.state.cells.length, 1)
+  assert.deepEqual(east.state.cells[0].tags, [WALL, halfWallTag('n'), halfWallTag('e')])
+  assert.equal(wallCutMask(east.state.cells[0]), 7)
+  assert.deepEqual(shapeOf(east.state.cells[0]), { kind: 'cuts', mask: 7 })
+
+  // Placing an already-covered half wall on top of the L-corner adds nothing and is refused.
+  const dup = addWalls(east.state, [[0, 0, 0]], 'n', 1)
+  assert.equal(dup.changed, 0)
+  assert.equal(dup.blocked, 1)
+
+  // A third half wall covering the remaining free quarter (SW) completes the full block.
+  const full = addWalls(east.state, [[0, 0, 0]], 's', 1)
+  assert.equal(full.changed, 1)
+  assert.equal(full.blocked, 0)
+  assert.equal(wallCutMask(full.state.cells[0]), 15)
+  assert.equal(shapeOf(full.state.cells[0]), null)
 })
 
 test('four corners build up one cell and survive a save round trip', () => {
@@ -263,6 +281,31 @@ test('the hover ghost promises the free corner and reds the overlapping one', ()
     const p = ghosts.at(-1)
     assert.deepEqual(p.cells, [], 'an overlapping corner is not accepted')
     assert.deepEqual(p.refused, [[0, 0, 1]], 'it is refused, and the cell is boxed red')
+  }
+})
+
+test('hovering a perpendicular half wall over an existing half wall previews the free 3rd quarter', () => {
+  // cycle 1 is e (NE + SE) over an existing north half wall (NW + NE) -> adds SE (corner:s).
+  halfWallStation(1)
+  useStore.setState({ halfCorner: false })
+  {
+    const { tool, ghosts } = ctxFor()
+    tool.onMove({ ...press([0, 0, 0], true), buttons: 0 })
+    const p = ghosts.at(-1)
+    assert.deepEqual(p.cells, [[0, 0, 1]], 'perpendicular half wall is accepted as a merge')
+    assert.deepEqual(p.thin.get(packKey(0, 0, 1)), { kind: 'corner', side: 's' },
+      'the ghost narrows to the newly added SE quarter so it does not overlap the existing wall')
+    assert.deepEqual(p.refused, [])
+  }
+  // cycle 0 is n (NW + NE) over an existing north half wall (NW + NE) -> fully occupied, refused.
+  halfWallStation(0)
+  useStore.setState({ halfCorner: false })
+  {
+    const { tool, ghosts } = ctxFor()
+    tool.onMove({ ...press([0, 0, 0], true), buttons: 0 })
+    const p = ghosts.at(-1)
+    assert.deepEqual(p.cells, [])
+    assert.deepEqual(p.refused, [[0, 0, 1]])
   }
 })
 

@@ -370,10 +370,12 @@ export function addWalls(
       const existingMask = existing === undefined ? 0 : wallCutMask(existing);
       // A full wall, a ring course, a 三角 or a duplicated record is simply
       // already there: nothing to add and nothing to complain about, exactly as a
-      // cut over any other held cell has always behaved. Only a cut cell whose
-      // quarters overlap this piece is a collision.
+      // cut over any other held cell has always behaved. Only a cut cell that
+      // already occupies every quarter of this piece is a collision; a partial
+      // overlap (such as two perpendicular 半墙 meeting as a 3-quarter L-corner)
+      // merges its free quarters into the existing record.
       if (existing !== undefined && existingMask !== 0 && triangleOf(existing) === null) {
-        if ((existingMask & cutMask) !== 0) {
+        if ((cutMask & ~existingMask) === 0) {
           blocked++;
           continue;
         }

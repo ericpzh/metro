@@ -1972,7 +1972,9 @@ namespace Metro.Build {
         /// <summary>
         /// May this **半墙** or **薄墙角** course be laid? A cut is an ordinary solid cell, so it
         /// answers <see cref="BlockReason"/> first; a cell that already holds one cut record may
-        /// instead **merge** when the new piece's quarters are free (`cutCourseReason`).
+        /// instead **merge** whenever the new piece adds at least one free quarter
+        /// (`(mask &amp; ~existingMask) != 0`), letting two perpendicular thin walls meet as a
+        /// 3-quarter L-corner (`cutCourseReason`).
         /// </summary>
         public static StationCutCheck CutCourseReason(StationCellEditWorld world, int x, int y, int z, StationCellShape shape) {
             var key = new StationCellKey(x, y, z);
@@ -1985,7 +1987,7 @@ namespace Metro.Build {
             bool wedge = record != null && !StationCellRules.TriangleOf(record.Tags).IsFull;
             if (record == null || existingMask == 0 || wedge || mask == 0)
                 return new StationCutCheck(key, StationCutVerdict.Skip, StationBlockRefusal.None, null);
-            if ((existingMask & mask) == 0) return new StationCutCheck(key, StationCutVerdict.Merge, StationBlockRefusal.None, null);
+            if ((mask & ~existingMask) != 0) return new StationCutCheck(key, StationCutVerdict.Merge, StationBlockRefusal.None, null);
             return new StationCutCheck(key, StationCutVerdict.Refuse, StationBlockRefusal.Occupied, null);
         }
 

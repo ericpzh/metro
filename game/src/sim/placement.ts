@@ -2501,12 +2501,13 @@ export interface CutCourseCheck {
  * A cut is still an ordinary solid cell, so it answers `blockReason` first: a
  * reserved opening, a piece of equipment or a rail bed refuses it like any block.
  * An **empty** cell is an ordinary add. A solid cell that already holds one cut
- * record may instead **merge** when the new piece's quarters are free
- * (`wallCutMask`): that is how a corner joins the half wall already standing in
- * the cell, and how a cell comes to hold four corners, two opposite halves, or one
- * half and the two corners of its clear half. Overlapping quarters are an
- * `occupied` refusal; a wedge, a full block or a duplicated record is `skip` —
- * already there, with nothing to add and nothing to complain about.
+ * record may instead **merge** whenever the new piece adds at least one free
+ * quarter (`(mask & ~existingMask) !== 0`): that lets a corner join a half wall,
+ * two perpendicular half walls meet as a 3-quarter L-corner, a half wall complete
+ * a corner or L-corner, or opposite halves fill the cell. A piece whose quarters
+ * are all already occupied is an `occupied` refusal; a wedge, a full block or a
+ * duplicated record is `skip` — already there, with nothing to add and nothing to
+ * complain about.
  *
  * The preview (`checkCutCells`) and the release (`addWalls`) both read this, so the
  * cell the ghost draws the piece into is the cell the release tags.
@@ -2534,7 +2535,7 @@ export function cutCourseReason(
   if (existing === undefined || existingMask === 0 || triangleOf(existing) !== null || mask === 0) {
     return { cell, verdict: 'skip', reason: '', blockers: [] }
   }
-  if ((existingMask & mask) === 0) return { cell, verdict: 'merge', reason: '', blockers: [] }
+  if ((mask & ~existingMask) !== 0) return { cell, verdict: 'merge', reason: '', blockers: [] }
   return { cell, verdict: 'refuse', reason: 'occupied', blockers: [] }
 }
 

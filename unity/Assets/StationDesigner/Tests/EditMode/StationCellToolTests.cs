@@ -233,6 +233,42 @@ namespace Metro.EditModeTests {
         }
 
         [Test]
+        public void PerpendicularHalfWallsMergeIntoAThreeQuarterCorner() {
+            var north = StationCellShape.Half(StationWallSide.N);
+            var east = StationCellShape.Half(StationWallSide.E);
+            var south = StationCellShape.Half(StationWallSide.S);
+
+            var planN = StationCellPlanner.PlanCut(World(), new[] { new StationCellKey(4, 4, 1) }, north);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, planN, "half north", null, out _, out var code), code);
+
+            // A perpendicular half wall (E = NE+SE) over N (NW+NE) merges into a 3-quarter L-corner (mask 7).
+            var worldAfterN = World();
+            var checkE = StationCellPlanner.CutCourseReason(worldAfterN, 4, 4, 1, east);
+            Assert.AreEqual(StationCutVerdict.Merge, checkE.Verdict, "perpendicular half wall merges into 3-quarter corner");
+            var planE = StationCellPlanner.PlanCut(worldAfterN, new[] { new StationCellKey(4, 4, 1) }, east);
+            Assert.AreEqual(StationCellWriteMode.AppendTags, planE.Writes[0].Mode);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, planE, "half east", null, out _, out var code2), code2);
+
+            var corner = host.Index.GetCell(4, 4, 1);
+            Assert.IsTrue(corner.HasTag("half-wall:n"));
+            Assert.IsTrue(corner.HasTag("half-wall:e"));
+            Assert.AreEqual(7, StationCellRules.WallCutMask(corner.Tags));
+            Assert.AreEqual(StationCellShape.Cuts(7), StationCellRules.ShapeOf(corner.Tags));
+
+            // Re-placing an already covered side on the L-corner is refused as occupied.
+            var dup = StationCellPlanner.CutCourseReason(World(), 4, 4, 1, north);
+            Assert.AreEqual(StationCutVerdict.Refuse, dup.Verdict);
+            Assert.AreEqual("occupied", dup.Reason);
+
+            // A third half wall covering the last free quarter (S = SE+SW) completes the full block.
+            var planS = StationCellPlanner.PlanWalls(World(), new[] { new StationCellKey(4, 4, 1) }, StationWallSide.S, 1);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, planS, "half south", null, out _, out var code3), code3);
+            var full = host.Index.GetCell(4, 4, 1);
+            Assert.AreEqual(15, StationCellRules.WallCutMask(full.Tags));
+            Assert.IsTrue(StationCellRules.ShapeOf(full.Tags).IsFull);
+        }
+
+        [Test]
         public void AFreshFullBlockIsNotACutCandidate() {
             // The reference refuses to turn an ordinary block into a half wall: a cut may only
             // join an existing **cut** cell, never replace authored floor.

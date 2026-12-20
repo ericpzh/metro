@@ -48,7 +48,7 @@ export class WallTool extends ToolController {  readonly tool = 'wall' as const
     // candidate, and a course a piece holds is refused and drawn as a red box with
     // the offending piece highlighted (`checkBlockCells` keeps both lists).
     const check = shape ? checkCutCells(st.station, cells, shape) : checkBlockCells(st.station, cells)
-    scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape), check.blockedCells)
+    scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape, st.station.cells), check.blockedCells)
     scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
   }
 

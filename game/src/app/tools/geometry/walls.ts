@@ -2,7 +2,7 @@
 
 import { halfWallRunSide, wallDirRot, wallSnap, type WallDir } from '../../../build/model.ts'
 import type { Cell, CellShape, TriangleKind, WallSide } from '../../../sim/types.ts'
-import { packKey } from '../../../sim/types.ts'
+import { packKey, shapeCutMask, shapeFromCutMask, wallCutMask } from '../../../sim/types.ts'
 
 /**
  * Where the 墙 tool stands its next column for a pick, and which wall face it
@@ -57,16 +57,47 @@ export function cutShapeFor(_line: Array<[number, number, number]>, _open: reado
   return null
 }
 
+const cutMaskCache = new WeakMap<readonly Cell[], Map<number, number>>()
+
+function cutMasksOf(cells: readonly Cell[]): Map<number, number> {
+  let map = cutMaskCache.get(cells)
+  if (!map) {
+    map = new Map<number, number>()
+    for (const c of cells) {
+      if (c.fill !== 'solid') continue
+      const m = wallCutMask(c)
+      if (m !== 0) map.set(packKey(c.x, c.y, c.z), m)
+    }
+    cutMaskCache.set(cells, map)
+  }
+  return map
+}
+
 /**
  * The pending cells as the ghost's mesher wants them: a **半墙** is meshed half a
  * block thick and a **三角** as the wedge it tags, so the preview shows the piece
- * the release will lay and not a whole block. Undefined for a full wall, which the
- * mesher already draws as a block.
+ * the release will lay and not a whole block. When a **半墙** partially overlaps an
+ * existing cut cell (e.g. meeting a perpendicular thin wall as a 3-quarter corner),
+ * the ghost narrows to the free quarter(s) being added so it does not Z-fight with
+ * the wall already standing there. Undefined for a full wall, which the mesher
+ * already draws as a block.
  */
-export function thinGhost(cells: Array<[number, number, number]>, shape: CellShape | null): Map<number, CellShape> | undefined {
+export function thinGhost(
+  cells: Array<[number, number, number]>,
+  shape: CellShape | null,
+  existing?: readonly Cell[],
+): Map<number, CellShape> | undefined {
   if (shape === null) return undefined
+  const mask = shapeCutMask(shape)
+  const masks = existing && mask !== 0 && cells.length > 0 ? cutMasksOf(existing) : undefined
   const out = new Map<number, CellShape>()
-  for (const [x, y, z] of cells) out.set(packKey(x, y, z), shape)
+  for (const [x, y, z] of cells) {
+    const k = packKey(x, y, z)
+    const existingMask = masks?.get(k) ?? 0
+    const added = existingMask !== 0 && mask !== 0 ? mask & ~existingMask : mask
+    const delta = added !== 0 && added !== mask ? shapeFromCutMask(added) : null
+    out.set(k, delta ?? shape)
+  }
   return out
 }
 

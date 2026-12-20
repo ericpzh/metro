@@ -124,15 +124,23 @@ For Structure and Rail palette previews and Wall tool shapes, use
 [metro-game](../metro-game/SKILL.md), [metro-game-render](../metro-game-render/SKILL.md),
 and [metro-unity](../metro-unity/SKILL.md). Bake the 3D tile PNGs with
 `tools/render-menu-thumbnails.mjs` and use `MENU_BASE_IDS` to refresh only the
-affected base assets. Keep `pillar` material painting (`cfg.finish`, click paint,
+affected base assets. Keep cut-cell merging (`(mask & ~existingMask) !== 0` in
+Web `sim/placement.ts` `cutCourseReason` + `build/model/Walls.ts` `addWalls` and
+Unity `StationCellEditPlanning.cs` `CutCourseReason`) and partial-overlap ghost
+narrowing (`walls.ts` `thinGhost` + `BlockTool.ts`/`WallTool.ts` and Unity
+`StationPlacementPreview.PreviewCutShapeForCell`) in sync so perpendicular thin
+walls merge into 3-quarter L-corners (and complete full blocks when the 4th
+quarter is filled) while fully occupied cuts stay refused. Keep `pillar`
+material painting (`cfg.finish`, click paint,
 right-click erase, `pick` defaulting to `floor.concrete` for thick / `ceil.steel` for
 slim, and rendering on both thick and slim shafts with unpainted slim staying
 `darkSteel`) in sync across Web (`PaintTool.ts`, `build/model/Paint.ts`,
 `PillarModel.ts`) and Unity (`StationPaintTool.cs` `IsPillar`/`PillarId`,
 `StationPlacementPreview.ShowFaces`, `StationStructureModuleViews.BuildPillarParts`).
-Verify Wall placement and pillar painting with `column-delete.test.mjs`,
-`paint-mode.test.mjs`, and Unity `StationStructureBuilderTests` /
-`StationStructureGeometryTests`.
+Verify Wall placement, thin-wall merging, and pillar painting with
+`wall-cuts.test.mjs`, `column-delete.test.mjs`,
+`paint-mode.test.mjs`, and Unity `StationCellPlannerTests` /
+`StationStructureBuilderTests` / `StationStructureGeometryTests`.
 
 For roads across Web and Unity, use the simulation, renderer, and Unity skills together.
 Keep `sim/roadPlacement.ts` (`roadSurfaceReason`) and `StationRoadLayout.SurfaceReason`

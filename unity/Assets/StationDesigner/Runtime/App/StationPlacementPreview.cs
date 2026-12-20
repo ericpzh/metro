@@ -762,7 +762,7 @@ namespace Metro.App {
                     BuildBox(CellBounds(cell, StationCellShape.Full), RingMaterial(), cellOwned);
                     continue;
                 }
-                BuildCellGhost(cell, shape, CellMaterial(!removing, okColour), cellOwned);
+                BuildCellGhost(cell, PreviewCutShapeForCell(cell, shape), CellMaterial(!removing, okColour), cellOwned);
             }
             foreach (var cell in preview.Check.Blocked) BuildCellGhost(cell, shape, CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f)), cellOwned);
             foreach (var cell in preview.AutoWalls) {
@@ -3217,6 +3217,25 @@ namespace Metro.App {
         }
 
         /// <summary>One cell's ghost: the whole block, a cut's thin panel, or a 三角's wedge.</summary>
+        /// <summary>
+        /// Narrow a partially overlapping cut preview (such as a perpendicular 半墙 meeting an
+        /// existing 半墙 to form a 3-quarter corner) to the newly added quarter(s) so the ghost
+        /// does not Z-fight with the wall already standing there (`walls.ts:thinGhost`).
+        /// </summary>
+        StationCellShape PreviewCutShapeForCell(StationCellKey cell, StationCellShape shape) {
+            if (index == null || (shape.Kind != StationShapeKind.Half && shape.Kind != StationShapeKind.Corner)) {
+                return shape;
+            }
+            var existing = index.GetCell(cell);
+            if (existing == null || !existing.IsSolid) return shape;
+            int existingMask = StationCellRules.WallCutMask(existing.Tags);
+            int mask = StationCellPlanner.ShapeCutMask(shape);
+            int added = mask & ~existingMask;
+            if (existingMask == 0 || added == 0 || added == mask) return shape;
+            var delta = StationCellRules.ShapeFromCutMask(added);
+            return delta.IsFull ? shape : delta;
+        }
+
         void BuildCellGhost(StationCellKey cell, StationCellShape shape, Material material, List<GameObject> into) {
             if (shape.Kind == StationShapeKind.Triangle) {
                 BuildWedge(cell, shape, material, into);

@@ -446,7 +446,7 @@ export class BlockTool extends ToolController {
     // and draws only the new piece, because the old one is already standing there.
     if (shape === null) return this.showAddGhost(bases)
     const check = checkCutCells(st.station, bases, shape)
-    scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape), check.blockedCells)
+    scene.setGhost(check.acceptedCells, 'add', undefined, thinGhost(check.acceptedCells, shape, st.station.cells), check.blockedCells)
     scene.setCollisionHighlight(check.colliderIds.length > 0 ? check.colliderIds : null)
     return check
   }
