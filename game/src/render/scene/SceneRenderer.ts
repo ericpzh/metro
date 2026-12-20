@@ -1252,9 +1252,19 @@ export class SceneRenderer {
     this.ghostSys.setFaceGhost(cells, face, colour, liftAboveSurfaces)
   }
 
+  appendFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
+    this.requestRender()
+    this.ghostSys.appendFaceGhost(cells, face, colour, liftAboveSurfaces)
+  }
+
   setMultiFaceGhost(targets: ReadonlyArray<{ cell: [number, number, number]; face: Face }>, colour: number): void {
     this.requestRender()
     this.ghostSys.setMultiFaceGhost(targets, colour)
+  }
+
+  appendMultiFaceGhost(targets: ReadonlyArray<{ cell: [number, number, number]; face: Face }>, colour: number): void {
+    this.requestRender()
+    this.ghostSys.appendMultiFaceGhost(targets, colour)
   }
 
   clearFaceGhost(): void {

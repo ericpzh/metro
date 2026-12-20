@@ -4,7 +4,29 @@
 // players reach for — it lifts equipment as well as finishes. Moved verbatim
 // from app/Viewport.tsx (GAME-SPEC §8: 材质 paint tools).
 
-import { eraseFaces, faceFinish, fillVolume, paintFaces, paintRoofModules, paintRoofSurface, paintStairSurface, paintPillarSurface, paintBridgeSurface, paintTrackSurface, paintTunnelCasing, roofsInRect, surfaceRegion, volumeFaces, type StationState, type SurfaceRegionResult, type VolumeFaceTarget } from '../../build/model.ts'
+import {
+  cellKey,
+  eraseFaces,
+  faceFinish,
+  fillVolume,
+  paintFaces,
+  paintRoofModules,
+  paintRoofSurface,
+  paintStairSurface,
+  paintPillarSurface,
+  paintBridgeSurface,
+  paintTrackSurface,
+  paintTunnelCasing,
+  roofsInRect,
+  surfaceRegion,
+  surfaceRegionProgressive,
+  volumeFaces,
+  volumeFacesProgressive,
+  type StationState,
+  type SurfaceRegionResult,
+  type VolumeFaceTarget,
+} from '../../build/model.ts'
+import type { FromPaintPreviewWorker, ToPaintPreviewWorker } from './paintPreviewWorker.ts'
 import { MAX_PAINT_CELLS } from '../../sim/constants.ts'
 import { DEFAULT_ROOF_FINISH, ROOF_THICKNESS, TRUSS_ROOF_BASE } from '../../sim/structures.ts'
 import { DEFAULT_MATERIAL, finishDef } from '../../sim/finishes.ts'
@@ -18,6 +40,27 @@ import { ToolController } from './ToolController.ts'
 import type { PaintDrag, PointerInfo } from './ToolContext.ts'
 
 type RoofModule = Extract<Module, { type: 'roof' }>
+
+interface ProgressivePaintJob {
+  jobId: number
+  station: StationState
+  mode: 'surface' | 'volume'
+  cell: [number, number, number]
+  face: Face
+  key: string
+  colour: number
+  scene: SceneRenderer
+  accumulatedCells: Array<[number, number, number]>
+  accumulatedTargets: VolumeFaceTarget[]
+  loadedCellSet: Set<string>
+  pendingSurfaceBatches: Array<Array<[number, number, number]>>
+  pendingVolumeBatches: VolumeFaceTarget[][]
+  completed: boolean
+  overLimit: boolean
+  anchorExposed: boolean
+  valid: boolean
+  cancelled: boolean
+}
 
 /** Preview colour: the brush's own tint, or a warning red when erasing. */
 function paintColour(button: number, finish: FinishId): number {
@@ -44,31 +87,326 @@ function previewRoof(m: RoofModule): RoofModule {
 
 export class PaintTool extends ToolController {
   readonly tool = 'paint' as const
-  private surfaceCache: { station: StationState; key: string; result: SurfaceRegionResult } | null = null
-  private volumeCache: { station: StationState; key: string; targets: VolumeFaceTarget[] } | null = null
+  private surfaceCache: {
+    station: StationState
+    face: Face
+    anchorKey: string
+    cellSet: Set<string>
+    result: SurfaceRegionResult
+  } | null = null
+  private volumeCache: {
+    station: StationState
+    anchorKey: string
+    cellSet: Set<string>
+    targets: VolumeFaceTarget[]
+  } | null = null
+  private renderedHover: {
+    station: StationState
+    mode: 'surface' | 'volume'
+    face: Face
+    colour: number
+    cellSet: Set<string>
+  } | null = null
   private lastHover: NonNullable<PointerInfo['hit']> | null = null
+  private previewWorker: Worker | null = null
+  private syncedStation: StationState | null = null
+  private syncedStationGen = 0
+  private nextJobId = 1
+  private activeJob: ProgressivePaintJob | null = null
+  private pumpHandle: number | null = null
+  private pumpUsesTimeout = false
 
   clearHover(): void {
     this.lastHover = null
+    this.renderedHover = null
+    this.cancelProgressiveJob()
+  }
+
+  private cancelProgressiveJob(): void {
+    if (this.activeJob) {
+      this.activeJob.cancelled = true
+      this.activeJob = null
+    }
+    if (this.pumpHandle !== null) {
+      if (this.pumpUsesTimeout) clearTimeout(this.pumpHandle)
+      else if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.pumpHandle)
+      this.pumpHandle = null
+    }
+  }
+
+  private ensurePreviewWorker(): Worker | null {
+    if (typeof Worker === 'undefined') return null
+    if (this.previewWorker) return this.previewWorker
+    const w = new Worker(new URL('./paintPreviewWorker.ts', import.meta.url), { type: 'module' })
+    w.onmessage = (ev: MessageEvent<FromPaintPreviewWorker>) => {
+      this.handleWorkerMessage(ev.data)
+    }
+    this.previewWorker = w
+    return w
+  }
+
+  private startProgressiveJob(
+    scene: SceneRenderer,
+    station: StationState,
+    mode: 'surface' | 'volume',
+    cell: [number, number, number],
+    face: Face,
+    key: string,
+    colour: number,
+    initialCells: Array<[number, number, number]>,
+    initialTargets: VolumeFaceTarget[],
+  ): void {
+    this.cancelProgressiveJob()
+    const job: ProgressivePaintJob = {
+      jobId: this.nextJobId++,
+      station,
+      mode,
+      cell,
+      face,
+      key,
+      colour,
+      scene,
+      accumulatedCells: initialCells.slice(),
+      accumulatedTargets: initialTargets.slice(),
+      loadedCellSet: new Set([cellKey(cell[0], cell[1], cell[2])]),
+      pendingSurfaceBatches: [],
+      pendingVolumeBatches: [],
+      completed: false,
+      overLimit: false,
+      anchorExposed: false,
+      valid: false,
+      cancelled: false,
+    }
+    this.activeJob = job
+    const worker = this.ensurePreviewWorker()
+    if (worker) {
+      if (this.syncedStation !== station) {
+        this.syncedStation = station
+        this.syncedStationGen++
+        const syncMsg: ToPaintPreviewWorker = { type: 'sync', stationGen: this.syncedStationGen, station }
+        worker.postMessage(syncMsg)
+      }
+      const searchMsg: ToPaintPreviewWorker = {
+        type: 'search',
+        jobId: job.jobId,
+        stationGen: this.syncedStationGen,
+        mode,
+        cell,
+        face,
+      }
+      worker.postMessage(searchMsg)
+      return
+    }
+    // Non-browser fallback (Node tests): run asynchronously off the current call stack
+    // so callers still observe the immediate 1-cell preview followed by progressive batches.
+    setTimeout(() => {
+      if (job.cancelled || this.activeJob !== job) return
+      const [x, y, z] = cell
+      if (mode === 'surface') {
+        const res = surfaceRegionProgressive(
+          station,
+          x,
+          y,
+          z,
+          face,
+          (batch) => {
+            if (!job.cancelled) {
+              this.handleWorkerMessage({ type: 'batch', jobId: job.jobId, mode: 'surface', cells: batch })
+            }
+          },
+          () => job.cancelled,
+        )
+        this.handleWorkerMessage({
+          type: 'done',
+          jobId: job.jobId,
+          mode: 'surface',
+          overLimit: res.overLimit,
+          anchorExposed: res.anchorExposed,
+        })
+      } else {
+        const res = volumeFacesProgressive(
+          station,
+          x,
+          y,
+          z,
+          face,
+          (batch) => {
+            if (!job.cancelled) {
+              this.handleWorkerMessage({ type: 'batch', jobId: job.jobId, mode: 'volume', targets: batch })
+            }
+          },
+          () => job.cancelled,
+        )
+        this.handleWorkerMessage({ type: 'done', jobId: job.jobId, mode: 'volume', valid: res.valid })
+      }
+    }, 0)
+  }
+
+  private handleWorkerMessage(msg: FromPaintPreviewWorker): void {
+    const job = this.activeJob
+    if (!job || job.cancelled || msg.jobId !== job.jobId) return
+    if (msg.type === 'batch') {
+      if (msg.mode === 'surface' && msg.cells.length > 0) {
+        job.pendingSurfaceBatches.push(msg.cells)
+      } else if (msg.mode === 'volume' && msg.targets.length > 0) {
+        job.pendingVolumeBatches.push(msg.targets)
+      }
+    } else if (msg.type === 'done') {
+      job.completed = true
+      if (msg.mode === 'surface') {
+        job.overLimit = msg.overLimit
+        job.anchorExposed = msg.anchorExposed
+      } else {
+        job.valid = msg.valid
+      }
+    }
+    this.schedulePump()
+  }
+
+  private schedulePump(): void {
+    if (this.pumpHandle !== null || !this.activeJob) return
+    if (typeof requestAnimationFrame === 'function') {
+      this.pumpUsesTimeout = false
+      this.pumpHandle = requestAnimationFrame(() => {
+        this.pumpHandle = null
+        this.pumpProgressiveBatch()
+      })
+    } else {
+      this.pumpUsesTimeout = true
+      this.pumpHandle = setTimeout(() => {
+        this.pumpHandle = null
+        this.pumpProgressiveBatch()
+      }, 0) as unknown as number
+    }
+  }
+
+  private pumpProgressiveBatch(): void {
+    const job = this.activeJob
+    if (!job || job.cancelled) return
+    const st = useStore.getState()
+    if (st.tool !== 'paint' || st.station !== job.station || this.ctx.paint?.current?.active) {
+      this.cancelProgressiveJob()
+      return
+    }
+    if (job.mode === 'surface') {
+      const batch = job.pendingSurfaceBatches.shift()
+      if (batch) {
+        job.accumulatedCells.push(...batch)
+        for (const [bx, by, bz] of batch) job.loadedCellSet.add(cellKey(bx, by, bz))
+        if (typeof job.scene.appendFaceGhost === 'function') {
+          job.scene.appendFaceGhost(batch, job.face, job.colour)
+        } else {
+          job.scene.setFaceGhost(job.accumulatedCells, job.face, job.colour)
+        }
+        if (job.pendingSurfaceBatches.length > 0 || job.completed) this.schedulePump()
+        return
+      }
+      if (!job.completed) return
+      this.activeJob = null
+      const anchorKey = cellKey(job.cell[0], job.cell[1], job.cell[2])
+      if (job.overLimit) {
+        this.renderedHover = null
+        this.surfaceCache = {
+          station: job.station,
+          face: job.face,
+          anchorKey,
+          cellSet: new Set(),
+          result: { cells: [], overLimit: true },
+        }
+        job.scene.setFaceGhost(
+          faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
+          job.face,
+          paintColour(2, st.paintFinish),
+        )
+      } else {
+        const resultCells = job.anchorExposed ? job.accumulatedCells : []
+        const cellSet = job.anchorExposed ? job.loadedCellSet : new Set<string>()
+        this.surfaceCache = {
+          station: job.station,
+          face: job.face,
+          anchorKey,
+          cellSet,
+          result: { cells: resultCells, overLimit: false },
+        }
+        this.renderedHover = job.anchorExposed
+          ? { station: job.station, mode: 'surface', face: job.face, colour: job.colour, cellSet }
+          : null
+      }
+      return
+    }
+    // Volume mode
+    const batch = job.pendingVolumeBatches.shift()
+    if (batch) {
+      job.accumulatedTargets.push(...batch)
+      for (const t of batch) job.loadedCellSet.add(cellKey(t.cell[0], t.cell[1], t.cell[2]))
+      if (typeof job.scene.appendMultiFaceGhost === 'function') {
+        job.scene.appendMultiFaceGhost(batch, job.colour)
+      } else if (typeof job.scene.setMultiFaceGhost === 'function') {
+        job.scene.setMultiFaceGhost(job.accumulatedTargets, job.colour)
+      }
+      if (job.pendingVolumeBatches.length > 0 || job.completed) this.schedulePump()
+      return
+    }
+    if (!job.completed) return
+    this.activeJob = null
+    const anchorKey = cellKey(job.cell[0], job.cell[1], job.cell[2])
+    if (!job.valid) {
+      this.renderedHover = null
+      this.volumeCache = { station: job.station, anchorKey, cellSet: new Set(), targets: [] }
+      job.scene.setFaceGhost(
+        faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
+        job.face,
+        paintColour(2, st.paintFinish),
+      )
+    } else {
+      this.volumeCache = {
+        station: job.station,
+        anchorKey,
+        cellSet: job.loadedCellSet,
+        targets: job.accumulatedTargets,
+      }
+      this.renderedHover = {
+        station: job.station,
+        mode: 'volume',
+        face: job.face,
+        colour: job.colour,
+        cellSet: job.loadedCellSet,
+      }
+    }
   }
 
   private cachedSurface(station: StationState, cell: [number, number, number], face: Face): SurfaceRegionResult {
-    const key = `${cell[0]},${cell[1]},${cell[2]}:${face}`
-    if (this.surfaceCache && this.surfaceCache.station === station && this.surfaceCache.key === key) {
+    const ck = cellKey(cell[0], cell[1], cell[2])
+    if (
+      this.surfaceCache
+      && this.surfaceCache.station === station
+      && this.surfaceCache.face === face
+      && (this.surfaceCache.anchorKey === ck || (!this.surfaceCache.result.overLimit && this.surfaceCache.cellSet.has(ck)))
+    ) {
       return this.surfaceCache.result
     }
     const result = surfaceRegion(station, cell[0], cell[1], cell[2], face)
-    this.surfaceCache = { station, key, result }
+    const cellSet = new Set<string>()
+    if (!result.overLimit) {
+      for (const [cx, cy, cz] of result.cells) cellSet.add(cellKey(cx, cy, cz))
+    }
+    this.surfaceCache = { station, face, anchorKey: ck, cellSet, result }
     return result
   }
 
   private cachedVolume(station: StationState, cell: [number, number, number]): VolumeFaceTarget[] {
-    const key = `${cell[0]},${cell[1]},${cell[2]}`
-    if (this.volumeCache && this.volumeCache.station === station && this.volumeCache.key === key) {
+    const ck = cellKey(cell[0], cell[1], cell[2])
+    if (
+      this.volumeCache
+      && this.volumeCache.station === station
+      && (this.volumeCache.anchorKey === ck || (this.volumeCache.targets.length > 0 && this.volumeCache.cellSet.has(ck)))
+    ) {
       return this.volumeCache.targets
     }
     const targets = volumeFaces(station, cell[0], cell[1], cell[2])
-    this.volumeCache = { station, key, targets }
+    const cellSet = new Set<string>()
+    for (const t of targets) cellSet.add(cellKey(t.cell[0], t.cell[1], t.cell[2]))
+    this.volumeCache = { station, anchorKey: ck, cellSet, targets }
     return targets
   }
 
@@ -103,30 +441,124 @@ export class PaintTool extends ToolController {
     hit: NonNullable<PointerInfo['hit']>,
   ): void {
     if (st.paintMode === 'pick' || !hit.solid) {
+      this.renderedHover = null
+      this.cancelProgressiveJob()
       scene.clearFaceGhost()
       return
     }
     const face = dominantFace(hit.normal)
+    const colour = paintColour(0, st.paintFinish)
+    const ck = cellKey(hit.cell[0], hit.cell[1], hit.cell[2])
     if (st.paintMode === 'volume') {
-      const vol = this.cachedVolume(st.station, hit.cell)
-      if (vol.length > 0 && typeof scene.setMultiFaceGhost === 'function') {
-        scene.setMultiFaceGhost(vol, paintColour(0, st.paintFinish))
-      } else {
-        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+      const key = `${ck}:${face}`
+      if (this.activeJob && this.activeJob.mode === 'volume' && this.activeJob.station === st.station && this.activeJob.loadedCellSet.has(ck)) {
+        if (this.activeJob.colour !== colour) {
+          this.activeJob.colour = colour
+          if (typeof scene.setMultiFaceGhost === 'function') {
+            scene.setMultiFaceGhost(this.activeJob.accumulatedTargets, colour)
+          }
+        }
+        return
       }
-    } else if (st.paintMode === 'surface') {
-      const { cells, overLimit } = this.cachedSurface(st.station, hit.cell, face)
-      if (overLimit) {
-        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+      if (
+        this.renderedHover
+        && this.renderedHover.mode === 'volume'
+        && this.renderedHover.station === st.station
+        && this.renderedHover.colour === colour
+        && this.renderedHover.cellSet.has(ck)
+      ) {
+        return
+      }
+      if (
+        this.volumeCache
+        && this.volumeCache.station === st.station
+        && (this.volumeCache.anchorKey === ck || (this.volumeCache.targets.length > 0 && this.volumeCache.cellSet.has(ck)))
+      ) {
+        this.cancelProgressiveJob()
+        const vol = this.volumeCache.targets
+        if (vol.length > 0 && typeof scene.setMultiFaceGhost === 'function') {
+          scene.setMultiFaceGhost(vol, colour)
+          this.renderedHover = {
+            station: st.station,
+            mode: 'volume',
+            face,
+            colour,
+            cellSet: this.volumeCache.cellSet,
+          }
+        } else {
+          this.renderedHover = null
+          scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+        }
+        return
+      }
+      this.renderedHover = null
+      const initialTarget: VolumeFaceTarget = { cell: hit.cell, face }
+      if (typeof scene.setMultiFaceGhost === 'function') {
+        scene.setMultiFaceGhost([initialTarget], colour)
       } else {
-        scene.setFaceGhost(
-          cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
-          face,
-          paintColour(0, st.paintFinish),
-        )
+        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, colour)
+      }
+      this.startProgressiveJob(scene, st.station, 'volume', hit.cell, face, key, colour, [], [initialTarget])
+    } else if (st.paintMode === 'surface') {
+      const key = `${ck}:${face}`
+      if (
+        this.activeJob
+        && this.activeJob.mode === 'surface'
+        && this.activeJob.station === st.station
+        && this.activeJob.face === face
+        && this.activeJob.loadedCellSet.has(ck)
+      ) {
+        if (this.activeJob.colour !== colour) {
+          this.activeJob.colour = colour
+          scene.setFaceGhost(this.activeJob.accumulatedCells, face, colour)
+        }
+        return
+      }
+      if (
+        this.renderedHover
+        && this.renderedHover.mode === 'surface'
+        && this.renderedHover.station === st.station
+        && this.renderedHover.face === face
+        && this.renderedHover.colour === colour
+        && this.renderedHover.cellSet.has(ck)
+      ) {
+        return
+      }
+      if (
+        this.surfaceCache
+        && this.surfaceCache.station === st.station
+        && this.surfaceCache.face === face
+        && (this.surfaceCache.anchorKey === ck || (!this.surfaceCache.result.overLimit && this.surfaceCache.cellSet.has(ck)))
+      ) {
+        this.cancelProgressiveJob()
+        const { cells, overLimit } = this.surfaceCache.result
+        if (overLimit) {
+          this.renderedHover = null
+          scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+        } else {
+          scene.setFaceGhost(
+            cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
+            face,
+            colour,
+          )
+          this.renderedHover = cells.length > 0
+            ? { station: st.station, mode: 'surface', face, colour, cellSet: this.surfaceCache.cellSet }
+            : null
+        }
+        return
+      }
+      this.renderedHover = null
+      const initial = faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
+      scene.setFaceGhost(initial, face, colour)
+      if (initial.length > 0) {
+        this.startProgressiveJob(scene, st.station, 'surface', hit.cell, face, key, colour, initial, [])
+      } else {
+        this.cancelProgressiveJob()
       }
     } else {
-      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(0, st.paintFinish))
+      this.renderedHover = null
+      this.cancelProgressiveJob()
+      scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, colour)
     }
   }
 
@@ -140,6 +572,8 @@ export class PaintTool extends ToolController {
   }
 
   onDown(info: PointerInfo): void {
+    this.renderedHover = null
+    this.cancelProgressiveJob()
     const scene = this.ctx.scene()
     if (!scene) return
     const st = useStore.getState()
@@ -315,6 +749,8 @@ export class PaintTool extends ToolController {
     const stairId = this.pickModuleAt(info)
     const stair = stairId ? st.station.modules.find((m) => m.id === stairId) : undefined
     if (stair && (stair.type === 'stair' || stair.type === 'roof' || stair.type === 'pillar' || stair.type === 'track')) {
+      this.renderedHover = null
+      this.cancelProgressiveJob()
       this.lastHover = null
       scene.clearFaceGhost()
       scene.setModulePreview(stair.type === 'track' && hasRoundTunnel(stair) ? null : stair, false)
@@ -323,6 +759,8 @@ export class PaintTool extends ToolController {
     }
     scene.setModulePreview(null)
     if (!hit) {
+      this.renderedHover = null
+      this.cancelProgressiveJob()
       this.lastHover = null
       return
     }
@@ -349,6 +787,8 @@ export class PaintTool extends ToolController {
   }
 
   onUp(info: PointerInfo): void {
+    this.renderedHover = null
+    this.cancelProgressiveJob()
     this.cancelPreview()
     const p = this.ctx.paint?.current ?? null
     if (this.ctx.paint) this.ctx.paint.current = null

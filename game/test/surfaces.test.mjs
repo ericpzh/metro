@@ -864,7 +864,7 @@ test('whole-volume (整块) paints rectangular pillars, walls, and trunks and re
   assert.equal(fillVolume(base, 11, 2, -3, 'wall.tile'), base, 'half-wall must be refused')
 })
 
-test('PaintTool previews the entire flooded surface when hovering in 整面 mode and updates in place on Tab', () => {
+test('PaintTool previews the entire flooded surface when hovering in 整面 mode and updates in place on Tab', async () => {
   const cells = []
   for (let x = 0; x < 4; x++) {
     for (let z = -3; z <= -1; z++) {
@@ -877,8 +877,8 @@ test('PaintTool previews the entire flooded surface when hovering in 整面 mode
   const hover = { current: null }
   const tool = new PaintTool({
     scene: () => ({
-      setFaceGhost: (targets, face) => previews.push({ kind: 'face', targets, face }),
-      setMultiFaceGhost: (targets) => previews.push({ kind: 'multi', targets }),
+      setFaceGhost: (targets, face) => previews.push({ kind: 'face', targets: targets.slice(), face }),
+      setMultiFaceGhost: (targets) => previews.push({ kind: 'multi', targets: targets.slice() }),
       clearFaceGhost: () => {},
       setModulePreview: () => {},
       setCursor: () => {},
@@ -890,6 +890,14 @@ test('PaintTool previews the entire flooded surface when hovering in 整面 mode
     pickModule: () => null,
     paint: { current: null },
   })
+  const waitForCount = async (kind, count) => {
+    const deadline = Date.now() + 2000
+    while (Date.now() < deadline) {
+      const last = previews.at(-1)
+      if (last && last.kind === kind && last.targets.length === count) return
+      await new Promise((r) => setTimeout(r, 10))
+    }
+  }
   useStore.setState({ station, tool: 'paint', paintMode: 'single', paintBaseMode: 'single', paintFinish: 'wall.tile' })
   tool.onMove({
     clientX: 100,
@@ -901,18 +909,23 @@ test('PaintTool previews the entire flooded surface when hovering in 整面 mode
   })
   assert.equal(previews.at(-1).targets.length, 1, 'single mode previews 1 face')
 
-  // Switching to 整面 and refreshing hover updates immediately without pointer move.
+  // Switching to 整面 starts with 1 cell immediately, then loads all 12 connected wall faces progressively.
   useStore.setState({ paintMode: 'surface', paintBaseMode: 'surface' })
   tool.refreshHover()
   assert.equal(previews.at(-1).kind, 'face')
   assert.equal(previews.at(-1).face, 'n')
-  assert.equal(previews.at(-1).targets.length, 12, 'hovering in 整面 mode must preview all 12 connected wall faces')
+  assert.equal(previews.at(-1).targets.length, 1, '整面 hover starts with only the pointed cell')
+  await waitForCount('face', 12)
+  assert.equal(previews.at(-1).targets.length, 12, 'hovering in 整面 mode must progressively preview all 12 connected wall faces')
 
-  // Switching to 整块 and refreshing hover updates immediately to the whole cuboid volume.
+  // Switching to 整块 starts with 1 face immediately, then loads all 34 exposed cuboid faces progressively.
   useStore.setState({ paintMode: 'volume', paintBaseMode: 'volume' })
   tool.refreshHover()
   assert.equal(previews.at(-1).kind, 'multi')
+  assert.equal(previews.at(-1).targets.length, 1, '整块 hover starts with only the pointed face')
+  await waitForCount('multi', 34)
   assert.equal(previews.at(-1).targets.length, 34, '整块 refreshHover previews all 34 exposed faces of the 4x1x3 wall under virtual ground z=0')
+  tool.clearHover()
 })
 
 test('ceiling relief shaders project patterns on side walls and top faces as well as undersides', () => {

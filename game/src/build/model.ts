@@ -42,8 +42,12 @@ export {
   paintFaces,
   paintStairSurface,
   paintPillarSurface,
+  PROGRESSIVE_PAINT_BATCH_SIZES,
+  progressivePaintBatchSize,
   surfaceRegion,
+  surfaceRegionProgressive,
   volumeFaces,
+  volumeFacesProgressive,
   type SurfaceRegionResult,
   type VolumeFaceTarget,
 } from './model/Paint.ts';

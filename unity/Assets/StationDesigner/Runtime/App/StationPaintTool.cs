@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Metro.App.Views;
 using Metro.Build;
 using Metro.View;
@@ -28,6 +30,8 @@ namespace Metro.App {
         public string PillarId = "";
         /// <summary>A stable code when the whole gesture is refused (`no-face`, `not-a-block`, `over-limit`).</summary>
         public string Notice = "";
+        /// <summary>Monotonic counter incremented when progressive batches append to this preview.</summary>
+        public int Version;
 
         public bool HasPlan => Cells.Count > 0 || FaceTargets.Count > 0 || Notice.Length > 0 || TunnelId.Length > 0 || PillarId.Length > 0 || RoofIds.Count > 0;
 
@@ -72,17 +76,46 @@ namespace Metro.App {
         static StationCellKey hoverSurfaceCell;
         static StationFace hoverSurfaceFace;
         static List<StationCellKey> hoverSurfaceRegion;
+        static HashSet<StationCellKey> hoverSurfaceCellSet;
         static bool hoverSurfaceOverLimit;
         static StationPaintSnapshot hoverVolumeSnapshot;
         static int hoverVolumeRevision = -1;
         static StationCellKey hoverVolumeCell;
         static List<StationFaceTarget> hoverVolumeFaces;
+        static HashSet<StationCellKey> hoverVolumeCellSet;
         static bool hoverVolumeOverLimit;
+        static ProgressivePreviewJob activeJob;
+
+        sealed class ProgressivePreviewJob {
+            public readonly StationPaintSnapshot Snapshot;
+            public readonly int Revision;
+            public readonly StationCellKey Anchor;
+            public readonly StationFace Face;
+            public readonly string Mode;
+            public volatile bool Cancelled;
+            public volatile bool Completed;
+            public volatile bool OverLimit;
+            public volatile bool NotABlock;
+            public volatile bool AnchorExposed;
+            public readonly HashSet<StationCellKey> LoadedCells = new HashSet<StationCellKey>();
+            public readonly ConcurrentQueue<List<StationCellKey>> SurfaceBatches = new ConcurrentQueue<List<StationCellKey>>();
+            public readonly ConcurrentQueue<List<StationFaceTarget>> VolumeBatches = new ConcurrentQueue<List<StationFaceTarget>>();
+
+            public ProgressivePreviewJob(StationPaintSnapshot snapshot, int revision, StationCellKey anchor, StationFace face, string mode) {
+                Snapshot = snapshot;
+                Revision = revision;
+                Anchor = anchor;
+                Face = face;
+                Mode = mode;
+                LoadedCells.Add(anchor);
+            }
+        }
 
         /// <summary>The last aimed region (null when the brush is not aiming a face).</summary>
         public static StationPaintPreview Preview => preview;
         public static bool HasGesture => gesture != null;
         public static bool IsRoofGesture => gesture != null && gesture.RoofId.Length > 0;
+        public static bool HasActiveProgressiveJob => activeJob != null;
 
         sealed class StationPaintGesture {
             public StationCellKey Anchor;
@@ -109,23 +142,222 @@ namespace Metro.App {
         }
 
         public static void Reset() {
+            CancelProgressiveJob();
             gesture = null;
             preview = new StationPaintPreview();
             hoverSurfaceSnapshot = null;
             hoverSurfaceRevision = -1;
             hoverSurfaceRegion = null;
+            hoverSurfaceCellSet = null;
             hoverSurfaceOverLimit = false;
             hoverVolumeSnapshot = null;
             hoverVolumeRevision = -1;
             hoverVolumeFaces = null;
+            hoverVolumeCellSet = null;
             hoverVolumeOverLimit = false;
         }
 
-        static List<StationCellKey> CachedSurfaceRegion(StationPaintSnapshot snapshot, int revision, StationCellKey cell, StationFace face, out bool overLimit) {
+        static HashSet<StationCellKey> BuildCellSet(List<StationCellKey> cells) {
+            var set = new HashSet<StationCellKey>();
+            if (cells != null) {
+                for (int i = 0; i < cells.Count; i++) set.Add(cells[i]);
+            }
+            return set;
+        }
+
+        static HashSet<StationCellKey> BuildVolumeCellSet(List<StationFaceTarget> faces) {
+            var set = new HashSet<StationCellKey>();
+            if (faces != null) {
+                for (int i = 0; i < faces.Count; i++) set.Add(faces[i].Cell);
+            }
+            return set;
+        }
+
+        static void CancelProgressiveJob() {
+            if (activeJob != null) {
+                activeJob.Cancelled = true;
+                activeJob = null;
+            }
+        }
+
+        static void StartProgressiveJob(StationPaintSnapshot snapshot, int revision, StationCellKey anchor, StationFace face, string mode) {
+            CancelProgressiveJob();
+            var job = new ProgressivePreviewJob(snapshot, revision, anchor, face, mode);
+            activeJob = job;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            RunProgressiveJob(job);
+#else
+            Task.Run(() => RunProgressiveJob(job));
+#endif
+        }
+
+        static void RunProgressiveJob(ProgressivePreviewJob job) {
+            try {
+                if (job.Cancelled) return;
+                if (job.Mode == "surface") {
+                    StationFinishEdits.FloodRegionProgressive(
+                        job.Snapshot,
+                        job.Anchor,
+                        job.Face,
+                        batch => {
+                            if (!job.Cancelled && batch != null && batch.Count > 0) {
+                                job.SurfaceBatches.Enqueue(batch);
+                            }
+                        },
+                        () => job.Cancelled,
+                        out var overLimit,
+                        out var anchorExposed,
+                        StationFinishEdits.DefaultMaxRegionCells);
+                    job.OverLimit = overLimit;
+                    job.AnchorExposed = anchorExposed;
+                } else if (job.Mode == "volume") {
+                    StationFinishEdits.VolumeFacesProgressive(
+                        job.Snapshot,
+                        job.Anchor,
+                        job.Face,
+                        batch => {
+                            if (!job.Cancelled && batch != null && batch.Count > 0) {
+                                job.VolumeBatches.Enqueue(batch);
+                            }
+                        },
+                        () => job.Cancelled,
+                        out var overLimit,
+                        out var validVolume);
+                    job.OverLimit = overLimit;
+                    job.NotABlock = !overLimit && !validVolume;
+                }
+            } finally {
+                job.Completed = true;
+            }
+        }
+
+        /// <summary>
+        /// Drain at most one progressive batch from the active background preview job onto the
+        /// live preview mesh, so large surface/volume previews load smoothly across frames without
+        /// blocking the main thread. Returns true when the preview changed on this frame.
+        /// </summary>
+        public static bool PumpProgressivePreview(StationGameHost host, StationEditHost editHost = null) {
+            var job = activeJob;
+            if (job == null) return false;
+            if (job.Cancelled || host == null || job.Revision != host.CurrentRevision || gesture != null ||
+                !string.Equals(StationToolSelection.Active, "paint", StringComparison.Ordinal)) {
+                CancelProgressiveJob();
+                return false;
+            }
+            if (job.Mode == "surface") {
+                if (job.SurfaceBatches.TryDequeue(out var batch)) {
+                    if (job.Cancelled) return false;
+                    preview.Cells.AddRange(batch);
+                    for (int i = 0; i < batch.Count; i++) job.LoadedCells.Add(batch[i]);
+                    preview.Version++;
+                    StationEditSession.Paint = preview;
+                    (editHost ?? StationEditHost.Ensure())?.Preview?.AppendFaceBatch(preview, batch);
+                    return true;
+                }
+                if (!job.Completed) return false;
+                activeJob = null;
+                if (job.OverLimit) {
+                    hoverSurfaceSnapshot = job.Snapshot;
+                    hoverSurfaceRevision = job.Revision;
+                    hoverSurfaceCell = job.Anchor;
+                    hoverSurfaceFace = job.Face;
+                    hoverSurfaceRegion = new List<StationCellKey>();
+                    hoverSurfaceCellSet = null;
+                    hoverSurfaceOverLimit = true;
+                    preview = new StationPaintPreview {
+                        Anchor = job.Anchor,
+                        Face = job.Face,
+                        Mode = "surface",
+                        Finish = ArmedFinish(),
+                        Notice = "over-limit",
+                    };
+                    preview.Cells.Add(job.Anchor);
+                    StationEditSession.Paint = preview;
+                    (editHost ?? StationEditHost.Ensure())?.Preview?.ShowFaces(preview);
+                    return true;
+                }
+                hoverSurfaceSnapshot = job.Snapshot;
+                hoverSurfaceRevision = job.Revision;
+                hoverSurfaceCell = job.Anchor;
+                hoverSurfaceFace = job.Face;
+                hoverSurfaceRegion = job.AnchorExposed ? new List<StationCellKey>(preview.Cells) : new List<StationCellKey>();
+                hoverSurfaceCellSet = job.AnchorExposed ? job.LoadedCells : null;
+                hoverSurfaceOverLimit = false;
+                return false;
+            }
+            if (job.Mode == "volume") {
+                if (job.VolumeBatches.TryDequeue(out var batch)) {
+                    if (job.Cancelled) return false;
+                    preview.FaceTargets.AddRange(batch);
+                    for (int i = 0; i < batch.Count; i++) job.LoadedCells.Add(batch[i].Cell);
+                    preview.Version++;
+                    StationEditSession.Paint = preview;
+                    (editHost ?? StationEditHost.Ensure())?.Preview?.AppendFaceTargetBatch(preview, batch);
+                    return true;
+                }
+                if (!job.Completed) return false;
+                activeJob = null;
+                if (job.OverLimit || job.NotABlock) {
+                    hoverVolumeSnapshot = job.Snapshot;
+                    hoverVolumeRevision = job.Revision;
+                    hoverVolumeCell = job.Anchor;
+                    hoverVolumeFaces = new List<StationFaceTarget>();
+                    hoverVolumeCellSet = null;
+                    hoverVolumeOverLimit = job.OverLimit;
+                    preview = new StationPaintPreview {
+                        Anchor = job.Anchor,
+                        Face = job.Face,
+                        Mode = "volume",
+                        Finish = ArmedFinish(),
+                        Notice = job.OverLimit ? "over-limit" : "not-a-block",
+                    };
+                    preview.Cells.Add(job.Anchor);
+                    StationEditSession.Paint = preview;
+                    (editHost ?? StationEditHost.Ensure())?.Preview?.ShowFaces(preview);
+                    return true;
+                }
+                hoverVolumeSnapshot = job.Snapshot;
+                hoverVolumeRevision = job.Revision;
+                hoverVolumeCell = job.Anchor;
+                hoverVolumeFaces = new List<StationFaceTarget>(preview.FaceTargets);
+                hoverVolumeCellSet = job.LoadedCells;
+                hoverVolumeOverLimit = false;
+                return false;
+            }
+            return false;
+        }
+
+        static bool TryGetCachedSurfaceRegion(StationPaintSnapshot snapshot, int revision, StationCellKey cell, StationFace face,
+            out List<StationCellKey> region, out bool overLimit) {
             if (ReferenceEquals(hoverSurfaceSnapshot, snapshot) && hoverSurfaceRevision == revision &&
-                hoverSurfaceCell.Equals(cell) && hoverSurfaceFace == face && hoverSurfaceRegion != null) {
+                hoverSurfaceFace == face && hoverSurfaceRegion != null &&
+                (hoverSurfaceCell.Equals(cell) || (!hoverSurfaceOverLimit && hoverSurfaceCellSet != null && hoverSurfaceCellSet.Contains(cell)))) {
+                region = hoverSurfaceRegion;
                 overLimit = hoverSurfaceOverLimit;
-                return hoverSurfaceRegion;
+                return true;
+            }
+            region = null;
+            overLimit = false;
+            return false;
+        }
+
+        static bool TryGetCachedVolumeFaces(StationPaintSnapshot snapshot, int revision, StationCellKey cell,
+            out List<StationFaceTarget> faces, out bool overLimit) {
+            if (ReferenceEquals(hoverVolumeSnapshot, snapshot) && hoverVolumeRevision == revision &&
+                hoverVolumeFaces != null &&
+                (hoverVolumeCell.Equals(cell) || (!hoverVolumeOverLimit && hoverVolumeCellSet != null && hoverVolumeCellSet.Contains(cell)))) {
+                faces = hoverVolumeFaces;
+                overLimit = hoverVolumeOverLimit;
+                return true;
+            }
+            faces = null;
+            overLimit = false;
+            return false;
+        }
+
+        static List<StationCellKey> CachedSurfaceRegion(StationPaintSnapshot snapshot, int revision, StationCellKey cell, StationFace face, out bool overLimit) {
+            if (TryGetCachedSurfaceRegion(snapshot, revision, cell, face, out var cached, out overLimit)) {
+                return cached;
             }
             var region = StationFinishEdits.FloodRegion(snapshot, cell, face, out overLimit, StationFinishEdits.DefaultMaxRegionCells);
             hoverSurfaceSnapshot = snapshot;
@@ -133,21 +365,21 @@ namespace Metro.App {
             hoverSurfaceCell = cell;
             hoverSurfaceFace = face;
             hoverSurfaceRegion = region;
+            hoverSurfaceCellSet = !overLimit && region.Count > 0 ? BuildCellSet(region) : null;
             hoverSurfaceOverLimit = overLimit;
             return region;
         }
 
         static List<StationFaceTarget> CachedVolumeFaces(StationPaintSnapshot snapshot, int revision, StationCellKey cell, out bool overLimit) {
-            if (ReferenceEquals(hoverVolumeSnapshot, snapshot) && hoverVolumeRevision == revision &&
-                hoverVolumeCell.Equals(cell) && hoverVolumeFaces != null) {
-                overLimit = hoverVolumeOverLimit;
-                return hoverVolumeFaces;
+            if (TryGetCachedVolumeFaces(snapshot, revision, cell, out var cached, out overLimit)) {
+                return cached;
             }
             var faces = StationFinishEdits.VolumeFaces(snapshot, cell, out overLimit);
             hoverVolumeSnapshot = snapshot;
             hoverVolumeRevision = revision;
             hoverVolumeCell = cell;
             hoverVolumeFaces = faces;
+            hoverVolumeCellSet = !overLimit && faces.Count > 0 ? BuildVolumeCellSet(faces) : null;
             hoverVolumeOverLimit = overLimit;
             return faces;
         }
@@ -170,6 +402,7 @@ namespace Metro.App {
         /// </summary>
         public static bool Begin(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
             int button, out string reason) {
+            CancelProgressiveJob();
             reason = null;
             string mode = ArmedMode();
             string finish = ArmedFinish();
@@ -320,11 +553,13 @@ namespace Metro.App {
                 return;
             }
             if (gesture == null && IsTunnelCasing(hit)) {
+                CancelProgressiveJob();
                 preview = TunnelPreview(hit, ArmedMode(), ArmedFinish());
                 StationEditSession.Paint = preview;
                 return;
             }
             if (gesture == null && IsPillar(hit)) {
+                CancelProgressiveJob();
                 string mode = ArmedMode();
                 if (mode == "pick") { preview = new StationPaintPreview(); StationEditSession.Paint = null; return; }
                 preview = PillarPreview(hit, mode, ArmedFinish());
@@ -332,6 +567,7 @@ namespace Metro.App {
                 return;
             }
             if (gesture == null && IsRoof(hit)) {
+                CancelProgressiveJob();
                 string mode = ArmedMode();
                 if (mode == "pick") { preview = new StationPaintPreview(); StationEditSession.Paint = null; return; }
                 var anchor = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
@@ -342,39 +578,131 @@ namespace Metro.App {
             var game = StationPaintGame.Current();
             if (game == null) return;
             if (gesture == null) {
-                if (!TryResolveFace(hit, out var cell, out var face)) { preview = new StationPaintPreview(); return; }
+                if (!TryResolveFace(hit, out var cell, out var face)) {
+                    CancelProgressiveJob();
+                    preview = new StationPaintPreview();
+                    return;
+                }
                 string mode = ArmedMode();
-                if (mode == "pick") return;
-                preview = new StationPaintPreview {
-                    Anchor = cell, Face = face, Mode = mode, Finish = ArmedFinish(),
-                };
+                if (mode == "pick") {
+                    CancelProgressiveJob();
+                    return;
+                }
+                string armedFinish = ArmedFinish();
                 int rev = host != null ? host.CurrentRevision : game.Snapshot.Revision;
                 if (mode == "volume") {
-                    var volume = CachedVolumeFaces(game.Snapshot, rev, cell, out var volOver);
-                    if (volOver) {
-                        preview.Notice = "over-limit";
+                    if (!StationFinishEdits.IsVolumeCandidateCell(game.Snapshot, cell)) {
+                        CancelProgressiveJob();
+                        if (preview != null && preview.Mode == "volume" && preview.Notice == "not-a-block" &&
+                            preview.Anchor.Equals(cell) && preview.Face == face && preview.Cells.Count == 1) {
+                            preview.Finish = armedFinish;
+                            StationEditSession.Paint = preview;
+                            return;
+                        }
+                        preview = new StationPaintPreview {
+                            Anchor = cell, Face = face, Mode = mode, Finish = armedFinish, Notice = "not-a-block",
+                        };
                         preview.Cells.Add(cell);
-                    } else if (volume.Count > 0) {
-                        preview.FaceTargets.AddRange(volume);
-                    } else {
-                        preview.Notice = "not-a-block";
-                        preview.Cells.Add(cell);
+                        StationEditSession.Paint = preview;
+                        return;
                     }
-                } else if (mode == "surface") {
-                    var surfaceRegion = CachedSurfaceRegion(game.Snapshot, rev, cell, face, out var surfOver);
-                    if (surfOver) {
-                        preview.Notice = "over-limit";
-                        preview.Cells.Add(cell);
-                    } else if (surfaceRegion.Count > 0) {
-                        preview.Cells.AddRange(surfaceRegion);
-                    } else {
-                        var cells = StationFinishEdits.FaceTargets(game.Snapshot, new[] { cell }, face);
-                        preview.Cells.AddRange(cells);
+                    if (activeJob != null && activeJob.Mode == "volume" &&
+                        ReferenceEquals(activeJob.Snapshot, game.Snapshot) && activeJob.Revision == rev &&
+                        (activeJob.Anchor.Equals(cell) || activeJob.LoadedCells.Contains(cell))) {
+                        preview.Finish = armedFinish;
+                        StationEditSession.Paint = preview;
+                        return;
                     }
-                } else {
-                    var cells = StationFinishEdits.FaceTargets(game.Snapshot, new[] { cell }, face);
-                    preview.Cells.AddRange(cells.Count > 0 ? cells : new List<StationCellKey>());
+                    if (TryGetCachedVolumeFaces(game.Snapshot, rev, cell, out var cachedVol, out var cachedVolOver)) {
+                        CancelProgressiveJob();
+                        bool sameRenderedVolume = preview != null && preview.Mode == "volume" &&
+                            ((cachedVolOver && preview.Notice == "over-limit" && preview.Anchor.Equals(cell)) ||
+                             (!cachedVolOver && cachedVol.Count == 0 && preview.Notice == "not-a-block" && preview.Anchor.Equals(cell)) ||
+                             (!cachedVolOver && cachedVol.Count > 0 && preview.Notice.Length == 0 && preview.FaceTargets.Count == cachedVol.Count &&
+                              hoverVolumeCellSet != null && hoverVolumeCellSet.Contains(preview.Anchor)));
+                        if (sameRenderedVolume) {
+                            preview.Finish = armedFinish;
+                            StationEditSession.Paint = preview;
+                            return;
+                        }
+                        preview = new StationPaintPreview {
+                            Anchor = cell, Face = face, Mode = mode, Finish = armedFinish,
+                        };
+                        if (cachedVolOver) {
+                            preview.Notice = "over-limit";
+                            preview.Cells.Add(cell);
+                        } else if (cachedVol.Count > 0) {
+                            preview.FaceTargets.AddRange(cachedVol);
+                        } else {
+                            preview.Notice = "not-a-block";
+                            preview.Cells.Add(cell);
+                        }
+                        StationEditSession.Paint = preview;
+                        return;
+                    }
+                    // Start with only the single aimed cell/face and search the volume asynchronously.
+                    preview = new StationPaintPreview {
+                        Anchor = cell, Face = face, Mode = mode, Finish = armedFinish,
+                    };
+                    preview.FaceTargets.Add(new StationFaceTarget(cell, face));
+                    StationEditSession.Paint = preview;
+                    StartProgressiveJob(game.Snapshot, rev, cell, face, "volume");
+                    return;
                 }
+                if (mode == "surface") {
+                    if (activeJob != null && activeJob.Mode == "surface" &&
+                        ReferenceEquals(activeJob.Snapshot, game.Snapshot) && activeJob.Revision == rev &&
+                        activeJob.Face == face &&
+                        (activeJob.Anchor.Equals(cell) || activeJob.LoadedCells.Contains(cell))) {
+                        preview.Finish = armedFinish;
+                        StationEditSession.Paint = preview;
+                        return;
+                    }
+                    if (TryGetCachedSurfaceRegion(game.Snapshot, rev, cell, face, out var cachedSurf, out var cachedSurfOver)) {
+                        CancelProgressiveJob();
+                        int expectedCount = cachedSurfOver ? 1 : (cachedSurf.Count > 0 ? cachedSurf.Count : (StationFinishEdits.FacePresent(game.Snapshot, cell, face) ? 1 : 0));
+                        bool sameRenderedSurface = preview != null && preview.Mode == "surface" && preview.Face == face &&
+                            preview.Notice == (cachedSurfOver ? "over-limit" : "") && preview.Cells.Count == expectedCount &&
+                            (preview.Anchor.Equals(cell) || (!cachedSurfOver && hoverSurfaceCellSet != null && hoverSurfaceCellSet.Contains(preview.Anchor)));
+                        if (sameRenderedSurface) {
+                            preview.Finish = armedFinish;
+                            StationEditSession.Paint = preview;
+                            return;
+                        }
+                        preview = new StationPaintPreview {
+                            Anchor = cell, Face = face, Mode = mode, Finish = armedFinish,
+                        };
+                        if (cachedSurfOver) {
+                            preview.Notice = "over-limit";
+                            preview.Cells.Add(cell);
+                        } else if (cachedSurf.Count > 0) {
+                            preview.Cells.AddRange(cachedSurf);
+                        } else {
+                            var cells = StationFinishEdits.FaceTargets(game.Snapshot, new[] { cell }, face);
+                            preview.Cells.AddRange(cells);
+                        }
+                        StationEditSession.Paint = preview;
+                        return;
+                    }
+                    // Start with only the single aimed cell and flood the plane asynchronously in batches.
+                    preview = new StationPaintPreview {
+                        Anchor = cell, Face = face, Mode = mode, Finish = armedFinish,
+                    };
+                    if (StationFinishEdits.FacePresent(game.Snapshot, cell, face)) {
+                        preview.Cells.Add(cell);
+                        StartProgressiveJob(game.Snapshot, rev, cell, face, "surface");
+                    } else {
+                        CancelProgressiveJob();
+                    }
+                    StationEditSession.Paint = preview;
+                    return;
+                }
+                CancelProgressiveJob();
+                preview = new StationPaintPreview {
+                    Anchor = cell, Face = face, Mode = mode, Finish = armedFinish,
+                };
+                var singleCells = StationFinishEdits.FaceTargets(game.Snapshot, new[] { cell }, face);
+                preview.Cells.AddRange(singleCells.Count > 0 ? singleCells : new List<StationCellKey>());
                 StationEditSession.Paint = preview;
                 return;
             }
@@ -437,6 +765,7 @@ namespace Metro.App {
         /// </summary>
         public static bool Finish(StationGameHost host, StationSceneHit hit, StationPointerEvent pointer,
             out string code, out string reason, Ray ray = default) {
+            CancelProgressiveJob();
             code = null;
             reason = null;
             var current = gesture;
@@ -591,12 +920,14 @@ namespace Metro.App {
         }
 
         public static void Cancel() {
+            CancelProgressiveJob();
             gesture = null;
             preview = new StationPaintPreview();
             StationEditSession.Paint = null;
         }
 
         public static void Leave() {
+            CancelProgressiveJob();
             if (gesture != null) return;
             preview = new StationPaintPreview();
             StationEditSession.Paint = null;

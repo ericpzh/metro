@@ -1003,6 +1003,19 @@ namespace Metro.Build {
         /// <summary>Caps on rectangular volume detection (`整块`).</summary>
         public const int MaxVolumeFootprint = 256;
         public const int MaxVolumeHeight = 64;
+        /// <summary>Progressive batch sizes emitted by background preview searches.</summary>
+        public static readonly int[] ProgressiveBatchSizes = { 10, 50, 100, 200, 500, 1000 };
+
+        public static int ProgressiveBatchSize(int batchIndex) {
+            if (batchIndex < 0) return ProgressiveBatchSizes[0];
+            return batchIndex < ProgressiveBatchSizes.Length
+                ? ProgressiveBatchSizes[batchIndex]
+                : ProgressiveBatchSizes[ProgressiveBatchSizes.Length - 1];
+        }
+
+        /// <summary>Fast O(1) check for whether a cell can anchor a `整块` volume search.</summary>
+        public static bool IsVolumeCandidateCell(StationPaintSnapshot snapshot, StationCellKey key) =>
+            snapshot != null && snapshot.HasExplicitSolid(key) && !snapshot.IsSuspendedCeiling(key) && snapshot.ShapeAt(key).IsFull;
 
         /// <summary>
         /// Whether a solid cell presents `face` to the brush (`facePresent`): the face
@@ -1200,6 +1213,134 @@ namespace Metro.Build {
             return result;
         }
 
+        /// <summary>
+        /// Progressive BFS variant of <see cref="FloodRegion"/> for non-blocking background
+        /// hover previews. The caller displays <paramref name="anchor"/> immediately, and this
+        /// search emits newly discovered cells radiating outward in batches of
+        /// <see cref="ProgressiveBatchSizes"/> (10, 50, 100, 200, 500, 1000, ...).
+        /// </summary>
+        public static void FloodRegionProgressive(
+            StationPaintSnapshot snapshot,
+            StationCellKey anchor,
+            StationFace face,
+            Action<List<StationCellKey>> onBatch,
+            Func<bool> isCancelled,
+            out bool overLimit,
+            out bool anchorExposed,
+            int maxCells = 0) {
+            overLimit = false;
+            anchorExposed = false;
+            if (snapshot == null || !FacePresent(snapshot, anchor, face)) return;
+            var limit = maxCells > 0 ? maxCells : DefaultMaxRegionCells;
+            var vertical = face != StationFace.Top && face != StationFace.Bottom;
+            var anchorPlanSide = StationWallSide.N;
+            var anchorIsPlan = vertical && IsPlanSlope(snapshot.ShapeAt(anchor), face, out anchorPlanSide);
+            var ceilings = new HashSet<StationCellKey>();
+            var ceilingLevels = new Dictionary<StationCellKey, List<int>>();
+            var anchorZ = anchor.Z;
+            var anchorBand = vertical ? StationFloors.Band(anchorZ, snapshot.Floors, snapshot.LevelBase, snapshot.StoreyHeight) : 0;
+            StationFaces.Step(face, out var stepX, out var stepY, out var stepZ);
+            if (vertical) {
+                foreach (var key in snapshot.SuspendedCeilingKeys) {
+                    ceilings.Add(key);
+                    var column = new StationCellKey(key.X - stepX, key.Y - stepY, 0);
+                    if (!ceilingLevels.TryGetValue(column, out var levels)) ceilingLevels[column] = levels = new List<int>();
+                    levels.Add(key.Z);
+                }
+            }
+            var groundIsSurface = face == StationFace.Bottom && anchor.Z == StationPaintSnapshot.GroundZ;
+            bool Occupied(StationCellKey key) =>
+                (!ceilings.Contains(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
+            bool SharedEdgeOpen(StationCellKey current, StationCellKey next, int dx, int dy) {
+                if (vertical) return true;
+                var shapeA = snapshot.ShapeAt(current);
+                var shapeB = snapshot.ShapeAt(next);
+                var slopeA = shapeA.IsTriangle && StationCellRules.TriangleSlopeFace(shapeA.Triangle, shapeA.Side) == face;
+                var slopeB = shapeB.IsTriangle && StationCellRules.TriangleSlopeFace(shapeB.Triangle, shapeB.Side) == face;
+                var occKeyA = new StationCellKey(current.X + stepX, current.Y + stepY, current.Z + stepZ);
+                var occKeyB = new StationCellKey(next.X + stepX, next.Y + stepY, next.Z + stepZ);
+                var occA = !slopeA && Occupied(occKeyA);
+                var occB = !slopeB && Occupied(occKeyB);
+                if (shapeA.IsFull && shapeB.IsFull && !occA && !occB) return true;
+                var shapeOccA = occA ? snapshot.ShapeAt(occKeyA) : StationCellShape.Full;
+                var shapeOccB = occB ? snapshot.ShapeAt(occKeyB) : StationCellShape.Full;
+                var az = stepZ > 0 ? 1d : 0d;
+                var occZ = az - stepZ;
+                for (int s = 0; s < 2; s++) {
+                    var t = s == 0 ? 0.25 : 0.75;
+                    var ax = dx != 0 ? (dx > 0 ? 1d : 0d) : t;
+                    var ay = dy != 0 ? (dy > 0 ? 1d : 0d) : t;
+                    var openA = (slopeA || StationCellRules.Contains(shapeA, new StationCellPoint(ax, ay, az)))
+                        && !(occA && StationCellRules.Contains(shapeOccA, new StationCellPoint(ax, ay, occZ)));
+                    if (!openA) continue;
+                    var bx = ax - dx;
+                    var by = ay - dy;
+                    var openB = (slopeB || StationCellRules.Contains(shapeB, new StationCellPoint(bx, by, az)))
+                        && !(occB && StationCellRules.Contains(shapeOccB, new StationCellPoint(bx, by, occZ)));
+                    if (openB) return true;
+                }
+                return false;
+            }
+            bool Exposed(StationCellKey key) {
+                if (vertical && StationFloors.Band(key.Z, snapshot.Floors, snapshot.LevelBase, snapshot.StoreyHeight) != anchorBand) return false;
+                if (vertical) {
+                    var keyIsPlan = IsPlanSlope(snapshot.ShapeAt(key), face, out var keyPlanSide);
+                    if (keyIsPlan != anchorIsPlan || (anchorIsPlan && keyPlanSide != anchorPlanSide)) return false;
+                }
+                if (face == StationFace.Top && snapshot.IsStairCutCell(key)) return false;
+                if (ceilingLevels.TryGetValue(new StationCellKey(key.X, key.Y, 0), out var levels)) {
+                    foreach (var level in levels) {
+                        if (anchorZ <= level ? key.Z > level : key.Z <= level) return false;
+                    }
+                }
+                return FacePresentCore(snapshot, key, face, groundIsSurface, Occupied);
+            }
+            if (!Exposed(anchor)) return;
+            anchorExposed = true;
+            var seen = new HashSet<StationCellKey> { anchor };
+            var queue = new Queue<StationCellKey>();
+            queue.Enqueue(anchor);
+            StationFaces.Plane(face, out var ax, out var ay, out var az, out var bx, out var by, out var bz);
+            var steps = anchorIsPlan
+                ? (anchorPlanSide == StationWallSide.N || anchorPlanSide == StationWallSide.S
+                    ? new[] { (1, 1, 0), (-1, -1, 0), (0, 0, 1), (0, 0, -1) }
+                    : new[] { (1, -1, 0), (-1, 1, 0), (0, 0, 1), (0, 0, -1) })
+                : new[] { (ax, ay, az), (bx, by, bz), (-ax, -ay, -az), (-bx, -by, -bz) };
+            int batchIndex = 0;
+            int targetBatchSize = ProgressiveBatchSize(batchIndex);
+            var batch = new List<StationCellKey>(targetBatchSize);
+            int pops = 0;
+            while (queue.Count > 0) {
+                if ((++pops & 63) == 0 && isCancelled != null && isCancelled()) return;
+                var current = queue.Dequeue();
+                var inset = InsetSurface(snapshot.ShapeAt(current), face);
+                foreach (var (dx, dy, dz) in steps) {
+                    var next = new StationCellKey(current.X + dx, current.Y + dy, current.Z + dz);
+                    if (seen.Contains(next)) continue;
+                    if (!Exposed(next)) continue;
+                    if (InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
+                    if (!SharedEdgeOpen(current, next, dx, dy)) continue;
+                    seen.Add(next);
+                    if (seen.Count > limit) {
+                        overLimit = true;
+                        return;
+                    }
+                    queue.Enqueue(next);
+                    batch.Add(next);
+                    if (batch.Count >= targetBatchSize) {
+                        if (isCancelled != null && isCancelled()) return;
+                        onBatch?.Invoke(batch);
+                        batchIndex++;
+                        targetBatchSize = ProgressiveBatchSize(batchIndex);
+                        batch = new List<StationCellKey>(targetBatchSize);
+                    }
+                }
+            }
+            if (batch.Count > 0 && (isCancelled == null || !isCancelled())) {
+                onBatch?.Invoke(batch);
+            }
+        }
+
         static bool IsPlanSlope(StationCellShape shape, StationFace face, out StationWallSide side) {
             if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan &&
                 StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side) == face) {
@@ -1301,6 +1442,139 @@ namespace Metro.Build {
                 }
             }
             return result;
+        }
+
+        /// <summary>
+        /// Progressive background-friendly variant of <see cref="VolumeFaces"/>. Detects the
+        /// rectangular cuboid on the worker thread and emits its exterior face targets (excluding
+        /// the already-displayed <paramref name="anchor"/>/<paramref name="anchorFace"/>) in
+        /// batches of <see cref="ProgressiveBatchSizes"/> (10, 50, 100, 200, 500, 1000, ...).
+        /// </summary>
+        public static void VolumeFacesProgressive(
+            StationPaintSnapshot snapshot,
+            StationCellKey anchor,
+            StationFace anchorFace,
+            Action<List<StationFaceTarget>> onBatch,
+            Func<bool> isCancelled,
+            out bool overLimit,
+            out bool validVolume,
+            int maxCells = 0) {
+            overLimit = false;
+            validVolume = false;
+            if (!IsVolumeCandidateCell(snapshot, anchor)) return;
+            var limit = maxCells > 0 ? maxCells : MaxPaintCells;
+            bool IsVolumeCell(StationCellKey key) =>
+                snapshot.HasExplicitSolid(key) && !snapshot.IsSuspendedCeiling(key) && snapshot.ShapeAt(key).IsFull;
+            bool IsAnySolid(StationCellKey key) =>
+                (!snapshot.IsSuspendedCeiling(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
+
+            var seen = new HashSet<StationCellKey> { anchor };
+            var queue = new Queue<StationCellKey>();
+            queue.Enqueue(anchor);
+            int x0 = anchor.X, x1 = anchor.X, y0 = anchor.Y, y1 = anchor.Y, z = anchor.Z;
+            int pops = 0;
+            while (queue.Count > 0) {
+                if ((++pops & 63) == 0 && isCancelled != null && isCancelled()) return;
+                var cur = queue.Dequeue();
+                if (cur.X < x0) x0 = cur.X;
+                if (cur.X > x1) x1 = cur.X;
+                if (cur.Y < y0) y0 = cur.Y;
+                if (cur.Y > y1) y1 = cur.Y;
+                for (int d = 0; d < 4; d++) {
+                    int nx = cur.X + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                    int ny = cur.Y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                    var next = new StationCellKey(nx, ny, z);
+                    if (seen.Contains(next) || !IsAnySolid(next)) continue;
+                    if (!IsVolumeCell(next)) return;
+                    seen.Add(next);
+                    if (seen.Count > MaxVolumeFootprint) return;
+                    queue.Enqueue(next);
+                }
+            }
+            int area = (x1 - x0 + 1) * (y1 - y0 + 1);
+            if (seen.Count != area) return;
+
+            bool LayerMatches(int pz) {
+                for (int px = x0; px <= x1; px++)
+                    for (int py = y0; py <= y1; py++)
+                        if (!IsVolumeCell(new StationCellKey(px, py, pz))) return false;
+                for (int px = x0; px <= x1; px++)
+                    if (IsAnySolid(new StationCellKey(px, y0 - 1, pz)) || IsAnySolid(new StationCellKey(px, y1 + 1, pz)))
+                        return false;
+                for (int py = y0; py <= y1; py++)
+                    if (IsAnySolid(new StationCellKey(x0 - 1, py, pz)) || IsAnySolid(new StationCellKey(x1 + 1, py, pz)))
+                        return false;
+                return true;
+            }
+
+            int z0 = z;
+            while (LayerMatches(z0 - 1)) {
+                if (isCancelled != null && isCancelled()) return;
+                z0--;
+                if (z - z0 + 1 > MaxVolumeHeight) return;
+            }
+
+            int z1 = z;
+            while (LayerMatches(z1 + 1)) {
+                if (isCancelled != null && isCancelled()) return;
+                z1++;
+                if (z1 - z0 + 1 > MaxVolumeHeight) { overLimit = true; return; }
+            }
+            if ((long)area * (z1 - z0 + 1) > limit) { overLimit = true; return; }
+
+            validVolume = true;
+            int batchIndex = 0;
+            int targetBatchSize = ProgressiveBatchSize(batchIndex);
+            var batch = new List<StationFaceTarget>(targetBatchSize);
+            bool aborted = false;
+
+            void Emit(StationCellKey cell, StationFace face) {
+                if (aborted) return;
+                if (cell.Equals(anchor) && face == anchorFace) return;
+                batch.Add(new StationFaceTarget(cell, face));
+                if (batch.Count >= targetBatchSize) {
+                    if (isCancelled != null && isCancelled()) { aborted = true; return; }
+                    onBatch?.Invoke(batch);
+                    batchIndex++;
+                    targetBatchSize = ProgressiveBatchSize(batchIndex);
+                    batch = new List<StationFaceTarget>(targetBatchSize);
+                }
+            }
+
+            void EmitLayer(int pz) {
+                for (int py = y0; py <= y1 && !aborted; py++) {
+                    Emit(new StationCellKey(x0, py, pz), StationFace.W);
+                    Emit(new StationCellKey(x1, py, pz), StationFace.E);
+                }
+                for (int px = x0; px <= x1 && !aborted; px++) {
+                    Emit(new StationCellKey(px, y0, pz), StationFace.S);
+                    Emit(new StationCellKey(px, y1, pz), StationFace.N);
+                }
+                if (pz == z0 && !aborted) {
+                    for (int px = x0; px <= x1 && !aborted; px++)
+                        for (int py = y0; py <= y1 && !aborted; py++)
+                            if (!IsAnySolid(new StationCellKey(px, py, z0 - 1)))
+                                Emit(new StationCellKey(px, py, z0), StationFace.Bottom);
+                }
+                if (pz == z1 && !aborted) {
+                    for (int px = x0; px <= x1 && !aborted; px++)
+                        for (int py = y0; py <= y1 && !aborted; py++)
+                            if (!IsAnySolid(new StationCellKey(px, py, z1 + 1)))
+                                Emit(new StationCellKey(px, py, z1), StationFace.Top);
+                }
+            }
+
+            // Radiate layer-by-layer outward from the hovered anchor's Z level.
+            EmitLayer(z);
+            for (int offset = 1; !aborted; offset++) {
+                bool any = false;
+                if (z + offset <= z1) { any = true; EmitLayer(z + offset); }
+                if (z - offset >= z0) { any = true; EmitLayer(z - offset); }
+                if (!any) break;
+            }
+            if (!aborted && batch.Count > 0 && (isCancelled == null || !isCancelled())) {
+                onBatch?.Invoke(batch);
+            }
         }
 
         /// <summary>Whether a cell's presented face is an inset surface inside its own cell.</summary>

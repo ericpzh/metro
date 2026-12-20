@@ -87,6 +87,8 @@ namespace Metro.App {
         readonly List<string> surfaceEraseModuleIds = new List<string>();
         readonly List<Bounds> surfaceEraseBounds = new List<Bounds>();
         StationSurfacePreview lastSurfacePreview;
+        StationPaintPreview lastFacePreview;
+        int lastFacePreviewVersion = -1;
 
         public IReadOnlyList<string> SurfaceEraseModuleIds => surfaceEraseModuleIds;
         public IReadOnlyList<Bounds> SurfaceEraseBounds => surfaceEraseBounds;
@@ -904,6 +906,8 @@ namespace Metro.App {
 
         public void ClearCells() {
             lastSurfacePreview = null;
+            lastFacePreview = null;
+            lastFacePreviewVersion = -1;
             surfaceEraseModuleIds.Clear();
             surfaceEraseBounds.Clear();
             RestoreSurfacePreviewHidden();
@@ -974,8 +978,13 @@ namespace Metro.App {
         /// cell tool uses, unlit and double-sided, and it never enters the pick registry.
         /// </summary>
         public void ShowFaces(StationPaintPreview preview) {
+            if (preview != null && ReferenceEquals(lastFacePreview, preview) && lastFacePreviewVersion == preview.Version) {
+                return;
+            }
             ClearCells();
             if (!bound || preview == null || preview.Mode == "pick") return;
+            lastFacePreview = preview;
+            lastFacePreviewVersion = preview.Version;
             if (preview.TunnelId.Length > 0 && TryBlockerBounds(preview.TunnelId, out var casing)) {
                 casing.Expand(SelectionPad * 2f);
                 BuildLineBox(casing, preview.Mode == "erase" ? RefusalOutlineMaterial() : SelectionMaterial(), cellOwned);
@@ -1014,20 +1023,23 @@ namespace Metro.App {
                 return;
             }
             if (preview.FaceTargets.Count > 0) {
-                var volMat = preview.Mode == "erase" || preview.Notice.Length > 0
-                    ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
-                    : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
-                for (int i = 0; i < preview.FaceTargets.Count; i++) {
-                    var target = preview.FaceTargets[i];
+                var volMat = PaintFaceMaterial(preview);
+                if (preview.FaceTargets.Count == 1) {
+                    var target = preview.FaceTargets[0];
                     BuildBox(FaceBounds(target.Cell, target.Face), volMat, cellOwned);
+                } else {
+                    BuildBatchedFaceTargets(preview.FaceTargets, volMat);
                 }
                 StationEditSession.Ghost = Summary("faces");
                 return;
             }
             if (preview.Cells.Count == 0) return;
-            var material = preview.Mode == "erase" || preview.Notice.Length > 0
-                ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
-                : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
+            var material = PaintFaceMaterial(preview);
+            if (preview.Cells.Count > 1) {
+                BuildBatchedFaceCells(preview.Cells, preview.Face, material);
+                StationEditSession.Ghost = Summary("faces");
+                return;
+            }
             var wedgeVertices = new List<Vector3>();
             var wedgeIndices = new List<int>();
             var world = CurrentWorld();
@@ -1037,24 +1049,7 @@ namespace Metro.App {
                 if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan &&
                     (face == StationFace.Top || face == StationFace.Bottom ||
                      face == StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side))) {
-                    var (cx, cy) = StationCellRules.PlanTriangleCorner(shape.Side);
-                    int start = wedgeVertices.Count;
-                    void Point(float x, float y, float z) =>
-                        wedgeVertices.Add(StationCoordinates.Point(new Vector3(cell.X + x, cell.Y + y, cell.Z + z)));
-                    if (face == StationFace.Top || face == StationFace.Bottom) {
-                        float z = face == StationFace.Top ? 1.005f : -0.005f;
-                        Point(cx, cy, z);
-                        Point(1 - cx, cy, z);
-                        Point(cx, 1 - cy, z);
-                    } else {
-                        float dx = (1 - 2 * cx) * 0.0035f, dy = (1 - 2 * cy) * 0.0035f;
-                        Point(1 - cx + dx, cy + dy, 0);
-                        Point(cx + dx, 1 - cy + dy, 0);
-                        Point(cx + dx, 1 - cy + dy, 1);
-                        Point(1 - cx + dx, cy + dy, 1);
-                        wedgeIndices.AddRange(new[] { start, start + 2, start + 3 });
-                    }
-                    wedgeIndices.AddRange(new[] { start, start + 1, start + 2 });
+                    AppendPlanWedgeFacePreview(cell, shape, face, wedgeVertices, wedgeIndices);
                 } else if (shape.IsTriangle &&
                     face == StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side)) {
                     AppendVerticalWedgeSlopePreview(cell, shape, wedgeVertices, wedgeIndices);
@@ -1076,6 +1071,173 @@ namespace Metro.App {
                 AttachGuideMesh(group.transform, "wedge paint surfaces", mesh, material);
             }
             StationEditSession.Ghost = Summary("faces");
+        }
+
+        /// <summary>
+        /// Append one progressive batch of surface cells to the active paint preview without
+        /// clearing or rebuilding earlier batches.
+        /// </summary>
+        public void AppendFaceBatch(StationPaintPreview preview, IReadOnlyList<StationCellKey> batch) {
+            if (!bound || preview == null || batch == null || batch.Count == 0) return;
+            if (!ReferenceEquals(lastFacePreview, preview)) {
+                ShowFaces(preview);
+                return;
+            }
+            BuildBatchedFaceCells(batch, preview.Face, PaintFaceMaterial(preview));
+            lastFacePreviewVersion = preview.Version;
+            StationEditSession.Ghost = Summary("faces");
+        }
+
+        /// <summary>
+        /// Append one progressive batch of volume face targets to the active paint preview without
+        /// clearing or rebuilding earlier batches.
+        /// </summary>
+        public void AppendFaceTargetBatch(StationPaintPreview preview, IReadOnlyList<StationFaceTarget> batch) {
+            if (!bound || preview == null || batch == null || batch.Count == 0) return;
+            if (!ReferenceEquals(lastFacePreview, preview)) {
+                ShowFaces(preview);
+                return;
+            }
+            BuildBatchedFaceTargets(batch, PaintFaceMaterial(preview));
+            lastFacePreviewVersion = preview.Version;
+            StationEditSession.Ghost = Summary("faces");
+        }
+
+        Material PaintFaceMaterial(StationPaintPreview preview) =>
+            preview.Mode == "erase" || preview.Notice.Length > 0
+                ? CellMaterial(false, new Color(1f, 0.27f, 0.2f, 0.42f))
+                : CellMaterial(true, new Color(0.45f, 0.82f, 1f, 0.42f));
+
+        void BuildBatchedFaceTargets(IReadOnlyList<StationFaceTarget> targets, Material material) {
+            var vertices = new List<Vector3>(targets.Count * 24);
+            var triangles = new List<int>(targets.Count * 36);
+            for (int i = 0; i < targets.Count; i++) {
+                var bounds = FaceBounds(targets[i].Cell, targets[i].Face);
+                BoxFaces.AppendAxisAligned(vertices, triangles, bounds.center, bounds.size);
+            }
+            if (triangles.Count == 0) return;
+            var mesh = new Mesh { name = "paint volume batch", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            AttachBatchedFaceMesh("paint volume batch", mesh, material);
+        }
+
+        void BuildBatchedFaceCells(IReadOnlyList<StationCellKey> cells, StationFace face, Material material) {
+            var vertices = new List<Vector3>(cells.Count * 24);
+            var triangles = new List<int>(cells.Count * 36);
+            var world = CurrentWorld();
+            for (int i = 0; i < cells.Count; i++) {
+                var cell = cells[i];
+                var shape = EffectiveCellShape(world, cell);
+                if (shape.IsTriangle && shape.Triangle == StationTriangleKind.Plan &&
+                    (face == StationFace.Top || face == StationFace.Bottom ||
+                     face == StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side))) {
+                    AppendPlanWedgeFacePreview(cell, shape, face, vertices, triangles);
+                } else if (shape.IsTriangle &&
+                    face == StationCellRules.TriangleSlopeFace(shape.Triangle, shape.Side)) {
+                    AppendVerticalWedgeSlopePreview(cell, shape, vertices, triangles);
+                } else if (shape.Kind == StationShapeKind.Cuts) {
+                    AppendCutFacePreview(cell, face, shape.Mask, vertices, triangles);
+                } else if (shape.Kind == StationShapeKind.Half || shape.Kind == StationShapeKind.Corner) {
+                    var bounds = FaceBounds(cell, face, StationCellRules.Bounds(shape));
+                    BoxFaces.AppendAxisAligned(vertices, triangles, bounds.center, bounds.size);
+                } else {
+                    var bounds = FaceBounds(cell, face);
+                    BoxFaces.AppendAxisAligned(vertices, triangles, bounds.center, bounds.size);
+                }
+            }
+            if (triangles.Count == 0) return;
+            var mesh = new Mesh { name = "paint face batch", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            AttachBatchedFaceMesh("paint face batch", mesh, material);
+        }
+
+        void AttachBatchedFaceMesh(string name, Mesh mesh, Material material) {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            cellOwned.Add(go);
+            cellPreviewMeshes.Add(mesh);
+        }
+
+        static void AppendPlanWedgeFacePreview(StationCellKey cell, StationCellShape shape, StationFace face,
+            List<Vector3> vertices, List<int> indices) {
+            var (cx, cy) = StationCellRules.PlanTriangleCorner(shape.Side);
+            int start = vertices.Count;
+            void Point(float x, float y, float z) =>
+                vertices.Add(StationCoordinates.Point(new Vector3(cell.X + x, cell.Y + y, cell.Z + z)));
+            if (face == StationFace.Top || face == StationFace.Bottom) {
+                float z = face == StationFace.Top ? 1.005f : -0.005f;
+                Point(cx, cy, z);
+                Point(1 - cx, cy, z);
+                Point(cx, 1 - cy, z);
+            } else {
+                float dx = (1 - 2 * cx) * 0.0035f, dy = (1 - 2 * cy) * 0.0035f;
+                Point(1 - cx + dx, cy + dy, 0);
+                Point(cx + dx, 1 - cy + dy, 0);
+                Point(cx + dx, 1 - cy + dy, 1);
+                Point(1 - cx + dx, cy + dy, 1);
+                indices.Add(start);
+                indices.Add(start + 2);
+                indices.Add(start + 3);
+            }
+            indices.Add(start);
+            indices.Add(start + 1);
+            indices.Add(start + 2);
+        }
+
+        void AppendCutFacePreview(StationCellKey cell, StationFace face, int mask, List<Vector3> vertices, List<int> triangles) {
+            var rects = StationCellRules.CutRectangles(mask);
+            if (face == StationFace.Top || face == StationFace.Bottom) {
+                for (int i = 0; i < rects.Count; i++) {
+                    var b = FaceBounds(cell, face, rects[i]);
+                    BoxFaces.AppendAxisAligned(vertices, triangles, b.center, b.size);
+                }
+                return;
+            }
+            for (int i = 0; i < rects.Count; i++) {
+                var r = rects[i];
+                if ((face == StationFace.E && r.X1 == 1d) ||
+                    (face == StationFace.W && r.X0 == 0d) ||
+                    (face == StationFace.N && r.Y1 == 1d) ||
+                    (face == StationFace.S && r.Y0 == 0d)) {
+                    var b = FaceBounds(cell, face, r);
+                    BoxFaces.AppendAxisAligned(vertices, triangles, b.center, b.size);
+                }
+            }
+            int n = StationCellRules.CornerMask(StationWallSide.N);
+            int e = StationCellRules.CornerMask(StationWallSide.E);
+            int s = StationCellRules.CornerMask(StationWallSide.S);
+            int w = StationCellRules.CornerMask(StationWallSide.W);
+            void AddInner(StationCutRect rect) {
+                var b = FaceBounds(cell, face, rect);
+                BoxFaces.AppendAxisAligned(vertices, triangles, b.center, b.size);
+            }
+            switch (face) {
+                case StationFace.E:
+                    if ((mask & n) != 0 && (mask & e) == 0) AddInner(new StationCutRect(0, 0.5, 0.5, 1));
+                    if ((mask & w) != 0 && (mask & s) == 0) AddInner(new StationCutRect(0, 0.5, 0, 0.5));
+                    break;
+                case StationFace.W:
+                    if ((mask & e) != 0 && (mask & n) == 0) AddInner(new StationCutRect(0.5, 1, 0.5, 1));
+                    if ((mask & s) != 0 && (mask & w) == 0) AddInner(new StationCutRect(0.5, 1, 0, 0.5));
+                    break;
+                case StationFace.N:
+                    if ((mask & w) != 0 && (mask & n) == 0) AddInner(new StationCutRect(0, 0.5, 0, 0.5));
+                    if ((mask & s) != 0 && (mask & e) == 0) AddInner(new StationCutRect(0.5, 1, 0, 0.5));
+                    break;
+                case StationFace.S:
+                    if ((mask & n) != 0 && (mask & w) == 0) AddInner(new StationCutRect(0, 0.5, 0.5, 1));
+                    if ((mask & e) != 0 && (mask & s) == 0) AddInner(new StationCutRect(0.5, 1, 0.5, 1));
+                    break;
+            }
         }
 
         StationCellShape EffectiveCellShape(StationWorldView world, StationCellKey cell) {

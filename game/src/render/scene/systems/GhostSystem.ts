@@ -497,11 +497,62 @@ export class GhostSystem extends SceneSystem {
    * may present two surfaces in one slot (an outer face and an inner one, or two
    * rows), so it takes one quad per surface.
    */
+  private faceGhostTriCaps: Array<{ cell: [number, number, number]; corner: [number, number] }> = []
+
+  private ensureFaceGhostCapacity(required: number, preserveExisting: boolean): THREE.InstancedMesh {
+    const prevCount = this.faceGhost && this.faceGhost.visible ? this.faceGhost.count : 0
+    if (this.faceGhost && required > this.faceGhostCapacity) {
+      const old = this.faceGhost
+      while (this.faceGhostCapacity < required) this.faceGhostCapacity *= 2
+      const g = new THREE.PlaneGeometry(1, 1)
+      const m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })
+      const next = new THREE.InstancedMesh(g, m, this.faceGhostCapacity)
+      next.renderOrder = 4
+      next.frustumCulled = false
+      if (preserveExisting && prevCount > 0) {
+        const mat = new THREE.Matrix4()
+        const col = new THREE.Color()
+        for (let i = 0; i < prevCount; i++) {
+          old.getMatrixAt(i, mat)
+          next.setMatrixAt(i, mat)
+          if (old.instanceColor) {
+            old.getColorAt(i, col)
+            next.setColorAt(i, col)
+          }
+        }
+        next.count = prevCount
+      }
+      old.removeFromParent()
+      old.geometry.dispose()
+      ;(old.material as THREE.Material).dispose()
+      old.dispose()
+      this.faceGhost = next
+      this.ctx.scene.add(this.faceGhost)
+      return this.faceGhost
+    }
+    if (!this.faceGhost) {
+      while (this.faceGhostCapacity < required) this.faceGhostCapacity *= 2
+      const g = new THREE.PlaneGeometry(1, 1)
+      const m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })
+      this.faceGhost = new THREE.InstancedMesh(g, m, this.faceGhostCapacity)
+      this.faceGhost.renderOrder = 4
+      this.faceGhost.frustumCulled = false
+      this.ctx.scene.add(this.faceGhost)
+    }
+    return this.faceGhost
+  }
+
   setFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
     this.clearFaceGhost()
+    this.appendFaceGhost(cells, face, colour, liftAboveSurfaces)
+  }
+
+  /**
+   * Append a progressive batch of face-ghost cells onto the active instanced
+   * mesh without clearing or recomputing earlier batches.
+   */
+  appendFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
     if (cells.length === 0) return
-    // A compound cut can present two surfaces in one finish slot, so the instance
-    // list is built first and the pool is sized for every quad, not every cell.
     const caps: Array<{ cell: [number, number, number]; corner: [number, number] }> = []
     const entries: Array<{ cell: [number, number, number]; shape: CellShape | undefined; patch: CutPaintPatch | null }> = []
     for (const cell of cells) {
@@ -512,67 +563,43 @@ export class GhostSystem extends SceneSystem {
         caps.push({ cell, corner: planTriangleCorner(shape.side) })
       } else entries.push({ cell, shape, patch: null })
     }
-    if (caps.length > 0) this.showTriangularFaceGhost(caps, face === 'top', colour)
+    if (caps.length > 0) {
+      this.faceGhostTriCaps.push(...caps)
+      this.showTriangularFaceGhost(this.faceGhostTriCaps, face === 'top', colour)
+    }
     if (entries.length === 0) return
+    const offset = this.faceGhost && this.faceGhost.visible ? this.faceGhost.count : 0
     const n = entries.length
-    if (this.faceGhost && n > this.faceGhostCapacity) {
-      this.faceGhost.removeFromParent()
-      this.faceGhost.geometry.dispose()
-      ;(this.faceGhost.material as THREE.Material).dispose()
-      this.faceGhost.dispose()
-      this.faceGhost = null
-    }
-    if (!this.faceGhost) {
-      while (this.faceGhostCapacity < n) this.faceGhostCapacity *= 2
-      const g = new THREE.PlaneGeometry(1, 1)
-      const m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })
-      this.faceGhost = new THREE.InstancedMesh(g, m, this.faceGhostCapacity)
-      this.faceGhost.renderOrder = 4
-      this.faceGhost.frustumCulled = false
-      this.ctx.scene.add(this.faceGhost)
-    }
+    const ghost = this.ensureFaceGhostCapacity(offset + n, offset > 0)
     const [nx, ny, nz] = FACE_NORMAL[face]
     const q = new THREE.Quaternion()
     const mat = new THREE.Matrix4()
     const col = new THREE.Color(colour)
     const pos = new THREE.Vector3()
     const scale = new THREE.Vector3(1, 1, 1)
-    // Scratch axes for a wedge's slope, so the common axis-aligned cell allocates none.
     const ax = new THREE.Vector3()
     const ay = new THREE.Vector3()
     const az = new THREE.Vector3()
     for (let i = 0; i < n; i++) {
       const { cell: [x, y, z], shape, patch } = entries[i]
-      // A 半墙's panel turns its inner face into its own cell, half a block in, so the
-      // paint ghost sits on the panel rather than on the boundary. A 三角's faces are
-      // its own geometry, not the cell's, so its slope takes the diagonal itself (the
-      // plane the wedge was sawn on passes through the cell's centre) and its three
-      // axis-aligned faces keep the boundary, exactly as `facePresent` offers them.
       if (isTriangleShape(shape) && triangleSlopeFace(shape.triangle, shape.side) === face) {
         const plane = wedgeSlope(shape.triangle, shape.side)
         pos.set(x + 0.5 + plane.normal[0] * 0.005, y + 0.5 + plane.normal[1] * 0.005, z + 0.5 + plane.normal[2] * 0.005)
-        // The quad's own axes are the slope's: `x` falls along the diagonal, `y` runs
-        // the ridge, `z` is the normal it is turned to face.
         ax.set(plane.along[0], plane.along[1], plane.along[2])
         ay.set(plane.ridge[0], plane.ridge[1], plane.ridge[2])
         az.set(plane.normal[0], plane.normal[1], plane.normal[2])
         q.setFromRotationMatrix(mat.makeBasis(ax, ay, az))
-        // √2 across the fall, 1 m along the ridge: the slope's own 1 × √2 m.
         scale.set(Math.SQRT2, 1, 1)
       } else if (patch !== null) {
-        // A compound cut: each surface sits on its own plane — the cell boundary
-        // for an outer face, the half-cell line for an inner one.
         const off = patch.inner ? 0.005 : 0.505
         q.setFromUnitVectors(FACE_UP, az.set(nx, ny, nz))
         if (face === 'top' || face === 'bottom') {
           pos.set(x + (patch.x0 + patch.x1) / 2, y + (patch.y0 + patch.y1) / 2, z + 0.5 + nz * off)
           scale.set(patch.x1 - patch.x0, patch.y1 - patch.y0, 1)
         } else if (nx !== 0) {
-          // East/west: local x runs vertically, local y along the cell's y.
           pos.set(x + 0.5 + nx * off, y + (patch.x0 + patch.x1) / 2, z + 0.5)
           scale.set(1, patch.x1 - patch.x0, 1)
         } else {
-          // North/south: local x runs along the cell's x, local y vertically.
           pos.set(x + (patch.x0 + patch.x1) / 2, y + 0.5 + ny * off, z + 0.5)
           scale.set(patch.x1 - patch.x0, 1, 1)
         }
@@ -588,18 +615,17 @@ export class GhostSystem extends SceneSystem {
           const width = bounds.x1 - bounds.x0, depth = bounds.y1 - bounds.y0
           pos.x = x + (nx > 0 ? bounds.x1 + 0.005 : nx < 0 ? bounds.x0 - 0.005 : (bounds.x0 + bounds.x1) / 2)
           pos.y = y + (ny > 0 ? bounds.y1 + 0.005 : ny < 0 ? bounds.y0 - 0.005 : (bounds.y0 + bounds.y1) / 2)
-          // The shortest rotation puts local x vertically on east/west faces.
           scale.set(nx !== 0 ? 1 : width, nx !== 0 || nz !== 0 ? depth : 1, 1)
         }
       }
       mat.compose(pos, q, scale)
-      this.faceGhost.setMatrixAt(i, mat)
-      this.faceGhost.setColorAt(i, col)
+      ghost.setMatrixAt(offset + i, mat)
+      ghost.setColorAt(offset + i, col)
     }
-    this.faceGhost.count = n
-    this.faceGhost.visible = true
-    this.faceGhost.instanceMatrix.needsUpdate = true
-    if (this.faceGhost.instanceColor) this.faceGhost.instanceColor.needsUpdate = true
+    ghost.count = offset + n
+    ghost.visible = true
+    ghost.instanceMatrix.needsUpdate = true
+    if (ghost.instanceColor) ghost.instanceColor.needsUpdate = true
   }
 
   /**
@@ -608,24 +634,18 @@ export class GhostSystem extends SceneSystem {
    */
   setMultiFaceGhost(targets: ReadonlyArray<{ cell: [number, number, number]; face: Face }>, colour: number): void {
     this.clearFaceGhost()
+    this.appendMultiFaceGhost(targets, colour)
+  }
+
+  /**
+   * Append a progressive batch of multi-face volume targets without clearing or
+   * recomputing earlier batches.
+   */
+  appendMultiFaceGhost(targets: ReadonlyArray<{ cell: [number, number, number]; face: Face }>, colour: number): void {
     const n = targets.length
     if (n === 0) return
-    if (this.faceGhost && n > this.faceGhostCapacity) {
-      this.faceGhost.removeFromParent()
-      this.faceGhost.geometry.dispose()
-      ;(this.faceGhost.material as THREE.Material).dispose()
-      this.faceGhost.dispose()
-      this.faceGhost = null
-    }
-    if (!this.faceGhost) {
-      while (this.faceGhostCapacity < n) this.faceGhostCapacity *= 2
-      const g = new THREE.PlaneGeometry(1, 1)
-      const m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })
-      this.faceGhost = new THREE.InstancedMesh(g, m, this.faceGhostCapacity)
-      this.faceGhost.renderOrder = 4
-      this.faceGhost.frustumCulled = false
-      this.ctx.scene.add(this.faceGhost)
-    }
+    const offset = this.faceGhost && this.faceGhost.visible ? this.faceGhost.count : 0
+    const ghost = this.ensureFaceGhostCapacity(offset + n, offset > 0)
     const q = new THREE.Quaternion()
     const mat = new THREE.Matrix4()
     const col = new THREE.Color(colour)
@@ -638,13 +658,13 @@ export class GhostSystem extends SceneSystem {
       pos.set(x + 0.5 + nx * 0.505, y + 0.5 + ny * 0.505, z + 0.5 + nz * 0.505)
       q.setFromUnitVectors(FACE_UP, az.set(nx, ny, nz))
       mat.compose(pos, q, scale)
-      this.faceGhost.setMatrixAt(i, mat)
-      this.faceGhost.setColorAt(i, col)
+      ghost.setMatrixAt(offset + i, mat)
+      ghost.setColorAt(offset + i, col)
     }
-    this.faceGhost.count = n
-    this.faceGhost.visible = true
-    this.faceGhost.instanceMatrix.needsUpdate = true
-    if (this.faceGhost.instanceColor) this.faceGhost.instanceColor.needsUpdate = true
+    ghost.count = offset + n
+    ghost.visible = true
+    ghost.instanceMatrix.needsUpdate = true
+    if (ghost.instanceColor) ghost.instanceColor.needsUpdate = true
   }
 
   private showTriangularFaceGhost(caps: Array<{ cell: [number, number, number]; corner: [number, number] }>, top: boolean, colour: number): void {
@@ -677,8 +697,15 @@ export class GhostSystem extends SceneSystem {
   }
 
   clearFaceGhost(): void {
-    if (this.faceGhost) this.faceGhost.visible = false
-    if (this.triangularFaceGhost) this.triangularFaceGhost.visible = false
+    this.faceGhostTriCaps.length = 0
+    if (this.faceGhost) {
+      this.faceGhost.count = 0
+      this.faceGhost.visible = false
+    }
+    if (this.triangularFaceGhost) {
+      this.triangularFaceGhost.count = 0
+      this.triangularFaceGhost.visible = false
+    }
   }
 
   /**

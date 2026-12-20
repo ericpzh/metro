@@ -686,8 +686,22 @@ committing reverted `Escape` drafts in `ExitCard.tsx`). Verify with `game/test/p
     `(±1, ±1, 0)` for `n`/`s` or `(±1, ∓1, 0)` for `e`/`w` plus `(0, 0, ±1)`,
     and restrict the walk to cells with the same `tri-plan` side so flat walls
     and perpendicular slopes sharing `'e'`/`'w'` never merge.
+  - **Async progressive hover previews & same-surface cache**: In both `surface`
+    (`整面`) and `volume` (`整块`) modes, show only the single pointed cell/face
+    immediately and dispatch a non-blocking background search that streams
+    newly discovered targets in batches of `10, 50, 100, 200, 500, 1000, ...`
+    (Unity: `StationFinishEdits.FloodRegionProgressive` /
+    `VolumeFacesProgressive`, `Task.Run` + `ConcurrentQueue` in
+    `StationPaintTool.cs`, per-frame `PumpProgressivePreview` from
+    `StationGameHost.Update()`, and batched `StationPlacementPreview.AppendFaceBatch`
+    / `AppendFaceTargetBatch`; Web: `Paint.ts` `surfaceRegionProgressive` /
+    `volumeFacesProgressive`, `app/tools/paintPreviewWorker.ts`, `PaintTool.ts`
+    rAF pump, and `GhostSystem.appendFaceGhost` / `appendMultiFaceGhost`).
+    Maintain a cell-membership set for the active/cached surface or cuboid so
+    moving the pointer onto another cell in the same surface/volume skips
+    regeneration completely; cancel in-flight jobs on leave, retarget, or commit.
 - Verify with `game/test/surfaces.test.mjs`, `game/test/paint-mode.test.mjs`,
-  and Unity EditMode filter `WholeWallFlood`.
+  and Unity EditMode filters `WholeWallFlood` and `StationCellPlannerTests`.
 
 ### Bilingual URL-Pinned i18n
 

@@ -12,6 +12,14 @@ import { readFileSync } from 'node:fs'
 import { useStore } from '../src/app/store.ts'
 import { customFinishId, finishBaseId, finishDef, finishTint } from '../src/sim/finishes.ts'
 import { customPaintColoursInStation } from '../src/app/rail/paintColours.ts'
+import {
+  cellKey,
+  surfaceRegion,
+  surfaceRegionProgressive,
+  volumeFaces,
+  volumeFacesProgressive,
+} from '../src/build/model.ts'
+import { PaintTool } from '../src/app/tools/PaintTool.ts'
 
 const paintFolder = readFileSync(new URL('../src/app/rail/folders/PaintFolder.tsx', import.meta.url), 'utf8')
 const colourTiles = readFileSync(new URL('../src/app/rail/shared/ColourTile.tsx', import.meta.url), 'utf8')
@@ -242,4 +250,130 @@ test('customPaintColoursInStation tolerates modules with missing cfg', () => {
     ],
   }
   assert.deepEqual(customPaintColoursInStation(station, 'wall.enamel'), [0x224466])
+})
+
+test('progressive surface and volume searches emit batches of 10, 50, 100, 200, 500, 1000 and match full results', () => {
+  const floorCells = []
+  for (let x = 0; x < 50; x++) {
+    for (let y = 0; y < 50; y++) {
+      floorCells.push({ x, y, z: -5, fill: 'solid' })
+    }
+  }
+  const floorStation = { cells: floorCells, modules: [], lines: [], levelBase: 0, storeyHeight: 5 }
+  const fullSurf = surfaceRegion(floorStation, 25, 25, -5, 'top')
+  assert.equal(fullSurf.overLimit, false)
+  assert.equal(fullSurf.cells.length, 2500)
+
+  const surfBatchSizes = []
+  const surfCollected = new Set([cellKey(25, 25, -5)])
+  const progSurf = surfaceRegionProgressive(floorStation, 25, 25, -5, 'top', (batch) => {
+    surfBatchSizes.push(batch.length)
+    for (const [x, y, z] of batch) {
+      const k = cellKey(x, y, z)
+      assert.equal(surfCollected.has(k), false, 'no duplicate cell in progressive surface batches')
+      surfCollected.add(k)
+    }
+  })
+  assert.equal(progSurf.overLimit, false)
+  assert.equal(progSurf.anchorExposed, true)
+  assert.deepEqual(surfBatchSizes, [10, 50, 100, 200, 500, 1000, 639])
+  assert.equal(surfCollected.size, fullSurf.cells.length)
+
+  // 6x5x4 cuboid at z = -5..-2 (clear of virtual ground at z = 0) -> 148 exterior faces
+  const volCells = []
+  for (let x = 2; x < 8; x++) {
+    for (let y = 2; y < 7; y++) {
+      for (let z = -5; z < -1; z++) {
+        volCells.push({ x, y, z, fill: 'solid' })
+      }
+    }
+  }
+  const volStation = { cells: volCells, modules: [], lines: [], levelBase: 0, storeyHeight: 5 }
+  const fullVol = volumeFaces(volStation, 2, 2, -3)
+  assert.equal(fullVol.length, 148)
+
+  const volBatchSizes = []
+  const volCollected = new Set([`${cellKey(2, 2, -3)}:w`])
+  const progVol = volumeFacesProgressive(volStation, 2, 2, -3, 'w', (batch) => {
+    volBatchSizes.push(batch.length)
+    for (const { cell: [x, y, z], face } of batch) {
+      const k = `${cellKey(x, y, z)}:${face}`
+      assert.equal(volCollected.has(k), false, 'no duplicate face target in progressive volume batches')
+      volCollected.add(k)
+    }
+  })
+  assert.equal(progVol.valid, true)
+  assert.deepEqual(volBatchSizes, [10, 50, 87])
+  assert.equal(volCollected.size, fullVol.length)
+})
+
+test('PaintTool hover shows 1 cell immediately then appends progressive batches asynchronously', async () => {
+  const cells = []
+  const solids = new Set()
+  for (let x = 0; x < 10; x++) {
+    for (let y = 0; y < 10; y++) {
+      cells.push({ x, y, z: -5, fill: 'solid' })
+      solids.add(cellKey(x, y, -5))
+    }
+  }
+  const station = { cells, modules: [], lines: [], levelBase: 0, storeyHeight: 5 }
+  useStore.setState({ tool: 'paint', paintMode: 'surface', paintFinish: 'floor.granite', station })
+
+  const setCalls = []
+  const appendCalls = []
+  const mockScene = {
+    setFaceGhost: (batch, face, colour) => setCalls.push({ count: batch.length, face, colour }),
+    appendFaceGhost: (batch, face, colour) => appendCalls.push({ count: batch.length, face, colour }),
+    clearFaceGhost: () => {},
+    setModulePreview: () => {},
+    setCursor: () => {},
+  }
+  const tool = new PaintTool({
+    scene: () => mockScene,
+    solids: () => solids,
+    thins: () => new Map(),
+    slopes: () => new Map(),
+    pickModule: () => null,
+    paint: { current: null },
+    multiPlace: {
+      setNotice: () => {},
+      deferPreview: (_s, _k, fn) => fn(),
+      scheduleFrame: (_k, fn) => fn(),
+      cancel: () => {},
+    },
+  })
+
+  tool.onMove({
+    clientX: 100,
+    clientY: 100,
+    button: 0,
+    hit: { cell: [5, 5, -5], normal: [0, 0, 1], solid: true },
+  })
+  // Immediately after hover, only the single pointed cell is shown.
+  assert.equal(setCalls.length, 1)
+  assert.equal(setCalls[0].count, 1)
+  assert.equal(appendCalls.length, 0)
+
+  // Wait for async batches (10, 50, 39 -> total 1 + 99 = 100 cells) to drain.
+  const deadline = Date.now() + 2000
+  while (appendCalls.reduce((s, c) => s + c.count, 0) < 99 && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 10))
+  }
+  assert.deepEqual(appendCalls.map((c) => c.count), [10, 50, 39])
+  // Wait one extra tick for completion message to finalize renderedHover cache.
+  await new Promise((r) => setTimeout(r, 20))
+
+  // Moving the mouse to a different cell on the SAME surface must skip regeneration completely.
+  const setCountBefore = setCalls.length
+  const appendCountBefore = appendCalls.length
+  tool.onMove({
+    clientX: 120,
+    clientY: 100,
+    button: 0,
+    hit: { cell: [6, 5, -5], normal: [0, 0, 1], solid: true },
+  })
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(setCalls.length, setCountBefore, 'moving within the same cached surface must not regenerate setFaceGhost')
+  assert.equal(appendCalls.length, appendCountBefore, 'moving within the same cached surface must not trigger progressive batches')
+  tool.clearHover()
 })

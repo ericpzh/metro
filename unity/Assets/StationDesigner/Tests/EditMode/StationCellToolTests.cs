@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Metro.App;
 using Metro.Build;
 using Metro.Persistence;
@@ -940,6 +941,192 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("floor.marble", (string)StationEditSession.PaintPick?["finish"]);
             Assert.AreEqual("pick", StationEditSession.Paint?.Mode);
             Assert.AreEqual(before, host.CurrentRevision, "the eyedropper never edits");
+        }
+
+        [Test]
+        public void ProgressiveSurfaceAndVolumeSearchesEmitExpectedBatchSizesAndMatchFullResults() {
+            // 50x50 floor = 2,500 cells: 1 anchor + 2,499 discovered -> batches 10, 50, 100, 200, 500, 1000, 639.
+            var snap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
+            for (int x = 0; x < 50; x++)
+                for (int y = 0; y < 50; y++)
+                    snap.Add(x, y, -5, true);
+            snap.Index();
+
+            var anchor = new StationCellKey(25, 25, -5);
+            var fullSurface = StationFinishEdits.FloodRegion(snap, anchor, StationFace.Top, out var fullOver);
+            Assert.IsFalse(fullOver);
+            Assert.AreEqual(2500, fullSurface.Count);
+
+            var batchSizes = new List<int>();
+            var collected = new HashSet<StationCellKey> { anchor };
+            StationFinishEdits.FloodRegionProgressive(
+                snap, anchor, StationFace.Top,
+                batch => {
+                    batchSizes.Add(batch.Count);
+                    foreach (var cell in batch) Assert.IsTrue(collected.Add(cell), "no duplicate cell in progressive batches");
+                },
+                () => false,
+                out var progOver,
+                out var anchorExposed);
+            Assert.IsFalse(progOver);
+            Assert.IsTrue(anchorExposed);
+            CollectionAssert.AreEqual(new[] { 10, 50, 100, 200, 500, 1000, 639 }, batchSizes,
+                "surface search must emit batches of 10, 50, 100, 200, 500, 1000, then remainder");
+            Assert.AreEqual(fullSurface.Count, collected.Count);
+            Assert.IsTrue(new HashSet<StationCellKey>(fullSurface).SetEquals(collected),
+                "progressive surface cells must match FloodRegion exactly");
+
+            // 6x5x4 cuboid volume -> sides (2*(6+5)*4 = 88) + top (30) + bottom (30) = 148 faces;
+            // 1 anchor face + 147 discovered -> batches 10, 50, 87.
+            var volSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
+            for (int x = 2; x < 8; x++)
+                for (int y = 2; y < 7; y++)
+                    for (int z = -5; z < -1; z++)
+                        volSnap.Add(x, y, z, true);
+            volSnap.Index();
+
+            var volAnchor = new StationCellKey(2, 2, -3);
+            var fullVol = StationFinishEdits.VolumeFaces(volSnap, volAnchor, out var fullVolOver);
+            Assert.IsFalse(fullVolOver);
+            Assert.AreEqual(148, fullVol.Count);
+
+            var volBatchSizes = new List<int>();
+            var volCollected = new HashSet<StationFaceTarget> { new StationFaceTarget(volAnchor, StationFace.W) };
+            StationFinishEdits.VolumeFacesProgressive(
+                volSnap, volAnchor, StationFace.W,
+                batch => {
+                    volBatchSizes.Add(batch.Count);
+                    foreach (var target in batch) Assert.IsTrue(volCollected.Add(target), "no duplicate face target in volume batches");
+                },
+                () => false,
+                out var progVolOver,
+                out var validVol);
+            Assert.IsFalse(progVolOver);
+            Assert.IsTrue(validVol);
+            CollectionAssert.AreEqual(new[] { 10, 50, 87 }, volBatchSizes,
+                "volume search must emit batches of 10, 50, then remainder");
+            Assert.AreEqual(fullVol.Count, volCollected.Count);
+            Assert.IsTrue(new HashSet<StationFaceTarget>(fullVol).SetEquals(volCollected),
+                "progressive volume face targets must match VolumeFaces exactly");
+        }
+
+        [Test]
+        public void ASurfaceHoverStartsWithSingleCellThenLoadsProgressivelyFromBackgroundJob() {
+            var snapshot = StationPaintSnapshot.FromDocument(host.Index.Document, null, host.CurrentRevision);
+            var expected = StationFinishEdits.FloodRegion(snapshot, new StationCellKey(5, 5, 0), StationFace.Top);
+            Assert.Greater(expected.Count, 11, "fixture floor must span more than the first batch of 10");
+
+            StationToolSelection.TrySelect("paint", out _, out _);
+            StationToolSelection.ApplySettings(new JObject {
+                ["paintMode"] = "surface", ["paintFinish"] = "floor.granite",
+            });
+            var editHost = StationEditHost.Ensure();
+            editHost.Bind(host);
+
+            var hit = StationCellFixture.Hit(5, 5, 0, true);
+            var ptr = StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0);
+            StationPaintTool.Aim(host, hit, ptr);
+            editHost.Preview.ShowFaces(StationPaintTool.Preview);
+
+            Assert.AreEqual(1, StationPaintTool.Preview.Cells.Count,
+                "initial surface hover must show only the single aimed cell before background batches arrive");
+            Assert.AreEqual(new StationCellKey(5, 5, 0), StationPaintTool.Preview.Cells[0]);
+            Assert.IsTrue(StationPaintTool.HasActiveProgressiveJob, "background surface search must be in flight");
+
+            // Drain progressive batches as frames tick.
+            var counts = new List<int> { StationPaintTool.Preview.Cells.Count };
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while (StationPaintTool.HasActiveProgressiveJob && deadline.ElapsedMilliseconds < 3000) {
+                if (StationPaintTool.PumpProgressivePreview(host, editHost)) {
+                    counts.Add(StationPaintTool.Preview.Cells.Count);
+                } else {
+                    System.Threading.Thread.Sleep(2);
+                }
+            }
+            Assert.IsFalse(StationPaintTool.HasActiveProgressiveJob, "background surface job must finish");
+            Assert.Greater(counts.Count, 2, "surface preview must grow across multiple progressive batches");
+            Assert.AreEqual(11, counts[1], "first batch after the single anchor cell must add 10 cells (1 -> 11)");
+            Assert.AreEqual(expected.Count, StationPaintTool.Preview.Cells.Count,
+                "final progressive surface preview must cover the full connected region");
+            Assert.IsTrue(new HashSet<StationCellKey>(expected).SetEquals(StationPaintTool.Preview.Cells));
+
+            // Moving to another cell on the same surface must skip regeneration and keep the exact same preview instance.
+            var completedPreview = StationPaintTool.Preview;
+            int completedVersion = completedPreview.Version;
+            var neighborHit = StationCellFixture.Hit(6, 5, 0, true);
+            StationPaintTool.Aim(host, neighborHit, StationPointerEvent.Synthetic(120, 100, 800, 600, timeMs: 16));
+            Assert.IsFalse(StationPaintTool.HasActiveProgressiveJob,
+                "hovering another cell in the same cached surface must not start a new background job");
+            Assert.AreSame(completedPreview, StationPaintTool.Preview,
+                "hovering another cell in the same cached surface must reuse the rendered preview without regenerating");
+            Assert.AreEqual(completedVersion, StationPaintTool.Preview.Version);
+
+            // Moving to another cell cancels any running job and starts fresh from 1 cell.
+            StationPaintTool.Reset();
+            StationToolSelection.ApplySettings(new JObject {
+                ["paintMode"] = "surface", ["paintFinish"] = "floor.granite",
+            });
+            StationPaintTool.Aim(host, hit, ptr);
+            StationPaintTool.Leave();
+            Assert.IsFalse(StationPaintTool.HasActiveProgressiveJob, "Leave must cancel any active background job");
+            Assert.AreEqual(0, StationPaintTool.Preview.Cells.Count);
+        }
+
+        [Test]
+        public void AVolumeHoverStartsWithSingleFaceAndResolvesCuboidOrNotABlockAsynchronously() {
+            // Build a 2x2x3 cuboid pillar at (20..21, 20..21, 1..3) and an L-shape at (25..26, 20..21, 1).
+            var patch = new StationCellPatch();
+            for (int x = 20; x <= 21; x++)
+                for (int y = 20; y <= 21; y++)
+                    for (int z = 1; z <= 3; z++)
+                        patch.Add(StationCellWrite.Set(new StationCellKey(x, y, z), false));
+            patch.Add(StationCellWrite.Set(new StationCellKey(25, 20, 1), false));
+            patch.Add(StationCellWrite.Set(new StationCellKey(26, 20, 1), false));
+            patch.Add(StationCellWrite.Set(new StationCellKey(25, 21, 1), false));
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, patch, "volume test shapes", null, out _, out var code), code);
+            StationPaintGame.Forget();
+
+            var editHost = StationEditHost.Ensure();
+            editHost.Bind(host);
+            StationToolSelection.TrySelect("paint", out _, out _);
+            StationToolSelection.ApplySettings(new JObject {
+                ["paintMode"] = "volume", ["paintFinish"] = "wall.enamel",
+            });
+
+            var cuboidHit = StationCellFixture.Hit(20, 20, 3, true);
+            var ptr = StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0);
+            StationPaintTool.Aim(host, cuboidHit, ptr);
+            editHost.Preview.ShowFaces(StationPaintTool.Preview);
+
+            Assert.AreEqual(1, StationPaintTool.Preview.FaceTargets.Count,
+                "initial volume hover must display only the single aimed face");
+            Assert.IsTrue(StationPaintTool.HasActiveProgressiveJob);
+
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while (StationPaintTool.HasActiveProgressiveJob && deadline.ElapsedMilliseconds < 3000) {
+                if (!StationPaintTool.PumpProgressivePreview(host, editHost)) System.Threading.Thread.Sleep(2);
+            }
+            Assert.IsFalse(StationPaintTool.HasActiveProgressiveJob);
+            var snap = StationPaintSnapshot.FromDocument(host.Index.Document, null, host.CurrentRevision);
+            var expectedVol = StationFinishEdits.VolumeFaces(snap, new StationCellKey(20, 20, 3));
+            Assert.AreEqual(expectedVol.Count, StationPaintTool.Preview.FaceTargets.Count,
+                "completed volume hover must include all exterior cuboid faces");
+            Assert.AreEqual("", StationPaintTool.Preview.Notice);
+
+            // L-shape is a valid candidate cell initially, then resolves asynchronously to not-a-block.
+            var lHit = StationCellFixture.Hit(25, 20, 1, true);
+            StationPaintTool.Aim(host, lHit, ptr);
+            editHost.Preview.ShowFaces(StationPaintTool.Preview);
+            Assert.AreEqual(1, StationPaintTool.Preview.FaceTargets.Count);
+            deadline.Restart();
+            while (StationPaintTool.HasActiveProgressiveJob && deadline.ElapsedMilliseconds < 3000) {
+                if (!StationPaintTool.PumpProgressivePreview(host, editHost)) System.Threading.Thread.Sleep(2);
+            }
+            Assert.IsFalse(StationPaintTool.HasActiveProgressiveJob);
+            Assert.AreEqual("not-a-block", StationPaintTool.Preview.Notice,
+                "non-cuboid solid must resolve to not-a-block refusal after background check");
+            Assert.AreEqual(0, StationPaintTool.Preview.FaceTargets.Count);
+            Assert.AreEqual(1, StationPaintTool.Preview.Cells.Count);
         }
 
         // ------------------------------------------------------------------ road

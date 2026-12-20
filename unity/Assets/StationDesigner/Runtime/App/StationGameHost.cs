@@ -249,6 +249,9 @@ namespace Metro.App {
                 hoverRefreshRequested = false;
                 StationPointerRouter.RefreshHover(this);
             }
+            if (IsLoaded && !openInFlight && StationPaintTool.HasActiveProgressiveJob) {
+                StationPaintTool.PumpProgressivePreview(this);
+            }
             if (clientSessionId.Length == 0 || openInFlight) return;
             stateTimer += Time.unscaledDeltaTime;
             if (stateTimer < Mathf.Max(0.02f, stateIntervalSeconds)) return;

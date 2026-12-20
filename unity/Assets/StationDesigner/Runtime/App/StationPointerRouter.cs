@@ -741,6 +741,7 @@ namespace Metro.App {
                 // owning layer is cleared rather than left showing the previous aim (plan 28 §1).
                 // It is a routed event that aimed at nothing — not a refusal of the command.
                 if (IsCellTool(tool)) StationCellTool.Miss();
+                if (string.Equals(tool, "paint", StringComparison.Ordinal)) StationPaintTool.Leave();
                 if (StationRoofTool.IsArmed()) StationRoofTool.Miss();
                 if (StationForestTool.IsArmed()) StationForestTool.Miss();
                 if (StationPillarTool.IsArmed()) StationPillarTool.Miss();

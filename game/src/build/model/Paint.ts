@@ -273,6 +273,16 @@ export interface SurfaceRegionResult {
   overLimit: boolean;
 }
 
+/** Progressive batch sizes emitted by background hover preview searches. */
+export const PROGRESSIVE_PAINT_BATCH_SIZES = [10, 50, 100, 200, 500, 1000] as const;
+
+export function progressivePaintBatchSize(batchIndex: number): number {
+  if (batchIndex < 0) return PROGRESSIVE_PAINT_BATCH_SIZES[0];
+  return batchIndex < PROGRESSIVE_PAINT_BATCH_SIZES.length
+    ? PROGRESSIVE_PAINT_BATCH_SIZES[batchIndex]
+    : PROGRESSIVE_PAINT_BATCH_SIZES[PROGRESSIVE_PAINT_BATCH_SIZES.length - 1];
+}
+
 export function surfaceRegion(
   state: StationState,
   x: number,
@@ -391,6 +401,136 @@ export function surfaceRegion(
     }
   }
   return { cells: region, overLimit: false };
+}
+
+/**
+ * Progressive BFS variant of `surfaceRegion` for background hover previews.
+ * The caller displays `[x, y, z]` immediately; this walk emits newly discovered
+ * cells radiating outward in batches of `PROGRESSIVE_PAINT_BATCH_SIZES`
+ * (10, 50, 100, 200, 500, 1000, ...).
+ */
+export function surfaceRegionProgressive(
+  state: StationState,
+  x: number,
+  y: number,
+  z: number,
+  face: Face,
+  onBatch: (cells: Array<[number, number, number]>) => void,
+  isCancelled?: () => boolean,
+  maxCells = MAX_PAINT_CELLS,
+): { overLimit: boolean; anchorExposed: boolean } {
+  const index = blockIndex(state.cells, state.modules);
+  let solid = index.solid;
+  if (z === GROUND_Z && face === 'bottom') {
+    const effective = withGround(state.cells, state.modules);
+    solid = new Set(solid);
+    for (let i = state.cells.length; i < effective.length; i++) {
+      const c = effective[i];
+      solid.add(cellKey(c.x, c.y, c.z));
+    }
+  }
+  const thin = thinWallSideMap(state.cells, state.modules);
+  const step = FACE_STEP[face];
+  const vertical = step[2] === 0;
+  const planSlopeSide = (shape: CellShape | undefined): TriSide | null =>
+    shape?.kind === 'triangle' && shape.triangle === 'plan' && triangleSlopeFace('plan', shape.side) === face
+      ? shape.side
+      : null;
+  const anchorPlan = vertical ? planSlopeSide(thin.get(cellKey(x, y, z))) : null;
+  const slope = vertical || face === 'top' ? stationRampSlopeCuts(state.modules) : undefined;
+  const anchorBand = vertical ? floorBand(z, state.floors, state.levelBase, state.storeyHeight) : 0;
+  const inPackRange = (n: number): boolean => Number.isInteger(n) && n >= -4095 && n <= 4094;
+  const isStairCut = (px: number, py: number, pz: number): boolean =>
+    face === 'top' && !!slope && inPackRange(px) && inPackRange(py) && inPackRange(pz) && slope.get(packKey(px, py, pz))?.noFill === true;
+  const ceilings = new Set<string>();
+  const ceilingLevels = new Map<string, number[]>();
+  if (vertical) for (const c of state.cells) {
+    if (c.fill !== 'solid' || !c.tags?.includes('suspended-ceiling')) continue;
+    ceilings.add(cellKey(c.x, c.y, c.z));
+    const column = cellKey(c.x - step[0], c.y - step[1], 0);
+    const levels = ceilingLevels.get(column) ?? [];
+    levels.push(c.z);
+    ceilingLevels.set(column, levels);
+  }
+  const occupied = (px: number, py: number, pz: number): boolean =>
+    (!ceilings.has(cellKey(px, py, pz)) && solid.has(cellKey(px, py, pz))) || index.ground(px, py, pz);
+  const exposed = (px: number, py: number, pz: number): boolean => {
+    if (vertical && floorBand(pz, state.floors, state.levelBase, state.storeyHeight) !== anchorBand) return false;
+    if (vertical && planSlopeSide(thin.get(cellKey(px, py, pz))) !== anchorPlan) return false;
+    if (isStairCut(px, py, pz)) return false;
+    const levels = ceilingLevels.get(cellKey(px, py, 0));
+    if (levels?.some(level => z <= level ? pz > level : pz <= level)) return false;
+    return facePresent(solid, thin, px, py, pz, face, occupied, slope);
+  };
+  const inset = (px: number, py: number, pz: number): boolean => {
+    const shape = thin.get(cellKey(px, py, pz));
+    return (shape?.kind === 'corner' && ((shape.side === 'n' || shape.side === 'w' ? face === 'e' : face === 'w') || (shape.side === 'n' || shape.side === 'e' ? face === 's' : face === 'n'))) ||
+      (shape?.kind === 'cuts' && cutInnerFaces(shape.mask).includes(face)) ||
+      (isHalfWallShape(shape) && halfWallInnerFace(shape.side) === face);
+  };
+  const sharedEdgeOpen = (cx: number, cy: number, cz: number, dx: number, dy: number): boolean => {
+    if (vertical) return true;
+    const shapeA = thin.get(cellKey(cx, cy, cz)) ?? null;
+    const shapeB = thin.get(cellKey(cx + dx, cy + dy, cz)) ?? null;
+    const slopeA = shapeA?.kind === 'triangle' && triangleSlopeFace(shapeA.triangle, shapeA.side) === face;
+    const slopeB = shapeB?.kind === 'triangle' && triangleSlopeFace(shapeB.triangle, shapeB.side) === face;
+    const [sx, sy, sz] = step;
+    const occA = !slopeA && occupied(cx + sx, cy + sy, cz + sz);
+    const occB = !slopeB && occupied(cx + dx + sx, cy + dy + sy, cz + sz);
+    if (!shapeA && !shapeB && !occA && !occB) return true;
+    const shapeOccA = occA ? (thin.get(cellKey(cx + sx, cy + sy, cz + sz)) ?? null) : null;
+    const shapeOccB = occB ? (thin.get(cellKey(cx + dx + sx, cy + dy + sy, cz + sz)) ?? null) : null;
+    for (const t of [0.25, 0.75]) {
+      const ax = dx !== 0 ? (dx > 0 ? 1 : 0) : t;
+      const ay = dy !== 0 ? (dy > 0 ? 1 : 0) : t;
+      const az = sz > 0 ? 1 : 0;
+      const openA = (slopeA || shapeContains(shapeA, [ax, ay, az])) && !(occA && shapeContains(shapeOccA, [ax, ay, az - sz]));
+      if (!openA) continue;
+      const bx = ax - dx;
+      const by = ay - dy;
+      const openB = (slopeB || shapeContains(shapeB, [bx, by, az])) && !(occB && shapeContains(shapeOccB, [bx, by, az - sz]));
+      if (openB) return true;
+    }
+    return false;
+  };
+  if (!exposed(x, y, z)) return { overLimit: false, anchorExposed: false };
+  const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
+  const seen = new Set<string>([cellKey(x, y, z)]);
+  const queue: Array<[number, number, number]> = [[x, y, z]];
+  let head = 0;
+  const plane: Array<[number, number, number]> = anchorPlan
+    ? anchorPlan === 'n' || anchorPlan === 's'
+      ? [[1, 1, 0], [-1, -1, 0], [0, 0, 1], [0, 0, -1]]
+      : [[1, -1, 0], [-1, 1, 0], [0, 0, 1], [0, 0, -1]]
+    : FACE_PLANE[face];
+  let batchIndex = 0;
+  let targetBatchSize = progressivePaintBatchSize(batchIndex);
+  let batch: Array<[number, number, number]> = [];
+  while (head < queue.length) {
+    if ((head & 63) === 0 && isCancelled?.()) return { overLimit: false, anchorExposed: true };
+    const [cx, cy, cz] = queue[head++];
+    for (const [dx, dy, dz] of plane) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      const nz = cz + dz;
+      const k = cellKey(nx, ny, nz);
+      if (seen.has(k) || !exposed(nx, ny, nz) || inset(cx, cy, cz) !== inset(nx, ny, nz) || !sharedEdgeOpen(cx, cy, cz, dx, dy)) continue;
+      seen.add(k);
+      if (seen.size > limit) return { overLimit: true, anchorExposed: true };
+      const cell: [number, number, number] = [nx, ny, nz];
+      queue.push(cell);
+      batch.push(cell);
+      if (batch.length >= targetBatchSize) {
+        if (isCancelled?.()) return { overLimit: false, anchorExposed: true };
+        onBatch(batch);
+        batchIndex++;
+        targetBatchSize = progressivePaintBatchSize(batchIndex);
+        batch = [];
+      }
+    }
+  }
+  if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
+  return { overLimit: false, anchorExposed: true };
 }
 
 export function fillSurface(
@@ -533,6 +673,165 @@ export function volumeFaces(
     }
   }
   return out;
+}
+
+/**
+ * Progressive variant of `volumeFaces` for background hover previews.
+ * Detects the rectangular cuboid and emits exterior face targets (excluding the
+ * already-displayed anchor cell/face) layer-by-layer outward from `z` in batches
+ * of `PROGRESSIVE_PAINT_BATCH_SIZES` (10, 50, 100, 200, 500, 1000, ...).
+ */
+export function volumeFacesProgressive(
+  state: StationState,
+  x: number,
+  y: number,
+  z: number,
+  anchorFace: Face,
+  onBatch: (targets: VolumeFaceTarget[]) => void,
+  isCancelled?: () => boolean,
+  maxCells = MAX_PAINT_CELLS,
+): { valid: boolean } {
+  const index = blockIndex(state.cells, state.modules);
+  const solid = index.solid;
+  const thin = thinWallSideMap(state.cells, state.modules);
+  const ceilings = new Set<string>();
+  for (const c of state.cells) {
+    if (c.fill === 'solid' && c.tags?.includes('suspended-ceiling')) {
+      ceilings.add(cellKey(c.x, c.y, c.z));
+    }
+  }
+  const isVolumeCell = (px: number, py: number, pz: number): boolean => {
+    const k = cellKey(px, py, pz);
+    return solid.has(k) && !ceilings.has(k) && !thin.has(k);
+  };
+  const isAnySolid = (px: number, py: number, pz: number): boolean => {
+    const k = cellKey(px, py, pz);
+    return (!ceilings.has(k) && solid.has(k)) || index.ground(px, py, pz);
+  };
+
+  if (!isVolumeCell(x, y, z)) return { valid: false };
+
+  const seen = new Set<string>([cellKey(x, y, z)]);
+  const queue: Array<[number, number]> = [[x, y]];
+  let head = 0;
+  let x0 = x;
+  let x1 = x;
+  let y0 = y;
+  let y1 = y;
+  while (head < queue.length) {
+    if ((head & 63) === 0 && isCancelled?.()) return { valid: false };
+    const [cx, cy] = queue[head++];
+    if (cx < x0) x0 = cx;
+    if (cx > x1) x1 = cx;
+    if (cy < y0) y0 = cy;
+    if (cy > y1) y1 = cy;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      const nk = cellKey(nx, ny, z);
+      if (seen.has(nk) || !isAnySolid(nx, ny, z)) continue;
+      if (!isVolumeCell(nx, ny, z)) return { valid: false };
+      seen.add(nk);
+      if (seen.size > MAX_VOLUME_FOOTPRINT) return { valid: false };
+      queue.push([nx, ny]);
+    }
+  }
+  const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+  if (seen.size !== area) return { valid: false };
+
+  const layerMatches = (pz: number): boolean => {
+    for (let px = x0; px <= x1; px++) {
+      for (let py = y0; py <= y1; py++) {
+        if (!isVolumeCell(px, py, pz)) return false;
+      }
+    }
+    for (let px = x0; px <= x1; px++) {
+      if (isAnySolid(px, y0 - 1, pz) || isAnySolid(px, y1 + 1, pz)) return false;
+    }
+    for (let py = y0; py <= y1; py++) {
+      if (isAnySolid(x0 - 1, py, pz) || isAnySolid(x1 + 1, py, pz)) return false;
+    }
+    return true;
+  };
+
+  let z0 = z;
+  while (layerMatches(z0 - 1)) {
+    if (isCancelled?.()) return { valid: false };
+    z0--;
+    if (z - z0 + 1 > MAX_VOLUME_HEIGHT) return { valid: false };
+  }
+
+  let z1 = z;
+  while (layerMatches(z1 + 1)) {
+    if (isCancelled?.()) return { valid: false };
+    z1++;
+    if (z1 - z0 + 1 > MAX_VOLUME_HEIGHT) return { valid: false };
+  }
+
+  const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
+  if (area * (z1 - z0 + 1) > limit) return { valid: false };
+
+  let batchIndex = 0;
+  let targetBatchSize = progressivePaintBatchSize(batchIndex);
+  let batch: VolumeFaceTarget[] = [];
+  let aborted = false;
+
+  const emit = (cx: number, cy: number, cz: number, face: Face): void => {
+    if (aborted) return;
+    if (cx === x && cy === y && cz === z && face === anchorFace) return;
+    batch.push({ cell: [cx, cy, cz], face });
+    if (batch.length >= targetBatchSize) {
+      if (isCancelled?.()) {
+        aborted = true;
+        return;
+      }
+      onBatch(batch);
+      batchIndex++;
+      targetBatchSize = progressivePaintBatchSize(batchIndex);
+      batch = [];
+    }
+  };
+
+  const emitLayer = (pz: number): void => {
+    for (let py = y0; py <= y1 && !aborted; py++) {
+      emit(x0, py, pz, 'w');
+      emit(x1, py, pz, 'e');
+    }
+    for (let px = x0; px <= x1 && !aborted; px++) {
+      emit(px, y0, pz, 's');
+      emit(px, y1, pz, 'n');
+    }
+    if (pz === z0 && !aborted) {
+      for (let px = x0; px <= x1 && !aborted; px++) {
+        for (let py = y0; py <= y1 && !aborted; py++) {
+          if (!isAnySolid(px, py, z0 - 1)) emit(px, py, z0, 'bottom');
+        }
+      }
+    }
+    if (pz === z1 && !aborted) {
+      for (let px = x0; px <= x1 && !aborted; px++) {
+        for (let py = y0; py <= y1 && !aborted; py++) {
+          if (!isAnySolid(px, py, z1 + 1)) emit(px, py, z1, 'top');
+        }
+      }
+    }
+  };
+
+  emitLayer(z);
+  for (let offset = 1; !aborted; offset++) {
+    let any = false;
+    if (z + offset <= z1) {
+      any = true;
+      emitLayer(z + offset);
+    }
+    if (z - offset >= z0) {
+      any = true;
+      emitLayer(z - offset);
+    }
+    if (!any) break;
+  }
+  if (!aborted && batch.length > 0 && !isCancelled?.()) onBatch(batch);
+  return { valid: !aborted };
 }
 
 /**
