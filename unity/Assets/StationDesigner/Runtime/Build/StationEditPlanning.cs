@@ -1284,7 +1284,7 @@ namespace Metro.Build {
         /// </summary>
         static readonly HashSet<string> BlockChecked = new HashSet<string>(StringComparer.Ordinal) {
             "gate", "tvm", "vending", "bench", "cubicle", "sink", "urinal",
-            "bin", "extinguisher", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door",
+            "bin", "extinguisher", "exit-light", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door",
             "tree", "desk", "busstop",
             "tactile", "floor-mark", "court", "stair", "roof",
             "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "rail-signal", "traffic-light", "street-lamp",

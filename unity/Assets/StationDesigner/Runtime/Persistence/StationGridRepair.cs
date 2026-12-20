@@ -97,6 +97,7 @@ namespace Metro.Persistence {
             if (Integer(m["x"]) && Integer(m["y"]) && Number(m["z"], out _)) {
                 bool wall = type == "billboard" || type == "calligraphy" || type == "mirror" ||
                     (type == "tunnel-fixture" && (string)cfg?["variant"] != "floor-conduit") ||
+                    (type == "exit-light" && ((string)cfg?["variant"] ?? "").StartsWith("wall-", StringComparison.Ordinal)) ||
                     (type == "monitor" && (string)cfg?["mount"] == "wall") ||
                     (type == "sign" && ((string)cfg?["mount"] is "wall" or "bracket")) ||
                     (type == "linemap" && (string)cfg?["mount"] != "stand");
