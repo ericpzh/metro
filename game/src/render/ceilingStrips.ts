@@ -84,7 +84,7 @@ void accumulateBar(vec3 bar, float depthM, float raySign, vec3 axisDir, float ma
 void applyMetalStripRelief(vec3 eye, vec3 geometricNormal, vec3 vertexShade,
   inout vec3 albedo, inout vec3 surfaceNormal, inout float roughness, inout float metalness) {
   float facing = dot(eye, geometricNormal);
-  if (!gl_FrontFacing || vStripFace.z > -0.9 || facing <= 0.0) return;
+  if (!gl_FrontFacing || facing <= 0.0) return;
 
   vec3 axisX = normalize(vStripX);
   vec3 axisY = normalize(vStripY);
@@ -323,7 +323,12 @@ export class MetalStripCeilingMaterial extends MeshStandardMaterial {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${stripVaryings}`)
       .replace('#include <project_vertex>', `
-        vStripFace = vec3(position.xy, normal.z);
+        bool stripIsWall = abs(normal.z) < 0.5;
+        vec3 stripAcross = stripIsWall && abs(normal.x) > abs(normal.y)
+          ? vec3(0.0, 1.0, 0.0)
+          : vec3(1.0, 0.0, 0.0);
+        vec3 stripUp = stripIsWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        vStripFace = vec3(dot(position, stripAcross), dot(position, stripUp), normal.z);
         mat3 stripToView = mat3(modelViewMatrix);
         #ifdef USE_INSTANCING
           stripToView *= mat3(instanceMatrix);
@@ -331,8 +336,8 @@ export class MetalStripCeilingMaterial extends MeshStandardMaterial {
         #ifdef USE_BATCHING
           stripToView *= mat3(batchingMatrix);
         #endif
-        vStripX = stripToView[0];
-        vStripY = stripToView[1];
+        vStripX = stripToView * stripAcross;
+        vStripY = stripToView * stripUp;
         #include <project_vertex>
       `)
     shader.fragmentShader = shader.fragmentShader

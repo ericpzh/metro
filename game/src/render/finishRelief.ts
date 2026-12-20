@@ -32,7 +32,7 @@ uniform float baffleCrosswise;
 void applyBaffleRelief(vec3 eye, vec3 geometricNormal, vec3 vertexShade, inout vec3 albedo,
   inout vec3 surfaceNormal, inout float roughness) {
   float facing = dot(eye, geometricNormal);
-  if (!gl_FrontFacing || vBaffleFace.z > -0.9 || facing <= 0.0) return;
+  if (!gl_FrontFacing || facing <= 0.0) return;
 
   vec3 axisX = normalize(vBaffleX);
   vec3 axisY = normalize(vBaffleY);
@@ -81,7 +81,12 @@ export class BaffleCeilingMaterial extends MeshStandardMaterial {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${baffleVaryings}`)
       .replace('#include <project_vertex>', `
-        vBaffleFace = vec3(position.xy, normal.z);
+        bool baffleIsWall = abs(normal.z) < 0.5;
+        vec3 baffleAcross = baffleIsWall && abs(normal.x) > abs(normal.y)
+          ? vec3(0.0, 1.0, 0.0)
+          : vec3(1.0, 0.0, 0.0);
+        vec3 baffleUp = baffleIsWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        vBaffleFace = vec3(dot(position, baffleAcross), dot(position, baffleUp), normal.z);
         mat3 baffleToView = mat3(modelViewMatrix);
         #ifdef USE_INSTANCING
           baffleToView *= mat3(instanceMatrix);
@@ -89,8 +94,8 @@ export class BaffleCeilingMaterial extends MeshStandardMaterial {
         #ifdef USE_BATCHING
           baffleToView *= mat3(batchingMatrix);
         #endif
-        vBaffleX = baffleToView[0];
-        vBaffleY = baffleToView[1];
+        vBaffleX = baffleToView * baffleAcross;
+        vBaffleY = baffleToView * baffleUp;
         #include <project_vertex>
       `)
     shader.fragmentShader = shader.fragmentShader
@@ -128,7 +133,7 @@ void applyPanelRelief(vec3 eye, vec3 geometricNormal, inout vec3 albedo,
   inout vec3 surfaceNormal, inout float roughness) {
   float facing = dot(eye, geometricNormal);
   bool match = panelFaceMode < 0.5
-    ? vPanelFace.z < -0.9
+    ? true
     : panelFaceMode < 1.5
       ? abs(vPanelFace.z) < 0.1
       : vPanelFace.z > 0.9;
@@ -184,16 +189,23 @@ export class PanelReliefMaterial extends MeshStandardMaterial {
     shader.uniforms.panelJointWidth = { value: cfg.jointWidth }
     shader.uniforms.panelDepth = { value: cfg.depth }
     shader.uniforms.panelFaceMode = { value: modeCode }
-    const isWall = cfg.mode === 'wall'
-    const projectFace = isWall
+    const projectFace = cfg.mode === 'ceiling'
       ? `
-        vec3 panelAcross = abs(normal.x) > abs(normal.y) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-        vec3 panelUp = vec3(0.0, 0.0, 1.0);
+        bool panelIsWall = abs(normal.z) < 0.5;
+        vec3 panelAcross = panelIsWall && abs(normal.x) > abs(normal.y)
+          ? vec3(0.0, 1.0, 0.0)
+          : vec3(1.0, 0.0, 0.0);
+        vec3 panelUp = panelIsWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
       `
-      : `
-        vec3 panelAcross = vec3(1.0, 0.0, 0.0);
-        vec3 panelUp = vec3(0.0, 1.0, 0.0);
-      `
+      : cfg.mode === 'wall'
+        ? `
+          vec3 panelAcross = abs(normal.x) > abs(normal.y) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+          vec3 panelUp = vec3(0.0, 0.0, 1.0);
+        `
+        : `
+          vec3 panelAcross = vec3(1.0, 0.0, 0.0);
+          vec3 panelUp = vec3(0.0, 1.0, 0.0);
+        `
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${panelVaryings}`)
       .replace('#include <project_vertex>', `

@@ -2183,8 +2183,7 @@ namespace Metro.Build {
                 if (!BlockReason(world, x, y, z).Ok) continue;
                 added.Add(key);
                 var write = StationCellWrite.Set(key, false, SuspendedCeilingTag);
-                foreach (var face in new[] { "top", "bottom", "n", "s", "e", "w" })
-                    write.Finish[face] = "ceil.baffle";
+                write.Finish["bottom"] = "ceil.baffle";
                 patch.Add(write);
             }
             if (added.Count > 0) AddOpeningCeilingCleanup(world, patch, added);

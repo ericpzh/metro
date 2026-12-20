@@ -18,7 +18,10 @@ import { groundWindow, PAINTED_GROUND, withGround } from '../src/sim/ground.ts'
 import { StationGeometry } from '../src/app/stationGeometry.ts'
 import { PaintTool } from '../src/app/tools/PaintTool.ts'
 import { useStore } from '../src/app/store.ts'
-import { createModule, eraseFace, eraseFaces, faceFinish, facePresent, fillSurface, fillVolume, paintFace, paintFaces, paintStairSurface, surfaceRegion, toData, toState, volumeFaces } from '../src/build/model.ts'
+import { createModule, eraseFace, eraseFaces, faceFinish, facePresent, fillSurface, fillVolume, paintFace, paintFaces, paintStairSurface, surfaceRegion, toData, toState, volumeFaces, addSuspendedCeiling } from '../src/build/model.ts'
+import { BaffleCeilingMaterial, PanelReliefMaterial } from '../src/render/finishRelief.ts'
+import { MetalStripCeilingMaterial } from '../src/render/ceilingStrips.ts'
+import { TriangularLatticeMaterial } from '../src/render/ceilingLattice.ts'
 import { MAX_PAINT_CELLS } from '../src/sim/constants.ts'
 import { stationRampSlopeCuts } from '../src/sim/openings.ts'
 import { clearContactFinishes } from '../src/sim/contactFinishes.ts'
@@ -907,4 +910,55 @@ test('PaintTool previews the entire flooded surface when hovering in 整面 mode
   tool.refreshHover()
   assert.equal(previews.at(-1).kind, 'multi')
   assert.equal(previews.at(-1).targets.length, 34, '整块 refreshHover previews all 34 exposed faces of the 4x1x3 wall under virtual ground z=0')
+})
+
+test('ceiling relief shaders project patterns on side walls and top faces as well as undersides', () => {
+  const compile = (mat) => {
+    const shader = {
+      uniforms: {},
+      vertexShader: '#include <common>\n#include <project_vertex>',
+      fragmentShader: '#include <common>\n#include <normal_fragment_maps>\n#include <lights_fragment_end>',
+    }
+    mat.onBeforeCompile(shader)
+    return shader
+  }
+
+  const baffle = new BaffleCeilingMaterial()
+  baffle.userData.baffleTint = 0xe8ebef
+  baffle.userData.baffleCrosswise = false
+  const baffleShader = compile(baffle)
+  assert.match(baffleShader.vertexShader, /abs\(normal\.z\) < 0\.5/)
+  assert.doesNotMatch(baffleShader.fragmentShader, /vBaffleFace\.z > -0\.9/)
+
+  const lattice = new TriangularLatticeMaterial()
+  lattice.userData.latticeTint = 0xa8a39c
+  lattice.userData.latticeCrosswise = false
+  const latticeShader = compile(lattice)
+  assert.match(latticeShader.vertexShader, /abs\(normal\.z\) < 0\.5/)
+  assert.doesNotMatch(latticeShader.fragmentShader, /vLatticeFace\.z > -0\.9/)
+
+  const strips = new MetalStripCeilingMaterial()
+  strips.userData.stripTint = 0xdce0e6
+  strips.userData.stripCrosswise = false
+  const stripsShader = compile(strips)
+  assert.match(stripsShader.vertexShader, /abs\(normal\.z\) < 0\.5/)
+  assert.doesNotMatch(stripsShader.fragmentShader, /vStripFace\.z > -0\.9/)
+
+  const metalCeil = new PanelReliefMaterial()
+  metalCeil.userData.panelRelief = { mode: 'ceiling', size: [0.6, 1.2], jointWidth: 0.012, depth: 0.012 }
+  const metalShader = compile(metalCeil)
+  assert.match(metalShader.vertexShader, /abs\(normal\.z\) < 0\.5/)
+  assert.doesNotMatch(metalShader.fragmentShader, /vPanelFace\.z < -0\.9/)
+})
+
+test('suspended ceiling blocks only paint ceil.baffle on the bottom, leaving top and sides concrete', () => {
+  const base = toState({ name: 'ceil', seed: 1, cells: [{ x: 0, y: 0, z: 0, fill: 'solid' }], modules: [], lines: [] })
+  const { state, changed } = addSuspendedCeiling(base, [[0, 0, 4]])
+  assert.equal(changed, 1)
+  const ceilCell = state.cells.find((c) => c.x === 0 && c.y === 0 && c.z === 4)
+  assert.ok(ceilCell)
+  assert.equal(finishOf(ceilCell, 'bottom'), 'ceil.baffle')
+  for (const face of ['top', 'n', 's', 'e', 'w']) {
+    assert.equal(finishOf(ceilCell, face), 'floor.concrete', `suspended ceiling ${face} defaults to regular concrete`)
+  }
 })

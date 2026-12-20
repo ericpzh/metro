@@ -228,7 +228,15 @@ sub-group in `game/src/sim/finishes.ts`, `StationLoadCoordinator.cs`, Web shader
 (`game/src/render/finishRelief.ts` `BaffleCeilingMaterial`/`PanelReliefMaterial`,
 `ceilingStrips.ts` `MetalStripCeilingMaterial`, and `ceilingLattice.ts`), and
 Unity `StationFinishRelief.hlsl` (profiles `1`–`5`, `9`–`12`, bound in
-`StationFinishLibrary.cs`) in sync. Keep `ceil.baffle`/`ceil.baffle-cross`
+`StationFinishLibrary.cs`) in sync. All ceiling reliefs (`ceil.baffle*`,
+`ceil.metal-strips*`, `ceil.triangular-lattice*`, `ceil.metal`) project onto
+side walls (`abs(normal.z) < 0.5` in Web / `abs(normalOS.y) < 0.5` in Unity,
+with horizontal `across` and vertical `up` so `ceil.baffle` renders vertical
+louvers on walls and `ceil.baffle-cross` renders horizontal louvers) and top
+faces as well as undersides; `addSuspendedCeiling` (`game/src/build/model/Ceilings.ts`)
+and `PlanSuspendedCeiling` (`StationCellEditPlanning.cs`) paint only `bottom: 'ceil.baffle'`
+so suspended-ceiling (`吊顶`) tops and sides remain regular concrete (`floor.concrete`).
+Keep `ceil.baffle`/`ceil.baffle-cross`
 at `0.28 m` pitch, `0.28` slat ratio, and `0.060 m` fin depth with depth-based
 slot cavity shading (`0.68` → `0.22` along `slotDepth`) so dark gaps remain visible
 to ~16.6° elevation and individual bars stay separated at grazing angles. Project

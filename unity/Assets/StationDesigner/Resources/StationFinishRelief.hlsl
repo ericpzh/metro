@@ -23,13 +23,18 @@ float FinishBand(float phase, float width, float footprint)
         FinishBandIntegral(phase - radius, width)) / (radius * 2.0));
 }
 
-void ApplyBaffleRelief(float3 positionOS, float3 rayOS, float4 profile, half3 tint,
+void ApplyBaffleRelief(float3 positionOS, float3 rayOS, float3 normalOS, float4 profile, half3 tint,
     inout SurfaceData surface, inout half3 normalWS)
 {
+    bool wall = abs(normalOS.y) < 0.5;
+    float3 acrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
+    float3 upOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
+    float2 basePos = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));
+    float2 baseRay = float2(dot(rayOS, acrossOS), dot(rayOS, upOS));
     bool crosswise = profile.x == 2.0;
-    float2 planePosition = crosswise ? positionOS.zx : positionOS.xz;
-    float2 ray = crosswise ? rayOS.zx : rayOS.xz;
-    float throughRecess = profile.w / max(0.025, rayOS.y);
+    float2 planePosition = crosswise ? basePos.yx : basePos;
+    float2 ray = crosswise ? baseRay.yx : baseRay;
+    float throughRecess = profile.w / max(0.025, -dot(rayOS, normalOS));
     float cycle = planePosition.x / profile.y;
     float start = (1.0 - profile.z) * 0.5;
     float phase = frac(cycle) - start;
@@ -54,20 +59,24 @@ void ApplyBaffleRelief(float3 positionOS, float3 rayOS, float4 profile, half3 ti
     // Darken fin sides deeper inside each slot so adjacent bars stay distinct even when occluded.
     surface.albedo = recess * (1.0h - fin) + slat * (front + side * sideShade);
     surface.smoothness = lerp(0.25h, 0.49h, fin);
-    float3 sideOS = crosswise ? float3(0, 0, -sign(sweep)) : float3(-sign(sweep), 0, 0);
+    float3 sideOS = (crosswise ? upOS : acrossOS) * -sign(sweep);
     half3 sideWS = TransformObjectToWorldNormal(sideOS, false);
     normalWS = normalize(normalWS * (1.0h - side) + sideWS * side);
 }
 
-void ApplyTriangularLattice(float3 positionOS, float3 rayOS, float4 profile, half3 tint,
+void ApplyTriangularLattice(float3 positionOS, float3 rayOS, float3 normalOS, float4 profile, half3 tint,
     inout SurfaceData surface, inout half3 normalWS)
 {
     // Match ceilingLattice.ts in original station metres.
+    bool wall = abs(normalOS.y) < 0.5;
+    float3 acrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
+    float3 upOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
     bool crosswise = profile.x == TRIANGULAR_LATTICE_CROSS_RELIEF;
-    float2 plane = positionOS.xz / profile.y;
+    float2 plane = float2(dot(positionOS, acrossOS), dot(positionOS, upOS)) / profile.y;
     float3 cycle = float3(plane, crosswise ? plane.x + plane.y : plane.x - plane.y);
     float3 footprint = fwidth(cycle);
-    float2 recess = rayOS.xz * (profile.w / (profile.y * max(0.025, rayOS.y)));
+    float2 baseRay = float2(dot(rayOS, acrossOS), dot(rayOS, upOS));
+    float2 recess = baseRay * (profile.w / (profile.y * max(0.025, -dot(rayOS, normalOS))));
     float3 sweep = clamp(float3(recess, crosswise ? recess.x + recess.y : recess.x - recess.y), -1.0, 1.0);
     float3 width = profile.z * float3(1.0, 1.0, sqrt(2.0));
     float3 phase = frac(cycle + width * 0.5);
@@ -83,8 +92,8 @@ void ApplyTriangularLattice(float3 positionOS, float3 rayOS, float4 profile, hal
     float metal = 1.0 - (1.0 - covered.x) * (1.0 - covered.y) * (1.0 - covered.z);
     float side = max(0.0, metal - face);
     float3 sideWeight = max(0.0, covered - front) * -sign(sweep);
-    float3 sideOS = float3(sideWeight.x, 0.0, sideWeight.y) +
-        sideWeight.z * (crosswise ? float3(0.707107, 0.0, 0.707107) : float3(0.707107, 0.0, -0.707107));
+    float3 diagOS = normalize(crosswise ? acrossOS + upOS : acrossOS - upOS);
+    float3 sideOS = sideWeight.x * acrossOS + sideWeight.y * upOS + sideWeight.z * diagOS;
     normalWS = normalize(normalWS * (1.0 - 0.8 * side) + TransformObjectToWorldNormal(sideOS, false));
     // Stock #a8a39c in linear colour, multiplied by the finish tint ratio and vertex shade.
     half3 runner = half3(0.392h, 0.366h, 0.332h);
@@ -612,14 +621,19 @@ void AccumulateStripBar(float3 bar, float depthM, float raySign, float3 axisDir,
     }
 }
 
-void ApplyMetalStripRelief(float3 positionOS, float3 rayOS, float3 geometricNormal,
+void ApplyMetalStripRelief(float3 positionOS, float3 rayOS, float3 normalOS, float3 geometricNormal,
     bool crosswise, half3 tint, inout SurfaceData surface, inout half3 normalWS)
 {
     // Match `game/src/render/ceilingStrips.ts` 1:1 in document metres (4.0 m x 2.0 m module).
-    float2 plane = crosswise ? positionOS.zx : positionOS.xz;
-    float2 ray = (crosswise ? rayOS.zx : rayOS.xz) / max(0.030, rayOS.y);
-    float3 acrossOS = crosswise ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
-    float3 alongOS = crosswise ? float3(1.0, 0.0, 0.0) : float3(0.0, 0.0, 1.0);
+    bool wall = abs(normalOS.y) < 0.5;
+    float3 baseAcrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
+    float3 baseUpOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
+    float2 basePos = float2(dot(positionOS, baseAcrossOS), dot(positionOS, baseUpOS));
+    float2 baseRay = float2(dot(rayOS, baseAcrossOS), dot(rayOS, baseUpOS));
+    float2 plane = crosswise ? basePos.yx : basePos;
+    float2 ray = (crosswise ? baseRay.yx : baseRay) / max(0.030, -dot(rayOS, normalOS));
+    float3 acrossOS = crosswise ? baseUpOS : baseAcrossOS;
+    float3 alongOS = crosswise ? baseAcrossOS : baseUpOS;
     float3 acrossDir = SafeNormalize(TransformObjectToWorldDir(acrossOS, false));
     float3 alongDir = SafeNormalize(TransformObjectToWorldDir(alongOS, false));
 
@@ -851,42 +865,42 @@ void ApplyFinishRelief(float3 positionWS, float3 viewDirectionWS, float3 geometr
     bool concreteFloor = concrete && geometricNormal.y > 0.999;
     bool lattice = profile.x == TRIANGULAR_LATTICE_RELIEF || profile.x == TRIANGULAR_LATTICE_CROSS_RELIEF;
     bool strips = profile.x == 11.0 || profile.x == 12.0;
-    bool ceiling = ((profile.x >= 1.0 && profile.x <= 3.0) || lattice || strips) && geometricNormal.y < -0.9;
+    bool ceiling = (profile.x >= 1.0 && profile.x <= 3.0) || lattice || strips;
     UNITY_BRANCH
     if (!(bakedJoints || concreteWall || concreteFloor || ceiling || aluzinc || roofTile || ceramic)
         || dot(viewDirectionWS, geometricNormal) <= 0.0) return;
     float3 positionOS = TransformWorldToObject(positionWS);
+    float3 normalOS = TransformWorldToObjectNormal(geometricNormal);
     if (aluzinc) {
         ApplyAluzincRoofRelief(positionOS, viewDirectionWS, geometricNormal,
-            TransformWorldToObjectNormal(geometricNormal), surface, normalWS);
+            normalOS, surface, normalWS);
         return;
     }
     if (roofTile) {
         ApplyRoofTileRelief(positionOS, viewDirectionWS, geometricNormal,
-            TransformWorldToObjectNormal(geometricNormal), surface, normalWS);
+            normalOS, surface, normalWS);
         return;
     }
     float3 rayOS = TransformWorldToObjectDir(-viewDirectionWS, false);
     if (ceramic) {
-        ApplyCeramicTileRelief(positionOS, rayOS, TransformWorldToObjectNormal(geometricNormal),
+        ApplyCeramicTileRelief(positionOS, rayOS, normalOS,
             profile, surface, normalWS);
         return;
     }
     if (strips) {
-        ApplyMetalStripRelief(positionOS, rayOS, geometricNormal, profile.x == 12.0, tint, surface, normalWS);
+        ApplyMetalStripRelief(positionOS, rayOS, normalOS, geometricNormal, profile.x == 12.0, tint, surface, normalWS);
         return;
     }
     if (lattice) {
-        ApplyTriangularLattice(positionOS, rayOS, profile, tint, surface, normalWS);
+        ApplyTriangularLattice(positionOS, rayOS, normalOS, profile, tint, surface, normalWS);
         return;
     }
     if (profile.x < 3.0) {
-        ApplyBaffleRelief(positionOS, rayOS, profile, tint, surface, normalWS);
+        ApplyBaffleRelief(positionOS, rayOS, normalOS, profile, tint, surface, normalWS);
         return;
     }
 
-    float3 normalOS = TransformWorldToObjectNormal(geometricNormal);
-    bool wall = profile.x == 4.0 || concreteWall;
+    bool wall = (profile.x == 3.0 && abs(normalOS.y) < 0.5) || profile.x == 4.0 || concreteWall;
     float3 acrossOS = wall && abs(normalOS.x) > abs(normalOS.z) ? float3(0, 0, 1) : float3(1, 0, 0);
     float3 upOS = wall ? float3(0, 1, 0) : float3(0, 0, 1);
     float2 planePosition = float2(dot(positionOS, acrossOS), dot(positionOS, upOS));

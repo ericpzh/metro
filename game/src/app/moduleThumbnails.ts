@@ -1315,7 +1315,13 @@ export async function renderModulePieces(
         scene.remove(group)
         disposeObject(group)
       }
-      const blockSection = (width: number, depth: number, height: number, shape?: CellShape, finish?: FinishId) => {
+      const blockSection = (
+        width: number,
+        depth: number,
+        height: number,
+        shape?: CellShape,
+        finish?: FinishId | Partial<Record<Face, FinishId>>,
+      ) => {
         const cells: Array<{ x: number; y: number; z: number }> = []
         const solid = new Set<number>()
         const shapes = new Map<number, CellShape>()
@@ -1325,7 +1331,14 @@ export async function renderModulePieces(
           const key = packKey(x, y, z)
           solid.add(key)
           if (shape) shapes.set(key, shape)
-          if (finish) overrides.set(key, { top: finish, bottom: finish, n: finish, e: finish, s: finish, w: finish })
+          if (finish) {
+            overrides.set(
+              key,
+              typeof finish === 'string'
+                ? { top: finish, bottom: finish, n: finish, e: finish, s: finish, w: finish }
+                : finish,
+            )
+          }
         }
         const chunk = meshChunk(solid, overrides, 0, 0, 0, height - 1, undefined, undefined, cells, shapes)
         const section = new THREE.Group()
@@ -1353,7 +1366,7 @@ export async function renderModulePieces(
       if (wants(structure.half)) drawSection(structure.half, blockSection(1, 1, 1, { kind: 'half', side: 'n' }), ISO.clone())
       if (wants(structure.corner)) drawSection(structure.corner, blockSection(1, 1, 1, { kind: 'corner', side: 'n' }), ISO.clone())
       if (wants(structure.ceiling)) {
-        drawSection(structure.ceiling, blockSection(2, 2, 1, undefined, 'ceil.baffle'), new THREE.Vector3(1, -1.2, -1.2))
+        drawSection(structure.ceiling, blockSection(2, 2, 1, undefined, { bottom: 'ceil.baffle' }), new THREE.Vector3(1, -1.2, -1.2))
       }
       const drawFlatFinish = (id: string, finish: FinishId) => {
         const isWall = finish === 'floor.concrete' || finish.startsWith('wall.')

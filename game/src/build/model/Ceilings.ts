@@ -9,7 +9,7 @@ export function addSuspendedCeiling(state: StationState, coordinates: Array<[num
   if (!result.changed) return { state, changed: 0, blocked: result.blocked }
   const cells = result.cells.map(c => c.fill !== 'solid' || existing.has(cellKey(c.x,c.y,c.z)) ? c : {
     ...c, tags: [...(c.tags ?? []), SUSPENDED_CEILING],
-    finish: { top: 'ceil.baffle', bottom: 'ceil.baffle', n: 'ceil.baffle', s: 'ceil.baffle', e: 'ceil.baffle', w: 'ceil.baffle' },
+    finish: { bottom: 'ceil.baffle' },
   })
   return { state: { ...state, cells }, changed: result.changed, blocked: result.blocked }
 }

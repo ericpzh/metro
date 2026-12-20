@@ -26,7 +26,7 @@ void applyLattice(vec3 eye, vec3 geometricNormal, vec3 vertexShade, inout vec3 a
   vec3 cycle = vec3(vLatticeFace.xy, crosswise ? vLatticeFace.x + vLatticeFace.y : vLatticeFace.x - vLatticeFace.y);
   vec3 radius = max(vec3(0.001), 0.5 * fwidth(cycle));
   float facing = dot(eye, geometricNormal);
-  if (!gl_FrontFacing || vLatticeFace.z > -0.9 || facing <= 0.0) return;
+  if (!gl_FrontFacing || facing <= 0.0) return;
 
   vec3 axisX = normalize(vLatticeX);
   vec3 axisY = normalize(vLatticeY);
@@ -58,7 +58,12 @@ export class TriangularLatticeMaterial extends MeshStandardMaterial {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${varyings}`)
       .replace('#include <project_vertex>', `
-        vLatticeFace = vec3(position.xy, normal.z);
+        bool latticeIsWall = abs(normal.z) < 0.5;
+        vec3 latticeAcross = latticeIsWall && abs(normal.x) > abs(normal.y)
+          ? vec3(0.0, 1.0, 0.0)
+          : vec3(1.0, 0.0, 0.0);
+        vec3 latticeUp = latticeIsWall ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        vLatticeFace = vec3(dot(position, latticeAcross), dot(position, latticeUp), normal.z);
         mat3 latticeToView = mat3(modelViewMatrix);
         #ifdef USE_INSTANCING
           latticeToView *= mat3(instanceMatrix);
@@ -66,8 +71,8 @@ export class TriangularLatticeMaterial extends MeshStandardMaterial {
         #ifdef USE_BATCHING
           latticeToView *= mat3(batchingMatrix);
         #endif
-        vLatticeX = latticeToView[0];
-        vLatticeY = latticeToView[1];
+        vLatticeX = latticeToView * latticeAcross;
+        vLatticeY = latticeToView * latticeUp;
         #include <project_vertex>
       `)
     shader.fragmentShader = shader.fragmentShader
