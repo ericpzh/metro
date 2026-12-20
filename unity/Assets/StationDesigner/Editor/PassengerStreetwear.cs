@@ -433,7 +433,7 @@ namespace Metro.Editor {
             // The sling runs continuously over the shoulder and around the
             // back. Both ends enter the top edge of the satchel.
             bool tote=look==Look.Trench || carry.StartsWith("shoulder");
-            int leather=outfit?.bag ?? (tote?0xe2d4b9:look==Look.Denim?0x272932:0x644439);
+            int leather=neutralBagColors?0xf4f2ee:(outfit?.bag ?? (tote?0xe2d4b9:look==Look.Denim?0x272932:0x644439));
             int side=outfit!=null?BagSide:look==Look.Denim?1:-1;
             Joint("Satchel","Hips",157+side*(tote?81:71),320);
             bind=p=>p.y<282?Blend("Chest","Hips",InverseLerp(234,282,p.y)):
@@ -465,7 +465,7 @@ namespace Metro.Editor {
             // Evaluate the fitted path only for vertices.
             var strap=PaintPatch(122,768,(u,v)=>Tone(RGB(leather),.94f+.12f*Cos(u*2*PI)+
                 .31f*Stitch(Abs(Sin(2*PI*u))*7-5,145*Abs(v*2-1))));
-            SurfaceGrid(strap,122,768,16,104,Sling);
+            SurfaceGrid(strap,122,768,ScaledSub(16,6),ScaledSub(104,16),Sling);
             Attach("Satchel");
             float w=tote?22:17,d=tote?41:32,x=side*(tote?81:71);
             Wrap(540,392,(p,u,v)=>{
@@ -499,9 +499,9 @@ namespace Metro.Editor {
 
         void Pack() {
             Attach("Chest");
-            int bag=outfit?.bag ?? look switch {
+            int bag=neutralBagColors?0xf4f2ee:(outfit?.bag ?? look switch {
                 Look.Hoodie=>0xcdb8a2, Look.Rain=>0xb38ca5, Look.Bomber=>0x323956, _=>0x292a35
-            };
+            });
             Wrap(690,512,(p,u,v)=>{
                 float x=p.x-157,y=p.y;
                 float detail=p.z<-86?PatchPocket(x,y-298,37,22)+Groove(y-216):0;
@@ -540,7 +540,7 @@ namespace Metro.Editor {
                 }
                 var strap=PaintPatch(128,516,(u,v)=>Tone(RGB(bag),.94f+.16f*Cos(u*2*PI)+Rib(24*u,186*v)+
                     .3f*Stitch(Abs(Sin(2*PI*u))*8-6,v*183)+(Abs(v-.69f)<.031f?.45f:0)));
-                SurfaceGrid(strap,128,516,16,80,Harness);
+                SurfaceGrid(strap,128,516,ScaledSub(16,6),ScaledSub(80,14),Harness);
             }
         }
     }

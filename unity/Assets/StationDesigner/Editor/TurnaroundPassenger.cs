@@ -14,7 +14,25 @@ namespace Metro.Editor {
         public static bool Available => File.Exists(Folder+"front.png") &&
             File.Exists(Folder+"back.png") && File.Exists(Folder+"side.png");
         public const float Scale=Pixel*699/1.70f;
-        const int Size=4096;
+        int Size=4096;
+        float atlasScale=1f,meshScale=1f;
+        int atlasPad=5,headNx=112,headNy=96,lastGridCols,lastGridRows;
+        bool skipHairStrands,forceHatCompress,standaloneHairRamp,neutralBagColors;
+        int ScaledTex(int px)=>atlasScale>=.999f?px:Max(4,RoundToInt(px*atlasScale));
+        int ScaledSub(int n,int min=4)=>meshScale>=.999f?n:Max(min,RoundToInt(n*meshScale));
+        internal void ConfigureRuntime(int atlasSize,float texScale,float subdivScale,int pad=2,
+            bool omitHair=false,bool compressHair=false,bool fullRampUv=false,bool neutralBags=false) {
+            Size=atlasSize;
+            atlasScale=texScale;
+            meshScale=subdivScale;
+            atlasPad=pad;
+            skipHairStrands=omitHair;
+            forceHatCompress=compressHair;
+            standaloneHairRamp=fullRampUv;
+            neutralBagColors=neutralBags;
+            paint=null;
+            skyline=new int[Size];
+        }
         public const int Panels=12;
         public const int Locks=7;
         public enum Top { Waistcoat, Pullover, Base }
@@ -35,8 +53,8 @@ namespace Metro.Editor {
         readonly List<Transform> bones=new();
         readonly Transform root;
         readonly Texture2D front,back,side;
-        Color32[] paint=new Color32[Size*Size];
-        readonly int[] skyline=new int[Size];
+        Color32[] paint;
+        int[] skyline=new int[4096];
         Func<Vector3,BoneWeight> bind;
         static Vector3 World(Vector3 p)=>new Vector3(157-p.x,747-p.y,p.z)*Pixel;
         static Color RGB(int c)=>new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
@@ -81,12 +99,22 @@ namespace Metro.Editor {
 
         void Patch(int width,int height,int nx,int ny,Func<float,float,Vector3> surface,
                    Func<Vector3,float,float,Color> pigment) {
+            PatchRaw(width,height,ScaledSub(nx,Min(nx,2)),ScaledSub(ny,Min(ny,2)),surface,pigment);
+        }
+
+        void PatchRaw(int width,int height,int nx,int ny,Func<float,float,Vector3> surface,
+                      Func<Vector3,float,float,Color> pigment) {
             var origin=PaintPatch(width,height,(u,v)=>pigment(surface(u,v),u,v));
             SurfaceGrid(origin,width,height,nx,ny,surface);
         }
 
         Vector2Int PaintPatch(int width,int height,Func<float,float,Color> pigment) {
-            const int pad=5;
+            if(replayOrigins!=null) return replayOrigins[replayCursor++];
+            paint??=new Color32[Size*Size];
+            if(skyline==null || skyline.Length!=Size) skyline=new int[Size];
+            width=ScaledTex(width);
+            height=ScaledTex(height);
+            int pad=atlasPad;
             int span=width+2*pad,top=Size,left=0;
             for(int start=0;start+span<=Size;start++) {
                 int h=0;
@@ -109,11 +137,16 @@ namespace Metro.Editor {
             if(outfit!=null && width*height>=100000)
                 System.Threading.Tasks.Parallel.For(-pad,height+pad,PaintRow);
             else for(int j=-pad;j<height+pad;j++) PaintRow(j);
-            return new Vector2Int(x,y);
+            var origin=new Vector2Int(x,y);
+            recordedOrigins?.Add(origin);
+            return origin;
         }
 
         void SurfaceGrid(Vector2Int origin,int width,int height,int nx,int ny,Func<float,float,Vector3> surface,
                          Func<int,int,bool> cut=null) {
+            int sw=ScaledTex(width),sh=ScaledTex(height);
+            lastGridCols=nx;
+            lastGridRows=ny;
             int x=origin.x,y=origin.y;
             for(int j=0;j<=ny;j++) {
                 float v=(float)j/ny;
@@ -123,7 +156,7 @@ namespace Metro.Editor {
                     int last=points.Count;
                     points.Add(ShapePoint(p));
                     weights.Add(bind(p));
-                    uv.Add(new Vector2((x+width*u)/Size,(y+height*v)/Size));
+                    uv.Add(new Vector2((x+sw*u)/Size,(y+sh*v)/Size));
                     if(i==0||j==0||cut!=null && cut(i-1,j-1)) continue;
                     int a=last-nx-2;
                     indices.Add(a); indices.Add(a+1); indices.Add(last);
@@ -200,10 +233,14 @@ namespace Metro.Editor {
             var surface=SectionSurface(head,rings);
             if(head) {
                 headStart=points.Count;
-                Patch(width,height,112,96,surface,(p,u,v)=>pigment(p,u-.75f*Sin(2*PI*u)/(2*PI),v));
+                headNx=ScaledSub(112,24);
+                headNy=ScaledSub(96,20);
+                PatchRaw(width,height,headNx,headNy,surface,(p,u,v)=>pigment(p,u-.75f*Sin(2*PI*u)/(2*PI),v));
             } else {
                 bool knee=rings[0].y<490 && rings[^1].y>550;
-                Patch(width,height,Clamp(width/8,16,96),Max(knee?88:10,rings.Length*4),surface,pigment);
+                int nx=ScaledSub(Clamp(width/8,16,96),6);
+                int ny=ScaledSub(Max(knee?88:10,rings.Length*4),meshScale<.999f?Max(3,(rings.Length+1)/2):Max(6,rings.Length));
+                PatchRaw(width,height,nx,ny,surface,pigment);
             }
         }
 
@@ -329,9 +366,11 @@ namespace Metro.Editor {
             // The atlas wraps at the centre of the face. Match the normals
             // at both copies of the same vertex across the UV seam.
             var normals=body.normals;
-            for(int j=0;j<=96;j++) {
-                int start=headStart+113*j;
-                normals[start]=normals[start+112]=(normals[start]+normals[start+112]).normalized;
+            if(headStart>=0 && headStart+(headNx+1)*headNy+headNx<normals.Length) {
+                for(int j=0;j<=headNy;j++) {
+                    int start=headStart+(headNx+1)*j;
+                    normals[start]=normals[start+headNx]=(normals[start]+normals[start+headNx]).normalized;
+                }
             }
             foreach(var (a,b,_) in strandSeams)
                 normals[a]=normals[b]=(normals[a]+normals[b]).normalized;

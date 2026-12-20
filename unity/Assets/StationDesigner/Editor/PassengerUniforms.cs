@@ -273,16 +273,21 @@ namespace Metro.Editor {
         void ShoulderBoard(int s,int start,int stride,int[] rim) {
             var origin=PaintPatch(132,86,(u,v)=>Snap(RGB(u>.57f && u<.89f && Repeat(u*100,12)<5?hardware:
                 blazer?Pants:uniform.Accent),u*38-6,v*21-11));
+            int sw=ScaledTex(132),sh=ScaledTex(86);
             int crown=rim.Length*(s>0?1:3)/4;
-            for(int j=-2;j<=6;j++) for(int i=-5;i<=5;i++) {
+            int halfSpan=Min(5,Min(crown,rim.Length-1-crown));
+            int width=halfSpan*2+1;
+            for(int j=-2;j<=6;j++) for(int i=-halfSpan;i<=halfSpan;i++) {
                 int source=j<0?rim[crown+i]+j*shirtStride:start+j*stride+crown+i;
+                if(j<0) while(source<0) source+=shirtStride;
+                if(source>=points.Count) source=points.Count-1;
                 int n=points.Count;
                 points.Add(points[source]+Vector3.up*(1.4f*Pixel));
                 weights.Add(weights[source]);
-                uv.Add(new Vector2(origin.x+132*(j+2)/8f,origin.y+86*(i+5)/10f)/Size);
-                if(j==-2 || i==-5) continue;
-                indices.Add(n-12); indices.Add(n-11); indices.Add(n);
-                indices.Add(n-12); indices.Add(n); indices.Add(n-1);
+                uv.Add(new Vector2(origin.x+sw*(j+2)/8f,origin.y+sh*(i+halfSpan)/(float)(width-1))/Size);
+                if(j==-2 || i==-halfSpan) continue;
+                indices.Add(n-width-1); indices.Add(n-width); indices.Add(n);
+                indices.Add(n-width-1); indices.Add(n); indices.Add(n-1);
             }
         }
 

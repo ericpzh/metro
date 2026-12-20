@@ -10,16 +10,18 @@ namespace Metro.Editor {
             if(carry is "hiking" or "daypack") {
                 Pack();
                 if(carry=="hiking") {
+                    int bagColor=neutralBagColors?0xf4f2ee:outfit.bag;
+                    int strapInk=neutralBagColors?0x5c606a:Ink;
                     // Lid, contrast webbing and twin expansion pockets.
                     Attach("Chest");
-                    Wrap(646,288,(p,u,v)=>Tone(RGB(outfit.bag),.86f+.09f*Cos(4*PI*u)+Groove(p.y-210)),
+                    Wrap(646,288,(p,u,v)=>Tone(RGB(bagColor),.86f+.09f*Cos(4*PI*u)+Groove(p.y-210)),
                         Ring(157,12,10,0,-77),Ring(164,41,25,0,-78),Ring(188,53,32,0,-78),
                         Ring(211,50,34,0,-78),Ring(217,32,24,0,-78));
                     foreach(int sign in new[]{-1,1}) {
-                        Wrap(243,325,(p,u,v)=>Tone(RGB(p.y<269?Ink:outfit.bag),.9f+.1f*Cos(2*PI*u)+Groove(p.y-275)),
+                        Wrap(243,325,(p,u,v)=>Tone(RGB(p.y<269?strapInk:bagColor),.9f+.1f*Cos(2*PI*u)+Groove(p.y-275)),
                             Ring(260,10,12,sign*53,-69),Ring(269,15,22,sign*53,-69),
                             Ring(306,15,21,sign*53,-69),Ring(318,4,5,sign*53,-69));
-                        Wrap(88,284,(p,u,v)=>Tone(RGB(Abs(p.y-215)<5?0xadb2ae:Ink),.89f+Rib(23*u,p.y)),
+                        Wrap(88,284,(p,u,v)=>Tone(RGB(Abs(p.y-215)<5?0xadb2ae:strapInk),.89f+Rib(23*u,p.y)),
                             Ring(170,4,3,sign*24,-93),Ring(192,5,3,sign*24,-108),
                             Ring(209,5,3,sign*24,-109),Ring(238,5,3,sign*24,-95));
                     }
@@ -43,12 +45,13 @@ namespace Metro.Editor {
             float x=grip.x-157,y=grip.y,z=grip.z;
             float drop=small?34:43,depth=small?32:48,h=small?48:68,w=small?12:16;
             float offset=s*(small?4:6);
+            int handBagColor=neutralBagColors?0xf4f2ee:outfit.bag;
             Patch(96,356,18,44,(u,v)=>{
                 float a=2*PI*u,t=2*v-1;
                 float bend=SmoothStep(0,1,InverseLerp(.33f,1,Abs(t)));
                 return new Vector3(grip.x+offset*bend+2.4f*Sin(a),y+drop*bend+2.3f*Cos(a)*(1-bend),
                     z+depth*.59f*Sin(t*PI*.5f)+Sign(t)*bend*2.3f*Cos(a));
-            },(p,u,v)=>Tone(RGB(Abs(v-.5f)>.41f?0xd3ad76:outfit.bag),.82f+.13f*Cos(u*2*PI)));
+            },(p,u,v)=>Tone(RGB(Abs(v-.5f)>.41f?0xd3ad76:handBagColor),.82f+.13f*Cos(u*2*PI)));
             x+=offset;
             y+=drop-5;
             Wrap(562,345,(p,u,v)=>{
@@ -57,9 +60,9 @@ namespace Metro.Editor {
                 if(Abs(Sin(a))>.68f) {
                     float panel=dy-19+Abs(p.z-z)*.23f;
                     light+=Groove(panel)+.19f*Stitch(panel+2,p.z);
-                    return Snap(Tone(RGB(outfit.bag),light),p.z-z,dy-18);
+                    return Snap(Tone(RGB(handBagColor),light),p.z-z,dy-18);
                 }
-                return Tone(RGB(outfit.bag),light+Groove((p.x-157-x)*.8f));
+                return Tone(RGB(handBagColor),light+Groove((p.x-157-x)*.8f));
             },Ring(y,2,depth-10,x,z),Ring(y+6,w-4,depth-4,x,z),Ring(y+19,w,depth,x,z),
                 Ring(y+h-6,w,depth+1,x,z),Ring(y+h,w-4,depth-4,x,z),Ring(y+h+1,1,1,x,z));
             region=Region.Body;

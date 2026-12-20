@@ -31,6 +31,7 @@ namespace Metro.Editor {
         }
         void Hair() {
             Head();
+            if(skipHairStrands) return;
             ramp=PaintPatch(RampWidth,RampHeight,(u,v)=>InkHair(256*u,v));
             hairStart=points.Count;
             hairIndices=indices.Count;
@@ -70,8 +71,8 @@ namespace Metro.Editor {
         int lockIndex;
         void Sweep(Vector3 across,float round,params Guide[] path) {
             int index=lockIndex++;
-            int segments=(path.Length-1)*5;
-            int around=round>.85f?32:20;
+            int segments=meshScale>=.999f?(path.Length-1)*5:Max(path.Length-1,RoundToInt((path.Length-1)*5*meshScale));
+            int around=meshScale>=.999f?(round>.85f?32:20):(round>.85f?10:6);
             int start=points.Count;
             float last=-1,w=0;
             Vector3 centre=default,right=default,outward=default;
@@ -104,7 +105,7 @@ namespace Metro.Editor {
                     p.z=Lerp(p.z,.48f*p.z+.52f*surface,SmoothStep(0,1,InverseLerp(68,98,p.y)));
                 }
                 // Tuck hair under the baseball cap, including lifted tufts.
-                if(look==Look.Bomber || dutyHat) {
+                if(look==Look.Bomber || dutyHat || forceHatCompress) {
                     float pressure=1-SmoothStep(0,1,InverseLerp(86,109,p.y));
                     p.y=Max(p.y,55);
                     var radial=new Vector2(p.x-157,p.z);
@@ -116,8 +117,11 @@ namespace Metro.Editor {
                 if(round>.6f) light=Max(light,.30f-.51f*face+.08f*side);
                 float notch=(index%2==0?1:-1)*3.6f*Max(0,1-Abs(side-.28f)*2.4f);
                 float height=p.y+2*side+notch+1.7f*Sin(index*4)-.0014f*(p.x-157)*(p.x-157);
-                coords.Add(new Vector2((ramp.x+RampWidth*Clamp01(height/256))/Size,
-                                       (ramp.y+RampHeight*Clamp01(light))/Size));
+                if(standaloneHairRamp)
+                    coords.Add(new Vector2(Clamp01(height/256),Clamp01(light)));
+                else
+                    coords.Add(new Vector2((ramp.x+ScaledTex(RampWidth)*Clamp01(height/256))/Size,
+                                           (ramp.y+ScaledTex(RampHeight)*Clamp01(light))/Size));
                 return p;
             }
             SurfaceGrid(ramp,RampWidth,RampHeight,around,segments,Surface);
@@ -339,7 +343,7 @@ namespace Metro.Editor {
             }
         }
         void Tuft() {
-            if(look!=Look.Bomber && !dutyHat) Sweep(Vector3.forward,.64f,
+            if(look!=Look.Bomber && !dutyHat && !forceHatCompress) Sweep(Vector3.forward,.64f,
                 new(-4,58,8),new(0,45,9,5),new(14,33,8,4),new(25,33,9,3),new(33,42,12));
         }
 

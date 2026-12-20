@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 913feaf69153a8a4cb312fda48f7655a, type: 3}
+  m_Name: nanjing
+  m_EditorClassIdentifier: Metro.View::Metro.View.AnimeStaffCityPack
+  city: nanjing
+  uniforms:
+  - body: 0
+    role: 0
+    mesh: {fileID: 4936499560421674812, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: 0ce9e6191de470d43918ec86cb6b9866, type: 3}
+  - body: 0
+    role: 1
+    mesh: {fileID: -3831404508496892206, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: cf9fb1c9d2d39a7459d104c365eb144a, type: 3}
+  - body: 0
+    role: 2
+    mesh: {fileID: 6371955428509640868, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: 8ff5b989c289989409f07e8bff46edec, type: 3}
+  - body: 0
+    role: 3
+    mesh: {fileID: 5882742258532347078, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: cc647b8c96db0be4bb6e7792e443984c, type: 3}
+  - body: 0
+    role: 4
+    mesh: {fileID: -3415493207620415296, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: ecd4ccdfdebf959408456b043d08d6aa, type: 3}
+  - body: 0
+    role: 5
+    mesh: {fileID: -591613789127021122, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: b4265a240ffb268419528b2db2b6b512, type: 3}
+  - body: 0
+    role: 6
+    mesh: {fileID: -3574337254513827650, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: a86e608d337e30f4699edf748eff9eff, type: 3}
+  - body: 1
+    role: 0
+    mesh: {fileID: 1363805673276688570, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: b687b56527ca2b34ca2e02062ee4e4a2, type: 3}
+  - body: 1
+    role: 1
+    mesh: {fileID: -6954490829921391101, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: 1a2d42f564f79d54f8fdece7549b8763, type: 3}
+  - body: 1
+    role: 2
+    mesh: {fileID: 1387488721396369388, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: f00fa4ab5818f084cb59d4ea9b324ec2, type: 3}
+  - body: 1
+    role: 3
+    mesh: {fileID: -2987718461915256528, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: d7fd721251d4c52419d5500613360ae2, type: 3}
+  - body: 1
+    role: 4
+    mesh: {fileID: -2909903730872804763, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: f7fa29f39410fa3448c1cb6dadd0c6bf, type: 3}
+  - body: 1
+    role: 5
+    mesh: {fileID: -5114515284296631516, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: 230f095f632fb4d40981ac057259fbba, type: 3}
+  - body: 1
+    role: 6
+    mesh: {fileID: 5654715644847802083, guid: ec8e96da9a3132d449d030e9452e8898, type: 2}
+    atlas: {fileID: 2800000, guid: c33e20f9c5da7d5479cd2a0ce32138e3, type: 3}

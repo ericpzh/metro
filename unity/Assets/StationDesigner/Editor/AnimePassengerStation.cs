@@ -167,7 +167,15 @@ namespace Metro.Editor {
                 var display=liveRenderer=replacement.AddComponent<MeshRenderer>();
                 display.sharedMaterials=actors[index].Root.GetComponentInChildren<MeshRenderer>(true).sharedMaterials;
                 var colors=new MaterialPropertyBlock();
-                colors.SetFloat("_RareHair",RareHair(boundId)?1:0);
+                if(RareHair(boundId)) {
+                    var spec=AnimePeopleGenerator.GeneratePassenger(boundId);
+                    var color=spec.IsDyedHair
+                        ? spec.HairColor
+                        : AnimeHairPalette.DyedColors[PassengerAppearance.IdentityHash(boundId,0x48434F4Cu)%(uint)AnimeHairPalette.DyedColors.Length];
+                    AnimeHairPalette.ApplyToPropertyBlock(colors,color);
+                } else {
+                    colors.SetFloat("_RareHair",0);
+                }
                 display.SetPropertyBlock(colors);
                 display.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }

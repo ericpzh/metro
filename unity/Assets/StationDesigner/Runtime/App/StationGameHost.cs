@@ -1486,7 +1486,9 @@ namespace Metro.App {
                 int smp = cr != null ? cr.LastPoseSamples : 0;
                 int prs = cr != null ? cr.LastPresentedPoses : 0;
                 object gateBucket = Index != null ? (object)Index.ModulesOfType("gate") : Document?.ModulePages;
-                object catalogue = Metro.View.PassengerCatalogueAnchor.Resolve();
+                object catalogue = (cr != null && cr.IsAnime)
+                    ? (object)cr.View?.AnimeCatalogue
+                    : Metro.View.PassengerCatalogueAnchor.Resolve();
                 long gen = publishedState != null ? publishedState.Generation : long.MinValue;
                 long tick = publishedState != null ? publishedState.Tick : session.Tick;
                 long epoch = publishedState != null ? publishedState.Epoch : session.PresentationEpoch;
@@ -1729,7 +1731,9 @@ namespace Metro.App {
                 cachedCrowdEpoch = publishedState != null ? publishedState.Epoch : session.PresentationEpoch;
                 cachedCrowdSessionRev = publishedState != null ? publishedState.SessionRevision : session.SessionRevision;
                 cachedCrowdModules = Index != null ? (object)Index.ModulesOfType("gate") : Document?.ModulePages;
-                cachedCrowdCatalogue = Metro.View.PassengerCatalogueAnchor.Resolve();
+                cachedCrowdCatalogue = (cr != null && cr.IsAnime)
+                    ? (object)cr.View?.AnimeCatalogue
+                    : Metro.View.PassengerCatalogueAnchor.Resolve();
                 cachedCrowdSpawned = cr != null ? cr.Spawned : 0;
                 cachedCrowdVisible = cr != null ? cr.VisibleActors : 0;
                 cachedCrowdSamples = cr != null ? cr.LastPoseSamples : 0;

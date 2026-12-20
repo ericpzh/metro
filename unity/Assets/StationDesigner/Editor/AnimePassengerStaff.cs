@@ -11,19 +11,10 @@ namespace Metro.Editor {
         [SerializeField] int cityIndex,roster;
         [SerializeField] StaffRole job;
         static readonly string[] Cities=StationCityStyles.CityIds;
-        static readonly int[] Tucked={1,5,6,9},Short={0,1,2,3,4,5,7,8};
         StaffUniformSpec Uniform=>StationStaffUniforms.For(Cities[cityIndex],job);
         (Body body,int hair) Worker(int seed) {
-            uint Roll(uint salt)=>PassengerAppearance.IdentityHash(seed,
-                PassengerAppearance.IdentityHash(cityIndex*16+(int)job,salt));
-            var adult=(Roll(0x534558u)&1)==0?Body.Woman:Body.Man;
-            uint roll=Roll(0x435554u);
-            // Keep high ties and buns clear of caps and helmets. Long loose
-            // lengths are also tied up for maintenance and food service.
-            if(Uniform.Hat==StaffUniformHat.None && job is not (StaffRole.Mechanic or StaffRole.Store))
-                return (adult,(int)(roll % Cuts(adult).Length));
-            int[] options=adult==Body.Woman?Tucked:Short;
-            return (adult,options[roll%options.Length]);
+            var spec=AnimePeopleGenerator.GenerateStaff(Cities[cityIndex],job,seed);
+            return (ToStudyBody(spec.Body),spec.HairCut);
         }
 
         public string StaffName {

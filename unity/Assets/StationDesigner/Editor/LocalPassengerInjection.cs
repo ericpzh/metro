@@ -57,6 +57,7 @@ namespace Metro.Editor {
                     !Application.isBatchMode &&
                     AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath) != null;
                 if (!isLocalScene && !isInteractiveStationGame) return;
+                if (AnimePeopleCatalogueAnchor.Resolve() != null) return;
                 InjectNow();
             } else if (change == PlayModeStateChange.EnteredEditMode) {
                 PassengerCatalogueAnchor.RegisterTierResolver(null);

@@ -13,11 +13,13 @@ namespace Metro.Editor {
         // the chest intact for the coat and raincoat's cloth binding.
         void ShirtPanel(int width,int height,int nx,int ny,Func<float,float,Vector3> surface,
                         Func<Vector3,float,float,Color> pigment) {
+            nx=meshScale>=.999f?nx:Max(48,ScaledSub(nx,48));
+            ny=meshScale>=.999f?ny:Max(20,ScaledSub(ny,20));
             int start=points.Count;
             shirtStride=nx+1;
             float top=surface(0,0).y,end=surface(0,1).y;
-            int Row(float y)=>RoundToInt(ny*InverseLerp(top,end,y));
-            int first=Row(182),half=RoundToInt((Row(227)-first)*.5f);
+            int Row(float y)=>Clamp(RoundToInt(ny*InverseLerp(top,end,y)),1,ny);
+            int first=Row(182),half=Max(2,RoundToInt((Row(227)-first)*.5f));
             int mid=first+half;
             // Open coats have a gap at centre front. Locate the actual
             // side of each pattern instead of assuming a quarter turn.
@@ -25,11 +27,12 @@ namespace Metro.Editor {
             for(int i=1;i<nx;i++)
                 if(surface((float)i/nx,(float)mid/ny).x<surface((float)right/nx,(float)mid/ny).x) right=i;
             int left=nx-right;
-            int span=RoundToInt(nx*.12f);
+            int span=Max(3,RoundToInt(nx*.12f));
             bool Cut(int i,int j)=>j>=first && j<mid+half &&
                 (i>=right-span && i<right+span || i>=left-span && i<left+span);
             var origin=PaintPatch(width,height,(u,v)=>pigment(surface(u,v),u,v));
             SurfaceGrid(origin,width,height,nx,ny,surface,Cut);
+            int sw=ScaledTex(width),sh=ScaledTex(height);
             foreach(int s in new[]{-1,1}) {
                 int center=s>0?left:right;
                 int x=center-s*span,y=mid,k=0;
@@ -46,7 +49,9 @@ namespace Metro.Editor {
 
                 // Round the four grid corners in pattern space. Carry the UVs
                 // along so printed stripes still run horizontally.
-                for(int j=1;j<=Row(275);j++) for(int i=-span-6;i<=span+6;i++) {
+                int padH=Min(6,Min(center-span,nx-(center+span)));
+                int maxRow=Min(ny,Row(275));
+                for(int j=1;j<=maxRow;j++) for(int i=-span-padH;i<=span+padH;i++) {
                     float a=i/(float)span,b=(j-mid)/(float)half,d=Max(Abs(a),Abs(b));
                     if(d<1) continue;
                     float scale=Lerp(1,d/Sqrt(a*a+b*b),SmoothStep(1,0,InverseLerp(1,1.52f,d)));
@@ -58,7 +63,7 @@ namespace Metro.Editor {
                     float ease=SmoothStep(1,0,InverseLerp(.27f,1.17f,Abs(a*scale)));
                     p.x=Lerp(p.x,-s*(man?50:child?30:37)*Pixel,tuck*ease);
                     points[n]=p;
-                    uv[n]=new Vector2(origin.x+width*u,origin.y+height*v)/Size;
+                    uv[n]=new Vector2(origin.x+sw*u,origin.y+sh*v)/Size;
                 }
             }
         }
@@ -69,8 +74,8 @@ namespace Metro.Editor {
                          params Section[] rings) {
             var rim=armholes[s];
             int nx=rim.Length,stride=nx+1,start=points.Count;
-            const int cap=16;
-            int rows=cap+Max(10,rings.Length*4);
+            int cap=meshScale>=.999f?16:Max(8,ScaledSub(16,8));
+            int rows=cap+ScaledSub(Max(10,rings.Length*4),6);
             float join=rings[0].y,end=rings[^1].y;
             var lower=SectionSurface(false,rings);
             var origin=PaintPatch(width,height,(u,v)=>{
@@ -79,6 +84,7 @@ namespace Metro.Editor {
                 point.y=y;
                 return pigment(point,u,v);
             });
+            int sw=ScaledTex(width),sh=ScaledTex(height);
             for(int j=0;j<=rows;j++) {
                 float t=Clamp01((float)j/cap),v=InverseLerp(cap,rows,j);
                 for(int i=0;i<=nx;i++) {
@@ -104,7 +110,7 @@ namespace Metro.Editor {
                     float y=j<cap?195+(shoulderHeight-p.y)/(Pixel*(child?.79f:man?1.11f:1)):sample.y;
                     points.Add(p);
                     weights.Add(w);
-                    uv.Add(new Vector2(origin.x+width*u,origin.y+height*InverseLerp(178,end,y))/Size);
+                    uv.Add(new Vector2(origin.x+sw*u,origin.y+sh*InverseLerp(178,end,y))/Size);
                     if(i==nx && j>0) sleeveSeams.Add((n-nx,n,-1));
                     if(i==0 || j==0) continue;
                     indices.Add(n-stride-1); indices.Add(n-stride); indices.Add(n);

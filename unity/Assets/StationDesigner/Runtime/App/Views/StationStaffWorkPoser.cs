@@ -13,13 +13,31 @@ namespace Metro.App.Views {
         public Transform Head;
         public Transform RightArm;
         public Transform RightForearm;
+        public Transform RightWrist;
         public Transform LeftArm;
         public Transform LeftForearm;
+        public Transform LeftWrist;
 
         // Bind-space local wrist offsets in Forearm local frame (from imported-base.js, X-mirrored for Unity).
         public static readonly Vector3 RightWristLocal = new Vector3(0.2540256f, -0.2879472f, 0f);
         public static readonly Vector3 LeftWristLocal = new Vector3(-0.2539292f, -0.2880326f, 0f);
         public const float ArmLength = 0.7749667f;
+
+        public Vector3 WristLocalOffset(int side) {
+            var wrist = side < 0 ? RightWrist : LeftWrist;
+            if (wrist != null) return wrist.localPosition;
+            return side < 0 ? RightWristLocal : LeftWristLocal;
+        }
+
+        public float EffectiveArmLength(int side) {
+            var fore = side < 0 ? RightForearm : LeftForearm;
+            var wrist = side < 0 ? RightWrist : LeftWrist;
+            if (fore != null && wrist != null) {
+                float len = fore.localPosition.magnitude + wrist.localPosition.magnitude;
+                if (len > 0.1f) return len;
+            }
+            return ArmLength;
+        }
 
         public static StaffRigBones Bind(Transform rigRoot) {
             var bones = new StaffRigBones { RigRoot = rigRoot };
@@ -30,8 +48,10 @@ namespace Metro.App.Views {
                     case "Head": bones.Head = t; break;
                     case "RightArm": bones.RightArm = t; break;
                     case "RightForearm": bones.RightForearm = t; break;
+                    case "RightWrist": bones.RightWrist = t; break;
                     case "LeftArm": bones.LeftArm = t; break;
                     case "LeftForearm": bones.LeftForearm = t; break;
+                    case "LeftWrist": bones.LeftWrist = t; break;
                 }
             }
             return bones;
@@ -249,7 +269,7 @@ namespace Metro.App.Views {
                 var goalBend = ThreeDirToUnityRig(new Vector3(-0.28f, -1f, -0.22f).normalized);
                 var bend = Vector3.Lerp(rightRestBend, goalBend, rightAmount);
                 if (bend.sqrMagnitude > 1e-8f) bend.Normalize();
-                SolveLimbInRigSpace(bones.RigRoot, bones.RightArm, bones.RightForearm, StaffRigBones.RightWristLocal, targetRig, bend);
+                SolveLimbInRigSpace(bones.RigRoot, bones.RightArm, bones.RightForearm, bones.WristLocalOffset(-1), targetRig, bend);
             }
 
             if (hasLeft && leftAmount > 1e-4f && bones.LeftArm != null && bones.LeftForearm != null) {
@@ -257,7 +277,7 @@ namespace Metro.App.Views {
                 var goalBend = ThreeDirToUnityRig(new Vector3(0.28f, -1f, -0.22f).normalized);
                 var bend = Vector3.Lerp(leftRestBend, goalBend, leftAmount);
                 if (bend.sqrMagnitude > 1e-8f) bend.Normalize();
-                SolveLimbInRigSpace(bones.RigRoot, bones.LeftArm, bones.LeftForearm, StaffRigBones.LeftWristLocal, targetRig, bend);
+                SolveLimbInRigSpace(bones.RigRoot, bones.LeftArm, bones.LeftForearm, bones.WristLocalOffset(1), targetRig, bend);
             }
         }
 
@@ -274,7 +294,7 @@ namespace Metro.App.Views {
         static void CaptureRest(StaffRigBones bones, int side, bool seated, out Vector3 restWristRig, out Vector3 restBendRig) {
             var arm = side < 0 ? bones.RightArm : bones.LeftArm;
             var fore = side < 0 ? bones.RightForearm : bones.LeftForearm;
-            var wristLocal = side < 0 ? StaffRigBones.RightWristLocal : StaffRigBones.LeftWristLocal;
+            var wristLocal = bones.WristLocalOffset(side);
             if (arm == null || fore == null || bones.RigRoot == null) {
                 restWristRig = Vector3.zero;
                 restBendRig = Vector3.down;
@@ -287,7 +307,7 @@ namespace Metro.App.Views {
                 restWristRig = inv.MultiplyPoint3x4(fore.TransformPoint(wristLocal));
             } else {
                 // relaxedArmTarget in Three.js: (s * 0.26, -0.90, 0.06) * armLength -> Unity X-mirrored: (-s * 0.26, -0.90, 0.06) * armLength
-                restWristRig = shoulder + new Vector3(-side * 0.26f, -0.90f, 0.06f) * StaffRigBones.ArmLength;
+                restWristRig = shoulder + new Vector3(-side * 0.26f, -0.90f, 0.06f) * bones.EffectiveArmLength(side);
             }
             Vector3 axis = restWristRig - shoulder;
             if (axis.sqrMagnitude > 1e-8f) axis.Normalize();

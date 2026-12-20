@@ -170,6 +170,19 @@ uses trilinear filtering (`filterMode: 2`) and `8×` anisotropy (`aniso: 8`), wh
 surface maps (`StationFinishes/surface/`) and `StationStainless/brushed-surface.png` use linear
 data, trilinear filtering, `8×` anisotropy, and uncompressed texture import (`unity/tests/asset-meta.test.mjs`).
 
+## Anime people runtime library (`metro build_anime_people`)
+
+Production runtime characters (`ORIGINAL_PROCEDURAL`, zero `Generated/Passengers/` or external FBX dependency) are driven by `AnimePeopleGenerator` (`Metro.View`, `Runtime/View/AnimePeopleGenerator.cs`) and baked into a modular catalogue under `Generated/AnimePeople/` + `Resources/AnimePeople/`:
+
+- **Universal generator rules (`AnimePeopleGenerator.cs`):**
+  - **Passenger:** body split **40% Man / 40% Woman / 10% Boy / 10% Girl** (`IsChild` matches `PassengerAppearance.IsChild`); hairstyle (10 cuts/sex) and outfit (equal weight per eligible design across 25 Daywear + 10 Streetwear, plus independent uniform draw over 11 bags for Daywear) sampled from two independent uniform distributions; **5% Woman / 1% Man / 0% Child** receive a uniformly sampled realistic dyed shade (`Chestnut`, `AshBrown`, `HoneyBlonde`, `Auburn`, `Burgundy`, `SilverAsh`).
+  - **Staff:** adult **60% Man / 40% Woman**, **100% black hair** (`AnimeHairCatalog.EligibleStaffCuts`), uniform determined by city (12 cities) and `StaffRole` (7 occupations) via `StationStaffUniforms.For`.
+- **Modular runtime baker (`AnimePeopleLibraryBuilder.cs`, `AnimePeopleRuntimeBuilder.cs`, `AnimePeopleClipBaker.cs`):**
+  - Run **Metro → Passengers → Build Anime People Runtime Library** or `unity command --project-path unity --timeout 300 metro build_anime_people` (preview generator: **Metro → Passengers → Anime people generator**).
+  - Produces 4 shared 22-bone rig prefabs (`Generated/AnimePeople/Bodies/anime-rig-{woman,man,boy,girl}.prefab`), 46 procedural legacy clips/body binding all 22 joints (note `TurnaroundPassenger.World` negates X, so `Left` is `-X` and `Right` is `+X`), 80 hair meshes sharing `AnimeHairRamp.png`, 40 bag meshes sharing neutral tinted `AnimeBagAtlas.png`, 110 body+outfit meshes + 512² linear atlases, and 12 lazy-loaded `Resources/AnimePeople/Staff/<city>.asset` packs with bit-exact staff mesh deduplication across cities.
+  - All baked PNG atlases must import with `sRGBTexture = false` and `alphaIsTransparency = false` so the `alpha = 0.5` hair mask stays intact for `Resources/StationAnimePerson.shader` (`Metro/Station Anime Person`, per-instance `MaterialPropertyBlock` hair dye + `_TintColor` + cutaway `_SectionPlane`).
+- **Verification:** run `AnimePeopleGeneratorTests` in EditMode, `metro-editor.ps1 smoke -Demo zoo` in PlayMode, and `npm run test:unity` (`passenger-profile.test.mjs`, `asset-meta.test.mjs`, `runtime-layering.test.mjs`).
+
 ## Anime passenger experiment
 
 For the [base models](../../../tools/unity-assets/anime-passenger-study.md#base-models)

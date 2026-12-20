@@ -161,9 +161,13 @@ namespace Metro.App.Views {
             var frames = published.Motion.Passengers ?? Array.Empty<StationPassengerFrame>();
             var gates = published.Motion.Gates ?? Array.Empty<StationGateFrame>();
             int limit = published.PublishedPassengerLimit;
-            var catalogue = PassengerCatalogueAnchor.Resolve();
-            int publishedCount = limit <= 0 ? frames.Length : Math.Min(frames.Length, limit);
             var crowdRenderer = PassengerCrowdRenderer.Current;
+            var animeCatalogue = (crowdRenderer != null && crowdRenderer.IsAnime)
+                ? crowdRenderer.View?.AnimeCatalogue
+                : null;
+            var catalogue = animeCatalogue == null ? PassengerCatalogueAnchor.Resolve() : null;
+            bool anyBound = animeCatalogue != null || catalogue != null;
+            int publishedCount = limit <= 0 ? frames.Length : Math.Min(frames.Length, limit);
             int boundModels = crowdRenderer != null ? crowdRenderer.Spawned : 0;
             int visibleActors = crowdRenderer != null ? crowdRenderer.VisibleActors : 0;
             int poseSamples = crowdRenderer != null ? crowdRenderer.LastPoseSamples : 0;
@@ -187,16 +191,27 @@ namespace Metro.App.Views {
                 w.WritePropertyName("stuck"); w.WriteValue(published.Stuck);
                 w.WritePropertyName("catalogue");
                 w.WriteStartObject();
-                w.WritePropertyName("bound"); w.WriteValue(catalogue != null);
-                w.WritePropertyName("count"); w.WriteValue(catalogue != null ? catalogue.Count : 0);
-                w.WritePropertyName("rights"); w.WriteValue(catalogue != null ? catalogue.rights ?? "" : "");
+                w.WritePropertyName("bound"); w.WriteValue(anyBound);
+                w.WritePropertyName("count"); w.WriteValue(catalogue != null ? catalogue.Count : (animeCatalogue?.outfits?.Length ?? 0));
+                w.WritePropertyName("rights"); w.WriteValue(catalogue != null ? (catalogue.rights ?? "") : (animeCatalogue?.rights ?? ""));
                 w.WriteEndObject();
                 w.WritePropertyName("passengers");
                 w.WriteStartArray();
                 for (int i = 0; i < publishedCount; i++) {
                     var frame = frames[i];
-                    var look = catalogue != null ? PassengerAppearance.Look(catalogue, frame.SimId) : default;
-                    if (catalogue != null && catalogue.TryGetForSimId(frame.SimId, out _)) eligible++;
+                    string recipe = "";
+                    bool isChild = false;
+                    if (animeCatalogue != null) {
+                        var spec = AnimePeopleGenerator.GeneratePassenger(frame.SimId);
+                        recipe = spec.RecipeKey;
+                        isChild = spec.IsChild;
+                        eligible++;
+                    } else if (catalogue != null) {
+                        var look = PassengerAppearance.Look(catalogue, frame.SimId);
+                        recipe = look.Recipe ?? "";
+                        isChild = look.IsChild;
+                        if (catalogue.TryGetForSimId(frame.SimId, out _)) eligible++;
+                    }
                     w.WriteStartObject();
                     w.WritePropertyName("id"); w.WriteValue(frame.SimId);
                     w.WritePropertyName("x"); w.WriteValue(frame.X);
@@ -211,8 +226,8 @@ namespace Metro.App.Views {
                     w.WritePropertyName("state"); w.WriteValue(StationServiceText.PassengerStateText(frame.State));
                     w.WritePropertyName("server"); w.WriteValue(frame.ServerId ?? "");
                     w.WritePropertyName("visible"); w.WriteValue(frame.Visible);
-                    w.WritePropertyName("recipe"); w.WriteValue(look.Recipe ?? "");
-                    w.WritePropertyName("child"); w.WriteValue(look.IsChild);
+                    w.WritePropertyName("recipe"); w.WriteValue(recipe);
+                    w.WritePropertyName("child"); w.WriteValue(isChild);
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
@@ -224,7 +239,7 @@ namespace Metro.App.Views {
                 w.WritePropertyName("bound"); w.WriteValue(boundModels);
                 w.WritePropertyName("visible"); w.WriteValue(visibleActors);
                 w.WritePropertyName("reason");
-                w.WriteValue(catalogue == null
+                w.WriteValue(!anyBound
                     ? "passenger-catalogue-missing"
                     : eligible == 0 ? "no-eligible-recipe" : "");
                 w.WriteEndObject();
@@ -290,15 +305,34 @@ namespace Metro.App.Views {
             int alighted,
             int exited,
             int stuck) {
-            // The profile that is actually bound: the public scene has no catalogue, so
-            // it truthfully reports `bound: false` and no recipe ids instead of inventing
-            // a stand-in identity (H3's local/public separation, visible over the bridge).
-            var catalogue = PassengerCatalogueAnchor.Resolve();
+            // The profile that is actually bound: when the live crowd renderer runs the
+            // modular anime people library, report its catalogue and generated recipes;
+            // otherwise fall back to the legacy soft-human catalogue (which is null in
+            // the public profile without anime assets, truthfully reporting bound: false).
+            var crowdRenderer = PassengerCrowdRenderer.Current;
+            var animeCatalogue = (crowdRenderer != null && crowdRenderer.IsAnime)
+                ? crowdRenderer.View?.AnimeCatalogue
+                : null;
+            var catalogue = animeCatalogue == null ? PassengerCatalogueAnchor.Resolve() : null;
+            bool anyBound = animeCatalogue != null || catalogue != null;
             int published = limit <= 0 ? frames.Length : Math.Min(frames.Length, limit);
+            int eligible = 0;
             var passengers = new JArray();
             for (int i = 0; i < published; i++) {
                 var frame = frames[i];
-                var look = catalogue != null ? PassengerAppearance.Look(catalogue, frame.SimId) : default;
+                string recipe = "";
+                bool isChild = false;
+                if (animeCatalogue != null) {
+                    var spec = AnimePeopleGenerator.GeneratePassenger(frame.SimId);
+                    recipe = spec.RecipeKey;
+                    isChild = spec.IsChild;
+                    eligible++;
+                } else if (catalogue != null) {
+                    var look = PassengerAppearance.Look(catalogue, frame.SimId);
+                    recipe = look.Recipe ?? "";
+                    isChild = look.IsChild;
+                    if (catalogue.TryGetForSimId(frame.SimId, out _)) eligible++;
+                }
                 passengers.Add(new JObject {
                     ["id"] = frame.SimId,
                     ["x"] = frame.X, ["y"] = frame.Y, ["z"] = frame.Z,
@@ -311,10 +345,8 @@ namespace Metro.App.Views {
                     ["state"] = StationServiceText.PassengerStateText(frame.State),
                     ["server"] = frame.ServerId ?? "",
                     ["visible"] = frame.Visible,
-                    // The recipe the renderer selected from this id, empty in the public
-                    // profile where no internal catalogue is bound.
-                    ["recipe"] = look.Recipe ?? "",
-                    ["child"] = look.IsChild,
+                    ["recipe"] = recipe,
+                    ["child"] = isChild,
                 });
             }
             var gateRows = new JArray();
@@ -339,16 +371,10 @@ namespace Metro.App.Views {
             // alightings. Each stage is a real count, never a copy of the previous one:
             // session passengers → pose samples → eligible recipes → bound models →
             // visible actors.
-            var crowdRenderer = PassengerCrowdRenderer.Current;
             int boundModels = crowdRenderer != null ? crowdRenderer.Spawned : 0;
             int visibleActors = crowdRenderer != null ? crowdRenderer.VisibleActors : 0;
             int poseSamples = crowdRenderer != null ? crowdRenderer.LastPoseSamples : 0;
             int presented = crowdRenderer != null ? crowdRenderer.LastPresentedPoses : 0;
-            int eligible = 0;
-            if (catalogue != null) {
-                for (int i = 0; i < published; i++)
-                    if (catalogue.TryGetForSimId(frames[i].SimId, out _)) eligible++;
-            }
             return new JObject {
                 ["passengersTotal"] = frames.Length,
                 ["published"] = published,
@@ -361,9 +387,9 @@ namespace Metro.App.Views {
                 ["exited"] = exited,
                 ["stuck"] = stuck,
                 ["catalogue"] = new JObject {
-                    ["bound"] = catalogue != null,
-                    ["count"] = catalogue != null ? catalogue.Count : 0,
-                    ["rights"] = catalogue != null ? catalogue.rights : "",
+                    ["bound"] = anyBound,
+                    ["count"] = animeCatalogue != null ? (animeCatalogue.outfits?.Length ?? 0) : (catalogue != null ? catalogue.Count : 0),
+                    ["rights"] = animeCatalogue != null ? (animeCatalogue.rights ?? "") : (catalogue != null ? catalogue.rights : ""),
                 },
                 ["models"] = new JObject {
                     ["samples"] = poseSamples,
@@ -371,7 +397,7 @@ namespace Metro.App.Views {
                     ["eligible"] = eligible,
                     ["bound"] = boundModels,
                     ["visible"] = visibleActors,
-                    ["reason"] = catalogue == null
+                    ["reason"] = !anyBound
                         ? "passenger-catalogue-missing"
                         : eligible == 0 ? "no-eligible-recipe" : "",
                 },

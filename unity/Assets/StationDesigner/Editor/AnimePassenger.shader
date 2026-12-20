@@ -4,6 +4,9 @@ Shader "Hidden/Metro/AnimePassenger" {
         _Atlas ("Turnaround", 2D) = "white" {}
         _Painted ("Illustrated", Float) = 0
         _RareHair ("Distinct hair", Float) = 0
+        _HairShadow ("Hair shadow", Color) = (0.412, 0.275, 0.118, 1)
+        _HairMid ("Hair mid", Color) = (0.729, 0.541, 0.259, 1)
+        _HairHighlight ("Hair highlight", Color) = (0.949, 0.843, 0.549, 1)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Int) = 0
     }
     SubShader {
@@ -16,6 +19,7 @@ Shader "Hidden/Metro/AnimePassenger" {
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             float _Outline, _Painted, _RareHair;
+            float4 _HairShadow, _HairMid, _HairHighlight;
             TEXTURE2D(_Atlas);
             SAMPLER(sampler_Atlas);
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
@@ -54,9 +58,18 @@ Shader "Hidden/Metro/AnimePassenger" {
                 if(_Painted>.5) {
                     float4 pigment=SAMPLE_TEXTURE2D(_Atlas,sampler_Atlas,i.tex);
                     c=pigment.rgb;
-                    float hair=saturate(2*(1-pigment.a))*_RareHair;
-                    float3 gold=lerp(float3(.52,.32,.14),float3(1,.91,.62),saturate((c.r-.05)*6));
-                    c=lerp(c,gold,hair);
+                    float hairMask=saturate(2*(1-pigment.a));
+                    if (_RareHair > .001 && hairMask > .001) {
+                        float pureHair=smoothstep(.85,.98,hairMask);
+                        float rawBase=saturate((c.r-.044)/.111);
+                        float baseTone=lerp(.18,rawBase,pureHair);
+                        float glossBand=saturate((c.r-.165)/.110)*pureHair;
+                        float3 dyed=lerp(_HairShadow.rgb,_HairMid.rgb,baseTone);
+                        dyed=lerp(dyed,_HairHighlight.rgb,glossBand);
+                        float3 inkScalp=float3(.064,.068,.102);
+                        float3 blended=saturate(c+hairMask*(dyed-inkScalp));
+                        c=lerp(c,lerp(blended,dyed,pureHair),_RareHair);
+                    }
                     if(_Outline>.5) c=c*float3(.42,.31,.37)+float3(.053,.035,.068);
                     else {
                         float key=dot(n,normalize(float3(.46,.73,.56)));

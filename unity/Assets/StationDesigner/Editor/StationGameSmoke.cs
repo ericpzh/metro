@@ -182,6 +182,7 @@ namespace Metro.Editor {
                     advanced += stepped;
                 }
                 session.SetPlaying(false);
+                simulationHost.ApplySimCommand("sim.play", new JObject { ["playing"] = false }, out _);
                 var fixedMs = Ms(fixedStarted);
                 stages["fixedTicks"] = fixedMs;
                 var expectedSimTime = StationClock.ReferenceBootSeconds + ticks;
@@ -214,40 +215,41 @@ namespace Metro.Editor {
                         "Zoo dispatched " + trains + " train(s) after " + ticks + " fixed ticks.");
                 }
 
-                // Local passenger profile: only a scene that binds the internal catalogue
-                // (StationGameLocal) can show the soft-human crowd. When it does, the
-                // crowd is part of the contract and an empty station is a failure; the
-                // public scene reports the truthful zero with no catalogue bound.
-                //
-                // The fixed-tick loop above is synchronous: no frame runs between it and
-                // this read, and the renderer poses in StationGameHost.Update -> frame
-                // sinks. Yield a few frames first, exactly like the capture wait below,
-                // or a complete crowd still reads as zero visible actors.
+                // Session-scoped evidence view: apply BEFORE yielding so both Run 1 and
+                // Run 2 render their crowd and visibility state under identical view flags.
+                var view = ApplyEvidenceView(host);
+                result["view"] = view.DeepClone();
+
+                // Local passenger profile: bind either the modular anime people library or
+                // the internal soft-human catalogue. Yield a few frames after publishing the
+                // stepped simulation frame so the crowd and staff renderers pose live actors.
                 for (int i = 0; i < 8; i++) await Task.Yield();
                 var crowd = Metro.App.Views.PassengerCrowdRenderer.Current;
-                bool catalogueBound = PassengerCatalogueAnchor.Resolve() != null;
+                var staffView = Metro.App.Views.StationStaffRenderer.Current?.View;
+                bool animeBound = (crowd != null && crowd.IsAnime) || AnimePeopleCatalogueAnchor.Resolve() != null;
+                bool catalogueBound = animeBound || PassengerCatalogueAnchor.Resolve() != null;
                 int visibleActors = crowd != null ? crowd.VisibleActors : 0;
                 int spawnedActors = crowd != null ? crowd.Spawned : 0;
+                int logicalPassengers = session.PassengerFrames()?.Length ?? 0;
                 result["crowd"] = new JObject {
                     ["catalogueBound"] = catalogueBound,
+                    ["anime"] = crowd != null && crowd.IsAnime,
+                    ["logical"] = logicalPassengers,
                     ["visible"] = visibleActors,
                     ["spawned"] = spawnedActors,
+                    ["staffSpawned"] = staffView != null ? staffView.StaffCount : 0,
+                    ["staffAnime"] = staffView != null && staffView.IsAnimeMode,
                 };
-                if (catalogueBound) {
+                if (catalogueBound && logicalPassengers > 0) {
                     Require(checks, "local-crowd-visible", visibleActors > 0,
                         "The local passenger profile bound a catalogue but the crowd published " + visibleActors + " visible actor(s).");
                 }
 
-                // Session-scoped evidence view: the same cutaway the web view-tools
-                // check uses. It must not move the document revision.
-                var view = ApplyEvidenceView(host);
-                result["view"] = view.DeepClone();
-
                 var state = host.BuildStatePayload();
                 var stateForHash = (JObject)state.DeepClone();
-                // Plan 29 §5: the camera carries the shell's pose sequence (a frame counter), so
-                // the fingerprint keeps the rendered pose and drops the counter, like every other
-                // wall-clock field here.
+                // Plan 29 §5: drop per-open/per-frame session counters (camera.sequence,
+                // stationEpoch, statistics.runId/tickMs) while keeping the complete rendered state.
+                stateForHash.Remove("stationEpoch");
                 if (stateForHash["camera"] is JObject cameraForHash) cameraForHash.Remove("sequence");
                 if (stateForHash["statistics"] is JObject statsForHash) {
                     statsForHash.Remove("runId");

@@ -19,6 +19,7 @@ namespace Metro.Editor {
         // Reweight the existing, textured surface. Horizontal interpolation
         // follows sewing coordinates, including the split at the coat front.
         void BindCloth(int start,int columns,int rows,float top,float end,System.Func<float,float,Vector3> surface) {
+            if(meshScale<.999f) { columns=lastGridCols; rows=lastGridRows; }
             float[] levels=Rows(look);
             int count=PanelCount(look);
             var control=new int[levels.Length,count];

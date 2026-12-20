@@ -26,6 +26,9 @@ namespace Metro.View {
         /// <summary>The anchor the last Awake registered, if its asset is still alive.</summary>
         public static PassengerCatalogueAnchor Active => active;
 
+        /// <summary>True when a caller explicitly injected a soft-human catalogue via <see cref="Inject"/>.</summary>
+        public static bool HasExplicitInjection => injected != null && !injectedFromResolver;
+
         public static void RegisterTierResolver(Func<ModelDetailTier, PassengerCatalogue> resolver) {
             tierResolver = resolver;
             if (injectedFromResolver) {

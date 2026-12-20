@@ -72,6 +72,13 @@ namespace Metro.App.Views {
             public Transform RootTransform;
             public GameObject Rig;
             public SkinnedMeshRenderer Skin;
+            public SkinnedMeshRenderer HairSkin;
+            public bool IsAnime;
+            public AnimePersonSpec AnimeSpec;
+            public AnimationClip IdleClip;
+            public AnimationClip WaitClip;
+            public AnimationClip SitClip;
+            public AnimationClip WalkClip;
             public StaffRigBones Bones;
             public StationVisibilityTarget Target;
             public readonly int[] BandSlot = new int[1];
@@ -98,6 +105,13 @@ namespace Metro.App.Views {
             public GameObject Root;
             public GameObject Rig;
             public SkinnedMeshRenderer Skin;
+            public SkinnedMeshRenderer HairSkin;
+            public bool IsAnime;
+            public AnimePersonSpec AnimeSpec;
+            public AnimationClip IdleClip;
+            public AnimationClip WaitClip;
+            public AnimationClip SitClip;
+            public AnimationClip WalkClip;
             public StaffRigBones Bones;
             public StationVisibilityTarget Target;
             public bool Express;
@@ -109,6 +123,16 @@ namespace Metro.App.Views {
 
         PassengerCatalogue catalogue;
         PassengerCatalogueEntry baseEntry;
+        AnimePeopleCatalogue animeCatalogue;
+        AnimeBodyRigAsset animeManRig;
+        AnimeBodyRigAsset animeWomanRig;
+        Shader animeShader;
+        Material animeHairMaterial;
+        readonly Dictionary<Texture2D, Material> animeStaffMaterials = new Dictionary<Texture2D, Material>();
+        static readonly int AtlasProp = Shader.PropertyToID("_Atlas");
+        static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
+        static readonly int TintColorProp = Shader.PropertyToID("_TintColor");
+        static readonly int ToneProp = Shader.PropertyToID("_Tone");
         StationWorldView world;
         PassengerSupportResolver supportResolver;
 
@@ -145,7 +169,11 @@ namespace Metro.App.Views {
             }
         }
         public int VisibleStaffCount { get; private set; }
-        public bool HasBaseEntry => baseEntry != null && staffMesh != null;
+        public bool IsAnimeMode => animeCatalogue != null;
+        public bool HasBaseEntry => animeCatalogue != null
+            ? (animeManRig != null && animeWomanRig != null)
+            : (baseEntry != null && staffMesh != null);
+        public IReadOnlyList<StaffActor> Workers => workers;
 
         public static StationStaffView Build(Transform parent, PassengerCatalogue catalogue, string city) {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
@@ -153,6 +181,105 @@ namespace Metro.App.Views {
             var view = parent.gameObject.AddComponent<StationStaffView>();
             view.Initialize(catalogue, city);
             return view;
+        }
+
+        public static StationStaffView Build(Transform parent, AnimePeopleCatalogue animeCatalogue, string city) {
+            if (parent == null) throw new ArgumentNullException(nameof(parent));
+            if (animeCatalogue == null) throw new ArgumentNullException(nameof(animeCatalogue));
+            var view = parent.gameObject.AddComponent<StationStaffView>();
+            view.InitializeAnime(animeCatalogue, city);
+            return view;
+        }
+
+        void InitializeAnime(AnimePeopleCatalogue cat, string city) {
+            animeCatalogue = cat;
+            currentCity = StationStaffUniforms.NormalizeCity(city);
+            cat.TryGetBody(AnimePersonBody.Man, out animeManRig);
+            cat.TryGetBody(AnimePersonBody.Woman, out animeWomanRig);
+            cat.LoadStaffCityPack(currentCity);
+        }
+
+        Shader ResolveAnimeShader() {
+            if (animeShader == null) {
+                animeShader = Shader.Find(AnimePeopleCatalogue.ShaderName)
+                    ?? Shader.Find("Universal Render Pipeline/Lit")
+                    ?? Shader.Find("Unlit/Texture");
+            }
+            return animeShader;
+        }
+
+        Material GetAnimeHairMaterial() {
+            if (animeHairMaterial != null) return animeHairMaterial;
+            animeHairMaterial = new Material(ResolveAnimeShader()) {
+                name = "anime-staff-hair-black",
+                enableInstancing = false,
+            };
+            if (animeCatalogue?.hairRamp != null && animeHairMaterial.HasProperty(AtlasProp)) {
+                animeHairMaterial.SetTexture(AtlasProp, animeCatalogue.hairRamp);
+            }
+            if (animeHairMaterial.HasProperty(BaseColorProp)) animeHairMaterial.SetColor(BaseColorProp, Color.white);
+            if (animeHairMaterial.HasProperty(TintColorProp)) animeHairMaterial.SetColor(TintColorProp, Color.white);
+            if (animeHairMaterial.HasProperty(ToneProp)) animeHairMaterial.SetFloat(ToneProp, 1f);
+            return animeHairMaterial;
+        }
+
+        Material GetAnimeStaffMaterial(Texture2D atlas) {
+            if (atlas != null && animeStaffMaterials.TryGetValue(atlas, out var cached) && cached != null) return cached;
+            var mat = new Material(ResolveAnimeShader()) {
+                name = "anime-staff-" + (atlas != null ? atlas.name : "blank"),
+                enableInstancing = false,
+            };
+            if (atlas != null && mat.HasProperty(AtlasProp)) mat.SetTexture(AtlasProp, atlas);
+            if (mat.HasProperty(BaseColorProp)) mat.SetColor(BaseColorProp, Color.white);
+            if (mat.HasProperty(TintColorProp)) mat.SetColor(TintColorProp, Color.white);
+            if (mat.HasProperty(ToneProp)) mat.SetFloat(ToneProp, 1f);
+            if (atlas != null) animeStaffMaterials[atlas] = mat;
+            return mat;
+        }
+
+        void DisposeAnimeMaterials() {
+            if (animeHairMaterial != null) { DestroyNow(animeHairMaterial); animeHairMaterial = null; }
+            foreach (var mat in animeStaffMaterials.Values) {
+                if (mat != null) DestroyNow(mat);
+            }
+            animeStaffMaterials.Clear();
+        }
+
+        static Transform[] ResolveRuntimeBones(Transform rigRoot, string[] boneNames) {
+            var map = new Dictionary<string, Transform>(boneNames.Length, StringComparer.Ordinal);
+            foreach (var t in rigRoot.GetComponentsInChildren<Transform>(true)) {
+                if (!map.ContainsKey(t.name)) map[t.name] = t;
+            }
+            var bones = new Transform[boneNames.Length];
+            for (int i = 0; i < boneNames.Length; i++) map.TryGetValue(boneNames[i], out bones[i]);
+            return bones;
+        }
+
+        static SkinnedMeshRenderer CreateAnimeSubRenderer(GameObject parent, string name, Transform[] bones, Bounds localBounds) {
+            var child = new GameObject(name);
+            child.transform.SetParent(parent.transform, false);
+            var smr = child.AddComponent<SkinnedMeshRenderer>();
+            smr.bones = bones;
+            smr.rootBone = bones != null && bones.Length > 0 ? bones[0] : parent.transform;
+            smr.quality = ModelDetailTiers.IsHigh() ? SkinQuality.Bone4 : SkinQuality.Bone2;
+            smr.updateWhenOffscreen = false;
+            smr.skinnedMotionVectors = false;
+            smr.shadowCastingMode = ShadowCastingMode.Off;
+            smr.localBounds = localBounds;
+            return smr;
+        }
+
+        static void SetStaffForceRenderingOff(StaffActor actor, bool off) {
+            if (actor == null) return;
+            actor.ForceRenderingOff = off;
+            if (actor.Skin != null) actor.Skin.forceRenderingOff = off;
+            if (actor.HairSkin != null) actor.HairSkin.forceRenderingOff = off;
+        }
+
+        static void SetDriverForceRenderingOff(TrainDriverActor driver, bool off) {
+            if (driver == null) return;
+            if (driver.Skin != null) driver.Skin.forceRenderingOff = off;
+            if (driver.HairSkin != null) driver.HairSkin.forceRenderingOff = off;
         }
 
         void Initialize(PassengerCatalogue cat, string city) {
@@ -211,6 +338,16 @@ namespace Metro.App.Views {
             string normalized = StationStaffUniforms.NormalizeCity(city);
             if (string.Equals(currentCity, normalized, StringComparison.Ordinal)) return;
             currentCity = normalized;
+            if (animeCatalogue != null) {
+                animeCatalogue.LoadStaffCityPack(currentCity);
+                for (int i = 0; i < workers.Count; i++) {
+                    RefreshAnimeStaffAppearance(workers[i], workers[i].Post.Role, workers[i].Post.Id);
+                }
+                foreach (var d in driversByTrainId.Values) {
+                    RefreshAnimeDriverAppearance(d);
+                }
+                return;
+            }
             for (int r = 0; r < roleMaterials.Length; r++) {
                 var mat = roleMaterials[r];
                 if (mat == null) continue;
@@ -223,6 +360,42 @@ namespace Metro.App.Views {
                 foreach (var d in driversByTrainId.Values) {
                     if (d.Skin != null) world.RecaptureArtwork(d.Skin);
                 }
+            }
+        }
+
+        void RefreshAnimeStaffAppearance(StaffActor actor, StaffRole role, string staffId) {
+            if (actor == null || !actor.IsAnime || animeCatalogue == null) return;
+            var spec = AnimePeopleGenerator.GenerateStaff(currentCity, role, staffId);
+            actor.AnimeSpec = spec;
+            if (animeCatalogue.TryGetStaffUniform(currentCity, spec.Body, role, out var uniformAsset)) {
+                actor.Skin.sharedMesh = uniformAsset.mesh;
+                var bodyMats = new[] { GetAnimeStaffMaterial(uniformAsset.atlas) };
+                if (actor.Target != null) actor.Target.SetBaseMaterials(actor.Skin, bodyMats, applyToRenderer: true);
+                if (world == null || actor.Target == null) actor.Skin.sharedMaterials = bodyMats;
+                if (world != null) world.RecaptureArtwork(actor.Skin);
+            }
+            if (actor.HairSkin != null) {
+                bool hasHair = animeCatalogue.TryGetHair(spec.Body, spec.HairCut, spec.WearsHat, out var hairMesh);
+                actor.HairSkin.sharedMesh = hasHair ? hairMesh : null;
+                actor.HairSkin.gameObject.SetActive(hasHair);
+            }
+        }
+
+        void RefreshAnimeDriverAppearance(TrainDriverActor driver) {
+            if (driver == null || !driver.IsAnime || animeCatalogue == null) return;
+            var spec = AnimePeopleGenerator.GenerateStaff(currentCity, StaffRole.Driver, "driver:" + driver.TrainId);
+            driver.AnimeSpec = spec;
+            if (animeCatalogue.TryGetStaffUniform(currentCity, spec.Body, StaffRole.Driver, out var uniformAsset)) {
+                driver.Skin.sharedMesh = uniformAsset.mesh;
+                var bodyMats = new[] { GetAnimeStaffMaterial(uniformAsset.atlas) };
+                if (driver.Target != null) driver.Target.SetBaseMaterials(driver.Skin, bodyMats, applyToRenderer: true);
+                if (world == null || driver.Target == null) driver.Skin.sharedMaterials = bodyMats;
+                if (world != null) world.RecaptureArtwork(driver.Skin);
+            }
+            if (driver.HairSkin != null) {
+                bool hasHair = animeCatalogue.TryGetHair(spec.Body, spec.HairCut, spec.WearsHat, out var hairMesh);
+                driver.HairSkin.sharedMesh = hasHair ? hairMesh : null;
+                driver.HairSkin.gameObject.SetActive(hasHair);
             }
         }
 
@@ -319,6 +492,76 @@ namespace Metro.App.Views {
         static bool NearlyEqual(double a, double b) =>
             (double.IsNaN(a) && double.IsNaN(b)) || Math.Abs(a - b) <= 1e-4;
 
+        StaffActor SpawnAnimeWorker(StaffPost post, PatrolLeg[] legs, double duration, StaffTask baseClip, double stagger) {
+            var spec = AnimePeopleGenerator.GenerateStaff(currentCity, post.Role, post.Id);
+            var bodyRig = spec.Body == AnimePersonBody.Man ? animeManRig : animeWomanRig;
+            if (bodyRig == null || bodyRig.rigPrefab == null) return null;
+            if (!animeCatalogue.TryGetStaffUniform(currentCity, spec.Body, post.Role, out var uniformAsset)) return null;
+
+            var root = new GameObject("staff:" + StaffRoleNames.Key(post.Role) + ":" + post.Id);
+            root.transform.SetParent(transform, false);
+            var rig = Instantiate(bodyRig.rigPrefab, root.transform, false);
+            rig.name = spec.RecipeKey;
+            var anim = rig.GetComponentInChildren<Animation>(true);
+            if (anim != null) anim.enabled = false;
+
+            var bones = ResolveRuntimeBones(rig.transform, bodyRig.boneNames);
+            var localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
+            var bodySkin = CreateAnimeSubRenderer(rig, "Body", bones, localBounds);
+            var hairSkin = CreateAnimeSubRenderer(rig, "Hair", bones, localBounds);
+
+            bodySkin.sharedMesh = uniformAsset.mesh;
+            bodySkin.sharedMaterials = new[] { GetAnimeStaffMaterial(uniformAsset.atlas) };
+            bodySkin.forceRenderingOff = true;
+
+            bool hasHair = animeCatalogue.TryGetHair(spec.Body, spec.HairCut, spec.WearsHat, out var hairMesh);
+            hairSkin.sharedMesh = hasHair ? hairMesh : null;
+            hairSkin.sharedMaterials = new[] { GetAnimeHairMaterial() };
+            hairSkin.gameObject.SetActive(hasHair);
+            hairSkin.forceRenderingOff = true;
+
+            var target = root.AddComponent<StationVisibilityTarget>();
+            target.Configure(StationPartRole.Actor, Array.Empty<int>(), isParked: true);
+            target.Refresh();
+            target.Apply(StationDrawMode.Hidden, null);
+
+            var aIdle = bodyRig.Clip("Idle");
+            var aWait = bodyRig.Clip("Wait") ?? aIdle;
+            var aSit = bodyRig.Clip("Sit") ?? aWait;
+            var aWalk = bodyRig.Clip("Walk") ?? bodyRig.Clip("WalkSlow") ?? aIdle;
+
+            var actor = new StaffActor {
+                Post = post,
+                Legs = legs,
+                Duration = duration,
+                Stagger = stagger,
+                BaseAction = baseClip,
+                BasePhase = StationStaffWorkPoser.WorkPhase(post.Id, baseClip),
+                Moving = legs.Length > 1,
+                Root = root,
+                RootTransform = root.transform,
+                Rig = rig,
+                Skin = bodySkin,
+                HairSkin = hairSkin,
+                IsAnime = true,
+                AnimeSpec = spec,
+                IdleClip = aIdle,
+                WaitClip = aWait,
+                SitClip = aSit,
+                WalkClip = aWalk,
+                Bones = StaffRigBones.Bind(rig.transform),
+                Target = target,
+                RootActive = true,
+                ForceRenderingOff = true,
+                CurrentPoint = post.BasePoint,
+                Height = post.Seated ? (spec.Body == AnimePersonBody.Man ? 1.42f : 1.32f) : AnimeHairCatalog.BaseHeightMetres(spec.Body),
+            };
+            target.ModeApplied += mode => {
+                actor.Visible = mode != StationDrawMode.Hidden;
+            };
+            return actor;
+        }
+
         StaffActor SpawnWorker(StaffPost post) {
             var legs = BuildLegs(post, out double duration);
             var baseClip = post.Task != StaffTask.None ? post.Task : StaffRoleNames.DefaultClip(post.Role, post.Seated);
@@ -329,6 +572,9 @@ namespace Metro.App.Views {
                 ? StationStaffWorkPoser.HashString((post.Id ?? "") + ":shift") / 4294967296.0 *
                   (post.Role == StaffRole.Office ? 60.0 : dwell * 0.75)
                 : 0.0;
+            if (animeCatalogue != null) {
+                return SpawnAnimeWorker(post, legs, duration, baseClip, stagger);
+            }
 
             var root = new GameObject("staff:" + StaffRoleNames.Key(post.Role) + ":" + post.Id);
             root.transform.SetParent(transform, false);
@@ -528,7 +774,9 @@ namespace Metro.App.Views {
                 }
 
                 actor.CurrentPoint = point;
-                actor.Height = (seated ? 1.38f : 1.72f) * scale;
+                float standingHeight = actor.IsAnime ? AnimeHairCatalog.BaseHeightMetres(actor.AnimeSpec.Body) : 1.72f;
+                float seatedHeight = actor.IsAnime ? (actor.AnimeSpec.Body == AnimePersonBody.Man ? 1.42f : 1.32f) : 1.38f;
+                actor.Height = (seated ? seatedHeight : standingHeight) * scale;
 
                 int band = 0;
                 bool gradeOwned = false;
@@ -572,13 +820,16 @@ namespace Metro.App.Views {
                     }
                     actor.Visible = actor.Target.LastMode != StationDrawMode.Hidden;
                 } else {
+                    if (actor.Target != null && (actor.Target.Parked || actor.Target.LastMode != StationDrawMode.Base)) {
+                        actor.Target.parked = false;
+                        actor.Target.Apply(StationDrawMode.Base, null);
+                    }
                     actor.Visible = true;
                 }
 
                 if (!actor.Visible) {
                     if (!actor.ForceRenderingOff && actor.Skin != null) {
-                        actor.Skin.forceRenderingOff = true;
-                        actor.ForceRenderingOff = true;
+                        SetStaffForceRenderingOff(actor, true);
                     }
                     continue;
                 }
@@ -591,8 +842,7 @@ namespace Metro.App.Views {
                     if (!inFrustum) {
                         actor.FrustumCulled = true;
                         if (!actor.ForceRenderingOff && actor.Skin != null) {
-                            actor.Skin.forceRenderingOff = true;
-                            actor.ForceRenderingOff = true;
+                            SetStaffForceRenderingOff(actor, true);
                         }
                         visibleCount++;
                         continue;
@@ -608,7 +858,12 @@ namespace Metro.App.Views {
                     Math.Abs((walking ? walkDistance : animTime) - actor.LastAnimTime) >= minDelta;
 
                 if (needsSample) {
-                    SampleStaffRig(actor.Rig, actor.Bones, walking, walkDistance, gait, task, (float)animTime);
+                    if (actor.IsAnime) {
+                        SampleStaffRigClips(actor.Rig, actor.Bones, actor.IdleClip, actor.WaitClip, actor.SitClip, actor.WalkClip,
+                            walking, walkDistance, gait, task, (float)animTime);
+                    } else {
+                        SampleStaffRig(actor.Rig, actor.Bones, walking, walkDistance, gait, task, (float)animTime);
+                    }
                     actor.Sampled = true;
                     actor.LastAnimWalking = walking;
                     actor.LastAnimTask = task;
@@ -616,8 +871,7 @@ namespace Metro.App.Views {
                 }
 
                 if (actor.ForceRenderingOff && actor.Skin != null) {
-                    actor.Skin.forceRenderingOff = false;
-                    actor.ForceRenderingOff = false;
+                    SetStaffForceRenderingOff(actor, false);
                 }
 
                 visibleCount++;
@@ -632,20 +886,34 @@ namespace Metro.App.Views {
             SyncTrainDrivers(consists, simTimeSeconds, hasCam, camPos, activeLevel, everyStorey);
         }
 
-        void SampleStaffRig(GameObject rig, StaffRigBones bones, bool walking, double walkDistance, float gait, StaffTask task, float animTime) {
+        void SampleStaffRig(GameObject rig, StaffRigBones bones, bool walking, double walkDistance, float gait, StaffTask task, float animTime) =>
+            SampleStaffRigClips(rig, bones, idleClip, waitClip, sitClip, walkClip, walking, walkDistance, gait, task, animTime);
+
+        static void SampleStaffRigClips(
+            GameObject rig,
+            StaffRigBones bones,
+            AnimationClip idle,
+            AnimationClip wait,
+            AnimationClip sit,
+            AnimationClip walk,
+            bool walking,
+            double walkDistance,
+            float gait,
+            StaffTask task,
+            float animTime) {
             if (rig == null) return;
             if (walking) {
-                if (gait <= 0.05f && idleClip != null) {
-                    idleClip.SampleAnimation(rig, 0f);
-                } else if (walkClip != null) {
+                if (gait <= 0.05f && idle != null) {
+                    idle.SampleAnimation(rig, 0f);
+                } else if (walk != null) {
                     double frac = ModPositive(walkDistance / WalkStride, 1.0);
-                    float sampleT = (float)(frac * Math.Min(WalkCycleSeconds, walkClip.length));
-                    walkClip.SampleAnimation(rig, Mathf.Min(sampleT, Mathf.Max(0f, walkClip.length - 0.0001f)));
+                    float sampleT = (float)(frac * Math.Min(WalkCycleSeconds, walk.length));
+                    walk.SampleAnimation(rig, Mathf.Min(sampleT, Mathf.Max(0f, walk.length - 0.0001f)));
                 }
                 return;
             }
             bool seated = StaffRoleNames.IsSeatedClip(task);
-            var baseClip = seated ? sitClip : waitClip;
+            var baseClip = seated ? sit : wait;
             if (baseClip != null) {
                 float baseT = seated ? Mathf.Min(StationStaffWorkPoser.SeatedBaseTime, Mathf.Max(0f, baseClip.length - 0.0001f)) : 0f;
                 baseClip.SampleAnimation(rig, baseT);
@@ -693,7 +961,7 @@ namespace Metro.App.Views {
                         }
                         world.ApplyRuntimeTarget(driver.Target);
                         if (driver.Target.LastMode == StationDrawMode.Hidden) {
-                            if (driver.Skin != null) driver.Skin.forceRenderingOff = true;
+                            SetDriverForceRenderingOff(driver, true);
                             continue;
                         }
                     }
@@ -701,12 +969,17 @@ namespace Metro.App.Views {
                     double t = simTimeSeconds + driver.Phase;
                     if (!driver.Sampled || double.IsNaN(driver.LastAnimTime) || Math.Abs(t - driver.LastAnimTime) >= 0.05) {
                         var task = driver.Express ? StaffTask.ExpressDriver : StaffTask.Driver;
-                        SampleStaffRig(driver.Rig, driver.Bones, walking: false, 0.0, 0f, task, (float)t);
+                        if (driver.IsAnime) {
+                            SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip, driver.WalkClip,
+                                walking: false, 0.0, 0f, task, (float)t);
+                        } else {
+                            SampleStaffRig(driver.Rig, driver.Bones, walking: false, 0.0, 0f, task, (float)t);
+                        }
                         driver.Sampled = true;
                         driver.LastAnimTime = t;
                     }
                     if (driver.Skin != null && driver.Skin.forceRenderingOff) {
-                        driver.Skin.forceRenderingOff = false;
+                        SetDriverForceRenderingOff(driver, false);
                     }
                 }
             }
@@ -725,8 +998,74 @@ namespace Metro.App.Views {
             }
         }
 
+        TrainDriverActor SpawnAnimeDriver(TrainConsistView consist) {
+            var spec = AnimePeopleGenerator.GenerateStaff(currentCity, StaffRole.Driver, "driver:" + consist.TrainId);
+            var bodyRig = spec.Body == AnimePersonBody.Man ? animeManRig : animeWomanRig;
+            if (bodyRig == null || bodyRig.rigPrefab == null) return null;
+            if (!animeCatalogue.TryGetStaffUniform(currentCity, spec.Body, StaffRole.Driver, out var uniformAsset)) return null;
+
+            var root = new GameObject("staff:driver:" + consist.TrainId);
+            root.transform.SetParent(consist.Root.transform, false);
+            root.transform.localPosition = consist.DriverSeatLocalPos;
+            root.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            root.transform.localScale = Vector3.one;
+
+            var rig = Instantiate(bodyRig.rigPrefab, root.transform, false);
+            rig.name = spec.RecipeKey;
+            var anim = rig.GetComponentInChildren<Animation>(true);
+            if (anim != null) anim.enabled = false;
+
+            var bones = ResolveRuntimeBones(rig.transform, bodyRig.boneNames);
+            var localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
+            var bodySkin = CreateAnimeSubRenderer(rig, "Body", bones, localBounds);
+            var hairSkin = CreateAnimeSubRenderer(rig, "Hair", bones, localBounds);
+
+            bodySkin.sharedMesh = uniformAsset.mesh;
+            bodySkin.sharedMaterials = new[] { GetAnimeStaffMaterial(uniformAsset.atlas) };
+
+            bool hasHair = animeCatalogue.TryGetHair(spec.Body, spec.HairCut, spec.WearsHat, out var hairMesh);
+            hairSkin.sharedMesh = hasHair ? hairMesh : null;
+            hairSkin.sharedMaterials = new[] { GetAnimeHairMaterial() };
+            hairSkin.gameObject.SetActive(hasHair);
+
+            var target = root.AddComponent<StationVisibilityTarget>();
+            target.Configure(
+                StationPartRole.Train,
+                consist.LevelBands != null && consist.LevelBands.Length > 0 ? consist.LevelBands : new[] { consist.LevelMin },
+                isParked: false);
+            target.Refresh();
+            world?.BindRuntimeTarget(target);
+
+            var aIdle = bodyRig.Clip("Idle");
+            var aWait = bodyRig.Clip("Wait") ?? aIdle;
+            var aSit = bodyRig.Clip("Sit") ?? aWait;
+            var aWalk = bodyRig.Clip("Walk") ?? bodyRig.Clip("WalkSlow") ?? aIdle;
+            var task = consist.DriverExpress ? StaffTask.ExpressDriver : StaffTask.Driver;
+
+            return new TrainDriverActor {
+                TrainId = consist.TrainId,
+                Consist = consist,
+                Root = root,
+                Rig = rig,
+                Skin = bodySkin,
+                HairSkin = hairSkin,
+                IsAnime = true,
+                AnimeSpec = spec,
+                IdleClip = aIdle,
+                WaitClip = aWait,
+                SitClip = aSit,
+                WalkClip = aWalk,
+                Bones = StaffRigBones.Bind(rig.transform),
+                Target = target,
+                Express = consist.DriverExpress,
+                Phase = StationStaffWorkPoser.WorkPhase(consist.TrainId, task),
+                Active = true,
+            };
+        }
+
         TrainDriverActor SpawnDriver(TrainConsistView consist) {
             if (!HasBaseEntry || consist?.Root == null) return null;
+            if (animeCatalogue != null) return SpawnAnimeDriver(consist);
             var root = new GameObject("staff:driver:" + consist.TrainId);
             root.transform.SetParent(consist.Root.transform, false);
             root.transform.localPosition = consist.DriverSeatLocalPos;
@@ -879,6 +1218,10 @@ namespace Metro.App.Views {
                 if (!StationInstancedSurfaceDrawer.IntersectsFrustum(captureFrustumPlanes, in bounds, 0.5f)) continue;
                 actor.Skin.forceRenderingOff = false;
                 unhidden.Add(actor.Skin);
+                if (actor.HairSkin != null) {
+                    actor.HairSkin.forceRenderingOff = false;
+                    unhidden.Add(actor.HairSkin);
+                }
             }
         }
 
@@ -987,6 +1330,7 @@ namespace Metro.App.Views {
                 if (roleMaterials[i] != null) { DestroyNow(roleMaterials[i]); roleMaterials[i] = null; }
                 roleMaterialArrays[i] = null;
             }
+            DisposeAnimeMaterials();
             if (contactShadowMaterial != null) { DestroyNow(contactShadowMaterial); contactShadowMaterial = null; }
             supportResolver = null;
         }
@@ -1172,6 +1516,12 @@ namespace Metro.App.Views {
             newest = state;
             Current = this;
 
+            var animeCatalogue = PassengerCatalogueAnchor.HasExplicitInjection ? null : AnimePeopleCatalogueAnchor.Resolve();
+            if (animeCatalogue != null) {
+                state.View = StationStaffView.Build(context.RoleRoot(Role), animeCatalogue, context.Document?.City);
+                state.View.BindWorld(context.World, state.Support);
+                return;
+            }
             var catalogue = PassengerCatalogueAnchor.Resolve();
             if (catalogue == null) return;
             state.View = StationStaffView.Build(context.RoleRoot(Role), catalogue, context.Document?.City);
@@ -1184,12 +1534,20 @@ namespace Metro.App.Views {
 
             var view = state.View;
             if (view == null && state.Context != null) {
-                var catalogue = PassengerCatalogueAnchor.Resolve();
-                if (catalogue != null) {
+                var animeCatalogue = PassengerCatalogueAnchor.HasExplicitInjection ? null : AnimePeopleCatalogueAnchor.Resolve();
+                if (animeCatalogue != null) {
                     var doc = document ?? state.Context.Document;
                     state.Support = doc != null ? new PassengerSupportResolver(doc, index ?? state.Context.Index) : null;
-                    view = state.View = StationStaffView.Build(state.Context.RoleRoot(Role), catalogue, doc?.City);
+                    view = state.View = StationStaffView.Build(state.Context.RoleRoot(Role), animeCatalogue, doc?.City);
                     view.BindWorld(state.World, state.Support);
+                } else {
+                    var catalogue = PassengerCatalogueAnchor.Resolve();
+                    if (catalogue != null) {
+                        var doc = document ?? state.Context.Document;
+                        state.Support = doc != null ? new PassengerSupportResolver(doc, index ?? state.Context.Index) : null;
+                        view = state.View = StationStaffView.Build(state.Context.RoleRoot(Role), catalogue, doc?.City);
+                        view.BindWorld(state.World, state.Support);
+                    }
                 }
             }
             if (view == null) return;
