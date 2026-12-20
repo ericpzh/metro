@@ -685,5 +685,50 @@ namespace Metro.EditModeTests {
                 UnityEngine.Object.DestroyImmediate(previewGo);
             }
         }
+
+        [Test]
+        public void PavementAndGrassDragPublishesMeasureInMetresLikeBlocks() {
+            ArmTile("sidewalk");
+            var hover = StationCellFixture.Hit(4, 4, 0, true);
+            StationSurfaceTool.Aim(host, hover, Pointer(100, 100, 0));
+            Assert.IsNull(StationSurfaceTool.Preview.ToJson()?["measure"], "hovering without a drag omits measure");
+
+            Assert.IsTrue(StationSurfaceTool.Begin(host, hover, Pointer(100, 100, 20), 0, out var reason), reason);
+            var startMeasure = StationSurfaceTool.Preview.ToJson()?["measure"] as JObject;
+            Assert.IsNotNull(startMeasure, "press anchors a 1 × 1 m measure");
+            Assert.AreEqual(1, startMeasure.Value<int>("length"));
+            Assert.AreEqual(1, startMeasure.Value<int>("width"));
+
+            var far = StationCellFixture.Hit(8, 6, 0, true);
+            StationSurfaceTool.Aim(host, far, Pointer(260, 180, 80));
+            var rectMeasure = StationSurfaceTool.Preview.ToJson()?["measure"] as JObject;
+            Assert.IsNotNull(rectMeasure);
+            Assert.AreEqual(5, rectMeasure.Value<int>("length"));
+            Assert.AreEqual(3, rectMeasure.Value<int>("width"));
+            Assert.IsTrue(StationSurfaceTool.Finish(host, far, Pointer(260, 180, 120), out var code, out reason), code ?? reason);
+            Assert.IsNull(StationEditSession.Surface, "release clears surface preview and measure");
+
+            // Spaced 1D lawn drag publishes dominant-axis length × 1 m.
+            ArmTile("lawn", lineSpacing: 1);
+            var lawnDown = StationCellFixture.Hit(4, 4, 0, true);
+            var lawnFar = StationCellFixture.Hit(8, 6, 0, true);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, lawnDown, Pointer(100, 100, 200), 0, out reason), reason);
+            StationSurfaceTool.Aim(host, lawnFar, Pointer(260, 180, 260));
+            var spacedMeasure = StationSurfaceTool.Preview.ToJson()?["measure"] as JObject;
+            Assert.IsNotNull(spacedMeasure);
+            Assert.AreEqual(5, spacedMeasure.Value<int>("length"));
+            Assert.AreEqual(1, spacedMeasure.Value<int>("width"));
+            StationSurfaceTool.Cancel();
+
+            // Right-drag erase stays rectangular even when lineSpacing > 0.
+            ArmTile("sidewalk", lineSpacing: 2);
+            Assert.IsTrue(StationSurfaceTool.Begin(host, hover, Pointer(100, 100, 300, 2), 2, out reason), reason);
+            StationSurfaceTool.Aim(host, far, Pointer(260, 180, 360, 2));
+            var eraseMeasure = StationSurfaceTool.Preview.ToJson()?["measure"] as JObject;
+            Assert.IsNotNull(eraseMeasure);
+            Assert.AreEqual(5, eraseMeasure.Value<int>("length"));
+            Assert.AreEqual(3, eraseMeasure.Value<int>("width"));
+            StationSurfaceTool.Cancel();
+        }
     }
 }

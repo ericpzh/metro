@@ -129,6 +129,9 @@ export class TileEquipmentTool extends ToolController {
       ...(tileType ? { tileType, tileRot: tileRot ?? st.moduleRot, tileWidth: tileWidth ?? st.roofWidth } : {}),
     }
     this.draw([anchor])
+    if (isOutdoorSurfacePalette(tileType ?? st.moduleType)) {
+      this.ctx.showMeasure(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
+    }
   }
 
   onMove(info: PointerInfo): void {
@@ -169,13 +172,19 @@ export class TileEquipmentTool extends ToolController {
         this.cancelPreview()
         this.draw(this.cells(info))
       }
-      if (isTrussRun(st.moduleType)) {
+      if (isTrussRun(type)) {
         this.ctx.showMeasure(info.clientX, info.clientY, `${count * TRUSS_ROOF_BAY} m`)
         return
       }
       if (isOutdoorSurfacePalette(type) && drag.mode === 'add' && st.lineSpacing > 0) {
         const axis = lineAxis(drag.anchor, target)
         this.ctx.showMeasure(info.clientX, info.clientY, `${Math.abs(target[axis] - drag.anchor[axis]) + 1} m`)
+        return
+      }
+      if (isOutdoorSurfacePalette(type)) {
+        const dx = Math.abs(target[0] - drag.anchor[0]) + 1
+        const dy = Math.abs(target[1] - drag.anchor[1]) + 1
+        this.ctx.showMeasure(info.clientX, info.clientY, msg('length_value_m_width_value_m', dx, dy))
         return
       }
       const [stepX, stepY] = bayStep(st.moduleType, st.moduleRot, st.roofWidth)
@@ -291,6 +300,7 @@ export class TileEquipmentTool extends ToolController {
       const target = info.hit?.cell ?? drag.anchor
       this.multiPlace.refuse(this.ctx.scene(), this.cells(info), [target[0], target[1], drag.z])
       this.ctx.drag.current = null
+      this.ctx.clearMeasure()
       return
     }
     this.multiPlace.setNotice(false)

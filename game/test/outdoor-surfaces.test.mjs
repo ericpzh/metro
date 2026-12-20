@@ -583,6 +583,11 @@ test('sidewalk and lawn lineSpacing: 0 keeps rectangular drag, > 0 lays 1D space
   const rectPreview = dragRect([0, 0], [1, 1], 0)
   assert.equal(rectPreview.mods.length, 4)
   assert.equal(useStore.getState().station.modules.length, 4)
+  assert.deepEqual(
+    measures.slice(-2),
+    ['长 1 m × 宽 1 m', '长 2 m × 宽 2 m'],
+    'rectangular pavement drag reports length × width in metres like blocks',
+  )
 
   // 2. Spacing 1 (超短, step 2) on sidewalk: diagonal drag (0,3) -> (4,5) snaps to dominant X axis -> (0,3),(2,3),(4,3).
   useStore.setState({ lineSpacing: 1 })

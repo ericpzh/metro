@@ -364,7 +364,11 @@ For 3D lawns, use the renderer, Unity, and Unity assets skills. The `lawn` famil
 in Web `catalog.ts` `supportsLinePlacement` + `TileEquipmentTool.ts` and Unity
 `StationModuleRuns.SupportsLineSpacing` — keeping `SupportsDragPlacement = false` so
 `StationSurfaceTool` remains owner — + `StationSurfaceTool.DragCells`, with right-drag erase
-always remaining rectangular), eyedropper variant/thickness adoption, and the shared `Tab`-toggled raised (`0.10 m`) / flush
+always remaining rectangular), block-parity drag size readout in metres across Web
+(`TileEquipmentTool.ts` + `DeleteTool.ts` using `length_1_m_width_1_m` / `length_value_m_width_value_m`,
+keeping `{N} m` for 1D spaced drags) and Unity (`StationSurfaceTool.cs` `StationSurfacePreview`
+`measure: { length, width }` + `pointerMeasure.ts` `wantsSurfaceMeasure`/`surfaceMeasureText` +
+`unity-web/main.tsx`), eyedropper variant/thickness adoption, and the shared `Tab`-toggled raised (`0.10 m`) / flush
 (`cfg.flat: true`, `0.004 m`, `0 m` lift) height control across Web (`sim/outdoorSurfaces.ts`,
 `catalog.ts`, `PickTool.ts`, `OutdoorSurfaces.ts`) and Unity (`StationSurfaceRules`,
 `StationSurfaceTool`, `StationPointerRouter`, `StationModuleRuns`, `ModuleViews`). Web

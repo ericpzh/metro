@@ -29,8 +29,10 @@ namespace Metro.App {
         public bool Erase;
         /// <summary>The first refusal's code (`floor`, `occupied`, `opening`, `track`, …).</summary>
         public string Notice = "";
+        /// <summary>The footprint badge, in metres (1 cell = 1 m), populated during an active drag.</summary>
+        public int Length, Width;
 
-        public bool HasPlan => Cells.Count > 0 || Refused.Count > 0 || Notice.Length > 0;
+        public bool HasPlan => Cells.Count > 0 || Refused.Count > 0 || Notice.Length > 0 || (Length > 0 && Width > 0);
 
         public JObject ToJson() {
             if (!HasPlan) return null;
@@ -42,6 +44,9 @@ namespace Metro.App {
             };
             if (!string.IsNullOrEmpty(Variant)) json["variant"] = Variant;
             if (Flat) json["flat"] = true;
+            if (Length > 0 && Width > 0) {
+                json["measure"] = new JObject { ["length"] = Length, ["width"] = Width };
+            }
             json["cells"] = CellsJson(Cells);
             json["refused"] = CellsJson(Refused);
             return json;
@@ -182,6 +187,7 @@ namespace Metro.App {
                     return false;
                 }
             }
+            StationEditSession.Cells = null;
             gesture = new StationSurfaceGesture {
                 Anchor = cell,
                 Button = button,
@@ -246,7 +252,8 @@ namespace Metro.App {
             }
             var cells = DragCells(gesture, aimCell);
             var dragged = StationSurfacePlanner.Plan(host.Index, world, cells, gesture.Type, gesture.Rotation, gesture.Erase, null, gesture.Flat);
-            preview = PreviewOf(dragged, gesture.Anchor);
+            SurfaceMeasure(gesture, aimCell, out int length, out int width);
+            preview = PreviewOf(dragged, gesture.Anchor, length, width);
             StationEditSession.Surface = preview;
             hasAimCache = true;
             aimCacheHasGesture = true;
@@ -348,7 +355,18 @@ namespace Metro.App {
             };
         }
 
-        static StationSurfacePreview PreviewOf(StationSurfacePlan plan, StationCellKey anchor) {
+        static void SurfaceMeasure(StationSurfaceGesture active, StationCellKey target, out int length, out int width) {
+            if (!active.Erase && active.LineSpacing > 0) {
+                int axis = StationModuleRuns.LineAxis(active.Anchor, target);
+                length = axis == 0 ? Math.Abs(target.X - active.Anchor.X) + 1 : 1;
+                width = axis == 1 ? Math.Abs(target.Y - active.Anchor.Y) + 1 : 1;
+                return;
+            }
+            length = Math.Abs(target.X - active.Anchor.X) + 1;
+            width = Math.Abs(target.Y - active.Anchor.Y) + 1;
+        }
+
+        static StationSurfacePreview PreviewOf(StationSurfacePlan plan, StationCellKey anchor, int length = 0, int width = 0) {
             var preview = new StationSurfacePreview {
                 Anchor = anchor,
                 Type = plan.Type,
@@ -356,6 +374,8 @@ namespace Metro.App {
                 Flat = plan.Flat,
                 Erase = plan.Erase,
                 Notice = plan.Reason ?? "",
+                Length = length,
+                Width = width,
             };
             preview.Cells.AddRange(plan.Accepted);
             preview.Refused.AddRange(plan.Refused);

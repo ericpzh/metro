@@ -5,7 +5,9 @@ import {
   MEASURE_OFFSET,
   measurePosition,
   measureText,
+  surfaceMeasureText,
   wantsMeasure,
+  wantsSurfaceMeasure,
 } from '../../game/src/unity-web/pointerMeasure.ts'
 
 // The pointer's drag size label (plan 27 §7). The C# publishes `cells.measure` as the
@@ -40,4 +42,15 @@ test('the label sits just off the pointer, inside the canvas', () => {
     left: 100 + MEASURE_OFFSET.x,
     top: 50 + MEASURE_OFFSET.y,
   })
+})
+
+test('pavement and grass drags format their footprint in metres like blocks', () => {
+  assert.equal(wantsSurfaceMeasure({ type: 'sidewalk', measure: { length: 4, width: 3 } }), true)
+  assert.equal(wantsSurfaceMeasure({ type: 'lawn', erase: true, measure: { length: 5, width: 2 } }), true)
+  assert.equal(wantsSurfaceMeasure({ type: 'sidewalk' }), false)
+  assert.equal(wantsSurfaceMeasure({ type: 'lawn', measure: { length: 0, width: 2 } }), false)
+  assert.equal(wantsSurfaceMeasure({ type: 'other', measure: { length: 2, width: 2 } }), false)
+  assert.equal(surfaceMeasureText({ type: 'sidewalk', measure: { length: 4, width: 3 } }, 'zh'), '4 × 3 米')
+  assert.equal(surfaceMeasureText({ type: 'lawn', measure: { length: 4, width: 3 } }, 'en'), '4 × 3 m')
+  assert.equal(surfaceMeasureText({ type: 'sidewalk' }, 'en'), '')
 })

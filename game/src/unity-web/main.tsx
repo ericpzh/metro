@@ -19,7 +19,13 @@ import { getLanguage, initLanguage, useLanguage } from '../app/i18n.ts'
 import { isBenchmarkPath } from '../app/languageRoute.ts'
 import { msg, subscribeLanguage, t } from '../sim/i18n.ts'
 import type { ExampleStationId } from '../data/reference-station.ts'
-import { measurePosition, measureText, wantsMeasure, type CellsPayload } from './pointerMeasure.ts'
+import {
+  measurePosition,
+  measureText,
+  surfaceMeasureText,
+  type CellsPayload,
+  type SurfacePayload,
+} from './pointerMeasure.ts'
 import {
   bindUnityLoadingCommand,
   dismissUnityLoadingForReject,
@@ -989,9 +995,10 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     pointerAt = { clientX: event.clientX, clientY: event.clientY }
   }
   canvas.addEventListener('pointermove', trackPointer, { passive: true })
-  const showMeasure = (cells: CellsPayload | null): void => {
+  const showMeasure = (cells: CellsPayload | null, surface: SurfacePayload | null = null): void => {
     const english = document.documentElement.lang === 'en'
-    const label = wantsMeasure(cells) ? measureText(cells, english ? 'en' : 'zh') : ''
+    const lang = english ? 'en' : 'zh'
+    const label = surfaceMeasureText(surface, lang) || measureText(cells, lang)
     if (!label) { measureChip.hidden = true; return }
     const at = measurePosition(pointerAt.clientX, pointerAt.clientY, canvas.getBoundingClientRect())
     measureChip.textContent = label
@@ -1126,7 +1133,10 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   const adoptEdit = (): void => {
     const state = stationBridge.getSnapshot().state
     const edit = state.edit as Record<string, unknown> | null | undefined
-    showMeasure((edit?.cells as CellsPayload | null | undefined) ?? null)
+    showMeasure(
+      (edit?.cells as CellsPayload | null | undefined) ?? null,
+      (edit?.surface as SurfacePayload | null | undefined) ?? null,
+    )
     if (!edit) return
     // The pointer router's **build outcome** (`state.edit.notice`, plan 28 §4): a press the
     // surface refused, a click that deliberately changed nothing, or a stale gesture. The host

@@ -146,6 +146,7 @@ export class DeleteTool extends ToolController {
           tileType: picked.type, tileRot: picked.rot ?? 0,
         }
         new TileEquipmentTool(this.ctx).refreshHover()
+        this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
         return
       }
       if (picked.type === 'roof' || (picked.type === 'stair' && picked.cfg.block)) {

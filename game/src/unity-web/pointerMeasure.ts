@@ -23,6 +23,13 @@ export interface CellsPayload {
   measure?: CellsMeasure | null
 }
 
+/** The `surface` object as the bridge carries it (pavement / lawn drag footprint). */
+export interface SurfacePayload {
+  type?: string
+  erase?: boolean
+  measure?: CellsMeasure | null
+}
+
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0
 
@@ -34,11 +41,26 @@ const isCount = (value: unknown): value is number =>
  */
 const MEASURED_KINDS = new Set(['add', 'floor', 'ceiling', 'cut', 'erase', 'wall', 'delete'])
 
+const MEASURED_SURFACES = new Set(['sidewalk', 'lawn'])
+
 /** True when this `cells` payload is a footprint the pointer should label. */
 export function wantsMeasure(cells: CellsPayload | null | undefined): boolean {
   if (!cells || typeof cells.kind !== 'string' || !MEASURED_KINDS.has(cells.kind)) return false
   const measure = cells.measure
   return !!measure && isCount(measure.length) && isCount(measure.width)
+}
+
+/** True when this `surface` payload is an active pavement/lawn drag footprint to label. */
+export function wantsSurfaceMeasure(surface: SurfacePayload | null | undefined): boolean {
+  if (!surface || typeof surface.type !== 'string' || !MEASURED_SURFACES.has(surface.type)) return false
+  const measure = surface.measure
+  return !!measure && isCount(measure.length) && isCount(measure.width)
+}
+
+function formatMeasure(measure: CellsMeasure, language: 'zh' | 'en'): string {
+  const length = Math.round(measure.length)
+  const width = Math.round(measure.width)
+  return language === 'en' ? `${length} × ${width} m` : `${length} × ${width} 米`
 }
 
 /**
@@ -47,10 +69,13 @@ export function wantsMeasure(cells: CellsPayload | null | undefined): boolean {
  */
 export function measureText(cells: CellsPayload | null | undefined, language: 'zh' | 'en' = 'zh'): string {
   if (!cells || !wantsMeasure(cells)) return ''
-  const measure = cells.measure!
-  const length = Math.round(measure.length)
-  const width = Math.round(measure.width)
-  return language === 'en' ? `${length} × ${width} m` : `${length} × ${width} 米`
+  return formatMeasure(cells.measure!, language)
+}
+
+/** The label's words for an active pavement (`sidewalk`) or grass (`lawn`) drag. */
+export function surfaceMeasureText(surface: SurfacePayload | null | undefined, language: 'zh' | 'en' = 'zh'): string {
+  if (!surface || !wantsSurfaceMeasure(surface)) return ''
+  return formatMeasure(surface.measure!, language)
 }
 
 /**
