@@ -618,5 +618,67 @@ namespace Metro.Tests {
                 UnityEngine.Object.DestroyImmediate(root);
             }
         }
+
+        [Test]
+        public void FloorStandingCurtainWallsStackOnTopOfStandingDoors() {
+            var cells = new JArray {
+                new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" },
+                new JObject { ["x"] = 1, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" },
+                new JObject { ["x"] = 2, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" },
+                new JObject { ["x"] = 3, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" },
+                new JObject { ["x"] = 4, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" },
+                new JObject { ["x"] = 5, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" },
+            };
+            var baseModules = new JArray {
+                Module("d-0", "door", 0, 0, 0, 2, 0, new JObject { ["variant"] = "glass-2" }),
+                Module("d-1", "door", 2, 0, 0, 2, 0, new JObject { ["variant"] = "glass-2" }),
+                Module("d-tall", "door", 4, 0, 0, 2, 0, new JObject { ["variant"] = "glass-2", ["height"] = 3 }),
+            };
+            var read = Read(Save(baseModules, cells));
+
+            // A 4x2 curtain wall aimed at one of two adjacent 2 m doors clamps across both doors at z = 2.
+            var transomSpan = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 4, Rotation = 2, CurtainHeight = 2,
+                TargetModuleId = "d-0",
+                Hit = new StationPlacementHit(1, 0, 2, 1, 0, 2, true, new StationPoint(1.4, .01, 3), 3),
+            });
+            Assert.IsTrue(transomSpan.Ok, transomSpan.Reason);
+            Assert.IsEmpty(transomSpan.ColliderIds);
+            Assert.AreEqual(0, transomSpan.Candidate.X);
+            Assert.AreEqual(0, transomSpan.Candidate.Y);
+            Assert.AreEqual(2, transomSpan.Candidate.Z);
+            Assert.AreEqual(0, transomSpan.Candidate.Rotation, "curtain stacked on doors aligns to door facing edge");
+
+            // A curtain wall also stacks on a 3 m door at z = 3.
+            var overTall = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 2, Rotation = 2, CurtainHeight = 2,
+                TargetModuleId = "d-tall",
+                Hit = new StationPlacementHit(4, 0, 3, 4, 0, 3, true, new StationPoint(4.5, .01, 4), 4),
+            });
+            Assert.IsTrue(overTall.Ok, overTall.Reason);
+            Assert.IsEmpty(overTall.ColliderIds);
+            Assert.AreEqual(4, overTall.Candidate.X);
+            Assert.AreEqual(3, overTall.Candidate.Z);
+            Assert.AreEqual(0, overTall.Candidate.Rotation);
+
+            // Vertical gap above a 2 m door remains refused.
+            var gapAboveDoor = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 2, Rotation = 0, CurtainHeight = 2,
+                Hit = new StationPlacementHit(0, 0, 3, 0, 0, 3, true, new StationPoint(.5, .01, 4), 4),
+            });
+            Assert.IsFalse(gapAboveDoor.Ok);
+            Assert.AreEqual("floor", gapAboveDoor.Reason);
+
+            // Dragging horizontally along two adjacent 2 m doors lays a full upper curtain row in one run.
+            var runTemplate = new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 2, Rotation = 0, CurtainHeight = 2,
+                LockStackRotation = true,
+            };
+            var runPlan = StationModuleRuns.PlanRun(read.Index, runTemplate,
+                new StationCellKey(0, 0, 3), new StationCellKey(2, 0, 3), dragging: true, remove: false);
+            Assert.IsTrue(runPlan.Ok, runPlan.Reason);
+            Assert.AreEqual(2, runPlan.Accepted.Count, "dragging across two doors stacks two upper curtains");
+            Assert.IsTrue(runPlan.Accepted.All(d => d.Z == 2 && d.Rotation == 0));
+        }
     }
 }

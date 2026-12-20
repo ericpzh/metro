@@ -40,9 +40,12 @@ import {
   aimBracketSign,
   aimWallMountedFace,
   blockerLabels,
+  curtainStackHostCells,
+  curtainStackHostTopZ,
   equipmentReason,
   equipmentRefusalNotice,
   isCeilingHung,
+  isCurtainStackHost,
   isFloorCurtain,
   isWallMounted,
   wallDecorAnchorZ,
@@ -583,7 +586,7 @@ export class EquipmentTool extends ToolController {
     }, { calligraphyAxis: st.calligraphyAxis })
     const directHost = hit.moduleId ? st.station.modules.find((m) => m.id === hit.moduleId) : undefined
     let lineStackRot: number | undefined
-    if (st.moduleType === 'curtain-wall' && isFloorCurtain(directHost)) {
+    if (st.moduleType === 'curtain-wall' && isCurtainStackHost(directHost)) {
       const probe = this.buildPlacementModule(st.moduleType, anchor, 'line-stack-probe', undefined, directHost)
       if (probe && isFloorCurtain(probe)) {
         lineStackRot = normRot(probe.rot)
@@ -1355,19 +1358,19 @@ export class EquipmentTool extends ToolController {
     }
     if (mod?.type === 'glass' && isFloorCurtain(mod) && rot === undefined) {
       const curtain = mod
-      const host = isFloorCurtain(directTarget)
-        && directTarget.z + glassModuleSpec(directTarget.cfg?.variant, directTarget.cfg?.curtainHeight).h === cell[2]
+      const host = isCurtainStackHost(directTarget)
+        && curtainStackHostTopZ(directTarget) === cell[2]
         ? directTarget
         : !moduleFloorOk(st.station.cells, st.station.modules, curtain)
-          ? st.station.modules.find((placed) => isFloorCurtain(placed)
-            && placed.z + glassModuleSpec(placed.cfg?.variant, placed.cfg?.curtainHeight).h === cell[2]
+          ? st.station.modules.find((placed) => isCurtainStackHost(placed)
+            && curtainStackHostTopZ(placed) === cell[2]
             && normRot(placed.rot) === normRot(curtain.rot)
-            && glassCells(placed).some(([cx, cy]) => cx === cell[0] && cy === cell[1]))
-            ?? st.station.modules.find((placed) => isFloorCurtain(placed)
-              && placed.z + glassModuleSpec(placed.cfg?.variant, placed.cfg?.curtainHeight).h === cell[2]
-              && glassCells(placed).some(([cx, cy]) => cx === cell[0] && cy === cell[1]))
+            && curtainStackHostCells(placed).some(([cx, cy]) => cx === cell[0] && cy === cell[1]))
+            ?? st.station.modules.find((placed) => isCurtainStackHost(placed)
+              && curtainStackHostTopZ(placed) === cell[2]
+              && curtainStackHostCells(placed).some(([cx, cy]) => cx === cell[0] && cy === cell[1]))
           : undefined
-      if (host && isFloorCurtain(host)) {
+      if (host && isCurtainStackHost(host)) {
         mod = snapCurtainToStack(curtain, host, [cell[0], cell[1]], st.station.modules, st.station.cells)
       }
     }

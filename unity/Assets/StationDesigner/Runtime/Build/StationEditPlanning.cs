@@ -1448,32 +1448,35 @@ namespace Metro.Build {
 
             StationModuleRecord host = null;
             if (!string.IsNullOrEmpty(targetModuleId) && index.TryGetModule(targetModuleId, out var direct) &&
-                StationFootprints.IsFloorCurtain(direct) &&
+                StationFootprints.IsCurtainStackHost(direct) &&
                 !string.Equals(direct.Id, curtain.Id, StringComparison.Ordinal) &&
-                direct.Z + StationFootprints.GlassSpec(direct.Config).H == nearZ) {
+                StationFootprints.CurtainStackHostTopZ(direct) == nearZ) {
                 host = direct;
             } else if (!StationFootprints.ModuleFloorOk(ToRecord(curtain), index)) {
                 int wantRot = StationFootprints.NormRot(curtain.Rotation);
-                var list = index.ModulesOfType("glass");
                 StationModuleRecord fallback = null;
-                for (int i = 0; i < list.Count; i++) {
-                    var candidateHost = list[i];
-                    if (!StationFootprints.IsFloorCurtain(candidateHost)) continue;
-                    if (!string.IsNullOrEmpty(curtain.Id) &&
-                        string.Equals(candidateHost.Id, curtain.Id, StringComparison.Ordinal)) continue;
-                    if (candidateHost.Z + StationFootprints.GlassSpec(candidateHost.Config).H != nearZ) continue;
-                    var run = RunCells(candidateHost);
-                    if (!run.Exists(cell => (int)Math.Round(cell.X) == nearX && (int)Math.Round(cell.Y) == nearY)) continue;
-                    if (StationFootprints.NormRot(candidateHost.Rotation) == wantRot) { host = candidateHost; break; }
-                    if (fallback == null) fallback = candidateHost;
+                void ScanStackHosts(IReadOnlyList<StationModuleRecord> list) {
+                    if (host != null) return;
+                    for (int i = 0; i < list.Count; i++) {
+                        var candidateHost = list[i];
+                        if (!StationFootprints.IsCurtainStackHost(candidateHost)) continue;
+                        if (!string.IsNullOrEmpty(curtain.Id) &&
+                            string.Equals(candidateHost.Id, curtain.Id, StringComparison.Ordinal)) continue;
+                        if (StationFootprints.CurtainStackHostTopZ(candidateHost) != nearZ) continue;
+                        var run = RunCells(candidateHost);
+                        if (!run.Exists(cell => (int)Math.Round(cell.X) == nearX && (int)Math.Round(cell.Y) == nearY)) continue;
+                        if (StationFootprints.NormRot(candidateHost.Rotation) == wantRot) { host = candidateHost; return; }
+                        if (fallback == null) fallback = candidateHost;
+                    }
                 }
+                ScanStackHosts(index.ModulesOfType("glass"));
+                ScanStackHosts(index.ModulesOfType("door"));
                 if (host == null) host = fallback;
             }
             if (host == null) return false;
 
-            var hostSpec = StationFootprints.GlassSpec(host.Config);
-            int hostW = Math.Max(1, host.Width > 0 ? host.Width : hostSpec.W);
-            int stackZ = host.Z + hostSpec.H;
+            int hostW = Math.Max(1, StationFootprints.CurtainStackHostWidth(host));
+            int stackZ = StationFootprints.CurtainStackHostTopZ(host);
             int rot = StationFootprints.NormRot(host.Rotation);
             int w = Math.Max(1, curtain.Width > 0 ? curtain.Width : StationFootprints.GlassSpec(new ModuleConfig(curtain.Config)).W);
             // Same-width curtain aimed directly at a lower curtain aligns column-for-column on its grid bay.

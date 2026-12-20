@@ -2,9 +2,8 @@
 // it on the next. An already-carried piece owns the pointer from either this tool
 // or the 信息 card flow (GAME-SPEC §9.5).
 
-import { glassModuleSpec } from '../../sim/glassPanels.ts'
 import { firstAuthoredCell } from '../../sim/solidCellIndex.ts'
-import { aimBracketSign, aimWallMountedFace, calligraphyOnPillar, isCeilingHung, isFloorCurtain, isWallMounted, moveCandidate, moveDropReason, placementColliders, snapCurtainToStack, wallDecorAnchorZ, wallFaceOf } from '../../sim/placement.ts'
+import { aimBracketSign, aimWallMountedFace, calligraphyOnPillar, curtainStackHostTopZ, isCeilingHung, isCurtainStackHost, isFloorCurtain, isWallMounted, moveCandidate, moveDropReason, placementColliders, snapCurtainToStack, wallDecorAnchorZ, wallFaceOf } from '../../sim/placement.ts'
 import type { Module, Vec3i } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
 import { ToolController } from './ToolController.ts'
@@ -195,10 +194,10 @@ export class MoveController extends ToolController {
       return aimWallMountedFace(st.station.cells, aligned, h.cell, h.place, h.point, wallBacking, host)
     })()
     const stackHost = h && isFloorCurtain(current)
-      ? st.station.modules.find(m => m.id === h.moduleId && m.id !== current.id && isFloorCurtain(m)
-        && m.z + glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight).h === at.z)
+      ? st.station.modules.find(m => m.id === h.moduleId && m.id !== current.id && isCurtainStackHost(m)
+        && curtainStackHostTopZ(m) === at.z)
       : undefined
-    const stackCandidate = stackHost && isFloorCurtain(current) && isFloorCurtain(stackHost)
+    const stackCandidate = stackHost && isFloorCurtain(current) && isCurtainStackHost(stackHost)
       ? snapCurtainToStack(current, stackHost, [at.x, at.y], st.station.modules, st.station.cells)
       : null
     const { module: candidate, reason } = bracket && !pillarCandidate

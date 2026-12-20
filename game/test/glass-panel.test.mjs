@@ -580,6 +580,65 @@ test('floor-standing 玻璃幕墙 stacks vertically into full multi-row facade g
   assert.deepEqual(saved.state.modules.map((m) => [m.id, m.z]), [['c-0-0', 0], ['c-0-1', 0], ['c-1-0', 4], ['c-1-1', 4], ['c-2-span', 8]])
 })
 
+test('floor-standing 玻璃幕墙 can also stack on top of standing doors (2 m and 3 m)', () => {
+  const floor = [
+    { x: 0, y: 0, z: 0, fill: 'solid' },
+    { x: 1, y: 0, z: 0, fill: 'solid' },
+    { x: 2, y: 0, z: 0, fill: 'solid' },
+    { x: 3, y: 0, z: 0, fill: 'solid' },
+    { x: 4, y: 0, z: 0, fill: 'solid' },
+    { x: 5, y: 0, z: 0, fill: 'solid' },
+  ]
+  const doorLeft = { id: 'd-0', type: 'door', x: 0, y: 0, z: 0, w: 2, rot: 0, cfg: { variant: 'glass-2' } }
+  const doorRight = { id: 'd-1', type: 'door', x: 2, y: 0, z: 0, w: 2, rot: 0, cfg: { variant: 'glass-2' } }
+  const tallDoor = { id: 'd-tall', type: 'door', x: 4, y: 0, z: 0, w: 2, rot: 0, cfg: { variant: 'glass-2', height: 3 } }
+  const doors = [doorLeft, doorRight, tallDoor]
+
+  // A 4×2 curtain wall spans cleanly across two side-by-side 2 m double doors.
+  const transomSpan = curtain(0, 0, 2, 0, 'c-over-doors', '4x4', 2)
+  assert.equal(curtainStackSupportedCell(doors, 0, 0, 2, 0), true)
+  assert.equal(curtainStackSupportedCell(doors, 3, 0, 2, 0), true)
+  assert.equal(moduleFloorOk(floor, doors, transomSpan), true, '4 m transom rests on two 2 m doors')
+  assert.equal(equipmentReason(floor, doors, transomSpan), '', 'curtain wall stacks cleanly on top of doors with zero collision')
+  assert.deepEqual(placementColliders(doors, transomSpan), [])
+
+  // A curtain wall also stacks on a 3 m tall door at z = 3, and a second curtain can stack above the transom.
+  const overTall = curtain(4, 0, 3, 0, 'c-over-tall', '2x4', 2)
+  assert.equal(equipmentReason(floor, doors, overTall), '', 'curtain wall stacks on top of a 3 m door at z = 3')
+  const secondRow = curtain(0, 0, 4, 0, 'c-row-2', '4x4', 2)
+  assert.equal(equipmentReason(floor, [...doors, transomSpan], secondRow), '', 'curtain stacks on top of a door-supported curtain')
+
+  // Mixed support: a 4 m curtain spans across a 2 m door and an adjacent 2 m curtain wall.
+  const shortCurtain = curtain(2, 0, 0, 0, 'c-short', '2x4', 2)
+  assert.equal(equipmentReason(floor, [doorLeft, shortCurtain], transomSpan), '', 'curtain spans across a door and an adjacent 2 m curtain')
+
+  // Misaligned rotation or wrong elevation above a door remains refused.
+  assert.equal(equipmentReason(floor, doors, curtain(0, 0, 2, 1, 'c-rot', '2x4', 2)), 'floor', 'perpendicular rotation above door is refused')
+  assert.equal(equipmentReason(floor, doors, curtain(0, 0, 3, 0, 'c-gap', '2x4', 2)), 'floor', 'vertical gap above 2 m door is refused')
+
+  // Surface picking, snapping, and moving onto a door align elevation, run span, and facing edge.
+  const doorHit = placementSurface(
+    { modules: doors },
+    'curtain-wall',
+    { cell: [1, -1, 1], place: [1, -1, 1], solid: true, normal: [0, -1, 0], point: [1.4, -0.0001, 1.8], moduleId: doorLeft.id },
+  )
+  assert.deepEqual(doorHit.cell, [1, 0, 2], 'placementSurface snaps onto a 2 m door top elevation')
+  const tallDoorHit = placementSurface(
+    { modules: doors },
+    'curtain-wall',
+    { cell: [4, -1, 2], place: [4, -1, 2], solid: true, normal: [0, -1, 0], point: [4.5, -0.0001, 2.5], moduleId: tallDoor.id },
+  )
+  assert.deepEqual(tallDoorHit.cell, [4, 0, 3], 'placementSurface snaps onto a 3 m door top elevation')
+
+  const snappedWide = snapCurtainToStack(curtain(1, 0, 2, 2, 'c-snap', '4x4', 2), doorLeft, [1, 0], doors, floor)
+  assert.deepEqual([snappedWide.x, snappedWide.y, snappedWide.z, snappedWide.rot], [0, 0, 2, 0], '4 m curtain clamps across both doors and aligns facing edge')
+
+  const carried = curtain(0, 2, 0, 2, 'c-move', '2x4', 2)
+  const moved = moveCandidate(floor, [...doors, carried], carried, { x: 1, y: 0, z: 2 }, 2)
+  assert.equal(moved.reason, '', 'moving a curtain wall onto top of a door succeeds')
+  assert.deepEqual([moved.module.x, moved.module.y, moved.module.z, moved.module.rot], [0, 0, 2, 0])
+})
+
 test('stacked 玻璃幕墙 on a raised sidewalk shrinks bottom height so every row ends on exact integer metres', () => {
   for (const rot of [0, 1, 2, 3]) {
     const sidewalk = []

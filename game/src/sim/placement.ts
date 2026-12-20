@@ -50,7 +50,7 @@ import { EXIT_L, attachedExitLift, exitDoorCell, exitSpan, exitFloorAt, exitLift
 import { calligraphyBottom, calligraphyCourses } from './calligraphy.ts'
 import { GLASS_FRAME, glassModuleSpec, glassSpec, glassStandsOnFloor, glassWallCourses } from './glassPanels.ts'
 import { mirrorCells, mirrorSpan, mirrorWallCourses } from './mirrors.ts'
-import { doorHeightOf, doorPanelHeight } from './doors.ts'
+import { doorHeightOf, doorPanelHeight, doorSpec } from './doors.ts'
 import { GROUND_Z, groundHoleAt, groundHoleReader, virtualSolidAt } from './ground.ts'
 import { lineMapSpec, LINE_MAP_FRAME_PAD, lineMapWallCourses } from './linemaps.ts'
 import { liftFootprintCells, liftSizeOf } from './lifts.ts'
@@ -184,16 +184,33 @@ export function isFloorCurtain(m: Module | undefined | null): m is Extract<Modul
   return !!m && m.type === 'glass' && glassStandsOnFloor(glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight))
 }
 
+/** True when a floor-standing 玻璃幕墙 may stack directly on top of `m` (another curtain wall or a standing door). */
+export function isCurtainStackHost(m: Module | undefined | null): m is Extract<Module, { type: 'glass' | 'door' }> {
+  return isFloorCurtain(m) || (!!m && m.type === 'door')
+}
+
+/** Elevation `z` at which a floor-standing 玻璃幕墙 rests directly on top of `host`. */
+export function curtainStackHostTopZ(host: Extract<Module, { type: 'glass' | 'door' }>): number {
+  return host.type === 'door'
+    ? host.z + doorHeightOf(host.cfg?.height)
+    : host.z + glassModuleSpec(host.cfg?.variant, host.cfg?.curtainHeight).h
+}
+
+/** Every cell along a curtain stack host's run (`w` cells along local +x). */
+export function curtainStackHostCells(host: Extract<Module, { type: 'glass' | 'door' }>): Array<[number, number, number]> {
+  return host.type === 'door' ? doorCells(host) : glassCells(host)
+}
+
 /**
- * The run cell of a floor-standing curtain `host` closest to world `point`, projected
- * onto `host`'s own local run axis so ray hits on the exterior leading edge never
+ * The run cell of a curtain stack `host` (floor-standing curtain or door) closest to world `point`,
+ * projected onto `host`'s own local run axis so ray hits on the exterior leading edge never
  * round off into the neighbouring tile.
  */
 export function curtainStackCell(
-  host: Extract<Module, { type: 'glass' }>,
+  host: Extract<Module, { type: 'glass' | 'door' }>,
   point?: readonly [number, number, number?],
 ): [number, number] {
-  const run = glassCells(host)
+  const run = curtainStackHostCells(host)
   if (!point || run.length <= 1) return [run[0][0], run[0][1]]
   const [along] = rotateLocal(-normRot(host.rot), point[0] - (host.x + 0.5), point[1] - (host.y + 0.5))
   const idx = Math.max(0, Math.min(run.length - 1, Math.round(along)))
@@ -202,7 +219,8 @@ export function curtainStackCell(
 
 /**
  * True when a floor-standing curtain cell `(bx, by)` at elevation `z` with facing `rot`
- * rests directly on top of a coplanar lower floor-standing curtain wall whose top meets `z`.
+ * rests directly on top of a coplanar lower floor-standing curtain wall or standing door
+ * whose top meets `z`.
  */
 export function curtainStackSupportedCell(
   modules: readonly Module[],
@@ -214,32 +232,34 @@ export function curtainStackSupportedCell(
 ): boolean {
   const wantRot = normRot(rot)
   for (const other of modules) {
-    if (!isFloorCurtain(other) || (excludeId !== undefined && other.id === excludeId)) continue
+    if (!isCurtainStackHost(other) || (excludeId !== undefined && other.id === excludeId)) continue
     if (normRot(other.rot) !== wantRot) continue
-    const spec = glassModuleSpec(other.cfg?.variant, other.cfg?.curtainHeight)
-    if (other.z + spec.h !== z) continue
-    if (glassCells(other).some(([cx, cy]) => cx === bx && cy === by)) return true
+    if (curtainStackHostTopZ(other) !== z) continue
+    if (curtainStackHostCells(other).some(([cx, cy]) => cx === bx && cy === by)) return true
   }
   return false
 }
 
 /**
- * Snap a floor-standing 玻璃幕墙 onto the top of a lower curtain `host` (or any
- * coplanar lower curtain whose top matches `curtain.z`). Aligns elevation and facing
+ * Snap a floor-standing 玻璃幕墙 onto the top of a lower curtain or door `host` (or any
+ * coplanar lower curtain/door whose top matches `curtain.z`). Aligns elevation and facing
  * edge with `host` and clamps multi-cell widths inward into the contiguous supported
- * row along `host`'s run axis so full curtain-wall grids stack cleanly.
+ * row along `host`'s run axis so full curtain-wall grids and transoms above doors stack cleanly.
  */
 export function snapCurtainToStack(
   curtain: Extract<Module, { type: 'glass' }>,
-  host: Extract<Module, { type: 'glass' }>,
+  host: Extract<Module, { type: 'glass' | 'door' }>,
   nearCell: readonly [number, number],
   modules: readonly Module[],
   cells: readonly Cell[],
 ): Extract<Module, { type: 'glass' }> {
-  if (!isFloorCurtain(curtain) || !isFloorCurtain(host) || host.id === curtain.id) return curtain
-  const hostSpec = glassModuleSpec(host.cfg?.variant, host.cfg?.curtainHeight)
-  const hostW = host.w > 0 ? host.w : hostSpec.w
-  const stackZ = host.z + hostSpec.h
+  if (!isFloorCurtain(curtain) || !isCurtainStackHost(host) || host.id === curtain.id) return curtain
+  const hostW = host.w > 0
+    ? host.w
+    : host.type === 'door'
+      ? doorSpec(host.cfg?.variant).w
+      : glassModuleSpec(host.cfg?.variant, host.cfg?.curtainHeight).w
+  const stackZ = curtainStackHostTopZ(host)
   const rot = normRot(host.rot)
   const w = curtain.w > 0 ? curtain.w : glassModuleSpec(curtain.cfg?.variant, curtain.cfg?.curtainHeight).w
   // Same-width curtain aimed directly at a lower curtain aligns column-for-column on its grid bay.
@@ -3682,12 +3702,12 @@ export function moveCandidate(
     ? snapPsdEndCover(moved, modules) ?? moved
     : snapPsdEnd(moved, modules)
   if (isFloorCurtain(moved) && !moduleFloorOk(cells, modules, moved)) {
-    // When moving a floor-standing curtain wall onto the top of another curtain wall,
-    // snap its facing edge and run alignment to the supporting lower curtain.
-    const host = modules.find((m) => isFloorCurtain(m) && m.id !== moved.id
-      && m.z + glassModuleSpec(m.cfg?.variant, m.cfg?.curtainHeight).h === at.z
-      && glassCells(m).some(([cx, cy]) => cx === at.x && cy === at.y))
-    if (host && isFloorCurtain(host)) {
+    // When moving a floor-standing curtain wall onto the top of another curtain wall or door,
+    // snap its facing edge and run alignment to the supporting lower host.
+    const host = modules.find((m) => isCurtainStackHost(m) && m.id !== moved.id
+      && curtainStackHostTopZ(m) === at.z
+      && curtainStackHostCells(m).some(([cx, cy]) => cx === at.x && cy === at.y))
+    if (host && isCurtainStackHost(host)) {
       moved = snapCurtainToStack(moved, host, [at.x, at.y], modules, cells)
     }
   }

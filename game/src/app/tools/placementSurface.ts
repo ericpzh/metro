@@ -1,5 +1,4 @@
-import { glassModuleSpec } from '../../sim/glassPanels.ts'
-import { curtainStackCell, isCeilingHung, isFloorCurtain, isOutdoorSurface } from '../../sim/placement.ts'
+import { curtainStackCell, curtainStackHostTopZ, isCeilingHung, isCurtainStackHost, isFloorCurtain, isOutdoorSurface } from '../../sim/placement.ts'
 import type { Module, StationData } from '../../sim/types.ts'
 import type { PickResult } from '../../render/scene.ts'
 
@@ -24,9 +23,9 @@ export function placementSurface(
     return { ...hit, cell, place: cell }
   }
   const wantsCurtain = piece === 'curtain-wall' || (typeof piece !== 'string' && isFloorCurtain(piece))
-  if (wantsCurtain && isFloorCurtain(host) && (typeof piece === 'string' || piece.id !== host.id)) {
+  if (wantsCurtain && isCurtainStackHost(host) && (typeof piece === 'string' || piece.id !== host.id)) {
     const [cx, cy] = curtainStackCell(host, hit.point)
-    const stackZ = host.z + glassModuleSpec(host.cfg?.variant, host.cfg?.curtainHeight).h
+    const stackZ = curtainStackHostTopZ(host)
     const cell: [number, number, number] = [cx, cy, stackZ]
     return { ...hit, cell, place: cell, solid: true }
   }

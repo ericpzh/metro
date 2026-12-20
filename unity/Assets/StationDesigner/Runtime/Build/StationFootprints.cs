@@ -700,13 +700,34 @@ namespace Metro.Build {
             module != null && string.Equals(module.Type, "glass", StringComparison.Ordinal) &&
             GlassStandsOnFloor(module.Config);
 
+        /// <summary>True when a floor-standing 玻璃幕墙 may stack directly on top of <paramref name="module"/> (another curtain wall or a standing door).</summary>
+        public static bool IsCurtainStackHost(StationModuleRecord module) =>
+            IsFloorCurtain(module) || (module != null && string.Equals(module.Type, "door", StringComparison.Ordinal));
+
+        /// <summary>Elevation <c>z</c> at which a floor-standing 玻璃幕墙 rests directly on top of <paramref name="host"/>.</summary>
+        public static int CurtainStackHostTopZ(StationModuleRecord host) {
+            if (host == null) return 0;
+            if (string.Equals(host.Type, "door", StringComparison.Ordinal))
+                return host.Z + DoorHeightCells(host.Config);
+            return host.Z + GlassSpec(host.Config).H;
+        }
+
+        /// <summary>Run width in cells of a curtain stack host (floor-standing curtain or standing door).</summary>
+        public static int CurtainStackHostWidth(StationModuleRecord host) {
+            if (host == null) return 1;
+            if (host.Width > 0) return host.Width;
+            if (string.Equals(host.Type, "door", StringComparison.Ordinal))
+                return host.Config != null && host.Config.Text("variant").EndsWith("-2", StringComparison.Ordinal) ? 2 : 1;
+            return Math.Max(1, GlassSpec(host.Config).W);
+        }
+
         /// <summary>
-        /// The run cell of a floor-standing curtain <paramref name="host"/> closest to world
-        /// <paramref name="point"/>, projected onto <paramref name="host"/>'s local run axis so
+        /// The run cell of a curtain stack <paramref name="host"/> (floor-standing curtain or door) closest
+        /// to world <paramref name="point"/>, projected onto <paramref name="host"/>'s local run axis so
         /// hits right on the exterior leading edge never round into the neighbouring tile.
         /// </summary>
         public static void CurtainStackCell(StationModuleRecord host, StationPoint? point, out int cellX, out int cellY) {
-            int run = Math.Max(1, host.Width > 0 ? host.Width : GlassSpec(host.Config).W);
+            int run = Math.Max(1, CurtainStackHostWidth(host));
             int idx = 0;
             if (point.HasValue && run > 1) {
                 RotateLocal(-NormRot(host.Rotation), point.Value.X - (host.X + 0.5), point.Value.Y - (host.Y + 0.5),
@@ -721,26 +742,27 @@ namespace Metro.Build {
         /// <summary>
         /// True when a floor-standing curtain cell (<paramref name="bx"/>, <paramref name="by"/>)
         /// at elevation <paramref name="z"/> and facing <paramref name="rot"/> rests directly on
-        /// top of a coplanar lower floor-standing curtain wall whose top meets <paramref name="z"/>.
+        /// top of a coplanar lower floor-standing curtain wall or standing door whose top meets <paramref name="z"/>.
         /// </summary>
         public static bool CurtainStackSupportedCell(StationIndex index, int bx, int by, int z, int rot, string excludeId = null) {
             if (index == null) return false;
             int wantRot = NormRot(rot);
-            var list = index.ModulesOfType("glass");
-            for (int i = 0; i < list.Count; i++) {
-                var other = list[i];
-                if (!IsFloorCurtain(other)) continue;
-                if (!string.IsNullOrEmpty(excludeId) && string.Equals(other.Id, excludeId, StringComparison.Ordinal)) continue;
-                if (NormRot(other.Rotation) != wantRot) continue;
-                var spec = GlassSpec(other.Config);
-                if (other.Z + spec.H != z) continue;
-                int run = Math.Max(1, other.Width > 0 ? other.Width : spec.W);
-                for (int j = 0; j < run; j++) {
-                    RotateLocal(other.Rotation, j, 0, out var dx, out var dy);
-                    if (other.X + (int)Math.Round(dx) == bx && other.Y + (int)Math.Round(dy) == by) return true;
+            bool SupportedByList(IReadOnlyList<StationModuleRecord> list) {
+                for (int i = 0; i < list.Count; i++) {
+                    var other = list[i];
+                    if (!IsCurtainStackHost(other)) continue;
+                    if (!string.IsNullOrEmpty(excludeId) && string.Equals(other.Id, excludeId, StringComparison.Ordinal)) continue;
+                    if (NormRot(other.Rotation) != wantRot) continue;
+                    if (CurtainStackHostTopZ(other) != z) continue;
+                    int run = Math.Max(1, CurtainStackHostWidth(other));
+                    for (int j = 0; j < run; j++) {
+                        RotateLocal(other.Rotation, j, 0, out var dx, out var dy);
+                        if (other.X + (int)Math.Round(dx) == bx && other.Y + (int)Math.Round(dy) == by) return true;
+                    }
                 }
+                return false;
             }
-            return false;
+            return SupportedByList(index.ModulesOfType("glass")) || SupportedByList(index.ModulesOfType("door"));
         }
 
         public static bool ModuleFloorOk(StationModuleRecord module, StationIndex index) {

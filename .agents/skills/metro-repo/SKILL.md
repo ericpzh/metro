@@ -333,10 +333,17 @@ across Web (`sim/doors.ts`, `DoorModel.ts`, `GlassModel.ts`, `sim/placement.ts`,
 `ModuleViews.cs`, `StationEditPlanning.cs`, `StationPointerRouter.cs`, `StationCellTool.cs`,
 `StationModuleRuns.cs`, `StationCellEditPlanning.cs`, `StationModuleGroups.cs`). Keep
 `DOOR_FRAME.meetGap = 0` so double-door leaves meet flush with no center slit, guard curtain-wall
-cutouts when `doorHeight === curtainHeight` (and refuse taller doors in shorter curtains), and
+cutouts when `doorHeight === curtainHeight` (and refuse taller doors in shorter curtains), allow
+floor-standing `curtain-wall` panels to stack on top of standing `door` modules at
+`z + doorHeight` (2 m or 3 m, including multi-door and mixed door/curtain spans, surface aim,
+move snapping, and stacked drag runs via `isCurtainStackHost` / `curtainStackHostTopZ` in Web
+`sim/placement.ts`, `placementSurface.ts`, `EquipmentTool.ts`, `MoveController.ts` and
+`StationFootprints.IsCurtainStackHost` / `CurtainStackHostTopZ` / `CurtainStackHostWidth`,
+`StationEditPlanning.cs`, `StationCellTool.cs`, `StationPointerRouter.cs` in Unity), and
 export all 12 door GLBs (`door-{steel,wood,glass}-{1,2}` and `-h3`) plus prefabs and rigid LODs
 via `tools/unity-assets/export-opening.mjs`, `ReviewOpening.cs`, `catalogue.json`, and
-`build-runtime-views.mjs`. Verify with `game/test/door-panel.test.mjs`, `builder-attributes.test.mjs`,
+`build-runtime-views.mjs`. Verify with `game/test/door-panel.test.mjs`, `game/test/glass-panel.test.mjs`,
+`builder-attributes.test.mjs`,
 `unity/tests/runtime-views.test.mjs`, and Unity `ModuleViewResolverTests`, `StationEquipmentParityTests`,
 `StationGlassPanelTests`, `OpeningModuleViewTests`, and `RuntimeCatalogueAssetTests`.
 

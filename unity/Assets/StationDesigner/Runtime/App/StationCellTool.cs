@@ -481,7 +481,7 @@ namespace Metro.App {
                 singleClickPlan?.Candidate != null &&
                 !string.IsNullOrEmpty(template.TargetModuleId) &&
                 host.Index.TryGetModule(template.TargetModuleId, out var stackHost) &&
-                StationFootprints.IsFloorCurtain(stackHost)) {
+                StationFootprints.IsCurtainStackHost(stackHost)) {
                 var snapped = singleClickPlan.Candidate;
                 template.Rotation = StationFootprints.NormRot(snapped.Rotation);
                 template.LockStackRotation = true;
@@ -612,7 +612,7 @@ namespace Metro.App {
             if (current.HasPressCell) {
                 if (!current.Remove && current.Run != null && current.Run.LockStackRotation) {
                     if (hit != null && hit.TargetKind == StationSceneTargetKind.Module && hit.ModuleExact &&
-                        StationFootprints.IsFloorCurtain(hit.Module)) {
+                        StationFootprints.IsCurtainStackHost(hit.Module)) {
                         StationFootprints.CurtainStackCell(hit.Module, hit.ModulePoint, out int cx, out int cy);
                         int dx = cx - current.PressCell.X;
                         int dy = cy - current.PressCell.Y;
