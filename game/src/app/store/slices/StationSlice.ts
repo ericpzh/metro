@@ -29,7 +29,7 @@ import { normalizeDayDemand, type DayDemand, type DemandKnobs } from '../../../s
 import type { PeakWindows } from '../../../sim/constants.ts'
 import type { AppState } from '../Store.ts'
 import { stationHostCommit } from '../../stationHostBridge.ts'
-import { loadSim, rebuildSim } from './SimSlice.ts'
+import { INITIAL_SIM_STATE, loadSim, rebuildSim } from './SimSlice.ts'
 import { openingLevel } from '../../openingLevel.ts'
 import { floorsEqual } from '../../../sim/floors.ts'
 import { makeSignBoards } from '../../../sim/sign.ts'
@@ -37,6 +37,7 @@ import type { StaffRole } from '../../../sim/stationStaff.ts'
 import { INITIAL_TOOL_STATE } from './ToolSlice.ts'
 import { INITIAL_RAIL_STATE } from './RailSlice.ts'
 import { INITIAL_PAINT_STATE } from './PaintSlice.ts'
+import { defaultSection, INITIAL_VIEW_STATE } from './ViewSlice.ts'
 
 /**
  * Fresh tool, rail, paint, pick, move and sign-editor defaults for a newly
@@ -55,6 +56,32 @@ export function resetToolsForStation(station: StationState): Partial<AppState> {
     signComposing: false,
     signPreview: null,
     currentBoards: makeSignBoards(undefined, station),
+  }
+}
+
+/**
+ * Fresh per-station view defaults (slice/hide/overlay/cutaway/exploded/eye/panels/section)
+ * while preserving player-level preferences (graphics quality, upscaling, edge scrolling).
+ */
+export function resetViewForStation(): Partial<AppState> {
+  return {
+    ...INITIAL_VIEW_STATE,
+    section: defaultSection(),
+  }
+}
+
+/**
+ * Complete per-station state reset for loading a save, demo, autosave, or new station:
+ * tools, view toggles/overlays/cutaway/panels, simulation playback/speed/metrics/history,
+ * selection, and transient notice.
+ */
+export function resetStateForStation(station: StationState): Partial<AppState> {
+  return {
+    ...resetToolsForStation(station),
+    ...resetViewForStation(),
+    ...INITIAL_SIM_STATE,
+    selected: null,
+    notice: null,
   }
 }
 
@@ -182,7 +209,7 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     const previous = get().station
     const s = r.state
     set({
-      ...resetToolsForStation(s),
+      ...resetStateForStation(s),
       station: s,
       past: [],
       future: [],
@@ -190,7 +217,6 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
       geometryVersion: get().geometryVersion + 1,
       stationEpoch: get().stationEpoch + 1,
       activeZ: openingLevel(s, r.activeLevel),
-      selected: null,
     })
     loadSim(toData(s))
     // The retired document is not on the new station's history, so release the
@@ -332,7 +358,7 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     const previous = get().station
     const s = toState(emptyStation())
     set({
-      ...resetToolsForStation(s),
+      ...resetStateForStation(s),
       station: s,
       past: [],
       future: [],
@@ -340,7 +366,6 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
       geometryVersion: get().geometryVersion + 1,
       stationEpoch: get().stationEpoch + 1,
       activeZ: s.levelBase,
-      selected: null,
     })
     loadSim(toData(s))
     forgetDocumentCaches(previous.cells, previous.modules, s.cells, s.modules)
@@ -353,7 +378,7 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     const previous = get().station
     const s = repaired.state
     set({
-      ...resetToolsForStation(s),
+      ...resetStateForStation(s),
       station: s,
       past: [],
       future: [],
@@ -361,7 +386,6 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
       geometryVersion: get().geometryVersion + 1,
       stationEpoch: get().stationEpoch + 1,
       activeZ: openingLevel(s, doc.activeLevel),
-      selected: null,
     })
     loadSim(toData(s), REFERENCE_BOOT)
     forgetDocumentCaches(previous.cells, previous.modules, s.cells, s.modules)

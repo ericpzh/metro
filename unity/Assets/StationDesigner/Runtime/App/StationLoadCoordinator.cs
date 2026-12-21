@@ -1331,6 +1331,7 @@ namespace Metro.App {
             try {
                 SimStageFailureInjector?.Invoke(document);
                 if (prebuilt.Playing) prebuilt.SetPlaying(false);
+                if (prebuilt.Speed != 1) prebuilt.SetSpeed(1);
                 pendingSession = prebuilt;
             } catch {
                 stagingHold = false;

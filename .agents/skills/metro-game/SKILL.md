@@ -226,11 +226,17 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     `AUTOSAVE_INTERVAL_MS` (`300_000 ms`,
     5 min) plus `pagehide`/`visibilitychange`, and invalidates immediately on
     `stationEpoch` changes. Every station load (`loadFromText`, `newStation`,
-    `loadReference`, and Web autosave restore) also applies `resetToolsForStation`
-    (`StationSlice.ts` + `INITIAL_TOOL_STATE`/`INITIAL_RAIL_STATE`/`INITIAL_PAINT_STATE`),
-    resetting `tool`/`previousTool` to `select`, clearing `moveDraft`/`pickDraft`/sign-editor
-    state and previews (`Viewport.tsx`), and resetting `LeftRail.tsx` folders/scroll on
-    `stationEpoch` changes (`game/test/load-reset-tools.test.mjs`).
+    `loadReference`, and Web autosave restore) applies `resetStateForStation`
+    (`StationSlice.ts` + `INITIAL_TOOL_STATE`/`INITIAL_RAIL_STATE`/`INITIAL_PAINT_STATE`/
+    `INITIAL_VIEW_STATE`/`INITIAL_SIM_STATE`), resetting `tool`/`previousTool` to `select`,
+    clearing `moveDraft`/`pickDraft`/sign-editor state/selection/notice, resetting every
+    per-station view toggle, overlay, cutaway, section azimuth/offset, exploded mode,
+    passenger eye-view, floating panel, simulation playback/speed/metrics/history, and
+    `CameraSystem.resetForStation()` (discarding `savedEditorView`/eye-view/`orthoZoom`/keys
+    before `goHomeView` + `zoomBy(2/3)` in `Viewport.tsx`), while resetting `LeftRail.tsx`,
+    `Inspector.tsx`, `ViewCube.tsx`/`DepthRail`, and `AppShell.tsx` panel state on
+    `stationEpoch` changes while preserving player preferences
+    (`game/test/load-reset-tools.test.mjs`).
 - **Interactive tutorial (`app/windows/tutorial/`):** Persists step/hidden state in
   `metro-game.tutorial.v1` and auto-disables on `/benchmark` routes. The dimming
   overlay leaves pointer, wheel, orbit, and keyboard shortcuts live; practice steps

@@ -15,7 +15,7 @@ import { useLanguage } from '../../i18n.ts'
 // (显示其他层 / 剖切 / 隐藏界面 / 隐藏天花板 / 隐藏墙壁 / 隐藏地面 / 隐藏屋顶 / 分区图 / 热力图) are controls over how
 // the station is *drawn* rather than pieces of it, and the panel is the wider column
 // (`styles.css` `.main` / `.panel .blockGrid`), so its tiles fit three to a row.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../../store.ts'
 import { Folder } from '../../LeftRail.tsx'
 import { INSPECTOR_FOLDERS } from '../../rail/helpers.ts'
@@ -29,24 +29,37 @@ import { LineCard } from './LineCard.tsx'
 /** The 信息栏's own folder keys, so a rail folder's Shift+letter is not folded here. */
 const INSPECTOR_FOLDER_KEYS: ReadonlySet<string> = new Set(INSPECTOR_FOLDERS.map((f) => f.key))
 
+const INITIAL_INSPECTOR_OPEN: Record<InspectorFolderKey, boolean> = {
+  info: true,
+  view: true,
+  exits: true,
+  lines: true,
+}
+
 export function Inspector(): React.ReactElement {
   const language = useLanguage()
   const stationModules = useStore((s) => s.station.modules)
   const stationLines = useStore((s) => s.station.lines)
+  const stationEpoch = useStore((s) => s.stationEpoch)
   const addLine = useStore((s) => s.addLine)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const prevEpochRef = useRef(stationEpoch)
   // Every row of the stack opens where the player needs it: the report sections, and
   // 视图 with them — the view toggles are the row a build starts from (which storey is
   // drawn, the street and the walls off, the overlays on), so a folder that started
   // folded would be one Alt+W before the first thing anyone wants.
-  const [open, setOpen] = useState<Record<InspectorFolderKey, boolean>>({
-    info: true,
-    view: true,
-    exits: true,
-    lines: true,
-  })
+  const [open, setOpen] = useState<Record<InspectorFolderKey, boolean>>(INITIAL_INSPECTOR_OPEN)
   // Per-line fold state. A line with no entry reads as open, so a freshly added
   // line starts expanded without seeding the map.
   const [openLines, setOpenLines] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    if (prevEpochRef.current === stationEpoch) return
+    prevEpochRef.current = stationEpoch
+    setOpen(INITIAL_INSPECTOR_OPEN)
+    setOpenLines({})
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
+  }, [stationEpoch])
 
   // The column's Alt+letter, handed over by the app's one keydown listener as
   // `metro:folder` — the rail's own split, one column over (`rail/LeftRail.tsx`): the
@@ -133,7 +146,7 @@ export function Inspector(): React.ReactElement {
         <ClockCard />
       </div>
 
-      <div className="panelBody">
+      <div className="panelBody" ref={bodyRef}>
         {/* Stacked in the table's order, so the Alt+letter that folds a folder and the row
             it sits in are the same list read two ways (`INSPECTOR_FOLDERS`). */}
         {INSPECTOR_FOLDERS.map(({ key, title, alt }) => (

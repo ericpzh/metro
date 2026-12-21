@@ -1407,6 +1407,15 @@ export class SceneRenderer {
     }
   }
 
+  /** Clear transient camera/follow state before framing a newly loaded station. */
+  resetCameraForStation(): void {
+    this.requestRender()
+    this.crowd.followAgentId = null
+    this.crowd.onFollowLost = undefined
+    this.crowd.onEyePose = undefined
+    this.cameraSys.resetForStation()
+  }
+
   private animate = (): void => {
     // A disposed renderer must not keep drawing: the loop used to run for the rest
     // of the session after `dispose()` (an unmount, an HMR reload, the /lab page

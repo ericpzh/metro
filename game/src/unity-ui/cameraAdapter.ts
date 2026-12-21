@@ -352,11 +352,24 @@ export function createUnityViewCubeAdapter(port: CameraPort): ViewCubeAdapter {
  * It is deliberately not installed by `createStationCameraPort`: a test or another
  * host may create a port without a mounted shared store.
  */
-export function attachViewStateBridge(port: CameraPort, options: { forwardExploded?: boolean } = {}): () => void {
+export interface ViewStateBridgeController {
+  /** Apply host-adopted store resets without echoing redundant `view.set` commands back to C#. */
+  runSuppressed(action: () => void): void
+}
+
+export function attachViewStateBridge(
+  port: CameraPort,
+  options: { forwardExploded?: boolean; onController?: (controller: ViewStateBridgeController) => void } = {},
+): () => void {
   const forwardExploded = options.forwardExploded !== false
   let previous = useStore.getState()
+  let suppressed = false
   const send = (key: string, value: unknown): void => port.send({ type: 'view.set', payload: { key, value } })
   const apply = (state: typeof previous): void => {
+    if (suppressed) {
+      previous = state
+      return
+    }
     const now = state
     if (now.ghostOtherLevels !== previous.ghostOtherLevels) send('showLevels', now.ghostOtherLevels)
     if (now.autoCeiling !== previous.autoCeiling) send('ceiling', now.autoCeiling)
@@ -381,6 +394,17 @@ export function attachViewStateBridge(port: CameraPort, options: { forwardExplod
     }
     previous = now
   }
+  options.onController?.({
+    runSuppressed(action: () => void): void {
+      suppressed = true
+      try {
+        action()
+      } finally {
+        previous = useStore.getState()
+        suppressed = false
+      }
+    },
+  })
   return useStore.subscribe(apply)
 }
 

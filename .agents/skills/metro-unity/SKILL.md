@@ -408,8 +408,16 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   root `activeLevel` (clamped `-100..100` m) into `StationDocument.SavedLevel` so
   `OpeningLevel` restores the depth level recorded at save and defaults to `0 m` when
   absent; `StationGameHost.SaveDocument()` stamps live `ActiveLevel` via
-  `StationDocumentReader.Write(doc, savedAt, activeLevel)`
-  (`StationLoadPipelineTests`, `StationRailToolTests`, `StationStructureBuilderTests`).
+  `StationDocumentReader.Write(doc, savedAt, activeLevel)`. Every non-edit station load
+  (`!info.IsEdit` in `StationViewFeature.OnCommitted`, regardless of whether two saves share
+  the same `SourceId` such as `"file"` or `"new"`) closes any open `StationExplodedView`,
+  resets `StationViewRig` eye-view/section-drag/overlays/pose-cache, calls
+  `StationViewCommandApplier.SetStation` + `StationVisibilityState.ResetForStation` (resetting
+  the camera view angle/zoom/FOV/projection to home, active height level to `OpeningLevel`,
+  section plane, and all view/overlay/cutaway/follow toggles while preserving player `Theme`),
+  and resets prebuilt session speed to `1×`
+  (`StationLoadPipelineTests`, `StationCameraVisibilityParityTests`, `StationRailToolTests`,
+  `StationStructureBuilderTests`).
 - **Cutaway clipping, track/road materials & offline video capture:**
   `StationVisibilityPalette.SectionMaterial` converts opaque
   `Shader Graphs/glTF-pbrMetallicRoughness` materials (`renderQueue < 2450`) to

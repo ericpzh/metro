@@ -49,6 +49,14 @@ const EMPTY_HISTORY: HistorySeries = {
   count: 0,
 }
 
+export const INITIAL_SIM_STATE = {
+  playing: false,
+  speed: 1,
+  metrics: null as Metrics | null,
+  graph: null as GraphInfo | null,
+  history: EMPTY_HISTORY,
+} as const
+
 export interface SimSlice {
   playing: boolean
   speed: number
@@ -363,14 +371,16 @@ export function initSim(data: StationData, seed: number, opts: { startSeconds?: 
   latestDensity = null
   expectedStationGen++
   densityCb?.(null)
-  if (useStore.getState().playing) useStore.setState({ playing: false })
-  useStore.getState().setGraph(null)
+  useStore.setState({ ...INITIAL_SIM_STATE })
   // A full reset drops every passenger, so the previewed one goes with them — the
   // world's own `selectedAgent` is cleared with the crowd it belonged to.
   agentSelected = -1
   const created = !client
   const w = ensureClient()
-  if (created && densityDemand) w.postMessage({ type: 'densityDemand', enabled: true })
+  if (densityDemand) {
+    densityDemand = false
+    if (!created) w.postMessage({ type: 'densityDemand', enabled: false })
+  }
   w.postMessage({ type: 'init', data, seed, playing: false, speed: 1, stationGen: expectedStationGen, ...opts })
   sentStation = data
 }
@@ -398,17 +408,18 @@ export function loadSim(data: StationData, opts: { startSeconds?: number; warmup
   latestDensity = null
   expectedStationGen++
   densityCb?.(null)
-  if (useStore.getState().playing) useStore.setState({ playing: false })
-  useStore.getState().setGraph(null)
-  const st = useStore.getState()
+  useStore.setState({ ...INITIAL_SIM_STATE })
   // Same reset as `initSim`: the crowd starts over, so the previewed passenger is
   // not one of the new station's agents. Every loaded station (saves, demos, new)
-  // starts with the simulation clock stopped.
+  // starts paused at 1× speed with clean metrics and history.
   agentSelected = -1
   const created = !client
   const w = ensureClient()
-  if (created && densityDemand) w.postMessage({ type: 'densityDemand', enabled: true })
-  w.postMessage({ type: 'init', data, seed: data.seed, playing: false, speed: st.speed, stationGen: expectedStationGen, ...opts })
+  if (densityDemand) {
+    densityDemand = false
+    if (!created) w.postMessage({ type: 'densityDemand', enabled: false })
+  }
+  w.postMessage({ type: 'init', data, seed: data.seed, playing: false, speed: 1, stationGen: expectedStationGen, ...opts })
   sentStation = data
 }
 

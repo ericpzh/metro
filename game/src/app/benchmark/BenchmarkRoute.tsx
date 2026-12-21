@@ -256,15 +256,17 @@ export function BenchmarkRoute(): React.ReactElement {
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     const store = useStore.getState()
     store.setPlaying(false)
-    store.setSpeed(SPEED)
-    store.setExplodedView(view === 'explode')
-    store.setHideUI((view === 'regular' && stationId === 'tanwei') || view === 'night')
-    store.setHideGround(view === 'regular' && stationId === 'zoo')
-    store.setGhostOther(true)
     setLoadingStep(copy.loadingStation)
     setLoadingProgress(18)
     prepareBenchmarkWorker(backend)
     store.loadReference(stationId)
+    // Apply benchmark preset flags after `loadReference` resets per-station state.
+    const loadedStore = useStore.getState()
+    loadedStore.setSpeed(SPEED)
+    loadedStore.setExplodedView(view === 'explode')
+    loadedStore.setHideUI((view === 'regular' && stationId === 'tanwei') || view === 'night')
+    loadedStore.setHideGround(view === 'regular' && stationId === 'zoo')
+    loadedStore.setGhostOther(true)
     // The Regular preset fixes the storey each demo is measured at: the Zoo
     // platform and the Tianhe Park concourse. Tanwei keeps its opening level.
     // The Camera tour and Night presets open on each station's scripted starting storey.

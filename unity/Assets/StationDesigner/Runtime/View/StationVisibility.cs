@@ -293,6 +293,29 @@ namespace Metro.View {
 
         public StationLevelGrid Grid => StationLevelGrid.FromDocument(LevelBase, StoreyHeight, null, Floors);
 
+        /// <summary>
+        /// Restore all per-station view toggles and overlays to their clean defaults for a
+        /// newly loaded station so no slice/hide/cutaway/overlay/follow state leaks across saves.
+        /// </summary>
+        public void ResetForStation(int activeLevel, StationLevelGrid grid) {
+            ActiveLevel = activeLevel;
+            LevelBase = grid.LevelBase;
+            StoreyHeight = grid.StoreyHeight;
+            Floors = grid.Floors;
+            ShowLevels = true;
+            AutoCeiling = false;
+            HideWalls = false;
+            HideGround = false;
+            HideRoof = false;
+            HideUi = false;
+            HideGrid = false;
+            Cutaway = false;
+            Exploded = false;
+            Density = false;
+            Zones = false;
+            FollowPassenger = -1;
+        }
+
         /// <summary>隐藏界面 also puts 隐藏天花板 back: the mode draws every storey whole.</summary>
         public void SetHideUi(bool on) {
             HideUi = on;

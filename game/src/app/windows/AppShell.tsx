@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n.ts'
 // five windows (TopBar + LeftRail + Viewport + Inspector + BottomBar) and owns
 // the global keyboard shortcuts and the notice toast. Kept under the App name
 // so the old import path (via the App.tsx barrel) keeps working.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CollapseButton } from './shared/CollapseButton.tsx'
 import { useStore, activateModuleBuilderShortcut } from '../store.ts'
 import { LeftRail } from '../LeftRail.tsx'
@@ -29,7 +29,16 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
   const [rightOpen, setRightOpen] = useState(true)
   const revealTutorial = useCallback(() => { setLeftOpen(true); setRightOpen(true) }, [])
   const notice = useStore((s) => s.notice)
+  const stationEpoch = useStore((s) => s.stationEpoch)
+  const prevEpochRef = useRef(stationEpoch)
   const save = files?.save ?? host?.save
+
+  useEffect(() => {
+    if (prevEpochRef.current === stationEpoch) return
+    prevEpochRef.current = stationEpoch
+    setLeftOpen(true)
+    setRightOpen(true)
+  }, [stationEpoch])
 
   useEffect(() => attachScrollbarDragFallback(), [])
   useEffect(() => attachTextboxBlurOnOutsidePointerDown(), [])

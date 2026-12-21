@@ -150,11 +150,16 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   `StationGameHost` publishes `canUndo`, `canRedo`, `unsaved` (state-token tracked across
   edits/undo/redo and cleared only on confirmed `station.save { markSaved: true, savedRevision }`,
   not read-only `includeDocument` reads), and monotonic `stationEpoch` (on every
-  non-edit station load, `StationGameHost.OnCommitted` also calls
+  non-edit station load, `StationGameHost.OnCommitted` calls
   `StationToolSelection.ResetForNewStation()` and clears `Picked`/`PaintPick`/`Notice`,
+  `StationViewFeature.OnCommitted` unconditionally resets camera framing, `OpeningLevel`,
+  section plane, and all `StationVisibilityState` toggles on `!info.IsEdit`,
   while `main.tsx` `adopt()` detects `stationEpoch` switches or Start Screen re-entry,
-  applies `resetToolsForStation`, updates `stationEpoch`, and re-syncs fresh defaults
-  via `toolAdapter.reset()`, preserving tools on same-epoch resyncs) so `TopBar.tsx` undo/redo buttons stay authoritative and desktop `StationDesktopUiPresenter` intercepts
+  applies `resetToolsForStation` + `resetViewForStation` inside
+  `attachViewStateBridge`'s `runSuppressed` (adopting the host's fresh `section` and
+  `activeZ` without echoing stale `view.set` commands back to C#), clears transient
+  selection/pick/notice/eye-drag state, updates `stationEpoch`, and re-syncs fresh defaults
+  via `toolAdapter.reset()`, preserving tools/views on same-epoch resyncs) so `TopBar.tsx` undo/redo buttons stay authoritative and desktop `StationDesktopUiPresenter` intercepts
   `Application.wantsToQuit` (`ShouldBlockQuitForUnsavedChanges`) to show the top-layer
   `CloseConfirmDialog` (`closePrompt` → `app.close.{cancel,quit}`); `lineSelection.ts` activates host-created lines (`reserveAdd`/`bindAdd`/`trackAdd`)
   and reconciles fallback selection on removal/undo/replacement; `carriedMoveAdapter.ts`

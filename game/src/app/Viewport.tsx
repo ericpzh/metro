@@ -523,7 +523,16 @@ export function Viewport(): React.ReactElement {
     dragRef.current = null
     paintRef.current = null
     zoneDragRef.current = null
+    sectionDragRef.current = null
+    if (sectionHotRef.current) {
+      sectionHotRef.current = false
+      setSectionHot(false)
+      sceneRef.current?.setSectionHover(false)
+    }
     setBuildMeasure(null)
+    setMovePointer(null)
+    setDeletePointer(null)
+    setPickerPointer(null)
     useStore.getState().cancelMove(false)
     clearToolPreview(sceneRef.current, true)
   }, [tool, stationEpoch])
@@ -587,7 +596,18 @@ export function Viewport(): React.ReactElement {
       if (state.speed !== previous.speed) scene.audioSpeed=state.speed
       if (state.stationEpoch !== previous.stationEpoch) {
         gameAudio.stop()
+        scene.keys.clear()
+        scene.setAgents(new Float32Array(0), 0, 0)
         scene.setStaff([])
+        scene.setTrains(new Float32Array(0), [])
+        scene.setLifts(new Float32Array(0))
+        scene.setRoute(new Float32Array(0), -1)
+        scene.clearDensity()
+        scene.setZoneOverlayVisible(false)
+        scene.setSelection(null)
+        scene.setStaffSelection(null)
+        scene.setHoverHighlight(null)
+        scene.setCollisionHighlight(null)
       }
       if(previous.moveDraft && !state.moveDraft){pendingMoveCommit=true;queueMicrotask(()=>{pendingMoveCommit=false})}
       if(pendingMoveCommit && state.version!==previous.version){pendingMoveCommit=false;gameAudio.play('move')}
@@ -832,6 +852,12 @@ export function Viewport(): React.ReactElement {
     // fresh bounds — iso in perspective through the default lens. A later edit
     // rebuilds the station but must not yank the camera.
     let prepareViews = false
+    if (switched) {
+      // Never restore an old station's pre-exploded camera over a newly loaded station.
+      savedEditorView.current = null
+      zoneKeyRef.current = ''
+      scene.resetCameraForStation()
+    }
     if (savedEditorView.current) {
       scene.restoreEditorView(savedEditorView.current)
       savedEditorView.current = null

@@ -184,3 +184,36 @@ test('the shared view toggles become view.set commands', () => {
     detach()
   }
 })
+
+test('attachViewStateBridge suppresses host-adopted station-switch resets without blocking subsequent toggles', () => {
+  const port = fakePort()
+  let controller = null
+  const detach = attachViewStateBridge(port, { onController: c => { controller = c } })
+  const before = useStore.getState()
+  try {
+    useStore.getState().setHideWalls(true)
+    useStore.getState().setCutaway(true)
+    port.commands.length = 0
+
+    controller.runSuppressed(() => {
+      useStore.setState({
+        hideWalls: false,
+        cutaway: false,
+        section: { anchor: [10, 20, -5], orientation: { azimuth: 0 }, offset: 0 },
+      })
+    })
+    assert.equal(port.commands.length, 0, 'host-adopted reset must not echo view.set or sectionAnchor back to C#')
+
+    useStore.getState().setHideWalls(true)
+    assert.deepEqual(port.commands.at(-1), { type: 'view.set', payload: { key: 'walls', value: true } })
+  } finally {
+    controller?.runSuppressed(() => {
+      useStore.setState({
+        hideWalls: before.hideWalls,
+        cutaway: before.cutaway,
+        section: before.section,
+      })
+    })
+    detach()
+  }
+})

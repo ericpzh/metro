@@ -248,6 +248,32 @@ export class CameraSystem extends SceneSystem {
     this.pointerInside = false
   }
 
+  /**
+   * Drop any transient camera session state before framing a newly loaded station:
+   * exits passenger eye view without restoring the previous station's saved pose,
+   * resets orthographic zoom, clears held pan/pointer state, and flushes damping.
+   */
+  resetForStation(): void {
+    if (this.eyeView) {
+      this.camera.near = this.eyeView.near
+      this.camera.updateProjectionMatrix()
+      this.eyeView = null
+    }
+    this.eyePointer = null
+    this.eyeFacingSet = false
+    this.eyeYaw = 0
+    this.eyePitch = 0
+    this.orthoZoom = 1
+    this.controls.enabled = true
+    this.ctx.keys.clear()
+    this.pointerInside = false
+    this.pointerButtons = 0
+    const damping = this.controls.enableDamping
+    this.controls.enableDamping = false
+    this.controls.update()
+    this.controls.enableDamping = damping
+  }
+
   captureView(): {position: THREE.Vector3; quaternion: THREE.Quaternion; target: THREE.Vector3; ortho: boolean; zoom: number} {
     const view = this.eyeView
     return { position: (view?.position ?? this.camera.position).clone(),

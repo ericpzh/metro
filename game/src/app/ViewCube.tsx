@@ -294,6 +294,8 @@ export function ViewCube({ sceneRef, adapter }: {
   const [view, setView] = useState<CubeViewState>(DEFAULT_CUBE_VIEW)
   const [fovDraft, setFovDraft] = useState<number | null>(null)
   const [fovDragging, setFovDragging] = useState(false)
+  const stationEpoch = useStore((s) => s.stationEpoch)
+  const prevEpochRef = useRef(stationEpoch)
   const cameraFov = Math.round(view.fov)
   const fovDeg = fovDraft ?? cameraFov
   const [hover, setHover] = useState<string | null>(null)
@@ -361,6 +363,19 @@ export function ViewCube({ sceneRef, adapter }: {
     window.addEventListener('blur', release)
     return () => { window.removeEventListener('blur', release); stopHeld() }
   }, [stopHeld])
+
+  useEffect(() => {
+    if (prevEpochRef.current === stationEpoch) return
+    prevEpochRef.current = stationEpoch
+    orbitCleanup.current?.()
+    panCleanup.current?.()
+    stopHeld()
+    setFovDraft(null)
+    setFovDragging(false)
+    setHover(null)
+    setOpen(true)
+    accept(cube?.read() ?? null)
+  }, [stationEpoch, stopHeld, accept, cube])
 
   const geo = useMemo(() => buildCube(view.right, view.up, view.back), [view])
 
@@ -740,7 +755,9 @@ function DepthRail(): React.ReactElement {
   const levelBase = useStore((s) => s.station.levelBase)
   const storeyHeight = useStore((s) => s.station.storeyHeight)
   const floors = useStore((s) => s.station.floors)
+  const stationEpoch = useStore((s) => s.stationEpoch)
   const setFloors = useStore((s) => s.setFloors)
+  const prevEpochRef = useRef(stationEpoch)
   const trackRef = useRef<HTMLDivElement>(null)
   const railRef = useRef<HTMLDivElement>(null)
   const dragCleanup = useRef<(() => void) | null>(null)
@@ -785,6 +802,20 @@ function DepthRail(): React.ReactElement {
     dragCleanup.current?.()
     rulerDragCleanup.current?.()
   }, [])
+
+  useEffect(() => {
+    if (prevEpochRef.current === stationEpoch) return
+    prevEpochRef.current = stationEpoch
+    dragCleanup.current?.()
+    dragCleanup.current = null
+    rulerDragCleanup.current?.()
+    rulerDragCleanup.current = null
+    updatePending(null)
+    setBaseOpen(false)
+    setHeightEditing(false)
+    setHeightDraft('')
+    setDraggingLabel(null)
+  }, [stationEpoch, updatePending])
 
   useEffect(() => {
     if (!baseOpen) return

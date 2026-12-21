@@ -986,5 +986,123 @@ namespace Metro.EditModeTests {
                 StationFsrUpscaler.ReleaseResources();
             }
         }
+
+        [Test]
+        public void LoadingASecondSaveResetsCameraViewAngleHeightLevelAndAllViewToggles() {
+            var hostGo = Track(new GameObject("ResetOnLoadHost"));
+            var cam = CreateTestCamera("ResetOnLoadCamera");
+            var host = hostGo.AddComponent<StationGameHost>();
+            host.stationCamera = cam;
+            host.frameCameraOnCommit = false;
+            typeof(StationGameHost).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(host, null);
+            var rig = StationViewFeature.Attach(host);
+            Assert.IsNotNull(rig);
+
+            string MakeSave(string name, int minX, int maxX, int? activeLevel) {
+                var cells = new JArray();
+                for (int x = minX; x <= maxX; x++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = 0, ["z"] = -15, ["kind"] = "floor" });
+                    cells.Add(new JObject { ["x"] = x, ["y"] = 0, ["z"] = -5, ["kind"] = "floor" });
+                }
+                var save = new JObject {
+                    ["format"] = "metro-save",
+                    ["formatVersion"] = 1,
+                    ["gameVersion"] = "0.2.0",
+                    ["savedAt"] = "2026-06-01T00:00:00Z",
+                    ["name"] = name,
+                    ["nameEn"] = name,
+                    ["city"] = "guangzhou",
+                    ["seed"] = 1234567,
+                    ["levelBase"] = 0,
+                    ["storeyHeight"] = 5,
+                    ["static"] = new JObject { ["cells"] = cells, ["modules"] = new JArray(), ["lines"] = new JArray() },
+                };
+                if (activeLevel.HasValue) save["activeLevel"] = activeLevel.Value;
+                return save.ToString(Newtonsoft.Json.Formatting.None);
+            }
+
+            string saveA = MakeSave("SaveA", 0, 10, -15);
+            string saveB = MakeSave("SaveB", 40, 60, -5);
+            string saveC = MakeSave("SaveC", -30, -20, null);
+
+            // 1. Open Save A via the real "file" sourceId path and dirty camera, height level, every view toggle, section, and tool.
+            var openA = host.OpenDocument(saveA, "file");
+            Assert.IsTrue(openA.Accepted, openA.ToString());
+            Assert.AreEqual(-15, host.ActiveLevel);
+            Assert.AreEqual(-15, rig.CameraController.ActiveLevel);
+
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"theme\",\"value\":\"studio\"}}", out _);
+            rig.CameraController.OrbitByPixels(85f, -35f);
+            rig.CameraController.PanByMetres(new Vector2(25f, -18f));
+            rig.CameraController.SetFov(105f);
+            rig.CameraController.SetProjection(StationProjection.Orthographic);
+            rig.CameraController.ZoomBy(0.35f);
+            rig.CameraController.SetHeldVertical(1);
+            rig.CameraController.SetHeldPlanar(1f, -1f, true);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"level\",\"value\":-10}}", out _);
+            host.SetActiveLevel(-10);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"showLevels\",\"value\":false}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"ceiling\",\"value\":true}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"walls\",\"value\":true}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"ground\",\"value\":true}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"roof\",\"value\":true}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"hideUi\",\"value\":true}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"cutaway\",\"value\":true}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"sectionSurface\",\"value\":false}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"sectionRotate\",\"value\":180}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"sectionOffset\",\"value\":9.5}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"density\",\"value\":true}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"zones\",\"value\":true}}", out _);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"followPassenger\",\"value\":7}}", out _);
+            StationToolSelection.TrySelect("block", out _, out _);
+
+            // 2. Load Save B with the SAME sourceId ("file") — view angle, height level, and all toggles must reset completely.
+            var openB = host.OpenDocument(saveB, "file");
+            Assert.IsTrue(openB.Accepted, openB.ToString());
+
+            var snapB = rig.CameraController.Snapshot();
+            Assert.AreEqual(-5, host.ActiveLevel, "host ActiveLevel resets to Save B's opening level");
+            Assert.AreEqual(-5, rig.CameraController.ActiveLevel, "camera ActiveLevel resets to Save B's opening level");
+            Assert.AreEqual(-5, rig.Visibility.State.ActiveLevel, "visibility ActiveLevel resets to Save B's opening level");
+            Assert.AreEqual(StationProjection.Perspective, snapB.Projection, "projection resets to perspective");
+            Assert.AreEqual(StationCameraMath.DefaultFov, snapB.Fov, 1e-4f, "FOV resets to default 45 deg");
+            Assert.AreEqual(1f, rig.CameraController.State.OrthoZoom, 1e-4f, "orthoZoom resets to 1");
+            Assert.AreEqual(1f, Vector3.Dot(snapB.Back, StationCameraMath.PresetDirection(StationCameraPreset.Iso)), 1e-3f,
+                "view angle resets to iso home direction");
+            Assert.AreEqual(0, rig.CameraController.HeldVertical, "held vertical pan cleared");
+            Assert.AreEqual(0f, rig.CameraController.HeldRight, 1e-5f, "held planar pan cleared");
+            Assert.AreEqual(0f, rig.CameraController.HeldForward, 1e-5f, "held planar pan cleared");
+
+            var vis = rig.Visibility.State;
+            Assert.IsTrue(vis.ShowLevels, "ShowLevels resets to true");
+            Assert.IsFalse(vis.AutoCeiling, "AutoCeiling resets to false");
+            Assert.IsFalse(vis.HideWalls, "HideWalls resets to false");
+            Assert.IsFalse(vis.HideGround, "HideGround resets to false");
+            Assert.IsFalse(vis.HideRoof, "HideRoof resets to false");
+            Assert.IsFalse(vis.HideUi, "HideUi resets to false");
+            Assert.IsFalse(vis.Cutaway, "Cutaway resets to false");
+            Assert.IsFalse(rig.Visibility.SectionClipping, "SectionClipping resets to false");
+            Assert.IsTrue(rig.Commands.SectionSurfaceVisible, "SectionSurfaceVisible resets to true");
+            Assert.IsTrue(rig.Visibility.SectionSurfaceVisible, "Visibility.SectionSurfaceVisible resets to true");
+            Assert.AreEqual(StationSectionPlane.DefaultAzimuth, rig.Commands.Section.Azimuth, 1e-4f, "section azimuth resets");
+            Assert.AreEqual(0f, rig.Commands.Section.Offset, 1e-4f, "section offset resets");
+            Assert.IsFalse(vis.Density, "Density resets to false");
+            Assert.IsFalse(vis.Zones, "Zones resets to false");
+            Assert.AreEqual(-1, vis.FollowPassenger, "FollowPassenger resets to -1");
+            Assert.IsFalse(rig.Commands.FollowPassenger, "Commands.FollowPassenger resets to false");
+            Assert.AreEqual("select", StationToolSelection.Active, "active tool resets to select");
+            Assert.AreEqual("studio", rig.ActiveTheme, "player UI theme survives station load");
+
+            // 3. Load Save C (absent activeLevel -> 0 m) with the SAME sourceId ("file") after orbiting again.
+            rig.CameraController.OrbitByPixels(-60f, 25f);
+            rig.Execute("{\"type\":\"view.set\",\"payload\":{\"key\":\"level\",\"value\":-15}}", out _);
+            host.SetActiveLevel(-15);
+            var openC = host.OpenDocument(saveC, "file");
+            Assert.IsTrue(openC.Accepted, openC.ToString());
+            Assert.AreEqual(0, host.ActiveLevel, "save without activeLevel resets height level to 0 m");
+            Assert.AreEqual(0, rig.CameraController.ActiveLevel);
+            Assert.AreEqual(1f, Vector3.Dot(rig.CameraController.Snapshot().Back, StationCameraMath.PresetDirection(StationCameraPreset.Iso)), 1e-3f,
+                "view angle resets to iso home on third file load");
+        }
     }
 }

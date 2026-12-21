@@ -640,14 +640,16 @@ namespace Metro.View {
             };
         }
 
-        /// <summary>Install a live station: bounds, its level grid and the home view.</summary>
+        /// <summary>Install a live station: bounds, its level grid, fresh view defaults and the home view.</summary>
         public void SetStation(Bounds documentBounds, StationLevelGrid grid, int activeLevel, Vector2? sectionPlanCentre = null) {
             Grid = grid;
             Camera.SetStation(documentBounds, activeLevel);
-            Visibility.State.ActiveLevel = activeLevel;
-            Visibility.State.LevelBase = grid.LevelBase;
-            Visibility.State.StoreyHeight = grid.StoreyHeight;
-            Visibility.State.Floors = grid.Floors;
+            Visibility.State.ResetForStation(activeLevel, grid);
+            Visibility.SectionClipping = false;
+            SectionSurfaceVisible = true;
+            Visibility.SectionSurfaceVisible = true;
+            LevelRail = true;
+            FollowPassenger = false;
             // The source re-places 剖切 on a station switch at the middle of the plan
             // on the storey being edited (`SceneRenderer.defaultSection`); an edit keeps
             // the player's cut.

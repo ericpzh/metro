@@ -10,7 +10,7 @@ import { App } from '../app/windows/AppShell.tsx'
 import { UiErrorBoundary } from '../app/UiErrorBoundary.tsx'
 import { ViewCube } from '../app/ViewCube.tsx'
 import type { ViewCubeAdapter } from '../app/ViewCubeAdapter.ts'
-import { moduleLabel, resetToolsForStation, useStore } from '../app/store.ts'
+import { moduleLabel, resetToolsForStation, resetViewForStation, useStore } from '../app/store.ts'
 import { getLanguage, initLanguage, useLanguage } from '../app/i18n.ts'
 import { isBenchmarkPath } from '../app/languageRoute.ts'
 import { msg, subscribeLanguage, t } from '../sim/i18n.ts'
@@ -37,7 +37,7 @@ import { demoStationForPath, gamePathFor } from '../app/demoRoute.ts'
 import type { ModelDetailProfile, StationHost } from '../app/windows/StationHost.tsx'
 import { openingLevel } from '../app/openingLevel.ts'
 import { parse } from '../persistence/save.ts'
-import { attachCanvasCameraGestures, attachViewStateBridge, createStationCameraPort, createUnityViewCubeAdapter } from './cameraAdapter.ts'
+import { attachCanvasCameraGestures, attachViewStateBridge, createStationCameraPort, createUnityViewCubeAdapter, type ViewStateBridgeController } from './cameraAdapter.ts'
 import { attachCanvasToolPointer } from './pointerInput.ts'
 import { readSectionHot, syncViewportCanvasClasses, toolPointerPosition, type CustomToolCursor } from './viewportCursor.ts'
 import { createToolAdapter, rightClaimedByTool, type ToolAdapter } from './toolAdapter.ts'
@@ -459,7 +459,21 @@ let adoptedStoreSession = ''
 let adoptedStoreEpoch = -1
 let activeLineSelection: LineSelectionTracker | null = null
 let activeToolAdapter: ToolAdapter | null = null
+let activeViewBridge: ViewStateBridgeController | null = null
+let activeSyncAdoptedLevel: ((level: number) => void) | null = null
+let activeResetTransientShell: (() => void) | null = null
 let activeStartScreen = false
+
+function readHostSection(state: Record<string, unknown>): { anchor: [number, number, number]; orientation: { azimuth: number }; offset: number } | null {
+  const view = state.view as Record<string, unknown> | undefined
+  const raw = view?.section as Record<string, unknown> | undefined
+  if (!raw || !Array.isArray(raw.anchor) || raw.anchor.length < 3) return null
+  const ax = raw.anchor[0], ay = raw.anchor[1], az = raw.anchor[2]
+  if (typeof ax !== 'number' || typeof ay !== 'number' || typeof az !== 'number') return null
+  const azimuth = typeof raw.azimuth === 'number' && Number.isFinite(raw.azimuth) ? raw.azimuth : 0
+  const offset = typeof raw.offset === 'number' && Number.isFinite(raw.offset) ? raw.offset : 0
+  return { anchor: [ax, ay, az], orientation: { azimuth }, offset }
+}
 
 function reconcileRailLineSelection(snapshot: StationSnapshot, lines: ReturnType<typeof useStore.getState>['station']['lines']): void {
   const tracker = activeLineSelection
@@ -521,15 +535,32 @@ function adopt(snapshot: StationSnapshot): void {
     const speed = number(state.speed, 1)
     const running = state.playing === true || state.running === true || state.playing === 'true'
     const stationSwitched = adoptedStoreSession !== snapshot.sessionId || adoptedStoreEpoch !== snapshot.stationEpoch
-    if (stationSwitched) activeToolAdapter?.reset()
-    useStore.setState({
-      ...(stationSwitched ? { ...resetToolsForStation(parsed.state), selected: null } : {}),
-      station: parsed.state,
-      activeZ: level,
-      speed,
-      playing: running,
-      stationEpoch: snapshot.stationEpoch,
-    })
+    if (stationSwitched) {
+      activeToolAdapter?.reset()
+      activeResetTransientShell?.()
+    }
+    activeSyncAdoptedLevel?.(level)
+    const hostSection = stationSwitched ? readHostSection(state) : null
+    const applyAdopt = (): void => {
+      useStore.setState({
+        ...(stationSwitched
+          ? {
+              ...resetToolsForStation(parsed.state),
+              ...resetViewForStation(),
+              ...(hostSection ? { section: hostSection } : {}),
+              selected: null,
+              notice: null,
+            }
+          : {}),
+        station: parsed.state,
+        activeZ: level,
+        speed,
+        playing: running,
+        stationEpoch: snapshot.stationEpoch,
+      })
+    }
+    if (stationSwitched && activeViewBridge) activeViewBridge.runSuppressed(applyAdopt)
+    else applyAdopt()
     adoptedStoreRevision = snapshot.revision
     adoptedStoreSession = snapshot.sessionId
     adoptedStoreEpoch = snapshot.stationEpoch
@@ -853,6 +884,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   })
   activeToolAdapter = toolAdapter
   let previousLevel = Number.NaN
+  activeSyncAdoptedLevel = (level: number) => { previousLevel = level }
   const unsubscribeLevel = useStore.subscribe(state => {
     if (startScreenActive) return
     if (state.activeZ === previousLevel) return
@@ -962,7 +994,10 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   // The 视图 folder, section controls and overlays are store state; this bridge
   // turns their changes into `view.set` commands (level is sent above, and
   // `UnityExplodedView` owns `exploded.open` / `exploded.close`).
-  const detachView = attachViewStateBridge(cameraPort, { forwardExploded: false })
+  const detachView = attachViewStateBridge(cameraPort, {
+    forwardExploded: false,
+    onController: controller => { activeViewBridge = controller },
+  })
   let stopEyeDrag: (() => void) | null = null
   let acknowledgedEye: number | null = null
   const detachEyeState = stationBridge.subscribe(() => {
@@ -1062,6 +1097,15 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   let lastPick = ''
   let lastPaintPick = ''
   let lastNotice = ''
+  activeResetTransientShell = () => {
+    lastSelection = ''
+    lastPick = ''
+    lastPaintPick = ''
+    lastNotice = ''
+    acknowledgedEye = null
+    stopEyeDrag?.()
+    measureChip.hidden = true
+  }
   const adoptEdit = (): void => {
     const state = stationBridge.getSnapshot().state
     const edit = state.edit as Record<string, unknown> | null | undefined
@@ -1394,6 +1438,9 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     if (activeLineSelection === lineSelection) activeLineSelection = null
     lineSelection.clear()
     if (activeToolAdapter === toolAdapter) activeToolAdapter = null
+    activeViewBridge = null
+    activeSyncAdoptedLevel = null
+    activeResetTransientShell = null
     adoptedStoreEpoch = -1
     activeStartScreen = false
     unsubscribeInGameLanguage()

@@ -125,6 +125,34 @@ export interface ViewSlice {
   rotateSection: () => void
 }
 
+export function defaultSection(): Section {
+  return { anchor: [0, 0, -8], orientation: { azimuth: DEFAULT_SECTION_AZIMUTH }, offset: 0 }
+}
+
+/**
+ * Per-station view defaults (excluding player-level graphics/input preferences).
+ * Loading a save, demo, autosave, or new station restores all of these so no view
+ * toggle, overlay, cutaway, exploded mode, passenger-eye state, or floating panel
+ * leaks from one station into another.
+ */
+export const INITIAL_VIEW_STATE = {
+  explodedView: false,
+  followAgentId: null as number | null,
+  passengerViewBefore: null as ViewSlice['passengerViewBefore'],
+  ghostOtherLevels: true,
+  autoCeiling: false,
+  cutaway: false,
+  hideSectionSurface: false,
+  hideWalls: false,
+  hideGround: false,
+  hideRoof: false,
+  hideUI: false,
+  ortho: false,
+  overlayOn: false,
+  timePanel: false,
+  chartsPanel: false,
+} as const
+
 export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, get) => ({
   graphicsQuality: readGraphicsQuality(),
   setGraphicsQuality: (quality) => { saveGraphicsQuality(quality); set({ graphicsQuality: quality }) },
@@ -132,8 +160,7 @@ export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, 
   setUpscalingMode: (mode) => { saveUpscalingMode(mode); set({ upscalingMode: mode }) },
   edgeScrolling: readEdgeScrolling(),
   setEdgeScrolling: (on) => { saveEdgeScrolling(on); set({ edgeScrolling: on }) },
-  followAgentId: null,
-  passengerViewBefore: null,
+  ...INITIAL_VIEW_STATE,
   followPassenger: (id) => {
     if (!Number.isFinite(id) || id < 0) return
     const s = get()
@@ -150,24 +177,11 @@ export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, 
     set({ ...saved, followAgentId: null, passengerViewBefore: null })
   },
   activeZ: 0,
-  explodedView: false,
   setExplodedView: (on) => {
     if (on && get().playing) get().setPlaying(false)
     set({ explodedView: on })
   },
-  ghostOtherLevels: true,
-  autoCeiling: false,
-  cutaway: false,
-  hideSectionSurface: false,
-  hideWalls: false,
-  hideGround: false,
-  hideRoof: false,
-  hideUI: false,
-  ortho: false,
-  overlayOn: false,
-  timePanel: false,
-  chartsPanel: false,
-  section: { anchor: [0, 0, -8], orientation: { azimuth: DEFAULT_SECTION_AZIMUTH }, offset: 0 },
+  section: defaultSection(),
 
   // The altitude ladder is the new five-metre grid for *viewing* on every
   // document; the chip and Q/E use the same five-metre step.

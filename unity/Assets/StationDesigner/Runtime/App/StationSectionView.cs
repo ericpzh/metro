@@ -623,9 +623,15 @@ namespace Metro.App {
             Commands.ViewCamera = viewCamera;
             Commands.ViewportHeight = Mathf.Max(1, Screen.height);
             if (viewCamera != null) Commands.Camera.SetAspect(viewCamera.aspect);
+            ResetEyeView();
+            StationSectionDrag.Reset();
+            SetSectionHover(false);
+            hasPublishedPose = false;
             Commands.SetStation(documentBounds, grid, activeLevel, sectionPlanCentre);
             Commands.ApplyCamera();
-            SyncSky();
+            RefreshSection();
+            Metro.App.Views.StationOverlayRenderer.Instance?.SetView(false, false, activeLevel);
+            SyncSky(force: true);
             MarkDirty();
         }
 
@@ -633,9 +639,15 @@ namespace Metro.App {
             StationBounds = documentBounds;
             Grid = grid;
             if (Commands == null) { Configure(viewCamera, documentBounds, grid, activeLevel); return; }
+            ResetEyeView();
+            StationSectionDrag.Reset();
+            SetSectionHover(false);
+            hasPublishedPose = false;
             Commands.SetStation(documentBounds, grid, activeLevel);
             Commands.ApplyCamera();
-            SyncSky();
+            RefreshSection();
+            Metro.App.Views.StationOverlayRenderer.Instance?.SetView(false, false, activeLevel);
+            SyncSky(force: true);
             MarkDirty();
         }
 
@@ -1005,6 +1017,16 @@ namespace Metro.App {
         int eyePassenger = -1;
         float eyeYaw, eyePitch, orbitNear;
 
+        internal void ResetEyeView() {
+            var camera = Commands != null ? Commands.ViewCamera : viewCamera;
+            if (eyePassenger >= 0 && camera != null && orbitNear > 0f) {
+                camera.nearClipPlane = orbitNear;
+            }
+            eyePassenger = -1;
+            eyeYaw = 0f;
+            eyePitch = 0f;
+        }
+
         void ApplyPassengerEye() {
             var camera = Commands.ViewCamera;
             if (!camera) return;
@@ -1179,11 +1201,8 @@ namespace Metro.App {
         static StationViewRig rig;
         static StationExplodedView explodedView;
         static StationGameHost host;
-        static string lastSource = "";
-        static int lastRevision = -1;
         static bool startScreenActive;
         static string startScreenShotId = "";
-        static bool forceRehomeNextCommit;
 
         internal static void SetStartScreenActive(
             bool active,
@@ -1199,7 +1218,6 @@ namespace Metro.App {
             if (active) {
                 if (resolvedRig != null) resolvedRig.ApplyStartScreenView(demoId, resolvedHost, startScreenShotId);
             } else {
-                forceRehomeNextCommit = true;
                 if (resolvedRig != null) resolvedRig.RestoreEditorView();
             }
         }
@@ -1222,11 +1240,8 @@ namespace Metro.App {
             if (!stationHost) return null;
             if (host == stationHost && rig) return rig;
             host = stationHost;
-            lastSource = "";
-            lastRevision = -1;
             startScreenActive = false;
             startScreenShotId = "";
-            forceRehomeNextCommit = false;
             rig = stationHost.GetComponent<StationViewRig>() ?? stationHost.gameObject.AddComponent<StationViewRig>();
             explodedView = stationHost.GetComponent<StationExplodedView>() ?? stationHost.gameObject.AddComponent<StationExplodedView>();
             explodedView.Bind(stationHost, rig);
@@ -1276,16 +1291,15 @@ namespace Metro.App {
                 info.Index != null ? info.Index.Levels : null);
             var bounds = DocumentBounds(info.CameraBounds);
             var world = host?.Coordinator?.World;
-            // The first commit and every source switch home against the fresh station;
-            // an edit/undo/redo or a same-source commit keeps the player's camera and cut.
-            // Leaving the start screen always forces a clean re-home even if the player opens
-            // the same demo that was flying in the background.
-            bool newStation = !info.IsEdit && (forceRehomeNextCommit || lastRevision < 0 ||
-                !string.Equals(lastSource ?? "", info.SourceId ?? "", StringComparison.Ordinal));
-            if (!info.IsEdit) forceRehomeNextCommit = false;
-            lastSource = info.SourceId ?? "";
-            lastRevision = info.Revision;
+            // Every non-edit station load (file open, demo open, new station, autosave restore)
+            // must fully reset the camera angle/zoom/lens/projection, active height level,
+            // section plane, and all view toggles — even when two saves share the same SourceId
+            // (such as "file", "new", or reloading the same demo). Edits/undo/redo keep the view.
+            bool newStation = !info.IsEdit;
             if (newStation) {
+                if (explodedView != null && explodedView.IsOpen) {
+                    explodedView.Close();
+                }
                 // Open at the depth level recorded in the save (or 0 m when absent); a
                 // level that is not on the storey grid or built levels is pulled to the
                 // nearest ladder stop so the view grid stays valid.
