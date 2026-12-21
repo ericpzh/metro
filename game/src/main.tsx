@@ -8,6 +8,7 @@ import { initUiTheme } from './app/uiTheme.ts'
 import { initUiScale } from './app/uiScale.ts'
 import { failGameLoading, showGameLoading, showGameLoadingCopy } from './app/gameLoading.ts'
 import { demoStationForPath } from './app/demoRoute.ts'
+import { isBenchmarkPath } from './app/languageRoute.ts'
 import { shouldShowStartScreen } from './app/startScreenState.ts'
 import { WebStartScreen } from './app/WebStartScreen.tsx'
 import { t } from './sim/i18n.ts'
@@ -30,7 +31,7 @@ function launchEditorFromStart(title: string, detail: string, intent: WebLaunchI
 async function launchRoute(params: URLSearchParams): Promise<void> {
   const path = location.pathname.replace(/\/+$/, '')
   const isLab = path.endsWith('/lab')
-  const isBenchmark = path.endsWith('/benchmark') || path.endsWith('/benchmark/en')
+  const isBenchmark = isBenchmarkPath(location.pathname)
   const demoId = isLab || isBenchmark ? null : demoStationForPath(location.pathname)
 
   if (shouldShowStartScreen({ isBenchmark, isLab, demoId, search: location.search })) {

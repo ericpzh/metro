@@ -10,7 +10,7 @@ import { Block } from './Block.tsx'
 //
 // Saved colours select the brush directly; the current colour and "+ 新颜色" open
 // a pure-DOM `popover="auto"` HSV + Hex picker (never native colour inputs)
-// so it renders and drags reliably in Web, Unity WebGL, and Unity Desktop WebView2
+// so it renders and drags reliably in Web and Unity Desktop WebView2
 // offscreen composition.
 
 /** Lowercase `#rrggbb` for a packed 0xRRGGBB colour. */

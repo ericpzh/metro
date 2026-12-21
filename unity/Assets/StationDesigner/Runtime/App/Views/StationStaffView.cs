@@ -23,7 +23,7 @@ namespace Metro.App.Views {
     ///
     /// Uses the local <see cref="PassengerCatalogue"/> (<c>soft-male-commuter-none</c>) through
     /// <see cref="PassengerCatalogueAnchor.Resolve"/> so public packs stay free of internal
-    /// review-only character assets while Editor Play Mode, local WebGL, and portable Windows
+    /// review-only character assets while Editor Play Mode and portable Windows
     /// builds render full uniformed animated staff.
     /// </summary>
     public sealed class StationStaffView : MonoBehaviour {

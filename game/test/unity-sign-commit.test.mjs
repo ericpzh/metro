@@ -12,10 +12,10 @@ import {
   signCommitComponent,
   signCommitPayload,
   unityHostOwnsStation,
-} from '../src/unity-web/signCommitAdapter.ts'
-import { paintSignFace } from '../src/unity-web/signFaceProvider.ts'
+} from '../src/unity-ui/signCommitAdapter.ts'
+import { paintSignFace } from '../src/unity-ui/signFaceProvider.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
-import { stationBridge } from '../src/unity-web/stationBridge.ts'
+import { stationBridge } from '../src/unity-ui/stationBridge.ts'
 import { useStore } from '../src/app/store.ts'
 import { createModule, toState } from '../src/build/model.ts'
 import { settleSignBoards } from '../src/sim/sign.ts'

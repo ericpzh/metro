@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
 test('Unity shell and standalone web shell wrap their root trees in UiErrorBoundary', () => {
-  const unityMain = readFileSync(resolve(root, 'game/src/unity-web/main.tsx'), 'utf8')
+  const unityMain = readFileSync(resolve(root, 'game/src/unity-ui/main.tsx'), 'utf8')
   const webBoot = readFileSync(resolve(root, 'game/src/app/boot.tsx'), 'utf8')
   const boundary = readFileSync(resolve(root, 'game/src/app/UiErrorBoundary.tsx'), 'utf8')
 

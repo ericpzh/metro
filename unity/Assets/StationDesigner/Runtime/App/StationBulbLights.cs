@@ -532,7 +532,7 @@ namespace Metro.App {
         static readonly int OutdoorLightAreaId = Shader.PropertyToID("_StationOutdoorLightArea");
         static readonly int OutdoorLightParamsId = Shader.PropertyToID("_StationOutdoorLightParams");
 
-        static int PoolCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 8 : 128;
+        static int PoolCapacity => 128;
         const float StreetLampRealFadeStart = 36f;
         const float StreetLampRealFadeEnd = 64f;
         const int OutdoorFieldMaxEdge = 512;

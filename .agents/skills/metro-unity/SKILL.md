@@ -1,6 +1,6 @@
 ---
 name: metro-unity
-description: Work on the Station Designer Unity 6 URP C# runtime (unity/Assets/StationDesigner/), assemblies, live Editor workflows (metro-editor.ps1), isolated batch and Windows .exe builds (metro-unity.ps1), EditMode/PlayMode tests, and tools/unity-parity/ oracles. Route bridge/WebGL/deploy to metro-unity-web and asset/LOD baking to metro-unity-assets.
+description: Work on the Station Designer Unity 6 URP C# runtime (unity/Assets/StationDesigner/), assemblies, live Editor workflows (metro-editor.ps1), isolated batch and Windows .exe builds (metro-unity.ps1), EditMode/PlayMode tests, and tools/unity-parity/ oracles. Route bridge/WebView2/Windows packaging to metro-unity-ui and asset/LOD baking to metro-unity-assets.
 ---
 
 # Station Designer Unity 6 URP runtime (`metro-unity`)
@@ -58,7 +58,7 @@ move independently of the root. Keep captures under `.preview/`.
 | Assemblies, C# file map, coordinates, sim parity, audio & `tools/unity-parity/` | [references/architecture.md](references/architecture.md) |
 | Compile gate, `metro-editor.ps1`, `metro-unity.ps1`, Windows `.exe`, tests & `.gitignore` | [references/workflows.md](references/workflows.md) |
 | Retained edits, picking, visibility, cutaway, station finish shading, fixture/glass reflections, glazing, skybox, exploded view, LODs & FSR 1.0 | [references/rendering-lod-fsr.md](references/rendering-lod-fsr.md) |
-| Shared React UI (`game/src/unity-web/`), Bridge v2, WebView2, WebGL pack/deploy & `unity/tests/` | [metro-unity-web](../metro-unity-web/SKILL.md) |
+| Shared React UI (`game/src/unity-ui/`), Bridge v2, WebView2, Windows packaging & `unity/tests/` | [metro-unity-ui](../metro-unity-ui/SKILL.md) |
 | Three.js/GLB conversion (`tools/unity-assets/`), finishes, passenger profiles & Mesh LOD baking | [metro-unity-assets](../metro-unity-assets/SKILL.md) |
 | Unity performance invariants, Tianhe edit latency matrix & LOD inventory | [perf-unity.md](../metro-repo/references/perf-unity.md), [perf-tianhe-object-latency.md](../metro-repo/references/perf-tianhe-object-latency.md), [unity-model-lod-inventory.md](../metro-repo/references/unity-model-lod-inventory.md) |
 | TypeScript behavioral reference (`game/src/` sim, build, render) | [metro-game](../metro-game/SKILL.md), [metro-game-sim](../metro-game-sim/SKILL.md), [metro-game-render](../metro-game-render/SKILL.md) |
@@ -68,7 +68,7 @@ move independently of the root. Keep captures under `.preview/`.
 Pinned in `unity/ProjectSettings/ProjectVersion.txt`, `unity/Packages/manifest.json`,
 and `unity/scripts/node-version.txt`:
 
-- **Unity Editor:** `6000.6.8f1 (237b6593792b)` with WebGL Build Support
+- **Unity Editor:** `6000.6.12f1 (ab2f669eaf9f)`
   (`METRO_UNITY_EDITOR` overrides the Unity Hub executable path).
 - **Key Unity packages:** `com.unity.render-pipelines.universal@17.6.0`,
   `com.unity.inputsystem@1.20.1`, `com.unity.ugui@2.6.0`,
@@ -88,7 +88,7 @@ Choose the lightest loop that proves the layer you changed (details in
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity-parity/check-unity-compile.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity-parity/check-unity-compile.ps1 -OutSuffix -tag
 
-# 2. Live Unity Editor (requires unity/ open in Unity 6000.6.8f1 with Pipeline ready)
+# 2. Live Unity Editor (requires unity/ open in Unity 6000.6.12f1 with Pipeline ready)
 ./unity/scripts/metro-editor.ps1 status
 ./unity/scripts/metro-editor.ps1 compile
 ./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter StationModelLodTests
@@ -96,19 +96,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity-parity/check-uni
 ./unity/scripts/metro-editor.ps1 smoke -Demo zoo -NoRepeat
 ./unity/scripts/metro-editor.ps1 verify -TestFilter StationScenePickerTests -Demo zoo
 
-# 3. Isolated batch, WebGL & portable Windows .exe (never target a locked live Editor copy)
+# 3. Isolated batch & portable Windows .exe (never target a locked live Editor copy)
 ./unity/scripts/metro-unity.ps1 test -Mode EditMode -ProjectPath .preview/unity/<copy> -OutputDirectory .preview/unity/<out>
 npm run test:unity                # Node contract & packaging tests (unity/tests/*.test.mjs)
-npm run build:unity               # isolated WebGL build + React UI pack
 npm run build:unity:windows       # isolated Win64 build + portable .preview/unity/StationDesigner.exe
 npm run build:unity:msix          # isolated public Win64 build + Store-ready .preview/unity/StationDesigner-<ver>-x64.msix
 npm run build:unity:steam         # isolated public Win64 build + unpacked steam/depot/ (+ SteamPipe VDFs in steam/pipe/)
-./unity/scripts/metro-local-player.ps1 -Serve -Port 8801  # loopback-only soft-human WebGL pack
 ```
 
 **Live Editor vs isolated batch rule:** Drive the open Editor on `unity/` only
 through `unity/scripts/metro-editor.ps1` (and `unity ... command ... metro <cmd>`).
-Keep `-batchmode` runs, WebGL/Windows player builds, and unfiltered test sweeps
+Keep `-batchmode` runs, Windows player builds, and unfiltered test sweeps
 in `unity/scripts/metro-unity.ps1` against an isolated scratch copy under
 `.preview/unity/`. Never delete `Library/PackageCache/com.unity.pipeline@*`.
 
@@ -125,7 +123,7 @@ Enforced by `.asmdef` files under `unity/Assets/StationDesigner/` and pinned by
 | `Metro.View` | Allowed | `Metro.Sim`, `Metro.Build` | `StationCoordinates`, `ModulePlacement`, `StationVisibility`, `StationCellMesher` & workspace, exploded layout, rail/ramp geometry, catalogues. |
 | `Metro.App` | Allowed | `Metro.Sim`, `Metro.Build`, `Metro.Persistence`, `Metro.View`, `Metro.Runtime`, `Unity.InputSystem`, `Unity.ugui`, `Unity.RenderPipelines.Universal.Runtime` | `StationGameHost`, `StationLoadCoordinator`, `StationWorldView`, tools/picker/preview, sky/section/exploded/LOD/FSR, family views & displays. |
 | `Metro.Runtime` | Allowed | `Unity.ugui` | Bootstrap & feasibility helpers (`Assets/StationDesigner/Scripts/`). |
-| `Assembly-CSharp-Editor` | Editor-only | All runtime + `Unity.Pipeline` + `glTFast` | Scene/catalogue/LOD builders, `BuildWeb`, `BuildWindows`, `ImportAssets`, live Editor `metro` CLI commands (`Assets/StationDesigner/Editor/`). |
+| `Assembly-CSharp-Editor` | Editor-only | All runtime + `Unity.Pipeline` + `glTFast` | Scene/catalogue/LOD builders, `BuildWindows`, `ImportAssets`, live Editor `metro` CLI commands (`Assets/StationDesigner/Editor/`). |
 | `Metro.EditModeTests` / `Metro.PlayModeTests` | Test-only | Runtime + `Unity.ugui` + `Newtonsoft.Json.dll` + NUnit | Deterministic EditMode oracle/parity suites and PlayMode viewer/lifecycle suites (`Assets/StationDesigner/Tests/`). |
 
 Keep `UnityEngine` out of `Metro.Sim`, `Metro.Build`, and `Metro.Persistence`,
@@ -309,15 +307,10 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   alignment and per-frame animation/spawn budgets (`StationPerf*Tests`). Keep
   `GraphicsJobMode.Native` off and `QualitySettings.maxQueuedFrames` at default on Win64 D3D12.
 - **Runtime FSR 1.0 upscaling & anti-aliasing:** `StationFsrUpscaler` supports `native`, `ultra`,
-  `quality`, `balanced`, and `performance`. Platforms with
-  `SystemInfo.graphicsShaderLevel >= 45` use URP native FSR (`urp-fsr1`); WebGL 2
-  / ES 3.0 runs the two-pass EASU + RCAS `Resources/StationFsr1.shader`
-  (`webgl-fsr1`, syncing `lowResTarget.antiAliasing` to active MSAA) and restores
-  `camera.targetTexture = null` after rendering so picking sees full screen
-  dimensions. `StationAntiAliasing` (`PlayerPrefs` `metro.graphics.antialiasing`,
+  `quality`, `balanced`, and `performance`. Uses URP native FSR (`urp-fsr1`). `StationAntiAliasing` (`PlayerPrefs` `metro.graphics.antialiasing`,
   exposed via `graphics.get`/`graphics.set` `antialiasing`/`msaaSamples`) supports
   `off`, `fxaa`, `smaa` (`AntialiasingQuality.High`), `msaa2`, and `msaa4`
-  (defaulting to `msaa4` on desktop, `msaa2` on WebGL), clamping MSAA to GPU
+  (defaulting to `msaa4`), clamping MSAA to GPU
   support, keeping `renderPostProcessing` off for `off`/`msaa*`, applying to main
   and exploded game cameras (`StationRenderRig`, `StationExplodedView`), and
   leaving offscreen CCTV/reflection cameras untouched (`StationFsrSettingsTests`,
@@ -335,7 +328,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   derives edit cues without extra scene picks, and `StationGameHost.PublishAudio`
   streams bounded camera-relative ambience inputs via `JsonTextWriter`
   (suppressing duplicate silent frames) on the session-scoped `audio` channel
-  for `game/src/unity-web/unityAudio.ts` using `game/public/audio/`. Hover,
+  for `game/src/unity-ui/unityAudio.ts` using `game/public/audio/`. Hover,
   cancels, no-ops, and parked trains stay silent.
 - **Simulation & vertical circulation parity:** Sparse hierarchical routing
   (`StationSparsePolicy`/`Topology`/`Router`, default `StationRoutingMode.Sparse`)
@@ -465,7 +458,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   ceiling monitors (`monitor`), hanging PIDS arrival TVs (`tv`, solo and
   paired back-to-back), and double-sided digital/countdown red LED clocks
   (`clock` non-analogue) — uses analytical flat-plane rectangular surface lights
-  (`StationSurfaceLights`, `MaxLights = 20` / `10` WebGL,
+  (`StationSurfaceLights`, `MaxLights = 20`,
   `Resources/StationSurfaceLight.hlsl` supporting both vertical and tilted
   screen planes via `cross(lightRight, lightNormal)` in `StationFinish.shader`
   + `StationStainless.hlsl`, isolated in `StationCctvCapture`), and active
@@ -502,7 +495,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   via `PassengerCrowdView.PrepareForCaptureCamera` / `RestoreAfterCapture`, then blitting
   scratch RTs into persistent per-monitor atlas RTs via `Resources/StationMonitorCopy.shader`
   with `GL.GetGPUProjectionMatrix(Ortho(0, 1, 0, 1, -1, 1), renderIntoTexture: false)` so
-  tiles stay vertically upright across both D3D12/Vulkan/Metal and OpenGL/WebGL
+  tiles stay vertically upright across D3D12/Vulkan/Metal and OpenGL
   (`StationCctvMonitorTests`, `StationCctvMonitorPlayTests`). CCTV feeds are fixed props
   tied to placed monitors with no user controls.
 - **Async bridge artwork scopes & off-storey recapture:** `PsdHeaderArtwork`,
@@ -531,8 +524,7 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   caller-owned per-world palettes (`ClearStainless` clears stainless shading on painted
   clones; `TryClassifyImportedStainless` upgrades `gateSteel` to `Brushed304` and
   `gateChrome` to `Chrome`). Keep `_AdditionalLightsPosition[perObjectLightIndex].w`
-  (never `.position.w`) in `StationStainless.hlsl` so WebGL (`gles3`) compiles with 0
-  shader errors. Verify with `StationStainlessSteelTests`. `StationCommonMaterials` also owns
+  (never `.position.w`) in `StationStainless.hlsl`. Verify with `StationStainlessSteelTests`. `StationCommonMaterials` also owns
   the deterministic 256² satin-brushed dark architectural cladding texture and material
   (`RampCladdingTexture` / `CreateRampCladding` / `SharedRampCladding` / `PaletteRampCladding`)
   shared by procedural and canonical prefab stair soffits/stringers/landings and escalator
@@ -568,9 +560,9 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
 3. Run the owning EditMode/PlayMode tests (`-TestFilter <SingleFixtureOrMethod>`)
    and `smoke` via `metro-editor.ps1` (or `metro-unity.ps1` on a scratch copy;
    pass `-Graphics` for GPU/pixel tests like `StationHighlightRetentionTests`).
-4. When touching shared bridge, React UI, WebGL packaging, or desktop overlay
+4. When touching shared bridge, React UI, or desktop overlay
    code, run the verification steps in
-   [metro-unity-web](../metro-unity-web/SKILL.md#verification-checklist).
+   [metro-unity-ui](../metro-unity-ui/SKILL.md#verification-checklist).
 5. **Always rebuild the portable Windows `.exe`** (`npm run build:unity:windows` →
    `.preview/unity/StationDesigner.exe`) after Unity runtime, UI, or player fixes.
 6. Keep scratch projects, captures, and build outputs inside `.preview/unity/`.
@@ -602,7 +594,7 @@ Run `StationBulbLightsTests.WallLightAimsFromItsOwnCourse` in EditMode.
 
 ## Direction ground arrows (`floor-mark` `direction`)
 
-`StationFloorMarkArtwork` (`Metro.App.Views`, paired with `game/src/unity-web/floorMarkProvider.ts`
+`StationFloorMarkArtwork` (`Metro.App.Views`, paired with `game/src/unity-ui/floorMarkProvider.ts`
 wired in `main.tsx`) binds `floor-mark` (`variant: "direction"`) arrows to their selected line's
 colour and name (`ResolveLine` mirrors Web's `floorMarkLine`), synthesizing an immediate C# arrow
 texture on frame 0 and upgrading the cached `Texture2D` in-place via `floorMarkRequest` →

@@ -2,11 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { reduce, stationBridge } from '../../game/src/unity-web/stationBridge.ts'
-import { createLineSelectionTracker } from '../../game/src/unity-web/lineSelection.ts'
-import { createToolAdapter } from '../../game/src/unity-web/toolAdapter.ts'
-import { createCarriedMoveAdapter, readHostCarriedMove } from '../../game/src/unity-web/carriedMoveAdapter.ts'
-import { noticeText } from '../../game/src/unity-web/editNotices.ts'
+import { reduce, stationBridge } from '../../game/src/unity-ui/stationBridge.ts'
+import { createLineSelectionTracker } from '../../game/src/unity-ui/lineSelection.ts'
+import { createToolAdapter } from '../../game/src/unity-ui/toolAdapter.ts'
+import { createCarriedMoveAdapter, readHostCarriedMove } from '../../game/src/unity-ui/carriedMoveAdapter.ts'
+import { noticeText } from '../../game/src/unity-ui/editNotices.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 
@@ -132,7 +132,7 @@ test('plan 39 §3/§5 & plan 40 §1: stationBridge.send registers intent before 
         }))
       } else if (cmd.type === 'edit.line.add') {
         events.push(`sendMessage:${cmd.id}`)
-        // Deliver commit SYNCHRONOUSLY inside SendMessage (packed WebGL behavior!).
+        // Deliver commit SYNCHRONOUSLY inside SendMessage (reentrant host behavior).
         stationBridge.receive(JSON.stringify({
           schemaVersion: 2, kind: 'commit', id: cmd.id, sessionId: cmd.sessionId, revision: 2, accepted: true,
           payload: {
@@ -168,8 +168,8 @@ test('plan 39 §3/§5 & plan 40 §1: stationBridge.send registers intent before 
   assert.equal(events.indexOf(`beforeSend:${addId}`) < events.indexOf(`sendMessage:${addId}`), true,
     'beforeSend must run before SendMessage executes')
   assert.equal(events.indexOf(`sendMessage:${addId}`) < events.indexOf(`returned:${addId}`), true,
-    'synchronous WebGL SendMessage delivers commit before send() returns')
-  assert.equal(storeState.railLineId, '2', 'synchronous WebGL commit must select newly created Line 2')
+    'synchronous host SendMessage delivers commit before send() returns')
+  assert.equal(storeState.railLineId, '2', 'synchronous host commit must select newly created Line 2')
   assert.equal(sentTools.at(-1)?.settings?.lineId, '2', 'toolAdapter must push Line 2 target immediately')
 
   // Asynchronous WebView2-style reply: SendMessage posts asynchronously, commit arrives on a later turn.
@@ -237,7 +237,7 @@ test('plan 39 §3/§5 & plan 40 §1: stationBridge.send registers intent before 
   stationBridge.unregister()
 })
 
-test('plan 41 §2: queued station load + queued New Line binds intent at host dispatch across sync WebGL drain, async WebView2 drain, reject, and station replacement', async () => {
+test('plan 41 §2: queued station load + queued New Line binds intent at host dispatch across sync drain, async WebView2 drain, reject, and station replacement', async () => {
   const baseDoc = JSON.stringify({
     format: 'metro-save', formatVersion: 1, name: 'QueuedAdd', city: 'guangzhou', seed: 1,
     levelBase: 0, storeyHeight: 5,
@@ -322,7 +322,7 @@ test('plan 41 §2: queued station load + queued New Line binds intent at host di
     }
   }
 
-  // 1. Synchronous WebGL reply during queue drain: queue station.openDemo + edit.line.add BEFORE register().
+  // 1. Synchronous reply during queue drain: queue station.openDemo + edit.line.add BEFORE register().
   stationBridge.unregister()
   const syncH = makeHarness()
   const syncLoadId = stationBridge.send('station.openDemo', { id: 'zoo' })
@@ -935,7 +935,7 @@ test('plan 42 §2: dependent edits release only after matching shell adoption, f
     }
   })
 
-  // Synchronous WebGL player that replies immediately inside SendMessage (tests reentrancy safety!).
+  // Synchronous host player that replies immediately inside SendMessage (tests reentrancy safety!).
   stationBridge.register({
     SendMessage(_obj, _method, json) {
       const cmd = JSON.parse(json)

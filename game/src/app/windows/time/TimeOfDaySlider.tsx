@@ -5,7 +5,7 @@ import { useLanguage } from '../../i18n.ts'
 import { t } from '../../../sim/i18n.ts'
 import { SIM_DAY, timeOfDayOf, type PeakWindows, type TimeSpan } from '../../../sim/constants.ts'
 import { SERVICE_LATEST, clockTextOf } from '../../../sim/clock.ts'
-import { useSimulationAvailability } from '../../../unity-web/playbackControls.ts'
+import { useSimulationAvailability } from '../../../unity-ui/playbackControls.ts'
 
 /** A span of the day on the 24 h bar, as CSS. The window and every peak use it. */
 function span(from: number, to: number): { left: string; width: string } {

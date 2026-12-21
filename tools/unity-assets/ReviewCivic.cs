@@ -33,7 +33,7 @@ namespace Metro.AssetExample
         /// <summary>
         /// The camera stands back from the 60 m row at just above canopy height and
         /// looks level at it, so each printed fascia reads under its own canopy
-        /// overhang. check-web-civic.mjs renders the same camera at 2x device pixel
+        /// overhang. The review scene camera frames the full monument elevation.
         /// ratio and projects the row with it.
         /// </summary>
         private static readonly Vector3 CameraPosition = new Vector3(0f, 5f, -46f);
@@ -246,16 +246,6 @@ namespace Metro.AssetExample
                       $"row={RowX(0):F2}..{RowX(Count - 1):F2} spacing={Spacing:F1} cameraY={CameraPosition.y:F2} far={CameraFarPlane:F0}");
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(
-                new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         private static void CheckFamilyParameters(Asset asset, Expected expected, Parameters parameters)
         {

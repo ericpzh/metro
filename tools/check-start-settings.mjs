@@ -17,15 +17,15 @@ const MIME = {
 
 function serveUnityUiHarness(distDir) {
   const manifest = JSON.parse(readFileSync(join(distDir, '.vite/manifest.json'), 'utf8'))
-  const entryFile = manifest['src/unity-web/main.tsx']?.file
+  const entryFile = manifest['src/unity-ui/main.tsx']?.file
   const styleFile = manifest['style.css']?.file
   if (!entryFile || !styleFile) {
-    throw new Error('Missing src/unity-web/main.tsx or style.css in dist-unity-ui/.vite/manifest.json')
+    throw new Error('Missing src/unity-ui/main.tsx or style.css in dist-unity-ui/.vite/manifest.json')
   }
   return new Promise((resolveServer, reject) => {
     const server = createServer((req, res) => {
       const urlPath = (req.url || '/').split('?')[0]
-      if (urlPath === '/unity-start-harness.html' || urlPath === '/game/unity/en/' || urlPath === '/game/unity/') {
+      if (urlPath === '/unity-start-harness.html' || urlPath === '/game/en/' || urlPath === '/game/') {
         const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -337,7 +337,7 @@ async function checkWebStartSettings(page, baseUrl) {
 }
 
 async function checkUnityStartSettings(page, baseUrl) {
-  await page.send('Page.navigate', { url: `${baseUrl}/game/unity/en/` })
+  await page.send('Page.navigate', { url: `${baseUrl}/game/en/` })
   await waitFor(page.evaluate, `window.__harnessMounted === true && !!document.querySelector('[data-start-view="menu"]')`, {
     tries: 80,
     every: 100,

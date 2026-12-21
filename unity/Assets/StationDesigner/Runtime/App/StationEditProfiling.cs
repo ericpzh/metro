@@ -192,7 +192,7 @@ namespace Metro.App {
     }
 
     /// <summary>
-    /// Opt-in bridge readout (`profile.commits`) for end-to-end WebGL and desktop player
+    /// Opt-in bridge readout (`profile.commits`) for end-to-end desktop player
     /// benchmarks. Zero allocations or hooks when not enabled via `{ "enable": true }`.
     /// </summary>
     public sealed class StationEditProfileCommandHandler : IStationCommandHandler {

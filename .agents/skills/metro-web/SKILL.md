@@ -25,7 +25,7 @@ original illustrated sheets. Running it in the repo overwrites the Unity SVGs.
 ## Unity Art Capture
 
 Use a current local Windows player with the React UI worker available. Use
-`tools/unity-web/build-windows.mjs --no-bundle --out <directory>` when a fresh
+`tools/unity-desktop/build-windows.mjs --no-bundle --out <directory>` when a fresh
 player is needed. Capture requires Node, FFmpeg with `libwebp_anim`, and the
 primary display already set to 3840 × 2160. The helper
 `tools/demo-video/fullscreen-4k.ps1` verifies that the player fills that
@@ -158,7 +158,6 @@ and run `npm run audit:i18n` afterward.
 * More specific Cloudflare routes on the same zone hand sibling paths to their
   own Workers:
   * `metro-game`: `stationdesigner.com/game` and `/game/*`
-  * `metro-unity`: `stationdesigner.com/game/unity` and `/game/unity/*`
   * `metro-stats`: `stationdesigner.com/stats` and `/stats/*`
 * `tools/preview.mjs` (`npm run preview:local`) serves built `web/dist` at `/`
   and `game/dist` at `/game/` with the same 308 language/trailing-slash rules
@@ -188,5 +187,4 @@ See [references/concept-sheets.md](references/concept-sheets.md) for:
 * [metro-game-test](../metro-game-test/SKILL.md) — `game/test/` regressions (including art-pipeline tests)
 * [metro-model](../metro-model/SKILL.md) — soft-human passenger library and `bake:passengers`
 * [metro-stats](../metro-stats/SKILL.md) — `metro-stats` Worker linked from the site footer
-* [metro-unity-web](../metro-unity-web/SKILL.md) — `metro-unity` Worker on `/game/unity/`
 * [metro-video](../metro-video/SKILL.md) — demo video pipeline consuming `web/src/i18n.js` (`video`)

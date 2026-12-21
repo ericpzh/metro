@@ -4009,7 +4009,6 @@ namespace Metro.App {
                                 var viewGo = newChunk.Views[v];
                                 if (viewGo != null && roleRoot != null) viewGo.transform.SetParent(roleRoot, false);
                             }
-#if !UNITY_WEBGL
                             if (Application.isPlaying && !Application.isEditor) {
                                 for (int v = 0; v < newChunk.Views.Count; v++) {
                                     var viewGo = newChunk.Views[v];
@@ -4023,7 +4022,6 @@ namespace Metro.App {
                                     if (newChunk.Batches[b] != null) newChunk.Batches[b].ShadowCasting = ShadowCastingMode.Off;
                                 }
                             }
-#endif
                             if (state.Drawer != null) {
                                 for (int b = 0; b < newChunk.Batches.Count; b++) state.Drawer.Add(newChunk.Batches[b]);
                             }
@@ -4057,7 +4055,6 @@ namespace Metro.App {
                         } else if (view?.Instance != null && roleRoot != null) {
                             view.Instance.transform.SetParent(roleRoot, false);
                         }
-#if !UNITY_WEBGL
                         if (Application.isPlaying && !Application.isEditor) {
                             var shadowRoot = view?.Holder != null ? view.Holder.gameObject : view?.Instance;
                             if (shadowRoot != null) {
@@ -4067,7 +4064,6 @@ namespace Metro.App {
                                 }
                             }
                         }
-#endif
                         state.Set.Add(view);
                         if (view?.Instance != null) {
                             world.AddLocalRecord(new StationViewRecord {

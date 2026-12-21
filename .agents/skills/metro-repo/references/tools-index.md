@@ -10,13 +10,11 @@ skill linked in each section.
 | Directory | Purpose | Owning skill |
 | --- | --- | --- |
 | `tools/demo-video/` | Demo-video modules (`plan.mjs`, `capture.mjs`, `record.mjs`, `media.mjs`, `design.mjs`, `audio.mjs`, `montage.mjs`, `catalogue.mjs`); entrypoint `tools/demo-video.mjs`. | [metro-video](../../metro-video/SKILL.md) |
-| `tools/unity-assets/` | Three.js/model → glTF → Unity 6 URP exporters (`export-*.mjs`), WebGL proofs (`check-web*.mjs`, `prove-*.ps1`), promotion (`promote-*.ps1`), Editor review/import (`Review*.cs`, `InstallGltf.cs`, `ImportPassengerLibrary.cs`), and LOD inventory writer (`write-model-lod-inventory.mjs`). | [metro-unity-assets](../../metro-unity-assets/SKILL.md) |
-| `tools/unity-web/` | Unity WebGL/Windows build, pack, stage, local serve, and verification (`start-unity.mjs`, `build-windows.mjs`, `pack*.mjs`, `stage-deploy.mjs`, `local-worker.mjs`, `serve-latest-pack.mjs`, `verify-station-game.mjs`, `smoke*.mjs`). | [metro-unity-web](../../metro-unity-web/SKILL.md) |
-| `tools/unity-editor-ui/` | .NET WebView2 desktop/Editor UI host (`MetroEditorWebView.csproj`, `Program.cs`) bridging the React shell to native Unity. | [metro-unity-web](../../metro-unity-web/SKILL.md) |
-| `tools/unity-windows-bundle/` | Self-contained portable Windows launcher (`StationDesignerLauncher.csproj`, `Program.cs`, `StationDesigner.ico`) packed by `pack-windows-exe.mjs`. | [metro-unity-web](../../metro-unity-web/SKILL.md) |
-| `tools/unity-parity/` | TypeScript oracle recorders (`record-*.mjs`), Zoo/Tianhe/save checks (`check-*-gate.mjs`, `check-save-web.mjs`, `save-roundtrip.mjs`), capture diff (`compare-captures.mjs`), and compile check (`check-unity-compile.ps1`). | [metro-unity](../../metro-unity/SKILL.md) |
-| `tools/unity-baseline/` | Unity WebGL startup baseline probe (`startup.mjs`). | [metro-unity](../../metro-unity/SKILL.md) |
-| `tools/unity-feasibility/` | Headless tick, graph export, render, and startup comparison probes (`Build.cs`, `CheckFixedTicks.cs`, `check-fixed-ticks.mjs`, `export-graph.mjs`, `measure-*.mjs`, `profile-startup.mjs`). | [metro-unity](../../metro-unity/SKILL.md) |
+| `tools/unity-assets/` | Three.js/model → glTF → Unity 6 URP exporters (`export-*.mjs`), import proofs (`prove-*.ps1`), promotion (`promote-*.ps1`), Editor review/import (`Review*.cs`, `InstallGltf.cs`, `ImportPassengerLibrary.cs`), and LOD inventory writer (`write-model-lod-inventory.mjs`). | [metro-unity-assets](../../metro-unity-assets/SKILL.md) |
+| `tools/unity-desktop/` | Unity Windows `.exe`, MSIX, and Steam build & packaging (`build-windows.mjs`, `pack-windows-exe.mjs`, `pack-windows-msix.mjs`, `pack-windows-steam.mjs`, `deploy-steam.mjs`). | [metro-unity-ui](../../metro-unity-ui/SKILL.md) |
+| `tools/unity-editor-ui/` | .NET WebView2 desktop/Editor UI host (`MetroEditorWebView.csproj`, `Program.cs`) bridging the React shell to native Unity. | [metro-unity-ui](../../metro-unity-ui/SKILL.md) |
+| `tools/unity-windows-bundle/` | Self-contained portable Windows launcher (`StationDesignerLauncher.csproj`, `Program.cs`, `StationDesigner.ico`) packed by `pack-windows-exe.mjs`. | [metro-unity-ui](../../metro-unity-ui/SKILL.md) |
+| `tools/unity-parity/` | TypeScript oracle recorders (`record-*.mjs`), save roundtrip checks (`save-roundtrip.mjs`), capture diff (`compare-captures.mjs`), and compile check (`check-unity-compile.ps1`). | [metro-unity](../../metro-unity/SKILL.md) |
 | `tools/sign-icons-source/` | Source pictogram bitmaps (`accessible`, `escalator`, `lift`, `restroom`, `stairs`, `train`) for `prep-sign-icons.py`. | [metro-game-render](../../metro-game-render/SKILL.md) |
 | `tools/sign-icons-report/` | Generated pictogram contact sheets (`board.png`, `contact-sheet.png`) from `sign-icons-sheet.py`. | [metro-game-render](../../metro-game-render/SKILL.md) |
 
@@ -24,7 +22,7 @@ skill linked in each section.
 
 | Script | Purpose |
 | --- | --- |
-| `dev-services.mjs` | `npm start` / `npm run dev:all`: launches `web` (`:5173`), `game` (`:5174`), and `stats` (`:5176`), reusing listening ports; `npm start unity` delegates to `tools/unity-web/start-unity.mjs`. |
+| `dev-services.mjs` | `npm start` / `npm run dev:all`: launches `web` (`:5173`), `game` (`:5174`), `model` (`:5175`), and `stats` (`:5176`), reusing listening ports. |
 | `preview.mjs` | `npm run preview:local` (`:4173`): serves `web/dist` at `/` (`/en/`) and `game/dist` at `/game/` (`/game/en/`, demo routes) on one origin; exports `createPreview()` for `check-demos.mjs`. |
 | `serve.mjs` | Static file server (default port `4173`) for viewing generated SVG sheets in a browser. |
 | `browser-harness.mjs` | Shared headless-Chrome CDP + static-server driver (`serveDir`, `withPage`, `waitFor`, `loadExampleStation`). |

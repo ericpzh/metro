@@ -976,14 +976,6 @@ namespace Metro.EditModeTests {
                 int fromTier1 = (int)selectTier.Invoke(null, new object[] { insideBand, 1, 3, false });
                 Assert.AreEqual(0, fromTier0, "Hysteresis holds tier 0 slightly below FullThreshold");
                 Assert.AreEqual(1, fromTier1, "Hysteresis holds tier 1 until clearly above FullThreshold");
-
-                // 6. FSR teardown clears activeCamera.targetTexture cleanly.
-                var activeCamField = typeof(StationFsrUpscaler).GetField("activeCamera", BindingFlags.Static | BindingFlags.NonPublic);
-                Assert.IsNotNull(activeCamField);
-                testCam.targetTexture = dummyRt;
-                activeCamField.SetValue(null, testCam);
-                StationFsrUpscaler.ReleaseResources();
-                Assert.IsNull(testCam.targetTexture, "StationFsrUpscaler.ReleaseResources clears camera.targetTexture");
             } finally {
                 testCam.targetTexture = null;
                 if (hadProfile) PlayerPrefs.SetString(ProfileKey, savedProfile); else PlayerPrefs.DeleteKey(ProfileKey);

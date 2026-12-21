@@ -40,7 +40,7 @@
       (() => {
         const path = location.pathname.replace(/\/+$/, '');
         const params = new URLSearchParams(location.search);
-        if (path.endsWith('/lab') || /\/benchmark(?:\/en)?$/.test(path) || [...params.keys()].some(key => key.startsWith('capture-'))) return;
+        if (/^(?:\/game)?(?:\/en)?\/lab$/.test(path) || /^(?:\/game)?(?:\/en\/benchmark|\/benchmark(?:\/en)?)$/.test(path) || [...params.keys()].some(key => key.startsWith('capture-'))) return;
         let theme, language, savedScale;
         const route = path.split('/').includes('en') ? 'en' : 'zh-CN';
         try { theme = localStorage.getItem('metro-game.ui-theme'); language = localStorage.getItem('metro-game.language.' + route); savedScale = localStorage.getItem('metro-game.ui-scale'); } catch {}

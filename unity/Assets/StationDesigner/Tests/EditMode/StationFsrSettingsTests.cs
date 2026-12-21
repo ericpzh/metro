@@ -20,14 +20,7 @@ namespace Metro.Tests {
             Assert.That(StationFsrUpscaler.IsValidMode("invalid"), Is.False);
             Assert.That(StationFsrUpscaler.IsValidMode(null), Is.False);
             Assert.That(StationFsrUpscaler.BackendFor("native"), Is.EqualTo("off"));
-            Assert.That(StationFsrUpscaler.BackendFor("quality"), Is.EqualTo(StationFsrUpscaler.UsesNativeUrpFsr ? "urp-fsr1" : "webgl-fsr1"));
-        }
-
-        [Test]
-        public void WebGlFsrShaderLoadsFromResourcesWithBothPasses() {
-            var shader = Resources.Load<Shader>(StationFsrUpscaler.ShaderResourceName);
-            Assert.That(shader, Is.Not.Null, "Resources/StationFsr1.shader must be present for WebGL 2 FSR 1.0");
-            Assert.That(shader.passCount, Is.EqualTo(2), "StationFsr1 needs EASU and RCAS passes");
+            Assert.That(StationFsrUpscaler.BackendFor("quality"), Is.EqualTo("urp-fsr1"));
         }
 
         [Test]

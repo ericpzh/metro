@@ -41,7 +41,14 @@ test('benchmark external routes ignore saved game language overrides while regul
   assert.equal(isBenchmarkPath('/game/benchmark/en'), true)
   assert.equal(isBenchmarkPath('/game/benchmark/en/'), true)
   assert.equal(isBenchmarkPath('/game/en/benchmark'), true)
+  assert.equal(isBenchmarkPath('/benchmark'), true)
+  assert.equal(isBenchmarkPath('/benchmark/en'), true)
+  assert.equal(isBenchmarkPath('/en/benchmark'), true)
   assert.equal(isBenchmarkPath('/game/'), false)
+  assert.equal(isBenchmarkPath('/unity/benchmark'), false)
+  assert.equal(isBenchmarkPath('/unity/benchmark/en'), false)
+  assert.equal(isBenchmarkPath('/game/unity/benchmark'), false)
+  assert.equal(isBenchmarkPath('/game/unity/benchmark/en'), false)
 
   assert.deepEqual(initialLanguageForRoute('/game/benchmark', savedBothFlipped), { language: 'zh-CN', storageKey: null })
   assert.deepEqual(initialLanguageForRoute('/game/benchmark/en', savedBothFlipped), { language: 'en', storageKey: null })
@@ -76,9 +83,6 @@ test('settings heading exposes a PiSpeedometerBold benchmark action linking web 
   assert.equal(benchmarkHrefFor('/game/', 'zh-CN'), '/game/benchmark')
   assert.equal(benchmarkHrefFor('/game/en/', 'en'), '/game/benchmark/en')
   assert.equal(benchmarkHrefFor('/game/zoo', 'en'), '/game/benchmark/en')
-  assert.equal(benchmarkHrefFor('/game/unity/', 'zh-CN'), '/game/unity/benchmark')
-  assert.equal(benchmarkHrefFor('/game/unity/en/', 'en'), '/game/unity/benchmark/en')
-  assert.equal(benchmarkHrefFor('/game/unity/tianhe', 'zh-CN'), '/game/unity/benchmark')
   assert.equal(benchmarkHrefFor('/', 'zh-CN'), '/benchmark')
   assert.equal(benchmarkHrefFor('/en/', 'en'), '/benchmark/en')
 
@@ -90,7 +94,7 @@ test('settings heading exposes a PiSpeedometerBold benchmark action linking web 
 
 test('tutorial stays suppressed whenever benchmark mode is active on web or desktop in-place overlay', async () => {
   const tutorial = await readFile(new URL('../src/app/windows/tutorial/Tutorial.tsx', import.meta.url), 'utf8')
-  const unityBenchmark = await readFile(new URL('../src/unity-web/UnityBenchmarkRoute.tsx', import.meta.url), 'utf8')
+  const unityBenchmark = await readFile(new URL('../src/unity-ui/UnityBenchmarkRoute.tsx', import.meta.url), 'utf8')
   assert.match(tutorial, /metroBenchmarkActive/)
   assert.match(tutorial, /metro:benchmark-mode/)
   assert.match(tutorial, /if \(!visible\) return null/)
@@ -100,7 +104,7 @@ test('tutorial stays suppressed whenever benchmark mode is active on web or desk
 })
 
 test('all benchmark report pages render the shared FrameTimeChart time series graph', async () => {
-  const unityBenchmark = await readFile(new URL('../src/unity-web/UnityBenchmarkRoute.tsx', import.meta.url), 'utf8')
+  const unityBenchmark = await readFile(new URL('../src/unity-ui/UnityBenchmarkRoute.tsx', import.meta.url), 'utf8')
   const chartSource = await readFile(new URL('../src/app/benchmark/FrameTimeChart.tsx', import.meta.url), 'utf8')
   const copySource = await readFile(new URL('../src/app/benchmark/benchmarkCopy.ts', import.meta.url), 'utf8')
   assert.match(source, /<FrameTimeChart frames=\{result\.frames\} arrivals=\{result\.arrivals\} stats=\{result\.stats\} copy=\{copy\}/)
@@ -112,7 +116,7 @@ test('all benchmark report pages render the shared FrameTimeChart time series gr
 })
 
 test('both Web and Unity benchmark routes expose the Camera tour mode alongside Normal and Exploded', async () => {
-  const unityBenchmark = await readFile(new URL('../src/unity-web/UnityBenchmarkRoute.tsx', import.meta.url), 'utf8')
+  const unityBenchmark = await readFile(new URL('../src/unity-ui/UnityBenchmarkRoute.tsx', import.meta.url), 'utf8')
   const copySource = await readFile(new URL('../src/app/benchmark/benchmarkCopy.ts', import.meta.url), 'utf8')
   assert.match(source, /type View = 'regular' \| 'explode' \| 'tour'/)
   assert.match(source, /onClick=\{\(\) => setView\('tour'\)\}>\{copy\.tour\}/)

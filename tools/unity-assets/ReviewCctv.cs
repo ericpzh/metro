@@ -157,16 +157,6 @@ namespace Metro.AssetExample
             Debug.Log($"CCTV_IMPORT_OK {manifest.assets.Length} variants {string.Join(" ", summary)} row={RowX[0]}..{RowX[3]}");
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(
-                new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         /// <summary>
         /// One review scene: all four wrapper prefabs in a row, framed together.

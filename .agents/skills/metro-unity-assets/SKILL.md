@@ -13,14 +13,14 @@ repeatable `glTFast` imports, WebGL pixel proofs, and independent 3-tier (`High`
 - Conversion, basis, material, compaction, and LOD-budget contracts: [references/conversion-rules.md](references/conversion-rules.md)
 - Per-model Unity triangle inventory: [unity-model-lod-inventory.md](../metro-repo/references/unity-model-lod-inventory.md)
 - Measured tier triangle inventories & methodology: [performance.md](../metro-repo/references/performance.md#independent-3-tier-model-architecture-web--unity)
-- Related skills: [`metro-unity`](../metro-unity/SKILL.md), [`metro-unity-web`](../metro-unity-web/SKILL.md), [`metro-game-render`](../metro-game-render/SKILL.md), [`metro-model`](../metro-model/SKILL.md).
+- Related skills: [`metro-unity`](../metro-unity/SKILL.md), [`metro-unity-ui`](../metro-unity-ui/SKILL.md), [`metro-game-render`](../metro-game-render/SKILL.md), [`metro-model`](../metro-model/SKILL.md).
 
 ## Toolchain prerequisites
 
 Pinned in `unity/ProjectSettings/ProjectVersion.txt`, `unity/Packages/manifest.json`,
 `unity/scripts/node-version.txt`, and `tools/unity-assets/package.json`:
 
-- **Unity Editor:** `6000.6.8f1 (237b6593792b)` with WebGL Build Support (`-Editor <Unity.exe>` or
+- **Unity Editor:** `6000.6.12f1 (ab2f669eaf9f)` with WebGL Build Support (`-Editor <Unity.exe>` or
   `METRO_UNITY_EDITOR` overrides Unity Hub).
 - **Unity packages:** `com.unity.cloud.gltfast@6.19.0`,
   `com.unity.render-pipelines.universal@17.6.0`, `com.unity.pipeline@1.0.0`,
@@ -41,23 +41,21 @@ stay open.
 Each production model family under `tools/unity-assets/` (`advert`, `barrier`, `canopy`, `cctv`,
 `civic`, `concourse`, `crowd`, `display`, `exit`, `fitout`, `fixture`, `formations`, `glass`,
 `hanger`, `lawns`, `light`, `monitor`, `opening`, `passenger`, `printed`, `retail`, `rolling`, `script`,
-`shelf`, `sidewalks`, `signals`, `stair`, `structure`, `transit`, `trees`, `vehicle`, `wayfinding`, `wayside`) owns three files:
+`shelf`, `sidewalks`, `signals`, `stair`, `structure`, `transit`, `trees`, `vehicle`, `wayfinding`, `wayside`) owns two files:
 
 - `export-<family>.mjs` — builds variants from `game/src/`, validates zero errors/warnings with
   `gltf-validator`, writes `<variant>.glb`, `manifest.json`, and `validation.json`.
-- `Review<Family>.cs` — `Metro.AssetExample.Review<Family>.Import()` / `.BuildWeb()` verify bounds,
-  material slots, queues, anchors, and clips, save wrapper prefabs and review scenes, and log
+- `Review<Family>.cs` — `Metro.AssetExample.Review<Family>.Import()` verifies bounds,
+  material slots, queues, anchors, and clips, saves wrapper prefabs and review scenes, and logs
   `<FAMILY>_IMPORT_OK`.
-- `check-web-<family>.mjs` — boots the WebGL review build in headless Chrome/Edge and checks
-  rendered pixels and shader health (zero magenta).
 
 ```powershell
-# Export x2 (SHA-256 identical) -> import x2 (.glb/.prefab/.meta identical) -> WebGL check -> promote -> clean
+# Export x2 (SHA-256 identical) -> import x2 (.glb/.prefab/.meta identical) -> promote -> clean
 ./tools/unity-assets/prove-model.ps1 -Family cctv
 
 # Keep scratch (default D:\metro-unity-scratch\<family>-*; override via -ScratchRoot) without promoting
 ./tools/unity-assets/prove-model.ps1 -Family opening -SkipPromote
-./tools/unity-assets/prove-model.ps1 -Family shelf -SkipWeb -KeepEvidence
+./tools/unity-assets/prove-model.ps1 -Family shelf -KeepEvidence
 ```
 
 `prove-model.ps1` invokes `promote-family.ps1` to copy verified `.glb`, `.prefab`, review `.unity`,
@@ -92,9 +90,8 @@ prefabs) and `Metro.Editor.TrainCatalogueBuilder.Generate` builds `Generated/Tra
 
 ## Reference fixture walkthroughs (`prove-bench.ps1`)
 
-`./tools/unity-assets/prove-bench.ps1 -Asset <bench|bin|train> [-SkipWeb]` builds an isolated
-project under `.preview/unity/<asset>-*/` and exercises the three core conversion patterns
-(verified by `check-web.mjs`):
+`./tools/unity-assets/prove-bench.ps1 -Asset <bench|bin|train>` builds an isolated
+project under `.preview/unity/<asset>-*/` and exercises the three core conversion patterns:
 
 | `-Asset` | Files | Verified contract | Promoted target (`Generated/`) |
 | --- | --- | --- | --- |
@@ -295,20 +292,21 @@ redistribution licence**: every manifest and asset carries `INTERNAL_REVIEW_ONLY
   `--pack <public-pack-dir>`):
   1. **Public batchmode / release (`Scenes/StationGameLocal.unity`):** Serializes
      `PassengerCatalogueAnchor` with `catalogue = null`. Public builds
-     (`npm run build:unity -- --scene StationGameLocal`,
-     `metro-unity.ps1 build-web -Scene StationGameLocal`) spawn zero 3D actors
+  1. **Public build (`StationGameLocal.unity`):** Shipped public Windows builds
+     (`npm run build:unity:windows -- --no-passengers`, `npm run build:unity:msix`,
+     `npm run build:unity:steam`) spawn zero 3D actors
      (`passenger-catalogue-missing`), keep `Generated/Models/passenger-adult.glb` outside
      `Generated/Passengers/`, and serialize zero internal GUIDs.
   2. **Local Editor Play Mode (`StationGameLocal.unity` + `LocalPassengerInjection.cs`):**
      `PassengerCatalogueBuilder` (`Metro/Passengers/*`) builds
      `Generated/Passengers/passenger-catalogue.asset` (440 rows + LOD1/LOD2 skins).
      `LocalPassengerInjection` injects it in memory on Play Mode entry (`metro station_local_scene`).
-  3. **Local WebGL / loopback (`Scenes/StationGameLocalWeb.unity`):**
-     `PassengerCatalogueBuilder.BuildWebCohort()` builds the 15-recipe
-     `Generated/Passengers/passenger-catalogue-web.asset`; `StationLocalProfile.PrepareLocalWebBuild`
-     / `metro station_local_web_scene` binds it in gitignored `StationGameLocalWeb.unity` (never in
-     `EditorBuildSettings.asset`; used by `./unity/scripts/metro-local-player.ps1` and loopback
-     `npm start unity`).
+  3. **Local Windows cohort (`Scenes/StationGameLocalCohort.unity`):**
+     `PassengerCatalogueBuilder.BuildLocalCohort()` builds the 15-recipe
+     `Generated/Passengers/passenger-catalogue-cohort.asset`; `StationLocalProfile.PrepareLocalCohortBuild`
+     / `metro station_local_cohort_scene` binds it in gitignored `StationGameLocalCohort.unity` (never in
+     `EditorBuildSettings.asset`; used by local `npm run build:unity:windows` builds without
+     `--no-passengers`).
 
 ## Independent 3-tier model prefab build & inventory
 

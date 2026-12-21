@@ -19,7 +19,7 @@ namespace Metro.App {
     /// <summary>
     /// The generic station player: one scene component on a GameObject named exactly
     /// <c>StationGame</c>, one command path in (<see cref="BrowserCommand"/>) and one
-    /// snapshot path out (<c>metro:station-state</c> through the WebGL bridge).
+    /// snapshot path out (<c>metro:station-state</c> through <see cref="ReplyPublished"/>).
     ///
     /// It owns the committed document, its revision and the install transaction
     /// (<see cref="StationLoadCoordinator"/>): New, file Open, demo Open and cold
@@ -98,11 +98,7 @@ namespace Metro.App {
 
         static bool ShouldUseYieldedOpen() {
             if (YieldedOpenOverride.HasValue) return YieldedOpenOverride.Value;
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return true;
-#else
             return false;
-#endif
         }
 
         /// <summary>Every reply this host publishes, for EditMode/PlayMode tests.</summary>
@@ -188,7 +184,6 @@ namespace Metro.App {
         static bool desktopPipelineTuned;
 
         static void ConfigureDesktopRenderPipeline() {
-#if !UNITY_WEBGL
             if (desktopPipelineTuned || !Application.isPlaying || Application.isEditor) return;
             desktopPipelineTuned = true;
             try {
@@ -223,7 +218,6 @@ namespace Metro.App {
                     }
                 }
             } catch { /* ignore on non-URP pipelines */ }
-#endif
         }
 
         void OnEnable() {
@@ -330,10 +324,6 @@ namespace Metro.App {
         }
 
         void ExecuteBrowserCommandNow(string json) {
-            if (PublishStreamed(writeChunk => router.TryStreamDirectReply(json, writeChunk))) {
-                stateTimer = 0f;
-                return;
-            }
             var preTrace = StationEditProfiling.BeginBrowserCommand(CurrentRevision);
             var reply = router.Handle(json, out var trace, preTrace);
             if (pendingRenderTrace != null && pendingRenderTrace.Revision != CurrentRevision)
@@ -344,16 +334,6 @@ namespace Metro.App {
             }
             bool published = Publish(reply);
             trace?.Mark(published ? "commit-published" : "no-reply-transport");
-        }
-
-        bool PublishStreamed(Func<Action<string>, bool> stream) {
-            if (ReplyPublished != null || !StationWebBridge.CanStream) return false;
-            bool chunkFailed = false;
-            bool streamed = stream(chunk => {
-                if (!chunkFailed && !StationWebBridge.PublishChunk(chunk)) chunkFailed = true;
-            });
-            if (!streamed) return false;
-            return !chunkFailed && StationWebBridge.FlushChunks();
         }
 
         sealed class PreloadedDemoData {
@@ -492,17 +472,10 @@ namespace Metro.App {
             }
             if (router != null && result != null) {
                 stateTimer = 0f;
-                bool streamed = PublishStreamed(writeChunk => router.TryStreamCommitEnvelope(command, result, writeChunk));
-                if (!streamed) {
-                    string reply = router.FormatCommitOrReject(command, result);
-                    Publish(reply);
-                    reply = null;
-                }
+                string reply = router.FormatCommitOrReject(command, result);
+                Publish(reply);
+                reply = null;
                 result = null;
-#if UNITY_WEBGL && !UNITY_EDITOR
-                GC.Collect();
-                yield return null;
-#endif
             }
             openInFlight = false;
             DrainQueuedBrowserCommands();
@@ -606,19 +579,14 @@ namespace Metro.App {
         }
 
         /// <summary>
-        /// One outbound player envelope to **both** transports: the WebGL bridge and
-        /// the desktop/Editor presenter's <see cref="ReplyPublished"/> subscription.
-        /// A family that publishes its own envelope (the sign face painter) must go
-        /// through here: <see cref="StationWebBridge.Publish"/> is compiled out of the
-        /// desktop player, so a direct call there could never reach the React painter
-        /// (RCA 14 §4.1). Returns true when at least one transport was available.
+        /// Publish one outbound player envelope to the desktop/Editor presenter's
+        /// <see cref="ReplyPublished"/> subscription. Returns true when a subscriber was attached.
         /// </summary>
         public bool PublishOutbound(string json) {
             if (string.IsNullOrEmpty(json)) return false;
-            bool webgl = StationWebBridge.Publish(json);
             bool desktop = ReplyPublished != null;
             ReplyPublished?.Invoke(json);
-            return webgl || desktop;
+            return desktop;
         }
 
         bool Publish(string json) => PublishOutbound(json);
@@ -731,10 +699,11 @@ namespace Metro.App {
 
         void LateUpdate() {
             if (ReferenceEquals(Active, this)) {
-                fixtureReflections.Sync(Index, ActiveLevel, !openInFlight && !StationExplodedView.IsStandaloneActive);
+                bool photoMode = StationViewFeature.Active?.Visibility?.State?.HideUi == true;
+                fixtureReflections.Sync(Index, ActiveLevel, !openInFlight && !StationExplodedView.IsStandaloneActive, allStoreys: photoMode);
             }
             if (!IsLoaded || openInFlight || clientSessionId.Length == 0) return;
-            if (ReplyPublished == null && !StationWebBridge.CanStream) return;
+            if (ReplyPublished == null) return;
             var simHost = Simulation as StationSimulationHost;
             bool usePublished = simHost != null && (simHost.IsWorkerActive || Application.isPlaying);
             var published = usePublished ? simHost.PublishedFrame : null;
@@ -1015,9 +984,6 @@ namespace Metro.App {
         }
 
         public bool PreloadDemo(string id) {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return false;
-#else
             if (string.IsNullOrWhiteSpace(id)) return false;
             string cleanId = id.Trim();
             if (residentDemos.TryGetValue(cleanId, out var existingResident) &&
@@ -1050,7 +1016,6 @@ namespace Metro.App {
                 worldPreloadCoroutine = StartCoroutine(RunBackgroundWorldPreload(cleanId, task, worldPreloadToken));
             }
             return true;
-#endif
         }
 
         public bool HasPreloadedDemo(string id) {
@@ -2085,56 +2050,5 @@ namespace Metro.App {
 
         /// <summary>Wrap a command path for tests: returns the reply and whether it committed.</summary>
         public string SendForTest(string json) => router == null ? "" : router.Handle(json);
-    }
-
-    /// <summary>The WebGL transport: one JS function, one DOM event (with chunked streaming for multi-MiB documents).</summary>
-    public static class StationWebBridge {
-#if UNITY_WEBGL && !UNITY_EDITOR
-        [DllImport("__Internal")]
-        static extern void StationGameState(string json);
-        [DllImport("__Internal")]
-        static extern void StationGameStateChunk(string chunk);
-        [DllImport("__Internal")]
-        static extern void StationGameStateFlush();
-#endif
-        public static bool CanStream {
-            get {
-#if UNITY_WEBGL && !UNITY_EDITOR
-                return true;
-#else
-                return false;
-#endif
-            }
-        }
-
-        /// <summary>
-        /// Send one envelope to the WebGL page. Returns false when this build has no
-        /// WebGL transport at all (the desktop/Editor player), so a caller can tell
-        /// "delivered" from "this platform has no such route" instead of assuming.
-        /// </summary>
-        public static bool Publish(string json) {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            try { StationGameState(json); return true; } catch (Exception) { return false; /* a missing glue function must not crash the player */ }
-#else
-            return false;
-#endif
-        }
-
-        public static bool PublishChunk(string chunk) {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            if (string.IsNullOrEmpty(chunk)) return true;
-            try { StationGameStateChunk(chunk); return true; } catch (Exception) { return false; }
-#else
-            return false;
-#endif
-        }
-
-        public static bool FlushChunks() {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            try { StationGameStateFlush(); return true; } catch (Exception) { return false; }
-#else
-            return false;
-#endif
-        }
     }
 }

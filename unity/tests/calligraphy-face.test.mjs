@@ -38,7 +38,7 @@ import {
   createCalligraphyFacePort,
   isCalligraphyRequest,
   paintCalligraphyFace,
-} from '../../game/src/unity-web/calligraphyFaceProvider.ts'
+} from '../../game/src/unity-ui/calligraphyFaceProvider.ts'
 
 const root = join(import.meta.dirname, '../..')
 const APPROVED = [...CALLIGRAPHY_FONT_STYLES]

@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Metro.App {
     /// <summary>
     /// Publishes <c>state.statistics</c> in every player <c>state</c>, commit and resync
-    /// payload so both WebGL and <c>StationDesktopUiPresenter</c> observe the active
+    /// payload so <c>StationDesktopUiPresenter</c> observes the active
     /// statistics run, live metrics snapshot, and history watermark without shipping the
     /// full history buffer in ordinary state frames.
     /// </summary>

@@ -13,13 +13,12 @@
 //       needs no Unity build.
 //
 //   node unity/tests/passenger-profile.test.mjs --pack <pack-output-directory>
-//       Additionally scans a produced public pack (WebGL build, Web UI bundle or
-//       packed release) for internal passenger file names and text markers. Run
-//       this on the public profile output after `pack-web`. The **local**
-//       verifier build is the one that binds
-//       `Assets/StationDesigner/Generated/Passengers/passenger-catalogue.asset`
-//       through a `PassengerCatalogueAnchor` in the single scene
-//       (`StationGameLocal.unity`, by convention); it is never packed.
+//       Additionally scans a produced public pack (Windows player, UI bundle,
+//       MSIX, or Steam depot) for internal passenger file names and text markers.
+//       The **local** portable build binds
+//       `Assets/StationDesigner/Generated/Passengers/passenger-catalogue-cohort.asset`
+//       through a `PassengerCatalogueAnchor` in `StationGameLocalCohort.unity`;
+//       it is never packed into public releases.
 //
 // Public build keeps the `Generated/Models/passenger-adult.glb` stand-in while
 // soft-human parity is explicitly open; the local build reports `soft-human`
@@ -52,8 +51,7 @@ const MARKERS = [
 
 const PUBLIC_BUILD_INPUTS = [
   'unity/scripts/metro-unity.ps1',
-  'tools/unity-web/unity-ui-pack.mjs',
-  'unity/Assets/StationDesigner/Editor/BuildWeb.cs',
+  'unity/Assets/StationDesigner/Editor/BuildWindows.cs',
   'unity/Assets/StationDesigner/Editor/StationGameScene.cs',
 ]
 
@@ -117,11 +115,11 @@ test('no internal passenger asset is referenced outside its own folder', () => {
   for (const absolute of walk(assets)) {
     const path = repoPath(absolute)
     if (path.startsWith(internalRoot + '/') || path.endsWith('.meta')) continue
-    // The generated local-Web variant deliberately binds the small cohort
-    // catalogue (H3's loopback profile). It is never named by a public build
-    // script and never added to the build settings; the single shipped scene is
-    // still scanned here.
-    if (/Scenes\/StationGameLocalWeb\.unity$/.test(path)) continue
+    // The generated local-cohort variant deliberately binds the small cohort
+    // catalogue for local portable Windows builds. It is never named by a public
+    // build script and never added to the build settings; the single shipped scene
+    // is still scanned here.
+    if (/Scenes\/StationGameLocalCohort\.unity$/.test(path)) continue
     if (!textExtensions.has(path.slice(path.lastIndexOf('.')))) continue
     const text = read(path)
     for (const [guid, owner] of guids) {
@@ -138,11 +136,11 @@ test('the shipped scene and build inputs never bind the internal catalogue', () 
     for (const marker of MARKERS) assert.ok(!text.includes(marker), `${path} mentions internal marker "${marker}"`)
   }
   // The single scene carries a null `PassengerCatalogueAnchor` on disk; the Editor
-  // injects the catalogue at Play Mode. Only the generated local-Web variant binds
-  // a catalogue, so neither scene may be in the editor build settings.
+  // injects the catalogue at Play Mode. Only the generated local-cohort variant
+  // binds a catalogue, so neither scene may be in the editor build settings.
   const buildSettings = 'unity/ProjectSettings/EditorBuildSettings.asset'
   const buildText = existsSync(resolve(repo, buildSettings)) ? read(buildSettings) : ''
-  for (const name of ['StationGameLocal.unity', 'StationGameLocalWeb.unity']) {
+  for (const name of ['StationGameLocal.unity', 'StationGameLocalCohort.unity']) {
     assert.ok(!buildText.includes(name), `${name} must not be in the editor build settings`)
   }
   if (existsSync(resolve(repo, cataloguePath))) {
@@ -159,7 +157,7 @@ test('the internal library is not reachable through a Resources folder', () => {
 })
 
 test('the Unity Web UI does not import the internal passenger atlas', () => {
-  const webRoot = resolve(repo, 'game/src/unity-web')
+  const webRoot = resolve(repo, 'game/src/unity-ui')
   const forbidden = ['passengerModel.ts', 'passenger-approved.json', 'passenger-activities.json', 'capturePassengers.ts']
   const offenders = []
   for (const absolute of walk(webRoot)) {
@@ -184,9 +182,9 @@ test('public pack scan and local-vs-public invocation', () => {
   const pack = packAt >= 0 ? resolve(process.argv[packAt + 1]) : ''
   console.log([
     'PASSENGER_PROFILE scene=StationGameLocal public=stand-in local=soft-human',
-    '  local  : bind Assets/StationDesigner/Generated/Passengers/passenger-catalogue.asset',
-    '           through a PassengerCatalogueAnchor in StationGameLocalWeb.unity, serve on',
-    '           loopback, report "soft-human" with the actual recipe IDs; never ship it.',
+    '  local  : bind Assets/StationDesigner/Generated/Passengers/passenger-catalogue-cohort.asset',
+    '           through a PassengerCatalogueAnchor in StationGameLocalCohort.unity for local',
+    '           portable Windows builds, report "soft-human" with the actual recipe IDs; never ship it.',
     '  public : no passenger catalogue bound; keep Generated/Models/passenger-adult.glb as the',
     '           reported stand-in while soft-human parity is open. Releasing the real crowd needs',
     '           documented permission for the base and its derivatives (production rig is BLOCKED).',

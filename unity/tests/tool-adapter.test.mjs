@@ -17,9 +17,9 @@ import {
   settingsFor,
   settingsKey,
   shellToolFor,
-} from '../../game/src/unity-web/toolAdapter.ts'
+} from '../../game/src/unity-ui/toolAdapter.ts'
 import { adoptPickedFace, adoptPickedModule, adoptPickedSuspendedCeiling } from '../../game/src/app/tools/PickTool.ts'
-import { parseHostPick } from '../../game/src/unity-web/pickAdoption.ts'
+import { parseHostPick } from '../../game/src/unity-ui/pickAdoption.ts'
 import { actionsAnchorFor, familyFor, folderForModule, useStore } from '../../game/src/app/store.ts'
 import { subMenuForModule } from '../../game/src/app/rail/helpers.ts'
 

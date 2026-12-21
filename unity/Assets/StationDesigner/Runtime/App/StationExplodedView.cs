@@ -326,9 +326,6 @@ namespace Metro.App {
             if (ReferenceEquals(activeStandalone, this)) activeStandalone = null;
             viewRig?.Commands?.SyncExplodedState(false);
             viewRig?.SyncSky(force: true);
-#if UNITY_WEBGL && !UNITY_EDITOR
-            if (wasOpen) GC.Collect();
-#endif
             if (wasOpen && Application.isPlaying) host?.TickFrameSinksNow();
         }
 

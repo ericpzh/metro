@@ -11,18 +11,14 @@ namespace Metro.App {
     /// - <c>off</c>: disables MSAA and camera post-process AA.
     /// - <c>fxaa</c>: URP built-in Fast Approximate Anti-aliasing on game cameras.
     /// - <c>smaa</c>: URP built-in Subpixel Morphological Anti-aliasing (High) on game cameras.
-    /// - <c>msaa2</c>: 2x hardware MSAA on the active URP asset (and WebGL FSR target when active).
-    /// - <c>msaa4</c>: 4x hardware MSAA on the active URP asset (and WebGL FSR target when active).
+    /// - <c>msaa2</c>: 2x hardware MSAA on the active URP asset.
+    /// - <c>msaa4</c>: 4x hardware MSAA on the active URP asset.
     ///
     /// Offscreen reflection and CCTV capture cameras explicitly opt out of MSAA and
     /// post-processing and are never modified by this controller.
     /// </summary>
     public static class StationAntiAliasing {
-#if UNITY_WEBGL && !UNITY_EDITOR
-        public const string DefaultMode = "msaa2";
-#else
         public const string DefaultMode = "msaa4";
-#endif
 
         static string activeMode = DefaultMode;
         static int activeMsaaSamples = MsaaSamplesFor(DefaultMode);
@@ -111,7 +107,7 @@ namespace Metro.App {
             if (camera == null) return false;
             if (camera.cameraType != CameraType.Game) return false;
             if (camera.cullingMask == 0) return false;
-            if (camera.targetTexture != null && !StationFsrUpscaler.IsManagedTarget(camera.targetTexture)) return false;
+            if (camera.targetTexture != null) return false;
             return true;
         }
 

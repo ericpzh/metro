@@ -1277,9 +1277,7 @@ namespace Metro.App.Views {
             smr.updateWhenOffscreen = false;
             smr.skinnedMotionVectors = false;
             smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-#if !UNITY_WEBGL
             if (Application.isPlaying && !Application.isEditor) smr.receiveShadows = false;
-#endif
             smr.localBounds = localBounds;
             return smr;
         }
@@ -1501,9 +1499,7 @@ namespace Metro.App.Views {
             skin.updateWhenOffscreen = false;
             skin.skinnedMotionVectors = false;
             skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-#if !UNITY_WEBGL
             if (Application.isPlaying && !Application.isEditor) skin.receiveShadows = false;
-#endif
             skin.localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
             var rawOriginals = skin.sharedMaterials != null ? (Material[])skin.sharedMaterials.Clone() : Array.Empty<Material>();
             var originals = UpgradePassengerMaterials(rawOriginals);

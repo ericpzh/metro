@@ -196,7 +196,7 @@ namespace Metro.App {
 
             Shader.SetGlobalFloat(ActiveId, 0f);
             Shader.SetGlobalFloat(MirrorActiveId, 0f);
-            float captureDistance = Application.platform == RuntimePlatform.WebGLPlayer ? 32f : 48f;
+            float captureDistance = 48f;
             bool hasGlassCandidate = SelectPlane(glazing, source, captureDistance, out var glassCandidate);
             if (hasGlassCandidate) {
                 using (PlanarMarker.Auto()) CapturePlane(context, source, glassCandidate, captureDistance);
@@ -395,8 +395,7 @@ namespace Metro.App {
             // Pad for bilinear filtering and round to a small set of RT dimensions.
             rect = Rect.MinMaxRect(Mathf.Clamp01(rect.xMin - .025f), Mathf.Clamp01(rect.yMin - .025f),
                 Mathf.Clamp01(rect.xMax + .025f), Mathf.Clamp01(rect.yMax + .025f));
-            bool web = Application.platform == RuntimePlatform.WebGLPlayer;
-            int pixelBudget = PlanarPixelBudget(source.pixelWidth, web);
+            int pixelBudget = PlanarPixelBudget(source.pixelWidth, false);
             int width = TargetSize(pixelBudget * rect.width, planar ? planar.width : 0);
             int height = TargetSize(pixelBudget * rect.height / Mathf.Max(.5f, source.aspect), planar ? planar.height : 0);
             if (!planar || planar.width != width || planar.height != height) {
@@ -446,8 +445,7 @@ namespace Metro.App {
             var rect = candidate.Viewport;
             rect = Rect.MinMaxRect(Mathf.Clamp01(rect.xMin - .025f), Mathf.Clamp01(rect.yMin - .025f),
                 Mathf.Clamp01(rect.xMax + .025f), Mathf.Clamp01(rect.yMax + .025f));
-            bool web = Application.platform == RuntimePlatform.WebGLPlayer;
-            int pixelBudget = MirrorPlanarPixelBudget(source.pixelWidth, web);
+            int pixelBudget = MirrorPlanarPixelBudget(source.pixelWidth, false);
             int width = TargetSize(pixelBudget * rect.width, mirrorPlanar ? mirrorPlanar.width : 0);
             int height = TargetSize(pixelBudget * rect.height / Mathf.Max(.5f, source.aspect), mirrorPlanar ? mirrorPlanar.height : 0);
             if (!mirrorPlanar || mirrorPlanar.width != width || mirrorPlanar.height != height) {
@@ -487,11 +485,6 @@ namespace Metro.App {
             try {
                 Shader.SetGlobalFloat(CaptureId, 2f);
                 Shader.SetGlobalVector(MirrorPlaneId, mirrorPlane);
-#if UNITY_WEBGL
-                // WebGL disallows binding a framebuffer attachment as a sampler even when
-                // the mirror capture branch skips sampling it.
-                Shader.SetGlobalTexture(MirrorMapId, Texture2D.blackTexture);
-#endif
                 SubmitDynamicGeometryForMirror(maxDistance);
                 GL.invertCulling = !previousCulling;
 #pragma warning disable CS0618
@@ -590,11 +583,6 @@ namespace Metro.App {
             bool previousCulling = GL.invertCulling;
             try {
                 Shader.SetGlobalFloat(CaptureId, 1f);
-#if UNITY_WEBGL
-                // WebGL disallows binding a framebuffer attachment as a sampler
-                // even when the shader's reflection branch is disabled.
-                if (mirror) Shader.SetGlobalTexture(MapId, Texture2D.blackTexture);
-#endif
                 if (mirror) GL.invertCulling = !previousCulling;
                 // Use the current render context. Submitting a separate pipeline render request
                 // from beginCameraRendering would enter the render loop recursively.

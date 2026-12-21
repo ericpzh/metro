@@ -7,6 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { demoStationForPath, gamePathFor } from '../src/app/demoRoute.ts'
+import { gameRouteMiddleware, isAllowedGameDevPath } from '../scripts/dev-routes.ts'
 import worker from '../worker/index.js'
 
 test('a demo URL names its station in any game path', () => {
@@ -86,6 +87,52 @@ test('the game Worker serves demo routes and drops their trailing slash', async 
   const slash = await worker.fetch(new Request('https://game.test/zoo/'), root)
   assert.equal(slash.status, 308)
   assert.equal(slash.headers.get('location'), 'https://game.test/zoo')
+
+  // Retired Unity WebGL paths and other unknown routes stay 404 (never SPA fallback or 308).
+  for (const path of ['/game/unity', '/game/unity/', '/game/unity/benchmark', '/game/unity/benchmark/en', '/game/en/unity', '/game/unknown', '/game/unknown/']) {
+    const response = await game(path)
+    assert.equal(response.status, 404, path)
+  }
+  for (const path of ['/unity', '/unity/', '/unity/benchmark', '/unity/benchmark/en', '/en/unity', '/unknown']) {
+    const response = await worker.fetch(new Request(`https://game.test${path}`), root)
+    assert.equal(response.status, 404, path)
+  }
+})
+
+test('Vite dev/preview route middleware rejects retired /unity routes with 404 and allows real game routes', () => {
+  for (const path of ['/', '/?capture-passengers', '/en', '/en/', '/lab', '/en/lab', '/zoo', '/tanwei', '/tianhe', '/en/tianhe', '/benchmark', '/benchmark/en', '/en/benchmark', '/@vite/client', '/src/main.tsx', '/node_modules/.vite/deps/react.js', '/index.html']) {
+    assert.equal(isAllowedGameDevPath(path), true, path)
+  }
+  for (const path of ['/unity', '/unity/', '/unity/benchmark', '/unity/benchmark/', '/unity/benchmark/en', '/en/unity', '/game/unity', '/game/unity/benchmark', '/unknown']) {
+    assert.equal(isAllowedGameDevPath(path), false, path)
+    let nextCalled = false
+    let statusCode = 200
+    let body = ''
+    const req = { url: path }
+    const res = {
+      setHeader() {},
+      end(chunk = '') { body = String(chunk) },
+      set statusCode(code) { statusCode = code },
+      get statusCode() { return statusCode },
+    }
+    gameRouteMiddleware(req, res, () => { nextCalled = true })
+    assert.equal(nextCalled, false, `${path} must not reach Vite SPA fallback`)
+    assert.equal(statusCode, 404, `${path} must return 404`)
+    assert.match(body, /Not found/)
+  }
+
+  for (const [before, after] of [
+    ['/en/assets/game.js', '/assets/game.js'],
+    ['/en/module-thumbnails/gate.png', '/module-thumbnails/gate.png'],
+    ['/benchmark/assets/game.js', '/assets/game.js'],
+    ['/benchmark/module-thumbnails/gate.png', '/module-thumbnails/gate.png'],
+  ]) {
+    let nextCalled = false
+    const req = { url: before }
+    gameRouteMiddleware(req, { setHeader() {}, end() {} }, () => { nextCalled = true })
+    assert.equal(nextCalled, true, before)
+    assert.equal(req.url, after, before)
+  }
 })
 
 test('boot opens a demo link instead of the autosave, and loads it once', () => {

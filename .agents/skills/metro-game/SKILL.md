@@ -1,6 +1,6 @@
 ---
 name: metro-game
-description: Work in game/ — Station Designer's React 19 + Three.js + Web Worker sandbox. Use for game/ architecture, dependency rules, build/ commands, persistence/ saves, shipped demos, app/ React shell and tools, city styles, audio, assets, or game/worker/. Routes sim/, render/, test/, unity-web/, wasm/, and stats/ to sibling skills.
+description: Work in game/ — Station Designer's React 19 + Three.js + Web Worker sandbox. Use for game/ architecture, dependency rules, build/ commands, persistence/ saves, shipped demos, app/ React shell and tools, city styles, audio, assets, or game/worker/. Routes sim/, render/, test/, unity-ui/, wasm/, and stats/ to sibling skills.
 ---
 
 # Station Designer Game (`game/`)
@@ -30,7 +30,7 @@ only rows in the picker.
 | Pure simulation (`game/src/sim/`, 5 m profile, routing, trains) | [`metro-game-sim`](../metro-game-sim/SKILL.md) |
 | Three.js renderer (`game/src/render/`, models, batching, LOD) | [`metro-game-render`](../metro-game-render/SKILL.md) |
 | Node test suite (`game/test/`) & `tools/check-*.mjs` | [`metro-game-test`](../metro-game-test/SKILL.md) |
-| Shared Unity React shell (`game/src/unity-web/`, `vite.unity-ui.config.ts`) | [`metro-unity-web`](../metro-unity-web/SKILL.md) |
+| Shared Unity React shell (`game/src/unity-ui/`, `vite.unity-ui.config.ts`) | [`metro-unity-ui`](../metro-unity-ui/SKILL.md) |
 | Opt-in Rust/WASM A* prototype (`game/wasm/`) | [`metro-wasm-experiment`](../metro-wasm-experiment/SKILL.md) |
 | Anonymous stats Worker (`stats/`) & `app/globalStats.ts` | [`metro-stats`](../metro-stats/SKILL.md) |
 | Soft-human passenger source library & sound studio (`model/`) | [`metro-model`](../metro-model/SKILL.md) |
@@ -240,7 +240,7 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   `subscribeFrame`, `setDensityHandler`/`replayDensityHandler`, and `setRouteHandler`
   directly into `Viewport` / `ExplodedView` without re-rendering React panels.
   `StationHost` / `stationHostBridge.ts` let the shared React UI delegate document
-  ownership to Unity (`metro-unity-web`).
+  ownership to Unity (`metro-unity-ui`).
 - **Shortcuts & dialogs (`AppShell.tsx`, `rail/helpers.ts`, `topbar/`):**
   - `B` (delete), `P` (pick), and `M` (move) toggle back to `previousTool`.
   - Build-rail folders are grouped into 5 non-clickable sections (`RAIL_SECTIONS`:
@@ -266,7 +266,7 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     `npm --prefix game run build:unity-ui` so `game/public/module-thumbnails/` and
     `index.json` stay in sync (verified by `menu-thumbnails.test.mjs` and
     `unity-preview-pipeline.test.mjs`). Unity inherits these previews automatically via the
-    shared React UI shell and `tools/unity-web/unity-ui-pack.mjs`.
+    shared React UI shell (`game/dist-unity-ui`).
   - Station-name calligraphy (`站名`) exposes 18 hands regardless of city style (6
     classic hands plus 12 bundled SIL OFL 1.1 `.ttf` fonts under
     `src/assets/fonts/calligraphy/` wired via `src/calligraphyFonts.css` and
@@ -316,7 +316,7 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     dimension mark carries the exact size. Guard it with
     `builder-attributes.test.mjs`, `decor-line.test.mjs`, and `pick-tool.test.mjs`
     (which also verifies `PickTool.adoptPickedModule` normalizes omitted `w`/`d`/`cfg` fields from Unity saves without producing `NaN` or invalid i18n keys).
-  - Both the standalone web shell (`app/boot.tsx`) and Unity shell (`unity-web/main.tsx`) wrap their root trees in `app/UiErrorBoundary.tsx` so a render exception shows a bilingual recovery banner instead of unmounting the app.
+  - Both the standalone web shell (`app/boot.tsx`) and Unity shell (`unity-ui/main.tsx`) wrap their root trees in `app/UiErrorBoundary.tsx` so a render exception shows a bilingual recovery banner instead of unmounting the app.
   - All station-replacement flows — New Station (`NewStationButton` / `Ctrl+N`),
     Example Stations (`ExampleStationsButton` card click / `Ctrl+Shift+N`), and
     Open Save (`TopBar` / `FileButtons` / `Ctrl+L`) — open the shared

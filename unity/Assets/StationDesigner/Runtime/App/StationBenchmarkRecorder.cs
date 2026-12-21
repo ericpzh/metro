@@ -527,7 +527,7 @@ namespace Metro.App {
         internal static JObject BuildHardwarePayload() {
             int memMb = SystemInfo.systemMemorySize;
             int vramMb = SystemInfo.graphicsMemorySize;
-            bool isDesktop = Application.platform != RuntimePlatform.WebGLPlayer;
+            const bool isDesktop = true;
             return new JObject {
                 ["gpu"] = SystemInfo.graphicsDeviceName ?? "",
                 ["gpuApi"] = SystemInfo.graphicsDeviceType.ToString(),

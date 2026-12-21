@@ -6,13 +6,10 @@ using UnityEngine;
 
 namespace Metro.Tests {
     /// <summary>
-    /// RCA 14 §4.1 (confirmed transport fault): `StationSignSignage.Send` published
-    /// straight through `StationWebBridge.Publish`, which is compiled out of the
-    /// desktop/Editor player. The requests never reached
-    /// `StationGameHost.ReplyPublished`, so the WebView2 React painter could never see
-    /// a face. The painter now publishes through the host, which delivers to **both**
-    /// transports; a request the build cannot deliver is reported and left retryable
-    /// instead of pretending it was sent.
+    /// RCA 14 §4.1: `StationSignSignage.Send` publishes through `StationGameHost`
+    /// so `StationGameHost.ReplyPublished` delivers face requests to the desktop
+    /// WebView2 React painter; a request the host cannot deliver is reported and
+    /// left retryable instead of pretending it was sent.
     /// </summary>
     public sealed class StationSignTransportTests {
         GameObject hostObject;
@@ -38,15 +35,17 @@ namespace Metro.Tests {
             var seen = new List<string>();
             host.ReplyPublished += seen.Add;
             Assert.IsTrue(host.PublishOutbound("{\"schemaVersion\":2,\"kind\":\"signRequest\"}"),
-                "the desktop presenter's subscription is a transport even with no WebGL glue");
+                "the desktop presenter's subscription receives outbound envelopes");
             CollectionAssert.AreEqual(new[] { "{\"schemaVersion\":2,\"kind\":\"signRequest\"}" }, seen,
-                "the same envelope the WebGL page would see reaches the presenter once");
+                "the outbound envelope reaches the presenter once");
         }
 
         [Test]
-        public void TheWebGlBridgeReportsThatTheDesktopHasNoGlue() {
-            Assert.IsFalse(StationWebBridge.Publish("{\"kind\":\"signRequest\"}"),
-                "a build without the WebGL glue must say so rather than report a delivery");
+        public void AnUndeliverableHostPublishReturnsFalseWithoutSubscribers() {
+            hostObject = new GameObject(StationGameHost.ObjectName);
+            var host = hostObject.AddComponent<StationGameHost>();
+            Assert.IsFalse(host.PublishOutbound("{\"kind\":\"signRequest\"}"),
+                "a host with no presenter subscriber must say so rather than report a delivery");
         }
 
         [Test]

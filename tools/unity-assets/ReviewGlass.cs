@@ -278,16 +278,6 @@ namespace Metro.AssetExample
             return $"{model.paletteId}={triangles}t/{materials.Length}m/{asset.alphaMaterials.Length}a";
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(
-                new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         /// <summary>Row position of the i-th panel; the row is centred on x = 0.</summary>
         private static float RowX(int index) => (index - (Models.Length - 1) / 2f) * RowSpacing;

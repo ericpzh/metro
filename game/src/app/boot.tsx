@@ -11,6 +11,7 @@ import { initSim, resetToolsForStation, useStore } from './store.ts'
 import { toData } from '../build/model.ts'
 import { AUTOSAVE_INTERVAL_MS, readAutosaveEntry, watchAutosave } from './autosave.ts'
 import { demoStationForPath, gamePathFor } from './demoRoute.ts'
+import { isBenchmarkPath } from './languageRoute.ts'
 import { startGlobalStats } from './globalStats.ts'
 import { BenchmarkRoute } from './benchmark/BenchmarkRoute.tsx'
 import { initUiTheme } from './uiTheme.ts'
@@ -33,7 +34,7 @@ export type WebLaunchIntent =
 
 const path = location.pathname.replace(/\/+$/, '')
 const isLab = path.endsWith('/lab')
-const isBenchmark = path.endsWith('/benchmark') || path.endsWith('/benchmark/en')
+const isBenchmark = isBenchmarkPath(location.pathname)
 
 /**
  * The store on `window`, for driving the game from a console or a browser-driven

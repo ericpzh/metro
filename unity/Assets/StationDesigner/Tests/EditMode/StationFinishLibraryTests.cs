@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 // Plan 13, section 2 — the staged finish export the player actually draws.
 //
 // Every cell surface is one `StationFinishLibrary` material per finish id, and the
-// library resolves its albedo the same two ways in Editor, Play Mode, the WebGL player
+// library resolves its albedo the same two ways in Editor, Play Mode, the desktop player
 // and the Windows build: `Resources/<folder>/finishes.json` (a TextAsset) plus one
 // `Resources/<folder>/<name>` texture per entry. Nothing exercised that Resources path
 // before: the EditMode suites stage a directory fixture, so a texture that fails to

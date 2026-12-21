@@ -5,7 +5,7 @@ File-by-file ownership for `game/` outside the sibling-owned layers:
 - `game/src/sim/` -> [sim-module-map.md](../../metro-game-sim/references/sim-module-map.md)
 - `game/src/render/` -> [render-module-map.md](../../metro-game-render/references/render-module-map.md)
 - `game/test/` -> [suite-map.md](../../metro-game-test/references/suite-map.md)
-- `game/src/unity-web/` & `game/vite.unity-ui.config.ts` -> [`metro-unity-web`](../../metro-unity-web/SKILL.md)
+- `game/src/unity-ui/` & `game/vite.unity-ui.config.ts` -> [`metro-unity-ui`](../../metro-unity-ui/SKILL.md)
 - `game/wasm/` -> [`metro-wasm-experiment`](../../metro-wasm-experiment/SKILL.md)
 
 ## Root, Worker, Scripts, and Public Assets (`game/`)
@@ -13,14 +13,14 @@ File-by-file ownership for `game/` outside the sibling-owned layers:
 | Path | Ownership |
 | --- | --- |
 | `index.html`, `src/main.tsx`, `src/styles.css` | HTML shell, capture-route / mobile-gate entry, and global CSS (including `blueprint`/`site`/`studio` themes). |
-| `package.json`, `tsconfig.json`, `vite.config.ts` | Dependencies (`react`, `three`, `zustand`, `immer`), strict TS config, portable `base: './'`, dev/preview `/en/` & `/benchmark/` asset aliases, `dist-wasm` mode switch. |
-| `wrangler.jsonc`, `worker/index.js` | `metro-game` Cloudflare Worker serving `stationdesigner.com/game` & `/game/*`, `308` canonical redirects, `/en/` & `/benchmark/` asset aliasing, SPA fallback. |
+| `package.json`, `tsconfig.json`, `vite.config.ts`, `scripts/dev-routes.ts` | Dependencies (`react`, `three`, `zustand`, `immer`), strict TS config, portable `base: './'`, dev/preview `/en/` & `/benchmark/` asset aliases, explicit client route allowlist (404s unknown/retired `/unity` paths), `dist-wasm` mode switch. |
+| `wrangler.jsonc`, `worker/index.js` | `metro-game` Cloudflare Worker serving `stationdesigner.com/game` & `/game/*`, `308` canonical redirects, `/en/` & `/benchmark/` asset aliasing, explicit client route allowlist (404s unknown/retired `/unity` paths). |
 | `scripts/passenger-assets.ts` | Vite build plugin splitting baked passenger JSON binaries into `< 20 MiB` `.bin` chunks and enforcing the `25 MiB` Worker asset ceiling. |
 | `scripts/editor-benchmark-build.ts` | Emits `editor-benchmark-build.json` (`editorTreeHash`) tying production bundles to exact `game/src` hashes for benchmarks. |
 | `scripts/build-wasm.mjs` | Toolchain-pinned Rust/WASM kernel builder (`wasm-experiment` mode only). |
 | `public/audio/` | Baked 6 interaction WAVs, 3 CC0 ambient MP3s, licenses, `manifest.json`, and `music/` (8 streamed 80 kbps MP3s + `manifest.json`). |
 | `public/module-thumbnails/` | Checked-in `132 px` LHS palette PNGs (`index.json` + 7 non-Guangzhou city subdirs with 14 PNGs each). |
-| `README.md`, `diag.mjs`, `*-gate-proof.{html,mjs}` | In-repo game documentation and local standalone diagnostic harnesses. |
+| `README.md`, `diag.mjs` | In-repo game documentation and local standalone diagnostic harness. |
 
 ## Build Layer (`game/src/build/`)
 

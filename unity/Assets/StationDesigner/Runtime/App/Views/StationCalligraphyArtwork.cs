@@ -234,7 +234,7 @@ namespace Metro.App.Views {
             /// <summary>The browser painter's cache, created only when a shell can answer.</summary>
             public StationCalligraphyFaceCache Cache;
             public StationCalligraphyWebProvider Provider;
-            /// <summary>The host-bound outbound route (both transports); null = WebGL bridge only.</summary>
+            /// <summary>The host-bound outbound route for calligraphy face requests.</summary>
             public Func<string, bool> Publish;
             /// <summary>The 1×1 transparent plate a bridge-painted inscription wears until its pixels land.</summary>
             public Texture2D Placeholder;
@@ -361,9 +361,7 @@ namespace Metro.App.Views {
 
         /// <summary>
         /// Send one C#→JS message: a test's hook first (the verifier seam), then the
-        /// world's host-bound publisher, then the WebGL bridge. The desktop player has no
-        /// WebGL bridge, so a request that skipped the host could never reach the React
-        /// painter (the transport rule RCA 14 §4.1 established for sign faces).
+        /// world's host-bound publisher so the desktop WebView2 React painter receives it.
         /// </summary>
         public static bool Send(string json) {
             if (string.IsNullOrEmpty(json)) return false;
@@ -375,7 +373,7 @@ namespace Metro.App.Views {
             var scope = CurrentScope;
             var publish = scope != null ? scope.Publish : null;
             if (publish != null) return publish(json);
-            return StationWebBridge.Publish(json);
+            return false;
         }
 
         static StationCalligraphyFaceContext CurrentContext() {

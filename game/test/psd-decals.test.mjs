@@ -9,7 +9,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { drawPsdArrow, drawPsdBand, drawPsdDoorBand, drawPsdWarning } from '../src/render/models/pieces/PsdDecals.ts'
 import { CITY_STYLE_IDS } from '../src/sim/cityStyles.ts'
-import { paintPsdHeader } from '../src/unity-web/psdHeaderProvider.ts'
+import { paintPsdHeader } from '../src/unity-ui/psdHeaderProvider.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 
 test('the fixed-pane band prints mind-the-gap bilingual in red over yellow', () => {

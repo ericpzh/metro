@@ -83,7 +83,7 @@ namespace Metro.App {
             // URP's transparent straight-alpha surface: alpha blend, no depth write, queued
             // after opaque. All keywords must match `Resources/StationGlassRef.mat`
             // (`_SURFACE_TYPE_TRANSPARENT` enabled, `_ALPHAPREMULTIPLY_ON` disabled) so
-            // standalone/WebGL player builds never strip this variant and fall back to opaque.
+            // standalone player builds never strip this variant and fall back to opaque.
             if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
             if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
             if (material.HasProperty("_BlendModePreserveSpecular")) material.SetFloat("_BlendModePreserveSpecular", 0f);

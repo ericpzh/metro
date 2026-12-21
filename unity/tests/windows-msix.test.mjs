@@ -7,7 +7,7 @@ import {
   loadMsixIdentity,
   normalizeMsixVersion,
   renderAppxManifest,
-} from '../../tools/unity-web/pack-windows-msix.mjs'
+} from '../../tools/unity-desktop/pack-windows-msix.mjs'
 
 test('normalizeMsixVersion pads 3-part versions and rejects invalid components', () => {
   assert.equal(normalizeMsixVersion('1.2.3'), '1.2.3.0')

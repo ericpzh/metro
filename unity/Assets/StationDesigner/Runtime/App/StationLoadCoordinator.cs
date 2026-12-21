@@ -477,19 +477,9 @@ namespace Metro.App {
             onComplete?.Invoke(result);
         }
 
-        static void RequestWebGlSweep() {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            GC.Collect();
-#endif
-        }
-
         static int LowMemoryReplaceThreshold() {
             if (LowMemoryReplaceRecordThresholdOverride.HasValue) return LowMemoryReplaceRecordThresholdOverride.Value;
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return 50000;
-#else
             return int.MaxValue;
-#endif
         }
 
         bool IsLargeStation(StationDocument doc) {
@@ -540,7 +530,6 @@ namespace Metro.App {
                 yield return null;
                 if (disposed) yield break;
             }
-            RequestWebGlSweep();
             yield return null;
             if (disposed) yield break;
 
@@ -575,9 +564,9 @@ namespace Metro.App {
         }
 
         /// <summary>
-        /// Frame-yielded station open for WebGL: yields frames between teardown, parse/repair,
-        /// inactive world build, and commit so Boehm GC can sweep transient multi-hundred-MiB
-        /// staging buffers on an empty stack while preserving atomic candidate install and rollback.
+        /// Frame-yielded station open: yields frames between teardown, parse/repair,
+        /// inactive world build, and commit so GC can sweep transient staging buffers
+        /// on an empty stack while preserving atomic candidate install and rollback.
         /// </summary>
         public IEnumerator OpenYielded(string json, StationSource source, string id, Action<StationLoadResult> onComplete) {
             if (disposed) {
@@ -586,7 +575,6 @@ namespace Metro.App {
                 yield break;
             }
             if (document != null) {
-                RequestWebGlSweep();
                 yield return null;
             }
 
@@ -607,9 +595,6 @@ namespace Metro.App {
                 releasedPreviousVisual = true;
                 yield return null;
                 if (disposed) yield break;
-                RequestWebGlSweep();
-                yield return null;
-                if (disposed) yield break;
                 markLoad?.Invoke("yield.release-previous-before-read.resumed");
             }
 
@@ -627,7 +612,6 @@ namespace Metro.App {
                 yield break;
             }
             markLoad?.Invoke("yield.after-read");
-            RequestWebGlSweep();
             yield return null;
             if (disposed) yield break;
             markLoad?.Invoke("yield.after-read.resumed");
@@ -641,9 +625,6 @@ namespace Metro.App {
                 Assets?.TrainCatalogue?.ReleaseDeferredPrefabs();
                 StationLawnGrass.ClearCache();
                 releasedPreviousVisual = true;
-                yield return null;
-                if (disposed) yield break;
-                RequestWebGlSweep();
                 yield return null;
                 if (disposed) yield break;
                 markLoad?.Invoke("yield.release-previous-before-build.resumed");
@@ -669,7 +650,6 @@ namespace Metro.App {
                 yield break;
             }
             markLoad?.Invoke("yield.after-build");
-            RequestWebGlSweep();
             yield return null;
             if (disposed) {
                 candidate.Dispose();
@@ -745,9 +725,6 @@ namespace Metro.App {
             markLoad?.Invoke("yield.before-reply");
             // Yield one frame first so deferred Destroy(previous.Root) and OnDestroy() hooks run,
             // then sweep managed garbage on the next frame before streaming the commit reply.
-            yield return null;
-            if (disposed) yield break;
-            RequestWebGlSweep();
             yield return null;
             if (disposed) yield break;
             markLoad?.Invoke("yield.before-reply.resumed");
@@ -1088,15 +1065,12 @@ namespace Metro.App {
         /// <summary>
         /// Optional override for desktop background worker mode. When null, Windows standalone
         /// players enable the worker unless <c>-metroSimSync</c> is passed on the command line;
-        /// WebGL and Editor tests stay synchronous by default.
+        /// Editor tests stay synchronous by default.
         /// </summary>
         public static bool? WorkerModeOverride { get; set; }
 
         static bool? cliSyncFlag;
         static bool ShouldUseWorker() {
-#if UNITY_WEBGL
-            return false;
-#else
             if (WorkerModeOverride.HasValue) return WorkerModeOverride.Value;
             if (!Application.isPlaying || Application.isEditor) return false;
             if (!cliSyncFlag.HasValue) {
@@ -1113,7 +1087,6 @@ namespace Metro.App {
                 cliSyncFlag = sync;
             }
             return !cliSyncFlag.Value;
-#endif
         }
 
         readonly object sessionLock = new object();
@@ -1176,7 +1149,6 @@ namespace Metro.App {
         }
 
         void EnsureWorkerStarted() {
-#if !UNITY_WEBGL
             if (!ShouldUseWorker()) return;
             if (workerThread != null) return;
             workerStop = false;
@@ -1186,11 +1158,9 @@ namespace Metro.App {
                 Name = "StationSimWorker",
             };
             workerThread.Start();
-#endif
         }
 
         void StopWorker() {
-#if !UNITY_WEBGL
             var thread = workerThread;
             if (thread == null) return;
             workerStop = true;
@@ -1201,10 +1171,8 @@ namespace Metro.App {
             workerThread = null;
             try { wakeEvent?.Dispose(); } catch { /* ignore */ }
             wakeEvent = null;
-#endif
         }
 
-#if !UNITY_WEBGL
         void WorkerLoop() {
             while (!workerStop) {
                 try {
@@ -1229,7 +1197,6 @@ namespace Metro.App {
                 }
             }
         }
-#endif
 
         StationPublishedStatistics CapturePublishedStatisticsLocked(StationSimulationSession activeSession) {
             string runId = activeSession.StatisticsRunId ?? "";

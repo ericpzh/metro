@@ -1,7 +1,7 @@
 import { t } from '../../../sim/i18n.ts'
 import { useLanguage } from '../../i18n.ts'
 import { useStore } from '../../store.ts'
-import { useSimulationAvailability } from '../../../unity-web/playbackControls.ts'
+import { useSimulationAvailability } from '../../../unity-ui/playbackControls.ts'
 import { PlaybackToggle } from './PlaybackToggle.tsx'
 
 export function SimulationControls(): React.ReactElement {

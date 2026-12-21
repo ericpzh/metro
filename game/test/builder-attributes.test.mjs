@@ -23,7 +23,7 @@ test('closed action rows retain a rendered snapshot without hidden store subscri
 
 test('Exit exposes four variants and cycles only the three physical widths', async () => {
   const { familyFor, familyOptions } = await import('../src/app/store/catalog.ts')
-  const { settingsFor } = await import('../src/unity-web/toolAdapter.ts')
+  const { settingsFor } = await import('../src/unity-ui/toolAdapter.ts')
   const { dimensionSelection } = await import('../src/app/rail/shared/dimensionSelection.ts')
   const before = useStore.getState()
   const physical = ['exit', 'exit-uncovered-2', 'exit-doorway-1']
@@ -179,7 +179,7 @@ test('the stair lift cycles through placement, save and eyedropper without commi
   const { moduleGhostKey } = await import('../src/render/moduleGhostKey.ts')
   const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
   const { EquipmentTool } = await import('../src/app/tools/EquipmentTool.ts')
-  const { settingsFor } = await import('../src/unity-web/toolAdapter.ts')
+  const { settingsFor } = await import('../src/unity-ui/toolAdapter.ts')
   const { addEquipment, toState } = await import('../src/build/model.ts')
   const { parse, serialize } = await import('../src/persistence/save.ts')
 
@@ -545,7 +545,7 @@ test('turnstiles expose direction and 3D-preview door toggles, update ghosts and
   const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
   const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
   const { createModule } = await import('../src/build/model.ts')
-  const { settingsFor } = await import('../src/unity-web/toolAdapter.ts')
+  const { settingsFor } = await import('../src/unity-ui/toolAdapter.ts')
   const before = useStore.getState()
   try {
     for (const id of ['gate', 'gate-new']) {

@@ -27,7 +27,7 @@ using UnityEngine.UI;
 
 namespace Metro.App {
     /// <summary>
-    /// Renders the shared Station Designer React 19 UI (<c>game/src/unity-web/main.tsx</c>)
+    /// Renders the shared Station Designer React 19 UI (<c>game/src/unity-ui/main.tsx</c>)
     /// directly inside Unity's own <c>Game</c> viewport (and Windows standalone <c>.exe</c>
     /// swapchain) on a <see cref="RenderMode.ScreenSpaceOverlay"/> <see cref="RawImage"/>.
     ///
@@ -35,7 +35,7 @@ namespace Metro.App {
     /// desktop popup window, writing straight-alpha 32-bit BGRA frames into a double-buffered
     /// shared-memory map (<see cref="MemoryMappedFile"/>) and receiving Unity
     /// <c>InputSystem</c> mouse, wheel and keyboard events over loopback IPC.
-    /// Compiled out on WebGL, where the browser DOM hosts React natively.
+    /// Hosts the shared React 19 UI in Unity Editor Play Mode and Windows standalone players.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class StationDesktopUiPresenter : MonoBehaviour {
@@ -65,7 +65,7 @@ namespace Metro.App {
             set {
                 smokeSuppressed = value;
                 // The canvas refresh only exists on the platforms that present the
-                // in-canvas UI; on WebGL the class compiles its input/presentation half
+                // Apply visibility changes immediately when the desktop presenter is active.
                 // out (see the #else below) and there is no canvas to refresh.
                 if (activeInstance != null) {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
@@ -87,7 +87,6 @@ namespace Metro.App {
             int lastSlash = clean.LastIndexOf('/');
             string last = lastSlash >= 0 ? clean.Substring(lastSlash + 1) : clean;
             if (string.Equals(last, "game", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(last, "unity", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(last, "en", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(last, "benchmark", StringComparison.OrdinalIgnoreCase)) {
                 return null;
@@ -112,8 +111,12 @@ namespace Metro.App {
         public static bool IsBenchmarkRoute(string route) {
             if (string.IsNullOrWhiteSpace(route)) return false;
             string clean = route.Trim().TrimEnd('/');
-            return clean.EndsWith("/benchmark", StringComparison.OrdinalIgnoreCase)
-                || clean.EndsWith("/benchmark/en", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(clean, "/benchmark", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "/benchmark/en", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "/en/benchmark", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "/game/benchmark", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "/game/benchmark/en", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "/game/en/benchmark", StringComparison.OrdinalIgnoreCase);
         }
 
         public static string ParseCommandLineRoute(string[] args) {

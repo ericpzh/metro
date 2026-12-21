@@ -1,7 +1,7 @@
 # Unity 6 URP performance contracts
 
 Active performance invariants for the Unity 6 URP runtime (`unity/`) and shared
-React/Unity bridge (`game/src/unity-web/`). See [performance.md](performance.md)
+React/Unity bridge (`game/src/unity-ui/`). See [performance.md](performance.md)
 for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 
 > **Scope note:** Unity performance analysis and benchmark matrices target
@@ -18,7 +18,7 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   procedural geometry, and local passenger catalogue (`passenger-catalogue-{high,balanced,low}.asset`)
   are resident in memory — zero cross-storey LOD step-down and zero `forceMeshLod` overrides.
 - **Loading-screen unload → reload**: Switching `profile` via `graphics.set` enters
-  `#game-loading` (`runWithUnityLoading` in `game/src/unity-web/main.tsx`), runs
+  `#game-loading` (`runWithUnityLoading` in `game/src/unity-ui/main.tsx`), runs
   `StationLoadCoordinator.ReloadWorldForModelDetailYielded` (destroying the active visual
   world, releasing `RuntimeCatalogue` / `TrainCatalogue` / `PassengerCatalogueAnchor` /
   `StationLawnGrass` / `StationStaffView` caches + `Resources.UnloadUnusedAssets()`, then
@@ -35,23 +35,15 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 - **Modes & persistence** (`StationFsrUpscaler.cs`, `StationGraphicsSettings.cs`):
   `native` (`1.0`), `ultra` (`1/1.3`), `quality` (`1/1.5`), `balanced` (`1/1.7`),
   and `performance` (`0.5`), stored in `PlayerPrefs` (`metro.graphics.upscaling`)
-  and exposed in Settings and `/game/unity/benchmark`.
-- **Desktop / Shader Model ≥ 4.5 (`urp-fsr1`)**: When
-  `SystemInfo.graphicsShaderLevel >= 45` (Windows D3D11/D3D12/Vulkan), sets URP
-  `renderScale` and `upscalingFilter = FSR` directly on the active pipeline asset.
-- **WebGL 2 / ES 3.0 (`webgl-fsr1`)**: Keeps URP `renderScale = 1.0` to avoid
-  double scaling, renders the active game camera to a scaled `RenderTexture`,
-  and executes the two-pass EASU + RCAS shader (`Resources/StationFsr1.shader`,
-  `DefaultSharpness = 0.2`) directly to the backbuffer. Restores
-  `camera.targetTexture = null` in `endCameraRendering` so picking and layout
-  always observe full screen dimensions.
+  and exposed in Settings and the in-app desktop benchmark.
+- **Native URP FSR (`urp-fsr1`)**: Sets URP `renderScale` and
+  `upscalingFilter = FSR` directly on the active pipeline asset.
 
 ## Glass reflection camera sweep
 
 - The active station camera renders one visible plane in the same frame. The
   mirrored view is cropped to projected pane bounds. Before cropping, its
-  target width is 60% of the camera viewport on desktop (384–1152 px) or
-  42% on WebGL (224–640 px). Capture range is 48 m on desktop and 32 m on WebGL.
+  target width is 60% of the camera viewport (384–1152 px). Capture range is 48 m.
 - Windows Release (Unity 6000.6.8f1, D3D12, RTX 4080 SUPER, i7-14700KF,
   1280 × 720, High detail, native render scale). Open Tianhe Park, fast-forward
   until the Line 11 platform has an open train and walking passengers, then
@@ -81,7 +73,7 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   (`StageLocalWorld`), incremental `StationWalkGraphWorkspace.StageCellDelta`
   with ping-pong scratch buffers, selective `StationServiceRuntime`
   reconciliation, and versioned `delta` (`schemaVersion: 1`) bridge commits
-  adopted incrementally by `game/src/unity-web/stationDelta.ts`.
+  adopted incrementally by `game/src/unity-ui/stationDelta.ts`.
 - **Retained view families & incremental topology**: Local delta staging covers
   cells (with single-pass `RampSlopeCutsCore` / `PreparedRampOpenings.SlopeCuts`,
   bounded AABB + `onlyExtraRuns: true` in `StationRampCarve`, bounded thin-side
@@ -123,7 +115,7 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   `AppendOnlyModules`/`InPlaceUpdateOnly` and sim-inert cosmetic `Modules` reuse
   (with `"exit"` indexed in `IsIndexedSimModuleType` and `StationServiceRuntime.SyncExitFacts`
   reading `ModulesOfType("exit")`) avoiding 76k-module copies and scans,
-  and `game/src/unity-web/stationBridge.ts` `reduce()` folds `payload.edit`
+  and `game/src/unity-ui/stationBridge.ts` `reduce()` folds `payload.edit`
   immediately on `kind === "ack"`.
 - **Incremental PSD reset (`edit.rail.regen`)**: `StationHostEdits.PlanRegenRail`
   returns a `StationCellPatch` (clearing `removedPsdSides` on `trackDraft`
@@ -191,7 +183,7 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 ## Crowds, displays & exploded view memory
 
 - **Desktop standalone simulation worker & hot loops (`StationLoadCoordinator.cs`, `StationServiceRuntime.cs`, `SessionPassengerFeed.cs`, `StationStatisticsFeature.cs`, `StationGameHost.cs`)**:
-  On Windows standalone (`#if !UNITY_WEBGL`, opt-out via `-metroSimSync`), `StationSimulationHost`
+  On Windows standalone (opt-out via `-metroSimSync`), `StationSimulationHost`
   runs `StationSimulationSession.Advance` on a dedicated background worker thread and publishes
   lock-free immutable `StationPublishedSimFrame` snapshots (including crowd counters and reused
   immutable `StationPublishedStatistics` snapshots) with a synchronous edit/command barrier.
@@ -249,14 +241,14 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 - **Tianhe Park large-camera-swing frame pacing (`1%` / `0.1%` lows, `.preview/perf/tianhe-camera-swing/run-swing-bench.mjs`)**:
   Interactive large camera swings (wide 360° orbit, fast whip orbit, wide pan sweep, zoom in/out,
   mixed orbit+zoom) on Tianhe Park previously suffered severe 80–237 ms spikes due to:
-  1. **Hover picking during camera drags & O(N) picking** (`game/src/unity-web/pointerInput.ts`,
+  1. **Hover picking during camera drags & O(N) picking** (`game/src/unity-ui/pointerInput.ts`,
      `StationScenePicker.cs`, `StationCellView.cs`): middle-drag orbit and unclaimed right-drag pan
      still emitted `pointer.move` hover picks (~60 Hz) that linearly scanned every module/cell; fixed
      by suppressing `pointer.move` during camera drags, cancelling queued hover rAF on middle-down,
      indexing scene picks with a 2-level `RecordGroup` + `16 m × 16 m` XY spatial DDA grid + precomputed
      AABB/visibility/role slabs, and pre-warming `StationScenePicker`, `StationCellTool`, and
      `StationEditHost` after station load.
-  2. **Bridge / React / WebView2 churn during continuous drags** (`game/src/unity-web/stationBridge.ts`,
+  2. **Bridge / React / WebView2 churn during continuous drags** (`game/src/unity-ui/stationBridge.ts`,
      `StationSectionView.cs`, `StationGameHost.cs`, `StationDesktopUiPresenter.cs`, `SessionPassengerFeed.cs`,
      `StationRoadView.cs`): returning `current` unchanged in `reduce()` for empty revision-unchanged acks;
      zero-reparse fast path for `camera.orbit`/`pan`/`zoom` with minimal `{ revision }` acks; zero-`JObject`
@@ -317,100 +309,18 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   releases temporary build tables on completion, and clears native mesh buffers
   synchronously on close (plus `GC.Collect()` on WebGL close).
 
-## WebGL memory & Cloudflare packaging (legacy / deprecated from perf analysis)
-
-_Unity WebGL is no longer tracked in performance sweeps or benchmark matrices; these runtime invariants are kept for packaging and maintenance only._
-
-- **Wasm32 4 GiB ceiling**: `webGLMaximumMemorySize` stays pinned at `4096`
-  (`unity/ProjectSettings/ProjectSettings.asset`, effective ceiling ~4,080 MiB).
-  Never raise above `4096` (triggers Emscripten memory64/`BigInt` startup
-  failure).
-- **Low-memory WebGL open/save**: Single-pass streaming `JsonTextReader` load
-  (`StationDocumentStreamingReader.cs`) with interned cell strings/tags/`CompactStringMap`
-  finishes and canonical on-demand `RawJson` synthesis (zero full-save `JObject` DOM),
-  deferred `TrainCatalogue` staging (`BuildWeb.cs` → `Resources/MetroWebTrains`),
-  lazy cell picking (`StationCellViewRequest.LazyPickGeometry` with 32-chunk LRU cache
-  and reusable upload buffers), deferred `StationWalkGraphScratchPool` allocation for
-  stations ≥ 16,384 walk nodes, frame-yielded `OpenYielded` pre-read visual release
-  whenever `IsLargeStation(document) || json.Length >= 4_000_000`, skipped throwaway
-  `station.resync` on WebGL `/game/unity/benchmark`, streamed 16 KiB SHA-256
-  (`HashEnvelope`), and 32 KiB batched WebGL commit/save envelopes (`StationGame.jslib`).
-  On Tianhe Park WebGL (`?metroLoadProbe=1`, `83ec9909`), this cut native reserved at
-  load start from `1,553 → 680 MiB`, live managed heap after parse+index from
-  `702 → 278 MiB`, after world build from `946 → 341 MiB`, and after simulation stage
-  from `1,141 → 504 MiB`, passing all 30/30 Tianhe WebGL `regular`+`explode`
-  combinations in `83ec9909`. On `b8f775b1` (`pack-20261207232825857`), Tianhe
-  `regular` and `tour` still pass within the 4 GiB ceiling, while `explode` regressed
-  to deterministic WASM OOM (`abortOnCannotGrowMemory`) after exploded tray RAM grew
-  ~`+3.0 GB` (see above).
-- **Lossless raw-JSON coalesced WebGL autosave (`game/src/unity-web/webglAutosave.ts`, `StationGameHost.cs`)**:
-  Splits the complete host `documentText` directly into raw JSON root values
-  and ordered raw JSON slices for `cells`, `modules`, and `lines` (never passing
-  untouched metadata or records through JS `JSON.parse`/`Number`), and applies
-  raw sequential host commit deltas (`changedCellsJson`, `changedCellIndices`,
-  `changedModulesJson`, `changedModuleIndices`, `linesJson`, plus editable
-  header fields, omitting duplicate parsed record bodies on the wire) while
-  gating `CanBuildDeltaCommitPayload()` on
-  `StationLocalEdit.CanRepresentHeaderInDelta` and
-  `!HasReorderedRecords`. Preserves own root `__proto__` properties, >53-bit
-  integer tokens, host-preserved extra fields, and exact host array order across
-  additions, in-place edits, deletions, undo, and redo (`ReorderedCells`
-  handles grade-hole remove+append in O(|delta|)). Enforces
-  `(sessionId, stationEpoch, baseRevision)` sequence coherence and final-sequence
-  target-index validation after removals and insertions for both existing and
-  inserted raw cell/module records (rejecting impossible, wrong in-range,
-  conflicting, or missing indices, discarding failed reconstructions before
-  writing, and recovering via `station.resync`).
-  Local delta commits never scan or encode synchronously inside `adopt()` /
-  `noteCommit()`: full host envelopes are reused directly, delta encoding
-  coalesces outside input handling via `requestIdleCallback`/`setTimeout`, and
-  `pagehide`, `visibilitychange(hidden)`, `beforeunload`, and interval timers
-  retain a synchronous unload-safe fallback without a bridge round trip.
-  Replacement commands (`station.openDemo`, `station.open`, `station.new`)
-  register intent via `stationBridge.send(..., { beforeSend })` and invalidate
-  `AUTOSAVE_KEY` before writing so quota failures never resurrect a stale
-  station on reload. On packaged Tianhe Park WebGL (`151,852` cells,
-  `16,805,093 B` envelope, headless Chrome SwiftShader, idle machine, 1 warmup
-  + 6 local delta `face.paint`/undo/redo edits, 5 cold + 5 prepared `pagehide`
-  trials per pack, `writesDuringBurst = 0` across all runs):
-  - Plan 39 (`pack-20261123184339044`, UI-projected lossy `serialize(station)`):
-    `editToAdopt` median `137.55 ms` (`115.2–212.2`), JS `adopt` median
-    `0.80 ms` (max `1.4`), cold `pagehide` median `53.30 ms` (`51.1–89.1`),
-    prepared `pagehide` median `12.40 ms` (`8.8–15.2`).
-  - Plan 40 (`pack-20261123190031490`, `JSON.parse`/`stringify` envelope):
-    `editToAdopt` median `128.35 ms` (`112.5–167.0`), JS `adopt` median
-    `0.70 ms` (max `6.9`), cold `pagehide` median `104.70 ms` (`101.8–119.9`),
-    prepared `pagehide` median `11.80 ms` (`9.7–14.7`).
-  - Plan 41 (`pack-20261123211811350`, raw-JSON lossless + exact host order):
-    `editToAdopt` median `115.65 ms` (`110.1–139.7`, vs `362.45 ms` synchronous
-    pre-Plan-39 baseline), JS `adopt` median `0.70 ms` (max `5.6`, vs `73.20 ms`
-    synchronous baseline), cold `pagehide` median `116.80 ms` (`114.9–118.6`),
-    prepared `pagehide` median `10.70 ms` (`10.5–11.1`).
-  - Plan 42 (`pack-20261123220057312`, raw-JSON lossless + final-position
-    validation + FIFO adoption-gated queue): `editToAdopt` median `116.65 ms`
-    (`110.2–160.4`), JS `adopt` median `0.70 ms` (max `1.3`), cold `pagehide`
-    median `110.00 ms` (`108.6–115.4`), prepared `pagehide` median `9.70 ms`
-    (`9.3–10.5`).
-  - Quota outcome (separate from successful persistence): all `10/10` Tianhe
-    flushes per pack generated valid `16.8 MB` envelopes (`16,805,127 B` on
-    Plan 41 & Plan 42) and hit Chrome's 5 MB `localStorage` `QuotaExceededError`
-    cleanly (`0/10` persisted, no uncaught error); successful persistence, quota
-    retry, invalid-position rejection + resync recovery, and byte-identical
-    reload were verified separately on the smaller `Plan42Fixture` station.
-- **Brotli deploy bundles** (`tools/unity-web/stage-deploy.mjs`,
-  `local-worker.mjs`, `unity/wrangler.jsonc`): Stages only public
-  `StationGameLocal.unity` packs (rejecting local-only `StationGameLocalWeb*`
-  passenger scenes), Brotli-compresses split `.wasm`/`.data` files into
-  `≤ 20 MiB` `.brpartN` chunks (within Cloudflare's 25 MiB per-asset and 100 MB
-  response limits), and pipes them zero-copy via `FixedLengthStream` under
-  `/game/unity/*` (including `/game/unity/benchmark` and
-  `/game/unity/benchmark/en`).
-
 ## Windows standalone `.exe` & in-app benchmark
 
-- **Deferred train loading (`BuildWindows.cs`, `BuildWeb.cs`)**: Both Windows
-  (`Resources/MetroWindowsTrains`) and WebGL (`Resources/MetroWebTrains`) builds
-  stage a `TrainCatalogue` backed by `Resources` paths so the 50 formations load
+- **Low-memory streaming open & deferred loading**: Single-pass streaming
+  `JsonTextReader` load (`StationDocumentStreamingReader.cs`) with interned
+  cell strings/tags/`CompactStringMap` finishes and canonical on-demand
+  `RawJson` synthesis, lazy cell picking (`StationCellViewRequest.LazyPickGeometry`
+  with 32-chunk LRU cache and reusable upload buffers), deferred
+  `StationWalkGraphScratchPool` allocation for stations ≥ 16,384 walk nodes,
+  frame-yielded `OpenYielded` pre-read visual release for large stations, and
+  streamed 16 KiB SHA-256 (`HashEnvelope`).
+- **Deferred train loading (`BuildWindows.cs`)**: Windows builds stage a
+  `TrainCatalogue` backed by `Resources` paths so the 50 formations load
   on demand (and release via `TrainCatalogue.ReleaseDeferredPrefabs()` between
   large stations) instead of stalling initial scene preload; the authoring scene
   and catalogue retain direct references.

@@ -1287,10 +1287,7 @@ namespace Metro.App.Views {
                 hasFrustumPlanes = false;
             }
 
-            bool suppressStandaloneShadows = false;
-#if !UNITY_WEBGL
-            suppressStandaloneShadows = Application.isPlaying && !Application.isEditor;
-#endif
+            bool suppressStandaloneShadows = Application.isPlaying && !Application.isEditor;
             bool receiveShadows = !suppressStandaloneShadows;
 
             coalesceMap.Clear();

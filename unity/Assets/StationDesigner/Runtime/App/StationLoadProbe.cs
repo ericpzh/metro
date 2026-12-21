@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.Profiling;
 
 namespace Metro.App {
-    /// <summary>Opt-in stage log that survives an aborted WebGL load.</summary>
+    /// <summary>Opt-in stage log for tracing station load steps.</summary>
     internal static class StationLoadProbe {
         static bool? enabled;
         static int nextLoad;
@@ -24,12 +24,7 @@ namespace Metro.App {
         }
 
         static bool IsEnabled() {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return Uri.TryCreate(Application.absoluteURL, UriKind.Absolute, out var uri) &&
-                Array.IndexOf(uri.Query.TrimStart('?').Split('&'), "metroLoadProbe=1") >= 0;
-#else
             return Array.IndexOf(Environment.GetCommandLineArgs(), "-metroLoadProbe") >= 0;
-#endif
         }
     }
 }

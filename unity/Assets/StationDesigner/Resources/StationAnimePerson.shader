@@ -45,7 +45,7 @@ Shader "Metro/Station Anime Person"
 
             Blend[_SrcBlend][_DstBlend]
             ZWrite[_ZWrite]
-            Cull Back
+            Cull Off
 
             HLSLPROGRAM
             #pragma target 3.0
@@ -135,7 +135,7 @@ Shader "Metro/Station Anime Person"
                 return output;
             }
 
-            half4 AnimeFragment(Varyings input) : SV_Target
+            half4 AnimeFragment(Varyings input, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 ClipStationSection(input.positionWS);
@@ -147,6 +147,7 @@ Shader "Metro/Station Anime Person"
                 srgb *= _TintColor.rgb * _Tone;
 
                 half3 normalWS = NormalizeNormalPerPixel(input.normalWS);
+                normalWS = IS_FRONT_VFACE(facing, normalWS, -normalWS);
                 Light mainLight = GetMainLight();
                 float key = dot(normalWS, mainLight.direction);
 

@@ -61,7 +61,7 @@ export function resolveUnityExe(explicitPath = '') {
     resolve('.preview/unity/StationDesigner.exe'),
   ]
   for (const c of candidates) if (existsSync(c)) return c
-  throw new Error('No Unity Windows executable found. Run: node tools/unity-web/build-windows.mjs --no-bundle --out .preview/unity/video-player')
+  throw new Error('No Unity Windows executable found. Run: node tools/unity-desktop/build-windows.mjs --no-bundle --out .preview/unity/video-player')
 }
 
 export async function connectUnityCapture({ exePath, language, width, height, output, fullscreen4k = false }) {

@@ -1003,7 +1003,7 @@ namespace Metro.App {
         public StationWorldView World;
         public ExitFaceWebProvider Provider;
         public ExitFaceTextureCache Cache;
-        /// <summary>The host-bound publisher; null means only the WebGL bridge can be tried.</summary>
+        /// <summary>The host-bound publisher for outbound exit face requests.</summary>
         public Func<string, bool> Publish;
         public readonly List<ExitFaceBinding> Bindings = new List<ExitFaceBinding>();
         /// <summary>The scope this one replaced; restored if this build never commits.</summary>
@@ -1046,7 +1046,7 @@ namespace Metro.App {
     ///
     /// The painter is the TypeScript source itself (`exitHeaderCanvas`, `guideFace`,
     /// `guideEnglishFace`, `guideExitLetterFace`) through `exitFaceProvider.ts`, so a
-    /// fresh WebGL player prints the same artwork as the game. Everything else on the
+    /// Unity desktop player prints the same artwork as the web game. Everything else on the
     /// prefab — canopy, frame, glass, railing, posts, pictogram and logo collar — is
     /// untouched.
     /// </summary>
@@ -1196,9 +1196,8 @@ namespace Metro.App {
 
         /// <summary>
         /// Send one C#→JS message: a test's hook first (the verifier seam), then the
-        /// owning or committed world's host-bound publisher, then the WebGL bridge. The desktop
-        /// player has no WebGL bridge, so a request that skipped the host could never reach the
-        /// React painter (the transport rule RCA 14 §4.1 established for sign faces).
+        /// owning or committed world's host-bound publisher so the desktop WebView2
+        /// React painter receives the exit face request.
         /// </summary>
         public static bool Send(string json) => Send(Scope, json);
 
@@ -1215,7 +1214,7 @@ namespace Metro.App {
                 publish = scope != null ? scope.Publish : null;
             }
             if (publish != null) return publish(json);
-            return StationWebBridge.Publish(json);
+            return false;
         }
 
         /* ------------------------------------------------------------ identity */

@@ -3703,7 +3703,7 @@ handrail returns with one continuous pane, in every width and every rotation/tra
   lens moving and not a call that happened to be made; a missing scene is a no-op; and `Ctrl+H`, the ⌂
   button and the `metro:home` hand-over are one definition rather than three copies.
 * `camera-adapter.test.mjs` — the `ViewCube` and view-state adapter over the Unity v2 bridge
-  (`app/ViewCubeAdapter.ts`, `unity-web/cameraAdapter.ts`): a C# document-space `camera` payload becomes
+  (`app/ViewCubeAdapter.ts`, `unity-ui/cameraAdapter.ts`): a C# document-space `camera` payload becomes
   the cube's basis, projection, FOV and active storey; every cube action emits one session-scoped
   `camera.*` command without a revision fence while held-pan frame ticks stay on the host; the six cube
   faces take their canonical keys; identical state snapshots coalesce; and every shared view toggle reaches
@@ -3725,7 +3725,7 @@ handrail returns with one continuous pane, in every width and every rotation/tra
   drag writes the bins locally and defers the scene redraw to a scheduled trailing
   sync, and the drop syncs it once — and a fast pointer is evaluated once per frame.
 * `unity-sign-commit.test.mjs` — committing 指示牌 edits through an owning station host
-  (`app/stationHostBridge.ts`, `unity-web/signCommitAdapter.ts`): both settled faces cross the bridge in
+  (`app/stationHostBridge.ts`, `unity-ui/signCommitAdapter.ts`): both settled faces cross the bridge in
   paint order inside one revision-fenced `sign.commit`, while an unready or absent host leaves `SignSlice`
   on the TypeScript store's direct commit path.
 * `sign-model.test.mjs` — the 指示牌 board document path (`sim/sign.ts` `buildSign`): one lit

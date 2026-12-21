@@ -8,7 +8,7 @@
 // * `createThreeViewCubeAdapter` (here) keeps the existing Three entry working by
 //   forwarding to `SceneRenderer` — the direct `sceneRef` calls the widget used to
 //   make are now made here, in one place.
-// * `game/src/unity-web/cameraAdapter.ts` (packet D2) speaks the Unity snapshot and
+// * `game/src/unity-ui/cameraAdapter.ts` (packet D2) speaks the Unity snapshot and
 //   command bridge instead. It is a plain transport: it never touches a Three camera.
 //
 // The orientation contract is **document axes** — the save axes, `x` plan x, `y` plan y,

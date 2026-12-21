@@ -9,8 +9,8 @@ import { t, tForLanguage, translate, type Language } from '../sim/i18n.ts'
 import { StartScreenSettings, type StartSettingsPreferencesPatch } from './StartScreenSettings.tsx'
 import {
   readWebAutosaveSummary,
-  readWebGlSavedLanguage,
-  writeWebGlSavedLanguage,
+  readSavedLanguage,
+  writeSavedLanguage,
   type WebAutosaveSummary,
 } from './startScreenState.ts'
 import './start-screen.css'
@@ -49,7 +49,7 @@ export function WebStartScreen({
   const exitingRef = useRef(false)
 
   const [view, setView] = useState<StartView>(() => {
-    const saved = readWebGlSavedLanguage(getLocalStorageSafe())
+    const saved = readSavedLanguage(getLocalStorageSafe())
     return saved ? 'menu' : 'language'
   })
   const [suggestedLanguage] = useState<Language>(() => getLanguage())
@@ -74,7 +74,7 @@ export function WebStartScreen({
 
   const commitLanguage = useCallback((next: Language): void => {
     setLanguage(next)
-    writeWebGlSavedLanguage(getLocalStorageSafe(), next)
+    writeSavedLanguage(getLocalStorageSafe(), next)
   }, [])
 
   // Escape closes the View Demo Station sub-view back to the main menu.

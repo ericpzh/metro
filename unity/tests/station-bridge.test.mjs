@@ -2,9 +2,9 @@
 // the queue that lets the UI ask for a station before Unity has finished booting.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { envelope, reduce, stationBridge, SCHEMA_VERSION, STATION_DELTA_SCHEMA_VERSION } from '../../game/src/unity-web/stationBridge.ts'
-import { applyStationDelta, seedStationCellIndex } from '../../game/src/unity-web/stationDelta.ts'
-import { unityHostOwnsStation } from '../../game/src/unity-web/signCommitAdapter.ts'
+import { envelope, reduce, stationBridge, SCHEMA_VERSION, STATION_DELTA_SCHEMA_VERSION } from '../../game/src/unity-ui/stationBridge.ts'
+import { applyStationDelta, seedStationCellIndex } from '../../game/src/unity-ui/stationDelta.ts'
+import { unityHostOwnsStation } from '../../game/src/unity-ui/signCommitAdapter.ts'
 import { parse } from '../../game/src/persistence/save.ts'
 
 const empty = { ready: false, sessionId: 's-1', revision: -1, sourceId: null, sourceHash: null, document: null, documentRevision: -1, state: {}, capabilities: {}, rejects: [] }

@@ -4,12 +4,12 @@
 // resolves one scene pick per command, so a flood of browser moves must never become a
 // flood of picks — that is the invariant this file pins.
 //
-// A fake canvas and port stand in for the WebGL element and the v2 bridge; the
+// A fake canvas and port stand in for the WebView2 overlay canvas and the v2 bridge; the
 // production `attachCanvasToolPointer` is the code under test.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachCanvasToolPointer } from '../../game/src/unity-web/pointerInput.ts'
-import { attachCanvasCameraGestures } from '../../game/src/unity-web/cameraAdapter.ts'
+import { attachCanvasToolPointer } from '../../game/src/unity-ui/pointerInput.ts'
+import { attachCanvasCameraGestures } from '../../game/src/unity-ui/cameraAdapter.ts'
 
 class FakeCanvas {
   constructor(width = 600, height = 400) {

@@ -24,7 +24,7 @@ namespace Metro.App {
         const float FadeStartDistance = 55f;
         const float FadeEndDistance = 95f;
 
-        static int ActiveCapacity => Application.platform == RuntimePlatform.WebGLPlayer ? 10 : MaxLights;
+        static int ActiveCapacity => MaxLights;
 
         static readonly int CountId = Shader.PropertyToID("_StationSurfaceLightCount");
         static readonly int CenterId = Shader.PropertyToID("_StationSurfaceLightCenter");

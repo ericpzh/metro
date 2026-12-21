@@ -8,7 +8,7 @@
 // browser; the production `cameraAdapter.ts` is the code under test.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createStationCameraPort, createUnityViewCubeAdapter } from '../../game/src/unity-web/cameraAdapter.ts'
+import { createStationCameraPort, createUnityViewCubeAdapter } from '../../game/src/unity-ui/cameraAdapter.ts'
 
 function installFrames() {
   const previous = { raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame }

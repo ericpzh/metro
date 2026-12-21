@@ -6,7 +6,7 @@
 // semantics `app/Viewport.tsx` + `CameraSystem.ts` define for the browser game.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachKeyboardNavigation, isTypingTarget, planarIntent } from '../../game/src/unity-web/keyboardNavigation.ts'
+import { attachKeyboardNavigation, isTypingTarget, planarIntent } from '../../game/src/unity-ui/keyboardNavigation.ts'
 
 function fakeTarget() {
   const listeners = new Map()

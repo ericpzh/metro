@@ -29,6 +29,12 @@ namespace Metro.App {
         static readonly int IndoorNightCeilingsId = Shader.PropertyToID("_StationIndoorNightCeilings");
         static readonly int IndoorNightFloorsId = Shader.PropertyToID("_StationIndoorNightFloors");
         static readonly int IndoorNightParamsId = Shader.PropertyToID("_StationIndoorNightParams");
+        static readonly int AllAtlasId = Shader.PropertyToID("_StationAllFixtureAtlas");
+        static readonly int AllAreaId = Shader.PropertyToID("_StationAllFixtureArea");
+        static readonly int AllPlanesId = Shader.PropertyToID("_StationAllFixturePlanes");
+        static readonly int AllFloorsId = Shader.PropertyToID("_StationAllFixtureFloors");
+        static readonly int AllParamsId = Shader.PropertyToID("_StationAllFixtureParams");
+        const int AllPlaneCapacity = 16;
 
         internal readonly struct Diffuser : IEquatable<Diffuser> {
             public readonly Vector2 Centre;
@@ -147,6 +153,17 @@ namespace Metro.App {
         readonly Vector4[] indoorNightCeilings = new Vector4[4];
         readonly Vector4[] indoorNightFloors = new Vector4[4];
         Vector4 indoorNightParams;
+        Texture2D allAtlas;
+        object allAtlasCells;
+        string allAtlasCity;
+        IReadOnlyList<StationModuleRecord> allAtlasLights;
+        IReadOnlyList<StationModuleRecord> allAtlasSigns;
+        Vector4 allFixtureArea;
+        readonly Vector4[] allFixturePlanes = new Vector4[4];
+        readonly Vector4[] allFixtureFloors = new Vector4[4];
+        Vector4 allFixtureParams;
+        Color32[] allAtlasScratch;
+        bool publishedAllStoreys;
         byte[] atlasScratch;
         Color32[] lightFieldScratch;
         Color32[] indoorNightScratch;
@@ -154,6 +171,8 @@ namespace Metro.App {
         bool published;
 
         public int LastDiffuserPlaneCount => (int)bandState.z;
+        public int LastAllStoreyPlaneCount => publishedAllStoreys ? (int)allFixtureParams.x : 0;
+        public bool LastAllStoreysActive => publishedAllStoreys;
         public int LastSignLightCount => publishedSigns?.Count ?? 0;
         public int LastBulbEmitterCount => bulbLights.EmitterCount;
         public int LastBulbActiveLightCount => bulbLights.ActiveLightCount;
@@ -162,7 +181,7 @@ namespace Metro.App {
         public StationSurfaceLights SurfaceLights => surfaceLights;
         public Vector4 LastBandState => bandState;
 
-        public void Sync(StationIndex index, int activeLevel, bool visible, Camera overrideCamera = null) {
+        public void Sync(StationIndex index, int activeLevel, bool visible, Camera overrideCamera = null, bool allStoreys = false) {
             if (!visible || index?.Document == null) {
                 Hide();
                 return;
@@ -204,9 +223,25 @@ namespace Metro.App {
                 BuildIndoorNightField(index, lights, storeyHeight);
                 published = false;
             }
+            if (allStoreys && (!ReferenceEquals(allAtlasCells, docCells) ||
+                !ReferenceEquals(allAtlasLights, lights) ||
+                !ReferenceEquals(allAtlasSigns, signRecords) ||
+                !string.Equals(allAtlasCity, docCity, StringComparison.Ordinal))) {
+                allAtlasCells = docCells;
+                allAtlasLights = lights;
+                allAtlasSigns = signRecords;
+                allAtlasCity = docCity;
+                BuildAllStoreyAtlas(index, lights, signRecords, docCity, storeyHeight);
+                published = false;
+            }
+            if (allStoreys != publishedAllStoreys) {
+                publishedAllStoreys = allStoreys;
+                published = false;
+            }
             if (!published) {
                 Shader.SetGlobalVector(BandId, bandState);
                 PublishIndoorNightGlobals();
+                PublishAllStoreyGlobals();
                 published = true;
             }
             bulbLights.Sync(index, level, upper, bandHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
@@ -219,6 +254,8 @@ namespace Metro.App {
             if (!published) return;
             Shader.SetGlobalVector(BandId, Vector4.zero);
             Shader.SetGlobalVector(IndoorNightParamsId, Vector4.zero);
+            Shader.SetGlobalVector(AllParamsId, Vector4.zero);
+            publishedAllStoreys = false;
             published = false;
         }
 
@@ -607,15 +644,15 @@ namespace Metro.App {
             cachedMounts = mounts;
 
             var doc = index.Document;
-            var byPlane = new Dictionary<int, (float maxUnderside, float minFloor, List<Diffuser> fixtures)>();
+            var byPlane = new Dictionary<long, (float maxUnderside, float minFloor, List<Diffuser> fixtures)>();
             for (int i = 0; i < lights.Count; i++) {
                 var facts = lights[i]?.Facts;
                 if (facts != null && StationFootprints.IsWallLight(facts.Type, facts.Config)) continue;
                 if (facts == null) continue;
                 float underside = (float)mounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
                 int lightBand = StationFloors.Band(facts.Z, doc.Floors, doc.LevelBase, storeyHeight);
-                float lightFloor = Mathf.Min(lightBand, underside - 1.5f);
-                int key = Mathf.RoundToInt(underside);
+                float lightFloor = ResolveFloorBelow(index, facts.X, facts.Y, underside, lightBand, storeyHeight);
+                long key = PackPlaneKey(Mathf.RoundToInt(underside), Mathf.RoundToInt(lightFloor * 10f));
                 if (!byPlane.TryGetValue(key, out var group)) {
                     group = (underside, lightFloor, new List<Diffuser>());
                 } else {
@@ -630,7 +667,7 @@ namespace Metro.App {
                 return;
             }
 
-            var keys = new List<int>(byPlane.Keys);
+            var keys = new List<long>(byPlane.Keys);
             // Pack up to 16 distinct ceiling height planes into a 2x2 tiled RGBA32 texture
             // (4 tiles x 4 channels) so multi-storey stations never drop a floor plane.
             if (keys.Count > 16) {
@@ -734,6 +771,231 @@ namespace Metro.App {
             indoorNightParams = new Vector4(planeCount, 0f, 0f, 1f);
         }
 
+        static long PackPlaneKey(int primary, int floorDeciM) =>
+            ((long)primary << 32) | (uint)floorDeciM;
+
+        /// <summary>
+        /// Find the physical floor slab directly beneath a ceiling fixture so multi-storey atriums
+        /// reach all the way down to their true floor while separate stacked rooms stop cleanly inside
+        /// the solid concrete slab separating them (z + 0.5 m).
+        /// </summary>
+        static float ResolveFloorBelow(StationIndex index, int x, int y, float emitterY, int fallbackBand, int storeyHeight) {
+            int startZ = Mathf.FloorToInt(emitterY - 0.05f);
+            int stopZ = fallbackBand - Mathf.Max(1, storeyHeight) * 6;
+            for (int z = startZ; z >= stopZ; z--) {
+                var cell = index.GetCell(x, y, z);
+                if (cell != null) {
+                    if (cell.IsSolid) return z + 0.5f;
+                } else if (z == StationCeilingMounts.GroundZ) {
+                    return z + 0.5f;
+                }
+            }
+            return fallbackBand + 0.5f;
+        }
+
+        /// <summary>
+        /// Bake a station-wide, ActiveLevel-independent 16-plane RGBA32 diffuser reflection atlas
+        /// for Photo mode (HideUi), grouping emitters by (plane height, physical floor below) so
+        /// reflections stay continuous across multi-storey atriums without leaking through solid slabs.
+        /// </summary>
+        void BuildAllStoreyAtlas(StationIndex index, IReadOnlyList<StationModuleRecord> lights,
+            IReadOnlyList<StationModuleRecord> signRecords, string city, int storeyHeight) {
+            var doc = index.Document;
+            var mounts = cachedMounts ?? ((lights.Count > 0 || signRecords.Count > 0) ? StationCeilingMounts.ForIndex(index) : null);
+            cachedMounts = mounts;
+
+            var lightGroups = new Dictionary<long, (float planeY, float floorY, List<Diffuser> fixtures)>();
+            for (int i = 0; i < lights.Count; i++) {
+                var light = lights[i]?.Facts;
+                if (light == null || StationFootprints.IsWallLight(light.Type, light.Config)) continue;
+                float planeY = (float)mounts.Resolve(light, StationCeilingMounts.FallbackFor(light, storeyHeight)).Underside - DiffuserDrop;
+                int lightBand = StationFloors.Band(light.Z, doc.Floors, doc.LevelBase, storeyHeight);
+                float floorY = ResolveFloorBelow(index, light.X, light.Y, planeY, lightBand, storeyHeight);
+                long key = PackPlaneKey(Mathf.RoundToInt(planeY * 100f), Mathf.RoundToInt(floorY * 10f));
+                if (!lightGroups.TryGetValue(key, out var group)) {
+                    group = (planeY, floorY, new List<Diffuser>());
+                }
+                group.fixtures.Add(new Diffuser(light));
+                lightGroups[key] = group;
+            }
+
+            if (!string.Equals(parsedSignCity, city, StringComparison.Ordinal)) {
+                parsedSigns.Clear();
+                parsedSignCity = city;
+            }
+            var signGroups = new Dictionary<long, (float planeY, float floorY, List<Diffuser> fixtures)>();
+            for (int i = 0; i < signRecords.Count; i++) {
+                var record = signRecords[i];
+                var facts = record?.Facts;
+                if (facts == null) continue;
+                var parsed = ParseSign(record, city);
+                if (!parsed.Valid || !parsed.Hung) continue;
+                float underside = (float)mounts.Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
+                float centreY = underside - StationSignMounts.HangDrop;
+                float bottomY = centreY - parsed.Height * .5f;
+                int signBand = StationFloors.Band(facts.Z, doc.Floors, doc.LevelBase, storeyHeight);
+                float floorY = ResolveFloorBelow(index, facts.X, facts.Y, bottomY, signBand, storeyHeight);
+                var rotation = ModulePlacement.Rotation(facts.Rotation);
+                var right = rotation * Vector3.right;
+                var axis = new Vector2(right.x, right.z);
+                if (axis.sqrMagnitude < 1e-4f) axis = Vector2.right;
+                else axis.Normalize();
+                var centre = new Vector2((float)facts.X + .5f + parsed.CentreOffset.x, (float)facts.Y + .5f + parsed.CentreOffset.y);
+                float halfLength = Mathf.Max(.18f, (parsed.Width - .08f) * .5f);
+                var radius = Mathf.Abs(axis.x) >= Mathf.Abs(axis.y)
+                    ? new Vector2(halfLength, .07f)
+                    : new Vector2(.07f, halfLength);
+                byte peak = parsed.LightGround ? (byte)148 : (byte)88;
+                long key = PackPlaneKey(Mathf.RoundToInt(bottomY * 100f), Mathf.RoundToInt(floorY * 10f));
+                if (!signGroups.TryGetValue(key, out var group)) {
+                    group = (bottomY, floorY, new List<Diffuser>());
+                }
+                group.fixtures.Add(new Diffuser(centre, radius, round: false, peak));
+                signGroups[key] = group;
+            }
+
+            var combined = new Dictionary<long, (float planeY, float floorY, List<Diffuser> fixtures)>(lightGroups.Count + signGroups.Count);
+            foreach (var pair in lightGroups) {
+                combined[pair.Key] = (pair.Value.planeY, pair.Value.floorY, new List<Diffuser>(pair.Value.fixtures));
+            }
+            foreach (var pair in signGroups) {
+                if (combined.TryGetValue(pair.Key, out var existing)) {
+                    existing.fixtures.AddRange(pair.Value.fixtures);
+                } else {
+                    combined[pair.Key] = (pair.Value.planeY, pair.Value.floorY, new List<Diffuser>(pair.Value.fixtures));
+                }
+            }
+
+            if (combined.Count == 0) {
+                ReleaseAllStoreyAtlas();
+                return;
+            }
+
+            var keys = new List<long>(combined.Keys);
+            keys.Sort((a, b) => {
+                int aLight = lightGroups.TryGetValue(a, out var al) ? al.fixtures.Count : 0;
+                int bLight = lightGroups.TryGetValue(b, out var bl) ? bl.fixtures.Count : 0;
+                if ((aLight > 0) != (bLight > 0)) return bLight.CompareTo(aLight);
+                int primary = aLight > 0 ? bLight.CompareTo(aLight) : combined[b].fixtures.Count.CompareTo(combined[a].fixtures.Count);
+                return primary != 0 ? primary : combined[b].planeY.CompareTo(combined[a].planeY);
+            });
+
+            int count = Mathf.Min(AllPlaneCapacity, keys.Count);
+            var min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (int t = 0; t < 4; t++) {
+                allFixturePlanes[t] = new Vector4(-1e5f, -1e5f, -1e5f, -1e5f);
+                allFixtureFloors[t] = new Vector4(1e5f, 1e5f, 1e5f, 1e5f);
+            }
+            for (int p = 0; p < count; p++) {
+                var group = combined[keys[p]];
+                var pVec = allFixturePlanes[p >> 2];
+                var fVec = allFixtureFloors[p >> 2];
+                pVec[p & 3] = group.planeY;
+                fVec[p & 3] = group.floorY;
+                allFixturePlanes[p >> 2] = pVec;
+                allFixtureFloors[p >> 2] = fVec;
+                foreach (var fixture in group.fixtures) {
+                    min = Vector2.Min(min, fixture.Centre - fixture.Radius);
+                    max = Vector2.Max(max, fixture.Centre + fixture.Radius);
+                }
+            }
+            min -= Vector2.one * 2f;
+            max += Vector2.one * 2f;
+            var span = max - min;
+            if (span.x <= 0.01f || span.y <= 0.01f) {
+                ReleaseAllStoreyAtlas();
+                return;
+            }
+
+            int maxEdge = Mathf.Max(1, Mathf.Min(MaxTileEdge, SystemInfo.maxTextureSize / 2));
+            float density = Mathf.Min(SamplesPerMetre, maxEdge / Mathf.Max(span.x, span.y));
+            int tileW = Mathf.Clamp(Mathf.CeilToInt(span.x * density), 1, maxEdge);
+            int tileH = Mathf.Clamp(Mathf.CeilToInt(span.y * density), 1, maxEdge);
+            int texW = tileW * 2;
+            int texH = tileH * 2;
+            int pixelCount = texW * texH;
+            if (allAtlasScratch == null || allAtlasScratch.Length != pixelCount) allAtlasScratch = new Color32[pixelCount];
+            else Array.Clear(allAtlasScratch, 0, pixelCount);
+            var texel = new Vector2(span.x / tileW, span.y / tileH);
+
+            for (int p = 0; p < count; p++) {
+                int tile = p >> 2;
+                int channel = p & 3;
+                int start = (tile & 1) * tileW + (tile >> 1) * tileH * texW;
+                foreach (var fixture in combined[keys[p]].fixtures) {
+                    StampChannel(fixture, min, texel, tileW, tileH, allAtlasScratch, start, texW, channel);
+                }
+            }
+
+            if (allAtlas == null || allAtlas.width != texW || allAtlas.height != texH) {
+                OpeningModuleViews.SafeDestroy(allAtlas);
+                allAtlas = new Texture2D(texW, texH, TextureFormat.RGBA32, true, true) {
+                    name = "Station all-storey ceiling diffuser atlas",
+                    filterMode = FilterMode.Trilinear,
+                    wrapMode = TextureWrapMode.Clamp,
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+            }
+            allAtlas.SetPixelData(allAtlasScratch, 0);
+            allAtlas.Apply(true, false);
+            allFixtureArea = new Vector4(min.x, min.y, 1f / span.x, 1f / span.y);
+            allFixtureParams = new Vector4(count, 0f, 0f, 1f);
+        }
+
+        static void StampChannel(Diffuser fixture, Vector2 origin, Vector2 texel, int width, int height,
+            Color32[] pixels, int start, int stride, int channel) {
+            var centre = fixture.Centre - origin;
+            float filter = Mathf.Max(texel.x, texel.y);
+            var radius = fixture.Radius + Vector2.one * filter;
+            int x0 = Mathf.Max(0, Mathf.FloorToInt((centre.x - radius.x) / texel.x));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt((centre.y - radius.y) / texel.y));
+            int x1 = Mathf.Min(width - 1, Mathf.CeilToInt((centre.x + radius.x) / texel.x));
+            int y1 = Mathf.Min(height - 1, Mathf.CeilToInt((centre.y + radius.y) / texel.y));
+            float peak = fixture.Peak;
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    float dx = Mathf.Abs((x + .5f) * texel.x - centre.x);
+                    float dy = Mathf.Abs((y + .5f) * texel.y - centre.y);
+                    float distance = fixture.Round ? Mathf.Sqrt(dx * dx + dy * dy) - fixture.Radius.x
+                        : Mathf.Max(dx - fixture.Radius.x, dy - fixture.Radius.y);
+                    byte coverage = (byte)Mathf.RoundToInt(peak * Mathf.Clamp01(.5f - distance / filter));
+                    if (coverage == 0) continue;
+                    int at = start + y * stride + x;
+                    var px = pixels[at];
+                    switch (channel) {
+                        case 0: if (coverage > px.r) px.r = coverage; break;
+                        case 1: if (coverage > px.g) px.g = coverage; break;
+                        case 2: if (coverage > px.b) px.b = coverage; break;
+                        default: if (coverage > px.a) px.a = coverage; break;
+                    }
+                    pixels[at] = px;
+                }
+            }
+        }
+
+        void PublishAllStoreyGlobals() {
+            if (publishedAllStoreys && allAtlas != null && allFixtureParams.w > 0.5f) {
+                Shader.SetGlobalTexture(AllAtlasId, allAtlas);
+                Shader.SetGlobalVector(AllAreaId, allFixtureArea);
+                Shader.SetGlobalVectorArray(AllPlanesId, allFixturePlanes);
+                Shader.SetGlobalVectorArray(AllFloorsId, allFixtureFloors);
+                Shader.SetGlobalVector(AllParamsId, allFixtureParams);
+            } else if (publishedAllStoreys) {
+                Shader.SetGlobalVector(AllParamsId, new Vector4(0f, 0f, 0f, 1f));
+            } else {
+                Shader.SetGlobalVector(AllParamsId, Vector4.zero);
+            }
+        }
+
+        void ReleaseAllStoreyAtlas() {
+            Shader.SetGlobalTexture(AllAtlasId, null);
+            Shader.SetGlobalVector(AllParamsId, Vector4.zero);
+            OpeningModuleViews.SafeDestroy(allAtlas);
+            allAtlas = null;
+            allFixtureParams = Vector4.zero;
+        }
+
         void PublishIndoorNightGlobals() {
             if (indoorNightField != null && indoorNightParams.w > 0.5f) {
                 Shader.SetGlobalTexture(IndoorNightFieldId, indoorNightField);
@@ -769,12 +1031,17 @@ namespace Metro.App {
             surfaceLights.Dispose();
             ReleaseTextures();
             ReleaseIndoorNightField();
+            ReleaseAllStoreyAtlas();
             parsedSigns.Clear();
             parsedSignCity = "";
             cachedMounts = null;
             source = null;
             indoorNightCells = null;
             indoorNightLights = null;
+            allAtlasCells = null;
+            allAtlasCity = null;
+            allAtlasLights = null;
+            allAtlasSigns = null;
             publishedGroups = null;
             publishedSigns = null;
             publishedTracks = null;

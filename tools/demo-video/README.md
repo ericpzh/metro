@@ -26,7 +26,7 @@ npm run video:plan
 npm run video:demo
 
 # 原生 Windows Unity 6 离线 2560×1440 60 fps 录制（无卡顿、零掉帧）
-node tools/unity-web/build-windows.mjs --no-bundle --out .preview/unity/video-player
+node tools/unity-desktop/build-windows.mjs --no-bundle --out .preview/unity/video-player
 node tools/demo-video.mjs --engine unity --lang zh --output .preview/demo-video/zh-unity-2k60
 node tools/demo-video.mjs --engine unity --lang en --output .preview/demo-video/en-unity-2k60
 ```

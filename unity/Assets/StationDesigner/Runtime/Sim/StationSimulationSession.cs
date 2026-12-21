@@ -1602,18 +1602,9 @@ namespace Metro.Sim {
                         services.ApplyIncrementalStagedEdit(committed.ServiceFacts, committed.GraphDelta);
                     } else {
                         int nodeCount = walkGraph?.NodeCount ?? 0;
-            // For large stations (e.g. Tianhe Park, >150k walk nodes), defer allocating the
-            // two-slot edit scratch pool until an actual local edit runs (`StageCellDelta` calls
-            // `EnsureCapacity` on demand). Keeps ~80-120 MiB off Wasm32 heap on read/playback loads.
-#if UNITY_WEBGL
-            if (nodeCount > 0 && nodeCount < 16384) {
-                walkScratchPool.Preallocate(nodeCount);
-            }
-#else
             if (nodeCount > 0) {
                 walkScratchPool.Preallocate(nodeCount);
             }
-#endif
                         RebuildServices(resetLifts: true, preserveDispatch: false, resetBands: false);
                         PruneOrphanedTrains();
                         services.ApplyStagedEdit(committed.ServiceFacts);
@@ -1712,18 +1703,9 @@ namespace Metro.Sim {
                 walkGraph = null;
             }
             int nodeCount = walkGraph?.NodeCount ?? 0;
-            // For large stations (e.g. Tianhe Park, >150k walk nodes), defer allocating the
-            // two-slot edit scratch pool until an actual local edit runs (`StageCellDelta` calls
-            // `EnsureCapacity` on demand). Keeps ~80-120 MiB off Wasm32 heap on read/playback loads.
-#if UNITY_WEBGL
-            if (nodeCount > 0 && nodeCount < 16384) {
-                walkScratchPool.Preallocate(nodeCount);
-            }
-#else
             if (nodeCount > 0) {
                 walkScratchPool.Preallocate(nodeCount);
             }
-#endif
             services.Build(document, walkGraph, seed);
         }
 

@@ -457,16 +457,6 @@ namespace Metro.AssetExample
             Require(lights >= 1, "Review scene is missing its directional key light");
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(
-                new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         private static float RowX(int index) => (index - (Count - 1) / 2f) * Spacing;
 

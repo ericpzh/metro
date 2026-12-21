@@ -36,6 +36,7 @@ namespace Metro.App {
         static readonly int MirrorActiveId = Shader.PropertyToID("_StationMirrorPlaneActive");
         static readonly int GlassCaptureId = Shader.PropertyToID("_StationGlassCapture");
         static readonly int FixtureBandId = Shader.PropertyToID("_StationFixtureBand");
+        static readonly int AllFixtureParamsId = Shader.PropertyToID("_StationAllFixtureParams");
         static readonly int SurfaceLightCountId = Shader.PropertyToID("_StationSurfaceLightCount");
         static readonly int MainTexId = Shader.PropertyToID("_MainTex");
         static readonly ProfilerMarker CaptureMarker = new ProfilerMarker("Metro.Cctv.Capture");
@@ -168,6 +169,7 @@ namespace Metro.App {
             float prevMirrorActive = Shader.GetGlobalFloat(MirrorActiveId);
             float prevGlassCapture = Shader.GetGlobalFloat(GlassCaptureId);
             Vector4 prevFixtureBand = Shader.GetGlobalVector(FixtureBandId);
+            Vector4 prevAllFixtureParams = Shader.GetGlobalVector(AllFixtureParamsId);
             float prevSurfaceLights = Shader.GetGlobalFloat(SurfaceLightCountId);
 
             int hostLevelBase = StationLevelGrid.NormalizeBase(levelBase);
@@ -198,6 +200,7 @@ namespace Metro.App {
                 Shader.SetGlobalFloat(MirrorActiveId, 0f);
                 Shader.SetGlobalFloat(GlassCaptureId, 1f);
                 Shader.SetGlobalVector(FixtureBandId, Vector4.zero);
+                Shader.SetGlobalVector(AllFixtureParamsId, Vector4.zero);
                 Shader.SetGlobalFloat(SurfaceLightCountId, 0f);
 
                 var instancedDrawers = UnityEngine.Object.FindObjectsByType<StationInstancedSurfaceDrawer>(FindObjectsInactive.Exclude);
@@ -229,6 +232,7 @@ namespace Metro.App {
                 Shader.SetGlobalFloat(MirrorActiveId, prevMirrorActive);
                 Shader.SetGlobalFloat(GlassCaptureId, prevGlassCapture);
                 Shader.SetGlobalVector(FixtureBandId, prevFixtureBand);
+                Shader.SetGlobalVector(AllFixtureParamsId, prevAllFixtureParams);
                 Shader.SetGlobalFloat(SurfaceLightCountId, prevSurfaceLights);
 
                 if (toggledVisibility && vis != null && visState != null) {

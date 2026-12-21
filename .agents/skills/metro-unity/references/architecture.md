@@ -1,8 +1,8 @@
 # Unity C# architecture, coordinates, audio & parity oracles
 
 Detailed reference for `unity/Assets/StationDesigner/` and `tools/unity-parity/`.
-For WebGL/WebView2 bridge and UI shell architecture, see
-[metro-unity-web](../../metro-unity-web/references/bridge-v2.md).
+For WebView2 bridge and UI shell architecture, see
+[metro-unity-ui](../../metro-unity-ui/references/bridge-v2.md).
 
 ## Assembly dependency graph
 
@@ -43,9 +43,8 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
 | `Runtime/View/` (`Metro.View`) | `StationCoordinates`, `ModulePlacement`, `ModuleViews`, `StationModuleLevels`, `StationCeilingMounts`, `StationOutdoorSurfaceLift`, `StationOutdoorConnections`, `StationConnectionDependencies`, `StationPlatformInsets`, `StationRampOpenings`, `StationCellMesher`, `StationCellMeshWorkspace`, `StationVisibility`, `StationViewCommands`, `StationCameraState`/`Controller`, `StationRailGeometry`/`Meshes`, `StationExplodedLayoutPlan`/`Connections`, `ModelDetailTier`, `ModelTierMeshLibrary`, `RuntimeCatalogue`, `TrainCatalogue`/`Consist`/`Formations`, `PassengerCatalogue`/`Anchor`/`Appearance` |
 | `Runtime/App/` (`Metro.App`) | `StationGameHost`, `StationLoadCoordinator`, `StationWorldView`, `StationCommandRouter`, `StationDesktopUiPresenter`, `StationDesktopCursors`, `StationBenchmarkRecorder`, `StationPlayerBenchmark`, `StationEditProfiling`, `StationBindingReport`, `StationTools`, `StationPointerRouter`, `StationScenePicker`, `StationEditSession`, `StationPlacementPreview`, `Station{Cell,Paint,Zone,Rail,Tunnel,Surface,Roof,Pillar,Lift,Road}Tool`, `StationRenderRig`, `StationSkySystem`, `StationSectionView`/`Drag`, `StationExplodedView`, `StationStatisticsFeature`, `StationGraphicsSettings`, `StationModelDetailConfiguration`, `StationFsrUpscaler`, `StationGlass`, `StationGlazing`, `StationFixtureReflections`, `StationBulbLights`, `StationGlassReflections`, `StationMaterials`, `GeometryKit`, `ModuleMotion`, `TrainDoorRig`, `StationFamilyRenderers` |
 | `Runtime/App/Views/` (`Metro.App`) | `StationCellView`, `StationFinishLibrary`, `StationModuleGroups`, `StationPrefabBatch`, `StationStructureModuleViews`, `StationContactShadows`, `BoothModuleViews`, `OutdoorModuleViews`, `VerticalModuleViews`, `OpeningModuleViews`, `StationTvmStyle`, `StationGateStyle`, `PsdReturnTrim`, `TrainConsistViews`, `TrainLiveryBinder`, `TrainLampRig`, `PassengerCrowdView`, `SessionPassengerFeed`, `StationRoadView`, `RoadVehicleViews`, `StationExplodedTrayBuilder`, `StationGridRenderer`, `StationOverlayViews`, `StationZoneMap`, `StationSignView`/`TextureCache`, `StationExitArtwork`, `PsdHeaderArtwork`, `StationDisplayArtwork`, `StationDisplayTvArtwork`, `StationTvPlatePainter`/`Schedule`, `StationLineMapArtwork`, `StationClockArtwork`, `StationCalligraphyArtwork`/`FaceCache`, `StationRailSignalArtwork` |
-| `Editor/` (`Assembly-CSharp-Editor`) | `StationGameScene`, `StationLocalProfile`, `RuntimeCatalogue`, `TrainCatalogueBuilder`, `PassengerCatalogueBuilder`, `LocalPassengerInjection`, `ModelTierPrefabBuilder`, `StationGraphicsProjectSettings`, `BuildWeb`, `BuildWindows`, `ImportAssets`, `ImportCityWayfinding`, `StationGameSmoke`, `StationStoreyVisibilityProbe`, `StationBindingReportCommand`, `StationEditorReactOverlay`, `StationDesignerIcon.png` |
-| `Plugins/WebGL/` | `StationGame.jslib` (+ test-harness `.jslib` files; every exported function declares `<fn>__sig` with `'p'` on pointer args) |
-| `Resources/` | `StationFinish`, `StationContactShadow`, `StationSignFace`, `StationTrainBeam`, `StationTrainFlare`, `StationSky`, `StationGrid`, `StationSection{Lit,Unlit}`, `StationHighlight`, `StationExplodedGuide`, `StationFsr1` shaders; `StationSection{Clip,Depth}.hlsl`, `StationFinishRelief.hlsl`, `StationFixtureReflection.hlsl`, `StationGlassReflection.hlsl`, `StationTrainBeamLight.hlsl`; `StationGlassRef.mat`, `StationUnlitTransparentRef.mat`; `StationFinishes/`, `StationGlazing/`, `Posters/`, `LineMaps/`, `CityTrainMarks/`, `ModelTiers/{High,Balanced,Low}/` |
+| `Editor/` (`Assembly-CSharp-Editor`) | `StationGameScene`, `StationLocalProfile`, `RuntimeCatalogue`, `TrainCatalogueBuilder`, `PassengerCatalogueBuilder`, `LocalPassengerInjection`, `ModelTierPrefabBuilder`, `StationGraphicsProjectSettings`, `BuildWindows`, `ImportAssets`, `ImportCityWayfinding`, `StationGameSmoke`, `StationStoreyVisibilityProbe`, `StationBindingReportCommand`, `StationEditorReactOverlay`, `StationDesignerIcon.png` |
+| `Resources/` | `StationFinish`, `StationContactShadow`, `StationSignFace`, `StationTrainBeam`, `StationTrainFlare`, `StationSky`, `StationGrid`, `StationSection{Lit,Unlit}`, `StationHighlight`, `StationExplodedGuide` shaders; `StationSection{Clip,Depth}.hlsl`, `StationFinishRelief.hlsl`, `StationFixtureReflection.hlsl`, `StationGlassReflection.hlsl`, `StationTrainBeamLight.hlsl`; `StationGlassRef.mat`, `StationUnlitTransparentRef.mat`; `StationFinishes/`, `StationGlazing/`, `Posters/`, `LineMaps/`, `CityTrainMarks/`, `ModelTiers/{High,Balanced,Low}/` |
 | `Tests/` | `Tests/EditMode/*Tests.cs` + `*-oracle.json` fixtures; `Tests/PlayMode/{BootstrapPlayTests,StationCctvMonitorPlayTests,StationExplodedViewPlayTests,StationModelTierSwitchPlayTests}.cs` |
 
 ## Coordinates, handedness & flat-box winding
@@ -104,8 +103,7 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
   + `10 ms` time-sliced `EnumerateChunkMeshesDirect`).
 - Host-initiated browser artwork requests (signs, PSD headers & decals, street
   exits, calligraphy, train cab marks) must publish via
-  `StationGameHost.PublishOutbound` — never WebGL-only
-  `StationWebBridge.Publish` — so both WebGL and desktop/Editor WebView2 receive
+  `StationGameHost.PublishOutbound` so desktop/Editor WebView2 receives
   them (`StationSignTransportTests`). Sign and PSD artwork requests carry
   `document.City` (`cityStyle`) across all 12 cities, signs also round-trip per-face
   `frontBg`/`backBg` grounds (explicit `null` resets to the city default on
@@ -216,7 +214,7 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
 
 - Audio recordings live in `game/public/audio/` (six edit cues, three ambience
   beds, eight music tracks) and play through the shared React shell via
-  `game/src/unity-web/unityAudio.ts` (`gameAudio` + `gameMusic`).
+  `game/src/unity-ui/unityAudio.ts` (`gameAudio` + `gameMusic`).
 - In C#, `StationCommandRouter` (`StationEditAudioOutcome`) emits edit cues
   (`place`, `select`, `pick`, `delete`, `move`, `refused`) from command outcomes
   without another scene pick. `StationGameHost.PublishAudio` emits bounded

@@ -12,6 +12,12 @@
  * The Worker's own https://metro-game.<account>.workers.dev root keeps working
  * at the same time: non-prefixed requests fall straight through to the assets.
  */
+const CLIENT_ROUTES = new Set(['/lab', '/zoo', '/tanwei', '/tianhe', '/benchmark'])
+
+function isClientRoute(rest, english) {
+  return CLIENT_ROUTES.has(rest) || (!english && rest === '/benchmark/en')
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
@@ -38,8 +44,9 @@ export default {
     // A client route (/lab, /zoo, /tanwei, /tianhe, /benchmark, /benchmark/en)
     // has no directory of its own: with a trailing slash its relative
     // `./assets/...` would resolve inside the route. Drop the slash and let the
-    // SPA fallback below serve the app.
-    if (rest === '/benchmark/en/' || (rest.length > 1 && rest.endsWith('/') && !rest.slice(1, -1).includes('/'))) {
+    // SPA fallback below serve the app. Unknown paths (including retired
+    // `/unity` routes) fall through to 404.
+    if (rest.length > 1 && rest.endsWith('/') && isClientRoute(rest.slice(0, -1), english)) {
       url.pathname = base + (english ? '/en' : '') + rest.slice(0, -1)
       return Response.redirect(url.toString(), 308)
     }
@@ -54,11 +61,12 @@ export default {
     url.pathname = rest
     const res = await env.ASSETS.fetch(new Request(url, request))
 
-    // Client routes such as /lab have no file behind them: serve the document
-    // and let the app route. Anything with an extension is a real 404. Fetch
-    // the directory root, not /index.html — asking for /index.html explicitly
-    // is itself a redirect.
-    if (res.status === 404 && !/\.[a-z0-9]+$/i.test(rest)) {
+    // Known client routes such as /lab, /zoo, /benchmark have no file behind
+    // them: serve the document and let the app route. Missing assets and unknown
+    // paths (such as /unity or /unity/benchmark) stay 404. Fetch the directory
+    // root, not /index.html — asking for /index.html explicitly is itself a
+    // redirect.
+    if (res.status === 404 && isClientRoute(rest, english)) {
       url.pathname = '/'
       return env.ASSETS.fetch(new Request(url, request))
     }

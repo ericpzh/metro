@@ -19,9 +19,9 @@ namespace Metro.Editor {
     /// Mode starts (<c>Editor/LocalPassengerInjection.cs</c>), so the shipped scene
     /// stays free of every internal passenger asset.
     ///
-    /// This file verifies that marker, and generates the equally local-only WebGL
-    /// derivative <c>StationGameLocalWeb.unity</c> that binds the small cohort
-    /// catalogue for loopback testing.
+    /// This file verifies that marker, and generates the equally local-only desktop
+    /// cohort derivative <c>StationGameLocalCohort.unity</c> that binds the small cohort
+    /// catalogue for local portable Windows builds.
     ///
     /// CLI: `metro station_local_scene` (see <c>unity/scripts/metro-editor.ps1</c>).
     /// </summary>
@@ -106,39 +106,39 @@ namespace Metro.Editor {
         }
 
         /// <summary>
-        /// The **local WebGL** variant (plan 11 H3): the public scene plus an anchor bound to
-        /// the small cohort catalogue, so a loopback-only Web pack can render the real
+        /// The **local cohort** variant: the public scene plus an anchor bound to
+        /// the small cohort catalogue, so a local portable Windows build can render the real
         /// soft-human recipes without shipping the 719 MB library. The file is never added
         /// to the build settings and never packed publicly; the public scene stays clean.
         /// </summary>
-        public const string LocalWebScenePath = "Assets/StationDesigner/Scenes/StationGameLocalWeb.unity";
+        public const string LocalCohortScenePath = "Assets/StationDesigner/Scenes/StationGameLocalCohort.unity";
 
-        [MenuItem("Metro/Station Game/Generate Local Web Passenger Scene")]
-        public static void GenerateWeb() {
-            Debug.Log("STATION_LOCAL_WEB_SCENE_OK " + GenerateWebReport());
+        [MenuItem("Metro/Station Game/Generate Local Cohort Passenger Scene")]
+        public static void GenerateLocalCohort() {
+            Debug.Log("STATION_LOCAL_COHORT_SCENE_OK " + GenerateLocalCohortReport());
         }
 
         /// <summary>
-        /// One-pass batch bootstrap for an isolated local WebGL preview workspace: ensures the
-        /// runtime/train catalogues and the single scene are up to date, builds the 15-recipe Web
-        /// cohort inside <see cref="PassengerCatalogue.InternalRoot"/>, and generates
-        /// <see cref="LocalWebScenePath"/> without touching build settings or the single scene.
+        /// One-pass batch bootstrap for an isolated local portable Windows build workspace: ensures
+        /// the runtime/train catalogues and the single scene are up to date, builds the 15-recipe
+        /// local cohort inside <see cref="PassengerCatalogue.InternalRoot"/>, and generates
+        /// <see cref="LocalCohortScenePath"/> without touching build settings or the single scene.
         /// </summary>
-        public static void PrepareLocalWebBuild() {
+        public static void PrepareLocalCohortBuild() {
             StationGameScene.Generate();
-            var cohortReport = PassengerCatalogueBuilder.BuildWebCohort();
-            var sceneReport = GenerateWebReport();
-            Debug.Log("STATION_LOCAL_WEB_PREPARE_OK cohort(" + cohortReport + ") scene(" + sceneReport + ")");
+            var cohortReport = PassengerCatalogueBuilder.BuildLocalCohort();
+            var sceneReport = GenerateLocalCohortReport();
+            Debug.Log("STATION_LOCAL_COHORT_PREPARE_OK cohort(" + cohortReport + ") scene(" + sceneReport + ")");
         }
 
-        /// <summary>Build the local-Web scene from the validated single scene and the cohort catalogue.</summary>
-        public static string GenerateWebReport() {
-            var cohort = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogueBuilder.WebCohortPath);
+        /// <summary>Build the local cohort scene from the validated single scene and the cohort catalogue.</summary>
+        public static string GenerateLocalCohortReport() {
+            var cohort = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogueBuilder.LocalCohortPath);
             if (!cohort)
-                throw new InvalidOperationException("The local Web cohort catalogue is missing: " + PassengerCatalogueBuilder.WebCohortPath +
-                    " — run `Metro/Passengers/Build Local Web Cohort` first.");
+                throw new InvalidOperationException("The local cohort catalogue is missing: " + PassengerCatalogueBuilder.LocalCohortPath +
+                    " — run `Metro/Passengers/Build Local Cohort` first.");
             if (cohort.Count <= 0 || cohort.rights != "INTERNAL_REVIEW_ONLY")
-                throw new InvalidOperationException("The local Web cohort is not an internal passenger catalogue (count=" + cohort.Count +
+                throw new InvalidOperationException("The local cohort is not an internal passenger catalogue (count=" + cohort.Count +
                     ", rights=" + (cohort.rights ?? "(none)") + ").");
             if (!File.Exists(Path.Combine(ProjectRoot, StationGameScene.ScenePath)))
                 StationGameScene.Generate();
@@ -147,8 +147,8 @@ namespace Metro.Editor {
             if (!publicScene.IsValid()) throw new InvalidOperationException("Could not open the scene.");
             if (UnityEngine.Object.FindAnyObjectByType<StationGameHost>() == null)
                 throw new InvalidOperationException("The scene has no StationGameHost.");
-            var local = EditorSceneManager.SaveScene(publicScene, LocalWebScenePath);
-            if (!local) throw new InvalidOperationException("Could not write the local Web scene: " + LocalWebScenePath);
+            var local = EditorSceneManager.SaveScene(publicScene, LocalCohortScenePath);
+            if (!local) throw new InvalidOperationException("Could not write the local cohort scene: " + LocalCohortScenePath);
 
             var current = EditorSceneManager.GetActiveScene();
             var marker = FindRoot(current, RootName);
@@ -160,40 +160,40 @@ namespace Metro.Editor {
             if (anchor == null) anchor = marker.AddComponent<PassengerCatalogueAnchor>();
             anchor.catalogue = cohort;
             EditorSceneManager.MarkSceneDirty(current);
-            if (!EditorSceneManager.SaveScene(current, LocalWebScenePath))
-                throw new InvalidOperationException("Could not save the local Web scene with its cohort anchor.");
+            if (!EditorSceneManager.SaveScene(current, LocalCohortScenePath))
+                throw new InvalidOperationException("Could not save the local cohort scene with its cohort anchor.");
             AssetDatabase.SaveAssets();
-            AssetDatabase.ImportAsset(LocalWebScenePath, ImportAssetOptions.ForceSynchronousImport);
+            AssetDatabase.ImportAsset(LocalCohortScenePath, ImportAssetOptions.ForceSynchronousImport);
 
-            var saved = EditorSceneManager.OpenScene(LocalWebScenePath, OpenSceneMode.Single);
+            var saved = EditorSceneManager.OpenScene(LocalCohortScenePath, OpenSceneMode.Single);
             var savedAnchor = FindAnchor(saved);
             var problems = new List<string>();
-            if (!saved.IsValid()) problems.Add("the saved local Web scene did not reopen");
+            if (!saved.IsValid()) problems.Add("the saved local cohort scene did not reopen");
             if (savedAnchor == null || savedAnchor.catalogue == null) problems.Add("the cohort anchor is missing or unassigned");
             else if (savedAnchor.catalogue.Count != cohort.Count) problems.Add("the anchor binds a different catalogue");
-            if (Root(StationGameHost.ObjectName, saved) == null) problems.Add("the host is missing from the local Web copy");
-            if (IsInBuildSettings(LocalWebScenePath)) problems.Add("the local Web scene is listed in the editor build settings");
+            if (Root(StationGameHost.ObjectName, saved) == null) problems.Add("the host is missing from the local cohort copy");
+            if (IsInBuildSettings(LocalCohortScenePath)) problems.Add("the local cohort scene is listed in the editor build settings");
             if (problems.Count > 0)
-                throw new InvalidOperationException("Local Web passenger scene validation failed:\n  " + string.Join("\n  ", problems));
-            return "path=" + LocalWebScenePath + " catalogue=" + cohort.Count + " rights=" + cohort.rights +
+                throw new InvalidOperationException("Local cohort passenger scene validation failed:\n  " + string.Join("\n  ", problems));
+            return "path=" + LocalCohortScenePath + " catalogue=" + cohort.Count + " rights=" + cohort.rights +
                    " anchor=" + RootName + " buildSettings=absent";
         }
 
-        /// <summary>`metro station_local_web_scene`: the batch/copy-friendly form of <see cref="GenerateWebReport"/>.</summary>
+        /// <summary>`metro station_local_cohort_scene`: the batch/copy-friendly form of <see cref="GenerateLocalCohortReport"/>.</summary>
         [CliGroupCommand("metro",
-            "Create or refresh the local-only WebGL passenger scene (StationGameLocalWeb.unity) that binds the small cohort catalogue and verify it. Never packed publicly.",
+            "Create or refresh the local-only cohort passenger scene (StationGameLocalCohort.unity) that binds the small cohort catalogue and verify it. Never packed publicly.",
             Effect = CommandEffect.Destructive, Tags = new[] { "tests" })]
-        internal static ExitCode StationLocalWebScene(CommandContext cmd) {
+        internal static ExitCode StationLocalCohortScene(CommandContext cmd) {
             try {
-                var report = GenerateWebReport();
+                var report = GenerateLocalCohortReport();
                 cmd.Result.Write(new Newtonsoft.Json.Linq.JObject {
                     ["status"] = "passed",
-                    ["scene"] = LocalWebScenePath,
+                    ["scene"] = LocalCohortScenePath,
                     ["detail"] = report,
                 });
                 return ExitCode.Success;
             } catch (Exception error) {
-                cmd.Log.Error("Could not generate the local Web passenger scene: " + error);
+                cmd.Log.Error("Could not generate the local cohort passenger scene: " + error);
                 return ExitCode.Failed;
             }
         }

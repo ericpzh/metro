@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { attachExplodedInput, parseExplodedHostState } from '../../game/src/unity-web/explodedInput.ts'
+import { attachExplodedInput, parseExplodedHostState } from '../../game/src/unity-ui/explodedInput.ts'
 import { clampExplodedFloorPanelPosition } from '../../game/src/app/windows/explodedPanelBounds.ts'
-import { attachCanvasCameraGestures, attachViewStateBridge } from '../../game/src/unity-web/cameraAdapter.ts'
+import { attachCanvasCameraGestures, attachViewStateBridge } from '../../game/src/unity-ui/cameraAdapter.ts'
 import { useStore } from '../../game/src/app/store.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')

@@ -12,7 +12,7 @@ and SteamPipe upload workflow for Station Designer (`Erikaze / Station Designer`
 
 - [metro-unity](../metro-unity/SKILL.md) — Unity 6 URP C# runtime, `BuildWindows.cs`,
   `check-unity-compile.ps1`, and EditMode/PlayMode tests.
-- [metro-unity-web](../metro-unity-web/SKILL.md) — `StationDesktopUiPresenter`,
+- [metro-unity-ui](../metro-unity-ui/SKILL.md) — `StationDesktopUiPresenter`,
   `MetroEditorWebView.exe`, `build-windows.mjs`, and `unity/tests/`.
 - [metro-unity-assets](../metro-unity-assets/SKILL.md) — public vs `INTERNAL_REVIEW_ONLY`
   passenger asset isolation.
@@ -52,7 +52,7 @@ npm run deploy:unity:steam -- --skip-build
 npm run deploy:unity:steam -- --skip-build --dry-run
 
 # 5. Repack an existing raw windows-Release player folder directly into steam/depot/
-node tools/unity-web/pack-windows-steam.mjs <player-dir> [output-dir] [--steam-sdk <zip|dir|dll>]
+node tools/unity-desktop/pack-windows-steam.mjs <player-dir> [output-dir] [--steam-sdk <zip|dir|dll>]
 ```
 
 ## Architecture & Load-Bearing Contracts

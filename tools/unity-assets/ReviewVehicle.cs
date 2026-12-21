@@ -238,16 +238,6 @@ namespace Metro.AssetExample
                       $"pitch={VehiclePitch:F0}/{MarkPitch:F1} yaw={VehicleYaw:F0} far={CameraFarPlane:F0}");
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(
-                new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         /// <summary>
         /// The family parameters the recipe has to keep: ten models at rot 0 with a

@@ -184,11 +184,7 @@ namespace Metro.App {
             CancelProgressiveJob();
             var job = new ProgressivePreviewJob(snapshot, revision, anchor, face, mode);
             activeJob = job;
-#if UNITY_WEBGL && !UNITY_EDITOR
-            RunProgressiveJob(job);
-#else
             Task.Run(() => RunProgressiveJob(job));
-#endif
         }
 
         static void RunProgressiveJob(ProgressivePreviewJob job) {

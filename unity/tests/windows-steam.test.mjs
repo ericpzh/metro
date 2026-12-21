@@ -11,8 +11,8 @@ import {
   STEAM_CLOUD_PATTERN,
   STEAM_CLOUD_ROOT,
   STEAM_COMPANY_NAME,
-} from '../../tools/unity-web/pack-windows-steam.mjs'
-import { buildSteamCmdArgs } from '../../tools/unity-web/deploy-steam.mjs'
+} from '../../tools/unity-desktop/pack-windows-steam.mjs'
+import { buildSteamCmdArgs } from '../../tools/unity-desktop/deploy-steam.mjs'
 
 const repo = resolve(import.meta.dirname, '../..')
 

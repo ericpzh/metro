@@ -27,6 +27,12 @@ const DEFAULT_GAME = join(repo, 'game', 'dist')
 /** The path the game's Worker is attached to. */
 const GAME_PREFIX = '/game'
 
+const GAME_CLIENT_ROUTES = new Set(['/lab', '/zoo', '/tanwei', '/tianhe', '/benchmark'])
+
+function isGameClientRoute(rest, english) {
+  return GAME_CLIENT_ROUTES.has(rest) || (!english && rest === '/benchmark/en')
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -95,17 +101,23 @@ export function createPreview({ site = DEFAULT_SITE, game = DEFAULT_GAME } = {})
       // Language pin: /en/… is the English side of that app (same document — the
       // client reads the segment). Strip it for file resolution, mirroring the
       // Workers.
-      const rest = under === '/en' || under.startsWith('/en/') ? under.slice(3) || '/' : under
+      const english = under === '/en' || under.startsWith('/en/')
+      let rest = english ? under.slice(3) || '/' : under
 
-      // A client route (/lab, /zoo, /tanwei, /tianhe) is served without a trailing
-      // slash: with one, its relative `./assets/...` would resolve inside the route.
-      if (rest.length > 1 && rest.endsWith('/') && !rest.slice(1, -1).includes('/')) {
+      // A client route (/lab, /zoo, /tanwei, /tianhe, /benchmark, /benchmark/en)
+      // is served without a trailing slash: with one, its relative `./assets/...`
+      // would resolve inside the route. Unknown routes stay 404.
+      if (isGame && rest.length > 1 && rest.endsWith('/') && isGameClientRoute(rest.slice(0, -1), english)) {
         res.writeHead(308, { location: url.slice(0, -1) })
         res.end()
         return
       }
 
-      const file = await pick(isGame ? game : site, rest, isGame)
+      if (isGame && (rest.startsWith('/benchmark/assets/') || rest.startsWith('/benchmark/module-thumbnails/'))) {
+        rest = rest.slice('/benchmark'.length)
+      }
+
+      const file = await pick(isGame ? game : site, rest, isGame && isGameClientRoute(rest, english))
       if (!file) {
         res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
         res.end(`not found: ${url}`)

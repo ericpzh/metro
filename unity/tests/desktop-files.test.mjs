@@ -8,11 +8,11 @@ import {
   getDesktopFileBridge,
   openDesktopSaveFile,
   saveDesktopSaveFile,
-} from '../../game/src/unity-web/desktopFiles.ts'
+} from '../../game/src/unity-ui/desktopFiles.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
-test('getDesktopFileBridge returns null on WebGL and returns bridge when both methods exist', () => {
+test('getDesktopFileBridge returns null without host bridge and returns bridge when both methods exist', () => {
   assert.equal(getDesktopFileBridge({}), null)
   assert.equal(getDesktopFileBridge({ __metroDesktopFiles: { openSave: () => {} } }), null)
   const bridge = {

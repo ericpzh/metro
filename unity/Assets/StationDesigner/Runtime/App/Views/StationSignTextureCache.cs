@@ -275,7 +275,7 @@ namespace Metro.App {
             };
             if (!send(envelope.ToString(Formatting.None))) {
                 // No route this frame (the desktop presenter is not attached yet, or a
-                // WebGL build without the glue). Drop the request bookkeeping but leave
+                // no host subscriber attached). Drop the request bookkeeping but leave
                 // every face in the cache's `wanted` set: `Pump` re-asks after the retry
                 // window, so a late painter readiness heals instead of wedging.
                 DroppedRequests++;

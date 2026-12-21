@@ -104,15 +104,6 @@ namespace Metro.AssetExample
             Debug.Log($"TRAIN_IMPORT_OK {bounds.size:F3} {renderers.Length} renderers {materials.Length} materials {textures.Length} textures {leaves.Count} leaves glass={glass.renderQueue} clips={string.Join(",", clips.Keys)}");
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         private static Vector3 Basis(float[] v) => new Vector3(v[0], v[2], v[1]);
         private static void Near(Vector3 actual, Vector3 expected, string field, float tolerance) =>

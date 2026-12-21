@@ -3123,10 +3123,8 @@ namespace Metro.App {
         public StationSignTextureCache Cache;
         public StationSignRenderer Renderer;
         /// <summary>
-        /// The host-bound publisher this world's painter sends through. It must reach
-        /// **both** transports (WebGL glue and the desktop presenter's
-        /// `ReplyPublished`); null means the build had no host and
-        /// <see cref="StationSignSignage.Send"/> falls back to the WebGL bridge.
+        /// The host-bound publisher this world's painter sends through to reach the
+        /// desktop presenter's `ReplyPublished`; null means no host is attached.
         /// </summary>
         public StationWorldView World;
         public Func<string, bool> Publish;
@@ -3162,7 +3160,7 @@ namespace Metro.App {
     public static class StationSignSignage {
         /// <summary>The locale the painted boards are set in; the shell keeps it current.</summary>
         public static string Locale = "zh-CN";
-        /// <summary>A test/verifier seam that captures the C#→JS requests (null = the WebGL bridge).</summary>
+        /// <summary>A test/verifier seam that captures the C#→JS requests.</summary>
         public static Action<string> SendHook;
 
         /// <summary>The world scope the current provider/cache/renderer belong to.</summary>
@@ -3299,10 +3297,8 @@ namespace Metro.App {
 
         /// <summary>
         /// Send one C#→JS message: a test's hook first (the verifier seam), then the
-        /// owning or committed world's host-bound publisher, then the WebGL bridge. The desktop
-        /// player has no WebGL bridge, so a sign request that skipped the host could
-        /// never reach the React painter there — the confirmed transport fault in
-        /// RCA 14 §4.1.
+        /// owning or committed world's host-bound publisher so the desktop WebView2
+        /// React painter receives the sign face request (RCA 14 §4.1).
         /// </summary>
         public static bool Send(string json) => Send(Scope, json);
 
@@ -3319,7 +3315,7 @@ namespace Metro.App {
                 publish = scope != null ? scope.Publish : null;
             }
             if (publish != null) return publish(json);
-            return StationWebBridge.Publish(json);
+            return false;
         }
     }
 
@@ -3379,14 +3375,12 @@ namespace Metro.App {
                     var (record, view, hangLocal) = staged[i];
                     view.transform.SetParent(roleRoot, false);
                     view.transform.SetPositionAndRotation(StationSignViews.Placement(record), StationSignViews.Rotation(record));
-#if !UNITY_WEBGL
                     if (Application.isPlaying && !Application.isEditor) {
                         var signRenderers = view.GetComponentsInChildren<Renderer>(true);
                         for (int r = 0; r < signRenderers.Length; r++) {
                             if (signRenderers[r] != null) signRenderers[r].shadowCastingMode = ShadowCastingMode.Off;
                         }
                     }
-#endif
                     var bounds = PanelBounds(view, world.Root);
                     world.AddLocalRecord(new StationViewRecord {
                         Role = RoleName,
@@ -3485,15 +3479,14 @@ namespace Metro.App {
             built.BlackMaterial = blackMaterial;
             built.SignMaterials = materials;
             built.Holders = holders;
-            // The painter's outbound route is the host's, so the desktop presenter sees
-            // the same envelopes the WebGL page does (RCA 14 §4.1). A document-only
-            // test has no host and keeps the bridge fallback.
+            // The painter's outbound route is the host's, so the desktop presenter receives
+            // every face request envelope (RCA 14 §4.1).
             var publishHost = host;
             if (publishHost != null) {
                 built.Publish = json => publishHost != null && publishHost.PublishOutbound(json);
             } else {
                 context.ReportUnresolved("sign-transport", "renderer", Role,
-                    "No StationGameHost is in the scene; sign face requests can only use the WebGL bridge.");
+                    "No StationGameHost is in the scene; sign face requests have no desktop bridge.");
             }
             built.Provider = new StationSignWebProvider(json => StationSignSignage.Send(built, json), CurrentContext);
             built.Cache = new StationSignTextureCache(built.Provider);

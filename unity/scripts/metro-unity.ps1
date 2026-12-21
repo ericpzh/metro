@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Position=0)][ValidateSet('doctor','bootstrap','catalogue','test','build-web','build-windows','import-assets','import-city-models','import-recharge-models','build-model-tiers','lod-inventory','lod-coverage','pack-web','smoke-web')][string]$Task = 'doctor',
+    [Parameter(Position=0)][ValidateSet('doctor','bootstrap','catalogue','test','build-windows','import-assets','import-city-models','import-recharge-models','build-model-tiers','lod-inventory','lod-coverage')][string]$Task = 'doctor',
     [ValidateSet('EditMode','PlayMode')][string]$Mode = 'EditMode',
     [ValidateSet('Development','Release')][string]$Configuration = 'Development',
     [ValidateSet('StationGameLocal')][string]$Scene = 'StationGameLocal',
@@ -16,8 +16,8 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Help) {
     Write-Output 'metro-unity.ps1 TASK [-ProjectPath path] [-OutputDirectory path] [-Manifest path] [-TimeoutSeconds n] [-Mode EditMode|PlayMode] [-Graphics] [-Configuration Development|Release] [-Scene StationGameLocal] [-Help]'
-    Write-Output 'Tasks: doctor, bootstrap, catalogue, test, build-web, build-windows, pack-web, smoke-web, import-assets, import-city-models, import-recharge-models, lod-inventory, lod-coverage.'
-    Write-Output 'METRO_UNITY_EDITOR overrides the pinned Editor path; METRO_WRANGLER overrides the Wrangler JS entry for smoke-web.'
+    Write-Output 'Tasks: doctor, bootstrap, catalogue, test, build-windows, import-assets, import-city-models, import-recharge-models, build-model-tiers, lod-inventory, lod-coverage.'
+    Write-Output 'METRO_UNITY_EDITOR overrides the pinned Editor path.'
     exit 0
 }
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -33,24 +33,17 @@ $version = $versionLine -replace '^m_EditorVersion: ',''
 $revisionLine = Get-Content (Join-Path $project 'ProjectSettings/ProjectVersion.txt') | Where-Object { $_ -match '^m_EditorVersionWithRevision: ' } | Select-Object -First 1
 $versionRevision = $revisionLine -replace '^m_EditorVersionWithRevision: ',''
 $editor = if ($env:METRO_UNITY_EDITOR) { $env:METRO_UNITY_EDITOR } else { "C:/Program Files/Unity/Hub/Editor/$version/Editor/Unity.exe" }
-$module = Join-Path (Split-Path $editor) 'Data/PlaybackEngines/WebGLSupport'
 $editorProductVersion = if (Test-Path -LiteralPath $editor) { (Get-Item -LiteralPath $editor).VersionInfo.ProductVersion } else { $null }
 $expectedProductVersion = $versionRevision -replace ' \(', '_' -replace '\)', ''
 $nodeVersion = (& node --version).TrimStart('v')
 $nodePin = (Get-Content (Join-Path $PSScriptRoot 'node-version.txt') -Raw).Trim()
 if ($Task -eq 'doctor') {
     $locked = (Get-Content (Join-Path $project 'Packages/packages-lock.json') -Raw | ConvertFrom-Json).dependencies
-    [pscustomobject]@{ Repo=$repo; Project=$project; EditorVersion=$version; EditorVersionWithRevision=$versionRevision; Editor=$editor; EditorExists=(Test-Path -LiteralPath $editor); EditorProductVersion=$editorProductVersion; EditorMatchesPin=($editorProductVersion -eq $expectedProductVersion); WebGLModule=(Test-Path -LiteralPath $module); Node=$nodeVersion; NodePin=$nodePin; NodeMatchesPin=($nodeVersion -eq $nodePin); Output=$out; ProjectLock=(Test-Path (Join-Path $project 'Temp/UnityLockfile')); Packages=(Get-Content (Join-Path $project 'Packages/manifest.json') -Raw | ConvertFrom-Json).dependencies; ResolvedPackages=$locked } | ConvertTo-Json -Depth 8
+    [pscustomobject]@{ Repo=$repo; Project=$project; EditorVersion=$version; EditorVersionWithRevision=$versionRevision; Editor=$editor; EditorExists=(Test-Path -LiteralPath $editor); EditorProductVersion=$editorProductVersion; EditorMatchesPin=($editorProductVersion -eq $expectedProductVersion); Node=$nodeVersion; NodePin=$nodePin; NodeMatchesPin=($nodeVersion -eq $nodePin); Output=$out; ProjectLock=(Test-Path (Join-Path $project 'Temp/UnityLockfile')); Packages=(Get-Content (Join-Path $project 'Packages/manifest.json') -Raw | ConvertFrom-Json).dependencies; ResolvedPackages=$locked } | ConvertTo-Json -Depth 8
     exit 0
 }
 if ($nodeVersion -ne $nodePin) { throw "Node version $nodeVersion does not match the pin $nodePin." }
-if ($Task -in @('pack-web','smoke-web')) {
-    if ($Task -eq 'pack-web') { & node (Join-Path $repo 'tools/unity-web/pack.mjs') (Join-Path $out "web-$Configuration") (Join-Path $out 'packed') }
-    else { & node (Join-Path $repo 'tools/unity-web/smoke.mjs') $out }
-    if ($LASTEXITCODE -ne 0) { throw "$Task failed with exit code $LASTEXITCODE." }
-    exit 0
-}
-if (!(Test-Path -LiteralPath $editor) -or !(Test-Path -LiteralPath $module)) { throw 'Pinned Editor or WebGL module not found.' }
+if (!(Test-Path -LiteralPath $editor)) { throw 'Pinned Editor not found.' }
 if (!$versionRevision -or $editorProductVersion -ne $expectedProductVersion) { throw "Editor version does not match the project pin: $editorProductVersion versus $versionRevision" }
 if (Test-Path (Join-Path $project 'Temp/UnityLockfile')) { throw 'Project is locked by a running Editor. Use a separate copy.' }
 # The runtime catalogue generator reads the checked-in recipe folder. A scratch copy of
@@ -98,7 +91,6 @@ switch ($Task) {
         $argsList += @('-runTests','-testPlatform',$Mode,'-testResults',('"'+$xml+'"'))
         if ($TestFilter) { $argsList += @('-testFilter',('"'+$TestFilter+'"')) }
     }
-    'build-web' { $build = Join-Path $out "web-$Configuration"; if(Test-Path $build){ throw 'Build output already exists; choose a fresh output directory.' }; $sceneArg = if ($ScenePath) { $ScenePath } else { $Scene }; $argsList += @('-quit','-buildTarget','WebGL','-executeMethod','Metro.Editor.BuildWeb.Run','-metroOut',('"'+$build+'"'),'-metroConfiguration',$Configuration,'-metroScene',$sceneArg) }
     'build-windows' {
         $build = Join-Path $out "windows-$Configuration"
         if (Test-Path $build) { throw 'Build output already exists; choose a fresh output directory.' }
@@ -130,7 +122,7 @@ function Get-InputSnapshot($root, $directories) {
         [pscustomobject]@{ Path=$relative; SHA256=(Get-InputHash $_.FullName) }
     })
 }
-if ($Task -in @('build-web','build-windows')) {
+if ($Task -eq 'build-windows') {
     $inputsAtStart = @(Get-InputSnapshot $project @('Assets','Packages','ProjectSettings'))
     $fixturesAtStart = @(Get-InputSnapshot $repo @('unity/tests/fixtures'))
     [pscustomobject]@{ Head=$headAtStart; Inputs=$inputsAtStart; Fixtures=$fixturesAtStart } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 ($build+'.inputs-before.json')
@@ -170,8 +162,8 @@ if ($Task -eq 'test') {
     [xml]$result = Get-Content -LiteralPath $xml -Raw
     if ([int]$result.'test-run'.total -le 0 -or [int]$result.'test-run'.failed -ne 0 -or $result.'test-run'.result -ne 'Passed') { throw "Test results missing, empty or failed: $xml" }
 }
-if ($Task -in @('build-web','build-windows')) {
-    $entryPoint = if ($Task -eq 'build-web') { 'index.html' } else { 'MetroStation.exe' }
+if ($Task -eq 'build-windows') {
+    $entryPoint = 'MetroStation.exe'
     if (!(Test-Path (Join-Path $build $entryPoint)) -or !(Test-Path ($build+'.report.json'))) { throw 'Build output or report missing.' }
     $report = Get-Content ($build+'.report.json') -Raw | ConvertFrom-Json
     if ($report.result -ne 'Succeeded') { throw 'Build report does not say Succeeded.' }
@@ -184,11 +176,7 @@ if ($Task -in @('build-web','build-windows')) {
     $head = (& git -C $repo rev-parse HEAD).Trim()
     if ($head -ne $headAtStart) { throw 'Repository HEAD changed during the build; preserve the output but rebuild for traceable provenance.' }
     $dirty = [bool]((& git -C $repo status --porcelain) | Select-Object -First 1)
-    $provenance = [ordered]@{ Head=$head; HeadMeaning='workspace HEAD at build; project inputs are identified by hashes'; Dirty=$dirty; ProjectPath=$project; EditorVersion=$version; EditorVersionWithRevision=$versionRevision; Configuration=$Configuration; Scene=$(if ($Task -eq 'build-web' -and $ScenePath) { $ScenePath } else { "Assets/StationDesigner/Scenes/$Scene.unity" }); Inputs=@($inputsAtStart); Fixtures=@($fixturesAtStart); InputsVerifiedAfterBuild=$true; Files=@($files) }
-    if ($Task -eq 'build-web') {
-        $provenance.Compression = 'Disabled'
-        $provenance.DecompressionFallback = $false
-    }
+    $provenance = [ordered]@{ Head=$head; HeadMeaning='workspace HEAD at build; project inputs are identified by hashes'; Dirty=$dirty; ProjectPath=$project; EditorVersion=$version; EditorVersionWithRevision=$versionRevision; Configuration=$Configuration; Scene=$(if ($ScenePath) { $ScenePath } else { "Assets/StationDesigner/Scenes/$Scene.unity" }); Inputs=@($inputsAtStart); Fixtures=@($fixturesAtStart); InputsVerifiedAfterBuild=$true; Files=@($files) }
     $provenance | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 ($build+'.provenance.json')
 }
 Write-Output "$Task succeeded; log: $log"

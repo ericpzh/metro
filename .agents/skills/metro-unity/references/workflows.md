@@ -26,7 +26,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/unity-parity/check-uni
 
 ## 2. Live Unity Editor workflow (`metro-editor.ps1`)
 
-Talks only to an already-open Unity `6000.6.8f1` Editor on `unity/` via the
+Talks only to an already-open Unity `6000.6.12f1` Editor on `unity/` via the
 `unity` CLI (`com.unity.pipeline`), serialized on named mutex
 `Local\MetroUnityEditorWorkflow`. Writes `run.json`, CLI logs, and `1280 × 720`
 captures under `.preview/unity/editor/<run-id>/`:
@@ -56,7 +56,7 @@ captures under `.preview/unity/editor/<run-id>/`:
   and repeats once (unless `-NoRepeat`) to confirm identical deterministic state
   hashes. Play Mode stays running unless `-StopAfter` is passed.
 - **Pipeline recovery:** If `status` reports `STATUS_NO_INSTANCES`, open `unity/`
-  in Unity `6000.6.8f1`. Never delete `Library/PackageCache/com.unity.pipeline@*`
+  in Unity `6000.6.12f1`. Never delete `Library/PackageCache/com.unity.pipeline@*`
   (it is CLI-installed, not registry-fetched; deleting it causes `CS0246` on
   `CliArgAttribute` and `STATUS_PIPELINE_LOAD_PENDING`). Repair with
   `unity pipeline install --project-path unity --force`.
@@ -74,7 +74,7 @@ unity --no-banner --no-pager --format json command --project-path "$PWD/unity" -
 | `station_smoke`, `station_smoke_finish` | `StationGameSmoke.cs` | Load demo, tick deterministically, pause for capture, and restore state |
 | `station_storey_probe`, `station_storey_probe_finish` | `StationStoreyVisibilityProbe.cs` | Apply storey/view settings and inspect live actor/train/vehicle visibility |
 | `station_binding_report`, `station_family_view` | `StationBindingReportCommand.cs` | Export per-module binding report or frame one module family |
-| `station_local_scene`, `station_local_web_scene` | `StationLocalProfile.cs` | Generate/verify local Editor or loopback WebGL passenger scenes |
+| `station_local_scene`, `station_local_cohort_scene` | `StationLocalProfile.cs` | Generate/verify local Editor or local portable desktop cohort passenger scenes |
 | `editor_ui_{selftest,prepare,wait,capture}` | `StationEditorReactOverlay.cs` | Verify offscreen WebView2 overlay, prepare/wait Play Mode, capture framebuffer |
 | `editor_ui_{exploded,statistics,sky,picker}_check` | `StationEditorReactOverlay.cs` | End-to-end live Editor WebView2 checks for exploded, stats, skybox, and picking |
 | `player_benchmark_start` | `StationEditorReactOverlay.cs` | Launch `MetroStation.exe -metroBenchOut` in the interactive desktop session |
@@ -93,12 +93,11 @@ at a fresh folder beneath `.preview/unity/`:
 ./unity/scripts/metro-unity.ps1 catalogue -ProjectPath .preview/unity/<copy> -OutputDirectory .preview/unity/<out>
 ./unity/scripts/metro-unity.ps1 test -Mode EditMode -ProjectPath .preview/unity/<copy> -OutputDirectory .preview/unity/<out>
 ./unity/scripts/metro-unity.ps1 test -Mode EditMode -Graphics -TestFilter StationHighlightRetentionTests -ProjectPath .preview/unity/<copy> -OutputDirectory .preview/unity/<out>
-./unity/scripts/metro-unity.ps1 build-web -Configuration Release -Scene StationGameLocal -ProjectPath .preview/unity/<copy> -OutputDirectory .preview/unity/<out>
 ./unity/scripts/metro-unity.ps1 build-windows -Configuration Release -Scene StationGameLocal -ProjectPath .preview/unity/<copy> -OutputDirectory .preview/unity/<out>
 ```
 
-- **Tasks:** `doctor`, `bootstrap`, `catalogue`, `test`, `build-web`,
-  `build-windows`, `import-assets` (`-Manifest`), `pack-web`, `smoke-web`.
+- **Tasks:** `doctor`, `bootstrap`, `catalogue`, `test`,
+  `build-windows`, `import-assets` (`-Manifest`), `import-city-models`, `import-recharge-models`, `build-model-tiers`, `lod-inventory`, `lod-coverage`.
 - **Graphics tests (`-Graphics`):** Batch runs pass `-nographics` by default.
   Pass `-Graphics` when running GPU/pixel tests such as
   `StationHighlightRetentionTests` (which ignores itself under `GraphicsDeviceType.Null`).
@@ -108,31 +107,23 @@ at a fresh folder beneath `.preview/unity/`:
   Editor.
 - **EditMode teardown:** Always use `Object.DestroyImmediate` (never
   `Object.Destroy`) in EditMode test `[TearDown]`.
-- **Provenance & mutable inputs:** `build-web` and `build-windows` snapshot
+- **Provenance & mutable inputs:** `build-windows` snapshots
   SHA-256 hashes across `Assets`, `Packages`, `ProjectSettings`, and
   `unity/tests/fixtures` before and after the build, allowlisting only
   `Assets/Settings/UniversalRenderPipelineGlobalSettings.asset`. Switching
   build targets mid-build trips the provenance guard; after switching targets
   manually on a project, commit the switch with a no-op
-  `-batchmode -nographics -projectPath <dir> -quit -buildTarget WebGL` run first.
+  `-batchmode -nographics -projectPath <dir> -quit -buildTarget Win64` run first.
 
-## 4. WebGL, local passenger player & portable Windows `.exe`
+## 4. Portable Windows `.exe`, MSIX & Steam builds
 
-- **WebGL packaging, preview & Cloudflare deploy** (`npm run build:unity`,
-  `npm start unity`, `npm run preview:unity`, `npm run stage:unity`,
-  `npm run deploy:unity`) are documented in
-  [metro-unity-web](../../metro-unity-web/references/deploy-and-benchmark.md).
-- **Local soft-human WebGL player (loopback only):**
-  ```powershell
-  ./unity/scripts/metro-local-player.ps1 -Serve -Port 8801
-  ```
-  Builds `Assets/StationDesigner/Scenes/StationGameLocalWeb.unity` with the
-  local cohort (`passenger-catalogue-web.asset`), packs it under
-  `.preview/unity/local-web/packed`, and serves on `127.0.0.1` only.
+- **Windows packaging, MSIX & in-app benchmark** (`npm run build:unity:windows`,
+  `npm run build:unity:msix`, `npm run build:unity:steam`) are documented in
+  [metro-unity-ui](../../metro-unity-ui/references/packaging-and-benchmark.md).
 - **Portable Windows single-file `.exe` (`npm run build:unity:windows`):**
   **Always rebuild the portable `.exe` after Unity runtime, UI, or player fixes**
   so `.preview/unity/StationDesigner.exe` stays up to date.
-  `tools/unity-web/build-windows.mjs` rebuilds `MetroEditorWebView.exe` and
+  `tools/unity-desktop/build-windows.mjs` rebuilds `MetroEditorWebView.exe` and
   `game/dist-unity-ui`, syncs `unity/` into `.preview/unity/win-workspace/project`
   (patching `productName: Station Designer`, resizable `1600 × 900` windowed
   `fullscreenMode: 3`, and local passengers inside the isolated workspace only),
@@ -156,7 +147,7 @@ at a fresh folder beneath `.preview/unity/`:
   `MetroEditorWebView.csproj` and `StationDesignerLauncher.csproj`), `Build/` /
   `Builds/` (except `Runtime/Build/`), and regenerated outputs (`Demos/`,
   `Generated/{RuntimeCatalogue,TrainCatalogue}.asset`,
-  `Scenes/StationGameLocalWeb*.unity`, `Generated/Passengers/passenger-catalogue*.asset`,
+  `Scenes/StationGameLocalCohort*.unity`, `Generated/Passengers/passenger-catalogue*.asset`,
   `Generated/Passengers/Lods/`).
 - **Fresh clone before running Unity tests directly on `unity/`:**
   ```powershell

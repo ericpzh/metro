@@ -59,7 +59,7 @@ export interface StartScreenEligibilityInput {
 }
 
 /**
- * Show the start screen on plain game roots (`/game/`, `/game/en/`, `/game/unity/`, `/game/unity/en/`),
+ * Show the start screen on plain game roots (`/game/`, `/game/en/`),
  * while bypassing it on demo deep links (`/zoo`, `/tanwei`, `/tianhe`), lab/benchmark routes,
  * WebView2 `--self-test`, and `?skipStartScreen=1`.
  */
@@ -83,10 +83,10 @@ export function normalizeCachedLanguage(raw: unknown): Language | null {
 }
 
 /**
- * Read an explicit user-saved language from browser storage (used on Web and Unity WebGL;
+ * Read an explicit user-saved language from browser storage (used on the Web start screen;
  * desktop Unity builds treat C#'s `preferences.json` cache file as authoritative).
  */
-export function readWebGlSavedLanguage(storage: Pick<Storage, 'getItem'> | null | undefined): Language | null {
+export function readSavedLanguage(storage: Pick<Storage, 'getItem'> | null | undefined): Language | null {
   if (!storage) return null
   try {
     return normalizeCachedLanguage(storage.getItem(START_SCREEN_LANGUAGE_KEY))
@@ -95,7 +95,7 @@ export function readWebGlSavedLanguage(storage: Pick<Storage, 'getItem'> | null 
   }
 }
 
-export function writeWebGlSavedLanguage(
+export function writeSavedLanguage(
   storage: Pick<Storage, 'setItem'> | null | undefined,
   language: Language,
 ): void {

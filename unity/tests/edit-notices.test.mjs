@@ -5,7 +5,7 @@
 // what the player is told.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { noticeKey, noticeText } from '../../game/src/unity-web/editNotices.ts'
+import { noticeKey, noticeText } from '../../game/src/unity-ui/editNotices.ts'
 
 test('platform placement without a line points to the Lines panel in both languages', () => {
   const outcome = { kind: 'blocked', tool: 'rail', code: 'no-line' }

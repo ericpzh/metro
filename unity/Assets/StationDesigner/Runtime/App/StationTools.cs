@@ -9,7 +9,7 @@ namespace Metro.App {
     /// two sides into different modes. Selecting a tool never edits the document, so
     /// this is a session-scoped command like camera and view.
     ///
-    /// The vocabulary is the shell's own (<c>game/src/unity-web/main.tsx</c> maps the
+    /// The vocabulary is the shell's own (<c>game/src/unity-ui/main.tsx</c> maps the
     /// rail's many placement tools onto <c>inspect</c>, <c>floor</c>, <c>gate</c>,
     /// <c>paint</c> and <c>delete</c>); the remaining names are accepted so a later
     /// placement tool does not need a protocol change, and <see cref="Known"/> lets the

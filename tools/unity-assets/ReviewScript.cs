@@ -211,16 +211,6 @@ namespace Metro.AssetExample
                       $"camera=({CameraPosition.x:F1},{CameraPosition.y:F1},{CameraPosition.z:F1}) far={CameraFarPlane:F0}");
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(
-                new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         /// <summary>
         /// The family parameters the recipe has to keep: twelve modules built at rot 0

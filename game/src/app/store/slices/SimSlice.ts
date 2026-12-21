@@ -57,7 +57,7 @@ export interface SimSlice {
    * The Unity host's station clock, in seconds since the station's day zero — the
    * fallback the time readers use after `metrics?.simTime` (`TimePanel`, `ClockCard`).
    * The browser game never sets it, so the TS app is untouched; only
-   * `unity-web/simulationAdapter.ts` feeds it from the C# session's `payload.clock`
+   * `unity-ui/simulationAdapter.ts` feeds it from the C# session's `payload.clock`
    * (plan 11 C4). Null means "no Unity session has reported a clock".
    */
   unityClock: number | null

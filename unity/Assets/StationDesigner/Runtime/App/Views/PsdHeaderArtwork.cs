@@ -1167,7 +1167,7 @@ namespace Metro.App {
         public StationWorldView World;
         public PsdHeaderWebProvider Provider;
         public PsdHeaderTextureCache Cache;
-        /// <summary>The host-bound publisher; null means only the WebGL bridge can be tried.</summary>
+        /// <summary>The host-bound publisher for outbound face requests.</summary>
         public Func<string, bool> Publish;
         public readonly List<PsdHeaderSlotBinding> Bindings = new List<PsdHeaderSlotBinding>();
         /// <summary>The scope this one replaced; restored if this build never commits.</summary>
@@ -1324,9 +1324,8 @@ namespace Metro.App {
 
         /// <summary>
         /// Send one C#→JS message: a test's hook first (the verifier seam), then the
-        /// owning or committed world's host-bound publisher, then the WebGL bridge. The desktop
-        /// player has no WebGL bridge, so a header request that skipped the host could never reach
-        /// the React painter (the transport rule RCA 14 §4.1 established for sign faces).
+        /// owning or committed world's host-bound publisher so the desktop WebView2
+        /// React painter receives the header request.
         /// </summary>
         public static bool Send(string json) => Send(Scope, json);
 
@@ -1343,7 +1342,7 @@ namespace Metro.App {
                 publish = scope != null ? scope.Publish : null;
             }
             if (publish != null) return publish(json);
-            return StationWebBridge.Publish(json);
+            return false;
         }
 
         /// <summary>Free one world's cache, textures, materials and quads. Idempotent.</summary>

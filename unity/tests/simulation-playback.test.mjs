@@ -12,14 +12,14 @@
 // test fails if either the payload or the adapter drifts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { reduce } from '../../game/src/unity-web/stationBridge.ts'
+import { reduce } from '../../game/src/unity-ui/stationBridge.ts'
 import {
   NO_CAPABILITIES,
   createSimulationPort,
   receiveHostState,
   simulationAvailabilityOf,
   simulationStoreActions,
-} from '../../game/src/unity-web/simulationAdapter.ts'
+} from '../../game/src/unity-ui/simulationAdapter.ts'
 
 const sessionId = 's-test-1'
 
@@ -193,7 +193,7 @@ test('a new simulation session resets the previous one capabilities', () => {
 
 test('the clock reply is acknowledged state, never an optimistic toggle', async () => {
   const { port, store } = harness()
-  const { applyUnityClock } = await import('../../game/src/unity-web/simulationAdapter.ts')
+  const { applyUnityClock } = await import('../../game/src/unity-ui/simulationAdapter.ts')
   const snapshot = snapshotOf(hostStateFrame({ payload: hostStatePayload() }))
   const clock = receiveHostState(port, snapshot.state)
   applyUnityClock(store, clock)

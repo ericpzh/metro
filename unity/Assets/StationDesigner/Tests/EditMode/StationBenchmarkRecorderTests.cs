@@ -50,7 +50,9 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("/game/benchmark/en", StationDesktopUiPresenter.ParseCommandLineRoute(new[] { "MetroStation.exe", "-benchmark", "--en" }));
             Assert.AreEqual("/game/benchmark/en", StationDesktopUiPresenter.ParseCommandLineRoute(new[] { "MetroStation.exe", "-metroRoute", "game/benchmark/en" }));
             Assert.IsTrue(StationDesktopUiPresenter.IsBenchmarkRoute("/game/benchmark"));
-            Assert.IsTrue(StationDesktopUiPresenter.IsBenchmarkRoute("/game/unity/benchmark/en/"));
+            Assert.IsTrue(StationDesktopUiPresenter.IsBenchmarkRoute("/game/benchmark/en/"));
+            Assert.IsTrue(StationDesktopUiPresenter.IsBenchmarkRoute("/game/en/benchmark"));
+            Assert.IsFalse(StationDesktopUiPresenter.IsBenchmarkRoute("/game/unity/benchmark/en/"));
             Assert.IsFalse(StationDesktopUiPresenter.IsBenchmarkRoute("/game/zoo"));
         }
 

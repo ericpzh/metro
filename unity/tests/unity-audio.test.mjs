@@ -1,18 +1,17 @@
-// Unity audio bridge contract (`game/src/unity-web/unityAudio.ts` + `audioSettings.ts` +
-// Worker/WebView2 audio base paths): pins all six edit cues, ambience gating, crowd triplet
+// Unity audio bridge contract (`game/src/unity-ui/unityAudio.ts` + `audioSettings.ts` +
+// WebView2 audio base paths): pins all six edit cues, ambience gating, crowd triplet
 // forwarding, music/effects lifecycle, full-station-switch stop vs delta preservation, and
-// asset base resolution across web, Cloudflare `/game/unity`, and desktop WebView2.
+// asset base resolution across web and desktop WebView2.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { mountUnityAudio } from '../../game/src/unity-web/unityAudio.ts'
-import { SCHEMA_VERSION, STATION_DELTA_SCHEMA_VERSION, stationBridge } from '../../game/src/unity-web/stationBridge.ts'
+import { mountUnityAudio } from '../../game/src/unity-ui/unityAudio.ts'
+import { SCHEMA_VERSION, STATION_DELTA_SCHEMA_VERSION, stationBridge } from '../../game/src/unity-ui/stationBridge.ts'
 import { gameAudio } from '../../game/src/app/gameAudio.ts'
 import { gameMusic } from '../../game/src/app/gameMusic.ts'
 import { audioAssetBase, getAudioVolumes, setAudioVolume } from '../../game/src/app/audioSettings.ts'
 import { crowdSound } from '../../game/src/render/audioScene.ts'
-import localWorker from '../../tools/unity-web/local-worker.mjs'
 
 const repo = resolve(import.meta.dirname, '../..')
 
@@ -293,36 +292,16 @@ test('mountUnityAudio stops active audio on full station switches without interr
   }
 })
 
-test('audioAssetBase honours metroUnityAudioBase overrides, /game/unity fallback, Worker rewrite, and WebView2 /audio/', async () => {
+test('audioAssetBase honours metroUnityAudioBase overrides and WebView2 /audio/', () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'metroUnityAudioBase')
   try {
-    globalThis.metroUnityAudioBase = '/game/_unity/UI/audio/'
-    assert.equal(audioAssetBase('/game/en/zoo'), '/game/_unity/UI/audio/')
-
     globalThis.metroUnityAudioBase = '/audio/'
-    assert.equal(audioAssetBase('/game/unity/en/zoo'), '/audio/')
+    assert.equal(audioAssetBase('/game/en/zoo'), '/audio/')
 
     delete globalThis.metroUnityAudioBase
-    assert.equal(audioAssetBase('/game/unity/en/zoo'), '/game/unity/audio/')
-    assert.equal(audioAssetBase('/game/unity/tianhe'), '/game/unity/audio/')
-    assert.equal(audioAssetBase('/game/unity/'), '/game/unity/audio/')
-
-    const html = `<!DOCTYPE html><html lang="en-us"><body><script>window.metroUnityAudioBase = '/game/_unity/UI/audio/';</script></body></html>`
-    const env = {
-      ASSET_PREFIX: '/game/unity',
-      ASSETS: {
-        async fetch(request) {
-          if (new URL(request.url).pathname === '/') {
-            return new Response(html, { status: 200, headers: { 'content-type': 'text/html' } })
-          }
-          return new Response('Not found', { status: 404 })
-        },
-      },
-    }
-    const res = await localWorker.fetch(new Request('https://stationdesigner.com/game/unity/en/zoo'), env)
-    assert.equal(res.status, 200)
-    const body = await res.text()
-    assert.match(body, /window\.metroUnityAudioBase = '\/game\/unity\/_unity\/UI\/audio\/'/)
+    assert.equal(audioAssetBase('/game/en/zoo'), '/game/audio/')
+    assert.equal(audioAssetBase('/game/tianhe'), '/game/audio/')
+    assert.equal(audioAssetBase('/game/'), '/game/audio/')
 
     const programCs = readFileSync(join(repo, 'tools/unity-editor-ui/Program.cs'), 'utf8')
     assert.match(programCs, /window\.metroUnityAudioBase = '\/audio\/';/, 'WebView2 host pins /audio/ base')

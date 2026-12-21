@@ -13,8 +13,7 @@ measurement. See [performance.md](performance.md) for engineering rules,
   browser benchmarks; native D3D12 for Unity Desktop `.exe`). Never publish
   `--software-gpu`, profiled, or incomplete captures to shared matrices.
 - **Active targets**: Performance sweeps target **Web (Three.js)** and **Unity
-  Desktop (`.exe`)** (plus headless Node / Unity EditMode suites). **Unity WebGL
-  is deprecated from performance analysis.**
+  Desktop (`.exe`)** (plus headless Node / Unity EditMode suites).
 - **Tianhe Park object placement, movement & pick latency matrix**: See
   [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md) for the 108-object
   real-click placement, movement & pick latency matrix on Tianhe Park (`0×`
@@ -22,7 +21,7 @@ measurement. See [performance.md](performance.md) for engineering rules,
 - **Separate instrumentation**: Collect clean timings, CPU profiles, and Chrome
   traces in separate runs.
 - **Shared playback presets** (`bench-sim-stalls.mjs`, `/benchmark`, and
-  `/game/unity/benchmark`): 30 s at 16× speed, 2/3 camera-distance factor —
+  in-app desktop benchmark `-benchmark`): 30 s at 16× speed, 2/3 camera-distance factor —
   Regular Zoo (ground hidden at `−15 m`, TOP/N/W corner), Regular Tanwei
   (default opening level, Hide UI), Regular Tianhe (`−5 m` concourse, isometric
   camera), Exploded (`explode`), and **Camera tour** (`tour`,
@@ -105,12 +104,6 @@ Run via `unity/scripts/metro-editor.ps1 test -Mode <EditMode|PlayMode> -TestFilt
 | `StationBenchmarkRecorderTests` | EditMode | Native frame recorder commands & `-benchmark` route parsing |
 | `StationSessionProfilerTests` | EditMode | Opt-in session hover/zone-overlay/drop-reason hooks & soak leak/drift detection math |
 | `StationRoadTests` | EditMode | Lane-scaled traffic signals & capacity-metered arrivals |
-
-### WebGL (deprecated for performance analysis)
-
-Unity WebGL is deprecated from performance benchmarking and matrices. For Unity
-WebGL packaging, staging, and deploy commands, see the
-[metro-unity-web](../../metro-unity-web/SKILL.md) skill.
 
 ### Windows standalone `.exe` & automated hardware benchmark
 

@@ -15,8 +15,8 @@ namespace Metro.Editor {
     /// injects the catalogue in memory when that scene starts playing. Nothing is
     /// serialized, so no public asset references the internal library.
     ///
-    /// The injection is Editor-only on purpose: a WebGL local profile needs its own
-    /// build-time path (still open in H3), not a scene reference smuggled in here.
+    /// The injection is Editor-only on purpose: local portable desktop builds use
+    /// their own build-time cohort scene (`StationGameLocalCohort.unity`).
     /// </summary>
     [InitializeOnLoad]
     public static class LocalPassengerInjection {

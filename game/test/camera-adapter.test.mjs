@@ -11,7 +11,7 @@ import {
   createUnityViewCubeAdapter,
   attachViewStateBridge,
   snapFaceKey,
-} from '../src/unity-web/cameraAdapter.ts'
+} from '../src/unity-ui/cameraAdapter.ts'
 import { useStore } from '../src/app/store.ts'
 
 const DOCUMENT_CAMERA = {

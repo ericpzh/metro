@@ -8,7 +8,6 @@
 //                                             writes LightCircular.prefab,
 //                                             LightRectangular.prefab and one
 //                                             review scene (Light.unity).
-//   Metro.AssetExample.ReviewLight.BuildWeb() builds that scene un-compressed.
 //
 // Run through tools/unity-assets/prove-model.ps1 -Family light, which sets
 // METRO_BENCH_PROOF to the evidence directory and METRO_BENCH_WEB to its `web`
@@ -268,16 +267,6 @@ namespace Metro.AssetExample
             Debug.Log($"LIGHT_SCENE_OK {Scene} roots={roots.Length} variants={summary.variants.Length} camera={camera.transform.position}");
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(
-                new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         private static Vector3 Basis(float[] v) => new Vector3(v[0], v[2], v[1]);
 

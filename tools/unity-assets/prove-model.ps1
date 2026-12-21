@@ -1,20 +1,18 @@
 # Generic proof runner for one model family.
 #
-# A family owns three files next to this script:
+# A family owns two files next to this script:
 #   export-<family>.mjs  writes <variant>.glb + manifest/validation JSON
-#   Review<Family>.cs    Metro.AssetExample.Review<Family>.Import() / .BuildWeb()
-#   check-web-<family>.mjs  screenshots the built Web review
+#   Review<Family>.cs    Metro.AssetExample.Review<Family>.Import()
 #
 # The runner copies the pinned Unity project to a scratch root (D: by default,
 # because the repo drive is nearly full), imports the exported GLBs twice,
-# rejects any change on the second import, builds and pixel-checks Web, promotes
-# the verified GLBs, prefabs and review scenes into unity/Assets, and finally
-# deletes its .preview evidence and the scratch project. Pass -KeepEvidence to
-# keep them; -SkipPromote implies -KeepEvidence so un-promoted work is not lost.
+# rejects any change on the second import, promotes the verified GLBs, prefabs
+# and review scenes into unity/Assets, and finally deletes its .preview evidence
+# and the scratch project. Pass -KeepEvidence to keep them; -SkipPromote implies
+# -KeepEvidence so un-promoted work is not lost.
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^[a-z][a-z0-9-]*$')][string]$Family,
     [string]$Editor = $env:METRO_UNITY_EDITOR,
-    [switch]$SkipWeb,
     [switch]$SkipPromote,
     [switch]$KeepEvidence,
     [string]$ScratchRoot = 'D:\metro-unity-scratch'
@@ -28,20 +26,15 @@ if (!$Editor) {
     $Editor = Join-Path $env:ProgramFiles "Unity/Hub/Editor/$version/Editor/Unity.exe"
 }
 if (!(Test-Path -LiteralPath $Editor -PathType Leaf)) { throw "Unity $version not found. Pass -Editor." }
-if (!$SkipWeb -and !(Test-Path -LiteralPath (Join-Path (Split-Path $Editor) 'Data/PlaybackEngines/WebGLSupport'))) {
-    throw 'Install Web Build Support for the pinned editor.'
-}
 
 $class = (Get-Culture).TextInfo.ToTitleCase($Family)
 $review = "Review$class"
 $marker = $Family.ToUpperInvariant() + '_IMPORT_OK'
 $export = Join-Path $PSScriptRoot "export-$Family.mjs"
 $reviewSource = Join-Path $PSScriptRoot "$review.cs"
-$webCheck = Join-Path $PSScriptRoot "check-web-$Family.mjs"
 foreach ($required in @($export, $reviewSource)) {
     if (!(Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing family file: $required" }
 }
-if (!$SkipWeb -and !(Test-Path -LiteralPath $webCheck -PathType Leaf)) { throw "Missing family Web check: $webCheck" }
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $proof = (New-Item -ItemType Directory -Force (Join-Path $repo ".preview/unity/$Family-$stamp")).FullName
@@ -53,7 +46,6 @@ Copy-Item -LiteralPath "$source/Assets/Settings", "$source/Assets/Settings.meta"
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'InstallGltf.cs') -Destination "$project/Assets/Editor"
 Copy-Item -LiteralPath $reviewSource -Destination "$project/Assets/Editor"
 $env:METRO_BENCH_PROOF = $proof
-$env:METRO_BENCH_WEB = "$proof/web"
 
 function Invoke-FamilyEditor([string]$Method, [string]$Log, [string]$Flags) {
     $arguments = "-batchmode -nographics -projectPath `"$project`" -executeMethod Metro.AssetExample.$Method -logFile `"$proof/$Log`" $Flags"
@@ -99,12 +91,6 @@ if ($before -ne $after) { throw 'Repeat import changed the imported model metada
 $markerHit = Select-String -LiteralPath "$proof/repeat-import.log" -Pattern $marker
 if (!$markerHit) { throw "The repeat import log does not contain $marker" }
 $markerHit | ForEach-Object { Write-Host $_.Line }
-
-if (!$SkipWeb) {
-    Invoke-FamilyEditor "$review.BuildWeb" 'web.log' '-buildTarget WebGL -quit'
-    node $webCheck $proof
-    if ($LASTEXITCODE) { throw 'Web review failed.' }
-}
 
 if ($SkipPromote) {
     # Un-promoted scratch is kept: there is nothing in unity/Assets to inspect yet.

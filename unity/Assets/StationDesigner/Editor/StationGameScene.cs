@@ -174,9 +174,8 @@ namespace Metro.Editor {
                 var expected = ReadManifest(manifest);
                 if (expected.Length != host.demos.Length) problems.Add("demo count does not match the manifest");
             }
-            // No authored station root, no fixture adapter, no layout dependency.
+            // No authored station root, no layout dependency.
             foreach (var root in scene.GetRootGameObjects()) {
-                if (root.GetComponent<ZooPlayableView>() != null) problems.Add("scene contains the Zoo fixture adapter");
                 if (root.name.IndexOf("zoo", StringComparison.OrdinalIgnoreCase) >= 0)
                     problems.Add("scene has a Zoo-named root: " + root.name);
                 if (root.name == StationGameHost.ObjectName && root.GetComponent<StationGameHost>() == null)

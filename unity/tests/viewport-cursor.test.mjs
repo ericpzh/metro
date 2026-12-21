@@ -10,7 +10,7 @@ import {
   readSectionHot,
   syncViewportCanvasClasses,
   toolPointerPosition,
-} from '../../game/src/unity-web/viewportCursor.ts'
+} from '../../game/src/unity-ui/viewportCursor.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -105,7 +105,7 @@ test('syncViewportCanvasClasses toggles selectCursor, grab, and toolPointer with
 })
 
 test('Unity web shell, C# edit state, WebView2 overlay, and desktop presenter keep tool cursor parity wired end-to-end', () => {
-  const mainSrc = readFileSync(path.join(repoRoot, 'game', 'src', 'unity-web', 'main.tsx'), 'utf8')
+  const mainSrc = readFileSync(path.join(repoRoot, 'game', 'src', 'unity-ui', 'main.tsx'), 'utf8')
   assert.match(mainSrc, /TfiHandDrag/)
   assert.match(mainSrc, /TbBulldozer/)
   assert.match(mainSrc, /CgColorPicker/)
@@ -117,7 +117,7 @@ test('Unity web shell, C# edit state, WebView2 overlay, and desktop presenter ke
   const editSessionSrc = readFileSync(path.join(repoRoot, 'unity', 'Assets', 'StationDesigner', 'Runtime', 'App', 'StationEditSession.cs'), 'utf8')
   assert.match(editSessionSrc, /\["sectionHot"\]\s*=\s*StationSectionDrag\.Hovered\s*\|\|\s*StationSectionDrag\.Current\s*!=\s*null/)
 
-  const unityUiCss = readFileSync(path.join(repoRoot, 'game', 'src', 'unity-web', 'unity-ui.css'), 'utf8')
+  const unityUiCss = readFileSync(path.join(repoRoot, 'game', 'src', 'unity-ui', 'unity-ui.css'), 'utf8')
   assert.match(unityUiCss, /\.viewport\.selectCursor\s*\{\s*cursor:\s*default;\s*\}/)
   assert.match(unityUiCss, /width:\s*calc\(32px \* var\(--ui-scale, 1\)\)/)
 

@@ -2,9 +2,18 @@ import { languageForPath, type Language } from '../sim/i18n.ts'
 
 export const LANGUAGE_STORAGE_KEY = 'metro-game.language'
 
+const BENCHMARK_PATHS = new Set([
+  '/benchmark',
+  '/benchmark/en',
+  '/en/benchmark',
+  '/game/benchmark',
+  '/game/benchmark/en',
+  '/game/en/benchmark',
+])
+
 export function isBenchmarkPath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, '')
-  return path.endsWith('/benchmark') || path.endsWith('/benchmark/en')
+  return BENCHMARK_PATHS.has(path)
 }
 
 export function benchmarkLanguagePath(pathname: string, language: Language): string {
@@ -19,15 +28,12 @@ export function benchmarkLanguagePath(pathname: string, language: Language): str
 
 /**
  * Target benchmark route for the current game path and UI language:
- * - `/game/unity/*` -> `/game/unity/benchmark` (or `/game/unity/benchmark/en`)
  * - `/game/*`       -> `/game/benchmark` (or `/game/benchmark/en`)
  * - dev root `/`    -> `/benchmark` (or `/benchmark/en`)
  */
 export function benchmarkHrefFor(pathname: string, language: Language): string {
   const segments = pathname.split('/').filter(Boolean)
-  let base = '/benchmark'
-  if (segments[0] === 'game' && segments[1] === 'unity') base = '/game/unity/benchmark'
-  else if (segments[0] === 'game') base = '/game/benchmark'
+  const base = segments[0] === 'game' ? '/game/benchmark' : '/benchmark'
   return language === 'en' ? `${base}/en` : base
 }
 

@@ -1,26 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readHostUnsaved, stationBridge } from '../../game/src/unity-web/stationBridge.ts'
-import { attachUnsavedBeforeUnload } from '../../game/src/unity-web/unsavedClose.ts'
-
-function fakeWindow() {
-  const listeners = new Map()
-  return {
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, new Set())
-      listeners.get(type).add(fn)
-    },
-    removeEventListener(type, fn) {
-      listeners.get(type)?.delete(fn)
-    },
-    listenerCount(type) {
-      return listeners.get(type)?.size ?? 0
-    },
-    dispatch(type, event) {
-      for (const fn of listeners.get(type) ?? []) fn(event)
-    },
-  }
-}
+import { readHostUnsaved, stationBridge } from '../../game/src/unity-ui/stationBridge.ts'
 
 test('stationBridge tracks authoritative unsaved state across commit, ack, and closePrompt', () => {
   const sent = []
@@ -100,38 +80,4 @@ test('stationBridge tracks authoritative unsaved state across commit, ack, and c
     offPrompt()
     stationBridge.unregister()
   }
-})
-
-test('attachUnsavedBeforeUnload warns on browser close only when enabled and unsaved', () => {
-  const win = fakeWindow()
-  let unsaved = false
-  const detach = attachUnsavedBeforeUnload({
-    enabled: true,
-    isUnsaved: () => unsaved,
-    windowTarget: win,
-  })
-  assert.equal(win.listenerCount('beforeunload'), 1)
-
-  const cleanEvent = { prevented: false, returnValue: undefined, preventDefault() { this.prevented = true } }
-  win.dispatch('beforeunload', cleanEvent)
-  assert.equal(cleanEvent.prevented, false)
-  assert.equal(cleanEvent.returnValue, undefined)
-
-  unsaved = true
-  const dirtyEvent = { prevented: false, returnValue: undefined, preventDefault() { this.prevented = true } }
-  win.dispatch('beforeunload', dirtyEvent)
-  assert.equal(dirtyEvent.prevented, true)
-  assert.equal(dirtyEvent.returnValue, '')
-
-  detach()
-  assert.equal(win.listenerCount('beforeunload'), 0)
-
-  // Disabled mode (desktop overlay / benchmark) attaches nothing.
-  const detachDisabled = attachUnsavedBeforeUnload({
-    enabled: false,
-    isUnsaved: () => true,
-    windowTarget: win,
-  })
-  assert.equal(win.listenerCount('beforeunload'), 0)
-  detachDisabled()
 })

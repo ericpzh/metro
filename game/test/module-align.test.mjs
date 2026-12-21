@@ -22,7 +22,7 @@ import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { placementPreviewKey, useStore } from '../src/app/store.ts'
 import { adoptPickedModule } from '../src/app/tools/PickTool.ts'
 import { TactileTool } from '../src/app/tools/TactileTool.ts'
-import { settingsFor } from '../src/unity-web/toolAdapter.ts'
+import { settingsFor } from '../src/unity-ui/toolAdapter.ts'
 
 function dummyCtx(modules = []) {
   if (typeof globalThis.document === 'undefined') {

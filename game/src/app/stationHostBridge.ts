@@ -2,7 +2,7 @@
 // TypeScript store) and a player host that owns the committed station
 // (plan 11 A6/F3: the Unity shell).
 //
-// The app must not import the Unity shell: `unity-web/` imports the app, so the
+// The app must not import the Unity shell: `unity-ui/` imports the app, so the
 // reverse edge would put the shell's transport inside the store and make the
 // plain Three app depend on a player it never runs. Instead the shell registers
 // a small port here at mount and clears it at unmount; the app asks
@@ -117,7 +117,7 @@ export function registerStationHostCommit(port: StationHostCommitPort | null): v
 /**
  * Whether the TopBar station-name button should open the rename form.
  * - With a `StationHost`, editing is enabled whenever the host's commit port exposes
- *   `commitStationName` (even when `files` overrides are also provided for desktop/WebGL save dialogs).
+ *   `commitStationName` (even when `files` overrides are also provided for desktop save dialogs).
  * - Without a `StationHost`, editing is enabled for the plain TypeScript app (`!hasFiles`)
  *   and kept read-only for legacy file-only shells (`zooUi`).
  */

@@ -11,11 +11,11 @@ import {
   nextShowcaseShot,
   normalizeCachedLanguage,
   parseHostPreferencesPayload,
-  readWebGlSavedLanguage,
+  readSavedLanguage,
   resolveUnityEscapeAction,
   shouldShowStartScreen,
-  writeWebGlSavedLanguage,
-} from '../../game/src/unity-web/startScreenState.ts'
+  writeSavedLanguage,
+} from '../../game/src/unity-ui/startScreenState.ts'
 import { LANGUAGE_STORAGE_KEY } from '../../game/src/app/languageRoute.ts'
 import {
   bindUnityLoadingCommand,
@@ -24,7 +24,7 @@ import {
   resetUnityLoadingState,
   shouldDismissLoadingForCommit,
   showUnityLoading,
-} from '../../game/src/unity-web/unityLoading.ts'
+} from '../../game/src/unity-ui/unityLoading.ts'
 
 const repo = resolve(import.meta.dirname, '../..')
 
@@ -50,25 +50,25 @@ test('shouldShowStartScreen enables plain game roots and bypasses demos, benchma
   assert.equal(shouldShowStartScreen({ isBenchmark: false, demoId: null, selfTest: false, search: '?a=1&skipStartScreen=1&b=2' }), false)
 })
 
-test('WebGL language cache reads missing state cleanly and persists explicit selections', () => {
+test('browser language cache reads missing state cleanly and persists explicit selections', () => {
   const storage = memoryStorage()
-  assert.equal(readWebGlSavedLanguage(storage), null)
+  assert.equal(readSavedLanguage(storage), null)
 
   // Unrelated route keys alone do not count as explicit Unity start-screen confirmation.
   const routeOnly = memoryStorage({ [`${LANGUAGE_STORAGE_KEY}.zh-CN`]: 'en' })
-  assert.equal(readWebGlSavedLanguage(routeOnly), null)
+  assert.equal(readSavedLanguage(routeOnly), null)
 
-  writeWebGlSavedLanguage(storage, 'en')
-  assert.equal(readWebGlSavedLanguage(storage), 'en')
+  writeSavedLanguage(storage, 'en')
+  assert.equal(readSavedLanguage(storage), 'en')
   assert.equal(storage.peek(START_SCREEN_LANGUAGE_KEY), 'en')
   assert.equal(storage.peek(`${LANGUAGE_STORAGE_KEY}.zh-CN`), 'en')
   assert.equal(storage.peek(`${LANGUAGE_STORAGE_KEY}.en`), 'en')
 
-  writeWebGlSavedLanguage(storage, 'zh-CN')
-  assert.equal(readWebGlSavedLanguage(storage), 'zh-CN')
+  writeSavedLanguage(storage, 'zh-CN')
+  assert.equal(readSavedLanguage(storage), 'zh-CN')
 
   const invalid = memoryStorage({ [START_SCREEN_LANGUAGE_KEY]: 'ja-JP' })
-  assert.equal(readWebGlSavedLanguage(invalid), null)
+  assert.equal(readSavedLanguage(invalid), null)
   assert.equal(normalizeCachedLanguage('en-US'), 'en')
   assert.equal(normalizeCachedLanguage('zh-Hans'), 'zh-CN')
   assert.equal(normalizeCachedLanguage('fr'), null)
@@ -252,9 +252,9 @@ test('unityLoading fences commits by command id so stale background showcase com
 })
 
 test('Unity start screen and expanded settings page keep pure-DOM controls, required actions, and C# cache wiring', () => {
-  const startSource = readFileSync(join(repo, 'game/src/unity-web/UnityStartScreen.tsx'), 'utf8')
+  const startSource = readFileSync(join(repo, 'game/src/unity-ui/UnityStartScreen.tsx'), 'utf8')
   const settingsSource = readFileSync(join(repo, 'game/src/app/StartScreenSettings.tsx'), 'utf8')
-  const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
+  const mainSource = readFileSync(join(repo, 'game/src/unity-ui/main.tsx'), 'utf8')
   const prefsCs = readFileSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationPreferencesStore.cs'), 'utf8')
   const presenterCs = readFileSync(join(repo, 'unity/Assets/StationDesigner/Runtime/App/StationDesktopUiPresenter.cs'), 'utf8')
   const programCs = readFileSync(join(repo, 'tools/unity-editor-ui/Program.cs'), 'utf8')

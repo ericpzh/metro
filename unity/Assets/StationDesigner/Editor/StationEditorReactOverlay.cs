@@ -27,7 +27,7 @@ namespace Metro.Editor {
     ///
     /// On <see cref="BuildTarget.StandaloneWindows64"/> builds, stages the offscreen UI
     /// worker and web bundle into <c>&lt;Player&gt;_Data/StreamingAssets/MetroUi/</c>
-    /// without touching WebGL builds or dirtying <c>Assets/</c>.
+    /// without dirtying <c>Assets/</c>.
     /// </summary>
     [InitializeOnLoad]
     public sealed class StationEditorReactOverlay : IPostprocessBuildWithReport {
@@ -38,7 +38,6 @@ namespace Metro.Editor {
         const string MenuPlayLocal = "Metro/Station Game/Play StationGameLocal (3D Crowd) with Full UI";
 
         static Type cachedGameViewType;
-        static bool legacySliceNotifiedThisPlay;
         static bool ensuredBuildThisPlay;
 
         public int callbackOrder => 100;
@@ -47,7 +46,6 @@ namespace Metro.Editor {
             SyncRuntimePreferences();
             StationDesktopUiPresenter.PathResolver = ResolveEditorPaths;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
-            EditorApplication.update += OnEditorUpdate;
             AssemblyReloadEvents.beforeAssemblyReload += StopActivePresenter;
             EditorApplication.quitting += StopActivePresenter;
         }
@@ -190,28 +188,12 @@ namespace Metro.Editor {
             switch (state) {
                 case PlayModeStateChange.EnteredPlayMode:
                     ensuredBuildThisPlay = false;
-                    legacySliceNotifiedThisPlay = false;
                     break;
                 case PlayModeStateChange.ExitingPlayMode:
                 case PlayModeStateChange.EnteredEditMode:
                     ensuredBuildThisPlay = false;
-                    legacySliceNotifiedThisPlay = false;
                     StopActivePresenter();
                     break;
-            }
-        }
-
-        static void OnEditorUpdate() {
-            if (!EditorApplication.isPlaying || Application.isBatchMode || !Enabled) return;
-            if (legacySliceNotifiedThisPlay) return;
-
-            if (UnityEngine.Object.FindAnyObjectByType<StationGameHost>() == null &&
-                UnityEngine.Object.FindAnyObjectByType<ZooPlayableView>() != null) {
-                legacySliceNotifiedThisPlay = true;
-                UnityEngine.Debug.LogWarning(
-                    "[ReactUI] ZooPlayable is the legacy vertical-slice scene without StationGameHost. " +
-                    "To run the full Station Designer React UI, click 'Metro > Station Game > Play StationGameLocal (3D Crowd) with Full UI' " +
-                    "(or open Assets/StationDesigner/Scenes/StationGameLocal.unity).");
             }
         }
 

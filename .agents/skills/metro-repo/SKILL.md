@@ -7,9 +7,9 @@ description: Entry point and router for the Station Designer repo — top-level 
 
 Station Designer is a 3D metro-station building sandbox (1 block = 1 m, 5 m
 storey profile, procedural models, rolling stock, real passenger flow) with a
-React 19 + Three.js + Web Worker web app (`game/`), a Unity 6 URP WebGL/Windows
-port (`unity/`), a bilingual concept-art site (`web/`), a soft-human passenger
-library and sound studio (`model/`), an anonymous stats/feedback Worker
+React 19 + Three.js + Web Worker web app (`game/`), a Unity 6 URP Windows
+desktop port (`unity/`), a bilingual concept-art site (`web/`), a soft-human
+passenger library and sound studio (`model/`), an anonymous stats/feedback Worker
 (`stats/`), and a demo-video pipeline (`video/`).
 
 **Load the domain skill that owns the area you are changing.**
@@ -23,8 +23,8 @@ library and sound studio (`model/`), an anonymous stats/feedback Worker
 | [metro-game-render](../metro-game-render/SKILL.md) | Three.js renderer (`game/src/render/`): `SceneRenderer`, scene systems, procedural models, snapping/picking, LODs, batching, `PanelAtlas`, signage, materials, exploded view |
 | [metro-game-test](../metro-game-test/SKILL.md) | `game/test/` Node test suite (`npm run test:game`, `test:perf`) and headless Chrome verification scripts (`tools/check-*.mjs`) |
 | [metro-unity](../metro-unity/SKILL.md) | Unity 6 URP C# runtime (`unity/Assets/StationDesigner/`), assemblies, finish/fixture/glass reflections & glazing, live Editor (`metro-editor.ps1`), isolated batches (`metro-unity.ps1`), EditMode/PlayMode tests, `tools/unity-parity/` |
-| [metro-unity-web](../metro-unity-web/SKILL.md) | Shared React/Unity UI shell (`game/src/unity-web/`), Bridge v2, WebGL & WebView2 (`tools/unity-editor-ui/`), Windows IME, WebGL/Windows packaging (`tools/unity-web/`, `tools/unity-windows-bundle/`), `unity/wrangler.jsonc`, `unity/tests/` |
-| [metro-unity-steam](../metro-unity-steam/SKILL.md) | Steam Windows x64 release (`steam/`, `tools/unity-web/{pack-windows-steam,deploy-steam}.mjs`), Steamworks SDK 1.65 flat C ABI (`StationSteamHost`), Steam Overlay input pause, Steam Auto-Cloud & SteamCMD uploads |
+| [metro-unity-ui](../metro-unity-ui/SKILL.md) | Shared React/Unity desktop UI shell (`game/src/unity-ui/`), Bridge v2, WebView2 (`tools/unity-editor-ui/`), Windows IME, Windows `.exe`/MSIX packaging (`tools/unity-desktop/`, `tools/unity-windows-bundle/`), `unity/tests/` |
+| [metro-unity-steam](../metro-unity-steam/SKILL.md) | Steam Windows x64 release (`steam/`, `tools/unity-desktop/{pack-windows-steam,deploy-steam}.mjs`), Steamworks SDK 1.65 flat C ABI (`StationSteamHost`), Steam Overlay input pause, Steam Auto-Cloud & SteamCMD uploads |
 | [metro-unity-assets](../metro-unity-assets/SKILL.md) | Three.js/model → Unity URP asset pipeline (`tools/unity-assets/`, `unity/asset-recipes/`), finishes & glazing textures, glTFast proofs, independent 3-tier model prefab builds (`Resources/ModelTiers/{High,Balanced,Low}/`), public vs local passenger profiles |
 | [metro-model](../metro-model/SKILL.md) | `model/` soft-human passenger library, GLB exports, `tools/bake-soft-passengers.mjs` (`npm run bake:passengers`), `model/sounds.html` sound studio, `npm run art:models` |
 | [metro-web](../metro-web/SKILL.md) | `web/` art site, `worker/` + root `wrangler.jsonc`, bilingual Unity capture sheets (`art/*.svg` and `art/4k/`), original layouts and print exports |
@@ -220,7 +220,7 @@ in sync. Walls use horizontal 2 × 1 m panels with two recessed form-tie holes
 per panel. Upward floor faces use 2 × 2 m saw-cut joints without tie holes.
 Keep relief in the shader and align it in original mesh metres so joints continue
 across chunks and stay attached when floor trays move. Verify the rendered wall
-and floor in Unity (`StationFinishLibraryTests`) and WebGL.
+and floor in Unity (`StationFinishLibraryTests`) and Web.
 
 For track beds and bridge decks alongside station blocks, keep Web
 (`TrackModel.ts`, `BridgeEdgeConcrete.ts`, `moduleDependencies.ts`) and Unity
@@ -424,7 +424,7 @@ always remaining rectangular), block-parity drag size readout in metres across W
 (`TileEquipmentTool.ts` + `DeleteTool.ts` using `length_1_m_width_1_m` / `length_value_m_width_value_m`,
 keeping `{N} m` for 1D spaced drags) and Unity (`StationSurfaceTool.cs` `StationSurfacePreview`
 `measure: { length, width }` + `pointerMeasure.ts` `wantsSurfaceMeasure`/`surfaceMeasureText` +
-`unity-web/main.tsx`), eyedropper variant/thickness adoption, and the shared `Tab`-toggled raised (`0.10 m`) / flush
+`unity-ui/main.tsx`), eyedropper variant/thickness adoption, and the shared `Tab`-toggled raised (`0.10 m`) / flush
 (`cfg.flat: true`, `0.004 m`, `0 m` lift) height control across Web (`sim/outdoorSurfaces.ts`,
 `catalog.ts`, `PickTool.ts`, `OutdoorSurfaces.ts`) and Unity (`StationSurfaceRules`,
 `StationSurfaceTool`, `StationPointerRouter`, `StationModuleRuns`, `ModuleViews`). Web
@@ -441,7 +441,7 @@ after changing the models.
 
 For the rectangular forest brush (`tree-forest`, `树林`), keep Web (`sim/forestBrush.ts`,
 `app/tools/ForestTool.ts`, `catalog.ts`, `ToolSlice.ts`, `builderAttributes.ts`,
-`AttributeArt.tsx`, `ActionRow.tsx`, `unity-web/toolAdapter.ts`, `unity-web/editNotices.ts`)
+`AttributeArt.tsx`, `ActionRow.tsx`, `unity-ui/toolAdapter.ts`, `unity-ui/editNotices.ts`)
 and Unity (`StationForestBrush.cs`, `StationForestTool.cs`, `StationPointerRouter.cs`,
 `StationTools.cs`, `StationModuleRuns.cs`, `StationEditSession.cs`) in lockstep: `tree-forest`
 is a variant in the `tree` family (excluded from rotation and `lineSpacing`, exposing a
@@ -557,8 +557,8 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
 | `GAME-SPEC.md` | Behavioral design specification — source of truth for *what* the game does. |
 | `AGENTS.md` | Top-level repository rules for routing, live Unity Editor checks, performance logging, and interaction invariants. |
 | `README.md`, `package.json`, `wrangler.jsonc` | Root documentation, cross-app npm scripts, and site Worker (`metro`) config. |
-| `game/` | Standalone React 19 + Three.js + Web Worker game (own `package.json`, Vite config, `test/`, `worker/`, `wrangler.jsonc`, and `src/unity-web/`). |
-| `unity/` | Unity 6 URP WebGL/Windows port (`Assets/StationDesigner/`, `scripts/metro-{editor,unity,local-player}.ps1`, `asset-recipes/`, `tests/`, `wrangler.jsonc`). |
+| `game/` | Standalone React 19 + Three.js + Web Worker game (own `package.json`, Vite config + `scripts/dev-routes.ts` route allowlist, `test/`, `worker/`, `wrangler.jsonc`, and shared Unity desktop UI in `src/unity-ui/`). |
+| `unity/` | Unity 6 URP Windows desktop port (`Assets/StationDesigner/`, `scripts/metro-{editor,unity}.ps1`, `asset-recipes/`, `tests/`). |
 | `web/` | Bilingual React 19 + Vite showcase site deployed at `stationdesigner.com/` (Chinese `/`, English `/en/`). |
 | `art/`, `png/` | Generated bilingual Unity sheets (11 × 2 locales) and matching 3840-pixel PNGs in `art/4k/` and `png/`. |
 | `model/` | Standalone Vite app (`127.0.0.1:5175`, `/` routes to `sounds.html`, started by `npm start` or `npm run dev:model`) for soft-human passenger previews and the sound studio; feeds offline bakes only (never imported by `game/` runtime). |
@@ -720,10 +720,13 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
 
 ### Bilingual URL-Pinned i18n
 
-- Chinese is the default at `/`, `/game/`, `/game/unity/`, and `/stats/`.
-  English is pinned under `/en/`, `/game/en/`, `/game/unity/en/`, and
-  `/stats/en/` (benchmark routes: `/game/benchmark[/en]` and
-  `/game/unity/benchmark[/en]`).
+- Chinese is the default at `/`, `/game/`, and `/stats/`.
+  English is pinned under `/en/`, `/game/en/`, and
+  `/stats/en/` (benchmark route: `/game/benchmark[/en]`).
+- Only two game builds exist: the Three.js web app (`game/`) and the Unity Windows
+  `.exe` desktop player (`unity/`). `game/scripts/dev-routes.ts`,
+  `game/worker/index.js`, and `tools/preview.mjs` enforce an explicit client route
+  allowlist so retired `/unity` and `/game/unity` routes return `404`.
 - Every built-in player-facing string (UI labels, tooltips, notices, decals,
   canvas text, art sheets) must live in its owning catalogue — never add inline
   language ternaries, local maps, or manual call-site replacements:
@@ -737,7 +740,7 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
   keys so UI language toggles preserve them.
 - **Unity bridge selections**: C# `state.edit.selectionLabel` carries a raw
   record type for modules (`platform-edge`). Adopt it through `moduleLabel()` in
-  `game/src/unity-web/main.tsx` so the shared `InfoCard` renders the catalogue
+  `game/src/unity-ui/main.tsx` so the shared `InfoCard` renders the catalogue
   label and `translate()` follows the player's language (`站台门` /
   `Platform doors`). Keep staff roles (`msg("staff_role_<role>")`), passengers
   (`passenger_value`), and cell coordinates on their existing paths; never print
@@ -909,7 +912,7 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
   (a block/street already there) — never the `nothing-to-do` code, which the
   shell renders as 此处没有可拆除的物品 and belongs to **erase** no-ops only.
   Keep `unity/Assets/StationDesigner/Runtime/App/StationCellTool.cs:Finish`
-  and `game/src/unity-web/editNotices.ts` aligned with the Web block table
+  and `game/src/unity-ui/editNotices.ts` aligned with the Web block table
   (`game/src/build/validation.ts:blockRefusalNotice`). Verify with
   `unity/tests/edit-notices.test.mjs` and `StationCellToolTests`.
 - **Ceiling-hung object registration**: Resolve every non-hanger `isCeilingHung`
@@ -946,7 +949,7 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
 - **Unity workflows**: Use `unity/scripts/metro-editor.ps1` for live Editor C#,
   scene, and EditMode/PlayMode checks (see
   [12-live-editor-workflow.md](../../../unity/plan/12-live-editor-workflow.md));
-  keep isolated batches and WebGL builds in `unity/scripts/metro-unity.ps1`.
+  keep isolated batches and Windows builds in `unity/scripts/metro-unity.ps1`.
 - **PowerShell 5.1**: `&&` is invalid on Windows PowerShell 5.1 — separate
   commands with `;` or run individually.
 
@@ -1014,7 +1017,7 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
 - Keep stair glass handrails round stainless steel. Fences on outer landing cells stop at the balustrade face, including preview and retained rebuilds. A fence beside a landing shares its steel receiver with the stair rail.
 - In Unity, use the shared `StationGlazing` surface for stair glass. Keep each flight side and landing edge in its own coplanar renderer so the reflection pass can resolve the pane's thin axis.
 - Full stairs save the optional `cfg.stairLift` side relative to looking uphill from the lower landing. The folded model is decorative. The builder tile shows 升降椅（无）/（左）/（右） with two outlined bars and fills the selected side. Keep placement previews, eyedropper settings, and the Unity tool bridge in sync.
-- `楼梯块` (`stair-block`) is a standalone top-level tile in `通道` (`access`, `RAIL_ORDER.access` beside `楼梯`, excluded from the `stair` variant family via `isStairFamilyType` while keeping `isStairType('stair-block') === true`) across the shared Web and Unity React build rail; rebuild `game/dist-unity-ui/` (`npm --prefix game run build:unity-ui`) when changing rail layout so Unity Editor/Desktop and WebGL stay in sync.
+- `楼梯块` (`stair-block`) is a standalone top-level tile in `通道` (`access`, `RAIL_ORDER.access` beside `楼梯`, excluded from the `stair` variant family via `isStairFamilyType` while keeping `isStairType('stair-block') === true`) across the shared Web and Unity React build rail; rebuild `game/dist-unity-ui/` (`npm --prefix game run build:unity-ui`) when changing rail layout so Unity Editor and Desktop stay in sync.
 - Verify with Web `bay`, `builder-attributes`, `rail-families`, and `module-build`, plus Unity `tool-adapter.test.mjs`, `VerticalModuleViewTests`, and `StationGlassPanelTests`.
 
 ### Escalators and Moving Walkways
@@ -1229,7 +1232,7 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   `StationModuleGroups.cs` (`TryStagePrefabGroupDeltaExcluding` passing `NextDocument?.City`,
   `StationStreetModuleRenderer.ExpandLocalDirtyIds` marking `"busstop"` dirty on `CityChanged`,
   and `StationExitArtwork.Bind`/`Unbind` + `NameChanged` rebinding), `StationExitArtwork.cs` /
-  `game/src/unity-web/exitFaceProvider.ts` (`busstopRouteBoard` on all 12 cities and
+  `game/src/unity-ui/exitFaceProvider.ts` (`busstopRouteBoard` on all 12 cities and
   `busstopHeaderSign` on Shenzhen/Beijing/Chongqing repainting live on load, rename, city switch,
   and locale change), and the `busstop-{short,long}.png` menu thumbnails in sync.
 - Verify with Web `busstop-city-styles`, `street-decor`, `menu-thumbnails`,
@@ -1324,7 +1327,7 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   dedicated high-resolution real-time planar mirror pass in
   `StationGlassReflections` (`SelectMirrorPlane` / `CaptureMirrorPlane` /
   `DrawMirror`, `_StationMirrorReflection`, `_StationGlassCapture = 2`, 5 mm
-  oblique clip offset, WebGL feedback unbind, and off-main-camera instanced
+  oblique clip offset, and off-main-camera instanced
   equipment + crowd/staff submission via `LastGlobalSubmitFrame` and
   `ActiveDrawers`/`ActiveViews`). Verify with Web `restroom.test.mjs`,
   `builder-attributes.test.mjs`, `unity/tests/runtime-views.test.mjs`,
@@ -1360,7 +1363,7 @@ Benchmark hygiene (learned from the Zoo Exploded Low 10 FPS false alarm):
 
 - [references/performance.md](references/performance.md) — measurement rules & web per-model geometry inventories
 - [references/perf-web.md](references/perf-web.md) — Three.js / Web Worker performance contracts
-- [references/perf-unity.md](references/perf-unity.md) — Unity 6 URP performance contracts (Windows Desktop `.exe` & EditMode/PlayMode; Unity WebGL is deprecated from performance analysis)
+- [references/perf-unity.md](references/perf-unity.md) — Unity 6 URP performance contracts (Windows Desktop `.exe` & EditMode/PlayMode)
 - [references/perf-benchmarks.md](references/perf-benchmarks.md) — verified web & Unity Desktop benchmark/profiling commands
 - [references/perf-benchmark-matrix.md](references/perf-benchmark-matrix.md) — serial cross-engine benchmark matrix across Web (Three.js) and Unity Desktop `.exe`
 - [references/perf-tianhe-object-latency.md](references/perf-tianhe-object-latency.md) — 108-object real-click placement, movement & pick latency matrix on Tianhe Park (`0×` Paused & `1×` Live) across Unity Desktop `.exe` and Web (Three.js)
@@ -1376,7 +1379,7 @@ Run from the repository root (`package.json`):
 | Install deps (root / all sub-apps) | `npm install` · `npm run setup:all` (`setup`, `setup:game`, `setup:model`) |
 | Dev stack (`web` :5173 + `game` :5174 + `model` :5175 + `stats` :5176) | `npm start` or `npm run dev:all` (reuses listening ports) |
 | Individual dev servers | `npm run dev` (`:5173`) · `npm run dev:game` (`:5174`) · `npm run dev:model` (`:5175`) · `npm run dev:stats` (`:5176`) |
-| Unity local WebGL, Windows `.exe`, MSIX & Steam | `npm start unity` (`127.0.0.1:8787/game/`) · `npm run build:unity` · `npm run build:unity:windows` · `npm run build:unity:msix` · `npm run build:unity:steam` · `npm run deploy:unity:steam` |
+| Unity Windows `.exe`, MSIX & Steam | `npm run build:unity:windows` · `npm run build:unity:msix` · `npm run build:unity:steam` · `npm run deploy:unity:steam` |
 | Production builds & local preview | `npm run build` (`web`) · `npm run build:game` · `npm run build:model` · `npm run build:stats` · `npm run preview:local` (`:4173`) |
 | Tests & audits | `npm run test:game` · `npm run test:perf` · `npm run test:unity` · `npm run test:stats` · `npm run audit:i18n` |
 | Browser checks (site, UI & stats) | `npm run check:demos` · `npm run check:tutorial` · `npm run check:start-settings` · `npm run check:roads` · `npm run check:info-panel` · `npm run check:stats:reports` |
@@ -1386,26 +1389,21 @@ Run from the repository root (`package.json`):
 
 ## Cloudflare Workers Deploy Map
 
-Four independent Workers share `stationdesigner.com` by route specificity:
+Three independent Workers share `stationdesigner.com` by route specificity:
 
 | Worker | Config | Entry / Assets | Routes | Deploy Command |
 | --- | --- | --- | --- | --- |
 | `metro` | `wrangler.jsonc` | `worker/index.js` + `web/dist` | `stationdesigner.com/*` | `npm run deploy` |
 | `metro-game` | `game/wrangler.jsonc` | `game/worker/index.js` + `game/dist` (`ASSET_PREFIX=/game`) | `stationdesigner.com/game`, `/game/*` | `npm run deploy:game` |
-| `metro-unity` | `unity/wrangler.jsonc` | `tools/unity-web/local-worker.mjs` + `unity/dist-web` (`ASSET_PREFIX=/game/unity`) | `stationdesigner.com/game/unity`, `/game/unity/*` | `npm run deploy:unity` |
 | `metro-stats` | `stats/wrangler.jsonc` | `stats/worker.js` + D1 `metro-stats` (no static assets; `env.dev` local-only) | `stationdesigner.com/stats`, `/stats/*` | `npm run deploy:stats` |
 
 ### Route & Asset-Limit Rules
 
 - **Route pairs**: Every sub-path Worker requires both the bare route and `/*`
-  (`/game` + `/game/*`, `/game/unity` + `/game/unity/*`, `/stats` + `/stats/*`).
+  (`/game` + `/game/*`, `/stats` + `/stats/*`).
   Never collapse a pair to `/game*` or `/stats*`, because `*` crosses `/` and
   steals sibling routes.
 - **Routes, not Custom Domains**: Attach Workers via `routes` on the proxied
   zone so multiple Workers coexist on `stationdesigner.com`.
 - **25 MiB per-asset limit**: `metro-game` enforces `< 25 MiB` per emitted file
   via `game/scripts/passenger-assets.ts` (`game/test/passenger-assets.test.mjs`).
-  `metro-unity` stages only public `StationGameLocal.unity` packs via
-  `npm run stage:unity` (`tools/unity-web/stage-deploy.mjs`), rejecting
-  local-only `StationGameLocalWeb*` scenes and Brotli-chunking `.wasm`/`.data`
-  into `≤ 20 MiB` `.brpartN` parts streamed via `FixedLengthStream`.

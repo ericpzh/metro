@@ -129,7 +129,7 @@ npm run video:plan
 node --test tools/demo-video/plan.test.mjs
 
 # Full Unity offline 2560×1440 60 fps build + capture (recommended for lag-free delivery)
-node tools/unity-web/build-windows.mjs --no-bundle --out .preview/unity/video-player
+node tools/unity-desktop/build-windows.mjs --no-bundle --out .preview/unity/video-player
 node tools/demo-video.mjs --engine unity --lang zh --output .preview/demo-video/zh-unity-2k60
 node tools/demo-video.mjs --engine unity --lang en --output .preview/demo-video/en-unity-2k60
 

@@ -39,15 +39,15 @@ namespace Metro.Editor {
         };
 
         /// <summary>
-        /// The local-only WebGL sample catalogue (plan 11 H3). The full 440-row library is
-        /// 719 MB of GLBs — far too much to ship even on loopback — so the local Web pack
-        /// binds this spread of recipes: every H1 specimen plus evenly spaced rows across
-        /// the manifest order. It is INTERNAL_REVIEW_ONLY and never packed publicly.
+        /// The local-only desktop sample catalogue. The full 440-row library is
+        /// 719 MB of GLBs, so local portable Windows builds bind this spread of
+        /// recipes: every H1 specimen plus evenly spaced rows across the manifest
+        /// order. It is INTERNAL_REVIEW_ONLY and never packed publicly.
         /// </summary>
-        public const string WebCohortPath = PassengerCatalogue.InternalRoot + "/passenger-catalogue-web.asset";
+        public const string LocalCohortPath = PassengerCatalogue.InternalRoot + "/passenger-catalogue-cohort.asset";
 
-        /// <summary>Build the local WebGL cohort asset from the full catalogue. Returns a report line.</summary>
-        public static string BuildWebCohort(int rows = 12) {
+        /// <summary>Build the local cohort asset from the full catalogue. Returns a report line.</summary>
+        public static string BuildLocalCohort(int rows = 12) {
             var full = Ensure();
             if (full == null || full.Count < rows)
                 throw new InvalidOperationException("The full passenger catalogue has " + (full != null ? full.Count : 0) + " rows; need at least " + rows + ".");
@@ -63,11 +63,11 @@ namespace Metro.Editor {
                 int at = (int)((long)i * full.Count / rows);
                 if (full.TryGetAt(at, out var entry)) Take(entry);
             }
-            if (picked.Count == 0) throw new InvalidOperationException("The Web cohort selected no recipes.");
-            if (AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(WebCohortPath) == null)
-                AssetDatabase.CopyAsset(AssetPath, WebCohortPath);
-            var cohort = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(WebCohortPath);
-            if (cohort == null) throw new InvalidOperationException("The Web cohort asset did not import: " + WebCohortPath);
+            if (picked.Count == 0) throw new InvalidOperationException("The local cohort selected no recipes.");
+            if (AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(LocalCohortPath) == null)
+                AssetDatabase.CopyAsset(AssetPath, LocalCohortPath);
+            var cohort = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(LocalCohortPath);
+            if (cohort == null) throw new InvalidOperationException("The local cohort asset did not import: " + LocalCohortPath);
             cohort.schemaVersion = full.schemaVersion;
             cohort.manifestPath = full.manifestPath;
             cohort.manifestSha256 = full.manifestSha256;
@@ -81,11 +81,11 @@ namespace Metro.Editor {
             cohort.Invalidate();
             var verify = cohort.Verify();
             if (!verify.Ok)
-                throw new InvalidOperationException("The Web cohort failed its structural check:\n  " + string.Join("\n  ", verify.Problems));
+                throw new InvalidOperationException("The local cohort failed its structural check:\n  " + string.Join("\n  ", verify.Problems));
             EditorUtility.SetDirty(cohort);
             AssetDatabase.SaveAssets();
-            AssetDatabase.ImportAsset(WebCohortPath, ImportAssetOptions.ForceSynchronousImport);
-            return "path=" + WebCohortPath + " rows=" + cohort.Count + " recipes=" + string.Join(",", picked.ConvertAll(entry => entry.recipe));
+            AssetDatabase.ImportAsset(LocalCohortPath, ImportAssetOptions.ForceSynchronousImport);
+            return "path=" + LocalCohortPath + " rows=" + cohort.Count + " recipes=" + string.Join(",", picked.ConvertAll(entry => entry.recipe));
         }
 
         static PassengerCatalogueEntry CloneEntry(PassengerCatalogueEntry source, int index) => new PassengerCatalogueEntry {
@@ -116,10 +116,10 @@ namespace Metro.Editor {
             bones = source.bones,
         };
 
-        [MenuItem("Metro/Passengers/Build Local Web Cohort")]
-        public static void BuildWebCohortMenu() {
-            var report = BuildWebCohort();
-            Debug.Log("PASSENGER_WEB_COHORT_OK " + report);
+        [MenuItem("Metro/Passengers/Build Local Cohort")]
+        public static void BuildLocalCohortMenu() {
+            var report = BuildLocalCohort();
+            Debug.Log("PASSENGER_LOCAL_COHORT_OK " + report);
         }
 
         [MenuItem("Metro/Passengers/Build Independent Tier Catalogues")]

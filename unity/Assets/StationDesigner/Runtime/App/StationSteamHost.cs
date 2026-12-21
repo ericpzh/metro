@@ -10,7 +10,7 @@ namespace Metro.App {
     /// Native Steamworks SDK 1.65 flat C ABI bridge for Windows Steam builds.
     ///
     /// Activates only on <c>UNITY_STANDALONE_WIN</c> (non-Editor) when <c>steam_api64.dll</c>
-    /// is present beside <c>MetroStation.exe</c>, keeping WebGL, Microsoft Store MSIX,
+    /// is present beside <c>MetroStation.exe</c>, keeping Microsoft Store MSIX,
     /// portable <c>StationDesigner.exe</c>, and Editor runs completely free of Steam binaries.
     ///
     /// When active, the host:

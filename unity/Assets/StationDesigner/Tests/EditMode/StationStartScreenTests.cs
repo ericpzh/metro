@@ -308,12 +308,10 @@ namespace Metro.Tests {
         public void DesktopPresenterDistinguishesStartScreenRoutesFromDemoAndBenchmarkRoutes() {
             Assert.IsTrue(StationDesktopUiPresenter.IsStartScreenRoute("/game/"));
             Assert.IsTrue(StationDesktopUiPresenter.IsStartScreenRoute("/game/en/"));
-            Assert.IsTrue(StationDesktopUiPresenter.IsStartScreenRoute("/game/unity/"));
-            Assert.IsTrue(StationDesktopUiPresenter.IsStartScreenRoute("/game/unity/en/"));
             Assert.IsFalse(StationDesktopUiPresenter.IsStartScreenRoute("/game/zoo"));
             Assert.IsFalse(StationDesktopUiPresenter.IsStartScreenRoute("/game/en/tanwei"));
             Assert.IsFalse(StationDesktopUiPresenter.IsStartScreenRoute("/game/benchmark"));
-            Assert.IsFalse(StationDesktopUiPresenter.IsStartScreenRoute("/game/unity/benchmark/en"));
+            Assert.IsFalse(StationDesktopUiPresenter.IsStartScreenRoute("/game/benchmark/en"));
             Assert.IsFalse(StationDesktopUiPresenter.IsStartScreenRoute("/game/?skipStartScreen=1"));
         }
 

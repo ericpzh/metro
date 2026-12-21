@@ -11,11 +11,10 @@ using UnityEngine;
 
 namespace Metro.Editor {
     /// <summary>
-    /// The Windows standalone player (plan 27 §7). Mirrors <see cref="BuildWeb"/> so the two players
-    /// are built the same way: the one project scene, an output directory that must be fresh and
-    /// beneath the isolated project parent, a machine-readable summary beside the build, and a hard
-    /// failure when the executable is not there. The React overlay is staged by
-    /// <see cref="StationEditorReactOverlay"/>'s own post-build hook for
+    /// The Windows standalone player (plan 27 §7): the one project scene, an output directory
+    /// that must be fresh and beneath the isolated project parent, a machine-readable summary
+    /// beside the build, and a hard failure when the executable is not there. The React overlay is
+    /// staged by <see cref="StationEditorReactOverlay"/>'s own post-build hook for
     /// <see cref="BuildTarget.StandaloneWindows64"/>.
     /// </summary>
     public static class BuildWindows {

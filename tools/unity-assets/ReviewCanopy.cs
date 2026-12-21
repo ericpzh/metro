@@ -251,16 +251,6 @@ namespace Metro.AssetExample
                       $"row={RowX[0]:F2}..{RowX[Count - 1]:F2} cameraY={CameraPosition.y:F2} far={CameraFarPlane:F0}");
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(
-                new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         /// <summary>
         /// The family's placement contract: a four-bay roof grid, a five-metre

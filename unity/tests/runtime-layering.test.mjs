@@ -62,9 +62,9 @@ test('Metro.Sim C# sources ban non-deterministic random and wall-clock APIs', ()
 })
 
 test('Unity web shell never imports three or runtime ../render/scene', () => {
-  const webDir = join(repo, 'game/src/unity-web')
+  const webDir = join(repo, 'game/src/unity-ui')
   const files = walkFiles(webDir, file => /\.(?:ts|tsx)$/.test(file))
-  assert.ok(files.length > 0, 'Expected TypeScript files under game/src/unity-web')
+  assert.ok(files.length > 0, 'Expected TypeScript files under game/src/unity-ui')
 
   const staticImport = /\bimport\s+(type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g
   const dynamicImport = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g
@@ -76,17 +76,11 @@ test('Unity web shell never imports three or runtime ../render/scene', () => {
     const code = stripComments(readFileSync(file, 'utf8'))
     const rel = relative(repo, file).replaceAll('\\', '/')
     for (const match of code.matchAll(staticImport)) {
-      const isTypeOnly = Boolean(match[1])
       const spec = match[2]
       if (isThree(spec)) {
         violations.push(`${rel}: forbidden three import '${spec}'`)
       } else if (isRenderScene(spec)) {
-        // Legacy zooUi.tsx keeps one erased type-only SceneRenderer reference;
-        // no runtime import (and no scene import anywhere else) is allowed.
-        const allowedLegacyTypeStub = rel === 'game/src/unity-web/zooUi.tsx' && isTypeOnly
-        if (!allowedLegacyTypeStub) {
-          violations.push(`${rel}: forbidden render/scene import '${spec}'`)
-        }
+        violations.push(`${rel}: forbidden render/scene import '${spec}'`)
       }
     }
     for (const match of code.matchAll(dynamicImport)) {
@@ -96,5 +90,5 @@ test('Unity web shell never imports three or runtime ../render/scene', () => {
       }
     }
   }
-  assert.deepEqual(violations, [], `Forbidden Three/scene imports found in game/src/unity-web:\n${violations.join('\n')}`)
+  assert.deepEqual(violations, [], `Forbidden Three/scene imports found in game/src/unity-ui:\n${violations.join('\n')}`)
 })

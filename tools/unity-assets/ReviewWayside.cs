@@ -339,16 +339,6 @@ namespace Metro.AssetExample
                       $"rowC={LayOut(imported, RowC, RowDepthC).Last().position.x:F1}m cameraY={CameraPosition.y:F1} fov={CameraFieldOfView:F0}");
         }
 
-        public static void BuildWeb()
-        {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
-            PlayerSettings.WebGL.decompressionFallback = false;
-            PlayerSettings.WebGL.template = "APPLICATION:Default";
-            var report = BuildPipeline.BuildPlayer(
-                new[] { Scene }, Environment.GetEnvironmentVariable("METRO_BENCH_WEB"),
-                BuildTarget.WebGL, BuildOptions.None);
-            Require(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded, report.summary.result.ToString());
-        }
 
         private static void CheckAsset(Asset asset, Expected expected)
         {

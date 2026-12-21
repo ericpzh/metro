@@ -1412,7 +1412,7 @@ namespace Metro.App.Views {
                 BuildPickMap = true,
                 ReleaseUploadBuffers = true,
                 MarkMeshNoLongerReadable = Application.isPlaying,
-                LazyPickGeometry = Application.isPlaying && (Application.platform == RuntimePlatform.WebGLPlayer || context.Document.CellCount >= 25000),
+                LazyPickGeometry = Application.isPlaying && context.Document.CellCount >= 25000,
             };
             var view = StationCellView.BuildFromWorkspace(request, context.RoleRoot(RoleName), workspace, markLoad);
             FinalizeBuildState(context, finishes, notes, workspace, snapshot, view);
@@ -1434,10 +1434,6 @@ namespace Metro.App.Views {
             yield return null;
 
             markLoad?.Invoke("cells.workspace.begin");
-            StationCellMeshWorkspace workspace;
-#if UNITY_WEBGL && !UNITY_EDITOR
-            workspace = StationCellMeshWorkspace.Create(input, preparedRamps, unthinnedShapes);
-#else
             var wsInput = input;
             var wsRamps = preparedRamps;
             var wsShapes = unthinnedShapes;
@@ -1445,8 +1441,7 @@ namespace Metro.App.Views {
             while (!wsTask.IsCompleted) {
                 yield return null;
             }
-            workspace = wsTask.GetAwaiter().GetResult();
-#endif
+            var workspace = wsTask.GetAwaiter().GetResult();
             var snapshot = context.Index != null
                 ? StationPaintSnapshot.FromIndex(context.Index, input.GroundHoles, -1, input.GroundMargin)
                 : StationPaintSnapshot.FromDocument(context.Document, input.GroundHoles, -1, input.GroundMargin);
@@ -1466,7 +1461,7 @@ namespace Metro.App.Views {
                 BuildPickMap = true,
                 ReleaseUploadBuffers = true,
                 MarkMeshNoLongerReadable = Application.isPlaying,
-                LazyPickGeometry = Application.isPlaying && (Application.platform == RuntimePlatform.WebGLPlayer || context.Document.CellCount >= 25000),
+                LazyPickGeometry = Application.isPlaying && context.Document.CellCount >= 25000,
             };
             StationCellView view = null;
             var enumerator = StationCellView.BuildFromWorkspaceYielded(

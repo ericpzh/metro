@@ -3,7 +3,7 @@
 # This is the live-editor sibling of metro-unity.ps1. It never opens a second Unity
 # process: it talks to the Editor already running on unity/ through the Pipeline
 # package, so C# recompiles, targeted tests and the StationGame smoke run reuse the
-# same domain instead of rebuilding a WebGL player.
+# same domain instead of rebuilding the standalone player.
 #
 # Examples (from the repository root):
 #   ./unity/scripts/metro-editor.ps1 status

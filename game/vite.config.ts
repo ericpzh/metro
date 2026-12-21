@@ -3,6 +3,7 @@ import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 import { passengerAssets } from './scripts/passenger-assets.ts'
 import { editorBenchmarkBuild } from './scripts/editor-benchmark-build.ts'
+import { gameRouteMiddleware } from './scripts/dev-routes.ts'
 
 // Local CPU attribution uses compact maps plus the benchmark's source snapshot.
 // Embedded demo JSON would push ordinary sourcesContent maps over the asset cap.
@@ -14,22 +15,16 @@ const benchmarkMaps = process.env.BENCH_SOURCE_MAP === '1'
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [react(), passengerAssets(), editorBenchmarkBuild(), {
-    name: 'english-game-assets',
+    name: 'game-routes-and-assets',
     // Production, development, and preview need aliases because the portable
-    // build uses relative assets on the /en/ and /benchmark/en routes.
+    // build uses relative assets on the /en/ and /benchmark/en routes, and
+    // unknown routes (such as retired /unity and /unity/benchmark) must 404
+    // rather than falling back to index.html.
     configureServer(server) {
-      server.middlewares.use((request, _response, next) => {
-        if (request.url?.startsWith('/en/assets/') || request.url?.startsWith('/en/module-thumbnails/')) request.url = request.url.slice(3)
-        if (request.url?.startsWith('/benchmark/assets/') || request.url?.startsWith('/benchmark/module-thumbnails/')) request.url = request.url.slice('/benchmark'.length)
-        next()
-      })
+      server.middlewares.use(gameRouteMiddleware)
     },
     configurePreviewServer(server) {
-      server.middlewares.use((request, _response, next) => {
-        if (request.url?.startsWith('/en/assets/') || request.url?.startsWith('/en/module-thumbnails/')) request.url = request.url.slice(3)
-        if (request.url?.startsWith('/benchmark/assets/') || request.url?.startsWith('/benchmark/module-thumbnails/')) request.url = request.url.slice('/benchmark'.length)
-        next()
-      })
+      server.middlewares.use(gameRouteMiddleware)
     },
   }],
   // The art site owns 5173; the game sits beside it. In development the site

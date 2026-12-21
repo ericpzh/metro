@@ -51,11 +51,7 @@ namespace Metro.Sim {
 
         internal void EnsureCapacity(int needed) {
             if (needed <= Capacity) return;
-#if UNITY_WEBGL
-            const int headroom = 256;
-#else
             const int headroom = 4096;
-#endif
             int cap = Math.Max(needed + headroom, Capacity + (Capacity >> 2) + headroom);
             NodeCoord = new long[cap];
             NodeKey = new string[cap];
@@ -84,11 +80,7 @@ namespace Metro.Sim {
 
         public void Preallocate(int nodeCount) {
             if (nodeCount <= 0) return;
-#if UNITY_WEBGL
-            const int headroom = 256;
-#else
             const int headroom = 4096;
-#endif
             slot0.EnsureCapacity(nodeCount + headroom);
             slot1.EnsureCapacity(nodeCount + headroom);
         }

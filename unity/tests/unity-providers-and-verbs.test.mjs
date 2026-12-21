@@ -15,7 +15,7 @@ import {
   floorMarkColour,
   isFloorMarkRequest,
   paintFloorMarkCanvas,
-} from '../../game/src/unity-web/floorMarkProvider.ts'
+} from '../../game/src/unity-ui/floorMarkProvider.ts'
 import {
   PSD_HEADER_DEFAULT_COLOUR,
   PSD_HEADER_PANEL_HEIGHT,
@@ -23,19 +23,19 @@ import {
   isPsdHeaderRequest,
   paintPsdHeader,
   psdHeaderColour,
-} from '../../game/src/unity-web/psdHeaderProvider.ts'
+} from '../../game/src/unity-ui/psdHeaderProvider.ts'
 import {
   createSignFacePort,
   isSignRequest,
   paintSignFace,
   setSignFaceArt,
   signFaceLocale,
-} from '../../game/src/unity-web/signFaceProvider.ts'
+} from '../../game/src/unity-ui/signFaceProvider.ts'
 import {
   commitSignBoardsToHost,
   signCommitPayload,
   unityHostOwnsStation,
-} from '../../game/src/unity-web/signCommitAdapter.ts'
+} from '../../game/src/unity-ui/signCommitAdapter.ts'
 import {
   canEditStationName,
   hostOwnsVerb,
@@ -47,14 +47,13 @@ import {
   attachViewStateBridge,
   cameraCommands,
   createStationCameraPort,
-} from '../../game/src/unity-web/cameraAdapter.ts'
-import { attachCanvasToolPointer } from '../../game/src/unity-web/pointerInput.ts'
+} from '../../game/src/unity-ui/cameraAdapter.ts'
+import { attachCanvasToolPointer } from '../../game/src/unity-ui/pointerInput.ts'
 import { pictograms } from '../../game/src/render/signFace.ts'
 import { getLanguage, setLanguage } from '../../game/src/sim/i18n.ts'
 import { PX_PER_METRE, signPlate } from '../../game/src/sim/sign.ts'
 import { useStore } from '../../game/src/app/store.ts'
-import { applyStationDelta } from '../../game/src/unity-web/stationDelta.ts'
-import localWorker from '../../tools/unity-web/local-worker.mjs'
+import { applyStationDelta } from '../../game/src/unity-ui/stationDelta.ts'
 
 const repo = resolve(import.meta.dirname, '../..')
 
@@ -441,7 +440,7 @@ test('stationHostBridge dispatches all 7 hostOwnsVerb verbs and commitExit when 
 
     // main.tsx pipelines edit.exit without strict expectedRevision so rapid renames, toggles,
     // slider drags, or clicking away onto the canvas never trip revision-mismatch resyncs.
-    const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
+    const mainSource = readFileSync(join(repo, 'game/src/unity-ui/main.tsx'), 'utf8')
     assert.match(mainSource, /commitExit:\s*\(moduleId, patch\)\s*=>\s*\{[\s\S]*?stationBridge\.send\('edit\.exit', \{ moduleId, \.\.\.patch \}\)/)
     assert.doesNotMatch(mainSource, /commitExit:[\s\S]*?sendRevisionedEdit\('edit\.exit'/)
   } finally {
@@ -627,50 +626,10 @@ test('createStationCameraPort forwards metro:home and metro:frame until disposed
   }
 })
 
-/* --------------------------- split-asset failure handling + main/SettingsMenu wiring */
-
-test('local-worker split asset loader reassembles parts and rejects missing or malformed chunks', async () => {
-  const manifest = {
-    splitFiles: {
-      'Build/good.data': { parts: ['Build/good.data.part0', 'Build/good.data.part1'], bytes: 5 },
-      'Build/missing-first.data': { parts: ['Build/missing-first.data.part0'], bytes: 3 },
-      'Build/missing-second.data': { parts: ['Build/good.data.part0', 'Build/missing-second.data.part1'], bytes: 6 },
-      'Build/bad-meta.data': { parts: [], bytes: -1 },
-    },
-  }
-  const env = {
-    ASSET_PREFIX: '/game/unity',
-    ASSETS: {
-      async fetch(request) {
-        const path = new URL(request.url).pathname
-        if (path === '/manifest.json') return Response.json(manifest)
-        if (path === '/Build/good.data.part0') return new Response(new Uint8Array([10, 20, 30]), { status: 200 })
-        if (path === '/Build/good.data.part1') return new Response(new Uint8Array([40, 50]), { status: 200 })
-        return new Response('Not found', { status: 404 })
-      },
-    },
-  }
-
-  const ok = await localWorker.fetch(new Request('https://stationdesigner.com/game/unity/_unity/Build/good.data'), env)
-  assert.equal(ok.status, 200)
-  assert.deepEqual([...new Uint8Array(await ok.arrayBuffer())], [10, 20, 30, 40, 50])
-
-  const notFound = await localWorker.fetch(new Request('https://stationdesigner.com/game/unity/_unity/Build/unknown.data'), env)
-  assert.equal(notFound.status, 404, 'unknown split asset returns 404')
-
-  const missingFirst = await localWorker.fetch(new Request('https://stationdesigner.com/game/unity/_unity/Build/missing-first.data'), env)
-  assert.equal(missingFirst.status, 502, 'missing first split part returns 502')
-
-  const badMeta = await localWorker.fetch(new Request('https://stationdesigner.com/game/unity/_unity/Build/bad-meta.data'), env)
-  assert.equal(badMeta.status, 502, 'invalid split metadata returns 502')
-
-  const missingSecond = await localWorker.fetch(new Request('https://stationdesigner.com/game/unity/_unity/Build/missing-second.data'), env)
-  assert.equal(missingSecond.status, 200)
-  await assert.rejects(() => missingSecond.arrayBuffer(), /Missing split asset part/)
-})
+/* --------------------------- main/SettingsMenu wiring */
 
 test('main.tsx and SettingsMenu.tsx preserve paintPick, passenger selection, curtain/psd-end/pillar eyedropper, and Unity graphics wiring', () => {
-  const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
+  const mainSource = readFileSync(join(repo, 'game/src/unity-ui/main.tsx'), 'utf8')
   const pickSource = readFileSync(join(repo, 'game/src/app/tools/PickTool.ts'), 'utf8')
   const menuSource = readFileSync(join(repo, 'game/src/app/windows/topbar/SettingsMenu.tsx'), 'utf8')
 
@@ -740,7 +699,7 @@ test('Unity shell keeps TopBar station name editable when host exposes commitSta
 
     // TopBar subscribes to host commit registration and delegates editable logic to canEditStationName.
     const topBarSource = readFileSync(join(repo, 'game/src/app/windows/topbar/TopBar.tsx'), 'utf8')
-    const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
+    const mainSource = readFileSync(join(repo, 'game/src/unity-ui/main.tsx'), 'utf8')
     assert.match(topBarSource, /useSyncExternalStore\(\s*subscribeStationHostCommit,\s*stationHostCommit,\s*stationHostCommit/)
     assert.match(topBarSource, /canEditStationName\(Boolean\(host\), Boolean\(files\), hostCommit\)/)
     assert.doesNotMatch(topBarSource, /editable=\{!files &&/)
@@ -783,7 +742,7 @@ test('setLevelBase delegates to host commitLevelBase without mutating local stor
     assert.deepEqual(committedBases, [1, 4])
 
     // main.tsx wires commitLevelBase to revisioned edit.levelBase.
-    const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
+    const mainSource = readFileSync(join(repo, 'game/src/unity-ui/main.tsx'), 'utf8')
     assert.match(mainSource, /commitLevelBase:\s*levelBase\s*=>\s*sendRevisionedEdit\('edit\.levelBase', \{ levelBase \}\)/)
 
     // Adopting a commit delta updates station.levelBase without mutating untouched arrays.
@@ -872,7 +831,7 @@ test('paintFloorMarkCanvas draws selected line name, Line id subtitle, and colou
   port.dispose()
   assert.equal(port.receive(req), false)
 
-  const mainSource = readFileSync(join(repo, 'game/src/unity-web/main.tsx'), 'utf8')
+  const mainSource = readFileSync(join(repo, 'game/src/unity-ui/main.tsx'), 'utf8')
   assert.match(mainSource, /createFloorMarkPort\(\)/)
   assert.match(mainSource, /floorMarks\.receive\(parsed\)/)
 })

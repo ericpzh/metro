@@ -3,8 +3,8 @@
 // A station-name inscription is brush lettering: the *hand* the palette offers is a
 // real font stack (`sim/calligraphy.ts`'s `CALLIGRAPHY_STYLES[style].family`), not a
 // treatment invented by the renderer. Those six stacks live here so the browser
-// painter (`render/calligraphyFace.ts`, reached by the game and by the Unity WebGL /
-// WebView2 shells through `unity-web/calligraphyFaceProvider.ts`) and the Unity host
+// painter (`render/calligraphyFace.ts`, reached by the game and by the Unity
+// WebView2 shell through `unity-ui/calligraphyFaceProvider.ts`) and the Unity host
 // (`unity/Assets/StationDesigner/Runtime/App/Views/StationCalligraphyArtwork.cs`,
 // which sends the hand to the browser and keys its texture cache on the manifest
 // version below) cannot drift apart.

@@ -5,7 +5,6 @@ web/node_modules/
 # Build output
 dist/
 game/dist-unity-ui/
-unity/dist-web/
 web/dist/
 
 # Generated: the concept sheets are copied from art/ at build time
@@ -126,8 +125,8 @@ web/pnpm-lock.yaml
 /unity/Assets/StationDesigner/Generated/RuntimeCatalogue.asset.meta
 /unity/Assets/StationDesigner/Generated/TrainCatalogue.asset
 /unity/Assets/StationDesigner/Generated/TrainCatalogue.asset.meta
-/unity/Assets/StationDesigner/Scenes/StationGameLocalWeb*.unity
-/unity/Assets/StationDesigner/Scenes/StationGameLocalWeb*.unity.meta
+/unity/Assets/StationDesigner/Scenes/StationGameLocalCohort*.unity
+/unity/Assets/StationDesigner/Scenes/StationGameLocalCohort*.unity.meta
 /unity/Assets/StationDesigner/Generated/Passengers/passenger-catalogue*.asset
 /unity/Assets/StationDesigner/Generated/Passengers/passenger-catalogue*.asset.meta
 /unity/Assets/StationDesigner/Generated/Passengers/Lods/

@@ -333,7 +333,7 @@ const normalization = {
 
 // The C4 adapter is pure TS; exercise it here so `node --check`-style verification
 // covers the React-facing mapping too (the game's own typecheck covers its types).
-const adapter = await import('../../game/src/unity-web/simulationAdapter.ts')
+const adapter = await import('../../game/src/unity-ui/simulationAdapter.ts')
 const sent = []
 const port = adapter.createSimulationPort({ send: command => sent.push(command) })
 const checks = []

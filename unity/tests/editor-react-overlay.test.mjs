@@ -60,8 +60,8 @@ test('In-canvas React UI presenter and Windows .exe postprocessor keep paired .m
 
   if (existsSync(uiManifest)) {
     const manifest = JSON.parse(readFileSync(uiManifest, 'utf8'))
-    const entry = manifest['src/unity-web/main.tsx']
-    assert.ok(entry?.file, 'dist-unity-ui manifest must expose src/unity-web/main.tsx entry')
+    const entry = manifest['src/unity-ui/main.tsx']
+    assert.ok(entry?.file, 'dist-unity-ui manifest must expose src/unity-ui/main.tsx entry')
     assert.ok(existsSync(path.join(repoRoot, 'game', 'dist-unity-ui', entry.file)), 'built entry chunk must exist on disk')
   }
 })
@@ -71,7 +71,7 @@ test('In-canvas React UI presenter and Windows .exe postprocessor keep paired .m
 // — so a second chip can only come from a second React tree or a second overlay layer.
 // Both are now structurally impossible, and this test pins the single-source rules.
 test('the Unity shell keeps one React tree, one depth chip and one overlay canvas', () => {
-  const mainSource = readFileSync(path.join(repoRoot, 'game', 'src', 'unity-web', 'main.tsx'), 'utf8')
+  const mainSource = readFileSync(path.join(repoRoot, 'game', 'src', 'unity-ui', 'main.tsx'), 'utf8')
   const viewCubeSource = readFileSync(path.join(repoRoot, 'game', 'src', 'app', 'ViewCube.tsx'), 'utf8')
   const appShellSource = readFileSync(path.join(repoRoot, 'game', 'src', 'app', 'windows', 'AppShell.tsx'), 'utf8')
   const presenterSource = readFileSync(presenterCs, 'utf8')

@@ -9,10 +9,10 @@ using UnityEngine;
 
 namespace Metro.App {
     /// <summary>
-    /// One decoded pointer event from the shell (`game/src/unity-web/pointerInput.ts`).
+    /// One decoded pointer event from the shell (`game/src/unity-ui/pointerInput.ts`).
     /// The coordinates are the canvas-relative CSS pixels the player actually aimed with;
-    /// the router normalizes them against the canvas size it was told, so WebGL's drawing
-    /// buffer scale and the desktop presenter's DPI never change what was picked.
+    /// the router normalizes them against the canvas size it was told, so the desktop
+    /// presenter's DPI scaling never changes what was picked.
     /// </summary>
     public readonly struct StationPointerEvent {
         public readonly float X, Y, Width, Height;
@@ -3433,7 +3433,7 @@ namespace Metro.App {
                             float uCand = scr.x / w;
                             float vCand = 1f - scr.y / h;
                             // Keep probe pixels strictly inside the central viewport stage (clear of left/right
-                            // side rails and any 352px tutorial card at left=24) on both WebGL and Desktop WebView2:
+                            // side rails and any 352px tutorial card at left=24) in Desktop WebView2:
                             if (uCand < 0.30f || uCand > 0.75f || vCand < 0.14f || vCand > 0.85f) continue;
                             var hit = StationScenePicker.Pick(world, camera, scr, level, visibility, null, !exactCell);
                             var anchor = StationCellTool.CellAnchorFor(hit, exactCell, !exactCell);

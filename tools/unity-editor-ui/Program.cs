@@ -1982,7 +1982,7 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
         string entryFile = "";
         string cssFile = "";
         using (var doc = JsonDocument.Parse(File.ReadAllText(manifestPath))) {
-            if (doc.RootElement.TryGetProperty("src/unity-web/main.tsx", out var mainEntry)) {
+            if (doc.RootElement.TryGetProperty("src/unity-ui/main.tsx", out var mainEntry)) {
                 entryFile = mainEntry.TryGetProperty("file", out var f) ? f.GetString() ?? "" : "";
                 if (mainEntry.TryGetProperty("css", out var cssArr) && cssArr.ValueKind == JsonValueKind.Array && cssArr.GetArrayLength() > 0) {
                     cssFile = cssArr[0].GetString() ?? "";
@@ -2002,7 +2002,7 @@ internal sealed class OffscreenWebViewHost : NativeWindow, IDisposable {
         }
 
         if (string.IsNullOrEmpty(entryFile) || string.IsNullOrEmpty(cssFile)) {
-            throw new InvalidOperationException("Manifest did not contain entry or css for src/unity-web/main.tsx.");
+            throw new InvalidOperationException("Manifest did not contain entry or css for src/unity-ui/main.tsx.");
         }
 
         string cleanRequestPath = requestPath.TrimEnd('/');

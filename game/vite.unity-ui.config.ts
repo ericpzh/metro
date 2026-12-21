@@ -1,9 +1,6 @@
-import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-
-const zooEntryExists = existsSync(resolve(import.meta.dirname, 'src/unity-web/zooUi.tsx'))
 
 const viewportPath = resolve(import.meta.dirname, 'src/app/Viewport.tsx').replaceAll('\\', '/')
 const explodedViewPath = resolve(import.meta.dirname, 'src/app/windows/ExplodedView.tsx').replaceAll('\\', '/')
@@ -15,10 +12,9 @@ const stubStationPaths = new Set([
 ])
 
 // The Unity host supplies its own viewport, omits the Three.js exploded view, and
-// owns the example-station documents in C# (`StationGameHost`); only the legacy
-// `zoo` entry still reads `demo-station.json`. Stubbing these Three.js-only
-// inputs keeps Three.js crowd buffers, city maps and unused multi-megabyte JSON
-// station documents out of the WebGL shell bundle.
+// owns the example-station documents in C# (`StationGameHost`). Stubbing these
+// Three.js-only inputs keeps Three.js crowd buffers, city maps and unused
+// multi-megabyte JSON station documents out of the Unity desktop UI bundle.
 function unityHostStubs(): Plugin {
   return {
     name: 'metro-unity-host-stubs',
@@ -64,9 +60,7 @@ export default defineConfig({
     outDir: 'dist-unity-ui', emptyOutDir: true, manifest: true, cssCodeSplit: false,
     assetsInlineLimit: 0, target: 'es2022',
     rolldownOptions: {
-      // Two shells share the same UI once `zooUi.tsx` is split out: the station
-      // player (plan 11) and the legacy Zoo slice.
-      input: zooEntryExists ? { station: 'src/unity-web/main.tsx', zoo: 'src/unity-web/zooUi.tsx' } : 'src/unity-web/main.tsx',
+      input: { station: 'src/unity-ui/main.tsx' },
       preserveEntrySignatures: 'strict',
       output: { entryFileNames: 'assets/[name]-[hash].js', assetFileNames: 'assets/[name]-[hash][extname]' },
     },

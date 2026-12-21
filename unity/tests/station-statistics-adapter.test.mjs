@@ -7,13 +7,13 @@ import {
   BridgeRequestError,
   envelope,
   stationBridge,
-} from '../../game/src/unity-web/stationBridge.ts'
+} from '../../game/src/unity-ui/stationBridge.ts'
 import {
   MAX_HISTORY_PAGE_ROWS,
   appendHistoryPage,
   applyHostStatistics,
   createStatisticsAdapter,
-} from '../../game/src/unity-web/statisticsAdapter.ts'
+} from '../../game/src/unity-ui/statisticsAdapter.ts'
 import { HISTORY_INDEX, HISTORY_STRIDE, historySeries } from '../../game/src/sim/history.ts'
 import { useStore } from '../../game/src/app/store.ts'
 
@@ -518,11 +518,9 @@ test('statisticsAdapter deduplicates paused snapshots, handles disconnect/reconn
   }
 })
 
-test('main.tsx wires statisticsAdapter and drops zooStatus override while zooUi.tsx keeps its legacy fallback', () => {
-  const mainSource = readFileSync(new URL('../../game/src/unity-web/main.tsx', import.meta.url), 'utf8')
-  const zooSource = readFileSync(new URL('../../game/src/unity-web/zooUi.tsx', import.meta.url), 'utf8')
+test('main.tsx wires statisticsAdapter and drops zooStatus override', () => {
+  const mainSource = readFileSync(new URL('../../game/src/unity-ui/main.tsx', import.meta.url), 'utf8')
   assert.match(mainSource, /createStatisticsAdapter/)
   assert.match(mainSource, /applyHostStatistics/)
   assert.doesNotMatch(mainSource, /zooStatus/)
-  assert.match(zooSource, /zooStatus/)
 })

@@ -11,7 +11,7 @@ import {
   attachDesktopTooltip,
   findTooltipTarget,
   positionDesktopTooltip,
-} from '../../game/src/unity-web/desktopTooltip.ts'
+} from '../../game/src/unity-ui/desktopTooltip.ts'
 
 const repoRoot = resolve(import.meta.dirname, '../..')
 
@@ -235,8 +235,8 @@ test('attachDesktopTooltip shows on hover delay, hands off warmly between button
 })
 
 test('main.tsx and unity-ui.css wire desktop hover tooltips only for desktopOverlay', () => {
-  const mainSource = readFileSync(join(repoRoot, 'game/src/unity-web/main.tsx'), 'utf8')
-  const cssSource = readFileSync(join(repoRoot, 'game/src/unity-web/unity-ui.css'), 'utf8')
+  const mainSource = readFileSync(join(repoRoot, 'game/src/unity-ui/main.tsx'), 'utf8')
+  const cssSource = readFileSync(join(repoRoot, 'game/src/unity-ui/unity-ui.css'), 'utf8')
   assert.match(mainSource, /import \{ attachDesktopTooltip \} from '\.\/desktopTooltip\.ts'/)
   assert.match(mainSource, /desktopOverlay\s*\?\s*attachDesktopTooltip\(\{ getScale: getUiScale \}\)/)
   assert.match(mainSource, /detachDesktopTooltip\(\)/)

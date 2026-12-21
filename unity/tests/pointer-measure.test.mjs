@@ -8,7 +8,7 @@ import {
   surfaceMeasureText,
   wantsMeasure,
   wantsSurfaceMeasure,
-} from '../../game/src/unity-web/pointerMeasure.ts'
+} from '../../game/src/unity-ui/pointerMeasure.ts'
 
 // The pointer's drag size label (plan 27 §7). The C# publishes `cells.measure` as the
 // footprint in metres; this module owns the wording and the show/hide rule, so the presenter

@@ -20,7 +20,7 @@ import {
   supportsLinePlacement,
   useStore,
 } from '../src/app/store.ts'
-import { settingsFor } from '../src/unity-web/toolAdapter.ts'
+import { settingsFor } from '../src/unity-ui/toolAdapter.ts'
 import { getLanguage, setLanguage, translate } from '../src/sim/i18n.ts'
 
 test('tree-forest belongs to the tree family, has no rotation or line spacing, and cycles density 疏/中/密', () => {

@@ -658,7 +658,7 @@ and per-model triangle counts, see
     `StationCommonMaterials.UpgradePrefabHierarchy` route imported glTF
     `outdoorSurface` sidewalk/lawn paving and `tactile` tiles through
     `StationCommonMaterials.ResolveOutdoorSurfaceMaterial`. The real URP
-    `Point`/`Spot` pool binds up to `128` desktop Forward+ (`8` WebGL) shadowless
+    `Point`/`Spot` pool binds up to `128` Forward+ shadowless
     lights ranked strictly by smooth `distSq * priorityBias` (no frustum cliff),
     giving unbaked `WallLight` (`spot`/`wall`) fixtures top priority
     (`priorityBias: 0.04`, fading `100–180 m`) so they are never evicted by
@@ -694,7 +694,7 @@ and per-model triangle counts, see
     powered retail shelves (`cooler*`, `ice-cream`, `oven-counter`, `books`, `bags`,
     `clothing-*`, `fruit-tiered`, `cafe-backbar*`) — omits
     URP point lights in `StationBulbLights` and instead publishes up to `20`
-    desktop (`10` WebGL) camera-nearest active-storey rectangular surface
+    camera-nearest active-storey rectangular surface
     emitters (fading `55–95 m`) via `StationSurfaceLights` (synced by
     `StationFixtureReflections.Sync` / `Hide` / `Dispose` with `storeyHeight`
     and `StationCeilingMounts`, matching `ModulePlacement` outdoor lift and
@@ -764,9 +764,7 @@ and per-model triangle counts, see
   groups coplanar panes and picks one plane by projected coverage and distance.
   The station camera's `beginCameraRendering` callback draws the mirrored view
   from the current frame and crops it to the visible pane bounds. Target width
-  scales from the camera viewport (60% desktop, clamped to 384–1152 px, and
-  42% WebGL, clamped to 224–640 px) before cropping. Capture range is 48 m
-  on desktop and 32 m on WebGL.
+  scales from the camera viewport (60%, clamped to 384–1152 px) before cropping. Capture range is 48 m.
   `_StationGlassCapture` clips glazing in the mirrored view. A guard band around
   the previous reflected frustum keeps nearby offscreen passengers eligible for
   animation. Where texture copying is supported, the shader blends a soft local
@@ -779,9 +777,7 @@ and per-model triangle counts, see
   `StationStainless.hlsl` dims its synthetic outdoor reflection dome and
   `StationGlassReflection.hlsl` dims outdoor glass film at night.
   `StationVisibilityPalette.ApplyTranslucentOverrides` clears `_GlassOptics` on
-  ghost/clear clones. On WebGL, unbind the planar texture before rendering into it.
-  Check a grazing view in the browser and inspect the console for framebuffer
-  feedback errors. Manual `Camera.Render()` uses the live camera callback.
+  ghost/clear clones. Manual `Camera.Render()` uses the live camera callback.
   Verified by `StationFinishLibraryTests`,
   `StationSignViewTests`, `TrainConsistViewTests`, `OpeningModuleViewTests`,
   `StationGlassPanelTests`, `StationRailGeometryTests`, and `StationRenderTests`.
@@ -798,13 +794,11 @@ and per-model triangle counts, see
   `StationGlassReflections` runs a separate mirror planar pass ONLY when
   front-facing mirrors (`dot(transform.forward, eye - point) >= 0.04`) are in
   view (0 ms/frame otherwise), merging coplanar mirrors tightly (`dot > 0.998`,
-  `|Δw| < 0.06 m`), allocating `78%` viewport width (`512–1280 px` desktop, `55%`
-  / `256–768 px` WebGL), applying a tight `5 mm` oblique near-plane clip so
+  `|Δw| < 0.06 m`), allocating `78%` viewport width (`512–1280 px`), applying a tight `5 mm` oblique near-plane clip so
   vanity sinks and faucets directly in front never clip, setting
   `_StationGlassCapture = 2` (which clips only coplanar mirror fragments while
   keeping transparent glazing and non-coplanar mirrors visible via probe/studio
-  fallback), unbinding `_StationMirrorReflection` under `#if UNITY_WEBGL` before
-  rendering into it, and submitting off-main-camera GPU-instanced batches
+  fallback), and submitting off-main-camera GPU-instanced batches
   (`StationInstancedSurfaceDrawer.ActiveDrawers` /
   `EscalatorStepInstancedDrawer.ActiveDrawers` with
   `skipGlobalSubmittedThisFrame: true` via `LastGlobalSubmitFrame`) plus
@@ -903,21 +897,11 @@ and per-model triangle counts, see
 - **FSR 1.0 (`StationFsrUpscaler`):** Modes (`PlayerPrefs` key `metro.graphics.upscaling`, default `native`):
   `native` (`1.0`), `ultra` (`1/1.3`), `quality` (`1/1.5`), `balanced` (`1/1.7`),
   `performance` (`0.5`), exposed through `graphics.get`/`graphics.set`
-  (`upscaling`, `renderScale`, `upscalingBackend`) to Settings and
-  `/game/unity/benchmark` (`StationFsrSettingsTests`).
-  - **Desktop / Shader Model ≥ 4.5 (`upscalingBackend: "urp-fsr1"`):** When
-    `SystemInfo.graphicsShaderLevel >= 45` (Windows D3D11/D3D12/Vulkan), sets URP
-    `renderScale` and `upscalingFilter = 3` (`FSR`) directly on the pipeline asset.
-  - **WebGL 2 / ES 3.0 (`upscalingBackend: "webgl-fsr1"`):** Keeps URP
-    `renderScale = 1.0` to prevent double scaling, redirects active `CameraType.Game`
-    rendering to a scaled `RenderTexture` (`antiAliasing = StationAntiAliasing.ActiveMsaaSamples`)
-    in `beginCameraRendering`, runs the two-pass EASU (`Pass 0`) + RCAS (`Pass 1`,
-    `DefaultSharpness = 0.2`) shader (`Resources/StationFsr1.shader`,
-    `Metro/Station FSR 1`) to the backbuffer in `endCameraRendering`, and immediately
-    restores `camera.targetTexture = null` so picking and viewport layout observe
-    full screen dimensions.
+  (`upscaling`, `renderScale`, `upscalingBackend: "urp-fsr1"` or `"off"`) to
+  Settings and the in-app desktop benchmark (`StationFsrSettingsTests`). Sets URP
+  `renderScale` and `upscalingFilter = 3` (`FSR`) directly on the pipeline asset.
 - **Anti-aliasing (`StationAntiAliasing`):** Modes (`PlayerPrefs` key
-  `metro.graphics.antialiasing`, default `msaa4` on desktop / `msaa2` on WebGL):
+  `metro.graphics.antialiasing`, default `msaa4`):
   `off`, `fxaa`, `smaa` (`SubpixelMorphologicalAntiAliasing` at `AntialiasingQuality.High`),
   `msaa2`, and `msaa4`, exposed through `graphics.get`/`graphics.set` (`antialiasing`,
   `msaaSamples`, rejecting invalid values with `invalid-antialiasing-mode`). Sets
@@ -978,7 +962,7 @@ and per-model triangle counts, see
   `_ALPHAPREMULTIPLY_ON` disabled, `_BlendModePreserveSpecular = 0`,
   `_SrcBlend = 5`) matching runtime `StationGlass` and `StationVisibilityPalette`
   translucent clones; serializing `_ALPHAPREMULTIPLY_ON` causes Windows `.exe`
-  and WebGL builds to strip the straight-alpha variant and fall back to opaque
+  builds to strip the straight-alpha variant and fall back to opaque
   (`OutputAlpha` forces `alpha = 1`, pinned by `StationRenderTests`).
   `Resources/StationUnlitTransparentRef.mat` preserves transparent `URP/Unlit`,
   and `ProjectSettings/GraphicsSettings.asset` keeps `m_InstancingStripping: 2`

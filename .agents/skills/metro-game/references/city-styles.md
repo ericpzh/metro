@@ -247,7 +247,7 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
     reusing `lineColourUtils.ts` + `beginPointerDrag`. Pair `.signBgPopover` CSS rules
     alongside `.panel .lineColourPopover` across `blueprint`, `site`, and `studio`
     themes, and guard `SignEditor`'s `Escape` handler while `.signBgPopover:popover-open`.
-- **Unity parity (`unity-web/` + C#):**
+- **Unity parity (`unity-ui/` + C#):**
   - Bridge: `signFaceProvider.ts` (`cityStyle`, `bg`), `signCommitAdapter.ts` (sends
     explicit `null` to reset a face to city default), `toolAdapter.ts` (`currentBoards`).
   - C#: `StationSignRepair.cs` (preserve validated `#rrggbb` `frontBg`/`backBg`),
@@ -481,7 +481,7 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
     `TryStagePrefabGroupDeltaExcluding`, overrides `ExpandLocalDirtyIds` on
     `StationStreetModuleRenderer` to rebuild `"busstop"` modules on `context.CityChanged`,
     and binds/rebinds `StationExitArtwork` (`busstopRouteBoard` on all 12 cities +
-    `busstopHeaderSign` on Shenzhen/Beijing/Chongqing via `game/src/unity-web/exitFaceProvider.ts`)
+    `busstopHeaderSign` on Shenzhen/Beijing/Chongqing via `game/src/unity-ui/exitFaceProvider.ts`)
     so bus stop station names and bilingual labels repaint live on load, station rename
     (`NameChanged`), city switch, and locale change (`exit.locale`) using the exact Web painters.
 

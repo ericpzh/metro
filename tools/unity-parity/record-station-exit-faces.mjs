@@ -35,7 +35,7 @@ const oraclePath = join(root, 'unity/Assets/StationDesigner/Tests/EditMode/stati
 const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><title>exit face fixture</title></head>
 <body><script type="module">
-import { paintExitFace } from '/src/unity-web/exitFaceProvider.ts'
+import { paintExitFace } from '/src/unity-ui/exitFaceProvider.ts'
 window.__paintExitFace = facts => paintExitFace(facts)
 const warm = async () => {
   if (document.fonts) {

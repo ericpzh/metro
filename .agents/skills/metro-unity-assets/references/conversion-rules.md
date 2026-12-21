@@ -1,7 +1,7 @@
 # Unity asset conversion rules & LOD policy
 
 Engineering contracts for exporting `game/src/` Three.js builders and `model/`
-soft-human characters into Unity 6 URP (`6000.6.8f1`,
+soft-human characters into Unity 6 URP (`6000.6.12f1`,
 `com.unity.cloud.gltfast@6.19.0`). Return to [SKILL.md](../SKILL.md) for
 commands and workflows.
 
@@ -191,6 +191,6 @@ weights disappear, or a repeat import changes `.meta` or `.prefab` bytes.
 | --- | --- |
 | **Export / validator** | Recipe inputs, `canvas.data = undefined` shadowing, sequential `toBlob` queue, seeded RNG, `validation.json` error/warning codes. |
 | **Editor import / GUIDs** | `com.unity.cloud.gltfast@6.19.0` resolution, supported glTF extensions, URP shader graphs, paired `.meta` files (`ensure-meta.mjs`), `TextureImporter:` block on PNGs, path length/casing. |
-| **WebGL-only failure** | URP shader stripping (`UniversalRenderPipelineGlobalSettings.asset`, `StationGlassRef.mat`, `StationUnlitTransparentRef.mat`), transparent queues (`>= 3000`), magenta pixels in `check-web-*.mjs`. |
+| **Shader stripping / transparency** | URP shader stripping (`UniversalRenderPipelineGlobalSettings.asset`, `StationGlassRef.mat`, `StationUnlitTransparentRef.mat`), transparent queues (`>= 3000`). |
 | **Tier build / inventory** | Missing `METRO_MODEL_DETAIL` export in `export-model-tiers.mjs`, missing `.meta` files after `build-model-tiers` (run `ensure-meta.mjs`), or stale `.preview/unity/model-lod-coverage.json` before `write-model-lod-inventory.mjs`. |
-| **Public pack passenger leak** | Run `node --test unity/tests/passenger-profile.test.mjs` and `--pack <pack-dir>`; verify `StationGameLocal.unity` has `catalogue: null`, no `Resources/` inside `Generated/Passengers/`, and neither `StationGameLocal.unity` nor `StationGameLocalWeb.unity` is in `EditorBuildSettings.asset`. |
+| **Public pack passenger leak** | Run `node --test unity/tests/passenger-profile.test.mjs` and `--pack <pack-dir>`; verify `StationGameLocal.unity` has `catalogue: null`, no `Resources/` inside `Generated/Passengers/`, and neither `StationGameLocal.unity` nor `StationGameLocalCohort.unity` is in `EditorBuildSettings.asset`. |

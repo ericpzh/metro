@@ -26,7 +26,7 @@ import {
   guideExitLabel,
   isExitFaceRequest,
   paintExitFace,
-} from '../../game/src/unity-web/exitFaceProvider.ts'
+} from '../../game/src/unity-ui/exitFaceProvider.ts'
 
 /* ---------------------------------------------------------------- canvas shim */
 
