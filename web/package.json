@@ -2,6 +2,7 @@
   "name": "metro-station-designer-site",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "description": "Concept-art site for Station Designer, generated from the vector sheets in ../art.",
   "scripts": {

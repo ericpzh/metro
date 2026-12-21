@@ -2,6 +2,7 @@
   "name": "metro-station-designer",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Root tooling for the Station Designer concept-art site. The site itself lives in web/ and is deployed to Cloudflare Workers as static assets.",
   "type": "module",
   "scripts": {

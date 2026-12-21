@@ -2,6 +2,7 @@
   "name": "metro-model",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "description": "Station Designer passenger motion and sound previews.",
   "scripts": {
