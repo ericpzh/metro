@@ -40,7 +40,7 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 // counts above.
 //
 // 天河公园 (Tianhe Park) is the third, baked from the author's `天河公园.metro.json`
-// (metro-save v1, game 0.2.0, saved 2026-12-21 07:35Z): a 333 × 287 m surface
+// (metro-save v1, game 0.2.0, saved 2026-12-21 07:41Z): a 333 × 287 m surface
 // interchange with 146,936 cells and 77,418 modules — three lines (11号线,
 // 13号线, 21号线), eight 站台门 platform edges on six track runs, six street
 // head-houses (B口/C口/D口/F口/E1口/E2口), five lifts, forty 楼梯 and forty-seven
