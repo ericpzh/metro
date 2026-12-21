@@ -146,7 +146,7 @@ async function capturePair(shot,directory,key){
 try {
   if (!has('edit-only')) {
     if (engine === 'unity') {
-      unityClient = await connectUnityCapture({ exePath: unityExe, language, width: settings.width, height: settings.height, output })
+      unityClient = await connectUnityCapture({ exePath: unityExe, language, width: settings.width, height: settings.height, output, fullscreen4k: settings.width >= 3840 })
     } else {
       server = await serveDir(resolve('game/dist'), 0)
       const port = 19600 + process.pid % 1000

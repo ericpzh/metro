@@ -62,8 +62,8 @@ public static class MetroCaptureWindow {
 $previousDpi = [MetroCaptureWindow]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
     $monitorName = $null
-    foreach ($screen in [System.Windows.Forms.Screen]::AllScreens) {
-        if (!$screen.Primary) { continue }
+    $screens = @([System.Windows.Forms.Screen]::AllScreens | Sort-Object -Property @{ Expression = { -not $_.Primary } })
+    foreach ($screen in $screens) {
         $mode = New-Object 'MetroCaptureWindow+DisplayMode'
         $mode.Size = 220
         if ([MetroCaptureWindow]::EnumDisplaySettings($screen.DeviceName, -1, [ref]$mode) -and
@@ -72,8 +72,18 @@ try {
             break
         }
     }
-    if (!$monitorName) { throw 'The main display is not currently running at 3840 x 2160.' }
+    if (!$monitorName) { throw 'No display is currently running at 3840 x 2160.' }
     $player = Get-Process -Id $PlayerProcessId
+    if ($player.MainWindowHandle -eq [IntPtr]::Zero) {
+        $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $PlayerProcessId" -ErrorAction SilentlyContinue
+        foreach ($child in $children) {
+            $candidate = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+            if ($candidate -and $candidate.MainWindowHandle -ne [IntPtr]::Zero) {
+                $player = $candidate
+                break
+            }
+        }
+    }
     if ($player.MainWindowHandle -eq [IntPtr]::Zero) { throw 'The Unity player has no visible window yet.' }
     [MetroCaptureWindow]::Place($player.MainWindowHandle, $mode)
     Write-Output "Unity fullscreen client: $monitorName, $($mode.Width) x $($mode.Height) physical pixels"

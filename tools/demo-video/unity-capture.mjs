@@ -851,7 +851,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
       activeLevel: -15, hideWalls: false, hideGround: true, hideRoof: true,
       autoCeiling: true, showLevels: false, hideUi: false, cutaway: false,
       gridVisible: false, voidColor: '#f4f3ed', hideUiCanvas: true,
-      uiWidth: width, uiHeight: height, uiScale: 1.0, publishToUi: true,
+      uiWidth: width, uiHeight: height, uiScale: Math.max(1, width / 2560), publishToUi: true,
     })
     await client.call('setCamera', {
       target: [68, 15, -12], position: [120, -55, 45], fov: 45, ortho: false,
@@ -926,7 +926,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
       activeLevel: -5, hideWalls: false, hideGround: true, hideRoof: true,
       autoCeiling: true, showLevels: false, hideUi: false, cutaway: false,
       gridVisible: false, voidColor: '#a8aaa8', hideUiCanvas: true,
-      uiWidth: width, uiHeight: height, uiScale: 1.0, publishToUi: true,
+      uiWidth: width, uiHeight: height, uiScale: Math.max(1, width / 2560), publishToUi: true,
     })
     await client.call('setCamera', {
       target: [-2, -44, -4], position: [27, -96, 32], fov: 46, ortho: false,
