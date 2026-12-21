@@ -43,6 +43,10 @@ outside shipped passenger catalogues and runtime scenes.
 
 ## What Lives Where
 
+For **in-game anime passengers and staff**, use [Unity animation contacts](../metro-unity/SKILL.md#anime-animation-contacts)
+for walking speed, hands, station fixtures, stairs and the motion review reel.
+For skeleton or skinning changes, use the [runtime baker](../metro-unity-assets/SKILL.md#anime-people-runtime-library-metro-build_anime_people).
+
 For the **anime passenger experiment**, follow the [Unity asset skill](../metro-unity-assets/SKILL.md#anime-passenger-experiment)
 and [reproduction guide](../../../tools/unity-assets/anime-passenger-study.md).
 Start with **Metro → Passengers → Anime base models** for Lin, Jun, Haru

@@ -13,6 +13,44 @@ C# runtime, Editor automation, test suites, and TypeScript parity oracles for th
 Station Designer Unity 6 URP port under `unity/` and `tools/unity-parity/`.
 `GAME-SPEC.md` and `game/src/` remain the behavioral oracle.
 
+## Anime animation contacts
+
+Trace interaction IDs, physical gate direction and destination floor from
+`StationServiceRuntime` through `StationPassengerFrame` and `SessionPassengerFeed`.
+Payment keeps the gate ID after admission clears the server. In
+`Runtime/App/Views/PassengerCrowdView.cs`, resolve `AnimeContact` after interpolation
+and apply `AnimeContactRig` after sampling the base clip. Keep these corrections
+in presentation so they leave route timing and simulation positions intact.
+
+- Walk phase follows cumulative `WalkDistance` and the scaled baked stride.
+  Distance already includes fast-forward. Check skipped ticks and pause at
+  1×, 4×, 16× and 64×. Keep walking through card and QR reaches.
+- Check the approach face on both gate variants, vending keypad offsets and
+  `VerticalModuleViews.FloorButton` for both elevator panels. Recheck measured
+  anchors when replacing a prefab. Office and screening desk typing uses
+  seat-relative key heights in `AnimeContactRig.Staff`.
+- For stair toes, raised exits and rail clearance, compare the projected
+  `StationRidePath.Flight`, rail width and deck height with the rendered geometry.
+  Check both directions on adults and children.
+
+Run from the repo root with the live Editor open. The motion capture is
+opt-in and otherwise skipped by the contact suite.
+
+```powershell
+./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter AnimeContactTests
+./unity/scripts/metro-editor.ps1 test -Mode EditMode -TestFilter AnimePeopleGeneratorTests
+./unity/scripts/metro-editor.ps1 smoke -Demo zoo -StopAfter
+```
+
+For the 18-second review, create an empty
+`.preview/unity/anime-people-review/contacts/record.flag`, run the EditMode
+filter `RecordContactMotion` alone, then remove the flag even if capture fails.
+From that contacts directory, encode the 432 frames with
+`ffmpeg -framerate 24 -i frames/%04d.png -frames:v 432 -c:v libx264 -pix_fmt yuv420p -movflags +faststart review.mp4`.
+Inspect gate, vending, elevator, keyboard, stairs and escalator shots in order.
+Manual Editor renders need fresh skin matrices each frame. Check that limbs
+move independently of the root. Keep captures under `.preview/`.
+
 ## Routing and references
 
 | Scope | Destination |
