@@ -46,6 +46,7 @@
     "check:demos": "npm run build && npm run build:game && node tools/check-demos.mjs",
     "check:info-panel": "npm --prefix game run build && node tools/check-info-panel.mjs",
     "check:tutorial": "npm --prefix game run build && node tools/check-game-tutorial.mjs",
+    "check:start-settings": "npm --prefix game run build && npm --prefix game run build:unity-ui && node tools/check-start-settings.mjs",
     "setup:model": "npm --prefix model ci",
     "dev:model": "npm --prefix model run dev",
     "build:model": "npm --prefix model run build",

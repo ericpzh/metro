@@ -18,6 +18,7 @@ import {
   getUiScaleState,
   resetUiScale,
   setUiScale,
+  subscribeUiScale,
 } from './uiScale.ts'
 import { getUiTheme, setUiTheme, uiThemes, type UiTheme } from './uiTheme.ts'
 import { getLanguage, setLanguage, useLanguage } from './i18n.ts'
@@ -94,15 +95,20 @@ export function StartScreenSettings({
   useLanguage()
   const hasHost = Boolean(host)
   const music = useSyncExternalStore(gameMusic.subscribe, gameMusic.getSnapshot)
+  const liveScaleState = useSyncExternalStore(subscribeUiScale, getUiScaleState)
   const snapshotRef = useRef<StartSettingsSnapshot>(captureInitialSnapshot(hasHost))
   const committedRef = useRef(false)
   const scaleDraggingRef = useRef(false)
+  const onSyncPreferencesRef = useRef(onSyncPreferences)
+  onSyncPreferencesRef.current = onSyncPreferences
+  const hasHostRef = useRef(hasHost)
+  hasHostRef.current = hasHost
 
   const [draftLanguage, setDraftLanguage] = useState<Language>(() => snapshotRef.current.language)
   const [draftTheme, setDraftTheme] = useState<UiTheme>(() => snapshotRef.current.theme)
   const [draftScale, setDraftScale] = useState<number>(() => snapshotRef.current.uiScale)
   const [draftScaleCustom, setDraftScaleCustom] = useState<boolean>(() => snapshotRef.current.uiScaleCustom)
-  const [defaultScalePct] = useState<number>(() => Math.round(getUiScaleState().defaultScale * 100))
+  const defaultScalePct = Math.round(liveScaleState.defaultScale * 100)
   const [draftVolumes, setDraftVolumes] = useState<AudioVolumes>(() => ({ ...snapshotRef.current.volumes }))
   const [draftEdgeScrolling, setDraftEdgeScrolling] = useState<boolean>(() => snapshotRef.current.edgeScrolling)
   const [draftShareStats, setDraftShareStats] = useState<boolean>(() => snapshotRef.current.shareStats)
@@ -160,23 +166,25 @@ export function StartScreenSettings({
     setAudioVolume('ambient', base.volumes.ambient)
     setAudioVolume('music', base.volumes.music)
     const liveMusic = gameMusic.getSnapshot()
-    if (liveMusic.paused !== base.musicPaused && !liveMusic.unavailable) {
-      gameMusic.toggle()
+    if (liveMusic.paused !== base.musicPaused || liveMusic.unavailable) {
+      gameMusic.setPaused(base.musicPaused)
     }
     saveEdgeScrolling(base.edgeScrolling)
     saveShareStats(base.shareStats)
-    if (!hasHost) {
+    if (!hasHostRef.current) {
       if (base.graphicsQuality) saveGraphicsQuality(base.graphicsQuality)
       if (base.upscaling) saveUpscalingMode(base.upscaling)
     }
-    onSyncPreferences?.({
+    onSyncPreferencesRef.current?.({
       edgeScrolling: base.edgeScrolling,
       shareStats: base.shareStats,
       graphicsQuality: base.graphicsQuality ?? undefined,
-      upscalingMode: !hasHost ? (base.upscaling ?? undefined) : undefined,
+      upscalingMode: !hasHostRef.current ? (base.upscaling ?? undefined) : undefined,
     })
-  }, [hasHost, onSyncPreferences])
+  }, [])
 
+  // Only revert uncommitted preview edits when the Settings panel actually unmounts,
+  // never when a parent re-renders (e.g. after a live language or theme preview).
   useEffect(() => () => {
     if (!committedRef.current) {
       revertToSnapshot()
@@ -246,17 +254,17 @@ export function StartScreenSettings({
         upscalingMode: !hasHost ? (draftUpscaling ?? undefined) : undefined,
       })
 
-      const tasks: Array<Promise<unknown>> = [Promise.resolve(onCommitLanguage(draftLanguage))]
-      if (host?.modelDetail && draftModelDetail && draftModelDetail !== snapshotRef.current.modelDetail) {
-        tasks.push(host.modelDetail(draftModelDetail).catch(() => null))
-      }
+      const fastTasks: Array<Promise<unknown>> = [Promise.resolve(onCommitLanguage(draftLanguage))]
       if (host?.upscaling && draftUpscaling && draftUpscaling !== snapshotRef.current.upscaling) {
-        tasks.push(host.upscaling(draftUpscaling).catch(() => null))
+        fastTasks.push(host.upscaling(draftUpscaling).catch(() => null))
       }
       if (host?.antialiasing && draftAntiAliasing && draftAntiAliasing !== snapshotRef.current.antialiasing) {
-        tasks.push(host.antialiasing(draftAntiAliasing).catch(() => null))
+        fastTasks.push(host.antialiasing(draftAntiAliasing).catch(() => null))
       }
-      await Promise.all(tasks)
+      await Promise.all(fastTasks)
+      if (host?.modelDetail && draftModelDetail && draftModelDetail !== snapshotRef.current.modelDetail) {
+        await host.modelDetail(draftModelDetail).catch(() => null)
+      }
 
       committedRef.current = true
       onConfirm()
@@ -266,7 +274,7 @@ export function StartScreenSettings({
   }
 
   const track = MUSIC_TRACKS[music.track]!
-  const scalePct = Math.round(draftScale * 100)
+  const scalePct = Math.round((draftScaleCustom ? draftScale : liveScaleState.defaultScale) * 100)
   const modelDetailLabel = (profile: ModelDetailProfile): string =>
     profile === 'high' ? t('model_detail_high')
       : profile === 'balanced' ? t('model_detail_balanced')
@@ -392,7 +400,7 @@ export function StartScreenSettings({
                   aria-label={t('ui_scale_reset', defaultScalePct)}
                   title={t('ui_scale_reset', defaultScalePct)}
                   onClick={() => {
-                    resetUiScale()
+                    resetUiScale({ persist: false })
                     const current = getUiScaleState()
                     setDraftScale(current.scale)
                     setDraftScaleCustom(false)
@@ -537,6 +545,7 @@ export function StartScreenSettings({
                   step="1"
                   value={Math.round(draftVolumes.master * 100)}
                   aria-label={t('master_volume')}
+                  data-setting="audio-master"
                   onChange={event => updateVolumePreview('master', Number(event.target.value))}
                 />
               </div>
@@ -554,6 +563,7 @@ export function StartScreenSettings({
                   step="1"
                   value={Math.round(draftVolumes.effects * 100)}
                   aria-label={t('sound_effects')}
+                  data-setting="audio-effects"
                   onChange={event => updateVolumePreview('effects', Number(event.target.value))}
                 />
               </div>
@@ -571,6 +581,7 @@ export function StartScreenSettings({
                   step="1"
                   value={Math.round(draftVolumes.ambient * 100)}
                   aria-label={t('ambient_sound')}
+                  data-setting="audio-ambient"
                   onChange={event => updateVolumePreview('ambient', Number(event.target.value))}
                 />
               </div>
@@ -588,11 +599,13 @@ export function StartScreenSettings({
                   step="1"
                   value={Math.round(draftVolumes.music * 100)}
                   aria-label={t('music_volume')}
+                  data-setting="audio-music"
                   onChange={event => updateVolumePreview('music', Number(event.target.value))}
                 />
                 <button
                   type="button"
                   className="ghost iconBtn"
+                  data-setting="music-toggle"
                   onClick={() => gameMusic.toggle()}
                   aria-label={t(music.paused || music.unavailable ? 'music_play' : 'music_pause')}
                   title={t(music.paused || music.unavailable ? 'music_play' : 'music_pause')}
@@ -714,6 +727,7 @@ export function StartScreenSettings({
               </div>
               <a
                 className="ghost startChoiceLink"
+                data-setting="report-issue"
                 href={reportIssueHrefFor(draftLanguage, Boolean(import.meta.env?.DEV))}
                 target="_blank"
                 rel="noopener noreferrer"

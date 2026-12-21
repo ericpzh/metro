@@ -24,13 +24,15 @@ namespace Metro.App {
         readonly struct OutdoorChunkKey : IEquatable<OutdoorChunkKey> {
             public readonly int Band, ChunkX, ChunkY;
             public readonly string ViewKey;
+            public readonly bool GradeOwned;
 
-            public OutdoorChunkKey(int band, int chunkX, int chunkY, string viewKey) {
-                Band = band; ChunkX = chunkX; ChunkY = chunkY; ViewKey = viewKey ?? "";
+            public OutdoorChunkKey(int band, int chunkX, int chunkY, string viewKey, bool gradeOwned) {
+                Band = band; ChunkX = chunkX; ChunkY = chunkY; ViewKey = viewKey ?? ""; GradeOwned = gradeOwned;
             }
 
             public bool Equals(OutdoorChunkKey other) =>
                 Band == other.Band && ChunkX == other.ChunkX && ChunkY == other.ChunkY &&
+                GradeOwned == other.GradeOwned &&
                 string.Equals(ViewKey, other.ViewKey, StringComparison.Ordinal);
 
             public override bool Equals(object obj) => obj is OutdoorChunkKey other && Equals(other);
@@ -41,11 +43,12 @@ namespace Metro.App {
                     h = (h * 397) ^ ChunkX;
                     h = (h * 397) ^ ChunkY;
                     h = (h * 397) ^ StringComparer.Ordinal.GetHashCode(ViewKey);
+                    h = (h * 397) ^ (GradeOwned ? 1 : 0);
                     return h;
                 }
             }
 
-            public string Label() => "outdoor " + Band + " " + ChunkX + "," + ChunkY + " " + ViewKey;
+            public string Label() => "outdoor " + Band + " " + ChunkX + "," + ChunkY + " " + ViewKey + (GradeOwned ? " grade" : "");
         }
 
         static int ChunkCoord(int value) => value >= 0 ? value / ChunkSize : (value - (ChunkSize - 1)) / ChunkSize;
@@ -60,7 +63,7 @@ namespace Metro.App {
                 new Dictionary<OutdoorChunkKey, StationInstancedPrefabChunk>();
             public readonly Dictionary<string, OutdoorChunkKey> ModuleToChunk =
                 new Dictionary<string, OutdoorChunkKey>(StringComparer.Ordinal);
-            public readonly HashSet<(int Band, string ViewKey)> BatchedGroups = new HashSet<(int Band, string ViewKey)>();
+            public readonly HashSet<(int Band, string ViewKey, bool GradeOwned)> BatchedGroups = new HashSet<(int Band, string ViewKey, bool GradeOwned)>();
 
             public void Dispose() {
                 foreach (var chunk in InstancedChunks.Values) {
@@ -229,8 +232,8 @@ namespace Metro.App {
             var surfaceLift = StationOutdoorSurfaceLift.ForIndex(context.Index);
             bool canInstance = SystemInfo.supportsInstancing;
 
-            var candidates = new List<(ModuleFacts Module, RuntimeCatalogue.Entry Entry, string ViewKey, int Band, Matrix4x4 Matrix, StationBox DocBox, StationPrefabMeshTemplate Template)>();
-            var groupCounts = new Dictionary<(int Band, string ViewKey), int>();
+            var candidates = new List<(ModuleFacts Module, RuntimeCatalogue.Entry Entry, string ViewKey, int Band, bool GradeOwned, Matrix4x4 Matrix, StationBox DocBox, StationPrefabMeshTemplate Template)>();
+            var groupCounts = new Dictionary<(int Band, string ViewKey, bool GradeOwned), int>();
             var fallback = new List<(ModuleFacts Module, OutdoorNeighbours Neighbours)>();
 
             for (int i = 0; i < facts.Length; i++) {
@@ -244,12 +247,13 @@ namespace Metro.App {
                             surfaceLift.LiftOf(module)) &&
                         state.Templates.TryGetTemplate(entry.prefab, out var template)) {
                         int band = StationModuleLevels.Band(grid, module.Z);
+                        bool gradeOwned = StationViewFeature.IsGradeModule(module);
                         var worldMatrix = Matrix4x4.TRS(pos, rot, scale);
                         if (!template.TryDocumentBounds(worldMatrix, out var docBox)) {
                             docBox = new StationBox(module.X, module.Y, module.Z, module.X + Math.Max(1, module.Width), module.Y + Math.Max(1, module.Depth), module.Z + 1);
                         }
-                        candidates.Add((module, entry, visual.Key, band, worldMatrix, docBox, template));
-                        var gk = (band, visual.Key);
+                        candidates.Add((module, entry, visual.Key, band, gradeOwned, worldMatrix, docBox, template));
+                        var gk = (band, visual.Key, gradeOwned);
                         groupCounts.TryGetValue(gk, out int c);
                         groupCounts[gk] = c + 1;
                         continue;
@@ -267,11 +271,11 @@ namespace Metro.App {
                 var chunkItems = new Dictionary<OutdoorChunkKey, (StationPrefabMeshTemplate Template, List<StationStaticPrefabItem> Items)>();
                 for (int i = 0; i < candidates.Count; i++) {
                     var c = candidates[i];
-                    if (!state.BatchedGroups.Contains((c.Band, c.ViewKey))) {
+                    if (!state.BatchedGroups.Contains((c.Band, c.ViewKey, c.GradeOwned))) {
                         fallback.Add((c.Module, OutdoorModuleViews.Neighbours(c.Module, connections)));
                         continue;
                     }
-                    var ck = new OutdoorChunkKey(c.Band, ChunkCoord(c.Module.X), ChunkCoord(c.Module.Y), c.ViewKey);
+                    var ck = new OutdoorChunkKey(c.Band, ChunkCoord(c.Module.X), ChunkCoord(c.Module.Y), c.ViewKey, c.GradeOwned);
                     if (!chunkItems.TryGetValue(ck, out var entryList)) {
                         entryList = (c.Template, new List<StationStaticPrefabItem>());
                         chunkItems[ck] = entryList;
@@ -292,7 +296,8 @@ namespace Metro.App {
                         kv.Value.Items,
                         ck.Band,
                         ck.Band,
-                        new[] { ck.Band });
+                        new[] { ck.Band },
+                        ck.GradeOwned);
                     chunk.RegisterInto(context.World, state.Drawer);
                     state.InstancedChunks[ck] = chunk;
                     foreach (var id in chunk.ModuleIds) state.ModuleToChunk[id] = ck;
@@ -560,10 +565,11 @@ namespace Metro.App {
                     }
                     var neighbours = OutdoorModuleViews.Neighbours(module, connections);
                     int band = StationModuleLevels.Band(grid, module.Z);
-                    if (state.BatchedGroups.Contains((band, visual.Key)) &&
+                    bool gradeOwned = StationViewFeature.IsGradeModule(module);
+                    if (state.BatchedGroups.Contains((band, visual.Key, gradeOwned)) &&
                         OutdoorModuleViews.TryResolveStaticPose(module, entry, neighbours, out _, out _, out _) &&
                         state.Templates.TryGetTemplate(entry.prefab, out _)) {
-                        dirtyChunkSet.Add(new OutdoorChunkKey(band, ChunkCoord(module.X), ChunkCoord(module.Y), visual.Key));
+                        dirtyChunkSet.Add(new OutdoorChunkKey(band, ChunkCoord(module.X), ChunkCoord(module.Y), visual.Key, gradeOwned));
                         continue;
                     }
                     var holder = new GameObject(string.IsNullOrEmpty(module.Id) ? "outdoor pivot" : module.Id + " pivot");
@@ -624,7 +630,7 @@ namespace Metro.App {
                         if (!dirtySpatial.Contains((band, cx, cy))) continue;
                         var visual = ModuleViews.Resolve(m, Array.Empty<ModuleFacts>(), catalogue);
                         if (!visual.HasModel) continue;
-                        var ck = new OutdoorChunkKey(band, cx, cy, visual.Key);
+                        var ck = new OutdoorChunkKey(band, cx, cy, visual.Key, StationViewFeature.IsGradeModule(m));
                         if (!dirtyChunkSet.Contains(ck)) continue;
                         if (!catalogue.TryGet(visual.Key, out var entry) || entry.prefab == null) continue;
                         var neighbours = OutdoorModuleViews.Neighbours(m, connections);
@@ -653,7 +659,8 @@ namespace Metro.App {
                             builtItems.Items,
                             ck.Band,
                             ck.Band,
-                            new[] { ck.Band });
+                            new[] { ck.Band },
+                            ck.GradeOwned);
                     }
                 }
 

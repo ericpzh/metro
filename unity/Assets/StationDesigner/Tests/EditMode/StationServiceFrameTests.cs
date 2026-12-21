@@ -841,7 +841,13 @@ public class StationServiceFrameTests {
             var nowQueued = new HashSet<int>();
             for (int i = 0; i < frame.Passengers.Length; i++) {
                 var passenger = frame.Passengers[i];
+                if (passenger.Activity == StationPassengerActivity.Card || passenger.Activity == StationPassengerActivity.Qr) {
+                    Assert.AreEqual(GateId, passenger.InteractionId);
+                    Assert.AreEqual(1, passenger.GateDirection);
+                }
                 if (passenger.State != StationPassengerState.Queuing || passenger.ServerId != "gate:" + GateId) continue;
+                Assert.AreEqual(GateId, passenger.InteractionId);
+                Assert.AreEqual(1, passenger.GateDirection);
                 Assert.LessOrEqual(passenger.X, 12.5 - .6, "a waiting passenger stays out of the gate");
                 nowQueued.Add(passenger.SimId);
                 if (!queued.Contains(passenger.SimId)) joinOrder.Add(passenger.SimId);
@@ -1067,6 +1073,9 @@ public class StationServiceFrameTests {
         Run(session, 120, frame => {
             foreach (var person in frame.Passengers) {
                 if (person.Activity != StationPassengerActivity.Lift) continue;
+                Assert.AreEqual(lift.Id, person.InteractionId);
+                Assert.AreEqual(2, person.LiftButtonCount);
+                Assert.That(person.LiftButton, Is.InRange(0, 1));
                 Assert.That(person.X, Is.InRange(5.0, 7.0));
                 Assert.That(person.Y, Is.InRange(5.0, 7.0));
                 Assert.That(person.Z, Is.EqualTo(frame.Lifts[0].Z + 1).Within(1e-8));

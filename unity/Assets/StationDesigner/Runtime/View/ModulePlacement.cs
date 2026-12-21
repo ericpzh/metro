@@ -75,8 +75,12 @@ namespace Metro.View {
 
         /// <summary>Canonical pivot plus rotated run, outdoor surface lift, and document-dependent curtain clearance.</summary>
         public static Vector3 Resolve(StationModuleRecord module, RuntimeCatalogue.Entry entry, StationIndex index) {
+            return ResolveOffset(module, entry?.offset ?? new Vector3(.5f, .5f, 1), index);
+        }
+
+        public static Vector3 ResolveOffset(StationModuleRecord module, Vector3 offset, StationIndex index) {
             if (module == null) return Vector3.zero;
-            var position = Position(module.Facts, entry) + StationCoordinates.Point(RunCentre(module.Facts));
+            var position = Position(module.Facts, offset) + StationCoordinates.Point(RunCentre(module.Facts));
             if (index == null) return position;
             position.y += StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module);
             if (!StationModulePlacement.IsEdgeDecor(module.Type) || StationFootprints.IsWallMounted(module)) return position;

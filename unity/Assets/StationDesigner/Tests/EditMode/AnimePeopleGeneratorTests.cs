@@ -601,7 +601,7 @@ namespace Metro.Tests {
             });
         }
 
-        static void CaptureLineup(string pngPath, int width, int height, Vector3 camPos, Vector3 lookAt, float fov, Action<GameObject> populate) {
+        internal static void CaptureLineup(string pngPath, int width, int height, Vector3 camPos, Vector3 lookAt, float fov, Action<GameObject> populate) {
             var stage = new GameObject("AnimeReviewStage");
             var camGo = new GameObject("AnimeReviewCamera");
             var lightGo = new GameObject("AnimeReviewLight");

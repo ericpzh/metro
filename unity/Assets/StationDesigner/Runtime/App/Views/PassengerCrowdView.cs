@@ -31,6 +31,9 @@ namespace Metro.App.Views {
         public double RideProgress, RideColumn, RideSeconds;
         public bool RideReverse;
         public int RailVariant;
+        // Presentation metadata survives gate admission (when ServerId is cleared).
+        public string InteractionId;
+        public int GateDirection, LiftButton, LiftButtonCount;
         /// <summary>Cumulative walked metres since spawn (the source's travel-driven gait).</summary>
         public double WalkDistance;
         /// <summary>Gait phase at spawn, 0–1; walk distance advances it.</summary>
@@ -114,6 +117,20 @@ namespace Metro.App.Views {
         }
 
         readonly StationDocument document;
+        readonly HashSet<(int x, int y, int z)> exitDecks = new();
+        public float DeckTop(double x, double y, double z) {
+            int cell = (int)Math.Floor(z + .001);
+            return exitDecks.Contains(((int)Math.Floor(x), (int)Math.Floor(y), cell - 1))
+                ? (float)(cell + StationExitOpenings.BaseHeight) : (float)z;
+        }
+
+        internal StationIndex Index => index;
+        public StationModuleRecord Interaction(string id) {
+            if (string.IsNullOrEmpty(id)) return null;
+            if (index != null) return index.TryGetModule(id, out var m) ? m : null;
+            if (document != null) foreach (var module in document.Modules) if (module.Id == id) return module;
+            return null;
+        }
         readonly StationIndex index;
         readonly Dictionary<string, StationModuleRecord> tracksById;
         readonly HashSet<(int x, int y)> exitGroundCells;
@@ -139,6 +156,7 @@ namespace Metro.App.Views {
             tracksById = reuseModulesFrom.tracksById;
             trackZs = reuseModulesFrom.trackZs;
             exitGroundCells = reuseModulesFrom.exitGroundCells;
+            exitDecks = reuseModulesFrom.exitDecks;
             nonGradeGroundCells = reuseModulesFrom.nonGradeGroundCells;
             explicitGradeCells = reuseModulesFrom.explicitGradeCells;
             rampVolumes = reuseModulesFrom.rampVolumes;
@@ -195,6 +213,10 @@ namespace Metro.App.Views {
                         }
                         break;
                     case "exit":
+                        if (module.Config.Text("style") != "virtual" && module.Config.Text("style") != "doorway") {
+                            foreach (var cell in StationFootprints.ExitFootprint(module))
+                                exitDecks.Add(((int)Math.Floor(cell.X), (int)Math.Floor(cell.Y), module.Z));
+                        }
                         if (module.Z == StationViewFeature.GroundZ) {
                             foreach (var cell in StationFootprints.ExitFootprint(module)) {
                                 int cx = (int)Math.Floor(cell.X);
@@ -438,6 +460,10 @@ namespace Metro.App.Views {
         public SkinnedMeshRenderer HairSkin;
         public SkinnedMeshRenderer BagSkin;
         internal Transform[] AnimeBones;
+        internal AnimeContactRig ContactRig;
+        internal AnimeContact.Kind LastContact;
+        internal double SampleDistance;
+        internal double SampleActivity;
         internal string PoolKey = "";
         public readonly Dictionary<string, AnimationClip> Clips =
             new Dictionary<string, AnimationClip>(StringComparer.Ordinal);
@@ -1349,6 +1375,7 @@ namespace Metro.App.Views {
                 HairSkin = hairSkin,
                 BagSkin = bagSkin,
                 AnimeBones = bones,
+                ContactRig = new AnimeContactRig(root.transform, bones),
                 Target = target,
                 Look = BuildAnimeLook(in spec, pose.Detail),
                 HasCachedLook = true,
@@ -1578,8 +1605,10 @@ namespace Metro.App.Views {
             return null;
         }
 
-        void Pose(PassengerCrowdActor actor, in PassengerPose pose, bool hasCam, Vector3 camPos, bool hasFrustum, int followId, in LodCameraParams lodParams, bool trackSeen, in StationLevelGrid grid, bool sectionClip, TrainConsistRenderer trainRenderer) {
+        void Pose(PassengerCrowdActor actor, in PassengerPose source, bool hasCam, Vector3 camPos, bool hasFrustum, int followId, in LodCameraParams lodParams, bool trackSeen, in StationLevelGrid grid, bool sectionClip, TrainConsistRenderer trainRenderer) {
             if (trackSeen) seen.Add(actor.SimId);
+            var pose = source;
+            var contact = actor.IsAnime ? AnimeContact.Resolve(ref pose, in actor.AnimeSpec, supportResolver) : default;
             actor.LastPoseDetail = pose.Detail;
 
             int band = 0;
@@ -1763,9 +1792,16 @@ namespace Metro.App.Views {
                 SyncActorTone(actor, currentMode);
             }
 
+            bool payment = actor.IsAnime && (pose.Activity == PassengerActivity.Card || pose.Activity == PassengerActivity.Qr);
+            bool walking = (payment || pose.Activity == PassengerActivity.Walk) &&
+                !(pose.WalkWeight <= .5 && (pose.HasWalkWeight || pose.WalkWeight > 1e-6));
+            bool contacting = contact.Mode != AnimeContact.Kind.None;
+            // Reserve close-up movement even on busy frames. The explicit test/benchmark cap stays authoritative.
+            bool priority = actor.IsAnime && !AnimationSampleBudgetOverride.HasValue && hasCam && distSq < 12 * 12 &&
+                (walking || contacting || actor.LastContact != contact.Mode);
             // Fast path: once this frame's animation sample budget is exhausted, skip clip/gait
             // math for already-sampled non-followed actors (the rig retains its last valid pose).
-            if (actor.Sampled && !actor.AnimationDirty && !isFollowed && globalSteadySamplesBudgetLeft <= 0) {
+            if (actor.Sampled && !actor.AnimationDirty && !isFollowed && !priority && globalSteadySamplesBudgetLeft <= 0) {
                 SkippedUnchangedAnimationThisFrame++;
                 PosedThisFrame++;
                 if (!actor.Registered) {
@@ -1803,13 +1839,16 @@ namespace Metro.App.Views {
             string clipName;
             float time;
             AnimationClip chosen;
-            if (activity == PassengerActivity.Walk) {
-                bool stand = pose.WalkWeight <= 0.5 && (pose.HasWalkWeight || pose.WalkWeight > 1e-6);
+            if (activity == PassengerActivity.Walk || payment || contacting) {
+                bool stand = !walking;
                 if (stand) {
                     clipName = IdleClipName;
                     time = 0f;
                 } else {
-                    var gait = PassengerAppearance.Gait(in actor.Look, pose.WalkDistance, pose.WalkPhase, pose.WalkWeight);
+                    // WalkDistance already includes the simulation multiplier. Account for
+                    // the stride actually baked for each skeleton, especially children.
+                    double distance = actor.IsAnime ? pose.WalkDistance / actor.ContactRig.StrideScale : pose.WalkDistance;
+                    var gait = PassengerAppearance.Gait(in actor.Look, distance, pose.WalkPhase, pose.WalkWeight);
                     clipName = PassengerAppearance.WalkClipName(actor.Look.WalkProfile);
                     time = (float)gait.SampleTime;
                 }
@@ -1841,14 +1880,23 @@ namespace Metro.App.Views {
             // transitioning clips share the bounded per-frame budget so fast camera sweeps
             // cannot trigger hundreds of synchronous SampleAnimation calls on one frame.
             bool mustSample = !actor.Sampled || isFollowed;
-            bool wantsSample = !sameClip || Mathf.Abs(actor.ClipTime - time) >= minDelta;
+            bool contactChange = actor.LastContact != contact.Mode || contacting &&
+                (posDirty || rotDirty || actor.SampleActivity != pose.ActivitySeconds || actor.SampleDistance != pose.WalkDistance);
+            bool advanced = actor.IsAnime && walking && System.Math.Abs(pose.WalkDistance - actor.SampleDistance) > .04;
+            bool wantsSample = !sameClip || contactChange || advanced || Mathf.Abs(actor.ClipTime - time) >= minDelta;
             bool nearOrClipChange = !sameClip || !hasCam || distSq <= 35f * 35f;
             bool budgetAllows = nearOrClipChange
                 ? globalSteadySamplesBudgetLeft > 0
                 : globalSteadySamplesBudgetLeft > 24;
-            if (mustSample || (wantsSample && budgetAllows)) {
-                if (!mustSample && globalSteadySamplesBudgetLeft < int.MaxValue) globalSteadySamplesBudgetLeft--;
+            if (mustSample || (wantsSample && (priority || budgetAllows))) {
+                if (!mustSample && globalSteadySamplesBudgetLeft > 0 && globalSteadySamplesBudgetLeft < int.MaxValue) globalSteadySamplesBudgetLeft--;
                 chosen.SampleAnimation(actor.Rig, Mathf.Min(time, Mathf.Max(0f, actor.LastClipLength - 0.00001f)));
+                if (actor.IsAnime) {
+                    actor.ContactRig.Apply(in contact, walking || clipName == IdleClipName);
+                    actor.LastContact = contact.Mode;
+                    actor.SampleActivity = pose.ActivitySeconds;
+                    actor.SampleDistance = pose.WalkDistance;
+                }
                 actor.ClipName = clipName;
                 actor.ClipTime = time;
                 actor.Sampled = true;
@@ -2296,6 +2344,7 @@ namespace Metro.App.Views {
         readonly List<int> alignedPriorIndex = new List<int>();
         readonly Dictionary<int, int> previousPoseIndices = new Dictionary<int, int>();
         List<PassengerPose> activePresented;
+        long tickSpan = 1;
         bool currentPosesSorted;
         bool priorPosesSorted;
         bool previousPoseIndicesBuilt;
@@ -2349,6 +2398,8 @@ namespace Metro.App.Views {
             for (int i = 0; i < list.Count; i++) {
                 var pose = list[i];
                 if (pose.SimId != id || !pose.Visible) continue;
+                // Follow the same adjusted lane, raised deck and panel turn as the body.
+                if (actor.IsAnime) AnimeContact.Resolve(ref pose, in actor.AnimeSpec, active.Support);
                 double eyeHeight = actor.IsAnime
                     ? AnimeHairCatalog.EyeHeightMetres(actor.AnimeSpec.Body) * actor.Look.Height
                     : 1.48 * actor.Look.Height;
@@ -2537,10 +2588,14 @@ namespace Metro.App.Views {
             } else {
                 currentPoses = poses;
             }
+            // If the worker advanced multiple seconds between draws, the fraction
+            // belongs to the final second, not the entire skipped interval.
+            if (tickChanged) tickSpan = reset ? 1 : Math.Max(1, clock.Tick - lastTick);
             lastTick = clock.Tick;
             lastEpoch = clock.Epoch;
 
-            float alpha = (float)clock.Fraction;
+            float alpha = view.IsAnimeMode && tickSpan > 1
+                ? (float)(1 - (1 - clock.Fraction) / tickSpan) : (float)clock.Fraction;
             List<PassengerPose> toRender;
             if ((alpha >= 1f || !hasAnyAdjacentPrior) && ReferenceEquals(currentPoses, poses)) {
                 toRender = poses;
@@ -2591,10 +2646,25 @@ namespace Metro.App.Views {
                         }
                         blend.WalkDistance = Lerp(prior.WalkDistance, current.WalkDistance, alpha);
                         blend.WalkPhase = Lerp(prior.WalkPhase, current.WalkPhase, alpha);
-                        bool startedWalking = current.Activity == PassengerActivity.Walk &&
+                        bool startedWalking = (current.Activity == PassengerActivity.Walk ||
+                            view.IsAnimeMode && (current.Activity == PassengerActivity.Qr || current.Activity == PassengerActivity.Card)) &&
                             current.WalkWeight > 0.5 &&
                             current.WalkDistance - prior.WalkDistance > 0.05;
                         blend.WalkWeight = startedWalking ? current.WalkWeight : Lerp(prior.WalkWeight, current.WalkWeight, alpha);
+                        if (view.IsAnimeMode) {
+                            // Keep walking during the approach to a stationary activity.
+                            // The motion feed publishes the destination activity at tick end.
+                            if (current.WalkDistance - prior.WalkDistance > .025 && current.WalkWeight <= .5 &&
+                                current.RidePath == null && alpha < .98f && IsOnFoot(prior.State)) {
+                                blend.Activity = PassengerActivity.Walk;
+                                blend.WalkWeight = 1;
+                                if (current.GateDirection == 0) blend.InteractionId = null;
+                            }
+                            if (current.InteractionId == null && prior.GateDirection != 0 && current.Activity == PassengerActivity.Walk) {
+                                blend.InteractionId = prior.InteractionId;
+                                blend.GateDirection = prior.GateDirection;
+                            }
+                        }
                         presented.Add(blend);
                     }
                 }

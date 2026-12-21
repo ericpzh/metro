@@ -6,7 +6,7 @@ using static UnityEngine.Mathf;
 
 namespace Metro.Editor {
     /// <summary>
-    /// Pure procedural legacy <see cref="AnimationClip"/> baker for the 22-bone runtime anime
+    /// Pure procedural legacy <see cref="AnimationClip"/> baker for the 22 core bones of the runtime anime
     /// skeleton (<see cref="AnimePeopleCatalogue.RuntimeBoneNames"/>). Generates all 49 clips
     /// matching <see cref="PassengerAppearance.ClipName"/> with zero dependency on any external
     /// FBX or review-only asset.
@@ -90,7 +90,8 @@ namespace Metro.Editor {
                 wrapMode = loop ? WrapMode.Loop : WrapMode.ClampForever,
             };
 
-            int boneCount = rig.Bones.Length;
+            // Finger poses depend on the live interaction and are applied after sampling.
+            int boneCount = AnimePeopleCatalogue.ClipBoneCount;
             var paths = rig.Paths;
             var posX = new Keyframe[steps + 1];
             var posY = new Keyframe[steps + 1];

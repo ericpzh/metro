@@ -1463,16 +1463,22 @@ namespace Metro.App {
         }
 
         /// <summary>
-        /// One saved module's grade membership. The source hides `sidewalk`, `lawn`, `tree`,
-        /// and `traffic-light` wherever they stand; `road` and other modules are grade-owned
-        /// only when they **stand on the authored datum** (`z == 0`), so underground/elevated
-        /// roads stay visible when `隐藏地面` hides the 0 m street. Structural runs are never
-        /// grade furniture even when they cross 0 m, and the entrance/exit assembly is never hidden.
+        /// One saved module's grade membership: every non-structural module standing on the
+        /// authored `0 m` datum (`z == 0`) — including `sidewalk`, `lawn`, `tree`, `road`,
+        /// `traffic-light`, `street-lamp`, `fence`, `bench`, `bin`, `busstop`, etc. — hides
+        /// with `隐藏地面`, while the same module placed off `z == 0` stays visible. Structural
+        /// runs are never grade furniture even when they cross 0 m, and the entrance/exit
+        /// assembly is never hidden.
         /// </summary>
-        public static bool IsGradeModule(StationModuleRecord module) {
-            if (module == null) return false;
-            switch (module.Type) {
-                case "sidewalk": case "lawn": case "tree": case "traffic-light": case "street-lamp": return true;
+        public static bool IsGradeModule(StationModuleRecord module) =>
+            module != null && IsGradeModule(module.Type, module.Z);
+
+        public static bool IsGradeModule(ModuleFacts module) =>
+            module != null && IsGradeModule(module.Type, module.Z);
+
+        public static bool IsGradeModule(string type, int z) {
+            if (string.IsNullOrEmpty(type)) return false;
+            switch (type) {
                 // The entrance/exit assembly keeps its pad, glazing, fascia and guidepost.
                 case "exit": case "guidepost": return false;
                 // A structural run that happens to cross the datum keeps its geometry.
@@ -1480,7 +1486,7 @@ namespace Metro.App {
                 case "stair": case "escalator": case "lift": case "walkway":
                 case "glass": case "door": case "roof": case "pillar": case "hanger": return false;
             }
-            return module.Z == GroundZ;
+            return z == GroundZ;
         }
 
         public static StationPartRole RoleOf(StationViewRecord record, Dictionary<string, StationModuleRecord> modules) {
@@ -1531,8 +1537,8 @@ namespace Metro.App {
                     switch (module.Type) {
                         case "psd": case "psd-end": case "platform-edge": return StationPartRole.Psd;
                         case "roof": return StationPartRole.Roof;
-                        case "sidewalk": case "lawn": case "tree": case "traffic-light": case "street-lamp": return StationPartRole.Ground;
-                        case "road": return module.Z == GroundZ ? StationPartRole.Ground : StationPartRole.Surface;
+                        case "sidewalk": case "lawn": case "road": return module.Z == GroundZ ? StationPartRole.Ground : StationPartRole.Surface;
+                        case "tree": case "traffic-light": case "street-lamp": return module.Z == GroundZ ? StationPartRole.Ground : StationPartRole.Prop;
                         case "sign": case "billboard": case "calligraphy": case "linemap": case "monitor": return StationPartRole.Sign;
                         case "train": return StationPartRole.Train;
                         default: return StationPartRole.Prop;

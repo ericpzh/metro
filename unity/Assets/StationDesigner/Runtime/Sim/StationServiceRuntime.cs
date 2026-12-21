@@ -98,6 +98,8 @@ namespace Metro.Sim {
             public int GateServer = -1;
             public int GateDir;
             public int GateApproachDx, GateApproachDy;
+            public string PaymentId;
+            public int PaymentDirection;
             public bool GateQueueOverflow;
             public bool GateChosen, AlignRouteStart;
             public GateFact ReservedGate;
@@ -3491,6 +3493,9 @@ namespace Metro.Sim {
                     passenger.ServerId = "";
                     passenger.GateServer = gate.Server;
                     passenger.Phase = Phase.Walking;
+                    passenger.PaymentId = gate.Id;
+                    GateApproachVector(passenger, gate, out int dx, out int dy);
+                    passenger.PaymentDirection = StationWalkGraphBuilder.GatePhysicalDir(gate.Rotation, dx, dy);
                     passenger.Activity = IdentityUnit(passenger.Id, 0x23ad) < 0.4 ? StationPassengerActivity.Qr : StationPassengerActivity.Card;
                     passenger.ActivityStart = simTime;
                     passenger.ActivityTotal = 2;
@@ -5933,6 +5938,20 @@ namespace Metro.Sim {
                 Visible = true,
             };
             double elapsed = simTime - passenger.ActivityStart;
+            if (passenger.Activity == StationPassengerActivity.Card || passenger.Activity == StationPassengerActivity.Qr) {
+                frame.InteractionId = passenger.PaymentId;
+                frame.GateDirection = passenger.PaymentDirection;
+            } else if (passenger.Phase == Phase.Queuing && gateByServer.TryGetValue(passenger.Server, out var gate)) {
+                frame.InteractionId = gate.Id;
+                GateApproachVector(passenger, gate, out int dx, out int dy);
+                frame.GateDirection = StationWalkGraphBuilder.GatePhysicalDir(gate.Rotation, dx, dy);
+            } else if (passenger.Phase == Phase.LiftRiding && liftById.TryGetValue(passenger.LiftId, out var lift)) {
+                frame.InteractionId = lift.Id;
+                frame.LiftButton = passenger.LiftDestStop;
+                frame.LiftButtonCount = lift.Stops.Length;
+            } else if (passenger.Activity == StationPassengerActivity.Vending || passenger.Activity == StationPassengerActivity.Ticket) {
+                frame.InteractionId = passenger.ActiveStopId;
+            }
             switch (passenger.Phase) {
                 case Phase.Walking:
                     frame.State = StationPassengerState.Walking;

@@ -11,7 +11,7 @@ using Debug = UnityEngine.Debug;
 
 namespace Metro.Editor {
     /// <summary>
-    /// Bakes the modular runtime <see cref="AnimePeopleCatalogue"/> (4 shared 22-bone body rigs,
+    /// Bakes the modular runtime <see cref="AnimePeopleCatalogue"/> (4 shared articulated body rigs,
     /// 49 procedural clips per body, 80 modular hair meshes + 1 shared hair ramp, 40 modular bag
     /// meshes + 1 shared neutral bag atlas, 110 passenger body+outfit assets, and 12 per-city
     /// staff uniform packs covering all 7 roles × 2 adult bodies).

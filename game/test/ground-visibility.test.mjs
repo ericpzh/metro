@@ -237,11 +237,11 @@ test('隐藏地面 is a visibility flag, not a rebuild', () => {
   )
 })
 
-test('隐藏地面 hides placed pavement, lawn, trees, roads and traffic lights', () => {
+test('隐藏地面 hides all z = 0 non-structural decor while keeping z != 0 decor and z = 0 structural/exit modules visible', () => {
   const { ctx, level } = rig(station([]))
-  const tiles = ['sidewalk', 'lawn', 'tree', 'road', 'traffic-light'].map(type => {
+  const makeRoot = (type, z) => {
     const root = new THREE.Group()
-    root.userData = { moduleType: type, levelZs: [0], groundBand: 0 }
+    root.userData = { moduleType: type, module: { type, z }, levelZs: [z], groundBand: 0 }
     root.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()))
     if (type === 'road') {
       const signal = new THREE.Group()
@@ -250,20 +250,33 @@ test('隐藏地面 hides placed pavement, lawn, trees, roads and traffic lights'
     }
     level.modules.moduleMeshes.add(root)
     return root
-  })
+  }
+  const gradeDecor = ['sidewalk', 'lawn', 'tree', 'road', 'traffic-light', 'street-lamp', 'fence', 'bench', 'bin', 'busstop']
+    .map(type => makeRoot(type, 0))
+  const upperDecor = ['sidewalk', 'lawn', 'tree', 'road', 'traffic-light', 'street-lamp', 'fence']
+    .map(type => makeRoot(type, 5))
+  const gradeStructural = ['exit', 'guidepost', 'track', 'stair', 'glass', 'door', 'roof', 'pillar', 'hanger']
+    .map(type => makeRoot(type, 0))
+  const all = [...gradeDecor, ...upperDecor, ...gradeStructural]
+
   level.setLevel(0, true)
-  assert.ok(tiles.every(root => root.visible), 'outdoor tiles draw before the toggle')
+  assert.ok(all.every(root => root.visible), 'all modules draw before hideGround is toggled')
 
   level.setHideGround(true)
-  assert.ok(tiles.every(root => !root.visible), 'outdoor tiles, roads and traffic lights are hidden with the street')
+  assert.ok(gradeDecor.every(root => !root.visible), 'z = 0 non-structural decor hides with the street')
+  assert.ok(upperDecor.every(root => root.visible), 'z != 0 trees, sidewalks, lawns, roads and lamps stay visible under hideGround')
+  assert.ok(gradeStructural.every(root => root.visible), 'z = 0 exits and structural modules stay visible under hideGround')
+
   ctx.hideUI = true
   level.applyLevel()
-  assert.ok(tiles.every(root => !root.visible), 'hidden UI does not reveal outdoor tiles')
+  assert.ok(gradeDecor.every(root => !root.visible), 'hidden UI does not reveal z = 0 street decor while hideGround is on')
+  assert.ok(upperDecor.every(root => root.visible), 'z != 0 outdoor decor stays visible in hideUI with hideGround on')
   ctx.hideUI = false
   level.applyLevel()
+
   level.setHideGround(false)
-  assert.ok(tiles.every(root => root.visible), 'the outdoor tiles return when ground is shown')
-  tiles.forEach(root => root.traverse(node => {
+  assert.ok(all.every(root => root.visible), 'all z = 0 decor returns when ground is shown')
+  all.forEach(root => root.traverse(node => {
     if (node.isMesh) { node.geometry.dispose(); node.material.dispose() }
   }))
 })

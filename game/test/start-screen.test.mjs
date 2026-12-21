@@ -117,6 +117,10 @@ test('Web start screen, TopBar, AppShell, and boot wire full menu actions and re
 
   assert.match(settingsSrc, /data-setting="graphics-quality"/)
   assert.match(settingsSrc, /data-setting="upscaling"/)
+  assert.match(settingsSrc, /data-setting="audio-master"/)
+  assert.match(settingsSrc, /data-setting="music-toggle"/)
+  assert.match(settingsSrc, /onSyncPreferencesRef\.current\s*=\s*onSyncPreferences/, 'revertToSnapshot keeps callback in a ref so parent re-renders never trigger unmount revert')
+  assert.match(startSrc, /gameMusic\.mount\(\)/, 'Web start screen mounts gameMusic so settings music preview works')
   assert.match(mainSrc, /shouldShowStartScreen\(/)
   assert.match(mainSrc, /import\('\.\/app\/boot\.tsx'\)/)
   assert.match(bootSrc, /dialogTestId="return-to-start"/)

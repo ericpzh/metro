@@ -50,7 +50,9 @@ namespace Metro.Sim {
         public double StartZ => points[0].Z;
         public double EndZ => points[points.Length - 1].Z;
 
-        public StationRidePath((double X, double Y, double Z)[] points) {
+        public double RailHalfWidth { get; }
+        public StationRidePath((double X, double Y, double Z)[] points, double railHalfWidth = 0) {
+            RailHalfWidth = railHalfWidth;
             if (points == null || points.Length < 2) throw new ArgumentException("A ride needs two or more points.", nameof(points));
             this.points = points;
             distances = new double[points.Length];
@@ -62,9 +64,34 @@ namespace Metro.Sim {
             }
         }
 
+        // Distance along the nearest inclined flight, including a short approach
+        // on either landing. All outputs follow the direction of travel.
+        public bool Flight(double progress, bool reverse, out double run, out double rise, out double along, out double startZ) {
+            double d = (reverse ? 1 - progress : progress) * Length;
+            run = rise = along = startZ = 0;
+            double best = .38;
+            for (int i = 1; i < points.Length; i++) {
+                var a = points[i - 1]; var b = points[i];
+                if (Math.Abs(b.Z - a.Z) < .001) continue;
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                double horizontal = Math.Sqrt(dx * dx + dy * dy);
+                if (horizontal < .2) continue;
+                double gap = Math.Max(0, Math.Max(distances[i - 1] - d, d - distances[i]));
+                if (gap >= best) continue;
+                best = gap;
+                run = horizontal;
+                rise = reverse ? a.Z - b.Z : b.Z - a.Z;
+                startZ = reverse ? b.Z : a.Z;
+                double offset = reverse ? distances[i] - d : d - distances[i - 1];
+                double length = distances[i] - distances[i - 1];
+                along = offset < 0 ? offset : offset > length ? horizontal + offset - length : offset * horizontal / length;
+            }
+            return run > 0;
+        }
+
         public bool SameGeometry(StationRidePath other) {
             if (ReferenceEquals(this, other)) return true;
-            if (other == null || other.points.Length != points.Length) return false;
+            if (other == null || other.RailHalfWidth != RailHalfWidth || other.points.Length != points.Length) return false;
             for (int i = 0; i < points.Length; i++) if (points[i] != other.points[i]) return false;
             return true;
         }
@@ -129,6 +156,9 @@ namespace Metro.Sim {
         public double RideProgress, RideColumn, RideSeconds;
         public bool RideReverse;
         public int RailVariant;
+        // Presentation metadata survives gate admission (when ServerId is cleared).
+        public string InteractionId;
+        public int GateDirection, LiftButton, LiftButtonCount;
         /// <summary>Cumulative walked metres since spawn (the source's travel-driven gait).</summary>
         public double WalkDistance;
         /// <summary>Gait phase at spawn, 0–1; walk distance advances it.</summary>

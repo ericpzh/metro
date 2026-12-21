@@ -124,10 +124,11 @@ export function setUiScale(scale: number, options?: { persist?: boolean }): void
   } catch { /* Keep the session preference. */ }
 }
 
-export function resetUiScale(): void {
+export function resetUiScale(options?: { persist?: boolean }): void {
   const { width, height } = viewportDimensions()
   const defaultScale = defaultUiScaleForViewport(width, height)
   applyScale({ scale: defaultScale, defaultScale, custom: false })
+  if (options?.persist === false) return
   try {
     if (typeof localStorage !== 'undefined') localStorage.removeItem(UI_SCALE_STORAGE_KEY)
   } catch { /* Keep the session preference. */ }

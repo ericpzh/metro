@@ -282,6 +282,10 @@ test('Unity start screen and expanded settings page keep pure-DOM controls, requ
   assert.match(settingsSource, /data-setting="antialiasing"/)
   assert.match(settingsSource, /data-setting="edge-scrolling"/)
   assert.match(settingsSource, /data-setting="share-stats"/)
+  assert.match(settingsSource, /data-setting="audio-master"/)
+  assert.match(settingsSource, /data-setting="music-toggle"/)
+  assert.match(settingsSource, /onSyncPreferencesRef\.current\s*=\s*onSyncPreferences/, 'parent re-renders must never re-run unmount revertToSnapshot')
+  assert.match(startSource, /const syncStartPreferences = useCallback/, 'UnityStartScreen passes a stable onSyncPreferences callback')
   assert.doesNotMatch(settingsSource, /<select\b/, 'desktop offscreen WebView2 overlay cannot capture native OS <select> popups')
   assert.doesNotMatch(settingsSource, /type="color"/, 'desktop offscreen WebView2 overlay cannot capture native OS color pickers')
 

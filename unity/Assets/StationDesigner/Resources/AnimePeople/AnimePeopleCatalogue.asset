@@ -40,6 +40,34 @@ MonoBehaviour:
     - Satchel
     - SkirtFront
     - SkirtBack
+    - LeftThumb
+    - LeftThumbEnd
+    - LeftIndex
+    - LeftIndexMid
+    - LeftIndexEnd
+    - LeftMiddle
+    - LeftMiddleMid
+    - LeftMiddleEnd
+    - LeftRing
+    - LeftRingMid
+    - LeftRingEnd
+    - LeftLittle
+    - LeftLittleMid
+    - LeftLittleEnd
+    - RightThumb
+    - RightThumbEnd
+    - RightIndex
+    - RightIndexMid
+    - RightIndexEnd
+    - RightMiddle
+    - RightMiddleMid
+    - RightMiddleEnd
+    - RightRing
+    - RightRingMid
+    - RightRingEnd
+    - RightLittle
+    - RightLittleMid
+    - RightLittleEnd
     clips:
     - {fileID: -8056447945415053741, guid: abae9e5a0a102aa478a27a87dec24059, type: 2}
     - {fileID: -3721008769883162246, guid: abae9e5a0a102aa478a27a87dec24059, type: 2}
@@ -224,6 +252,34 @@ MonoBehaviour:
     - Satchel
     - SkirtFront
     - SkirtBack
+    - LeftThumb
+    - LeftThumbEnd
+    - LeftIndex
+    - LeftIndexMid
+    - LeftIndexEnd
+    - LeftMiddle
+    - LeftMiddleMid
+    - LeftMiddleEnd
+    - LeftRing
+    - LeftRingMid
+    - LeftRingEnd
+    - LeftLittle
+    - LeftLittleMid
+    - LeftLittleEnd
+    - RightThumb
+    - RightThumbEnd
+    - RightIndex
+    - RightIndexMid
+    - RightIndexEnd
+    - RightMiddle
+    - RightMiddleMid
+    - RightMiddleEnd
+    - RightRing
+    - RightRingMid
+    - RightRingEnd
+    - RightLittle
+    - RightLittleMid
+    - RightLittleEnd
     clips:
     - {fileID: 7880590045528513977, guid: 036b5f1d1322ac642b4b3f35e67eb3af, type: 2}
     - {fileID: -5375395001156391213, guid: 036b5f1d1322ac642b4b3f35e67eb3af, type: 2}
@@ -408,6 +464,34 @@ MonoBehaviour:
     - Satchel
     - SkirtFront
     - SkirtBack
+    - LeftThumb
+    - LeftThumbEnd
+    - LeftIndex
+    - LeftIndexMid
+    - LeftIndexEnd
+    - LeftMiddle
+    - LeftMiddleMid
+    - LeftMiddleEnd
+    - LeftRing
+    - LeftRingMid
+    - LeftRingEnd
+    - LeftLittle
+    - LeftLittleMid
+    - LeftLittleEnd
+    - RightThumb
+    - RightThumbEnd
+    - RightIndex
+    - RightIndexMid
+    - RightIndexEnd
+    - RightMiddle
+    - RightMiddleMid
+    - RightMiddleEnd
+    - RightRing
+    - RightRingMid
+    - RightRingEnd
+    - RightLittle
+    - RightLittleMid
+    - RightLittleEnd
     clips:
     - {fileID: 4177124442718403139, guid: 3303a840d7c080f458c5e90dc9d376b7, type: 2}
     - {fileID: -9028727306455120373, guid: 3303a840d7c080f458c5e90dc9d376b7, type: 2}
@@ -592,6 +676,34 @@ MonoBehaviour:
     - Satchel
     - SkirtFront
     - SkirtBack
+    - LeftThumb
+    - LeftThumbEnd
+    - LeftIndex
+    - LeftIndexMid
+    - LeftIndexEnd
+    - LeftMiddle
+    - LeftMiddleMid
+    - LeftMiddleEnd
+    - LeftRing
+    - LeftRingMid
+    - LeftRingEnd
+    - LeftLittle
+    - LeftLittleMid
+    - LeftLittleEnd
+    - RightThumb
+    - RightThumbEnd
+    - RightIndex
+    - RightIndexMid
+    - RightIndexEnd
+    - RightMiddle
+    - RightMiddleMid
+    - RightMiddleEnd
+    - RightRing
+    - RightRingMid
+    - RightRingEnd
+    - RightLittle
+    - RightLittleMid
+    - RightLittleEnd
     clips:
     - {fileID: -6134164515509443789, guid: db05145ca0023da4682214ed6aa99639, type: 2}
     - {fileID: -632382513776381763, guid: db05145ca0023da4682214ed6aa99639, type: 2}
@@ -757,882 +869,882 @@ MonoBehaviour:
   - body: 0
     cutIndex: 0
     hatCompressed: 0
-    mesh: {fileID: -7830313935559767336, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 925746415579817400, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 0
     hatCompressed: 1
-    mesh: {fileID: 5063135693819660828, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 674655380377991729, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 1
     hatCompressed: 0
-    mesh: {fileID: 8060301394548232016, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 3477099300006805035, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 1
     hatCompressed: 1
-    mesh: {fileID: -5820632066302130976, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 8400133118382851961, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 2
     hatCompressed: 0
-    mesh: {fileID: -4368472920096812680, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -7786541441430973710, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 2
     hatCompressed: 1
-    mesh: {fileID: -5733193504291410910, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2058982317019768134, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 3
     hatCompressed: 0
-    mesh: {fileID: 6697829671283498983, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -4951564154374838026, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 3
     hatCompressed: 1
-    mesh: {fileID: 5248025515968358609, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 9073791675126499331, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 4
     hatCompressed: 0
-    mesh: {fileID: 8805520677805293150, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 7730852179302712468, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 4
     hatCompressed: 1
-    mesh: {fileID: 4293366972246882588, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 1520828817121005833, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 5
     hatCompressed: 0
-    mesh: {fileID: -4976792396149599444, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -8247081969045711354, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 5
     hatCompressed: 1
-    mesh: {fileID: -8523941963670407755, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -24225519772547253, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 6
     hatCompressed: 0
-    mesh: {fileID: 4485911009348954719, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 4567234825980915467, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 6
     hatCompressed: 1
-    mesh: {fileID: -6124934900637110958, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 5559226564814424688, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 7
     hatCompressed: 0
-    mesh: {fileID: 9099912648514081662, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 6239881130325500773, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 7
     hatCompressed: 1
-    mesh: {fileID: -5360654692038287335, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 7478194483080976161, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 8
     hatCompressed: 0
-    mesh: {fileID: 3137396658710888271, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2073260676991302604, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 8
     hatCompressed: 1
-    mesh: {fileID: 5648114602124348375, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 7021953487383793767, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 9
     hatCompressed: 0
-    mesh: {fileID: 7050215615007589461, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 7874382136087798045, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 0
     cutIndex: 9
     hatCompressed: 1
-    mesh: {fileID: 1633589969620023800, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -5014803584964950279, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 0
     hatCompressed: 0
-    mesh: {fileID: 4568817283061317561, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 9167528570797560781, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 0
     hatCompressed: 1
-    mesh: {fileID: -1842935860617360434, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 9062175973524717607, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 1
     hatCompressed: 0
-    mesh: {fileID: 4076531522250515983, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 7938526408618557663, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 1
     hatCompressed: 1
-    mesh: {fileID: 6113660827127141421, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -4640609415620097923, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 2
     hatCompressed: 0
-    mesh: {fileID: -7734950626386465093, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2791574063429689802, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 2
     hatCompressed: 1
-    mesh: {fileID: 6982895250384187460, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 4923544290593186329, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 3
     hatCompressed: 0
-    mesh: {fileID: -8591634018503292849, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -4533851883342978482, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 3
     hatCompressed: 1
-    mesh: {fileID: 4272891237950039184, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -6798160970191366296, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 4
     hatCompressed: 0
-    mesh: {fileID: 1306168102420431674, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -6013231163875137451, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 4
     hatCompressed: 1
-    mesh: {fileID: -5641185154849502405, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -5655524362982087257, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 5
     hatCompressed: 0
-    mesh: {fileID: 910515729557802091, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -1291006201560039922, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 5
     hatCompressed: 1
-    mesh: {fileID: -8547059803896262141, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 472213583212555108, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 6
     hatCompressed: 0
-    mesh: {fileID: 4890338634772708406, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 1702244830268960500, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 6
     hatCompressed: 1
-    mesh: {fileID: 3165704653498410402, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 8633561565959594630, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 7
     hatCompressed: 0
-    mesh: {fileID: -4019351924007370868, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -7955256554601802420, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 7
     hatCompressed: 1
-    mesh: {fileID: -7007172622404124382, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2756698520032113106, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 8
     hatCompressed: 0
-    mesh: {fileID: -8608646377195354069, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -6220102221698781510, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 8
     hatCompressed: 1
-    mesh: {fileID: -5952888569987246742, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 2626710487323196207, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 9
     hatCompressed: 0
-    mesh: {fileID: 2017020385643648063, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2805013395026251958, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 1
     cutIndex: 9
     hatCompressed: 1
-    mesh: {fileID: -8287662443779051591, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -1308634356769027553, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 0
     hatCompressed: 0
-    mesh: {fileID: -5410221873112181271, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 7480440164788817603, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 0
     hatCompressed: 1
-    mesh: {fileID: 8959116071565282155, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 4521060742701482480, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 1
     hatCompressed: 0
-    mesh: {fileID: -610345398745897006, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 583988005243231184, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 1
     hatCompressed: 1
-    mesh: {fileID: -2108521219058836993, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2152800500769411069, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 2
     hatCompressed: 0
-    mesh: {fileID: -3359369668821268178, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 7264200069868829656, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 2
     hatCompressed: 1
-    mesh: {fileID: 6413601769919044159, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -984805036031817770, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 3
     hatCompressed: 0
-    mesh: {fileID: -2246697172543017195, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -5281903386514391365, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 3
     hatCompressed: 1
-    mesh: {fileID: -554615989223488683, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 3224064702402052857, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 4
     hatCompressed: 0
-    mesh: {fileID: 3219368922936003784, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 8493891878795623258, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 4
     hatCompressed: 1
-    mesh: {fileID: -2965221071960374488, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2085850159498868534, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 5
     hatCompressed: 0
-    mesh: {fileID: 4744081026734929835, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -4480364825502746861, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 5
     hatCompressed: 1
-    mesh: {fileID: -630248964390294144, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 6380753687683330571, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 6
     hatCompressed: 0
-    mesh: {fileID: -6257234995640353374, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2026898275532812184, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 6
     hatCompressed: 1
-    mesh: {fileID: -37705482344303112, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 3959184439327130243, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 7
     hatCompressed: 0
-    mesh: {fileID: -8227014473257006238, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -354296691923824347, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 7
     hatCompressed: 1
-    mesh: {fileID: 2379797478285791718, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -6190289190878142421, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 8
     hatCompressed: 0
-    mesh: {fileID: -6199560501304031523, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 6798218847888267076, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 8
     hatCompressed: 1
-    mesh: {fileID: -2623217915651952045, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -1671211272277907522, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 9
     hatCompressed: 0
-    mesh: {fileID: -3256277299948288094, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 2116465361386273140, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 2
     cutIndex: 9
     hatCompressed: 1
-    mesh: {fileID: -301550508724230539, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 5433358722254954411, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 0
     hatCompressed: 0
-    mesh: {fileID: 2665629468620785769, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -4764504923216112961, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 0
     hatCompressed: 1
-    mesh: {fileID: 7337648711861311137, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -9089886605956192450, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 1
     hatCompressed: 0
-    mesh: {fileID: 5495940867926200155, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -8907156772466905437, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 1
     hatCompressed: 1
-    mesh: {fileID: 4701908845341862166, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2215279061507929384, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 2
     hatCompressed: 0
-    mesh: {fileID: 8517544728054920829, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 22711416309055832, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 2
     hatCompressed: 1
-    mesh: {fileID: 571384265347902668, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 6167754144187280184, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 3
     hatCompressed: 0
-    mesh: {fileID: 5332713712799182429, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 6590842486840524220, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 3
     hatCompressed: 1
-    mesh: {fileID: 4667801957875295436, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -1136966145383561844, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 4
     hatCompressed: 0
-    mesh: {fileID: 6058142292250258094, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 5062333178621060906, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 4
     hatCompressed: 1
-    mesh: {fileID: 1714928858898816402, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -9131452878407437763, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 5
     hatCompressed: 0
-    mesh: {fileID: 1137755578585859035, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -4067102525691327376, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 5
     hatCompressed: 1
-    mesh: {fileID: -6019570846213118379, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 3527277779704392367, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 6
     hatCompressed: 0
-    mesh: {fileID: 3020062661529165867, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 7137527058387925557, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 6
     hatCompressed: 1
-    mesh: {fileID: -3558636152908106927, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 4238732520875879407, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 7
     hatCompressed: 0
-    mesh: {fileID: -5076207465203516340, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -4744152118937162254, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 7
     hatCompressed: 1
-    mesh: {fileID: -2772644910877716729, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 4645092122979965399, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 8
     hatCompressed: 0
-    mesh: {fileID: 510182315654547046, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 8967955309364412815, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 8
     hatCompressed: 1
-    mesh: {fileID: -3044477144571338258, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 5898950356471616924, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 9
     hatCompressed: 0
-    mesh: {fileID: -676108357795557510, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: -2201704399464884682, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   - body: 3
     cutIndex: 9
     hatCompressed: 1
-    mesh: {fileID: 2502808963683486533, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
+    mesh: {fileID: 7213092520827106242, guid: 4f7385ec9d05ef145aee45b576234f3c, type: 2}
   bags:
   - body: 0
     bagId: daypack
-    mesh: {fileID: 4501497163329233785, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -7446102076441263431, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 0
     bagId: hiking
-    mesh: {fileID: 4397732364089748561, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 8267393031780078049, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 0
     bagId: shoulder-left
-    mesh: {fileID: 2126828592814294723, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 2671432216323619226, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 0
     bagId: shoulder-right
-    mesh: {fileID: 4781570516339281716, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 135609011213364224, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 0
     bagId: crossbody-left
-    mesh: {fileID: 7714059977646539197, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -9025572790132262138, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 0
     bagId: crossbody-right
-    mesh: {fileID: 7245969261367917271, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -533710595008908067, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 0
     bagId: handbag-left
-    mesh: {fileID: 3468636269065599177, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 3313287471957296223, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 0
     bagId: handbag-right
-    mesh: {fileID: -4980311147352886904, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -4336462651821991243, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 0
     bagId: purse-left
-    mesh: {fileID: -958677429089268036, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 5729065459915774702, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 0
     bagId: purse-right
-    mesh: {fileID: 935121337062723207, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 6635602023306390379, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: daypack
-    mesh: {fileID: 1088766412810910034, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 8920417016050495548, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: hiking
-    mesh: {fileID: 7423286376529702175, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -6583941022350983147, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: shoulder-left
-    mesh: {fileID: 127981662118186363, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 6445739360487360512, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: shoulder-right
-    mesh: {fileID: 7018862851092096962, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -721854524413298332, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: crossbody-left
-    mesh: {fileID: 1231275159968989453, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 1342767015045352511, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: crossbody-right
-    mesh: {fileID: 8930227050927127755, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -731294732971501881, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: handbag-left
-    mesh: {fileID: -7708479506124776585, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 2790452970076559125, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: handbag-right
-    mesh: {fileID: 8739032889990269010, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 2298738082553151094, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: purse-left
-    mesh: {fileID: 2222802722805508311, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -3395585621322035325, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 1
     bagId: purse-right
-    mesh: {fileID: 4379593073884006181, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 1184753441489903417, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: daypack
-    mesh: {fileID: -6002710573865212700, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 8260451034183406122, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: hiking
-    mesh: {fileID: 741602141848147694, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -349124601353730069, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: shoulder-left
-    mesh: {fileID: 6411633586582863867, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -5186503719724703380, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: shoulder-right
-    mesh: {fileID: -3888515488630417337, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 3608370207711587521, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: crossbody-left
-    mesh: {fileID: -3627653491620145934, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 3442113451108848410, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: crossbody-right
-    mesh: {fileID: 125068399253696513, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 1835837511345700982, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: handbag-left
-    mesh: {fileID: -702004151774570664, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -1717039570343199237, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: handbag-right
-    mesh: {fileID: -2801794880932958967, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -1551329994583470155, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: purse-left
-    mesh: {fileID: 4184387143528517027, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 773673071493105822, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 2
     bagId: purse-right
-    mesh: {fileID: 6922413374748670815, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -5291328235155329773, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: daypack
-    mesh: {fileID: -876959075091600697, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 2017019944538804801, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: hiking
-    mesh: {fileID: 6499276445455452572, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -840238967908649067, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: shoulder-left
-    mesh: {fileID: 4060003778804640152, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 6343703552551374160, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: shoulder-right
-    mesh: {fileID: -1694219915038564017, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -7285500350972011065, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: crossbody-left
-    mesh: {fileID: 2830199909363621950, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -1401011393322690033, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: crossbody-right
-    mesh: {fileID: 2577087366878060559, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -7722697662870461238, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: handbag-left
-    mesh: {fileID: -7550441610832213145, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 2205398550064399238, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: handbag-right
-    mesh: {fileID: -5403868684644247433, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: 2385486507414263017, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: purse-left
-    mesh: {fileID: 5100341039237954008, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -799585612055441332, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   - body: 3
     bagId: purse-right
-    mesh: {fileID: -3828877371787726202, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
+    mesh: {fileID: -5740650346321193681, guid: d3f043e2d9985e54390bb4e25b0c30d4, type: 2}
   outfits:
   - body: 0
     outfitId: commuter
-    mesh: {fileID: -6838945945052282942, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -1050500304589219075, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: fda86821c95efc749947ed5dd5b2cd23, type: 3}
   - body: 0
     outfitId: stripe
-    mesh: {fileID: 3623535309101574594, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -6186004593034467460, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: e1710c6e44d50e24cb15feada5a5223c, type: 3}
   - body: 0
     outfitId: trail
-    mesh: {fileID: -1799324162120835644, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -2940460340111949983, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: b63cbf8e54b3ce742928020bddb26f2a, type: 3}
   - body: 0
     outfitId: navy-suit
-    mesh: {fileID: -710654993495562108, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -742114901587634332, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 82ac8e0a6d7ac3c469ff8b3a6d3c7c79, type: 3}
   - body: 0
     outfitId: charcoal-suit
-    mesh: {fileID: 3564892027329539565, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 7602318900586192025, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: e6d26a5e468f6d446a6294d7914d8735, type: 3}
   - body: 0
     outfitId: beige-blazer
-    mesh: {fileID: -8984831771452379787, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 1526624587396560258, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 0a7dd23258b67d040b69cf40f4168924, type: 3}
   - body: 0
     outfitId: tee-shorts
-    mesh: {fileID: 2836029604559950716, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -6514222077320743214, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 6052ae9eb12fabf47bcf41dfb09be5f8, type: 3}
   - body: 0
     outfitId: polo-shorts
-    mesh: {fileID: -1310867241468860761, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 6321765612119542111, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 0a4c3c44ea0390342bd0b4750c5926ca, type: 3}
   - body: 0
     outfitId: tee-skirt
-    mesh: {fileID: 110312329101681431, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 1987036804587070554, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 03825423d04b18642a4ee57d51069ae0, type: 3}
   - body: 0
     outfitId: blouse-skirt
-    mesh: {fileID: -6969471058408388696, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -3264366639166426368, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 74449e9a739d3904bad3ac99620b8b13, type: 3}
   - body: 0
     outfitId: white-denim
-    mesh: {fileID: 2455959217908961577, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -8948931951504378104, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 9ecd80f1768358147adf7b57fc957aad, type: 3}
   - body: 0
     outfitId: navy-sand
-    mesh: {fileID: -3991419222187475528, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 4796265385107085017, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 7ae7411a4c79dd94a86ccdabad410e89, type: 3}
   - body: 0
     outfitId: sage-stone
-    mesh: {fileID: -5732308060827719256, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -8626663549334305764, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 1d5b55ce19cd35141aaea02d5b45dab4, type: 3}
   - body: 0
     outfitId: coral-navy
-    mesh: {fileID: -4303711822458623135, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -613207189676676101, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 80438dff5d4d4e549a77bdfb02c394ec, type: 3}
   - body: 0
     outfitId: blue-cream
-    mesh: {fileID: 4339436104258727253, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 348166788598326449, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 818fe0ad94c70e64990c7c573583fd91, type: 3}
   - body: 0
     outfitId: burgundy-sand
-    mesh: {fileID: -5913160268816085392, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 42712965520157002, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: dd841cf325725194e82aff111acd94c1, type: 3}
   - body: 0
     outfitId: cream-navy
-    mesh: {fileID: -9210157478664786600, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -2919678829134025992, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 955c681ee64d4cb4192f259a362a92ef, type: 3}
   - body: 0
     outfitId: olive-charcoal
-    mesh: {fileID: -8292385748625804841, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -1537246357676275494, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 24a6fff79ab827745960b64b036560f5, type: 3}
   - body: 0
     outfitId: blue-navy-skirt
-    mesh: {fileID: -1558615019391323948, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -8361803052091969672, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 53d9dea06f5330e468eda76174220742, type: 3}
   - body: 0
     outfitId: rose-slate-skirt
-    mesh: {fileID: 3669932276911927906, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 1336378438682628449, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: c2e5f392efdb4b347ac0e7e62cd62826, type: 3}
   - body: 0
     outfitId: street-trench
-    mesh: {fileID: -1769899964308316113, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -7641859807428111488, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 5fc434e74ec57f142b7490e3af60beb1, type: 3}
   - body: 0
     outfitId: street-suit
-    mesh: {fileID: 4399310899833502268, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -6403629850864078682, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 4a949630201340c48b358aaab4921233, type: 3}
   - body: 0
     outfitId: street-field
-    mesh: {fileID: 5140848367603719248, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -4960860190156764565, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: fdc2458f549cc6345a33fc5221787192, type: 3}
   - body: 0
     outfitId: street-cardigan
-    mesh: {fileID: -4823244464018646882, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -6421019524505176509, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: e72902a57cdb9784b8832ea79c3b4e9e, type: 3}
   - body: 0
     outfitId: street-denim
-    mesh: {fileID: 3716872425055907920, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -8137985044902481073, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 8050595cd613a014cb463b2e88e1e23c, type: 3}
   - body: 0
     outfitId: street-vest
-    mesh: {fileID: 5421215092718578864, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -5960111666572254780, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: aebcf8efd90d0a348b8e9a8dbe7bc51f, type: 3}
   - body: 0
     outfitId: street-rain
-    mesh: {fileID: 1021129103521559744, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 4972903669120562332, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: c77e9129944905b49a47972495cc28cc, type: 3}
   - body: 0
     outfitId: street-breton
-    mesh: {fileID: 4625162811809014311, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -1312019622910586319, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 03329034cf28c9d40af2f239ae0305e2, type: 3}
   - body: 0
     outfitId: street-hoodie
-    mesh: {fileID: 5570977927597206374, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: 8974109953760509141, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: 275400824b3c307449c27008cd7b89d1, type: 3}
   - body: 0
     outfitId: street-bomber
-    mesh: {fileID: 8500502353816377488, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
+    mesh: {fileID: -4600027955091965427, guid: cbf3061f335bb82449bc21b34c71c646, type: 2}
     atlas: {fileID: 2800000, guid: e5ac9cfabd0f81c48b6fc15c07a699af, type: 3}
   - body: 1
     outfitId: commuter
-    mesh: {fileID: -5279375606832109012, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -5641093164833010717, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 86cdd7abe7b9d2247987a9fa014a95dc, type: 3}
   - body: 1
     outfitId: stripe
-    mesh: {fileID: 3017431077015771309, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: 8477680749684731285, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 76e01820cc338ac41bc8b7326a44d5fa, type: 3}
   - body: 1
     outfitId: beach
-    mesh: {fileID: -2797883019773295019, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: 8261523611426989813, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 0e812f915f095c447a9230bc59e0d490, type: 3}
   - body: 1
     outfitId: navy-suit
-    mesh: {fileID: 1427338914495400738, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -4135644545511624761, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: adcfef9438f74c949accba5d12734123, type: 3}
   - body: 1
     outfitId: charcoal-suit
-    mesh: {fileID: -7660552270475939636, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -1688674973406000679, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 70b21e21bbacf3547b1a386060498cbe, type: 3}
   - body: 1
     outfitId: beige-blazer
-    mesh: {fileID: 8171491205072974687, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: 5411601864569728473, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: e14233e7caaad2341a827466f62b1dde, type: 3}
   - body: 1
     outfitId: tee-shorts
-    mesh: {fileID: 9098551788507397772, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: 4837272772672928141, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: e026c439b390c1843b84713342272c5d, type: 3}
   - body: 1
     outfitId: polo-shorts
-    mesh: {fileID: 2399135748656986058, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -5115866325585671886, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 1d8acb4209aca5e43b78175a8c5e2d68, type: 3}
   - body: 1
     outfitId: sport-shorts
-    mesh: {fileID: -2045312698685044265, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -195926063965527050, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: c95d8867d0817174ba4367be6a415753, type: 3}
   - body: 1
     outfitId: casual-shirt
-    mesh: {fileID: 2777872043190578276, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: 8501571748822896713, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 01fd55e11bdc98a45bb26707d3e53908, type: 3}
   - body: 1
     outfitId: white-denim
-    mesh: {fileID: -4140099635186629679, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -2186955608125854505, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: a4d667a3492b4064ca86b6aafdedf48f, type: 3}
   - body: 1
     outfitId: navy-sand
-    mesh: {fileID: -6112967363330307106, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -315733435594611765, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: ab67e415a0c2e494c8aba05737e79339, type: 3}
   - body: 1
     outfitId: sage-stone
-    mesh: {fileID: -4708360387550327139, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: 5435904975893385142, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 35ac0ee16c4991f4a9673f8b84f4dbb3, type: 3}
   - body: 1
     outfitId: coral-navy
-    mesh: {fileID: -4273967725158797349, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: 7348856964379618129, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 8215658df7de96a41bc3d95c71413bd9, type: 3}
   - body: 1
     outfitId: blue-cream
-    mesh: {fileID: 9119918069591794668, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -7332842193388712577, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: c0c6c7da6cdf54c428f9f3dd5213ac16, type: 3}
   - body: 1
     outfitId: burgundy-sand
-    mesh: {fileID: 6412364562927880308, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -5163516388909563099, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 9b375d8bb0341fd4884681587a1060e8, type: 3}
   - body: 1
     outfitId: cream-navy
-    mesh: {fileID: -6714927089230810173, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -421212834629194810, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 6b0c9a85e340e994c8e610812cf68371, type: 3}
   - body: 1
     outfitId: olive-charcoal
-    mesh: {fileID: -7269856038917860204, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -5701352965143300992, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 15730e02616ca5343aed15038b3947c9, type: 3}
   - body: 1
     outfitId: black-khaki
-    mesh: {fileID: 8720098478685706919, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -4207016028483154607, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 420ae6b6467e85e4f8e76a1619d5a7cf, type: 3}
   - body: 1
     outfitId: slate-suit
-    mesh: {fileID: 3057474989622859705, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: 6945364835886956212, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: b90ba6798d6ad7f4a91d15420770702d, type: 3}
   - body: 1
     outfitId: street-trench
-    mesh: {fileID: 4514337890453976593, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -8103529708970107509, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 043c9baf47008d740b1abc4ac70bb50b, type: 3}
   - body: 1
     outfitId: street-suit
-    mesh: {fileID: 5632016543368558873, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: 4780570810594204722, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 9b56b164b2d3c5b439d972e56fd07c59, type: 3}
   - body: 1
     outfitId: street-field
-    mesh: {fileID: -3727234503735280339, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -4063773411798582560, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: c106eed077edf444d92f7d26e50fae6b, type: 3}
   - body: 1
     outfitId: street-denim
-    mesh: {fileID: 4824781594908098826, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -626798008307911589, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: cadc96f0eadcdef438e4703fcd6caa7f, type: 3}
   - body: 1
     outfitId: street-vest
-    mesh: {fileID: -5617386965509898090, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -664502088167426631, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: e4343ebc8179390458fd74667b24f877, type: 3}
   - body: 1
     outfitId: street-breton
-    mesh: {fileID: -7407180816056428788, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -5326274956579560897, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 2054bf5e4cf792b4eaa2f333c82eca6c, type: 3}
   - body: 1
     outfitId: street-bomber
-    mesh: {fileID: -3233399019933980472, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
+    mesh: {fileID: -6694669842771547708, guid: e49aa6bd3ba404e49b8626182c704b3f, type: 2}
     atlas: {fileID: 2800000, guid: 99d5d26ef74ca3f41a95ec41e1543f9d, type: 3}
   - body: 2
     outfitId: commuter
-    mesh: {fileID: 3845262185330486596, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: -6064660454011597241, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: a1274925ec2f7624487e2e61648174ed, type: 3}
   - body: 2
     outfitId: stripe
-    mesh: {fileID: -654547622647066276, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 1539430809677514380, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 09d9e856a10e79a4aa2e655dc41a6f82, type: 3}
   - body: 2
     outfitId: beach
-    mesh: {fileID: -4336213847710567344, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 237407437750654952, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 0299eae57409c0c47bd56db4d0a47339, type: 3}
   - body: 2
     outfitId: navy-suit
-    mesh: {fileID: 7581787438470650289, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 5370353434990871339, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: b517c4776ba1cb0439cd5c8848cdb0ce, type: 3}
   - body: 2
     outfitId: charcoal-suit
-    mesh: {fileID: 4903298002642081439, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: -8850809393369523266, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: f07fdc0cd8120104680bf8d8433ad7b0, type: 3}
   - body: 2
     outfitId: beige-blazer
-    mesh: {fileID: -1730448245617071086, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 922104634058212320, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 7a547769be8c274498dbca918b711f2f, type: 3}
   - body: 2
     outfitId: tee-shorts
-    mesh: {fileID: -4051069414731285823, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 9049751848111456884, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 45ef9bddafa25c541a85f31e575ff9ef, type: 3}
   - body: 2
     outfitId: polo-shorts
-    mesh: {fileID: -3571626694218190941, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 6769368675332807907, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 721592f5cca034044aaa037e2ee44113, type: 3}
   - body: 2
     outfitId: sport-shorts
-    mesh: {fileID: -7956401848222524780, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: -3932320405567795330, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 3402e2d61156dc24c8030fbd816e429c, type: 3}
   - body: 2
     outfitId: casual-shirt
-    mesh: {fileID: -542144159377239283, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 4438673398417307031, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 28ebf5169ae1e7a4b84fea01ab94d448, type: 3}
   - body: 2
     outfitId: white-denim
-    mesh: {fileID: 1900049269571099538, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 1290472515399487142, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 8a7d90192dfb1d4448a52f3110dec06d, type: 3}
   - body: 2
     outfitId: navy-sand
-    mesh: {fileID: -4983695102973904154, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 4364023546560378570, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 0d4b321a8a799ae4998c72eed942f68c, type: 3}
   - body: 2
     outfitId: sage-stone
-    mesh: {fileID: 4190547065823732717, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 2087037862016987208, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: fcf2cc0068177fb4fb7a2e6729b76092, type: 3}
   - body: 2
     outfitId: coral-navy
-    mesh: {fileID: 220395564592589774, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 1045872277412003065, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 47965fd83080e54479a5359736d44592, type: 3}
   - body: 2
     outfitId: blue-cream
-    mesh: {fileID: 1660364834308043681, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 3539601540312474173, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 530527701ac5ab749a81c3fd6882e463, type: 3}
   - body: 2
     outfitId: burgundy-sand
-    mesh: {fileID: -7113529668369751157, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: -3038737852091427059, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: a79d8d21d03d49b4b88d6c13be59f14d, type: 3}
   - body: 2
     outfitId: cream-navy
-    mesh: {fileID: 2250552989568306479, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: -4559965746981293455, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 3b8a6c592a2890743a2f6047fc2b472c, type: 3}
   - body: 2
     outfitId: olive-charcoal
-    mesh: {fileID: -1797848309802663410, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 6557805433687241105, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 4e714cee5af1b704593ce7b0ff9660bc, type: 3}
   - body: 2
     outfitId: black-khaki
-    mesh: {fileID: -3017900251492625692, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: -7290970471756493854, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 00296f89f07f0704789a6fc7ed9ac8eb, type: 3}
   - body: 2
     outfitId: slate-suit
-    mesh: {fileID: -8798427987992698545, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: -876786857018944197, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: ae84f595c6411ff45b7b6c28d173b9d0, type: 3}
   - body: 2
     outfitId: street-field
-    mesh: {fileID: 6247870279297238097, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 2461741135702761270, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: ee3dc587273cceb43a84fa16aa40ab2e, type: 3}
   - body: 2
     outfitId: street-denim
-    mesh: {fileID: 6574837078983768184, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 7963880998470558837, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: dbbbaeaddf074fd459b98ded413fdc28, type: 3}
   - body: 2
     outfitId: street-vest
-    mesh: {fileID: -8226751747833223791, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 7486484602077772320, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: bebb2b207a2828a4e8c108ddf76bc7fd, type: 3}
   - body: 2
     outfitId: street-breton
-    mesh: {fileID: -6218904322436065993, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: -3235539370283975282, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: ce32b0772c4574443b1bffedd5444115, type: 3}
   - body: 2
     outfitId: street-bomber
-    mesh: {fileID: 8572867776416609829, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
+    mesh: {fileID: 1064557565961226211, guid: d4bc32e0b02b6d6468f313c4c9c0e57f, type: 2}
     atlas: {fileID: 2800000, guid: 4d841b72575a6da48a8549d5e98d02ef, type: 3}
   - body: 3
     outfitId: commuter
-    mesh: {fileID: -2518191483096611911, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 2569689788453714162, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 7d66c490bfea94b4e9eebf822ac583d7, type: 3}
   - body: 3
     outfitId: stripe
-    mesh: {fileID: 8389453466429389843, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 301821982883124332, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 4b2099334874dd147b9753b67727ef36, type: 3}
   - body: 3
     outfitId: trail
-    mesh: {fileID: 5592927327090800165, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -5115753092230270100, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 2cd34e6cb1e84b647acd2f57d0f004f4, type: 3}
   - body: 3
     outfitId: navy-suit
-    mesh: {fileID: -7841775943165837863, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 2589994813408956, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 6b4ab62c783f0c742bd67c6e67290204, type: 3}
   - body: 3
     outfitId: charcoal-suit
-    mesh: {fileID: 6886149486811489788, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -3433646898459898048, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: d1a76a45af1427740aa0f93ef96768cb, type: 3}
   - body: 3
     outfitId: beige-blazer
-    mesh: {fileID: -8225191097025900, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -5677216341903750234, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 0f1b6cadfe28fe8479238ec3e753baec, type: 3}
   - body: 3
     outfitId: tee-shorts
-    mesh: {fileID: 1252372759124279776, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 3943908939867229725, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 9f6c7caaa4c039f48a9687ddb60d2aef, type: 3}
   - body: 3
     outfitId: polo-shorts
-    mesh: {fileID: 9157428389387541334, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -9147843958054594141, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: d709963b4efeda24fb68a4be010708cf, type: 3}
   - body: 3
     outfitId: tee-skirt
-    mesh: {fileID: -4869162295789187285, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -8013118917199980630, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 1e8b4701f105e5145ba7ea9688141ec0, type: 3}
   - body: 3
     outfitId: blouse-skirt
-    mesh: {fileID: 763233856525126487, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 8292612276764000181, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: ac3cbd0c862e182488e86dbcd243abb8, type: 3}
   - body: 3
     outfitId: white-denim
-    mesh: {fileID: 3672452451896734876, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 5225677840326636365, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: ea44e3d959fb4a54a9ad175f4842242b, type: 3}
   - body: 3
     outfitId: navy-sand
-    mesh: {fileID: 6373022580770602053, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 2251769347147552225, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 2dec2676d4e25d44f93e0cfd16d8a086, type: 3}
   - body: 3
     outfitId: sage-stone
-    mesh: {fileID: -1858120373941000672, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -4639861182760211996, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 4537dddb9d980124684c50cf0d8f2a07, type: 3}
   - body: 3
     outfitId: coral-navy
-    mesh: {fileID: -4639380577730616039, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 4610980030932310709, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: caea798d50434474e85c9c83788ef69c, type: 3}
   - body: 3
     outfitId: blue-cream
-    mesh: {fileID: -7057181475510635137, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -1462340314499201784, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 8d62ae2f3b74f2c4690ff34ab8dca136, type: 3}
   - body: 3
     outfitId: burgundy-sand
-    mesh: {fileID: -2059766930648433648, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 5463274804760322955, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 1701ebee7c167cc459a319ed8d3a7ce7, type: 3}
   - body: 3
     outfitId: cream-navy
-    mesh: {fileID: -6783367925535374266, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 6848674949506904228, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 489b730d9976f4d46a14691d433c218d, type: 3}
   - body: 3
     outfitId: olive-charcoal
-    mesh: {fileID: 3864476425494532522, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -6397115621995183615, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: fb9a90d41f93554419c3307238e1b8dd, type: 3}
   - body: 3
     outfitId: blue-navy-skirt
-    mesh: {fileID: -3094940255662719104, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -417535967577070661, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: b60ef0435ee315947b5e29c8cb245e24, type: 3}
   - body: 3
     outfitId: rose-slate-skirt
-    mesh: {fileID: 3040964521480259662, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -3535163215955369148, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: b4fa5675345234845a23beef3d8245b1, type: 3}
   - body: 3
     outfitId: street-field
-    mesh: {fileID: -22649619603413792, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -123551537121962103, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: f2a2e8a303ce8284aa653dc8a1f9e623, type: 3}
   - body: 3
     outfitId: street-cardigan
-    mesh: {fileID: 8411286383417123805, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -8099079514204553351, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 0307a78cbedc86244a7fde1f649c6645, type: 3}
   - body: 3
     outfitId: street-denim
-    mesh: {fileID: 2497096589028106278, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 2125651790443048439, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 93dd7de959b29cb4797439a06ffa09d7, type: 3}
   - body: 3
     outfitId: street-vest
-    mesh: {fileID: -8515572442091988397, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 1645774796174185067, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: a7481740f1787a84188d388bad2bacb5, type: 3}
   - body: 3
     outfitId: street-rain
-    mesh: {fileID: -6591054954053122861, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -7239764498409726541, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 2c1c17cdcd4dba646aa097a37db41097, type: 3}
   - body: 3
     outfitId: street-breton
-    mesh: {fileID: 994476034984164431, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -9142245033157126519, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 0d86bf317d08ba749bea29d985c7f996, type: 3}
   - body: 3
     outfitId: street-hoodie
-    mesh: {fileID: 2813604842947752354, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: -2056384663217713406, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 0fe3de4cb01636c4a9cfed540a7bb533, type: 3}
   - body: 3
     outfitId: street-bomber
-    mesh: {fileID: 6044547796930647646, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
+    mesh: {fileID: 2463136882958655317, guid: 3004b9e6997243d4b8d197b59111efc5, type: 2}
     atlas: {fileID: 2800000, guid: 3ef56c6e1bf079e4aae65268ec33ca93, type: 3}

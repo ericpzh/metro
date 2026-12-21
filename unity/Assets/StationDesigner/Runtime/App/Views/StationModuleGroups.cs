@@ -1865,6 +1865,7 @@ namespace Metro.App.Views {
             public Bounds Bounds;
             public int Triangles;
             public bool IsGrade;
+            public bool CanInstance;
             public bool SkipSpans;
         }
 
@@ -2039,9 +2040,10 @@ namespace Metro.App.Views {
                 }
                 StationBox tileBox = default;
                 bool hasTileBox = !string.IsNullOrEmpty(module.Id) && TryDocumentBounds(placement, parts, out tileBox);
-                bool isGrade = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
+                bool canInstanceSurface = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
                     string.Equals(module.Type, "lawn", StringComparison.Ordinal);
-                bool willInstance = isGrade && supportsInstancing && parts.Count == 1;
+                bool isGrade = StationViewFeature.IsGradeModule(module);
+                bool willInstance = canInstanceSurface && supportsInstancing && parts.Count == 1;
                 for (int p = 0; p < parts.Count; p++) {
                     var part = parts[p];
                     var bucketKey = new SurfaceBucketKey(chunkX, chunkY, module.Z, key, part.Material.name);
@@ -2050,6 +2052,7 @@ namespace Metro.App.Views {
                             Material = part.Material,
                             Bounds = new Bounds(pivot, Vector3.zero),
                             IsGrade = isGrade,
+                            CanInstance = canInstanceSurface,
                             SkipSpans = willInstance,
                             Spans = willInstance ? null : new List<StationBatchSpan>(),
                             Items = willInstance ? null : new List<(ModuleFacts, RuntimeCatalogue.Entry, string)>(),
@@ -2113,7 +2116,7 @@ namespace Metro.App.Views {
                 var bounds = bucket.Bounds;
                 Mesh mesh;
                 GameObject go;
-                if (CanInstanceBucket(bucket.IsGrade, bucket.Instances)) {
+                if (CanInstanceBucket(bucket.CanInstance, bucket.Instances)) {
                     mesh = new Mesh { name = "surface " + label + " (bounds)", bounds = bounds };
                     go = new GameObject("surface " + label);
                     go.transform.SetParent(roleRoot, false);
@@ -2210,7 +2213,7 @@ namespace Metro.App.Views {
                     context.World.RegisterModule(Role, "", go, "grass",
                         new StationBox(bounds.min.x, bounds.min.z, bounds.min.y, bounds.max.x, bounds.max.z, bounds.max.y),
                         band, band, new[] { band }, Array.Empty<string>(), Array.Empty<StationBox>(),
-                        true,
+                        gk.Level == StationViewFeature.GroundZ,
                         "grass z=" + gk.Level.ToString(CultureInfo.InvariantCulture),
                         Array.Empty<StationBatchSpan>());
                 }
@@ -2457,6 +2460,7 @@ namespace Metro.App.Views {
             var bucketTriangles = new Dictionary<string, int>(StringComparer.Ordinal);
             var bucketItems = new Dictionary<string, List<(ModuleFacts module, RuntimeCatalogue.Entry entry, string key)>>(StringComparer.Ordinal);
             var bucketGrade = new Dictionary<string, bool>(StringComparer.Ordinal);
+            var bucketCanInstance = new Dictionary<string, bool>(StringComparer.Ordinal);
             var fallback = new List<(ModuleFacts module, RuntimeCatalogue.Entry entry, string key)>();
             var parts = new List<SurfacePart>(8);
 
@@ -2560,7 +2564,8 @@ namespace Metro.App.Views {
                             bucketInstanceSources[bucketKey] = new List<int>();
                             bucketTriangles[bucketKey] = 0;
                             bucketItems[bucketKey] = new List<(ModuleFacts, RuntimeCatalogue.Entry, string)>();
-                            bucketGrade[bucketKey] = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
+                            bucketGrade[bucketKey] = StationViewFeature.IsGradeModule(module);
+                            bucketCanInstance[bucketKey] = string.Equals(module.Type, "sidewalk", StringComparison.Ordinal) ||
                                 string.Equals(module.Type, "lawn", StringComparison.Ordinal);
                         }
                         var matrix = placement * part.Local;
@@ -2611,10 +2616,11 @@ namespace Metro.App.Views {
                     var (cx, cy) = bucketChunk[pair.Key];
                     var cb = EnsureChunkBucket(stagedChunks, cx, cy);
                     bool isGrade = bucketGrade.TryGetValue(pair.Key, out bool gFlag) && gFlag;
+                    bool canInstanceSurface = bucketCanInstance.TryGetValue(pair.Key, out bool ciFlag) && ciFlag;
                     var bounds = bucketBounds[pair.Key];
                     Mesh mesh;
                     GameObject go;
-                    if (CanInstanceBucket(isGrade, pair.Value)) {
+                    if (CanInstanceBucket(canInstanceSurface, pair.Value)) {
                         mesh = new Mesh { name = "surface " + pair.Key + " (bounds)", bounds = bounds };
                         go = new GameObject("surface " + pair.Key);
                         go.transform.SetParent(context.StagingRoot, false);
@@ -2705,7 +2711,7 @@ namespace Metro.App.Views {
                             SourceIds = Array.Empty<string>(),
                             SourceBounds = Array.Empty<StationBox>(),
                             SourceSpans = Array.Empty<StationBatchSpan>(),
-                            GradeOwned = true,
+                            GradeOwned = gk.Level == StationViewFeature.GroundZ,
                             GradeNote = "grass z=" + gk.Level.ToString(CultureInfo.InvariantCulture),
                         });
                     }
@@ -5536,13 +5542,15 @@ namespace Metro.App.Views {
         readonly struct EquipChunkKey : IEquatable<EquipChunkKey> {
             public readonly int Band, ChunkX, ChunkY;
             public readonly string ViewKey;
+            public readonly bool GradeOwned;
 
-            public EquipChunkKey(int band, int chunkX, int chunkY, string viewKey) {
-                Band = band; ChunkX = chunkX; ChunkY = chunkY; ViewKey = viewKey ?? "";
+            public EquipChunkKey(int band, int chunkX, int chunkY, string viewKey, bool gradeOwned) {
+                Band = band; ChunkX = chunkX; ChunkY = chunkY; ViewKey = viewKey ?? ""; GradeOwned = gradeOwned;
             }
 
             public bool Equals(EquipChunkKey other) =>
                 Band == other.Band && ChunkX == other.ChunkX && ChunkY == other.ChunkY &&
+                GradeOwned == other.GradeOwned &&
                 string.Equals(ViewKey, other.ViewKey, StringComparison.Ordinal);
 
             public override bool Equals(object obj) => obj is EquipChunkKey other && Equals(other);
@@ -5553,11 +5561,12 @@ namespace Metro.App.Views {
                     h = (h * 397) ^ ChunkX;
                     h = (h * 397) ^ ChunkY;
                     h = (h * 397) ^ StringComparer.Ordinal.GetHashCode(ViewKey);
+                    h = (h * 397) ^ (GradeOwned ? 1 : 0);
                     return h;
                 }
             }
 
-            public string Label() => "equip " + Band + " " + ChunkX + "," + ChunkY + " " + ViewKey;
+            public string Label() => "equip " + Band + " " + ChunkX + "," + ChunkY + " " + ViewKey + (GradeOwned ? " grade" : "");
         }
 
         sealed class EquipmentBatchCache {
@@ -5574,8 +5583,8 @@ namespace Metro.App.Views {
                 new Dictionary<long, List<string>>();
             public readonly Dictionary<string, long> BatchedCeilingColById =
                 new Dictionary<string, long>(StringComparer.Ordinal);
-            public readonly HashSet<(int Band, string ViewKey)> BatchedGroups =
-                new HashSet<(int Band, string ViewKey)>();
+            public readonly HashSet<(int Band, string ViewKey, bool GradeOwned)> BatchedGroups =
+                new HashSet<(int Band, string ViewKey, bool GradeOwned)>();
             public readonly HashSet<string> BatchedTypes = new HashSet<string>(StringComparer.Ordinal);
             public readonly Dictionary<string, List<Mesh>> ProceduralMeshesById =
                 new Dictionary<string, List<Mesh>>(StringComparer.Ordinal);
@@ -5890,8 +5899,8 @@ namespace Metro.App.Views {
             bool canInstance = SystemInfo.supportsInstancing;
             glassNotes.Clear();
 
-            var candidates = new List<(ModuleFacts Module, RuntimeCatalogue.Entry Entry, string Key, int Band, Matrix4x4 Matrix, StationBox DocBox, StationPrefabMeshTemplate Template, bool CeilingHung)>();
-            var groupCounts = new Dictionary<(int Band, string ViewKey), int>();
+            var candidates = new List<(ModuleFacts Module, RuntimeCatalogue.Entry Entry, string Key, int Band, bool GradeOwned, Matrix4x4 Matrix, StationBox DocBox, StationPrefabMeshTemplate Template, bool CeilingHung)>();
+            var groupCounts = new Dictionary<(int Band, string ViewKey, bool GradeOwned), int>();
             var remaining = new List<ModuleFacts>();
 
             for (int i = 0; i < station.Length; i++) {
@@ -5920,8 +5929,9 @@ namespace Metro.App.Views {
                         batchCache.Templates.TryGetTemplate(entry.prefab, out var template)) {
                         var worldMatrix = Matrix4x4.TRS(pos, rot, template.PrefabLocalScale);
                         if (!template.TryDocumentBounds(worldMatrix, out var docBox)) docBox = BoxOf(module);
-                        candidates.Add((module, entry, key, band, worldMatrix, docBox, template, ceilingHung));
-                        var gk = (band, key);
+                        bool gradeOwned = StationViewFeature.IsGradeModule(module);
+                        candidates.Add((module, entry, key, band, gradeOwned, worldMatrix, docBox, template, ceilingHung));
+                        var gk = (band, key, gradeOwned);
                         groupCounts.TryGetValue(gk, out int c);
                         groupCounts[gk] = c + 1;
                         continue;
@@ -5941,11 +5951,11 @@ namespace Metro.App.Views {
                 int batchedCount = 0;
                 for (int i = 0; i < candidates.Count; i++) {
                     var c = candidates[i];
-                    if (!batchCache.BatchedGroups.Contains((c.Band, c.Key))) {
+                    if (!batchCache.BatchedGroups.Contains((c.Band, c.Key, c.GradeOwned))) {
                         remaining.Add(c.Module);
                         continue;
                     }
-                    var ck = new EquipChunkKey(c.Band, EquipChunkCoord(c.Module.X), EquipChunkCoord(c.Module.Y), c.Key);
+                    var ck = new EquipChunkKey(c.Band, EquipChunkCoord(c.Module.X), EquipChunkCoord(c.Module.Y), c.Key, c.GradeOwned);
                     if (!chunkItems.TryGetValue(ck, out var entryList)) {
                         entryList = (c.Template, new List<StationStaticPrefabItem>());
                         chunkItems[ck] = entryList;
@@ -5973,7 +5983,8 @@ namespace Metro.App.Views {
                         kv.Value.Items,
                         ck.Band,
                         ck.Band,
-                        new[] { ck.Band });
+                        new[] { ck.Band },
+                        ck.GradeOwned);
                     chunk.RegisterInto(context.World, batchCache.Drawer);
                     batchCache.Chunks[ck] = chunk;
                     var map = new Dictionary<string, StationStaticPrefabItem>(kv.Value.Items.Count, StringComparer.Ordinal);
@@ -6152,11 +6163,12 @@ namespace Metro.App.Views {
                     if ((mod.Facts.CeilingAnchored || StationFootprints.IsCeilingHung(mod.Facts)) && nextMounts == null) {
                         nextMounts = context.GetNextCeilingMounts();
                     }
+                    bool modGradeOwned = StationViewFeature.IsGradeModule(mod);
                     if (TryResolveStaticEquipmentPose(context.NextIndex, grid, nextMounts, storeyHeight, catalogue,
                             mod.Facts, out var entry, out var key, out var pos, out var rot, out int band, out bool ceilingHung) &&
-                        batchCache.BatchedGroups.Contains((band, key)) &&
+                        batchCache.BatchedGroups.Contains((band, key, modGradeOwned)) &&
                         batchCache.Templates.TryGetTemplate(entry.prefab, out var template)) {
-                        var ck = new EquipChunkKey(band, EquipChunkCoord(mod.X), EquipChunkCoord(mod.Y), key);
+                        var ck = new EquipChunkKey(band, EquipChunkCoord(mod.X), EquipChunkCoord(mod.Y), key, modGradeOwned);
                         dirtyChunkSet.Add(ck);
                         batchCache.BatchedTypes.Add(mod.Type);
                         batchedAffectedIds.Add(mod.Id);
@@ -6218,7 +6230,7 @@ namespace Metro.App.Views {
                             continue;
                         }
                         if (!batchCache.Templates.TryGetTemplate(entry.prefab, out var template)) continue;
-                        var nextCk = new EquipChunkKey(band, EquipChunkCoord(rec.X), EquipChunkCoord(rec.Y), key);
+                        var nextCk = new EquipChunkKey(band, EquipChunkCoord(rec.X), EquipChunkCoord(rec.Y), key, StationViewFeature.IsGradeModule(rec));
                         var worldMatrix = Matrix4x4.TRS(pos, rot, template.PrefabLocalScale);
                         if (nextCk.Equals(oldCk) &&
                             batchCache.ChunkItems.TryGetValue(oldCk, out var oldMap) &&
@@ -6287,7 +6299,7 @@ namespace Metro.App.Views {
                                 hasUnbatchedChange = true;
                                 continue;
                             }
-                            var nextCk = new EquipChunkKey(band, EquipChunkCoord(rec.X), EquipChunkCoord(rec.Y), key);
+                            var nextCk = new EquipChunkKey(band, EquipChunkCoord(rec.X), EquipChunkCoord(rec.Y), key, StationViewFeature.IsGradeModule(rec));
                             var worldMatrix = Matrix4x4.TRS(pos, rot, template.PrefabLocalScale);
                             dirtyChunkSet.Add(oldCk);
                             dirtyChunkSet.Add(nextCk);
@@ -6398,7 +6410,8 @@ namespace Metro.App.Views {
                             itemList,
                             ck.Band,
                             ck.Band,
-                            new[] { ck.Band });
+                            new[] { ck.Band },
+                            ck.GradeOwned);
                         stagedChunkItems[ck] = (template, nextMap);
                     }
                 }

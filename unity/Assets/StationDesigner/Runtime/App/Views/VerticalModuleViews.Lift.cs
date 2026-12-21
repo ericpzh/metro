@@ -945,7 +945,7 @@ namespace Metro.App.Views {
                 b.Steel.Box(new Vector3(0f, s * .625f * k, 2.36f), new Vector3(1.44f * k, .02f * k, .09f), Quaternion.identity);
 
             // Polished granite floor in a stainless border strip, and the door sills.
-            var floorCentre = new Vector3(0f, 0f, .1015f);
+            var floorCentre = new Vector3(0f, 0f, CabinFloorSurface);
             float half = .68f * k;
             b.Floor.TriDoc(floorCentre + new Vector3(-half, -half, 0f), floorCentre + new Vector3(half, -half, 0f), floorCentre + new Vector3(half, half, 0f),
                 DocUp, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), true);
@@ -999,15 +999,15 @@ namespace Metro.App.Views {
             float k = c.K, cy = -.51f * k;
             var b = c.Cabin;
             b.Steel.Box(new Vector3(.685f * k, cy, glass ? 1.22f : 1.2f), new Vector3(.03f * k, .22f * k, glass ? 2.24f : 1.3f), Quaternion.identity);
-            var p = new LiftPlane(new Vector3(.67f * k, cy, 0f), new Vector3(-1f, 0f, 0f), DocUp);
+            var p = MainPanel(k);
             FDecal(b.Decal, p, 0f, 1.78f, .0006f, .165f, .055f, LiftArt.Capacity);
             if (glass) FDecal(b.Decal, p, 0f, 2.02f, .0006f, .16f, .08f, LiftArt.Inspection);
             var order = LiftButtonOrder(c);
             Indicator(c, cabin, b, p, c.Labels[order[0]], 0f, 1.62f, 1.4f);
             int shown = Mathf.Min(order.Count, 12), rows = (shown + 1) / 2;
             for (int i = 0; i < shown; i++) {
-                int row = i / 2, col = i % 2;
-                PushButton(b, p, LiftArt.Plate(c.Labels[order[i]]), col == 0 ? -.045f : .045f, 1.46f - (rows - 1 - row) * .065f);
+                var xy = FloorKey(i, shown, false);
+                PushButton(b, p, LiftArt.Plate(c.Labels[order[i]]), xy.x, xy.y);
             }
             float lowest = 1.46f - (rows - 1) * .065f, doorZ = Mathf.Min(1.08f, lowest - .09f);
             PushButton(b, p, LiftArt.DoorOpen, -.045f, doorZ);
@@ -1039,12 +1039,43 @@ namespace Metro.App.Views {
             var origin = new Vector3(-.645f * k, -.12f * k, 1.06f);
             var tilt = Quaternion.AngleAxis(-.4f * Mathf.Rad2Deg, new Vector3(0f, 1f, 0f));
             b.Steel.Box(origin, new Vector3(.06f, .32f, .17f), tilt);
-            var p = new LiftPlane(origin + tilt * new Vector3(.0305f, 0f, 0f), tilt * new Vector3(1f, 0f, 0f), tilt * DocUp);
+            var p = AccessiblePanel(k);
             var order = LiftButtonOrder(c);
             Indicator(c, cabin, b, p, c.Labels[order[0]], .1f, .04f, 1f);
-            int shown = Mathf.Min(order.Count, 8), perRow = Mathf.Max(1, (shown + 1) / 2);
-            for (int i = 0; i < shown; i++)
-                PushButton(b, p, LiftArt.Plate(c.Labels[order[i]]), -.13f + i % perRow * .042f, -(i / perRow) * .045f, .014f);
+            int shown = Mathf.Min(order.Count, 8);
+            for (int i = 0; i < shown; i++) {
+                var xy = FloorKey(i, shown, true);
+                PushButton(b, p, LiftArt.Plate(c.Labels[order[i]]), xy.x, xy.y, .014f);
+            }
+        }
+
+        internal const float CabinFloorSurface = .1015f;
+
+        static LiftPlane MainPanel(float k) => new LiftPlane(new Vector3(.67f * k, -.51f * k, 0), Vector3.left, DocUp);
+
+        static LiftPlane AccessiblePanel(float k) {
+            var tilt = Quaternion.AngleAxis(-.4f * Mathf.Rad2Deg, Vector3.up);
+            var origin = new Vector3(-.645f * k, -.12f * k, 1.06f);
+            return new LiftPlane(origin + tilt * Vector3.right * .0305f, tilt * Vector3.right, tilt * DocUp);
+        }
+
+        static Vector2 FloorKey(int index, int shown, bool accessible) {
+            int n = (shown + 1) / 2;
+            return accessible
+                ? new Vector2(-.13f + index % n * .042f, -(index / n) * .045f)
+                : new Vector2(index % 2 == 0 ? -.045f : .045f, 1.46f - (n - 1 - index / 2) * .065f);
+        }
+
+        // Use the exact same button layout as the cabin mesh. Return the cap face
+        // in car-local Unity coordinates, independent of the moving floor.
+        public static bool FloorButton(float k, int count, int index, bool accessible, out Vector3 face) {
+            face = default;
+            int shown = Mathf.Min(count, accessible ? 8 : 12);
+            if (index < 0 || index >= shown) return false;
+            var p = accessible ? AccessiblePanel(k) : MainPanel(k);
+            var xy = FloorKey(index, shown, accessible);
+            face = StationCoordinates.Point(p.At(xy.x, xy.y, .0114f));
+            return true;
         }
 
         /// <summary>The car's sling and roof kit.</summary>

@@ -14,7 +14,7 @@
 import * as THREE from 'three'
 import { STOREY_HEIGHT } from '../../../sim/constants.ts'
 import { areFloorsNear, floorElevations, floorsKey } from '../../../sim/floors.ts'
-import { boundedLevelVisible, contactShadowVisible, levelSide, sliceOptions, trainVisible, unsupportedAbove } from '../../levelSlicing.ts'
+import { boundedLevelVisible, contactShadowVisible, isGradeModule, levelSide, sliceOptions, trainVisible, unsupportedAbove } from '../../levelSlicing.ts'
 import type { SliceOptions } from '../../levelSlicing.ts'
 import { isDenseStation } from '../../detailPolicy.ts'
 import { ghostMaterial } from '../../materials.ts'
@@ -257,16 +257,23 @@ export class LevelSystem extends SceneSystem {
       root.visible = false
       return
     }
-    // 隐藏地面 includes placed street finishes, plantings, roads and traffic lights
-    // and every street-level contact shadow, as well as the generated street mesh.
-    // These are independent module groups,
-    // so hide the root here and let the normal level walk restore it when toggled off.
-    const type = root.userData.moduleType
-    if (kind === 'module' && this.ctx.hideGround &&
-      (root.userData.ground === true || type === 'sidewalk' || type === 'lawn' || type === 'tree' || type === 'traffic-light' || type === 'street-lamp' ||
-        (type === 'road' && ((root.userData.module as { z?: number } | undefined)?.z ?? 0) === 0))) {
-      root.visible = false
-      return
+    // 隐藏地面 hides all non-structural modules anchored at z = 0 (street finishes,
+    // plantings, roads, lamps, signals, benches, fences, bins, busstops, etc.) and
+    // street-level contact shadows, while keeping z != 0 decor and structural/exit
+    // assemblies visible. Let the normal level walk restore visibility when toggled off.
+    if (kind === 'module' && this.ctx.hideGround) {
+      const groundFlag = root.userData.ground
+      const mod = root.userData.module as { z?: number } | undefined
+      const isGrade = groundFlag !== undefined
+        ? groundFlag === true
+        : isGradeModule(
+            root.userData.moduleType as string | undefined,
+            mod?.z ?? (root.userData.levelZs as number[] | undefined)?.[0],
+          )
+      if (isGrade) {
+        root.visible = false
+        return
+      }
     }
     const levels = root.userData.levelZs as number[] | undefined
     const lz = root.userData.levelZ as number | undefined

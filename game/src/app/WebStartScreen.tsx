@@ -4,6 +4,7 @@ import { IoLanguageSharp } from 'react-icons/io5'
 import type { ExampleStationMetaId } from './windows/topbar/exampleStationMeta.ts'
 import { EXAMPLE_STATION_META } from './windows/topbar/exampleStationMeta.ts'
 import { getLanguage, setLanguage, useLanguage } from './i18n.ts'
+import { gameMusic } from './gameMusic.ts'
 import { t, tForLanguage, translate, type Language } from '../sim/i18n.ts'
 import { StartScreenSettings, type StartSettingsPreferencesPatch } from './StartScreenSettings.tsx'
 import {
@@ -55,6 +56,8 @@ export function WebStartScreen({
   const [autosaveInfo] = useState<WebAutosaveSummary | null>(() => readWebAutosaveSummary(getLocalStorageSafe()))
   const [loadError, setLoadError] = useState<string | null>(() => initialError ?? null)
   const [busyAction, setBusyAction] = useState(false)
+
+  useEffect(() => gameMusic.mount(), [])
 
   useEffect(() => {
     if (!initialError) return

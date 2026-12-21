@@ -38,12 +38,16 @@ export class GameMusic {
     }).catch(()=>{if(generation===this.generation)this.update({unavailable:true})})
   }
   private setSource():void{if(this.player)this.player.src=new URL(audioAssetBase(location.pathname)+'music/'+MUSIC_TRACKS[this.state.track]!.file,location.origin).href}
-  toggle=():void=>{
-    if(this.state.unavailable)this.setSource()
-    const paused=this.state.unavailable?false:!this.state.paused
+  setPaused=(paused:boolean):void=>{
+    if(!paused&&this.state.unavailable)this.setSource()
     this.update({paused,unavailable:false})
     try{localStorage.setItem(KEY,String(paused))}catch{/* Keep the current session usable. */}
-    this.gesture()
+    if(!paused)this.gesture()
+    else this.apply()
+  }
+  toggle=():void=>{
+    const paused=this.state.unavailable?false:!this.state.paused
+    this.setPaused(paused)
   }
   mount():()=>void{
     if(++this.mounted===1){window.addEventListener('pointerdown',this.gesture,true);window.addEventListener('keydown',this.gesture,true);document.addEventListener('visibilitychange',this.visibility);this.unsubscribe=subscribeAudioVolumes(this.apply)}

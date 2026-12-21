@@ -7,7 +7,7 @@ using static UnityEngine.Mathf;
 
 namespace Metro.Editor {
     internal sealed partial class TurnaroundPassenger {
-        // Canonical 22-bone runtime skeleton shared across all modular meshes of one body.
+        // Canonical articulated runtime skeleton shared across all modular meshes of one body.
         static readonly (string name, string parent)[] RuntimeBoneHierarchy = {
             ("Hips", null),
             ("Chest", "Hips"),
@@ -53,15 +53,15 @@ namespace Metro.Editor {
         }
 
         /// <summary>
-        /// Instantiate the canonical 22-bone runtime skeleton for one body archetype and compute
+        /// Instantiate the canonical articulated runtime skeleton for one body archetype and compute
         /// its exact bindposes (identical across every modular outfit, hair, bag and uniform mesh).
         /// </summary>
         internal static (Transform[] bones, Matrix4x4[] bindposes) BuildRuntimeRigHierarchy(
             AnimePersonBody body, Transform root) {
             var helper = new TurnaroundPassenger(root, ToStudyBody(body), Look.Fitting, 0);
             var map = new Dictionary<string, Transform>(RuntimeBoneHierarchy.Length, StringComparer.Ordinal);
-            var bones = new Transform[RuntimeBoneHierarchy.Length];
-            var bindposes = new Matrix4x4[RuntimeBoneHierarchy.Length];
+            var names = AnimePeopleCatalogue.RuntimeBoneNames;
+            var bindposes = new Matrix4x4[names.Length];
 
             Vector3 Landmark(string boneName) {
                 helper.region = Region.Body;
@@ -123,8 +123,17 @@ namespace Metro.Editor {
                 t.localRotation = Quaternion.identity;
                 t.localScale = Vector3.one;
                 map[name] = t;
-                bones[i] = t;
-                bindposes[i] = t.worldToLocalMatrix * root.localToWorldMatrix;
+                helper.joints.Add(name, helper.bones.Count);
+                helper.bones.Add(t);
+            }
+            // Use the same knuckle coordinates and per-body shaping as the skinned surface.
+            helper.region = Region.Arm;
+            helper.HandJoints(1, "Left");
+            helper.HandJoints(-1, "Right");
+            var bones = helper.bones.ToArray();
+            for (int i = 0; i < names.Length; i++) {
+                if (bones[i].name != names[i]) throw new InvalidOperationException("Rig order mismatch at " + names[i]);
+                bindposes[i] = bones[i].worldToLocalMatrix * root.localToWorldMatrix;
             }
             return (bones, bindposes);
         }
@@ -401,12 +410,13 @@ namespace Metro.Editor {
 
         /// <summary>
         /// Collapse any <see cref="TurnaroundPassenger"/> study skeleton's bone weights cleanly
-        /// onto the canonical 22-bone runtime skeleton and bindposes.
+        /// onto the canonical articulated runtime skeleton and bindposes.
         /// </summary>
         static Mesh RemapToRuntimeSkeleton(
             Mesh source, Transform[] sourceBones, Matrix4x4[] runtimeBindposes, float hipHeightMetres) {
-            var runtimeIndex = new Dictionary<string, int>(RuntimeBoneHierarchy.Length, StringComparer.Ordinal);
-            for (int i = 0; i < RuntimeBoneHierarchy.Length; i++) runtimeIndex[RuntimeBoneHierarchy[i].name] = i;
+            var names = AnimePeopleCatalogue.RuntimeBoneNames;
+            var runtimeIndex = new Dictionary<string, int>(names.Length, StringComparer.Ordinal);
+            for (int i = 0; i < names.Length; i++) runtimeIndex[names[i]] = i;
 
             int Idx(string n) => runtimeIndex[n];
             int hips = Idx("Hips"), chest = Idx("Chest"), head = Idx("Head");
@@ -448,7 +458,6 @@ namespace Metro.Editor {
                 } else if (name == "RightLap") {
                     mapA[i] = rThigh;
                 } else if (name.StartsWith("Left", StringComparison.Ordinal)) {
-                    // Articulated fingers collapse onto LeftWrist.
                     mapA[i] = lWrist;
                 } else if (name.StartsWith("Right", StringComparison.Ordinal)) {
                     mapA[i] = rWrist;
@@ -470,7 +479,7 @@ namespace Metro.Editor {
             source.GetUVs(1, uv1);
             var srcWeights = source.boneWeights;
             var dstWeights = new BoneWeight[verts.Length];
-            var accum = new float[RuntimeBoneHierarchy.Length];
+            var accum = new float[names.Length];
 
             for (int v = 0; v < verts.Length; v++) {
                 Array.Clear(accum, 0, accum.Length);

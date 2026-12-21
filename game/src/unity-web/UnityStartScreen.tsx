@@ -183,6 +183,12 @@ export function UnityStartScreen({
     }
   }, [])
 
+  const syncStartPreferences = useCallback((prefs: { edgeScrolling: boolean; shareStats: boolean }): void => {
+    const store = useStore.getState()
+    if (store.edgeScrolling !== prefs.edgeScrolling) store.setEdgeScrolling(prefs.edgeScrolling)
+    if (store.shareStats !== prefs.shareStats) store.setShareStats(prefs.shareStats)
+  }, [])
+
   // Initial boot: resolve saved language cache + autosave availability while loading the first background demo.
   useEffect(() => {
     const signal = { cancelled: false }
@@ -661,11 +667,7 @@ export function UnityStartScreen({
             onConfirm={() => setView('menu')}
             onCommitLanguage={commitLanguage}
             onOpenBenchmark={onOpenBenchmark ? () => leaveStartScreen(onOpenBenchmark) : undefined}
-            onSyncPreferences={prefs => {
-              const store = useStore.getState()
-              if (store.edgeScrolling !== prefs.edgeScrolling) store.setEdgeScrolling(prefs.edgeScrolling)
-              if (store.shareStats !== prefs.shareStats) store.setShareStats(prefs.shareStats)
-            }}
+            onSyncPreferences={syncStartPreferences}
           />
         </main>
       )}

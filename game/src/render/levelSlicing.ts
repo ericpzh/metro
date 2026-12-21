@@ -31,6 +31,29 @@
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { areFloorsNear, floorBand, floorBandOrGround, groundDisplayBand, hasGroundFloor, type FloorDef } from '../sim/floors.ts'
 
+/**
+ * Module families that are never treated as grade-owned street furniture even when
+ * anchored at `z = 0`: the entrance/exit assembly and structural runs/elements.
+ */
+const NON_GRADE_MODULE_TYPES = new Set([
+  'exit', 'guidepost',
+  'track', 'platform-edge', 'psd', 'psd-end',
+  'stair', 'escalator', 'lift', 'walkway',
+  'glass', 'door', 'roof', 'pillar', 'hanger',
+])
+
+/**
+ * Whether a placed module is bound to `隐藏地面` (`hideGround`).
+ * Matches Unity `StationViewFeature.IsGradeModule`: every non-structural module
+ * standing on the authored `0 m` datum (`z === 0`) hides with the street plane,
+ * while the same module placed off `z = 0` (e.g. a rooftop tree/lawn/sidewalk or
+ * elevated road) stays visible.
+ */
+export function isGradeModule(type: string | undefined, z: number | undefined): boolean {
+  if (!type || NON_GRADE_MODULE_TYPES.has(type)) return false
+  return (z ?? 0) === 0
+}
+
 /** Where a piece sits relative to the storey being edited. */
 export type LevelSide = 'active' | 'below' | 'above'
 

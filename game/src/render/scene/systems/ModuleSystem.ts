@@ -61,6 +61,7 @@ import { moduleLevels, SceneSystem } from './SceneSystem.ts'
 import { STOREY_HEIGHT } from '../../../sim/constants.ts'
 import { floorsEqual, floorsKey } from '../../../sim/floors.ts'
 import { SurfaceBatches, SURFACE_BUCKET_SIZE } from '../../surfaceBatches.ts'
+import { isGradeModule } from '../../levelSlicing.ts'
 import type { SceneContext } from './SceneSystem.ts'
 import { packKey, type Module, type StationData } from '../../../sim/types.ts'
 import type { TrainSystem } from './TrainSystem.ts'
@@ -738,7 +739,7 @@ export class ModuleSystem extends SceneSystem {
         group.userData.surfaceHidden = outdoorSurfaceHidden(data.cells, data.modules, mod)
       }
       group.userData.roof = mod.type === 'roof'
-      if (mod.type === 'road') group.userData.ground = mod.z === GROUND_Z
+      group.userData.ground = isGradeModule(mod.type, mod.z)
       group.userData.suspendedCeiling = false
       group.userData.levelZs = moduleLevels(mod, this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors)
       group.userData.groundBand = this.ctx.groundOf.get(`${mod.x},${mod.y}`)

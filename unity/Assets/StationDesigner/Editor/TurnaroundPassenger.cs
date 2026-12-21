@@ -534,7 +534,7 @@ namespace Metro.Editor {
             }
             // Transport the cross section from elbow to knuckles. Joining
             // both on one grid removes the overlapping seam at the wrist.
-            Patch(244,422,32,66,(u,v)=>{
+            PatchRaw(244,422,ScaledSub(32,10),ScaledSub(66,25),(u,v)=>{
                 float angle=2*PI*u;
                 float y=Lerp(251,395.70f,v);
                 float t=InverseLerp(251,365,y);
@@ -555,7 +555,7 @@ namespace Metro.Editor {
                 return along<19 ? Blend(key+"Wrist",key+"Thumb",InverseLerp(8,16,along))
                                 : Blend(key+"Thumb",key+"ThumbEnd",InverseLerp(22,28,along));
             };
-            Patch(84,104,16,20,(u,v)=>{
+            PatchRaw(84,104,ScaledSub(16,7),ScaledSub(20,9),(u,v)=>{
                 float a=s*2*PI*u-.823f,r=(4.7f-2.3f*v)*Sqrt(Clamp01((1-v)*9))*SmoothStep(0,1,v*5);
                 return Hand(s,6+32*v,-4-10.2f*Sin(v*1.8f)+r*Sin(a),-1-5*v+r*Cos(a));
             },HandSkin);
@@ -569,7 +569,7 @@ namespace Metro.Editor {
                     if(t<.62f) return Blend(baseJoint,middle,InverseLerp(.34f,.58f,t));
                     return Blend(middle,end,InverseLerp(.65f,.87f,t));
                 };
-                Patch(80,106,16,24,(u,v)=>{
+                PatchRaw(80,106,ScaledSub(16,7),ScaledSub(24,11),(u,v)=>{
                     float a=s*2*PI*u-.823f;
                     float r=(3.4f-.92f*v-.17f*Max(0,j-1))*Sqrt(Clamp01(1-Pow(v,24)));
                     float y=start-5+(length+5)*v;

@@ -772,6 +772,21 @@ public class StationVisibilityTests {
         Assert.AreNotEqual(StationViewFeature.GroundZ, shifted.Band(StationViewFeature.GroundZ),
             "the shifted grid puts the datum in another band, which the rule must ignore");
         Assert.IsTrue(StationViewFeature.IsGradeModule(atGrade[0]), "a shifted baseline does not reclassify the datum");
+        // Outdoor decor placed off z = 0 (e.g. rooftop garden trees, lawns, sidewalks, lamps)
+        // stays visible under HideGround; only z = 0 non-structural modules are grade-owned.
+        foreach (var type in new[] { "sidewalk", "lawn", "tree", "road", "traffic-light", "street-lamp", "fence", "bench", "bin", "busstop" }) {
+            Assert.IsTrue(StationViewFeature.IsGradeModule(type, 0), type + " at z = 0 is grade-owned");
+            Assert.IsFalse(StationViewFeature.IsGradeModule(type, 5), type + " at z = 5 is not grade-owned");
+            Assert.IsFalse(StationViewFeature.IsGradeModule(type, -5), type + " at z = -5 is not grade-owned");
+        }
+        // Batched instanced prefab chunks propagate GradeOwned onto their view records so
+        // batched trees, street lamps, and 0 m outdoor furniture obey HideGround.
+        var gradeBatchRec = Record("modules", gradeOwned: true, part: "instanced-batch");
+        var upperBatchRec = Record("modules", gradeOwned: false, part: "instanced-batch");
+        Assert.IsTrue(StationViewFeature.IsGradeOwned(gradeBatchRec, zooModules),
+            "batched z = 0 instanced prefab chunks are grade-owned");
+        Assert.IsFalse(StationViewFeature.IsGradeOwned(upperBatchRec, zooModules),
+            "batched non-grade instanced prefab chunks stay visible under HideGround");
     }
 
     /// <summary>

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Metro.View {
     /// <summary>
-    /// Shared 22-bone runtime rig and 49 baked legacy clips for one anime body archetype
+    /// Shared articulated runtime rig and baked legacy clips for one anime body archetype
     /// (<see cref="AnimePersonBody.Woman"/>, <see cref="AnimePersonBody.Man"/>,
     /// <see cref="AnimePersonBody.Boy"/>, or <see cref="AnimePersonBody.Girl"/>).
     /// </summary>
@@ -42,7 +42,7 @@ namespace Metro.View {
         }
     }
 
-    /// <summary>One modular hairstyle mesh bound to a body archetype's 22-bone skeleton.</summary>
+    /// <summary>One modular hairstyle mesh bound to a body archetype's articulated skeleton.</summary>
     [Serializable]
     public sealed class AnimeHairMeshAsset {
         public AnimePersonBody body;
@@ -51,7 +51,7 @@ namespace Metro.View {
         public Mesh mesh;
     }
 
-    /// <summary>One modular Daywear bag mesh bound to a body archetype's 22-bone skeleton.</summary>
+    /// <summary>One modular Daywear bag mesh bound to a body archetype's articulated skeleton.</summary>
     [Serializable]
     public sealed class AnimeBagMeshAsset {
         public AnimePersonBody body;
@@ -103,7 +103,8 @@ namespace Metro.View {
         public const string AssetPath = "Assets/StationDesigner/Resources/AnimePeople/AnimePeopleCatalogue.asset";
         public const string ResourceRoot = "Assets/StationDesigner/Resources/AnimePeople";
 
-        /// <summary>Canonical 22-bone runtime skeleton shared by all anime bodies, outfits, hairs and bags.</summary>
+        /// <summary>Canonical articulated runtime skeleton shared by all anime bodies, outfits, hairs and bags.</summary>
+        public const int ClipBoneCount = 22;
         public static readonly string[] RuntimeBoneNames = {
             "Hips", "Chest", "Head", "Fringe", "HairBack",
             "LeftThigh", "LeftLeg", "LeftFoot",
@@ -111,6 +112,12 @@ namespace Metro.View {
             "LeftArm", "LeftForearm", "LeftWrist", "LeftCarry",
             "RightArm", "RightForearm", "RightWrist", "RightCarry",
             "Satchel", "SkirtFront", "SkirtBack",
+            "LeftThumb", "LeftThumbEnd", "LeftIndex", "LeftIndexMid", "LeftIndexEnd",
+            "LeftMiddle", "LeftMiddleMid", "LeftMiddleEnd", "LeftRing", "LeftRingMid", "LeftRingEnd",
+            "LeftLittle", "LeftLittleMid", "LeftLittleEnd",
+            "RightThumb", "RightThumbEnd", "RightIndex", "RightIndexMid", "RightIndexEnd",
+            "RightMiddle", "RightMiddleMid", "RightMiddleEnd", "RightRing", "RightRingMid", "RightRingEnd",
+            "RightLittle", "RightLittleMid", "RightLittleEnd",
         };
 
         public int schemaVersion = 1;

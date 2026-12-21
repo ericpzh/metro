@@ -1792,7 +1792,7 @@ namespace Metro.App {
             var start = new StationRunPoint(m.From.X, m.From.Y, m.From.Z);
             var end = new StationRunPoint(m.To.X, m.To.Y, m.To.Z);
             if (module.Type == "stair") {
-                Add(start);
+                Add(start, StationRampOpenings.ExitLandingHeight(exits, start));
                 var flights = StationRunGeometry.StairFlights(m);
                 var slides = StationRunGeometry.StairFlightSlides(m, flights);
                 for (int i = 0; i < flights.Count; i++) {
@@ -1810,7 +1810,7 @@ namespace Metro.App {
                     Add(new StationRunPoint(b.X + slide.X - dx * trim, b.Y + slide.Y - dy * trim, b.Z), liftB);
                     Add(new StationRunPoint(b.X + slide.X, b.Y + slide.Y, b.Z), liftB);
                 }
-                Add(end);
+                Add(end, StationRampOpenings.ExitLandingHeight(exits, end));
             } else {
                 double liftA = StationRampOpenings.ExitLandingHeight(exits, start);
                 double liftB = StationRampOpenings.ExitLandingHeight(exits, end);
@@ -1821,7 +1821,8 @@ namespace Metro.App {
                 Add(innerB, liftB);
                 Add(b, liftB);
             }
-            return points.Count > 1 ? new StationRidePath(points.ToArray()) : null;
+            double railHalf = module.Type == "escalator" ? StationRunGeometry.EscalatorBalustradeWidth(m) * .5 + .03 : 0;
+            return points.Count > 1 ? new StationRidePath(points.ToArray(), railHalf) : null;
         }
 
         static List<ModuleFacts> ExitFacts(StationDocument document, StationIndex index = null) {

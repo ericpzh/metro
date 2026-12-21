@@ -693,7 +693,8 @@ namespace Metro.App.Views {
                     var r = Records[i];
                     world.RegisterModule(r.Role, r.ModuleId, r.View, r.Part,
                         r.HasBounds ? r.Bounds : (StationBox?)null,
-                        r.LevelMin, r.LevelMax, r.LevelBands, r.SourceIds, r.SourceBounds);
+                        r.LevelMin, r.LevelMax, r.LevelBands, r.SourceIds, r.SourceBounds,
+                        r.GradeOwned);
                 }
             }
             if (drawer != null) {
@@ -742,7 +743,8 @@ namespace Metro.App.Views {
             List<StationStaticPrefabItem> items,
             int levelMin,
             int levelMax,
-            int[] levelBands) {
+            int[] levelBands,
+            bool gradeOwned = false) {
             var chunk = new StationInstancedPrefabChunk();
             if (template == null || cache == null || items == null || items.Count == 0) return chunk;
 
@@ -844,6 +846,7 @@ namespace Metro.App.Views {
                     LevelBands = levelBands,
                     SourceIds = sourceIds,
                     SourceBounds = sourceBounds,
+                    GradeOwned = gradeOwned,
                 };
 
                 chunk.Views.Add(go);

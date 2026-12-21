@@ -80,6 +80,7 @@ namespace Metro.App.Views {
             public AnimationClip SitClip;
             public AnimationClip WalkClip;
             public StaffRigBones Bones;
+            internal AnimeContactRig ContactRig;
             public StationVisibilityTarget Target;
             public readonly int[] BandSlot = new int[1];
             public bool TargetBound;
@@ -113,6 +114,7 @@ namespace Metro.App.Views {
             public AnimationClip SitClip;
             public AnimationClip WalkClip;
             public StaffRigBones Bones;
+            internal AnimeContactRig ContactRig;
             public StationVisibilityTarget Target;
             public bool Express;
             public double Phase;
@@ -549,6 +551,7 @@ namespace Metro.App.Views {
                 WaitClip = aWait,
                 SitClip = aSit,
                 WalkClip = aWalk,
+                ContactRig = new AnimeContactRig(rig.transform, bones),
                 Bones = StaffRigBones.Bind(rig.transform),
                 Target = target,
                 RootActive = true,
@@ -860,7 +863,8 @@ namespace Metro.App.Views {
                 if (needsSample) {
                     if (actor.IsAnime) {
                         SampleStaffRigClips(actor.Rig, actor.Bones, actor.IdleClip, actor.WaitClip, actor.SitClip, actor.WalkClip,
-                            walking, walkDistance, gait, task, (float)animTime);
+                            walking, walkDistance / (actor.ContactRig.StrideScale * scale), gait, task, (float)animTime);
+                        actor.ContactRig.Staff(task, (float)animTime, walking);
                     } else {
                         SampleStaffRig(actor.Rig, actor.Bones, walking, walkDistance, gait, task, (float)animTime);
                     }
@@ -972,6 +976,7 @@ namespace Metro.App.Views {
                         if (driver.IsAnime) {
                             SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip, driver.WalkClip,
                                 walking: false, 0.0, 0f, task, (float)t);
+                            driver.ContactRig.Staff(task, (float)t, false);
                         } else {
                             SampleStaffRig(driver.Rig, driver.Bones, walking: false, 0.0, 0f, task, (float)t);
                         }
@@ -1055,6 +1060,7 @@ namespace Metro.App.Views {
                 WaitClip = aWait,
                 SitClip = aSit,
                 WalkClip = aWalk,
+                ContactRig = new AnimeContactRig(rig.transform, bones),
                 Bones = StaffRigBones.Bind(rig.transform),
                 Target = target,
                 Express = consist.DriverExpress,
