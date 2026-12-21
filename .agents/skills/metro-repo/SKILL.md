@@ -561,7 +561,7 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
 | `unity/` | Unity 6 URP WebGL/Windows port (`Assets/StationDesigner/`, `scripts/metro-{editor,unity,local-player}.ps1`, `asset-recipes/`, `tests/`, `wrangler.jsonc`). |
 | `web/` | Bilingual React 19 + Vite showcase site deployed at `stationdesigner.com/` (Chinese `/`, English `/en/`). |
 | `art/`, `png/` | Generated bilingual Unity sheets (11 × 2 locales) and matching 3840-pixel PNGs in `art/4k/` and `png/`. |
-| `model/` | Standalone Vite app (port `5175`) for soft-human passenger previews and the sound studio; feeds offline bakes only (never imported by `game/` runtime). |
+| `model/` | Standalone Vite app (`127.0.0.1:5175`, `/` routes to `sounds.html`, started by `npm start` or `npm run dev:model`) for soft-human passenger previews and the sound studio; feeds offline bakes only (never imported by `game/` runtime). |
 | `stats/` | Cloudflare Worker (`metro-stats`) + D1 schema/scripts/tests for `/stats/` totals and `/stats/report` feedback/save-share board. |
 | `video/` | Shipped bilingual gameplay demo MP4s, thumbnails, and authored demo-station inputs. |
 | `worker/` | Root site Worker entry (`worker/index.js`) handling `/en/` language-pin rewrites. |
@@ -1374,7 +1374,7 @@ Run from the repository root (`package.json`):
 | Task | Command |
 | --- | --- |
 | Install deps (root / all sub-apps) | `npm install` · `npm run setup:all` (`setup`, `setup:game`, `setup:model`) |
-| Dev stack (`web` :5173 + `game` :5174 + `stats` :5176) | `npm start` or `npm run dev:all` (reuses listening ports; excludes `model`) |
+| Dev stack (`web` :5173 + `game` :5174 + `model` :5175 + `stats` :5176) | `npm start` or `npm run dev:all` (reuses listening ports) |
 | Individual dev servers | `npm run dev` (`:5173`) · `npm run dev:game` (`:5174`) · `npm run dev:model` (`:5175`) · `npm run dev:stats` (`:5176`) |
 | Unity local WebGL, Windows `.exe`, MSIX & Steam | `npm start unity` (`127.0.0.1:8787/game/`) · `npm run build:unity` · `npm run build:unity:windows` · `npm run build:unity:msix` · `npm run build:unity:steam` · `npm run deploy:unity:steam` |
 | Production builds & local preview | `npm run build` (`web`) · `npm run build:game` · `npm run build:model` · `npm run build:stats` · `npm run preview:local` (`:4173`) |

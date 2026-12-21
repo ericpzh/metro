@@ -59,7 +59,7 @@ creates them along with the Worker — there is no dashboard step and nothing to
 keep in sync by hand.
 
 ```bash
-npm start             # web 5173 + game 5174 + stats 5176
+npm start             # web 5173 + game 5174 + model 5175 + stats 5176
 npm start unity       # build/pack latest Unity WebGL preview + serve at http://127.0.0.1:8787/game/
 npm run setup:game    # install game/ deps
 npm run dev:game      # http://localhost:5174 (the site owns 5173)
@@ -101,7 +101,7 @@ optional [passenger preview](http://127.0.0.1:5175/soft-human.html) and
 [sound studio](http://127.0.0.1:5175/sounds.html). Run `npm run build:model`
 to build both pages. See [model/README.md](model/README.md) for the shared passenger bake.
 
-`npm start` and `npm run dev:all` launch web, game and stats. The launcher
+`npm start` and `npm run dev:all` launch web, game, model and stats. The launcher
 reuses listening services and stops its own children on Ctrl+C.
 `npm run setup:all` also installs the dependencies for the previews and offline bake.
 

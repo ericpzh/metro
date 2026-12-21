@@ -6,8 +6,9 @@ description: Work on the model/ soft-human character library, wardrobe/bag/skirt
 # Metro Model Library & Sound Studio
 
 `model/` is a standalone Vite + Three.js lab hosting two entry points
-(`model/vite.config.js`, dev port `5175`, preview port `4175`, started separately
-from `npm start` via `npm run dev:model`):
+(`model/vite.config.js`, dev `127.0.0.1:5175`, preview `127.0.0.1:4175`, with
+`/` routed to `sounds.html`, started by `npm start` or standalone via
+`npm run dev:model`):
 
 - `model/soft-human.html` — review, scrub, and export the soft-human passenger
   character library (base mesh, outfits, bags, age scaling, walks, and station
