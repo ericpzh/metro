@@ -1,18 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
 namespace Metro.Editor {
-    // A skinned reconstruction from the three local review stills. Author
-    // cross sections in front-view pixel coordinates. Depth is in the same
-    // units, with +Z toward the viewer. The atlas is built once in bind space.
+    // Procedural anime passenger & staff geometry and atlas builder.
+    // Author cross sections in canonical pixel coordinates with +Z forward.
     internal sealed partial class TurnaroundPassenger {
-        public const string Folder="../.preview/unity/anime-passengers/source/";
         public const float Pixel=.00236f;
-        public static bool Available => File.Exists(Folder+"front.png") &&
-            File.Exists(Folder+"back.png") && File.Exists(Folder+"side.png");
         public const float Scale=Pixel*699/1.70f;
         int Size=4096;
         float atlasScale=1f,meshScale=1f;
@@ -35,11 +30,7 @@ namespace Metro.Editor {
         }
         public const int Panels=12;
         public const int Locks=7;
-        public enum Top { Waistcoat, Pullover, Base }
-        public enum Bottom { Jade, Trousers, Base }
-        // Each part owns a range of triangles on one bind mesh. Swapping a
-        // garment changes the visible index buffer, never the joint hierarchy.
-        enum Part { Body, Torso, Shorts, Legs, Waistcoat, Pullover, Jade, Trousers }
+        enum Part { Body, Torso, Shorts, Legs }
         readonly Dictionary<Part,List<int>> layers=new();
         Part part;
         List<int> indices => layers[part];
@@ -52,25 +43,39 @@ namespace Metro.Editor {
         readonly Dictionary<string,int> joints=new();
         readonly List<Transform> bones=new();
         readonly Transform root;
-        readonly Texture2D front,back,side;
         Color32[] paint;
         int[] skyline=new int[4096];
         Func<Vector3,BoneWeight> bind;
-        static Vector3 World(Vector3 p)=>new Vector3(157-p.x,747-p.y,p.z)*Pixel;
         static Color RGB(int c)=>new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
+        static float Line(float d,float radius,float edge=.24f) =>
+            SmoothStep(0,1,InverseLerp(radius+edge,radius-edge,Abs(d)));
+        static Color Tone(Color c,float light) => new(c.r*light,c.g*light,c.b*light,1);
+        static Color Knit(float u,float v,int dark,int light) {
+            float a=u*2*PI;
+            return Color.Lerp(RGB(dark),RGB(light),.43f+.33f*Cos(a-.4f)+.07f*Cos(a*6+3*v)+.035f*Sin(88*a));
+        }
 
-        public TurnaroundPassenger(Transform root,Func<Texture2D,Texture2D> own) {
-            this.root=root;
-            foreach(Part piece in Enum.GetValues(typeof(Part))) layers.Add(piece,new List<int>());
-            Texture2D Read(string file,int width,int height) {
-                var tex=own(new Texture2D(2,2,TextureFormat.RGBA32,false,true));
-                if(!tex.LoadImage(File.ReadAllBytes(Folder+file)) || tex.width!=width || tex.height!=height)
-                    throw new InvalidDataException($"Expected {width}x{height} for {file}");
-                return tex;
+        // Pack four bone influences in descending weight order for Unity skinning.
+        static BoneWeight[] OrderedWeights(List<BoneWeight> source) {
+            var result=source.ToArray();
+            Span<(float weight,int bone)> slots=stackalloc (float,int)[4];
+            for(int i=0;i<result.Length;i++) {
+                var w=result[i];
+                slots[0]=(w.weight0,w.boneIndex0);
+                slots[1]=(w.weight1,w.boneIndex1);
+                slots[2]=(w.weight2,w.boneIndex2);
+                slots[3]=(w.weight3,w.boneIndex3);
+                for(int k=1;k<4;k++)
+                    for(int j=k;j>0 && slots[j].weight>slots[j-1].weight;j--)
+                        (slots[j-1],slots[j])=(slots[j],slots[j-1]);
+                result[i]=new BoneWeight {
+                    weight0=slots[0].weight,boneIndex0=slots[0].bone,
+                    weight1=slots[1].weight,boneIndex1=slots[1].bone,
+                    weight2=slots[2].weight,boneIndex2=slots[2].bone,
+                    weight3=slots[3].weight,boneIndex3=slots[3].bone
+                };
             }
-            front=Read("front.png",328,777);
-            back=Read("back.png",455,803);
-            side=Read("side.png",307,828);
+            return result;
         }
 
         void Joint(string name,string parent,float x,float y,float z=0) {
@@ -88,13 +93,6 @@ namespace Metro.Editor {
         void Attach(string name) {
             var weight=Blend(name,name,0);
             bind=_=>weight;
-        }
-
-        // Sample palette anchors without projecting the source into the UVs.
-        static Color Sample(Texture2D image,float x,float y,int fallback) {
-            Color c=image.GetPixelBilinear(x/image.width,1-y/image.height);
-            bool sky=c.b>c.r+.328f && c.g>c.r+.21f;
-            return sky?RGB(fallback):c;
         }
 
         void Patch(int width,int height,int nx,int ny,Func<float,float,Vector3> surface,
@@ -270,13 +268,13 @@ namespace Metro.Editor {
                 string key=s==1?"Left":"Right";
                 region=Region.Body;
                 Joint(key+"Thigh","Hips",157+s*27,338);
-                float knee=baseModel?157+s*39:s>0?210:121;
+                float knee=157+s*39;
                 Joint(key+"Leg",key+"Thigh",knee,522);
                 Joint(key+"Kneecap",key+"Leg",knee,522);
                 Joint(key+"UpperFold",key+"Thigh",knee,522);
                 Joint(key+"LowerFold",key+"Leg",knee,522);
                 Joint(key+"Lap",key+"Thigh",157+s*27,338);
-                Joint(key+"Foot",key+"Leg",baseModel?157+s*49:s>0?227:115,(baseModel?747:s>0?752:741)-.08f*Scale/Pixel);
+                Joint(key+"Foot",key+"Leg",157+s*49,747-.08f*Scale/Pixel);
                 region=Region.Arm;
                 Joint(key+"Arm","Chest",157+s*47,195);
                 Joint(key+"Forearm",key+"Arm",157+s*82,296,-3);
@@ -284,25 +282,14 @@ namespace Metro.Editor {
                 HandJoints(s,key);
             }
             region=Region.Body;
-            if(!baseModel) BaseBody();
-            else if(look==Look.Fitting) TrainingLayer();
+            if(look==Look.Fitting) TrainingLayer();
             else Streetwear();
             part=Part.Body;
             region=Region.Head;
             Hair();
             region=Region.Body;
-            if(!baseModel) {
-                part=Part.Waistcoat;
-                Bodice();
-                part=Part.Pullover;
-                Pullover();
-                part=Part.Jade;
-                Skirt();
-                part=Part.Trousers;
-                Trousers();
-            }
             var tex=new Texture2D(Size,Size,TextureFormat.RGBA32,true,true) {
-                name="Tailoring and turnaround",mipMapBias=-.52f,anisoLevel=12,filterMode=FilterMode.Trilinear
+                name="Anime person atlas",mipMapBias=-.52f,anisoLevel=12,filterMode=FilterMode.Trilinear
             };
             tex.SetPixels32(paint);
             tex.Apply();
@@ -326,41 +313,23 @@ namespace Metro.Editor {
             foreach(var row in strandSeams)
                 for(int i=row.a;i<=row.b;i++) style[i].y=row.taper;
             mesh.SetUVs(1,style);
-            mesh.boneWeights=AnimePassengerMesh.OrderedWeights(weights);
-            Fit(baseModel?Top.Base:Top.Waistcoat,baseModel?Bottom.Base:Bottom.Jade,1);
-        }
-
-        // Apply the same shape map to body landmarks, seams and attachments.
-        // The head and hands retain their proportions as the torso broadens.
-        public void Fit(Top top,Bottom bottom,float build) {
-            build=Clamp(build,.88f,1.22f);
-            Vector3 Shape(Vector3 p) {
-                float amount=(build-1)*SmoothStep(0,1,InverseLerp(1.39f,1.29f,p.y));
-                p.x+=amount*Clamp(p.x,-.20f,.20f);
-                p.z*=1+.55f*amount;
-                return p;
-            }
+            mesh.boneWeights=OrderedWeights(weights);
             var matrices=new Matrix4x4[bones.Count];
             Vector3[] origins=new Vector3[bones.Count];
             for(int i=0;i<bones.Count;i++) {
                 var parent=bones[i].parent;
                 origins[i]=neutral[i]+(parent==root?Vector3.zero:origins[joints[parent.name]]);
                 bones[i].localRotation=Quaternion.identity;
-                bones[i].position=root.TransformPoint(Shape(origins[i]));
+                bones[i].position=root.TransformPoint(origins[i]);
                 matrices[i]=bones[i].worldToLocalMatrix*root.localToWorldMatrix;
             }
             body.bindposes=matrices;
-            body.SetVertices(points.ConvertAll(Shape));
             visible.Clear();
             void Show(Part piece) => visible.AddRange(layers[piece]);
             Show(Part.Body);
-            Show(top switch { Top.Waistcoat=>Part.Waistcoat, Top.Pullover=>Part.Pullover, _=>Part.Torso });
-            if(bottom==Bottom.Trousers) Show(Part.Trousers);
-            else {
-                Show(Part.Legs);
-                Show(Part.Shorts);
-                if(bottom==Bottom.Jade) Show(Part.Jade);
-            }
+            Show(Part.Torso);
+            Show(Part.Legs);
+            Show(Part.Shorts);
             body.SetTriangles(visible,0);
             body.RecalculateNormals();
             // The atlas wraps at the centre of the face. Match the normals
@@ -404,30 +373,6 @@ namespace Metro.Editor {
 
         }
 
-        void BaseBody() {
-            part=Part.Body;
-            Attach("Chest");
-            Wrap(192,96,(p,u,v)=>Color.Lerp(RGB(0xd59c94),RGB(0xf3d7cb),v),
-                new(141,139,175,17),new(165,144,170,16),new(177,141,173,18),new(186,133,181,23));
-            part=Part.Torso;
-            Waist();
-            Wrap(640,320,(p,u,v)=>Knit(u,v,0x384059,0x575f7c),
-                 new(170,141,173,17),new(180,125,189,26),new(191,106,208,32),
-                 new(210,114,200,39,4),new(228,115,199,41,7),new(248,123,191,32,4),
-                 new(277,124,190,29),new(304,118,196,33),new(321,112,202,36));
-            part=Part.Shorts;
-            Attach("Hips");
-            Wrap(512,164,(p,u,v)=>Knit(u,v,0x26263d,0x45475f),
-                 new(288,121,193,32),new(306,115,199,36),new(338,105,209,40),
-                 new(356,107,207,36),new(369,116,198,29),new(378,151,163,6));
-            foreach(int s in new[]{-1,1}) {
-                string key=s==1?"Left":"Right";
-                part=Part.Body;
-                Arm(s,key);
-                Legs(s,key);
-            }
-        }
-
         void Waist() => bind=p=>Blend("Chest","Hips",InverseLerp(247,301,p.y));
 
         static Color Skin(Vector3 p,float u,float v) {
@@ -458,36 +403,6 @@ namespace Metro.Editor {
             return Blend(key+"Thigh",key+"Lap",w);
         }
 
-        void Legs(int s,string key) {
-            float x=s>0?227:115;
-            float sole=s>0?752:741;
-            float hip=157+27*s;
-            part=Part.Shorts;
-            bind=p=>Blend("Hips",key+"Thigh",InverseLerp(326,362,p.y));
-            Wrap(248,162,(p,u,v)=>Knit(u,v,0x29283d,0x48475e),
-                 new(322,hip-19,hip+19,24),new(350,hip-26,hip+26,29),
-                 new(385,hip-27+5*s,hip+27+5*s,28),new(402,hip-26+6*s,hip+26+6*s,26));
-            part=Part.Legs;
-            bind=p=>Knee(key,p);
-            if(s>0)
-                Wrap(252,574,Skin,new(350,163,205,22),new(397,167,213,23),new(438,172,220,25),
-                     new(467,179,227,24),new(505,185,228,22,2),new(530,190,230,21,3),
-                     new(561,198,238,22),new(583,202,241,21,-2),new(635,214,239,14),new(664,217,237,12));
-            else
-                Wrap(252,574,Skin,new(350,109,151,22),new(397,102,148,23),new(438,99,145,24),
-                     new(467,99,144,23),new(503,101,142,21,2),new(526,101,140,20,3),
-                     new(552,97,135,22),new(576,97,135,21,-2),new(620,102,129,15),new(652,104,126,12));
-            part=Part.Body;
-            bind=p=>Blend(key+"Leg",key+"Foot",InverseLerp(sole-73,sole-43,p.y));
-            float h=sole-100;
-            Wrap(600,416,Boot,new(h-3,x-8,x+8,11),new(h,x-16,x+16,17),
-              new(h+7,x-17,x+17,18),new(h+25,x-16,x+16,17),new(h+29,x-17,x+17,18),
-              new(h+33,x-15,x+15,15),new(h+45,x-14,x+14,16),new(h+60,x-15,x+15,21,4),
-              new(h+72,x-17,x+17,33,15),new(h+83,x-19,x+19,41,22),
-              new(h+92,x-19,x+19,42,22),new(h+96,x-18,x+18,41,22),
-              new(h+99,x-17,x+17,38,22),new(sole,x,x,0,22));
-        }
-
         // Palm coordinates in the same bind space as the forearm. Use
         // the same arch and knuckle offsets for skinning and joint pivots.
         public static readonly string[] Digits={"Index","Middle","Ring","Little"};
@@ -515,15 +430,9 @@ namespace Metro.Editor {
 
         void Arm(int s,string key) {
             float wrist=s>0?270:36;
-            Section Pair(float y,float a,float b,float depth,float z=0) =>
-                s>0 ? new Section(y,a,b,depth,z) : new Section(y,314-b,314-a,depth,z);
             bind=p=>p.y<342 ? Blend(key+"Arm",key+"Forearm",InverseLerp(275,314,p.y))
                             : Blend(key+"Forearm",key+"Wrist",
                                 SmoothStep(0,1,InverseLerp(-15,11,.48f*s*(p.x-wrist)+.877f*(p.y-365))));
-            part=Part.Torso;
-            if(!baseModel)
-                Wrap(212,186,Skin,Pair(186,198,205,6),Pair(197,188,218,16),Pair(217,194,225,16),
-                    Pair(242,203,232,15),Pair(253,208,235,14));
             part=Part.Body;
             // The palm and roots share a wash across the knuckle line.
             Color HandSkin(Vector3 p,float u,float v) {

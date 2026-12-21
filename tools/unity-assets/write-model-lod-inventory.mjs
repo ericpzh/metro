@@ -105,7 +105,7 @@ lines.push('')
 lines.push(
   `Summary: **${rigidSorted.length} rigid prefabs** (${rigidReducedCount} with \`Low < High\`, ${totalRigidThreeTiers} / ${totalRigidMeshes} distinct meshes backed by independent 3-tier prefabs), ` +
   `**${inventory.generatedModules.length} procedural tier probes**, **${inventory.trains.length} train formations**, ` +
-  `**${inventory.publicPassengers.length} public stand-in passenger assets**, and **${passengerTotal} local soft-human passenger variants**.`,
+  `and **${passengerTotal} local soft-human passenger variants**.`,
 )
 lines.push('')
 lines.push('## Low triangle target')
@@ -118,7 +118,6 @@ const targetFamilies = [
   ['Rigid prefabs', targetCounts(rigidSorted)],
   ['Procedural probes', targetCounts(inventory.generatedModules)],
   ['Train formations', targetCounts(inventory.trains)],
-  ['Public stand-in passengers', targetCounts(inventory.publicPassengers)],
   ['Review-only passengers', targetCounts(passengerGroups)],
 ]
 for (const [label, counts] of targetFamilies) {
@@ -211,17 +210,9 @@ for (const row of trainList) {
 lines.push('')
 
 // 4. Passengers
-lines.push('## Passenger models (乘客)')
-lines.push('')
-lines.push('### Public stand-in passenger assets')
-lines.push('')
-lines.push('| Asset | Meshes | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Target |')
-lines.push('| --- | ---: | ---: | ---: | ---: | --- |')
-for (const p of inventory.publicPassengers) {
-  lines.push(`| \`${p.name}\` | ${p.meshes ?? 1} | ${p.lod2} | ${p.lod1} | ${p.lod0} | ${target(p)} |`)
-}
-lines.push('')
 if (passengerGroups.length > 0) {
+  lines.push('## Passenger models (乘客)')
+  lines.push('')
   lines.push(`### Local soft-human passenger library (${passengerTotal} variants, review-only)`)
   lines.push('')
   lines.push(

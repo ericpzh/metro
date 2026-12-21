@@ -5,7 +5,6 @@ namespace Metro.Editor {
     internal sealed partial class TurnaroundPassenger {
         public enum Body { Woman, Man, Boy, Girl }
         enum Region { Body, Arm, Head }
-        readonly bool baseModel;
         readonly Body profile;
         Region region;
         bool child=>profile==Body.Boy || profile==Body.Girl;
@@ -19,7 +18,6 @@ namespace Metro.Editor {
             this.profile=profile;
             look=outfit;
             cut=style;
-            baseModel=true;
             foreach(Part piece in System.Enum.GetValues(typeof(Part))) layers.Add(piece,new());
             // Floor-space landmarks in metres. Head size, leg length and
             // shoulder breadth vary independently of standing height.
@@ -32,7 +30,6 @@ namespace Metro.Editor {
         }
 
         Vector3 ShapePoint(Vector3 p) {
-            if(!baseModel) return World(p);
             float x=157-p.x,y=p.y,z=p.z;
             float Between(float lo,float hi,float a,float b)=>LerpUnclamped(a,b,(y-lo)/(hi-lo));
             if(region==Region.Head) {

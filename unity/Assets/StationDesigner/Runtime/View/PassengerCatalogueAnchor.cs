@@ -4,9 +4,10 @@ using UnityEngine;
 namespace Metro.View {
     /// <summary>
     /// Scene binding for the local soft-human profile. A public build has no anchor
-    /// and therefore no internal passenger asset; the local verifier scene carries
-    /// one. The renderer reports <c>passenger-catalogue-missing</c> rather than
-    /// selecting the <c>passenger-adult.glb</c> stand-in.
+    /// and therefore no internal soft-human passenger asset (public builds use the
+    /// procedural anime people catalogue under <c>Resources/AnimePeople/</c>); the
+    /// local verifier scene carries one. When neither catalogue is present, the
+    /// renderer reports <c>passenger-catalogue-missing</c>.
     ///
     /// It is its own script file because Unity only attaches a MonoBehaviour whose
     /// class name matches the file name; the lead's scene builder adds it to the local

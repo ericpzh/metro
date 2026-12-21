@@ -26,8 +26,7 @@ globalThis.FileReader ??= class {
 // The crowd (客流) family: the active soft-human crowd as the game actually
 // renders it, re-expressed as one skinned GLB per representative recipe.
 //
-// This supersedes the original stand-in (`export-passenger.mjs`) for review
-// evidence. The geometry, material regions and standing/walk/activity poses are
+// The geometry, material regions and standing/walk/activity poses are
 // taken from the active bake (`passenger-approved.json` /
 // `passenger-activities.json`) after every recipe input hash is checked against
 // `passenger-source-lf.json`. The 16-bone rig, its rest transforms and the

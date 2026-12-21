@@ -16,8 +16,7 @@ namespace Metro.Editor {
     /// manifest row still resolves to its promoted prefab, model, rig and clip set.
     ///
     /// A row whose prefab, model or binding is missing **fails the build** with the
-    /// recipe IDs listed. Nothing is quietly dropped and nothing falls back to the
-    /// <c>passenger-adult.glb</c> stand-in. The catalogue asset is written inside the
+    /// recipe IDs listed. Nothing is quietly dropped. The catalogue asset is written inside the
     /// internal <see cref="PassengerCatalogue.InternalRoot"/>, so a public pack that
     /// excludes that folder cannot ship it.
     ///

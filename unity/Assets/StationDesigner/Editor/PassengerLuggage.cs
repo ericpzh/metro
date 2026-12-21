@@ -68,34 +68,4 @@ namespace Metro.Editor {
             region=Region.Body;
         }
     }
-
-    public sealed partial class AnimePassengerStudy {
-        sealed partial class Actor {
-            void CarryBag(float cycle,bool walking) {
-                for(int i=0;i<2;i++) {
-                    string side=Sides[i];
-                    if(!joints.TryGetValue(side+"Carry",out var handle)) continue;
-                    float s=2*i-1,t=cycle*2*PI;
-                    float swing=walking?s*Cos(t-.65f):0;
-                    var arm=Joint(side+"Arm");
-                    var fore=Joint(side+"Forearm");
-                    var wrist=Joint(side+"Wrist");
-                    // Reserve the carrying hand. It stays beside the seat
-                    // even while the other hand moves onto the lap.
-                    arm.rotation=Quaternion.FromToRotation(fore.localPosition,
-                        new Vector3(s*(wearingSkirt?.36f:.27f),-1,.19f*swing-.07f));
-                    fore.rotation=Quaternion.FromToRotation(wrist.localPosition,new Vector3(s*.095f,-1,.22f*swing+.17f));
-                    var axis=new Vector3(.596f*s,.326f,-.733f);
-                    wrist.rotation=Quaternion.LookRotation(new Vector3(.045f*s,-1,.14f*swing),new Vector3(.18f*s,0,-1))
-                        *Quaternion.Inverse(Quaternion.LookRotation(new Vector3(.48f*s,-.877f,0),axis));
-                    foreach(string digit in TurnaroundPassenger.Digits) {
-                        Joint(side+digit).localRotation=Quaternion.AngleAxis(s*42,axis);
-                        Joint(side+digit+"Mid").localRotation=Quaternion.AngleAxis(s*79,axis);
-                        Joint(side+digit+"End").localRotation=Quaternion.AngleAxis(s*36,axis);
-                    }
-                    handle.rotation=Quaternion.Euler(walking?9*s*Cos(t-1.17f):0,4*s,2*s);
-                }
-            }
-        }
-    }
 }

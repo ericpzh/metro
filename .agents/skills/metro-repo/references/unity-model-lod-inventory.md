@@ -2,7 +2,7 @@
 
 Measured triangle counts for Unity `6000.6.8f1` independent 3-tier models (`High`, `Balanced`, `Low`). Each tier ships as an independent prefab under `Resources/ModelTiers/{High,Balanced,Low}/` (sharing canonical High URP materials/textures) or direct single-tier procedural C# geometry, and switching tiers enters the loading screen, unloads the previous tier, and loads only the new tier. Counts are per-model geometry inventory across all triangle submeshes, not station totals, draw-call counts, or FPS estimates. See [performance.md](performance.md) for methodology, frame-rate captures, and open gates, and [editor-action-matrix.md](editor-action-matrix.md) for the web editor action matrix.
 
-Summary: **330 rigid prefabs** (296 with `Low < High`, 10576 / 10576 distinct meshes backed by independent 3-tier prefabs), **3 procedural tier probes**, **50 train formations**, **2 public stand-in passenger assets**, and **440 local soft-human passenger variants**.
+Summary: **330 rigid prefabs** (296 with `Low < High`, 10576 / 10576 distinct meshes backed by independent 3-tier prefabs), **3 procedural tier probes**, **50 train formations**, and **440 local soft-human passenger variants**.
 
 ## Low triangle target
 
@@ -13,7 +13,6 @@ Low targets at least 50% fewer triangles than High for every model. A pass requi
 | Rigid prefabs | 283 | 31 | 16 | 0 |
 | Procedural probes | 3 | 0 | 0 | 0 |
 | Train formations | 50 | 0 | 0 | 0 |
-| Public stand-in passengers | 0 | 0 | 2 | 0 |
 | Review-only passengers | 440 | 0 | 0 | 0 |
 
 Refresh the measurements and runtime coverage from a closed Unity project with:
@@ -422,13 +421,6 @@ Low submits **91.0%–92.0% fewer triangles** than High per formation. Only the 
 | L-8 | 57270 | 169326 | 651440 | 91.2% (Pass) | 59706 | 172578 | 670964 | 91.1% (Pass) |
 
 ## Passenger models (乘客)
-
-### Public stand-in passenger assets
-
-| Asset | Meshes | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Target |
-| --- | ---: | ---: | ---: | ---: | --- |
-| `passenger-adult` | 0 | 0 | 0 | 0 | Exception |
-| `passenger-child` | 0 | 0 | 0 | 0 | Exception |
 
 ### Local soft-human passenger library (440 variants, review-only)
 

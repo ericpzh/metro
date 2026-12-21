@@ -40,7 +40,7 @@ stay open.
 
 Each production model family under `tools/unity-assets/` (`advert`, `barrier`, `canopy`, `cctv`,
 `civic`, `concourse`, `crowd`, `display`, `exit`, `fitout`, `fixture`, `formations`, `glass`,
-`hanger`, `lawns`, `light`, `monitor`, `opening`, `passenger`, `printed`, `retail`, `rolling`, `script`,
+`hanger`, `lawns`, `light`, `monitor`, `opening`, `printed`, `retail`, `rolling`, `script`,
 `shelf`, `sidewalks`, `signals`, `stair`, `structure`, `transit`, `trees`, `vehicle`, `wayfinding`, `wayside`) owns two files:
 
 - `export-<family>.mjs` — builds variants from `game/src/`, validates zero errors/warnings with
@@ -176,109 +176,15 @@ Production runtime characters (`ORIGINAL_PROCEDURAL`, zero `Generated/Passengers
   - **Staff:** adult **60% Man / 40% Woman**, **100% black hair** (`AnimeHairCatalog.EligibleStaffCuts`), uniform determined by city (12 cities) and `StaffRole` (7 occupations) via `StationStaffUniforms.For`.
 - **Modular runtime baker (`AnimePeopleLibraryBuilder.cs`, `AnimePeopleRuntimeBuilder.cs`, `AnimePeopleClipBaker.cs`):**
   - Run **Metro → Passengers → Build Anime People Runtime Library** or `unity command --project-path unity --timeout 300 metro build_anime_people` (preview generator: **Metro → Passengers → Anime people generator**).
-  - Produces 4 shared 50-bone rig prefabs (`Generated/AnimePeople/Bodies/anime-rig-{woman,man,boy,girl}.prefab`), 46 procedural legacy clips per body binding the first 22 joints (note `TurnaroundPassenger.World` negates X, so `Left` is `-X` and `Right` is `+X`), 80 hair meshes sharing `AnimeHairRamp.png`, 40 bag meshes sharing neutral tinted `AnimeBagAtlas.png`, 110 body+outfit meshes + 512² linear atlases, and 12 lazy-loaded `Resources/AnimePeople/Staff/<city>.asset` packs with bit-exact staff mesh deduplication across cities.
+  - Procedural body, hair, garment, shoulder, trouser, bag, drape, and uniform builders live in `Editor/` (`TurnaroundPassenger.cs`, `PassengerBases.cs`, `PassengerHair.cs`, `PassengerDaywear.cs`, `PassengerStreetwear.cs`, `PassengerUniforms.cs`, `PassengerShoulders.cs`, `PassengerTrousers.cs`, `PassengerLuggage.cs`, `PassengerDrape.cs`, `PassengerOutfits.cs`). Run `node tools/unity-assets/export-anime-wardrobe.mjs` (`--check` to verify) to sync `PassengerOutfits.cs` metadata from `model/src/soft-human/wardrobe.js`.
+  - Produces 4 shared 50-bone rig prefabs (`Generated/AnimePeople/Bodies/anime-rig-{woman,man,boy,girl}.prefab`), 46 procedural legacy clips per body binding the first 22 joints (note `Left` is `-X` and `Right` is `+X`), 80 hair meshes sharing `AnimeHairRamp.png`, 40 bag meshes sharing neutral tinted `AnimeBagAtlas.png`, 110 body+outfit meshes + 512² linear atlases, and 12 lazy-loaded `Resources/AnimePeople/Staff/<city>.asset` packs with bit-exact staff mesh deduplication across cities.
   - Preserve the order in `AnimePeopleCatalogue.RuntimeBoneNames`. The baker keys only `ClipBoneCount` core joints. The remaining 14 joints per hand retain their skin weights for live finger poses. Rebuild the rigs, modular meshes and catalogue together after bind-pose or hand topology changes. For pose-only changes, run the [animation contact checks](../metro-unity/SKILL.md#anime-animation-contacts) directly.
   - All baked PNG atlases must import with `sRGBTexture = false` and `alphaIsTransparency = false` so the `alpha = 0.5` hair mask stays intact for `Resources/StationAnimePerson.shader` (`Metro/Station Anime Person`, double-sided `ForwardLit` with `FRONT_FACE_TYPE` normal flip for mirrored collar/lapel patches, per-instance `MaterialPropertyBlock` hair dye + `_TintColor` + cutaway `_SectionPlane`).
 - **Unity → Web export & parity snapshots (`AnimePeopleWebExporter.cs`, `AnimePeopleCompareSnapshots.cs`):**
   - Run `npm run sync:anime-people` (add `-- --rebuild-unity` after editing Unity C# procedural builders) to compile/rebuild in Unity, export the right-handed modular binary meshes, 46 clips/body, and 280 PNG atlases to `model/public/anime-people/` (`metro export_anime_people_web`), render 24 `1024 × 1024` 4×-MSAA Unity URP comparison snapshots to `model/public/anime-people/compare/` (`metro export_anime_compare_snapshots`), run `model/test/anime-people.test.mjs`, and build `model/` (view at `/anime-people` and `/anime-compare`).
-- **Verification:** run `AnimePeopleGeneratorTests` in EditMode, `metro-editor.ps1 smoke -Demo zoo` in PlayMode, `node --test model/test/anime-people.test.mjs`, and `npm run test:unity` (`passenger-profile.test.mjs`, `asset-meta.test.mjs`, `runtime-layering.test.mjs`).
+- **Verification:** run `AnimePeopleGeneratorTests` and `AnimeContactTests` in EditMode, `metro-editor.ps1 smoke -Demo zoo` in PlayMode, `node --test model/test/anime-people.test.mjs`, and `npm run test:unity` (`passenger-profile.test.mjs`, `asset-meta.test.mjs`, `runtime-layering.test.mjs`).
 
-## Anime passenger experiment
-
-For the [base models](../../../tools/unity-assets/anime-passenger-study.md#base-models)
-open **Metro → Passengers → Anime base models**. Use `PassengerBases.cs`
-for landmark proportions and fitting layers. All four use the articulated
-rig and default black hair. Verify the deterministic 5% station exception,
-child scaling and seated clearance with `AnimePassengerTests.BaseModels`.
-Use the `ExportBases` marker and `--bases` to regenerate the local GLBs.
-For the [complete animation review](../../../tools/unity-assets/anime-passenger-study.md#complete-animation-review)
-use the `RecordCatalogue` marker and `review-anime-animations.mjs`. Keep
-the version 4 translation tracks for the knee, lap and skirt helpers.
-This mode needs the passenger catalogue but no private stills.
-
-For [shoulder fit](../../../tools/unity-assets/anime-passenger-study.md#shoulder-fit),
-pair `ShirtPanel` with `SetInSleeve` in `PassengerShoulders.cs`. Keep positions,
-normals and weights identical across the armhole UV split. Preserve the grid
-stride for `BindCloth` and fit shoulder boards to the finished sleeve rows.
-Run `AnimePassengerTests.StaffShoulders`, `StaffUniforms`, `Streetwear` and
-`BaseModels` in Edit Mode. Check jacket lining clearance during arm swing.
-
-For [staff uniforms](../../../tools/unity-assets/anime-passenger-study.md#staff-uniforms),
-open **Metro → Passengers → Anime staff uniforms**. Keep the adult and
-black hairstyle selection in `AnimePassengerStaff.cs` deterministic by city,
-role and roster seed. Seed 0 reproduces the gallery. Fit garments in
-`PassengerUniforms.cs` using `StationStaffUniforms.For` and check cap clearance,
-glove coverage and the open apron panels in `PassengerDrape.cs`.
-Run `AnimePassengerTests.StaffUniforms` through the live Editor in Edit Mode.
-The default sample covers seven jobs. Add `StaffCatalogue` under
-`unity/Library/AnimePassengers/` for all 84 combinations and `StaffMotion`
-for the seven walking turnarounds. Remove the markers after capture.
-Verify a fresh 84-row `staff/staff.tsv` before running
-`node tools/unity-assets/review-anime-staff.mjs` with optional `--movie`.
-Keep the gallery and motion files local.
-
-For [passenger clothing](../../../tools/unity-assets/anime-passenger-study.md#passenger-clothing),
-open **Metro → Passengers → Anime passenger clothing**. Regenerate
-`PassengerOutfits.cs` from soft-human wardrobe metadata with
-`node tools/unity-assets/export-anime-wardrobe.mjs`. Add `--check` to verify.
-Keep the 440 recipe IDs and eligibility in sync through `AnimePassengerWardrobe.cs`.
-Fit clothing in `PassengerDaywear.cs`, accessories in `PassengerLuggage.cs`
-and shared straps and suits in `PassengerStreetwear.cs`. Inspect collar
-clearance, carrying hands and seated hems on all four bodies.
-
-Run the Edit Mode filter `AnimePassengerTests.PassengerClothing` for catalogue
-parity and the 49-clip lineup. For all 80 fittings and the walking turnaround,
-create `ClothingCatalogue` and `ClothingMotion` in `unity/Library/AnimePassengers/`
-before testing and remove them afterwards. Check for 80 fresh rows in
-`clothing/clothing.tsv` and frame `clothing/turn111.png` before running
-`node tools/unity-assets/review-anime-wardrobe.mjs --movie`. Keep the gallery
-local. Verify one-time recipe copying in Play Mode with
-`AnimePassengerPlayTests.BaseModelsFollowStationActivities`.
-
-For the ten streetwear outfits, edit `PassengerStreetwear.cs` for garment
-shapes and `PassengerDrape.cs` for walking and seated folds. Run
-`AnimePassengerTests.Streetwear` and `node tools/unity-assets/review-anime-outfits.mjs`.
-Check the seated hems, hand contact and cap clearance. Keep the hairstyle
-as the last geometry in each base mesh so switching cuts preserves clothing.
-
-For [black anime hairstyles](../../../tools/unity-assets/anime-passenger-study.md#black-anime-hairstyles)
-edit the shared guides and palette in `PassengerHair.cs`. Keep the F and M
-menu IDs stable across the adult and child rigs. Preserve the height and
-lighting UVs, half-alpha dye mask, outline taper in UV channel 1 and
-fringe and lock weights. Check the crown, temple seams and moving tips
-from all sides. For the twenty cuts use `AnimePassengerTests.HairStyles`
-and `node tools/unity-assets/review-anime-cuts.mjs`. The optional
-`CutMotion` marker and `--movie` flag produce four walking turnarounds.
-For fresh default base captures create `ExportBases` and `HairMotion` in `unity/Library/AnimePassengers/`,
-run the full `AnimePassengerTests` Edit Mode suite, then remove both markers.
-Verify fresh `bases.bin` and `hair-167.png` before running
-`node tools/unity-assets/export-anime-study.mjs --bases --movies --hair`.
-Review `hair/Turnaround.mp4` and `bases/Walk.mp4` under
-`.preview/unity/anime-passengers/`. The complete animation review is separate.
-
-Use the [experiment guide](../../../tools/unity-assets/anime-passenger-study.md)
-for the faceless skinned passenger prototype. Restore the private inputs before
-reviewing Lin. Missing views select a procedural fallback that can also pass
-the animation tests. Check the Reference toggle and a freshly rendered
-`fitted.png` at 328 × 777. Edit `TurnaroundPassenger.cs` for the cross sections,
-base layers and weights, `TurnaroundWardrobe.cs` for garment artwork,
-`AnimePassengerMotion.cs` for gait, clearance and spring curves,
-`AnimePassengerMesh.cs` for procedural variants, and
-`AnimePassengerStudy.cs` for retargeting and preview cameras. Keep the
-`AnimePassengerTests.RecordSkins` binary layout and `export-anime-study.mjs`
-reader in sync. Use the `Wardrobe` marker and `--movies` for v3 review.
-Confirm all `AnimePassengerTests` passed and `study.bin` was regenerated.
-For [station actions](../../../tools/unity-assets/anime-passenger-study.md#station-actions),
-check `AnimePassengerActivities.cs`, `AnimePassengerStation.cs` and the
-Editor-only presentation hook. Run `AnimePassengerPlayTests` in Play Mode too.
-Keep the live replacement opt-in and local to one passenger.
-Inspect `Lin-atlas.png` at 4096 × 4096 and `detail.png` at 1536 × 3072.
-Adjust patch dimensions independently of mesh subdivisions. Generate strands
-and trim in surface coordinates using the stills only for palette samples.
-Check the Hand toggle, `Hands.mp4` at half speed and `nose.png` for the profile.
-Keep captures, inputs and sampled motion exports local.
-
-## Passenger library & three passenger profiles
+## Soft-human passenger library & three passenger profiles
 
 The 440-recipe soft-human library (`220` male / `220` female, 16 bones, 49 legacy clips) under
 `unity/Assets/StationDesigner/Generated/Passengers/` is derived from `HumanBody_Alt.fbx` with **no
@@ -292,13 +198,12 @@ redistribution licence**: every manifest and asset carries `INTERNAL_REVIEW_ONLY
   `node tools/unity-assets/check-passenger-library.mjs` checks all 440 GUIDs and hashes.
 - **Three runtime profiles** (`node --test unity/tests/passenger-profile.test.mjs` and
   `--pack <public-pack-dir>`):
-  1. **Public batchmode / release (`Scenes/StationGameLocal.unity`):** Serializes
-     `PassengerCatalogueAnchor` with `catalogue = null`. Public builds
-  1. **Public build (`StationGameLocal.unity`):** Shipped public Windows builds
-     (`npm run build:unity:windows -- --no-passengers`, `npm run build:unity:msix`,
-     `npm run build:unity:steam`) spawn zero 3D actors
-     (`passenger-catalogue-missing`), keep `Generated/Models/passenger-adult.glb` outside
-     `Generated/Passengers/`, and serialize zero internal GUIDs.
+  1. **Public build (`Scenes/StationGameLocal.unity`):** Serializes
+     `PassengerCatalogueAnchor` with `catalogue = null` and zero internal soft-human GUIDs.
+     Shipped public Windows builds (`npm run build:unity:windows -- --no-passengers`,
+     `npm run build:unity:msix`, `npm run build:unity:steam`) use the procedural
+     `Resources/AnimePeople/` library (or spawn zero 3D actors with `passenger-catalogue-missing`
+     if anime assets are absent).
   2. **Local Editor Play Mode (`StationGameLocal.unity` + `LocalPassengerInjection.cs`):**
      `PassengerCatalogueBuilder` (`Metro/Passengers/*`) builds
      `Generated/Passengers/passenger-catalogue.asset` (440 rows + LOD1/LOD2 skins).

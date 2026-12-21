@@ -521,19 +521,6 @@ namespace Metro.Editor {
             }
 
             var generated = MeasureProceduralProbes();
-            var publicPassengers = new JArray();
-            foreach (var standIn in new[] { "passenger-adult.glb", "passenger-child.glb" }) {
-                var go = AssetDatabase.LoadAssetAtPath<GameObject>(SourceModelsRoot + standIn);
-                if (go == null) continue;
-                var m = MeasurePrefab(go);
-                publicPassengers.Add(new JObject {
-                    ["name"] = Path.GetFileNameWithoutExtension(standIn),
-                    ["meshes"] = m.distinctMeshes,
-                    ["lod0"] = m.tris,
-                    ["lod1"] = m.tris,
-                    ["lod2"] = m.tris,
-                });
-            }
 
             var root = new JObject {
                 ["unityVersion"] = Application.unityVersion,
@@ -541,7 +528,6 @@ namespace Metro.Editor {
                 ["rigidPrefabs"] = rigid,
                 ["generatedModules"] = generated,
                 ["trains"] = trains,
-                ["publicPassengers"] = publicPassengers,
             };
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
             File.WriteAllText(outputPath, root.ToString(Newtonsoft.Json.Formatting.Indented) + "\n");

@@ -41,7 +41,7 @@ namespace Metro.Editor {
         // Base meshes end with the cut. Preserve the body, painted atlas,
         // joint indices and the pose driver's renderer when trying another.
         public void ChangeHair(int style) {
-            if(!baseModel || style<0 || style>=Cuts(profile).Length) throw new System.ArgumentOutOfRangeException();
+            if(style<0 || style>=Cuts(profile).Length) throw new System.ArgumentOutOfRangeException();
             root.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
             part=Part.Body;
             region=Region.Head;

@@ -108,19 +108,4 @@ public class TrainFormationTests {
             Object.DestroyImmediate(instance);
         }
     }
-
-    [Test] public void PassengerRigCarriesTheClearedClips() {
-        var clips = AssetDatabase.LoadAllAssetsAtPath("Assets/StationDesigner/Generated/Models/passenger-adult.glb")
-            .OfType<AnimationClip>().Select(clip => clip.name).ToArray();
-        foreach (var name in new[] { "Idle", "Walk", "Board", "Stairs", "Escalator", "Seated" }) {
-            Assert.Contains(name, clips, "the cleared rig lost its " + name + " clip");
-        }
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/StationDesigner/Generated/Models/passenger-adult.glb");
-        Assert.IsNotNull(prefab);
-        var renderers = prefab.GetComponentsInChildren<Renderer>(true);
-        Assert.IsNotEmpty(renderers);
-        var bounds = renderers[0].bounds;
-        foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
-        Assert.AreEqual(1.70f, bounds.max.y - bounds.min.y, .08f, "the cleared stand-in is 1.70 m");
-    }
 }

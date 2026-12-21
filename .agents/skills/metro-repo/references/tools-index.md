@@ -29,7 +29,6 @@ skill linked in each section.
 | `audit-i18n.mjs` | `npm run audit:i18n`: TS-AST audit over `game/src/` and `web/src/` flagging inline human-readable JSX, attribute, `fillText`/`strokeText`, and `drawModelText` strings. |
 | `prepare-brand-icon.mjs` | Regenerates `web/src/assets/brand/`, `game/src/assets/brand/`, `stats/favicon.js`, and `stats/brand-mark.js` from `design/icon/station-designer-blue-bold.png`. |
 | `demo-video.mjs` | `npm run video:plan` / `npm run video:demo`: CLI entrypoint for the demo-video pipeline (`tools/demo-video/`). |
-| `setup-trellis.mjs` | Downloads and SHA-256-verifies local TRELLIS.2 GGUF weights into gitignored `.cache/trellis/models/`. |
 
 ## Concept Sheets & Artwork Captures
 
@@ -64,8 +63,9 @@ Owned by [metro-web](../../metro-web/SKILL.md) (and [metro-model](../../metro-mo
 | Script(s) | Purpose | Owning skill |
 | --- | --- | --- |
 | `bake-soft-passengers.mjs`, `passenger-source-lf.mjs` | `npm run bake:passengers`: bakes the 440 soft-human walking/activity atlases (`game/src/assets/passenger-approved.json`, `passenger-activities.json`) and normalizes provenance hashes. | [metro-model](../../metro-model/SKILL.md) |
-| `bake-passengers.mjs`, `measure-passenger-assets.mjs` | CC0 base passenger baker (`passenger-human.json`) and packed/GPU byte-budget inventory tool. | [metro-model](../../metro-model/SKILL.md) |
-| `passenger-{anime,bake-geometry,capture-plan,hair,low-topology}.mjs` | Shared geometry, hair, Low-LOD topology, and capture-batch helpers for passenger bakes. | [metro-model](../../metro-model/SKILL.md) |
+| `sync-anime-people-web.mjs` | `npm run sync:anime-people`: syncs the Unity `AnimePeople` runtime library and 4-angle compare snapshots into `model/public/anime-people/`. | [metro-model](../../metro-model/SKILL.md) |
+| `measure-passenger-assets.mjs` | Packed/GPU byte-budget inventory tool for soft-human passenger assets. | [metro-model](../../metro-model/SKILL.md) |
+| `passenger-{bake-geometry,capture-plan,low-topology}.mjs` | Shared geometry, Low-LOD topology, and capture-batch helpers for soft-human passenger bakes. | [metro-model](../../metro-model/SKILL.md) |
 | `bake-demo-station.mjs` | Re-bakes `game/src/data/demo-station.json` from an authored `metro-save` envelope. | [metro-game](../../metro-game/SKILL.md) |
 | `bake-street-tree.mjs`, `bake-street-tree-lod.mjs`, `bake-tree-variants.mjs` | Bakes the 9 street tree & shrub variants, leaf atlases, and derived Low/Far LODs under `game/src/assets/trees/`. | [metro-game](../../metro-game/SKILL.md) |
 | `city-blocks.mjs` | Regenerates `unity/Assets/StationDesigner/Resources/SkyPanoramas/CityBlocks.json` (shared 3-tier urban blocks, districts, and planted street verges for Web `CityBlocks.ts` and Unity `StationCityBlocks.cs`). | [metro-game-render](../../metro-game-render/SKILL.md) |

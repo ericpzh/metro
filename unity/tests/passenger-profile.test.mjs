@@ -20,9 +20,9 @@
 //       through a `PassengerCatalogueAnchor` in `StationGameLocalCohort.unity`;
 //       it is never packed into public releases.
 //
-// Public build keeps the `Generated/Models/passenger-adult.glb` stand-in while
-// soft-human parity is explicitly open; the local build reports `soft-human`
-// with the actual recipe IDs instead.
+// Public builds ship the procedural anime people catalogue under
+// `Resources/AnimePeople/`; the local soft-human profile binds
+// `Generated/Passengers/` for internal review only.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -35,7 +35,6 @@ const manifestPath = `${internalRoot}/passenger-library.manifest.json`
 const cataloguePath = `${internalRoot}/passenger-catalogue.asset`
 const coveragePath = `${internalRoot}/passenger-library.coverage.md`
 const scene = 'unity/Assets/StationDesigner/Scenes/StationGameLocal.unity'
-const standInPrefab = 'unity/Assets/StationDesigner/Generated/Models/passenger-adult.glb'
 
 // Any of these appearing in a public artefact means an internal asset leaked.
 const MARKERS = [
@@ -101,11 +100,6 @@ test('the internal library manifest is review-only and self-contained', () => {
     assert.equal(asset.role, 'adult')
     assert.equal(asset.detail, 'full')
   }
-  // The public stand-in is not part of the recipe list, so the public profile can
-  // keep it while the review library stays local.
-  assert.ok(!manifest.assets.some(asset => asset.prefabPath.includes('passenger-adult')), 'stand-in leaked into the library')
-  assert.ok(existsSync(resolve(repo, standInPrefab)), 'the public stand-in asset is missing')
-  assert.ok(!standInPrefab.startsWith(internalRoot + '/'), 'the stand-in must stay outside the internal root')
 })
 
 test('no internal passenger asset is referenced outside its own folder', () => {
@@ -181,12 +175,12 @@ test('public pack scan and local-vs-public invocation', () => {
   const packAt = process.argv.indexOf('--pack')
   const pack = packAt >= 0 ? resolve(process.argv[packAt + 1]) : ''
   console.log([
-    'PASSENGER_PROFILE scene=StationGameLocal public=stand-in local=soft-human',
+    'PASSENGER_PROFILE scene=StationGameLocal public=anime-people local=soft-human',
     '  local  : bind Assets/StationDesigner/Generated/Passengers/passenger-catalogue-cohort.asset',
     '           through a PassengerCatalogueAnchor in StationGameLocalCohort.unity for local',
     '           portable Windows builds, report "soft-human" with the actual recipe IDs; never ship it.',
-    '  public : no passenger catalogue bound; keep Generated/Models/passenger-adult.glb as the',
-    '           reported stand-in while soft-human parity is open. Releasing the real crowd needs',
+    '  public : no soft-human passenger catalogue bound; public builds use the procedural',
+    '           Resources/AnimePeople/ catalogue. Releasing the soft-human crowd needs',
     '           documented permission for the base and its derivatives (production rig is BLOCKED).',
     '  verify : node --test unity/tests/passenger-profile.test.mjs',
     '           node unity/tests/passenger-profile.test.mjs --pack <public pack output>',
