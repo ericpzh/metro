@@ -1,0 +1,6894 @@
+{
+  "schemaVersion": 1,
+  "rights": "ORIGINAL_PROCEDURAL",
+  "clipBoneCount": 22,
+  "boneNames": [
+    "Hips",
+    "Chest",
+    "Head",
+    "Fringe",
+    "HairBack",
+    "LeftThigh",
+    "LeftLeg",
+    "LeftFoot",
+    "RightThigh",
+    "RightLeg",
+    "RightFoot",
+    "LeftArm",
+    "LeftForearm",
+    "LeftWrist",
+    "LeftCarry",
+    "RightArm",
+    "RightForearm",
+    "RightWrist",
+    "RightCarry",
+    "Satchel",
+    "SkirtFront",
+    "SkirtBack",
+    "LeftThumb",
+    "LeftThumbEnd",
+    "LeftIndex",
+    "LeftIndexMid",
+    "LeftIndexEnd",
+    "LeftMiddle",
+    "LeftMiddleMid",
+    "LeftMiddleEnd",
+    "LeftRing",
+    "LeftRingMid",
+    "LeftRingEnd",
+    "LeftLittle",
+    "LeftLittleMid",
+    "LeftLittleEnd",
+    "RightThumb",
+    "RightThumbEnd",
+    "RightIndex",
+    "RightIndexMid",
+    "RightIndexEnd",
+    "RightMiddle",
+    "RightMiddleMid",
+    "RightMiddleEnd",
+    "RightRing",
+    "RightRingMid",
+    "RightRingEnd",
+    "RightLittle",
+    "RightLittleMid",
+    "RightLittleEnd"
+  ],
+  "sharedTextures": {
+    "hairRamp": "textures/AnimeHairRamp.png",
+    "bagAtlas": "textures/AnimeBagAtlas.png"
+  },
+  "hairColors": [
+    {
+      "key": "black",
+      "label": "Black",
+      "dyed": false,
+      "shadow": [
+        0.05882,
+        0.06275,
+        0.08627
+      ],
+      "mid": [
+        0.13333,
+        0.14902,
+        0.20392
+      ],
+      "highlight": [
+        0.27059,
+        0.30196,
+        0.4
+      ],
+      "shadowHex": "#0f1016",
+      "midHex": "#222634",
+      "highlightHex": "#454d66"
+    },
+    {
+      "key": "chestnut",
+      "label": "Chestnut",
+      "dyed": true,
+      "shadow": [
+        0.21176,
+        0.11373,
+        0.07843
+      ],
+      "mid": [
+        0.43137,
+        0.24706,
+        0.16078
+      ],
+      "highlight": [
+        0.67843,
+        0.45098,
+        0.32157
+      ],
+      "shadowHex": "#361d14",
+      "midHex": "#6e3f29",
+      "highlightHex": "#ad7352"
+    },
+    {
+      "key": "ash-brown",
+      "label": "Ash brown",
+      "dyed": true,
+      "shadow": [
+        0.23137,
+        0.19216,
+        0.16863
+      ],
+      "mid": [
+        0.45882,
+        0.38431,
+        0.32941
+      ],
+      "highlight": [
+        0.7098,
+        0.62745,
+        0.55686
+      ],
+      "shadowHex": "#3b312b",
+      "midHex": "#756254",
+      "highlightHex": "#b5a08e"
+    },
+    {
+      "key": "honey-blonde",
+      "label": "Honey blonde",
+      "dyed": true,
+      "shadow": [
+        0.41176,
+        0.27451,
+        0.11765
+      ],
+      "mid": [
+        0.72941,
+        0.54118,
+        0.25882
+      ],
+      "highlight": [
+        0.94902,
+        0.84314,
+        0.54902
+      ],
+      "shadowHex": "#69461e",
+      "midHex": "#ba8a42",
+      "highlightHex": "#f2d78c"
+    },
+    {
+      "key": "auburn",
+      "label": "Auburn",
+      "dyed": true,
+      "shadow": [
+        0.27059,
+        0.1098,
+        0.08235
+      ],
+      "mid": [
+        0.56078,
+        0.23922,
+        0.15686
+      ],
+      "highlight": [
+        0.83137,
+        0.47843,
+        0.32549
+      ],
+      "shadowHex": "#451c15",
+      "midHex": "#8f3d28",
+      "highlightHex": "#d47a53"
+    },
+    {
+      "key": "burgundy",
+      "label": "Burgundy",
+      "dyed": true,
+      "shadow": [
+        0.2,
+        0.07843,
+        0.12549
+      ],
+      "mid": [
+        0.41176,
+        0.15294,
+        0.23922
+      ],
+      "highlight": [
+        0.65882,
+        0.32941,
+        0.43922
+      ],
+      "shadowHex": "#331420",
+      "midHex": "#69273d",
+      "highlightHex": "#a85470"
+    },
+    {
+      "key": "silver-ash",
+      "label": "Silver ash",
+      "dyed": true,
+      "shadow": [
+        0.3451,
+        0.36863,
+        0.43137
+      ],
+      "mid": [
+        0.60784,
+        0.63922,
+        0.70588
+      ],
+      "highlight": [
+        0.87843,
+        0.90196,
+        0.94902
+      ],
+      "shadowHex": "#585e6e",
+      "midHex": "#9ba3b4",
+      "highlightHex": "#e0e6f2"
+    }
+  ],
+  "hairLabels": {
+    "female": [
+      "F01  Silk curtains",
+      "F02  Tulip bob",
+      "F03  High cascade",
+      "F04  Flipped layers",
+      "F05  Twin ribbons",
+      "F06  Side pixie",
+      "F07  Low chignon",
+      "F08  Princess fringe",
+      "F09  Double buns",
+      "F10  Side braid"
+    ],
+    "male": [
+      "M01  Side part",
+      "M02  Tousled crop",
+      "M03  Centre wings",
+      "M04  Long sweep",
+      "M05  Brush up",
+      "M06  Wolf cut",
+      "M07  Topknot",
+      "M08  Round crop",
+      "M09  Windswept",
+      "M10  Tied layers"
+    ],
+    "staffFemaleTucked": [
+      1,
+      5,
+      6,
+      9
+    ],
+    "staffMaleShort": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      8
+    ]
+  },
+  "bags": [
+    "none",
+    "daypack",
+    "hiking",
+    "shoulder-left",
+    "shoulder-right",
+    "crossbody-left",
+    "crossbody-right",
+    "handbag-left",
+    "handbag-right",
+    "purse-left",
+    "purse-right"
+  ],
+  "cities": [
+    "guangzhou",
+    "shenzhen",
+    "shanghai",
+    "beijing",
+    "chengdu",
+    "chongqing",
+    "wuhan",
+    "nanjing",
+    "tianjin",
+    "hangzhou",
+    "xian",
+    "zhengzhou"
+  ],
+  "staffRoles": [
+    {
+      "key": "security",
+      "label": "Security / 安检员"
+    },
+    {
+      "key": "ticketing",
+      "label": "Ticketing / 票务员"
+    },
+    {
+      "key": "driver",
+      "label": "Train driver / 列车司机"
+    },
+    {
+      "key": "store",
+      "label": "Store clerk / 店员"
+    },
+    {
+      "key": "office",
+      "label": "Office staff / 办公人员"
+    },
+    {
+      "key": "mechanic",
+      "label": "Mechanic / 维修工"
+    },
+    {
+      "key": "cleaner",
+      "label": "Cleaner / 保洁员"
+    }
+  ],
+  "bodies": [
+    {
+      "key": "woman",
+      "name": "Lin",
+      "label": "Adult female · Lin / 成年女性",
+      "isMale": false,
+      "isChild": false,
+      "baseHeightMetres": 1.644,
+      "eyeHeightMetres": 1.51,
+      "bones": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pos": [
+            0.0,
+            0.972,
+            0.0
+          ]
+        },
+        {
+          "name": "Chest",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.134764314,
+            0.0
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 1,
+          "pos": [
+            0.0,
+            0.265509963,
+            0.0
+          ]
+        },
+        {
+          "name": "Fringe",
+          "parent": 2,
+          "pos": [
+            0.0,
+            0.181938171,
+            0.06844
+          ]
+        },
+        {
+          "name": "HairBack",
+          "parent": 2,
+          "pos": [
+            0.0,
+            0.103964686,
+            -0.06844
+          ]
+        },
+        {
+          "name": "LeftThigh",
+          "parent": 0,
+          "pos": [
+            0.06372,
+            -0.007074833,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 5,
+          "pos": [
+            0.02832,
+            -0.433925152,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 6,
+          "pos": [
+            0.0235999972,
+            -0.453369915,
+            0.0
+          ]
+        },
+        {
+          "name": "RightThigh",
+          "parent": 0,
+          "pos": [
+            -0.06372,
+            -0.007074833,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 8,
+          "pos": [
+            -0.02832,
+            -0.433925152,
+            0.0
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 9,
+          "pos": [
+            -0.0235999972,
+            -0.453369915,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 1,
+          "pos": [
+            0.118,
+            0.196235657,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftForearm",
+          "parent": 11,
+          "pos": [
+            0.0826,
+            -0.238360047,
+            -0.00708
+          ]
+        },
+        {
+          "name": "LeftWrist",
+          "parent": 12,
+          "pos": [
+            0.07315999,
+            -0.20517838,
+            0.02596
+          ]
+        },
+        {
+          "name": "LeftCarry",
+          "parent": 13,
+          "pos": [
+            0.0282797515,
+            -0.07328278,
+            -0.009628801
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 1,
+          "pos": [
+            -0.118,
+            0.196235657,
+            0.0
+          ]
+        },
+        {
+          "name": "RightForearm",
+          "parent": 15,
+          "pos": [
+            -0.0826,
+            -0.238360047,
+            -0.00708
+          ]
+        },
+        {
+          "name": "RightWrist",
+          "parent": 16,
+          "pos": [
+            -0.09204,
+            -0.20517838,
+            0.02596
+          ]
+        },
+        {
+          "name": "RightCarry",
+          "parent": 17,
+          "pos": [
+            -0.0282797813,
+            -0.07328278,
+            -0.009628801
+          ]
+        },
+        {
+          "name": "Satchel",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0354642868,
+            0.0
+          ]
+        },
+        {
+          "name": "SkirtFront",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0449214,
+            0.0967600048
+          ]
+        },
+        {
+          "name": "SkirtBack",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0449214,
+            -0.0967600048
+          ]
+        },
+        {
+          "name": "LeftThumb",
+          "parent": 13,
+          "pos": [
+            -0.00183263421,
+            -0.0305900574,
+            0.01062944
+          ]
+        },
+        {
+          "name": "LeftThumbEnd",
+          "parent": 22,
+          "pos": [
+            0.00438049436,
+            -0.03525853,
+            0.007169679
+          ]
+        },
+        {
+          "name": "LeftIndex",
+          "parent": 13,
+          "pos": [
+            0.0191531181,
+            -0.06992155,
+            0.0139869321
+          ]
+        },
+        {
+          "name": "LeftIndexMid",
+          "parent": 24,
+          "pos": [
+            0.0153720379,
+            -0.0280861259,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftIndexEnd",
+          "parent": 25,
+          "pos": [
+            0.0100253224,
+            -0.0183170438,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftMiddle",
+          "parent": 13,
+          "pos": [
+            0.0309691131,
+            -0.06728119,
+            0.005083058
+          ]
+        },
+        {
+          "name": "LeftMiddleMid",
+          "parent": 27,
+          "pos": [
+            0.0166748464,
+            -0.0304661989,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftMiddleEnd",
+          "parent": 28,
+          "pos": [
+            0.0108748674,
+            -0.0198693275,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftRing",
+          "parent": 13,
+          "pos": [
+            0.0390726924,
+            -0.0616354942,
+            -0.00550380535
+          ]
+        },
+        {
+          "name": "LeftRingMid",
+          "parent": 30,
+          "pos": [
+            0.01552847,
+            -0.0283716917,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftRingEnd",
+          "parent": 31,
+          "pos": [
+            0.0101272166,
+            -0.0185033083,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLittle",
+          "parent": 13,
+          "pos": [
+            0.0434638262,
+            -0.0529846549,
+            -0.0177736636
+          ]
+        },
+        {
+          "name": "LeftLittleMid",
+          "parent": 33,
+          "pos": [
+            0.0122455955,
+            -0.0223736167,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLittleEnd",
+          "parent": 34,
+          "pos": [
+            0.007986248,
+            -0.0145915747,
+            0.0
+          ]
+        },
+        {
+          "name": "RightThumb",
+          "parent": 17,
+          "pos": [
+            0.00183269382,
+            -0.0305900574,
+            0.01062944
+          ]
+        },
+        {
+          "name": "RightThumbEnd",
+          "parent": 36,
+          "pos": [
+            -0.004380554,
+            -0.03525853,
+            0.007169679
+          ]
+        },
+        {
+          "name": "RightIndex",
+          "parent": 17,
+          "pos": [
+            -0.0191530883,
+            -0.06992155,
+            0.0139869321
+          ]
+        },
+        {
+          "name": "RightIndexMid",
+          "parent": 38,
+          "pos": [
+            -0.0153720975,
+            -0.0280861259,
+            0.0
+          ]
+        },
+        {
+          "name": "RightIndexEnd",
+          "parent": 39,
+          "pos": [
+            -0.0100252926,
+            -0.0183170438,
+            0.0
+          ]
+        },
+        {
+          "name": "RightMiddle",
+          "parent": 17,
+          "pos": [
+            -0.0309691131,
+            -0.06728119,
+            0.005083058
+          ]
+        },
+        {
+          "name": "RightMiddleMid",
+          "parent": 41,
+          "pos": [
+            -0.0166748464,
+            -0.0304661989,
+            0.0
+          ]
+        },
+        {
+          "name": "RightMiddleEnd",
+          "parent": 42,
+          "pos": [
+            -0.0108748674,
+            -0.0198693275,
+            0.0
+          ]
+        },
+        {
+          "name": "RightRing",
+          "parent": 17,
+          "pos": [
+            -0.0390726924,
+            -0.0616354942,
+            -0.00550380535
+          ]
+        },
+        {
+          "name": "RightRingMid",
+          "parent": 44,
+          "pos": [
+            -0.0155284107,
+            -0.0283716917,
+            0.0
+          ]
+        },
+        {
+          "name": "RightRingEnd",
+          "parent": 45,
+          "pos": [
+            -0.0101272464,
+            -0.0185033083,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLittle",
+          "parent": 17,
+          "pos": [
+            -0.043463856,
+            -0.0529846549,
+            -0.0177736636
+          ]
+        },
+        {
+          "name": "RightLittleMid",
+          "parent": 47,
+          "pos": [
+            -0.0122455657,
+            -0.0223736167,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLittleEnd",
+          "parent": 48,
+          "pos": [
+            -0.007986248,
+            -0.0145915747,
+            0.0
+          ]
+        }
+      ],
+      "clipsFile": "bodies/woman.clips.bin",
+      "clips": [
+        {
+          "name": "Idle",
+          "duration": 4.0,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 0,
+          "byteLength": 12012
+        },
+        {
+          "name": "WalkSlow",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 12012,
+          "byteLength": 12012
+        },
+        {
+          "name": "Walk",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 24024,
+          "byteLength": 12012
+        },
+        {
+          "name": "WalkFast",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 36036,
+          "byteLength": 12012
+        },
+        {
+          "name": "Sit",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 48048,
+          "byteLength": 17836
+        },
+        {
+          "name": "Sit_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 65884,
+          "byteLength": 17836
+        },
+        {
+          "name": "Sit_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 83720,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 101556,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop_Right",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 119392,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop_Left",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 137228,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 155064,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 172900,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 190736,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 208572,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 226408,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 244244,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 262080,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR_Right",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 279916,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR_Left",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 297752,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 315588,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card_Right",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 333424,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card_Left",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 351260,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 369096,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 386932,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 404768,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 422604,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift_Right",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 440440,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift_Left",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 458276,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 476112,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 493948,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 511784,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 529620,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 547456,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 565292,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 583128,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 600964,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 618800,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait",
+          "duration": 12.0,
+          "loop": true,
+          "steps": 48,
+          "byteOffset": 636636,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait_Right",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 654472,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait_Left",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 672308,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue",
+          "duration": 12.0,
+          "loop": true,
+          "steps": 48,
+          "byteOffset": 690144,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue_Right",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 707980,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue_Left",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 725816,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 743652,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 761488,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 779324,
+          "byteLength": 17836
+        }
+      ],
+      "walkProfiles": [
+        {
+          "name": "slow",
+          "speed": 0.9,
+          "cycleSeconds": 1.12,
+          "stride": 1.0080000000000002
+        },
+        {
+          "name": "medium",
+          "speed": 1.15,
+          "cycleSeconds": 1.12,
+          "stride": 1.288
+        },
+        {
+          "name": "fast",
+          "speed": 1.4,
+          "cycleSeconds": 1.12,
+          "stride": 1.568
+        }
+      ]
+    },
+    {
+      "key": "man",
+      "name": "Jun",
+      "label": "Adult male · Jun / 成年男性",
+      "isMale": true,
+      "isChild": false,
+      "baseHeightMetres": 1.776,
+      "eyeHeightMetres": 1.64,
+      "bones": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pos": [
+            0.0,
+            1.017,
+            0.0
+          ]
+        },
+        {
+          "name": "Chest",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.1640786,
+            0.0
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 1,
+          "pos": [
+            0.0,
+            0.319124937,
+            0.0
+          ]
+        },
+        {
+          "name": "Fringe",
+          "parent": 2,
+          "pos": [
+            0.0,
+            0.184663773,
+            0.070151
+          ]
+        },
+        {
+          "name": "HairBack",
+          "parent": 2,
+          "pos": [
+            0.0,
+            0.105522156,
+            -0.070151
+          ]
+        },
+        {
+          "name": "LeftThigh",
+          "parent": 0,
+          "pos": [
+            0.0745524,
+            -0.00742781162,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 5,
+          "pos": [
+            0.0331343934,
+            -0.455572128,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 6,
+          "pos": [
+            0.0276120082,
+            -0.473007441,
+            0.0
+          ]
+        },
+        {
+          "name": "RightThigh",
+          "parent": 0,
+          "pos": [
+            -0.0745524,
+            -0.00742781162,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 8,
+          "pos": [
+            -0.0331343934,
+            -0.455572128,
+            0.0
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 9,
+          "pos": [
+            -0.0276120082,
+            -0.473007441,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 1,
+          "pos": [
+            0.165672,
+            0.2389214,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftForearm",
+          "parent": 11,
+          "pos": [
+            0.09168601,
+            -0.264579654,
+            -0.008496
+          ]
+        },
+        {
+          "name": "LeftWrist",
+          "parent": 12,
+          "pos": [
+            0.08120757,
+            -0.227747977,
+            0.0311520025
+          ]
+        },
+        {
+          "name": "LeftCarry",
+          "parent": 13,
+          "pos": [
+            0.0339356959,
+            -0.08134395,
+            -0.0115545616
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 1,
+          "pos": [
+            -0.165672,
+            0.2389214,
+            0.0
+          ]
+        },
+        {
+          "name": "RightForearm",
+          "parent": 15,
+          "pos": [
+            -0.09168601,
+            -0.264579654,
+            -0.008496
+          ]
+        },
+        {
+          "name": "RightWrist",
+          "parent": 16,
+          "pos": [
+            -0.1038636,
+            -0.227747977,
+            0.0311520025
+          ]
+        },
+        {
+          "name": "RightCarry",
+          "parent": 17,
+          "pos": [
+            -0.0339357257,
+            -0.08134395,
+            -0.0115545616
+          ]
+        },
+        {
+          "name": "Satchel",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.04317856,
+            0.0
+          ]
+        },
+        {
+          "name": "SkirtFront",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0546928644,
+            0.108371206
+          ]
+        },
+        {
+          "name": "SkirtBack",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0546928644,
+            -0.108371206
+          ]
+        },
+        {
+          "name": "LeftThumb",
+          "parent": 13,
+          "pos": [
+            -0.002199173,
+            -0.033954978,
+            0.0127553269
+          ]
+        },
+        {
+          "name": "LeftThumbEnd",
+          "parent": 22,
+          "pos": [
+            0.005256593,
+            -0.0391370058,
+            0.008603618
+          ]
+        },
+        {
+          "name": "LeftIndex",
+          "parent": 13,
+          "pos": [
+            0.02298373,
+            -0.07761294,
+            0.0167843215
+          ]
+        },
+        {
+          "name": "LeftIndexMid",
+          "parent": 24,
+          "pos": [
+            0.0184464753,
+            -0.0311756134,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftIndexEnd",
+          "parent": 25,
+          "pos": [
+            0.0120303929,
+            -0.02033192,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftMiddle",
+          "parent": 13,
+          "pos": [
+            0.03716293,
+            -0.07468212,
+            0.0060996674
+          ]
+        },
+        {
+          "name": "LeftMiddleMid",
+          "parent": 27,
+          "pos": [
+            0.0200098157,
+            -0.03381753,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftMiddleEnd",
+          "parent": 28,
+          "pos": [
+            0.0130498707,
+            -0.02205491,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftRing",
+          "parent": 13,
+          "pos": [
+            0.04688722,
+            -0.0684154,
+            -0.006604567
+          ]
+        },
+        {
+          "name": "LeftRingMid",
+          "parent": 30,
+          "pos": [
+            0.01863417,
+            -0.03149259,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftRingEnd",
+          "parent": 31,
+          "pos": [
+            0.0121526718,
+            -0.0205386877,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLittle",
+          "parent": 13,
+          "pos": [
+            0.0521565974,
+            -0.0588130355,
+            -0.0213283971
+          ]
+        },
+        {
+          "name": "LeftLittleMid",
+          "parent": 33,
+          "pos": [
+            0.0146947205,
+            -0.0248346925,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLittleEnd",
+          "parent": 34,
+          "pos": [
+            0.009583503,
+            -0.0161966681,
+            0.0
+          ]
+        },
+        {
+          "name": "RightThumb",
+          "parent": 17,
+          "pos": [
+            0.00219923258,
+            -0.033954978,
+            0.0127553269
+          ]
+        },
+        {
+          "name": "RightThumbEnd",
+          "parent": 36,
+          "pos": [
+            -0.005256653,
+            -0.0391370058,
+            0.008603618
+          ]
+        },
+        {
+          "name": "RightIndex",
+          "parent": 17,
+          "pos": [
+            -0.02298367,
+            -0.07761294,
+            0.0167843215
+          ]
+        },
+        {
+          "name": "RightIndexMid",
+          "parent": 38,
+          "pos": [
+            -0.0184465647,
+            -0.0311756134,
+            0.0
+          ]
+        },
+        {
+          "name": "RightIndexEnd",
+          "parent": 39,
+          "pos": [
+            -0.0120303333,
+            -0.02033192,
+            0.0
+          ]
+        },
+        {
+          "name": "RightMiddle",
+          "parent": 17,
+          "pos": [
+            -0.0371629,
+            -0.07468212,
+            0.0060996674
+          ]
+        },
+        {
+          "name": "RightMiddleMid",
+          "parent": 41,
+          "pos": [
+            -0.0200098157,
+            -0.03381753,
+            0.0
+          ]
+        },
+        {
+          "name": "RightMiddleEnd",
+          "parent": 42,
+          "pos": [
+            -0.0130498707,
+            -0.02205491,
+            0.0
+          ]
+        },
+        {
+          "name": "RightRing",
+          "parent": 17,
+          "pos": [
+            -0.04688725,
+            -0.0684154,
+            -0.006604567
+          ]
+        },
+        {
+          "name": "RightRingMid",
+          "parent": 44,
+          "pos": [
+            -0.01863408,
+            -0.03149259,
+            0.0
+          ]
+        },
+        {
+          "name": "RightRingEnd",
+          "parent": 45,
+          "pos": [
+            -0.0121526718,
+            -0.0205386877,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLittle",
+          "parent": 17,
+          "pos": [
+            -0.0521566272,
+            -0.0588130355,
+            -0.0213283971
+          ]
+        },
+        {
+          "name": "RightLittleMid",
+          "parent": 47,
+          "pos": [
+            -0.0146946609,
+            -0.0248346925,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLittleEnd",
+          "parent": 48,
+          "pos": [
+            -0.009583503,
+            -0.0161966681,
+            0.0
+          ]
+        }
+      ],
+      "clipsFile": "bodies/man.clips.bin",
+      "clips": [
+        {
+          "name": "Idle",
+          "duration": 4.0,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 0,
+          "byteLength": 12012
+        },
+        {
+          "name": "WalkSlow",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 12012,
+          "byteLength": 12012
+        },
+        {
+          "name": "Walk",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 24024,
+          "byteLength": 12012
+        },
+        {
+          "name": "WalkFast",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 36036,
+          "byteLength": 12012
+        },
+        {
+          "name": "Sit",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 48048,
+          "byteLength": 17836
+        },
+        {
+          "name": "Sit_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 65884,
+          "byteLength": 17836
+        },
+        {
+          "name": "Sit_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 83720,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 101556,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop_Right",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 119392,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop_Left",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 137228,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 155064,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 172900,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 190736,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 208572,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 226408,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 244244,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 262080,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR_Right",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 279916,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR_Left",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 297752,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 315588,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card_Right",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 333424,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card_Left",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 351260,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 369096,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 386932,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 404768,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 422604,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift_Right",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 440440,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift_Left",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 458276,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 476112,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 493948,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 511784,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 529620,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 547456,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 565292,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 583128,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 600964,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 618800,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait",
+          "duration": 12.0,
+          "loop": true,
+          "steps": 48,
+          "byteOffset": 636636,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait_Right",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 654472,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait_Left",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 672308,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue",
+          "duration": 12.0,
+          "loop": true,
+          "steps": 48,
+          "byteOffset": 690144,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue_Right",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 707980,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue_Left",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 725816,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 743652,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 761488,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 779324,
+          "byteLength": 17836
+        }
+      ],
+      "walkProfiles": [
+        {
+          "name": "slow",
+          "speed": 0.9,
+          "cycleSeconds": 1.12,
+          "stride": 1.0080000000000002
+        },
+        {
+          "name": "medium",
+          "speed": 1.15,
+          "cycleSeconds": 1.12,
+          "stride": 1.288
+        },
+        {
+          "name": "fast",
+          "speed": 1.4,
+          "cycleSeconds": 1.12,
+          "stride": 1.568
+        }
+      ]
+    },
+    {
+      "key": "boy",
+      "name": "Haru",
+      "label": "Boy · Haru / 男童",
+      "isMale": true,
+      "isChild": true,
+      "baseHeightMetres": 1.294,
+      "eyeHeightMetres": 1.16,
+      "bones": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pos": [
+            0.0,
+            0.677,
+            0.0
+          ]
+        },
+        {
+          "name": "Chest",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.124585688,
+            0.0
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 1,
+          "pos": [
+            0.0,
+            0.241042733,
+            0.0
+          ]
+        },
+        {
+          "name": "Fringe",
+          "parent": 2,
+          "pos": [
+            0.0,
+            0.168309689,
+            0.06597616
+          ]
+        },
+        {
+          "name": "HairBack",
+          "parent": 2,
+          "pos": [
+            0.0,
+            0.09617698,
+            -0.06597616
+          ]
+        },
+        {
+          "name": "LeftThigh",
+          "parent": 0,
+          "pos": [
+            0.0547992028,
+            -0.0048930645,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 5,
+          "pos": [
+            0.0243552,
+            -0.3001069,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 6,
+          "pos": [
+            0.020296,
+            -0.317615062,
+            0.0
+          ]
+        },
+        {
+          "name": "RightThigh",
+          "parent": 0,
+          "pos": [
+            -0.0547992028,
+            -0.0048930645,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 8,
+          "pos": [
+            -0.0243552,
+            -0.3001069,
+            0.0
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 9,
+          "pos": [
+            -0.020296,
+            -0.317615062,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 1,
+          "pos": [
+            0.1055392,
+            0.1814143,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftForearm",
+          "parent": 11,
+          "pos": [
+            0.065254,
+            -0.188304424,
+            -0.0059472
+          ]
+        },
+        {
+          "name": "LeftWrist",
+          "parent": 12,
+          "pos": [
+            0.0577964038,
+            -0.162090957,
+            0.0218064
+          ]
+        },
+        {
+          "name": "LeftCarry",
+          "parent": 13,
+          "pos": [
+            0.02375497,
+            -0.0578933954,
+            -0.008088192
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 1,
+          "pos": [
+            -0.1055392,
+            0.1814143,
+            0.0
+          ]
+        },
+        {
+          "name": "RightForearm",
+          "parent": 15,
+          "pos": [
+            -0.065254,
+            -0.188304424,
+            -0.0059472
+          ]
+        },
+        {
+          "name": "RightWrist",
+          "parent": 16,
+          "pos": [
+            -0.0736556053,
+            -0.162090957,
+            0.0218064
+          ]
+        },
+        {
+          "name": "RightCarry",
+          "parent": 17,
+          "pos": [
+            -0.0237550139,
+            -0.0578933954,
+            -0.008088192
+          ]
+        },
+        {
+          "name": "Satchel",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0327857137,
+            0.0
+          ]
+        },
+        {
+          "name": "SkirtFront",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0415285826,
+            0.0812784
+          ]
+        },
+        {
+          "name": "SkirtBack",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0415285826,
+            -0.0812784
+          ]
+        },
+        {
+          "name": "LeftThumb",
+          "parent": 13,
+          "pos": [
+            -0.001539439,
+            -0.0241661072,
+            0.008928729
+          ]
+        },
+        {
+          "name": "LeftThumbEnd",
+          "parent": 22,
+          "pos": [
+            0.00367961824,
+            -0.0278542638,
+            0.00602252968
+          ]
+        },
+        {
+          "name": "LeftIndex",
+          "parent": 13,
+          "pos": [
+            0.0160886049,
+            -0.05523801,
+            0.0117490217
+          ]
+        },
+        {
+          "name": "LeftIndexMid",
+          "parent": 24,
+          "pos": [
+            0.0129125267,
+            -0.0221880674,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftIndexEnd",
+          "parent": 25,
+          "pos": [
+            0.008421272,
+            -0.0144703984,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftMiddle",
+          "parent": 13,
+          "pos": [
+            0.0260140449,
+            -0.0531520844,
+            0.00426976942
+          ]
+        },
+        {
+          "name": "LeftMiddleMid",
+          "parent": 27,
+          "pos": [
+            0.0140068531,
+            -0.0240683556,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftMiddleEnd",
+          "parent": 28,
+          "pos": [
+            0.009134918,
+            -0.0156967044,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftRing",
+          "parent": 13,
+          "pos": [
+            0.0328210443,
+            -0.048691988,
+            -0.004623197
+          ]
+        },
+        {
+          "name": "LeftRingMid",
+          "parent": 30,
+          "pos": [
+            0.01304391,
+            -0.022413671,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftRingEnd",
+          "parent": 31,
+          "pos": [
+            0.008506864,
+            -0.0146176219,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLittle",
+          "parent": 13,
+          "pos": [
+            0.03650959,
+            -0.0418579,
+            -0.0149298776
+          ]
+        },
+        {
+          "name": "LeftLittleMid",
+          "parent": 33,
+          "pos": [
+            0.0102863014,
+            -0.0176751614,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLittleEnd",
+          "parent": 34,
+          "pos": [
+            0.006708473,
+            -0.0115273,
+            0.0
+          ]
+        },
+        {
+          "name": "RightThumb",
+          "parent": 17,
+          "pos": [
+            0.00153946877,
+            -0.0241661072,
+            0.008928729
+          ]
+        },
+        {
+          "name": "RightThumbEnd",
+          "parent": 36,
+          "pos": [
+            -0.003679663,
+            -0.0278542638,
+            0.00602252968
+          ]
+        },
+        {
+          "name": "RightIndex",
+          "parent": 17,
+          "pos": [
+            -0.0160885751,
+            -0.05523801,
+            0.0117490217
+          ]
+        },
+        {
+          "name": "RightIndexMid",
+          "parent": 38,
+          "pos": [
+            -0.0129125714,
+            -0.0221880674,
+            0.0
+          ]
+        },
+        {
+          "name": "RightIndexEnd",
+          "parent": 39,
+          "pos": [
+            -0.008421242,
+            -0.0144703984,
+            0.0
+          ]
+        },
+        {
+          "name": "RightMiddle",
+          "parent": 17,
+          "pos": [
+            -0.02601403,
+            -0.0531520844,
+            0.00426976942
+          ]
+        },
+        {
+          "name": "RightMiddleMid",
+          "parent": 41,
+          "pos": [
+            -0.0140068829,
+            -0.0240683556,
+            0.0
+          ]
+        },
+        {
+          "name": "RightMiddleEnd",
+          "parent": 42,
+          "pos": [
+            -0.009134889,
+            -0.0156967044,
+            0.0
+          ]
+        },
+        {
+          "name": "RightRing",
+          "parent": 17,
+          "pos": [
+            -0.03282106,
+            -0.048691988,
+            -0.004623197
+          ]
+        },
+        {
+          "name": "RightRingMid",
+          "parent": 44,
+          "pos": [
+            -0.01304388,
+            -0.022413671,
+            0.0
+          ]
+        },
+        {
+          "name": "RightRingEnd",
+          "parent": 45,
+          "pos": [
+            -0.008506864,
+            -0.0146176219,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLittle",
+          "parent": 17,
+          "pos": [
+            -0.0365096331,
+            -0.0418579,
+            -0.0149298776
+          ]
+        },
+        {
+          "name": "RightLittleMid",
+          "parent": 47,
+          "pos": [
+            -0.0102862716,
+            -0.0176751614,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLittleEnd",
+          "parent": 48,
+          "pos": [
+            -0.006708443,
+            -0.0115273,
+            0.0
+          ]
+        }
+      ],
+      "clipsFile": "bodies/boy.clips.bin",
+      "clips": [
+        {
+          "name": "Idle",
+          "duration": 4.0,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 0,
+          "byteLength": 12012
+        },
+        {
+          "name": "WalkSlow",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 12012,
+          "byteLength": 12012
+        },
+        {
+          "name": "Walk",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 24024,
+          "byteLength": 12012
+        },
+        {
+          "name": "WalkFast",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 36036,
+          "byteLength": 12012
+        },
+        {
+          "name": "Sit",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 48048,
+          "byteLength": 17836
+        },
+        {
+          "name": "Sit_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 65884,
+          "byteLength": 17836
+        },
+        {
+          "name": "Sit_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 83720,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 101556,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop_Right",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 119392,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop_Left",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 137228,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 155064,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 172900,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 190736,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 208572,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 226408,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 244244,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 262080,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR_Right",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 279916,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR_Left",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 297752,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 315588,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card_Right",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 333424,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card_Left",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 351260,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 369096,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 386932,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 404768,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 422604,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift_Right",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 440440,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift_Left",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 458276,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 476112,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 493948,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 511784,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 529620,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 547456,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 565292,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 583128,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 600964,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 618800,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait",
+          "duration": 12.0,
+          "loop": true,
+          "steps": 48,
+          "byteOffset": 636636,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait_Right",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 654472,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait_Left",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 672308,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue",
+          "duration": 12.0,
+          "loop": true,
+          "steps": 48,
+          "byteOffset": 690144,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue_Right",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 707980,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue_Left",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 725816,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 743652,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 761488,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 779324,
+          "byteLength": 17836
+        }
+      ],
+      "walkProfiles": [
+        {
+          "name": "slow",
+          "speed": 0.9,
+          "cycleSeconds": 1.12,
+          "stride": 1.0080000000000002
+        },
+        {
+          "name": "medium",
+          "speed": 1.15,
+          "cycleSeconds": 1.12,
+          "stride": 1.288
+        },
+        {
+          "name": "fast",
+          "speed": 1.4,
+          "cycleSeconds": 1.12,
+          "stride": 1.568
+        }
+      ]
+    },
+    {
+      "key": "girl",
+      "name": "Yui",
+      "label": "Girl · Yui / 女童",
+      "isMale": false,
+      "isChild": true,
+      "baseHeightMetres": 1.246,
+      "eyeHeightMetres": 1.12,
+      "bones": [
+        {
+          "name": "Hips",
+          "parent": -1,
+          "pos": [
+            0.0,
+            0.642,
+            0.0
+          ]
+        },
+        {
+          "name": "Chest",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.120107114,
+            0.0
+          ]
+        },
+        {
+          "name": "Head",
+          "parent": 1,
+          "pos": [
+            0.0,
+            0.235574245,
+            0.0
+          ]
+        },
+        {
+          "name": "Fringe",
+          "parent": 2,
+          "pos": [
+            0.0,
+            0.1662656,
+            0.0646758
+          ]
+        },
+        {
+          "name": "HairBack",
+          "parent": 2,
+          "pos": [
+            0.0,
+            0.09500885,
+            -0.0646758
+          ]
+        },
+        {
+          "name": "LeftThigh",
+          "parent": 0,
+          "pos": [
+            0.0516132,
+            -0.00463634729,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLeg",
+          "parent": 5,
+          "pos": [
+            0.0229392014,
+            -0.2843637,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftFoot",
+          "parent": 6,
+          "pos": [
+            0.019116,
+            -0.3013928,
+            0.0
+          ]
+        },
+        {
+          "name": "RightThigh",
+          "parent": 0,
+          "pos": [
+            -0.0516132,
+            -0.00463634729,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLeg",
+          "parent": 8,
+          "pos": [
+            -0.0229392014,
+            -0.2843637,
+            0.0
+          ]
+        },
+        {
+          "name": "RightFoot",
+          "parent": 9,
+          "pos": [
+            -0.019116,
+            -0.3013928,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftArm",
+          "parent": 1,
+          "pos": [
+            0.0994032,
+            0.174892843,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftForearm",
+          "parent": 11,
+          "pos": [
+            0.065254,
+            -0.188304424,
+            -0.0059472
+          ]
+        },
+        {
+          "name": "LeftWrist",
+          "parent": 12,
+          "pos": [
+            0.0577964038,
+            -0.162090957,
+            0.0218064
+          ]
+        },
+        {
+          "name": "LeftCarry",
+          "parent": 13,
+          "pos": [
+            0.0237549841,
+            -0.0578933954,
+            -0.008088192
+          ]
+        },
+        {
+          "name": "RightArm",
+          "parent": 1,
+          "pos": [
+            -0.0994032,
+            0.174892843,
+            0.0
+          ]
+        },
+        {
+          "name": "RightForearm",
+          "parent": 15,
+          "pos": [
+            -0.065254,
+            -0.188304424,
+            -0.0059472
+          ]
+        },
+        {
+          "name": "RightWrist",
+          "parent": 16,
+          "pos": [
+            -0.0736556053,
+            -0.162090957,
+            0.0218064
+          ]
+        },
+        {
+          "name": "RightCarry",
+          "parent": 17,
+          "pos": [
+            -0.0237550139,
+            -0.0578933954,
+            -0.008088192
+          ]
+        },
+        {
+          "name": "Satchel",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.03160715,
+            0.0
+          ]
+        },
+        {
+          "name": "SkirtFront",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0400357246,
+            0.0812784
+          ]
+        },
+        {
+          "name": "SkirtBack",
+          "parent": 0,
+          "pos": [
+            0.0,
+            0.0400357246,
+            -0.0812784
+          ]
+        },
+        {
+          "name": "LeftThumb",
+          "parent": 13,
+          "pos": [
+            -0.001539439,
+            -0.0241661072,
+            0.008928729
+          ]
+        },
+        {
+          "name": "LeftThumbEnd",
+          "parent": 22,
+          "pos": [
+            0.00367961824,
+            -0.0278542638,
+            0.00602252968
+          ]
+        },
+        {
+          "name": "LeftIndex",
+          "parent": 13,
+          "pos": [
+            0.0160886049,
+            -0.05523801,
+            0.0117490217
+          ]
+        },
+        {
+          "name": "LeftIndexMid",
+          "parent": 24,
+          "pos": [
+            0.0129125267,
+            -0.0221880674,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftIndexEnd",
+          "parent": 25,
+          "pos": [
+            0.008421272,
+            -0.0144704282,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftMiddle",
+          "parent": 13,
+          "pos": [
+            0.02601403,
+            -0.0531520844,
+            0.00426976942
+          ]
+        },
+        {
+          "name": "LeftMiddleMid",
+          "parent": 27,
+          "pos": [
+            0.014006868,
+            -0.0240683556,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftMiddleEnd",
+          "parent": 28,
+          "pos": [
+            0.009134918,
+            -0.0156967342,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftRing",
+          "parent": 13,
+          "pos": [
+            0.0328210443,
+            -0.048691988,
+            -0.004623197
+          ]
+        },
+        {
+          "name": "LeftRingMid",
+          "parent": 30,
+          "pos": [
+            0.01304391,
+            -0.022413671,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftRingEnd",
+          "parent": 31,
+          "pos": [
+            0.008506864,
+            -0.0146176219,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLittle",
+          "parent": 13,
+          "pos": [
+            0.03650959,
+            -0.0418579,
+            -0.0149298776
+          ]
+        },
+        {
+          "name": "LeftLittleMid",
+          "parent": 33,
+          "pos": [
+            0.0102863014,
+            -0.0176751614,
+            0.0
+          ]
+        },
+        {
+          "name": "LeftLittleEnd",
+          "parent": 34,
+          "pos": [
+            0.006708473,
+            -0.0115273,
+            0.0
+          ]
+        },
+        {
+          "name": "RightThumb",
+          "parent": 17,
+          "pos": [
+            0.00153946877,
+            -0.0241661072,
+            0.008928729
+          ]
+        },
+        {
+          "name": "RightThumbEnd",
+          "parent": 36,
+          "pos": [
+            -0.003679663,
+            -0.0278542638,
+            0.00602252968
+          ]
+        },
+        {
+          "name": "RightIndex",
+          "parent": 17,
+          "pos": [
+            -0.0160885751,
+            -0.05523801,
+            0.0117490217
+          ]
+        },
+        {
+          "name": "RightIndexMid",
+          "parent": 38,
+          "pos": [
+            -0.0129125714,
+            -0.0221880674,
+            0.0
+          ]
+        },
+        {
+          "name": "RightIndexEnd",
+          "parent": 39,
+          "pos": [
+            -0.008421242,
+            -0.0144704282,
+            0.0
+          ]
+        },
+        {
+          "name": "RightMiddle",
+          "parent": 17,
+          "pos": [
+            -0.02601403,
+            -0.0531520844,
+            0.00426976942
+          ]
+        },
+        {
+          "name": "RightMiddleMid",
+          "parent": 41,
+          "pos": [
+            -0.0140068829,
+            -0.0240683556,
+            0.0
+          ]
+        },
+        {
+          "name": "RightMiddleEnd",
+          "parent": 42,
+          "pos": [
+            -0.009134889,
+            -0.0156967342,
+            0.0
+          ]
+        },
+        {
+          "name": "RightRing",
+          "parent": 17,
+          "pos": [
+            -0.03282106,
+            -0.048691988,
+            -0.004623197
+          ]
+        },
+        {
+          "name": "RightRingMid",
+          "parent": 44,
+          "pos": [
+            -0.01304388,
+            -0.022413671,
+            0.0
+          ]
+        },
+        {
+          "name": "RightRingEnd",
+          "parent": 45,
+          "pos": [
+            -0.008506864,
+            -0.0146176219,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLittle",
+          "parent": 17,
+          "pos": [
+            -0.0365096331,
+            -0.0418579,
+            -0.0149298776
+          ]
+        },
+        {
+          "name": "RightLittleMid",
+          "parent": 47,
+          "pos": [
+            -0.0102862716,
+            -0.0176751614,
+            0.0
+          ]
+        },
+        {
+          "name": "RightLittleEnd",
+          "parent": 48,
+          "pos": [
+            -0.006708443,
+            -0.0115273,
+            0.0
+          ]
+        }
+      ],
+      "clipsFile": "bodies/girl.clips.bin",
+      "clips": [
+        {
+          "name": "Idle",
+          "duration": 4.0,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 0,
+          "byteLength": 12012
+        },
+        {
+          "name": "WalkSlow",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 12012,
+          "byteLength": 12012
+        },
+        {
+          "name": "Walk",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 24024,
+          "byteLength": 12012
+        },
+        {
+          "name": "WalkFast",
+          "duration": 1.12,
+          "loop": true,
+          "steps": 32,
+          "byteOffset": 36036,
+          "byteLength": 12012
+        },
+        {
+          "name": "Sit",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 48048,
+          "byteLength": 17836
+        },
+        {
+          "name": "Sit_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 65884,
+          "byteLength": 17836
+        },
+        {
+          "name": "Sit_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 83720,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 101556,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop_Right",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 119392,
+          "byteLength": 17836
+        },
+        {
+          "name": "Shop_Left",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 137228,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 155064,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 172900,
+          "byteLength": 17836
+        },
+        {
+          "name": "Ticket_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 190736,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 208572,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 226408,
+          "byteLength": 17836
+        },
+        {
+          "name": "Vending_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 244244,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 262080,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR_Right",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 279916,
+          "byteLength": 17836
+        },
+        {
+          "name": "QR_Left",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 297752,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 315588,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card_Right",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 333424,
+          "byteLength": 17836
+        },
+        {
+          "name": "Card_Left",
+          "duration": 8.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 351260,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 369096,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 386932,
+          "byteLength": 17836
+        },
+        {
+          "name": "Escalator_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 404768,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 422604,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift_Right",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 440440,
+          "byteLength": 17836
+        },
+        {
+          "name": "Lift_Left",
+          "duration": 9.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 458276,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 476112,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 493948,
+          "byteLength": 17836
+        },
+        {
+          "name": "Toilet_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 511784,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 529620,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 547456,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wash_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 565292,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 583128,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 600964,
+          "byteLength": 17836
+        },
+        {
+          "name": "Door_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 618800,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait",
+          "duration": 12.0,
+          "loop": true,
+          "steps": 48,
+          "byteOffset": 636636,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait_Right",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 654472,
+          "byteLength": 17836
+        },
+        {
+          "name": "Wait_Left",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 672308,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue",
+          "duration": 12.0,
+          "loop": true,
+          "steps": 48,
+          "byteOffset": 690144,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue_Right",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 707980,
+          "byteLength": 17836
+        },
+        {
+          "name": "Queue_Left",
+          "duration": 12.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 725816,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 743652,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft_Right",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 761488,
+          "byteLength": 17836
+        },
+        {
+          "name": "EscalatorLeft_Left",
+          "duration": 10.0,
+          "loop": false,
+          "steps": 48,
+          "byteOffset": 779324,
+          "byteLength": 17836
+        }
+      ],
+      "walkProfiles": [
+        {
+          "name": "slow",
+          "speed": 0.9,
+          "cycleSeconds": 1.12,
+          "stride": 1.0080000000000002
+        },
+        {
+          "name": "medium",
+          "speed": 1.15,
+          "cycleSeconds": 1.12,
+          "stride": 1.288
+        },
+        {
+          "name": "fast",
+          "speed": 1.4,
+          "cycleSeconds": 1.12,
+          "stride": 1.568
+        }
+      ]
+    }
+  ],
+  "hairs": [
+    {
+      "body": "woman",
+      "cutIndex": 0,
+      "code": "F01",
+      "label": "F01  Silk curtains",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-00.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 0,
+      "code": "F01",
+      "label": "F01  Silk curtains",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-00-hat.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 1,
+      "code": "F02",
+      "label": "F02  Tulip bob",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-01.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 1,
+      "code": "F02",
+      "label": "F02  Tulip bob",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-01-hat.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 2,
+      "code": "F03",
+      "label": "F03  High cascade",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-02.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 2,
+      "code": "F03",
+      "label": "F03  High cascade",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-02-hat.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 3,
+      "code": "F04",
+      "label": "F04  Flipped layers",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-03.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 3,
+      "code": "F04",
+      "label": "F04  Flipped layers",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-03-hat.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 4,
+      "code": "F05",
+      "label": "F05  Twin ribbons",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-04.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 4,
+      "code": "F05",
+      "label": "F05  Twin ribbons",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-04-hat.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 5,
+      "code": "F06",
+      "label": "F06  Side pixie",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-05.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 5,
+      "code": "F06",
+      "label": "F06  Side pixie",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-05-hat.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 6,
+      "code": "F07",
+      "label": "F07  Low chignon",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-06.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 6,
+      "code": "F07",
+      "label": "F07  Low chignon",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-06-hat.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 7,
+      "code": "F08",
+      "label": "F08  Princess fringe",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-07.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 7,
+      "code": "F08",
+      "label": "F08  Princess fringe",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-07-hat.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 8,
+      "code": "F09",
+      "label": "F09  Double buns",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-08.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 8,
+      "code": "F09",
+      "label": "F09  Double buns",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-08-hat.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 9,
+      "code": "F10",
+      "label": "F10  Side braid",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/woman/cut-09.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "cutIndex": 9,
+      "code": "F10",
+      "label": "F10  Side braid",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/woman/cut-09-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 0,
+      "code": "M01",
+      "label": "M01  Side part",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-00.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 0,
+      "code": "M01",
+      "label": "M01  Side part",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-00-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 1,
+      "code": "M02",
+      "label": "M02  Tousled crop",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-01.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 1,
+      "code": "M02",
+      "label": "M02  Tousled crop",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-01-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 2,
+      "code": "M03",
+      "label": "M03  Centre wings",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-02.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 2,
+      "code": "M03",
+      "label": "M03  Centre wings",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-02-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 3,
+      "code": "M04",
+      "label": "M04  Long sweep",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-03.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 3,
+      "code": "M04",
+      "label": "M04  Long sweep",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-03-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 4,
+      "code": "M05",
+      "label": "M05  Brush up",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-04.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 4,
+      "code": "M05",
+      "label": "M05  Brush up",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-04-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 5,
+      "code": "M06",
+      "label": "M06  Wolf cut",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-05.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 5,
+      "code": "M06",
+      "label": "M06  Wolf cut",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-05-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 6,
+      "code": "M07",
+      "label": "M07  Topknot",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-06.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 6,
+      "code": "M07",
+      "label": "M07  Topknot",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-06-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 7,
+      "code": "M08",
+      "label": "M08  Round crop",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-07.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 7,
+      "code": "M08",
+      "label": "M08  Round crop",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-07-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 8,
+      "code": "M09",
+      "label": "M09  Windswept",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-08.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 8,
+      "code": "M09",
+      "label": "M09  Windswept",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-08-hat.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 9,
+      "code": "M10",
+      "label": "M10  Tied layers",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/man/cut-09.mesh.bin"
+    },
+    {
+      "body": "man",
+      "cutIndex": 9,
+      "code": "M10",
+      "label": "M10  Tied layers",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/man/cut-09-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 0,
+      "code": "M01",
+      "label": "M01  Side part",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-00.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 0,
+      "code": "M01",
+      "label": "M01  Side part",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-00-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 1,
+      "code": "M02",
+      "label": "M02  Tousled crop",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-01.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 1,
+      "code": "M02",
+      "label": "M02  Tousled crop",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-01-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 2,
+      "code": "M03",
+      "label": "M03  Centre wings",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-02.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 2,
+      "code": "M03",
+      "label": "M03  Centre wings",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-02-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 3,
+      "code": "M04",
+      "label": "M04  Long sweep",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-03.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 3,
+      "code": "M04",
+      "label": "M04  Long sweep",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-03-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 4,
+      "code": "M05",
+      "label": "M05  Brush up",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-04.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 4,
+      "code": "M05",
+      "label": "M05  Brush up",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-04-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 5,
+      "code": "M06",
+      "label": "M06  Wolf cut",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-05.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 5,
+      "code": "M06",
+      "label": "M06  Wolf cut",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-05-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 6,
+      "code": "M07",
+      "label": "M07  Topknot",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-06.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 6,
+      "code": "M07",
+      "label": "M07  Topknot",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-06-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 7,
+      "code": "M08",
+      "label": "M08  Round crop",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-07.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 7,
+      "code": "M08",
+      "label": "M08  Round crop",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-07-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 8,
+      "code": "M09",
+      "label": "M09  Windswept",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-08.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 8,
+      "code": "M09",
+      "label": "M09  Windswept",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-08-hat.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 9,
+      "code": "M10",
+      "label": "M10  Tied layers",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/boy/cut-09.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "cutIndex": 9,
+      "code": "M10",
+      "label": "M10  Tied layers",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/boy/cut-09-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 0,
+      "code": "F01",
+      "label": "F01  Silk curtains",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-00.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 0,
+      "code": "F01",
+      "label": "F01  Silk curtains",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-00-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 1,
+      "code": "F02",
+      "label": "F02  Tulip bob",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-01.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 1,
+      "code": "F02",
+      "label": "F02  Tulip bob",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-01-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 2,
+      "code": "F03",
+      "label": "F03  High cascade",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-02.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 2,
+      "code": "F03",
+      "label": "F03  High cascade",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-02-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 3,
+      "code": "F04",
+      "label": "F04  Flipped layers",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-03.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 3,
+      "code": "F04",
+      "label": "F04  Flipped layers",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-03-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 4,
+      "code": "F05",
+      "label": "F05  Twin ribbons",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-04.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 4,
+      "code": "F05",
+      "label": "F05  Twin ribbons",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-04-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 5,
+      "code": "F06",
+      "label": "F06  Side pixie",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-05.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 5,
+      "code": "F06",
+      "label": "F06  Side pixie",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-05-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 6,
+      "code": "F07",
+      "label": "F07  Low chignon",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-06.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 6,
+      "code": "F07",
+      "label": "F07  Low chignon",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-06-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 7,
+      "code": "F08",
+      "label": "F08  Princess fringe",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-07.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 7,
+      "code": "F08",
+      "label": "F08  Princess fringe",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-07-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 8,
+      "code": "F09",
+      "label": "F09  Double buns",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-08.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 8,
+      "code": "F09",
+      "label": "F09  Double buns",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-08-hat.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 9,
+      "code": "F10",
+      "label": "F10  Side braid",
+      "hatCompressed": false,
+      "mesh": "meshes/hairs/girl/cut-09.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "cutIndex": 9,
+      "code": "F10",
+      "label": "F10  Side braid",
+      "hatCompressed": true,
+      "mesh": "meshes/hairs/girl/cut-09-hat.mesh.bin"
+    }
+  ],
+  "bagMeshes": [
+    {
+      "body": "woman",
+      "bagId": "daypack",
+      "mesh": "meshes/bags/woman/daypack.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "bagId": "hiking",
+      "mesh": "meshes/bags/woman/hiking.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "bagId": "shoulder-left",
+      "mesh": "meshes/bags/woman/shoulder-left.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "bagId": "shoulder-right",
+      "mesh": "meshes/bags/woman/shoulder-right.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "bagId": "crossbody-left",
+      "mesh": "meshes/bags/woman/crossbody-left.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "bagId": "crossbody-right",
+      "mesh": "meshes/bags/woman/crossbody-right.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "bagId": "handbag-left",
+      "mesh": "meshes/bags/woman/handbag-left.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "bagId": "handbag-right",
+      "mesh": "meshes/bags/woman/handbag-right.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "bagId": "purse-left",
+      "mesh": "meshes/bags/woman/purse-left.mesh.bin"
+    },
+    {
+      "body": "woman",
+      "bagId": "purse-right",
+      "mesh": "meshes/bags/woman/purse-right.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "daypack",
+      "mesh": "meshes/bags/man/daypack.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "hiking",
+      "mesh": "meshes/bags/man/hiking.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "shoulder-left",
+      "mesh": "meshes/bags/man/shoulder-left.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "shoulder-right",
+      "mesh": "meshes/bags/man/shoulder-right.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "crossbody-left",
+      "mesh": "meshes/bags/man/crossbody-left.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "crossbody-right",
+      "mesh": "meshes/bags/man/crossbody-right.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "handbag-left",
+      "mesh": "meshes/bags/man/handbag-left.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "handbag-right",
+      "mesh": "meshes/bags/man/handbag-right.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "purse-left",
+      "mesh": "meshes/bags/man/purse-left.mesh.bin"
+    },
+    {
+      "body": "man",
+      "bagId": "purse-right",
+      "mesh": "meshes/bags/man/purse-right.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "daypack",
+      "mesh": "meshes/bags/boy/daypack.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "hiking",
+      "mesh": "meshes/bags/boy/hiking.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "shoulder-left",
+      "mesh": "meshes/bags/boy/shoulder-left.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "shoulder-right",
+      "mesh": "meshes/bags/boy/shoulder-right.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "crossbody-left",
+      "mesh": "meshes/bags/boy/crossbody-left.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "crossbody-right",
+      "mesh": "meshes/bags/boy/crossbody-right.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "handbag-left",
+      "mesh": "meshes/bags/boy/handbag-left.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "handbag-right",
+      "mesh": "meshes/bags/boy/handbag-right.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "purse-left",
+      "mesh": "meshes/bags/boy/purse-left.mesh.bin"
+    },
+    {
+      "body": "boy",
+      "bagId": "purse-right",
+      "mesh": "meshes/bags/boy/purse-right.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "daypack",
+      "mesh": "meshes/bags/girl/daypack.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "hiking",
+      "mesh": "meshes/bags/girl/hiking.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "shoulder-left",
+      "mesh": "meshes/bags/girl/shoulder-left.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "shoulder-right",
+      "mesh": "meshes/bags/girl/shoulder-right.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "crossbody-left",
+      "mesh": "meshes/bags/girl/crossbody-left.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "crossbody-right",
+      "mesh": "meshes/bags/girl/crossbody-right.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "handbag-left",
+      "mesh": "meshes/bags/girl/handbag-left.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "handbag-right",
+      "mesh": "meshes/bags/girl/handbag-right.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "purse-left",
+      "mesh": "meshes/bags/girl/purse-left.mesh.bin"
+    },
+    {
+      "body": "girl",
+      "bagId": "purse-right",
+      "mesh": "meshes/bags/girl/purse-right.mesh.bin"
+    }
+  ],
+  "outfitDefs": [
+    {
+      "id": "commuter",
+      "label": "Commuter jacket",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#c29b54",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "stripe",
+      "label": "Striped explorer",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#d5ad55",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "trail",
+      "label": "Pink trail jacket",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#24b9aa",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": false,
+        "boy": false,
+        "girl": true
+      }
+    },
+    {
+      "id": "beach",
+      "label": "Summer stripes",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#edd18a",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": false,
+        "man": true,
+        "boy": true,
+        "girl": false
+      }
+    },
+    {
+      "id": "navy-suit",
+      "label": "Navy suit",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#614b3d",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "charcoal-suit",
+      "label": "Charcoal suit",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#423c37",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "beige-blazer",
+      "label": "Beige blazer",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#78573e",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "tee-shorts",
+      "label": "Cotton T-shirt & shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#a27c49",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "polo-shorts",
+      "label": "Polo & chino shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#65533f",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "sport-shorts",
+      "label": "Sport T-shirt & shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#778c8b",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": false,
+        "man": true,
+        "boy": true,
+        "girl": false
+      }
+    },
+    {
+      "id": "casual-shirt",
+      "label": "Casual shirt & trousers",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#685c4d",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": false,
+        "man": true,
+        "boy": true,
+        "girl": false
+      }
+    },
+    {
+      "id": "tee-skirt",
+      "label": "T-shirt & skirt",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#a27c49",
+      "hasHat": false,
+      "flared": true,
+      "eligible": {
+        "woman": true,
+        "man": false,
+        "boy": false,
+        "girl": true
+      }
+    },
+    {
+      "id": "blouse-skirt",
+      "label": "Blouse & midi skirt",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#65533f",
+      "hasHat": false,
+      "flared": true,
+      "eligible": {
+        "woman": true,
+        "man": false,
+        "boy": false,
+        "girl": true
+      }
+    },
+    {
+      "id": "white-denim",
+      "label": "White tee & denim shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#8e6949",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "navy-sand",
+      "label": "Navy tee & sand shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#a98559",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "sage-stone",
+      "label": "Sage tee & stone shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#755f49",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "coral-navy",
+      "label": "Coral tee & navy shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#aa8b60",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "blue-cream",
+      "label": "Blue polo & cream shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#7b6148",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "burgundy-sand",
+      "label": "Burgundy polo & sand shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#655044",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "cream-navy",
+      "label": "Cream shirt & navy trousers",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#99744e",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "olive-charcoal",
+      "label": "Olive shirt & charcoal trousers",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#776049",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "black-khaki",
+      "label": "Black tee & khaki shorts",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#8e7855",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": false,
+        "man": true,
+        "boy": true,
+        "girl": false
+      }
+    },
+    {
+      "id": "slate-suit",
+      "label": "Slate suit & blue tie",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#645345",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": false,
+        "man": true,
+        "boy": true,
+        "girl": false
+      }
+    },
+    {
+      "id": "blue-navy-skirt",
+      "label": "Blue tee & navy skirt",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#a58257",
+      "hasHat": false,
+      "flared": true,
+      "eligible": {
+        "woman": true,
+        "man": false,
+        "boy": false,
+        "girl": true
+      }
+    },
+    {
+      "id": "rose-slate-skirt",
+      "label": "Rose blouse & slate skirt",
+      "kind": "daywear",
+      "supportsBags": true,
+      "bagColorHex": "#70564b",
+      "hasHat": false,
+      "flared": true,
+      "eligible": {
+        "woman": true,
+        "man": false,
+        "boy": false,
+        "girl": true
+      }
+    },
+    {
+      "id": "street-trench",
+      "label": "Trench & jeans",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": false,
+      "flared": true,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": false,
+        "girl": false
+      }
+    },
+    {
+      "id": "street-suit",
+      "label": "Business suit",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": false,
+        "girl": false
+      }
+    },
+    {
+      "id": "street-field",
+      "label": "Field parka",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "street-cardigan",
+      "label": "Cardigan & pleats",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": false,
+      "flared": true,
+      "eligible": {
+        "woman": true,
+        "man": false,
+        "boy": false,
+        "girl": true
+      }
+    },
+    {
+      "id": "street-denim",
+      "label": "Denim & hood",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "street-vest",
+      "label": "Puffer vest",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "street-rain",
+      "label": "Raincoat & wellies",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": false,
+      "flared": true,
+      "eligible": {
+        "woman": true,
+        "man": false,
+        "boy": false,
+        "girl": true
+      }
+    },
+    {
+      "id": "street-breton",
+      "label": "Breton stripes",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    },
+    {
+      "id": "street-hoodie",
+      "label": "Hoodie & cargos",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": false,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": false,
+        "boy": false,
+        "girl": true
+      }
+    },
+    {
+      "id": "street-bomber",
+      "label": "Quilted bomber",
+      "kind": "streetwear",
+      "supportsBags": false,
+      "bagColorHex": "#ffffff",
+      "hasHat": true,
+      "flared": false,
+      "eligible": {
+        "woman": true,
+        "man": true,
+        "boy": true,
+        "girl": true
+      }
+    }
+  ],
+  "outfitMeshes": [
+    {
+      "body": "woman",
+      "outfitId": "commuter",
+      "mesh": "meshes/outfits/woman/commuter.mesh.bin",
+      "atlas": "textures/outfits/woman/commuter.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "stripe",
+      "mesh": "meshes/outfits/woman/stripe.mesh.bin",
+      "atlas": "textures/outfits/woman/stripe.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "trail",
+      "mesh": "meshes/outfits/woman/trail.mesh.bin",
+      "atlas": "textures/outfits/woman/trail.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "navy-suit",
+      "mesh": "meshes/outfits/woman/navy-suit.mesh.bin",
+      "atlas": "textures/outfits/woman/navy-suit.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "charcoal-suit",
+      "mesh": "meshes/outfits/woman/charcoal-suit.mesh.bin",
+      "atlas": "textures/outfits/woman/charcoal-suit.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "beige-blazer",
+      "mesh": "meshes/outfits/woman/beige-blazer.mesh.bin",
+      "atlas": "textures/outfits/woman/beige-blazer.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "tee-shorts",
+      "mesh": "meshes/outfits/woman/tee-shorts.mesh.bin",
+      "atlas": "textures/outfits/woman/tee-shorts.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "polo-shorts",
+      "mesh": "meshes/outfits/woman/polo-shorts.mesh.bin",
+      "atlas": "textures/outfits/woman/polo-shorts.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "tee-skirt",
+      "mesh": "meshes/outfits/woman/tee-skirt.mesh.bin",
+      "atlas": "textures/outfits/woman/tee-skirt.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "blouse-skirt",
+      "mesh": "meshes/outfits/woman/blouse-skirt.mesh.bin",
+      "atlas": "textures/outfits/woman/blouse-skirt.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "white-denim",
+      "mesh": "meshes/outfits/woman/white-denim.mesh.bin",
+      "atlas": "textures/outfits/woman/white-denim.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "navy-sand",
+      "mesh": "meshes/outfits/woman/navy-sand.mesh.bin",
+      "atlas": "textures/outfits/woman/navy-sand.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "sage-stone",
+      "mesh": "meshes/outfits/woman/sage-stone.mesh.bin",
+      "atlas": "textures/outfits/woman/sage-stone.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "coral-navy",
+      "mesh": "meshes/outfits/woman/coral-navy.mesh.bin",
+      "atlas": "textures/outfits/woman/coral-navy.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "blue-cream",
+      "mesh": "meshes/outfits/woman/blue-cream.mesh.bin",
+      "atlas": "textures/outfits/woman/blue-cream.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "burgundy-sand",
+      "mesh": "meshes/outfits/woman/burgundy-sand.mesh.bin",
+      "atlas": "textures/outfits/woman/burgundy-sand.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "cream-navy",
+      "mesh": "meshes/outfits/woman/cream-navy.mesh.bin",
+      "atlas": "textures/outfits/woman/cream-navy.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "olive-charcoal",
+      "mesh": "meshes/outfits/woman/olive-charcoal.mesh.bin",
+      "atlas": "textures/outfits/woman/olive-charcoal.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "blue-navy-skirt",
+      "mesh": "meshes/outfits/woman/blue-navy-skirt.mesh.bin",
+      "atlas": "textures/outfits/woman/blue-navy-skirt.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "rose-slate-skirt",
+      "mesh": "meshes/outfits/woman/rose-slate-skirt.mesh.bin",
+      "atlas": "textures/outfits/woman/rose-slate-skirt.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-trench",
+      "mesh": "meshes/outfits/woman/street-trench.mesh.bin",
+      "atlas": "textures/outfits/woman/street-trench.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-suit",
+      "mesh": "meshes/outfits/woman/street-suit.mesh.bin",
+      "atlas": "textures/outfits/woman/street-suit.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-field",
+      "mesh": "meshes/outfits/woman/street-field.mesh.bin",
+      "atlas": "textures/outfits/woman/street-field.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-cardigan",
+      "mesh": "meshes/outfits/woman/street-cardigan.mesh.bin",
+      "atlas": "textures/outfits/woman/street-cardigan.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-denim",
+      "mesh": "meshes/outfits/woman/street-denim.mesh.bin",
+      "atlas": "textures/outfits/woman/street-denim.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-vest",
+      "mesh": "meshes/outfits/woman/street-vest.mesh.bin",
+      "atlas": "textures/outfits/woman/street-vest.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-rain",
+      "mesh": "meshes/outfits/woman/street-rain.mesh.bin",
+      "atlas": "textures/outfits/woman/street-rain.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-breton",
+      "mesh": "meshes/outfits/woman/street-breton.mesh.bin",
+      "atlas": "textures/outfits/woman/street-breton.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-hoodie",
+      "mesh": "meshes/outfits/woman/street-hoodie.mesh.bin",
+      "atlas": "textures/outfits/woman/street-hoodie.png"
+    },
+    {
+      "body": "woman",
+      "outfitId": "street-bomber",
+      "mesh": "meshes/outfits/woman/street-bomber.mesh.bin",
+      "atlas": "textures/outfits/woman/street-bomber.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "commuter",
+      "mesh": "meshes/outfits/man/commuter.mesh.bin",
+      "atlas": "textures/outfits/man/commuter.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "stripe",
+      "mesh": "meshes/outfits/man/stripe.mesh.bin",
+      "atlas": "textures/outfits/man/stripe.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "beach",
+      "mesh": "meshes/outfits/man/beach.mesh.bin",
+      "atlas": "textures/outfits/man/beach.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "navy-suit",
+      "mesh": "meshes/outfits/man/navy-suit.mesh.bin",
+      "atlas": "textures/outfits/man/navy-suit.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "charcoal-suit",
+      "mesh": "meshes/outfits/man/charcoal-suit.mesh.bin",
+      "atlas": "textures/outfits/man/charcoal-suit.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "beige-blazer",
+      "mesh": "meshes/outfits/man/beige-blazer.mesh.bin",
+      "atlas": "textures/outfits/man/beige-blazer.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "tee-shorts",
+      "mesh": "meshes/outfits/man/tee-shorts.mesh.bin",
+      "atlas": "textures/outfits/man/tee-shorts.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "polo-shorts",
+      "mesh": "meshes/outfits/man/polo-shorts.mesh.bin",
+      "atlas": "textures/outfits/man/polo-shorts.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "sport-shorts",
+      "mesh": "meshes/outfits/man/sport-shorts.mesh.bin",
+      "atlas": "textures/outfits/man/sport-shorts.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "casual-shirt",
+      "mesh": "meshes/outfits/man/casual-shirt.mesh.bin",
+      "atlas": "textures/outfits/man/casual-shirt.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "white-denim",
+      "mesh": "meshes/outfits/man/white-denim.mesh.bin",
+      "atlas": "textures/outfits/man/white-denim.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "navy-sand",
+      "mesh": "meshes/outfits/man/navy-sand.mesh.bin",
+      "atlas": "textures/outfits/man/navy-sand.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "sage-stone",
+      "mesh": "meshes/outfits/man/sage-stone.mesh.bin",
+      "atlas": "textures/outfits/man/sage-stone.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "coral-navy",
+      "mesh": "meshes/outfits/man/coral-navy.mesh.bin",
+      "atlas": "textures/outfits/man/coral-navy.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "blue-cream",
+      "mesh": "meshes/outfits/man/blue-cream.mesh.bin",
+      "atlas": "textures/outfits/man/blue-cream.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "burgundy-sand",
+      "mesh": "meshes/outfits/man/burgundy-sand.mesh.bin",
+      "atlas": "textures/outfits/man/burgundy-sand.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "cream-navy",
+      "mesh": "meshes/outfits/man/cream-navy.mesh.bin",
+      "atlas": "textures/outfits/man/cream-navy.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "olive-charcoal",
+      "mesh": "meshes/outfits/man/olive-charcoal.mesh.bin",
+      "atlas": "textures/outfits/man/olive-charcoal.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "black-khaki",
+      "mesh": "meshes/outfits/man/black-khaki.mesh.bin",
+      "atlas": "textures/outfits/man/black-khaki.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "slate-suit",
+      "mesh": "meshes/outfits/man/slate-suit.mesh.bin",
+      "atlas": "textures/outfits/man/slate-suit.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "street-trench",
+      "mesh": "meshes/outfits/man/street-trench.mesh.bin",
+      "atlas": "textures/outfits/man/street-trench.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "street-suit",
+      "mesh": "meshes/outfits/man/street-suit.mesh.bin",
+      "atlas": "textures/outfits/man/street-suit.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "street-field",
+      "mesh": "meshes/outfits/man/street-field.mesh.bin",
+      "atlas": "textures/outfits/man/street-field.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "street-denim",
+      "mesh": "meshes/outfits/man/street-denim.mesh.bin",
+      "atlas": "textures/outfits/man/street-denim.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "street-vest",
+      "mesh": "meshes/outfits/man/street-vest.mesh.bin",
+      "atlas": "textures/outfits/man/street-vest.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "street-breton",
+      "mesh": "meshes/outfits/man/street-breton.mesh.bin",
+      "atlas": "textures/outfits/man/street-breton.png"
+    },
+    {
+      "body": "man",
+      "outfitId": "street-bomber",
+      "mesh": "meshes/outfits/man/street-bomber.mesh.bin",
+      "atlas": "textures/outfits/man/street-bomber.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "commuter",
+      "mesh": "meshes/outfits/boy/commuter.mesh.bin",
+      "atlas": "textures/outfits/boy/commuter.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "stripe",
+      "mesh": "meshes/outfits/boy/stripe.mesh.bin",
+      "atlas": "textures/outfits/boy/stripe.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "beach",
+      "mesh": "meshes/outfits/boy/beach.mesh.bin",
+      "atlas": "textures/outfits/boy/beach.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "navy-suit",
+      "mesh": "meshes/outfits/boy/navy-suit.mesh.bin",
+      "atlas": "textures/outfits/boy/navy-suit.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "charcoal-suit",
+      "mesh": "meshes/outfits/boy/charcoal-suit.mesh.bin",
+      "atlas": "textures/outfits/boy/charcoal-suit.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "beige-blazer",
+      "mesh": "meshes/outfits/boy/beige-blazer.mesh.bin",
+      "atlas": "textures/outfits/boy/beige-blazer.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "tee-shorts",
+      "mesh": "meshes/outfits/boy/tee-shorts.mesh.bin",
+      "atlas": "textures/outfits/boy/tee-shorts.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "polo-shorts",
+      "mesh": "meshes/outfits/boy/polo-shorts.mesh.bin",
+      "atlas": "textures/outfits/boy/polo-shorts.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "sport-shorts",
+      "mesh": "meshes/outfits/boy/sport-shorts.mesh.bin",
+      "atlas": "textures/outfits/boy/sport-shorts.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "casual-shirt",
+      "mesh": "meshes/outfits/boy/casual-shirt.mesh.bin",
+      "atlas": "textures/outfits/boy/casual-shirt.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "white-denim",
+      "mesh": "meshes/outfits/boy/white-denim.mesh.bin",
+      "atlas": "textures/outfits/boy/white-denim.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "navy-sand",
+      "mesh": "meshes/outfits/boy/navy-sand.mesh.bin",
+      "atlas": "textures/outfits/boy/navy-sand.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "sage-stone",
+      "mesh": "meshes/outfits/boy/sage-stone.mesh.bin",
+      "atlas": "textures/outfits/boy/sage-stone.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "coral-navy",
+      "mesh": "meshes/outfits/boy/coral-navy.mesh.bin",
+      "atlas": "textures/outfits/boy/coral-navy.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "blue-cream",
+      "mesh": "meshes/outfits/boy/blue-cream.mesh.bin",
+      "atlas": "textures/outfits/boy/blue-cream.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "burgundy-sand",
+      "mesh": "meshes/outfits/boy/burgundy-sand.mesh.bin",
+      "atlas": "textures/outfits/boy/burgundy-sand.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "cream-navy",
+      "mesh": "meshes/outfits/boy/cream-navy.mesh.bin",
+      "atlas": "textures/outfits/boy/cream-navy.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "olive-charcoal",
+      "mesh": "meshes/outfits/boy/olive-charcoal.mesh.bin",
+      "atlas": "textures/outfits/boy/olive-charcoal.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "black-khaki",
+      "mesh": "meshes/outfits/boy/black-khaki.mesh.bin",
+      "atlas": "textures/outfits/boy/black-khaki.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "slate-suit",
+      "mesh": "meshes/outfits/boy/slate-suit.mesh.bin",
+      "atlas": "textures/outfits/boy/slate-suit.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "street-field",
+      "mesh": "meshes/outfits/boy/street-field.mesh.bin",
+      "atlas": "textures/outfits/boy/street-field.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "street-denim",
+      "mesh": "meshes/outfits/boy/street-denim.mesh.bin",
+      "atlas": "textures/outfits/boy/street-denim.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "street-vest",
+      "mesh": "meshes/outfits/boy/street-vest.mesh.bin",
+      "atlas": "textures/outfits/boy/street-vest.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "street-breton",
+      "mesh": "meshes/outfits/boy/street-breton.mesh.bin",
+      "atlas": "textures/outfits/boy/street-breton.png"
+    },
+    {
+      "body": "boy",
+      "outfitId": "street-bomber",
+      "mesh": "meshes/outfits/boy/street-bomber.mesh.bin",
+      "atlas": "textures/outfits/boy/street-bomber.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "commuter",
+      "mesh": "meshes/outfits/girl/commuter.mesh.bin",
+      "atlas": "textures/outfits/girl/commuter.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "stripe",
+      "mesh": "meshes/outfits/girl/stripe.mesh.bin",
+      "atlas": "textures/outfits/girl/stripe.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "trail",
+      "mesh": "meshes/outfits/girl/trail.mesh.bin",
+      "atlas": "textures/outfits/girl/trail.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "navy-suit",
+      "mesh": "meshes/outfits/girl/navy-suit.mesh.bin",
+      "atlas": "textures/outfits/girl/navy-suit.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "charcoal-suit",
+      "mesh": "meshes/outfits/girl/charcoal-suit.mesh.bin",
+      "atlas": "textures/outfits/girl/charcoal-suit.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "beige-blazer",
+      "mesh": "meshes/outfits/girl/beige-blazer.mesh.bin",
+      "atlas": "textures/outfits/girl/beige-blazer.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "tee-shorts",
+      "mesh": "meshes/outfits/girl/tee-shorts.mesh.bin",
+      "atlas": "textures/outfits/girl/tee-shorts.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "polo-shorts",
+      "mesh": "meshes/outfits/girl/polo-shorts.mesh.bin",
+      "atlas": "textures/outfits/girl/polo-shorts.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "tee-skirt",
+      "mesh": "meshes/outfits/girl/tee-skirt.mesh.bin",
+      "atlas": "textures/outfits/girl/tee-skirt.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "blouse-skirt",
+      "mesh": "meshes/outfits/girl/blouse-skirt.mesh.bin",
+      "atlas": "textures/outfits/girl/blouse-skirt.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "white-denim",
+      "mesh": "meshes/outfits/girl/white-denim.mesh.bin",
+      "atlas": "textures/outfits/girl/white-denim.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "navy-sand",
+      "mesh": "meshes/outfits/girl/navy-sand.mesh.bin",
+      "atlas": "textures/outfits/girl/navy-sand.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "sage-stone",
+      "mesh": "meshes/outfits/girl/sage-stone.mesh.bin",
+      "atlas": "textures/outfits/girl/sage-stone.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "coral-navy",
+      "mesh": "meshes/outfits/girl/coral-navy.mesh.bin",
+      "atlas": "textures/outfits/girl/coral-navy.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "blue-cream",
+      "mesh": "meshes/outfits/girl/blue-cream.mesh.bin",
+      "atlas": "textures/outfits/girl/blue-cream.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "burgundy-sand",
+      "mesh": "meshes/outfits/girl/burgundy-sand.mesh.bin",
+      "atlas": "textures/outfits/girl/burgundy-sand.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "cream-navy",
+      "mesh": "meshes/outfits/girl/cream-navy.mesh.bin",
+      "atlas": "textures/outfits/girl/cream-navy.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "olive-charcoal",
+      "mesh": "meshes/outfits/girl/olive-charcoal.mesh.bin",
+      "atlas": "textures/outfits/girl/olive-charcoal.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "blue-navy-skirt",
+      "mesh": "meshes/outfits/girl/blue-navy-skirt.mesh.bin",
+      "atlas": "textures/outfits/girl/blue-navy-skirt.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "rose-slate-skirt",
+      "mesh": "meshes/outfits/girl/rose-slate-skirt.mesh.bin",
+      "atlas": "textures/outfits/girl/rose-slate-skirt.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "street-field",
+      "mesh": "meshes/outfits/girl/street-field.mesh.bin",
+      "atlas": "textures/outfits/girl/street-field.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "street-cardigan",
+      "mesh": "meshes/outfits/girl/street-cardigan.mesh.bin",
+      "atlas": "textures/outfits/girl/street-cardigan.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "street-denim",
+      "mesh": "meshes/outfits/girl/street-denim.mesh.bin",
+      "atlas": "textures/outfits/girl/street-denim.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "street-vest",
+      "mesh": "meshes/outfits/girl/street-vest.mesh.bin",
+      "atlas": "textures/outfits/girl/street-vest.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "street-rain",
+      "mesh": "meshes/outfits/girl/street-rain.mesh.bin",
+      "atlas": "textures/outfits/girl/street-rain.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "street-breton",
+      "mesh": "meshes/outfits/girl/street-breton.mesh.bin",
+      "atlas": "textures/outfits/girl/street-breton.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "street-hoodie",
+      "mesh": "meshes/outfits/girl/street-hoodie.mesh.bin",
+      "atlas": "textures/outfits/girl/street-hoodie.png"
+    },
+    {
+      "body": "girl",
+      "outfitId": "street-bomber",
+      "mesh": "meshes/outfits/girl/street-bomber.mesh.bin",
+      "atlas": "textures/outfits/girl/street-bomber.png"
+    }
+  ],
+  "staffMeshes": [
+    "meshes/staff/staff-00.mesh.bin",
+    "meshes/staff/staff-01.mesh.bin",
+    "meshes/staff/staff-02.mesh.bin",
+    "meshes/staff/staff-03.mesh.bin",
+    "meshes/staff/staff-04.mesh.bin",
+    "meshes/staff/staff-05.mesh.bin",
+    "meshes/staff/staff-06.mesh.bin",
+    "meshes/staff/staff-07.mesh.bin",
+    "meshes/staff/staff-08.mesh.bin",
+    "meshes/staff/staff-09.mesh.bin",
+    "meshes/staff/staff-10.mesh.bin",
+    "meshes/staff/staff-11.mesh.bin",
+    "meshes/staff/staff-12.mesh.bin",
+    "meshes/staff/staff-13.mesh.bin",
+    "meshes/staff/staff-14.mesh.bin",
+    "meshes/staff/staff-15.mesh.bin",
+    "meshes/staff/staff-16.mesh.bin",
+    "meshes/staff/staff-17.mesh.bin",
+    "meshes/staff/staff-18.mesh.bin",
+    "meshes/staff/staff-19.mesh.bin",
+    "meshes/staff/staff-20.mesh.bin",
+    "meshes/staff/staff-21.mesh.bin",
+    "meshes/staff/staff-22.mesh.bin",
+    "meshes/staff/staff-23.mesh.bin",
+    "meshes/staff/staff-24.mesh.bin",
+    "meshes/staff/staff-25.mesh.bin",
+    "meshes/staff/staff-26.mesh.bin",
+    "meshes/staff/staff-27.mesh.bin",
+    "meshes/staff/staff-28.mesh.bin",
+    "meshes/staff/staff-29.mesh.bin",
+    "meshes/staff/staff-30.mesh.bin",
+    "meshes/staff/staff-31.mesh.bin",
+    "meshes/staff/staff-32.mesh.bin",
+    "meshes/staff/staff-33.mesh.bin",
+    "meshes/staff/staff-34.mesh.bin",
+    "meshes/staff/staff-35.mesh.bin",
+    "meshes/staff/staff-36.mesh.bin",
+    "meshes/staff/staff-37.mesh.bin",
+    "meshes/staff/staff-38.mesh.bin",
+    "meshes/staff/staff-39.mesh.bin",
+    "meshes/staff/staff-40.mesh.bin",
+    "meshes/staff/staff-41.mesh.bin",
+    "meshes/staff/staff-42.mesh.bin",
+    "meshes/staff/staff-43.mesh.bin",
+    "meshes/staff/staff-44.mesh.bin",
+    "meshes/staff/staff-45.mesh.bin",
+    "meshes/staff/staff-46.mesh.bin",
+    "meshes/staff/staff-47.mesh.bin",
+    "meshes/staff/staff-48.mesh.bin",
+    "meshes/staff/staff-49.mesh.bin",
+    "meshes/staff/staff-50.mesh.bin",
+    "meshes/staff/staff-51.mesh.bin",
+    "meshes/staff/staff-52.mesh.bin",
+    "meshes/staff/staff-53.mesh.bin",
+    "meshes/staff/staff-54.mesh.bin",
+    "meshes/staff/staff-55.mesh.bin",
+    "meshes/staff/staff-56.mesh.bin",
+    "meshes/staff/staff-57.mesh.bin",
+    "meshes/staff/staff-58.mesh.bin",
+    "meshes/staff/staff-59.mesh.bin",
+    "meshes/staff/staff-60.mesh.bin",
+    "meshes/staff/staff-61.mesh.bin",
+    "meshes/staff/staff-62.mesh.bin",
+    "meshes/staff/staff-63.mesh.bin",
+    "meshes/staff/staff-64.mesh.bin",
+    "meshes/staff/staff-65.mesh.bin",
+    "meshes/staff/staff-66.mesh.bin",
+    "meshes/staff/staff-67.mesh.bin",
+    "meshes/staff/staff-68.mesh.bin",
+    "meshes/staff/staff-69.mesh.bin",
+    "meshes/staff/staff-70.mesh.bin",
+    "meshes/staff/staff-71.mesh.bin",
+    "meshes/staff/staff-72.mesh.bin",
+    "meshes/staff/staff-73.mesh.bin",
+    "meshes/staff/staff-74.mesh.bin",
+    "meshes/staff/staff-75.mesh.bin",
+    "meshes/staff/staff-76.mesh.bin",
+    "meshes/staff/staff-77.mesh.bin",
+    "meshes/staff/staff-78.mesh.bin",
+    "meshes/staff/staff-79.mesh.bin",
+    "meshes/staff/staff-80.mesh.bin",
+    "meshes/staff/staff-81.mesh.bin",
+    "meshes/staff/staff-82.mesh.bin",
+    "meshes/staff/staff-83.mesh.bin",
+    "meshes/staff/staff-84.mesh.bin",
+    "meshes/staff/staff-85.mesh.bin",
+    "meshes/staff/staff-86.mesh.bin",
+    "meshes/staff/staff-87.mesh.bin",
+    "meshes/staff/staff-88.mesh.bin",
+    "meshes/staff/staff-89.mesh.bin",
+    "meshes/staff/staff-90.mesh.bin",
+    "meshes/staff/staff-91.mesh.bin"
+  ],
+  "staffCities": {
+    "guangzhou": {
+      "security": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 0,
+          "atlas": "textures/staff/guangzhou/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 1,
+          "atlas": "textures/staff/guangzhou/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 2,
+          "atlas": "textures/staff/guangzhou/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 3,
+          "atlas": "textures/staff/guangzhou/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 4,
+          "atlas": "textures/staff/guangzhou/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 5,
+          "atlas": "textures/staff/guangzhou/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 6,
+          "atlas": "textures/staff/guangzhou/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 7,
+          "atlas": "textures/staff/guangzhou/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 8,
+          "atlas": "textures/staff/guangzhou/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 9,
+          "atlas": "textures/staff/guangzhou/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "HardHat",
+        "woman": {
+          "meshIndex": 10,
+          "atlas": "textures/staff/guangzhou/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 11,
+          "atlas": "textures/staff/guangzhou/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 12,
+          "atlas": "textures/staff/guangzhou/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 13,
+          "atlas": "textures/staff/guangzhou/cleaner-man.png"
+        }
+      }
+    },
+    "shenzhen": {
+      "security": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 14,
+          "atlas": "textures/staff/shenzhen/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 15,
+          "atlas": "textures/staff/shenzhen/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 16,
+          "atlas": "textures/staff/shenzhen/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 17,
+          "atlas": "textures/staff/shenzhen/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 4,
+          "atlas": "textures/staff/shenzhen/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 5,
+          "atlas": "textures/staff/shenzhen/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": true,
+        "hat": "Visor",
+        "woman": {
+          "meshIndex": 18,
+          "atlas": "textures/staff/shenzhen/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 19,
+          "atlas": "textures/staff/shenzhen/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 20,
+          "atlas": "textures/staff/shenzhen/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 21,
+          "atlas": "textures/staff/shenzhen/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 22,
+          "atlas": "textures/staff/shenzhen/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 23,
+          "atlas": "textures/staff/shenzhen/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": true,
+        "hat": "Visor",
+        "woman": {
+          "meshIndex": 24,
+          "atlas": "textures/staff/shenzhen/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 25,
+          "atlas": "textures/staff/shenzhen/cleaner-man.png"
+        }
+      }
+    },
+    "shanghai": {
+      "security": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 26,
+          "atlas": "textures/staff/shanghai/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 27,
+          "atlas": "textures/staff/shanghai/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 2,
+          "atlas": "textures/staff/shanghai/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 3,
+          "atlas": "textures/staff/shanghai/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 28,
+          "atlas": "textures/staff/shanghai/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 29,
+          "atlas": "textures/staff/shanghai/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 6,
+          "atlas": "textures/staff/shanghai/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 7,
+          "atlas": "textures/staff/shanghai/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 30,
+          "atlas": "textures/staff/shanghai/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 31,
+          "atlas": "textures/staff/shanghai/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "HardHat",
+        "woman": {
+          "meshIndex": 32,
+          "atlas": "textures/staff/shanghai/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 33,
+          "atlas": "textures/staff/shanghai/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 34,
+          "atlas": "textures/staff/shanghai/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 35,
+          "atlas": "textures/staff/shanghai/cleaner-man.png"
+        }
+      }
+    },
+    "beijing": {
+      "security": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 36,
+          "atlas": "textures/staff/beijing/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 37,
+          "atlas": "textures/staff/beijing/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 38,
+          "atlas": "textures/staff/beijing/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 39,
+          "atlas": "textures/staff/beijing/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 40,
+          "atlas": "textures/staff/beijing/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 41,
+          "atlas": "textures/staff/beijing/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 6,
+          "atlas": "textures/staff/beijing/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 7,
+          "atlas": "textures/staff/beijing/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 42,
+          "atlas": "textures/staff/beijing/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 43,
+          "atlas": "textures/staff/beijing/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 44,
+          "atlas": "textures/staff/beijing/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 45,
+          "atlas": "textures/staff/beijing/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 46,
+          "atlas": "textures/staff/beijing/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 47,
+          "atlas": "textures/staff/beijing/cleaner-man.png"
+        }
+      }
+    },
+    "chengdu": {
+      "security": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 36,
+          "atlas": "textures/staff/chengdu/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 37,
+          "atlas": "textures/staff/chengdu/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 48,
+          "atlas": "textures/staff/chengdu/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 49,
+          "atlas": "textures/staff/chengdu/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 4,
+          "atlas": "textures/staff/chengdu/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 5,
+          "atlas": "textures/staff/chengdu/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 50,
+          "atlas": "textures/staff/chengdu/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 51,
+          "atlas": "textures/staff/chengdu/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 52,
+          "atlas": "textures/staff/chengdu/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 53,
+          "atlas": "textures/staff/chengdu/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "HardHat",
+        "woman": {
+          "meshIndex": 32,
+          "atlas": "textures/staff/chengdu/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 33,
+          "atlas": "textures/staff/chengdu/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 46,
+          "atlas": "textures/staff/chengdu/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 47,
+          "atlas": "textures/staff/chengdu/cleaner-man.png"
+        }
+      }
+    },
+    "chongqing": {
+      "security": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 26,
+          "atlas": "textures/staff/chongqing/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 27,
+          "atlas": "textures/staff/chongqing/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 54,
+          "atlas": "textures/staff/chongqing/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 55,
+          "atlas": "textures/staff/chongqing/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 56,
+          "atlas": "textures/staff/chongqing/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 57,
+          "atlas": "textures/staff/chongqing/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 50,
+          "atlas": "textures/staff/chongqing/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 51,
+          "atlas": "textures/staff/chongqing/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 30,
+          "atlas": "textures/staff/chongqing/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 31,
+          "atlas": "textures/staff/chongqing/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "HardHat",
+        "woman": {
+          "meshIndex": 10,
+          "atlas": "textures/staff/chongqing/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 11,
+          "atlas": "textures/staff/chongqing/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 46,
+          "atlas": "textures/staff/chongqing/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 47,
+          "atlas": "textures/staff/chongqing/cleaner-man.png"
+        }
+      }
+    },
+    "wuhan": {
+      "security": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 14,
+          "atlas": "textures/staff/wuhan/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 15,
+          "atlas": "textures/staff/wuhan/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 58,
+          "atlas": "textures/staff/wuhan/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 59,
+          "atlas": "textures/staff/wuhan/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 40,
+          "atlas": "textures/staff/wuhan/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 41,
+          "atlas": "textures/staff/wuhan/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 60,
+          "atlas": "textures/staff/wuhan/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 61,
+          "atlas": "textures/staff/wuhan/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 62,
+          "atlas": "textures/staff/wuhan/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 63,
+          "atlas": "textures/staff/wuhan/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "HardHat",
+        "woman": {
+          "meshIndex": 64,
+          "atlas": "textures/staff/wuhan/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 65,
+          "atlas": "textures/staff/wuhan/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 46,
+          "atlas": "textures/staff/wuhan/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 47,
+          "atlas": "textures/staff/wuhan/cleaner-man.png"
+        }
+      }
+    },
+    "nanjing": {
+      "security": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 66,
+          "atlas": "textures/staff/nanjing/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 67,
+          "atlas": "textures/staff/nanjing/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 38,
+          "atlas": "textures/staff/nanjing/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 39,
+          "atlas": "textures/staff/nanjing/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 56,
+          "atlas": "textures/staff/nanjing/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 57,
+          "atlas": "textures/staff/nanjing/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 68,
+          "atlas": "textures/staff/nanjing/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 69,
+          "atlas": "textures/staff/nanjing/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 30,
+          "atlas": "textures/staff/nanjing/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 31,
+          "atlas": "textures/staff/nanjing/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "HardHat",
+        "woman": {
+          "meshIndex": 32,
+          "atlas": "textures/staff/nanjing/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 33,
+          "atlas": "textures/staff/nanjing/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 70,
+          "atlas": "textures/staff/nanjing/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 71,
+          "atlas": "textures/staff/nanjing/cleaner-man.png"
+        }
+      }
+    },
+    "tianjin": {
+      "security": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 72,
+          "atlas": "textures/staff/tianjin/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 73,
+          "atlas": "textures/staff/tianjin/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 74,
+          "atlas": "textures/staff/tianjin/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 75,
+          "atlas": "textures/staff/tianjin/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 56,
+          "atlas": "textures/staff/tianjin/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 57,
+          "atlas": "textures/staff/tianjin/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": true,
+        "hat": "Visor",
+        "woman": {
+          "meshIndex": 18,
+          "atlas": "textures/staff/tianjin/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 19,
+          "atlas": "textures/staff/tianjin/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 76,
+          "atlas": "textures/staff/tianjin/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 77,
+          "atlas": "textures/staff/tianjin/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 22,
+          "atlas": "textures/staff/tianjin/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 23,
+          "atlas": "textures/staff/tianjin/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 46,
+          "atlas": "textures/staff/tianjin/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 47,
+          "atlas": "textures/staff/tianjin/cleaner-man.png"
+        }
+      }
+    },
+    "hangzhou": {
+      "security": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 0,
+          "atlas": "textures/staff/hangzhou/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 1,
+          "atlas": "textures/staff/hangzhou/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 78,
+          "atlas": "textures/staff/hangzhou/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 79,
+          "atlas": "textures/staff/hangzhou/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 40,
+          "atlas": "textures/staff/hangzhou/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 41,
+          "atlas": "textures/staff/hangzhou/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 68,
+          "atlas": "textures/staff/hangzhou/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 69,
+          "atlas": "textures/staff/hangzhou/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 80,
+          "atlas": "textures/staff/hangzhou/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 81,
+          "atlas": "textures/staff/hangzhou/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 22,
+          "atlas": "textures/staff/hangzhou/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 23,
+          "atlas": "textures/staff/hangzhou/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 82,
+          "atlas": "textures/staff/hangzhou/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 83,
+          "atlas": "textures/staff/hangzhou/cleaner-man.png"
+        }
+      }
+    },
+    "xian": {
+      "security": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 26,
+          "atlas": "textures/staff/xian/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 27,
+          "atlas": "textures/staff/xian/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 2,
+          "atlas": "textures/staff/xian/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 3,
+          "atlas": "textures/staff/xian/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 40,
+          "atlas": "textures/staff/xian/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 41,
+          "atlas": "textures/staff/xian/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 50,
+          "atlas": "textures/staff/xian/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 51,
+          "atlas": "textures/staff/xian/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 84,
+          "atlas": "textures/staff/xian/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 85,
+          "atlas": "textures/staff/xian/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 86,
+          "atlas": "textures/staff/xian/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 87,
+          "atlas": "textures/staff/xian/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 34,
+          "atlas": "textures/staff/xian/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 35,
+          "atlas": "textures/staff/xian/cleaner-man.png"
+        }
+      }
+    },
+    "zhengzhou": {
+      "security": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 88,
+          "atlas": "textures/staff/zhengzhou/security-woman.png"
+        },
+        "man": {
+          "meshIndex": 89,
+          "atlas": "textures/staff/zhengzhou/security-man.png"
+        }
+      },
+      "ticketing": {
+        "hasHat": true,
+        "hat": "Peaked",
+        "woman": {
+          "meshIndex": 74,
+          "atlas": "textures/staff/zhengzhou/ticketing-woman.png"
+        },
+        "man": {
+          "meshIndex": 75,
+          "atlas": "textures/staff/zhengzhou/ticketing-man.png"
+        }
+      },
+      "driver": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 56,
+          "atlas": "textures/staff/zhengzhou/driver-woman.png"
+        },
+        "man": {
+          "meshIndex": 57,
+          "atlas": "textures/staff/zhengzhou/driver-man.png"
+        }
+      },
+      "store": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 50,
+          "atlas": "textures/staff/zhengzhou/store-woman.png"
+        },
+        "man": {
+          "meshIndex": 51,
+          "atlas": "textures/staff/zhengzhou/store-man.png"
+        }
+      },
+      "office": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 90,
+          "atlas": "textures/staff/zhengzhou/office-woman.png"
+        },
+        "man": {
+          "meshIndex": 91,
+          "atlas": "textures/staff/zhengzhou/office-man.png"
+        }
+      },
+      "mechanic": {
+        "hasHat": true,
+        "hat": "Cap",
+        "woman": {
+          "meshIndex": 44,
+          "atlas": "textures/staff/zhengzhou/mechanic-woman.png"
+        },
+        "man": {
+          "meshIndex": 45,
+          "atlas": "textures/staff/zhengzhou/mechanic-man.png"
+        }
+      },
+      "cleaner": {
+        "hasHat": false,
+        "hat": "None",
+        "woman": {
+          "meshIndex": 46,
+          "atlas": "textures/staff/zhengzhou/cleaner-woman.png"
+        },
+        "man": {
+          "meshIndex": 47,
+          "atlas": "textures/staff/zhengzhou/cleaner-man.png"
+        }
+      }
+    }
+  }
+}

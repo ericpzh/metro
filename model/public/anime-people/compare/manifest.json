@@ -1,0 +1,313 @@
+{
+  "schemaVersion": 1,
+  "imageSize": 1024,
+  "backgroundHex": "#cadbd8",
+  "subjects": [
+    {
+      "id": "woman-commuter-walk",
+      "title": "Passenger · Lin (Cream shirt + Handbag · Walk)",
+      "notes": "Adult female Daywear collared shirt, left handbag, black F08 hair, relaxed fingers + walk stride",
+      "spec": {
+        "type": "passenger",
+        "body": "woman",
+        "cutIndex": 7,
+        "hairColor": "black",
+        "hatCompressed": false,
+        "outfitId": "cream-navy",
+        "bagId": "handbag-left",
+        "bagColorHex": "#99744e",
+        "city": null,
+        "role": null
+      },
+      "clipName": "Walk",
+      "sampleTime": 0.28,
+      "camera": {
+        "fov": 32.0,
+        "targetY": 0.8878,
+        "radius": 3.5346,
+        "camOffsetY": 0.2302
+      },
+      "angles": [
+        {
+          "id": "front",
+          "label": "Front / 正面 (0°)",
+          "azimuthDeg": 0.0,
+          "unityImage": "woman-commuter-walk/front.png"
+        },
+        {
+          "id": "three-quarter",
+          "label": "¾ View / 四分之三 (37°)",
+          "azimuthDeg": 37.0,
+          "unityImage": "woman-commuter-walk/three-quarter.png"
+        },
+        {
+          "id": "side",
+          "label": "Side / 侧面 (90°)",
+          "azimuthDeg": 90.0,
+          "unityImage": "woman-commuter-walk/side.png"
+        },
+        {
+          "id": "back",
+          "label": "Back / 背面 (180°)",
+          "azimuthDeg": 180.0,
+          "unityImage": "woman-commuter-walk/back.png"
+        }
+      ]
+    },
+    {
+      "id": "woman-dyed-trench",
+      "title": "Passenger · Lin (Honey Blonde · Streetwear Trench · Idle)",
+      "notes": "Hairline-safe dyed hair shader (Honey blonde), flared trench coat, idle stance",
+      "spec": {
+        "type": "passenger",
+        "body": "woman",
+        "cutIndex": 2,
+        "hairColor": "honey-blonde",
+        "hatCompressed": false,
+        "outfitId": "street-trench",
+        "bagId": "none",
+        "bagColorHex": "#ffffff",
+        "city": null,
+        "role": null
+      },
+      "clipName": "Idle",
+      "sampleTime": 0.0,
+      "camera": {
+        "fov": 32.0,
+        "targetY": 0.8878,
+        "radius": 3.5346,
+        "camOffsetY": 0.2302
+      },
+      "angles": [
+        {
+          "id": "front",
+          "label": "Front / 正面 (0°)",
+          "azimuthDeg": 0.0,
+          "unityImage": "woman-dyed-trench/front.png"
+        },
+        {
+          "id": "three-quarter",
+          "label": "¾ View / 四分之三 (37°)",
+          "azimuthDeg": 37.0,
+          "unityImage": "woman-dyed-trench/three-quarter.png"
+        },
+        {
+          "id": "side",
+          "label": "Side / 侧面 (90°)",
+          "azimuthDeg": 90.0,
+          "unityImage": "woman-dyed-trench/side.png"
+        },
+        {
+          "id": "back",
+          "label": "Back / 背面 (180°)",
+          "azimuthDeg": 180.0,
+          "unityImage": "woman-dyed-trench/back.png"
+        }
+      ]
+    },
+    {
+      "id": "man-commuter-daypack",
+      "title": "Passenger · Jun (Commuter Jacket + Daypack · Walk)",
+      "notes": "Adult male body proportions, backpack straps, M02 black hair, mid-walk stride",
+      "spec": {
+        "type": "passenger",
+        "body": "man",
+        "cutIndex": 1,
+        "hairColor": "black",
+        "hatCompressed": false,
+        "outfitId": "commuter",
+        "bagId": "daypack",
+        "bagColorHex": "#c29b54",
+        "city": null,
+        "role": null
+      },
+      "clipName": "Walk",
+      "sampleTime": 0.56,
+      "camera": {
+        "fov": 32.0,
+        "targetY": 0.959,
+        "radius": 3.8184,
+        "camOffsetY": 0.2486
+      },
+      "angles": [
+        {
+          "id": "front",
+          "label": "Front / 正面 (0°)",
+          "azimuthDeg": 0.0,
+          "unityImage": "man-commuter-daypack/front.png"
+        },
+        {
+          "id": "three-quarter",
+          "label": "¾ View / 四分之三 (37°)",
+          "azimuthDeg": 37.0,
+          "unityImage": "man-commuter-daypack/three-quarter.png"
+        },
+        {
+          "id": "side",
+          "label": "Side / 侧面 (90°)",
+          "azimuthDeg": 90.0,
+          "unityImage": "man-commuter-daypack/side.png"
+        },
+        {
+          "id": "back",
+          "label": "Back / 背面 (180°)",
+          "azimuthDeg": 180.0,
+          "unityImage": "man-commuter-daypack/back.png"
+        }
+      ]
+    },
+    {
+      "id": "girl-skirt-sit",
+      "title": "Passenger · Yui (Child · Blouse & Skirt · Sit)",
+      "notes": "Child body proportions (1.25 m), flared skirt, purse-left, F05 twin ribbons, seated pose",
+      "spec": {
+        "type": "passenger",
+        "body": "girl",
+        "cutIndex": 4,
+        "hairColor": "black",
+        "hatCompressed": false,
+        "outfitId": "blouse-skirt",
+        "bagId": "purse-left",
+        "bagColorHex": "#65533f",
+        "city": null,
+        "role": null
+      },
+      "clipName": "Sit",
+      "sampleTime": 4.0,
+      "camera": {
+        "fov": 32.0,
+        "targetY": 0.6728,
+        "radius": 2.6789,
+        "camOffsetY": 0.1744
+      },
+      "angles": [
+        {
+          "id": "front",
+          "label": "Front / 正面 (0°)",
+          "azimuthDeg": 0.0,
+          "unityImage": "girl-skirt-sit/front.png"
+        },
+        {
+          "id": "three-quarter",
+          "label": "¾ View / 四分之三 (37°)",
+          "azimuthDeg": 37.0,
+          "unityImage": "girl-skirt-sit/three-quarter.png"
+        },
+        {
+          "id": "side",
+          "label": "Side / 侧面 (90°)",
+          "azimuthDeg": 90.0,
+          "unityImage": "girl-skirt-sit/side.png"
+        },
+        {
+          "id": "back",
+          "label": "Back / 背面 (180°)",
+          "azimuthDeg": 180.0,
+          "unityImage": "girl-skirt-sit/back.png"
+        }
+      ]
+    },
+    {
+      "id": "staff-guangzhou-security",
+      "title": "Staff · Lin (Guangzhou Security · Walk)",
+      "notes": "Peaked cap + hat-compressed F07 black hair, uniform insignia, duty belt & radio",
+      "spec": {
+        "type": "staff",
+        "body": "woman",
+        "cutIndex": 6,
+        "hairColor": "black",
+        "hatCompressed": true,
+        "outfitId": null,
+        "bagId": "none",
+        "bagColorHex": "#ffffff",
+        "city": "guangzhou",
+        "role": "security"
+      },
+      "clipName": "Walk",
+      "sampleTime": 0.28,
+      "camera": {
+        "fov": 32.0,
+        "targetY": 0.8878,
+        "radius": 3.5346,
+        "camOffsetY": 0.2302
+      },
+      "angles": [
+        {
+          "id": "front",
+          "label": "Front / 正面 (0°)",
+          "azimuthDeg": 0.0,
+          "unityImage": "staff-guangzhou-security/front.png"
+        },
+        {
+          "id": "three-quarter",
+          "label": "¾ View / 四分之三 (37°)",
+          "azimuthDeg": 37.0,
+          "unityImage": "staff-guangzhou-security/three-quarter.png"
+        },
+        {
+          "id": "side",
+          "label": "Side / 侧面 (90°)",
+          "azimuthDeg": 90.0,
+          "unityImage": "staff-guangzhou-security/side.png"
+        },
+        {
+          "id": "back",
+          "label": "Back / 背面 (180°)",
+          "azimuthDeg": 180.0,
+          "unityImage": "staff-guangzhou-security/back.png"
+        }
+      ]
+    },
+    {
+      "id": "staff-guangzhou-store",
+      "title": "Staff · Lin (Guangzhou Store Clerk · Idle)",
+      "notes": "Double-sided shirt collar, green apron + straps, seamless face lighting, F07 black hair",
+      "spec": {
+        "type": "staff",
+        "body": "woman",
+        "cutIndex": 6,
+        "hairColor": "black",
+        "hatCompressed": false,
+        "outfitId": null,
+        "bagId": "none",
+        "bagColorHex": "#ffffff",
+        "city": "guangzhou",
+        "role": "store"
+      },
+      "clipName": "Idle",
+      "sampleTime": 0.0,
+      "camera": {
+        "fov": 32.0,
+        "targetY": 0.8878,
+        "radius": 3.5346,
+        "camOffsetY": 0.2302
+      },
+      "angles": [
+        {
+          "id": "front",
+          "label": "Front / 正面 (0°)",
+          "azimuthDeg": 0.0,
+          "unityImage": "staff-guangzhou-store/front.png"
+        },
+        {
+          "id": "three-quarter",
+          "label": "¾ View / 四分之三 (37°)",
+          "azimuthDeg": 37.0,
+          "unityImage": "staff-guangzhou-store/three-quarter.png"
+        },
+        {
+          "id": "side",
+          "label": "Side / 侧面 (90°)",
+          "azimuthDeg": 90.0,
+          "unityImage": "staff-guangzhou-store/side.png"
+        },
+        {
+          "id": "back",
+          "label": "Back / 背面 (180°)",
+          "azimuthDeg": 180.0,
+          "unityImage": "staff-guangzhou-store/back.png"
+        }
+      ]
+    }
+  ]
+}

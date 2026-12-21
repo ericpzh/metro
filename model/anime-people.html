@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Anime people — Model lab · Station Designer</title>
+  <link rel="stylesheet" href="/src/anime-people/style.css">
+</head>
+<body>
+  <header>
+    <a href="./anime-people.html">▦ STATION DESIGNER</a>
+    <nav>
+      <a class="active" href="./anime-people.html">Anime people</a>
+      <a href="./anime-compare.html" target="_blank" rel="noopener">Unity vs Web compare ↗</a>
+      <a href="./soft-human.html">Soft human (legacy)</a>
+      <a href="./sounds.html">Sound studio</a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">MODEL LAB / 04 · 动漫角色库</p>
+      <h1>Anime people</h1>
+      <p>Universal procedural passenger &amp; staff generator · 50-bone Unity rig · 46 clips / 通用动漫乘客与员工模型预览</p>
+    </section>
+    <section class="workspace">
+      <aside>
+        <h2>Character studio</h2>
+
+        <label for="person-type">Type / 类型</label>
+        <select id="person-type">
+          <option value="passenger">Passenger / 乘客</option>
+          <option value="staff">Staff / 员工</option>
+        </select>
+
+        <div class="buttons">
+          <button id="randomize" class="btn-primary">🎲 Randomize / 随机生成</button>
+        </div>
+        <div class="seed-row">
+          <span id="seed-readout">Seed #101</span>
+          <span>40/40/10/10 · 60/40</span>
+        </div>
+
+        <label for="body">Body / 体型</label>
+        <select id="body"></select>
+
+        <label for="haircut">Hairstyle / 发型</label>
+        <select id="haircut"></select>
+
+        <label>Hair colour / 发色 — <span id="hair-color-label">Black</span></label>
+        <div id="hair-swatches" class="swatches" role="group" aria-label="Hair colour"></div>
+
+        <div id="passenger-controls" class="group">
+          <label for="outfit">Outfit / 服装 (Daywear + Streetwear)</label>
+          <select id="outfit"></select>
+
+          <label for="bag">Bag / 包袋</label>
+          <select id="bag"></select>
+        </div>
+
+        <div id="staff-controls" class="group" hidden>
+          <label for="city">City style / 城市风格</label>
+          <select id="city"></select>
+
+          <label for="role">Occupation / 职业岗位</label>
+          <select id="role"></select>
+        </div>
+
+        <hr class="divider">
+
+        <label for="motion">Action / 动作 (46 Unity clips)</label>
+        <select id="motion"></select>
+
+        <label for="hand-mode">Handedness / 惯用手</label>
+        <select id="hand-mode"></select>
+
+        <label for="timeline">Timeline / 动作进度</label>
+        <input id="timeline" type="range" min="0" max="4" step="0.01" value="0">
+        <output id="phase" aria-live="off"></output>
+
+        <label for="speed">Playback speed / 播放速度</label>
+        <input id="speed" type="range" min="0.25" max="2" step="0.05" value="1">
+
+        <div class="buttons">
+          <button id="play">Pause / 暂停</button>
+          <button id="reset">Reset / 重置</button>
+        </div>
+
+        <label class="check"><input id="equipment" type="checkbox" checked> Station equipment / 站内设施</label>
+        <label class="check"><input id="outline" type="checkbox" checked> Cel outline / 描边</label>
+        <label class="check"><input id="rig" type="checkbox"> Show skeleton / 显示骨架</label>
+
+        <div class="buttons">
+          <button id="download">Download GLB / 下载模型</button>
+        </div>
+
+        <p class="note">Original procedural Unity anime characters ported to Three.js. GLB exports the current posed rig with baked hair dye &amp; bag tint.</p>
+
+        <details>
+          <summary>Generator distribution rules</summary>
+          <p><strong>Passengers:</strong> 40% Adult Male, 40% Adult Female, 10% Boy, 10% Girl. Hairstyle (10 cuts/sex) and outfit (35 designs, body-filtered) are drawn independently and uniformly. 5% of adult females and 1% of adult males receive one of 6 dyed commuter shades.</p>
+          <p><strong>Staff:</strong> 60% Adult Male, 40% Adult Female, 100% black hair, with uniforms determined by city style (12 cities) and occupation (7 roles).</p>
+        </details>
+      </aside>
+      <div id="view">
+        <span class="badge">LIVE 3D · Drag to orbit · Scroll to zoom</span>
+        <span id="spec-tag">Loading…</span>
+        <div class="views">
+          <button data-angle="0">Front</button>
+          <button data-angle="0.65">¾</button>
+          <button data-angle="1.57">Side</button>
+          <button data-angle="3.14">Back</button>
+        </div>
+        <p id="status" role="status">Loading anime-people catalogue…</p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/src/anime-people/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,488 @@
+import * as T from 'three';
+
+// Faithful Three.js (right-handed Y-up) port of Unity's
+// unity/Assets/StationDesigner/Runtime/App/Views/AnimeContactRig.cs and AnimeContact.cs.
+//
+// Applies live articulated hand/finger posing (28 finger bones: indices 22..49),
+// natural wrist orientation, 2-bone arm IK contact (vending keypad, TVM touchscreen,
+// lift buttons, QR/card gate readers, escalator handrail, office keyboard typing),
+// and knee-bend hip lowering on top of the 22-bone baked clips.
+
+const DEG2RAD = Math.PI / 180;
+const CLIP_BONE_COUNT = 22;
+
+const _v0 = new T.Vector3();
+const _v1 = new T.Vector3();
+const _v2 = new T.Vector3();
+const _v3 = new T.Vector3();
+const _v4 = new T.Vector3();
+const _v5 = new T.Vector3();
+const _q0 = new T.Quaternion();
+const _q1 = new T.Quaternion();
+const _q2 = new T.Quaternion();
+const _m0 = new T.Matrix4();
+const _m1 = new T.Matrix4();
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function repeat(t, len) {
+  return ((t % len) + len) % len;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function ease(a, b, x) {
+  return smoothstep(0, 1, (x - a) / (b - a));
+}
+
+/**
+ * Right-handed equivalent of Unity's Quaternion.LookRotation(forward, up):
+ * aligns local +Z to forward and local +Y as close as possible to up.
+ */
+function lookRotation(forward, up, out = new T.Quaternion()) {
+  const z = _v0.copy(forward);
+  if (z.lengthSq() < 1e-10) z.set(0, 0, 1);
+  else z.normalize();
+
+  const x = _v1.crossVectors(up, z);
+  if (x.lengthSq() < 1e-10) {
+    // Fallback up vector if forward is parallel to up
+    x.set(1, 0, 0).cross(z);
+    if (x.lengthSq() < 1e-10) x.set(0, 0, 1).cross(z);
+  }
+  x.normalize();
+  const y = _v2.crossVectors(z, x).normalize();
+
+  _m0.makeBasis(x, y, z);
+  return out.setFromRotationMatrix(_m0);
+}
+
+function setWorldQuaternion(bone, worldQuat) {
+  if (!bone.parent) {
+    bone.quaternion.copy(worldQuat);
+    return;
+  }
+  bone.parent.updateWorldMatrix(true, false);
+  bone.parent.getWorldQuaternion(_q0);
+  bone.quaternion.copy(_q0.invert().multiply(worldQuat));
+}
+
+function getWorldQuaternion(bone, out = new T.Quaternion()) {
+  bone.updateWorldMatrix(true, false);
+  return bone.getWorldQuaternion(out);
+}
+
+function getRigLocalPosition(root, bone, out = new T.Vector3()) {
+  bone.updateWorldMatrix(true, false);
+  root.updateWorldMatrix(true, false);
+  bone.getWorldPosition(out);
+  return root.worldToLocal(out);
+}
+
+function solveTwoBoneIk(root, a, mid, end, targetLocal, poleLocal, weight) {
+  if (weight <= 1e-4) return;
+  const aPos = getRigLocalPosition(root, a, new T.Vector3());
+  const delta = targetLocal.clone().sub(aPos);
+  const u = mid.position.length();
+  const v = end.position.length();
+  const d = clamp(delta.length(), Math.abs(u - v) + 0.001, u + v - 0.001);
+  const axis = delta.lengthSq() > 1e-10 ? delta.clone().normalize() : new T.Vector3(0, -1, 0);
+  const along = (u * u - v * v + d * d) / (2 * d);
+
+  const bend = poleLocal.clone().addScaledVector(axis, -poleLocal.dot(axis));
+  if (bend.lengthSq() < 1e-10) bend.set(0, 0, -1).addScaledVector(axis, axis.z);
+  bend.normalize();
+
+  const elbow = axis.clone().multiplyScalar(along)
+    .addScaledVector(bend, Math.sqrt(Math.max(0, u * u - along * along)));
+  const lower = axis.clone().multiplyScalar(d).sub(elbow);
+
+  const rootWorldQ = getWorldQuaternion(root, new T.Quaternion());
+
+  // Rotate upper bone (a) so mid.position aligns with elbow in rig space
+  const midDir = mid.position.clone().normalize();
+  const elbowDir = elbow.clone().normalize();
+  const qUpperGoal = rootWorldQ.clone().multiply(new T.Quaternion().setFromUnitVectors(midDir, elbowDir));
+  const qUpperCur = getWorldQuaternion(a, new T.Quaternion());
+  qUpperCur.slerp(qUpperGoal, weight);
+  setWorldQuaternion(a, qUpperCur);
+  a.updateWorldMatrix(false, true);
+
+  // Rotate mid bone so end.position aligns with lower in rig space
+  const endDir = end.position.clone().normalize();
+  const lowerDir = lower.clone().normalize();
+  const qLowerGoal = rootWorldQ.clone().multiply(new T.Quaternion().setFromUnitVectors(endDir, lowerDir));
+  const qLowerCur = getWorldQuaternion(mid, new T.Quaternion());
+  qLowerCur.slerp(qLowerGoal, weight);
+  setWorldQuaternion(mid, qLowerCur);
+  mid.updateWorldMatrix(false, true);
+}
+
+class ArticulatedHand {
+  /**
+   * @param {AnimeContactRig} rig
+   * @param {number} threeSide  +1 for Left hand (+X in Three.js RH), -1 for Right hand (-X in Three.js RH)
+   * @param {number} armIndex   11 (LeftArm) or 15 (RightArm)
+   * @param {number} firstFinger 22 (LeftThumb) or 36 (RightThumb)
+   */
+  constructor(rig, threeSide, armIndex, firstFinger) {
+    this.rig = rig;
+    this.side = threeSide; // +1 = Left (+X), -1 = Right (-X)
+    this.start = firstFinger;
+    this.b = rig.bones;
+    this.arm = this.b[armIndex];
+    this.fore = this.b[armIndex + 1];
+    this.wrist = this.b[armIndex + 2];
+    this.carry = this.b[armIndex + 3];
+
+    // Index -> Little vector in Wrist local space
+    const across = this.b[this.start + 11].position.clone()
+      .sub(this.b[this.start + 2].position)
+      .normalize();
+    // Right-handed curl axis: +across for Left (+1), -across for Right (-1)
+    this.axis = across.clone().multiplyScalar(this.side);
+    const along = this.b[this.start + 3].position.clone().normalize();
+    this.frame = lookRotation(along, across, new T.Quaternion()).invert();
+    this.tip = this.b[this.start + 4].position.clone().multiplyScalar(0.24 / 0.30);
+    this.relaxed = false;
+  }
+
+  orient(forward, across) {
+    return lookRotation(forward, across, new T.Quaternion()).multiply(this.frame);
+  }
+
+  flex(offset, degrees) {
+    this.b[this.start + offset].quaternion.setFromAxisAngle(this.axis, degrees * DEG2RAD);
+  }
+
+  relax(swing) {
+    // Always set relaxed curl because loader.sampleClip resets finger bones to identity each frame
+    this.flex(0, 11);
+    this.flex(1, 8);
+    for (let j = 0; j < 4; j++) {
+      const i = 2 + 3 * j;
+      this.flex(i, 5 + 2 * j);
+      this.flex(i + 1, 13 + 4 * j);
+      this.flex(i + 2, 5 + 2 * j);
+    }
+    this.relaxed = true;
+
+    if (!swing) return;
+    const wristPos = getRigLocalPosition(this.rig.root, this.wrist, new T.Vector3());
+    const forePos = getRigLocalPosition(this.rig.root, this.fore, new T.Vector3());
+    const dir = wristPos.sub(forePos).normalize().lerp(new T.Vector3(0, -1, 0), 0.22).normalize();
+    const keepCarry = getWorldQuaternion(this.carry, new T.Quaternion());
+    const rootWorldQ = getWorldQuaternion(this.rig.root, new T.Quaternion());
+    const wristGoal = rootWorldQ.multiply(this.orient(dir, new T.Vector3(this.side * 0.4, 0, -1)));
+    setWorldQuaternion(this.wrist, wristGoal);
+    this.wrist.updateWorldMatrix(false, true);
+    setWorldQuaternion(this.carry, keepCarry);
+  }
+
+  padInWristSpace(digit) {
+    // Compute the fingertip pad position in Wrist local space after current finger flexes
+    this.wrist.updateWorldMatrix(true, true);
+    const endBone = this.b[this.start + 4 + digit * 3];
+    const localTip = digit === 0 ? this.tip : endBone.position.clone().multiplyScalar(0.8);
+    const worldTip = endBone.localToWorld(localTip.clone());
+    return this.wrist.worldToLocal(worldTip);
+  }
+
+  reach(targetLocal, dirLocal, amount, kind, time = 0) {
+    if (amount <= 1e-4) return;
+    const isType = kind === 'type';
+    const isRail = kind === 'rail';
+    const isPress = kind === 'button';
+    this.relaxed = false;
+
+    this.flex(0, 14 + 9 * amount);
+    this.flex(1, 10 + 12 * amount);
+    for (let j = 0; j < 4; j++) {
+      const i = 2 + 3 * j;
+      const phase = repeat(time * 1.28 - this.side * 0.137 - j * 0.25, 1);
+      const tap = Math.pow(Math.max(0, Math.cos(phase * 2 * Math.PI)), 10);
+      const curl = isType ? (17 + 9 * tap)
+        : isPress ? (j === 0 ? 0 : 42 + 3 * j)
+          : isRail ? 13
+            : 5;
+      this.flex(i, lerp(5 + 2 * j, curl, amount));
+      this.flex(i + 1, lerp(13 + 4 * j, isType ? (31 - 5 * tap) : curl * 1.38, amount));
+      this.flex(i + 2, lerp(5 + 2 * j, isType ? 16 : curl * 0.64, amount));
+    }
+
+    const forward = dirLocal.clone().normalize();
+    // In RH: cross(up, forward) = (+1,0,0) for forward=(0,0,1).
+    // Multiplying by this.side (+1 Left, -1 Right) points Index->Little outward toward the pinky!
+    const across = new T.Vector3().crossVectors(new T.Vector3(0, 1, 0), forward).multiplyScalar(this.side);
+    if (across.lengthSq() < 1e-6) across.set(this.side, 0, 0);
+    const rot = this.orient(forward, across);
+
+    let pad = this.padInWristSpace(0).applyQuaternion(rot);
+    if (isType) {
+      let lowest = pad.y;
+      for (let j = 1; j < 4; j++) {
+        const p = this.padInWristSpace(j).applyQuaternion(rot);
+        if (p.y < lowest) lowest = p.y;
+      }
+      pad = new T.Vector3(0, lowest - 0.005, pad.z);
+    } else if (isRail) {
+      const railUp = new T.Vector3().crossVectors(forward, across.clone().normalize().multiplyScalar(this.side));
+      pad = forward.clone().multiplyScalar(0.067).addScaledVector(railUp, 0.018);
+    }
+
+    const goal = targetLocal.clone().sub(pad);
+
+    if (kind === 'reader') {
+      const armPos = getRigLocalPosition(this.rig.root, this.arm, new T.Vector3());
+      const delta = armPos.sub(goal);
+      const maxReach = this.fore.position.length() + this.wrist.position.length() - 0.004;
+      const horizSq = delta.x * delta.x + delta.z * delta.z;
+      const drop = delta.y - Math.sqrt(Math.max(0, maxReach * maxReach - horizSq));
+      if (drop > 0) this.rig.lowerHips(Math.min(0.175, drop) * amount);
+    }
+
+    // Keep elbow naturally angled down-back-outward (or tucked inside escalator glass)
+    const pole = isRail
+      ? new T.Vector3(-this.side * 1.7, -1, -0.45)
+      : new T.Vector3(this.side * 0.31, -1, -0.55);
+
+    const keepCarry = getWorldQuaternion(this.carry, new T.Quaternion());
+    solveTwoBoneIk(this.rig.root, this.arm, this.fore, this.wrist, goal, pole, amount);
+
+    const rootWorldQ = getWorldQuaternion(this.rig.root, new T.Quaternion());
+    const wristCur = getWorldQuaternion(this.wrist, new T.Quaternion());
+    const wristTarget = rootWorldQ.multiply(rot);
+    wristCur.slerp(wristTarget, amount);
+    setWorldQuaternion(this.wrist, wristCur);
+    this.wrist.updateWorldMatrix(false, true);
+    setWorldQuaternion(this.carry, keepCarry);
+  }
+}
+
+export class AnimeContactRig {
+  constructor(root, bones) {
+    this.root = root;
+    this.bones = bones;
+    this.hips = bones[0];
+    this.chest = bones[1];
+    this.hipHeight = this.hips.position.y;
+    this.left = new ArticulatedHand(this, 1, 11, CLIP_BONE_COUNT);        // +X Left hand
+    this.right = new ArticulatedHand(this, -1, 15, CLIP_BONE_COUNT + 14); // -X Right hand
+  }
+
+  lowerHips(drop) {
+    if (drop <= 1e-5) return;
+    const b = this.bones;
+    const lPos = getRigLocalPosition(this.root, b[7], new T.Vector3());
+    const rPos = getRigLocalPosition(this.root, b[10], new T.Vector3());
+    const lRot = getWorldQuaternion(b[7], new T.Quaternion());
+    const rRot = getWorldQuaternion(b[10], new T.Quaternion());
+
+    this.hips.position.y -= drop;
+    this.root.updateMatrixWorld(true);
+    solveTwoBoneIk(this.root, b[5], b[6], b[7], lPos, new T.Vector3(0, 0, 1), 1);
+    solveTwoBoneIk(this.root, b[8], b[9], b[10], rPos, new T.Vector3(0, 0, 1), 1);
+    setWorldQuaternion(b[7], lRot);
+    setWorldQuaternion(b[10], rRot);
+    this.root.updateMatrixWorld(true);
+  }
+
+  /**
+   * Apply relaxed hand poses and optional live IK contact on top of the sampled 22-bone clip.
+   * @param {object|null} contact  { mode: 'button'|'reader'|'rail'|'type', side: +1(left)|-1(right), target: Vector3 (world), direction: Vector3 (world), amount: 0..1, time?: number }
+   * @param {boolean} neutral      true during Walk/Idle so wrists align naturally with arm swing
+   */
+  apply(contact, neutral) {
+    this.left.relax(neutral);
+    this.right.relax(neutral);
+    if (!contact || contact.amount <= 1e-4) {
+      this.root.updateMatrixWorld(true);
+      return;
+    }
+
+    this.root.updateMatrixWorld(true);
+    const targetLocal = this.root.worldToLocal(contact.target.clone());
+    const invRootQ = getWorldQuaternion(this.root, new T.Quaternion()).invert();
+    const dirLocal = contact.direction.clone().applyQuaternion(invRootQ).normalize();
+
+    if (contact.mode === 'reader') {
+      const chestY = getRigLocalPosition(this.root, this.chest, new T.Vector3()).y;
+      const lean = clamp((chestY - targetLocal.y) * 52, 6, 28) * DEG2RAD * contact.amount;
+      const tilt = new T.Quaternion().setFromEuler(
+        new T.Euler(lean, 0, contact.side * lean * 0.9, 'YXZ')
+      );
+      this.chest.quaternion.multiply(tilt);
+      this.root.updateMatrixWorld(true);
+    }
+
+    const hand = contact.side > 0 ? this.left : this.right;
+    hand.reach(targetLocal, dirLocal, contact.amount, contact.mode, contact.time ?? 0);
+    this.root.updateMatrixWorld(true);
+  }
+
+  /**
+   * Animated two-hand keyboard typing (port of AnimeContactRig.Staff for Office / ScreeningDesk).
+   */
+  applyOfficeTyping(seconds) {
+    this.left.relax(false);
+    this.right.relax(false);
+    const t = repeat(seconds, 8);
+    const typing = smoothstep(0.15, 0.7, t) * (1 - smoothstep(7.25, 7.9, t));
+    if (typing <= 1e-4) {
+      this.root.updateMatrixWorld(true);
+      return;
+    }
+    const centre = new T.Vector3(0, 0.79, 0.28);
+    for (const s of [-1, 1]) {
+      const targetLocal = new T.Vector3(
+        centre.x + 0.085 * s + 0.011 * Math.sin(6 * t + s),
+        centre.y + 0.004 * (1 + Math.cos(t * 15 + s)),
+        centre.z + 0.014 * Math.sin(t * 5 + s)
+      );
+      const dirLocal = new T.Vector3(-s * 0.14, -0.07, 1).normalize();
+      (s > 0 ? this.left : this.right).reach(targetLocal, dirLocal, typing, 'type', t);
+    }
+    this.root.updateMatrixWorld(true);
+  }
+}
+
+/**
+ * Resolve live contact targets against the model lab's real Three.js station equipment props
+ * (port of Unity's AnimeContact.Resolve for Vending, Ticket, Lift, QR, Card, and Escalator).
+ */
+export function resolveLabContact(actionId, time, rig, equipment, spec, handSuffix) {
+  const isChild = spec.body === 'boy' || spec.body === 'girl';
+  const defaultSide = handSuffix === '_Left' ? 1 : handSuffix === '_Right' ? -1 : null;
+  rig.root.position.set(0, 0, 0);
+  rig.root.rotation.set(0, 0, 0);
+
+  if (!equipment?.root?.visible) return null;
+  equipment.root.updateMatrixWorld(true);
+
+  if (actionId === 'Vending') {
+    // Query real keypad-button meshes from VendingModel in equipment.root
+    const keys = [];
+    equipment.root.traverse(n => {
+      if (n.isMesh && n.name === 'keypad-button') {
+        const box = new T.Box3().setFromObject(n);
+        const center = box.getCenter(new T.Vector3());
+        center.z = box.min.z; // front face of the button facing -Z toward character
+        keys.push(center);
+      }
+    });
+
+    const amount = ease(0.25, 1.25, time) * ease(9.5, 8.1, time);
+    const beat = repeat(Math.max(0, time - 1.1), 1.55);
+    const keyIdx = clamp(Math.floor((time - 1.1) / 1.55), 0, 4);
+    const prevIdx = Math.max(0, keyIdx - 1);
+    const slide = time >= 8.85 ? 1 : ease(0, 0.22, beat);
+    const press = ease(0.2, 0.48, beat) * ease(0.94, 0.64, beat);
+
+    let tip;
+    if (keys.length >= 6) {
+      // Deterministic 5-key sequence across the actual keypad buttons
+      const seed = spec.seed ?? 1;
+      const pick = k => keys[(k * 3 + seed) % keys.length];
+      tip = pick(prevIdx).clone().lerp(pick(keyIdx), slide);
+    } else {
+      const col = lerp((prevIdx + 1) % 3, keyIdx === 4 ? 3 : (keyIdx + 1) % 3, slide);
+      const row = lerp(prevIdx % 3, keyIdx === 4 ? 2 : keyIdx % 3, slide);
+      tip = new T.Vector3(-0.2655 - (col - 1.5) * 0.036, 1.047 - row * 0.032, 0.48);
+    }
+
+    const dir = new T.Vector3(0, 0, 1);
+    const desiredGap = isChild ? 0.34 : 0.41;
+    rig.root.position.set(
+      lerp(0, tip.x + (defaultSide === 1 ? -0.10 : 0.12), amount),
+      0,
+      lerp(0, tip.z - desiredGap, amount)
+    );
+    const target = tip.clone().addScaledVector(dir, -0.043 * (1 - press));
+    // Character's Right hand (-1) reaches the keypad on the right panel unless Left hand forced
+    return { mode: 'button', side: defaultSide ?? -1, target, direction: dir, amount };
+  }
+
+  if (actionId === 'Ticket') {
+    const amount = ease(0.25, 1.25, time) * ease(9.5, 8.1, time);
+    const beat = repeat(Math.max(0, time - 1.1), 1.55);
+    const press = ease(0.2, 0.48, beat) * ease(0.94, 0.64, beat);
+    // Find TVM screen mesh if present
+    let screenCenter = new T.Vector3(0.08, 1.12, 0.56);
+    equipment.root.traverse(n => {
+      if (n.isMesh && (n.name === 'tvm-screen' || n.name === 'screen')) {
+        const box = new T.Box3().setFromObject(n);
+        screenCenter = box.getCenter(new T.Vector3());
+        screenCenter.z = box.min.z;
+      }
+    });
+    const dir = new T.Vector3(0, -0.15, 1).normalize();
+    const desiredGap = isChild ? 0.34 : 0.42;
+    rig.root.position.set(0, 0, lerp(0, screenCenter.z - desiredGap, amount));
+    const offsetX = Math.sin(Math.floor(time / 1.55) * 2.1) * 0.05;
+    const offsetY = Math.cos(Math.floor(time / 1.55) * 1.7) * 0.04;
+    const target = screenCenter.clone()
+      .add(new T.Vector3(offsetX, offsetY, 0))
+      .addScaledVector(dir, -0.04 * (1 - press));
+    return { mode: 'button', side: defaultSide ?? -1, target, direction: dir, amount };
+  }
+
+  if (actionId === 'Lift') {
+    const amount = ease(0.15, 0.9, time) * ease(7.8, 6.8, time);
+    const press = ease(1.1, 1.45, time) * ease(2.3, 1.9, time);
+    // LiftModel panel in interaction-equipment.js sits at (0.42, 1.12, 0.59), buttons face -Z
+    const tip = new T.Vector3(0.42, isChild ? 1.04 : 1.12, 0.555);
+    const dir = new T.Vector3(0.25, 0, 1).normalize();
+    rig.root.position.set(lerp(0, 0.14, amount), 0, lerp(0, 0.16, amount));
+    const target = tip.clone().addScaledVector(dir, -0.035 * (1 - press));
+    // Panel is on +X (character's Left side in RH)
+    return { mode: 'button', side: defaultSide ?? 1, target, direction: dir, amount };
+  }
+
+  if (actionId === 'QR' || actionId === 'Card') {
+    const isQr = actionId === 'QR';
+    const travel = lerp(-0.15, 1.55, ease(3.8, 7.2, time));
+    rig.root.position.set(-0.04, 0, travel);
+    const amount = ease(0.4, 1.4, time) * ease(4.2, 3.3, time);
+    // Gate reader sits on +X side of the aisle (character's Left in RH) or -X side (Right)
+    const side = defaultSide ?? -1;
+    const target = new T.Vector3(
+      side > 0 ? 0.34 : -0.34,
+      isQr ? 0.78 : 0.89,
+      isQr ? 0.32 : 0.38
+    );
+    const dir = new T.Vector3(side * 0.35, isQr ? -1.1 : -0.75, 1).normalize();
+    return { mode: 'reader', side, target, direction: dir, amount };
+  }
+
+  if (actionId === 'Escalator' || actionId === 'EscalatorLeft') {
+    const anchors = equipment.anchors('escalator', time, new T.Vector3(1, isChild ? 0.75 : 1, 1));
+    if (!anchors?.foot || !anchors?.rail) return null;
+    rig.root.position.set(0, anchors.foot[1], anchors.foot[2]);
+    const side = defaultSide ?? (actionId === 'EscalatorLeft' ? 1 : -1);
+    const railTarget = new T.Vector3(
+      side > 0 ? Math.abs(anchors.rail[0]) : -Math.abs(anchors.rail[0]),
+      anchors.rail[1],
+      anchors.rail[2]
+    );
+    const tangent = anchors.railTangent
+      ? new T.Vector3(...anchors.railTangent).normalize()
+      : new T.Vector3(0, 0.5, 0.866);
+    const amount = ease(0.2, 1.0, time) * ease(9.8, 8.8, time);
+    return { mode: 'rail', side, target: railTarget, direction: tangent, amount };
+  }
+
+  return null;
+}

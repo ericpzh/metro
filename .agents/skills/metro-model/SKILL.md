@@ -5,14 +5,20 @@ description: Work on the model/ soft-human character library, wardrobe/bag/skirt
 
 # Metro Model Library & Sound Studio
 
-`model/` is a standalone Vite + Three.js lab hosting two entry points
+`model/` is a standalone Vite + Three.js lab hosting four entry points
 (`model/vite.config.js`, dev `127.0.0.1:5175`, preview `127.0.0.1:4175`, with
 `/` routed to `sounds.html`, started by `npm start` or standalone via
 `npm run dev:model`):
 
-- `model/soft-human.html` — review, scrub, and export the soft-human passenger
-  character library (base mesh, outfits, bags, age scaling, walks, and station
-  activities).
+- `model/anime-people.html` — interactive studio for the `ORIGINAL_PROCEDURAL`
+  Unity `anime-passengers` character library ported to Three.js (universal
+  passenger/staff generator, 50-bone rig, 46 clips + 28-bone live hand/contact
+  IK, 6 dyed hair shades, 12 city staff packs, posed GLB download).
+- `model/anime-compare.html` — side-by-side 4-angle & swipe-overlay static
+  comparison between `1024 × 1024` 4×-MSAA Unity URP snapshots and live Three.js
+  WebGL renders with synchronized zoom (`1×–5×`) and pan.
+- `model/soft-human.html` — legacy soft-human passenger character library
+  (base mesh, outfits, bags, age scaling, walks, and station activities).
 - `model/sounds.html` — audition the six selected interaction cues, camera-aware
   spatial ambience + simulation-speed lab, and eight background music excerpts.
 
@@ -37,6 +43,34 @@ changing character geometry, posture, or crowd atlas schemas.
   `model/public/soft-human/` or baked atlases under `game/src/assets/`
   (`passenger-approved.json`, `passenger-activities.json`,
   `passenger-source-lf.json`).
+
+## Anime People Web Library & Unity Sync (`model/src/anime-people/`)
+
+The `ORIGINAL_PROCEDURAL` Unity anime character catalogue (`Resources/AnimePeople/`)
+syncs directly into `model/public/anime-people/` via one command:
+
+```powershell
+# Sync current Unity baked AnimePeopleCatalogue + 24 1024px 4x-MSAA Unity URP compare snapshots -> model/
+npm run sync:anime-people
+
+# Also rebake Unity Resources/AnimePeople/ first after editing Unity C# procedural builders
+npm run sync:anime-people -- --rebuild-unity
+```
+
+`tools/sync-anime-people-web.mjs` detects whether a live Unity Editor is open on `unity/`
+(compiling via `metro-editor.ps1 compile` and calling `metro export_anime_people_web` +
+`metro export_anime_compare_snapshots`), or falls back to a single Unity batchmode launch
+(`AnimePeopleWebExporter.ExportAllAndCompareBatch` / `RebuildAndExportAllBatch`), then runs
+`model/test/anime-people.test.mjs` and `npm run build:model`. Options: `--skip-compare`,
+`--skip-build`, `--batch`.
+
+| Module | Ownership |
+| --- | --- |
+| `generator.js` | Exact JS port of `AnimePeopleGenerator.cs`: passengers (40% Man / 40% Woman / 10% Boy / 10% Girl, independent uniform hair & outfit + Daywear bag, 5% Woman / 1% Man / 0% Child dyed across 6 shades) and staff (60% Man / 40% Woman, 100% black hair, 12 cities × 7 roles). |
+| `material.js` | Three.js `ShaderMaterial` port of `StationAnimePerson.shader`: linear-sampled sRGB atlases (`NoColorSpace`, `generateMipmaps = false` to avoid 2 px gutter bleeding on the face centerline UV seam), `DoubleSide` + `gl_FrontFacing` normal flip for mirrored collar/lapel patches, hairline-safe `applyAnimeHairDye`, `1 - uv1.y` atlas-tinted `AnimeOutline`, and CPU texture baking for GLB downloads. |
+| `loader.js` | On-demand `ANPM` v1 binary mesh/clip/texture loader and `AnimeCharacterRig`; saves immutable bind-pose `bindInverses` and passes explicit `new THREE.Matrix4()` to `SkinnedMesh.bind()` so mid-animation swaps never corrupt bind poses. |
+| `contact-rig.js` | Faithful Three.js RH port of Unity's `AnimeContactRig.cs` + `AnimeContact.cs`: 28-bone articulated fingers (relaxed curl + wrist swing, pointing index button press, open-hand gate reader + `lowerHips` knee bend, escalator handrail palm rest, staff office typing) and live equipment contact targets (`resolveLabContact`). |
+| `main.js`, `compare.js` | Interactive `/anime-people` studio and `/anime-compare` 4-angle side-by-side + swipe-overlay parity checker with synchronized zoom (`1×–5×`) and pan. |
 
 ## Soft-Human Architecture (`model/src/soft-human/`)
 
@@ -108,7 +142,8 @@ Run from the repository root:
 | Task | Command |
 | --- | --- |
 | Install / run / build `model/` | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
-| Run all `model/` unit tests | `npm --prefix model test` (focused: `node --test model/test/soft-human*.test.mjs` or `sound-*.test.mjs`) |
+| Sync Unity anime people → `model/` + compare | `npm run sync:anime-people` (add `-- --rebuild-unity` after C# model edits) |
+| Run all `model/` unit tests | `npm --prefix model test` (focused: `node --test model/test/anime-people.test.mjs`, `soft-human*.test.mjs`, or `sound-*.test.mjs`) |
 | Export bind-pose GLB example | `node model/scripts/export-soft-human.mjs [--sex=male\|female] [--outfit=<id>] [--backpack=<id>] [--age=adult\|child]` |
 | Soft-human browser checks (need `build:model`) | `node tools/check-soft-human.mjs` · `check-soft-human-activities.mjs` · `check-soft-human-casual.mjs` · `check-soft-human-clearance.mjs --all` (`--seated` / `--escalators` / `--wash`) · `check-soft-arm-poses.mjs` · `check-soft-escalator-pose.mjs` |
 | Sound studio browser check (needs `build:model`) | `node tools/check-sound-preview.mjs` |
