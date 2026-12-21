@@ -33,7 +33,7 @@ only rows in the picker.
 | Shared Unity React shell (`game/src/unity-ui/`, `vite.unity-ui.config.ts`) | [`metro-unity-ui`](../metro-unity-ui/SKILL.md) |
 | Opt-in Rust/WASM A* prototype (`game/wasm/`) | [`metro-wasm-experiment`](../metro-wasm-experiment/SKILL.md) |
 | Anonymous stats Worker (`stats/`) & `app/globalStats.ts` | [`metro-stats`](../metro-stats/SKILL.md) |
-| Soft-human passenger source library & sound studio (`model/`) | [`metro-model`](../metro-model/SKILL.md) |
+| Unity anime people web lab, game crowd baker & sound studio (`model/`) | [`metro-model`](../metro-model/SKILL.md) |
 | Repo layout, root scripts & measured performance record | [`metro-repo`](../metro-repo/SKILL.md) · [performance.md](../metro-repo/references/performance.md) |
 
 ## Commands
@@ -52,9 +52,9 @@ npx wrangler dev -c game/wrangler.jsonc # Local Cloudflare Worker preview for /g
 npm run deploy:game                     # Build + wrangler deploy -c game/wrangler.jsonc
 ```
 
-The Vite build (`scripts/passenger-assets.ts`) splits baked passenger binaries into
-`< 20 MiB` `.bin` chunks and fails the bundle if any emitted asset reaches the
-Cloudflare Workers `25 MiB` limit (`game/test/passenger-assets.test.mjs`).
+The Vite build (`scripts/passenger-assets.ts`) enforces the Cloudflare Workers
+`25 MiB` per-asset cap across every emitted bundle chunk/asset and all baked
+`game/public/anime-crowd/` binaries and texture sheets (`game/test/passenger-assets.test.mjs`).
 
 ## Layout, Dependency Rule, and Coding Conventions
 

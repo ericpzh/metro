@@ -5,8 +5,8 @@ import { hashString } from '../sim/rng.ts'
 import { trainScaleForStorey } from '../sim/stock.ts'
 import { MECHANIC_INSPECTION_SECONDS, OFFICE_SHIFT_SECONDS, type StaffPoint, type StaffPost, type StaffRole } from '../sim/stationStaff.ts'
 import { levelSide } from './levelSlicing.ts'
-import { PASSENGER_ACTIVITY_GARMENTS } from './passengerActivities.ts'
-import { PASSENGER_LIBRARY, STAFF_UNIFORM_OUTFIT, passengerFrames, passengerMesh, type PassengerDetail } from './passengerModel.ts'
+import { generateAnimeStaff, type AnimeStaffSpec } from './animePeopleGenerator.ts'
+import { passengerFrames, passengerMesh, type PassengerDetail } from './passengerModel.ts'
 import type { ModelDetail } from './detailPolicy.ts'
 import { setStaffUniformCity } from './staffUniforms.ts'
 import { setStaffWorkTime, staffWorkAction, staffWorkDuration, staffWorkPhase, type StaffWorkClip } from './staffWork.ts'
@@ -15,7 +15,7 @@ import type { SceneContext } from './scene/systems/SceneSystem.ts'
 type StaffMesh = THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
 interface PatrolLeg { from: StaffPoint; to: StaffPoint; starts: number; leaves: number; walks: number; ends: number; distance: number }
 interface Worker { post: StaffPost; legs: PatrolLeg[]; duration: number; stagger: number; action: number; phase: number }
-interface StaffDraw { mesh: StaffMesh; slots: number }
+interface StaffDraw { mesh: StaffMesh; hair: StaffMesh; slots: number }
 export interface StaffTarget { id: string; role: StaffRole; moving: boolean }
 export type VisitStaffTarget = (target: StaffTarget, x: number, y: number, z: number, height: number) => void
 type DrawnWorker = { target: StaffTarget; point: StaffPoint; height: number }
@@ -24,7 +24,7 @@ const BIN_SERVICE_SECONDS = staffWorkDuration('bin')
 const BIN_ACTION = staffWorkAction('bin')
 const DOOR_ACTION = staffWorkAction('door')
 const DOOR_SECONDS = staffWorkDuration('door')
-const BIN_APPROACH_SECONDS = .85
+const BIN_APPROACH_SECONDS = 0.85
 const STAFF_SPEED = 1.05
 const DEFAULT_CLIP: Record<StaffRole, StaffWorkClip> = {
   security: 'detector', ticketing: 'ticketBooth', driver: 'driver', store: 'checkout',
@@ -47,8 +47,8 @@ function makeWorker(post: StaffPost): Worker {
     return leg
   })
   const clip = post.task ?? (post.role === 'security' && post.seated ? 'screeningDesk' : DEFAULT_CLIP[post.role])
-  const stagger = post.staggerPatrol ? hashString(`${post.id}:shift`) / 0x100000000 *
-    (post.role === 'office' ? 60 : dwell * .75) : 0
+  const stagger = post.staggerPatrol ? (hashString(`${post.id}:shift`) / 0x100000000) *
+    (post.role === 'office' ? 60 : dwell * 0.75) : 0
   return { post, legs, duration, stagger, action: staffWorkAction(clip), phase: staffWorkPhase(post.id, clip) }
 }
 
@@ -62,22 +62,14 @@ function patrolLegAt(legs: PatrolLeg[], phase: number): number {
   return low
 }
 
-function uniformedStaffMesh(capacity: number, detail: PassengerDetail, role: StaffRole): StaffMesh {
-  const mesh = passengerMesh(capacity, detail, role) as StaffMesh
+function createAnimeStaffPair(capacity: number, detail: PassengerDetail, role: StaffRole, city: CityStyle): { mesh: StaffMesh; hair: StaffMesh } {
+  const mesh = passengerMesh(capacity, detail, 'staff', city) as StaffMesh
   mesh.name = 'station-staff-' + role
-  // The crowd submits padded rows to mix outfits. Staff wear one base outfit
-  // so their draw can stop at its last real triangle.
-  const outfit = PASSENGER_LIBRARY[STAFF_UNIFORM_OUTFIT] as (typeof PASSENGER_LIBRARY)[number] & { balancedTriangles?: number }
-  const triangles = detail === 'low'
-    ? outfit.lowTriangles
-    : detail === 'balanced' && outfit.balancedTriangles !== undefined
-      ? outfit.balancedTriangles
-      : detail === 'balanced'
-        ? outfit.lowTriangles
-        : outfit.triangles
-  const index = mesh.geometry.getIndex()!
-  mesh.geometry.setIndex(new THREE.BufferAttribute(index.array.subarray(0, Math.min(index.count, triangles * 3)), 1))
-  return mesh
+  mesh.userData.stationStaff = true
+  const hair = passengerMesh(capacity, detail, 'hair', city) as StaffMesh
+  hair.name = 'station-staff-hair-' + role
+  hair.userData.stationStaff = true
+  return { mesh, hair }
 }
 
 const pose: [number, number, number, number] = [0, 0, 0, 0]
@@ -87,36 +79,83 @@ const rotation = new THREE.Quaternion()
 const position = new THREE.Vector3()
 const size = new THREE.Vector3()
 
-function writeStaff(mesh: StaffMesh, slot: number, point: StaffPoint, scale: number, activity: number, time: number,
-  distance = 0, gait = 0, localTime = false): void {
+function writeStaffParts(mesh: StaffMesh, hair: StaffMesh, slot: number, spec: AnimeStaffSpec): void {
+  mesh.geometry.getAttribute('animePart').setXYZW(slot, spec.staffMeshIndex, spec.bodyIndex, 0, 1)
+  mesh.geometry.getAttribute('animeTile').setXYZW(slot, spec.tileX, spec.tileY, 0, 0)
+  hair.geometry.getAttribute('animePart').setXYZW(slot, spec.hairIndex, spec.bodyIndex, 0, 1)
+}
+
+function writeStaff(
+  mesh: StaffMesh,
+  hair: StaffMesh,
+  slot: number,
+  spec: AnimeStaffSpec,
+  point: StaffPoint,
+  scale: number,
+  activity: number,
+  time: number,
+  distance = 0,
+  gait = 0,
+  localTime = false,
+): void {
   position.set(point.x, point.y, point.z)
   size.setScalar(scale)
   matrix.compose(position, rotation.setFromAxisAngle(facing, point.yaw), size)
   mesh.setMatrixAt(slot, matrix)
-  passengerFrames(distance, 0, gait, pose)
-  mesh.geometry.getAttribute('passengerPose').setXYZW(slot, ...pose)
+  hair.setMatrixAt(slot, matrix)
+  // Staff walk uses the medium profile (profile 1) for their exact anime body (woman/man).
+  passengerFrames(distance, 0, gait, pose, 1, spec.bodyIndex)
+  mesh.geometry.getAttribute('passengerPose').setXYZW(slot, pose[0], pose[1], pose[2], pose[3])
+  hair.geometry.getAttribute('passengerPose').setXYZW(slot, pose[0], pose[1], pose[2], pose[3])
   mesh.geometry.getAttribute('passengerActivity').setXYZW(slot, activity, time, Number(localTime), 0)
-  const garment = PASSENGER_ACTIVITY_GARMENTS[STAFF_UNIFORM_OUTFIT]
-  mesh.geometry.getAttribute('passengerGarment').setXY(slot, ...garment)
-  mesh.geometry.getAttribute('passengerOutfit').setX(slot, STAFF_UNIFORM_OUTFIT)
+  hair.geometry.getAttribute('passengerActivity').setXYZW(slot, activity, time, Number(localTime), 0)
+  writeStaffParts(mesh, hair, slot, spec)
 }
 
-function upload(draw: StaffDraw): void {
-  const { mesh, slots } = draw
+function uploadPair(draw: StaffDraw): void {
+  const { mesh, hair, slots } = draw
   mesh.count = slots
+  hair.count = slots
   if (!slots) return
   mesh.instanceMatrix.needsUpdate = true
-  for (const name of ['passengerPose', 'passengerActivity', 'passengerGarment', 'passengerOutfit']) {
+  hair.instanceMatrix.needsUpdate = true
+  for (const name of ['passengerPose', 'passengerActivity', 'animePart', 'animeTile']) {
     mesh.geometry.getAttribute(name).needsUpdate = true
+  }
+  for (const name of ['passengerPose', 'passengerActivity', 'animePart']) {
+    hair.geometry.getAttribute(name).needsUpdate = true
   }
 }
 
-/** A single crew member, parented to the leading cab so it interpolates with the train. */
-export function trainDriver(spot: THREE.Vector3, express: boolean, identity: string, detail: ModelDetail = 'high'): StaffMesh {
-  const mesh = uniformedStaffMesh(1, detail, 'driver')
+/** Update an existing anime train driver's uniform mesh/tile & hat-compressed hair for a new city. */
+export function updateTrainDriverCity(driver: StaffMesh, city: unknown): void {
+  const identity = driver.userData.driverIdentity as string | undefined
+  const hair = driver.userData.hairMesh as StaffMesh | undefined
+  if (!identity || !hair) return
+  const spec = generateAnimeStaff(city, 'driver', `driver:${identity}`)
+  writeStaffParts(driver, hair, 0, spec)
+  driver.geometry.getAttribute('animePart').needsUpdate = true
+  driver.geometry.getAttribute('animeTile').needsUpdate = true
+  hair.geometry.getAttribute('animePart').needsUpdate = true
+}
+
+/** A single anime crew member, parented to the leading cab so it interpolates with the train. */
+export function trainDriver(
+  spot: THREE.Vector3,
+  express: boolean,
+  identity: string,
+  detail: ModelDetail = 'high',
+  city: unknown = 'guangzhou',
+): StaffMesh {
+  const normalizedCity = normalizeCityStyle(city)
+  const { mesh, hair } = createAnimeStaffPair(1, detail, 'driver', normalizedCity)
   const clip = express ? 'expressDriver' : 'driver'
-  writeStaff(mesh, 0, { x: spot.x, y: spot.y, z: spot.z, yaw: 0 }, 1, staffWorkAction(clip), staffWorkPhase(identity, clip))
-  upload({ mesh, slots: 1 })
+  const spec = generateAnimeStaff(normalizedCity, 'driver', `driver:${identity}`)
+  writeStaff(mesh, hair, 0, spec, { x: spot.x, y: spot.y, z: spot.z, yaw: 0 }, 1, staffWorkAction(clip), staffWorkPhase(identity, clip))
+  uploadPair({ mesh, hair, slots: 1 })
+  mesh.userData.driverIdentity = identity
+  mesh.userData.hairMesh = hair
+  mesh.add(hair)
   return mesh
 }
 
@@ -159,7 +198,7 @@ export class StationStaffView {
       if (worker.legs.some(leg => leg.from.doorKey !== undefined)) this.doorPatrols.push(worker)
     }
     for (const [id, role] of this.roles) if (!role.workers.length) {
-      if (role.draw) this.remove(role.draw.mesh)
+      if (role.draw) this.remove(role.draw)
       this.roles.delete(id)
     }
     return true
@@ -169,7 +208,7 @@ export class StationStaffView {
   unloadModels(): void {
     for (const role of this.roles.values()) {
       if (role.draw) {
-        this.remove(role.draw.mesh)
+        this.remove(role.draw)
         role.draw = undefined
       }
     }
@@ -180,12 +219,17 @@ export class StationStaffView {
   setVisible(shown: boolean): void {
     if (shown && !this.shown) this.lastView = ''
     this.shown = shown
-    for (const role of this.roles.values()) if (role.draw) role.draw.mesh.visible = shown
+    for (const role of this.roles.values()) if (role.draw) {
+      role.draw.mesh.visible = shown
+      role.draw.hair.visible = shown
+    }
   }
 
   clipMaterials(): THREE.Material[] {
     const mats: THREE.Material[] = []
-    for (const role of this.roles.values()) if (role.draw) mats.push(role.draw.mesh.material)
+    for (const role of this.roles.values()) if (role.draw) {
+      mats.push(role.draw.mesh.material, role.draw.hair.material)
+    }
     return mats
   }
 
@@ -234,8 +278,20 @@ export class StationStaffView {
     const city = normalizeCityStyle(this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
     if (this.city !== city) {
       this.city = city
-      for (const role of this.roles.values()) if (role.draw) {
+      for (const [roleId, role] of this.roles) if (role.draw) {
         setStaffUniformCity(role.draw.mesh.material, city)
+        // Update city-specific hat/uniform mesh & hat-compressed hair without touching instanceMatrix!
+        let slot = 0
+        for (const { post } of role.workers) {
+          if (!this.drawn.has(post.id)) continue
+          const spec = generateAnimeStaff(city, roleId, post.id)
+          writeStaffParts(role.draw.mesh, role.draw.hair, slot++, spec)
+        }
+        if (slot > 0) {
+          role.draw.mesh.geometry.getAttribute('animePart').needsUpdate = true
+          role.draw.mesh.geometry.getAttribute('animeTile').needsUpdate = true
+          role.draw.hair.geometry.getAttribute('animePart').needsUpdate = true
+        }
       }
     }
     const detail: ModelDetail = graphicsQuality ?? 'high'
@@ -247,7 +303,10 @@ export class StationStaffView {
     const scale = trainScaleForStorey(storeyHeight)
     for (const [id, role] of this.roles) {
       const { workers } = role
-      if (timeChanged || changed) if (role.draw) setStaffWorkTime(role.draw.mesh.material, this.lastTime)
+      if (timeChanged || changed) if (role.draw) {
+        setStaffWorkTime(role.draw.mesh.material, this.lastTime)
+        setStaffWorkTime(role.draw.hair.material, this.lastTime)
+      }
       if (!changed && !(timeChanged && workers.some(worker => worker.duration > 0))) continue
       if (role.draw) role.draw.slots = 0
       for (const { post, legs, duration, stagger, action, phase: offset } of workers) {
@@ -260,14 +319,16 @@ export class StationStaffView {
         let draw = role.draw
         if (!draw || draw.mesh.instanceMatrix.count < workers.length) {
           const old = draw
-          const mesh = uniformedStaffMesh(workers.length, detail, id)
-          mesh.userData.stationStaff = true
+          const { mesh, hair } = createAnimeStaffPair(workers.length, detail, id, city)
           setStaffUniformCity(mesh.material, city)
           setStaffWorkTime(mesh.material, this.lastTime)
+          setStaffWorkTime(hair.material, this.lastTime)
           mesh.material.clippingPlanes = plane ? [plane] : null
+          hair.material.clippingPlanes = plane ? [plane] : null
           this.ctx.scene.add(mesh)
-          if (old) this.remove(old.mesh)
-          draw = role.draw = { mesh, slots: 0 }
+          this.ctx.scene.add(hair)
+          if (old) this.remove(old)
+          draw = role.draw = { mesh, hair, slots: 0 }
         }
         let activity = action, time = offset, distance = 0, gait = 0, localTime = false
         let point: StaffPoint = post
@@ -281,14 +342,14 @@ export class StationStaffView {
             point = from
             if (post.role === 'cleaner') {
               const service = phase - starts
-              const walk = from.serviceWalk ?? .48
+              const walk = from.serviceWalk ?? 0.48
               const reach = walk * Math.min(1, service / BIN_APPROACH_SECONDS, (BIN_SERVICE_SECONDS - service) / BIN_APPROACH_SECONDS)
               point = this.point
               point.x = from.x + Math.cos(from.yaw) * reach
               point.y = from.y + Math.sin(from.yaw) * reach
               point.z = from.z
               point.yaw = from.yaw
-              gait = THREE.MathUtils.smoothstep(reach, 0, .1) * THREE.MathUtils.smoothstep(walk - reach, 0, .1)
+              gait = THREE.MathUtils.smoothstep(reach, 0, 0.1) * THREE.MathUtils.smoothstep(walk - reach, 0, 0.1)
               distance = reach
               activity = reach < walk ? 0 : BIN_ACTION
               time = service
@@ -314,29 +375,32 @@ export class StationStaffView {
             point.z = from.z
             point.yaw = Math.atan2(to.y - from.y, to.x - from.x)
             distance = leg.distance + (phase - walks) * STAFF_SPEED + stagger
-            const depart = walks > starts ? THREE.MathUtils.smoothstep(phase - walks, 0, .16) : 1
-            const arrive = Number.isFinite(to.yaw) ? THREE.MathUtils.smoothstep(ends - phase, 0, .16) : 1
+            const depart = walks > starts ? THREE.MathUtils.smoothstep(phase - walks, 0, 0.16) : 1
+            const arrive = Number.isFinite(to.yaw) ? THREE.MathUtils.smoothstep(ends - phase, 0, 0.16) : 1
             gait = depart * arrive
             activity = 0
           }
         }
-        const height = (seated ? 1.38 : 1.72) * scale
+        const spec = generateAnimeStaff(city, id, post.id)
+        const height = (seated ? (spec.body === 'man' ? 1.42 : 1.32) : spec.baseHeight) * scale
         const drawn = this.drawn.get(post.id)
         if (drawn) {
           Object.assign(drawn.point, point)
           drawn.height = height
         } else this.drawn.set(post.id, { target: { id: post.id, role: id, moving: legs.length > 1 }, point: { ...point }, height })
-        writeStaff(draw.mesh, draw.slots++, point, scale, activity, time, distance, gait, localTime)
+        writeStaff(draw.mesh, draw.hair, draw.slots++, spec, point, scale, activity, time, distance, gait, localTime)
       }
-      if (role.draw) upload(role.draw)
+      if (role.draw) uploadPair(role.draw)
     }
   }
 
-  private remove(mesh: StaffMesh): void {
-    this.ctx.scene.remove(mesh)
-    mesh.geometry.dispose()
-    mesh.material.dispose()
-    mesh.dispose()
+  private remove(draw: StaffDraw): void {
+    for (const mesh of [draw.mesh, draw.hair]) {
+      this.ctx.scene.remove(mesh)
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+      mesh.dispose()
+    }
   }
 
   dispose(): void {

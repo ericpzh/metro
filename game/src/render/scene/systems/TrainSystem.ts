@@ -20,7 +20,7 @@ import { SceneSystem } from './SceneSystem.ts'
 import type { SceneContext } from './SceneSystem.ts'
 import type { LevelSystem } from './LevelSystem.ts'
 import { refreshChongqingTrainMark } from '../../chongqingTrainMark.ts'
-import { trainDriver } from '../../stationStaffView.ts'
+import { trainDriver, updateTrainDriverCity } from '../../stationStaffView.ts'
 import type { VisitStaffTarget } from '../../stationStaffView.ts'
 import type { TrainDriverRun } from '../../../sim/trainSchedule.ts'
 import { setStaffUniformCity } from '../../staffUniforms.ts'
@@ -78,6 +78,7 @@ export class TrainSystem extends SceneSystem {
   private presentationData?:StationData
   private driversVisible = true
   private driverMaterial?: THREE.MeshBasicMaterial
+  private driverHairMaterial?: THREE.MeshBasicMaterial
   private driverWorkTime = 0
   private driverPosition = new THREE.Vector3()
 
@@ -116,6 +117,7 @@ export class TrainSystem extends SceneSystem {
   setDriverWorkTime(seconds: number): void {
     this.driverWorkTime = seconds
     if (this.driverMaterial) setStaffWorkTime(this.driverMaterial, seconds)
+    if (this.driverHairMaterial) setStaffWorkTime(this.driverHairMaterial, seconds)
   }
 
   setDriversVisible(visible: boolean): void {
@@ -125,6 +127,9 @@ export class TrainSystem extends SceneSystem {
 
   setDriverCity(city?: CityStyle): void {
     if (this.driverMaterial) setStaffUniformCity(this.driverMaterial, city)
+    for (const entry of this.trainSlots.values()) {
+      if (entry.driver) updateTrainDriverCity(entry.driver as THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, city)
+    }
   }
 
   private staffLeadingCab(entry: TrainEntry): void {
@@ -134,15 +139,26 @@ export class TrainSystem extends SceneSystem {
     const cab = entry.group.getObjectByName('driver-cab-interior')
     const seat = cab?.userData.driverSeat as { position: THREE.Vector3; express: boolean } | undefined
     if (!cab || !seat) return
-    const driver = trainDriver(seat.position, seat.express, entry.sig, this.ctx.graphicsQuality ?? 'high')
+    const data = this.ctx.stationData ?? this.presentationData
+    const city = data?.cityStyle ?? data?.city
+    const driver = trainDriver(seat.position, seat.express, entry.sig, this.ctx.graphicsQuality ?? 'high', city)
+    const hair = driver.userData.hairMesh as THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined
     if (this.driverMaterial) {
       driver.material.dispose()
       driver.material = this.driverMaterial
     } else {
       this.driverMaterial = driver.material
       setStaffWorkTime(driver.material, this.driverWorkTime)
-      const data = this.ctx.stationData ?? this.presentationData
-      this.setDriverCity(data?.cityStyle ?? data?.city)
+      setStaffUniformCity(driver.material, city)
+    }
+    if (hair) {
+      if (this.driverHairMaterial) {
+        hair.material.dispose()
+        hair.material = this.driverHairMaterial
+      } else {
+        this.driverHairMaterial = hair.material
+        setStaffWorkTime(hair.material, this.driverWorkTime)
+      }
     }
     driver.visible = this.driversVisible
     cab.add(driver)
@@ -241,6 +257,8 @@ export class TrainSystem extends SceneSystem {
     this.trainSlots.clear()
     this.driverMaterial?.dispose()
     this.driverMaterial = undefined
+    this.driverHairMaterial?.dispose()
+    this.driverHairMaterial = undefined
   }
 
   /** Rebuild live trains from the last simulation buffer at the new LOD tier. */
@@ -518,5 +536,6 @@ export class TrainSystem extends SceneSystem {
     for (const entry of this.trainSlots.values()) this.dropConsist(entry.group)
     this.trainSlots.clear()
     this.driverMaterial?.dispose()
+    this.driverHairMaterial?.dispose()
   }
 }

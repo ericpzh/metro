@@ -64,6 +64,15 @@ export interface Agent {
    * just outside the gate footprint instead of on the gate node in the lane.
    */
   gateWaitNode: number
+  /** Assigned non-blocking waiting slot for a fare-gate queue (NaN when unset). */
+  gateSlotX: number
+  gateSlotY: number
+  /** Physical waiting side sign along the gate's passage axis (+1 or -1). */
+  gateSideSign: 1 | -1
+  /** True while opposing traffic is actively exiting through this waiter's side. */
+  gateSideBlocked: boolean
+  /** True while actively passing inside a turnstile throat (shielded from lateral shoves). */
+  inGateThroat: boolean
   /** Direction this agent crosses the fare line at the gate it is queued at. */
   gateDir: GateDir
   /** True once this leg has re-chosen a gate at the fare line. */
@@ -185,6 +194,11 @@ export class AgentPool {
     a.rampApproach = undefined
     a.servedFor = -1
     a.gateWaitNode = -1
+    a.gateSlotX = Number.NaN
+    a.gateSlotY = Number.NaN
+    a.gateSideSign = 1
+    a.gateSideBlocked = false
+    a.inGateThroat = false
     a.gateDir = 0
     a.gateChosen = false
     a.crowdCheckTick = tick

@@ -26,55 +26,21 @@ passenger library and sound studio (`model/`), an anonymous stats/feedback Worke
 | [metro-unity-ui](../metro-unity-ui/SKILL.md) | Shared React/Unity desktop UI shell (`game/src/unity-ui/`), Bridge v2, WebView2 (`tools/unity-editor-ui/`), Windows IME, Windows `.exe`/MSIX packaging (`tools/unity-desktop/`, `tools/unity-windows-bundle/`), `unity/tests/` |
 | [metro-unity-steam](../metro-unity-steam/SKILL.md) | Steam Windows x64 release (`steam/`, `tools/unity-desktop/{pack-windows-steam,deploy-steam}.mjs`), Steamworks SDK 1.65 flat C ABI (`StationSteamHost`), Steam Overlay input pause, Steam Auto-Cloud & SteamCMD uploads |
 | [metro-unity-assets](../metro-unity-assets/SKILL.md) | Three.js/model → Unity URP asset pipeline (`tools/unity-assets/`, `unity/asset-recipes/`), finishes & glazing textures, glTFast proofs, independent 3-tier model prefab builds (`Resources/ModelTiers/{High,Balanced,Low}/`), public vs local passenger profiles |
-| [metro-model](../metro-model/SKILL.md) | `model/` soft-human passenger library, GLB exports, `tools/bake-soft-passengers.mjs` (`npm run bake:passengers`), `model/sounds.html` sound studio, `npm run art:models` |
+| [metro-model](../metro-model/SKILL.md) | `model/` Unity `anime-people` web studio & compare lab, `npm run sync:anime-people` (Unity → `model/` + `game/public/anime-crowd/` via `tools/bake-anime-game-pack.mjs`), legacy soft-human library, `model/sounds.html` sound studio, `npm run art:models` |
 | [metro-web](../metro-web/SKILL.md) | `web/` art site, `worker/` + root `wrangler.jsonc`, bilingual Unity capture sheets (`art/*.svg` and `art/4k/`), original layouts and print exports |
 | [metro-stats](../metro-stats/SKILL.md) | `stats/` Cloudflare Worker + D1 anonymous global telemetry & public bug/feature/save-share board, `stats/test/`, `tools/check-stats-reports.mjs` |
 | [metro-video](../metro-video/SKILL.md) | `video/` deliverables and `tools/demo-video*` automated browser recording, Studio graphics, audio mix, and retake pipeline |
 | [metro-wasm-experiment](../metro-wasm-experiment/SKILL.md) | `game/wasm/` opt-in Rust/WASM A* routing prototype and release-isolation checks |
 
-### Faceless commuter experiment
-
-For Concept 01, the trench-coat commuter, tote strap or realistic passenger
-study, follow [the experiment guide](../../../tools/commuter-study/README.md)
-and load metro-unity for Editor work. The guide preserves the reference, v3
-mesh, MakeHuman provenance, Python bake, animation checks and Unity recording.
-Use **Metro → Passengers → Commuter study** for review. Keep the experiment
-outside shipped passenger catalogues and runtime scenes.
-
 ## What Lives Where
 
 For **in-game anime passengers and staff**, use [Unity animation contacts](../metro-unity/SKILL.md#anime-animation-contacts)
 for walking speed, hands, station fixtures, stairs and the motion review reel.
-For skeleton or skinning changes, use the [runtime baker](../metro-unity-assets/SKILL.md#anime-people-runtime-library-metro-build_anime_people).
-
-For the **anime passenger experiment**, follow the [Unity asset skill](../metro-unity-assets/SKILL.md#anime-passenger-experiment)
-and [reproduction guide](../../../tools/unity-assets/anime-passenger-study.md).
-Start with **Metro → Passengers → Anime base models** for Lin, Jun, Haru
-and Yui. This lineup uses the local passenger catalogue without private
-stills. Use it for hair, body proportions and the 49 station clips.
-The outfit and hairstyle selectors work independently. For the 20 black
-cuts and four animated comparisons follow the [hairstyle guide](../../../tools/unity-assets/anime-passenger-study.md#black-anime-hairstyles).
-Lin and Yui share F01–F10. Jun and Haru share M01–M10.
-For [passenger clothing](../../../tools/unity-assets/anime-passenger-study.md#passenger-clothing),
-open **Metro → Passengers → Anime passenger clothing**. The Unity asset skill
-covers the 25 soft-human outfits, 11 bag choices and 80 adult and child
-fittings. Use **In station → Use passenger outfit** in Play Mode to copy
-one passenger's recipe into the study. The shipped crowd stays unchanged.
-For [shoulder fit](../../../tools/unity-assets/anime-passenger-study.md#shoulder-fit)
-across base shirts, streetwear and uniforms, start with `PassengerShoulders.cs`
-and the `AnimePassengerTests.StaffShoulders` close-ups.
-For the [staff uniform study](../../../tools/unity-assets/anime-passenger-study.md#staff-uniforms),
-open **Metro → Passengers → Anime staff uniforms**. The Editor fits all
-seven jobs across 12 cities to Lin and Jun. Use the Unity asset skill for
-the seeded roster, review gallery and walking turnaround. Live station
-staff and their work animations remain under metro-unity.
-Run `AnimePassengerTests` in Edit Mode and `AnimePassengerPlayTests` in
-Play Mode through `unity/scripts/metro-editor.ps1`. Keep renders and GLBs local.
-Open **Metro → Passengers → Anime passenger study → Lin · wardrobe** for the
-v3 modular outfits, articulated hands and procedural hair. The fitted mesh
-requires three private turnaround images. Restore them from the local
-`AnimePassengers-v3.zip` as described in the guide. Keep this Editor study
-separate from runtime passenger promotion.
+For skeleton, garment or skinning changes, use the [runtime baker](../metro-unity-assets/SKILL.md#anime-people-runtime-library-metro-build_anime_people)
+and run `npm run sync:anime-people` ([metro-model](../metro-model/SKILL.md), [PASSENGERS.md](../../../game/src/assets/PASSENGERS.md))
+to export Unity `anime-passengers` into both `model/public/anime-people/` (`:5175/anime-people`, `:5175/anime-compare`)
+and `game/public/anime-crowd/` (`:5174/`, 3 independent `High`/`Balanced`/`Low` LOD mesh packs `< 14 MiB` + `clips.bin` + 4×4 PNG sheets).
+For **non-blocking turnstile queueing and passage clearance**, use `game/src/sim/gateQueue.ts` and `World.ts` ([metro-game-sim](../metro-game-sim/SKILL.md)): spaced slots (`0.88 m > PERSONAL_SPACE`) with organic stagger, solid cabinet envelopes, `+0.15 m` channel-centre passage steering, opposing exit-runway clearance on two-way gates, and neighbouring-gate corridor exclusion for queue fan-out.
 
 For Hide UI skies, keep Web `SkyPanorama.ts`, `PanoramaGround.ts`,
 `SkySystem.ts` and Unity `StationSkySystem.cs`, `StationSky.shader` aligned.
@@ -1384,7 +1350,7 @@ Run from the repository root (`package.json`):
 | Tests & audits | `npm run test:game` · `npm run test:perf` · `npm run test:unity` · `npm run test:stats` · `npm run audit:i18n` |
 | Browser checks (site, UI & stats) | `npm run check:demos` · `npm run check:tutorial` · `npm run check:start-settings` · `npm run check:roads` · `npm run check:info-panel` · `npm run check:stats:reports` |
 | Browser checks (render, LOD & perf) | `npm run check:render-batching` · `npm run check:equipment-lod` · `npm run check:geometry-detail` · `npm run check:passenger-lod` · `npm run check:perf-tools` |
-| Bakes, art & demo video | `npm run bake:passengers` · `npm run art:models` · `npm run video:plan` · `npm run video:demo` |
+| Bakes, art & demo video | `npm run sync:anime-people` · `npm run bake:anime-game` (`bake:passengers`) · `npm run art:models` · `npm run video:plan` · `npm run video:demo` |
 | Benchmarks & profiles | `npm run bench:sim` · `npm run profile:sim` · `npm run bench:browser` · `npm run profile:browser` · `npm run bench:sim-stalls` · `npm run bench:demo-load` (full list in [references/perf-benchmarks.md](references/perf-benchmarks.md)) |
 
 ## Cloudflare Workers Deploy Map

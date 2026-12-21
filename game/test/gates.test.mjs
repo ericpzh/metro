@@ -7,6 +7,15 @@ import assert from 'node:assert/strict'
 import { World } from '../src/sim/world.ts'
 import { buildGraph, metalDetectorDirection } from '../src/sim/station.ts'
 import { GATE_MODES, gateAllows, gateDirection, gateModeOf, nextGateIndex, nextGateMode } from '../src/sim/gates.ts'
+import {
+  GATE_CORRIDOR_REACH,
+  GATE_EXIT_RUNWAY,
+  GATE_THROAT_HALF,
+  inGateCorridor,
+  inGateExitRunway,
+  inGateThroat,
+  insideGateCabinet,
+} from '../src/sim/gateQueue.ts'
 import { isSimInertDecorModule } from '../src/sim/decorInert.ts'
 import { AgentState } from '../src/sim/types.ts'
 
@@ -388,5 +397,151 @@ test('wayfinding routes around a backwards one-way turnstile and uses a forward 
     assert.equal(north.dead, true, `${routingMode}: north walker must finish via forward gate`)
     assert.equal(south.dead, true, `${routingMode}: south walker must finish via reverse gate`)
     assert.equal(world.metrics.stuck, 0, `${routingMode}: no passenger should be stuck`)
+  }
+})
+
+test('turnstile queues space back calmly outside the throat and never clip steel cabinets', () => {
+  const z = -5
+  const cells = []
+  for (let x = 0; x < 7; x++) for (let y = 0; y < 12; y++) {
+    cells.push({ x, y, z, fill: 'solid', zone: y >= 6 ? 'paid' : 'unpaid' })
+  }
+  // Row of fences at y=6 with a single north-facing working gate at x=3, rot=0.
+  const modules = [
+    ...[0, 1, 2, 4, 5, 6].map(x => ({ id: 'f-' + x, type: 'fence', x, y: 6, z, rot: 0, cfg: {} })),
+    { id: 'g', type: 'gate', x: 3, y: 6, z, rot: 0, cfg: { dir: 'in', door: 'lane' } },
+    { id: 'goal', type: 'exit', x: 3, y: 11, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'Paid' } },
+  ]
+  const w = new World({ name: 'GateQueueLine', seed: 13, cells, modules, lines: [] }, 13, { zoneBarriers: true })
+  const g = w.graph
+  const gateNode = g.nodeIndex.get(`3,6,${z}`)
+  const gateId = g.serverForNode.get(gateNode)
+  const gate = g.servers[gateId]
+  const geo = w.gateField.byServer.get(gateId)
+  // Pause service so a 6-person queue settles completely behind the turnstile.
+  gate.rate = 0
+  const waiters = []
+  for (let i = 0; i < 6; i++) {
+    const a = w.pool.spawn({ origin: '', stops: [], dest: 'exit:goal' }, 3.65, 4.8 - i * 0.4, z + 1, 0)
+    a.gateDir = 1
+    a.gateWaitNode = g.nodeIndex.get(`3,5,${z}`)
+    w.joinServer(a, gateId)
+    waiters.push(a)
+  }
+  for (let t = 0; t < 20; t++) w.tickOnce()
+  // Every waiter stays outside the turnstile throat and cabinet, spread back cleanly in depth.
+  const depths = waiters.map(a => geo.gy - a.y)
+  for (const a of waiters) {
+    assert.equal(inGateThroat(geo, a.x, a.y), false, 'queued passenger intruded into turnstile throat')
+    assert.equal(insideGateCabinet(w.gateField, a.x, a.y, geo.floorZ), null, 'queued passenger clipped steel cabinet')
+    assert.ok(geo.gy - a.y >= GATE_THROAT_HALF, `expected depth >= ${GATE_THROAT_HALF}, got ${geo.gy - a.y}`)
+  }
+  assert.ok(Math.max(...depths) - Math.min(...depths) >= 3.0, 'queue must spread back instead of piling on one point')
+  // Once settled, consecutive ticks must show negligible bumping/oscillation.
+  const before = waiters.map(a => [a.x, a.y])
+  w.tickOnce()
+  const maxStep = Math.max(...waiters.map((a, i) => Math.hypot(a.x - before[i][0], a.y - before[i][1])))
+  assert.ok(maxStep < 0.05, `settled turnstile queue should not churn randomly (moved ${maxStep.toFixed(3)} m)`)
+})
+
+test('opposing waiters keep a two-way turnstile exit runway clear while traffic streams out', () => {
+  const z = -5
+  const cells = []
+  for (let x = 0; x < 7; x++) for (let y = 0; y < 14; y++) {
+    cells.push({ x, y, z, fill: 'solid', zone: y >= 7 ? 'paid' : 'unpaid' })
+  }
+  // Bank of 3 adjacent two-way gates at x=2,3,4, y=7, rot=0 (flanked by fences at x=0,1,5,6).
+  // Middle gate x=3 has no non-gate flanking floor, so opposing waiters must hold back past the exit runway.
+  const modules = [
+    ...[0, 1, 5, 6].map(x => ({ id: 'f-' + x, type: 'fence', x, y: 7, z, rot: 0, cfg: {} })),
+    ...[2, 3, 4].map(x => ({ id: 'g-' + x, type: 'gate', x, y: 7, z, rot: 0, cfg: { dir: 'both', door: 'lane' } })),
+    { id: 'north', type: 'exit', x: 3, y: 13, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'N' } },
+    { id: 'south', type: 'exit', x: 3, y: 0, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'S' } },
+  ]
+  const w = new World({ name: 'OpposingGateBank', seed: 17, cells, modules, lines: [] }, 17, { zoneBarriers: true })
+  const g = w.graph
+  const midNode = g.nodeIndex.get(`3,7,${z}`)
+  const midId = g.serverForNode.get(midNode)
+  const midGate = g.servers[midId]
+  const midGeo = w.gateField.byServer.get(midId)
+  const floorGates = w.gateField.byFloor.get(midGeo.floorZ).gates
+
+  // Commit the middle gate to southbound exiting (-1) with a steady stream, while northbound entrants (+1) wait on the south side.
+  midGate.lane = -1
+  const exiting = []
+  for (let i = 0; i < 6; i++) {
+    const a = w.pool.spawn({ origin: '', stops: [], dest: 'exit:south' }, 3.65, 8.6 + i * 0.85, z + 1, 0)
+    a.gateDir = -1
+    a.gateWaitNode = g.nodeIndex.get(`3,8,${z}`)
+    w.joinServer(a, midId)
+    exiting.push(a)
+  }
+  const opposing = []
+  for (let i = 0; i < 6; i++) {
+    const a = w.pool.spawn({ origin: '', stops: [], dest: 'exit:north' }, 3.65, 6.2 - i * 0.5, z + 1, 0)
+    a.gateDir = 1
+    a.gateWaitNode = g.nodeIndex.get(`3,6,${z}`)
+    w.joinServer(a, midId)
+    opposing.push(a)
+  }
+
+  // Step while the southbound stream holds the lane: opposing waiters must stay clear of
+  // both the middle gate's exit runway AND neighbouring gates' passage corridors.
+  for (let t = 0; t < 10; t++) {
+    w.tickOnce()
+    for (const a of opposing) {
+      if (a.server !== midId) continue
+      assert.equal(a.gateSideBlocked, true, 'opposing waiters must see the exit side as blocked')
+      assert.equal(inGateExitRunway(midGeo, -1, a.x, a.y), false, `opposing waiter blocked exit runway (depth=${(midGeo.gy - a.y).toFixed(2)} < ${GATE_EXIT_RUNWAY})`)
+      for (const other of floorGates) {
+        if (other.serverId === midId) continue
+        assert.equal(inGateCorridor(other, a.x, a.y, GATE_CORRIDOR_REACH, 0.44), false, 'opposing fan-out blocked a neighbouring turnstile corridor')
+      }
+    }
+  }
+})
+
+test('deep fan-out behind a busy turnstile bank never blocks neighbouring turnstile passageways', () => {
+  const z = -5
+  const cells = []
+  // Wide concourse with a shallow 4 m south vestibule so queues must fan out laterally behind the lanes.
+  for (let x = 0; x < 11; x++) for (let y = 0; y < 9; y++) {
+    cells.push({ x, y, z, fill: 'solid', zone: y >= 5 ? 'paid' : 'unpaid' })
+  }
+  const modules = [
+    ...[0, 1, 2, 8, 9, 10].map(x => ({ id: 'f-' + x, type: 'fence', x, y: 5, z, rot: 0, cfg: {} })),
+    ...[3, 4, 5, 6, 7].map(x => ({ id: 'g-' + x, type: 'gate', x, y: 5, z, rot: 0, cfg: { dir: 'both', door: 'lane' } })),
+    { id: 'goal', type: 'exit', x: 5, y: 8, z, rot: 0, cfg: { headHouse: false, inRate: 0, name: 'Goal' } },
+  ]
+  const w = new World({ name: 'GateBankFanOut', seed: 23, cells, modules, lines: [] }, 23, { zoneBarriers: true })
+  const g = w.graph
+  const busyId = g.serverForNode.get(g.nodeIndex.get(`5,5,${z}`))
+  const busyGate = g.servers[busyId]
+  const busyGeo = w.gateField.byServer.get(busyId)
+  const floorGates = w.gateField.byFloor.get(busyGeo.floorZ).gates
+  busyGate.rate = 0
+
+  // Pile 14 passengers into the centre gate so the queue exceeds straight depth and must fan out.
+  const crowd = []
+  for (let i = 0; i < 14; i++) {
+    const a = w.pool.spawn({ origin: '', stops: [], dest: 'exit:goal' }, 5.65, 3.5, z + 1, 0)
+    a.gateDir = 1
+    a.gateWaitNode = g.nodeIndex.get(`5,4,${z}`)
+    w.joinServer(a, busyId)
+    crowd.push(a)
+  }
+  for (let t = 0; t < 25; t++) w.tickOnce()
+
+  // Verify the crowd fanned out laterally AND zero bodies intruded into any gate throat or neighbour corridor.
+  const spreadX = Math.max(...crowd.map(a => a.x)) - Math.min(...crowd.map(a => a.x))
+  assert.ok(spreadX > 1.5, `deep queue behind shallow concourse should fan out (spreadX=${spreadX.toFixed(2)})`)
+  for (const a of crowd) {
+    assert.equal(insideGateCabinet(w.gateField, a.x, a.y, busyGeo.floorZ), null, 'fanned-out waiter clipped cabinet')
+    for (const gateGeo of floorGates) {
+      assert.equal(inGateThroat(gateGeo, a.x, a.y), false, 'fanned-out waiter entered a turnstile throat')
+      if (gateGeo.serverId !== busyId) {
+        assert.equal(inGateCorridor(gateGeo, a.x, a.y, GATE_CORRIDOR_REACH, 0.44), false, 'fanned-out waiter blocked a neighbouring turnstile passageway')
+      }
+    }
   }
 })

@@ -63,6 +63,20 @@ import { clearWalkSegment, walkingLaneNode, platformWaitingNodes } from '../walk
 import type { RoutingMode } from '../sparsePolicy.ts'
 import { SparseRouter, type CoarseItinerary, type SparseRouterOptions, type SparseRoutingStats, type SparseWalkerState } from '../sparseRouter.ts'
 import { gateLaneAllows, gateTravelDir } from '../gates.ts'
+import {
+  applySlotOrganicOffset,
+  buildGateField,
+  GATE_CORRIDOR_REACH,
+  GATE_THROAT_HALF,
+  gateCabinetMoveClear,
+  gateWaitingSlots,
+  gateWaitSideSign,
+  inGateCorridor,
+  inGateExitRunway,
+  inGateThroat,
+  insideGateCabinet,
+  type GateField,
+} from '../gateQueue.ts'
 import { GateTraffic } from '../gateTraffic.ts'
 import { roadMoveClear, roadContainsPoint, type Road } from '../roads.ts'
 import { passengerIsChild } from '../walking.ts'
@@ -458,6 +472,8 @@ export class World {
 
   /** Rebuild the graph from static data and reset derived state. */
   private roads: Road[] = []
+  /** Precomputed turnstile geometry, solid cabinet envelopes, and cached queue slots. */
+  private gateField: GateField = { byServer: new Map(), byFloor: new Map() }
   /** Platform-side half of edge cells; prepared once with the routing graph. */
   private platformFloor = new Map<number, readonly [number, number]>()
   private screeningLanes = new Map<number, { committed: Set<number>; queue: number[]; crossing?: number }>()
@@ -476,6 +492,7 @@ export class World {
     const prevSparseTopo = this.sparseRouter ? this.sparseRouter.topology : null
     if (!reuseGraph) {
       this.graph = buildGraph(this.data, this.zoneBarriers)
+      this.gateField = buildGateField(this.graph, this.data.modules)
       this.platformFloor.clear()
       for (const p of this.graph.platforms) {
         const edge = this.data.modules.find(m => m.id === p.id)
@@ -525,6 +542,14 @@ export class World {
     } else {
       this.nodePop.fill(0)
       this.doorLoads.fill(0)
+      for (const geo of this.gateField.byServer.values()) {
+        geo.passingPos = false
+        geo.passingNeg = false
+        geo.countPos = 0
+        geo.countNeg = 0
+        geo.tailDepthPos = 0
+        geo.tailDepthNeg = 0
+      }
     }
     let sparseDiff: ReturnType<SparseRouter['onCommit']> | null = null
     if (this.routingMode === 'sparse') {
@@ -1968,6 +1993,9 @@ export class World {
     a.rampApproach = undefined
     a.wait = 0
     a.patienceWait = 0
+    a.gateSlotX = Number.NaN
+    a.gateSlotY = Number.NaN
+    a.gateSideBlocked = false
     if (s.exitNode >= 0) {
       const g = this.graph
       a.state = STATE_RIDING
@@ -2045,12 +2073,20 @@ export class World {
     a.wait = 0
     a.rampApproach = undefined
     a.patienceWait = 0
-    if (s.kind === 'gate') this.gateTraffic.join(a, s)
+    if (s.kind === 'gate') {
+      this.gateTraffic.join(a, s)
+      a.gateSlotX = Number.NaN
+      a.gateSlotY = Number.NaN
+      a.gateSideBlocked = false
+    }
     a.server = serverId
     a.state = STATE_QUEUING
     a.timer = 0
     a.stopQueueRank = s.queue.length + (s.activeCustomer === undefined ? 0 : 1)
     s.queue.push(a.id)
+    if (s.kind === 'gate') {
+      this.assignGateQueueSlotsFor(s)
+    }
     if (s.kind === 'door') {
       const nodes = this.waitingFloor(serverId)
       a.platformWaitNode = nodes.length > 0 ? nodes[(s.queue.length - 1) % nodes.length] : s.node
@@ -2120,6 +2156,17 @@ export class World {
     // the crowd visibly walks in when the car opens.
     let tx = s.kind === 'lift' && a.liftBoard >= 0 ? a.liftWaitX : g.nodeX[node]
     let ty = s.kind === 'lift' && a.liftBoard >= 0 ? a.liftWaitY : g.nodeY[node]
+    let gateSlotActive = false
+    if (s.kind === 'gate') {
+      if (!Number.isFinite(a.gateSlotX) || !Number.isFinite(a.gateSlotY)) {
+        this.assignGateQueueSlotsFor(s)
+      }
+      if (Number.isFinite(a.gateSlotX) && Number.isFinite(a.gateSlotY)) {
+        tx = a.gateSlotX
+        ty = a.gateSlotY
+        gateSlotActive = true
+      }
+    }
     if (s.stop) {
       const rank = a.stopQueueRank
       const yaw = s.stop.yaw ?? 0
@@ -2161,7 +2208,7 @@ export class World {
       a.rampApproach = undefined
     }
     const dist = Math.hypot(tx - a.x, ty - a.y)
-    const standoff = detouring ? 0 : s.stop ? .04 : PERSONAL_SPACE * 0.3
+    const standoff = detouring ? 0 : (s.stop || gateSlotActive) ? .04 : PERSONAL_SPACE * 0.3
     if (dist > standoff) {
       const n = this.localDensity(a)
       const m2PerPax = n > 0 ? 12.57 / (n + 1) : 12.57
@@ -2194,7 +2241,9 @@ export class World {
       const a = live[i]
       // A rider is inside a train, not standing on the floor: it neither pushes
       // the crowd nor is pushed by it (its consist holds it in place).
-      if (a.dead || a.state === STATE_RIDING || a.train >= 0 || a.activeStop) continue
+      // A passenger inside a narrow turnstile throat is shielded from lateral
+      // crowd shoves so neighbouring crowds cannot push it into the steel cabinet.
+      if (a.dead || a.state === STATE_RIDING || a.train >= 0 || a.activeStop || a.inGateThroat) continue
       const ax = a.x
       const ay = a.y
       const gx = Math.floor((ax - this.cGridMinX) / COLLISION_CELL)
@@ -2268,6 +2317,7 @@ export class World {
       rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[target], g.nodeY[target], floorZ)
     const staffDoorWalls = g.staffDoorWalls.get(floorZ)
     const clear = (x: number, y: number): boolean => this.onFloor(x, y, a.z) &&
+      gateCabinetMoveClear(this.gateField, a.x, a.y, x, y, floorZ) &&
       roadMoveClear(this.roads, a.x, a.y, x, y, floorZ) &&
       rampMoveClear(g.rampWalls, a.x, a.y, x, y, floorZ) &&
       (!staffDoorWalls || rampMoveClear(staffDoorWalls, a.x, a.y, x, y, floorZ)) &&
@@ -2306,6 +2356,7 @@ export class World {
     // search this tick sees the same station.
     this.priceCongestion()
     this.gateTraffic.refresh(this.pool)
+    this.refreshGateQueues(live)
     this.gateReplans = 0
     this.rerouteReplans = 0
     this.crowdReplans = 0
@@ -2382,35 +2433,188 @@ export class World {
   }
 
   /**
-   * Keep fare-gate queues out of the turnstile footprint. A gate's node sits in
-   * the middle of its 1 m cell, so the collision press wants to pile bodies onto
-   * the very spot the leaf swings through. This eases anyone shoved inside back
-   * out along the radial from the node — on their own side of the fare line. The
-   * passenger being served is WALKING, not queued, so it passes through freely.
+   * Refresh per-tick turnstile pass states and assign calm, non-blocking queue
+   * slots to every passenger queued at a fare gate. Waiters on an active side
+   * space cleanly behind their lane; waiters on a side receiving exiting
+   * opposing traffic step laterally aside or hold back past the exit runway.
+   */
+  private refreshGateQueues(live: readonly Agent[]): void {
+    const field = this.gateField
+    if (field.byServer.size === 0) return
+    for (const geo of field.byServer.values()) {
+      geo.passingPos = false
+      geo.passingNeg = false
+      geo.countPos = 0
+      geo.countNeg = 0
+      geo.tailDepthPos = 0
+      geo.tailDepthNeg = 0
+    }
+    const g = this.graph
+    for (let i = 0; i < live.length; i++) {
+      const a = live[i]
+      a.inGateThroat = false
+      if (a.dead || a.train >= 0 || a.state !== STATE_WALKING || a.servedFor < 0) continue
+      const geo = field.byServer.get(a.servedFor)
+      if (!geo || Math.abs(a.z - geo.gz) > 0.25) continue
+      const dx = a.x - geo.gx
+      const dy = a.y - geo.gy
+      const v = dx * geo.fx + dy * geo.fy
+      const u = dx * geo.lx + dy * geo.ly
+      if (Math.abs(v) > 1.75 || Math.abs(u - geo.laneCenterU) > 0.85) continue
+      // Determine which side this passing passenger is moving toward.
+      let travelSign = 0
+      if (a.pathIdx < a.path.length) {
+        let exitN = a.path[a.pathIdx]
+        if (exitN === geo.node && a.pathIdx + 1 < a.path.length) exitN = a.path[a.pathIdx + 1]
+        if (exitN !== geo.node) {
+          const dot = (g.nodeX[exitN] - geo.gx) * geo.fx + (g.nodeY[exitN] - geo.gy) * geo.fy
+          if (Math.abs(dot) > 0.1) travelSign = dot > 0 ? 1 : -1
+        }
+      }
+      if (travelSign === 0 && a.gateWaitNode >= 0 && a.gateWaitNode !== geo.node) {
+        const dot = (g.nodeX[a.gateWaitNode] - geo.gx) * geo.fx + (g.nodeY[a.gateWaitNode] - geo.gy) * geo.fy
+        if (Math.abs(dot) > 0.1) travelSign = dot > 0 ? -1 : 1
+      }
+      if (travelSign > 0) geo.passingPos = true
+      else if (travelSign < 0) geo.passingNeg = true
+      if (Math.abs(v) <= GATE_THROAT_HALF && u > -0.35 && u < 0.65) {
+        a.inGateThroat = true
+      }
+    }
+    const servers = g.servers
+    for (let i = 0; i < servers.length; i++) {
+      const s = servers[i]
+      if (s.kind !== 'gate' || s.queue.length === 0) continue
+      this.assignGateQueueSlotsFor(s)
+    }
+  }
+
+  /** Assign non-blocking per-side queue slots for all agents currently queued at gate `s`. */
+  private assignGateQueueSlotsFor(s: ServerDef): void {
+    const geo = this.gateField.byServer.get(s.id)
+    if (!geo) return
+    const g = this.graph
+    const pool = this.pool.all()
+    const pos: Agent[] = []
+    const neg: Agent[] = []
+    for (let q = 0; q < s.queue.length; q++) {
+      const a = pool.get(s.queue[q])
+      if (!a || a.dead) continue
+      const side = gateWaitSideSign(g, geo, a.gateWaitNode, a.x, a.y, a.gateDir)
+      a.gateSideSign = side
+      if (side > 0) pos.push(a)
+      else neg.push(a)
+    }
+    const mode = s.gateMode ?? 'both'
+    const lane = s.lane ?? 0
+    const posOpposing = mode === 'both' && lane !== 0 && pos.some((a) => a.gateDir !== 0 && a.gateDir !== lane)
+    const negOpposing = mode === 'both' && lane !== 0 && neg.some((a) => a.gateDir !== 0 && a.gateDir !== lane)
+    const assignSide = (list: Agent[], sideSign: 1 | -1, blocked: boolean): number => {
+      if (list.length === 0) return 0
+      const slots = gateWaitingSlots(g, this.gateField, this.roads, geo, sideSign, blocked)
+      const count = slots.length >> 1
+      if (count === 0) return 0
+      let maxDepth = 0
+      for (let r = 0; r < list.length; r++) {
+        const a = list[r]
+        const slotIndex = r < count
+          ? r
+          : Math.min(count - 1, Math.floor(count / 2) + ((r - count) % Math.max(1, count - Math.floor(count / 2))))
+        const idx = slotIndex * 2
+        const [sx, sy] = applySlotOrganicOffset(g, this.gateField, geo, sideSign, blocked, a.id, slots[idx], slots[idx + 1])
+        a.gateSlotX = sx
+        a.gateSlotY = sy
+        a.gateSideBlocked = blocked
+        const d = ((sx - geo.gx) * geo.fx + (sy - geo.gy) * geo.fy) * sideSign
+        if (d > maxDepth) maxDepth = d
+      }
+      return maxDepth
+    }
+    geo.countPos = pos.length
+    geo.countNeg = neg.length
+    geo.tailDepthPos = assignSide(pos, 1, geo.passingPos || posOpposing)
+    geo.tailDepthNeg = assignSide(neg, -1, geo.passingNeg || negOpposing)
+  }
+
+  /**
+   * Keep fare-gate queues out of turnstile throats, cabinets, active exit
+   * runways, and neighbouring turnstiles' passage corridors after crowd
+   * separation. The passenger being served is WALKING, not queued, so it
+   * passes through freely.
    */
   private holdGateQueuesClear(): void {
     const g = this.graph
+    const field = this.gateField
+    const pool = this.pool.all()
     for (let i = 0; i < g.servers.length; i++) {
       const s = g.servers[i]
       if (s.kind !== 'gate' || s.queue.length === 0) continue
+      const geo = field.byServer.get(s.id)
       const gx = g.nodeX[s.node]
       const gy = g.nodeY[s.node]
+      const floorGates = geo ? field.byFloor.get(geo.floorZ)?.gates : undefined
       for (let q = 0; q < s.queue.length; q++) {
-        const a = this.pool.all().get(s.queue[q])
+        const a = pool.get(s.queue[q])
         if (!a || a.dead) continue
-        let dx = a.x - gx
-        let dy = a.y - gy
-        let d = Math.hypot(dx, dy)
-        if (d >= GATE_CLEAR_RADIUS) continue
-        if (d < 1e-4) {
-          // Exactly on the node: back off toward the side it queued from.
-          const wn = a.gateWaitNode
-          dx = wn >= 0 ? g.nodeX[wn] - gx : 1
-          dy = wn >= 0 ? g.nodeY[wn] - gy : 0
-          d = Math.hypot(dx, dy) || 1
+        if (!geo) {
+          let dx = a.x - gx
+          let dy = a.y - gy
+          let d = Math.hypot(dx, dy)
+          if (d >= GATE_CLEAR_RADIUS) continue
+          if (d < 1e-4) {
+            const wn = a.gateWaitNode
+            dx = wn >= 0 ? g.nodeX[wn] - gx : 1
+            dy = wn >= 0 ? g.nodeY[wn] - gy : 0
+            d = Math.hypot(dx, dy) || 1
+          }
+          const k = GATE_CLEAR_RADIUS / d
+          this.tryMove(a, gx + dx * k, gy + dy * k)
+          continue
         }
-        const k = GATE_CLEAR_RADIUS / d
-        this.tryMove(a, gx + dx * k, gy + dy * k)
+        const side = a.gateSideSign
+        let blockedPassage = false
+        let inOwnThroat = inGateThroat(geo, a.x, a.y)
+        let inOwnExit = a.gateSideBlocked && inGateExitRunway(geo, side, a.x, a.y)
+        if (!inOwnThroat && !inOwnExit && floorGates) {
+          for (let j = 0; j < floorGates.length; j++) {
+            const other = floorGates[j]
+            if (other.serverId === geo.serverId) continue
+            if (inGateThroat(other, a.x, a.y) || inGateCorridor(other, a.x, a.y, GATE_CORRIDOR_REACH, 0.44)) {
+              blockedPassage = true
+              break
+            }
+          }
+        }
+        const inCab = insideGateCabinet(field, a.x, a.y, geo.floorZ) !== null
+        if (!inOwnThroat && !inOwnExit && !blockedPassage && !inCab) continue
+
+        if (inOwnThroat && !blockedPassage && !inOwnExit) {
+          // Ease back out along the waiting axis past the cabinet nose (0.95 m),
+          // keeping the body centred in its own lane rather than pushing sideways
+          // into a cabinet or neighbouring gate.
+          const targetDepth = GATE_THROAT_HALF + 0.04
+          const curU = (a.x - geo.gx) * geo.lx + (a.y - geo.gy) * geo.ly
+          const safeU = geo.rotAligned ? clamp(curU, -0.02, 0.42) : curU
+          const nx = geo.gx + geo.lx * safeU + geo.fx * side * targetDepth
+          const ny = geo.gy + geo.ly * safeU + geo.fy * side * targetDepth
+          this.tryMove(a, nx, ny)
+          if (!inGateThroat(geo, a.x, a.y) && insideGateCabinet(field, a.x, a.y, geo.floorZ) === null) continue
+        }
+
+        // Fall back to easing back onto the agent's own verified non-blocking slot.
+        if (Number.isFinite(a.gateSlotX) && Number.isFinite(a.gateSlotY)) {
+          const sx = a.gateSlotX
+          const sy = a.gateSlotY
+          const dist = Math.hypot(sx - a.x, sy - a.y)
+          if (dist > 1e-4) {
+            const step = (inOwnThroat || inCab || blockedPassage || inOwnExit) ? dist : Math.min(dist, 1.2)
+            const inv = step / dist
+            this.tryMove(a, a.x + (sx - a.x) * inv, a.y + (sy - a.y) * inv)
+            if (inGateThroat(geo, a.x, a.y) || insideGateCabinet(field, a.x, a.y, geo.floorZ) !== null) {
+              this.tryMove(a, sx, sy)
+            }
+          }
+        }
       }
     }
   }
@@ -2529,8 +2733,14 @@ export class World {
     // Bound the synchronous searches (§7.2). A skipped passenger keeps its place
     // and its overdue patience clock, so the next tick can give it a turn.
     if (this.rerouteReplans >= REROUTE_REPLAN_PER_TICK) return false
-    const from = s.kind === 'gate' && a.gateWaitNode >= 0
-      ? a.gateWaitNode : this.nearestNode(a.x, a.y, a.z)
+    let from = this.nearestNode(a.x, a.y, a.z)
+    if (s.kind === 'gate' && a.gateWaitNode >= 0) {
+      const nearSrv = from >= 0 ? this.graph.serverForNode.get(from) : undefined
+      if (from < 0 || (nearSrv !== undefined && this.graph.servers[nearSrv].kind === 'gate') ||
+          this.graph.nodeZone[from] !== this.graph.nodeZone[a.gateWaitNode]) {
+        from = a.gateWaitNode
+      }
+    }
     if (from < 0 || from === a.destNode) return false
     this.rerouteReplans++
     if (this.useSparseRouting() && a.walker) {
@@ -2620,6 +2830,7 @@ export class World {
       return
     }
     if (!a.screening && this.chooseGate(a)) return
+    if (a.gateChosen && !a.screening && this.tryJoinGateQueueTail(a)) return
     if (!a.walker && !a.screening && !a.screened) this.avoidCrowdedWalk(a)
     const g = this.graph
     const target = a.path[a.pathIdx]
@@ -2630,10 +2841,30 @@ export class World {
     if (steering !== target && (!clearWalkSegment(g, a.x, a.y, g.nodeX[steering], g.nodeY[steering], a.z) ||
       !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[steering], g.nodeY[steering], walkFloorZ) ||
       !roadMoveClear(this.roads, a.x, a.y, g.nodeX[steering], g.nodeY[steering], walkFloorZ))) steering = target
-    const tx = g.nodeX[steering]
-    const ty = g.nodeY[steering]
+    let tx = g.nodeX[steering]
+    let ty = g.nodeY[steering]
     const tz = g.nodeZ[target]
     const previous = a.pathIdx > 0 ? a.path[a.pathIdx - 1] : target
+    // Centre passengers walking into or out of a turnstile on the 0.70 m clear
+    // channel (+0.15 m away from the stainless cabinet) so they pass straight
+    // through the wing leaves without grazing the housing.
+    if (steering === target) {
+      const targetSrv = g.serverForNode.get(target)
+      const prevSrv = g.serverForNode.get(previous)
+      const passGateId =
+        targetSrv !== undefined && g.servers[targetSrv].kind === 'gate' && a.servedFor === targetSrv
+          ? targetSrv
+          : prevSrv !== undefined && g.servers[prevSrv].kind === 'gate' && a.servedFor === prevSrv
+            ? prevSrv
+            : -1
+      if (passGateId >= 0) {
+        const geo = this.gateField.byServer.get(passGateId)
+        if (geo && geo.rotAligned) {
+          tx += geo.lx * geo.laneCenterU
+          ty += geo.ly * geo.laneCenterU
+        }
+      }
+    }
     const floorCorridor = !g.serverForNode.has(target) && !g.serverForNode.has(previous) &&
       g.nodeZone[target] === g.nodeZone[previous] && Number.isInteger(tz) && Math.abs(a.z - tz) < 0.01
     // Crowd displacement (or a station edit) can put a rail between a body and
@@ -2673,18 +2904,26 @@ export class World {
     const budget = speed * SIM_DT
 
     if (dist <= budget || dist < ARRIVE) {
-      // A gate joins its queue from outside the turnstile footprint, so a
-      // waiting passenger is never snapped onto the node in the middle of the
-      // lane; every other node is arrived at exactly.
+      // An unserved arrival joins the gate queue from outside the turnstile
+      // footprint, so a waiting passenger is never snapped onto the node in the
+      // middle of the lane. Once served (`a.servedFor === srv`), the passenger
+      // walks straight into the lane centre and advances immediately.
       const srv = this.graph.serverForNode.get(target)
-      const gateNode = srv !== undefined && this.graph.servers[srv].kind === 'gate'
-      if (!gateNode) {
+      const unservedGate = srv !== undefined && this.graph.servers[srv].kind === 'gate' && a.servedFor !== srv
+      const moveX = tx - a.x
+      const moveY = ty - a.y
+      if (!unservedGate) {
         this.tryMove(a, tx, ty)
         if (Math.hypot(tx - a.x, ty - a.y) > 1e-6) return
         a.z = tz
       }
-      a.vx = 0
-      a.vy = 0
+      if (!unservedGate && srv !== undefined && this.graph.servers[srv].kind === 'gate' && dist > 1e-4) {
+        a.vx = (moveX / dist) * speed
+        a.vy = (moveY / dist) * speed
+      } else {
+        a.vx = 0
+        a.vy = 0
+      }
       this.onArrive(a)
       return
     }
@@ -2693,6 +2932,50 @@ export class World {
     a.z += (tz - a.z) * inv
     a.vx = ((tx - a.x) / Math.max(dist, 1e-6)) * speed
     a.vy = ((ty - a.y) / Math.max(dist, 1e-6)) * speed
+  }
+
+  /**
+   * When an already-committed walker approaches a turnstile that already has a
+   * queue on its approach side, join smoothly at the back of that queue instead
+   * of pushing past queued bodies to touch the turnstile nose and walking back.
+   */
+  private tryJoinGateQueueTail(a: Agent): boolean {
+    const g = this.graph
+    const path = a.path
+    const startIdx = a.pathIdx
+    const startZ = g.nodeZ[path[startIdx]]
+    const maxScan = Math.min(path.length - 1, startIdx + 8)
+    for (let i = startIdx; i <= maxScan; i++) {
+      const n = path[i]
+      if (Math.abs(g.nodeZ[n] - startZ) > 0.05) return false
+      const srv = g.serverForNode.get(n)
+      if (srv === undefined) continue
+      const s = g.servers[srv]
+      if (s.kind !== 'gate' || a.servedFor === srv) return false
+      if (s.queue.length === 0 || i === 0) return false
+      const geo = this.gateField.byServer.get(srv)
+      if (!geo || Math.abs(a.z - geo.gz) > 0.1) return false
+      const prev = path[i - 1]
+      if (Math.abs(g.nodeZ[prev] - geo.gz) > 0.05) return false
+      const sideSign = gateWaitSideSign(g, geo, prev, g.nodeX[prev], g.nodeY[prev], 0)
+      const sideCount = sideSign > 0 ? geo.countPos : geo.countNeg
+      const tailDepth = sideSign > 0 ? geo.tailDepthPos : geo.tailDepthNeg
+      if (sideCount <= 0 || tailDepth <= 0) return false
+      const dx = a.x - geo.gx
+      const dy = a.y - geo.gy
+      const depth = (dx * geo.fx + dy * geo.fy) * sideSign
+      const lat = Math.abs(dx * geo.lx + dy * geo.ly - geo.laneCenterU)
+      if (depth > 0.5 && depth <= tailDepth + 1.05 && lat <= 0.55 &&
+          clearWalkSegment(g, a.x, a.y, g.nodeX[prev], g.nodeY[prev], a.z)) {
+        a.pathIdx = i
+        a.vx = 0
+        a.vy = 0
+        this.onArrive(a)
+        return true
+      }
+      return false
+    }
+    return false
   }
 
   private avoidCrowdedWalk(a: Agent): void {
@@ -3388,9 +3671,14 @@ export class World {
           a.gateDir = gateTravelDir(srv.gateRot, Math.round(g.nodeX[toN] - g.nodeX[fromN]), Math.round(g.nodeY[toN] - g.nodeY[fromN]))
         }
       }
-      // Wait outside the gate, on whichever side of the node the passenger is
-      // actually standing when it reaches the queue.
-      a.gateWaitNode = this.waitSideNode(a, cur)
+      // Wait outside the gate on the physical side the passenger approached from.
+      // Prefer the path's own predecessor cell when it is an adjacent non-server
+      // floor node so a last-tick lateral collision shove cannot pick a neighbouring
+      // turnstile cell instead of the true approach side.
+      const prevAdj = prev >= 0 && Math.abs(g.nodeZ[prev] - g.nodeZ[cur]) < 0.01 &&
+        Math.hypot(g.nodeX[prev] - g.nodeX[cur], g.nodeY[prev] - g.nodeY[cur]) < 1.1 &&
+        !g.serverForNode.has(prev)
+      a.gateWaitNode = prevAdj ? prev : this.waitSideNode(a, cur)
       this.joinServer(a, gate)
       return true
     }

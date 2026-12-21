@@ -67,7 +67,8 @@
     "bench:night-backdrop": "npm --prefix game run build && node tools/bench-night-backdrop.mjs",
     "check:geometry-detail": "npm --prefix game run build && node tools/check-geometry-detail.mjs",
     "audit:i18n": "node tools/audit-i18n.mjs",
-    "bake:passengers": "node tools/bake-soft-passengers.mjs && node tools/passenger-source-lf.mjs",
+    "bake:passengers": "node tools/bake-anime-game-pack.mjs",
+    "bake:anime-game": "node tools/bake-anime-game-pack.mjs",
     "sync:anime-people": "node tools/sync-anime-people-web.mjs",
     "check:passenger-lod": "npm --prefix game run build && node tools/check-passenger-lod.mjs",
     "art:models": "node tools/refresh-model-art.mjs"

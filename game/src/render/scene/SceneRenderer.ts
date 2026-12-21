@@ -31,6 +31,7 @@ import { localCellEdit } from '../localCellEdit.ts'
 import { changedModules } from '../moduleDependencies.ts'
 import { createModelMaterials, disposeModelMaterials, refreshSignFaceMaterial } from '../models.ts'
 import { preloadTreeLeafTextures } from '../models/pieces/TreeModel.ts'
+import { preloadPassengerAssets, subscribePassengerAssets } from '../passengerModel.ts'
 import type { ModelMaterials } from '../models.ts'
 import { createAdArt } from '../adArt.ts'
 import { createLineMapArt } from '../lineMapArt.ts'
@@ -239,6 +240,7 @@ export class SceneRenderer {
   private playing = true
   private artReady = false
   private readonly artworkReady: Promise<void>
+  private readonly unsubPassengerAssets: () => void
   private pendingBuildViews: StationData | null = null
   private pendingPrewarm: { data: StationData; levels: number[]; index: number; selectionDone: boolean } | null = null
   private trainPrograms = new WeakMap<THREE.Object3D, boolean>()
@@ -384,6 +386,7 @@ export class SceneRenderer {
       this.level.applyLevel()
       this.requestRender()
     }
+    await preloadPassengerAssets(quality, this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
     await new Promise<void>((resolve) => {
       if (this.ctx.disposed) { resolve(); return }
       const previous = this.onNextFrame
@@ -467,6 +470,7 @@ export class SceneRenderer {
       this.ctx.ads.load(() => { artChanged = true }),
       loadPictograms(),
       preloadTreeLeafTextures(modelMats),
+      preloadPassengerAssets(this.ctx.graphicsQuality ?? 'high'),
     ]).then(([, icons]) => {
       if (this.ctx.disposed) return
       this.artReady = true
@@ -493,6 +497,7 @@ export class SceneRenderer {
     this.roads = new RoadTrafficSystem(this.ctx)
     this.trains = new TrainSystem(this.ctx)
     this.lifts = new LiftSystem(this.ctx)
+    this.unsubPassengerAssets = subscribePassengerAssets(() => this.requestRender())
     this.crowd = new CrowdSystem(this.ctx)
     this.modules = new ModuleSystem(this.ctx)
     this.ghostSys = new GhostSystem(this.ctx)
@@ -1594,6 +1599,7 @@ export class SceneRenderer {
     this.ctx.mats.dispose()
     this.roads.dispose()
     this.trains.dispose()
+    this.unsubPassengerAssets()
     this.crowd.dispose()
     this.upscaler.dispose()
     this.renderer.dispose()

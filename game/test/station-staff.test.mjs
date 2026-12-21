@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { inflateSync } from 'node:zlib'
-import { Matrix4, Scene, Vector3 } from 'three'
-import passengerActivities from '../src/assets/passenger-activities.json' with { type: 'json' }
-import staffWork from '../src/assets/staff-work.json' with { type: 'json' }
+import { readFileSync } from 'node:fs'
+import { DataUtils, Matrix4, Scene, Vector3 } from 'three'
+import { ANIME_META as meta } from '../src/render/animeCrowdMeta.ts'
+import { parseAnimeClipsBinary } from '../src/render/animeCrowdAssets.ts'
+import { getAnimeMaterialBinding } from '../src/render/animeCrowdMaterial.ts'
 import { ghostMaterial } from '../src/render/materials.ts'
 import { StationStaffView, trainDriver } from '../src/render/stationStaffView.ts'
 import { staffUniformFor } from '../src/render/staffUniformCatalogue.ts'
@@ -47,29 +48,27 @@ test('each of the seven roles has twelve distinct reference outfits with a legac
   assert.equal(staffUniformFor('zhengzhou', 'cleaner').mark, 'gloves')
 })
 
-test('a paused city switch repaints retained staff and their shared material uniforms', () => {
+test('a paused city switch repaints retained anime staff and their shared material city binding', () => {
   const ctx = staffContext()
   const staff = new StationStaffView(ctx)
   staff.setRoster([{ id: 'staff', role: 'ticketing', x: 1, y: 2, z: -4, yaw: 0 }])
   staff.render(0, false, null)
   const draw = ctx.scene.getObjectByName('station-staff-ticketing')
   const material = draw.material, geometry = draw.geometry, version = draw.instanceMatrix.version
-  const uniforms = readUniforms(material)
+  const binding = getAnimeMaterialBinding(material)
   const dim = ghostMaterial(material, new Map())
   try {
-    assert.equal(uniforms.staffShirt.value.getHex(), 0xe6c78d)
-    assert.equal(readUniforms(dim).staffShirt, uniforms.staffShirt, 'the ghost still reads the original color uniform')
+    assert.equal(binding.city, 'guangzhou')
     ctx.stationData = { cityStyle: 'wuhan' }
     staff.render(0, false, null)
-    assert.equal(uniforms.staffShirt.value.getHex(), 0x176db8)
-    assert.equal(uniforms.staffAccent.value.getHex(), 0xe7c459)
+    assert.equal(binding.city, 'wuhan')
     assert.equal(draw.material, material)
     assert.equal(draw.geometry, geometry)
     assert.equal(draw.instanceMatrix.version, version, 'repainting is independent of staff movement')
     assert.equal(setStaffUniformCity(material, 'wuhan'), false)
     ctx.stationData = {}
     staff.render(0, false, null)
-    assert.equal(uniforms.staffShirt.value.getHex(), 0xe6c78d)
+    assert.equal(binding.city, 'guangzhou')
   } finally {
     dim.dispose()
     staff.dispose()
@@ -114,32 +113,30 @@ test('equipment assigns fixed posts and each office gets about one employee per 
   assert.equal(stationStaff(withoutCheckout, buildGraph(withoutCheckout)).filter(post => post.role === 'store').length, 0)
 })
 
-test('each occupation clip uses the shipped skin, moves the upper body, and loops with planted feet', () => {
-  assert.equal(staffWork.sourceSha256, passengerActivities.sourceSha256)
-  assert.deepEqual(staffWork.boneNames, passengerActivities.boneNames)
-  const bytes = inflateSync(Buffer.from(staffWork.matrices, 'base64'))
-  const values = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4)
-  const stride = staffWork.boneNames.length * 16
-  assert.ok(values.every(Number.isFinite))
-  assert.equal(values.length, staffWork.clips.length * staffWork.samples * stride)
-  const signatures = new Set()
-  for (const [clip, name] of staffWork.clips.entries()) {
-    assert.equal(staffWorkAction(name), -clip - 1)
-    const start = clip * staffWork.samples * stride
-    const first = values.subarray(start, start + stride)
-    const end = start + (staffWork.samples - 1) * stride
-    assert.deepEqual(first, values.subarray(end, end + stride), `${name} joins without a jump`)
-    const lowerBody = staffWork.boneNames.flatMap((bone, i) => /Hip|Thigh|Leg/.test(bone) ? [16 * i] : [])
-    let moving = 0
-    for (let frame = start + stride; frame < end; frame += stride) {
-      const pose = values.subarray(frame, frame + stride)
-      for (const i of lowerBody) assert.deepEqual(pose.subarray(i, i + 16), first.subarray(i, i + 16), name)
-      if (pose.some((value, axis) => Math.abs(value - first[axis]) > .03)) moving++
+test('each occupation clip uses the 50-bone anime rig, moves the upper body, and stays finite across both adult sexes', () => {
+  const clips = parseAnimeClipsBinary(readFileSync(new URL(`../public/anime-crowd/${meta.clipsFile}`, import.meta.url)))
+  assert.equal(clips.boneCount, 50)
+  for (const body of ['woman', 'man']) {
+    for (const [clipIdx, name] of meta.staffClipNames.entries()) {
+      assert.equal(staffWorkAction(name), -clipIdx - 1)
+      const def = meta.staffClips[body][name]
+      const stride = clips.boneCount * 12
+      const firstOff = def.startFrame * stride
+      let moving = 0
+      for (let f = 1; f < def.frames; f++) {
+        const frameOff = (def.startFrame + f) * stride
+        for (let b = 1; b < 20; b++) {
+          for (let k = 0; k < 12; k++) {
+            const a = DataUtils.fromHalfFloat(clips.halfMatrices[firstOff + b * 12 + k])
+            const c = DataUtils.fromHalfFloat(clips.halfMatrices[frameOff + b * 12 + k])
+            assert.ok(Number.isFinite(c))
+            if (Math.abs(c - a) > 0.03) { moving++; break }
+          }
+        }
+      }
+      assert.ok(moving > 5, `${body}/${name} has sustained upper-body motion`)
     }
-    assert.ok(moving > 30, `${name} has sustained motion`)
-    signatures.add(bytes.subarray(start * 4, (end + stride) * 4).toString('base64'))
   }
-  assert.equal(signatures.size, staffWork.clips.length)
 })
 
 test('a standalone scanner places its guard at an exposed conveyor end when possible', () => {

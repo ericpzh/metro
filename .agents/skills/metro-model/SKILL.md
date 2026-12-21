@@ -47,22 +47,30 @@ changing character geometry, posture, or crowd atlas schemas.
 ## Anime People Web Library & Unity Sync (`model/src/anime-people/`)
 
 The `ORIGINAL_PROCEDURAL` Unity anime character catalogue (`Resources/AnimePeople/`)
-syncs directly into `model/public/anime-people/` via one command:
+syncs directly into **both** `model/public/anime-people/` (`http://localhost:5175/anime-people`
+& `/anime-compare`) **and** `game/public/anime-crowd/` (`http://localhost:5174/` and Cloudflare
+Worker `/game/`) via one command:
 
 ```powershell
-# Sync current Unity baked AnimePeopleCatalogue + 24 1024px 4x-MSAA Unity URP compare snapshots -> model/
+# Sync Unity baked AnimePeopleCatalogue + 24 1024px 4x-MSAA Unity URP compare snapshots
+# -> model/public/anime-people/ AND bake game/public/anime-crowd/ + anime-crowd-meta.ts
 npm run sync:anime-people
 
 # Also rebake Unity Resources/AnimePeople/ first after editing Unity C# procedural builders
 npm run sync:anime-people -- --rebuild-unity
+
+# Rebake only the game pack from existing model/public/anime-people/ (~19 s)
+npm run bake:anime-game   # alias: npm run bake:passengers
 ```
 
 `tools/sync-anime-people-web.mjs` detects whether a live Unity Editor is open on `unity/`
 (compiling via `metro-editor.ps1 compile` and calling `metro export_anime_people_web` +
 `metro export_anime_compare_snapshots`), or falls back to a single Unity batchmode launch
 (`AnimePeopleWebExporter.ExportAllAndCompareBatch` / `RebuildAndExportAllBatch`), then runs
-`model/test/anime-people.test.mjs` and `npm run build:model`. Options: `--skip-compare`,
-`--skip-build`, `--batch`.
+`tools/bake-anime-game-pack.mjs` (3 independent `High`/`Balanced`/`Low` LOD mesh packs split
+into `crowd` + `staff` `< 14 MiB` binaries, `clips.bin`, and 4×4 PNG sheets under
+`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`), `model/test/anime-people.test.mjs`,
+and `npm run build:model`. Options: `--skip-compare`, `--skip-game-bake`, `--skip-build`, `--batch`.
 
 | Module | Ownership |
 | --- | --- |
@@ -142,7 +150,8 @@ Run from the repository root:
 | Task | Command |
 | --- | --- |
 | Install / run / build `model/` | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
-| Sync Unity anime people → `model/` + compare | `npm run sync:anime-people` (add `-- --rebuild-unity` after C# model edits) |
+| Sync Unity anime people → `model/` + `game/` | `npm run sync:anime-people` (add `-- --rebuild-unity` after C# model edits; `-- --skip-game-bake` for `model/` only) |
+| Bake game anime crowd pack from `model/` | `npm run bake:anime-game` (alias: `npm run bake:passengers`) |
 | Run all `model/` unit tests | `npm --prefix model test` (focused: `node --test model/test/anime-people.test.mjs`, `soft-human*.test.mjs`, or `sound-*.test.mjs`) |
 | Export bind-pose GLB example | `node model/scripts/export-soft-human.mjs [--sex=male\|female] [--outfit=<id>] [--backpack=<id>] [--age=adult\|child]` |
 | Soft-human browser checks (need `build:model`) | `node tools/check-soft-human.mjs` · `check-soft-human-activities.mjs` · `check-soft-human-casual.mjs` · `check-soft-human-clearance.mjs --all` (`--seated` / `--escalators` / `--wash`) · `check-soft-arm-poses.mjs` · `check-soft-escalator-pose.mjs` |

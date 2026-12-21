@@ -1,55 +1,32 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
-const atlasId = '\0passenger-atlas'
-const partSize = 20 * 1024 * 1024
 const workerAssetLimit = 25 * 1024 * 1024
 
-/** Keep the baked source intact, but fetch packed bytes without parsing base64 JS. */
+function checkPublicDir(dir: string, fail: (message: string) => void, prefix = ''): void {
+  if (!existsSync(dir)) return
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+    if (entry.isDirectory()) {
+      checkPublicDir(full, fail, rel)
+    } else {
+      const size = statSync(full).size
+      if (size >= workerAssetLimit) {
+        fail(`${rel} is ${(size / 1024 / 1024).toFixed(1)} MiB; Cloudflare Workers assets must be smaller than 25 MiB.`)
+      }
+    }
+  }
+}
+
+/** Enforce Cloudflare Workers' strict < 25 MiB per-asset limit on the game bundle & anime-crowd pack. */
 export function passengerAssets(): Plugin {
   return {
     name: 'passenger-assets',
     apply: 'build',
     enforce: 'pre',
-    resolveId(id) {
-      if (id.endsWith('/passenger-approved.json')) return atlasId
-      if (id.endsWith('/passenger-activities.json')) return atlasId + '-activities'
-    },
-    load(id) {
-      if (id !== atlasId && id !== atlasId + '-activities') return
-      const activity = id.endsWith('-activities')
-      const path = new URL(activity ? '../src/assets/passenger-activities.json' : '../src/assets/passenger-approved.json', import.meta.url)
-      this.addWatchFile(fileURLToPath(path))
-      const human = JSON.parse(readFileSync(path, 'utf8'))
-      const urls: string[] = []
-      const fields: string[] = []
-      for (const key of activity ? ['data', 'matrices', 'indices', 'balancedIndices', 'lowIndices'] : ['positions', 'normals', 'indices', 'balancedIndices', 'lowIndices', 'regions']) {
-        if (!human[key]) continue
-        const value = Buffer.from(human[key], 'base64')
-        const names: string[] = []
-        for (let offset = 0; offset < value.length; offset += partSize) {
-          const asset = this.emitFile({ type: 'asset', name: `passenger-${activity ? 'activities-' : ''}${key}-${offset / partSize}.bin`, source: value.subarray(offset, offset + partSize) })
-          names.push(`chunks[${urls.length}]`)
-          urls.push(`import.meta.ROLLUP_FILE_URL_${asset}`)
-        }
-        fields.push(`${JSON.stringify(key)}: ${names.length === 1 ? names[0] : `join([${names.join(',')}])`}`)
-        delete human[key]
-      }
-      return `
-const chunks = await Promise.all([${urls.join(',')}].map(async url => {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error('Passenger atlas fetch failed: ' + response.status);
-  return new Uint8Array(await response.arrayBuffer());
-}));
-function join(parts) {
-  const result = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
-  let offset = 0;
-  for (const part of parts) { result.set(part, offset); offset += part.length; }
-  return result;
-}
-export default { ...${JSON.stringify(human)}, ${fields.join(',')} };`
-    },
     generateBundle(_options, bundle) {
       for (const file of Object.values(bundle)) {
         const source = file.type === 'chunk' ? file.code : file.source
@@ -58,6 +35,8 @@ export default { ...${JSON.stringify(human)}, ${fields.join(',')} };`
           this.error(`${file.fileName} is ${(size / 1024 / 1024).toFixed(1)} MiB; Cloudflare Workers assets must be smaller than 25 MiB.`)
         }
       }
+      const animeCrowdDir = fileURLToPath(new URL('../public/anime-crowd', import.meta.url))
+      checkPublicDir(animeCrowdDir, msg => this.error(msg), 'anime-crowd')
     },
   }
 }

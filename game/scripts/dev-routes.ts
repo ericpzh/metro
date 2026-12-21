@@ -19,6 +19,7 @@ const PASSTHROUGH_PREFIXES = [
   '/node_modules/',
   '/assets/',
   '/audio/',
+  '/anime-crowd/',
   '/module-thumbnails/',
   '/generated/',
   '/wasm/',
@@ -31,8 +32,8 @@ const PASSTHROUGH_PREFIXES = [
  */
 export function rewriteGameAssetAliases(url: string | undefined): string | undefined {
   if (!url) return url
-  if (url.startsWith('/en/assets/') || url.startsWith('/en/module-thumbnails/')) return url.slice(3)
-  if (url.startsWith('/benchmark/assets/') || url.startsWith('/benchmark/module-thumbnails/')) return url.slice('/benchmark'.length)
+  if (url.startsWith('/en/assets/') || url.startsWith('/en/module-thumbnails/') || url.startsWith('/en/anime-crowd/')) return url.slice(3)
+  if (url.startsWith('/benchmark/assets/') || url.startsWith('/benchmark/module-thumbnails/') || url.startsWith('/benchmark/anime-crowd/')) return url.slice('/benchmark'.length)
   return url
 }
 

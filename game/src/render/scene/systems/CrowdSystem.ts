@@ -15,17 +15,23 @@
 // `pickAgent` and `setRoute` never touch the sim.
 
 import * as THREE from 'three'
-import { passengerMesh, passengerFrames, passengerWalkDistance, passengerAppearance, passengerDisplayedActivity, passengerActionChannel, PASSENGER_WALK_FRAMES, PASSENGER_WALK_PROFILES, PASSENGER_EYE_HEIGHT, releasePassengerTier } from '../../passengerModel.ts'
+import {
+  passengerMesh, passengerFrames, passengerWalkDistance, passengerAppearance, passengerSpec,
+  passengerDisplayedActivity, passengerActionChannel, passengerActivityClip,
+  passengerWalkFirstFrame, PASSENGER_LIBRARY, PASSENGER_WALK_FRAMES, PASSENGER_WALK_PROFILES,
+  releasePassengerTier,
+} from '../../passengerModel.ts'
 import type { PassengerAppearance } from '../../passengerModel.ts'
+import type { AnimePassengerSpec } from '../../animePeopleGenerator.ts'
 import type { ModelDetail } from '../../detailPolicy.ts'
 import { passengerWalkProfile } from '../../../sim/walking.ts'
 import { unpackActivity, packActivity, activityEndTime, ACTIVITY_DURATION } from '../../../sim/activities.ts'
-import { passengerActivityOffset, PASSENGER_ACTIVITY_GARMENTS } from '../../passengerActivities.ts'
+import { passengerActivityOffset } from '../../passengerActivities.ts'
 import { StationStaffView, type StaffTarget, type VisitStaffTarget } from '../../stationStaffView.ts'
 import { approachesPublicDoor } from '../../swingDoorMotion.ts'
 import { setGateWing } from '../../models.ts'
 import { AgentState } from '../../../sim/types.ts'
-import { PASSENGER_CULL_HEIGHT_FRACTION, PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY } from '../../../sim/constants.ts'
+import { PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY } from '../../../sim/constants.ts'
 import { floorBand, floorsKey, groundDisplayBand, hasGroundFloor } from '../../../sim/floors.ts'
 import { ZONE_PAINT_LIST } from '../../../sim/zones.ts'
 import { contactShadowVisible, crowdVisible } from '../../levelSlicing.ts'
@@ -91,19 +97,33 @@ function losColor(i: number): number {
  */
 interface CrowdDraw {
   mesh: THREE.InstancedMesh
+  hairMesh: THREE.InstancedMesh
+  bagMesh: THREE.InstancedMesh
   pose: THREE.InstancedBufferAttribute
   activity: THREE.InstancedBufferAttribute
-  garment: THREE.InstancedBufferAttribute
+  animePart: THREE.InstancedBufferAttribute
+  animeTile: THREE.InstancedBufferAttribute
   outfit: THREE.InstancedBufferAttribute
   level: THREE.InstancedBufferAttribute
+  hairPose: THREE.InstancedBufferAttribute
+  hairActivity: THREE.InstancedBufferAttribute
+  hairPart: THREE.InstancedBufferAttribute
+  bagPose: THREE.InstancedBufferAttribute
+  bagActivity: THREE.InstancedBufferAttribute
+  bagPart: THREE.InstancedBufferAttribute
   ids: Float64Array
+  bagIds: Float64Array
   count: number
+  bagCount: number
   appearance: boolean
+  bagAppearance: boolean
 }
 
 export class CrowdSystem extends SceneSystem {
   readonly staff: StationStaffView
   agents: THREE.InstancedMesh
+  agentHairs: THREE.InstancedMesh
+  agentBags: THREE.InstancedMesh
   private draw!: CrowdDraw
   private loadedDetail: ModelDetail
   blobs: THREE.InstancedMesh
@@ -169,20 +189,28 @@ export class CrowdSystem extends SceneSystem {
   private renderedKey = ''
   private renderedPoses = new Float32Array(PASSENGER_INSTANCE_CAPACITY * 4)
   private appearances = new Float64Array(PASSENGER_INSTANCE_CAPACITY * 5)
+  private agentSpecs: AnimePassengerSpec[] = []
   private frustum = new THREE.Frustum()
   private projection = new THREE.Matrix4()
   private bodySphere = new THREE.Sphere()
   private poseScratch: [number, number, number, number] = [0, 0, 0, 0]
+  private actClipScratch: [number, number, number, number] = [0, 0, 0, 0]
   private appearanceScratch: PassengerAppearance = [0, 0, 0, 0, 0]
+  private specScratch: Partial<AnimePassengerSpec> = {}
   private passengerColor = new THREE.Color()
+  private bagColor = new THREE.Color()
   private tmpP = new THREE.Vector3()
 
   constructor(ctx: SceneContext) {
     super(ctx)
     this.staff = new StationStaffView(ctx)
     this.loadedDetail = this.ctx.graphicsQuality ?? 'high'
-    this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY, this.loadedDetail)
+    this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY, this.loadedDetail, 'outfit')
+    this.agentHairs = passengerMesh(PASSENGER_INSTANCE_CAPACITY, this.loadedDetail, 'hair')
+    this.agentBags = passengerMesh(PASSENGER_INSTANCE_CAPACITY, this.loadedDetail, 'bag')
     this.ctx.scene.add(this.agents)
+    this.ctx.scene.add(this.agentHairs)
+    this.ctx.scene.add(this.agentBags)
 
     const blobGeo = new THREE.CircleGeometry(0.42, 10)
     this.blobs = new THREE.InstancedMesh(blobGeo, this.ctx.mats.blob, PASSENGER_INSTANCE_CAPACITY)
@@ -191,7 +219,7 @@ export class CrowdSystem extends SceneSystem {
     this.blobs.renderOrder = 2
     this.ctx.scene.add(this.blobs)
     this.ctx.scene.add(this.zoneLabels)
-    this.draw = this.drawRecord(this.agents)
+    this.draw = this.drawRecord(this.agents, this.agentHairs, this.agentBags)
 
     // The 选择 tool's route preview: one ribbon on the walk surface, a ring under
     // the passenger it belongs to and a ring where the walk ends. The position
@@ -217,17 +245,33 @@ export class CrowdSystem extends SceneSystem {
   }
 
   /** The attribute set and slot map one prepared crowd draw packs into. */
-  private drawRecord(mesh: THREE.InstancedMesh): CrowdDraw {
+  private drawRecord(
+    mesh: THREE.InstancedMesh,
+    hairMesh: THREE.InstancedMesh,
+    bagMesh: THREE.InstancedMesh,
+  ): CrowdDraw {
     return {
       mesh,
+      hairMesh,
+      bagMesh,
       pose: mesh.geometry.getAttribute('passengerPose') as THREE.InstancedBufferAttribute,
       activity: mesh.geometry.getAttribute('passengerActivity') as THREE.InstancedBufferAttribute,
-      garment: mesh.geometry.getAttribute('passengerGarment') as THREE.InstancedBufferAttribute,
+      animePart: mesh.geometry.getAttribute('animePart') as THREE.InstancedBufferAttribute,
+      animeTile: mesh.geometry.getAttribute('animeTile') as THREE.InstancedBufferAttribute,
       outfit: mesh.geometry.getAttribute('passengerOutfit') as THREE.InstancedBufferAttribute,
       level: mesh.geometry.getAttribute('passengerLevel') as THREE.InstancedBufferAttribute,
+      hairPose: hairMesh.geometry.getAttribute('passengerPose') as THREE.InstancedBufferAttribute,
+      hairActivity: hairMesh.geometry.getAttribute('passengerActivity') as THREE.InstancedBufferAttribute,
+      hairPart: hairMesh.geometry.getAttribute('animePart') as THREE.InstancedBufferAttribute,
+      bagPose: bagMesh.geometry.getAttribute('passengerPose') as THREE.InstancedBufferAttribute,
+      bagActivity: bagMesh.geometry.getAttribute('passengerActivity') as THREE.InstancedBufferAttribute,
+      bagPart: bagMesh.geometry.getAttribute('animePart') as THREE.InstancedBufferAttribute,
       ids: new Float64Array(PASSENGER_INSTANCE_CAPACITY).fill(-1),
+      bagIds: new Float64Array(PASSENGER_INSTANCE_CAPACITY).fill(-1),
       count: 0,
+      bagCount: 0,
       appearance: false,
+      bagAppearance: false,
     }
   }
 
@@ -235,20 +279,27 @@ export class CrowdSystem extends SceneSystem {
   switchDetail(detail: ModelDetail): void {
     if (detail === this.loadedDetail) return
     const previous = this.loadedDetail
-    const oldMesh = this.agents
-    const oldVisible = oldMesh.visible
+    const oldVisible = this.agents.visible
     this.staff.unloadModels()
-    this.ctx.scene.remove(oldMesh)
-    oldMesh.geometry.dispose()
-    ;(oldMesh.material as THREE.Material).dispose()
-    oldMesh.dispose()
+    for (const oldMesh of [this.agents, this.agentHairs, this.agentBags]) {
+      this.ctx.scene.remove(oldMesh)
+      oldMesh.geometry.dispose()
+      ;(oldMesh.material as THREE.Material).dispose()
+      oldMesh.dispose()
+    }
     releasePassengerTier(previous)
 
     this.loadedDetail = detail
-    this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY, detail)
+    this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY, detail, 'outfit')
+    this.agentHairs = passengerMesh(PASSENGER_INSTANCE_CAPACITY, detail, 'hair')
+    this.agentBags = passengerMesh(PASSENGER_INSTANCE_CAPACITY, detail, 'bag')
     this.agents.visible = oldVisible
+    this.agentHairs.visible = oldVisible
+    this.agentBags.visible = oldVisible
     this.ctx.scene.add(this.agents)
-    this.draw = this.drawRecord(this.agents)
+    this.ctx.scene.add(this.agentHairs)
+    this.ctx.scene.add(this.agentBags)
+    this.draw = this.drawRecord(this.agents, this.agentHairs, this.agentBags)
     this.renderedKey = ''
     this.snapshotVersion++
   }
@@ -338,6 +389,8 @@ export class CrowdSystem extends SceneSystem {
   clipMaterials(): THREE.Material[] {
     return [
       this.agents.material,
+      this.agentHairs.material,
+      this.agentBags.material,
       this.blobs.material,
       // The route preview is drawn in the station too: a cut that hides the floor
       // it lies on has to hide the line as well.
@@ -433,13 +486,14 @@ export class CrowdSystem extends SceneSystem {
       const y = frozen?.position.y ?? this.prev[p + 1] + (this.cur[o + 1] - this.prev[p + 1]) * alpha
       const z = frozen?.position.z ?? this.prev[p + 2] + (this.cur[o + 2] - this.prev[p + 2]) * alpha
       if (!this.agentLevelVisible(z)) continue
-      const appearance = passengerAppearance(id, this.appearanceScratch), height=appearance[1]
-      const offset=passengerActivityOffset(this.renderedActivities[i*4],this.renderedActivities[i*4+1],height,this.activityOffsetScratch)
-      const yaw=frozen?.yaw ?? this.yaws[i]
-      const ox=offset[2]*appearance[2]*Math.cos(yaw)-offset[0]*appearance[3]*Math.sin(yaw)
-      const oy=offset[2]*appearance[2]*Math.sin(yaw)+offset[0]*appearance[3]*Math.cos(yaw)
+      const spec = this.agentSpecs[i] ?? passengerSpec(id, this.specScratch)
+      const height = spec.heightScale
+      const offset = passengerActivityOffset(this.renderedActivities[i * 4], this.renderedActivities[i * 4 + 1], height, this.activityOffsetScratch, spec.bodyIndex)
+      const yaw = frozen?.yaw ?? this.yaws[i]
+      const ox = offset[2] * spec.depthScale * Math.cos(yaw) - offset[0] * spec.widthScale * Math.sin(yaw)
+      const oy = offset[2] * spec.depthScale * Math.sin(yaw) + offset[0] * spec.widthScale * Math.cos(yaw)
       this.pickVec.set(x, y, z + 0.12 * height)
-      this.pickTop.set(x+ox, y+oy, z + (1.7+offset[1]) * height)
+      this.pickTop.set(x + ox, y + oy, z + (spec.baseHeight + offset[1]) * height)
       consider(id)
     }
     staff?.((target, x, y, z, height) => {
@@ -474,7 +528,9 @@ export class CrowdSystem extends SceneSystem {
         if (!frozen) continue
         frozen.position.toArray(this.prev, i * 3)
         this.yaws[i] = frozen.yaw
-        const firstFrame = PASSENGER_WALK_PROFILES[passengerWalkProfile(this.cur[i * 6 + 5])].firstFrame
+        const id = this.cur[i * 6 + 5]
+        const spec = this.agentSpecs[i] ?? passengerSpec(id, this.specScratch)
+        const firstFrame = passengerWalkFirstFrame(passengerWalkProfile(id), spec.bodyIndex)
         this.gaitPhases[i] = (frozen.pose[0] - firstFrame + frozen.pose[2]) / PASSENGER_WALK_FRAMES
         this.gaitWeights[i] = frozen.pose[3]
         this.previousActivities[i] = packActivity(frozen.activity[0],frozen.activity[1],frozen.yaw)
@@ -584,7 +640,13 @@ export class CrowdSystem extends SceneSystem {
         this.gaitWeights[i] = 0
       }
       nextId.set(buffer[o + 5], i)
-      this.appearances.set(passengerAppearance(buffer[o + 5], this.appearanceScratch), i * 5)
+      const spec = passengerSpec(buffer[o + 5], this.agentSpecs[i])
+      this.agentSpecs[i] = spec
+      this.appearances[i * 5 + 0] = spec.outfitIndex
+      this.appearances[i * 5 + 1] = spec.heightScale
+      this.appearances[i * 5 + 2] = spec.depthScale
+      this.appearances[i * 5 + 3] = spec.widthScale
+      this.appearances[i * 5 + 4] = spec.tone
     }
     this.cur.set(buffer.subarray(0, floats))
     this.presentationFloors.clear()
@@ -759,12 +821,14 @@ export class CrowdSystem extends SceneSystem {
     if (camera) this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const alpha = Math.min(1, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs)
     const group = this.draw
-    group.count = 0; group.appearance = false
+    group.count = 0; group.bagCount = 0; group.appearance = false; group.bagAppearance = false
     const dt = this.playing && this.lastRenderTime > 0 ? Math.max(0, Math.min(0.05, (now - this.lastRenderTime) / 1000)) : 0
     this.lastRenderTime = now
     const pos = this.tmpP
     const n = this.agentCount
     const matArr = group.mesh.instanceMatrix.array as Float32Array
+    const hairMatArr = group.hairMesh.instanceMatrix.array as Float32Array
+    const bagMatArr = group.bagMesh.instanceMatrix.array as Float32Array
     const blobMatArr = this.blobs.instanceMatrix.array as Float32Array
     let followed = false
     let blobCount = 0
@@ -800,7 +864,8 @@ export class CrowdSystem extends SceneSystem {
         activityTime = priorActivity[1] + (activityEndTime(activityKind,priorActivity[1]) - priorActivity[1]) * alpha
         activity[2] = priorActivity[2]
       }
-      activityKind=passengerDisplayedActivity(activityKind,appearance[0],activityTime)
+      const spec = this.agentSpecs[i] ?? passengerSpec(id, this.specScratch)
+      activityKind = passengerDisplayedActivity(activityKind, id, activityTime)
       if (activityKind && activityKind !== 5 && activityKind !== 6 && activityKind !== 11) this.yaws[i] = activity[2]
       const travelled = passengerWalkDistance(this.cur[o + 3], dx, dy, cz - pz)
       const moving = travelled > 1e-5 ? 1 : 0
@@ -808,7 +873,7 @@ export class CrowdSystem extends SceneSystem {
       // Fore/aft mesh scaling changes the physical step length, including for
       // children. Phase uses the same distance as the displayed translation.
       const walkProfile = passengerWalkProfile(id)
-      const frames = passengerFrames(travelled * alpha / appearance[2], this.gaitPhases[i], this.gaitWeights[i], this.poseScratch, walkProfile)
+      const frames = passengerFrames(travelled * alpha / appearance[2], this.gaitPhases[i], this.gaitWeights[i], this.poseScratch, walkProfile, spec.bodyIndex)
       const frozen = this.frozen.get(id)
       if (frozen) {
         pos.copy(frozen.position)
@@ -816,18 +881,22 @@ export class CrowdSystem extends SceneSystem {
       }
       const shown = frozen?.pose ?? frames
       this.renderedPoses.set(shown, i * 4)
-      const activityPhase = ((frames[0] - PASSENGER_WALK_PROFILES[walkProfile].firstFrame) + frames[2]) / PASSENGER_WALK_FRAMES
+      const walkFirst = passengerWalkFirstFrame(walkProfile, spec.bodyIndex)
+      const activityPhase = ((frames[0] - walkFirst) + frames[2]) / PASSENGER_WALK_FRAMES
       const drawnActivity = frozen?.activity
       const at = i * 4
-      this.renderedActivities[at] = drawnActivity?.[0] ?? activityKind
-      this.renderedActivities[at+1] = drawnActivity?.[1] ?? activityTime
-      this.renderedActivities[at+2] = drawnActivity?.[2] ?? activityPhase
-      this.renderedActivities[at+3] = drawnActivity?.[3] ?? passengerActionChannel(activityKind,appearance[0],id,walkProfile)
+      const shownKind = drawnActivity?.[0] ?? activityKind
+      const shownTime = drawnActivity?.[1] ?? activityTime
+      const shownChannel = drawnActivity?.[3] ?? passengerActionChannel(activityKind, appearance[0], id, walkProfile)
+      this.renderedActivities[at] = shownKind
+      this.renderedActivities[at + 1] = shownTime
+      this.renderedActivities[at + 2] = drawnActivity?.[2] ?? activityPhase
+      this.renderedActivities[at + 3] = shownChannel
       // Only the crowd on the storeys that are actually drawn: an agent on a
       // hidden floor above (or a ghosted one below) would otherwise float over
       // the visible floor, reading as "seen through" it.
-      this.bodySphere.center.set(pos.x, pos.y, pos.z + appearance[1] * PASSENGER_CULL_HEIGHT_FRACTION)
-      this.bodySphere.radius = Math.max(appearance[1], appearance[2], appearance[3]) * PASSENGER_CULL_RADIUS_SCALE
+      this.bodySphere.center.set(pos.x, pos.y, pos.z + spec.baseHeight * appearance[1] * 0.5)
+      this.bodySphere.radius = Math.max(spec.baseHeight * appearance[1], appearance[2], appearance[3]) * PASSENGER_CULL_RADIUS_SCALE
       const drawn = this.agentsShown && this.agentLevelVisible(pos.z) && id !== this.followAgentId
         && (!camera || this.followAgentId !== null || this.frustum.intersectsSphere(this.bodySphere))
       if (drawn) {
@@ -843,16 +912,21 @@ export class CrowdSystem extends SceneSystem {
         if (group.ids[slot] !== id) {
           group.ids[slot] = id
           group.appearance = true
-          group.outfit.setX(slot, appearance[0])
-          const garment=PASSENGER_ACTIVITY_GARMENTS[appearance[0]]
-          group.garment.setXY(slot,garment[0],garment[1])
+          group.outfit.setX(slot, spec.outfitIndex)
+          const lib = PASSENGER_LIBRARY[spec.outfitIndex]
+          group.animePart.setXYZW(slot, spec.outfitIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
+          group.animeTile.setXYZW(slot, lib.tileX, lib.tileY, lib.sheet, 0)
+          group.hairPart.setXYZW(slot, spec.hairIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
           this.passengerColor.setRGB(appearance[4], appearance[4], appearance[4])
           group.mesh.setColorAt(slot, this.passengerColor)
         }
+        const handMode = Math.floor(shownChannel / PASSENGER_WALK_PROFILES.length)
+        const actClip = passengerActivityClip(spec.bodyIndex, shownKind, shownTime, handMode, this.actClipScratch)
         group.level.setX(slot, level)
         group.pose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
-        const ap = this.renderedActivities
-        group.activity.setXYZW(slot, ap[at], ap[at + 1], ap[at + 2], ap[at + 3])
+        group.activity.setXYZW(slot, actClip[0], actClip[1], actClip[2], actClip[3])
+        group.hairPose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
+        group.hairActivity.setXYZW(slot, actClip[0], actClip[1], actClip[2], actClip[3])
         const yaw = this.yaws[i]
         const cos = Math.cos(yaw), sin = Math.sin(yaw)
         const sx = appearance[2], sy = appearance[3], sz = appearance[1]
@@ -861,6 +935,23 @@ export class CrowdSystem extends SceneSystem {
         matArr[off + 4] = -sin * sy; matArr[off + 5] = cos * sy;  matArr[off + 6] = 0;   matArr[off + 7] = 0
         matArr[off + 8] = 0;         matArr[off + 9] = 0;         matArr[off + 10] = sz; matArr[off + 11] = 0
         matArr[off + 12] = pos.x;    matArr[off + 13] = pos.y;    matArr[off + 14] = pos.z; matArr[off + 15] = 1
+        for (let k = 0; k < 16; k++) hairMatArr[off + k] = matArr[off + k]
+
+        if (spec.bagIndex >= 0) {
+          const bSlot = group.bagCount++
+          if (group.bagIds[bSlot] !== id) {
+            group.bagIds[bSlot] = id
+            group.bagAppearance = true
+            group.bagPart.setXYZW(bSlot, spec.bagIndex, spec.bodyIndex, 0, spec.tone)
+            const hex = parseInt(spec.bagColorHex.slice(1), 16)
+            this.bagColor.setRGB(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255)
+            group.bagMesh.setColorAt(bSlot, this.bagColor)
+          }
+          group.bagPose.setXYZW(bSlot, shown[0], shown[1], shown[2], shown[3])
+          group.bagActivity.setXYZW(bSlot, actClip[0], actClip[1], actClip[2], actClip[3])
+          const bOff = bSlot * 16
+          for (let k = 0; k < 16; k++) bagMatArr[bOff + k] = matArr[off + k]
+        }
         if (contactShadowVisible(pos.z, this.ctx.activeZ, this.ctx.hideUI || this.ctx.cutaway,
           this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors)) {
           // Pack only active-storey shadows, avoiding ghost-floor overdraw and uploads.
@@ -879,23 +970,39 @@ export class CrowdSystem extends SceneSystem {
       }
       if (id === this.followAgentId) {
         followed = true
-        const offset=passengerActivityOffset(this.renderedActivities[i*4],this.renderedActivities[i*4+1],appearance[1],this.activityOffsetScratch)
-        const yaw=this.yaws[i],ox=offset[2]*appearance[2]*Math.cos(yaw)-offset[0]*appearance[3]*Math.sin(yaw),oy=offset[2]*appearance[2]*Math.sin(yaw)+offset[0]*appearance[3]*Math.cos(yaw)
-        this.onEyePose?.(pos.x+ox, pos.y+oy, pos.z + (PASSENGER_EYE_HEIGHT+offset[1]) * appearance[1], yaw)
+        const offset = passengerActivityOffset(this.renderedActivities[i * 4], this.renderedActivities[i * 4 + 1], appearance[1], this.activityOffsetScratch, spec.bodyIndex)
+        const yaw = this.yaws[i], ox = offset[2] * appearance[2] * Math.cos(yaw) - offset[0] * appearance[3] * Math.sin(yaw), oy = offset[2] * appearance[2] * Math.sin(yaw) + offset[0] * appearance[3] * Math.cos(yaw)
+        this.onEyePose?.(pos.x + ox, pos.y + oy, pos.z + (spec.eyeHeight + offset[1]) * appearance[1], yaw)
       }
 
     }
     group.mesh.count = group.count
+    group.hairMesh.count = group.count
+    group.bagMesh.count = group.bagCount
     if (group.count) {
-      const attributes = [group.pose, group.activity, group.mesh.instanceMatrix, group.level]
+      const attributes = [
+        group.pose, group.activity, group.mesh.instanceMatrix, group.level,
+        group.hairPose, group.hairActivity, group.hairMesh.instanceMatrix,
+      ]
       if (group.appearance) {
-        attributes.push(group.outfit)
-        attributes.push(group.garment)
+        attributes.push(group.outfit, group.animePart, group.animeTile, group.hairPart)
         if (group.mesh.instanceColor) attributes.push(group.mesh.instanceColor)
       }
       for (const attr of attributes) {
         attr.clearUpdateRanges()
         attr.addUpdateRange(0, group.count * attr.itemSize)
+        attr.needsUpdate = true
+      }
+    }
+    if (group.bagCount) {
+      const bagAttrs = [group.bagPose, group.bagActivity, group.bagMesh.instanceMatrix]
+      if (group.bagAppearance) {
+        bagAttrs.push(group.bagPart)
+        if (group.bagMesh.instanceColor) bagAttrs.push(group.bagMesh.instanceColor)
+      }
+      for (const attr of bagAttrs) {
+        attr.clearUpdateRanges()
+        attr.addUpdateRange(0, group.bagCount * attr.itemSize)
         attr.needsUpdate = true
       }
     }
@@ -922,6 +1029,8 @@ export class CrowdSystem extends SceneSystem {
     this.agentsShown = on
     this.staff.setVisible(on)
     this.agents.visible = on
+    this.agentHairs.visible = on
+    this.agentBags.visible = on
     this.blobs.visible = on
     if (!on) {
       this.agentRing.visible = false
@@ -1161,7 +1270,7 @@ export class CrowdSystem extends SceneSystem {
     // `blobs` wears the shared `mats.blob`, which the material set disposes itself.
     this.staff.dispose()
     this.agents.userData.disposePassenger()
-    for (const mesh of [this.agents, this.blobs]) {
+    for (const mesh of [this.agents, this.agentHairs, this.agentBags, this.blobs]) {
       mesh.geometry.dispose()
       if (mesh !== this.blobs) (mesh.material as THREE.Material).dispose()
       mesh.dispose()

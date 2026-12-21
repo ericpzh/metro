@@ -805,6 +805,8 @@ export class CctvMonitorSystem extends SceneSystem {
       child === this.trains.trainGroup ||
       child === this.roads.root ||
       child === this.crowd.agents ||
+      child === this.crowd.agentHairs ||
+      child === this.crowd.agentBags ||
       child === this.crowd.blobs ||
       child.userData.stationStaff === true
     ) return true

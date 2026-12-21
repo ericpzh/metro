@@ -118,8 +118,11 @@ a landing at each storey middle and intermediate storey floor with ≤ `STAIR_MA
 180° switchback and side-step forward lanes to preserve the first storey's two-lane footprint,
 and evaluating quarter-turn cells/shapes per flight pair via `stairQuarterTurnAt`), 30°
 escalators (`sim/escalators.ts`), flat step-free moving walkways (`sim/walkways.ts`),
-multi-storey mixed-interval lifts (`sim/lifts.ts`), gate policies and forecasts (`sim/gates.ts`,
-`sim/gateTraffic.ts`), head-house/doorway/virtual exits (`sim/exits.ts`), exact ramp underside
+multi-storey mixed-interval lifts (`sim/lifts.ts`), gate policies, forecasts, and non-blocking
+turnstile queueing/cabinet clearance (`sim/gates.ts`, `sim/gateTraffic.ts`, `sim/gateQueue.ts`:
+spaced rank slots `> PERSONAL_SPACE` with organic stagger, tail-joining, solid cabinet collision
+envelopes, lane-centreline `+0.15 m` passage steering, opposing exit-runway clearance, and
+neighbouring-gate corridor exclusion for queue fan-out), head-house/doorway/virtual exits (`sim/exits.ts`), exact ramp underside
 cuts (`sim/openings.ts`, `sim/rampSurface.ts`), and single-verdict placement rules
 (`sim/placement.ts`). See [rails-and-vertical.md](references/rails-and-vertical.md).
 

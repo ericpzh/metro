@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 // One-command Unity -> Web sync pipeline for the modular anime-people library.
+// Updates BOTH the model lab (`model/public/anime-people/`, http://localhost:5175/)
+// AND the web game crowd pack (`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`,
+// http://localhost:5174/).
 //
 // Usage:
 //   npm run sync:anime-people
 //   npm run sync:anime-people -- --rebuild-unity   # also rebakes Unity Resources/AnimePeople/ first
 //   npm run sync:anime-people -- --skip-compare    # skip re-rendering the 24 1024px URP comparison snapshots
+//   npm run sync:anime-people -- --skip-game-bake  # skip baking game/public/anime-crowd/
 //   npm run sync:anime-people -- --skip-build      # skip `npm run build:model`
 //   npm run sync:anime-people -- --batch           # force Unity batchmode instead of live Editor
 //
@@ -22,6 +26,7 @@ const args = new Set(process.argv.slice(2));
 
 const rebuildUnity = args.has('--rebuild-unity');
 const skipCompare = args.has('--skip-compare');
+const skipGameBake = args.has('--skip-game-bake');
 const skipBuild = args.has('--skip-build');
 const forceBatch = args.has('--batch');
 
@@ -97,7 +102,7 @@ function detectLiveEditor() {
   }
 }
 
-console.log(`[sync:anime-people] rebuildUnity=${rebuildUnity} skipCompare=${skipCompare} skipBuild=${skipBuild}`);
+console.log(`[sync:anime-people] rebuildUnity=${rebuildUnity} skipCompare=${skipCompare} skipGameBake=${skipGameBake} skipBuild=${skipBuild}`);
 
 if (detectLiveEditor()) {
   console.log('[sync:anime-people] Live Unity Editor detected — compiling & syncing via Pipeline CLI...');
@@ -150,6 +155,11 @@ if (detectLiveEditor()) {
   }
 }
 
+if (!skipGameBake) {
+  console.log('[sync:anime-people] Baking web game crowd pack (game/public/anime-crowd/ + anime-crowd-meta.json)...');
+  run(process.execPath, [resolve(ROOT, 'tools', 'bake-anime-game-pack.mjs')]);
+}
+
 console.log('[sync:anime-people] Running anime-people unit & integrity tests...');
 run(process.execPath, ['--test', resolve(ROOT, 'model', 'test', 'anime-people.test.mjs')]);
 
@@ -162,4 +172,4 @@ if (!skipBuild) {
   }
 }
 
-console.log('[sync:anime-people] Done! Open http://localhost:5175/anime-people and http://localhost:5175/anime-compare');
+console.log('[sync:anime-people] Done! Model lab: http://localhost:5175/anime-people & /anime-compare | Game: http://localhost:5174/');
