@@ -123,7 +123,11 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     while keeping click, `surface` flood, `pick`, and touch tap intact.
   - Material painting exposes one collapsed `Tab`-cycling mode tile (`PaintFolder.tsx`
     with isometric `PaintModeArt` in `AttributeArt.tsx`) cycling `single` (`单块`) →
-    `surface` (`整面`) → `volume` (`整块`). Horizontal `surfaceRegion`/`fillSurface`
+    `surface` (`整面`) → `volume` (`整块`). `LeftRail.tsx` derives the open nested submenu
+    through `subMenuForTool(tool, moduleType, paintBase)` (`app/rail/helpers.ts`) so
+    picking or switching a material finish (in both Web and Unity) collapses the prior
+    finish's drawer and opens `paint:<baseFinishId>` while still letting a second click on
+    the active tile toggle it closed (`PaintFolder.tsx`, guarded by `rail-families.test.mjs`). Horizontal `surfaceRegion`/`fillSurface`
     (`build/model/Paint.ts`) and Unity `StationFinishEdits.FloodRegion` require an open
     shared cell edge (`shapeContains` / `StationCellRules.Contains`) so ceiling/floor
     floods never cross sealed 45° `tri-plan` or `half-wall` partitions. `volumeFaces` /

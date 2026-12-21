@@ -201,6 +201,18 @@ export function subMenuForModule(moduleType: string): SubMenuKey | null {
 }
 
 /**
+ * Which nested sub-menu owns the active tool selection, or null when it owns none.
+ * Covers both module families (`subMenuForModule`) and material paint brushes
+ * (`paint:<baseFinishId>`), so picking a finish or switching tools opens the
+ * matching sub-menu and collapses the previous one.
+ */
+export function subMenuForTool(tool: Tool, moduleType: string, paintFinish: string): SubMenuKey | null {
+  if (tool === 'paint') return `paint:${finishBaseId(paintFinish)}`
+  if (tool === 'module') return subMenuForModule(moduleType)
+  return null
+}
+
+/**
  * The placed platform/tunnel run the 结构 folder edits, if the selection is one
  * (§7.2 rail editing). Shared by the shell — selecting a rail reveals the 结构
  * folder — and the 轨道 folder itself, which edits the run or, when null, the

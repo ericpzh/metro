@@ -72,8 +72,13 @@ export function PaintFolder({ subMenu, onToggleSubMenu }: { subMenu: SubMenuKey 
                     active={tool === 'paint' && finishBaseId(paintFinish) === f.id}
                     submenu={subMenu === menu}
                     onClick={() => {
+                      const alreadyActive = tool === 'paint' && finishBaseId(paintFinish) === f.id
                       st().selectPaintFinish(colourMenu ? customFinishId(f.id, colourFor(f.id)) : f.id)
-                      onToggleSubMenu(menu)
+                      if (!alreadyActive) {
+                        if (subMenu !== menu) onToggleSubMenu(menu)
+                      } else {
+                        onToggleSubMenu(menu)
+                      }
                     }} />
                 ),
               }

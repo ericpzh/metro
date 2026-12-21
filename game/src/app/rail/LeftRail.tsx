@@ -9,8 +9,8 @@ import { useLanguage } from '../i18n.ts'
 import { useEffect, useRef, useState } from 'react'
 import { FACILITY_OPTIONS, folderForModule, folderTiles, isFacilityBrush, useStore } from '../store.ts'
 import type { ModuleFolder, Tool } from '../store.ts'
-import { FINISH_LIST } from '../../sim/finishes.ts'
-import { RAIL_FOLDERS, RAIL_FOLDER_LABEL_KEYS, RAIL_SECTIONS, RAIL_SECTION_LABEL_KEYS, REVEAL_SETTLE_MS, armedRailTile, findSelectedTrack, revealScrollDelta, subMenuForModule, toolsFolderTiles, zoneFolderTiles } from './helpers.ts'
+import { FINISH_LIST, finishBaseId } from '../../sim/finishes.ts'
+import { RAIL_FOLDERS, RAIL_FOLDER_LABEL_KEYS, RAIL_SECTIONS, RAIL_SECTION_LABEL_KEYS, REVEAL_SETTLE_MS, armedRailTile, findSelectedTrack, revealScrollDelta, subMenuForTool, toolsFolderTiles, zoneFolderTiles } from './helpers.ts'
 import type { FolderKey, RailFolderKey, SubMenuKey } from './helpers.ts'
 import { Folder } from './shared/Folder.tsx'
 export { Folder } from './shared/Folder.tsx'
@@ -66,6 +66,8 @@ export function LeftRail(): React.ReactElement {
   useLanguage()
   const tool = useStore((s) => s.tool)
   const moduleType = useStore((s) => s.moduleType)
+  const paintFinish = useStore((s) => s.paintFinish)
+  const paintBase = finishBaseId(paintFinish)
   const zoneBrush = useStore((s) => s.zoneBrush)
   const selected = useStore((s) => s.selected)
   const stationModules = useStore((s) => s.station.modules)
@@ -74,14 +76,15 @@ export function LeftRail(): React.ReactElement {
   const prevEpochRef = useRef(stationEpoch)
 
   const [open, setOpen] = useState<Record<RailFolderKey, boolean>>(INITIAL_OPEN)
-  const [subMenu, setSubMenu] = useState<SubMenuKey | null>(() => subMenuForModule(moduleType))
+  const [subMenu, setSubMenu] = useState<SubMenuKey | null>(() => subMenuForTool(tool, moduleType, paintBase))
   const [hoverAnchor, setHoverAnchor] = useState<TileHoverAnchor | null>(null)
 
   useEffect(() => {
     if (prevEpochRef.current === stationEpoch) return
     prevEpochRef.current = stationEpoch
+    const st = useStore.getState()
     setOpen(INITIAL_OPEN)
-    setSubMenu(subMenuForModule(useStore.getState().moduleType))
+    setSubMenu(subMenuForTool(st.tool, st.moduleType, st.paintFinish))
     setHoverAnchor(null)
     if (railRef.current) railRef.current.scrollTop = 0
   }, [stationEpoch])
@@ -120,10 +123,10 @@ export function LeftRail(): React.ReactElement {
     setOpen((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
   }, [tool, zoneBrush, moduleType])
 
-  // Keep the sub-menu that owns the active piece open, and collapse the rest.
+  // Keep the sub-menu that owns the active piece or material open, and collapse the rest.
   useEffect(() => {
-    setSubMenu(subMenuForModule(moduleType))
-  }, [moduleType])
+    setSubMenu(subMenuForTool(tool, moduleType, paintBase))
+  }, [tool, moduleType, paintBase])
 
   useEffect(() => {
     const reveal = (e: Event): void => {

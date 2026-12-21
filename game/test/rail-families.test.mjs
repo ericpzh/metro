@@ -44,6 +44,7 @@ import {
   revealScrollDelta,
   showsAutoWalls,
   subMenuForModule,
+  subMenuForTool,
   toolsFolderTiles,
   zoneFolderTiles,
 } from '../src/app/rail/helpers.ts'
@@ -487,4 +488,18 @@ test('a tile already in view needs no scrolling, and one outside it does', () =>
   assert.equal(revealScrollDelta(box, { top: 480, bottom: 700 }), 700 + 8 - 500)
   // Taller than the box: its top is what is aligned, because that is where its label is.
   assert.equal(revealScrollDelta(box, { top: 150, bottom: 650 }), 150 - 8 - 100)
+})
+
+test('picking or switching a material finish opens that material submenu and collapses the previous one', () => {
+  assert.equal(subMenuForTool('paint', 'bench-steel-1', 'wall.concrete'), 'paint:wall.concrete')
+  assert.equal(subMenuForTool('paint', 'bench-steel-1', 'floor.marble#cccac4'), 'paint:floor.marble')
+  assert.equal(subMenuForTool('paint', 'bench-steel-1', 'wall.enamel#2f7ef2'), 'paint:wall.enamel')
+  assert.equal(subMenuForTool('module', 'bench-steel-1', 'floor.marble#cccac4'), 'bench')
+  assert.equal(subMenuForTool('module', 'bin', 'floor.marble#cccac4'), null)
+  assert.equal(subMenuForTool('select', 'bench-steel-1', 'floor.marble#cccac4'), null)
+  assert.equal(subMenuForTool('pick', 'bench-steel-1', 'wall.concrete'), null)
+
+  const leftRail = fs.readFileSync(new URL('../src/app/rail/LeftRail.tsx', import.meta.url), 'utf8')
+  assert.match(leftRail, /setSubMenu\(subMenuForTool\(tool,\s*moduleType,\s*paintBase\)\)/)
+  assert.match(leftRail, /\[tool,\s*moduleType,\s*paintBase\]/)
 })
