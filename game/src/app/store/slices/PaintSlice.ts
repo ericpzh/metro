@@ -58,10 +58,10 @@ export interface PaintSlice {
   setMarbleColour: (colour: number) => void
 }
 
-export const createPaintSlice: StateCreator<AppState, [], [], PaintSlice> = (set, get) => ({
-  paintMode: 'single',
-  paintBaseMode: 'single',
-  paintFinish: DEFAULT_MATERIAL,
+export const INITIAL_PAINT_STATE = {
+  paintMode: 'single' as PaintMode,
+  paintBaseMode: 'single' as PaintBaseMode,
+  paintFinish: DEFAULT_MATERIAL as FinishId,
   enamelColour: finishDef('wall.enamel').tint,
   ceramicColour: finishDef('wall.ceramic').tint,
   floorTileColour: finishDef('floor.tile').tint,
@@ -69,6 +69,10 @@ export const createPaintSlice: StateCreator<AppState, [], [], PaintSlice> = (set
   aluzincColour: finishDef('roof.aluzinc').tint,
   metalCeilingColour: finishDef('ceil.metal').tint,
   marbleColour: finishDef('floor.marble').tint,
+}
+
+export const createPaintSlice: StateCreator<AppState, [], [], PaintSlice> = (set, get) => ({
+  ...INITIAL_PAINT_STATE,
 
   // 取色 is a mode the player leaves the moment they pick a face, so it never
   // becomes the brush's setting; only 单块 / 整面 replace what `resumePaintMode`

@@ -7,7 +7,7 @@ import type { Root } from 'react-dom/client'
 import { App } from './App.tsx'
 import { UiErrorBoundary } from './UiErrorBoundary.tsx'
 import { Lab } from './Lab.tsx'
-import { initSim, useStore } from './store.ts'
+import { initSim, resetToolsForStation, useStore } from './store.ts'
 import { toData } from '../build/model.ts'
 import { AUTOSAVE_INTERVAL_MS, readAutosaveEntry, watchAutosave } from './autosave.ts'
 import { demoStationForPath, gamePathFor } from './demoRoute.ts'
@@ -77,11 +77,11 @@ function restoreWebAutosaveIntoStore(): boolean {
     if (!restored) return false
     const previous = useStore.getState().station
     useStore.setState({
+      ...resetToolsForStation(restored.state),
       station: restored.state,
       past: [],
       future: [],
       selected: null,
-      moveDraft: null,
       stationEpoch: useStore.getState().stationEpoch + 1,
       activeZ: openingLevel(restored.state, restored.activeLevel),
     })
@@ -246,7 +246,11 @@ export function renderGame(root: Root, intent?: WebLaunchIntent): void {
           const restored = readAutosaveEntry(storage)
           if (restored) {
             const previous = useStore.getState().station
-            useStore.setState({ station: restored.state, activeZ: openingLevel(restored.state, restored.activeLevel) })
+            useStore.setState({
+              ...resetToolsForStation(restored.state),
+              station: restored.state,
+              activeZ: openingLevel(restored.state, restored.activeLevel),
+            })
             forgetDocumentCaches(previous.cells, previous.modules, restored.state.cells, restored.state.modules)
           }
         }

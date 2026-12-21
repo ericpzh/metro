@@ -238,6 +238,8 @@ export interface ToolAdapter {
   adoptHostTool(hostTool: unknown): boolean
   /** Unsubscribe from the store. */
   dispose(): void
+  /** Forget cached send/adopt keys so the next push re-syncs the host after a station switch. */
+  reset(): void
   /** The last command key sent (for a verifier or a test). */
   lastKey(): string
 }
@@ -291,6 +293,10 @@ export function createToolAdapter(options: ToolAdapterOptions): ToolAdapter {
   return {
     push,
     adoptHostTool,
+    reset: () => {
+      previousKey = ''
+      lastHostTool = ''
+    },
     dispose: unsubscribe,
     lastKey: () => previousKey,
   }

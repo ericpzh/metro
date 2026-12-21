@@ -14,7 +14,7 @@ import { App } from '../app/windows/AppShell.tsx'
 import { UiErrorBoundary } from '../app/UiErrorBoundary.tsx'
 import { ViewCube } from '../app/ViewCube.tsx'
 import type { ViewCubeAdapter } from '../app/ViewCubeAdapter.ts'
-import { moduleLabel, useStore } from '../app/store.ts'
+import { moduleLabel, resetToolsForStation, useStore } from '../app/store.ts'
 import { getLanguage, initLanguage, useLanguage } from '../app/i18n.ts'
 import { isBenchmarkPath } from '../app/languageRoute.ts'
 import { msg, subscribeLanguage, t } from '../sim/i18n.ts'
@@ -44,7 +44,7 @@ import { parse } from '../persistence/save.ts'
 import { attachCanvasCameraGestures, attachViewStateBridge, createStationCameraPort, createUnityViewCubeAdapter } from './cameraAdapter.ts'
 import { attachCanvasToolPointer } from './pointerInput.ts'
 import { readSectionHot, syncViewportCanvasClasses, toolPointerPosition, type CustomToolCursor } from './viewportCursor.ts'
-import { createToolAdapter, rightClaimedByTool } from './toolAdapter.ts'
+import { createToolAdapter, rightClaimedByTool, type ToolAdapter } from './toolAdapter.ts'
 import { noticeKey, noticeText, type BuildOutcome } from './editNotices.ts'
 import { UnityExplodedView } from './UnityExplodedView.tsx'
 import { UnityBenchmarkRoute } from './UnityBenchmarkRoute.tsx'
@@ -462,8 +462,10 @@ function UnityShellRoot({
 
 let adoptedStoreRevision = -1
 let adoptedStoreSession = ''
+let adoptedStoreEpoch = -1
 let activeAutosave: WebGlAutosaveController | null = null
 let activeLineSelection: LineSelectionTracker | null = null
+let activeToolAdapter: ToolAdapter | null = null
 let activeStartScreen = false
 
 function reconcileRailLineSelection(snapshot: StationSnapshot, lines: ReturnType<typeof useStore.getState>['station']['lines']): void {
@@ -505,6 +507,7 @@ function adopt(snapshot: StationSnapshot): void {
     // Skip parsing multi-MiB station JSON into Zustand and never touch WebGL autosave or
     // dismiss #game-loading ahead of `UnityStartScreen`'s preferences + frame handoff.
     adoptedStoreRevision = -1
+    adoptedStoreEpoch = -1
     stationBridge.noteAdopted(snapshot.revision, 0, adoptionTarget)
     return
   }
@@ -524,9 +527,19 @@ function adopt(snapshot: StationSnapshot): void {
     const level = number(state.level, openingLevel(parsed.state, parsed.activeLevel))
     const speed = number(state.speed, 1)
     const running = state.playing === true || state.running === true || state.playing === 'true'
-    useStore.setState({ station: parsed.state, activeZ: level, speed, playing: running })
+    const stationSwitched = adoptedStoreSession !== snapshot.sessionId || adoptedStoreEpoch !== snapshot.stationEpoch
+    if (stationSwitched) activeToolAdapter?.reset()
+    useStore.setState({
+      ...(stationSwitched ? { ...resetToolsForStation(parsed.state), selected: null } : {}),
+      station: parsed.state,
+      activeZ: level,
+      speed,
+      playing: running,
+      stationEpoch: snapshot.stationEpoch,
+    })
     adoptedStoreRevision = snapshot.revision
     adoptedStoreSession = snapshot.sessionId
+    adoptedStoreEpoch = snapshot.stationEpoch
     reconcileRailLineSelection(snapshot, parsed.state.lines)
     activeAutosave?.noteCommit({
       sessionId: snapshot.sessionId,
@@ -911,6 +924,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     subscribe: listener => useStore.subscribe(listener),
     applyHostTool: tool => { useStore.getState().setTool(tool) },
   })
+  activeToolAdapter = toolAdapter
   let previousLevel = Number.NaN
   const unsubscribeLevel = useStore.subscribe(state => {
     if (startScreenActive) return
@@ -1278,6 +1292,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     startScreenActive = active
     activeStartScreen = active
     if (active) {
+      adoptedStoreEpoch = -1
       measureChip.hidden = true
     } else {
       persistedInGameLang = getLanguage()
@@ -1479,6 +1494,8 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     autosave.dispose()
     if (activeLineSelection === lineSelection) activeLineSelection = null
     lineSelection.clear()
+    if (activeToolAdapter === toolAdapter) activeToolAdapter = null
+    adoptedStoreEpoch = -1
     activeStartScreen = false
     unsubscribeInGameLanguage()
     unsubscribeTheme()

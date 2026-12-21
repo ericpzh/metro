@@ -203,6 +203,20 @@ namespace Metro.App {
             settings.RemoveAll();
         }
 
+        /// <summary>
+        /// Reset the committed tool and settings when a new station is loaded (new/open/demo/autosave).
+        /// Keeps tool and settings generations monotonic so any in-flight pointer event from the
+        /// previous station is rejected as stale.
+        /// </summary>
+        public static void ResetForNewStation() {
+            bool toolChanged = !string.Equals(active, "select", StringComparison.Ordinal);
+            bool hadSettings = settings.Count > 0;
+            active = "select";
+            settings.RemoveAll();
+            if (toolChanged) generation++;
+            if (hadSettings) settingsGeneration++;
+        }
+
         public static JObject ToJson() => new JObject {
             ["tool"] = active,
             ["generation"] = generation,

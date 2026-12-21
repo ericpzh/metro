@@ -221,7 +221,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     stored autosave (recording the live `activeZ`) every
     `AUTOSAVE_INTERVAL_MS` (`300_000 ms`,
     5 min) plus `pagehide`/`visibilitychange`, and invalidates immediately on
-    `stationEpoch` changes.
+    `stationEpoch` changes. Every station load (`loadFromText`, `newStation`,
+    `loadReference`, and Web autosave restore) also applies `resetToolsForStation`
+    (`StationSlice.ts` + `INITIAL_TOOL_STATE`/`INITIAL_RAIL_STATE`/`INITIAL_PAINT_STATE`),
+    resetting `tool`/`previousTool` to `select`, clearing `moveDraft`/`pickDraft`/sign-editor
+    state and previews (`Viewport.tsx`), and resetting `LeftRail.tsx` folders/scroll on
+    `stationEpoch` changes (`game/test/load-reset-tools.test.mjs`).
 - **Interactive tutorial (`app/windows/tutorial/`):** Persists step/hidden state in
   `metro-game.tutorial.v1` and auto-disables on `/benchmark` routes. The dimming
   overlay leaves pointer, wheel, orbit, and keyboard shortcuts live; practice steps

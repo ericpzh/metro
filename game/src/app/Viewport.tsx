@@ -526,7 +526,7 @@ export function Viewport(): React.ReactElement {
     setBuildMeasure(null)
     useStore.getState().cancelMove(false)
     clearToolPreview(sceneRef.current, true)
-  }, [tool])
+  }, [tool, stationEpoch])
 
   // Rotating (R), switching the equipment, or cycling its width, direction,
   // 闸机's lane or fence, and the 方块 tool's 半墙 mode or the side R stepped it to

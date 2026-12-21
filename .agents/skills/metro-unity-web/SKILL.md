@@ -165,8 +165,12 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
 - **Authoritative history, unsaved-close prompt, line selection, carried moves, theme sync, WebGL autosave & WebView2 links/files:**
   `StationGameHost` publishes `canUndo`, `canRedo`, `unsaved` (state-token tracked across
   edits/undo/redo and cleared only on confirmed `station.save { markSaved: true, savedRevision }`,
-  not read-only `includeDocument` reads), and monotonic `stationEpoch` (cleared unconditionally on
-  non-edit station loads) so `TopBar.tsx` undo/redo buttons stay authoritative, WebGL warns via
+  not read-only `includeDocument` reads), and monotonic `stationEpoch` (on every
+  non-edit station load, `StationGameHost.OnCommitted` also calls
+  `StationToolSelection.ResetForNewStation()` and clears `Picked`/`PaintPick`/`Notice`,
+  while `main.tsx` `adopt()` detects `stationEpoch` switches or Start Screen re-entry,
+  applies `resetToolsForStation`, updates `stationEpoch`, and re-syncs fresh defaults
+  via `toolAdapter.reset()`, preserving tools on same-epoch resyncs) so `TopBar.tsx` undo/redo buttons stay authoritative, WebGL warns via
   `beforeunload` (`unsavedClose.ts`), and desktop `StationDesktopUiPresenter` intercepts
   `Application.wantsToQuit` (`ShouldBlockQuitForUnsavedChanges`) to show the top-layer
   `CloseConfirmDialog` (`closePrompt` → `app.close.{cancel,quit}`); `lineSelection.ts` activates host-created lines (`reserveAdd`/`bindAdd`/`trackAdd`)

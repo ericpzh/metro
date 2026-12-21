@@ -69,11 +69,22 @@ export function LeftRail(): React.ReactElement {
   const zoneBrush = useStore((s) => s.zoneBrush)
   const selected = useStore((s) => s.selected)
   const stationModules = useStore((s) => s.station.modules)
+  const stationEpoch = useStore((s) => s.stationEpoch)
   const railRef = useRef<HTMLDivElement>(null)
+  const prevEpochRef = useRef(stationEpoch)
 
   const [open, setOpen] = useState<Record<RailFolderKey, boolean>>(INITIAL_OPEN)
   const [subMenu, setSubMenu] = useState<SubMenuKey | null>(() => subMenuForModule(moduleType))
   const [hoverAnchor, setHoverAnchor] = useState<TileHoverAnchor | null>(null)
+
+  useEffect(() => {
+    if (prevEpochRef.current === stationEpoch) return
+    prevEpochRef.current = stationEpoch
+    setOpen(INITIAL_OPEN)
+    setSubMenu(subMenuForModule(useStore.getState().moduleType))
+    setHoverAnchor(null)
+    if (railRef.current) railRef.current.scrollTop = 0
+  }, [stationEpoch])
 
   const showHoverFor = (target: EventTarget | null): void => {
     const rail = railRef.current

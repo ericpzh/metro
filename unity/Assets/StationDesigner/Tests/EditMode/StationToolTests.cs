@@ -200,4 +200,23 @@ public class StationToolTests {
         Assert.That(StationToolSelection.Active, Is.EqualTo("inspect"));
         Assert.That(StationToolSelection.Generation, Is.Zero);
     }
+
+    [Test]
+    public void ResetForNewStationDefaultsToSelectAndClearsSettingsMonotonically() {
+        string code, reason;
+        handler.TryHandle(Command("tool.set"), new JObject {
+            ["tool"] = "block",
+            ["settings"] = new JObject { ["autoWalls"] = true, ["moduleType"] = "bench" },
+        }, out code, out reason);
+        int genBefore = StationToolSelection.Generation;
+        int settingsGenBefore = StationToolSelection.SettingsGeneration;
+
+        StationToolSelection.ResetForNewStation();
+
+        Assert.That(StationToolSelection.Active, Is.EqualTo("select"));
+        Assert.That(StationToolSelection.Settings.Count, Is.Zero);
+        Assert.That(StationToolSelection.Generation, Is.GreaterThan(genBefore),
+            "tool generation advances monotonically so in-flight pointers from the prior save are rejected");
+        Assert.That(StationToolSelection.SettingsGeneration, Is.GreaterThan(settingsGenBefore));
+    }
 }

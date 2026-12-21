@@ -71,5 +71,6 @@ export {
   placementPreviewKey,
 } from './store/catalog.ts'
 
+export { resetToolsForStation } from './store/slices/StationSlice.ts'
 export { signModuleWithPreview } from './store/slices/SignSlice.ts'
 export { setFrameHandler, setRouteHandler, selectSimAgent, initSim, rebuildSim } from './store/slices/SimSlice.ts'

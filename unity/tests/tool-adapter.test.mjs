@@ -493,3 +493,20 @@ test('stair-block is a standalone top-level access tile in the shared Unity shel
     useStore.setState(before)
   }
 })
+
+test('adapter.reset forgets cached keys so a station switch re-syncs default tool settings to the host', () => {
+  const { adapter, sent, notify } = setup(toolState({ tool: 'select' }))
+  try {
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].tool, 'select')
+    notify()
+    assert.equal(sent.length, 1, 'unchanged state does not re-send')
+    adapter.reset()
+    notify()
+    assert.equal(sent.length, 2, 'reset forces the next store update to push defaults to the host')
+    assert.equal(sent[1].tool, 'select')
+    assert.equal(sent[1].settings.moduleType, 'gate')
+  } finally {
+    adapter.dispose()
+  }
+})

@@ -64,14 +64,18 @@ export interface RailSlice {
   updateRail: (trackId: string, patch: { line?: string; trackBed?: TrackBed; bridgeRailing?: BridgeRailing; catenaryStyle?: TrackCatenaryStyle; bridgeStopper?: BridgeStopper }) => void
 }
 
-export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, get) => ({
+export const INITIAL_RAIL_STATE = {
   railLineId: '',
-  railDir: 'up',
+  railDir: 'up' as RailDirection,
   railRot: 0,
-  railCatenaryStyle: 'canopy',
-  trackBed: 'concrete',
+  railCatenaryStyle: 'canopy' as 'canopy' | 'gantry',
+  trackBed: 'concrete' as TrackBed,
   tunnelLength: 32,
-  tunnelLining: 'round',
+  tunnelLining: 'round' as TunnelLining,
+}
+
+export const createRailSlice: StateCreator<AppState, [], [], RailSlice> = (set, get) => ({
+  ...INITIAL_RAIL_STATE,
   setTunnelLining: (tunnelLining) => set({ tunnelLining }),
 
   setRailLine: (id) => set({ railLineId: id }),

@@ -32,7 +32,31 @@ import { stationHostCommit } from '../../stationHostBridge.ts'
 import { loadSim, rebuildSim } from './SimSlice.ts'
 import { openingLevel } from '../../openingLevel.ts'
 import { floorsEqual } from '../../../sim/floors.ts'
+import { makeSignBoards } from '../../../sim/sign.ts'
 import type { StaffRole } from '../../../sim/stationStaff.ts'
+import { INITIAL_TOOL_STATE } from './ToolSlice.ts'
+import { INITIAL_RAIL_STATE } from './RailSlice.ts'
+import { INITIAL_PAINT_STATE } from './PaintSlice.ts'
+
+/**
+ * Fresh tool, rail, paint, pick, move and sign-editor defaults for a newly
+ * loaded station. Loading a save, starting a new station, opening a demo or
+ * restoring an autosave must never carry the previous station's active tool,
+ * cut mode, brush, rotation or drafts forward.
+ */
+export function resetToolsForStation(station: StationState): Partial<AppState> {
+  return {
+    ...INITIAL_TOOL_STATE,
+    ...INITIAL_RAIL_STATE,
+    ...INITIAL_PAINT_STATE,
+    moveDraft: null,
+    pickDraft: null,
+    signEditorFor: null,
+    signComposing: false,
+    signPreview: null,
+    currentBoards: makeSignBoards(undefined, station),
+  }
+}
 
 /** Most undo frames. */
 const UNDO_MAX_FRAMES = 40
@@ -157,7 +181,17 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     // previous station and there is no redo branch into this one.
     const previous = get().station
     const s = r.state
-    set({ station: s, past: [], future: [], version: get().version + 1, geometryVersion: get().geometryVersion + 1, stationEpoch: get().stationEpoch + 1, activeZ: openingLevel(s, r.activeLevel), selected: null, moveDraft: null })
+    set({
+      ...resetToolsForStation(s),
+      station: s,
+      past: [],
+      future: [],
+      version: get().version + 1,
+      geometryVersion: get().geometryVersion + 1,
+      stationEpoch: get().stationEpoch + 1,
+      activeZ: openingLevel(s, r.activeLevel),
+      selected: null,
+    })
     loadSim(toData(s))
     // The retired document is not on the new station's history, so release the
     // station-sized derived indexes rather than keeping them alive with it.
@@ -297,7 +331,17 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
   newStation: () => {
     const previous = get().station
     const s = toState(emptyStation())
-    set({ station: s, past: [], future: [], version: get().version + 1, geometryVersion: get().geometryVersion + 1, stationEpoch: get().stationEpoch + 1, activeZ: s.levelBase, selected: null, moveDraft: null })
+    set({
+      ...resetToolsForStation(s),
+      station: s,
+      past: [],
+      future: [],
+      version: get().version + 1,
+      geometryVersion: get().geometryVersion + 1,
+      stationEpoch: get().stationEpoch + 1,
+      activeZ: s.levelBase,
+      selected: null,
+    })
     loadSim(toData(s))
     forgetDocumentCaches(previous.cells, previous.modules, s.cells, s.modules)
   },
@@ -308,7 +352,17 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     const repaired = toStateRepairing(doc)
     const previous = get().station
     const s = repaired.state
-    set({ station: s, past: [], future: [], version: get().version + 1, geometryVersion: get().geometryVersion + 1, stationEpoch: get().stationEpoch + 1, activeZ: openingLevel(s, doc.activeLevel), selected: null, moveDraft: null })
+    set({
+      ...resetToolsForStation(s),
+      station: s,
+      past: [],
+      future: [],
+      version: get().version + 1,
+      geometryVersion: get().geometryVersion + 1,
+      stationEpoch: get().stationEpoch + 1,
+      activeZ: openingLevel(s, doc.activeLevel),
+      selected: null,
+    })
     loadSim(toData(s), REFERENCE_BOOT)
     forgetDocumentCaches(previous.cells, previous.modules, s.cells, s.modules)
     if (repaired.droppedCells + repaired.droppedModules > 0) {

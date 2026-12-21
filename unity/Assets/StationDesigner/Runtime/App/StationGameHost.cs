@@ -1989,6 +1989,10 @@ namespace Metro.App {
                 StationPointerRouter.CancelActiveGesture(this, StationEditHost.Ensure());
                 StationEditSession.ClearSelection();
                 StationEditSession.ClearHistory();
+                StationEditSession.Picked = null;
+                StationEditSession.PaintPick = null;
+                StationEditSession.Notice = null;
+                StationToolSelection.ResetForNewStation();
                 activeLevel = info.Document == null ? 0 : info.Document.OpeningLevel;
                 lastLevelBase = info.Document == null ? 0 : info.Document.LevelBase;
                 lastFloors = info.Document?.Floors;
