@@ -23,6 +23,7 @@ Verified against root `package.json` (each builds its required bundle unless not
 | `npm run check:perf-tools` | `tools/check-perf-tools.mjs` (`data:` page smoke check) | Chrome CDP V8 `Profiler` CPU profile export and `Tracing` stream capture |
 | `npm run check:render-batching` | Builds `game/`, runs `tools/check-render-batching.mjs` | Production GLSL/WebGL compilation, draw reduction, open/closed train triangles (`--no-multi-draw`, `--software-gpu`) |
 | `npm run check:roads` | Builds `game/`, runs `tools/check-road-placement.mjs` | Live pointer road node placement, 1 pick/press, preview handles, commit |
+| `npm run check:start-settings` | Builds `game/` + `dist-unity-ui`, runs `tools/check-start-settings.mjs` | Web & Unity start-menu Settings live previews (language, theme, UI scale/reset, audio/music, graphics/FSR/AA, edge scrolling, share stats), Back/Esc revert, and Confirm persistence |
 | `npm run check:stats:reports` | `tools/check-stats-reports.mjs` (local `stats/` Worker + temp D1) | Public feedback/bug/save-share board end-to-end against isolated local D1 |
 | `npm run check:tutorial` | Builds `game/`, runs `tools/check-game-tutorial.mjs` | Bilingual tutorial flow, controls, music toggle, spotlights, keycaps, reload/opt-out |
 

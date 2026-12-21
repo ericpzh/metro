@@ -832,7 +832,20 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
   `groundDisplayBand` / `floorBandOrGround` when `1F != 0` (while `z < 0` pillars
   stay in `B1`); both `ceilingCells.ts` and `StationCellMesher.cs` /
   `StationCellMeshWorkspace.cs` exclude virtual/painted/untagged `z = 0` ground
-  cells from suspended-ceiling inference.
+  cells from suspended-ceiling inference. For `隐藏地面` (`hideGround` /
+  `HideGround`), keep Web (`levelSlicing.ts` `isGradeModule`, `ModuleSystem.ts`,
+  `LevelSystem.ts`) and Unity (`StationViewFeature.IsGradeModule`,
+  `RoleOfModule`, `StationScenePicker.ModuleRoleForVisibility`,
+  `StationInstancedPrefabChunk.Build`/`RegisterInto`, `StationFamilyRenderers`
+  `OutdoorChunkKey`, and `StationModuleGroups` `EquipChunkKey`/`SurfaceGroup` +
+  grass buckets) in sync: bind every non-structural module anchored at `z = 0`
+  (`sidewalk`, `lawn`/grass, `tree`, `road`, `street-lamp`, `traffic-light`,
+  `fence`, `bench`, `bin`, `busstop`, etc.) to `HideGround` (propagating
+  `GradeOwned` on instanced prefab/surface/grass chunks), while keeping `z != 0`
+  decor and `z = 0` entrance/exit or structural assemblies (`exit`, `guidepost`,
+  `track`, `platform-edge`, `psd`, `psd-end`, `stair`, `escalator`, `lift`,
+  `walkway`, `glass`, `door`, `roof`, `pillar`, `hanger`) visible. Verify with
+  `game/test/ground-visibility.test.mjs` and Unity `StationVisibilityTests`.
 - **Storey slicing (`显示其他层` / `hideAbove`)**: Keep Web (`levelSlicing.ts` /
   `LevelSystem.ts`) and Unity (`StationVisibility.cs`) aligned: `hideAbove`
   hides upper storeys only on **occupied underground** levels (`activeZ < 0` and
@@ -1353,7 +1366,7 @@ Run from the repository root (`package.json`):
 | Unity local WebGL, Windows `.exe`, MSIX & Steam | `npm start unity` (`127.0.0.1:8787/game/`) · `npm run build:unity` · `npm run build:unity:windows` · `npm run build:unity:msix` · `npm run build:unity:steam` · `npm run deploy:unity:steam` |
 | Production builds & local preview | `npm run build` (`web`) · `npm run build:game` · `npm run build:model` · `npm run build:stats` · `npm run preview:local` (`:4173`) |
 | Tests & audits | `npm run test:game` · `npm run test:perf` · `npm run test:unity` · `npm run test:stats` · `npm run audit:i18n` |
-| Browser checks (site, UI & stats) | `npm run check:demos` · `npm run check:tutorial` · `npm run check:roads` · `npm run check:info-panel` · `npm run check:stats:reports` |
+| Browser checks (site, UI & stats) | `npm run check:demos` · `npm run check:tutorial` · `npm run check:start-settings` · `npm run check:roads` · `npm run check:info-panel` · `npm run check:stats:reports` |
 | Browser checks (render, LOD & perf) | `npm run check:render-batching` · `npm run check:equipment-lod` · `npm run check:geometry-detail` · `npm run check:passenger-lod` · `npm run check:perf-tools` |
 | Bakes, art & demo video | `npm run bake:passengers` · `npm run art:models` · `npm run video:plan` · `npm run video:demo` |
 | Benchmarks & profiles | `npm run bench:sim` · `npm run profile:sim` · `npm run bench:browser` · `npm run profile:browser` · `npm run bench:sim-stalls` · `npm run bench:demo-load` (full list in [references/perf-benchmarks.md](references/perf-benchmarks.md)) |
