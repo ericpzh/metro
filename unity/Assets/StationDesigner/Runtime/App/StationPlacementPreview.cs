@@ -986,8 +986,24 @@ namespace Metro.App {
             lastFacePreview = preview;
             lastFacePreviewVersion = preview.Version;
             if (preview.TunnelId.Length > 0 && TryBlockerBounds(preview.TunnelId, out var casing)) {
-                casing.Expand(SelectionPad * 2f);
-                BuildLineBox(casing, preview.Mode == "erase" ? RefusalOutlineMaterial() : SelectionMaterial(), cellOwned);
+                if (preview.Mode == "volume") {
+                    casing.Expand(SelectionPad * 2f);
+                    BuildLineBox(casing, SelectionMaterial(), cellOwned);
+                } else {
+                    const float pad = 0.01f;
+                    const float thin = 0.015f;
+                    var min = casing.min;
+                    var max = casing.max;
+                    var faceBox = preview.Face switch {
+                        StationFace.Top => new Bounds(new Vector3(casing.center.x, max.y + pad, casing.center.z), new Vector3(casing.size.x, thin, casing.size.z)),
+                        StationFace.Bottom => new Bounds(new Vector3(casing.center.x, min.y - pad, casing.center.z), new Vector3(casing.size.x, thin, casing.size.z)),
+                        StationFace.E => new Bounds(new Vector3(max.x + pad, casing.center.y, casing.center.z), new Vector3(thin, casing.size.y, casing.size.z)),
+                        StationFace.W => new Bounds(new Vector3(min.x - pad, casing.center.y, casing.center.z), new Vector3(thin, casing.size.y, casing.size.z)),
+                        StationFace.N => new Bounds(new Vector3(casing.center.x, casing.center.y, max.z + pad), new Vector3(casing.size.x, casing.size.y, thin)),
+                        _ => new Bounds(new Vector3(casing.center.x, casing.center.y, min.z - pad), new Vector3(casing.size.x, casing.size.y, thin)),
+                    };
+                    BuildBox(faceBox, PaintFaceMaterial(preview), cellOwned);
+                }
                 StationEditSession.Ghost = Summary("faces");
                 return;
             }

@@ -587,12 +587,17 @@ export class PaintTool extends ToolController {
     const stair = pickedId ? st.station.modules.find((m) => m.id === pickedId) : undefined
     if (stair?.type === 'track' && hasRoundTunnel(stair)) {
       info.preventDefault()
+      const face = dominantFace(moduleHit?.normal ?? info.hit?.normal ?? [0, 0, 1])
       if (st.paintMode === 'pick') {
-        st.setPaintFinish(stair.cfg.tunnelFinish ?? DEFAULT_MATERIAL)
+        st.setPaintFinish(stair.cfg.surfaceFinishes?.[face] ?? stair.cfg.tunnelFinish ?? DEFAULT_MATERIAL)
         st.resumePaintMode()
         return
       }
-      const next = paintTunnelCasing(st.station, stair.id, info.button === 2 ? null : st.paintFinish)
+      const next = info.button === 2
+        ? paintTunnelCasing(st.station, stair.id, null, face)
+        : st.paintMode === 'volume'
+          ? paintTunnelCasing(st.station, stair.id, st.paintFinish)
+          : paintTunnelCasing(st.station, stair.id, st.paintFinish, face)
       if (next !== st.station) st.commit(next)
       return
     }
@@ -615,7 +620,11 @@ export class PaintTool extends ToolController {
         st.resumePaintMode()
         return
       }
-      const next = paintTrackSurface(st.station, stair.id, face, info.button === 2 ? null : st.paintFinish)
+      const next = info.button === 2
+        ? paintTrackSurface(st.station, stair.id, face, null)
+        : st.paintMode === 'volume'
+          ? paintTrackSurface(st.station, stair.id, undefined, st.paintFinish)
+          : paintTrackSurface(st.station, stair.id, face, st.paintFinish)
       if (next !== st.station) st.commit(next)
       return
     }

@@ -468,8 +468,15 @@ Unity UI when packaging a Windows preview.
 For metro tunnels, keep the Web `sim/tunnel.ts` and Unity `StationTunnelRules`
 in sync. Derive placement bounds, the casing mesh, and the bottom of the rail
 bed from the same casing dimensions so a stacked track clears the lower bore
-while retaining its rail elevation. Keep the exterior finish on `tunnelFinish`
-and let the material brush target it from an exposed liner in cutaway. Keep
+while retaining its rail elevation. Support per-face exterior materials
+(`n`/`s`/`e`/`w`/`top`/`bottom` in `cfg.surfaceFinishes`, falling back to legacy
+uniform `cfg.tunnelFinish` on round casings and migrating remaining faces on
+single-face erase) across all tunnel types (`round` casing via multi-material
+groups in `TunnelModel.ts` / `AddTrackConcretePart` in `StationModuleGroups.cs`,
+`blocks` shell cells + `track-bed`, and `none` `track-bed`), let the material
+brush target each face (and all six faces in `volume` mode, including from an
+exposed round liner in cutaway) in `PaintTool.ts` and `StationPaintTool.cs`, and
+highlight the aimed face in `StationPlacementPreview.ShowFaces`. Keep
 fixtures as standalone `tunnel-fixture` records (and keep `'tunnel-fixture'` in
 `STATIC_TYPES` in both `batchStaticModule.ts` and `equipmentBatches.ts` so
 high-detail hardware batches across modules), mount round-bore cable racks

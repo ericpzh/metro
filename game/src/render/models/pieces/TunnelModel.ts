@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Module, TunnelFixture } from '../../../sim/types.ts'
-import type { TrackModule } from '../../../sim/track.ts'
+import { rotateLocal, type TrackModule } from '../../../sim/track.ts'
 import { TUNNEL_CENTRE, TUNNEL_FIXTURE_SIZE, TUNNEL_RADIUS, type TunnelCasing } from '../../../sim/tunnel.ts'
 import { placeLocal, slab, type ModelMaterials } from '../PieceBuilder.ts'
 import { atLeastBalanced, isHighDetail, isLowDetail, tierBeamGeometry, tierCylinderGeometry, tierSegments } from '../tierGeometry.ts'
@@ -243,7 +243,13 @@ export function buildStandaloneTunnelFixture(mod: Extract<Module, { type: 'tunne
 type Point = [number, number, number]
 
 /** A square-sided sleeve with an open, circular void cut through both ends. */
-export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: TrackModule, casingDimensions: TunnelCasing, finish?: THREE.Material): void {
+export function buildRoundTunnel(
+  g: THREE.Group,
+  mats: ModelMaterials,
+  mod: TrackModule,
+  casingDimensions: TunnelCasing,
+  finish?: THREE.Material | readonly (THREE.Material | undefined)[],
+): void {
   const sectors = tierSegments(48, 24, 12)
   const step = 2 * Math.PI / sectors
   const high = isHighDetail()
@@ -263,31 +269,52 @@ export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: Trac
   const positions: number[] = [], normals: number[] = [], colors: number[] = [], indices: number[] = [], uvs: number[] = []
   const concrete = new THREE.Color(0xa8a49a)
   const joint = new THREE.Color(0x69675f)
-  const casing = new THREE.Color(finish ? 0xffffff : 0x888b89)
+  const unpaintedCasing = new THREE.Color(0x888b89)
+  const paintedCasing = new THREE.Color(0xffffff)
+  const paintedBottomCasing = new THREE.Color(0.6, 0.6, 0.6)
+  // Per-local-face finish materials: [+x, -x, +y, -y, +z, -z]
+  const faceFinishes: readonly (THREE.Material | undefined)[] = Array.isArray(finish)
+    ? finish
+    : [finish, finish, finish, finish, finish, finish]
+  const rot = ((mod.rot ?? 0) % 4 + 4) % 4
+  const ox = mod.x + 0.5, oy = mod.y + 0.5, oz = mod.z
   const lampSpacing = Math.min(5, mod.w)
   const lampCount = Math.ceil(mod.w / lampSpacing - .5)
   const lampAngle = leftBore < TUNNEL_RADIUS ? 2.24 : Math.PI * .80
   const lampX = (index: number) => start + (index + .5) * lampSpacing
-  const quad = (a: Point, b: Point, c: Point, d: Point, normal: Point, shades: readonly THREE.Color[]) => {
+  const quad = (a: Point, b: Point, c: Point, d: Point, normal: Point, shades: readonly THREE.Color[], docUv = false, bucket?: number[]) => {
     const first = positions.length / 3
     const cross = new THREE.Vector3().subVectors(new THREE.Vector3(...b), new THREE.Vector3(...a))
       .cross(new THREE.Vector3().subVectors(new THREE.Vector3(...c), new THREE.Vector3(...a)))
+    const [rnx, rny] = docUv ? rotateLocal(rot, normal[0], normal[1]) : [0, 0]
+    const anx = Math.abs(rnx), any = Math.abs(rny), anz = Math.abs(normal[2])
+    const horizontal = anz >= Math.max(anx, any)
     for (const [i, point] of [a, b, c, d].entries()) {
       positions.push(...point)
       normals.push(...normal)
       colors.push(...shades[i].toArray())
-      uvs.push(normal[0] ? point[1] : point[0], normal[2] ? point[1] : point[2])
+      if (docUv) {
+        const [rx, ry] = rotateLocal(rot, point[0], point[1])
+        const docX = ox + rx, docY = oy + ry, docZ = oz + point[2]
+        uvs.push(horizontal || any > anx ? docX : docY, horizontal ? docY : docZ)
+      } else {
+        uvs.push(normal[0] ? point[1] : point[0], normal[2] ? point[1] : point[2])
+      }
     }
-    if (cross.dot(new THREE.Vector3(...normal)) > 0) indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
-    else indices.push(first, first + 2, first + 1, first, first + 3, first + 2)
+    const target = bucket ?? indices
+    if (cross.dot(new THREE.Vector3(...normal)) > 0) target.push(first, first + 1, first + 2, first, first + 2, first + 3)
+    else target.push(first, first + 2, first + 1, first, first + 3, first + 2)
   }
-  const addMesh = (name: string, material: THREE.Material) => {
+  const addMesh = (name: string, material: THREE.Material | THREE.Material[], groups?: readonly { start: number; count: number; materialIndex: number }[]) => {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
     geometry.setIndex(indices)
+    if (groups) {
+      for (const grp of groups) geometry.addGroup(grp.start, grp.count, grp.materialIndex)
+    }
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = name
     // 隐藏墙壁: the bore's casing and lining are the tunnel's walls.
@@ -295,7 +322,23 @@ export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: Trac
     g.add(mesh)
     positions.length = normals.length = colors.length = indices.length = uvs.length = 0
   }
-  const flat = (a: Point, b: Point, c: Point, d: Point, normal: Point) => quad(a, b, c, d, normal, [casing, casing, casing, casing])
+  const casingBuckets = new Map<THREE.Material, number[]>()
+  const casingMatOrder: THREE.Material[] = []
+  const casingBucketFor = (mat: THREE.Material): number[] => {
+    let list = casingBuckets.get(mat)
+    if (!list) {
+      list = []
+      casingBuckets.set(mat, list)
+      casingMatOrder.push(mat)
+    }
+    return list
+  }
+  const flatFace = (a: Point, b: Point, c: Point, d: Point, normal: Point, localFaceIndex: number) => {
+    const faceMat = faceFinishes[localFaceIndex]
+    const mat = faceMat ?? mats.outdoorSurface
+    const shade = faceMat ? (normal[2] < -0.5 ? paintedBottomCasing : paintedCasing) : unpaintedCasing
+    quad(a, b, c, d, normal, [shade, shade, shade, shade], !!faceMat, casingBucketFor(mat))
+  }
   // Explicit corners keep the outer faces planar even when the casing is wider than it is tall.
   const corners = [Math.atan2(top, right), Math.PI - Math.atan2(top, left), Math.PI + Math.atan2(bottom, left), 2 * Math.PI - Math.atan2(bottom, right)]
   const rimAngles = [...Array.from({ length: sectors }, (_, i) => i * step), ...corners]
@@ -308,18 +351,34 @@ export function buildRoundTunnel(g: THREE.Group, mats: ModelMaterials, mod: Trac
   }
   for (let i = 0; i < rimAngles.length; i++) {
     const a = rimAngles[i], b = rimAngles[i + 1] ?? 2 * Math.PI
-    for (const [x, sign] of [[start, -1], [end, 1]]) {
+    for (const [x, sign, faceIdx] of [[start, -1, 1], [end, 1, 0]] as const) {
       // Recess the profile slightly behind the rail bed end to keep their concrete faces distinct.
       const innerX = x - sign * .012
-      flat(outer(x, a), outer(x, b), rimInner(innerX, b), rimInner(innerX, a), [sign, 0, 0])
+      flatFace(outer(x, a), outer(x, b), rimInner(innerX, b), rimInner(innerX, a), [sign, 0, 0], faceIdx)
     }
   }
+  // Corners order: 0 = +z (top -> idx 4), 1 = -y (left -> idx 3), 2 = -z (bottom -> idx 5), 3 = +y (right -> idx 2)
+  const sideFaceIndices = [4, 3, 5, 2] as const
   for (let i = 0; i < 4; i++) {
     const a = corners[i], b = corners[(i + 1) % 4]
     const outward: Point = i === 0 ? [0, 0, 1] : i === 1 ? [0, -1, 0] : i === 2 ? [0, 0, -1] : [0, 1, 0]
-    flat(outer(start, a), outer(end, a), outer(end, b), outer(start, b), outward)
+    flatFace(outer(start, a), outer(end, a), outer(end, b), outer(start, b), outward, sideFaceIndices[i]!)
   }
-  addMesh('tunnel-casing', finish ?? mats.outdoorSurface)
+  if (casingMatOrder.length <= 1) {
+    const only = casingMatOrder[0] ?? mats.outdoorSurface
+    const list = casingBuckets.get(only)
+    if (list) indices.push(...list)
+    addMesh('tunnel-casing', only)
+  } else {
+    const groups: { start: number; count: number; materialIndex: number }[] = []
+    for (let m = 0; m < casingMatOrder.length; m++) {
+      const list = casingBuckets.get(casingMatOrder[m]!)!
+      const groupStart = indices.length
+      indices.push(...list)
+      groups.push({ start: groupStart, count: list.length, materialIndex: m })
+    }
+    addMesh('tunnel-casing', casingMatOrder, groups)
+  }
 
   const ringCount = low ? 1 : Math.ceil(mod.w / 1.25)
   const panelSpan = Math.max(1, Math.round(sectors / 6))

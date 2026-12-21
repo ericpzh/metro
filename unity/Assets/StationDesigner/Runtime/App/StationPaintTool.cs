@@ -407,20 +407,21 @@ namespace Metro.App {
             string mode = ArmedMode();
             string finish = ArmedFinish();
             if (button == 2) mode = "erase";
-            if (IsTunnelCasing(hit)) {
+            if (IsTunnelCasing(hit) || IsTrackSurface(hit)) {
                 preview = TunnelPreview(hit, mode, finish);
                 StationEditSession.Paint = preview;
                 if (mode == "pick") {
-                    var painted = hit.Module.Config.Text("tunnelFinish");
+                    bool roundTunnel = StationTunnelRules.IsRound(hit.Module.Config);
+                    string lifted = EffectiveTrackFaceFinish(hit.Module.Config, preview.Face, roundTunnel);
                     StationEditSession.PaintPick = new JObject {
                         ["cell"] = new JArray(hit.Module.X, hit.Module.Y, hit.Module.Z),
                         ["face"] = StationFaces.Name(preview.Face),
-                        ["finish"] = painted.Length > 0 ? painted : StationFinishIds.DefaultMaterial,
+                        ["finish"] = lifted,
                     };
                     return true;
                 }
                 gesture = new StationPaintGesture {
-                    TunnelId = hit.Module.Id, Mode = mode, Finish = finish, Revision = host.CurrentRevision,
+                    TunnelId = hit.Module.Id, Face = preview.Face, Mode = mode, Finish = finish, Revision = host.CurrentRevision,
                 };
                 return true;
             }
@@ -552,7 +553,7 @@ namespace Metro.App {
                 StationEditSession.Paint = preview;
                 return;
             }
-            if (gesture == null && IsTunnelCasing(hit)) {
+            if (gesture == null && (IsTunnelCasing(hit) || IsTrackSurface(hit))) {
                 CancelProgressiveJob();
                 preview = TunnelPreview(hit, ArmedMode(), ArmedFinish());
                 StationEditSession.Paint = preview;
@@ -781,14 +782,66 @@ namespace Metro.App {
                 Cancel();
                 var tunnel = host.Index.GetModule(current.TunnelId);
                 if (tunnel == null) { reason = "no-face"; return false; }
+                bool roundTunnel = StationTunnelRules.IsRound(tunnel.Config);
                 string finish = current.Mode == "erase" ? "" : current.Finish;
-                if (tunnel.Config.Text("tunnelFinish") == finish) return false;
                 var draft = StationModulePlacement.DraftOf(tunnel);
-                if (finish.Length == 0) draft.Config.Remove("tunnelFinish");
-                else draft.Set("tunnelFinish", finish);
+                if (current.Mode == "volume") {
+                    if (roundTunnel) {
+                        if (tunnel.Config.Text("tunnelFinish") == finish && !tunnel.Config.Has("surfaceFinishes")) return false;
+                        draft.Config.Remove("surfaceFinishes");
+                        draft.JsonKeys.Remove("surfaceFinishes");
+                        if (finish.Length == 0) draft.Config.Remove("tunnelFinish");
+                        else draft.Set("tunnelFinish", finish);
+                    } else {
+                        var all = ReadSurfaceFinishes(tunnel.Config);
+                        if (finish.Length == 0) {
+                            if (all.Count == 0) return false;
+                            draft.Config.Remove("surfaceFinishes");
+                            draft.JsonKeys.Remove("surfaceFinishes");
+                        } else {
+                            bool same = all.Count == AllTrackFaces.Length;
+                            if (same) {
+                                foreach (var f in AllTrackFaces) {
+                                    if (!string.Equals((string)all[f], finish, StringComparison.Ordinal)) { same = false; break; }
+                                }
+                            }
+                            if (same) return false;
+                            var nextAll = new JObject();
+                            foreach (var f in AllTrackFaces) nextAll[f] = finish;
+                            draft.SetJson("surfaceFinishes", nextAll.ToString(Newtonsoft.Json.Formatting.None));
+                        }
+                    }
+                } else {
+                    string faceKey = StationFaces.Name(current.Face);
+                    var surfaceFinishes = ReadSurfaceFinishes(tunnel.Config);
+                    string baseFinish = roundTunnel ? tunnel.Config.Text("tunnelFinish") : "";
+                    string currentFace = surfaceFinishes.TryGetValue(faceKey, out var tok) ? (string)tok ?? "" : baseFinish;
+                    if (string.Equals(currentFace, finish, StringComparison.Ordinal)) return false;
+                    if (finish.Length == 0) {
+                        if (roundTunnel && baseFinish.Length > 0) {
+                            foreach (var f in AllTrackFaces) {
+                                if (!string.Equals(f, faceKey, StringComparison.Ordinal) && !surfaceFinishes.ContainsKey(f)) {
+                                    surfaceFinishes[f] = baseFinish;
+                                }
+                            }
+                            draft.Config.Remove("tunnelFinish");
+                        }
+                        surfaceFinishes.Remove(faceKey);
+                    } else if (roundTunnel && string.Equals(baseFinish, finish, StringComparison.Ordinal)) {
+                        surfaceFinishes.Remove(faceKey);
+                    } else {
+                        surfaceFinishes[faceKey] = finish;
+                    }
+                    if (surfaceFinishes.Count > 0) {
+                        draft.SetJson("surfaceFinishes", surfaceFinishes.ToString(Newtonsoft.Json.Formatting.None));
+                    } else {
+                        draft.Config.Remove("surfaceFinishes");
+                        draft.JsonKeys.Remove("surfaceFinishes");
+                    }
+                }
                 var patch = new StationCellPatch();
                 patch.ReplaceModule(draft);
-                return StationEditSession.TryApplyCells(host, patch, "paint tunnel", null, out _, out code);
+                return StationEditSession.TryApplyCells(host, patch, roundTunnel ? "paint tunnel" : "paint track", null, out _, out code);
             }
             if (current.PillarId.Length > 0) {
                 Cancel();
@@ -936,8 +989,34 @@ namespace Metro.App {
         /// <summary>Publish the aimed region into the session snapshot.</summary>
         public static void Publish() => StationEditSession.Paint = preview.HasPlan ? preview : null;
 
-        static bool IsTunnelCasing(StationSceneHit hit) => hit != null && hit.ModuleWins &&
-            hit.Module.Type == "track" && StationTunnelRules.IsRound(hit.Module.Config);
+        static readonly string[] AllTrackFaces = { "n", "s", "e", "w", "top", "bottom" };
+
+        static JObject ReadSurfaceFinishes(ModuleConfig config) {
+            var raw = config?.Json("surfaceFinishes");
+            if (string.IsNullOrEmpty(raw)) return new JObject();
+            try { return JObject.Parse(raw); } catch { return new JObject(); }
+        }
+
+        static string EffectiveTrackFaceFinish(ModuleConfig config, StationFace face, bool roundTunnel) {
+            var surfaceFinishes = ReadSurfaceFinishes(config);
+            string faceKey = StationFaces.Name(face);
+            if (surfaceFinishes.TryGetValue(faceKey, out var tok)) {
+                var value = (string)tok;
+                if (!string.IsNullOrEmpty(value)) return value;
+            }
+            if (roundTunnel) {
+                var legacy = config?.Text("tunnelFinish") ?? "";
+                if (legacy.Length > 0) return legacy;
+            }
+            return StationFinishIds.DefaultMaterial;
+        }
+
+        static bool IsTunnelCasing(StationSceneHit hit) => hit != null && hit.HasModule && hit.ModuleWins &&
+            hit.Module != null && hit.Module.Type == "track" && StationTunnelRules.IsRound(hit.Module.Config);
+
+        static bool IsTrackSurface(StationSceneHit hit) => hit != null && hit.HasModule && hit.ModuleWins &&
+            hit.Module != null && hit.Module.Type == "track" && !hit.Module.Config.Bool("bridge") &&
+            !StationTunnelRules.IsRound(hit.Module.Config);
 
         static bool IsPillar(StationSceneHit hit) => hit != null && hit.HasModule && hit.ModuleWins &&
             hit.Module != null && string.Equals(hit.Module.Type, "pillar", StringComparison.Ordinal);

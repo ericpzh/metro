@@ -5059,8 +5059,11 @@ namespace Metro.App.Views {
                 StationCoordinates.Point(new Vector3(module.X + .5f, module.Y + .5f, module.Z)),
                 ModulePlacement.Rotation(module.Rotation),
                 Vector3.one);
-            var surfaceFinishes = bridge == null && state.Finishes != null
+            var surfaceFinishes = bridge == null
                 ? ParseTrackSurfaceFinishes(module.Config.Json("surfaceFinishes")) : null;
+            if (surfaceFinishes != null && surfaceFinishes.Count > 0) {
+                state.Finishes ??= StationCellRenderer.AcquireLibrary(shader);
+            }
             var trackMeshes = new List<Mesh>(11);
             AddTrackConcretePart(root.transform, run.Bed, bedMaterial, state.Finishes, surfaceFinishes, trackToDocWorld, trackMeshes, "track-bed");
             AddTrackConcretePart(root.transform, run.Deck, deckMaterial, null, null, trackToDocWorld, trackMeshes, "track-deck");
@@ -5083,7 +5086,7 @@ namespace Metro.App.Views {
                 }
                 casing ??= TrackMaterialColor(shader, state, cache, "tunnel casing", new Color32(136, 139, 137, 255), .12f, 0);
                 AddTunnelParts(root.transform, StationTunnelMeshes.Lining(width, (int)depth, tunnelCasing),
-                    palette, trackMeshes, casing);
+                    palette, trackMeshes, casing, state.Finishes, surfaceFinishes, trackToDocWorld);
             }
             var grid = StationLevelGrid.FromDocument(document);
             var bands = StationModuleLevels.Of(module, grid);
@@ -5399,12 +5402,19 @@ namespace Metro.App.Views {
             };
         }
 
-        static void AddTunnelParts(Transform root, StationTunnelMeshes parts, TrackPreviewPalette palette, List<Mesh> ownedMeshes, Material casing = null) {
+        static void AddTunnelParts(Transform root, StationTunnelMeshes parts, TrackPreviewPalette palette, List<Mesh> ownedMeshes,
+            Material casing = null, StationFinishLibrary finishes = null, Dictionary<string, string> surfaceFinishes = null,
+            Matrix4x4? trackToDocWorld = null) {
             // The casing and lining are the bore's walls: they sit under a StationWallPart so
             // the view registry hides/fades them with 隐藏墙壁 while the rails stay drawn.
             var wallHolder = new GameObject("tunnel-walls", typeof(StationWallPart)).transform;
             wallHolder.SetParent(root, false);
-            AddTrackPart(wallHolder, parts.Casing, casing ?? palette.TunnelConcrete, ownedMeshes, StationTunnelMeshes.CasingPart);
+            if (trackToDocWorld.HasValue) {
+                AddTrackConcretePart(wallHolder, parts.Casing, casing ?? palette.TunnelConcrete, finishes, surfaceFinishes,
+                    trackToDocWorld.Value, ownedMeshes, StationTunnelMeshes.CasingPart);
+            } else {
+                AddTrackPart(wallHolder, parts.Casing, casing ?? palette.TunnelConcrete, ownedMeshes, StationTunnelMeshes.CasingPart);
+            }
             AddTrackPart(wallHolder, parts.Concrete, palette.TunnelConcrete, ownedMeshes, "tunnel-concrete-lining", parts.LiningColours);
             AddTrackPart(root, parts.Walkway, palette.Bed, ownedMeshes, "tunnel-service-walkway");
             AddTrackPart(root, parts.Steel, palette.Steel, ownedMeshes, "tunnel-fixture-steel");

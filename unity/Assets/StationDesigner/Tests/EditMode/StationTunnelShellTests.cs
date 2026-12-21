@@ -299,14 +299,16 @@ namespace Metro.EditModeTests {
                 Assert.IsTrue(hit.ModuleWins && hit.TunnelCasing, "the casing must win the actual scene pick");
                 hit.TunnelCasing = false; // A cutaway can expose lining while the casing is hidden.
                 StationToolSelection.TrySelect("paint", out _, out _);
-                StationToolSelection.ApplySettings(new JObject { ["paintFinish"] = "wall.enamel" });
+                StationToolSelection.ApplySettings(new JObject { ["paintMode"] = "single", ["paintFinish"] = "wall.enamel" });
                 var pointer = StationPointerEvent.Synthetic(100, 100, 800, 600, button: 0, timeMs: 0);
                 int revision = host.CurrentRevision;
                 Assert.IsTrue(StationPaintTool.Begin(host, hit, pointer, 0, out var reason), reason);
                 Assert.AreEqual(revision, host.CurrentRevision);
                 Assert.IsTrue(StationPaintTool.Finish(host, hit, pointer, out var code, out reason), code ?? reason);
                 var saved = StationDocumentReader.Read(host.SaveDocument(), StationSource.None);
-                Assert.AreEqual("wall.enamel", saved.Index.GetModule("track-source").Config.Text("tunnelFinish"));
+                var savedFinishes = JObject.Parse(saved.Index.GetModule("track-source").Config.Json("surfaceFinishes"));
+                Assert.AreEqual("wall.enamel", (string)savedFinishes["top"]);
+                Assert.AreEqual("wall.stainless", saved.Index.GetModule("track-source").Config.Text("tunnelFinish"));
                 Assert.AreEqual(revision + 1, host.CurrentRevision);
 
                 hit.Module = host.Index.GetModule("track-source");
@@ -315,11 +317,78 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual("wall.enamel", (string)StationEditSession.PaintPick["finish"]);
                 Assert.IsTrue(StationPaintTool.Begin(host, hit, pointer, 2, out reason), reason);
                 Assert.IsTrue(StationPaintTool.Finish(host, hit, pointer, out code, out reason), code ?? reason);
-                Assert.IsFalse(host.Index.GetModule("track-source").Config.Has("tunnelFinish"));
+                var afterErase = host.Index.GetModule("track-source").Config;
+                Assert.IsFalse(afterErase.Has("tunnelFinish"));
+                var remainingFinishes = JObject.Parse(afterErase.Json("surfaceFinishes"));
+                Assert.IsNull(remainingFinishes["top"]);
+                Assert.AreEqual("wall.stainless", (string)remainingFinishes["n"]);
+                Assert.AreEqual(5, remainingFinishes.Count);
             } finally {
                 StationPaintTool.Reset();
                 world.Dispose();
                 UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void AllTunnelTypesSupportIndependentPerFaceExteriorMaterials() {
+            var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
+            Assert.IsNotNull(catalogue);
+            var pointer = StationPointerEvent.Synthetic(100, 100, 800, 600, button: 0, timeMs: 0);
+            var faceSpecs = new (string Key, StationPoint Normal, string Finish)[] {
+                ("top", new StationPoint(0, 0, 1), "floor.tile"),
+                ("bottom", new StationPoint(0, 0, -1), "floor.marble"),
+                ("n", new StationPoint(0, 1, 0), "wall.enamel"),
+                ("s", new StationPoint(0, -1, 0), "wall.ceramic"),
+                ("e", new StationPoint(1, 0, 0), "wall.stainless"),
+                ("w", new StationPoint(-1, 0, 0), "wall.plaster"),
+            };
+
+            foreach (var lining in new[] { "round", "blocks", "none" }) {
+                var doc = JObject.Parse(Save());
+                var run = (JObject)doc["static"]["modules"][0];
+                run["cfg"]["tunnel"] = true;
+                run["cfg"]["tunnelLining"] = lining;
+                Assert.IsTrue(host.OpenDocument(doc.ToString(), "file").Accepted, lining);
+                StationToolSelection.TrySelect("paint", out _, out _);
+                foreach (var spec in faceSpecs) {
+                    var mod = host.Index.GetModule("track-source");
+                    var hit = new StationSceneHit {
+                        Module = mod,
+                        ModuleDistance = 1f,
+                        ModuleNormal = spec.Normal,
+                        TunnelCasing = lining == "round",
+                    };
+                    StationToolSelection.ApplySettings(new JObject { ["paintMode"] = "single", ["paintFinish"] = spec.Finish });
+                    Assert.IsTrue(StationPaintTool.Begin(host, hit, pointer, 0, out var reason), $"{lining}:{spec.Key}: {reason}");
+                    Assert.IsTrue(StationPaintTool.Finish(host, hit, pointer, out var code, out reason), $"{lining}:{spec.Key}: {code ?? reason}");
+                }
+
+                var painted = host.Index.GetModule("track-source");
+                var finishes = JObject.Parse(painted.Config.Json("surfaceFinishes"));
+                foreach (var spec in faceSpecs) {
+                    Assert.AreEqual(spec.Finish, (string)finishes[spec.Key], $"{lining}:{spec.Key}");
+                }
+
+                var root = new GameObject($"tunnel-per-face-{lining}");
+                var world = new StationWorldView(root.transform, $"tunnel-per-face-{lining}",
+                    new IStationViewRenderer[] { new StationStreetModuleRenderer() }, new StationViewAssets {
+                        Catalogue = catalogue,
+                        Shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color"),
+                    });
+                try {
+                    world.Build(host.Index.Document, host.Index);
+                    world.Activate();
+                    var renderers = root.GetComponentsInChildren<MeshRenderer>();
+                    var targetName = lining == "round" ? StationTunnelMeshes.CasingPart : "track-bed";
+                    var target = Array.Find(renderers, r => r.name == targetName);
+                    Assert.IsNotNull(target, $"{lining} missing {targetName}");
+                    Assert.AreEqual(6, target.sharedMaterials.Length, $"{lining} {targetName} should render 6 distinct face materials");
+                } finally {
+                    StationPaintTool.Reset();
+                    world.Dispose();
+                    UnityEngine.Object.DestroyImmediate(root);
+                }
             }
         }
 

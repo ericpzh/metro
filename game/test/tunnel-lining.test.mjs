@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
-import { toState, createModule, paintTunnelCasing } from '../src/build/model.ts'
+import { toState, createModule, paintFaces, paintTrackSurface, paintTunnelCasing } from '../src/build/model.ts'
 import { defaultLine, makeTrack, makeTunnel, placeTunnel, trackBlockReason } from '../src/build/rail.ts'
 import { blockReason, equipmentReason, moduleEnvelope } from '../src/sim/placement.ts'
 import { groundHoleAt } from '../src/sim/ground.ts'
@@ -12,6 +12,7 @@ import { buildModule, createModelMaterials, disposeModelMaterials, disposeObject
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { moduleAim } from '../src/app/tools/moduleAim.ts'
 import { EquipmentTool } from '../src/app/tools/EquipmentTool.ts'
+import { PaintTool } from '../src/app/tools/PaintTool.ts'
 import { useStore } from '../src/app/store.ts'
 import { stubCanvas } from './support/stub-canvas.mjs'
 
@@ -252,6 +253,156 @@ test('baked liner glow moves with the wall lamps and ends at the last mounted la
   } finally {
     disposeObject(paired)
     disposeObject(single)
+    disposeModelMaterials(mats)
+    globalThis.document = old
+  }
+})
+
+test('all tunnel types support independent per-face exterior materials, pick, and erase', () => {
+  const old = globalThis.document
+  globalThis.document = { createElement: () => ({ getContext: () => stubCanvas().g }) }
+  const mats = createModelMaterials()
+  const finishMats = new Map()
+  const finishFor = (id) => {
+    if (!finishMats.has(id)) {
+      const m = new THREE.MeshStandardMaterial({ name: id })
+      finishMats.set(id, m)
+    }
+    return finishMats.get(id)
+  }
+  const faceFinishes = {
+    n: 'wall.enamel',
+    s: 'wall.ceramic',
+    e: 'wall.stainless',
+    w: 'wall.plaster',
+    top: 'floor.tile',
+    bottom: 'floor.marble',
+  }
+  const faceNormals = {
+    n: [0, 1, 0],
+    s: [0, -1, 0],
+    e: [1, 0, 0],
+    w: [-1, 0, 0],
+    top: [0, 0, 1],
+    bottom: [0, 0, -1],
+  }
+  try {
+    // 1. Round tunnel: each of the 6 exterior faces takes an independent material across rotations
+    for (const rot of [0, 1, 2, 3]) {
+      const src = makeTrack({ id: `src-${rot}`, x: 2, y: 4, z: 0, rot, w: 4, d: 3, lineId: '1', power: 'catenary', dir: 'up' })
+      const round = makeTunnel(src, 1, 8, `round-${rot}`, undefined, 'round')
+      let state = { ...empty, modules: [round] }
+      for (const [face, fid] of Object.entries(faceFinishes)) {
+        state = paintTunnelCasing(state, round.id, fid, face)
+      }
+      const saved = parse(serialize(state)).state.modules[0]
+      assert.deepEqual(saved.cfg.surfaceFinishes, faceFinishes)
+
+      const built = buildModule(saved, { mats, data: { cells: [], modules: [saved], lines: [] }, finish: finishFor })
+      built.updateMatrixWorld(true)
+      const casing = built.getObjectByName('tunnel-casing')
+      assert.ok(casing && Array.isArray(casing.material), `rot=${rot} casing should use multi-material groups`)
+      assert.equal(casing.material.length, 6, `rot=${rot} casing should have 6 distinct face materials`)
+
+      // Verify each triangle's world normal maps to its expected face finish material
+      const normalMat = new THREE.Matrix3().getNormalMatrix(casing.matrixWorld)
+      const geo = casing.geometry
+      const idx = geo.index
+      const nor = geo.attributes.normal
+      const seenFaces = new Set()
+      for (const group of geo.groups) {
+        const mat = casing.material[group.materialIndex]
+        const v0 = idx.getX(group.start)
+        const wn = new THREE.Vector3(nor.getX(v0), nor.getY(v0), nor.getZ(v0)).applyMatrix3(normalMat).normalize()
+        const face = Math.abs(wn.z) >= Math.max(Math.abs(wn.x), Math.abs(wn.y))
+          ? (wn.z >= 0 ? 'top' : 'bottom')
+          : Math.abs(wn.x) >= Math.abs(wn.y)
+            ? (wn.x >= 0 ? 'e' : 'w')
+            : (wn.y >= 0 ? 'n' : 's')
+        assert.equal(mat, finishFor(faceFinishes[face]), `rot=${rot} face=${face} should use ${faceFinishes[face]}`)
+        seenFaces.add(face)
+      }
+      assert.equal(seenFaces.size, 6)
+      disposeObject(built)
+
+      // Erasing one face on a legacy tunnelFinish-painted round tunnel clears only that face
+      const legacy = paintTunnelCasing({ ...empty, modules: [round] }, round.id, 'wall.stainless')
+      assert.equal(legacy.modules[0].cfg.tunnelFinish, 'wall.stainless')
+      const erasedTop = paintTunnelCasing(legacy, round.id, null, 'top')
+      assert.equal(erasedTop.modules[0].cfg.tunnelFinish, undefined)
+      assert.equal(erasedTop.modules[0].cfg.surfaceFinishes.top, undefined)
+      assert.equal(erasedTop.modules[0].cfg.surfaceFinishes.n, 'wall.stainless')
+      assert.equal(Object.keys(erasedTop.modules[0].cfg.surfaceFinishes).length, 5)
+    }
+
+    // 2. PaintTool click, pick, erase, and volume on round, blocks, and none tunnels
+    for (const lining of ['round', 'blocks', 'none']) {
+      const station = placeTunnel({ ...empty, modules: [track] }, track.id, 4, [5, 5, 0], undefined, lining)
+      const tunnel = station.modules.at(-1)
+      useStore.setState({ station, tool: 'paint', paintMode: 'single', paintFinish: 'wall.enamel' })
+      let nextNormal = [0, 0, 1]
+      const tool = new PaintTool({
+        scene: () => ({ clearFaceGhost() {}, setModulePreview() {}, setCursor() {}, setFaceGhost() {} }),
+        pickModuleSurface: () => ({ moduleId: tunnel.id, normal: nextNormal }),
+        pickModule: () => tunnel.id,
+        solids: () => new Set(),
+        thins: () => new Map(),
+      })
+      const click = (button = 0) => tool.onDown({
+        clientX: 0, clientY: 0, button, shiftKey: false, pointerType: 'mouse',
+        hit: null, preventDefault() {},
+      })
+
+      // Paint top and north with different materials
+      nextNormal = faceNormals.top
+      useStore.setState({ paintMode: 'single', paintFinish: 'wall.enamel' })
+      click(0)
+      nextNormal = faceNormals.n
+      useStore.setState({ paintMode: 'single', paintFinish: 'wall.ceramic' })
+      click(0)
+      const afterTwo = useStore.getState().station.modules.find((m) => m.id === tunnel.id)
+      assert.equal(afterTwo.cfg.surfaceFinishes.top, 'wall.enamel', `${lining} top face`)
+      assert.equal(afterTwo.cfg.surfaceFinishes.n, 'wall.ceramic', `${lining} north face`)
+
+      // Eyedropper picks the exact face finish
+      nextNormal = faceNormals.n
+      useStore.setState({ paintMode: 'pick', paintFinish: 'floor.concrete' })
+      click(0)
+      assert.equal(useStore.getState().paintFinish, 'wall.ceramic', `${lining} pick north`)
+
+      // Right-click erases only the clicked face
+      nextNormal = faceNormals.top
+      useStore.setState({ paintMode: 'single' })
+      click(2)
+      const afterErase = useStore.getState().station.modules.find((m) => m.id === tunnel.id)
+      assert.equal(afterErase.cfg.surfaceFinishes.top, undefined, `${lining} erase top`)
+      assert.equal(afterErase.cfg.surfaceFinishes.n, 'wall.ceramic', `${lining} north preserved`)
+
+      // Blocks tunnel shell wall cells also take independent per-face materials
+      if (lining === 'blocks') {
+        const shellCell = useStore.getState().station.cells.find((c) => c.tags?.some((t) => t.startsWith('tunnel-shell:')))
+        assert.ok(shellCell, 'blocks tunnel creates exterior shell cells')
+        const paintedN = paintFaces(useStore.getState().station, [[shellCell.x, shellCell.y, shellCell.z]], 'n', 'wall.enamel')
+        const paintedS = paintFaces(paintedN, [[shellCell.x, shellCell.y, shellCell.z]], 's', 'wall.ceramic')
+        const updatedCell = paintedS.cells.find((c) => c.x === shellCell.x && c.y === shellCell.y && c.z === shellCell.z)
+        assert.equal(updatedCell.finish.n, 'wall.enamel')
+        assert.equal(updatedCell.finish.s, 'wall.ceramic')
+      }
+    }
+
+    // 3. No-lining & blocks track-bed per-face rendering via paintTrackSurface
+    const bare = makeTunnel(track, 1, 8, 'bare', undefined, 'none')
+    let bareState = { ...empty, modules: [bare] }
+    bareState = paintTrackSurface(bareState, bare.id, 's', 'wall.enamel')
+    bareState = paintTrackSurface(bareState, bare.id, 'bottom', 'floor.marble')
+    const builtBare = buildModule(bareState.modules[0], { mats, data: { cells: [], modules: bareState.modules, lines: [] }, finish: finishFor })
+    const bed = builtBare.getObjectByName('track-bed')
+    assert.ok(bed && Array.isArray(bed.material))
+    assert.equal(bed.material[3], finishFor('wall.enamel'))
+    assert.equal(bed.material[5], finishFor('floor.marble'))
+    disposeObject(builtBare)
+  } finally {
+    for (const m of finishMats.values()) m.dispose()
     disposeModelMaterials(mats)
     globalThis.document = old
   }
