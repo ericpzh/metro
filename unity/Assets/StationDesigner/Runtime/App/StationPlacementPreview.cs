@@ -985,24 +985,14 @@ namespace Metro.App {
             if (!bound || preview == null || preview.Mode == "pick") return;
             lastFacePreview = preview;
             lastFacePreviewVersion = preview.Version;
-            if (preview.TunnelId.Length > 0 && TryBlockerBounds(preview.TunnelId, out var casing)) {
+            if (preview.TunnelId.Length > 0 && TryTrackPaintBounds(preview.TunnelId, out var casing)) {
+                var faceMat = PaintFaceMaterial(preview);
                 if (preview.Mode == "volume") {
-                    casing.Expand(SelectionPad * 2f);
-                    BuildLineBox(casing, SelectionMaterial(), cellOwned);
+                    foreach (var f in new[] { StationFace.Top, StationFace.Bottom, StationFace.E, StationFace.W, StationFace.N, StationFace.S }) {
+                        BuildBox(BoxFaceBounds(casing, f), faceMat, cellOwned);
+                    }
                 } else {
-                    const float pad = 0.01f;
-                    const float thin = 0.015f;
-                    var min = casing.min;
-                    var max = casing.max;
-                    var faceBox = preview.Face switch {
-                        StationFace.Top => new Bounds(new Vector3(casing.center.x, max.y + pad, casing.center.z), new Vector3(casing.size.x, thin, casing.size.z)),
-                        StationFace.Bottom => new Bounds(new Vector3(casing.center.x, min.y - pad, casing.center.z), new Vector3(casing.size.x, thin, casing.size.z)),
-                        StationFace.E => new Bounds(new Vector3(max.x + pad, casing.center.y, casing.center.z), new Vector3(thin, casing.size.y, casing.size.z)),
-                        StationFace.W => new Bounds(new Vector3(min.x - pad, casing.center.y, casing.center.z), new Vector3(thin, casing.size.y, casing.size.z)),
-                        StationFace.N => new Bounds(new Vector3(casing.center.x, casing.center.y, max.z + pad), new Vector3(casing.size.x, casing.size.y, thin)),
-                        _ => new Bounds(new Vector3(casing.center.x, casing.center.y, min.z - pad), new Vector3(casing.size.x, casing.size.y, thin)),
-                    };
-                    BuildBox(faceBox, PaintFaceMaterial(preview), cellOwned);
+                    BuildBox(BoxFaceBounds(casing, preview.Face), faceMat, cellOwned);
                 }
                 StationEditSession.Ghost = Summary("faces");
                 return;
@@ -3632,6 +3622,55 @@ namespace Metro.App {
             material.SetOverrideTag("RenderType", "Transparent");
             material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             return material;
+        }
+
+        static Bounds BoxFaceBounds(Bounds box, StationFace face) {
+            const float pad = 0.01f;
+            const float thin = 0.015f;
+            var min = box.min;
+            var max = box.max;
+            return face switch {
+                StationFace.Top => new Bounds(new Vector3(box.center.x, max.y + pad, box.center.z), new Vector3(box.size.x, thin, box.size.z)),
+                StationFace.Bottom => new Bounds(new Vector3(box.center.x, min.y - pad, box.center.z), new Vector3(box.size.x, thin, box.size.z)),
+                StationFace.E => new Bounds(new Vector3(max.x + pad, box.center.y, box.center.z), new Vector3(thin, box.size.y, box.size.z)),
+                StationFace.W => new Bounds(new Vector3(min.x - pad, box.center.y, box.center.z), new Vector3(thin, box.size.y, box.size.z)),
+                StationFace.N => new Bounds(new Vector3(box.center.x, box.center.y, max.z + pad), new Vector3(box.size.x, box.size.y, thin)),
+                _ => new Bounds(new Vector3(box.center.x, box.center.y, min.z - pad), new Vector3(box.size.x, box.size.y, thin)),
+            };
+        }
+
+        /// <summary>Exact exterior paint bounds for a round tunnel casing or non-bridge track bed.</summary>
+        bool TryTrackPaintBounds(string moduleId, out Bounds bounds) {
+            bounds = default;
+            var mod = FindModule(moduleId);
+            if (mod == null || !string.Equals(mod.Type, "track", StringComparison.Ordinal)) {
+                return TryBlockerBounds(moduleId, out bounds);
+            }
+            if (StationTunnelRules.IsRound(mod.Config)) {
+                var host = StationGameHost.ResolveActive();
+                var activeIndex = host?.Index ?? index;
+                var all = activeIndex?.Document?.Modules;
+                var neighbors = new List<ModuleFacts>();
+                if (all != null) {
+                    for (int i = 0; i < all.Count; i++) neighbors.Add(all[i].Facts);
+                }
+                var casing = StationTunnelRules.Casing(mod.Facts, neighbors);
+                float centre = (mod.Depth - 1) * 0.5f;
+                StationFootprints.RotateLocal(mod.Rotation, -0.5, centre - casing.Negative, out double ax, out double ay);
+                StationFootprints.RotateLocal(mod.Rotation, mod.Width - 0.5, centre + casing.Positive, out double bx, out double by);
+                var minDoc = new Vector3(mod.X + 0.5f + (float)Math.Min(ax, bx), mod.Y + 0.5f + (float)Math.Min(ay, by), mod.Z + casing.Bottom);
+                var maxDoc = new Vector3(mod.X + 0.5f + (float)Math.Max(ax, bx), mod.Y + 0.5f + (float)Math.Max(ay, by), mod.Z + casing.Top);
+                bounds = new Bounds();
+                bounds.SetMinMax(StationCoordinates.Point(minDoc), StationCoordinates.Point(maxDoc));
+                return true;
+            }
+            StationFootprints.RotateLocal(mod.Rotation, -0.5, -0.5, out double p0x, out double p0y);
+            StationFootprints.RotateLocal(mod.Rotation, mod.Width - 0.5, mod.Depth - 0.5, out double p1x, out double p1y);
+            var bedMin = new Vector3(mod.X + 0.5f + (float)Math.Min(p0x, p1x), mod.Y + 0.5f + (float)Math.Min(p0y, p1y), mod.Z - 1f);
+            var bedMax = new Vector3(mod.X + 0.5f + (float)Math.Max(p0x, p1x), mod.Y + 0.5f + (float)Math.Max(p0y, p1y), mod.Z);
+            bounds = new Bounds();
+            bounds.SetMinMax(StationCoordinates.Point(bedMin), StationCoordinates.Point(bedMax));
+            return true;
         }
 
         /// <summary>The drawn bounds of one placed piece, for a refusal's red outline.</summary>

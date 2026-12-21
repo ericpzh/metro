@@ -555,7 +555,9 @@ namespace Metro.App {
             }
             if (gesture == null && (IsTunnelCasing(hit) || IsTrackSurface(hit))) {
                 CancelProgressiveJob();
-                preview = TunnelPreview(hit, ArmedMode(), ArmedFinish());
+                string mode = ArmedMode();
+                if (mode == "pick") { preview = new StationPaintPreview(); StationEditSession.Paint = null; return; }
+                preview = TunnelPreview(hit, mode, ArmedFinish());
                 StationEditSession.Paint = preview;
                 return;
             }

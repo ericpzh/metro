@@ -341,17 +341,40 @@ test('all tunnel types support independent per-face exterior materials, pick, an
       const tunnel = station.modules.at(-1)
       useStore.setState({ station, tool: 'paint', paintMode: 'single', paintFinish: 'wall.enamel' })
       let nextNormal = [0, 0, 1]
+      const boxPreviewCalls = []
       const tool = new PaintTool({
-        scene: () => ({ clearFaceGhost() {}, setModulePreview() {}, setCursor() {}, setFaceGhost() {} }),
+        scene: () => ({
+          clearFaceGhost() { boxPreviewCalls.push(null) },
+          setBoxFaceGhost(bounds, face, colour) { boxPreviewCalls.push({ bounds, face, colour }) },
+          setModulePreview() {},
+          setCursor() {},
+          setFaceGhost() {},
+        }),
         pickModuleSurface: () => ({ moduleId: tunnel.id, normal: nextNormal }),
         pickModule: () => tunnel.id,
         solids: () => new Set(),
         thins: () => new Map(),
       })
+      const move = () => tool.onMove({
+        clientX: 0, clientY: 0, button: 0, shiftKey: false, pointerType: 'mouse',
+        hit: null, preventDefault() {},
+      })
       const click = (button = 0) => tool.onDown({
         clientX: 0, clientY: 0, button, shiftKey: false, pointerType: 'mouse',
         hit: null, preventDefault() {},
       })
+
+      // Hover highlights the exact exterior face about to change, and all 6 faces in volume mode
+      nextNormal = faceNormals.n
+      useStore.setState({ paintMode: 'single', paintFinish: 'wall.enamel' })
+      move()
+      assert.equal(boxPreviewCalls.at(-1)?.face, 'n', `${lining} hover highlights north face`)
+      useStore.setState({ paintMode: 'volume', paintFinish: 'wall.enamel' })
+      tool.refreshHover()
+      assert.equal(boxPreviewCalls.at(-1)?.face, null, `${lining} volume hover highlights all 6 faces`)
+      useStore.setState({ paintMode: 'pick' })
+      tool.refreshHover()
+      assert.equal(boxPreviewCalls.at(-1), null, `${lining} pick mode clears face highlight`)
 
       // Paint top and north with different materials
       nextNormal = faceNormals.top

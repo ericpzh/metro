@@ -1252,6 +1252,11 @@ export class SceneRenderer {
     this.ghostSys.setFaceGhost(cells, face, colour, liftAboveSurfaces)
   }
 
+  setBoxFaceGhost(bounds: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }, face: Face | null, colour: number): void {
+    this.requestRender()
+    this.ghostSys.setBoxFaceGhost(bounds, face, colour)
+  }
+
   appendFaceGhost(cells: Array<[number, number, number]>, face: Face, colour: number, liftAboveSurfaces = false): void {
     this.requestRender()
     this.ghostSys.appendFaceGhost(cells, face, colour, liftAboveSurfaces)

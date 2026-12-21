@@ -480,7 +480,9 @@ groups in `TunnelModel.ts` / `AddTrackConcretePart` in `StationModuleGroups.cs`,
 `blocks` shell cells + `track-bed`, and `none` `track-bed`), let the material
 brush target each face (and all six faces in `volume` mode, including from an
 exposed round liner in cutaway) in `PaintTool.ts` and `StationPaintTool.cs`, and
-highlight the aimed face in `StationPlacementPreview.ShowFaces`. Keep
+highlight the aimed exterior face (or all six faces in `volume` mode) via
+`GhostSystem.setBoxFaceGhost` in Web and `StationPlacementPreview.ShowFaces` /
+`TryTrackPaintBounds` in Unity. Keep
 fixtures as standalone `tunnel-fixture` records (and keep `'tunnel-fixture'` in
 `STATIC_TYPES` in both `batchStaticModule.ts` and `equipmentBatches.ts` so
 high-detail hardware batches across modules), mount round-bore cable racks

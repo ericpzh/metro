@@ -548,6 +548,57 @@ export class GhostSystem extends SceneSystem {
   }
 
   /**
+   * Highlight one exterior face (or all six faces when `face === null`) of an
+   * arbitrary world-space box — used by the 材质 brush on tunnel casings and
+   * track beds to show which face is about to change.
+   */
+  setBoxFaceGhost(
+    bounds: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number },
+    face: Face | null,
+    colour: number,
+  ): void {
+    this.clearFaceGhost()
+    const faces: readonly Face[] = face === null ? ['n', 's', 'e', 'w', 'top', 'bottom'] : [face]
+    const sx = bounds.x1 - bounds.x0
+    const sy = bounds.y1 - bounds.y0
+    const sz = bounds.z1 - bounds.z0
+    if (sx <= 0 || sy <= 0 || sz <= 0) return
+    const cx = (bounds.x0 + bounds.x1) / 2
+    const cy = (bounds.y0 + bounds.y1) / 2
+    const cz = (bounds.z0 + bounds.z1) / 2
+    const ghost = this.ensureFaceGhostCapacity(faces.length, false)
+    const q = new THREE.Quaternion()
+    const mat = new THREE.Matrix4()
+    const col = new THREE.Color(colour)
+    const pos = new THREE.Vector3()
+    const scale = new THREE.Vector3(1, 1, 1)
+    const az = new THREE.Vector3()
+    const pad = 0.008
+    for (let i = 0; i < faces.length; i++) {
+      const f = faces[i]!
+      const [nx, ny, nz] = FACE_NORMAL[f]
+      q.setFromUnitVectors(FACE_UP, az.set(nx, ny, nz))
+      if (nz !== 0) {
+        pos.set(cx, cy, nz > 0 ? bounds.z1 + pad : bounds.z0 - pad)
+        scale.set(sx, sy, 1)
+      } else if (nx !== 0) {
+        pos.set(nx > 0 ? bounds.x1 + pad : bounds.x0 - pad, cy, cz)
+        scale.set(sz, sy, 1)
+      } else {
+        pos.set(cx, ny > 0 ? bounds.y1 + pad : bounds.y0 - pad, cz)
+        scale.set(sx, sz, 1)
+      }
+      mat.compose(pos, q, scale)
+      ghost.setMatrixAt(i, mat)
+      ghost.setColorAt(i, col)
+    }
+    ghost.count = faces.length
+    ghost.visible = true
+    ghost.instanceMatrix.needsUpdate = true
+    if (ghost.instanceColor) ghost.instanceColor.needsUpdate = true
+  }
+
+  /**
    * Append a progressive batch of face-ghost cells onto the active instanced
    * mesh without clearing or recomputing earlier batches.
    */

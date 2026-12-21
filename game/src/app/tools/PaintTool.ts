@@ -30,7 +30,8 @@ import type { FromPaintPreviewWorker, ToPaintPreviewWorker } from './paintPrevie
 import { MAX_PAINT_CELLS } from '../../sim/constants.ts'
 import { DEFAULT_ROOF_FINISH, ROOF_THICKNESS, TRUSS_ROOF_BASE } from '../../sim/structures.ts'
 import { DEFAULT_MATERIAL, finishDef } from '../../sim/finishes.ts'
-import { hasRoundTunnel } from '../../sim/tunnel.ts'
+import { hasRoundTunnel, tunnelBounds } from '../../sim/tunnel.ts'
+import { rotateLocal } from '../../sim/track.ts'
 import type { Face, FinishId, Module } from '../../sim/types.ts'
 import type { SceneRenderer } from '../../render/scene.ts'
 import { useStore } from '../store.ts'
@@ -85,6 +86,22 @@ function previewRoof(m: RoofModule): RoofModule {
   return { ...m, cfg }
 }
 
+/** Exterior paint bounds for a non-bridge track (round tunnel casing or concrete track bed). */
+function trackPaintBounds(track: Extract<Module, { type: 'track' }>, modules: readonly Module[]) {
+  if (hasRoundTunnel(track)) return tunnelBounds(track, modules)
+  const d = track.d ?? 1
+  const [ax, ay] = rotateLocal(track.rot, -0.5, -0.5)
+  const [bx, by] = rotateLocal(track.rot, track.w - 0.5, d - 0.5)
+  return {
+    x0: track.x + 0.5 + Math.min(ax, bx),
+    y0: track.y + 0.5 + Math.min(ay, by),
+    z0: track.z - 1,
+    x1: track.x + 0.5 + Math.max(ax, bx),
+    y1: track.y + 0.5 + Math.max(ay, by),
+    z1: track.z,
+  }
+}
+
 export class PaintTool extends ToolController {
   readonly tool = 'paint' as const
   private surfaceCache: {
@@ -108,6 +125,7 @@ export class PaintTool extends ToolController {
     cellSet: Set<string>
   } | null = null
   private lastHover: NonNullable<PointerInfo['hit']> | null = null
+  private lastTrackHover: { trackId: string; face: Face } | null = null
   private previewWorker: Worker | null = null
   private syncedStation: StationState | null = null
   private syncedStationGen = 0
@@ -118,6 +136,7 @@ export class PaintTool extends ToolController {
 
   clearHover(): void {
     this.lastHover = null
+    this.lastTrackHover = null
     this.renderedHover = null
     this.cancelProgressiveJob()
   }
@@ -562,12 +581,37 @@ export class PaintTool extends ToolController {
     }
   }
 
+  private renderTrackHover(
+    scene: SceneRenderer,
+    st: ReturnType<typeof useStore.getState>,
+    track: Extract<Module, { type: 'track' }>,
+    face: Face,
+  ): void {
+    scene.setModulePreview(null)
+    if (st.paintMode === 'pick') {
+      scene.clearFaceGhost()
+      return
+    }
+    const bounds = trackPaintBounds(track, st.station.modules)
+    const targetFace = st.paintMode === 'volume' ? null : face
+    scene.setBoxFaceGhost?.(bounds, targetFace, paintColour(0, st.paintFinish))
+  }
+
   override refreshHover(): void {
     const scene = this.ctx.scene()
-    const hit = this.lastHover
-    if (!scene || !hit || this.ctx.paint?.current?.active) return
+    if (!scene || this.ctx.paint?.current?.active) return
     const st = useStore.getState()
     if (st.tool !== 'paint') return
+    if (this.lastTrackHover) {
+      const track = st.station.modules.find((m) => m.id === this.lastTrackHover!.trackId)
+      if (track?.type === 'track' && !track.cfg.bridge) {
+        this.renderTrackHover(scene, st, track, this.lastTrackHover.face)
+        return
+      }
+      this.lastTrackHover = null
+    }
+    const hit = this.lastHover
+    if (!hit) return
     this.renderHoverFace(scene, st, hit)
   }
 
@@ -753,16 +797,29 @@ export class PaintTool extends ToolController {
       return
     }
     // Over a stair/roof/pillar/track the brush finishes the **piece**, not the
-    // floor the ray found under it: the piece itself is ghosted as the target,
-    // and no cell face is previewed (that would point at the wrong thing).
-    const stairId = this.pickModuleAt(info)
+    // floor the ray found under it: non-bridge tracks highlight the exact face
+    // about to change; other pieces ghost the whole piece.
+    const moduleSurfacePick = this.ctx.pickModuleSurface
+    const moduleHit = moduleSurfacePick?.(info.clientX, info.clientY) ?? null
+    const stairId = moduleSurfacePick ? moduleHit?.moduleId ?? null : this.pickModuleAt(info)
     const stair = stairId ? st.station.modules.find((m) => m.id === stairId) : undefined
+    if (stair?.type === 'track' && !stair.cfg.bridge) {
+      this.renderedHover = null
+      this.cancelProgressiveJob()
+      this.lastHover = null
+      const face = dominantFace(moduleHit?.normal ?? info.hit?.normal ?? [0, 0, 1])
+      this.lastTrackHover = { trackId: stair.id, face }
+      this.renderTrackHover(scene, st, stair, face)
+      scene.setCursor([stair.x, stair.y, stair.z], true)
+      return
+    }
+    this.lastTrackHover = null
     if (stair && (stair.type === 'stair' || stair.type === 'roof' || stair.type === 'pillar' || stair.type === 'track')) {
       this.renderedHover = null
       this.cancelProgressiveJob()
       this.lastHover = null
       scene.clearFaceGhost()
-      scene.setModulePreview(stair.type === 'track' && hasRoundTunnel(stair) ? null : stair, false)
+      scene.setModulePreview(stair, false)
       scene.setCursor([stair.x, stair.y, stair.z], true)
       return
     }
