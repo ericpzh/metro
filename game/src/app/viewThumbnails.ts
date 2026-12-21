@@ -197,26 +197,55 @@ export function buildViewThumbnail(key: ViewThumbnailKey): THREE.Group {
     }
 
     case 'hideUI': {
-      // Option D: Pure, finished sunlit station diorama — zero UI / zero grid / zero ghosting
-      addBox(g, -1.06, -1.02, -0.70, 1.06, 1.02, -0.52, concrete())
-      // Green lawn corner strip
-      addBox(g, -1.02, 0.34, -0.52, -0.34, 0.98, -0.44, stdMat(0x57a357, { roughness: 0.85 }))
-      // Stylized 3D street tree
-      addCylinder(g, -0.72, 0.66, -0.44, 0.04, 0.06, stdMat(0x75573d, { roughness: 0.9 }), 10)
-      addCylinder(g, -0.72, 0.66, 0.02, 0.42, 0.26, stdMat(0x479e57, { roughness: 0.8 }), 12)
-      addCylinder(g, -0.72, 0.66, 0.34, 0.56, 0.17, stdMat(0x5cb861, { roughness: 0.78 }), 12)
-      // Entrance glass pavilion + back wall + canopy
-      addBox(g, -0.22, -0.62, -0.52, 0.88, 0.46, 0.14, glass())
-      addBox(g, -0.20, 0.34, -0.52, 0.86, 0.46, 0.14, wall())
-      addBox(g, -0.28, -0.68, 0.14, 0.94, 0.52, 0.28, steel())
-      // Architectural signage band
-      addBox(g, -0.29, -0.69, 0.18, 0.95, -0.67, 0.24, cyan())
-      addBox(g, 0.93, -0.69, 0.18, 0.95, 0.53, 0.24, cyan())
-      // Metro totem pole outside entrance
-      addBox(g, -0.56, -0.78, -0.52, -0.42, -0.64, 0.24, steel())
-      addBox(g, -0.57, -0.79, 0.04, -0.41, -0.63, 0.20, cyan())
-      // Yellow tactile paving
-      addBox(g, -0.14, -0.88, -0.52, 0.78, -0.78, -0.49, yellow())
+      // Photo mode: hero 3D camera as the focal point over a compact sunlit station backdrop
+      addBox(g, -1.04, -0.96, -0.74, 1.04, 1.00, -0.58, concrete())
+      // Compact background station pavilion + tree behind the camera
+      addBox(g, -0.96, 0.36, -0.58, -0.44, 0.92, -0.52, stdMat(0x57a357, { roughness: 0.85 }))
+      addCylinder(g, -0.70, 0.64, -0.52, -0.14, 0.055, stdMat(0x75573d, { roughness: 0.9 }), 10)
+      addCylinder(g, -0.70, 0.64, -0.16, 0.22, 0.24, stdMat(0x479e57, { roughness: 0.8 }), 12)
+      addCylinder(g, -0.70, 0.64, 0.14, 0.34, 0.16, stdMat(0x5cb861, { roughness: 0.78 }), 12)
+      addBox(g, -0.16, 0.12, -0.58, 0.90, 0.86, 0.04, glass())
+      addBox(g, -0.14, 0.74, -0.58, 0.88, 0.86, 0.04, wall())
+      addBox(g, -0.22, 0.06, 0.04, 0.96, 0.92, 0.18, steel())
+      addBox(g, -0.23, 0.05, 0.08, 0.97, 0.07, 0.14, cyan())
+      addBox(g, 0.95, 0.05, 0.08, 0.97, 0.93, 0.14, cyan())
+
+      // Hero 3D camera: large, centered focal point facing the isometric viewer
+      const cam = new THREE.Group()
+      cam.position.set(-0.08, -0.28, -0.58)
+      cam.rotation.z = Math.PI * 0.20
+      const camBody = stdMat(0x232a34, { roughness: 0.45, metalness: 0.30 })
+      const camSilver = stdMat(0xd5dee8, { roughness: 0.26, metalness: 0.68 })
+      const camGrip = stdMat(0x161b22, { roughness: 0.86, metalness: 0.05 })
+      const camLensGlass = stdMat(0x52d4ff, { roughness: 0.10, metalness: 0.25 })
+      const camLensInner = stdMat(0x0d263d, { roughness: 0.15, metalness: 0.35 })
+      // Main body + brushed silver top plate + contoured right grip
+      addBox(cam, -0.66, -0.26, 0.0, 0.66, 0.26, 0.74, camBody)
+      addBox(cam, -0.66, -0.26, 0.64, 0.66, 0.26, 0.80, camSilver)
+      addBox(cam, 0.42, -0.34, 0.03, 0.68, -0.20, 0.62, camGrip)
+      // Viewfinder pentaprism hump
+      addBox(cam, -0.26, -0.24, 0.80, 0.26, 0.22, 1.02, camBody)
+      addBox(cam, -0.22, -0.24, 0.97, 0.22, 0.20, 1.05, camSilver)
+      // Shutter button (cyan accent) + mode dial
+      addCylinder(cam, 0.48, -0.04, 0.80, 0.91, 0.082, cyan(), 14)
+      addCylinder(cam, -0.44, 0.02, 0.80, 0.88, 0.095, camBody, 14)
+      // Flash window on upper-left front
+      addBox(cam, -0.56, -0.285, 0.67, -0.36, -0.25, 0.76, stdMat(0xffffff, { roughness: 0.18 }))
+      // Protruding multi-ring lens barrel along -Y
+      const addLensCyl = (y0: number, y1: number, r: number, mat: THREE.Material) => {
+        const geo = new THREE.CylinderGeometry(r, r, y1 - y0, 24)
+        const mesh = new THREE.Mesh(geo, mat)
+        mesh.position.set(0.0, (y0 + y1) / 2, 0.38)
+        cam.add(mesh)
+      }
+      addLensCyl(-0.44, -0.24, 0.33, camBody)
+      addLensCyl(-0.56, -0.42, 0.32, camSilver)
+      addLensCyl(-0.72, -0.55, 0.305, camBody)
+      addLensCyl(-0.745, -0.70, 0.245, camLensInner)
+      addLensCyl(-0.758, -0.728, 0.185, camLensGlass)
+      // Subtle specular catchlight dot on lens glass
+      addCylinder(cam, -0.07, -0.762, 0.44, 0.48, 0.036, stdMat(0xe8fbff, { roughness: 0.1 }), 10)
+      g.add(cam)
       break
     }
 

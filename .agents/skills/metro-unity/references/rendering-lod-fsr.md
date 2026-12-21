@@ -586,13 +586,25 @@ and per-model triangle counts, see
   fixture + oriented sign-segment ambient falloff with `8%` cross-screen spill,
   G = trench mask, B = tight local sign-lightbox glow weighted toward upper
   walls/columns/ceilings in `UndergroundFixtureLight`), hiding globals while
-  loading, disabled, or in standalone Exploded View. For night lighting,
+  loading, disabled, or in standalone Exploded View. In **Photo mode**
+  (`HideUi`, `拍照模式` / `Photo mode`, hero 3D camera icon in `viewThumbnails.ts`
+  `view-hide-ui`), `StationGameHost.LateUpdate` passes `allStoreys: true` to
+  `StationFixtureReflections.Sync`, which bakes a station-wide, `ActiveLevel`-independent
+  2×2 tiled mipmapped `RGBA32` `_StationAllFixtureAtlas` (up to `16` `(planeY, floorY)`
+  groups via `_StationAllFixturePlanes[4]` / `_StationAllFixtureFloors[4]` /
+  `_StationAllFixtureParams`, `ResolveFloorBelow` scanning down to the physical
+  solid slab `z + 0.5 m` so multi-storey atriums reflect and illuminate
+  continuously across floors while separate stacked rooms stop cleanly inside
+  their separating slab; isolated during `StationCctvCapture`; verified by
+  `StationSignViewTests.PhotoModeFixtureReflectionsSpanAllStoreysAndTwoStoreyAtriums`),
+  evaluated by `TraceAllFixturePlanes` and `SampleAllStoreyIndoorLight` in
+  `StationFixtureReflection.hlsl` while leaving normal editing mode untouched.
+  For night lighting,
   `BuildIndoorNightField` also bakes a floor-agnostic, camera-independent 2×2
   tiled `RGBA32` `_StationIndoorNightField` (up to `16` physical ceiling-height
   planes via `_StationIndoorNightCeilings[4]` / `_StationIndoorNightFloors[4]`,
-  `12 m` reach, `384 px` max tile edge, computing each plane's `minFloor` from
-  its fixtures' own `StationFloors.Band(facts.Z, ...)` so high-mounted lights
-  such as Tanwei 3F `z = 11` / `16 m` hangers never mis-band to 4F, zero
+  `12 m` reach, `384 px` max tile edge, using `ResolveFloorBelow` so both
+  high-mounted hangers and multi-storey atriums reach their physical floor, zero
   `ActiveLevel` dependency) evaluated by `IndoorFixtureNightLight` (uniform `0.50h` gain + position-independent `StationNightLightLimit` soft cap, zero indoor/outdoor detection) in
   `StationFinish.shader`, `StationStainless.hlsl`, `StationSectionLit.shader`,
   and `StationStaffUniform.shader` (opaque surfaces + lit decals, excluding

@@ -1451,6 +1451,102 @@ public class StationSignViewTests {
 
             reflections.Hide();
             Assert.AreEqual(Vector4.zero, Shader.GetGlobalVector("_StationFixtureBand"), "Hide clears global fixture band");
+            Assert.AreEqual(Vector4.zero, Shader.GetGlobalVector("_StationAllFixtureParams"), "Hide clears Photo mode fixture params");
+        }
+    }
+
+    [Test] public void PhotoModeFixtureReflectionsSpanAllStoreysAndTwoStoreyAtriums() {
+        var save = Save();
+        var doc = (JObject)save.DeepClone();
+        var staticObj = (JObject)doc["static"];
+        staticObj["name"] = "Photo mode atrium test";
+        staticObj["city"] = "guangzhou";
+        staticObj["levelBase"] = 0;
+        staticObj["storeyHeight"] = 5;
+        // Two-storey station: B3 (-15..-10) and B2 (-10..-5).
+        // Column (2, 2): open two-storey atrium (solid floor only at z = -15, ceiling at z = -5).
+        // Column (6, 2): stacked one-storey mezzanine (solid floor at z = -15 and z = -10, ceiling at z = -5).
+        staticObj["cells"] = new JArray {
+            new JObject { ["x"] = 2, ["y"] = 2, ["z"] = -15, ["fill"] = "solid" },
+            new JObject { ["x"] = 2, ["y"] = 2, ["z"] = -5, ["fill"] = "solid" },
+            new JObject { ["x"] = 6, ["y"] = 2, ["z"] = -15, ["fill"] = "solid" },
+            new JObject { ["x"] = 6, ["y"] = 2, ["z"] = -10, ["fill"] = "solid" },
+            new JObject { ["x"] = 6, ["y"] = 2, ["z"] = -5, ["fill"] = "solid" },
+        };
+        staticObj["modules"] = new JArray {
+            // Atrium ceiling light at B2 ceiling (-5), open down to B3 floor (-15).
+            new JObject {
+                ["id"] = "light-atrium",
+                ["type"] = "light",
+                ["x"] = 2, ["y"] = 2, ["z"] = -6, ["rot"] = 0,
+                ["ceilingAnchored"] = true,
+                ["cfg"] = new JObject { ["variant"] = "rectangular" },
+            },
+            // Mezzanine ceiling light at B2 ceiling (-5), floor at B2 (-10).
+            new JObject {
+                ["id"] = "light-mezz",
+                ["type"] = "light",
+                ["x"] = 6, ["y"] = 2, ["z"] = -6, ["rot"] = 0,
+                ["ceilingAnchored"] = true,
+                ["cfg"] = new JObject { ["variant"] = "rectangular" },
+            },
+            // Under-mezzanine B3 ceiling light at -10, floor at B3 (-15).
+            new JObject {
+                ["id"] = "light-b3",
+                ["type"] = "light",
+                ["x"] = 6, ["y"] = 2, ["z"] = -11, ["rot"] = 0,
+                ["ceilingAnchored"] = true,
+                ["cfg"] = new JObject { ["variant"] = "rectangular" },
+            },
+        };
+        staticObj["roads"] = new JArray();
+
+        var read = StationDocumentReader.Read(doc.ToString(Newtonsoft.Json.Formatting.None),
+            new StationSource("photo-mode-atrium", ""));
+        Assert.IsNotNull(read.Index);
+
+        using (var reflections = new StationFixtureReflections()) {
+            // Normal editing mode on B3 (-15): Photo mode params stay off and only B3 plane is active.
+            reflections.Sync(read.Index, -15, visible: true, allStoreys: false);
+            Assert.IsFalse(reflections.LastAllStoreysActive, "Normal mode keeps Photo mode all-storey path inactive");
+            Assert.AreEqual(0f, Shader.GetGlobalVector("_StationAllFixtureParams").w, "Normal mode clears _StationAllFixtureParams.w");
+            Assert.AreEqual(1, reflections.LastDiffuserPlaneCount, "Normal mode on B3 sees only the B3 ceiling plane");
+
+            // Photo mode (allStoreys = true) on B3 (-15): all 3 distinct (planeY, floorY) groups are published
+            // regardless of ActiveLevel.
+            reflections.Sync(read.Index, -15, visible: true, allStoreys: true);
+            Assert.IsTrue(reflections.LastAllStoreysActive);
+            var allParams = Shader.GetGlobalVector("_StationAllFixtureParams");
+            Assert.AreEqual(1f, allParams.w, "Photo mode activates _StationAllFixtureParams.w");
+            Assert.AreEqual(3, reflections.LastAllStoreyPlaneCount, "Atrium (-5/-14.5), mezzanine (-5/-9.5), and B3 (-10/-14.5) form 3 planes");
+            Assert.AreEqual(3f, allParams.x);
+
+            var planes = Shader.GetGlobalVectorArray("_StationAllFixturePlanes");
+            var floors = Shader.GetGlobalVectorArray("_StationAllFixtureFloors");
+            Assert.IsNotNull(planes);
+            Assert.IsNotNull(floors);
+
+            bool foundAtrium = false, foundMezz = false, foundB3 = false;
+            for (int p = 0; p < 3; p++) {
+                float py = planes[p >> 2][p & 3];
+                float fy = floors[p >> 2][p & 3];
+                if (Mathf.Abs(py - (-5.08f)) < 0.05f && Mathf.Abs(fy - (-14.5f)) < 0.05f) foundAtrium = true;
+                if (Mathf.Abs(py - (-5.08f)) < 0.05f && Mathf.Abs(fy - (-9.5f)) < 0.05f) foundMezz = true;
+                if (Mathf.Abs(py - (-10.08f)) < 0.05f && Mathf.Abs(fy - (-14.5f)) < 0.05f) foundB3 = true;
+            }
+            Assert.IsTrue(foundAtrium, "Atrium ceiling plane (-5.08 m) reaches all the way down to B3 floor (-14.5 m)");
+            Assert.IsTrue(foundMezz, "Mezzanine ceiling plane (-5.08 m) stops inside the B2 slab (-9.5 m) to prevent bleed-through");
+            Assert.IsTrue(foundB3, "B3 ceiling plane (-10.08 m) reaches down to B3 floor (-14.5 m)");
+
+            // Switching ActiveLevel while staying in Photo mode keeps the exact same all-storey planes.
+            reflections.Sync(read.Index, -10, visible: true, allStoreys: true);
+            Assert.AreEqual(3, reflections.LastAllStoreyPlaneCount);
+            Assert.AreEqual(1f, Shader.GetGlobalVector("_StationAllFixtureParams").w);
+
+            // Leaving Photo mode immediately disables _StationAllFixtureParams.
+            reflections.Sync(read.Index, -10, visible: true, allStoreys: false);
+            Assert.IsFalse(reflections.LastAllStoreysActive);
+            Assert.AreEqual(0f, Shader.GetGlobalVector("_StationAllFixtureParams").w);
         }
     }
 

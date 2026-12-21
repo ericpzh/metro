@@ -1184,7 +1184,7 @@ export const messages = {
     "en": "Section View"
   },
   "hide_ui_sky": { "zh": "远景风格", "en": "Backdrop" },
-  "sky_style_hint": { "zh": "隐藏界面时可见", "en": "Visible when the UI is hidden" },
+  "sky_style_hint": { "zh": "拍照模式时可见", "en": "Visible in Photo mode" },
   "sky_clouds": { "zh": "云层", "en": "Clouds" },
   "sky_photo_credits": { "zh": "照片来源", "en": "Photo credits" },
   "sky_photo_now": { "zh": "照片", "en": "Photo" },
@@ -1193,8 +1193,8 @@ export const messages = {
   "sky_apartments": { "zh": "居民楼", "en": "Apartment blocks" },
   "sky_trees": { "zh": "树林", "en": "Trees" },
   "hide_ui": {
-    "zh": "隐藏界面",
-    "en": "Hide UI"
+    "zh": "拍照模式",
+    "en": "Photo mode"
   },
   "hide_ceilings": {
     "zh": "隐藏天花板",
