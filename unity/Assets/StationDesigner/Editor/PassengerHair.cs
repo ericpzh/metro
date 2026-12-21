@@ -71,8 +71,10 @@ namespace Metro.Editor {
         int lockIndex;
         void Sweep(Vector3 across,float round,params Guide[] path) {
             int index=lockIndex++;
-            int segments=meshScale>=.999f?(path.Length-1)*5:Max(path.Length-1,RoundToInt((path.Length-1)*5*meshScale));
-            int around=meshScale>=.999f?(round>.85f?32:20):(round>.85f?10:6);
+            // Sample between guide knots even at crowd detail. A single
+            // section per knot makes the crown and ponytail turn in corners.
+            int segments=(path.Length-1)*ScaledSub(5,3);
+            int around=round>.6f?ScaledSub(32,12):ScaledSub(20,8);
             int start=points.Count;
             float last=-1,w=0;
             Vector3 centre=default,right=default,outward=default;
@@ -87,8 +89,14 @@ namespace Metro.Editor {
                     Vector3 velocity=(c.p-a.p)*.5f;
                     Vector3 q=(a.p-2.5f*b.p+2*c.p-.5f*d.p);
                     Vector3 r=(d.p-a.p)*.5f+1.5f*(b.p-c.p);
-                    centre=b.p+t*(velocity+t*(q+t*r));
-                    Vector3 tangent=(velocity+t*(2*q+3*t*r)).normalized;
+                    // Blend toward a cubic B-spline at turns. Use the same
+                    // derivative for the section frame so the lock stays round.
+                    var k0=(a.p-2*b.p+c.p)*.10f;
+                    var k1=(b.p-2*c.p+d.p)*.10f;
+                    if(j==0) k0=Vector3.zero;
+                    if(j==path.Length-2) k1=Vector3.zero;
+                    centre=b.p+t*(velocity+t*(q+t*r))+Vector3.Lerp(k0,k1,t);
+                    Vector3 tangent=(velocity+t*(2*q+3*t*r)+k1-k0).normalized;
                     outward=Vector3.Cross(across,tangent).normalized;
                     right=Vector3.Cross(tangent,outward);
                     w=Max(.025f,b.width+.5f*t*(c.width-a.width+t*(2*a.width-5*b.width+4*c.width-d.width+

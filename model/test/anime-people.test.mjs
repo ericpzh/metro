@@ -164,9 +164,8 @@ test('universal people generator matches staff 60/40 and 100% black hair rules',
   assert.ok(Math.abs(bodies.woman / N - 0.40) < 0.025, `staff woman share=${bodies.woman / N}`);
 });
 
-test('swapping outfit or switching passenger to staff mid-walk preserves bind-pose boneInverses', async () => {
-  const m = loadManifest();
-  const fsStore = {
+function fileStore(m) {
+  return {
     manifest: m,
     async loadManifest() { return m; },
     async loadGeometry(rel) {
@@ -181,7 +180,50 @@ test('swapping outfit or switching passenger to staff mid-walk preserves bind-po
     },
   };
 
-  const rig = new AnimeCharacterRig(fsStore);
+}
+
+test('long skirt rolls over the knees, hangs below them and releases when standing', async () => {
+  const T = await import('three');
+  const m = loadManifest();
+  const rig = new AnimeCharacterRig(fileStore(m));
+  const p = new T.Vector3();
+  for (const body of ['girl', 'woman']) {
+    for (const outfitId of ['blouse-skirt', 'rose-slate-skirt', 'street-cardigan']) {
+      await rig.applySpec(generateAnimePerson(m, { type: 'passenger', body, outfitId, seed: 11, bagId: 'purse-left' }));
+      const mesh = rig.bodyMesh;
+      const geo = mesh.geometry;
+      assert.equal(geo.userData.drape.length, 3);
+      const moving = geo.morphAttributes.position[2];
+      const rest = geo.attributes.position;
+      for (const [clip, t] of [['Sit', 4], ['Sit_Right', 4], ['Toilet', 4]]) {
+        rig.sampleClip(clip, t);
+        const knee = rig.bones[6].getWorldPosition(new T.Vector3());
+        const waist = rig.bones[0].position;
+        let maxZ = -Infinity, bottom = Infinity, count = 0;
+        for (let i = 0; i < rest.count; i++) {
+          if (moving.getY(i) === 0) continue;
+          mesh.getVertexPosition(i, p);
+          maxZ = Math.max(maxZ, p.z);
+          bottom = Math.min(bottom, p.y);
+          if (rest.getZ(i) < .08 || Math.abs(rest.getX(i)) > .04 || rest.getY(i) > .355 * rig.bindPositions[0].y) continue;
+          assert.ok(p.z > knee.z + .035 && p.z < knee.z + .115, body + ' hem must stay close to shin');
+          assert.ok(p.y < knee.y - .06, body + ' hem must fall below knee');
+          count++;
+        }
+        assert.ok(count >= 3 && maxZ < knee.z + .12 && bottom > waist.y - .32);
+        assert.deepEqual(rig.bodyOutline.morphTargetInfluences, mesh.morphTargetInfluences);
+      }
+      rig.sampleClip('Sit', 1.2);
+      assert.ok(mesh.morphTargetInfluences.some(w => w > 0 && w < 1));
+      rig.sampleClip('Walk', .1);
+      assert.deepEqual(mesh.morphTargetInfluences, [0, 0, 0]);
+    }
+  }
+});
+
+test('swapping outfit or switching passenger to staff mid-walk preserves bind-pose boneInverses', async () => {
+  const m = loadManifest();
+  const rig = new AnimeCharacterRig(fileStore(m));
   const pSpec = generateAnimePerson(m, { type: 'passenger', seed: 101, body: 'woman' });
   await rig.applySpec(pSpec);
   const initialInverses = rig.skeleton.boneInverses.map(mat => Array.from(mat.elements));
@@ -205,22 +247,7 @@ test('swapping outfit or switching passenger to staff mid-walk preserves bind-po
 test('AnimeContactRig poses relaxed fingers during walk and reaches exact button target with pointing index', async () => {
   const T = await import('three');
   const m = loadManifest();
-  const fsStore = {
-    manifest: m,
-    async loadManifest() { return m; },
-    async loadGeometry(rel) {
-      const buf = readFileSync(resolve(ROOT, rel));
-      return parseAnimeMeshBinary(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
-    },
-    async loadTexture() { return null; },
-    async loadClipBuffer(bodyKey) {
-      const b = m.bodies.find(x => x.key === bodyKey);
-      const buf = readFileSync(resolve(ROOT, b.clipsFile));
-      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-    },
-  };
-
-  const rig = new AnimeCharacterRig(fsStore);
+  const rig = new AnimeCharacterRig(fileStore(m));
   await rig.applySpec(generateAnimePerson(m, { type: 'passenger', seed: 101, body: 'woman' }));
 
   // 1. Walk: all 28 finger bones (22..49) must have relaxed curl (non-identity)

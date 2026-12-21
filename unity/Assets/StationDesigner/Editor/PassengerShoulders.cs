@@ -6,7 +6,6 @@ using static UnityEngine.Mathf;
 namespace Metro.Editor {
     internal sealed partial class TurnaroundPassenger {
         readonly Dictionary<int,int[]> armholes=new();
-        readonly List<(int a,int b,int c)> sleeveSeams=new();
         int shirtStride;
 
         // Cut both armscyes in the outer garment. Keep the grid stride below
@@ -105,13 +104,13 @@ namespace Metro.Editor {
                         float q=1-t;
                         p=q*q*q*a+3*q*q*t*b+3*q*t*t*c+t*t*t*p;
                         w=j==0?weights[edge]:Blend("Chest",key+"Arm",SmoothStep(0,1,t*(1.12f-.1f*inside)));
-                        if(j==0 && i<nx) sleeveSeams.Add((edge,n,i==0?n+nx:-1));
+                        if(j==0 && i<nx) garmentSeams.Add((edge,n,i==0?n+nx:-1));
                     }
                     float y=j<cap?195+(shoulderHeight-p.y)/(Pixel*(child?.79f:man?1.11f:1)):sample.y;
                     points.Add(p);
                     weights.Add(w);
                     uv.Add(new Vector2(origin.x+sw*u,origin.y+sh*InverseLerp(178,end,y))/Size);
-                    if(i==nx && j>0) sleeveSeams.Add((n-nx,n,-1));
+                    if(i==nx && j>0) garmentSeams.Add((n-nx,n,-1));
                     if(i==0 || j==0) continue;
                     indices.Add(n-stride-1); indices.Add(n-stride); indices.Add(n);
                     indices.Add(n-stride-1); indices.Add(n); indices.Add(n-1);

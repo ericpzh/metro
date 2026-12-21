@@ -10,7 +10,7 @@ import { hairColorByKey } from './generator.js';
 import { AnimeContactRig } from './contact-rig.js';
 
 export const ANIME_MESH_MAGIC = 0x4d504e41; // "ANPM"
-export const ANIME_MESH_VERSION = 1;
+export const ANIME_MESH_VERSION = 2;
 
 /**
  * Parse a compact binary anime mesh (.mesh.bin) exported by AnimePeopleWebExporter.cs
@@ -23,7 +23,7 @@ export function parseAnimeMeshBinary(arrayBuffer) {
     throw new Error(`Invalid anime mesh magic: 0x${magic.toString(16)}`);
   }
   const version = view.getUint32(4, true);
-  if (version !== ANIME_MESH_VERSION) {
+  if (version !== 1 && version !== ANIME_MESH_VERSION) {
     throw new Error(`Unsupported anime mesh version: ${version}`);
   }
   const vCount = view.getUint32(8, true);
@@ -55,6 +55,32 @@ export function parseAnimeMeshBinary(arrayBuffer) {
   geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(skinIndices, 4));
   geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(new Float32Array(skinWeights), 4));
   geometry.setIndex(new T.BufferAttribute(new Uint32Array(indices), 1));
+  if (version === 2) {
+    offset += iCount * 4;
+    const frames = view.getUint32(offset, true);
+    offset += 4;
+    geometry.morphTargetsRelative = true;
+    geometry.morphAttributes.position = [];
+    geometry.morphAttributes.normal = [];
+    const stops = geometry.userData.drape = [];
+    for (let f = 0; f < frames; f++) {
+      stops.push(view.getFloat32(offset, true));
+      offset += 4;
+      const dp = new Float32Array(vCount * 3);
+      const dn = new Float32Array(vCount * 3);
+      for (;;) {
+        const i = view.getInt32(offset, true);
+        offset += 4;
+        if (i === -1) break;
+        if (i < 0 || i >= vCount) throw new Error('Skirt vertex outside mesh');
+        dp.set(new Float32Array(arrayBuffer, offset, 3), i * 3);
+        dn.set(new Float32Array(arrayBuffer, offset + 12, 3), i * 3);
+        offset += 24;
+      }
+      geometry.morphAttributes.position.push(new T.BufferAttribute(dp, 3));
+      geometry.morphAttributes.normal.push(new T.BufferAttribute(dn, 3));
+    }
+  }
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   return geometry;
@@ -422,7 +448,49 @@ export class AnimeCharacterRig {
       }
     }
 
+    if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(meta.name);
     return { t, duration, loop: meta.loop };
+  }
+
+  // Match AnimeSkirtDrape.Apply. Interpolate the two neighbouring Unity
+  // frames only, with the unposed skirt as the implicit first frame.
+  _seatSkirt(clip) {
+    const b = this.bones;
+    const stops = this.bodyMesh.geometry.userData.drape;
+    const weights = this.bodyMesh.morphTargetInfluences;
+    this.bodyOutline.morphTargetInfluences = weights;
+    weights.fill(0);
+    if (!/^(Sit|Toilet)/.test(clip)) return;
+    const axis = b[6].position.clone().applyQuaternion(b[5].quaternion)
+      .add(b[9].position.clone().applyQuaternion(b[8].quaternion));
+    const pitch = T.MathUtils.clamp(Math.atan2(axis.z, -axis.y) * 2 / Math.PI, 0, 1);
+    const i = stops.findIndex(t => t >= pitch);
+    if (i < 0) weights[weights.length - 1] = 1;
+    else {
+      const from = stops[i - 1] ?? 0;
+      weights[i] = (pitch - from) / (stops[i] - from);
+      if (i > 0) weights[i - 1] = 1 - weights[i];
+    }
+    b[20].quaternion.identity();
+    b[21].quaternion.identity();
+    const settle = T.MathUtils.smoothstep(pitch, .58, .94);
+    const child = b[6].position.length() < .36;
+    for (const side of [1, -1]) {
+      const fore = side === 1 ? 12 : 16;
+      const hand = side === 1 ? 'left' : 'right';
+      const bag = this.currentSpec.bagId;
+      const held = bag === 'purse-' + hand || bag === 'handbag-' + hand;
+      const lift = (child ? 8 : 2) + (held ? 6 : 0);
+      const shoulder = b[1].quaternion.clone().multiply(b[fore - 1].quaternion);
+      const axis = new T.Vector3(1, 0, 0).applyQuaternion(shoulder.clone().invert());
+      b[fore].quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis, -lift * settle * Math.PI / 180));
+      if (held) {
+        const target = shoulder.multiply(b[fore].quaternion).multiply(b[fore + 1].quaternion).invert()
+          .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), side * Math.PI / 2));
+        b[fore + 2].quaternion.slerp(target, settle);
+      }
+    }
+    this.root.updateMatrixWorld(true);
   }
 
   /**
@@ -464,6 +532,7 @@ export class AnimeCharacterRig {
         side: T.DoubleSide,
       });
       const m = new T.SkinnedMesh(srcMesh.geometry, mat);
+      if (srcMesh.morphTargetInfluences) m.morphTargetInfluences = srcMesh.morphTargetInfluences.slice();
       m.name = name;
       m.bind(skel, new T.Matrix4());
       exportRoot.add(m);

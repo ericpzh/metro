@@ -1878,6 +1878,7 @@ namespace Metro.App.Views {
                 chosen.SampleAnimation(actor.Rig, Mathf.Min(time, Mathf.Max(0f, actor.LastClipLength - 0.00001f)));
                 if (actor.IsAnime) {
                     actor.ContactRig.Apply(in contact, walking || clipName == IdleClipName);
+                    AnimeSkirtDrape.Apply(actor.Skin, actor.AnimeBones, clipName, actor.AnimeSpec.BagId);
                     actor.LastContact = contact.Mode;
                     actor.SampleActivity = pose.ActivitySeconds;
                     actor.SampleDistance = pose.WalkDistance;

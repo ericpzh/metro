@@ -81,16 +81,17 @@ namespace Metro.Editor {
             Attach("Chest");
             Wrap(520,104,(p,u,v)=>Tone(jersey,.72f+.05f*Sin(132*u*PI)+.18f*Line(v-.14f,.04f,.025f)),
                 new(171,138,176,20),new(173,135,179,23),new(179,129,185,28),new(182,126,188,28));
-            Color Twill(Vector3 p,float u,float v) {
+            Color Twill(float y,float u,float v) {
                 float a=2*PI*u;
                 var c=Knit(u,v,0x1c2030,0x41485c);
                 float seam=Line(Abs(Cos(a)),.022f,.012f);
                 return Tone(c,.99f-.22f*seam+.26f*Line(v-.94f,.006f,.003f)+.08f*Sin(7*a+v*3));
             }
             part=Part.Shorts;
-            Attach("Hips");
-            Wrap(896,380,Twill,new(308,114,200,35),new(332,105,209,41),new(350,102,212,40),
-                new(367,109,205,32),new(382,142,172,11),new(384,156,158,1));
+            float end=child?467:448;
+            float Mid(float y)=>Lerp(27,39,InverseLerp(338,522,y));
+            TrouserPanels(764,562,Twill,Ring(401,30,34,Mid(401)),Ring(end-12,30,31,Mid(end-12)),
+                Ring(end,30,31,Mid(end)));
             foreach(int s in new[]{-1,1}) {
                 string key=s==1?"Left":"Right";
                 region=Region.Arm;
@@ -104,12 +105,6 @@ namespace Metro.Editor {
                 SetInSleeve(s,key,656,420,Shirt,Round(242,65,20,21),Round(249,68,20,21),
                     Round(259,72,20,21),Round(261,73,19,20));
                 region=Region.Body;
-                part=Part.Shorts;
-                bind=p=>p.y<379?Blend("Hips",key+"Thigh",InverseLerp(324,379,p.y)):Lap(key,p);
-                float end=child?467:448;
-                float Mid(float y)=>Lerp(27,39,InverseLerp(338,522,y));
-                Wrap(764,562,Twill,Round(326,26,21,25),Round(357,27,28,34),
-                    Round(391,Mid(391),30,34),Round(end-12,Mid(end-12),30,31),Round(end,Mid(end),30,31));
                 part=Part.Legs;
                 bind=p=>Knee(key,p);
                 const float ankle=49;

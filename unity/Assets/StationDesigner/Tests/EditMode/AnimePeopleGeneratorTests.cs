@@ -601,6 +601,136 @@ namespace Metro.Tests {
             });
         }
 
+        [Test]
+        public void TrouserRiseIsContinuousAcrossBothThighs() {
+            var cat = AnimePeopleCatalogueAnchor.Resolve();
+            int hips = Array.IndexOf(AnimePeopleCatalogue.RuntimeBoneNames, "Hips");
+            int left = Array.IndexOf(AnimePeopleCatalogue.RuntimeBoneNames, "LeftThigh");
+            int right = Array.IndexOf(AnimePeopleCatalogue.RuntimeBoneNames, "RightThigh");
+            var meshes = cat.outfits.Where(o => !o.outfitId.EndsWith("-skirt") && o.outfitId != "street-cardigan")
+                .Select(o => o.mesh).Concat(StationCityStyles.CityIds.SelectMany(city =>
+                    cat.LoadStaffCityPack(city).uniforms.Select(u => u.mesh))).Distinct();
+            foreach (var mesh in meshes) {
+                var p = mesh.vertices;
+                var n = mesh.normals;
+                var weights = mesh.boneWeights;
+                var tris = mesh.triangles;
+                var rise = new bool[p.Length];
+                int shared = 0;
+                for (int i = 0; i < p.Length; i++) {
+                    var w = weights[i];
+                    bool Uses(int b) => w.boneIndex0 == b || w.boneIndex1 == b && w.weight1 > 0 ||
+                        w.boneIndex2 == b && w.weight2 > 0;
+                    rise[i] = Uses(hips) && (Uses(left) || Uses(right));
+                    if (rise[i] && Uses(left) && Uses(right) && Mathf.Abs(p[i].x) < .00001f) shared++;
+                }
+                Assert.Greater(shared, 4, mesh.name + " needs a shared, skinned centre seam");
+
+                // Every edge touching the blend must have exactly one reversed
+                // neighbour, even where the inseam splits for UVs.
+                var edges = new HashSet<(Vector3, Vector3, Vector3, Vector3)>();
+                for (int i = 0; i < tris.Length; i += 3) {
+                    for (int k = 0; k < 3; k++) {
+                        int a = tris[i + k], b = tris[i + (k + 1) % 3];
+                        if (!rise[a] && !rise[b]) continue;
+                        if (!edges.Remove((p[b], n[b], p[a], n[a])) && !edges.Add((p[a], n[a], p[b], n[b])))
+                            Assert.Fail(mesh.name + " duplicate or reversed trouser face");
+                    }
+                }
+                Assert.IsEmpty(edges, mesh.name + " open or split-normal hip seam");
+            }
+        }
+
+        [Test]
+        public void LongSkirtsDrapePastTheKneeAndReleaseOnWalk() {
+            var cat = AnimePeopleCatalogueAnchor.Resolve();
+            foreach (var body in new[] { AnimePersonBody.Girl, AnimePersonBody.Woman }) {
+                Assert.True(cat.TryGetBody(body, out var rig));
+                var model = Object.Instantiate(rig.rigPrefab);
+                var baked = new Mesh();
+                try {
+                    var skin = model.AddComponent<SkinnedMeshRenderer>();
+                    var byName = model.GetComponentsInChildren<Transform>().ToDictionary(t => t.name);
+                    var bones = rig.boneNames.Select(n => byName[n]).ToArray();
+                    skin.bones = bones;
+                    skin.rootBone = bones[0];
+                    float hipHeight = bones[0].localPosition.y;
+                    foreach (string id in new[] { "blouse-skirt", "rose-slate-skirt", "street-cardigan" }) {
+                        Assert.True(cat.TryGetOutfit(body, id, out var asset));
+                        var mesh = skin.sharedMesh = asset.mesh;
+                        Assert.AreEqual(3, mesh.GetBlendShapeFrameCount(0), mesh.name);
+                        var delta = new Vector3[mesh.vertexCount];
+                        mesh.GetBlendShapeFrameVertices(0, 2, delta, null, null);
+                        rig.Clip("Sit").SampleAnimation(model, 4f);
+                        AnimeSkirtDrape.Apply(skin, bones, "Sit", "purse-left");
+                        skin.BakeMesh(baked);
+                        var knee = model.transform.InverseTransformPoint(bones[6].position);
+                        var rest = mesh.vertices;
+                        var posed = baked.vertices;
+                        int count = 0;
+                        for (int i = 0; i < rest.Length; i++) {
+                            if (delta[i].y == 0 || rest[i].z < .08f || Mathf.Abs(rest[i].x) > .04f ||
+                                rest[i].y > .355f * hipHeight) continue;
+                            Assert.That(posed[i].z - knee.z, Is.InRange(.035f, .115f), mesh.name);
+                            Assert.Less(posed[i].y, knee.y - .06f, mesh.name);
+                            count++;
+                        }
+                        Assert.GreaterOrEqual(count, 3, mesh.name);
+                        rig.Clip("Walk").SampleAnimation(model, .1f);
+                        AnimeSkirtDrape.Apply(skin, bones, "Walk", "purse-left");
+                        Assert.Zero(skin.GetBlendShapeWeight(0));
+                    }
+                } finally {
+                    Object.DestroyImmediate(baked);
+                    Object.DestroyImmediate(model);
+                }
+            }
+        }
+
+        [Test]
+        public void TrouserFitReview() {
+            var cat = AnimePeopleCatalogueAnchor.Resolve();
+            var folder = Directory.CreateDirectory("../.preview/unity/anime-people-review/hips");
+            var material = new Material(Shader.Find(AnimePeopleCatalogue.ShaderName));
+            try {
+                foreach (var (body, outfit, clip, phase, angle) in new[] {
+                    (AnimePersonBody.Woman, "security", "Idle", .1f, 0f),
+                    (AnimePersonBody.Woman, "security", "Walk", .05f, -32f),
+                    (AnimePersonBody.Man, "security", "Walk", .52f, 165f),
+                    (AnimePersonBody.Man, "security", "Sit", .5f, 67f),
+                    (AnimePersonBody.Boy, "street-field", "Walk", .55f, -15f),
+                    (AnimePersonBody.Girl, "white-denim", "Idle", .1f, 15f),
+                }) {
+                    Assert.True(cat.TryGetBody(body, out var rig));
+                    Mesh mesh;
+                    if (outfit == "security") {
+                        Assert.True(cat.TryGetStaffUniform("guangzhou", body, StaffRole.Security, out var uniform));
+                        mesh = uniform.mesh;
+                        material.SetTexture("_Atlas", uniform.atlas);
+                    } else {
+                        Assert.True(cat.TryGetOutfit(body, outfit, out var asset));
+                        mesh = asset.mesh;
+                        material.SetTexture("_Atlas", asset.atlas);
+                    }
+                    var path = Path.Combine(folder.FullName, $"{body}-{outfit}-{clip}.png");
+                    CaptureLineup(path, 512, 512, new Vector3(0, .05f, 1.2f), Vector3.zero, 26f, root => {
+                        var model = Object.Instantiate(rig.rigPrefab, root.transform);
+                        var skin = model.AddComponent<SkinnedMeshRenderer>();
+                        var bones = model.GetComponentsInChildren<Transform>().ToDictionary(t => t.name);
+                        skin.bones = rig.boneNames.Select(n => bones[n]).ToArray();
+                        skin.rootBone = bones["Hips"];
+                        skin.sharedMesh = mesh;
+                        skin.sharedMaterial = material;
+                        skin.updateWhenOffscreen = true;
+                        var motion = rig.Clip(clip);
+                        motion.SampleAnimation(model, motion.length * phase);
+                        root.transform.rotation = Quaternion.Euler(0, angle, 0);
+                        root.transform.position = Vector3.up * .05f - skin.rootBone.position;
+                    });
+                }
+            } finally { Object.DestroyImmediate(material); }
+        }
+
         internal static void CaptureLineup(string pngPath, int width, int height, Vector3 camPos, Vector3 lookAt, float fov, Action<GameObject> populate) {
             var stage = new GameObject("AnimeReviewStage");
             var camGo = new GameObject("AnimeReviewCamera");

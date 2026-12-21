@@ -180,7 +180,7 @@ namespace Metro.Editor {
                     var rawMesh = new Mesh { name = $"anime-outfit-{AnimeHairCatalog.BodyKey(body)}-{outfitDef.Id}" };
                     var tex = builder.Build(skin, rawMesh);
                     tex.name = rawMesh.name;
-                    var remapped = RemapToRuntimeSkeleton(rawMesh, skin.bones, runtimeBindposes, builder.hipHeight);
+                    var remapped = RemapToRuntimeSkeleton(rawMesh, skin.bones, runtimeBindposes, builder.hipHeight, builder);
                     remapped.name = rawMesh.name;
                     UnityEngine.Object.DestroyImmediate(rawMesh);
                     atlas = tex;
@@ -413,7 +413,8 @@ namespace Metro.Editor {
         /// onto the canonical articulated runtime skeleton and bindposes.
         /// </summary>
         static Mesh RemapToRuntimeSkeleton(
-            Mesh source, Transform[] sourceBones, Matrix4x4[] runtimeBindposes, float hipHeightMetres) {
+            Mesh source, Transform[] sourceBones, Matrix4x4[] runtimeBindposes, float hipHeightMetres,
+            TurnaroundPassenger outfit = null) {
             var names = AnimePeopleCatalogue.RuntimeBoneNames;
             var runtimeIndex = new Dictionary<string, int>(names.Length, StringComparer.Ordinal);
             for (int i = 0; i < names.Length; i++) runtimeIndex[names[i]] = i;
@@ -491,9 +492,12 @@ namespace Metro.Editor {
                     if (isCloth[srcIdx]) {
                         // Front half follows SkirtFront, back half follows SkirtBack, with smooth hip anchor near waist.
                         float drop = Clamp01((hipHeightMetres - vp.y) / Max(0.20f, hipHeightMetres * 0.45f));
-                        int panel = vp.z >= 0f ? skirtFront : skirtBack;
                         accum[hips] += w * (1f - drop);
-                        accum[panel] += w * drop;
+                        float front = outfit != null && outfit.skirtRows > 0
+                            ? SmoothStep(0, 1, InverseLerp(-.095f, .095f, vp.z))
+                            : vp.z >= 0f ? 1f : 0f;
+                        accum[skirtFront] += w * drop * front;
+                        accum[skirtBack] += w * drop * (1 - front);
                         return;
                     }
                     if (mapB[srcIdx] >= 0) {
@@ -543,6 +547,7 @@ namespace Metro.Editor {
             compact.boneWeights = dstWeights;
             compact.bindposes = (Matrix4x4[])runtimeBindposes.Clone();
             compact.RecalculateBounds();
+            outfit?.BakeSkirtDrape(compact);
             compact.Optimize();
             return compact;
         }

@@ -11,6 +11,7 @@ import * as T from 'three';
 
 const ANIME_VERTEX = /* glsl */ `
 #include <common>
+#include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 #include <fog_pars_vertex>
 
@@ -21,10 +22,12 @@ void main() {
   vUv = uv;
 
   #include <beginnormal_vertex>
+  #include <morphnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
 
   #include <begin_vertex>
+  #include <morphtarget_vertex>
   #include <skinning_vertex>
 
   vec4 worldPosition = modelMatrix * vec4(transformed, 1.0);
@@ -108,6 +111,7 @@ void main() {
 
 const OUTLINE_VERTEX = /* glsl */ `
 #include <common>
+#include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 #include <fog_pars_vertex>
 
@@ -121,10 +125,12 @@ void main() {
   vUv = uv;
 
   #include <beginnormal_vertex>
+  #include <morphnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
 
   #include <begin_vertex>
+  #include <morphtarget_vertex>
   #include <skinning_vertex>
 
   vec3 n = normalize(objectNormal);

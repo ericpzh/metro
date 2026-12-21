@@ -214,30 +214,28 @@ namespace Metro.Editor {
             else SetInSleeve(s,key,545,362,SleevePrint,C(242,64,r),C(end-7,68,r+1),C(end,70,r));
         }
 
-        void DayLeg(int s,string key) {
-            Section C(float y,float r,float z=0) {
-                float x=y<522?Lerp(27,39,InverseLerp(338,522,y)):Lerp(39,49,InverseLerp(522,714,y));
-                return Ring(y,r,r*1.07f,s*x,z);
-            }
+        void DayShorts() {
+            Section C(float y,float r)=>LegRing(1,y,r);
             float hem=pattern switch {
                 Pattern.Polo=>484, Pattern.Sport=>432, Pattern.Trail=>441, Pattern.Summer=>466, _=>454
             };
-            if(Shorts) {
-                bind=p=>p.y<379?Blend("Hips",key+"Thigh",InverseLerp(320,379,p.y)):Lap(key,p);
-                Wrap(728,566,(p,u,v)=>{
-                    float a=2*PI*u,x=s*Sin(a),z=Cos(a),y=p.y;
-                    float light=.947f+.075f*z-.058f*x*x+Weave(u*182,y)+Groove(28*z);
-                    int color=Pants;
-                    if(y<390 && z>0 && x>.26f) light+=Groove(x*29-21-(y-365)*.25f);
-                    if(pattern==Pattern.Sport && (x>.94f || Abs(y-hem+8)<2)) color=Shell;
-                    if(pattern==Pattern.Trail && x>.55f) light+=PatchPocket(z*30,y-404,18,19);
-                    if(y>hem-14 && pattern!=Pattern.Sport) light+=.1f+Groove(y-hem+13);
-                    if(outfit.id=="white-denim") light+=.32f*Stitch(Abs(28*z)-3,y)+.03f*Sin(400*u+3*y);
-                    return Tone(RGB(color),light+Groove(y-hem+4)+.23f*Stitch(y-hem+6,180*u));
-                },C(313,18),C(342,24),C(375,31),C(403,31),C(hem-15,30),C(hem-12,31),C(hem,31));
-            }
+            TrouserPanels(728,566,(y,u,v)=>{
+                float a=2*PI*u,x=Sin(a),z=Cos(a);
+                float light=.947f+.075f*z-.058f*x*x+.4f*Weave(u*182,y)+Groove(28*z);
+                int color=Pants;
+                if(y<390 && z>0 && x>.26f) light+=Groove(x*29-21-(y-365)*.25f);
+                if(pattern==Pattern.Sport && (x>.94f || Abs(y-hem+8)<2)) color=Shell;
+                if(pattern==Pattern.Trail && x>.55f) light+=PatchPocket(z*30,y-404,18,19);
+                if(y>hem-14 && pattern!=Pattern.Sport) light+=.1f+Groove(y-hem+13);
+                if(outfit.id=="white-denim") light+=.32f*Stitch(Abs(28*z)-3,y)+.01f*Sin(400*u+3*y);
+                return Tone(RGB(color),light+Groove(y-hem+4)+.23f*Stitch(y-hem+6,180*u));
+            },C(403,31),C(hem-15,30),C(hem-12,31),C(hem,31));
+        }
+
+        void DayLeg(int s,string key) {
+            Section C(float y,float r,float z=0)=>LegRing(s,y,r,z);
             bind=p=>p.y<460?Lap(key,p):Knee(key,p);
-            Wrap(458,896,Skin,C(374,22),C(413,24),C(449,23),C(489,20),C(519,18,2),
+            Wrap(458,896,Skin,C(Shorts?400:374,22),C(413,24),C(449,23),C(489,20),C(519,18,2),
                 C(540,17),C(577,20,-4),C(616,17,-3),C(665,13),C(706,11));
             Attach(key+"Leg");
             float sock=pattern==Pattern.Sport?600:pattern==Pattern.Skater?639:665;
@@ -257,7 +255,7 @@ namespace Metro.Editor {
                 float w=52+(midi?45:30)*fall+pleat,d=45+(midi?32:19)*fall+pleat;
                 return new(157+Sin(a)*w,Lerp(304,end,v),Cos(a)*d);
             }
-            Patch(1480,midi?968:612,216,64,Panel,(p,u,v)=>{
+            PatchRaw(1480,midi?968:612,ScaledSub(216,midi?48:4),ScaledSub(64,midi?24:4),Panel,(p,u,v)=>{
                 float a=u*2*PI,y=p.y;
                 float light=.946f+.064f*Cos(a)+Weave(430*u,y)+Groove(y-319);
                 if(midi) {

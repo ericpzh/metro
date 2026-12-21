@@ -40,6 +40,7 @@ namespace Metro.Editor {
         readonly List<Vector3> points=new();
         readonly List<Vector2> uv=new();
         readonly List<BoneWeight> weights=new();
+        readonly List<(int a,int b,int c)> garmentSeams=new();
         readonly Dictionary<string,int> joints=new();
         readonly List<Transform> bones=new();
         readonly Transform root;
@@ -343,7 +344,7 @@ namespace Metro.Editor {
             }
             foreach(var (a,b,_) in strandSeams)
                 normals[a]=normals[b]=(normals[a]+normals[b]).normalized;
-            foreach(var (a,b,c) in sleeveSeams) {
+            foreach(var (a,b,c) in garmentSeams) {
                 var normal=normals[a]+normals[b];
                 if(c>=0) normal+=normals[c];
                 normals[a]=normals[b]=normal.normalized;

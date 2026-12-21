@@ -46,12 +46,15 @@ namespace Metro.Editor {
                 Neckwear();
             }
             part=Part.Shorts;
-            Attach("Hips");
-            Wrap(736,302,(p,u,v)=>outfit!=null
-                ? Tone(RGB(Pants),.95f+.061f*Cos(2*PI*u)+Weave(304*u,p.y))
-                : Tone(RGB(Pants),.86f+.09f*Cos(2*PI*u)-.19f*Line(p.y-316,5)),
-                Ring(look is Look.Midi or Look.Skater?308:298,46,37),Ring(322,54,41),Ring(342,56,39),Ring(361,55,35),
-                Ring(372,42,28),Ring(378,20,17),Ring(380,1,1));
+            if(look is Look.Cardigan or Look.Midi or Look.Skater) {
+                Attach("Hips");
+                Wrap(736,302,(p,u,v)=>outfit!=null
+                    ? Tone(RGB(Pants),.95f+.061f*Cos(2*PI*u)+Weave(304*u,p.y))
+                    : Tone(RGB(Pants),.86f+.09f*Cos(2*PI*u)-.19f*Line(p.y-316,5)),
+                    Ring(look is Look.Midi or Look.Skater?308:298,46,37),Ring(322,54,41),Ring(342,56,39),Ring(361,55,35),
+                    Ring(372,42,28),Ring(378,20,17),Ring(380,1,1));
+            } else if(outfit!=null && Shorts) DayShorts();
+            else StreetTrousers();
             if(look==Look.Cardigan) PleatedSkirt();
             if(look is Look.Skater or Look.Midi) DaySkirt();
             foreach(int side in new[]{-1,1}) {
@@ -65,7 +68,11 @@ namespace Metro.Editor {
                 region=Region.Body;
                 part=Part.Legs;
                 if(outfit!=null && (Shorts || look==Look.Skater)) DayLeg(side,key);
-                else TrouserLeg(side,key);
+                else if(look is Look.Cardigan or Look.Midi) {
+                    bind=p=>Knee(key,p);
+                    Wrap(376,860,Skin,LegRing(side,557,18,-4),LegRing(side,571,20,-4),
+                        LegRing(side,644,14),LegRing(side,719,11));
+                }
                 Shoes(side,key);
             }
             part=Part.Torso;
@@ -320,40 +327,35 @@ namespace Metro.Editor {
               C(357,109,suit?14:16,7),C(360,110,10,7),C(361,111,7,7));
         }
 
-        void TrouserLeg(int s,string key) {
-            bool skirt=look is Look.Cardigan or Look.Midi, slim=look==Look.Rain, formal=look==Look.Suit || onDuty && !utility;
+        static Section LegRing(int s,float y,float r,float z=0) {
+            float x=y<522?Lerp(27,39,InverseLerp(338,522,y)):Lerp(39,49,InverseLerp(522,714,y));
+            return Ring(y,r,r*1.07f,s*x,z);
+        }
+
+        void StreetTrousers() {
+            bool slim=look==Look.Rain, formal=look==Look.Suit || onDuty && !utility;
             bool cargo=look is Look.Field or Look.Hoodie || utility;
             float ankle=formal?21:slim?14:cargo || look==Look.Bomber?19:29;
             float knee=slim?20:formal?24:30;
             float thigh=slim?26:formal?29:33;
-            Section C(float y,float r,float z=0) {
-                float x=y<522?Lerp(27,39,InverseLerp(338,522,y)):Lerp(39,49,InverseLerp(522,714,y));
-                return Ring(y,r,r*1.07f,s*x,z);
-            }
-            bind=p=>p.y<379?Blend("Hips",key+"Thigh",InverseLerp(320,379,p.y)):
-                p.y<460?Lap(key,p):Knee(key,p);
-            if(skirt) {
-                Wrap(376,860,Skin,C(557,18,-4),C(571,20,-4),C(644,14),C(719,11));
-                return;
-            }
-            Wrap(702,1056,(p,u,v)=>{
-                float y=p.y,a=u*2*PI,x=Sin(a),z=Cos(a);
-                float light=.956f+.055f*z-.064f*x*x+Weave(u*170,y);
-                float lateral=s*x;
-                float seat=Crease(y-509+12*lateral,4,.11f)+Crease(y-532-7*lateral,3,.08f);
-                float cuff=Crease(y-675+11*lateral-9*z,4.5f,.14f)*(.5f+.5f*lateral);
+            Section C(float y,float r,float z=0)=>LegRing(1,y,r,z);
+            TrouserPanels(702,1056,(y,u,v)=>{
+                float a=u*2*PI,x=Sin(a),z=Cos(a);
+                float light=.956f+.055f*z-.064f*x*x+.4f*Weave(u*170,y);
+                float seat=Crease(y-509+12*x,4,.11f)+Crease(y-532-7*x,3,.08f);
+                float cuff=Crease(y-675+11*x-9*z,4.5f,.14f)*(.5f+.5f*x);
                 light+=(formal || slim?.32f:1)*(seat*Max(0,-z)+cuff);
-                light+=Crease(24*lateral-6+.033f*(y-609),4,.069f)*Line(y-597,47,38);
+                light+=Crease(24*x-6+.033f*(y-609),4,.069f)*Line(y-597,47,38);
                 light+=Groove(z*27)+.20f*Stitch(z*27-2,y);
                 if(formal) light+=.103f*Line(x*20,1,1);
-                if(cargo && s*x>.35f) {
+                if(cargo && x>.35f) {
                     light+=PatchPocket(z*29,y-447,20,26);
                     light+=Groove(z*26-4)*Line(y-452,18);
                 }
                 if(y>685) light+=Groove(y-689)+.14f*Stitch(y-692,x*26);
                 if(utility) return DutyTwill(y,x,z,light);
                 return Tone(RGB(Pants),light);
-            },C(313,18),C(342,24),C(375,thigh),C(404,thigh),C(461,thigh-1),
+            },C(404,thigh),C(461,thigh-1),
               C(495,knee+1),C(519,knee,2),C(537,knee-1),C(569,knee+1,-4),
               C(617,knee-1,-2),C(649,knee-1),C(665,knee),C(677,knee-1),
               C(686,ankle),C(701,ankle),C(706,ankle-5),C(707,10));
@@ -402,7 +404,7 @@ namespace Metro.Editor {
                 return new Vector3(157+Sin(a)*(46+49*fall+fold),304+323*v+v*3*Cos(a),
                     Cos(a)*(37+39*fall+fold));
             }
-            Patch(1616,988,216,80,DrapePoint,(p,u,v)=>{
+            PatchRaw(1616,988,ScaledSub(216,90),ScaledSub(80,24),DrapePoint,(p,u,v)=>{
                 float a=u*PI*2;
                 float light=.955f+.056f*Cos(a)+.047f*Pleat(a);
                 return Tone(RGB(Pants),light+Weave(430*u,p.y)+Groove(v*323-317));

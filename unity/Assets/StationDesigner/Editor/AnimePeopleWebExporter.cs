@@ -452,7 +452,8 @@ namespace Metro.Editor {
             using var fs = File.Create(path);
             using var bw = new BinaryWriter(fs);
             bw.Write(MeshMagic);
-            bw.Write(MeshVersion);
+            bool drape = mesh.GetBlendShapeIndex("SeatedDrape") == 0;
+            bw.Write(drape ? 2u : MeshVersion);
             bw.Write((uint)vCount);
             bw.Write((uint)iCount);
 
@@ -498,6 +499,25 @@ namespace Metro.Editor {
                 bw.Write((uint)tris[i]);
                 bw.Write((uint)tris[i + 2]);
                 bw.Write((uint)tris[i + 1]);
+            }
+            // ANPM v2 adds sparse, relative position/normal corrections.
+            // Keep all non-skirt files byte-compatible with v1.
+            if (drape) {
+                var dp = new Vector3[vCount];
+                var dn = new Vector3[vCount];
+                int frames = mesh.GetBlendShapeFrameCount(0);
+                bw.Write(frames);
+                for (int f = 0; f < frames; f++) {
+                    mesh.GetBlendShapeFrameVertices(0, f, dp, dn, null);
+                    bw.Write(mesh.GetBlendShapeFrameWeight(0, f) * .01f);
+                    for (int i = 0; i < vCount; i++) {
+                        if (dp[i].sqrMagnitude == 0 && dn[i].sqrMagnitude == 0) continue;
+                        bw.Write(i);
+                        bw.Write(-dp[i].x); bw.Write(dp[i].y); bw.Write(dp[i].z);
+                        bw.Write(-dn[i].x); bw.Write(dn[i].y); bw.Write(dn[i].z);
+                    }
+                    bw.Write(-1);
+                }
             }
         }
 

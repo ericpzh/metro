@@ -346,11 +346,13 @@ namespace Metro.Editor {
                     return m;
                 }
 
+                SkinnedMeshRenderer bodySkin = null;
                 void AddPart(string name, Mesh mesh, Texture2D atlas, bool applyDye, Color? tint = null) {
                     if (mesh == null || atlas == null) return;
                     var go = new GameObject(name);
                     go.transform.SetParent(rigGo.transform, false);
                     var smr = go.AddComponent<SkinnedMeshRenderer>();
+                    if (name == "Body") bodySkin = smr;
                     smr.sharedMesh = mesh;
                     smr.bones = bones;
                     smr.rootBone = bones[0];
@@ -380,6 +382,8 @@ namespace Metro.Editor {
                     bool neutral = subj.ClipName == "Idle" || subj.ClipName.StartsWith("Walk", StringComparison.Ordinal);
                     applyMethod.Invoke(contactRig, new[] { emptyContact, (object)neutral });
                 }
+
+                AnimeSkirtDrape.Apply(bodySkin, bones, subj.ClipName, subj.BagId);
 
                 // Studio directional light matching Three.js uLightDir = (-0.45, 0.72, 0.53) mirrored to Unity LH (+0.45, 0.72, 0.53)
                 var light = lightGo.AddComponent<Light>();
