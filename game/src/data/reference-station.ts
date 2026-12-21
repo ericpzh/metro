@@ -2,7 +2,7 @@ import { msg } from '../sim/i18n.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 // The shipped demo station — 动物园 (Zoo), 广州地铁 5号线. Converted from the
 // author's `动物园.metro.json` save (metro-save v1, game 0.2.0, saved
-// 2026-12-14 07:24Z) by `tools/bake-demo-station.mjs`, which parses the envelope
+// 2026-12-21 07:33Z) by `tools/bake-demo-station.mjs`, which parses the envelope
 // with `persistence/save.ts` and writes the loader's own output, then re-aligns
 // the saved floor vinyl onto the screen doorways the current build draws, so the
 // demo is
@@ -26,10 +26,10 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 // reachability through door servers.
 //
 // 坦尾 (Tanwei) ships beside it as the second example, baked the same way from the
-// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-12-15 06:49Z):
+// author's `坦尾.metro.json` (metro-save v1, game 0.2.0, saved 2026-12-21 07:34Z):
 // an elevated 5号线 / 6号线 interchange using a custom floor elevation mapping
 // (B2 at -11 m, B1 at -5 m, 1F at +1 m, 2F at +6 m, 3F at +11 m, 4F at +15 m,
-// `activeLevel: 1`) with 20,109 cells and 16,171 modules. `demo.test.mjs` pins
+// `activeLevel: 1`) with 20,246 cells and 16,171 modules. `demo.test.mjs` pins
 // its authored counts, custom floor mapping, and that opening it repairs nothing.
 //
 // Every demo document states its own `activeLevel` (the depth level open on load)
@@ -40,8 +40,8 @@ import { STOREY_HEIGHT } from '../sim/constants.ts'
 // counts above.
 //
 // 天河公园 (Tianhe Park) is the third, baked from the author's `天河公园.metro.json`
-// (metro-save v1, game 0.2.0, saved 2026-12-21 01:54Z): a 333 × 287 m surface
-// interchange with 146,937 cells and 77,418 modules — three lines (11号线,
+// (metro-save v1, game 0.2.0, saved 2026-12-21 07:35Z): a 333 × 287 m surface
+// interchange with 146,936 cells and 77,418 modules — three lines (11号线,
 // 13号线, 21号线), eight 站台门 platform edges on six track runs, six street
 // head-houses (B口/C口/D口/F口/E1口/E2口), five lifts, forty 楼梯 and forty-seven
 // 扶梯, over the author's street pass of 55,946 草坪, 14,185 人行道, 282 球场,

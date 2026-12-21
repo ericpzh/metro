@@ -11,6 +11,7 @@ import { buildGraph } from '../src/sim/station.ts'
 import { referenceStation, emptyStation, EXAMPLE_STATION_IDS, REFERENCE_BOOT } from '../src/data/reference-station.ts'
 import { toData, toStateRepairing } from '../src/build/model.ts'
 import { clearContactFinishes } from '../src/sim/contactFinishes.ts'
+import { stationRampSlopeCuts } from '../src/sim/openings.ts'
 import { trackCells } from '../src/sim/track.ts'
 
 function reachable(g, starts) {
@@ -30,8 +31,8 @@ function reachable(g, starts) {
 test('the authored demos load without dropping or moving cells and modules', () => {
   for (const [id, cells, modules, activeLevel, skyStyle] of [
     ['zoo', 14499, 4759, -15, 'cbd'],
-    ['tanwei', 20109, 16171, 1, 'apartments'],
-    ['tianhe', 146937, 77418, -5, 'trees'],
+    ['tanwei', 20246, 16171, 1, 'apartments'],
+    ['tianhe', 146936, 77418, -5, 'trees'],
   ]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
@@ -41,7 +42,8 @@ test('the authored demos load without dropping or moving cells and modules', () 
     assert.equal(data.skyStyle, skyStyle, `${id}: baked demo preserves authored skyStyle`)
     assert.ok(Array.isArray(data.floors) && data.floors.length === 15, `${id}: baked demo ships its depth-floor mapping`)
     assert.equal(loaded.droppedCells + loaded.droppedModules, 0, id)
-    assert.deepEqual(loaded.state.cells, clearContactFinishes(data.cells), `${id}: authored blocks stay in place`)
+    const slopeCuts = stationRampSlopeCuts(data.modules)
+    assert.deepEqual(loaded.state.cells, clearContactFinishes(data.cells, undefined, slopeCuts.size > 0 ? slopeCuts : undefined), `${id}: authored blocks stay in place`)
     assert.deepEqual(loaded.state.modules, data.modules, `${id}: authored equipment stays in place`)
     assert.ok(toData(loaded.state).lines.every(line => line.modelScale === 0.98))
   }
@@ -73,7 +75,8 @@ test('no demo carries a zone label on a ceiling plate', () => {
     const labelled = data.cells.filter((c) => ceiling(c) && (c.zone !== undefined || c.room !== undefined))
     assert.deepEqual(labelled, [], `${id}: ${labelled.length} ceiling plates still carry a zone label`)
     const loaded = toStateRepairing(data)
-    assert.deepEqual(loaded.state.cells, clearContactFinishes(data.cells), `${id}: the load path had to clean ceiling labels`)
+    const slopeCuts = stationRampSlopeCuts(data.modules)
+    assert.deepEqual(loaded.state.cells, clearContactFinishes(data.cells, undefined, slopeCuts.size > 0 ? slopeCuts : undefined), `${id}: the load path had to clean ceiling labels`)
   }
 })
 

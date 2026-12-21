@@ -203,13 +203,13 @@ test('raised Tanwei-style floors define the tray even when the nominal base has 
   for(const z of [1,6,11]) assert.equal(data.cells.filter(c=>c.z===z).length,2000,'exposed floor edge tiles are retained')
 })
 
-test('Tanwei retains and offsets its labelled usable concrete floors at 1, 6 and 11 metres', () => {
+test('Tanwei retains and offsets its labelled usable floors at 1, 6 and 11 metres', () => {
   const source = JSON.parse(readFileSync(new URL('../src/data/tanwei-station.json',import.meta.url)))
   const solid = new Set(source.cells.filter(c=>c.fill==='solid').map(c=>`${c.x},${c.y},${c.z}`))
   const result = explodedView(source)
   const shown = new Set(result.data.cells.map(c=>`${c.x},${c.y},${c.z}`))
   for (const z of [1,6,11]) {
-    const floors = source.cells.filter(c=>c.z===z&&c.fill==='solid'&&c.finish?.top==='floor.concrete'&&
+    const floors = source.cells.filter(c=>c.z===z&&c.fill==='solid'&&c.finish?.top?.startsWith('floor.')&&
       (c.room||['paid','unpaid','platform','restricted'].includes(c.zone))&&
       !solid.has(`${c.x},${c.y},${c.z+1}`)&&!c.tags?.some(t=>t.includes('wall')||t==='opening-ceiling'||t==='suspended-ceiling'))
     assert.ok(floors.length>100)
