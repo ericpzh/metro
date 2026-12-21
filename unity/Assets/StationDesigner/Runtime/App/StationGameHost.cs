@@ -827,7 +827,8 @@ namespace Metro.App {
             if (!ReferenceEquals(Active, this) || !camera || camera != StationViewFeature.Active?.viewCamera) return;
             if (!openInFlight && !StationExplodedView.IsStandaloneActive && IsLoaded) {
                 cctvCapture.Render(context, this, camera);
-                glassReflections.Render(context, coordinator.World?.Glazing, camera, ActiveLevel, DocumentStateToken);
+                bool photoMode = StationViewFeature.Active?.Visibility?.State?.HideUi == true;
+            glassReflections.Render(context, coordinator.World?.Glazing, camera, photoMode ? int.MinValue : ActiveLevel, DocumentStateToken);
             } else glassReflections.Hide();
         }
 

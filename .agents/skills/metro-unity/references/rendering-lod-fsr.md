@@ -598,7 +598,13 @@ and per-model triangle counts, see
   their separating slab; isolated during `StationCctvCapture`; verified by
   `StationSignViewTests.PhotoModeFixtureReflectionsSpanAllStoreysAndTwoStoreyAtriums`),
   evaluated by `TraceAllFixturePlanes` and `SampleAllStoreyIndoorLight` in
-  `StationFixtureReflection.hlsl` while leaving normal editing mode untouched.
+  `StationFixtureReflection.hlsl` (and `StationContactShadow.shader` so
+  passenger and equipment contact shadows stay consistent across multi-storey
+  atriums), while `StationBulbLights.Sync`, `StationSurfaceLights.Sync`, and
+  `StationGlassReflections.Render` (`photoMode ? int.MinValue : ActiveLevel`)
+  likewise drop their `ActiveLevel` filter in Photo mode so escalator comb
+  lights, fare-gate LEDs, screens, and local reflection probes never shift with
+  active floor while leaving normal editing mode untouched.
   For night lighting,
   `BuildIndoorNightField` also bakes a floor-agnostic, camera-independent 2×2
   tiled `RGBA32` `_StationIndoorNightField` (up to `16` physical ceiling-height

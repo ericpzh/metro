@@ -572,6 +572,7 @@ namespace Metro.App {
         int sourceTrafficBindVersion = -1;
         int sourceBand;
         int sourceUpper;
+        bool sourceAllStoreys;
         bool visible;
         bool dirtyPool = true;
         Vector3 lastCamPos = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
@@ -593,7 +594,8 @@ namespace Metro.App {
             Quaternion.Euler((spot ? .88f : .42f) * Mathf.Rad2Deg, 0, 0);
 
         public void Sync(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts,
-            bool isVisible, Camera overrideCamera = null, StationVisibilityRegistry overrideVisibility = null) {
+            bool isVisible, Camera overrideCamera = null, StationVisibilityRegistry overrideVisibility = null,
+            bool allStoreys = false) {
             if (!isVisible || index?.Document == null) {
                 Hide();
                 return;
@@ -623,7 +625,8 @@ namespace Metro.App {
                 !ReferenceEquals(sourceRoadModules, roadModules) ||
                 !ReferenceEquals(sourceRoads, roads) ||
                 sourceRoadEpoch != roadEpoch;
-            bool rebuilt = outdoorChanged || sourceBand != level || sourceUpper != upper ||
+            bool bandChanged = allStoreys ? !sourceAllStoreys : (sourceAllStoreys || sourceBand != level || sourceUpper != upper);
+            bool rebuilt = outdoorChanged || bandChanged ||
                 sourceTrafficBindVersion != trafficBindVersion ||
                 !ReferenceEquals(sourceCells, docCells) ||
                 !ReferenceEquals(sourceTracks, tracks) ||
@@ -660,7 +663,8 @@ namespace Metro.App {
                 sourceTrafficBindVersion = trafficBindVersion;
                 sourceBand = level;
                 sourceUpper = upper;
-                RebuildEmitters(index, level, upper, storeyHeight, mounts);
+                sourceAllStoreys = allStoreys;
+                RebuildEmitters(index, level, upper, storeyHeight, mounts, allStoreys);
                 if (outdoorChanged) RebuildOutdoorLightField();
                 dirtyPool = true;
             } else if (!ReferenceEquals(source, index)) {
@@ -1040,11 +1044,12 @@ namespace Metro.App {
             outdoorLightArea = new Vector4(minX, minZ, 1f / spanX, 1f / spanZ);
         }
 
-        void RebuildEmitters(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts) {
+        void RebuildEmitters(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts, bool allStoreys) {
             emitters.Clear();
+            var doc = index.Document;
             var surfaceLift = StationOutdoorSurfaceLift.ForIndex(index);
 
-            bool InBand(double exactZ) => exactZ >= level && exactZ < upper;
+            bool InBand(double exactZ) => allStoreys || (exactZ >= level && exactZ < upper);
 
             Vector3 FloorPivot(StationModuleRecord mod) =>
                 new Vector3(mod.X + 0.5f, (float)mod.ExactZ + 1f + surfaceLift.LiftOf(mod), mod.Y + 0.5f);
@@ -1251,12 +1256,23 @@ namespace Metro.App {
                 if (mod == null || !mod.HasFrom || !mod.HasTo) continue;
                 double loZ = Math.Min(mod.From.Value.Z, mod.To.Value.Z);
                 double hiZ = Math.Max(mod.From.Value.Z, mod.To.Value.Z);
-                if (hiZ < level || loZ >= upper) continue;
                 float size = string.Equals(mod.Config.Text("size"), "large", StringComparison.Ordinal) ? 3f : 2f;
                 float k = size * 0.5f;
-                var centre = new Vector3(mod.X + k, level + 1f, mod.Y + k);
-                emitters.Add(new Emitter(centre + new Vector3(0f, 2.15f, 0f), new Color(1.0f, 0.95f, 0.84f),
-                    range: 2.5f, intensity: 0.42f, priorityBias: 0.75f));
+                if (allStoreys) {
+                    int step = Math.Max(1, storeyHeight);
+                    int loBand = StationFloors.Band((int)Math.Round(loZ), doc.Floors, doc.LevelBase, step);
+                    int hiBand = StationFloors.Band((int)Math.Round(hiZ), doc.Floors, doc.LevelBase, step);
+                    for (int z = loBand; z <= hiBand; z += step) {
+                        var centre = new Vector3(mod.X + k, z + 1f, mod.Y + k);
+                        emitters.Add(new Emitter(centre + new Vector3(0f, 2.15f, 0f), new Color(1.0f, 0.95f, 0.84f),
+                            range: 2.5f, intensity: 0.42f, priorityBias: 0.75f));
+                    }
+                } else {
+                    if (hiZ < level || loZ >= upper) continue;
+                    var centre = new Vector3(mod.X + k, level + 1f, mod.Y + k);
+                    emitters.Add(new Emitter(centre + new Vector3(0f, 2.15f, 0f), new Color(1.0f, 0.95f, 0.84f),
+                        range: 2.5f, intensity: 0.42f, priorityBias: 0.75f));
+                }
             }
 
             // 12. Fare gate lane indicator LEDs (recessed forward-facing LED matrix: gentle directional spot

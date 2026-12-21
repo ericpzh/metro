@@ -98,6 +98,7 @@ namespace Metro.App {
         IReadOnlyList<StationModuleRecord> sourceShelf;
         int sourceBand;
         int sourceUpper;
+        bool sourceAllStoreys;
         bool visible;
         bool dirty = true;
         Vector3 lastCamPos = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
@@ -116,7 +117,7 @@ namespace Metro.App {
         }
 
         public void Sync(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts,
-            bool isVisible, Camera overrideCamera = null) {
+            bool isVisible, Camera overrideCamera = null, bool allStoreys = false) {
             if (!isVisible || index?.Document == null) {
                 Hide();
                 return;
@@ -130,7 +131,8 @@ namespace Metro.App {
             var tv = index.ModulesOfType("tv");
             var clock = index.ModulesOfType("clock");
             var shelf = index.ModulesOfType("shelf");
-            bool rebuilt = source == null || sourceBand != level || sourceUpper != upper ||
+            bool bandChanged = allStoreys ? !sourceAllStoreys : (sourceAllStoreys || sourceBand != level || sourceUpper != upper);
+            bool rebuilt = source == null || bandChanged ||
                 !ReferenceEquals(sourceCells, docCells) ||
                 !ReferenceEquals(sourceGlass, glass) ||
                 !ReferenceEquals(sourceVending, vending) ||
@@ -151,7 +153,8 @@ namespace Metro.App {
                 sourceShelf = shelf;
                 sourceBand = level;
                 sourceUpper = upper;
-                RebuildEmitters(index, level, upper, storeyHeight, mounts);
+                sourceAllStoreys = allStoreys;
+                RebuildEmitters(index, level, upper, storeyHeight, mounts, allStoreys);
                 dirty = true;
             } else if (!ReferenceEquals(source, index)) {
                 source = index;
@@ -290,15 +293,18 @@ namespace Metro.App {
             return false;
         }
 
-        void RebuildEmitters(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts) {
+        void RebuildEmitters(StationIndex index, int level, int upper, int storeyHeight, StationCeilingMounts mounts, bool allStoreys) {
             emitters.Clear();
-
+            var doc = index.Document;
             var surfaceLift = StationOutdoorSurfaceLift.ForIndex(index);
             var glasses = index.ModulesOfType("glass");
             float storeyFloorY = level + 1f;
 
-            bool InBand(double exactZ) => exactZ >= level && exactZ < upper;
-            bool CeilingCandidate(double exactZ) => exactZ < upper && exactZ >= level - storeyHeight;
+            bool InBand(double exactZ) => allStoreys || (exactZ >= level && exactZ < upper);
+            bool CeilingCandidate(double exactZ) => allStoreys || (exactZ < upper && exactZ >= level - storeyHeight);
+            float CeilingFloorY(ModuleFacts facts) => allStoreys
+                ? StationFloors.Band(facts.Z, doc.Floors, doc.LevelBase, storeyHeight) + 1f
+                : storeyFloorY;
             StationCeilingMounts EnsureMounts() => mounts ??= StationCeilingMounts.ForIndex(index);
 
             // 1. Vending machines & ATMs (`VendingModel.ts` + `runtime-views.json`).
@@ -481,7 +487,7 @@ namespace Metro.App {
                     if (!CeilingCandidate(facts.ExactZ)) continue;
                     float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
                     float centreY = underside - 0.90f;
-                    if (centreY < level || centreY >= upper) continue;
+                    if (!allStoreys && (centreY < level || centreY >= upper)) continue;
                     var worldCenter = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f) + rot * new Vector3(0f, 0f, -0.118f);
                     emitters.Add(new Emitter(
                         mod.Id,
@@ -494,7 +500,7 @@ namespace Metro.App {
                         range: 3.8f,
                         color: new Color(0.74f, 0.94f, 0.96f),
                         intensity: 0.68f,
-                        storeyFloorY: storeyFloorY,
+                        storeyFloorY: CeilingFloorY(facts),
                         priorityBias: 0.42f));
                 }
             }
@@ -508,7 +514,7 @@ namespace Metro.App {
                 if (facts == null || !CeilingCandidate(facts.ExactZ)) continue;
                 float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
                 float centreY = underside - 0.85f;
-                if (centreY < level || centreY >= upper) continue;
+                if (!allStoreys && (centreY < level || centreY >= upper)) continue;
                 var rot = ModulePlacement.Rotation(facts.Rotation);
                 float faceZ = HasBackToBackTvMate(mod, tvs) ? -0.120f : -0.070f;
                 var worldCenter = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f) + rot * new Vector3(0f, 0f, faceZ);
@@ -523,7 +529,7 @@ namespace Metro.App {
                     range: 3.6f,
                     color: new Color(0.84f, 0.92f, 1.0f),
                     intensity: 0.50f,
-                    storeyFloorY: storeyFloorY,
+                    storeyFloorY: CeilingFloorY(facts),
                     priorityBias: 0.68f));
             }
 
@@ -536,11 +542,12 @@ namespace Metro.App {
                 if (StationFootprints.ClockPaletteId(mod.Config) == "clock") continue;
                 float underside = (float)EnsureMounts().Resolve(facts, StationCeilingMounts.FallbackFor(facts, storeyHeight)).Underside;
                 float centreY = underside - 0.53f;
-                if (centreY < level || centreY >= upper) continue;
+                if (!allStoreys && (centreY < level || centreY >= upper)) continue;
                 var rot = ModulePlacement.Rotation(facts.Rotation);
                 var pivot = new Vector3(facts.X + 0.5f, centreY, facts.Y + 0.5f);
                 var clockVariant = string.IsNullOrEmpty(mod.Config.Text("variant")) ? "digital" : mod.Config.Text("variant");
                 var clockColor = new Color(1.0f, 0.24f, 0.16f);
+                float clockFloorY = CeilingFloorY(facts);
 
                 // Front face (-Z)
                 emitters.Add(new Emitter(
@@ -554,7 +561,7 @@ namespace Metro.App {
                     range: 2.8f,
                     color: clockColor,
                     intensity: 0.56f,
-                    storeyFloorY: storeyFloorY,
+                    storeyFloorY: clockFloorY,
                     priorityBias: 0.65f));
 
                 // Back face (+Z)
@@ -569,7 +576,7 @@ namespace Metro.App {
                     range: 2.8f,
                     color: clockColor,
                     intensity: 0.56f,
-                    storeyFloorY: storeyFloorY,
+                    storeyFloorY: clockFloorY,
                     priorityBias: 0.65f));
             }
 

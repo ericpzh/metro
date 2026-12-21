@@ -244,8 +244,8 @@ namespace Metro.App {
                 PublishAllStoreyGlobals();
                 published = true;
             }
-            bulbLights.Sync(index, level, upper, bandHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
-            surfaceLights.Sync(index, level, upper, bandHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera);
+            bulbLights.Sync(index, level, upper, bandHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera, allStoreys: allStoreys);
+            surfaceLights.Sync(index, level, upper, bandHeight, cachedMounts, isVisible: true, overrideCamera: overrideCamera, allStoreys: allStoreys);
         }
 
         public void Hide() {

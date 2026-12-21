@@ -1498,6 +1498,20 @@ public class StationSignViewTests {
                 ["ceilingAnchored"] = true,
                 ["cfg"] = new JObject { ["variant"] = "rectangular" },
             },
+            // B3 fare gate (bulb emitter) & B3 vending machine (surface light emitter) to verify
+            // both pools stay active in Photo mode even when ActiveLevel is B2 (-10).
+            new JObject {
+                ["id"] = "gate-b3",
+                ["type"] = "gate",
+                ["x"] = 2, ["y"] = 2, ["z"] = -15, ["rot"] = 0,
+                ["cfg"] = new JObject { ["door"] = "wing", ["dir"] = "in" },
+            },
+            new JObject {
+                ["id"] = "vending-b3",
+                ["type"] = "vending",
+                ["x"] = 6, ["y"] = 2, ["z"] = -15, ["rot"] = 0,
+                ["cfg"] = new JObject { ["variant"] = "wide" },
+            },
         };
         staticObj["roads"] = new JArray();
 
@@ -1538,15 +1552,21 @@ public class StationSignViewTests {
             Assert.IsTrue(foundMezz, "Mezzanine ceiling plane (-5.08 m) stops inside the B2 slab (-9.5 m) to prevent bleed-through");
             Assert.IsTrue(foundB3, "B3 ceiling plane (-10.08 m) reaches down to B3 floor (-14.5 m)");
 
-            // Switching ActiveLevel while staying in Photo mode keeps the exact same all-storey planes.
+            // Switching ActiveLevel while staying in Photo mode keeps the exact same all-storey planes,
+            // plus B3 bulb lights and B3 surface lights stay registered even when ActiveLevel is B2 (-10).
             reflections.Sync(read.Index, -10, visible: true, allStoreys: true);
             Assert.AreEqual(3, reflections.LastAllStoreyPlaneCount);
             Assert.AreEqual(1f, Shader.GetGlobalVector("_StationAllFixtureParams").w);
+            Assert.Greater(reflections.LastBulbEmitterCount, 0, "Photo mode keeps B3 bulb emitters active when ActiveLevel is B2");
+            Assert.Greater(reflections.LastSurfaceLightEmitterCount, 0, "Photo mode keeps B3 surface light emitters active when ActiveLevel is B2");
 
-            // Leaving Photo mode immediately disables _StationAllFixtureParams.
+            // Leaving Photo mode on B2 (-10) immediately disables _StationAllFixtureParams and
+            // restricts bulb/surface light emitters back to the single active B2 band.
             reflections.Sync(read.Index, -10, visible: true, allStoreys: false);
             Assert.IsFalse(reflections.LastAllStoreysActive);
             Assert.AreEqual(0f, Shader.GetGlobalVector("_StationAllFixtureParams").w);
+            Assert.AreEqual(0, reflections.LastBulbEmitterCount, "Normal mode on B2 excludes B3 bulb emitters");
+            Assert.AreEqual(0, reflections.LastSurfaceLightEmitterCount, "Normal mode on B2 excludes B3 surface light emitters");
         }
     }
 

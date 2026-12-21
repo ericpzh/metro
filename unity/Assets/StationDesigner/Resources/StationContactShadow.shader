@@ -99,24 +99,41 @@ Shader "Metro/Station Contact Shadow"
                 half minOutdoor = (half)_LightResponse.y;
                 half isCast = (half)_LightResponse.z;
 
-                half3 field = FixtureLightField(input.positionWS.xz);
-                half indoorLight = saturate(field.r + field.b * 0.35h);
                 half sunLuma = saturate(dot(_MainLightColor.rgb, half3(0.2126h, 0.7152h, 0.0722h)) / 0.42h);
 
                 half lightScale = 1.0h;
                 UNITY_BRANCH
-                if (_StationFixtureBand.w >= 0.5 &&
-                    IsUndergroundFixturePoint(input.positionWS, float3(0.0, 1.0, 0.0)) &&
-                    InFixtureBand(input.positionWS, float3(0.0, 1.0, 0.0)))
+                if (_StationAllFixtureParams.w > 0.5)
                 {
-                    half trenchDim = lerp(1.0h, 0.65h, field.g * (1.0h - indoorLight));
-                    half curve = isCast > 0.5h ? (indoorLight * indoorLight) : indoorLight;
-                    lightScale = lerp(minIndoor, 1.0h, curve) * trenchDim;
+                    half indoorLight = saturate(SampleAllStoreyIndoorLight(input.positionWS, float3(0.0, 1.0, 0.0)) * 1.15h);
+                    if (IsUndergroundFixturePoint(input.positionWS, float3(0.0, 1.0, 0.0)))
+                    {
+                        half curve = isCast > 0.5h ? (indoorLight * indoorLight) : indoorLight;
+                        lightScale = lerp(minIndoor, 1.0h, curve);
+                    }
+                    else
+                    {
+                        half outdoorLight = max(sunLuma, indoorLight);
+                        lightScale = lerp(minOutdoor, 1.0h, outdoorLight);
+                    }
                 }
                 else
                 {
-                    half outdoorLight = max(sunLuma, indoorLight);
-                    lightScale = lerp(minOutdoor, 1.0h, outdoorLight);
+                    half3 field = FixtureLightField(input.positionWS.xz);
+                    half indoorLight = saturate(field.r + field.b * 0.35h);
+                    if (_StationFixtureBand.w >= 0.5 &&
+                        IsUndergroundFixturePoint(input.positionWS, float3(0.0, 1.0, 0.0)) &&
+                        InFixtureBand(input.positionWS, float3(0.0, 1.0, 0.0)))
+                    {
+                        half trenchDim = lerp(1.0h, 0.65h, field.g * (1.0h - indoorLight));
+                        half curve = isCast > 0.5h ? (indoorLight * indoorLight) : indoorLight;
+                        lightScale = lerp(minIndoor, 1.0h, curve) * trenchDim;
+                    }
+                    else
+                    {
+                        half outdoorLight = max(sunLuma, indoorLight);
+                        lightScale = lerp(minOutdoor, 1.0h, outdoorLight);
+                    }
                 }
 
                 half fogVis = MixFogColor(half3(1.0h, 1.0h, 1.0h), half3(0.0h, 0.0h, 0.0h), input.fogFactor).r;
