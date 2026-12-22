@@ -71,13 +71,13 @@ test('anime-people exported manifest has complete modular catalogue', () => {
 
 test('anime-people binary mesh parser validates geometry and skinning weights', () => {
   const m = loadManifest();
-  const samplePaths = [
-    m.outfitMeshes[0].mesh,
-    m.hairs[0].mesh,
-    m.bagMeshes[0].mesh,
-    m.staffMeshes[0],
+  const meshPaths = [
+    ...m.outfitMeshes.map(x => x.mesh),
+    ...m.hairs.map(x => x.mesh),
+    ...m.bagMeshes.map(x => x.mesh),
+    ...m.staffMeshes,
   ];
-  for (const rel of samplePaths) {
+  for (const rel of meshPaths) {
     const buf = readFileSync(resolve(ROOT, rel));
     const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     const geo = parseAnimeMeshBinary(ab);
@@ -87,7 +87,11 @@ test('anime-people binary mesh parser validates geometry and skinning weights', 
     const idx = geo.getIndex();
     assert.ok(pos.count > 20, `${rel} should have >20 vertices`);
     assert.ok(idx.count > 0 && idx.count % 3 === 0, `${rel} should have valid triangle indices`);
-    for (let i = 0; i < Math.min(pos.count, 500); i++) {
+    // A rebake can change subdivision counts without changing the asset ID.
+    // Detect a stale vertex buffer before it renders as spikes in either viewer.
+    assert.ok(idx.array.every(i => i < pos.count), `${rel} triangle outside vertex buffer`);
+    assert.ok(pos.array.every(Number.isFinite), `${rel} invalid position`);
+    for (let i = 0; i < pos.count; i++) {
       const sum = skinW.getX(i) + skinW.getY(i) + skinW.getZ(i) + skinW.getW(i);
       assert.ok(Math.abs(sum - 1) < 1e-3, `${rel} vertex ${i} skin weight sum ${sum} != 1`);
       for (const bi of [skinIdx.getX(i), skinIdx.getY(i), skinIdx.getZ(i), skinIdx.getW(i)]) {

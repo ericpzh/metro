@@ -93,8 +93,10 @@ namespace Metro.Editor {
                     // derivative for the section frame so the lock stays round.
                     var k0=(a.p-2*b.p+c.p)*.10f;
                     var k1=(b.p-2*c.p+d.p)*.10f;
-                    if(j==0) k0=Vector3.zero;
-                    if(j==path.Length-2) k1=Vector3.zero;
+                    // Preserve the guide endpoints without breaking tangent
+                    // continuity where the first and last spans join.
+                    if(j==0) { velocity+=2*k0; q-=k0; k0=Vector3.zero; }
+                    if(j==path.Length-2) { q-=k1; k1=Vector3.zero; }
                     centre=b.p+t*(velocity+t*(q+t*r))+Vector3.Lerp(k0,k1,t);
                     Vector3 tangent=(velocity+t*(2*q+3*t*r)+k1-k0).normalized;
                     outward=Vector3.Cross(across,tangent).normalized;
@@ -133,6 +135,18 @@ namespace Metro.Editor {
                 return p;
             }
             SurfaceGrid(ramp,RampWidth,RampHeight,around,segments,Surface);
+            // Smooth the outside of tight turns as well as the centreline.
+            // Keep the root, tip and both copies of the UV seam aligned.
+            int stride=around+1;
+            for(int col=0;col<=around;col++) {
+                var previous=points[start+col];
+                for(int row=1;row<segments;row++) {
+                    int j=start+row*stride+col;
+                    var current=points[j];
+                    points[j]=.5f*current+.25f*(previous+points[j+stride]);
+                    previous=current;
+                }
+            }
             for(int j=0;j<coords.Count;j++) uv[start+j]=coords[j];
             coords.Clear();
             // Match the normals at the duplicated UV seam of the swept tube.

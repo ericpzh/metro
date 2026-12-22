@@ -87,8 +87,8 @@ namespace Metro.Editor {
                     // never reverse behind the knee, even for a deep bend.
                     var knee=along*thigh;
                     var corner=knee+Vector3.forward*offset+Vector3.up*(height*bend);
-                    var entry=along*(thigh+Min(0,offset)*bend-.10f*thigh)+up*height;
-                    var exit=knee+Vector3.forward*offset-Vector3.up*Lerp(seat+.014f,lap*.48f,front);
+                    var entry=along*(thigh+Min(0,offset)*bend-Lerp(.18f,.10f,front)*thigh)+up*height;
+                    var exit=knee+Vector3.forward*offset-Vector3.up*Lerp(seat+.045f,lap*.48f,front);
                     var origin=along*start+up*height;
                     for(int j=1;j<=skirtRows;j++) {
                         int index=skirtStart+j*stride+i;
@@ -99,13 +99,19 @@ namespace Metro.Editor {
                         float roll=InverseLerp(.5f,.75f,v);
                         var p=v<.5f ? Vector3.Lerp(origin,entry,2*v) :
                             Vector3.Lerp(Vector3.Lerp(entry,corner,roll),Vector3.Lerp(corner,exit,roll),roll);
-                        p.y-=InverseLerp(.75f,1,v)*thigh*.39f;
+                        p.y-=InverseLerp(.75f,1,v)*(thigh*.39f-.044f*(1-front));
                         float width=Lerp(.168f,.204f,v)*breadth;
                         p.x=x*width;
                         if(look==Look.Cardigan)
                             p+=Vector3.Lerp(up*z,Vector3.forward*z,roll)*Pleat(a)*Pixel
                                 +Vector3.right*(x*Pleat(a)*Pixel*breadth);
                         p=Vector3.Lerp(waist,p,SmoothStep(0,1,InverseLerp(0,.23f,v)));
+                        // Ease the fabric around the seat before travelling
+                        // along the underside of the thigh.
+                        float t=InverseLerp(0,.25f,v);
+                        float back=bend*(1-front)*(1-SmoothStep(0,1,InverseLerp(.25f,.5f,v)));
+                        p.z=Lerp(p.z,Lerp(waist.z,-seat*.42f,t*t*t),back);
+                        p.y=Lerp(p.y,Lerp(waist.y,height,1-(1-t)*(1-t)),back);
                         // Keep the free hem below the knee while bending. At a
                         // shallow angle preserve the standing silhouette.
                         float free=SmoothStep(0,1,InverseLerp(.25f,.72f,v));

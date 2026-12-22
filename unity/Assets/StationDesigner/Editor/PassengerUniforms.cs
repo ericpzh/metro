@@ -128,8 +128,8 @@ namespace Metro.Editor {
         void Collar() {
             bool contrast=Has(Mark.CollarAndCuffs);
             int band=contrast?uniform.Accent:blouse;
-            Wrap(368,96,(p,u,v)=>Tone(RGB(band),.94f+Groove(p.y-168)),
-                Ring(164,18,19),Ring(170,22,24),Ring(179,31,34));
+            Neckband(368,96,166,170,181,(a,y)=>Tunic(a,y),
+                (p,u,v)=>Tone(RGB(band),.94f+Groove(p.y-169)));
             foreach(int sign in new[]{-1,1}) {
                 if(blazer) {
                     Patch(126,366,14,40,(u,v)=>{
@@ -141,11 +141,8 @@ namespace Metro.Editor {
                     },(p,u,v)=>Tone(RGB(Has(Mark.Piping)&&u<.12f?uniform.Accent:jacket),
                         1.15f-.18f*u+Groove(p.y-200+4*u)));
                 }
-                Patch(112,146,14,20,(u,v)=>{
-                    float a=Lerp(.015f+.71f*u,.34f,v);
-                    float y=Lerp(168+7*u,201,v);
-                    return Tunic(sign*a,y,4+3*Sin(v*PI));
-                },(p,u,v)=>Tone(RGB(band),1.08f-.17f*u+Groove(u*23-1)));
+                CollarLeaf(112,146,sign,.71f,.30f,199,(a,y)=>Tunic(a,y),
+                    (p,u,v)=>Tone(RGB(band),1.08f-.17f*u+Groove(u*23-1)));
             }
             bool scarf=Has(Mark.Scarf) || role==StaffRole.Ticketing && !Has(Mark.Tie);
             bool tie=Has(Mark.Tie) || Has(Mark.StripedTie) || role==StaffRole.Driver && !Has(Mark.Harness);
@@ -226,7 +223,8 @@ namespace Metro.Editor {
         void ShopApron() {
             int denim=uniform.Accent;
             foreach(int side in new[]{-1,1}) {
-                Patch(88,345,10,32,(u,v)=>Tunic(side*(.85f-.34f*v)+.2f*(u-.5f),177+57*v,2),
+                PatchRaw(88,345,ScaledSub(10,5),ScaledSub(32,16),(u,v)=>Tunic(
+                    side*(.85f-.34f*v-.37f*Pow(1-v,7))+.2f*(u-.5f),175+59*v,2.6f),
                     (p,u,v)=>Tone(RGB(denim),1+.3f*Stitch(u*10-2,p.y)));
             }
             Color Canvas(float x,float y) {

@@ -62,7 +62,7 @@ npm run bake:anime-game   # alias: npm run bake:passengers
 `metro export_anime_compare_snapshots`), or falls back to a single Unity batchmode launch
 (`AnimePeopleWebExporter.ExportAllAndCompareBatch` / `RebuildAndExportAllBatch`), then runs
 `tools/bake-anime-game-pack.mjs` (3 independent `High`/`Balanced`/`Low` LOD mesh packs split
-into `crowd` + `staff` `< 14 MiB` binaries, `clips.bin`, and 4×4 PNG sheets under
+into `crowd` + `staff` binaries below the 25 MiB per-file limit, `clips.bin`, and 4×4 PNG sheets under
 `game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`), `model/test/anime-people.test.mjs`,
 and `npm run build:model`. Options: `--skip-compare`, `--skip-game-bake`, `--skip-build`, `--batch`.
 
@@ -70,10 +70,20 @@ and `npm run build:model`. Options: `--skip-compare`, `--skip-game-bake`, `--ski
 | --- | --- |
 | `generator.js` | Exact JS port of `AnimePeopleGenerator.cs`: passengers (40% Man / 40% Woman / 10% Boy / 10% Girl, independent uniform hair & outfit + Daywear bag, 5% Woman / 1% Man / 0% Child dyed across 6 shades) and staff (60% Man / 40% Woman, 100% black hair, 12 cities × 7 roles). |
 | `material.js` | Three.js `ShaderMaterial` port of `StationAnimePerson.shader`: linear-sampled sRGB atlases (`NoColorSpace`, `generateMipmaps = false` to avoid 2 px gutter bleeding on the face centerline UV seam), `DoubleSide` + `gl_FrontFacing` normal flip for mirrored collar/lapel patches, hairline-safe `applyAnimeHairDye`, `1 - uv1.y` atlas-tinted `AnimeOutline`, and CPU texture baking for GLB downloads. |
-| `loader.js` | On-demand `ANPM` v1 binary mesh/clip/texture loader and `AnimeCharacterRig`; saves immutable bind-pose `bindInverses` and passes explicit `new THREE.Matrix4()` to `SkinnedMesh.bind()` so mid-animation swaps never corrupt bind poses. |
+| `loader.js` | Reads `ANPM` v1 meshes and v2 meshes with sparse seated skirt position and normal deltas. Keep the outline and body morph weights synchronized. `AnimeCharacterRig` preserves bind-pose inverses during outfit swaps. |
 | `contact-rig.js` | Faithful Three.js RH port of Unity's `AnimeContactRig.cs` + `AnimeContact.cs`: 28-bone articulated fingers (relaxed curl + wrist swing, pointing index button press, open-hand gate reader + `lowerHips` knee bend, escalator handrail palm rest, staff office typing) and live equipment contact targets (`resolveLabContact`). |
 | `main.js`, `compare.js` | Interactive `/anime-people` studio and `/anime-compare` 4-angle side-by-side + swipe-overlay parity checker with synchronized zoom (`1×–5×`) and pan. |
 | `../animation/staff-work.js`, `../animation/interactions.js`, `../interaction-equipment.js` | Shared staff occupation clip table (consumed by `tools/bake-anime-game-pack.mjs`), interaction timing helpers, and equipment preview props for `/anime-people`. |
+
+### Character review after a rebake
+
+Run `node --test model/test/anime-people.test.mjs` to check triangle indices,
+finite positions and skin weights across the exported library. In `/anime-compare`
+inspect the dyed trench ponytail, commuter crop and Guangzhou store clerk collar
+at 0°, 37°, 90° and 180°. Check `girl-skirt-sit` at 4 seconds for knee clearance,
+lap contact and a hanging hem. The game pack stores the final drape delta and a
+clip weight curve, while the model lab interpolates all three frames. Check
+the game separately with `node --test game/test/passenger-*.test.mjs game/test/station-staff.test.mjs game/test/capture-passengers.test.mjs`.
 
 ## Sound Studio (`model/sounds.html` & `model/src/sound-preview/`)
 

@@ -260,6 +260,44 @@ namespace Metro.Editor {
             if(look==Look.Trench || look==Look.Rain) BindCloth(start,120,rows,172,end,ShellPoint);
         }
 
+        // Roll the neckband onto the same surface as the shirt. The last
+        // row tucks into the garment even at the back of the shoulders.
+        void Neckband(int width,int height,float top,float join,float end,
+            System.Func<float,float,Vector3> garment,System.Func<Vector3,float,float,Color> pigment) {
+            int nx=ScaledSub(72,36),ny=ScaledSub(18,9);
+            int start=points.Count;
+            PatchRaw(width,height,nx,ny,(u,v)=>{
+                float a=2*PI*u;
+                float y=Lerp(top+1.8f*Cos(a),end,v);
+                var radial=new Vector3(Sin(a),0,Cos(a));
+                var neck=new Vector3(157,y,0)+radial*(19.5f+1.6f*Sin(PI*v));
+                var panel=garment(a,Max(y,join));
+                panel.y=y;
+                panel+=radial*Lerp(1.8f,-.65f,SmoothStep(0,1,InverseLerp(.64f,1,v)));
+                return Vector3.Lerp(neck,panel,SmoothStep(0,1,InverseLerp(top,join+2,y)));
+            },pigment);
+            for(int j=0;j<=ny;j++) {
+                int i=start+(nx+1)*j;
+                garmentSeams.Add((i,i+nx,-1));
+            }
+        }
+
+        // Round the folded leaves over the chest and taper toward the placket.
+        void CollarLeaf(int width,int height,int side,float spread,float tip,float end,
+            System.Func<float,float,Vector3> garment,System.Func<Vector3,float,float,Color> pigment) {
+            PatchRaw(width,height,ScaledSub(18,8),ScaledSub(20,12),(u,v)=>{
+                float a=side*Lerp(.045f+spread*u,tip,.88f*SmoothStep(0,1,v));
+                float y=Lerp(172+4*u,end,v)-1.55f*v*v*Pow(2*u-1,2);
+                float rise=3.2f+1.4f*Sin(PI*v)+1.1f*Sin(PI*u)*(1-v);
+                return garment(a,y)+new Vector3(Sin(a),0,Cos(a))*rise;
+            },pigment);
+        }
+
+        static Vector3 SuitShirt(float a,float y) {
+            float t=InverseLerp(172,201,y);
+            return new Vector3(157+Sin(a)*Lerp(22,44,t),y,Cos(a)*Lerp(23,42,t));
+        }
+
         void Neckwear() {
             Attach("Chest");
             int color=look==Look.Denim?Lining:Shell;
@@ -280,18 +318,22 @@ namespace Metro.Editor {
                 bool collar=look==Look.Vest;
                 if(look==Look.Suit || look==Look.Trench) {
                     foreach(int side in new[]{-1,1}) {
-                        // Folded points sit proud of the shirt and jacket.
                         bool suit=look==Look.Suit;
-                        Patch(124,158,16,14,(u,v)=>{
-                            float x=Lerp(Lerp(suit?1:18,suit?24:43,u),suit?16:35,v);
-                            float y=Lerp(170+7*u,suit?201:209,v);
-                            float z=Lerp(suit?24:18,suit?41:46,v)-6*u*(1-v);
-                            return new Vector3(157+side*x,y,z);
+                        CollarLeaf(124,158,side,suit?.85f:.93f,suit?.31f:.18f,suit?201:209,(a,y)=>{
+                            if(suit) return SuitShirt(a,y);
+                            float gap=Opening(y);
+                            return shellPoint(InverseLerp(gap,2*PI-gap,Repeat(a+side*gap,2*PI)),InverseLerp(172,JacketEnd,y));
                         },(p,u,v)=>Tone(RGB(suit?Lining:color),1.035f-.16f*u+Groove(22*u-1)));
                     }
                 }
-                Wrap(484,104,(p,u,v)=>Tone(RGB(look==Look.Suit?Lining:color),.9f+Rib(u*135,v*15)+Groove(v*14-11)),
-                    Ring(collar?161:170,19,20),Ring(175,collar?32:24,27),Ring(181,32,33));
+                Neckband(484,104,collar?165:169,172,182,(a,y)=>{
+                    float gap=Opening(y);
+                    if(a<gap || a>2*PI-gap) {
+                        float radius=Lerp(23,29,InverseLerp(172,182,y));
+                        return new Vector3(157+Sin(a)*radius,y,Cos(a)*radius);
+                    }
+                    return shellPoint(InverseLerp(gap,2*PI-gap,a),InverseLerp(172,JacketEnd,y));
+                },(p,u,v)=>Tone(RGB(look==Look.Suit?Lining:color),.9f+Rib(u*135,v*15)+Groove(v*14-11)));
             }
         }
 

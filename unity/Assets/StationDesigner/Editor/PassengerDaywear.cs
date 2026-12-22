@@ -41,15 +41,10 @@ namespace Metro.Editor {
                 // The jacket closes around the back of the collar. Only
                 // the two folded shirt points extend over the lapels.
                 Attach("Chest");
-                Wrap(356,80,(p,u,v)=>Tone(RGB(Lining),.97f-.1f*v),
-                    Ring(165,19,19),Ring(169,20,20),Ring(175,22,22));
+                Neckband(356,80,166,172,177,SuitShirt,(p,u,v)=>Tone(RGB(Lining),.97f-.1f*v));
                 foreach(int side in new[]{-1,1}) {
-                    Patch(140,154,16,20,(u,v)=>{
-                        float x=Lerp(2+17*u,14,v);
-                        float y=Lerp(167+4*u,202,v);
-                        float z=Lerp(21-8*u,42,v)+3*Sin(PI*v);
-                        return new(157+side*x,y,z);
-                    },(p,u,v)=>Tone(RGB(Lining),1.025f-.13f*u+Groove(19*u-1)));
+                    CollarLeaf(140,154,side,.85f,.31f,202,SuitShirt,
+                        (p,u,v)=>Tone(RGB(Lining),1.025f-.13f*u+Groove(19*u-1)));
                 }
                 return;
             }
@@ -79,18 +74,14 @@ namespace Metro.Editor {
                 Pattern.Summer or Pattern.Polo or Pattern.Explorer=>outfit.trim,
                 Pattern.Sport=>Pants, _=>Shell
             };
-            Wrap(475,106,(p,u,v)=>Tone(RGB(edge),.9f+Rib(135*u,p.y)+Groove(p.y-178)),
-                Ring(Windbreaker?161:170,Windbreaker?24:19,Windbreaker?25:20),
-                Ring(173,24,25),Ring(177,29,27),Ring(183,38,32));
+            Vector3 Shirt(float a,float y)=>Torso(Repeat(a/(2*PI),1),InverseLerp(172,end,y));
+            Neckband(475,106,Windbreaker?165:169,172,183,Shirt,
+                (p,u,v)=>Tone(RGB(edge),.9f+Rib(135*u,p.y)+Groove(p.y-178)));
             if(Collared) {
                 // Two folded triangular leaves. Their tips follow the chest slope.
                 foreach(int side in new[]{-1,1}) {
-                    Patch(168,152,18,18,(u,v)=>{
-                        float a=side*Lerp(.06f+1.04f*u,.326f,v);
-                        float y=Lerp(172+6*u,202,v);
-                        var p=Torso(Repeat(a/(2*PI),1),InverseLerp(172,end,y));
-                        return p+new Vector3(side*2,0,3+2*Sin(PI*v));
-                    },(p,u,v)=>Tone(RGB(outfit.trim),1.04f-.16f*u+Groove(v*29-26)));
+                    CollarLeaf(168,152,side,.94f,.326f,202,Shirt,
+                        (p,u,v)=>Tone(RGB(outfit.trim),1.04f-.16f*u+Groove(v*29-26)));
                 }
             }
             if(pattern==Pattern.Trail) {
