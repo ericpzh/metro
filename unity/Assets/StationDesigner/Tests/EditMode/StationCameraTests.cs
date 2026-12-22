@@ -427,6 +427,34 @@ public class StationCameraTests {
     }
 
     [Test]
+    public void AltSlowsWasdToOneThirdCappedAtTenAndCancelsShift() {
+        var rig = Rig();
+        rig.Home();
+        rig.ZoomBy(36f / rig.State.Distance);
+
+        float Measure(bool fast, bool slow) {
+            var before = rig.State.Target;
+            rig.SetHeldPlanar(0f, 1f, fast: fast, slow: slow);
+            rig.Tick(0.25f);
+            rig.SetHeldPlanar(0f, 0f, fast: false, slow: false);
+            return (rig.State.Target - before).magnitude / 0.25f;
+        }
+
+        float normal = Measure(false, false);
+        float slow = Measure(false, true);
+        float both = Measure(true, true);
+        Assert.AreEqual(normal / 3f, slow, 1e-2f, "Alt should slow movement to 1/3x normal");
+        Assert.AreEqual(normal, both, 1e-2f, "Shift+Alt together should cancel out to normal speed");
+
+        rig.Home();
+        rig.ZoomBy(100f);
+        Assert.AreEqual(StationCameraMath.MaxSlowPanSpeed, Measure(false, true), 1e-2f, "extreme zoom-out Alt speed should cap at 10 m/s");
+        rig.Home();
+        rig.ZoomBy(0.001f);
+        Assert.AreEqual(StationCameraMath.MaxSlowPanSpeed, Measure(false, true), 1e-2f, "extreme zoom-in Alt speed should cap at 10 m/s");
+    }
+
+    [Test]
     public void SnapshotJsonPublishesTheBridgeContract() {
         var rig = Rig();
         var snapshot = rig.Snapshot();
@@ -530,12 +558,18 @@ public class StationViewCommandParserTests {
 
     [Test]
     public void ThePlanarHoldIsABoundedIntentWithTheShiftFlag() {
-        var planar = Parse(Envelope("camera.panPlanarHeld", "{\"right\":1,\"forward\":-1,\"fast\":true}"));
+        var planar = Parse(Envelope("camera.panPlanarHeld", "{\"right\":1,\"forward\":-1,\"fast\":true,\"slow\":false}"));
         Assert.AreEqual(StationViewCommandType.PanPlanarHeld, planar.Type);
         Assert.AreEqual(1f, planar.HeldRight, 1e-5);
         Assert.AreEqual(-1f, planar.HeldForward, 1e-5);
         Assert.IsTrue(planar.HasFast);
         Assert.IsTrue(planar.Fast);
+        Assert.IsTrue(planar.HasSlow);
+        Assert.IsFalse(planar.Slow);
+
+        var slowPlanar = Parse(Envelope("camera.panPlanarHeld", "{\"right\":0,\"forward\":1,\"slow\":true}"));
+        Assert.IsTrue(slowPlanar.HasSlow && slowPlanar.Slow);
+        Assert.IsFalse(slowPlanar.HasFast);
 
         // Absent axes mean "not held"; out-of-range values are bounded, not refused.
         var release = Parse(Envelope("camera.panPlanarHeld", "{}"));

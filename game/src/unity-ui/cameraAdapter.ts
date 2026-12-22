@@ -37,8 +37,8 @@ export type CameraCommand =
   | { type: 'camera.frame'; payload: Record<string, never> }
   | { type: 'camera.fov'; payload: { deg: number } }
   | { type: 'camera.projection'; payload: { ortho: boolean } }
-  | { type: 'camera.panHeld'; payload: { direction: -1 | 0 | 1; fast?: boolean } }
-  | { type: 'camera.panPlanarHeld'; payload: { right: number; forward: number; fast?: boolean } }
+  | { type: 'camera.panHeld'; payload: { direction: -1 | 0 | 1; fast?: boolean; slow?: boolean } }
+  | { type: 'camera.panPlanarHeld'; payload: { right: number; forward: number; fast?: boolean; slow?: boolean } }
   | { type: 'view.set'; payload: { key: string; value: unknown } }
 
 /** The published camera state, in document axes, plus the eye/aim the C# side sent. */

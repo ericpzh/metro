@@ -28,18 +28,32 @@ export const PLANAR_KEYS: readonly string[] = ['w', 'a', 's', 'd']
 /** The Shift accelerator's key name in the held set. */
 export const FAST_KEY = 'shift'
 
+/** The Alt decelerator's key name in the held set. */
+export const SLOW_KEY = 'alt'
+
+/** Normalise a KeyboardEvent into a planar WASD direction key (handles macOS Option+letter). */
+export function planarKeyFromEvent(event: { key: string; code?: string }): string {
+  const lower = event.key.toLowerCase()
+  if (PLANAR_KEYS.includes(lower)) return lower
+  if (event.code === 'KeyW') return 'w'
+  if (event.code === 'KeyA') return 'a'
+  if (event.code === 'KeyS') return 's'
+  if (event.code === 'KeyD') return 'd'
+  return lower
+}
+
 /**
  * The intent a held key set describes. `forward` is +1 for W, `right` +1 for D — the
  * same axes `CameraSystem.panInput` produces, clamped by the C# side.
  */
-export function planarIntent(held: ReadonlySet<string>): { right: number; forward: number; fast: boolean } {
+export function planarIntent(held: ReadonlySet<string>): { right: number; forward: number; fast: boolean; slow: boolean } {
   let forward = 0
   let right = 0
   if (held.has('w')) forward += 1
   if (held.has('s')) forward -= 1
   if (held.has('d')) right += 1
   if (held.has('a')) right -= 1
-  return { right, forward, fast: held.has(FAST_KEY) }
+  return { right, forward, fast: held.has(FAST_KEY), slow: held.has(SLOW_KEY) }
 }
 
 /**
@@ -85,30 +99,34 @@ export function attachKeyboardNavigation(port: CameraPort, options: KeyboardNavi
 
   const publishPlanar = (): void => {
     const intent = planarIntent(held)
-    const key = `${intent.right}|${intent.forward}|${intent.fast ? 1 : 0}`
+    const key = `${intent.right}|${intent.forward}|${intent.fast ? 1 : 0}|${intent.slow ? 1 : 0}`
     if (key === planarIntentKey) return
     planarIntentKey = key
-    send({ type: 'camera.panPlanarHeld', payload: { right: intent.right, forward: intent.forward, fast: intent.fast } })
+    send({
+      type: 'camera.panPlanarHeld',
+      payload: { right: intent.right, forward: intent.forward, fast: intent.fast, slow: intent.slow },
+    })
   }
   const publishVertical = (): void => {
     const vertical = Number(held.has('e')) - Number(held.has('q'))
     const fast = held.has(FAST_KEY)
-    const key = `${vertical}|${fast ? 1 : 0}`
+    const slow = held.has(SLOW_KEY)
+    const key = `${vertical}|${fast ? 1 : 0}|${slow ? 1 : 0}`
     if (key === verticalIntentKey) return
     verticalIntentKey = key
-    send({ type: 'camera.panHeld', payload: { direction: vertical as -1 | 0 | 1, fast } })
+    send({ type: 'camera.panHeld', payload: { direction: vertical as -1 | 0 | 1, fast, slow } })
   }
   const clear = (): void => {
-    const wasPlanar = planarIntentKey !== '' && planarIntentKey !== '0|0|0' && planarIntentKey !== '0|0|1'
-    const wasVertical = verticalIntentKey !== '' && verticalIntentKey !== '0|0' && verticalIntentKey !== '0|1'
+    const wasPlanar = planarIntentKey !== '' && !planarIntentKey.startsWith('0|0|')
+    const wasVertical = verticalIntentKey !== '' && !verticalIntentKey.startsWith('0|')
     held.clear()
     if (wasPlanar) {
-      planarIntentKey = '0|0|0'
-      send({ type: 'camera.panPlanarHeld', payload: { right: 0, forward: 0, fast: false } })
+      planarIntentKey = '0|0|0|0'
+      send({ type: 'camera.panPlanarHeld', payload: { right: 0, forward: 0, fast: false, slow: false } })
     }
     if (wasVertical) {
-      verticalIntentKey = '0|0'
-      send({ type: 'camera.panHeld', payload: { direction: 0, fast: false } })
+      verticalIntentKey = '0|0|0'
+      send({ type: 'camera.panHeld', payload: { direction: 0, fast: false, slow: false } })
     }
   }
   const isBlocked = (): boolean => {
@@ -118,8 +136,9 @@ export function attachKeyboardNavigation(port: CameraPort, options: KeyboardNavi
   const onKeyDown = (event: KeyboardEvent): void => {
     if (isBlocked() || isTypingTarget(event.target)) return
     const key = event.key.toLowerCase()
-    if (event.altKey) return
     const control = event.ctrlKey || event.metaKey
+    // AltGr is Ctrl+Alt on European layouts; leave it alone.
+    if (control && event.altKey) return
     // Ctrl+Q / Ctrl+E is the vertical pan, the one camera pair that needs a modifier:
     // a plain Q/E is the storey step and belongs to `AppShell`.
     if (control && (key === 'q' || key === 'e')) {
@@ -135,11 +154,27 @@ export function attachKeyboardNavigation(port: CameraPort, options: KeyboardNavi
       if (held.has('q') || held.has('e')) publishVertical()
       return
     }
+    if (key === SLOW_KEY) {
+      if (control) return
+      if (PLANAR_KEYS.some(dir => held.has(dir))) event.preventDefault()
+      if (held.has(SLOW_KEY)) return
+      held.add(SLOW_KEY)
+      publishPlanar()
+      return
+    }
     if (control) return
     if (event.repeat) return
-    if (PLANAR_KEYS.includes(key)) {
-      if (held.has(key)) return
-      held.add(key)
+    const planarKey = planarKeyFromEvent(event)
+    if (PLANAR_KEYS.includes(planarKey)) {
+      if (event.altKey) {
+        event.preventDefault()
+        held.add(SLOW_KEY)
+      }
+      if (held.has(planarKey) && (!event.altKey || held.has(SLOW_KEY))) {
+        publishPlanar()
+        return
+      }
+      held.add(planarKey)
       publishPlanar()
     }
   }
@@ -161,7 +196,15 @@ export function attachKeyboardNavigation(port: CameraPort, options: KeyboardNavi
       if (held.has('q') || held.has('e')) publishVertical()
       return
     }
-    if (!held.delete(key)) return
+    if (key === SLOW_KEY) {
+      if (!held.delete(SLOW_KEY)) return
+      publishPlanar()
+      return
+    }
+    const planarKey = planarKeyFromEvent(event)
+    const deletedKey = held.delete(key)
+    const deletedPlanar = planarKey !== key ? held.delete(planarKey) : false
+    if (!deletedKey && !deletedPlanar) return
     if (key === 'q' || key === 'e') publishVertical()
     else publishPlanar()
   }

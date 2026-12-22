@@ -286,6 +286,8 @@ namespace Metro.View {
         public const float MaxBasePanSpeed = 30f;
         /// <summary>Maximum Shift+WASD pan speed in world metres per second.</summary>
         public const float MaxShiftPanSpeed = 60f;
+        /// <summary>Maximum Alt+WASD slow pan speed in world metres per second.</summary>
+        public const float MaxSlowPanSpeed = 10f;
 
         /// <summary>Visible vertical world span (m) at the target plane.</summary>
         public static float VisibleSpan(float distance, float fovDegrees, bool orthographic, float orthoSize) =>
@@ -298,26 +300,30 @@ namespace Metro.View {
             VisibleSpan(state.Distance, state.Fov, state.IsOrthographic, state.OrthoSize);
 
         /// <summary>
-        /// Source <c>cameraMoveSpeed</c>: both normal WASD and Shift+WASD scale inversely
-        /// with zoom when zoomed in (2× zoom-in = 2× world m/s) and stay proportional to
-        /// visible span when zoomed out, capped at <see cref="MaxBasePanSpeed"/> (30 m/s)
-        /// and <see cref="MaxShiftPanSpeed"/> (60 m/s).
+        /// Source <c>cameraMoveSpeed</c>: normal, Shift+WASD (3×), and Alt+WASD (1/3×) scale
+        /// inversely with zoom when zoomed in (2× zoom-in = 2× world m/s) and stay proportional
+        /// to visible span when zoomed out, capped at <see cref="MaxBasePanSpeed"/> (30 m/s),
+        /// <see cref="MaxShiftPanSpeed"/> (60 m/s), and <see cref="MaxSlowPanSpeed"/> (10 m/s).
+        /// Holding both fast and slow cancels out to normal speed.
         /// </summary>
-        public static float MoveSpeedForSpan(float visibleSpan, bool fast) {
+        public static float MoveSpeedForSpan(float visibleSpan, bool fast, bool slow = false) {
             float span = Mathf.Max(1e-3f, visibleSpan);
             float linear = span * PanScreenHeightsPerSec;
             float inverse = (PanScreenHeightsPerSec * RefPanSpan * RefPanSpan) / span;
-            float raw = Mathf.Max(linear, inverse) * (fast ? 3f : 1f);
-            return Mathf.Min(fast ? MaxShiftPanSpeed : MaxBasePanSpeed, raw);
+            bool isFast = fast && !slow;
+            bool isSlow = slow && !fast;
+            float scale = isFast ? 3f : isSlow ? (1f / 3f) : 1f;
+            float cap = isFast ? MaxShiftPanSpeed : isSlow ? MaxSlowPanSpeed : MaxBasePanSpeed;
+            return Mathf.Min(cap, Mathf.Max(linear, inverse) * scale);
         }
 
         /// <summary>Source <c>moveSpeed</c> for a live camera state (perspective or orthographic).</summary>
-        public static float MoveSpeed(StationCameraState state, bool fast) =>
-            MoveSpeedForSpan(VisibleSpan(state), fast);
+        public static float MoveSpeed(StationCameraState state, bool fast, bool slow = false) =>
+            MoveSpeedForSpan(VisibleSpan(state), fast, slow);
 
         /// <summary>Source <c>moveSpeed</c> for a default-FOV perspective orbit distance.</summary>
-        public static float MoveSpeed(float distance, bool fast) =>
-            MoveSpeedForSpan(VisibleSpan(distance, DefaultFov, false, 0f), fast);
+        public static float MoveSpeed(float distance, bool fast, bool slow = false) =>
+            MoveSpeedForSpan(VisibleSpan(distance, DefaultFov, false, 0f), fast, slow);
 
         /// <summary>
         /// The Unity camera rotation for a document basis. The world mapping is a

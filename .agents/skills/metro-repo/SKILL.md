@@ -845,9 +845,11 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
   in sync: compute world pan speed from visible vertical span (`2 * distance * tan(fov/2)`
   in perspective, `2 * orthoSize` in ortho), scaling inversely with zoom below the 40 m
   framing reference span and linearly above it, capped at `30 m/s` normal (`MAX_BASE_PAN_SPEED` /
-  `MaxBasePanSpeed`) and `60 m/s` with Shift (`MAX_SHIFT_PAN_SPEED` / `MaxShiftPanSpeed`).
-  Verify with Web `camera-orbit`/`camera-vertical-pan` and Unity `StationCameraTests` /
-  `StationCameraVisibilityParityTests`.
+  `MaxBasePanSpeed`), `60 m/s` with Shift (`3×`, `MAX_SHIFT_PAN_SPEED` / `MaxShiftPanSpeed`),
+  and `10 m/s` with Alt (`1/3×`, `MAX_SLOW_PAN_SPEED` / `MaxSlowPanSpeed`; Shift+Alt cancels
+  to normal, `Ctrl+Alt`/AltGr ignored, tutorial step 1 documents both `Shift` and `Alt`).
+  Verify with Web `camera-orbit`/`camera-vertical-pan`/`tutorial`, Unity Node
+  `keyboard-navigation`, and Unity `StationCameraTests` / `StationCameraVisibilityParityTests`.
 - **Custom time-of-day slider (`当前时刻` / `Time of day`)**: Keep custom
   time-of-day scrubbing strictly inside the floating `客流` (`TimePanel.tsx`)
   window via the shared `TimeOfDaySlider.tsx` (`<Slider>`, `00:00..23:59`,

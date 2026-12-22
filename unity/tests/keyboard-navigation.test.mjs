@@ -48,42 +48,54 @@ const vertical = (sent) => sent.filter(command => command.type === 'camera.panHe
 test('a held WASD key sends one bounded intent, not one frame per repeat', () => {
   const { sent, keys } = harness()
   keys.dispatch('keydown', keyEvent('w'))
-  assert.deepEqual(sent, [{ type: 'camera.panPlanarHeld', payload: { right: 0, forward: 1, fast: false } }])
+  assert.deepEqual(sent, [{ type: 'camera.panPlanarHeld', payload: { right: 0, forward: 1, fast: false, slow: false } }])
   keys.dispatch('keydown', keyEvent('w'))
   keys.dispatch('keydown', keyEvent('w'))
   assert.equal(sent.length, 1, 'a key repeat is the same intent')
   keys.dispatch('keydown', keyEvent('d'))
-  assert.deepEqual(sent.at(-1).payload, { right: 1, forward: 1, fast: false })
+  assert.deepEqual(sent.at(-1).payload, { right: 1, forward: 1, fast: false, slow: false })
   keys.dispatch('keyup', keyEvent('w'))
-  assert.deepEqual(sent.at(-1).payload, { right: 1, forward: 0, fast: false })
+  assert.deepEqual(sent.at(-1).payload, { right: 1, forward: 0, fast: false, slow: false })
   keys.dispatch('keyup', keyEvent('d'))
-  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 0, fast: false }, 'release stops the pan')
+  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 0, fast: false, slow: false }, 'release stops the pan')
 })
 
-test('Shift speeds every held movement direction, including forward', () => {
+test('Shift speeds and Alt slows held WASD movement, and releasing either restores normal speed', () => {
   const { sent, keys } = harness()
   keys.dispatch('keydown', keyEvent('w'))
   keys.dispatch('keydown', keyEvent('Shift'))
-  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 1, fast: true })
+  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 1, fast: true, slow: false })
   keys.dispatch('keyup', keyEvent('Shift'))
-  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 1, fast: false })
+  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 1, fast: false, slow: false })
+  keys.dispatch('keydown', keyEvent('Alt'))
+  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 1, fast: false, slow: true })
+  keys.dispatch('keyup', keyEvent('Alt'))
+  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 1, fast: false, slow: false })
   keys.dispatch('keyup', keyEvent('w'))
 
   keys.dispatch('keydown', keyEvent('Shift'))
   keys.dispatch('keydown', keyEvent('W', { shift: true }))
-  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 1, fast: true })
+  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 1, fast: true, slow: false })
+  keys.dispatch('keyup', keyEvent('W', { shift: true }))
+  keys.dispatch('keyup', keyEvent('Shift'))
+
+  keys.dispatch('keydown', keyEvent('Alt'))
+  keys.dispatch('keydown', keyEvent('w', { alt: true }))
+  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 1, fast: false, slow: true })
+  keys.dispatch('keyup', keyEvent('w', { alt: true }))
+  keys.dispatch('keyup', keyEvent('Alt'))
 })
 
-test('Ctrl+Q / Ctrl+E pan vertically; plain Q/E and Alt+letter do not', () => {
+test('Ctrl+Q / Ctrl+E pan vertically; plain Q/E, Ctrl+S, and AltGr+W do not move the camera', () => {
   const { sent, keys } = harness()
   keys.dispatch('keydown', keyEvent('q'))
   keys.dispatch('keydown', keyEvent('e'))
   assert.deepEqual(vertical(sent), [], 'plain Q/E is the storey step, owned by AppShell')
 
   keys.dispatch('keydown', keyEvent('e', { ctrl: true }))
-  assert.deepEqual(vertical(sent).at(-1), { type: 'camera.panHeld', payload: { direction: 1, fast: false } })
+  assert.deepEqual(vertical(sent).at(-1), { type: 'camera.panHeld', payload: { direction: 1, fast: false, slow: false } })
   keys.dispatch('keyup', keyEvent('e', { ctrl: true }))
-  assert.deepEqual(vertical(sent).at(-1).payload, { direction: 0, fast: false })
+  assert.deepEqual(vertical(sent).at(-1).payload, { direction: 0, fast: false, slow: false })
 
   // Releasing the modifier is a release of the hold, even while E is still down.
   keys.dispatch('keydown', keyEvent('q', { ctrl: true }))
@@ -92,20 +104,20 @@ test('Ctrl+Q / Ctrl+E pan vertically; plain Q/E and Alt+letter do not', () => {
   assert.equal(vertical(sent).at(-1).payload.direction, 0)
 
   sent.length = 0
-  keys.dispatch('keydown', keyEvent('w', { alt: true }))
+  keys.dispatch('keydown', keyEvent('w', { ctrl: true, alt: true }))
   keys.dispatch('keydown', keyEvent('s', { ctrl: true }))
-  assert.deepEqual(sent, [], 'modified letters such as Ctrl+S never move the camera')
+  assert.deepEqual(sent, [], 'Ctrl+S and AltGr (Ctrl+Alt) never move the camera')
 })
 
 test('opposing vertical holds cancel and releasing either restores the other', () => {
   const { sent, keys } = harness()
   keys.dispatch('keydown', keyEvent('q', { ctrl: true }))
   keys.dispatch('keydown', keyEvent('Shift', { ctrl: true, shift: true }))
-  assert.deepEqual(vertical(sent).at(-1).payload, { direction: -1, fast: true })
+  assert.deepEqual(vertical(sent).at(-1).payload, { direction: -1, fast: true, slow: false })
   keys.dispatch('keydown', keyEvent('E', { ctrl: true, shift: true }))
-  assert.deepEqual(vertical(sent).at(-1).payload, { direction: 0, fast: true })
+  assert.deepEqual(vertical(sent).at(-1).payload, { direction: 0, fast: true, slow: false })
   keys.dispatch('keyup', keyEvent('q', { ctrl: true, shift: true }))
-  assert.deepEqual(vertical(sent).at(-1).payload, { direction: 1, fast: true })
+  assert.deepEqual(vertical(sent).at(-1).payload, { direction: 1, fast: true, slow: false })
   keys.dispatch('keyup', keyEvent('Control'))
   assert.equal(vertical(sent).at(-1).payload.direction, 0)
 })
@@ -132,29 +144,30 @@ test('blur, a hidden tab and unmount release whatever was held', () => {
   const { sent, keys, host, doc, detach } = harness()
   keys.dispatch('keydown', keyEvent('w'))
   host.dispatch('blur')
-  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 0, fast: false }, 'blur stops the pan')
+  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 0, fast: false, slow: false }, 'blur stops the pan')
 
   sent.length = 0
   keys.dispatch('keydown', keyEvent('a'))
-  assert.deepEqual(sent.at(-1).payload, { right: -1, forward: 0, fast: false })
+  assert.deepEqual(sent.at(-1).payload, { right: -1, forward: 0, fast: false, slow: false })
   doc.dispatch('visibilitychange', { visibilityState: 'visible' })
   assert.equal(sent.length, 1, 'a visible tab keeps the hold')
   doc.dispatch('visibilitychange', { visibilityState: 'hidden' })
-  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 0, fast: false }, 'a hidden tab releases the hold')
+  assert.deepEqual(sent.at(-1).payload, { right: 0, forward: 0, fast: false, slow: false }, 'a hidden tab releases the hold')
 
   sent.length = 0
   keys.dispatch('keydown', keyEvent('s'))
   keys.dispatch('keydown', keyEvent('e', { ctrl: true }))
   detach()
-  assert.deepEqual(planar(sent).at(-1).payload, { right: 0, forward: 0, fast: false })
-  assert.deepEqual(vertical(sent).at(-1).payload, { direction: 0, fast: false })
+  assert.deepEqual(planar(sent).at(-1).payload, { right: 0, forward: 0, fast: false, slow: false })
+  assert.deepEqual(vertical(sent).at(-1).payload, { direction: 0, fast: false, slow: false })
   sent.length = 0
   keys.dispatch('keydown', keyEvent('w'))
   assert.deepEqual(sent, [], 'a detached player listens to nothing')
 })
 
 test('the intent is the source axis pair', () => {
-  assert.deepEqual(planarIntent(new Set()), { right: 0, forward: 0, fast: false })
-  assert.deepEqual(planarIntent(new Set(['w', 'a'])), { right: -1, forward: 1, fast: false })
-  assert.deepEqual(planarIntent(new Set(['s', 'd', 'shift'])), { right: 1, forward: -1, fast: true })
+  assert.deepEqual(planarIntent(new Set()), { right: 0, forward: 0, fast: false, slow: false })
+  assert.deepEqual(planarIntent(new Set(['w', 'a'])), { right: -1, forward: 1, fast: false, slow: false })
+  assert.deepEqual(planarIntent(new Set(['s', 'd', 'shift'])), { right: 1, forward: -1, fast: true, slow: false })
+  assert.deepEqual(planarIntent(new Set(['w', 'alt'])), { right: 0, forward: 1, fast: false, slow: true })
 })

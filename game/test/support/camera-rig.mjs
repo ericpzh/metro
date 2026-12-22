@@ -32,9 +32,9 @@ export function cameraRig() {
 }
 
 /** `CameraSystem.moveSpeed`: the rate both pans travel at for a default-FOV perspective orbit distance. */
-export function panRate(distance, fast = false) {
+export function panRate(distance, fast = false, slow = false) {
   const span = 2 * distance * Math.tan(THREE.MathUtils.degToRad(DEFAULT_FOV) * 0.5)
-  return cameraMoveSpeed(span, fast)
+  return cameraMoveSpeed(span, fast, slow)
 }
 
 /** The camera's look direction — which *is* the view angle the pan may not change. */

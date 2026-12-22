@@ -64,6 +64,9 @@ namespace Metro.View {
         /// <summary>The Shift accelerator a held pan may carry; absent means "leave it".</summary>
         public bool Fast;
         public bool HasFast;
+        /// <summary>The Alt decelerator a held pan may carry; absent means "leave it".</summary>
+        public bool Slow;
+        public bool HasSlow;
         public Vector3 Direction;
         public bool HasDirection;
         public StationProjection Projection = StationProjection.Perspective;
@@ -301,6 +304,7 @@ namespace Metro.View {
                     }
                     if (parsed.HeldDirection < -1 || parsed.HeldDirection > 1) { error = "bad-pan-held"; return false; }
                     if (Bool(payload, "fast", out bool fast)) { parsed.Fast = fast; parsed.HasFast = true; }
+                    if (Bool(payload, "slow", out bool slow)) { parsed.Slow = slow; parsed.HasSlow = true; }
                     parsed.Type = StationViewCommandType.PanHeld;
                     break;
                 }
@@ -321,6 +325,7 @@ namespace Metro.View {
                     parsed.HeldRight = Mathf.Clamp(parsed.HeldRight, -1f, 1f);
                     parsed.HeldForward = Mathf.Clamp(parsed.HeldForward, -1f, 1f);
                     if (Bool(payload, "fast", out bool planarFast)) { parsed.Fast = planarFast; parsed.HasFast = true; }
+                    if (Bool(payload, "slow", out bool planarSlow)) { parsed.Slow = planarSlow; parsed.HasSlow = true; }
                     parsed.Type = StationViewCommandType.PanPlanarHeld;
                     break;
                 }
@@ -695,10 +700,17 @@ namespace Metro.View {
                     Camera.SetProjection(command.Projection);
                     break;
                 case StationViewCommandType.PanHeld:
-                    Camera.SetHeldVertical(command.HeldDirection, command.HasFast ? command.Fast : (bool?)null);
+                    Camera.SetHeldVertical(
+                        command.HeldDirection,
+                        command.HasFast ? command.Fast : (bool?)null,
+                        command.HasSlow ? command.Slow : (bool?)null);
                     break;
                 case StationViewCommandType.PanPlanarHeld:
-                    Camera.SetHeldPlanar(command.HeldRight, command.HeldForward, command.HasFast ? command.Fast : (bool?)null);
+                    Camera.SetHeldPlanar(
+                        command.HeldRight,
+                        command.HeldForward,
+                        command.HasFast ? command.Fast : (bool?)null,
+                        command.HasSlow ? command.Slow : (bool?)null);
                     break;
                 case StationViewCommandType.ViewSet:
                     if (!ApplyViewSet(command, out code)) return false;

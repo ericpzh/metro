@@ -15,9 +15,13 @@
 .tutorialKeyPlus { color: #bed0cd; font-size: 12px; }
 .tutorialKeys kbd { display: grid; place-content: center; min-width: 32px; height: 32px; padding: 0 7px; border: 1px solid #78918d; border-bottom-width: 4px; border-radius: 6px; background: #2c4248; font: 600 13px ui-monospace, monospace; }
 .tutorialKeys.wasd { display: grid; width: max-content; grid-template-columns: repeat(3, 36px); gap: 7px; }
-.tutorialKeys.wasd kbd { padding: 0; min-width: 0; width: 36px; }
+.tutorialKeys.wasd kbd { box-sizing: border-box; padding: 0; min-width: 0; width: 36px; }
 .tutorialKeys.wasd .tutorialKeyChord:first-child { grid-column: 2; }
 .tutorialKeys.wasd .tutorialKeyChord:nth-child(2) { grid-column: 1; }
+.tutorialKeys.wasd .tutorialKeyChord:nth-child(5) { grid-column: 1 / span 2; }
+.tutorialKeys.wasd .tutorialKeyChord:nth-child(5) kbd { width: 100%; padding: 0 7px; }
+.tutorialKeys.wasd .tutorialKeyChord:nth-child(6) { grid-column: 3; }
+.tutorialKeys.wasd .tutorialKeyChord:nth-child(6) kbd { width: 100%; padding: 0 5px; }
 .tutorialPreference { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #bed0cd; cursor: pointer; }
 .tutorialPreference input { accent-color: #91d0bd; width: 16px; height: 16px; }
 .tutorialActions { display: flex; align-items: center; gap: 8px; margin-top: 20px; }

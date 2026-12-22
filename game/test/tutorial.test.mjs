@@ -61,6 +61,13 @@ test('every tutorial step has both languages and a spotlight target', () => {
       assert.ok(messages[key].en.trim(), `${key}: English`)
     }
   }
+  const moveStep = TUTORIAL_STEPS[0]
+  assert.equal(moveStep.title, 'tutorial_move')
+  assert.deepEqual(moveStep.keys, ['W', 'A', 'S', 'D', 'Shift', 'Alt'])
+  assert.match(messages.tutorial_move_body.zh, /Shift/)
+  assert.match(messages.tutorial_move_body.zh, /Alt/)
+  assert.match(messages.tutorial_move_body.en, /Shift/)
+  assert.match(messages.tutorial_move_body.en, /Alt/)
 })
 
 test('desktop Unity executable omits the browser-only GPU step and clamps stale saved indices', () => {

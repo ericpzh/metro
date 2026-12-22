@@ -152,12 +152,20 @@ function PreparedViewer({ snapshot }: { snapshot: Snapshot }): React.ReactElemen
         event.preventDefault()
         close()
       }
-      const key = event.key.toLowerCase()
+      const rawKey = event.key.toLowerCase()
+      const key = ['w', 'a', 's', 'd', 'shift', 'alt'].includes(rawKey)
+        ? rawKey
+        : event.code === 'KeyW' ? 'w'
+        : event.code === 'KeyA' ? 'a'
+        : event.code === 'KeyS' ? 's'
+        : event.code === 'KeyD' ? 'd'
+        : rawKey
       if ((event.target as Element)?.closest?.('.explodedFloorPanel, .explodedLevels button') && [' ', 'Enter'].includes(event.key)) return
-      if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
+      if (['w', 'a', 's', 'd', 'shift', 'alt'].includes(key)) {
         if (event.type === 'keyup') renderer.current?.keys.delete(key)
-        else if (!event.altKey && !event.ctrlKey && !event.metaKey) {
+        else if (!event.ctrlKey && !event.metaKey) {
           event.preventDefault()
+          if (event.altKey) renderer.current?.keys.add('alt')
           renderer.current?.keys.add(key)
         }
       }

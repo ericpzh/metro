@@ -1,4 +1,4 @@
-import { FAST_KEY, PLANAR_KEYS, isTypingTarget, planarIntent } from './keyboardNavigation.ts'
+import { FAST_KEY, PLANAR_KEYS, SLOW_KEY, isTypingTarget, planarIntent, planarKeyFromEvent } from './keyboardNavigation.ts'
 import type { ExplodedFloorRow } from '../app/windows/explodedPanelBounds.ts'
 
 export interface ExplodedHostRow extends ExplodedFloorRow {
@@ -168,12 +168,12 @@ export function attachExplodedInput(
   } | null = null
 
   const heldKeys = new Set<string>()
-  let lastPlanarKey = '0|0|0'
+  let lastPlanarKey = '0|0|0|0'
   let lastPlanarGeneration = -1
 
-  const sendPlanarIntent = (right: number, forward: number, boost: boolean, gen: number): void => {
+  const sendPlanarIntent = (right: number, forward: number, boost: boolean, slow: boolean, gen: number): void => {
     if (gen <= 0) return
-    const key = `${right}|${forward}|${boost ? 1 : 0}`
+    const key = `${right}|${forward}|${boost ? 1 : 0}|${slow ? 1 : 0}`
     if (key === lastPlanarKey && gen === lastPlanarGeneration) return
     lastPlanarKey = key
     lastPlanarGeneration = gen
@@ -183,17 +183,18 @@ export function attachExplodedInput(
       right,
       forward,
       boost,
+      ...(slow ? { slow: true } : {}),
     })
   }
 
   const clearHeldKeys = (): void => {
-    const hadHeld = heldKeys.size > 0 || lastPlanarKey !== '0|0|0'
+    const hadHeld = heldKeys.size > 0 || lastPlanarKey !== '0|0|0|0'
     heldKeys.clear()
     const gen = context.getGeneration()
     if (hadHeld && context.isReady() && gen > 0) {
-      sendPlanarIntent(0, 0, false, gen)
+      sendPlanarIntent(0, 0, false, false, gen)
     } else {
-      lastPlanarKey = '0|0|0'
+      lastPlanarKey = '0|0|0|0'
     }
   }
 
@@ -204,7 +205,7 @@ export function attachExplodedInput(
       return
     }
     const intent = planarIntent(heldKeys)
-    sendPlanarIntent(intent.right, intent.forward, intent.fast, gen)
+    sendPlanarIntent(intent.right, intent.forward, intent.fast, intent.slow, gen)
   }
 
   const flushLeftMove = (): void => {
@@ -472,14 +473,15 @@ export function attachExplodedInput(
       return
     }
 
-    const key = event.key.toLowerCase()
-    if (PLANAR_KEYS.includes(key) || key === FAST_KEY) {
+    const key = planarKeyFromEvent(event)
+    if (PLANAR_KEYS.includes(key) || key === FAST_KEY || key === SLOW_KEY) {
       if (event.type === 'keyup') {
         heldKeys.delete(key)
         syncHeldKeys()
-      } else if (!event.altKey && !event.ctrlKey && !event.metaKey) {
+      } else if (!event.ctrlKey && !event.metaKey) {
         event.preventDefault()
         if (leftDrag === null && !context.isDraggingTray?.()) {
+          if (event.altKey) heldKeys.add(SLOW_KEY)
           heldKeys.add(key)
           syncHeldKeys()
         }

@@ -524,7 +524,7 @@ namespace Metro.App {
                 draggedTrayIndex = trayIdx;
                 builder.SelectTray(trayIdx);
                 // Suppress held WASD pan while dragging a floor tray
-                viewerCameraController.SetHeldPlanar(0f, 0f, false);
+                viewerCameraController.SetHeldPlanar(0f, 0f, false, false);
             } else {
                 draggedTrayIndex = -1;
                 builder.SelectTray(null);
@@ -634,10 +634,11 @@ namespace Metro.App {
                     }
                     bool boost = (payload["boost"]?.Type == JTokenType.Boolean && payload["boost"].Value<bool>()) ||
                                  (payload["fast"]?.Type == JTokenType.Boolean && payload["fast"].Value<bool>());
+                    bool slow = payload["slow"]?.Type == JTokenType.Boolean && payload["slow"].Value<bool>();
                     if (IsDraggingTray) {
-                        viewerCameraController.SetHeldPlanar(0f, 0f, false);
+                        viewerCameraController.SetHeldPlanar(0f, 0f, false, false);
                     } else {
-                        viewerCameraController.SetHeldPlanar(right, forward, boost);
+                        viewerCameraController.SetHeldPlanar(right, forward, boost, slow);
                     }
                     return true;
                 }

@@ -24,6 +24,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { cameraRig, look, panRate } from './support/camera-rig.mjs'
 import { PAN_DOWN, PAN_UP } from '../src/render/scene/systems/SceneSystem.ts'
+import { MAX_SLOW_PAN_SPEED, cameraMoveSpeed } from '../src/render/scene/systems/CameraSystem.ts'
 
 test('Ctrl+E raises the view: camera and aim step up Z together, and the angle is untouched', () => {
   const { cam, keys } = cameraRig()
@@ -90,6 +91,37 @@ test('Shift makes the vertical pan fast, as it does the ground pan', () => {
   const expectedFast = panRate(fast.cam.camera.position.distanceTo(fast.cam.controls.target), true) * 0.2
   assert.ok(quick > slow, `shift step ${quick} is not faster than ${slow}`)
   assert.ok(Math.abs(quick - expectedFast) < 1e-9, `shift step ${quick} did not match fast panRate ${expectedFast}`)
+})
+
+test('Alt slows planar WASD movement to 1/3x (capped at 10 m/s) and cancels Shift when both are held', () => {
+  const plain = cameraRig()
+  const slowRig = cameraRig()
+  const both = cameraRig()
+  for (const rig of [plain, slowRig, both]) rig.keys.add('w')
+  slowRig.keys.add('alt')
+  both.keys.add('shift')
+  both.keys.add('alt')
+
+  const p0 = plain.cam.camera.position.clone()
+  const s0 = slowRig.cam.camera.position.clone()
+  const b0 = both.cam.camera.position.clone()
+  const dt = 0.25
+  plain.cam.panCamera(dt)
+  slowRig.cam.panCamera(dt)
+  both.cam.panCamera(dt)
+
+  const normalStep = plain.cam.camera.position.distanceTo(p0)
+  const slowStep = slowRig.cam.camera.position.distanceTo(s0)
+  const bothStep = both.cam.camera.position.distanceTo(b0)
+  const distance = plain.cam.camera.position.distanceTo(plain.cam.controls.target)
+  const expectedSlow = panRate(distance, false, true) * dt
+
+  assert.ok(slowStep > 0 && slowStep < normalStep, `Alt step ${slowStep} should be slower than normal ${normalStep}`)
+  assert.ok(Math.abs(slowStep - expectedSlow) < 1e-9, `Alt step ${slowStep} did not match slow panRate ${expectedSlow}`)
+  assert.ok(Math.abs(slowStep * 3 - normalStep) < 1e-9, `Alt step ${slowStep} should be 1/3 of normal ${normalStep}`)
+  assert.ok(Math.abs(bothStep - normalStep) < 1e-9, `Shift+Alt step ${bothStep} should cancel to normal ${normalStep}`)
+  assert.equal(cameraMoveSpeed(1000, false, true), MAX_SLOW_PAN_SPEED, 'extreme zoom-out Alt speed caps at 10 m/s')
+  assert.equal(cameraMoveSpeed(0.1, false, true), MAX_SLOW_PAN_SPEED, 'extreme zoom-in Alt speed caps at 10 m/s')
 })
 
 test('a long hold keeps the angle and the distance exactly, so nothing clamps it', () => {

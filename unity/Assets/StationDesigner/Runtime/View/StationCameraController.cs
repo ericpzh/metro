@@ -45,6 +45,9 @@ namespace Metro.View {
         /// <summary>Shift: the held pan's fast multiplier, exactly as the source's keys.</summary>
         public bool HeldFast { get; private set; }
 
+        /// <summary>Alt: the held pan's slow multiplier (1/3×), opposite of Shift.</summary>
+        public bool HeldSlow { get; private set; }
+
         /// <summary>The last preset applied, for diagnostics and publish (custom after a free move).</summary>
         public StationCameraPreset Preset { get; private set; } = StationCameraPreset.Iso;
 
@@ -114,6 +117,7 @@ namespace Metro.View {
             HeldRight = 0f;
             HeldForward = 0f;
             HeldFast = false;
+            HeldSlow = false;
         }
 
         /// <summary>The source four presets; <c>custom</c> is a no-op.</summary>
@@ -372,11 +376,12 @@ namespace Metro.View {
         }
 
         /// <summary>Hold/release the Ctrl+Q / Ctrl+E vertical pan (and the ViewCube's arrows).</summary>
-        public void SetHeldVertical(int direction, bool? fast = null) {
+        public void SetHeldVertical(int direction, bool? fast = null, bool? slow = null) {
             int next = direction > 0 ? 1 : direction < 0 ? -1 : 0;
             bool changed = HeldVertical != next;
             HeldVertical = next;
             if (fast.HasValue && HeldFast != fast.Value) { HeldFast = fast.Value; changed = true; }
+            if (slow.HasValue && HeldSlow != slow.Value) { HeldSlow = slow.Value; changed = true; }
             if (changed) Raise();
         }
 
@@ -385,22 +390,23 @@ namespace Metro.View {
         /// -1…1 intent, not a key: the keyboard and any other holder send the same
         /// pair, and a release is <c>(0, 0)</c>.
         /// </summary>
-        public void SetHeldPlanar(float right, float forward, bool? fast = null) {
+        public void SetHeldPlanar(float right, float forward, bool? fast = null, bool? slow = null) {
             float nextRight = IsFinite(right) ? Mathf.Clamp(right, -1f, 1f) : 0f;
             float nextForward = IsFinite(forward) ? Mathf.Clamp(forward, -1f, 1f) : 0f;
             bool changed = !Mathf.Approximately(HeldRight, nextRight) || !Mathf.Approximately(HeldForward, nextForward);
             HeldRight = nextRight;
             HeldForward = nextForward;
             if (fast.HasValue && HeldFast != fast.Value) { HeldFast = fast.Value; changed = true; }
+            if (slow.HasValue && HeldSlow != slow.Value) { HeldSlow = slow.Value; changed = true; }
             if (changed) Raise();
         }
 
         /// <summary>
-        /// Source <c>moveSpeed</c>: inverse zoom scaling for both normal WASD and Shift+WASD
-        /// when zoomed in (2× zoom-in = 2× world m/s), linear with visible span when zoomed out,
-        /// and Shift ×3 everywhere.
+        /// Source <c>moveSpeed</c>: inverse zoom scaling for normal, Shift+WASD (3×), and
+        /// Alt+WASD (1/3×) when zoomed in (2× zoom-in = 2× world m/s), and linear with
+        /// visible span when zoomed out.
         /// </summary>
-        public float MoveSpeed(bool fast = false) => StationCameraMath.MoveSpeed(State, fast);
+        public float MoveSpeed(bool fast = false, bool slow = false) => StationCameraMath.MoveSpeed(State, fast, slow);
 
         /// <summary>
         /// Advance every held pan by the elapsed real seconds: the vertical pair at
@@ -409,10 +415,10 @@ namespace Metro.View {
         /// axes share one speed and one frame, exactly as the source's
         /// <c>panCamera</c>/<c>panCameraVertical</c> pair.
         /// </summary>
-        public void Tick(float deltaSeconds, bool fast = false) {
+        public void Tick(float deltaSeconds, bool fast = false, bool slow = false) {
             if (!IsFinite(deltaSeconds) || deltaSeconds <= 0f) return;
             if (HeldVertical == 0 && HeldRight == 0f && HeldForward == 0f) return;
-            float speed = MoveSpeed(fast || HeldFast);
+            float speed = MoveSpeed(fast || HeldFast, slow || HeldSlow);
             float seconds = deltaSeconds;
             bool moved = false;
             if (HeldVertical != 0) {
