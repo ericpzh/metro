@@ -91,7 +91,7 @@ export async function prepareShot(page, shot,settings={language:'zh'}) {
       c.camera.position.set(m.x+11,m.y+16,m.z+9);c.camera.lookAt(c.controls.target);c.controls.update();__scene.requestRender();
     })()`)
   } else if (shot.view === 'platform') {
-    await page.evaluate(`(()=>{const s=__metro.getState();s.setActiveZ(${shot.station === 'zoo' ? -15 : 10});s.setGhostOther(false);s.setHideUI(false);s.setHideRoof(true);s.setHideWalls(${shot.station !== 'zoo'});s.setAutoCeiling(true);s.setSpeed(64);s.setPlaying(true)})()`)
+    await page.evaluate(`(()=>{const s=__metro.getState();s.setActiveZ(${shot.station === 'zoo' ? -15 : 11});s.setGhostOther(false);s.setHideUI(false);s.setHideRoof(true);s.setHideWalls(${shot.station !== 'zoo'});s.setAutoCeiling(true);s.setSpeed(64);s.setPlaying(true)})()`)
     const z = shot.station === 'zoo' ? -15 : 11
     await waitFor(page.evaluate, `(()=>{if((__metro.getState().metrics?.population??0)<150)return false;const b=__scene.trains.lastBuffer;for(let i=0;i<b.length;i+=10)if(Math.abs(b[i+2]-(${z}))<1&&b[i+5]>.5)return true;return false})()`, { tries: 180, every: 250, what: `${shot.id} real train at open doors` })
     await page.evaluate(`__metro.getState().setPlaying(false);__metro.getState().setSpeed(${shot.kind === 'stock' ? 1 : 4})`)

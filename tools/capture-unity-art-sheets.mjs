@@ -76,7 +76,9 @@ async function camera(position, target, { size, frame = 'standard', fov = 48, ui
 async function still(name, frame = 'standard', compositeUi = false) {
   const [width, height] = widths[frame]
   const path = resolve(media, name + '.png')
-  const image = await call('capture.still', { path, width, height, compositeUi })
+  const image = await call('capture.still', {
+    path, width, height, compositeUi, ...(compositeUi ? { syncUi: true, rafs: 2 } : {}),
+  })
   if (image.bytes < 10000) throw new Error('Empty frame: ' + name)
   console.log('Captured ' + name)
   return path

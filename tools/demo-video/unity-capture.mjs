@@ -740,7 +740,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     await client.call('setExploded', { open: false })
   } else if (shot.view === 'platform') {
     const zoo = shot.station === 'zoo'
-    const activeZ = zoo ? -15 : 10
+    const activeZ = zoo ? -15 : 11
     const trackZ = zoo ? -15 : 11
     const srcStation = zoo ? zooDemo : tanweiDemo
     const track = srcStation.modules.find(m => m.type === 'track' && !m.cfg?.tunnel && !m.cfg?.bridge && m.z === trackZ)
