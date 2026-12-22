@@ -185,6 +185,6 @@ See [references/concept-sheets.md](references/concept-sheets.md) for:
 * [metro-repo](../metro-repo/SKILL.md) — repo layout, shared i18n rules, and full `tools/` index
 * [metro-game](../metro-game/SKILL.md) — Three.js game app, `sim/` constants, and `metro-game` Worker
 * [metro-game-test](../metro-game-test/SKILL.md) — `game/test/` regressions (including art-pipeline tests)
-* [metro-model](../metro-model/SKILL.md) — soft-human passenger library and `bake:passengers`
+* [metro-model](../metro-model/SKILL.md) — Unity anime-people web studio, `sync:anime-people`, and `bake:anime-game`
 * [metro-stats](../metro-stats/SKILL.md) — `metro-stats` Worker linked from the site footer
 * [metro-video](../metro-video/SKILL.md) — demo video pipeline consuming `web/src/i18n.js` (`video`)

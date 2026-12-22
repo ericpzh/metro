@@ -281,6 +281,7 @@ export class SceneRenderer {
   async prepareStandaloneArtwork(data: StationData): Promise<void> {
     await Promise.all([
       this.artworkReady,
+      preloadPassengerAssets(this.ctx.graphicsQuality ?? 'high', data.cityStyle ?? data.city),
       data.modules.some(module => module.type === 'linemap')
         ? this.ctx.lineMaps?.load(undefined, normalizeCityStyle(data.cityStyle))
         : undefined,
@@ -355,6 +356,7 @@ export class SceneRenderer {
     if (this.ctx.stationData && !this.standalonePresentation) {
       this.reloadModelsForQuality(quality)
     } else {
+      void preloadPassengerAssets(quality, this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
       this.crowd.switchDetail(quality)
       this.roads.unloadModels()
       this.trains.unloadModels()
@@ -379,6 +381,7 @@ export class SceneRenderer {
     if (this.ctx.stationData && !this.standalonePresentation) {
       this.reloadModelsForQuality(quality)
     } else {
+      void preloadPassengerAssets(quality, this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
       this.crowd.switchDetail(quality)
       this.roads.unloadModels()
       this.trains.unloadModels()

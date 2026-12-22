@@ -76,21 +76,10 @@ namespace Metro.View {
     }
 
     /// <summary>
-    /// Port of <c>game/src/render/staffUniformCatalogue.ts</c> + <c>staffUniforms.ts</c>:
-    /// twelve-city staff uniform colour/style catalogue, material binder, and bind-attribute
-    /// mesh builder for the shared <c>soft-male-commuter-none</c> uniform rig.
+    /// Port of <c>game/src/render/staffUniformCatalogue.ts</c>: twelve-city staff uniform
+    /// colour, cut, mark, and hat catalogue consumed by the modular anime people library.
     /// </summary>
     public static class StationStaffUniforms {
-        public const string ShaderName = "Metro/Station Staff Uniform";
-        public const string BaseRecipeId = "soft-male-commuter-none";
-
-        static readonly int ShirtProp = Shader.PropertyToID("_StaffShirt");
-        static readonly int TrousersProp = Shader.PropertyToID("_StaffTrousers");
-        static readonly int AccentProp = Shader.PropertyToID("_StaffAccent");
-        static readonly int TrimProp = Shader.PropertyToID("_StaffTrim");
-        static readonly int HatProp = Shader.PropertyToID("_StaffHat");
-        static readonly int StyleProp = Shader.PropertyToID("_StaffStyle");
-
         static readonly Dictionary<string, StaffUniformSpec[]> Table = BuildTable();
 
         public static string NormalizeCity(string city) {
@@ -111,123 +100,6 @@ namespace Metro.View {
             float g = ((rgb >> 8) & 0xFF) / 255f;
             float b = (rgb & 0xFF) / 255f;
             return new Color(r, g, b, 1f);
-        }
-
-        public static void ApplyToMaterial(Material material, string city, StaffRole role) {
-            if (material == null) return;
-            var spec = For(city, role);
-            if (material.HasProperty(ShirtProp)) material.SetColor(ShirtProp, HexColor(spec.Shirt));
-            if (material.HasProperty(TrousersProp)) material.SetColor(TrousersProp, HexColor(spec.Trousers));
-            if (material.HasProperty(AccentProp)) material.SetColor(AccentProp, HexColor(spec.Accent));
-            if (material.HasProperty(TrimProp)) material.SetColor(TrimProp, HexColor(spec.Trim));
-            if (material.HasProperty(HatProp)) material.SetColor(HatProp, HexColor(spec.HatColor));
-            if (material.HasProperty(StyleProp)) {
-                material.SetVector(StyleProp, new Vector4((float)spec.Cut, (float)spec.Mark, (float)spec.Extra, (float)spec.Hat));
-            }
-        }
-
-        public static Material CreateRoleMaterial(string city, StaffRole role) {
-            var shader = Shader.Find(ShaderName) ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
-            var mat = new Material(shader) {
-                name = "station-staff-" + StaffRoleNames.Key(role),
-                enableInstancing = false,
-            };
-            ApplyToMaterial(mat, city, role);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-            return mat;
-        }
-
-        /// <summary>
-        /// Clone a passenger skinned mesh into a single-submesh uniform mesh carrying exact
-        /// bind-pose coordinates in <c>UV2</c> (Three.js staff shader space: <c>(v.z, -v.x, v.y)</c>),
-        /// region index in <c>UV3.x</c> (0=skin, 1=top, 2=bottom, 3=trim, 4=zip), and base
-        /// region colour in vertex <c>Color</c>.
-        /// </summary>
-        public static Mesh BuildUniformMesh(Mesh source, Material[] sourceMaterials, string label) {
-            if (source == null) return null;
-            var srcVerts = source.vertices;
-            int srcCount = srcVerts != null ? srcVerts.Length : 0;
-            if (srcCount == 0) return null;
-
-            var srcNormals = source.normals;
-            var srcWeights = source.boneWeights;
-            var bindposes = source.bindposes;
-            int subCount = Math.Max(1, source.subMeshCount);
-
-            var outVerts = new List<Vector3>(srcCount);
-            var outNormals = new List<Vector3>(srcCount);
-            var outWeights = new List<BoneWeight>(srcCount);
-            var outBindPos = new List<Vector3>(srcCount);
-            var outRegions = new List<Vector2>(srcCount);
-            var outColors = new List<Color>(srcCount);
-            var outTris = new List<int>(srcCount * 3);
-
-            var remap = new Dictionary<(int Vertex, int Sub), int>(srcCount);
-            var skinDefault = HexColor(0xf2f1ed);
-
-            for (int s = 0; s < subCount; s++) {
-                var tris = source.GetTriangles(s);
-                if (tris == null || tris.Length == 0) continue;
-                int regionId = ResolveRegionId(sourceMaterials, s);
-                Color baseCol = ResolveRegionColor(sourceMaterials, s, regionId, skinDefault);
-
-                for (int t = 0; t < tris.Length; t++) {
-                    int vi = tris[t];
-                    var key = (vi, regionId);
-                    if (!remap.TryGetValue(key, out int dst)) {
-                        dst = outVerts.Count;
-                        remap[key] = dst;
-                        var v = srcVerts[vi];
-                        outVerts.Add(v);
-                        outNormals.Add(srcNormals != null && vi < srcNormals.Length ? srcNormals[vi] : Vector3.up);
-                        if (srcWeights != null && vi < srcWeights.Length) outWeights.Add(srcWeights[vi]);
-                        // Unity glTFast vertex (ux, uy, uz) -> Three.js bind (-ux, uy, uz) -> staff shader (z, x, y) = (uz, -ux, uy).
-                        outBindPos.Add(new Vector3(v.z, -v.x, v.y));
-                        outRegions.Add(new Vector2(regionId, 0f));
-                        outColors.Add(baseCol);
-                    }
-                    outTris.Add(dst);
-                }
-            }
-
-            var mesh = new Mesh { name = string.IsNullOrEmpty(label) ? source.name + " (staff)" : label };
-            if (outVerts.Count > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            mesh.SetVertices(outVerts);
-            mesh.SetNormals(outNormals);
-            mesh.SetUVs(1, outBindPos);
-            mesh.SetUVs(2, outRegions);
-            mesh.SetColors(outColors);
-            mesh.SetTriangles(outTris, 0, calculateBounds: true);
-            if (outWeights.Count == outVerts.Count && bindposes != null && bindposes.Length > 0) {
-                mesh.boneWeights = outWeights.ToArray();
-                mesh.bindposes = bindposes;
-            }
-            return mesh;
-        }
-
-        static int ResolveRegionId(Material[] materials, int submeshIndex) {
-            if (materials != null && submeshIndex >= 0 && submeshIndex < materials.Length && materials[submeshIndex] != null) {
-                string name = materials[submeshIndex].name ?? "";
-                const string prefix = "passenger-region-";
-                int at = name.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
-                if (at >= 0 && at + prefix.Length + 2 <= name.Length) {
-                    if (int.TryParse(name.Substring(at + prefix.Length, 2), out int parsed)) {
-                        return parsed;
-                    }
-                }
-            }
-            return submeshIndex;
-        }
-
-        static Color ResolveRegionColor(Material[] materials, int submeshIndex, int regionId, Color fallback) {
-            if (materials != null && submeshIndex >= 0 && submeshIndex < materials.Length && materials[submeshIndex] != null) {
-                var mat = materials[submeshIndex];
-                if (mat.HasProperty("baseColorFactor")) return mat.GetColor("baseColorFactor");
-                if (mat.HasProperty("_BaseColor")) return mat.GetColor("_BaseColor");
-                if (mat.HasProperty("_Color")) return mat.GetColor("_Color");
-            }
-            if (regionId == 0) return fallback;
-            return Color.white;
         }
 
         static Dictionary<string, StaffUniformSpec[]> BuildTable() {

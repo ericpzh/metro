@@ -336,7 +336,7 @@ namespace Metro.View {
     }
 
     /// <summary>
-    /// Combined passenger outfit catalog: the 25 soft-human Daywear designs (20 male-eligible,
+    /// Combined passenger outfit catalog: the 25 Daywear designs (20 male-eligible,
     /// 20 female-eligible; paired independently with 11 bags) plus the 10 Streetwear looks
     /// (with body/sex eligibility). Every eligible design has equal weight in its body pool.
     /// </summary>

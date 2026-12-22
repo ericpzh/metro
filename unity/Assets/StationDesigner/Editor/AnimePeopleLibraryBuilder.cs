@@ -16,7 +16,7 @@ namespace Metro.Editor {
     /// meshes + 1 shared neutral bag atlas, 110 passenger body+outfit assets, and 12 per-city
     /// staff uniform packs covering all 7 roles × 2 adult bodies).
     ///
-    /// Zero third-party or <c>Generated/Passengers</c> assets are touched or referenced.
+    /// Zero third-party assets are touched or referenced.
     /// </summary>
     public static class AnimePeopleLibraryBuilder {
         public const string GeneratedRoot = "Assets/StationDesigner/Generated/AnimePeople";

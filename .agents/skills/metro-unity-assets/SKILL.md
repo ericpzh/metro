@@ -1,12 +1,12 @@
 ---
 name: metro-unity-assets
-description: Convert Station Designer Three.js builders, finishes, posters, line maps, trains, and soft-human passengers into Unity 6 URP assets, build independent 3-tier model prefabs (High/Balanced/Low), and enforce public vs local passenger profiles. Use for tools/unity-assets/, unity/asset-recipes/, Unity Editor asset/tier/catalogue scripts, and model promotion.
+description: Convert Station Designer Three.js builders, finishes, posters, line maps, and trains into Unity 6 URP assets, bake the procedural anime people runtime library (Resources/AnimePeople/), and build independent 3-tier model prefabs (High/Balanced/Low). Use for tools/unity-assets/, unity/asset-recipes/, Unity Editor asset/tier/catalogue scripts, and model promotion.
 ---
 
 # Station Designer Unity asset pipeline (`tools/unity-assets/`)
 
 Converts `game/src/` Three.js procedural builders, canvas-painted finishes, static artwork,
-rolling stock, and `model/` soft-human characters into deterministic Unity 6 URP assets under
+and rolling stock into deterministic Unity 6 URP assets under
 `unity/Assets/StationDesigner/{Generated,Resources}/`, with Khronos `gltf-validator` checks,
 repeatable `glTFast` imports, WebGL pixel proofs, and independent 3-tier (`High`/`Balanced`/`Low`) prefab generation.
 
@@ -169,51 +169,20 @@ data, trilinear filtering, `8×` anisotropy, and uncompressed texture import (`u
 
 ## Anime people runtime library (`metro build_anime_people`)
 
-Production runtime characters (`ORIGINAL_PROCEDURAL`, zero `Generated/Passengers/` or external FBX dependency) are driven by `AnimePeopleGenerator` (`Metro.View`, `Runtime/View/AnimePeopleGenerator.cs`) and baked into a modular catalogue under `Generated/AnimePeople/` + `Resources/AnimePeople/`:
+Production runtime characters (`ORIGINAL_PROCEDURAL`, zero external FBX dependency) are driven by `AnimePeopleGenerator` (`Metro.View`, `Runtime/View/AnimePeopleGenerator.cs`) and baked into a modular catalogue under `Generated/AnimePeople/` + `Resources/AnimePeople/`:
 
 - **Universal generator rules (`AnimePeopleGenerator.cs`):**
   - **Passenger:** body split **40% Man / 40% Woman / 10% Boy / 10% Girl** (`IsChild` matches `PassengerAppearance.IsChild`); hairstyle (10 cuts/sex) and outfit (equal weight per eligible design across 25 Daywear + 10 Streetwear, plus independent uniform draw over 11 bags for Daywear) sampled from two independent uniform distributions; **5% Woman / 1% Man / 0% Child** receive a uniformly sampled realistic dyed shade (`Chestnut`, `AshBrown`, `HoneyBlonde`, `Auburn`, `Burgundy`, `SilverAsh`).
   - **Staff:** adult **60% Man / 40% Woman**, **100% black hair** (`AnimeHairCatalog.EligibleStaffCuts`), uniform determined by city (12 cities) and `StaffRole` (7 occupations) via `StationStaffUniforms.For`.
 - **Modular runtime baker (`AnimePeopleLibraryBuilder.cs`, `AnimePeopleRuntimeBuilder.cs`, `AnimePeopleClipBaker.cs`):**
   - Run **Metro → Passengers → Build Anime People Runtime Library** or `unity command --project-path unity --timeout 300 metro build_anime_people` (preview generator: **Metro → Passengers → Anime people generator**).
-  - Procedural body, hair, garment, shoulder, trouser, bag, drape, and uniform builders live in `Editor/` (`TurnaroundPassenger.cs`, `PassengerBases.cs`, `PassengerHair.cs`, `PassengerDaywear.cs`, `PassengerStreetwear.cs`, `PassengerUniforms.cs`, `PassengerShoulders.cs`, `PassengerTrousers.cs`, `PassengerLuggage.cs`, `PassengerDrape.cs`, `PassengerOutfits.cs`). Run `node tools/unity-assets/export-anime-wardrobe.mjs` (`--check` to verify) to sync `PassengerOutfits.cs` metadata from `model/src/soft-human/wardrobe.js`.
+  - Procedural body, hair, garment, shoulder, trouser, bag, drape, and uniform builders live in `Editor/` (`TurnaroundPassenger.cs`, `PassengerBases.cs`, `PassengerHair.cs`, `PassengerDaywear.cs`, `PassengerStreetwear.cs`, `PassengerUniforms.cs`, `PassengerShoulders.cs`, `PassengerTrousers.cs`, `PassengerLuggage.cs`, `PassengerDrape.cs`, `PassengerOutfits.cs`).
   - Produces 4 shared 50-bone rig prefabs (`Generated/AnimePeople/Bodies/anime-rig-{woman,man,boy,girl}.prefab`), 46 procedural legacy clips per body binding the first 22 joints (note `Left` is `-X` and `Right` is `+X`), 80 hair meshes sharing `AnimeHairRamp.png`, 40 bag meshes sharing neutral tinted `AnimeBagAtlas.png`, 110 body+outfit meshes + 512² linear atlases, and 12 lazy-loaded `Resources/AnimePeople/Staff/<city>.asset` packs with bit-exact staff mesh deduplication across cities.
   - Preserve the order in `AnimePeopleCatalogue.RuntimeBoneNames`. The baker keys only `ClipBoneCount` core joints. The remaining 14 joints per hand retain their skin weights for live finger poses. Rebuild the rigs, modular meshes and catalogue together after bind-pose or hand topology changes. For pose-only changes, run the [animation contact checks](../metro-unity/SKILL.md#anime-animation-contacts) directly.
   - All baked PNG atlases must import with `sRGBTexture = false` and `alphaIsTransparency = false` so the `alpha = 0.5` hair mask stays intact for `Resources/StationAnimePerson.shader` (`Metro/Station Anime Person`, double-sided `ForwardLit` with `FRONT_FACE_TYPE` normal flip for mirrored collar/lapel patches, per-instance `MaterialPropertyBlock` hair dye + `_TintColor` + cutaway `_SectionPlane`).
 - **Unity → Web export & parity snapshots (`AnimePeopleWebExporter.cs`, `AnimePeopleCompareSnapshots.cs`):**
   - Run `npm run sync:anime-people` (add `-- --rebuild-unity` after editing Unity C# procedural builders) to compile/rebuild in Unity, export the right-handed modular binary meshes, 46 clips/body, and 280 PNG atlases to `model/public/anime-people/` (`metro export_anime_people_web`), render 24 `1024 × 1024` 4×-MSAA Unity URP comparison snapshots to `model/public/anime-people/compare/` (`metro export_anime_compare_snapshots`), run `model/test/anime-people.test.mjs`, and build `model/` (view at `/anime-people` and `/anime-compare`).
 - **Verification:** run `AnimePeopleGeneratorTests` and `AnimeContactTests` in EditMode, `metro-editor.ps1 smoke -Demo zoo` in PlayMode, `node --test model/test/anime-people.test.mjs`, and `npm run test:unity` (`passenger-profile.test.mjs`, `asset-meta.test.mjs`, `runtime-layering.test.mjs`).
-
-## Soft-human passenger library & three passenger profiles
-
-The 440-recipe soft-human library (`220` male / `220` female, 16 bones, 49 legacy clips) under
-`unity/Assets/StationDesigner/Generated/Passengers/` is derived from `HumanBody_Alt.fbx` with **no
-redistribution licence**: every manifest and asset carries `INTERNAL_REVIEW_ONLY` and
-`production: BLOCKED`. **Never ship it publicly or create a `Resources/` folder inside it.**
-
-- **Build & verify:** `export-passenger-library.mjs` exports the 440 GLBs (or
-  `--lod-meshes [--stage-local-lods]` for the 880 skinned LOD1/LOD2 meshes under
-  `Generated/Passengers/Lods/`), `ImportPassengerLibrary.cs` imports with glTFast `Legacy` clips and
-  builds wrapper prefabs, `promote-passenger-library.ps1` copies them GUID-safely, and
-  `node tools/unity-assets/check-passenger-library.mjs` checks all 440 GUIDs and hashes.
-- **Three runtime profiles** (`node --test unity/tests/passenger-profile.test.mjs` and
-  `--pack <public-pack-dir>`):
-  1. **Public build (`Scenes/StationGameLocal.unity`):** Serializes
-     `PassengerCatalogueAnchor` with `catalogue = null` and zero internal soft-human GUIDs.
-     Shipped public Windows builds (`npm run build:unity:windows -- --no-passengers`,
-     `npm run build:unity:msix`, `npm run build:unity:steam`) use the procedural
-     `Resources/AnimePeople/` library (or spawn zero 3D actors with `passenger-catalogue-missing`
-     if anime assets are absent).
-  2. **Local Editor Play Mode (`StationGameLocal.unity` + `LocalPassengerInjection.cs`):**
-     `PassengerCatalogueBuilder` (`Metro/Passengers/*`) builds
-     `Generated/Passengers/passenger-catalogue.asset` (440 rows + LOD1/LOD2 skins).
-     `LocalPassengerInjection` injects it in memory on Play Mode entry (`metro station_local_scene`).
-  3. **Local Windows cohort (`Scenes/StationGameLocalCohort.unity`):**
-     `PassengerCatalogueBuilder.BuildLocalCohort()` builds the 15-recipe
-     `Generated/Passengers/passenger-catalogue-cohort.asset`; `StationLocalProfile.PrepareLocalCohortBuild`
-     / `metro station_local_cohort_scene` binds it in gitignored `StationGameLocalCohort.unity` (never in
-     `EditorBuildSettings.asset`; used by local `npm run build:unity:windows` builds without
-     `--no-passengers`).
 
 ## Independent 3-tier model prefab build & inventory
 
@@ -238,16 +207,8 @@ canonical High URP materials/textures (zero texture duplication). `RuntimeCatalo
   trains). `build-model-tiers` extracts mesh-only `ModelTierMeshLibrary` + nested `<stem>.prefab`
   assets into `Generated/ModelTierMeshes/{Balanced,Low}/`, writes compact nested tier prefabs
   into `Resources/ModelTiers/{High,Balanced,Low}/` (clamping to High if a reduced build ever
-  exceeds a promoted High prefab), splits local soft-human passengers into
-  `passenger-catalogue-{high,balanced,low}.asset` (strictly inside `Generated/Passengers/`),
-  regenerates `RuntimeCatalogue` & `TrainCatalogue`, and writes `.preview/unity/model-lod-inventory.json`
+  exceeds a promoted High prefab), regenerates `RuntimeCatalogue` & `TrainCatalogue`, and writes `.preview/unity/model-lod-inventory.json`
   and `.preview/unity/model-lod-rigid-coverage.csv`.
-- **Local passenger tiers:**
-  ```powershell
-  node tools/unity-assets/export-passenger-library.mjs .preview/unity/passenger-lod-library --lod-meshes --stage-local-lods
-  ```
-  Stages Balanced/Low skins and `passenger-lods.json` inside `Generated/Passengers/Lods/` for
-  `PassengerCatalogueBuilder.BuildTierCatalogues()`.
 - **Regenerate `unity-model-lod-inventory.md`:**
   ```powershell
   ./unity/scripts/metro-unity.ps1 lod-inventory

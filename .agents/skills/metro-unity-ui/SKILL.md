@@ -226,10 +226,10 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   (`regular` | `explode` | LOD0 close-up `tour` | `night` via `benchmarkCameraTour.ts`), record native
   C# frames/memory/hardware via `StationBenchmarkRecorder`, and plot FPS,
   shared `FrameTimeChart` (ms), and resource usage charts.
-- **Public-pack isolation:** Store builds (`--msix`, `--steam`, `--no-passengers`) strip
-  `Generated/Passengers/` and `StationGameLocalWeb.unity` in the isolated workspace, and
+- **Public-pack hygiene:** Store builds (`--msix`, `--steam`) ship the clean
+  `StationGameLocal.unity` scene with `ORIGINAL_PROCEDURAL` anime people, and
   `unity/tests/passenger-profile.test.mjs --pack <dir>` guards source files and staged trees
-  against internal asset leaks.
+  against retired legacy asset leaks.
 
 ## Verification checklist
 

@@ -394,7 +394,7 @@ and per-model triangle counts, see
 
 - **Unified visibility (`StationVisibilityRegistry`, `StationVisibilityTarget`):**
   `Decide` applies one storey/grade/cutaway decision (`Hidden`, `Base`, `Ghost`,
-  `Clear`) across stationary geometry, soft-human `Actor` targets
+  `Clear`) across stationary geometry, anime `Actor` targets
   (`PassengerSupportResolver`), whole `Train` consists, and pooled `Vehicle`
   targets (`StationVisibilityTests`, `StationMovingVisibilityTests`).
   `StationVisibilityRules.SliceOptions` enables `HideAbove` only on occupied
@@ -613,7 +613,7 @@ and per-model triangle counts, see
   high-mounted hangers and multi-storey atriums reach their physical floor, zero
   `ActiveLevel` dependency) evaluated by `IndoorFixtureNightLight` (uniform `0.50h` gain + position-independent `StationNightLightLimit` soft cap, zero indoor/outdoor detection) in
   `StationFinish.shader`, `StationStainless.hlsl`, `StationSectionLit.shader`,
-  and `StationStaffUniform.shader` (opaque surfaces + lit decals, excluding
+  and `StationAnimePerson.shader` (opaque surfaces + lit decals, excluding
   Ghost/Clear clones; metallic painted finishes retain `lerp(1.0, 0.35, metallic)`
   diffuse bounce so dark steel remains legible). `StationCommonMaterials.ResolveNightLitMaterial`
   (wired into `ResolvePrefabPartMaterial`, `UpgradePrefabHierarchy`, and
@@ -895,16 +895,15 @@ and per-model triangle counts, see
   - `RuntimeCatalogue` and `TrainCatalogue` serialize only `resourceName` (no
     serialized `GameObject prefab` references) and lazy-load only the active tier.
   - Procedural builders (`RailRunGeometry`, `StationLawnGrass`, `StationStructureModuleViews`,
-    etc.) emit direct single-tier geometry for `ModelDetailTiers.Active`, and local
-    soft-human passengers bind the active tier catalogue (`passenger-catalogue-{high,balanced,low}.asset`
-    strictly inside `Generated/Passengers/`).
+    etc.) emit direct single-tier geometry for `ModelDetailTiers.Active`, while anime
+    passengers and staff render from `Resources/AnimePeople/AnimePeopleCatalogue.asset`.
 - **Strict single-tier residency & yielded unload → reload:**
   - Zero cross-storey LOD step-down and zero `forceMeshLod` overrides — previews,
     picking, non-active storeys, exploded trays, and followed passengers all use
     the active tier's single-LOD geometry directly.
   - Switching tiers via `graphics.set` enters `#game-loading`, tears down the active
     visual world (`StationLoadCoordinator.ReloadWorldForModelDetailYielded`), calls
-    `ReleaseLoadedPrefabs()` + `PassengerCatalogueAnchor.ReleaseLoadedTier()` +
+    `ReleaseLoadedPrefabs()` +
     `StationLawnGrass.ClearCache()` + `Resources.UnloadUnusedAssets()`, rebuilds
     the visual world on the new tier preserving document/revision/simulation/camera/active-storey
     state, and acknowledges only after reload finishes (`StationModelLodTests`,

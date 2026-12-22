@@ -116,7 +116,7 @@ Check animated demand overlays (sheet `06`) and screenshots with
 
 ## Refreshing Passenger & Model Artwork (`npm run art:models`)
 
-After changing the soft-human passenger library or crowd materials (owned by
+After changing the anime-people library or crowd materials (owned by
 [metro-model](../../metro-model/SKILL.md)), run from the repo root:
 
 ```powershell
@@ -134,7 +134,7 @@ bilingual sheet-07 `render-ui-shots.mjs`, `gen-art.mjs 01 02 07 12 13 --en`,
 Active passenger capture and sprite contracts:
 
 * `render-passenger-cards.mjs` captures every adult-eligible and child-eligible
-  template from `game/src/assets/passenger-approved.json` in bounded batches
+  template from `PASSENGER_LIBRARY` (`anime-crowd-meta.ts`) in bounded batches
   (`passengerCaptureBatches`, max 4 variants per CDP call), reusing one GPU
   context (`reuseContext: true`) and calling `disposePassengerCapture()` on
   teardown. Each entry records 4 stills per view (3 mid-stride, 1 idle) plus a

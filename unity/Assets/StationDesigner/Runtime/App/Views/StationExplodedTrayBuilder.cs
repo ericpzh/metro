@@ -662,6 +662,7 @@ namespace Metro.App.Views {
                         case "overlays":
                         case "roads":
                         case "actors":
+                        case "staff":
                         case "trains":
                         case "vertical":
                             continue;
@@ -2090,8 +2091,8 @@ namespace Metro.App.Views {
         }
 
         void BuildLiveCrowd() {
-            var paxCatalogue = PassengerCatalogueAnchor.Resolve();
-            if (paxCatalogue == null) return;
+            var animeCatalogue = AnimePeopleCatalogueAnchor.Resolve();
+            if (animeCatalogue == null) return;
             passengersObject = new GameObject("Passengers");
             passengersObject.layer = presentationLayer;
             passengersObject.transform.SetParent(rootObject.transform, false);
@@ -2101,7 +2102,7 @@ namespace Metro.App.Views {
 
             crowdView = PassengerCrowdView.Build(
                 passengersObject.transform,
-                paxCatalogue,
+                animeCatalogue,
                 spawned: (actor, _) => {
                     if (actor?.Root != null) SetLayerRecursively(actor.Root, presentationLayer);
                 });

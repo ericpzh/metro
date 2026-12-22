@@ -197,26 +197,6 @@ namespace Metro.Tests {
             Assert.That(catalogue.LoadedPrefabCount, Is.EqualTo(0));
         }
 
-        [Test]
-        public void CommuterTiersFitTheSameRigWhenLocalAssetsAreInstalled() {
-            const string root = "Assets/StationDesigner/Generated/Passengers/";
-            const string recipe = "Models/Male/commuter/soft-male-commuter-daypack";
-            var full = AssetDatabase.LoadAssetAtPath<GameObject>(root + recipe + ".glb");
-            var reduced = AssetDatabase.LoadAssetAtPath<GameObject>(root + "Lods/" + recipe + "-lod1.glb");
-            var simplified = AssetDatabase.LoadAssetAtPath<GameObject>(root + "Lods/" + recipe + "-lod2.glb");
-            if (reduced == null && simplified == null) Assert.Ignore("Local passenger LODs are not installed.");
-            Assert.That(reduced, Is.Not.Null);
-            Assert.That(simplified, Is.Not.Null);
-            Assert.That(full, Is.Not.Null);
-            var fullSkin = full.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            var midSkin = reduced.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            var lowSkin = simplified.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            Assert.That(midSkin.sharedMesh.bindposes, Is.EqualTo(fullSkin.sharedMesh.bindposes));
-            Assert.That(lowSkin.sharedMesh.bindposes, Is.EqualTo(fullSkin.sharedMesh.bindposes));
-            Assert.That(midSkin.sharedMesh.vertexCount, Is.LessThan(fullSkin.sharedMesh.vertexCount));
-            Assert.That(lowSkin.sharedMesh.vertexCount, Is.LessThan(midSkin.sharedMesh.vertexCount));
-        }
-
         static StationGraphicsSettings CreateGraphicsSettings(out string originalProfile, out string originalUpscaling) {
             var ctor = typeof(StationGraphicsSettings).GetConstructor(
                 BindingFlags.Instance | BindingFlags.NonPublic, null, System.Type.EmptyTypes, null);

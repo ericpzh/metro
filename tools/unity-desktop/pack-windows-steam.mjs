@@ -10,7 +10,7 @@
 //   node tools/unity-desktop/pack-windows-steam.mjs <player-dir> [output-dir]
 //     [--steam-config <json>] [--steam-sdk <zip|dir|dll>] [--app-id <id>] [--depot-id <id>]
 //     [--set-live <branch>] [--description <text>] [--require-steam-restart]
-//     [--version <semver>] [--allow-local-passengers]
+//     [--version <semver>]
 import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -402,15 +402,13 @@ export async function packWindowsSteam(repoRoot, playerDir, outputDir, options =
       )
     }
 
-    // 4. Enforce public passenger-profile separation before finalizing the Steam depot.
-    if (!options.allowLocalPassengers) {
-      run(
-        process.execPath,
-        [join(repo, 'unity/tests/passenger-profile.test.mjs'), '--pack', stageDir],
-        'Verifying public-pack passenger isolation on Steam depot staging tree',
-        { cwd: repo },
-      )
-    }
+    // 4. Verify legacy passenger asset hygiene before finalizing the Steam depot.
+    run(
+      process.execPath,
+      [join(repo, 'unity/tests/passenger-profile.test.mjs'), '--pack', stageDir],
+      'Verifying passenger asset hygiene on Steam depot staging tree',
+      { cwd: repo },
+    )
 
     // 5. Mirror staged depot into target directory.
     mkdirSync(depotDir, { recursive: true })
@@ -524,7 +522,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     else if (args[i] === '--steam-sdk' && i + 1 < args.length) opts.steamSdkPath = args[++i]
     else if (args[i] === '--no-steam-sdk') opts.noSteamSdk = true
     else if (args[i] === '--require-steam-restart') opts.requireSteamRestart = true
-    else if (args[i] === '--allow-local-passengers') opts.allowLocalPassengers = true
     else if (args[i] === '--help' || args[i] === '-h') {
       console.log('Usage: node tools/unity-desktop/pack-windows-steam.mjs <player-dir> [output-dir] [--steam-config <json>] [--app-id <id>] [--depot-id <id>] [--set-live <branch>] [--description <text>] [--require-steam-restart] [--version <semver>]')
       process.exit(0)

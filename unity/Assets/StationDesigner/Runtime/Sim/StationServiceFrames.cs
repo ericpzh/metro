@@ -9,7 +9,7 @@ namespace Metro.Sim {
     //
     // **Identity is the contract.** A passenger is published by a stable integer
     // simulation id; the view selects the recipe, the age and the walk profile
-    // from that id alone (`PassengerAppearance`/`PassengerCatalogue`), never from
+    // from that id alone (`PassengerAppearance`/`AnimePeopleCatalogue`), never from
     // a position, a slot or a frame index. The ids restart with the run's seed on
     // `World.restart()`, so the same seed always puts the same person in the same
     // body.

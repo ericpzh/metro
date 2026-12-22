@@ -109,12 +109,14 @@ Complete file-by-file ownership map of the Three.js rendering layer under `game/
 
 | File | Owns |
 | --- | --- |
-| `passengerModel.ts` | Instanced soft-human `passengerMesh` (`full` / `low` topologies over shared pose atlas), `passengerAppearance`, handedness/action channel packing (`passengerDisplayedActivity`, `passengerActionMode`, `passengerActionChannel`). |
-| `passengerAtlas.ts` | `decodePassengerBytes` (zlib/base64) and `restorePassengerFrames` (in-place frame-delta restoration). |
-| `passengerActivities.ts` | Shared GPU bone-palette textures (`activityShader`, `passengerActivityOffset`, `PASSENGER_ACTIVITY_GARMENTS`, `disposePassengerActivities`). |
+| `animePeopleGenerator.ts` | Exact TS port of `AnimePeopleGenerator.cs`: passenger body/hair/outfit/bag/dye selection (40% Man / 40% Woman / 10% Boy / 10% Girl) and staff selection (60% Man / 40% Woman, 12 cities × 7 roles). |
+| `animeCrowdAssets.ts` | Binary parsers, GPU `DataTexture` pools (`HalfFloatType` clips, `RGBA16I` vertex / `RGBA16UI` index / `RGBA32I` part tables), ref-counted texture/buffer lifecycle, lazy browser preloading, and single-active-tier disposal on Model Detail switches. |
+| `animeCrowdMaterial.ts` | WebGL2 `MeshBasicMaterial` + `onBeforeCompile` port of `StationAnimePerson.shader` (50-bone GPU skinning, Y-up → Z-up transform, cel shading, hairline-safe hair dyeing, seated skirt drape, `uStaffWorkTime`, and section cutaway clipping). |
+| `passengerModel.ts` | Anime-crowd metadata facade (`PASSENGER_LIBRARY`, `passengerAppearance`, handedness/action channel packing `passengerDisplayedActivity`, `passengerActionMode`, `passengerActionChannel`). |
+| `passengerActivities.ts` | Anime-crowd activity seated-pelvis offsets (`passengerActivityOffset`), skirt drape flags (`PASSENGER_ACTIVITY_GARMENTS`), and tier release/disposal wrappers. |
 | `passengerEligibility.ts` | Age-pool eligibility predicate (`passengerEligible`) with explicit-false precedence. |
 | `stationStaffView.ts` | Instanced `StationStaffView` & `trainDriver` rendering per role (`full`/`low` detail), staggered office/mechanic/cleaner patrol playback, staff-door `openDoors` requests, screen-space `visitTargets`, and `inspect` work-route extraction. |
-| `staffWork.ts` | Baked staff occupation animation clips (`staff-work.json`), `staffWorkAction`/`staffWorkDuration`/`staffWorkPhase`, and shared shader clock binding (`bindStaffWorkClock`, `setStaffWorkTime`). |
+| `staffWork.ts` | Anime-crowd staff occupation clip lookup (`staffWorkAction`/`staffWorkDuration`/`staffWorkPhase`) over `anime-crowd-meta.ts` and shared shader clock binding (`setStaffWorkTime`). |
 | `staffUniforms.ts`, `staffUniformCatalogue.ts` | Twelve-city staff uniform colour/material catalogue per role (`setStaffUniformCity`) for live city-switch uniform repaints without geometry rebuilds. |
 | `swingDoorMotion.ts` | `approachesPublicDoor` directional approach check driving public restroom and cubicle swing doors. |
 | `routeLine.ts` | Allocation-free 3D floor-ribbon geometry writer (`writeRouteRibbon`, `routeIndices`, `ROUTE_MAX_POINTS = 1024`). |

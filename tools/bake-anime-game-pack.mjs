@@ -23,7 +23,7 @@ import * as T from '../model/node_modules/three/build/three.module.js';
 import { MeshoptSimplifier } from '../game/node_modules/meshoptimizer/meshopt_simplifier.js';
 import { parseAnimeMeshBinary } from '../model/src/anime-people/loader.js';
 import { AnimeContactRig } from '../model/src/anime-people/contact-rig.js';
-import { STAFF_WORK } from '../model/src/soft-human/staff-work.js';
+import { STAFF_WORK } from '../model/src/animation/staff-work.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SOURCE_ROOT = resolve(ROOT, 'model', 'public', 'anime-people');

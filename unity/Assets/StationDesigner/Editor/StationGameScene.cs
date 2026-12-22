@@ -41,7 +41,6 @@ namespace Metro.Editor {
                 // The light rig is code-owned (StationRenderRig): applying it here keeps a
                 // serialized scene in step with the source rig without regenerating it.
                 StationRenderRig.Apply(UnityEngine.Object.FindAnyObjectByType<Camera>());
-                EnsurePassengerAnchor();
                 EditorSceneManager.MarkSceneDirty(existing);
                 if (!EditorSceneManager.SaveScene(existing, ScenePath))
                     throw new InvalidOperationException("Could not update StationGameLocal scene");
@@ -61,7 +60,6 @@ namespace Metro.Editor {
             // environment map, linear fog). See StationRenderRig for the numbers.
             StationRenderRig.Apply(camera);
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            EnsurePassengerAnchor();
 
             var host = new GameObject(StationGameHost.ObjectName).AddComponent<StationGameHost>();
             host.stationCamera = camera;
@@ -71,24 +69,6 @@ namespace Metro.Editor {
             AssetDatabase.SaveAssets();
             var saved = EditorSceneManager.OpenScene(ScenePath);
             Validate(UnityEngine.Object.FindAnyObjectByType<StationGameHost>(), saved);
-        }
-
-        /// <summary>
-        /// The single scene keeps the local-passenger marker even without the internal
-        /// catalogue: the anchor is serialized with a null catalogue and the Editor
-        /// injects the catalogue on Play Mode entry (<c>LocalPassengerInjection</c>).
-        /// </summary>
-        static void EnsurePassengerAnchor() {
-            var scene = EditorSceneManager.GetActiveScene();
-            GameObject root = null;
-            foreach (var candidate in scene.GetRootGameObjects())
-                if (candidate.name == StationLocalProfile.RootName) { root = candidate; break; }
-            if (root == null) {
-                root = new GameObject(StationLocalProfile.RootName);
-                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, scene);
-            }
-            if (root.GetComponent<PassengerCatalogueAnchor>() == null)
-                root.AddComponent<PassengerCatalogueAnchor>();
         }
 
         static bool Assign(StationGameHost host) {

@@ -1,7 +1,7 @@
 # Unity asset conversion rules & LOD policy
 
-Engineering contracts for exporting `game/src/` Three.js builders and `model/`
-soft-human characters into Unity 6 URP (`6000.6.12f1`,
+Engineering contracts for exporting `game/src/` Three.js builders
+into Unity 6 URP (`6000.6.12f1`,
 `com.unity.cloud.gltfast@6.19.0`). Return to [SKILL.md](../SKILL.md) for
 commands and workflows.
 
@@ -27,10 +27,6 @@ commands and workflows.
   - Opening GLBs keep Z-up content under the `-90°` X export node, so runtime
     swing door hinges rotate around local Z rather than local Y, and cabinet
     measurements on `glTFast`-mirrored prefabs run in holder space.
-  - Skinned passenger GLBs (`export-passenger-library.mjs`) export in Y-up
-    character space with `Hips` permuted to `bones[0]` (`GLTFExporter` writes
-    `skin.skeleton` from `bones[0]`); `glTFast` reflects X on import, swapping
-    `mesh.bounds.min.x` and `-max.x` (`ImportPassengerLibrary.cs`).
   - Non-triangle submeshes (`MeshTopology.Lines`, e.g. `CourtBadminton` /
     `CourtPickleball` nets) are preserved untouched; always check
     `GetTopology(sub) == MeshTopology.Triangles` before reading triangle
@@ -99,11 +95,6 @@ commands and workflows.
   `Metro.Editor.ImportAssets` validates a complete batch inside
   `Assets/__MetroFixtureImportStaging` before delivery and restores backed-up
   bytes + `.meta` on failure (`test-import-transaction.mjs`).
-- **glTFast animation method for skinned characters:**
-  `ImportPassengerLibrary.cs` pre-seeds `.glb.meta` from an existing glTFast
-  `ScriptedImporter` template and enforces `importSettings.animationMethod =
-  Legacy` so all 49 standing/walk/activity clips import as legacy
-  `AnimationClip`s without a second 440-file reimport.
 
 ## Articulated doors, decals & train compaction
 
@@ -173,14 +164,6 @@ and methodology/measurements in
 | `station-cell-chunks` | Exposed cell faces stay exact across tiers for cuts, face picks, finishes, and AO. |
 | `construction-and-catalogue-previews` | Uses the active tier (`ModelDetailTiers.Active`) directly so zero High geometry stays resident in Balanced or Low. |
 
-- **Skinned passenger tier invariant:** `PassengerCatalogueBuilder.BuildTierCatalogues`
-  builds three independent local catalogues (`passenger-catalogue-{high,balanced,low}.asset`
-  and `TierPrefabs/{Balanced,Low}/` strictly inside `Generated/Passengers/`, never
-  under `Resources/`) after verifying `skin.bones` names and `sharedMesh.bindposes`
-  match High in exact order and `passenger-lods.json` matches
-  `passenger-library.manifest.json`'s `recipeSha256`. Every asset under
-  `Generated/Passengers/` remains `INTERNAL_REVIEW_ONLY`.
-
 ## Promotion stop-gates & troubleshooting
 
 Stop promotion immediately if provenance/licensing is unverified, asymmetric
@@ -193,4 +176,4 @@ weights disappear, or a repeat import changes `.meta` or `.prefab` bytes.
 | **Editor import / GUIDs** | `com.unity.cloud.gltfast@6.19.0` resolution, supported glTF extensions, URP shader graphs, paired `.meta` files (`ensure-meta.mjs`), `TextureImporter:` block on PNGs, path length/casing. |
 | **Shader stripping / transparency** | URP shader stripping (`UniversalRenderPipelineGlobalSettings.asset`, `StationGlassRef.mat`, `StationUnlitTransparentRef.mat`), transparent queues (`>= 3000`). |
 | **Tier build / inventory** | Missing `METRO_MODEL_DETAIL` export in `export-model-tiers.mjs`, missing `.meta` files after `build-model-tiers` (run `ensure-meta.mjs`), or stale `.preview/unity/model-lod-coverage.json` before `write-model-lod-inventory.mjs`. |
-| **Public pack passenger leak** | Run `node --test unity/tests/passenger-profile.test.mjs` and `--pack <pack-dir>`; verify `StationGameLocal.unity` has `catalogue: null`, no `Resources/` inside `Generated/Passengers/`, and neither `StationGameLocal.unity` nor `StationGameLocalCohort.unity` is in `EditorBuildSettings.asset`. |
+| **Public pack passenger hygiene** | Run `node --test unity/tests/passenger-profile.test.mjs` and `--pack <pack-dir>`; verify `Resources/AnimePeople/AnimePeopleCatalogue.asset` has `ORIGINAL_PROCEDURAL` rights and zero retired legacy asset markers appear in sources or staged packs. |

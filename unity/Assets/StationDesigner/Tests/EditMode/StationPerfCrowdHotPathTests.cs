@@ -24,26 +24,25 @@ namespace Metro.EditModeTests {
     /// </summary>
     public sealed class StationPerfCrowdHotPathTests {
         GameObject root;
-        PassengerCatalogue catalogue;
+        AnimePeopleCatalogue catalogue;
         Mesh fullMesh;
-        Mesh reducedMesh;
-        Mesh simplifiedMesh;
         Material outfitMaterial;
+        Texture2D dummyAtlas;
         readonly List<AnimationClip> clips = new List<AnimationClip>();
         readonly List<IDisposable> disposables = new List<IDisposable>();
 
         [SetUp]
         public void SetUp() {
-            PassengerCatalogueAnchor.ClearInjection();
+            AnimePeopleCatalogueAnchor.ClearInjection();
             PassengerPoseFeeds.Clear();
             StationEditSession.Reset();
             root = new GameObject("StationPerfCrowdHotPathTests");
-            catalogue = BuildThreeTierCatalogue();
+            catalogue = BuildSyntheticAnimeCatalogue();
         }
 
         [TearDown]
         public void TearDown() {
-            PassengerCatalogueAnchor.ClearInjection();
+            AnimePeopleCatalogueAnchor.ClearInjection();
             PassengerPoseFeeds.Clear();
             StationEditSession.Reset();
             for (int i = disposables.Count - 1; i >= 0; i--) disposables[i]?.Dispose();
@@ -56,12 +55,10 @@ namespace Metro.EditModeTests {
             clips.Clear();
             if (outfitMaterial != null) UnityEngine.Object.DestroyImmediate(outfitMaterial);
             outfitMaterial = null;
+            if (dummyAtlas != null) UnityEngine.Object.DestroyImmediate(dummyAtlas);
+            dummyAtlas = null;
             if (fullMesh != null) UnityEngine.Object.DestroyImmediate(fullMesh);
             fullMesh = null;
-            if (reducedMesh != null) UnityEngine.Object.DestroyImmediate(reducedMesh);
-            reducedMesh = null;
-            if (simplifiedMesh != null) UnityEngine.Object.DestroyImmediate(simplifiedMesh);
-            simplifiedMesh = null;
             if (catalogue != null) UnityEngine.Object.DestroyImmediate(catalogue);
             catalogue = null;
         }
@@ -80,10 +77,9 @@ namespace Metro.EditModeTests {
             return mesh;
         }
 
-        PassengerCatalogue BuildThreeTierCatalogue() {
-            fullMesh = CreateQuadMesh("perf-passenger-lod0", 0.5f, 1.72f);
-            reducedMesh = CreateQuadMesh("perf-passenger-lod1", 0.5f, 1.72f);
-            simplifiedMesh = CreateQuadMesh("perf-passenger-lod2", 0.5f, 1.72f);
+        AnimePeopleCatalogue BuildSyntheticAnimeCatalogue() {
+            fullMesh = CreateQuadMesh("perf-anime-lod0", 0.5f, 1.72f);
+            dummyAtlas = new Texture2D(2, 2);
 
             var shader = Shader.Find("Universal Render Pipeline/Lit")
                 ?? Shader.Find("Universal Render Pipeline/Unlit")
@@ -93,11 +89,13 @@ namespace Metro.EditModeTests {
                 outfitMaterial.SetColor("_BaseColor", new Color(0.6f, 0.4f, 0.3f, 1f));
             }
 
-            var prefab = new GameObject("soft-male-commuter-none");
+            var prefab = new GameObject("perf-anime-rig");
             prefab.transform.SetParent(root.transform, false);
             prefab.SetActive(false);
+            var hips = new GameObject("Hips");
+            hips.transform.SetParent(prefab.transform, false);
+            prefab.AddComponent<Animation>();
 
-            var anim = prefab.AddComponent<Animation>();
             var clipDefs = new (string name, float duration)[] {
                 ("Idle", 1.0f),
                 ("WalkSlow", 1.12f),
@@ -120,42 +118,34 @@ namespace Metro.EditModeTests {
             var clipAssets = new AnimationClip[clipDefs.Length];
             for (int i = 0; i < clipDefs.Length; i++) {
                 var clip = new AnimationClip { name = clipDefs[i].name, legacy = true };
-                // Add a real keyframe curve so clip.length equals duration and SampleAnimation writes a bone/transform.
                 var curve = AnimationCurve.Linear(0f, 0f, clipDefs[i].duration, 0.25f);
-                clip.SetCurve("Body", typeof(Transform), "localPosition.y", curve);
-                anim.AddClip(clip, clipDefs[i].name);
+                clip.SetCurve("Hips", typeof(Transform), "localPosition.y", curve);
                 clipNames[i] = clipDefs[i].name;
                 clipAssets[i] = clip;
                 clips.Add(clip);
             }
 
-            var body = new GameObject("Body");
-            body.transform.SetParent(prefab.transform, false);
-            var skin = body.AddComponent<SkinnedMeshRenderer>();
-            skin.sharedMesh = fullMesh;
-            skin.sharedMaterial = outfitMaterial;
-            skin.localBounds = fullMesh.bounds;
+            var bodies = new List<AnimeBodyRigAsset>();
+            var outfits = new List<AnimeOutfitAsset>();
+            foreach (AnimePersonBody b in new[] { AnimePersonBody.Woman, AnimePersonBody.Man, AnimePersonBody.Boy, AnimePersonBody.Girl }) {
+                bodies.Add(new AnimeBodyRigAsset {
+                    body = b,
+                    rigPrefab = prefab,
+                    boneNames = new[] { "Hips" },
+                    clipNames = clipNames,
+                    clips = clipAssets,
+                    walkProfiles = PassengerAppearance.DefaultWalkProfiles,
+                });
+                foreach (var def in AnimeOutfitCatalog.EligibleFor(b)) {
+                    outfits.Add(new AnimeOutfitAsset { body = b, outfitId = def.Id, mesh = fullMesh, atlas = dummyAtlas });
+                }
+            }
 
-            var cat = ScriptableObject.CreateInstance<PassengerCatalogue>();
-            cat.clipSet = new PassengerClipSet {
-                clipNames = clipNames,
-                clips = clipAssets,
-                walkProfiles = PassengerAppearance.DefaultWalkProfiles,
-            };
-            cat.entries = new[] {
-                new PassengerCatalogueEntry {
-                    index = 0,
-                    recipe = "soft-male-commuter-none",
-                    sex = "male",
-                    outfit = "commuter",
-                    accessory = "none",
-                    adultEligible = true,
-                    childEligible = true,
-                    prefab = prefab,
-                    reducedMesh = new PassengerMeshTier { mesh = reducedMesh, materials = new[] { outfitMaterial } },
-                    simplifiedMesh = new PassengerMeshTier { mesh = simplifiedMesh, materials = new[] { outfitMaterial } },
-                },
-            };
+            var cat = ScriptableObject.CreateInstance<AnimePeopleCatalogue>();
+            cat.bodies = bodies.ToArray();
+            cat.outfits = outfits.ToArray();
+            cat.hairRamp = dummyAtlas;
+            cat.bagAtlas = dummyAtlas;
             cat.Invalidate();
             return cat;
         }
@@ -301,7 +291,6 @@ namespace Metro.EditModeTests {
 
                 int simId = 101;
                 while (PassengerAppearance.IsChild(simId)) simId++;
-                var look = PassengerAppearance.Look(catalogue, simId, PassengerDetail.Full);
 
                 // 1) In frustum close-up: doc (0, 1.5, 1) -> Unity (0, 1, 1.5), distance ~3.6 m -> guaranteed LOD0.
                 var closePose = MakePose(simId, x: 0.0, y: 1.5, z: 1.0, heading: 0.25, walkDistance: 1.0);
@@ -370,7 +359,7 @@ namespace Metro.EditModeTests {
                     "re-entry immediately syncs exact Root.transform.rotation");
                 Assert.AreSame(fullMesh, actor.Skin.sharedMesh,
                     "re-entry at 82 m stays on the active High tier mesh with zero per-frame LOD swapping");
-                var expectedGait = PassengerAppearance.Gait(in look, reentryPose.WalkDistance, reentryPose.WalkPhase, reentryPose.WalkWeight);
+                var expectedGait = PassengerAppearance.Gait(in actor.Look, reentryPose.WalkDistance / actor.StrideScale, reentryPose.WalkPhase, reentryPose.WalkWeight);
                 Assert.AreEqual(1, crowd.SampledThisFrame, "re-entry must immediately run fresh SampleAnimation");
                 Assert.AreEqual((float)expectedGait.SampleTime, actor.ClipTime, 1e-4f,
                     "re-entry animation sample reflects new walk distance with no stale pose");
@@ -446,7 +435,7 @@ namespace Metro.EditModeTests {
 
         [Test]
         public void MultiTickInterpolationMatchesReferenceOracleBitForBitAcrossResetsTicksTeleportsAndUnsortedFeeds() {
-            PassengerCatalogueAnchor.Inject(catalogue);
+            AnimePeopleCatalogueAnchor.Inject(catalogue);
             var read = BuildSimpleStation(floorZ: -5);
             var renderer = new PassengerCrowdRenderer();
             var world = new StationWorldView(root.transform, "InterpWorld", new IStationViewRenderer[] { renderer });
@@ -572,8 +561,7 @@ namespace Metro.EditModeTests {
 
             // Walk -> Idle -> Escalator (right hand) -> Wait -> Walk: verify exact clip & sample time on every transition.
             const int simId = 303;
-            var look = PassengerAppearance.Look(catalogue, simId);
-            string expectedWalkClip = PassengerAppearance.WalkClipName(look.WalkProfile);
+            string expectedWalkClip = PassengerAppearance.WalkClipName(PassengerAppearance.WalkProfile(simId));
 
             crowd.Render(new[] { MakePose(simId, 1.5, 1.5, 1.0, activity: PassengerActivity.Walk, walkDistance: 1.2, walkWeight: 1.0) }, 1.0);
             Assert.IsTrue(crowd.TryGetActor(simId, out var actor));

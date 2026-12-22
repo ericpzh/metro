@@ -158,41 +158,6 @@ namespace Metro.EditModeTests {
                     Assert.Greater(spec.Trousers, 0, $"{city}:{role} trousers");
                 }
             }
-
-            // Verify BuildUniformMesh collapses multi-submesh passenger mesh into 1 submesh with (v.z, -v.x, v.y) UV2.
-            var src = new Mesh { name = "mock-passenger" };
-            src.vertices = new[] {
-                new Vector3(0.1f, 1.6f, 0.2f), new Vector3(-0.1f, 1.6f, 0.2f), new Vector3(0f, 1.7f, 0.2f),
-                new Vector3(0.2f, 1.2f, 0.1f), new Vector3(-0.2f, 1.2f, 0.1f), new Vector3(0f, 1.4f, 0.1f),
-            };
-            src.normals = Enumerable.Repeat(Vector3.forward, 6).ToArray();
-            src.subMeshCount = 2;
-            src.SetTriangles(new[] { 0, 1, 2 }, 0);
-            src.SetTriangles(new[] { 3, 4, 5 }, 1);
-            var mat0 = new Material(Shader.Find("Unlit/Color") ?? Shader.Find("Universal Render Pipeline/Unlit")) { name = "passenger-region-00-f2f1ed" };
-            var mat1 = new Material(Shader.Find("Unlit/Color") ?? Shader.Find("Universal Render Pipeline/Unlit")) { name = "passenger-region-01-345346" };
-
-            Mesh built = null;
-            try {
-                built = StationStaffUniforms.BuildUniformMesh(src, new[] { mat0, mat1 }, "test-staff");
-                Assert.IsNotNull(built);
-                Assert.AreEqual(1, built.subMeshCount, "collapsed to single submesh");
-                var uv2 = new List<Vector3>();
-                var uv3 = new List<Vector2>();
-                built.GetUVs(1, uv2);
-                built.GetUVs(2, uv3);
-                Assert.AreEqual(6, uv2.Count);
-                Assert.AreEqual(0.2f, uv2[0].x, 1e-5f, "bindPos.x == v.z (forward)");
-                Assert.AreEqual(-0.1f, uv2[0].y, 1e-5f, "bindPos.y == -v.x (Three.js lateral)");
-                Assert.AreEqual(1.6f, uv2[0].z, 1e-5f, "bindPos.z == v.y (height)");
-                Assert.AreEqual(0f, uv3[0].x, 1e-5f, "submesh 0 -> region 0");
-                Assert.AreEqual(1f, uv3[3].x, 1e-5f, "submesh 1 -> region 1");
-            } finally {
-                if (built != null) UnityEngine.Object.DestroyImmediate(built);
-                UnityEngine.Object.DestroyImmediate(src);
-                UnityEngine.Object.DestroyImmediate(mat0);
-                UnityEngine.Object.DestroyImmediate(mat1);
-            }
         }
 
         [Test]
@@ -238,23 +203,6 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("", (string)cleared["selectionKind"]);
             Assert.AreEqual("", (string)cleared["selectionRole"]);
             Assert.AreEqual(false, (bool)cleared["selectionMoving"]);
-        }
-
-        [Test]
-        public void UniformShaderLoadsAndSupportsUrpMaterialCreation() {
-            var shader = Shader.Find(StationStaffUniforms.ShaderName);
-            Assert.IsNotNull(shader, "Metro/Station Staff Uniform shader must be found");
-            Assert.IsTrue(shader.isSupported, "Metro/Station Staff Uniform shader must compile and be supported");
-            var mat = StationStaffUniforms.CreateRoleMaterial("guangzhou", StaffRole.Security);
-            try {
-                Assert.AreEqual(StationStaffUniforms.ShaderName, mat.shader.name);
-                Assert.IsTrue(mat.HasProperty("_SectionPlane"), "shader must declare _SectionPlane for cutaway");
-                Assert.IsTrue(mat.HasProperty("_StaffStyle"), "shader must declare _StaffStyle");
-                StationStaffUniforms.ApplyToMaterial(mat, "shanghai", StaffRole.Driver);
-                Assert.Greater(mat.GetColor("_StaffShirt").maxColorComponent, 0f);
-            } finally {
-                UnityEngine.Object.DestroyImmediate(mat);
-            }
         }
 
         [Test]

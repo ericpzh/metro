@@ -63,10 +63,8 @@ existing instanced crowd draws in the editor and exploded view.
 
 `passenger-activities` pins service ownership, front access, optional routes,
 walking taps, selective lift gestures and determinism. `passenger-activity-assets`
-checks the actual complete catalogue, export hashes, weights, palette boundaries,
-triangle limits and fitted rail wrists. After the build, use
-`node tools/check-game-passenger-activities.mjs` for production GPU/pose/pause
-captures and `node tools/bench-passenger-activities.mjs` for seeded demo service
+checks the anime-crowd clip bank, bounds, and activity timelines. After the build,
+use `node tools/bench-passenger-activities.mjs` for seeded demo service
 and tick measurements. Results belong in the shared performance reference.
 
 Audio uses the approved interaction set from the model sound studio. Settings
@@ -4128,7 +4126,7 @@ without changing the capacity-limited stair, escalator, lift or gate rules.
 左 / 中 / 右直跑楼梯 continue forward across a middle landing, with the upper run shifted across the landing for the left and right variants. A 中直跑楼梯 spanning two or three storeys climbs one flight per storey, with a platform in the middle of each — a 双层 piece has two, a 三层 three — while the 左 / 右 variants keep their single middle landing. `stairs.test.mjs` checks flight plans and passenger routes in both directions across all sizes, spans and rotations; `module-build.test.mjs` checks their rendered treads, railing glass and landing.
 
 
-Approved library integration: `npm run bake:passengers` regenerates reviewed GLBs and bakes `passenger-approved.json`. `passenger-library.test.mjs` pins all 232 variants with ten hairstyles per sex, equal selection within adult/child pools independent of size/speed, every walk on every model, pack presence/absence, padded topology, one instanced draw and atlas disposal. `passenger-view` and `agent-route` retain ground contact, flat greys, identity, picking and eye view; `sim-pause` freezes gait during pause.
+Approved library integration: `npm run sync:anime-people` (or `npm run bake:passengers`) bakes the modular Unity `anime-passengers` packs under `game/public/anime-crowd/` and `game/src/assets/anime-crowd-meta.ts`. `passenger-library.test.mjs` pins universal passenger generation (40/40/10/10 body split, hair/outfit independence, dye rates), modular outfits/hairs/bags, and atlas disposal. `passenger-view` and `agent-route` retain ground contact, identity, picking and eye view; `sim-pause` freezes gait during pause.
 
 Walking now varies by stable slow/medium/fast profiles (§7.1's uniform 1.34 m/s
 is intentionally replaced). Nominal speeds are 0.9/1.15/1.4 m/s, scaled by body
@@ -4169,9 +4167,7 @@ and shallower than the standard pack in standing and walking frames.
 `passenger-size.test.mjs` pins the 20% child / 80% adult population, separate height/depth/width ranges, child model restrictions, stable identity and body/shadow instance scales through reordering. Children reuse bagless, small-backpack and crossbody templates with hair; standard backpacks, shoulder bags, purses and bald child models are excluded. Fore/aft depth scales speed and stride together; vertical scale sets eye height and picking.
 
 With the game dev server at 5174, `node tools/check-game-passenger-size.mjs`
-captures a lineup of eight adults and two children in `.preview/passenger-size/`.
-After a game build, `node tools/check-game-passenger-library.mjs` checks all
-catalogue poses and live crowd scales/model restrictions on the actual GPU path.
+captures a lineup of adults and children in `.preview/passenger-size/`.
 
 All game passenger variants render at 70% opacity in High and 45% in Low.
 `passenger-view` pins alpha blending and depth-write settings; the production GPU

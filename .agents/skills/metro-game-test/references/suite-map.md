@@ -195,12 +195,11 @@ Categorized index of every `*.test.mjs` file in `game/test/`, shared helpers, an
 | Suite | Covers |
 |---|---|
 | `passenger-activities.test.mjs` | Service stops (machines/seats/toilets/errands), Float32 |
-| `passenger-activity-assets.test.mjs` | 16-bone hashes, palettes, both-hand reach, arms, Low |
+| `passenger-activity-assets.test.mjs` | Anime-crowd 50-bone clip bank, seated pelvis offsets, and activity hand modes |
 | `passenger-assets.test.mjs` [P] | Binary asset delivery, fetch errors, `<25 MiB` Worker cap |
-| `passenger-atlas.test.mjs` | Lossless temporal delta packing (16-bit pos, 8-bit norm) |
-| `passenger-clothing.test.mjs` | FBX/recipe hashes, RGB stops, skirt shell bridge, faces |
-| `passenger-library.test.mjs` [P] | Adult/child appearance/bag pools, decoders, poses, straps |
-| `passenger-lod.test.mjs` [P] | Hard 10% Low budget, zero arm/body webbing, silhouette/ground checks, dispose |
+| `passenger-clothing.test.mjs` | Anime-crowd provenance SHA, `ORIGINAL_PROCEDURAL` rights, SeatedDrape deltas, hat/bag pairing |
+| `passenger-library.test.mjs` [P] | Universal passenger generator (40/40/10/10, dye rates), modular outfits/hairs/bags |
+| `passenger-lod.test.mjs` [P] | 3-tier anime-crowd LOD packs (`High`/`Balanced`/`Low` ≤ 10%), active-tier disposal |
 | `passenger-size.test.mjs` | 20% child pool, 98% scale, height/width ranges, shadows |
 | `passenger-view.test.mjs` | Instanced crowd, stair stride, handedness, bags, picking |
 | `station-staff.test.mjs` | 12-city staff uniforms, work clips, body clearance & floor support, office desk rotations, mechanic/cleaner patrols, and staff-only door crossings |

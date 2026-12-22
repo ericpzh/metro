@@ -520,7 +520,6 @@ namespace Metro.App {
             }
             Assets?.Catalogue?.ReleaseLoadedPrefabs();
             Assets?.TrainCatalogue?.ReleaseLoadedPrefabs();
-            PassengerCatalogueAnchor.ReleaseLoadedTier();
             StationLawnGrass.ClearCache();
 
             yield return null;

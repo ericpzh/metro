@@ -14,13 +14,12 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
 - **3-tier model detail** (`ModelDetailTier.cs`, `StationGraphicsSettings.cs`,
   `StationModelDetailConfiguration.cs`): `high`, `balanced`, and `low` persisted in
   `PlayerPrefs` (`metro.graphics.model-detail`) and bridged via `graphics.get` /
-  `graphics.set`. Only the active tier's prefabs (`Resources/ModelTiers/{High,Balanced,Low}/`),
-  procedural geometry, and local passenger catalogue (`passenger-catalogue-{high,balanced,low}.asset`)
-  are resident in memory — zero cross-storey LOD step-down and zero `forceMeshLod` overrides.
+  `graphics.set`. Only the active tier's prefabs (`Resources/ModelTiers/{High,Balanced,Low}/`)
+  and procedural geometry are resident in memory — zero cross-storey LOD step-down and zero `forceMeshLod` overrides.
 - **Loading-screen unload → reload**: Switching `profile` via `graphics.set` enters
   `#game-loading` (`runWithUnityLoading` in `game/src/unity-ui/main.tsx`), runs
   `StationLoadCoordinator.ReloadWorldForModelDetailYielded` (destroying the active visual
-  world, releasing `RuntimeCatalogue` / `TrainCatalogue` / `PassengerCatalogueAnchor` /
+  world, releasing `RuntimeCatalogue` / `TrainCatalogue` /
   `StationLawnGrass` / `StationStaffView` caches + `Resources.UnloadUnusedAssets()`, then
   rebuilding the visual world on the new tier while keeping document/revision/simulation/camera
   intact), and acknowledges only after reload finishes (`StationModelTierSwitchPlayTests`).

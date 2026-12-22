@@ -1486,5 +1486,73 @@ namespace Metro.PlayModeTests {
             Assert.IsFalse(host.Simulation.Playing, "Loading a save must stop the simulation clock");
             Assert.AreEqual(false, reloadCommit["payload"]?["playing"]?.Value<bool>(), "Commit payload must report playing=false");
         }
+
+        [UnityTest]
+        public IEnumerator ExplodedViewUsesAnimePeopleCatalogueOnPresentationLayer() {
+            var animeCatalogue = AnimePeopleCatalogueAnchor.Resolve();
+            if (animeCatalogue == null) {
+                Assert.Ignore("Resources/AnimePeople/AnimePeopleCatalogue.asset not present in this checkout.");
+            }
+            var opened = host.OpenDocument(BuildTwoFloorSave(withFrontWall: false), "exploded-anime-crowd");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            yield return null;
+
+            var ack = SendCommand("exploded.open", new JObject { ["viewportWidth"] = 1280, ["viewportHeight"] = 720 });
+            Assert.AreEqual("ack", (string)ack["kind"], ack.ToString());
+            explodedView.CompleteAllPropsNow();
+            yield return null;
+
+            var builder = explodedView.Builder;
+            Assert.IsNotNull(builder, "Exploded tray builder must be created");
+            Assert.IsNotNull(builder.CrowdView, "Exploded view must build a live PassengerCrowdView");
+            Assert.IsTrue(builder.CrowdView.IsAnimeMode,
+                "Exploded view must bind AnimePeopleCatalogue");
+            Assert.IsNotNull(builder.CrowdView.AnimeCatalogue);
+
+            var tray0 = builder.Plan.Trays[0];
+            StationCellKey floorCell = default;
+            bool foundCell = false;
+            foreach (var cellKey in tray0.RetainedCellSet) {
+                if (cellKey.Z == tray0.Level) {
+                    floorCell = cellKey;
+                    foundCell = true;
+                    break;
+                }
+            }
+            Assert.IsTrue(foundCell, "Expected a retained floor cell on tray 0");
+
+            var sample = new[] {
+                new StationPassengerFrame {
+                    SimId = 401,
+                    X = floorCell.X + 0.5,
+                    Y = floorCell.Y + 0.5,
+                    Z = floorCell.Z + 1.0,
+                    State = StationPassengerState.Walking,
+                    Activity = StationPassengerActivity.Walk,
+                    Visible = true,
+                },
+            };
+            builder.ApplyLiveSampleForTest(default, sample, tick: 1, alpha: 1f, forceSnap: true);
+            Assert.AreEqual(1, builder.PresentedPassengers.Count);
+            Assert.GreaterOrEqual(builder.CrowdView.Spawned, 1, "Exploded view must spawn an anime actor");
+
+            bool foundActor = false;
+            foreach (var actor in builder.CrowdView.Actors) {
+                if (actor == null || actor.SimId != 401) continue;
+                foundActor = true;
+                Assert.IsTrue(actor.IsAnime, "Exploded passenger actor must be anime mode");
+                Assert.IsNotNull(actor.Root);
+                Assert.AreEqual(builder.PresentationLayer, actor.Root.layer, "Actor root must be on presentationLayer");
+                Assert.IsNotNull(actor.Skin);
+                Assert.AreEqual(builder.PresentationLayer, actor.Skin.gameObject.layer, "Anime body mesh must be on presentationLayer");
+                if (actor.HairSkin != null) {
+                    Assert.AreEqual(builder.PresentationLayer, actor.HairSkin.gameObject.layer, "Anime hair mesh must be on presentationLayer");
+                }
+                if (actor.BagSkin != null) {
+                    Assert.AreEqual(builder.PresentationLayer, actor.BagSkin.gameObject.layer, "Anime bag mesh must be on presentationLayer");
+                }
+            }
+            Assert.IsTrue(foundActor, "Expected spawned anime actor for SimId 401");
+        }
     }
 }

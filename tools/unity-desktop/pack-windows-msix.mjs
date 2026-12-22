@@ -7,7 +7,7 @@
 // Pass `--dev-sign` to also create a locally self-signed `.msix` for sideload testing.
 //
 // Usage:
-//   node tools/unity-desktop/pack-windows-msix.mjs <player-dir> [output-msix] [--version 1.0.0.0] [--identity <json>] [--dev-sign] [--allow-local-passengers]
+//   node tools/unity-desktop/pack-windows-msix.mjs <player-dir> [output-msix] [--version 1.0.0.0] [--identity <json>] [--dev-sign]
 import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -423,15 +423,13 @@ export async function packWindowsMsix(repoRoot, playerDir, outputMsix, options =
     robocopy(selfContainedWebViewDir, stagedWebViewBin, ['/E', '/MT:16'])
     stripDebugDocs(stageDir)
 
-    // 3. Enforce public passenger-profile separation before packing for Microsoft Store.
-    if (!options.allowLocalPassengers) {
-      run(
-        process.execPath,
-        [join(repo, 'unity/tests/passenger-profile.test.mjs'), '--pack', stageDir],
-        'Verifying public-pack passenger isolation on MSIX staging tree',
-        { cwd: repo },
-      )
-    }
+    // 3. Verify legacy passenger asset hygiene before packing for Microsoft Store.
+    run(
+      process.execPath,
+      [join(repo, 'unity/tests/passenger-profile.test.mjs'), '--pack', stageDir],
+      'Verifying passenger asset hygiene on MSIX staging tree',
+      { cwd: repo },
+    )
 
     // 4. Generate visual tile assets, AppxManifest.xml, and resources.pri.
     generateMsixTileAssets(sourceIcon, join(stageDir, 'Assets'))
@@ -471,7 +469,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (args[i] === '--version' && i + 1 < args.length) opts.version = args[++i]
     else if (args[i] === '--identity' && i + 1 < args.length) opts.identityPath = args[++i]
     else if (args[i] === '--dev-sign') opts.devSign = true
-    else if (args[i] === '--allow-local-passengers') opts.allowLocalPassengers = true
     else if (args[i] === '--help' || args[i] === '-h') {
       console.log('Usage: node tools/unity-desktop/pack-windows-msix.mjs <player-dir> [output-msix] [--version 1.0.0.0] [--identity <json>] [--dev-sign]')
       process.exit(0)

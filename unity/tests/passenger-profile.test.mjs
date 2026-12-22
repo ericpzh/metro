@@ -1,51 +1,37 @@
-// Public-pack separation for the soft-human passenger library (plan 11 H3).
+// Passenger asset hygiene guard for Station Designer Unity builds.
 //
-// The 440 prefabs, their GLB meshes, the library manifest and the local
-// `passenger-catalogue.asset` are INTERNAL_REVIEW_ONLY; the production rig is
-// BLOCKED and the supplied base has no redistribution licence. This test keeps
-// them out of anything a public build can reach:
+// All characters now ship from the procedural anime people library under
+// `unity/Assets/StationDesigner/Resources/AnimePeople/`. Legacy soft-human
+// assets, catalogues, and source files have been permanently removed.
 //
 //   node --test unity/tests/passenger-profile.test.mjs
-//       Runs the source guards: manifest rights/paths, no GUID leak from the
-//       internal folder into any other asset (the public scene included), no
-//       Resources folder, no internal path in the public build scripts, and no
-//       internal atlas import in the Unity Web UI. This is the CI/local form and
-//       needs no Unity build.
+//       Runs source guards: no legacy soft-human files remain, AnimePeopleCatalogue
+//       exists as ORIGINAL_PROCEDURAL, the shipped scene/build scripts carry zero
+//       legacy markers, and the Unity Web UI never imports Three crowd modules.
 //
 //   node unity/tests/passenger-profile.test.mjs --pack <pack-output-directory>
 //       Additionally scans a produced public pack (Windows player, UI bundle,
-//       MSIX, or Steam depot) for internal passenger file names and text markers.
-//       The **local** portable build binds
-//       `Assets/StationDesigner/Generated/Passengers/passenger-catalogue-cohort.asset`
-//       through a `PassengerCatalogueAnchor` in `StationGameLocalCohort.unity`;
-//       it is never packed into public releases.
-//
-// Public builds ship the procedural anime people catalogue under
-// `Resources/AnimePeople/`; the local soft-human profile binds
-// `Generated/Passengers/` for internal review only.
+//       MSIX, or Steam depot) for retired legacy passenger file names and markers.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 const repo = resolve(import.meta.dirname, '../..')
-const assets = join(repo, 'unity/Assets')
-const internalRoot = 'unity/Assets/StationDesigner/Generated/Passengers'
-const manifestPath = `${internalRoot}/passenger-library.manifest.json`
-const cataloguePath = `${internalRoot}/passenger-catalogue.asset`
-const coveragePath = `${internalRoot}/passenger-library.coverage.md`
 const scene = 'unity/Assets/StationDesigner/Scenes/StationGameLocal.unity'
+const animeCataloguePath = 'unity/Assets/StationDesigner/Resources/AnimePeople/AnimePeopleCatalogue.asset'
 
-// Any of these appearing in a public artefact means an internal asset leaked.
-const MARKERS = [
+const LEGACY_MARKERS = [
   'passenger-library',
   'passenger-catalogue',
   'passenger-approved',
   'passenger-activities',
   'passenger-adult-commuter-daypack-low',
   'Generated/Passengers',
+  'StationGameLocalCohort',
   'soft-male-',
   'soft-female-',
+  'soft-human',
 ]
 
 const PUBLIC_BUILD_INPUTS = [
@@ -55,7 +41,7 @@ const PUBLIC_BUILD_INPUTS = [
 ]
 
 const read = path => readFileSync(resolve(repo, path), 'utf8')
-const readJson = path => JSON.parse(read(path))
+const repoPath = absolute => relative(repo, absolute).replaceAll('\\', '/')
 
 function walk(directory) {
   const out = []
@@ -67,90 +53,46 @@ function walk(directory) {
   return out
 }
 
-const repoPath = absolute => relative(repo, absolute).replaceAll('\\', '/')
-const guidOf = metaPath => /^guid: ([0-9a-f]{32})$/m.exec(readFileSync(resolve(repo, metaPath), 'utf8'))?.[1]
-
-/** The guid of every internal passenger asset, from its .meta file. */
-function internalGuids() {
-  const guids = new Map()
-  for (const absolute of walk(resolve(repo, internalRoot))) {
-    const path = repoPath(absolute)
-    if (path.endsWith('.meta')) continue
-    const meta = resolve(repo, `${path}.meta`)
-    if (!existsSync(meta)) continue
-    const guid = guidOf(`${path}.meta`)
-    if (guid) guids.set(guid, path)
-  }
-  return guids
-}
-
-const manifest = readJson(manifestPath)
-const guids = internalGuids()
-
-test('the internal library manifest is review-only and self-contained', () => {
-  assert.equal(manifest.family, 'passenger-library')
-  assert.equal(manifest.assets.length, 440)
-  assert.equal(manifest.rights.status, 'INTERNAL_REVIEW_ONLY')
-  assert.match(manifest.rights.production, /BLOCKED/)
-  assert.match(manifest.rights.license, /no redistribution/)
-  for (const asset of manifest.assets) {
-    assert.ok(asset.prefabPath.startsWith('Assets/StationDesigner/Generated/Passengers/'), `${asset.recipe} prefab path`)
-    assert.ok(asset.modelPath.startsWith('Assets/StationDesigner/Generated/Passengers/'), `${asset.recipe} model path`)
-    assert.equal(asset.rights, 'INTERNAL_REVIEW_ONLY', `${asset.recipe} rights`)
-    assert.equal(asset.role, 'adult')
-    assert.equal(asset.detail, 'full')
+test('no legacy soft-human assets or source folders remain in the repository', () => {
+  const retiredPaths = [
+    'unity/Assets/StationDesigner/Generated/Passengers',
+    'unity/Assets/StationDesigner/Generated/Models/soft-human-adult-commuter-daypack-low.glb',
+    'unity/Assets/StationDesigner/Resources/StationStaffUniform.shader',
+    'unity/Assets/StationDesigner/Runtime/View/PassengerCatalogue.cs',
+    'unity/Assets/StationDesigner/Runtime/View/PassengerCatalogueAnchor.cs',
+    'unity/Assets/StationDesigner/Editor/PassengerCatalogueBuilder.cs',
+    'unity/Assets/StationDesigner/Editor/LocalPassengerInjection.cs',
+    'unity/Assets/StationDesigner/Editor/StationLocalProfile.cs',
+    'model/soft-human.html',
+    'model/src/soft-human',
+    'model/public/soft-human',
+    'model/public/human-candidates',
+  ]
+  for (const rel of retiredPaths) {
+    assert.ok(!existsSync(resolve(repo, rel)), `retired legacy path must not exist: ${rel}`)
   }
 })
 
-test('no internal passenger asset is referenced outside its own folder', () => {
-  assert.ok(guids.size >= 440, `only ${guids.size} internal assets carry a guid`)
-  const textExtensions = new Set(['.unity', '.asset', '.prefab', '.json', '.mat', '.controller', '.anim', '.playable', '.renderTexture', '.mask'])
-  const leaks = []
-  for (const absolute of walk(assets)) {
-    const path = repoPath(absolute)
-    if (path.startsWith(internalRoot + '/') || path.endsWith('.meta')) continue
-    // The generated local-cohort variant deliberately binds the small cohort
-    // catalogue for local portable Windows builds. It is never named by a public
-    // build script and never added to the build settings; the single shipped scene
-    // is still scanned here.
-    if (/Scenes\/StationGameLocalCohort\.unity$/.test(path)) continue
-    if (!textExtensions.has(path.slice(path.lastIndexOf('.')))) continue
-    const text = read(path)
-    for (const [guid, owner] of guids) {
-      if (text.includes(guid)) leaks.push(`${path} references ${owner} (guid ${guid})`)
-    }
-  }
-  assert.deepEqual(leaks, [], `internal passenger assets must not leak into public assets:\n${leaks.join('\n')}`)
+test('AnimePeopleCatalogue ships under Resources/AnimePeople with ORIGINAL_PROCEDURAL rights', () => {
+  assert.ok(existsSync(resolve(repo, animeCataloguePath)), `missing ${animeCataloguePath}`)
+  const text = read(animeCataloguePath)
+  assert.match(text, /rights:\s*ORIGINAL_PROCEDURAL/)
 })
 
-test('the shipped scene and build inputs never bind the internal catalogue', () => {
+test('the shipped scene and build inputs never reference retired legacy passenger markers', () => {
   for (const path of [scene, ...PUBLIC_BUILD_INPUTS]) {
     assert.ok(existsSync(resolve(repo, path)), `missing build input ${path}`)
     const text = read(path)
-    for (const marker of MARKERS) assert.ok(!text.includes(marker), `${path} mentions internal marker "${marker}"`)
+    for (const marker of LEGACY_MARKERS) {
+      assert.ok(!text.includes(marker), `${path} mentions retired marker "${marker}"`)
+    }
   }
-  // The single scene carries a null `PassengerCatalogueAnchor` on disk; the Editor
-  // injects the catalogue at Play Mode. Only the generated local-cohort variant
-  // binds a catalogue, so neither scene may be in the editor build settings.
   const buildSettings = 'unity/ProjectSettings/EditorBuildSettings.asset'
   const buildText = existsSync(resolve(repo, buildSettings)) ? read(buildSettings) : ''
-  for (const name of ['StationGameLocal.unity', 'StationGameLocalCohort.unity']) {
-    assert.ok(!buildText.includes(name), `${name} must not be in the editor build settings`)
-  }
-  if (existsSync(resolve(repo, cataloguePath))) {
-    assert.ok(!read(scene).includes(guids.get(guidOf(`${cataloguePath}.meta`)) ?? '\u0000'),
-      'the single shipped scene references the internal passenger catalogue')
-  }
+  assert.ok(!buildText.includes('StationGameLocalCohort.unity'), 'StationGameLocalCohort.unity must not be in build settings')
 })
 
-test('the internal library is not reachable through a Resources folder', () => {
-  const resources = walk(resolve(repo, internalRoot)).filter(absolute => repoPath(absolute).split('/').includes('Resources'))
-  assert.deepEqual(resources, [], 'Resources folders are always packed; move the asset out')
-  // The catalogue path itself must not be under Resources.
-  assert.ok(!cataloguePath.includes('/Resources/'))
-})
-
-test('the Unity Web UI does not import the internal passenger atlas', () => {
+test('the Unity Web UI does not import web crowd modules', () => {
   const webRoot = resolve(repo, 'game/src/unity-ui')
   const forbidden = ['passengerModel.ts', 'passenger-approved.json', 'passenger-activities.json', 'capturePassengers.ts']
   const offenders = []
@@ -158,46 +100,30 @@ test('the Unity Web UI does not import the internal passenger atlas', () => {
     if (!/\.(ts|tsx|mjs|js)$/.test(absolute)) continue
     const path = repoPath(absolute)
     const text = readFileSync(absolute, 'utf8')
-    for (const marker of forbidden) if (text.includes(marker)) offenders.push(`${path} imports ${marker}`)
-  }
-  assert.deepEqual(offenders, [], `the public Web UI must not import the internal atlas:\n${offenders.join('\n')}`)
-})
-
-test('the local catalogue asset is absent until a local build binds it', () => {
-  // The asset is created by Unity in the internal folder; keeping it optional here
-  // means this Node test never forces a build. When present it must stay internal
-  // and review-only, which the GUID test above already proves for every consumer.
-  if (!existsSync(resolve(repo, cataloguePath))) return
-  assert.ok(cataloguePath.startsWith(internalRoot + '/'))
-})
-
-test('public pack scan and local-vs-public invocation', () => {
-  const packAt = process.argv.indexOf('--pack')
-  const pack = packAt >= 0 ? resolve(process.argv[packAt + 1]) : ''
-  console.log([
-    'PASSENGER_PROFILE scene=StationGameLocal public=anime-people local=soft-human',
-    '  local  : bind Assets/StationDesigner/Generated/Passengers/passenger-catalogue-cohort.asset',
-    '           through a PassengerCatalogueAnchor in StationGameLocalCohort.unity for local',
-    '           portable Windows builds, report "soft-human" with the actual recipe IDs; never ship it.',
-    '  public : no soft-human passenger catalogue bound; public builds use the procedural',
-    '           Resources/AnimePeople/ catalogue. Releasing the soft-human crowd needs',
-    '           documented permission for the base and its derivatives (production rig is BLOCKED).',
-    '  verify : node --test unity/tests/passenger-profile.test.mjs',
-    '           node unity/tests/passenger-profile.test.mjs --pack <public pack output>',
-  ].join('\n'))
-  if (!pack) return
-  assert.ok(existsSync(pack), `pack directory does not exist: ${pack}`)
-  const files = []
-  for (const absolute of walk(pack)) {
-    const name = repoPath(absolute)
-    for (const marker of MARKERS) assert.ok(!name.includes(marker), `public pack contains internal file ${name}`)
-    if (statSync(absolute).size > 8 * 1024 * 1024) continue
-    let text
-    try { text = readFileSync(absolute, 'utf8') } catch { continue }
-    for (const marker of MARKERS) {
-      if (text.includes(marker)) files.push(`${name} contains "${marker}"`)
+    for (const token of forbidden) {
+      if (text.includes(token)) offenders.push(`${path} references ${token}`)
     }
   }
-  assert.deepEqual(files, [], `public pack contains internal passenger assets:\n${files.join('\n')}`)
-  console.log(`PASSENGER_PROFILE_PACK ${pack} clean`)
+  assert.deepEqual(offenders, [], `Unity Web UI must not import web crowd modules:\n${offenders.join('\n')}`)
 })
+
+const packFlag = process.argv.indexOf('--pack')
+if (packFlag >= 0) {
+  const packDir = process.argv[packFlag + 1]
+  assert.ok(packDir && existsSync(packDir), `--pack requires an existing directory, got ${packDir}`)
+  const offenders = []
+  for (const absolute of walk(packDir)) {
+    const rel = relative(packDir, absolute).replaceAll('\\', '/')
+    for (const marker of LEGACY_MARKERS) {
+      if (rel.includes(marker)) offenders.push(`pack file name "${rel}" matches "${marker}"`)
+    }
+    if (/\.(json|txt|xml|html|js|css|manifest)$/i.test(rel)) {
+      const text = readFileSync(absolute, 'utf8')
+      for (const marker of LEGACY_MARKERS) {
+        if (text.includes(marker)) offenders.push(`pack file "${rel}" contains "${marker}"`)
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `pack "${packDir}" leaked retired legacy passenger markers:\n${offenders.join('\n')}`)
+  console.log(`passenger-profile pack check passed: ${packDir}`)
+}

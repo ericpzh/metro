@@ -90,10 +90,7 @@ namespace Metro.Editor {
             BuildReducedTierPrefabs(prefabs, ModelDetailTier.Balanced, Path.Combine(exportRoot, "balanced"), globalMaterialsByName);
             BuildReducedTierPrefabs(prefabs, ModelDetailTier.Low, Path.Combine(exportRoot, "low"), globalMaterialsByName);
 
-            // 4. Split local passenger catalogues into per-tier assets (strictly outside Resources/) if manifest is present.
-            BuildLocalPassengerTierCataloguesIfPresent();
-
-            // 5. Regenerate RuntimeCatalogue & TrainCatalogue using resourceName (zero serialized GameObject prefab references).
+            // 4. Regenerate RuntimeCatalogue & TrainCatalogue using resourceName (zero serialized GameObject prefab references).
             RuntimeCatalogue.Generate();
             TrainCatalogueBuilder.Generate();
 
@@ -375,15 +372,6 @@ namespace Metro.Editor {
             }
             for (int i = 0; i < node.childCount; i++) {
                 CollectNestedModelInstances(node.GetChild(i), templates, results);
-            }
-        }
-
-        static void BuildLocalPassengerTierCataloguesIfPresent() {
-            if (!File.Exists(PassengerCatalogue.ManifestPath)) return;
-            try {
-                PassengerCatalogueBuilder.BuildTierCatalogues();
-            } catch (Exception ex) {
-                Debug.LogWarning("MODEL_TIERS_PASSENGER_SPLIT_SKIP " + ex.Message);
             }
         }
 

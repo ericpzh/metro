@@ -2,6 +2,18 @@ using System;
 using UnityEngine;
 
 namespace Metro.View {
+    /// <summary>
+    /// One walk gait profile (`slow` 0.9 m/s, `medium` 1.15 m/s, `fast` 1.4 m/s, all a 1.12 s cycle).
+    /// </summary>
+    [Serializable]
+    public struct PassengerWalkProfileSpec {
+        public string name;
+        public double speed;
+        public double cycleSeconds;
+        public double stride;
+        public int firstFrame;
+    }
+
     /// <summary>The source's activity kinds, in atlas order (<c>sim/activities.ts</c>).</summary>
     public enum PassengerActivity {
         Walk = 0, Sit = 1, Shop = 2, Ticket = 3, Vending = 4, Qr = 5, Card = 6,
@@ -53,7 +65,6 @@ namespace Metro.View {
         public int WalkFirstFrame;
         /// <summary><c>WALK_PROFILES[profile].speed × raw depth</c> (source <c>passengerWalkSpeed</c>).</summary>
         public double WalkSpeed;
-        public PassengerCatalogueEntry Entry;
         public bool Resolved => OutfitIndex >= 0 && !string.IsNullOrEmpty(Recipe);
         public override string ToString() =>
             (Recipe.Length > 0 ? Recipe : "unresolved") + " #" + SimId + (IsChild ? " child" : " adult") +
@@ -83,8 +94,7 @@ namespace Metro.View {
     /// **Unsigned JS hash semantics**: every hash is a 32-bit multiply
     /// (<c>Math.imul</c>) followed by an unsigned shift, so the C# port works in
     /// <c>uint</c> and wraps exactly. Sizes and tones are doubles so the values
-    /// compare bit-for-bit with the TypeScript oracle
-    /// (<c>tools/unity-parity/record-passenger-appearance.mjs</c>); only the final
+    /// compare bit-for-bit with TypeScript; only the final
     /// transform scale is float.
     /// </summary>
     public static class PassengerAppearance {
@@ -195,47 +205,6 @@ namespace Metro.View {
         public static int WalkProfile(int simId) => (int)((IdentityHash(simId, ProfileSalt) >> 4) % 3u);
 
         /// <summary>
-        /// Port of <c>passengerAppearance</c>: proportions, the 0.98 visual scale, then
-        /// the recipe from the ordered eligible pool. The pool index is selected by a
-        /// separate identity hash, so appearance, size and gait are independent.
-        /// </summary>
-        public static PassengerLook Look(PassengerCatalogue catalogue, int simId, PassengerDetail detail = PassengerDetail.Full) {
-            Proportions(simId, out var rawHeight, out var rawDepth, out var rawWidth, out var tone);
-            var look = new PassengerLook {
-                SimId = simId,
-                Detail = detail,
-                IsChild = IsChild(simId),
-                Height = rawHeight * VisualScale,
-                Depth = rawDepth * VisualScale,
-                Width = rawWidth * VisualScale,
-                Tone = tone,
-                RawHeight = rawHeight,
-                RawDepth = rawDepth,
-                RawWidth = rawWidth,
-                OutfitIndex = -1,
-                Recipe = "",
-            };
-            look.Age = look.IsChild ? PassengerAge.Child : PassengerAge.Adult;
-            int profile = WalkProfile(simId);
-            var spec = catalogue != null ? catalogue.WalkProfile(profile) : DefaultWalkProfiles[profile];
-            look.WalkProfile = profile;
-            look.WalkStride = spec.stride;
-            look.WalkCycleSeconds = spec.cycleSeconds;
-            look.WalkFirstFrame = spec.firstFrame;
-            // passengerWalkSpeed: profile speed × the *raw* fore/aft proportion.
-            look.WalkSpeed = spec.speed * rawDepth;
-            if (catalogue != null) {
-                int at = catalogue.SelectIndex(IdentityHash(simId, OutfitSalt), look.IsChild);
-                if (catalogue.TryGetAt(at, out var entry)) {
-                    look.OutfitIndex = at;
-                    look.Recipe = entry.recipe;
-                    look.Entry = entry;
-                }
-            }
-            return look;
-        }
-
-        /// <summary>
         /// Port of <c>passengerFrames</c> with the source's second argument: the
         /// renderer divides travelled metres by the displayed depth before the gait
         /// division, so fore/aft scaling changes the physical step length. Uses the
@@ -290,51 +259,12 @@ namespace Metro.View {
             Quaternion.Euler(0f, (float)(90.0 - documentHeadingRadians * 180.0 / Math.PI), 0f);
 
         /// <summary>
-        /// The prefab's local scale for one look. The imported soft-human body is
-        /// Y-up with X lateral and Z fore/aft, so the displayed factors map
-        /// (width, height, depth) — the source's three.js mesh used its own
-        /// Z-up basis. The prefab's feet sit at local Y≈0, so this is a feet pivot.
+        /// The prefab's local scale for one look. The character rig is Y-up with
+        /// X lateral and Z fore/aft, so the displayed factors map (width, height, depth)
+        /// about the feet pivot at local Y≈0.
         /// </summary>
         public static Vector3 LocalScale(in PassengerLook look) =>
             new Vector3((float)look.Width, (float)look.Height, (float)look.Depth);
-
-        /// <summary><c>passengerActionMode</c>: 0 default/two hands, 1 right only, 2 left only.</summary>
-        public static int ActionMode(int simId, PassengerCatalogueEntry entry, PassengerActivity activity, int preferred = 0) {
-            int kind = (int)activity;
-            if (kind == 0 || kind == 1 || kind == 9 || kind == 12 || kind == 13) return 0;
-            bool handOwned = entry != null &&
-                (string.Equals(entry.accessoryType, "purse", StringComparison.Ordinal) ||
-                 string.Equals(entry.accessoryType, "handbag", StringComparison.Ordinal));
-            if (handOwned) return string.Equals(entry.accessorySide, "right", StringComparison.Ordinal) ? 2 : 1;
-            if (preferred == 1 || preferred == 2) return preferred;
-            if (kind == 7) return 1;
-            if (kind == 14) return 2;
-            if (kind == 10) return 0;
-            int salt = unchecked(0x6a09e667 ^ (kind * 0x45d9f3b));
-            return IdentityUnit(simId, unchecked((uint)salt)) < 0.5 ? 1 : 2;
-        }
-
-        /// <summary>
-        /// <c>passengerDisplayedActivity</c>: a purse/handbag switches the escalator
-        /// belt-side clip on the narrow half of the timeline, where that hand is
-        /// carrying.
-        /// </summary>
-        public static PassengerActivity DisplayedActivity(PassengerActivity activity, PassengerCatalogueEntry entry, double time) {
-            if (entry == null) return activity;
-            bool handOwned = string.Equals(entry.accessoryType, "purse", StringComparison.Ordinal) ||
-                             string.Equals(entry.accessoryType, "handbag", StringComparison.Ordinal);
-            if (!handOwned) return activity;
-            bool right = string.Equals(entry.accessorySide, "right", StringComparison.Ordinal);
-            int band = (int)Math.Floor((time / 10.0 * (ActivitySamples - 1) + 0.01) / 6.0);
-            bool wide = band % 2 == 1;
-            if (!wide && (((int)activity == 7 && right) || ((int)activity == 14 && !right)))
-                return activity == PassengerActivity.Escalator ? PassengerActivity.EscalatorLeft : PassengerActivity.Escalator;
-            return activity;
-        }
-
-        /// <summary><c>passengerActionChannel</c>: profile + 3 × hand mode.</summary>
-        public static int ActionChannel(int simId, PassengerCatalogueEntry entry, PassengerActivity activity, int profile, int preferred = 0) =>
-            profile + DefaultWalkProfiles.Length * ActionMode(simId, entry, activity, preferred);
 
         /// <summary>The profile's walking clip name (the atlas's walk rows).</summary>
         public static string WalkClipName(int profile) =>

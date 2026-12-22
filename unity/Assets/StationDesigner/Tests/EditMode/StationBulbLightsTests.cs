@@ -2164,8 +2164,7 @@ public class StationBulbLightsTests {
         if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
         var catalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
         Assert.IsNotNull(catalogue);
-        var passengerCatalogue = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(
-            "Assets/StationDesigner/Generated/Passengers/passenger-catalogue.asset");
+        var animeCatalogue = AnimePeopleCatalogueAnchor.Resolve();
 
         var save = JObject.Parse(File.ReadAllText(ZooPath));
         var station = (JObject)save["static"];
@@ -2231,21 +2230,13 @@ public class StationBulbLightsTests {
             world.Build(read.Document, read.Index);
             world.Activate();
 
-            // Place a passenger standing in the middle of the room, upgraded through ResolveNightLitMaterial.
-            if (passengerCatalogue != null && passengerCatalogue.entries != null && passengerCatalogue.entries.Length > 0) {
-                var pEntry = passengerCatalogue.entries[0];
-                if (pEntry != null && pEntry.prefab != null) {
-                    passengerInstance = UnityEngine.Object.Instantiate(pEntry.prefab, root.transform, false);
-                    passengerInstance.transform.position = new Vector3(0.5f, 1.0f, 1.0f);
-                    passengerInstance.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
-                    foreach (var smr in passengerInstance.GetComponentsInChildren<SkinnedMeshRenderer>(true)) {
-                        var mats = smr.sharedMaterials;
-                        for (int i = 0; i < mats.Length; i++) {
-                            mats[i] = StationCommonMaterials.ResolveNightLitMaterial(mats[i], hasVertexColors: false);
-                        }
-                        smr.sharedMaterials = mats;
-                    }
-                }
+            // Place an anime passenger standing in the middle of the room.
+            if (animeCatalogue != null && animeCatalogue.TryGetBody(AnimePersonBody.Woman, out var bodyRig) &&
+                bodyRig != null && bodyRig.rigPrefab != null &&
+                animeCatalogue.outfits != null && animeCatalogue.outfits.Length > 0) {
+                passengerInstance = UnityEngine.Object.Instantiate(bodyRig.rigPrefab, root.transform, false);
+                passengerInstance.transform.position = new Vector3(0.5f, 1.0f, 1.0f);
+                passengerInstance.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             }
 
             using var reflections = new StationFixtureReflections();

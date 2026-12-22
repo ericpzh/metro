@@ -20,11 +20,7 @@ namespace Metro.App.Views {
     /// Renders automatic station staff (security, ticketing/help desk, store, office,
     /// restricted-zone mechanic, cleaner) and live train cab drivers in Unity 6 URP,
     /// mirroring <c>game/src/render/stationStaffView.ts</c> + <c>TrainSystem.staffLeadingCab</c>.
-    ///
-    /// Uses the local <see cref="PassengerCatalogue"/> (<c>soft-male-commuter-none</c>) through
-    /// <see cref="PassengerCatalogueAnchor.Resolve"/> so public packs stay free of internal
-    /// review-only character assets while Editor Play Mode and portable Windows
-    /// builds render full uniformed animated staff.
+    /// Uses the modular <see cref="AnimePeopleCatalogue"/> under <c>Resources/AnimePeople/</c>.
     /// </summary>
     public sealed class StationStaffView : MonoBehaviour {
         static readonly List<StationStaffView> ActiveViewList = new List<StationStaffView>(2);
@@ -123,8 +119,6 @@ namespace Metro.App.Views {
             public bool Active;
         }
 
-        PassengerCatalogue catalogue;
-        PassengerCatalogueEntry baseEntry;
         AnimePeopleCatalogue animeCatalogue;
         AnimeBodyRigAsset animeManRig;
         AnimeBodyRigAsset animeWomanRig;
@@ -138,14 +132,6 @@ namespace Metro.App.Views {
         StationWorldView world;
         PassengerSupportResolver supportResolver;
 
-        Mesh staffMesh;
-        AnimationClip idleClip;
-        AnimationClip waitClip;
-        AnimationClip sitClip;
-        AnimationClip walkClip;
-
-        readonly Material[] roleMaterials = new Material[7];
-        readonly Material[][] roleMaterialArrays = new Material[7][];
         string currentCity = "";
 
         readonly List<StaffActor> workers = new List<StaffActor>();
@@ -172,18 +158,8 @@ namespace Metro.App.Views {
         }
         public int VisibleStaffCount { get; private set; }
         public bool IsAnimeMode => animeCatalogue != null;
-        public bool HasBaseEntry => animeCatalogue != null
-            ? (animeManRig != null && animeWomanRig != null)
-            : (baseEntry != null && staffMesh != null);
+        public bool HasBaseEntry => animeCatalogue != null && animeManRig != null && animeWomanRig != null;
         public IReadOnlyList<StaffActor> Workers => workers;
-
-        public static StationStaffView Build(Transform parent, PassengerCatalogue catalogue, string city) {
-            if (parent == null) throw new ArgumentNullException(nameof(parent));
-            if (catalogue == null) throw new ArgumentNullException(nameof(catalogue));
-            var view = parent.gameObject.AddComponent<StationStaffView>();
-            view.Initialize(catalogue, city);
-            return view;
-        }
 
         public static StationStaffView Build(Transform parent, AnimePeopleCatalogue animeCatalogue, string city) {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
@@ -284,43 +260,6 @@ namespace Metro.App.Views {
             if (driver.HairSkin != null) driver.HairSkin.forceRenderingOff = off;
         }
 
-        void Initialize(PassengerCatalogue cat, string city) {
-            catalogue = cat;
-            currentCity = StationStaffUniforms.NormalizeCity(city);
-
-            if (!cat.TryGet(StationStaffUniforms.BaseRecipeId, out baseEntry)) {
-                var adults = cat.Pool(false);
-                if (adults != null && adults.Length > 0) cat.TryGetAt(adults[0], out baseEntry);
-            }
-            if (baseEntry == null || baseEntry.prefab == null) return;
-
-            var srcSkin = baseEntry.prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            Mesh sourceMesh = srcSkin != null ? srcSkin.sharedMesh : null;
-            Material[] sourceMaterials = srcSkin != null ? srcSkin.sharedMaterials : null;
-            var activeTier = ModelDetailTiers.Active;
-            if (activeTier == ModelDetailTier.Low && baseEntry.simplifiedMesh != null && baseEntry.simplifiedMesh.mesh != null) {
-                sourceMesh = baseEntry.simplifiedMesh.mesh;
-                sourceMaterials = baseEntry.simplifiedMesh.materials;
-            } else if (activeTier == ModelDetailTier.Balanced && baseEntry.reducedMesh != null && baseEntry.reducedMesh.mesh != null) {
-                sourceMesh = baseEntry.reducedMesh.mesh;
-                sourceMaterials = baseEntry.reducedMesh.materials;
-            }
-            if (sourceMesh != null) {
-                staffMesh = StationStaffUniforms.BuildUniformMesh(sourceMesh, sourceMaterials, "staff-" + ModelDetailTiers.ProfileName(activeTier));
-            }
-
-            idleClip = cat.Clip("Idle");
-            waitClip = cat.Clip("Wait") ?? idleClip;
-            sitClip = cat.Clip("Sit") ?? waitClip;
-            walkClip = cat.Clip("Walk") ?? cat.Clip("WalkSlow") ?? idleClip;
-
-            for (int r = 0; r < roleMaterials.Length; r++) {
-                var mat = StationStaffUniforms.CreateRoleMaterial(currentCity, (StaffRole)r);
-                roleMaterials[r] = mat;
-                roleMaterialArrays[r] = new[] { mat };
-            }
-        }
-
         public void BindWorld(StationWorldView stationWorld, PassengerSupportResolver resolver = null) {
             if (!ReferenceEquals(world, stationWorld)) {
                 if (world != null) world.VisibilityApplied -= RefreshContactShadows;
@@ -340,28 +279,13 @@ namespace Metro.App.Views {
             string normalized = StationStaffUniforms.NormalizeCity(city);
             if (string.Equals(currentCity, normalized, StringComparison.Ordinal)) return;
             currentCity = normalized;
-            if (animeCatalogue != null) {
-                animeCatalogue.LoadStaffCityPack(currentCity);
-                for (int i = 0; i < workers.Count; i++) {
-                    RefreshAnimeStaffAppearance(workers[i], workers[i].Post.Role, workers[i].Post.Id);
-                }
-                foreach (var d in driversByTrainId.Values) {
-                    RefreshAnimeDriverAppearance(d);
-                }
-                return;
+            if (animeCatalogue == null) return;
+            animeCatalogue.LoadStaffCityPack(currentCity);
+            for (int i = 0; i < workers.Count; i++) {
+                RefreshAnimeStaffAppearance(workers[i], workers[i].Post.Role, workers[i].Post.Id);
             }
-            for (int r = 0; r < roleMaterials.Length; r++) {
-                var mat = roleMaterials[r];
-                if (mat == null) continue;
-                StationStaffUniforms.ApplyToMaterial(mat, currentCity, (StaffRole)r);
-            }
-            if (world != null) {
-                for (int i = 0; i < workers.Count; i++) {
-                    if (workers[i].Skin != null) world.RecaptureArtwork(workers[i].Skin);
-                }
-                foreach (var d in driversByTrainId.Values) {
-                    if (d.Skin != null) world.RecaptureArtwork(d.Skin);
-                }
+            foreach (var d in driversByTrainId.Values) {
+                RefreshAnimeDriverAppearance(d);
             }
         }
 
@@ -575,54 +499,7 @@ namespace Metro.App.Views {
                 ? StationStaffWorkPoser.HashString((post.Id ?? "") + ":shift") / 4294967296.0 *
                   (post.Role == StaffRole.Office ? 60.0 : dwell * 0.75)
                 : 0.0;
-            if (animeCatalogue != null) {
-                return SpawnAnimeWorker(post, legs, duration, baseClip, stagger);
-            }
-
-            var root = new GameObject("staff:" + StaffRoleNames.Key(post.Role) + ":" + post.Id);
-            root.transform.SetParent(transform, false);
-            var rig = Instantiate(baseEntry.prefab, root.transform, false);
-            rig.name = baseEntry.recipe;
-            var skin = rig.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            if (skin == null) {
-                DestroyNow(root);
-                return null;
-            }
-            skin.sharedMesh = staffMesh;
-            skin.quality = ModelDetailTiers.IsHigh() ? SkinQuality.Auto : SkinQuality.Bone2;
-            skin.sharedMaterials = roleMaterialArrays[(int)post.Role];
-            skin.updateWhenOffscreen = false;
-            skin.localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
-            skin.forceRenderingOff = true;
-
-            var target = root.AddComponent<StationVisibilityTarget>();
-            target.Configure(StationPartRole.Actor, Array.Empty<int>(), isParked: true);
-            target.Refresh();
-            target.Apply(StationDrawMode.Hidden, null);
-
-            var actor = new StaffActor {
-                Post = post,
-                Legs = legs,
-                Duration = duration,
-                Stagger = stagger,
-                BaseAction = baseClip,
-                BasePhase = StationStaffWorkPoser.WorkPhase(post.Id, baseClip),
-                Moving = legs.Length > 1,
-                Root = root,
-                RootTransform = root.transform,
-                Rig = rig,
-                Skin = skin,
-                Bones = StaffRigBones.Bind(rig.transform),
-                Target = target,
-                RootActive = true,
-                ForceRenderingOff = true,
-                CurrentPoint = post.BasePoint,
-                Height = post.Seated ? 1.38f : 1.72f,
-            };
-            target.ModeApplied += mode => {
-                actor.Visible = mode != StationDrawMode.Hidden;
-            };
-            return actor;
+            return animeCatalogue != null ? SpawnAnimeWorker(post, legs, duration, baseClip, stagger) : null;
         }
 
         static PatrolLeg[] BuildLegs(StaffPost post, out double duration) {
@@ -861,13 +738,9 @@ namespace Metro.App.Views {
                     Math.Abs((walking ? walkDistance : animTime) - actor.LastAnimTime) >= minDelta;
 
                 if (needsSample) {
-                    if (actor.IsAnime) {
-                        SampleStaffRigClips(actor.Rig, actor.Bones, actor.IdleClip, actor.WaitClip, actor.SitClip, actor.WalkClip,
-                            walking, walkDistance / (actor.ContactRig.StrideScale * scale), gait, task, (float)animTime);
-                        actor.ContactRig.Staff(task, (float)animTime, walking);
-                    } else {
-                        SampleStaffRig(actor.Rig, actor.Bones, walking, walkDistance, gait, task, (float)animTime);
-                    }
+                    SampleStaffRigClips(actor.Rig, actor.Bones, actor.IdleClip, actor.WaitClip, actor.SitClip, actor.WalkClip,
+                        walking, walkDistance / (actor.ContactRig.StrideScale * scale), gait, task, (float)animTime);
+                    actor.ContactRig.Staff(task, (float)animTime, walking);
                     actor.Sampled = true;
                     actor.LastAnimWalking = walking;
                     actor.LastAnimTask = task;
@@ -889,9 +762,6 @@ namespace Metro.App.Views {
             VisibleStaffCount = visibleCount;
             SyncTrainDrivers(consists, simTimeSeconds, hasCam, camPos, activeLevel, everyStorey);
         }
-
-        void SampleStaffRig(GameObject rig, StaffRigBones bones, bool walking, double walkDistance, float gait, StaffTask task, float animTime) =>
-            SampleStaffRigClips(rig, bones, idleClip, waitClip, sitClip, walkClip, walking, walkDistance, gait, task, animTime);
 
         static void SampleStaffRigClips(
             GameObject rig,
@@ -973,13 +843,9 @@ namespace Metro.App.Views {
                     double t = simTimeSeconds + driver.Phase;
                     if (!driver.Sampled || double.IsNaN(driver.LastAnimTime) || Math.Abs(t - driver.LastAnimTime) >= 0.05) {
                         var task = driver.Express ? StaffTask.ExpressDriver : StaffTask.Driver;
-                        if (driver.IsAnime) {
-                            SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip, driver.WalkClip,
-                                walking: false, 0.0, 0f, task, (float)t);
-                            driver.ContactRig.Staff(task, (float)t, false);
-                        } else {
-                            SampleStaffRig(driver.Rig, driver.Bones, walking: false, 0.0, 0f, task, (float)t);
-                        }
+                        SampleStaffRigClips(driver.Rig, driver.Bones, driver.IdleClip, driver.WaitClip, driver.SitClip, driver.WalkClip,
+                            walking: false, 0.0, 0f, task, (float)t);
+                        driver.ContactRig.Staff(task, (float)t, false);
                         driver.Sampled = true;
                         driver.LastAnimTime = t;
                     }
@@ -1070,48 +936,8 @@ namespace Metro.App.Views {
         }
 
         TrainDriverActor SpawnDriver(TrainConsistView consist) {
-            if (!HasBaseEntry || consist?.Root == null) return null;
-            if (animeCatalogue != null) return SpawnAnimeDriver(consist);
-            var root = new GameObject("staff:driver:" + consist.TrainId);
-            root.transform.SetParent(consist.Root.transform, false);
-            root.transform.localPosition = consist.DriverSeatLocalPos;
-            root.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
-            root.transform.localScale = Vector3.one;
-
-            var rig = Instantiate(baseEntry.prefab, root.transform, false);
-            rig.name = baseEntry.recipe;
-            var skin = rig.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            if (skin == null) {
-                DestroyNow(root);
-                return null;
-            }
-            skin.sharedMesh = staffMesh;
-            skin.quality = ModelDetailTiers.IsHigh() ? SkinQuality.Auto : SkinQuality.Bone2;
-            skin.sharedMaterials = roleMaterialArrays[(int)StaffRole.Driver];
-            skin.updateWhenOffscreen = false;
-            skin.localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
-
-            var target = root.AddComponent<StationVisibilityTarget>();
-            target.Configure(
-                StationPartRole.Train,
-                consist.LevelBands != null && consist.LevelBands.Length > 0 ? consist.LevelBands : new[] { consist.LevelMin },
-                isParked: false);
-            target.Refresh();
-            world?.BindRuntimeTarget(target);
-
-            var task = consist.DriverExpress ? StaffTask.ExpressDriver : StaffTask.Driver;
-            return new TrainDriverActor {
-                TrainId = consist.TrainId,
-                Consist = consist,
-                Root = root,
-                Rig = rig,
-                Skin = skin,
-                Bones = StaffRigBones.Bind(rig.transform),
-                Target = target,
-                Express = consist.DriverExpress,
-                Phase = StationStaffWorkPoser.WorkPhase(consist.TrainId, task),
-                Active = true,
-            };
+            if (!HasBaseEntry || consist?.Root == null || animeCatalogue == null) return null;
+            return SpawnAnimeDriver(consist);
         }
 
         public bool TryPick(Ray ray, float blocker, StationPickContext context, out StaffPickHit hit) {
@@ -1331,11 +1157,6 @@ namespace Metro.App.Views {
                 world.VisibilityApplied -= RefreshContactShadows;
                 world = null;
             }
-            if (staffMesh != null) { DestroyNow(staffMesh); staffMesh = null; }
-            for (int i = 0; i < roleMaterials.Length; i++) {
-                if (roleMaterials[i] != null) { DestroyNow(roleMaterials[i]); roleMaterials[i] = null; }
-                roleMaterialArrays[i] = null;
-            }
             DisposeAnimeMaterials();
             if (contactShadowMaterial != null) { DestroyNow(contactShadowMaterial); contactShadowMaterial = null; }
             supportResolver = null;
@@ -1522,15 +1343,9 @@ namespace Metro.App.Views {
             newest = state;
             Current = this;
 
-            var animeCatalogue = PassengerCatalogueAnchor.HasExplicitInjection ? null : AnimePeopleCatalogueAnchor.Resolve();
-            if (animeCatalogue != null) {
-                state.View = StationStaffView.Build(context.RoleRoot(Role), animeCatalogue, context.Document?.City);
-                state.View.BindWorld(context.World, state.Support);
-                return;
-            }
-            var catalogue = PassengerCatalogueAnchor.Resolve();
-            if (catalogue == null) return;
-            state.View = StationStaffView.Build(context.RoleRoot(Role), catalogue, context.Document?.City);
+            var animeCatalogue = AnimePeopleCatalogueAnchor.Resolve();
+            if (animeCatalogue == null) return;
+            state.View = StationStaffView.Build(context.RoleRoot(Role), animeCatalogue, context.Document?.City);
             state.View.BindWorld(context.World, state.Support);
         }
 
@@ -1540,20 +1355,12 @@ namespace Metro.App.Views {
 
             var view = state.View;
             if (view == null && state.Context != null) {
-                var animeCatalogue = PassengerCatalogueAnchor.HasExplicitInjection ? null : AnimePeopleCatalogueAnchor.Resolve();
+                var animeCatalogue = AnimePeopleCatalogueAnchor.Resolve();
                 if (animeCatalogue != null) {
                     var doc = document ?? state.Context.Document;
                     state.Support = doc != null ? new PassengerSupportResolver(doc, index ?? state.Context.Index) : null;
                     view = state.View = StationStaffView.Build(state.Context.RoleRoot(Role), animeCatalogue, doc?.City);
                     view.BindWorld(state.World, state.Support);
-                } else {
-                    var catalogue = PassengerCatalogueAnchor.Resolve();
-                    if (catalogue != null) {
-                        var doc = document ?? state.Context.Document;
-                        state.Support = doc != null ? new PassengerSupportResolver(doc, index ?? state.Context.Index) : null;
-                        view = state.View = StationStaffView.Build(state.Context.RoleRoot(Role), catalogue, doc?.City);
-                        view.BindWorld(state.World, state.Support);
-                    }
                 }
             }
             if (view == null) return;

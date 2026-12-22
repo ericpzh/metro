@@ -8,8 +8,8 @@ description: Entry point and router for the Station Designer repo — top-level 
 Station Designer is a 3D metro-station building sandbox (1 block = 1 m, 5 m
 storey profile, procedural models, rolling stock, real passenger flow) with a
 React 19 + Three.js + Web Worker web app (`game/`), a Unity 6 URP Windows
-desktop port (`unity/`), a bilingual concept-art site (`web/`), a soft-human
-passenger library and sound studio (`model/`), an anonymous stats/feedback Worker
+desktop port (`unity/`), a bilingual concept-art site (`web/`), an anime-people
+web lab and sound studio (`model/`), an anonymous stats/feedback Worker
 (`stats/`), and a demo-video pipeline (`video/`).
 
 **Load the domain skill that owns the area you are changing.**
@@ -25,8 +25,8 @@ passenger library and sound studio (`model/`), an anonymous stats/feedback Worke
 | [metro-unity](../metro-unity/SKILL.md) | Unity 6 URP C# runtime (`unity/Assets/StationDesigner/`), assemblies, finish/fixture/glass reflections & glazing, live Editor (`metro-editor.ps1`), isolated batches (`metro-unity.ps1`), EditMode/PlayMode tests, `tools/unity-parity/` |
 | [metro-unity-ui](../metro-unity-ui/SKILL.md) | Shared React/Unity desktop UI shell (`game/src/unity-ui/`), Bridge v2, WebView2 (`tools/unity-editor-ui/`), Windows IME, Windows `.exe`/MSIX packaging (`tools/unity-desktop/`, `tools/unity-windows-bundle/`), `unity/tests/` |
 | [metro-unity-steam](../metro-unity-steam/SKILL.md) | Steam Windows x64 release (`steam/`, `tools/unity-desktop/{pack-windows-steam,deploy-steam}.mjs`), Steamworks SDK 1.65 flat C ABI (`StationSteamHost`), Steam Overlay input pause, Steam Auto-Cloud & SteamCMD uploads |
-| [metro-unity-assets](../metro-unity-assets/SKILL.md) | Three.js/model → Unity URP asset pipeline (`tools/unity-assets/`, `unity/asset-recipes/`), finishes & glazing textures, glTFast proofs, independent 3-tier model prefab builds (`Resources/ModelTiers/{High,Balanced,Low}/`), public vs local passenger profiles |
-| [metro-model](../metro-model/SKILL.md) | `model/` Unity `anime-people` web studio & compare lab, `npm run sync:anime-people` (Unity → `model/` + `game/public/anime-crowd/` via `tools/bake-anime-game-pack.mjs`), legacy soft-human library, `model/sounds.html` sound studio, `npm run art:models` |
+| [metro-unity-assets](../metro-unity-assets/SKILL.md) | Three.js/model → Unity URP asset pipeline (`tools/unity-assets/`, `unity/asset-recipes/`), finishes & glazing textures, glTFast proofs, independent 3-tier model prefab builds (`Resources/ModelTiers/{High,Balanced,Low}/`), procedural anime people library (`Resources/AnimePeople/`) |
+| [metro-model](../metro-model/SKILL.md) | `model/` Unity `anime-people` web studio & compare lab, `npm run sync:anime-people` (Unity → `model/` + `game/public/anime-crowd/` via `tools/bake-anime-game-pack.mjs`), `model/sounds.html` sound studio, `npm run art:models` |
 | [metro-web](../metro-web/SKILL.md) | `web/` art site, `worker/` + root `wrangler.jsonc`, bilingual Unity capture sheets (`art/*.svg` and `art/4k/`), original layouts and print exports |
 | [metro-stats](../metro-stats/SKILL.md) | `stats/` Cloudflare Worker + D1 anonymous global telemetry & public bug/feature/save-share board, `stats/test/`, `tools/check-stats-reports.mjs` |
 | [metro-video](../metro-video/SKILL.md) | `video/` deliverables and `tools/demo-video*` automated browser recording, Studio graphics, audio mix, and retake pipeline |
@@ -527,7 +527,7 @@ For 2 m and 3 m escalators (`width = 2 | 3`, excluding `walkway` moving walkways
 | `unity/` | Unity 6 URP Windows desktop port (`Assets/StationDesigner/`, `scripts/metro-{editor,unity}.ps1`, `asset-recipes/`, `tests/`). |
 | `web/` | Bilingual React 19 + Vite showcase site deployed at `stationdesigner.com/` (Chinese `/`, English `/en/`). |
 | `art/`, `png/` | Generated bilingual Unity sheets (11 × 2 locales) and matching 3840-pixel PNGs in `art/4k/` and `png/`. |
-| `model/` | Standalone Vite app (`127.0.0.1:5175`, `/` routes to `sounds.html`, started by `npm start` or `npm run dev:model`) for soft-human passenger previews and the sound studio; feeds offline bakes only (never imported by `game/` runtime). |
+| `model/` | Standalone Vite app (`127.0.0.1:5175`, `/` routes to `sounds.html`, started by `npm start` or `npm run dev:model`) for the Unity anime-people web studio/compare lab and the sound studio; feeds offline bakes only (never imported by `game/` runtime). |
 | `stats/` | Cloudflare Worker (`metro-stats`) + D1 schema/scripts/tests for `/stats/` totals and `/stats/report` feedback/save-share board. |
 | `video/` | Shipped bilingual gameplay demo MP4s, thumbnails, and authored demo-station inputs. |
 | `worker/` | Root site Worker entry (`worker/index.js`) handling `/en/` language-pin rewrites. |

@@ -120,13 +120,13 @@ namespace Metro.Editor {
         [MenuItem(MenuPlayPublic, priority = 11)]
         public static void PlayStationGameWithUi() {
             Enabled = true;
-            OpenSceneAndEnterPlayMode(StationGameScene.ScenePath, ensureLocalScene: false);
+            OpenSceneAndEnterPlayMode(StationGameScene.ScenePath);
         }
 
         [MenuItem(MenuPlayLocal, priority = 12)]
         public static void PlayStationGameLocalWithUi() {
             Enabled = true;
-            OpenSceneAndEnterPlayMode(StationLocalProfile.LocalScenePath, ensureLocalScene: true);
+            OpenSceneAndEnterPlayMode(StationGameScene.ScenePath);
         }
 
         [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Start Screen (Default)", priority = 29)]
@@ -154,15 +154,13 @@ namespace Metro.Editor {
         [MenuItem("Metro/Station Game/Startup Demo in Play Mode/Tianhe Park", true)]
         static bool ValidateRouteTianhe() { Menu.SetChecked("Metro/Station Game/Startup Demo in Play Mode/Tianhe Park", StartupRoute == "/game/tianhe"); return true; }
 
-        static void OpenSceneAndEnterPlayMode(string scenePath, bool ensureLocalScene) {
+        static void OpenSceneAndEnterPlayMode(string scenePath) {
             if (EditorApplication.isPlaying) {
                 EditorApplication.isPlaying = false;
                 return;
             }
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
-            if (ensureLocalScene && !File.Exists(Path.Combine(projectRoot, scenePath))) {
-                StationLocalProfile.GenerateReport();
-            } else if (!ensureLocalScene && !File.Exists(Path.Combine(projectRoot, scenePath))) {
+            if (!File.Exists(Path.Combine(projectRoot, scenePath))) {
                 StationGameScene.Generate();
             }
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -501,12 +499,10 @@ namespace Metro.Editor {
                 SmokeSuppressed = false;
                 StartupRoute = route;
 
-                bool isLocal = string.Equals(scene, "StationGameLocal", StringComparison.OrdinalIgnoreCase);
-                string scenePath = isLocal ? StationLocalProfile.LocalScenePath : StationGameScene.ScenePath;
+                string scenePath = StationGameScene.ScenePath;
                 string projectRoot = Directory.GetParent(Application.dataPath).FullName;
                 if (!File.Exists(Path.Combine(projectRoot, scenePath))) {
-                    if (isLocal) StationLocalProfile.GenerateReport();
-                    else StationGameScene.Generate();
+                    StationGameScene.Generate();
                 }
 
                 EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);

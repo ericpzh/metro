@@ -220,14 +220,13 @@ namespace Metro.Editor {
                 var view = ApplyEvidenceView(host);
                 result["view"] = view.DeepClone();
 
-                // Local passenger profile: bind either the modular anime people library or
-                // the internal soft-human catalogue. Yield a few frames after publishing the
-                // stepped simulation frame so the crowd and staff renderers pose live actors.
+                // Bind the modular anime people library and yield a few frames after publishing
+                // the stepped simulation frame so the crowd and staff renderers pose live actors.
                 for (int i = 0; i < 8; i++) await Task.Yield();
                 var crowd = Metro.App.Views.PassengerCrowdRenderer.Current;
                 var staffView = Metro.App.Views.StationStaffRenderer.Current?.View;
                 bool animeBound = (crowd != null && crowd.IsAnime) || AnimePeopleCatalogueAnchor.Resolve() != null;
-                bool catalogueBound = animeBound || PassengerCatalogueAnchor.Resolve() != null;
+                bool catalogueBound = animeBound;
                 int visibleActors = crowd != null ? crowd.VisibleActors : 0;
                 int spawnedActors = crowd != null ? crowd.Spawned : 0;
                 int logicalPassengers = session.PassengerFrames()?.Length ?? 0;

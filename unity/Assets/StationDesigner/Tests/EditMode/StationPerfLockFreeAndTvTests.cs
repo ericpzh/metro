@@ -44,7 +44,6 @@ namespace Metro.EditModeTests {
         [TearDown]
         public void TearDown() {
             StationDisplayTvArtwork.DeferStateContributorRepaintOverride = null;
-            PassengerCatalogueAnchor.ClearInjection();
             PassengerPoseFeeds.Clear();
             StationTvPlatePainter.DisposePool();
             StationTvPlatePainter.ResetPoolStats();

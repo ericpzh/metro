@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { CrowdSystem } from '../src/render/scene/systems/CrowdSystem.ts'
+import { animeCrowdActiveUsers, animeCrowdAssets } from '../src/render/animeCrowdAssets.ts'
 
 for (const teleport of [false,true]) {
   test(`storey transitions ${teleport?'teleport in exploded view':'interpolate in the base game'}`, () => {
@@ -68,4 +69,32 @@ test('reused floor maps and resume snapshots cannot leave a frozen passenger at 
  assert.deepEqual(position.toArray(),[40,50,1],'logical-floor transfer updates even an identical displayed resume packet')
  assert.deepEqual([...crowd.prev.subarray(0,3)],[40,50,1])
  crowd.dispose();ctx.mats.blob.dispose()
+})
+
+test('closing exploded CrowdSystem retains shared anime crowd assets for the live editor renderer', () => {
+  const editorCtx = { scene: new THREE.Scene(), mats: { blob: new THREE.MeshBasicMaterial() }, activeZ: 0, levelBase: 0, storeyHeight: 5, ghost: true, hideUI: true, stateIntervalMs: 1000 }
+  const explodedCtx = { scene: new THREE.Scene(), mats: { blob: new THREE.MeshBasicMaterial() }, activeZ: 0, levelBase: 0, storeyHeight: 5, ghost: true, hideUI: true, stateIntervalMs: 1000 }
+  const editorCrowd = new CrowdSystem(editorCtx)
+  const clipsBefore = animeCrowdAssets.getClipsTexture()
+  let disposed = false
+  clipsBefore.addEventListener('dispose', () => { disposed = true })
+
+  const explodedCrowd = new CrowdSystem(explodedCtx)
+  explodedCrowd.teleportBetweenStoreys = true
+  assert.equal(animeCrowdActiveUsers(), 2)
+  explodedCrowd.setAgents(new Float32Array([10, 12, -4, 0, 0, 42]), 1, 1000, new Map([[42, -5]]))
+  explodedCrowd.renderAgents(performance.now(), undefined, true)
+  assert.equal(explodedCrowd.agents.count, 1, 'exploded view draws anime passenger body mesh')
+  assert.equal(explodedCrowd.agentHairs.count, 1, 'exploded view draws anime passenger hair mesh')
+
+  explodedCrowd.dispose()
+  explodedCtx.mats.blob.dispose()
+  assert.equal(animeCrowdActiveUsers(), 1)
+  assert.equal(disposed, false, 'closing exploded view must not dispose shared anime crowd GPU textures while editor is alive')
+  assert.equal(animeCrowdAssets.getClipsTexture(), clipsBefore)
+
+  editorCrowd.dispose()
+  editorCtx.mats.blob.dispose()
+  assert.equal(animeCrowdActiveUsers(), 0)
+  assert.equal(disposed, true, 'disposing the last CrowdSystem releases shared anime crowd GPU textures')
 })

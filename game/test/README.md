@@ -41,16 +41,7 @@ including outward-facing D decals; `train-lod` pins regenerated counts. The prod
 check is `node tools/check-chengdu-style.mjs`; screenshots are functional evidence,
 and measured timings belong only in the shared performance reference.
 
-The active passenger source is the selected soft-human model. `passenger-library`
-requires 440 recipes (twenty outfits/category × eleven bags), both ages and all walks;
-`passenger-clothing` pins RGB colors, the raw FBX hash, LF-normalized recipe
-hashes tied to the baked provenance, and the source-body skirt bridge.
-`passenger-activity-assets` uses 16 bones, Hips index 15 and arms 9–14, with outward
-free arms. `passenger-view`, `passenger-size` and `passenger-lod` retain identity,
-scale, pause, picking, camera and one-draw-per-LOD contracts. Model tests pin single-skin
-waist joins and mathematical front strap clearance. Regenerate both atlases with
-`npm run bake:passengers`; see `game/src/assets/PASSENGERS.md`. Older catalogue
-notes below are historical.
+The active passenger source is the modular Unity anime-people library (`anime-crowd-meta.ts` + `game/public/anime-crowd/`). `passenger-library`, `passenger-view`, `passenger-size`, `passenger-lod`, and `passenger-activity-assets` pin the anime-crowd generator, 50-bone clip pack, 3-tier LOD mesh packs, scale, pause, picking, camera, and instanced draw contracts. Regenerate with `npm run sync:anime-people` or `npm run bake:anime-game`; see `game/src/assets/PASSENGERS.md`.
 
 Ramp locomotion: `ramp-passengers` checks all escalator rail gestures, delayed
 boarders, children and stair presentation without changing simulation occupancy.
@@ -68,9 +59,7 @@ presentation-edit invalidation.
 `worker-preview` verifies that staffing edits publish
 a new roster while the simulation is paused.
 `passenger-view` pins stable action handedness and bag precedence;
-`passenger-activity-assets` checks both hand palettes against the same real
-equipment targets. `tools/check-game-passenger-handedness.mjs` compares GPU
-pixels for both hands, both ages/LODs and left/right purses and handbags.
+`passenger-activity-assets` checks both hand modes and activity clips against the anime-crowd pack.
 
 `editor-build-fingerprint` pins canonical cross-platform source hashes and stale-input detection.
 
@@ -440,15 +429,8 @@ authored parts a passenger still recognizes (straps, ring lights, benches, bello
 D plug doors), the `TRAIN_DETAIL_MAX_RADIUS` guard that keeps a consist-wide merged
 mesh out of the relative-error simplifier, and batching carrying both variants.
 Door apertures and hollow strap loops must remain visible from both sides.
-`passenger-lod` pins a hard 10% Low triangle budget for every appearance and the
-shared padded draw, each Low vertex's membership in its source appearance, flat
-palette boundaries, and exact silhouette bounds/ground contact in all 73 poses.
-Projected-surface coverage at standing and four phases per gait catches missing
-limbs that isolated extremum triangles could hide from a bounds-only check.
-It also checks that offline reduction leaves the source topology and poses intact;
-`tools/check-passenger-lod.mjs` compares production High/Low renders for every
-eligible appearance and age, all three gaits and three views, saving the worst
-silhouette pairs for review. Node bounds alone cannot detect missing body surfaces.
+`passenger-lod` pins the 3-tier anime-crowd LOD packs (`High`, `Balanced`, `Low`),
+the Low triangle budget, and active-tier disposal/switching across quality levels.
 The suite retains
 the baked Low topology (every variant, padded the same way), the
 coarser body's unchanged shader contract and silhouette, one shared pose atlas with a
@@ -541,16 +523,9 @@ The baked strap/handle surfaces must remain above the legs with short triangle
 spans, so free anchors collapsing to the origin cannot reintroduce dangling debris.
 Still and walking art captures both use bounded model batches.
 
-`passenger-clothing` covers forty appended jacket-free entries: ten presets per
-sex in both grey arrangements, all eligible for both ages. It checks exact grey
-stops and current source hashes, then compares the actual baked skirt vertices
-with the exported moving shells through all three gaits. A static-shell negative
-control detects skeleton-only baking; a small skinned fixture detects lost morph
-weights and invalid welding. Art validation requires complete adult and child
-strides for both arrangements, and rendered sheets must show the new clothing.
-Actual baked faces must be outward-only and hidden thigh vertices absent.
-`passenger-atlas` verifies lossless temporal frame differences for signed 16-bit
-positions and 8-bit normals, including overflow, legacy data and malformed formats.
+`passenger-clothing` verifies the `anime-crowd` manifest provenance SHA,
+`ORIGINAL_PROCEDURAL` rights, `SeatedDrape` morph deltas on skirt outfits,
+hat-compressed hair pairing, and streetwear bag rules.
 
 `column-delete` covers G placement and column erasure bounded by the selected block's story, including every course at positive and negative boundaries, shifted bases, and hover/press/drag previews matching commits: plain and tagged blocks,
 gaps, negative heights, all height bases, drag deduplication, adjacent storeys
@@ -854,7 +829,7 @@ thick-pillar one continuous shaft with end-only collars, periodic obsidian pixel
 | The crowd and the graph | `determinism`, `capacity`, `demo`, `gates`, `gate-door`, `zones` (room-purpose overlay regions preserve fare-zone values; synthetic track floors follow rotated `trackCells` footprints, not unrotated bounds), `lift`, `lift-interval`, `lift-size`, `placement` (stair shapes require only foot-level ground; escalator collision clearance follows its sloped body), `openings`, `stairs`, `escalators`, `escalator-length`, `three-storey-ramps` (the one-floor, 双层 and 三层 run families on the 扶梯 and every staircase, including 6/7 m and 11/12 m family boundaries, straight-stair placement and snap, three-span rail control and layer highlight), strict 30° five-metre runs, carve, landing nodes, ride time, exit snap, save round-trip, both drawn models, the catalogue's fallbacks and the one armed length a bank is built at), `ramp-passengers` (ramp lane spacing, body clearance, collision recovery, stair-turn access and queue-preserving detours), `slope-cut`, `ramp-fill`, `trains`, `train-cabin`, `train-interior` (raised route boards, continuous ceiling and aisle sightlines in High/Low), `stock`, `load`, `agent-route` (including the 1.5 m figure scale), `worker-preview`, `wayfinding` — `gates`, `zones` and `wayfinding` force `zoneBarriers: true`, because §4.5's fare line is off by default (`ZONE_LINES_BLOCK`) while the demo's zone paint is unfinished; `train-cabin` is the cabin the crowd rides in and `worker-preview` the worker path that must not step the sim to show a route |
 | The document and its edits | `save`, `grid`, `pick-cell`, `ground`, `walls`, `halfwall`, `wall-cuts`, `triangle` (wedge paint and adjacent cap material), `blocktool` (10,000-cell drag cap, whole-footprint refusal with an all-red preview and auto-wall total), `zonetool` (ordinary room-color labels add no walls/modules and preserve fare zones; rotated booth drag preview and release; right-click taps and drags erase labels like 无分区 while preserving floor), `facility` (legacy footprint-module helpers and booth fronts/benches), `fence`, `storey`, `storey-height`, `exits`, `bay`, `surfaces`, `rail` (virtual street footing at z = 0, derived bed openings that restore after removal, refusal on dug ground, tunnel / bridge snapping from exposed platform and 屏蔽门 cells with left/right end selection by hovered half, and width updates with stock), `track-third-rail` (the 第三轨 travel-right side in tunnels/bridges, travel-left platform fallback, off-platform screen-door selection and drawn placement), `validation`, `overground`, `roof-tool`, `track-run-length`, `structures-gaps` — `storey` checks the 0–4 m base offset within a 5 m storey and `save` checks its persistence, plus opening a save on the basis floor (or the lowest user placement) without the worker's 0 m ground level resetting it; `storey-height` is the single five-metre profile through level controls, stairs, lifts, escalators, suspended ceilings, hung decor and scaled rolling stock; `overground` + `roof-tool` are the pillars/roofs/doorway-exits/stair-blocks/bridges, `track-run-length` the shared tunnel/bridge lengths, `structures-gaps` the repair-shaped edges; `ground` is the city's own floor: the plane at `z = 0` is stored **inverted** (`sim/ground.ts`), so it owns the window `withGround` materialises, the dig that records a hole, re-adding default ground without a record, and authored paint/zone persistence |
 | The furniture and the decor | `hanger`, `shelf`, `desk`, `checkout` (shop placement, all four counter styles and lengths, move/save identity, rotated clearance, espresso equipment, hollow pastry case, screen/stock visibility and workstation chair), `restroom`, `bench`, `vending`, `decor`, `ceiling-decor`, `lights`, `vent`, `floor-decor`, `street-decor`, `sign`, `sign-model`, `sign-editor` (including rejection before hover insertion, and a live drag that defers the scene redraw to a scheduled trailing sync the drop flushes once, evaluated once per frame), `billboard` (WebP headers, compact sizes, panel filling, shared per-poster materials and per-size geometry), `glass-panel` (including fitted doors and edge decor backed against a curtain), `door-panel` (both-face handles), `calligraphy`, `line-map`, `booth-model`, `room-model` |
-| Passenger activities | `passenger-activities` — full service ownership, queue advance, front access, multiple seats, concourse errands from street entrances, unreachable/deleted stops, toilet/sink sequencing, walking gate taps, selective lift presses and deterministic stream packing. `passenger-activity-assets` — actual export hashes and complete catalogue, shared skin weights, flat palette faces, existing High/Low strides and 10% budgets, up/down/narrow/wide rail reach across adult heights, forward elbows and neutral wrists. Production GPU, adult/child and pause captures use `tools/check-game-passenger-activities.mjs`; seeded service/tick diagnostics use `tools/bench-passenger-activities.mjs`. |
+| Passenger activities | `passenger-activities` — full service ownership, queue advance, front access, multiple seats, concourse errands from street entrances, unreachable/deleted stops, toilet/sink sequencing, walking gate taps, selective lift presses and deterministic stream packing. `passenger-activity-assets` — anime-crowd clip bank, activity durations, and contact poses. Seeded service/tick diagnostics use `tools/bench-passenger-activities.mjs`. |
 | Passenger library | `passenger-library` — all 232 approved variants with ten hairstyles per sex, including eighteen small backpacks, equal selection within adult/child pools independent of size/speed, every walk on every model, pack presence/absence, valid padded topology, single instanced draw and atlas disposal; `passenger-lod` pins the baked Low topology, the second prepared crowd draw, the 低画质/隐藏界面 switch, pause and shared-atlas disposal; `passenger-size` pins the 20% child population, small-backpack/crossbody/bagless non-bald child pool, independent 80–120% height, 90–110% adult horizontal variation and 80–90% child horizontal variation, stable identity and body/shadow matrices; `passenger-view` retains identity, ground contact, flat greys, 70% crowd opacity, pause, picking and eye view. |
 | The models | `module-build` (including slab-track sleepers, seats, clips and rail heads; shared contact-wire height across station/tunnel/bridge models, stock-aware portal clearance, bridge barrier posts omitted at catenary gantry uprights, enclosed double bins, hopper face winding, sealed full-height PSDs and moving decals), `restroom-model` (three-sided cubicles, privacy doors, flush joins, shared partitions, rotations, previews and neighbour removal), `lift-style`, `psd-decals`, `ramp-join` (the shared seam at every run length, the widened one-block span, and never between two differing lengths), `tv-screen`, `tv-pair` |
 | Touch navigation | `touch-zoom` — pinch direction, cancellation and release suppression; shared zoom and limits in both projections |
@@ -1111,7 +1086,7 @@ barriers at the ramp's own storey and clear diagonal movement below it.
 `stairs.test.mjs` covers 左/中/右直跑楼梯: forward flights, block-fitted middle landings, all widths and rotations, and bidirectional passenger routes. A 中直跑楼梯 spanning two or three storeys climbs one flight per storey with a platform in the middle of each (two and three platforms); the 左/右 variants keep their single middle landing. It also pins every staircase's chosen length — a straight flight climbs it in one run, a turning stair splits it into two flights with its platform at half the rise — and the turning shapes' block grid: a 双跑楼梯's flush pair and a 90° turn's two perpendicular legs each built block-wide, with the turn's quarter-landing the square its legs meet on (as deep as it is wide, its departing leg on the square's far edge), the equipment tool placing that piece, the platform drawn as the stair's own 0.5 m slab, and no document block laid (every landing cell still a virtual graph node), with a legacy landing block cleaned up by the bulldozer. `module-build.test.mjs` checks visible treads, railing glass and landing geometry for all three styles, sizes and rotations, and measures a 90° turn's drawn platform against the square the landing covers.
 
 
-Approved library integration: the live crowd uses all 232 reviewed templates from passenger-approved.json. `passenger-library` and `passenger-view` pin selection, flat greys, walks, identity, picking and eye view; `passenger-art-pipeline` and `capture-passengers` pin scalable model captures and stale-build rejection.
+Approved library integration: the live crowd uses the modular `anime-crowd` catalogue (`anime-crowd-meta.ts` + `game/public/anime-crowd/`). `passenger-library` and `passenger-view` pin selection, walks, identity, picking and eye view; `passenger-art-pipeline` and `capture-passengers` pin scalable model captures and stale-build rejection.
 
 `walking-profiles` pins stable randomized slow/medium/fast speed assignment,
 pool reuse and physique scaling, plus matching sim speed and full-cycle travel.
@@ -1125,10 +1100,9 @@ so the left-behind assertion measures boarding queues across body/stride changes
 ## Small backpack coverage
 
 `passenger-art-pipeline` additionally requires every eligible child template's
-standing samples and complete walks, rejects bagged/bald child captures and pins
+standing samples and complete walks, rejects invalid child captures and pins
 physical stride scaling. The art browser check covers both age groups in all
-three capture views; `check-game-passenger-library` renders 2,544 adult and 1,368
-child samples and validates the live material, scales and model restrictions.
+three capture views.
 
 `passenger-library` pins all 232 catalogue entries, including eighteen small
 backpacks, equal selection within each age pool, and the smaller pack's visible

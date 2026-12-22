@@ -62,7 +62,7 @@ node tools/unity-desktop/pack-windows-steam.mjs <player-dir> [output-dir] [--ste
 - Steam distributes and delta-patches an unpacked directory (`steam/depot/`),
   never the self-extracting `StationDesigner.exe` (`pack-windows-exe.mjs`) or
   Microsoft Store `.msix` (`pack-windows-msix.mjs`).
-- `build-windows.mjs --steam` always forces `--no-passengers` and `--no-bundle`,
+- `build-windows.mjs --steam` always forces `--no-bundle`,
   building the clean public `StationGameLocal.unity` scene.
 - `pack-windows-steam.mjs` publishes self-contained `win-x64` `MetroEditorWebView.exe`
   into `MetroStation_Data/StreamingAssets/MetroUi/bin/`, strips `.pdb`/`.xml`,

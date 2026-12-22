@@ -19,7 +19,6 @@ Verified against root `package.json` (each builds its required bundle unless not
 | `npm run check:equipment-lod` | `tools/check-equipment-lod.mjs` (embedded Vite dev server) | Full palette High/Low GPU renders, submissions, blank-pixel checks, contact sheets |
 | `npm run check:geometry-detail` | Builds `game/`, runs `tools/check-geometry-detail.mjs` | Wheel zoom detail swaps, batch identity, settings quality controls, Hide UI (`--no-multi-draw` supported) |
 | `npm run check:info-panel` | Builds `game/`, runs `tools/check-info-panel.mjs` | Selected-module & live station-staff info panel layout, work-route overlay, actions drawer, lift door dialog & undo |
-| `npm run check:passenger-lod` | Builds `game/`, runs `tools/check-passenger-lod.mjs` | High vs Low passenger GPU silhouette comparison across appearances, ages, gaits |
 | `npm run check:perf-tools` | `tools/check-perf-tools.mjs` (`data:` page smoke check) | Chrome CDP V8 `Profiler` CPU profile export and `Tracing` stream capture |
 | `npm run check:render-batching` | Builds `game/`, runs `tools/check-render-batching.mjs` | Production GLSL/WebGL compilation, draw reduction, open/closed train triangles (`--no-multi-draw`, `--software-gpu`) |
 | `npm run check:roads` | Builds `game/`, runs `tools/check-road-placement.mjs` | Live pointer road node placement, 1 pick/press, preview handles, commit |
@@ -92,12 +91,8 @@ Scripts serving `game/dist` require `npm --prefix game run build` first unless r
 
 | Script | Launch | Focus |
 |---|---|---|
-| `check-passenger-lod.mjs` | `game/dist` | High/Low passenger GPU silhouette comparison across appearances, ages, gaits |
-| `check-game-passenger-library.mjs` | `game/dist` | Exhaustive recipe/age capture plus live Zoo crowd load |
-| `check-game-passenger-activities.mjs` | `game/dist` | High/Low activity shaders, adult/child, pause, doors, sinks, skirts |
-| `check-game-passenger-handedness.mjs` | `game/dist` | GPU pixel difference for free-hand preferences vs bag-held override |
 | `check-game-ramp-animation.mjs` | `game/dist` | Real `World` transfer stream into instanced High/Low ramp draws |
-| `check-approved-crowd.mjs` | Live server (`:4270`) | Live crowd screenshot, triangle count, 1 draw, zero shader errors |
+| `check-approved-crowd.mjs` | Live server (`:4270`) | Live crowd screenshot, triangle count, instanced draws, zero shader errors |
 | `check-game-passenger-size.mjs` | Live server (`:5174`) | `?capture-passengers` adult/child size lineup and shader error check |
 | `check-road-placement.mjs` | `game/dist` | Live road node press/drag previews, 1 pick/press, commit |
 | `check-road-network.mjs` | `game/dist` | Right-hand road network, stop lines, wide/T junction markings |
@@ -107,12 +102,6 @@ Scripts serving `game/dist` require `npm --prefix game run build` first unless r
 
 | Script | Launch / owner | Focus |
 |---|---|---|
-| `check-soft-human.mjs` | `model/dist` (`metro-model`) | Soft-human motion-study preview smoke check |
-| `check-soft-arm-poses.mjs` | `model/dist` (`metro-model`) | Soft-human arm pose renders |
-| `check-soft-escalator-pose.mjs` | `model/dist` (`metro-model`) | Natural escalator posture and equipment clearance renders |
-| `check-soft-human-activities.mjs` | `model/dist` (`metro-model`) | Activity animation clips in soft-human studio |
-| `check-soft-human-casual.mjs` | `model/dist` (`metro-model`) | Casual wardrobe outfit coverage renders |
-| `check-soft-human-clearance.mjs` | `model/dist` (`metro-model`) | Equipment and strap clearance renders |
 | `check-sound-preview.mjs` | `model/dist` (`metro-model`) | `model/sounds.html` decoding, live mute, lifecycle, responsive layout |
 | `check-stats-reports.mjs` | `stats/` (`metro-stats`) | Feedback board & save-share flow against temporary local D1 |
 | `check-wasm-routing.mjs` | Preview server (`:4174`, `metro-wasm-experiment`) | Opt-in WASM routing bundle check in headless browser |

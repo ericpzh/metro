@@ -58,11 +58,11 @@ shared by chunks, equipment, trains, crowds, trees, road vehicles, and previews:
     within `≤ 10%` Low triangles (`game/test/train-lod.test.mjs`).
   * `trainPreparationFleet` prebuilds up to `TRAIN_PARKED_LIMIT = 8` dormant consists at
     the active tier (disposed and rebuilt on tier switch).
-* **Passenger tiers (`passengerModel.ts`, `passengerAtlas.ts`, `passengerActivities.ts`, `CrowdSystem.ts`)**:
-  * Single active `InstancedMesh` draw backed by the active tier's index buffer
-    (`High`: `24,303` corners / `8,101` tris; `Balanced`: `10,596` corners / `3,532` tris;
-    `Low`: `2,382` corners / `794` tris) over the shared baked pose atlas and GPU
-    bone-palette textures (`passenger-activities.json`), reloaded on tier switch.
+* **Passenger tiers (`animeCrowdAssets.ts`, `animeCrowdMaterial.ts`, `passengerActivities.ts`, `CrowdSystem.ts`)**:
+  * 3-draw O(1) modular `InstancedMesh` crowd (`outfits`, `hairs`, `bags`) backed by
+    independent 3-tier LOD packs under `game/public/anime-crowd/` (`High`, `Balanced`
+    ~42% tris, `Low` ≤ 10% tris) over shared 50-bone GPU `clips.bin` skinning textures,
+    reloaded on tier switch with ref-counted texture/buffer lifecycle.
   * Draws opaque (`opacity: 1`, `transparent: false`, `depthWrite: true`) at
     `trainScaleForStorey()` (`0.98`) visual scale; `CrowdSystem` packs only visible
     storey/frustum instances, uploads active prefixes, and skips outfit/colour uploads

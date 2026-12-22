@@ -13,9 +13,9 @@ using UnityEngine;
 namespace Metro.Tests {
     /// <summary>
     /// Plan 17 §2/§6.4: the visible-model chain and the logical crowd are two different
-    /// facts. A public-safe pack has no soft-human catalogue and therefore draws nobody —
-    /// that must not be read as "the station spawns nobody". The counts below come from
-    /// the fixed-tick service; <c>models.*</c> reports the separate model chain
+    /// facts. When no anime catalogue is bound the crowd draws nobody — that must not be
+    /// read as "the station spawns nobody". The counts below come from the fixed-tick
+    /// service; <c>models.*</c> reports the separate model chain
     /// (samples → eligible recipes → bound models → visible actors).
     /// </summary>
     public sealed class StationCrowdStateTests {
@@ -24,7 +24,7 @@ namespace Metro.Tests {
 
         [SetUp]
         public void Boot() {
-            PassengerCatalogueAnchor.ClearInjection();
+            AnimePeopleCatalogueAnchor.ClearInjection();
             var read = StationDocumentReader.ReadFile(ZooPath);
             Assert.IsNotNull(read, "Zoo fixture missing: " + ZooPath);
             session = new StationSimulationSession(StationSessionProjection.Setup(read.Document, read.Index, "crowd-probe"));
@@ -37,19 +37,20 @@ namespace Metro.Tests {
 
         [TearDown]
         public void Release() {
-            PassengerCatalogueAnchor.ClearInjection();
+            AnimePeopleCatalogueAnchor.ClearInjection();
             PassengerPoseFeeds.Clear();
             session = null;
         }
 
         [Test]
-        public void ThePublicProfileStillProvesLogicalSpawnsAndAlightings() {
+        public void UnboundCatalogueStillProvesLogicalSpawnsAndAlightings() {
+            AnimePeopleCatalogueAnchor.Disabled = true;
             var json = StationCrowdStateContributor.Build(session);
             Assert.IsNotNull(json, "the crowd payload is published");
             Assert.Greater((int)json["passengersTotal"], 0, "the session spawned a crowd");
             Assert.Greater((int)json["spawned"], 0, "spawns are a logical fact, not a model fact");
             Assert.Greater((int)json["alighted"], 0, "a consist stop released at least one alighter");
-            Assert.IsFalse((bool)json["catalogue"]["bound"], "the public pack binds no internal catalogue");
+            Assert.IsFalse((bool)json["catalogue"]["bound"], "no catalogue is bound when disabled");
             var models = (JObject)json["models"];
             Assert.AreEqual(0, (int)models["bound"], "no model is bound without a catalogue");
             Assert.AreEqual(0, (int)models["visible"], "and none is visible");
@@ -58,13 +59,12 @@ namespace Metro.Tests {
         }
 
         [Test]
-        public void TheLocalProfileReportsTheEligibleAndVisibleChain() {
-            var catalogue = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
-            if (catalogue == null) Assert.Ignore("local passenger catalogue is not present in this project");
-            PassengerCatalogueAnchor.Inject(catalogue);
+        public void AnimePeopleProfileReportsTheEligibleAndVisibleChain() {
+            var catalogue = AnimePeopleCatalogueAnchor.Resolve();
+            if (catalogue == null) Assert.Ignore("AnimePeopleCatalogue is not present in this project");
             var json = StationCrowdStateContributor.Build(session);
             var models = (JObject)json["models"];
-            Assert.IsTrue((bool)((JObject)json["catalogue"])["bound"], "the local profile binds the catalogue");
+            Assert.IsTrue((bool)((JObject)json["catalogue"])["bound"], "the anime catalogue is bound");
             Assert.Greater((int)models["eligible"], 0, "published sim ids resolve eligible recipes");
             Assert.AreEqual("", (string)models["reason"]);
 
@@ -93,8 +93,8 @@ namespace Metro.Tests {
 
         [Test]
         public void CrowdPoseSkipsUnchangedAnimationsAndUsesFixedLocalBounds() {
-            var catalogue = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
-            if (catalogue == null) Assert.Ignore("local passenger catalogue is not present in this project");
+            var catalogue = AnimePeopleCatalogueAnchor.Resolve();
+            if (catalogue == null) Assert.Ignore("AnimePeopleCatalogue is not present in this project");
             var parent = new GameObject("crowd stage5 probe");
             try {
                 var view = PassengerCrowdView.Build(parent.transform, catalogue);

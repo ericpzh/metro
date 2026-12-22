@@ -36,13 +36,16 @@ public class StationErrandsAndWalkingTests {
         int childCount = 0;
         var seenProfiles = new HashSet<int>();
         for (int id = 1; id <= 200; id++) {
-            var look = PassengerAppearance.Look(null, id);
-            Assert.AreEqual(look.IsChild, StationPassengerWalking.IsChild(id), "IsChild mismatch id=" + id);
-            Assert.AreEqual(look.WalkProfile, StationPassengerWalking.WalkProfile(id), "WalkProfile mismatch id=" + id);
-            Assert.AreEqual(look.RawDepth, StationPassengerWalking.RawDepth(id), 1e-12, "RawDepth mismatch id=" + id);
-            Assert.AreEqual(look.WalkSpeed, StationPassengerWalking.WalkSpeed(id), 1e-12, "WalkSpeed mismatch id=" + id);
-            if (look.IsChild) childCount++;
-            seenProfiles.Add(look.WalkProfile);
+            bool isChild = PassengerAppearance.IsChild(id);
+            int walkProfile = PassengerAppearance.WalkProfile(id);
+            PassengerAppearance.Proportions(id, out _, out double rawDepth, out _, out _);
+            double walkSpeed = PassengerAppearance.DefaultWalkProfiles[walkProfile].speed * rawDepth;
+            Assert.AreEqual(isChild, StationPassengerWalking.IsChild(id), "IsChild mismatch id=" + id);
+            Assert.AreEqual(walkProfile, StationPassengerWalking.WalkProfile(id), "WalkProfile mismatch id=" + id);
+            Assert.AreEqual(rawDepth, StationPassengerWalking.RawDepth(id), 1e-12, "RawDepth mismatch id=" + id);
+            Assert.AreEqual(walkSpeed, StationPassengerWalking.WalkSpeed(id), 1e-12, "WalkSpeed mismatch id=" + id);
+            if (isChild) childCount++;
+            seenProfiles.Add(walkProfile);
         }
         Assert.Greater(childCount, 20, "expected ~20% child passengers");
         Assert.Less(childCount, 65, "expected ~20% child passengers");

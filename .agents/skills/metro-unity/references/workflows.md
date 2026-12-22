@@ -74,7 +74,6 @@ unity --no-banner --no-pager --format json command --project-path "$PWD/unity" -
 | `station_smoke`, `station_smoke_finish` | `StationGameSmoke.cs` | Load demo, tick deterministically, pause for capture, and restore state |
 | `station_storey_probe`, `station_storey_probe_finish` | `StationStoreyVisibilityProbe.cs` | Apply storey/view settings and inspect live actor/train/vehicle visibility |
 | `station_binding_report`, `station_family_view` | `StationBindingReportCommand.cs` | Export per-module binding report or frame one module family |
-| `station_local_scene`, `station_local_cohort_scene` | `StationLocalProfile.cs` | Generate/verify local Editor or local portable desktop cohort passenger scenes |
 | `editor_ui_{selftest,prepare,wait,capture}` | `StationEditorReactOverlay.cs` | Verify offscreen WebView2 overlay, prepare/wait Play Mode, capture framebuffer |
 | `editor_ui_{exploded,statistics,sky,picker}_check` | `StationEditorReactOverlay.cs` | End-to-end live Editor WebView2 checks for exploded, stats, skybox, and picking |
 | `player_benchmark_start` | `StationEditorReactOverlay.cs` | Launch `MetroStation.exe -metroBenchOut` in the interactive desktop session |
@@ -126,12 +125,11 @@ at a fresh folder beneath `.preview/unity/`:
   `tools/unity-desktop/build-windows.mjs` rebuilds `MetroEditorWebView.exe` and
   `game/dist-unity-ui`, syncs `unity/` into `.preview/unity/win-workspace/project`
   (patching `productName: Station Designer`, resizable `1600 × 900` windowed
-  `fullscreenMode: 3`, and local passengers inside the isolated workspace only),
+  `fullscreenMode: 3`),
   runs `metro-unity.ps1 build-windows` (`BuildWindows.cs` applies
   `Editor/StationDesignerIcon.png`, LZ4HC compression, and deferred
   `Resources/MetroWindowsTrains` train loading to avoid startup preload stalls),
-  and packs `.preview/unity/StationDesigner.exe` (`--no-passengers` omits local
-  passengers; stop running `StationDesigner`/`MetroStation`/`MetroEditorWebView`
+  and packs `.preview/unity/StationDesigner.exe` (stop running `StationDesigner`/`MetroStation`/`MetroEditorWebView`
   processes before rebuilding).
   - Runtime CLI flags: `-benchmark`, `--en`, `-metroRoute <path>`.
   - Hardware edit/playback benchmark: launch `MetroStation.exe -metroBenchOut <json>`
@@ -146,9 +144,7 @@ at a fresh folder beneath `.preview/unity/`:
   `UserSettings/`, `.utmp/`, generated `*.csproj`/`*.slnx` except
   `MetroEditorWebView.csproj` and `StationDesignerLauncher.csproj`), `Build/` /
   `Builds/` (except `Runtime/Build/`), and regenerated outputs (`Demos/`,
-  `Generated/{RuntimeCatalogue,TrainCatalogue}.asset`,
-  `Scenes/StationGameLocalCohort*.unity`, `Generated/Passengers/passenger-catalogue*.asset`,
-  `Generated/Passengers/Lods/`).
+  `Generated/{RuntimeCatalogue,TrainCatalogue}.asset`).
 - **Fresh clone before running Unity tests directly on `unity/`:**
   ```powershell
   node tools/unity-parity/export-station-documents.mjs

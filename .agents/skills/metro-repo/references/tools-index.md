@@ -10,7 +10,7 @@ skill linked in each section.
 | Directory | Purpose | Owning skill |
 | --- | --- | --- |
 | `tools/demo-video/` | Demo-video modules (`plan.mjs`, `capture.mjs`, `record.mjs`, `media.mjs`, `design.mjs`, `audio.mjs`, `montage.mjs`, `catalogue.mjs`); entrypoint `tools/demo-video.mjs`. | [metro-video](../../metro-video/SKILL.md) |
-| `tools/unity-assets/` | Three.js/model → glTF → Unity 6 URP exporters (`export-*.mjs`), import proofs (`prove-*.ps1`), promotion (`promote-*.ps1`), Editor review/import (`Review*.cs`, `InstallGltf.cs`, `ImportPassengerLibrary.cs`), and LOD inventory writer (`write-model-lod-inventory.mjs`). | [metro-unity-assets](../../metro-unity-assets/SKILL.md) |
+| `tools/unity-assets/` | Three.js/model → glTF → Unity 6 URP exporters (`export-*.mjs`), import proofs (`prove-*.ps1`), promotion (`promote-*.ps1`), Editor review/import (`Review*.cs`, `InstallGltf.cs`), and LOD inventory writer (`write-model-lod-inventory.mjs`). | [metro-unity-assets](../../metro-unity-assets/SKILL.md) |
 | `tools/unity-desktop/` | Unity Windows `.exe`, MSIX, and Steam build & packaging (`build-windows.mjs`, `pack-windows-exe.mjs`, `pack-windows-msix.mjs`, `pack-windows-steam.mjs`, `deploy-steam.mjs`). | [metro-unity-ui](../../metro-unity-ui/SKILL.md) |
 | `tools/unity-editor-ui/` | .NET WebView2 desktop/Editor UI host (`MetroEditorWebView.csproj`, `Program.cs`) bridging the React shell to native Unity. | [metro-unity-ui](../../metro-unity-ui/SKILL.md) |
 | `tools/unity-windows-bundle/` | Self-contained portable Windows launcher (`StationDesignerLauncher.csproj`, `Program.cs`, `StationDesigner.ico`) packed by `pack-windows-exe.mjs`. | [metro-unity-ui](../../metro-unity-ui/SKILL.md) |
@@ -62,10 +62,8 @@ Owned by [metro-web](../../metro-web/SKILL.md) (and [metro-model](../../metro-mo
 
 | Script(s) | Purpose | Owning skill |
 | --- | --- | --- |
-| `bake-soft-passengers.mjs`, `passenger-source-lf.mjs` | `npm run bake:passengers`: bakes the 440 soft-human walking/activity atlases (`game/src/assets/passenger-approved.json`, `passenger-activities.json`) and normalizes provenance hashes. | [metro-model](../../metro-model/SKILL.md) |
-| `sync-anime-people-web.mjs` | `npm run sync:anime-people`: syncs the Unity `AnimePeople` runtime library and 4-angle compare snapshots into `model/public/anime-people/`. | [metro-model](../../metro-model/SKILL.md) |
-| `measure-passenger-assets.mjs` | Packed/GPU byte-budget inventory tool for soft-human passenger assets. | [metro-model](../../metro-model/SKILL.md) |
-| `passenger-{bake-geometry,capture-plan,low-topology}.mjs` | Shared geometry, Low-LOD topology, and capture-batch helpers for soft-human passenger bakes. | [metro-model](../../metro-model/SKILL.md) |
+| `sync-anime-people-web.mjs`, `bake-anime-game-pack.mjs` | `npm run sync:anime-people` / `npm run bake:anime-game` (alias `bake:passengers`): exports the Unity `AnimePeople` runtime library + 4-angle compare snapshots into `model/public/anime-people/` and bakes the 3-tier LOD binaries, 50-bone `clips.bin`, and 4×4 PNG sheets into `game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`. | [metro-model](../../metro-model/SKILL.md) |
+| `passenger-capture-plan.mjs` | Capture-batch planning and validation helpers for passenger concept-art captures. | [metro-model](../../metro-model/SKILL.md) |
 | `bake-demo-station.mjs` | Re-bakes `game/src/data/demo-station.json` from an authored `metro-save` envelope. | [metro-game](../../metro-game/SKILL.md) |
 | `bake-street-tree.mjs`, `bake-street-tree-lod.mjs`, `bake-tree-variants.mjs` | Bakes the 9 street tree & shrub variants, leaf atlases, and derived Low/Far LODs under `game/src/assets/trees/`. | [metro-game](../../metro-game/SKILL.md) |
 | `city-blocks.mjs` | Regenerates `unity/Assets/StationDesigner/Resources/SkyPanoramas/CityBlocks.json` (shared 3-tier urban blocks, districts, and planted street verges for Web `CityBlocks.ts` and Unity `StationCityBlocks.cs`). | [metro-game-render](../../metro-game-render/SKILL.md) |
@@ -82,9 +80,9 @@ Owned by [metro-game-test](../../metro-game-test/SKILL.md) unless noted. Most re
 | City styles | `check-city-styles.mjs`, `check-beijing-style.mjs`, `check-chengdu-style.mjs`, `check-chongqing-style.mjs`, `check-nanjing-style.mjs`, `check-shanghai-style.mjs`, `check-wuhan-style.mjs` |
 | Geometry, ceilings, slicing & walls | `check-ceiling-floor.mjs`, `check-ceiling-wall-faces.mjs`, `check-exploded-view.mjs`, `check-level-retention.mjs`, `check-platform-floor.mjs`, `check-tanwei-raised-floors.mjs`, `check-wall-cuts.mjs` |
 | Snapping, picking & ramps | `check-geometry-snapping.mjs`, `check-ramp-block-placement.mjs`, `check-ramp-fit.mjs`, `check-tool-picking.mjs` |
-| LOD, batching, atlas & static rendering | `check-editor-move-caches.mjs`, `check-equipment-lod.mjs`, `check-geometry-detail.mjs`, `check-panel-atlas.mjs`, `check-passenger-lod.mjs`, `check-preview-lod.mjs`, `check-render-batching.mjs`, `check-static-rendering.mjs`, `check-transport-lod.mjs` |
-| Game passengers & ramp animation | `check-approved-crowd.mjs`, `check-game-passenger-activities.mjs`, `check-game-passenger-handedness.mjs`, `check-game-passenger-library.mjs`, `check-game-passenger-size.mjs`, `check-game-ramp-animation.mjs` |
-| Soft-human & sound studio ([metro-model](../../metro-model/SKILL.md)) | `check-soft-arm-poses.mjs`, `check-soft-escalator-pose.mjs`, `check-soft-human.mjs`, `check-soft-human-activities.mjs`, `check-soft-human-casual.mjs`, `check-soft-human-clearance.mjs`, `check-sound-preview.mjs` |
+| LOD, batching, atlas & static rendering | `check-editor-move-caches.mjs`, `check-equipment-lod.mjs`, `check-geometry-detail.mjs`, `check-panel-atlas.mjs`, `check-preview-lod.mjs`, `check-render-batching.mjs`, `check-static-rendering.mjs`, `check-transport-lod.mjs` |
+| Game passengers & ramp animation | `check-approved-crowd.mjs`, `check-game-passenger-size.mjs`, `check-game-ramp-animation.mjs` |
+| Sound studio ([metro-model](../../metro-model/SKILL.md)) | `check-sound-preview.mjs` |
 | Roads & signs | `check-road-network.mjs`, `check-road-placement.mjs`, `check-road-vehicles.mjs`, `check-sign-history.mjs`, `check-sign-preview.mjs`, `check-sign-save.mjs` |
 | UI, audio, themes, demos & perf tools | `check-demos.mjs`, `check-game-audio.mjs`, `check-game-music.mjs`, `check-game-themes.mjs`, `check-game-tutorial.mjs`, `check-info-panel.mjs`, `check-perf-tools.mjs` |
 | Stats & WASM checks | `check-stats-reports.mjs` ([metro-stats](../../metro-stats/SKILL.md)), `check-wasm-routing.mjs` ([metro-wasm-experiment](../../metro-wasm-experiment/SKILL.md)) |

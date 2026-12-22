@@ -11,9 +11,10 @@ import {
 } from './animePeopleGenerator.ts'
 import {
   animeCrowdAssets,
-  disposeAnimeCrowdAssets,
   preloadAnimeCrowdAssets,
+  releaseAnimeCrowdAssets,
   releaseAnimeCrowdTier,
+  retainAnimeCrowdAssets,
 } from './animeCrowdAssets.ts'
 import { createAnimeCrowdMaterial, type AnimeDrawKind } from './animeCrowdMaterial.ts'
 
@@ -271,8 +272,16 @@ export function passengerMesh(
   mesh.frustumCulled = false
   mesh.count = 0
   mesh.setColorAt(0, new THREE.Color(1, 1, 1))
-  mesh.userData.disposePassenger = () => disposeAnimeCrowdAssets()
+  mesh.userData.disposePassenger = () => {}
   return mesh
+}
+
+export function retainPassengerAssets(): void {
+  retainAnimeCrowdAssets()
+}
+
+export function releasePassengerAssets(): void {
+  releaseAnimeCrowdAssets()
 }
 
 export function preloadPassengerAssets(detail: PassengerDetail = 'high', city: unknown = 'guangzhou'): Promise<void> {

@@ -4,13 +4,15 @@ import * as THREE from 'three'
 import {
   passengerMesh, passengerAppearance, passengerSpec, passengerDisplayedActivity,
   passengerActionMode, passengerActionChannel, passengerActivityClip, passengerWalkFirstFrame,
-  preloadPassengerAssets, PASSENGER_OUTFITS, PASSENGER_LIBRARY, PASSENGER_WALK_FRAMES, PASSENGER_WALK_PROFILES,
+  preloadPassengerAssets, releasePassengerAssets, retainPassengerAssets,
+  PASSENGER_OUTFITS, PASSENGER_LIBRARY, PASSENGER_WALK_FRAMES, PASSENGER_WALK_PROFILES,
 } from '../render/passengerModel.ts'
 import type { PassengerDetail } from '../render/passengerModel.ts'
 import { passengerIsChild, passengerWalkProfile } from '../sim/walking.ts'
 import { passengerEligible } from '../render/passengerEligibility.ts'
 
 function createCaptureContext(detail: PassengerDetail = 'full') {
+  retainPassengerAssets()
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
   renderer.setSize(192, 256)
   renderer.setClearColor(0x000000, 0)
@@ -53,7 +55,7 @@ export function passengerCaptureDiagnostics() {
 }
 
 function disposeContext({ renderer, mesh, hairMesh, bagMesh }: CaptureContext): void {
-  mesh.userData.disposePassenger()
+  releasePassengerAssets()
   mesh.geometry.dispose()
   ;(mesh.material as THREE.Material).dispose()
   mesh.dispose()

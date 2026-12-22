@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Metro.App.Views {
     /// <summary>
-    /// Cached bone references on one instantiated soft-human staff rig so procedural
+    /// Cached bone references on one instantiated staff rig so procedural
     /// work poses (<see cref="StationStaffWorkPoser"/>) apply without per-frame hierarchy walks.
     /// </summary>
     public sealed class StaffRigBones {
@@ -59,9 +59,9 @@ namespace Metro.App.Views {
     }
 
     /// <summary>
-    /// Port of <c>model/src/soft-human/staff-work.js</c> + <c>solveLimb</c>
-    /// (<c>model/src/animation/interactions.js</c>): poses the 16-bone soft-human rig for
-    /// all 14 staff occupations on top of the catalogue's existing <c>Sit</c> / <c>Wait</c>
+    /// Port of <c>model/src/animation/staff-work.js</c> + <c>solveLimb</c>
+    /// (<c>model/src/animation/interactions.js</c>): poses the staff rig for
+    /// all 14 staff occupations on top of the <c>Sit</c> / <c>Wait</c>
     /// base clips, with zero additional animation-atlas assets.
     /// </summary>
     public static class StationStaffWorkPoser {

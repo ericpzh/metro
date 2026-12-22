@@ -5,8 +5,6 @@ const strict = process.argv.slice(2).includes('--strict')
 const [
   inventoryPath = '.preview/unity/model-lod-inventory.json',
   coveragePath = '.preview/unity/model-lod-coverage.json',
-  passengerManifestPath = 'unity/Assets/StationDesigner/Generated/Passengers/passenger-library.manifest.json',
-  passengerLodsPath = '.preview/unity/passenger-lod-library/passenger-lods.json',
   outputPath = '.agents/skills/metro-repo/references/unity-model-lod-inventory.md',
 ] = process.argv.slice(2).filter(arg => arg !== '--strict')
 
@@ -62,36 +60,6 @@ const trainList = [...trainRows.values()].sort(
   (a, b) => a.stock.localeCompare(b.stock) || a.cars - b.cars,
 )
 
-// Local passenger LOD groups (440 variants)
-let passengerGroups = []
-let passengerTotal = 0
-if (existsSync(resolve(passengerManifestPath)) && existsSync(resolve(passengerLodsPath))) {
-  const pm = JSON.parse(readFileSync(resolve(passengerManifestPath), 'utf8'))
-  const pl = JSON.parse(readFileSync(resolve(passengerLodsPath), 'utf8'))
-  const byRecipe = new Map()
-  for (const item of pl.assets) {
-    const entry = byRecipe.get(item.recipe) ?? {}
-    if (item.tier === 1) entry.lod1 = item.triangles
-    if (item.tier === 2) entry.lod2 = item.triangles
-    byRecipe.set(item.recipe, entry)
-  }
-  const groups = new Map()
-  for (const asset of pm.assets) {
-    const lods = byRecipe.get(asset.id)
-    const lod0 = asset.triangles
-    const lod1 = lods?.lod1
-    const lod2 = lods?.lod2
-    const key = `${lod0}/${lod1}/${lod2}`
-    const g = groups.get(key) ?? { count: 0, lod0, lod1, lod2 }
-    g.count++
-    groups.set(key, g)
-    passengerTotal++
-  }
-  passengerGroups = [...groups.values()].sort(
-    (a, b) => b.lod0 - a.lod0 || b.lod1 - a.lod1 || b.lod2 - a.lod2,
-  )
-}
-
 const lines = []
 lines.push('# Unity per-model LOD geometry inventory')
 lines.push('')
@@ -104,8 +72,7 @@ lines.push(
 lines.push('')
 lines.push(
   `Summary: **${rigidSorted.length} rigid prefabs** (${rigidReducedCount} with \`Low < High\`, ${totalRigidThreeTiers} / ${totalRigidMeshes} distinct meshes backed by independent 3-tier prefabs), ` +
-  `**${inventory.generatedModules.length} procedural tier probes**, **${inventory.trains.length} train formations**, ` +
-  `and **${passengerTotal} local soft-human passenger variants**.`,
+  `**${inventory.generatedModules.length} procedural tier probes**, and **${inventory.trains.length} train formations**.`,
 )
 lines.push('')
 lines.push('## Low triangle target')
@@ -118,7 +85,6 @@ const targetFamilies = [
   ['Rigid prefabs', targetCounts(rigidSorted)],
   ['Procedural probes', targetCounts(inventory.generatedModules)],
   ['Train formations', targetCounts(inventory.trains)],
-  ['Review-only passengers', targetCounts(passengerGroups)],
 ]
 for (const [label, counts] of targetFamilies) {
   lines.push(`| ${label} | ${counts.Pass} | ${counts.Miss} | ${counts.Exception} | ${counts.Unmeasured} |`)
@@ -209,26 +175,6 @@ for (const row of trainList) {
 }
 lines.push('')
 
-// 4. Passengers
-if (passengerGroups.length > 0) {
-  lines.push('## Passenger models (乘客)')
-  lines.push('')
-  lines.push(`### Local soft-human passenger library (${passengerTotal} variants, review-only)`)
-  lines.push('')
-  lines.push(
-    `All ${passengerTotal} local soft-human passenger recipes (\`INTERNAL_REVIEW_ONLY\`), grouped when exact \`LOD0\` / \`LOD1\` / \`LOD2\` triangle counts match. ` +
-    'Source counts come from `passenger-library.manifest.json` (`LOD0`) and `.preview/unity/passenger-lod-library/passenger-lods.json` (`LOD1`, `LOD2`).',
-  )
-  lines.push('')
-  lines.push('| Variants | LOD2 (Low) | LOD1 (Balanced) | LOD0 (High) | Low / High | Target |')
-  lines.push('| ---: | ---: | ---: | ---: | ---: | --- |')
-  for (const g of passengerGroups) {
-    const ratio = g.lod2 === undefined ? '—' : pct(g.lod2, g.lod0)
-    lines.push(`| ${g.count} | ${g.lod2 ?? '—'} | ${g.lod1 ?? '—'} | ${g.lod0} | ${ratio} | ${target(g)} |`)
-  }
-  lines.push('')
-}
-
 const out = resolve(outputPath)
 mkdirSync(dirname(out), { recursive: true })
 writeFileSync(out, lines.join('\n'))
@@ -238,11 +184,9 @@ console.log(JSON.stringify({
   rigidReducedCount,
   generatedModules: inventory.generatedModules.length,
   trainFormations: inventory.trains.length,
-  passengerGroups: passengerGroups.length,
-  passengerTotal,
   lowTarget: Object.fromEntries(targetFamilies),
 }))
-if (strict && targetFamilies.slice(0, -1).some(([, counts]) => counts.Miss || counts.Unmeasured)) {
+if (strict && targetFamilies.some(([, counts]) => counts.Miss || counts.Unmeasured)) {
   console.error('The shipped model inventory misses the Low triangle target.')
   process.exitCode = 1
 }

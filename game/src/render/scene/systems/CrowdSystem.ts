@@ -19,7 +19,7 @@ import {
   passengerMesh, passengerFrames, passengerWalkDistance, passengerAppearance, passengerSpec,
   passengerDisplayedActivity, passengerActionChannel, passengerActivityClip,
   passengerWalkFirstFrame, PASSENGER_LIBRARY, PASSENGER_WALK_FRAMES, PASSENGER_WALK_PROFILES,
-  releasePassengerTier,
+  releasePassengerAssets, releasePassengerTier, retainPassengerAssets,
 } from '../../passengerModel.ts'
 import type { PassengerAppearance } from '../../passengerModel.ts'
 import type { AnimePassengerSpec } from '../../animePeopleGenerator.ts'
@@ -203,6 +203,7 @@ export class CrowdSystem extends SceneSystem {
 
   constructor(ctx: SceneContext) {
     super(ctx)
+    retainPassengerAssets()
     this.staff = new StationStaffView(ctx)
     this.loadedDetail = this.ctx.graphicsQuality ?? 'high'
     this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY, this.loadedDetail, 'outfit')
@@ -1269,7 +1270,7 @@ export class CrowdSystem extends SceneSystem {
     // outfit/pose textures, geometry, material and instance buffers.
     // `blobs` wears the shared `mats.blob`, which the material set disposes itself.
     this.staff.dispose()
-    this.agents.userData.disposePassenger()
+    releasePassengerAssets()
     for (const mesh of [this.agents, this.agentHairs, this.agentBags, this.blobs]) {
       mesh.geometry.dispose()
       if (mesh !== this.blobs) (mesh.material as THREE.Material).dispose()

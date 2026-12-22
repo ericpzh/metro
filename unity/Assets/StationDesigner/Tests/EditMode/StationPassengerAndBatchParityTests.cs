@@ -29,7 +29,7 @@ namespace Metro.EditModeTests {
         [TearDown]
         public void TearDown() {
             PassengerPoseFeeds.Clear();
-            PassengerCatalogueAnchor.ClearInjection();
+            AnimePeopleCatalogueAnchor.ClearInjection();
             StationEditSession.Reset();
             for (int i = ownedDisposables.Count - 1; i >= 0; i--) {
                 ownedDisposables[i]?.Dispose();
@@ -51,10 +51,10 @@ namespace Metro.EditModeTests {
             return item;
         }
 
-        static PassengerCatalogue LoadLocalPassengerCatalogueOrIgnore() {
-            var catalogue = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
-            if (catalogue == null || catalogue.entries == null || catalogue.entries.Length == 0) {
-                Assert.Ignore("Local passenger catalogue is not installed.");
+        static AnimePeopleCatalogue LoadAnimeCatalogueOrIgnore() {
+            var catalogue = AnimePeopleCatalogueAnchor.Resolve();
+            if (catalogue == null || catalogue.bodies == null || catalogue.bodies.Length == 0) {
+                Assert.Ignore("AnimePeopleCatalogue is not installed.");
             }
             return catalogue;
         }
@@ -104,8 +104,8 @@ namespace Metro.EditModeTests {
 
         [Test]
         public void PassengerEyeFollowTracksHeadingAllowsIndependentLookForcesLod0AndRestoresOnDeparture() {
-            var catalogue = LoadLocalPassengerCatalogueOrIgnore();
-            PassengerCatalogueAnchor.Inject(catalogue);
+            var catalogue = LoadAnimeCatalogueOrIgnore();
+            AnimePeopleCatalogueAnchor.Inject(catalogue);
 
             var rigField = typeof(StationViewFeature).GetField("rig", BindingFlags.Static | BindingFlags.NonPublic);
             Assert.IsNotNull(rigField);
@@ -172,8 +172,8 @@ namespace Metro.EditModeTests {
 
                 Assert.IsTrue(crowdRenderer.View.TryGetActor(followedId, out var actor));
                 Assert.IsTrue(actor.Skin.forceRenderingOff, "Followed passenger must hide its own mesh from the eye camera");
-                var expectedTierMesh = actor.Entry.prefab.GetComponentInChildren<SkinnedMeshRenderer>(true).sharedMesh;
-                Assert.AreSame(expectedTierMesh, actor.Skin.sharedMesh, "Followed passenger uses the active single-tier catalogue mesh");
+                Assert.IsTrue(crowdRenderer.View.AnimeCatalogue.TryGetOutfit(actor.AnimeSpec.Body, actor.AnimeSpec.Outfit.Id, out var expectedOutfit));
+                Assert.AreSame(expectedOutfit.mesh, actor.Skin.sharedMesh, "Followed passenger uses the active anime outfit mesh");
 
                 Assert.IsFalse(cam.orthographic, "Eye follow forces perspective");
                 Assert.AreEqual(75f, cam.fieldOfView, 1e-4f, "Eye follow sets 75° FOV");
@@ -232,8 +232,8 @@ namespace Metro.EditModeTests {
 
         [Test]
         public void CrowdRendererInterpolatesFreezesOnPauseCompactsIdentitiesPicksAndSelectsRampClips() {
-            var catalogue = LoadLocalPassengerCatalogueOrIgnore();
-            PassengerCatalogueAnchor.Inject(catalogue);
+            var catalogue = LoadAnimeCatalogueOrIgnore();
+            AnimePeopleCatalogueAnchor.Inject(catalogue);
 
             var rootGo = Track(new GameObject("CrowdTickWorld"));
             var doc = ParseDocument(
@@ -405,140 +405,6 @@ namespace Metro.EditModeTests {
                     Assert.That(crossTab[p, o], Is.InRange(expectedCell * 0.80, expectedCell * 1.20),
                         $"WalkProfile {p} x Outfit {o} independent");
                 }
-            }
-        }
-
-        [Test]
-        public void PassengerCatalogueFiltersAdultEligibleAndChildEligibleMetadataExplicitly() {
-            var cat = Track(ScriptableObject.CreateInstance<PassengerCatalogue>());
-            var adultOnlyPrefab = Track(new GameObject("adult-only"));
-            var childOnlyPrefab = Track(new GameObject("child-only"));
-            var bothPrefab = Track(new GameObject("both-ages"));
-            var neitherPrefab = Track(new GameObject("neither-age"));
-
-            cat.entries = new[] {
-                new PassengerCatalogueEntry { index = 0, recipe = "adult-only", prefab = adultOnlyPrefab, adultEligible = true, childEligible = false },
-                new PassengerCatalogueEntry { index = 1, recipe = "child-only", prefab = childOnlyPrefab, adultEligible = false, childEligible = true },
-                new PassengerCatalogueEntry { index = 2, recipe = "both-ages", prefab = bothPrefab, adultEligible = true, childEligible = true },
-                new PassengerCatalogueEntry { index = 3, recipe = "neither-age", prefab = neitherPrefab, adultEligible = false, childEligible = false },
-            };
-            cat.Invalidate();
-
-            Assert.AreEqual(2, cat.AdultPoolCount);
-            Assert.AreEqual(2, cat.ChildPoolCount);
-            CollectionAssert.AreEqual(new[] { 0, 2 }, cat.Pool(child: false));
-            CollectionAssert.AreEqual(new[] { 1, 2 }, cat.Pool(child: true));
-
-            for (int id = 1; id <= 200; id++) {
-                Assert.IsTrue(cat.TryGetForSimId(id, out var entry), $"ID {id} resolved");
-                if (PassengerAppearance.IsChild(id)) {
-                    Assert.IsTrue(entry.childEligible, $"Child ID {id} must never receive non-childEligible '{entry.recipe}'");
-                } else {
-                    Assert.IsTrue(entry.adultEligible, $"Adult ID {id} must never receive non-adultEligible '{entry.recipe}'");
-                }
-            }
-        }
-
-        [Test]
-        public void LocalPassengerCatalogueSweepVerifiesAll440EntriesTopologyWeightsLodsAndSampledAnatomy() {
-            var catalogue = LoadLocalPassengerCatalogueOrIgnore();
-            Assert.AreEqual(440, catalogue.entries.Length, "Local passenger library must contain 440 recipes");
-
-            var maleOutfits = new HashSet<string>(StringComparer.Ordinal);
-            var femaleOutfits = new HashSet<string>(StringComparer.Ordinal);
-
-            for (int i = 0; i < catalogue.entries.Length; i++) {
-                var entry = catalogue.entries[i];
-                Assert.IsNotNull(entry, $"Entry {i}");
-                Assert.IsTrue(entry.adultEligible && entry.childEligible, $"{entry.recipe}: must be eligible for both ages");
-                Assert.Greater(entry.triangles, 2000, $"{entry.recipe}: full tris > 2000");
-                Assert.Less(entry.triangles, 11000, $"{entry.recipe}: full tris < 11000");
-
-                if (string.Equals(entry.sex, "male", StringComparison.OrdinalIgnoreCase)) maleOutfits.Add(entry.outfit);
-                else if (string.Equals(entry.sex, "female", StringComparison.OrdinalIgnoreCase)) femaleOutfits.Add(entry.outfit);
-
-                if (string.Equals(entry.garmentShape, "skirt", StringComparison.OrdinalIgnoreCase)) {
-                    Assert.AreEqual("female", entry.sex, $"{entry.recipe}: skirt must belong to female");
-                }
-                if (string.Equals(entry.outfit, "trail", StringComparison.OrdinalIgnoreCase)) {
-                    Assert.AreEqual("female", entry.sex, $"{entry.recipe}: trail outfit must belong to female");
-                }
-                if (string.Equals(entry.outfit, "beach", StringComparison.OrdinalIgnoreCase)) {
-                    Assert.AreEqual("male", entry.sex, $"{entry.recipe}: beach outfit must belong to male");
-                }
-
-                Assert.IsNotNull(entry.prefab, $"{entry.recipe}: prefab bound");
-                var smr = entry.prefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                Assert.IsNotNull(smr, $"{entry.recipe}: SkinnedMeshRenderer present");
-                var fullMesh = smr.sharedMesh;
-                Assert.IsNotNull(fullMesh, $"{entry.recipe}: full mesh present");
-
-                // Finite, grounded vertices.
-                var verts = fullMesh.vertices;
-                Assert.Greater(verts.Length, 0, $"{entry.recipe}: non-empty vertices");
-                float minY = float.MaxValue, maxY = float.MinValue;
-                for (int v = 0; v < verts.Length; v++) {
-                    var p = verts[v];
-                    Assert.IsFalse(float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsNaN(p.z) ||
-                        float.IsInfinity(p.x) || float.IsInfinity(p.y) || float.IsInfinity(p.z),
-                        $"{entry.recipe}: finite vertex {v}");
-                    if (p.y < minY) minY = p.y;
-                    if (p.y > maxY) maxY = p.y;
-                }
-                Assert.That(minY, Is.InRange(-0.15f, 0.15f), $"{entry.recipe}: grounded feet minY={minY}");
-                Assert.That(maxY - minY, Is.InRange(1.2f, 2.2f), $"{entry.recipe}: human height span");
-
-                // Bone weights sum ~ 1 with bone indices < 16.
-                var weights = fullMesh.boneWeights;
-                Assert.AreEqual(verts.Length, weights.Length, $"{entry.recipe}: boneWeights count matches vertices");
-                for (int v = 0; v < weights.Length; v++) {
-                    var bw = weights[v];
-                    float sum = bw.weight0 + bw.weight1 + bw.weight2 + bw.weight3;
-                    Assert.AreEqual(1f, sum, 1e-2f, $"{entry.recipe}: vertex {v} bone weight sum");
-                    if (bw.weight0 > 0f) Assert.Less(bw.boneIndex0, 16, $"{entry.recipe}: boneIndex0 < 16");
-                    if (bw.weight1 > 0f) Assert.Less(bw.boneIndex1, 16, $"{entry.recipe}: boneIndex1 < 16");
-                    if (bw.weight2 > 0f) Assert.Less(bw.boneIndex2, 16, $"{entry.recipe}: boneIndex2 < 16");
-                    if (bw.weight3 > 0f) Assert.Less(bw.boneIndex3, 16, $"{entry.recipe}: boneIndex3 < 16");
-                }
-
-                // Simplified Low mesh budget & bounds parity.
-                var lowMesh = entry.simplifiedMesh?.mesh;
-                Assert.IsNotNull(lowMesh, $"{entry.recipe}: simplifiedMesh present");
-                int lowTris = lowMesh.triangles.Length / 3;
-                Assert.Greater(lowTris, 100, $"{entry.recipe}: simplifiedMesh non-degenerate");
-                Assert.Less(lowTris, entry.triangles, $"{entry.recipe}: simplifiedMesh reduces triangle count");
-                Assert.LessOrEqual(lowTris, 3500, $"{entry.recipe}: simplifiedMesh within LOD2 budget");
-                Assert.AreEqual(fullMesh.bounds.size.y, lowMesh.bounds.size.y, 0.2f, $"{entry.recipe}: Low height bounds parity");
-                Assert.AreEqual(fullMesh.bounds.center.y, lowMesh.bounds.center.y, 0.2f, $"{entry.recipe}: Low vertical center parity");
-            }
-
-            Assert.AreEqual(20, maleOutfits.Count, "Male library must supply 20 distinct outfits");
-            Assert.AreEqual(20, femaleOutfits.Count, "Female library must supply 20 distinct outfits");
-
-            // Sample Escalator_Right and Idle on an instantiated actor and verify finite grounded bounds.
-            var sampleEntry = catalogue.entries[0];
-            var instance = Track(UnityEngine.Object.Instantiate(sampleEntry.prefab));
-            var anim = instance.GetComponentInChildren<Animation>(true);
-            var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            Assert.IsNotNull(anim);
-            Assert.IsNotNull(skin);
-            anim.enabled = false;
-            var bakedMesh = Track(new Mesh { name = "SampledAnatomyBake" });
-            foreach (var clipName in new[] { "Idle", "Escalator_Right" }) {
-                var clip = anim.GetClip(clipName);
-                Assert.IsNotNull(clip, $"Missing clip '{clipName}' on {sampleEntry.recipe}");
-                clip.SampleAnimation(anim.gameObject, clip.length * 0.5f);
-                skin.BakeMesh(bakedMesh);
-                var bVerts = bakedMesh.vertices;
-                Assert.Greater(bVerts.Length, 0);
-                float minY = float.MaxValue, maxY = float.MinValue;
-                for (int v = 0; v < bVerts.Length; v++) {
-                    Assert.IsFalse(float.IsNaN(bVerts[v].x) || float.IsNaN(bVerts[v].y) || float.IsNaN(bVerts[v].z));
-                    if (bVerts[v].y < minY) minY = bVerts[v].y;
-                    if (bVerts[v].y > maxY) maxY = bVerts[v].y;
-                }
-                Assert.That(minY, Is.InRange(-0.2f, 0.25f), $"{clipName}: sampled feet stay grounded (minY={minY})");
-                Assert.That(maxY - minY, Is.InRange(1.2f, 2.2f), $"{clipName}: sampled standing height stays human");
             }
         }
 

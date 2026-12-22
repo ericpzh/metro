@@ -7,7 +7,7 @@ in-app desktop benchmark UI, and `unity/tests/*.test.mjs`.
 
 | Path | Responsibility |
 | --- | --- |
-| `tools/unity-desktop/build-windows.mjs` | Isolated `StandaloneWindows64` builder (`--configuration Release\|Development`, `--out <dir>`, `--no-passengers`, `--no-bundle`, `--msix`, `--steam`). |
+| `tools/unity-desktop/build-windows.mjs` | Isolated `StandaloneWindows64` builder (`--configuration Release\|Development`, `--out <dir>`, `--no-bundle`, `--msix`, `--steam`). |
 | `tools/unity-desktop/pack-windows-exe.mjs` | Portable single-file `.exe` packager (`.preview/unity/StationDesigner.exe`). |
 | `tools/unity-desktop/pack-windows-msix.mjs` / `msix-identity.example.json` | Microsoft Store `.msix` packager (`.preview/unity/StationDesigner-<version>-x64.msix`). |
 | `tools/unity-desktop/pack-windows-steam.mjs` / `deploy-steam.mjs` | Unpacked Steam depot (`steam/depot/`) + SteamPipe VDF packager and SteamCMD uploader (see [metro-unity-steam](../../metro-unity-steam/SKILL.md)). |
@@ -19,8 +19,8 @@ in-app desktop benchmark UI, and `unity/tests/*.test.mjs`.
    `unity/` into `.preview/unity/win-workspace/project`, patches
    `productName: Station Designer` and resizable `1600 × 900` windowed mode
    (`fullscreenMode: 3`) inside the isolated copy, pre-normalizes
-   `UnityConnectSettings.asset`, prepares `StationGameLocalWeb.unity` unless
-   `--no-passengers` is passed, and runs `metro-unity.ps1 build-windows`
+   `UnityConnectSettings.asset`, and runs `metro-unity.ps1 build-windows`
+   on `StationGameLocal.unity`
    (`Metro.Editor.BuildWindows.Run` with LZ4HC compression, deferred train staging, and
    `StationEditorReactOverlay`'s `StreamingAssets/MetroUi/` postprocessor).
 2. `pack-windows-exe.mjs` publishes a self-contained `win-x64` `MetroEditorWebView.exe` and
@@ -42,10 +42,9 @@ in-app desktop benchmark UI, and `unity/tests/*.test.mjs`.
 
 ## Microsoft Store MSIX (`npm run build:unity:msix`)
 
-1. `npm run build:unity:msix` invokes `build-windows.mjs --msix`, which enforces `--no-passengers`
-   (stripping `Generated/Passengers/` and `StationGameLocalWeb.unity` from the isolated
-   `.preview/unity/win-workspace/project` copy so only the public `StationGameLocal.unity` scene
-   is built) and skips the portable SFX wrapper (`--no-bundle`).
+1. `npm run build:unity:msix` invokes `build-windows.mjs --msix`, which builds the clean
+   `StationGameLocal.unity` scene in the isolated `.preview/unity/win-workspace/project` copy
+   and skips the portable SFX wrapper (`--no-bundle`).
 2. `pack-windows-msix.mjs` resolves `makeappx.exe`, `makepri.exe`, and `signtool.exe` from the
    Windows SDK (`C:\Program Files (x86)\Windows Kits\10\bin`) or auto-restores
    `Microsoft.Windows.SDK.BuildTools` into the NuGet cache via `dotnet restore` (no admin needed),

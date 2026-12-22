@@ -19,7 +19,6 @@ const projectDir = join(workspace, 'project')
 const args = process.argv.slice(2)
 let configuration = 'Release'
 let outDir = ''
-let noPassengers = false
 let buildMsix = false
 let buildSteam = false
 let noBundle = false
@@ -36,7 +35,6 @@ let steamRequireRestart = false
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--configuration' && i + 1 < args.length) configuration = args[++i]
   else if (args[i] === '--out' && i + 1 < args.length) outDir = resolve(repo, args[++i])
-  else if (args[i] === '--no-passengers') noPassengers = true
   else if (args[i] === '--msix') buildMsix = true
   else if (args[i] === '--steam') buildSteam = true
   else if (args[i] === '--no-bundle') noBundle = true
@@ -51,17 +49,15 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--description' && i + 1 < args.length) steamDescription = args[++i]
   else if (args[i] === '--require-steam-restart') steamRequireRestart = true
   else if (args[i] === '--help' || args[i] === '-h') {
-    console.log('Usage: node tools/unity-desktop/build-windows.mjs [--configuration Release|Development] [--out .preview/unity/<dir>] [--no-passengers] [--msix [--version 1.0.0.0] [--identity <json>] [--dev-sign]] [--steam [--version 0.1.0] [--steam-config <json>] [--app-id <id> --depot-id <id>] [--set-live <branch>] [--require-steam-restart]] [--no-bundle]')
+    console.log('Usage: node tools/unity-desktop/build-windows.mjs [--configuration Release|Development] [--out .preview/unity/<dir>] [--msix [--version 1.0.0.0] [--identity <json>] [--dev-sign]] [--steam [--version 0.1.0] [--steam-config <json>] [--app-id <id> --depot-id <id>] [--set-live <branch>] [--require-steam-restart]] [--no-bundle]')
     process.exit(0)
   }
 }
 if (buildMsix && buildSteam) {
   throw new Error('Cannot combine --msix and --steam in the same invocation.')
 }
-// Public store builds (Microsoft Store MSIX & Steam depot) always ship the clean public scene
-// without the portable SFX wrapper.
+// Public store builds (Microsoft Store MSIX & Steam depot) skip the portable SFX wrapper.
 if (buildMsix || buildSteam) {
-  noPassengers = true
   noBundle = true
 }
 
@@ -180,13 +176,6 @@ for (const sub of ['Assets', 'Packages', 'ProjectSettings', 'asset-recipes']) {
   const src = join(unityDir, sub)
   if (existsSync(src)) robocopy(src, join(projectDir, sub), ['/MIR', '/MT:16'])
 }
-if (noPassengers) {
-  // Keep public Win64 / MSIX workspaces strictly free of INTERNAL_REVIEW_ONLY passenger assets.
-  rmSync(join(projectDir, 'Assets/StationDesigner/Generated/Passengers'), { recursive: true, force: true })
-  rmSync(join(projectDir, 'Assets/StationDesigner/Generated/Passengers.meta'), { force: true })
-  rmSync(join(projectDir, 'Assets/StationDesigner/Scenes/StationGameLocalCohort.unity'), { force: true })
-  rmSync(join(projectDir, 'Assets/StationDesigner/Scenes/StationGameLocalCohort.unity.meta'), { force: true })
-}
 // StandaloneWindows64 BuildPipeline flips UnityConnectSettings m_Enabled 0 -> 1 inside
 // the project copy; pre-normalize it in the isolated workspace so provenance matches.
 const connectAsset = join(projectDir, 'ProjectSettings/UnityConnectSettings.asset')
@@ -217,23 +206,15 @@ if (!existsSync(join(projectDir, 'Library')) && existsSync(join(unityDir, 'Libra
   robocopy(join(unityDir, 'Library'), join(projectDir, 'Library'), ['/E', '/MT:16'])
 }
 
-// 3. Ensure Win64 build target and scene (+ local soft-human passenger cohort when available)
-// are committed before metro-unity.ps1 snapshots inputs.
+// 3. Ensure Win64 build target and scene are committed before metro-unity.ps1 snapshots inputs.
 const editorExe = resolveUnityEditor()
 const targetMarker = join(workspace, 'target-win64.txt')
-const hasLocalPassengers = !noPassengers
-  && existsSync(join(projectDir, 'Assets/StationDesigner/Generated/Passengers/passenger-library.manifest.json'))
-const localPassengerScene = 'Assets/StationDesigner/Scenes/StationGameLocalCohort.unity'
 const needsBootstrap = !existsSync(join(projectDir, 'Assets/StationDesigner/Scenes/StationGameLocal.unity'))
   || !existsSync(join(projectDir, 'Assets/StationDesigner/Generated/RuntimeCatalogue.asset'))
-const needsPassengerScene = hasLocalPassengers && !existsSync(join(projectDir, localPassengerScene))
-if (needsBootstrap || needsPassengerScene || !existsSync(targetMarker)) {
+if (needsBootstrap || !existsSync(targetMarker)) {
   const prepLog = join(workspace, 'prepare-win64.log')
   const prepArgs = ['-batchmode', '-nographics', '-quit', '-projectPath', projectDir, '-buildTarget', 'Win64', '-logFile', prepLog]
-  if (needsPassengerScene) {
-    prepArgs.push('-executeMethod', 'Metro.Editor.StationLocalProfile.PrepareLocalCohortBuild')
-    await run(editorExe, prepArgs, 'Preparing Win64 scene with local soft-human passenger cohort')
-  } else if (needsBootstrap) {
+  if (needsBootstrap) {
     prepArgs.push('-executeMethod', 'Metro.Editor.StationGameScene.Generate')
     await run(editorExe, prepArgs, 'Bootstrapping StationGameLocal on Win64')
   } else {
@@ -252,10 +233,7 @@ const buildWinArgs = [
   '-ProjectPath', projectDir,
   '-OutputDirectory', outDir,
 ]
-if (hasLocalPassengers) {
-  buildWinArgs.push('-ScenePath', localPassengerScene)
-}
-await run('powershell', buildWinArgs, `Building MetroStation.exe (${configuration}${hasLocalPassengers ? ', with passengers' : ''})`)
+await run('powershell', buildWinArgs, `Building MetroStation.exe (${configuration})`)
 
 const playerDir = join(outDir, `windows-${configuration}`)
 const exePath = join(playerDir, 'MetroStation.exe')

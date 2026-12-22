@@ -440,20 +440,19 @@ namespace Metro.App.Views {
     }
 
     /// <summary>
-    /// One instantiated soft-human passenger. Public so an EditMode/PlayMode test can
-    /// assert the actual prefab, clip and transform the renderer selected instead of
+    /// One instantiated anime passenger actor. Public so an EditMode/PlayMode test can
+    /// assert the actual rig, clip and transform the renderer selected instead of
     /// trusting a counter.
     /// </summary>
     public sealed class PassengerCrowdActor {
         public int SimId;
         public string Recipe = "";
         public GameObject Root;
-        /// <summary>The imported scene root that carries the legacy <see cref="Animation"/>.</summary>
+        /// <summary>The rig root that carries the legacy <see cref="Animation"/>.</summary>
         public GameObject Rig;
         public Animation LegacyAnimation;
         public SkinnedMeshRenderer Skin;
         public StationVisibilityTarget Target;
-        public PassengerCatalogueEntry Entry;
         public PassengerLook Look;
         public bool IsAnime;
         public AnimePersonSpec AnimeSpec;
@@ -461,6 +460,8 @@ namespace Metro.App.Views {
         public SkinnedMeshRenderer BagSkin;
         internal Transform[] AnimeBones;
         internal AnimeContactRig ContactRig;
+        /// <summary>Stride scale baked into this actor's rig (1 for adults, smaller for children).</summary>
+        public float StrideScale => ContactRig != null ? ContactRig.StrideScale : 1f;
         internal AnimeContact.Kind LastContact;
         internal double SampleDistance;
         internal double SampleActivity;
@@ -484,7 +485,6 @@ namespace Metro.App.Views {
         internal bool TargetBound;
         internal bool ActiveInFrame;
         internal bool InInactivePool;
-        internal bool HadToneBlock;
         internal bool ScaleApplied;
         internal bool AnimationDirty = true;
         internal Vector3 LastPosition = new Vector3(float.NaN, float.NaN, float.NaN);
@@ -495,21 +495,12 @@ namespace Metro.App.Views {
         internal Material[] FullMaterials = Array.Empty<Material>();
         internal Mesh FullMesh;
         internal Mesh AppliedMesh;
-        internal bool HasLodMeshes;
-        internal PassengerMeshTier CachedReducedMesh;
-        internal PassengerMeshTier CachedSimplifiedMesh;
         internal int MeshTier = -1;
         internal bool LastOtherLevelLod;
         internal PassengerDetail LastPoseDetail;
         internal bool HasCachedLook;
         internal PassengerDetail CachedLookDetail;
         internal bool HasLodCache;
-        internal Vector3 LastLodCamPos;
-        internal Vector3 LastLodActorPos;
-        internal float LastLodViewScale;
-        internal PassengerDetail LastLodDetail;
-        internal bool LastLodFollowed;
-        internal int LastLodProfile;
         internal Transform RootTransform;
         internal bool RootActive;
         internal bool ForceRenderingOff;
@@ -538,15 +529,10 @@ namespace Metro.App.Views {
     }
 
     /// <summary>
-    /// Renders the real recipe-selected soft-human prefabs. Every actor is a
-    /// <c>Generated/Passengers</c> prefab instantiated at the document position,
-    /// scaled by (width, height, depth) about its feet pivot and posed by sampling a
-    /// clip from its own imported rig at the source's stride/phase.
-    ///
-    /// Deliberately **not** an instanced stand-in: a missing catalogue, recipe, rig
-    /// or clip hides that actor and reports a named diagnostic. Child is a runtime
-        /// scale of the same recipe. Local catalogue entries can provide compact
-        /// skinned tiers using the same ordered joints and bind poses.
+    /// Renders modular anime passenger actors from <see cref="AnimePeopleCatalogue"/>.
+    /// Every actor is instantiated at the document position, scaled by (width, height, depth)
+    /// about its feet pivot and posed by sampling a clip from its body rig at the source's
+    /// stride/phase.
     /// </summary>
     public sealed class PassengerCrowdView : MonoBehaviour {
         public sealed class Diagnostic {
@@ -656,28 +642,6 @@ namespace Metro.App.Views {
         readonly Plane[] frustumPlanes = new Plane[6];
         readonly Vector3[] frustumNormals = new Vector3[6];
         readonly float[] frustumEffectiveDistances = new float[6];
-        readonly Dictionary<(Material baseMat, int toneBucket, StationDrawMode mode), Material> tonedMaterialCache =
-            new Dictionary<(Material, int, StationDrawMode), Material>();
-        readonly Dictionary<(Material[] baseArray, int toneBucket, StationDrawMode mode), Material[]> tonedArrayCache =
-            new Dictionary<(Material[], int, StationDrawMode), Material[]>();
-        readonly Dictionary<Material[], Material[]> nightLitArrayCache =
-            new Dictionary<Material[], Material[]>();
-
-        Material[] UpgradePassengerMaterials(Material[] source) {
-            if (source == null || source.Length == 0) return source;
-            if (nightLitArrayCache.TryGetValue(source, out var cached)) return cached;
-            var upgraded = new Material[source.Length];
-            bool anyChanged = false;
-            for (int i = 0; i < source.Length; i++) {
-                var m = source[i];
-                var u = m != null ? StationCommonMaterials.ResolveNightLitMaterial(m, hasVertexColors: false) : null;
-                upgraded[i] = u;
-                if (!ReferenceEquals(u, m)) anyChanged = true;
-            }
-            var result = anyChanged ? upgraded : source;
-            nightLitArrayCache[source] = result;
-            return result;
-        }
         const int MaxSteadyAnimationSamplesPerFrame = 96;
         const int MaxInitialAnimationSamplesPerFrame = 128;
         const int MaxLodMeshSwapsPerFrame = 48;
@@ -715,7 +679,6 @@ namespace Metro.App.Views {
         /// Null uses <see cref="MaxNewSpawnsPerFrame"/> in PlayMode and unlimited in EditMode.
         /// </summary>
         public int? NewSpawnBudgetOverride { get; set; }
-        PassengerCatalogue catalogue;
         AnimePeopleCatalogue animeCatalogue;
         Shader animeShader;
         Material animeHairMaterial;
@@ -740,29 +703,6 @@ namespace Metro.App.Views {
         public int FrustumCulledThisFrame { get; private set; }
         public double LastSimTime { get; private set; }
         public IReadOnlyList<Diagnostic> Diagnostics => diagnostics;
-        public PassengerCatalogue Catalogue => catalogue;
-        /// <summary>True when the bound catalogue carries at least one simplified Low mesh.</summary>
-        public bool SupportsLowDetail {
-            get {
-                var entries = catalogue?.entries;
-                if (entries == null) return false;
-                for (int i = 0; i < entries.Length; i++) {
-                    if (entries[i]?.simplifiedMesh?.mesh != null) return true;
-                }
-                return false;
-            }
-        }
-
-        public static PassengerCrowdView Build(Transform parent, PassengerCatalogue catalogue,
-            Action<PassengerCrowdActor, PassengerPose> spawned = null, Action<Diagnostic> diagnostic = null) {
-            if (parent == null) throw new ArgumentNullException(nameof(parent));
-            if (catalogue == null) throw new ArgumentNullException(nameof(catalogue));
-            var view = parent.gameObject.AddComponent<PassengerCrowdView>();
-            view.catalogue = catalogue;
-            view.spawned = spawned;
-            view.reportedTo = diagnostic;
-            return view;
-        }
 
         public static PassengerCrowdView Build(Transform parent, AnimePeopleCatalogue animeCatalogue,
             Action<PassengerCrowdActor, PassengerPose> spawned = null, Action<Diagnostic> diagnostic = null) {
@@ -1116,21 +1056,13 @@ namespace Metro.App.Views {
                 int count = Mathf.Min(maxPerDraw, total - offset);
                 contactShadowMatrices.CopyTo(offset, contactShadowSlice, 0, count);
                 Graphics.DrawMeshInstanced(mesh, 0, contactShadowMaterial, contactShadowSlice, count,
-                    null, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+                    null, UnityEngine.Rendering.ShadowCastingMode.Off, false, gameObject.layer);
             }
         }
 
         static void UpdateShadowScales(PassengerCrowdActor actor) {
             actor.ShadowScaleX = Mathf.Max(.2f, (float)actor.Look.Width * .72f);
             actor.ShadowScaleZ = Mathf.Max(.2f, (float)actor.Look.Depth * .72f);
-        }
-
-        static void CacheEntryLodTiers(PassengerCrowdActor actor, PassengerCatalogueEntry entry) {
-            var reduced = entry?.reducedMesh?.mesh != null ? entry.reducedMesh : null;
-            var simplified = entry?.simplifiedMesh?.mesh != null ? entry.simplifiedMesh : null;
-            actor.CachedReducedMesh = reduced;
-            actor.CachedSimplifiedMesh = simplified;
-            actor.HasLodMeshes = reduced != null || simplified != null;
         }
 
         PassengerLook BuildAnimeLook(in AnimePersonSpec spec, PassengerDetail detail) {
@@ -1393,185 +1325,7 @@ namespace Metro.App.Views {
         }
 
         PassengerCrowdActor GetOrSpawn(PassengerPose pose) {
-            if (animeCatalogue != null) return GetOrSpawnAnime(pose);
-            if (actors.TryGetValue(pose.SimId, out var existing)) {
-                RemoveFromInactivePool(existing);
-                if (!existing.HasCachedLook || existing.CachedLookDetail != pose.Detail) {
-                    var nextLook = PassengerAppearance.Look(catalogue, pose.SimId, pose.Detail);
-                    existing.HasCachedLook = true;
-                    existing.CachedLookDetail = pose.Detail;
-                    if (!SameLook(existing.Look, nextLook)) {
-                        existing.Look = nextLook;
-                        UpdateShadowScales(existing);
-                        existing.ScaleApplied = false;
-                        existing.LastToneMode = (StationDrawMode)(-1);
-                        existing.LastToneSectionShader = false;
-                        existing.HasLodCache = false;
-                    }
-                }
-                if (pose.Detail == PassengerDetail.Low && existing.Entry?.simplifiedMesh?.mesh == null)
-                    Diagnose("low-topology-unported", pose.SimId, "Low mesh is not rendered; Full topology is shown");
-                return existing;
-            }
-            if (!catalogue.TryGetForSimId(pose.SimId, out var entry)) {
-                Diagnose("passenger-recipe-missing", pose.SimId,
-                    "no eligible recipe for this stable identity; the stand-in is not used");
-                return null;
-            }
-            if (TryTakeInactive(entry.recipe, out var pooled)) {
-                actors.Remove(pooled.SimId);
-                pooled.SimId = pose.SimId;
-                pooled.Entry = entry;
-                CacheEntryLodTiers(pooled, entry);
-                pooled.Look = PassengerAppearance.Look(catalogue, pose.SimId, pose.Detail);
-                UpdateShadowScales(pooled);
-                pooled.HasCachedLook = true;
-                pooled.CachedLookDetail = pose.Detail;
-                pooled.ScaleApplied = false;
-                pooled.Sampled = false;
-                pooled.AnimationDirty = true;
-                pooled.FrustumCulled = false;
-                pooled.HasPendingTransform = false;
-                pooled.PendingPosition = new Vector3(float.NaN, float.NaN, float.NaN);
-                pooled.PendingHeading = double.NaN;
-                if (pooled.ForceRenderingOff && pooled.Skin != null) {
-                    pooled.Skin.forceRenderingOff = false;
-                    pooled.ForceRenderingOff = false;
-                }
-                pooled.LastPosition = new Vector3(float.NaN, float.NaN, float.NaN);
-                pooled.LastHeading = double.NaN;
-                pooled.Registered = false;
-                pooled.LastBand = int.MinValue;
-                pooled.LastSecondBand = int.MinValue;
-                pooled.LastGradeOwned = false;
-                pooled.LastToneMode = (StationDrawMode)(-1);
-                pooled.LastToneSectionShader = false;
-                pooled.LastOtherLevelLod = false;
-                pooled.MeshTier = -1;
-                pooled.HasLodCache = false;
-                pooled.LastClipName = null;
-                pooled.LastClip = null;
-                pooled.LastClipLength = 0f;
-                pooled.CachedSupportResolver = null;
-                ClearToneBlock(pooled);
-                if (pooled.Root != null) pooled.Root.name = "passenger " + pose.SimId + " " + entry.recipe;
-                actors[pose.SimId] = pooled;
-                if (pose.Detail == PassengerDetail.Low && entry.simplifiedMesh?.mesh == null)
-                    Diagnose("low-topology-unported", pose.SimId, "Low mesh is not rendered; Full topology is shown");
-                return pooled;
-            }
-
-            if (globalNewSpawnsBudgetLeft <= 0) {
-                // Defer excess cold prefab instantiations by 1 frame during train-alighting bursts.
-                return null;
-            }
-            if (globalNewSpawnsBudgetLeft < int.MaxValue) globalNewSpawnsBudgetLeft--;
-
-            var root = Instantiate(entry.prefab, transform);
-            root.name = "passenger " + pose.SimId + " " + entry.recipe;
-            var animation = root.GetComponentInChildren<Animation>(true);
-            if (animation == null) {
-                Diagnose("passenger-rig-missing", pose.SimId, entry.recipe + " has no imported Animation component");
-                DestroyNow(root);
-                return null;
-            }
-            var skin = root.GetComponentInChildren<SkinnedMeshRenderer>(true);
-            if (skin == null) {
-                Diagnose("passenger-mesh-missing", pose.SimId, entry.recipe + " has no imported SkinnedMeshRenderer");
-                DestroyNow(root);
-                return null;
-            }
-            // Poses are sampled manually; a legacy Animation that also plays would
-            // overwrite the sample on its own update. Fixed generous local bounds allow
-            // frustum culling offscreen actors without clipping or bone-skinning behind the camera.
-            animation.enabled = false;
-            skin.updateWhenOffscreen = false;
-            skin.skinnedMotionVectors = false;
-            skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            if (Application.isPlaying && !Application.isEditor) skin.receiveShadows = false;
-            skin.localBounds = new Bounds(new Vector3(0f, 0.9f, 0f), new Vector3(1.4f, 2.2f, 1.4f));
-            var rawOriginals = skin.sharedMaterials != null ? (Material[])skin.sharedMaterials.Clone() : Array.Empty<Material>();
-            var originals = UpgradePassengerMaterials(rawOriginals);
-            if (!ReferenceEquals(originals, rawOriginals)) skin.sharedMaterials = originals;
-
-            var target = root.GetComponent<StationVisibilityTarget>() ?? root.AddComponent<StationVisibilityTarget>();
-            target.Configure(StationPartRole.Actor, Array.Empty<int>(), isParked: true);
-            target.Refresh();
-            // Start hidden through the target so authored eligibility stays true while Skin.enabled starts false.
-            target.Apply(StationDrawMode.Hidden, null);
-
-            var fullMesh = skin.sharedMesh;
-            var actor = new PassengerCrowdActor {
-                SimId = pose.SimId, Recipe = entry.recipe, Root = root, RootTransform = root.transform,
-                Rig = animation.gameObject, LegacyAnimation = animation, Skin = skin, Target = target, Entry = entry,
-                Look = PassengerAppearance.Look(catalogue, pose.SimId, pose.Detail),
-                HasCachedLook = true,
-                CachedLookDetail = pose.Detail,
-                OriginalMaterials = originals,
-                FullMaterials = originals,
-                FullMesh = fullMesh,
-                AppliedMesh = fullMesh,
-            };
-            UpdateShadowScales(actor);
-            CacheEntryLodTiers(actor, entry);
-            var names = catalogue.clipSet?.clipNames ?? Array.Empty<string>();
-            for (int i = 0; i < names.Length; i++) {
-                var clip = animation.GetClip(names[i]);
-                if (clip != null) actor.Clips[names[i]] = clip;
-            }
-            if (actor.Clips.Count == 0) {
-                Diagnose("passenger-clip-missing", pose.SimId, entry.recipe + " resolved none of the catalogue's clips");
-                DestroyNow(root);
-                return null;
-            }
-            target.ModeApplied += mode => OnActorModeApplied(actor, mode);
-            actors[pose.SimId] = actor;
-            actor.Root.SetActive(false);
-            actor.RootActive = false;
-            if (pose.Detail == PassengerDetail.Low && entry.simplifiedMesh?.mesh == null)
-                Diagnose("low-topology-unported", pose.SimId, "Low mesh is not rendered; Full topology is shown");
-            return actor;
-        }
-
-        void SelectActorMesh(PassengerCrowdActor actor, PassengerDetail detail, in LodCameraParams lod, int followId) {
-            if (!actor.HasLodMeshes) return;
-            var activeTier = ModelDetailTiers.Active;
-            int desired = activeTier == ModelDetailTier.Low || detail == PassengerDetail.Low ? 2
-                : activeTier == ModelDetailTier.Balanced ? 1
-                : 0;
-            if (actor.HasLodCache && actor.MeshTier == desired) return;
-            var reduced = actor.CachedReducedMesh;
-            var simplified = actor.CachedSimplifiedMesh;
-            var chosen = desired == 2 ? simplified ?? reduced : desired == 1 ? reduced : null;
-            var mesh = chosen?.mesh ?? actor.FullMesh;
-            actor.MeshTier = desired;
-            actor.HasLodCache = true;
-            actor.LastLodDetail = detail;
-            actor.LastLodProfile = (int)activeTier;
-            if (ReferenceEquals(actor.AppliedMesh, mesh)) return;
-
-            LodSwapsThisFrame++;
-            ClearToneBlock(actor);
-            actor.LastToneMode = (StationDrawMode)(-1);
-            actor.OriginalMaterials = chosen?.materials != null ? UpgradePassengerMaterials(chosen.materials) : actor.FullMaterials;
-            actor.Skin.sharedMesh = mesh;
-            actor.AppliedMesh = mesh;
-            var desiredQuality = desired >= 1 ? SkinQuality.Bone2 : SkinQuality.Auto;
-            if (actor.Skin.quality != desiredQuality) actor.Skin.quality = desiredQuality;
-            var currentMode = actor.Target != null ? actor.Target.LastMode : StationDrawMode.Base;
-            bool syncToneWillWriteMaterials =
-                actor.Target != null &&
-                currentMode == StationDrawMode.Base &&
-                !actor.Target.SectionShaderActive &&
-                Math.Abs(actor.Look.Tone - 1.0) >= 1e-9 &&
-                actor.OriginalMaterials != null &&
-                actor.OriginalMaterials.Length > 0;
-            if (actor.Target != null) {
-                actor.Target.SetBaseMaterials(actor.Skin, actor.OriginalMaterials, applyToRenderer: !syncToneWillWriteMaterials);
-            } else {
-                actor.Skin.sharedMaterials = actor.OriginalMaterials;
-            }
-            SyncActorTone(actor, currentMode);
+            return animeCatalogue != null ? GetOrSpawnAnime(pose) : null;
         }
 
         static AnimationClip ResolveClip(PassengerCrowdActor actor, string clipName, out float clipLength) {
@@ -1770,7 +1524,6 @@ namespace Metro.App.Views {
                 SetActorForceRenderingOff(actor, isFollowed);
             }
 
-            SelectActorMesh(actor, pose.Detail, in lodParams, followId);
             var currentMode = (world != null && actor.Target != null) ? actor.Target.LastMode : StationDrawMode.Base;
             bool currentSectionShader = actor.Target != null && actor.Target.SectionShaderActive;
             if (actor.LastToneMode != currentMode || actor.LastToneSectionShader != currentSectionShader) {
@@ -1817,9 +1570,7 @@ namespace Metro.App.Views {
             if (activity == PassengerActivity.Escalator || activity == PassengerActivity.EscalatorLeft) {
                 if (pose.RideSeconds > 0)
                     activityTime = PassengerAppearance.RailTimeline(pose.RideProgress * pose.RideSeconds, pose.RideSeconds, pose.RailVariant);
-                activity = actor.IsAnime
-                    ? AnimePeopleGenerator.DisplayedActivity(activity, in actor.AnimeSpec, activityTime)
-                    : PassengerAppearance.DisplayedActivity(activity, actor.Entry, activityTime);
+                activity = AnimePeopleGenerator.DisplayedActivity(activity, in actor.AnimeSpec, activityTime);
             }
             string clipName;
             float time;
@@ -1832,16 +1583,14 @@ namespace Metro.App.Views {
                 } else {
                     // WalkDistance already includes the simulation multiplier. Account for
                     // the stride actually baked for each skeleton, especially children.
-                    double distance = actor.IsAnime ? pose.WalkDistance / actor.ContactRig.StrideScale : pose.WalkDistance;
+                    double distance = pose.WalkDistance / actor.ContactRig.StrideScale;
                     var gait = PassengerAppearance.Gait(in actor.Look, distance, pose.WalkPhase, pose.WalkWeight);
                     clipName = PassengerAppearance.WalkClipName(actor.Look.WalkProfile);
                     time = (float)gait.SampleTime;
                 }
                 chosen = ResolveClip(actor, clipName, out _);
             } else {
-                int hand = actor.IsAnime
-                    ? AnimePeopleGenerator.ActionMode(in actor.AnimeSpec, activity, pose.PreferredHand)
-                    : PassengerAppearance.ActionMode(pose.SimId, actor.Entry, activity, pose.PreferredHand);
+                int hand = AnimePeopleGenerator.ActionMode(in actor.AnimeSpec, activity, pose.PreferredHand);
                 clipName = CachedActivityClipName(activity, actor.Look.WalkProfile, hand);
                 chosen = ResolveClip(actor, clipName, out float clipLength);
                 time = (float)PassengerAppearance.ActivitySampleTime(activity, activityTime, chosen != null ? clipLength : 0f);
@@ -1946,15 +1695,6 @@ namespace Metro.App.Views {
                     actor.RootActive = true;
                 }
             }
-            var rig = StationViewFeature.Active;
-            var cam = rig != null && rig.viewCamera != null ? rig.viewCamera : Camera.main;
-            var lodCamera = FrustumCameraOverride != null
-                ? FrustumCameraOverride
-                : (StationExplodedView.IsStandaloneActive
-                    ? StationViewFeature.ActiveExploded?.ViewerCamera : cam);
-            int followId = rig?.Visibility != null ? rig.Visibility.State.FollowPassenger : 0;
-            var lodParams = new LodCameraParams(lodCamera);
-            SelectActorMesh(actor, actor.LastPoseDetail, in lodParams, followId);
             SyncActorTone(actor, mode);
         }
 
@@ -2053,143 +1793,12 @@ namespace Metro.App.Views {
             return false;
         }
 
-        static bool SameLook(PassengerLook a, PassengerLook b) =>
-            Math.Abs(a.Width - b.Width) < 1e-9 &&
-            Math.Abs(a.Height - b.Height) < 1e-9 &&
-            Math.Abs(a.Depth - b.Depth) < 1e-9 &&
-            Math.Abs(a.Tone - b.Tone) < 1e-9 &&
-            a.WalkProfile == b.WalkProfile &&
-            a.IsChild == b.IsChild;
-
-        void ClearToneBlock(PassengerCrowdActor actor) {
-            if (actor == null || !actor.HadToneBlock || actor.Skin == null) return;
-            int count = actor.OriginalMaterials != null ? actor.OriginalMaterials.Length : 0;
-            for (int i = 0; i < count; i++) actor.Skin.SetPropertyBlock(null, i);
-            actor.HadToneBlock = false;
-            actor.LastToneMode = (StationDrawMode)(-1);
-            actor.LastToneSectionShader = false;
-        }
-
-        Material[] GetSharedTonedMaterials(Material[] originals, int toneBucket, StationDrawMode mode, bool applyTranslucentStyle) {
-            var arrKey = (originals, toneBucket, mode);
-            if (tonedArrayCache.TryGetValue(arrKey, out var cachedArr)) return cachedArr;
-            float tone = toneBucket / 20f;
-            bool translucent = applyTranslucentStyle && (mode == StationDrawMode.Ghost || mode == StationDrawMode.Clear);
-            float opacity = mode == StationDrawMode.Clear
-                ? StationVisibilityPalette.ClearOpacity
-                : StationVisibilityPalette.GhostOpacity;
-            var result = new Material[originals.Length];
-            for (int i = 0; i < originals.Length; i++) {
-                var material = originals[i];
-                if (material == null) { result[i] = null; continue; }
-                var matKey = (material, toneBucket, mode);
-                if (!tonedMaterialCache.TryGetValue(matKey, out var toned) || toned == null) {
-                    toned = new Material(material) { name = material.name + " tone" + toneBucket + "_" + mode };
-                    int property = -1;
-                    if (toned.HasProperty(GltfBaseProp)) property = GltfBaseProp;
-                    else if (toned.HasProperty(BaseColorProp)) property = BaseColorProp;
-                    else if (toned.HasProperty(ColorProp)) property = ColorProp;
-                    if (property >= 0) {
-                        var original = toned.GetColor(property);
-                        var tinted = new Color(original.r * tone, original.g * tone, original.b * tone, original.a);
-                        if (translucent) {
-                            float resolvedAlpha = original.a < .999f ? original.a * opacity : opacity;
-                            if (original.a >= .999f) tinted = Color.Lerp(tinted, new Color(.42f, .455f, .502f, 1f), .7f);
-                            tinted.a = resolvedAlpha;
-                        }
-                        toned.SetColor(property, tinted);
-                    }
-                    tonedMaterialCache[matKey] = toned;
-                }
-                result[i] = toned;
-            }
-            tonedArrayCache[arrKey] = result;
-            return result;
-        }
-
-        void DisposeTonedMaterials() {
-            foreach (var mat in tonedMaterialCache.Values) {
-                if (mat != null) DestroyNow(mat);
-            }
-            tonedMaterialCache.Clear();
-            tonedArrayCache.Clear();
-            nightLitArrayCache.Clear();
-        }
-
         void SyncActorTone(PassengerCrowdActor actor, StationDrawMode mode) {
             if (actor == null || actor.Skin == null || mode == StationDrawMode.Hidden) return;
-            if (actor.IsAnime) {
-                bool sec = actor.Target != null && actor.Target.SectionShaderActive;
-                SyncAnimePropertyBlocks(actor);
-                actor.LastToneMode = mode;
-                actor.LastToneSectionShader = sec;
-                return;
-            }
-            double tone = actor.Look.Tone;
-            bool hasSectionPlane = actor.Target != null && actor.Target.SectionShaderActive;
-            if (Math.Abs(tone - 1.0) < 1e-9) {
-                if (actor.HadToneBlock && !hasSectionPlane) ClearToneBlock(actor);
-                actor.LastToneMode = mode;
-                actor.LastToneSectionShader = hasSectionPlane;
-                return;
-            }
-            var materials = actor.OriginalMaterials;
-            if (materials == null || materials.Length == 0) return;
-
-            // Without an active section plane, use bounded shared toned materials (20-step buckets)
-            // instead of per-actor MaterialPropertyBlocks so URP's SRP Batcher batches all passengers
-            // across Base, Ghost, and Clear modes.
-            if (!hasSectionPlane) {
-                if (actor.HadToneBlock) ClearToneBlock(actor);
-                if (actor.LastToneMode == mode && !actor.LastToneSectionShader) return;
-                var currentMats = mode == StationDrawMode.Base ? null : actor.Skin.sharedMaterials;
-                var sourceMats = (currentMats != null && currentMats.Length > 0) ? currentMats : materials;
-                if (sourceMats == null || sourceMats.Length == 0) return;
-                int bucket = Mathf.Clamp(Mathf.RoundToInt((float)tone * 20f), 10, 30);
-                // When mode is Ghost/Clear, StationVisibilityTarget has already swapped Skin.sharedMaterials
-                // to the translucent Ghost/Clear material (carrying 0.35/0.25 alpha and desaturation).
-                // Only apply the translucent alpha/tint fallback when sourceMats fell back to raw base materials.
-                bool applyTranslucentStyle = mode != StationDrawMode.Base && ReferenceEquals(sourceMats, materials);
-                var sharedToned = GetSharedTonedMaterials(sourceMats, bucket, mode, applyTranslucentStyle);
-                actor.Skin.sharedMaterials = sharedToned;
-                actor.LastToneMode = mode;
-                actor.LastToneSectionShader = false;
-                return;
-            }
-
-            if (actor.HadToneBlock && actor.LastToneMode == mode && actor.LastToneSectionShader) return;
-            toneBlock ??= new MaterialPropertyBlock();
-            bool translucent = mode == StationDrawMode.Ghost || mode == StationDrawMode.Clear;
-            float opacity = mode == StationDrawMode.Clear
-                ? StationVisibilityPalette.ClearOpacity
-                : StationVisibilityPalette.GhostOpacity;
-
-            for (int i = 0; i < materials.Length; i++) {
-                var material = materials[i];
-                if (material == null) continue;
-                int property = -1;
-                if (material.HasProperty(GltfBaseProp)) property = GltfBaseProp;
-                else if (material.HasProperty(BaseColorProp)) property = BaseColorProp;
-                else if (material.HasProperty(ColorProp)) property = ColorProp;
-                if (property < 0) continue;
-                var original = material.GetColor(property);
-                var tinted = new Color(original.r * (float)tone, original.g * (float)tone,
-                    original.b * (float)tone, original.a);
-                if (translucent) {
-                    float resolvedAlpha = original.a < .999f ? original.a * opacity : opacity;
-                    if (original.a >= .999f) tinted = Color.Lerp(tinted, new Color(.42f, .455f, .502f, 1f), .7f);
-                    tinted.a = resolvedAlpha;
-                }
-                toneBlock.Clear();
-                if (hasSectionPlane) actor.Skin.GetPropertyBlock(toneBlock, i);
-                toneBlock.SetColor(property, tinted);
-                // One material index at a time: a raw outfit colour must not be
-                // replaced by another region's colour.
-                actor.Skin.SetPropertyBlock(toneBlock, i);
-            }
-            actor.HadToneBlock = true;
+            bool sec = actor.Target != null && actor.Target.SectionShaderActive;
+            SyncAnimePropertyBlocks(actor);
             actor.LastToneMode = mode;
-            actor.LastToneSectionShader = true;
+            actor.LastToneSectionShader = sec;
         }
 
         void Diagnose(string code, int simId, string detail) {
@@ -2218,7 +1827,6 @@ namespace Metro.App.Views {
             seen.Clear();
             contactShadowMatrices.Clear();
             if (contactShadowMaterial != null) { DestroyNow(contactShadowMaterial); contactShadowMaterial = null; }
-            DisposeTonedMaterials();
             DisposeAnimeMaterials();
             diagnostics.Clear();
             reported.Clear();
@@ -2241,7 +1849,6 @@ namespace Metro.App.Views {
             seen.Clear();
             contactShadowMatrices.Clear();
             if (contactShadowMaterial != null) { DestroyNow(contactShadowMaterial); contactShadowMaterial = null; }
-            DisposeTonedMaterials();
             DisposeAnimeMaterials();
             diagnostics.Clear();
             reported.Clear();
@@ -2254,13 +1861,11 @@ namespace Metro.App.Views {
     }
 
     /// <summary>
-    /// Packet H's station-world renderer. It owns the per-world crowd view, role
+    /// Station-world crowd renderer. It owns the per-world crowd view, role
     /// <c>actors</c>, and reads the plain pose feed once per committed simulation
-    /// frame. Runtime rendering prefers the modular anime people catalogue
-    /// (<see cref="AnimePeopleCatalogueAnchor.Resolve"/>) and falls back to the
-    /// local soft-human <see cref="PassengerCatalogueAnchor.Resolve"/> when
-    /// explicitly injected or when anime assets are absent; without either
-    /// catalogue it reports <c>passenger-catalogue-missing</c> and draws nothing.
+    /// frame. Renders the modular anime people catalogue
+    /// (<see cref="AnimePeopleCatalogueAnchor.Resolve"/>); without it reports
+    /// <c>passenger-catalogue-missing</c> and draws nothing.
     ///
     /// The host snapshots one renderer instance into every staged world, so all
     /// state is keyed by <see cref="StationWorldView"/>: a replaced world's
@@ -2420,28 +2025,17 @@ namespace Metro.App.Views {
             states[context.World] = state;
             newest = state;
             Current = this;
-            var animeCatalogue = PassengerCatalogueAnchor.HasExplicitInjection ? null : AnimePeopleCatalogueAnchor.Resolve();
-            if (animeCatalogue != null) {
-                var animeReport = animeCatalogue.Verify();
-                for (int i = 0; i < animeReport.Problems.Length; i++)
-                    context.ReportUnresolved("anime-catalogue-invalid", "catalogue", animeReport.Problems[i], animeReport.Problems[i]);
-                state.View = PassengerCrowdView.Build(context.RoleRoot(Role), animeCatalogue,
-                    null,
-                    diagnostic => context.ReportUnresolved(diagnostic.Code, "actor", "passenger:" + diagnostic.SimId, diagnostic.Detail));
-                state.View.BindWorld(context.World, state.Support);
-                return;
-            }
-            var catalogue = PassengerCatalogueAnchor.Resolve();
-            if (catalogue == null) {
+            var animeCatalogue = AnimePeopleCatalogueAnchor.Resolve();
+            if (animeCatalogue == null) {
                 state.MissingCatalogue = true;
                 context.ReportUnresolved("passenger-catalogue-missing", "renderer", Role,
-                    "No local PassengerCatalogue is bound; the soft-human crowd is not installed (no stand-in is selected).");
+                    "No AnimePeopleCatalogue is bound; the anime crowd is not installed (no stand-in is selected).");
                 return;
             }
-            var report = catalogue.Verify();
-            for (int i = 0; i < report.Problems.Length; i++)
-                context.ReportUnresolved("passenger-catalogue-invalid", "catalogue", report.Problems[i], report.Problems[i]);
-            state.View = PassengerCrowdView.Build(context.RoleRoot(Role), catalogue,
+            var animeReport = animeCatalogue.Verify();
+            for (int i = 0; i < animeReport.Problems.Length; i++)
+                context.ReportUnresolved("anime-catalogue-invalid", "catalogue", animeReport.Problems[i], animeReport.Problems[i]);
+            state.View = PassengerCrowdView.Build(context.RoleRoot(Role), animeCatalogue,
                 null,
                 diagnostic => context.ReportUnresolved(diagnostic.Code, "actor", "passenger:" + diagnostic.SimId, diagnostic.Detail));
             state.View.BindWorld(context.World, state.Support);
@@ -2471,7 +2065,7 @@ namespace Metro.App.Views {
             }
             if (view == null && state != null && state.Context != null &&
                 (state.World == null || !state.World.IsDisposed)) {
-                var animeCatalogue = PassengerCatalogueAnchor.HasExplicitInjection ? null : AnimePeopleCatalogueAnchor.Resolve();
+                var animeCatalogue = AnimePeopleCatalogueAnchor.Resolve();
                 if (animeCatalogue != null) {
                     state.MissingCatalogue = false;
                     state.CachedDocument = document ?? state.Context.Document;
@@ -2483,25 +2077,6 @@ namespace Metro.App.Views {
                         diagnostic => state.Context.ReportUnresolved(diagnostic.Code, "actor",
                             "passenger:" + diagnostic.SimId, diagnostic.Detail));
                     view.BindWorld(state.World, state.Support);
-                } else {
-                    var catalogue = PassengerCatalogueAnchor.Resolve();
-                    if (catalogue != null) {
-                        state.MissingCatalogue = false;
-                        var report = catalogue.Verify();
-                        for (int i = 0; i < report.Problems.Length; i++) {
-                            state.Context.ReportUnresolved("passenger-catalogue-invalid", "catalogue",
-                                report.Problems[i], report.Problems[i]);
-                        }
-                        state.CachedDocument = document ?? state.Context.Document;
-                        state.Support = state.CachedDocument != null
-                            ? new PassengerSupportResolver(state.CachedDocument, index ?? state.Context.Index)
-                            : null;
-                        view = state.View = PassengerCrowdView.Build(state.Context.RoleRoot(Role), catalogue,
-                            null,
-                            diagnostic => state.Context.ReportUnresolved(diagnostic.Code, "actor",
-                                "passenger:" + diagnostic.SimId, diagnostic.Detail));
-                        view.BindWorld(state.World, state.Support);
-                    }
                 }
             }
             if (view == null) return;

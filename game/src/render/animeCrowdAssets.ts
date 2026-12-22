@@ -278,6 +278,20 @@ class AnimeCrowdAssetStore {
 
   private listeners = new Set<ReadyListener>()
   private loader: THREE.TextureLoader | null = null
+  private activeUsers = 0
+
+  retain(): void {
+    this.activeUsers++
+  }
+
+  release(): void {
+    if (this.activeUsers > 0) this.activeUsers--
+    if (this.activeUsers === 0) this.disposeAll()
+  }
+
+  getActiveUserCount(): number {
+    return this.activeUsers
+  }
 
   private canFetchInBrowser(): boolean {
     return typeof window !== 'undefined' && typeof fetch === 'function'
@@ -561,4 +575,16 @@ export function releaseAnimeCrowdTier(detail: ModelDetail): void {
 
 export function disposeAnimeCrowdAssets(): void {
   animeCrowdAssets.disposeAll()
+}
+
+export function retainAnimeCrowdAssets(): void {
+  animeCrowdAssets.retain()
+}
+
+export function releaseAnimeCrowdAssets(): void {
+  animeCrowdAssets.release()
+}
+
+export function animeCrowdActiveUsers(): number {
+  return animeCrowdAssets.getActiveUserCount()
 }

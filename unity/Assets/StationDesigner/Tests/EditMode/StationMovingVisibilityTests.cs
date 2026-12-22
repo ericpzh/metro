@@ -16,26 +16,27 @@ using UnityEngine;
 namespace Metro.EditModeTests {
     /// <summary>
     /// Deterministic two-floor presentation regressions for unified storey visibility across
-    /// stationary cells/modules, soft-human crowd actors, train formations and pooled road
+    /// stationary cells/modules, anime crowd actors, train formations and pooled road
     /// vehicles — independent of any demo save or boarding schedule.
     /// </summary>
     public sealed class StationMovingVisibilityTests {
         GameObject root;
-        PassengerCatalogue fallbackPassengerCatalogue;
+        AnimePeopleCatalogue fallbackAnimeCatalogue;
         Mesh fallbackMesh;
         Material fallbackMaterial;
+        Texture2D fallbackAtlas;
         readonly List<AnimationClip> fallbackClips = new List<AnimationClip>();
 
         [SetUp]
         public void SetUp() {
-            PassengerCatalogueAnchor.ClearInjection();
+            AnimePeopleCatalogueAnchor.ClearInjection();
             PassengerPoseFeeds.Clear();
             root = new GameObject("StationMovingVisibilityTests");
         }
 
         [TearDown]
         public void TearDown() {
-            PassengerCatalogueAnchor.ClearInjection();
+            AnimePeopleCatalogueAnchor.ClearInjection();
             PassengerPoseFeeds.Clear();
             if (root != null) UnityEngine.Object.DestroyImmediate(root);
             root = null;
@@ -45,10 +46,12 @@ namespace Metro.EditModeTests {
             fallbackClips.Clear();
             if (fallbackMaterial != null) UnityEngine.Object.DestroyImmediate(fallbackMaterial);
             fallbackMaterial = null;
+            if (fallbackAtlas != null) UnityEngine.Object.DestroyImmediate(fallbackAtlas);
+            fallbackAtlas = null;
             if (fallbackMesh != null) UnityEngine.Object.DestroyImmediate(fallbackMesh);
             fallbackMesh = null;
-            if (fallbackPassengerCatalogue != null) UnityEngine.Object.DestroyImmediate(fallbackPassengerCatalogue);
-            fallbackPassengerCatalogue = null;
+            if (fallbackAnimeCatalogue != null) UnityEngine.Object.DestroyImmediate(fallbackAnimeCatalogue);
+            fallbackAnimeCatalogue = null;
         }
 
         sealed class TwoFloorFixture : IDisposable {
@@ -168,8 +171,8 @@ namespace Metro.EditModeTests {
             var read = StationDocumentReader.Read(docJson.ToString(Formatting.None), StationSource.None);
             Assert.IsNotNull(read?.Document);
 
-            var passengerCatalogue = ResolveOrBuildPassengerCatalogue();
-            PassengerCatalogueAnchor.Inject(passengerCatalogue);
+            var animeCatalogue = ResolveOrBuildAnimeCatalogue();
+            AnimePeopleCatalogueAnchor.Inject(animeCatalogue);
 
             var runtimeCatalogue = AssetDatabase.LoadAssetAtPath<RuntimeCatalogue>(RuntimeCatalogue.AssetPath);
             var trainCatalogue = AssetDatabase.LoadAssetAtPath<TrainCatalogue>(TrainCatalogue.AssetPath);
@@ -213,11 +216,11 @@ namespace Metro.EditModeTests {
             };
         }
 
-        PassengerCatalogue ResolveOrBuildPassengerCatalogue() {
-            var existing = AssetDatabase.LoadAssetAtPath<PassengerCatalogue>(PassengerCatalogue.AssetPath);
-            if (existing != null && existing.Count > 0) return existing;
+        AnimePeopleCatalogue ResolveOrBuildAnimeCatalogue() {
+            var existing = AnimePeopleCatalogueAnchor.Resolve();
+            if (existing != null && existing.bodies != null && existing.bodies.Length > 0) return existing;
 
-            fallbackMesh = new Mesh { name = "fallback-passenger-mesh" };
+            fallbackMesh = new Mesh { name = "fallback-anime-mesh" };
             fallbackMesh.vertices = new[] {
                 new Vector3(-0.25f, 0f, -0.15f),
                 new Vector3(0.25f, 0f, -0.15f),
@@ -227,46 +230,45 @@ namespace Metro.EditModeTests {
             fallbackMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             fallbackMesh.RecalculateNormals();
             fallbackMesh.RecalculateBounds();
+            fallbackAtlas = new Texture2D(2, 2);
 
-            var shader = Shader.Find("Shader Graphs/glTF-pbrMetallicRoughness") ??
-                         Shader.Find("Universal Render Pipeline/Lit") ??
-                         Shader.Find("Unlit/Color");
-            fallbackMaterial = new Material(shader) { name = "fallback-outfit" };
-            if (fallbackMaterial.HasProperty("baseColorFactor")) fallbackMaterial.SetColor("baseColorFactor", new Color(0.8f, 0.3f, 0.2f, 1f));
-            if (fallbackMaterial.HasProperty("_BaseColor")) fallbackMaterial.SetColor("_BaseColor", new Color(0.8f, 0.3f, 0.2f, 1f));
-
-            var prefab = new GameObject("soft-male-commuter-none");
+            var prefab = new GameObject("fallback-anime-rig");
             prefab.transform.SetParent(root.transform, false);
             prefab.SetActive(false);
-            var anim = prefab.AddComponent<Animation>();
-            string[] clipNames = { "Idle", "WalkA", "WalkB", "WalkC", "WalkD", "WalkE", "WalkF", "WalkM", "Wait", "Lift" };
-            var clipSet = new PassengerClipSet { clipNames = clipNames };
+            var hips = new GameObject("Hips");
+            hips.transform.SetParent(prefab.transform, false);
+            prefab.AddComponent<Animation>();
+
+            string[] clipNames = { "Idle", "WalkSlow", "Walk", "WalkFast", "Wait", "Lift" };
+            var clipAssets = new AnimationClip[clipNames.Length];
             for (int i = 0; i < clipNames.Length; i++) {
                 var clip = new AnimationClip { name = clipNames[i], legacy = true };
-                anim.AddClip(clip, clipNames[i]);
+                clipAssets[i] = clip;
                 fallbackClips.Add(clip);
             }
-            var skinGo = new GameObject("Body");
-            skinGo.transform.SetParent(prefab.transform, false);
-            var skin = skinGo.AddComponent<SkinnedMeshRenderer>();
-            skin.sharedMesh = fallbackMesh;
-            skin.sharedMaterial = fallbackMaterial;
-            skin.localBounds = fallbackMesh.bounds;
 
-            fallbackPassengerCatalogue = ScriptableObject.CreateInstance<PassengerCatalogue>();
-            fallbackPassengerCatalogue.clipSet = clipSet;
-            fallbackPassengerCatalogue.entries = new[] {
-                new PassengerCatalogueEntry {
-                    index = 0,
-                    recipe = "soft-male-commuter-none",
-                    sex = "male",
-                    outfit = "commuter",
-                    accessory = "none",
-                    prefab = prefab,
-                },
-            };
-            fallbackPassengerCatalogue.Invalidate();
-            return fallbackPassengerCatalogue;
+            var bodies = new List<AnimeBodyRigAsset>();
+            var outfits = new List<AnimeOutfitAsset>();
+            foreach (AnimePersonBody b in new[] { AnimePersonBody.Woman, AnimePersonBody.Man, AnimePersonBody.Boy, AnimePersonBody.Girl }) {
+                bodies.Add(new AnimeBodyRigAsset {
+                    body = b,
+                    rigPrefab = prefab,
+                    boneNames = new[] { "Hips" },
+                    clipNames = clipNames,
+                    clips = clipAssets,
+                    walkProfiles = PassengerAppearance.DefaultWalkProfiles,
+                });
+                foreach (var def in AnimeOutfitCatalog.EligibleFor(b)) {
+                    outfits.Add(new AnimeOutfitAsset { body = b, outfitId = def.Id, mesh = fallbackMesh, atlas = fallbackAtlas });
+                }
+            }
+            fallbackAnimeCatalogue = ScriptableObject.CreateInstance<AnimePeopleCatalogue>();
+            fallbackAnimeCatalogue.bodies = bodies.ToArray();
+            fallbackAnimeCatalogue.outfits = outfits.ToArray();
+            fallbackAnimeCatalogue.hairRamp = fallbackAtlas;
+            fallbackAnimeCatalogue.bagAtlas = fallbackAtlas;
+            fallbackAnimeCatalogue.Invalidate();
+            return fallbackAnimeCatalogue;
         }
 
         static PassengerPose Pose(int simId, double x, double y, double z,
@@ -363,12 +365,7 @@ namespace Metro.EditModeTests {
             var view = fixture.Crowd.View;
             Assert.IsNotNull(view);
 
-            // Pick a SimId whose Tone != 1 so property-block ghost alpha is exercised alongside material alpha.
             int walkerId = 17;
-            for (int candidate = 1; candidate < 80; candidate++) {
-                var look = PassengerAppearance.Look(view.Catalogue, candidate);
-                if (Math.Abs(look.Tone - 1.0) > 1e-3) { walkerId = candidate; break; }
-            }
             int liftRiderId = walkerId + 100;
 
             // 1) Start both at -20 m while viewing -20 m (ShowLevels = true).
@@ -495,28 +492,28 @@ namespace Metro.EditModeTests {
             fixture.Visibility.Apply();
 
             var reusedRoot = streetActor.Root;
-            string reusedRecipe = streetActor.Recipe;
+            var reusedBody = streetActor.AnimeSpec.Body;
             view.Render(Array.Empty<PassengerPose>(), 5.0);
             Assert.AreEqual(0, view.VisibleActors);
             Assert.AreEqual(0, fixture.World.RuntimeTargetCount, "despawned actors unregister from runtime targets");
             Assert.IsFalse(reusedRoot.activeSelf);
 
-            // Find a new SimId that selects the same recipe so cross-SimId pool reuse is verified.
-            int newIdSameRecipe = streetId;
+            // Find a new SimId that selects the same anime body pool so cross-SimId pool reuse is verified.
+            int newIdSameBody = streetId;
             for (int candidate = 1000; candidate < 5000; candidate++) {
-                if (view.Catalogue.TryGetForSimId(candidate, out var entry) && entry.recipe == reusedRecipe) {
-                    newIdSameRecipe = candidate;
+                if (AnimePeopleGenerator.GeneratePassenger(candidate).Body == reusedBody) {
+                    newIdSameBody = candidate;
                     break;
                 }
             }
-            view.Render(new[] { Pose(newIdSameRecipe, 33.5, 3.5, 1.0) }, 6.0);
-            Assert.IsTrue(view.TryGetActor(newIdSameRecipe, out var reusedActor));
-            Assert.AreSame(reusedRoot, reusedActor.Root, "despawned actor prefab instance is reused from recipe pool");
+            view.Render(new[] { Pose(newIdSameBody, 33.5, 3.5, 1.0) }, 6.0);
+            Assert.IsTrue(view.TryGetActor(newIdSameBody, out var reusedActor));
+            Assert.AreSame(reusedRoot, reusedActor.Root, "despawned actor prefab instance is reused from body pool");
             Assert.AreEqual(StationDrawMode.Hidden, reusedActor.Target.LastMode, "reused actor on 0 m is hidden at -20 m on frame 1");
             Assert.IsFalse(reusedActor.Skin.enabled);
 
             // Move reused actor to -20 m -> immediately Base!
-            view.Render(new[] { Pose(newIdSameRecipe, 4.5, 1.5, -19.0) }, 7.0);
+            view.Render(new[] { Pose(newIdSameBody, 4.5, 1.5, -19.0) }, 7.0);
             Assert.AreEqual(StationDrawMode.Base, reusedActor.Target.LastMode);
             Assert.IsTrue(reusedActor.Skin.enabled);
             Assert.AreEqual(1, fixture.World.RuntimeTargetCount);

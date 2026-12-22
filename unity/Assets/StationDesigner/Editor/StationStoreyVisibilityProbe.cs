@@ -17,7 +17,7 @@ using UnityEngine;
 namespace Metro.Editor {
     /// <summary>
     /// Live Editor inspection probe for storey visibility across stationary geometry,
-    /// soft-human crowd actors, train formations and pooled road vehicles.
+    /// crowd actors, train formations and pooled road vehicles.
     ///
     /// Registered as <c>metro station_storey_probe</c> and
     /// <c>metro station_storey_probe_finish</c> for serialized CLI verification via
@@ -85,10 +85,6 @@ namespace Metro.Editor {
                 var activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
                 if (!string.Equals(activeScene.name, SceneName, StringComparison.Ordinal)) {
                     throw new InvalidOperationException("Active scene is '" + activeScene.name + "', expected '" + SceneName + "'.");
-                }
-
-                if (PassengerCatalogueAnchor.Resolve() == null) {
-                    LocalPassengerInjection.InjectNow();
                 }
 
                 if (pending == null) {
@@ -290,8 +286,10 @@ namespace Metro.Editor {
                     }
                 }
 
+                bool animeBound = (crowd != null && crowd.IsAnime) || AnimePeopleCatalogueAnchor.Resolve() != null;
                 result["crowd"] = new JObject {
-                    ["catalogueBound"] = PassengerCatalogueAnchor.Resolve() != null,
+                    ["catalogueBound"] = animeBound,
+                    ["anime"] = crowd != null && crowd.IsAnime,
                     ["spawnedActors"] = crowd != null ? crowd.Spawned : 0,
                     ["reportedVisibleActors"] = crowd != null ? crowd.VisibleActors : 0,
                     ["inFrameActors"] = activeActorsTotal,

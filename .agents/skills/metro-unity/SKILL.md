@@ -7,7 +7,7 @@ description: Work on the Station Designer Unity 6 URP C# runtime (unity/Assets/S
 
 `StationClockArtwork` drives both faces of the Train countdown using the digital clock prefab and the rail signal service selector. Match Web’s digits-only `MM:SS` display and departure-to-arrival transition.
 
-Automatic station staff, live train cab drivers, and station passengers prefer the modular `ORIGINAL_PROCEDURAL` anime people library (`AnimePeopleGenerator`, `AnimePeopleCatalogue` / `AnimeStaffCityPack` via `AnimePeopleCatalogueAnchor.Resolve()`, `Resources/StationAnimePerson.shader` with per-instance `MaterialPropertyBlock` hair dyeing and bag tinting) when baked under `Resources/AnimePeople/`, falling back to the legacy soft-human `PassengerCatalogue` (`PassengerCatalogueAnchor.Resolve()`, `Resources/StationStaffUniform.shader`) when explicitly injected by parity tests (`PassengerCatalogueAnchor.HasExplicitInjection`) or when anime assets are absent. Staff routing and posing run through `StationStaffDoorways` / `StationWalkGraph.StaffDoorLinks` (`Metro.Sim`), `StationStaffPlanner` (`Metro.Build`), `StationStaffUniforms` (`Metro.View`), and `StationStaffWorkPoser` + `StationStaffView` / `StationStaffRenderer` (`Metro.App`, with `TrainConsistView` cab seats, `ModuleMotion` door opening, `StationPointerRouter` / `StationEditSession` picking & route ribbon, and CCTV/video capture support). Verify with `AnimePeopleGeneratorTests` and `StationStaffTests`.
+Automatic station staff, live train cab drivers, and station passengers render exclusively from the modular `ORIGINAL_PROCEDURAL` anime people library (`AnimePeopleGenerator`, `AnimePeopleCatalogue` / `AnimeStaffCityPack` via `AnimePeopleCatalogueAnchor.Resolve()`, `Resources/StationAnimePerson.shader` with per-instance `MaterialPropertyBlock` hair dyeing and bag tinting) baked under `Resources/AnimePeople/`. Staff routing and posing run through `StationStaffDoorways` / `StationWalkGraph.StaffDoorLinks` (`Metro.Sim`), `StationStaffPlanner` (`Metro.Build`), `StationStaffUniforms` (`Metro.View`), and `StationStaffWorkPoser` + `StationStaffView` / `StationStaffRenderer` (`Metro.App`, with `TrainConsistView` cab seats, `ModuleMotion` door opening, `StationPointerRouter` / `StationEditSession` picking & route ribbon, and CCTV/video capture support). Verify with `AnimePeopleGeneratorTests` and `StationStaffTests`.
 
 C# runtime, Editor automation, test suites, and TypeScript parity oracles for the
 Station Designer Unity 6 URP port under `unity/` and `tools/unity-parity/`.
@@ -286,12 +286,12 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   capped at `MaxBasePanSpeed = 30f` normal / `MaxShiftPanSpeed = 60f` Shift).
   `StationGraphicsSettings` + `ModelDetailTiers` own independent 3-tier models
   (`high` / `balanced` / `low`, bridged via `graphics.get` / `graphics.set`). Only the
-  active tier's prefabs (`Resources/ModelTiers/{High,Balanced,Low}/<PrefabName>.prefab`),
-  procedural geometry, and local passenger tier catalogue are resident at runtime (zero
+  active tier's prefabs (`Resources/ModelTiers/{High,Balanced,Low}/<PrefabName>.prefab`)
+  and procedural geometry are resident at runtime (zero
   cross-storey LOD step-down, zero `forceMeshLod` overrides; previews and picking use the
   active tier directly). Switching tiers enters `#game-loading` and runs
   `StationLoadCoordinator.ReloadWorldForModelDetailYielded` (tearing down the visual world,
-  releasing `RuntimeCatalogue`/`TrainCatalogue`/`PassengerCatalogueAnchor` prefabs +
+  releasing `RuntimeCatalogue`/`TrainCatalogue` prefabs +
   `Resources.UnloadUnusedAssets()`, and rebuilding on the new tier while preserving
   document/revision/simulation/camera/active-storey state; verified by `StationModelLodTests`
   and `StationModelTierSwitchPlayTests`).
@@ -554,8 +554,8 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   deltas), labels (`StationZoneMap.Labels`), and `ZoneTool` top-face previews (`StationPlacementPreview.ShowZone`).
 - **No silent fallbacks & public pack hygiene:** Report unresolved modules via
   `context.ReportUnresolved(...)` instead of substituting placeholder boxes.
-  Keep `Generated/Passengers/` (`INTERNAL_REVIEW_ONLY`) strictly out of
-  `StationGameLocal.unity` and public builds (see
+  All characters ship from `Resources/AnimePeople/` (`ORIGINAL_PROCEDURAL`), verified
+  by `unity/tests/passenger-profile.test.mjs` (see
   [metro-unity-assets](../metro-unity-assets/SKILL.md)).
 
 ## Verification checklist

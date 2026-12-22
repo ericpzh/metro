@@ -77,9 +77,9 @@ const supplemental = [
     detail: 'All 50 train formations ship as independent High, Balanced, and Low tier prefabs under Resources/ModelTiers/.',
   },
   {
-    key: 'local-passenger-library',
+    key: 'anime-people-library',
     coverage: 'generated',
-    detail: 'Three independent local passenger catalogues (High, Balanced, Low) bind tier-specific skinned meshes outside Resources/.',
+    detail: 'Procedural anime people catalogue (Resources/AnimePeople/AnimePeopleCatalogue.asset) ships ORIGINAL_PROCEDURAL outfits, hairstyles, bags, and staff uniforms.',
   },
 ]
 const projectReport = resolve(reportPath)

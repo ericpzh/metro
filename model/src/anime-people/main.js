@@ -15,7 +15,7 @@ import { resolveLabContact } from './contact-rig.js';
 const $ = s => document.querySelector(s);
 const view = $('#view');
 
-// Scene setup matching soft-human.html's clean daylight studio
+// Clean daylight studio scene setup
 const scene = new T.Scene();
 scene.background = new T.Color('#cadbd8');
 scene.fog = new T.Fog('#cadbd8', 8, 18);

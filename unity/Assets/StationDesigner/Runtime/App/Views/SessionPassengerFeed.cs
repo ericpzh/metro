@@ -166,11 +166,8 @@ namespace Metro.App.Views {
             var gates = published.Motion.Gates ?? Array.Empty<StationGateFrame>();
             int limit = published.PublishedPassengerLimit;
             var crowdRenderer = PassengerCrowdRenderer.Current;
-            var animeCatalogue = (crowdRenderer != null && crowdRenderer.IsAnime)
-                ? crowdRenderer.View?.AnimeCatalogue
-                : null;
-            var catalogue = animeCatalogue == null ? PassengerCatalogueAnchor.Resolve() : null;
-            bool anyBound = animeCatalogue != null || catalogue != null;
+            var animeCatalogue = crowdRenderer?.View?.AnimeCatalogue ?? AnimePeopleCatalogueAnchor.Resolve();
+            bool anyBound = animeCatalogue != null;
             int publishedCount = limit <= 0 ? frames.Length : Math.Min(frames.Length, limit);
             int boundModels = crowdRenderer != null ? crowdRenderer.Spawned : 0;
             int visibleActors = crowdRenderer != null ? crowdRenderer.VisibleActors : 0;
@@ -196,8 +193,8 @@ namespace Metro.App.Views {
                 w.WritePropertyName("catalogue");
                 w.WriteStartObject();
                 w.WritePropertyName("bound"); w.WriteValue(anyBound);
-                w.WritePropertyName("count"); w.WriteValue(catalogue != null ? catalogue.Count : (animeCatalogue?.outfits?.Length ?? 0));
-                w.WritePropertyName("rights"); w.WriteValue(catalogue != null ? (catalogue.rights ?? "") : (animeCatalogue?.rights ?? ""));
+                w.WritePropertyName("count"); w.WriteValue(animeCatalogue?.outfits?.Length ?? 0);
+                w.WritePropertyName("rights"); w.WriteValue(animeCatalogue?.rights ?? "");
                 w.WriteEndObject();
                 w.WritePropertyName("passengers");
                 w.WriteStartArray();
@@ -210,11 +207,6 @@ namespace Metro.App.Views {
                         recipe = spec.RecipeKey;
                         isChild = spec.IsChild;
                         eligible++;
-                    } else if (catalogue != null) {
-                        var look = PassengerAppearance.Look(catalogue, frame.SimId);
-                        recipe = look.Recipe ?? "";
-                        isChild = look.IsChild;
-                        if (catalogue.TryGetForSimId(frame.SimId, out _)) eligible++;
                     }
                     w.WriteStartObject();
                     w.WritePropertyName("id"); w.WriteValue(frame.SimId);
@@ -309,16 +301,10 @@ namespace Metro.App.Views {
             int alighted,
             int exited,
             int stuck) {
-            // The profile that is actually bound: when the live crowd renderer runs the
-            // modular anime people library, report its catalogue and generated recipes;
-            // otherwise fall back to the legacy soft-human catalogue (which is null in
-            // the public profile without anime assets, truthfully reporting bound: false).
+            // Report the bound modular anime people catalogue and generated passenger recipes.
             var crowdRenderer = PassengerCrowdRenderer.Current;
-            var animeCatalogue = (crowdRenderer != null && crowdRenderer.IsAnime)
-                ? crowdRenderer.View?.AnimeCatalogue
-                : null;
-            var catalogue = animeCatalogue == null ? PassengerCatalogueAnchor.Resolve() : null;
-            bool anyBound = animeCatalogue != null || catalogue != null;
+            var animeCatalogue = crowdRenderer?.View?.AnimeCatalogue ?? AnimePeopleCatalogueAnchor.Resolve();
+            bool anyBound = animeCatalogue != null;
             int published = limit <= 0 ? frames.Length : Math.Min(frames.Length, limit);
             int eligible = 0;
             var passengers = new JArray();
@@ -331,11 +317,6 @@ namespace Metro.App.Views {
                     recipe = spec.RecipeKey;
                     isChild = spec.IsChild;
                     eligible++;
-                } else if (catalogue != null) {
-                    var look = PassengerAppearance.Look(catalogue, frame.SimId);
-                    recipe = look.Recipe ?? "";
-                    isChild = look.IsChild;
-                    if (catalogue.TryGetForSimId(frame.SimId, out _)) eligible++;
                 }
                 passengers.Add(new JObject {
                     ["id"] = frame.SimId,
@@ -392,8 +373,8 @@ namespace Metro.App.Views {
                 ["stuck"] = stuck,
                 ["catalogue"] = new JObject {
                     ["bound"] = anyBound,
-                    ["count"] = animeCatalogue != null ? (animeCatalogue.outfits?.Length ?? 0) : (catalogue != null ? catalogue.Count : 0),
-                    ["rights"] = animeCatalogue != null ? (animeCatalogue.rights ?? "") : (catalogue != null ? catalogue.rights : ""),
+                    ["count"] = animeCatalogue?.outfits?.Length ?? 0,
+                    ["rights"] = animeCatalogue?.rights ?? "",
                 },
                 ["models"] = new JObject {
                     ["samples"] = poseSamples,

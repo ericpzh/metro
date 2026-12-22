@@ -74,7 +74,7 @@ To follow a game link locally, run the site and the game side by side:
 ```bash
 npm run dev           # site dev server at http://localhost:5173
 npm run dev:game      # game at http://localhost:5174, linked from http://localhost:5173
-npm run dev:model     # passenger preview at http://127.0.0.1:5175/soft-human.html
+npm run dev:model     # model lab at http://127.0.0.1:5175/anime-people.html
 ```
 
 In development the site links straight at the game's own Vite server â€” `/` for
@@ -96,7 +96,7 @@ The editable recording station is [video/demo-station.metro.json](video/demo-sta
 ## Passenger and sound previews
 
 Run `npm run setup:model` to install dependencies and `npm run dev:model` to open the
-optional [passenger preview](http://127.0.0.1:5175/soft-human.html) and
+optional [anime people preview](http://127.0.0.1:5175/anime-people.html) and
 [sound studio](http://127.0.0.1:5175/sounds.html). Run `npm run build:model`
 to build both pages. See [model/README.md](model/README.md) for the shared passenger bake.
 
