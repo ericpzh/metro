@@ -438,10 +438,14 @@ export class AnimeCharacterRig {
 
     this.root.updateMatrixWorld(true);
 
-    // Apply Unity's live AnimeContactRig layer (28 finger bones + wrist orient + 2-bone arm IK).
+    // Apply Unity's live AnimeContactRig / StationStaffWorkPoser layer (28 finger bones + wrist orient + 2-bone IK).
     if (this.contactRig) {
       if (contact?.mode === 'office-typing') {
-        this.contactRig.applyOfficeTyping(contact.time ?? time);
+        this.contactRig.applyOfficeTyping(contact.time ?? time, contact.task ?? 'office');
+      } else if (contact?.mode === 'staff-work') {
+        this.contactRig.applyStaffWork(contact.task, contact.time ?? time);
+      } else if (contact?.mode === 'stairs') {
+        this.contactRig.applyStairs(contact);
       } else {
         const neutral = clipName === 'Idle' || clipName.startsWith('Walk');
         this.contactRig.apply(contact, neutral);

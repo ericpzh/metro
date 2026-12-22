@@ -11,6 +11,12 @@ import {DoorModel} from '../../game/src/render/models/pieces/DoorModel.ts';
 import {EscalatorModel} from '../../game/src/render/models/pieces/EscalatorModel.ts';
 import {LiftModel} from '../../game/src/render/models/pieces/LiftModel.ts';
 import {PsdModel} from '../../game/src/render/models/pieces/PsdModel.ts';
+import {DeskModel} from '../../game/src/render/models/pieces/DeskModel.ts';
+import {BinModel} from '../../game/src/render/models/pieces/BinModel.ts';
+import {ElectricalCabinetModel} from '../../game/src/render/models/pieces/ElectricalCabinetModel.ts';
+import {CheckoutModel} from '../../game/src/render/models/pieces/CheckoutModel.ts';
+import {XrayScannerModel,MetalDetectorModel} from '../../game/src/render/models/pieces/SecurityScreeningModel.ts';
+import {BoothModel} from '../../game/src/render/models/pieces/BoothModel.ts';
 import {smooth,interactionFrame} from './animation/interactions.js';
 
 // Reuse production builders without touching the station document or worker.
@@ -65,6 +71,44 @@ export function createInteractionEquipment(scene,{softBody=false}={}){
    for(let i=0;i<4;i++){const button=box(.045,.045,.015,i===1?0x79c2a4:0xd2d7d9);button.position.set((i%2-.5)*.065,Math.floor(i/2)*.08-.04,-.025);panel.add(button);}
   }
   if(id==='queue'){const psd=build(PsdModel,'platform-edge',{},[-1,0,1.4]);psd.position.z=-1;}
+  if(id==='stairs-up'||id==='stairs-down'){
+   // 15-step straight staircase (run = 3.5 m, rise = 2.5 m -> 1/6 m riser) aligned with AnimeContactRig.applyStairs
+   const steps=15,run=3.5,rise=2.5,pitch=run/steps,stepH=rise/steps,w=1.4;
+   const stairMat=new THREE.MeshStandardMaterial({color:0xb5bbb8,roughness:0.85,metalness:0.05});
+   const nosingMat=new THREE.MeshStandardMaterial({color:0xd8b24c,roughness:0.65,metalness:0.1});
+   const railMat=new THREE.MeshStandardMaterial({color:0x606970,roughness:0.35,metalness:0.75});
+   const g=new THREE.Group();g.name='interaction-stairs';
+   for(let i=0;i<steps;i++){
+    const z0=-run*0.5+i*pitch;
+    const h=(i+1)*stepH;
+    const step=new THREE.Mesh(new THREE.BoxGeometry(w,stepH,pitch+0.005),stairMat);
+    step.position.set(0,h-stepH*0.5,z0+pitch*0.5);step.receiveShadow=true;g.add(step);
+    const nose=new THREE.Mesh(new THREE.BoxGeometry(w+0.002,0.012,0.03),nosingMat);
+    nose.position.set(0,h+0.004,z0+0.015);g.add(nose);
+   }
+   const lo=new THREE.Mesh(new THREE.BoxGeometry(w,0.08,0.8),stairMat);lo.position.set(0,-0.04,-run*0.5-0.4);g.add(lo);
+   const hi=new THREE.Mesh(new THREE.BoxGeometry(w,0.08,0.9),stairMat);hi.position.set(0,rise-0.04,run*0.5+0.45);g.add(hi);
+   const slopeLen=Math.hypot(run,rise),slopeAngle=Math.atan2(rise,run);
+   for(const sx of [-w*0.5-0.03,w*0.5+0.03]){
+    const railBar=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.04,slopeLen),railMat);
+    railBar.position.set(sx,rise*0.5+0.92,0);railBar.rotation.x=-slopeAngle;g.add(railBar);
+    for(const f of [0,0.5,1]){
+     const post=new THREE.Mesh(new THREE.BoxGeometry(0.035,0.92,0.035),railMat);
+     post.position.set(sx,f*rise+0.46,-run*0.5+f*run);g.add(post);
+    }
+   }
+   root.add(g);
+  }
+  if(id==='desk')build(DeskModel,'desk',{},[0,0,0.265],0);
+  if(id==='desk-screening')build(DeskModel,'desk',{variant:'screening'},[0,0,0.265],0);
+  if(id==='bin')build(BinModel,'bin',{},[0,0,0.62],0);
+  if(id==='cabinet')build(ElectricalCabinetModel,'electrical-cabinet',{},[0,0,0.72],0);
+  if(id==='checkout')build(CheckoutModel,'checkout',{},[0,0,0.68],0);
+  if(id==='counter')build(CheckoutModel,'checkout',{variant:'cafe'},[0,0,0.68],0);
+  if(id==='scanner')build(XrayScannerModel,'xray-scanner',{},[0,0,0.75],0);
+  if(id==='detector')build(MetalDetectorModel,'metal-detector',{},[0,0,0.75],0);
+  if(id==='ticket-booth')build(BoothModel,'booth',{kind:'ticket'},[0,0,0.62],0);
+  if(id==='help-desk')build(BoothModel,'booth',{kind:'info'},[0,0,0.62],0);
 
  }
  return {root,select,anchors(id,t,dimensions=null){

@@ -8,6 +8,10 @@ import {
   eligibleStaffCuts,
 } from '../src/anime-people/generator.js';
 import { parseAnimeMeshBinary, AnimeCharacterRig } from '../src/anime-people/loader.js';
+import { ALL_ACTIONS, ACTION_GROUPS, getActionById } from '../src/anime-people/actions.js';
+import { STAFF_WORK } from '../src/animation/staff-work.js';
+import { normalizeCaptureRequest, computeCaptureKey, buildShowcasePayloads } from '../../tools/unity-anime-capture.mjs';
+import { findBestCapture, resolveFilteredCapture, summarizeCapturedInventory } from '../src/anime-people/capture-filter.js';
 
 const ROOT = resolve(import.meta.dirname, '..', 'public', 'anime-people');
 const MANIFEST_PATH = resolve(ROOT, 'manifest.json');
@@ -297,4 +301,125 @@ test('Unity vs Web comparison manifest and all 24 snapshots exist', () => {
     }
   }
   assert.equal(totalImages, 24);
+});
+
+test('all 36 human actions cover locomotion, stairs, escalators, activities, and all 14 staff tasks', async () => {
+  const m = loadManifest();
+  assert.equal(ALL_ACTIONS.length, 36);
+  const ids = new Set(ALL_ACTIONS.map(a => a.id));
+  assert.equal(ids.size, 36, 'all action IDs must be unique');
+  const groupIds = new Set(ACTION_GROUPS.map(g => g.id));
+  for (const a of ALL_ACTIONS) {
+    assert.ok(groupIds.has(a.group), `Unknown group ${a.group} on ${a.id}`);
+    assert.ok(a.duration > 0, `Positive duration required on ${a.id}`);
+  }
+  assert.ok(ids.has('StairsUp'));
+  assert.ok(ids.has('StairsDown'));
+  assert.ok(ids.has('EscalatorDown'));
+  assert.ok(ids.has('EscalatorDownLeft'));
+  assert.equal(getActionById('OfficeTyping').id, 'StaffOffice');
+
+  const staffTasksInRegistry = new Set(ALL_ACTIONS.filter(a => a.staffTask).map(a => a.staffTask));
+  for (const task of Object.keys(STAFF_WORK)) {
+    assert.ok(staffTasksInRegistry.has(task), `Missing staff work action for task '${task}'`);
+  }
+
+  // Exercise StairsUp, StairsDown, and all 14 staff work animations on a real rig.
+  const rig = new AnimeCharacterRig(fileStore(m));
+  await rig.applySpec(generateAnimePerson(m, { type: 'passenger', seed: 101, body: 'woman' }));
+  for (const dir of [1, -1]) {
+    rig.root.position.set(0, dir > 0 ? 1.0 : 1.5, 0);
+    rig.sampleClip('Walk', 0.35, {
+      mode: 'stairs',
+      run: 3.5,
+      rise: dir * 2.5,
+      along: 1.4,
+      startY: dir > 0 ? 0 : 2.5,
+    });
+    for (const b of rig.bones) {
+      assert.ok(b.quaternion.toArray().every(Number.isFinite), `Non-finite bone quat in stairs (${dir})`);
+    }
+  }
+
+  await rig.applySpec(generateAnimePerson(m, { type: 'staff', seed: 202, body: 'woman', city: 'guangzhou', role: 'office' }));
+  for (const act of ALL_ACTIONS.filter(a => a.staffTask)) {
+    rig.sampleClip(act.seated ? 'Sit' : 'Wait', act.seated ? 5.0 : 0.0, {
+      mode: 'staff-work',
+      task: act.staffTask,
+      time: act.duration * 0.4,
+    });
+    for (const b of rig.bones) {
+      assert.ok(b.quaternion.toArray().every(Number.isFinite), `Non-finite bone quat in ${act.id}`);
+    }
+  }
+});
+
+test('unity capture request normalization clamps resolutions safely and hashes deterministically', () => {
+  const stillReq = normalizeCaptureRequest({
+    mode: 'still',
+    width: 4096,
+    height: 4096,
+    spec: { type: 'passenger', body: 'woman', outfitId: 'cream-navy', cutIndex: 7, hairColor: 'black' },
+    action: 'Walk',
+    sampleTime: 0.281234,
+    camera: { mode: 'exact', fov: 35, threePosition: [2.3, 1.85, 4.1], threeTarget: [0, 0.92, 0] },
+  });
+  assert.equal(stillReq.width, 4096);
+  assert.equal(stillReq.height, 4096);
+  assert.equal(stillReq.sampleTime, 0.28);
+  assert.equal(computeCaptureKey(stillReq), computeCaptureKey({ ...stillReq }));
+
+  const vidReq = normalizeCaptureRequest({
+    mode: 'video',
+    width: 4095,
+    height: 4095,
+    fps: 60,
+    spec: { type: 'staff', body: 'man', city: 'shanghai', role: 'security', hairColor: 'honey-blonde' },
+    action: 'StaffDetector',
+  });
+  assert.equal(vidReq.width, 3840);
+  assert.equal(vidReq.height, 2160);
+  assert.equal(vidReq.width % 2, 0);
+  assert.equal(vidReq.height % 2, 0);
+  assert.equal(vidReq.spec.hairColor, 'black', 'staff hair must normalize to black');
+  assert.notEqual(computeCaptureKey(stillReq), computeCaptureKey(vidReq));
+});
+
+test('showcase preset covers all 36 actions, all 35 outfits, all 4 bodies, all 12 cities, and all 7 staff roles', () => {
+  const m = loadManifest();
+  const payloads = buildShowcasePayloads(m);
+  const actions = new Set(payloads.map(p => p.action));
+  const outfits = new Set(payloads.filter(p => p.spec.type === 'passenger').map(p => p.spec.outfitId));
+  const bodies = new Set(payloads.filter(p => p.spec.type === 'passenger').map(p => p.spec.body));
+  const cities = new Set(payloads.filter(p => p.spec.type === 'staff').map(p => p.spec.city));
+  const roles = new Set(payloads.filter(p => p.spec.type === 'staff').map(p => p.spec.role));
+
+  assert.equal(actions.size, 36, `expected all 36 actions, got ${actions.size}`);
+  assert.equal(outfits.size, 35, `expected all 35 outfits, got ${outfits.size}`);
+  assert.equal(bodies.size, 4, `expected all 4 passenger bodies, got ${bodies.size}`);
+  assert.equal(cities.size, 12, `expected all 12 staff cities, got ${cities.size}`);
+  assert.equal(roles.size, 7, `expected all 7 staff roles, got ${roles.size}`);
+
+  // Verify capture-filter resolves exact matches and cascading filter constraints cleanly
+  const items = payloads.map((p, idx) => ({
+    key: `k-${idx}`,
+    mode: p.mode,
+    width: p.width,
+    height: p.height,
+    action: p.action,
+    handSuffix: p.handSuffix,
+    spec: p.spec,
+    capturedAt: '2026-12-22T00:00:00Z',
+  }));
+  const inv = summarizeCapturedInventory(items, items[0].spec);
+  assert.equal(inv.actions.size, 36);
+  assert.equal(inv.cities.size, 12);
+  assert.equal(inv.roles.size, 7);
+
+  const stairHit = resolveFilteredCapture(items, c => c.action === 'StairsUp', items[0].spec, 'StairsUp');
+  assert.equal(stairHit.action, 'StairsUp');
+  const shanghaiHit = resolveFilteredCapture(items, c => c.spec.type === 'staff' && c.spec.city === 'shanghai', { type: 'staff', city: 'shanghai' }, 'Walk');
+  assert.equal(shanghaiHit.spec.city, 'shanghai');
+  const exact = findBestCapture(items, shanghaiHit.spec, shanghaiHit.action, '');
+  assert.equal(exact.key, shanghaiHit.key);
 });

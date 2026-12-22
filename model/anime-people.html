@@ -17,13 +17,21 @@
   </header>
   <main>
     <section class="intro">
-      <p class="eyebrow">MODEL LAB / 04 · 动漫角色库</p>
+      <p class="eyebrow">MODEL LAB / 04 · 动漫角色与动作库 · UNITY 4K 捕获</p>
       <h1>Anime people</h1>
-      <p>Universal procedural passenger &amp; staff generator · 50-bone Unity rig · 46 clips / 通用动漫乘客与员工模型预览</p>
+      <p>Universal procedural passenger &amp; staff studio · 50-bone Unity rig · all 36 passenger &amp; staff animations · live WebGL + on-demand 4K Unity URP still &amp; animation capture / 全角色全动作预览与 Unity 4K 高清捕获</p>
     </section>
     <section class="workspace">
       <aside>
         <h2>Character studio</h2>
+
+        <div class="filter-banner" id="unity-filter-box">
+          <label class="check filter-toggle">
+            <input id="unity-only-filter" type="checkbox" checked>
+            <span><strong>Unity captured only / 仅看已捕获</strong></span>
+          </label>
+          <p id="unity-filter-summary" class="filter-summary">Loading pre-captured Unity library…</p>
+        </div>
 
         <label for="person-type">Type / 类型</label>
         <select id="person-type">
@@ -66,7 +74,7 @@
 
         <hr class="divider">
 
-        <label for="motion">Action / 动作 (46 Unity clips)</label>
+        <label for="motion">Action / 动作 (All 36 animations)</label>
         <select id="motion"></select>
 
         <label for="hand-mode">Handedness / 惯用手</label>
@@ -88,11 +96,73 @@
         <label class="check"><input id="outline" type="checkbox" checked> Cel outline / 描边</label>
         <label class="check"><input id="rig" type="checkbox"> Show skeleton / 显示骨架</label>
 
+        <hr class="divider">
+
+        <div class="unity-box">
+          <div class="unity-box-head">
+            <h3>Unity URP Capture</h3>
+            <span id="unity-status-pill" class="status-pill">Checking…</span>
+          </div>
+
+          <label for="unity-res">Resolution / 分辨率 (4× MSAA)</label>
+          <select id="unity-res">
+            <option value="2160x2160" selected>4K Square · 2160×2160 (Best)</option>
+            <option value="3840x2160">4K UHD · 3840×2160 (16:9)</option>
+            <option value="4096x4096">Ultra 4K Still · 4096×4096 (PNG)</option>
+            <option value="1440x1440">QHD · 1440×1440</option>
+            <option value="1080x1080">HD Fast · 1080×1080</option>
+          </select>
+
+          <div class="inline-grid">
+            <div>
+              <label for="unity-fps">Video FPS</label>
+              <select id="unity-fps">
+                <option value="30" selected>30 fps</option>
+                <option value="60">60 fps</option>
+              </select>
+            </div>
+            <div>
+              <label for="unity-cam">Angle / 机位</label>
+              <select id="unity-cam">
+                <option value="match" selected>Match Web</option>
+                <option value="0">Front (0°)</option>
+                <option value="37">¾ (37°)</option>
+                <option value="90">Side (90°)</option>
+                <option value="180">Back (180°)</option>
+                <option value="turnaround">4-Angle PNG</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="buttons">
+            <button id="unity-capture-still" type="button">📸 Capture Still</button>
+            <button id="unity-capture-video" type="button" class="btn-primary">🎬 Capture Animation</button>
+          </div>
+
+          <div id="unity-progress-wrap" class="progress-wrap" hidden>
+            <progress id="unity-progress" value="0" max="1"></progress>
+            <span id="unity-progress-text">Queued…</span>
+          </div>
+
+          <div class="buttons">
+            <button id="unity-download" type="button" disabled>⬇ Download Unity Capture</button>
+          </div>
+
+          <details id="unity-cache-details">
+            <summary>Cached Unity captures (<span id="unity-cache-count">0</span>)</summary>
+            <div id="unity-cache-list" class="cache-list">
+              <p class="note">No cached Unity captures yet.</p>
+            </div>
+          </details>
+        </div>
+
+        <hr class="divider">
+
         <div class="buttons">
           <button id="download">Download GLB / 下载模型</button>
         </div>
 
-        <p class="note">Original procedural Unity anime characters ported to Three.js. GLB exports the current posed rig with baked hair dye &amp; bag tint.</p>
+        <p class="note">Original procedural Unity anime characters ported to Three.js. Capture renders directly in Unity 6 URP at up to 4K with MSAA and caches locally under <code>.preview/anime-people-unity/</code>.</p>
 
         <details>
           <summary>Generator distribution rules</summary>
@@ -100,16 +170,83 @@
           <p><strong>Staff:</strong> 60% Adult Male, 40% Adult Female, 100% black hair, with uniforms determined by city style (12 cities) and occupation (7 roles).</p>
         </details>
       </aside>
-      <div id="view">
-        <span class="badge">LIVE 3D · Drag to orbit · Scroll to zoom</span>
-        <span id="spec-tag">Loading…</span>
-        <div class="views">
-          <button data-angle="0">Front</button>
-          <button data-angle="0.65">¾</button>
-          <button data-angle="1.57">Side</button>
-          <button data-angle="3.14">Back</button>
+
+      <div id="stage" data-mode="web">
+        <div class="stage-bar">
+          <div class="seg" role="group" aria-label="Viewport mode">
+            <button type="button" data-stage-mode="web" class="active">Web 3D</button>
+            <button type="button" data-stage-mode="split">Split · Web + Unity</button>
+            <button type="button" data-stage-mode="unity">Unity URP</button>
+            <button type="button" data-stage-mode="swipe">Swipe Compare</button>
+          </div>
+          <div class="stage-tools">
+            <span id="unity-meta-badge" class="meta-pill">Unity: not captured yet</span>
+            <div class="seg unity-zoom-group" role="group" aria-label="Unity zoom">
+              <button type="button" data-uzoom="1" class="active">1×</button>
+              <button type="button" data-uzoom="2">2×</button>
+              <button type="button" data-uzoom="3">3×</button>
+              <button type="button" data-uzoom="4">4×</button>
+            </div>
+          </div>
         </div>
-        <p id="status" role="status">Loading anime-people catalogue…</p>
+
+        <div class="stage-panes">
+          <div id="view">
+            <div class="pane-top">
+              <span class="badge">LIVE WEBGL</span>
+              <span id="spec-tag">Loading…</span>
+            </div>
+            <div class="views">
+              <button data-angle="0">Front</button>
+              <button data-angle="0.65">¾</button>
+              <button data-angle="1.57">Side</button>
+              <button data-angle="3.14">Back</button>
+            </div>
+            <p id="status" role="status">Loading anime-people catalogue…</p>
+          </div>
+
+          <div id="unity-pane" hidden>
+            <div class="pane-top">
+              <span class="badge unity-badge">UNITY 6 URP · Scroll zoom · Drag pan</span>
+            </div>
+            <div id="unity-empty" class="unity-empty">
+              <p><strong>No Unity URP capture loaded for this view</strong></p>
+              <p>Click <strong>📸 Capture Still</strong> or <strong>🎬 Capture Animation</strong> in the sidebar to render the current model &amp; action in Unity 6 URP at up to 4K.</p>
+            </div>
+            <div id="unity-media-wrap" class="unity-media-wrap" hidden>
+              <div id="unity-zoom-layer" class="unity-zoom-layer">
+                <img id="unity-img" alt="Unity URP still capture" hidden>
+                <video id="unity-video" playsinline muted loop preload="auto" hidden></video>
+              </div>
+            </div>
+            <div id="unity-turnaround" class="unity-turnaround" hidden></div>
+          </div>
+
+          <div id="swipe-pane" hidden>
+            <div class="swipe-controls">
+              <label for="swipe-range">Unity URP ◀ <output id="swipe-pct">50%</output> ▶ Live WebGL</label>
+              <input id="swipe-range" type="range" min="0" max="100" value="50">
+            </div>
+            <div class="swipe-stage-host">
+              <div id="swipe-empty" class="unity-empty">
+                <p><strong>Capture a Unity still or animation first</strong></p>
+                <p>Click <strong>📸 Capture Still</strong> or <strong>🎬 Capture Animation</strong> in the sidebar to compare Unity URP against Live WebGL with the swipe slider.</p>
+              </div>
+              <div id="swipe-canvas-wrap" class="swipe-canvas-wrap" hidden>
+                <div id="swipe-unity-layer" class="swipe-layer">
+                  <img id="swipe-unity-img" alt="Unity URP" hidden>
+                  <video id="swipe-unity-video" playsinline muted loop preload="auto" hidden></video>
+                </div>
+                <div id="swipe-web-clip" class="swipe-web-clip">
+                  <canvas id="swipe-web-canvas" width="1024" height="1024"></canvas>
+                </div>
+                <div id="swipe-divider" class="swipe-divider" aria-hidden="true"><span>↔</span></div>
+                <span class="pill left">Unity URP</span>
+                <span class="pill right">Live WebGL</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>

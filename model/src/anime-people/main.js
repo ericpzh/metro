@@ -11,16 +11,29 @@ import {
 } from './generator.js';
 import { AnimePeopleAssetStore, AnimeCharacterRig } from './loader.js';
 import { resolveLabContact } from './contact-rig.js';
+import {
+  ACTION_GROUPS,
+  ALL_ACTIONS,
+  HAND_MODES,
+  getActionById,
+  isMovingRootAction,
+} from './actions.js';
+import {
+  findBestCapture,
+  resolveFilteredCapture,
+  summarizeCapturedInventory,
+} from './capture-filter.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view');
+const stageEl = $('#stage');
 
 // Clean daylight studio scene setup
 const scene = new T.Scene();
 scene.background = new T.Color('#cadbd8');
-scene.fog = new T.Fog('#cadbd8', 8, 18);
+scene.fog = new T.Fog('#cadbd8', 8, 22);
 
-const camera = new T.PerspectiveCamera(35, 1, 0.01, 45);
+const camera = new T.PerspectiveCamera(35, 1, 0.01, 60);
 camera.position.set(2.3, 1.85, 4.1);
 
 const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -32,8 +45,8 @@ view.prepend(renderer.domElement);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0.92, 0);
-controls.minDistance = 1.6;
-controls.maxDistance = 9.0;
+controls.minDistance = 1.4;
+controls.maxDistance = 10.0;
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.update();
 
@@ -42,10 +55,10 @@ const keyLight = new T.DirectionalLight(0xfff4df, 3.2);
 keyLight.position.set(-3, 5, 4);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
-keyLight.shadow.camera.left = -3;
-keyLight.shadow.camera.right = 3;
-keyLight.shadow.camera.top = 3;
-keyLight.shadow.camera.bottom = -3;
+keyLight.shadow.camera.left = -4;
+keyLight.shadow.camera.right = 4;
+keyLight.shadow.camera.top = 4;
+keyLight.shadow.camera.bottom = -4;
 keyLight.shadow.bias = -0.0003;
 scene.add(keyLight);
 
@@ -67,35 +80,6 @@ const resize = () => {
 };
 new ResizeObserver(resize).observe(view);
 resize();
-
-// Station action labels matching Unity's 46 clips
-const BASE_ACTIONS = [
-  { id: 'Walk', label: 'Medium walk / 行走', hasHands: false },
-  { id: 'WalkSlow', label: 'Slow walk / 慢走', hasHands: false },
-  { id: 'WalkFast', label: 'Fast walk / 快走', hasHands: false },
-  { id: 'Idle', label: 'Idle / 站立', hasHands: false },
-  { id: 'Sit', label: 'Sit on bench / 候车落座', hasHands: true, equip: 'sit' },
-  { id: 'Shop', label: 'Browse shelf / 逛店选购', hasHands: true, equip: 'shop' },
-  { id: 'Ticket', label: 'Ticket machine / 购票机', hasHands: true, equip: 'ticket' },
-  { id: 'Vending', label: 'Vending machine / 自动售货机', hasHands: true, equip: 'vending' },
-  { id: 'QR', label: 'QR gate / 扫码进闸', hasHands: true, equip: 'qr' },
-  { id: 'Card', label: 'Card gate / 刷卡进闸', hasHands: true, equip: 'card' },
-  { id: 'Escalator', label: 'Ride escalator (right) / 扶梯右手', hasHands: true, equip: 'escalator' },
-  { id: 'EscalatorLeft', label: 'Ride escalator (left) / 扶梯左手', hasHands: true, equip: 'escalator-left' },
-  { id: 'Lift', label: 'Elevator / 乘电梯', hasHands: true, equip: 'lift' },
-  { id: 'Toilet', label: 'Restroom / 如厕', hasHands: true, equip: 'toilet' },
-  { id: 'Wash', label: 'Wash hands / 洗手', hasHands: true, equip: 'wash' },
-  { id: 'Door', label: 'Open door / 推门', hasHands: true, equip: 'door' },
-  { id: 'Wait', label: 'Wait / 站立等候', hasHands: true },
-  { id: 'Queue', label: 'Queue at PSD / 排队候车', hasHands: true, equip: 'queue' },
-  { id: 'OfficeTyping', label: 'Staff typing (desk) / 办公打字', hasHands: false, baseClip: 'Sit', duration: 8 },
-];
-
-const HAND_MODES = [
-  { suffix: '', label: 'Default / 默认' },
-  { suffix: '_Right', label: 'Right hand / 右手' },
-  { suffix: '_Left', label: 'Left hand / 左手' },
-];
 
 const CITY_LABELS = {
   guangzhou: 'Guangzhou / 广州',
@@ -151,12 +135,24 @@ let playing = true;
 let speed = 1.0;
 const previousRoot = new T.Vector3();
 
+// Unity URP capture state
+let stageMode = 'web'; // 'web' | 'split' | 'unity' | 'swipe'
+let unityOnlyFilter = true;
+let unityStatus = null;
+let currentCapture = null;
+let cachedCaptures = [];
+let initialAutoLoaded = false;
+let capturing = false;
+let unityZoom = 1.0;
+let unityPanX = 0.0;
+let unityPanY = 0.0;
+let swipePercent = 50;
+
 function currentClipName() {
-  const act = BASE_ACTIONS.find(a => a.id === actionId) ?? BASE_ACTIONS[0];
-  if (act.baseClip) return act.baseClip;
-  if (!act.hasHands) return act.id;
-  // When Default handedness is selected on equipment with a fixed contact side,
-  // pick the matching single-hand base clip so the opposite arm stays relaxed at her side.
+  const act = getActionById(actionId);
+  if (act.baseClip && !act.hasHands) return act.baseClip;
+  const baseName = act.baseClip ?? act.id;
+  if (!act.hasHands) return baseName;
   let effectiveHand = handSuffix;
   if (!effectiveHand && $('#equipment')?.checked) {
     if (act.id === 'Vending' || act.id === 'Ticket' || act.id === 'QR' || act.id === 'Card') {
@@ -165,9 +161,9 @@ function currentClipName() {
       effectiveHand = '_Left';
     }
   }
-  const candidate = `${act.id}${effectiveHand}`;
+  const candidate = `${baseName}${effectiveHand}`;
   if (rig.clipMap.has(candidate)) return candidate;
-  if (rig.clipMap.has(act.id)) return act.id;
+  if (rig.clipMap.has(baseName)) return baseName;
   return 'Walk';
 }
 
@@ -181,8 +177,20 @@ function buildHairSwatches() {
     btn.title = s.label;
     btn.dataset.color = s.key;
     btn.style.background = `linear-gradient(135deg, ${s.highlightHex} 0%, ${s.midHex} 55%, ${s.shadowHex} 100%)`;
-    btn.onclick = () => {
+    btn.onclick = async () => {
       if (spec.type === 'staff') return;
+      if (isFilterActive()) {
+        const match = resolveFilteredCapture(
+          cachedCaptures,
+          c => c.spec?.type === 'passenger' && (c.spec?.hairColor || 'black') === s.key,
+          { ...spec, hairColor: s.key },
+          actionId
+        );
+        if (match) {
+          await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+          return;
+        }
+      }
       spec = { ...spec, hairColor: s.key };
       applyCurrentSpec();
     };
@@ -194,21 +202,87 @@ function populateStaticControls() {
   $('#city').replaceChildren(...manifest.cities.map(c => new Option(CITY_LABELS[c] ?? c, c)));
   $('#role').replaceChildren(...manifest.staffRoles.map(r => new Option(r.label, r.key)));
   $('#bag').replaceChildren(...manifest.bags.map(b => new Option(BAG_LABELS[b] ?? b, b)));
-  $('#motion').replaceChildren(...BASE_ACTIONS.map(a => new Option(a.label, a.id)));
+
+  const motionEl = $('#motion');
+  motionEl.replaceChildren();
+  for (const grp of ACTION_GROUPS) {
+    const og = document.createElement('optgroup');
+    og.label = grp.label;
+    for (const a of ALL_ACTIONS.filter(x => x.group === grp.id)) {
+      og.appendChild(new Option(a.label, a.id));
+    }
+    motionEl.appendChild(og);
+  }
+
   $('#hand-mode').replaceChildren(...HAND_MODES.map(h => new Option(h.label, h.suffix)));
   buildHairSwatches();
 }
 
+function isFilterActive() {
+  return Boolean(unityOnlyFilter && cachedCaptures.length > 0);
+}
+
+function updateFilterSummary(inv) {
+  const box = $('#unity-filter-box');
+  const cb = $('#unity-only-filter');
+  const sum = $('#unity-filter-summary');
+  if (!box || !cb || !sum) return;
+  cb.checked = unityOnlyFilter;
+  if (!cachedCaptures.length) {
+    sum.textContent = 'No pre-captured Unity assets yet — run npm run capture:anime-showcase or capture below.';
+    return;
+  }
+  const active = isFilterActive();
+  const modeNote = active ? 'Showing captured models & actions' : 'All 86k+ models unlocked (🎬 = captured)';
+  sum.textContent = `${cachedCaptures.length} 4K captures · ${inv.actions.size}/${ALL_ACTIONS.length} actions · ${modeNote}`;
+}
+
+function rebuildActionDropdown(inv) {
+  const motionEl = $('#motion');
+  const filterOn = isFilterActive();
+  motionEl.replaceChildren();
+  for (const grp of ACTION_GROUPS) {
+    const items = ALL_ACTIONS.filter(x => x.group === grp.id && (!filterOn || inv.actions.has(x.id)));
+    if (!items.length) continue;
+    const og = document.createElement('optgroup');
+    og.label = grp.label;
+    for (const a of items) {
+      const hasCap = inv.actions.has(a.id);
+      const prefix = !filterOn && hasCap ? '🎬 ' : '';
+      og.appendChild(new Option(`${prefix}${a.label}`, a.id));
+    }
+    motionEl.appendChild(og);
+  }
+}
+
 function syncUiFromSpec() {
+  const inv = summarizeCapturedInventory(cachedCaptures, spec);
+  const filterOn = isFilterActive();
+  updateFilterSummary(inv);
+
   const isStaff = spec.type === 'staff';
-  $('#person-type').value = spec.type;
+  const typeEl = $('#person-type');
+  const paxCount = cachedCaptures.filter(c => c.spec?.type === 'passenger').length;
+  const staffCount = cachedCaptures.filter(c => c.spec?.type === 'staff').length;
+  typeEl.options[0].text = paxCount ? `Passenger / 乘客 (${paxCount} captured)` : 'Passenger / 乘客';
+  typeEl.options[1].text = staffCount ? `Staff / 员工 (${staffCount} captured)` : 'Staff / 员工';
+  typeEl.value = spec.type;
   $('#passenger-controls').hidden = isStaff;
   $('#staff-controls').hidden = !isStaff;
 
-  const allowedBodies = isStaff
+  let allowedBodies = isStaff
     ? manifest.bodies.filter(b => !b.isChild)
     : manifest.bodies;
-  $('#body').replaceChildren(...allowedBodies.map(b => new Option(b.label, b.key)));
+  if (filterOn && inv.bodiesForType.size > 0) {
+    allowedBodies = allowedBodies.filter(b => inv.bodiesForType.has(b.key));
+  }
+  $('#body').replaceChildren(...allowedBodies.map(b => {
+    const mark = !filterOn && inv.bodiesForType.has(b.key) ? '🎬 ' : '';
+    return new Option(`${mark}${b.label}`, b.key);
+  }));
+  if (!allowedBodies.some(b => b.key === spec.body) && allowedBodies.length) {
+    spec.body = allowedBodies[0].key;
+  }
   $('#body').value = spec.body;
 
   // Hairstyles
@@ -218,41 +292,76 @@ function syncUiFromSpec() {
     const info = manifest.staffCities[spec.city]?.[spec.role];
     allowedCuts = eligibleStaffCuts(manifest, spec.body, spec.role, Boolean(info?.hasHat));
   }
+  if (filterOn && inv.cutsForCurrent.size > 0) {
+    const filteredCuts = allowedCuts.filter(i => inv.cutsForCurrent.has(i));
+    if (filteredCuts.length) allowedCuts = filteredCuts;
+  }
   $('#haircut').replaceChildren(...allowedCuts.map(i => new Option(labels[i], String(i))));
   if (!allowedCuts.includes(spec.cutIndex)) spec.cutIndex = allowedCuts[0];
   $('#haircut').value = String(spec.cutIndex);
 
-  // Hair colour swatches (locked to black for staff)
+  // Hair colour swatches (locked to black for staff; enabled for any captured passenger shade when filtered)
   for (const btn of document.querySelectorAll('#hair-swatches .swatch')) {
     const key = btn.dataset.color;
     btn.classList.toggle('active', key === spec.hairColor);
-    btn.disabled = isStaff && key !== 'black';
+    const unavailableFiltered = filterOn && !isStaff && inv.hairColorsForPassengers.size > 0 && !inv.hairColorsForPassengers.has(key);
+    btn.disabled = (isStaff && key !== 'black') || unavailableFiltered;
   }
   const swatch = hairColorByKey(manifest, spec.hairColor);
   $('#hair-color-label').textContent = isStaff ? 'Black (Staff 100% black)' : swatch.label;
 
   if (!isStaff) {
-    const eligible = eligibleOutfitsForBody(manifest, spec.body);
+    let eligible = eligibleOutfitsForBody(manifest, spec.body);
+    if (filterOn && inv.outfitsForBody.size > 0) {
+      eligible = eligible.filter(o => inv.outfitsForBody.has(o.id));
+    }
     $('#outfit').replaceChildren(...eligible.map(o => {
       const tag = o.kind === 'streetwear' ? '[Street] ' : '';
-      return new Option(`${tag}${o.label}`, o.id);
+      const mark = !filterOn && inv.outfitsForBody.has(o.id) ? '🎬 ' : '';
+      return new Option(`${mark}${tag}${o.label}`, o.id);
     }));
-    if (!eligible.some(o => o.id === spec.outfitId)) spec.outfitId = eligible[0].id;
+    if (!eligible.some(o => o.id === spec.outfitId) && eligible.length) spec.outfitId = eligible[0].id;
     $('#outfit').value = spec.outfitId;
-    const outfitDef = eligible.find(o => o.id === spec.outfitId);
+    const outfitDef = manifest.outfitDefs.find(o => o.id === spec.outfitId);
     spec.hatCompressed = Boolean(outfitDef?.hasHat);
     spec.bagColorHex = outfitDef?.bagColorHex ?? '#ffffff';
+
+    let allowedBags = manifest.bags;
+    if (filterOn && inv.bagsForCurrent.size > 0) {
+      allowedBags = manifest.bags.filter(b => inv.bagsForCurrent.has(b));
+    }
+    $('#bag').replaceChildren(...allowedBags.map(b => new Option(BAG_LABELS[b] ?? b, b)));
     $('#bag').disabled = !outfitDef?.supportsBags;
+    if (!allowedBags.includes(spec.bagId) && allowedBags.length) spec.bagId = allowedBags[0];
     $('#bag').value = outfitDef?.supportsBags ? spec.bagId : 'none';
   } else {
+    const allowedCities = filterOn && inv.cities.size > 0
+      ? manifest.cities.filter(c => inv.cities.has(c))
+      : manifest.cities;
+    $('#city').replaceChildren(...allowedCities.map(c => {
+      const mark = !filterOn && inv.cities.has(c) ? '🎬 ' : '';
+      return new Option(`${mark}${CITY_LABELS[c] ?? c}`, c);
+    }));
+    if (!allowedCities.includes(spec.city) && allowedCities.length) spec.city = allowedCities[0];
     $('#city').value = spec.city;
+
+    const allowedRoles = filterOn && inv.roles.size > 0
+      ? manifest.staffRoles.filter(r => inv.roles.has(r.key))
+      : manifest.staffRoles;
+    $('#role').replaceChildren(...allowedRoles.map(r => {
+      const mark = !filterOn && inv.roles.has(r.key) ? '🎬 ' : '';
+      return new Option(`${mark}${r.label}`, r.key);
+    }));
+    if (!allowedRoles.some(r => r.key === spec.role) && allowedRoles.length) spec.role = allowedRoles[0].key;
     $('#role').value = spec.role;
+
     const info = manifest.staffCities[spec.city]?.[spec.role];
     spec.hatCompressed = Boolean(info?.hasHat);
   }
 
-  $('#motion').value = actionId;
-  const act = BASE_ACTIONS.find(a => a.id === actionId) ?? BASE_ACTIONS[0];
+  rebuildActionDropdown(inv);
+  const act = getActionById(actionId);
+  $('#motion').value = act.id;
   $('#hand-mode').disabled = !act.hasHands;
   $('#hand-mode').value = handSuffix;
   $('#equipment').disabled = !act.equip;
@@ -269,7 +378,83 @@ function syncUiFromSpec() {
   }
 }
 
-async function applyCurrentSpec() {
+function clearUnityDisplay(hintText = 'Unity: not captured for this combo yet') {
+  currentCapture = null;
+  $('#unity-empty').hidden = false;
+  $('#unity-media-wrap').hidden = true;
+  $('#unity-turnaround').hidden = true;
+  $('#unity-img').hidden = true;
+  const vid = $('#unity-video');
+  vid.hidden = true;
+  vid.pause();
+  $('#unity-download').disabled = true;
+  $('#unity-meta-badge').textContent = hintText;
+  if (stageMode === 'swipe') syncSwipeMedia();
+  renderCacheList();
+}
+
+function alignWebCameraToCapture(meta) {
+  const camSpec = meta?.camera;
+  if (!camSpec) return;
+  const bodyH = rig.bodyDef?.baseHeightMetres ?? 1.65;
+  const base = rig.root.position;
+  if (camSpec.mode === 'exact' && Array.isArray(camSpec.threePosition) && Array.isArray(camSpec.threeTarget)) {
+    camera.fov = camSpec.fov ?? 35;
+    camera.position.set(base.x + camSpec.threePosition[0], base.y + camSpec.threePosition[1], base.z + camSpec.threePosition[2]);
+    controls.target.set(base.x + camSpec.threeTarget[0], base.y + camSpec.threeTarget[1], base.z + camSpec.threeTarget[2]);
+  } else {
+    const targetY = bodyH * 0.54;
+    const radius = bodyH * 2.15;
+    const camOffsetY = bodyH * 0.14;
+    const deg = meta.mode === 'turnaround' ? (meta.angles?.[0]?.azimuthDeg ?? 0) : (camSpec.azimuthDeg ?? 37);
+    const rad = (deg * Math.PI) / 180;
+    camera.fov = camSpec.fov ?? 32;
+    camera.position.set(base.x + Math.sin(rad) * radius, base.y + targetY + camOffsetY, base.z + Math.cos(rad) * radius);
+    controls.target.set(base.x, base.y + targetY, base.z);
+  }
+  camera.updateProjectionMatrix();
+  controls.update();
+}
+
+function autoMatchUnityCapture({ switchStage = false, syncCamera = false } = {}) {
+  const hit = findBestCapture(cachedCaptures, spec, actionId, handSuffix);
+  if (hit) {
+    if (currentCapture?.key !== hit.key) {
+      displayUnityCapture(hit, { autoSwitchStage: switchStage });
+    }
+    if (syncCamera) alignWebCameraToCapture(hit);
+    return hit;
+  }
+  if (currentCapture) {
+    clearUnityDisplay();
+  }
+  return null;
+}
+
+async function adoptCapturedItem(item, { switchStage = false, syncCamera = true } = {}) {
+  if (!item?.spec) return;
+  spec = { ...spec, ...item.spec };
+  actionId = item.action || actionId;
+  handSuffix = item.handSuffix || '';
+  $('#equipment').checked = item.showEquipment !== false;
+  playTime = item.mode === 'still' ? Number(item.sampleTime || 0) : 0;
+  rig.root.position.set(0, 0, 0);
+  rig.root.rotation.set(0, 0, 0);
+  previousRoot.set(0, 0, 0);
+  await applyCurrentSpec({ skipAutoMatch: true });
+  if (item.mode === 'still') {
+    playing = false;
+    $('#play').textContent = 'Play / 播放';
+    poseCurrent();
+  } else {
+    playing = true;
+    $('#play').textContent = 'Pause / 暂停';
+  }
+  displayUnityCapture(item, { autoSwitchStage: switchStage });
+  if (syncCamera) alignWebCameraToCapture(item);
+}
+
+async function applyCurrentSpec({ skipAutoMatch = false } = {}) {
   syncUiFromSpec();
   $('#status').textContent = 'Loading modular mesh & atlas…';
   try {
@@ -279,6 +464,9 @@ async function applyCurrentSpec() {
       + (rig.hairMesh?.geometry.attributes.position.count ?? 0)
       + (rig.bagMesh?.geometry.attributes.position.count ?? 0);
     $('#status').textContent = `ORIGINAL_PROCEDURAL · ${rig.bones.length} bones · ${verts.toLocaleString()} verts · ${rig.bodyDef.baseHeightMetres.toFixed(2)} m`;
+    if (!skipAutoMatch) {
+      autoMatchUnityCapture({ switchStage: false, syncCamera: false });
+    }
   } catch (err) {
     $('#status').textContent = 'Load failed: ' + err.message;
     console.error(err);
@@ -286,34 +474,50 @@ async function applyCurrentSpec() {
 }
 
 function updateEquipment() {
-  const act = BASE_ACTIONS.find(a => a.id === actionId);
+  const act = getActionById(actionId);
   const showEquip = Boolean(act?.equip && $('#equipment').checked);
   equipment.root.visible = showEquip;
   if (!showEquip) return;
-  const eqId = act.equip === 'escalator-left' ? 'escalator' : act.equip;
+  const isEscalator = act.equip === 'escalator' || act.equip === 'escalator-left'
+    || act.equip === 'escalator-down' || act.equip === 'escalator-down-left';
+  const eqId = isEscalator ? 'escalator' : act.equip;
   equipment.root.scale.x = 1;
   equipment.select(eqId);
-  equipment.root.scale.x = act.equip === 'escalator-left' ? -1 : 1;
-  equipment.update(eqId, playTime, rig.root);
+  equipment.root.scale.x = (act.equip === 'escalator-left' || act.equip === 'escalator-down-left') ? -1 : 1;
+  const eqTime = (act.equip === 'escalator-down' || act.equip === 'escalator-down-left')
+    ? Math.max(0, 10 - playTime)
+    : playTime;
+  equipment.update(eqId, eqTime, rig.root);
 }
 
 function poseCurrent() {
+  const act = getActionById(actionId);
   const clipName = currentClipName();
   updateEquipment();
-  const isTyping = actionId === 'OfficeTyping';
+
   let contact = null;
-  if (isTyping) {
+  let sampleT = playTime;
+  let displayDuration = act.duration;
+
+  if (act.staffTask) {
     rig.root.position.set(0, 0, 0);
     rig.root.rotation.set(0, 0, 0);
-    contact = { mode: 'office-typing', time: playTime };
+    contact = { mode: 'staff-work', task: act.staffTask, time: playTime };
+    sampleT = act.seated ? 5.0 : 0.0;
   } else {
-    contact = resolveLabContact(actionId, playTime, rig, equipment, spec, handSuffix);
+    contact = resolveLabContact(act.id, playTime, rig, equipment, spec, handSuffix);
+    if (contact?.mode === 'stairs') {
+      sampleT = contact.walkTime;
+    }
   }
-  const sampleT = isTyping ? 5.0 : playTime;
-  const state = rig.sampleClip(clipName, sampleT, contact);
 
-  // Follow moving root cleanly on Escalator / QR / Card
-  if (actionId === 'Escalator' || actionId === 'EscalatorLeft' || actionId === 'QR' || actionId === 'Card') {
+  const state = rig.sampleClip(clipName, sampleT, contact);
+  if (!act.staffTask && contact?.mode !== 'stairs') {
+    displayDuration = state.duration;
+  }
+
+  // Follow moving root cleanly on Stairs / Escalator / QR / Card
+  if (isMovingRootAction(act.id)) {
     const delta = rig.root.position.clone().sub(previousRoot);
     camera.position.add(delta);
     controls.target.add(delta);
@@ -321,39 +525,514 @@ function poseCurrent() {
   }
   previousRoot.copy(rig.root.position);
 
-  const displayDuration = isTyping ? 8.0 : state.duration;
-  const displayT = isTyping ? (((playTime % 8.0) + 8.0) % 8.0) : state.t;
+  const isLoop = Boolean(act.loop ?? state.loop);
+  const displayT = isLoop
+    ? (((playTime % displayDuration) + displayDuration) % displayDuration)
+    : Math.max(0, Math.min(displayDuration, playTime));
   $('#timeline').max = displayDuration;
   $('#timeline').value = displayT;
-  $('#phase').textContent = `${isTyping ? 'OfficeTyping' : clipName} · ${displayT.toFixed(2)} / ${displayDuration.toFixed(2)} s`;
+  const labelName = act.staffTask ? act.id : (contact?.mode === 'stairs' ? act.id : clipName);
+  $('#phase').textContent = `${labelName} · ${displayT.toFixed(2)} / ${displayDuration.toFixed(2)} s`;
 }
 
 function setAction(id, resetCamera = false) {
-  actionId = id;
+  const act = getActionById(id);
+  actionId = act.id;
   playTime = 0;
   rig.root.position.set(0, 0, 0);
+  rig.root.rotation.set(0, 0, 0);
   previousRoot.set(0, 0, 0);
   syncUiFromSpec();
   poseCurrent();
   if (resetCamera) {
-    const act = BASE_ACTIONS.find(a => a.id === id);
     const h = rig.bodyDef?.baseHeightMetres ?? 1.65;
-    if (act?.equip) {
-      camera.position.set(2.9, 2.0, -3.4);
-      controls.target.set(0, h * 0.55, 0.3);
+    const base = rig.root.position;
+    if (act.id === 'StairsUp' || act.id === 'StairsDown') {
+      camera.position.set(base.x + 2.8, base.y + 1.9, base.z + 2.6);
+      controls.target.set(base.x, base.y + h * 0.55, base.z);
+    } else if (act?.equip && !act.staffTask) {
+      camera.position.set(base.x + 2.9, base.y + 2.0, base.z - 3.4);
+      controls.target.set(base.x, base.y + h * 0.55, base.z + 0.3);
     } else {
-      camera.position.set(2.3, 1.85, 4.1);
-      controls.target.set(0, h * 0.55, 0);
+      camera.position.set(base.x + 2.3, base.y + 1.85, base.z + 4.1);
+      controls.target.set(base.x, base.y + h * 0.55, base.z);
     }
     controls.update();
   }
 }
 
-// Wire up controls
+// ------------------------------------------------------------------ Unity URP Capture Integration
+
+function applyUnityZoomPan() {
+  const limit = Math.max(0, (unityZoom - 1) / (2 * unityZoom));
+  unityPanX = Math.max(-limit, Math.min(limit, unityPanX));
+  unityPanY = Math.max(-limit, Math.min(limit, unityPanY));
+  const tf = `scale(${unityZoom.toFixed(4)}) translate(${(unityPanX * 100).toFixed(3)}%, ${(unityPanY * 100).toFixed(3)}%)`;
+  const layer = $('#unity-zoom-layer');
+  if (layer) layer.style.transform = tf;
+  for (const btn of document.querySelectorAll('[data-uzoom]')) {
+    btn.classList.toggle('active', Math.abs(unityZoom - Number(btn.dataset.uzoom)) < 0.05);
+  }
+}
+
+function setStageMode(mode) {
+  stageMode = mode;
+  stageEl.dataset.mode = mode;
+  for (const b of document.querySelectorAll('[data-stage-mode]')) {
+    b.classList.toggle('active', b.dataset.stageMode === mode);
+  }
+  $('#unity-pane').hidden = !(mode === 'split' || mode === 'unity');
+  $('#swipe-pane').hidden = mode !== 'swipe';
+  resize();
+  if (mode === 'swipe') {
+    syncSwipeMedia();
+    renderSwipeWebFrame();
+  }
+}
+
+function applySwipeSplit(pct) {
+  swipePercent = Math.max(0, Math.min(100, Number(pct)));
+  $('#swipe-range').value = String(swipePercent);
+  $('#swipe-pct').textContent = `${Math.round(swipePercent)}%`;
+  $('#swipe-web-clip').style.clipPath = `inset(0 0 0 ${swipePercent}%)`;
+  $('#swipe-divider').style.left = `${swipePercent}%`;
+}
+
+// Dedicated offscreen camera for exact pixel-matched Swipe Compare against Unity captures
+const swipeCamera = new T.PerspectiveCamera(32, 1, 0.05, 80);
+
+function syncSwipeMedia() {
+  const sEmpty = $('#swipe-empty');
+  const sWrap = $('#swipe-canvas-wrap');
+  const sImg = $('#swipe-unity-img');
+  const sVid = $('#swipe-unity-video');
+  sImg.hidden = true;
+  sVid.hidden = true;
+  sVid.pause();
+  if (!currentCapture) {
+    sEmpty.hidden = false;
+    sWrap.hidden = true;
+    return;
+  }
+  sEmpty.hidden = true;
+  sWrap.hidden = false;
+  const w = currentCapture.width || 1024;
+  const h = currentCapture.height || 1024;
+  sWrap.style.aspectRatio = `${w} / ${h}`;
+  if (currentCapture.mode === 'video') {
+    if (sVid.src !== new URL(currentCapture.url, location.href).href) {
+      sVid.src = currentCapture.url;
+    }
+    sVid.playbackRate = speed;
+    sVid.currentTime = Number($('#unity-video').currentTime || 0);
+    sVid.hidden = false;
+    if (playing) sVid.play().catch(() => {});
+  } else if (currentCapture.mode === 'still') {
+    sImg.src = currentCapture.url;
+    sImg.hidden = false;
+  } else if (currentCapture.mode === 'turnaround' && currentCapture.angles?.[0]) {
+    sImg.src = currentCapture.angles[0].url;
+    sImg.hidden = false;
+  }
+}
+
+function renderSwipeWebFrame() {
+  if (stageMode !== 'swipe' || !currentCapture) return;
+  const swCanvas = $('#swipe-web-canvas');
+  const capW = currentCapture.width || 1024;
+  const capH = currentCapture.height || 1024;
+  const aspect = capW / capH;
+  const targetH = 1024;
+  const targetW = Math.round(targetH * aspect);
+
+  // Position swipeCamera to match the Unity capture camera 1:1
+  const camSpec = currentCapture.camera || { mode: 'angle', azimuthDeg: 37, fov: 32 };
+  swipeCamera.fov = camSpec.fov ?? 32;
+  swipeCamera.aspect = aspect;
+  swipeCamera.updateProjectionMatrix();
+
+  if (camSpec.mode === 'exact' && Array.isArray(camSpec.threePosition) && Array.isArray(camSpec.threeTarget)) {
+    swipeCamera.position.set(
+      rig.root.position.x + camSpec.threePosition[0],
+      rig.root.position.y + camSpec.threePosition[1],
+      rig.root.position.z + camSpec.threePosition[2]
+    );
+    swipeCamera.lookAt(
+      rig.root.position.x + camSpec.threeTarget[0],
+      rig.root.position.y + camSpec.threeTarget[1],
+      rig.root.position.z + camSpec.threeTarget[2]
+    );
+  } else {
+    const bodyH = rig.bodyDef?.baseHeightMetres ?? 1.65;
+    const targetY = bodyH * 0.54;
+    const radius = bodyH * 2.15;
+    const camOffsetY = bodyH * 0.14;
+    const deg = currentCapture.mode === 'turnaround'
+      ? (currentCapture.angles?.[0]?.azimuthDeg ?? 0)
+      : (camSpec.azimuthDeg ?? 37);
+    const rad = (deg * Math.PI) / 180;
+    swipeCamera.position.set(
+      rig.root.position.x + Math.sin(rad) * radius,
+      rig.root.position.y + targetY + camOffsetY,
+      rig.root.position.z + Math.cos(rad) * radius
+    );
+    swipeCamera.lookAt(rig.root.position.x, rig.root.position.y + targetY, rig.root.position.z);
+  }
+
+  // Render at exact capture aspect ratio onto the main renderer temporarily, then restore
+  const prevSize = renderer.getSize(new T.Vector2());
+  const prevPixelRatio = renderer.getPixelRatio();
+  renderer.setPixelRatio(1);
+  renderer.setSize(targetW, targetH, false);
+  renderer.render(scene, swipeCamera);
+
+  if (swCanvas.width !== targetW || swCanvas.height !== targetH) {
+    swCanvas.width = targetW;
+    swCanvas.height = targetH;
+  }
+  const ctx = swCanvas.getContext('2d');
+  ctx.clearRect(0, 0, targetW, targetH);
+  ctx.drawImage(renderer.domElement, 0, 0, targetW, targetH);
+
+  renderer.setPixelRatio(prevPixelRatio);
+  if (prevSize.x > 0 && prevSize.y > 0) {
+    renderer.setSize(prevSize.x, prevSize.y, false);
+  }
+}
+
+function displayUnityCapture(meta, { autoSwitchStage = true } = {}) {
+  currentCapture = meta;
+  const empty = $('#unity-empty');
+  const wrap = $('#unity-media-wrap');
+  const turn = $('#unity-turnaround');
+  const img = $('#unity-img');
+  const vid = $('#unity-video');
+
+  empty.hidden = true;
+  wrap.hidden = true;
+  turn.hidden = true;
+  img.hidden = true;
+  vid.hidden = true;
+  vid.pause();
+
+  unityZoom = 1.0;
+  unityPanX = 0;
+  unityPanY = 0;
+  applyUnityZoomPan();
+
+  if (meta.mode === 'turnaround') {
+    turn.replaceChildren();
+    for (const ang of meta.angles || []) {
+      const cell = document.createElement('div');
+      cell.className = 'turnaround-cell';
+      const im = document.createElement('img');
+      im.src = ang.url;
+      im.alt = `${meta.action} — ${ang.label}`;
+      const lbl = document.createElement('span');
+      lbl.textContent = ang.label;
+      cell.append(im, lbl);
+      turn.append(cell);
+    }
+    turn.hidden = false;
+    $('#unity-meta-badge').textContent = `Unity 4-Angle · ${meta.width}×${meta.height} (${meta.msaa}× MSAA) · ${meta.action}`;
+  } else if (meta.mode === 'video') {
+    vid.src = meta.url;
+    vid.loop = meta.loop !== false;
+    vid.playbackRate = speed;
+    vid.currentTime = 0;
+    vid.hidden = false;
+    wrap.hidden = false;
+    playTime = 0;
+    poseCurrent();
+    if (playing) vid.play().catch(() => {});
+    const mb = ((meta.bytes || 0) / (1024 * 1024)).toFixed(2);
+    $('#unity-meta-badge').textContent = `Unity MP4 · ${meta.width}×${meta.height} @ ${meta.fps}fps (${meta.msaa}× MSAA) · ${meta.action} · ${mb} MB`;
+  } else {
+    img.src = meta.url;
+    img.hidden = false;
+    wrap.hidden = false;
+    const mb = ((meta.bytes || 0) / (1024 * 1024)).toFixed(2);
+    $('#unity-meta-badge').textContent = `Unity PNG · ${meta.width}×${meta.height} (${meta.msaa}× MSAA) · ${meta.action} @ ${Number(meta.sampleTime || 0).toFixed(2)}s · ${mb} MB`;
+  }
+
+  $('#unity-download').disabled = false;
+  if (autoSwitchStage && stageMode === 'web') setStageMode('split');
+  if (stageMode === 'swipe') syncSwipeMedia();
+  renderCacheList();
+}
+
+function buildCapturePayload(requestedMode) {
+  const resStr = $('#unity-res').value || '2160x2160';
+  const [wStr, hStr] = resStr.split('x');
+  let width = Number(wStr) || 2160;
+  let height = Number(hStr) || 2160;
+  const camSel = $('#unity-cam').value || 'match';
+  const mode = requestedMode === 'still' && camSel === 'turnaround' ? 'turnaround' : requestedMode;
+
+  if (mode === 'video' && (width > 3840 || height > 2160)) {
+    // Cap video at browser-safe 4K square 2160x2160 when 4096x4096 Ultra PNG is selected.
+    width = 2160;
+    height = 2160;
+  }
+
+  let cameraPayload;
+  if (camSel === 'match' && mode !== 'turnaround') {
+    const relPos = camera.position.clone().sub(rig.root.position);
+    const relTgt = controls.target.clone().sub(rig.root.position);
+    cameraPayload = {
+      mode: 'exact',
+      fov: camera.fov,
+      threePosition: [relPos.x, relPos.y, relPos.z],
+      threeTarget: [relTgt.x, relTgt.y, relTgt.z],
+    };
+  } else {
+    const deg = camSel === 'turnaround' || camSel === 'match' ? 37 : Number(camSel);
+    cameraPayload = { mode: 'angle', azimuthDeg: deg, fov: 32 };
+  }
+
+  return {
+    mode,
+    width,
+    height,
+    fps: Number($('#unity-fps').value) || 30,
+    crf: 14,
+    msaa: 8,
+    spec: { ...spec },
+    action: actionId,
+    handSuffix,
+    showEquipment: Boolean($('#equipment').checked),
+    sampleTime: playTime,
+    camera: cameraPayload,
+  };
+}
+
+function setCaptureBusy(busy, message = '', pct = 0) {
+  capturing = busy;
+  $('#unity-capture-still').disabled = busy || !unityStatus?.ready;
+  $('#unity-capture-video').disabled = busy || !unityStatus?.ready || !unityStatus?.ffmpegAvailable;
+  $('#unity-progress-wrap').hidden = !busy && !message;
+  if (busy) {
+    $('#unity-progress').value = Math.max(0, Math.min(1, pct));
+    $('#unity-progress-text').textContent = message;
+  } else if (message) {
+    $('#unity-progress').value = 1;
+    $('#unity-progress-text').textContent = message;
+  }
+}
+
+async function triggerUnityCapture(mode, overrides = {}) {
+  if (capturing) return null;
+  const payload = { ...buildCapturePayload(mode), ...overrides };
+  setCaptureBusy(true, `Submitting ${payload.mode} (${payload.width}×${payload.height}) to Unity…`, 0.05);
+  try {
+    const res = await fetch('./api/unity/capture', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const job = await res.json();
+    if (!res.ok) throw new Error(job.error || `HTTP ${res.status}`);
+
+    if (job.status === 'done' && job.result) {
+      displayUnityCapture(job.result);
+      setCaptureBusy(false, job.cached ? '⚡ Loaded instantly from cache' : 'Capture complete');
+      await refreshUnityCache();
+      return job.result;
+    }
+
+    // Poll job progress until complete
+    while (true) {
+      await new Promise(r => setTimeout(r, 350));
+      const jr = await fetch(`./api/unity/job/${encodeURIComponent(job.id)}`);
+      const state = await jr.json();
+      if (!jr.ok) throw new Error(state.error || `Poll failed (${jr.status})`);
+      const p = state.progress || {};
+      const frac = p.total > 0 ? p.current / p.total : 0.1;
+      setCaptureBusy(true, p.message || `Unity ${state.status}…`, frac);
+      if (state.status === 'done') {
+        displayUnityCapture(state.result);
+        setCaptureBusy(false, `✓ Captured in ${((state.result.elapsedMs || 0) / 1000).toFixed(1)}s`);
+        await refreshUnityCache();
+        return state.result;
+      }
+      if (state.status === 'error') {
+        throw new Error(state.error || 'Unity capture failed');
+      }
+    }
+  } catch (err) {
+    setCaptureBusy(false, `Capture error: ${err.message}`);
+    console.error('[unity-capture]', err);
+    return null;
+  }
+}
+
+function renderCacheList() {
+  const host = $('#unity-cache-list');
+  $('#unity-cache-count').textContent = String(cachedCaptures.length);
+  if (!cachedCaptures.length) {
+    host.innerHTML = '<p class="note">No cached Unity captures yet.</p>';
+    return;
+  }
+  host.replaceChildren();
+  for (const item of cachedCaptures.slice(0, 40)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cache-item' + (currentCapture?.key === item.key ? ' active' : '');
+    const who = item.spec?.type === 'staff'
+      ? `Staff · ${item.spec.city} ${item.spec.role} (${item.spec.body})`
+      : `Pax · ${item.spec?.body} · ${item.spec?.outfitId}`;
+    const tag = item.mode === 'video' ? `MP4 ${item.fps}fps` : item.mode === 'turnaround' ? '4-Angle' : 'PNG';
+    btn.innerHTML = `<strong>${item.action} · ${tag} · ${item.width}×${item.height}</strong><span>${who}</span>`;
+    btn.onclick = () => adoptCapturedItem(item, { switchStage: true, syncCamera: true });
+    host.appendChild(btn);
+  }
+}
+
+async function refreshUnityStatus() {
+  const pill = $('#unity-status-pill');
+  try {
+    const res = await fetch('./api/unity/status');
+    if (!res.ok) throw new Error('API unavailable');
+    unityStatus = await res.json();
+    if (unityStatus.liveEditor) {
+      pill.textContent = '● Unity Editor ready';
+      pill.className = 'status-pill ready';
+    } else if (unityStatus.batchAvailable) {
+      pill.textContent = '◐ Unity Batch ready';
+      pill.className = 'status-pill batch';
+    } else {
+      pill.textContent = '○ Unity not found';
+      pill.className = 'status-pill offline';
+    }
+    $('#unity-capture-still').disabled = !unityStatus.ready;
+    $('#unity-capture-video').disabled = !unityStatus.ready || !unityStatus.ffmpegAvailable;
+  } catch {
+    unityStatus = { ready: false, liveEditor: false, batchAvailable: false, ffmpegAvailable: false };
+    pill.textContent = '○ Dev server API off';
+    pill.className = 'status-pill offline';
+    $('#unity-capture-still').disabled = true;
+    $('#unity-capture-video').disabled = true;
+  }
+}
+
+async function refreshUnityCache() {
+  try {
+    const res = await fetch('./api/unity/cache');
+    if (!res.ok) return;
+    const data = await res.json();
+    cachedCaptures = data.items || [];
+    syncUiFromSpec();
+    renderCacheList();
+    if (!initialAutoLoaded && cachedCaptures.length > 0) {
+      initialAutoLoaded = true;
+      // Immediately showcase a pre-captured 4K Unity animation side-by-side with WebGL on load!
+      const match = findBestCapture(cachedCaptures, spec, actionId, handSuffix)
+        ?? resolveFilteredCapture(cachedCaptures, c => c.action === 'Walk' && c.spec?.type === 'passenger', spec, 'Walk')
+        ?? cachedCaptures[0];
+      if (match) {
+        await adoptCapturedItem(match, { switchStage: true, syncCamera: true });
+      }
+    }
+  } catch {
+    // ignore when served statically without Vite middleware
+  }
+}
+
+// Zoom & pan on Unity pane
+const unityWrap = $('#unity-media-wrap');
+let unityPanning = false;
+let uLastX = 0;
+let uLastY = 0;
+
+unityWrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = unityWrap.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const prev = unityZoom;
+  const next = Math.max(1, Math.min(6, prev * Math.exp(-e.deltaY * 0.0018)));
+  const cx = (e.clientX - rect.left) / rect.width - 0.5;
+  const cy = (e.clientY - rect.top) / rect.height - 0.5;
+  if (next > 1.001) {
+    unityPanX += cx * (1 / next - 1 / prev);
+    unityPanY += cy * (1 / next - 1 / prev);
+  } else {
+    unityPanX = 0;
+    unityPanY = 0;
+  }
+  unityZoom = next;
+  applyUnityZoomPan();
+}, { passive: false });
+
+unityWrap.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || unityZoom <= 1.01) return;
+  unityPanning = true;
+  uLastX = e.clientX;
+  uLastY = e.clientY;
+  unityWrap.classList.add('panning');
+  unityWrap.setPointerCapture(e.pointerId);
+});
+
+unityWrap.addEventListener('pointermove', e => {
+  if (!unityPanning) return;
+  const rect = unityWrap.getBoundingClientRect();
+  unityPanX += (e.clientX - uLastX) / (rect.width * unityZoom);
+  unityPanY += (e.clientY - uLastY) / (rect.height * unityZoom);
+  uLastX = e.clientX;
+  uLastY = e.clientY;
+  applyUnityZoomPan();
+});
+
+const endUnityPan = () => {
+  unityPanning = false;
+  unityWrap.classList.remove('panning');
+};
+unityWrap.addEventListener('pointerup', endUnityPan);
+unityWrap.addEventListener('pointercancel', endUnityPan);
+
+// Swipe drag handling
+const swipeWrap = $('#swipe-canvas-wrap');
+let swiping = false;
+swipeWrap.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  swiping = true;
+  swipeWrap.setPointerCapture(e.pointerId);
+  const rect = swipeWrap.getBoundingClientRect();
+  applySwipeSplit(((e.clientX - rect.left) / rect.width) * 100);
+});
+swipeWrap.addEventListener('pointermove', e => {
+  if (!swiping) return;
+  const rect = swipeWrap.getBoundingClientRect();
+  applySwipeSplit(((e.clientX - rect.left) / rect.width) * 100);
+});
+swipeWrap.addEventListener('pointerup', () => { swiping = false; });
+swipeWrap.addEventListener('pointercancel', () => { swiping = false; });
+
+// ------------------------------------------------------------------ Wire up controls
+
 populateStaticControls();
 
-$('#person-type').onchange = e => {
+$('#unity-only-filter').onchange = async e => {
+  unityOnlyFilter = e.target.checked;
+  if (isFilterActive()) {
+    const match = findBestCapture(cachedCaptures, spec, actionId, handSuffix)
+      ?? resolveFilteredCapture(cachedCaptures, () => true, spec, actionId);
+    if (match) {
+      await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
+  syncUiFromSpec();
+};
+
+$('#person-type').onchange = async e => {
   const nextType = e.target.value;
+  if (isFilterActive()) {
+    const match = resolveFilteredCapture(cachedCaptures, c => c.spec?.type === nextType, { ...spec, type: nextType }, actionId);
+    if (match) {
+      await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
   if (nextType === 'staff') {
     spec = generateAnimePerson(manifest, {
       type: 'staff',
@@ -370,7 +1049,17 @@ $('#person-type').onchange = e => {
   applyCurrentSpec();
 };
 
-$('#randomize').onclick = () => {
+$('#randomize').onclick = async () => {
+  if (isFilterActive()) {
+    const pool = cachedCaptures.filter(c => c.spec?.type === spec.type && c.key !== currentCapture?.key);
+    const choices = pool.length ? pool : cachedCaptures;
+    if (choices.length) {
+      seedCounter++;
+      const pick = choices[Math.floor(Math.random() * choices.length)];
+      await adoptCapturedItem(pick, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
   spec = generateAnimePerson(manifest, {
     type: spec.type,
     seed: ++seedCounter,
@@ -379,8 +1068,20 @@ $('#randomize').onclick = () => {
   applyCurrentSpec();
 };
 
-$('#body').onchange = e => {
+$('#body').onchange = async e => {
   const nextBody = e.target.value;
+  if (isFilterActive()) {
+    const match = resolveFilteredCapture(
+      cachedCaptures,
+      c => c.spec?.type === spec.type && c.spec?.body === nextBody,
+      { ...spec, body: nextBody },
+      actionId
+    );
+    if (match) {
+      await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
   if (spec.type === 'passenger') {
     const eligible = eligibleOutfitsForBody(manifest, nextBody);
     const outfit = eligible.find(o => o.id === spec.outfitId) ?? eligible[0];
@@ -400,16 +1101,42 @@ $('#body').onchange = e => {
   applyCurrentSpec();
 };
 
-$('#haircut').onchange = e => {
-  spec = { ...spec, cutIndex: Number(e.target.value) };
+$('#haircut').onchange = async e => {
+  const nextCut = Number(e.target.value);
+  if (isFilterActive()) {
+    const match = resolveFilteredCapture(
+      cachedCaptures,
+      c => c.spec?.type === spec.type && c.spec?.body === spec.body && Number(c.spec?.cutIndex) === nextCut,
+      { ...spec, cutIndex: nextCut },
+      actionId
+    );
+    if (match) {
+      await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
+  spec = { ...spec, cutIndex: nextCut };
   applyCurrentSpec();
 };
 
-$('#outfit').onchange = e => {
-  const outfit = manifest.outfitDefs.find(o => o.id === e.target.value);
+$('#outfit').onchange = async e => {
+  const nextOutfit = e.target.value;
+  if (isFilterActive()) {
+    const match = resolveFilteredCapture(
+      cachedCaptures,
+      c => c.spec?.type === 'passenger' && c.spec?.body === spec.body && c.spec?.outfitId === nextOutfit,
+      { ...spec, outfitId: nextOutfit },
+      actionId
+    );
+    if (match) {
+      await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
+  const outfit = manifest.outfitDefs.find(o => o.id === nextOutfit);
   spec = {
     ...spec,
-    outfitId: e.target.value,
+    outfitId: nextOutfit,
     bagColorHex: outfit?.bagColorHex ?? '#ffffff',
     hatCompressed: Boolean(outfit?.hasHat),
     bagId: outfit?.supportsBags ? spec.bagId : 'none',
@@ -417,35 +1144,116 @@ $('#outfit').onchange = e => {
   applyCurrentSpec();
 };
 
-$('#bag').onchange = e => {
-  spec = { ...spec, bagId: e.target.value };
+$('#bag').onchange = async e => {
+  const nextBag = e.target.value;
+  if (isFilterActive()) {
+    const match = resolveFilteredCapture(
+      cachedCaptures,
+      c => c.spec?.type === 'passenger' && c.spec?.body === spec.body && c.spec?.outfitId === spec.outfitId && (c.spec?.bagId || 'none') === nextBag,
+      { ...spec, bagId: nextBag },
+      actionId
+    );
+    if (match) {
+      await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
+  spec = { ...spec, bagId: nextBag };
   applyCurrentSpec();
 };
 
-$('#city').onchange = e => {
-  spec = { ...spec, city: e.target.value };
+$('#city').onchange = async e => {
+  const nextCity = e.target.value;
+  if (isFilterActive()) {
+    const match = resolveFilteredCapture(
+      cachedCaptures,
+      c => c.spec?.type === 'staff' && c.spec?.city === nextCity,
+      { ...spec, city: nextCity },
+      actionId
+    );
+    if (match) {
+      await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
+  spec = { ...spec, city: nextCity };
   applyCurrentSpec();
 };
 
-$('#role').onchange = e => {
-  spec = { ...spec, role: e.target.value };
+$('#role').onchange = async e => {
+  const nextRole = e.target.value;
+  if (isFilterActive()) {
+    const match = resolveFilteredCapture(
+      cachedCaptures,
+      c => c.spec?.type === 'staff' && c.spec?.role === nextRole,
+      { ...spec, role: nextRole },
+      actionId
+    );
+    if (match) {
+      await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
+  spec = { ...spec, role: nextRole };
   applyCurrentSpec();
 };
 
-$('#motion').onchange = e => setAction(e.target.value, true);
-$('#hand-mode').onchange = e => { handSuffix = e.target.value; poseCurrent(); };
+$('#motion').onchange = async e => {
+  const nextAction = e.target.value;
+  if (isFilterActive()) {
+    const match = resolveFilteredCapture(
+      cachedCaptures,
+      c => c.action === nextAction,
+      spec,
+      nextAction
+    );
+    if (match) {
+      await adoptCapturedItem(match, { switchStage: false, syncCamera: true });
+      return;
+    }
+  }
+  setAction(nextAction, true);
+  autoMatchUnityCapture({ switchStage: false, syncCamera: false });
+};
+$('#hand-mode').onchange = e => {
+  handSuffix = e.target.value;
+  poseCurrent();
+  autoMatchUnityCapture({ switchStage: false, syncCamera: false });
+};
+
+function syncUnityVideos(seekTime = null) {
+  for (const vid of [$('#unity-video'), $('#swipe-unity-video')]) {
+    if (!vid || vid.hidden || !vid.src) continue;
+    vid.playbackRate = speed;
+    if (seekTime !== null && Number.isFinite(vid.duration) && vid.duration > 0) {
+      vid.currentTime = Math.max(0, Math.min(vid.duration - 0.001, seekTime));
+    }
+    if (playing) vid.play().catch(() => {});
+    else vid.pause();
+  }
+}
+
 $('#timeline').oninput = e => {
   playing = false;
   $('#play').textContent = 'Play / 播放';
   playTime = Number(e.target.value);
   poseCurrent();
+  syncUnityVideos(playTime);
 };
-$('#speed').oninput = e => { speed = Number(e.target.value); };
+$('#speed').oninput = e => {
+  speed = Number(e.target.value);
+  syncUnityVideos();
+};
 $('#play').onclick = () => {
   playing = !playing;
   $('#play').textContent = playing ? 'Pause / 暂停' : 'Play / 播放';
+  syncUnityVideos();
 };
-$('#reset').onclick = () => { playTime = 0; poseCurrent(); };
+$('#reset').onclick = () => {
+  playTime = 0;
+  poseCurrent();
+  syncUnityVideos(0);
+};
 $('#equipment').onchange = () => poseCurrent();
 $('#outline').onchange = e => rig.setShowOutline(e.target.checked);
 $('#rig').onchange = e => rig.setShowSkeleton(e.target.checked);
@@ -461,6 +1269,34 @@ for (const btn of document.querySelectorAll('[data-angle]')) {
     controls.update();
   };
 }
+
+for (const btn of document.querySelectorAll('[data-stage-mode]')) {
+  btn.onclick = () => setStageMode(btn.dataset.stageMode);
+}
+for (const btn of document.querySelectorAll('[data-uzoom]')) {
+  btn.onclick = () => {
+    unityZoom = Number(btn.dataset.uzoom);
+    if (unityZoom <= 1.01) { unityPanX = 0; unityPanY = 0; }
+    applyUnityZoomPan();
+  };
+}
+$('#swipe-range').oninput = e => applySwipeSplit(e.target.value);
+
+$('#unity-capture-still').onclick = () => triggerUnityCapture('still');
+$('#unity-capture-video').onclick = () => triggerUnityCapture('video');
+
+$('#unity-download').onclick = () => {
+  if (!currentCapture) return;
+  const url = currentCapture.mode === 'turnaround'
+    ? currentCapture.angles?.[0]?.url
+    : currentCapture.url;
+  if (!url) return;
+  const a = document.createElement('a');
+  a.href = url;
+  const ext = currentCapture.mode === 'video' ? 'mp4' : 'png';
+  a.download = `${currentCapture.key}.${ext}`;
+  a.click();
+};
 
 $('#download').onclick = async () => {
   const btn = $('#download');
@@ -490,23 +1326,43 @@ $('#download').onclick = async () => {
 };
 
 allControls.forEach(el => { el.disabled = false; });
+$('#unity-download').disabled = true;
+applySwipeSplit(50);
 await applyCurrentSpec();
+refreshUnityStatus();
+refreshUnityCache();
 
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  if (playing && !document.hidden) {
+  const activeUnityVideo = (stageMode === 'split' || stageMode === 'unity')
+    ? $('#unity-video')
+    : (stageMode === 'swipe' ? $('#swipe-unity-video') : null);
+  const videoSynced = Boolean(
+    currentCapture?.mode === 'video' &&
+    currentCapture?.action === actionId &&
+    activeUnityVideo &&
+    !activeUnityVideo.hidden &&
+    activeUnityVideo.readyState >= 2 &&
+    !activeUnityVideo.paused
+  );
+  if (videoSynced) {
+    playTime = activeUnityVideo.currentTime;
+    poseCurrent();
+  } else if (playing && !document.hidden) {
     playTime += dt * speed;
     poseCurrent();
   }
   controls.update();
   renderer.render(scene, camera);
+  if (stageMode === 'swipe') renderSwipeWebFrame();
 });
 
 window.__animePeople = {
   ready: true,
   manifest,
+  actions: ALL_ACTIONS,
   store,
   rig,
   scene,
@@ -515,6 +1371,8 @@ window.__animePeople = {
   controls,
   equipment,
   get spec() { return spec; },
+  get currentCapture() { return currentCapture; },
+  get unityStatus() { return unityStatus; },
   async setSpec(next) {
     spec = { ...spec, ...next };
     await applyCurrentSpec();
@@ -532,5 +1390,16 @@ window.__animePeople = {
     playing = false;
     playTime = Number(t);
     poseCurrent();
+    syncUnityVideos(playTime);
   },
+  get unityOnlyFilter() { return unityOnlyFilter; },
+  setUnityOnlyFilter(v) {
+    unityOnlyFilter = Boolean(v);
+    $('#unity-only-filter').checked = unityOnlyFilter;
+    $('#unity-only-filter').dispatchEvent(new Event('change'));
+  },
+  setStageMode,
+  captureUnity: triggerUnityCapture,
+  refreshUnityStatus,
+  refreshUnityCache,
 };

@@ -3,8 +3,15 @@
 ## Anime people lab
 
 Start the optional model lab with `npm run dev:model` and open:
-- [Anime people](http://127.0.0.1:5175/anime-people.html) — universal procedural passenger & staff preview (50-bone Unity rig, 46 clips, 4 bodies, modular outfits/hair/bags, 12 city staff uniform packs, and live station equipment contact previews).
+- [Anime people](http://127.0.0.1:5175/anime-people.html) — universal procedural passenger & staff studio (50-bone Unity rig, all 36 passenger & staff animations including Stairs Up/Down IK, Escalator Up/Down, and all 14 staff work occupations, 4 bodies, modular outfits/hair/bags, 12 city staff uniform packs, live station equipment contact previews, and on-demand high-resolution Unity 6 URP still/turnaround/MP4 animation capture up to 4K via `/api/unity/*`).
 - [Unity vs Web compare](http://127.0.0.1:5175/anime-compare.html) — static multi-angle comparison between Unity URP snapshots and live Three.js WebGL renders.
+
+Batch-capture Unity URP stills or 4K MP4 animations from the CLI into `.preview/anime-people-unity/` (served automatically by the model lab with the **Unity captured only** filter):
+- `npm run capture:anime-showcase` — pre-captures the full 99-item 4K (`2160×2160`, 4× MSAA) showcase subset: all 36 animations, all 35 passenger outfits across all 4 bodies & 7 hair shades, and all 12 cities + all 7 staff occupations.
+- `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160 --fps 30`
+- `npm run capture:anime-unity -- --all-animations --mode still --resolution 4096x4096`
+- `npm run capture:anime-unity -- --all-outfits --body woman --mode still --resolution 2160x2160`
+- `npm run capture:anime-unity -- --all-staff --city guangzhou --mode still --resolution 2160x2160`
 
 Unity's `Metro.Editor.AnimePeopleLibraryBuilder` (`Resources/AnimePeople/AnimePeopleCatalogue.asset`) is the canonical source of truth. Run `npm run sync:anime-people` to sync Unity changes into both `model/public/anime-people/` and the 3-tier game crowd pack (`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`). See `game/src/assets/PASSENGERS.md`.
 

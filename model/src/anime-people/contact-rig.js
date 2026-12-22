@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { STAFF_WORK } from '../animation/staff-work.js';
 
 // Faithful Three.js (right-handed Y-up) port of Unity's
 // unity/Assets/StationDesigner/Runtime/App/Views/AnimeContactRig.cs and AnimeContact.cs.
@@ -278,7 +279,10 @@ export class AnimeContactRig {
     this.bones = bones;
     this.hips = bones[0];
     this.chest = bones[1];
+    this.head = bones[2];
     this.hipHeight = this.hips.position.y;
+    this.strideScale = this.hipHeight * 699 / (412 * 1.70);
+    this.ankle = getRigLocalPosition(root, bones[7], new T.Vector3()).y;
     this.left = new ArticulatedHand(this, 1, 11, CLIP_BONE_COUNT);        // +X Left hand
     this.right = new ArticulatedHand(this, -1, 15, CLIP_BONE_COUNT + 14); // -X Right hand
   }
@@ -336,7 +340,7 @@ export class AnimeContactRig {
   /**
    * Animated two-hand keyboard typing (port of AnimeContactRig.Staff for Office / ScreeningDesk).
    */
-  applyOfficeTyping(seconds) {
+  applyOfficeTyping(seconds, task = 'office') {
     this.left.relax(false);
     this.right.relax(false);
     const t = repeat(seconds, 8);
@@ -345,15 +349,161 @@ export class AnimeContactRig {
       this.root.updateMatrixWorld(true);
       return;
     }
-    const centre = new T.Vector3(0, 0.79, 0.28);
+    const isOffice = task !== 'screeningDesk';
+    const centre = isOffice ? new T.Vector3(-0.07, 0.790, 0.243) : new T.Vector3(0.02, 0.810, 0.247);
     for (const s of [-1, 1]) {
       const targetLocal = new T.Vector3(
-        centre.x + 0.085 * s + 0.011 * Math.sin(6 * t + s),
+        centre.x + 0.068 * s + 0.011 * Math.sin(6 * t + s),
         centre.y + 0.004 * (1 + Math.cos(t * 15 + s)),
         centre.z + 0.014 * Math.sin(t * 5 + s)
       );
       const dirLocal = new T.Vector3(-s * 0.14, -0.07, 1).normalize();
       (s > 0 ? this.left : this.right).reach(targetLocal, dirLocal, typing, 'type', t);
+    }
+    this.root.updateMatrixWorld(true);
+  }
+
+  /**
+   * Port of Unity's StationStaffWorkPoser.ApplyOverlay + AnimeContactRig.Staff:
+   * applies all 14 staff work animations on top of the sampled Sit / Wait base clip.
+   */
+  applyStaffWork(task, seconds) {
+    const def = STAFF_WORK[task];
+    if (!def) {
+      this.left.relax(false);
+      this.right.relax(false);
+      this.root.updateMatrixWorld(true);
+      return;
+    }
+    const duration = def.duration ?? 8;
+    const isOneShot = task === 'bin' || task === 'door';
+    const t = isOneShot ? clamp(seconds, 0, duration) : repeat(seconds, duration);
+    const seated = Boolean(def.seated);
+
+    this.left.relax(false);
+    this.right.relax(false);
+    this.chest.quaternion.identity();
+    this.head.quaternion.identity();
+    this.root.updateMatrixWorld(true);
+
+    // Capture rest wrists & elbow poles in rig space before torso rotation.
+    const captureRest = (hand) => {
+      const shoulder = getRigLocalPosition(this.root, hand.arm, new T.Vector3());
+      const elbow = getRigLocalPosition(this.root, hand.fore, new T.Vector3());
+      const armLen = hand.fore.position.length() + hand.wrist.position.length();
+      const restWrist = seated
+        ? getRigLocalPosition(this.root, hand.wrist, new T.Vector3())
+        : shoulder.clone().add(new T.Vector3(hand.side * 0.26, -0.90, 0.06).multiplyScalar(armLen));
+      const axis = restWrist.clone().sub(shoulder);
+      if (axis.lengthSq() > 1e-8) axis.normalize();
+      const toElbow = elbow.clone().sub(shoulder);
+      const perp = toElbow.addScaledVector(axis, -toElbow.dot(axis));
+      const restBend = perp.lengthSq() > 1e-8 ? perp.normalize() : new T.Vector3(0, -1, 0);
+      return { restWrist, restBend };
+    };
+
+    const restRight = captureRest(this.right);
+    const restLeft = captureRest(this.left);
+
+    const targets = { left: null, right: null };
+    const rigProxy = {
+      chest: { rotation: { x: 0, y: 0 } },
+      head: { rotation: { x: 0, y: 0 } },
+    };
+    const aim = (side, pt, amount) => {
+      if (side > 0) targets.left = { target: new T.Vector3(pt[0], pt[1], pt[2]), amount };
+      else targets.right = { target: new T.Vector3(pt[0], pt[1], pt[2]), amount };
+    };
+    def.pose(t, aim, rigProxy);
+
+    this.chest.quaternion.setFromEuler(new T.Euler(rigProxy.chest.rotation.x, rigProxy.chest.rotation.y, 0, 'XYZ'));
+    this.head.quaternion.setFromEuler(new T.Euler(rigProxy.head.rotation.x, rigProxy.head.rotation.y, 0, 'XYZ'));
+    this.root.updateMatrixWorld(true);
+
+    for (const [key, hand, rest] of [
+      ['right', this.right, restRight],
+      ['left', this.left, restLeft],
+    ]) {
+      const entry = targets[key];
+      if (!entry || entry.amount <= 1e-4) continue;
+      const goal = rest.restWrist.clone().lerp(entry.target, entry.amount);
+      const goalBend = new T.Vector3(hand.side * 0.28, -1, -0.22).normalize();
+      const bend = rest.restBend.clone().lerp(goalBend, entry.amount).normalize();
+      solveTwoBoneIk(this.root, hand.arm, hand.fore, hand.wrist, goal, bend, 1.0);
+    }
+
+    if (task === 'office' || task === 'screeningDesk') {
+      this.applyOfficeTyping(t, task);
+    } else {
+      this.root.updateMatrixWorld(true);
+    }
+  }
+
+  /**
+   * Port of Unity's AnimeContactRig.Stairs: exact alternating tread-hugging foot IK
+   * with nosing clearance for both ascending (rise > 0) and descending (rise < 0) stairs.
+   */
+  applyStairs(c) {
+    this.left.relax(true);
+    this.right.relax(true);
+    const steps = Math.max(2, Math.round(Math.abs(c.rise) / (1 / 6)));
+    const pitch = c.run / steps;
+    const rise = c.rise / steps;
+    const u = c.along / pitch;
+    const weight = ease(-0.38, -0.10, Math.min(c.along, c.run - c.along));
+    if (weight <= 1e-4) {
+      this.root.updateMatrixWorld(true);
+      return;
+    }
+
+    const goalFor = (foot) => {
+      // foot 0 = Left (+X in RH), foot 1 = Right (-X in RH)
+      const phase = repeat(u - foot, 2);
+      const index = Math.floor((u - foot) / 2) * 2 + foot;
+      const swing = clamp01(phase - 1);
+      const advance = ease(0.14, 0.86, swing);
+      const before = clamp(index + (rise > 0 ? 1 : 0), 0, steps);
+      const after = clamp(index + 2 + (rise > 0 ? 1 : 0), 0, steps);
+      const up = rise > 0 ? ease(0, 0.29, swing) : ease(0.71, 1, swing);
+      const y = c.startY + lerp(before, after, up) * rise + 0.052 * Math.sin(Math.PI * swing);
+      const scale = this.strideScale;
+      const inset = rise > 0
+        ? Math.min(pitch * 0.5 - 0.058 * scale, pitch - 0.025 - 0.225 * scale)
+        : Math.max(pitch * 0.5 - 0.058 * scale, 0.025 + 0.108 * scale);
+      const z = (index + 2 * advance - u) * pitch + inset;
+      return new T.Vector3(
+        (foot === 0 ? 1 : -1) * 0.079 * scale,
+        y - this.root.position.y + 0.006 + this.ankle,
+        z
+      );
+    };
+
+    const lGoal = goalFor(0);
+    const rGoal = goalFor(1);
+
+    const b = this.bones;
+    const targetPelvisY = this.hipHeight - 0.028 * this.strideScale;
+    this.hips.position.y = lerp(this.hips.position.y, targetPelvisY, weight);
+    this.root.updateMatrixWorld(true);
+
+    for (let i = 0; i < 2; i++) {
+      const h = 5 + i * 3;
+      const hipPos = getRigLocalPosition(this.root, b[h], new T.Vector3());
+      const goal = i === 0 ? lGoal : rGoal;
+      const delta = hipPos.sub(goal);
+      const length = b[h + 1].position.length() + b[h + 2].position.length() - 0.003;
+      const drop = delta.y - Math.sqrt(Math.max(0, length * length - delta.x * delta.x - delta.z * delta.z));
+      this.hips.position.y -= weight * Math.max(0, drop);
+    }
+    this.root.updateMatrixWorld(true);
+
+    const rootWorldQ = getWorldQuaternion(this.root, new T.Quaternion());
+    for (let i = 0; i < 2; i++) {
+      const h = 5 + i * 3;
+      solveTwoBoneIk(this.root, b[h], b[h + 1], b[h + 2], i === 0 ? lGoal : rGoal, new T.Vector3(0, 0, 1), weight);
+      const footQ = getWorldQuaternion(b[h + 2], new T.Quaternion());
+      footQ.slerp(rootWorldQ, weight);
+      setWorldQuaternion(b[h + 2], footQ);
     }
     this.root.updateMatrixWorld(true);
   }
@@ -368,6 +518,29 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
   const defaultSide = handSuffix === '_Left' ? 1 : handSuffix === '_Right' ? -1 : null;
   rig.root.position.set(0, 0, 0);
   rig.root.rotation.set(0, 0, 0);
+
+  if (actionId === 'StairsUp' || actionId === 'StairsDown') {
+    const ascending = actionId === 'StairsUp';
+    const run = 3.5;
+    const rise = ascending ? 2.5 : -2.5;
+    const startY = ascending ? 0 : 2.5;
+    const duration = 5.2;
+    const clampedT = clamp(time, 0, duration);
+    const along = lerp(-0.15, run + 0.15, clampedT / duration);
+    const frac = clamp01(along / run);
+    const y = startY + frac * rise;
+    const z = ascending ? along - run * 0.5 : run * 0.5 - along;
+    rig.root.position.set(0, y, z);
+    rig.root.rotation.set(0, ascending ? 0 : Math.PI, 0);
+    return {
+      mode: 'stairs',
+      run,
+      rise,
+      along,
+      startY,
+      walkTime: (clampedT * 0.74 / Math.max(0.4, (rig.contactRig?.strideScale ?? 1) * 1.288)) * 1.12,
+    };
+  }
 
   if (!equipment?.root?.visible) return null;
   equipment.root.updateMatrixWorld(true);
@@ -467,19 +640,26 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
     return { mode: 'reader', side, target, direction: dir, amount };
   }
 
-  if (actionId === 'Escalator' || actionId === 'EscalatorLeft') {
-    const anchors = equipment.anchors('escalator', time, new T.Vector3(1, isChild ? 0.75 : 1, 1));
+  if (
+    actionId === 'Escalator' ||
+    actionId === 'EscalatorLeft' ||
+    actionId === 'EscalatorDown' ||
+    actionId === 'EscalatorDownLeft'
+  ) {
+    const descending = actionId === 'EscalatorDown' || actionId === 'EscalatorDownLeft';
+    const isLeft = actionId === 'EscalatorLeft' || actionId === 'EscalatorDownLeft';
+    const sampleT = descending ? Math.max(0, 10 - time) : time;
+    const anchors = equipment.anchors('escalator', sampleT, new T.Vector3(1, isChild ? 0.75 : 1, 1));
     if (!anchors?.foot || !anchors?.rail) return null;
     rig.root.position.set(0, anchors.foot[1], anchors.foot[2]);
-    const side = defaultSide ?? (actionId === 'EscalatorLeft' ? 1 : -1);
-    const railTarget = new T.Vector3(
-      side > 0 ? Math.abs(anchors.rail[0]) : -Math.abs(anchors.rail[0]),
-      anchors.rail[1],
-      anchors.rail[2]
-    );
+    rig.root.rotation.set(0, descending ? Math.PI : 0, 0);
+    const side = defaultSide ?? (isLeft ? 1 : -1);
+    const railWorldX = (descending ? -side : side) > 0 ? Math.abs(anchors.rail[0]) : -Math.abs(anchors.rail[0]);
+    const railTarget = new T.Vector3(railWorldX, anchors.rail[1], anchors.rail[2]);
     const tangent = anchors.railTangent
       ? new T.Vector3(...anchors.railTangent).normalize()
       : new T.Vector3(0, 0.5, 0.866);
+    if (descending) tangent.negate();
     const amount = ease(0.2, 1.0, time) * ease(9.8, 8.8, time);
     return { mode: 'rail', side, target: railTarget, direction: tangent, amount };
   }

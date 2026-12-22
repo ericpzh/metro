@@ -70,6 +70,8 @@
     "bake:passengers": "node tools/bake-anime-game-pack.mjs",
     "bake:anime-game": "node tools/bake-anime-game-pack.mjs",
     "sync:anime-people": "node tools/sync-anime-people-web.mjs",
+    "capture:anime-unity": "node tools/unity-anime-capture.mjs",
+    "capture:anime-showcase": "node tools/unity-anime-capture.mjs --preset showcase",
     "art:models": "node tools/refresh-model-art.mjs"
   },
   "devDependencies": {

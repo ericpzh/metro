@@ -12,8 +12,12 @@ description: Work on the model/ Unity anime-people web studio and compare lab, U
 
 - `model/anime-people.html` — interactive studio for the `ORIGINAL_PROCEDURAL`
   Unity `anime-passengers` character library ported to Three.js (universal
-  passenger/staff generator, 50-bone rig, 46 clips + 28-bone live hand/contact
-  IK, 6 dyed hair shades, 12 city staff packs, posed GLB download).
+  passenger/staff generator, 50-bone rig, all 36 passenger & staff actions
+  covering 46 baked Unity clips + Stairs Up/Down IK + Escalator Up/Down + all 14
+  staff work occupations + 28-bone live hand/contact IK, 6 dyed hair shades, 12
+  city staff packs, posed GLB download) with built-in 4K Unity 6 URP capture
+  (`Web 3D`, `Split · Web + Unity`, `Unity URP`, `Swipe Compare`), pre-captured
+  4K showcase auto-load, and a cascading **Unity captured only** filter.
 - `model/anime-compare.html` — side-by-side 4-angle & swipe-overlay static
   comparison between `1024 × 1024` 4×-MSAA Unity URP snapshots and live Three.js
   WebGL renders with synchronized zoom (`1×–5×`) and pan.
@@ -71,9 +75,42 @@ and `npm run build:model`. Options: `--skip-compare`, `--skip-game-bake`, `--ski
 | `generator.js` | Exact JS port of `AnimePeopleGenerator.cs`: passengers (40% Man / 40% Woman / 10% Boy / 10% Girl, independent uniform hair & outfit + Daywear bag, 5% Woman / 1% Man / 0% Child dyed across 6 shades) and staff (60% Man / 40% Woman, 100% black hair, 12 cities × 7 roles). |
 | `material.js` | Three.js `ShaderMaterial` port of `StationAnimePerson.shader`: linear-sampled sRGB atlases (`NoColorSpace`, `generateMipmaps = false` to avoid 2 px gutter bleeding on the face centerline UV seam), `DoubleSide` + `gl_FrontFacing` normal flip for mirrored collar/lapel patches, hairline-safe `applyAnimeHairDye`, `1 - uv1.y` atlas-tinted `AnimeOutline`, and CPU texture baking for GLB downloads. |
 | `loader.js` | Reads `ANPM` v1 meshes and v2 meshes with sparse seated skirt position and normal deltas. Keep the outline and body morph weights synchronized. `AnimeCharacterRig` preserves bind-pose inverses during outfit swaps. |
-| `contact-rig.js` | Faithful Three.js RH port of Unity's `AnimeContactRig.cs` + `AnimeContact.cs`: 28-bone articulated fingers (relaxed curl + wrist swing, pointing index button press, open-hand gate reader + `lowerHips` knee bend, escalator handrail palm rest, staff office typing) and live equipment contact targets (`resolveLabContact`). |
-| `main.js`, `compare.js` | Interactive `/anime-people` studio and `/anime-compare` 4-angle side-by-side + swipe-overlay parity checker with synchronized zoom (`1×–5×`) and pan. |
+| `actions.js` | Canonical 36-action registry across 4 groups (`locomotion`, `vertical` Stairs Up/Down & Escalator Up/Down, `activity`, and all 14 `staff` work occupations). |
+| `capture-filter.js` | Pure matching (`findBestCapture`, `resolveFilteredCapture`) and inventory summarization (`summarizeCapturedInventory`) powering the **Unity captured only** cascading filter and auto-match in `/anime-people`. |
+| `contact-rig.js` | Faithful Three.js RH port of Unity's `AnimeContactRig.cs` + `AnimeContact.cs` + `StationStaffWorkPoser.cs`: 28-bone articulated fingers (relaxed curl + wrist swing, pointing index button press, open-hand gate reader + `lowerHips` knee bend, escalator up/down handrail palm rest, `applyStairs` tread-hugging stair IK, `applyStaffWork` across all 14 staff occupations + office/screening desk keyboard typing) and live equipment contact targets (`resolveLabContact`). |
+| `main.js`, `compare.js` | Interactive `/anime-people` studio (with `/api/unity/*` live & cached 4K Unity URP capture, `Split`/`Unity URP`/`Swipe Compare` pixel-matched views, and **Unity captured only** filter) and `/anime-compare` 4-angle side-by-side + swipe-overlay parity checker with synchronized zoom (`1×–5×`) and pan. |
 | `../animation/staff-work.js`, `../animation/interactions.js`, `../interaction-equipment.js` | Shared staff occupation clip table (consumed by `tools/bake-anime-game-pack.mjs`), interaction timing helpers, and equipment preview props for `/anime-people`. |
+
+### Unity URP 4K Studio Capture (`tools/unity-anime-capture.mjs` & `AnimePeopleStudioCapture.cs`)
+
+`model/vite.config.js` exposes `/api/unity/{status,cache,capture,job/:id}` and
+HTTP Range (`206`) `/unity-captures/*` serving backed by
+`.preview/anime-people-unity/` (gitignored).
+
+- **Pre-captured showcase subset:** run `npm run capture:anime-showcase` to
+  render the 99-item `2160×2160` 4×-MSAA CRF 14 MP4 showcase (all 36 actions,
+  all 35 passenger outfits across all 4 bodies & 7 hair shades, and all 12
+  cities + 7 staff roles across both adult bodies). Opening `/anime-people.html`
+  auto-loads into `Split · Web + Unity` with **Unity captured only** enabled so
+  captured models/actions switch instantaneously; unchecking the filter unlocks
+  all 86k+ combinations with on-demand **Capture Still** (up to `4096×4096` PNG)
+  and **Capture Animation** (up to `2160×2160` / `3840×2160` MP4 at 30/60 fps).
+- **Stability invariants:**
+  - `AnimePeopleStudioCapture.cs` reuses one `RenderSurfacePool` (`msaaRt`,
+    `resolveRt`, `readback`) across a whole batch and calls `GL.Flush()` between
+    jobs so Unity 6 D3D12 never trips `D3D12DeviceState::Transition` crashes.
+  - Refresh every `SkinnedMeshRenderer` (`forceMatrixRecalculationPerRender`,
+    `updateWhenOffscreen`, mesh rebind) per frame so EditMode manual `cam.Render()`
+    never freezes limbs, and validate a 2D `64×64` pixel grid (never 1D stride
+    that can alias onto column `x = 0` at `4096 px`).
+  - Write `ffmpeg` stdin raw RGBA frames in 64 KB chunks (prevents Windows
+    anonymous-pipe `Win32 Error 1450` on 18+ MB 4K frames) and persist per-job
+    `.meta.json` sidecars immediately for resumable batches.
+  - `detectLiveUnityEditor()` checks `unity status --json` (never trusting a
+    potentially stale `Temp/UnityLockfile`), falling back cleanly to
+    `Unity.exe -batchmode -force-d3d11 -quit`.
+  - Keep `[hidden] { display: none !important; }` in `style.css` so flex/grid
+    containers never bleed through HTML `[hidden]` toggles.
 
 ### Character review after a rebake
 
@@ -119,6 +156,7 @@ Run from the repository root:
 | --- | --- |
 | Install / run / build `model/` | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
 | Sync Unity anime people → `model/` + `game/` | `npm run sync:anime-people` (add `-- --rebuild-unity` after C# model edits; `-- --skip-game-bake` for `model/` only) |
+| Pre-capture 4K Unity showcase / custom batch | `npm run capture:anime-showcase` · `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160` |
 | Bake game anime crowd pack from `model/` | `npm run bake:anime-game` (alias: `npm run bake:passengers`) |
 | Run all `model/` unit tests | `npm --prefix model test` (focused: `node --test model/test/anime-people.test.mjs` or `sound-*.test.mjs`) |
 | Sound studio browser check (needs `build:model`) | `node tools/check-sound-preview.mjs` |

@@ -1352,7 +1352,7 @@ Run from the repository root (`package.json`):
 | Tests & audits | `npm run test:game` · `npm run test:perf` · `npm run test:unity` · `npm run test:stats` · `npm run audit:i18n` |
 | Browser checks (site, UI & stats) | `npm run check:demos` · `npm run check:tutorial` · `npm run check:start-settings` · `npm run check:roads` · `npm run check:info-panel` · `npm run check:stats:reports` |
 | Browser checks (render, LOD & perf) | `npm run check:render-batching` · `npm run check:equipment-lod` · `npm run check:geometry-detail` · `npm run check:passenger-lod` · `npm run check:perf-tools` |
-| Bakes, art & demo video | `npm run sync:anime-people` · `npm run bake:anime-game` (`bake:passengers`) · `npm run art:models` · `npm run video:plan` · `npm run video:demo` |
+| Bakes, art & demo video | `npm run sync:anime-people` · `npm run capture:anime-showcase` · `npm run capture:anime-unity` · `npm run bake:anime-game` (`bake:passengers`) · `npm run art:models` · `npm run video:plan` · `npm run video:demo` |
 | Benchmarks & profiles | `npm run bench:sim` · `npm run profile:sim` · `npm run bench:browser` · `npm run profile:browser` · `npm run bench:sim-stalls` · `npm run bench:demo-load` (full list in [references/perf-benchmarks.md](references/perf-benchmarks.md)) |
 
 ## Cloudflare Workers Deploy Map
