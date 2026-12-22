@@ -46,7 +46,7 @@ export const VIEW_THUMBNAILS = {
   heatmap: 'view-heatmap',
   exploded: 'view-exploded',
   charts: 'view-charts',
-  demand: 'view-demand',
+  walk: 'view-walk',
 } as const
 
 export type ViewThumbnailKey = keyof typeof VIEW_THUMBNAILS

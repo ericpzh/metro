@@ -1071,6 +1071,22 @@ namespace Metro.App {
         }
 
         void DriveLift(Binding binding, float alpha) {
+            if (StationWalkMode.TryGetLiftOverride(binding.Id, out double walkCabinZ, out float walkDoor, out _, out int walkDir)) {
+                if (binding.Vertical != null) {
+                    binding.Vertical.Apply(new ModuleMotionState {
+                        ModuleId = binding.Id,
+                        Seconds = 0,
+                        Running = true,
+                        DirectionSign = walkDir,
+                        CabinFraction = float.NaN,
+                        DoorFraction = walkDoor,
+                        PhaseMeters = double.NaN,
+                        CabinHeight = walkCabinZ,
+                    });
+                }
+                binding.AppliedDirty = true;
+                return;
+            }
             var sample = binding.Sample;
             float cabin = (float)Interpolate(sample.PreviousCabin, sample.Cabin, alpha);
             float door = (float)Interpolate(sample.PreviousDoor, sample.Door, alpha);

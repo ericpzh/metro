@@ -4588,6 +4588,310 @@ input.tileSlider {
 .explodedLoadingTrack::after { content:''; display:block; width:38%; height:100%; background:var(--accent, #80cfff); animation:loading-sweep 1.5s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion:reduce) { .explodedLoadingTrack::after { animation:none; } }
 
+/* Walk Mode standalone fullscreen UI & Google Maps Pegman drop-in */
+.app.walkActive > .topBar,
+.app.walkActive > .bottomBar,
+.app.walkActive > .main > .sideShell,
+.app.walkActive .viewCube,
+.app.walkActive .depthRail {
+  display: none !important;
+}
+.app.walkActive > .main {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+}
+.app.walkActive > .main > .stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+}
+
+.walkDropOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  zoom: var(--ui-scale, 1);
+}
+.walkDropBanner {
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--ui-202e3d, rgba(22, 34, 48, 0.94));
+  color: var(--ui-heading, #edf1f5);
+  border: 1px solid var(--border, #426078);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+  font-size: 12px;
+  pointer-events: auto;
+  max-width: min(680px, calc(100vw - 32px));
+}
+.walkDropBannerIcon {
+  width: 18px;
+  height: 24px;
+  flex-shrink: 0;
+}
+.walkDropCancelBtn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 2px;
+  margin-left: 4px;
+  flex-shrink: 0;
+}
+.walkDropCancelBtn svg { width: 16px; height: 16px; }
+
+.walkPegmanCursor {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.walkPegmanRing {
+  position: absolute;
+  top: -18px;
+  left: -18px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px dashed rgba(36, 209, 124, 0.95);
+  background: radial-gradient(circle, rgba(36, 209, 124, 0.38) 0%, rgba(36, 209, 124, 0.0) 72%);
+  box-shadow: 0 0 14px rgba(36, 209, 124, 0.45);
+}
+.walkPegmanCursor.invalid .walkPegmanRing {
+  border-color: rgba(255, 75, 66, 0.95);
+  background: radial-gradient(circle, rgba(255, 75, 66, 0.34) 0%, rgba(255, 75, 66, 0.0) 72%);
+  box-shadow: 0 0 12px rgba(255, 75, 66, 0.4);
+}
+.walkPegmanBody {
+  position: relative;
+  transform-origin: 50% 95%;
+  margin-top: -54px;
+  transition: transform 60ms linear;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+}
+.walkPegmanFigure {
+  width: 36px;
+  height: 48px;
+  display: block;
+}
+.walkPegmanBadge {
+  margin-top: 22px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: rgba(15, 24, 34, 0.9);
+  color: #80f5b8;
+  border: 1px solid rgba(36, 209, 124, 0.65);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.walkViewer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  color: var(--ui-heading, #edf1f5);
+}
+.walkToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  background: color-mix(in srgb, var(--ui-202e3d, #202e3d) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border, #426078);
+  pointer-events: auto;
+  zoom: var(--ui-scale, 1);
+}
+.walkToolbarTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.walkFloorChip {
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent, #80cfff);
+  background: rgba(128, 207, 255, 0.12);
+  border: 1px solid rgba(128, 207, 255, 0.35);
+}
+.walkRelocate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.walkRelocateIcon {
+  width: 14px;
+  height: 18px;
+}
+.walkToolbarControls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.walkBack {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+}
+.walkBack svg { width: 20px; height: 20px; }
+
+.walkStageOverlay {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  pointer-events: none;
+}
+.walkReticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45);
+}
+.walkLookChip {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  font-size: 12px;
+  background: rgba(16, 26, 38, 0.82);
+  color: #edf1f5;
+  border: 1px solid rgba(128, 207, 255, 0.45);
+  pointer-events: auto;
+  zoom: var(--ui-scale, 1);
+}
+.walkStatusPill {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(16, 26, 38, 0.88);
+  color: #80f5b8;
+  border: 1px solid rgba(36, 209, 124, 0.55);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.4);
+  zoom: var(--ui-scale, 1);
+}
+.walkInteractPrompt {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(18, 30, 44, 0.92);
+  color: #edf1f5;
+  border: 1px solid var(--accent, #80cfff);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  pointer-events: auto;
+  zoom: var(--ui-scale, 1);
+}
+.walkInteractPrompt kbd,
+.walkElevatorBtn kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(128, 207, 255, 0.2);
+  color: var(--accent, #80cfff);
+  border: 1px solid rgba(128, 207, 255, 0.55);
+}
+.walkElevatorPanel {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  width: 220px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--panel, #202e3d) 94%, transparent);
+  border: 1px solid var(--border, #426078);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+  zoom: var(--ui-scale, 1);
+}
+.walkElevatorHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+.walkElevatorHeader strong { font-size: 13px; }
+.walkElevatorHeader span { font-size: 11px; color: var(--muted, #b7c5d1); }
+.walkElevatorButtons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.walkElevatorBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  text-align: left;
+  font-size: 12px;
+}
+.walkElevatorBtn.current {
+  border-color: rgba(36, 209, 124, 0.8);
+  color: #80f5b8;
+}
+.walkElevatorBtn.target {
+  border-color: var(--accent, #80cfff);
+  background: rgba(128, 207, 255, 0.2);
+}
+.walkElevatorFloorLabel { font-weight: 700; flex: 1; }
+.walkElevatorFloorZ { font-size: 11px; opacity: 0.78; font-variant-numeric: tabular-nums; }
+
+.walkFooter {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 8px 20px;
+  font-size: 12px;
+  color: #b7c5d1;
+  background: color-mix(in srgb, var(--ui-202e3d, #202e3d) 84%, transparent);
+  border-top: 1px solid var(--border, #426078);
+  pointer-events: auto;
+  zoom: var(--ui-scale, 1);
+}
+:root[data-ui-theme="studio"] .walkFooter { color: var(--muted); }
+
 .uiRecoveryLayer {
   position: fixed;
   inset: 0;

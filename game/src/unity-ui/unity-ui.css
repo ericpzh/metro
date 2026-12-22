@@ -13,6 +13,10 @@
 .explodedViewer[data-unity-host="true"] > .explodedCanvasSpacer { flex: 1; min-height: 0; pointer-events: none; }
 .explodedViewer[data-unity-host="true"] > .explodedLevels { position: relative; z-index: 2; background: var(--ui-202e3d, #202e3d); }
 html.metro-overlay body:has(.explodedViewer[open]) .app { visibility: hidden !important; pointer-events: none !important; }
+html.metro-overlay body:has(.walkViewer) .app { visibility: hidden !important; pointer-events: none !important; }
+.walkViewer[data-unity-host="true"] { pointer-events: none; }
+.walkViewer[data-unity-host="true"] > .walkToolbar,
+.walkViewer[data-unity-host="true"] > .walkFooter { pointer-events: auto; }
 
 /* The pointer's drag size label (plan 27 §7): the footprint badge C# publishes as
    `cells.measure`, drawn just off the pointer so the cursor never covers the numbers. */

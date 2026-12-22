@@ -29,6 +29,7 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
   const [rightOpen, setRightOpen] = useState(true)
   const revealTutorial = useCallback(() => { setLeftOpen(true); setRightOpen(true) }, [])
   const notice = useStore((s) => s.notice)
+  const walkPhase = useStore((s) => s.walkPhase)
   const stationEpoch = useStore((s) => s.stationEpoch)
   const prevEpochRef = useRef(stationEpoch)
   const save = files?.save ?? host?.save
@@ -56,7 +57,13 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
         return
       }
       const st = useStore.getState()
-      if (st.explodedView) return
+      if (st.explodedView || st.walkPhase === 'walking') return
+      if (st.walkPhase === 'dropping') {
+        const dk = e.key.toLowerCase()
+        if (dk === 'q' && !e.ctrlKey && !e.metaKey && !e.altKey) st.stepLevel(-1)
+        else if (dk === 'e' && !e.ctrlKey && !e.metaKey && !e.altKey) st.stepLevel(1)
+        return
+      }
       if (isTypingTarget(e.target)) return
       // While the 指示牌 board editor is up it owns the keyboard: Space, R, Tab and
       // Delete all mean something to the board being composed, not to the station
@@ -290,7 +297,7 @@ export function App({ viewport, files, zooStatus, host, onReturnToStartScreen }:
 
   return (
     <StationHostProvider value={host ?? null}>
-      <div className="app">
+      <div className={`app${walkPhase === 'walking' ? ' walkActive' : ''}`}>
         <TopBar files={files} onReturnToStartScreen={onReturnToStartScreen} />
       <div className={`main${leftOpen ? '' : ' leftClosed'}${rightOpen ? '' : ' rightClosed'}`}>
         <div className="sideShell leftShell">

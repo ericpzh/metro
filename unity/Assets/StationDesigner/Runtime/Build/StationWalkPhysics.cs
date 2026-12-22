@@ -1,0 +1,1205 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Metro.Build {
+    public enum StationWalkTransportKind {
+        None = 0,
+        Stair = 1,
+        EscalatorUp = 2,
+        EscalatorDown = 3,
+        Walkway = 4,
+        Lift = 5,
+    }
+
+    public enum StationWalkLiftPhase {
+        None = 0,
+        Calling = 1,
+        Open = 2,
+        Closing = 3,
+        Riding = 4,
+    }
+
+    public readonly struct StationWalkDropTarget {
+        public readonly bool Valid;
+        public readonly double X, Y, FootZ;
+        public readonly int FloorZ;
+        public readonly string FloorLabel;
+
+        public StationWalkDropTarget(bool valid, double x, double y, double footZ, int floorZ, string floorLabel) {
+            Valid = valid;
+            X = x;
+            Y = y;
+            FootZ = footZ;
+            FloorZ = floorZ;
+            FloorLabel = floorLabel ?? "";
+        }
+    }
+
+    public readonly struct StationWalkLiftOverride {
+        public readonly string ModuleId;
+        public readonly double CabinZ;
+        public readonly float DoorFraction;
+        public readonly int SideMask;
+        public readonly int DirectionSign;
+
+        public StationWalkLiftOverride(string moduleId, double cabinZ, float doorFraction, int sideMask, int directionSign) {
+            ModuleId = moduleId ?? "";
+            CabinZ = cabinZ;
+            DoorFraction = doorFraction;
+            SideMask = sideMask;
+            DirectionSign = directionSign;
+        }
+    }
+
+    public sealed class StationWalkLiftLevel {
+        public int CellZ;
+        public double SurfaceZ;
+        public string Label;
+        public bool Front;
+        public bool Back;
+        public int DoorMask;
+    }
+
+    public sealed class StationWalkHudLiftLevel {
+        public int Index;
+        public int CellZ;
+        public string Label;
+        public bool Current;
+        public bool Target;
+    }
+
+    public sealed class StationWalkHudState {
+        public double X, Y, FootZ;
+        public int FloorZ;
+        public string FloorLabel = "";
+        public StationWalkTransportKind Transport;
+        public string NearbyLiftId;
+        public int NearbyLiftCurrentLevelIndex = -1;
+        public readonly List<StationWalkHudLiftLevel> NearbyLiftLevels = new List<StationWalkHudLiftLevel>();
+        public string ActiveLiftId;
+        public StationWalkLiftPhase ActiveLiftPhase;
+        public bool ActiveLiftInside;
+        public int ActiveLiftDir;
+        public int ActiveLiftCurrentLevelIndex = -1;
+        public int ActiveLiftTargetLevelIndex = -1;
+        public readonly List<StationWalkHudLiftLevel> ActiveLiftLevels = new List<StationWalkHudLiftLevel>();
+    }
+
+    /// <summary>
+    /// Pure C# mirror of <c>game/src/sim/walkMode.ts</c> (zero <c>UnityEngine</c>, zero JSON).
+    /// Handles Pegman drop validation, floor/wall/obstacle collision, straight/turning/block stairs,
+    /// automatic escalator and moving-walkway riding, and interactive multi-floor elevator riding.
+    /// </summary>
+    public sealed class StationWalkWorld {
+        public const double EyeHeight = 1.62;
+        public const double PlayerRadius = 0.28;
+        public const double SpeedNormal = 2.4;
+        public const double SpeedSprint = 5.4;
+        public const double MaxStepUp = 0.58;
+        public const double MaxStepDown = 0.68;
+        public const double BeltSpeed = 0.65;
+        public const double LiftSpeed = 2.4;
+        public const double LiftDoorTime = 0.45;
+        public const double LiftPromptDist = 1.55;
+        const double ExitBaseHeight = 0.25;
+        const double EscalatorTransitionLength = 0.3;
+        const int BucketShift = 4;
+
+        internal sealed class StairFlight {
+            public string Id;
+            public double FromX, FromY, FromZ;
+            public double ToX, ToY, ToZ;
+            public double DirX, DirY, RightX, RightY;
+            public double Len, HalfWidth, Trim;
+            public bool IsBlock;
+        }
+
+        internal sealed class LandingBox {
+            public double X0, X1, Y0, Y1, SurfaceZ;
+        }
+
+        internal sealed class BeltRun {
+            public string Id;
+            public bool IsWalkway;
+            public double FromX, FromY, FromZ;
+            public double ToX, ToY, ToZ;
+            public double DirX, DirY, RightX, RightY;
+            public double Len, HalfWidth;
+            public double InclineInset, InclineLen, RisePerM, HorizontalPerM;
+            public int Dir; // 1 up, -1 down, 0 flat
+        }
+
+        internal sealed class LiftShaft {
+            public string Id;
+            public int X, Y, Size, Rot;
+            public double Cx, Cy, Half;
+            public double DoorDirX, DoorDirY;
+            public double MinZ, MaxZ;
+            public readonly List<StationWalkLiftLevel> Levels = new List<StationWalkLiftLevel>();
+        }
+
+        internal sealed class Obstacle {
+            public double X0, Y0, X1, Y1, Z0, Z1;
+            public string LiftId;
+        }
+
+        readonly StationIndex index;
+        readonly IReadOnlyList<StationFloorDef> floors;
+        readonly int levelBase;
+        readonly int storeyHeight;
+        readonly HashSet<StationCellKey> exitPads = new HashSet<StationCellKey>();
+        readonly Dictionary<StationCellKey, double> surfaceLifts = new Dictionary<StationCellKey, double>();
+        readonly HashSet<(int, int)> groundHoles = new HashSet<(int, int)>();
+        internal readonly List<StairFlight> Stairs = new List<StairFlight>();
+        internal readonly List<LandingBox> StairLandings = new List<LandingBox>();
+        internal readonly List<BeltRun> Belts = new List<BeltRun>();
+        internal readonly List<LiftShaft> Lifts = new List<LiftShaft>();
+        internal readonly Dictionary<string, LiftShaft> LiftsById = new Dictionary<string, LiftShaft>(StringComparer.Ordinal);
+        readonly Dictionary<long, List<Obstacle>> obstaclesByBucket = new Dictionary<long, List<Obstacle>>();
+        readonly List<StationModuleRecord> exits = new List<StationModuleRecord>();
+
+        StationWalkWorld(StationDocument doc, StationIndex index) {
+            this.index = index;
+            storeyHeight = doc != null && doc.StoreyHeight > 0 ? doc.StoreyHeight : 5;
+            levelBase = doc?.LevelBase ?? 0;
+            floors = StationFloors.Normalize(doc?.Floors, levelBase, null, storeyHeight);
+            BuildFromDocument(doc);
+        }
+
+        public static StationWalkWorld Build(StationDocument doc, StationIndex index) =>
+            new StationWalkWorld(doc, index);
+
+        static long BucketKey(int bx, int by) => ((long)(bx + 4096) << 20) | (uint)(by + 4096);
+
+        void AddObstacle(Obstacle obs) {
+            int bx0 = (int)Math.Floor(obs.X0 / BucketShift);
+            int bx1 = (int)Math.Floor(obs.X1 / BucketShift);
+            int by0 = (int)Math.Floor(obs.Y0 / BucketShift);
+            int by1 = (int)Math.Floor(obs.Y1 / BucketShift);
+            for (int bx = bx0; bx <= bx1; bx++) {
+                for (int by = by0; by <= by1; by++) {
+                    long k = BucketKey(bx, by);
+                    if (!obstaclesByBucket.TryGetValue(k, out var list)) {
+                        list = new List<Obstacle>();
+                        obstaclesByBucket[k] = list;
+                    }
+                    list.Add(obs);
+                }
+            }
+        }
+
+        static void RotateLocal(int rot, double lx, double ly, out double wx, out double wy) {
+            switch (((rot % 4) + 4) % 4) {
+                case 1: wx = ly; wy = -lx; break;
+                case 2: wx = -lx; wy = -ly; break;
+                case 3: wx = -ly; wy = lx; break;
+                default: wx = lx; wy = ly; break;
+            }
+        }
+
+        static void StairFacing(int rot, out int dx, out int dy) {
+            switch (((rot % 4) + 4) % 4) {
+                case 1: dx = 1; dy = 0; break;
+                case 2: dx = 0; dy = -1; break;
+                case 3: dx = -1; dy = 0; break;
+                default: dx = 0; dy = 1; break;
+            }
+        }
+
+        double ExitLandingHeight(double x, double y, double z) {
+            int ix = (int)Math.Floor(x);
+            int iy = (int)Math.Floor(y);
+            int iz = (int)Math.Round(z);
+            return exitPads.Contains(new StationCellKey(ix, iy, iz)) ? ExitBaseHeight : 0.0;
+        }
+
+        void BuildFromDocument(StationDocument doc) {
+            if (doc == null || index == null) return;
+
+            // Collect grade void holes
+            foreach (var cell in doc.Cells) {
+                if (cell != null && cell.Z == 0 && cell.IsVoid) {
+                    groundHoles.Add((cell.X, cell.Y));
+                }
+            }
+
+            // Collect head-house exits first so ramp endpoints can read ExitLandingHeight
+            foreach (var m in doc.Modules) {
+                if (m != null && string.Equals(m.Type, "exit", StringComparison.Ordinal) && StationExitSnapping.IsHeadHouse(m)) {
+                    exits.Add(m);
+                    var foot = StationFootprints.ExitFootprint(m);
+                    for (int i = 0; i < foot.Length; i++) {
+                        var c = foot[i];
+                        var key = new StationCellKey((int)Math.Floor(c.X), (int)Math.Floor(c.Y), (int)Math.Round(c.Z));
+                        exitPads.Add(key);
+                        if (!surfaceLifts.TryGetValue(key, out var prev) || ExitBaseHeight > prev) {
+                            surfaceLifts[key] = ExitBaseHeight;
+                        }
+                    }
+                }
+            }
+
+            // Collect non-tunnel track ground cuts at z = 0 or z = 1
+            foreach (var m in doc.Modules) {
+                if (m == null) continue;
+                if (string.Equals(m.Type, "track", StringComparison.Ordinal)) {
+                    bool tunnel = m.Config.Bool("tunnel");
+                    string lining = m.Config.Text("lining");
+                    if ((!tunnel || string.Equals(lining, "none", StringComparison.Ordinal)) && (m.Z == 0 || m.Z == 1)) {
+                        var cells = StationFootprints.TrackCells(m);
+                        for (int i = 0; i < cells.Length; i++) {
+                            groundHoles.Add(((int)Math.Floor(cells[i].X), (int)Math.Floor(cells[i].Y)));
+                        }
+                    }
+                    continue;
+                }
+
+                if (string.Equals(m.Type, "exit", StringComparison.Ordinal) && StationExitSnapping.IsHeadHouse(m)) {
+                    continue;
+                }
+
+                if (StationSurfaceRules.IsSurface(m.Type)) {
+                    if (!StationSurfaceRules.IsFlat(m)) {
+                        var key = new StationCellKey(m.X, m.Y, m.Z);
+                        if (!surfaceLifts.TryGetValue(key, out var prev) || 0.10 > prev) {
+                            surfaceLifts[key] = 0.10;
+                        }
+                    }
+                    continue;
+                }
+
+                if (string.Equals(m.Type, "stair", StringComparison.Ordinal)) {
+                    if (m.Config.Bool("block")) {
+                        StairFacing(m.Rotation, out int fx, out int fy);
+                        double cx = m.X + 0.5;
+                        double cy = m.Y + 0.5;
+                        Stairs.Add(new StairFlight {
+                            Id = m.Id,
+                            FromX = cx - fx * 0.5,
+                            FromY = cy - fy * 0.5,
+                            FromZ = m.Z,
+                            ToX = cx + fx * 0.5,
+                            ToY = cy + fy * 0.5,
+                            ToZ = m.Z + 1.0,
+                            DirX = fx,
+                            DirY = fy,
+                            RightX = fy,
+                            RightY = -fx,
+                            Len = 1.0,
+                            HalfWidth = 0.48,
+                            Trim = 0.0,
+                            IsBlock = true,
+                        });
+                        continue;
+                    }
+
+                    var flights = StationRampRules.FlightsOf(m);
+                    var slides = StationStairSlides.Slides(m);
+                    double halfWidth = Math.Max(0.42, StationRampRules.StairTreadWidth(m) * 0.5);
+                    for (int i = 0; i < flights.Count; i++) {
+                        var f = flights[i];
+                        double sx = i < slides.Count ? slides[i].Dx : 0.0;
+                        double sy = i < slides.Count ? slides[i].Dy : 0.0;
+                        double fromX = f.From.X + 0.5 + sx;
+                        double fromY = f.From.Y + 0.5 + sy;
+                        double toX = f.To.X + 0.5 + sx;
+                        double toY = f.To.Y + 0.5 + sy;
+                        double dx = toX - fromX;
+                        double dy = toY - fromY;
+                        double len = Math.Sqrt(dx * dx + dy * dy);
+                        if (len < 1e-4) continue;
+                        double dirX = dx / len;
+                        double dirY = dy / len;
+                        double fromZ = f.From.Z + 1.0 + ExitLandingHeight(f.From.X, f.From.Y, f.From.Z);
+                        double toZ = f.To.Z + 1.0 + ExitLandingHeight(f.To.X, f.To.Y, f.To.Z);
+                        Stairs.Add(new StairFlight {
+                            Id = m.Id,
+                            FromX = fromX,
+                            FromY = fromY,
+                            FromZ = fromZ,
+                            ToX = toX,
+                            ToY = toY,
+                            ToZ = toZ,
+                            DirX = dirX,
+                            DirY = dirY,
+                            RightX = dirY,
+                            RightY = -dirX,
+                            Len = len,
+                            HalfWidth = halfWidth,
+                            Trim = StationRampRules.StairTreadTrim(len),
+                            IsBlock = false,
+                        });
+                    }
+                    // Cover intermediate landings for turning / multi-flight stairs
+                    if (flights.Count > 1) {
+                        for (int i = 0; i < flights.Count - 1; i++) {
+                            var a = flights[i].To;
+                            var b = flights[i + 1].From;
+                            double sxA = i < slides.Count ? slides[i].Dx : 0.0;
+                            double syA = i < slides.Count ? slides[i].Dy : 0.0;
+                            double sxB = i + 1 < slides.Count ? slides[i + 1].Dx : 0.0;
+                            double syB = i + 1 < slides.Count ? slides[i + 1].Dy : 0.0;
+                            double pad = halfWidth + 0.35;
+                            double x0 = Math.Min(a.X + 0.5 + sxA, b.X + 0.5 + sxB) - pad;
+                            double x1 = Math.Max(a.X + 0.5 + sxA, b.X + 0.5 + sxB) + pad;
+                            double y0 = Math.Min(a.Y + 0.5 + syA, b.Y + 0.5 + syB) - pad;
+                            double y1 = Math.Max(a.Y + 0.5 + syA, b.Y + 0.5 + syB) + pad;
+                            StairLandings.Add(new LandingBox {
+                                X0 = x0,
+                                X1 = x1,
+                                Y0 = y0,
+                                Y1 = y1,
+                                SurfaceZ = a.Z + 1.0,
+                            });
+                        }
+                    }
+                    continue;
+                }
+
+                if (string.Equals(m.Type, "escalator", StringComparison.Ordinal) ||
+                    string.Equals(m.Type, "walkway", StringComparison.Ordinal)) {
+                    if (!m.From.HasValue || !m.To.HasValue) continue;
+                    bool isWalkway = string.Equals(m.Type, "walkway", StringComparison.Ordinal);
+                    int width = StationRampRules.Width(m);
+                    var rawFrom = m.From.Value;
+                    var rawTo = m.To.Value;
+                    bool lowerFirst = Math.Abs(rawFrom.Z - rawTo.Z) > 1e-6
+                        ? rawFrom.Z < rawTo.Z
+                        : Math.Abs(rawFrom.X - rawTo.X) > 1e-6 ? rawFrom.X < rawTo.X : rawFrom.Y < rawTo.Y;
+                    var lower = lowerFirst ? rawFrom : rawTo;
+                    var upper = lowerFirst ? rawTo : rawFrom;
+                    double rawLen = Math.Sqrt(Math.Pow(upper.X - lower.X, 2) + Math.Pow(upper.Y - lower.Y, 2));
+                    double shiftHalf = rawLen > 1e-6 ? (width - 1) * 0.5 / rawLen : 0.0;
+                    double sdx = (upper.Y - lower.Y) * shiftHalf;
+                    double sdy = -(upper.X - lower.X) * shiftHalf;
+
+                    double fromX = rawFrom.X + 0.5 + sdx;
+                    double fromY = rawFrom.Y + 0.5 + sdy;
+                    double toX = rawTo.X + 0.5 + sdx;
+                    double toY = rawTo.Y + 0.5 + sdy;
+                    double dx = toX - fromX;
+                    double dy = toY - fromY;
+                    double len = Math.Sqrt(dx * dx + dy * dy);
+                    if (len < 1e-4) continue;
+                    double dirX = dx / len;
+                    double dirY = dy / len;
+                    double fromLift = ExitLandingHeight(rawFrom.X, rawFrom.Y, rawFrom.Z);
+                    double toLift = ExitLandingHeight(rawTo.X, rawTo.Y, rawTo.Z);
+                    double fromZ = rawFrom.Z + 1.0 + fromLift;
+                    double toZ = rawTo.Z + 1.0 + toLift;
+                    double dz = toZ - fromZ;
+                    double angleDeg = isWalkway ? 0.0 : m.Config.Number("incline", 30.0);
+                    double inset = 0.0;
+                    if (!isWalkway && angleDeg > 1.0) {
+                        double inclineRun = Math.Abs(dz) / Math.Tan(angleDeg * Math.PI / 180.0);
+                        inset = Math.Max(0.0, (len - inclineRun) * 0.5);
+                    }
+                    double incHoriz = Math.Max(0.0, len - 2.0 * inset);
+                    double incLen = Math.Sqrt(incHoriz * incHoriz + dz * dz);
+                    double halfWidth = Math.Max(0.34, StationRampRules.EscalatorBandWidth(width, !isWalkway) * 0.5);
+
+                    Belts.Add(new BeltRun {
+                        Id = m.Id,
+                        IsWalkway = isWalkway,
+                        FromX = fromX,
+                        FromY = fromY,
+                        FromZ = fromZ,
+                        ToX = toX,
+                        ToY = toY,
+                        ToZ = toZ,
+                        DirX = dirX,
+                        DirY = dirY,
+                        RightX = dirY,
+                        RightY = -dirX,
+                        Len = len,
+                        HalfWidth = halfWidth,
+                        InclineInset = inset,
+                        InclineLen = incLen,
+                        RisePerM = incLen > 1e-4 ? Math.Abs(dz) / incLen : 0.0,
+                        HorizontalPerM = incLen > 1e-4 ? incHoriz / incLen : 1.0,
+                        Dir = isWalkway ? 0 : (dz >= 0 ? 1 : -1),
+                    });
+                    continue;
+                }
+
+                if (string.Equals(m.Type, "lift", StringComparison.Ordinal)) {
+                    int size = StationFootprints.LiftSize(m);
+                    double half = size * 0.5;
+                    int lo = (int)Math.Round(Math.Min(m.From?.Z ?? m.Z, m.To?.Z ?? m.Z));
+                    int hi = (int)Math.Round(Math.Max(m.From?.Z ?? m.Z, m.To?.Z ?? m.Z));
+                    RotateLocal(m.Rotation, 0.0, -1.0, out double doorX, out double doorY);
+                    var shaft = new LiftShaft {
+                        Id = m.Id,
+                        X = m.X,
+                        Y = m.Y,
+                        Size = size,
+                        Rot = m.Rotation,
+                        Cx = m.X + half,
+                        Cy = m.Y + half,
+                        Half = half,
+                        DoorDirX = doorX,
+                        DoorDirY = doorY,
+                        MinZ = lo + 1.0,
+                        MaxZ = hi + 1.0,
+                    };
+                    var rises = StationLiftRules.Rises(m);
+                    var levelZs = new List<int> { lo };
+                    int zCursor = lo;
+                    for (int i = 0; i < rises.Count - 1; i++) {
+                        zCursor += rises[i];
+                        levelZs.Add(zCursor);
+                    }
+                    for (int i = 0; i < levelZs.Count; i++) {
+                        int lz = levelZs[i];
+                        string side = LiftDoorSide(m, lz);
+                        bool front = side == "front" || side == "both";
+                        bool back = side == "back" || side == "both";
+                        int mask = (front ? 1 : 0) | (back ? 2 : 0);
+                        shaft.Levels.Add(new StationWalkLiftLevel {
+                            CellZ = lz,
+                            SurfaceZ = lz + 1.0 + ExitLandingHeight(m.X, m.Y, lz),
+                            Label = StationFloors.LabelAt(lz, floors, levelBase, storeyHeight),
+                            Front = front,
+                            Back = back,
+                            DoorMask = mask,
+                        });
+                    }
+                    Lifts.Add(shaft);
+                    LiftsById[shaft.Id] = shaft;
+                    AddObstacle(new Obstacle {
+                        X0 = m.X,
+                        Y0 = m.Y,
+                        X1 = m.X + size,
+                        Y1 = m.Y + size,
+                        Z0 = lo + 1.0,
+                        Z1 = hi + 1.0,
+                        LiftId = shaft.Id,
+                    });
+                    continue;
+                }
+
+                if (string.Equals(m.Type, "pillar", StringComparison.Ordinal)) {
+                    bool slim = string.Equals(m.Config.Text("size"), "slim", StringComparison.Ordinal);
+                    double half = slim ? 0.22 : 0.45;
+                    double h = m.Config.Number("height", storeyHeight);
+                    AddObstacle(new Obstacle {
+                        X0 = m.X + 0.5 - half,
+                        Y0 = m.Y + 0.5 - half,
+                        X1 = m.X + 0.5 + half,
+                        Y1 = m.Y + 0.5 + half,
+                        Z0 = m.Z + 1.0,
+                        Z1 = m.Z + 1.0 + h,
+                    });
+                    continue;
+                }
+
+                if (string.Equals(m.Type, "booth", StringComparison.Ordinal)) {
+                    int w = Math.Max(1, m.Width);
+                    int h = Math.Max(1, m.Height);
+                    int rot = ((m.Rotation % 4) + 4) % 4;
+                    int sx = rot % 2 == 1 ? h : w;
+                    int sy = rot % 2 == 1 ? w : h;
+                    AddObstacle(new Obstacle {
+                        X0 = m.X,
+                        Y0 = m.Y,
+                        X1 = m.X + sx,
+                        Y1 = m.Y + sy,
+                        Z0 = m.Z + 1.0,
+                        Z1 = m.Z + 3.6,
+                    });
+                    continue;
+                }
+
+                if (string.Equals(m.Type, "fence", StringComparison.Ordinal) ||
+                    string.Equals(m.Type, "glass", StringComparison.Ordinal)) {
+                    int rot = ((m.Rotation % 4) + 4) % 4;
+                    bool alongX = rot % 2 == 0;
+                    int span = string.Equals(m.Type, "glass", StringComparison.Ordinal) ? Math.Max(1, m.Width) : 1;
+                    double cx = m.X + 0.5;
+                    double cy = m.Y + 0.5;
+                    double halfT = 0.08;
+                    double height = string.Equals(m.Type, "glass", StringComparison.Ordinal)
+                        ? m.Config.Number("curtainHeight", 3.0)
+                        : 1.4;
+                    AddObstacle(new Obstacle {
+                        X0 = alongX ? m.X : cx - halfT,
+                        Y0 = alongX ? cy - halfT : m.Y,
+                        X1 = alongX ? m.X + span : cx + halfT,
+                        Y1 = alongX ? cy + halfT : m.Y + span,
+                        Z0 = m.Z + 1.0,
+                        Z1 = m.Z + 1.0 + height,
+                    });
+                }
+            }
+        }
+
+        static string LiftDoorSide(StationModuleRecord m, int z) {
+            string raw = m.Config.Text("doors");
+            if (string.IsNullOrEmpty(raw)) return "front";
+            string key = "\"" + z.ToString(CultureInfo.InvariantCulture) + "\"";
+            int idx = raw.IndexOf(key, StringComparison.Ordinal);
+            if (idx < 0) return "front";
+            int colon = raw.IndexOf(':', idx + key.Length);
+            if (colon < 0) return "front";
+            int q1 = raw.IndexOf('"', colon + 1);
+            if (q1 < 0) return "front";
+            int q2 = raw.IndexOf('"', q1 + 1);
+            if (q2 <= q1) return "front";
+            string val = raw.Substring(q1 + 1, q2 - q1 - 1);
+            return val is "back" or "both" or "none" ? val : "front";
+        }
+
+        static bool IsCellFullSolid(StationCellRecord cell) {
+            if (cell == null || cell.IsVoid) return false;
+            if (cell.HasTag("suspended-ceiling") || cell.HasTag("opening-ceiling")) return false;
+            for (int i = 0; i < cell.Tags.Count; i++) {
+                string t = cell.Tags[i];
+                if (t.StartsWith("half-wall:", StringComparison.Ordinal) ||
+                    t.StartsWith("half-corner:", StringComparison.Ordinal) ||
+                    t.StartsWith("cuts:", StringComparison.Ordinal) ||
+                    t.StartsWith("tri-", StringComparison.Ordinal)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        bool IsSolidFloorCell(int x, int y, int z) {
+            var key = new StationCellKey(x, y, z);
+            if (index != null && index.TryGetCell(key, out var cell)) {
+                if (cell.IsVoid) return false;
+                if (cell.HasTag("suspended-ceiling")) return false;
+                for (int i = 0; i < cell.Tags.Count; i++) {
+                    string t = cell.Tags[i];
+                    if (t.StartsWith("half-wall:", StringComparison.Ordinal) ||
+                        t.StartsWith("half-corner:", StringComparison.Ordinal) ||
+                        t.StartsWith("cuts:", StringComparison.Ordinal) ||
+                        t.StartsWith("tri-upper:", StringComparison.Ordinal) ||
+                        t.StartsWith("tri-plan:", StringComparison.Ordinal)) {
+                        return false;
+                    }
+                }
+                string top = cell.FinishTop;
+                if (string.Equals(top, "floor.track", StringComparison.Ordinal) ||
+                    string.Equals(top, "floor.soil", StringComparison.Ordinal)) {
+                    return false;
+                }
+                return true;
+            }
+            if (exitPads.Contains(key)) return true;
+            if (z == 0) {
+                return !groundHoles.Contains((x, y));
+            }
+            return false;
+        }
+
+        static bool CellBlocksAtPoint(StationCellRecord cell, double px, double py, double footZ) {
+            if (cell == null || cell.IsVoid) return false;
+            if (cell.HasTag("suspended-ceiling") || cell.HasTag("opening-ceiling")) return false;
+            double cellTop = cell.Z + 1.0;
+            if (cellTop <= footZ + 0.15 || cell.Z >= footZ + 1.68) return false;
+            double lx = px - cell.X;
+            double ly = py - cell.Y;
+            for (int i = 0; i < cell.Tags.Count; i++) {
+                string t = cell.Tags[i];
+                if (t.StartsWith("half-wall:", StringComparison.Ordinal)) {
+                    string s = t.Substring("half-wall:".Length);
+                    if (s == "w") return lx <= 0.5 + PlayerRadius;
+                    if (s == "e") return lx >= 0.5 - PlayerRadius;
+                    if (s == "s") return ly <= 0.5 + PlayerRadius;
+                    return ly >= 0.5 - PlayerRadius;
+                }
+                if (t.StartsWith("half-corner:", StringComparison.Ordinal)) {
+                    string s = t.Substring("half-corner:".Length);
+                    bool inW = lx <= 0.5 + PlayerRadius;
+                    bool inE = lx >= 0.5 - PlayerRadius;
+                    bool inS = ly <= 0.5 + PlayerRadius;
+                    bool inN = ly >= 0.5 - PlayerRadius;
+                    if (s == "w") return inW && inN;
+                    if (s == "n") return inE && inN;
+                    if (s == "e") return inE && inS;
+                    return inW && inS;
+                }
+                if (t.StartsWith("tri-lower:", StringComparison.Ordinal) ||
+                    t.StartsWith("tri-upper:", StringComparison.Ordinal)) {
+                    return false;
+                }
+                if (t.StartsWith("tri-plan:", StringComparison.Ordinal)) {
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        internal bool HasClearHeadroom(double x, double y, double footZ, string activeLiftId) {
+            int cx = (int)Math.Floor(x);
+            int cy = (int)Math.Floor(y);
+            int zMin = (int)Math.Floor(footZ + 0.2);
+            int zMax = (int)Math.Floor(footZ + 1.55);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    int gx = cx + dx;
+                    int gy = cy + dy;
+                    double nearX = Math.Max(gx, Math.Min(x, gx + 1.0));
+                    double nearY = Math.Max(gy, Math.Min(y, gy + 1.0));
+                    double d2 = (x - nearX) * (x - nearX) + (y - nearY) * (y - nearY);
+                    if (d2 > PlayerRadius * PlayerRadius) continue;
+                    for (int z = zMin; z <= zMax; z++) {
+                        if (index != null && index.TryGetCell(gx, gy, z, out var cell)) {
+                            if (CellBlocksAtPoint(cell, x, y, footZ)) return false;
+                        } else if (z == 0 && !groundHoles.Contains((gx, gy))) {
+                            if (1.0 > footZ + 0.25 && 0.0 < footZ + 1.65) return false;
+                        }
+                    }
+                }
+            }
+
+            int bx0 = (int)Math.Floor((x - PlayerRadius) / BucketShift);
+            int bx1 = (int)Math.Floor((x + PlayerRadius) / BucketShift);
+            int by0 = (int)Math.Floor((y - PlayerRadius) / BucketShift);
+            int by1 = (int)Math.Floor((y + PlayerRadius) / BucketShift);
+            for (int bx = bx0; bx <= bx1; bx++) {
+                for (int by = by0; by <= by1; by++) {
+                    if (!obstaclesByBucket.TryGetValue(BucketKey(bx, by), out var list)) continue;
+                    for (int i = 0; i < list.Count; i++) {
+                        var obs = list[i];
+                        if (!string.IsNullOrEmpty(obs.LiftId) && string.Equals(obs.LiftId, activeLiftId, StringComparison.Ordinal)) continue;
+                        if (obs.Z1 <= footZ + 0.15 || obs.Z0 >= footZ + 1.68) continue;
+                        double nearX = Math.Max(obs.X0, Math.Min(x, obs.X1));
+                        double nearY = Math.Max(obs.Y0, Math.Min(y, obs.Y1));
+                        double d2 = (x - nearX) * (x - nearX) + (y - nearY) * (y - nearY);
+                        if (d2 < PlayerRadius * PlayerRadius) return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        static double EscalatorStepHeight(double along, double len, double risePerM, double horizontalPerM) {
+            double bend = Math.Min(EscalatorTransitionLength / Math.Max(1e-4, horizontalPerM), len * 0.25);
+            double Bottom(double u) => u <= -bend ? 0.0 : (u < bend ? risePerM * (u + bend) * (u + bend) / (4.0 * bend) : risePerM * u);
+            return along <= len * 0.5 ? Bottom(along) : len * risePerM - Bottom(len - along);
+        }
+
+        static bool TrySampleStair(StairFlight flight, double x, double y, out double z, out bool insideCore) {
+            z = 0.0;
+            insideCore = false;
+            double rx = x - flight.FromX;
+            double ry = y - flight.FromY;
+            double u = rx * flight.DirX + ry * flight.DirY;
+            double v = rx * flight.RightX + ry * flight.RightY;
+            double endPad = flight.IsBlock ? 0.15 : 0.45;
+            if (u < -endPad || u > flight.Len + endPad) return false;
+            if (Math.Abs(v) > flight.HalfWidth + 0.08) return false;
+            insideCore = u >= -0.05 && u <= flight.Len + 0.05 && Math.Abs(v) <= flight.HalfWidth + 0.04;
+            if (flight.IsBlock) {
+                double t = Math.Max(0.0, Math.Min(1.0, u / flight.Len));
+                z = flight.FromZ + (flight.ToZ - flight.FromZ) * t;
+                return true;
+            }
+            if (u <= flight.Trim) { z = flight.FromZ; return true; }
+            if (u >= flight.Len - flight.Trim) { z = flight.ToZ; return true; }
+            double span = Math.Max(1e-4, flight.Len - 2.0 * flight.Trim);
+            double frac = (u - flight.Trim) / span;
+            z = flight.FromZ + (flight.ToZ - flight.FromZ) * frac;
+            return true;
+        }
+
+        static bool TrySampleBelt(BeltRun belt, double x, double y, out double z, out bool insideCore) {
+            z = 0.0;
+            insideCore = false;
+            double rx = x - belt.FromX;
+            double ry = y - belt.FromY;
+            double u = rx * belt.DirX + ry * belt.DirY;
+            double v = rx * belt.RightX + ry * belt.RightY;
+            if (u < -0.25 || u > belt.Len + 0.25) return false;
+            if (Math.Abs(v) > belt.HalfWidth + 0.12) return false;
+            insideCore = u >= -0.05 && u <= belt.Len + 0.05 && Math.Abs(v) <= belt.HalfWidth + 0.06;
+            if (belt.IsWalkway || Math.Abs(belt.ToZ - belt.FromZ) < 1e-4) {
+                z = belt.FromZ;
+                return true;
+            }
+            double uClamped = Math.Max(0.0, Math.Min(belt.Len, u));
+            double uIncline = Math.Max(0.0, Math.Min(belt.Len - 2.0 * belt.InclineInset, uClamped - belt.InclineInset));
+            double along = belt.HorizontalPerM > 1e-4 ? uIncline / belt.HorizontalPerM : 0.0;
+            double rise = EscalatorStepHeight(along, belt.InclineLen, belt.RisePerM, belt.HorizontalPerM);
+            z = belt.ToZ >= belt.FromZ ? belt.FromZ + rise : belt.FromZ - rise;
+            return true;
+        }
+
+        internal bool TrySampleSurface(double x, double y, double refZ, double maxUp, double maxDown,
+            out double surfaceZ, out StationWalkTransportKind kind, out BeltRun hitBelt) {
+            double bestZ = 0.0;
+            var bestKind = StationWalkTransportKind.None;
+            BeltRun bestBelt = null;
+            bool found = false;
+            double bestDist = double.PositiveInfinity;
+            int bestPriority = -1;
+
+            void Consider(double z, StationWalkTransportKind k, int priority, BeltRun b) {
+                if (z > refZ + maxUp || z < refZ - maxDown) return;
+                double d = Math.Abs(z - refZ);
+                if (!found || priority > bestPriority ||
+                    (priority == bestPriority && (d < bestDist - 1e-4 || (Math.Abs(d - bestDist) <= 1e-4 && k != StationWalkTransportKind.None && bestKind == StationWalkTransportKind.None)))) {
+                    found = true;
+                    bestPriority = priority;
+                    bestDist = d;
+                    bestZ = z;
+                    bestKind = k;
+                    bestBelt = b;
+                }
+            }
+
+            for (int i = 0; i < Belts.Count; i++) {
+                var belt = Belts[i];
+                if (!TrySampleBelt(belt, x, y, out double bz, out bool beltCore)) continue;
+                var k = belt.Dir > 0 ? StationWalkTransportKind.EscalatorUp
+                    : belt.Dir < 0 ? StationWalkTransportKind.EscalatorDown
+                    : StationWalkTransportKind.Walkway;
+                Consider(bz, k, beltCore ? 2 : 1, beltCore ? belt : null);
+            }
+
+            for (int i = 0; i < Stairs.Count; i++) {
+                if (TrySampleStair(Stairs[i], x, y, out double sz, out bool stairCore)) {
+                    Consider(sz, StationWalkTransportKind.Stair, stairCore ? 2 : 1, null);
+                }
+            }
+
+            for (int i = 0; i < StairLandings.Count; i++) {
+                var box = StairLandings[i];
+                if (x >= box.X0 && x <= box.X1 && y >= box.Y0 && y <= box.Y1) {
+                    Consider(box.SurfaceZ, StationWalkTransportKind.Stair, 2, null);
+                }
+            }
+
+            int gx = (int)Math.Floor(x);
+            int gy = (int)Math.Floor(y);
+            int zLo = (int)Math.Floor(refZ - maxDown - 1.5);
+            int zHi = (int)Math.Ceiling(refZ + maxUp);
+            for (int cz = zLo; cz <= zHi; cz++) {
+                if (!IsSolidFloorCell(gx, gy, cz)) continue;
+                var key = new StationCellKey(gx, gy, cz);
+                double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
+                double sz = cz + 1.0 + lift;
+                if (index != null && index.TryGetCell(gx, gy, cz + 1, out var above) && IsCellFullSolid(above)) {
+                    continue;
+                }
+                Consider(sz, StationWalkTransportKind.None, 0, null);
+            }
+
+            surfaceZ = bestZ;
+            kind = bestKind;
+            hitBelt = bestBelt;
+            return found;
+        }
+
+        internal void NearestFloorMeta(double cellZ, out int floorZ, out string floorLabel) {
+            floorZ = StationFloors.NearestLevel(cellZ, floors, levelBase, storeyHeight);
+            floorLabel = StationFloors.LabelAt(floorZ, floors, levelBase, storeyHeight);
+        }
+
+        public StationWalkDropTarget ValidateDrop(double x, double y, double hitZ) {
+            if (!TrySampleSurface(x, y, hitZ, 1.25, 1.5, out double footZ, out _, out _)) {
+                NearestFloorMeta(hitZ - 1.0, out int fz, out string fl);
+                return new StationWalkDropTarget(false, x, y, hitZ, fz, fl);
+            }
+            bool clear = HasClearHeadroom(x, y, footZ, null);
+            NearestFloorMeta(footZ - 1.0, out int floorZ, out string floorLabel);
+            return new StationWalkDropTarget(clear, x, y, footZ, floorZ, floorLabel);
+        }
+
+        public List<StationPoint> WalkableHighlightCells(StationDocument doc, int activeZ) {
+            var outList = new List<StationPoint>();
+            if (doc == null) return outList;
+            var seen = new HashSet<StationCellKey>();
+            foreach (var cell in doc.Cells) {
+                if (cell == null || cell.Z != activeZ || cell.IsVoid) continue;
+                if (!IsSolidFloorCell(cell.X, cell.Y, cell.Z)) continue;
+                if (index != null && index.TryGetCell(cell.X, cell.Y, cell.Z + 1, out var above) && IsCellFullSolid(above)) continue;
+                var key = new StationCellKey(cell.X, cell.Y, cell.Z);
+                if (!seen.Add(key)) continue;
+                double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
+                outList.Add(new StationPoint(cell.X + 0.5, cell.Y + 0.5, cell.Z + 1.03 + lift));
+            }
+            foreach (var key in exitPads) {
+                if (key.Z != activeZ || !seen.Add(key)) continue;
+                double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
+                outList.Add(new StationPoint(key.X + 0.5, key.Y + 0.5, key.Z + 1.03 + lift));
+            }
+            return outList;
+        }
+
+        internal bool TryFindNearbyLift(double x, double y, double footZ, out LiftShaft foundLift, out int levelIndex, out int sideMask) {
+            foundLift = null;
+            levelIndex = -1;
+            sideMask = 1;
+            double bestDist = double.PositiveInfinity;
+            for (int i = 0; i < Lifts.Count; i++) {
+                var lift = Lifts[i];
+                if (lift.Levels.Count < 2) continue;
+                int matchedIdx = -1;
+                for (int li = 0; li < lift.Levels.Count; li++) {
+                    if (Math.Abs(lift.Levels[li].SurfaceZ - footZ) <= 0.65) {
+                        matchedIdx = li;
+                        break;
+                    }
+                }
+                if (matchedIdx < 0) continue;
+                var lvl = lift.Levels[matchedIdx];
+                if (!lvl.Front && !lvl.Back) continue;
+                double relX = x - lift.Cx;
+                double relY = y - lift.Cy;
+                double along = relX * lift.DoorDirX + relY * lift.DoorDirY;
+                double across = Math.Abs(relX * lift.DoorDirY - relY * lift.DoorDirX);
+                if (across > lift.Half + 0.45) continue;
+
+                bool nearFront = lvl.Front && along >= lift.Half - 0.15 && along <= lift.Half + LiftPromptDist;
+                bool nearBack = lvl.Back && along <= -(lift.Half - 0.15) && along >= -(lift.Half + LiftPromptDist);
+                if (!nearFront && !nearBack) continue;
+
+                double dist = Math.Abs(Math.Abs(along) - lift.Half);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    foundLift = lift;
+                    levelIndex = matchedIdx;
+                    sideMask = nearFront ? 1 : 2;
+                }
+            }
+            return foundLift != null;
+        }
+    }
+
+    public sealed class StationWalkSession {
+        public StationWalkWorld World { get; }
+        public double X { get; private set; }
+        public double Y { get; private set; }
+        public double FootZ { get; private set; }
+        public double Yaw { get; private set; }
+        public double Pitch { get; private set; }
+        public StationWalkTransportKind Transport { get; private set; }
+
+        double bobPhase;
+        double bobOffset;
+
+        string activeLiftId;
+        StationWalkLiftPhase liftPhase = StationWalkLiftPhase.None;
+        double liftSurfaceZ;
+        int liftCurrentLevelIndex = -1;
+        int liftTargetLevelIndex = -1;
+        float liftDoor;
+        int liftSideMask = 1;
+        bool liftInside;
+        int liftDir;
+
+        public StationWalkSession(StationWalkWorld world, double x, double y, double footZ, double yaw = 0.0, double pitch = 0.0) {
+            World = world ?? throw new ArgumentNullException(nameof(world));
+            X = x;
+            Y = y;
+            FootZ = footZ;
+            Yaw = yaw;
+            Pitch = pitch;
+        }
+
+        public StationPoint EyePosition => new StationPoint(X, Y, FootZ + StationWalkWorld.EyeHeight + bobOffset);
+
+        public void LookBy(double dx, double dy, double sensitivity = 0.0026) {
+            if (double.IsNaN(dx) || double.IsInfinity(dx) || double.IsNaN(dy) || double.IsInfinity(dy)) return;
+            Yaw -= dx * sensitivity;
+            double limit = Math.PI * 0.47;
+            Pitch = Math.Max(-limit, Math.Min(limit, Pitch - dy * sensitivity));
+        }
+
+        public bool InteractElevator() {
+            if (!string.IsNullOrEmpty(activeLiftId)) {
+                if (World.LiftsById.TryGetValue(activeLiftId, out var curLift) &&
+                    liftInside && liftPhase == StationWalkLiftPhase.Open && curLift.Levels.Count == 2) {
+                    int other = liftCurrentLevelIndex == 0 ? 1 : 0;
+                    return SelectLiftFloor(other);
+                }
+                return false;
+            }
+            if (!World.TryFindNearbyLift(X, Y, FootZ, out var lift, out int lvlIdx, out int sideMask)) return false;
+            var lvl = lift.Levels[lvlIdx];
+            activeLiftId = lift.Id;
+            liftPhase = StationWalkLiftPhase.Open;
+            liftSurfaceZ = lvl.SurfaceZ;
+            liftCurrentLevelIndex = lvlIdx;
+            liftTargetLevelIndex = lvlIdx;
+            liftDoor = 0f;
+            liftSideMask = lvl.DoorMask != 0 ? lvl.DoorMask : sideMask;
+            liftInside = false;
+            liftDir = 0;
+            return true;
+        }
+
+        public bool SelectLiftFloor(int levelIndex) {
+            if (string.IsNullOrEmpty(activeLiftId)) return false;
+            if (!World.LiftsById.TryGetValue(activeLiftId, out var lift)) return false;
+            if (levelIndex < 0 || levelIndex >= lift.Levels.Count) return false;
+            if (liftPhase == StationWalkLiftPhase.Riding || liftPhase == StationWalkLiftPhase.Closing) return false;
+            if (levelIndex == liftCurrentLevelIndex) {
+                liftPhase = StationWalkLiftPhase.Open;
+                return true;
+            }
+            if (!liftInside) {
+                X = lift.Cx;
+                Y = lift.Cy;
+                FootZ = liftSurfaceZ;
+                liftInside = true;
+            }
+            liftTargetLevelIndex = levelIndex;
+            liftPhase = StationWalkLiftPhase.Closing;
+            liftDir = lift.Levels[levelIndex].SurfaceZ >= liftSurfaceZ ? 1 : -1;
+            return true;
+        }
+
+        public bool TryGetLiftOverride(out StationWalkLiftOverride ov) {
+            if (string.IsNullOrEmpty(activeLiftId)) {
+                ov = default;
+                return false;
+            }
+            ov = new StationWalkLiftOverride(
+                activeLiftId,
+                liftSurfaceZ,
+                liftDoor,
+                liftSideMask,
+                liftPhase == StationWalkLiftPhase.Riding ? liftDir : 0);
+            return true;
+        }
+
+        static bool InsideCabin(StationWalkWorld.LiftShaft lift, double x, double y, double margin = 0.02) =>
+            x >= lift.X + margin && x <= lift.X + lift.Size - margin &&
+            y >= lift.Y + margin && y <= lift.Y + lift.Size - margin;
+
+        public void Step(double dt, double forward, double right, bool sprint, bool playing) {
+            double clampedDt = Math.Max(0.0, Math.Min(0.05, dt));
+            if (clampedDt <= 0.0) return;
+
+            if (!string.IsNullOrEmpty(activeLiftId)) {
+                StepLift(clampedDt, forward, right, sprint);
+                return;
+            }
+
+            double fwdX = Math.Cos(Yaw);
+            double fwdY = Math.Sin(Yaw);
+            double rightX = fwdY;
+            double rightY = -fwdX;
+
+            double moveX = fwdX * forward + rightX * right;
+            double moveY = fwdY * forward + rightY * right;
+            double mag = Math.Sqrt(moveX * moveX + moveY * moveY);
+            double speed = sprint ? StationWalkWorld.SpeedSprint : StationWalkWorld.SpeedNormal;
+            if (mag > 1e-4) {
+                double sc = Math.Min(1.0, mag) * speed / mag;
+                moveX *= sc;
+                moveY *= sc;
+            } else {
+                moveX = 0.0;
+                moveY = 0.0;
+            }
+
+            double beltVelX = 0.0;
+            double beltVelY = 0.0;
+            if (World.TrySampleSurface(X, Y, FootZ, StationWalkWorld.MaxStepUp, StationWalkWorld.MaxStepDown,
+                    out _, out _, out var activeBelt) && activeBelt != null) {
+                if (playing) {
+                    beltVelX = activeBelt.DirX * StationWalkWorld.BeltSpeed;
+                    beltVelY = activeBelt.DirY * StationWalkWorld.BeltSpeed;
+                }
+                double along = moveX * activeBelt.DirX + moveY * activeBelt.DirY;
+                double across = moveX * activeBelt.RightX + moveY * activeBelt.RightY;
+                moveX = activeBelt.DirX * along + activeBelt.RightX * (across * 0.45);
+                moveY = activeBelt.DirY * along + activeBelt.RightY * (across * 0.45);
+            }
+
+            double totalDx = (moveX + beltVelX) * clampedDt;
+            double totalDy = (moveY + beltVelY) * clampedDt;
+            double prevX = X;
+            double prevY = Y;
+            if (!TryMove(X + totalDx, Y + totalDy, null) && (Math.Abs(totalDx) > 1e-6 || Math.Abs(totalDy) > 1e-6)) {
+                if (!TryMove(X + totalDx, Y, null)) {
+                    TryMove(X, Y + totalDy, null);
+                }
+            }
+
+            if (World.TrySampleSurface(X, Y, FootZ, StationWalkWorld.MaxStepUp, StationWalkWorld.MaxStepDown,
+                    out _, out var kindAfter, out _)) {
+                Transport = kindAfter;
+            } else {
+                Transport = StationWalkTransportKind.None;
+            }
+
+            double walked = Math.Sqrt(Math.Pow(X - prevX - beltVelX * clampedDt, 2) + Math.Pow(Y - prevY - beltVelY * clampedDt, 2));
+            if (walked > 1e-4 && Transport != StationWalkTransportKind.EscalatorUp && Transport != StationWalkTransportKind.EscalatorDown) {
+                bobPhase += walked * 3.8;
+                bobOffset = Math.Sin(bobPhase) * 0.022;
+            } else {
+                bobOffset *= Math.Max(0.0, 1.0 - clampedDt * 10.0);
+            }
+        }
+
+        void StepLift(double dt, double forward, double right, bool sprint) {
+            if (!World.LiftsById.TryGetValue(activeLiftId, out var lift)) {
+                activeLiftId = null;
+                liftPhase = StationWalkLiftPhase.None;
+                return;
+            }
+            Transport = StationWalkTransportKind.Lift;
+            bobOffset *= Math.Max(0.0, 1.0 - dt * 10.0);
+
+            if (liftPhase == StationWalkLiftPhase.Open) {
+                liftDoor = (float)Math.Min(1.0, liftDoor + dt / StationWalkWorld.LiftDoorTime);
+                double fwdX = Math.Cos(Yaw);
+                double fwdY = Math.Sin(Yaw);
+                double rightX = fwdY;
+                double rightY = -fwdX;
+                double mx = fwdX * forward + rightX * right;
+                double my = fwdY * forward + rightY * right;
+                double mag = Math.Sqrt(mx * mx + my * my);
+                if (mag > 1e-4) {
+                    double speed = sprint ? StationWalkWorld.SpeedSprint * 0.75 : StationWalkWorld.SpeedNormal;
+                    double sc = Math.Min(1.0, mag) * speed / mag;
+                    mx *= sc * dt;
+                    my *= sc * dt;
+                    bool canCross = liftDoor >= 0.45f;
+                    if (!TryMoveInLiftMode(lift, X + mx, Y + my, canCross)) {
+                        if (!TryMoveInLiftMode(lift, X + mx, Y, canCross)) {
+                            TryMoveInLiftMode(lift, X, Y + my, canCross);
+                        }
+                    }
+                }
+                liftInside = InsideCabin(lift, X, Y);
+                if (!liftInside) {
+                    double dist = Math.Sqrt((X - lift.Cx) * (X - lift.Cx) + (Y - lift.Cy) * (Y - lift.Cy));
+                    if (dist > lift.Half + StationWalkWorld.LiftPromptDist + 0.65) {
+                        liftPhase = StationWalkLiftPhase.Closing;
+                        liftTargetLevelIndex = liftCurrentLevelIndex;
+                    }
+                }
+                return;
+            }
+
+            if (liftPhase == StationWalkLiftPhase.Closing) {
+                liftDoor = (float)Math.Max(0.0, liftDoor - dt / StationWalkWorld.LiftDoorTime);
+                if (liftDoor <= 0f) {
+                    if (!liftInside || liftTargetLevelIndex == liftCurrentLevelIndex) {
+                        activeLiftId = null;
+                        liftPhase = StationWalkLiftPhase.None;
+                        Transport = StationWalkTransportKind.None;
+                        return;
+                    }
+                    liftPhase = StationWalkLiftPhase.Riding;
+                }
+                return;
+            }
+
+            if (liftPhase == StationWalkLiftPhase.Riding) {
+                var targetLvl = lift.Levels[liftTargetLevelIndex];
+                double targetZ = targetLvl.SurfaceZ;
+                double diff = targetZ - liftSurfaceZ;
+                double step = Math.Sign(diff) * Math.Min(Math.Abs(diff), StationWalkWorld.LiftSpeed * dt);
+                liftSurfaceZ += step;
+                FootZ = liftSurfaceZ;
+
+                double fwdX = Math.Cos(Yaw);
+                double fwdY = Math.Sin(Yaw);
+                double rightX = fwdY;
+                double rightY = -fwdX;
+                double mx = (fwdX * forward + rightX * right) * 1.4 * dt;
+                double my = (fwdY * forward + rightY * right) * 1.4 * dt;
+                double pad = StationWalkWorld.PlayerRadius + 0.14;
+                X = Math.Max(lift.X + pad, Math.Min(lift.X + lift.Size - pad, X + mx));
+                Y = Math.Max(lift.Y + pad, Math.Min(lift.Y + lift.Size - pad, Y + my));
+
+                if (Math.Abs(targetZ - liftSurfaceZ) < 1e-3) {
+                    liftSurfaceZ = targetZ;
+                    FootZ = targetZ;
+                    liftCurrentLevelIndex = liftTargetLevelIndex;
+                    liftSideMask = targetLvl.DoorMask != 0 ? targetLvl.DoorMask : 1;
+                    liftDir = 0;
+                    liftPhase = StationWalkLiftPhase.Open;
+                }
+            }
+        }
+
+        bool TryMoveInLiftMode(StationWalkWorld.LiftShaft lift, double nx, double ny, bool canCrossThreshold) {
+            bool insideOrSill = InsideCabin(lift, nx, ny, canCrossThreshold ? -0.08 : 0.02);
+            if (insideOrSill) {
+                double pad = StationWalkWorld.PlayerRadius + 0.12;
+                double relX = nx - lift.Cx;
+                double relY = ny - lift.Cy;
+                double along = relX * lift.DoorDirX + relY * lift.DoorDirY;
+                double across = Math.Abs(relX * lift.DoorDirY - relY * lift.DoorDirX);
+                if (across > lift.Half - pad) return false;
+                var lvl = lift.Levels[liftCurrentLevelIndex];
+                double maxFront = canCrossThreshold && lvl.Front ? lift.Half + 0.12 : lift.Half - pad;
+                double maxBack = canCrossThreshold && lvl.Back ? lift.Half + 0.12 : lift.Half - pad;
+                if (along > maxFront || along < -maxBack) return false;
+                X = nx;
+                Y = ny;
+                FootZ = liftSurfaceZ;
+                return true;
+            }
+            if (!canCrossThreshold && liftInside) return false;
+            return TryMove(nx, ny, lift.Id);
+        }
+
+        bool TryMove(double nx, double ny, string ignoreLiftId) {
+            if (!World.TrySampleSurface(nx, ny, FootZ, StationWalkWorld.MaxStepUp, StationWalkWorld.MaxStepDown,
+                    out double nextZ, out _, out _)) {
+                return false;
+            }
+            if (!World.HasClearHeadroom(nx, ny, nextZ, ignoreLiftId)) return false;
+            X = nx;
+            Y = ny;
+            FootZ = nextZ;
+            return true;
+        }
+
+        public StationWalkHudState GetHudState() {
+            World.NearestFloorMeta(FootZ - 1.0, out int floorZ, out string floorLabel);
+            var hud = new StationWalkHudState {
+                X = X,
+                Y = Y,
+                FootZ = FootZ,
+                FloorZ = floorZ,
+                FloorLabel = floorLabel,
+                Transport = Transport,
+            };
+
+            if (!string.IsNullOrEmpty(activeLiftId) && World.LiftsById.TryGetValue(activeLiftId, out var activeLift)) {
+                hud.ActiveLiftId = activeLift.Id;
+                hud.ActiveLiftPhase = liftPhase;
+                hud.ActiveLiftInside = liftInside;
+                hud.ActiveLiftDir = liftDir;
+                hud.ActiveLiftCurrentLevelIndex = liftCurrentLevelIndex;
+                hud.ActiveLiftTargetLevelIndex = liftTargetLevelIndex;
+                for (int i = 0; i < activeLift.Levels.Count; i++) {
+                    var lvl = activeLift.Levels[i];
+                    hud.ActiveLiftLevels.Add(new StationWalkHudLiftLevel {
+                        Index = i,
+                        CellZ = lvl.CellZ,
+                        Label = lvl.Label,
+                        Current = i == liftCurrentLevelIndex,
+                        Target = i == liftTargetLevelIndex && liftPhase != StationWalkLiftPhase.Open,
+                    });
+                }
+            } else if (World.TryFindNearbyLift(X, Y, FootZ, out var nearLift, out int nearIdx, out _)) {
+                hud.NearbyLiftId = nearLift.Id;
+                hud.NearbyLiftCurrentLevelIndex = nearIdx;
+                for (int i = 0; i < nearLift.Levels.Count; i++) {
+                    var lvl = nearLift.Levels[i];
+                    hud.NearbyLiftLevels.Add(new StationWalkHudLiftLevel {
+                        Index = i,
+                        CellZ = lvl.CellZ,
+                        Label = lvl.Label,
+                        Current = i == nearIdx,
+                        Target = false,
+                    });
+                }
+            }
+            return hud;
+        }
+    }
+}

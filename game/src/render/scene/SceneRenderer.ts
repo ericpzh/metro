@@ -57,6 +57,7 @@ import { SectionSystem } from './systems/SectionSystem.ts'
 import { outdoorDaylight, SkySystem } from './systems/SkySystem.ts'
 import { RoomNightLights } from './systems/RoomNightLights.ts'
 import { CctvMonitorSystem } from './systems/CctvMonitorSystem.ts'
+import type { WalkLiftOverride } from '../../sim/walkMode.ts'
 import type { PickResult } from './systems/SceneSystem.ts'
 import { crowdSound } from '../audioScene.ts'
 import type { AudioSceneFrame, AudioPoint, AmbientSource } from '../audioScene.ts'
@@ -176,6 +177,8 @@ export class SceneRenderer {
     this.modules.syncBatches()
   }
   onAudioFrame: ((frame:AudioSceneFrame)=>void)|null = null
+  onWalkTick: ((dt: number) => void) | null = null
+  private walkActive = false
   audioSpeed = 1
   private lastAudioTime = 0
   renderer: THREE.WebGLRenderer
@@ -1322,6 +1325,46 @@ export class SceneRenderer {
     return this.cameraSys.pickHorizontalPlane(clientX, clientY, height, anchorZ)
   }
 
+  pickWalkPoint(clientX: number, clientY: number, workPlaneZ: number): { x: number; y: number; z: number; yaw: number } | null {
+    return this.cameraSys.pickWalkPoint(clientX, clientY, workPlaneZ)
+  }
+
+  setWalkDropRing(target: { x: number; y: number; z: number; valid: boolean } | null): void {
+    this.ghostSys.setWalkDropRing(target)
+    this.requestRender()
+  }
+
+  setWalkDropHighlight(cells: ReadonlyArray<[number, number, number]> | null): void {
+    this.ghostSys.setWalkDropHighlight(cells)
+    this.requestRender()
+  }
+
+  beginWalkMode(eyeX: number, eyeY: number, eyeZ: number, yaw: number): void {
+    this.walkActive = true
+    this.ghostSys.setWalkDropRing(null)
+    this.ghostSys.setWalkDropHighlight(null)
+    this.cameraSys.beginWalkView(eyeX, eyeY, eyeZ, yaw)
+    this.requestRender()
+  }
+
+  setWalkPose(eyeX: number, eyeY: number, eyeZ: number, yaw: number, pitch: number, dt: number): void {
+    this.cameraSys.setWalkPose(eyeX, eyeY, eyeZ, yaw, pitch, dt)
+    this.requestRender()
+  }
+
+  setWalkLiftOverride(override: WalkLiftOverride | null): void {
+    this.lifts.setWalkLiftOverride(override)
+    this.requestRender()
+  }
+
+  endWalkMode(): void {
+    this.walkActive = false
+    this.onWalkTick = null
+    this.lifts.setWalkLiftOverride(null)
+    this.cameraSys.endWalkView()
+    this.requestRender()
+  }
+
   pickModule(clientX: number, clientY: number, psdCoverSupport = false): string | null {
     return this.cameraSys.pickModule(clientX, clientY, psdCoverSupport)
   }
@@ -1413,6 +1456,11 @@ export class SceneRenderer {
   /** Clear transient camera/follow state before framing a newly loaded station. */
   resetCameraForStation(): void {
     this.requestRender()
+    this.walkActive = false
+    this.onWalkTick = null
+    this.lifts.setWalkLiftOverride(null)
+    this.ghostSys.setWalkDropRing(null)
+    this.ghostSys.setWalkDropHighlight(null)
     this.crowd.followAgentId = null
     this.crowd.onFollowLost = undefined
     this.crowd.onEyePose = undefined
@@ -1441,9 +1489,13 @@ export class SceneRenderer {
     const now = performance.now()
     const dt = this.lastFrame > 0 ? Math.min(0.05, (now - this.lastFrame) / 1000) : 0
     this.lastFrame = now
-    this.cameraSys.panCamera(dt)
-    this.cameraSys.panCameraVertical(dt)
-    if (this.cameraSys.controls.enabled) this.cameraSys.controls.update()
+    if (this.walkActive) {
+      this.onWalkTick?.(dt)
+    } else {
+      this.cameraSys.panCamera(dt)
+      this.cameraSys.panCameraVertical(dt)
+      if (this.cameraSys.controls.enabled) this.cameraSys.controls.update()
+    }
     this.cameraSys.syncOrtho()
     if (this.plates.updateAdScreens(now)) this.requestRender()
     const cam = this.cameraSys.activeCamera()
@@ -1451,7 +1503,7 @@ export class SceneRenderer {
     this.notifyCameraAim()
     // Snapshots, fades and cabins finish interpolating after pause. All other
     // edits/ghosts/async art invalidate explicitly; still frames retain the GL buffer.
-    const animating = this.playing || now < this.ctx.lastStateTime + this.ctx.stateIntervalMs
+    const animating = this.playing || this.walkActive || now < this.ctx.lastStateTime + this.ctx.stateIntervalMs
     if (this.demand.needsFrame(cam.matrixWorld.elements, cam.projectionMatrix.elements, animating)) {
       if (this.cctvMonitors.update(this.renderer, cam, now, this.standalonePresentation) ||
         this.cctvMonitors.hasPendingBursts()) {

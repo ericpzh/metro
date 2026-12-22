@@ -89,21 +89,28 @@ export const MAX_BASE_PAN_SPEED = 30
 /** Maximum Shift+WASD pan speed in world metres per second. */
 export const MAX_SHIFT_PAN_SPEED = 60
 
+/** Maximum Alt+WASD slow pan speed in world metres per second. */
+export const MAX_SLOW_PAN_SPEED = 10
+
 /**
  * World-space pan speed (m/s) from the viewport's visible vertical span (m):
  * - When zoomed in (`span <= REF_PAN_SPAN`): inversely proportional to `span`
- *   (2× zoom-in = 2× world m/s = 4× screen speed) for both normal WASD and Shift+WASD.
+ *   (2× zoom-in = 2× world m/s = 4× screen speed) for normal, Shift+WASD, and Alt+WASD.
  * - When zoomed out (`span >= REF_PAN_SPAN`): proportional to `span` (constant
  *   screen-space speed) so panning across a full station never stalls.
  * - Normal speed is capped at `MAX_BASE_PAN_SPEED` (30 m/s); Shift multiplies by 3×
- *   up to `MAX_SHIFT_PAN_SPEED` (60 m/s).
+ *   up to `MAX_SHIFT_PAN_SPEED` (60 m/s); Alt divides by 3× up to `MAX_SLOW_PAN_SPEED`
+ *   (10 m/s). Holding both Shift and Alt cancels out to normal speed.
  */
-export function cameraMoveSpeed(visibleSpan: number, fast: boolean): number {
+export function cameraMoveSpeed(visibleSpan: number, fast: boolean, slow = false): number {
   const span = Math.max(1e-3, visibleSpan)
   const linear = span * PAN_SCREEN_HEIGHTS_PER_SEC
   const inverse = (PAN_SCREEN_HEIGHTS_PER_SEC * REF_PAN_SPAN * REF_PAN_SPAN) / span
-  const raw = Math.max(linear, inverse) * (fast ? 3 : 1)
-  return Math.min(fast ? MAX_SHIFT_PAN_SPEED : MAX_BASE_PAN_SPEED, raw)
+  const isFast = fast && !slow
+  const isSlow = slow && !fast
+  const scale = isFast ? 3 : isSlow ? 1 / 3 : 1
+  const cap = isFast ? MAX_SHIFT_PAN_SPEED : isSlow ? MAX_SLOW_PAN_SPEED : MAX_BASE_PAN_SPEED
+  return Math.min(cap, Math.max(linear, inverse) * scale)
 }
 
 /** Raycaster does not apply Object3D.visible while recursing, so reject hits
@@ -181,6 +188,110 @@ export class CameraSystem extends SceneSystem {
   private eyePitch = 0
   private eyeFacingSet = false
   private eyePointer: [number, number] | null = null
+  private walkView: {
+    saved: {
+      position: THREE.Vector3; quaternion: THREE.Quaternion; target: THREE.Vector3;
+      ortho: boolean; zoom: number; fov: number; near: number; enabled: boolean;
+    }
+    swoopFromPos: THREE.Vector3
+    swoopFromTarget: THREE.Vector3
+    swoopT: number
+    swoopDuration: number
+  } | null = null
+
+  isWalkView(): boolean {
+    return this.walkView !== null
+  }
+
+  beginWalkView(targetX: number, targetY: number, targetZ: number, yaw: number): void {
+    if (this.eyeView) this.endEyeView()
+    if (!this.walkView) {
+      const damping = this.controls.enableDamping
+      this.controls.enableDamping = false
+      this.controls.update()
+      this.controls.enableDamping = damping
+      const saved = {
+        position: this.camera.position.clone(),
+        quaternion: this.camera.quaternion.clone(),
+        target: this.controls.target.clone(),
+        ortho: this.orthoOn,
+        zoom: this.orthoZoom,
+        fov: this.camera.fov,
+        near: this.camera.near,
+        enabled: this.controls.enabled,
+      }
+      // Cap swoop starting distance to 18 m above/behind the drop point so huge stations swoop crisply
+      const fromPos = this.camera.position.clone()
+      const dest = new THREE.Vector3(targetX, targetY, targetZ)
+      const delta = fromPos.clone().sub(dest)
+      if (delta.length() > 18) {
+        fromPos.copy(dest).add(delta.setLength(18))
+      }
+      this.walkView = {
+        saved,
+        swoopFromPos: fromPos,
+        swoopFromTarget: this.controls.target.clone(),
+        swoopT: 0,
+        swoopDuration: 0.35,
+      }
+      this.ctx.keys.clear()
+      this.controls.enabled = false
+      this.setOrtho(false)
+      this.camera.fov = 75
+      this.camera.near = 0.05
+      this.camera.updateProjectionMatrix()
+    } else {
+      this.walkView.swoopT = this.walkView.swoopDuration
+    }
+    this.setWalkPose(targetX, targetY, targetZ, yaw, 0, 0)
+  }
+
+  setWalkPose(x: number, y: number, z: number, yaw: number, pitch: number, dt: number): void {
+    if (!this.walkView) return
+    const horizontal = Math.cos(pitch)
+    const lookX = x + horizontal * Math.cos(yaw)
+    const lookY = y + horizontal * Math.sin(yaw)
+    const lookZ = z + Math.sin(pitch)
+    if (this.walkView.swoopT < this.walkView.swoopDuration) {
+      this.walkView.swoopT = Math.min(this.walkView.swoopDuration, this.walkView.swoopT + Math.max(0, dt))
+      const raw = this.walkView.swoopT / this.walkView.swoopDuration
+      // Smooth cubic ease-out for Google Maps Street View drop-in feel
+      const ease = 1 - (1 - raw) ** 3
+      this.camera.position.set(
+        THREE.MathUtils.lerp(this.walkView.swoopFromPos.x, x, ease),
+        THREE.MathUtils.lerp(this.walkView.swoopFromPos.y, y, ease),
+        THREE.MathUtils.lerp(this.walkView.swoopFromPos.z, z, ease),
+      )
+      this.controls.target.set(
+        THREE.MathUtils.lerp(this.walkView.swoopFromTarget.x, lookX, ease),
+        THREE.MathUtils.lerp(this.walkView.swoopFromTarget.y, lookY, ease),
+        THREE.MathUtils.lerp(this.walkView.swoopFromTarget.z, lookZ, ease),
+      )
+      this.camera.lookAt(this.controls.target)
+      return
+    }
+    this.camera.position.set(x, y, z)
+    this.controls.target.set(lookX, lookY, lookZ)
+    this.camera.lookAt(this.controls.target)
+  }
+
+  endWalkView(): void {
+    const view = this.walkView
+    if (!view) return
+    const saved = view.saved
+    this.walkView = null
+    this.camera.position.copy(saved.position)
+    this.camera.quaternion.copy(saved.quaternion)
+    this.controls.target.copy(saved.target)
+    this.camera.fov = saved.fov
+    this.camera.near = saved.near
+    this.camera.updateProjectionMatrix()
+    this.orthoZoom = saved.zoom
+    this.setOrtho(saved.ortho)
+    this.controls.enabled = saved.enabled
+    this.ctx.keys.clear()
+    this.pointerInside = false
+  }
 
   beginEyeView(): void {
     if (this.eyeView) return
@@ -254,6 +365,11 @@ export class CameraSystem extends SceneSystem {
    * resets orthographic zoom, clears held pan/pointer state, and flushes damping.
    */
   resetForStation(): void {
+    if (this.walkView) {
+      this.camera.near = this.walkView.saved.near
+      this.camera.updateProjectionMatrix()
+      this.walkView = null
+    }
     if (this.eyeView) {
       this.camera.near = this.eyeView.near
       this.camera.updateProjectionMatrix()
@@ -275,7 +391,7 @@ export class CameraSystem extends SceneSystem {
   }
 
   captureView(): {position: THREE.Vector3; quaternion: THREE.Quaternion; target: THREE.Vector3; ortho: boolean; zoom: number} {
-    const view = this.eyeView
+    const view = this.walkView?.saved ?? this.eyeView
     return { position: (view?.position ?? this.camera.position).clone(),
       quaternion: (view?.quaternion ?? this.camera.quaternion).clone(),
       target: (view?.target ?? this.controls.target).clone(), ortho: view?.ortho ?? this.orthoOn,
@@ -299,7 +415,7 @@ export class CameraSystem extends SceneSystem {
 
   /** The four flat/overhead presets (iso, plan, front, side) plus `custom`. */
   setPreset(name: 'iso' | 'plan' | 'front' | 'side' | 'custom'): void {
-    if (this.eyeView || name === 'custom') return
+    if (this.eyeView || this.walkView || name === 'custom') return
     const c = this.ctx.bounds.getCenter(new THREE.Vector3())
     const dirs: Record<'iso' | 'plan' | 'front' | 'side', THREE.Vector3> = {
       iso: new THREE.Vector3(1, -1.2, 0.85).normalize(),
@@ -351,13 +467,13 @@ export class CameraSystem extends SceneSystem {
   /** Zoom either projection while OrbitControls can continue a middle drag. */
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault()
-    if (this.eyeView) return
+    if (this.eyeView || this.walkView) return
     this.zoomBy(Math.exp(e.deltaY * 0.001))
   }
 
   /** Wheel and two-finger pinch share the same limits in both projections. */
   zoomBy(factor: number): void {
-    if (this.eyeView || !Number.isFinite(factor) || factor <= 0) return
+    if (this.eyeView || this.walkView || !Number.isFinite(factor) || factor <= 0) return
     if (this.orthoOn) {
       this.orthoZoom = THREE.MathUtils.clamp(this.orthoZoom * factor, 0.03, 16)
       this.applyOrtho()
@@ -404,7 +520,7 @@ export class CameraSystem extends SceneSystem {
   }
 
   frame(): void {
-    if (this.eyeView) return
+    if (this.eyeView || this.walkView) return
     const c = this.ctx.bounds.getCenter(new THREE.Vector3())
     // Keep the plan centre, but follow the edited storey vertically. The old
     // bounds centre made the camera stay on the station's fixed -8/-4/0/4 m
@@ -424,7 +540,7 @@ export class CameraSystem extends SceneSystem {
    * projections, corners an isometric perspective.
    */
   setViewDirection(dir: THREE.Vector3, useOrtho: boolean): void {
-    if (this.eyeView) return
+    if (this.eyeView || this.walkView) return
     const c = this.ctx.bounds.getCenter(new THREE.Vector3())
     const dist = Math.max(40, this.ctx.bounds.getSize(new THREE.Vector3()).length() * 0.9)
     const d = dir.clone().normalize()
@@ -446,7 +562,7 @@ export class CameraSystem extends SceneSystem {
    * the poles so the view never flips.
    */
   orbitBy(dxPx: number, dyPx: number): void {
-    if (this.eyeView) return
+    if (this.eyeView || this.walkView) return
     const offset = this.camera.position.clone().sub(this.controls.target)
     const up = new THREE.Vector3(0, 0, 1)
     offset.applyAxisAngle(up, -dxPx * 0.008)
@@ -555,13 +671,13 @@ export class CameraSystem extends SceneSystem {
   }
 
   /**
-   * Metres per second a camera pan travels. Both normal WASD and Shift+WASD scale
-   * inversely with zoom when zoomed in (2× zoom-in = 2× world m/s) and stay
-   * proportional to visible span when zoomed out, with Shift multiplying by 3×.
+   * Metres per second a camera pan travels. Normal, Shift+WASD (3×), and Alt+WASD (1/3×)
+   * scale inversely with zoom when zoomed in (2× zoom-in = 2× world m/s) and stay
+   * proportional to visible span when zoomed out.
    * Both pans share it (WASD across the ground and Ctrl+Q/E up the vertical).
    */
   private moveSpeed(): number {
-    return cameraMoveSpeed(this.visibleSpan(), this.ctx.keys.has('shift'))
+    return cameraMoveSpeed(this.visibleSpan(), this.ctx.keys.has('shift'), this.ctx.keys.has('alt'))
   }
 
   /**
@@ -570,7 +686,7 @@ export class CameraSystem extends SceneSystem {
    * viewport height. Moving eye and target together preserves orbit angle and zoom.
    */
   panByScreenFraction(rightFraction: number, forwardFraction: number): void {
-    if (this.eyeView || !Number.isFinite(rightFraction) || !Number.isFinite(forwardFraction)) return
+    if (this.eyeView || this.walkView || !Number.isFinite(rightFraction) || !Number.isFinite(forwardFraction)) return
     if (rightFraction === 0 && forwardFraction === 0) return
     const span = this.visibleSpan()
     const dir = new THREE.Vector3()
@@ -598,7 +714,7 @@ export class CameraSystem extends SceneSystem {
    * own vertical pair is Ctrl+Q / Ctrl+E (`panCameraVertical`).
    */
   panCamera(dt: number): void {
-    if (this.eyeView || dt <= 0) return
+    if (this.eyeView || this.walkView || dt <= 0) return
     const { forward, strafe } = this.panInput()
     if (forward === 0 && strafe === 0) return
     const dir = new THREE.Vector3()
@@ -650,7 +766,7 @@ export class CameraSystem extends SceneSystem {
    * neither, because that letter is the storey step in the app.
    */
   panCameraVertical(dt: number): void {
-    if (this.eyeView || dt <= 0) return
+    if (this.eyeView || this.walkView || dt <= 0) return
     let lift = 0
     if (this.ctx.keys.has(PAN_UP)) lift += 1
     if (this.ctx.keys.has(PAN_DOWN)) lift -= 1
@@ -797,6 +913,16 @@ export class CameraSystem extends SceneSystem {
       return { cell, solid: onVirtualGround, normal: [0, 0, 1], place, point: [p.x, p.y, p.z] }
     }
     return null
+  }
+
+  /** Raycast the visible station for Pegman drop-in; returns exact hit surface + camera horizontal yaw. */
+  pickWalkPoint(clientX: number, clientY: number, workPlaneZ: number): { x: number; y: number; z: number; yaw: number } | null {
+    const picked = this.pick(clientX, clientY, workPlaneZ, true)
+    if (!picked) return null
+    const dir = new THREE.Vector3()
+    this.activeCamera().getWorldDirection(dir)
+    const yaw = Math.hypot(dir.x, dir.y) > 1e-4 ? Math.atan2(dir.y, dir.x) : 0
+    return { x: picked.point[0], y: picked.point[1], z: picked.point[2], yaw }
   }
 
   /** Pointer intersection at a fitting's height, independent of blocks beneath it. */

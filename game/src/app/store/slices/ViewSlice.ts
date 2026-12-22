@@ -17,9 +17,26 @@ import { readUpscalingMode, saveUpscalingMode } from '../../upscaling.ts'
 import { readEdgeScrolling, saveEdgeScrolling } from '../../edgeScrolling.ts'
 import { stationHostCommit } from '../../stationHostBridge.ts'
 
+export type WalkPhase = 'off' | 'dropping' | 'walking'
+
+export interface WalkSpawnPoint {
+  x: number
+  y: number
+  footZ: number
+  yaw?: number
+}
+
 export interface ViewSlice {
   explodedView: boolean
   setExplodedView: (on: boolean) => void
+  walkPhase: WalkPhase
+  walkDropDragging: boolean
+  walkSpawn: WalkSpawnPoint | null
+  walkViewBefore: Pick<ViewSlice, 'hideUI' | 'autoCeiling' | 'ortho' | 'cutaway' | 'overlayOn' | 'hideSectionSurface' | 'hideWalls' | 'hideGround' | 'hideRoof'> & { zoneOverlayOn: boolean } | null
+  beginWalkDrop: (dragging?: boolean) => void
+  cancelWalkDrop: () => void
+  enterWalkMode: (spawn: WalkSpawnPoint) => void
+  exitWalkMode: (relocate?: boolean) => void
   graphicsQuality: GraphicsQuality
   setGraphicsQuality: (quality: GraphicsQuality) => void
   upscalingMode: UpscalingMode
@@ -137,6 +154,10 @@ export function defaultSection(): Section {
  */
 export const INITIAL_VIEW_STATE = {
   explodedView: false,
+  walkPhase: 'off' as WalkPhase,
+  walkDropDragging: false,
+  walkSpawn: null as WalkSpawnPoint | null,
+  walkViewBefore: null as ViewSlice['walkViewBefore'],
   followAgentId: null as number | null,
   passengerViewBefore: null as ViewSlice['passengerViewBefore'],
   ghostOtherLevels: true,
@@ -179,7 +200,72 @@ export const createViewSlice: StateCreator<AppState, [], [], ViewSlice> = (set, 
   activeZ: 0,
   setExplodedView: (on) => {
     if (on && get().playing) get().setPlaying(false)
+    if (on && get().walkPhase !== 'off') get().exitWalkMode(false)
     set({ explodedView: on })
+  },
+  beginWalkDrop: (dragging = false) => {
+    const s = get()
+    if (s.walkPhase === 'walking') {
+      s.exitWalkMode(true)
+      return
+    }
+    if (s.followAgentId !== null) s.endPassengerView()
+    set({ walkPhase: 'dropping', walkDropDragging: dragging })
+  },
+  cancelWalkDrop: () => {
+    if (get().walkPhase !== 'dropping') return
+    set({ walkPhase: 'off', walkDropDragging: false })
+  },
+  enterWalkMode: (spawn) => {
+    const s = get()
+    if (s.followAgentId !== null) s.endPassengerView()
+    const walkViewBefore = s.walkViewBefore ?? {
+      hideUI: s.hideUI,
+      autoCeiling: s.autoCeiling,
+      ortho: s.ortho,
+      cutaway: s.cutaway,
+      overlayOn: s.overlayOn,
+      hideSectionSurface: s.hideSectionSurface,
+      hideWalls: s.hideWalls,
+      hideGround: s.hideGround,
+      hideRoof: s.hideRoof,
+      zoneOverlayOn: s.zoneOverlayOn,
+    }
+    set({
+      walkPhase: 'walking',
+      walkDropDragging: false,
+      walkSpawn: spawn,
+      walkViewBefore,
+      hideUI: true,
+      autoCeiling: false,
+      ortho: false,
+      cutaway: false,
+      overlayOn: false,
+      hideSectionSurface: true,
+      hideWalls: false,
+      hideGround: false,
+      hideRoof: false,
+      zoneOverlayOn: false,
+    })
+  },
+  exitWalkMode: (relocate = false) => {
+    const saved = get().walkViewBefore
+    if (saved) {
+      set({
+        ...saved,
+        walkPhase: relocate ? 'dropping' : 'off',
+        walkDropDragging: false,
+        walkSpawn: null,
+        walkViewBefore: null,
+      })
+    } else {
+      set({
+        walkPhase: relocate ? 'dropping' : 'off',
+        walkDropDragging: false,
+        walkSpawn: null,
+        walkViewBefore: null,
+      })
+    }
   },
   section: defaultSection(),
 

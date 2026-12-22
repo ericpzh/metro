@@ -896,7 +896,12 @@ namespace Metro.App {
                 if (Flythrough.Active) {
                     Flythrough.Tick(deltaSeconds, Commands.Camera, StationBounds);
                     Commands.ApplyCamera();
+                } else if (StationWalkMode.ActiveIsWalking) {
+                    StationWalkMode.Active.TickWalkCamera(deltaSeconds);
                 } else {
+                    if (StationWalkMode.ActiveIsDropping) {
+                        StationWalkMode.Active.TickWalkCamera(deltaSeconds);
+                    }
                     Commands.Tick(deltaSeconds);
                     Commands.ApplyCamera();
                     ApplyPassengerEye();
@@ -1200,6 +1205,7 @@ namespace Metro.App {
     public static class StationViewFeature {
         static StationViewRig rig;
         static StationExplodedView explodedView;
+        static StationWalkMode walkMode;
         static StationGameHost host;
         static bool startScreenActive;
         static string startScreenShotId = "";
@@ -1245,6 +1251,8 @@ namespace Metro.App {
             rig = stationHost.GetComponent<StationViewRig>() ?? stationHost.gameObject.AddComponent<StationViewRig>();
             explodedView = stationHost.GetComponent<StationExplodedView>() ?? stationHost.gameObject.AddComponent<StationExplodedView>();
             explodedView.Bind(stationHost, rig);
+            walkMode = stationHost.GetComponent<StationWalkMode>() ?? stationHost.gameObject.AddComponent<StationWalkMode>();
+            walkMode.Bind(stationHost, rig);
             rig.SetExplodedHandler(explodedView.SetOpenFromLegacyCommand);
             rig.SetSimTimeSource(() => stationHost != null && stationHost.Simulation != null
                 ? stationHost.Simulation.SimTimeSeconds
@@ -1253,9 +1261,11 @@ namespace Metro.App {
             stationHost.RegisterStateContributor(new StationViewStateContributor(rig));
             stationHost.RegisterStateContributor(new StationRenderStateContributor());
             stationHost.RegisterStateContributor(new StationExplodedStateContributor(explodedView));
+            stationHost.RegisterStateContributor(new StationWalkStateContributor(walkMode));
             stationHost.RegisterCommandHandler(new StationCameraCommandHandler(rig, stationHost));
             stationHost.RegisterCommandHandler(new StationViewCommandHandler(rig, stationHost));
             stationHost.RegisterCommandHandler(new StationExplodedCommandHandler(explodedView, rig, stationHost));
+            stationHost.RegisterCommandHandler(new StationWalkCommandHandler(walkMode, stationHost));
             stationHost.RegisterCommandHandler(new StationStartScreenCommandHandler(rig, stationHost));
             // Plan 29 §5: the rendered pose travels to the shell on every frame that moves the
             // camera, so the ViewCube follows at camera cadence rather than the state interval.
@@ -1299,6 +1309,9 @@ namespace Metro.App {
             if (newStation) {
                 if (explodedView != null && explodedView.IsOpen) {
                     explodedView.Close();
+                }
+                if (walkMode != null && (walkMode.IsWalking || walkMode.IsDropping)) {
+                    walkMode.Exit(relocate: false);
                 }
                 // Open at the depth level recorded in the save (or 0 m when absent); a
                 // level that is not on the storey grid or built levels is pulled to the

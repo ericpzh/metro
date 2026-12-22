@@ -20,6 +20,7 @@ interface BlockProps {
   rawLabel?: boolean
   active?: boolean
   onClick?: () => void
+  onPointerDown?: React.PointerEventHandler<HTMLButtonElement>
   /** A rendered model thumbnail (equipment). */
   thumb?: string
   /**
@@ -57,13 +58,14 @@ interface BlockProps {
   tutorialId?: string
 }
 
-export function Block({ label, rawLabel, active, onClick, thumb, art, icon, tone, submenu, shortcut, disabled, tile, tutorialId }: BlockProps): React.ReactElement {
+export function Block({ label, rawLabel, active, onClick, onPointerDown, thumb, art, icon, tone, submenu, shortcut, disabled, tile, tutorialId }: BlockProps): React.ReactElement {
   useLanguage()
   return (
     <button
       type="button"
       className={active ? 'bpBlock on' : 'bpBlock'}
       onClick={onClick}
+      onPointerDown={onPointerDown}
       disabled={disabled}
       data-tile={tile}
       data-tutorial={tutorialId}

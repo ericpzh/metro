@@ -4232,5 +4232,69 @@ export const messages = {
   "cctv_standby": {
     "zh": "待机 / 无信号",
     "en": "STANDBY"
+  },
+  "walk_mode": {
+    "zh": "漫步",
+    "en": "Walk"
+  },
+  "walk_mode_title": {
+    "zh": "第一人称漫步",
+    "en": "Walk mode"
+  },
+  "walk_drop_hint": {
+    "zh": "拖动或点击车站任意可行走地面放下小人开始漫步 · Q/E 切换楼层 · 右键或 Esc 取消",
+    "en": "Drop the figure onto any walkable floor to start walking · Q/E switch floor · Right-click or Esc to cancel"
+  },
+  "walk_drop_invalid": {
+    "zh": "此处无法站立，请放到可行走的地面、站台或楼梯上",
+    "en": "Cannot stand here — drop onto a walkable floor, platform, or stair"
+  },
+  "walk_relocate": {
+    "zh": "重新投放",
+    "en": "Drop elsewhere"
+  },
+  "walk_controls_hint": {
+    "zh": "WASD 移动 · Shift 奔跑 · 鼠标转向 · Alt 切换鼠标 · E 乘坐电梯 · Space 播放/暂停 · Esc 退出",
+    "en": "WASD Move · Shift Sprint · Mouse Look · Alt Toggle Cursor · E Elevator · Space Play/Pause · Esc Exit"
+  },
+  "walk_click_to_look": {
+    "zh": "点击画面锁定鼠标转向（也可拖动转向）",
+    "en": "Click view to lock mouse look (or drag to look)"
+  },
+  "walk_take_elevator": {
+    "zh": "按 E 乘坐电梯",
+    "en": "Press E to take elevator"
+  },
+  "walk_elevator_title": {
+    "zh": "电梯楼层",
+    "en": "Elevator"
+  },
+  "walk_elevator_step_in": {
+    "zh": "电梯门已开，请步入轿厢或选择目标楼层",
+    "en": "Doors open — step inside or pick a destination floor"
+  },
+  "walk_elevator_moving_up": {
+    "zh": "电梯上行中…",
+    "en": "Going up…"
+  },
+  "walk_elevator_moving_down": {
+    "zh": "电梯下行中…",
+    "en": "Going down…"
+  },
+  "walk_elevator_closing": {
+    "zh": "电梯关门中…",
+    "en": "Closing doors…"
+  },
+  "walk_riding_escalator_up": {
+    "zh": "正在乘坐上行扶梯",
+    "en": "Riding escalator ↑"
+  },
+  "walk_riding_escalator_down": {
+    "zh": "正在乘坐下行扶梯",
+    "en": "Riding escalator ↓"
+  },
+  "walk_riding_walkway": {
+    "zh": "正在乘坐自动步道",
+    "en": "Riding moving walkway"
   }
 } as const

@@ -286,6 +286,7 @@ namespace Metro.App {
         string appliedCursor = "default";
         int appliedCursorSize = StationDesktopCursors.Size;
         bool cursorHiddenByOverlay;
+        bool walkCursorLockedApplied;
         bool systemImeApplied;
         IntPtr appliedImeHwnd = IntPtr.Zero;
         Vector2 appliedImeCursorPos = new Vector2(-1f, -1f);
@@ -818,8 +819,12 @@ namespace Metro.App {
             SyncViewportSize();
             ApplyOverlayIme();
             if (!IsPhysicalInputBlocked) {
-                ForwardMouseInput();
-                ForwardKeyboardButtons();
+                if (!HandleWalkModeNativeInput()) {
+                    ForwardMouseInput();
+                    ForwardKeyboardButtons();
+                }
+            } else if (walkCursorLockedApplied) {
+                ReleaseWalkCursorLock();
             }
             ApplyOverlayCursor();
             UploadLatestSharedFrame();
@@ -1423,7 +1428,87 @@ namespace Metro.App {
             }
         }
 
+        void ReleaseWalkCursorLock() {
+            if (!walkCursorLockedApplied) return;
+            walkCursorLockedApplied = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            cursorHiddenByOverlay = false;
+            appliedCursor = "default";
+        }
+
+        bool HandleWalkModeNativeInput() {
+            var walk = StationWalkMode.Active;
+            if (walk == null || !walk.IsWalking || !walk.CursorLocked || !Application.isFocused) {
+                if (walkCursorLockedApplied) ReleaseWalkCursorLock();
+                return false;
+            }
+            if (!walkCursorLockedApplied) {
+                walkCursorLockedApplied = true;
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+                heldMouseButtons = 0;
+            }
+            var mouse = Mouse.current;
+            if (mouse != null) {
+                var delta = mouse.delta.ReadValue();
+                if (delta.sqrMagnitude > 1e-6f) {
+                    walk.LookBy(delta.x, -delta.y);
+                }
+                if (mouse.rightButton.wasPressedThisFrame) {
+                    walk.SetCursorLocked(false);
+                    ReleaseWalkCursorLock();
+                    boundHost?.PublishStateNow();
+                    return true;
+                }
+            }
+            var kb = Keyboard.current;
+            if (kb != null) {
+                if (kb.escapeKey.wasPressedThisFrame) {
+                    ReleaseWalkCursorLock();
+                    walk.Exit(relocate: false);
+                    boundHost?.PublishStateNow();
+                    return true;
+                }
+                if (kb.leftAltKey.wasPressedThisFrame || kb.rightAltKey.wasPressedThisFrame) {
+                    walk.SetCursorLocked(false);
+                    ReleaseWalkCursorLock();
+                    boundHost?.PublishStateNow();
+                    return true;
+                }
+                double fwd = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1.0 : 0.0)
+                    - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1.0 : 0.0);
+                double right = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1.0 : 0.0)
+                    - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1.0 : 0.0);
+                bool sprint = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+                walk.SetInput(fwd, right, sprint);
+
+                if (kb.eKey.wasPressedThisFrame) {
+                    if (walk.InteractElevator()) boundHost?.PublishStateNow();
+                }
+                if (kb.spaceKey.wasPressedThisFrame && boundHost != null) {
+                    bool playing = boundHost.Simulation?.Playing ?? false;
+                    boundHost.BrowserCommand(playing
+                        ? "{\"type\":\"sim.pause\",\"payload\":{}}"
+                        : "{\"type\":\"sim.play\",\"payload\":{}}");
+                }
+                Key[] digits = {
+                    Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
+                    Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9,
+                };
+                for (int i = 0; i < digits.Length; i++) {
+                    if (kb[digits[i]].wasPressedThisFrame) {
+                        if (walk.SelectDisplayedLiftFloor(i)) boundHost?.PublishStateNow();
+                        break;
+                    }
+                }
+            }
+            return true;
+        }
+
         void ReleaseHeldInput() {
+            ReleaseWalkCursorLock();
+            StationWalkMode.Active?.SetInput(0.0, 0.0, false);
             heldMouseButtons = 0;
             imeCompositionText = "";
             pendingHighSurrogate = '\0';
@@ -1440,6 +1525,7 @@ namespace Metro.App {
         void OnMouseButtonEvent(InputEventPtr inputEvent, InputDevice device) {
             if (!webReady || activeClient == null || !isActiveAndEnabled ||
                 IsPhysicalInputBlocked ||
+                StationWalkMode.ActiveIsCursorLocked ||
                 device is not Mouse mouse || mouse != Mouse.current) return;
 
             int previous =
@@ -1787,7 +1873,7 @@ namespace Metro.App {
         }
 
         void OnTextInput(char ch) {
-            if (!webReady || activeClient == null || IsPhysicalInputBlocked) return;
+            if (!webReady || activeClient == null || IsPhysicalInputBlocked || StationWalkMode.ActiveIsCursorLocked) return;
             if (char.IsHighSurrogate(ch)) {
                 pendingHighSurrogate = ch;
                 lastImeActiveFrame = Time.frameCount;
@@ -1841,6 +1927,7 @@ namespace Metro.App {
         }
 
         void ApplyOverlayCursor() {
+            if (walkCursorLockedApplied) return;
             bool overlayOwnsCursor =
                 webReady && activeClient != null && !IsPhysicalInputBlocked &&
                 mouseWasInside && Application.isFocused &&
@@ -1875,6 +1962,7 @@ namespace Metro.App {
         }
 
         void ResetOverlayCursor() {
+            ReleaseWalkCursorLock();
             if (string.Equals(appliedCursor, "default", StringComparison.Ordinal) && !cursorHiddenByOverlay) return;
             appliedCursor = "default";
             if (cursorHiddenByOverlay) {

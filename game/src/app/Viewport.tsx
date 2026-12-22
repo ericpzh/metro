@@ -35,6 +35,7 @@ import { zoneDisplayIndexOf, zoneSurfaceLift } from '../sim/zones.ts'
 import { dragOffset, snapOffset, walkAlong } from '../render/section.ts'
 import { placementPreviewKey, selectSimAgent, setFrameHandler, setRouteHandler, signModuleWithPreview, useStore, type Tool } from './store.ts'
 import { ViewCube } from './ViewCube.tsx'
+import { WalkModeOverlay } from './windows/WalkModeOverlay.tsx'
 import { goHomeView } from './viewHome.ts'
 import { BlockTool } from './tools/BlockTool.ts'
 import { DeleteTool } from './tools/DeleteTool.ts'
@@ -700,7 +701,7 @@ export function Viewport(): React.ReactElement {
       if(useStore.getState().version!==st.version)gameAudio.play('delete')
       st.select(null)
     }
-    // WASD pan (Shift = faster). Q/E layer stepping stays in the app. A text
+    // WASD pan (Shift = faster, Alt = slower). Q/E layer stepping stays in the app. A text
     // field keeps its letters — a focused **button** does not, or clicking a rail
     // tile would stop WASD panning the camera afterwards.
     //
@@ -712,29 +713,60 @@ export function Viewport(): React.ReactElement {
     // cube's two arrows can hold the very same pan from the very same vocabulary
     // (`app/ViewCube.tsx`). The camera and the point it aims at travel together, so
     // the view angle is untouched and the station slides up or down the screen.
-    // Shift stays the fast modifier, as it is for the pan, and Alt is left out
+    // Shift stays the fast modifier, Alt is the slow modifier, and Ctrl+Alt is left out
     // because AltGr **is** Ctrl+Alt on a European layout, where AltGr+Q/E types a
     // letter. The press is taken from the browser before it acts on it: Ctrl+E is
     // Chrome's address-bar search and Ctrl+Q quits Firefox.
-    const panKeys = new Set(['w', 'a', 's', 'd', 'shift'])
+    const panDirections = new Set(['w', 'a', 's', 'd'])
+    const planarKey = (e: KeyboardEvent): string => {
+      const lower = e.key.toLowerCase()
+      if (panDirections.has(lower)) return lower
+      if (e.code === 'KeyW') return 'w'
+      if (e.code === 'KeyA') return 'a'
+      if (e.code === 'KeyS') return 's'
+      if (e.code === 'KeyD') return 'd'
+      return lower
+    }
     const onKeyDown = (e: KeyboardEvent): void => {
       const st = useStore.getState()
       if (st.followAgentId !== null || st.explodedView || st.signEditorFor !== null || st.signComposing
         || document.body.dataset.metroBenchmarkLocked === 'true') return
       if (isTypingTarget(e.target)) return
       const k = e.key.toLowerCase()
-      if (e.altKey) return
       const control = e.ctrlKey || e.metaKey
+      if (control && e.altKey) return
       if (control && (k === 'q' || k === 'e')) {
         e.preventDefault()
         scene.keys.add(k === 'e' ? PAN_UP : PAN_DOWN)
         return
       }
-      if (k === 'shift' || (!control && panKeys.has(k))) scene.keys.add(k)
+      if (k === 'shift') {
+        scene.keys.add('shift')
+        return
+      }
+      if (k === 'alt') {
+        if (!control) {
+          if (scene.keys.has('w') || scene.keys.has('a') || scene.keys.has('s') || scene.keys.has('d')) {
+            e.preventDefault()
+          }
+          scene.keys.add('alt')
+        }
+        return
+      }
+      const pk = planarKey(e)
+      if (!control && panDirections.has(pk)) {
+        if (e.altKey) {
+          e.preventDefault()
+          scene.keys.add('alt')
+        }
+        scene.keys.add(pk)
+      }
     }
     const onKeyUp = (e: KeyboardEvent): void => {
       const k = e.key.toLowerCase()
+      const pk = planarKey(e)
       scene.keys.delete(k)
+      scene.keys.delete(pk)
       if ((k === 'control' || k === 'meta') && !e.ctrlKey && !e.metaKey) {
         scene.keys.delete(PAN_DOWN)
         scene.keys.delete(PAN_UP)
@@ -1029,7 +1061,7 @@ export function Viewport(): React.ReactElement {
   }
 
   const dispatchPointerDown = (e: React.PointerEvent): void => {
-    if (useStore.getState().followAgentId !== null) return
+    if (useStore.getState().followAgentId !== null || useStore.getState().walkPhase !== 'off') return
     const scene = sceneRef.current
     if (!scene || e.button === 1) return
     // The section surface owns the pointer when it is under it, before any of
@@ -1084,7 +1116,7 @@ export function Viewport(): React.ReactElement {
       if (factor !== 1) sceneRef.current?.zoomBy(factor)
       return
     }
-    if (useStore.getState().followAgentId !== null) return
+    if (useStore.getState().followAgentId !== null || useStore.getState().walkPhase !== 'off') return
     if (activeTool === 'move') {
       const rect = canvasRef.current?.getBoundingClientRect()
       if (rect) setMovePointer({ left: e.clientX - rect.left, top: e.clientY - rect.top })
@@ -1216,7 +1248,7 @@ export function Viewport(): React.ReactElement {
       if (!tap || !press || press.pointerId !== e.pointerId || Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > 8) return
       startPointerTool(e)
     }
-    if (useStore.getState().followAgentId !== null) return
+    if (useStore.getState().followAgentId !== null || useStore.getState().walkPhase !== 'off') return
     setBuildMeasure(null)
     // 剖切: the slide ends here. The offset is already in the store (every move
     // committed it), so the release only has to let the surface go.
@@ -1347,6 +1379,7 @@ export function Viewport(): React.ReactElement {
         </div>
       )}
       <ViewCube sceneRef={sceneRef} />
+      <WalkModeOverlay sceneRef={sceneRef} canvasRef={canvasRef} />
     </>
   )
 }

@@ -123,8 +123,8 @@ turnstile queueing/cabinet clearance (`sim/gates.ts`, `sim/gateTraffic.ts`, `sim
 spaced rank slots `> PERSONAL_SPACE` with organic stagger, tail-joining, solid cabinet collision
 envelopes, lane-centreline `+0.15 m` passage steering, opposing exit-runway clearance, and
 neighbouring-gate corridor exclusion for queue fan-out), head-house/doorway/virtual exits (`sim/exits.ts`), exact ramp underside
-cuts (`sim/openings.ts`, `sim/rampSurface.ts`), and single-verdict placement rules
-(`sim/placement.ts`). See [rails-and-vertical.md](references/rails-and-vertical.md).
+cuts (`sim/openings.ts`, `sim/rampSurface.ts`), single-verdict placement rules
+(`sim/placement.ts`), and pure first-person Walk Mode spatial physics (`sim/walkMode.ts`: `buildWalkWorld`, `validateWalkDrop`, `sampleWalkSurface`, `walkableDropHighlightCells`, and `WalkSession` covering solid floors, virtual street, exit head-house pads, wall/obstacle sliding collision, cliff-edge guard, straight/turning/block stairs, pause-aware escalators/walkways, and interactive multi-floor elevators with live `liftOverride()`, mirrored in Unity `StationWalkPhysics.cs` and pinned by `walk-mode.test.mjs`). See [rails-and-vertical.md](references/rails-and-vertical.md).
 
 ### 4. Passenger Activities, Station Staff, Demand, Clock, and Metrics
 - **Activity stream** — Six-float agent buffer (`[x, y, z, renderState, packedActivity, id]`)

@@ -54,6 +54,7 @@ export function ViewFolder(): React.ReactElement {
   const hideUI = useStore((s) => s.hideUI)
   const overlayOn = useStore((s) => s.overlayOn)
   const zoneOverlayOn = useStore((s) => s.zoneOverlayOn)
+  const walkPhase = useStore((s) => s.walkPhase)
   const st = useStore.getState
   return (
     <div className="blockGrid viewGrid">
@@ -97,7 +98,43 @@ export function ViewFolder(): React.ReactElement {
         }
       }} />
       <Block label={t('statistics_charts')} thumb={moduleThumbnail(VIEW_THUMBNAILS.charts)} onClick={() => st().setChartsPanel(true)} />
-      <Block label={t('demand')} thumb={moduleThumbnail(VIEW_THUMBNAILS.demand)} onClick={() => st().setTimePanel(true)} />
+      <Block
+        label={t('walk_mode')}
+        thumb={moduleThumbnail(VIEW_THUMBNAILS.walk)}
+        active={walkPhase !== 'off'}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return
+          if (st().walkPhase === 'dropping') return
+          const startX = event.clientX
+          const startY = event.clientY
+          let dragged = false
+          const onMove = (moveEvent: PointerEvent): void => {
+            if (dragged) return
+            if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) >= 5) {
+              dragged = true
+              st().beginWalkDrop(true)
+              window.dispatchEvent(new CustomEvent('metro:walk-drag-start', {
+                detail: { clientX: moveEvent.clientX, clientY: moveEvent.clientY },
+              }))
+            }
+          }
+          const cleanup = (): void => {
+            window.removeEventListener('pointermove', onMove, true)
+            window.removeEventListener('pointerup', cleanup, true)
+            window.removeEventListener('pointercancel', cleanup, true)
+          }
+          window.addEventListener('pointermove', onMove, true)
+          window.addEventListener('pointerup', cleanup, true)
+          window.addEventListener('pointercancel', cleanup, true)
+        }}
+        onClick={() => {
+          if (st().walkPhase === 'dropping') {
+            if (!st().walkDropDragging) st().cancelWalkDrop()
+          } else {
+            st().beginWalkDrop(false)
+          }
+        }}
+      />
     </div>
   )
 }

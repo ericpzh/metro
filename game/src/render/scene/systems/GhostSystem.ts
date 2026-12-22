@@ -111,6 +111,98 @@ const FACE_UP = new THREE.Vector3(0, 0, 1)
 export class GhostSystem extends SceneSystem {
   private roadNodes: THREE.InstancedMesh | null = null
   private roadNodeKey = ''
+  private walkDropGroup: THREE.Group | null = null
+  private walkDropRingMat: THREE.MeshBasicMaterial | null = null
+  private walkDropDiscMat: THREE.MeshBasicMaterial | null = null
+  private walkDropHighlight: THREE.InstancedMesh | null = null
+  private walkDropHighlightCap = 0
+
+  /** 3D Google Maps Pegman landing target ring on the hovered walkable surface. */
+  setWalkDropRing(target: { x: number; y: number; z: number; valid: boolean } | null): void {
+    if (!target) {
+      if (this.walkDropGroup) this.walkDropGroup.visible = false
+      return
+    }
+    if (!this.walkDropGroup) {
+      const group = new THREE.Group()
+      group.renderOrder = 14
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x24d17c,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+      const discMat = new THREE.MeshBasicMaterial({
+        color: 0x24d17c,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+      const outer = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 36), ringMat)
+      const inner = new THREE.Mesh(new THREE.CircleGeometry(0.42, 36), discMat)
+      const center = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), ringMat)
+      center.position.z = 0.005
+      group.add(inner, outer, center)
+      this.ctx.scene.add(group)
+      this.walkDropGroup = group
+      this.walkDropRingMat = ringMat
+      this.walkDropDiscMat = discMat
+    }
+    const color = target.valid ? 0x24d17c : 0xff4b42
+    this.walkDropRingMat!.color.setHex(color)
+    this.walkDropDiscMat!.color.setHex(color)
+    this.walkDropGroup.position.set(target.x, target.y, target.z + 0.04)
+    this.walkDropGroup.visible = true
+  }
+
+  /** Translucent cyan highlight over walkable floor tiles during Pegman drop-in (like Google Maps blue streets). */
+  setWalkDropHighlight(cells: ReadonlyArray<[number, number, number]> | null): void {
+    if (!cells || cells.length === 0) {
+      if (this.walkDropHighlight) {
+        this.walkDropHighlight.visible = false
+        this.walkDropHighlight.count = 0
+      }
+      return
+    }
+    const count = Math.min(cells.length, 32768)
+    if (!this.walkDropHighlight || this.walkDropHighlightCap < count) {
+      if (this.walkDropHighlight) {
+        this.walkDropHighlight.removeFromParent()
+        this.walkDropHighlight.geometry.dispose()
+        ;(this.walkDropHighlight.material as THREE.Material).dispose()
+        this.walkDropHighlight.dispose()
+      }
+      const cap = Math.max(1024, 1 << Math.ceil(Math.log2(count)))
+      const geo = new THREE.PlaneGeometry(0.96, 0.96)
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x29b6f6,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2,
+      })
+      const mesh = new THREE.InstancedMesh(geo, mat, cap)
+      mesh.frustumCulled = false
+      mesh.renderOrder = 6
+      this.ctx.scene.add(mesh)
+      this.walkDropHighlight = mesh
+      this.walkDropHighlightCap = cap
+    }
+    const dummy = new THREE.Object3D()
+    for (let i = 0; i < count; i++) {
+      const [x, y, z] = cells[i]
+      dummy.position.set(x, y, z)
+      dummy.updateMatrix()
+      this.walkDropHighlight.setMatrixAt(i, dummy.matrix)
+    }
+    this.walkDropHighlight.count = count
+    this.walkDropHighlight.instanceMatrix.needsUpdate = true
+    this.walkDropHighlight.visible = true
+  }
   setRoadNodePreview(nodes:readonly {x:number;y:number;z:number}[],from?:[number,number],to?:[number,number],z=this.ctx.activeZ):void {
     const points=nodes.map(n=>({x:n.x,y:n.y,z:n.z,selected:false}))
     for(const p of [from,to])if(p) {
@@ -1138,6 +1230,25 @@ export class GhostSystem extends SceneSystem {
   }
 
   override dispose(): void {
+    if (this.walkDropGroup) {
+      for (const child of this.walkDropGroup.children) {
+        if (child instanceof THREE.Mesh) child.geometry.dispose()
+      }
+      this.walkDropRingMat?.dispose()
+      this.walkDropDiscMat?.dispose()
+      this.walkDropGroup.removeFromParent()
+      this.walkDropGroup = null
+      this.walkDropRingMat = null
+      this.walkDropDiscMat = null
+    }
+    if (this.walkDropHighlight) {
+      this.walkDropHighlight.removeFromParent()
+      this.walkDropHighlight.geometry.dispose()
+      ;(this.walkDropHighlight.material as THREE.Material).dispose()
+      this.walkDropHighlight.dispose()
+      this.walkDropHighlight = null
+      this.walkDropHighlightCap = 0
+    }
     if(this.roadNodes) {
       this.roadNodes.geometry.dispose();(this.roadNodes.material as THREE.Material).dispose();this.roadNodes.dispose();this.roadNodes.removeFromParent()
     }

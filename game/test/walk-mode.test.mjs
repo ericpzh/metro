@@ -1,0 +1,391 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  WALK_EYE_HEIGHT,
+  WalkSession,
+  buildWalkWorld,
+  validateWalkDrop,
+  walkableDropHighlightCells,
+} from '../src/sim/walkMode.ts'
+import { parseWalkHostState } from '../src/unity-ui/walkHostState.ts'
+import { customToolCursorFor } from '../src/unity-ui/viewportCursor.ts'
+
+function floorGrid(x0, x1, y0, y1, z, skip = null) {
+  const cells = []
+  for (let x = x0; x <= x1; x++) {
+    for (let y = y0; y <= y1; y++) {
+      if (skip && skip(x, y)) continue
+      cells.push({ x, y, z, fill: 'solid' })
+    }
+  }
+  return cells
+}
+
+function makeStation(cells, modules = [], extra = {}) {
+  return {
+    version: 1,
+    name: 'Walk Test',
+    cells,
+    modules,
+    lines: [],
+    floors: [
+      { z: -5, label: 'B1' },
+      { z: 0, label: '1F' },
+      { z: 5, label: '2F' },
+    ],
+    ...extra,
+  }
+}
+
+test('walk-mode: validateWalkDrop accepts solid floors and virtual street, rejects voids and walls', () => {
+  const cells = [
+    ...floorGrid(0, 5, 0, 5, -5),
+    // Full-height wall column at (2,2) above B1 (z = -4, -3, -2, -1)
+    { x: 2, y: 2, z: -4, fill: 'solid' },
+    { x: 2, y: 2, z: -3, fill: 'solid' },
+    { x: 2, y: 2, z: -2, fill: 'solid' },
+    { x: 2, y: 2, z: -1, fill: 'solid' },
+    // Ground cutout on street level
+    { x: 1, y: 1, z: 0, fill: 'void' },
+  ]
+  const world = buildWalkWorld(makeStation(cells))
+
+  const floorDrop = validateWalkDrop(world, 3.5, 3.5, -4)
+  assert.equal(floorDrop.valid, true)
+  assert.equal(floorDrop.footZ, -4)
+  assert.equal(floorDrop.floorZ, -5)
+  assert.equal(floorDrop.floorLabel, 'B1')
+
+  const wallDrop = validateWalkDrop(world, 2.5, 2.5, -4)
+  assert.equal(wallDrop.valid, false, 'standing inside a full-height wall column is invalid')
+
+  const streetDrop = validateWalkDrop(world, 8.5, 8.5, 1)
+  assert.equal(streetDrop.valid, true, 'virtual street plane outside cutouts is walkable')
+  assert.equal(streetDrop.footZ, 1)
+  assert.equal(streetDrop.floorZ, 0)
+  assert.equal(streetDrop.floorLabel, '1F')
+
+  const holeDrop = validateWalkDrop(world, 1.5, 1.5, 1)
+  assert.equal(holeDrop.valid, false, 'void hole on street level is not walkable')
+
+  const highlights = walkableDropHighlightCells(world, -5)
+  assert.ok(highlights.length > 0, 'highlights walkable cells on B1')
+  assert.ok(
+    !highlights.some((c) => Math.floor(c.x) === 2 && Math.floor(c.y) === 2),
+    'blocked wall cell is omitted from walkable highlight',
+  )
+})
+
+test('walk-mode: WASD walking, Shift sprint, wall sliding, and cliff-edge guard', () => {
+  const cells = [
+    ...floorGrid(0, 6, 0, 4, -5),
+    // Wall barrier at x = 4 across y = 0..4
+    ...floorGrid(4, 4, 0, 4, -4),
+    ...floorGrid(4, 4, 0, 4, -3),
+  ]
+  const world = buildWalkWorld(makeStation(cells))
+  const session = new WalkSession(world, 1.5, 2.5, -4, 0, 0) // facing +X
+
+  const eyeStart = session.eyePosition()
+  assert.ok(Math.abs(eyeStart[2] - (-4 + WALK_EYE_HEIGHT)) < 1e-6)
+
+  // Normal walk forward (+X) for 0.5 s (10 ticks of 0.05 s)
+  for (let i = 0; i < 10; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: true })
+  }
+  const walkedDist = session.x - 1.5
+  assert.ok(walkedDist > 1.0 && walkedDist < 1.4, `expected ~1.2 m walk in 0.5 s, got ${walkedDist}`)
+
+  // Sprint covers faster distance
+  const xBeforeSprint = session.x
+  for (let i = 0; i < 4; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: true, playing: true })
+  }
+  const sprintSpeed = (session.x - xBeforeSprint) / 0.2
+  assert.ok(sprintSpeed > walkedDist / 0.5, 'sprint moves faster than walking')
+
+  // Walking diagonally into wall at x = 4 stops before x = 4 - radius, while sliding along +Y
+  for (let i = 0; i < 30; i++) {
+    session.step(0.05, { forward: 1, right: -1, sprint: true, playing: true })
+  }
+  assert.ok(session.x < 3.85, `player must stop before wall at x=4, got x=${session.x}`)
+  assert.ok(session.y > 3.0, `player slides along wall in +Y, got y=${session.y}`)
+
+  // Cliff-edge guard: try walking off the x = 0 floor boundary toward -X
+  const edgeSession = new WalkSession(world, 0.5, 2.5, -4, Math.PI, 0) // facing -X
+  for (let i = 0; i < 30; i++) {
+    edgeSession.step(0.05, { forward: 1, right: 0, sprint: false, playing: true })
+  }
+  assert.ok(edgeSession.x >= 0, `cliff guard keeps player on floor, got x=${edgeSession.x}`)
+})
+
+test('walk-mode: straight stairs, turning stairs, and block stairs climb cleanly between floors', () => {
+  // Leave a stairwell opening in the 1F slab above the stair shaft (x = 1..9, y = 0..3)
+  const cells = [
+    ...floorGrid(-2, 16, -2, 6, -5), // B1 floor (surface z = -4)
+    ...floorGrid(-2, 16, -2, 6, 0, (x, y) => x >= 1 && x <= 9 && y >= 0 && y <= 3), // 1F floor with stairwell cutout
+    ...floorGrid(1, 9, 0, 3, 0).map((c) => ({ ...c, fill: 'void' })),
+  ]
+  const modules = [
+    // Straight stair from B1 (z=-5) to 1F (z=0), going +X from (1,1) to (10,1), width=2
+    {
+      id: 'st-straight',
+      type: 'stair',
+      x: 1,
+      y: 1,
+      z: -5,
+      rot: 1,
+      w: 2,
+      d: 9,
+      h: 5,
+      from: { x: 1, y: 1, z: -5 },
+      to: { x: 10, y: 1, z: 0 },
+      cfg: { style: 'straight', width: 2 },
+    },
+    // Block stair stepping up by 1 m at (12, 2, -4)
+    {
+      id: 'st-block',
+      type: 'stair',
+      x: 12,
+      y: 2,
+      z: -4,
+      rot: 1,
+      w: 1,
+      d: 1,
+      h: 1,
+      from: { x: 12, y: 2, z: -4 },
+      to: { x: 12, y: 2, z: -3 },
+      cfg: { block: true },
+    },
+  ]
+  const world = buildWalkWorld(makeStation(cells, modules))
+  assert.ok(world.stairs.length >= 2, 'straight and block stairs registered')
+
+  // Walk up straight stair along its axis from just before bottom entry to upper landing
+  const stair = world.stairs.find((s) => s.id === 'st-straight')
+  assert.ok(stair)
+  const yaw = Math.atan2(stair.dirY, stair.dirX)
+  const session = new WalkSession(
+    world,
+    stair.fromX - stair.dirX * 0.4,
+    stair.fromY - stair.dirY * 0.4,
+    stair.fromZ,
+    yaw,
+    0,
+  )
+  let sawStairTransport = false
+  for (let i = 0; i < 160; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: true })
+    if (session.hudState().transport === 'stair') sawStairTransport = true
+  }
+  assert.equal(sawStairTransport, true, 'HUD reports stair transport during climb')
+  assert.ok(session.footZ > 0.9, `climbed from B1 (-4) to 1F (+1), got footZ=${session.footZ}`)
+  assert.equal(session.hudState().floorLabel, '1F')
+
+  // Verify 180-degree turning stair builds two flights + intermediate landing
+  const turnWorld = buildWalkWorld(
+    makeStation(cells, [
+      {
+        id: 'st-turn',
+        type: 'stair',
+        x: 2,
+        y: 1,
+        z: -5,
+        rot: 1,
+        w: 4,
+        d: 5,
+        h: 5,
+        from: { x: 2, y: 1, z: -5 },
+        to: { x: 2, y: 3, z: 0 },
+        cfg: {
+          style: 'left180',
+          width: 2,
+          flights: [
+            { from: { x: 2, y: 1, z: -5 }, to: { x: 6, y: 1, z: -2.5 }, dir: [1, 0] },
+            { from: { x: 6, y: 3, z: -2.5 }, to: { x: 2, y: 3, z: 0 }, dir: [-1, 0] },
+          ],
+        },
+      },
+    ]),
+  )
+  assert.equal(turnWorld.stairs.length, 2, 'turn180 stair produces two flights')
+  assert.ok(turnWorld.stairLandings.length >= 1, 'turn180 stair produces a mid-landing')
+})
+
+test('walk-mode: escalators carry standing player when playing and hold still when paused', () => {
+  // Leave a floor opening in the 1F slab above the escalator shaft (x = 1..11, y = 1..3)
+  const cells = [
+    ...floorGrid(-2, 18, -2, 8, -5), // B1 floor (surface z = -4)
+    ...floorGrid(-2, 18, -2, 8, 0, (x, y) => x >= 1 && x <= 11 && y >= 1 && y <= 3),
+    ...floorGrid(1, 11, 1, 3, 0).map((c) => ({ ...c, fill: 'void' })),
+  ]
+  const modules = [
+    // Up escalator from B1 (z=-5) to 1F (z=0), +X from (1,2) to (12,2)
+    {
+      id: 'esc-up',
+      type: 'escalator',
+      x: 1,
+      y: 2,
+      z: -5,
+      rot: 1,
+      w: 1,
+      d: 11,
+      h: 5,
+      from: { x: 1, y: 2, z: -5 },
+      to: { x: 12, y: 2, z: 0 },
+      cfg: { dir: 'up', width: 1 },
+    },
+    // Horizontal moving walkway on B1 at y=5, +X from (1,5) to (7,5)
+    {
+      id: 'ww-1',
+      type: 'walkway',
+      x: 1,
+      y: 5,
+      z: -5,
+      rot: 1,
+      w: 1,
+      d: 6,
+      h: 1,
+      from: { x: 1, y: 5, z: -5 },
+      to: { x: 7, y: 5, z: -5 },
+      cfg: { dir: 'up', width: 1 },
+    },
+  ]
+  const world = buildWalkWorld(makeStation(cells, modules))
+  assert.equal(world.belts.length, 2)
+
+  const esc = world.belts.find((b) => b.id === 'esc-up')
+  const ww = world.belts.find((b) => b.id === 'ww-1')
+  assert.ok(esc && ww)
+
+  // Stand on the escalator near the bottom entry
+  const session = new WalkSession(world, esc.fromX + esc.dirX * 0.5, esc.fromY + esc.dirY * 0.5, esc.fromZ, 0, 0)
+  session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
+  const pausedX = session.x
+  const pausedZ = session.footZ
+  // While paused, standing still does not move
+  for (let i = 0; i < 20; i++) {
+    session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
+  }
+  assert.ok(Math.abs(session.x - pausedX) < 1e-4, 'escalator does not carry while sim is paused')
+
+  // While playing, standing still carries the rider up to 1F
+  let sawEscHud = false
+  for (let i = 0; i < 450; i++) {
+    session.step(0.05, { forward: 0, right: 0, sprint: false, playing: true })
+    if (session.hudState().transport === 'escalator-up') sawEscHud = true
+  }
+  assert.equal(sawEscHud, true, 'HUD reports riding up escalator')
+  assert.ok(session.x > pausedX + 8.0, `carried forward along escalator, x=${session.x}`)
+  assert.ok(session.footZ > pausedZ + 4.0, `elevated onto 1F landing, footZ=${session.footZ}`)
+
+  // Moving walkway carries player horizontally when playing
+  const wwSession = new WalkSession(world, ww.fromX + ww.dirX * 0.5, ww.fromY + ww.dirY * 0.5, ww.fromZ, 0, 0)
+  for (let i = 0; i < 20; i++) {
+    wwSession.step(0.05, { forward: 0, right: 0, sprint: false, playing: true })
+  }
+  assert.ok(wwSession.x > ww.fromX + 0.9, `walkway carries standing rider forward, x=${wwSession.x}`)
+  assert.equal(wwSession.hudState().transport, 'walkway')
+})
+
+test('walk-mode: interactive multi-floor elevator call, board, floor pick, ride, and exit', () => {
+  // Shaft footprint is (3..4, 3..4); leave floor openings in 1F & 2F slabs for the shaft
+  const inShaft = (x, y) => x >= 3 && x <= 4 && y >= 3 && y <= 4
+  const cells = [
+    ...floorGrid(0, 8, 0, 8, -5), // B1 (surface -4)
+    ...floorGrid(0, 8, 0, 8, 0, inShaft), // 1F (surface 1)
+    ...floorGrid(3, 4, 3, 4, 0).map((c) => ({ ...c, fill: 'void' })),
+    ...floorGrid(0, 8, 0, 8, 5, inShaft), // 2F (surface 6)
+  ]
+  const modules = [
+    // Lift shaft at (3,3), serving B1 (-5), 1F (0), and 2F (5) with cap at z = 10
+    {
+      id: 'lift-1',
+      type: 'lift',
+      x: 3,
+      y: 3,
+      z: -5,
+      rot: 0,
+      w: 2,
+      d: 2,
+      h: 15,
+      from: { x: 3, y: 3, z: -5 },
+      to: { x: 3, y: 3, z: 10 },
+      cfg: { doors: 'front', rises: [5, 5, 5] },
+    },
+  ]
+  const world = buildWalkWorld(makeStation(cells, modules))
+  assert.equal(world.lifts.length, 1)
+  const lift = world.lifts[0]
+  assert.equal(lift.levels.length, 3, 'lift serves B1, 1F, and 2F')
+
+  // Stand right outside front landing door on B1
+  const startX = lift.cx + lift.doorDirX * (lift.half + 0.6)
+  const startY = lift.cy + lift.doorDirY * (lift.half + 0.6)
+  const faceIntoYaw = Math.atan2(-lift.doorDirY, -lift.doorDirX)
+  const session = new WalkSession(world, startX, startY, -4, faceIntoYaw, 0)
+  session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
+  const hudNear = session.hudState()
+  assert.ok(hudNear.nearbyLift, 'detects nearby elevator on B1 landing')
+  assert.equal(hudNear.nearbyLift.id, 'lift-1')
+
+  // Press E to call/open elevator doors
+  assert.equal(session.interactElevator(), true)
+  for (let i = 0; i < 30; i++) {
+    session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
+  }
+  const ovOpen = session.liftOverride()
+  assert.ok(ovOpen && ovOpen.door > 0.9, 'doors open smoothly even when sim is paused')
+
+  // Walk inside the cabin
+  for (let i = 0; i < 40; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: false })
+  }
+  const hudIn = session.hudState()
+  assert.ok(hudIn.activeLift && hudIn.activeLift.inside, 'player is inside elevator cabin')
+
+  // Select top floor (2F, level index 2)
+  assert.equal(session.selectLiftFloor(2), true)
+  let sawRiding = false
+  for (let i = 0; i < 200; i++) {
+    session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
+    if (session.hudState().activeLift?.phase === 'riding') sawRiding = true
+  }
+  assert.equal(sawRiding, true, 'elevator transitions through riding phase')
+  assert.ok(Math.abs(session.footZ - 6) < 0.05, `arrived at 2F (footZ=6), got ${session.footZ}`)
+  assert.equal(session.hudState().floorLabel, '2F')
+  assert.equal(session.hudState().activeLift?.phase, 'open', 'doors open automatically on arrival')
+
+  // Walk out onto 2F landing
+  session.yaw = Math.atan2(lift.doorDirY, lift.doorDirX)
+  for (let i = 0; i < 60; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: false })
+  }
+  assert.equal(session.hudState().activeLift, null, 'leaving cabin releases elevator control')
+  assert.equal(session.liftOverride(), null, 'lift override cleared after stepping away')
+})
+
+test('walk-mode: Unity host state parser and viewport cursor suppression', () => {
+  const parsed = parseWalkHostState({
+    phase: 'walking',
+    cursorLocked: true,
+    hud: {
+      x: 4.2,
+      y: 3.1,
+      footZ: 1,
+      floorZ: 0,
+      floorLabel: '1F',
+      transport: 'escalator-up',
+      activeLift: null,
+    },
+  })
+  assert.ok(parsed)
+  assert.equal(parsed.phase, 'walking')
+  assert.equal(parsed.cursorLocked, true)
+  assert.equal(parsed.hud?.transport, 'escalator-up')
+  assert.equal(parsed.hud?.floorLabel, '1F')
+
+  assert.equal(customToolCursorFor({ tool: 'delete', walkPhase: 'off' }), 'delete')
+  assert.equal(customToolCursorFor({ tool: 'delete', walkPhase: 'dropping' }), null)
+  assert.equal(customToolCursorFor({ tool: 'move', walkPhase: 'walking' }), null)
+})

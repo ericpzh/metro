@@ -11,6 +11,7 @@
 import type * as THREE from 'three'
 import { animateLift, rollEscalator, setDoors, setDoorsSides } from '../../models.ts'
 import type { EscalatorRoll } from '../../models.ts'
+import type { WalkLiftOverride } from '../../../sim/walkMode.ts'
 import { SceneSystem } from './SceneSystem.ts'
 
 /**
@@ -51,6 +52,11 @@ export class LiftSystem extends SceneSystem {
   private liftRigFirst: LiftRig | undefined
   private liftRigLast: LiftRig | undefined
   private lastLiftPose = new WeakMap<LiftRig, { z: number; door: number; side: number; dir: number }>()
+  private walkLiftOverride: WalkLiftOverride | null = null
+
+  setWalkLiftOverride(override: WalkLiftOverride | null): void {
+    this.walkLiftOverride = override
+  }
 
   private rigByKey(key: string): LiftRig | undefined {
     const len = this.liftRigs.length
@@ -104,35 +110,38 @@ export class LiftSystem extends SceneSystem {
   updateLifts(now: number): void {
     if (this.liftRigs.length === 0) return
     const alpha = Math.min(1, Math.max(0, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
+    const override = this.walkLiftOverride
     for (const rig of this.liftRigs) {
-      if (!rig.have) continue
-      const z = rig.baseFrom + (rig.baseTo - rig.baseFrom) * alpha
-      const door = rig.doorFrom + (rig.doorTo - rig.doorFrom) * alpha
+      const overridden = override !== null && rig.key === override.key
+      if (!rig.have && !overridden) continue
+      const z = overridden ? override.cabinZ : rig.baseFrom + (rig.baseTo - rig.baseFrom) * alpha
+      const door = overridden ? override.door : rig.doorFrom + (rig.doorTo - rig.doorFrom) * alpha
+      const side = overridden ? override.sideMask : rig.side
       // Travel direction of the current snapshot pair: lights the hall lanterns
       // and car arrows while the car runs, and clears them once it parks.
       const delta = rig.baseTo - rig.baseFrom
-      const dir = delta > 1e-3 ? 1 : delta < -1e-3 ? -1 : 0
+      const dir = overridden ? override.dir : (delta > 1e-3 ? 1 : delta < -1e-3 ? -1 : 0)
       const prev = this.lastLiftPose.get(rig)
-      if (prev && prev.z === z && prev.door === door && prev.side === rig.side && prev.dir === dir) continue
+      if (prev && prev.z === z && prev.door === door && prev.side === side && prev.dir === dir) continue
       if (prev) {
-        prev.z = z; prev.door = door; prev.side = rig.side; prev.dir = dir
+        prev.z = z; prev.door = door; prev.side = side; prev.dir = dir
       } else {
-        this.lastLiftPose.set(rig, { z, door, side: rig.side, dir })
+        this.lastLiftPose.set(rig, { z, door, side, dir })
       }
       rig.cabin.position.z = z - rig.originZ
       // Counterweight, ropes, sheave, lanterns and floor displays follow the car.
       animateLift(rig.group, rig.cabin.position.z, dir)
       // The cabin carries a door on each face; only the face the stop serves
       // slides open, so a through-floor opens onto the landing it was called to.
-      setDoorsSides(rig.group, rig.side & 2 ? door : 0, rig.side & 1 ? door : 0)
+      setDoorsSides(rig.group, side & 2 ? door : 0, side & 1 ? door : 0)
       // Only the landing aligned with the car opens; the other floors remain
       // enclosed while the cabin travels through the shaft (§5.1), and each
       // landing opens only on its own face.
       const landings = rig.group.userData.liftLandings as THREE.Object3D[] | undefined
       for (const landing of landings ?? []) {
-        const aligned = Math.abs(rig.cabin.position.z - landing.position.z) < 0.01
+        const aligned = Math.abs(rig.cabin.position.z - landing.position.z) < 0.08
         const bank = (landing.userData.bank as number | undefined) ?? 1
-        setDoors(landing, aligned && (rig.side & bank) ? door : 0)
+        setDoors(landing, aligned && (side & bank) ? door : 0)
       }
     }
   }

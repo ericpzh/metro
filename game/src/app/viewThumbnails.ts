@@ -113,12 +113,6 @@ function addPitchedRoof(
   parent.add(new THREE.Mesh(geo, mat))
 }
 
-function addPerson(parent: THREE.Group, cx: number, cy: number, z0: number, coatColor: number): void {
-  addCylinder(parent, cx, cy, z0, z0 + 0.14, 0.055, stdMat(0x384252, { roughness: 0.8 }), 10)
-  addCylinder(parent, cx, cy, z0 + 0.13, z0 + 0.34, 0.072, stdMat(coatColor, { roughness: 0.65 }), 10)
-  addCylinder(parent, cx, cy, z0 + 0.35, z0 + 0.44, 0.052, stdMat(0xebc7ad, { roughness: 0.6 }), 10)
-}
-
 function heatColor(v: number): [number, number, number] {
   if (v < 0.25) {
     const t = v / 0.25
@@ -426,24 +420,67 @@ export function buildViewThumbnail(key: ViewThumbnailKey): THREE.Group {
       break
     }
 
-    case 'demand': {
-      // 3D platform slice with mini train + flowing 3D passengers
-      addBox(g, -1.04, -0.96, -0.68, 1.04, 0.96, -0.50, concrete())
-      addBox(g, -1.00, 0.12, -0.50, 1.00, 0.22, -0.47, yellow())
-      // Mini metro train car along back track (+Y)
-      addBox(g, -0.98, 0.30, -0.50, 0.98, 0.92, 0.22, stdMat(0xe0e8f0, { roughness: 0.45 }))
-      addBox(g, -0.99, 0.28, -0.18, 0.99, 0.31, -0.06, cyan())
-      addBox(g, -0.65, 0.29, -0.02, -0.18, 0.31, 0.14, steel())
-      addBox(g, 0.18, 0.29, -0.02, 0.65, 0.31, 0.14, steel())
-      // Glowing cyan flow ribbon on floor
-      addBox(g, -0.82, -0.56, -0.49, 0.56, -0.38, -0.46, stdMat(0x38c2ff, { opacity: 0.85 }))
-      // 6 miniature 3D passengers
-      addPerson(g, -0.62, -0.48, -0.50, 0x3885db)
-      addPerson(g, -0.28, -0.30, -0.50, 0xe05c5c)
-      addPerson(g, -0.04, -0.62, -0.50, 0xebb83d)
-      addPerson(g, 0.24, -0.24, -0.50, 0x42b88f)
-      addPerson(g, 0.54, -0.46, -0.50, 0x946bd6)
-      addPerson(g, -0.42, -0.06, -0.50, 0xdb8542)
+    case 'walk': {
+      // Google Maps Pegman drop-in over a sunlit station platform tile with glowing green/cyan target ring
+      addBox(g, -1.04, -0.96, -0.78, 1.04, 0.96, -0.60, concrete())
+      addBox(g, -1.00, 0.56, -0.60, 1.00, 0.68, -0.57, yellow())
+      // Subtle low back platform wall so it reads unmistakably as a station floor
+      addBox(g, -1.04, 0.80, -0.60, 1.04, 0.96, -0.10, wall())
+      addBox(g, -1.04, -0.96, -0.60, -0.88, 0.96, -0.10, wall())
+
+      // Glowing green-cyan landing pad & concentric drop ring on the platform
+      const ringDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.56, 28),
+        stdMat(0x2fd06a, { roughness: 0.3, opacity: 0.34, doubleSided: true }),
+      )
+      ringDisc.position.set(0.06, -0.10, -0.585)
+      g.add(ringDisc)
+      const ringOuter = new THREE.Mesh(
+        new THREE.RingGeometry(0.50, 0.60, 32),
+        stdMat(0x24d17c, { roughness: 0.25, doubleSided: true }),
+      )
+      ringOuter.position.set(0.06, -0.10, -0.578)
+      g.add(ringOuter)
+      const ringInner = new THREE.Mesh(
+        new THREE.RingGeometry(0.18, 0.24, 24),
+        stdMat(0x38c2ff, { roughness: 0.25, doubleSided: true }),
+      )
+      ringInner.position.set(0.06, -0.10, -0.575)
+      g.add(ringInner)
+
+      // Golden Google Maps Pegman figure hovering slightly above the drop ring, facing the isometric viewer
+      const peg = new THREE.Group()
+      peg.position.set(0.06, -0.10, -0.34)
+      peg.rotation.z = Math.PI * 0.22
+      const gold = stdMat(0xffc107, { roughness: 0.34, metalness: 0.04 })
+      const goldShade = stdMat(0xe69500, { roughness: 0.42, metalness: 0.04 })
+      const scarf = stdMat(0xe04826, { roughness: 0.5 })
+
+      // Two legs
+      addCylinder(peg, -0.12, 0, 0.0, 0.38, 0.095, gold, 14)
+      addCylinder(peg, 0.12, 0, 0.0, 0.38, 0.095, gold, 14)
+      // Torso
+      addBox(peg, -0.22, -0.12, 0.34, 0.22, 0.12, 0.86, gold)
+      // Side shading edge + red-orange collar/scarf V on front (-Y)
+      addBox(peg, 0.19, -0.12, 0.34, 0.24, 0.12, 0.86, goldShade)
+      addBox(peg, -0.12, -0.135, 0.70, 0.12, -0.11, 0.86, scarf)
+      addBox(peg, -0.07, -0.138, 0.62, 0.07, -0.11, 0.72, scarf)
+      // Left arm lowered slightly out
+      const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.068, 0.44, 12), gold)
+      leftArm.rotation.x = Math.PI / 2
+      leftArm.rotation.y = 0.24
+      leftArm.position.set(-0.31, 0, 0.62)
+      peg.add(leftArm)
+      // Right arm raised high waving (iconic Pegman pose)
+      addCylinder(peg, 0.29, 0, 0.74, 1.24, 0.075, gold, 12)
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.078, 12, 10), gold)
+      hand.position.set(0.29, 0, 1.24)
+      peg.add(hand)
+      // Rounded Pegman head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), gold)
+      head.position.set(0, 0, 1.07)
+      peg.add(head)
+      g.add(peg)
       break
     }
   }

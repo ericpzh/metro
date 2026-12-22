@@ -43,6 +43,7 @@ import { readSectionHot, syncViewportCanvasClasses, toolPointerPosition, type Cu
 import { createToolAdapter, rightClaimedByTool, type ToolAdapter } from './toolAdapter.ts'
 import { noticeKey, noticeText, type BuildOutcome } from './editNotices.ts'
 import { UnityExplodedView } from './UnityExplodedView.tsx'
+import { UnityWalkView } from './UnityWalkView.tsx'
 import { UnityBenchmarkRoute } from './UnityBenchmarkRoute.tsx'
 import { UnityStartScreen } from './UnityStartScreen.tsx'
 import { resolveUnityEscapeAction, shouldShowStartScreen, writeSavedLanguage } from './startScreenState.ts'
@@ -84,6 +85,7 @@ function UnityViewport({ canvas, adapter }: { canvas: HTMLCanvasElement; adapter
   const tool = useStore(s => s.tool)
   const sectionOn = useStore(s => s.cutaway && !s.hideSectionSurface)
   const explodedView = useStore(s => s.explodedView)
+  const walkPhase = useStore(s => s.walkPhase)
   const followAgentId = useStore(s => s.followAgentId)
   const sectionHot = useSyncExternalStore(
     stationBridge.subscribe,
@@ -122,11 +124,12 @@ function UnityViewport({ canvas, adapter }: { canvas: HTMLCanvasElement; adapter
       sectionOn,
       sectionHot,
       explodedView,
+      walkPhase,
       followAgentId,
       benchmarkActive,
     })
     setCustomCursor(prev => (prev === next ? prev : next))
-  }, [canvas, tool, sectionOn, sectionHot, explodedView, followAgentId, benchmarkActive])
+  }, [canvas, tool, sectionOn, sectionHot, explodedView, walkPhase, followAgentId, benchmarkActive])
 
   useLayoutEffect(() => {
     const icon = pointerHostRef.current?.firstElementChild as HTMLElement | null
@@ -207,6 +210,7 @@ function UnityApp({ canvas, host, adapter, pickOpen }: { canvas: HTMLCanvasEleme
         files={{ save: () => host.save(), open: document => host.openSave(document), pickOpen }}
       />
       <UnityExplodedView canvas={canvas} />
+      <UnityWalkView canvas={canvas} />
     </>
   )
 }
@@ -256,6 +260,11 @@ function UnityShellRoot({
       () => {
         const store = useStore.getState()
         if (store.selected !== null) store.select(null)
+        if (store.walkPhase !== 'off') {
+          stationBridge.send('walk.exit', { relocate: false })
+          if (store.walkPhase === 'walking') store.exitWalkMode(false)
+          else store.cancelWalkDrop()
+        }
         if (store.timePanel) store.setTimePanel(false)
         if (store.chartsPanel) store.setChartsPanel(false)
         if (store.notice) store.setNotice(null)
@@ -941,7 +950,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   // so a right press is never delivered to the camera and the tool (`pointerInput.ts`).
   const rightClaimed = (): boolean => rightClaimedByTool(stationBridge.getSnapshot().state.rightClaim)
   const detachCanvas = attachCanvasCameraGestures(canvas, cameraPort, {
-    blocked: () => startScreenActive || closePromptOpen || document.body.dataset.metroBenchmarkLocked === 'true' || useStore.getState().explodedView || useStore.getState().followAgentId !== null,
+    blocked: () => startScreenActive || closePromptOpen || document.body.dataset.metroBenchmarkLocked === 'true' || useStore.getState().explodedView || useStore.getState().walkPhase === 'walking' || useStore.getState().followAgentId !== null,
     claimsRight: rightClaimed,
   })
   // The tool pointer stream, on the same canvas and with the same capture rule: a press on a
@@ -975,7 +984,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       if (startScreenActive || closePromptOpen) return true
       const state = useStore.getState()
       if (document.body.dataset.metroBenchmarkLocked === 'true') return true
-      return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
+      return state.explodedView || state.walkPhase !== 'off' || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
     },
     claimsRight: rightClaimed,
   })
@@ -988,7 +997,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       if (startScreenActive || closePromptOpen) return true
       const state = useStore.getState()
       if (document.body.dataset.metroBenchmarkLocked === 'true') return true
-      return state.explodedView || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
+      return state.explodedView || state.walkPhase === 'walking' || state.signEditorFor !== null || state.signComposing || state.followAgentId !== null
     },
   })
   // The 视图 folder, section controls and overlays are store state; this bridge
@@ -1378,6 +1387,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       return false
     },
     cancelGesture: () => {
+      if (useStore.getState().walkPhase !== 'off') return true
       if (escapeInFlight) return true
       const snap = useStore.getState()
       const draft = snap.pickDraft

@@ -59,6 +59,7 @@ function dirtyAllSessionState() {
   s.setOrtho(true)
   s.setOverlay(true)
   s.setExplodedView(true)
+  s.beginWalkDrop(true)
   s.setTimePanel(true)
   s.setChartsPanel(true)
   s.placeSection([12, 34, -15])
@@ -103,6 +104,10 @@ function assertSessionAtDefaults(label, expectedActiveZ) {
   // View state resets completely.
   assert.equal(s.activeZ, expectedActiveZ, `${label}: activeZ resets to expected opening level`)
   assert.equal(s.explodedView, INITIAL_VIEW_STATE.explodedView, `${label}: explodedView resets`)
+  assert.equal(s.walkPhase, INITIAL_VIEW_STATE.walkPhase, `${label}: walkPhase resets`)
+  assert.equal(s.walkDropDragging, INITIAL_VIEW_STATE.walkDropDragging, `${label}: walkDropDragging resets`)
+  assert.equal(s.walkSpawn, INITIAL_VIEW_STATE.walkSpawn, `${label}: walkSpawn resets`)
+  assert.equal(s.walkViewBefore, INITIAL_VIEW_STATE.walkViewBefore, `${label}: walkViewBefore resets`)
   assert.equal(s.followAgentId, null, `${label}: followAgentId resets`)
   assert.equal(s.passengerViewBefore, null, `${label}: passengerViewBefore resets`)
   assert.equal(s.ghostOtherLevels, INITIAL_VIEW_STATE.ghostOtherLevels, `${label}: ghostOtherLevels resets`)
@@ -159,6 +164,12 @@ test('loading a save, demo, or new station resets tools, view flags, height leve
   useStore.getState().newStation()
   assertSessionAtDefaults('newStation', 0)
   assert.equal(useStore.getState().notice, null, 'newStation clears stale notice')
+
+  // Also confirm active first-person walk mode resets cleanly on station switch
+  useStore.getState().enterWalkMode({ x: 3.5, y: 4.5, footZ: 1, yaw: 0.5 })
+  assert.equal(useStore.getState().walkPhase, 'walking')
+  useStore.getState().newStation()
+  assertSessionAtDefaults('newStation(fromWalk)', 0)
 })
 
 test('failed loadFromText leaves the active tool and view state untouched', () => {

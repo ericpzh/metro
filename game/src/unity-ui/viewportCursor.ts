@@ -11,6 +11,7 @@ export interface ViewportCursorContext {
   sectionOn?: boolean
   sectionHot?: boolean
   explodedView?: boolean
+  walkPhase?: 'off' | 'dropping' | 'walking'
   followAgentId?: number | null
   benchmarkActive?: boolean
 }
@@ -18,11 +19,16 @@ export interface ViewportCursorContext {
 /**
  * Resolve which custom SVG tool pointer (if any) owns the Unity viewport canvas.
  * Mirrors `app/Viewport.tsx` while suppressing custom tool pointers when the canvas
- * is owned by Exploded View, first-person passenger view, benchmark mode, or an
- * interactive section-cut grab handle.
+ * is owned by Exploded View, Walk Mode, first-person passenger view, benchmark mode,
+ * or an interactive section-cut grab handle.
  */
 export function customToolCursorFor(context: ViewportCursorContext): CustomToolCursor | null {
-  if (context.explodedView || context.benchmarkActive || (context.followAgentId ?? null) !== null) {
+  if (
+    context.explodedView ||
+    (context.walkPhase && context.walkPhase !== 'off') ||
+    context.benchmarkActive ||
+    (context.followAgentId ?? null) !== null
+  ) {
     return null
   }
   if (context.sectionOn && context.sectionHot) {
@@ -72,7 +78,12 @@ export function syncViewportCanvasClasses(
   context: ViewportCursorContext,
 ): CustomToolCursor | null {
   canvas.classList.add('viewport')
-  const blocked = Boolean(context.explodedView || context.benchmarkActive || (context.followAgentId ?? null) !== null)
+  const blocked = Boolean(
+    context.explodedView ||
+    (context.walkPhase && context.walkPhase !== 'off') ||
+    context.benchmarkActive ||
+    (context.followAgentId ?? null) !== null,
+  )
   const grab = !blocked && Boolean(context.sectionOn && context.sectionHot)
   const customCursor = customToolCursorFor(context)
   const selectCursor = !blocked && !grab && customCursor === null && context.tool === 'select'
