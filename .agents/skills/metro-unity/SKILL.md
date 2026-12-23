@@ -34,6 +34,17 @@ in presentation so they leave route timing and simulation positions intact.
 - For stair toes, raised exits and rail clearance, compare the projected
   `StationRidePath.Flight`, rail width and deck height with the rendered geometry.
   Check both directions on adults and children.
+- In standalone exploded view (`StationExplodedTrayBuilder.ApplyPassengerFrames`),
+  populate `PassengerPose.PresentationOffset{X,Y,Z}` with the owning tray's
+  `packed + manual` shift and interpolate `RideProgress` + `RidePath.Sample`
+  only while `prior.OwnerTrayIndex == ownerIdx` (teleporting cleanly across
+  storeys, matching Web `explodedPoses` + `ExplodedLayout.offsetPoses` +
+  `CrowdSystem.teleportBetweenStoreys`). `AnimeContact.Resolve` offsets the
+  sampled escalator centreline by `(PresentationOffsetX, PresentationOffsetY)`
+  and stair `StartY` by `PresentationOffsetZ` so riders and handrail/stair IK
+  stay anchored to their shifted tray instead of pulling sideways into empty
+  space. Verify with `AnimeContactTests.ExplodedPresentationOffsetKeepsEscalatorAndStairContactsOnShiftedTray`
+  and PlayMode `StationExplodedViewPlayTests.ExplodedEscalatorRidersStayOnShiftedTrayAndTeleportAcrossStoreys`.
 
 Run from the repo root with the live Editor open. The motion capture is
 opt-in and otherwise skipped by the contact suite.

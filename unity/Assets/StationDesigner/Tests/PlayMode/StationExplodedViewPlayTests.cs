@@ -1554,5 +1554,75 @@ namespace Metro.PlayModeTests {
             }
             Assert.IsTrue(foundActor, "Expected spawned anime actor for SimId 401");
         }
+
+        [UnityTest]
+        public IEnumerator ExplodedEscalatorRidersStayOnShiftedTrayAndTeleportAcrossStoreys() {
+            var animeCatalogue = AnimePeopleCatalogueAnchor.Resolve();
+            if (animeCatalogue == null) {
+                Assert.Ignore("Resources/AnimePeople/AnimePeopleCatalogue.asset not present in this checkout.");
+            }
+            string zooPath = Path.Combine(Application.dataPath, "StationDesigner/Demos/zoo.metro.json");
+            var opened = host.OpenDocument(File.ReadAllText(zooPath), "zoo");
+            Assert.IsTrue(opened.Accepted, opened.ToString());
+            yield return null;
+
+            SendCommand("exploded.open", new JObject { ["viewportWidth"] = 1280, ["viewportHeight"] = 720 });
+            explodedView.CompleteAllPropsNow();
+            yield return null;
+
+            var builder = explodedView.Builder;
+            int trayMinus15 = builder.Plan.IndexOfLevel(-15);
+            int trayMinus10 = builder.Plan.IndexOfLevel(-10);
+            Assert.GreaterOrEqual(trayMinus15, 0);
+            Assert.GreaterOrEqual(trayMinus10, 0);
+
+            // X-running escalator (-15 -> -10) and Y-running escalator (-20 -> -15) from Zoo.
+            var xEscPath = new StationRidePath(new[] { (73.5d, 38.5d, -14.0d), (64.5d, 38.5d, -9.0d) }, 0.36);
+            var yEscPath = new StationRidePath(new[] { (51.5d, 14.5d, -19.0d), (51.5d, 23.5d, -14.0d) }, 0.36);
+
+            StationPassengerFrame MakeRider(int simId, StationRidePath path, double progress, string serverId) {
+                path.Sample(progress, false, 0, out double x, out double y, out double z, out double heading);
+                return new StationPassengerFrame {
+                    SimId = simId,
+                    X = x, Y = y, Z = z,
+                    Heading = heading,
+                    State = StationPassengerState.Riding,
+                    Activity = StationPassengerActivity.Escalator,
+                    RidePath = path,
+                    RideProgress = progress,
+                    RideSeconds = 20.0,
+                    ServerId = serverId,
+                    Visible = true,
+                };
+            }
+
+            // Tick 1: rider 501 on lower slice of X-running escalator (tray -15, offset != 0),
+            // rider 502 on upper slice of Y-running escalator (tray -15, offset != 0).
+            var f501Low = MakeRider(501, xEscPath, 0.5, "ride:esc-x");
+            var f502High = MakeRider(502, yEscPath, 0.9, "ride:esc-y");
+            builder.ApplyLiveSampleForTest(default, new[] { f501Low, f502High }, tick: 1, alpha: 1f, forceSnap: true);
+
+            Assert.IsTrue(builder.CrowdView.TryGetActor(501, out var actor501));
+            Assert.IsTrue(builder.CrowdView.TryGetActor(502, out var actor502));
+            Vector3 off15 = builder.Trays[trayMinus15].WorldOffset;
+            Vector3 expected501 = StationCoordinates.Point(new Vector3((float)f501Low.X, (float)f501Low.Y, (float)f501Low.Z)) + off15;
+            Vector3 expected502 = StationCoordinates.Point(new Vector3((float)f502High.X, (float)f502High.Y, (float)f502High.Z)) + off15;
+            Assert.Less(Vector3.Distance(actor501.Position, expected501), 0.45f,
+                $"X-running escalator rider drifted into empty space: actual={actor501.Position:F2}, expected={expected501:F2}");
+            Assert.Less(Vector3.Distance(actor502.Position, expected502), 0.45f,
+                $"Y-running escalator rider drifted into empty space: actual={actor502.Position:F2}, expected={expected502:F2}");
+
+            // Tick 2 at alpha = 0.5: rider 501 crosses from tray -15 (Z = -11.5) to tray -10 (Z = -9.5).
+            // Must teleport cleanly onto tray -10's escalator slice with zero mid-gap interpolation.
+            var f501Upper = MakeRider(501, xEscPath, 0.9, "ride:esc-x");
+            builder.ApplyLiveSampleForTest(default, new[] { f501Upper }, tick: 2, alpha: 0.5f);
+
+            Assert.AreEqual(trayMinus10, builder.PassengerTrayBySimId[501],
+                "Escalator rider crossing -10 m must belong to the -10 m tray");
+            Vector3 off10 = builder.Trays[trayMinus10].WorldOffset;
+            Vector3 expected501Upper = StationCoordinates.Point(new Vector3((float)f501Upper.X, (float)f501Upper.Y, (float)f501Upper.Z)) + off10;
+            Assert.Less(Vector3.Distance(actor501.Position, expected501Upper), 0.45f,
+                $"Cross-storey escalator rider must teleport onto upper tray without mid-gap flight: actual={actor501.Position:F2}, expected={expected501Upper:F2}");
+        }
     }
 }

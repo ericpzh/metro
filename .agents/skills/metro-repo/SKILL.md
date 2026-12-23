@@ -35,7 +35,11 @@ web lab and sound studio (`model/`), an anonymous stats/feedback Worker
 ## What Lives Where
 
 For **in-game anime passengers and staff**, use [Unity animation contacts](../metro-unity/SKILL.md#anime-animation-contacts)
-for walking speed, hands, station fixtures, stairs and the motion review reel.
+for walking speed, hands, station fixtures, stairs, exploded-view tray offsets
+(`PassengerPose.PresentationOffset{X,Y,Z}` + `AnimeContact.Resolve` keeping
+escalator/stair riders anchored to their owning shifted tray and teleporting
+cleanly across storeys in parity with Web `explodedPoses` / `ExplodedLayout` /
+`CrowdSystem.teleportBetweenStoreys`), and the motion review reel.
 For skeleton, garment or skinning changes, use the [runtime baker](../metro-unity-assets/SKILL.md#anime-people-runtime-library-metro-build_anime_people)
 and run `npm run sync:anime-people` ([metro-model](../metro-model/SKILL.md), [PASSENGERS.md](../../../game/src/assets/PASSENGERS.md))
 to export Unity `anime-passengers` into both `model/public/anime-people/` (`:5175/anime-people`, `:5175/anime-compare`)

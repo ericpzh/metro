@@ -2349,14 +2349,27 @@ namespace Metro.App.Views {
                     sampled.Z = LerpDouble(prior.Frame.Z, current.Z, alpha);
                     sampled.Heading = LerpAngle(prior.Frame.Heading, current.Heading, alpha);
                     sampled.ActivitySeconds = LerpDouble(prior.Frame.ActivitySeconds, current.ActivitySeconds, alpha);
+                    if (current.RidePath != null &&
+                        current.RidePath == prior.Frame.RidePath &&
+                        string.Equals(current.ServerId, prior.Frame.ServerId, StringComparison.Ordinal)) {
+                        sampled.RideProgress = LerpDouble(prior.Frame.RideProgress, current.RideProgress, alpha);
+                        current.RidePath.Sample(sampled.RideProgress, current.RideReverse, current.RideColumn,
+                            out double rx, out double ry, out double rz, out double rHeading);
+                        sampled.X = rx;
+                        sampled.Y = ry;
+                        sampled.Z = rz;
+                        sampled.Heading = rHeading;
+                    }
                     sampled.WalkDistance = LerpDouble(prior.Frame.WalkDistance, current.WalkDistance, alpha);
                     sampled.WalkPhase = LerpDouble(prior.Frame.WalkPhase, current.WalkPhase, alpha);
                     sampled.WalkWeight = LerpDouble(prior.Frame.WalkWeight, current.WalkWeight, alpha);
                 }
 
                 int packedOff = plan.PackedOffsets[ownerIdx];
-                double px = sampled.X + plan.Direction.x * packedOff;
-                double py = sampled.Y + plan.Direction.y * packedOff;
+                double packedX = plan.Direction.x * packedOff;
+                double packedY = plan.Direction.y * packedOff;
+                double px = sampled.X + packedX;
+                double py = sampled.Y + packedY;
 
                 // Port of `filterExplodedPassengers`: keep riding/train passengers or walkers supported by
                 // retained floor/ramp/lift/track cells in packed coordinates.
@@ -2371,10 +2384,16 @@ namespace Metro.App.Views {
 
                 passengerTrayBySimId[sampled.SimId] = ownerIdx;
                 var manual = manualOffsets[ownerIdx];
+                double offsetX = packedX + manual.x;
+                double offsetY = packedY + manual.y;
+                double offsetZ = manual.z;
                 var pose = SessionPassengerFeed.Map(sampled);
-                pose.X = px + manual.x;
-                pose.Y = py + manual.y;
-                pose.Z = sampled.Z + manual.z;
+                pose.X = sampled.X + offsetX;
+                pose.Y = sampled.Y + offsetY;
+                pose.Z = sampled.Z + offsetZ;
+                pose.PresentationOffsetX = offsetX;
+                pose.PresentationOffsetY = offsetY;
+                pose.PresentationOffsetZ = offsetZ;
                 presentedPassengers.Add(pose);
             }
 

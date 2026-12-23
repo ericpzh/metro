@@ -22,6 +22,13 @@ namespace Metro.App.Views {
         public double Y;
         /// <summary>Document elevation of the feet (the walking plane).</summary>
         public double Z;
+        /// <summary>
+        /// Presentation-only shift applied to <see cref="X"/>, <see cref="Y"/>, <see cref="Z"/>
+        /// relative to source document coordinates (for example, exploded-view tray packing +
+        /// manual drag). Zero in the normal editor. Keeps <see cref="RidePath"/> contact math
+        /// anchored on the shifted tray instead of pulling riders back to unshifted coordinates.
+        /// </summary>
+        public double PresentationOffsetX, PresentationOffsetY, PresentationOffsetZ;
         /// <summary>Heading in document axes: <c>atan2(dy, dx)</c> radians.</summary>
         public double Heading;
         public PassengerActivity Activity;

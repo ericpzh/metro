@@ -24,7 +24,7 @@ namespace Metro.App.Views {
                 result.Run = (float)run;
                 result.Rise = (float)rise;
                 result.Along = (float)along;
-                result.StartY = (float)z;
+                result.StartY = (float)(z + p.PresentationOffsetZ);
                 if (!rail) {
                     if (incline) result.Mode = Kind.Stairs;
                     return result;
@@ -38,7 +38,10 @@ namespace Metro.App.Views {
                 var facing = PassengerAppearance.Rotation(p.Heading);
                 var right = facing * Vector3.right;
                 path.Sample(p.RideProgress, p.RideReverse, 0, out double x, out double y, out _, out _);
-                var centre = new Vector3((float)x, (float)p.Z, (float)y);
+                var centre = new Vector3(
+                    (float)(x + p.PresentationOffsetX),
+                    (float)p.Z,
+                    (float)(y + p.PresentationOffsetY));
                 var pos = new Vector3((float)p.X, (float)p.Z, (float)p.Y);
                 float lane = side * Max(0, half - (spec.IsChild ? .35f : .405f));
                 pos += right * (lane - Vector3.Dot(pos - centre, right));

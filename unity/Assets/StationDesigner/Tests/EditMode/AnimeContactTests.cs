@@ -197,6 +197,61 @@ namespace Metro.Tests {
             }
         }
 
+        [Test]
+        public void ExplodedPresentationOffsetKeepsEscalatorAndStairContactsOnShiftedTray() {
+            const double offX = 24.0, offY = 24.0, offZ = 3.5;
+            // Both Y-running and X-running escalators must stay anchored to the shifted tray centreline
+            // rather than snapping laterally back to the unshifted RidePath coordinates.
+            var yPath = new StationRidePath(new[] { (51.5d, 14.5d, -19d), (51.5d, 23.5d, -14d) }, 0.36);
+            var xPath = new StationRidePath(new[] { (73.5d, 38.5d, -14d), (64.5d, 38.5d, -9d) }, 0.36);
+            foreach (var path in new[] { yPath, xPath }) {
+                path.Sample(0.5, false, 0, out double cx, out double cy, out double cz, out double heading);
+                var p = new PassengerPose {
+                    SimId = Id(AnimePersonBody.Man),
+                    X = cx + offX,
+                    Y = cy + offY,
+                    Z = cz + offZ,
+                    PresentationOffsetX = offX,
+                    PresentationOffsetY = offY,
+                    PresentationOffsetZ = offZ,
+                    Heading = heading,
+                    RidePath = path,
+                    RideProgress = 0.5,
+                    Activity = PassengerActivity.Escalator,
+                };
+                var a = Render(p);
+                var expectedCentre = new Vector3((float)(cx + offX), (float)(cz + offZ), (float)(cy + offY));
+                Assert.Less(Vector3.Distance(a.Position, expectedCentre), 0.45f,
+                    $"Escalator rider drifted off shifted tray: actual={a.Position:F3}, expectedCentre={expectedCentre:F3}");
+                var wrist = Bone(a.Skin, "RightWrist").position;
+                Assert.Less(Vector3.Distance(wrist, expectedCentre + Vector3.up * 1.15f), 0.75f,
+                    $"Escalator handrail wrist reached off shifted tray: wrist={wrist:F3}, centre={expectedCentre:F3}");
+            }
+
+            // Stairs with vertical presentation offset must also shift flight StartY so feet stay near the actor root.
+            var stairPath = new StationRidePath(new[] { (0d, 0d, 1d), (0d, 7d, 6d) });
+            stairPath.Sample(0.5, false, 0, out double sx, out double sy, out double sz, out double sHeading);
+            var sp = new PassengerPose {
+                SimId = Id(AnimePersonBody.Woman),
+                X = sx + offX,
+                Y = sy + offY,
+                Z = sz + offZ,
+                PresentationOffsetX = offX,
+                PresentationOffsetY = offY,
+                PresentationOffsetZ = offZ,
+                Heading = sHeading,
+                WalkWeight = 1,
+                WalkDistance = 0.5 * stairPath.Length,
+                RidePath = stairPath,
+                RideProgress = 0.5,
+                Activity = PassengerActivity.Walk,
+            };
+            var sa = Render(sp);
+            var leftFoot = Bone(sa.Skin, "LeftFoot").position;
+            Assert.That(leftFoot.y, Is.InRange(sa.Position.y - 0.15f, sa.Position.y + 0.55f),
+                $"Stair foot drifted from shifted tray elevation: foot={leftFoot:F3}, root={sa.Position:F3}");
+        }
+
         [TestCase("lift")]
         [TestCase("stairs")]
         [TestCase("rail")]

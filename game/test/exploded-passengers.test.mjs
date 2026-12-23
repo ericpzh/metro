@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { CrowdSystem } from '../src/render/scene/systems/CrowdSystem.ts'
 import { animeCrowdActiveUsers, animeCrowdAssets } from '../src/render/animeCrowdAssets.ts'
+import { ExplodedLayout } from '../src/render/explodedLayout.ts'
+import { explodedPoses } from '../src/render/explodedView.ts'
+import { AgentState } from '../src/sim/types.ts'
 
 for (const teleport of [false,true]) {
   test(`storey transitions ${teleport?'teleport in exploded view':'interpolate in the base game'}`, () => {
@@ -97,4 +100,41 @@ test('closing exploded CrowdSystem retains shared anime crowd assets for the liv
   editorCtx.mats.blob.dispose()
   assert.equal(animeCrowdActiveUsers(), 0)
   assert.equal(disposed, true, 'disposing the last CrowdSystem releases shared anime crowd GPU textures')
+})
+
+test('exploded escalator riders stay on their shifted tray and teleport cleanly across storeys (Web/Unity parity)', () => {
+  const levels = [-20, -15, -10]
+  const offsets = new Map([[-20, 0], [-15, 24], [-10, 54]])
+  const direction = [1, 1]
+  const layout = new ExplodedLayout(levels)
+  const ctx = { scene: new THREE.Scene(), mats: { blob: new THREE.MeshBasicMaterial() }, activeZ: 0, levelBase: 0, storeyHeight: 5, ghost: true, hideUI: true, stateIntervalMs: 1000 }
+  const crowd = new CrowdSystem(ctx)
+  crowd.teleportBetweenStoreys = true
+  const owners = new Map()
+
+  const feed = raw => {
+    const packed = explodedPoses(raw, 6, offsets, 0, 0, undefined, false, direction)
+    const poses = layout.offsetPoses(packed, 6, 0, owners)
+    crowd.setAgents(poses, poses.length / 6, 1000, owners)
+  }
+
+  // Tick 1: X-running escalator (-15 -> -10) rider #501 on tray -15, Y-running escalator (-20 -> -15) rider #502 on tray -15.
+  feed(new Float32Array([
+    69.0, 38.5, -11.5, AgentState.Riding, 7 << 20, 501,
+    51.5, 22.5, -14.5, AgentState.Riding, 7 << 20, 502,
+  ]))
+  assert.deepEqual([...crowd.cur.subarray(0, 3)], [69.0 + 24, 38.5 + 24, -11.5], 'X-running escalator rider stays on shifted -15 tray')
+  assert.deepEqual([...crowd.cur.subarray(6, 9)], [51.5 + 24, 22.5 + 24, -14.5], 'Y-running escalator rider stays on shifted -15 tray')
+
+  // Tick 2: rider #501 crosses -10 m onto tray -10 while rider #502 advances on tray -15.
+  feed(new Float32Array([
+    65.5, 38.5, -9.5, AgentState.Riding, 7 << 20, 501,
+    51.5, 23.0, -14.25, AgentState.Riding, 7 << 20, 502,
+  ]))
+  assert.deepEqual([...crowd.prev.subarray(0, 3)], [65.5 + 54, 38.5 + 54, -9.5], 'cross-storey escalator rider teleports onto -10 tray without mid-gap flight')
+  assert.deepEqual([...crowd.prev.subarray(3, 6)], [51.5 + 24, 22.5 + 24, -14.5], 'same-tray escalator rider remains smoothly interpolated')
+
+  crowd.dispose()
+  layout.dispose()
+  ctx.mats.blob.dispose()
 })
