@@ -1243,6 +1243,8 @@ namespace Metro.App.Views {
             return mat;
         }
 
+        static readonly RoadTurn[] PreviewArrowTurns = { RoadTurn.Straight };
+
         void AddPreviewMesh(Transform parent, MeshData data, Material material, string name) {
             var mesh = data.Build(name);
             if (mesh == null) return;
@@ -1309,7 +1311,7 @@ namespace Metro.App.Views {
             AddPreviewMesh(root, curbsYellow, PreviewMaterialFor(Paint.CurbYellow, ok, 1), "preview curb-yellow");
             AddPreviewMesh(root, curbsBlack, PreviewMaterialFor(Paint.CurbBlack, ok, 1), "preview curb-black");
 
-            // 3. White edge/lane dashes, straight direction arrows, and yellow centerlines.
+            // 3. White edge/lane dashes, straight lane-direction arrows, and yellow centerlines.
             var white = new MeshData();
             var yellow = new MeshData();
             float whiteY = surface + 0.0105f;
@@ -1328,12 +1330,23 @@ namespace Metro.App.Views {
                 WorldBox(s.Across, (s.Lo + s.Hi) * 0.5, s.Width, len, out float cx, out float cz, out float sx, out float sz);
                 yellow.WorldTopQuad(cx, yellowY, cz, sx, sz, StationRoadTextures.PaintTileMetres);
             }
-            for (int i = 0; i < plan.Arrows.Count; i++) {
-                var a = plan.Arrows[i];
-                AddArrow(white, record, a.Turns, a.X, a.Y, surface + 0.017f, a.Axis, a.Sign, a.Scale);
-            }
             AddPreviewMesh(root, white, PreviewMaterialFor(Paint.White, ok, 2), "preview markings");
             AddPreviewMesh(root, yellow, PreviewMaterialFor(Paint.Yellow, ok, 2), "preview markings-yellow");
+
+            // Straight per-lane flow arrows (matches Web RoadModel preview: one per lane at road midpoint).
+            var arrows = new MeshData();
+            if (layout.Lanes > 0 && layout.Length > 0.1) {
+                double arrowScale = Math.Min(1.0, Math.Min(layout.LaneWidth / 3.0, layout.Length / 3.2));
+                if (arrowScale > 0.05) {
+                    float arrowY = surface + 0.022f;
+                    for (int lane = 0; lane < layout.Lanes; lane++) {
+                        int sign = StationRoadLayout.LaneSign(record, lane);
+                        var pos = StationRoadLayout.Point(record, (lane + 0.5) * layout.LaneWidth, layout.Length * 0.5);
+                        AddArrow(arrows, record, PreviewArrowTurns, pos.X, pos.Y, arrowY, acrossX, sign, arrowScale);
+                    }
+                }
+            }
+            AddPreviewMesh(root, arrows, PreviewMaterialFor(Paint.White, ok, 2), "preview direction arrows");
 
             // 4. Node handle rings (matches Web GhostSystem.setRoadNodePreview: cyan existing nodes, gold active endpoints).
             var activeEndpoints = new List<RoadPosition>(2);

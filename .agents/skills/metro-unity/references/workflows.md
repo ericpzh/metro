@@ -129,8 +129,11 @@ at a fresh folder beneath `.preview/unity/`:
   runs `metro-unity.ps1 build-windows` (`BuildWindows.cs` applies
   `Editor/StationDesignerIcon.png`, LZ4HC compression, and deferred
   `Resources/MetroWindowsTrains` train loading to avoid startup preload stalls),
-  and packs `.preview/unity/StationDesigner.exe` (stop running `StationDesigner`/`MetroStation`/`MetroEditorWebView`
-  processes before rebuilding).
+  and packs `.preview/unity/StationDesigner.exe` (never stop or kill an
+  existing `StationDesigner`/`MetroStation`/`MetroEditorWebView` process without
+  asking the user first; if `.preview/unity/StationDesigner.exe` is in use, let
+  the user close it or use the newly built `.exe` under
+  `.preview/unity/win-workspace/builds/`).
   - Runtime CLI flags: `-benchmark`, `--en`, `-metroRoute <path>`.
   - Hardware edit/playback benchmark: launch `MetroStation.exe -metroBenchOut <json>`
     (`StationPlayerBenchmark.cs`, optional `-metroBenchDemos` / `-metroBenchModelDetail`)

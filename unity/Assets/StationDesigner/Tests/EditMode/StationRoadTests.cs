@@ -1586,11 +1586,13 @@ public class StationRoadTests {
             var deck = previewRoot.Find("preview deck");
             var curb = previewRoot.Find("preview curb");
             var markings = previewRoot.Find("preview markings");
+            var arrows = previewRoot.Find("preview direction arrows");
             var existingNodes = previewRoot.Find("preview nodes");
             var activeNodes = previewRoot.Find("preview active nodes");
             Assert.NotNull(deck, "preview deck must be emitted");
             Assert.NotNull(curb, "preview curb must be emitted");
-            Assert.NotNull(markings, "preview markings (dashes + direction arrows) must be emitted");
+            Assert.NotNull(markings, "preview markings must be emitted");
+            Assert.NotNull(arrows, "preview direction arrows must be emitted");
             Assert.NotNull(existingNodes, "existing road node rings must be emitted");
             Assert.NotNull(activeNodes, "active endpoint node rings must be emitted");
 
@@ -1634,6 +1636,117 @@ public class StationRoadTests {
 
             view.ClearPreview();
             Assert.IsNull(root.transform.Find("road-edit-preview"), "ClearPreview removes preview hierarchy");
+        } finally {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
+    [Test]
+    public void RoadPreviewEmitsPerLaneDirectionArrowsMatchingTrafficFlow() {
+        var root = new GameObject("road-preview-arrows-test");
+        try {
+            var shader = Shader.Find("Metro/Station Finish") ?? Shader.Find("Universal Render Pipeline/Lit");
+            var view = StationRoadView.BuildRecords(root.transform, Array.Empty<StationRoadRecord>(), shader);
+            var graph = view.Graph;
+
+            void AssertPreviewArrows(RoadEditRequest req, string label) {
+                var preview = StationRoadEdits.Preview(graph, req);
+                Assert.NotNull(preview?.Candidate, label + ": preview candidate must exist");
+                view.ShowPreview(preview);
+                var previewRoot = root.transform.Find("road-edit-preview");
+                Assert.NotNull(previewRoot, label + ": road-edit-preview must exist");
+                var arrowsTf = previewRoot.Find("preview direction arrows");
+                Assert.NotNull(arrowsTf, label + ": preview direction arrows mesh must exist");
+
+                var deckMat = previewRoot.Find("preview deck").GetComponent<MeshRenderer>().sharedMaterial;
+                var arrowMat = arrowsTf.GetComponent<MeshRenderer>().sharedMaterial;
+                Assert.Greater(arrowMat.renderQueue, deckMat.renderQueue, label + ": arrows must render above deck");
+
+                var mesh = arrowsTf.GetComponent<MeshFilter>().sharedMesh;
+                Assert.NotNull(mesh, label + ": arrow mesh must be assigned");
+                var verts = mesh.vertices;
+                var norms = mesh.normals;
+                Assert.Greater(verts.Length, 0, label + ": arrow mesh must have vertices");
+                for (int i = 0; i < norms.Length; i++) {
+                    Assert.Greater(norms[i].y, 0.99f, label + ": arrow normals must face upward (+Y)");
+                }
+
+                var record = preview.Candidate;
+                var layout = StationRoadLayout.Layout(record);
+                double scale = Math.Min(1.0, Math.Min(layout.LaneWidth / 3.0, layout.Length / 3.2));
+                float expectedY = (float)record.Z + 1.025f + (layout.AcrossX ? 0f : 0.0005f) + 0.022f;
+
+                for (int lane = 0; lane < layout.Lanes; lane++) {
+                    int sign = StationRoadLayout.LaneSign(record, lane);
+                    var center = StationRoadLayout.Point(record, (lane + 0.5) * layout.LaneWidth, layout.Length * 0.5);
+                    float dirX = layout.AcrossX ? 0f : sign;
+                    float dirZ = layout.AcrossX ? sign : 0f;
+                    float perpX = layout.AcrossX ? 1f : 0f;
+                    float perpZ = layout.AcrossX ? 0f : 1f;
+
+                    float maxAlong = float.NegativeInfinity;
+                    float minAlong = float.PositiveInfinity;
+                    int forwardWings = 0;
+                    int backwardWings = 0;
+                    int laneVerts = 0;
+
+                    for (int v = 0; v < verts.Length; v++) {
+                        float dx = verts[v].x - (float)center.X;
+                        float dz = verts[v].z - (float)center.Y;
+                        float perp = Mathf.Abs(dx * perpX + dz * perpZ);
+                        if (perp > layout.LaneWidth * 0.45f) continue;
+                        laneVerts++;
+                        Assert.AreEqual(expectedY, verts[v].y, 1e-3f, label + ": arrow elevation");
+                        float along = dx * dirX + dz * dirZ;
+                        if (along > maxAlong) maxAlong = along;
+                        if (along < minAlong) minAlong = along;
+                        if (perp > 0.30f * (float)scale) {
+                            if (along > 0f) forwardWings++;
+                            else backwardWings++;
+                        }
+                    }
+
+                    Assert.Greater(laneVerts, 0, $"{label} lane {lane}: must have arrow vertices");
+                    Assert.AreEqual(1.55f * (float)scale, maxAlong, 0.02f, $"{label} lane {lane}: arrow tip must point in flow direction");
+                    Assert.AreEqual(-1.45f * (float)scale, minAlong, 0.02f, $"{label} lane {lane}: arrow tail must sit opposite flow direction");
+                    Assert.Greater(forwardWings, 0, $"{label} lane {lane}: arrowhead wings must lie on the forward side");
+                    Assert.AreEqual(0, backwardWings, $"{label} lane {lane}: arrowhead wings must not be reversed");
+                }
+            }
+
+            // Two-way vertical (west lane south -Y, east lane north +Y) and horizontal (south lane east +X, north lane west -X).
+            AssertPreviewArrows(new RoadEditRequest {
+                mode = "add", z = 0, from = new[] { 0.0, 0.0 }, to = new[] { 0.0, 30.0 },
+                width = 6, direction = "two-way", rot = 0,
+            }, "2-lane two-way vertical");
+            AssertPreviewArrows(new RoadEditRequest {
+                mode = "add", z = 0, from = new[] { 0.0, 0.0 }, to = new[] { 30.0, 0.0 },
+                width = 12, direction = "two-way", rot = 0,
+            }, "4-lane two-way horizontal");
+
+            // One-way vertical forward vs reversed (R or reverse drag) and horizontal east vs west.
+            AssertPreviewArrows(new RoadEditRequest {
+                mode = "add", z = 0, from = new[] { 0.0, 0.0 }, to = new[] { 0.0, 24.0 },
+                width = 6, direction = "one-way", rot = 0,
+            }, "2-lane one-way north");
+            AssertPreviewArrows(new RoadEditRequest {
+                mode = "add", z = 0, from = new[] { 0.0, 0.0 }, to = new[] { 0.0, 24.0 },
+                width = 6, direction = "one-way", rot = 2,
+            }, "2-lane one-way south (R flipped)");
+            AssertPreviewArrows(new RoadEditRequest {
+                mode = "add", z = 0, from = new[] { 0.0, 0.0 }, to = new[] { 24.0, 0.0 },
+                width = 12, direction = "one-way", rot = 0,
+            }, "4-lane one-way east");
+            AssertPreviewArrows(new RoadEditRequest {
+                mode = "add", z = 0, from = new[] { 24.0, 0.0 }, to = new[] { 0.0, 0.0 },
+                width = 12, direction = "one-way", rot = 0,
+            }, "4-lane one-way west (dragged west)");
+
+            // Zero-length hover preview also displays lane flow arrows.
+            AssertPreviewArrows(new RoadEditRequest {
+                mode = "add", z = 0, from = new[] { 5.0, 5.0 }, to = new[] { 5.0, 5.0 },
+                width = 6, direction = "two-way", rot = 0,
+            }, "zero-length hover");
         } finally {
             UnityEngine.Object.DestroyImmediate(root);
         }
