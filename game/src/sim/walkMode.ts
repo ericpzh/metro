@@ -481,14 +481,16 @@ export function buildWalkWorld(data: StationData): WalkWorld {
       const cy = liftMod.y + half
       const [doorDirX, doorDirY] = liftDoorDir(liftMod.rot)
       const rawLevels = liftLevels(liftMod)
-      const levelList: WalkLiftLevel[] = rawLevels.map((cellZ) => ({
-        cellZ,
-        surfaceZ: cellZ + 1 + exitLandingHeight(exits, { x: liftMod.x, y: liftMod.y, z: cellZ }),
-        label: floorLabelAt(cellZ, floors, levelBase, storeyHeight),
-        front: liftServesSide(liftMod.cfg, cellZ, 'front'),
-        back: liftServesSide(liftMod.cfg, cellZ, 'back'),
-        doorMask: liftDoorSideMask(liftMod.cfg, cellZ),
-      }))
+      const levelList: WalkLiftLevel[] = rawLevels
+        .map((cellZ) => ({
+          cellZ,
+          surfaceZ: cellZ + 1 + exitLandingHeight(exits, { x: liftMod.x, y: liftMod.y, z: cellZ }),
+          label: floorLabelAt(cellZ, floors, levelBase, storeyHeight),
+          front: liftServesSide(liftMod.cfg, cellZ, 'front'),
+          back: liftServesSide(liftMod.cfg, cellZ, 'back'),
+          doorMask: liftDoorSideMask(liftMod.cfg, cellZ),
+        }))
+        .filter((lvl) => lvl.front || lvl.back)
       const lo = Math.min(liftMod.from.z, liftMod.to.z)
       const hi = Math.max(liftMod.from.z, liftMod.to.z)
       const lift: WalkLift = {
@@ -1480,12 +1482,27 @@ export class WalkSession {
   }
 }
 
-/** Collect walkable floor cell centres on `activeZ` for the Google Maps blue drop-in highlight. */
-export function walkableDropHighlightCells(world: WalkWorld, activeZ: number): Array<[number, number, number]> {
+/**
+ * Collect walkable floor cell centres for the Google Maps blue drop-in highlight.
+ * In normal editing view (`allFloors = false`), highlights only `activeZ`;
+ * in Camera Mode (`allFloors = true`), highlights every walkable storey slab in the station.
+ */
+export function walkableDropHighlightCells(
+  world: WalkWorld,
+  activeZ: number,
+  allFloors = false,
+): Array<[number, number, number]> {
   const out: Array<[number, number, number]> = []
   const seen = new Set<number>()
+  let allowedZs: Set<number> | null = null
+  if (allFloors) {
+    allowedZs = new Set<number>([activeZ])
+    for (const f of world.floors) allowedZs.add(f.z)
+  }
   for (const c of world.cells.values()) {
-    if (c.z !== activeZ || c.fill === 'void') continue
+    if (c.fill === 'void') continue
+    if (allowedZs ? !allowedZs.has(c.z) : c.z !== activeZ) continue
+    if (allFloors && cellHasTag(c, 'wall')) continue
     if (!isSolidFloorCell(world, c.x, c.y, c.z)) continue
     const above = world.cells.get(packKey(c.x, c.y, c.z + 1))
     if (above && above.fill !== 'void' && !shapeOf(above) && !cellHasTag(above, 'suspended-ceiling') && !cellHasTag(above, 'opening-ceiling')) {
@@ -1497,13 +1514,10 @@ export function walkableDropHighlightCells(world: WalkWorld, activeZ: number): A
     const lift = world.surfaceLifts.get(k) ?? 0
     out.push([c.x + 0.5, c.y + 0.5, c.z + 1.03 + lift])
   }
-  for (const k of world.exitPads) {
-    if (seen.has(k)) continue
-    // Only include exit pads matching activeZ
-    const zMatch = world.modules.some((m) => m.type === 'exit' && m.z === activeZ && isExitHeadHouse(m))
-    if (!zMatch) break
+  if (world.exitPads.size > 0) {
     for (const m of world.modules) {
-      if (m.type !== 'exit' || m.z !== activeZ || !isExitHeadHouse(m)) continue
+      if (m.type !== 'exit' || !isExitHeadHouse(m)) continue
+      if (allowedZs ? !allowedZs.has(m.z) : m.z !== activeZ) continue
       for (const [x, y, z] of exitFootprintCells(m)) {
         const pk = packKey(x, y, z)
         if (!world.exitPads.has(pk) || seen.has(pk)) continue
@@ -1512,7 +1526,6 @@ export function walkableDropHighlightCells(world: WalkWorld, activeZ: number): A
         out.push([x + 0.5, y + 0.5, z + 1.03 + lift])
       }
     }
-    break
   }
   return out
 }

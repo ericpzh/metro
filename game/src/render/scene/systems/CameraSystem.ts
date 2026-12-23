@@ -1048,9 +1048,20 @@ export class CameraSystem extends SceneSystem {
     return null
   }
 
-  /** Raycast the visible station for Pegman drop-in; returns exact hit surface + camera horizontal yaw. */
-  pickWalkPoint(clientX: number, clientY: number, workPlaneZ: number): { x: number; y: number; z: number; yaw: number } | null {
-    const picked = this.pick(clientX, clientY, workPlaneZ, true)
+  /**
+   * Pick a Pegman drop point: in Camera Mode (`allFloors = true`), raycasts any visible 3D floor;
+   * in normal level-sliced view (`allFloors = false`), intersects the active highlighted floor surface (`workPlaneZ + 1`)
+   * so ghosted upper storeys never steal the drop target.
+   */
+  pickWalkPoint(
+    clientX: number,
+    clientY: number,
+    workPlaneZ: number,
+    allFloors = false,
+  ): { x: number; y: number; z: number; yaw: number } | null {
+    const picked = allFloors
+      ? this.pick(clientX, clientY, workPlaneZ, true)
+      : this.pickHorizontalPlane(clientX, clientY, workPlaneZ + 1, workPlaneZ)
     if (!picked) return null
     const dir = new THREE.Vector3()
     this.activeCamera().getWorldDirection(dir)

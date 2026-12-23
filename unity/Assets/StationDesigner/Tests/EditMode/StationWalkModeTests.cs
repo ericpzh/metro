@@ -71,6 +71,14 @@ namespace Metro.Tests.EditMode {
 
             var hole = world.ValidateDrop(1.5, 1.5, 1.0);
             Assert.IsFalse(hole.Valid);
+
+            var multiCells = FloorGrid(0, 2, 0, 2, -5);
+            AppendGrid(multiCells, 0, 2, 0, 2, 0);
+            AppendGrid(multiCells, 0, 2, 0, 2, 5);
+            var multiDoc = MakeStation(multiCells);
+            var multiWorld = StationWalkWorld.Build(multiDoc, new StationIndex(multiDoc));
+            Assert.AreEqual(9, multiWorld.WalkableHighlightCells(multiDoc, -5, false).Count);
+            Assert.AreEqual(27, multiWorld.WalkableHighlightCells(multiDoc, -5, true).Count);
         }
 
         [Test]
@@ -291,6 +299,40 @@ namespace Metro.Tests.EditMode {
             for (int i = 0; i < 60; i++) blkUp.Step(0.05, 1.0, 0.0, false, true);
             Assert.AreEqual(-3.0, blkUp.FootZ, 0.1);
             Assert.Greater(blkUp.X, 16.2);
+        }
+
+        [Test]
+        public void Rot3LiftWithDoorlessFloor_MatchesWebDoorDirAndSkipsNoneStop() {
+            // Mirrors Tanwei lift-9716: rot=3 -> front door faces -X; rises=[5,6,5,5,4], doors={"11":"back","-5":"none"}
+            var cells = FloorGrid(20, 27, -3, 3, 1);
+            AppendGrid(cells, 20, 27, -3, 3, 6);
+            var modules = new JArray {
+                new JObject {
+                    ["id"] = "lift-tanwei", ["type"] = "lift", ["x"] = 23, ["y"] = -1, ["z"] = -10, ["rot"] = 3, ["w"] = 2, ["d"] = 2, ["h"] = 25,
+                    ["from"] = new JObject { ["x"] = 23, ["y"] = -1, ["z"] = -10 },
+                    ["to"] = new JObject { ["x"] = 23, ["y"] = -1, ["z"] = 15 },
+                    ["cfg"] = new JObject {
+                        ["rises"] = new JArray { 5, 6, 5, 5, 4 },
+                        ["doors"] = new JObject { ["11"] = "back", ["-5"] = "none" },
+                    },
+                },
+            };
+            var doc = MakeStation(cells, modules);
+            var world = StationWalkWorld.Build(doc, new StationIndex(doc));
+
+            // Stand on 1F (surfaceZ=2) outside the -X front door (x=22.4, y=0) facing +X (yaw=0)
+            var session = new StationWalkSession(world, 22.4, 0.0, 2.0, 0.0, 0.0);
+            var hud = session.GetHudState();
+            Assert.AreEqual("lift-tanwei", hud.NearbyLiftId);
+            Assert.AreEqual(4, hud.NearbyLiftLevels.Count); // B2, 1F, 2F, 3F (doorless B1 omitted)
+
+            Assert.IsTrue(session.InteractElevator());
+            Assert.IsTrue(session.SelectLiftFloor(2)); // 2F (z=6, surfaceZ=7)
+            for (int i = 0; i < 200; i++) {
+                session.Step(0.05, 0.0, 0.0, false, false);
+                if (session.GetHudState().ActiveLiftPhase == StationWalkLiftPhase.Open) break;
+            }
+            Assert.AreEqual(7.0, session.FootZ, 0.05);
         }
     }
 }

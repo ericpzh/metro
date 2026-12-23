@@ -41,6 +41,7 @@ export function WalkModeOverlay({
   const walkDropDragging = useStore((s) => s.walkDropDragging)
   const walkSpawn = useStore((s) => s.walkSpawn)
   const activeZ = useStore((s) => s.activeZ)
+  const hideUI = useStore((s) => s.hideUI)
   const station = useStore((s) => s.station)
   const version = useStore((s) => s.version)
 
@@ -109,7 +110,7 @@ export function WalkModeOverlay({
     scene.setCursor(null)
     scene.setHoverHighlight(null)
     scene.setModulePreview(null)
-    scene.setWalkDropHighlight(walkableDropHighlightCells(world, activeZ))
+    scene.setWalkDropHighlight(walkableDropHighlightCells(world, activeZ, hideUI))
 
     const updateAim = (clientX: number, clientY: number): (WalkDropTarget & { yaw: number }) | null => {
       const canvas = canvasRef.current
@@ -123,7 +124,8 @@ export function WalkModeOverlay({
         setCursor({ clientX, clientY, visible: true, valid: false, floorLabel: '', floorZ: activeZ })
         return null
       }
-      const picked = scene.pickWalkPoint(clientX, clientY, useStore.getState().activeZ)
+      const st = useStore.getState()
+      const picked = scene.pickWalkPoint(clientX, clientY, st.activeZ, st.hideUI)
       if (!picked) {
         scene.setWalkDropRing(null)
         lastTargetRef.current = null
@@ -224,7 +226,7 @@ export function WalkModeOverlay({
       scene.setWalkDropRing(null)
       scene.setWalkDropHighlight(null)
     }
-  }, [walkPhase, walkDropDragging, world, activeZ, sceneRef, canvasRef, requestLock])
+  }, [walkPhase, walkDropDragging, world, activeZ, hideUI, sceneRef, canvasRef, requestLock])
 
   // ------------------------------------------------------------------ First-person walking phase
   useEffect(() => {

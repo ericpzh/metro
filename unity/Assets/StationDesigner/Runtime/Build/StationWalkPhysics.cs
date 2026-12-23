@@ -193,9 +193,9 @@ namespace Metro.Build {
 
         static void RotateLocal(int rot, double lx, double ly, out double wx, out double wy) {
             switch (((rot % 4) + 4) % 4) {
-                case 1: wx = ly; wy = -lx; break;
+                case 1: wx = -ly; wy = lx; break;
                 case 2: wx = -lx; wy = -ly; break;
-                case 3: wx = -ly; wy = lx; break;
+                case 3: wx = ly; wy = -lx; break;
                 default: wx = lx; wy = ly; break;
             }
         }
@@ -462,6 +462,7 @@ namespace Metro.Build {
                         string side = LiftDoorSide(m, lz);
                         bool front = side == "front" || side == "both";
                         bool back = side == "back" || side == "both";
+                        if (!front && !back) continue;
                         int mask = (front ? 1 : 0) | (back ? 2 : 0);
                         shaft.Levels.Add(new StationWalkLiftLevel {
                             CellZ = lz,
@@ -565,6 +566,7 @@ namespace Metro.Build {
         static string LiftDoorSide(StationModuleRecord m, int z) {
             string raw = m.Config.Text("doors");
             if (string.IsNullOrEmpty(raw)) return "front";
+            if (raw is "front" or "back" or "both" or "none") return raw;
             string key = "\"" + z.ToString(CultureInfo.InvariantCulture) + "\"";
             int idx = raw.IndexOf(key, StringComparison.Ordinal);
             if (idx < 0) return "front";
@@ -891,12 +893,19 @@ namespace Metro.Build {
             return new StationWalkDropTarget(clear, x, y, footZ, floorZ, floorLabel);
         }
 
-        public List<StationPoint> WalkableHighlightCells(StationDocument doc, int activeZ) {
+        public List<StationPoint> WalkableHighlightCells(StationDocument doc, int activeZ, bool allFloors = false) {
             var outList = new List<StationPoint>();
             if (doc == null) return outList;
             var seen = new HashSet<StationCellKey>();
+            HashSet<int> allowedZs = null;
+            if (allFloors) {
+                allowedZs = new HashSet<int> { activeZ };
+                for (int i = 0; i < floors.Count; i++) allowedZs.Add(floors[i].Z);
+            }
             foreach (var cell in doc.Cells) {
-                if (cell == null || cell.Z != activeZ || cell.IsVoid) continue;
+                if (cell == null || cell.IsVoid) continue;
+                if (allowedZs != null ? !allowedZs.Contains(cell.Z) : cell.Z != activeZ) continue;
+                if (allFloors && cell.HasTag("wall")) continue;
                 if (!IsSolidFloorCell(cell.X, cell.Y, cell.Z)) continue;
                 if (index != null && index.TryGetCell(cell.X, cell.Y, cell.Z + 1, out var above) && IsCellFullSolid(above)) continue;
                 var key = new StationCellKey(cell.X, cell.Y, cell.Z);
@@ -905,7 +914,7 @@ namespace Metro.Build {
                 outList.Add(new StationPoint(cell.X + 0.5, cell.Y + 0.5, cell.Z + 1.03 + lift));
             }
             foreach (var key in exitPads) {
-                if (key.Z != activeZ || !seen.Add(key)) continue;
+                if ((allowedZs != null ? !allowedZs.Contains(key.Z) : key.Z != activeZ) || !seen.Add(key)) continue;
                 double lift = surfaceLifts.TryGetValue(key, out var l) ? l : 0.0;
                 outList.Add(new StationPoint(key.X + 0.5, key.Y + 0.5, key.Z + 1.03 + lift));
             }

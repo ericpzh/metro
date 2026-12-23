@@ -73,9 +73,17 @@ test('walk-mode: validateWalkDrop accepts solid floors and virtual street, rejec
   const highlights = walkableDropHighlightCells(world, -5)
   assert.ok(highlights.length > 0, 'highlights walkable cells on B1')
   assert.ok(
-    !highlights.some((c) => Math.floor(c.x) === 2 && Math.floor(c.y) === 2),
+    !highlights.some((c) => Math.floor(c[0]) === 2 && Math.floor(c[1]) === 2),
     'blocked wall cell is omitted from walkable highlight',
   )
+
+  const multiFloorWorld = buildWalkWorld(
+    makeStation([...floorGrid(0, 2, 0, 2, -5), ...floorGrid(0, 2, 0, 2, 0), ...floorGrid(0, 2, 0, 2, 5)]),
+  )
+  const singleFloor = walkableDropHighlightCells(multiFloorWorld, -5, false)
+  const allFloors = walkableDropHighlightCells(multiFloorWorld, -5, true)
+  assert.equal(singleFloor.length, 9, 'normal edit mode highlights only activeZ')
+  assert.equal(allFloors.length, 27, 'Camera Mode (allFloors=true) highlights all walkable floors')
 })
 
 test('walk-mode: WASD walking, Shift sprint, wall sliding, and cliff-edge guard', () => {
@@ -475,5 +483,32 @@ test('walk-mode: real shipped station escalators (up & down) and stairs traverse
         `${stationId} stair ${stair.id} failed descending DOWN: pos=(${dn.x.toFixed(2)},${dn.y.toFixed(2)},${dn.footZ.toFixed(2)}) vs fromZ=${stair.fromZ}`,
       )
     }
+  }
+})
+
+test('walk-mode: Tanwei lifts detect gaze at 1F doors, skip doorless B1, and ride to 2F', () => {
+  const world = buildWalkWorld(referenceStation('tanwei'))
+  assert.equal(world.lifts.length, 2)
+  for (const lift of world.lifts) {
+    assert.ok(
+      !lift.levels.some((l) => l.cellZ === -5),
+      `${lift.id} omits doorless pass-through B1 (z=-5) from selectable stops`,
+    )
+    const f1 = lift.levels.find((l) => l.cellZ === 1)
+    const f2Index = lift.levels.findIndex((l) => l.cellZ === 6)
+    assert.ok(f1 && f2Index >= 0, `${lift.id} serves 1F and 2F`)
+    const sideSign = f1.front ? 1 : -1
+    const sx = lift.cx + lift.doorDirX * (lift.half + 0.6) * sideSign
+    const sy = lift.cy + lift.doorDirY * (lift.half + 0.6) * sideSign
+    const yaw = Math.atan2(-lift.doorDirY * sideSign, -lift.doorDirX * sideSign)
+    const session = new WalkSession(world, sx, sy, f1.surfaceZ, yaw, 0)
+    assert.equal(session.hudState().nearbyLift?.id, lift.id, `${lift.id} detected from 1F door`)
+    assert.equal(session.interactElevator(), true)
+    assert.equal(session.selectLiftFloor(f2Index), true)
+    for (let i = 0; i < 200; i++) {
+      session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
+      if (session.hudState().activeLift?.phase === 'open') break
+    }
+    assert.ok(Math.abs(session.footZ - 7) < 0.05, `${lift.id} arrived at 2F (footZ=7), got ${session.footZ}`)
   }
 })

@@ -237,7 +237,7 @@ export class GhostSystem extends SceneSystem {
       }
       return
     }
-    const count = Math.min(cells.length, 32768)
+    const count = Math.min(cells.length, 131072)
     if (!this.walkDropHighlight || this.walkDropHighlightCap < count) {
       if (this.walkDropHighlight) {
         this.walkDropHighlight.removeFromParent()

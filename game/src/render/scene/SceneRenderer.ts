@@ -1325,8 +1325,8 @@ export class SceneRenderer {
     return this.cameraSys.pickHorizontalPlane(clientX, clientY, height, anchorZ)
   }
 
-  pickWalkPoint(clientX: number, clientY: number, workPlaneZ: number): { x: number; y: number; z: number; yaw: number } | null {
-    return this.cameraSys.pickWalkPoint(clientX, clientY, workPlaneZ)
+  pickWalkPoint(clientX: number, clientY: number, workPlaneZ: number, allFloors = false): { x: number; y: number; z: number; yaw: number } | null {
+    return this.cameraSys.pickWalkPoint(clientX, clientY, workPlaneZ, allFloors)
   }
 
   setWalkDropRing(target: { x: number; y: number; z: number; valid: boolean } | null): void {

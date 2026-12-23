@@ -34,6 +34,7 @@ namespace Metro.App {
         string phase = PhaseOff;
         int cachedRevision = -1;
         int cachedHighlightLevel = int.MinValue;
+        bool cachedHighlightAllFloors;
         StationWalkWorld walkWorld;
         StationWalkSession walkSession;
         StationWalkDropTarget lastDropTarget;
@@ -213,15 +214,37 @@ namespace Metro.App {
             float ny = (float)(1.0 - viewportY / viewportHeight);
             var ray = cam.ViewportPointToRay(new Vector3(nx, ny, 0f));
             int activeLevel = viewRig.Commands.Camera.ActiveLevel;
-            var pickCtx = StationPickContext.FromCamera(cam, ray, viewRig.Visibility, null, evaluateWorkPlane: true);
-            var hit = StationScenePicker.PickRay(host.Coordinator.World, ray, activeLevel, pickCtx);
-            if (hit == null || hit.TargetKind == StationSceneTargetKind.None) {
-                hasDropTarget = false;
-                HideDropRing();
-                return default;
+            bool allFloors = viewRig.Visibility != null && viewRig.Visibility.State.HideUi;
+            StationWalkDropTarget target;
+            if (allFloors) {
+                // Camera Mode shows every floor solidly: raycast any visible floor in 3D.
+                var pickCtx = StationPickContext.FromCamera(cam, ray, viewRig.Visibility, null, evaluateWorkPlane: true);
+                var hit = StationScenePicker.PickRay(host.Coordinator.World, ray, activeLevel, pickCtx);
+                if (hit == null || hit.TargetKind == StationSceneTargetKind.None) {
+                    hasDropTarget = false;
+                    HideDropRing();
+                    return default;
+                }
+                var pt = hit.Point;
+                target = walkWorld.ValidateDrop(pt.X, pt.Y, pt.Z);
+            } else {
+                // Normal level-sliced view: intersect the active highlighted floor surface plane (doc Z = activeLevel + 1)
+                // directly so ghosted upper storeys / viaducts above activeLevel never hijack the drop.
+                float planeY = activeLevel + 1f;
+                if (Mathf.Abs(ray.direction.y) < 1e-6f) {
+                    hasDropTarget = false;
+                    HideDropRing();
+                    return default;
+                }
+                float planeDist = (planeY - ray.origin.y) / ray.direction.y;
+                if (planeDist < 0f) {
+                    hasDropTarget = false;
+                    HideDropRing();
+                    return default;
+                }
+                var docHit = StationCoordinates.WorldToDocument(ray.origin + ray.direction * planeDist);
+                target = walkWorld.ValidateDrop(docHit.x, docHit.y, docHit.z);
             }
-            var pt = hit.Point;
-            var target = walkWorld.ValidateDrop(pt.X, pt.Y, pt.Z);
             lastDropTarget = target;
             hasDropTarget = true;
 
@@ -826,10 +849,13 @@ namespace Metro.App {
         void RefreshDropHighlight() {
             if (walkWorld == null || host?.Document == null || viewRig?.Commands == null) return;
             int level = viewRig.Commands.Camera.ActiveLevel;
-            if (level == cachedHighlightLevel && dropHighlightRoot != null && dropHighlightRoot.activeSelf) return;
+            bool allFloors = viewRig.Visibility != null && viewRig.Visibility.State.HideUi;
+            if (level == cachedHighlightLevel && allFloors == cachedHighlightAllFloors &&
+                dropHighlightRoot != null && dropHighlightRoot.activeSelf) return;
             cachedHighlightLevel = level;
+            cachedHighlightAllFloors = allFloors;
 
-            var cells = walkWorld.WalkableHighlightCells(host.Document, level);
+            var cells = walkWorld.WalkableHighlightCells(host.Document, level, allFloors);
             if (cells.Count == 0) {
                 HideDropHighlight();
                 return;
@@ -843,7 +869,7 @@ namespace Metro.App {
                 dropHighlightMesh = new Mesh { name = "WalkDropHighlightMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 dropHighlightFilter.sharedMesh = dropHighlightMesh;
             }
-            int count = Math.Min(cells.Count, 32768);
+            int count = Math.Min(cells.Count, 131072);
             var verts = new Vector3[count * 4];
             var tris = new int[count * 6];
             const float h = 0.48f;
