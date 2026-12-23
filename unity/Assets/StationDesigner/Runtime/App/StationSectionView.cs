@@ -755,6 +755,7 @@ namespace Metro.App {
         /// </summary>
         public bool ExecuteCommand(StationCommand command, out string code) {
             if (Commands == null) { code = "no-station"; return false; }
+            if (StationWalkMode.ActiveIsExitSwooping) StationWalkMode.Active.CancelExitSwoop();
             if (command != null && command.Payload != null) {
                 switch (command.Type) {
                     case "camera.orbit": {
@@ -896,7 +897,7 @@ namespace Metro.App {
                 if (Flythrough.Active) {
                     Flythrough.Tick(deltaSeconds, Commands.Camera, StationBounds);
                     Commands.ApplyCamera();
-                } else if (StationWalkMode.ActiveIsWalking) {
+                } else if (StationWalkMode.ActiveIsWalking || StationWalkMode.ActiveIsExitSwooping) {
                     StationWalkMode.Active.TickWalkCamera(deltaSeconds);
                 } else {
                     if (StationWalkMode.ActiveIsDropping) {
@@ -1310,8 +1311,8 @@ namespace Metro.App {
                 if (explodedView != null && explodedView.IsOpen) {
                     explodedView.Close();
                 }
-                if (walkMode != null && (walkMode.IsWalking || walkMode.IsDropping)) {
-                    walkMode.Exit(relocate: false);
+                if (walkMode != null && (walkMode.IsWalking || walkMode.IsDropping || StationWalkMode.ActiveIsExitSwooping)) {
+                    walkMode.Exit(relocate: false, instant: true);
                 }
                 // Open at the depth level recorded in the save (or 0 m when absent); a
                 // level that is not on the storey grid or built levels is pulled to the

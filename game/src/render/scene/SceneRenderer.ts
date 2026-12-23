@@ -1357,11 +1357,11 @@ export class SceneRenderer {
     this.requestRender()
   }
 
-  endWalkMode(): void {
+  endWalkMode(relocate = false): void {
     this.walkActive = false
     this.onWalkTick = null
     this.lifts.setWalkLiftOverride(null)
-    this.cameraSys.endWalkView()
+    this.cameraSys.endWalkView(relocate)
     this.requestRender()
   }
 
@@ -1491,11 +1491,15 @@ export class SceneRenderer {
     this.lastFrame = now
     if (this.walkActive) {
       this.onWalkTick?.(dt)
+    } else if (this.cameraSys.isWalkExitSwooping()) {
+      this.cameraSys.tickWalkExitSwoop(dt)
     } else {
       this.cameraSys.panCamera(dt)
       this.cameraSys.panCameraVertical(dt)
       if (this.cameraSys.controls.enabled) this.cameraSys.controls.update()
     }
+    const dropRingActive = this.ghostSys.isWalkDropRingActive()
+    if (dropRingActive) this.ghostSys.tickWalkDropRing(dt)
     this.cameraSys.syncOrtho()
     if (this.plates.updateAdScreens(now)) this.requestRender()
     const cam = this.cameraSys.activeCamera()
@@ -1503,7 +1507,12 @@ export class SceneRenderer {
     this.notifyCameraAim()
     // Snapshots, fades and cabins finish interpolating after pause. All other
     // edits/ghosts/async art invalidate explicitly; still frames retain the GL buffer.
-    const animating = this.playing || this.walkActive || now < this.ctx.lastStateTime + this.ctx.stateIntervalMs
+    const animating =
+      this.playing ||
+      this.walkActive ||
+      dropRingActive ||
+      this.cameraSys.isWalkExitSwooping() ||
+      now < this.ctx.lastStateTime + this.ctx.stateIntervalMs
     if (this.demand.needsFrame(cam.matrixWorld.elements, cam.projectionMatrix.elements, animating)) {
       if (this.cctvMonitors.update(this.renderer, cam, now, this.standalonePresentation) ||
         this.cctvMonitors.hasPendingBursts()) {

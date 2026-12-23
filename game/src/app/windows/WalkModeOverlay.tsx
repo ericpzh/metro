@@ -13,7 +13,12 @@ import {
   type WalkHudState,
 } from '../../sim/walkMode.ts'
 import { useStore } from '../store.ts'
-import { WalkPegmanOverlay, type WalkDropCursorInfo } from './WalkPegmanOverlay.tsx'
+import {
+  WalkPegmanOverlay,
+  WalkPegmanPlunge,
+  type WalkDropBurstInfo,
+  type WalkDropCursorInfo,
+} from './WalkPegmanOverlay.tsx'
 import { WalkViewShell } from './WalkViewShell.tsx'
 
 function hudFingerprint(h: WalkHudState): string {
@@ -56,6 +61,8 @@ export function WalkModeOverlay({
   const lastTargetRef = useRef<(WalkDropTarget & { yaw: number }) | null>(null)
   const sessionRef = useRef<WalkSession | null>(null)
   const [hud, setHud] = useState<WalkHudState | null>(null)
+  const [dropBurst, setDropBurst] = useState<WalkDropBurstInfo | null>(null)
+  const burstSeqRef = useRef(0)
   const lastHudKeyRef = useRef('')
   const [altHeld, setAltHeld] = useState(false)
   const altHeldRef = useRef(false)
@@ -84,7 +91,7 @@ export function WalkModeOverlay({
     wasLockedRef.current = false
     keysRef.current.clear()
     sessionRef.current = null
-    sceneRef.current?.endWalkMode()
+    sceneRef.current?.endWalkMode(relocate)
     useStore.getState().exitWalkMode(relocate)
   }, [sceneRef])
 
@@ -155,6 +162,11 @@ export function WalkModeOverlay({
       }
       scene.setWalkDropRing(null)
       scene.setWalkDropHighlight(null)
+      const id = ++burstSeqRef.current
+      setDropBurst({ id, clientX, clientY })
+      window.setTimeout(() => {
+        setDropBurst((prev) => (prev && prev.id === id ? null : prev))
+      }, 420)
       useStore.getState().enterWalkMode({ x: target.x, y: target.y, footZ: target.footZ, yaw: target.yaw })
       requestLock()
     }
@@ -435,14 +447,17 @@ export function WalkModeOverlay({
 
   if (walkPhase === 'walking' && hud) {
     return (
-      <WalkViewShell
-        hud={hud}
-        freeCursor={altHeld}
-        onClose={() => exitWalk(false)}
-        onRelocate={() => exitWalk(true)}
-        onInteractElevator={() => { sessionRef.current?.interactElevator() }}
-        onSelectLiftFloor={(idx) => { sessionRef.current?.selectLiftFloor(idx) }}
-      />
+      <>
+        <WalkViewShell
+          hud={hud}
+          freeCursor={altHeld}
+          onClose={() => exitWalk(false)}
+          onRelocate={() => exitWalk(true)}
+          onInteractElevator={() => { sessionRef.current?.interactElevator() }}
+          onSelectLiftFloor={(idx) => { sessionRef.current?.selectLiftFloor(idx) }}
+        />
+        {dropBurst && <WalkPegmanPlunge burst={dropBurst} />}
+      </>
     )
   }
 

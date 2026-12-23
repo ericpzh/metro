@@ -194,17 +194,55 @@ export class CameraSystem extends SceneSystem {
       ortho: boolean; zoom: number; fov: number; near: number; enabled: boolean;
     }
     swoopFromPos: THREE.Vector3
+    swoopCtrlPos: THREE.Vector3
     swoopFromTarget: THREE.Vector3
+    swoopGroundSpot: THREE.Vector3
+    swoopFromFov: number
     swoopT: number
     swoopDuration: number
   } | null = null
+  private walkExitSwoop: {
+    fromPos: THREE.Vector3
+    ctrlPos: THREE.Vector3
+    toPos: THREE.Vector3
+    fromTarget: THREE.Vector3
+    toTarget: THREE.Vector3
+    fromFov: number
+    toFov: number
+    saved: {
+      position: THREE.Vector3; quaternion: THREE.Quaternion; target: THREE.Vector3;
+      ortho: boolean; zoom: number; fov: number; near: number; enabled: boolean;
+    }
+    t: number
+    duration: number
+  } | null = null
+
+  private static smoothstep(edge0: number, edge1: number, x: number): number {
+    const u = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-6, edge1 - edge0)))
+    return u * u * (3 - 2 * u)
+  }
 
   isWalkView(): boolean {
     return this.walkView !== null
   }
 
+  isWalkExitSwooping(): boolean {
+    return this.walkExitSwoop !== null
+  }
+
+  private cancelWalkExitSwoop(): void {
+    const exit = this.walkExitSwoop
+    if (!exit) return
+    this.walkExitSwoop = null
+    this.camera.fov = exit.saved.fov
+    this.camera.near = exit.saved.near
+    this.camera.updateProjectionMatrix()
+    this.controls.enabled = exit.saved.enabled
+  }
+
   beginWalkView(targetX: number, targetY: number, targetZ: number, yaw: number): void {
     if (this.eyeView) this.endEyeView()
+    if (this.walkExitSwoop) this.cancelWalkExitSwoop()
     if (!this.walkView) {
       const damping = this.controls.enableDamping
       this.controls.enableDamping = false
@@ -220,24 +258,34 @@ export class CameraSystem extends SceneSystem {
         near: this.camera.near,
         enabled: this.controls.enabled,
       }
-      // Cap swoop starting distance to 18 m above/behind the drop point so huge stations swoop crisply
+      // Cap swoop starting distance so huge stations still dive dramatically without traversing 200 m of walls
       const fromPos = this.camera.position.clone()
       const dest = new THREE.Vector3(targetX, targetY, targetZ)
       const delta = fromPos.clone().sub(dest)
-      if (delta.length() > 18) {
-        fromPos.copy(dest).add(delta.setLength(18))
+      if (delta.length() > 34) {
+        fromPos.copy(dest).add(delta.setLength(34))
       }
+      // Elevated Bezier control point above and slightly behind the drop spot for the Google Maps parabolic dive
+      const ctrlPos = new THREE.Vector3(
+        THREE.MathUtils.lerp(targetX, fromPos.x, 0.34),
+        THREE.MathUtils.lerp(targetY, fromPos.y, 0.34),
+        Math.max(targetZ + 7.5, THREE.MathUtils.lerp(targetZ + 5.5, fromPos.z, 0.58)),
+      )
+      const fromFov = saved.ortho ? 48 : saved.fov
       this.walkView = {
         saved,
         swoopFromPos: fromPos,
+        swoopCtrlPos: ctrlPos,
         swoopFromTarget: this.controls.target.clone(),
+        swoopGroundSpot: new THREE.Vector3(targetX, targetY, targetZ - 1.45),
+        swoopFromFov: fromFov,
         swoopT: 0,
-        swoopDuration: 0.35,
+        swoopDuration: 0.85,
       }
       this.ctx.keys.clear()
       this.controls.enabled = false
       this.setOrtho(false)
-      this.camera.fov = 75
+      this.camera.fov = fromFov
       this.camera.near = 0.05
       this.camera.updateProjectionMatrix()
     } else {
@@ -254,43 +302,120 @@ export class CameraSystem extends SceneSystem {
     const lookZ = z + Math.sin(pitch)
     if (this.walkView.swoopT < this.walkView.swoopDuration) {
       this.walkView.swoopT = Math.min(this.walkView.swoopDuration, this.walkView.swoopT + Math.max(0, dt))
-      const raw = this.walkView.swoopT / this.walkView.swoopDuration
-      // Smooth cubic ease-out for Google Maps Street View drop-in feel
-      const ease = 1 - (1 - raw) ** 3
+      const u = this.walkView.swoopT / this.walkView.swoopDuration
+      // 2-stage Google Maps Street View parabolic Bezier dive:
+      // Stage 1 pulls overhead looking straight down onto the drop target;
+      // Stage 2 dives smoothly to eye height while rolling the gaze up to the horizon and blooming FOV to 75°.
+      const tPos = 1 - (1 - u) ** 3.2
+      const inv = 1 - tPos
+      const p0 = this.walkView.swoopFromPos
+      const p1 = this.walkView.swoopCtrlPos
       this.camera.position.set(
-        THREE.MathUtils.lerp(this.walkView.swoopFromPos.x, x, ease),
-        THREE.MathUtils.lerp(this.walkView.swoopFromPos.y, y, ease),
-        THREE.MathUtils.lerp(this.walkView.swoopFromPos.z, z, ease),
+        inv * inv * p0.x + 2 * inv * tPos * p1.x + tPos * tPos * x,
+        inv * inv * p0.y + 2 * inv * tPos * p1.y + tPos * tPos * y,
+        inv * inv * p0.z + 2 * inv * tPos * p1.z + tPos * tPos * z,
       )
+      const lockGround = CameraSystem.smoothstep(0, 0.42, u)
+      const rollHorizon = CameraSystem.smoothstep(0.38, 1.0, u)
+      const g = this.walkView.swoopGroundSpot
+      const f = this.walkView.swoopFromTarget
+      const aimGroundX = THREE.MathUtils.lerp(f.x, g.x, lockGround)
+      const aimGroundY = THREE.MathUtils.lerp(f.y, g.y, lockGround)
+      const aimGroundZ = THREE.MathUtils.lerp(f.z, g.z, lockGround)
       this.controls.target.set(
-        THREE.MathUtils.lerp(this.walkView.swoopFromTarget.x, lookX, ease),
-        THREE.MathUtils.lerp(this.walkView.swoopFromTarget.y, lookY, ease),
-        THREE.MathUtils.lerp(this.walkView.swoopFromTarget.z, lookZ, ease),
+        THREE.MathUtils.lerp(aimGroundX, lookX, rollHorizon),
+        THREE.MathUtils.lerp(aimGroundY, lookY, rollHorizon),
+        THREE.MathUtils.lerp(aimGroundZ, lookZ, rollHorizon),
       )
+      const fovT = CameraSystem.smoothstep(0.14, 0.96, u)
+      const nextFov = THREE.MathUtils.lerp(this.walkView.swoopFromFov, 75, fovT)
+      if (Math.abs(nextFov - this.camera.fov) > 0.02) {
+        this.camera.fov = nextFov
+        this.camera.updateProjectionMatrix()
+      }
       this.camera.lookAt(this.controls.target)
       return
+    }
+    if (Math.abs(this.camera.fov - 75) > 0.02) {
+      this.camera.fov = 75
+      this.camera.updateProjectionMatrix()
     }
     this.camera.position.set(x, y, z)
     this.controls.target.set(lookX, lookY, lookZ)
     this.camera.lookAt(this.controls.target)
   }
 
-  endWalkView(): void {
+  endWalkView(relocate = false): void {
     const view = this.walkView
     if (!view) return
     const saved = view.saved
     this.walkView = null
-    this.camera.position.copy(saved.position)
-    this.camera.quaternion.copy(saved.quaternion)
-    this.controls.target.copy(saved.target)
-    this.camera.fov = saved.fov
-    this.camera.near = saved.near
-    this.camera.updateProjectionMatrix()
-    this.orthoZoom = saved.zoom
-    this.setOrtho(saved.ortho)
-    this.controls.enabled = saved.enabled
     this.ctx.keys.clear()
     this.pointerInside = false
+
+    const fromPos = this.camera.position.clone()
+    const fromTarget = this.controls.target.clone()
+    const toPos = saved.position.clone()
+    const delta = toPos.clone().sub(fromPos)
+    const clampedTo = delta.length() > 42 ? fromPos.clone().add(delta.setLength(42)) : toPos
+    const ctrlPos = new THREE.Vector3(
+      THREE.MathUtils.lerp(fromPos.x, clampedTo.x, 0.45),
+      THREE.MathUtils.lerp(fromPos.y, clampedTo.y, 0.45),
+      Math.max(fromPos.z + 5.5, THREE.MathUtils.lerp(fromPos.z, clampedTo.z, 0.55) + 3.5),
+    )
+    this.walkExitSwoop = {
+      fromPos,
+      ctrlPos,
+      toPos: saved.position.clone(),
+      fromTarget,
+      toTarget: saved.target.clone(),
+      fromFov: this.camera.fov,
+      toFov: saved.ortho ? 48 : saved.fov,
+      saved,
+      t: 0,
+      duration: relocate ? 0.34 : 0.52,
+    }
+    this.controls.enabled = false
+  }
+
+  tickWalkExitSwoop(dt: number): boolean {
+    const exit = this.walkExitSwoop
+    if (!exit) return false
+    exit.t = Math.min(exit.duration, exit.t + Math.max(0, Math.min(0.05, dt)))
+    const u = exit.t / exit.duration
+    const ease = 1 - (1 - u) ** 3
+    const inv = 1 - ease
+    this.camera.position.set(
+      inv * inv * exit.fromPos.x + 2 * inv * ease * exit.ctrlPos.x + ease * ease * exit.toPos.x,
+      inv * inv * exit.fromPos.y + 2 * inv * ease * exit.ctrlPos.y + ease * ease * exit.toPos.y,
+      inv * inv * exit.fromPos.z + 2 * inv * ease * exit.ctrlPos.z + ease * ease * exit.toPos.z,
+    )
+    this.controls.target.set(
+      THREE.MathUtils.lerp(exit.fromTarget.x, exit.toTarget.x, ease),
+      THREE.MathUtils.lerp(exit.fromTarget.y, exit.toTarget.y, ease),
+      THREE.MathUtils.lerp(exit.fromTarget.z, exit.toTarget.z, ease),
+    )
+    const nextFov = THREE.MathUtils.lerp(exit.fromFov, exit.toFov, ease)
+    if (Math.abs(nextFov - this.camera.fov) > 0.02) {
+      this.camera.fov = nextFov
+      this.camera.updateProjectionMatrix()
+    }
+    this.camera.lookAt(this.controls.target)
+    if (exit.t >= exit.duration) {
+      const saved = exit.saved
+      this.walkExitSwoop = null
+      this.camera.position.copy(saved.position)
+      this.camera.quaternion.copy(saved.quaternion)
+      this.controls.target.copy(saved.target)
+      this.camera.fov = saved.fov
+      this.camera.near = saved.near
+      this.camera.updateProjectionMatrix()
+      this.orthoZoom = saved.zoom
+      this.setOrtho(saved.ortho)
+      this.controls.enabled = saved.enabled
+      return false
+    }
+    return true
   }
 
   beginEyeView(): void {
@@ -365,8 +490,15 @@ export class CameraSystem extends SceneSystem {
    * resets orthographic zoom, clears held pan/pointer state, and flushes damping.
    */
   resetForStation(): void {
+    if (this.walkExitSwoop) {
+      this.camera.near = this.walkExitSwoop.saved.near
+      this.camera.fov = this.walkExitSwoop.saved.fov
+      this.camera.updateProjectionMatrix()
+      this.walkExitSwoop = null
+    }
     if (this.walkView) {
       this.camera.near = this.walkView.saved.near
+      this.camera.fov = this.walkView.saved.fov
       this.camera.updateProjectionMatrix()
       this.walkView = null
     }
@@ -468,6 +600,7 @@ export class CameraSystem extends SceneSystem {
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault()
     if (this.eyeView || this.walkView) return
+    if (this.walkExitSwoop) this.cancelWalkExitSwoop()
     this.zoomBy(Math.exp(e.deltaY * 0.001))
   }
 

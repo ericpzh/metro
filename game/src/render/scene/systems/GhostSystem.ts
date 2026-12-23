@@ -112,8 +112,17 @@ export class GhostSystem extends SceneSystem {
   private roadNodes: THREE.InstancedMesh | null = null
   private roadNodeKey = ''
   private walkDropGroup: THREE.Group | null = null
+  private walkDropOuter: THREE.Group | null = null
+  private walkDropRipple: THREE.Mesh | null = null
+  private walkDropCenter: THREE.Mesh | null = null
   private walkDropRingMat: THREE.MeshBasicMaterial | null = null
   private walkDropDiscMat: THREE.MeshBasicMaterial | null = null
+  private walkDropRippleMat: THREE.MeshBasicMaterial | null = null
+  private walkDropTargetPos = new THREE.Vector3()
+  private walkDropCurPos = new THREE.Vector3()
+  private walkDropHasPos = false
+  private walkDropValid = true
+  private walkDropAnimT = 0
   private walkDropHighlight: THREE.InstancedMesh | null = null
   private walkDropHighlightCap = 0
 
@@ -121,6 +130,7 @@ export class GhostSystem extends SceneSystem {
   setWalkDropRing(target: { x: number; y: number; z: number; valid: boolean } | null): void {
     if (!target) {
       if (this.walkDropGroup) this.walkDropGroup.visible = false
+      this.walkDropHasPos = false
       return
     }
     if (!this.walkDropGroup) {
@@ -129,7 +139,7 @@ export class GhostSystem extends SceneSystem {
       const ringMat = new THREE.MeshBasicMaterial({
         color: 0x24d17c,
         transparent: true,
-        opacity: 0.95,
+        opacity: 0.96,
         depthWrite: false,
         side: THREE.DoubleSide,
       })
@@ -140,21 +150,82 @@ export class GhostSystem extends SceneSystem {
         depthWrite: false,
         side: THREE.DoubleSide,
       })
-      const outer = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 36), ringMat)
+      const rippleMat = new THREE.MeshBasicMaterial({
+        color: 0x24d17c,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+      // Segmented 16-dash rotating outer ring (like Google Maps Pegman drop halo)
+      const outer = new THREE.Group()
+      const dashes = 16
+      const arcSpan = (Math.PI * 2) / dashes
+      for (let i = 0; i < dashes; i++) {
+        const dashGeo = new THREE.RingGeometry(0.42, 0.55, 4, 1, i * arcSpan, arcSpan * 0.58)
+        outer.add(new THREE.Mesh(dashGeo, ringMat))
+      }
       const inner = new THREE.Mesh(new THREE.CircleGeometry(0.42, 36), discMat)
+      const ripple = new THREE.Mesh(new THREE.RingGeometry(0.48, 0.57, 36), rippleMat)
+      ripple.position.z = 0.002
       const center = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), ringMat)
-      center.position.z = 0.005
-      group.add(inner, outer, center)
+      center.position.z = 0.006
+      group.add(inner, outer, ripple, center)
       this.ctx.scene.add(group)
       this.walkDropGroup = group
+      this.walkDropOuter = outer
+      this.walkDropRipple = ripple
+      this.walkDropCenter = center
       this.walkDropRingMat = ringMat
       this.walkDropDiscMat = discMat
+      this.walkDropRippleMat = rippleMat
     }
+    this.walkDropValid = target.valid
     const color = target.valid ? 0x24d17c : 0xff4b42
     this.walkDropRingMat!.color.setHex(color)
     this.walkDropDiscMat!.color.setHex(color)
-    this.walkDropGroup.position.set(target.x, target.y, target.z + 0.04)
+    this.walkDropRippleMat!.color.setHex(color)
+    this.walkDropTargetPos.set(target.x, target.y, target.z + 0.04)
+    if (!this.walkDropHasPos || this.walkDropCurPos.distanceTo(this.walkDropTargetPos) > 6) {
+      this.walkDropCurPos.copy(this.walkDropTargetPos)
+      this.walkDropHasPos = true
+    }
+    this.walkDropGroup.position.copy(this.walkDropCurPos)
     this.walkDropGroup.visible = true
+  }
+
+  isWalkDropRingActive(): boolean {
+    return this.walkDropGroup !== null && this.walkDropGroup.visible
+  }
+
+  /** Animate smooth glide, rotating dashed halo, and pulsing ripple on the 3D Pegman ring. */
+  tickWalkDropRing(dt: number): void {
+    if (!this.walkDropGroup || !this.walkDropGroup.visible) return
+    const step = Math.max(0, Math.min(0.05, dt))
+    this.walkDropAnimT += step
+    const glide = 1 - Math.exp(-step * 22)
+    this.walkDropCurPos.lerp(this.walkDropTargetPos, glide)
+    this.walkDropGroup.position.copy(this.walkDropCurPos)
+    if (this.walkDropOuter) {
+      this.walkDropOuter.rotation.z += step * (this.walkDropValid ? 1.35 : 0.45)
+      const pulse = this.walkDropValid ? 1 + Math.sin(this.walkDropAnimT * 5.2) * 0.06 : 0.94
+      this.walkDropOuter.scale.setScalar(pulse)
+    }
+    if (this.walkDropCenter) {
+      const cScale = 1 + Math.sin(this.walkDropAnimT * 6.5) * 0.16
+      this.walkDropCenter.scale.setScalar(cScale)
+    }
+    if (this.walkDropRipple && this.walkDropRippleMat) {
+      if (this.walkDropValid) {
+        const cycle = (this.walkDropAnimT * 0.95) % 1
+        const ease = 1 - (1 - cycle) ** 2
+        this.walkDropRipple.visible = true
+        this.walkDropRipple.scale.setScalar(0.9 + ease * 1.45)
+        this.walkDropRippleMat.opacity = (1 - cycle) * 0.65
+      } else {
+        this.walkDropRipple.visible = false
+      }
+    }
   }
 
   /** Translucent cyan highlight over walkable floor tiles during Pegman drop-in (like Google Maps blue streets). */
@@ -1231,15 +1302,20 @@ export class GhostSystem extends SceneSystem {
 
   override dispose(): void {
     if (this.walkDropGroup) {
-      for (const child of this.walkDropGroup.children) {
+      this.walkDropGroup.traverse((child) => {
         if (child instanceof THREE.Mesh) child.geometry.dispose()
-      }
+      })
       this.walkDropRingMat?.dispose()
       this.walkDropDiscMat?.dispose()
+      this.walkDropRippleMat?.dispose()
       this.walkDropGroup.removeFromParent()
       this.walkDropGroup = null
+      this.walkDropOuter = null
+      this.walkDropRipple = null
+      this.walkDropCenter = null
       this.walkDropRingMat = null
       this.walkDropDiscMat = null
+      this.walkDropRippleMat = null
     }
     if (this.walkDropHighlight) {
       this.walkDropHighlight.removeFromParent()

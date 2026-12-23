@@ -3,7 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { msg } from '../sim/i18n.ts'
 import type { WalkHudState } from '../sim/walkMode.ts'
 import { useStore } from '../app/store.ts'
-import { WalkPegmanOverlay, type WalkDropCursorInfo } from '../app/windows/WalkPegmanOverlay.tsx'
+import {
+  WalkPegmanOverlay,
+  WalkPegmanPlunge,
+  type WalkDropBurstInfo,
+  type WalkDropCursorInfo,
+} from '../app/windows/WalkPegmanOverlay.tsx'
 import { WalkViewShell } from '../app/windows/WalkViewShell.tsx'
 import { stationBridge } from './stationBridge.ts'
 import { parseWalkHostState, type WalkHostDropTarget, type WalkHostState } from './walkHostState.ts'
@@ -36,6 +41,8 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
     floorLabel: '',
     floorZ: 0,
   })
+  const [dropBurst, setDropBurst] = useState<WalkDropBurstInfo | null>(null)
+  const burstSeqRef = useRef(0)
   const lastHostPhaseRef = useRef<'off' | 'dropping' | 'walking'>('off')
   const keysRef = useRef<Set<string>>(new Set())
   const lastInputRef = useRef<{ fwd: number; right: number; sprint: boolean }>({ fwd: 0, right: 0, sprint: false })
@@ -150,6 +157,11 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
           if (res?.accepted) {
             const parsed = parseWalkHostState(res.walk)
             const hud = parsed?.hud ?? DEFAULT_HUD
+            const id = ++burstSeqRef.current
+            setDropBurst({ id, clientX, clientY })
+            window.setTimeout(() => {
+              setDropBurst((prev) => (prev && prev.id === id ? null : prev))
+            }, 420)
             lastHostPhaseRef.current = 'walking'
             useStore.getState().enterWalkMode({ x: hud.x, y: hud.y, footZ: hud.footZ, yaw: 0 })
           } else {
@@ -323,15 +335,18 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
   if (walkPhase === 'walking') {
     const hud = hostState?.hud ?? DEFAULT_HUD
     return (
-      <WalkViewShell
-        hud={hud}
-        freeCursor={hostState?.cursorLocked === false}
-        unityHost
-        onClose={() => exitWalk(false)}
-        onRelocate={() => exitWalk(true)}
-        onInteractElevator={() => { stationBridge.send('walk.interact', {}) }}
-        onSelectLiftFloor={(levelIndex) => { stationBridge.send('walk.liftFloor', { levelIndex }) }}
-      />
+      <>
+        <WalkViewShell
+          hud={hud}
+          freeCursor={hostState?.cursorLocked === false}
+          unityHost
+          onClose={() => exitWalk(false)}
+          onRelocate={() => exitWalk(true)}
+          onInteractElevator={() => { stationBridge.send('walk.interact', {}) }}
+          onSelectLiftFloor={(levelIndex) => { stationBridge.send('walk.liftFloor', { levelIndex }) }}
+        />
+        {dropBurst && <WalkPegmanPlunge burst={dropBurst} />}
+      </>
     )
   }
 

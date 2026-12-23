@@ -4650,6 +4650,38 @@ input.tileSlider {
 }
 .walkDropCancelBtn svg { width: 16px; height: 16px; }
 
+@keyframes walkRingSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes walkRingRipple {
+  0% { transform: scale(0.75); opacity: 0.72; }
+  100% { transform: scale(2.05); opacity: 0; }
+}
+@keyframes walkPegPop {
+  0% { transform: scale(0.45) translateY(16px); opacity: 0; }
+  65% { transform: scale(1.12) translateY(-4px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+@keyframes walkPegPlungeAnim {
+  0% { transform: translateY(-28px) scale(1.04, 1.04); opacity: 1; }
+  38% { transform: translateY(2px) scale(1.26, 0.66); opacity: 1; }
+  62% { transform: translateY(-3px) scale(0.86, 1.14); opacity: 0.9; }
+  100% { transform: translateY(6px) scale(0.18, 0.18); opacity: 0; }
+}
+@keyframes walkShockwaveAnim {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0.92; }
+  100% { transform: translate(-50%, -50%) scale(3.1); opacity: 0; }
+}
+@keyframes walkToolbarIn {
+  from { transform: translateY(-100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes walkFooterIn {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
 .walkPegmanCursor {
   position: fixed;
   transform: translate(-50%, -50%);
@@ -4657,37 +4689,63 @@ input.tileSlider {
   display: flex;
   flex-direction: column;
   align-items: center;
+  animation: walkPegPop 190ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+.walkPegmanRipple {
+  position: absolute;
+  top: -20px;
+  left: -20px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid rgba(36, 209, 124, 0.85);
+  opacity: 0;
+}
+.walkPegmanCursor.valid .walkPegmanRipple {
+  animation: walkRingRipple 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 .walkPegmanRing {
   position: absolute;
-  top: -18px;
-  left: -18px;
-  width: 36px;
-  height: 36px;
+  top: -20px;
+  left: -20px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  border: 2px dashed rgba(36, 209, 124, 0.95);
-  background: radial-gradient(circle, rgba(36, 209, 124, 0.38) 0%, rgba(36, 209, 124, 0.0) 72%);
-  box-shadow: 0 0 14px rgba(36, 209, 124, 0.45);
+  border: 2.5px dashed rgba(36, 209, 124, 0.96);
+  background: radial-gradient(circle, rgba(36, 209, 124, 0.42) 0%, rgba(36, 209, 124, 0.0) 72%);
+  box-shadow: 0 0 18px rgba(36, 209, 124, 0.55);
+  animation: walkRingSpin 5.5s linear infinite;
 }
 .walkPegmanCursor.invalid .walkPegmanRing {
   border-color: rgba(255, 75, 66, 0.95);
   background: radial-gradient(circle, rgba(255, 75, 66, 0.34) 0%, rgba(255, 75, 66, 0.0) 72%);
   box-shadow: 0 0 12px rgba(255, 75, 66, 0.4);
+  animation-duration: 11s;
+}
+.walkPegmanShadow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 24px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0) 72%);
+  transform: translate(-50%, -50%);
 }
 .walkPegmanBody {
   position: relative;
-  transform-origin: 50% 95%;
+  transform-origin: 50% 16%;
   margin-top: -54px;
-  transition: transform 60ms linear;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+  will-change: transform;
+  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.42));
 }
 .walkPegmanFigure {
-  width: 36px;
-  height: 48px;
+  width: 38px;
+  height: 50px;
   display: block;
 }
 .walkPegmanBadge {
-  margin-top: 22px;
+  margin-top: 24px;
   padding: 2px 8px;
   font-size: 11px;
   font-weight: 600;
@@ -4696,6 +4754,35 @@ input.tileSlider {
   color: #80f5b8;
   border: 1px solid rgba(36, 209, 124, 0.65);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.walkPegmanPlunge {
+  position: fixed;
+  pointer-events: none;
+}
+.walkDropShockwave {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid rgba(36, 209, 124, 0.95);
+  box-shadow: 0 0 20px rgba(36, 209, 124, 0.7);
+  animation: walkShockwaveAnim 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.walkDropShockwaveInner {
+  border-color: rgba(110, 198, 255, 0.92);
+  border-width: 2px;
+  animation-delay: 65ms;
+  animation-duration: 340ms;
+}
+.walkPegmanPlungeBody {
+  position: absolute;
+  left: -19px;
+  top: -48px;
+  transform-origin: 50% 92%;
+  animation: walkPegPlungeAnim 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .walkViewer {
@@ -4718,6 +4805,7 @@ input.tileSlider {
   border-bottom: 1px solid var(--border, #426078);
   pointer-events: auto;
   zoom: var(--ui-scale, 1);
+  animation: walkToolbarIn 380ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
 }
 .walkToolbarTitle {
   display: flex;
@@ -4886,6 +4974,7 @@ input.tileSlider {
   border-top: 1px solid var(--border, #426078);
   pointer-events: auto;
   zoom: var(--ui-scale, 1);
+  animation: walkFooterIn 380ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
 }
 :root[data-ui-theme="studio"] .walkFooter { color: var(--muted); }
 
