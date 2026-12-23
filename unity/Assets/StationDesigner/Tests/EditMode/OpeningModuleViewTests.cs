@@ -2931,6 +2931,60 @@ public class OpeningModuleViewTests {
             float topInHolder = leaf.Closed.y + meshBounds.max.y;
             AssertNear("half-height leaf top frame " + leaf.Name, expectedTop, topInHolder, 1e-3f);
             AssertNear("half-height leaf cap depth " + leaf.Name, .06f, meshBounds.size.z, 1e-3f);
+            // Sliding leaf frame and glass must stay strictly on the track side of fixed posts (>= 2 mm clearance)
+            // and never overlap the vertical stiles at the meeting/outer edges.
+            Assert.GreaterOrEqual(Mathf.Abs(meshBounds.max.z) < Mathf.Abs(meshBounds.min.z) ? -meshBounds.max.z : meshBounds.min.z,
+                .0019f, "half-height leaf frame must maintain running clearance from fixed posts: " + leaf.Name);
+            var glassFilter = leaf.Node.GetComponentsInChildren<MeshFilter>(true)
+                .FirstOrDefault(f => f.gameObject.name.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.IsNotNull(glassFilter?.sharedMesh, "half-height leaf must carry recessed glass mesh");
+            var glassBounds = glassFilter.sharedMesh.bounds;
+            Assert.Greater(meshBounds.size.x - glassBounds.size.x, .085f,
+                "half-height leaf glass must fit strictly between the 3 cm meeting stile and 6 cm outer stile");
+        }
+    }
+
+    [Test]
+    public void FullHeightPsdMovingLeafRailsAndGlassClearVerticalStilesAndFixedPosts() {
+        var parent = Root("full-psd-leaf-clearance");
+        var palette = new OpeningPalette(shader);
+        palettes.Add(palette);
+
+        var facts = new ModuleFacts { Id = "full-psd-leaf-clearance", Type = "platform-edge", Width = 24, Depth = 1, Rotation = 0 };
+        var request = new OpeningModuleViews.OpeningRequest {
+            ModuleId = "full-psd-leaf-clearance", Type = "platform-edge", Width = 24, Depth = 1,
+            Side = "left", Psd = "full", StoreyHeight = 5, Dir = "up",
+            LineId = "1", LineColour = "#edcf3b", HasLine = true, Stock = "B", Cars = 4, ModelScale = .98f,
+            CityStyle = "guangzhou",
+        };
+        Assert.IsTrue(OpeningModuleViews.TryBuild(request, facts, new[] { facts }, catalogue, parent, palette, out var view),
+            view.Diagnostic);
+        Assert.Greater(view.Leaves.Count, 0);
+        foreach (var leaf in view.Leaves) {
+            Assert.IsNotNull(leaf.Node);
+            var filters = leaf.Node.GetComponentsInChildren<MeshFilter>(true);
+            var glass = filters.FirstOrDefault(f => f.gameObject.name.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0);
+            var steel = filters.FirstOrDefault(f => f.gameObject.name.EndsWith(" " + OpeningColour.PsdSteel, StringComparison.Ordinal));
+            var black = filters.FirstOrDefault(f => f.gameObject.name.EndsWith(" " + OpeningColour.Black, StringComparison.Ordinal));
+            Assert.IsNotNull(glass?.sharedMesh, leaf.Name + ": moving glass");
+            Assert.IsNotNull(steel?.sharedMesh, leaf.Name + ": silver outer stile");
+            Assert.IsNotNull(black?.sharedMesh, leaf.Name + ": black meeting stile and horizontal rails");
+            var gb = glass.sharedMesh.bounds;
+            var sb = steel.sharedMesh.bounds;
+            var bb = black.sharedMesh.bounds;
+            // Side="left" => toward = -1 (track is -Z in Unity holder); leaf parts sit at z <= -0.002.
+            Assert.LessOrEqual(sb.max.z, -.0019f, leaf.Name + ": silver outer stile clears fixed posts by >= 2 mm");
+            Assert.LessOrEqual(bb.max.z, -.0019f, leaf.Name + ": black frame/rails clear fixed posts by >= 2 mm");
+            Assert.LessOrEqual(gb.max.z, -.010f, leaf.Name + ": moving glass sits recessed inside track-side frame");
+            // Horizontal black rails and glass must stop before the silver outer stile (zero overlap on X).
+            bool outerIsPositiveX = sb.center.x > 0f;
+            if (outerIsPositiveX) {
+                Assert.LessOrEqual(bb.max.x, sb.min.x + 1e-4f, leaf.Name + ": black horizontal rails must not overlap silver outer stile");
+                Assert.LessOrEqual(gb.max.x, sb.min.x + 1e-4f, leaf.Name + ": moving glass must not overlap silver outer stile");
+            } else {
+                Assert.GreaterOrEqual(bb.min.x, sb.max.x - 1e-4f, leaf.Name + ": black horizontal rails must not overlap silver outer stile");
+                Assert.GreaterOrEqual(gb.min.x, sb.max.x - 1e-4f, leaf.Name + ": moving glass must not overlap silver outer stile");
+            }
         }
     }
 

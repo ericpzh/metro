@@ -421,8 +421,12 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
       const meetingFrame = slab(g, mats.black, dx + s * 0.015, leafY, leafMid, 0.03, 0.04, doorH)
       meetingFrame.name = 'psd-door-meeting-frame'
       registerDoorLeaf(meetingFrame, s, doorW / 2, leaves)
+      // Span horizontal rails strictly between the 3 cm meeting stile and 6 cm outer stile
+      // so moving leaf rails and vertical frames never share coplanar side/front/back faces.
+      const railW = Math.max(0.04, leafW - 0.09)
+      const railX = leafX - s * 0.015
       if (half) {
-        const bottomRail = slab(g, mats.black, leafX, leafY, z0 + 0.03, leafW, 0.04, 0.06)
+        const bottomRail = slab(g, mats.black, railX, leafY, z0 + 0.03, railW, 0.04, 0.06)
         bottomRail.name = 'half-door-bottom-rail'
         registerDoorLeaf(bottomRail, s, doorW / 2, leaves)
         const rail = slab(g, mats.black, leafX, leafY, z0 + halfRailTop - 0.06, leafW, 0.05, 0.12)
@@ -434,7 +438,7 @@ export function buildPsd(ctx: ModuleContext, mod: Extract<Module, { type: 'platf
       }
       if (!half) {
         for (const z of [z0 + 0.03, z0 + doorH - 0.03]) {
-          registerDoorLeaf(slab(g, frameMat, leafX, leafY, z, leafW, 0.04, 0.06), s, doorW / 2, leaves)
+          registerDoorLeaf(slab(g, frameMat, railX, leafY, z, railW, 0.04, 0.06), s, doorW / 2, leaves)
         }
       }
       const stripe = band(leafX - leafW / 2, leafX + leafW / 2, leafY - toward * 0.001, true)

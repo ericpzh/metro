@@ -280,6 +280,36 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
               assert.equal(conflict, undefined, `${stock}: no coplanar bulkhead/frame Z-fighting with cabin-floor at (${x}, ${y}), Low=${low}`)
             }
           }
+          if (!low) {
+            setDoorsSides(tierTrain, 1, 1)
+            tierTrain.updateMatrixWorld(true)
+            const w = STOCK[stock].width
+            for (const leaf of tierTrain.userData.doors) {
+              const side = leaf.userData.side
+              const inv = leaf.matrixWorld.clone().invert()
+              const leafBox = new THREE.Box3().setFromBufferAttribute(leaf.geometry.getAttribute('position'))
+              for (const child of leaf.children) {
+                if (!['cabin-door-meeting-seal', 'cabin-door-pull-rim', 'cabin-door-pull-recess', 'cabin-door-kick-rail', 'cabin-door-leaf-warnings'].includes(child.name)) continue
+                const pos = child.geometry?.getAttribute('position')
+                if (!pos) continue
+                const v = new THREE.Vector3()
+                let minShellClear = Infinity
+                const localBox = new THREE.Box3()
+                for (let i = 0; i < pos.count; i++) {
+                  v.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld)
+                  minShellClear = Math.min(minShellClear, side * v.y - carShellAt(w, v.z).y)
+                  localBox.expandByPoint(v.clone().applyMatrix4(inv))
+                }
+                assert.ok(minShellClear >= .003, `${stock} ${child.name}: clears exterior car skin when door is open (${(minShellClear * 1000).toFixed(2)} mm)`)
+                if (child.name === 'cabin-door-meeting-seal') {
+                  assert.ok(localBox.min.x >= leafBox.min.x + .0005 && localBox.max.x <= leafBox.max.x - .0005,
+                    `${stock}: cabin-door-meeting-seal stays inset from door side edge to avoid Z-fighting`)
+                }
+              }
+            }
+            setDoorsSides(tierTrain, 0, 0)
+            tierTrain.updateMatrixWorld(true)
+          }
           for (const panel of [...tierDisplays, ...tierTvs]) {
             const screen = panel.getObjectByName(`${panel.name}-screen`)
             const target = screen.getWorldPosition(new THREE.Vector3())

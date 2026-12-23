@@ -2921,6 +2921,22 @@ test('PSD thresholds are flush, meeting stiles are black and fixed pillars meet 
   }
   if(height==='half')for(const sticker of group.children.filter(p=>p.name==='psd-fixed-sticker'))assert.ok((panes[0].position.y-sticker.position.y)*toward>0.10,'stickers stay outside the pillar face without coplanar flicker')
   if(height==='half')for(const part of group.children.filter(p=>['psd-fixed-rail','psd-fixed-cap','half-door-rail','half-door-cap','psd-fixed-post','psd-section-pillar'].includes(p.name)))assert.equal(part.material,mats.black)
+  if(rot===0){
+   const frames=group.userData.doors.filter(p=>p.geometry instanceof THREE.BoxGeometry && p.name==='' && Math.abs(p.geometry.parameters.width-0.06)<1e-6 && Math.abs(p.geometry.parameters.depth-panes[0].geometry.parameters.height)<1e-6)
+   const horizRails=group.userData.doors.filter(p=>p.geometry instanceof THREE.BoxGeometry && (p.name==='half-door-bottom-rail' || (height==='full' && p.name==='' && Math.abs(p.geometry.parameters.depth-0.06)<1e-6)))
+   assert.equal(frames.length,panes.length,'each moving leaf has one outer vertical stile')
+   assert.equal(horizRails.length,panes.length*(height==='full'?2:1),'each moving leaf has trimmed horizontal rails')
+   for(const rail of horizRails){
+    const rb=box(rail)
+    for(const stile of [...stiles,...frames]){
+     const sb=box(stile)
+     const ox=Math.min(rb.max.x,sb.max.x)-Math.max(rb.min.x,sb.min.x)
+     const oy=Math.min(rb.max.y,sb.max.y)-Math.max(rb.min.y,sb.min.y)
+     const oz=Math.min(rb.max.z,sb.max.z)-Math.max(rb.min.z,sb.min.z)
+     assert.ok(!(ox>1e-5 && oy>1e-5 && oz>1e-5),'moving leaf horizontal rails must stay strictly between meeting and outer vertical stiles')
+    }
+   }
+  }
   const strips=group.children.filter(p=>p.name==='psd-warning-strip')
   assert.equal(strips.length,panes.length/2,'red warning strips span only the clear train doorways')
   for(const strip of strips){

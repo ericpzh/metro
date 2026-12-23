@@ -1645,57 +1645,69 @@ namespace Metro.App {
                         (side == 0 ? "-left" : "-right"), Local(leafX, layout.LeafY, layout.LeafMid));
                     if (node == null) continue;
                     var parts = new OpeningBuilder(node, paint);
+                    // 2 mm track-side running clearance prevents coplanar Z-fighting where sliding
+                    // leaves pass behind fixed posts and pillars, while staying inside the platform cell.
+                    const float leafClearance = .002f;
+                    float frameCenterY = leafClearance + frameDepth * .5f;
+                    // Span glazing and horizontal rails strictly between the 3 cm meeting stile and
+                    // 6 cm outer stile so neither glass nor rails Z-fight the vertical frames.
+                    float innerWidth = Mathf.Max(.04f, opening.LeafWidth - .09f);
+                    float innerX = -sign * .015f;
+                    float paneHeight = Mathf.Max(.04f, layout.DoorHeight - (half ? .06f : .12f));
+                    float paneZ = half ? .03f : 0f;
                     parts.Part("psd-door-glass", OpeningPartRole.Glass);
-                    parts.Box(OpeningColour.MovingGlass, Vector3.zero, LocalSize(opening.LeafWidth, .02f, layout.DoorHeight));
-                    // All opaque fittings sit track-side of their glass plane, kept strictly
-                    // inside the platform cell (`<= -0.05 m` from the track boundary) so wide
-                    // Type-A plug doors clear the PSD frame even on dual-platform 3 m beds.
+                    parts.Box(OpeningColour.MovingGlass, Local(innerX, toward * frameCenterY, paneZ),
+                        LocalSize(innerWidth, .012f, paneHeight));
+                    // All opaque fittings sit track-side of the fixed-post plane (`leafClearance`),
+                    // kept inside the platform cell so wide Type-A plug doors clear the PSD frame.
                     parts.Part("psd-door-frame", OpeningPartRole.Frame);
                     float frameX = sign * (opening.Width * .5f + .20f - .03f - opening.LeafWidth * .5f);
-                    parts.Box(half ? OpeningColour.Black : OpeningColour.PsdSteel, Local(frameX, toward * (frameDepth * .5f), 0f),
+                    parts.Box(half ? OpeningColour.Black : OpeningColour.PsdSteel, Local(frameX, toward * frameCenterY, 0f),
                         LocalSize(.06f, frameDepth, layout.DoorHeight));
-                    parts.Box(OpeningColour.Black, Local(sign * .015f - sign * opening.LeafWidth * .5f, toward * (frameDepth * .5f), 0f),
+                    parts.Box(OpeningColour.Black, Local(sign * .015f - sign * opening.LeafWidth * .5f, toward * frameCenterY, 0f),
                         LocalSize(.03f, frameDepth, layout.DoorHeight));
                     if (!half) {
-                        parts.Box(OpeningColour.Black, Local(0f, toward * (frameDepth * .5f), z0 + .03f - layout.LeafMid),
-                            LocalSize(opening.LeafWidth, frameDepth, .06f));
-                        parts.Box(OpeningColour.Black, Local(0f, toward * (frameDepth * .5f), z0 + layout.DoorHeight - .03f - layout.LeafMid),
-                            LocalSize(opening.LeafWidth, frameDepth, .06f));
+                        parts.Box(OpeningColour.Black, Local(innerX, toward * frameCenterY, z0 + .03f - layout.LeafMid),
+                            LocalSize(innerWidth, frameDepth, .06f));
+                        parts.Box(OpeningColour.Black, Local(innerX, toward * frameCenterY, z0 + layout.DoorHeight - .03f - layout.LeafMid),
+                            LocalSize(innerWidth, frameDepth, .06f));
                     } else {
                         parts.Part("half-door-bottom-rail", OpeningPartRole.Frame);
-                        parts.Box(OpeningColour.Black, Local(0f, toward * (frameDepth * .5f), z0 + .03f - layout.LeafMid),
-                            LocalSize(opening.LeafWidth, frameDepth, .06f));
+                        parts.Box(OpeningColour.Black, Local(innerX, toward * frameCenterY, z0 + .03f - layout.LeafMid),
+                            LocalSize(innerWidth, frameDepth, .06f));
                         parts.Part("half-door-rail", OpeningPartRole.Frame);
-                        parts.Box(OpeningColour.Black, Local(0f, toward * .025f, z0 + halfRailTop - .06f - layout.LeafMid),
+                        parts.Box(OpeningColour.Black, Local(0f, toward * (leafClearance + .025f), z0 + halfRailTop - .06f - layout.LeafMid),
                             LocalSize(opening.LeafWidth, .05f, .12f));
                         parts.Part("half-door-cap", OpeningPartRole.Frame);
-                        parts.Box(OpeningColour.Black, Local(0f, toward * .03f, z0 + PsdHalfHeight - .025f - layout.LeafMid),
+                        parts.Box(OpeningColour.Black, Local(0f, toward * (leafClearance + .03f), z0 + PsdHalfHeight - .025f - layout.LeafMid),
                             LocalSize(opening.LeafWidth, .06f, .05f));
                     }
-                    // The decals sit on the platform face of the glass and slide with the leaf.
-                    float leafStart = leafX - opening.LeafWidth * .5f;
-                    float leafEnd = leafX + opening.LeafWidth * .5f;
+                    // The decals sit on the platform face of the recessed moving glass (clear of fixed posts) and slide with the leaf.
+                    float decalBandOffset = leafClearance + frameDepth * .5f - .007f;
+                    float decalOverlayOffset = leafClearance + frameDepth * .5f - .008f;
+                    float bandStart = leafX + innerX - innerWidth * .5f;
+                    float bandEnd = leafX + innerX + innerWidth * .5f;
                     AddDecalSlot(view.decals, node, PsdHeaderKind.DoorBand, opening.Index,
-                        leafStart, leafEnd, layout.LeafY - toward * .011f, bandMid,
+                        bandStart, bandEnd, layout.LeafY + toward * decalBandOffset, bandMid,
                         bandHeight, decalFacing, 640, 128, 1f, false, view.Header,
-                        Local(0f, -toward * .011f, bandMid - layout.LeafMid));
-                    float warningW = Mathf.Min(.52f * decalScale, opening.LeafWidth - .1f);
+                        Local(innerX, toward * decalBandOffset, bandMid - layout.LeafMid));
+                    float warningW = Mathf.Min(.52f * decalScale, innerWidth - .04f);
                     if (warningW > .05f) {
                         float warningMid = z0 + 1.88f * decalScale;
                         AddDecalSlot(view.decals, node, PsdHeaderKind.DoorWarning, opening.Index,
-                            leafX - warningW * .5f, leafX + warningW * .5f, layout.LeafY - toward * .012f,
+                            leafX + innerX - warningW * .5f, leafX + innerX + warningW * .5f, layout.LeafY + toward * decalOverlayOffset,
                             warningMid, warningW * .75f, decalFacing, 640, 480, 1f, true, view.Header,
-                            Local(0f, -toward * .012f, warningMid - layout.LeafMid));
+                            Local(innerX, toward * decalOverlayOffset, warningMid - layout.LeafMid));
                     }
-                    float arrowSize = Mathf.Min(.24f * decalScale, opening.LeafWidth - .1f);
+                    float arrowSize = Mathf.Min(.24f * decalScale, innerWidth - .04f);
                     if (arrowSize > .05f) {
                         float arrowMid = z0 + 1.48f * decalScale;
                         int arrowSign = (toward < 0f ? -1 : 1) * (sign < 0f ? -1 : 1);
                         var arrowKind = arrowSign < 0 ? PsdHeaderKind.DoorArrowLeft : PsdHeaderKind.DoorArrowRight;
                         AddDecalSlot(view.decals, node, arrowKind, opening.Index,
-                            leafX - arrowSize * .5f, leafX + arrowSize * .5f, layout.LeafY - toward * .012f,
+                            leafX + innerX - arrowSize * .5f, leafX + innerX + arrowSize * .5f, layout.LeafY + toward * decalOverlayOffset,
                             arrowMid, arrowSize, decalFacing, 256, 256, 1f, true, view.Header,
-                            Local(0f, -toward * .012f, arrowMid - layout.LeafMid));
+                            Local(innerX, toward * decalOverlayOffset, arrowMid - layout.LeafMid));
                     }
                     parts.Finish(request.ModuleId + " leaf");
                     view.leaves.Add(new OpeningLeaf {

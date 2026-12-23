@@ -231,18 +231,21 @@ export function buildCabinDoorLeaf(door: THREE.Mesh, mats: ModelMaterials, refit
 
   if (!isHighDetail()) return
 
-  const meetingEdge = -leaf * (width / 2 - .009)
-  const meeting = slab(door, mats.rubber, meetingEdge, -side * .026, 0, .018, .006, height - .018)
+  // Keep all interior door fittings proud of the leaf inner face (-0.025), inset from the
+  // vertical meeting edge so they never Z-fight the leaf side face, and within 6 mm of the
+  // inner face so they clear the exterior car skin/livery when plugged open (+0.010 m).
+  const meetingEdge = -leaf * (width / 2 - .0095)
+  const meeting = slab(door, mats.rubber, meetingEdge, -side * .028, 0, .017, .005, height - .018)
   meeting.name = 'cabin-door-meeting-seal'
   const pullX = -leaf * (width / 2 - .043)
   const pullRim = roundedPlate(.046, .156, .012)
   pullRim.holes.push(roundedPlate(.026, .128, .007))
-  plate(door, refit.brushed, pullRim, side, pullX, -side * .036, -.035, 'cabin-door-pull-rim')
-  plate(door, mats.trainDark, roundedPlate(.029, .131, .008), side, pullX, -side * .028, -.035, 'cabin-door-pull-recess')
-  const kickRail = slab(door, refit.brushed, 0, -side * .029, -height / 2 + .13, width - .028, .012, .037)
+  plate(door, refit.brushed, pullRim, side, pullX, -side * .029, -.035, 'cabin-door-pull-rim')
+  plate(door, mats.trainDark, roundedPlate(.029, .131, .008), side, pullX, -side * .0265, -.035, 'cabin-door-pull-recess')
+  const kickRail = slab(door, refit.brushed, leaf * .005, -side * .028, -height / 2 + .13, width - .040, .005, .037)
   kickRail.name = 'cabin-door-kick-rail'
   const warnings = decal(door, refit.doorDecals, leaf === -side ? 'caution' : 'prohibition', side,
-    -leaf * (width / 2 - .05), -side * .028, .585, .072, .25)
+    -leaf * (width / 2 - .05), -side * .027, .585, .072, .25)
   warnings.name = 'cabin-door-leaf-warnings'
 }
 
