@@ -65,7 +65,7 @@ namespace Metro.Editor {
             new CompareSubject {
                 Id = "woman-commuter-walk",
                 Title = "Passenger · Lin (Cream shirt + Handbag · Walk)",
-                Notes = "Adult female Daywear shirt with integrated fold shading, left handbag, black F08 hair, relaxed fingers + walk stride",
+                Notes = "Adult female Daywear shirt with integrated fold shading, left handbag, black F08 hair, handle grip + walk stride",
                 Type = AnimePersonType.Passenger,
                 Body = AnimePersonBody.Woman,
                 OutfitId = "cream-navy",
@@ -386,7 +386,7 @@ namespace Metro.Editor {
                     var contactRig = Activator.CreateInstance(contactRigType, rigGo.transform, bones);
                     var emptyContact = Activator.CreateInstance(contactStructType);
                     bool neutral = subj.ClipName == "Idle" || subj.ClipName.StartsWith("Walk", StringComparison.Ordinal);
-                    applyMethod.Invoke(contactRig, new[] { emptyContact, (object)neutral });
+                    applyMethod.Invoke(contactRig, new[] { emptyContact, (object)neutral, subj.BagId });
                 }
 
                 AnimeSkirtDrape.Apply(bodySkin, bones, subj.ClipName, subj.BagId);

@@ -468,6 +468,18 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
   });
 }
 
+// Tail of the palette: one bind-space handle grip per body. The shader
+// composes just the carrying fingers with the current animated wrist.
+for (const key of BODY_ORDER) {
+  const rig = buildBodyRig(manifest.bodies.find(b => b.key === key));
+  rig.contactRig.left.grip();
+  rig.contactRig.right.grip();
+  const block = new Float32Array(boneCount * 12);
+  writeSkinFrame(block, 0, rig);
+  allFrameBlocks.push(block);
+  totalFrames++;
+}
+
 // Pack clips.bin (header + float16 bone matrices, zlib-deflated)
 const totalMatrixFloats = totalFrames * boneCount * 12;
 const clipHalfs = new Uint16Array(totalMatrixFloats);

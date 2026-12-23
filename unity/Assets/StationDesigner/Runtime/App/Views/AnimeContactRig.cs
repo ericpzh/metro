@@ -66,8 +66,16 @@ namespace Metro.App.Views {
 
             void Flex(int i, float degrees) => b[start + i].localRotation = Quaternion.AngleAxis(degrees, axis);
 
-            public void Relax(bool swing) {
-                if (!relaxed) {
+            public void Relax(bool swing, bool grip = false) {
+                if (grip) {
+                    // Hook the fingertips back under the handle, with a tighter little finger.
+                    Flex(0, 30); Flex(1, 36);
+                    for (int j = 0; j < 4; j++) {
+                        int i = 2 + 3 * j;
+                        Flex(i, 65 + 3 * j); Flex(i + 1, 83 + j); Flex(i + 2, 47 + 2 * j);
+                    }
+                    relaxed = false;
+                } else if (!relaxed) {
                     Flex(0, 11); Flex(1, 8);
                     for (int j = 0; j < 4; j++) {
                         int i = 2 + 3 * j;
@@ -164,8 +172,9 @@ namespace Metro.App.Views {
 
         Vector3 RigSpace(Vector3 metres) => root.InverseTransformVector(root.rotation * metres);
 
-        public void Apply(in AnimeContact contact, bool neutral) {
-            left.Relax(neutral); right.Relax(neutral);
+        public void Apply(in AnimeContact contact, bool neutral, string bag = null) {
+            left.Relax(neutral, bag is "handbag-left" or "purse-left");
+            right.Relax(neutral, bag is "handbag-right" or "purse-right");
             if (contact.Mode == AnimeContact.Kind.Stairs) {
                 Stairs(contact);
                 return;

@@ -169,6 +169,17 @@ class ArticulatedHand {
     this.b[this.start + offset].quaternion.setFromAxisAngle(this.axis, degrees * DEG2RAD);
   }
 
+  grip() {
+    this.flex(0, 30);
+    this.flex(1, 36);
+    for (let j = 0; j < 4; j++) {
+      const i = 2 + 3 * j;
+      this.flex(i, 65 + 3 * j);
+      this.flex(i + 1, 83 + j);
+      this.flex(i + 2, 47 + 2 * j);
+    }
+  }
+
   relax(swing) {
     // Always set relaxed curl because loader.sampleClip resets finger bones to identity each frame
     this.flex(0, 11);

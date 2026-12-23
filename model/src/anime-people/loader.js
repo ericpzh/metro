@@ -452,6 +452,14 @@ export class AnimeCharacterRig {
       }
     }
 
+    const held = /^(?:handbag|purse)-(left|right)$/.exec(this.currentSpec?.bagId);
+    if (held && this.contactRig) {
+      const hand = this.contactRig[held[1]];
+      if (!(contact?.amount > 0 && contact.side === hand.side && contact.mode !== 'stairs')) {
+        hand.grip();
+        hand.wrist.updateWorldMatrix(false, true);
+      }
+    }
     if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(meta.name);
     return { t, duration, loop: meta.loop };
   }

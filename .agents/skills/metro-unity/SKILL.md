@@ -17,6 +17,12 @@ Station Designer Unity 6 URP port under `unity/` and `tools/unity-parity/`.
 
 ## Anime animation contacts
 
+Pass the passenger's `BagId` to `AnimeContactRig.Apply` in gameplay, studio
+captures and comparison snapshots. Only a handbag or purse closes the carrying
+hand. Keep the handle pivot and wrist swing independent. Check the fingers
+around the handle in the side view of `woman-commuter-walk` at 0.28 s and
+the seated purse in `girl-skirt-sit`. Verify the hand releases on a bag swap.
+
 Trace interaction IDs, physical gate direction and destination floor from
 `StationServiceRuntime` through `StationPassengerFrame` and `SessionPassengerFeed`.
 Payment keeps the gate ID after admission clears the server. In

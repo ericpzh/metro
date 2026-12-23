@@ -264,6 +264,24 @@ test('long skirt rolls over the knees, hangs below them and releases when standi
   }
 });
 
+test('only the hand carrying a handle curls, and switching bags releases it', async () => {
+  const m = loadManifest();
+  const rig = new AnimeCharacterRig(fileStore(m));
+  const spec = generateAnimePerson(m, { type: 'passenger', seed: 101, body: 'woman' });
+  for (const bagId of ['handbag-left', 'purse-right', 'none']) {
+    await rig.applySpec({ ...spec, outfitId: 'cream-navy', bagId });
+    for (const clip of ['Walk', 'Idle', 'Sit']) {
+      rig.sampleClip(clip, .28);
+      for (const [side, start] of [['left', 22], ['right', 36]]) {
+        for (let j = 0; j < 4; j++) {
+          const bend = 2 * Math.acos(rig.bones[start + 3 + j * 3].quaternion.w);
+          assert.equal(bend > 1, bagId.endsWith(side), `${clip} ${bagId} ${side} digit ${j}`);
+        }
+      }
+    }
+  }
+});
+
 test('swapping outfit or switching passenger to staff mid-walk preserves bind-pose boneInverses', async () => {
   const m = loadManifest();
   const rig = new AnimeCharacterRig(fileStore(m));

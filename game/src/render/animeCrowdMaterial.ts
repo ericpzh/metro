@@ -328,9 +328,19 @@ export function createAnimeCrowdMaterial(
           float w = weights[k];
           if (w <= 0.0001) continue;
           vec4 r0, r1, r2;
-          sampleAnimatedBone(bones[k], bodyIdx, r0, r1, r2);
-          outPos += vec3(dot(r0, p4), dot(r1, p4), dot(r2, p4)) * w;
-          outNorm += vec3(dot(r0.xyz, norm), dot(r1.xyz, norm), dot(r2.xyz, norm)) * w;
+          int joint = bones[k];
+          vec4 point = p4;
+          vec3 normalDir = norm;
+          ${kind === 'outfit' ? `
+          if (joint >= 22 && (joint < 36 ? animeTile.w > 0.5 : animeTile.w < -0.5)) {
+            fetchBoneRows(${meta.totalFrames - meta.bodies.length} + bodyIdx, joint, r0, r1, r2);
+            point.xyz = vec3(dot(r0, p4), dot(r1, p4), dot(r2, p4));
+            normalDir = vec3(dot(r0.xyz, norm), dot(r1.xyz, norm), dot(r2.xyz, norm));
+            joint = joint < 36 ? 13 : 17;
+          }` : ''}
+          sampleAnimatedBone(joint, bodyIdx, r0, r1, r2);
+          outPos += vec3(dot(r0, point), dot(r1, point), dot(r2, point)) * w;
+          outNorm += vec3(dot(r0.xyz, normalDir), dot(r1.xyz, normalDir), dot(r2.xyz, normalDir)) * w;
         }
         float nLen = length(outNorm);
         outNorm = nLen > 1e-5 ? outNorm / nLen : vec3(0.0, 1.0, 0.0);

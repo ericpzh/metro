@@ -916,7 +916,9 @@ export class CrowdSystem extends SceneSystem {
           group.outfit.setX(slot, spec.outfitIndex)
           const lib = PASSENGER_LIBRARY[spec.outfitIndex]
           group.animePart.setXYZW(slot, spec.outfitIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
-          group.animeTile.setXYZW(slot, lib.tileX, lib.tileY, lib.sheet, 0)
+          const grip = spec.bagType === 'handbag' || spec.bagType === 'purse'
+            ? (spec.bagSide === 'left' ? 1 : -1) : 0
+          group.animeTile.setXYZW(slot, lib.tileX, lib.tileY, lib.sheet, grip)
           group.hairPart.setXYZW(slot, spec.hairIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
           this.passengerColor.setRGB(appearance[4], appearance[4], appearance[4])
           group.mesh.setColorAt(slot, this.passengerColor)

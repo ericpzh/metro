@@ -130,6 +130,14 @@ HTTP Range (`206`) `/unity-captures/*` serving backed by
 
 ### Character review after a rebake
 
+Keep `contact-rig.js` grip angles aligned with Unity's `AnimeContactRig`.
+The model lab poses fingers live. The game samples one grip frame per body
+at the end of the palette and applies it relative to the animated wrist.
+`animeTile.w` selects left (+1), right (-1) or no grip (0). After changing
+the pose, run `node tools/bake-anime-game-pack.mjs` and keep `clips.bin` and
+`anime-crowd-meta.ts` together. Inspect both hands in the game and lab during
+walking and sitting, including a swap from handbag to purse to empty hands.
+
 Run `node --test model/test/anime-people.test.mjs` to check triangle indices,
 finite positions and skin weights across the exported library. In `/anime-compare`
 inspect the dyed trench ponytail, commuter crop and Guangzhou store clerk neckline

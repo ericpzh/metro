@@ -123,9 +123,9 @@ namespace Metro.Editor {
                 return c;
             }
 
-            public void Apply(object rig, object contact, bool neutral) {
+            public void Apply(object rig, object contact, bool neutral, string bag) {
                 if (rig != null && contact != null && ApplyMethod != null) {
-                    ApplyMethod.Invoke(rig, new[] { contact, (object)neutral });
+                    ApplyMethod.Invoke(rig, new[] { contact, (object)neutral, bag });
                 }
             }
 
@@ -1198,7 +1198,7 @@ namespace Metro.Editor {
                     rise: rise,
                     along: along,
                     startY: startY);
-                ContactRefl.Apply(contactRig, stairsContact, neutral: true);
+                ContactRefl.Apply(contactRig, stairsContact, true, spec.BagId);
                 AnimeSkirtDrape.Apply(bodySkin, bones, "Walk", spec.BagId);
                 return;
             }
@@ -1239,7 +1239,7 @@ namespace Metro.Editor {
                     direction: dir,
                     amount: amount,
                     side: side);
-                ContactRefl.Apply(contactRig, railContact, neutral: false);
+                ContactRefl.Apply(contactRig, railContact, false, spec.BagId);
                 AnimeSkirtDrape.Apply(bodySkin, bones, clipName, spec.BagId);
                 return;
             }
@@ -1318,7 +1318,7 @@ namespace Metro.Editor {
                 }
             }
 
-            ContactRefl.Apply(contactRig, contact, neutral);
+            ContactRefl.Apply(contactRig, contact, neutral, spec.BagId);
             AnimeSkirtDrape.Apply(bodySkin, bones, resolvedClip, spec.BagId);
         }
 
