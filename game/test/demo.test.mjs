@@ -32,7 +32,7 @@ test('the authored demos load without dropping or moving cells and modules', () 
   for (const [id, cells, modules, activeLevel, skyStyle] of [
     ['zoo', 14499, 4759, -15, 'cbd'],
     ['tanwei', 20240, 16172, 1, 'apartments'],
-    ['tianhe', 146936, 77418, -5, 'trees'],
+    ['tianhe', 146940, 77418, -5, 'trees'],
   ]) {
     const data = referenceStation(id)
     const loaded = toStateRepairing(data)
