@@ -377,12 +377,18 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
     smoked bronze), `nanjing` `old` (`0.78`) & `new` (`0.74` smoked olive-bronze), and
     `zhengzhou` `new` (`0.34` clear acrylic) render translucent wings; all other city
     variants use opaque wings (`1.0`).
-- **Web 3D models (`TvmModel.ts`, `GateModel.ts`):**
+- **Web 3D models (`TvmModel.ts`, `TvmScreenArt.ts`, `GateModel.ts`):**
   - `TvmModel.ts` uses one folded cabinet for all 12 cities and tints non-Guangzhou cabinets,
     plinths, trims, consoles, bezels, instruction panels, upper bands, step dots, and
-    hoppers via `ownedMaterial`, renders a localized `256 × 64` top marquee canvas
-    (drawing city emblems via `drawMetroMark` for `shanghai`, `hangzhou`, `xian`, and
-    `zhengzhou`), and tags `userData.tvmCityStyle` + `userData.tvmLineHex`.
+    hoppers via `ownedMaterial`, renders a shared `896 × 812` bilingual touchscreen UI
+    (`TvmScreenArt.ts:drawTvmScreen` — LHS supplied city line map + QR promo + e-CNY/Alipay/Weixin
+    payment bar, RHS city emblem + current station + `¥2`–`¥20` beveled fare grid + operation
+    guide + language switch buttons) and a `512 × 128` localized top marquee
+    (`TvmScreenArt.ts:drawTvmMarquee`, drawing city emblems via `drawMetroMark` for
+    `shanghai`, `hangzhou`, `xian`, and `zhengzhou`) retained per active `(city, language)`
+    in `PlateSystem` (`livePanel = true`, repainted in place on `ensureCityMap` decode and
+    station rename), and tags `userData.tvmCityStyle` + `userData.tvmLanguage` +
+    `userData.tvmLineHex`.
     `CabinetPanels.ts` also builds the recessed doors, ventilation slots and
     fasteners on both recharge variants. The standard TVM keeps its sloped
     screen, ticket tray and marquee on Web Low detail.
@@ -406,13 +412,18 @@ styling, keep the Guangzhou GLBs, prefabs and base thumbnails byte-identical.**
     `_BaseColor`, and `_Color` and clear `baseColorTexture`,
     `_BaseMap`, and `_MainTex` (`StationTvmStyle.ApplySolidColour`) so glTFast PBR
     shaders pick up the override.
-  - **TVMs (`StationTvmStyle.cs` + `StationModuleGroups.cs`):** `"tvm"` is excluded
-    from `IsBatchableEquipment` and built via `BuildTvm` (active tier `Tvm.prefab` +
-    `StationTvmStyle.Apply`). CPU-painted `256 × 64`
-    marquee `Texture2D`s write row `0` = physical top (matching glTFast's flipped V on
-    the `tvmMarquee` mesh), bind via `StationSignMaterials.ApplyTexture`, and cache on
-    `WorldState` (`TvmMaterials`, `TvmMarquees`, `Textures`) with full disposal in
-    `Purge()`. For geometry changes, export with
+  - **TVMs (`StationTvmStyle.cs` + `StationModuleGroups.cs` + `StationExitArtwork.cs`):**
+    `"tvm"` is excluded from `IsBatchableEquipment` and built via `BuildTvm` (active
+    tier `Tvm.prefab` + `StationTvmStyle.Apply`). Both `tvm-screen` (`896 × 812`) and
+    `tvmMarquee` (`512 × 128`) load deterministic baked PNGs from
+    `Resources/TvmArt/{screen,marquee}-<city>-{zh,en}.png` (exported from
+    `TvmScreenArt.ts` via `tools/unity-assets/export-tvm-art.mjs`, vertically flipped
+    for glTFast's V=0-top UVs, uncompressed trilinear Clamp `nPOTScale: 0` sRGB via
+    `ensure-meta.mjs`), bind across all 12 cities (preserving Guangzhou's baked cabinet
+    body/console materials), cache materials on `WorldState` (`TvmMaterials`,
+    `TvmMarquees`, `Textures`) with full disposal in `Purge()`, and live-repaint
+    placed TVMs via `StationEquipmentModuleRenderer.RefreshTvmLocale` whenever
+    `exit.locale` switches between Chinese and English. For geometry changes, export with
     `node tools/unity-assets/export-display.mjs <out> --tvm-only`, replace the
     generated `tvm.glb` with its existing GUID, and rebuild tiers via
     `export-model-tiers.mjs` + `metro-unity.ps1 build-model-tiers`. Keep the named shell,

@@ -113,8 +113,11 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
   colour for the remaining 8). All 12 cities' TVMs and classic/modern turnstiles
   re-skin promoted `Tvm.prefab` / `Gate.prefab` / `GateNew.prefab` assets at runtime
   without GLB re-exports via `StationTvmStyle` (built through
-  `StationEquipmentModuleRenderer.BuildTvm` with glTFast `baseColorFactor` tinting and
-  flipped-V `256 × 64` CPU marquee textures) and `StationGateStyle` (applied before
+  `StationEquipmentModuleRenderer.BuildTvm` with glTFast `baseColorFactor` tinting,
+  baked flipped-V `Resources/TvmArt/{screen,marquee}-<city>-{zh,en}.png` bilingual
+  LHS line-map / RHS fare-grid UI and marquees across all 12 cities including Guangzhou,
+  and live `exit.locale` refresh via `StationEquipmentModuleRenderer.RefreshTvmLocale`)
+  and `StationGateStyle` (applied before
   `CompactGateInstance` with `StyleTag(city, modern, lineHex)` cache isolation,
   `StationGlass.MakeTransparent` for translucent wings, and
   `OpeningBuilder.SharedUnitCube` cabinet-bounded accents; both renderers invalidate
