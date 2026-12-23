@@ -161,15 +161,29 @@ refer to the `exit-*` and `guidepost-*` files in that city's folder under
 
 ### City-Specific Geometry Guardrails
 
+- **All 12 cities (sealed covered exit rear & column clearance):** Every city's
+  covered head-house (`有盖`) must keep its rear (`EXIT_BACK_Y`) completely sealed
+  from the plinth top (`z = 0`) to the roof/soffit underside across High, Balanced,
+  and Low (guarded by `module-build.test.mjs` rear-seal and portal-column conflict
+  tests). Re-export affected `city-exit-*.glb` models and rebuild Unity
+  `Resources/ModelTiers/{High,Balanced,Low}/CityExit*.prefab` tiers whenever canopy
+  geometry changes.
 - **Shenzhen:** Entrance badges invalidate on line colour edits. Canopy glazing clears
   plinth/gasket/post volumes; intermediate mullions start at the plinth; side plinth
-  ends at the front jamb.
+  ends at the front jamb; rear glass (`width - 0.38`) and corner mullions seal flush to
+  the soffit without interpenetrating opaque frames.
+- **Shanghai:** Rear seals with `shanghai-rear-plinth` (`z = 0..0.90`) between the
+  rear corner mullions and an arched `shanghai-rear-glass` lunette following the exact
+  `vaultZ(t)` barrel-vault profile across High, Balanced, and Low.
 - **Beijing:** Keep `trainMark.alphaTest` discarding empty atlas pixels so unused
   overlapping slots never clip the white calligraphic lettering. Both High and Low
-  canopy geometry must preserve the real diamond openings in the metal side panels.
+  canopy geometry must preserve the real diamond openings in the metal side panels,
+  spanning floor (`z = 0`) to soffit (`EXIT_H - 0.03`) with flush diamond glazing.
 - **Chengdu:** Silver roof and soffit stop inside the green trim without overlapping
   end-cap volumes. Side stone bases, green sills, and end glass clip against actual
-  inclined column rear faces with a `4 mm` gap; High and Low share the coarse roof
+  inclined column rear faces with a `4 mm` gap; rear seals with `chengdu-rear-plinth`
+  (`0..0.50`), `chengdu-rear-sill` (`0.50..0.59`), and full-height `chengdu-rear-glass`
+  to the roof underside across High/Balanced/Low; High and Low share the coarse roof
   profile with glazing/posts. The equilateral guidepost's black shaft stops at the
   30°-rotated blue collar, keeping both exposed collar caps in High and Low.
 - **Chongqing:** Side and rear glass seal tightly to the sloped roof underside, column
@@ -179,8 +193,9 @@ refer to the `exit-*` and `guidepost-*` files in that city's folder under
   full-height PSDs use neutral metallic bottom fascia trim (`#c5cbd3` / Unity
   `OpeningColour.Steel`) and square line-colour door-number badges (`psd-door-number`).
 - **Wuhan:** Keep two horizontal white separators and three separate lower bars on the
-  M mark. All three glass sides seal to roof and base in High/Low; guidepost cube and
-  shaft retain all exterior faces in Low.
+  M mark. All three glass sides seal to roof and base in High/Low; side and rear stone
+  bases stop at portal-column inner faces so Low (without collars) never Z-fights;
+  guidepost cube and shaft retain all exterior faces in Low.
 - **Nanjing:** Place column logo, station name, and outlined exit number on the wide
   outward side faces (`1.2 m` deep), not the narrow entrance front. Keep all four
   cab-side decals on A/B/C/L (between crew door/cab window and first passenger door)
@@ -189,8 +204,12 @@ refer to the `exit-*` and `guidepost-*` files in that city's folder under
   `ReferenceCityWayfinding.ts` canopies/headers/guideposts, `reference-city-contours.json`
   emblems, `4×` exit headers, and per-bay Unity prefabs (`CityExit<City><1..4>`,
   `CityGuidepost<City>` via `ImportCityWayfinding.cs`, plus `guideCityFace` in
-  `exitFaceProvider.ts`). Re-export Unity's packaged `Resources/CityTrainMarks/*.png`
-  with `node tools/unity-assets/export-city-train-marks.mjs` whenever their logos or
+  `exitFaceProvider.ts`). Side stone plinths stop at portal-column inner faces, side
+  reveal beams inset `8 mm` (`style.column - 0.008`) to clear portal columns without
+  coplanar Z-fighting, `hangzhou-rising-stone-end` starts at `z = 0` so Low retains a
+  closed rear stone corner, and rear glass/steel tucks `2 mm` into the rear plinth.
+  Re-export Unity's packaged `Resources/CityTrainMarks/*.png` with
+  `node tools/unity-assets/export-city-train-marks.mjs` whenever their logos or
   colours change.
 
 ## City-Specific Wayfinding Signs, TVs (PIDS), PSD Panels, TVMs, Turnstiles, and Bus Stops

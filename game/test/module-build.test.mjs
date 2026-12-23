@@ -3987,3 +3987,100 @@ test('toilet cubicle and standalone toilet previews, hover, and selection show d
     disposeObject(cubicleRoot)
   }
 })
+
+test('all 12 cities: covered exit rear wall is completely sealed across High, Balanced, and Low', async () => {
+  const { CITY_STYLE_IDS } = await import('../src/sim/cityStyles.ts')
+  const { EXIT_BACK_Y, exitSpan } = await import('../src/sim/exits.ts')
+  const raycaster = new THREE.Raycaster()
+  for (const detail of ['high', 'balanced', 'low']) {
+    for (const city of CITY_STYLE_IDS) {
+      const mod = createModule('exit', 0, 0, 0, `rear-seal-${city}-${detail}`)
+      const local = { ...ctx, detail, canonicalExitLength: true, data: { ...data, cityStyle: city, modules: [mod] } }
+      const root = buildModule(mod, local)
+      try {
+        root.position.set(0, 0, 0)
+        root.rotation.set(0, 0, 0)
+        root.updateMatrixWorld(true)
+        const meshes = []
+        root.traverse((o) => { if (o.isMesh) meshes.push(o) })
+        const prevSides = meshes.map((m) => m.material.side)
+        const { centre: cx, half } = exitSpan(mod)
+        const yBack = EXIT_BACK_Y
+        const zBase = EXIT_BASE_HEIGHT
+        let checked = 0
+        for (let x = cx - half + 0.08; x <= cx + half - 0.08; x += 0.08) {
+          meshes.forEach((m) => { if (!Array.isArray(m.material)) m.material.side = THREE.DoubleSide })
+          raycaster.set(new THREE.Vector3(x, yBack + 0.30, zBase + 0.05), new THREE.Vector3(0, 0, 1))
+          const upInside = raycaster.intersectObjects(meshes, false)
+          const roofHit = upInside.find((h) => Math.abs(h.face.normal.clone().transformDirection(h.object.matrixWorld).z) > 0.2)
+          let roofZ = roofHit ? roofHit.point.z : 0
+          if (roofHit) {
+            const probeZ = Math.min(roofHit.point.z - 0.15, zBase + 0.55)
+            if (probeZ > zBase + 0.02) {
+              raycaster.set(new THREE.Vector3(x, yBack + 0.03, probeZ), new THREE.Vector3(0, 0, 1))
+              const nearHits = raycaster.intersectObjects(meshes, false).filter((h) =>
+                Math.abs(h.face.normal.clone().transformDirection(h.object.matrixWorld).z) > 0.2 && h.point.z > zBase + 0.6)
+              if (nearHits.length) roofZ = Math.min(roofZ, nearHits[0].point.z)
+            }
+          }
+          meshes.forEach((m, i) => { if (!Array.isArray(m.material)) m.material.side = prevSides[i] })
+          if (roofZ <= zBase + 0.05) continue
+          for (let z = zBase + 0.015; z <= roofZ - 0.01; z += 0.05) {
+            checked++
+            raycaster.set(new THREE.Vector3(x, yBack - 1.5, z), new THREE.Vector3(0, 1, 0))
+            const hits = raycaster.intersectObjects(meshes, false).filter((h) => h.point.y >= yBack - 0.45 && h.point.y <= yBack + 0.45)
+            assert.ok(hits.length > 0, `${city} (${detail}): rear opening gap at x=${x.toFixed(2)}, z=${(z - zBase).toFixed(3)}`)
+          }
+        }
+        assert.ok(checked > 200, `${city} (${detail}): expected full rear sweep (got ${checked})`)
+      } finally {
+        disposeObject(root)
+      }
+    }
+  }
+})
+
+test('reference city exits and Wuhan: side plinth and reveal clear portal columns without coplanar conflict', async () => {
+  const { REFERENCE_CITY_STYLES } = await import('../src/sim/cityStyles.ts')
+  for (const city of [...REFERENCE_CITY_STYLES, 'wuhan']) {
+    for (const bays of [1, 2, 3, 4]) {
+      for (const detail of ['high', 'low']) {
+        const mod = createModule('exit', 0, 0, 0, `no-conflict-${city}-${bays}-${detail}`)
+        mod.cfg.bays = bays
+        const root = buildModule(mod, { ...ctx, detail, canonicalExitLength: true, data: { ...data, cityStyle: city, modules: [mod] } })
+        try {
+          root.position.set(0, 0, 0)
+          root.rotation.set(0, 0, 0)
+          root.updateMatrixWorld(true)
+          const columns = []
+          const others = []
+          root.traverse((o) => {
+            if (!o.isMesh) return
+            if (o.name === `${city}-portal-column`) columns.push(o)
+            else if (!o.name.includes('glass') && !o.name.includes('roof') && o.name !== 'exit-concrete-base') others.push(o)
+          })
+          assert.ok(columns.length >= 2, `${city}: expected portal columns`)
+          for (const col of columns) {
+            const cb = box(col)
+            for (const other of others) {
+              if (other.material === col.material) continue
+              const ob = box(other)
+              const ox = Math.min(cb.max.x, ob.max.x) - Math.max(cb.min.x, ob.min.x)
+              const oy = Math.min(cb.max.y, ob.max.y) - Math.max(cb.min.y, ob.min.y)
+              const oz = Math.min(cb.max.z, ob.max.z) - Math.max(cb.min.z, ob.min.z)
+              if (ox <= 0.002 || oy <= 0.002 || oz <= 0.002) continue
+              const coplanarSide =
+                Math.abs(cb.min.x - ob.min.x) < 0.002 ||
+                Math.abs(cb.max.x - ob.max.x) < 0.002 ||
+                Math.abs(cb.min.y - ob.min.y) < 0.002 ||
+                Math.abs(cb.max.y - ob.max.y) < 0.002
+              assert.equal(coplanarSide, false, `${city} (${bays} bays, ${detail}): ${other.name || 'plinth/reveal'} coplanar with ${col.name}`)
+            }
+          }
+        } finally {
+          disposeObject(root)
+        }
+      }
+    }
+  }
+})

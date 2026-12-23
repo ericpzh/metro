@@ -16,12 +16,14 @@ export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,wi
     const m=new THREE.Mesh(tierPanelGeometry(sx,sy,sz,'y',undefined,sign),mat);m.position.set(x,y,z);g.add(m);return m
   }
   const half=width/2,side=half-.13,y0=-EXIT_REACH,y1=EXIT_BACK,depth=y1-y0
+  const vaultSegs=tierSegments(16,8,4)
+  const vaultZ=(t:number)=>EXIT_H-.03+.34*4*t*(1-t)
   const vault=(segments:number)=>{
     const section=new THREE.Shape()
     for(const edge of [0,.16]) {
       for(let i=0;i<=segments;i++) {
         const t=edge===0?i/segments:1-i/segments
-        const x=width*(t-.5), z=EXIT_H-.03+.34*4*t*(1-t)+edge
+        const x=width*(t-.5), z=vaultZ(t)+edge
         if(edge===0&&i===0) section.moveTo(x,z)
         else section.lineTo(x,z)
       }
@@ -29,8 +31,9 @@ export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,wi
     section.closePath()
     return new THREE.ExtrudeGeometry(section,{depth,bevelEnabled:false})
   }
-  const roof=new THREE.Mesh(vault(tierSegments(16,8,4)),silver)
+  const roof=new THREE.Mesh(vault(vaultSegs),silver)
   roof.rotation.x=Math.PI/2;roof.position.set(cx,y1,0);roof.name='shanghai-vaulted-canopy';g.add(roof)
+  const sideRoofTop=vaultZ(.13/width)+.02
   const start=EXIT_BACK_Y+.06,end=1.74,span=(1.85-EXIT_BACK_Y)/4
   for(const sign of [-1,1]) {
     const x=cx+sign*side
@@ -38,7 +41,8 @@ export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,wi
     for(let i=0;i<4;i++){
       const y=EXIT_BACK_Y+i*span,lo=i===0?0:.9
       if(i===0||!low) {
-        const post=i===0?panelSlab(metal,x,y,(lo+EXIT_H)/2,.12,.1,EXIT_H-lo):slab(g,metal,x,y,(lo+EXIT_H)/2,.12,.1,EXIT_H-lo)
+        const postTop=i===0?sideRoofTop:EXIT_H
+        const post=i===0?panelSlab(metal,x,y,(lo+postTop)/2,.12,.1,postTop-lo):slab(g,metal,x,y,(lo+postTop)/2,.12,.1,postTop-lo)
         post.name='shanghai-mullion'
       }
       const a=y+.055,b=i===3?.745:y+span-.055
@@ -70,7 +74,25 @@ export function buildShanghaiCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,wi
       plate(g,mat,.45,.45,x+sign*.115,1.16,2.68,sign*Math.PI/2).name='shanghai-entrance-side-logo'
     }
   }
-  panelSlab(ctx.mats.glass,cx,EXIT_BACK_Y,EXIT_H/2,width-.39,.035,EXIT_H-.1,1)
+  const rearPlinth=panelSlab(stone,cx,EXIT_BACK_Y,.45,width-.38,.10,.9);rearPlinth.name='shanghai-rear-plinth'
+  const rearHalf=half-.18
+  const rearShape=new THREE.Shape()
+  rearShape.moveTo(-rearHalf,.90)
+  rearShape.lineTo(rearHalf,.90)
+  for(let i=vaultSegs;i>=0;i--) {
+    const t=i/vaultSegs
+    const rx=THREE.MathUtils.clamp(width*(t-.5),-rearHalf,rearHalf)
+    const rt=rx/width+.5
+    rearShape.lineTo(rx,vaultZ(rt)+.02)
+  }
+  rearShape.closePath()
+  const rearGeo=low
+    ? new THREE.ShapeGeometry(rearShape)
+    : new THREE.ExtrudeGeometry(rearShape,{depth:.035,bevelEnabled:false})
+  rearGeo.rotateX(Math.PI/2)
+  const rearGlass=new THREE.Mesh(rearGeo,ctx.mats.glass)
+  rearGlass.position.set(cx,EXIT_BACK_Y+(low?0:.0175),0)
+  rearGlass.name='shanghai-rear-glass';g.add(rearGlass)
   if(!low) {
     const lampSegs=tierSegments(24,6,3)
     for(const x of [cx-width*.24,cx+width*.24])for(const y of [1.7,-.6,-3]){

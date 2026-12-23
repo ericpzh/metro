@@ -65,7 +65,7 @@ export function buildShenzhenCanopy(house: THREE.Group, ctx: ModuleContext, cent
     base.name = 'shenzhen-stone-plinth'
     for (let i=0;i<count;i++) {
       const y = EXIT_BACK_Y+i*span
-      const start=i===0?0:.96, height=shenzhenRoofHeight(y)-.06-start
+      const start=i===0?0:.96, height=shenzhenRoofHeight(y)-(i===0?.025:.06)-start
       const post=panelSlab(frame,x,y,start+height/2,.12,.10,height)
       post.name='shenzhen-glazing-mullion'
       if (!low && i<count) {
@@ -112,8 +112,8 @@ export function buildShenzhenCanopy(house: THREE.Group, ctx: ModuleContext, cent
   }
   // The mouth has no stone plinth across it, so the rear glass must reach the
   // head-house base; stopping at the side plinth's top left the low end open.
-  const rearBottom=0, rearTop=shenzhenRoofHeight(EXIT_BACK_Y)-.06
-  const rear=panelSlab(ctx.mats.glass,centre,EXIT_BACK_Y,(rearBottom+rearTop)/2,width-.39,.035,rearTop-rearBottom,1)
+  const rearBottom=0, rearTop=shenzhenRoofHeight(EXIT_BACK_Y)-.045
+  const rear=panelSlab(ctx.mats.glass,centre,EXIT_BACK_Y,(rearBottom+rearTop)/2,width-.38,.035,rearTop-rearBottom,1)
   rear.name='shenzhen-rear-glass'
   // Recessed downlights sit below the soffit, visible from the street approach.
   if (!low) {

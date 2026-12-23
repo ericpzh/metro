@@ -75,12 +75,12 @@ export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
       mesh.name=name;house.add(mesh)
     }
     fittedBand('chengdu-stone-plinth',stone,.28,0,.50)
-    fittedBand('chengdu-green-sill',green,.24,.504,.59)
+    fittedBand('chengdu-green-sill',green,.24,.50,.59)
     const n=5,start=EXIT_BACK_Y,end=1.64,span=(end-start)/n
     for(let i=0;i<n;i++) {
       const a=start+i*span,b=a+span
-      addSkin('chengdu-side-glass',x,.035,a+.065,i===n-1?EXIT_BACK:b-.065,-.14,0,ctx.mats.glass,.61)
-      const h=roofHeightAt(a)-.16-.59
+      addSkin('chengdu-side-glass',x,.035,a+.065,i===n-1?EXIT_BACK:b-.065,-.06,0,ctx.mats.glass,.61)
+      const h=roofHeightAt(a)-.06-.59
       const mullion=slab(house,dark,x,a,.59+h/2,.095,.09,h);mullion.name='chengdu-glazing-mullion'
     }
     // Horizontal end cuts seat the inclined leg on the floor, with its true rear
@@ -88,8 +88,12 @@ export function buildChengduCanopy(house:THREE.Group,ctx:ModuleContext,cx:number
     const jamb=new THREE.Mesh(extrudedSection(x,.28,[[jambBack(0),0],[jambBack(0)+2*JAMB_HALF_DEPTH,0],[jambBack(JAMB_TOP)+2*JAMB_HALF_DEPTH,JAMB_TOP],[jambBack(JAMB_TOP),JAMB_TOP]]),silver)
     jamb.name='chengdu-slanted-front-jamb';house.add(jamb)
   }
-  const z=.61,h=roofHeightAt(EXIT_BACK_Y)-.14-z
-  const rear=slab(house,ctx.mats.glass,cx,EXIT_BACK_Y,z+h/2,width-.52,.035,h);rear.name='chengdu-rear-glass'
+  const rearPlinthW=2*(side-.14)
+  const rearPlinth=slab(house,stone,cx,EXIT_BACK_Y+.14,.25,rearPlinthW,.28,.50);rearPlinth.name='chengdu-rear-plinth'
+  const rearSillW=2*(side-.12)
+  const rearSill=slab(house,green,cx,EXIT_BACK_Y+.12,.545,rearSillW,.24,.09);rearSill.name='chengdu-rear-sill'
+  const rearTop=roofHeightAt(EXIT_BACK_Y)-.01,rearBottom=.59,rearH=rearTop-rearBottom
+  const rear=slab(house,ctx.mats.glass,cx,EXIT_BACK_Y,rearBottom+rearH/2,2*(side-.045),.035,rearH);rear.name='chengdu-rear-glass'
   if(!low) {
     const lampSegs=tierSegments(24,8,4)
     for(const y of [1.7,-.4,-2.5])for(const x of [cx-width*.25,cx+width*.25]) {

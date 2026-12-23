@@ -10,9 +10,9 @@ function inSidePlane(geometry:THREE.BufferGeometry,x:number,depth:number):THREE.
 }
 /** Metal cut-out and inset glass share a diamond boundary, without coincident caps. */
 export function beijingDiamondPanel(group:THREE.Group,metal:THREE.Material,glass:THREE.Material,x:number,lo:number,hi:number):void {
-  const bottom=.08,top=EXIT_H-.13,mid=(lo+hi)/2,cz=(bottom+top)/2
+  const bottom=0,top=EXIT_H-.03,mid=(lo+hi)/2,cz=(bottom+top)/2
   const panel=new THREE.Shape();panel.moveTo(lo,bottom);panel.lineTo(hi,bottom);panel.lineTo(hi,top);panel.lineTo(lo,top);panel.closePath()
-  const hole=new THREE.Path();hole.moveTo(mid,bottom+.13);hole.lineTo(lo+.10,cz);hole.lineTo(mid,top-.13);hole.lineTo(hi-.10,cz);hole.closePath();panel.holes.push(hole)
+  const hole=new THREE.Path();hole.moveTo(mid,bottom+.18);hole.lineTo(lo+.10,cz);hole.lineTo(mid,top-.18);hole.lineTo(hi-.10,cz);hole.closePath();panel.holes.push(hole)
   const shellGeo=isLowDetail()
     ? inSidePlane(new THREE.ShapeGeometry(panel),x,0)
     : inSidePlane(new THREE.ExtrudeGeometry(panel,isHighDetail()
@@ -20,8 +20,8 @@ export function beijingDiamondPanel(group:THREE.Group,metal:THREE.Material,glass
       : {depth:.055,bevelEnabled:false,steps:1}),x,.055)
   const shell=new THREE.Mesh(shellGeo,metal)
   shell.name='beijing-diamond-metal-panel';group.add(shell)
-  const inset=.025,diamond=new THREE.Shape()
-  diamond.moveTo(mid,bottom+.13+inset);diamond.lineTo(hi-.10-inset,cz);diamond.lineTo(mid,top-.13-inset);diamond.lineTo(lo+.10+inset,cz);diamond.closePath()
+  const diamond=new THREE.Shape()
+  diamond.moveTo(mid,bottom+.18);diamond.lineTo(hi-.10,cz);diamond.lineTo(mid,top-.18);diamond.lineTo(lo+.10,cz);diamond.closePath()
   const paneGeo=isHighDetail()
     ? inSidePlane(new THREE.ExtrudeGeometry(diamond,{depth:.018,bevelEnabled:false}),x,.018)
     : inSidePlane(new THREE.ShapeGeometry(diamond),x,0)

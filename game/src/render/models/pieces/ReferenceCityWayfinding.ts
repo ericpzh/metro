@@ -430,7 +430,7 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
   roofSheet.name = `${city}-canopy-roof`
   if (city === 'zhengzhou') {
     const lining = tierSlab(g, material('#c9b48a', .26), cx, roofCentre, height(roofCentre) - .026,
-      width - .092, roofLength - .08, .052)
+      width - style.column * 2, roofLength - .08, .052)
     lining.rotation.x = angle
     lining.name = 'zhengzhou-champagne-soffit'
     if (!low) {
@@ -459,12 +459,15 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
     : style.plinth
   for (const sign of [-1, 1]) {
     const x = cx + sign * side
-    const edge = tierSlab(g, xian ? frame : reveal, x, roofCentre, height(roofCentre) - .035, style.column, roofLength, .07)
+    const edge = tierSlab(g, xian ? frame : reveal, x, roofCentre, height(roofCentre) - .035, style.column - .008, roofLength, .07)
     edge.rotation.x = angle
-    tierSlab(g, stone, x, (front + rear) / 2, style.plinth / 2, style.column, front - rear, style.plinth)
+    const plinthStart = hangzhou ? stoneToe : rear + style.column / 2
+    const plinthEnd = front - style.column / 2
+    tierSlab(g, stone, x, (plinthStart + plinthEnd) / 2, style.plinth / 2, style.column, plinthEnd - plinthStart, style.plinth)
     if (hangzhou) {
       const wedge = new THREE.Shape()
-      wedge.moveTo(rear, style.plinth)
+      wedge.moveTo(rear, 0)
+      wedge.lineTo(stoneToe, 0)
       wedge.lineTo(stoneToe, style.plinth)
       wedge.lineTo(rear, stoneCrest)
       wedge.closePath()
@@ -508,8 +511,9 @@ export function buildReferenceCityCanopy(g: THREE.Group, ctx: ModuleContext, cit
   const rearPlinth = hangzhou ? stoneCrest : style.plinth
   tierSlab(g, stone, cx, rear, rearPlinth / 2, inner, style.column, rearPlinth)
   if (!hangzhou) {
-    tierSlab(g, xian ? frame : ctx.mats.glass, cx, rear, (rearHeight + style.plinth) / 2,
-      xian ? width - style.column : inner, xian ? .10 : .026, rearHeight - style.plinth).name = xian ? 'xian-rear-steel' : `${city}-rear-glass`
+    const rearGlassBottom = style.plinth - .002
+    tierSlab(g, xian ? frame : ctx.mats.glass, cx, rear, (rearHeight + rearGlassBottom) / 2,
+      xian ? width - style.column : inner, xian ? .10 : .026, rearHeight - rearGlassBottom).name = xian ? 'xian-rear-steel' : `${city}-rear-glass`
   }
   const ribs = style.glassRoof ? 7 : 3
   for (let i = 0; i <= ribs; i++) {

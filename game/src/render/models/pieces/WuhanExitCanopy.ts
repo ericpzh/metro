@@ -28,7 +28,7 @@ export function buildWuhanCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,width
   }
   for(const s of [-1,1]){
     const x=cx+s*side,len=front-rear
-    const base=slab(g,stone,x,(rear+front)/2,.225,.28,len,.45);base.name='wuhan-side-stone-base'
+    const base=slab(g,stone,x,(rear+front)/2,.225,.28,len-.24,.45);base.name='wuhan-side-stone-base'
     const pane=new THREE.Mesh(tierPanelGeometry(.025,len,soffit-.45,'x'),ctx.mats.glass)
     pane.position.set(x,(rear+front)/2,(soffit+.45)/2);pane.name='wuhan-side-glass';g.add(pane)
     for(const y of [rear,front]){
@@ -48,7 +48,7 @@ export function buildWuhanCanopy(g:THREE.Group,ctx:ModuleContext,cx:number,width
   const glassW=width-.28
   const back=new THREE.Mesh(tierPanelGeometry(glassW,.025,soffit-.45,'y'),ctx.mats.glass)
   back.position.set(cx,rear,(soffit+.45)/2);back.name='wuhan-rear-glass';g.add(back)
-  const base=slab(g,stone,cx,rear,.225,glassW,.28,.45);base.name='wuhan-rear-stone-base'
+  const base=slab(g,stone,cx,rear,.225,width-.56,.28,.45);base.name='wuhan-rear-stone-base'
   if(!low){
     for(const z of [.49,1.48,2.39])slab(g,dark,cx,rear,z,glassW,.06,.055)
     for(let i=1;i<4;i++)slab(g,dark,cx-glassW/2+glassW*i/4,rear,(soffit+.45)/2,.055,.055,soffit-.45)
