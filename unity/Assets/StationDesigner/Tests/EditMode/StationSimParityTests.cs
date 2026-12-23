@@ -1934,4 +1934,58 @@ public class StationSimParityTests {
             Assert.IsTrue(Array.IndexOf(south.Keys, StationWalkGraph.CellKey(3, 3, z)) < 0, name + ": south path must not cross forward gate backwards");
         }
     }
+
+    [Test]
+    public void CloseDoorsFlushesFinalTickBoardersAndKeepsOverflowQueuedForNextTrain() {
+        var doc = new StationSessionDocument { StationId = "close-doors-flush-and-requeue", LevelBase = 0 };
+        for (int x = 0; x <= 26; x++) {
+            for (int y = 0; y <= 8; y++) {
+                doc.Cells.Add(Cell(x, y, 0, zone: 4, solid: true, speed: 1.0));
+            }
+        }
+        doc.Modules.Add(new StationModuleFact {
+            Id = "track-1", Type = "track", X = 0, Y = -1, Z = 0, Rot = 0, Width = 26, Depth = 1,
+            LineId = "1", Dir = "up",
+        });
+        doc.Modules.Add(new StationModuleFact {
+            Id = "edge-1", Type = "platform-edge", X = 0, Y = 0, Z = 0, Rot = 0, Width = 26,
+            LineId = "1", Dir = "up", Side = "left", Psd = "full", RailId = "track-1",
+        });
+        doc.Lines.Add(new StationLineFact {
+            Id = "1", Direction = "up", Stock = "B", Cars = 1, ModelScale = 0.98,
+            HeadwayPeak = 90, HeadwayOffpeak = 90, HeadwayLate = 90,
+            AlightPerTrain = 0, AuthoredAlight = true,
+        });
+
+        // 1. Late-arriving rider queued on the final dwell tick boards cleanly on CloseDoors flush (LeftBehind == 0).
+        var lateSession = new StationSimulationSession(new StationSessionSetup {
+            Document = doc, Day = AlwaysOpenWorkdayDay(), Seed = 7, StartSimTime = 8 * 3600, StartPlaying = true,
+            WalkOptions = new StationWalkGraphOptions { IncludeGround = false },
+            Services = new StationServiceOptions { Spawn = false, RoutingMode = StationRoutingMode.Legacy },
+        });
+        while (lateSession.Tick < 39) lateSession.Advance(1.0); // tick 39 = final dwell tick; tick 40 = Closing
+        Assert.AreEqual(TrainPhase.Dwell, lateSession.Snapshot().Trains[0].Phase);
+        lateSession.Services.SeedDoorRiders("1", "track-1", 1);
+        lateSession.Advance(1.0); // tick 40: CloseDoors flushes ready boarders before shutting
+        Assert.AreEqual(TrainPhase.Closing, lateSession.Snapshot().Trains[0].Phase);
+        Assert.AreEqual(0, lateSession.Services.LeftBehind, "rider arriving on final dwell tick must board during CloseDoors flush");
+        Assert.Greater(lateSession.Services.Boarded, 0, "final-tick rider boarded");
+
+        // 2. Genuine overflow past a single train's dwell stays in door.Queue and boards the NEXT train instead of freezing.
+        var overflowSession = new StationSimulationSession(new StationSessionSetup {
+            Document = doc, Day = AlwaysOpenWorkdayDay(), Seed = 7, StartSimTime = 8 * 3600, StartPlaying = true,
+            WalkOptions = new StationWalkGraphOptions { IncludeGround = false },
+            Services = new StationServiceOptions { Spawn = false, RoutingMode = StationRoutingMode.Legacy },
+        });
+        int seeded = overflowSession.Services.SeedDoorRiders("1", "track-1", 45);
+        for (int t = 0; t < 45; t++) overflowSession.Advance(1.0); // past first train's Closing
+        int boardedFirst = overflowSession.Services.Boarded;
+        Assert.Greater(boardedFirst, 0, "first train boarded a full dwell of riders");
+        Assert.Greater(overflowSession.Services.LeftBehind, 0, "genuine saturation still counts LeftBehind");
+        Assert.Greater(overflowSession.Services.DoorQueueTotal, 0, "unboarded riders remain in door.Queue for the next train");
+
+        for (int t = 0; t < 120; t++) overflowSession.Advance(1.0); // second train arrives and clears remainder
+        Assert.AreEqual(seeded, overflowSession.Services.Boarded, "every left-behind rider boarded the subsequent train rather than freezing");
+        Assert.AreEqual(0, overflowSession.Services.DoorQueueTotal, "no orphaned riders left queuing on the platform");
+    }
 }

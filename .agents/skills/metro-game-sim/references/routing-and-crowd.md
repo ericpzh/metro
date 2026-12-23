@@ -38,9 +38,13 @@
     (`EDGE_KIND.escalator` / `stair` / `walkway`). `walkway` is step-free; `stair` and
     `escalator` are forbidden when `needs.stepFree` is true (runtime spawning uses `0%`
     step-free / `8%` luggage in `sim/agents.ts` and Unity `StationServiceRuntime.StepFreeChance`).
-    Stairs discharge at `STAIR_RATE_UP = 75/60` and `STAIR_RATE_DOWN = 90/60` pax/s/m across
-    staggered keep-right columns (`[0.17]` / `[0.22, 0.58]` / `[0.22, 0.62, 1.02]` m) so
-    opposing streams pass simultaneously on 1 m, 2 m, and 3 m flights without starvation.
+    Stairs discharge at `STAIR_RATE_UP = 75/60` and `STAIR_RATE_DOWN = 90/60` pax/s/m.
+    Opposite-direction stair servers are paired (`ServerDef.pair` + `lastRideTime`, mirrored
+    by Unity `RideFact.PairRide` + `LastRideTime` with `RideColumns = 1/2/3` on both straight
+    and multi-flight stairs): one-way streams spread naturally across the full clear tread
+    width (`±0.18 / ±0.60 / ±1.08 m`) with deterministic per-rider hash jitter, while active
+    opposing traffic shifts riders onto staggered keep-right lanes (`+0.15..+0.18` /
+    `+0.16..+0.60` / `+0.18..+1.08 m`) so opposing streams pass cleanly without starvation.
   - A lift shaft creates one `lift` server with a `LiftCar` and directed `EDGE_KIND.lift` edges
     between every ordered pair of walkable stops.
   - A `platform-edge` creates one `door` server per modelled car doorway (`doorRunOffsets`),
@@ -151,9 +155,14 @@ deterministic integer milliseconds (`toMs`, `INF_MS = 0x3fffffff`) mirrored in U
 - **Corridor spreading and platform waiting (`sim/walkingSpace.ts`, `sim/crowdRouting.ts`)** —
   `walkingLaneNode` spreads walkers laterally across clear corridor width (`WALK_LANE_REACH =
   8`, golden-ratio lane fraction) with fan-in before turns and services. `platformWaitingNodes`
-  builds connected floor spots flanking each doorway (`PLATFORM_WAIT_RADIUS = 6.5 m`) while
-  leaving the doorway centre clear for alighting. Door choice balances walk distance (`0.25`)
-  against committed `doorLoads` (`8`).
+  builds connected floor spots flanking each doorway (`PLATFORM_WAIT_RADIUS = 6.5 m`, excluding
+  segments crossing `rampWalls` or `glassWalls`) while leaving the doorway centre clear for
+  alighting. While closed (`s.rate <= 0`), queued waiters refresh slots by live queue rank and
+  stay behind PSD glass (`holdPlatformQueuesClear`); once alighting clears (`s.rate > 0`), the
+  entire queued stream advances together toward the open doorway (detouring around `rampWalls`/
+  `glassWalls` if displaced), and `closeDoors` runs a final `stepDoorServer` flush before
+  latching `rate = 0` and counting `leftBehind` (keeping unboarded riders queued for the next
+  train). Door choice balances walk distance (`0.25`) against committed `doorLoads` (`8`).
 - **Swept clearance (`World.tryMove`, `sim/rampCollision.ts`, `sim/roads.ts`)** — Every walk
   step and collision-separation push sweeps against storey-bounded `rampWalls`
   (`RAMP_BODY_RADIUS = 0.25 m` inside, `RAMP_OUTSIDE_CLEARANCE = 0.4 m` outside), same-floor

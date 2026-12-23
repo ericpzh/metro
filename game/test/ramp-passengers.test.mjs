@@ -115,8 +115,9 @@ test('narrow escalators keep same-tick boarders single-file; wider ones provide 
   }
 })
 
-test('narrow and wide stair flights both pass opposing riders without starvation and keep right', () => {
+test('narrow and wide stair flights pass opposing riders keeping right and spread across full width when one-way', () => {
   for (const width of [STAIR_WIDTH_NARROW, STAIR_WIDTH_DOUBLE]) {
+    // 1. Bidirectional traffic: opposing riders pass without starvation and stay on their right half.
     const { w, s } = setup('stair-right180', width)
     const reverse = w.graph.servers.find(other => other.node === s.exitNode && other.exitNode === s.node)
     const [forward, forward2] = queue(w, s, 2)
@@ -124,19 +125,27 @@ test('narrow and wide stair flights both pass opposing riders without starvation
     w.stepServers()
     assert.equal(forward.state, 6)
     assert.equal(backward.state, 6, 'opposing riders should pass on both narrow and wide flights without starving')
-    const expectedSep = width === STAIR_WIDTH_NARROW ? 0.34 : 0.44
-    assert.ok(
-      Math.abs(Math.hypot(forward.rideFromX - backward.rideToX, forward.rideFromY - backward.rideToY) - expectedSep) < 1e-6,
-      `expected ${expectedSep} m lateral keep-right separation on width ${width}`,
-    )
+    const sep = Math.hypot(forward.rideFromX - backward.rideToX, forward.rideFromY - backward.rideToY)
+    const minSep = width === STAIR_WIDTH_NARROW ? 0.30 : 0.32
+    assert.ok(sep >= minSep - 1e-6, `expected >= ${minSep} m lateral keep-right separation on width ${width}, got ${sep.toFixed(3)}`)
     if (width === STAIR_WIDTH_DOUBLE) {
       assert.equal(forward2.state, 6, 'medium stair discharges staggered riders smoothly')
-      assert.ok(
-        Math.abs(Math.hypot(forward2.rideFromX - forward.rideFromX, forward2.rideFromY - forward.rideFromY) - 0.36) < 1e-6,
-        'medium stair alternates two staggered keep-right columns',
-      )
+      const colGap = Math.hypot(forward2.rideFromX - forward.rideFromX, forward2.rideFromY - forward.rideFromY)
+      assert.ok(colGap >= 0.24, `medium stair spreads same-direction keep-right riders laterally (gap=${colGap.toFixed(3)} m)`)
     }
   }
+
+  // 2. One-way traffic on a medium straight stair: riders spread across both left and right halves instead of single-filing.
+  const { w: w1, s: s1 } = setup('stair-straight', STAIR_WIDTH_DOUBLE)
+  const g1 = w1.graph
+  const dx = g1.nodeX[s1.exitNode] - g1.nodeX[s1.node], dy = g1.nodeY[s1.exitNode] - g1.nodeY[s1.node]
+  const len = Math.hypot(dx, dy)
+  const riders = queue(w1, s1, 4)
+  for (let t = 0; t < 4; t++) w1.stepServers()
+  const lateral = riders.map(a => ((a.rideFromX - (g1.nodeX[s1.node] + s1.ramp.dx)) * dy - (a.rideFromY - (g1.nodeY[s1.node] + s1.ramp.dy)) * dx) / len)
+  assert.ok(lateral.some(v => v > 0.35), `one-way riders use right side (${lateral.map(v => v.toFixed(2))})`)
+  assert.ok(lateral.some(v => v < -0.35), `one-way riders also spread to left side (${lateral.map(v => v.toFixed(2))})`)
+  assert.ok(lateral.every(v => Math.abs(v) <= 0.60 + 1e-6), `all riders stay inside handrail clearance (${lateral.map(v => v.toFixed(2))})`)
 })
 
 test('crowd pressure cannot shove bodies through escalator or stair landing rails', () => {

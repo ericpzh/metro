@@ -1,6 +1,7 @@
 // Fine corridor steering (§7.2): a shared coarse route is a corridor, not a
 // single-file instruction. All lateral moves still traverse legal graph edges.
 import { WALK_LANE_EDGE_INSET, WALK_LANE_REACH, WALK_LANE_FAN_SLOPE, WALK_SEGMENT_SAMPLE, PLATFORM_WAIT_RADIUS } from './constants.ts'
+import { rampMoveClear } from './rampCollision.ts'
 import { cellKey, EDGE_KIND, type StationGraph } from './station.ts'
 
 function floorEdge(g: StationGraph, from: number, to: number): boolean {
@@ -95,6 +96,7 @@ export function walkingLaneNode(g: StationGraph, route: Int32Array, index: numbe
 /** Connected waiting floor local to a doorway; never cross a wall, fare line or ramp. */
 export function platformWaitingNodes(g: StationGraph, door: number, inward?: readonly [number, number]): Int32Array {
   const queue = [door], seen = new Set(queue)
+  const doorFloorZ = floorZOf(g.nodeZ[door])
   for (let i = 0; i < queue.length; i++) {
     const from = queue[i]
     for (let e = g.adjStart[from]; e < g.adjStart[from + 1]; e++) {
@@ -104,8 +106,11 @@ export function platformWaitingNodes(g: StationGraph, door: number, inward?: rea
       // are legal floor nodes, but they put bodies directly into its glass.
       if (inward && (g.nodeX[to] - g.nodeX[door]) * inward[0] + (g.nodeY[to] - g.nodeY[door]) * inward[1] < 1) continue
       if (Math.hypot(g.nodeX[to] - g.nodeX[door], g.nodeY[to] - g.nodeY[door]) > PLATFORM_WAIT_RADIUS) continue
-      // A waiting passenger must be able to walk directly to the doorway.
+      // A waiting passenger must be able to walk directly to the doorway without
+      // clipping through a ramp balustrade or floor-standing glass wall.
       if (!clearWalkSegment(g, g.nodeX[door], g.nodeY[door], g.nodeX[to], g.nodeY[to], g.nodeZ[door])) continue
+      if (!rampMoveClear(g.rampWalls, g.nodeX[door], g.nodeY[door], g.nodeX[to], g.nodeY[to], doorFloorZ)) continue
+      if (!rampMoveClear(g.glassWalls, g.nodeX[door], g.nodeY[door], g.nodeX[to], g.nodeY[to], doorFloorZ)) continue
       seen.add(to)
       queue.push(to)
     }

@@ -230,6 +230,8 @@ namespace Metro.Sim {
             public readonly List<int> Queue = new List<int>();
             public double Cooldown;
             public int Served, Admitted;
+            public RideFact PairRide;
+            public double LastRideTime = double.NegativeInfinity;
         }
 
         internal sealed class LiftConnector {
@@ -1254,6 +1256,19 @@ namespace Metro.Sim {
                     Path = server.RidePath, Reverse = server.RideReverse, Columns = server.RideColumns };
                 staged.Rides.Add(ride);
                 staged.RideByServer[s] = ride;
+            }
+            // Pair opposite-direction stair servers so riders spread across the full width
+            // when traffic is one-way and keep right whenever opposing riders are active.
+            var stairByEndpoints = new Dictionary<(int From, int To), RideFact>();
+            for (int i = 0; i < staged.Rides.Count; i++) {
+                var r = staged.Rides[i];
+                if (r.Kind != WalkEdgeKind.Stair) continue;
+                if (stairByEndpoints.TryGetValue((r.ExitNode, r.Node), out var opp)) {
+                    r.PairRide = opp;
+                    opp.PairRide = r;
+                } else {
+                    stairByEndpoints[(r.Node, r.ExitNode)] = r;
+                }
             }
 
             // Lift connectors: the landing rows on each side of a shaft.
@@ -3551,18 +3566,37 @@ namespace Metro.Sim {
 
         const double RideApproachRadius = 0.95;
 
-        static readonly double[][] StairColumnOffsets = {
-            new[] { 0.17 },
-            new[] { 0.22, 0.58 },
-            new[] { 0.22, 0.62, 1.02 },
+        static readonly double[][] StairOneWayLanes = {
+            new[] { 0.14, -0.14, 0.0 },
+            new[] { 0.52, -0.14, 0.20, -0.50 },
+            new[] { 0.96, 0.14, -0.62, 0.56, -0.22, -0.98 },
         };
+        static readonly double[][] StairKeepRightLanes = {
+            new[] { 0.17 },
+            new[] { 0.20, 0.56, 0.38 },
+            new[] { 0.22, 0.64, 1.02, 0.43, 0.83 },
+        };
+        static readonly double[] StairHalfLimit = { 0.18, 0.60, 1.08 };
+        static readonly double[] StairKeepRightMin = { 0.15, 0.16, 0.18 };
+        static readonly double[] StairJitter = { 0.02, 0.05, 0.06 };
 
-        static double StairRideColumn(int columns, int seq, bool reverse) {
-            int tier = Math.Max(0, Math.Min(StairColumnOffsets.Length - 1, columns - 1));
-            var offsets = StairColumnOffsets[tier];
-            int idx = seq % offsets.Length;
-            if (idx < 0) idx += offsets.Length;
-            return (reverse ? -1.0 : 1.0) * offsets[idx];
+        bool IsOppositeStairBusy(RideFact ride) {
+            var opp = ride?.PairRide;
+            if (opp == null) return false;
+            return opp.Queue.Count > 0 || (!double.IsNegativeInfinity(opp.LastRideTime) && (simTime - opp.LastRideTime) < opp.Ride);
+        }
+
+        static double StairRideColumn(int columns, int seq, int passengerId, bool reverse, bool oppositeBusy) {
+            int tier = Math.Max(0, Math.Min(StairOneWayLanes.Length - 1, columns - 1));
+            var lanes = oppositeBusy ? StairKeepRightLanes[tier] : StairOneWayLanes[tier];
+            int idx = seq % lanes.Length;
+            if (idx < 0) idx += lanes.Length;
+            double u = ((unchecked((uint)passengerId * 2654435761u) / 4294967296.0) - 0.5) * 2.0;
+            double raw = lanes[idx] + u * StairJitter[tier];
+            double lo = oppositeBusy ? StairKeepRightMin[tier] : -StairHalfLimit[tier];
+            double hi = StairHalfLimit[tier];
+            double offset = Math.Max(lo, Math.Min(hi, raw));
+            return (reverse ? -1.0 : 1.0) * offset;
         }
 
         void RideEntryPoint(RideFact ride, Passenger passenger, out double ex, out double ey, out int entryNode) {
@@ -3632,8 +3666,11 @@ namespace Metro.Sim {
             passenger.RidePath = ride.Path;
             passenger.RideReverse = ride.Reverse;
             if (ride.Kind == WalkEdgeKind.Stair) {
-                if (Math.Abs(passenger.RideColumn) < 1e-6)
-                    passenger.RideColumn = StairRideColumn(ride.Columns, ride.Served, ride.Reverse);
+                bool oppBusy = IsOppositeStairBusy(ride);
+                double signed = passenger.RideColumn * (ride.Reverse ? -1.0 : 1.0);
+                if (Math.Abs(passenger.RideColumn) < 1e-6 || (oppBusy && signed < 0.14))
+                    passenger.RideColumn = StairRideColumn(ride.Columns, ride.Served, passenger.Id, ride.Reverse, oppBusy);
+                ride.LastRideTime = simTime;
             } else if (ride.Columns > 1) {
                 if (Math.Abs(passenger.RideColumn) < 1e-6)
                     passenger.RideColumn = ride.Served % 2 == 0 ? -.35 : .35;
@@ -3674,29 +3711,34 @@ namespace Metro.Sim {
                 var door = doors[i];
                 if (door.Rate <= 0) continue;
                 var watch = Watch(door.LineId, door.TrackId);
-                door.Cooldown -= Dt;
-                while (door.Cooldown <= 0 && door.Queue.Count > 0) {
-                    int head = door.Queue[0];
-                    var front = Find(head);
-                    // A spread-out platform queue walks to the open door before boarding.
-                    if (front != null) {
-                        double adx = front.X - graph.NodeX[door.Node];
-                        double ady = front.Y - graph.NodeY[door.Node];
-                        if (adx * adx + ady * ady > StationServiceCadence.BoardApproach * StationServiceCadence.BoardApproach) {
-                            door.Cooldown = 0;
-                            break;
-                        }
-                    }
-                    door.Queue.RemoveAt(0);
-                    SyncServerQueue(door.Server, door.Queue.Count);
-                    var passenger = front;
-                    if (passenger == null) { door.Cooldown += 1 / door.Rate; continue; }
-                    BoardRider(watch, door, passenger);
-                    door.Cooldown += 1 / door.Rate;
-                }
-                if (door.Cooldown < 0 && door.Queue.Count == 0) door.Cooldown = 0;
-                if (door.Cooldown < -Dt) door.Cooldown = -Dt;
+                StepDoor(watch, door);
             }
+        }
+
+        void StepDoor(TrainWatch watch, DoorFact door) {
+            if (door.Rate <= 0) return;
+            door.Cooldown -= Dt;
+            while (door.Cooldown <= 0 && door.Queue.Count > 0) {
+                int head = door.Queue[0];
+                var front = Find(head);
+                // A spread-out platform queue walks to the open door before boarding.
+                if (front != null) {
+                    double adx = front.X - graph.NodeX[door.Node];
+                    double ady = front.Y - graph.NodeY[door.Node];
+                    if (adx * adx + ady * ady > StationServiceCadence.BoardApproach * StationServiceCadence.BoardApproach) {
+                        door.Cooldown = 0;
+                        break;
+                    }
+                }
+                door.Queue.RemoveAt(0);
+                SyncServerQueue(door.Server, door.Queue.Count);
+                var passenger = front;
+                if (passenger == null) { door.Cooldown += 1 / door.Rate; continue; }
+                BoardRider(watch, door, passenger);
+                door.Cooldown += 1 / door.Rate;
+            }
+            if (door.Cooldown < 0 && door.Queue.Count == 0) door.Cooldown = 0;
+            if (door.Cooldown < -Dt) door.Cooldown = -Dt;
         }
 
         /// <summary>The source's `boardRider`: into the cabin behind the alighting wave.</summary>
@@ -3974,7 +4016,7 @@ namespace Metro.Sim {
             passenger.Server = ride.Server;
             passenger.ServerId = "ride:" + ride.Server;
             passenger.RideColumn = ride.Kind == WalkEdgeKind.Stair
-                ? StairRideColumn(ride.Columns, ride.Served + ride.Queue.Count, ride.Reverse)
+                ? StairRideColumn(ride.Columns, ride.Served + ride.Queue.Count, passenger.Id, ride.Reverse, IsOppositeStairBusy(ride))
                 : ride.Columns > 1 ? ((ride.Served + ride.Queue.Count) % 2 == 0 ? -.35 : .35) : 0;
             passenger.Activity = StationPassengerActivity.Wait;
             passenger.ActivityStart = simTime;
@@ -4860,20 +4902,18 @@ namespace Metro.Sim {
             return berth;
         }
 
-        /// <summary>The source's `closeDoors`: every doorway's latch shuts, and whoever is still queued is left behind.</summary>
+        /// <summary>The source's `closeDoors`: flush ready boarders on the closing tick, shut every doorway's latch, and keep unboarded riders queued for the next train.</summary>
         void CloseDoors(TrainWatch watch) {
             for (int d = 0; d < watch.Doors.Count; d++) {
                 var door = watch.Doors[d];
+                if (door.Rate > 0 && door.Queue.Count > 0) StepDoor(watch, door);
                 door.Rate = 0;
                 LeftBehind += door.Queue.Count;
                 for (int q = 0; q < door.Queue.Count; q++) {
                     var p = Find(door.Queue[q]);
-                    if (p != null) {
-                        ReleaseDoorCommitment(p);
-                        p.PlatformWaitNode = -1;
-                    }
+                    if (p != null) AssignPlatformWaitSlot(p, door, q);
                 }
-                door.Queue.Clear();
+                SyncServerQueue(door.Server, door.Queue.Count);
             }
         }
 
@@ -5161,7 +5201,13 @@ namespace Metro.Sim {
                 passenger.Phase = Phase.Walking;
                 return;
             }
-            bool approaching = door.Rate > 0 && door.Queue.Count > 0 && door.Queue[0] == passenger.Id;
+            // Once alighting has cleared (`door.Rate > 0`), advance the whole queued stream
+            // toward the open door; while closed, shift waiting slots up by live queue rank.
+            bool approaching = door.Rate > 0;
+            if (!approaching) {
+                int rank = door.Queue.IndexOf(passenger.Id);
+                if (rank >= 0) AssignPlatformWaitSlot(passenger, door, rank);
+            }
             int waitNode = approaching
                 ? door.Node
                 : (passenger.PlatformWaitNode >= 0 && passenger.PlatformWaitNode < graph.NodeCount
@@ -5172,8 +5218,15 @@ namespace Metro.Sim {
                 waitNode = door.Node;
                 passenger.PlatformWaitNode = door.Node;
             }
-            passenger.StandX = graph.NodeX[waitNode];
-            passenger.StandY = graph.NodeY[waitNode];
+            int z = JsRound(passenger.Z) - 1;
+            int targetNode = waitNode;
+            if (!ClearWalkSegment(passenger.X, passenger.Y, graph.NodeX[waitNode], graph.NodeY[waitNode], passenger.Z) &&
+                graph.TryNode((int)Math.Floor(passenger.X), (int)Math.Floor(passenger.Y), z, out int curNode)) {
+                int detour = NextWalkStepToward(curNode, waitNode, door.Node);
+                if (detour >= 0 && detour < graph.NodeCount) targetNode = detour;
+            }
+            passenger.StandX = graph.NodeX[targetNode];
+            passenger.StandY = graph.NodeY[targetNode];
             double dx = passenger.StandX - passenger.X, dy = passenger.StandY - passenger.Y;
             double dist = Math.Sqrt(dx * dx + dy * dy);
             if (dist > 1e-9) passenger.Heading = Math.Atan2(dy, dx);
@@ -5199,7 +5252,6 @@ namespace Metro.Sim {
                 passenger.WalkDistance += budget;
             }
             if (!approaching) {
-                int z = JsRound(passenger.Z) - 1;
                 ClampPlatformFloor(ref nextX, ref nextY, z);
             }
             passenger.X = nextX;
@@ -5210,12 +5262,11 @@ namespace Metro.Sim {
             if (graph == null || doors.Count == 0) return;
             for (int d = 0; d < doors.Count; d++) {
                 var door = doors[d];
-                if (!door.HasInward || door.Node < 0 || door.Node >= graph.NodeCount || door.Queue.Count == 0) continue;
+                if (door.Rate > 0 || !door.HasInward || door.Node < 0 || door.Node >= graph.NodeCount || door.Queue.Count == 0) continue;
                 double doorX = graph.NodeX[door.Node], doorY = graph.NodeY[door.Node];
                 int z = JsRound(graph.NodeZ[door.Node]) - 1;
                 for (int q = 0; q < door.Queue.Count; q++) {
                     int id = door.Queue[q];
-                    if (door.Rate > 0 && q == 0) continue;
                     var p = Find(id);
                     if (p == null || p.Phase != Phase.Queuing) continue;
                     double depth = (p.X - doorX) * door.InwardX + (p.Y - doorY) * door.InwardY;

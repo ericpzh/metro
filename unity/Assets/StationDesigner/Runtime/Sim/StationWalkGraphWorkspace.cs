@@ -1740,8 +1740,10 @@ namespace Metro.Sim {
                     case "stair": {
                         if (!module.HasEndpoints) break;
                         double width = StationWalkGraphBuilder.EffectiveRideWidth(module);
+                        int cols = Math.Max(1, Math.Min(3, module.RideColumns > 0
+                            ? module.RideColumns
+                            : (width >= 2.5 ? 3 : width >= 1.3 ? 2 : 1)));
                         if (!module.Block && module.StairFlightFacts != null && module.StairFlightFacts.Length >= 2) {
-                            int cols = width >= 2 * 0.79 ? 2 : 1;
                             for (int fi = 0; fi < module.StairFlightFacts.Length; fi++) {
                                 var f = module.StairFlightFacts[fi];
                                 if (!TryGetNodeHalf(f.FromX, f.FromY, f.FromZ2, out int fa)) continue;
@@ -1777,14 +1779,14 @@ namespace Metro.Sim {
                         int downId = AddServer(graph, new StationServerFact {
                             Kind = "stair", Label = "stairs",
                             Rate = (down ? StationWalkGraphBuilder.StairRateDown : StationWalkGraphBuilder.StairRateUp) * width,
-                            Node = a, ExitNode = b, Ride = ride, RidePath = module.RidePath,
+                            Node = a, ExitNode = b, Ride = ride, RidePath = module.RidePath, RideColumns = cols,
                             StairFlights = stairFlights,
                         });
                         AddVertEdge(a, b, ride, WalkEdgeKind.Stair, downId);
                         int upId = AddServer(graph, new StationServerFact {
                             Kind = "stair", Label = "stairs",
                             Rate = (down ? StationWalkGraphBuilder.StairRateUp : StationWalkGraphBuilder.StairRateDown) * width,
-                            Node = b, ExitNode = a, Ride = ride, RidePath = module.RidePath, RideReverse = true,
+                            Node = b, ExitNode = a, Ride = ride, RidePath = module.RidePath, RideReverse = true, RideColumns = cols,
                             StairFlights = stairFlights,
                         });
                         AddVertEdge(b, a, ride, WalkEdgeKind.Stair, upId);

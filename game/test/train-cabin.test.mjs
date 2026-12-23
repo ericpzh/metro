@@ -304,3 +304,56 @@ test('two runs of one seed seat the same wave, in the same slots, at the same ca
   }
   assert.deepEqual(run(), run())
 })
+
+test('a passenger reaching an open doorway on the final dwell tick boards instead of being left behind', () => {
+  const w = new World(platformStation(0), 7)
+  const g = w.graph
+  runTo(w, 'dwell')
+  const train = w.trains[0]
+  assert.ok(train, 'consist reached dwell')
+  // Advance to the tick right before `closeDoors` (`train.t === 29` of 30 s dwell).
+  while (train.state === 'dwell' && train.t < TRAIN_DWELL - 1) w.tickOnce()
+  const sid = train.doors[0]
+  const s = g.servers[sid]
+  assert.ok(s.rate > 0, 'doorway is open for boarding on the final dwell tick')
+  // Simulate a passenger arriving at the open doorway during `moveAgents` on the last dwell tick.
+  const a = w.pool.spawn({ origin: 'exit:exit', stops: [], dest: 'line:1' }, g.nodeX[s.node], g.nodeY[s.node], g.nodeZ[s.node], w.tick)
+  w.joinServer(a, sid)
+  assert.equal(s.queue.length, 1)
+  w.tickOnce() // closes doors on tick 30
+  assert.equal(train.state, 'closing')
+  assert.equal(w.totals.leftBehind, 0, 'a rider reaching an open doorway on the final dwell tick must not be left behind')
+  assert.equal(w.totals.boarded, 1, 'the final-tick arrival boarded before the doors shut')
+})
+
+test('once boarding opens, the whole queued platform stream advances together instead of one by one', () => {
+  const data = platformStation(0)
+  // Extend platform depth behind the y=0 PSD row (`y = -6..-1`) so waiting slots span > 3 m.
+  for (let x = 0; x < 130; x++) {
+    for (let y = -6; y <= -1; y++) {
+      data.cells.push({ x, y, z: 0, fill: 'solid', finish: { top: 'floor.granite' }, zone: 'platform' })
+    }
+  }
+  const w = new World(data, 7)
+  const g = w.graph
+  const door = g.servers.find((s) => s.kind === 'door')
+  door.rate = 0
+  const waiters = []
+  for (let i = 0; i < 6; i++) {
+    const a = w.pool.spawn({ origin: 'exit:exit', stops: [], dest: 'line:1' }, g.nodeX[door.node], g.nodeY[door.node], g.nodeZ[door.node], 0)
+    w.joinServer(a, door.id)
+    waiters.push(a)
+  }
+  for (let i = 0; i < 15; i++) for (const a of waiters) w.stepQueue(a)
+  const backWaiter = waiters[5]
+  const distClosed = Math.hypot(backWaiter.x - g.nodeX[door.node], backWaiter.y - g.nodeY[door.node])
+  assert.ok(distClosed > 2.5, `back waiter starts well back while closed (${distClosed.toFixed(2)} m)`)
+  // Opening the doorway advances everyone in the queue toward the door — not only rank 0.
+  door.rate = 1.2
+  for (let i = 0; i < 3; i++) {
+    for (const a of waiters) w.stepQueue(a)
+    w.holdPlatformQueuesClear()
+  }
+  const distOpen = Math.hypot(backWaiter.x - g.nodeX[door.node], backWaiter.y - g.nodeY[door.node])
+  assert.ok(distOpen < distClosed - 1.5, `back waiter must advance once boarding opens (${distClosed.toFixed(2)} -> ${distOpen.toFixed(2)} m)`)
+})

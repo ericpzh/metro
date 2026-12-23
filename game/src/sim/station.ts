@@ -83,6 +83,10 @@ export interface ServerDef {
   /** Exclusive customer, held until its entire dwell and release finish. */
   activeCustomer?: number
   stop?: ActivityStop
+  /** Paired opposite-direction server id for two-way stair flights. */
+  pair?: number
+  /** Simulation time the most recent rider entered this server (for opposing-flow detection). */
+  lastRideTime?: number
   /** Centre shift and passenger columns on a ramp (§5.1); narrow runs are single-file. */
   ramp?: { dx: number; dy: number; columns: number; next: number }
   served: number
@@ -1080,6 +1084,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
               cycle: 0,
             })
             edges.push({ from: fb, to: fa, cost: fride, kind: KIND_STAIR, server: idUp })
+            servers[idDown].pair = idUp
+            servers[idUp].pair = idDown
           }
         } else {
           // Elevator: one car per shaft. Its stops are the walkable floor tiles

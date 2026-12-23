@@ -172,16 +172,18 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
     TVMs, vending, benches, shelves, cubicles, sinks, shops/retail/booths).
   - `StationServiceRuntime` models one-way (`DirectionAtGate` from `gate.Mode`) and
     committed two-way gate lanes (falling back to `GatePhysicalDir` on unzoned floor), platform
-    flanking waiting nodes (`PlatformWaitingNodes`, `PsdQueueClearDepth`), door
-    load commitments, cabin alighting/boarding (alighters spawn inside the train
-    cabin and walk out through the aligned train door and PSD; boarders walk into
-    the cabin, rendered in `PassengerCrowdView`), multi-leg errand queuing/dwell,
+    flanking waiting nodes (`PlatformWaitingNodes`, `PsdQueueClearDepth`, full-stream advance
+    and `NextWalkStepToward` obstacle detour when `door.Rate > 0`, live-rank slot refresh while
+    closed, `StepDoor` flush in `CloseDoors`, and keeping unboarded overflow in `door.Queue`
+    for the next train), door load commitments, cabin alighting/boarding (alighters spawn
+    inside the train cabin and walk out through the aligned train door and PSD; boarders walk
+    into the cabin, rendered in `PassengerCrowdView`), multi-leg errand queuing/dwell,
     and deterministic walking profiles (`StationPassengerWalking`, mirrored in
     `PassengerCrowdView`). Verified by `StationSimParityTests`,
     `StationErrandsAndWalkingTests`, and `StationTrainAndRailParityTests`.
 - **Vertical circulation & lifts (`StationServiceRuntime`, `StationRoutePlanner`,
   `StationWalkGraphBuilder`, `StationWalkGraphWorkspace`):**
-  - Arrivals and alighters share the `3%` step-free (`StepFreeChance = 0.03`) and
+  - Arrivals and alighters share the `0%` step-free (`StepFreeChance = 0.0`) and
     `8%` luggage (`LuggageChance = 0.08`) mix; alighter needs sample deterministically
     by passenger ID.
   - Lift edges use `LiftCycleSeconds = 40`, `LiftBatch = 15` riders/cycle queue
@@ -189,8 +191,11 @@ project layers in `tools/unity-parity/check-unity-compile.ps1`:
     luggage, `300 s` standard). Lift riders step through `LiftPhase` `0` (walk in
     to `LiftCabinSlot`, doors held via `IsLiftExchanging`), `1` (ride), and `2`
     (walk out to landing).
-  - Multi-flight stairs charge `StairAvoidSeconds * StairFlights` (`32 s`/flight).
-    Walk-graph builders share `ExitDoorCell` (half-up rounding),
+  - Multi-flight stairs charge `StairAvoidSeconds * StairFlights` (`32 s`/flight),
+    and both straight and multi-flight stair servers carry `RideColumns = 1/2/3`
+    with paired opposite-direction `PairRide`/`LastRideTime` so one-way stair
+    riders spread across the full clear tread width and bidirectional traffic
+    keeps right. Walk-graph builders share `ExitDoorCell` (half-up rounding),
     `EscalatorCenterShift`, `EscalatorBlockedLowerCells`, and `LiftBlockedCells`;
     `StepRideQueue` spreads queues and enforces `RideApproachRadius = 0.95 m`
     (`StationServiceFrameTests`, `StationMovingVisibilityTests`).

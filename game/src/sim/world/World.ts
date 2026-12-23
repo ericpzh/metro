@@ -151,12 +151,36 @@ const ROUTE_TAIL_MEMO_MAX = 256
 const TRAIN_STEP_S = 0.8
 /** Relaxation of the crowd collision pass: how much of an overlap to resolve per tick. */
 const SEPARATION_RELAX = 0.5
-/** Staggered keep-right lateral column offsets (metres) for 1 m, 2 m, and 3 m stair flights. */
-const STAIR_COLUMN_OFFSETS: readonly (readonly number[])[] = [
-  [0.17],
-  [0.22, 0.58],
-  [0.22, 0.62, 1.02],
+/**
+ * Lateral offsets (metres from stair centreline, + = rider's right) for 1 m, 2 m, and 3 m
+ * stair flights. When nobody is traversing the opposite direction, riders spread naturally
+ * across the full clear tread width instead of single-filing; when opposing traffic is
+ * active, riders keep to their right half while still spreading organically across it.
+ */
+const STAIR_ONEWAY_LANES: readonly (readonly number[])[] = [
+  [0.14, -0.14, 0.0],
+  [0.52, -0.14, 0.20, -0.50],
+  [0.96, 0.14, -0.62, 0.56, -0.22, -0.98],
 ]
+const STAIR_KEEP_RIGHT_LANES: readonly (readonly number[])[] = [
+  [0.17],
+  [0.20, 0.56, 0.38],
+  [0.22, 0.64, 1.02, 0.43, 0.83],
+]
+const STAIR_HALF_LIMIT: readonly number[] = [0.18, 0.60, 1.08]
+const STAIR_KEEP_RIGHT_MIN: readonly number[] = [0.15, 0.16, 0.18]
+const STAIR_JITTER: readonly number[] = [0.02, 0.05, 0.06]
+
+function stairColumnOffset(columns: number, seq: number, agentId: number, oppositeBusy: boolean): number {
+  const tier = Math.max(0, Math.min(STAIR_ONEWAY_LANES.length - 1, columns - 1))
+  const lanes = oppositeBusy ? STAIR_KEEP_RIGHT_LANES[tier] : STAIR_ONEWAY_LANES[tier]
+  const base = lanes[((seq % lanes.length) + lanes.length) % lanes.length]
+  const u = (((agentId * 2654435761) >>> 0) / 4294967296 - 0.5) * 2
+  const raw = base + u * STAIR_JITTER[tier]
+  const lo = oppositeBusy ? STAIR_KEEP_RIGHT_MIN[tier] : -STAIR_HALF_LIMIT[tier]
+  const hi = STAIR_HALF_LIMIT[tier]
+  return Math.max(lo, Math.min(hi, raw))
+}
 /** Ceiling on a single agent's collision displacement in one tick, m. */
 const SEPARATION_MAX = 0.6
 /**
@@ -1170,6 +1194,9 @@ export class World {
     for (const d of train.doors) {
       const s = this.graph.servers[d]
       if (!s) continue
+      // Flush any passenger that reached this open doorway on the final dwell
+      // tick before latching the door shut and counting left-behind riders.
+      if (s.rate > 0 && s.queue.length > 0) this.stepDoorServer(s, SIM_DT)
       s.rate = 0
       // Whoever is still queued was left behind by this train.
       this.metrics.leftBehind += s.queue.length
@@ -1692,18 +1719,15 @@ export class World {
         }
         continue
       }
+      if (s.kind === 'door') {
+        this.stepDoorServer(s, dt)
+        continue
+      }
       // The server owns the whole tick's worth of service capacity: at 75/min
       // and a 1 s step that is 1-2 people, but the loop is what makes the rate
       // correct at any step size.
       s.cooldown -= dt
       while (s.cooldown <= 0 && s.queue.length > 0) {
-        const head = this.pool.all().get(s.queue[0])
-        if (s.kind === 'door' && head && !head.dead &&
-          Math.hypot(head.x - this.graph.nodeX[s.node], head.y - this.graph.nodeY[s.node]) > PLATFORM_BOARD_APPROACH) {
-          // A spread-out platform queue walks to the open door before boarding.
-          s.cooldown = 0
-          break
-        }
         const id = s.queue.shift() as number
         const a = this.pool.all().get(id)
         if (!a || a.dead) {
@@ -1716,6 +1740,30 @@ export class World {
       if (s.cooldown < 0 && s.queue.length === 0) s.cooldown = 0
       if (s.cooldown < -dt) s.cooldown = -dt
     }
+  }
+
+  private stepDoorServer(s: ServerDef, dt: number): void {
+    if (s.rate <= 0) return
+    s.cooldown -= dt
+    while (s.cooldown <= 0 && s.queue.length > 0) {
+      const head = this.pool.all().get(s.queue[0])
+      if (head && !head.dead &&
+        Math.hypot(head.x - this.graph.nodeX[s.node], head.y - this.graph.nodeY[s.node]) > PLATFORM_BOARD_APPROACH) {
+        // A spread-out platform queue walks to the open door before boarding.
+        s.cooldown = 0
+        break
+      }
+      const id = s.queue.shift() as number
+      const a = this.pool.all().get(id)
+      if (!a || a.dead) {
+        s.cooldown += 1 / s.rate
+        continue
+      }
+      this.serve(a, s)
+      s.cooldown += 1 / s.rate
+    }
+    if (s.cooldown < 0 && s.queue.length === 0) s.cooldown = 0
+    if (s.cooldown < -dt) s.cooldown = -dt
   }
 
   /**
@@ -2015,8 +2063,13 @@ export class World {
         const length = Math.hypot(dx, dy)
         let column: number
         if (s.kind === 'stair') {
-          const cols = STAIR_COLUMN_OFFSETS[Math.max(0, Math.min(STAIR_COLUMN_OFFSETS.length - 1, s.ramp.columns - 1))]
-          column = cols[s.ramp.next++ % cols.length]
+          const opp = s.pair !== undefined ? g.servers[s.pair] : undefined
+          const oppositeBusy = !!opp && (
+            opp.queue.length > 0 ||
+            (opp.lastRideTime !== undefined && (this.simTime - opp.lastRideTime) < opp.ride)
+          )
+          column = stairColumnOffset(s.ramp.columns, s.ramp.next++, a.id, oppositeBusy)
+          s.lastRideTime = this.simTime
         } else {
           column = s.ramp.columns === 1 ? 0
             : (s.ramp.next++ % s.ramp.columns - (s.ramp.columns - 1) / 2) * RAMP_PASSENGER_COLUMN_SPACING
@@ -2186,21 +2239,37 @@ export class World {
         tx=g.nodeX[place];ty=g.nodeY[place]
       }
     }
+    let doorTargetNode = node
     if (s.kind === 'door' && a.platformWaitNode >= 0) {
-      // Only the head leaves its line when boarding begins. The other line
-      // stays clear of the centre path used by alighting passengers.
-      const approaching = s.rate > 0 && s.queue[0] === a.id
-      const wait = approaching ? s.node : a.platformWaitNode
+      // Once this doorway's alighting wave has cleared (`s.rate > 0`), the whole
+      // queued stream advances toward the open door rather than walking up 1-by-1.
+      // While closed (`s.rate <= 0`), refresh each waiter's slot by live queue rank
+      // so earlier boardings or departures pull the queue forward to the front slots.
+      let wait = s.node
+      if (s.rate <= 0) {
+        const nodes = this.waitingFloor(s.id)
+        const rank = s.queue.indexOf(a.id)
+        if (rank >= 0 && nodes.length > 0) a.platformWaitNode = nodes[rank % nodes.length]
+        wait = a.platformWaitNode
+      }
       if (clearWalkSegment(g, g.nodeX[s.node], g.nodeY[s.node], g.nodeX[wait], g.nodeY[wait], g.nodeZ[s.node])) {
         tx = g.nodeX[wait]
         ty = g.nodeY[wait]
+        doorTargetNode = wait
       }
     }
     let detouring = false
     const queueFloorZ = floorZOf(a.z)
-    if (s.ramp && !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, queueFloorZ)) {
-      if (!a.rampApproach || !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[a.rampApproach[0]], g.nodeY[a.rampApproach[0]], queueFloorZ)) {
-        a.rampApproach = this.recoverRampRoute(a, node) ?? undefined
+    const barrierBlocked = (s.ramp || s.kind === 'door') && (
+      !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, queueFloorZ) ||
+      !rampMoveClear(g.glassWalls, a.x, a.y, tx, ty, queueFloorZ)
+    )
+    if (barrierBlocked) {
+      const goalNode = s.kind === 'door' ? doorTargetNode : node
+      if (!a.rampApproach ||
+        !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[a.rampApproach[0]], g.nodeY[a.rampApproach[0]], queueFloorZ) ||
+        !rampMoveClear(g.glassWalls, a.x, a.y, g.nodeX[a.rampApproach[0]], g.nodeY[a.rampApproach[0]], queueFloorZ)) {
+        a.rampApproach = this.recoverRampRoute(a, goalNode) ?? undefined
       }
       if (!a.rampApproach) return
       while (a.rampApproach.length > 1 && Math.hypot(g.nodeX[a.rampApproach[0]] - a.x, g.nodeY[a.rampApproach[0]] - a.y) < 0.05) {
@@ -2630,12 +2699,14 @@ export class World {
     const g = this.graph
     for (const s of g.servers) {
       if (s.kind !== 'door' || !s.platformInward) continue
+      // Once boarding is open (`s.rate > 0`), alighting at this door has finished
+      // and the whole queue is stepping forward to board.
+      if (s.rate > 0) continue
       const [ix, iy] = s.platformInward
       const x = g.nodeX[s.node], y = g.nodeY[s.node]
       for (const id of s.queue) {
         const a = this.pool.all().get(id)
         if (!a || a.dead) continue
-        if (s.rate > 0 && s.queue[0] === id) continue
         const depth = (a.x - x) * ix + (a.y - y) * iy
         if (depth < 0.9) this.tryMove(a, a.x + ix * (0.9 - depth), a.y + iy * (0.9 - depth))
       }
@@ -3039,7 +3110,7 @@ export class World {
       const node = g.nodeIndex.get(cellKey(cx + dx, cy + dy, cz))
       if (node === undefined) continue
       const distance = Math.hypot(g.nodeX[node] - a.x, g.nodeY[node] - a.y)
-      if (distance >= best || !roadMoveClear(this.roads, a.x, a.y, g.nodeX[node], g.nodeY[node], cz) || !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[node], g.nodeY[node], cz)) continue
+      if (distance >= best || !roadMoveClear(this.roads, a.x, a.y, g.nodeX[node], g.nodeY[node], cz) || !rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[node], g.nodeY[node], cz) || !rampMoveClear(g.glassWalls, a.x, a.y, g.nodeX[node], g.nodeY[node], cz)) continue
       best = distance
       from = node
     }
