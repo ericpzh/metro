@@ -5284,12 +5284,15 @@ namespace Metro.App.Views {
             }
 
             HashSet<StationCellKey> fallbackSolids = null;
+            HashSet<StationCellKey> fallbackAuthored = null;
             Dictionary<StationCellKey, string> fallbackTops = null;
             if (index == null) {
                 fallbackSolids = new HashSet<StationCellKey>();
+                fallbackAuthored = new HashSet<StationCellKey>();
                 fallbackTops = new Dictionary<StationCellKey, string>();
                 for (int i = 0; i < document.Cells.Count; i++) {
                     var cell = document.Cells[i];
+                    fallbackAuthored.Add(cell.Key);
                     if (cell.IsSolid) fallbackSolids.Add(cell.Key);
                     if (cell.FinishTop.Length > 0) fallbackTops[cell.Key] = cell.FinishTop;
                 }
@@ -5305,8 +5308,8 @@ namespace Metro.App.Views {
                 Func<int, int, int, bool> solid = (x, y, z) => {
                     var key = new StationCellKey(x, y, z);
                     readCells.Add(key);
-                    if (index != null) return index.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid;
-                    return fallbackSolids.Contains(key);
+                    if (index != null) return StationFootprints.IsSolidAt(index, x, y, z);
+                    return fallbackSolids.Contains(key) || (z == 0 && !fallbackAuthored.Contains(key));
                 };
                 Func<int, int, int, string> cellFinish = (x, y, z) => {
                     var key = new StationCellKey(x, y, z);
@@ -5530,7 +5533,7 @@ namespace Metro.App.Views {
                     var readCells = new HashSet<StationCellKey>();
                     Func<int, int, int, bool> solid = (x, y, z) => {
                         readCells.Add(new StationCellKey(x, y, z));
-                        return nextIndex.GetCell(x, y, z) is StationCellRecord cell && cell.IsSolid;
+                        return StationFootprints.IsSolidAt(nextIndex, x, y, z);
                     };
                     Func<int, int, int, string> cellFinish = (x, y, z) => {
                         readCells.Add(new StationCellKey(x, y, z));

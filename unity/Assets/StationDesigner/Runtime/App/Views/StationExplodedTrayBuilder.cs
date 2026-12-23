@@ -217,6 +217,7 @@ namespace Metro.App.Views {
         Dictionary<string, StationModuleRecord> modulesById;
         ModuleFacts[] allModuleFacts;
         HashSet<StationCellKey> allDocumentSolids;
+        HashSet<StationCellKey> allDocumentAuthored;
 
         readonly List<Mesh> ownedMeshes = new List<Mesh>();
         readonly List<Material> ownedMaterials = new List<Material>();
@@ -323,7 +324,9 @@ namespace Metro.App.Views {
             }
 
             allDocumentSolids = new HashSet<StationCellKey>(document.Cells.Count);
+            allDocumentAuthored = new HashSet<StationCellKey>(document.Cells.Count);
             for (int i = 0; i < document.Cells.Count; i++) {
+                allDocumentAuthored.Add(document.Cells[i].Key);
                 if (document.Cells[i].IsSolid) allDocumentSolids.Add(document.Cells[i].Key);
             }
 
@@ -733,7 +736,11 @@ namespace Metro.App.Views {
                 slice.Module.Facts,
                 prefab: null,
                 prefabKey: null,
-                solid: (x, y, z) => allDocumentSolids != null && allDocumentSolids.Contains(new StationCellKey(x, y, z)),
+                solid: (x, y, z) => {
+                    var key = new StationCellKey(x, y, z);
+                    if (allDocumentSolids != null && allDocumentSolids.Contains(key)) return true;
+                    return z == 0 && (allDocumentAuthored == null || !allDocumentAuthored.Contains(key));
+                },
                 materialFor: slot => sharedLiftPalette[Mathf.Clamp(slot, 0, sharedLiftPalette.Length - 1)]);
 
             request.ModuleId = slice.Id;
@@ -2501,6 +2508,10 @@ namespace Metro.App.Views {
             if (allDocumentSolids != null) {
                 allDocumentSolids.Clear();
                 allDocumentSolids = null;
+            }
+            if (allDocumentAuthored != null) {
+                allDocumentAuthored.Clear();
+                allDocumentAuthored = null;
             }
         }
 

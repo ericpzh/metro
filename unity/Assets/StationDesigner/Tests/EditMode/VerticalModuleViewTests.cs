@@ -1156,6 +1156,69 @@ public class VerticalModuleViewTests {
         CollectionAssert.AreEqual(backClosedX, Leaves(cabinBack).Select(leaf => leaf.localPosition.x).ToArray(),
             "10 m doorless floor keeps back cabin door shut");
     }
+
+    [Test]
+    public void OutdoorLiftAtGradeBuildsAndOpensLandingAndCabinDoorsOnVirtualStreet() {
+        // Underground landing at -5 m is authored solid; grade 0 m has NO authored cell
+        // (unexcavated virtual street plane, matching an outdoor street-level elevator).
+        var saveJson = @"{
+            ""format"": ""metro-save"",
+            ""formatVersion"": 1,
+            ""gameVersion"": ""0.2.0"",
+            ""savedAt"": ""2026-01-01T00:00:00.000Z"",
+            ""name"": ""outdoor-lift-test"",
+            ""city"": ""guangzhou"",
+            ""seed"": 1,
+            ""levelBase"": 0,
+            ""storeyHeight"": 5,
+            ""static"": {
+                ""cells"": [
+                    { ""x"": 4, ""y"": 6, ""z"": -5, ""fill"": ""solid"" },
+                    { ""x"": 5, ""y"": 6, ""z"": -5, ""fill"": ""solid"" }
+                ],
+                ""modules"": [
+                    {
+                        ""id"": ""lift-outdoor"",
+                        ""type"": ""lift"",
+                        ""x"": 4, ""y"": 4, ""z"": -5, ""rot"": 0,
+                        ""from"": { ""x"": 4, ""y"": 4, ""z"": -5 },
+                        ""to"": { ""x"": 4, ""y"": 4, ""z"": 5 },
+                        ""cfg"": {
+                            ""rises"": [5, 5],
+                            ""doors"": { ""-5"": ""back"", ""0"": ""front"" }
+                        }
+                    }
+                ]
+            }
+        }";
+        var read = StationDocumentReader.Read(saveJson, new StationSource("test", "outdoor-lift-test"));
+        Assert.IsNotNull(read.Document, "outdoor lift save read failed");
+        var host = new GameObject("outdoor lift host");
+        Parents.Add(host);
+        var vertical = new VerticalModuleRenderer();
+        using var world = new Metro.App.StationWorldView(host.transform, "outdoor-lift-probe",
+            new Metro.App.IStationViewRenderer[] { vertical },
+            new Metro.App.StationViewAssets { Shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") });
+        world.Build(read.Document, read.Index);
+        world.Activate();
+        var liftRoot = host.transform.GetComponentsInChildren<Transform>(true).FirstOrDefault(node => node.name == "lift-outdoor");
+        Assert.IsNotNull(liftRoot, "outdoor lift view built");
+        var streetLanding = liftRoot.GetComponentsInChildren<Transform>(true).FirstOrDefault(node => node.name == "landing-doors-0-front");
+        Assert.IsNotNull(streetLanding, "0 m outdoor landing on virtual street must build front landing doors");
+        var cabinFront = liftRoot.GetComponentsInChildren<Transform>(true).First(node => node.name == "cabin-door-front");
+        var cabinBack = liftRoot.GetComponentsInChildren<Transform>(true).First(node => node.name == "cabin-door-back");
+        Assert.IsTrue(vertical.Apply(ModuleMotionState.Lift("lift-outdoor", 0f, 0f)));
+        var backClosedX = Leaves(cabinBack).Select(leaf => leaf.localPosition.x).ToArray();
+
+        // Stop at 0 m (fraction 5/10): front landing + front cabin doors open, back cabin door stays shut.
+        Assert.IsTrue(vertical.Apply(ModuleMotionState.Lift("lift-outdoor", 0.5f, 1f)));
+        Assert.IsTrue(Leaves(streetLanding).Any(leaf => Mathf.Abs(leaf.localPosition.x) > 0.67f),
+            "0 m outdoor landing door opens");
+        Assert.IsTrue(Leaves(cabinFront).Any(leaf => Mathf.Abs(leaf.localPosition.x) > 0.67f),
+            "0 m outdoor front cabin door opens");
+        CollectionAssert.AreEqual(backClosedX, Leaves(cabinBack).Select(leaf => leaf.localPosition.x).ToArray(),
+            "0 m outdoor back cabin door stays shut");
+    }
 }
 
 

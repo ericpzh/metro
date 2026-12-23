@@ -383,7 +383,12 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationExitSnapping.LiftDoorSideAllowed`, and `StationLoadCoordinator.LiftDoorMasks`
   (`StationCityAndHostEditsTests`), while `VerticalModuleViews.ApplyLift` gates `CabinFront`
   and `CabinBack` independently on whether the aligned `LiftLevelRig` serves `Front` / `Back`
-  (matching Web `LiftSystem.ts` `setDoorsSides`; `VerticalModuleViewTests.LiftCabinOnlyOpensTheDoorSideServedByTheAlignedFloor`);
+  (matching Web `LiftSystem.ts` `setDoorsSides`) and `VerticalModuleRenderer` (`Populate` /
+  `StageLocalDelta`) plus `StationExplodedTrayBuilder.BuildLiftSlice` resolve landing floor
+  solidity via `StationFootprints.IsSolidAt` / virtual street at `z == 0` so grade-level outdoor
+  lifts build and open their `0 m` landing and cabin doors
+  (`VerticalModuleViewTests.LiftCabinOnlyOpensTheDoorSideServedByTheAlignedFloor`,
+  `OutdoorLiftAtGradeBuildsAndOpensLandingAndCabinDoorsOnVirtualStreet`);
   stairs charge `32 s × StairFlights` (`StationServiceFrameTests`). Multi-run stairs
   (`flights.Count >= 2`, mirrored across `StationRampPlanning.StairRunLevels`/`StairFlightsFor`,
   `StationStairSlides.Slides`, `StationRunGeometry.StairFlightSlides`/`IsStairQuarterTurnAt`/`StairLandingShape`,
