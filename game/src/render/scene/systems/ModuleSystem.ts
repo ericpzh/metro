@@ -110,6 +110,7 @@ export class ModuleSystem extends SceneSystem {
       const front = object.localToWorld(new THREE.Vector3(0, cubicle ? -.48 : 0, 0))
       const normal = new THREE.Vector3(0, 1, 0).transformDirection(object.matrixWorld)
       for (const { pivot, sign } of rigs) activity.doors.push({
+        moduleId: mod.id,
         pivot, sign, x: front.x, y: front.y, z: front.z, open: 0, target: 0, occupied: false,
         nx: normal.x, ny: normal.y, width: cubicle ? .9 : (object.userData.publicDoorWidth ?? 0), staffKey,
         ...(cubicle ? { cubicleX: mod.x + .5, cubicleY: mod.y + .5 } : {}),

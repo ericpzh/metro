@@ -902,6 +902,11 @@ namespace Metro.App {
             if (holder == null) return 0f;
             bool cubicle = binding.Opening.Kind == OpeningKind.Cubicle;
             if (!cubicle && !string.IsNullOrEmpty(binding.Id)) {
+                if (StationWalkMode.TryGetDoorOverride(binding.Id, out float walkDoorOpen)) {
+                    binding.LastSwingPassengers = null;
+                    binding.LastSwingTarget = walkDoorOpen;
+                    return walkDoorOpen;
+                }
                 var staffDoors = StationStaffRenderer.Current?.OpenDoors;
                 if (staffDoors != null && staffDoors.Count > 0) {
                     foreach (var openKey in staffDoors) {

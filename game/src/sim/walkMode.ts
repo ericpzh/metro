@@ -60,6 +60,8 @@ export const WALK_BELT_SPEED = Math.max(0.65, ESCALATOR_SPEED)
 export const WALK_LIFT_SPEED = 2.4
 export const WALK_LIFT_DOOR_TIME = 0.45
 export const WALK_LIFT_PROMPT_DIST = 1.55
+export const WALK_DOOR_SPEED = 2.6
+export const WALK_DOOR_PROMPT_DIST = 2.0
 
 export interface WalkStairFlight {
   id: string
@@ -135,6 +137,18 @@ export interface WalkLift {
   levels: WalkLiftLevel[]
 }
 
+export interface WalkDoor {
+  id: string
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+  z0: number
+  z1: number
+  cx: number
+  cy: number
+}
+
 export interface WalkObstacle {
   x0: number
   y0: number
@@ -143,6 +157,7 @@ export interface WalkObstacle {
   z0: number
   z1: number
   liftId?: string
+  doorId?: string
 }
 
 export interface WalkWorld {
@@ -159,6 +174,8 @@ export interface WalkWorld {
   belts: WalkBelt[]
   lifts: WalkLift[]
   liftsById: Map<string, WalkLift>
+  doors: WalkDoor[]
+  doorsById: Map<string, WalkDoor>
   obstaclesByBucket: Map<number, WalkObstacle[]>
   groundHoles: Set<number>
 }
@@ -218,6 +235,10 @@ export interface WalkHudState {
     canEnter: boolean
     currentLevelIndex: number
     levels: ReadonlyArray<{ index: number; cellZ: number; label: string; current: boolean }>
+  } | null
+  nearbyDoor: {
+    id: string
+    open: boolean
   } | null
   activeLift: {
     id: string
@@ -292,8 +313,23 @@ export function buildWalkWorld(data: StationData): WalkWorld {
   const belts: WalkBelt[] = []
   const lifts: WalkLift[] = []
   const liftsById = new Map<string, WalkLift>()
+  const doors: WalkDoor[] = []
+  const doorsById = new Map<string, WalkDoor>()
+  const doorCellKeys = new Set<number>()
   const obstaclesByBucket = new Map<number, WalkObstacle[]>()
   const exits = data.modules.filter((m) => m.type === 'exit')
+
+  // Pre-collect cells occupied by doors so co-located glass curtain walls leave a passable doorway opening
+  for (const m of data.modules) {
+    if (m.type !== 'door') continue
+    const rot = ((m.rot ?? 0) % 4 + 4) % 4
+    const span = Math.max(1, m.w ?? 1)
+    for (let i = 0; i < span; i++) {
+      const dx = rot === 0 ? i : rot === 2 ? -i : 0
+      const dy = rot === 1 ? i : rot === 3 ? -i : 0
+      doorCellKeys.add(packKey(m.x + dx, m.y + dy, m.z))
+    }
+  }
 
   for (const m of data.modules) {
     if (m.type === 'exit' && isExitHeadHouse(m)) {
@@ -556,43 +592,84 @@ export function buildWalkWorld(data: StationData): WalkWorld {
       continue
     }
 
-    if (m.type === 'fence' || m.type === 'glass') {
+    if (m.type === 'door' || (m.type === 'fence' && m.cfg.variant === 'gate')) {
       const rot = ((m.rot ?? 0) % 4 + 4) % 4
-      const span = m.type === 'glass' ? (m.w ?? 1) : 1
-      const cx = m.x + 0.5
-      const cy = m.y + 0.5
+      const span = m.type === 'door' ? Math.max(1, m.w ?? 1) : 1
+      const cx0 = m.x + 0.5
+      const cy0 = m.y + 0.5
       const halfT = 0.08
       let x0: number, x1: number, y0: number, y1: number
       if (rot === 0) {
         x0 = m.x
         x1 = m.x + span
-        y0 = cy - halfT
-        y1 = cy + halfT
+        y0 = cy0 - halfT
+        y1 = cy0 + halfT
       } else if (rot === 2) {
         x0 = m.x + 1 - span
         x1 = m.x + 1
-        y0 = cy - halfT
-        y1 = cy + halfT
+        y0 = cy0 - halfT
+        y1 = cy0 + halfT
       } else if (rot === 1) {
-        x0 = cx - halfT
-        x1 = cx + halfT
+        x0 = cx0 - halfT
+        x1 = cx0 + halfT
         y0 = m.y
         y1 = m.y + span
       } else {
-        x0 = cx - halfT
-        x1 = cx + halfT
+        x0 = cx0 - halfT
+        x1 = cx0 + halfT
         y0 = m.y + 1 - span
         y1 = m.y + 1
       }
-      const glassHeight = m.type === 'glass' ? (m.cfg.curtainHeight ?? 3) : 1.4
-      addObstacle(obstaclesByBucket, {
+      const height = m.type === 'door' ? 2.4 : 1.4
+      const door: WalkDoor = {
+        id: m.id,
         x0,
         y0,
         x1,
         y1,
         z0: m.z + 1,
-        z1: m.z + 1 + glassHeight,
+        z1: m.z + 1 + height,
+        cx: (x0 + x1) * 0.5,
+        cy: (y0 + y1) * 0.5,
+      }
+      doors.push(door)
+      doorsById.set(door.id, door)
+      addObstacle(obstaclesByBucket, {
+        x0,
+        y0,
+        x1,
+        y1,
+        z0: door.z0,
+        z1: door.z1,
+        doorId: door.id,
       })
+      continue
+    }
+
+    if (m.type === 'fence' || m.type === 'glass') {
+      const rot = ((m.rot ?? 0) % 4 + 4) % 4
+      const span = m.type === 'glass' ? Math.max(1, m.w ?? 1) : 1
+      const halfT = 0.08
+      const glassHeight = m.type === 'glass' ? (m.cfg.curtainHeight ?? 3) : 1.4
+      // Emit per-cell obstacle segments for glass curtain walls so co-located doors carve an open doorway
+      for (let i = 0; i < span; i++) {
+        const dx = rot === 0 ? i : rot === 2 ? -i : 0
+        const dy = rot === 1 ? i : rot === 3 ? -i : 0
+        const gx = m.x + dx
+        const gy = m.y + dy
+        if (m.type === 'glass' && doorCellKeys.has(packKey(gx, gy, m.z))) continue
+        const cx = gx + 0.5
+        const cy = gy + 0.5
+        const alongX = rot % 2 === 0
+        addObstacle(obstaclesByBucket, {
+          x0: alongX ? gx : cx - halfT,
+          x1: alongX ? gx + 1 : cx + halfT,
+          y0: alongX ? cy - halfT : gy,
+          y1: alongX ? cy + halfT : gy + 1,
+          z0: m.z + 1,
+          z1: m.z + 1 + glassHeight,
+        })
+      }
       continue
     }
   }
@@ -611,6 +688,8 @@ export function buildWalkWorld(data: StationData): WalkWorld {
     belts,
     lifts,
     liftsById,
+    doors,
+    doorsById,
     obstaclesByBucket,
     groundHoles,
   }
@@ -740,6 +819,7 @@ function hasClearHeadroom(
   footZ: number,
   activeLiftId: string | null,
   onRamp = false,
+  openDoors?: ReadonlyMap<string, number>,
 ): boolean {
   const cx = Math.floor(x)
   const cy = Math.floor(y)
@@ -777,6 +857,7 @@ function hasClearHeadroom(
       if (!list) continue
       for (const obs of list) {
         if (obs.liftId && obs.liftId === activeLiftId) continue
+        if (obs.doorId && (openDoors?.get(obs.doorId) ?? 0) >= 0.45) continue
         if (obs.z1 <= footZ + 0.15 || obs.z0 >= footZ + 1.68) continue
         const nearX = Math.max(obs.x0, Math.min(x, obs.x1))
         const nearY = Math.max(obs.y0, Math.min(y, obs.y1))
@@ -1030,6 +1111,57 @@ function findNearbyLift(
   return best ? { lift: best.lift, levelIndex: best.levelIndex, sideMask: best.sideMask } : null
 }
 
+/** Check if `(x, y, footZ)` is within reach of an interactive door AND the camera is pointing at it. */
+function findNearbyDoor(
+  world: WalkWorld,
+  x: number,
+  y: number,
+  footZ: number,
+  yaw: number,
+  pitch: number,
+): WalkDoor | null {
+  if (world.doors.length === 0) return null
+  const cosP = Math.cos(pitch)
+  const lookX = cosP * Math.cos(yaw)
+  const lookY = cosP * Math.sin(yaw)
+  const lookZ = Math.sin(pitch)
+  const eyeZ = footZ + WALK_EYE_HEIGHT
+
+  let best: WalkDoor | null = null
+  let bestDist = Infinity
+  for (const door of world.doors) {
+    if (Math.abs(footZ - door.z0) > 0.75) continue
+    const nearX = Math.max(door.x0, Math.min(x, door.x1))
+    const nearY = Math.max(door.y0, Math.min(y, door.y1))
+    const dist = Math.hypot(x - nearX, y - nearY)
+    if (dist > WALK_DOOR_PROMPT_DIST) continue
+    if (
+      !rayHitsBox(
+        x,
+        y,
+        eyeZ,
+        lookX,
+        lookY,
+        lookZ,
+        door.x0 - 0.28,
+        door.y0 - 0.28,
+        door.z0,
+        door.x1 + 0.28,
+        door.y1 + 0.28,
+        door.z1,
+        WALK_DOOR_PROMPT_DIST + 1.0,
+      )
+    ) {
+      continue
+    }
+    if (dist < bestDist) {
+      bestDist = dist
+      best = door
+    }
+  }
+  return best
+}
+
 function pointInsideLiftCabin(lift: WalkLift, x: number, y: number, margin = 0.05): boolean {
   return (
     x >= lift.x + margin &&
@@ -1052,6 +1184,8 @@ export class WalkSession {
   transport: WalkTransportKind = 'none'
   activeBeltId: string | null = null
   liftSession: WalkLiftSession | null = null
+  readonly doorTargets = new Map<string, number>()
+  readonly doorOpen = new Map<string, number>()
 
   constructor(world: WalkWorld, x: number, y: number, footZ: number, yaw = 0, pitch = 0) {
     this.world = world
@@ -1078,6 +1212,29 @@ export class WalkSession {
   /** True while the elevator floor-selector modal is open (WASD + mouse pick a floor). */
   get isLiftSelecting(): boolean {
     return this.liftSession?.phase === 'selecting'
+  }
+
+  /** Toggle the door the camera is pointing at (`E`), returning true if a door was toggled. */
+  interactDoor(): boolean {
+    if (this.liftSession) return false
+    const door = findNearbyDoor(this.world, this.x, this.y, this.footZ, this.yaw, this.pitch)
+    if (!door) return false
+    const curTarget = this.doorTargets.get(door.id) ?? 0
+    const next = curTarget > 0.5 ? 0 : 1
+    this.doorTargets.set(door.id, next)
+    if (!this.doorOpen.has(door.id)) this.doorOpen.set(door.id, 0)
+    return true
+  }
+
+  /** Context-sensitive `E` interaction: elevator when looking at/in a lift, otherwise open/close door. */
+  interact(): boolean {
+    if (this.interactElevator()) return true
+    return this.interactDoor()
+  }
+
+  /** Active door animation overrides (`moduleId -> 0..1`) for the renderer. */
+  doorOverrides(): ReadonlyMap<string, number> | null {
+    return this.doorOpen.size > 0 ? this.doorOpen : null
   }
 
   /** Interactive elevator menu / confirmation triggered by pressing `E` or clicking prompt. */
@@ -1221,6 +1378,19 @@ export class WalkSession {
   step(dt: number, input: WalkInput): void {
     const clampedDt = Math.max(0, Math.min(0.05, dt))
     if (clampedDt <= 0) return
+
+    // 0. Smoothly animate player-toggled swing doors (works even while station simulation is paused)
+    if (this.doorTargets.size > 0) {
+      for (const [id, target] of this.doorTargets) {
+        const cur = this.doorOpen.get(id) ?? 0
+        if (Math.abs(target - cur) <= 1e-4) {
+          this.doorOpen.set(id, target)
+        } else {
+          const step = Math.sign(target - cur) * Math.min(Math.abs(target - cur), WALK_DOOR_SPEED * clampedDt)
+          this.doorOpen.set(id, cur + step)
+        }
+      }
+    }
 
     // 1. Update active elevator state machine
     if (this.liftSession) {
@@ -1417,7 +1587,7 @@ export class WalkSession {
       this.transport === 'escalator-up' ||
       this.transport === 'escalator-down' ||
       this.transport === 'walkway'
-    if (!hasClearHeadroom(this.world, nx, ny, surf.z, ignoreLiftId, onRamp)) return false
+    if (!hasClearHeadroom(this.world, nx, ny, surf.z, ignoreLiftId, onRamp, this.doorOpen)) return false
     this.x = nx
     this.y = ny
     this.footZ = surf.z
@@ -1429,6 +1599,7 @@ export class WalkSession {
     const meta = nearestFloorMeta(this.footZ - 1, this.world.floors, this.world.levelBase, this.world.storeyHeight)
     let activeLift: WalkHudState['activeLift'] = null
     let nearbyLift: WalkHudState['nearbyLift'] = null
+    let nearbyDoor: WalkHudState['nearbyDoor'] = null
 
     if (this.liftSession) {
       const lift = this.world.liftsById.get(this.liftSession.liftId)
@@ -1466,6 +1637,12 @@ export class WalkSession {
             current: index === near.levelIndex,
           })),
         }
+      } else {
+        const door = findNearbyDoor(this.world, this.x, this.y, this.footZ, this.yaw, this.pitch)
+        if (door) {
+          const target = this.doorTargets.get(door.id) ?? 0
+          nearbyDoor = { id: door.id, open: target > 0.5 }
+        }
       }
     }
 
@@ -1477,6 +1654,7 @@ export class WalkSession {
       floorZ: meta.floorZ,
       transport: this.transport,
       nearbyLift,
+      nearbyDoor,
       activeLift,
     }
   }

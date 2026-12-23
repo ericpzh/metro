@@ -147,6 +147,16 @@ namespace Metro.App {
             return false;
         }
 
+        public static bool TryGetDoorOverride(string moduleId, out float openFraction) {
+            var inst = activeInstance;
+            if (inst != null && inst.IsWalking && inst.walkSession != null &&
+                inst.walkSession.TryGetDoorOverride(moduleId, out openFraction)) {
+                return true;
+            }
+            openFraction = 0f;
+            return false;
+        }
+
         public void Bind(StationGameHost stationHost, StationViewRig rig) {
             host = stationHost;
             viewRig = rig;
@@ -424,7 +434,7 @@ namespace Metro.App {
 
         public bool InteractElevator() {
             if (!IsWalking || walkSession == null) return false;
-            return walkSession.InteractElevator();
+            return walkSession.Interact();
         }
 
         public bool StepLiftSelection(int delta) {
@@ -546,13 +556,25 @@ namespace Metro.App {
                 }
             }
 
-            // Immediately push walk HUD state to React whenever gaze-gated elevator prompts,
+            // Keep player-toggled swing doors animating smoothly even while station simulation is paused
+            var doorOverrides = walkSession.DoorOverrides;
+            if (doorOverrides != null && doorOverrides.Count > 0) {
+                var openingViews = StationOpeningRenderers.Current?.Views;
+                if (openingViews != null) {
+                    foreach (var kv in doorOverrides) {
+                        openingViews.Apply(kv.Key, OpeningState.Uniform(kv.Value));
+                    }
+                }
+            }
+
+            // Immediately push walk HUD state to React whenever gaze-gated elevator/door prompts,
             // floor labels, transport state, or elevator phases change (even while paused).
             var hud = walkSession.GetHudState();
             string hudKey = string.Concat(
                 hud.FloorLabel, "|", hud.FloorZ.ToString(System.Globalization.CultureInfo.InvariantCulture), "|",
                 ((int)hud.Transport).ToString(System.Globalization.CultureInfo.InvariantCulture), "|",
                 hud.NearbyLiftId ?? "", "|",
+                hud.NearbyDoorId ?? "", ":", hud.NearbyDoorOpen ? "1" : "0", "|",
                 hud.ActiveLiftId ?? "", "|",
                 ((int)hud.ActiveLiftPhase).ToString(System.Globalization.CultureInfo.InvariantCulture), "|",
                 hud.ActiveLiftSelectedLevelIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -638,6 +660,12 @@ namespace Metro.App {
                         ["canEnter"] = true,
                         ["currentLevelIndex"] = hud.NearbyLiftCurrentLevelIndex,
                         ["levels"] = levels,
+                    };
+                }
+                if (!string.IsNullOrEmpty(hud.NearbyDoorId)) {
+                    hudObj["nearbyDoor"] = new JObject {
+                        ["id"] = hud.NearbyDoorId,
+                        ["open"] = hud.NearbyDoorOpen,
                     };
                 }
                 if (!string.IsNullOrEmpty(hud.ActiveLiftId)) {

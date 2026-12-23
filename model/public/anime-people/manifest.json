@@ -227,29 +227,30 @@
       "F02  Tulip bob",
       "F03  High cascade",
       "F04  Flipped layers",
-      "F05  Twin ribbons",
+      "F05  Half-up waves",
       "F06  Side pixie",
       "F07  Low chignon",
       "F08  Princess fringe",
-      "F09  Double buns",
-      "F10  Side braid"
+      "F09  Low ponytail",
+      "F10  Twin braids"
     ],
     "male": [
       "M01  Side part",
       "M02  Tousled crop",
       "M03  Centre wings",
       "M04  Long sweep",
-      "M05  Brush up",
+      "M05  Textured quiff",
       "M06  Wolf cut",
-      "M07  Topknot",
+      "M07  Tapered crop",
       "M08  Round crop",
-      "M09  Windswept",
-      "M10  Tied layers"
+      "M09  Spiky crop",
+      "M10  Comma part"
     ],
     "staffFemaleTucked": [
       1,
       5,
       6,
+      8,
       9
     ],
     "staffMaleShort": [
@@ -258,9 +259,10 @@
       2,
       3,
       4,
-      5,
+      6,
       7,
-      8
+      8,
+      9
     ]
   },
   "bags": [
@@ -3799,7 +3801,7 @@
       "body": "woman",
       "cutIndex": 4,
       "code": "F05",
-      "label": "F05  Twin ribbons",
+      "label": "F05  Half-up waves",
       "hatCompressed": false,
       "mesh": "meshes/hairs/woman/cut-04.mesh.bin"
     },
@@ -3807,7 +3809,7 @@
       "body": "woman",
       "cutIndex": 4,
       "code": "F05",
-      "label": "F05  Twin ribbons",
+      "label": "F05  Half-up waves",
       "hatCompressed": true,
       "mesh": "meshes/hairs/woman/cut-04-hat.mesh.bin"
     },
@@ -3863,7 +3865,7 @@
       "body": "woman",
       "cutIndex": 8,
       "code": "F09",
-      "label": "F09  Double buns",
+      "label": "F09  Low ponytail",
       "hatCompressed": false,
       "mesh": "meshes/hairs/woman/cut-08.mesh.bin"
     },
@@ -3871,7 +3873,7 @@
       "body": "woman",
       "cutIndex": 8,
       "code": "F09",
-      "label": "F09  Double buns",
+      "label": "F09  Low ponytail",
       "hatCompressed": true,
       "mesh": "meshes/hairs/woman/cut-08-hat.mesh.bin"
     },
@@ -3879,7 +3881,7 @@
       "body": "woman",
       "cutIndex": 9,
       "code": "F10",
-      "label": "F10  Side braid",
+      "label": "F10  Twin braids",
       "hatCompressed": false,
       "mesh": "meshes/hairs/woman/cut-09.mesh.bin"
     },
@@ -3887,7 +3889,7 @@
       "body": "woman",
       "cutIndex": 9,
       "code": "F10",
-      "label": "F10  Side braid",
+      "label": "F10  Twin braids",
       "hatCompressed": true,
       "mesh": "meshes/hairs/woman/cut-09-hat.mesh.bin"
     },
@@ -3959,7 +3961,7 @@
       "body": "man",
       "cutIndex": 4,
       "code": "M05",
-      "label": "M05  Brush up",
+      "label": "M05  Textured quiff",
       "hatCompressed": false,
       "mesh": "meshes/hairs/man/cut-04.mesh.bin"
     },
@@ -3967,7 +3969,7 @@
       "body": "man",
       "cutIndex": 4,
       "code": "M05",
-      "label": "M05  Brush up",
+      "label": "M05  Textured quiff",
       "hatCompressed": true,
       "mesh": "meshes/hairs/man/cut-04-hat.mesh.bin"
     },
@@ -3991,7 +3993,7 @@
       "body": "man",
       "cutIndex": 6,
       "code": "M07",
-      "label": "M07  Topknot",
+      "label": "M07  Tapered crop",
       "hatCompressed": false,
       "mesh": "meshes/hairs/man/cut-06.mesh.bin"
     },
@@ -3999,7 +4001,7 @@
       "body": "man",
       "cutIndex": 6,
       "code": "M07",
-      "label": "M07  Topknot",
+      "label": "M07  Tapered crop",
       "hatCompressed": true,
       "mesh": "meshes/hairs/man/cut-06-hat.mesh.bin"
     },
@@ -4023,7 +4025,7 @@
       "body": "man",
       "cutIndex": 8,
       "code": "M09",
-      "label": "M09  Windswept",
+      "label": "M09  Spiky crop",
       "hatCompressed": false,
       "mesh": "meshes/hairs/man/cut-08.mesh.bin"
     },
@@ -4031,7 +4033,7 @@
       "body": "man",
       "cutIndex": 8,
       "code": "M09",
-      "label": "M09  Windswept",
+      "label": "M09  Spiky crop",
       "hatCompressed": true,
       "mesh": "meshes/hairs/man/cut-08-hat.mesh.bin"
     },
@@ -4039,7 +4041,7 @@
       "body": "man",
       "cutIndex": 9,
       "code": "M10",
-      "label": "M10  Tied layers",
+      "label": "M10  Comma part",
       "hatCompressed": false,
       "mesh": "meshes/hairs/man/cut-09.mesh.bin"
     },
@@ -4047,7 +4049,7 @@
       "body": "man",
       "cutIndex": 9,
       "code": "M10",
-      "label": "M10  Tied layers",
+      "label": "M10  Comma part",
       "hatCompressed": true,
       "mesh": "meshes/hairs/man/cut-09-hat.mesh.bin"
     },
@@ -4119,7 +4121,7 @@
       "body": "boy",
       "cutIndex": 4,
       "code": "M05",
-      "label": "M05  Brush up",
+      "label": "M05  Textured quiff",
       "hatCompressed": false,
       "mesh": "meshes/hairs/boy/cut-04.mesh.bin"
     },
@@ -4127,7 +4129,7 @@
       "body": "boy",
       "cutIndex": 4,
       "code": "M05",
-      "label": "M05  Brush up",
+      "label": "M05  Textured quiff",
       "hatCompressed": true,
       "mesh": "meshes/hairs/boy/cut-04-hat.mesh.bin"
     },
@@ -4151,7 +4153,7 @@
       "body": "boy",
       "cutIndex": 6,
       "code": "M07",
-      "label": "M07  Topknot",
+      "label": "M07  Tapered crop",
       "hatCompressed": false,
       "mesh": "meshes/hairs/boy/cut-06.mesh.bin"
     },
@@ -4159,7 +4161,7 @@
       "body": "boy",
       "cutIndex": 6,
       "code": "M07",
-      "label": "M07  Topknot",
+      "label": "M07  Tapered crop",
       "hatCompressed": true,
       "mesh": "meshes/hairs/boy/cut-06-hat.mesh.bin"
     },
@@ -4183,7 +4185,7 @@
       "body": "boy",
       "cutIndex": 8,
       "code": "M09",
-      "label": "M09  Windswept",
+      "label": "M09  Spiky crop",
       "hatCompressed": false,
       "mesh": "meshes/hairs/boy/cut-08.mesh.bin"
     },
@@ -4191,7 +4193,7 @@
       "body": "boy",
       "cutIndex": 8,
       "code": "M09",
-      "label": "M09  Windswept",
+      "label": "M09  Spiky crop",
       "hatCompressed": true,
       "mesh": "meshes/hairs/boy/cut-08-hat.mesh.bin"
     },
@@ -4199,7 +4201,7 @@
       "body": "boy",
       "cutIndex": 9,
       "code": "M10",
-      "label": "M10  Tied layers",
+      "label": "M10  Comma part",
       "hatCompressed": false,
       "mesh": "meshes/hairs/boy/cut-09.mesh.bin"
     },
@@ -4207,7 +4209,7 @@
       "body": "boy",
       "cutIndex": 9,
       "code": "M10",
-      "label": "M10  Tied layers",
+      "label": "M10  Comma part",
       "hatCompressed": true,
       "mesh": "meshes/hairs/boy/cut-09-hat.mesh.bin"
     },
@@ -4279,7 +4281,7 @@
       "body": "girl",
       "cutIndex": 4,
       "code": "F05",
-      "label": "F05  Twin ribbons",
+      "label": "F05  Half-up waves",
       "hatCompressed": false,
       "mesh": "meshes/hairs/girl/cut-04.mesh.bin"
     },
@@ -4287,7 +4289,7 @@
       "body": "girl",
       "cutIndex": 4,
       "code": "F05",
-      "label": "F05  Twin ribbons",
+      "label": "F05  Half-up waves",
       "hatCompressed": true,
       "mesh": "meshes/hairs/girl/cut-04-hat.mesh.bin"
     },
@@ -4343,7 +4345,7 @@
       "body": "girl",
       "cutIndex": 8,
       "code": "F09",
-      "label": "F09  Double buns",
+      "label": "F09  Low ponytail",
       "hatCompressed": false,
       "mesh": "meshes/hairs/girl/cut-08.mesh.bin"
     },
@@ -4351,7 +4353,7 @@
       "body": "girl",
       "cutIndex": 8,
       "code": "F09",
-      "label": "F09  Double buns",
+      "label": "F09  Low ponytail",
       "hatCompressed": true,
       "mesh": "meshes/hairs/girl/cut-08-hat.mesh.bin"
     },
@@ -4359,7 +4361,7 @@
       "body": "girl",
       "cutIndex": 9,
       "code": "F10",
-      "label": "F10  Side braid",
+      "label": "F10  Twin braids",
       "hatCompressed": false,
       "mesh": "meshes/hairs/girl/cut-09.mesh.bin"
     },
@@ -4367,7 +4369,7 @@
       "body": "girl",
       "cutIndex": 9,
       "code": "F10",
-      "label": "F10  Side braid",
+      "label": "F10  Twin braids",
       "hatCompressed": true,
       "mesh": "meshes/hairs/girl/cut-09-hat.mesh.bin"
     }

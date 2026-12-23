@@ -4254,12 +4254,20 @@ export const messages = {
     "en": "Drop elsewhere"
   },
   "walk_controls_hint": {
-    "zh": "WASD 移动 · Shift 奔跑 · 鼠标转向 · 按住 Alt 呼出鼠标 · E 乘坐电梯 · Space 播放/暂停 · Esc 退出",
-    "en": "WASD Move · Shift Sprint · Mouse Look · Hold Alt: Free Mouse · E Take Elevator · Space Play/Pause · Esc Exit"
+    "zh": "WASD 移动 · Shift 奔跑 · 鼠标转向 · 按住 Alt 呼出鼠标 · E 电梯/开关门 · Space 播放/暂停 · Esc 退出",
+    "en": "WASD Move · Shift Sprint · Mouse Look · Hold Alt: Free Mouse · E Elevator/Door · Space Play/Pause · Esc Exit"
   },
   "walk_take_elevator": {
     "zh": "按 E 乘坐电梯",
     "en": "Press E to take the elevator"
+  },
+  "walk_open_door": {
+    "zh": "按 E 开门",
+    "en": "Press E to open door"
+  },
+  "walk_close_door": {
+    "zh": "按 E 关门",
+    "en": "Press E to close door"
   },
   "walk_elevator_title": {
     "zh": "电梯",

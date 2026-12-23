@@ -334,5 +334,42 @@ namespace Metro.Tests.EditMode {
             }
             Assert.AreEqual(7.0, session.FootZ, 0.05);
         }
+
+        [Test]
+        public void Doors_ToggleOpenCloseWithEAndPassThroughGlassCurtain() {
+            var cells = FloorGrid(-10, -4, -3, 2, 11);
+            var modules = new JArray {
+                new JObject {
+                    ["id"] = "curtain-1", ["type"] = "glass", ["x"] = -7, ["y"] = -1, ["z"] = 11, ["rot"] = 3, ["w"] = 2,
+                    ["cfg"] = new JObject { ["variant"] = "2x4" },
+                },
+                new JObject {
+                    ["id"] = "door-1", ["type"] = "door", ["x"] = -7, ["y"] = -1, ["z"] = 11, ["rot"] = 3, ["w"] = 1,
+                    ["cfg"] = new JObject { ["variant"] = "glass-1" },
+                },
+            };
+            var doc = MakeStation(cells, modules);
+            var world = StationWalkWorld.Build(doc, new StationIndex(doc));
+
+            // Looking away from the door hides prompt
+            var session = new StationWalkSession(world, -5.8, -0.5, 12.0, 0.0, 0.0);
+            Assert.IsNull(session.GetHudState().NearbyDoorId);
+            Assert.IsFalse(session.Interact());
+
+            // Face closed door (-X): blocked until opened
+            var faceDoor = new StationWalkSession(world, -5.8, -0.5, 12.0, Math.PI, 0.0);
+            Assert.AreEqual("door-1", faceDoor.GetHudState().NearbyDoorId);
+            Assert.IsFalse(faceDoor.GetHudState().NearbyDoorOpen);
+            for (int i = 0; i < 30; i++) faceDoor.Step(0.05, 1.0, 0.0, false, false);
+            Assert.Greater(faceDoor.X, -6.45);
+
+            // Press E to open door and walk straight through the glass curtain doorway
+            Assert.IsTrue(faceDoor.Interact());
+            Assert.IsTrue(faceDoor.GetHudState().NearbyDoorOpen);
+            for (int i = 0; i < 50; i++) faceDoor.Step(0.05, 1.0, 0.0, false, false);
+            Assert.Less(faceDoor.X, -7.1);
+            Assert.IsTrue(faceDoor.TryGetDoorOverride("door-1", out float opened));
+            Assert.Greater(opened, 0.95f);
+        }
     }
 }

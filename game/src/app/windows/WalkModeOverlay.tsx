@@ -26,7 +26,9 @@ function hudFingerprint(h: WalkHudState): string {
     ? `a:${h.activeLift.id}:${h.activeLift.phase}:${h.activeLift.inside ? 1 : 0}:${h.activeLift.currentLevelIndex}:${h.activeLift.targetLevelIndex}:${h.activeLift.selectedLevelIndex}:${h.activeLift.dir}`
     : h.nearbyLift
       ? `n:${h.nearbyLift.id}:${h.nearbyLift.currentLevelIndex}`
-      : 'none'
+      : h.nearbyDoor
+        ? `d:${h.nearbyDoor.id}:${h.nearbyDoor.open ? 1 : 0}`
+        : 'none'
   return `${h.floorLabel}|${h.floorZ}|${h.transport}|${liftKey}`
 }
 
@@ -260,6 +262,7 @@ export function WalkModeOverlay({
       const [ex, ey, ez] = session.eyePosition()
       scene.setWalkPose(ex, ey, ez, session.yaw, session.pitch, dt)
       scene.setWalkLiftOverride(session.liftOverride())
+      scene.setWalkDoorOverrides(session.doorOverrides())
       const nextHud = session.hudState()
       const fp = hudFingerprint(nextHud)
       if (fp !== lastHudKeyRef.current) {
@@ -449,7 +452,7 @@ export function WalkModeOverlay({
       if (e.type === 'keydown' && !e.repeat && !e.ctrlKey && !e.metaKey) {
         if (key === 'e') {
           e.preventDefault()
-          session.interactElevator()
+          session.interact()
           flushHud()
           e.stopImmediatePropagation()
           return
@@ -529,7 +532,7 @@ export function WalkModeOverlay({
           onInteractElevator={() => {
             const s = sessionRef.current
             if (!s) return
-            s.interactElevator()
+            s.interact()
             const nextHud = s.hudState()
             lastHudKeyRef.current = hudFingerprint(nextHud)
             setHud(nextHud)

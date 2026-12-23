@@ -146,8 +146,9 @@ export class CrowdSystem extends SceneSystem {
   agentCount = 0
   /** Turnstile leaves, slid open as the crowd passes through their lanes. */
   gateWings: GateWing[] = []
-  swingDoors: Array<{ pivot: THREE.Group; sign: number; x: number; y: number; z: number; open: number; target: number;
+  swingDoors: Array<{ moduleId?: string; pivot: THREE.Group; sign: number; x: number; y: number; z: number; open: number; target: number;
     occupied: boolean; nx: number; ny: number; width: number; staffKey?: string; cubicleX?: number; cubicleY?: number }> = []
+  private walkDoorOverrides: ReadonlyMap<string, number> | null = null
   activitySinks: Array<{stream: THREE.Object3D; x: number; y: number; z: number}> = []
   private gateGrid = new Map<number, GateWing[]>()
   private gateGridSig: readonly [number, GateWing | undefined, GateWing | undefined] = [-1, undefined, undefined]
@@ -1252,10 +1253,25 @@ export class CrowdSystem extends SceneSystem {
    * shut — so one passenger passes, the gate closes, then reopens for the next,
    * instead of being held open by whoever is waiting.
    */
+  /** Apply first-person Walk Mode manual door open/close overrides (works even while sim is paused). */
+  setWalkDoorOverrides(overrides: ReadonlyMap<string, number> | null): void {
+    this.walkDoorOverrides = overrides
+    if (!overrides || overrides.size === 0) return
+    for (const door of this.swingDoors) {
+      if (!door.moduleId) continue
+      const frac = overrides.get(door.moduleId)
+      if (frac === undefined) continue
+      door.open = frac
+      door.target = frac
+      door.pivot.rotation.z = door.sign * frac * Math.PI * 0.45
+    }
+  }
+
   updateGates(simDt: number): void {
     if (!this.playing) return
     for (const g of this.gateWings) this.stepGateWing(g, simDt)
     for (const door of this.swingDoors) {
+      if (door.moduleId && this.walkDoorOverrides?.has(door.moduleId)) continue
       if (door.staffKey !== undefined) door.target = this.staff.openDoors.has(door.staffKey) ? 1 : 0
       door.open += Math.sign(door.target-door.open)*Math.min(Math.abs(door.target-door.open),simDt*1.5)
       door.pivot.rotation.z=door.sign*door.open*Math.PI*.45

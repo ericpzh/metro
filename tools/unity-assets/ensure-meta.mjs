@@ -164,6 +164,15 @@ const importerFor = path => {
       .replace('filterMode: 1', 'filterMode: 2')
       .replace('aniso: 4', 'aniso: 8')
   }
+  if (path.endsWith('/LiftArt/lift-atlas.png')) {
+    return textureImporter
+      .replace('filterMode: 1', 'filterMode: 2')
+      .replace('aniso: 4', 'aniso: 8')
+      .replace('wrapU: 0', 'wrapU: 1')
+      .replace('wrapV: 0', 'wrapV: 1')
+      .replace('wrapW: 0', 'wrapW: 1')
+      .replaceAll('textureCompression: 1', 'textureCompression: 0')
+  }
   return textureImporter
 }
 

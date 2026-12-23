@@ -132,6 +132,18 @@ export function WalkViewShell({
           </button>
         )}
 
+        {!activeLift && !hud.nearbyLift && hud.nearbyDoor && (
+          <button
+            type="button"
+            className="walkInteractPrompt"
+            onClick={onInteractElevator}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <kbd>{'E'}</kbd>
+            <span>{hud.nearbyDoor.open ? t('walk_close_door') : t('walk_open_door')}</span>
+          </button>
+        )}
+
         {activeLift && activeLift.phase === 'open' && (
           <div className="walkStatusPill" role="status">
             {t('walk_elevator_arrived')}

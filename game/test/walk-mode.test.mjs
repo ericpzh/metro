@@ -512,3 +512,42 @@ test('walk-mode: Tanwei lifts detect gaze at 1F doors, skip doorless B1, and rid
     assert.ok(Math.abs(session.footZ - 7) < 0.05, `${lift.id} arrived at 2F (footZ=7), got ${session.footZ}`)
   }
 })
+
+test('walk-mode: E opens/closes doors and allows walking through doors embedded in glass curtain walls', () => {
+  // Real Tanwei 3F air-conditioned waiting room door (`door-glass-1-437` sharing cell with `curtain-wall-434`)
+  const world = buildWalkWorld(referenceStation('tanwei'))
+  const door = world.doorsById.get('door-glass-1-437')
+  assert.ok(door, 'Tanwei waiting room glass door registered')
+
+  // Stand outside the door at (-6.0, -0.5, 12) facing -X toward the door at x = -6.5
+  const session = new WalkSession(world, -5.8, -0.5, 12, 0, 0) // facing +X (away)
+  assert.equal(session.hudState().nearbyDoor, null, 'looking away from door hides prompt')
+  assert.equal(session.interact(), false, 'E does nothing while looking away')
+
+  // Face the closed door (-X): prompt shows "open", walking forward is blocked
+  session.yaw = Math.PI
+  assert.deepEqual(session.hudState().nearbyDoor, { id: 'door-glass-1-437', open: false })
+  for (let i = 0; i < 30; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: false })
+  }
+  assert.ok(session.x > -6.45, `closed door blocks walking through, got x=${session.x}`)
+
+  // Press E to open the door: swings open smoothly even when sim is paused, then walk straight through!
+  assert.equal(session.interact(), true)
+  assert.deepEqual(session.hudState().nearbyDoor, { id: 'door-glass-1-437', open: true })
+  for (let i = 0; i < 18; i++) {
+    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: false })
+  }
+  assert.ok(session.x < -7.1, `open door embedded in glass curtain wall lets player walk through, got x=${session.x}`)
+  assert.ok((session.doorOverrides()?.get('door-glass-1-437') ?? 0) > 0.99, 'door leaf animated to full open')
+
+  // Turn back toward the open door and press E to close it
+  session.yaw = 0
+  assert.deepEqual(session.hudState().nearbyDoor, { id: 'door-glass-1-437', open: true })
+  assert.equal(session.interact(), true)
+  assert.deepEqual(session.hudState().nearbyDoor, { id: 'door-glass-1-437', open: false })
+  for (let i = 0; i < 30; i++) {
+    session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
+  }
+  assert.equal(session.doorOverrides()?.get('door-glass-1-437'), 0, 'door leaf animated shut')
+})

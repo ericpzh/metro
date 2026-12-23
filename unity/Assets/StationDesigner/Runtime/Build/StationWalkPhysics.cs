@@ -78,6 +78,8 @@ namespace Metro.Build {
         public string NearbyLiftId;
         public int NearbyLiftCurrentLevelIndex = -1;
         public readonly List<StationWalkHudLiftLevel> NearbyLiftLevels = new List<StationWalkHudLiftLevel>();
+        public string NearbyDoorId;
+        public bool NearbyDoorOpen;
         public string ActiveLiftId;
         public StationWalkLiftPhase ActiveLiftPhase;
         public bool ActiveLiftInside;
@@ -104,6 +106,8 @@ namespace Metro.Build {
         public const double LiftSpeed = 2.4;
         public const double LiftDoorTime = 0.45;
         public const double LiftPromptDist = 1.55;
+        public const double DoorSpeed = 2.6;
+        public const double DoorPromptDist = 2.0;
         const double ExitBaseHeight = 0.25;
         const double EscalatorTransitionLength = 0.3;
         const int BucketShift = 4;
@@ -141,9 +145,15 @@ namespace Metro.Build {
             public readonly List<StationWalkLiftLevel> Levels = new List<StationWalkLiftLevel>();
         }
 
+        internal sealed class DoorLeaf {
+            public string Id;
+            public double X0, Y0, X1, Y1, Z0, Z1, Cx, Cy;
+        }
+
         internal sealed class Obstacle {
             public double X0, Y0, X1, Y1, Z0, Z1;
             public string LiftId;
+            public string DoorId;
         }
 
         readonly StationIndex index;
@@ -158,6 +168,8 @@ namespace Metro.Build {
         internal readonly List<BeltRun> Belts = new List<BeltRun>();
         internal readonly List<LiftShaft> Lifts = new List<LiftShaft>();
         internal readonly Dictionary<string, LiftShaft> LiftsById = new Dictionary<string, LiftShaft>(StringComparer.Ordinal);
+        internal readonly List<DoorLeaf> Doors = new List<DoorLeaf>();
+        internal readonly Dictionary<string, DoorLeaf> DoorsById = new Dictionary<string, DoorLeaf>(StringComparer.Ordinal);
         readonly Dictionary<long, List<Obstacle>> obstaclesByBucket = new Dictionary<long, List<Obstacle>>();
         readonly List<StationModuleRecord> exits = new List<StationModuleRecord>();
 
@@ -226,9 +238,20 @@ namespace Metro.Build {
                 }
             }
 
-            // Collect head-house exits first so ramp endpoints can read ExitLandingHeight
+            // Collect head-house exits and door-occupied cells first so ramps and glass curtain walls see them
+            var doorCellKeys = new HashSet<StationCellKey>();
             foreach (var m in doc.Modules) {
-                if (m != null && string.Equals(m.Type, "exit", StringComparison.Ordinal) && StationExitSnapping.IsHeadHouse(m)) {
+                if (m == null) continue;
+                if (string.Equals(m.Type, "door", StringComparison.Ordinal)) {
+                    int rot = ((m.Rotation % 4) + 4) % 4;
+                    int span = Math.Max(1, m.Width);
+                    for (int i = 0; i < span; i++) {
+                        int dx = rot == 0 ? i : rot == 2 ? -i : 0;
+                        int dy = rot == 1 ? i : rot == 3 ? -i : 0;
+                        doorCellKeys.Add(new StationCellKey(m.X + dx, m.Y + dy, m.Z));
+                    }
+                }
+                if (string.Equals(m.Type, "exit", StringComparison.Ordinal) && StationExitSnapping.IsHeadHouse(m)) {
                     exits.Add(m);
                     var foot = StationFootprints.ExitFootprint(m);
                     for (int i = 0; i < foot.Length; i++) {
@@ -519,46 +542,89 @@ namespace Metro.Build {
                     continue;
                 }
 
-                if (string.Equals(m.Type, "fence", StringComparison.Ordinal) ||
-                    string.Equals(m.Type, "glass", StringComparison.Ordinal)) {
+                if (string.Equals(m.Type, "door", StringComparison.Ordinal) ||
+                    (string.Equals(m.Type, "fence", StringComparison.Ordinal) &&
+                     string.Equals(m.Config.Text("variant"), "gate", StringComparison.Ordinal))) {
                     int rot = ((m.Rotation % 4) + 4) % 4;
-                    int span = string.Equals(m.Type, "glass", StringComparison.Ordinal) ? Math.Max(1, m.Width) : 1;
-                    double cx = m.X + 0.5;
-                    double cy = m.Y + 0.5;
+                    int span = string.Equals(m.Type, "door", StringComparison.Ordinal) ? Math.Max(1, m.Width) : 1;
+                    double cx0 = m.X + 0.5;
+                    double cy0 = m.Y + 0.5;
                     double halfT = 0.08;
                     double x0, x1, y0, y1;
                     if (rot == 0) {
                         x0 = m.X;
                         x1 = m.X + span;
-                        y0 = cy - halfT;
-                        y1 = cy + halfT;
+                        y0 = cy0 - halfT;
+                        y1 = cy0 + halfT;
                     } else if (rot == 2) {
                         x0 = m.X + 1.0 - span;
                         x1 = m.X + 1.0;
-                        y0 = cy - halfT;
-                        y1 = cy + halfT;
+                        y0 = cy0 - halfT;
+                        y1 = cy0 + halfT;
                     } else if (rot == 1) {
-                        x0 = cx - halfT;
-                        x1 = cx + halfT;
+                        x0 = cx0 - halfT;
+                        x1 = cx0 + halfT;
                         y0 = m.Y;
                         y1 = m.Y + span;
                     } else {
-                        x0 = cx - halfT;
-                        x1 = cx + halfT;
+                        x0 = cx0 - halfT;
+                        x1 = cx0 + halfT;
                         y0 = m.Y + 1.0 - span;
                         y1 = m.Y + 1.0;
                     }
-                    double height = string.Equals(m.Type, "glass", StringComparison.Ordinal)
-                        ? m.Config.Number("curtainHeight", 3.0)
-                        : 1.4;
-                    AddObstacle(new Obstacle {
+                    double height = string.Equals(m.Type, "door", StringComparison.Ordinal) ? 2.4 : 1.4;
+                    var door = new DoorLeaf {
+                        Id = m.Id,
                         X0 = x0,
                         Y0 = y0,
                         X1 = x1,
                         Y1 = y1,
                         Z0 = m.Z + 1.0,
                         Z1 = m.Z + 1.0 + height,
+                        Cx = (x0 + x1) * 0.5,
+                        Cy = (y0 + y1) * 0.5,
+                    };
+                    Doors.Add(door);
+                    DoorsById[door.Id] = door;
+                    AddObstacle(new Obstacle {
+                        X0 = x0,
+                        Y0 = y0,
+                        X1 = x1,
+                        Y1 = y1,
+                        Z0 = door.Z0,
+                        Z1 = door.Z1,
+                        DoorId = door.Id,
                     });
+                    continue;
+                }
+
+                if (string.Equals(m.Type, "fence", StringComparison.Ordinal) ||
+                    string.Equals(m.Type, "glass", StringComparison.Ordinal)) {
+                    int rot = ((m.Rotation % 4) + 4) % 4;
+                    int span = string.Equals(m.Type, "glass", StringComparison.Ordinal) ? Math.Max(1, m.Width) : 1;
+                    double halfT = 0.08;
+                    double height = string.Equals(m.Type, "glass", StringComparison.Ordinal)
+                        ? m.Config.Number("curtainHeight", 3.0)
+                        : 1.4;
+                    bool isGlass = string.Equals(m.Type, "glass", StringComparison.Ordinal);
+                    bool alongX = rot % 2 == 0;
+                    for (int i = 0; i < span; i++) {
+                        int dx = rot == 0 ? i : rot == 2 ? -i : 0;
+                        int dy = rot == 1 ? i : rot == 3 ? -i : 0;
+                        int gx = m.X + dx;
+                        int gy = m.Y + dy;
+                        if (isGlass && doorCellKeys.Contains(new StationCellKey(gx, gy, m.Z))) continue;
+                        double cx = gx + 0.5;
+                        double cy = gy + 0.5;
+                        AddObstacle(new Obstacle {
+                            X0 = alongX ? gx : cx - halfT,
+                            X1 = alongX ? gx + 1.0 : cx + halfT,
+                            Y0 = alongX ? cy - halfT : gy,
+                            Y1 = alongX ? cy + halfT : gy + 1.0,
+                            Z0 = m.Z + 1.0,
+                            Z1 = m.Z + 1.0 + height,
+                        });
+                    }
                 }
             }
         }
@@ -715,7 +781,8 @@ namespace Metro.Build {
             return false;
         }
 
-        internal bool HasClearHeadroom(double x, double y, double footZ, string activeLiftId, bool onRamp = false) {
+        internal bool HasClearHeadroom(double x, double y, double footZ, string activeLiftId, bool onRamp = false,
+            Dictionary<string, float> openDoors = null) {
             int cx = (int)Math.Floor(x);
             int cy = (int)Math.Floor(y);
             int zMin = (int)Math.Floor(footZ + MaxStepUp);
@@ -749,6 +816,8 @@ namespace Metro.Build {
                     for (int i = 0; i < list.Count; i++) {
                         var obs = list[i];
                         if (!string.IsNullOrEmpty(obs.LiftId) && string.Equals(obs.LiftId, activeLiftId, StringComparison.Ordinal)) continue;
+                        if (!string.IsNullOrEmpty(obs.DoorId) && openDoors != null &&
+                            openDoors.TryGetValue(obs.DoorId, out float doorFrac) && doorFrac >= 0.45f) continue;
                         if (obs.Z1 <= footZ + 0.15 || obs.Z0 >= footZ + 1.68) continue;
                         double nearX = Math.Max(obs.X0, Math.Min(x, obs.X1));
                         double nearY = Math.Max(obs.Y0, Math.Min(y, obs.Y1));
@@ -995,6 +1064,38 @@ namespace Metro.Build {
             }
             return foundLift != null;
         }
+
+        internal bool TryFindNearbyDoor(double x, double y, double footZ, double yaw, double pitch, out DoorLeaf foundDoor) {
+            foundDoor = null;
+            if (Doors.Count == 0) return false;
+            double cosP = Math.Cos(pitch);
+            double lookX = cosP * Math.Cos(yaw);
+            double lookY = cosP * Math.Sin(yaw);
+            double lookZ = Math.Sin(pitch);
+            double eyeZ = footZ + EyeHeight;
+            double bestDist = double.PositiveInfinity;
+            for (int i = 0; i < Doors.Count; i++) {
+                var door = Doors[i];
+                if (Math.Abs(footZ - door.Z0) > 0.75) continue;
+                double nearX = Math.Max(door.X0, Math.Min(x, door.X1));
+                double nearY = Math.Max(door.Y0, Math.Min(y, door.Y1));
+                double dist = Math.Sqrt((x - nearX) * (x - nearX) + (y - nearY) * (y - nearY));
+                if (dist > DoorPromptDist) continue;
+                if (!RayHitsBox(
+                        x, y, eyeZ,
+                        lookX, lookY, lookZ,
+                        door.X0 - 0.28, door.Y0 - 0.28, door.Z0,
+                        door.X1 + 0.28, door.Y1 + 0.28, door.Z1,
+                        DoorPromptDist + 1.0)) {
+                    continue;
+                }
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    foundDoor = door;
+                }
+            }
+            return foundDoor != null;
+        }
     }
 
     public sealed class StationWalkSession {
@@ -1019,8 +1120,33 @@ namespace Metro.Build {
         int liftSideMask = 1;
         bool liftInside;
         int liftDir;
+        readonly Dictionary<string, float> doorTargets = new Dictionary<string, float>(StringComparer.Ordinal);
+        readonly Dictionary<string, float> doorOpen = new Dictionary<string, float>(StringComparer.Ordinal);
+        readonly List<string> doorKeysScratch = new List<string>();
 
         public bool IsLiftSelecting => !string.IsNullOrEmpty(activeLiftId) && liftPhase == StationWalkLiftPhase.Selecting;
+        public IReadOnlyDictionary<string, float> DoorOverrides => doorOpen;
+
+        public bool TryGetDoorOverride(string moduleId, out float openFraction) {
+            if (!string.IsNullOrEmpty(moduleId) && doorOpen.TryGetValue(moduleId, out openFraction)) return true;
+            openFraction = 0f;
+            return false;
+        }
+
+        public bool InteractDoor() {
+            if (!string.IsNullOrEmpty(activeLiftId)) return false;
+            if (!World.TryFindNearbyDoor(X, Y, FootZ, Yaw, Pitch, out var door)) return false;
+            float cur = doorTargets.TryGetValue(door.Id, out float t) ? t : 0f;
+            float next = cur > 0.5f ? 0f : 1f;
+            doorTargets[door.Id] = next;
+            if (!doorOpen.ContainsKey(door.Id)) doorOpen[door.Id] = 0f;
+            return true;
+        }
+
+        public bool Interact() {
+            if (InteractElevator()) return true;
+            return InteractDoor();
+        }
 
         public StationWalkSession(StationWalkWorld world, double x, double y, double footZ, double yaw = 0.0, double pitch = 0.0) {
             World = world ?? throw new ArgumentNullException(nameof(world));
@@ -1158,6 +1284,23 @@ namespace Metro.Build {
         public void Step(double dt, double forward, double right, bool sprint, bool playing) {
             double clampedDt = Math.Max(0.0, Math.Min(0.05, dt));
             if (clampedDt <= 0.0) return;
+
+            if (doorTargets.Count > 0) {
+                doorKeysScratch.Clear();
+                foreach (var key in doorTargets.Keys) doorKeysScratch.Add(key);
+                for (int i = 0; i < doorKeysScratch.Count; i++) {
+                    string id = doorKeysScratch[i];
+                    float target = doorTargets[id];
+                    float cur = doorOpen.TryGetValue(id, out float v) ? v : 0f;
+                    float diff = target - cur;
+                    if (Math.Abs(diff) <= 1e-4f) {
+                        doorOpen[id] = target;
+                    } else {
+                        float step = Math.Sign(diff) * (float)Math.Min(Math.Abs(diff), StationWalkWorld.DoorSpeed * clampedDt);
+                        doorOpen[id] = cur + step;
+                    }
+                }
+            }
 
             if (!string.IsNullOrEmpty(activeLiftId)) {
                 StepLift(clampedDt, forward, right, sprint);
@@ -1341,7 +1484,7 @@ namespace Metro.Build {
                 || Transport == StationWalkTransportKind.EscalatorUp
                 || Transport == StationWalkTransportKind.EscalatorDown
                 || Transport == StationWalkTransportKind.Walkway;
-            if (!World.HasClearHeadroom(nx, ny, nextZ, ignoreLiftId, onRamp)) return false;
+            if (!World.HasClearHeadroom(nx, ny, nextZ, ignoreLiftId, onRamp, doorOpen)) return false;
             X = nx;
             Y = ny;
             FootZ = nextZ;
@@ -1391,6 +1534,9 @@ namespace Metro.Build {
                         Target = false,
                     });
                 }
+            } else if (World.TryFindNearbyDoor(X, Y, FootZ, Yaw, Pitch, out var nearDoor)) {
+                hud.NearbyDoorId = nearDoor.Id;
+                hud.NearbyDoorOpen = doorTargets.TryGetValue(nearDoor.Id, out float dtTarget) && dtTarget > 0.5f;
             }
             return hud;
         }

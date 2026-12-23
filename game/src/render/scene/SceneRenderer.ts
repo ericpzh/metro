@@ -1357,10 +1357,16 @@ export class SceneRenderer {
     this.requestRender()
   }
 
+  setWalkDoorOverrides(overrides: ReadonlyMap<string, number> | null): void {
+    this.crowd.setWalkDoorOverrides(overrides)
+    if (overrides && overrides.size > 0) this.requestRender()
+  }
+
   endWalkMode(relocate = false): void {
     this.walkActive = false
     this.onWalkTick = null
     this.lifts.setWalkLiftOverride(null)
+    this.crowd.setWalkDoorOverrides(null)
     this.cameraSys.endWalkView(relocate)
     this.requestRender()
   }

@@ -76,6 +76,17 @@ export function parseWalkHostState(raw: unknown): WalkHostState | null {
       }
     }
 
+    let nearbyDoor: WalkHudState['nearbyDoor'] = null
+    if (h.nearbyDoor && typeof h.nearbyDoor === 'object') {
+      const nd = h.nearbyDoor as Record<string, unknown>
+      if (typeof nd.id === 'string' && nd.id) {
+        nearbyDoor = {
+          id: nd.id,
+          open: nd.open === true,
+        }
+      }
+    }
+
     let activeLift: WalkHudState['activeLift'] = null
     if (h.activeLift && typeof h.activeLift === 'object') {
       const al = h.activeLift as Record<string, unknown>
@@ -116,6 +127,7 @@ export function parseWalkHostState(raw: unknown): WalkHostState | null {
       floorLabel: typeof h.floorLabel === 'string' ? h.floorLabel : '',
       transport,
       nearbyLift,
+      nearbyDoor,
       activeLift,
     }
   }

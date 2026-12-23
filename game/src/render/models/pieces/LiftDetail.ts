@@ -13,9 +13,12 @@ import type { ModuleContext } from '../PieceBuilder.ts'
 /** One rectangle of the shared 1024² lift atlas, in canvas pixels. */
 export interface AtlasCell { x: number; y: number; w: number; h: number }
 
-const ATLAS = 1024
-const CJK = '"Microsoft YaHei", "Noto Sans SC", "PingFang SC", sans-serif'
-const SANS = '"Helvetica Neue", Arial, "Microsoft YaHei", sans-serif'
+/** Logical layout grid of the shared lift atlas (2048² canvas painted at 2× scale). */
+export const LIFT_ATLAS_LOGICAL = 1024
+export const LIFT_ATLAS_SIZE = 2048
+const ATLAS = LIFT_ATLAS_LOGICAL
+const CJK = '"Microsoft YaHei", "Noto Sans SC", "PingFang SC", "SimHei", sans-serif'
+const SANS = '"Arial", "Helvetica Neue", "Microsoft YaHei", sans-serif'
 
 /** Floor labels the displays and button caps can print, lowest first. */
 const LABELS = ['B9', 'B8', 'B7', 'B6', 'B5', 'B4', 'B3', 'B2', 'B1', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '-']
@@ -27,8 +30,10 @@ const cellAt = (i: number, y0: number): AtlasCell => ({ x: (i % 16) * 64, y: y0 
 
 /** Orange-on-black LED digits (hall and car position indicators). */
 export const ledCell = (label: string): AtlasCell => cellAt(labelIndex(label), 0)
-/** Black-on-satin floor plates (landing header number, button caps). */
+/** Black-on-satin square floor plates (landing header number). */
 export const plateCell = (label: string): AtlasCell => cellAt(labelIndex(label), 128)
+/** Round brushed stainless push-button faces (car floor keys). */
+export const buttonCell = (label: string): AtlasCell => cellAt(labelIndex(label), 768)
 
 export const LIFT_CELLS = {
   arrowUp: { x: 0, y: 256, w: 64, h: 64 },
@@ -138,18 +143,82 @@ function warningTriangle(g: CanvasRenderingContext2D, cx: number, cy: number, s:
 function hand(g: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {
   g.save()
   g.fillStyle = '#1b1b1b'
-  g.fillRect(cx - s * 0.2, cy - s * 0.05, s * 0.4, s * 0.38)
-  for (let i = 0; i < 4; i++) g.fillRect(cx - s * 0.2 + i * s * 0.105, cy - s * 0.36, s * 0.08, s * 0.34)
-  g.translate(cx - s * 0.22, cy + s * 0.05)
-  g.rotate(-0.6)
-  g.fillRect(-s * 0.04, -s * 0.22, s * 0.08, s * 0.24)
+  // Rounded palm
+  const pw = s * 0.42
+  const ph = s * 0.34
+  const px = cx - pw / 2
+  const py = cy - s * 0.02
+  const pr = s * 0.09
+  g.beginPath()
+  g.moveTo(px + pr, py)
+  g.lineTo(px + pw - pr, py)
+  g.quadraticCurveTo(px + pw, py, px + pw, py + pr)
+  g.lineTo(px + pw, py + ph - pr)
+  g.quadraticCurveTo(px + pw, py + ph, px + pw - pr, py + ph)
+  g.lineTo(px + pr, py + ph)
+  g.quadraticCurveTo(px, py + ph, px, py + ph - pr)
+  g.lineTo(px, py + pr)
+  g.quadraticCurveTo(px, py, px + pr, py)
+  g.closePath()
+  g.fill()
+  // Four rounded fingers with natural lengths
+  const fingerH = [0.30, 0.36, 0.34, 0.27]
+  g.lineCap = 'round'
+  g.strokeStyle = '#1b1b1b'
+  g.lineWidth = s * 0.082
+  for (let i = 0; i < 4; i++) {
+    const fx = cx - s * 0.165 + i * s * 0.11
+    g.beginPath()
+    g.moveTo(fx, cy + s * 0.02)
+    g.lineTo(fx, cy - s * fingerH[i])
+    g.stroke()
+  }
+  // Thumb angled outward
+  g.lineWidth = s * 0.088
+  g.beginPath()
+  g.moveTo(cx - s * 0.18, cy + s * 0.16)
+  g.lineTo(cx - s * 0.33, cy - s * 0.04)
+  g.stroke()
   g.restore()
 }
 
-function drawLiftAtlas(g: CanvasRenderingContext2D): void {
+/** Draw a round brushed-metal button cap background (no square border). */
+function roundButtonFace(g: CanvasRenderingContext2D, cell: AtlasCell, yellow = false): void {
+  const cx = cell.x + cell.w / 2
+  const cy = cell.y + cell.h / 2
+  const r = Math.min(cell.w, cell.h) / 2
+  g.save()
+  // Bleed fill slightly beyond the circle so mipmap sampling near the disc rim stays clean.
+  g.fillStyle = yellow ? '#eab800' : '#bcc2c8'
+  g.fillRect(cell.x, cell.y, cell.w, cell.h)
+  const grad = g.createRadialGradient(cx - r * 0.22, cy - r * 0.25, r * 0.08, cx, cy, r)
+  if (yellow) {
+    grad?.addColorStop(0, '#ffe047')
+    grad?.addColorStop(0.75, '#f2c200')
+    grad?.addColorStop(1, '#d4a300')
+  } else {
+    grad?.addColorStop(0, '#eef1f4')
+    grad?.addColorStop(0.72, '#cfd4da')
+    grad?.addColorStop(1, '#aeb5bd')
+  }
+  g.fillStyle = grad ?? (yellow ? '#f2c200' : '#cfd4da')
+  g.beginPath()
+  g.arc(cx, cy, r - 0.5, 0, Math.PI * 2)
+  g.fill()
+  // Crisp concentric inner bevel ring for round tactile button feel.
+  g.strokeStyle = yellow ? 'rgba(92, 66, 0, 0.42)' : 'rgba(62, 68, 76, 0.35)'
+  g.lineWidth = 2.2
+  g.beginPath()
+  g.arc(cx, cy, r - 4.5, 0, Math.PI * 2)
+  g.stroke()
+  g.restore()
+}
+
+/** Paint the entire shared elevator atlas onto `g` (logical 1024×1024 space). */
+export function drawLiftAtlas(g: CanvasRenderingContext2D): void {
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  // LED floor digits and satin plate digits.
+  // LED floor digits, square landing header floor plates, and round push-button caps.
   LABELS.forEach((label) => {
     const led = ledCell(label)
     g.fillStyle = '#0d0907'
@@ -161,6 +230,7 @@ function drawLiftAtlas(g: CanvasRenderingContext2D): void {
     g.font = `bold ${label.length > 1 ? 34 : 46}px ${SANS}`
     g.fillText(label, led.x + 32, led.y + 34)
     g.restore()
+
     const plate = plateCell(label)
     g.fillStyle = '#d7dbdf'
     g.fillRect(plate.x, plate.y, 64, 64)
@@ -170,6 +240,12 @@ function drawLiftAtlas(g: CanvasRenderingContext2D): void {
     g.fillStyle = '#16181b'
     g.font = `bold ${label.length > 1 ? 30 : 42}px ${SANS}`
     g.fillText(label, plate.x + 32, plate.y + 34)
+
+    const btn = buttonCell(label)
+    roundButtonFace(g, btn, false)
+    g.fillStyle = '#16181b'
+    g.font = `bold ${label.length > 1 ? 26 : 36}px ${SANS}`
+    g.fillText(label, btn.x + 32, btn.y + 34)
   })
   const c = LIFT_CELLS
   // Lit direction arrows on the LED black.
@@ -182,63 +258,104 @@ function drawLiftAtlas(g: CanvasRenderingContext2D): void {
     arrow(g, cell.x + 6, cell.y + 6, 52, up, '#ff6a1c')
     g.restore()
   }
-  // Engraved hall-call arrows on brushed caps.
+  // Engraved hall-call arrows on round brushed caps.
   for (const [cell, up] of [[c.callUp, true], [c.callDown, false]] as const) {
-    g.fillStyle = '#c9ced3'
-    g.fillRect(cell.x, cell.y, cell.w, cell.h)
-    arrow(g, cell.x + 12, cell.y + 12, 40, up, '#1c1f23')
+    roundButtonFace(g, cell, false)
+    arrow(g, cell.x + 13, cell.y + 13, 38, up, '#1c1f23')
   }
-  // Door open ◀|▶ and close ▶|◀ caps.
+  // Door open ◀|▶ and close ▶|◀ on round brushed caps.
   for (const [cell, open] of [[c.doorOpen, true], [c.doorClose, false]] as const) {
-    g.fillStyle = '#c9ced3'
-    g.fillRect(cell.x, cell.y, cell.w, cell.h)
+    roundButtonFace(g, cell, false)
     g.fillStyle = '#1c1f23'
-    g.fillRect(cell.x + 30, cell.y + 14, 4, 36)
+    g.fillRect(cell.x + 30.2, cell.y + 16, 3.6, 32)
     for (const dir of [-1, 1]) {
-      const tip = open ? cell.x + 32 + dir * 26 : cell.x + 32 + dir * 6
-      const base = open ? cell.x + 32 + dir * 8 : cell.x + 32 + dir * 24
+      const tip = open ? cell.x + 32 + dir * 23 : cell.x + 32 + dir * 6
+      const base = open ? cell.x + 32 + dir * 8 : cell.x + 32 + dir * 21
       g.beginPath()
       g.moveTo(tip, cell.y + 32)
-      g.lineTo(base, cell.y + 20)
-      g.lineTo(base, cell.y + 44)
+      g.lineTo(base, cell.y + 21)
+      g.lineTo(base, cell.y + 43)
       g.closePath()
       g.fill()
     }
   }
-  // Alarm bell cap.
-  g.fillStyle = '#f2c200'
-  g.fillRect(c.bell.x, c.bell.y, 64, 64)
+  // Round yellow alarm bell button cap.
+  roundButtonFace(g, c.bell, true)
   g.fillStyle = '#1c1f23'
   g.beginPath()
-  g.moveTo(c.bell.x + 14, c.bell.y + 44)
-  g.quadraticCurveTo(c.bell.x + 20, c.bell.y + 40, c.bell.x + 20, c.bell.y + 28)
-  g.arc(c.bell.x + 32, c.bell.y + 28, 12, Math.PI, 0)
-  g.quadraticCurveTo(c.bell.x + 44, c.bell.y + 40, c.bell.x + 50, c.bell.y + 44)
+  g.moveTo(c.bell.x + 16, c.bell.y + 43)
+  g.quadraticCurveTo(c.bell.x + 21, c.bell.y + 39, c.bell.x + 21, c.bell.y + 28)
+  g.arc(c.bell.x + 32, c.bell.y + 28, 11, Math.PI, 0)
+  g.quadraticCurveTo(c.bell.x + 43, c.bell.y + 39, c.bell.x + 48, c.bell.y + 43)
   g.closePath()
   g.fill()
-  g.beginPath(); g.arc(c.bell.x + 32, c.bell.y + 48, 5, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.arc(c.bell.x + 32, c.bell.y + 15.5, 2.5, 0, Math.PI * 2); g.fill()
+  g.beginPath(); g.arc(c.bell.x + 32, c.bell.y + 47.5, 4.2, 0, Math.PI * 2); g.fill()
 
-  // Door-leaf warning strip: 禁止倚靠 / 小心夹手 pictograms on a red-ruled white label.
+  // Door-leaf warning strip: 禁止倚靠 / 小心夹手 / 请勿扒门 pictograms on a red-ruled white label.
   const dw = c.doorWarning
   g.fillStyle = '#ffffff'
   g.fillRect(dw.x, dw.y, dw.w, dw.h)
   g.strokeStyle = '#d6201c'
-  g.lineWidth = 8
-  g.strokeRect(dw.x + 6, dw.y + 6, dw.w - 12, dw.h - 12)
-  warningTriangle(g, dw.x + 64, dw.y + 54, 70)
-  prohibition(g, dw.x + 168, dw.y + 54, 38, () => hand(g, dw.x + 168, dw.y + 56, 60))
-  prohibition(g, dw.x + 266, dw.y + 54, 38, () => {
-    g.fillStyle = '#1b1b1b'
-    g.beginPath(); g.arc(dw.x + 262, dw.y + 30, 8, 0, Math.PI * 2); g.fill()
-    g.fillRect(dw.x + 256, dw.y + 40, 12, 34)
+  g.lineWidth = 6
+  g.strokeRect(dw.x + 5, dw.y + 5, dw.w - 10, dw.h - 10)
+  // 1. Yellow warning triangle
+  warningTriangle(g, dw.x + 56, dw.y + 47, 58)
+  // 2. Prohibition: hand near closing door gap (小心夹手)
+  prohibition(g, dw.x + 148, dw.y + 47, 33, () => {
+    g.fillStyle = '#555b62'
+    g.fillRect(dw.x + 162, dw.y + 24, 5, 46)
+    hand(g, dw.x + 144, dw.y + 49, 44)
   })
-  prohibition(g, dw.x + 340, dw.y + 54, 30, () => {
+  // 3. Prohibition: person leaning against door (禁止倚靠)
+  prohibition(g, dw.x + 236, dw.y + 47, 33, () => {
+    g.save()
     g.fillStyle = '#1b1b1b'
-    g.fillRect(dw.x + 330, dw.y + 44, 20, 24)
+    g.strokeStyle = '#1b1b1b'
+    g.lineCap = 'round'
+    // Vertical door panel on the right
+    g.fillRect(dw.x + 250, dw.y + 23, 4.5, 48)
+    // Leaning person silhouette
+    g.beginPath(); g.arc(dw.x + 237, dw.y + 29, 5.5, 0, Math.PI * 2); g.fill()
+    g.lineWidth = 6.5
+    g.beginPath()
+    g.moveTo(dw.x + 236, dw.y + 37)
+    g.lineTo(dw.x + 231, dw.y + 53)
+    g.stroke()
+    g.lineWidth = 4.2
+    g.beginPath()
+    // Arm propped against door
+    g.moveTo(dw.x + 235, dw.y + 40)
+    g.lineTo(dw.x + 249, dw.y + 43)
+    // Legs braced back
+    g.moveTo(dw.x + 231, dw.y + 53)
+    g.lineTo(dw.x + 224, dw.y + 68)
+    g.moveTo(dw.x + 232, dw.y + 53)
+    g.lineTo(dw.x + 235, dw.y + 68)
+    g.stroke()
+    g.restore()
+  })
+  // 4. Prohibition: forcing/prying elevator doors open (请勿扒门)
+  prohibition(g, dw.x + 324, dw.y + 47, 33, () => {
+    g.save()
+    g.fillStyle = '#1b1b1b'
+    // Two door leaves with narrow gap in the middle
+    g.fillRect(dw.x + 306, dw.y + 28, 15, 38)
+    g.fillRect(dw.x + 327, dw.y + 28, 15, 38)
+    // White outward prying arrows across the doors
+    g.fillStyle = '#ffffff'
+    g.beginPath()
+    g.moveTo(dw.x + 309, dw.y + 47); g.lineTo(dw.x + 317, dw.y + 41); g.lineTo(dw.x + 317, dw.y + 53); g.closePath(); g.fill()
+    g.beginPath()
+    g.moveTo(dw.x + 339, dw.y + 47); g.lineTo(dw.x + 331, dw.y + 41); g.lineTo(dw.x + 331, dw.y + 53); g.closePath(); g.fill()
+    g.restore()
   })
   g.fillStyle = '#d6201c'
-  g.font = `bold 20px ${CJK}`
-  g.fillText('禁止倚靠  小心夹手  请勿扒门', dw.x + dw.w / 2, dw.y + 106)
+  g.font = `bold 21px ${CJK}`
+  g.fillText('禁止倚靠  小心夹手  请勿扒门', dw.x + dw.w / 2, dw.y + 96)
+  g.fillStyle = '#4a1b1b'
+  g.font = `bold 10.5px ${SANS}`
+  g.fillText('DO NOT LEAN  ·  WATCH HANDS  ·  DO NOT FORCE DOORS', dw.x + dw.w / 2, dw.y + 113)
 
   // Rated-load plate.
   const cp = c.capacity
@@ -247,10 +364,14 @@ function drawLiftAtlas(g: CanvasRenderingContext2D): void {
   g.strokeStyle = '#7d848b'
   g.lineWidth = 4
   g.strokeRect(cp.x + 4, cp.y + 4, cp.w - 8, cp.h - 8)
+  g.fillStyle = '#8b9299'
+  for (const rx of [cp.x + 16, cp.x + cp.w - 16]) for (const ry of [cp.y + 16, cp.y + cp.h - 16]) {
+    g.beginPath(); g.arc(rx, ry, 3.5, 0, Math.PI * 2); g.fill()
+  }
   g.fillStyle = '#1b1e22'
   g.font = `bold 34px ${CJK}`
-  g.fillText('额定载重 1000kg', cp.x + cp.w / 2, cp.y + 42)
-  g.font = `24px ${CJK}`
+  g.fillText('额定载重 1000kg', cp.x + cp.w / 2, cp.y + 44)
+  g.font = `bold 22px ${CJK}`
   g.fillText('限乘13人  Capacity 13 persons', cp.x + cp.w / 2, cp.y + 90)
 
   // Fire-service switch: red/white striped break-glass.
@@ -270,37 +391,47 @@ function drawLiftAtlas(g: CanvasRenderingContext2D): void {
     g.fill()
   }
   g.fillStyle = '#ffffff'
-  g.fillRect(fb.x + 46, fb.y + 34, 100, 60)
+  g.fillRect(fb.x + 36, fb.y + 24, 120, 80)
+  g.strokeStyle = '#d6201c'
+  g.lineWidth = 3
+  g.strokeRect(fb.x + 38, fb.y + 26, 116, 76)
   g.fillStyle = '#d6201c'
   g.font = `bold 36px ${CJK}`
-  g.fillText('消防', fb.x + 96, fb.y + 65)
+  g.fillText('消防', fb.x + 96, fb.y + 54)
+  g.font = `bold 15px ${SANS}`
+  g.fillText('FIRE', fb.x + 96, fb.y + 86)
   g.restore()
 
   // 温馨提示 / Notice board (green header, white body).
   const nb = c.notice
   g.fillStyle = '#ffffff'
   g.fillRect(nb.x, nb.y, nb.w, nb.h)
-  g.fillStyle = '#2fa84a'
+  g.strokeStyle = '#d0d5db'
+  g.lineWidth = 2
+  g.strokeRect(nb.x + 1, nb.y + 1, nb.w - 2, nb.h - 2)
+  g.fillStyle = '#2a9d47'
   g.fillRect(nb.x, nb.y, nb.w, 84)
-  g.fillRect(nb.x, nb.y + nb.h - 18, nb.w, 18)
+  g.fillRect(nb.x, nb.y + nb.h - 16, nb.w, 16)
   g.fillStyle = '#ffffff'
   g.font = `bold 38px ${CJK}`
   g.fillText('温馨提示', nb.x + nb.w / 2, nb.y + 32)
-  g.font = `bold 22px ${SANS}`
+  g.font = `bold 20px ${SANS}`
   g.fillText('Notice', nb.x + nb.w / 2, nb.y + 66)
-  g.fillStyle = '#2b2f33'
+  g.fillStyle = '#22262a'
   g.textAlign = 'left'
   const notes: Array<[string, string]> = [
-    ['请勿倚靠玻璃', 'Do not lean on glass'],
-    ['老人儿童需陪同', 'Children must be accompanied'],
-    ['火灾时请勿乘梯', 'Do not use in case of fire'],
-    ['本电梯限乘13人', 'Max. 13 persons'],
+    ['请勿倚靠玻璃及电梯门', 'Do not lean on glass or doors'],
+    ['老人儿童及残障人士优先', 'Priority for elderly & disabled'],
+    ['火灾时请勿使用电梯', 'Do not use in case of fire'],
+    ['本电梯限乘13人', 'Max. capacity 13 persons'],
   ]
   notes.forEach(([zh, en], i) => {
-    g.font = `20px ${CJK}`
-    g.fillText(`· ${zh}`, nb.x + 18, nb.y + 112 + i * 50)
-    g.font = `14px ${SANS}`
-    g.fillText(en, nb.x + 34, nb.y + 134 + i * 50)
+    g.fillStyle = '#1f2328'
+    g.font = `bold 19px ${CJK}`
+    g.fillText(`· ${zh}`, nb.x + 14, nb.y + 112 + i * 50)
+    g.fillStyle = '#57606a'
+    g.font = `13px ${SANS}`
+    g.fillText(en, nb.x + 28, nb.y + 134 + i * 50)
   })
   g.textAlign = 'center'
 
@@ -308,13 +439,17 @@ function drawLiftAtlas(g: CanvasRenderingContext2D): void {
   const ac = c.accessible
   g.fillStyle = '#ffffff'
   g.fillRect(ac.x, ac.y, ac.w, ac.h)
+  g.strokeStyle = '#cfd5dc'
+  g.lineWidth = 2
+  g.strokeRect(ac.x + 1, ac.y + 1, ac.w - 2, ac.h - 2)
   g.fillStyle = '#1d5fb8'
   g.fillRect(ac.x + 10, ac.y + 10, ac.w - 20, ac.w - 20)
   wheelchair(g, ac.x + ac.w / 2, ac.y + ac.w / 2 + 6, 120, '#ffffff')
   g.fillStyle = '#1b1e22'
-  g.font = `bold 26px ${CJK}`
+  g.font = `bold 27px ${CJK}`
   g.fillText('无障碍电梯', ac.x + ac.w / 2, ac.y + 206)
-  g.font = `14px ${SANS}`
+  g.fillStyle = '#2c3138'
+  g.font = `bold 13.5px ${SANS}`
   g.fillText('ACCESSIBLE LIFT', ac.x + ac.w / 2, ac.y + 236)
 
   // 火灾时请勿使用电梯.
@@ -324,65 +459,81 @@ function drawLiftAtlas(g: CanvasRenderingContext2D): void {
   g.strokeStyle = '#d6201c'
   g.lineWidth = 4
   g.strokeRect(nf.x + 4, nf.y + 4, nf.w - 8, nf.h - 8)
-  prohibition(g, nf.x + nf.w / 2, nf.y + 90, 66, () => {
+  prohibition(g, nf.x + nf.w / 2, nf.y + 86, 62, () => {
+    const mx = nf.x + nf.w / 2
+    // Elevator doorway silhouette
     g.fillStyle = '#1b1b1b'
-    g.fillRect(nf.x + nf.w / 2 - 26, nf.y + 50, 52, 74)
+    g.fillRect(mx - 34, nf.y + 48, 48, 70)
     g.fillStyle = '#ffffff'
-    g.fillRect(nf.x + nf.w / 2 - 2, nf.y + 54, 4, 66)
-    g.fillStyle = '#f08a12'
+    g.fillRect(mx - 12, nf.y + 53, 4, 60)
+    // Stylized multi-tongue flame beside the elevator
+    g.fillStyle = '#eb3b16'
     g.beginPath()
-    g.moveTo(nf.x + nf.w / 2 + 30, nf.y + 124)
-    g.quadraticCurveTo(nf.x + nf.w / 2 + 52, nf.y + 96, nf.x + nf.w / 2 + 40, nf.y + 70)
-    g.quadraticCurveTo(nf.x + nf.w / 2 + 34, nf.y + 92, nf.x + nf.w / 2 + 22, nf.y + 96)
+    g.moveTo(mx + 24, nf.y + 118)
+    g.quadraticCurveTo(mx + 48, nf.y + 102, mx + 40, nf.y + 72)
+    g.quadraticCurveTo(mx + 33, nf.y + 84, mx + 29, nf.y + 62)
+    g.quadraticCurveTo(mx + 14, nf.y + 82, mx + 12, nf.y + 98)
+    g.quadraticCurveTo(mx + 12, nf.y + 114, mx + 24, nf.y + 118)
+    g.closePath()
+    g.fill()
+    g.fillStyle = '#ffae19'
+    g.beginPath()
+    g.moveTo(mx + 25, nf.y + 115)
+    g.quadraticCurveTo(mx + 37, nf.y + 104, mx + 32, nf.y + 84)
+    g.quadraticCurveTo(mx + 22, nf.y + 94, mx + 20, nf.y + 105)
+    g.quadraticCurveTo(mx + 20, nf.y + 113, mx + 25, nf.y + 115)
     g.closePath()
     g.fill()
   })
   g.fillStyle = '#d6201c'
-  g.font = `bold 22px ${CJK}`
-  g.fillText('火灾时请勿', nf.x + nf.w / 2, nf.y + 184)
-  g.fillText('使用电梯', nf.x + nf.w / 2, nf.y + 212)
-  g.font = `12px ${SANS}`
-  g.fillText('NO USE IN FIRE', nf.x + nf.w / 2, nf.y + 238)
+  g.font = `bold 24px ${CJK}`
+  g.fillText('火灾时请勿', nf.x + nf.w / 2, nf.y + 178)
+  g.fillText('使用电梯', nf.x + nf.w / 2, nf.y + 208)
+  g.font = `bold 12px ${SANS}`
+  g.fillText('DO NOT USE IN FIRE', nf.x + nf.w / 2, nf.y + 236)
 
-  // Round yellow 小心夹手 sticker for the car leaves.
+  // Round yellow 小心夹手 sticker for the car leaves (mapped onto a round disc mesh; full yellow bleed).
   const hs = c.handSticker
-  g.fillStyle = '#b8bdc2'
-  g.fillRect(hs.x, hs.y, hs.w, hs.h)
   g.fillStyle = '#f5c400'
-  g.beginPath(); g.arc(hs.x + 64, hs.y + 64, 60, 0, Math.PI * 2); g.fill()
+  g.fillRect(hs.x, hs.y, hs.w, hs.h)
   g.strokeStyle = '#1b1b1b'
-  g.lineWidth = 4
-  g.beginPath(); g.arc(hs.x + 64, hs.y + 64, 54, 0, Math.PI * 2); g.stroke()
-  hand(g, hs.x + 64, hs.y + 56, 62)
+  g.lineWidth = 4.5
+  g.beginPath(); g.arc(hs.x + 64, hs.y + 64, 57, 0, Math.PI * 2); g.stroke()
+  hand(g, hs.x + 64, hs.y + 52, 58)
   g.fillStyle = '#1b1b1b'
-  g.font = `bold 16px ${CJK}`
-  g.fillText('小心夹手', hs.x + 64, hs.y + 102)
+  g.font = `bold 18px ${CJK}`
+  g.fillText('小心夹手', hs.x + 64, hs.y + 98)
 
-  // Inspection / maintenance plate.
+  // Inspection / maintenance plate (特种设备使用标志).
   const ip = c.inspection
   g.fillStyle = '#ffffff'
   g.fillRect(ip.x, ip.y, ip.w, ip.h)
-  g.fillStyle = '#2b6fd0'
-  g.fillRect(ip.x, ip.y, ip.w, 36)
+  g.strokeStyle = '#b6bec8'
+  g.lineWidth = 3
+  g.strokeRect(ip.x + 1.5, ip.y + 1.5, ip.w - 3, ip.h - 3)
+  g.fillStyle = '#2364c4'
+  g.fillRect(ip.x, ip.y, ip.w, 38)
   g.fillStyle = '#ffffff'
   g.font = `bold 22px ${CJK}`
-  g.fillText('电梯使用标志', ip.x + ip.w / 2, ip.y + 19)
-  g.fillStyle = '#2b2f33'
-  g.font = `16px ${CJK}`
-  g.fillText('下次检验日期 2027-06', ip.x + ip.w / 2, ip.y + 62)
-  g.fillText('维保电话 96333', ip.x + ip.w / 2, ip.y + 92)
+  g.fillText('电梯使用标志', ip.x + ip.w / 2, ip.y + 20)
+  g.fillStyle = '#1d2228'
+  g.font = `bold 17px ${CJK}`
+  g.fillText('下次检验日期 2027-06', ip.x + ip.w / 2, ip.y + 66)
+  g.fillStyle = '#2f363e'
+  g.font = `bold 17px ${CJK}`
+  g.fillText('维保电话 96333', ip.x + ip.w / 2, ip.y + 98)
 
   // 小心玻璃 Caution! Glass band.
   const cb = c.cautionBand
-  g.fillStyle = '#64c23a'
+  g.fillStyle = '#56b847'
   g.fillRect(cb.x, cb.y, cb.w, cb.h)
-  g.fillStyle = '#123315'
+  g.fillStyle = '#0f2e12'
   for (let i = 0; i < 3; i++) {
     const x = cb.x + 170 + i * 340
     g.font = `bold 32px ${CJK}`
-    g.fillText('小心玻璃', x - 60, cb.y + 33)
-    g.font = `bold 24px ${SANS}`
-    g.fillText('Caution! Glass', x + 90, cb.y + 34)
+    g.fillText('小心玻璃', x - 72, cb.y + 33)
+    g.font = `bold 23px ${SANS}`
+    g.fillText('Caution! Glass', x + 78, cb.y + 34)
   }
 }
 
@@ -393,14 +544,15 @@ export function liftAtlasTexture(): THREE.CanvasTexture | null {
   if (atlasTexture) return atlasTexture
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null
   const canvas = document.createElement('canvas')
-  canvas.width = ATLAS
-  canvas.height = ATLAS
+  canvas.width = LIFT_ATLAS_SIZE
+  canvas.height = LIFT_ATLAS_SIZE
   const g = canvas.getContext('2d') as CanvasRenderingContext2D | null
   if (!g) return null
+  g.scale(LIFT_ATLAS_SIZE / ATLAS, LIFT_ATLAS_SIZE / ATLAS)
   drawLiftAtlas(g)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
+  texture.anisotropy = 8
   atlasTexture = texture
   return texture
 }
@@ -693,6 +845,34 @@ export function atlasPlate(
 ): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(w, h)
   setPlateCell(geometry, cell)
+  const mesh = new THREE.Mesh(geometry, mat)
+  mesh.position.set(x, y, z)
+  mesh.rotation.order = 'ZXY'
+  mesh.rotation.set(Math.PI / 2 - tilt, 0, yaw)
+  parent.add(mesh)
+  return mesh
+}
+
+/**
+ * A round printed decal: maps a circular disc's UVs into one atlas cell using
+ * the same orientation convention as `atlasPlate` (`yaw` 0 → −y, π → +y,
+ * π/2 → +x, −π/2 → −x; `tilt` π/2 faces up). Used for round push-button caps
+ * and round safety stickers so no square corners ever show.
+ */
+export function atlasDisc(
+  parent: THREE.Object3D, mat: THREE.Material, cell: AtlasCell,
+  radius: number, x: number, y: number, z: number, yaw: number, segments = 24, tilt = 0,
+): THREE.Mesh {
+  const geometry = new THREE.CircleGeometry(radius, segments)
+  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute
+  const u0 = (cell.x + 1) / ATLAS
+  const u1 = (cell.x + cell.w - 1) / ATLAS
+  const v1 = 1 - (cell.y + 1) / ATLAS
+  const v0 = 1 - (cell.y + cell.h - 1) / ATLAS
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0))
+  }
+  uv.needsUpdate = true
   const mesh = new THREE.Mesh(geometry, mat)
   mesh.position.set(x, y, z)
   mesh.rotation.order = 'ZXY'

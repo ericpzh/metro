@@ -15,7 +15,7 @@ import { batchStaticParts } from '../../batchStaticModule.ts'
 import { attachedExitLift, exitLiftBay, exitLiftBayHeight, exitLiftDoorTurns, type ExitLiftBay, type ExitModule } from '../../../sim/exits.ts'
 import { buildExitLiftBay } from './ExitModel.ts'
 import {
-  LIFT_CELLS, animateLift, atlasPlate, createLiftAnim, ledCell, liftDecals, liftFloorLabels, liftMovingParts, plateCell, rod,
+  LIFT_CELLS, animateLift, atlasDisc, atlasPlate, buttonCell, createLiftAnim, ledCell, liftDecals, liftFloorLabels, liftMovingParts, plateCell, rod,
   steelPanelBox, steelPanelCols, steelPanelRows,
   type AtlasCell, type LiftAnim, type LiftDecals,
 } from './LiftDetail.ts'
@@ -110,24 +110,25 @@ function indicator(
   }
 }
 
-/** A round push button: dark halo ring, brushed cap and its engraved glyph. */
+/** A round push button: smooth dark halo ring, brushed cap and round face disc. */
 function pushButton(
   parent: THREE.Object3D, cap: THREE.Material, ring: THREE.Material, decal: THREE.Material, cell: AtlasCell,
   x: number, y: number, z: number, yaw: number, r = 0.016,
 ): void {
   const f = faceOf(yaw)
+  const segs = tierSegments(24, 12, 8)
   const out = (d: number): [number, number] => [x + f.nx * d, y + f.ny * d]
   let [px, py] = out(0.0015)
-  rod(parent, ring, r + 0.005, 0.003, px, py, z, f.axis, 12)
+  rod(parent, ring, r + 0.005, 0.003, px, py, z, f.axis, segs)
   ;[px, py] = out(0.004)
-  rod(parent, cap, r, 0.008, px, py, z, f.axis, 12)
+  rod(parent, cap, r, 0.008, px, py, z, f.axis, segs)
   ;[px, py] = out(0.0082)
-  atlasPlate(parent, decal, cell, r * 1.3, r * 1.3, px, py, z, yaw)
+  atlasDisc(parent, decal, cell, r * 0.96, px, py, z, yaw, segs)
 }
 
 /* ------------------------------------------------------------------ doors */
 
-interface LeafSticker { mat: THREE.Material; cell: AtlasCell; w: number; h: number; z: number; innerOnly?: boolean }
+interface LeafSticker { mat: THREE.Material; cell: AtlasCell; w: number; h: number; z: number; innerOnly?: boolean; round?: boolean }
 
 /** Two telescoping panels per half, running on separate depth tracks.
  * The inner panel catches the slower outer panel at the jamb; neither leaves
@@ -176,8 +177,13 @@ function telescopingDoors(
         astragal.name = 'door-astragal'
       }
       if (sticker && (!sticker.innerOnly || i === 0)) {
-        atlasPlate(leaf, sticker.mat, sticker.cell, sticker.w * k, sticker.h, 0, facing * (0.0175 * k + 0.0015), sticker.z - z,
-          facing < 0 ? 0 : Math.PI)
+        const sy = facing * (0.0175 * k + 0.0015)
+        const syaw = facing < 0 ? 0 : Math.PI
+        if (sticker.round) {
+          atlasDisc(leaf, sticker.mat, sticker.cell, sticker.h * 0.5, 0, sy, sticker.z - z, syaw, tierSegments(24, 12, 8))
+        } else {
+          atlasPlate(leaf, sticker.mat, sticker.cell, sticker.w * k, sticker.h, 0, sy, sticker.z - z, syaw)
+        }
       }
     }
     registerDoorLeaf(leaf, sign, i === 0 ? 0.68 - LIFT_PANEL_W / 2 : 0.14, doors, side)
@@ -349,7 +355,7 @@ function hasBackLandings(data: StationData, mod: Extract<Module, { type: 'lift' 
 /** The moving steel cabin leaves of one face (front −1 or back +1 bank). */
 function steelCabinDoors(cabin: THREE.Group, back: boolean, mats: ModuleContext['mats'], doors: THREE.Mesh[], k = 1, deco?: LiftDecals, panel: THREE.Material = mats.steel): void {
   const y = back ? (LIFT_INNER - 0.02) * k : (-LIFT_INNER + 0.02) * k
-  const sticker = deco ? { mat: deco.decal, cell: LIFT_CELLS.handSticker, w: 0.075, h: 0.075, z: 1.2 } : undefined
+  const sticker = deco ? { mat: deco.decal, cell: LIFT_CELLS.handSticker, w: 0.08, h: 0.08, z: 1.2, round: true } : undefined
   telescopingDoors(cabin, panel, mats.steel, y, 1.24, 2.15, (back ? -0.075 : 0.075) * k, false, doors, back ? 1 : -1, false, undefined, k, sticker)
 }
 
@@ -359,7 +365,7 @@ function glassCabinDoors(
   doors: THREE.Mesh[], k = 1, deco?: LiftDecals,
 ): void {
   const y = back ? 0.73 * k : -0.73 * k
-  const sticker = deco ? { mat: deco.decal, cell: LIFT_CELLS.handSticker, w: 0.075, h: 0.075, z: 1.2 } : undefined
+  const sticker = deco ? { mat: deco.decal, cell: LIFT_CELLS.handSticker, w: 0.08, h: 0.08, z: 1.2, round: true } : undefined
   telescopingDoors(cabin, glass, steel, y, 1.24, 2.15, (back ? -0.075 : 0.075) * k, true, doors, back ? 1 : -1, false, mats.psu, k, sticker)
 }
 
@@ -442,7 +448,7 @@ function cabinInterior(
   shown.forEach((index, i) => {
     const row = Math.floor(i / 2)
     const left = i % 2 === 0
-    pushButton(cabin, steel, m.black, deco.decal, plateCell(labels[index]), fx, cy + (left ? 0.045 : -0.045), 1.46 - (rows - 1 - row) * 0.065, yaw)
+    pushButton(cabin, steel, m.black, deco.decal, buttonCell(labels[index]), fx, cy + (left ? 0.045 : -0.045), 1.46 - (rows - 1 - row) * 0.065, yaw)
   })
   const lowest = 1.46 - (rows - 1) * 0.065
   const doorZ = Math.min(1.08, lowest - 0.09)
@@ -469,7 +475,7 @@ function cabinInterior(
   order.slice(0, 8).forEach((index, i) => {
     const row = Math.floor(i / perRow)
     const col = i % perRow
-    pushButton(panel, steel, m.black, deco.decal, plateCell(labels[index]), px, -0.13 + col * 0.042, 0.0 - row * 0.045, Math.PI / 2, 0.014)
+    pushButton(panel, steel, m.black, deco.decal, buttonCell(labels[index]), px, -0.13 + col * 0.042, 0.0 - row * 0.045, Math.PI / 2, 0.014)
   })
 }
 

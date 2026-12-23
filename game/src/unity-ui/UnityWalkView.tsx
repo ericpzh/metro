@@ -23,6 +23,7 @@ const DEFAULT_HUD: WalkHudState = {
   floorLabel: '1F',
   transport: 'none',
   nearbyLift: null,
+  nearbyDoor: null,
   activeLift: null,
 }
 
