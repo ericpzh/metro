@@ -150,8 +150,10 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     `GhostSystem.setMultiFaceGhost`) and Unity (`StationPaintTool` hover caches +
     `StationPlacementPreview.ShowFaces`) preview full `整面` and `整块` targets on hover
     and refresh immediately on `Tab`. All paint gestures (drag rectangles, `整面` floods,
-    and `整块` volumes) enforce the shared `MAX_PAINT_CELLS = 10_000` (`MaxPaintCells`)
-    hard cap and refuse whole (`over-limit` / `drag_area_too_large`) when exceeded.
+    and `整块` volumes) enforce the shared `MAX_PAINT_CELLS = 30_000` (`MaxPaintCells`,
+    large enough to cover the entire Tianhe Park `-5 m` floor) hard cap and refuse whole
+    (`over-limit` / `drag_area_too_large`) when exceeded, while `整面` over-limit refusals
+    return/flush and color every explored cell (`limit + 1`) red instead of a single cell.
   - `store`, `toilet`, and `office` are room-purpose zone paints (`Cell.room`) applied
     via `ZoneTool`; buildable `ticket` / `info` booth counters live in the Concourse
     folder (`ConcourseFolder.tsx`) and stand on the pointed block's floor (`facilityStandZ`).

@@ -377,3 +377,81 @@ test('PaintTool hover shows 1 cell immediately then appends progressive batches 
   assert.equal(appendCalls.length, appendCountBefore, 'moving within the same cached surface must not trigger progressive batches')
   tool.clearHover()
 })
+
+test('PaintTool over-limit surface displays every explored cell in red instead of a single cell', async () => {
+  // Build a 300×100 + 1 = 30,001-cell floor exceeding MAX_PAINT_CELLS (30,000).
+  const cells = []
+  const solids = new Set()
+  for (let x = 0; x < 300; x++) {
+    for (let y = 0; y < 100; y++) {
+      cells.push({ x, y, z: -5, fill: 'solid' })
+      solids.add(cellKey(x, y, -5))
+    }
+  }
+  cells.push({ x: 300, y: 0, z: -5, fill: 'solid' })
+  solids.add(cellKey(300, 0, -5))
+  const station = { cells, modules: [], lines: [], levelBase: 0, storeyHeight: 5 }
+  useStore.setState({ tool: 'paint', paintMode: 'surface', paintFinish: 'floor.granite', station })
+
+  const setCalls = []
+  const appendCalls = []
+  const mockScene = {
+    setFaceGhost: (batch, face, colour) => setCalls.push({ count: batch.length, face, colour }),
+    appendFaceGhost: (batch, face, colour) => appendCalls.push({ count: batch.length, face, colour }),
+    clearFaceGhost: () => {},
+    setModulePreview: () => {},
+    setCursor: () => {},
+  }
+  const tool = new PaintTool({
+    scene: () => mockScene,
+    solids: () => solids,
+    thins: () => new Map(),
+    slopes: () => new Map(),
+    pickModule: () => null,
+    paint: { current: null },
+    multiPlace: {
+      setNotice: () => {},
+      deferPreview: (_s, _k, fn) => fn(),
+      scheduleFrame: (_k, fn) => fn(),
+      cancel: () => {},
+    },
+  })
+
+  tool.onMove({
+    clientX: 100,
+    clientY: 100,
+    button: 0,
+    hit: { cell: [150, 50, -5], normal: [0, 0, 1], solid: true },
+  })
+  const deadline = Date.now() + 5000
+  while (!setCalls.some((c) => c.colour === 0xff7a7a) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 15))
+  }
+  const redCall = setCalls.findLast((c) => c.colour === 0xff7a7a)
+  assert.ok(redCall, 'over-limit surface hover must render a red face ghost')
+  assert.equal(redCall.count, 30001, 'over-limit surface hover must color every explored cell red, not just 1 cell')
+
+  // Hovering another cell inside the same explored over-limit surface must stay red without resetting to 1 cell.
+  const setCountBefore = setCalls.length
+  tool.onMove({
+    clientX: 120,
+    clientY: 100,
+    button: 0,
+    hit: { cell: [151, 50, -5], normal: [0, 0, 1], solid: true },
+  })
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(setCalls.length, setCountBefore, 'moving within the cached over-limit surface must keep the red surface without rebuilding')
+
+  // Clicking on the over-limit surface must also show all explored cells red and refuse to commit.
+  tool.onDown({
+    clientX: 120,
+    clientY: 100,
+    button: 0,
+    preventDefault: () => {},
+    hit: { cell: [151, 50, -5], normal: [0, 0, 1], solid: true },
+  })
+  const downRed = setCalls[setCalls.length - 1]
+  assert.equal(downRed.colour, 0xff7a7a)
+  assert.equal(downRed.count, 30001, 'over-limit surface click must color every explored cell red')
+  tool.clearHover()
+})

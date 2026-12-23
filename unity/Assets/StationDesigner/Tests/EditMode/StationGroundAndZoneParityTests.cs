@@ -935,24 +935,26 @@ namespace Metro.EditModeTests {
 
         [Test]
         public void SurfacesFlood142x142DoubleSuspendedCeilingNonWalkableFinishesAndAllStockFinishesOnSixFaces() {
-            // 1. StationFinishEdits.FloodRegion caps at MaxPaintCells (10,000) and refuses whole past it.
-            const int side = 100;
-            const int total = side * side;
+            // 1. StationFinishEdits.FloodRegion caps at MaxPaintCells (30,000), refuses whole on Paint,
+            //    and returns all explored cells when overLimit so the preview colors the whole explored surface red.
+            const int width = 300;
+            const int depth = 100;
+            const int total = width * depth;
             var bigSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };
-            for (int y = 0; y < side; y++)
-                for (int x = 0; x < side; x++)
+            for (int y = 0; y < depth; y++)
+                for (int x = 0; x < width; x++)
                     bigSnap.Add(x, y, -5, true);
             bigSnap.Index();
-            var flood = StationFinishEdits.FloodRegion(bigSnap, new StationCellKey(50, 50, -5), StationFace.Top, out var atCapOver);
+            var flood = StationFinishEdits.FloodRegion(bigSnap, new StationCellKey(150, 50, -5), StationFace.Top, out var atCapOver);
             Assert.IsFalse(atCapOver);
-            Assert.AreEqual(total, flood.Count, "FloodRegion must flood full 100x100 (10,000 cells) surface");
-            bigSnap.Add(side, 0, -5, true);
+            Assert.AreEqual(total, flood.Count, "FloodRegion must flood full 300x100 (30,000 cells) surface");
+            bigSnap.Add(width, 0, -5, true);
             bigSnap.Index();
-            var overFlood = StationFinishEdits.FloodRegion(bigSnap, new StationCellKey(50, 50, -5), StationFace.Top, out var overLimit);
+            var overFlood = StationFinishEdits.FloodRegion(bigSnap, new StationCellKey(150, 50, -5), StationFace.Top, out var overLimit);
             Assert.IsTrue(overLimit, "FloodRegion past MaxPaintCells must report overLimit");
-            Assert.AreEqual(0, overFlood.Count, "over-limit FloodRegion must refuse whole");
+            Assert.AreEqual(total + 1, overFlood.Count, "over-limit FloodRegion must return every explored cell for red surface preview");
             var overPaint = StationFinishEdits.Paint(bigSnap, new StationPaintRequest {
-                X = 50, Y = 50, Z = -5, Face = StationFace.Top, Finish = "floor.tile", Mode = StationPaintMode.Surface,
+                X = 150, Y = 50, Z = -5, Face = StationFace.Top, Finish = "floor.tile", Mode = StationPaintMode.Surface,
             });
             Assert.IsFalse(overPaint.Accepted);
             Assert.AreEqual("over-limit", overPaint.Code);
@@ -1594,7 +1596,7 @@ namespace Metro.EditModeTests {
             // Over-limit drag rectangle refuses whole with "over-limit".
             var overDrag = StationFinishEdits.Paint(snap, new StationPaintRequest {
                 X = 0, Y = 0, Z = -5, Face = StationFace.Top, Finish = "floor.tile", Mode = StationPaintMode.Single,
-                HasDrag = true, ToX = 100, ToY = 100, ToZ = -5,
+                HasDrag = true, ToX = 200, ToY = 150, ToZ = -5,
             });
             Assert.IsFalse(overDrag.Accepted);
             Assert.AreEqual("over-limit", overDrag.Code);

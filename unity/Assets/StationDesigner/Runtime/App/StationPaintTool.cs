@@ -253,12 +253,15 @@ namespace Metro.App {
                 if (!job.Completed) return false;
                 activeJob = null;
                 if (job.OverLimit) {
+                    var explored = preview.Cells.Count > 0
+                        ? new List<StationCellKey>(preview.Cells)
+                        : new List<StationCellKey> { job.Anchor };
                     hoverSurfaceSnapshot = job.Snapshot;
                     hoverSurfaceRevision = job.Revision;
                     hoverSurfaceCell = job.Anchor;
                     hoverSurfaceFace = job.Face;
-                    hoverSurfaceRegion = new List<StationCellKey>();
-                    hoverSurfaceCellSet = null;
+                    hoverSurfaceRegion = explored;
+                    hoverSurfaceCellSet = job.LoadedCells.Count > 0 ? job.LoadedCells : BuildCellSet(explored);
                     hoverSurfaceOverLimit = true;
                     preview = new StationPaintPreview {
                         Anchor = job.Anchor,
@@ -267,7 +270,7 @@ namespace Metro.App {
                         Finish = ArmedFinish(),
                         Notice = "over-limit",
                     };
-                    preview.Cells.Add(job.Anchor);
+                    preview.Cells.AddRange(explored);
                     StationEditSession.Paint = preview;
                     (editHost ?? StationEditHost.Ensure())?.Preview?.ShowFaces(preview);
                     return true;
@@ -327,7 +330,7 @@ namespace Metro.App {
             out List<StationCellKey> region, out bool overLimit) {
             if (ReferenceEquals(hoverSurfaceSnapshot, snapshot) && hoverSurfaceRevision == revision &&
                 hoverSurfaceFace == face && hoverSurfaceRegion != null &&
-                (hoverSurfaceCell.Equals(cell) || (!hoverSurfaceOverLimit && hoverSurfaceCellSet != null && hoverSurfaceCellSet.Contains(cell)))) {
+                (hoverSurfaceCell.Equals(cell) || (hoverSurfaceCellSet != null && hoverSurfaceCellSet.Contains(cell)))) {
                 region = hoverSurfaceRegion;
                 overLimit = hoverSurfaceOverLimit;
                 return true;
@@ -361,7 +364,7 @@ namespace Metro.App {
             hoverSurfaceCell = cell;
             hoverSurfaceFace = face;
             hoverSurfaceRegion = region;
-            hoverSurfaceCellSet = !overLimit && region.Count > 0 ? BuildCellSet(region) : null;
+            hoverSurfaceCellSet = region.Count > 0 ? BuildCellSet(region) : null;
             hoverSurfaceOverLimit = overLimit;
             return region;
         }
@@ -512,7 +515,10 @@ namespace Metro.App {
                         Anchor = cell, Face = face, Mode = mode, Finish = finish,
                         Notice = gesture.RegionOverLimit ? "over-limit" : "no-face",
                     };
-                    if (gesture.RegionOverLimit) preview.Cells.Add(cell);
+                    if (gesture.RegionOverLimit) {
+                        if (gesture.Region.Count > 0) preview.Cells.AddRange(gesture.Region);
+                        else preview.Cells.Add(cell);
+                    }
                     StationEditSession.Paint = preview;
                     return true;
                 }
@@ -659,10 +665,10 @@ namespace Metro.App {
                     }
                     if (TryGetCachedSurfaceRegion(game.Snapshot, rev, cell, face, out var cachedSurf, out var cachedSurfOver)) {
                         CancelProgressiveJob();
-                        int expectedCount = cachedSurfOver ? 1 : (cachedSurf.Count > 0 ? cachedSurf.Count : (StationFinishEdits.FacePresent(game.Snapshot, cell, face) ? 1 : 0));
+                        int expectedCount = cachedSurf.Count > 0 ? cachedSurf.Count : (cachedSurfOver || StationFinishEdits.FacePresent(game.Snapshot, cell, face) ? 1 : 0);
                         bool sameRenderedSurface = preview != null && preview.Mode == "surface" && preview.Face == face &&
                             preview.Notice == (cachedSurfOver ? "over-limit" : "") && preview.Cells.Count == expectedCount &&
-                            (preview.Anchor.Equals(cell) || (!cachedSurfOver && hoverSurfaceCellSet != null && hoverSurfaceCellSet.Contains(preview.Anchor)));
+                            (preview.Anchor.Equals(cell) || (hoverSurfaceCellSet != null && hoverSurfaceCellSet.Contains(preview.Anchor)));
                         if (sameRenderedSurface) {
                             preview.Finish = armedFinish;
                             StationEditSession.Paint = preview;
@@ -673,7 +679,8 @@ namespace Metro.App {
                         };
                         if (cachedSurfOver) {
                             preview.Notice = "over-limit";
-                            preview.Cells.Add(cell);
+                            if (cachedSurf.Count > 0) preview.Cells.AddRange(cachedSurf);
+                            else preview.Cells.Add(cell);
                         } else if (cachedSurf.Count > 0) {
                             preview.Cells.AddRange(cachedSurf);
                         } else {
@@ -727,7 +734,8 @@ namespace Metro.App {
                 preview = new StationPaintPreview {
                     Anchor = gesture.Anchor, Face = gesture.Face, Mode = gesture.Mode, Finish = gesture.Finish, Notice = "over-limit",
                 };
-                preview.Cells.Add(gesture.Anchor);
+                if (gesture.Region != null && gesture.Region.Count > 0) preview.Cells.AddRange(gesture.Region);
+                else preview.Cells.Add(gesture.Anchor);
                 StationEditSession.Paint = preview;
                 return;
             }

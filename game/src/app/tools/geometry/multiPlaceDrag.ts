@@ -125,9 +125,9 @@ export class MultiPlaceDrag {
   }
 
   /** Raise or clear this guard's own notice. */
-  setNotice(over: boolean): void {
+  setNotice(over: boolean, limit = this.limit): void {
     const st = useStore.getState()
-    const message = this.message()
+    const message = this.message(limit)
     if (over) st.setNotice(message)
     else if (st.notice === message) st.setNotice(null)
   }
@@ -145,7 +145,7 @@ export class MultiPlaceDrag {
     scene.setCursor(cursor, false)
   }
 
-  private message(): string {
-    return msg('drag_area_too_large', this.limit)
+  private message(limit = this.limit): string {
+    return msg('drag_area_too_large', limit)
   }
 }

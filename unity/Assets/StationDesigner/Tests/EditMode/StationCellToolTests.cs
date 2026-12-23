@@ -976,6 +976,21 @@ namespace Metro.EditModeTests {
             Assert.IsTrue(new HashSet<StationCellKey>(fullSurface).SetEquals(collected),
                 "progressive surface cells must match FloodRegion exactly");
 
+            // Over-limit progressive surface search must flush every explored cell (limit + 1) so the preview can color them red.
+            var overCollected = new HashSet<StationCellKey> { anchor };
+            StationFinishEdits.FloodRegionProgressive(
+                snap, anchor, StationFace.Top,
+                batch => {
+                    foreach (var cell in batch) Assert.IsTrue(overCollected.Add(cell), "no duplicate cell on over-limit progressive flood");
+                },
+                () => false,
+                out var smallOver,
+                out var smallAnchorExposed,
+                maxCells: 120);
+            Assert.IsTrue(smallOver, "exceeding maxCells must report overLimit");
+            Assert.IsTrue(smallAnchorExposed);
+            Assert.AreEqual(121, overCollected.Count, "over-limit progressive flood must emit all explored cells up to limit + 1");
+
             // 6x5x4 cuboid volume -> sides (2*(6+5)*4 = 88) + top (30) + bottom (30) = 148 faces;
             // 1 anchor face + 147 discovered -> batches 10, 50, 87.
             var volSnap = new StationPaintSnapshot { LevelBase = 0, StoreyHeight = 5 };

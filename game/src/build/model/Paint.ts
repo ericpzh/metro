@@ -380,15 +380,14 @@ export function surfaceRegion(
   const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
   const seen = new Set<string>([cellKey(x, y, z)]);
   const queue: Array<[number, number, number]> = [[x, y, z]];
-  const region: Array<[number, number, number]> = [];
+  let head = 0;
   const plane: Array<[number, number, number]> = anchorPlan
     ? anchorPlan === 'n' || anchorPlan === 's'
       ? [[1, 1, 0], [-1, -1, 0], [0, 0, 1], [0, 0, -1]]
       : [[1, -1, 0], [-1, 1, 0], [0, 0, 1], [0, 0, -1]]
     : FACE_PLANE[face];
-  while (queue.length > 0) {
-    const [cx, cy, cz] = queue.pop() as [number, number, number];
-    region.push([cx, cy, cz]);
+  while (head < queue.length) {
+    const [cx, cy, cz] = queue[head++];
     for (const [dx, dy, dz] of plane) {
       const nx = cx + dx;
       const ny = cy + dy;
@@ -396,11 +395,11 @@ export function surfaceRegion(
       const k = cellKey(nx, ny, nz);
       if (seen.has(k) || !exposed(nx, ny, nz) || inset(cx, cy, cz) !== inset(nx, ny, nz) || !sharedEdgeOpen(cx, cy, cz, dx, dy)) continue;
       seen.add(k);
-      if (seen.size > limit) return { cells: [], overLimit: true };
       queue.push([nx, ny, nz]);
+      if (seen.size > limit) return { cells: queue, overLimit: true };
     }
   }
-  return { cells: region, overLimit: false };
+  return { cells: queue, overLimit: false };
 }
 
 /**
@@ -516,10 +515,13 @@ export function surfaceRegionProgressive(
       const k = cellKey(nx, ny, nz);
       if (seen.has(k) || !exposed(nx, ny, nz) || inset(cx, cy, cz) !== inset(nx, ny, nz) || !sharedEdgeOpen(cx, cy, cz, dx, dy)) continue;
       seen.add(k);
-      if (seen.size > limit) return { overLimit: true, anchorExposed: true };
       const cell: [number, number, number] = [nx, ny, nz];
-      queue.push(cell);
       batch.push(cell);
+      if (seen.size > limit) {
+        if (batch.length > 0 && !isCancelled?.()) onBatch(batch);
+        return { overLimit: true, anchorExposed: true };
+      }
+      queue.push(cell);
       if (batch.length >= targetBatchSize) {
         if (isCancelled?.()) return { overLimit: false, anchorExposed: true };
         onBatch(batch);

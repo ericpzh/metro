@@ -997,7 +997,7 @@ namespace Metro.Build {
 
     public static class StationFinishEdits {
         /// <summary>Maximum cells one paint gesture (drag, 整面 flood, or 整块 volume) may affect.</summary>
-        public const int MaxPaintCells = StationCellPlanner.MaxDragCells;
+        public const int MaxPaintCells = 30000;
         /// <summary>Default safety cap for surface floods (matches <see cref="MaxPaintCells"/>).</summary>
         public const int DefaultMaxRegionCells = MaxPaintCells;
         /// <summary>Caps on rectangular volume detection (`整块`).</summary>
@@ -1105,8 +1105,10 @@ namespace Metro.Build {
         /// finish, because you are painting a surface. `maxCells` only guards a
         /// runaway payload; 0 means the source's unbounded walk.
         /// </summary>
-        public static List<StationCellKey> FloodRegion(StationPaintSnapshot snapshot, StationCellKey anchor, StationFace face, int maxCells = 0) =>
-            FloodRegion(snapshot, anchor, face, out _, maxCells);
+        public static List<StationCellKey> FloodRegion(StationPaintSnapshot snapshot, StationCellKey anchor, StationFace face, int maxCells = 0) {
+            var region = FloodRegion(snapshot, anchor, face, out var overLimit, maxCells);
+            return overLimit ? new List<StationCellKey>() : region;
+        }
 
         public static List<StationCellKey> FloodRegion(StationPaintSnapshot snapshot, StationCellKey anchor, StationFace face, out bool overLimit, int maxCells = 0) {
             overLimit = false;
@@ -1183,17 +1185,16 @@ namespace Metro.Build {
             }
             if (!Exposed(anchor)) return result;
             var seen = new HashSet<StationCellKey> { anchor };
-            var queue = new Stack<StationCellKey>();
-            queue.Push(anchor);
+            result.Add(anchor);
             StationFaces.Plane(face, out var ax, out var ay, out var az, out var bx, out var by, out var bz);
             var steps = anchorIsPlan
                 ? (anchorPlanSide == StationWallSide.N || anchorPlanSide == StationWallSide.S
                     ? new[] { (1, 1, 0), (-1, -1, 0), (0, 0, 1), (0, 0, -1) }
                     : new[] { (1, -1, 0), (-1, 1, 0), (0, 0, 1), (0, 0, -1) })
                 : new[] { (ax, ay, az), (bx, by, bz), (-ax, -ay, -az), (-bx, -by, -bz) };
-            while (queue.Count > 0) {
-                var current = queue.Pop();
-                result.Add(current);
+            int head = 0;
+            while (head < result.Count) {
+                var current = result[head++];
                 var inset = InsetSurface(snapshot.ShapeAt(current), face);
                 foreach (var (dx, dy, dz) in steps) {
                     var next = new StationCellKey(current.X + dx, current.Y + dy, current.Z + dz);
@@ -1202,12 +1203,11 @@ namespace Metro.Build {
                     if (InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
                     if (!SharedEdgeOpen(current, next, dx, dy)) continue;
                     seen.Add(next);
+                    result.Add(next);
                     if (seen.Count > limit) {
                         overLimit = true;
-                        result.Clear();
                         return result;
                     }
-                    queue.Push(next);
                 }
             }
             return result;
@@ -1321,12 +1321,15 @@ namespace Metro.Build {
                     if (InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
                     if (!SharedEdgeOpen(current, next, dx, dy)) continue;
                     seen.Add(next);
+                    batch.Add(next);
                     if (seen.Count > limit) {
                         overLimit = true;
+                        if (batch.Count > 0 && (isCancelled == null || !isCancelled())) {
+                            onBatch?.Invoke(batch);
+                        }
                         return;
                     }
                     queue.Enqueue(next);
-                    batch.Add(next);
                     if (batch.Count >= targetBatchSize) {
                         if (isCancelled != null && isCancelled()) return;
                         onBatch?.Invoke(batch);

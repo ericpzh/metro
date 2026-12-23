@@ -122,6 +122,7 @@ export class PaintTool extends ToolController {
     mode: 'surface' | 'volume'
     face: Face
     colour: number
+    overLimit?: boolean
     cellSet: Set<string>
   } | null = null
   private lastHover: NonNullable<PointerInfo['hit']> | null = null
@@ -324,19 +325,21 @@ export class PaintTool extends ToolController {
       this.activeJob = null
       const anchorKey = cellKey(job.cell[0], job.cell[1], job.cell[2])
       if (job.overLimit) {
-        this.renderedHover = null
+        const red = paintColour(2, st.paintFinish)
+        const exploredCells = job.accumulatedCells.length > 0
+          ? job.accumulatedCells
+          : faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
         this.surfaceCache = {
           station: job.station,
           face: job.face,
           anchorKey,
-          cellSet: new Set(),
-          result: { cells: [], overLimit: true },
+          cellSet: job.loadedCellSet,
+          result: { cells: exploredCells, overLimit: true },
         }
-        job.scene.setFaceGhost(
-          faceTargets([job.cell], job.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
-          job.face,
-          paintColour(2, st.paintFinish),
-        )
+        job.scene.setFaceGhost(exploredCells, job.face, red)
+        this.renderedHover = exploredCells.length > 0
+          ? { station: job.station, mode: 'surface', face: job.face, colour: red, overLimit: true, cellSet: job.loadedCellSet }
+          : null
       } else {
         const resultCells = job.anchorExposed ? job.accumulatedCells : []
         const cellSet = job.anchorExposed ? job.loadedCellSet : new Set<string>()
@@ -400,15 +403,13 @@ export class PaintTool extends ToolController {
       this.surfaceCache
       && this.surfaceCache.station === station
       && this.surfaceCache.face === face
-      && (this.surfaceCache.anchorKey === ck || (!this.surfaceCache.result.overLimit && this.surfaceCache.cellSet.has(ck)))
+      && (this.surfaceCache.anchorKey === ck || this.surfaceCache.cellSet.has(ck))
     ) {
       return this.surfaceCache.result
     }
     const result = surfaceRegion(station, cell[0], cell[1], cell[2], face)
     const cellSet = new Set<string>()
-    if (!result.overLimit) {
-      for (const [cx, cy, cz] of result.cells) cellSet.add(cellKey(cx, cy, cz))
-    }
+    for (const [cx, cy, cz] of result.cells) cellSet.add(cellKey(cx, cy, cz))
     this.surfaceCache = { station, face, anchorKey: ck, cellSet, result }
     return result
   }
@@ -538,7 +539,7 @@ export class PaintTool extends ToolController {
         && this.renderedHover.mode === 'surface'
         && this.renderedHover.station === st.station
         && this.renderedHover.face === face
-        && this.renderedHover.colour === colour
+        && (this.renderedHover.overLimit || this.renderedHover.colour === colour)
         && this.renderedHover.cellSet.has(ck)
       ) {
         return
@@ -547,13 +548,19 @@ export class PaintTool extends ToolController {
         this.surfaceCache
         && this.surfaceCache.station === st.station
         && this.surfaceCache.face === face
-        && (this.surfaceCache.anchorKey === ck || (!this.surfaceCache.result.overLimit && this.surfaceCache.cellSet.has(ck)))
+        && (this.surfaceCache.anchorKey === ck || this.surfaceCache.cellSet.has(ck))
       ) {
         this.cancelProgressiveJob()
         const { cells, overLimit } = this.surfaceCache.result
         if (overLimit) {
-          this.renderedHover = null
-          scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+          const red = paintColour(2, st.paintFinish)
+          const exploredCells = cells.length > 0
+            ? cells
+            : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
+          scene.setFaceGhost(exploredCells, face, red)
+          this.renderedHover = exploredCells.length > 0
+            ? { station: st.station, mode: 'surface', face, colour: red, overLimit: true, cellSet: this.surfaceCache.cellSet }
+            : null
         } else {
           scene.setFaceGhost(
             cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
@@ -757,10 +764,13 @@ export class PaintTool extends ToolController {
     } else if (info.button !== 2 && st.paintMode === 'surface') {
       const { cells, overLimit } = this.cachedSurface(st.station, hit.cell, face)
       if (overLimit) {
-        this.multiPlace.setNotice(true)
-        scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(2, st.paintFinish))
+        this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
+        const exploredCells = cells.length > 0
+          ? cells
+          : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
+        scene.setFaceGhost(exploredCells, face, paintColour(2, st.paintFinish))
       } else {
-        this.multiPlace.setNotice(false)
+        this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
         scene.setFaceGhost(
           cells.length > 0 ? cells : faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()),
           face,
@@ -834,12 +844,12 @@ export class PaintTool extends ToolController {
     if (p?.active) {
       // The rectangle runs to the cell under the pointer, on the anchor plane.
       if (planeCellCount(p.anchor, hit.cell, p.face) > MAX_PAINT_CELLS) {
-        this.multiPlace.setNotice(true)
+        this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
         scene.setFaceGhost(faceTargets([p.anchor], p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), p.face, paintColour(2, st.paintFinish))
         scene.setCursor(hit.cell, true)
         return
       }
-      this.multiPlace.setNotice(false)
+      this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
       const key = [...p.anchor, ...hit.cell, p.face, p.button, st.paintFinish].join(':')
       this.multiPlace.deferPreview(scene, key, () => {
         if (this.ctx.paint.current !== p) return
@@ -883,23 +893,23 @@ export class PaintTool extends ToolController {
       const rect = performance.now() - p.downTime >= LONG_PRESS_MS && isMoved(p, info)
       const end = hit ? hit.cell : p.anchor
       if (rect && planeCellCount(p.anchor, end, p.face) > MAX_PAINT_CELLS) {
-        this.multiPlace.setNotice(true)
+        this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
         return
       }
       const st = useStore.getState()
       if (p.button !== 2 && !rect && st.paintMode === 'surface') {
         const { cells: flood, overLimit } = this.cachedSurface(st.station, p.anchor, p.face)
         if (overLimit) {
-          this.multiPlace.setNotice(true)
+          this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
           return
         }
-        this.multiPlace.setNotice(false)
+        this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
         if (flood.length === 0) return
         const next = paintFaces(st.station, flood, p.face, st.paintFinish)
         if (next !== st.station) st.commit(next)
         return
       }
-      this.multiPlace.setNotice(false)
+      this.multiPlace.setNotice(false, MAX_PAINT_CELLS)
       const cells = rect ? planeCells(p.anchor, end, p.face) : [p.anchor]
       const targets = faceTargets(cells, p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.())
       if (targets.length === 0) return

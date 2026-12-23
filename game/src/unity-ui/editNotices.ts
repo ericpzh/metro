@@ -9,6 +9,7 @@
 // takes the locale explicitly (`tForLanguage`), so `unity/tests/edit-notices.test.mjs` pins
 // both languages without a DOM.
 
+import { MAX_DRAG_CELLS, MAX_PAINT_CELLS } from '../sim/constants.ts'
 import { tForLanguage, type Language, type MessageKey } from '../sim/i18n.ts'
 
 /** The `state.edit.notice` snapshot the C# router publishes. */
@@ -105,7 +106,7 @@ function keyFor(outcome: BuildOutcome): MessageKey | null {
 /** The format slots a code needs when its message is parameterized. */
 function argumentsFor(outcome: BuildOutcome): Array<string | number> {
   const code = outcome.code ?? ''
-  if (code === 'over-limit') return ['10000']
+  if (code === 'over-limit') return [outcome.tool === 'paint' ? String(MAX_PAINT_CELLS) : String(MAX_DRAG_CELLS)]
   if (code === 'too-large') return ['400']
   if (code === 'min-size') {
     const w = typeof outcome.width === 'number' && outcome.width > 0 ? outcome.width : 1

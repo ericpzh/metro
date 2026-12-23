@@ -5,6 +5,7 @@
 // finished by hand like any floor.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import * as THREE from 'three'
 import { buildGraph } from '../src/sim/station.ts'
 import { FINISH_LIST, finishPaletteGroups, finishesForFace, finishOf, floorSpeed, finishMapOf, customFinishId, finishBaseId, finishDef, finishLabel, finishTint } from '../src/sim/finishes.ts'
@@ -253,20 +254,26 @@ test('paint, fill and erase are immutable and reversible', () => {
   assert.equal(floorSpeed({ finish: { top: 'floor.concrete' } }), 0.9)
 })
 
-test('whole-surface flood fills up to MAX_PAINT_CELLS and refuses whole beyond the limit', () => {
-  // 100×100 = 10,000 cells (at the cap) fills completely.
+test('whole-surface flood fills up to MAX_PAINT_CELLS, covers Tianhe Park -5m floor, and returns explored cells on over-limit refusal', () => {
+  // 300×100 = 30,000 cells (at the cap) fills completely.
   const atCapCells = []
-  for (let x = 0; x < 100; x++) for (let y = 0; y < 100; y++) atCapCells.push({ x, y, z: -5, fill: 'solid' })
+  for (let x = 0; x < 300; x++) for (let y = 0; y < 100; y++) atCapCells.push({ x, y, z: -5, fill: 'solid' })
   const atCap = toState({ name: 't', seed: 1, cells: atCapCells, modules: [], lines: [] })
-  const filled = fillSurface(atCap, 50, 50, -5, 'top', 'floor.tile')
+  const filled = fillSurface(atCap, 150, 50, -5, 'top', 'floor.tile')
   assert.equal(filled.cells.filter((c) => c.finish?.top === 'floor.tile').length, MAX_PAINT_CELLS)
 
-  // 100×100 + 1 = 10,001 cells (past the cap) refuses whole rather than clipping.
-  const overCap = toState({ name: 't', seed: 1, cells: [...atCapCells, { x: 100, y: 0, z: -5, fill: 'solid' }], modules: [], lines: [] })
-  const check = surfaceRegion(overCap, 50, 50, -5, 'top')
+  // 300×100 + 1 = 30,001 cells (past the cap) refuses whole on commit, while returning all explored cells for red preview.
+  const overCap = toState({ name: 't', seed: 1, cells: [...atCapCells, { x: 300, y: 0, z: -5, fill: 'solid' }], modules: [], lines: [] })
+  const check = surfaceRegion(overCap, 150, 50, -5, 'top')
   assert.equal(check.overLimit, true, 'flood past MAX_PAINT_CELLS must report overLimit')
-  assert.equal(check.cells.length, 0, 'over-limit flood must return no partial cells')
-  assert.equal(fillSurface(overCap, 50, 50, -5, 'top', 'floor.tile'), overCap, 'over-limit fillSurface must refuse whole')
+  assert.equal(check.cells.length, MAX_PAINT_CELLS + 1, 'over-limit flood must return every explored cell for red surface display')
+  assert.equal(fillSurface(overCap, 150, 50, -5, 'top', 'floor.tile'), overCap, 'over-limit fillSurface must refuse whole')
+
+  // Default whole-face limit must be large enough to cover the entire Tianhe Park -5m floor.
+  const tianhe = toState(JSON.parse(fs.readFileSync(new URL('../src/data/tianhe-station.json', import.meta.url), 'utf8')))
+  const tianheFloor = surfaceRegion(tianhe, -17, -117, -5, 'top')
+  assert.equal(tianheFloor.overLimit, false, 'Tianhe Park -5m floor must fit within default MAX_PAINT_CELLS')
+  assert.ok(tianheFloor.cells.length > 20000, `expected entire Tianhe Park -5m floor (>20k cells), got ${tianheFloor.cells.length}`)
 })
 
 test('whole-wall fill stops at floors and does not bridge the Tianhe Park wall gap', () => {

@@ -58,7 +58,7 @@ export const MAX_DRAG_CELLS = 10000
 export const MAX_BLOCK_DRAG_CELLS = MAX_DRAG_CELLS
 
 /** Maximum cells one paint gesture (rectangle drag, 整面 flood, or 整块 volume) may affect. */
-export const MAX_PAINT_CELLS = MAX_DRAG_CELLS
+export const MAX_PAINT_CELLS = 30000
 
 /** The only supported station storey grid, in metres. */
 export const STOREY_HEIGHT = 5

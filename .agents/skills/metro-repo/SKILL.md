@@ -702,6 +702,11 @@ For elevator (`lift`) signage, stickers, and round push buttons, keep Web (`game
     Maintain a cell-membership set for the active/cached surface or cuboid so
     moving the pointer onto another cell in the same surface/volume skips
     regeneration completely; cancel in-flight jobs on leave, retarget, or commit.
+    Whole-face (`整面`) and paint gestures cap at `MAX_PAINT_CELLS = 30_000`
+    (`MaxPaintCells`, covering the entire Tianhe Park `-5 m` floor), refuse whole
+    on commit (`over-limit` / `drag_area_too_large`), and return/flush all explored
+    cells (`limit + 1`) so hover and click previews color the entire explored
+    surface red rather than a single cell.
 - Verify with `game/test/surfaces.test.mjs`, `game/test/paint-mode.test.mjs`,
   and Unity EditMode filters `WholeWallFlood` and `StationCellPlannerTests`.
 
