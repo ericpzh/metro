@@ -113,15 +113,10 @@ namespace Metro.Editor {
                 float angle=u*2*PI;
                 float side=Sin(angle),face=Cos(angle);
                 Vector3 p=centre+w*(right*side+outward*(round*face));
-                // Tuck hair under the baseball cap, including lifted tufts.
-                if(look==Look.Bomber || dutyHat || forceHatCompress) {
-                    float pressure=1-SmoothStep(0,1,InverseLerp(86,109,p.y));
-                    p.y=Max(p.y,55);
-                    var radial=new Vector2(p.x-157,p.z);
-                    radial=Vector2.Lerp(radial,Vector2.ClampMagnitude(radial,Min(55,28+.95f*(p.y-55))),pressure);
-                    p.x=157+radial.x;
-                    p.z=radial.y;
-                }
+                // Wrap broad locks around the head instead of letting their
+                // edges stand off the scalp like flat cards.
+                p-=outward*(lockWrap*w*w*side*side);
+                p=Press(p);
                 float light=.38f+.57f*face-.12f*side+.046f*Sin(2.4f*index);
                 if(round>.6f) light=Max(light,.30f-.51f*face+.08f*side);
                 float notch=(index%2==0?1:-1)*3.6f*Max(0,1-Abs(side-.28f)*2.4f);
@@ -161,6 +156,39 @@ namespace Metro.Editor {
             }
         }
         readonly System.Collections.Generic.List<(int a,int b,float taper)> strandSeams=new();
+        float lockWrap;
+
+        // Tuck hair under the baseball cap, including lifted tufts.
+        Vector3 Press(Vector3 p) {
+            if(look!=Look.Bomber && !dutyHat && !forceHatCompress) return p;
+            float pressure=1-SmoothStep(0,1,InverseLerp(86,109,p.y));
+            p.y=Max(p.y,55);
+            var radial=new Vector2(p.x-157,p.z);
+            radial=Vector2.Lerp(radial,Vector2.ClampMagnitude(radial,Min(55,28+.95f*(p.y-55))),pressure);
+            return new Vector3(157+radial.x,p.y,radial.y);
+        }
+
+        // A smooth dome of hair under the locks so the crown reads as one
+        // mass. The lock roots start beneath it.
+        void HairDome(float reach=.62f,float lift=1.3f) {
+            Attach("Head");
+            int nx=ScaledSub(48,16),ny=ScaledSub(12,5);
+            int start=points.Count;
+            Vector3 Surface(float u,float v) {
+                float a=2*PI*u;
+                var p=Press(Scalp(Max(reach*v,.02f),a,lift*(1-.25f*v),0,out var n));
+                float light=.72f+.2f*Clamp01(-n.y)+.05f*Cos(a);
+                float height=p.y+5.5f*Sin(7*a+1.3f);
+                coords.Add(standaloneHairRamp?new Vector2(Clamp01(height/256),Clamp01(light)):
+                    new Vector2((ramp.x+ScaledTex(RampWidth)*Clamp01(height/256))/Size,
+                                (ramp.y+ScaledTex(RampHeight)*Clamp01(light))/Size));
+                return p;
+            }
+            SurfaceGrid(ramp,RampWidth,RampHeight,nx,ny,Surface);
+            for(int j=0;j<coords.Count;j++) uv[start+j]=coords[j];
+            coords.Clear();
+            for(int row=0;row<=ny;row++) strandSeams.Add((start+row*(nx+1),start+row*(nx+1)+nx,.6f));
+        }
 
         void Fringe()=>bind=p=>Blend("Head","Fringe",SmoothStep(0,1,InverseLerp(78,137,p.y)));
         void Back(int k,float start,float end,float weight) {
@@ -183,6 +211,7 @@ namespace Metro.Editor {
             lockIndex=0;
             bool female=profile is Body.Woman or Body.Girl;
             seed=cut*97+(female?1000:0);
+            HairDome();
             if(female) {
                 switch(cut) {
                     case 0: // F01 Silk curtains: centre part, long layered fall.
@@ -272,8 +301,8 @@ namespace Metro.Editor {
                         break;
                     case 4: // M05 Textured quiff: tight sides, top brushed up.
                         Cover(11,1.16f,1.28f,1.4f,0,0,11,.06f);
-                        Spikes(8,.95f,.82f,.14f,9,6,6);
-                        Spikes(5,.6f,.5f,.06f,8,7,7);
+                        Spikes(8,1,.2f,.8f,10,8,6);
+                        Spikes(5,.6f,.1f,.62f,9,9,7);
                         break;
                     case 5: // M06 Wolf cut: shaggy layers to the neck.
                         Cover(10,1.62f,1.85f,6,6,.4f);
@@ -293,8 +322,8 @@ namespace Metro.Editor {
                         break;
                     case 8: // M09 Spiky crop: short sides, spiked top.
                         Cover(11,1.08f,1.2f,1.2f,0,0,11,.05f);
-                        Spikes(9,1,.8f,.15f,7.5f,7,4.5f);
-                        Spikes(7,.9f,.45f,.05f,7,8,5);
+                        Spikes(9,.9f*PI,.08f,.46f,7.5f,8,4);
+                        Spikes(7,.55f,.15f,.7f,7.5f,6,4.5f);
                         break;
                     case 9: // M10 Comma part: fringe curling in at the centre.
                         Cover(9,1.3f,1.42f,4,2);
@@ -369,14 +398,15 @@ namespace Metro.Editor {
         // away from the head and upward; negative values turn it under. bow
         // swings the middle sideways.
         void Strand(float a0,float d0,float a1,float d1,float w,float lift=4,float flick=0,
-                    float hang=0,float round=.28f,float bow=0,float tip=0) {
+                    float hang=0,float round=.26f,float bow=0,float tip=0,float ease=0) {
             int n=Clamp(CeilToInt(Abs(d1-d0)/.28f)+2,6,9);
             var path=new Guide[tip>0?n+1:n];
             Vector3 p2=default,p3=default,n2=default;
             for(int i=0;i<n;i++) {
                 float t=i/(n-1f);
                 float d=Lerp(d0,d1,t);
-                float a=Lerp(a0,a1,1-(1-t)*(1-t))+bow*Sin(PI*t);
+                // ease>0 holds the parting and curls the end across instead.
+                float a=Lerp(a0,a1,ease>0?Pow(t,1+ease):1-(1-t)*(1-t))+bow*Sin(PI*t);
                 float h=hang*SmoothStep(0,1,InverseLerp(.85f,1.35f,Abs(d)));
                 float shape=t<.22f?.78f*t/.22f:t<.42f?Lerp(.78f,1,(t-.22f)/.2f):
                     Lerp(1,tip,Pow((t-.42f)/.58f,1.25f));
@@ -397,7 +427,9 @@ namespace Metro.Editor {
             var across=Vector3.Cross(p3-p2,n2);
             if(across.sqrMagnitude<1e-6f) across=new Vector3(Cos(a0),0,-Sin(a0));
             BindStrand(path[n-1].p,a1);
+            lockWrap=1/(2*46f);
             Sweep(across.normalized,round,path);
+            lockWrap=0;
         }
         void BindStrand(Vector3 tip,float a) {
             if(Cos(a)>0 && tip.y<200) { Fringe(); return; }
@@ -419,8 +451,8 @@ namespace Metro.Editor {
                     float len=Lerp(side,back,backness)+(Rand()-.5f)*jag*(layer==0?1:1.6f)-(layer==1?.05f:0);
                     float a1=a+(Rand()-.5f)*.1f;
                     if(longHair) a1=PI+WrapAngle(a1-PI)*.62f;
-                    Strand(a+(Rand()-.5f)*.04f,.03f+.07f*Rand(),a1,len,w*(layer==0?1:.78f),
-                        lift+layer*2.4f,flick*(layer==0?.55f:1),hang);
+                    Strand(a+(Rand()-.5f)*.04f,.1f+.1f*Rand(),a1,len,w*(layer==0?1.05f:.8f),
+                        lift+layer*2.4f,flick*(layer==0?.55f:1),hang,.24f);
                 }
             }
         }
@@ -430,13 +462,23 @@ namespace Metro.Editor {
         void Bangs(int n,float aL,float aR,float part,float lenL,float lenC,float lenR,
                    float sweep,float w,float lift=5,float jag=.08f,float tip=0,float hang=.35f,
                    float flick=0) {
+            float Len(float u)=>lenL*(1-u)*(1-2*u)+4*lenC*u*(1-u)+lenR*u*(2*u-1);
             for(int i=0;i<n;i++) {
                 float u=n==1?.5f:i/(n-1f);
                 float a1=Lerp(aL,aR,u);
-                float len=lenL*(1-u)*(1-2*u)+4*lenC*u*(1-u)+lenR*u*(2*u-1)+(Rand()-.5f)*jag;
+                float len=Len(u)+(Rand()-.5f)*jag;
+                // Broad clumps at the edges, a fine wisp every third lock.
+                float size=i==0||i==n-1?1.15f:i%3==1?.62f:.92f+.3f*Rand();
                 float a0=part+(a1-part)*.3f;
-                float d0=.1f+.18f*Abs(a1-part)/PI+.05f*Rand();
-                Strand(a0,d0,a1+sweep,len,w*(.82f+.36f*Rand()),lift+Rand(),flick,hang,.26f,0,tip);
+                float d0=.16f+.16f*Abs(a1-part)/PI+.06f*Rand();
+                float curl=sweep*(.7f+.6f*Rand())+(tip>0?0:(Rand()-.5f)*.1f);
+                Strand(a0,d0,a1+curl,len,w*size,lift+Rand(),flick,hang,.24f,0,tip,.9f);
+                // A finer, slightly longer lock behind each gap adds depth.
+                if(i<n-1 && tip==0) {
+                    float um=(i+.5f)/(n-1),am=Lerp(aL,aR,um);
+                    Strand(part+(am-part)*.3f,d0+.05f,am+sweep*.8f,Len(um)+.04f+.06f*Rand(),w*.5f,
+                        lift-1.2f,flick,hang,.22f,0,0,.9f);
+                }
             }
         }
 
@@ -448,25 +490,25 @@ namespace Metro.Editor {
                         w*(1-.2f*k),lift+k,flick,hang);
         }
 
-        // Short locks brushed up from the hairline towards the crown.
+        // Locks rooted near the crown that rise into points towards d1:
+        // a quiff at the hairline or spikes over the top.
         void Spikes(int n,float span,float d0,float d1,float w,float rise,float lift=5) {
             for(int i=0;i<n;i++) {
                 float u=n==1?.5f:i/(n-1f);
-                float a=Lerp(-span,span,u)+(Rand()-.5f)*.1f;
-                Strand(a,d0+(Rand()-.5f)*.05f,a*1.1f,d1+(Rand()-.5f)*.06f,w*(.85f+.3f*Rand()),
-                    lift,rise*(.8f+.4f*Rand()));
+                float a=Lerp(-span,span,u)+(Rand()-.5f)*.12f;
+                Strand(a,d0+(Rand()-.5f)*.05f,a*1.06f,d1+(Rand()-.5f)*.07f,w*(.8f+.4f*Rand()),
+                    lift,rise*(.8f+.4f*Rand()),0,.24f);
             }
         }
 
         // Hair combed back from the hairline into a tie at depth tie on the
-        // back of the head. Front locks pass over the crown.
+        // back of the head. Front locks run up under the crown cap.
         void Gathered(int n,float tie,float lift=2.5f) {
             for(int i=0;i<n;i++) {
                 float a=Lerp(-PI,PI,(i+.5f)/n)+(Rand()-.5f)*.08f;
-                bool front=Abs(a)<PI/2;
-                float root=Lerp(.8f,1.25f,SmoothStep(0,1,Abs(a)/PI));
-                if(front) Strand(a,root,a*.12f,-tie,12,lift,0,0,.26f,0,.5f);
-                else Strand(a,root,PI,tie,12,lift,0,0,.26f,0,.5f);
+                float root=Lerp(.8f,1.3f,SmoothStep(0,1,Abs(a)/PI));
+                if(Abs(a)<PI/2-.15f) Strand(a,root,a*.8f,.18f,11,lift,0,0,.24f);
+                else Strand(a,root,Sign(a)*(PI-(PI-Abs(a))*.15f),tie,11,lift,0,0,.24f,0,.5f);
             }
         }
 
