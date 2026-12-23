@@ -3047,6 +3047,60 @@ public class OpeningModuleViewTests {
     }
 
     [Test]
+    public void AllTwelveCityTvmScreensLoadCityLineMapAndSwitchBetweenChineseAndEnglish() {
+        var cities = new[] {
+            "guangzhou", "shenzhen", "shanghai", "beijing", "chengdu", "chongqing",
+            "wuhan", "nanjing", "tianjin", "hangzhou", "xian", "zhengzhou",
+        };
+        Assert.IsTrue(catalogue.TryGet("tvm", out var entry) && entry.prefab != null, "Tvm.prefab missing");
+        var matCache = new Dictionary<string, Material>(StringComparer.Ordinal);
+        var marqueeCache = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        var ownedMats = new List<Material>();
+        var ownedTex = new List<Texture>();
+        try {
+            StationTvmStyle.ResetLocale();
+            foreach (var city in cities) {
+                var zhScreen = StationTvmStyle.LoadScreenTexture(city, "zh-CN");
+                var enScreen = StationTvmStyle.LoadScreenTexture(city, "en");
+                var zhMarquee = StationTvmStyle.LoadMarqueeTexture(city, "zh-CN");
+                var enMarquee = StationTvmStyle.LoadMarqueeTexture(city, "en");
+                Assert.IsNotNull(zhScreen, city + " zh TVM screen missing");
+                Assert.IsNotNull(enScreen, city + " en TVM screen missing");
+                Assert.IsNotNull(zhMarquee, city + " zh TVM marquee missing");
+                Assert.IsNotNull(enMarquee, city + " en TVM marquee missing");
+                Assert.AreNotSame(zhScreen, enScreen, city + " zh/en TVM screen textures must differ");
+                Assert.AreEqual(896, zhScreen.width, city + " screen width");
+                Assert.AreEqual(812, zhScreen.height, city + " screen height");
+                Assert.AreEqual(512, zhMarquee.width, city + " marquee width");
+                Assert.AreEqual(128, zhMarquee.height, city + " marquee height");
+            }
+
+            var gz = UnityEngine.Object.Instantiate(entry.prefab, Root("tvm-locale-gz"), false);
+            StationTvmStyle.Apply(gz, "guangzhou", "#edcf3b", matCache, marqueeCache, ownedMats, ownedTex, "zh-CN", null);
+            var screenMr = gz.GetComponentsInChildren<MeshRenderer>(true)
+                .FirstOrDefault(r => r.gameObject.name == "tvm-screen");
+            var marqueeMr = gz.GetComponentsInChildren<MeshRenderer>(true)
+                .FirstOrDefault(r => r.gameObject.name == "tvmMarquee");
+            Assert.IsNotNull(screenMr);
+            Assert.IsNotNull(marqueeMr);
+            Assert.AreEqual("tvm-screen-guangzhou-zh", screenMr.sharedMaterial.name);
+            var zhMat = screenMr.sharedMaterial;
+
+            StationTvmStyle.ApplyScreenAndMarquee(gz, "guangzhou", "en", matCache, marqueeCache, ownedMats, ownedTex);
+            Assert.AreEqual("tvm-screen-guangzhou-en", screenMr.sharedMaterial.name);
+            Assert.AreNotSame(zhMat, screenMr.sharedMaterial);
+            Assert.AreSame(StationTvmStyle.LoadScreenTexture("guangzhou", "en"),
+                StationDisplayArtwork.BoundTexture(screenMr.sharedMaterial));
+            Assert.AreSame(StationTvmStyle.LoadMarqueeTexture("guangzhou", "en"),
+                StationDisplayArtwork.BoundTexture(marqueeMr.sharedMaterial));
+        } finally {
+            StationTvmStyle.ResetLocale();
+            foreach (var m in ownedMats) if (m) UnityEngine.Object.DestroyImmediate(m);
+            foreach (var t in ownedTex) if (t) UnityEngine.Object.DestroyImmediate(t);
+        }
+    }
+
+    [Test]
     public void AllTwelveCityGateStylesPreserveWingLawAndIsolateCompactCache() {
         var cities = new[] {
             "guangzhou", "shenzhen", "shanghai", "beijing", "chengdu", "chongqing",

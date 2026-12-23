@@ -120,6 +120,7 @@ namespace Metro.App.Views {
             public readonly List<Texture> Textures = new List<Texture>();
             public readonly Dictionary<string, Material> TvmMaterials = new Dictionary<string, Material>(StringComparer.Ordinal);
             public readonly Dictionary<string, Texture2D> TvmMarquees = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+            public string TvmCity = "guangzhou";
             public int Count;
             /// <summary>
             /// This world's street-artwork connection (plan 16 §5.3): the painted exit
@@ -287,7 +288,7 @@ namespace Metro.App.Views {
             }
         }
 
-        readonly List<WorldState> states = new List<WorldState>();
+        protected readonly List<WorldState> states = new List<WorldState>();
         protected abstract string Group { get; }
         public abstract string Role { get; }
 
@@ -5538,8 +5539,34 @@ namespace Metro.App.Views {
     /// is a catalogue prefab instanced at its authored cell, run centre and rotation.
     /// </summary>
     public sealed class StationEquipmentModuleRenderer : StationModuleGroupRenderer {
+        public static StationEquipmentModuleRenderer Active { get; private set; }
         protected override string Group => StationModuleClaims.Equipment;
         public override string Role => StationModuleClaims.Equipment;
+
+        /// <summary>
+        /// Repaint all placed TVM touchscreens and top marquees across active worlds when
+        /// the user toggles UI language (<c>exit.locale</c>).
+        /// </summary>
+        public void RefreshTvmLocale(string locale) {
+            Purge();
+            for (int i = 0; i < states.Count; i++) {
+                var state = states[i];
+                if (state == null || state.World == null || state.World.IsDisposed) continue;
+                Action<Renderer> recapture = state.World.RecaptureArtwork;
+                for (int m = 0; m < state.Modules.Count; m++) {
+                    var built = state.Modules[m];
+                    if (built == null || built.View == null) continue;
+                    if (!string.Equals(built.Type, "tvm", StringComparison.Ordinal) ||
+                        !string.Equals(built.Key, "tvm", StringComparison.Ordinal)) {
+                        continue;
+                    }
+                    StationTvmStyle.ApplyScreenAndMarquee(
+                        built.View, state.TvmCity, locale,
+                        state.TvmMaterials, state.TvmMarquees, state.Materials, state.Textures,
+                        recapture);
+                }
+            }
+        }
 
         const int EquipChunkSize = 64;
         const int EquipBatchThreshold = 3;
@@ -5896,6 +5923,8 @@ namespace Metro.App.Views {
         }
 
         protected override void BuildGroup(StationViewBuildContext context, ModuleFacts[] station, WorldState state) {
+            Active = this;
+            state.TvmCity = StationTvmStyle.NormalizeCity(context.Document?.City);
             PurgeBatchCaches();
             var batchCache = new EquipmentBatchCache { World = context.World };
             batchCaches.Add(batchCache);
@@ -6321,6 +6350,9 @@ namespace Metro.App.Views {
                 }
             }
 
+            if (context.CityChanged) {
+                state.TvmCity = StationTvmStyle.NormalizeCity(context.NextDocument?.City);
+            }
             if (context.CityChanged ||
                 (context.VisualChangedLineIds.Count > 0 && StationTvmStyle.UsesPrimaryLineColour(context.NextDocument?.City))) {
                 var allTvms = context.NextIndex.ModulesOfType("tvm");

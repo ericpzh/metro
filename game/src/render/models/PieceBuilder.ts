@@ -1,7 +1,8 @@
 import { drawMetroMark } from '../cityBranding.ts'
 export { drawMetroMark } from '../cityBranding.ts'
 import { drawModelText } from '../modelLabels.ts'
-import { t } from '../../sim/i18n.ts'
+import { getLanguage, t } from '../../sim/i18n.ts'
+import type { CityStyle } from '../../sim/cityStyles.ts'
 // Shared procedural-model kit behind render/models.ts (Lane E, step 0).
 // Palette, material printers, canvas/ink helpers, the slab/plate/prism kit,
 // ModuleContext, and the PieceBuilder abstract base every piece extends.
@@ -34,6 +35,7 @@ import { drawRetailAtlas, retailAtlasSize } from './pieces/RetailArt.ts'
 import { createBenchFinishes } from './pieces/BenchFinishes.ts'
 import { createRampCladdingMaterial } from './pieces/RampCladding.ts'
 import { drawFireBoxLabel, drawFireStationGlassLabel } from './pieces/ExtinguisherArt.ts'
+import { drawTvmScreen, TVM_SCREEN_H, TVM_SCREEN_W } from './pieces/TvmScreenArt.ts'
 import { drawTextileAtlas, textileAtlasSize } from './pieces/ClothingStock.ts'
 
 /* ------------------------------------------------------------------ palette */
@@ -324,29 +326,13 @@ function drawCurtainBrushed(g: CanvasRenderingContext2D): void {
   }
 }
 
-/** The blue ticketing UI on the TVM's LCD. */
+/** The fallback ticketing UI on the TVM's LCD (city line map LHS + fare grid RHS). */
 function lcdCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas')
-  c.width = 128
-  c.height = 96
+  c.width = TVM_SCREEN_W
+  c.height = TVM_SCREEN_H
   const g = c.getContext('2d') as CanvasRenderingContext2D
-  g.fillStyle = '#0d2b4a'
-  g.fillRect(0, 0, 128, 96)
-  g.fillStyle = '#2f7ef2'
-  g.fillRect(0, 0, 128, 16)
-  g.fillStyle = '#dfe8f5'
-  g.font = 'bold 10px sans-serif'
-  drawModelText(g, t('line_2_525'), 6, 12, 116)
-  g.fillStyle = '#1b4f86'
-  for (let r = 0; r < 3; r++) for (let col = 0; col < 4; col++) g.fillRect(6 + col * 30, 24 + r * 20, 26, 16)
-  g.fillStyle = '#9ec0e8'
-  g.font = '9px sans-serif'
-  drawModelText(g, t('select_destination'), 8, 36, 112)
-  g.fillStyle = '#47c07a'
-  g.fillRect(88, 66, 34, 22)
-  g.fillStyle = '#06301c'
-  g.font = 'bold 9px sans-serif'
-  drawModelText(g, t('buy_ticket'), 92, 80, 26)
+  drawTvmScreen(g, { city: 'guangzhou', language: getLanguage() })
   return c
 }
 
@@ -818,7 +804,7 @@ export function createModelMaterials(): ModelMaterials {
     trainMark: new THREE.MeshBasicMaterial({ map: canvasTexture(384, 150, (g) => drawMetroMark(g, 64, 75, 140, `#${C.trainMark.toString(16).padStart(6, '0')}`)), transparent: true, alphaTest: .01 }),
     headlight: new THREE.MeshBasicMaterial({ color: 0xfff6e2 }),
     taillight: new THREE.MeshBasicMaterial({ color: 0xff2318 }),
-    screen: new THREE.MeshBasicMaterial({ map: canvasTexture(128, 96, (g) => g.drawImage(lcdCanvas(), 0, 0)), side: THREE.DoubleSide }),
+    screen: new THREE.MeshBasicMaterial({ map: canvasTexture(TVM_SCREEN_W, TVM_SCREEN_H, (g) => g.drawImage(lcdCanvas(), 0, 0)), side: THREE.DoubleSide }),
     desktopScreen: new THREE.MeshBasicMaterial({ map: canvasTexture(256, 160, drawDesktopScreen), side: THREE.DoubleSide }),
     vendingPanel: machineFaceMaterial(VENDING_FACES.compact.payment, 576, drawVendingPanel),
     vendingWidePanel: machineFaceMaterial(VENDING_FACES.wide.payment, 576, drawVendingPanel),
@@ -1227,6 +1213,10 @@ export interface ModuleContext {
    * kit's own empty map board.
    */
   lineMapFace?: (id: string, panel: { w: number; h: number }) => PrintedFace
+  /** Shared TVM touchscreen material (LHS city line map + RHS fare options, bilingual). */
+  tvmScreenFace?: (city: CityStyle) => THREE.Material
+  /** Shared TVM top marquee material for the active city and language. */
+  tvmMarqueeFace?: (city: CityStyle) => THREE.Material
   /** A floor/wall finish material, so a stair can wear the floor it serves. */
   finish: (id: FinishId) => THREE.Material
   /** True when building the translucent placement ghost, not a placed module. */

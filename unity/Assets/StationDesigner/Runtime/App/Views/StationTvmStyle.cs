@@ -5,14 +5,81 @@ using UnityEngine;
 
 namespace Metro.App.Views {
     /// <summary>
-    /// Photo-verified 12-city TVM (售票机) material and marquee styling mirroring
-    /// <c>game/src/sim/concourseEquipmentStyles.ts</c> (<c>CITY_TVM_STYLES</c>) and
-    /// <c>game/src/render/models/pieces/TvmModel.ts</c> on the shared TVM geometry.
-    /// Guangzhou stays untouched on the baked <c>Tvm.prefab</c>.
+    /// Photo-verified 12-city TVM (售票机) material, bilingual touchscreen UI (LHS city line
+    /// map + RHS fare selection grid), and top marquee styling mirroring
+    /// <c>game/src/sim/concourseEquipmentStyles.ts</c> (<c>CITY_TVM_STYLES</c>),
+    /// <c>game/src/render/models/pieces/TvmModel.ts</c>, and
+    /// <c>game/src/render/models/pieces/TvmScreenArt.ts</c> on the shared TVM geometry.
+    /// Guangzhou preserves its baked cabinet materials while binding the baked bilingual
+    /// <c>Resources/TvmArt/</c> screen and marquee artwork.
     /// </summary>
     public static class StationTvmStyle {
-        public const int MarqueeWidth = 256;
-        public const int MarqueeHeight = 64;
+        public const int MarqueeWidth = 512;
+        public const int MarqueeHeight = 128;
+        public const string ArtResourceRoot = "TvmArt/";
+
+        static readonly Dictionary<string, Texture2D> loadedArt =
+            new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        static readonly HashSet<string> absentArt = new HashSet<string>(StringComparer.Ordinal);
+        static string explicitLocale;
+
+        /// <summary>Active UI locale (<c>"zh-CN"</c> or <c>"en"</c>) for TVM screens and marquees.</summary>
+        public static string Locale => string.IsNullOrEmpty(explicitLocale)
+            ? (string.IsNullOrEmpty(StationExitArtwork.Locale) ? "zh-CN" : StationExitArtwork.Locale)
+            : explicitLocale;
+
+        /// <summary>Normalize a UI locale string to the <c>TvmArt</c> filename tag (<c>"zh"</c> or <c>"en"</c>).</summary>
+        public static string LanguageTag(string locale) {
+            if (!string.IsNullOrEmpty(locale) &&
+                locale.TrimStart().StartsWith("en", StringComparison.OrdinalIgnoreCase)) {
+                return "en";
+            }
+            return "zh";
+        }
+
+        /// <summary>
+        /// Adopt the shell's print locale (<c>exit.locale</c>) and immediately repaint all placed
+        /// TVM screens and marquees in active worlds.
+        /// </summary>
+        public static void ApplyLocale(string locale) {
+            var next = string.IsNullOrEmpty(locale) ? "zh-CN" : locale;
+            explicitLocale = next;
+            StationEquipmentModuleRenderer.Active?.RefreshTvmLocale(next);
+        }
+
+        /// <summary>Reset cached locale override and resource lookups (for tests).</summary>
+        public static void ResetLocale() {
+            explicitLocale = null;
+            loadedArt.Clear();
+            absentArt.Clear();
+        }
+
+        public static string ScreenResourcePath(string cityStyle, string locale = null) =>
+            ArtResourceRoot + "screen-" + NormalizeCity(cityStyle) + "-" +
+            LanguageTag(string.IsNullOrEmpty(locale) ? Locale : locale);
+
+        public static string MarqueeResourcePath(string cityStyle, string locale = null) =>
+            ArtResourceRoot + "marquee-" + NormalizeCity(cityStyle) + "-" +
+            LanguageTag(string.IsNullOrEmpty(locale) ? Locale : locale);
+
+        public static Texture2D LoadScreenTexture(string cityStyle, string locale = null) =>
+            LoadArtTexture(ScreenResourcePath(cityStyle, locale));
+
+        public static Texture2D LoadMarqueeTexture(string cityStyle, string locale = null) =>
+            LoadArtTexture(MarqueeResourcePath(cityStyle, locale));
+
+        static Texture2D LoadArtTexture(string path) {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (loadedArt.TryGetValue(path, out var cached) && cached != null) return cached;
+            if (absentArt.Contains(path)) return null;
+            var loaded = Resources.Load<Texture2D>(path);
+            if (loaded == null) {
+                absentArt.Add(path);
+                return null;
+            }
+            loadedArt[path] = loaded;
+            return loaded;
+        }
 
         public readonly struct TvmPalette {
             public readonly string City;
@@ -203,9 +270,23 @@ namespace Metro.App.Views {
             Dictionary<string, Texture2D> marqueeCache,
             List<Material> ownedMaterials,
             List<Texture> ownedTextures) {
+            Apply(instance, cityStyle, primaryLineHex, materialCache, marqueeCache, ownedMaterials, ownedTextures, null, null);
+        }
+
+        public static void Apply(
+            GameObject instance,
+            string cityStyle,
+            string primaryLineHex,
+            Dictionary<string, Material> materialCache,
+            Dictionary<string, Texture2D> marqueeCache,
+            List<Material> ownedMaterials,
+            List<Texture> ownedTextures,
+            string locale,
+            Action<Renderer> recapture) {
             if (instance == null) return;
             string city = NormalizeCity(cityStyle);
-            if (string.Equals(city, "guangzhou", StringComparison.Ordinal)) return;
+            string effectiveLocale = string.IsNullOrEmpty(locale) ? Locale : locale;
+            bool isGuangzhou = string.Equals(city, "guangzhou", StringComparison.Ordinal);
             var pal = Resolve(city, primaryLineHex);
 
             var renderers = instance.GetComponentsInChildren<MeshRenderer>(true);
@@ -217,12 +298,28 @@ namespace Metro.App.Views {
                 string node = renderer.gameObject.name ?? "";
                 string matBase = OutdoorModuleViews.MaterialBaseName(src.name);
 
-                if (string.Equals(node, "tvmMarquee", StringComparison.Ordinal) ||
-                    string.Equals(matBase, "tvmMarquee", StringComparison.OrdinalIgnoreCase)) {
-                    var mMat = GetMarqueeMaterial(src, pal, materialCache, marqueeCache, ownedMaterials, ownedTextures);
-                    if (mMat != null) renderer.sharedMaterial = mMat;
+                if (string.Equals(node, "tvm-screen", StringComparison.Ordinal) ||
+                    string.Equals(matBase, "screen", StringComparison.OrdinalIgnoreCase)) {
+                    var sMat = GetScreenMaterial(src, city, effectiveLocale, materialCache, ownedMaterials);
+                    if (sMat != null && renderer.sharedMaterial != sMat) {
+                        renderer.sharedMaterial = sMat;
+                        recapture?.Invoke(renderer);
+                    }
                     continue;
                 }
+
+                if (string.Equals(node, "tvmMarquee", StringComparison.Ordinal) ||
+                    string.Equals(matBase, "tvmMarquee", StringComparison.OrdinalIgnoreCase)) {
+                    var mMat = GetMarqueeMaterial(src, pal, effectiveLocale, materialCache, marqueeCache, ownedMaterials, ownedTextures);
+                    if (mMat != null && renderer.sharedMaterial != mMat) {
+                        renderer.sharedMaterial = mMat;
+                        recapture?.Invoke(renderer);
+                    }
+                    continue;
+                }
+
+                // Guangzhou keeps its baked stainless & navy cabinet body materials.
+                if (isGuangzhou) continue;
 
                 string hex = null;
                 float roughness = 0.50f;
@@ -271,6 +368,47 @@ namespace Metro.App.Views {
             }
         }
 
+        /// <summary>
+        /// Repaint only the touchscreen UI and top marquee on a live TVM instance (e.g. when
+        /// the user switches language in settings).
+        /// </summary>
+        public static void ApplyScreenAndMarquee(
+            GameObject instance,
+            string cityStyle,
+            string locale,
+            Dictionary<string, Material> materialCache,
+            Dictionary<string, Texture2D> marqueeCache,
+            List<Material> ownedMaterials,
+            List<Texture> ownedTextures,
+            Action<Renderer> recapture = null) {
+            if (instance == null) return;
+            string city = NormalizeCity(cityStyle);
+            string effectiveLocale = string.IsNullOrEmpty(locale) ? Locale : locale;
+            var pal = Resolve(city, DefaultLine1Hex(city));
+
+            var renderers = instance.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++) {
+                var renderer = renderers[i];
+                if (renderer == null) continue;
+                var src = renderer.sharedMaterial;
+                if (src == null) continue;
+                string node = renderer.gameObject.name ?? "";
+                if (string.Equals(node, "tvm-screen", StringComparison.Ordinal)) {
+                    var sMat = GetScreenMaterial(src, city, effectiveLocale, materialCache, ownedMaterials);
+                    if (sMat != null && renderer.sharedMaterial != sMat) {
+                        renderer.sharedMaterial = sMat;
+                        recapture?.Invoke(renderer);
+                    }
+                } else if (string.Equals(node, "tvmMarquee", StringComparison.Ordinal)) {
+                    var mMat = GetMarqueeMaterial(src, pal, effectiveLocale, materialCache, marqueeCache, ownedMaterials, ownedTextures);
+                    if (mMat != null && renderer.sharedMaterial != mMat) {
+                        renderer.sharedMaterial = mMat;
+                        recapture?.Invoke(renderer);
+                    }
+                }
+            }
+        }
+
         static Material GetPaintedMaterial(
             Material template,
             string hex,
@@ -309,24 +447,60 @@ namespace Metro.App.Views {
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metalness);
         }
 
+        static Material GetScreenMaterial(
+            Material template,
+            string city,
+            string locale,
+            Dictionary<string, Material> materialCache,
+            List<Material> ownedMaterials) {
+            string lang = LanguageTag(locale);
+            var tex = LoadScreenTexture(city, lang);
+            if (tex == null) return null;
+
+            string shaderName = template != null && template.shader != null ? template.shader.name : "";
+            string key = "tvm-screen|" + shaderName + "|" + city + "|" + lang;
+            if (materialCache != null && materialCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            Material mat;
+            if (template != null) {
+                mat = new Material(template) {
+                    name = "tvm-screen-" + city + "-" + lang,
+                    renderQueue = template.renderQueue,
+                };
+            } else {
+                var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
+                if (sh == null) return null;
+                mat = new Material(sh) { name = "tvm-screen-" + city + "-" + lang };
+            }
+            StationSignMaterials.ApplyTexture(mat, tex);
+            materialCache?.Add(key, mat);
+            ownedMaterials?.Add(mat);
+            return mat;
+        }
+
         static Material GetMarqueeMaterial(
             Material template,
             TvmPalette pal,
+            string locale,
             Dictionary<string, Material> materialCache,
             Dictionary<string, Texture2D> marqueeCache,
             List<Material> ownedMaterials,
             List<Texture> ownedTextures) {
+            string lang = LanguageTag(locale);
             string shaderName = template != null && template.shader != null ? template.shader.name : "";
-            string key = "tvm-marquee|" + shaderName + "|" + pal.City;
+            string key = "tvm-marquee|" + shaderName + "|" + pal.City + "|" + lang;
             if (materialCache != null && materialCache.TryGetValue(key, out var cached) && cached != null) return cached;
 
-            Texture2D tex = null;
-            if (marqueeCache != null && marqueeCache.TryGetValue(pal.City, out var cachedTex) && cachedTex != null) {
-                tex = cachedTex;
-            } else {
-                tex = BuildMarqueeTexture(pal);
-                if (marqueeCache != null) marqueeCache[pal.City] = tex;
-                ownedTextures?.Add(tex);
+            Texture2D tex = LoadMarqueeTexture(pal.City, lang);
+            if (tex == null) {
+                string texKey = pal.City + "|" + lang;
+                if (marqueeCache != null && marqueeCache.TryGetValue(texKey, out var cachedTex) && cachedTex != null) {
+                    tex = cachedTex;
+                } else {
+                    tex = BuildMarqueeFallbackTexture(pal);
+                    if (marqueeCache != null) marqueeCache[texKey] = tex;
+                    ownedTextures?.Add(tex);
+                }
             }
 
             Material mat;
@@ -347,146 +521,35 @@ namespace Metro.App.Views {
         }
 
         /// <summary>
-        /// Build a crisp 256×64 CPU marquee texture (row 0 = physical top matching glTFast's flipped V).
+        /// Minimal fallback when <c>Resources/TvmArt</c> is unavailable (e.g. stripped test host).
+        /// Production builds always load the baked 512×128 bilingual PNG from <c>Resources/TvmArt/</c>.
         /// </summary>
-        public static Texture2D BuildMarqueeTexture(TvmPalette pal) {
-            var tex = new Texture2D(MarqueeWidth, MarqueeHeight, TextureFormat.RGBA32, false, false) {
-                name = "tvm-marquee-" + pal.City,
+        public static Texture2D BuildMarqueeFallbackTexture(TvmPalette pal) {
+            const int w = 64, h = 16;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false, false) {
+                name = "tvm-marquee-fallback-" + pal.City,
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear,
             };
             ColorUtility.TryParseHtmlString(pal.MarqueeBgHex, out var bg);
-            ColorUtility.TryParseHtmlString(pal.MarqueeTextHex, out var fg);
             Color32 bg32 = bg;
-            Color32 fg32 = fg;
-            var pixels = new Color32[MarqueeWidth * MarqueeHeight];
+            var pixels = new Color32[w * h];
             for (int i = 0; i < pixels.Length; i++) pixels[i] = bg32;
-
-            // Optional 4px border matching Web cityMarqueeCanvas.
-            if (!string.IsNullOrEmpty(pal.MarqueeBorderHex) && ColorUtility.TryParseHtmlString(pal.MarqueeBorderHex, out var bCol)) {
-                Color32 b32 = bCol;
-                FillRect(pixels, 0, 0, MarqueeWidth, 4, b32);
-                FillRect(pixels, 0, MarqueeHeight - 4, MarqueeWidth, 4, b32);
-                FillRect(pixels, 0, 0, 4, MarqueeHeight, b32);
-                FillRect(pixels, MarqueeWidth - 4, 0, 4, MarqueeHeight, b32);
+            if (!string.IsNullOrEmpty(pal.MarqueeBorderHex) &&
+                ColorUtility.TryParseHtmlString(pal.MarqueeBorderHex, out var border)) {
+                Color32 b32 = border;
+                for (int x = 0; x < w; x++) {
+                    pixels[x] = b32;
+                    pixels[(h - 1) * w + x] = b32;
+                }
+                for (int y = 0; y < h; y++) {
+                    pixels[y * w] = b32;
+                    pixels[y * w + (w - 1)] = b32;
+                }
             }
-
-            bool hasLogo = !string.IsNullOrEmpty(pal.MarqueeLogo);
-            if (hasLogo) DrawMarqueeEmblem(pixels, pal.MarqueeLogo, 34, 32);
-
-            int textCenterX = hasLogo ? 148 : 128;
-            DrawPixelTextCentered(pixels, pal.MarqueeLabel ?? "IN SERVICE", textCenterX, 32, 2, fg32);
-
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
             return tex;
         }
-
-        static void DrawMarqueeEmblem(Color32[] pixels, string logo, int cx, int cy) {
-            string hex = "#e60012";
-            if (logo == "zhengzhou") hex = "#c99a45";
-            else if (logo == "xian") hex = "#e5002b";
-            else if (logo == "shanghai") hex = "#e60012";
-            else if (logo == "hangzhou") hex = "#e60012";
-            ColorUtility.TryParseHtmlString(hex, out var col);
-            Color32 c = col;
-            if (logo == "zhengzhou") {
-                // Stylized bronze-gold 中 emblem.
-                FillRect(pixels, cx - 14, cy - 10, 28, 20, c);
-                FillRect(pixels, cx - 9, cy - 5, 18, 10, pixels[0]);
-                FillRect(pixels, cx - 2, cy - 15, 4, 30, c);
-            } else if (logo == "xian") {
-                // Red battlement square mark.
-                FillRect(pixels, cx - 13, cy - 13, 26, 26, c);
-                FillRect(pixels, cx - 7, cy - 4, 14, 10, pixels[0]);
-                FillRect(pixels, cx - 3, cy - 13, 6, 5, pixels[0]);
-            } else {
-                // Circular red M/m emblem (Shanghai / Hangzhou).
-                DrawDisc(pixels, cx, cy, 14, c);
-                DrawDisc(pixels, cx, cy, 9, pixels[0]);
-                FillRect(pixels, cx - 7, cy - 6, 3, 12, c);
-                FillRect(pixels, cx + 4, cy - 6, 3, 12, c);
-                FillRect(pixels, cx - 2, cy - 6, 4, 9, c);
-            }
-        }
-
-        static void FillRect(Color32[] pixels, int x0, int y0, int w, int h, Color32 c) {
-            int x1 = Mathf.Min(MarqueeWidth, x0 + w);
-            int y1 = Mathf.Min(MarqueeHeight, y0 + h);
-            x0 = Mathf.Max(0, x0);
-            y0 = Mathf.Max(0, y0);
-            for (int y = y0; y < y1; y++) {
-                int row = y * MarqueeWidth;
-                for (int x = x0; x < x1; x++) pixels[row + x] = c;
-            }
-        }
-
-        static void DrawDisc(Color32[] pixels, int cx, int cy, int r, Color32 c) {
-            int r2 = r * r;
-            for (int y = Mathf.Max(0, cy - r); y <= Mathf.Min(MarqueeHeight - 1, cy + r); y++) {
-                int dy = y - cy;
-                int row = y * MarqueeWidth;
-                for (int x = Mathf.Max(0, cx - r); x <= Mathf.Min(MarqueeWidth - 1, cx + r); x++) {
-                    int dx = x - cx;
-                    if (dx * dx + dy * dy <= r2) pixels[row + x] = c;
-                }
-            }
-        }
-
-        static void DrawPixelTextCentered(Color32[] pixels, string text, int cx, int cy, int scale, Color32 c) {
-            if (string.IsNullOrEmpty(text)) return;
-            string s = text.ToUpperInvariant();
-            int charW = 5 * scale;
-            int step = 6 * scale;
-            int totalW = s.Length * step - scale;
-            int startX = cx - totalW / 2;
-            int startY = cy - (7 * scale) / 2;
-            for (int i = 0; i < s.Length; i++) {
-                var glyph = Glyph5x7(s[i]);
-                if (glyph != null) {
-                    int gx = startX + i * step;
-                    for (int row = 0; row < 7; row++) {
-                        int bits = glyph[row];
-                        for (int col = 0; col < 5; col++) {
-                            if ((bits & (1 << (4 - col))) != 0) {
-                                FillRect(pixels, gx + col * scale, startY + row * scale, scale, scale, c);
-                            }
-                        }
-                    }
-                }
-                if (startX + (i + 1) * step + charW > MarqueeWidth - 6) break;
-            }
-        }
-
-        static readonly Dictionary<char, byte[]> Font5x7 = new Dictionary<char, byte[]> {
-            ['A'] = new byte[] { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
-            ['B'] = new byte[] { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E },
-            ['C'] = new byte[] { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E },
-            ['D'] = new byte[] { 0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E },
-            ['E'] = new byte[] { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F },
-            ['F'] = new byte[] { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 },
-            ['G'] = new byte[] { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F },
-            ['H'] = new byte[] { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },
-            ['I'] = new byte[] { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E },
-            ['J'] = new byte[] { 0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C },
-            ['K'] = new byte[] { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 },
-            ['L'] = new byte[] { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F },
-            ['M'] = new byte[] { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 },
-            ['N'] = new byte[] { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 },
-            ['O'] = new byte[] { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E },
-            ['P'] = new byte[] { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 },
-            ['R'] = new byte[] { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 },
-            ['S'] = new byte[] { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E },
-            ['T'] = new byte[] { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 },
-            ['U'] = new byte[] { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E },
-            ['V'] = new byte[] { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 },
-            ['W'] = new byte[] { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 },
-            ['X'] = new byte[] { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 },
-            ['Y'] = new byte[] { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 },
-            ['Z'] = new byte[] { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F },
-            ['\''] = new byte[] { 0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00 },
-        };
-
-        static byte[] Glyph5x7(char c) => Font5x7.TryGetValue(c, out var g) ? g : null;
     }
 }

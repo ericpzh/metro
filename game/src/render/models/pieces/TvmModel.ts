@@ -1,12 +1,9 @@
-import { drawMetroMark } from '../../cityBranding.ts'
-import { drawModelText } from '../../modelLabels.ts'
-import { getLanguage, t } from '../../../sim/i18n.ts'
-import { cityStyleFor, tvmStyleFor } from '../../../sim/cityStyles.ts'
+import { getLanguage } from '../../../sim/i18n.ts'
+import { tvmStyleFor } from '../../../sim/cityStyles.ts'
 import {
   primaryStationLineHex,
   resolveTvmPalette,
   tvmUsesPrimaryLine,
-  type ResolvedTvmPalette,
 } from '../../../sim/concourseEquipmentStyles.ts'
 // Ticket vending machine (售票机) builder. Lane E split of render/models.ts; extended for 12-city styles.
 
@@ -17,72 +14,17 @@ import type { ModuleContext } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
 import { buildRechargeMachine } from './RechargeMachineModel.ts'
 import {
+  drawTvmMarquee,
+  drawTvmScreen,
+  TVM_MARQUEE_H,
+  TVM_MARQUEE_W,
+  TVM_SCREEN_H,
+  TVM_SCREEN_W,
+} from './TvmScreenArt.ts'
+import {
   cabinetCap, cabinetCorners, cabinetWall, cutSlots, fastener, PanelMesh, panelPocket,
   panelRegion, serviceDoor, ventSlots, type CabinetSection, type PanelFace, type PanelRect,
 } from './CabinetPanels.ts'
-
-/** Legacy Guangzhou 车票 / Ticket marquee above a TVM. */
-function legacyGuangzhouMarquee(): HTMLCanvasElement {
-  const c = document.createElement('canvas')
-  c.width = 256
-  c.height = 64
-  const g = c.getContext('2d') as CanvasRenderingContext2D
-  g.fillStyle = '#12181f'
-  g.fillRect(0, 0, 256, 64)
-  g.strokeStyle = '#e8b23a'
-  g.lineWidth = 3
-  if (getLanguage() === 'en') {
-    g.textAlign = 'center'
-    g.fillStyle = '#e8b23a'
-    g.font = 'bold 30px sans-serif'
-    drawModelText(g, t('tickets'), 128, 42, 224)
-    return c
-  }
-  g.strokeRect(40, 6, 56, 52)
-  g.fillStyle = '#e8b23a'
-  g.font = 'bold 30px "Microsoft YaHei", sans-serif'
-  g.fillText(t('tickets'), 48, 46)
-  g.fillStyle = '#eef1f4'
-  g.font = 'bold 22px sans-serif'
-  g.fillText(t('printed_ticket'), 118, 42)
-  return c
-}
-
-/** Paint a 256×64 city-styled TVM top marquee / LED header. */
-function cityMarqueeCanvas(pal: ResolvedTvmPalette): HTMLCanvasElement {
-  const m = pal.marquee
-  if (m.legacy) return legacyGuangzhouMarquee()
-  const c = document.createElement('canvas')
-  c.width = 256
-  c.height = 64
-  const g = c.getContext('2d') as CanvasRenderingContext2D
-  g.fillStyle = m.bgHex
-  g.fillRect(0, 0, 256, 64)
-  if (m.borderHex) {
-    g.strokeStyle = m.borderHex
-    g.lineWidth = 4
-    g.strokeRect(2, 2, 252, 60)
-  }
-  const hasLogo = m.logo !== null
-  if (hasLogo && m.logo) {
-    const logoColour = cityStyleFor(m.logo).logoColour
-    drawMetroMark(g, 34, 32, 34, logoColour, m.logo)
-  }
-  const textX = hasLogo ? 148 : 128
-  const maxW = hasLogo ? 176 : 228
-  g.textAlign = 'center'
-  g.fillStyle = m.textHex
-  if (getLanguage() === 'en') {
-    g.font = 'bold 24px sans-serif'
-    drawModelText(g, t(m.enKey), textX, 40, maxW)
-    return c
-  }
-  g.font = 'bold 24px "Microsoft YaHei", sans-serif'
-  drawModelText(g, t(m.zhKey), textX, 31, maxW)
-  g.font = 'bold 14px sans-serif'
-  drawModelText(g, t(m.enKey), textX, 52, maxW)
-  return c
-}
 
 /* ------------------------------------------------------------------- TVM */
 
@@ -326,7 +268,21 @@ function buildTvm(ctx: ModuleContext): THREE.Group {
   consoleRim.mesh(g, consoleRimMat, 'tvm-console-rim')
   consoleFace.mesh(g, consoleMat, 'tvm-console')
   screenBezel.mesh(g, screenBezelMat, 'tvm-screen-bezel')
-  screen.mesh(g, mats.screen, 'tvm-screen')
+  const language = getLanguage()
+  const stationName = language === 'en' ? (ctx.data?.nameEn || ctx.data?.name) : ctx.data?.name
+  const screenMat = ctx.tvmScreenFace
+    ? ctx.tvmScreenFace(city)
+    : (isGuangzhou && language !== 'en' && !stationName
+      ? mats.screen
+      : ownedMaterial(
+        ctx,
+        new THREE.MeshBasicMaterial({
+          name: 'screen',
+          map: canvasTexture(TVM_SCREEN_W, TVM_SCREEN_H, (c) => drawTvmScreen(c, { city, language, stationName })),
+          side: THREE.DoubleSide,
+        }),
+      ))
+  screen.mesh(g, screenMat, 'tvm-screen')
   paymentFace.mesh(g, mats.darkSteel, 'tvm-payment')
   if (!low) {
     slotFrame.mesh(g, mats.steel, 'tvm-payment-slot')
@@ -343,12 +299,18 @@ function buildTvm(ctx: ModuleContext): THREE.Group {
   }
   band.mesh(g, upperBandMat, 'tvm-upper-band')
 
-  const marqueeMat = ownedMaterial(
-    ctx,
-    new THREE.MeshBasicMaterial({ name: 'tvmMarquee', map: canvasTexture(256, 64, (c) => c.drawImage(cityMarqueeCanvas(pal), 0, 0)) }),
-  )
+  const marqueeMat = ctx.tvmMarqueeFace
+    ? ctx.tvmMarqueeFace(city)
+    : ownedMaterial(
+      ctx,
+      new THREE.MeshBasicMaterial({
+        name: 'tvmMarquee',
+        map: canvasTexture(TVM_MARQUEE_W, TVM_MARQUEE_H, (c) => drawTvmMarquee(c, city, language)),
+      }),
+    )
   marqueeFace.mesh(g, marqueeMat, 'tvmMarquee').renderOrder = 1
   g.userData.tvmCityStyle = city
+  g.userData.tvmLanguage = language
   if (tvmUsesPrimaryLine(city)) g.userData.tvmLineHex = lineHex
   return g
 }

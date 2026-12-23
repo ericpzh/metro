@@ -718,6 +718,8 @@ export class ModuleSystem extends SceneSystem {
       signFace: (id, layout, face, panel, bg) => this.plates.makeSignPlate(id, layout, face, panel, bg),
       calligraphyFace: (id, spec) => this.plates.makeCalligraphyPlate(id, spec),
       lineMapFace: (id, panel) => this.plates.makeLineMapPlate(id, panel),
+      tvmScreenFace: (city) => this.plates.makeTvmScreenMaterial(city),
+      tvmMarqueeFace: (city) => this.plates.makeTvmMarqueeMaterial(city),
       owned: this.ctx.ownedMats,
     }
     const dirtyLevelRoots = new Set<THREE.Object3D>()
@@ -1260,6 +1262,8 @@ export class ModuleSystem extends SceneSystem {
       signFace: (id, layout, face, panel, bg) => this.plates.makeSignPlate(id, layout, face, panel, bg),
       calligraphyFace: (id, spec) => this.plates.makeCalligraphyPlate(id, spec),
       lineMapFace: (id, panel) => this.plates.makeLineMapPlate(id, panel),
+      tvmScreenFace: (city) => this.plates.makeTvmScreenMaterial(city),
+      tvmMarqueeFace: (city) => this.plates.makeTvmMarqueeMaterial(city),
       owned: this.ctx.ownedMats,
     }
     const blobsByKey = new Map<string, { levelZ: number; ground: number | undefined; blobs: Array<[number, number, number, number, number?]>; ids: string[] }>()

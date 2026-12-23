@@ -25,6 +25,14 @@ import { calligraphyPlate, drawCalligraphyPanel } from '../../calligraphyFace.ts
 import { isCalligraphyFontLoaded, loadCalligraphyFont } from '../../calligraphyFontLoader.ts'
 import { drawLineMapPlaceholder, lineMapPlaceholderPlate } from '../../lineMapFace.ts'
 import { drawSignPanel } from '../../signFace.ts'
+import {
+  drawTvmMarquee,
+  drawTvmScreen,
+  TVM_MARQUEE_H,
+  TVM_MARQUEE_W,
+  TVM_SCREEN_H,
+  TVM_SCREEN_W,
+} from '../../models/pieces/TvmScreenArt.ts'
 import { calligraphyPanelSize, normalizeCalligraphyColour } from '../../../sim/calligraphy.ts'
 import { lineMapSpec } from '../../../sim/linemaps.ts'
 import { mountedSignBoards, resolveSignBg, signBoardsOf, signBoardsPanel, signFaceBg, signFaceLayout, signPlate } from '../../../sim/sign.ts'
@@ -140,6 +148,19 @@ export class PlateSystem extends SceneSystem {
     owned: boolean
     kind: 'calligraphy' | 'linemap'
     calligraphy?: { style: CalligraphyStyle; axis: CalligraphyAxis; panel: { w: number; h: number }; showEnglish?: boolean; colour?: string }
+  }>()
+  /** Shared TVM touchscreen & marquee plates keyed by city + language. */
+  private tvmScreens = new Map<string, {
+    texture: THREE.CanvasTexture
+    material: THREE.MeshBasicMaterial
+    city: CityStyle
+    language: ReturnType<typeof getLanguage>
+    stationName: string
+    hasLineMap: boolean
+  }>()
+  private tvmMarquees = new Map<string, {
+    texture: THREE.CanvasTexture
+    material: THREE.MeshBasicMaterial
   }>()
   /**
    * What the 电视 plates were last drawn from: the station's name and, for every
@@ -400,9 +421,13 @@ export class PlateSystem extends SceneSystem {
    */
   retainDecorPlates(data: StationData): void {
     const keep = new Set<string>()
+    let hasStandardTvm = false
     for (const mod of data.modules) {
       const key = this.decorPlateKey(mod)
       if (key !== null) keep.add(key)
+      if (mod.type === 'tvm' && mod.cfg?.variant !== 'recharge' && mod.cfg?.variant !== 'recharge-wall') {
+        hasStandardTvm = true
+      }
     }
     const drop = (entry: { face: PrintedFace; owned: boolean }): void => {
       if (!entry.owned) return
@@ -418,9 +443,22 @@ export class PlateSystem extends SceneSystem {
       drop(entry)
       this.decorPlates.delete(key)
     }
+    const activeTvmKey = hasStandardTvm ? `${normalizeCityStyle(data.cityStyle)}|${getLanguage()}` : null
+    for (const [key, entry] of [...this.tvmScreens]) {
+      if (key === activeTvmKey) continue
+      entry.texture.dispose()
+      entry.material.dispose()
+      this.tvmScreens.delete(key)
+    }
+    for (const [key, entry] of [...this.tvmMarquees]) {
+      if (key === activeTvmKey) continue
+      entry.texture.dispose()
+      entry.material.dispose()
+      this.tvmMarquees.delete(key)
+    }
   }
 
-  /** Release every 站名 / 线网图 face this system minted. The art cache keeps its own. */
+  /** Release every 站名 / 线网图 / 售票机 face this system minted. The art cache keeps its own. */
   clearDecorPlates(): void {
     for (const entry of this.decorPlates.values()) {
       if (!entry.owned) continue
@@ -428,6 +466,88 @@ export class PlateSystem extends SceneSystem {
       entry.face.material.dispose()
     }
     this.decorPlates.clear()
+    for (const entry of this.tvmScreens.values()) {
+      entry.texture.dispose()
+      entry.material.dispose()
+    }
+    this.tvmScreens.clear()
+    for (const entry of this.tvmMarquees.values()) {
+      entry.texture.dispose()
+      entry.material.dispose()
+    }
+    this.tvmMarquees.clear()
+  }
+
+  private tvmStationLabel(language: ReturnType<typeof getLanguage>): string {
+    const data = this.ctx.stationData
+    if (!data) return ''
+    return (language === 'en' ? (data.nameEn || data.name) : data.name) ?? ''
+  }
+
+  /** Shared TVM touchscreen material (LHS city line map + RHS price grid) for `city`. */
+  makeTvmScreenMaterial(city: CityStyle): THREE.Material {
+    const normalized = normalizeCityStyle(city)
+    const language = getLanguage()
+    const key = `${normalized}|${language}`
+    const stationName = this.tvmStationLabel(language)
+    const lineMapImage = this.ctx.lineMaps?.image?.(normalized) ?? null
+    const hasLineMap = lineMapImage !== null
+    const existing = this.tvmScreens.get(key)
+    if (existing) {
+      if (existing.stationName !== stationName || existing.hasLineMap !== hasLineMap) {
+        const g = (existing.texture.image as HTMLCanvasElement | undefined)?.getContext('2d')
+        if (g) {
+          drawTvmScreen(g, { city: normalized, language, stationName, lineMapImage })
+          existing.texture.needsUpdate = true
+          existing.stationName = stationName
+          existing.hasLineMap = hasLineMap
+        }
+      }
+      return existing.material
+    }
+    const texture = canvasTexture(TVM_SCREEN_W, TVM_SCREEN_H, (g) => {
+      drawTvmScreen(g, { city: normalized, language, stationName, lineMapImage })
+    }, true, true)
+    texture.userData.livePanel = true
+    const material = new THREE.MeshBasicMaterial({ name: 'screen', map: texture, side: THREE.DoubleSide })
+    this.mintedTextures.add(texture)
+    this.tvmScreens.set(key, { texture, material, city: normalized, language, stationName, hasLineMap })
+    return material
+  }
+
+  /** Shared 512×128 TVM marquee material for `city` and the active language. */
+  makeTvmMarqueeMaterial(city: CityStyle): THREE.Material {
+    const normalized = normalizeCityStyle(city)
+    const language = getLanguage()
+    const key = `${normalized}|${language}`
+    const existing = this.tvmMarquees.get(key)
+    if (existing) return existing.material
+    const texture = canvasTexture(TVM_MARQUEE_W, TVM_MARQUEE_H, (g) => {
+      drawTvmMarquee(g, normalized, language)
+    })
+    const material = new THREE.MeshBasicMaterial({ name: 'tvmMarquee', map: texture })
+    this.mintedTextures.add(texture)
+    this.tvmMarquees.set(key, { texture, material })
+    return material
+  }
+
+  /** Repaint retained TVM screens in place when a city line map finishes decoding or the station is renamed. */
+  repaintTvmScreens(): boolean {
+    let changed = false
+    for (const entry of this.tvmScreens.values()) {
+      const stationName = this.tvmStationLabel(entry.language)
+      const lineMapImage = this.ctx.lineMaps?.image?.(entry.city) ?? null
+      const hasLineMap = lineMapImage !== null
+      if (entry.stationName === stationName && entry.hasLineMap === hasLineMap) continue
+      const g = (entry.texture.image as HTMLCanvasElement | undefined)?.getContext('2d')
+      if (!g) continue
+      drawTvmScreen(g, { city: entry.city, language: entry.language, stationName, lineMapImage })
+      entry.texture.needsUpdate = true
+      entry.stationName = stationName
+      entry.hasLineMap = hasLineMap
+      changed = true
+    }
+    return changed
   }
 
   /**
@@ -542,6 +662,7 @@ export class PlateSystem extends SceneSystem {
    * its face is skipped — a line edit cannot change a picture of the whole network.
    */
   redrawDecorPlates(previous?: StationData): void {
+    this.repaintTvmScreens()
     if (this.decorPlates.size === 0) return
     const data = this.ctx.stationData
     if (!data) return

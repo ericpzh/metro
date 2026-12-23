@@ -173,6 +173,16 @@ const importerFor = path => {
       .replace('wrapW: 0', 'wrapW: 1')
       .replaceAll('textureCompression: 1', 'textureCompression: 0')
   }
+  if (path.includes('/TvmArt/') && path.endsWith('.png')) {
+    return textureImporter
+      .replace('filterMode: 1', 'filterMode: 2')
+      .replace('aniso: 4', 'aniso: 8')
+      .replace('wrapU: 0', 'wrapU: 1')
+      .replace('wrapV: 0', 'wrapV: 1')
+      .replace('wrapW: 0', 'wrapW: 1')
+      .replace('nPOTScale: 1', 'nPOTScale: 0')
+      .replaceAll('textureCompression: 1', 'textureCompression: 0')
+  }
   return textureImporter
 }
 

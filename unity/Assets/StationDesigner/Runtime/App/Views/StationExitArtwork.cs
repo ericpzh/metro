@@ -1928,6 +1928,7 @@ namespace Metro.App {
                 // 20 §1: the printed displays follow the shell's language too — a television's
                 // board and a line map's caption must not stay in the previous one.
                 Metro.App.Views.StationDisplayTvArtwork.ApplyLocale(locale);
+                Metro.App.Views.StationTvmStyle.ApplyLocale(locale);
                 Metro.App.Views.StationLineMapArtwork.ResetLocale();
                 return true;
             }

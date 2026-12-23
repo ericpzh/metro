@@ -144,6 +144,13 @@ prefab in `runtime-views.json` through `build-runtime-views.mjs` and regenerate 
   Chinese/English indoor & outdoor lift stickers, LEDs, square header plates,
   and dedicated round button faces at `y >= 768`, loaded by `LiftArt.Atlas()`).
   Verify with `node tools/unity-assets/export-lift-art.mjs --check`.
+- **TVM touchscreen UI & marquee art (`export-tvm-art.mjs`):** Renders
+  `drawTvmScreen` (`896×812`, LHS city line map + RHS `¥2`–`¥20` fare grid) and
+  `drawTvmMarquee` (`512×128`) from `game/src/render/models/pieces/TvmScreenArt.ts`
+  for all 12 cities × 2 languages (`zh`/`en`, vertically flipped for glTFast UVs)
+  into `unity/Assets/StationDesigner/Resources/TvmArt/` (`48` PNGs, crisp
+  uncompressed trilinear Clamp `nPOTScale: 0` sRGB via `ensure-meta.mjs`, loaded
+  by `StationTvmStyle`). Verify with `node tools/unity-assets/export-tvm-art.mjs --check`.
 - **Billboard posters (`export-posters.mjs`):** Decodes `game/src/assets/posters/*.webp` into PNGs
   capped at `512 px` plus `posters.json` under `unity/Assets/StationDesigner/Resources/Posters/`.
 - **City line maps (`export-linemaps.mjs`):** Decodes `game/src/assets/linemaps/*` (all 12 cities)

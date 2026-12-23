@@ -16,6 +16,7 @@ export function cityLineMapCache(posters: Record<CityStyle, LineMapArt>): LineMa
     },
     ready(city) { return posters[normalizeCityStyle(city)].ready() },
     face(w, h, city) { return posters[normalizeCityStyle(city)].face(w, h) },
+    image(city) { return posters[normalizeCityStyle(city)].image?.() ?? null },
     dispose() {
       if (disposed) return
       disposed = true

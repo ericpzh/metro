@@ -1321,6 +1321,32 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   `unity/tests/renderer-audit.test.mjs`, and Unity EditMode
   `StationMirrorAndSinkTests` (including GPU pixel reflection readback).
 
+### Ticket Vending Machine (`tvm`) Touchscreen UI & Marquee
+
+- Standard `tvm` (售票机) touchscreens (`tvm-screen`) and top marquees (`tvmMarquee`)
+  share `game/src/render/models/pieces/TvmScreenArt.ts` (`drawTvmScreen` at
+  `896×812` and `drawTvmMarquee` at `512×128`) across Web and Unity: the LHS
+  displays the active city's supplied metro line map (`game/src/assets/linemaps/*`)
+  above a city-branded QR promo and e-CNY/Alipay/Weixin payment strip, while the
+  RHS displays the city metro emblem, current station box, `¥2`–`¥20` beveled fare
+  grid (city-authentic base fare floor), operation guide, and language switch
+  buttons — switching cleanly between Chinese (`zh-CN`) and English (`en`) based
+  on UI language settings.
+- In Web, `PlateSystem` retains one shared `livePanel` `tvmScreen` texture and
+  one shared `tvmMarquee` texture per active `(city, language)` (`TvmModel.ts`,
+  `ModuleSystem.ts`, `SceneRenderer.ts`), repainting in place when the city's
+  line map finishes decoding (`ensureCityMap`) or the station is renamed.
+- In Unity, `tools/unity-assets/export-tvm-art.mjs` bakes all 12 cities × 2
+  languages (`48` PNGs, vertically flipped for glTFast UVs, crisp uncompressed
+  trilinear Clamp sRGB via `ensure-meta.mjs`) into
+  `unity/Assets/StationDesigner/Resources/TvmArt/{screen,marquee}-<city>-{zh,en}.png`.
+  `StationTvmStyle` binds `tvm-screen` and `tvmMarquee` for all 12 cities
+  (preserving Guangzhou's baked cabinet/console materials) and immediately
+  repaints placed TVMs via `StationEquipmentModuleRenderer.RefreshTvmLocale`
+  whenever `exit.locale` toggles language. Verify with `export-tvm-art.mjs --check`,
+  `game/test/city-style.test.mjs`, `unity/tests/asset-meta.test.mjs`, and Unity
+  `OpeningModuleViewTests.AllTwelveCityTvmScreensLoadCityLineMapAndSwitchBetweenChineseAndEnglish`.
+
 ### Performance Reference Workflow
 
 The `references/performance.md` family is the **single measured-state record**

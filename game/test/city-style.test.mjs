@@ -28,6 +28,7 @@ import { refreshChongqingTrainMark } from '../src/render/chongqingTrainMark.ts'
 import { drawWuhanHeader } from '../src/render/models/pieces/WuhanExitHeader.ts'
 import { drawWuhanGuideLabels } from '../src/render/models/pieces/WuhanGuidepost.ts'
 import { drawChongqingHeader } from '../src/render/models/pieces/ChongqingExitHeader.ts'
+import { drawTvmMarquee, drawTvmScreen, TVM_MARQUEE_H, TVM_MARQUEE_W, TVM_SCREEN_H, TVM_SCREEN_W } from '../src/render/models/pieces/TvmScreenArt.ts'
 import { drawReferenceCityHeader, paintReferenceCityGuide } from '../src/render/models/pieces/ReferenceCityWayfinding.ts'
 
 const fixture = () => toState({ name: '光明', nameEn: 'Guangming', seed: 1, cells: [], modules: [], lines: [defaultLine('6', 'up', 'third-rail')] })
@@ -589,4 +590,33 @@ test('Nanjing clears nose artwork and retains the separate side texture through 
     refreshNanjingTrainMark(sides,'nanjing');assert.equal(b.version,version)
     refreshNanjingTrainMark(sides,'wuhan');assert.equal(sides.userData.citySideMark,'');assert.equal(sides.map,b);assert.ok(b.version>version)
   }finally{a.dispose();b.dispose();nose.dispose();sides.dispose()}
+})
+
+test('TVM screen renders LHS city line map and RHS price options in both Chinese and English', () => {
+  const fakeMap = { width: 1080, height: 1080 }
+  const drawnImages = []
+  const zh = stubCanvas(TVM_SCREEN_W, TVM_SCREEN_H)
+  zh.g.drawImage = (...args) => drawnImages.push(args)
+  drawTvmScreen(zh.g, { city: 'guangzhou', language: 'zh-CN', stationName: '海珠广场', lineMapImage: fakeMap })
+  assert.equal(drawnImages.length, 1, 'draws supplied city line map onto LHS')
+  assert.ok(drawnImages[0][1] < 606 && drawnImages[0][3] <= 580, 'line map fits inside LHS map card')
+  for (const label of ['请点击地图 放大后选站', '广州地铁', '海珠广场', '按票价购票 (Please Select Price)', '¥2', '¥12', '¥20', '操作提示', 'English']) {
+    assert.ok(zh.ops.texts.includes(label), `zh TVM screen missing ${label}`)
+  }
+
+  const en = stubCanvas(TVM_SCREEN_W, TVM_SCREEN_H)
+  en.g.drawImage = (...args) => drawnImages.push(args)
+  drawTvmScreen(en.g, { city: 'shanghai', language: 'en', stationName: 'People\'s Square', lineMapImage: fakeMap })
+  for (const label of ['Touch the map to zoom and select station', 'Shanghai Metro', 'People\'s Square', 'Select Ticket Price (CNY)', '¥3', '¥12', '¥20', 'Operation Guide', '中文']) {
+    assert.ok(en.ops.texts.includes(label), `en TVM screen missing ${label}`)
+  }
+
+  for (const city of CITY_STYLE_IDS) {
+    const mz = stubCanvas(TVM_MARQUEE_W, TVM_MARQUEE_H)
+    const me = stubCanvas(TVM_MARQUEE_W, TVM_MARQUEE_H)
+    drawTvmMarquee(mz.g, city, 'zh-CN')
+    drawTvmMarquee(me.g, city, 'en')
+    assert.ok(mz.ops.texts.length > 0, `${city} zh marquee draws text`)
+    assert.ok(me.ops.texts.length > 0, `${city} en marquee draws text`)
+  }
 })

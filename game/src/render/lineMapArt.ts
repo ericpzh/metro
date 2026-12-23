@@ -69,6 +69,8 @@ export interface LineMapArt {
    * the art's and is shared by every map printing the same panel.
    */
   face(w: number, h: number, city?: CityStyle): LineMapFace
+  /** The decoded poster image once ready, for compositing inside city-branded UIs (e.g. TVM). */
+  image?(city?: CityStyle): CanvasImageSource | null
   dispose(): void
 }
 
@@ -147,6 +149,7 @@ function createPosterArt(renderer: THREE.WebGLRenderer | undefined, slug: string
     load,
     ready: () => texture !== null,
     face,
+    image: () => (texture?.image as CanvasImageSource | undefined) ?? null,
     dispose() {
       disposed = true
       for (const mat of materials.values()) mat.dispose()
