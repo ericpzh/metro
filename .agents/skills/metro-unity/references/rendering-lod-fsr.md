@@ -788,7 +788,14 @@ and per-model triangle counts, see
   animation. Where texture copying is supported, the shader blends a soft local
   cubemap with fixture highlights outside the planar reflection. The six faces
   refresh after a document, storey, daylight (`_StationOutdoorNight`), or local-area
-  change and publish together. `StationSectionView` gates night lighting strictly
+  change and publish together; `SwitchScene` and `ShouldInvalidateProbe` keep
+  the existing same-level cubemap bound while `stagingProbe` rebakes (clearing
+  `probeValid` only on level changes, large daylight jumps `> 0.25`, or scenes
+  without glazing/mirrors) so stainless steel and glass never flash dark during
+  component placement or pane shifts, and offline capture
+  (`StationGameHost.PauseAutoTick`) bypasses the 0.3 s debounce to bake all six
+  faces synchronously (`StationGlassPanelTests.GlassProbeStaysValidAcrossSameLevelSceneSwapAndEdits`).
+  `StationSectionView` gates night lighting strictly
   to Hide UI mode (`hideUi ? StationSkySystem.OutdoorDaylight(simTime) : 1f`), so
   normal editing stays at full daytime brightness. `StationRenderRig.SetOutdoorDaylight` publishes
   `_StationOutdoorNight` (`1 - daylight`, defaulting to `0` = daylight) so

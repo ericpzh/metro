@@ -190,8 +190,7 @@ namespace Metro.App {
         public void Render(ScriptableRenderContext context, StationGlassScene glazing, Camera source, int level, long revision) {
             if (glazing == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) { Hide(); return; }
             if (!ReferenceEquals(glazing, scene)) {
-                Hide();
-                scene = glazing;
+                SwitchScene(glazing, level);
             }
 
             Shader.SetGlobalFloat(ActiveId, 0f);
@@ -220,9 +219,22 @@ namespace Metro.App {
             if (Application.isPlaying) {
                 if (hasGlassCandidate) UpdateProbe(context, source, glassCandidate, level, revision);
                 else if (hasMirrorCandidate) UpdateProbe(context, source, mirrorCandidate, level, revision);
+                else if (probeRevision < 0) probeValid = false;
             }
             Shader.SetGlobalVector(ProbeCenterId, new Vector4(probeCenter.x, probeCenter.y, probeCenter.z,
                 probeValid && probeLevel == level ? 1f : 0f));
+        }
+
+        void SwitchScene(StationGlassScene next, int level) {
+            scene?.ClearReflectionFrustum();
+            scene?.ClearMirrorReflectionFrustum();
+            scene = next;
+            hasPlane = hasMirrorPlane = false;
+            probeRevision = -1;
+            if (!probeValid || probe == null || probeLevel != level) {
+                probeValid = false;
+                Shader.SetGlobalVector(ProbeCenterId, Vector4.zero);
+            }
         }
 
         bool SelectPlane(StationGlassScene glazing, Camera camera, float distanceLimit, out Candidate selected) {
@@ -595,6 +607,9 @@ namespace Metro.App {
             }
         }
 
+        internal static bool ShouldInvalidateProbe(int probeLevel, int level, float probeDaylight, float daylight) =>
+            probeLevel != level || (probeDaylight >= 0f && Mathf.Abs(daylight - probeDaylight) > 0.25f);
+
         void UpdateProbe(ScriptableRenderContext context, Camera source, Candidate candidate, int level, long revision) {
             if ((SystemInfo.copyTextureSupport & CopyTextureSupport.DifferentTypes) == 0) return;
             Vector3 normal = candidate.Plane;
@@ -605,10 +620,12 @@ namespace Metro.App {
             float daylight = RenderSettings.sun != null
                 ? Mathf.Clamp01(RenderSettings.sun.intensity / StationRenderRig.KeyIntensity)
                 : 1f;
+            bool syncCapture = StationGameHost.PauseAutoTick;
             bool daylightShifted = probeDaylight < 0f || Mathf.Abs(daylight - probeDaylight) > 0.08f;
             if (probeRevision != revision || probeLevel != level || daylightShifted || (position - observedCenter).sqrMagnitude > 64f) {
-                if (probeLevel != level || (probeDaylight >= 0f && Mathf.Abs(daylight - probeDaylight) > 0.25f) ||
-                    (position - probeCenter).sqrMagnitude > 144f) {
+                // Keep the existing same-level cubemap bound while stagingProbe rebakes so stainless
+                // steel and glass never flash dark during single-component edits or pane shifts.
+                if (ShouldInvalidateProbe(probeLevel, level, probeDaylight, daylight)) {
                     probeValid = false;
                 }
                 probeRevision = revision;
@@ -616,33 +633,36 @@ namespace Metro.App {
                 probeDaylight = daylight;
                 observedCenter = position;
                 probeFace = 0;
-                probeReadyAfter = daylightShifted ? now : now + .3f;
+                probeReadyAfter = (syncCapture || daylightShifted) ? now : now + .3f;
             }
             if (now < probeReadyAfter || probeFace == 6) return;
 
             using (ProbeMarker.Auto()) {
-                if (probeFace == 0) {
-                    stagingCenter = observedCenter;
-                    if (!faceTarget) faceTarget = CreateTarget("Station glass probe face", ProbeSize, ProbeSize);
-                    if (!stagingProbe) stagingProbe = CreateTarget("Station glass local probe", ProbeSize, ProbeSize, cube: true);
+                int facesThisFrame = syncCapture ? 6 - probeFace : 1;
+                for (int step = 0; step < facesThisFrame; step++) {
+                    if (probeFace == 0) {
+                        stagingCenter = observedCenter;
+                        if (!faceTarget) faceTarget = CreateTarget("Station glass probe face", ProbeSize, ProbeSize);
+                        if (!stagingProbe) stagingProbe = CreateTarget("Station glass local probe", ProbeSize, ProbeSize, cube: true);
+                    }
+                    ConfigureCamera(source, faceTarget, false, 22f);
+                    reflectionCamera.nearClipPlane = .1f;
+                    reflectionCamera.aspect = 1f;
+                    reflectionCamera.fieldOfView = 90f;
+                    reflectionCamera.transform.SetPositionAndRotation(stagingCenter, Quaternion.LookRotation(ProbeDirections[probeFace], ProbeUp[probeFace]));
+                    reflectionCamera.ResetWorldToCameraMatrix();
+                    reflectionCamera.ResetProjectionMatrix();
+                    reflectionCamera.ResetCullingMatrix();
+                    Draw(context, mirror: false);
+                    Graphics.CopyTexture(faceTarget, 0, 0, stagingProbe, probeFace, 0);
+                    if (++probeFace < 6) continue;
+                    stagingProbe.GenerateMips();
+                    (probe, stagingProbe) = (stagingProbe, probe);
+                    probeCenter = stagingCenter;
+                    probeValid = true;
+                    Shader.SetGlobalTexture(ProbeId, probe);
+                    Shader.SetGlobalVector(ProbeExtentsId, ProbeExtents);
                 }
-                ConfigureCamera(source, faceTarget, false, 22f);
-                reflectionCamera.nearClipPlane = .1f;
-                reflectionCamera.aspect = 1f;
-                reflectionCamera.fieldOfView = 90f;
-                reflectionCamera.transform.SetPositionAndRotation(stagingCenter, Quaternion.LookRotation(ProbeDirections[probeFace], ProbeUp[probeFace]));
-                reflectionCamera.ResetWorldToCameraMatrix();
-                reflectionCamera.ResetProjectionMatrix();
-                reflectionCamera.ResetCullingMatrix();
-                Draw(context, mirror: false);
-                Graphics.CopyTexture(faceTarget, 0, 0, stagingProbe, probeFace, 0);
-                if (++probeFace < 6) return;
-                stagingProbe.GenerateMips();
-                (probe, stagingProbe) = (stagingProbe, probe);
-                probeCenter = stagingCenter;
-                probeValid = true;
-                Shader.SetGlobalTexture(ProbeId, probe);
-                Shader.SetGlobalVector(ProbeExtentsId, ProbeExtents);
             }
         }
 

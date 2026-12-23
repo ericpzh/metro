@@ -26,10 +26,14 @@ original illustrated sheets. Running it in the repo overwrites the Unity SVGs.
 
 Use a current local Windows player with the React UI worker available. Use
 `tools/unity-desktop/build-windows.mjs --no-bundle --out <directory>` when a fresh
-player is needed. Capture requires Node, FFmpeg with `libwebp_anim`, and the
-primary display already set to 3840 × 2160. The helper
-`tools/demo-video/fullscreen-4k.ps1` verifies that the player fills that
-display before the `--4k` capture proceeds.
+player is needed. Capture requires Node, FFmpeg with `libwebp_anim`, and a
+connected display running at 3840 × 2160. The helper
+`tools/demo-video/fullscreen-4k.ps1` places the player borderless on the
+primary 3840 × 2160 display (falling back to any physical 3840 × 2160 display
+and resolving child window handles for wrapper launchers) before the `--4k`
+capture proceeds; `capture-unity-art-sheets.mjs` passes `syncUi: true, rafs: 2`
+on UI-composited stills (`06`, `07`, `09`) so WebView2 finishes painting before
+capture.
 
 `tools/build-art-demo-saves.mjs` stages the 11 editable station saves in
 `.preview/art-demo-saves/`. The five approved capture inputs for sheets 01, 02,

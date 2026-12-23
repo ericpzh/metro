@@ -65,9 +65,19 @@ recorded editor UI keeps the default Blueprint theme at High / native quality.
   - `HandleSetExploded` calls `UncapCrowdView()` after `exploded.Open(...)` +
     `CompleteAllPropsNow()`, then ticks frame sinks and calls
     `exploded.Builder.RefreshPausedPoses()` so exploded trays are never capped to 32 actors.
+    Because `StationExplodedView.Open(...)` pauses simulation, `unity-capture.mjs`
+    sends `bridge { type: 'sim.play', payload: { playing: true } }` right after
+    `setExploded({ open: true })` so `AdvanceOffline` animates exploded crowds,
+    escalators, and trains.
   - Non-UI scenes pass `publishToUi: false` (default) to `openDemo`/`openDocument` so async
     WebView2 `adopt()` cannot clobber `activeLevel`; UI scenes (`08-cube`, `09-demand`) pass
-    `publishToUi: true` and wait for WebView2 adoption before interacting.
+    `publishToUi: true`, scale the React UI proportionally (`uiScale = Math.max(1, width / 2560)`),
+    multiply `getBoundingClientRect()` CSS mouse coordinates by `uiScale` for `ui.mouse`
+    (matching `MetroEditorWebView.BuildCdpMouseJson`'s division by `rasterScale`), and wait
+    for WebView2 adoption before interacting. `demo-video.mjs` also passes
+    `fullscreen4k: settings.width >= 3840` for native 4K60 (`--width 3840 --height 2160`) runs.
+  - `05-rolling` (Tanwei elevated `3F`) uses `activeLevel: 11` and `hideWalls: false` so the
+    `3F` platform and its wall-tagged `tri-lower` stairwell wedge floor blocks stay visible.
   - `08-section-tianhe` passes `azimuth: 180` + `offsetSign: -1` because Unity's
     `StationSectionPlane` keeps `dot(n, p - point) <= 0` (opposite Web's `>= 0`).
   - `montage-placement` builds bare concrete walls and carves openings first

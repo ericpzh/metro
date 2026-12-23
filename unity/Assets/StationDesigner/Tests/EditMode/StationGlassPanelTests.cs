@@ -740,5 +740,51 @@ namespace Metro.Tests {
             Assert.AreEqual(2, runPlan.Accepted.Count, "dragging across two doors stacks two upper curtains");
             Assert.IsTrue(runPlan.Accepted.All(d => d.Z == 2 && d.Rotation == 0));
         }
+
+        [Test]
+        public void GlassProbeStaysValidAcrossSameLevelSceneSwapAndEdits() {
+            var reflType = GlassRuntimeType("StationGlassReflections");
+            var sceneType = GlassRuntimeType("StationGlassScene");
+            var shouldInvalidate = reflType.GetMethod("ShouldInvalidateProbe", BindingFlags.Static | BindingFlags.NonPublic);
+            var switchScene = reflType.GetMethod("SwitchScene", BindingFlags.Instance | BindingFlags.NonPublic);
+            var probeField = reflType.GetField("probe", BindingFlags.Instance | BindingFlags.NonPublic);
+            var probeValidField = reflType.GetField("probeValid", BindingFlags.Instance | BindingFlags.NonPublic);
+            var probeLevelField = reflType.GetField("probeLevel", BindingFlags.Instance | BindingFlags.NonPublic);
+            var probeRevField = reflType.GetField("probeRevision", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            // Same-level edits and pane shifts must not clear probeValid (prevents stainless flicker).
+            Assert.IsFalse((bool)shouldInvalidate.Invoke(null, new object[] { 1, 1, 1f, 0.95f }));
+            // Level changes and large daylight jumps must still invalidate the cached cubemap.
+            Assert.IsTrue((bool)shouldInvalidate.Invoke(null, new object[] { 1, -5, 1f, 1f }));
+            Assert.IsTrue((bool)shouldInvalidate.Invoke(null, new object[] { 1, 1, 1f, 0.5f }));
+
+            using var reflections = (IDisposable)Activator.CreateInstance(reflType);
+            using var sceneA = (IDisposable)Activator.CreateInstance(sceneType);
+            using var sceneB = (IDisposable)Activator.CreateInstance(sceneType);
+            var dummyCube = new RenderTexture(16, 16, 0, RenderTextureFormat.ARGB32) {
+                dimension = UnityEngine.Rendering.TextureDimension.Cube,
+            };
+            try {
+                probeField.SetValue(reflections, dummyCube);
+                probeValidField.SetValue(reflections, true);
+                probeLevelField.SetValue(reflections, 1);
+                probeRevField.SetValue(reflections, 42L);
+
+                // Swapping scene on the same level keeps the existing probe live while forcing a rebake.
+                switchScene.Invoke(reflections, new object[] { sceneA, 1 });
+                Assert.IsTrue((bool)probeValidField.GetValue(reflections),
+                    "same-level glazing scene swap must keep the existing cubemap valid until rebaked");
+                Assert.AreEqual(-1L, (long)probeRevField.GetValue(reflections),
+                    "scene swap must mark probeRevision stale so the new world triggers a rebake");
+
+                // Swapping scene to a different level clears probeValid immediately.
+                switchScene.Invoke(reflections, new object[] { sceneB, -5 });
+                Assert.IsFalse((bool)probeValidField.GetValue(reflections),
+                    "cross-level scene swap must invalidate the previous level's cubemap");
+            } finally {
+                probeField.SetValue(reflections, null);
+                UnityEngine.Object.DestroyImmediate(dummyCube);
+            }
+        }
     }
 }
