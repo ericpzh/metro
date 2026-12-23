@@ -1,6 +1,24 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-6486007561097478158
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 205859edbf70027b986fe00283d6210e, type: 3}
+  m_Name: train-b-roof-well
+  m_EditorClassIdentifier: Metro.View::Metro.View.ModelTierMeshLibrary
+  sourceModel: train-b-roof-well.glb
+  tier: 2
+  meshes:
+  - {fileID: 11215276574867024}
+  - {fileID: 4033855267372469433}
+  - {fileID: 4376327967272236223}
+--- !u!43 &11215276574867024
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -179,25 +197,7 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 205859edbf70027b986fe00283d6210e, type: 3}
-  m_Name: train-b-roof-well
-  m_EditorClassIdentifier: Metro.View::Metro.View.ModelTierMeshLibrary
-  sourceModel: train-b-roof-well.glb
-  tier: 2
-  meshes:
-  - {fileID: -6486007561097478158}
-  - {fileID: 1789630028419520413}
-  - {fileID: 3358523547584909267}
---- !u!43 &1789630028419520413
+--- !u!43 &4033855267372469433
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -376,7 +376,7 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &3358523547584909267
+--- !u!43 &4376327967272236223
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

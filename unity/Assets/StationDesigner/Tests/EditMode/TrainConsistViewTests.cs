@@ -1067,6 +1067,22 @@ namespace Metro.EditModeTests {
                 Assert.AreEqual(0, magentaRight, "right lower cabin wall beside doorway must not leak exterior background");
                 Assert.Greater(lumaLeft, 120f, "left lower cabin wall lining must render bright cream, not dark/inverted");
                 Assert.Greater(lumaRight, 120f, "right lower cabin wall lining must render bright cream, not dark/inverted");
+
+                // Also render the inter-car gangway floor joint (x = 0 in a 2-car consist) looking down
+                // across the sill between cabin-floor and cabin-gangway-bridge-plate so any coplanar
+                // car-end-bulkhead / cabin-gangway-frame Z-fighting would appear as a bright cream bar.
+                var jointCamPos = xform.TransformPoint(new Vector3(-1.15f * consist.Scale, 1.55f * consist.Scale, -0.35f * consist.Scale));
+                var jointTargetPos = xform.TransformPoint(new Vector3(0.05f * consist.Scale, 0.62f * consist.Scale, 0.48f * consist.Scale));
+                RenderTrainPng(cam, rt, readback, jointCamPos, jointTargetPos, 50f,
+                    Path.Combine(outDir, "b-interior-gangway.png"));
+                // Verify the near and far cabin-floor strips immediately flanking the grooved bridge plate
+                // (outside cabin-aisle-floor) have zero bright cream car-end-bulkhead Z-fighting pixels.
+                int nearCream = CountBrightCream(readback, 220, 300, 115, 160);
+                int farCream = CountBrightCream(readback, 345, 430, 165, 192);
+                Assert.AreEqual(0, nearCream,
+                    "near-side inter-car gangway sill must show clean cabin floor without coplanar cream bulkhead Z-fighting");
+                Assert.AreEqual(0, farCream,
+                    "far-side inter-car gangway sill must show clean cabin floor without coplanar cream bulkhead Z-fighting");
             } finally {
                 rt.Release();
                 UnityEngine.Object.DestroyImmediate(rt);
@@ -1087,6 +1103,18 @@ namespace Metro.EditModeTests {
                 for (int x = x0; x <= x1; x++) {
                     var c = px[y * tex.width + x];
                     if (c.r > 200 && c.g < 40 && c.b > 200) count++;
+                }
+            }
+            return count;
+        }
+
+        static int CountBrightCream(Texture2D tex, int x0, int x1, int y0, int y1) {
+            var px = tex.GetPixels32();
+            int count = 0;
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    var c = px[y * tex.width + x];
+                    if (c.r > 215 && c.g > 210 && c.b > 195 && (c.r - c.b) >= 4) count++;
                 }
             }
             return count;

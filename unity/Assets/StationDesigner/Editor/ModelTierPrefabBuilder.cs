@@ -43,7 +43,11 @@ namespace Metro.Editor {
             string exportRoot = flag >= 0 && flag + 1 < args.Length
                 ? Path.GetFullPath(args[flag + 1])
                 : Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".preview", "unity", "model-tiers"));
-            BuildAllFromExport(exportRoot);
+            int onlyFlag = Array.IndexOf(args, "-metroModelTierOnly");
+            string[] onlyFilter = onlyFlag >= 0 && onlyFlag + 1 < args.Length && !string.IsNullOrWhiteSpace(args[onlyFlag + 1])
+                ? args[onlyFlag + 1].Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToArray()
+                : null;
+            BuildAllFromExport(exportRoot, onlyFilter);
         }
 
         [CliGroupCommand("metro", "Build independent High/Balanced/Low tier prefabs from exported tier GLBs.",
@@ -75,8 +79,19 @@ namespace Metro.Editor {
 
             var prefabs = RuntimeAndTrainPrefabPaths().ToList();
             if (onlyPrefabs != null) {
-                var allowed = new HashSet<string>(onlyPrefabs, StringComparer.OrdinalIgnoreCase);
-                prefabs = prefabs.Where(p => allowed.Contains(Path.GetFileNameWithoutExtension(p))).ToList();
+                var patterns = onlyPrefabs.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+                prefabs = prefabs.Where(p => {
+                    string stem = Path.GetFileNameWithoutExtension(p);
+                    for (int i = 0; i < patterns.Length; i++) {
+                        string pat = patterns[i];
+                        if (pat.EndsWith("*", StringComparison.Ordinal)) {
+                            if (stem.StartsWith(pat.Substring(0, pat.Length - 1), StringComparison.OrdinalIgnoreCase)) return true;
+                        } else if (string.Equals(stem, pat, StringComparison.OrdinalIgnoreCase)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }).ToList();
             }
             Debug.Log($"MODEL_TIERS_START prefabs={prefabs.Count} exportRoot={exportRoot}");
 

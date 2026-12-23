@@ -8,6 +8,7 @@ param(
     [string]$ProjectPath,
     [string]$OutputDirectory,
     [string]$Manifest,
+    [string]$Only = '',
     [string]$TestFilter = '',
     [int]$TimeoutSeconds = 1800,
     [switch]$Graphics,
@@ -63,6 +64,9 @@ switch ($Task) {
         if ($Manifest) {
             $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
             $argsList += @('-metroModelTierExport',('"'+$manifestPath+'"'))
+        }
+        if ($Only) {
+            $argsList += @('-metroModelTierOnly',('"'+$Only+'"'))
         }
     }
     'lod-inventory' { $argsList += @('-quit','-executeMethod','Metro.Editor.ModelTierPrefabBuilder.WriteDefaultModelLodInventory') }

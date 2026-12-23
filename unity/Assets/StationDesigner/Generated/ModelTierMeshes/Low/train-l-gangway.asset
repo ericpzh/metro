@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-787120715510303178
+--- !u!43 &-4649019313060505162
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -194,9 +194,9 @@ MonoBehaviour:
   sourceModel: train-l-gangway.glb
   tier: 2
   meshes:
-  - {fileID: 1076637755100287658}
-  - {fileID: -787120715510303178}
---- !u!43 &1076637755100287658
+  - {fileID: 3923848273728947763}
+  - {fileID: -4649019313060505162}
+--- !u!43 &3923848273728947763
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

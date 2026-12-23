@@ -1,12 +1,12 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!43 &-5391997827152337137
+--- !u!43 &-6387518535912922137
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: train-l-roof-well_mesh_1
+  m_Name: train-l-roof-well_mesh_2
   serializedVersion: 12
   m_SubMeshes:
   - serializedVersion: 2
@@ -97,7 +97,7 @@ Mesh:
       format: 0
       dimension: 0
     m_DataSize: 128
-    _typelessdata: b74f1b24cdcc0cbf9a99193e000080bf32318da475be9b09b74f1ba4cdcc0c3f9a99193e000080bf32318da475be9b09b74f1b24cdcc0cbf9a9919be000080bf32318da475be9b09b74f1ba4cdcc0c3f9a9919be000080bf32318da475be9b0900000000000000000000803f00000000000000000000803f0000803f0000803f
+    _typelessdata: b74f1b24cdcc0cbf9a9919be0000803f32318d2475be9b09b74f1ba4cdcc0c3f9a9919be0000803f32318d2475be9b09b74f1b24cdcc0cbf9a99193e0000803f32318d2475be9b09b74f1ba4cdcc0c3f9a99193e0000803f32318d2475be9b0900000000000000000000803f00000000000000000000803f0000803f0000803f
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 0
@@ -179,7 +179,25 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!43 &-271121296808077390
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 205859edbf70027b986fe00283d6210e, type: 3}
+  m_Name: train-l-roof-well
+  m_EditorClassIdentifier: Metro.View::Metro.View.ModelTierMeshLibrary
+  sourceModel: train-l-roof-well.glb
+  tier: 2
+  meshes:
+  - {fileID: 3678632077602090020}
+  - {fileID: 8576932162453882832}
+  - {fileID: -6387518535912922137}
+--- !u!43 &3678632077602090020
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -358,31 +376,13 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
---- !u!114 &11400000
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 205859edbf70027b986fe00283d6210e, type: 3}
-  m_Name: train-l-roof-well
-  m_EditorClassIdentifier: Metro.View::Metro.View.ModelTierMeshLibrary
-  sourceModel: train-l-roof-well.glb
-  tier: 2
-  meshes:
-  - {fileID: -271121296808077390}
-  - {fileID: -5391997827152337137}
-  - {fileID: 1052206054247738539}
---- !u!43 &1052206054247738539
+--- !u!43 &8576932162453882832
 Mesh:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: train-l-roof-well_mesh_2
+  m_Name: train-l-roof-well_mesh_1
   serializedVersion: 12
   m_SubMeshes:
   - serializedVersion: 2
@@ -473,7 +473,7 @@ Mesh:
       format: 0
       dimension: 0
     m_DataSize: 128
-    _typelessdata: b74f1b24cdcc0cbf9a9919be0000803f32318d2475be9b09b74f1ba4cdcc0c3f9a9919be0000803f32318d2475be9b09b74f1b24cdcc0cbf9a99193e0000803f32318d2475be9b09b74f1ba4cdcc0c3f9a99193e0000803f32318d2475be9b0900000000000000000000803f00000000000000000000803f0000803f0000803f
+    _typelessdata: b74f1b24cdcc0cbf9a99193e000080bf32318da475be9b09b74f1ba4cdcc0c3f9a99193e000080bf32318da475be9b09b74f1b24cdcc0cbf9a9919be000080bf32318da475be9b09b74f1ba4cdcc0c3f9a9919be000080bf32318da475be9b0900000000000000000000803f00000000000000000000803f0000803f0000803f
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 0

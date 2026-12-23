@@ -9,12 +9,14 @@ import { createCabinDoorDecals } from './TrainDoorInterior.ts'
 
 const PORTAL_HALF_WIDTH = .74
 const PORTAL_HEAD = 2.76
+/** Drop the portal sill below `cabin-floor` (`CABIN_FLOOR_Z`) so `car-end-bulkhead` and `cabin-gangway-frame` never Z-fight the floor. */
+const PORTAL_SILL_CLEARANCE = .012
 export const CABIN_END_DEPTH = .08
 
 /** The opening and its lining share a flat sill and rounded upper corners. */
 function portal(outset = 0): THREE.Shape {
   const half = PORTAL_HALF_WIDTH + outset, head = PORTAL_HEAD + outset
-  const floor = CABIN_FLOOR_Z - outset, radius = .13 + outset
+  const floor = CABIN_FLOOR_Z - PORTAL_SILL_CLEARANCE - outset, radius = .13 + outset
   const shape = new THREE.Shape()
   shape.moveTo(-half, floor)
   shape.lineTo(half, floor)

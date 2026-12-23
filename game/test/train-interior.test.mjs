@@ -267,6 +267,19 @@ test('Unity metro cabins keep the shell envelope and have readable screens and a
             const floor = down.intersectObject(tierTrain)[0]
             assert.ok(Math.abs(floor.point.z - CABIN_FLOOR_Z) < .005, `${stock}: level floor through joint at ${x}`)
           }
+          // Off-centre inside the gangway portal (outside cabin-aisle-floor), car-end-bulkhead and
+          // cabin-gangway-frame sills must sit cleanly below cabin-floor with zero coplanar Z-fighting.
+          for (const y of [-.55, .55]) {
+            for (const x of [-.215, -.165, .165, .215]) {
+              const hits = new THREE.Raycaster(new THREE.Vector3(x, y, 1), new THREE.Vector3(0, 0, -1)).intersectObject(tierTrain)
+              const floorHit = hits[0]
+              assert.equal(floorHit?.object.name, 'cabin-floor', `${stock}: cabin-floor tops joint sill at (${x}, ${y}), Low=${low}`)
+              const conflict = hits.find(h =>
+                (h.object.name === 'car-end-bulkhead' || h.object.name === 'cabin-gangway-frame') &&
+                Math.abs(h.point.z - floorHit.point.z) < .008)
+              assert.equal(conflict, undefined, `${stock}: no coplanar bulkhead/frame Z-fighting with cabin-floor at (${x}, ${y}), Low=${low}`)
+            }
+          }
           for (const panel of [...tierDisplays, ...tierTvs]) {
             const screen = panel.getObjectByName(`${panel.name}-screen`)
             const target = screen.getWorldPosition(new THREE.Vector3())
@@ -336,6 +349,17 @@ test('Unity D cabins have opposed seating, passable gangways and a solid partiti
         assert.equal(across.intersectObjects(tierGangways).length, 0, 'open passage between passenger cars')
         const down = new THREE.Raycaster(new THREE.Vector3(x, 0, 1), new THREE.Vector3(0, 0, -1))
         assert.ok(Math.abs(down.intersectObject(tierTrain)[0].point.z - CABIN_FLOOR_Z) < .004, 'flush floor bridge')
+        for (const y of [-.55, .55]) {
+          for (const dx of [-.215, -.165, .165, .215]) {
+            const hits = new THREE.Raycaster(new THREE.Vector3(x + dx, y, 1), new THREE.Vector3(0, 0, -1)).intersectObject(tierTrain)
+            const floorHit = hits[0]
+            assert.equal(floorHit?.object.name, 'cabin-floor', `D: cabin-floor tops joint sill at (${x + dx}, ${y}), Low=${low}`)
+            const conflict = hits.find(h =>
+              (h.object.name === 'car-end-bulkhead' || h.object.name === 'cabin-gangway-frame') &&
+              Math.abs(h.point.z - floorHit.point.z) < .008)
+            assert.equal(conflict, undefined, `D: no coplanar bulkhead/frame Z-fighting with cabin-floor at (${x + dx}, ${y}), Low=${low}`)
+          }
+        }
       }
       for (const leaf of tierParts) {
         const pane = leaf.getObjectByName('train-door-window')

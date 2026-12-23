@@ -33,16 +33,16 @@
     {
       "id": "train.A.three-car.catenary",
       "source": "unity/Assets/StationDesigner/Generated/Models/train-a.glb",
-      "sha256": "93abd0a88e532a3ba51977792b5ebc2b24fdf058c2c21e9edbb6589996742eb1",
+      "sha256": "9f5120da0608aa3ec1e169d50d0996bf613dc65f73e5f267c0de34aadd5ac24a",
       "kind": "train",
-      "triangles": 355566,
+      "triangles": 379472,
       "min": [
-        -33.86999999821186,
+        -35.66999999821186,
         -1.597000000745058,
         -0.7015151572227477
       ],
       "max": [
-        33.86999999821186,
+        35.66999999821186,
         1.597000000745058,
         3.569999999940395
       ],
