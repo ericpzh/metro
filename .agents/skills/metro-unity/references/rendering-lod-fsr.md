@@ -111,16 +111,23 @@ and per-model triangle counts, see
         (`dragging && cells.Count > 1`). `OpeningModuleViews.RequestFor` (and
         `TryBuildBatchedCoverItem`) falls back to `module.OffsetX`/`OffsetY` when
         `cfg.offset` is absent on unsaved snapped drafts.
-      - **Geometry & back-face separation:** `BuildEnd` applies `toward` to `sillY`,
-        reads corner `platform-edge`'s own `side`/`psd` in `ParentHousing`, omits
-        redundant coplanar 8 cm `psd-fixed-post` boxes inside the 16 cm
-        `psd-section-pillar`s, spans `psd-fixed-rail` strictly between the pillars,
-        and emits `psd-line-colour-band` + a tile/housing-trimmed
-        `PsdHeaderKind.FixedBand` waist sticker on full-height ends. `PsdReturnTrim.Apply`
-        always applies depth-ordered `Inset(size.z)` along Z at `±0.5` tile boundaries
-        for corners, continuations, and fixed glazing (keeping X untrimmed on
-        continuations/glass) so glass stays recessed behind the pillars and rails at
-        the back (`OpeningModuleViewTests.SnappedPsdEndKeepsGlassRecessedBehindFrameAtBackFace`).
+      - **Geometry & back-face separation:** `BuildRun` (`SubtractFrameIntervals` /
+        `IsPostCoveredByPillar`) omits redundant 8 cm `psd-fixed-post` boxes buried inside
+        the 16 cm end `psd-section-pillar`s and emits `psd-fixed-glass`, full-height
+        `psd-fixed-rail`, and half-height `psd-fixed-bottom-rail` strictly between vertical
+        pillar and doorway-jamb post intervals so end snapping faces never Z-fight.
+        `BuildEnd` applies `toward` to `sillY`, reads corner `platform-edge`'s own
+        `side`/`psd` (or a perpendicular parent `psd-end`'s `PsdReturnTrim.ProfileFromEnd`)
+        in `ParentHousing`, omits redundant 8 cm `psd-fixed-post` boxes inside the 16 cm
+        `psd-section-pillar`s, spans `psd-fixed-rail` strictly between the pillars, stops
+        `psd-fixed-glass` at the inner face of non-parent-meeting pillars (keeping
+        parent-centreline reach on snapped corner sides), and emits `psd-line-colour-band` +
+        a tile/housing-trimmed `PsdHeaderKind.FixedBand` waist sticker on full-height ends.
+        `PsdReturnTrim.Apply` always applies depth-ordered `Inset(size.z)` along Z at `±0.5`
+        tile boundaries for corners, continuations, and fixed glazing (keeping X untrimmed on
+        continuations/glass) so glass stays recessed behind the pillars and rails at the back
+        (`OpeningModuleViewTests.SnappedPsdEndKeepsGlassRecessedBehindFrameAtBackFace`,
+        `PlatformEdgeAndPsdEndKeepRailsPostsAndGlassClearOfEndSnappingPillars`).
       - **Decal binding & level visibility on delta rebuilds:** `OpeningModuleRenderer.BuildHeaders`
         binds views with `Headers.Count > 0 || Decals.Count > 0`; `TryStageLocalDelta`
         sets `rebuildHeaders` for non-cover `psd-end` edits and city/line changes;

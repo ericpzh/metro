@@ -1557,23 +1557,41 @@ namespace Metro.App {
                 }
             }
 
-            cavity.Part("psd-fixed-glass", OpeningPartRole.Glass);
+            // Subtract vertical post and pillar X-spans from each fixed panel so glazing and
+            // frame-height rails span strictly between pillars and doorway jambs instead of
+            // sharing coplanar end, top, or bottom faces with them (especially at the run ends
+            // where PSD extensions snap).
+            var frameBlockers = new List<(float lo, float hi)>(layout.Pillars.Count + layout.Posts.Count);
+            for (int i = 0; i < layout.Pillars.Count; i++)
+                frameBlockers.Add((layout.Pillars[i] - .08f, layout.Pillars[i] + .08f));
+            for (int i = 0; i < layout.Posts.Count; i++)
+                frameBlockers.Add((layout.Posts[i] - .04f, layout.Posts[i] + .04f));
+            var clearSpans = new List<Vector2>(layout.Panels.Count * 2);
             foreach (var panel in layout.Panels) {
-                float width = panel.y - panel.x;
-                if (width <= .05f) continue;
-                float mid = (panel.x + panel.y) * .5f;
+                if (panel.y - panel.x <= .05f) continue;
+                SubtractFrameIntervals(panel.x, panel.y, frameBlockers, clearSpans);
+            }
+
+            cavity.Part("psd-fixed-glass", OpeningPartRole.Glass);
+            foreach (var span in clearSpans) {
+                float width = span.y - span.x;
+                float mid = (span.x + span.y) * .5f;
                 cavity.Box(OpeningColour.PsdGlass, Local(mid, wall, layout.GlassMid),
                     LocalSize(width, .012f, layout.GlassHeight));
             }
             cavity.Part("psd-fixed-rail", OpeningPartRole.Frame);
-            foreach (var panel in layout.Panels) {
-                float width = panel.y - panel.x;
-                if (width <= .05f) continue;
-                float mid = (panel.x + panel.y) * .5f;
-                if (half) {
+            if (half) {
+                foreach (var panel in layout.Panels) {
+                    float width = panel.y - panel.x;
+                    if (width <= .05f) continue;
+                    float mid = (panel.x + panel.y) * .5f;
                     cavity.Box(OpeningColour.Black, Local(mid, wall, z0 + PsdHalfHeight - .05f - .06f),
                         LocalSize(width, .08f, .12f));
-                } else {
+                }
+            } else {
+                foreach (var span in clearSpans) {
+                    float width = span.y - span.x;
+                    float mid = (span.x + span.y) * .5f;
                     cavity.Box(OpeningColour.Black, Local(mid, wall, z0 + .03f), LocalSize(width, .12f, .06f));
                     cavity.Box(OpeningColour.Black, Local(mid, wall, z0 + layout.GlassHeight - .03f),
                         LocalSize(width, .12f, .06f));
@@ -1581,10 +1599,9 @@ namespace Metro.App {
             }
             if (half) {
                 cavity.Part("psd-fixed-bottom-rail", OpeningPartRole.Frame);
-                foreach (var panel in layout.Panels) {
-                    float width = panel.y - panel.x;
-                    if (width <= .05f) continue;
-                    float mid = (panel.x + panel.y) * .5f;
+                foreach (var span in clearSpans) {
+                    float width = span.y - span.x;
+                    float mid = (span.x + span.y) * .5f;
                     cavity.Box(OpeningColour.Black, Local(mid, wall, z0 + .03f), LocalSize(width, .08f, .06f));
                 }
                 cavity.Part("psd-fixed-cap", OpeningPartRole.Frame);
@@ -1597,9 +1614,11 @@ namespace Metro.App {
                 }
             }
             cavity.Part("psd-fixed-post", OpeningPartRole.Frame);
-            foreach (var post in layout.Posts)
+            foreach (var post in layout.Posts) {
+                if (IsPostCoveredByPillar(post, layout.Pillars)) continue;
                 cavity.Box(half ? OpeningColour.Black : OpeningColour.PsdSteel, Local(post, wall, layout.GlassMid),
                     LocalSize(.08f, layout.FixedFrameDepth, layout.GlassHeight));
+            }
             cavity.Part("psd-section-pillar", OpeningPartRole.Frame);
             foreach (var pillar in layout.Pillars)
                 cavity.Box(half ? OpeningColour.Black : OpeningColour.PsdSteel, Local(pillar, wall, layout.GlassMid),
@@ -1989,6 +2008,13 @@ namespace Metro.App {
             float cx = x0 + len * .5f;
             float fixedFrameDepth = half ? .10f : .14f;
 
+            // 18 §3: resolve the parent screen's housing upfront so glazing keeps reaching the
+            // parent screen's centreline on the snapped corner side while stopping at the inner
+            // face of any free-end section pillar instead of sharing its end face or protruding.
+            var housing = ParentHousing(request, facts, station, half, out var housingNote);
+            bool trimmed = housing != null && housing.Count > 0;
+            if (trimmed) view.housing.AddRange(housing);
+
             var cavity = new OpeningBuilder(holder, paint);
             float shiftX = ox;
             float shiftY = oy;
@@ -2007,8 +2033,15 @@ namespace Metro.App {
                 cavity.Box(lineColourSlot, Local(cx + shiftX, wall - toward * .13f + shiftY, z0 + doorH + .012f),
                     LocalSize(len, .03f, .025f));
             }
-            cavity.Part("psd-fixed-glass", OpeningPartRole.Glass);
-            cavity.Box(OpeningColour.PsdGlass, Local(cx + shiftX, wall + shiftY, glassMid), LocalSize(len, .012f, doorH));
+            bool parentOnLow = trimmed && ox > 0f;
+            bool parentOnHigh = trimmed && ox < 0f;
+            float glassLo = parentOnLow ? x0 : x0 + .16f;
+            float glassHi = parentOnHigh ? x0 + len : x0 + len - .16f;
+            if (glassHi - glassLo > .01f) {
+                cavity.Part("psd-fixed-glass", OpeningPartRole.Glass);
+                cavity.Box(OpeningColour.PsdGlass, Local((glassLo + glassHi) * .5f + shiftX, wall + shiftY, glassMid),
+                    LocalSize(glassHi - glassLo, .012f, doorH));
+            }
             if (half) {
                 float railLo = x0 + .16f;
                 float railHi = x0 + len - .16f;
@@ -2043,12 +2076,6 @@ namespace Metro.App {
             foreach (var pillar in new[] { x0 + .08f, x0 + len - .08f })
                 cavity.Box(half ? OpeningColour.Black : OpeningColour.PsdSteel, Local(pillar + shiftX, wall + shiftY, glassMid),
                     LocalSize(.16f, fixedFrameDepth, doorH));
-            // 18 §3: the opaque return stops at its parent screen's housing, slice by slice,
-            // while the fixed glass stays on the shared centreline. A continuation with no
-            // resolvable parent is trimmed by its own box and tile bounds only, and says so.
-            var housing = ParentHousing(request, facts, station, half, out var housingNote);
-            bool trimmed = housing != null && housing.Count > 0;
-            if (trimmed) view.housing.AddRange(housing);
             if (!half) {
                 view.Header = PsdHeaderFor(request);
                 float decalScale = Mathf.Min(1f, doorH / (2.95f - .05f - PsdHeaderHeight));
@@ -2096,48 +2123,112 @@ namespace Metro.App {
             return true;
         }
 
+        static bool IsPostCoveredByPillar(float post, List<float> pillars) {
+            float postLo = post - .04f;
+            float postHi = post + .04f;
+            for (int i = 0; i < pillars.Count; i++) {
+                float pLo = pillars[i] - .08f;
+                float pHi = pillars[i] + .08f;
+                if (pLo <= postLo + 1e-4f && pHi >= postHi - 1e-4f) return true;
+            }
+            return false;
+        }
+
+        static void SubtractFrameIntervals(float start, float end, List<(float lo, float hi)> blockers, List<Vector2> output) {
+            var remaining = new List<(float lo, float hi)>(4) { (start, end) };
+            for (int i = 0; i < blockers.Count && remaining.Count > 0; i++) {
+                var (bLo, bHi) = blockers[i];
+                if (bHi <= start + 1e-4f || bLo >= end - 1e-4f) continue;
+                var next = new List<(float lo, float hi)>(remaining.Count + 1);
+                for (int r = 0; r < remaining.Count; r++) {
+                    var (lo, hi) = remaining[r];
+                    if (bHi <= lo + 1e-4f || bLo >= hi - 1e-4f) {
+                        next.Add((lo, hi));
+                        continue;
+                    }
+                    if (bLo > lo + 1e-4f) next.Add((lo, bLo));
+                    if (bHi < hi - 1e-4f) next.Add((bHi, hi));
+                }
+                remaining = next;
+            }
+            for (int i = 0; i < remaining.Count; i++) {
+                if (remaining[i].hi - remaining[i].lo > 1e-4f)
+                    output.Add(new Vector2(remaining[i].lo, remaining[i].hi));
+            }
+        }
+
         /// <summary>
         /// 18 §3 — the parent screen's housing in the return's own frame. `cfg.corner` is
         /// resolved by **exact module id**; its run profile comes from the same `PsdRunLayout`
-        /// arithmetic `BuildRun` draws; and every box is carried through the corner holder's
-        /// transform into the return's, so the two pieces are compared in one frame.
+        /// arithmetic `BuildRun` draws (or `ProfileFromEnd` when turning 90° off another `psd-end`);
+        /// and every box is carried through the corner holder's transform into the return's, so the
+        /// two pieces are compared in one frame.
         /// </summary>
         static List<PsdReturnTrim.Housing> ParentHousing(OpeningRequest request, ModuleFacts facts,
             IReadOnlyList<ModuleFacts> station, bool half, out string note) {
             note = "";
             if (string.IsNullOrEmpty(request.Corner)) { note = "no-corner"; return null; }
             ModuleFacts corner = null;
+            bool cornerIsEnd = false;
             if (station != null) {
                 for (int i = 0; i < station.Count; i++) {
                     var candidate = station[i];
                     if (candidate == null) continue;
                     if (!string.Equals(candidate.Id, request.Corner, StringComparison.Ordinal)) continue;
-                    if (candidate.Type == "psd-end") { note = "end-panel-join"; return null; }
+                    if (candidate.Type == "psd-end") {
+                        if (string.Equals(candidate.Config.Text("variant"), "cover", StringComparison.Ordinal) ||
+                            StationFootprints.NormRot(facts.Rotation - candidate.Rotation) % 2 == 0) {
+                            note = "end-panel-join";
+                            return null;
+                        }
+                        corner = candidate;
+                        cornerIsEnd = true;
+                        break;
+                    }
                     if (candidate.Type != "platform-edge") continue;
                     corner = candidate;
                     break;
                 }
             }
             if (corner == null) { note = "corner-not-found:" + request.Corner; return null; }
-            // `PsdEndModel.ts` builds the reference housing from the parent corner screen's own
-            // `cfg.side` and `cfg.psd`, not the return's (a return against a right-bank edge
-            // leaves its own `side` blank/left while the corner edge carries `side: "right"`).
-            var cornerSide = corner.Config.Text("side");
-            if (string.IsNullOrEmpty(cornerSide)) cornerSide = request.Side;
-            var cornerPsd = corner.Config.Text("psd");
-            if (string.IsNullOrEmpty(cornerPsd)) cornerPsd = request.Psd;
-            bool cornerHalf = string.Equals(cornerPsd, "half", StringComparison.Ordinal);
-            var run = new PsdRunRequest {
-                ModuleId = corner.Id, X = corner.X, Y = corner.Y, Z = corner.Z,
-                Rotation = corner.Rotation, Width = Mathf.Max(1, corner.Width),
-                Side = cornerSide, Psd = cornerPsd, StoreyHeight = request.StoreyHeight,
-            };
-            if (!TryPsdRun(run, out var layout, out var runDiagnostic)) {
-                note = "corner-layout:" + runDiagnostic;
-                return null;
+            List<PsdReturnTrim.Housing> profile;
+            if (cornerIsEnd) {
+                bool parentHasCorner = corner.Config.Has("corner") && corner.Config.Text("corner").Length > 0;
+                float parentOx = 0f, parentOy = 0f;
+                if (corner.Config.TryNumbers("offset", out var parentRawOffset) && parentRawOffset.Length >= 2) {
+                    parentOx = (float)parentRawOffset[0];
+                    parentOy = (float)parentRawOffset[1];
+                }
+                var parentOffset = PsdEndOffset(parentHasCorner, parentOx, parentOy);
+                var parentSpan = PsdEndSpan(parentOffset.x);
+                var parentSide = corner.Config.Text("side");
+                bool parentRight = string.Equals(parentSide, "right", StringComparison.Ordinal);
+                var parentPsd = corner.Config.Text("psd");
+                if (string.IsNullOrEmpty(parentPsd)) parentPsd = request.Psd;
+                bool parentHalf = string.Equals(parentPsd, "half", StringComparison.Ordinal);
+                profile = PsdReturnTrim.ProfileFromEnd(parentSpan, parentOffset.x, parentOffset.y, parentRight, parentHalf);
+                if (profile.Count == 0) { note = "corner-end-empty"; return null; }
+            } else {
+                // `PsdEndModel.ts` builds the reference housing from the parent corner screen's own
+                // `cfg.side` and `cfg.psd`, not the return's (a return against a right-bank edge
+                // leaves its own `side` blank/left while the corner edge carries `side: "right"`).
+                var cornerSide = corner.Config.Text("side");
+                if (string.IsNullOrEmpty(cornerSide)) cornerSide = request.Side;
+                var cornerPsd = corner.Config.Text("psd");
+                if (string.IsNullOrEmpty(cornerPsd)) cornerPsd = request.Psd;
+                bool cornerHalf = string.Equals(cornerPsd, "half", StringComparison.Ordinal);
+                var run = new PsdRunRequest {
+                    ModuleId = corner.Id, X = corner.X, Y = corner.Y, Z = corner.Z,
+                    Rotation = corner.Rotation, Width = Mathf.Max(1, corner.Width),
+                    Side = cornerSide, Psd = cornerPsd, StoreyHeight = request.StoreyHeight,
+                };
+                if (!TryPsdRun(run, out var layout, out var runDiagnostic)) {
+                    note = "corner-layout:" + runDiagnostic;
+                    return null;
+                }
+                profile = PsdReturnTrim.ProfileFromRun(layout, cornerHalf);
+                if (profile.Count == 0) { note = "corner-empty"; return null; }
             }
-            var profile = PsdReturnTrim.ProfileFromRun(layout, cornerHalf);
-            if (profile.Count == 0) { note = "corner-empty"; return null; }
             var cornerFrame = Matrix4x4.TRS(Pivot(corner, new Vector3(.5f, .5f, 0f), false),
                 ModulePlacement.Rotation(corner.Rotation), Vector3.one);
             var endFrame = Matrix4x4.TRS(Pivot(facts, new Vector3(.5f, .5f, 0f), false),

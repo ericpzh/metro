@@ -187,6 +187,73 @@ namespace Metro.App.Views {
             return boxes;
         }
 
+        /// <summary>
+        /// A parent `psd-end` panel's fixed opaque profile, in the parent end's own local frame,
+        /// for trimming a perpendicular 90° `psd-end` joined to it (`cfg.corner` = parent end id).
+        /// </summary>
+        public static List<Housing> ProfileFromEnd(Vector2 span, float offsetX, float offsetY, bool rightSide, bool half) {
+            var boxes = new List<Housing>(12);
+            float x0 = span.x;
+            float len = span.y - span.x;
+            if (len <= .01f) return boxes;
+            float toward = rightSide ? 1f : -1f;
+            float wall = toward * OpeningModuleViews.PsdWallOffset;
+            const float z0 = 1f;
+            float halfRailTop = OpeningModuleViews.PsdHalfHeight - .05f;
+            float doorH = half
+                ? halfRailTop - .12f
+                : OpeningModuleViews.PsdFullHeight - OpeningModuleViews.PsdDoorTopGap - OpeningModuleViews.PsdHeaderHeight;
+            float glassMid = z0 + doorH * .5f;
+            float cx = x0 + len * .5f;
+            float fixedFrameDepth = half ? .10f : .14f;
+            void Add(Vector3 centre, Vector3 size) {
+                var min = centre - size * .5f;
+                var max = centre + size * .5f;
+                min.x = Mathf.Max(min.x, -.5f);
+                max.x = Mathf.Min(max.x, .5f);
+                min.z = Mathf.Max(min.z, -.5f);
+                max.z = Mathf.Min(max.z, .5f);
+                if (max.x - min.x <= 1e-6f || max.y - min.y <= 1e-6f || max.z - min.z <= 1e-6f) return;
+                boxes.Add(new Housing { Min = min, Max = max });
+            }
+            if (!half) {
+                Add(OpeningModuleViews.Local(cx + offsetX, wall + offsetY, z0 + doorH + OpeningModuleViews.PsdHeaderHeight * .5f),
+                    OpeningModuleViews.LocalSize(len, .24f, OpeningModuleViews.PsdHeaderHeight));
+                Add(OpeningModuleViews.Local(cx + offsetX, wall + offsetY, z0 + OpeningModuleViews.PsdFullHeight - .025f),
+                    OpeningModuleViews.LocalSize(len, .28f, .05f));
+                Add(OpeningModuleViews.Local(cx + offsetX, wall - toward * .13f + offsetY, z0 + doorH + .012f),
+                    OpeningModuleViews.LocalSize(len, .03f, .025f));
+                float railLo = x0 + .16f;
+                float railHi = x0 + len - .16f;
+                float railLen = railHi - railLo;
+                if (railLen > .01f) {
+                    float railCx = (railLo + railHi) * .5f;
+                    Add(OpeningModuleViews.Local(railCx + offsetX, wall + offsetY, z0 + .03f),
+                        OpeningModuleViews.LocalSize(railLen, .12f, .06f));
+                    Add(OpeningModuleViews.Local(railCx + offsetX, wall + offsetY, z0 + doorH - .03f),
+                        OpeningModuleViews.LocalSize(railLen, .12f, .06f));
+                }
+            } else {
+                float railLo = x0 + .16f;
+                float railHi = x0 + len - .16f;
+                float railLen = railHi - railLo;
+                if (railLen > .01f) {
+                    float railCx = (railLo + railHi) * .5f;
+                    Add(OpeningModuleViews.Local(railCx + offsetX, wall + offsetY, z0 + .03f),
+                        OpeningModuleViews.LocalSize(railLen, .08f, .06f));
+                }
+                Add(OpeningModuleViews.Local(cx + offsetX, wall + offsetY, z0 + halfRailTop - .06f),
+                    OpeningModuleViews.LocalSize(len, .08f, .12f));
+                Add(OpeningModuleViews.Local(cx + offsetX, wall + offsetY, z0 + OpeningModuleViews.PsdHalfHeight - .025f),
+                    OpeningModuleViews.LocalSize(len, .10f, .05f));
+            }
+            Add(OpeningModuleViews.Local(x0 + .08f + offsetX, wall + offsetY, glassMid),
+                OpeningModuleViews.LocalSize(.16f, fixedFrameDepth, doorH));
+            Add(OpeningModuleViews.Local(x0 + len - .08f + offsetX, wall + offsetY, glassMid),
+                OpeningModuleViews.LocalSize(.16f, fixedFrameDepth, doorH));
+            return boxes;
+        }
+
         /// <summary>Carry one box through `matrix` and take its axis-aligned bounds.</summary>
         public static Housing Transform(Housing box, Matrix4x4 matrix) {
             var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);

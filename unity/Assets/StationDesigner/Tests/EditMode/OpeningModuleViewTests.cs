@@ -3494,6 +3494,134 @@ public class OpeningModuleViewTests {
     }
 
     [Test]
+    public void PlatformEdgeAndPsdEndKeepRailsPostsAndGlassClearOfEndSnappingPillars() {
+        BuildAll(Root("psd snapping end-face clearance"));
+        var set = Set();
+
+        // 1. Full-height platform-edge: no coplanar rails, posts, or glass inside section pillars or jamb posts.
+        var run = View(set, "edge-track-1-left");
+        var runPillars = run.Boxes.Where(b => b.Part == "psd-section-pillar").ToList();
+        var runPosts = run.Boxes.Where(b => b.Part == "psd-fixed-post").ToList();
+        var runRails = run.Boxes.Where(b => b.Part == "psd-fixed-rail").ToList();
+        var runGlass = run.Boxes.Where(b => b.Part == "psd-fixed-glass").ToList();
+        Assert.IsNotEmpty(runPillars, "platform-edge emits section pillars");
+        Assert.IsNotEmpty(runPosts, "platform-edge emits doorway jamb posts");
+        Assert.IsNotEmpty(runRails, "platform-edge emits fixed rails");
+        Assert.IsNotEmpty(runGlass, "platform-edge emits fixed glass");
+
+        foreach (var pillar in runPillars) {
+            foreach (var post in runPosts) {
+                float overlapX = Math.Min(pillar.Max.x, post.Max.x) - Math.Max(pillar.Min.x, post.Min.x);
+                Assert.LessOrEqual(overlapX, 1e-4f, "platform-edge must not emit coplanar psd-fixed-post inside psd-section-pillar");
+            }
+            foreach (var rail in runRails) {
+                float overlapX = Math.Min(pillar.Max.x, rail.Max.x) - Math.Max(pillar.Min.x, rail.Min.x);
+                Assert.LessOrEqual(overlapX, 1e-4f, "platform-edge fixed rail must stop at pillar inner faces");
+            }
+            foreach (var glass in runGlass) {
+                float overlapX = Math.Min(pillar.Max.x, glass.Max.x) - Math.Max(pillar.Min.x, glass.Min.x);
+                Assert.LessOrEqual(overlapX, 1e-4f, "platform-edge fixed glass must stop at pillar inner faces");
+            }
+        }
+        foreach (var post in runPosts) {
+            foreach (var rail in runRails) {
+                float overlapX = Math.Min(post.Max.x, rail.Max.x) - Math.Max(post.Min.x, rail.Min.x);
+                Assert.LessOrEqual(overlapX, 1e-4f, "platform-edge fixed rail must stop at doorway jamb post faces");
+            }
+            foreach (var glass in runGlass) {
+                float overlapX = Math.Min(post.Max.x, glass.Max.x) - Math.Max(post.Min.x, glass.Min.x);
+                Assert.LessOrEqual(overlapX, 1e-4f, "platform-edge fixed glass must stop at doorway jamb post faces");
+            }
+        }
+
+        // 2. Continuation psd-end: glass stops at both pillar inner faces (zero coplanar end faces).
+        foreach (var id in new[] { "psd-end-655", "psd-end-729" }) {
+            var cont = View(set, id);
+            var contPillars = cont.Boxes.Where(b => b.Part == "psd-section-pillar").ToList();
+            var contGlass = cont.Boxes.Where(b => b.Glass).ToList();
+            Assert.IsNotEmpty(contPillars, id + " pillars");
+            Assert.IsNotEmpty(contGlass, id + " glass");
+            foreach (var pillar in contPillars) {
+                foreach (var glass in contGlass) {
+                    float overlapX = Math.Min(pillar.Max.x, glass.Max.x) - Math.Max(pillar.Min.x, glass.Min.x);
+                    Assert.LessOrEqual(overlapX, 1e-4f, id + " continuation glass must not overlap end pillars");
+                }
+            }
+        }
+
+        // 3. Corner psd-end: glass does not protrude past the free-end pillar.
+        foreach (var (id, oxSign) in new[] { ("psd-end-654", 1), ("psd-end-728", -1) }) {
+            var corner = View(set, id);
+            var cornerPillars = corner.Boxes.Where(b => b.Part == "psd-section-pillar").ToList();
+            var cornerGlass = corner.Boxes.Where(b => b.Glass).ToList();
+            Assert.IsNotEmpty(cornerPillars, id + " pillars");
+            Assert.IsNotEmpty(cornerGlass, id + " glass");
+            if (oxSign > 0) {
+                float freePillarInner = cornerPillars.Max(p => p.Min.x);
+                Assert.LessOrEqual(cornerGlass.Max(g => g.Max.x), freePillarInner + 1e-3f,
+                    id + " corner glass must stop at free-end pillar instead of protruding past it");
+            } else {
+                float freePillarInner = cornerPillars.Min(p => p.Max.x);
+                Assert.GreaterOrEqual(cornerGlass.Min(g => g.Min.x), freePillarInner - 1e-3f,
+                    id + " corner glass must stop at free-end pillar instead of protruding past it");
+            }
+        }
+
+        // 4. 90-degree psd-end joined to another psd-end trims opaque boxes against the parent end's housing.
+        var save = new JObject {
+            ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
+            ["savedAt"] = "2026-01-01T00:00:00.000Z",
+            ["name"] = "End-corner fixture", ["nameEn"] = "", ["city"] = "guangzhou", ["seed"] = 1,
+            ["levelBase"] = 0, ["storeyHeight"] = 5,
+            ["static"] = new JObject {
+                ["cells"] = new JArray {
+                    new JObject { ["x"] = 0, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" },
+                    new JObject { ["x"] = 1, ["y"] = 0, ["z"] = 0, ["fill"] = "solid" },
+                },
+                ["lines"] = new JArray {
+                    new JObject { ["id"] = "5", ["name"] = "5号线", ["colour"] = "#c5003e", ["psd"] = "full" },
+                },
+                ["modules"] = new JArray {
+                    new JObject {
+                        ["id"] = "end-parent", ["type"] = "psd-end",
+                        ["x"] = 0, ["y"] = 0, ["z"] = 0, ["rot"] = 0, ["w"] = 1, ["d"] = 1,
+                        ["cfg"] = new JObject { ["psd"] = "full", ["side"] = "left", ["line"] = "5" },
+                    },
+                    new JObject {
+                        ["id"] = "end-turn", ["type"] = "psd-end",
+                        ["x"] = 1, ["y"] = 0, ["z"] = 0, ["rot"] = 1, ["w"] = 1, ["d"] = 1,
+                        ["cfg"] = new JObject {
+                            ["psd"] = "full", ["side"] = "left", ["line"] = "5",
+                            ["corner"] = "end-parent", ["offset"] = new JArray(0.16, -0.16),
+                        },
+                    },
+                },
+            },
+        };
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), StationSource.None);
+        Assert.IsTrue(StationIndex.TryCreate(read.Document, out var turnIndex, out var rejection), rejection?.ToString() ?? "");
+        var station = read.Document.Modules.Select(m => m.Facts).ToArray();
+        var turnParent = Root("psd-end 90-deg corner");
+        var palette = new OpeningPalette(shader);
+        palettes.Add(palette);
+        var turnRec = turnIndex.GetModule("end-turn");
+        var turnReq = OpeningModuleViews.RequestFor(turnRec, turnIndex);
+        Assert.IsTrue(OpeningModuleViews.TryBuild(turnReq, turnRec.Facts, station, catalogue, turnParent, palette, out var turnView),
+            turnView.Diagnostic);
+        Assert.Greater(turnView.Housing.Count, 0, "90-degree psd-end corner must resolve parent psd-end housing");
+        foreach (var box in turnView.Boxes) {
+            if (box.Glass) continue;
+            foreach (var house in turnView.Housing) {
+                float ox = Math.Min(box.Max.x, house.Max.x) - Math.Max(box.Min.x, house.Min.x);
+                float oy = Math.Min(box.Max.y, house.Max.y) - Math.Max(box.Min.y, house.Min.y);
+                float oz = Math.Min(box.Max.z, house.Max.z) - Math.Max(box.Min.z, house.Min.z);
+                Assert.IsFalse(ox > 1e-5f && oy > 1e-5f && oz > 1e-5f,
+                    "end-turn " + box.Part + " overlaps parent psd-end housing");
+            }
+        }
+    }
+
+    [Test]
     public void HalfHeightPsdEndAndPlatformEdgeAvoidFloorLevelConflicts() {
         var save = new JObject {
             ["format"] = "metro-save", ["formatVersion"] = 1, ["gameVersion"] = "0.2.0",
