@@ -727,6 +727,8 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
       open: true, theme: 'studio', voidColor: '#f4f3ed', width, height,
       floors, fitXDiv: zoo ? 2.62 : 2.72, fitYDiv: zoo ? 2.16 : 2.25,
     })
+    // StationExplodedView.Open pauses the simulation; resume so offline stepping animates crowds, escalators & trains.
+    await client.call('bridge', { type: 'sim.play', payload: { playing: true } })
     fixture = await client.call('query')
     await client.call('capture.still', { path: resolve(directory, 'before.png'), width, height, compositeUi: false })
     await client.call('capture.start', { outputMp4: resolve(directory, 'raw.mp4'), width, height, fps, crf: 16, compositeUi: false })
@@ -736,6 +738,10 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     })
     recording = await client.call('capture.finish')
     motion = batch.motion
+    const afterExplodedQ = await client.call('query')
+    if (!((afterExplodedQ.simTime ?? 0) > (fixture.simTime ?? 0) + 1)) {
+      throw new Error(`${shot.id}: simulation did not advance during exploded view (${fixture.simTime} -> ${afterExplodedQ.simTime})`)
+    }
     await client.call('capture.still', { path: resolve(directory, 'after.png'), width, height, compositeUi: false })
     await client.call('setExploded', { open: false })
   } else if (shot.view === 'platform') {
@@ -846,12 +852,13 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     motion = batch.motion
     await client.call('capture.still', { path: resolve(directory, 'after.png'), width, height, compositeUi: false })
   } else if (shot.kind === 'cube') {
+    const uiScale = Math.max(1, width / 2560)
     await client.call('setPresentation', {
       quality: 'high', upscaling: 'native', theme: 'blueprint',
       activeLevel: -15, hideWalls: false, hideGround: true, hideRoof: true,
       autoCeiling: true, showLevels: false, hideUi: false, cutaway: false,
       gridVisible: false, voidColor: '#f4f3ed', hideUiCanvas: true,
-      uiWidth: width, uiHeight: height, uiScale: Math.max(1, width / 2560), publishToUi: true,
+      uiWidth: width, uiHeight: height, uiScale, publishToUi: true,
     })
     await client.call('setCamera', {
       target: [68, 15, -12], position: [120, -55, 45], fov: 45, ortho: false,
@@ -879,6 +886,9 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     await client.call('capture.still', { path: resolve(directory, 'before.png'), width, height, compositeUi: true, syncUi: true, rafs: 2 })
     await client.call('capture.start', { outputMp4: resolve(directory, 'raw.mp4'), width, height, fps, crf: 16, compositeUi: true })
 
+    // MetroEditorWebView divides raw mouse coordinates by rasterScale (uiScale), so scale CSS coords up.
+    const mx = x => x * uiScale
+    const my = y => y * uiScale
     const dragStart = 0.25
     const dragDuration = shot.seconds - 0.85
     let pressed = false
@@ -886,8 +896,8 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     for (let i = 0; i < totalFrames; i++) {
       const tSec = i / fps
       if (!pressed && tSec >= dragStart) {
-        await client.call('ui.mouse', { ev: 'move', x: cubeCenter.x, y: cubeCenter.y, button: 'none', buttons: 0, waitMs: 12, waitFrames: 1 })
-        await client.call('ui.mouse', { ev: 'down', x: cubeCenter.x, y: cubeCenter.y, button: 'left', buttons: 1, clicks: 1, waitMs: 16, waitFrames: 2 })
+        await client.call('ui.mouse', { ev: 'move', x: mx(cubeCenter.x), y: my(cubeCenter.y), button: 'none', buttons: 0, waitMs: 12, waitFrames: 1 })
+        await client.call('ui.mouse', { ev: 'down', x: mx(cubeCenter.x), y: my(cubeCenter.y), button: 'left', buttons: 1, clicks: 1, waitMs: 16, waitFrames: 2 })
         pressed = true
       } else if (pressed && !released) {
         if (tSec <= dragStart + dragDuration) {
@@ -895,15 +905,15 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
           const ease = u * u * (3 - 2 * u)
           await client.call('ui.mouse', {
             ev: 'move',
-            x: cubeCenter.x - 155 * ease,
-            y: cubeCenter.y + 55 * ease,
+            x: mx(cubeCenter.x - 155 * ease),
+            y: my(cubeCenter.y + 55 * ease),
             button: 'left', buttons: 1, waitCameraChange: true, waitFrames: 1,
           })
         } else {
           await client.call('ui.mouse', {
             ev: 'up',
-            x: cubeCenter.x - 155,
-            y: cubeCenter.y + 55,
+            x: mx(cubeCenter.x - 155),
+            y: my(cubeCenter.y + 55),
             button: 'left', buttons: 0, clicks: 1, waitMs: 16, waitFrames: 2,
           })
           released = true
@@ -912,21 +922,28 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
       await client.call('capture.frame', { simDeltaSeconds: 0, compositeUi: true, syncUi: true, syncUiRafs: 1 })
     }
     if (pressed && !released) {
-      await client.call('ui.mouse', { ev: 'up', x: cubeCenter.x - 155, y: cubeCenter.y + 55, button: 'left', buttons: 0, clicks: 1, waitFrames: 2 })
+      await client.call('ui.mouse', { ev: 'up', x: mx(cubeCenter.x - 155), y: my(cubeCenter.y + 55), button: 'left', buttons: 0, clicks: 1, waitFrames: 2 })
     }
     recording = await client.call('capture.finish')
     const afterQ = await client.call('query')
     if (afterQ.ortho) throw new Error('The view cube left perspective during Unity recording')
+    const camMoved = Math.hypot(
+      afterQ.camera[0] - fixture.camera[0],
+      afterQ.camera[1] - fixture.camera[1],
+      afterQ.camera[2] - fixture.camera[2],
+    )
+    if (!(camMoved > 5)) throw new Error(`08-cube ViewCube drag did not orbit camera (moved ${camMoved.toFixed(2)} m)`)
     events.push({ at: dragStart, sourceAt: dragStart, action: 'view-cube-orbit' })
     await client.call('capture.still', { path: resolve(directory, 'after.png'), width, height, compositeUi: true, syncUi: true, rafs: 2 })
     await client.call('ui.eval', { code: `document.body.removeAttribute('data-video-cube'); true` })
   } else if (shot.kind === 'demand') {
+    const uiScale = Math.max(1, width / 2560)
     await client.call('setPresentation', {
       quality: 'high', upscaling: 'native', theme: 'blueprint',
       activeLevel: -5, hideWalls: false, hideGround: true, hideRoof: true,
       autoCeiling: true, showLevels: false, hideUi: false, cutaway: false,
       gridVisible: false, voidColor: '#a8aaa8', hideUiCanvas: true,
-      uiWidth: width, uiHeight: height, uiScale: Math.max(1, width / 2560), publishToUi: true,
+      uiWidth: width, uiHeight: height, uiScale, publishToUi: true,
     })
     await client.call('setCamera', {
       target: [-2, -44, -4], position: [27, -96, 32], fov: 46, ortho: false,
@@ -960,6 +977,8 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     await client.call('capture.still', { path: resolve(directory, 'before.png'), width, height, compositeUi: true, syncUi: true, rafs: 2 })
     await client.call('capture.start', { outputMp4: resolve(directory, 'raw.mp4'), width, height, fps, crf: 16, compositeUi: true })
 
+    const mx = x => x * uiScale
+    const my = y => y * uiScale
     const startP = { x: sliderInfo.x + sliderInfo.w * 0.58, y: sliderInfo.y + sliderInfo.h / 2 }
     const dragStart = 0.35
     const dragEnd = 0.35 + 15 / 16
@@ -968,19 +987,19 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     for (let i = 0; i < totalFrames; i++) {
       const tDeliv = i / fps
       if (!pressed && tDeliv >= dragStart) {
-        await client.call('ui.mouse', { ev: 'move', x: startP.x, y: startP.y, button: 'none', buttons: 0, waitFrames: 1 })
-        await client.call('ui.mouse', { ev: 'down', x: startP.x, y: startP.y, button: 'left', buttons: 1, clicks: 1, waitFrames: 1 })
+        await client.call('ui.mouse', { ev: 'move', x: mx(startP.x), y: my(startP.y), button: 'none', buttons: 0, waitFrames: 1 })
+        await client.call('ui.mouse', { ev: 'down', x: mx(startP.x), y: my(startP.y), button: 'left', buttons: 1, clicks: 1, waitFrames: 1 })
         pressed = true
       } else if (pressed && !released) {
         if (tDeliv <= dragEnd) {
           const u = Math.max(0, Math.min(1, (tDeliv - dragStart) / (dragEnd - dragStart)))
           await client.call('ui.mouse', {
-            ev: 'move', x: startP.x + sliderInfo.w * 0.22 * u, y: startP.y,
+            ev: 'move', x: mx(startP.x + sliderInfo.w * 0.22 * u), y: my(startP.y),
             button: 'left', buttons: 1, waitFrames: 1,
           })
         } else {
           await client.call('ui.mouse', {
-            ev: 'up', x: startP.x + sliderInfo.w * 0.22, y: startP.y,
+            ev: 'up', x: mx(startP.x + sliderInfo.w * 0.22), y: my(startP.y),
             button: 'left', buttons: 0, clicks: 1, waitFrames: 1,
           })
           events.push({ at: tDeliv, sourceAt: tDeliv * shot.playbackRate, file: 'select.wav' })
@@ -993,7 +1012,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
       })
     }
     if (pressed && !released) {
-      await client.call('ui.mouse', { ev: 'up', x: startP.x + sliderInfo.w * 0.22, y: startP.y, button: 'left', buttons: 0, clicks: 1, waitFrames: 1 })
+      await client.call('ui.mouse', { ev: 'up', x: mx(startP.x + sliderInfo.w * 0.22), y: my(startP.y), button: 'left', buttons: 0, clicks: 1, waitFrames: 1 })
     }
     recording = await client.call('capture.finish')
     const preview = await client.call('ui.eval', {
@@ -1002,9 +1021,12 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
         const demand = Object.values(window.__metro?.getState?.().station?.demand ?? {}).map(v => v.amPeak);
         window.__metro?.getState?.().setTimePanel?.(false);
         window.__videoDemandPreview = false;
-        return { slider: Number(e?.value), demand };
+        return { slider: e ? Number(e.value) : null, demand };
       })()`,
     })
+    if (preview.slider == null || Math.abs(preview.slider - sliderInfo.value) < 0.01) {
+      throw new Error(`09-demand slider did not move (${sliderInfo.value} -> ${preview.slider})`)
+    }
     if (JSON.stringify(preview.demand) !== JSON.stringify(sliderInfo.demand)) {
       throw new Error('Demand preview changed the station demand')
     }
