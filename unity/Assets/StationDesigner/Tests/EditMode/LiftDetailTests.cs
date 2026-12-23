@@ -68,6 +68,32 @@ public class LiftDetailTests {
     }
 
     [Test]
+    public void LiftAtlasLoadsBakedHighResolutionChineseSignageAndRoundButtons() {
+        var atlas = LiftArt.Atlas();
+        Assert.IsNotNull(atlas, "lift atlas texture loads from Resources/LiftArt/lift-atlas");
+        Assert.AreEqual(2048, atlas.width, "baked lift atlas is 2048 px wide");
+        Assert.AreEqual(2048, atlas.height, "baked lift atlas is 2048 px tall");
+        var plate = LiftArt.Plate("1");
+        var button = LiftArt.Button("1");
+        Assert.AreNotEqual(plate.Y, button.Y, "round floor buttons use dedicated cells separate from square header plates");
+        Assert.GreaterOrEqual(button.Y, 768, "round button row lives in the lower atlas band");
+
+        // Cabin hand-pinch stickers and interior/exterior push buttons emit 24-segment circular discs.
+        var view = BuildLift("glass");
+        var cabinSticker = Named(view, "lift-door-leaf-sticker")
+            .FirstOrDefault(t => t.parent && t.parent.parent && t.parent.parent.name.StartsWith("cabin-door", StringComparison.Ordinal));
+        Assert.IsNotNull(cabinSticker, "cabin door wears a round hand-pinch sticker");
+        var stickerMesh = cabinSticker.GetComponent<MeshFilter>().sharedMesh;
+        Assert.AreEqual(24 * 3, stickerMesh.triangles.Length, "cabin door sticker is a 24-segment circular disc");
+
+        var cabinDecals = view.Root.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(f => f.name == "cabin-decals");
+        Assert.IsNotNull(cabinDecals, "cabin emits decal geometry for plates and round buttons");
+        // Main COP (capacity + inspection = 4 tris) + >= 7 round buttons (floor keys + open + close + bell + accessible keys) * 24 tris.
+        Assert.GreaterOrEqual(cabinDecals.sharedMesh.triangles.Length / 3, 24 * 7,
+            "cabin operating panels emit 24-segment circular discs for every push button");
+    }
+
+    [Test]
     public void TheCarFloorIsAGraniteTextureAndNoStickerCarriesTheRemovedSign() {
         foreach (var style in new[] { "glass", "steel" }) {
             var view = BuildLift(style);

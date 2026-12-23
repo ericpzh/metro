@@ -82,6 +82,7 @@ const { DOOR_SPECS } = await import('../src/sim/doors.ts')
 const { TrainSystem } = await import('../src/render/scene/systems/TrainSystem.ts')
 const { LiftSystem } = await import('../src/render/scene/systems/LiftSystem.ts')
 const { exitHeaderCanvas } = await import('../src/render/models/pieces/ExitModel.ts')
+const { buttonCell, plateCell } = await import('../src/render/models/pieces/LiftDetail.ts')
 const { CITY_STYLE_IDS } = await import('../src/sim/cityStyles.ts')
 
 test('every city renders exit plates at the aspect of the mesh for all four bay widths', () => {
@@ -1918,6 +1919,34 @@ test('glass lift guide rails stop at the underside of the top cap', () => {
   const top = (mesh) => mesh.position.z + mesh.geometry.parameters.depth / 2
   const capBottom = cap.position.z - cap.geometry.parameters.depth / 2
   assert.ok(rails.every((rail) => Math.abs(top(rail) - capBottom) < 1e-6), 'rails meet the cap underside without passing through it')
+})
+
+test('lift push buttons and cabin hand stickers use smooth round discs and dedicated button cells', () => {
+  assert.notEqual(buttonCell('1').y, plateCell('1').y, 'round button caps live in a dedicated atlas band')
+  assert.ok(buttonCell('1').y >= 768, 'round button cells sit in the lower atlas rows')
+  for (const style of ['glass', 'steel']) {
+    const mod = { ...liftExtendedUp(liftModule({ x: 4, y: 4, z: 0 }, 0, `round-${style}`, 5), 5), cfg: { rises: [5, 5], style } }
+    const { group } = build(mod)
+    let cabinStickerDiscs = 0
+    let hallButtonDiscs = 0
+    let roundButtonCyls = 0
+    group.traverse((o) => {
+      if (!o.isMesh) return
+      if (o.parent?.name === 'cabin-door-leaf' && o.geometry.type === 'CircleGeometry') {
+        cabinStickerDiscs++
+        assert.equal(o.geometry.parameters.segments, 24, `${style}: cabin hand sticker uses a 24-segment disc`)
+      } else if (o.geometry.type === 'CircleGeometry') {
+        hallButtonDiscs++
+        assert.equal(o.geometry.parameters.segments, 24, `${style}: hall push button face uses a 24-segment disc`)
+      }
+      if (o.geometry.type === 'CylinderGeometry' && o.geometry.parameters?.radialSegments === 24) {
+        roundButtonCyls++
+      }
+    })
+    assert.equal(cabinStickerDiscs, 4, `${style}: all four cabin door leaves wear a round hand sticker disc`)
+    assert.ok(hallButtonDiscs >= 1, `${style}: exterior hall call button emits a 24-segment circular face disc`)
+    assert.ok(roundButtonCyls >= 2, `${style}: exterior hall call button emits 24-segment halo ring and cap cylinders`)
+  }
 })
 
 test('an upper level whose slab is cut away under the cabin still draws its landing doors', () => {

@@ -137,6 +137,13 @@ prefab in `runtime-views.json` through `build-runtime-views.mjs` and regenerate 
   `unity/Assets/StationDesigner/Resources/StationGlazing/` shared by
   `StationGlazing` (`Pane` / `Steel`). Both `.meta` files keep sRGB, Clamp wrap
   (`wrapU/V/W: 1`), and uncompressed import (`textureCompression: 0`).
+- **Elevator signage & round button atlas (`export-lift-art.mjs`):** Renders
+  `drawLiftAtlas` from `game/src/render/models/pieces/LiftDetail.ts` onto a
+  deterministic `2048×2048` sRGB PNG under
+  `unity/Assets/StationDesigner/Resources/LiftArt/lift-atlas.png` (proper
+  Chinese/English indoor & outdoor lift stickers, LEDs, square header plates,
+  and dedicated round button faces at `y >= 768`, loaded by `LiftArt.Atlas()`).
+  Verify with `node tools/unity-assets/export-lift-art.mjs --check`.
 - **Billboard posters (`export-posters.mjs`):** Decodes `game/src/assets/posters/*.webp` into PNGs
   capped at `512 px` plus `posters.json` under `unity/Assets/StationDesigner/Resources/Posters/`.
 - **City line maps (`export-linemaps.mjs`):** Decodes `game/src/assets/linemaps/*` (all 12 cities)
@@ -163,7 +170,8 @@ prefab in `runtime-views.json` through `build-runtime-views.mjs` and regenerate 
 
 Run `node tools/unity-assets/ensure-meta.mjs` after staging textures outside Unity to pair each
 image with a `TextureImporter` `.meta`. Color artwork uses sRGB; `StationStainless/brushed-albedo.png`
-uses trilinear filtering (`filterMode: 2`) and `8×` anisotropy (`aniso: 8`), while packed finish
+uses trilinear filtering (`filterMode: 2`) and `8×` anisotropy (`aniso: 8`), `LiftArt/lift-atlas.png`
+uses trilinear filtering, `8×` anisotropy, Clamp wrap, and uncompressed import (`textureCompression: 0`), while packed finish
 surface maps (`StationFinishes/surface/`) and `StationStainless/brushed-surface.png` use linear
 data, trilinear filtering, `8×` anisotropy, and uncompressed texture import (`unity/tests/asset-meta.test.mjs`).
 

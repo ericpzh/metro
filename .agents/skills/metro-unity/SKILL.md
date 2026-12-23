@@ -373,8 +373,10 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `signal-lamp-2` unlit and recapturing lens materials for Ghost/Clear/cutaway
   visibility (`StationRailSignalTests`). Lifts are authored natively in Unity C# (`VerticalModuleViews.Lift.cs`, `LiftArt.cs` —
   modular `1×2`/`1×1` brushed steel panels with `14 mm` welding seams, polished granite
-  floor, sticker/LED atlas, `LiftAnimRig` secondary motion, warm-only cabin bulb in
-  `StationBulbLights`, `LiftDetailTests`), model 40 s cycle, 15 riders/cycle queue wait, 0/30/300 s
+  floor, baked `2048²` Chinese/English signage & round-button atlas `Resources/LiftArt/lift-atlas.png`
+  exported from `LiftDetail.ts` via `tools/unity-assets/export-lift-art.mjs`, 24-segment
+  circular push buttons and cabin `小心夹手` discs, `LiftAnimRig` secondary motion, warm-only
+  cabin bulb in `StationBulbLights`, `LiftDetailTests`), model 40 s cycle, 15 riders/cycle queue wait, 0/30/300 s
   mobility penalties, and 3-phase walk-in/ride/walk-out (`LiftPhase` 0/1/2), and
   `edit.lift.doors` (`StationHostEdits.TryPlanLiftDoorSide`) accepts all four `LiftDoorSide`
   values (`front`, `back`, `both`, `none`) in parity with `VerticalModuleViews.ServesSide`,

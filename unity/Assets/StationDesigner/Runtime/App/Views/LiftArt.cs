@@ -1,7 +1,7 @@
-// Elevator (电梯) art, painted on the CPU: the sticker/LED atlas, the car's granite
-// floor and the small material kit the lift builder draws with. Unity has no CJK
-// text painter (the web shell owns that), so Latin captions use a 5 × 7 bitmap
-// font and Chinese captions are set as pseudo-ideograph strokes at sticker scale.
+// Elevator (电梯) art: the baked 2048×2048 Chinese/English sticker, LED and round
+// push-button atlas (exported from game/src/render/models/pieces/LiftDetail.ts via
+// tools/unity-assets/export-lift-art.mjs into Resources/LiftArt/lift-atlas.png),
+// plus the car's granite floor, modular brushed stainless panels and material kit.
 
 using System;
 using System.Collections.Generic;
@@ -9,9 +9,11 @@ using UnityEngine;
 
 namespace Metro.App.Views {
     public static class LiftArt {
+        /// <summary>Logical atlas layout grid (backed by a 2048×2048 PNG at 2× scale).</summary>
         public const int Size = 1024;
+        public const string AtlasResourcePath = "LiftArt/lift-atlas";
 
-        /// <summary>One rectangle of the atlas in top-down pixels.</summary>
+        /// <summary>One rectangle of the atlas in top-down logical pixels.</summary>
         public readonly struct Cell {
             public readonly int X, Y, W, H;
             public Cell(int x, int y, int w, int h) { X = x; Y = y; W = w; H = h; }
@@ -35,8 +37,10 @@ namespace Metro.App.Views {
         static Cell Slot(int i, int y0) => new Cell(i % 16 * 64, y0 + i / 16 * 64, 64, 64);
         /// <summary>Orange-on-black LED digits (hall and car position indicators).</summary>
         public static Cell Led(string label) => Slot(LabelIndex(label), 0);
-        /// <summary>Black-on-satin floor plates (header number, button caps).</summary>
+        /// <summary>Black-on-satin square floor plates (landing header number).</summary>
         public static Cell Plate(string label) => Slot(LabelIndex(label), 128);
+        /// <summary>Round brushed stainless push-button faces (car floor keys).</summary>
+        public static Cell Button(string label) => Slot(LabelIndex(label), 768);
 
         public static readonly Cell ArrowUp = new Cell(0, 256, 64, 64);
         public static readonly Cell ArrowDown = new Cell(64, 256, 64, 64);
@@ -76,21 +80,15 @@ namespace Metro.App.Views {
         sealed class Painter {
             public readonly int W, H;
             public readonly Color32[] Px;
-            /// <summary>Optional clip rectangle (top-down pixels); drawing outside it is dropped.</summary>
-            int clipX0, clipY0, clipX1, clipY1;
-
-            public void Clip(Cell c) { clipX0 = c.X; clipY0 = c.Y; clipX1 = c.X + c.W; clipY1 = c.Y + c.H; }
-            public void Unclip() { clipX0 = 0; clipY0 = 0; clipX1 = W; clipY1 = H; }
 
             public Painter(int w, int h, Color32 fill) {
                 W = w; H = h;
-                clipX1 = w; clipY1 = h;
                 Px = new Color32[w * h];
                 for (int i = 0; i < Px.Length; i++) Px[i] = fill;
             }
 
             public void Blend(int x, int y, Color32 c, float a) {
-                if (x < clipX0 || x >= clipX1 || y < clipY0 || y >= clipY1 || a <= 0f) return;
+                if (x < 0 || x >= W || y < 0 || y >= H || a <= 0f) return;
                 a = Mathf.Min(1f, a) * c.a / 255f;
                 int i = (H - 1 - y) * W + x;
                 var d = Px[i];
@@ -102,195 +100,18 @@ namespace Metro.App.Views {
                 int x0 = Mathf.RoundToInt(x), y0 = Mathf.RoundToInt(y), x1 = Mathf.RoundToInt(x + w), y1 = Mathf.RoundToInt(y + h);
                 for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) Blend(i, j, c, 1f);
             }
-
-            public void Frame(float x, float y, float w, float h, float t, Color32 c) {
-                Rect(x, y, w, t, c); Rect(x, y + h - t, w, t, c); Rect(x, y, t, h, c); Rect(x + w - t, y, t, h, c);
-            }
-
-            public void Disc(float cx, float cy, float r, Color32 c) {
-                for (int j = Mathf.FloorToInt(cy - r - 1); j <= Mathf.CeilToInt(cy + r + 1); j++)
-                    for (int i = Mathf.FloorToInt(cx - r - 1); i <= Mathf.CeilToInt(cx + r + 1); i++) {
-                        float d = Mathf.Sqrt((i + .5f - cx) * (i + .5f - cx) + (j + .5f - cy) * (j + .5f - cy));
-                        Blend(i, j, c, r - d + .5f);
-                    }
-            }
-
-            public void Ring(float cx, float cy, float r, float t, Color32 c) {
-                float outer = r + t * .5f;
-                for (int j = Mathf.FloorToInt(cy - outer - 1); j <= Mathf.CeilToInt(cy + outer + 1); j++)
-                    for (int i = Mathf.FloorToInt(cx - outer - 1); i <= Mathf.CeilToInt(cx + outer + 1); i++) {
-                        float d = Mathf.Sqrt((i + .5f - cx) * (i + .5f - cx) + (j + .5f - cy) * (j + .5f - cy));
-                        Blend(i, j, c, t * .5f - Mathf.Abs(d - r) + .5f);
-                    }
-            }
-
-            public void Seg(float x0, float y0, float x1, float y1, float t, Color32 c) {
-                float dx = x1 - x0, dy = y1 - y0, len2 = Mathf.Max(1e-6f, dx * dx + dy * dy), pad = t * .5f + 1f;
-                for (int j = Mathf.FloorToInt(Mathf.Min(y0, y1) - pad); j <= Mathf.CeilToInt(Mathf.Max(y0, y1) + pad); j++)
-                    for (int i = Mathf.FloorToInt(Mathf.Min(x0, x1) - pad); i <= Mathf.CeilToInt(Mathf.Max(x0, x1) + pad); i++) {
-                        float px = i + .5f - x0, py = j + .5f - y0;
-                        float s = Mathf.Clamp01((px * dx + py * dy) / len2);
-                        float ex = px - dx * s, ey = py - dy * s;
-                        Blend(i, j, c, t * .5f - Mathf.Sqrt(ex * ex + ey * ey) + .5f);
-                    }
-            }
-
-            /// <summary>Even-odd polygon, 3 × 3 supersampled.</summary>
-            public void Poly(float[] p, Color32 c) {
-                float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
-                for (int k = 0; k < p.Length; k += 2) {
-                    minX = Mathf.Min(minX, p[k]); maxX = Mathf.Max(maxX, p[k]);
-                    minY = Mathf.Min(minY, p[k + 1]); maxY = Mathf.Max(maxY, p[k + 1]);
-                }
-                for (int j = Mathf.FloorToInt(minY); j <= Mathf.CeilToInt(maxY); j++)
-                    for (int i = Mathf.FloorToInt(minX); i <= Mathf.CeilToInt(maxX); i++) {
-                        int hit = 0;
-                        for (int sy = 0; sy < 3; sy++) for (int sx = 0; sx < 3; sx++)
-                            if (Inside(p, i + (sx + .5f) / 3f, j + (sy + .5f) / 3f)) hit++;
-                        Blend(i, j, c, hit / 9f);
-                    }
-            }
-
-            static bool Inside(float[] p, float x, float y) {
-                bool inside = false;
-                for (int a = 0, b = p.Length - 2; a < p.Length; b = a, a += 2) {
-                    float ax = p[a], ay = p[a + 1], bx = p[b], by = p[b + 1];
-                    if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
-                }
-                return inside;
-            }
-
-            public int TextWidth(string s, int scale) => s.Length == 0 ? 0 : s.Length * 6 * scale - scale;
-
-            public void Text(string s, float cx, float top, int scale, Color32 c) {
-                float x = cx - TextWidth(s, scale) * .5f;
-                foreach (char ch in s) {
-                    if (Font.TryGetValue(ch, out var rows)) {
-                        for (int r = 0; r < 7; r++) for (int q = 0; q < 5; q++)
-                            if (rows[r][q] == '#') Rect(x + q * scale, top + r * scale, scale, scale, c);
-                    }
-                    x += 6 * scale;
-                }
-            }
-
-            /// <summary>One pseudo-ideograph: a handful of strokes in a square, seeded by <paramref name="seed"/>.</summary>
-            public void Hanzi(float x, float y, float s, int seed, Color32 c) {
-                var r = new System.Random(seed);
-                float t = Mathf.Max(1f, s * .09f);
-                int horizontals = 2 + r.Next(3), verticals = 1 + r.Next(2);
-                for (int k = 0; k < horizontals; k++) {
-                    float yy = y + s * (.12f + .76f * (k + .5f) / horizontals);
-                    float a = x + s * (.06f + .2f * (float)r.NextDouble()), b = x + s * (.74f + .2f * (float)r.NextDouble());
-                    Seg(a, yy, b, yy, t, c);
-                }
-                for (int k = 0; k < verticals; k++) {
-                    float xx = x + s * (.25f + .5f * (k + (float)r.NextDouble() * .6f) / verticals);
-                    Seg(xx, y + s * .08f, xx + s * ((float)r.NextDouble() - .5f) * .2f, y + s * .92f, t, c);
-                }
-            }
-
-            /// <summary>A centred line of pseudo-ideographs, the stand-in for Chinese captions.</summary>
-            public void Hanzis(float cx, float y, int count, float s, int seed, Color32 c) {
-                float x = cx - count * s * 1.08f * .5f;
-                for (int k = 0; k < count; k++) Hanzi(x + k * s * 1.08f, y, s, seed * 31 + k * 17, c);
-            }
-        }
-
-        static readonly Dictionary<char, string[]> Font = BuildFont();
-
-        static Dictionary<char, string[]> BuildFont() {
-            const string table =
-                "A=.###./#...#/#...#/#####/#...#/#...#/#...#;B=####./#...#/#...#/####./#...#/#...#/####.;" +
-                "C=.###./#...#/#..../#..../#..../#...#/.###.;D=####./#...#/#...#/#...#/#...#/#...#/####.;" +
-                "E=#####/#..../#..../####./#..../#..../#####;F=#####/#..../#..../####./#..../#..../#....;" +
-                "G=.###./#...#/#..../#.###/#...#/#...#/.###.;H=#...#/#...#/#...#/#####/#...#/#...#/#...#;" +
-                "I=.###./..#../..#../..#../..#../..#../.###.;J=..###/...#./...#./...#./...#./#..#./.##..;" +
-                "K=#...#/#..#./#.#../##.../#.#../#..#./#...#;L=#..../#..../#..../#..../#..../#..../#####;" +
-                "M=#...#/##.##/#.#.#/#.#.#/#...#/#...#/#...#;N=#...#/##..#/#.#.#/#..##/#...#/#...#/#...#;" +
-                "O=.###./#...#/#...#/#...#/#...#/#...#/.###.;P=####./#...#/#...#/####./#..../#..../#....;" +
-                "Q=.###./#...#/#...#/#...#/#.#.#/#..#./.##.#;R=####./#...#/#...#/####./#.#../#..#./#...#;" +
-                "S=.####/#..../#..../.###./....#/....#/####.;T=#####/..#../..#../..#../..#../..#../..#..;" +
-                "U=#...#/#...#/#...#/#...#/#...#/#...#/.###.;V=#...#/#...#/#...#/#...#/#...#/.#.#./..#..;" +
-                "W=#...#/#...#/#...#/#.#.#/#.#.#/##.##/#...#;X=#...#/#...#/.#.#./..#../.#.#./#...#/#...#;" +
-                "Y=#...#/#...#/.#.#./..#../..#../..#../..#..;Z=#####/....#/...#./..#../.#.../#..../#####;" +
-                "0=.###./#...#/#..##/#.#.#/##..#/#...#/.###.;1=..#../.##../..#../..#../..#../..#../.###.;" +
-                "2=.###./#...#/....#/...#./..#../.#.../#####;3=.###./#...#/....#/..##./....#/#...#/.###.;" +
-                "4=...#./..##./.#.#./#..#./#####/...#./...#.;5=#####/#..../####./....#/....#/#...#/.###.;" +
-                "6=..##./.#.../#..../####./#...#/#...#/.###.;7=#####/....#/...#./..#../.#.../.#.../.#...;" +
-                "8=.###./#...#/#...#/.###./#...#/#...#/.###.;9=.###./#...#/#...#/.####/....#/...#./.##..;" +
-                "!=..#../..#../..#../..#../..#../...../..#..;-=...../...../...../#####/...../...../.....;" +
-                ".=...../...../...../...../...../.##../.##..;/=....#/....#/...#./..#../.#.../#..../#....";
-            var map = new Dictionary<char, string[]> { [' '] = new[] { ".....", ".....", ".....", ".....", ".....", ".....", "....." } };
-            foreach (var entry in table.Split(';')) map[entry[0]] = entry.Substring(2).Split('/');
-            return map;
-        }
-
-        static readonly Color32 Ink = new Color32(27, 30, 34, 255);
-        static readonly Color32 White = new Color32(255, 255, 255, 255);
-        static readonly Color32 Red = new Color32(214, 32, 28, 255);
-        static readonly Color32 LedOn = new Color32(255, 106, 28, 255);
-        static readonly Color32 LedOff = new Color32(13, 9, 7, 255);
-        static readonly Color32 Satin = new Color32(215, 219, 223, 255);
-        static readonly Color32 Cap = new Color32(201, 206, 211, 255);
-        static readonly Color32 Yellow = new Color32(245, 196, 0, 255);
-        static readonly Color32 Green = new Color32(47, 168, 74, 255);
-
-        static void Fill(Painter p, Cell c, Color32 colour) => p.Rect(c.X, c.Y, c.W, c.H, colour);
-
-        static void LabelText(Painter p, Cell c, string label, Color32 colour) {
-            int scale = label.Length > 1 ? 4 : 6;
-            int h = 7 * scale;
-            p.Text(label, c.X + c.W * .5f, c.Y + (c.H - h) * .5f, scale, colour);
-        }
-
-        static void Arrow(Painter p, float cx, float cy, float s, bool up, Color32 colour) {
-            float d = up ? 1f : -1f;
-            p.Poly(new[] {
-                cx, cy - d * s * .38f, cx + s * .32f, cy + d * (-s * .02f), cx + s * .12f, cy + d * (-s * .02f),
-                cx + s * .12f, cy + d * s * .38f, cx - s * .12f, cy + d * s * .38f, cx - s * .12f, cy + d * (-s * .02f),
-                cx - s * .32f, cy + d * (-s * .02f),
-            }, colour);
-        }
-
-        static void Wheelchair(Painter p, float cx, float cy, float s, Color32 c) {
-            float t = s * .085f;
-            p.Disc(cx - s * .02f, cy - s * .38f, s * .09f, c);
-            p.Seg(cx - s * .06f, cy - s * .24f, cx - s * .06f, cy + s * .04f, t, c);
-            p.Seg(cx - s * .06f, cy + s * .04f, cx + s * .24f, cy + s * .04f, t, c);
-            p.Seg(cx + s * .24f, cy + s * .04f, cx + s * .34f, cy + s * .34f, t, c);
-            p.Seg(cx - s * .06f, cy - s * .1f, cx + s * .16f, cy - s * .1f, t, c);
-            p.Ring(cx - s * .06f, cy + s * .2f, s * .22f, t, c);
-        }
-
-        static void Hand(Painter p, float cx, float cy, float s) {
-            p.Rect(cx - s * .2f, cy - s * .05f, s * .4f, s * .38f, Ink);
-            for (int i = 0; i < 4; i++) p.Rect(cx - s * .2f + i * s * .105f, cy - s * .36f, s * .08f, s * .34f, Ink);
-            p.Seg(cx - s * .22f, cy + s * .02f, cx - s * .34f, cy - s * .16f, s * .08f, Ink);
-        }
-
-        static void Prohibition(Painter p, float cx, float cy, float r, Action icon) {
-            p.Disc(cx, cy, r, White);
-            icon?.Invoke();
-            p.Ring(cx, cy, r * .9f, r * .2f, Red);
-            p.Seg(cx - r * .64f, cy - r * .64f, cx + r * .64f, cy + r * .64f, r * .2f, Red);
-        }
-
-        static void WarningTriangle(Painter p, float cx, float cy, float s) {
-            p.Poly(new[] { cx, cy - s * .5f, cx + s * .56f, cy + s * .44f, cx - s * .56f, cy + s * .44f }, Ink);
-            p.Poly(new[] { cx, cy - s * .38f, cx + s * .45f, cy + s * .36f, cx - s * .45f, cy + s * .36f }, Yellow);
-            p.Rect(cx - s * .035f, cy - s * .12f, s * .07f, s * .27f, Ink);
-            p.Disc(cx, cy + s * .24f, s * .045f, Ink);
         }
 
         static Texture2D atlas;
 
-        /// <summary>The shared, lazily painted lift atlas.</summary>
+        /// <summary>The shared 2048×2048 lift signage/LED/button atlas loaded from Resources.</summary>
         public static Texture2D Atlas() {
             if (atlas) return atlas;
-            var p = new Painter(Size, Size, new Color32(255, 255, 255, 255));
-            p.Unclip();
-            PaintAtlas(p);
-            atlas = Upload(p, "lift-atlas", 4);
+            atlas = Resources.Load<Texture2D>(AtlasResourcePath);
+            if (atlas) return atlas;
+            Debug.LogError($"LiftArt: missing baked atlas at Resources/{AtlasResourcePath}.png (run node tools/unity-assets/export-lift-art.mjs)");
+            var p = new Painter(16, 16, new Color32(220, 224, 228, 255));
+            atlas = Upload(p, "lift-atlas-fallback", 4);
             return atlas;
         }
 
@@ -301,140 +122,6 @@ namespace Metro.App.Views {
             texture.SetPixels32(p.Px);
             texture.Apply(true, true);
             return texture;
-        }
-
-        static void PaintAtlas(Painter p) {
-            // LED floor digits and satin plate digits.
-            foreach (var label in Labels) {
-                var led = Led(label);
-                Fill(p, led, LedOff);
-                // A dim halo under the lit digits reads as LED bloom.
-                LabelText(p, new Cell(led.X + 1, led.Y, led.W, led.H), label, new Color32(255, 80, 20, 90));
-                LabelText(p, led, label, LedOn);
-                var plate = Plate(label);
-                Fill(p, plate, Satin);
-                p.Frame(plate.X + 2, plate.Y + 2, 60, 60, 3, new Color32(143, 150, 157, 255));
-                LabelText(p, plate, label, Ink);
-            }
-            // Lit direction arrows on the LED black.
-            foreach (var (cell, up) in new[] { (ArrowUp, true), (ArrowDown, false) }) {
-                Fill(p, cell, LedOff);
-                Arrow(p, cell.X + 32 + 1, cell.Y + 32, 52, up, new Color32(255, 80, 20, 90));
-                Arrow(p, cell.X + 32, cell.Y + 32, 52, up, LedOn);
-            }
-            // Engraved hall-call arrows on brushed caps.
-            foreach (var (cell, up) in new[] { (CallUp, true), (CallDown, false) }) {
-                Fill(p, cell, Cap);
-                Arrow(p, cell.X + 32, cell.Y + 32, 40, up, Ink);
-            }
-            // Door open ◀|▶ and close ▶|◀ caps.
-            foreach (var (cell, open) in new[] { (DoorOpen, true), (DoorClose, false) }) {
-                Fill(p, cell, Cap);
-                p.Rect(cell.X + 30, cell.Y + 14, 4, 36, Ink);
-                foreach (float dir in new[] { -1f, 1f }) {
-                    float tip = cell.X + 32 + dir * (open ? 26 : 6), bas = cell.X + 32 + dir * (open ? 8 : 24);
-                    p.Poly(new[] { tip, cell.Y + 32f, bas, cell.Y + 20f, bas, cell.Y + 44f }, Ink);
-                }
-            }
-            // Alarm bell cap.
-            Fill(p, Bell, Yellow);
-            p.Disc(Bell.X + 32, Bell.Y + 28, 13, Ink);
-            p.Poly(new float[] { Bell.X + 17, Bell.Y + 44, Bell.X + 19, Bell.Y + 28, Bell.X + 45, Bell.Y + 28, Bell.X + 47, Bell.Y + 44 }, Ink);
-            p.Disc(Bell.X + 32, Bell.Y + 48, 5, Ink);
-
-            // Door-leaf warning strip.
-            var dw = DoorWarning;
-            Fill(p, dw, White);
-            p.Frame(dw.X + 6, dw.Y + 6, dw.W - 12, dw.H - 12, 8, Red);
-            WarningTriangle(p, dw.X + 64, dw.Y + 52, 70);
-            Prohibition(p, dw.X + 168, dw.Y + 52, 38, () => Hand(p, dw.X + 168, dw.Y + 54, 60));
-            Prohibition(p, dw.X + 266, dw.Y + 52, 38, () => {
-                p.Disc(dw.X + 262, dw.Y + 30, 8, Ink);
-                p.Rect(dw.X + 255, dw.Y + 40, 14, 34, Ink);
-            });
-            Prohibition(p, dw.X + 340, dw.Y + 52, 30, () => p.Rect(dw.X + 330, dw.Y + 42, 20, 24, Ink));
-            p.Hanzis(dw.X + dw.W * .5f, dw.Y + 94, 6, 18, 7, Red);
-
-            // Rated-load plate.
-            var cp = Capacity;
-            Fill(p, cp, new Color32(228, 231, 234, 255));
-            p.Frame(cp.X + 4, cp.Y + 4, cp.W - 8, cp.H - 8, 4, new Color32(125, 132, 139, 255));
-            p.Text("1000KG", cp.X + cp.W * .5f, cp.Y + 20, 6, Ink);
-            p.Text("13 PERSONS", cp.X + cp.W * .5f, cp.Y + 82, 3, Ink);
-
-            // Fire-service switch: red/white stripes with a white label.
-            var fb = FireBox;
-            Fill(p, fb, White);
-            p.Clip(fb);
-            for (int i = -6; i < 12; i++) {
-                float x0 = fb.X + i * 30f;
-                p.Poly(new[] { x0, fb.Y + fb.H, x0 + 15, fb.Y + fb.H, x0 + 15 + fb.H, (float)fb.Y, x0 + fb.H, (float)fb.Y }, Red);
-            }
-            p.Unclip();
-            p.Rect(fb.X + 46, fb.Y + 30, 100, 68, White);
-            p.Text("FIRE", fb.X + 96, fb.Y + 50, 4, Red);
-
-            // Notice board.
-            var nb = Notice;
-            Fill(p, nb, White);
-            p.Rect(nb.X, nb.Y, nb.W, 84, Green);
-            p.Rect(nb.X, nb.Y + nb.H - 18, nb.W, 18, Green);
-            p.Hanzis(nb.X + nb.W * .5f, nb.Y + 12, 4, 30, 3, White);
-            p.Text("NOTICE", nb.X + nb.W * .5f, nb.Y + 54, 3, White);
-            for (int i = 0; i < 4; i++) {
-                float y = nb.Y + 104 + i * 50;
-                p.Disc(nb.X + 20, y + 10, 3, Ink);
-                p.Hanzis(nb.X + 34 + 4 * 20 * .54f, y, 4 + (i % 2), 20, 11 + i, Ink);
-                p.Rect(nb.X + 34, y + 28, 150 - i * 12, 4, new Color32(110, 115, 120, 255));
-            }
-
-            // Accessible lift sticker.
-            var ac = Accessible;
-            Fill(p, ac, White);
-            p.Rect(ac.X + 10, ac.Y + 10, ac.W - 20, ac.W - 20, new Color32(29, 95, 184, 255));
-            Wheelchair(p, ac.X + ac.W * .5f, ac.Y + ac.W * .5f + 6, 120, White);
-            p.Hanzis(ac.X + ac.W * .5f, ac.Y + 196, 5, 24, 5, Ink);
-            p.Text("ACCESSIBLE", ac.X + ac.W * .5f, ac.Y + 230, 2, Ink);
-
-            // 火灾时请勿使用电梯.
-            var nf = NoFire;
-            Fill(p, nf, White);
-            p.Frame(nf.X + 4, nf.Y + 4, nf.W - 8, nf.H - 8, 4, Red);
-            float mx = nf.X + nf.W * .5f;
-            Prohibition(p, mx, nf.Y + 90, 66, () => {
-                p.Rect(mx - 26, nf.Y + 50, 52, 74, Ink);
-                p.Rect(mx - 2, nf.Y + 54, 4, 66, White);
-                p.Poly(new[] { mx + 30, nf.Y + 124f, mx + 52, nf.Y + 96f, mx + 40, nf.Y + 70f, mx + 34, nf.Y + 92f, mx + 22, nf.Y + 96f },
-                    new Color32(240, 138, 18, 255));
-            });
-            p.Hanzis(mx, nf.Y + 170, 5, 24, 9, Red);
-            p.Text("NO USE", mx, nf.Y + 208, 3, Red);
-            p.Text("IN FIRE", mx, nf.Y + 232, 2, Red);
-
-            // Round yellow 小心夹手 sticker for the car leaves.
-            var hs = HandSticker;
-            Fill(p, hs, new Color32(184, 189, 194, 255));
-            p.Disc(hs.X + 64, hs.Y + 64, 60, Yellow);
-            p.Ring(hs.X + 64, hs.Y + 64, 54, 4, Ink);
-            Hand(p, hs.X + 64, hs.Y + 56, 62);
-            p.Hanzis(hs.X + 64, hs.Y + 92, 4, 14, 2, Ink);
-
-            // Inspection / maintenance plate.
-            var ip = Inspection;
-            Fill(p, ip, White);
-            p.Rect(ip.X, ip.Y, ip.W, 36, new Color32(43, 111, 208, 255));
-            p.Hanzis(ip.X + ip.W * .5f, ip.Y + 6, 6, 24, 4, White);
-            p.Text("2027-06", ip.X + ip.W * .5f, ip.Y + 50, 3, Ink);
-            p.Hanzis(ip.X + ip.W * .5f, ip.Y + 86, 7, 18, 8, Ink);
-
-            // 小心玻璃 Caution! Glass band.
-            var cb = CautionBand;
-            Fill(p, cb, new Color32(100, 194, 58, 255));
-            for (int i = 0; i < 2; i++) {
-                float x = cb.X + i * 512f;
-                p.Hanzis(x + 112, cb.Y + 14, 4, 34, 20 + i, new Color32(18, 51, 21, 255));
-                p.Text("CAUTION! GLASS", x + 336, cb.Y + 21, 3, new Color32(18, 51, 21, 255));
-            }
         }
 
         /* --------------------------------------------------------------- floor */
@@ -450,7 +137,6 @@ namespace Metro.App.Views {
             if (floorTexture) return floorTexture;
             const int n = 512;
             var p = new Painter(n, n, new Color32(124, 127, 130, 255));
-            p.Unclip();
             var shades = new[] { new Color32(124, 127, 130, 255), new Color32(131, 134, 138, 255), new Color32(120, 123, 127, 255), new Color32(128, 131, 134, 255) };
             int half = n / 2;
             for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
@@ -530,7 +216,6 @@ namespace Metro.App.Views {
         public static Texture2D SteelPanel2x1() {
             if (panel2x1Texture) return panel2x1Texture;
             var p = new Painter(512, 256, new Color32(188, 194, 200, 255));
-            p.Unclip();
             PaintBrushedSteel(p, 31847);
             panel2x1Texture = Upload(p, "lift-steel-panel-2x1", 8);
             return panel2x1Texture;
@@ -539,7 +224,6 @@ namespace Metro.App.Views {
         public static Texture2D SteelPanel1x1() {
             if (panel1x1Texture) return panel1x1Texture;
             var p = new Painter(256, 256, new Color32(188, 194, 200, 255));
-            p.Unclip();
             PaintBrushedSteel(p, 67129);
             panel1x1Texture = Upload(p, "lift-steel-panel-1x1", 8);
             return panel1x1Texture;
@@ -550,7 +234,6 @@ namespace Metro.App.Views {
             var cached = wide ? satin2x1Texture : satin1x1Texture;
             if (cached) return cached;
             var p = new Painter(wide ? 512 : 256, 256, new Color32(188, 194, 200, 255));
-            p.Unclip();
             PaintBrushedSteel(p, wide ? 31847 : 67129, .30f);
             var texture = Upload(p, wide ? "satin-steel-panel-2x1" : "satin-steel-panel-1x1", 8);
             if (wide) satin2x1Texture = texture;

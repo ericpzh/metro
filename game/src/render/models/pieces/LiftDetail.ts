@@ -269,7 +269,7 @@ export function drawLiftAtlas(g: CanvasRenderingContext2D): void {
     g.fillStyle = '#1c1f23'
     g.fillRect(cell.x + 30.2, cell.y + 16, 3.6, 32)
     for (const dir of [-1, 1]) {
-      const tip = open ? cell.x + 32 + dir * 23 : cell.x + 32 + dir * 6
+      const tip = open ? cell.x + 32 + dir * 21 : cell.x + 32 + dir * 6
       const base = open ? cell.x + 32 + dir * 8 : cell.x + 32 + dir * 21
       g.beginPath()
       g.moveTo(tip, cell.y + 32)
@@ -529,11 +529,11 @@ export function drawLiftAtlas(g: CanvasRenderingContext2D): void {
   g.fillRect(cb.x, cb.y, cb.w, cb.h)
   g.fillStyle = '#0f2e12'
   for (let i = 0; i < 3; i++) {
-    const x = cb.x + 170 + i * 340
-    g.font = `bold 32px ${CJK}`
-    g.fillText('小心玻璃', x - 72, cb.y + 33)
-    g.font = `bold 23px ${SANS}`
-    g.fillText('Caution! Glass', x + 78, cb.y + 34)
+    const cx = cb.x + (i + 0.5) * (cb.w / 3)
+    g.font = `bold 31px ${CJK}`
+    g.fillText('小心玻璃', cx - 78, cb.y + 33)
+    g.font = `bold 22px ${SANS}`
+    g.fillText('Caution! Glass', cx + 68, cb.y + 34)
   }
 }
 

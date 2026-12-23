@@ -198,6 +198,24 @@ namespace Metro.App.Views {
             m.TriDoc(a, c, d, outward, uvA, uvC, uvD, true);
         }
 
+        /// <summary>A round printed atlas disc: <paramref name="outward"/> picks the visible face.</summary>
+        static void DiscDecal(PartMesh m, Vector3 centre, Vector3 right, Vector3 up, float radius, LiftArt.Cell cell, Vector3 outward, int segments = 24) {
+            var r = right.normalized * radius;
+            var u = up.normalized * radius;
+            float uMid = (cell.U0 + cell.U1) * .5f, uRad = (cell.U1 - cell.U0) * .5f;
+            float vMid = (cell.VBottom + cell.VTop) * .5f, vRad = (cell.VTop - cell.VBottom) * .5f;
+            var uvCenter = new Vector2(uMid, vMid);
+            for (int i = 0; i < segments; i++) {
+                float a0 = 2f * Mathf.PI * i / segments, a1 = 2f * Mathf.PI * (i + 1) / segments;
+                float c0 = Mathf.Cos(a0), s0 = Mathf.Sin(a0), c1 = Mathf.Cos(a1), s1 = Mathf.Sin(a1);
+                var p0 = centre + r * c0 + u * s0;
+                var p1 = centre + r * c1 + u * s1;
+                var uv0 = new Vector2(uMid + c0 * uRad, vMid + s0 * vRad);
+                var uv1 = new Vector2(uMid + c1 * uRad, vMid + s1 * vRad);
+                m.TriDoc(centre, p0, p1, outward, uvCenter, uv0, uv1, true);
+            }
+        }
+
         /// <summary>A smooth-shaded round bar from <paramref name="a"/> to <paramref name="b"/>.</summary>
         static void Rod(PartMesh m, Vector3 a, Vector3 b, float radius, int segments = 10, bool capA = true, bool capB = true) {
             var axis = b - a;
@@ -223,17 +241,21 @@ namespace Metro.App.Views {
         static void FDecal(PartMesh m, in LiftPlane p, float r, float u, float o, float w, float h, LiftArt.Cell cell) =>
             Decal(m, p.At(r, u, o), p.R, p.U, w, h, cell, p.N);
 
+        static void FDiscDecal(PartMesh m, in LiftPlane p, float r, float u, float o, float radius, LiftArt.Cell cell, int segments = 24) =>
+            DiscDecal(m, p.At(r, u, o), p.R, p.U, radius, cell, p.N, segments);
+
         static void FRod(PartMesh m, in LiftPlane p, float r, float u, float o0, float o1, float radius, int segments = 12) =>
             Rod(m, p.At(r, u, o0), p.At(r, u, o1), radius, segments);
 
         /// <summary>A face frame for a wall whose outward normal is horizontal.</summary>
         static LiftPlane Face(Vector3 origin, Vector3 normal) => new LiftPlane(origin, normal, DocUp);
 
-        /// <summary>A round push button: dark halo ring, brushed cap and its engraved glyph.</summary>
-        static void PushButton(LiftBins bins, in LiftPlane p, LiftArt.Cell glyph, float r, float u, float radius = .016f) {
-            FRod(bins.Black, p, r, u, 0f, .003f, radius + .005f);
-            FRod(bins.Steel, p, r, u, .003f, .011f, radius);
-            FDecal(bins.Decal, p, r, u, .0114f, radius * 1.3f, radius * 1.3f, glyph);
+        /// <summary>A round push button: smooth dark halo ring, protruding cap and circular face disc.</summary>
+        static void PushButton(LiftBins bins, in LiftPlane p, LiftArt.Cell glyph, float r, float u, float radius = .016f, PartMesh cap = null) {
+            const int segments = 24;
+            FRod(bins.Black, p, r, u, 0f, .003f, radius + .005f, segments);
+            FRod(cap ?? bins.Steel, p, r, u, .003f, .011f, radius, segments);
+            FDiscDecal(bins.Decal, p, r, u, .0114f, radius * .96f, glyph, segments);
         }
 
         /// <summary>A position indicator: LED window, the nearest floor's digits and the travel arrows.</summary>
@@ -373,7 +395,7 @@ namespace Metro.App.Views {
             var cabinPanel = context.Material(steel ? PaletteSteel : PaletteLiftGlass);
             var cabinDress = new LiftLeafDress {
                 Glazed = !steel, FrameMaterial = context.Material(PaletteLiftSteel), StickerMaterial = c.Kit.Decal,
-                Sticker = LiftArt.HandSticker, StickerWidth = .075f, StickerHeight = .075f, StickerZ = -.04f,
+                Sticker = LiftArt.HandSticker, StickerWidth = .08f, StickerHeight = .08f, StickerZ = -.04f, RoundSticker = true,
             };
             var cabinFrontGroup = new GameObject("cabin-door-front").transform;
             cabinFrontGroup.SetParent(cabin, false);
@@ -725,6 +747,7 @@ namespace Metro.App.Views {
 
         sealed class LiftLeafDress {
             public bool Glazed;
+            public bool RoundSticker;
             public Material FrameMaterial, StickerMaterial;
             public LiftArt.Cell Sticker;
             public float StickerWidth, StickerHeight, StickerZ;
@@ -876,8 +899,12 @@ namespace Metro.App.Views {
                 var part = new PartMesh(Vector3.zero);
                 var normal = new Vector3(0f, dress.Facing, 0f);
                 var right = Vector3.Cross(-normal, DocUp);
-                Decal(part, new Vector3(0f, dress.Facing * (.0175f * k + .0015f), dress.StickerZ), right, DocUp,
-                    dress.StickerWidth * k, dress.StickerHeight, dress.Sticker, normal);
+                var pos = new Vector3(0f, dress.Facing * (.0175f * k + .0015f), dress.StickerZ);
+                if (dress.RoundSticker) {
+                    DiscDecal(part, pos, right, DocUp, dress.StickerHeight * .5f, dress.Sticker, normal, 24);
+                } else {
+                    Decal(part, pos, right, DocUp, dress.StickerWidth * k, dress.StickerHeight, dress.Sticker, normal);
+                }
                 stickerMesh = part.BuildMesh("lift door leaf sticker");
                 view.Meshes.Add(stickerMesh);
             }
@@ -1007,13 +1034,12 @@ namespace Metro.App.Views {
             int shown = Mathf.Min(order.Count, 12), rows = (shown + 1) / 2;
             for (int i = 0; i < shown; i++) {
                 var xy = FloorKey(i, shown, false);
-                PushButton(b, p, LiftArt.Plate(c.Labels[order[i]]), xy.x, xy.y);
+                PushButton(b, p, LiftArt.Button(c.Labels[order[i]]), xy.x, xy.y);
             }
             float lowest = 1.46f - (rows - 1) * .065f, doorZ = Mathf.Min(1.08f, lowest - .09f);
             PushButton(b, p, LiftArt.DoorOpen, -.045f, doorZ);
             PushButton(b, p, LiftArt.DoorClose, .045f, doorZ);
-            FRod(b.Warm, p, -.045f, doorZ - .09f, 0f, .011f, .016f);
-            FDecal(b.Decal, p, -.045f, doorZ - .09f, .0114f, .0208f, .0208f, LiftArt.Bell);
+            PushButton(b, p, LiftArt.Bell, -.045f, doorZ - .09f, cap: b.Warm);
             // Intercom grille.
             FBox(b.Black, p, .045f, doorZ - .09f, .002f, .05f, .004f, .05f);
             foreach (float dz in new[] { -.014f, 0f, .014f }) FBox(b.Steel, p, .045f, doorZ - .09f + dz, .0042f, .036f, .001f, .004f);
@@ -1045,7 +1071,7 @@ namespace Metro.App.Views {
             int shown = Mathf.Min(order.Count, 8);
             for (int i = 0; i < shown; i++) {
                 var xy = FloorKey(i, shown, true);
-                PushButton(b, p, LiftArt.Plate(c.Labels[order[i]]), xy.x, xy.y, .014f);
+                PushButton(b, p, LiftArt.Button(c.Labels[order[i]]), xy.x, xy.y, .014f);
             }
         }
 

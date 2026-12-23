@@ -971,8 +971,13 @@ and per-model triangle counts, see
   `256×256` (`1×1`) hairline-brushed stainless textures (`LiftArt.SteelPanel2x1` /
   `SteelPanel1x1`, `_Metallic = 0.42`, `_Smoothness = 0.64`) mapped with unstretched
   physical UVs (`SteelPanelBox`, `~294 px/m`, `0.87 m` module unit, `14 mm` dark
-  welding seams). Both styles share the 1024² CPU-painted sticker/LED atlas (no
-  overhead `无障碍电梯` sign), 512² polished 4-tile granite car floor, `0.065 m` foot
+  welding seams). Both styles share the baked `2048²` Chinese/English signage, LED,
+  and round-button atlas (`Resources/LiftArt/lift-atlas.png`, exported from Web's
+  `LiftDetail.ts` via `tools/unity-assets/export-lift-art.mjs` with dedicated
+  `LiftArt.Button` cells at `y >= 768` separate from square `LiftArt.Plate` header
+  plates; no overhead `无障碍电梯` sign), 24-segment circular push buttons (`PushButton`
+  + `FDiscDecal`, including the yellow alarm bell with dark halo bezel) and 24-segment
+  circular cabin `小心夹手` discs (no square grey background), 512² polished 4-tile granite car floor, `0.065 m` foot
   ring beneath the `0.07 m` doorway sill, `2.58 m` flush portal header, full car
   interior + car-top kit, and `LiftAnimRig` (counterweight, ropes, sheave, arrows,
   and floor displays posed from `ApplyLift`). `StationBulbLights` emits only the

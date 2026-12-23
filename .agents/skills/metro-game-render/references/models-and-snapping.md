@@ -124,8 +124,13 @@ orchestration and [batching-and-lod.md](batching-and-lod.md) for LOD/batching ru
   secondary rig (`animateLift` driven by `LiftSystem`: counterweight 1:1 opposite
   car, dynamically scaled hoist ropes, rotating sheave, travel direction arrows,
   and nearest-floor LED displays; moving parts excluded from `EquipmentBatches`
-  via `liftMovingParts`). Both finishes share the 1024² sticker/LED atlas (no
-  overhead `无障碍电梯` sign), 1024² polished 4-tile granite car floor, full cabin
+  via `liftMovingParts`). Both finishes share the `2048²` Chinese/English sticker,
+  LED, and round-button atlas (`drawLiftAtlas`, `LIFT_ATLAS_LOGICAL = 1024`,
+  `LIFT_ATLAS_SIZE = 2048`, dedicated `buttonCell` row at `y >= 768` separate from
+  square `plateCell` header plates, also baked to Unity `Resources/LiftArt/lift-atlas.png`
+  via `tools/unity-assets/export-lift-art.mjs`; no overhead `无障碍电梯` sign),
+  smooth 24-segment circular push buttons (`pushButton` + `atlasDisc`) and circular
+  cabin `小心夹手` door stickers, 1024² polished 4-tile granite car floor, full cabin
   interior (ceiling diffuser/downlights/CCTV dome, handrails, main COP + tilted
   accessible panel), car-top kit, and `2.58 m` flush landing portals. Glass shafts
   draw an internal steel frame with point-fixed spiders and manifestation/caution
