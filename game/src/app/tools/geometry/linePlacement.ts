@@ -64,7 +64,9 @@ export function lineSpan(modules: readonly Module[], axis: LineAxis): number {
 /**
  * Palette ids whose model defines an explicit viewing, flow, or door axis along
  * local ±y (`rot = 0 / 2` points north–south / y, `rot = 1 / 3` points east–west / x).
- * On drag these align that axis **with** the drag direction by default; pressing R
+ * On drag these auto-align that axis by default — parallel to the drag for signs,
+ * screens, clocks, detectors, and cubicles, and perpendicular to the drag for
+ * turnstiles (`gate`, `gate-new`) so a dragged bank faces across the row. Pressing R
  * during the drag overrides the alignment and rotates freely by 90°.
  *
  * Wall-mounted variants (`monitor-wall`, `sign-wall`, `sign-bracket`) stay on their
@@ -87,19 +89,39 @@ const AXIS_DIRECTION_PALETTES: ReadonlySet<string> = new Set([
   'cubicle-toilet',
 ])
 
+/**
+ * Subset of `AXIS_DIRECTION_PALETTES` whose local ±y flow arrow stands
+ * perpendicular to a dragged row (a bank of fare gates stands side-by-side
+ * across the passenger passage direction).
+ */
+const PERPENDICULAR_AXIS_DIRECTION_PALETTES: ReadonlySet<string> = new Set([
+  'gate',
+  'gate-new',
+])
+
 /** True when a dragged palette piece has a defined local ±y axis direction. */
 export function hasDefinedAxisDirection(paletteId: string): boolean {
   return AXIS_DIRECTION_PALETTES.has(paletteId)
 }
 
+/** True when a directional palette piece aligns its local ±y axis perpendicular to the drag. */
+export function isPerpendicularAxisDirection(paletteId: string): boolean {
+  return PERPENDICULAR_AXIS_DIRECTION_PALETTES.has(paletteId)
+}
+
 /**
- * Align a piece's local ±y axis direction with `axis`: `axis = 0` (east–west / x)
- * uses odd rotations (`1` / `3`), `axis = 1` (north–south / y) uses even rotations
- * (`0` / `2`). Preserves the player's half-turn when swapping axes.
+ * Align a piece's local ±y axis direction with `axis` (or perpendicular to `axis`
+ * when `paletteId` is in `PERPENDICULAR_AXIS_DIRECTION_PALETTES`):
+ * - Parallel: `axis = 0` (east–west / x) uses odd rotations (`1` / `3`), `axis = 1`
+ *   (north–south / y) uses even rotations (`0` / `2`).
+ * - Perpendicular (turnstiles): `axis = 0` uses even rotations (`0` / `2`),
+ *   `axis = 1` uses odd rotations (`1` / `3`).
+ * Preserves the player's half-turn when swapping axes.
  */
-export function lineAxisAlignedRotation(baseRot: number, axis: LineAxis): number {
+export function lineAxisAlignedRotation(baseRot: number, axis: LineAxis, paletteId?: string): number {
   const rot = ((baseRot % 4) + 4) % 4
-  const wantParity = axis === 0 ? 1 : 0
+  const perpendicular = paletteId !== undefined && PERPENDICULAR_AXIS_DIRECTION_PALETTES.has(paletteId)
+  const wantParity = perpendicular ? (axis === 0 ? 0 : 1) : (axis === 0 ? 1 : 0)
   if (rot % 2 === wantParity) return rot
   return (rot + (rot % 2 === 0 ? 1 : 3)) % 4
 }

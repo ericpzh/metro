@@ -965,6 +965,17 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(0, StationModuleRuns.LineAxisAlignedRotation(1, 1));
             Assert.AreEqual(2, StationModuleRuns.LineAxisAlignedRotation(3, 1));
             Assert.AreEqual(0, StationModuleRuns.LineAxisAlignedRotation(0, 1));
+            foreach (var id in new[] { "gate", "gate-new" }) {
+                Assert.IsTrue(StationModuleRuns.IsPerpendicularAxisDirection(id), id + " must align perpendicular to drag");
+                Assert.AreEqual(0, StationModuleRuns.LineAxisAlignedRotation(0, 0, id));
+                Assert.AreEqual(2, StationModuleRuns.LineAxisAlignedRotation(2, 0, id));
+                Assert.AreEqual(0, StationModuleRuns.LineAxisAlignedRotation(1, 0, id));
+                Assert.AreEqual(2, StationModuleRuns.LineAxisAlignedRotation(3, 0, id));
+                Assert.AreEqual(1, StationModuleRuns.LineAxisAlignedRotation(1, 1, id));
+                Assert.AreEqual(3, StationModuleRuns.LineAxisAlignedRotation(3, 1, id));
+                Assert.AreEqual(1, StationModuleRuns.LineAxisAlignedRotation(0, 1, id));
+                Assert.AreEqual(3, StationModuleRuns.LineAxisAlignedRotation(2, 1, id));
+            }
 
             // 1. Double-sided TV dragged along X aligns viewing arrows along X ([1, 3], pitch 1+1=2 with spacing=1).
             int rot = 0;
@@ -1005,8 +1016,8 @@ namespace Metro.EditModeTests {
             CollectionAssert.AreEqual(new[] { 0, 2 }, tvs.Where(m => m.X == 2).Select(m => m.Rotation).OrderBy(r => r).ToArray());
             Assert.IsTrue(StationEditSession.TryUndo(host, out _, out var code), code);
 
-            // 2. Single-cell directional pieces align on X and Y drags.
-            foreach (var id in new[] { "gate", "metal-detector", "cubicle" }) {
+            // 2. Single-cell directional pieces align parallel on X and Y drags.
+            foreach (var id in new[] { "metal-detector", "cubicle" }) {
                 ArmModule(id, new JObject { ["rotation"] = 0, ["lineSpacing"] = 0 });
                 DragFloor(2, 6, -5, 5, 6, -5, button: 0);
                 var placedX = host.Index.Document.Modules.Where(m => m.Type == id).ToArray();
@@ -1019,6 +1030,37 @@ namespace Metro.EditModeTests {
                 var placedY = host.Index.Document.Modules.Where(m => m.Type == id).ToArray();
                 Assert.AreEqual(4, placedY.Length, id + " Y drag count");
                 Assert.IsTrue(placedY.All(m => m.Rotation == 0), id + " dragged along Y aligns to rot 0");
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+            }
+
+            // 3. Turnstiles (gate, gate-new) align their passage arrow perpendicular to X and Y drags.
+            foreach (var id in new[] { "gate", "gate-new" }) {
+                ArmModule(id, new JObject { ["rotation"] = 1, ["lineSpacing"] = 0 });
+                DragFloor(2, 6, -5, 5, 6, -5, button: 0);
+                var placedX = host.Index.Document.Modules.Where(m => m.Type == "gate").ToArray();
+                Assert.AreEqual(4, placedX.Length, id + " X drag count");
+                Assert.IsTrue(placedX.All(m => m.Rotation == 0), id + " dragged along X aligns perpendicular to rot 0");
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+
+                ArmModule(id, new JObject { ["rotation"] = 3, ["lineSpacing"] = 0 });
+                DragFloor(2, 6, -5, 5, 6, -5, button: 0);
+                var placedXFlipped = host.Index.Document.Modules.Where(m => m.Type == "gate").ToArray();
+                Assert.AreEqual(4, placedXFlipped.Length, id + " X drag flipped count");
+                Assert.IsTrue(placedXFlipped.All(m => m.Rotation == 2), id + " dragged along X preserves half-turn to rot 2");
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+
+                ArmModule(id, new JObject { ["rotation"] = 0, ["lineSpacing"] = 0 });
+                DragFloor(8, 2, -5, 8, 5, -5, button: 0);
+                var placedY = host.Index.Document.Modules.Where(m => m.Type == "gate").ToArray();
+                Assert.AreEqual(4, placedY.Length, id + " Y drag count");
+                Assert.IsTrue(placedY.All(m => m.Rotation == 1), id + " dragged along Y aligns perpendicular to rot 1");
+                Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+
+                ArmModule(id, new JObject { ["rotation"] = 2, ["lineSpacing"] = 0 });
+                DragFloor(8, 2, -5, 8, 5, -5, button: 0);
+                var placedYFlipped = host.Index.Document.Modules.Where(m => m.Type == "gate").ToArray();
+                Assert.AreEqual(4, placedYFlipped.Length, id + " Y drag flipped count");
+                Assert.IsTrue(placedYFlipped.All(m => m.Rotation == 3), id + " dragged along Y preserves half-turn to rot 3");
                 Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
             }
         }

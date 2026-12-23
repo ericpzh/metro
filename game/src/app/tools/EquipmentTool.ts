@@ -828,7 +828,7 @@ export class EquipmentTool extends ToolController {
       : manualRot !== undefined
         ? normRot(manualRot)
         : hasDefinedAxisDirection(type)
-          ? lineAxisAlignedRotation(baseRot, axis)
+          ? lineAxisAlignedRotation(baseRot, axis, type)
           : lineRunRotation(baseRot, axis, lineSpan(base, 0), lineSpan(base, 1))
     const first = rotated === baseRot ? base : this.buildLineModules(type, anchor, 'line-probe-aligned', rotated, wall)
     return { rot: rotated, step: lineStep(first, axis, st.lineSpacing) }

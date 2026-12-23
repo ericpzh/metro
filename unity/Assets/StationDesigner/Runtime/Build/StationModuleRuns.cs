@@ -176,9 +176,11 @@ namespace Metro.Build {
         /// <summary>
         /// Palette ids whose model defines an explicit viewing, flow, or door axis along local ±y
         /// (`rot = 0 / 2` points north–south / Y, `rot = 1 / 3` points east–west / X).
-        /// On drag these align that axis **with** the drag direction by default; pressing R during
-        /// the drag sets <see cref="StationPlacementRequest.ManualRotation"/> and rotates freely
-        /// by 90° (`linePlacement.ts:hasDefinedAxisDirection`).
+        /// On drag these auto-align that axis by default — parallel to the drag for signs,
+        /// screens, clocks, detectors, and cubicles, and perpendicular to the drag for turnstiles
+        /// (`gate`, `gate-new`) so a dragged bank faces across the row. Pressing R during the
+        /// drag sets <see cref="StationPlacementRequest.ManualRotation"/> and rotates freely by 90°
+        /// (`linePlacement.ts:hasDefinedAxisDirection`).
         /// </summary>
         static readonly HashSet<string> AxisDirectionPalettes = new HashSet<string>(StringComparer.Ordinal) {
             "tv",
@@ -197,18 +199,34 @@ namespace Metro.Build {
             "cubicle-toilet",
         };
 
+        /// <summary>
+        /// Subset of <see cref="AxisDirectionPalettes"/> whose local ±y flow arrow stands
+        /// perpendicular to a dragged row (a bank of fare gates stands side-by-side across the
+        /// passenger passage direction).
+        /// </summary>
+        static readonly HashSet<string> PerpendicularAxisDirectionPalettes = new HashSet<string>(StringComparer.Ordinal) {
+            "gate",
+            "gate-new",
+        };
+
         /// <summary>True when a dragged palette piece has a defined local ±y axis direction.</summary>
         public static bool HasDefinedAxisDirection(string paletteId) =>
             !string.IsNullOrEmpty(paletteId) && AxisDirectionPalettes.Contains(paletteId);
 
+        /// <summary>True when a directional palette piece aligns its local ±y axis perpendicular to the drag.</summary>
+        public static bool IsPerpendicularAxisDirection(string paletteId) =>
+            !string.IsNullOrEmpty(paletteId) && PerpendicularAxisDirectionPalettes.Contains(paletteId);
+
         /// <summary>
-        /// Align a piece's local ±y axis direction with <paramref name="axis"/>:
-        /// `axis = 0` (east–west / X) uses odd rotations (`1` / `3`), `axis = 1` (north–south / Y)
-        /// uses even rotations (`0` / `2`), preserving the player's half-turn.
+        /// Align a piece's local ±y axis direction with <paramref name="axis"/> (or perpendicular
+        /// to <paramref name="axis"/> for turnstiles in <see cref="PerpendicularAxisDirectionPalettes"/>):
+        /// parallel uses odd (`1` / `3`) on X (`axis = 0`) and even (`0` / `2`) on Y (`axis = 1`);
+        /// perpendicular uses even (`0` / `2`) on X and odd (`1` / `3`) on Y, preserving half-turn.
         /// </summary>
-        public static int LineAxisAlignedRotation(int baseRot, int axis) {
+        public static int LineAxisAlignedRotation(int baseRot, int axis, string paletteId = null) {
             int rot = StationFootprints.NormRot(baseRot);
-            int wantParity = axis == 0 ? 1 : 0;
+            bool perpendicular = IsPerpendicularAxisDirection(paletteId);
+            int wantParity = perpendicular ? (axis == 0 ? 0 : 1) : (axis == 0 ? 1 : 0);
             if (rot % 2 == wantParity) return rot;
             return (rot + (rot % 2 == 0 ? 1 : 3)) % 4;
         }
@@ -348,7 +366,7 @@ namespace Metro.Build {
                                 (template != null && (template.LockStackRotation || template.ManualRotation))
                 ? baseRot
                 : HasDefinedAxisDirection(paletteId)
-                    ? LineAxisAlignedRotation(baseRot, axis)
+                    ? LineAxisAlignedRotation(baseRot, axis, paletteId)
                     : LineRunRotation(baseRot, axis, spanX, spanY);
             if (effectiveRotation != baseRot && index != null && template != null) {
                 var alignedReq = CloneForCell(template, probeCell, effectiveRotation);
