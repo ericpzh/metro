@@ -3630,7 +3630,8 @@ namespace Metro.Sim {
             passenger.ToZ = graph.NodeZ[ride.ExitNode];
             if (ride.Kind == WalkEdgeKind.Escalator) {
                 passenger.WalkWeight = 0;
-                bool left = ride.Columns > 1 ? passenger.RideColumn > 0 : IdentityUnit(passenger.Id, 0x62a3) < 0.5;
+                double signedColumn = passenger.RideColumn * (ride.Reverse ? -1 : 1);
+                bool left = ride.Columns > 1 ? signedColumn < 0 : IdentityUnit(passenger.Id, 0x62a3) < 0.5;
                 passenger.Activity = left ? StationPassengerActivity.EscalatorLeft : StationPassengerActivity.Escalator;
                 passenger.RailVariant = (ride.Columns > 1 ? 1 : 0) + (passenger.ToZ < passenger.FromZ ? 2 : 0);
             } else {

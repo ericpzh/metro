@@ -34,10 +34,20 @@ test('all escalator riders get the lane/direction rail pose, including children 
     assert.equal(w.rng.state, rng, 'rail assignment never consumes journey randomness')
     const output = new Float32Array(riders.length * 6)
     w.writeTransfer(output)
+    const g = w.graph
+    const dx = g.nodeX[s.exitNode] - g.nodeX[s.node]
+    const dy = g.nodeY[s.exitNode] - g.nodeY[s.node]
+    const len = Math.hypot(dx, dy)
+    const cx = g.nodeX[s.node] + s.ramp.dx, cy = g.nodeY[s.node] + s.ramp.dy
     for (const [i, a] of riders.entries()) {
       const column = width === 1 ? 0 : (i % width - (width - 1) / 2) * .7
+      // Positive `across` is to the passenger's right (`(dx, dy) × +z = (dy, -dx)`).
+      const across = ((a.x - cx) * dy - (a.y - cy) * dx) / len
+      assert.ok(Math.abs(across - column) < 1e-6, `column ${column} should offset to passenger right by ${column}, got ${across}`)
+      const expected = width === 1 ? (activityChoice(a.id, 0x62a3) < .5 ? 14 : 7)
+        : across > 1e-6 ? 7 : across < -1e-6 ? 14 : 0
       assert.equal(output[i * 6 + 3], AgentState.Riding)
-      assert.equal(unpackActivity(output[i * 6 + 4])[0], width===1?(activityChoice(a.id,0x62a3)<.5?14:7):column > 0 ? 14 : 7)
+      assert.equal(unpackActivity(output[i * 6 + 4])[0], expected)
       assert.equal(a.activityVariant, (width > 1 ? 1 : 0) + (dir === 'down' ? 2 : 0))
     }
     if(width===1)assert.equal(new Set(riders.map(a=>a.activity)).size,2,'narrow runs use both reachable rails')
@@ -46,7 +56,11 @@ test('all escalator riders get the lane/direction rail pose, including children 
     w.tick = Math.ceil(riders[0].activityTotal) + 2
     for (const a of riders) a.rideT = .5
     w.writeTransfer(output)
-    for (let i = 0; i < riders.length; i++) assert.ok([7, 14].includes(unpackActivity(output[i * 6 + 4])[0]))
+    for (let i = 0; i < riders.length; i++) {
+      const act = unpackActivity(output[i * 6 + 4])[0]
+      if (width === 3 && i % 3 === 1) assert.equal(act, 0, 'middle lane of a 3 m escalator cannot reach either rail')
+      else assert.ok([7, 14].includes(act))
+    }
     w.stepRide(riders[0])
     assert.equal(riders[0].activity, 0, 'the rail reach releases on arrival')
   }

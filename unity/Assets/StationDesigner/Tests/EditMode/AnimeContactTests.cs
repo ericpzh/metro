@@ -222,6 +222,12 @@ namespace Metro.Tests {
                     Assert.That(Mathf.Abs(wrist.x), Is.EqualTo(half).Within(.035f), $"{body} {reverse} {half} {wrist:F3}");
                 }
             }
+            var purseRight = Enumerable.Range(1, 2000).Select(AnimePeopleGenerator.GeneratePassenger)
+                .First(s => s.HasHandHeldBag && AnimeOutfitCatalog.BagSide(s.BagId) == "right");
+            double wideTime = 8.0 / 23.0 * 10.0;
+            Assert.AreEqual(PassengerActivity.EscalatorLeft, AnimePeopleGenerator.DisplayedActivity(PassengerActivity.Escalator, in purseRight, 0));
+            Assert.AreEqual(PassengerActivity.Walk, AnimePeopleGenerator.DisplayedActivity(PassengerActivity.Escalator, in purseRight, wideTime));
+            Assert.AreEqual(PassengerActivity.EscalatorLeft, AnimePeopleGenerator.DisplayedActivity(PassengerActivity.EscalatorLeft, in purseRight, wideTime));
         }
 
         [Test]

@@ -535,12 +535,25 @@ public class StationServiceFrameTests {
         Assert.Less(Array.IndexOf(workspace.AdjTo[lane0], outsideNorth), 0, "north balustrade blocks sideways walk");
         Assert.Less(Array.IndexOf(workspace.AdjTo[lane1], outsideSouth), 0, "south balustrade blocks sideways walk");
 
-        // Run live passengers across the wide escalator: no passenger may jump > 1.35 m when starting the ride.
+        // Run live passengers across the wide escalator: no passenger may jump > 1.35 m when starting the ride,
+        // and each lane must raise the arm on its adjacent handrail side (right column -> Escalator, left -> EscalatorLeft).
         var session = Session(projected, services: new StationServiceOptions { ExitInRatePerHour = 36000 });
         var prev = new Dictionary<int, StationPassengerFrame>();
-        int started = 0;
+        int started = 0, sawLeft = 0, sawRight = 0;
         Run(session, 80, frame => {
             foreach (var cur in frame.Passengers) {
+                if (cur.State == StationPassengerState.Riding &&
+                    cur.ServerId.StartsWith("ride:", StringComparison.Ordinal) &&
+                    Math.Abs(cur.RideColumn) > 0.01) {
+                    double signedColumn = cur.RideColumn * (cur.RideReverse ? -1 : 1);
+                    if (signedColumn > 0) {
+                        Assert.AreEqual(StationPassengerActivity.Escalator, cur.Activity, "right lane must raise right arm");
+                        sawRight++;
+                    } else {
+                        Assert.AreEqual(StationPassengerActivity.EscalatorLeft, cur.Activity, "left lane must raise left arm");
+                        sawLeft++;
+                    }
+                }
                 if (prev.TryGetValue(cur.SimId, out var prior) &&
                     cur.State == StationPassengerState.Riding &&
                     prior.State != StationPassengerState.Riding &&
@@ -554,6 +567,8 @@ public class StationServiceFrameTests {
             foreach (var cur in frame.Passengers) prev[cur.SimId] = cur;
         });
         Assert.Greater(started, 10, "passengers rode the wide escalator smoothly");
+        Assert.Greater(sawLeft, 0, "wide escalator exercised left handrail lane");
+        Assert.Greater(sawRight, 0, "wide escalator exercised right handrail lane");
     }
 
     [Test]

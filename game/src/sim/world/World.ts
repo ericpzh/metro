@@ -2034,7 +2034,11 @@ export class World {
         a.y = a.rideFromY
         a.z = a.rideFromZ
         if (s.kind === 'escalator') {
-          a.activity = s.ramp.columns === 1 ? (activityChoice(a.id,0x62a3)<.5?14:7) : column > 0 ? 14 : 7
+          // `(dy/length, -dx/length)` points to the passenger's right, so `column > 0`
+          // stands beside the right handrail (`7`) and `column < 0` beside the left (`14`).
+          // The middle column (`column === 0`) of a 3 m run cannot reach either rail.
+          a.activity = s.ramp.columns === 1 ? (activityChoice(a.id,0x62a3)<.5?14:7)
+            : column > 0 ? 7 : column < 0 ? 14 : 0
           a.activityVariant = (s.ramp.columns > 1 ? 1 : 0) + (a.rideToZ < a.rideFromZ ? 2 : 0)
           a.activityStart = this.tick; a.activityTotal = a.rideTotal
           a.activityYaw = Math.atan2(a.rideToY-a.rideFromY,a.rideToX-a.rideFromX)

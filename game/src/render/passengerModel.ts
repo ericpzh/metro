@@ -99,7 +99,7 @@ export function passengerSpec(id: number, out?: Partial<AnimePassengerSpec>): An
   return generateAnimePassenger(id, out)
 }
 
-/** Narrow escalator runs switch belts when the requested hand carries a purse/handbag. */
+/** Narrow escalator runs switch belts when the requested hand carries a purse/handbag; wide runs drop the reach so the free arm never extends into the middle of the belt. */
 export function passengerDisplayedActivity(kind: number, idOrBagSide: number | string, time = 0): number {
   let bagType: string
   let bagSide: string
@@ -114,7 +114,7 @@ export function passengerDisplayedActivity(kind: number, idOrBagSide: number | s
   if (bagType === 'purse' || bagType === 'handbag') {
     const right = bagSide === 'right'
     const wide = Math.floor(((time / 10) * (ACTIVITY_SAMPLES - 1) + 0.01) / 6) % 2 === 1
-    if (!wide && ((kind === 7 && right) || (kind === 14 && !right))) return kind === 7 ? 14 : 7
+    if ((kind === 7 && right) || (kind === 14 && !right)) return wide ? 0 : (kind === 7 ? 14 : 7)
   }
   return kind
 }

@@ -770,8 +770,8 @@ namespace Metro.View {
             bool right = string.Equals(AnimeOutfitCatalog.BagSide(spec.BagId), "right", StringComparison.Ordinal);
             int band = (int)Math.Floor((time / 10.0 * (PassengerAppearance.ActivitySamples - 1) + 0.01) / 6.0);
             bool wide = band % 2 == 1;
-            if (!wide && (((int)activity == 7 && right) || ((int)activity == 14 && !right))) {
-                return activity == PassengerActivity.Escalator ? PassengerActivity.EscalatorLeft : PassengerActivity.Escalator;
+            if (((int)activity == 7 && right) || ((int)activity == 14 && !right)) {
+                return wide ? PassengerActivity.Walk : (activity == PassengerActivity.Escalator ? PassengerActivity.EscalatorLeft : PassengerActivity.Escalator);
             }
             return activity;
         }

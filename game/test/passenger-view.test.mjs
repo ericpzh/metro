@@ -68,8 +68,9 @@ test('action handedness is stable, varied, and always leaves a hand-owned bag al
   }
  }
  const purseRight = (() => { for (let id = 0; id < 2000; id++) { const s = passengerSpec(id); if (s.bagType === 'purse' && s.bagSide === 'right') return id } })()
- assert.equal(passengerDisplayedActivity(7, purseRight, 8 / 23 * 10), 7, 'a wide run keeps its physical rail target')
- assert.equal(passengerActionMode(7, 0, purseRight), 2, 'the free hand reaches across to that same target')
+ assert.equal(passengerDisplayedActivity(7, purseRight, 8 / 23 * 10), 0, 'a wide run drops the reach when the rail-side hand holds a purse instead of reaching into the middle')
+ assert.equal(passengerDisplayedActivity(14, purseRight, 8 / 23 * 10), 14, 'a wide run keeps reaching when the free hand is beside the rail')
+ assert.equal(passengerActionMode(14, 0, purseRight), 2, 'the free left hand holds the left rail')
 })
 
 test('the followed eye tracks the selected short-legged seated pelvis and recovers on standing',()=>{

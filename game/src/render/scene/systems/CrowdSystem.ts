@@ -942,8 +942,9 @@ export class CrowdSystem extends SceneSystem {
         activity[2] = priorActivity[2]
       }
       const spec = this.agentSpecs[i] ?? passengerSpec(id, this.specScratch)
+      const rawActivityKind = activityKind
       activityKind = passengerDisplayedActivity(activityKind, id, activityTime)
-      if (activityKind && activityKind !== 5 && activityKind !== 6 && activityKind !== 11) this.yaws[i] = activity[2]
+      if (rawActivityKind && rawActivityKind !== 5 && rawActivityKind !== 6 && rawActivityKind !== 11) this.yaws[i] = activity[2]
       const travelled = passengerWalkDistance(this.cur[o + 3], dx, dy, cz - pz)
       const moving = travelled > 1e-5 ? 1 : 0
       this.gaitWeights[i] += (moving - this.gaitWeights[i]) * Math.min(1, dt * 12)
