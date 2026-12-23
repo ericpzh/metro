@@ -187,7 +187,7 @@ export class AgentPool {
     a.pathIdx = 0
     a.fromNode = -1
     a.destNode = -1
-    a.needs = { stepFree: this.rng.chance(0.03), luggage: this.rng.chance(0.08) }
+    a.needs = { stepFree: this.rng.chance(0), luggage: this.rng.chance(0.08) }
     a.group = 1
     a.comfort = 1
     a.server = -1

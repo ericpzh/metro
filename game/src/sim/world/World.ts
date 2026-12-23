@@ -151,6 +151,12 @@ const ROUTE_TAIL_MEMO_MAX = 256
 const TRAIN_STEP_S = 0.8
 /** Relaxation of the crowd collision pass: how much of an overlap to resolve per tick. */
 const SEPARATION_RELAX = 0.5
+/** Staggered keep-right lateral column offsets (metres) for 1 m, 2 m, and 3 m stair flights. */
+const STAIR_COLUMN_OFFSETS: readonly (readonly number[])[] = [
+  [0.17],
+  [0.22, 0.58],
+  [0.22, 0.62, 1.02],
+]
 /** Ceiling on a single agent's collision displacement in one tick, m. */
 const SEPARATION_MAX = 0.6
 /**
@@ -581,7 +587,6 @@ export class World {
       s.activeCustomer = undefined
       if (s.ramp) {
         s.ramp.next = 0
-        if (s.ramp.traffic) { s.ramp.traffic.direction = -1; s.ramp.traffic.until = 0 }
       }
       if (s.lift) {
         const car = s.lift
@@ -1692,11 +1697,6 @@ export class World {
       // correct at any step size.
       s.cooldown -= dt
       while (s.cooldown <= 0 && s.queue.length > 0) {
-        const traffic = s.ramp?.traffic
-        if (traffic && traffic.direction !== s.id && traffic.until > this.simTime) {
-          s.cooldown = 0
-          break
-        }
         const head = this.pool.all().get(s.queue[0])
         if (s.kind === 'door' && head && !head.dead &&
           Math.hypot(head.x - this.graph.nodeX[s.node], head.y - this.graph.nodeY[s.node]) > PLATFORM_BOARD_APPROACH) {
@@ -2013,9 +2013,14 @@ export class World {
         const dx = g.nodeX[s.exitNode] - g.nodeX[s.node]
         const dy = g.nodeY[s.exitNode] - g.nodeY[s.node]
         const length = Math.hypot(dx, dy)
-        const column = s.ramp.columns === 1 ? 0
-          : s.kind === 'stair' ? RAMP_PASSENGER_COLUMN_SPACING / 2
-          : (s.ramp.next++ % s.ramp.columns - (s.ramp.columns - 1) / 2) * RAMP_PASSENGER_COLUMN_SPACING
+        let column: number
+        if (s.kind === 'stair') {
+          const cols = STAIR_COLUMN_OFFSETS[Math.max(0, Math.min(STAIR_COLUMN_OFFSETS.length - 1, s.ramp.columns - 1))]
+          column = cols[s.ramp.next++ % cols.length]
+        } else {
+          column = s.ramp.columns === 1 ? 0
+            : (s.ramp.next++ % s.ramp.columns - (s.ramp.columns - 1) / 2) * RAMP_PASSENGER_COLUMN_SPACING
+        }
         const ox = s.ramp.dx + (length > 0 ? dy / length * column : 0)
         const oy = s.ramp.dy - (length > 0 ? dx / length * column : 0)
         a.rideFromX = g.nodeX[s.node] + ox
@@ -2026,10 +2031,6 @@ export class World {
         // stepRide advances a full tick after boarding. Preserve each service's
         // time within that tick so single-file riders never stack (§5.1).
         a.rideT += SIM_DT + s.cooldown
-        if (s.ramp.traffic) {
-          s.ramp.traffic.direction = s.id
-          s.ramp.traffic.until = this.simTime + a.rideTotal + s.cooldown
-        }
         a.x = a.rideFromX
         a.y = a.rideFromY
         a.z = a.rideFromZ
@@ -2324,6 +2325,7 @@ export class World {
       gateCabinetMoveClear(this.gateField, a.x, a.y, x, y, floorZ) &&
       roadMoveClear(this.roads, a.x, a.y, x, y, floorZ) &&
       rampMoveClear(g.rampWalls, a.x, a.y, x, y, floorZ) &&
+      rampMoveClear(g.glassWalls, a.x, a.y, x, y, floorZ) &&
       (!staffDoorWalls || rampMoveClear(staffDoorWalls, a.x, a.y, x, y, floorZ)) &&
       (!holdApproach || rampMoveClear(g.rampWalls, x, y, g.nodeX[target!], g.nodeY[target!], floorZ))
     if (clear(nx, ny)) {
@@ -2851,30 +2853,53 @@ export class World {
     const previous = a.pathIdx > 0 ? a.path[a.pathIdx - 1] : target
     // Centre passengers walking into or out of a turnstile on the 0.70 m clear
     // channel (+0.15 m away from the stainless cabinet) so they pass straight
-    // through the wing leaves without grazing the housing.
+    // through the wing leaves without grazing the housing. If a served waiter
+    // fanned out laterally beside a neighbouring gate, align with the approach
+    // mouth first so it never cuts diagonally into an adjacent cabinet.
+    let gateApproachRedirect = false
     if (steering === target) {
       const targetSrv = g.serverForNode.get(target)
       const prevSrv = g.serverForNode.get(previous)
-      const passGateId =
-        targetSrv !== undefined && g.servers[targetSrv].kind === 'gate' && a.servedFor === targetSrv
-          ? targetSrv
-          : prevSrv !== undefined && g.servers[prevSrv].kind === 'gate' && a.servedFor === prevSrv
-            ? prevSrv
-            : -1
+      const enteringServedGate = targetSrv !== undefined && g.servers[targetSrv].kind === 'gate' && a.servedFor === targetSrv
+      const passGateId = enteringServedGate
+        ? targetSrv
+        : prevSrv !== undefined && g.servers[prevSrv].kind === 'gate' && a.servedFor === prevSrv
+          ? prevSrv
+          : -1
       if (passGateId >= 0) {
         const geo = this.gateField.byServer.get(passGateId)
         if (geo && geo.rotAligned) {
           tx += geo.lx * geo.laneCenterU
           ty += geo.ly * geo.laneCenterU
+          if (enteringServedGate) {
+            const u = (a.x - tx) * geo.lx + (a.y - ty) * geo.ly
+            const directClear = gateCabinetMoveClear(this.gateField, a.x, a.y, tx, ty, walkFloorZ)
+            if (Math.abs(u) > 0.25 || !directClear) {
+              const sideSign = gateWaitSideSign(g, geo, a.gateWaitNode, a.x, a.y, a.gateDir)
+              const v = (a.x - geo.gx) * geo.fx + (a.y - geo.gy) * geo.fy
+              if (v * sideSign < 0.72) {
+                // Step back outside the neighbouring gate's throat before sliding laterally.
+                const back = 0.95 * sideSign - v
+                tx = a.x + back * geo.fx
+                ty = a.y + back * geo.fy
+              } else {
+                tx += sideSign * geo.fx * 0.90
+                ty += sideSign * geo.fy * 0.90
+              }
+              gateApproachRedirect = true
+            }
+          }
         }
       }
     }
-    const floorCorridor = !g.serverForNode.has(target) && !g.serverForNode.has(previous) &&
+    const floorCorridor = !gateApproachRedirect && !g.serverForNode.has(target) && !g.serverForNode.has(previous) &&
       g.nodeZone[target] === g.nodeZone[previous] && Number.isInteger(tz) && Math.abs(a.z - tz) < 0.01
     // Crowd displacement (or a station edit) can put a rail between a body and
     // its next waypoint. Rejoin the graph on the reachable side (§7.2 / §10.3).
     if ((floorCorridor && !clearWalkSegment(g, a.x, a.y, tx, ty, a.z)) ||
-      !roadMoveClear(this.roads, a.x, a.y, tx, ty, walkFloorZ) || !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, walkFloorZ)) {
+      !roadMoveClear(this.roads, a.x, a.y, tx, ty, walkFloorZ) ||
+      !rampMoveClear(g.rampWalls, a.x, a.y, tx, ty, walkFloorZ) ||
+      !rampMoveClear(g.glassWalls, a.x, a.y, tx, ty, walkFloorZ)) {
       if (a.walker && this.useSparseRouting()) {
         this.sparseRouter?.claims.release(a.id)
         a.path = EMPTY_PATH
@@ -2907,7 +2932,7 @@ export class World {
     const speed = a.speed * densityDerate(m2PerPax) * screeningFactor
     const budget = speed * SIM_DT
 
-    if (dist <= budget || dist < ARRIVE) {
+    if (!gateApproachRedirect && (dist <= budget || dist < ARRIVE)) {
       // An unserved arrival joins the gate queue from outside the turnstile
       // footprint, so a waiting passenger is never snapped onto the node in the
       // middle of the lane. Once served (`a.servedFor === srv`), the passenger

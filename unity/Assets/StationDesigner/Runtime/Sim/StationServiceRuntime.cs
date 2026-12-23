@@ -39,8 +39,8 @@ namespace Metro.Sim {
         public const int MaxCars = 8;
         /// <summary>The source's boarding chance for a street passenger with a line to ride (<c>sampleTripFromStreet</c>).</summary>
         public const double BoardChance = 0.55;
-        /// <summary>The source's step-free share (<c>rng.chance(0.03)</c>).</summary>
-        public const double StepFreeChance = 0.03;
+        /// <summary>The source's step-free share (<c>rng.chance(0)</c>; 0% spawned in-game).</summary>
+        public const double StepFreeChance = 0.0;
         /// <summary>The source's luggage share (<c>rng.chance(0.08)</c>).</summary>
         public const double LuggageChance = 0.08;
         const double Dt = StationSimConstants.SimSecondsPerTick;
@@ -3551,12 +3551,27 @@ namespace Metro.Sim {
 
         const double RideApproachRadius = 0.95;
 
+        static readonly double[][] StairColumnOffsets = {
+            new[] { 0.17 },
+            new[] { 0.22, 0.58 },
+            new[] { 0.22, 0.62, 1.02 },
+        };
+
+        static double StairRideColumn(int columns, int seq, bool reverse) {
+            int tier = Math.Max(0, Math.Min(StairColumnOffsets.Length - 1, columns - 1));
+            var offsets = StairColumnOffsets[tier];
+            int idx = seq % offsets.Length;
+            if (idx < 0) idx += offsets.Length;
+            return (reverse ? -1.0 : 1.0) * offsets[idx];
+        }
+
         void RideEntryPoint(RideFact ride, Passenger passenger, out double ex, out double ey, out int entryNode) {
             ex = graph.NodeX[ride.Node];
             ey = graph.NodeY[ride.Node];
             entryNode = ride.Node;
             if (ride.Path != null && (ride.Columns > 1 || ride.Kind == WalkEdgeKind.Stair)) {
-                double col = ride.Columns > 1 && passenger != null && Math.Abs(passenger.RideColumn) > 1e-6 ? passenger.RideColumn : 0;
+                double col = (ride.Columns > 1 || ride.Kind == WalkEdgeKind.Stair) && passenger != null && Math.Abs(passenger.RideColumn) > 1e-6
+                    ? passenger.RideColumn : 0;
                 ride.Path.Sample(0, ride.Reverse, col, out double sx, out double sy, out _, out _);
                 int z2 = FloorZ2Of(graph.NodeZ[ride.Node]);
                 if (graph.TryNodeHalf((int)Math.Floor(sx), (int)Math.Floor(sy), z2, out int found)) {
@@ -3616,7 +3631,10 @@ namespace Metro.Sim {
             passenger.RideTotal = Math.Max(0.2, ride.Ride);
             passenger.RidePath = ride.Path;
             passenger.RideReverse = ride.Reverse;
-            if (ride.Columns > 1) {
+            if (ride.Kind == WalkEdgeKind.Stair) {
+                if (Math.Abs(passenger.RideColumn) < 1e-6)
+                    passenger.RideColumn = StairRideColumn(ride.Columns, ride.Served, ride.Reverse);
+            } else if (ride.Columns > 1) {
                 if (Math.Abs(passenger.RideColumn) < 1e-6)
                     passenger.RideColumn = ride.Served % 2 == 0 ? -.35 : .35;
             } else {
@@ -3955,7 +3973,9 @@ namespace Metro.Sim {
             passenger.Phase = Phase.Queuing;
             passenger.Server = ride.Server;
             passenger.ServerId = "ride:" + ride.Server;
-            passenger.RideColumn = ride.Columns > 1 ? ((ride.Served + ride.Queue.Count) % 2 == 0 ? -.35 : .35) : 0;
+            passenger.RideColumn = ride.Kind == WalkEdgeKind.Stair
+                ? StairRideColumn(ride.Columns, ride.Served + ride.Queue.Count, ride.Reverse)
+                : ride.Columns > 1 ? ((ride.Served + ride.Queue.Count) % 2 == 0 ? -.35 : .35) : 0;
             passenger.Activity = StationPassengerActivity.Wait;
             passenger.ActivityStart = simTime;
             passenger.ActivityTotal = 12;

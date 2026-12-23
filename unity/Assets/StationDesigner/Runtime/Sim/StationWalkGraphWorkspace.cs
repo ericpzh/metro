@@ -279,6 +279,7 @@ namespace Metro.Sim {
         Dictionary<long, int> virtualLandingCounts;
         HashSet<(long A, long B)> blockedLandingSeams;
         Dictionary<(long A, long B), string> staffDoorThresholds;
+        HashSet<(long A, long B)> glassCurtainSeams;
         Dictionary<long, List<RampWall>> rampWallGrid;
         bool hasAnyRampWalls;
         List<ModuleContribution> rampWallContribs;
@@ -557,6 +558,7 @@ namespace Metro.Sim {
                 ws.serverModules,
                 (ax, ay, az) => ws.IsAuthoredSolid(ax, ay, az));
             ws.staffDoorThresholds = StationWalkGraphBuilder.ComputeStaffDoorThresholds(ws.serverModules);
+            ws.glassCurtainSeams = StationWalkGraphBuilder.ComputeGlassCurtainBarriers(ws.serverModules, out _);
 
             ws.nodeCount = coords.Count;
             ws.nodeCoord = coords.ToArray();
@@ -1027,6 +1029,9 @@ namespace Metro.Sim {
             next.staffDoorThresholds = recomputeStaffDoors
                 ? StationWalkGraphBuilder.ComputeStaffDoorThresholds(next.serverModules)
                 : staffDoorThresholds;
+            next.glassCurtainSeams = recomputeStaffDoors
+                ? StationWalkGraphBuilder.ComputeGlassCurtainBarriers(next.serverModules, out _)
+                : glassCurtainSeams;
 
             // 3. Expand candidate node coordinates: every dirty cell (x,y,z2) and (x,y,z2-2) underneath it:
             var candidateCoords = new List<long>(dirtyCellCoords.Count * 2);
@@ -1374,6 +1379,23 @@ namespace Metro.Sim {
                         if (staffDoorThresholds == null || !staffDoorThresholds.ContainsKey(kv.Key)) {
                             TouchDoorCoord(kv.Key.A, closed: true);
                             TouchDoorCoord(kv.Key.B, closed: true);
+                        }
+                    }
+                }
+                if (glassCurtainSeams != null) {
+                    foreach (var seam in glassCurtainSeams) {
+                        if (next.glassCurtainSeams == null || !next.glassCurtainSeams.Contains(seam)) {
+                            TouchDoorCoord(seam.A, closed: false);
+                            TouchDoorCoord(seam.B, closed: false);
+                            connectivityIncreased = true;
+                        }
+                    }
+                }
+                if (next.glassCurtainSeams != null) {
+                    foreach (var seam in next.glassCurtainSeams) {
+                        if (glassCurtainSeams == null || !glassCurtainSeams.Contains(seam)) {
+                            TouchDoorCoord(seam.A, closed: true);
+                            TouchDoorCoord(seam.B, closed: true);
                         }
                     }
                 }
@@ -1874,6 +1896,7 @@ namespace Metro.Sim {
                         toLane.FareMode.HasValue, toLane.FareMode.GetValueOrDefault(), zoneI, nodeZone[j], options.ZoneBarriers)) continue;
                 if (CrossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                 if (blockedLandingSeams != null && blockedLandingSeams.Contains((pkI, pkJ))) continue;
+                if (glassCurtainSeams != null && glassCurtainSeams.Contains((pkI, pkJ))) continue;
                 if (staffDoorThresholds != null && staffDoorThresholds.ContainsKey((pkI, pkJ))) continue;
                 double spd = (speedI + nodeSpeed[j]) * 0.5;
                 to.Add(j);
@@ -1914,6 +1937,9 @@ namespace Metro.Sim {
                 if (blockedLandingSeams != null &&
                     (blockedLandingSeams.Contains((nodeCoord[a], pkJ)) ||
                      blockedLandingSeams.Contains((nodeCoord[b], pkJ)))) continue;
+                if (glassCurtainSeams != null &&
+                    (glassCurtainSeams.Contains((nodeCoord[a], pkJ)) ||
+                     glassCurtainSeams.Contains((nodeCoord[b], pkJ)))) continue;
                 if (staffDoorThresholds != null &&
                     (staffDoorThresholds.ContainsKey((nodeCoord[a], pkJ)) ||
                      staffDoorThresholds.ContainsKey((nodeCoord[b], pkJ)))) continue;
@@ -2556,20 +2582,40 @@ namespace Metro.Sim {
                         double length = Math.Sqrt(dx * dx + dy * dy);
                         if (length >= 1e-6) {
                             StationWalkGraphBuilder.EscalatorCenterShift(module, widthBlocks, length, out double shiftX, out double shiftY);
-                            double ax = module.FromX + 0.5 + shiftX, ay = module.FromY + 0.5 + shiftY;
-                            double ux = dx / length, uy = dy / length;
+                            bool swap = module.FromZ > module.ToZ;
+                            double lowX = (swap ? module.ToX : module.FromX) + 0.5 + shiftX;
+                            double lowY = (swap ? module.ToY : module.FromY) + 0.5 + shiftY;
+                            int lowZ = swap ? module.ToZ : module.FromZ;
+                            int highZ = swap ? module.FromZ : module.ToZ;
+                            double ux = (swap ? -dx : dx) / length, uy = (swap ? -dy : dy) / length;
+                            double rise = highZ - lowZ;
                             const double extend = 0.6;
-                            var rw = new RampWall[2];
-                            int rwi = 0;
+                            const double heightBand = 2.2;
+                            var rwList = new List<RampWall>(Math.Max(2, (highZ - lowZ + 1) * 2));
                             for (int s = 1; s >= -1; s -= 2) {
                                 double ox = -uy * half * s, oy = ux * half * s;
-                                rw[rwi++] = new RampWall {
-                                    Ax = ax - ux * extend + ox, Ay = ay - uy * extend + oy,
-                                    Bx = ax + dx + ux * extend + ox, By = ay + dy + uy * extend + oy,
-                                    Z0 = Math.Min(module.FromZ, module.ToZ), Z1 = Math.Max(module.FromZ, module.ToZ),
-                                };
+                                if (rise <= 1e-6) {
+                                    rwList.Add(new RampWall {
+                                        Ax = lowX - ux * extend + ox, Ay = lowY - uy * extend + oy,
+                                        Bx = lowX + ux * (length + extend) + ox, By = lowY + uy * (length + extend) + oy,
+                                        Z0 = lowZ, Z1 = lowZ,
+                                    });
+                                } else {
+                                    for (int fz = lowZ; fz <= highZ; fz++) {
+                                        double t0 = Math.Max(0.0, (fz - heightBand - lowZ) / rise);
+                                        double t1 = Math.Min(1.0, (fz + heightBand - lowZ) / rise);
+                                        if (t1 <= t0 + 1e-6) continue;
+                                        double d0 = t0 * length - (t0 == 0.0 ? extend : 0.0);
+                                        double d1 = t1 * length + (t1 == 1.0 ? extend : 0.0);
+                                        rwList.Add(new RampWall {
+                                            Ax = lowX + ux * d0 + ox, Ay = lowY + uy * d0 + oy,
+                                            Bx = lowX + ux * d1 + ox, By = lowY + uy * d1 + oy,
+                                            Z0 = fz, Z1 = fz,
+                                        });
+                                    }
+                                }
                             }
-                            contrib.RampWalls = rw;
+                            contrib.RampWalls = rwList.ToArray();
                         }
                     }
                     break;
@@ -2636,7 +2682,18 @@ namespace Metro.Sim {
                     contrib.IsServerOrPlatformOrExit = true;
                     break;
                 case "glass":
-                    if (module.GlassFloorStanding) contrib.IsServerOrPlatformOrExit = true;
+                    if (module.GlassFloorStanding) {
+                        contrib.IsServerOrPlatformOrExit = true;
+                        if (module.GlassCenterAligned) {
+                            int run = Math.Max(1, module.Width);
+                            var cells = new List<long>(run);
+                            for (int r = 0; r < run; r++) {
+                                var (rx, ry) = StationStaffDoorways.RotateLocal(module.Rot, r, 0);
+                                cells.Add(Pack3(module.X + rx, module.Y + ry, module.Z));
+                            }
+                            obstacles = cells;
+                        }
+                    }
                     break;
                 case "roof":
                     if (module.Variant == "canopy") unported = new List<string>(1) { "canopy-posts:" + module.Id };

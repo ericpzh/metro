@@ -356,8 +356,8 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
 - **Simulation & vertical circulation parity:** Sparse hierarchical routing
   (`StationSparsePolicy`/`Topology`/`Router`, default `StationRoutingMode.Sparse`)
   mirrors `game/src/sim/sparse*.ts` (`StationSparseRoutingTests`,
-  `crowd-routing-oracle.json`). Arrivals and alighters use the 3% step-free /
-  8% luggage mix; train berths align doors with PSD openings, centre dual-platform
+  `crowd-routing-oracle.json`). Arrivals and alighters use the 0% step-free /
+  8% luggage mix (`StepFreeChance = 0.0`); train berths align doors with PSD openings, centre dual-platform
   (Spanish-solution) tracks at `track.d / 2`, spawn alighters inside the cabin to
   walk out through the train door and PSD (`StationServiceRuntime`,
   `PassengerCrowdView`, `StationTrainAndRailParityTests`), and `TrainDoorRig.Bind`

@@ -242,13 +242,13 @@ test('a ramp balustrade blocks the storeys its run climbs, and no others', () =>
 })
 
 test('an exit head-house walls its own storey, not the concourse underneath it', () => {
+  const withoutExit = buildGraph(stackedStation({ withExit: false }))
   const g = buildGraph(stackedStation({ withExit: true }))
   const exit = { id: 'exit-1', type: 'exit', x: 8, y: 4, z: 0, rot: 0, cfg: { name: 'A口', inRate: 0, open: true, bays: 2 } }
   assert.ok(exitWallPlanes(exit).length > 0, 'the head-house has walls to test')
 
-  // Every walk edge of the plan, at the head-house's own storey and one below.
-  // The scan stays inside the built plate (x ≤ 9, y ≤ 11): at the plate's own
-  // rim the street reaches past it, and that is the ground's edge, not a wall.
+  // Compare with vs without the exit head-house across the built plate (x ≤ 9, y ≤ 11):
+  // adding the head-house must block edges on z = 0 without blocking any edge on z = -4.
   let blockedAbove = 0
   let blockedBelow = 0
   for (let x = 0; x <= 9; x++) {
@@ -259,10 +259,8 @@ test('an exit head-house walls its own storey, not the concourse underneath it',
       ]) {
         const a = [x, y]
         const b = [x + dx, y + dy]
-        const above = edgeBetween(g, [...a, 0], [...b, 0])
-        const below = edgeBetween(g, [...a, -4], [...b, -4])
-        if (!above && below) blockedAbove++
-        if (above && !below) blockedBelow++
+        if (edgeBetween(withoutExit, [...a, 0], [...b, 0]) && !edgeBetween(g, [...a, 0], [...b, 0])) blockedAbove++
+        if (edgeBetween(withoutExit, [...a, -4], [...b, -4]) && !edgeBetween(g, [...a, -4], [...b, -4])) blockedBelow++
       }
     }
   }

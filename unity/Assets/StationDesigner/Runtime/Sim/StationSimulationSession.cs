@@ -162,8 +162,12 @@ namespace Metro.Sim {
         public string ShopKind;
         /// <summary>Doorway cell coordinates for a <c>shop</c> room (<c>cfg.door</c>).</summary>
         public (int X, int Y)[] RoomDoors;
-        /// <summary>True when a <c>glass</c> module stands on the floor (for edge-decor curtain shift).</summary>
+        /// <summary>True when a <c>glass</c> module stands on the floor (curtain walls blocking walk routes and shifting edge decor).</summary>
         public bool GlassFloorStanding;
+        /// <summary>True when a floor-standing <c>glass</c> panel is aligned to the cell centre rather than its leading edge.</summary>
+        public bool GlassCenterAligned;
+        /// <summary>Panel height in metres for a floor-standing <c>glass</c> curtain wall (defaults to 4 when unset).</summary>
+        public int GlassHeight;
         public Dictionary<int, int> LiftDoorMasks;
         public int[] LiftRises;
     }

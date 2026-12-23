@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { World } from '../src/sim/world.ts'
 import { createModule, addEquipment, toState } from '../src/build/model.ts'
 import { STAIR_WIDTH_NARROW, STAIR_WIDTH_DOUBLE } from '../src/sim/stairs.ts'
+import { isSimInertDecorModule } from '../src/sim/decorInert.ts'
 import { rampMoveClear } from '../src/sim/rampCollision.ts'
 import { AgentState, AgentRenderState } from '../src/sim/types.ts'
 import { unpackActivity, activityChoice } from '../src/sim/activities.ts'
@@ -114,22 +115,26 @@ test('narrow escalators keep same-tick boarders single-file; wider ones provide 
   }
 })
 
-test('narrow stair flights wait for opposing riders; wide flights separate the two directions', () => {
+test('narrow and wide stair flights both pass opposing riders without starvation and keep right', () => {
   for (const width of [STAIR_WIDTH_NARROW, STAIR_WIDTH_DOUBLE]) {
     const { w, s } = setup('stair-right180', width)
     const reverse = w.graph.servers.find(other => other.node === s.exitNode && other.exitNode === s.node)
-    const [forward] = queue(w, s, 1)
+    const [forward, forward2] = queue(w, s, 2)
     const [backward] = queue(w, reverse, 1)
     w.stepServers()
     assert.equal(forward.state, 6)
-    if (width === STAIR_WIDTH_NARROW) {
-      assert.equal(backward.state, 2, 'opposing bodies entered the same narrow flight')
-      w.simTime = s.ramp.traffic.until + 1
-      w.stepServers()
-      assert.equal(backward.state, 6, 'opposing queue never resumed after the flight cleared')
-    } else {
-      assert.equal(backward.state, 6)
-      assert.ok(Math.abs(Math.hypot(forward.rideFromX - backward.rideToX, forward.rideFromY - backward.rideToY) - 0.7) < 1e-6)
+    assert.equal(backward.state, 6, 'opposing riders should pass on both narrow and wide flights without starving')
+    const expectedSep = width === STAIR_WIDTH_NARROW ? 0.34 : 0.44
+    assert.ok(
+      Math.abs(Math.hypot(forward.rideFromX - backward.rideToX, forward.rideFromY - backward.rideToY) - expectedSep) < 1e-6,
+      `expected ${expectedSep} m lateral keep-right separation on width ${width}`,
+    )
+    if (width === STAIR_WIDTH_DOUBLE) {
+      assert.equal(forward2.state, 6, 'medium stair discharges staggered riders smoothly')
+      assert.ok(
+        Math.abs(Math.hypot(forward2.rideFromX - forward.rideFromX, forward2.rideFromY - forward.rideFromY) - 0.36) < 1e-6,
+        'medium stair alternates two staggered keep-right columns',
+      )
     }
   }
 })
@@ -239,4 +244,88 @@ test('crowd pushes preserve a clear approach to the next ramp waypoint', () => {
   w.joinServer(a, s.id)
   w.tryMove(a, x - 0.85, y + 0.45, true)
   assert.ok(rampMoveClear(g.rampWalls, a.x, a.y, g.nodeX[s.node], g.nodeY[s.node], Math.round(z) - 1), 'a shove trapped a queue member behind the newel')
+})
+
+test('all escalator widths (1 m, 2 m, 3 m) keep reachable entry landings and carry walkers across storeys', () => {
+  for (const width of [1, 2, 3]) for (let rot = 0; rot < 4; rot++) for (const dir of ['up', 'down']) {
+    const { w, s } = setup('escalator', width, rot, dir), g = w.graph
+    // Find an adjacent floor node outside the escalator entry node and verify a walker reaches and rides it.
+    let inWalk = 0
+    let approach = -1
+    for (let u = 0; u < g.nodeCount; u++) {
+      for (let e = g.adjStart[u]; e < g.adjStart[u + 1]; e++) {
+        if (g.adjTo[e] === s.node && g.adjKind[e] === 0) {
+          inWalk++
+          if (approach < 0) approach = u
+        }
+      }
+    }
+    assert.ok(inWalk > 0, `escalator width=${width} rot=${rot} dir=${dir} entry node has 0 incoming walk edges`)
+    const path = w.path.search(approach, s.exitNode, { stepFree: false, luggage: false })
+    assert.ok(path && path.includes(s.node) && path.includes(s.exitNode),
+      `escalator width=${width} rot=${rot} dir=${dir} is unreachable from adjacent floor`)
+    const a = w.pool.spawn({ origin: '', stops: [], dest: '' }, g.nodeX[approach], g.nodeY[approach], g.nodeZ[approach], 0)
+    a.needs = { stepFree: false, luggage: false }
+    a.path = path
+    a.destNode = s.exitNode
+    a.legs = [{ kind: 'exit', node: s.exitNode }]
+    a.state = 1
+    for (let i = 0; i < 120 && !a.dead; i++) w.tickOnce()
+    assert.ok(a.dead, `escalator width=${width} rot=${rot} dir=${dir} stranded walker at (${a.x.toFixed(2)},${a.y.toFixed(2)},${a.z})`)
+    assert.equal(a.z, g.nodeZ[s.exitNode])
+  }
+})
+
+test('floor-standing glass curtain walls block walking and shoves while preserving parallel floor and co-located doors', () => {
+  const cells = []
+  for (let x = 0; x <= 6; x++) for (let y = 0; y <= 6; y++) cells.push({ x, y, z: 0, fill: 'solid', zone: 'paid' })
+  // rot=2 at (4, 3, 0) w=2 spans cells (4,3) and (3,3) along their north edge (y = 3.93), separating y=3 from y=4.
+  const curtain = { id: 'cw-1', type: 'glass', x: 4, y: 3, z: 0, rot: 2, w: 2, cfg: { variant: '2x4' } }
+  const wallGlass = { id: 'wg-1', type: 'glass', x: 0, y: 0, z: 0, rot: 0, w: 1, cfg: { variant: '1x1' } }
+  assert.equal(isSimInertDecorModule(curtain), false, 'floor-standing glass curtain wall affects the walk graph')
+  assert.equal(isSimInertDecorModule(wallGlass), true, 'wall-mounted 1x1 glass cladding stays sim-inert')
+
+  const data = { cells, modules: [curtain], lines: [], seed: 1, levelBase: 0, storeyHeight: 5 }
+  const w = new World(data, { seed: 1, simTime: 6.5 * 3600 })
+  const g = w.graph
+  const south = g.nodeIndex.get('4,3,0')
+  const north = g.nodeIndex.get('4,4,0')
+  const beside = g.nodeIndex.get('3,3,0')
+  assert.ok(south !== undefined && north !== undefined && beside !== undefined, 'both sides of edge-aligned glass remain walkable')
+  let crossesDirectly = false
+  let walksAlongside = false
+  for (let e = g.adjStart[south]; e < g.adjStart[south + 1]; e++) {
+    if (g.adjTo[e] === north) crossesDirectly = true
+    if (g.adjTo[e] === beside) walksAlongside = true
+  }
+  assert.equal(crossesDirectly, false, 'walk graph must not cross a floor-standing glass panel')
+  assert.equal(walksAlongside, true, 'walk graph must remain walkable parallel to an edge-aligned glass panel')
+
+  // Continuous shove cannot push a body through the glass pane.
+  const a = w.pool.spawn({ origin: '', stops: [], dest: '' }, 4.5, 3.5, 1, 0)
+  w.tryMove(a, 4.5, 4.5)
+  assert.ok(a.y < 3.93, `crowd shove crossed the glass panel to y=${a.y}`)
+
+  // Co-located door carves an opening through that curtain cell (for staff door threshold handling).
+  const withDoor = new World({
+    ...data,
+    modules: [curtain, { id: 'door-1', type: 'door', x: 4, y: 3, z: 0, rot: 2, w: 1, cfg: { variant: 'steel-1' } }],
+  }, { seed: 1, simTime: 6.5 * 3600 })
+  assert.equal(withDoor.graph.glassWalls.length, 1, 'co-located door removes glass wall on its cell while keeping the adjacent glass cell')
+  assert.ok(withDoor.graph.staffDoorLinks.get(withDoor.graph.nodeIndex.get('4,3,0'))?.some(l => l.to === withDoor.graph.nodeIndex.get('4,4,0')),
+    'staff doorway link remains open inside a glass curtain wall')
+})
+
+test('sloped ramp balustrades clip to the floor band they pierce and leave solid floor behind the ramp open', () => {
+  const { w } = setup('stair-straight', STAIR_WIDTH_DOUBLE, 1)
+  const g = w.graph
+  const m = w.data.modules[0]
+  // On the upper floor directly above the lower landing (`m.from.x, m.from.y, m.to.z`),
+  // the ramp is 5 m below the slab; crossing laterally must stay open.
+  const u = g.nodeIndex.get(`${m.from.x},${m.from.y},${m.to.z}`)
+  const v = g.nodeIndex.get(`${m.from.x},${m.from.y + 1},${m.to.z}`)
+  assert.ok(u !== undefined && v !== undefined, 'upper floor behind a straight stair must exist')
+  let connected = false
+  for (let e = g.adjStart[u]; e < g.adjStart[u + 1]; e++) if (g.adjTo[e] === v) connected = true
+  assert.equal(connected, true, 'lower-storey balustrade projected an invisible wall across solid upper floor')
 })

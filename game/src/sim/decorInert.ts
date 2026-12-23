@@ -11,11 +11,12 @@
 // by deleting the whole cell. TVM/vending/bench cabinets stay out — machines are
 // trip stops and cabinet bodies are barriers — as do posts, pillars, screen ends
 // and every non-decor type. Unknown future types fail closed.
+import { glassModuleSpec, glassStandsOnFloor } from './glassPanels.ts'
 import { groundWindow } from './ground.ts'
 import type { Module, StationData } from './types.ts'
 
 const INERT_TYPES: ReadonlySet<Module['type']> = new Set([
-  'urinal', 'mirror', 'tactile', 'floor-mark', 'billboard', 'glass', 'calligraphy', 'linemap',
+  'urinal', 'mirror', 'tactile', 'floor-mark', 'billboard', 'calligraphy', 'linemap',
   'sign', 'tv', 'monitor', 'clock', 'cctv', 'light', 'vent', 'traffic-light', 'street-lamp', 'rail-signal',
   'guidepost', 'busstop', 'bin',
   'extinguisher', 'exit-light', 'sidewalk', 'lawn', 'tree', 'tunnel-fixture',
@@ -26,6 +27,7 @@ export function isSimInertDecorModule(mod: Module): boolean {
   if (mod.type === 'hanger') return mod.cfg.mount === 'roof'
   if (mod.type === 'desk') return mod.cfg.variant !== 'screening'
   if (mod.type === 'psd-end') return mod.cfg.variant === 'cover'
+  if (mod.type === 'glass') return !glassStandsOnFloor(glassModuleSpec(mod.cfg.variant, mod.cfg.curtainHeight))
   return INERT_TYPES.has(mod.type)
 }
 

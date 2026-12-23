@@ -270,20 +270,24 @@ namespace Metro.Sim {
         public const double EscalatorBand = 0.68;
         public const double EscalatorBalustrade = 0.82;
         public const double EscalatorSkirtInset = 0.08;
+        public const double EscalatorWideBodyInset = 0.08;
         public const double EscalatorWideBalustradeInset = 0.62;
         public const double EscalatorTripleBalustradeInset = 0.96;
 
         internal static double EscalatorBalustradeHalf(string type, int widthBlocks) {
             int w = Math.Max(1, widthBlocks);
+            // Wide (>= 2 m) escalators have thickened outer casings outside their recessed glass
+            // balustrades; place the side wall at the outer shell (`escalatorWallWidth`) so landing
+            // nodes remain clear while external walkers stay off the casing.
             return string.Equals(type, "escalator", StringComparison.Ordinal) && w >= 2
-                ? (w - (w == 3 ? EscalatorTripleBalustradeInset : EscalatorWideBalustradeInset)) * 0.5
+                ? (w - EscalatorWideBodyInset) * 0.5
                 : (EscalatorBalustrade + (w - 1) - 2 * EscalatorSkirtInset) * 0.5;
         }
         public const double EscalatorRate = 0.5 / 0.4;
         public const double WalkwayRate = WalkwaySpeed / 0.8;
         public const double GateRate = 25.0 / 60.0;
-        public const double StairRateUp = 25.0 / 60.0;
-        public const double StairRateDown = 33.0 / 60.0;
+        public const double StairRateUp = 75.0 / 60.0;
+        public const double StairRateDown = 90.0 / 60.0;
         public const int GroundZ = 0;
         public const int ZoneOutside = 1;
 
@@ -363,8 +367,8 @@ namespace Metro.Sim {
         /// `out` = -1: local +y -&gt; -y) regardless of whether zone barriers are enabled; two-way (`both` = 0) allows any step.
         /// </summary>
         public static bool AlongGateDirection(int rotation, int fareMode, int dx, int dy) {
-            if (fareMode == 0) return true;
             var (fx, fy) = DetectorForward(rotation);
+            if (fareMode == 0) return (dx == fx && dy == fy) || (dx == -fx && dy == -fy);
             return fareMode > 0 ? (dx == fx && dy == fy) : (dx == -fx && dy == -fy);
         }
 
@@ -520,6 +524,14 @@ namespace Metro.Sim {
                 }
             }
 
+            var glassCurtainSeams = ComputeGlassCurtainBarriers(document.Modules, out var glassCenterCells);
+            if (glassCenterCells != null) {
+                foreach (var pk in glassCenterCells) {
+                    StationWalkGraphWorkspace.Unpack3Half(pk, out int gx, out int gy, out int gz2);
+                    fenceCells.Add(StationWalkGraph.CellKey(gx, gy, gz2 / 2));
+                }
+            }
+
             // ---- nodes: a solid cell with nothing solid above it and a walkable floor.
             var keys = new List<string>();
             var xs = new List<double>();
@@ -622,7 +634,7 @@ namespace Metro.Sim {
                 int z2 = (int)Math.Floor((graph.NodeZ[i] - 1.0) * 2.0 + 0.5);
                 double z = z2 * 0.5;
                 string hereKey = StationWalkGraph.CellKeyHalf(x, y, z2);
-                long pkHere = (blockedLandingSeams != null || staffDoorThresholds != null)
+                long pkHere = (blockedLandingSeams != null || staffDoorThresholds != null || glassCurtainSeams != null)
                     ? StationWalkGraphWorkspace.Pack3Half(x, y, z2)
                     : 0;
                 foreach (var step in Cardinal) {
@@ -642,10 +654,11 @@ namespace Metro.Sim {
                             graph.NodeZone[i], graph.NodeZone[j], options.ZoneBarriers)) continue;
                     if (CrossesExitWall(exitWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                     if (CrossesRampWall(rampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
-                    long pkThere = (blockedLandingSeams != null || staffDoorThresholds != null)
+                    long pkThere = (blockedLandingSeams != null || staffDoorThresholds != null || glassCurtainSeams != null)
                         ? StationWalkGraphWorkspace.Pack3Half(nx, ny, z2)
                         : 0;
                     if (blockedLandingSeams != null && blockedLandingSeams.Contains((pkHere, pkThere))) continue;
+                    if (glassCurtainSeams != null && glassCurtainSeams.Contains((pkHere, pkThere))) continue;
                     if (staffDoorThresholds != null && staffDoorThresholds.TryGetValue((pkHere, pkThere), out var staffDoorKey)) {
                         if (!graph.StaffDoorLinks.TryGetValue(i, out var links)) {
                             links = new List<StationStaffDoorLink>(2);
@@ -886,6 +899,51 @@ namespace Metro.Sim {
                     }
                 }
             }
+        }
+
+        internal static HashSet<(long A, long B)> ComputeGlassCurtainBarriers(
+            IReadOnlyList<StationModuleFact> modules,
+            out HashSet<long> centerCells) {
+            centerCells = null;
+            HashSet<(long A, long B)> seams = null;
+            if (modules == null) return null;
+            HashSet<long> doorCells = null;
+            for (int i = 0; i < modules.Count; i++) {
+                var mod = modules[i];
+                if (mod.Type != "door") continue;
+                var door = StationStaffDoorways.StandingDoorway(mod);
+                doorCells ??= new HashSet<long>();
+                for (int c = 0; c < door.Cells.Length; c++) {
+                    doorCells.Add(StationWalkGraphWorkspace.Pack3(door.Cells[c].X, door.Cells[c].Y, mod.Z));
+                }
+            }
+            for (int i = 0; i < modules.Count; i++) {
+                var mod = modules[i];
+                if (mod.Type != "glass" || !mod.GlassFloorStanding) continue;
+                int run = Math.Max(1, mod.Width);
+                int height = mod.GlassHeight > 0 ? mod.GlassHeight : 4;
+                int zEnd = mod.Z + Math.Max(0, height - 1);
+                var (ndx, ndy) = StationStaffDoorways.RotateLocal(mod.Rot, 0, -1);
+                for (int r = 0; r < run; r++) {
+                    var (rx, ry) = StationStaffDoorways.RotateLocal(mod.Rot, r, 0);
+                    int gx = mod.X + rx;
+                    int gy = mod.Y + ry;
+                    long basePk = StationWalkGraphWorkspace.Pack3(gx, gy, mod.Z);
+                    if (doorCells != null && doorCells.Contains(basePk)) continue;
+                    if (mod.GlassCenterAligned) {
+                        (centerCells ??= new HashSet<long>()).Add(basePk);
+                    } else {
+                        seams ??= new HashSet<(long A, long B)>();
+                        for (int z2 = mod.Z * 2; z2 <= zEnd * 2; z2++) {
+                            long inside = StationWalkGraphWorkspace.Pack3Half(gx, gy, z2);
+                            long outside = StationWalkGraphWorkspace.Pack3Half(gx + ndx, gy + ndy, z2);
+                            seams.Add((inside, outside));
+                            seams.Add((outside, inside));
+                        }
+                    }
+                }
+            }
+            return seams;
         }
 
         internal static Dictionary<(long A, long B), string> ComputeStaffDoorThresholds(IReadOnlyList<StationModuleFact> modules) {
@@ -1198,17 +1256,39 @@ namespace Metro.Sim {
             double length = Math.Sqrt(dx * dx + dy * dy);
             if (length < 1e-6) return; // a vertical run has no sides to cross
             EscalatorCenterShift(module, Math.Max(1, module.Width), length, out double shiftX, out double shiftY);
-            double ax = module.FromX + 0.5 + shiftX, ay = module.FromY + 0.5 + shiftY;
-            double ux = dx / length, uy = dy / length;
+            bool swap = module.FromZ > module.ToZ;
+            double lowX = (swap ? module.ToX : module.FromX) + 0.5 + shiftX;
+            double lowY = (swap ? module.ToY : module.FromY) + 0.5 + shiftY;
+            int lowZ = swap ? module.ToZ : module.FromZ;
+            int highZ = swap ? module.FromZ : module.ToZ;
+            double ux = (swap ? -dx : dx) / length, uy = (swap ? -dy : dy) / length;
+            double rise = highZ - lowZ;
             const double extend = 0.6;
+            const double heightBand = 2.2;
             for (int s = 1; s >= -1; s -= 2) {
                 double ox = -uy * half * s, oy = ux * half * s;
-                walls.Add(new RampWall {
-                    Ax = ax - ux * extend + ox, Ay = ay - uy * extend + oy,
-                    Bx = ax + dx + ux * extend + ox, By = ay + dy + uy * extend + oy,
-                    Z0 = Math.Min(module.FromZ, module.ToZ), Z1 = Math.Max(module.FromZ, module.ToZ),
-                    InwardX = uy * s, InwardY = -ux * s,
-                });
+                if (rise <= 1e-6) {
+                    walls.Add(new RampWall {
+                        Ax = lowX - ux * extend + ox, Ay = lowY - uy * extend + oy,
+                        Bx = lowX + ux * (length + extend) + ox, By = lowY + uy * (length + extend) + oy,
+                        Z0 = lowZ, Z1 = lowZ,
+                        InwardX = uy * s, InwardY = -ux * s,
+                    });
+                } else {
+                    for (int fz = lowZ; fz <= highZ; fz++) {
+                        double t0 = Math.Max(0.0, (fz - heightBand - lowZ) / rise);
+                        double t1 = Math.Min(1.0, (fz + heightBand - lowZ) / rise);
+                        if (t1 <= t0 + 1e-6) continue;
+                        double d0 = t0 * length - (t0 == 0.0 ? extend : 0.0);
+                        double d1 = t1 * length + (t1 == 1.0 ? extend : 0.0);
+                        walls.Add(new RampWall {
+                            Ax = lowX + ux * d0 + ox, Ay = lowY + uy * d0 + oy,
+                            Bx = lowX + ux * d1 + ox, By = lowY + uy * d1 + oy,
+                            Z0 = fz, Z1 = fz,
+                            InwardX = uy * s, InwardY = -ux * s,
+                        });
+                    }
+                }
             }
             if (module.Type == "stair") unported.Add("stair-rails:" + module.Id);
         }

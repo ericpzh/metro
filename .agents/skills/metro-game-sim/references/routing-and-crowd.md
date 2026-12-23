@@ -23,15 +23,24 @@
 - **Open-floor diagonals** — Any 2×2 square of four walk nodes with legal cardinal edges in
   both directions receives both diagonal `EDGE_KIND.walk` edges at `√2 / speed` cost. Gates
   keep cardinal approaches; exit, ramp, and fare checks apply to diagonal segments too.
-- **Storey-scoped barriers** — `exitWallPlanes` spans `m.z .. m.z + EXIT_H`, and each
-  `RampWall` carries the block elevation bounds `[z0, z1]` of its own flight so barriers never
-  cut unrelated storeys. Ramp balustrades extend `0.6 m` past outer landings and stop cleanly
-  at interior turn landings (`stairTurnConnectors`).
+- **Storey-scoped barriers** — `exitWallPlanes` spans `m.z .. m.z + EXIT_H`. Sloped
+  `RampWall` balustrades use `escalatorWallWidth` (outer shell width on `width >= 2`
+  escalators so landing nodes stay clear of `RAMP_BODY_RADIUS`) and are clipped per pierced
+  floor (`|z(t) − floorZ| <= 2.2 m`) so lower runs never project invisible walls across solid
+  upper floor behind a ramp or high-headroom floor beneath it. Ramp balustrades extend `0.6 m`
+  past outer landings and stop cleanly at interior turn landings (`stairTurnConnectors`).
+  Floor-standing `glass` curtain walls (`glassStandsOnFloor`, non-inert in `decorInert.ts`)
+  emit edge-aligned `glassWalls` (or center-aligned `fenceCells`) while skipping co-located
+  `door` cells. Two-way lane-bearing turnstiles forbid sideways walk edges across cabinets.
 - **Servers and edges** — `ServerKind` covers `gate`, `escalator`, `walkway`, `stair`, `lift`,
   `door`, and `stop`:
   - Escalators, stairs, and walkways emit capacity-limited directed edges
     (`EDGE_KIND.escalator` / `stair` / `walkway`). `walkway` is step-free; `stair` and
-    `escalator` are forbidden when `needs.stepFree` is true.
+    `escalator` are forbidden when `needs.stepFree` is true (runtime spawning uses `0%`
+    step-free / `8%` luggage in `sim/agents.ts` and Unity `StationServiceRuntime.StepFreeChance`).
+    Stairs discharge at `STAIR_RATE_UP = 75/60` and `STAIR_RATE_DOWN = 90/60` pax/s/m across
+    staggered keep-right columns (`[0.17]` / `[0.22, 0.58]` / `[0.22, 0.62, 1.02]` m) so
+    opposing streams pass simultaneously on 1 m, 2 m, and 3 m flights without starvation.
   - A lift shaft creates one `lift` server with a `LiftCar` and directed `EDGE_KIND.lift` edges
     between every ordered pair of walkable stops.
   - A `platform-edge` creates one `door` server per modelled car doorway (`doorRunOffsets`),

@@ -1629,6 +1629,8 @@ namespace Metro.App {
                 ShopKind = module.Type == "shop" ? cfg.Text("kind") : "",
                 RoomDoors = module.Type == "shop" ? ParseRoomDoors(cfg.Json("door")) : null,
                 GlassFloorStanding = module.Type == "glass" && StationFootprints.GlassStandsOnFloor(cfg),
+                GlassCenterAligned = module.Type == "glass" && string.Equals(cfg.Text("align"), "center", StringComparison.Ordinal),
+                GlassHeight = module.Type == "glass" ? GlassHeightOf(cfg) : 0,
             };
             if ((fact.Type == "checkout" || fact.Type == "shelf" || fact.Type == "glass" ||
                  fact.Type == "xray-scanner" || (fact.Type == "desk" && fact.Variant == "screening")) &&
@@ -1672,6 +1674,7 @@ namespace Metro.App {
                     fact.RideWidth = stairWidth > 0 ? stairWidth : Math.Max(1, module.Width);
                     double treadWidth = StationRunGeometry.StairTreadWidth(module.Facts);
                     fact.Width = StationRunGeometry.StairRunBlocks(treadWidth);
+                    fact.RideColumns = Math.Max(1, Math.Min(3, fact.Width));
                     var flights = StationRunGeometry.StairFlights(module.Facts);
                     fact.StairFlights = Math.Max(1, flights.Count);
                     if (!fact.Block && flights.Count >= 2) {
@@ -2152,6 +2155,17 @@ namespace Metro.App {
             try { return JObject.Parse(raw); } catch (Exception) { return null; }
         }
 
+        static int GlassHeightOf(ModuleConfig cfg) {
+            int ch = cfg.Int("curtainHeight", 0);
+            if (ch > 0) return ch;
+            string variant = cfg.Text("variant");
+            if (!string.IsNullOrEmpty(variant)) {
+                int xIdx = variant.IndexOf('x');
+                if (xIdx >= 0 && int.TryParse(variant.Substring(xIdx + 1), out int vh) && vh > 0) return vh;
+            }
+            return 4;
+        }
+
         static (int X, int Y)[] ParseRoomDoors(string raw) {
             if (string.IsNullOrEmpty(raw)) return null;
             try {
@@ -2190,7 +2204,7 @@ namespace Metro.App {
     /// </summary>
     public static class StationEditClassifier {
         static readonly HashSet<string> InertModuleTypes = new HashSet<string>(StringComparer.Ordinal) {
-            "urinal", "mirror", "tactile", "floor-mark", "billboard", "glass", "calligraphy", "linemap",
+            "urinal", "mirror", "tactile", "floor-mark", "billboard", "calligraphy", "linemap",
             "sign", "tv", "monitor", "clock", "cctv", "light", "vent", "traffic-light", "street-lamp", "rail-signal",
             "guidepost", "busstop", "bin",
             "extinguisher", "exit-light", "sidewalk", "lawn", "tree", "tunnel-fixture",
@@ -2223,6 +2237,9 @@ namespace Metro.App {
             if (module.Type == "desk") return module.Config.Text("variant") != "screening";
             if (string.Equals(module.Type, "psd-end", StringComparison.Ordinal)) {
                 return string.Equals(module.Config.Text("variant"), "cover", StringComparison.Ordinal);
+            }
+            if (string.Equals(module.Type, "glass", StringComparison.Ordinal)) {
+                return !StationFootprints.GlassStandsOnFloor(module.Config);
             }
             return InertModuleTypes.Contains(module.Type ?? "");
         }

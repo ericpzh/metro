@@ -276,9 +276,9 @@ export const TVM_RATE = 1.5 / 60
  * passengers on the unit — its fixed capacity, one per step.
  */
 export const ESCALATOR_RATE = ESCALATOR_SPEED / ESCALATOR_STEP_PITCH
-/** Stair, pax/s per metre of width. 25 up / 33 down per minute. */
-export const STAIR_RATE_UP = 25 / 60
-export const STAIR_RATE_DOWN = 33 / 60
+/** Stair, pax/s per metre of width. 75 up / 90 down per minute (~0.75-0.98 m per column). */
+export const STAIR_RATE_UP = 75 / 60
+export const STAIR_RATE_DOWN = 90 / 60
 /** Lift: 15 pax per 40 s cycle. */
 export const LIFT_BATCH = 15
 export const LIFT_CYCLE = 40

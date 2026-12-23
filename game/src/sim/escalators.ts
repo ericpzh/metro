@@ -87,6 +87,17 @@ export function escalatorBalustradeWidth(m: Pick<RampPiece, 'type' | 'cfg'>): nu
   return escalatorBodyWidth(m) - 2 * ESCALATOR_SKIRT_INSET
 }
 
+/**
+ * Outer side-wall spacing used for walking-graph and crowd rail clearance.
+ * Wide (`width >= 2`) escalators have thickened outer casings (`escalatorBodyWidth`)
+ * outside their recessed glass balustrades; placing the walk barrier at the outer
+ * shell keeps external walkers off the casing while leaving the 1 m landing nodes
+ * inside the entrance mouth clear (`>= RAMP_BODY_RADIUS`).
+ */
+export function escalatorWallWidth(m: Pick<RampPiece, 'type' | 'cfg'>): number {
+  return isWideEscalatorShell(m) ? escalatorBodyWidth(m) : escalatorBalustradeWidth(m)
+}
+
 /** The metal truss/casing width; wide escalators expand their shell close to the full cell profile. */
 export function escalatorBodyWidth(m: Pick<RampPiece, 'type' | 'cfg'>): number {
   const width = escalatorWidthOf(m)

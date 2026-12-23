@@ -545,3 +545,41 @@ test('deep fan-out behind a busy turnstile bank never blocks neighbouring turnst
     }
   }
 })
+
+test('two-way turnstiles forbid sideways cabinet edges and served fanned-out waiters align before entering', () => {
+  const z = 0
+  const cells = []
+  for (let x = 2; x <= 8; x++) {
+    for (let y = 2; y <= 8; y++) {
+      cells.push({ x, y, z, fill: 'solid', zone: y >= 5 ? 'paid' : 'unpaid' })
+    }
+  }
+  const modules = [
+    { id: 'g1', type: 'gate', x: 4, y: 5, z, rot: 0, cfg: { dir: 'both', door: 'lane' } },
+    { id: 'g2', type: 'gate', x: 5, y: 5, z, rot: 0, cfg: { dir: 'both', door: 'lane' } },
+    { id: 'g3', type: 'gate', x: 6, y: 5, z, rot: 0, cfg: { dir: 'both', door: 'fence' } },
+  ]
+  const w = new World({ name: 'TwoWayGateCabinets', seed: 1, cells, modules, lines: [] }, 1, { zoneBarriers: true })
+  const g = w.graph
+  const n1 = g.nodeIndex.get(`4,5,${z}`), n2 = g.nodeIndex.get(`5,5,${z}`)
+  const south1 = g.nodeIndex.get(`4,4,${z}`), north1 = g.nodeIndex.get(`4,6,${z}`)
+  assert.equal(hasEdge(g, `4,5,${z}`, `5,5,${z}`), false, 'two-way gate must never connect sideways through its cabinet')
+  assert.equal(hasEdge(g, `5,5,${z}`, `4,5,${z}`), false, 'two-way gate must never connect sideways through its cabinet')
+  assert.equal(hasEdge(g, `4,4,${z}`, `4,5,${z}`), true)
+  assert.equal(hasEdge(g, `4,5,${z}`, `4,6,${z}`), true)
+
+  // Spawn a waiter fanned out laterally past g2 (at x=6.4, y=4.3) already served by g1,
+  // and verify it aligns with g1's mouth and walks cleanly through to (4, 6) without wedging in g2's cabinet.
+  const g1Id = g.serverForNode.get(n1)
+  const a = w.pool.spawn({ origin: '', stops: [], dest: 'exit:goal' }, 6.4, 4.3, z + 1, 0)
+  a.state = 1
+  a.servedFor = g1Id
+  a.gateDir = 1
+  a.gateWaitNode = south1
+  a.path = Int32Array.of(south1, n1, north1)
+  a.pathIdx = 1
+  a.destNode = north1
+  a.legs = [{ kind: 'exit', node: north1 }]
+  for (let t = 0; t < 20 && !a.dead; t++) w.tickOnce()
+  assert.ok(a.dead, `served fanned-out waiter got wedged at (${a.x.toFixed(2)},${a.y.toFixed(2)})`)
+})

@@ -69,7 +69,7 @@ test('restart retains static graph and collision buffers and matches the old ful
     world.selectedAgent=123;world.nodePop.fill(7);world.path.cache.set('stale',new Int32Array([0]))
     for(const server of world.graph.servers) {
       server.queue.push(123);server.cooldown=9;server.served=8;server.waitAccum=7;server.waitCount=6;server.lane=1
-      if(server.ramp){server.ramp.next=12;if(server.ramp.traffic){server.ramp.traffic.direction=1;server.ramp.traffic.until=1e9}}
+      if(server.ramp){server.ramp.next=12}
       if(server.lift){server.lift.at=1;server.lift.z=999;server.lift.phase='move';server.lift.door=1;server.lift.riders.push(123)}
     }
   }
