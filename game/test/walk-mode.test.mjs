@@ -321,14 +321,20 @@ test('walk-mode: interactive multi-floor elevator call, board, floor pick, ride,
   const lift = world.lifts[0]
   assert.equal(lift.levels.length, 3, 'lift serves B1, 1F, and 2F')
 
-  // Stand right outside front landing door on B1
+  // Stand right outside front landing door on B1: looking AWAY hides prompt & blocks E
   const startX = lift.cx + lift.doorDirX * (lift.half + 0.6)
   const startY = lift.cy + lift.doorDirY * (lift.half + 0.6)
   const faceIntoYaw = Math.atan2(-lift.doorDirY, -lift.doorDirX)
-  const session = new WalkSession(world, startX, startY, -4, faceIntoYaw, 0)
+  const faceAwayYaw = Math.atan2(lift.doorDirY, lift.doorDirX)
+  const session = new WalkSession(world, startX, startY, -4, faceAwayYaw, 0)
   session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
+  assert.equal(session.hudState().nearbyLift, null, 'looking away from elevator hides the E prompt')
+  assert.equal(session.interactElevator(), false, 'cannot open elevator menu while looking away')
+
+  // Turn camera toward the elevator door: prompt appears immediately
+  session.yaw = faceIntoYaw
   const hudNear = session.hudState()
-  assert.ok(hudNear.nearbyLift, 'detects nearby elevator on B1 landing')
+  assert.ok(hudNear.nearbyLift, 'detects nearby elevator when camera points at it')
   assert.equal(hudNear.nearbyLift.id, 'lift-1')
 
   // Press E to open the forced floor-selection menu

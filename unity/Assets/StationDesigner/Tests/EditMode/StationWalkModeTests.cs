@@ -172,6 +172,11 @@ namespace Metro.Tests.EditMode {
             var session = probe;
             Assert.AreEqual("lift-1", session.GetHudState().NearbyLiftId);
 
+            // Looking away from the elevator hides the prompt and blocks E
+            var lookingAway = new StationWalkSession(world, startX, startY, -4.0, faceInto + Math.PI, 0.0);
+            Assert.IsNull(lookingAway.GetHudState().NearbyLiftId);
+            Assert.IsFalse(lookingAway.InteractElevator());
+
             // Pressing E opens the forced floor-selection menu and freezes movement
             Assert.IsTrue(session.InteractElevator());
             Assert.IsTrue(session.IsLiftSelecting);

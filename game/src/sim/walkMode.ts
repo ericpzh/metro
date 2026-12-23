@@ -927,13 +927,54 @@ export function validateWalkDrop(world: WalkWorld, x: number, y: number, hitZ: n
   }
 }
 
-/** Check if `(x, y, footZ)` is standing right in front of an elevator's served door. */
+function rayHitsBox(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  maxDist: number,
+): boolean {
+  let tMin = 0
+  let tMax = maxDist
+  const slab = (o: number, d: number, mn: number, mx: number): boolean => {
+    if (Math.abs(d) < 1e-8) return o >= mn && o <= mx
+    let t1 = (mn - o) / d
+    let t2 = (mx - o) / d
+    if (t1 > t2) {
+      const tmp = t1
+      t1 = t2
+      t2 = tmp
+    }
+    tMin = Math.max(tMin, t1)
+    tMax = Math.min(tMax, t2)
+    return tMin <= tMax
+  }
+  return slab(ox, dx, x0, x1) && slab(oy, dy, y0, y1) && slab(oz, dz, z0, z1) && tMax >= 0
+}
+
+/** Check if `(x, y, footZ)` is standing in front of an elevator's served door AND the camera is pointing at it. */
 function findNearbyLift(
   world: WalkWorld,
   x: number,
   y: number,
   footZ: number,
+  yaw: number,
+  pitch: number,
 ): { lift: WalkLift; levelIndex: number; sideMask: number } | null {
+  const cosP = Math.cos(pitch)
+  const lookX = cosP * Math.cos(yaw)
+  const lookY = cosP * Math.sin(yaw)
+  const lookZ = Math.sin(pitch)
+  const eyeZ = footZ + WALK_EYE_HEIGHT
+
   let best: { lift: WalkLift; levelIndex: number; sideMask: number; dist: number } | null = null
   for (const lift of world.lifts) {
     if (lift.levels.length < 2) continue
@@ -956,6 +997,28 @@ function findNearbyLift(
     const nearFront = lvl.front && alongDoor >= lift.half - 0.15 && alongDoor <= lift.half + WALK_LIFT_PROMPT_DIST
     const nearBack = lvl.back && alongDoor <= -(lift.half - 0.15) && alongDoor >= -(lift.half + WALK_LIFT_PROMPT_DIST)
     if (!nearFront && !nearBack) continue
+
+    // Camera must be pointing at the elevator doorway/shaft on this floor
+    const maxDist = WALK_LIFT_PROMPT_DIST + lift.size + 0.6
+    if (
+      !rayHitsBox(
+        x,
+        y,
+        eyeZ,
+        lookX,
+        lookY,
+        lookZ,
+        lift.x - 0.18,
+        lift.y - 0.18,
+        lvl.surfaceZ,
+        lift.x + lift.size + 0.18,
+        lift.y + lift.size + 0.18,
+        lvl.surfaceZ + 2.6,
+        maxDist,
+      )
+    ) {
+      continue
+    }
 
     const dist = Math.abs(Math.abs(alongDoor) - lift.half)
     if (!best || dist < best.dist) {
@@ -1036,7 +1099,7 @@ export class WalkSession {
       return false
     }
 
-    const near = findNearbyLift(this.world, this.x, this.y, this.footZ)
+    const near = findNearbyLift(this.world, this.x, this.y, this.footZ, this.yaw, this.pitch)
     if (!near) return false
     const lvl = near.lift.levels[near.levelIndex]
     const defaultTarget =
@@ -1388,7 +1451,7 @@ export class WalkSession {
         }
       }
     } else {
-      const near = findNearbyLift(this.world, this.x, this.y, this.footZ)
+      const near = findNearbyLift(this.world, this.x, this.y, this.footZ, this.yaw, this.pitch)
       if (near) {
         nearbyLift = {
           id: near.lift.id,

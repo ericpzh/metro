@@ -68,6 +68,7 @@ namespace Metro.App {
         Vector3 lastWalkCamPosDoc;
         Vector3 lastWalkCamLookDoc;
         float lastWalkFov = 75f;
+        string lastPublishedHudKey = "";
 
         // Saved editor visibility & camera clip plane restored on exit
         bool savedEditorState;
@@ -520,6 +521,21 @@ namespace Metro.App {
                         CabinHeight = ov.CabinZ,
                     });
                 }
+            }
+
+            // Immediately push walk HUD state to React whenever gaze-gated elevator prompts,
+            // floor labels, transport state, or elevator phases change (even while paused).
+            var hud = walkSession.GetHudState();
+            string hudKey = string.Concat(
+                hud.FloorLabel, "|", hud.FloorZ.ToString(System.Globalization.CultureInfo.InvariantCulture), "|",
+                ((int)hud.Transport).ToString(System.Globalization.CultureInfo.InvariantCulture), "|",
+                hud.NearbyLiftId ?? "", "|",
+                hud.ActiveLiftId ?? "", "|",
+                ((int)hud.ActiveLiftPhase).ToString(System.Globalization.CultureInfo.InvariantCulture), "|",
+                hud.ActiveLiftSelectedLevelIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (!string.Equals(hudKey, lastPublishedHudKey, StringComparison.Ordinal)) {
+                lastPublishedHudKey = hudKey;
+                host?.PublishStateNow();
             }
         }
 

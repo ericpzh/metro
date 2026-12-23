@@ -912,10 +912,36 @@ namespace Metro.Build {
             return outList;
         }
 
-        internal bool TryFindNearbyLift(double x, double y, double footZ, out LiftShaft foundLift, out int levelIndex, out int sideMask) {
+        static bool RayHitsBox(
+            double ox, double oy, double oz,
+            double dx, double dy, double dz,
+            double x0, double y0, double z0,
+            double x1, double y1, double z1,
+            double maxDist) {
+            double tMin = 0.0;
+            double tMax = maxDist;
+            bool Slab(double o, double d, double mn, double mx) {
+                if (Math.Abs(d) < 1e-8) return o >= mn && o <= mx;
+                double t1 = (mn - o) / d;
+                double t2 = (mx - o) / d;
+                if (t1 > t2) { double tmp = t1; t1 = t2; t2 = tmp; }
+                if (t1 > tMin) tMin = t1;
+                if (t2 < tMax) tMax = t2;
+                return tMin <= tMax;
+            }
+            return Slab(ox, dx, x0, x1) && Slab(oy, dy, y0, y1) && Slab(oz, dz, z0, z1) && tMax >= 0.0;
+        }
+
+        internal bool TryFindNearbyLift(double x, double y, double footZ, double yaw, double pitch,
+            out LiftShaft foundLift, out int levelIndex, out int sideMask) {
             foundLift = null;
             levelIndex = -1;
             sideMask = 1;
+            double cosP = Math.Cos(pitch);
+            double lookX = cosP * Math.Cos(yaw);
+            double lookY = cosP * Math.Sin(yaw);
+            double lookZ = Math.Sin(pitch);
+            double eyeZ = footZ + EyeHeight;
             double bestDist = double.PositiveInfinity;
             for (int i = 0; i < Lifts.Count; i++) {
                 var lift = Lifts[i];
@@ -939,6 +965,16 @@ namespace Metro.Build {
                 bool nearFront = lvl.Front && along >= lift.Half - 0.15 && along <= lift.Half + LiftPromptDist;
                 bool nearBack = lvl.Back && along <= -(lift.Half - 0.15) && along >= -(lift.Half + LiftPromptDist);
                 if (!nearFront && !nearBack) continue;
+
+                double maxDist = LiftPromptDist + lift.Size + 0.6;
+                if (!RayHitsBox(
+                        x, y, eyeZ,
+                        lookX, lookY, lookZ,
+                        lift.X - 0.18, lift.Y - 0.18, lvl.SurfaceZ,
+                        lift.X + lift.Size + 0.18, lift.Y + lift.Size + 0.18, lvl.SurfaceZ + 2.6,
+                        maxDist)) {
+                    continue;
+                }
 
                 double dist = Math.Abs(Math.Abs(along) - lift.Half);
                 if (dist < bestDist) {
@@ -1010,7 +1046,7 @@ namespace Metro.Build {
                 }
                 return false;
             }
-            if (!World.TryFindNearbyLift(X, Y, FootZ, out var lift, out int lvlIdx, out int sideMask)) return false;
+            if (!World.TryFindNearbyLift(X, Y, FootZ, Yaw, Pitch, out var lift, out int lvlIdx, out int sideMask)) return false;
             var lvl = lift.Levels[lvlIdx];
             activeLiftId = lift.Id;
             liftPhase = StationWalkLiftPhase.Selecting;
@@ -1333,7 +1369,7 @@ namespace Metro.Build {
                             (liftPhase == StationWalkLiftPhase.Closing || liftPhase == StationWalkLiftPhase.Riding),
                     });
                 }
-            } else if (World.TryFindNearbyLift(X, Y, FootZ, out var nearLift, out int nearIdx, out _)) {
+            } else if (World.TryFindNearbyLift(X, Y, FootZ, Yaw, Pitch, out var nearLift, out int nearIdx, out _)) {
                 hud.NearbyLiftId = nearLift.Id;
                 hud.NearbyLiftCurrentLevelIndex = nearIdx;
                 for (int i = 0; i < nearLift.Levels.Count; i++) {
