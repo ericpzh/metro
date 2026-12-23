@@ -194,6 +194,20 @@ export interface StationGraph {
 
 /** Passengers take shorter steps as they cross the detector threshold. */
 export const SCREENING_WALK_FACTOR = 0.55
+/**
+ * Soft routing-cost discouragement for walking directly alongside platform screen
+ * doors (the platform-edge row). Keeps passengers from cruising in a single-file
+ * stream against the PSD glass while leaving every edge cell walkable for boarding,
+ * alighting, narrow 1 m platforms, and heavy overflow.
+ */
+export const PSD_EDGE_ALONG_COST = 2.0
+export const PSD_EDGE_TOUCH_COST = 1.25
+
+export function psdWalkCostMultiplier(fromPsd: boolean, toPsd: boolean): number {
+  if (fromPsd && toPsd) return PSD_EDGE_ALONG_COST
+  if (fromPsd || toPsd) return PSD_EDGE_TOUCH_COST
+  return 1
+}
 
 /** Unit walk-through forward direction of a metal detector (`local -y → +y`, rotated by `rot`). */
 export function metalDetectorDirection(rot: number | undefined): readonly [number, number] {
@@ -667,6 +681,18 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     }
   }
 
+  // Collect platform-edge (PSD safety-strip) walk nodes so walk edges along or
+  // touching the PSD carry a soft routing-cost discouragement without banning
+  // access for boarding, alighting, narrow platforms, or overflow crowds.
+  const psdEdgeNodes = new Set<number>()
+  for (const m of data.modules) {
+    if (m.type !== 'platform-edge') continue
+    for (const [ex, ey] of edgeCells(m)) {
+      const n = nodeIndex.get(cellKey(ex, ey, m.z))
+      if (n !== undefined) psdEdgeNodes.add(n)
+    }
+  }
+
   // Walk edges: 4-neighbour, same surface height.
   for (let i = 0; i < nodeCount; i++) {
     const x = nodeX[i] - 0.5
@@ -725,7 +751,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       // real detour and routing prefers the faster surface.
       const speed = (nodeSpeed[i] + nodeSpeed[j]) / 2
       const screeningFactor = fromScreen || toScreen ? SCREENING_WALK_FACTOR : 1
-      edges.push({ from: i, to: j, cost: 1 / (WALK_SPEED * speed * screeningFactor), kind: KIND_WALK, server: -1 })
+      const psdMult = psdWalkCostMultiplier(psdEdgeNodes.has(i), psdEdgeNodes.has(j))
+      edges.push({ from: i, to: j, cost: psdMult / (WALK_SPEED * speed * screeningFactor), kind: KIND_WALK, server: -1 })
     }
   }
 
@@ -751,7 +778,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       if (crossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
       if (!rampMoveClear(crowdRampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue
       const speed = (nodeSpeed[i] + nodeSpeed[j]) / 2
-      edges.push({ from: i, to: j, cost: Math.SQRT2 / (WALK_SPEED * speed), kind: KIND_WALK, server: -1 })
+      const psdMult = psdWalkCostMultiplier(psdEdgeNodes.has(i), psdEdgeNodes.has(j))
+      edges.push({ from: i, to: j, cost: (Math.SQRT2 * psdMult) / (WALK_SPEED * speed), kind: KIND_WALK, server: -1 })
     }
   }
 

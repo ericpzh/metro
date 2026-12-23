@@ -18,11 +18,11 @@ namespace Metro.Sim {
         public const int RefillThreshold = 4;
         public const int ClaimSteps = 2;
         public const int ClaimTtlTicks = 4;
-        public const int DensityDirectMs = 500;
+        public const int DensityDirectMs = 750;
         public const int DensityAdjacentMs = 250;
-        public const int DensityCapMs = 2500;
-        public const int ClaimPenaltyMs = 650;
-        public const int ClaimCapMs = 1300;
+        public const int DensityCapMs = 3000;
+        public const int ClaimPenaltyMs = 800;
+        public const int ClaimCapMs = 1600;
         public const int TurnPenaltyMs = 50;
         public const int JitterModMs = 100;
         public const int SwitchMarginMs = 2000;

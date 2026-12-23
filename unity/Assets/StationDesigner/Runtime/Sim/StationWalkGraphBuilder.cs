@@ -256,6 +256,14 @@ namespace Metro.Sim {
         // Mirrors game/src/sim/constants.ts.
         public const double WalkSpeed = 1.34;
         internal const double ScreeningWalkFactor = 0.55;
+        internal const double PsdEdgeAlongCost = 2.0;
+        internal const double PsdEdgeTouchCost = 1.25;
+
+        internal static double PsdWalkCostMultiplier(bool fromPsd, bool toPsd) {
+            if (fromPsd && toPsd) return PsdEdgeAlongCost;
+            if (fromPsd || toPsd) return PsdEdgeTouchCost;
+            return 1.0;
+        }
         public const double EscalatorSpeed = 0.5;
         public const double StairSpeed = 1.0;
         public const double WalkwaySpeed = WalkSpeed + 0.5;
@@ -586,6 +594,26 @@ namespace Metro.Sim {
                 (ax, ay, az) => authoredSolid.Contains(StationWalkGraph.CellKey(ax, ay, az)));
             var staffDoorThresholds = ComputeStaffDoorThresholds(document.Modules);
 
+            // Collect platform-edge (PSD safety-strip) walk nodes so walk edges along or
+            // touching the PSD carry a soft routing-cost discouragement without banning
+            // access for boarding, alighting, narrow platforms, or overflow crowds.
+            var psdEdgeNodes = new HashSet<int>();
+            foreach (var module in document.Modules) {
+                if (module.Type != "platform-edge") continue;
+                int runLength = Math.Max(1, module.Width);
+                for (int r = 0; r < runLength; r++) {
+                    int edx = 0, edy = 0;
+                    switch (((module.Rot % 4) + 4) % 4) {
+                        case 1: edy = r; break;
+                        case 2: edx = -r; break;
+                        case 3: edy = -r; break;
+                        default: edx = r; break;
+                    }
+                    int n = NodeAt(graph, module.X + edx, module.Y + edy, module.Z);
+                    if (n >= 0) psdEdgeNodes.Add(n);
+                }
+            }
+
             // ---- 4-neighbour walking, same surface height.
             var cardinalWalk = new HashSet<long>();
             for (int i = 0; i < graph.NodeCount; i++) {
@@ -627,7 +655,8 @@ namespace Metro.Sim {
                         continue;
                     }
                     double speed = (graph.NodeSpeed[i] + graph.NodeSpeed[j]) / 2;
-                    edges.Add(i, j, 1.0 / (WalkSpeed * speed * graph.ScreeningWalkFactor(i, j)), WalkEdgeKind.Walk, -1);
+                    double psdMult = PsdWalkCostMultiplier(psdEdgeNodes.Contains(i), psdEdgeNodes.Contains(j));
+                    edges.Add(i, j, psdMult / (WalkSpeed * speed * graph.ScreeningWalkFactor(i, j)), WalkEdgeKind.Walk, -1);
                     cardinalWalk.Add((long)i * graph.NodeCount + j);
                 }
             }
@@ -654,7 +683,8 @@ namespace Metro.Sim {
                     if (CrossesExitWall(exitWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                     if (CrossesRampWall(rampWalls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                     double speed = (graph.NodeSpeed[i] + graph.NodeSpeed[j]) / 2;
-                    edges.Add(i, j, Math.Sqrt(2) / (WalkSpeed * speed), WalkEdgeKind.Walk, -1);
+                    double psdMult = PsdWalkCostMultiplier(psdEdgeNodes.Contains(i), psdEdgeNodes.Contains(j));
+                    edges.Add(i, j, (Math.Sqrt(2) * psdMult) / (WalkSpeed * speed), WalkEdgeKind.Walk, -1);
                 }
             }
 

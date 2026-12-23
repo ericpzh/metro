@@ -230,6 +230,7 @@ namespace Metro.Sim {
             public int? PassageFareMode;
             public (long CellCoord, long FrontCoord)[] FixtureAccess;
             public long[] ExitFloorCoords;
+            public long[] PsdEdgeCoords;
             public long[] VirtualLandingCoords;
             public bool HasStairLandings;
             public RampWall[] RampWalls;
@@ -274,6 +275,7 @@ namespace Metro.Sim {
         Dictionary<long, List<(string Id, long FrontCoord)>> fixtureEntriesByCoord;
         Dictionary<long, long> fixtureAccess;
         Dictionary<long, int> exitFloorCounts;
+        Dictionary<long, int> psdEdgeCounts;
         Dictionary<long, int> virtualLandingCounts;
         HashSet<(long A, long B)> blockedLandingSeams;
         Dictionary<(long A, long B), string> staffDoorThresholds;
@@ -446,6 +448,7 @@ namespace Metro.Sim {
             ws.fixtureEntriesByCoord = new Dictionary<long, List<(string Id, long FrontCoord)>>();
             ws.fixtureAccess = new Dictionary<long, long>();
             ws.exitFloorCounts = new Dictionary<long, int>();
+            ws.psdEdgeCounts = new Dictionary<long, int>();
             ws.virtualLandingCounts = new Dictionary<long, int>();
             ws.rampWallGrid = new Dictionary<long, List<RampWall>>();
             ws.rampWallContribs = new List<ModuleContribution>();
@@ -461,7 +464,7 @@ namespace Metro.Sim {
                 for (int k = 0; k < contrib.ContentXs.Length; k++) {
                     AddContentXY(contrib.ContentXs[k], contrib.ContentYs[k]);
                 }
-                ApplyModuleContributionToShards(contrib, ws.obstacleShards, null, ws.passageEntriesByCoord, ws.passageLanes, ws.fixtureEntriesByCoord, ws.fixtureAccess, ws.exitFloorCounts, ws.virtualLandingCounts, ws.rampWallGrid);
+                ApplyModuleContributionToShards(contrib, ws.obstacleShards, null, ws.passageEntriesByCoord, ws.passageLanes, ws.fixtureEntriesByCoord, ws.fixtureAccess, ws.exitFloorCounts, ws.psdEdgeCounts, ws.virtualLandingCounts, ws.rampWallGrid);
                 if (contrib.RampWalls != null && contrib.RampWalls.Length > 0) {
                     ws.hasAnyRampWalls = true;
                     ws.rampWallContribs.Add(contrib);
@@ -693,6 +696,7 @@ namespace Metro.Sim {
                 next.fixtureEntriesByCoord = fixtureEntriesByCoord;
                 next.fixtureAccess = fixtureAccess;
                 next.exitFloorCounts = exitFloorCounts;
+                next.psdEdgeCounts = psdEdgeCounts;
                 next.virtualLandingCounts = virtualLandingCounts;
                 next.rampWallGrid = rampWallGrid;
                 next.hasAnyRampWalls = hasAnyRampWalls;
@@ -749,6 +753,14 @@ namespace Metro.Sim {
                     next.exitFloorCounts = new Dictionary<long, int>(exitFloorCounts);
                 }
 
+                bool psdEdgesCloned = false;
+                next.psdEdgeCounts = psdEdgeCounts;
+                void EnsurePsdEdgesWritable() {
+                    if (psdEdgesCloned) return;
+                    psdEdgesCloned = true;
+                    next.psdEdgeCounts = new Dictionary<long, int>(psdEdgeCounts);
+                }
+
                 bool virtualLandingsCloned = false;
                 next.virtualLandingCounts = virtualLandingCounts;
                 void EnsureVirtualLandingsWritable() {
@@ -766,13 +778,14 @@ namespace Metro.Sim {
                         if (oldC.HasPassageLane) EnsurePassagesWritable();
                         if (oldC.FixtureAccess != null && oldC.FixtureAccess.Length > 0) { EnsureFixturesWritable(); obstacleRemoved = true; }
                         if (oldC.ExitFloorCoords != null && oldC.ExitFloorCoords.Length > 0) { EnsureExitFloorsWritable(); obstacleRemoved = true; }
+                        if (oldC.PsdEdgeCoords != null && oldC.PsdEdgeCoords.Length > 0) EnsurePsdEdgesWritable();
                         if (oldC.HasStairLandings) { EnsureVirtualLandingsWritable(); stairLandingsChanged = true; obstacleRemoved = true; }
                         if (oldC.Unported != null && oldC.Unported.Length > 0) {
                             unportedChanged = true;
                             removedUnportedStrings ??= new HashSet<string>(StringComparer.Ordinal);
                             for (int u = 0; u < oldC.Unported.Length; u++) removedUnportedStrings.Add(oldC.Unported[u]);
                         }
-                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.passageEntriesByCoord, next.passageLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, dirtyCellCoords);
+                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.passageEntriesByCoord, next.passageLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.psdEdgeCounts, next.virtualLandingCounts, dirtyCellCoords);
                         for (int k = 0; k < oldC.ContentXs.Length; k++) NoteContentDelta(oldC.ContentXs[k], oldC.ContentYs[k], -1);
                         if (oldC.RampWalls != null && oldC.RampWalls.Length > 0) {
                             rampWallsChanged = true;
@@ -791,9 +804,10 @@ namespace Metro.Sim {
                         if (oldC.HasPassageLane) EnsurePassagesWritable();
                         if (oldC.FixtureAccess != null && oldC.FixtureAccess.Length > 0) { EnsureFixturesWritable(); obstacleRemoved = true; }
                         if (oldC.ExitFloorCoords != null && oldC.ExitFloorCoords.Length > 0) { EnsureExitFloorsWritable(); obstacleRemoved = true; }
+                        if (oldC.PsdEdgeCoords != null && oldC.PsdEdgeCoords.Length > 0) EnsurePsdEdgesWritable();
                         if (oldC.HasStairLandings) { EnsureVirtualLandingsWritable(); stairLandingsChanged = true; obstacleRemoved = true; }
                         if (oldC.Unported != null && oldC.Unported.Length > 0) unportedChanged = true;
-                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.passageEntriesByCoord, next.passageLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, dirtyCellCoords);
+                        RemoveModuleContributionFromShards(oldC, writableObsShard, next.passageEntriesByCoord, next.passageLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.psdEdgeCounts, next.virtualLandingCounts, dirtyCellCoords);
                         for (int k = 0; k < oldC.ContentXs.Length; k++) NoteContentDelta(oldC.ContentXs[k], oldC.ContentYs[k], -1);
                         if (oldC.RampWalls != null && oldC.RampWalls.Length > 0) {
                             rampWallsChanged = true;
@@ -806,10 +820,11 @@ namespace Metro.Sim {
                     if (newC.HasPassageLane) EnsurePassagesWritable();
                     if (newC.FixtureAccess != null && newC.FixtureAccess.Length > 0) EnsureFixturesWritable();
                     if (newC.ExitFloorCoords != null && newC.ExitFloorCoords.Length > 0) EnsureExitFloorsWritable();
+                    if (newC.PsdEdgeCoords != null && newC.PsdEdgeCoords.Length > 0) EnsurePsdEdgesWritable();
                     if (newC.HasStairLandings) { EnsureVirtualLandingsWritable(); stairLandingsChanged = true; }
                     if (newC.Unported != null && newC.Unported.Length > 0) unportedChanged = true;
                     WritableModShard(ModuleShardOf(modId))[modId] = newC;
-                    ApplyModuleContributionToShards(newC, next.obstacleShards, writableObsShard, next.passageEntriesByCoord, next.passageLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.virtualLandingCounts, null, dirtyCellCoords);
+                    ApplyModuleContributionToShards(newC, next.obstacleShards, writableObsShard, next.passageEntriesByCoord, next.passageLanes, next.fixtureEntriesByCoord, next.fixtureAccess, next.exitFloorCounts, next.psdEdgeCounts, next.virtualLandingCounts, null, dirtyCellCoords);
                     for (int k = 0; k < newC.ContentXs.Length; k++) NoteContentDelta(newC.ContentXs[k], newC.ContentYs[k], 1);
                     if (newC.RampWalls != null && newC.RampWalls.Length > 0) {
                         rampWallsChanged = true;
@@ -1863,7 +1878,10 @@ namespace Metro.Sim {
                 double spd = (speedI + nodeSpeed[j]) * 0.5;
                 to.Add(j);
                 double screeningFactor = fromScreening || toScreening ? StationWalkGraphBuilder.ScreeningWalkFactor : 1.0;
-                cost.Add(1.0 / (StationWalkGraphBuilder.WalkSpeed * spd * screeningFactor));
+                bool fromPsd = psdEdgeCounts != null && psdEdgeCounts.ContainsKey(pkI);
+                bool toPsd = psdEdgeCounts != null && psdEdgeCounts.ContainsKey(pkJ);
+                double psdMult = StationWalkGraphBuilder.PsdWalkCostMultiplier(fromPsd, toPsd);
+                cost.Add(psdMult / (StationWalkGraphBuilder.WalkSpeed * spd * screeningFactor));
                 kind.Add((int)WalkEdgeKind.Walk);
                 server.Add(-1);
                 cardMask |= 1 << c;
@@ -1904,7 +1922,10 @@ namespace Metro.Sim {
                 if (CrossesRampWall(x + 0.5, y + 0.5, nx + 0.5, ny + 0.5, z)) continue;
                 double spd = (speedI + nodeSpeed[j]) * 0.5;
                 to.Add(j);
-                cost.Add(Math.Sqrt(2.0) / (StationWalkGraphBuilder.WalkSpeed * spd));
+                bool fromPsd = psdEdgeCounts != null && psdEdgeCounts.ContainsKey(pkI);
+                bool toPsd = psdEdgeCounts != null && psdEdgeCounts.ContainsKey(pkJ);
+                double psdMult = StationWalkGraphBuilder.PsdWalkCostMultiplier(fromPsd, toPsd);
+                cost.Add((Math.Sqrt(2.0) * psdMult) / (StationWalkGraphBuilder.WalkSpeed * spd));
                 kind.Add((int)WalkEdgeKind.Walk);
                 server.Add(-1);
             }
@@ -2576,9 +2597,23 @@ namespace Metro.Sim {
                     }
                     break;
                 }
-                case "platform-edge":
+                case "platform-edge": {
+                    int runLength = Math.Max(1, module.Width);
+                    var psdCoords = new long[runLength];
+                    for (int r = 0; r < runLength; r++) {
+                        int edx = 0, edy = 0;
+                        switch (((module.Rot % 4) + 4) % 4) {
+                            case 1: edy = r; break;
+                            case 2: edx = -r; break;
+                            case 3: edy = -r; break;
+                            default: edx = r; break;
+                        }
+                        psdCoords[r] = Pack3(module.X + edx, module.Y + edy, module.Z);
+                    }
+                    contrib.PsdEdgeCoords = psdCoords;
                     contrib.IsServerOrPlatformOrExit = true;
                     break;
+                }
                 case "bench":
                 case "cubicle":
                 case "sink": {
@@ -2629,6 +2664,7 @@ namespace Metro.Sim {
             Dictionary<long, List<(string Id, long FrontCoord)>> fixtureEntries,
             Dictionary<long, long> fixtureAccess,
             Dictionary<long, int> exitFloorCounts,
+            Dictionary<long, int> psdEdgeCounts,
             Dictionary<long, int> virtualLandingCounts,
             Dictionary<long, List<RampWall>> rampGrid,
             HashSet<long> dirty = null) {
@@ -2676,6 +2712,14 @@ namespace Metro.Sim {
                     }
                 }
             }
+            if (contrib.PsdEdgeCoords != null && psdEdgeCounts != null) {
+                for (int i = 0; i < contrib.PsdEdgeCoords.Length; i++) {
+                    long pk = contrib.PsdEdgeCoords[i];
+                    int prev = psdEdgeCounts.TryGetValue(pk, out int c) ? c : 0;
+                    psdEdgeCounts[pk] = prev + 1;
+                    if (prev == 0) dirty?.Add(pk);
+                }
+            }
             if (contrib.VirtualLandingCoords != null && virtualLandingCounts != null) {
                 for (int i = 0; i < contrib.VirtualLandingCoords.Length; i++) {
                     long vk = contrib.VirtualLandingCoords[i];
@@ -2701,6 +2745,7 @@ namespace Metro.Sim {
             Dictionary<long, List<(string Id, long FrontCoord)>> fixtureEntries,
             Dictionary<long, long> fixtureAccess,
             Dictionary<long, int> exitFloorCounts,
+            Dictionary<long, int> psdEdgeCounts,
             Dictionary<long, int> virtualLandingCounts,
             HashSet<long> dirty) {
             for (int i = 0; i < contrib.ObstacleCoords.Length; i++) {
@@ -2770,6 +2815,19 @@ namespace Metro.Sim {
                             }
                         } else {
                             exitFloorCounts[ek] = c - 1;
+                        }
+                    }
+                }
+            }
+            if (contrib.PsdEdgeCoords != null && psdEdgeCounts != null) {
+                for (int i = 0; i < contrib.PsdEdgeCoords.Length; i++) {
+                    long pk = contrib.PsdEdgeCoords[i];
+                    if (psdEdgeCounts.TryGetValue(pk, out int c)) {
+                        if (c <= 1) {
+                            psdEdgeCounts.Remove(pk);
+                            dirty?.Add(pk);
+                        } else {
+                            psdEdgeCounts[pk] = c - 1;
                         }
                     }
                 }

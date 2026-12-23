@@ -36,7 +36,11 @@
     between every ordered pair of walkable stops.
   - A `platform-edge` creates one `door` server per modelled car doorway (`doorRunOffsets`),
     plus `platformFloor` inward normals (`World.rebuild`) to keep walkers on the platform side
-    of PSD glass.
+    of PSD glass. Walk edges along `platform-edge` cells carry a symmetric soft routing-cost
+    discouragement (`PSD_EDGE_ALONG_COST = 2.0` when both endpoints are PSD cells,
+    `PSD_EDGE_TOUCH_COST = 1.25` when one endpoint is a PSD cell; mirrored in Unity
+    `StationWalkGraphBuilder`/`StationWalkGraphWorkspace`) without altering physical walking
+    speed or banning narrow 1 m platforms.
   - `StationGraph.stationArea` counts non-`outside` walk nodes (1 m² each).
 
 ## Sparse Hierarchical Crowd Routing (`sim/sparse*.ts`)
@@ -54,7 +58,10 @@ deterministic integer milliseconds (`toMs`, `INF_MS = 0x3fffffff`) mirrored in U
 - **Regions** — Connected components of bidirectional plain-walk edges (same elevation,
   `EDGE_KIND.walk`, no edge server, no gate endpoints) inside each 16×16 sector. Each
   `SparseRegion` stores sorted `tileKeys`, mean centroid `(centerX, centerY)`, free-flow
-  `walkMsPerM`, and an optional concourse sample tile.
+  `walkMsPerM` (averaged from internal plain-walk edge cost per metre, falling back to
+  `1000 / (WALK_SPEED * avgSpeed)`, so 1-tile PSD slivers on sector boundaries route
+  passengers immediately into adjacent open platform regions), and an optional concourse
+  sample tile.
 - **Crossings and explicit arcs** — Adjacent plain-walk edges across sector boundaries group
   into fence-split contiguous `SparseCrossing` runs (with `uniqueFromNodes` and a spatially
   centred representative pair). Non-plain or service edges (gates, stairs, escalators,
@@ -94,10 +101,13 @@ deterministic integer milliseconds (`toMs`, `INF_MS = 0x3fffffff`) mirrored in U
   `path[0] -> path[1]` and boards the next flight server instead of skipping it.
   Each candidate plain neighbour is scored in integer ms:
   - `walkCostMs + fieldMs + density + reserved + turn + jitter`
-  - `density = min(2500, 500 * directOtherBodies + roundHalfUp(250 * meanAdjacentPlainOtherBodies))`
+  - `density = min(3000, 750 * directOtherBodies + roundHalfUp(250 * meanAdjacentPlainOtherBodies))`
     from `StandingOccupancy`.
-  - `reserved = min(1300, 650 * otherClaims)` from `SoftClaimTable` (next
-    `SPARSE_CLAIM_STEPS = 2` untraversed tiles, TTL `SPARSE_CLAIM_TTL_TICKS = 4`).
+  - `reserved = min(1600, 800 * otherClaims)` from `SoftClaimTable` (next
+    `SPARSE_CLAIM_STEPS = 2` untraversed tiles, TTL `SPARSE_CLAIM_TTL_TICKS = 4`). Both
+    single-body (`750 ms`) and single-claim (`800 ms`) penalties exceed the `668 ms`
+    axis-aligned diagonal lane-shift cost (`2 × 309 ms + 50 ms` turn) so straight corridor
+    streams fan out across parallel lanes.
   - `turn = 50 * shortestOctantDifference(heading, moveOctant)` and deterministic Murmur3
     `jitter ∈ [0, 100)`.
 - **Budgets and 3-pass refill priority (`routeTick`)** — Mandatory jobs (`fieldJobs`,

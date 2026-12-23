@@ -624,6 +624,24 @@ namespace Metro.Sim {
                 }
                 double invCount = regNodes.Length > 0 ? 1.0 / regNodes.Length : 1.0;
                 double avgSpeed = Math.Max(0.1, sumSpeed * invCount);
+                double sumMsPerM = 0.0;
+                int internalEdges = 0;
+                for (int k = 0; k < regNodes.Length; k++) {
+                    int u = regNodes[k];
+                    int ux = NodeTx[u], uy = NodeTy[u];
+                    var pTo = PlainAdjTo[u];
+                    var pCost = PlainAdjCostMs[u];
+                    for (int e = 0; e < pTo.Length; e++) {
+                        int v = pTo[e];
+                        if (NodeRegion[v] != regId) continue;
+                        double dist = NodeTx[v] != ux && NodeTy[v] != uy ? Math.Sqrt(2.0) : 1.0;
+                        sumMsPerM += pCost[e] / dist;
+                        internalEdges++;
+                    }
+                }
+                double walkMsPerM = internalEdges > 0
+                    ? sumMsPerM / internalEdges
+                    : 1000.0 / (1.34 * avgSpeed);
                 var region = new StationSparseRegion {
                     Id = regId,
                     RegionKey = regKeys[0],
@@ -633,7 +651,7 @@ namespace Metro.Sim {
                     TileKeys = regKeys,
                     CenterX = sumX * invCount,
                     CenterY = sumY * invCount,
-                    WalkMsPerM = 1000.0 / (1.34 * avgSpeed),
+                    WalkMsPerM = walkMsPerM,
                 };
                 Regions.Add(region);
                 RegionByKey[region.RegionKey] = region;

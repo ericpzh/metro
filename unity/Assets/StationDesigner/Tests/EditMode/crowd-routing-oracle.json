@@ -298,7 +298,7 @@
       "useBias": true,
       "useClaims": true,
       "octDiff": 1,
-      "scoreMs": 10969
+      "scoreMs": 11519
     },
     {
       "edgeCostMs": 746,
@@ -319,7 +319,7 @@
       "useBias": true,
       "useClaims": true,
       "octDiff": 3,
-      "scoreMs": 11030
+      "scoreMs": 11680
     },
     {
       "edgeCostMs": 746,
@@ -361,7 +361,7 @@
       "useBias": false,
       "useClaims": true,
       "octDiff": 0,
-      "scoreMs": 9596
+      "scoreMs": 9746
     }
   ],
   "fixture": {

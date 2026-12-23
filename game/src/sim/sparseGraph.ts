@@ -494,6 +494,23 @@ export function buildSparseTopology(
       }
       const invCount = regNodes.length > 0 ? 1 / regNodes.length : 1
       const avgSpeed = Math.max(0.1, sumSpeed * invCount)
+      let sumMsPerM = 0
+      let internalEdges = 0
+      for (let k = 0; k < regNodes.length; k++) {
+        const u = regNodes[k]
+        const ux = topo.nodeTx[u]
+        const uy = topo.nodeTy[u]
+        for (let e = plainAdjStart[u]; e < plainAdjStart[u + 1]; e++) {
+          const v = plainAdjTo[e]
+          if (topo.nodeRegion[v] !== regId) continue
+          const dist = topo.nodeTx[v] !== ux && topo.nodeTy[v] !== uy ? Math.SQRT2 : 1
+          sumMsPerM += plainAdjCostMs[e] / dist
+          internalEdges++
+        }
+      }
+      const walkMsPerM = internalEdges > 0
+        ? sumMsPerM / internalEdges
+        : 1000 / (WALK_SPEED * avgSpeed)
       const regionKey = regKeys[0]
       const region: SparseRegion = {
         id: regId,
@@ -504,7 +521,7 @@ export function buildSparseTopology(
         tileKeys: regKeys,
         centerX: sumX * invCount,
         centerY: sumY * invCount,
-        walkMsPerM: 1000 / (WALK_SPEED * avgSpeed),
+        walkMsPerM,
         crossings: [],
         explicitArcs: [],
         inCrossings: [],

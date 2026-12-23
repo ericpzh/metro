@@ -167,9 +167,9 @@ test('policy primitives: half-up ms rounding, negative floorDiv, monotonic keys 
   const diagonal = scoreTileMs(1054, 5000, 0, 0, 4, 0, 0, 1, 42, 7, 1, 10, 6, 0)
   assert.ok(diagonal < straight, `clear diagonal (${diagonal}) beats claimed straight (${straight})`)
 
-  // Caps bound density at 2500 ms and claims at 1300 ms so narrow corridors remain passable.
+  // Caps bound density at 3000 ms and claims at 1600 ms so narrow corridors remain passable.
   const saturated = scoreTileMs(746, 0, 50, 200, 4, 20, 0, 0, 42, 1, 0, 0, 0, 0, { useBias: false })
-  assert.equal(saturated, 746 + 2500 + 1300)
+  assert.equal(saturated, 746 + 3000 + 1600)
 
   // Deterministic hash stability
   assert.equal(hash32Tile(42, -3, 12, 0), hash32Tile(42, -3, 12, 0))
@@ -512,4 +512,68 @@ test('blocked walkers receive local refills ahead of speculative crowded-tail tr
     const a = active.get(id)
     assert.ok(a && !a.awaitingPath && a.path.length > a.pathIdx, `fresh blocked walker ${id} must not be starved by crowded-tail trims`)
   }
+})
+
+test('PSD row discourages cruising along the screen doors, spreads across open platform lanes, and remains walkable when narrow', () => {
+  // Place the PSD row on y = 16 (an exact 16-tile sector boundary, matching Tianhe Park y = -96)
+  // with open platform rows on y = 12..15 in the neighbouring sector.
+  const cells = []
+  for (let x = 0; x < 45; x++) {
+    for (let y = 12; y <= 16; y++) cells.push({ x, y, z: 4, fill: 'solid', zone: 'platform' })
+  }
+  const data = {
+    name: 'psd-sector-boundary',
+    seed: 7,
+    cells,
+    modules: [
+      { id: 'edge-1', type: 'platform-edge', x: 0, y: 16, z: 4, w: 45, rot: 0, cfg: { line: '1', side: 'right', psd: 'full' } },
+      { id: 'exit-1', type: 'exit', x: 43, y: 15, z: 4, rot: 0, cfg: { name: 'A', open: true, inRate: 0, headHouse: false } },
+    ],
+    lines: [{ id: '1', name: '1', color: '#f00', stock: 'B', cars: 6, psd: 'full', headwayProfile: { peak: 180, offpeak: 300, late: 480 } }],
+  }
+  const w = new World(data, 7, { routingMode: 'sparse' })
+  let spawned = 0
+  const rowCounts = new Map()
+  for (let t = 0; t < 65; t++) {
+    if (t < 10) {
+      for (let k = 0; k < 3 && spawned < 30; k++) {
+        const sx = 2 + (spawned % 6) * 2
+        const a = w.pool.spawn({ origin: 'train:1', stops: [], dest: 'exit:exit-1' }, sx + 0.5, 16.5, 5, w.tick)
+        a.needs = { stepFree: false, luggage: false }
+        spawned++
+      }
+    }
+    w.tickOnce()
+    for (const a of w.pool.live) {
+      if (a.dead || a.state !== 1) continue
+      const ix = Math.floor(a.x), iy = Math.floor(a.y)
+      if (ix >= 15 && ix <= 35) rowCounts.set(iy, (rowCounts.get(iy) ?? 0) + 1)
+    }
+  }
+  const total = [...rowCounts.values()].reduce((a, b) => a + b, 0)
+  const psdShare = (rowCounts.get(16) ?? 0) / Math.max(1, total)
+  const openRowsUsed = [12, 13, 14, 15].filter((y) => (rowCounts.get(y) ?? 0) > 0).length
+  assert.ok(total > 200, `recorded ${total} mid-platform walking ticks`)
+  assert.ok(psdShare < 0.12, `PSD row share should stay low (got ${(psdShare * 100).toFixed(1)}%)`)
+  assert.ok(openRowsUsed >= 3, `axis-aligned platform walkers should spread across open lanes (used ${openRowsUsed}/4)`)
+  assert.equal(w.metrics.stuck, 0)
+
+  // Narrow 1 m platform: PSD row is discouraged, NOT banned, so passengers still reach the exit.
+  const narrowCells = []
+  for (let x = 0; x < 20; x++) narrowCells.push({ x, y: 0, z: 4, fill: 'solid', zone: 'platform' })
+  const narrow = new World({
+    name: 'narrow-psd',
+    seed: 3,
+    cells: narrowCells,
+    modules: [
+      { id: 'edge-n', type: 'platform-edge', x: 0, y: 0, z: 4, w: 20, rot: 0, cfg: { line: '1', side: 'left', psd: 'full' } },
+      { id: 'exit-n', type: 'exit', x: 18, y: 0, z: 4, rot: 0, cfg: { name: 'A', open: true, inRate: 0, headHouse: false } },
+    ],
+    lines: [{ id: '1', name: '1', color: '#f00', stock: 'B', cars: 6, psd: 'full', headwayProfile: { peak: 180, offpeak: 300, late: 480 } }],
+  }, 3, { routingMode: 'sparse' })
+  const solo = narrow.pool.spawn({ origin: 'train:1', stops: [], dest: 'exit:exit-n' }, 2.5, 0.5, 5, 0)
+  solo.needs = { stepFree: false, luggage: false }
+  for (let t = 0; t < 40 && !solo.dead; t++) narrow.tickOnce()
+  assert.equal(narrow.metrics.exited, 1, 'narrow 1 m PSD-only platform remains fully walkable')
+  assert.equal(narrow.metrics.stuck, 0)
 })
