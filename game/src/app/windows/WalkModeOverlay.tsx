@@ -57,7 +57,8 @@ export function WalkModeOverlay({
   const sessionRef = useRef<WalkSession | null>(null)
   const [hud, setHud] = useState<WalkHudState | null>(null)
   const lastHudKeyRef = useRef('')
-  const [pointerLocked, setPointerLocked] = useState(false)
+  const [altHeld, setAltHeld] = useState(false)
+  const altHeldRef = useRef(false)
   const intentionalUnlockRef = useRef(false)
   const wasLockedRef = useRef(false)
   const keysRef = useRef<Set<string>>(new Set())
@@ -75,10 +76,11 @@ export function WalkModeOverlay({
 
   const exitWalk = useCallback((relocate = false) => {
     intentionalUnlockRef.current = true
+    altHeldRef.current = false
+    setAltHeld(false)
     if (document.pointerLockElement) {
       try { document.exitPointerLock() } catch { /* ignore */ }
     }
-    setPointerLocked(false)
     wasLockedRef.current = false
     keysRef.current.clear()
     sessionRef.current = null
@@ -227,8 +229,10 @@ export function WalkModeOverlay({
     lastHudKeyRef.current = hudFingerprint(initialHud)
     setHud(initialHud)
     intentionalUnlockRef.current = false
+    altHeldRef.current = false
+    setAltHeld(false)
     wasLockedRef.current = document.pointerLockElement === canvas
-    setPointerLocked(wasLockedRef.current)
+    document.body.classList.add('walkLookCursor')
 
     scene.beginWalkMode(walkSpawn.x, walkSpawn.y, walkSpawn.footZ + WALK_EYE_HEIGHT, walkSpawn.yaw ?? 0)
     scene.onWalkTick = (dt: number) => {
@@ -249,21 +253,40 @@ export function WalkModeOverlay({
       }
     }
 
-    let dragLook: { pointerId: number; lastX: number; lastY: number } | null = null
+    let lastFreeMouse: { x: number; y: number } | null = null
+
+    const setFreeMouseMode = (free: boolean): void => {
+      altHeldRef.current = free
+      setAltHeld(free)
+      lastFreeMouse = null
+      document.body.classList.toggle('walkLookCursor', !free)
+      if (free) {
+        if (document.pointerLockElement === canvas) {
+          intentionalUnlockRef.current = true
+          try { document.exitPointerLock() } catch { /* ignore */ }
+        }
+      } else {
+        // Blur any button clicked while Alt was held so Space never re-clicks it
+        if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+          document.activeElement.blur()
+        }
+        requestLock()
+      }
+    }
 
     const onPointerLockChange = (): void => {
       const locked = document.pointerLockElement === canvas
-      setPointerLocked(locked)
       if (locked) {
         wasLockedRef.current = true
         intentionalUnlockRef.current = false
+        lastFreeMouse = null
         return
       }
       // Browser consumes Esc to exit Pointer Lock without firing keydown('Escape').
-      // If lock dropped while focused without an intentional Alt/Right-Click toggle, exit Walk Mode!
+      // If lock dropped while focused without holding Alt, exit Walk Mode immediately.
       const wasLocked = wasLockedRef.current
       wasLockedRef.current = false
-      if (wasLocked && !intentionalUnlockRef.current && document.hasFocus() && document.visibilityState === 'visible') {
+      if (wasLocked && !intentionalUnlockRef.current && !altHeldRef.current && document.hasFocus() && document.visibilityState === 'visible') {
         exitWalk(false)
       }
       intentionalUnlockRef.current = false
@@ -272,86 +295,78 @@ export function WalkModeOverlay({
     const onMouseMove = (e: MouseEvent): void => {
       if (document.pointerLockElement === canvas) {
         session.lookBy(e.movementX, e.movementY)
+        lastFreeMouse = null
+        return
       }
+      if (altHeldRef.current) {
+        lastFreeMouse = null
+        return
+      }
+      // Seamless fallback while browser pointer-lock cooldown clears after releasing Alt
+      if (lastFreeMouse !== null) {
+        const dx = e.clientX - lastFreeMouse.x
+        const dy = e.clientY - lastFreeMouse.y
+        if (Math.hypot(dx, dy) < 240) {
+          session.lookBy(dx, dy)
+        }
+      }
+      lastFreeMouse = { x: e.clientX, y: e.clientY }
     }
 
     const onCanvasPointerDown = (e: PointerEvent): void => {
+      if (altHeldRef.current) return
+      if (document.pointerLockElement !== canvas) {
+        requestLock()
+      }
       if (e.button === 2) {
         e.preventDefault()
-        if (document.pointerLockElement === canvas) {
-          intentionalUnlockRef.current = true
-          try { document.exitPointerLock() } catch { /* ignore */ }
-        }
-        return
       }
-      if (e.button === 0 || e.button === 1) {
-        if (document.pointerLockElement !== canvas) {
-          if (e.button === 0) requestLock()
-          dragLook = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY }
-          try { canvas.setPointerCapture(e.pointerId) } catch { /* ignore */ }
-        }
-      }
-    }
-
-    const onCanvasPointerMove = (e: PointerEvent): void => {
-      if (!dragLook || e.pointerId !== dragLook.pointerId) return
-      if (document.pointerLockElement === canvas) {
-        dragLook = null
-        return
-      }
-      const dx = e.clientX - dragLook.lastX
-      const dy = e.clientY - dragLook.lastY
-      dragLook.lastX = e.clientX
-      dragLook.lastY = e.clientY
-      session.lookBy(dx, dy, 0.0032)
-    }
-
-    const onCanvasPointerUp = (e: PointerEvent): void => {
-      if (!dragLook || e.pointerId !== dragLook.pointerId) return
-      dragLook = null
-      try { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId) } catch { /* ignore */ }
     }
 
     const onKey = (e: KeyboardEvent): void => {
       if (document.body.dataset.metroBenchmarkLocked === 'true') return
       const key = e.key.toLowerCase()
+      const isAlt = key === 'alt' || e.code === 'AltLeft' || e.code === 'AltRight'
+      if (isAlt) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        if (e.type === 'keydown' && !altHeldRef.current) {
+          setFreeMouseMode(true)
+        } else if (e.type === 'keyup' && altHeldRef.current) {
+          setFreeMouseMode(false)
+        }
+        return
+      }
       if (e.type === 'keydown' && e.key === 'Escape') {
         e.preventDefault()
         e.stopImmediatePropagation()
         exitWalk(false)
         return
       }
-      if (e.type === 'keydown' && !e.repeat && key === 'alt') {
+      if (e.type === 'keydown' && !e.repeat && (e.code === 'Space' || e.key === ' ')) {
         e.preventDefault()
-        if (document.pointerLockElement === canvas) {
-          intentionalUnlockRef.current = true
-          try { document.exitPointerLock() } catch { /* ignore */ }
-        } else {
-          requestLock()
-        }
         e.stopImmediatePropagation()
+        const st = useStore.getState()
+        st.setPlaying(!st.playing)
         return
       }
       if (['w', 'a', 's', 'd', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
-        if (e.type === 'keyup') keysRef.current.delete(key)
-        else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.type === 'keyup') {
+          keysRef.current.delete(key)
+        } else if (!e.ctrlKey && !e.metaKey) {
           e.preventDefault()
           keysRef.current.add(key)
+          if (!altHeldRef.current && document.pointerLockElement !== canvas) {
+            requestLock()
+          }
         }
         e.stopImmediatePropagation()
         return
       }
-      if (e.type === 'keydown' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.type === 'keydown' && !e.repeat && !e.ctrlKey && !e.metaKey) {
         if (key === 'e') {
           e.preventDefault()
           session.interactElevator()
-          e.stopImmediatePropagation()
-          return
-        }
-        if (e.code === 'Space') {
-          e.preventDefault()
-          const st = useStore.getState()
-          st.setPlaying(!st.playing)
           e.stopImmediatePropagation()
           return
         }
@@ -377,29 +392,37 @@ export function WalkModeOverlay({
 
     const onBlur = (): void => {
       keysRef.current.clear()
-      dragLook = null
+      lastFreeMouse = null
+      if (altHeldRef.current) {
+        altHeldRef.current = false
+        setAltHeld(false)
+      }
+      document.body.classList.remove('walkLookCursor')
+    }
+
+    const onFocus = (): void => {
+      if (!altHeldRef.current) {
+        document.body.classList.add('walkLookCursor')
+      }
     }
 
     document.addEventListener('pointerlockchange', onPointerLockChange)
     window.addEventListener('mousemove', onMouseMove)
     canvas.addEventListener('pointerdown', onCanvasPointerDown)
-    canvas.addEventListener('pointermove', onCanvasPointerMove)
-    canvas.addEventListener('pointerup', onCanvasPointerUp)
-    canvas.addEventListener('pointercancel', onCanvasPointerUp)
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('keyup', onKey, true)
     window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
 
     return () => {
       document.removeEventListener('pointerlockchange', onPointerLockChange)
       window.removeEventListener('mousemove', onMouseMove)
       canvas.removeEventListener('pointerdown', onCanvasPointerDown)
-      canvas.removeEventListener('pointermove', onCanvasPointerMove)
-      canvas.removeEventListener('pointerup', onCanvasPointerUp)
-      canvas.removeEventListener('pointercancel', onCanvasPointerUp)
       window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('keyup', onKey, true)
       window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+      document.body.classList.remove('walkLookCursor')
       keysRef.current.clear()
       scene.endWalkMode()
       sessionRef.current = null
@@ -414,12 +437,11 @@ export function WalkModeOverlay({
     return (
       <WalkViewShell
         hud={hud}
-        pointerLocked={pointerLocked}
+        freeCursor={altHeld}
         onClose={() => exitWalk(false)}
         onRelocate={() => exitWalk(true)}
         onInteractElevator={() => { sessionRef.current?.interactElevator() }}
         onSelectLiftFloor={(idx) => { sessionRef.current?.selectLiftFloor(idx) }}
-        onRequestPointerLock={requestLock}
       />
     )
   }

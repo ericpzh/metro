@@ -4254,12 +4254,8 @@ export const messages = {
     "en": "Drop elsewhere"
   },
   "walk_controls_hint": {
-    "zh": "WASD 移动 · Shift 奔跑 · 鼠标转向 · Alt 切换鼠标 · E 乘坐电梯 · Space 播放/暂停 · Esc 退出",
-    "en": "WASD Move · Shift Sprint · Mouse Look · Alt Toggle Cursor · E Elevator · Space Play/Pause · Esc Exit"
-  },
-  "walk_click_to_look": {
-    "zh": "点击画面锁定鼠标转向（也可拖动转向）",
-    "en": "Click view to lock mouse look (or drag to look)"
+    "zh": "WASD 移动 · Shift 奔跑 · 鼠标转向 · 按住 Alt 释放鼠标点击 · E 乘坐电梯 · Space 播放/暂停 · Esc 退出",
+    "en": "WASD Move · Shift Sprint · Mouse Look · Hold Alt Free Mouse to Click · E Elevator · Space Play/Pause · Esc Exit"
   },
   "walk_take_elevator": {
     "zh": "按 E 乘坐电梯",

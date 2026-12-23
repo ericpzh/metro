@@ -9,13 +9,12 @@ import { PegmanSvg } from './WalkPegmanOverlay.tsx'
 
 export interface WalkViewShellProps {
   hud: WalkHudState
-  pointerLocked: boolean
+  freeCursor: boolean
   unityHost?: boolean
   onClose: () => void
   onRelocate: () => void
   onInteractElevator: () => void
   onSelectLiftFloor: (levelIndex: number) => void
-  onRequestPointerLock?: () => void
 }
 
 /**
@@ -25,13 +24,12 @@ export interface WalkViewShellProps {
  */
 export function WalkViewShell({
   hud,
-  pointerLocked,
+  freeCursor,
   unityHost = false,
   onClose,
   onRelocate,
   onInteractElevator,
   onSelectLiftFloor,
-  onRequestPointerLock,
 }: WalkViewShellProps): React.ReactElement {
   useLanguage()
 
@@ -68,7 +66,7 @@ export function WalkViewShell({
     <div
       className="walkViewer"
       data-unity-host={unityHost ? 'true' : undefined}
-      data-pointer-locked={pointerLocked ? 'true' : 'false'}
+      data-free-cursor={freeCursor ? 'true' : 'false'}
       role="region"
       aria-label={t('walk_mode_title')}
     >
@@ -105,18 +103,7 @@ export function WalkViewShell({
       </header>
 
       <div className="walkStageOverlay">
-        {pointerLocked ? (
-          <div className="walkReticle" aria-hidden="true" />
-        ) : (
-          <button
-            type="button"
-            className="walkLookChip"
-            onClick={onRequestPointerLock}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            {t('walk_click_to_look')}
-          </button>
-        )}
+        {!freeCursor && <div className="walkReticle" aria-hidden="true" />}
 
         {transportLabel && (
           <div className="walkStatusPill" role="status">

@@ -247,46 +247,6 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
       stationBridge.send('walk.input', { forward: fwd, right, sprint })
     }
 
-    let dragLooking = false
-    let dragStartX = 0
-    let dragStartY = 0
-    let dragLastX = 0
-    let dragLastY = 0
-    let dragMoved = false
-
-    const onCanvasPointerDown = (e: PointerEvent): void => {
-      if (e.button !== 0 && e.button !== 1) return
-      dragLooking = true
-      dragStartX = e.clientX
-      dragStartY = e.clientY
-      dragLastX = e.clientX
-      dragLastY = e.clientY
-      dragMoved = false
-    }
-
-    const onPointerMove = (e: PointerEvent): void => {
-      if (!dragLooking) return
-      const dx = e.clientX - dragLastX
-      const dy = e.clientY - dragLastY
-      dragLastX = e.clientX
-      dragLastY = e.clientY
-      if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 4) {
-        dragMoved = true
-      }
-      if (dx !== 0 || dy !== 0) {
-        stationBridge.send('walk.look', { dx, dy })
-      }
-    }
-
-    const onPointerUp = (): void => {
-      if (!dragLooking) return
-      const wasClick = !dragMoved
-      dragLooking = false
-      if (wasClick) {
-        stationBridge.send('walk.cursorLock', { locked: true })
-      }
-    }
-
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.code === 'Escape' || e.key === 'Escape') {
         e.preventDefault()
@@ -300,7 +260,7 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
         stationBridge.send('walk.interact', {})
         return
       }
-      if (e.code === 'Space' && !e.repeat) {
+      if ((e.code === 'Space' || e.key === ' ') && !e.repeat) {
         e.preventDefault()
         e.stopImmediatePropagation()
         const st = useStore.getState()
@@ -344,24 +304,17 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
     const onBlur = (): void => {
       keysRef.current.clear()
       syncInput()
-      dragLooking = false
     }
 
-    canvas.addEventListener('pointerdown', onCanvasPointerDown)
-    window.addEventListener('pointermove', onPointerMove, { passive: true })
-    window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp, true)
     window.addEventListener('blur', onBlur)
     return () => {
-      canvas.removeEventListener('pointerdown', onCanvasPointerDown)
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp, true)
       window.removeEventListener('blur', onBlur)
     }
-  }, [walkPhase, canvas, exitWalk, hostState?.hud?.activeLift])
+  }, [walkPhase, exitWalk, hostState?.hud?.activeLift])
 
   if (walkPhase === 'dropping') {
     return <WalkPegmanOverlay cursor={cursor} onCancel={cancelDrop} />
@@ -372,13 +325,12 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
     return (
       <WalkViewShell
         hud={hud}
-        pointerLocked={hostState?.cursorLocked === true}
+        freeCursor={hostState?.cursorLocked === false}
         unityHost
         onClose={() => exitWalk(false)}
         onRelocate={() => exitWalk(true)}
         onInteractElevator={() => { stationBridge.send('walk.interact', {}) }}
         onSelectLiftFloor={(levelIndex) => { stationBridge.send('walk.liftFloor', { levelIndex }) }}
-        onRequestPointerLock={() => { stationBridge.send('walk.cursorLock', { locked: true }) }}
       />
     )
   }

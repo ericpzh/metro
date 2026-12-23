@@ -1439,9 +1439,63 @@ namespace Metro.App {
 
         bool HandleWalkModeNativeInput() {
             var walk = StationWalkMode.Active;
-            if (walk == null || !walk.IsWalking || !walk.CursorLocked || !Application.isFocused) {
+            if (walk == null || !walk.IsWalking || !Application.isFocused) {
                 if (walkCursorLockedApplied) ReleaseWalkCursorLock();
                 return false;
+            }
+            var kb = Keyboard.current;
+            bool altHeld = kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed);
+
+            if (kb != null) {
+                if (kb.escapeKey.wasPressedThisFrame) {
+                    ReleaseWalkCursorLock();
+                    walk.Exit(relocate: false);
+                    boundHost?.PublishStateNow();
+                    return true;
+                }
+                if (kb.spaceKey.wasPressedThisFrame && boundHost != null) {
+                    bool playing = boundHost.Simulation?.Playing ?? false;
+                    boundHost.ApplySimCommand("sim.play", new JObject { ["playing"] = !playing }, out _);
+                    boundHost.PublishStateNow();
+                }
+                double fwd = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1.0 : 0.0)
+                    - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1.0 : 0.0);
+                double right = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1.0 : 0.0)
+                    - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1.0 : 0.0);
+                bool sprint = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+                walk.SetInput(fwd, right, sprint);
+
+                if (kb.eKey.wasPressedThisFrame) {
+                    if (walk.InteractElevator()) boundHost?.PublishStateNow();
+                }
+                Key[] digits = {
+                    Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
+                    Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9,
+                };
+                for (int i = 0; i < digits.Length; i++) {
+                    if (kb[digits[i]].wasPressedThisFrame) {
+                        if (walk.SelectDisplayedLiftFloor(i)) boundHost?.PublishStateNow();
+                        break;
+                    }
+                }
+            }
+
+            if (altHeld) {
+                // Holding Alt frees the mouse to hover & click UI; releasing Alt automatically re-locks.
+                if (walk.CursorLocked) {
+                    walk.SetCursorLocked(false);
+                    ReleaseWalkCursorLock();
+                    boundHost?.PublishStateNow();
+                } else if (walkCursorLockedApplied) {
+                    ReleaseWalkCursorLock();
+                }
+                ForwardMouseInput();
+                return true;
+            }
+
+            if (!walk.CursorLocked) {
+                walk.SetCursorLocked(true);
+                boundHost?.PublishStateNow();
             }
             if (!walkCursorLockedApplied) {
                 walkCursorLockedApplied = true;
@@ -1454,53 +1508,6 @@ namespace Metro.App {
                 var delta = mouse.delta.ReadValue();
                 if (delta.sqrMagnitude > 1e-6f) {
                     walk.LookBy(delta.x, -delta.y);
-                }
-                if (mouse.rightButton.wasPressedThisFrame) {
-                    walk.SetCursorLocked(false);
-                    ReleaseWalkCursorLock();
-                    boundHost?.PublishStateNow();
-                    return true;
-                }
-            }
-            var kb = Keyboard.current;
-            if (kb != null) {
-                if (kb.escapeKey.wasPressedThisFrame) {
-                    ReleaseWalkCursorLock();
-                    walk.Exit(relocate: false);
-                    boundHost?.PublishStateNow();
-                    return true;
-                }
-                if (kb.leftAltKey.wasPressedThisFrame || kb.rightAltKey.wasPressedThisFrame) {
-                    walk.SetCursorLocked(false);
-                    ReleaseWalkCursorLock();
-                    boundHost?.PublishStateNow();
-                    return true;
-                }
-                double fwd = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1.0 : 0.0)
-                    - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1.0 : 0.0);
-                double right = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1.0 : 0.0)
-                    - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1.0 : 0.0);
-                bool sprint = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-                walk.SetInput(fwd, right, sprint);
-
-                if (kb.eKey.wasPressedThisFrame) {
-                    if (walk.InteractElevator()) boundHost?.PublishStateNow();
-                }
-                if (kb.spaceKey.wasPressedThisFrame && boundHost != null) {
-                    bool playing = boundHost.Simulation?.Playing ?? false;
-                    boundHost.BrowserCommand(playing
-                        ? "{\"type\":\"sim.pause\",\"payload\":{}}"
-                        : "{\"type\":\"sim.play\",\"payload\":{}}");
-                }
-                Key[] digits = {
-                    Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
-                    Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9,
-                };
-                for (int i = 0; i < digits.Length; i++) {
-                    if (kb[digits[i]].wasPressedThisFrame) {
-                        if (walk.SelectDisplayedLiftFloor(i)) boundHost?.PublishStateNow();
-                        break;
-                    }
                 }
             }
             return true;
@@ -1546,6 +1553,7 @@ namespace Metro.App {
             if (!inside && heldMouseButtons == 0) return;
             mouseWasInside = inside;
             int mods = CurrentModifiers();
+            if (StationWalkMode.ActiveIsWalking) mods &= ~1;
             // Deliver final drag motion before the release clears the held bit.
             ForwardMouseMove(pos, rx, ry, heldMouseButtons, mods);
             ForwardMouseButton(1, "left", previous, next, inside, pos, rx, ry, mods);
@@ -1609,6 +1617,7 @@ namespace Metro.App {
             Vector2 pos = mouse.position.ReadValue();
             bool inside = GetMouseCoordinates(pos, out double rx, out double ry);
             int mods = CurrentModifiers();
+            if (StationWalkMode.ActiveIsWalking) mods &= ~1;
             int currentMask =
                 (mouse.leftButton.isPressed ? 1 : 0) |
                 (mouse.rightButton.isPressed ? 2 : 0) |
