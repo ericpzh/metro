@@ -146,6 +146,7 @@ function robocopy(src, dst, flags) {
   const res = spawnSync('robocopy', [src, dst, ...flags, '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:2', '/W:1'], {
     encoding: 'utf8',
     windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
   })
   if (res.error) throw res.error
   if ((res.status ?? 16) >= 8) {
