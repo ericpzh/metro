@@ -741,6 +741,13 @@ export class PlateSystem extends SceneSystem {
       const win = tv.screen.userData.adWindow as { x: number; z: number; w: number; h: number } | undefined
       if (win && this.ctx.ads) {
         const next = this.ctx.ads.adWindow(win.w, win.h)
+        // Preserve active section clipping on newly minted ad-window materials.
+        const prevClip = (tv.screen.material as THREE.Material).clippingPlanes
+        if ((prevClip?.length ?? 0) !== (next.material.clippingPlanes?.length ?? 0) ||
+            (prevClip?.length && next.material.clippingPlanes?.[0] !== prevClip[0])) {
+          next.material.clippingPlanes = prevClip
+          next.material.needsUpdate = true
+        }
         // The quad is `adArt`'s and is shared with every screen on this panel size,
         // so it is never disposed here — only re-pointed. The material is shared
         // from the ad cache too, so it is only dropped, never disposed.

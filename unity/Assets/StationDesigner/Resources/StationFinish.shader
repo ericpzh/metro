@@ -524,7 +524,7 @@ Shader "Metro/Station Finish"
             #pragma target 3.0
             #pragma vertex DepthVertex
             #pragma fragment DepthFragment
-            #pragma shader_feature_local_fragment _ALPHATEST_ON
+            #pragma multi_compile_fragment _ _ALPHATEST_ON
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -603,7 +603,7 @@ Shader "Metro/Station Finish"
             #pragma target 3.0
             #pragma vertex NormalsVertex
             #pragma fragment NormalsFragment
-            #pragma shader_feature_local_fragment _ALPHATEST_ON
+            #pragma multi_compile_fragment _ _ALPHATEST_ON
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"

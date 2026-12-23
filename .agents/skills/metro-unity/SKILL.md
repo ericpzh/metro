@@ -432,11 +432,18 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   (`StationLoadPipelineTests`, `StationCameraVisibilityParityTests`, `StationRailToolTests`,
   `StationStructureBuilderTests`).
 - **Cutaway clipping, track/road materials & offline video capture:**
-  `StationVisibilityPalette.SectionMaterial` converts opaque
-  `Shader Graphs/glTF-pbrMetallicRoughness` materials (`renderQueue < 2450`) to
-  `Metro/Station Finish` during cutaway so straddling instanced/glTF meshes clip
-  per-pixel (including cloned `tactile-yellow` / `tactile-grey` materials cached in
-  `StationSurfaceModuleRenderer` for tactile colour variants), while
+  `StationVisibilityPalette.SectionMaterial` converts imported
+  `Shader Graphs/glTF-pbrMetallicRoughness` (opaque equipment/paving, transparent
+  `floor-mark` ground-sign chunks/decals with `-1/-1` polygon offset, and
+  alpha-tested foliage with `multi_compile_fragment _ _ALPHATEST_ON` across
+  `StationFinish.shader` forward and depth passes) to `Metro/Station Finish` and
+  `Shader Graphs/glTF-unlit` (wall `billboard` posters, TVs, line maps, PSD/exit
+  headers, clocks) to `Metro/Station Section Unlit` during cutaway (matching Web
+  per-pixel section clipping across every ground sign, wall ad, and display;
+  `SyncDerived` maps glTF `baseColorTexture`/`baseColorFactor` updates onto cached
+  section clones, and `StationVisibilityTarget.ApplyRendererMaterials` clears the
+  section `MaterialPropertyBlock` on cutaway exit even when the restored base
+  material has no `_SectionPlane`), while
   `StationInstancedSurfaceDrawer.SubmitNow` culls cut-away
   instances on non-section shaders (`StationSectionPlane` keeps
   `dot(n, p - point) <= 0`). For ghosted alpha-cutout foliage (`_ALPHATEST_ON`),

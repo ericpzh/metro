@@ -479,67 +479,185 @@ namespace Metro.View {
 
         readonly Dictionary<Material, Material> ghosts = new Dictionary<Material, Material>();
         readonly Dictionary<Material, Material> clears = new Dictionary<Material, Material>();
-        readonly Dictionary<Material, Material> sectionMaterials = new Dictionary<Material, Material>();
+        readonly Dictionary<Material, SectionClone> sectionMaterials = new Dictionary<Material, SectionClone>();
         readonly List<Material> deadKeysScratch = new List<Material>();
         readonly Shader requested;
         Shader resolved;
         Shader sectionLit;
         Shader sectionUnlit;
+        Shader stationFinish;
+
+        readonly struct SectionClone {
+            public readonly Material Material;
+            public readonly StationPartRole Role;
+
+            public SectionClone(Material material, StationPartRole role) {
+                Material = material;
+                Role = role;
+            }
+        }
 
         internal bool SectionClipping;
         internal Vector4 SectionPlane;
 
-        internal Material SectionMaterial(Material source, StationPartRole role) {
-            if (!source || source.HasProperty("_SectionPlane")) return source;
-            bool isGltf = source.shader.name == "Shader Graphs/glTF-pbrMetallicRoughness";
-            // Exported glTF PBR materials: convert opaque materials (paving, covers,
-            // fixtures, equipment) to `Metro/Station Finish` so straddling chunks and
-            // long runs clip cleanly per-pixel against `_SectionPlane`, while leaving
-            // transparent/alpha-tested glass and foliage on their authored shader.
-            bool paving = role == StationPartRole.Surface &&
-                isGltf &&
-                (source.name == "outdoorSurface" || source.name == "tactile" || source.name.StartsWith("tactile-", StringComparison.Ordinal));
-            bool opaqueGltf = isGltf && !paving &&
-                source.renderQueue < 2450 &&
-                !source.IsKeywordEnabled("_ALPHATEST_ON") &&
-                !source.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") &&
-                !string.Equals(source.GetTag("RenderType", false), "Transparent", StringComparison.OrdinalIgnoreCase);
-            if (isGltf && !paving && !opaqueGltf) return source;
-            if (sectionMaterials.TryGetValue(source, out var clone) && clone) return clone;
-            Shader shader;
-            switch (source.shader.name) {
-                case "Universal Render Pipeline/Lit":
-                    shader = sectionLit ??= Shader.Find("Metro/Station Section Lit");
-                    break;
-                case "Universal Render Pipeline/Unlit":
-                    shader = sectionUnlit ??= Shader.Find("Metro/Station Section Unlit");
-                    break;
-                case "Shader Graphs/glTF-pbrMetallicRoughness":
-                    shader = Shader.Find("Metro/Station Finish");
-                    break;
-                default:
-                    return source;
-            }
-            if (!shader || !shader.isSupported) return source;
-            clone = new Material(source) { name = source.name + " (section)", shader = shader, enableInstancing = source.enableInstancing };
-            if (paving || opaqueGltf) {
-                clone.SetFloat("_VertexColorWeight", (paving && source.name == "outdoorSurface") ? 1f : 0f);
-                if (source.HasProperty("baseColorFactor")) clone.SetColor("_BaseColor", source.GetColor("baseColorFactor"));
-                if (source.HasProperty("baseColorTexture")) {
-                    var tex = source.GetTexture("baseColorTexture");
-                    if (tex != null) clone.SetTexture("_BaseMap", tex);
+        static bool IsGltfPbrShader(string shaderName) =>
+            shaderName == "Shader Graphs/glTF-pbrMetallicRoughness" ||
+            shaderName == "Shader Graphs/glTF-pbrMetallicRoughness-Clearcoat";
+
+        static bool IsGltfUnlitShader(string shaderName) =>
+            shaderName == "Shader Graphs/glTF-unlit";
+
+        static bool IsTransparentGltf(Material source) =>
+            source.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast ||
+            source.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") ||
+            string.Equals(source.GetTag("RenderType", false), "Transparent", StringComparison.OrdinalIgnoreCase) ||
+            (source.HasProperty("_Surface") && source.GetFloat("_Surface") > 0.5f);
+
+        static bool IsAlphaTestGltf(Material source) =>
+            source.IsKeywordEnabled("_ALPHATEST_ON") ||
+            string.Equals(source.GetTag("RenderType", false), "TransparentCutout", StringComparison.OrdinalIgnoreCase) ||
+            (source.HasProperty("_AlphaClip") && source.GetFloat("_AlphaClip") > 0.5f);
+
+        static bool IsDoubleSidedSource(Material source) =>
+            source.HasProperty("_Cull")
+                ? source.GetFloat("_Cull") < 0.5f
+                : (source.HasProperty("_CullMode") && source.GetFloat("_CullMode") < 0.5f);
+
+        static void CopyGltfBaseMapAndColor(Material source, Material clone) {
+            if (source.HasProperty("baseColorFactor")) clone.SetColor("_BaseColor", source.GetColor("baseColorFactor"));
+            else if (source.HasProperty("_BaseColor")) clone.SetColor("_BaseColor", source.GetColor("_BaseColor"));
+            else clone.SetColor("_BaseColor", Color.white);
+
+            if (source.HasProperty("baseColorTexture")) {
+                var tex = source.GetTexture("baseColorTexture");
+                clone.SetTexture("_BaseMap", tex);
+                if (tex != null) {
+                    clone.SetTextureScale("_BaseMap", source.GetTextureScale("baseColorTexture"));
+                    clone.SetTextureOffset("_BaseMap", source.GetTextureOffset("baseColorTexture"));
                 }
-                if (source.HasProperty("metallicFactor")) clone.SetFloat("_Metallic", source.GetFloat("metallicFactor"));
-                if (source.HasProperty("roughnessFactor")) clone.SetFloat("_Smoothness", 1f - source.GetFloat("roughnessFactor"));
+            } else if (source.HasProperty("_BaseMap")) {
+                var tex = source.GetTexture("_BaseMap");
+                clone.SetTexture("_BaseMap", tex);
+                if (tex != null) {
+                    clone.SetTextureScale("_BaseMap", source.GetTextureScale("_BaseMap"));
+                    clone.SetTextureOffset("_BaseMap", source.GetTextureOffset("_BaseMap"));
+                }
+            }
+        }
+
+        static void ApplyGltfSectionProperties(Material source, Material clone, StationPartRole role, bool isUnlit) {
+            CopyGltfBaseMapAndColor(source, clone);
+
+            bool transparent = IsTransparentGltf(source);
+            bool alphaTest = IsAlphaTestGltf(source);
+            bool doubleSided = IsDoubleSidedSource(source);
+
+            if (clone.HasProperty("_Cull")) clone.SetFloat("_Cull", doubleSided ? 0f : 2f);
+            clone.doubleSidedGI = doubleSided;
+            if (clone.HasProperty("_ZTest")) clone.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.LessEqual);
+
+            if (!isUnlit) {
+                bool outdoorSurface = role == StationPartRole.Surface &&
+                    string.Equals(source.name, "outdoorSurface", StringComparison.Ordinal);
+                clone.SetFloat("_VertexColorWeight", outdoorSurface ? 1f : 0f);
+                if (clone.HasProperty("_Metallic"))
+                    clone.SetFloat("_Metallic", source.HasProperty("metallicFactor") ? source.GetFloat("metallicFactor") : 0f);
+                if (clone.HasProperty("_Smoothness")) {
+                    float rough = source.HasProperty("roughnessFactor") ? source.GetFloat("roughnessFactor") : 0.85f;
+                    clone.SetFloat("_Smoothness", Mathf.Clamp01(1f - rough));
+                }
+                if (clone.HasProperty("_FixtureReflection")) clone.SetVector("_FixtureReflection", Vector4.zero);
+                if (clone.HasProperty("_GlassOptics")) clone.SetVector("_GlassOptics", Vector4.zero);
+                if (clone.HasProperty("_StainlessParams")) clone.SetVector("_StainlessParams", Vector4.zero);
+                if (clone.HasProperty("_ShowcaseLight")) clone.SetVector("_ShowcaseLight", Vector4.zero);
+                bool surfaceDecal = transparent && role == StationPartRole.Surface;
+                if (clone.HasProperty("_OffsetFactor")) clone.SetFloat("_OffsetFactor", surfaceDecal ? -1f : 0f);
+                if (clone.HasProperty("_OffsetUnits")) clone.SetFloat("_OffsetUnits", surfaceDecal ? -1f : 0f);
                 clone.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             }
-            foreach (var keyword in source.enabledKeywords) {
-                var next = shader.keywordSpace.FindKeyword(keyword.name);
-                if (next.isValid) clone.EnableKeyword(next);
+
+            if (transparent) {
+                if (clone.HasProperty("_Surface")) clone.SetFloat("_Surface", 1f);
+                if (clone.HasProperty("_SrcBlend")) clone.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (clone.HasProperty("_DstBlend")) clone.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                if (clone.HasProperty("_ZWrite")) clone.SetFloat("_ZWrite", 0f);
+                if (isUnlit) clone.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                clone.SetShaderPassEnabled("DepthOnly", false);
+                clone.SetShaderPassEnabled(isUnlit ? "DepthNormalsOnly" : "DepthNormals", false);
+                clone.SetOverrideTag("RenderType", "Transparent");
+                clone.renderQueue = source.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast
+                    ? source.renderQueue
+                    : (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            } else {
+                if (clone.HasProperty("_Surface")) clone.SetFloat("_Surface", 0f);
+                if (clone.HasProperty("_SrcBlend")) clone.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
+                if (clone.HasProperty("_DstBlend")) clone.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+                if (clone.HasProperty("_ZWrite")) clone.SetFloat("_ZWrite", 1f);
+                if (isUnlit) clone.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                clone.SetShaderPassEnabled("DepthOnly", true);
+                clone.SetShaderPassEnabled(isUnlit ? "DepthNormalsOnly" : "DepthNormals", true);
+                clone.renderQueue = source.renderQueue;
+                clone.SetOverrideTag("RenderType", alphaTest ? "TransparentCutout" : source.GetTag("RenderType", false));
             }
-            clone.renderQueue = source.renderQueue;
-            clone.SetOverrideTag("RenderType", source.GetTag("RenderType", false));
-            sectionMaterials[source] = clone;
+
+            if (alphaTest) {
+                if (clone.HasProperty("_Cutoff")) {
+                    float cutoff = source.HasProperty("alphaCutoff") ? source.GetFloat("alphaCutoff")
+                        : source.HasProperty("_Cutoff") ? source.GetFloat("_Cutoff") : 0.5f;
+                    clone.SetFloat("_Cutoff", cutoff);
+                }
+                clone.EnableKeyword("_ALPHATEST_ON");
+            } else {
+                clone.DisableKeyword("_ALPHATEST_ON");
+            }
+        }
+
+        internal Material SectionMaterial(Material source, StationPartRole role) {
+            if (!source || !source.shader || source.HasProperty("_SectionPlane")) return source;
+            if (sectionMaterials.TryGetValue(source, out var cached) && cached.Material) return cached.Material;
+            string shaderName = source.shader.name;
+            bool isGltfPbr = IsGltfPbrShader(shaderName);
+            bool isGltfUnlit = !isGltfPbr && IsGltfUnlitShader(shaderName);
+            Shader shader;
+            if (isGltfPbr) {
+                // Convert imported glTF PBR materials (opaque equipment/paving, transparent
+                // floor-marks/decals/glass, and alpha-tested foliage) to `Metro/Station Finish`
+                // so straddling chunks and runs clip cleanly per-pixel against `_SectionPlane`.
+                shader = stationFinish ??= Resources.Load<Shader>("StationFinish") ?? Shader.Find("Metro/Station Finish");
+            } else if (isGltfUnlit) {
+                // Convert imported glTF unlit displays (billboards, TVs, line maps, headers)
+                // to `Metro/Station Section Unlit` so lit posters and plates clip per-pixel.
+                shader = sectionUnlit ??= Resources.Load<Shader>("StationSectionUnlit") ?? Shader.Find("Metro/Station Section Unlit");
+            } else if (shaderName == "Universal Render Pipeline/Lit") {
+                shader = sectionLit ??= Resources.Load<Shader>("StationSectionLit") ?? Shader.Find("Metro/Station Section Lit");
+            } else if (shaderName == "Universal Render Pipeline/Unlit") {
+                shader = sectionUnlit ??= Resources.Load<Shader>("StationSectionUnlit") ?? Shader.Find("Metro/Station Section Unlit");
+            } else {
+                return source;
+            }
+            if (!shader || !shader.isSupported) return source;
+
+            Material clone;
+            if (isGltfPbr || isGltfUnlit) {
+                clone = new Material(shader) {
+                    name = source.name + " (section)",
+                    enableInstancing = source.enableInstancing,
+                };
+                ApplyGltfSectionProperties(source, clone, role, isGltfUnlit);
+            } else {
+                clone = new Material(source) { name = source.name + " (section)", shader = shader, enableInstancing = source.enableInstancing };
+                foreach (var keyword in source.enabledKeywords) {
+                    var next = shader.keywordSpace.FindKeyword(keyword.name);
+                    if (next.isValid) clone.EnableKeyword(next);
+                }
+                clone.renderQueue = source.renderQueue;
+                clone.SetOverrideTag("RenderType", source.GetTag("RenderType", false));
+                if (clone.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast) {
+                    clone.SetShaderPassEnabled("DepthOnly", false);
+                    clone.SetShaderPassEnabled("DepthNormalsOnly", false);
+                }
+            }
+            sectionMaterials[source] = new SectionClone(clone, role);
             return clone;
         }
 
@@ -658,12 +776,20 @@ namespace Metro.View {
                 clear.CopyPropertiesFromMaterial(source);
                 ApplyTranslucentOverrides(source, clear, ClearOpacity);
             }
-            if (sectionMaterials.TryGetValue(source, out var section) && section) {
-                section.CopyMatchingPropertiesFromMaterial(source);
-                if (section.shader) {
-                    foreach (var keyword in source.enabledKeywords) {
-                        var next = section.shader.keywordSpace.FindKeyword(keyword.name);
-                        if (next.isValid) section.EnableKeyword(next);
+            if (sectionMaterials.TryGetValue(source, out var entry) && entry.Material) {
+                var section = entry.Material;
+                string shaderName = source.shader != null ? source.shader.name : "";
+                bool isGltfPbr = IsGltfPbrShader(shaderName);
+                bool isGltfUnlit = !isGltfPbr && IsGltfUnlitShader(shaderName);
+                if (isGltfPbr || isGltfUnlit) {
+                    ApplyGltfSectionProperties(source, section, entry.Role, isGltfUnlit);
+                } else {
+                    section.CopyMatchingPropertiesFromMaterial(source);
+                    if (section.shader) {
+                        foreach (var keyword in source.enabledKeywords) {
+                            var next = section.shader.keywordSpace.FindKeyword(keyword.name);
+                            if (next.isValid) section.EnableKeyword(next);
+                        }
                     }
                 }
             }
@@ -680,8 +806,28 @@ namespace Metro.View {
             int pruned = 0;
             pruned += PruneMap(ghosts);
             pruned += PruneMap(clears);
-            pruned += PruneMap(sectionMaterials);
+            pruned += PruneSectionMap();
             return pruned;
+        }
+
+        int PruneSectionMap() {
+            if (sectionMaterials.Count == 0) return 0;
+            deadKeysScratch.Clear();
+            foreach (var kv in sectionMaterials) {
+                if (!kv.Key || !kv.Value.Material) deadKeysScratch.Add(kv.Key);
+            }
+            if (deadKeysScratch.Count == 0) return 0;
+            int removed = 0;
+            for (int i = 0; i < deadKeysScratch.Count; i++) {
+                var key = deadKeysScratch[i];
+                if (sectionMaterials.TryGetValue(key, out var entry)) {
+                    sectionMaterials.Remove(key);
+                    if (entry.Material) Destroy(entry.Material);
+                    removed++;
+                }
+            }
+            deadKeysScratch.Clear();
+            return removed;
         }
 
         int PruneMap(Dictionary<Material, Material> map) {
@@ -708,7 +854,7 @@ namespace Metro.View {
         public void Clear() {
             foreach (var material in ghosts.Values) if (material) Destroy(material);
             foreach (var material in clears.Values) if (material) Destroy(material);
-            foreach (var material in sectionMaterials.Values) if (material) Destroy(material);
+            foreach (var entry in sectionMaterials.Values) if (entry.Material) Destroy(entry.Material);
             ghosts.Clear();
             clears.Clear();
             sectionMaterials.Clear();
@@ -1161,6 +1307,12 @@ namespace Metro.View {
                             appliedSectionPlaneVec[index] = palette.SectionPlane;
                         }
                     }
+                } else if (!palette.SectionClipping && appliedSectionPlaneValid[index] != 0 && appliedSectionPlaneClip[index]) {
+                    // Restored base materials without `_SectionPlane` (e.g. glTF-unlit / glTF PBR)
+                    // still carried the cutaway PropertyBlock while converted; clear it cleanly.
+                    renderer.SetPropertyBlock(null);
+                    appliedSectionPlaneValid[index] = 1;
+                    appliedSectionPlaneClip[index] = false;
                 }
             }
         }

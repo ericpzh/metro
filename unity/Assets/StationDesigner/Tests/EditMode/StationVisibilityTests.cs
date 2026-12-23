@@ -1513,4 +1513,223 @@ public class StationVisibilityTests {
             UnityEngine.Object.DestroyImmediate(mat);
         }
     }
+
+    [Test]
+    public void FloorMarkPrefabsStraddlingSectionPlaneConvertToSectionClippedFinish() {
+        var prefabNames = new[] { "FloorMarkBoarding", "FloorMarkWaiting", "FloorMarkDirection" };
+        var section = new StationSectionPlane { Anchor = new Vector3(0, 0, 0), Azimuth = 0, Offset = 0 };
+        var worldNormal = StationCameraSpace.ToWorld(section.Normal);
+        var worldPoint = StationCameraSpace.ToWorld(section.Point);
+        var expectedPlane = new Vector4(worldNormal.x, worldNormal.y, worldNormal.z, -Vector3.Dot(worldNormal, worldPoint));
+
+        foreach (var prefabName in prefabNames) {
+            var prefab = Resources.Load<GameObject>("ModelTiers/High/" + prefabName);
+            Assert.IsNotNull(prefab, "Expected prefab in Resources/ModelTiers/High/" + prefabName);
+            var instance = UnityEngine.Object.Instantiate(prefab);
+            try {
+                // Straddle the y = 0 section plane in document space.
+                instance.transform.position = StationCameraSpace.ToWorld(new Vector3(0, 0, 0));
+                var renderers = instance.GetComponentsInChildren<MeshRenderer>(true);
+                Assert.Greater(renderers.Length, 0, prefabName + " must have at least one MeshRenderer");
+                var originalMaterials = renderers.Select(r => r.sharedMaterials.ToArray()).ToArray();
+
+                using var localRegistry = new StationVisibilityRegistry();
+                localRegistry.Register(instance.transform, StationPartRole.Surface, new[] { 0 });
+                localRegistry.State.ActiveLevel = 0;
+                localRegistry.Section = section;
+                localRegistry.SectionClipping = true;
+                localRegistry.State.Cutaway = true;
+                localRegistry.Apply();
+
+                var block = new MaterialPropertyBlock();
+                for (int i = 0; i < renderers.Length; i++) {
+                    var r = renderers[i];
+                    Assert.IsTrue(r.enabled, prefabName + " straddling the section plane must stay enabled");
+                    foreach (var mat in r.sharedMaterials) {
+                        Assert.IsNotNull(mat, prefabName + " section material must not be null");
+                        Assert.IsTrue(mat.HasProperty("_SectionPlane"),
+                            prefabName + " material " + mat.name + " (" + mat.shader.name + ") must support _SectionPlane during cutaway");
+                        Assert.AreEqual("Metro/Station Finish", mat.shader.name,
+                            prefabName + " transparent glTF floor-mark must convert to Metro/Station Finish");
+                        Assert.IsNotNull(mat.GetTexture("_BaseMap"),
+                            prefabName + " section clone must preserve its floor-mark texture in _BaseMap");
+                        Assert.AreEqual(1f, mat.GetFloat("_Surface"), 1e-4f,
+                            prefabName + " section clone must stay transparent (_Surface = 1)");
+                        Assert.AreEqual(0f, mat.GetFloat("_ZWrite"), 1e-4f,
+                            prefabName + " section clone must disable ZWrite");
+                        Assert.GreaterOrEqual(mat.renderQueue, (int)UnityEngine.Rendering.RenderQueue.Transparent,
+                            prefabName + " section clone must stay in the transparent queue");
+                    }
+                    Assert.IsTrue(r.HasPropertyBlock(), prefabName + " must receive the section PropertyBlock");
+                    r.GetPropertyBlock(block);
+                    Assert.AreEqual(1f, block.GetFloat("_SectionClip"), 1e-4f);
+                    Assert.AreEqual(expectedPlane, block.GetVector("_SectionPlane"));
+                }
+
+                localRegistry.SectionClipping = false;
+                localRegistry.State.Cutaway = false;
+                localRegistry.Apply();
+
+                for (int i = 0; i < renderers.Length; i++) {
+                    CollectionAssert.AreEqual(originalMaterials[i], renderers[i].sharedMaterials,
+                        prefabName + " must restore original base materials when cutaway ends");
+                    Assert.IsFalse(renderers[i].HasPropertyBlock(),
+                        prefabName + " must clear section PropertyBlock when cutaway ends");
+                }
+            } finally {
+                UnityEngine.Object.DestroyImmediate(instance);
+            }
+        }
+    }
+
+    [Test]
+    public void WallBillboardPrefabsStraddlingSectionPlaneConvertPosterAndFrameToSectionShaders() {
+        var prefabNames = new[] { "BillboardStandard", "BillboardWide" };
+        var section = new StationSectionPlane { Anchor = new Vector3(0, 0, 0), Azimuth = 0, Offset = 0 };
+        var worldNormal = StationCameraSpace.ToWorld(section.Normal);
+        var worldPoint = StationCameraSpace.ToWorld(section.Point);
+        var expectedPlane = new Vector4(worldNormal.x, worldNormal.y, worldNormal.z, -Vector3.Dot(worldNormal, worldPoint));
+        var scope = StationDisplayArtwork.CreateScope(null);
+        try {
+            foreach (var prefabName in prefabNames) {
+                var prefab = Resources.Load<GameObject>("ModelTiers/High/" + prefabName);
+                Assert.IsNotNull(prefab, "Expected prefab in Resources/ModelTiers/High/" + prefabName);
+                var instance = UnityEngine.Object.Instantiate(prefab);
+                try {
+                    // Rotate 90° so the billboard's width runs along document Y and straddles y = 0.
+                    instance.transform.position = StationCameraSpace.ToWorld(new Vector3(0, 0, 0));
+                    instance.transform.rotation = ModulePlacement.Rotation(1);
+
+                    var facts = new ModuleFacts {
+                        Id = "bb-section-" + prefabName,
+                        Type = "billboard",
+                        X = 0, Y = 0, Z = 0,
+                        Width = 2, Depth = 1, Rotation = 1,
+                        Config = new ModuleConfig(new Dictionary<string, string>(StringComparer.Ordinal) {
+                            ["variant"] = prefabName == "BillboardWide" ? "wide" : "standard",
+                            ["poster"] = "landscape-10-jpg",
+                        }),
+                    };
+                    Assert.IsTrue(StationDisplayArtwork.BindBillboard(scope, null, instance, facts),
+                        prefabName + " must bind its saved poster before cutaway");
+
+                    var posterRenderer = StationDisplayArtwork.FindPosterRenderer(instance);
+                    Assert.IsNotNull(posterRenderer, prefabName + " must expose its poster renderer");
+                    var expectedPosterTex = StationDisplayArtwork.PosterTexture(posterRenderer.sharedMaterial);
+                    Assert.IsNotNull(expectedPosterTex, prefabName + " must have a bound poster texture");
+
+                    var renderers = instance.GetComponentsInChildren<MeshRenderer>(true);
+                    var originalMaterials = renderers.Select(r => r.sharedMaterials.ToArray()).ToArray();
+
+                    using var localRegistry = new StationVisibilityRegistry();
+                    localRegistry.Register(instance.transform, StationPartRole.Sign, new[] { 0 });
+                    localRegistry.State.ActiveLevel = 0;
+                    localRegistry.Section = section;
+                    localRegistry.SectionClipping = true;
+                    localRegistry.State.Cutaway = true;
+                    localRegistry.Apply();
+
+                    var block = new MaterialPropertyBlock();
+                    for (int i = 0; i < renderers.Length; i++) {
+                        var r = renderers[i];
+                        if (!r.enabled) continue;
+                        foreach (var mat in r.sharedMaterials) {
+                            Assert.IsNotNull(mat);
+                            Assert.IsTrue(mat.HasProperty("_SectionPlane"),
+                                prefabName + " renderer " + r.name + " material " + mat.name + " (" + mat.shader.name + ") must support _SectionPlane");
+                        }
+                        Assert.IsTrue(r.HasPropertyBlock(), prefabName + " renderer " + r.name + " must receive the section PropertyBlock");
+                        r.GetPropertyBlock(block);
+                        Assert.AreEqual(1f, block.GetFloat("_SectionClip"), 1e-4f);
+                        Assert.AreEqual(expectedPlane, block.GetVector("_SectionPlane"));
+                    }
+
+                    var posterSectionMat = posterRenderer.sharedMaterial;
+                    Assert.AreEqual("Metro/Station Section Unlit", posterSectionMat.shader.name,
+                        prefabName + " glTF-unlit poster face must convert to Metro/Station Section Unlit");
+                    Assert.AreSame(expectedPosterTex, posterSectionMat.GetTexture("_BaseMap"),
+                        prefabName + " poster section clone must preserve the bound poster texture");
+
+                    localRegistry.SectionClipping = false;
+                    localRegistry.State.Cutaway = false;
+                    localRegistry.Apply();
+
+                    for (int i = 0; i < renderers.Length; i++) {
+                        CollectionAssert.AreEqual(originalMaterials[i], renderers[i].sharedMaterials,
+                            prefabName + " must restore base materials when cutaway ends");
+                        Assert.IsFalse(renderers[i].HasPropertyBlock());
+                    }
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(instance);
+                }
+            }
+        } finally {
+            StationDisplayArtwork.ReleaseScope(scope);
+        }
+    }
+
+    [Test]
+    public void GltfSectionSyncDerivedUpdatesBaseMapAndAlphaTestCutoutPreservesCutoff() {
+        var gltfUnlit = Shader.Find("Shader Graphs/glTF-unlit");
+        var gltfPbr = Shader.Find("Shader Graphs/glTF-pbrMetallicRoughness");
+        Assert.IsNotNull(gltfUnlit, "Shader Graphs/glTF-unlit must be available");
+        Assert.IsNotNull(gltfPbr, "Shader Graphs/glTF-pbrMetallicRoughness must be available");
+
+        var texA = new Texture2D(2, 2);
+        var texB = new Texture2D(2, 2);
+        var unlitSource = new Material(gltfUnlit) { name = "test-billboard-unlit" };
+        unlitSource.SetTexture("baseColorTexture", texA);
+        unlitSource.SetColor("baseColorFactor", Color.white);
+
+        var cutoutSource = new Material(gltfPbr) { name = "test-foliage-cutout" };
+        cutoutSource.SetTexture("baseColorTexture", texA);
+        cutoutSource.SetColor("baseColorFactor", Color.white);
+        cutoutSource.SetFloat("alphaCutoff", 0.42f);
+        cutoutSource.EnableKeyword("_ALPHATEST_ON");
+        cutoutSource.SetOverrideTag("RenderType", "TransparentCutout");
+        cutoutSource.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+
+        var unlitGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        var cutoutGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        try {
+            unlitGo.transform.position = StationCameraSpace.ToWorld(new Vector3(0, 0, 0));
+            cutoutGo.transform.position = StationCameraSpace.ToWorld(new Vector3(0, 0, 0));
+            var unlitRenderer = unlitGo.GetComponent<MeshRenderer>();
+            var cutoutRenderer = cutoutGo.GetComponent<MeshRenderer>();
+            unlitRenderer.sharedMaterial = unlitSource;
+            cutoutRenderer.sharedMaterial = cutoutSource;
+
+            using var localRegistry = new StationVisibilityRegistry();
+            var unlitTarget = localRegistry.Register(unlitGo.transform, StationPartRole.Sign, new[] { 0 });
+            localRegistry.Register(cutoutGo.transform, StationPartRole.Prop, new[] { 0 });
+            localRegistry.Section = new StationSectionPlane { Anchor = new Vector3(0, 0, 0), Azimuth = 0, Offset = 0 };
+            localRegistry.SectionClipping = true;
+            localRegistry.State.Cutaway = true;
+            localRegistry.Apply();
+
+            Assert.AreEqual("Metro/Station Section Unlit", unlitRenderer.sharedMaterial.shader.name);
+            Assert.AreSame(texA, unlitRenderer.sharedMaterial.GetTexture("_BaseMap"));
+
+            // Mutate source texture in place and Recapture: SyncDerived must propagate baseColorTexture -> _BaseMap.
+            unlitSource.SetTexture("baseColorTexture", texB);
+            unlitRenderer.sharedMaterial = unlitSource;
+            unlitTarget.Recapture(unlitRenderer);
+            Assert.AreEqual("Metro/Station Section Unlit", unlitRenderer.sharedMaterial.shader.name);
+            Assert.AreSame(texB, unlitRenderer.sharedMaterial.GetTexture("_BaseMap"));
+
+            // Alpha-tested glTF PBR converts cleanly with _ALPHATEST_ON, _Cutoff, and _SectionPlane.
+            Assert.AreEqual("Metro/Station Finish", cutoutRenderer.sharedMaterial.shader.name);
+            Assert.IsTrue(cutoutRenderer.sharedMaterial.HasProperty("_SectionPlane"));
+            Assert.IsTrue(cutoutRenderer.sharedMaterial.IsKeywordEnabled("_ALPHATEST_ON"));
+            Assert.AreEqual(0.42f, cutoutRenderer.sharedMaterial.GetFloat("_Cutoff"), 1e-4f);
+            Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.AlphaTest, cutoutRenderer.sharedMaterial.renderQueue);
+        } finally {
+            UnityEngine.Object.DestroyImmediate(unlitGo);
+            UnityEngine.Object.DestroyImmediate(cutoutGo);
+            UnityEngine.Object.DestroyImmediate(unlitSource);
+            UnityEngine.Object.DestroyImmediate(cutoutSource);
+            UnityEngine.Object.DestroyImmediate(texA);
+            UnityEngine.Object.DestroyImmediate(texB);
+        }
+    }
 }

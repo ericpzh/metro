@@ -412,6 +412,7 @@ export class CctvMonitorSystem extends SceneSystem {
     // Update ONLY the monitor roots whose `cctvMode` transitioned via local delta (~0.5 ms),
     // never invalidating the whole station's 76k-module EquipmentBatches cache.
     if (changedRoots.size > 0) {
+      for (const root of changedRoots) this.level?.applyGroupLevel(root, 'module')
       this.modules.syncChangedEquipmentRoots(changedRoots)
     }
 
