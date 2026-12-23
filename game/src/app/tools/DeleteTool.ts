@@ -73,7 +73,7 @@ export class DeleteTool extends ToolController {
     const station = useStore.getState().station
     const modules = station.modules
     return {
-      module: this.visibleModule(deletionTarget(modules, pickedId, hit.cell, this.facing(), station.levelBase, station.storeyHeight)),
+      module: this.visibleModule(deletionTarget(modules, pickedId, hit.cell, this.facing(), station.levelBase, station.storeyHeight, hit.solid ? hit.normal : undefined)),
       point: moduleHit?.point,
       roadFixture: moduleHit?.roadFixture,
     }

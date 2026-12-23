@@ -48,7 +48,7 @@ import { bridgeStopperEnd, supportedTrackRunLength, trackBedStyle, trackCatenary
 import { glassSpec } from '../../sim/glassPanels.ts'
 import { tunnelLining } from '../../sim/tunnel.ts'
 import { finishLabel } from '../../sim/finishes.ts'
-import { moduleTarget } from './moduleTarget.ts'
+import { facesCellTop, moduleTarget } from './moduleTarget.ts'
 import { pillarSectionOf } from '../../sim/structures.ts'
 import { signBoardsOf, signMountSpec } from '../../sim/sign.ts'
 import { tactileColourOf } from '../../sim/floorDecor.ts'
@@ -456,13 +456,15 @@ export class PickTool extends ToolController {
     // The drawn mesh wins, exactly as in 选择: a large head-house is drawn far
     // past its collision box, and a rail's bed is dug, so the track module is
     // looked for at both the hit and the cell above.
-    const rail = this.visibleModule(
-      railModuleAt(st.station, hit.cell[0], hit.cell[1], hit.cell[2]) ??
-      railModuleAt(st.station, hit.place[0], hit.place[1], hit.place[2]),
-    )
+    const rail = facesCellTop(hit)
+      ? this.visibleModule(
+          railModuleAt(st.station, hit.cell[0], hit.cell[1], hit.cell[2]) ??
+          railModuleAt(st.station, hit.place[0], hit.place[1], hit.place[2]),
+        )
+      : undefined
     const pickedId = this.pickModuleAt(info)
     const picked = pickedId ? st.station.modules.find((m) => m.id === pickedId) : undefined
-    const mod = picked ?? rail ?? this.visibleModule(hit.solid ? moduleTarget(st.station.modules, null, hit.cell, undefined, st.station.levelBase, st.station.storeyHeight) : undefined)
+    const mod = picked ?? rail ?? this.visibleModule(hit.solid ? moduleTarget(st.station.modules, null, hit.cell, undefined, st.station.levelBase, st.station.storeyHeight, hit.normal) : undefined)
     if (mod) {
       adoptPickedModule(mod)
       return

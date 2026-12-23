@@ -7,6 +7,7 @@ import { makeTrack, railModuleAt, trackBlockedCells, trackBlockReason, trackColl
 import { trackOriginForCentre } from '../../sim/track.ts'
 import type { Module } from '../../sim/types.ts'
 import { useStore } from '../store.ts'
+import { facesCellTop } from './moduleTarget.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
 
@@ -19,9 +20,14 @@ export class PlatformTool extends ToolController {
     const st = useStore.getState()
     // Right-click bulldozes a rail under the pointer.
     if (info.button === 2) {
-      const rail =
-        railModuleAt(st.station, hit.cell[0], hit.cell[1], hit.cell[2]) ??
-        railModuleAt(st.station, hit.place[0], hit.place[1], hit.place[2])
+      const pickedId = this.pickModuleAt(info)
+      const picked = pickedId ? st.station.modules.find((m) => m.id === pickedId && m.type === 'track') : undefined
+      const rail = picked ?? (facesCellTop(hit)
+        ? this.visibleModule(
+            railModuleAt(st.station, hit.cell[0], hit.cell[1], hit.cell[2]) ??
+            railModuleAt(st.station, hit.place[0], hit.place[1], hit.place[2]),
+          )
+        : undefined)
       if (rail) {
         st.removeRail(rail.id)
         st.select(null)

@@ -11,7 +11,7 @@ import { msg } from '../../sim/i18n.ts'
 
 import { cellKey } from '../../build/model.ts'
 import { railModuleAt } from '../../build/rail.ts'
-import { moduleTarget } from './moduleTarget.ts'
+import { facesCellTop, moduleTarget } from './moduleTarget.ts'
 import { moduleLabel, useStore } from '../store.ts'
 import { ToolController } from './ToolController.ts'
 import type { PointerInfo } from './ToolContext.ts'
@@ -40,7 +40,7 @@ export class SelectTool extends ToolController {
       const pickedId = this.pickModuleAt(info)
       const picked = pickedId ? st.station.modules.find((m) => m.id === pickedId) : undefined
       if (picked) this.removePlacedModule(picked)
-      else if (hit) this.bulldoze(hit.cell, hit.place, this.facing())
+      else if (hit) this.bulldoze(hit.cell, hit.place, this.facing(), hit.solid ? hit.normal : undefined)
       return
     }
     // A passenger under the pointer wins over the floor and the fixtures on it:
@@ -61,16 +61,19 @@ export class SelectTool extends ToolController {
     }
     if (!hit) return
     // A rail's bed is dug, so the ray lands on the block below or the work
-    // plane; look for the track module at both the hit and the cell above.
-    const rail = this.visibleModule(
-      railModuleAt(st.station, hit.cell[0], hit.cell[1], hit.cell[2]) ??
-      railModuleAt(st.station, hit.place[0], hit.place[1], hit.place[2]),
-    )
+    // plane; look for the track module at both the hit and the cell above,
+    // unless the ray hit the underside/side of an occluding solid block.
+    const rail = facesCellTop(hit)
+      ? this.visibleModule(
+          railModuleAt(st.station, hit.cell[0], hit.cell[1], hit.cell[2]) ??
+          railModuleAt(st.station, hit.place[0], hit.place[1], hit.place[2]),
+        )
+      : undefined
     // The drawn mesh wins: a large exit is drawn far past its collision box,
     // so the visible model is what a click should select.
     const pickedId = this.pickModuleAt(info)
     const picked = pickedId ? st.station.modules.find((m) => m.id === pickedId) : undefined
-    const mod = picked ?? rail ?? this.visibleModule(hit.solid ? moduleTarget(st.station.modules, null, hit.cell, undefined, st.station.levelBase, st.station.storeyHeight) : undefined)
+    const mod = picked ?? rail ?? this.visibleModule(hit.solid ? moduleTarget(st.station.modules, null, hit.cell, undefined, st.station.levelBase, st.station.storeyHeight, hit.normal) : undefined)
     const label = mod ? moduleLabel(mod) : ''
     st.select(mod ? { kind: 'module', key: mod.id, label } : { kind: 'cell', key: cellKey(...hit.cell), label: `(${hit.cell.join(', ')})` })
     scene.setGhost([], 'add')

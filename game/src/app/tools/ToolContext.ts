@@ -103,6 +103,7 @@ export interface AreaDrag {
     cell: [number, number, number]
     place: [number, number, number]
     solid: boolean
+    normal?: [number, number, number]
     point: [number, number, number]
     moduleId?: string
   }

@@ -206,7 +206,7 @@ export class EquipmentTool extends ToolController {
       }
       info.preventDefault()
       const pointed = mode === 'remove'
-        ? this.visibleModule(deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight))
+        ? this.visibleModule(deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight, hit.solid ? hit.normal : undefined))
         : undefined
       const anchor: [number, number, number] = mode === 'remove' && pointed && this.runModuleAt(pointed, pointed.x, pointed.y, pointed.z)
         ? [pointed.x, pointed.y, pointed.z]
@@ -245,7 +245,7 @@ export class EquipmentTool extends ToolController {
     // swept down in one commit without switching to B.
     if (info.button === 2 && (st.moduleType === 'lift' || st.moduleType === 'escalator' || st.moduleType === 'walkway')) {
       if (new DeleteTool(this.ctx).beginModuleSweep(info)) return
-      this.bulldoze(hit.cell, hit.place, this.facing())
+      this.bulldoze(hit.cell, hit.place, this.facing(), hit.solid ? hit.normal : undefined)
       return
     }
     // 电梯 is special: clicking any cell of an existing shaft extends it, even
@@ -273,7 +273,7 @@ export class EquipmentTool extends ToolController {
           this.removeRoadFixtureHit(roadFixture)
           return
         }
-        const pointed = deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight)
+        const pointed = deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight, hit.solid ? hit.normal : undefined)
         if (pointed && pointed.type !== 'shop' && pointed.type !== 'booth' && pointed.type !== 'retail') {
           this.removePlacedModule(pointed)
           return
@@ -287,12 +287,12 @@ export class EquipmentTool extends ToolController {
         this.removeRoadFixtureHit(roadFixture)
         return
       }
-      const pointed = deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight)
+      const pointed = deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight, hit.solid ? hit.normal : undefined)
       if (pointed) {
         this.removePlacedModule(pointed)
         return
       }
-      this.bulldoze(hit.cell, hit.place, this.facing())
+      this.bulldoze(hit.cell, hit.place, this.facing(), hit.solid ? hit.normal : undefined)
       return
     }
     // An exit can be placed by picking the stair/escalator it should enclose;
@@ -624,6 +624,7 @@ export class EquipmentTool extends ToolController {
         cell: [hit.cell[0], hit.cell[1], hit.cell[2]],
         place: [hit.place[0], hit.place[1], hit.place[2]],
         solid: hit.solid,
+        ...(hit.normal ? { normal: [hit.normal[0], hit.normal[1], hit.normal[2]] as [number, number, number] } : {}),
         point: [hit.point[0], hit.point[1], hit.point[2]],
         ...(hit.moduleId ? { moduleId: hit.moduleId } : {}),
       } : undefined,
@@ -665,7 +666,7 @@ export class EquipmentTool extends ToolController {
     const st = useStore.getState()
     const scene = this.ctx.scene()
     if (!scene) return
-    const pointed = this.visibleModule(deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight))
+    const pointed = this.visibleModule(deletionTarget(st.station.modules, this.pickModuleAt(info), hit.cell, this.facing(), st.station.levelBase, st.station.storeyHeight, hit.solid ? hit.normal : undefined))
     if (pointed && (pointed.type === 'shop' || pointed.type === 'booth' || pointed.type === 'retail')) {
       // A room is not a loose piece: the decor tool has always said to remove
       // its shelves one at a time, while the equipment tool removed the room
@@ -715,6 +716,7 @@ export class EquipmentTool extends ToolController {
         cell: [hit.cell[0], hit.cell[1], hit.cell[2]],
         place: [hit.place[0], hit.place[1], hit.place[2]],
         solid: hit.solid,
+        ...(hit.normal ? { normal: [hit.normal[0], hit.normal[1], hit.normal[2]] as [number, number, number] } : {}),
         point: [hit.point[0], hit.point[1], hit.point[2]],
         ...(hit.moduleId ? { moduleId: hit.moduleId } : {}),
       } : undefined,
@@ -1082,7 +1084,7 @@ export class EquipmentTool extends ToolController {
         // A quick click on a rail or another non-swept target keeps the old
         // single-target bulldoze; a decor-armed click keeps its own notice.
         if (!dragged && !isDecorType(removeType) && drag.lineHit) {
-          this.bulldoze(drag.lineHit.cell, drag.lineHit.place, this.facing())
+          this.bulldoze(drag.lineHit.cell, drag.lineHit.place, this.facing(), drag.lineHit.solid ? drag.lineHit.normal : undefined)
           return
         }
         st.setNotice(dragged

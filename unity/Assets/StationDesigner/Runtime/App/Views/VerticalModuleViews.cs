@@ -1654,18 +1654,23 @@ namespace Metro.App.Views {
             if (float.IsNaN(door)) return true;
             view.DoorFraction = door;
             int aligned = -1;
-            bool cabinAligned = false;
+            bool openFront = false;
+            bool openBack = false;
             for (int i = 0; i < lift.LevelRigs.Count; i++) {
                 var level = lift.LevelRigs[i];
                 bool isAligned = Math.Abs(view.CabinFloorZ - (level.LevelZ + 1)) < .011;
-                if (isAligned) { aligned = level.LevelZ; cabinAligned = true; }
+                if (isAligned) {
+                    aligned = level.LevelZ;
+                    openFront = level.Front != null && level.Front.Count > 0;
+                    openBack = level.Back != null && level.Back.Count > 0;
+                }
                 float open = isAligned ? door : 0f;
                 ApplyLeaves(level.Front, open);
                 ApplyLeaves(level.Back, open);
             }
             view.AlignedStop = aligned;
-            ApplyLeaves(lift.CabinFront, cabinAligned ? door : 0f);
-            ApplyLeaves(lift.CabinBack, cabinAligned ? door : 0f);
+            ApplyLeaves(lift.CabinFront, openFront ? door : 0f);
+            ApplyLeaves(lift.CabinBack, openBack ? door : 0f);
             return true;
         }
 

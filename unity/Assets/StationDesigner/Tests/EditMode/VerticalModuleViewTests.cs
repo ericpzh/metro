@@ -1086,6 +1086,76 @@ public class VerticalModuleViewTests {
         Check("walkway", 2, 1.82f, 1.52f, 1.66f, 1.88f);
         Check("walkway", 3, 2.82f, 2.52f, 2.66f, 2.88f);
     }
+
+    [Test]
+    public void LiftCabinOnlyOpensTheDoorSideServedByTheAlignedFloor() {
+        // Solid landing floors on both front (y = 3) and back (y = 6) at every level (-5, 0, 5, 10)
+        // so only `cfg.doors` decides which side each floor serves.
+        var cells = new JArray();
+        foreach (int z in new[] { -5, 0, 5, 10 }) {
+            for (int x = 4; x <= 5; x++) {
+                cells.Add(new JArray(x, 3, z));
+                cells.Add(new JArray(x, 6, z));
+            }
+        }
+        var lift = new JObject {
+            ["id"] = "lift-through",
+            ["type"] = "lift",
+            ["x"] = 4, ["y"] = 4, ["z"] = -5, ["rot"] = 0,
+            ["from"] = new JObject { ["x"] = 4, ["y"] = 4, ["z"] = -5 },
+            ["to"] = new JObject { ["x"] = 4, ["y"] = 4, ["z"] = 15 },
+            ["cfg"] = new JObject {
+                ["rises"] = new JArray(5, 5, 5, 5),
+                ["doors"] = new JObject {
+                    ["-5"] = "back",
+                    ["0"] = "front",
+                    ["5"] = "both",
+                    ["10"] = "none",
+                },
+            },
+        };
+        var save = new JObject {
+            ["static"] = new JObject {
+                ["cells"] = cells,
+                ["modules"] = new JArray(lift),
+            },
+        };
+
+        var view = Build(save, lift);
+        view.Apply(ModuleMotionState.Lift(view.ModuleId, 0f, 0f));
+        var cabinFront = view.Root.GetComponentsInChildren<Transform>(true).First(node => node.name == "cabin-door-front");
+        var cabinBack = view.Root.GetComponentsInChildren<Transform>(true).First(node => node.name == "cabin-door-back");
+        var frontClosedX = Leaves(cabinFront).Select(leaf => leaf.localPosition.x).ToArray();
+        var backClosedX = Leaves(cabinBack).Select(leaf => leaf.localPosition.x).ToArray();
+
+        // Level -5 (back only): back cabin door opens, front cabin door stays shut.
+        view.Apply(ModuleMotionState.Lift(view.ModuleId, 0f, 1f));
+        CollectionAssert.AreEqual(frontClosedX, Leaves(cabinFront).Select(leaf => leaf.localPosition.x).ToArray(),
+            "-5 m back-only floor keeps front cabin door shut");
+        Assert.IsTrue(Leaves(cabinBack).Any(leaf => Mathf.Abs(leaf.localPosition.x) > 0.67f),
+            "-5 m back-only floor opens back cabin door");
+
+        // Level 0 (front only): front cabin door opens, back cabin door stays shut.
+        view.Apply(ModuleMotionState.Lift(view.ModuleId, 5f / 20f, 1f));
+        Assert.IsTrue(Leaves(cabinFront).Any(leaf => Mathf.Abs(leaf.localPosition.x) > 0.67f),
+            "0 m front-only floor opens front cabin door");
+        CollectionAssert.AreEqual(backClosedX, Leaves(cabinBack).Select(leaf => leaf.localPosition.x).ToArray(),
+            "0 m front-only floor keeps back cabin door shut");
+
+        // Level 5 (both): both cabin doors open.
+        view.Apply(ModuleMotionState.Lift(view.ModuleId, 10f / 20f, 1f));
+        Assert.IsTrue(Leaves(cabinFront).Any(leaf => Mathf.Abs(leaf.localPosition.x) > 0.67f),
+            "5 m both-sides floor opens front cabin door");
+        Assert.IsTrue(Leaves(cabinBack).Any(leaf => Mathf.Abs(leaf.localPosition.x) > 0.67f),
+            "5 m both-sides floor opens back cabin door");
+
+        // Level 10 (none): neither cabin door opens.
+        view.Apply(ModuleMotionState.Lift(view.ModuleId, 15f / 20f, 1f));
+        CollectionAssert.AreEqual(frontClosedX, Leaves(cabinFront).Select(leaf => leaf.localPosition.x).ToArray(),
+            "10 m doorless floor keeps front cabin door shut");
+        CollectionAssert.AreEqual(backClosedX, Leaves(cabinBack).Select(leaf => leaf.localPosition.x).ToArray(),
+            "10 m doorless floor keeps back cabin door shut");
+    }
 }
 
 

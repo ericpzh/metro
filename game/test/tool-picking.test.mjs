@@ -3,7 +3,12 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { cameraRig } from './support/camera-rig.mjs'
 import { moduleAim } from '../src/app/tools/moduleAim.ts'
-import { createModule } from '../src/build/model.ts'
+import { moduleTarget } from '../src/app/tools/moduleTarget.ts'
+import { SelectTool } from '../src/app/tools/SelectTool.ts'
+import { PickTool } from '../src/app/tools/PickTool.ts'
+import { DeleteTool } from '../src/app/tools/DeleteTool.ts'
+import { useStore } from '../src/app/store.ts'
+import { createModule, toState } from '../src/build/model.ts'
 import { equipmentReason, moveCandidate } from '../src/sim/placement.ts'
 
 test('all tool queries share one scene intersection per pointer dispatch and refresh next dispatch', () => {
@@ -130,5 +135,119 @@ test('non-finite raycast hits cannot corrupt picking order for nearby modules', 
       m.geometry.dispose()
       m.material.dispose()
     }
+  }
+})
+
+test('looking up at a ceiling in photo mode selects and picks the underside block/material instead of occluded ground-floor grass or track', () => {
+  const previous = useStore.getState()
+  const { cam } = cameraRig()
+  const slabMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial())
+  slabMesh.position.set(68.5, -115.5, 0.5)
+  slabMesh.updateMatrixWorld(true)
+
+  const lawnGroup = new THREE.Group()
+  lawnGroup.userData = { moduleId: 'lawn-top', moduleType: 'lawn' }
+  const lawnMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.1), new THREE.MeshBasicMaterial())
+  lawnMesh.position.set(68.5, -115.5, 1.05)
+  lawnGroup.add(lawnMesh)
+  const modules = new THREE.Group()
+  modules.add(lawnGroup)
+  modules.updateMatrixWorld(true)
+
+  cam.modules = { moduleMeshes: modules }
+  cam.setPickables([slabMesh])
+
+  const lawn = { id: 'lawn-top', type: 'lawn', x: 68, y: -116, z: 0, rot: 0, cfg: {} }
+  const track = { id: 'track-top', type: 'track', x: 68, y: -116, z: 0, rot: 0, w: 4, d: 3, cfg: { line: '1', dir: 'up' } }
+  const cell = { x: 68, y: -116, z: 0, fill: 'solid', finish: { bottom: 'ceil.baffle', top: 'floor.concrete' } }
+  const floorBelow = { x: 68, y: -116, z: -5, fill: 'solid' }
+  const data = { name: 'tianhe-ceiling', seed: 1, cells: [floorBelow, cell], modules: [lawn], lines: [], storeyHeight: 5 }
+
+  try {
+    // Camera at B1 (-5m concourse, z = -2.5) looking straight up at the z = 0 ceiling slab.
+    cam.camera.position.set(68.5, -115.5, -2.5)
+    cam.camera.lookAt(68.5, -115.5, 0)
+    cam.camera.updateMatrixWorld(true)
+
+    const { hit, picked } = cam.withPointerPick(() => ({
+      hit: cam.pick(640, 410, -5),
+      picked: cam.pickModule(640, 410),
+    }))
+    assert.ok(hit && hit.solid)
+    assert.deepEqual(hit.cell, [68, -116, 0])
+    assert.deepEqual(hit.normal, [0, 0, -1])
+    assert.equal(picked, null, 'ceiling slab occludes the ground-floor lawn mesh')
+    assert.equal(moduleTarget([lawn], null, hit.cell, undefined, 0, 5, hit.normal), undefined, 'underside hit never falls back to top-standing lawn')
+    assert.equal(moduleTarget([lawn], null, hit.cell, undefined, 0, 5, [0, -1, 0]), undefined, 'side-face hit never falls back to top-standing lawn')
+    assert.equal(moduleTarget([lawn], null, hit.cell, undefined, 0, 5, [0, 0, 1]), lawn, 'top-face hit retains coordinate fallback')
+
+    useStore.setState({
+      station: toState(data),
+      tool: 'select',
+      paintFinish: 'floor.concrete',
+      selected: null,
+      pickDraft: null,
+      notice: null,
+    })
+
+    const drag = { current: null }
+    const scene = {
+      pickModuleHit: (x, y) => cam.pickModuleHit(x, y),
+      isModuleVisible: () => true, // Photo mode: every storey is visible.
+      pickPerson: () => null,
+      setGhost() {},
+      setHoverHighlight() {},
+      setModulePreview() {},
+      setFencePreview() {},
+      setCollisionHighlight() {},
+      setCursor() {},
+    }
+    const context = {
+      scene: () => scene,
+      drag,
+      facing: () => undefined,
+      pickModule: (x, y) => cam.pickModule(x, y),
+      thins: () => new Map(),
+      solids: () => new Set(useStore.getState().station.cells.filter(c => c.fill === 'solid').map(c => `${c.x},${c.y},${c.z}`)),
+      showMeasure() {},
+      clearMeasure() {},
+    }
+    const leftEvent = { clientX: 640, clientY: 410, button: 0, buttons: 1, shiftKey: false, hit, preventDefault() {} }
+    const rightEvent = { clientX: 640, clientY: 410, button: 2, buttons: 2, shiftKey: false, hit, preventDefault() {} }
+
+    cam.withPointerPick(() => new SelectTool(context).onDown(leftEvent))
+    assert.deepEqual(useStore.getState().selected, { kind: 'cell', key: '68,-116,0', label: '(68, -116, 0)' }, 'SelectTool selects the ceiling block, not the occluded lawn')
+
+    cam.withPointerPick(() => new PickTool(context).onDown(leftEvent))
+    assert.equal(useStore.getState().tool, 'paint', 'PickTool switches to paint with the ceiling underside finish')
+    assert.equal(useStore.getState().paintFinish, 'ceil.baffle', 'PickTool lifts the underside ceiling finish instead of the occluded lawn')
+    assert.equal(useStore.getState().selected?.kind, 'cell')
+
+    cam.withPointerPick(() => new SelectTool(context).onDown(rightEvent))
+    assert.ok(useStore.getState().station.modules.some(m => m.id === 'lawn-top'), 'right-click bulldoze on the ceiling underside never deletes ground-floor grass')
+
+    cam.withPointerPick(() => new DeleteTool(context).onDown(leftEvent))
+    assert.equal(drag.current?.deleteTile, undefined, 'DeleteTool targets the ceiling block instead of starting a tile delete on occluded grass')
+    assert.equal(drag.current?.modules, undefined)
+
+    // Same occlusion guard when a ground-floor track sits on top of the ceiling slab.
+    useStore.setState({
+      station: { ...toState(data), modules: [track] },
+      tool: 'select',
+      paintFinish: 'floor.concrete',
+      selected: null,
+      pickDraft: null,
+    })
+    cam.withPointerPick(() => new SelectTool(context).onDown(leftEvent))
+    assert.equal(useStore.getState().selected?.kind, 'cell', 'SelectTool does not pick an occluded ground-floor track through the ceiling')
+    cam.withPointerPick(() => new PickTool(context).onDown(leftEvent))
+    assert.equal(useStore.getState().paintFinish, 'ceil.baffle', 'PickTool lifts the ceiling finish rather than an occluded ground-floor track')
+  } finally {
+    useStore.setState(previous)
+    cam.dispose()
+    slabMesh.geometry.dispose()
+    slabMesh.material.dispose()
+    lawnMesh.geometry.dispose()
+    lawnMesh.material.dispose()
   }
 })

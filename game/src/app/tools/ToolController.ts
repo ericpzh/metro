@@ -121,18 +121,26 @@ export abstract class ToolController {
    * order, and a right-click would bulldoze whichever of the two happened to be
    * listed first rather than the face under the pointer.
    */
-  protected bulldoze(cell: [number, number, number], place?: [number, number, number], facing?: readonly [number, number]): void {
+  protected bulldoze(
+    cell: [number, number, number],
+    place?: [number, number, number],
+    facing?: readonly [number, number],
+    normal?: readonly [number, number, number],
+  ): void {
     const st = useStore.getState()
-    // A rail's bed is dug, so the module is found from the hit or the cell above.
-    const rail = this.visibleModule(
-      railModuleAt(st.station, cell[0], cell[1], cell[2]) ??
-      (place ? railModuleAt(st.station, place[0], place[1], place[2]) : undefined),
-    )
+    // A rail's bed is dug, so the module is found from the hit or the cell above,
+    // unless the ray hit the underside/side of an occluding solid block.
+    const rail = !normal || normal[2] > 0
+      ? this.visibleModule(
+          railModuleAt(st.station, cell[0], cell[1], cell[2]) ??
+          (place ? railModuleAt(st.station, place[0], place[1], place[2]) : undefined),
+        )
+      : undefined
     if (rail) {
       this.removePlacedModule(rail)
       return
     }
-    const mod = this.visibleModule(moduleTarget(st.station.modules, null, cell, facing, st.station.levelBase, st.station.storeyHeight))
+    const mod = this.visibleModule(moduleTarget(st.station.modules, null, cell, facing, st.station.levelBase, st.station.storeyHeight, normal))
     if (mod) this.removePlacedModule(mod)
     else st.setNotice(msg('nothing_to_remove_here'))
   }

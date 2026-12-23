@@ -92,6 +92,15 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
   `build/validation.ts` (`checkBlockCells`, `checkCutCells`, `checkModulePlacements`,
   `previewNotice`) aggregates candidate sets for previews and releases. Never duplicate
   or inline placement rules inside `app/tools/*`.
+- **Occlusion-safe cell fallbacks (`app/tools/moduleTarget.ts`):** When a raycast hits a
+  solid block rather than a drawn module mesh (`pickedId === null`), top-of-cell (`z + 1`)
+  coordinate fallbacks (`moduleTarget`/`deletionTarget`, `railModuleAt`, and
+  `ToolController.bulldoze` across `SelectTool`, `PickTool`, `DeleteTool`, `EquipmentTool`,
+  and `PlatformTool`) require an upward-facing surface (`facesCellTop(hit)`, i.e.
+  `!hit.solid || hit.normal[2] > 0`). Looking up at a ceiling underside (`normal[2] < 0`,
+  e.g. B1 `-5 m` in photo mode) or at a vertical side face (`normal[2] === 0`) never
+  resurrects occluded ground-floor grass, equipment, or tracks standing on top of the slab;
+  it selects/picks the hit block and underside finish instead (`tool-picking.test.mjs`).
 - **Preview isolation:** Hover, drag, roof, road, fence, and move previews mutate only
   renderer preview state (`GhostSystem`) and never touch `StationState`, history, or
   the simulation worker.

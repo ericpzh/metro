@@ -5,13 +5,13 @@ namespace Metro.Editor {
     internal sealed partial class TurnaroundPassenger {
         static readonly string[] feminine={
             "F01  Silk curtains","F02  Tulip bob","F03  High cascade","F04  Flipped layers",
-            "F05  Twin ribbons","F06  Side pixie","F07  Low chignon","F08  Princess fringe",
-            "F09  Double buns","F10  Side braid"
+            "F05  Half-up waves","F06  Side pixie","F07  Low chignon","F08  Princess fringe",
+            "F09  Low ponytail","F10  Twin braids"
         };
         static readonly string[] masculine={
             "M01  Side part","M02  Tousled crop","M03  Centre wings","M04  Long sweep",
-            "M05  Brush up","M06  Wolf cut","M07  Topknot","M08  Round crop",
-            "M09  Windswept","M10  Tied layers"
+            "M05  Textured quiff","M06  Wolf cut","M07  Tapered crop","M08  Round crop",
+            "M09  Spiky crop","M10  Comma part"
         };
         public static string[] Cuts(Body body)=>body is Body.Man or Body.Boy?masculine:feminine;
 
@@ -113,13 +113,6 @@ namespace Metro.Editor {
                 float angle=u*2*PI;
                 float side=Sin(angle),face=Cos(angle);
                 Vector3 p=centre+w*(right*side+outward*(round*face));
-                // Curve the bangs over the forehead. Pinch the tips into
-                // graphic points even where the guide turns sideways.
-                if(across==Vector3.right) {
-                    float edge=Abs(p.x-157);
-                    float surface=Sqrt(Max(0,54*54-edge*edge));
-                    p.z=Lerp(p.z,.48f*p.z+.52f*surface,SmoothStep(0,1,InverseLerp(68,98,p.y)));
-                }
                 // Tuck hair under the baseball cap, including lifted tufts.
                 if(look==Look.Bomber || dutyHat || forceHatCompress) {
                     float pressure=1-SmoothStep(0,1,InverseLerp(86,109,p.y));
@@ -181,232 +174,302 @@ namespace Metro.Editor {
         }
 
         readonly System.Collections.Generic.List<Vector2> coords=new();
+
+        // Each cut is a stack of thin tapered locks laid over the scalp:
+        // a lapped covering layer, a fringe fanning from the parting, face
+        // framing locks and the cut's extras. Lock order and jitter are seeded
+        // per cut so every rebuild is identical.
         void Style() {
             lockIndex=0;
             bool female=profile is Body.Woman or Body.Girl;
+            seed=cut*97+(female?1000:0);
             if(female) {
                 switch(cut) {
-                    case 0: Mantle(228); Curtains(0,1); Temples(169); break;
-                    case 1: Mantle(159); Bangs(103,0); Temples(149,-8); break;
-                    case 2: Mantle(136); SidePart(-1); Temples(146); Tail(0,70,236); break;
-                    case 3: Mantle(194,17); Split(1); Temples(173,22); break;
-                    case 4: Mantle(143); Petal(); Temples(139,-8); Tail(-1,91,217); Tail(1,91,217); break;
-                    case 5: Mantle(140,5); Slash(1); Temples(124); break;
-                    case 6: Mantle(143); Curtains(-9,0); Temples(156,-7); Bun(0,132,-52,26); break;
-                    case 7: Mantle(246); Bangs(109,1); Temples(143,-4,true); break;
-                    case 8: Mantle(147); Split(-1); Temples(153); Bun(-47,67,-20,23); Bun(47,67,-20,23); break;
-                    case 9: Mantle(149); SidePart(1); Temples(139,-6); Braid(); break;
+                    case 0: // F01 Silk curtains: centre part, long layered fall.
+                        Cover(11,2.5f,2.85f,5,1.5f,1,13);
+                        Bangs(4,-1.12f,-.16f,0,1.58f,1.36f,1.12f,-.16f,10,5.5f,.1f,0,.6f);
+                        Bangs(4,.16f,1.12f,0,1.12f,1.36f,1.58f,.16f,10,5.5f,.1f,0,.6f);
+                        SideLocks(1.95f,8.5f,1.5f,5,.9f);
+                        break;
+                    case 1: // F02 Tulip bob: chin length, ends turned under.
+                        Cover(11,1.62f,1.58f,6,-3.5f,.65f,13);
+                        Bangs(9,-1.05f,1,.5f,1.08f,1.14f,1.26f,-.24f,8.5f,5.5f);
+                        SideLocks(1.62f,8.5f,-3);
+                        break;
+                    case 2: // F03 High cascade: crown ponytail, long side fringe.
+                        Gathered(14,.66f);
+                        Tail(70,236,11);
+                        Bangs(7,-1.02f,.9f,.55f,1.44f,1.22f,1.05f,-.3f,9,5);
+                        SideLocks(1.85f,7.5f,1,4,.8f);
+                        break;
+                    case 3: // F04 Flipped layers: shoulder length, ends flick out.
+                        Cover(11,1.98f,2.05f,6,6,.85f,13);
+                        Bangs(9,-1.05f,1.05f,-.3f,1.15f,1.2f,1.32f,.15f,8.5f,5.5f);
+                        SideLocks(1.92f,8,5);
+                        break;
+                    case 4: // F05 Half-up waves: long straight fall, small tie at the back.
+                        Cover(11,2.65f,3,5,1,1,13);
+                        Bangs(4,-1.1f,-.14f,0,1.5f,1.3f,1.14f,-.2f,9.5f,5,.1f,0,.6f);
+                        Bangs(4,.14f,1.1f,0,1.14f,1.3f,1.5f,.2f,9.5f,5,.1f,0,.6f);
+                        SideLocks(2,8,1,5,.9f);
+                        Bun(0,77,-55,9);
+                        break;
+                    case 5: // F06 Side pixie: short layers, fringe over one eye.
+                        Cover(10,1.42f,1.45f,6,5,.2f,12);
+                        Bangs(8,-1,1,-.5f,1,1.2f,1.4f,.25f,9,6,.1f);
+                        SideLocks(1.42f,7.5f,4,4,.75f,1);
+                        Tuft();
+                        break;
+                    case 6: // F07 Low chignon: full fringe, long side locks, bun at the nape.
+                        Gathered(14,1.42f);
+                        Bun(0,132,-52,24);
+                        Bangs(10,-1.1f,1.1f,0,1.2f,1.12f,1.2f,0,8,5,.1f);
+                        SideLocks(1.9f,8,0,5,.85f);
+                        break;
+                    case 7: // F08 Princess fringe: blunt bangs, cheek side locks, long back.
+                        Cover(12,2.8f,3.05f,5,0,1,13,.05f);
+                        Bangs(12,-1.1f,1.1f,0,1.1f,1.08f,1.1f,0,7,5,.02f,.45f);
+                        foreach(int s in new[]{-1,1})
+                            Strand(s*1.02f,.34f,s*1.08f,1.56f,10.5f,5,0,.8f,.28f,0,.45f);
+                        break;
+                    case 8: // F09 Low ponytail: side swept fringe, tail at the nape.
+                        Gathered(14,1.4f);
+                        Tail(125,214,9);
+                        Bangs(8,-1,1,.5f,1.2f,1.15f,1.32f,-.2f,8.5f,5);
+                        SideLocks(1.75f,7.5f,0,4,.8f);
+                        break;
+                    case 9: // F10 Twin braids: pointed fringe, braids over the shoulders.
+                        Cover(10,1.5f,1.55f,4,0,.3f,12);
+                        Bangs(10,-1.1f,1.1f,0,1.12f,1.06f,1.12f,0,8,5,.06f);
+                        SideLocks(1.45f,7.5f);
+                        Braid(1); Braid(-1);
+                        break;
                 }
             } else {
                 switch(cut) {
-                    case 0: Mantle(135,3); SidePart(1); Temples(116,-3); break;
-                    case 1: Mantle(142,8); Split(1); Temples(122); break;
-                    case 2: Mantle(149,7); Curtains(0,2); Temples(132,-6); break;
-                    case 3: Mantle(146); Slash(-1); Temples(130); break;
-                    case 4: Crop(124); Brush(); Temples(106,-5); break;
-                    case 5: Mantle(176,13); Bangs(106,-1); Temples(139,10); Wings(-1); Wings(1); break;
-                    case 6: Mantle(127); Curtains(5,0); Temples(115); Bun(0,57,-43,20); break;
-                    case 7: Mantle(138); Bangs(98,1); Temples(116,-5,true); break;
-                    case 8: Mantle(143,12); SidePart(-1); Wings(-1); Tuft(); Temples(121); break;
-                    case 9: Mantle(143); Petal(); Temples(164); Tail(0,125,214); break;
+                    case 0: // M01 Side part: swept from a left parting.
+                        Cover(9,1.27f,1.4f,4,3);
+                        Bangs(8,-1,1.05f,-.55f,.95f,1.05f,1.22f,.18f,9.5f,5);
+                        SideLocks(1.3f,7.5f,2,4,.75f,1);
+                        break;
+                    case 1: // M02 Tousled crop: messy fringe, soft sides.
+                        Cover(9,1.3f,1.42f,5,3.5f);
+                        Bangs(9,-1.05f,1.05f,.15f,1.15f,1.2f,1.12f,.05f,8.5f,5.5f,.12f);
+                        SideLocks(1.38f,7.5f,2.5f);
+                        break;
+                    case 2: // M03 Centre wings: curtain fringe, tufts on top.
+                        Cover(9,1.3f,1.4f,5,4.5f);
+                        Bangs(4,-1.08f,-.12f,0,1.3f,1.18f,1.02f,-.12f,9.5f,5.5f);
+                        Bangs(4,.12f,1.08f,0,1.02f,1.18f,1.3f,.12f,9.5f,5.5f);
+                        SideLocks(1.36f,7.5f,4);
+                        Tuft();
+                        break;
+                    case 3: // M04 Long sweep: eye length fringe, flicked sides.
+                        Cover(9,1.36f,1.5f,5,4.5f);
+                        Bangs(9,-1.05f,1.05f,.12f,1.3f,1.18f,1.33f,.04f,8.5f,5,.12f);
+                        SideLocks(1.5f,7.5f,2.5f);
+                        Strand(PI,.6f,PI,1.72f,8,3,2.5f);
+                        break;
+                    case 4: // M05 Textured quiff: tight sides, top brushed up.
+                        Cover(11,1.16f,1.28f,1.4f,0,0,11,.06f);
+                        Spikes(8,.95f,.82f,.14f,9,6,6);
+                        Spikes(5,.6f,.5f,.06f,8,7,7);
+                        break;
+                    case 5: // M06 Wolf cut: shaggy layers to the neck.
+                        Cover(10,1.62f,1.85f,6,6,.4f);
+                        Bangs(9,-1.1f,1,-.45f,1.12f,1.25f,1.35f,.22f,9,6,.12f);
+                        SideLocks(1.65f,8,5);
+                        break;
+                    case 6: // M07 Tapered crop: short swept fringe, cowlick.
+                        Cover(9,1.22f,1.32f,3.5f,2.5f);
+                        Bangs(7,-.95f,.95f,.5f,1.02f,.98f,.9f,-.22f,9.5f,4.5f);
+                        SideLocks(1.25f,7,3,4,.75f,1);
+                        Tuft();
+                        break;
+                    case 7: // M08 Round crop: straight fringe of fine points.
+                        Cover(10,1.33f,1.4f,5,1.5f);
+                        Bangs(11,-1.15f,1.15f,0,1.15f,1.08f,1.15f,0,7.5f,5,.05f);
+                        SideLocks(1.38f,7.5f,1);
+                        break;
+                    case 8: // M09 Spiky crop: short sides, spiked top.
+                        Cover(11,1.08f,1.2f,1.2f,0,0,11,.05f);
+                        Spikes(9,1,.8f,.15f,7.5f,7,4.5f);
+                        Spikes(7,.9f,.45f,.05f,7,8,5);
+                        break;
+                    case 9: // M10 Comma part: fringe curling in at the centre.
+                        Cover(9,1.3f,1.42f,4,2);
+                        Bangs(4,-1.05f,-.15f,-.05f,1.28f,1.2f,1.1f,.1f,9,4.5f);
+                        Bangs(4,.15f,1.05f,-.05f,1.1f,1.2f,1.28f,-.1f,9,4.5f);
+                        SideLocks(1.35f,7.5f,1.5f);
+                        break;
                 }
             }
         }
 
-        // Lapped panels form a continuous nape. Pull their ends apart only
-        // below the occiput so animated tips cannot expose the scalp.
-        void Mantle(float end,float flare=0) {
-            bool longHair=end>154;
-            for(int i=-3;i<=3;i++) {
-                float t=i/3f,a=1.27f*t,s=Sin(a),c=Cos(a);
-                var axis=new Vector3(-c,0,-s);
-                float x=51*s,z=-52*c;
-                float h=Max(138,end)-(longHair?10:5)*t*t+4*Sin(4*i);
-                float curl=5*Sin(5*i+.8f);
-                Back(i+3,113,h,longHair?1:.24f);
-                if(longHair) {
-                    float rear=Max(0,end-150)*.22f;
-                    float reach=(h-113)*.38f;
-                    Sweep(axis,.42f,new(0,51,0),new(24*s,58,-26*c,11),
-                        new(44*s,77,-46*c,16),new(x-1,101,z,16),
-                        new(x+curl*.46f,110+reach,z-rear*.4f,16),
-                        new(x+curl,h-20,z-rear,13),
-                        new(x+curl*.6f+s*flare*.38f,h-8,z-rear-c*flare*.4f,7),
-                        new(x+curl-6*c+s*flare,h,z-rear-flare*c+4));
-                } else {
-                    float lift=flare*Max(.1f,Abs(t));
-                    Sweep(axis,.44f,new(0,51,0),new(24*s,58,-26*c,11),
-                        new(43*s,77,-45*c,15),new(x-1,98,z,16),
-                        new(.96f*x,114,.96f*z,14),
-                        new(.85f*x+2,h-10,.85f*z,9),
-                        new(.73f*x+s*lift+curl,h,.70f*z-c*lift));
+        // ---- Scalp frame --------------------------------------------------
+        // Skull sections of the head loft: height, half width and depth.
+        static readonly float[] skullY={51,53,57,67,79,97,112};
+        static readonly float[] skullX={.5f,15.5f,25,36.5f,43,47.5f,47.5f};
+        static readonly float[] skullZ={.5f,15,26,38,46,50,49};
+        static float SkullRing(float y,float[] v) {
+            if(y<=skullY[0]) return v[0];
+            for(int i=1;i<skullY.Length;i++)
+                if(y<=skullY[i]) return Lerp(v[i-1],v[i],InverseLerp(skullY[i-1],skullY[i],y));
+            return v[^1];
+        }
+        // Head surface at height y and azimuth a (0 faces +z, positive towards
+        // +x). Under the occiput the radii stop shrinking so hair clears the neck.
+        static Vector3 Skull(float y,float a) {
+            float s=Sin(a),c=Cos(a);
+            if(y<=112) return new Vector3(157+SkullRing(y,skullX)*s,y,SkullRing(y,skullZ)*c);
+            float t=InverseLerp(112,164,Min(y,138)),q=t*t,r=Sqrt(1-q);
+            return new Vector3(157+47.5f*r*(1-.14f*q)*s,y,29*q+49*r*(1-.33f*q)*c);
+        }
+        static Vector3 SkullNormal(float y,float a) {
+            y=Max(y,52.5f);
+            var across=Skull(y,a+.02f)-Skull(y,a-.02f);
+            var down=Skull(y+.8f,a)-Skull(y-.8f,a);
+            var n=Vector3.Cross(down,across).normalized;
+            var p=Skull(y,a);
+            if(Vector3.Dot(n,p-new Vector3(157,Min(y,100),0))<0) n=-n;
+            return n;
+        }
+        // Lock depth along the scalp: 0 at the crown, 1 at the widest section
+        // (the temples), then straight down at a matching rate. Negative depths
+        // continue over the crown onto the opposite side of the head.
+        static float DropY(float d)=>d<=1?104-53*Cos(d*PI/2):104+83*(d-1);
+        // A point `off` units above the scalp. Hanging hair falls from the widest
+        // section and, past the shoulders, settles behind the back.
+        static Vector3 Scalp(float d,float a,float off,float hang,out Vector3 normal) {
+            if(d<0) { d=-d; a+=PI; }
+            float y=DropY(d);
+            var p=Skull(y,a);
+            normal=SkullNormal(y,a);
+            if(hang>0) {
+                float s=Sin(a),c=Cos(a);
+                p=Vector3.Lerp(p,new Vector3(157+47.5f*s,y,50*c),hang);
+                normal=Vector3.Lerp(normal,new Vector3(s,0,c),hang).normalized;
+                if(y>162 && c<.25f) {
+                    float fall=hang*Clamp01((y-162)/45);
+                    p.x=157+(p.x-157)*(1-.18f*fall);
+                    p.z-=hang*(y-162)*.2f;
                 }
             }
-            // A second, shorter fall crosses the underlying panel joins.
-            // Use the same chain at each anchor so the layers travel together.
-            if(longHair && end>180 && cut!=7) {
-                for(int i=-2;i<=2;i++) {
-                    float a=i*.47f,x=Sin(a),z=-Cos(a);
-                    float tip=end-22+10*Sin(2*i+1);
-                    Back(i+3,113,end,1);
-                    Sweep(new Vector3(z,0,-x),.32f,new(0,52,-2),
-                        new(33*x-5,64,33*z,9),new(53*x-6,88,53*z,13),
-                        new(55*x+2,116,55*z,14),new(54*x+7,tip-25,56*z-9,13),
-                        new(53*x+1,tip-9,56*z-16,7),new(52*x-12,tip,54*z-17));
-                }
+            return p+normal*off;
+        }
+
+        int seed;
+        static float Jit(int i) { float v=Sin(i*12.9898f+78.233f)*43758.5453f; return v-Floor(v); }
+        float Rand()=>Jit(seed++);
+        static float WrapAngle(float a)=>Repeat(a+PI,2*PI)-PI;
+
+        // One lock from (a0,d0) to (a1,d1), `lift` above the scalp. The root
+        // starts inside the scalp, the body widens to w and the end comes to a
+        // point (tip>0 keeps a blunt end of that fraction). flick lifts the end
+        // away from the head and upward; negative values turn it under. bow
+        // swings the middle sideways.
+        void Strand(float a0,float d0,float a1,float d1,float w,float lift=4,float flick=0,
+                    float hang=0,float round=.28f,float bow=0,float tip=0) {
+            int n=Clamp(CeilToInt(Abs(d1-d0)/.28f)+2,6,9);
+            var path=new Guide[tip>0?n+1:n];
+            Vector3 p2=default,p3=default,n2=default;
+            for(int i=0;i<n;i++) {
+                float t=i/(n-1f);
+                float d=Lerp(d0,d1,t);
+                float a=Lerp(a0,a1,1-(1-t)*(1-t))+bow*Sin(PI*t);
+                float h=hang*SmoothStep(0,1,InverseLerp(.85f,1.35f,Abs(d)));
+                float shape=t<.22f?.78f*t/.22f:t<.42f?Lerp(.78f,1,(t-.22f)/.2f):
+                    Lerp(1,tip,Pow((t-.42f)/.58f,1.25f));
+                float off=i==0?-1.5f:lift*(1-.4f*t)+round*w*Max(shape,.35f)+.9f;
+                var p=Scalp(d,a,off,h,out var normal);
+                float end=t*t*t;
+                // Bind space y grows downward: subtracting raises the end.
+                p+=normal*(flick*end)+Vector3.down*(Max(0,flick)*.45f*end);
+                path[i]=new Guide(p.x-157,p.y,p.z,i==0?0:w*shape);
+                if(i==n/2-1) { p2=p; n2=normal; }
+                if(i==n/2) p3=p;
             }
-            // Feathered overhangs sweep around the sides and break up the
-            // edge of the nape. Keep them pinned above the jaw.
-            foreach(int s in new[]{-1,1}) {
-                Back(3+3*s,109,end,longHair?1:.23f);
-                var axis=Vector3.back*s;
-                Sweep(axis,.42f,new(15*s,55,4),new(39*s,69,9,12),
-                    new(50*s,91,12,16),new(51*s,109,7,14),
-                    new((longHair?52:47)*s,124,-3,10),
-                    new((longHair?49:39+flare)*s,longHair?Min(end-4,157):136,-15));
-                if(!longHair && flare>0) {
-                    Sweep(Vector3.left,.4f,new(0,54,-18),
-                        new(24*s,70,-39,12),new(38*s,93,-43,14),
-                        new(37*s,114,-41,11),new(29*s,end-5,-41,7),
-                        new((32+flare)*s,end+6,-35));
-                }
-                if(flare>0) {
-                    Sweep(axis,.46f,new(30*s,63,-9),new(47*s,81,-8,13),
-                        new(53*s,98,-12,13),new((53+flare*.34f)*s,110,-21,8),
-                        new((49+flare)*s,115-flare*.6f,-36));
+            if(tip>0) {
+                var last=path[n-1].p;
+                var e=last+(last-path[n-2].p).normalized*1.2f;
+                path[n]=new Guide(e.x-157,e.y,e.z);
+            }
+            var across=Vector3.Cross(p3-p2,n2);
+            if(across.sqrMagnitude<1e-6f) across=new Vector3(Cos(a0),0,-Sin(a0));
+            BindStrand(path[n-1].p,a1);
+            Sweep(across.normalized,round,path);
+        }
+        void BindStrand(Vector3 tip,float a) {
+            if(Cos(a)>0 && tip.y<200) { Fringe(); return; }
+            int k=Clamp(RoundToInt((tip.x-157)/16f)+3,0,6);
+            Back(k,108,Max(tip.y,138),tip.y>160?1:.24f);
+        }
+
+        // Two lapped layers covering the sides and back from the crown.
+        // side and back are tip depths; long cuts fall behind the shoulders.
+        void Cover(int n,float side,float back,float lift,float flick=0,float hang=0,float w=12,
+                   float jag=.1f,float from=.38f) {
+            bool longHair=back>1.9f;
+            for(int layer=0;layer<2;layer++) {
+                int m=layer==0?n:n-1;
+                for(int i=0;i<m;i++) {
+                    float u=(i+(layer==0?.5f:1f))/n;
+                    float a=Lerp(from*PI,(2-from)*PI,u);
+                    float backness=SmoothStep(0,1,InverseLerp(from*PI,PI,Abs(WrapAngle(a))));
+                    float len=Lerp(side,back,backness)+(Rand()-.5f)*jag*(layer==0?1:1.6f)-(layer==1?.05f:0);
+                    float a1=a+(Rand()-.5f)*.1f;
+                    if(longHair) a1=PI+WrapAngle(a1-PI)*.62f;
+                    Strand(a+(Rand()-.5f)*.04f,.03f+.07f*Rand(),a1,len,w*(layer==0?1:.78f),
+                        lift+layer*2.4f,flick*(layer==0?.55f:1),hang);
                 }
             }
         }
 
-        // Short back and sides. A thin crown shell sinks into the painted
-        // scalp above the ears and nape, so the taper reads as a fade.
-        void Crop(float end) {
-            for(int i=-3;i<=3;i++) {
-                float t=i/3f,a=1.27f*t,s=Sin(a),c=Cos(a);
-                var axis=new Vector3(-c,0,-s);
-                float x=51*s,z=-52*c;
-                // The rear panels run lowest and the sides clear the ears.
-                float h=end-9*t*t+2*Sin(4*i);
-                Back(i+3,108,h,.2f);
-                Sweep(axis,.34f,new(0,51,0),new(24*s,57,-25*c,10),
-                    new(43*s,76,-44*c,13),new(.99f*x,94,.99f*z,12),
-                    new(.95f*x,h-12,.95f*z,8),
-                    new(.86f*x,h,.86f*z));
-            }
-            foreach(int s in new[]{-1,1}) {
-                Back(3+3*s,105,end,.2f);
-                Sweep(Vector3.back*s,.34f,new(15*s,55,4),new(38*s,68,8,10),
-                    new(48*s,88,9,12),new(48*s,101,4,8),new(44*s,end-12,-6));
+        // Front locks fanning from the parting over the forehead. lenL, lenC and
+        // lenR are tip depths at the viewer-left edge, centre and right edge.
+        void Bangs(int n,float aL,float aR,float part,float lenL,float lenC,float lenR,
+                   float sweep,float w,float lift=5,float jag=.08f,float tip=0,float hang=.35f,
+                   float flick=0) {
+            for(int i=0;i<n;i++) {
+                float u=n==1?.5f:i/(n-1f);
+                float a1=Lerp(aL,aR,u);
+                float len=lenL*(1-u)*(1-2*u)+4*lenC*u*(1-u)+lenR*u*(2*u-1)+(Rand()-.5f)*jag;
+                float a0=part+(a1-part)*.3f;
+                float d0=.1f+.18f*Abs(a1-part)/PI+.05f*Rand();
+                Strand(a0,d0,a1+sweep,len,w*(.82f+.36f*Rand()),lift+Rand(),flick,hang,.26f,0,tip);
             }
         }
 
-        void Temples(float end,float flip=0,bool blunt=false) {
-            foreach(int s in new[]{-1,1}) {
-                Fringe();
-                Vector3 axis=new Vector3(.48f,0,-.88f*s);
-                Sweep(axis,.38f,new(10*s,54,6),new(34*s,66,20,11),
-                    new(44*s,86,26,15),new(45*s,99,25,14),
-                    new(44*s,Lerp(99,end,blunt?.93f:.60f),29,blunt?12:8),
-                    new((40+flip)*s,end,blunt?33:38));
-                // A swept bridge from crown to temple softens the step
-                // between forehead and rear panels in three-quarter view.
-                Sweep(axis,.38f,new(2*s,52,4),new(28*s,61,17,10),
-                    new(43*s,78,25,13),new(49*s,96,21,10),
-                    new(50*s,109,8,6),new(47*s,113,-7));
-                if(end>130) Sweep(axis,.34f,new(35*s,73,18),new(48*s,95,19,12),
-                    new(49*s,116,17,10),new(44*s,end-4,31));
+        // Face framing locks in front of the ears.
+        void SideLocks(float len,float w=8,float flick=0,float lift=4,float hang=.75f,int count=2) {
+            foreach(int s in new[]{-1,1})
+                for(int k=0;k<count;k++)
+                    Strand(s*(.92f+.2f*k),.32f+.06f*k,s*(1.08f+.18f*k),len-.1f*k+(Rand()-.5f)*.06f,
+                        w*(1-.2f*k),lift+k,flick,hang);
+        }
+
+        // Short locks brushed up from the hairline towards the crown.
+        void Spikes(int n,float span,float d0,float d1,float w,float rise,float lift=5) {
+            for(int i=0;i<n;i++) {
+                float u=n==1?.5f:i/(n-1f);
+                float a=Lerp(-span,span,u)+(Rand()-.5f)*.1f;
+                Strand(a,d0+(Rand()-.5f)*.05f,a*1.1f,d1+(Rand()-.5f)*.06f,w*(.85f+.3f*Rand()),
+                    lift,rise*(.8f+.4f*Rand()));
             }
         }
 
-        void Front(params Guide[] path)=>Sweep(Vector3.right,.42f,path);
-        void Curtains(float offset,int lift) {
-            Fringe();
-            foreach(int s in new[]{-1,1}) {
-                Front(new(offset,54,12),new(offset+s*15,62,36,12),
-                    new(30*s,78,43,14),new(42*s,93,36,10),new((49+lift*6)*s,99-lift*3,21));
-                Front(new(offset,54,19),new(offset+s*8,61-lift*2,39,9),
-                    new(offset*.6f+17*s,78,52,12),new(28*s,97,48,11),
-                    new(41*s,110,37,6),new((45+lift*4)*s,118-5*lift,27));
-                if(lift>0) Front(new(offset,54,21),new(offset+s*9,65,46,7),
-                    new(23*s,81,54,9),new(36*s,91,48,7),new((48+lift*3)*s,91-lift,35));
+        // Hair combed back from the hairline into a tie at depth tie on the
+        // back of the head. Front locks pass over the crown.
+        void Gathered(int n,float tie,float lift=2.5f) {
+            for(int i=0;i<n;i++) {
+                float a=Lerp(-PI,PI,(i+.5f)/n)+(Rand()-.5f)*.08f;
+                bool front=Abs(a)<PI/2;
+                float root=Lerp(.8f,1.25f,SmoothStep(0,1,Abs(a)/PI));
+                if(front) Strand(a,root,a*.12f,-tie,12,lift,0,0,.26f,0,.5f);
+                else Strand(a,root,PI,tie,12,lift,0,0,.26f,0,.5f);
             }
         }
-        // Per lock: centre x, width, length offset and tip sway. Wide temple
-        // locks curve in to frame the face. Narrow inner wisps lean away from
-        // the part and leave forehead gaps between their tips.
-        static readonly float[,] airyBangs={
-            {-35,14,7,5},{-20,9,-2,-4},{-8,5.5f,-9,-3},{6,5,-6,3},{19,9.5f,0,4},{35,13.5f,9,-5}};
-        // Blunt fringes keep a level hem. Varied widths and tapered tips
-        // notch it into separate locks instead of one solid wall.
-        static readonly float[,] bluntBangs={
-            {-35,13,-1,2},{-23,10,1,-1},{-11,8,-2,1},{0,9.5f,1,0},{11,8,-1,-1},{23,10,2,1},{35,13,0,-2}};
-        void Bangs(float end,int blunt) {
-            Fringe();
-            var locks=blunt==1?bluntBangs:airyBangs;
-            for(int k=0;k<locks.GetLength(0);k++) {
-                float x=locks[k,0],r=locks[k,1],h=end+locks[k,2],sway=locks[k,3];
-                float edge=x*x/256,z=55-2.65f*edge;
-                var root=new Guide(-5+.1f*x,52,10);
-                var crown=new Guide(x*.54f-4,63,36-edge*2,.7f*r+2);
-                var brow=new Guide(x*.94f-2,81,z-3,r);
-                if(blunt==1) Front(root,crown,brow,new(x+.4f*sway,h-4,z,.86f*r),new(x+sway,h,z-3,3));
-                else Front(root,crown,brow,new(x+.3f*sway,h-13,z,.72f*r),new(x+sway,h,z-3));
-            }
-        }
-        void SidePart(int s) {
-            Fringe();
-            Front(new(-20*s,56,13),new(-31*s,68,33,11),new(-39*s,87,40,12),new(-54*s,105,23));
-            Front(new(-21*s,57,22),new(-18*s,67,42,10),new(-27*s,89,52,13),new(-40*s,116,40));
-            Front(new(-18*s,56,19),new(-7*s,61,37,15),new(15*s,75,50,18),
-                new(34*s,89,43,13),new(51*s,92,27));
-            Front(new(-18*s,58,19),new(-10*s,70,47,13),new(6*s,88,56,16),
-                new(23*s,99,48,11),new(42*s,109,33));
-            Front(new(-15*s,70,40),new(-9*s,89,55,9),new(6*s,110,52));
-            Front(new(5*s,68,37),new(24*s,83,46,12),new(35*s,98,43,10),new(39*s,117,34));
-        }
-        void Split(int s) {
-            Fringe();
-            foreach(int d in new[]{s,-s}) {
-                Front(new(0,52,14),new(22*d,65,36,14),new(37*d,86,41,15),
-                    new(43*d,100,35,9),new(38*d,121,38));
-                Front(new(1,53,16),new(10*d,65,41,13),new(18*d,84,53,15),
-                    new(24*d,99,52,11),new(35*d,110,45));
-            }
-            Front(new(0,54,20),new(-3*s,69,47,10),new(1*s,88,59,13),
-                new(4*s,103,58,8),new(-4*s,122,53));
-            Front(new(0,79,53),new(-9*s,96,56,8),new(-18*s,113,53));
-        }
-        void Petal() {
-            Curtains(0,0);
-            Front(new(0,54,16),new(-5,67,44,12),new(-3,91,56,16),
-                new(4,109,55,11),new(13,114,53));
-            Front(new(0,61,32),new(10,78,53,10),new(13,91,54,9),new(15,106,51));
-        }
-        void Slash(int s) {
-            Fringe();
-            Front(new(-27*s,60,16),new(-38*s,79,34,14),new(-41*s,96,36,11),new(-48*s,113,23));
-            Front(new(-23*s,57,12),new(1,59,31,14),new(28*s,76,44,18),
-                new(43*s,98,37,13),new(48*s,129,24));
-            Front(new(-24*s,58,18),new(-15*s,70,45,14),new(8*s,88,56,21),
-                new(25*s,110,49,17),new(27*s,130,44));
-            Front(new(-22*s,62,24),new(-20*s,84,51,12),new(-11*s,101,56,11),new(11*s,118,55));
-        }
-        void Brush() {
-            Fringe();
-            for(int i=-2;i<=2;i++) {
-                float x=17*i,z=44-2*i*i;
-                Sweep(Vector3.left,.68f,new(x,84,z),new(x-2,69,z+6,13),
-                    new(x+7,52+i*i*3,z-9,14),new(x+16,51+i*i*4,6,11),new(x+19,66,-23));
-            }
-        }
-        void Wings(int s) {
-            Fringe();
-            for(int i=0;i<2;i++) {
-                float h=81+22*i;
-                Sweep(Vector3.back*s,.54f,new(23*s,h-21,12),new(43*s,h-9,14,14),
-                    new(53*s,h+6,8,12),new(65*s,h+7,-6,6),new(72*s,h,-18));
-            }
-        }
+
         void Tuft() {
             if(look!=Look.Bomber && !dutyHat && !forceHatCompress) Sweep(Vector3.forward,.64f,
                 new(-4,58,8),new(0,45,9,5),new(14,33,8,4),new(25,33,9,3),new(33,42,12));
@@ -422,34 +485,32 @@ namespace Metro.Editor {
                     new(x,y-i*r*.31f,z-r,.42f*r),new(x+i*r*.77f,y+.33f*r,z-.46f*r,.32f*r),
                     new(x+i*r*.57f,y+.26f*r,z));
         }
-        void Tail(int s,float y,float end) {
-            float x=43*s,z=s==0?-48:-28;
-            Bun(x,y,z,s==0?15:11);
-            for(int i=-1;i<=1;i++) {
-                float off=10*i,w=s==0?15:11;
-                Back(Clamp(3+s*2+i,0,6),Max(y,106),end,1);
-                Sweep(Vector3.left,.69f,new(x,y,z),
-                    new(x+11*s+off*.41f,y-4,z-16,w*.67f),
-                    new(x+19*s+off,y+13,z-28,w),
-                    new(x+23*s+off,Lerp(y,end,.55f),z-28+6*i,w*.98f),
-                    new(x+14*s+off,end-28,z-39+5*i,w*.74f),
-                    new(x+25*s+off,end-15*Abs(i),z-29+8*i));
-                if(i==0) Sweep(Vector3.left,.44f,new(x,y,z),
-                    new(x+11*s,y-3,z-22,8),new(x+21*s,y+18,z-39,11),
-                    new(x+27*s+6,Lerp(y,end,.58f),z-42,12),
-                    new(x+17*s+3,end-26,z-48,9),new(x+25*s-11,end-10,z-40));
+        // A centre ponytail tied at height y: seven fine locks fan from the tie.
+        void Tail(float y,float end,float w) {
+            float z=y<100?-48:-40;
+            Bun(0,y,z,w*1.2f);
+            for(int i=0;i<7;i++) {
+                float k=i/6f-.5f,h=Rand();
+                float tip=end-28*Abs(k)-12*h;
+                Back(Clamp(3+RoundToInt(k*4),0,6),Max(y,106),end,1);
+                Sweep(Vector3.left,.34f,new(0,y,z),
+                    new(5*k,y+2,z-11,w*.62f),
+                    new(14*k,y+15,z-20,w),
+                    new(20*k,Lerp(y,tip,.5f),z-23+6*k,w*.92f),
+                    new(16*k+3*h,Lerp(y,tip,.82f),z-24+8*k,w*.55f),
+                    new(10*k+6*(h-.5f),tip,z-21+10*k));
             }
         }
-        void Braid() {
+        void Braid(int s) {
             // Bind each crossover to the same chain as its neighbours.
-            Back(6,129,233,1);
+            Back(s>0?6:0,129,233,1);
             for(int i=0;i<7;i++) {
-                float s=i%2==0?1:-1,x=38+i*3,y=123+i*13,z=-31-i*5;
-                Sweep(Vector3.left,.84f,new(x-6*s,y,z),
-                    new(x+2*s,y+9,z-3,12-i*.62f),new(x+6*s,y+16,z-7,10-i*.6f),
-                    new(x-4*s,y+26,z-9));
+                float t=i%2==0?1:-1,x=s*(38+i*3),y=123+i*13,z=-31-i*5;
+                Sweep(Vector3.left,.84f,new(x-6*t,y,z),
+                    new(x+2*t,y+9,z-3,12-i*.62f),new(x+6*t,y+16,z-7,10-i*.6f),
+                    new(x-4*t,y+26,z-9));
             }
-            Sweep(Vector3.left,.74f,new(58,211,-66),new(60,222,-70,9),new(57,234,-72,8),new(45,245,-68));
+            Sweep(Vector3.left,.74f,new(s*58,211,-66),new(s*60,222,-70,9),new(s*57,234,-72,8),new(s*45,245,-68));
         }
     }
 }
