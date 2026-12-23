@@ -104,7 +104,7 @@ namespace Metro.Editor {
             new CompareSubject {
                 Id = "girl-skirt-sit",
                 Title = "Passenger · Yui (Child · Blouse & Skirt · Sit)",
-                Notes = "Child body proportions (1.25 m), flared skirt, purse-left, F05 half-up waves, seated pose",
+                Notes = "Child body proportions (1.25 m), flared skirt, purse-left, F05 twin ribbons, seated pose",
                 Type = AnimePersonType.Passenger,
                 Body = AnimePersonBody.Girl,
                 OutfitId = "blouse-skirt",

@@ -248,14 +248,14 @@ namespace Metro.View {
 
         public static readonly string[] FeminineLabels = {
             "F01  Silk curtains", "F02  Tulip bob", "F03  High cascade", "F04  Flipped layers",
-            "F05  Half-up waves", "F06  Side pixie", "F07  Low chignon", "F08  Princess fringe",
-            "F09  Low ponytail", "F10  Twin braids",
+            "F05  Twin ribbons", "F06  Side pixie", "F07  Low chignon", "F08  Princess fringe",
+            "F09  Double buns", "F10  Side braid",
         };
 
         public static readonly string[] MasculineLabels = {
             "M01  Side part", "M02  Tousled crop", "M03  Centre wings", "M04  Long sweep",
-            "M05  Textured quiff", "M06  Wolf cut", "M07  Tapered crop", "M08  Round crop",
-            "M09  Spiky crop", "M10  Comma part",
+            "M05  Brush up", "M06  Wolf cut", "M07  Topknot", "M08  Round crop",
+            "M09  Windswept", "M10  Tied layers",
         };
 
         /// <summary>All 10 cut indices for unrestricted roles and passengers.</summary>
@@ -263,14 +263,15 @@ namespace Metro.View {
 
         /// <summary>
         /// Staff female tucked/secured cuts clear of caps, hard hats, machinery and food counters
-        /// (F02 bob, F06 pixie, F07 low chignon, F09 low ponytail, F10 side braid).
+        /// (matches <c>AnimePassengerStaff.Tucked</c>).
         /// </summary>
-        public static readonly int[] StaffFemaleTucked = { 1, 5, 6, 8, 9 };
+        public static readonly int[] StaffFemaleTucked = { 1, 5, 6, 9 };
 
         /// <summary>
-        /// Staff male neat short cuts clear of caps and hard hats (all neat short cuts; excludes shaggy M06 wolf cut).
+        /// Staff male short cuts clear of caps and hard hats (excludes M07 topknot and M10 tied layers;
+        /// matches <c>AnimePassengerStaff.Short</c>).
         /// </summary>
-        public static readonly int[] StaffMaleShort = { 0, 1, 2, 3, 4, 6, 7, 8, 9 };
+        public static readonly int[] StaffMaleShort = { 0, 1, 2, 3, 4, 5, 7, 8 };
 
         public static string[] LabelsFor(AnimePersonBody body) =>
             IsMale(body) ? MasculineLabels : FeminineLabels;
