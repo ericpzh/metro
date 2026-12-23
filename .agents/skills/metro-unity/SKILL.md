@@ -381,7 +381,9 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `edit.lift.doors` (`StationHostEdits.TryPlanLiftDoorSide`) accepts all four `LiftDoorSide`
   values (`front`, `back`, `both`, `none`) in parity with `VerticalModuleViews.ServesSide`,
   `StationExitSnapping.LiftDoorSideAllowed`, and `StationLoadCoordinator.LiftDoorMasks`
-  (`StationCityAndHostEditsTests`);
+  (`StationCityAndHostEditsTests`), while `VerticalModuleViews.ApplyLift` gates `CabinFront`
+  and `CabinBack` independently on whether the aligned `LiftLevelRig` serves `Front` / `Back`
+  (matching Web `LiftSystem.ts` `setDoorsSides`; `VerticalModuleViewTests.LiftCabinOnlyOpensTheDoorSideServedByTheAlignedFloor`);
   stairs charge `32 s × StairFlights` (`StationServiceFrameTests`). Multi-run stairs
   (`flights.Count >= 2`, mirrored across `StationRampPlanning.StairRunLevels`/`StairFlightsFor`,
   `StationStairSlides.Slides`, `StationRunGeometry.StairFlightSlides`/`IsStairQuarterTurnAt`/`StairLandingShape`,

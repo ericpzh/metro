@@ -1094,8 +1094,8 @@ public class VerticalModuleViewTests {
         var cells = new JArray();
         foreach (int z in new[] { -5, 0, 5, 10 }) {
             for (int x = 4; x <= 5; x++) {
-                cells.Add(new JArray(x, 3, z));
-                cells.Add(new JArray(x, 6, z));
+                cells.Add(new JObject { ["x"] = x, ["y"] = 3, ["z"] = z, ["fill"] = "solid" });
+                cells.Add(new JObject { ["x"] = x, ["y"] = 6, ["z"] = z, ["fill"] = "solid" });
             }
         }
         var lift = new JObject {
