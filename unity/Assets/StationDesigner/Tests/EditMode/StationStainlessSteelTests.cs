@@ -756,4 +756,232 @@ public class StationStainlessSteelTests {
             UnityEngine.Object.DestroyImmediate(root);
         }
     }
+
+    [Test]
+    public void AluminumAndSteelFinishesUseCalibratedBrushedMetalPipeline() {
+        var shader = StationFinishLibrary.FindShader();
+        Assert.IsNotNull(shader, "StationFinish shader must load");
+        var palette = new StationVisibilityPalette();
+        using var finishes = StationFinishLibrary.LoadFromResources("StationFinishes", shader);
+        try {
+            var stainless = finishes.For("wall.stainless");
+            var aluminum = finishes.For("wall.aluminum");
+            var steel = finishes.For("ceil.steel");
+
+            AssertStainlessMaterial(stainless, "finish wall.stainless");
+            AssertStainlessMaterial(aluminum, "finish wall.aluminum");
+            AssertStainlessMaterial(steel, "finish ceil.steel");
+
+            Assert.AreEqual(0f, steel.GetFloat("_Cull"), 1e-4f, "ceil.steel must remain double-sided for ceilings/soffits");
+            Assert.IsTrue(steel.doubleSidedGI, "ceil.steel must preserve doubleSidedGI");
+            Assert.AreEqual(2f, aluminum.GetFloat("_Cull"), 1e-4f, "wall.aluminum stays single-sided");
+
+            Assert.Less(steel.GetColor("_BaseColor").grayscale, stainless.GetColor("_BaseColor").grayscale,
+                "ceil.steel must stay darker than bright 304 stainless");
+            Assert.Greater(aluminum.GetVector("_StainlessParams").x, stainless.GetVector("_StainlessParams").x,
+                "wall.aluminum must have luminous high-reflectance anodized aluminum IBL");
+            Assert.Less(aluminum.GetFloat("_Smoothness"), stainless.GetFloat("_Smoothness"),
+                "wall.aluminum must have a silkier, slightly broader satin highlight than 304 stainless");
+
+            foreach (var id in new[] { "wall.stainless", "wall.aluminum", "ceil.steel" }) {
+                var chunkMat = finishes.ForChunk(id);
+                AssertStainlessMaterial(chunkMat, "chunk " + id);
+                Assert.AreEqual(1f, chunkMat.GetFloat("_OffsetFactor"), 1e-4f, "chunk material keeps depth bias");
+
+                var ghost = palette.Ghost(finishes.For(id));
+                Assert.AreEqual(Vector4.zero, ghost.GetVector("_StainlessParams"),
+                    "ghost clone of " + id + " must clear _StainlessParams");
+                Assert.AreEqual(1f, ghost.GetFloat("_Surface"), "ghost clone of " + id + " stays translucent");
+            }
+        } finally {
+            palette.Dispose();
+        }
+    }
+
+    [Test]
+    public void GpuAluminumAndSteelFinishesMatchBrushedStainlessQuality() {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) {
+            Assert.Ignore("GPU pixel check requires graphics (-Graphics or live Editor).");
+            return;
+        }
+
+        var shader = StationFinishLibrary.FindShader();
+        Assert.IsNotNull(shader, "StationFinish shader must load");
+        var shaderErrors = ShaderUtil.GetShaderMessages(shader)
+            .Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+            .Select(m => $"{m.file}:{m.line}: {m.message}")
+            .ToArray();
+        Assert.IsEmpty(shaderErrors, "StationFinish.shader has HLSL compile errors:\n" + string.Join("\n", shaderErrors));
+
+        var catalogue = LoadCatalogue();
+        var outDir = Path.Combine(Root(), ".preview/unity/stainless-review");
+        Directory.CreateDirectory(outDir);
+
+        var cells = new JArray();
+        // Outdoor concrete plaza + 3 side-by-side floor pads & 3 side-by-side 2x2x3 piers:
+        //   Left  (x = 0..1): wall.aluminum (Aluminum Panels)
+        //   Center(x = 4..5): wall.stainless (Stainless Steel)
+        //   Right (x = 8..9): ceil.steel (Steel)
+        for (int x = -3; x <= 12; x++) {
+            for (int y = -4; y <= 6; y++) {
+                string topFinish = "floor.concrete";
+                if (y >= -2 && y <= 0) {
+                    if (x >= 0 && x <= 1) topFinish = "wall.aluminum";
+                    else if (x >= 4 && x <= 5) topFinish = "wall.stainless";
+                    else if (x >= 8 && x <= 9) topFinish = "ceil.steel";
+                }
+                cells.Add(new JObject {
+                    ["x"] = x, ["y"] = y, ["z"] = 0, ["solid"] = true,
+                    ["finish"] = new JObject { ["top"] = topFinish, ["bottom"] = "floor.concrete" },
+                });
+                // Underground concourse floor at z = -5.
+                cells.Add(new JObject {
+                    ["x"] = x, ["y"] = y, ["z"] = -5, ["solid"] = true,
+                    ["finish"] = new JObject { ["top"] = "floor.granite" },
+                });
+            }
+        }
+
+        void AddPier(int x0, int y0, int z0, int z1, string finish) {
+            for (int x = x0; x <= x0 + 1; x++) {
+                for (int y = y0; y <= y0 + 1; y++) {
+                    for (int z = z0; z <= z1; z++) {
+                        cells.Add(new JObject {
+                            ["x"] = x, ["y"] = y, ["z"] = z, ["solid"] = true,
+                            ["finish"] = new JObject {
+                                ["top"] = finish, ["bottom"] = finish,
+                                ["n"] = finish, ["s"] = finish, ["e"] = finish, ["w"] = finish,
+                            },
+                        });
+                    }
+                }
+            }
+        }
+
+        // Outdoor piers (z = 1..3)
+        AddPier(0, 2, 1, 3, "wall.aluminum");
+        AddPier(4, 2, 1, 3, "wall.stainless");
+        AddPier(8, 2, 1, 3, "ceil.steel");
+
+        // Underground piers (z = -4..-1) + back wall
+        AddPier(0, 2, -4, -1, "wall.aluminum");
+        AddPier(4, 2, -4, -1, "wall.stainless");
+        AddPier(8, 2, -4, -1, "ceil.steel");
+
+        var save = new JObject {
+            ["format"] = StationDocumentReader.SaveFormat,
+            ["formatVersion"] = StationDocumentReader.SupportedVersion,
+            ["static"] = new JObject {
+                ["cells"] = cells,
+                ["lines"] = new JArray(),
+                ["modules"] = new JArray(
+                    // Round pillars in front of each outdoor pier to inspect curved specular roll-off
+                    new JObject { ["id"] = "p-alu", ["type"] = "pillar", ["x"] = 0, ["y"] = -1, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["size"] = "thick", ["height"] = 3, ["finish"] = "wall.aluminum" } },
+                    new JObject { ["id"] = "p-ss", ["type"] = "pillar", ["x"] = 4, ["y"] = -1, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["size"] = "thick", ["height"] = 3, ["finish"] = "wall.stainless" } },
+                    new JObject { ["id"] = "p-st", ["type"] = "pillar", ["x"] = 8, ["y"] = -1, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject { ["size"] = "thick", ["height"] = 3, ["finish"] = "ceil.steel" } },
+                    // Underground ceiling lights above the 3 piers
+                    new JObject { ["id"] = "l-1", ["type"] = "light", ["x"] = 1, ["y"] = 0, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "rectangular" } },
+                    new JObject { ["id"] = "l-2", ["type"] = "light", ["x"] = 5, ["y"] = 0, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "rectangular" } },
+                    new JObject { ["id"] = "l-3", ["type"] = "light", ["x"] = 9, ["y"] = 0, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "rectangular" } }
+                ),
+            },
+        };
+
+        var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("gpu-metal-finishes", ""));
+        var root = new GameObject("gpu-metal-finishes-root");
+        var camObj = new GameObject("gpu-metal-finishes-cam", typeof(Camera));
+        var camera = camObj.GetComponent<Camera>();
+        var urpLit = Shader.Find("Universal Render Pipeline/Lit");
+        var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var readback = new Texture2D(1280, 720, TextureFormat.RGBA32, false, false);
+
+        try {
+            StationRenderRig.Apply(camera);
+            camera.allowHDR = false;
+            camera.allowMSAA = false;
+            camera.nearClipPlane = 0.08f;
+            camera.farClipPlane = 200f;
+
+            using var world = new StationWorldView(root.transform, "gpu-metal-finishes",
+                new IStationViewRenderer[] {
+                    new StationCellRenderer(),
+                    new StationStructureModuleRenderer(),
+                    new StationEquipmentModuleRenderer(),
+                },
+                new StationViewAssets { Catalogue = catalogue, Shader = urpLit });
+            world.Build(read.Document, read.Index);
+            world.Activate();
+
+            using var reflections = new StationFixtureReflections();
+            reflections.Hide();
+
+            (float r, float g, float b, float luma) SampleWorldPoint(Vector3 wp) {
+                camera.targetTexture = rt;
+                var vp = camera.WorldToViewportPoint(wp);
+                camera.targetTexture = null;
+                int cx = Mathf.Clamp(Mathf.RoundToInt(vp.x * rt.width), 8, rt.width - 9);
+                int cy = Mathf.Clamp(Mathf.RoundToInt(vp.y * rt.height), 8, rt.height - 9);
+                return SampleRegion(readback, cx - 5, cx + 5, cy - 5, cy + 5);
+            }
+
+            // 1. Outdoor 3-material comparison (Left: Aluminum, Center: Stainless, Right: Steel)
+            RenderToPng(camera, rt, readback,
+                new Vector3(5.0f, 6.4f, -6.2f),
+                new Vector3(5.0f, 2.3f, 2.4f),
+                42f, Path.Combine(outDir, "metal-finishes-outdoor.png"));
+            Assert.IsFalse(HasMagenta(readback.GetPixels32()), "metal-finishes-outdoor must have zero magenta pixels");
+
+            // Sample pier tops (Unity Y = 4.0) and south-facing vertical pier faces (Unity Z = 2.0, Y = 2.5)
+            var aluTop = SampleWorldPoint(new Vector3(1.0f, 4.0f, 3.0f));
+            var ssTop = SampleWorldPoint(new Vector3(5.0f, 4.0f, 3.0f));
+            var stTop = SampleWorldPoint(new Vector3(9.0f, 4.0f, 3.0f));
+            var aluWall = SampleWorldPoint(new Vector3(1.0f, 2.5f, 2.0f));
+            var ssWall = SampleWorldPoint(new Vector3(5.0f, 2.5f, 2.0f));
+            var stWall = SampleWorldPoint(new Vector3(9.0f, 2.5f, 2.0f));
+
+            // 2. Outdoor angled close-up showing side/front plane contrast and curved pillars
+            RenderToPng(camera, rt, readback,
+                new Vector3(-1.8f, 3.4f, -3.6f),
+                new Vector3(5.2f, 2.2f, 2.4f),
+                38f, Path.Combine(outDir, "metal-finishes-angled.png"));
+            Assert.IsFalse(HasMagenta(readback.GetPixels32()), "metal-finishes-angled must have zero magenta pixels");
+
+            // 3. Underground concourse with real ceiling fixture reflections
+            reflections.Sync(read.Index, -5, visible: true);
+            RenderToPng(camera, rt, readback,
+                new Vector3(4.8f, -1.8f, -3.6f),
+                new Vector3(5.0f, -2.0f, 2.2f),
+                46f, Path.Combine(outDir, "metal-finishes-underground.png"));
+            Assert.IsFalse(HasMagenta(readback.GetPixels32()), "metal-finishes-underground must have zero magenta pixels");
+
+            var aluUg = SampleWorldPoint(new Vector3(1.0f, -2.2f, 2.0f));
+            var ssUg = SampleWorldPoint(new Vector3(5.0f, -2.2f, 2.0f));
+            var stUg = SampleWorldPoint(new Vector3(9.0f, -2.2f, 2.0f));
+
+            Debug.Log($"[MetalFinishesGPU] Outdoor Top: alu={aluTop.luma:F1} ss={ssTop.luma:F1} steel={stTop.luma:F1} | " +
+                      $"Outdoor Wall: alu={aluWall.luma:F1} ss={ssWall.luma:F1} steel={stWall.luma:F1} | " +
+                      $"Underground Wall: alu={aluUg.luma:F1} ss={ssUg.luma:F1} steel={stUg.luma:F1}");
+
+            // Aluminum: bright luminous brushed metallic sheen with strong top-vs-wall contrast
+            Assert.Greater(aluTop.luma, 175f, $"Aluminum top must read as bright brushed silver ({aluTop.luma:F1})");
+            Assert.Greater(aluTop.luma, ssTop.luma + 4f, $"Aluminum top must read slightly brighter than 304 stainless ({aluTop.luma:F1} vs {ssTop.luma:F1})");
+            Assert.Less(aluTop.luma, 250f, $"Aluminum top must preserve sheen without flat chalk clipping ({aluTop.luma:F1})");
+            Assert.Greater(aluTop.luma - aluWall.luma, 30f, $"Aluminum must show metallic sky-vs-wall contrast ({aluTop.luma:F1} vs {aluWall.luma:F1})");
+            Assert.Greater(aluUg.luma, 110f, $"Aluminum underground pier must reflect concourse light ({aluUg.luma:F1})");
+
+            // Steel: sleek dark brushed metallic steel — clearly darker than stainless yet luminous with real contrast
+            Assert.Greater(stTop.luma, 130f, $"Steel top must reflect bright sky sheen instead of flat dark mud ({stTop.luma:F1})");
+            Assert.Less(stTop.luma, ssTop.luma - 25f, $"Steel top must remain distinctly darker than bright stainless ({stTop.luma:F1} vs {ssTop.luma:F1})");
+            Assert.Greater(stTop.luma - stWall.luma, 30f, $"Steel must show clear metallic top-vs-wall contrast ({stTop.luma:F1} vs {stWall.luma:F1})");
+            Assert.Greater(stWall.luma, 70f, $"Steel vertical face must retain metallic horizon reflection ({stWall.luma:F1})");
+            Assert.Greater(stUg.luma, 60f, $"Steel underground pier must reflect concourse light ({stUg.luma:F1})");
+            Assert.Less(stUg.luma, ssUg.luma - 15f, $"Steel underground pier must remain darker than stainless ({stUg.luma:F1} vs {ssUg.luma:F1})");
+        } finally {
+            UnityEngine.Object.DestroyImmediate(readback);
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            UnityEngine.Object.DestroyImmediate(camObj);
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
 }

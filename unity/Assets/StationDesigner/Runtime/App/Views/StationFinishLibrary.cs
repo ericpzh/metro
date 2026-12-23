@@ -506,8 +506,18 @@ namespace Metro.App.Views {
                     material.EnableKeyword("_STATION_SURFACE_MAP");
                 }
             }
-            if (resolved.Facts.BaseId == "wall.stainless" && material.HasProperty("_StainlessParams")) {
-                StationCommonMaterials.ApplyStainless(material, StationStainlessPreset.SatinSheet, tileDensityOverride: 2.2f);
+            if (material.HasProperty("_StainlessParams")) {
+                switch (resolved.Facts.BaseId) {
+                    case "wall.stainless":
+                        StationCommonMaterials.ApplyStainless(material, StationStainlessPreset.SatinSheet, tileDensityOverride: 2.2f);
+                        break;
+                    case "wall.aluminum":
+                        StationCommonMaterials.ApplyStainless(material, StationStainlessPreset.BrushedAluminum, tileDensityOverride: 2.6f);
+                        break;
+                    case "ceil.steel":
+                        StationCommonMaterials.ApplyStainless(material, StationStainlessPreset.DarkBrushedSteel, doubleSided: true, tileDensityOverride: 2.0f);
+                        break;
+                }
             }
             // The source supplies no environment map (`lightRig.ts` adds lights only), so a
             // metallic finish must not pick up the Unity skybox as a reflection.

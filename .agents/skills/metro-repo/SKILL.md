@@ -342,15 +342,19 @@ in sync so ribs and barrel tiles run strictly downhill on pitched roof sheets an
 `paint-mode`, `render-regressions` and Unity `StationFinishLibraryTests`,
 `StationCellMeshTests`, and `StationGroundAndZoneParityTests`.
 
-For brushed 304 stainless steel across Web and Unity, route every stainless surface
-through the shared common-materials registries rather than ad-hoc per-builder materials:
-Web `game/src/render/commonMaterials.ts` + `stainlessSurface.ts` (`brushed304`,
-`satinSheet`, `architectural`, `chrome`, `cabinDoubleSided`; metric & hybrid panel modes,
-verified by `game/test/stainless-surface.test.mjs`) and Unity `StationCommonMaterials.cs`
+For brushed 304 stainless steel and Unity brushed metal finishes across Web and Unity,
+route every stainless surface through the shared common-materials registries rather than
+ad-hoc per-builder materials: Web `game/src/render/commonMaterials.ts` +
+`stainlessSurface.ts` (`brushed304`, `satinSheet`, `architectural`, `chrome`,
+`cabinDoubleSided`; metric & hybrid panel modes, verified by
+`game/test/stainless-surface.test.mjs`) and Unity `StationCommonMaterials.cs`
 + `Resources/StationStainless.hlsl` + `tools/unity-assets/export-stainless-textures.mjs`
-(verified by `StationStainlessSteelTests`). Keep original `material.name` and authored
-fallback hexes intact for GLTF/Unity export classification, and leave non-stainless metals
-(`darkSteel`, painted steel, copper, brass) untouched.
+(also routing `wall.stainless` (`SatinSheet`), `wall.aluminum` (`BrushedAluminum`), and
+double-sided `ceil.steel` (`DarkBrushedSteel`) through `StationFinishLibrary.cs`;
+verified by `StationStainlessSteelTests` and `StationFinishLibraryTests`). Keep original
+`material.name` and authored fallback hexes intact for GLTF/Unity export classification,
+and leave non-stainless prefab metals (`darkSteel`, painted steel, copper, brass)
+untouched.
 
 For public seating, use the renderer and Unity assets skills together. The 2 m upholstered and
 perforated benches place three individual seats on a two-cell footprint. Keep the seat pitch and

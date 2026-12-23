@@ -22,6 +22,10 @@ namespace Metro.App {
         Chrome = 3,
         /// <summary>Double-sided brushed 304 stainless (train cabin interiors, thin double-sided exit trim).</summary>
         CabinDoubleSided = 4,
+        /// <summary>Bright satin-brushed anodized architectural aluminum cladding (<c>wall.aluminum</c>).</summary>
+        BrushedAluminum = 5,
+        /// <summary>Dark brushed architectural / gunmetal steel plate (<c>ceil.steel</c>, ramp soffits, steel pillars).</summary>
+        DarkBrushedSteel = 6,
     }
 
     /// <summary>
@@ -144,6 +148,27 @@ namespace Metro.App {
                 tileDensity: 3.2f,
                 strength: 0.96f,
                 fixtureReflection: new Vector4(0.95f, 0.36f, 4f, 0f),
+                doubleSided: true),
+            // BrushedAluminum
+            new StainlessSpec(
+                "station-metal-aluminum",
+                new Color(0.97f, 0.99f, 1.00f, 1f),
+                metallic: 0.88f,
+                smoothness: 0.69f,
+                anisotropy: 0.54f,
+                tileDensity: 2.6f,
+                strength: 1.04f,
+                fixtureReflection: new Vector4(0.86f, 0.46f, 4f, 0f)),
+            // DarkBrushedSteel
+            new StainlessSpec(
+                "station-metal-steel",
+                new Color(0.60f, 0.63f, 0.67f, 1f),
+                metallic: 0.90f,
+                smoothness: 0.72f,
+                anisotropy: 0.60f,
+                tileDensity: 2.0f,
+                strength: 1.00f,
+                fixtureReflection: new Vector4(0.90f, 0.42f, 4f, 0f),
                 doubleSided: true),
         };
 

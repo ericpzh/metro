@@ -563,9 +563,11 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   clone (`OpeningModuleViewTests.BackgroundPreloadedWorldDoesNotHijackActivePsdHeaderRepliesAndActivationPromotesScope`,
   `PsdHeaderReplyWhileGhostedDoesNotPoisonBaseMaterialOnLevelSwitch`).
 - **Brushed 304 stainless steel & common materials:** `StationCommonMaterials.cs`
-  (with backwards-compatible facade `StationStainlessMaterials.cs`) centralizes 5
+  (with backwards-compatible facade `StationStainlessMaterials.cs`) centralizes 7
   calibrated `StationStainlessPreset` presets (`Brushed304`, `SatinSheet`,
-  `Architectural`, `Chrome`, `CabinDoubleSided`) over `Resources/StationStainless/`
+  `Architectural`, `Chrome`, `CabinDoubleSided`, `BrushedAluminum` for `wall.aluminum`,
+  and double-sided `DarkBrushedSteel` for `ceil.steel`, wired alongside `wall.stainless`
+  in `StationFinishLibrary.cs`) over `Resources/StationStainless/`
   (`1024×1024` sRGB `brushed-albedo.png` + linear `brushed-surface.png`) and
   `Resources/StationStainless.hlsl` in `Metro/Station Finish` (object-space metric and
   hybrid UV-albedo panel modes, Burley/Heitz anisotropic GGX, Lagarde 3-tap outdoor/
@@ -576,7 +578,8 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   caller-owned per-world palettes (`ClearStainless` clears stainless shading on painted
   clones; `TryClassifyImportedStainless` upgrades `gateSteel` to `Brushed304` and
   `gateChrome` to `Chrome`). Keep `_AdditionalLightsPosition[perObjectLightIndex].w`
-  (never `.position.w`) in `StationStainless.hlsl`. Verify with `StationStainlessSteelTests`. `StationCommonMaterials` also owns
+  (never `.position.w`) in `StationStainless.hlsl`. Verify with `StationStainlessSteelTests`
+  and `StationFinishLibraryTests`. `StationCommonMaterials` also owns
   the deterministic 256² satin-brushed dark architectural cladding texture and material
   (`RampCladdingTexture` / `CreateRampCladding` / `SharedRampCladding` / `PaletteRampCladding`)
   shared by procedural and canonical prefab stair soffits/stringers/landings and escalator
