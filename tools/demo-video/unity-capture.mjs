@@ -754,7 +754,7 @@ export async function captureUnityShot(client, shot, directory, settings, { outp
     await client.call('setPresentation', {
       quality: 'high', upscaling: 'native', activeLevel: activeZ,
       hideUi: false, showLevels: false, hideRoof: true, hideGround: true,
-      hideWalls: !zoo, autoCeiling: true, cutaway: false, gridVisible: false,
+      hideWalls: false, autoCeiling: true, cutaway: false, gridVisible: false,
       voidColor: '#f4f3ed', hideUiCanvas: true,
     })
     const ff = await client.call('simFastForward', {
