@@ -59,8 +59,13 @@ namespace Metro.App {
             var cell = hit != null ? hit.EditCell : StationPlacementHit.None;
             if (!cell.HasCell) { reason = "no-cell"; return false; }
             if (button == 2) {
-                var rail = StationRailPlanner.RailAt(host.Index, cell.X, cell.Y, cell.Z)
-                    ?? StationRailPlanner.RailAt(host.Index, cell.PlaceX, cell.PlaceY, cell.PlaceZ);
+                var rail = (hit != null && hit.HasModule && hit.ModuleWins &&
+                    string.Equals(hit.Module.Type, "track", StringComparison.Ordinal))
+                    ? hit.Module
+                    : (StationFootprints.FacesCellTop(cell)
+                        ? StationRailPlanner.RailAt(host.Index, cell.X, cell.Y, cell.Z)
+                            ?? StationRailPlanner.RailAt(host.Index, cell.PlaceX, cell.PlaceY, cell.PlaceZ)
+                        : null);
                 if (rail == null) { reason = "no-track-to-remove"; return false; }
                 var removal = StationRailPlanner.PlanRemoval(host.Index, rail.Id);
                 if (!removal.HasWork) { reason = removal.Reason; return false; }

@@ -1150,6 +1150,15 @@ namespace Metro.Build {
         }
 
         /// <summary>
+        /// Whether a cell hit faces upward onto the air cell above <c>(x, y, z)</c>
+        /// (top face, upward slope, or non-solid work plane). Port of
+        /// <c>app/tools/moduleTarget.ts:facesCellTop</c>.
+        /// </summary>
+        public static bool FacesCellTop(StationPlacementHit hit) {
+            return !hit.HasCell || !hit.Solid || hit.Normal.Z > 0.0;
+        }
+
+        /// <summary>
         /// Port of <c>sim/placement.ts:moduleAt</c> filtered by <c>!needsSurfaceHit</c>
         /// (<c>app/tools/moduleTarget.ts</c> with <c>pickedId = null</c>): finds a non-hung,
         /// non-ramp module whose clearance overlaps the air cell above <c>(x, y, z)</c>,
@@ -1174,6 +1183,17 @@ namespace Metro.Build {
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// Normal-aware overload of <see cref="ModuleTarget(IReadOnlyList{StationModuleRecord}, int, int, int)"/>:
+        /// underside (<c>normalZ &lt; 0</c>) and vertical side (<c>normalZ == 0</c>) hits on a solid block
+        /// never resurrect occluded modules standing on top of that block in air cell <c>z + 1</c>.
+        /// </summary>
+        public static StationModuleRecord ModuleTarget(IReadOnlyList<StationModuleRecord> modules,
+            int x, int y, int z, double normalZ) {
+            if (normalZ <= 0.0) return null;
+            return ModuleTarget(modules, x, y, z);
         }
 
         /// <summary>Port of <c>mirrorSpan</c>: 1–4 are valid, anything else reads 1.</summary>

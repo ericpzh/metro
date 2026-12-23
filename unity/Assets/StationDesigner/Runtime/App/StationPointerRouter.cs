@@ -1889,8 +1889,10 @@ namespace Metro.App {
                 if (hoverMod == null && host.Index != null) {
                     StationModuleRecord railCandidate = null;
                     if (hit.HasCell) {
-                        railCandidate = StationRailPlanner.RailAt(host.Index, hit.Cell.X, hit.Cell.Y, hit.Cell.Z)
-                            ?? StationRailPlanner.RailAt(host.Index, hit.Cell.PlaceX, hit.Cell.PlaceY, hit.Cell.PlaceZ);
+                        if (StationFootprints.FacesCellTop(hit.Cell)) {
+                            railCandidate = StationRailPlanner.RailAt(host.Index, hit.Cell.X, hit.Cell.Y, hit.Cell.Z)
+                                ?? StationRailPlanner.RailAt(host.Index, hit.Cell.PlaceX, hit.Cell.PlaceY, hit.Cell.PlaceZ);
+                        }
                     } else if (hit.HasWorkPlane) {
                         railCandidate = StationRailPlanner.RailAt(host.Index, hit.WorkPlane.X, hit.WorkPlane.Y, hit.WorkPlane.Z);
                     }
@@ -1952,8 +1954,10 @@ namespace Metro.App {
             if (picked == null && index != null) {
                 StationModuleRecord railCandidate = null;
                 if (hit.HasCell) {
-                    railCandidate = StationRailPlanner.RailAt(index, hit.Cell.X, hit.Cell.Y, hit.Cell.Z)
-                        ?? StationRailPlanner.RailAt(index, hit.Cell.PlaceX, hit.Cell.PlaceY, hit.Cell.PlaceZ);
+                    if (StationFootprints.FacesCellTop(hit.Cell)) {
+                        railCandidate = StationRailPlanner.RailAt(index, hit.Cell.X, hit.Cell.Y, hit.Cell.Z)
+                            ?? StationRailPlanner.RailAt(index, hit.Cell.PlaceX, hit.Cell.PlaceY, hit.Cell.PlaceZ);
+                    }
                 } else if (hit.HasWorkPlane) {
                     railCandidate = StationRailPlanner.RailAt(index, hit.WorkPlane.X, hit.WorkPlane.Y, hit.WorkPlane.Z);
                 }
@@ -1963,8 +1967,10 @@ namespace Metro.App {
                 }
             }
             StationModuleRecord fallback = null;
-            if (picked == null && rail == null && hit.HasCell && hit.Cell.Solid && index?.Document != null) {
-                var candidate = StationFootprints.ModuleTarget(index.Document.Modules, hit.Cell.X, hit.Cell.Y, hit.Cell.Z);
+            if (picked == null && rail == null && hit.HasCell && hit.Cell.Solid &&
+                StationFootprints.FacesCellTop(hit.Cell) && index?.Document != null) {
+                var candidate = StationFootprints.ModuleTarget(index.Document.Modules,
+                    hit.Cell.X, hit.Cell.Y, hit.Cell.Z, hit.Cell.Normal.Z);
                 if (candidate != null &&
                     StationScenePicker.IsModuleVisible(world, pickContext.Visibility, candidate, pickContext.CullingMask)) {
                     fallback = candidate;

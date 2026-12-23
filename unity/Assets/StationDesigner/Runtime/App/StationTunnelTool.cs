@@ -80,7 +80,7 @@ namespace Metro.App {
         public static StationModuleRecord RailUnder(StationGameHost host, StationSceneHit hit) {
             if (host?.Index == null || hit == null) return null;
             var cell = hit.EditCell;
-            if (cell.HasCell) {
+            if (cell.HasCell && StationFootprints.FacesCellTop(cell)) {
                 var rail = StationRailPlanner.RailAt(host.Index, cell.X, cell.Y, cell.Z)
                     ?? StationRailPlanner.RailAt(host.Index, cell.PlaceX, cell.PlaceY, cell.PlaceZ);
                 if (rail != null) return rail;

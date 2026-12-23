@@ -1331,5 +1331,63 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("h", StationEditSession.Plan.Candidate.Text("axis"), "calligraphyAxis=h sets cfg.axis");
             Assert.IsFalse(StationEditSession.Plan.Candidate.Bool("showEnglish"), "calligraphyEnglish=false clears cfg.showEnglish");
         }
+
+        [Test]
+        public void LookingUpAtCeilingInPhotoModePicksUndersideBlockAndMaterialNotOccludedGroundLawn() {
+            var cells = SolidFloorPatch(0, 6, 0, 6, -5);
+            for (int x = 0; x <= 6; x++) {
+                for (int y = 0; y <= 6; y++) {
+                    cells.Add(new JObject {
+                        ["x"] = x,
+                        ["y"] = y,
+                        ["z"] = 0,
+                        ["fill"] = "solid",
+                        ["finish"] = new JObject {
+                            ["bottom"] = "ceil.baffle",
+                            ["top"] = "floor.concrete",
+                        },
+                    });
+                }
+            }
+            var modules = new JArray {
+                new JObject { ["id"] = "lawn-top", ["type"] = "lawn", ["x"] = 3, ["y"] = 3, ["z"] = 0, ["rot"] = 0, ["cfg"] = new JObject() },
+            };
+            OpenSave(MakeSave(-5, cells, modules));
+            EnsurePreview();
+            rig.Visibility.State.ActiveLevel = -5;
+            rig.Visibility.State.HideUi = true;
+            rig.Visibility.Apply();
+
+            // Pure helper parity: underside and side normals never resurrect top-standing lawn.
+            Assert.IsNull(StationFootprints.ModuleTarget(host.Index.Document.Modules, 3, 3, 0, -1.0),
+                "underside normal never falls back to ground-floor lawn");
+            Assert.IsNull(StationFootprints.ModuleTarget(host.Index.Document.Modules, 3, 3, 0, 0.0),
+                "side-face normal never falls back to ground-floor lawn");
+            Assert.AreEqual("lawn-top", StationFootprints.ModuleTarget(host.Index.Document.Modules, 3, 3, 0, 1.0)?.Id,
+                "top-face normal retains coordinate fallback");
+
+            // Camera in B1 (-5m concourse, z = -2.5) looking straight up at the z = 0 ceiling slab underside.
+            // AimCameraAt takes document-axis vectors (x, y, z).
+            AimCameraAt(new Vector3(3.5f, 3.5f, 0f), new Vector3(3.5f, 3.5f, -2.5f));
+
+            // 1. Select tool selects the ceiling block, not the occluded ground-floor lawn.
+            SelectTool("select");
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.down", 0, out _, out _, out _));
+            Assert.AreEqual("cell", StationEditSession.SelectionKind, "select targets ceiling block");
+            Assert.AreEqual("3,3,0", StationEditSession.SelectionKey);
+
+            // 2. Pick (eyedropper) tool lifts the ceiling underside finish (ceil.baffle), not the occluded lawn.
+            SelectTool("pick");
+            Assert.IsTrue(DispatchPointerAtCenter("pointer.down", 0, out _, out _, out _));
+            Assert.AreEqual("face", (string)StationEditSession.Picked["kind"], "pick lifts underside face finish");
+            Assert.AreEqual("ceil.baffle", (string)StationEditSession.Picked["finish"]);
+            Assert.AreEqual("cell", StationEditSession.SelectionKind);
+            Assert.AreEqual("3,3,0", StationEditSession.SelectionKey);
+
+            // 3. Lawn tool right-click on ceiling underside does not erase the occluded ground-floor lawn.
+            SelectTool("module", new JObject { ["moduleType"] = "lawn" });
+            DispatchPointerAtCenter("pointer.down", 2, out _, out _, out _);
+            Assert.IsNotNull(host.Index.GetModule("lawn-top"), "occluded ground-floor lawn survives ceiling right-click");
+        }
     }
 }

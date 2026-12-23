@@ -142,7 +142,7 @@ namespace Metro.App {
                     cell = new StationCellKey(hit.Module.X, hit.Module.Y, hit.Module.Z);
                     return true;
                 }
-                if (hit.HasCell) {
+                if (hit.HasCell && (active != null || StationFootprints.FacesCellTop(hit.Cell))) {
                     cell = hit.CellKey;
                     return true;
                 }

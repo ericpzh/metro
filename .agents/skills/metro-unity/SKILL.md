@@ -214,9 +214,13 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationPointerRouter` hover/commit flows stay active like Web
   (`StationToolsAndPickingParityTests`); `ShowSurface` masks replaced outdoor surface tiles via batched `StationInstancedSurfaceBatch.HideSources` / `UnhideSources` (restored in `ClearCells()`) so 4 mm flat grass/paving previews cut into raised 10 cm sidewalks instead of hiding inside them, and batches all surface add/erase fills, wire outlines (`MeshTopology.Lines`), and refusals into retained dynamic `UInt32` meshes (`surfaceFillBatch`, `surfaceOutlineBatch`, `surfaceRefusedBatch`, tracking `SurfaceEraseModuleIds`/`SurfaceEraseBounds`, skipping unchanged `StationSurfacePreview` references) paired with O(1) per-`StationIndex` `StationSurfacePlanner` `ConditionalWeakTable` surface lookup, O(N) `ToPatch()`, `StationSurfaceTool` aim caching, `StationSessionDelta.RemovedModulesSimInert` cosmetic sim reuse, and `StationModuleGroups` `touchedSurfaceCells` bounding-box culling (`StationSurfaceToolTests`, `StationDeletePreviewParityTests`). In the `pick`
   (eyedropper) tool, `StationPointerRouter` resolves visible modules, dug track
-  beds (`StationRailPlanner.RailAt`), standing/room fallbacks
-  (`StationFootprints.ModuleTarget` / `NeedsSurfaceHit` gated by
-  `StationScenePicker.IsModuleVisible`), suspended-ceiling (`吊顶`) blocks
+  beds (`StationRailPlanner.RailAt`, gated by `StationFootprints.FacesCellTop`
+  when `hit.HasCell`), standing/room fallbacks
+  (`StationFootprints.ModuleTarget(..., hit.Cell.Normal.Z)` / `NeedsSurfaceHit`
+  gated by `StationFootprints.FacesCellTop` and `StationScenePicker.IsModuleVisible`
+  so underside/side block hits never resurrect occluded ground-floor grass, equipment,
+  or tracks; mirrored by `StationRailTool`, `StationTunnelTool`, and `StationSurfaceTool`),
+  suspended-ceiling (`吊顶`) blocks
   (`StationCellPlanner.SuspendedCeilingTag` → `kind: "ceiling"`, arming `block`
   in `suspendedCeiling` mode), and solid block/wall/cut/wedge/ground
   face finishes (`StationCellRenderer.TryGetSnapshot` +
