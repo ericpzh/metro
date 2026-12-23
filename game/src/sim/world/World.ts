@@ -81,13 +81,14 @@ import { GateTraffic } from '../gateTraffic.ts'
 import { roadMoveClear, roadContainsPoint, type Road } from '../roads.ts'
 import { passengerIsChild } from '../walking.ts'
 import { rampMoveClear } from '../rampCollision.ts'
+import { EXIT_BASE_HEIGHT } from '../exitLanding.ts'
 import { buildGraph, cellKey, EDGE_KIND, PathFinder, SCREENING_WALK_FACTOR, type ServerDef, type StationGraph } from '../station.ts'
 import { liftDoorDir, liftDoorSideMask, liftLandingSide } from '../lifts.ts'
 import { crossingDir, isUnpaidZone } from '../zones.ts'
 import { STOCK, STOCK_CLASSES, CABIN_ALIGHT_MAX_S, CABIN_ALIGHT_PAIR_S, CABIN_FLOOR_Z, trainLength, trainOriginForScale, trainScaleForStorey, CABIN_MAX_ROWS, CABIN_PAIR_HALF, cabinSlot, trainRatedCapacity } from '../stock.ts'
 import { History } from '../history.ts'
 import { connectedRailRun, railLineDirection, rotateLocal, trackFacing, trackTrainCentreV, trainApproachSign, type TrackModule } from '../track.ts'
-import { AgentRenderState, ZONES, type LineDef, type StationData, type Trip } from '../types.ts'
+import { AgentRenderState, packKey, ZONES, type LineDef, type StationData, type Trip } from '../types.ts'
 import type { DynamicSnapshot, LineAnchor, Metrics, Train, TrainAt, TrainState } from './types.ts'
 
 const STATE_ARRIVING = 0
@@ -869,12 +870,21 @@ export class World {
   writeTransfer(out: Float32Array): number {
     let n = 0
     const live = this.pool.live
+    const exitDecks = this.graph.exitDeckCells
+    const hasExitDecks = exitDecks.size > 0
     for (let i = 0; i < live.length; i++) {
       const a = live[i]
       const o = i * 6
       out[o] = a.x
       out[o + 1] = a.y
-      out[o + 2] = a.z
+      let z = a.z
+      if (hasExitDecks && a.state !== STATE_RIDING && a.train < 0) {
+        const cell = Math.floor(z + 1e-3)
+        if (exitDecks.has(packKey(Math.floor(a.x), Math.floor(a.y), cell - 1))) {
+          z = cell + EXIT_BASE_HEIGHT
+        }
+      }
+      out[o + 2] = z
       out[o + 3] = a.state === STATE_RIDING && a.rideWalking ? AgentRenderState.StairWalking : a.state
       out[o + 4] = this.activityTransfer(a)
       out[o + 5] = a.id
@@ -2055,6 +2065,8 @@ export class World {
       a.rideToX = g.nodeX[s.exitNode]
       a.rideToY = g.nodeY[s.exitNode]
       a.rideToZ = g.nodeZ[s.exitNode]
+      a.rideEndNodeZ = g.nodeZ[s.exitNode]
+      a.rideInset = 0
       a.rideTotal = Math.max(0.2, s.ride)
       a.rideT = a.rideTotal
       if (s.ramp) {
@@ -2078,9 +2090,11 @@ export class World {
         const oy = s.ramp.dy - (length > 0 ? dx / length * column : 0)
         a.rideFromX = g.nodeX[s.node] + ox
         a.rideFromY = g.nodeY[s.node] + oy
-        a.rideFromZ = g.nodeZ[s.node]
+        a.rideFromZ = g.nodeZ[s.node] + (s.ramp.fromLift ?? 0)
         a.rideToX += ox
         a.rideToY += oy
+        a.rideToZ = g.nodeZ[s.exitNode] + (s.ramp.toLift ?? 0)
+        a.rideInset = s.ramp.inset ?? 0
         // stepRide advances a full tick after boarding. Preserve each service's
         // time within that tick so single-file riders never stack (§5.1).
         a.rideT += SIM_DT + s.cooldown
@@ -2880,11 +2894,41 @@ export class World {
     }
     a.rideT -= SIM_DT
     const k = 1 - clamp(a.rideT / a.rideTotal, 0, 1)
-    a.x = a.rideFromX + (a.rideToX - a.rideFromX) * k
-    a.y = a.rideFromY + (a.rideToY - a.rideFromY) * k
-    a.z = a.rideFromZ + (a.rideToZ - a.rideFromZ) * k
+    const dx = a.rideToX - a.rideFromX
+    const dy = a.rideToY - a.rideFromY
+    const dz = a.rideToZ - a.rideFromZ
+    const h = Math.hypot(dx, dy)
+    const inset = a.rideInset > 1e-6 && h > 2 * a.rideInset ? a.rideInset : 0
+    if (inset > 0) {
+      const inclineH = h - 2 * inset
+      const inclineLen = Math.hypot(inclineH, dz)
+      const totalLen = 2 * inset + inclineLen
+      const d = k * totalLen
+      let hFrac: number
+      let vFrac: number
+      if (d <= inset) {
+        hFrac = d / h
+        vFrac = 0
+      } else if (d < inset + inclineLen && inclineLen > 1e-6) {
+        const t = (d - inset) / inclineLen
+        hFrac = (inset + t * inclineH) / h
+        vFrac = t
+      } else {
+        hFrac = (h - (totalLen - d)) / h
+        vFrac = 1
+      }
+      a.x = a.rideFromX + dx * hFrac
+      a.y = a.rideFromY + dy * hFrac
+      a.z = a.rideFromZ + dz * vFrac
+    } else {
+      a.x = a.rideFromX + dx * k
+      a.y = a.rideFromY + dy * k
+      a.z = a.rideFromZ + dz * k
+    }
     if (a.rideT <= 0) {
       if (a.activity === 7 || a.activity === 14) a.activity = 0
+      a.z = a.rideEndNodeZ
+      a.rideInset = 0
       a.rideWalking = false
       a.state = STATE_WALKING
       this.onArrive(a)

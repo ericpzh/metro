@@ -43,16 +43,15 @@ namespace Metro.App.Views {
                     (float)p.Z,
                     (float)(y + p.PresentationOffsetY));
                 var pos = new Vector3((float)p.X, (float)p.Z, (float)p.Y);
-                float lane = side * Max(0, half - (spec.IsChild ? .35f : .405f));
+                float lane = side * Max(0, half - (spec.IsChild ? .275f : .355f));
                 pos += right * (lane - Vector3.Dot(pos - centre, right));
                 Move(ref p, pos);
                 float slope = incline ? (float)(rise / run) : 0;
-                // A rising belt comes up towards the shoulder. Rest beside the
-                // body uphill and further ahead on the descending run.
-                float lead = slope > .05f ? .025f : spec.IsChild ? .085f : .14f;
                 // 60 mm belt, 1 m above the incline measured along its normal.
-                float height = 1.03f * Sqrt(1 + slope * slope) + lead * slope;
-                result.Target = centre + right * (side * half) + facing * Vector3.forward * lead + Vector3.up * height;
+                // Anchor on the rail crown beside the rider; AnimeContactRig slides
+                // forward along Direction to each body's natural arm reach.
+                float height = 1.03f * Sqrt(1 + slope * slope);
+                result.Target = centre + right * (side * half) + Vector3.up * height;
                 result.Direction = (facing * Vector3.forward + Vector3.up * slope).normalized;
                 result.Side = side;
                 // A bag already carried on the outside must stay below the belt.

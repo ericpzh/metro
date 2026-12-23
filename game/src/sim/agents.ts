@@ -86,6 +86,10 @@ export interface Agent {
   rideToX: number
   rideToY: number
   rideToZ: number
+  /** Flat terminal inset at each end of an inclined ramp ride, metres. */
+  rideInset: number
+  /** Graph floor z of the arrival node, restored when the ride finishes. */
+  rideEndNodeZ: number
   rideT: number
   rideTotal: number
   /** Stairs are capacity-controlled rides in the sim, but animated as walking. */
@@ -202,6 +206,8 @@ export class AgentPool {
     a.gateDir = 0
     a.gateChosen = false
     a.crowdCheckTick = tick
+    a.rideInset = 0
+    a.rideEndNodeZ = z
     a.rideT = 0
     a.rideTotal = 0
     a.rideWalking = false

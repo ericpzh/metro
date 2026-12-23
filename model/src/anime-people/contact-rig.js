@@ -240,6 +240,83 @@ class ArticulatedHand {
     const isPress = kind === 'button';
     this.relaxed = false;
 
+    if (isRail) {
+      // Light natural grip cupping the rounded 102 mm rubber belt (1:1 port of Unity AnimeContactRig.cs).
+      this.flex(0, lerp(11, 20, amount));
+      this.flex(1, lerp(8, 22, amount));
+      for (let j = 0; j < 4; j++) {
+        const i = 2 + 3 * j;
+        const c = 11 + 1.8 * j;
+        this.flex(i, lerp(5 + 2 * j, c, amount));
+        this.flex(i + 1, lerp(13 + 4 * j, c * 1.50, amount));
+        this.flex(i + 2, lerp(5 + 2 * j, c * 0.85, amount));
+      }
+
+      const sh = getRigLocalPosition(this.rig.root, this.arm, new T.Vector3());
+      const armLen = this.fore.position.length() + this.wrist.position.length();
+      const handScale = this.b[this.start + 2].position.length() / 0.074;
+      const isChild = armLen < 0.42;
+
+      const railDir = dirLocal.clone().normalize();
+      const railNorm = new T.Vector3(0, 1, 0).addScaledVector(railDir, -railDir.y);
+      if (railNorm.lengthSq() < 1e-6) railNorm.set(0, 1, 0);
+      railNorm.normalize();
+
+      // Slide from shoulder Z forward along the handrail line to a relaxed natural reach.
+      const tToSh = Math.abs(railDir.z) > 0.1 ? (sh.z - targetLocal.z) / railDir.z : 0;
+      const p0 = targetLocal.clone().addScaledVector(railDir, tToSh);
+      p0.x -= this.side * 0.008;
+
+      const upFrac = clamp01((railDir.y + 0.5) / 1.0);
+      const targetReach = lerp(isChild ? 0.96 : 0.94, 0.82, upFrac) * armLen;
+      const wOff = p0.clone().sub(sh);
+      wOff.x -= this.side * 0.020 * handScale;
+      wOff.addScaledVector(railNorm, 0.018 * handScale);
+      const bCoef = 2 * wOff.dot(railDir);
+      const cCoef = wOff.lengthSq() - targetReach * targetReach;
+      const disc = bCoef * bCoef - 4 * cCoef;
+      let s = disc >= 0 ? (-bCoef + Math.sqrt(disc)) * 0.5 : -bCoef * 0.5;
+      s = clamp(s, lerp(0.14, isChild ? -0.04 : 0.14, upFrac), lerp(0.40, 0.37, upFrac));
+      const palmAlong = 0.050 * handScale;
+      const palmTarget = p0.clone().addScaledVector(railDir, s + palmAlong * 0.75);
+
+      // Angle the hand naturally across the top of the belt (wider on descent, straighter uphill).
+      const approach = palmTarget.clone().sub(sh);
+      approach.addScaledVector(railNorm, -approach.dot(railNorm));
+      if (approach.lengthSq() > 1e-6) approach.normalize();
+      else approach.copy(railDir);
+      const outComp = clamp(approach.x * this.side, lerp(0.28, 0.16, upFrac), lerp(0.46, 0.34, upFrac));
+      const fwdComp = Math.sqrt(Math.max(0.01, 1 - outComp * outComp));
+      const handFwd = railDir.clone().multiplyScalar(fwdComp).addScaledVector(new T.Vector3(this.side, 0, 0), outComp);
+      handFwd.addScaledVector(railNorm, -handFwd.dot(railNorm)).normalize();
+      const palmUp = railNorm.clone().addScaledVector(new T.Vector3(this.side, 0, 0), 0.08).normalize();
+      const handAcross = new T.Vector3().crossVectors(palmUp, handFwd).normalize().multiplyScalar(this.side);
+      const railRot = this.orient(handFwd, handAcross);
+
+      // Seat the palm directly atop the belt crown so curved fingertips cup the outer shoulder.
+      const railPad = handFwd.clone().multiplyScalar(palmAlong).addScaledVector(railNorm, -0.018 * handScale);
+      const railGoal = palmTarget.clone().sub(railPad);
+
+      // Keep the elbow naturally down-and-back between shoulder and rail on descent, clear of glass uphill.
+      const above = clamp01((railGoal.y - sh.y + 0.04) / 0.12);
+      const downBias = clamp01((0.05 - railDir.y) / 0.30);
+      const poleX = (lerp(-0.20, -0.78, upFrac) - 0.25 * above * downBias) * this.side;
+      const poleY = lerp(-0.75, -1.00, upFrac);
+      const poleZ = lerp(-1.00, -0.50, upFrac);
+      const railPole = new T.Vector3(poleX, poleY, poleZ);
+
+      const keepRailCarry = getWorldQuaternion(this.carry, new T.Quaternion());
+      solveTwoBoneIk(this.rig.root, this.arm, this.fore, this.wrist, railGoal, railPole, amount);
+      const rootWorldQ = getWorldQuaternion(this.rig.root, new T.Quaternion());
+      const wristCur = getWorldQuaternion(this.wrist, new T.Quaternion());
+      const wristTarget = rootWorldQ.multiply(railRot);
+      wristCur.slerp(wristTarget, amount);
+      setWorldQuaternion(this.wrist, wristCur);
+      this.wrist.updateWorldMatrix(false, true);
+      setWorldQuaternion(this.carry, keepRailCarry);
+      return;
+    }
+
     this.flex(0, 14 + 9 * amount);
     this.flex(1, 10 + 12 * amount);
     for (let j = 0; j < 4; j++) {
@@ -248,8 +325,7 @@ class ArticulatedHand {
       const tap = Math.pow(Math.max(0, Math.cos(phase * 2 * Math.PI)), 10);
       const curl = isType ? (17 + 9 * tap)
         : isPress ? (j === 0 ? 0 : 42 + 3 * j)
-          : isRail ? 13
-            : 5;
+          : 5;
       this.flex(i, lerp(5 + 2 * j, curl, amount));
       this.flex(i + 1, lerp(13 + 4 * j, isType ? (31 - 5 * tap) : curl * 1.38, amount));
       this.flex(i + 2, lerp(5 + 2 * j, isType ? 16 : curl * 0.64, amount));
@@ -270,9 +346,6 @@ class ArticulatedHand {
         if (p.y < lowest) lowest = p.y;
       }
       pad = new T.Vector3(0, lowest - 0.005, pad.z);
-    } else if (isRail) {
-      const railUp = new T.Vector3().crossVectors(forward, across.clone().normalize().multiplyScalar(this.side));
-      pad = forward.clone().multiplyScalar(0.067).addScaledVector(railUp, 0.018);
     }
 
     if (kind === 'reader' || kind === 'phone') {
@@ -286,10 +359,8 @@ class ArticulatedHand {
     }
     const goal = targetLocal.clone().sub(pad);
 
-    // Keep elbow naturally angled down-back-outward (or tucked inside escalator glass)
-    const pole = isRail
-      ? new T.Vector3(-this.side * 1.7, -1, -0.45)
-      : new T.Vector3(this.side * 0.31, -1, -0.55);
+    // Keep elbow naturally angled down-back-outward
+    const pole = new T.Vector3(this.side * 0.31, -1, -0.55);
 
     const keepCarry = getWorldQuaternion(this.carry, new T.Quaternion());
     solveTwoBoneIk(this.rig.root, this.arm, this.fore, this.wrist, goal, pole, amount);

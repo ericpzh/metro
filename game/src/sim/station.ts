@@ -32,12 +32,14 @@ import {
   ZONE_LINES_BLOCK,
 } from './constants.ts'
 import { floorDecorCells } from './floorDecor.ts'
+import { isWallAcUnit } from './acUnits.ts'
 import { counterCells } from './counters.ts'
 import { shelfCells } from './shelves.ts'
 import { vendingCells, vendingSpec } from './vendingMachines.ts'
 import { hangerPostCells } from './hangers.ts'
 import { floorSpeed } from './finishes.ts'
-import { escalatorRun, escalatorWallWidth, escalatorWidthOf } from './escalators.ts'
+import { escalatorInclineRun, escalatorRun, escalatorWallWidth, escalatorWidthOf } from './escalators.ts'
+import { exitLandingHeight } from './exitLanding.ts'
 import { walkwayCoveredCells } from './walkways.ts'
 import { gateAllows, gateDirection, gateHasLane, gateModeOf } from './gates.ts'
 import { withGround } from './ground.ts'
@@ -45,10 +47,10 @@ import { rampOpeningsInWindow } from './openings.ts'
 import { exitDoorCell, exitFloorBounds, exitFootprintCells, exitWallPlanes, isExitHeadHouse, EXIT_H, type ExitWall } from './exits.ts'
 import { STOCK, doorCentres, doorRunOffsets, type StockClass } from './stock.ts'
 import { edgeCells, rotateLocal } from './track.ts'
-import { stairLanes, stairTreadWidth, stairFlightSlides, stairFlights, stairLaneMates, stairTurnConnectors } from './stairs.ts'
+import { stairLanes, stairTreadTrim, stairTreadWidth, stairFlightSlides, stairFlights, stairLaneMates, stairTurnConnectors } from './stairs.ts'
 import { liftFootprintCells, liftLandingRows, liftLevels, liftSizeOf, type LiftDoorConfig } from './lifts.ts'
 import { rampMoveClear, type RampWall } from './rampCollision.ts'
-import { ZONES, type Cell, type GateDir, type GateMode, type Module, type StationData } from './types.ts'
+import { packKey, ZONES, type Cell, type GateDir, type GateMode, type Module, type StationData } from './types.ts'
 import { crossingDir, zoneIndexOf } from './zones.ts'
 import { activityStopPlaces, type ActivityStop } from './activityStops.ts'
 import { benchSpec } from './benches.ts'
@@ -87,8 +89,16 @@ export interface ServerDef {
   pair?: number
   /** Simulation time the most recent rider entered this server (for opposing-flow detection). */
   lastRideTime?: number
-  /** Centre shift and passenger columns on a ramp (§5.1); narrow runs are single-file. */
-  ramp?: { dx: number; dy: number; columns: number; next: number }
+  /** Centre shift, passenger columns and incline profile on a ramp (§5.1); narrow runs are single-file. */
+  ramp?: {
+    dx: number
+    dy: number
+    columns: number
+    next: number
+    fromLift?: number
+    toLift?: number
+    inset?: number
+  }
   served: number
   waitAccum: number
   waitCount: number
@@ -190,6 +200,8 @@ export interface StationGraph {
   /** Edge-aligned floor-standing glass curtain walls blocking passenger walking and crowd shoves. */
   glassWalls: RampWall[]
   exits: Array<{ id: string; node: number; name: string }>
+  /** Packed `(x, y, z)` floor cells covered by a raised `+0.25 m` exit head-house pad. */
+  exitDeckCells: ReadonlySet<number>
   stops: ActivityStop[]
   /** Node grid bounds, for density overlays. */
   minX: number
@@ -381,7 +393,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     // crowd walks through its tile like every other street prop (§9.5, and the
     // `sim/decorInert.ts` classification that decides whether a placement may
     // skip this rebuild). Its trunk still collides for *equipment* placement.
-    if (m.type === 'ac-unit' || m.type === 'electrical-cabinet' || m.type === 'xray-scanner' ||
+    if ((m.type === 'ac-unit' && !isWallAcUnit(m.cfg)) || m.type === 'electrical-cabinet' || m.type === 'xray-scanner' ||
       (m.type === 'desk' && m.cfg.variant === 'screening')) {
       for (const [x, y] of floorDecorCells(m)) fenceCells.add(cellKey(x, y, m.z))
     }
@@ -898,6 +910,12 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
   }
 
   const nodeAt = (v: { x: number; y: number; z: number }): number => nodeIndex.get(cellKey(v.x, v.y, v.z)) ?? -1
+  const exitModules = data.modules.filter((m) => m.type === 'exit')
+  const exitDeckCells = new Set<number>()
+  for (const m of exitModules) {
+    if (m.type !== 'exit' || !isExitHeadHouse(m)) continue
+    for (const [x, y, z] of exitFootprintCells(m)) exitDeckCells.add(packKey(x, y, z))
+  }
 
   for (const m of data.modules) {
     switch (m.type) {
@@ -1027,11 +1045,22 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
           // m/s; an escalator at its running speed. Both are one-way and
           // capacity-limited, one passenger per step / standing pitch.
           const ride = dist / (walkway ? WALKWAY_SPEED : ESCALATOR_SPEED)
+          const fromLift = exitLandingHeight(exitModules, m.from)
+          const toLift = exitLandingHeight(exitModules, m.to)
+          const inset = walkway ? 0 : escalatorInclineRun(m, toLift - fromLift).inset
           const id = addServer({
             kind: walkway ? 'walkway' : 'escalator',
             label: walkway ? msg('walkway') : m.cfg.dir === 'up' ? msg('up_escalator') : msg('down_escalator'),
             rate: (walkway ? WALKWAY_RATE : ESCALATOR_RATE) * escalatorWidthOf(m),
-            ramp: { dx: escalatorRun(m).from.x - m.from.x, dy: escalatorRun(m).from.y - m.from.y, columns: escalatorWidthOf(m), next: 0 },
+            ramp: {
+              dx: escalatorRun(m).from.x - m.from.x,
+              dy: escalatorRun(m).from.y - m.from.y,
+              columns: escalatorWidthOf(m),
+              next: 0,
+              fromLift,
+              toLift,
+              inset,
+            },
             node: a,
             exitNode: b,
             ride,
@@ -1060,11 +1089,14 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
             const fride = Math.hypot(fh, fv) / STAIR_SPEED
             const down = nodeZ[fa] > nodeZ[fb]
             const stairCols = stairLanes(m.cfg.width)
+            const fromLift = exitLandingHeight(exitModules, f.from)
+            const toLift = exitLandingHeight(exitModules, f.to)
+            const stairInset = m.cfg.block ? 0 : stairTreadTrim(fh)
             const idDown = addServer({
               kind: 'stair',
               label: msg('stairs'),
               rate: (down ? STAIR_RATE_DOWN : STAIR_RATE_UP) * m.cfg.width,
-              ramp: { ...slides[flightIndex], columns: stairCols, next: 0 },
+              ramp: { ...slides[flightIndex], columns: stairCols, next: 0, fromLift, toLift, inset: stairInset },
               node: fa,
               exitNode: fb,
               ride: fride,
@@ -1076,7 +1108,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
               kind: 'stair',
               label: msg('stairs'),
               rate: (down ? STAIR_RATE_UP : STAIR_RATE_DOWN) * m.cfg.width,
-              ramp: { ...slides[flightIndex], columns: stairCols, next: 0 },
+              ramp: { ...slides[flightIndex], columns: stairCols, next: 0, fromLift: toLift, toLift: fromLift, inset: stairInset },
               node: fb,
               exitNode: fa,
               ride: fride,
@@ -1254,6 +1286,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     rampWalls: crowdRampWalls,
     glassWalls,
     exits,
+    exitDeckCells,
     stops,
     minX: Number.isFinite(minX) ? minX : 0,
     minY: Number.isFinite(minY) ? minY : 0,

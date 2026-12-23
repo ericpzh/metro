@@ -1219,17 +1219,16 @@ namespace Metro.Editor {
                 if (descending) prog = 1f - prog;
                 float z = Mathf.Lerp(-run * 0.42f, run * 0.42f, prog);
                 float y = prog * rise;
-                rigGo.transform.localPosition = new Vector3(0f, y, z);
-                rigGo.transform.localRotation = Quaternion.Euler(0f, descending ? 180f : 0f, 0f);
-
                 // Unity LH: side < 0 is Left (-X), side > 0 is Right (+X).
                 float side = handSuffix == "_Left" ? -1f : handSuffix == "_Right" ? 1f : (isLeft ? -1f : 1f);
-                float worldRailX = (descending ? -side : side) * 0.52f;
+                float laneWorldX = (descending ? -side : side) * (0.54f - (isChild ? 0.275f : 0.355f));
+                rigGo.transform.localPosition = new Vector3(laneWorldX, y, z);
+                rigGo.transform.localRotation = Quaternion.Euler(0f, descending ? 180f : 0f, 0f);
+
+                float worldRailX = (descending ? -side : side) * 0.54f;
                 float slope = (descending ? -rise : rise) / run;
-                float lead = slope > 0.05f ? 0.06f : (isChild ? 0.09f : 0.14f);
-                float railY = y + 1.03f * Mathf.Sqrt(1f + slope * slope) + lead * slope;
-                float railZ = z + (descending ? -lead : lead);
-                var target = new Vector3(worldRailX, railY, railZ);
+                float railY = y + 1.03f * Mathf.Sqrt(1f + slope * slope);
+                var target = new Vector3(worldRailX, railY, z);
                 var dir = new Vector3(0f, slope, descending ? -1f : 1f).normalized;
                 float amount = showEquipment ? Ease(0.2f, 1.0f, time) * Ease(9.8f, 8.8f, time) : 0f;
 

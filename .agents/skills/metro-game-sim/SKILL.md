@@ -117,7 +117,13 @@ a landing at each storey middle and intermediate storey floor with ≤ `STAIR_MA
 (18) risers per run via `stairRunLevels` / `chainedFlights`, repeating 90° turns, alternating
 180° switchback and side-step forward lanes to preserve the first storey's two-lane footprint,
 and evaluating quarter-turn cells/shapes per flight pair via `stairQuarterTurnAt`), 30°
-escalators (`sim/escalators.ts`), flat step-free moving walkways (`sim/walkways.ts`),
+escalators (`sim/escalators.ts`; `buildGraph` stores `fromLift`/`toLift`/`inset` from
+`exitLandingHeight`/`escalatorInclineRun`/`stairTreadTrim` on `ServerDef.ramp` plus
+`StationGraph.exitDeckCells`, so `World.stepRide` follows the 4-point arc-length polyline
+matching rendered treads/handrails across top and bottom halves before restoring
+`rideEndNodeZ` on dismount, and `World.writeTransfer` applies `+EXIT_BASE_HEIGHT` on exit
+head-house decks for pop-free transitions in parity with Unity `StationRidePath`/`DeckTop`),
+flat step-free moving walkways (`sim/walkways.ts`),
 multi-storey mixed-interval lifts (`sim/lifts.ts`), gate policies, forecasts, and non-blocking
 turnstile queueing/cabinet clearance (`sim/gates.ts`, `sim/gateTraffic.ts`, `sim/gateQueue.ts`:
 spaced rank slots `> PERSONAL_SPACE` with organic stagger, tail-joining, solid cabinet collision

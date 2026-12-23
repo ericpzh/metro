@@ -9,13 +9,13 @@ export function activityChoice(id: number, salt: number): number {
   h = Math.imul(h ^ (h >>> 16), 0xc2b2ae35) >>> 0
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
-/** Approved rail reach at 30 degrees: wrist ahead of the shoulder, inboard of
- * the actual belt. Wide runs have a 0.35 m passenger column on each side. */
+/** Approved rail reach at 30 degrees: palm resting atop the 102 mm rubber belt.
+ * Thickened 2 m / 3 m shells keep narrow and wide rider-to-rail spacing at ~0.36 m. */
 export function activityRailTarget(variant: number, height = 1): [number, number, number] {
   const down = variant >= 2
-  let forward = .12 + .22 * Math.max(0,Math.min(1,(height-.8)/.1))
-  if (down && height>1) forward*=Math.max(.4,1-(height-1)*3)
-  return [variant % 2 ? .43 : .28, 1.055 / Math.cos(Math.PI / 6) + (down ? -1 : 1) * forward * Math.tan(Math.PI / 6), forward]
+  let forward = .18 + .16 * Math.max(0,Math.min(1,(height-.8)/.2))
+  if (down && height>1) forward*=Math.max(.75,1-(height-1)*1.2)
+  return [variant % 2 ? .365 : .36, 1.03 / Math.cos(Math.PI / 6) + (down ? -1 : 1) * forward * Math.tan(Math.PI / 6), forward]
 }
 export function railTimeline(elapsed: number, total: number, variant: number): number {
   const clamp=(v:number)=>Math.max(0,Math.min(1,v)),remaining=total-elapsed

@@ -39,7 +39,12 @@ in presentation so they leave route timing and simulation positions intact.
   seat-relative key heights in `AnimeContactRig.Staff`.
 - For stair toes, raised exits and rail clearance, compare the projected
   `StationRidePath.Flight`, rail width and deck height with the rendered geometry.
-  Check both directions on adults and children.
+  Check both directions on adults and children. `AnimeContact.Resolve` seats riders
+  at `0.355 m` (adults) / `0.275 m` (children) from the rail with crown target
+  `1.03 * Sqrt(1 + slope^2)`, and `AnimeContactRig` `Kind.Rail` reaches forward along
+  `railDir` with a forearm-aligned palm atop the 102 mm rubber belt and cupped fingers
+  (guarded by `AnimeContactTests` fingertip-on-belt and `< 55°` adult / `< 65°` child
+  forearm-to-palm angle checks).
 - In standalone exploded view (`StationExplodedTrayBuilder.ApplyPassengerFrames`),
   populate `PassengerPose.PresentationOffset{X,Y,Z}` with the owning tray's
   `packed + manual` shift and interpolate `RideProgress` + `RidePath.Sample`

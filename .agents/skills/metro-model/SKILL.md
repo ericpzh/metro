@@ -130,7 +130,11 @@ HTTP Range (`206`) `/unity-captures/*` serving backed by
 
 ### Character review after a rebake
 
-Keep `contact-rig.js` grip angles aligned with Unity's `AnimeContactRig`.
+Keep `contact-rig.js` grip angles aligned with Unity's `AnimeContactRig`,
+including the `rail` forward-reaching palm-on-crown solver (24-frame 4-band
+`Escalator`/`EscalatorLeft` clips baked from `Idle` frame 0 in
+`tools/bake-anime-game-pack.mjs` at `0.360/0.365 m` spacing and `1.03 / cos(30°)`
+belt crown height, paired with Web `alignRail()` per-instance scale compensation).
 The model lab poses fingers live. The game samples one grip frame per body
 at the end of the palette and applies it relative to the animated wrist.
 `animeTile.w` selects left (+1), right (-1) or no grip (0). After changing

@@ -6,6 +6,8 @@ import { STAIR_WIDTH_NARROW, STAIR_WIDTH_DOUBLE } from '../src/sim/stairs.ts'
 import { isSimInertDecorModule } from '../src/sim/decorInert.ts'
 import { rampMoveClear } from '../src/sim/rampCollision.ts'
 import { AgentState, AgentRenderState } from '../src/sim/types.ts'
+import { EXIT_BASE_HEIGHT, exitLandingHeight } from '../src/sim/exitLanding.ts'
+import { escalatorInclineRun } from '../src/sim/escalators.ts'
 import { unpackActivity, activityChoice } from '../src/sim/activities.ts'
 import { passengerIsChild } from '../src/sim/walking.ts'
 
@@ -337,4 +339,71 @@ test('sloped ramp balustrades clip to the floor band they pierce and leave solid
   let connected = false
   for (let e = g.adjStart[u]; e < g.adjStart[u + 1]; e++) if (g.adjTo[e] === v) connected = true
   assert.equal(connected, true, 'lower-storey balustrade projected an invisible wall across solid upper floor')
+})
+
+test('escalator riders follow the rendered incline and exit landing height across top and bottom halves', () => {
+  for (const dir of ['down', 'up']) {
+    for (const withExit of [false, true]) {
+      const cells = []
+      for (const z of [-5, 0]) {
+        for (let x = -4; x <= 8; x++) {
+          for (let y = -4; y <= 14; y++) {
+            if ((z < 0 && y < 2) || (z === 0 && y > 8)) cells.push({ x, y, z, fill: 'solid' })
+          }
+        }
+      }
+      let state = toState({ name: 'escalator elevation', seed: 1, cells, modules: [], lines: [] })
+      if (withExit) {
+        const exit = createModule('exit', 0, 11, 0, 'exit-a', 0)
+        exit.cfg.bays = 2
+        state = addEquipment(state, exit)
+      }
+      const esc = createModule('escalator', 0, 0, -5, 'esc-a', 0, 2, dir)
+      state = addEquipment(state, esc)
+
+      const w = new World(state, 1)
+      const s = w.graph.servers.find(srv => srv.kind === 'escalator')
+      assert.ok(s?.ramp, 'escalator server has ramp profile')
+      const exits = state.modules.filter(m => m.type === 'exit')
+      const expectedFromLift = exitLandingHeight(exits, esc.from)
+      const expectedToLift = exitLandingHeight(exits, esc.to)
+      const incline = escalatorInclineRun(esc, expectedToLift - expectedFromLift)
+      assert.equal(s.ramp.fromLift, expectedFromLift)
+      assert.equal(s.ramp.toLift, expectedToLift)
+      assert.ok(Math.abs(s.ramp.inset - incline.inset) < 1e-9)
+
+      const [a] = queue(w, s, 1)
+      w.serve(a, s)
+      const fromZ = w.graph.nodeZ[s.node] + expectedFromLift
+      const toZ = w.graph.nodeZ[s.exitNode] + expectedToLift
+      const fx = a.rideFromX, fy = a.rideFromY, tx = a.rideToX, ty = a.rideToY
+      const horiz = Math.hypot(tx - fx, ty - fy)
+      const incHoriz = horiz - 2 * incline.inset
+
+      const out = new Float32Array(6)
+      for (let tick = 0; tick < 25 && a.state === AgentState.Riding; tick++) {
+        w.stepRide(a)
+        if (a.state !== AgentState.Riding) break
+        const u = Math.hypot(a.x - fx, a.y - fy)
+        const expectedZ = u <= incline.inset
+          ? fromZ
+          : u >= horiz - incline.inset
+            ? toZ
+            : fromZ + (toZ - fromZ) * ((u - incline.inset) / incHoriz)
+        assert.ok(
+          Math.abs(a.z - expectedZ) < 1e-5,
+          `${dir} withExit=${withExit} tick=${tick} u=${u.toFixed(3)}: expected z=${expectedZ.toFixed(4)}, got ${a.z.toFixed(4)}`,
+        )
+        w.writeTransfer(out)
+        assert.ok(Math.abs(out[2] - expectedZ) < 1e-5)
+      }
+
+      assert.equal(a.state, AgentState.Walking, 'rider finishes the escalator cleanly')
+      assert.equal(a.z, w.graph.nodeZ[s.exitNode], 'sim z returns to graph floor on dismount')
+      if (withExit && dir === 'up') {
+        w.writeTransfer(out)
+        assert.equal(out[2], w.graph.nodeZ[s.exitNode] + EXIT_BASE_HEIGHT, 'exit deck render lift avoids a vertical pop on dismount')
+      }
+    }
+  }
 })

@@ -55,6 +55,7 @@ const STAFF_CLIP_NAMES = [
 const IDLE_SAMPLES = 16;
 const WALK_SAMPLES = 24;
 const ACTIVITY_SAMPLES = 20;
+const RAIL_SAMPLES = 24;
 const STAFF_SAMPLES = 24;
 
 const POS_SCALE = 4096;
@@ -192,11 +193,28 @@ function applyBakedHandFingers(contactRig, clipName, frac, modern) {
     if (amount > 0) hand.reach(target, normal, amount, phone ? 'phone' : 'reader');
     return;
   }
+  if (isRail) {
+    // 4 consecutive 6-frame bands matching railTimeline (0=narrow up, 1=wide up, 2=narrow down, 3=wide down).
+    const sample = frac * (RAIL_SAMPLES - 1);
+    const band = clamp(Math.floor((sample + 0.01) / 6), 0, 3);
+    const localFrame = sample - band * 6;
+    const amount = T.MathUtils.smoothstep(localFrame, 0, 2) * (1 - T.MathUtils.smoothstep(localFrame, 3, 5));
+    const wide = (band & 1) === 1;
+    const down = band >= 2;
+    const slope = (down ? -1 : 1) * Math.tan(Math.PI / 6);
+    // Rider-to-rail centreline distance: 0.360 m (1 m narrow), 0.370 m (2 m wide), 0.350 m (3 m triple).
+    const railX = wide ? 0.365 : 0.360;
+    const railY = 1.03 / Math.cos(Math.PI / 6);
+    const target = new T.Vector3(hand.side * railX, railY, 0);
+    const railDir = new T.Vector3(0, slope, 1).normalize();
+    if (amount > 1e-4) hand.reach(target, railDir, amount, 'rail');
+    return;
+  }
   hand.flex(0, 20);
   hand.flex(1, 18);
   for (let j = 0; j < 4; j++) {
     const i = 2 + 3 * j;
-    const curl = isButton ? (j === 0 ? 0 : 42 + 3 * j) : isRail ? 13 : 5;
+    const curl = isButton ? (j === 0 ? 0 : 42 + 3 * j) : 5;
     hand.flex(i, curl);
     hand.flex(i + 1, curl * 1.38);
     hand.flex(i + 2, curl * 0.64);
@@ -402,9 +420,12 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
     const drapeCurve = /^(Sit|Toilet)$/.test(clipName) ? [] : null;
     const pelvisCurve = /^(Sit|Toilet)$/.test(clipName) ? [] : null;
 
+    const isRailClip = /^Escalator/.test(clipName);
     for (let f = 0; f < sampleCount; f++) {
       const frac = meta.loop ? f / sampleCount : f / Math.max(1, sampleCount - 1);
-      const time = meta.duration * frac;
+      // For Escalator clips, start from the clean standing frame (t = 0) before applying live rail IK
+      // so all 4 bands blend cleanly from relaxed standing arms onto the exact rubber handrail crown.
+      const time = isRailClip ? 0 : meta.duration * frac;
       sampleRawClip(rig, clipArrayBuf, meta, clipBoneCount, time);
       applyBakedHandFingers(rig.contactRig, clipName, frac, modern);
       const drape = computeSitDrapeAndFixSkirtBones(rig, clipName);
@@ -432,9 +453,10 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
   bakeOneClip('Walk', WALK_SAMPLES);
   bakeOneClip('WalkFast', WALK_SAMPLES);
   for (const base of ACTIVITY_CLIP_BASES) {
+    const samples = base === 'Escalator' || base === 'EscalatorLeft' ? RAIL_SAMPLES : ACTIVITY_SAMPLES;
     for (const suffix of HAND_SUFFIXES) {
-      bakeOneClip(base + suffix, ACTIVITY_SAMPLES);
-      if (base === 'QR' || base === 'Card') bakeOneClip(base + suffix, ACTIVITY_SAMPLES, true);
+      bakeOneClip(base + suffix, samples);
+      if (base === 'QR' || base === 'Card') bakeOneClip(base + suffix, samples, true);
     }
   }
 

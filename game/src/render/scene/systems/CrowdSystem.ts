@@ -1006,10 +1006,27 @@ export class CrowdSystem extends SceneSystem {
         const actClip = passengerActivityClip(spec.bodyIndex, shownKind, shownTime, handMode, this.actClipScratch, modern)
         group.level.setX(slot, level)
         group.pose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
-        // Keep the upper-body overlay. Select one wrist prop (QR R/L 4/5, card R/L 6/7).
-        const overlay = shownKind === 5 || shownKind === 6
-          ? (shownKind === 5 ? 4 : 6) + Number(handMode === 2)
-            + (modern ? 8 : 0) + (gate?.axisY ? 16 : 0) : actClip[3]
+        // Keep the upper-body overlay. Select one wrist prop (QR R/L 4/5, card R/L 6/7),
+        // or encode escalator handrail flags (32 + left/down/wide + smooth grip amount) so
+        // the vertex shader compensates each passenger's individual height/width/depth scale.
+        let overlay = actClip[3]
+        if (shownKind === 5 || shownKind === 6) {
+          overlay = (shownKind === 5 ? 4 : 6) + Number(handMode === 2)
+            + (modern ? 8 : 0) + (gate?.axisY ? 16 : 0)
+        } else if (shownKind === 7 || shownKind === 14) {
+          const sample = (shownTime / 10) * 23
+          const band = Math.min(3, Math.max(0, Math.floor((sample + 0.01) / 6)))
+          const localFrame = sample - band * 6
+          const ease = (a: number, b: number, x: number): number => {
+            const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
+            return t * t * (3 - 2 * t)
+          }
+          const amount = ease(0, 2, localFrame) * (1 - ease(3, 5, localFrame))
+          const left = handMode === 2 || (shownKind === 14 && handMode !== 1)
+          const wide = (band & 1) === 1
+          const down = band >= 2
+          overlay = 32 + (left ? 1 : 0) + (down ? 2 : 0) + (wide ? 4 : 0) + Math.min(0.99, Math.max(0, amount * 0.99))
+        }
         group.activity.setXYZW(slot, actClip[0], actClip[1], actClip[2], overlay)
         group.hairPose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
         group.hairActivity.setXYZW(slot, actClip[0], actClip[1], actClip[2], actClip[3])

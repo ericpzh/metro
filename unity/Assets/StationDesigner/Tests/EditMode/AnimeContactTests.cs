@@ -34,6 +34,8 @@ namespace Metro.Tests {
                         'from':{'x':12,'y':0,'z':0},'to':{'x':12,'y':8,'z':5},'cfg':{'width':2}},
                     {'id':'rail','type':'escalator','x':16,'y':0,'z':0,'rot':0,
                         'from':{'x':16,'y':0,'z':0},'to':{'x':16,'y':9,'z':5},'cfg':{'incline':30,'dir':'up'}},
+                    {'id':'rail-wide','type':'escalator','x':28,'y':0,'z':0,'rot':0,
+                        'from':{'x':28,'y':9,'z':5},'to':{'x':28,'y':0,'z':0},'cfg':{'incline':30,'dir':'down','width':2}},
                     {'id':'street','type':'exit','x':20,'y':0,'z':0,'rot':0,'cfg':{}}
                 ]}}".Replace('\'', '"'), StationSource.None);
             Assert.NotNull(read.Document);
@@ -216,10 +218,20 @@ namespace Metro.Tests {
                     path.Sample(.5, reverse, p.RideColumn, out p.X, out p.Y, out p.Z, out p.Heading);
                     var a = Render(p);
                     string side = reverse && p.RideColumn > 0 ? "Left" : "Right";
+                    var shoulder = Bone(a.Skin, side + "Arm").position;
                     var elbow = Bone(a.Skin, side + "Forearm").position;
                     var wrist = Bone(a.Skin, side + "Wrist").position;
-                    Assert.Less(Mathf.Abs(elbow.x), half - .055f, $"{body} {reverse} {half} {a.Position:F3} shoulder {Bone(a.Skin, side+"Arm").position:F3} elbow {elbow:F3} wrist {wrist:F3}");
+                    var knuckle = Bone(a.Skin, side + "Middle").position;
+                    var indexTip = Tip(a.Skin, side);
+                    Assert.Less(Mathf.Abs(elbow.x), half - .055f, $"{body} {reverse} {half} {a.Position:F3} shoulder {shoulder:F3} elbow {elbow:F3} wrist {wrist:F3}");
                     Assert.That(Mathf.Abs(wrist.x), Is.EqualTo(half).Within(.035f), $"{body} {reverse} {half} {wrist:F3}");
+                    // Fingertip stays atop the 102 mm rubber belt (never overshooting past the rail into midair).
+                    Assert.Less(Mathf.Abs(Mathf.Abs(indexTip.x) - half), .051f, $"{body} {reverse} {half} indexTip {indexTip:F3}");
+                    // Forearm flows naturally into the palm without folding into a broken swan-neck wrist.
+                    var foreDir = (wrist - elbow).normalized;
+                    var palmDir = (knuckle - wrist).normalized;
+                    float maxWristAngle = body == AnimePersonBody.Girl || body == AnimePersonBody.Boy ? 65f : 55f;
+                    Assert.Less(Vector3.Angle(foreDir, palmDir), maxWristAngle, $"{body} {reverse} {half} foreDir {foreDir:F3} palmDir {palmDir:F3}");
                 }
             }
             var purseRight = Enumerable.Range(1, 2000).Select(AnimePeopleGenerator.GeneratePassenger)
@@ -327,6 +339,49 @@ namespace Metro.Tests {
                         Assert.Less(Vector3.Distance(focus, foot.position), .52f, $"{focus:F3}, {foot.position:F3}");
                     }
                 });
+            } finally {
+                building.Dispose();
+            }
+        }
+
+        [Test]
+        public void InspectWideDownEscalatorPoses() {
+            var module = support.Interaction("rail-wide");
+            var request = VerticalModuleRequest.FromFacts(module.Facts);
+            Assert.True(VerticalModuleViews.TryBuild(request, stage.transform, out var building));
+            try {
+                var path = StationSessionProjection.ModuleFact(module).RidePath;
+                var specs = new[] {
+                    (Body: AnimePersonBody.Woman, Prog: 0.42, Col: 0.35, Act: PassengerActivity.Escalator),
+                    (Body: AnimePersonBody.Man,   Prog: 0.50, Col: -0.35, Act: PassengerActivity.EscalatorLeft),
+                    (Body: AnimePersonBody.Boy,   Prog: 0.58, Col: 0.35, Act: PassengerActivity.Escalator),
+                    (Body: AnimePersonBody.Girl,  Prog: 0.65, Col: -0.35, Act: PassengerActivity.EscalatorLeft),
+                };
+                var poses = new PassengerPose[specs.Length];
+                for (int i = 0; i < specs.Length; i++) {
+                    var s = specs[i];
+                    var p = new PassengerPose {
+                        SimId = Id(s.Body),
+                        InteractionId = "rail-wide",
+                        RidePath = path,
+                        RideProgress = s.Prog,
+                        RideColumn = s.Col,
+                        Activity = s.Act,
+                        Visible = true,
+                        HasWalkWeight = true,
+                    };
+                    path.Sample(s.Prog, false, s.Col, out p.X, out p.Y, out p.Z, out p.Heading);
+                    poses[i] = p;
+                }
+                path.Sample(0.52, false, 0, out double cx, out double cy, out double cz, out _);
+                var centre = new Vector3((float)cx, (float)cz + 1.0f, (float)cy);
+                void Draw() => view.Render(poses);
+                AnimePeopleGeneratorTests.CaptureLineup(
+                    Path.Combine(Folder, "rail-wide-down-front.png"), 900, 800,
+                    centre + new Vector3(0f, 0.9f, -3.4f), centre + new Vector3(0f, 0.1f, 0.2f), 42, _ => Draw());
+                AnimePeopleGeneratorTests.CaptureLineup(
+                    Path.Combine(Folder, "rail-wide-down-34.png"), 900, 800,
+                    centre + new Vector3(1.55f, 1.05f, -1.85f), centre + new Vector3(0.15f, 0.15f, 0.15f), 40, _ => Draw());
             } finally {
                 building.Dispose();
             }

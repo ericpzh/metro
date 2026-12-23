@@ -169,6 +169,66 @@ namespace Metro.App.Views {
                 bool rail = kind == AnimeContact.Kind.Rail;
                 bool press = kind == AnimeContact.Kind.Button;
                 relaxed = false;
+                if (rail) {
+                    // Light natural grip cupping the rounded 102 mm rubber belt.
+                    Flex(0, Lerp(11, 20, amount));
+                    Flex(1, Lerp(8, 22, amount));
+                    for (int j = 0; j < 4; j++) {
+                        int i = 2 + 3 * j;
+                        float c = 11f + 1.8f * j;
+                        Flex(i, Lerp(5 + 2 * j, c, amount));
+                        Flex(i + 1, Lerp(13 + 4 * j, c * 1.50f, amount));
+                        Flex(i + 2, Lerp(5 + 2 * j, c * .85f, amount));
+                    }
+                    var sh = rig.Local(arm);
+                    float armLen = fore.localPosition.magnitude + wrist.localPosition.magnitude;
+                    float handScale = b[start + 2].localPosition.magnitude / .074f;
+                    bool child = armLen < .42f;
+                    var railDir = direction.normalized;
+                    var railNorm = Vector3.ProjectOnPlane(Vector3.up, railDir);
+                    railNorm = railNorm.sqrMagnitude > 1e-6f ? railNorm.normalized : Vector3.up;
+
+                    // Slide from shoulder Z forward along the handrail line to a relaxed natural reach.
+                    float tToSh = Abs(railDir.z) > .1f ? (sh.z - target.z) / railDir.z : 0f;
+                    var p0 = target + railDir * tToSh - Vector3.right * (side * .008f);
+                    float upFrac = InverseLerp(-.5f, .5f, railDir.y);
+                    float targetReach = Lerp(child ? .96f : .94f, .82f, upFrac) * armLen;
+                    var wOff = p0 - sh - Vector3.right * (side * .020f * handScale) + railNorm * (.018f * handScale);
+                    float bCoef = 2f * Vector3.Dot(wOff, railDir);
+                    float cCoef = wOff.sqrMagnitude - targetReach * targetReach;
+                    float disc = bCoef * bCoef - 4f * cCoef;
+                    float s = disc >= 0f ? (-bCoef + Sqrt(disc)) * .5f : -bCoef * .5f;
+                    s = Clamp(s, Lerp(.14f, child ? -.04f : .14f, upFrac), Lerp(.40f, .37f, upFrac));
+                    float palmAlong = .050f * handScale;
+                    var palmTarget = p0 + railDir * (s + palmAlong * .75f);
+
+                    // Angle the hand naturally across the top of the belt (wider on descent, straighter uphill).
+                    var approach = Vector3.ProjectOnPlane(palmTarget - sh, railNorm);
+                    approach = approach.sqrMagnitude > 1e-6f ? approach.normalized : railDir;
+                    float outComp = Clamp(approach.x * side, Lerp(.28f, .16f, upFrac), Lerp(.46f, .34f, upFrac));
+                    float fwdComp = Sqrt(Max(.01f, 1f - outComp * outComp));
+                    var handFwd = Vector3.ProjectOnPlane(railDir * fwdComp + Vector3.right * (side * outComp), railNorm).normalized;
+                    var palmUp = (railNorm + Vector3.right * (side * .08f)).normalized;
+                    var handAcross = Vector3.Cross(palmUp, handFwd).normalized * side;
+                    var railRot = Orient(handFwd, handAcross);
+
+                    // Seat the palm directly atop the belt crown so curved fingertips cup the outer shoulder.
+                    var railPad = handFwd * palmAlong - railNorm * (.018f * handScale);
+                    var railGoal = palmTarget - railPad;
+
+                    // Keep the elbow naturally down-and-back between shoulder and rail on descent, clear of glass uphill.
+                    float above = Clamp01((railGoal.y - sh.y + .04f) / .12f);
+                    float downBias = InverseLerp(.05f, -.25f, railDir.y);
+                    float poleX = (Lerp(-.20f, -.78f, upFrac) - .25f * above * downBias) * side;
+                    float poleY = Lerp(-.75f, -1.00f, upFrac);
+                    float poleZ = Lerp(-1.00f, -.50f, upFrac);
+                    var railPole = new Vector3(poleX, poleY, poleZ);
+                    var keepRailCarry = carry.rotation;
+                    rig.Solve(arm, fore, wrist, railGoal, railPole, amount);
+                    wrist.rotation = Quaternion.Slerp(wrist.rotation, rig.root.rotation * railRot, amount);
+                    carry.rotation = keepRailCarry;
+                    return;
+                }
                 Flex(0, 14 + 9 * amount);
                 Flex(1, 10 + 12 * amount);
                 for (int j = 0; j < 4; j++) {
@@ -176,7 +236,7 @@ namespace Metro.App.Views {
                     // Offset keys and hands so only a single digit is on the downstroke.
                     float phase = Repeat(time * 1.28f + side * .137f - j * .25f, 1);
                     float tap = Pow(Max(0, Cos(phase * 2 * PI)), 10);
-                    float curl = type ? 17 + 9 * tap : press ? j == 0 ? 0 : 42 + 3 * j : rail ? 13 : 5;
+                    float curl = type ? 17 + 9 * tap : press ? j == 0 ? 0 : 42 + 3 * j : 5;
                     Flex(i, Lerp(5 + 2 * j, curl, amount));
                     Flex(i + 1, Lerp(13 + 4 * j, type ? 31 - 5 * tap : curl * 1.38f, amount));
                     Flex(i + 2, Lerp(5 + 2 * j, type ? 16 : curl * .64f, amount));
@@ -188,9 +248,6 @@ namespace Metro.App.Views {
                     float lowest = pad.y;
                     for (int j = 1; j < 4; j++) lowest = Min(lowest, (rotation * Pad(j)).y);
                     pad = new Vector3(0, lowest - .005f, pad.z);
-                } else if (rail) {
-                    // Rest the palm on top, with fingers trailing along the belt.
-                    pad = direction * .067f + Vector3.Cross(direction, across.normalized * side) * -.018f;
                 }
                 if (kind is AnimeContact.Kind.Reader or AnimeContact.Kind.Phone) {
                     bool phone = kind == AnimeContact.Kind.Phone;
@@ -216,8 +273,7 @@ namespace Metro.App.Views {
                     pad = rotation * (centre + basis * Vector3.forward * (phone ? .058f : .021f));
                 }
                 var goal = target - pad;
-                // Keep the elbow inside the glass, including the narrow single lane.
-                var pole = rail ? new Vector3(-side * 1.7f, -1, -.45f) : new Vector3(side * .31f, -1, -.55f);
+                var pole = new Vector3(side * .31f, -1, -.55f);
                 var keep = carry.rotation;
                 rig.Solve(arm, fore, wrist, goal, pole, amount);
                 wrist.rotation = Quaternion.Slerp(wrist.rotation, rig.root.rotation * rotation, amount);

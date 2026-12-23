@@ -439,9 +439,24 @@ namespace Metro.Editor {
 
             Vector3 RailTarget(float side, float cycle) {
                 int band = Clamp(FloorToInt((cycle * (PassengerAppearance.ActivitySamples - 1) + .01f) / 6f), 0, 3);
-                float lead = isChild && band < 2 ? .035f : .19f;
-                float y = 1.055f / Cos(PI / 6f) + (band >= 2 ? -lead : lead) * Tan(PI / 6f);
-                return new Vector3(side * ((band & 1) == 0 ? .334f : .467f), y, lead);
+                bool down = band >= 2;
+                // Thickened 2 m / 3 m shells keep all escalator handrails 0.35-0.37 m from the rider centreline.
+                float railX = (band & 1) == 0 ? .360f : .365f;
+                float slope = down ? -Tan(PI / 6f) : Tan(PI / 6f);
+                float shY = J("RightArm").position.y;
+                float armLen = J("RightForearm").localPosition.magnitude + J("RightWrist").localPosition.magnitude;
+                float y0 = 1.03f / Cos(PI / 6f);
+                float dx = (railX - .030f) - Abs(J("RightArm").position.x);
+                float dy0 = y0 + .022f - shY;
+                float targetReach = (down ? (isChild ? .96f : .91f) : .79f) * armLen;
+                float aCoef = 1f + slope * slope;
+                float bCoef = 2f * slope * dy0;
+                float cCoef = dx * dx + dy0 * dy0 - targetReach * targetReach;
+                float disc = bCoef * bCoef - 4f * aCoef * cCoef;
+                float lead = disc >= 0f ? (-bCoef + Sqrt(disc)) / (2f * aCoef) : -bCoef / (2f * aCoef);
+                lead = Clamp(lead, down ? .14f : (isChild ? -.04f : .14f), down ? .38f : .36f);
+                float y = y0 + lead * slope + .020f;
+                return new Vector3(side * (railX - .026f), y, lead);
             }
 
             void ReachArm(int i, Vector3 target, float amount, bool rail) {
@@ -457,7 +472,7 @@ namespace Metro.Editor {
                 Vector3 axis = d.normalized;
                 float along = (a * a - b * b + len * len) / (2f * len);
                 var restPole = new Vector3(s * .52f, -1f, -.58f);
-                var guide = rail ? new Vector3(.34f * s, -.45f, -1.0f) : restPole;
+                var guide = rail ? new Vector3(-.78f * s, -.85f, -1.0f) : restPole;
                 Vector3 pole = Vector3.ProjectOnPlane(Vector3.Lerp(restPole, guide, amount), axis).normalized;
                 Vector3 upper = axis * along + pole * Sqrt(Max(0f, a * a - along * along));
                 float solve = SmoothStep(0f, 1f, amount * 3f);

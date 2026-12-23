@@ -95,6 +95,26 @@ test('gate and rail release interpolation never crosses into the opposite hand o
  c.dispose();ctx.mats.blob.dispose()
 })
 
+test('escalator rides encode per-passenger scale-alignment flags and grip weight in the outfit overlay',()=>{
+ const ctx={scene:new THREE.Scene(),mats:{blob:new THREE.MeshBasicMaterial()},activeZ:0,levelBase:0,ghost:false,hideUI:true,stateIntervalMs:1000}
+ const c=new CrowdSystem(ctx)
+ let id=1;while(passengerSpec(id).bagType==='purse'||passengerSpec(id).bagType==='handbag')id++
+ const actAttr=c.agents.geometry.getAttribute('passengerActivity')
+ for(const [kind,variant,expectedBits] of [[7,0,32],[14,0,33],[7,1,36],[14,3,39]]){
+  const midTime=(variant*6+2.5)/23*10
+  c.setAgents(new Float32Array([0,0,1,6,packActivity(kind,midTime,0),id]),1,1000)
+  c.renderAgents(ctx.lastStateTime+1000,undefined,true)
+  const w=actAttr.getW(0)
+  assert.equal(Math.floor(w),expectedBits,`kind=${kind} variant=${variant} encodes rail flags`)
+  assert.ok((w-Math.floor(w))>0.95,'mid-ride grip carries full scale-alignment weight')
+ }
+ // End-of-ride frame tapers scale alignment back to zero.
+ c.setAgents(new Float32Array([0,0,1,6,packActivity(7,5/23*10,0),id]),1,1000)
+ c.renderAgents(ctx.lastStateTime+1000,undefined,true)
+ assert.ok(actAttr.getW(0)-Math.floor(actAttr.getW(0))<1e-3,'release frame tapers scale alignment to zero')
+ c.dispose();ctx.mats.blob.dispose()
+})
+
 for (const preset of ['iso', 'plan']) {
   test(`passenger eye view restores the ${preset} camera, lens and projection`, () => {
     const { cam, keys } = cameraRig()
