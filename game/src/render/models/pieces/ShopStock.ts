@@ -23,15 +23,15 @@ export function stockBatch(g: THREE.Group, material: THREE.Material, name: strin
 }
 
 function lathe(profile: readonly (readonly [number, number])[], segments = 10): THREE.BufferGeometry {
-  const segs = tierSegments(segments, Math.max(4, Math.round(segments * 0.5)), 4)
+  const segs = tierSegments(Math.max(18, Math.round(segments * 1.8)), Math.max(4, Math.round(segments * 0.5)), 4)
   return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), segs).rotateX(Math.PI / 2)
 }
 
-export const stockSphere = () => new THREE.SphereGeometry(0.5, tierSegments(10, 6, 4), tierSegments(6, 4, 3))
-export const stockCylinder = () => new THREE.CylinderGeometry(0.5, 0.5, 1, tierSegments(12, 6, 4)).rotateX(Math.PI / 2)
+export const stockSphere = () => new THREE.SphereGeometry(0.5, tierSegments(18, 6, 4), tierSegments(10, 4, 3))
+export const stockCylinder = () => new THREE.CylinderGeometry(0.5, 0.5, 1, tierSegments(20, 6, 4)).rotateX(Math.PI / 2)
 export const stockBanana = () => new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
   new THREE.Vector3(-.5, 0, .15), new THREE.Vector3(0, .2, -.25), new THREE.Vector3(.5, 0, .15),
-), tierSegments(8, 5, 3), .12, tierSegments(5, 4, 3), false)
+), tierSegments(16, 5, 3), .12, tierSegments(12, 4, 3), false)
 
 /** Flat pinched ice-cream bar / novelty wrapper pouch. */
 export function pillowBarGeometry(): THREE.BufferGeometry {

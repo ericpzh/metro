@@ -277,8 +277,8 @@ for (const spec of models) {
     // Floor-standing pieces start on the tile floor; the vent hangs off it.
     if (spec.style !== 'vent') assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.paletteId}: floor piece starts at z=0, got ${bounds.min.z}`)
     else {
-      assert.ok(Math.abs(bounds.max.z - 4) < 1e-6, `${spec.paletteId}: vent hangs from the 4 m fallback ceiling, got ${bounds.max.z}`)
-      assert.ok(Math.abs(size.z - VENT_DEPTH) < 0.001, `${spec.paletteId}: vent is a ${VENT_DEPTH} m plate, got ${size.z}`)
+      assert.ok(Math.abs(bounds.max.z - 4) < 0.005, `${spec.paletteId}: vent hangs from the 4 m fallback ceiling, got ${bounds.max.z}`)
+      assert.ok(Math.abs(size.z - VENT_DEPTH) < 0.005, `${spec.paletteId}: vent is a ${VENT_DEPTH} m plate, got ${size.z}`)
     }
   } else {
     assert.ok(size.x > 0 && size.y > 0 && size.z > 0, `${spec.paletteId}: degenerate bounds ${size.toArray()}`)

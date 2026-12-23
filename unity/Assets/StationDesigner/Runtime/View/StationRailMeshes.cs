@@ -1408,7 +1408,7 @@ namespace Metro.View {
             RigidCatenary = !isGantry;
 
             // Round copper contact wire reaching both module seams; underside touches pantograph carbon.
-            Copper.Tube(V(-.5f, cy, contact), V(w - .5f, cy, contact), StationRailGeometry.ContactWireRadius, 8);
+            Copper.Tube(V(-.5f, cy, contact), V(w - .5f, cy, contact), StationRailGeometry.ContactWireRadius, 14);
 
             if (!isGantry) {
                 float ceiling = CatenaryOptions != null && CatenaryOptions.CeilingZ > 0f
@@ -1423,18 +1423,18 @@ namespace Metro.View {
                     if (tunnel && CatenaryOptions.TunnelLining == "none") {
                         float mastY = cy + mastSide * d / 2;
                         Box(Dark, V(x, mastY, (contact + .27f) / 2), S(.12f, .12f, contact + .57f));
-                        Steel.Tube(V(x, mastY, contact + .23f), V(x, cy, contact + .077f), .025f, 8);
-                        Dark.RibbedInsulator(V(x, cy + mastSide * .37f, contact + .11f), V(x, cy + mastSide * .17f, contact + .09f), .04f, 8);
+                        Steel.Tube(V(x, mastY, contact + .23f), V(x, cy, contact + .077f), .025f, 16);
+                        Dark.RibbedInsulator(V(x, cy + mastSide * .37f, contact + .11f), V(x, cy + mastSide * .17f, contact + .09f), .04f, 20);
                     } else if (tunnel && CatenaryOptions.TunnelLining != "round") {
                         Box(Dark, V(x, -.46f, ceiling - .045f), S(.19f, .06f, .08f));
-                        Steel.Tube(V(x, -.43f, ceiling - .025f), V(x, cy - .32f, ceiling - .03f), .012f, 6);
-                        Dark.Tube(V(x, -.43f, ceiling - .075f), V(x, cy - .32f, ceiling - .03f), .009f, 6);
-                        Dark.RibbedInsulator(V(x, cy - .32f, ceiling - .03f), V(x, cy, ceiling - .03f), .023f, 6);
-                        Steel.Tube(V(x, cy, ceiling - .03f), V(x, cy, contact + .077f), .012f, 6);
+                        Steel.Tube(V(x, -.43f, ceiling - .025f), V(x, cy - .32f, ceiling - .03f), .012f, 14);
+                        Dark.Tube(V(x, -.43f, ceiling - .075f), V(x, cy - .32f, ceiling - .03f), .009f, 14);
+                        Dark.RibbedInsulator(V(x, cy - .32f, ceiling - .03f), V(x, cy, ceiling - .03f), .023f, 16);
+                        Steel.Tube(V(x, cy, ceiling - .03f), V(x, cy, contact + .077f), .012f, 14);
                     } else {
                         Box(Dark, V(x, cy - .48f, ceiling - .012f), S(.22f, .25f, .024f));
-                        Dark.RibbedInsulator(V(x, cy - .45f, ceiling - .03f), V(x, cy - .1f, ceiling - .03f), .023f, 6);
-                        Steel.Tube(V(x, cy - .1f, ceiling - .03f), V(x, cy, contact + .075f), .012f, 6);
+                        Dark.RibbedInsulator(V(x, cy - .45f, ceiling - .03f), V(x, cy - .1f, ceiling - .03f), .023f, 16);
+                        Steel.Tube(V(x, cy - .1f, ceiling - .03f), V(x, cy, contact + .075f), .012f, 14);
                     }
                     Dark.Box(V(x, cy, contact + .075f), S(.14f, .14f, .018f), lastTier: 0);
                 }
@@ -1471,28 +1471,28 @@ namespace Metro.View {
             void InsulatedArm(Vector3 from, Vector3 to) {
                 Vector3 c = Vector3.Lerp(from, to, .12f);
                 Vector3 dd = Vector3.Lerp(from, to, .38f);
-                Steel.Tube(from, c, .023f, 6);
-                Dark.RibbedInsulator(c, dd, .065f, 6);
-                Steel.Tube(dd, to, .023f, 6);
+                Steel.Tube(from, c, .023f, 16);
+                Dark.RibbedInsulator(c, dd, .065f, 20);
+                Steel.Tube(dd, to, .023f, 16);
             }
 
             for (int i = 0; i < mastXs.Count; i++) {
                 float x = mastXs[i];
                 Box(Dark, V(x, postY, (bottom + postTop) * .5f), S(.12f, .12f, postTop - bottom));
-                Dark.Tube(V(x, postY, top), V(x, armEnd, top), .045f, 8);
-                Dark.Tube(V(x, postY, top - .66f), V(x, armEnd - inward * .20f, top), .032f, 8);
+                Dark.Tube(V(x, postY, top), V(x, armEnd, top), .045f, 20);
+                Dark.Tube(V(x, postY, top - .66f), V(x, armEnd - inward * .20f, top), .032f, 20);
                 Box(Dark, V(x, postY + inward * .06f, top - .36f), S(.12f, .08f, .10f));
                 Box(Dark, V(x, postY + inward * .06f, contact + .21f), S(.12f, .08f, .10f));
                 InsulatedArm(V(x, side, top - .36f), V(x, cy, messengerZ));
                 InsulatedArm(V(x, side, contact + .21f), V(x, cy - mastSide * .18f, contact + .10f));
                 Dark.Tube(
                     V(x, Mathf.Lerp(side, cy, .48f), Mathf.Lerp(top - .36f, messengerZ, .48f)),
-                    V(x, cy - mastSide * .18f, contact + .10f), .012f, 6);
-                Dark.Tube(V(x, cy - mastSide * .18f, contact + .10f), V(x, cy, contact + .035f), .015f, 6);
-                Steel.Tube(V(x, cy, messengerZ), V(x, cy, contact + .012f), .006f, 6);
-                Dark.RibbedInsulator(V(x, postY, top - .02f), V(x, postY - mastSide * .18f, top - .02f), .035f, 6);
+                    V(x, cy - mastSide * .18f, contact + .10f), .012f, 14);
+                Dark.Tube(V(x, cy - mastSide * .18f, contact + .10f), V(x, cy, contact + .035f), .015f, 14);
+                Steel.Tube(V(x, cy, messengerZ), V(x, cy, contact + .012f), .006f, 12);
+                Dark.RibbedInsulator(V(x, postY, top - .02f), V(x, postY - mastSide * .18f, top - .02f), .035f, 18);
             }
-            Dark.Tube(V(-.5f, postY - mastSide * .18f, top - .02f), V(w - .5f, postY - mastSide * .18f, top - .02f), .009f, 6);
+            Dark.Tube(V(-.5f, postY - mastSide * .18f, top - .02f), V(w - .5f, postY - mastSide * .18f, top - .02f), .009f, 14);
 
             // Unique sorted anchors from -0.5 to w - 0.5: every module ends at messengerZ so
             // abutting runs join seamlessly without steps, while each span sags parabolically.
@@ -1517,13 +1517,13 @@ namespace Metro.View {
                     float z = messengerZ - sag * 4f * t * (1f - t);
                     curvePoints[p] = V(Mathf.Lerp(start, end, t), cy, z);
                 }
-                Steel.PolylineTube(curvePoints, .009f, 6);
+                Steel.PolylineTube(curvePoints, .009f, 14);
                 int droppers = Mathf.Max(1, Mathf.CeilToInt(length / 2f));
                 for (int i = 0; i < droppers; i++) {
                     float t = (i + .5f) / droppers;
                     float x = Mathf.Lerp(start, end, t);
                     float z = messengerZ - sag * 4f * t * (1f - t);
-                    Steel.Tube(V(x, cy, contact + .012f), V(x, cy, z), .006f, 6, lastTier: i % 2 == 0 ? 2 : 0);
+                    Steel.Tube(V(x, cy, contact + .012f), V(x, cy, z), .006f, 12, lastTier: i % 2 == 0 ? 2 : 0);
                     Dark.Box(V(x, cy, contact + .026f), S(.055f, .055f, .025f), lastTier: 0);
                     DropperCount++;
                 }

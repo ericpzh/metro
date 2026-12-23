@@ -15,11 +15,11 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
   if (trackCatenaryStyle(mod) === 'none') return
   const contact = trainContactWireZ(trainScaleForStorey(mod.storeyHeight))
   const cy = ((mod.d ?? 1) - 1) / 2, cx = (mod.w - 1) / 2
-  const tube = (a: Point, b: Point, radius: number, material: THREE.Material, name: string, detail = true, radialSegments = 10) => {
+  const tube = (a: Point, b: Point, radius: number, material: THREE.Material, name: string, detail = true, radialSegments = 16) => {
     if (!detail && isLowDetail()) return null
     const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), length = from.distanceTo(to)
     const part = new THREE.Mesh(
-      tierCylinderGeometry(radius, radius, length, radialSegments, Math.max(5, Math.round(radialSegments * 0.5)), 4),
+      tierCylinderGeometry(radius, radius, length, radialSegments, Math.max(5, Math.round(radialSegments * 0.4)), 4),
       material,
     )
     part.name = name
@@ -50,7 +50,7 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
           new THREE.Vector2(radius * 0.88, z + length * (0.45 / ribs)), new THREE.Vector2(radius * 0.42, z + length * (0.75 / ribs)))
       }
       profile.push(new THREE.Vector2(radius * 0.42, length))
-      geo = new THREE.LatheGeometry(profile, tierSegments(10, 6, 3))
+      geo = new THREE.LatheGeometry(profile, tierSegments(20, 6, 3))
     }
     const part = new THREE.Mesh(geo, mats.trainDark)
     part.name = 'catenary-ribbed-insulator'
@@ -112,8 +112,8 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
     const postY = layout.ys[0]!
     const inward = Math.sign(cy - postY)
     const armEnd = cy + inward * 0.35
-    tube([x, postY, top], [x, armEnd, top], 0.045, mats.darkSteel, 'catenary-cantilever-arm', true, 16)
-    tube([x, postY, top - 0.66], [x, armEnd - inward * 0.20, top], 0.032, mats.darkSteel, 'catenary-cantilever-brace', true, 16)
+    tube([x, postY, top], [x, armEnd, top], 0.045, mats.darkSteel, 'catenary-cantilever-arm', true, 20)
+    tube([x, postY, top - 0.66], [x, armEnd - inward * 0.20, top], 0.032, mats.darkSteel, 'catenary-cantilever-brace', true, 20)
     for (const z of [top - 0.36, contact + 0.21]) {
       bar('catenary-arm-mount', mats.darkSteel, x, postY + inward * 0.06, z, 0.12, 0.08, 0.10)
     }
@@ -139,7 +139,7 @@ export function buildTrackCatenary(g: THREE.Group, mats: ModelMaterials, mod: Tr
     const points = Array.from({ length: 9 }, (_, i) => new THREE.Vector3(THREE.MathUtils.lerp(start, end, i / 8), cy, height(i / 8)))
     const curve = new THREE.CatmullRomCurve3(points)
     const tubular = tierSegments(Math.max(8, Math.ceil(length * 2)), Math.max(5, Math.ceil(length)), 4)
-    const radial = tierSegments(8, 5, 3)
+    const radial = tierSegments(14, 5, 3)
     const messenger = new THREE.Mesh(new THREE.TubeGeometry(curve, tubular, 0.009, radial, false), mats.steel)
     messenger.name = 'catenary-messenger-wire'
     g.add(messenger)

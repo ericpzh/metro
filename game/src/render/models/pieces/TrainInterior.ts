@@ -49,8 +49,8 @@ export function buildTrainInterior(g: THREE.Group, mats: ModelMaterials, start: 
   const detail = currentModelDetail()
   const tube = (points: THREE.Vector3[], radius: number, mat: THREE.Material, name: string, closed = false): THREE.Mesh => {
     const curve = new THREE.CatmullRomCurve3(points, closed, 'centripetal')
-    const tubular = tierSegments(16, 8, 2, detail)
-    const radial = tierSegments(6, 4, 3, detail)
+    const tubular = tierSegments(20, 8, 2, detail)
+    const radial = tierSegments(16, 4, 3, detail)
     const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, tubular, radius, radial, closed), mat)
     mesh.name = name
     g.add(mesh)
@@ -199,13 +199,13 @@ export function buildTrainInterior(g: THREE.Group, mats: ModelMaterials, start: 
     tube([new THREE.Vector3(x, 0, CABIN_FLOOR_Z), new THREE.Vector3(x, 0, ceiling - .022)], .027, railMetal, 'cabin-centre-pole')
     if (isHighDetail(detail)) {
       tube([new THREE.Vector3(x, 0, 1.54), new THREE.Vector3(x, 0, 2.13)], .031, redGrip, 'cabin-centre-grip')
-      const foot = new THREE.Mesh(new THREE.CylinderGeometry(.034, .066, .1, 12), railMetal)
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(.034, .066, .1, 24), railMetal)
       foot.position.set(x, 0, CABIN_FLOOR_Z + .052)
       foot.rotation.x = Math.PI / 2
       foot.name = 'cabin-pole-foot'
       g.add(foot)
       const radius = .32
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, .018, 6, 32), light)
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, .018, 12, 36), light)
       ring.name = 'cabin-ring-light'
       ring.position.set(x, 0, ceiling - .025)
       g.add(ring)

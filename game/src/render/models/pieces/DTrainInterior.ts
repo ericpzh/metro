@@ -60,7 +60,7 @@ function seatShell(detail: ModelDetail): THREE.BufferGeometry {
 function seatRail(g: THREE.Group, material: THREE.Material, name: string, points: THREE.Vector3[], radius: number): void {
   if (!isHighDetail()) return
   const curve = new THREE.CatmullRomCurve3(points)
-  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, radius, 6, false), material)
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, radius, 14, false), material)
   mesh.name = name
   g.add(mesh)
 }

@@ -14,8 +14,8 @@ function addZTube(
   x: number,
   y: number,
   z: number,
-  radialSegments = 12,
-  balancedSegments = Math.max(6, Math.round(radialSegments * 0.67)),
+  radialSegments = 24,
+  balancedSegments = Math.max(6, Math.round(radialSegments * 0.35)),
 ): THREE.Mesh {
   const geo = tierCylinderGeometry(rTop, rBot, height, radialSegments, balancedSegments, 3, true)
   const mesh = new THREE.Mesh(geo, mat)
@@ -33,8 +33,8 @@ function addStrut(
   b: readonly [number, number, number],
   rStart: number,
   rEnd: number,
-  radialSegments = 8,
-  balancedSegments = Math.max(4, Math.round(radialSegments * 0.6)),
+  radialSegments = 18,
+  balancedSegments = Math.max(4, Math.round(radialSegments * 0.35)),
 ): THREE.Mesh {
   const va = new THREE.Vector3(a[0], a[1], a[2])
   const vb = new THREE.Vector3(b[0], b[1], b[2])
@@ -54,8 +54,8 @@ function curvedBraceGeometry(
   p1: readonly [number, number],
   p2: readonly [number, number],
   radius: number,
-  steps = 8,
-  radialSegments = 8,
+  steps = 16,
+  radialSegments = 16,
 ): THREE.BufferGeometry {
   const sample = (t: number): [number, number] => {
     const u = 1 - t
@@ -167,7 +167,7 @@ export class StreetLampModel extends PieceBuilder {
       }
 
       // Base collar sleeve & earthing lug bolt on the +X side.
-      addZTube(g, m.darkSteel, 0.104, 0.114, 0.06, 0, 0, flangeH + 0.03, 12, 8)
+      addZTube(g, m.darkSteel, 0.104, 0.114, 0.06, 0, 0, flangeH + 0.03, 24, 8)
       if (this.isHigh) slab(g, m.steel, 0.105, 0, 0.28, 0.024, 0.018, 0.026)
     }
     return base
@@ -176,7 +176,7 @@ export class StreetLampModel extends PieceBuilder {
   private buildMastAndHatch(g: THREE.Group): void {
     const m = this.ctx.mats
     // Clean matte-white tapered galvanized steel mast (z = 0.036..6.76 m).
-    addZTube(g, m.streetLampPole, 0.048, 0.094, 6.724, 0, 0, 0.036 + 6.724 / 2, 12, 8)
+    addZTube(g, m.streetLampPole, 0.048, 0.094, 6.724, 0, 0, 0.036 + 6.724 / 2, 24, 8)
 
     if (this.isLow) return
 
@@ -197,16 +197,16 @@ export class StreetLampModel extends PieceBuilder {
     }
 
     // Upper pole slip-joint splice collar + clamping bolts (z = 5.42 m).
-    addZTube(g, m.streetLampPole, 0.062, 0.064, 0.08, 0, 0, 5.42, 12, 8)
+    addZTube(g, m.streetLampPole, 0.062, 0.064, 0.08, 0, 0, 5.42, 24, 8)
     if (this.isHigh) {
       slab(g, m.steel, 0.064, 0, 5.42, 0.016, 0.016, 0.016)
       slab(g, m.steel, -0.064, 0, 5.42, 0.016, 0.016, 0.016)
     }
 
     // Top end-cap collar & small decorative finial ball (z = 6.76..6.84 m).
-    addZTube(g, m.darkSteel, 0.052, 0.052, 0.022, 0, 0, 6.77, 12, 8)
+    addZTube(g, m.darkSteel, 0.052, 0.052, 0.022, 0, 0, 6.77, 24, 8)
     const finial = new THREE.Mesh(
-      new THREE.SphereGeometry(0.042, this.isHigh ? 10 : 8, this.isHigh ? 8 : 5),
+      new THREE.SphereGeometry(0.042, this.isHigh ? 20 : 8, this.isHigh ? 12 : 5),
       m.streetLampPole,
     )
     finial.position.set(0, 0, 6.805)
@@ -219,7 +219,7 @@ export class StreetLampModel extends PieceBuilder {
     if (!this.isLow) {
       // Clamped mast collars at the upper arm root (z = 6.48 m) and lower brace root (z = 5.88 m).
       for (const cz of [5.88, 6.48]) {
-        addZTube(g, m.streetLampPole, 0.060, 0.060, 0.075, 0, 0, cz, 12, 8)
+        addZTube(g, m.streetLampPole, 0.060, 0.060, 0.075, 0, 0, cz, 24, 8)
         if (this.isHigh) {
           // Rear clamp flange + twin hex bolts on the +Y back of the mast.
           slab(g, m.darkSteel, 0, 0.064, cz, 0.044, 0.022, 0.060)

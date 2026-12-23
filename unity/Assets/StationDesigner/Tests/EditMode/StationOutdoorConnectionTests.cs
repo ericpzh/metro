@@ -903,7 +903,7 @@ public class StationOutdoorConnectionTests {
             try {
                 var arms = (JObject)record["arms"];
                 Assert.AreEqual(2, view.ComposedArms, id + " composes two arms");
-                Assert.AreEqual(300, view.TriangleCount, id + " composed glass junction triangles");
+                Assert.AreEqual(396, view.TriangleCount, id + " composed glass junction triangles");
                 Assert.AreEqual((int)record["sourceGeometry"]["triangles"], view.TriangleCount, id + " source triangles");
                 AssertWorldBounds(view.Bounds, (JArray)record["sourceGeometry"]["bounds"], id);
                 // The arms are west + north: the west edge and the far y edge are reached,
@@ -932,7 +932,7 @@ public class StationOutdoorConnectionTests {
         // promoted isolated prefab.
         var catalogue = ConnectionCatalogue;
         var isolatedTriangles = new Dictionary<string, int>(StringComparer.Ordinal) {
-            ["fence"] = 360, ["fence-iron"] = 768, ["fence-gate"] = 432, ["fence-steel-blue"] = 1668,
+            ["fence"] = 488, ["fence-iron"] = 1280, ["fence-gate"] = 624, ["fence-steel-blue"] = 2724,
         };
         int composed = 0, isolated = 0, sealedOneAxis = 0;
         foreach (JObject record in (JArray)ConnectionOracle["zoo"]["fences"]) {

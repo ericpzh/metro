@@ -44,25 +44,25 @@ export function buildTrainBogie(parent: THREE.Group, mats: ModelMaterials, centr
     const omitLow = !detail || ['brake-disc', 'bearing-cap', 'air-spring-top-plate'].includes(name)
     const omitBalanced = !detail || ['bearing-cap', 'air-spring-top-plate'].includes(name)
     if ((isLowDetail(detailTier) && omitLow) || (isBalancedDetail(detailTier) && omitBalanced)) return
-    const part = mesh(new THREE.CylinderGeometry(radius, radius, length, tierSegments(16, 8, 6, detailTier)), material, name)
+    const part = mesh(new THREE.CylinderGeometry(radius, radius, length, tierSegments(24, 8, 6, detailTier)), material, name)
     part.position.set(centre + x, y, z)
     if (vertical) part.rotation.x = Math.PI / 2
     return part
   }
   const rod = (name: string, a: THREE.Vector3, b: THREE.Vector3, radius: number, material = mats.steel, detail = true) => {
     if (!detail && !isHighDetail(detailTier)) return
-    const part = mesh(new THREE.CylinderGeometry(radius, radius, a.distanceTo(b), tierSegments(10, 6, 4, detailTier)), material, name)
+    const part = mesh(new THREE.CylinderGeometry(radius, radius, a.distanceTo(b), tierSegments(18, 6, 4, detailTier)), material, name)
     part.position.copy(a).add(b).multiplyScalar(.5)
     part.position.x += centre
     part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())
     return part
   }
-  const lathe = (name: string, material: THREE.Material, profile: number[][], segments: number, low: number, x: number, y: number, z: number) => {
+  const lathe = (name: string, material: THREE.Material, profile: number[][], segments: number, balanced: number, low: number, x: number, y: number, z: number) => {
     const coarse = name === 'wheel-web' ? [[0, -.055], [.135, -.045], [.13, .045], [0, .09]] :
       name === 'wheel-tyre' ? [[.178, -.058], [.178, -.042], [.165, -.03], [.165, .07]] :
       name === 'air-spring' ? [[0, .425], [.16, .425], [.16, .483], [0, .483]] : profile
     const activeProfile = isLowDetail(detailTier) ? coarse : profile
-    const activeSegments = tierSegments(segments, Math.max(low, Math.round(segments * 0.5)), name === 'wheel-web' ? 6 : low, detailTier)
+    const activeSegments = tierSegments(segments, balanced, name === 'wheel-web' ? 6 : low, detailTier)
     const points = activeProfile.map(([radius, axis]) => new THREE.Vector2(radius, axis))
     const part = mesh(new THREE.LatheGeometry(points, activeSegments), material, name)
     part.position.set(centre + x, y, z)
@@ -88,7 +88,7 @@ export function buildTrainBogie(parent: THREE.Group, mats: ModelMaterials, centr
     }
     const part = mesh(frame, mats.darkSteel, 'side-frame')
     part.position.x = centre
-    const air = lathe('air-spring', mats.rubber, [[0,.425],[.10,.425],[.145,.435],[.16,.45],[.15,.475],[.10,.483],[0,.483]], 20, 6, 0, side*.64, 0)
+    const air = lathe('air-spring', mats.rubber, [[0,.425],[.10,.425],[.145,.435],[.16,.45],[.15,.475],[.10,.483],[0,.483]], 28, 10, 6, 0, side*.64, 0)
     air.rotation.x = Math.PI / 2
     cylinder('air-spring-top-plate', mats.steel, 0, side*.64, .49, .125, .012, true)
     rod('brake-pipe', new THREE.Vector3(-.78,side*1.045,.35), new THREE.Vector3(.78,side*1.045,.35), .007, mats.trainDark, false)
@@ -107,11 +107,11 @@ export function buildTrainBogie(parent: THREE.Group, mats: ModelMaterials, centr
       // the polished tread is geometry, not a coplanar decorative overlay.
       const web = lathe('wheel-web', mats.darkSteel,
         [[0,-.055],[.06,-.055],[.075,-.045],[.135,-.045],[.13,.045],[.075,.045],[.06,.09],[0,.09]],
-        24, 8, ax, side*BOGIE_WHEEL_Y, BASE_AXLE_Z)
+        32, 12, 8, ax, side*BOGIE_WHEEL_Y, BASE_AXLE_Z)
       const rim = lathe('wheel-tyre', mats.steel,
         [[.135,-.045],[.15,-.058],[ .178,-.058],[ .178,-.042],
           [ .165,-.03],[ .165,.07],[.155,.075],[.14,.075],[.13,.045]],
-        24, 8, ax, side*BOGIE_WHEEL_Y, BASE_AXLE_Z)
+        32, 12, 8, ax, side*BOGIE_WHEEL_Y, BASE_AXLE_Z)
       // A proper rotation mirrors the flange to the gauge side without reversing winding.
       if (side < 0) { web.rotation.x = Math.PI; rim.rotation.x = Math.PI }
       for (let i=0; i<6; i++) {
@@ -132,7 +132,7 @@ export function buildTrainBogie(parent: THREE.Group, mats: ModelMaterials, centr
           const t=i/40, angle=t*Math.PI*7
           points.push(new THREE.Vector3(centre+ax+Math.cos(angle)*.042,side*1.08+Math.sin(angle)*.042,.382+t*.052))
         }
-        const spring = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 40, .006, 5, false), mats.steel, 'primary-coil-spring')
+        const spring = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 48, .006, 10, false), mats.steel, 'primary-coil-spring')
         spring.geometry.computeBoundingBox()
       }
       cylinder('spring-seat', mats.darkSteel, ax, side*1.08, .382, .058, .012, true)

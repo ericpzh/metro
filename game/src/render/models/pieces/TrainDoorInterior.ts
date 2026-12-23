@@ -268,7 +268,7 @@ export function buildCabinDoorJamb(g: THREE.Group, mats: ModelMaterials, refit: 
     }
 
     const handleX = edge + jamb * .138, handleY = side * (at(1.43) - .118)
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(.019, .019, .73, tierSegments(10, 6, 4)), refit.brushed)
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(.019, .019, .73, tierSegments(20, 6, 4)), refit.brushed)
     handle.rotation.x = Math.PI / 2
     handle.position.set(handleX, handleY, 1.43)
     handle.name = 'cabin-door-jamb-handle'

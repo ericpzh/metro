@@ -2245,17 +2245,17 @@ namespace Metro.App.Views {
                         float lead = inner - StairFencePostRadius;
                         float start = xEnd - o * .02f;
                         float stop = xEnd + o * inner;
-                        StairTube(handrails, new Vector3(start, y, zEnd), new Vector3(stop, y, zEnd), StairRailRadius, 16);
+                        StairTube(handrails, new Vector3(start, y, zEnd), new Vector3(stop, y, zEnd), StairRailRadius, 24);
                         float glassStart = xEnd + o * .03f, glassEnd = xEnd + o * (lead - .004f);
                         glass.Box(new Vector3((glassStart + glassEnd) * .5f, y, floor + StairRailHeight * .5f + .015f),
                             new Vector3(Mathf.Abs(glassEnd - glassStart), .025f, StairRailHeight - .15f), Quaternion.identity);
                         continue;
                     }
                     StairTube(handrails, new Vector3(xEnd - o * .02f, y, zEnd),
-                        new Vector3(xEnd + o * StairLead, y, zEnd), StairRailRadius, 16);
+                        new Vector3(xEnd + o * StairLead, y, zEnd), StairRailRadius, 24);
                     handrails.TorusArcDoc(new Vector3(xEnd + o * StairLead, y, zEnd - StairReturnRadius),
                         new Vector3(o, 0f, 0f), new Vector3(0f, 0f, 1f), new Vector3(0f, 1f, 0f),
-                        StairReturnRadius, StairRailRadius, 0f, Mathf.PI * .5f, 12, 16);
+                        StairReturnRadius, StairRailRadius, 0f, Mathf.PI * .5f, 20, 20);
                     float post = zEnd - StairReturnRadius - floor;
                     posts.Box(new Vector3(xEnd + o * (StairLead + StairReturnRadius), y, floor + post * .5f), new Vector3(.07f, .07f, post), Quaternion.identity);
 
@@ -3511,7 +3511,7 @@ namespace Metro.App.Views {
                                 : (t >= .5f
                                     ? a * (1f - t) + c * (t - .5f) + d * .5f
                                     : a * .5f + d * t + b * (.5f - t));
-                            domeMesh.HemisphereDoc(centre, domeNormal, radius, 16, 8);
+                            domeMesh.HemisphereDoc(centre, domeNormal, radius, ModelDetailTiers.Select(24, 16, 16), ModelDetailTiers.Select(12, 8, 8));
                         }
                     }
                     if (domeMesh.VertexCount > 0) {
@@ -3628,7 +3628,7 @@ namespace Metro.App.Views {
                 float bridgeLen = Mathf.Max(0f, Vector3.Dot(outerBase - postBase, outwardAxis));
                 if (bridgeLen > 1e-4f) {
                     foreach (float rz in new[] { .06f, .72f, 1.975f }) {
-                        StairTube(mesh, postBase + docUp * rz, outerBase + docUp * rz, .025f, 12);
+                        StairTube(mesh, postBase + docUp * rz, outerBase + docUp * rz, .025f, 20);
                     }
                     mesh.Box(postBase + outwardAxis * (bridgeLen * .5f) + docUp * .39f,
                         new Vector3(.018f, bridgeLen, .60f), boxRot);
@@ -3639,18 +3639,18 @@ namespace Metro.App.Views {
             const float shoeH = .036f;
             const float shoeAlong = .11f;
             mesh.Box(shoeBase + docUp * (shoeH * .5f), new Vector3(shoeAlong, pillarW, shoeH), boxRot);
-            StairTube(mesh, postBase + docUp * .035f, postBase + docUp * StairFenceTopRailHeight, StairFencePostRadius, 12);
+            StairTube(mesh, postBase + docUp * .035f, postBase + docUp * StairFenceTopRailHeight, StairFencePostRadius, 20);
             // Clean cylindrical cap closing the upright-to-rail junction at the fence top-rail height.
             StairTube(mesh,
                 postBase + docUp * (StairFenceTopRailHeight - .004f),
                 postBase + docUp * (StairFenceTopRailHeight + StairFenceTopRailRadius),
-                StairFenceTopRailRadius, 12);
+                StairFenceTopRailRadius, 20);
             float railSpan = Vector3.Dot(outerBase - postBase, outwardAxis);
             if (railSpan > 1e-4f) {
                 StairTube(mesh,
                     postBase + docUp * StairFenceTopRailHeight,
                     outerBase + docUp * StairFenceTopRailHeight,
-                    StairFenceTopRailRadius, 12);
+                    StairFenceTopRailRadius, 20);
             }
             // Paired glass-clamp collars matching `AppendFenceRail`'s flush clamps at 0.18 m and 0.78 m.
             const float collarBack = .028f;

@@ -1326,7 +1326,7 @@ export function fenceTube(g: THREE.Group, mat: THREE.Material, from: [number, nu
   const a = new THREE.Vector3(...from)
   const b = new THREE.Vector3(...to)
   const delta = b.clone().sub(a)
-  const mesh = new THREE.Mesh(tierCylinderGeometry(radius, radius, delta.length(), 12, 6, 3, true), mat)
+  const mesh = new THREE.Mesh(tierCylinderGeometry(radius, radius, delta.length(), 20, 6, 3, true), mat)
   mesh.position.copy(a.add(b).multiplyScalar(0.5))
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize())
   mesh.castShadow = true

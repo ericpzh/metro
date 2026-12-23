@@ -530,7 +530,7 @@ export function fireAtlasCylinderWrap(
   height: number,
   thetaLength: number,
   cell: FireAtlasCell,
-  radialSegs = 12,
+  radialSegs = 24,
 ): THREE.BufferGeometry {
   // CylinderGeometry axis is +Y; after rotateX(+PI/2), +Y becomes +Z and +Z becomes -Y.
   // theta = 0 is +Z (which becomes -Y front), so centering thetaStart = -thetaLength / 2 faces -Y.
@@ -564,7 +564,7 @@ export function fireAtlasDisk(
   cz: number,
   radius: number,
   cell: FireAtlasCell,
-  segs = 14,
+  segs = 24,
 ): THREE.BufferGeometry {
   const geo = new THREE.CircleGeometry(radius, segs)
   geo.rotateX(Math.PI / 2)

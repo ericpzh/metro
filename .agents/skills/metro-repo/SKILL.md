@@ -1060,7 +1060,7 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   unobstructed for live red/green aspect swapping (`setRailSignal` / `StationRailSignalArtwork`)
   and `64`-tri Web Low detail. Export via `tools/unity-assets/export-canopy.mjs`
   (`prove-model.ps1 -Family canopy`), promote `rail-signal.glb` GUID-safely, rebake
-  `RailSignal` rigid LODs (`LOD0` 9,544 → `LOD2` 1,268 tris), refresh `rail-signal.png`
+  `RailSignal` rigid LODs (`LOD0` 14,124 → `LOD2` 1,268 tris), refresh `rail-signal.png`
   menu thumbnail, and verify with `monitor-signal`, `model-detail`, and Unity
   `StationRailSignalTests` / `StationModelLodTests` / `StationBulbLightsTests`.
 
@@ -1302,7 +1302,7 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   curved `createCommonStainless('chrome')` sensor faucet) anchored via
   `placeLocalWithEdgeInset(..., -0.21, ...)` (`placementOffset [0.5, 0.29, 1]`) so
   adjacent sinks butt edge-to-edge into one continuous floating marble counter
-  (2,128 tris High, 120 tris Low; promoted via `export-concourse.mjs` preserving
+  (2,928 tris High, 120 tris Low; promoted via `export-concourse.mjs` preserving
   `sink.glb.meta` / `Sink.prefab` GUIDs + `metro bake_rigid_model_lod --prefab Sink`).
 - `mirror` (`sim/mirrors.ts`, `MirrorModel.ts`, generated in Unity via
   `StationEquipmentModuleRenderer.BuildWallMirrorCore` / `TryBuildMirrorPreview`

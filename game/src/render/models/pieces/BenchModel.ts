@@ -46,13 +46,14 @@ function rail(g: THREE.Group, name: string, material: Material, a: Vec3, b: Vec3
 
 function tube(g: THREE.Group, name: string, material: Material, points: readonly Vec3[], radius: number, segments = 12) {
   const path = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)), false, 'centripetal')
-  const tubular = tierSegments(segments, Math.max(4, Math.round(segments * 0.55)), 5)
-  const radial = tierSegments(8, 5, 4)
+  const tubular = tierSegments(Math.max(20, Math.round(segments * 1.6)), Math.max(4, Math.round(segments * 0.55)), 5)
+  const radial = tierSegments(16, 5, 4)
   return part(g, name, material, new THREE.TubeGeometry(path, tubular, radius, radial))
 }
 
 function fitting(g: THREE.Group, name: string, material: Material, at: Vec3, r: number, height: number, sides: number, axial = false) {
-  const radial = tierSegments(sides, Math.max(5, Math.round(sides * 0.5)), Math.max(4, Math.round(sides * 0.4)))
+  const highSides = sides <= 6 ? sides : Math.max(20, sides)
+  const radial = tierSegments(highSides, Math.max(5, Math.round(sides * 0.5)), Math.max(4, Math.round(sides * 0.4)))
   const geometry = new THREE.CylinderGeometry(r, r, height, radial)
   if (axial) geometry.rotateZ(Math.PI / 2)
   else geometry.rotateX(Math.PI / 2)
@@ -114,7 +115,7 @@ function steelBench(mats: ModelMaterials, w: number): THREE.Group {
     ]))
     return g
   }
-  const segs = high ? 16 : 6
+  const segs = high ? 24 : 6
   for (const side of [-1, 1]) {
     const shell = part(g, 'folded-stainless-end', mats.steel, waterfallProfile(span, segs))
     shell.rotation.z = side < 0 ? Math.PI : 0

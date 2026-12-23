@@ -189,7 +189,7 @@ for (const spec of MODELS) {
   // the shelf must match the batch's distinct colours.
   const materials = [...used.values()].sort()
   for (const record of instance.colors) assert.ok(materials.includes(record.material), `${spec.paletteId}: missing ${record.material}`)
-  assert.equal(materials.filter(name => name.startsWith('shelfGoods_')).length, instance.colors.length,
+  assert.equal(materials.filter(name => /^(?:shelfGoods|retailColdGoods|retailWarmGoods)_/.test(name)).length, instance.colors.length,
     `${spec.paletteId}: stock colour materials were merged or renamed`)
 
   // Source-space bounds, before the glTF Z-up -> Y-up wrapper.

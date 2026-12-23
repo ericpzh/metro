@@ -127,7 +127,7 @@
           0.988553716790576
         ]
       },
-      "triangles": 9168,
+      "triangles": 15088,
       "materials": [
         "benchPowderCoat",
         "benchVinyl",
@@ -1983,7 +1983,7 @@
           2.05
         ]
       },
-      "triangles": 19410,
+      "triangles": 30290,
       "materials": [
         "blue",
         "darkSteel",
@@ -2092,7 +2092,7 @@
           2.05
         ]
       },
-      "triangles": 19410,
+      "triangles": 30290,
       "materials": [
         "darkSteel",
         "glass",
@@ -2200,7 +2200,7 @@
           1.9
         ]
       },
-      "triangles": 11698,
+      "triangles": 14130,
       "materials": [
         "darkSteel",
         "retailPrint",
@@ -2306,7 +2306,7 @@
           1.55
         ]
       },
-      "triangles": 4898,
+      "triangles": 13858,
       "materials": [
         "darkSteel",
         "glass",
@@ -2503,7 +2503,7 @@
           1.05
         ]
       },
-      "triangles": 12612,
+      "triangles": 30708,
       "materials": [
         "glass",
         "retailPrint",
@@ -2612,7 +2612,7 @@
           0.98
         ]
       },
-      "triangles": 4902,
+      "triangles": 5694,
       "materials": [
         "blue",
         "darkSteel",
@@ -2721,7 +2721,7 @@
           1.25
         ]
       },
-      "triangles": 7056,
+      "triangles": 8272,
       "materials": [
         "blue",
         "retailPrint",
@@ -2825,7 +2825,7 @@
           1.9
         ]
       },
-      "triangles": 12010,
+      "triangles": 14442,
       "materials": [
         "blue",
         "retailPrint",
@@ -2931,7 +2931,7 @@
           1.6
         ]
       },
-      "triangles": 10380,
+      "triangles": 11756,
       "materials": [
         "darkSteel",
         "retailPrint",
@@ -3033,7 +3033,7 @@
           0.998999999165535
         ]
       },
-      "triangles": 360,
+      "triangles": 488,
       "materials": [
         "glass",
         "steel"
@@ -3128,7 +3128,7 @@
           0.998999999165535
         ]
       },
-      "triangles": 432,
+      "triangles": 624,
       "materials": [
         "darkSteel",
         "glass",
@@ -3224,7 +3224,7 @@
           0.998999999165535
         ]
       },
-      "triangles": 768,
+      "triangles": 1280,
       "materials": [
         "steel"
       ],
@@ -3317,7 +3317,7 @@
           2.000000000372529
         ]
       },
-      "triangles": 1668,
+      "triangles": 2724,
       "materials": [
         "steelBlueFence"
       ],
@@ -4086,7 +4086,7 @@
           6.985
         ]
       },
-      "triangles": 2240,
+      "triangles": 5384,
       "materials": [
         "darkSteel",
         "glass",
@@ -4176,7 +4176,7 @@
           6.985
         ]
       },
-      "triangles": 2288,
+      "triangles": 5518,
       "materials": [
         "darkSteel",
         "glass",
@@ -4266,7 +4266,7 @@
           6.985
         ]
       },
-      "triangles": 2240,
+      "triangles": 5384,
       "materials": [
         "darkSteel",
         "glass",
@@ -4356,7 +4356,7 @@
           6.985
         ]
       },
-      "triangles": 2336,
+      "triangles": 5650,
       "materials": [
         "darkSteel",
         "glass",
@@ -4446,7 +4446,7 @@
           6.985
         ]
       },
-      "triangles": 2288,
+      "triangles": 5518,
       "materials": [
         "darkSteel",
         "glass",
@@ -4536,7 +4536,7 @@
           6.985
         ]
       },
-      "triangles": 2240,
+      "triangles": 5384,
       "materials": [
         "darkSteel",
         "glass",
@@ -4626,7 +4626,7 @@
           6.985
         ]
       },
-      "triangles": 2336,
+      "triangles": 5650,
       "materials": [
         "darkSteel",
         "glass",
@@ -4716,7 +4716,7 @@
           6.985
         ]
       },
-      "triangles": 2580,
+      "triangles": 4660,
       "materials": [
         "darkSteel",
         "glass",
@@ -5933,7 +5933,7 @@
           2.15
         ]
       },
-      "triangles": 5738,
+      "triangles": 9506,
       "materials": [
         "darkSteel",
         "retailColdLight",
@@ -6061,7 +6061,7 @@
           2.15
         ]
       },
-      "triangles": 12648,
+      "triangles": 21072,
       "materials": [
         "darkSteel",
         "retailColdLight",
@@ -6192,7 +6192,7 @@
           2.15
         ]
       },
-      "triangles": 5050,
+      "triangles": 8358,
       "materials": [
         "darkSteel",
         "retailColdLight",
@@ -6771,7 +6771,7 @@
           1.5
         ]
       },
-      "triangles": 11774,
+      "triangles": 30470,
       "materials": [
         "darkSteel",
         "retailPrint",
@@ -8875,7 +8875,7 @@
           2.700000047683716
         ]
       },
-      "triangles": 20018,
+      "triangles": 35010,
       "materials": [
         "ac-accent-blue",
         "ac-accent-red",
@@ -9051,7 +9051,7 @@
           0.990645852264111
         ]
       },
-      "triangles": 6928,
+      "triangles": 9072,
       "materials": [
         "benchPowderCoat",
         "rubber",
@@ -9132,7 +9132,7 @@
           0.990645852264111
         ]
       },
-      "triangles": 16344,
+      "triangles": 19128,
       "materials": [
         "benchPowderCoat",
         "rubber",
@@ -9213,7 +9213,7 @@
           0.988553716790576
         ]
       },
-      "triangles": 4144,
+      "triangles": 6768,
       "materials": [
         "benchPowderCoat",
         "benchVinyl",
@@ -9295,7 +9295,7 @@
           0.49000000953674316
         ]
       },
-      "triangles": 1848,
+      "triangles": 2136,
       "materials": [
         "benchPowderCoat",
         "steel"
@@ -9375,7 +9375,7 @@
           0.49000000953674316
         ]
       },
-      "triangles": 1848,
+      "triangles": 2136,
       "materials": [
         "benchPowderCoat",
         "steel"
@@ -9455,7 +9455,7 @@
           0.4940000001080334
         ]
       },
-      "triangles": 3012,
+      "triangles": 5652,
       "materials": [
         "benchPowderCoat",
         "benchWeld",
@@ -9537,7 +9537,7 @@
           0.4940000001080334
         ]
       },
-      "triangles": 3012,
+      "triangles": 5652,
       "materials": [
         "benchPowderCoat",
         "benchWeld",
@@ -9699,7 +9699,7 @@
           2.1999999618530275
         ]
       },
-      "triangles": 2126,
+      "triangles": 3326,
       "materials": [
         "binSteel",
         "black",
@@ -9982,7 +9982,7 @@
           1.5
         ]
       },
-      "triangles": 2066,
+      "triangles": 3046,
       "materials": [
         "blue",
         "darkSteel",
@@ -10096,7 +10096,7 @@
           1.5
         ]
       },
-      "triangles": 3536,
+      "triangles": 5216,
       "materials": [
         "darkSteel",
         "desktopScreen",
@@ -10655,7 +10655,7 @@
           1.5
         ]
       },
-      "triangles": 3182,
+      "triangles": 4686,
       "materials": [
         "blue",
         "darkSteel",
@@ -10784,7 +10784,7 @@
           1.5
         ]
       },
-      "triangles": 3500,
+      "triangles": 5004,
       "materials": [
         "blue",
         "darkSteel",
@@ -10913,7 +10913,7 @@
           1.5
         ]
       },
-      "triangles": 3818,
+      "triangles": 5322,
       "materials": [
         "blue",
         "darkSteel",
@@ -11042,7 +11042,7 @@
           1.5
         ]
       },
-      "triangles": 8424,
+      "triangles": 12824,
       "materials": [
         "darkSteel",
         "desktopScreen",
@@ -11173,7 +11173,7 @@
           1.5
         ]
       },
-      "triangles": 13684,
+      "triangles": 20604,
       "materials": [
         "darkSteel",
         "desktopScreen",
@@ -11304,7 +11304,7 @@
           1.5
         ]
       },
-      "triangles": 18956,
+      "triangles": 29036,
       "materials": [
         "darkSteel",
         "desktopScreen",
@@ -11435,7 +11435,7 @@
           1.4
         ]
       },
-      "triangles": 730,
+      "triangles": 1330,
       "materials": [
         "darkSteel",
         "desktopScreen",
@@ -11544,7 +11544,7 @@
           1.4
         ]
       },
-      "triangles": 922,
+      "triangles": 1822,
       "materials": [
         "darkSteel",
         "desktopScreen",
@@ -11653,7 +11653,7 @@
           1.4
         ]
       },
-      "triangles": 1114,
+      "triangles": 2314,
       "materials": [
         "darkSteel",
         "desktopScreen",
@@ -11763,7 +11763,7 @@
           0.8
         ]
       },
-      "triangles": 2234,
+      "triangles": 2666,
       "materials": [
         "black",
         "darkSteel",
@@ -11857,7 +11857,7 @@
           0.5
         ]
       },
-      "triangles": 2210,
+      "triangles": 2642,
       "materials": [
         "black",
         "darkSteel",
@@ -11951,7 +11951,7 @@
           2
         ]
       },
-      "triangles": 10472,
+      "triangles": 16272,
       "materials": [
         "darkSteel",
         "exitRed",
@@ -12148,7 +12148,7 @@
           0.983872
         ]
       },
-      "triangles": 2128,
+      "triangles": 2928,
       "materials": [
         "black",
         "blackMarble",
@@ -13605,7 +13605,7 @@
           1
         ]
       },
-      "triangles": 9544,
+      "triangles": 14124,
       "materials": [
         "black",
         "blue",
@@ -13787,7 +13787,7 @@
           5
         ]
       },
-      "triangles": 9728,
+      "triangles": 11328,
       "materials": [
         "black",
         "concrete",
@@ -14143,7 +14143,7 @@
           3.5
         ]
       },
-      "triangles": 538,
+      "triangles": 878,
       "materials": [
         "black",
         "darkSteel",
@@ -14234,7 +14234,7 @@
           6.3
         ]
       },
-      "triangles": 686,
+      "triangles": 1090,
       "materials": [
         "black",
         "darkSteel",
@@ -14325,7 +14325,7 @@
           6.4
         ]
       },
-      "triangles": 1046,
+      "triangles": 1726,
       "materials": [
         "black",
         "darkSteel",
@@ -14416,7 +14416,7 @@
           6.6
         ]
       },
-      "triangles": 1502,
+      "triangles": 2498,
       "materials": [
         "black",
         "darkSteel",
@@ -14507,7 +14507,7 @@
           6.9
         ]
       },
-      "triangles": 1624,
+      "triangles": 2620,
       "materials": [
         "black",
         "darkSteel",
@@ -15161,7 +15161,7 @@
           1.8999999984502791
         ]
       },
-      "triangles": 11116,
+      "triangles": 16460,
       "materials": [
         "black",
         "blue",
@@ -19161,7 +19161,7 @@
           2.1999999991059305
         ]
       },
-      "triangles": 1808,
+      "triangles": 2816,
       "materials": [
         "binSteel",
         "black",
@@ -19252,7 +19252,7 @@
           2.200000001460314
         ]
       },
-      "triangles": 2348,
+      "triangles": 4076,
       "materials": [
         "binSteel",
         "black",
@@ -19343,7 +19343,7 @@
           2.1999999618530275
         ]
       },
-      "triangles": 4216,
+      "triangles": 7960,
       "materials": [
         "binSteel",
         "black",
@@ -19435,7 +19435,7 @@
           2.05
         ]
       },
-      "triangles": 12318,
+      "triangles": 18590,
       "materials": [
         "darkSteel",
         "glass",
@@ -19547,7 +19547,7 @@
           1.38
         ]
       },
-      "triangles": 2284,
+      "triangles": 5356,
       "materials": [
         "darkSteel",
         "glass",
@@ -19647,7 +19647,7 @@
           1.78
         ]
       },
-      "triangles": 7930,
+      "triangles": 22938,
       "materials": [
         "darkSteel",
         "glass",
@@ -20417,7 +20417,7 @@
           2.0999999984502793
         ]
       },
-      "triangles": 30998,
+      "triangles": 46038,
       "materials": [
         "black",
         "cabinetLight",
@@ -21158,7 +21158,7 @@
           0.9689999996125698
         ]
       },
-      "triangles": 3012,
+      "triangles": 8772,
       "materials": [
         "roadHoopFoot",
         "roadHoopSteel"
@@ -21252,7 +21252,7 @@
           0.9983848666846752
         ]
       },
-      "triangles": 564,
+      "triangles": 1584,
       "materials": [
         "streetPicketSteel"
       ],
@@ -21348,7 +21348,7 @@
           7.082049435183456
         ]
       },
-      "triangles": 1328,
+      "triangles": 1916,
       "meshes": 9,
       "materials": [
         "black",

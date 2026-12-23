@@ -436,7 +436,7 @@ const STAIR_RAIL_R = 0.035
  * the old rail occupied and still sits flush with the block edge.
  */
 function stairRailTube(g: THREE.Group, material: THREE.Material, x: number, y: number, z: number, length: number, alongY: boolean, radius = STAIR_RAIL_R): THREE.Mesh {
-  const geo = tierCylinderGeometry(radius, radius, length, 16, 8, 3, true)
+  const geo = tierCylinderGeometry(radius, radius, length, 24, 8, 3, true)
   if (!alongY) geo.rotateZ(Math.PI / 2)
   const tube = new THREE.Mesh(geo, material)
   tube.position.set(x, y, z)
@@ -476,7 +476,7 @@ function stairGlass(g: THREE.Group, material: THREE.Material, y: number, points:
  * caller disposes a module's geometry with its group, so it must not be shared.
  */
 function stairReturnGeo(): THREE.TorusGeometry {
-  const geo = new THREE.TorusGeometry(STAIR_RETURN_R, 0.035, tierSegments(8, 5, 3), tierSegments(12, 6, 1), Math.PI / 2)
+  const geo = new THREE.TorusGeometry(STAIR_RETURN_R, 0.035, tierSegments(16, 5, 3), tierSegments(20, 6, 1), Math.PI / 2)
   geo.rotateX(Math.PI / 2) // into the x-z plane: +x → +z
   return geo
 }

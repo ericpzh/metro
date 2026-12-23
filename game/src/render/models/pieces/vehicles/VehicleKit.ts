@@ -32,12 +32,12 @@ export class VehicleKit {
     this.add(c, geometry, p)
   }
   ellipsoid(c: number, p: Point, size: Point): void {
-    const geo = this.low ? new THREE.OctahedronGeometry(1) : this.balanced ? new THREE.SphereGeometry(1, 8, 5) : new THREE.SphereGeometry(1, 12, 8)
+    const geo = this.low ? new THREE.OctahedronGeometry(1) : this.balanced ? new THREE.SphereGeometry(1, 8, 5) : new THREE.SphereGeometry(1, 20, 14)
     geo.scale(...size); this.add(c, geo, p)
   }
   rod(c: number, a: Point, b: Point, r: number, segments = 8, caps = false): void {
     const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), delta = to.clone().sub(from)
-    const segs = this.low ? 3 : this.balanced ? Math.max(4, Math.ceil(segments * .5)) : segments
+    const segs = this.low ? 3 : this.balanced ? Math.max(4, Math.ceil(segments * .5)) : segments <= 5 ? segments : Math.max(16, segments)
     const geo = new THREE.CylinderGeometry(r, r, delta.length(), segs, 1, this.low && !caps)
     geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()))
     this.add(c, geo, from.add(to).multiplyScalar(.5).toArray() as Point)
@@ -78,7 +78,7 @@ export class VehicleKit {
   }
   /** A thin curved fender wrapping over the tread on both sides of a cycle. */
   fender(c: number, y: number, axleHeight: number, radius: number, halfWidth: number, start: number, end: number): void {
-    const steps = this.low ? 3 : this.balanced ? 6 : 12
+    const steps = this.low ? 3 : this.balanced ? 6 : 20
     const edge = (x: number, step: number, r: number): Point => {
       const a = start + (end - start) * step / steps
       return [x, y + Math.cos(a) * r, axleHeight + Math.sin(a) * r]
@@ -102,11 +102,11 @@ export class VehicleKit {
           this.panel(INK.rubber, side>0?points.reverse():points)
         }
       } else {
-        const tire = new THREE.TorusGeometry(radius - .025, .025, this.balanced ? 4 : 6, this.balanced ? 14 : 24); tire.rotateY(Math.PI / 2)
+        const tire = new THREE.TorusGeometry(radius - .025, .025, this.balanced ? 4 : 12, this.balanced ? 14 : 32); tire.rotateY(Math.PI / 2)
         this.add(INK.rubber, tire, [x, y, radius])
       }
       if (!this.low && !this.balanced) {
-        const rim = new THREE.TorusGeometry(radius - .055, .012, 4, 24); rim.rotateY(Math.PI / 2)
+        const rim = new THREE.TorusGeometry(radius - .055, .012, 8, 32); rim.rotateY(Math.PI / 2)
         this.add(INK.metal, rim, [x, y, radius])
       }
       const spokeCount = this.low ? 4 : this.balanced ? 6 : 12
@@ -143,7 +143,7 @@ export class VehicleKit {
         [.001, -1], [.64, -1], [.86, -1], [.96, -.84], [1, -.5],
         [1, .5], [.96, .84], [.86, 1], [.64, 1], [.001, 1],
       ].map(([r, offset]) => new THREE.Vector2(radius * r, width * offset))
-      const tire = new THREE.LatheGeometry(profile, 20)
+      const tire = new THREE.LatheGeometry(profile, 28)
       tire.rotateZ(-Math.PI / 2)
       this.add(INK.rubber, tire, [x, y, radius])
     }
@@ -158,16 +158,16 @@ export class VehicleKit {
         this.panel(INK.metal, side === 1 ? points.reverse() : points)
       }
     } else if (bicycle) {
-      this.rod(INK.metal, [x - .035, y, radius], [x + .035, y, radius], .04, 12)
+      this.rod(INK.metal, [x - .035, y, radius], [x + .035, y, radius], .04, 20)
     } else {
       for (const side of x === 0 ? [-1, 1] : [Math.sign(x)]) {
         const face = x + side * depth * .52
         const hub = (r: number, a: number, offset = 0): Point =>
           [face + side * offset, y + r * radius * Math.sin(a), radius + r * radius * Math.cos(a)]
-        const rim = new THREE.TorusGeometry(radius * .59, radius * .035, 4, 20)
+        const rim = new THREE.TorusGeometry(radius * .59, radius * .035, 8, 28)
         rim.rotateY(Math.PI / 2)
         this.add(INK.metal, rim, [face, y, radius])
-        this.rod(INK.metal, hub(0, 0), hub(0, 0, .025), radius * .19, 10)
+        this.rod(INK.metal, hub(0, 0), hub(0, 0, .025), radius * .19, 20)
         for (let i = 0; i < 5; i++) {
           const a = i * Math.PI * .4
           this.sidePanel(INK.metal, side, [

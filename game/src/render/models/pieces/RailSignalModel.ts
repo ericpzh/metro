@@ -28,9 +28,10 @@ function boxGeo(
 function cylGeo(
   x: number, y: number, z: number,
   rTop: number, rBot: number, height: number,
-  axis: 'x' | 'y' | 'z', segs = 8, openEnded = false,
+  axis: 'x' | 'y' | 'z', segs = 16, openEnded = false,
 ): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(rTop, rBot, height, segs, 1, openEnded)
+  const effective = isHighDetail() && segs > 6 && segs < 20 ? Math.max(16, segs) : segs
+  const geo = new THREE.CylinderGeometry(rTop, rBot, height, effective, 1, openEnded)
   if (axis === 'z') geo.rotateX(Math.PI / 2)
   else if (axis === 'x') geo.rotateZ(Math.PI / 2)
   geo.translate(x, y, z)
@@ -40,10 +41,12 @@ function cylGeo(
 function torusGeo(
   x: number, y: number, z: number,
   radius: number, tube: number,
-  radialSegs = 4, tubularSegs = 18,
+  radialSegs = 10, tubularSegs = 28,
   plane: 'xz' | 'xy' | 'yz' = 'xz',
 ): THREE.BufferGeometry {
-  const geo = new THREE.TorusGeometry(radius, tube, radialSegs, tubularSegs)
+  const rSeg = isHighDetail() ? Math.max(10, radialSegs) : radialSegs
+  const tSeg = isHighDetail() ? Math.max(28, tubularSegs) : tubularSegs
+  const geo = new THREE.TorusGeometry(radius, tube, rSeg, tSeg)
   if (plane === 'xz') geo.rotateX(Math.PI / 2)
   else if (plane === 'yz') geo.rotateY(Math.PI / 2)
   geo.translate(x, y, z)
@@ -54,15 +57,16 @@ function tubeGeo(
   points: readonly (readonly [number, number, number])[],
   radius: number,
   tubularSegs: number,
-  radialSegs = 6,
+  radialSegs = 14,
 ): THREE.BufferGeometry {
+  const rSeg = isHighDetail() ? Math.max(14, radialSegs) : radialSegs
   const curve = new THREE.CatmullRomCurve3(
     points.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)),
     false,
     'catmullrom',
     0.25,
   )
-  return new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false)
+  return new THREE.TubeGeometry(curve, tubularSegs, radius, rSeg, false)
 }
 
 /** Add periodic corrugated armor rib collars along a Catmull-Rom cable conduit. */
@@ -72,22 +76,23 @@ function addCorrugatedConduit(
   radius: number,
   tubularSegs: number,
   ringCount: number,
-  radialSegs = 6,
+  radialSegs = 14,
 ): void {
+  const rSeg = isHighDetail() ? Math.max(14, radialSegs) : radialSegs
   const curve = new THREE.CatmullRomCurve3(
     points.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)),
     false,
     'catmullrom',
     0.25,
   )
-  add(new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false))
+  add(new THREE.TubeGeometry(curve, tubularSegs, radius, rSeg, false))
   const up = new THREE.Vector3(0, 1, 0)
   const quat = new THREE.Quaternion()
   for (let i = 1; i <= ringCount; i++) {
     const t = i / (ringCount + 1)
     const pt = curve.getPointAt(t)
     const tan = curve.getTangentAt(t).normalize()
-    const ring = new THREE.CylinderGeometry(radius * 1.18, radius * 1.18, radius * 0.62, radialSegs)
+    const ring = new THREE.CylinderGeometry(radius * 1.18, radius * 1.18, radius * 0.62, rSeg)
     quat.setFromUnitVectors(up, tan)
     ring.applyQuaternion(quat)
     ring.translate(pt.x, pt.y, pt.z)
@@ -382,7 +387,7 @@ export class RailSignalModel extends PieceBuilder {
     b.add('signal-gaskets-rubber', m.rubber, boxGeo(0, 0.06, 0.848, 0.344, 0.344, 0.016))
     b.add('signal-structure-dark', m.darkSteel, boxGeo(0, 0.06, 0.870, 0.328, 0.328, 0.028))
     b.add('signal-structure-dark', m.darkSteel, boxGeo(0, 0.025, 0.899, 0.236, 0.236, 0.030))
-    b.add('signal-structure-dark', m.darkSteel, cylGeo(0, 0.00, 0.938, 0.094, 0.108, 0.052, 'z', tierSegments(12, 8, 8)))
+    b.add('signal-structure-dark', m.darkSteel, cylGeo(0, 0.00, 0.938, 0.094, 0.108, 0.052, 'z', tierSegments(24, 8, 8)))
     if (high) {
       // Cast gusset ribs & collar clamp bolts bracing the signal pedestal neck.
       for (const side of [-1, 1]) {
@@ -407,9 +412,9 @@ export class RailSignalModel extends PieceBuilder {
     // -------------------------------------------------------------------------
     // 3. Three stacked modular lamp housings with gaps, hinges, hatches & vents
     // -------------------------------------------------------------------------
-    const bezelSegs = tierSegments(18, 10, 10)
-    const lensSegs = tierSegments(24, 12, 6)
-    const visorSegs = tierSegments(14, 8, 8)
+    const bezelSegs = tierSegments(28, 10, 10)
+    const lensSegs = tierSegments(28, 12, 6)
+    const visorSegs = tierSegments(22, 8, 8)
     for (let i = 0; i < 3; i++) {
       const z = 1.20 + i * 0.55
 

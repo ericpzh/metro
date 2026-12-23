@@ -4,9 +4,9 @@
     {
       "id": "station.bench.seat-2",
       "source": "unity/Assets/StationDesigner/Generated/Models/bench.glb",
-      "sha256": "8ff97fbf854e48146bfa0b87bc4b745b43567ae27c8883900888c2cf9748abab",
+      "sha256": "739e31b20e49a26c834790bbb3be62f599f7115a411663ea70491910eb97a3ed",
       "kind": "bench",
-      "triangles": 9168,
+      "triangles": 15088,
       "min": [
         -0.9410000001080334,
         -0.33999999932944774,
@@ -33,9 +33,9 @@
     {
       "id": "train.A.three-car.catenary",
       "source": "unity/Assets/StationDesigner/Generated/Models/train-a.glb",
-      "sha256": "1299d61aed676ac0b41d08da67e6d8b14f3c1cb3dad4a80d50ae2223ea0d8abc",
+      "sha256": "4f007af7122173ce7b7181984b7b431f01c6fbe0e205db4086a9cea23fddbb66",
       "kind": "train",
-      "triangles": 379472,
+      "triangles": 600352,
       "min": [
         -35.66999999821186,
         -1.597000000745058,

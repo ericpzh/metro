@@ -38,7 +38,7 @@ test('six vehicle variants have finite outward geometry, grounded tires and boun
       const count = m => m.parts.reduce((n,{geometry})=>n+geometry.index.count/3,0)
       assert.ok(count(low) <= count(balanced) && count(balanced) <= count(high), `${variant}: tier order ${count(low)} <= ${count(balanced)} <= ${count(high)}`)
       assert.ok(count(low) <= Math.floor(count(high) * .1), `${variant}: Low stays within 10% of High, including its matching depth pass (${count(low)}/${count(high)})`)
-      assert.equal(count(high), { suv:3700, sedan:3592, 'bus-orange':6950, 'bus-mosaic':7071, moped:5572, bicycle:4748 }[variant], 'High matches the Unity export')
+      assert.equal(count(high), { suv:6548, sedan:6376, 'bus-orange':13254, 'bus-mosaic':13439, moped:13772, bicycle:10700 }[variant], 'High matches the Unity export')
       for (const axis of ['x','y','z']) {
         assert.ok(Math.abs(high.bounds.min[axis]-low.bounds.min[axis]) < .08, `${variant}: Low retains minimum ${axis}`)
         assert.ok(Math.abs(high.bounds.max[axis]-low.bounds.max[axis]) < .08, `${variant}: Low retains maximum ${axis}`)

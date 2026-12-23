@@ -258,7 +258,7 @@ export class TrafficLightModel extends PieceBuilder {
   ): void {
     const m = this.ctx.mats
     const poleH = spec.height - 0.08
-    addPoleTube(g, m.steel, 0.068, 0.050, poleH, 0, 0, 0.045 + poleH / 2, 'z', 8)
+    addPoleTube(g, m.steel, 0.068, 0.050, poleH, 0, 0, 0.045 + poleH / 2, 'z', 24)
     // Top domed cap finishes right at spec.height (3.50 m).
     if (!this.isLow) slab(g, m.black, 0, 0, spec.height - 0.018, 0.115, 0.115, 0.036)
     if (this.isHigh) {
@@ -285,8 +285,8 @@ export class TrafficLightModel extends PieceBuilder {
     }
 
     // Three vertical circular 300 mm lenses: Red (top), Amber (middle), Green (bottom).
-    const visorGeo = this.isLow ? null : horseshoeVisorGeometry(0.122, 0.21, 0.09, 0.011, this.isHigh ? 8 : 4)
-    const lensSegs = this.segments(16, 10, 4)
+    const visorGeo = this.isLow ? null : horseshoeVisorGeometry(0.122, 0.21, 0.09, 0.011, this.isHigh ? 18 : 4)
+    const lensSegs = this.segments(28, 10, 4)
     for (let i = 0; i < 3; i++) {
       const lz = 2.79 - i * 0.32
       if (this.isHigh) slab(g, m.darkSteel, 0, frontY - 0.004, lz, 0.28, 0.012, 0.28)
@@ -397,8 +397,8 @@ export class TrafficLightModel extends PieceBuilder {
     const rMastTop = L >= 12 ? 0.095 : heavy ? 0.082 : 0.072
     const poleH = spec.height - 0.08
 
-    // Vertical octagonal tapered Chinese steel mast.
-    addPoleTube(g, m.steel, rMastBot, rMastTop, poleH, 0, 0, 0.05 + poleH / 2, 'z', 8)
+    // Vertical tapered Chinese steel mast.
+    addPoleTube(g, m.steel, rMastBot, rMastTop, poleH, 0, 0, 0.05 + poleH / 2, 'z', 24)
     if (this.isHigh) {
       // Domed mast top cap & lower maintenance access door.
       slab(g, m.black, 0, 0, spec.height - 0.0225, rMastTop * 2.15, rMastTop * 2.15, 0.045)
@@ -415,10 +415,10 @@ export class TrafficLightModel extends PieceBuilder {
       g.add(gusset)
     }
 
-    // Horizontal tapered octagonal steel cantilever arm extending along local -X.
+    // Horizontal tapered steel cantilever arm extending along local -X.
     const rArmRoot = L >= 12 ? 0.105 : heavy ? 0.092 : 0.078
     const rArmTip = L >= 12 ? 0.062 : heavy ? 0.056 : 0.050
-    addPoleTube(g, m.steel, rArmRoot, rArmTip, L, -L / 2, 0, spec.armZ, '-x', 8)
+    addPoleTube(g, m.steel, rArmRoot, rArmTip, L, -L / 2, 0, spec.armZ, '-x', 24)
     // End cap at cantilever tip.
     if (this.isHigh) slab(g, m.black, -L - 0.012, 0, spec.armZ, 0.032, rArmTip * 2.1, rArmTip * 2.1)
 
@@ -426,7 +426,7 @@ export class TrafficLightModel extends PieceBuilder {
     if (heavy && !this.isLow) {
       const braceLen = L >= 12 ? 5.6 : 3.4
       const upperZ = spec.armZ + (L >= 12 ? 0.36 : 0.31)
-      const upperTube = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, braceLen, this.isHigh ? 6 : 4), m.steel)
+      const upperTube = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, braceLen, this.isHigh ? 16 : 4), m.steel)
       upperTube.rotation.z = Math.PI / 2
       upperTube.position.set(-braceLen / 2, 0, upperZ)
       g.add(upperTube)
@@ -464,8 +464,8 @@ export class TrafficLightModel extends PieceBuilder {
     const headY = -0.21
     const headD = 0.21
     const frontY = headY - headD / 2
-    const visorGeo = this.isLow ? null : horseshoeVisorGeometry(0.128, 0.24, 0.10, 0.012, this.isHigh ? 8 : 4)
-    const lensSegs = this.segments(16, 10, 4)
+    const visorGeo = this.isLow ? null : horseshoeVisorGeometry(0.128, 0.24, 0.10, 0.012, this.isHigh ? 18 : 4)
+    const lensSegs = this.segments(28, 10, 4)
 
     headXs.forEach((hx, headIdx) => {
       const suffix = headIdx === 0 ? '' : `-${headIdx + 1}`

@@ -115,7 +115,7 @@ const MODELS = [
     cover: false,
     size: [4, 4.01, 5.0],
     minZ: 0,
-    triangles: 9728,
+    triangles: 11328,
     anchorFace: 'the posted shelter spans four bays; its open front is local -y',
   },
   {
@@ -235,7 +235,7 @@ const MODELS = [
     cover: false,
     size: [0.40, 0.648, 3.5],
     minZ: 0,
-    triangles: 538,
+    triangles: 878,
     anchorFace: 'the three lenses face local -y',
   },
   {
@@ -250,7 +250,7 @@ const MODELS = [
     cover: false,
     size: [0.29, 0.29, 1.0],
     minZ: 0,
-    triangles: 9544,
+    triangles: 14124,
     anchorFace: 'the three hooded aspects face local -y',
   },
 ].map(spec => ({ ...spec, file: `${spec.paletteId}.glb` }))

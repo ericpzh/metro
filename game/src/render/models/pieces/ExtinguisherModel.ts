@@ -58,9 +58,9 @@ function boxGeo(
 function cylGeo(
   x: number, y: number, z: number,
   rTop: number, rBot: number, height: number,
-  axis: 'x' | 'y' | 'z', segs = 10, openEnded = false,
+  axis: 'x' | 'y' | 'z', segs = 20, openEnded = false,
 ): THREE.BufferGeometry {
-  const radial = isHighDetail() ? segs : Math.max(5, Math.round(segs * 0.5))
+  const radial = isHighDetail() ? Math.max(segs, segs <= 6 ? segs : Math.min(28, segs * 2)) : Math.max(5, Math.round(segs * 0.5))
   const geo = new THREE.CylinderGeometry(rTop, rBot, height, radial, 1, openEnded)
   if (axis === 'z') geo.rotateX(Math.PI / 2)
   else if (axis === 'x') geo.rotateZ(Math.PI / 2)
@@ -73,7 +73,7 @@ function latheZ(
   points: readonly (readonly [number, number])[],
   segs = 14,
 ): THREE.BufferGeometry {
-  const radial = isHighDetail() ? segs : Math.max(6, Math.round(segs * 0.5))
+  const radial = isHighDetail() ? Math.min(32, segs * 2) : Math.max(6, Math.round(segs * 0.5))
   const profile = points.map(([r, pz]) => new THREE.Vector2(r, pz))
   const geo = new THREE.LatheGeometry(profile, radial)
   geo.rotateX(Math.PI / 2)
@@ -88,8 +88,8 @@ function tubeGeo(
   radialSegs = 8,
 ): THREE.BufferGeometry {
   const high = isHighDetail()
-  const tSegs = high ? tubularSegs : Math.max(5, Math.round(tubularSegs * 0.5))
-  const rSegs = high ? radialSegs : Math.max(4, Math.round(radialSegs * 0.5))
+  const tSegs = high ? Math.round(tubularSegs * 1.5) : Math.max(5, Math.round(tubularSegs * 0.5))
+  const rSegs = high ? Math.min(20, radialSegs * 2) : Math.max(4, Math.round(radialSegs * 0.5))
   const curve = new THREE.CatmullRomCurve3(
     points.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)),
     false,

@@ -34,7 +34,7 @@ export function drawRoadsideFence(g: THREE.Group, ctx: ModuleContext, arms: Fenc
     }
 
     // Start a fresh set of pickets on each side of the centre post.
-    const archSteps = tierSegments(8, 4, 3)
+    const archSteps = tierSegments(16, 4, 3)
     for (const [start, end] of [[lo, 0], [0, hi]]) {
       const left = start + 0.055, right = end - 0.055
       const span = right - left
@@ -79,7 +79,7 @@ export function drawRoadsideFence(g: THREE.Group, ctx: ModuleContext, arms: Fenc
     slab(g, foot, x, y, 0.018, hoop ? 0.15 : 0.095, hoop ? 0.19 : 0.095, 0.036)
     slab(g, steel, x, y, height, 0.084, 0.084, 0.018)
     if (!hoop) {
-      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.033, high ? 10 : 6, high ? 6 : 4), steel)
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.033, high ? 20 : 6, high ? 12 : 4), steel)
       finial.position.set(x, y, 0.967)
       g.add(finial)
     }

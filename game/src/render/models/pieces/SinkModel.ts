@@ -187,12 +187,12 @@ export class SinkModel extends PieceBuilder {
           slab(g, darkMetal, bx, -HALF_D + 0.120, 0.627, 0.032, 0.210, 0.026)
         }
       }
-      const trapGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.135, tierSegments(14, 7, 5))
+      const trapGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.135, tierSegments(24, 7, 5))
       trapGeo.rotateX(Math.PI / 2)
       const trap = new THREE.Mesh(trapGeo, chrome)
       trap.position.set(0, -0.02, 0.575)
       g.add(trap)
-      const tailGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.265, tierSegments(12, 6, 5))
+      const tailGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.265, tierSegments(20, 6, 5))
       const tail = new THREE.Mesh(tailGeo, chrome)
       tail.position.set(0, -0.155, 0.555)
       g.add(tail)
@@ -231,7 +231,7 @@ export class SinkModel extends PieceBuilder {
     // 3. Modern commercial chrome sensor faucet seated on the marble deck behind the oval bowl.
     const faucetY = -0.205
     if (!low) {
-      const collarGeo = new THREE.CylinderGeometry(0.024, 0.026, 0.010, tierSegments(18, 8, 5))
+      const collarGeo = new THREE.CylinderGeometry(0.024, 0.026, 0.010, tierSegments(24, 8, 5))
       collarGeo.rotateX(Math.PI / 2)
       const collar = new THREE.Mesh(collarGeo, chrome)
       collar.position.set(0, faucetY, DECK_TOP + 0.005)
@@ -247,9 +247,9 @@ export class SinkModel extends PieceBuilder {
     ])
     const faucetGeo = new THREE.TubeGeometry(
       faucetPath,
-      tierSegments(24, 12, 4),
+      tierSegments(32, 12, 4),
       0.0155,
-      tierSegments(12, 6, 4),
+      tierSegments(20, 6, 4),
       false,
     )
     const faucet = new THREE.Mesh(faucetGeo, chrome)

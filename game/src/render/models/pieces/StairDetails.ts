@@ -8,7 +8,7 @@ type Point = [number, number, number]
 
 export const STAIR_STRINGER_T = 0.32
 
-function tubeGeometry(a: Point, b: Point, radius: number, radialSegments = tierSegments(10, 5, 3)): THREE.CylinderGeometry {
+function tubeGeometry(a: Point, b: Point, radius: number, radialSegments = tierSegments(20, 5, 3)): THREE.CylinderGeometry {
   const start = new THREE.Vector3(...a)
   const end = new THREE.Vector3(...b)
   const direction = end.clone().sub(start)
@@ -34,7 +34,7 @@ export function stairWallRail(
   const heights = isLowDetail() ? [0.95] : [0.95, 0.68]
   for (const height of heights) {
     const rail = new THREE.Mesh(
-      tierCylinderGeometry(0.026, 0.026, Math.hypot(run, rise), 10, 6, 3, true),
+      tierCylinderGeometry(0.026, 0.026, Math.hypot(run, rise), 20, 6, 3, true),
       mats.steel,
     )
     rail.name = 'stair-wall-grip'
@@ -167,13 +167,13 @@ export function stairFoldedLift(parent: THREE.Group, mats: ModelMaterials, inner
 
   const inkY = -side * 0.134
   const ink = (x0: number, z0: number, x1: number, z1: number): void => {
-    group.add(new THREE.Mesh(tubeGeometry([side * x0, inkY, z0], [side * x1, inkY, z1], 0.007, 10), mats.white))
+    group.add(new THREE.Mesh(tubeGeometry([side * x0, inkY, z0], [side * x1, inkY, z1], 0.007, 16), mats.white))
   }
-  group.add(new THREE.Mesh(tubeGeometry([0, inkY, 0.827], [0, inkY - side * 0.001, 0.827], 0.012, 10), mats.white))
+  group.add(new THREE.Mesh(tubeGeometry([0, inkY, 0.827], [0, inkY - side * 0.001, 0.827], 0.012, 16), mats.white))
   ink(0, 0.808, 0.006, 0.761)
   ink(0.006, 0.761, 0.042, 0.761)
   ink(0.042, 0.761, 0.06, 0.727)
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.006, 4, 12, Math.PI * 1.5).rotateX(Math.PI / 2), mats.white)
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.006, 8, 24, Math.PI * 1.5).rotateX(Math.PI / 2), mats.white)
   wheel.position.set(-side * 0.015, inkY, 0.745)
   wheel.rotation.y = side * -Math.PI / 2
   group.add(wheel)

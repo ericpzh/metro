@@ -87,7 +87,7 @@ const { shelfSpec, shelfWidth } = await import('../../game/src/sim/shelves.ts')
  * asserts stays opaque.
  */
 const MODELS = [
-  { paletteId: 'shelf-bags', variant: 'bags', prefab: 'ShelfBags', id: 'station.shelf.bags', cells: 2, frame: 'white' },
+  { paletteId: 'shelf-bags', variant: 'bags', prefab: 'ShelfBags', id: 'station.shelf.bags', cells: 2, frame: 'retailWarmBack' },
   { paletteId: 'shelf-books', variant: 'books', prefab: 'ShelfBooks', id: 'station.shelf.books', cells: 2, frame: 'wood' },
   { paletteId: 'shelf-cafe-backbar', variant: 'cafe-backbar', prefab: 'ShelfCafeBackbar', id: 'station.shelf.cafe-backbar', cells: 1, frame: 'darkSteel' },
   { paletteId: 'shelf-cafe-backbar-2', variant: 'cafe-backbar-2', prefab: 'ShelfCafeBackbar2', id: 'station.shelf.cafe-backbar-2', cells: 2, frame: 'darkSteel' },
@@ -283,7 +283,7 @@ for (const spec of MODELS) {
   // fixture must match the distinct colours the batches authored.
   const materials = [...used.values()].sort()
   for (const record of instance.colors) assert.ok(materials.includes(record.material), `${spec.paletteId}: missing ${record.material}`)
-  assert.equal(materials.filter(name => /^shelfGoods(?:Textile|Leather|Matte)?_/.test(name)).length, instance.colors.length,
+  assert.equal(materials.filter(name => /^(?:shelfGoods(?:Textile|Leather|Matte)?|retailColdGoods|retailWarmGoods)_/.test(name)).length, instance.colors.length,
     `${spec.paletteId}: stock colour materials were merged or renamed`)
   if (IS_HIGH) {
     assert.ok(materials.includes(spec.frame), `${spec.paletteId}: frame material ${spec.frame} was not used by the builder`)

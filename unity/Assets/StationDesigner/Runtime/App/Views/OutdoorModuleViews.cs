@@ -1273,7 +1273,8 @@ namespace Metro.App {
         }
 
         static void AppendFenceFinial(List<Vector3> vertices, List<int> triangles, Vector3 center) {
-            const int sides = 10, bands = 6;
+            int sides = ModelDetailTiers.Select(20, 10, 6);
+            int bands = ModelDetailTiers.Select(12, 6, 4);
             int start = vertices.Count;
             for (int band = 0; band <= bands; band++) {
                 float polar = band * Mathf.PI / bands;
@@ -1340,7 +1341,8 @@ namespace Metro.App {
         /// `RecalculateNormals` keeps pure smooth radial normals on the barrel instead of bending
         /// them 45° into the flat end caps.
         /// </summary>
-        static void AppendTube(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, float radius, int segments = 12) {
+        static void AppendTube(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, float radius, int segments = 20) {
+            segments = Mathf.Max(4, ModelDetailTiers.Select(segments, Mathf.Max(6, segments / 2), Mathf.Max(4, segments / 4)));
             var axis = b - a;
             if (axis.sqrMagnitude < 1e-12f) return;
             var direction = axis.normalized;

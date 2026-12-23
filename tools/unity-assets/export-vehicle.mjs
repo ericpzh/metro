@@ -90,12 +90,12 @@ const { refreshChongqingTrainMark } = await import('../../game/src/render/chongq
  * same numbers), so a builder change cannot slip through the export.
  */
 const MODELS = [
-  { paletteId: 'vehicle-suv', prefab: 'VehicleSuv', file: 'vehicle-suv.glb', kind: 'vehicle', variant: 'suv', triangles: 3700 },
-  { paletteId: 'vehicle-sedan', prefab: 'VehicleSedan', file: 'vehicle-sedan.glb', kind: 'vehicle', variant: 'sedan', triangles: 3592 },
-  { paletteId: 'vehicle-bus-orange', prefab: 'VehicleBusOrange', file: 'vehicle-bus-orange.glb', kind: 'vehicle', variant: 'bus-orange', triangles: 6950 },
-  { paletteId: 'vehicle-bus-mosaic', prefab: 'VehicleBusMosaic', file: 'vehicle-bus-mosaic.glb', kind: 'vehicle', variant: 'bus-mosaic', triangles: 7071 },
-  { paletteId: 'vehicle-moped', prefab: 'VehicleMoped', file: 'vehicle-moped.glb', kind: 'vehicle', variant: 'moped', triangles: 5572 },
-  { paletteId: 'vehicle-bicycle', prefab: 'VehicleBicycle', file: 'vehicle-bicycle.glb', kind: 'vehicle', variant: 'bicycle', triangles: 4748 },
+  { paletteId: 'vehicle-suv', prefab: 'VehicleSuv', file: 'vehicle-suv.glb', kind: 'vehicle', variant: 'suv', triangles: 6548 },
+  { paletteId: 'vehicle-sedan', prefab: 'VehicleSedan', file: 'vehicle-sedan.glb', kind: 'vehicle', variant: 'sedan', triangles: 6376 },
+  { paletteId: 'vehicle-bus-orange', prefab: 'VehicleBusOrange', file: 'vehicle-bus-orange.glb', kind: 'vehicle', variant: 'bus-orange', triangles: 13254 },
+  { paletteId: 'vehicle-bus-mosaic', prefab: 'VehicleBusMosaic', file: 'vehicle-bus-mosaic.glb', kind: 'vehicle', variant: 'bus-mosaic', triangles: 13439 },
+  { paletteId: 'vehicle-moped', prefab: 'VehicleMoped', file: 'vehicle-moped.glb', kind: 'vehicle', variant: 'moped', triangles: 13772 },
+  { paletteId: 'vehicle-bicycle', prefab: 'VehicleBicycle', file: 'vehicle-bicycle.glb', kind: 'vehicle', variant: 'bicycle', triangles: 10700 },
   {
     paletteId: 'city-guangzhou-train-mark', prefab: 'TrainMarkGuangzhou', file: 'train-mark-guangzhou.glb', kind: 'mark',
     city: 'guangzhou', material: 'trainMark', canvas: [384, 150], atlasSlot: 0, plate: [1.40, 1.64],

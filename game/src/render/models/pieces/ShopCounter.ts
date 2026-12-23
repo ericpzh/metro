@@ -156,7 +156,7 @@ export function buildShopCounter(g: THREE.Group, mats: ModelMaterials, value?: C
         priceArt.tiltedFace(retailPrint.boutiqueTag, farX - .26, -.271, 1.08, .106, .082, .2)
       }
       if (bags.length) stockBatch(g, mats.shelfGoods, 'counter-shopping-bags', bags, handbagToteGeometry())
-      if (handles.length) stockBatch(g, mats.shelfGoods, 'counter-bag-handles', handles, new THREE.TorusGeometry(.5, .07, tierSegments(5, 4, 3), tierSegments(10, 6, 4), Math.PI).rotateX(Math.PI / 2))
+      if (handles.length) stockBatch(g, mats.shelfGoods, 'counter-bag-handles', handles, new THREE.TorusGeometry(.5, .07, tierSegments(10, 4, 3), tierSegments(20, 6, 4), Math.PI).rotateX(Math.PI / 2))
       if (details.length) stockBatch(g, mats.shelfGoods, 'counter-accessories', details)
     }
   } else if (pastry) {

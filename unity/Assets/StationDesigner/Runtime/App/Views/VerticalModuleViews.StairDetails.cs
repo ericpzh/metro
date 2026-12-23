@@ -99,7 +99,8 @@ namespace Metro.App.Views {
             view.Meshes.Add(brackets.Build(mount, steel, "wall-brackets"));
         }
 
-        static void StairTube(PartMesh mesh, Vector3 from, Vector3 to, float radius, int sides = 10) {
+        static void StairTube(PartMesh mesh, Vector3 from, Vector3 to, float radius, int sides = 20) {
+            sides = Mathf.Max(4, ModelDetailTiers.Select(sides, Mathf.Max(6, sides / 2), Mathf.Max(4, sides / 4)));
             var axis = (to - from).normalized;
             var u = Vector3.Cross(axis, Mathf.Abs(axis.z) > .9f ? Vector3.right : Vector3.forward).normalized;
             var v = Vector3.Cross(axis, u);
@@ -146,10 +147,10 @@ namespace Metro.App.Views {
             StairTube(symbol, Ink(.006f, .761f), Ink(.042f, .761f), .007f);
             StairTube(symbol, Ink(.042f, .761f), Ink(.06f, .727f), .007f);
             var previous = Ink(-.039f, .772f);
-            for (int i = 1; i <= 10; i++) {
-                float a = (2.3f + 4.35f * i / 10f);
+            for (int i = 1; i <= 20; i++) {
+                float a = (2.3f + 4.35f * i / 20f);
                 var next = Ink(-.015f + .036f * Mathf.Cos(a), .745f + .036f * Mathf.Sin(a));
-                StairTube(symbol, previous, next, .006f);
+                StairTube(symbol, previous, next, .006f, 12);
                 previous = next;
             }
             view.Meshes.Add(steel.Build(lift, context.Material(PaletteSteel), "lift-housing"));

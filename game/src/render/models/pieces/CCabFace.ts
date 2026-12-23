@@ -65,7 +65,7 @@ export function buildCCabFace(group: THREE.Group, mats: ModelMaterials, shell: T
   const panel = (name: string, material: THREE.Material, shape: THREE.Shape, lift: number, lowSegments = 2) =>
     fit(name, material, new THREE.ShapeGeometry(shape, tierSegments(8, Math.max(lowSegments, 4), lowSegments)), lift)
   const lens = (name: string, material: THREE.Material, y: number, z: number, radius: number, lift: number) =>
-    fit(name, material, new THREE.CircleGeometry(radius, tierSegments(16, 8, 4)), lift, y, z)
+    fit(name, material, new THREE.CircleGeometry(radius, tierSegments(24, 8, 4)), lift, y, z)
 
   if (isHighDetail()) {
     const seam = cabPaneOutline(width * .285, 1.904, width * .216, 1.914, .099)

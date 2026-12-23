@@ -75,7 +75,7 @@ class CabinetDetails {
   round(name: string, mat: THREE.Material, x: number, z: number, diameter: number, depth: number, face = front) {
     if (isLowDetail()) return null
     const radius = diameter / 2
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * .94, radius, depth, tierSegments(12, 6, 3)), mat)
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * .94, radius, depth, tierSegments(24, 6, 3)), mat)
     mesh.position.set(x, face - depth / 2, z)
     // Positive cylinder Y is the visible cap.
     mesh.rotation.z = Math.PI

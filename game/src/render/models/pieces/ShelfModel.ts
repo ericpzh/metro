@@ -64,7 +64,7 @@ export class ShelfModel extends PieceBuilder {
     const railColor = white ? C.steel : C.darkSteel
     if (wire) {
       for (const x of [-0.41, 0.41]) for (const y of [front + 0.06, back - 0.03]) {
-        const wheel = new THREE.Mesh(tierCylinderGeometry(0.035, 0.035, 0.027, 10, 6, 4), mats.rubber)
+        const wheel = new THREE.Mesh(tierCylinderGeometry(0.035, 0.035, 0.027, 20, 6, 4), mats.rubber)
         wheel.rotation.z = Math.PI / 2
         wheel.position.set(x, y, 0.035)
         g.add(wheel)

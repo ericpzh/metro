@@ -108,7 +108,7 @@ export function buildHotFoodCounter(g: THREE.Group, mats: ModelMaterials, varian
   if (!low) {
     if (roundFoods.length) stockBatch(g, hotGoodsMat, 'stock-hot-food', roundFoods, stockSphere())
     if (baseFoods.length) stockBatch(g, hotGoodsMat, 'stock-oden-cuts', baseFoods, stockCylinder())
-    if (toppings.length) stockBatch(g, hotGoodsMat, 'stock-hot-toppings', toppings, new THREE.SphereGeometry(.5, 6, 4))
+    if (toppings.length) stockBatch(g, hotGoodsMat, 'stock-hot-toppings', toppings, new THREE.SphereGeometry(.5, high ? 10 : 6, high ? 6 : 4))
     if (skewers.length) stockBatch(g, hotGoodsMat, 'stock-oden-skewers', skewers)
   }
   art.addTo(g, variant === 'oven-counter' ? mats.retailWarmPrint : mats.retailPrint)

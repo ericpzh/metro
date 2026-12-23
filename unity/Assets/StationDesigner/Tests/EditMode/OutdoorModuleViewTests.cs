@@ -230,10 +230,10 @@ public class OutdoorModuleViewTests {
     [Test]
     public void FenceVariantsSelectDifferentPrefabs() {
         var expected = new[] {
-            (variant: "", key: "fence", material: "glass", triangles: 360),
-            (variant: "glass", key: "fence", material: "glass", triangles: 360),
-            (variant: "iron", key: "fence-iron", material: "station-stainless-304", triangles: 768),
-            (variant: "gate", key: "fence-gate", material: "darkSteel", triangles: 432),
+            (variant: "", key: "fence", material: "glass", triangles: 488),
+            (variant: "glass", key: "fence", material: "glass", triangles: 488),
+            (variant: "iron", key: "fence-iron", material: "station-stainless-304", triangles: 1280),
+            (variant: "gate", key: "fence-gate", material: "darkSteel", triangles: 624),
         };
         var prefabs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in expected) {
@@ -262,7 +262,7 @@ public class OutdoorModuleViewTests {
         var steelVisual = ModuleViews.Resolve(steelBlue, lone, catalogue);
         Assert.AreEqual("fence-steel-blue", steelVisual.Key);
         var steelView = Build(steelBlue, steelVisual, lone);
-        Assert.AreEqual(1668, steelView.TriangleCount, "steel blue is not the BlueSteelFence model");
+        Assert.AreEqual(2724, steelView.TriangleCount, "steel blue is not the BlueSteelFence model");
         ExpectedPanelSize("fence-steel-blue", out var steelWidth, out var steelHeight);
         Assert.AreEqual(steelHeight, steelView.Bounds.size.y, .01f, "the steel-blue fence is the 2 m panel");
         Assert.AreEqual(steelWidth, Mathf.Max(steelView.Bounds.size.x, steelView.Bounds.size.z), .01f,

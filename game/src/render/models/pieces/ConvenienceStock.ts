@@ -25,7 +25,7 @@ function pillowBag(): THREE.BufferGeometry {
 
 function bottle(): THREE.BufferGeometry {
   const profile = [[0, -.5], [.38, -.5], [.5, -.43], [.5, .17], [.45, .26], [.23, .41], [.22, .5], [0, .5]]
-  return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), tierSegments(12, 6, 4)).rotateX(Math.PI / 2)
+  return new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), tierSegments(20, 6, 4)).rotateX(Math.PI / 2)
 }
 
 function sandwich(): THREE.BufferGeometry {

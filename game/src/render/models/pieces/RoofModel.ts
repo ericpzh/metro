@@ -224,8 +224,8 @@ export class RoofModel extends PieceBuilder {
         // lower access hatch, and upper bolted spider capital bracket on every canopy post.
         hw.box('darkSteel', x, y, 0.016, 0.30, 0.30, 0.032)
         if (isHighDetail()) {
-          hw.cyl('darkSteel', x, y, 0.056, CANOPY_POST_RADIUS + 0.026, 0.052, 'z', 14)
-          hw.cyl('black', x, y, 0.086, CANOPY_POST_RADIUS + 0.012, 0.010, 'z', 14)
+          hw.cyl('darkSteel', x, y, 0.056, CANOPY_POST_RADIUS + 0.026, 0.052, 'z', 24)
+          hw.cyl('black', x, y, 0.086, CANOPY_POST_RADIUS + 0.012, 0.010, 'z', 24)
           for (const sx of [-0.114, 0.114]) {
             for (const sy of [-0.114, 0.114]) {
               hw.cyl('steel', x + sx, y + sy, 0.035, 0.013, 0.006, 'z', 8)
@@ -238,8 +238,8 @@ export class RoofModel extends PieceBuilder {
           }
           // Subtle mid-shaft architectural collar ring + lower handhole cover on -y face.
           if (height > 1.8) {
-            hw.cyl('darkSteel', x, y, height * 0.55, CANOPY_POST_RADIUS + 0.012, 0.028, 'z', 14)
-            hw.cyl('black', x, y, height * 0.55, CANOPY_POST_RADIUS + 0.014, 0.006, 'z', 14)
+            hw.cyl('darkSteel', x, y, height * 0.55, CANOPY_POST_RADIUS + 0.012, 0.028, 'z', 24)
+            hw.cyl('black', x, y, height * 0.55, CANOPY_POST_RADIUS + 0.014, 0.006, 'z', 24)
             // Lower electrical handhole cover solidly embedded into the curved Ø 0.18 m post.
             hw.box('black', x, y - CANOPY_POST_RADIUS + 0.006, 0.65, 0.086, 0.018, 0.186)
             hw.box('darkSteel', x, y - CANOPY_POST_RADIUS - 0.004, 0.65, 0.076, 0.004, 0.176)
@@ -252,7 +252,7 @@ export class RoofModel extends PieceBuilder {
         if (height > 0.35) {
           hw.box('darkSteel', x, y, height - 0.014, 0.24, 0.24, 0.024)
           if (isHighDetail()) {
-            hw.cyl('darkSteel', x, y, height - 0.044, CANOPY_POST_RADIUS + 0.022, 0.040, 'z', 14)
+            hw.cyl('darkSteel', x, y, height - 0.044, CANOPY_POST_RADIUS + 0.022, 0.040, 'z', 24)
             for (const sx of [-0.086, 0.086]) {
               for (const sy of [-0.086, 0.086]) {
                 hw.cyl('steel', x + sx, y + sy, height - 0.032, 0.009, 0.012, 'z', 6)

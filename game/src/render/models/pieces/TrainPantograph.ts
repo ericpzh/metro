@@ -52,7 +52,7 @@ export function buildTrainPantograph(parent: THREE.Group, mats: ModelMaterials, 
     if (small && !isHighDetail()) return
     const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b)
     const length = from.distanceTo(to)
-    const part = mesh(new THREE.CylinderGeometry(endRadius, radius, length, tierSegments(12, 6, 4)), material, name)
+    const part = mesh(new THREE.CylinderGeometry(endRadius, radius, length, tierSegments(20, 6, 4)), material, name)
     part.position.copy(from).add(to).multiplyScalar(0.5)
     part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.sub(from).normalize())
     return part
@@ -65,7 +65,7 @@ export function buildTrainPantograph(parent: THREE.Group, mats: ModelMaterials, 
   const cable = (points: Point[], radius: number, material: THREE.Material, name: string) => {
     if (!isHighDetail()) return
     const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)))
-    return mesh(new THREE.TubeGeometry(curve, 20, radius, 5, false), material, name)
+    return mesh(new THREE.TubeGeometry(curve, 24, radius, 10, false), material, name)
   }
 
   // Four ceramic stacks carry a rectangular steel cradle. The flared sheds
@@ -81,7 +81,7 @@ export function buildTrainPantograph(parent: THREE.Group, mats: ModelMaterials, 
           new THREE.Vector2(0.135, z + .014), new THREE.Vector2(0.065, z + .0208))
       }
       profile.push(new THREE.Vector2(0.065, .17))
-      insulatorGeo = new THREE.LatheGeometry(profile, 12)
+      insulatorGeo = new THREE.LatheGeometry(profile, 24)
     } else {
       insulatorGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.154, tierSegments(12, 8, 4)).translate(0, .093, 0)
     }
@@ -117,7 +117,7 @@ export function buildTrainPantograph(parent: THREE.Group, mats: ModelMaterials, 
         const t = i / 120, angle = t * Math.PI * 24
         turns.push([-0.36 + t * 0.73, side * 0.22 + Math.cos(angle) * 0.047, roof + .31 + Math.sin(angle) * 0.047])
       }
-      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(turns.map(p => new THREE.Vector3(...p))), 120, 0.012, 4, false), mats.darkSteel, 'pantograph-tension-spring')
+      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(turns.map(p => new THREE.Vector3(...p))), 120, 0.012, 8, false), mats.darkSteel, 'pantograph-tension-spring')
     }
     tube([-0.49, side * 0.22, roof + .31], [-0.36, side * 0.22, roof + .31], 0.023, mats.steel, 'pantograph-spring-anchor')
     tube([0.37, side * 0.22, roof + .31], [foot[0], side * 0.22, foot[2]], 0.023, mats.steel, 'pantograph-spring-clevis')

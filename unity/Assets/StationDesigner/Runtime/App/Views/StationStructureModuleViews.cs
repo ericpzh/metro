@@ -1455,11 +1455,11 @@ namespace Metro.App.Views {
                                 float height = ridge - (ridge - StationStructureGeometry.TrussRoofEave) *
                                     Mathf.Abs(row - crestY) / (width * .5f) - StationStructureGeometry.CanopyRoofDrop - .1f;
                                 float rPost = StationStructureGeometry.CanopyPostRadius;
-                                parts.Cylinder(steel, new Vector3(x, 0f, row), rPost, Mathf.Max(0f, height), 12);
+                                parts.Cylinder(steel, new Vector3(x, 0f, row), rPost, Mathf.Max(0f, height), 24);
                                 if (detailed && height > .35f) {
                                     parts.Box(darkSteel, new Vector3(x, row, .016f), new Vector3(.30f, .30f, .032f));
-                                    parts.CylinderAxis(darkSteel, x, row, .056f, rPost + .026f, .052f, 2, 12);
-                                    parts.CylinderAxis(black, x, row, .086f, rPost + .012f, .010f, 2, 12);
+                                    parts.CylinderAxis(darkSteel, x, row, .056f, rPost + .026f, .052f, 2, 24);
+                                    parts.CylinderAxis(black, x, row, .086f, rPost + .012f, .010f, 2, 24);
                                     for (int sxi = -1; sxi <= 1; sxi += 2) {
                                         for (int syi = -1; syi <= 1; syi += 2) {
                                             parts.CylinderAxis(steel, x + sxi * .114f, row + syi * .114f, .035f, .013f, .006f, 2, 8);
@@ -1471,8 +1471,8 @@ namespace Metro.App.Views {
                                         parts.Box(darkSteel, new Vector3(x, row + s * .114f, .092f), new Vector3(.016f, .056f, .12f));
                                     }
                                     if (height > 1.8f) {
-                                        parts.CylinderAxis(darkSteel, x, row, height * .55f, rPost + .012f, .028f, 2, 12);
-                                        parts.CylinderAxis(black, x, row, height * .55f, rPost + .014f, .006f, 2, 12);
+                                        parts.CylinderAxis(darkSteel, x, row, height * .55f, rPost + .012f, .028f, 2, 24);
+                                        parts.CylinderAxis(black, x, row, height * .55f, rPost + .014f, .006f, 2, 24);
                                         parts.Box(black, new Vector3(x, row - rPost + .006f, .65f), new Vector3(.086f, .018f, .186f));
                                         parts.Box(darkSteel, new Vector3(x, row - rPost - .004f, .65f), new Vector3(.076f, .004f, .176f));
                                         for (int s = -1; s <= 1; s += 2) {
@@ -1480,7 +1480,7 @@ namespace Metro.App.Views {
                                         }
                                     }
                                     parts.Box(darkSteel, new Vector3(x, row, height - .014f), new Vector3(.24f, .24f, .024f));
-                                    parts.CylinderAxis(darkSteel, x, row, height - .044f, rPost + .022f, .040f, 2, 12);
+                                    parts.CylinderAxis(darkSteel, x, row, height - .044f, rPost + .022f, .040f, 2, 24);
                                     for (int sxi = -1; sxi <= 1; sxi += 2) {
                                         for (int syi = -1; syi <= 1; syi += 2) {
                                             parts.CylinderAxis(steel, x + sxi * .086f, row + syi * .086f, height - .032f, .009f, .012f, 2, 6);

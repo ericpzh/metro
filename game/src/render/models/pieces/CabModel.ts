@@ -171,10 +171,10 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
       g.add(mesh)
       return mesh
     }
-    axial(new THREE.ConeGeometry(0.105, 0.16, isHighDetail() ? 16 : 8), mats.steel, 0.79, -0.13, 0.35)
+    axial(new THREE.ConeGeometry(0.105, 0.16, isHighDetail() ? 24 : 8), mats.steel, 0.79, -0.13, 0.35)
     if (isHighDetail()) {
-      axial(new THREE.CylinderGeometry(0.09, 0.09, 0.012, 20), mats.black, 0.726, 0.13, 0.35)
-      const socket = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.018, 8, 20), mats.steel)
+      axial(new THREE.CylinderGeometry(0.09, 0.09, 0.012, 28), mats.black, 0.726, 0.13, 0.35)
+      const socket = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.018, 12, 28), mats.steel)
       socket.rotation.y = Math.PI / 2
       socket.position.set(nose + d * 0.74, 0.13, 0.35)
       g.add(socket)
@@ -186,7 +186,7 @@ export function buildCab(g: THREE.Group, mats: ModelMaterials, s: Stock, nose: n
           new THREE.Vector3(nose + d * 0.48, side * 0.31, 0.2),
           new THREE.Vector3(nose + d * 0.56, side * 0.28, 0.35),
         ])
-        g.add(new THREE.Mesh(new THREE.TubeGeometry(hose, 12, 0.023, 6, false), mats.rubber))
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(hose, 18, 0.023, 14, false), mats.rubber))
       }
     }
   }
