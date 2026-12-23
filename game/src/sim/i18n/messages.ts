@@ -265,8 +265,8 @@ export const messages = {
   start_showcase_switch: { zh: '切换到 {0}', en: 'Switch live showcase to {0}' },
   start_shot_tanwei_day: { zh: '早高峰 · 08:00', en: 'Morning Rush · 08:00' },
   start_shot_tanwei_night: { zh: '夜色 · 21:00', en: 'Nightfall · 21:00' },
-  start_shot_tianhe_platform: { zh: '11号线站台穿越', en: 'Line 11 Platform Flythrough' },
-  start_shot_tianhe_concourse: { zh: '换乘站厅穿越', en: 'Concourse Flythrough' },
+  start_shot_tianhe_platform: { zh: '11号线站台巡览', en: 'Line 11 Platform Flythrough' },
+  start_shot_tianhe_concourse: { zh: '换乘站厅巡览', en: 'Concourse Flythrough' },
   start_load_failed: { zh: '无法读取这个存档文件。', en: 'Could not read the save file.' },
   no_outdoor_surface_here: { zh: "这里没有可移除的人行道或草坪", en: "No matching sidewalk or lawn to remove here" },
   outdoor_surface_already_here: { zh: "这里已经铺设了人行道或草坪", en: "This surface is already covered" },
@@ -485,7 +485,7 @@ export const messages = {
   "material_metal": { "zh": "金属", "en": "Metal" },
   "material_wood": { "zh": "木材", "en": "Wood" },
   "material_ceiling": { "zh": "天花", "en": "Ceiling" },
-  "material_tile": { "zh": "砖", "en": "Tiles" },
+  "material_tile": { "zh": "砖瓦", "en": "Tiles" },
   "material_other": { "zh": "其他", "en": "Other" },
   "new_color": { "zh": "新颜色", "en": "New Color" },
   "marble": { "zh": "大理石", "en": "Marble" },
@@ -1184,7 +1184,7 @@ export const messages = {
     "en": "Section View"
   },
   "hide_ui_sky": { "zh": "远景风格", "en": "Backdrop" },
-  "sky_style_hint": { "zh": "拍照模式时可见", "en": "Visible in Photo mode" },
+  "sky_style_hint": { "zh": "拍照模式下可见", "en": "Visible in Photo mode" },
   "sky_clouds": { "zh": "云层", "en": "Clouds" },
   "sky_photo_credits": { "zh": "照片来源", "en": "Photo credits" },
   "sky_photo_now": { "zh": "照片", "en": "Photo" },
@@ -4227,7 +4227,7 @@ export const messages = {
   },
   "loading_language_detail": {
     "zh": "正在更新界面与车站标识，请稍候。",
-    "en": "Updating interface and station signs. Please wait."
+    "en": "Updating the interface and station signs. Please wait."
   },
   "cctv_standby": {
     "zh": "待机 / 无信号",
@@ -4242,32 +4242,32 @@ export const messages = {
     "en": "Walk mode"
   },
   "walk_drop_hint": {
-    "zh": "拖动或点击车站任意可行走地面放下小人开始漫步 · Q/E 切换楼层 · 右键或 Esc 取消",
-    "en": "Drop the figure onto any walkable floor to start walking · Q/E switch floor · Right-click or Esc to cancel"
+    "zh": "把小人拖到或点到任意可行走的地面上开始漫步 · Q/E 切换楼层 · 右键或 Esc 取消",
+    "en": "Drop the figure onto any walkable floor to start walking · Q/E Switch Floor · Right-click or Esc Cancel"
   },
   "walk_drop_invalid": {
     "zh": "此处无法站立，请放到可行走的地面、站台或楼梯上",
     "en": "Cannot stand here — drop onto a walkable floor, platform, or stair"
   },
   "walk_relocate": {
-    "zh": "重新投放",
+    "zh": "重新放置",
     "en": "Drop elsewhere"
   },
   "walk_controls_hint": {
-    "zh": "WASD 移动 · Shift 奔跑 · 鼠标转向 · 按住 Alt 释放鼠标点击 · E 乘坐电梯 · Space 播放/暂停 · Esc 退出",
-    "en": "WASD Move · Shift Sprint · Mouse Look · Hold Alt Free Mouse to Click · E Elevator · Space Play/Pause · Esc Exit"
+    "zh": "WASD 移动 · Shift 奔跑 · 鼠标转向 · 按住 Alt 呼出鼠标 · E 乘坐电梯 · Space 播放/暂停 · Esc 退出",
+    "en": "WASD Move · Shift Sprint · Mouse Look · Hold Alt: Free Mouse · E Take Elevator · Space Play/Pause · Esc Exit"
   },
   "walk_take_elevator": {
     "zh": "按 E 乘坐电梯",
-    "en": "Press E to take elevator"
+    "en": "Press E to take the elevator"
   },
   "walk_elevator_title": {
-    "zh": "电梯楼层",
+    "zh": "电梯",
     "en": "Elevator"
   },
   "walk_elevator_step_in": {
-    "zh": "电梯门已开，请步入轿厢或选择目标楼层",
-    "en": "Doors open — step inside or pick a destination floor"
+    "zh": "电梯门开了，走进去或选择要去的楼层",
+    "en": "Doors open — step inside or pick a floor"
   },
   "walk_elevator_moving_up": {
     "zh": "电梯上行中…",
@@ -4278,7 +4278,7 @@ export const messages = {
     "en": "Going down…"
   },
   "walk_elevator_closing": {
-    "zh": "电梯关门中…",
+    "zh": "电梯门正在关闭…",
     "en": "Closing doors…"
   },
   "walk_riding_escalator_up": {
