@@ -183,7 +183,7 @@ export interface WalkLiftOverride {
 
 export type WalkTransportKind = 'none' | 'stair' | 'escalator-up' | 'escalator-down' | 'walkway' | 'lift'
 
-export type WalkLiftPhase = 'none' | 'calling' | 'open' | 'closing' | 'riding'
+export type WalkLiftPhase = 'none' | 'selecting' | 'calling' | 'open' | 'closing' | 'riding'
 
 export interface WalkLiftSession {
   liftId: string
@@ -191,6 +191,7 @@ export interface WalkLiftSession {
   currentSurfaceZ: number
   targetLevelIndex: number
   currentLevelIndex: number
+  selectedLevelIndex: number
   door: number
   sideMask: number
   inside: boolean
@@ -225,6 +226,7 @@ export interface WalkHudState {
     dir: -1 | 0 | 1
     currentLevelIndex: number
     targetLevelIndex: number
+    selectedLevelIndex: number
     levels: ReadonlyArray<{ index: number; cellZ: number; label: string; current: boolean; target: boolean }>
   } | null
 }
@@ -322,35 +324,11 @@ export function buildWalkWorld(data: StationData): WalkWorld {
     }
 
     if (m.type === 'stair') {
-      if (m.cfg.block) {
-        const [fx, fy] = stairFacing(m.rot ?? 0)
-        const rx = fy
-        const ry = -fx
-        const cx = m.x + 0.5
-        const cy = m.y + 0.5
-        stairs.push({
-          id: m.id,
-          fromX: cx - fx * 0.5,
-          fromY: cy - fy * 0.5,
-          fromZ: m.z,
-          toX: cx + fx * 0.5,
-          toY: cy + fy * 0.5,
-          toZ: m.z + 1,
-          dirX: fx,
-          dirY: fy,
-          rightX: rx,
-          rightY: ry,
-          len: 1,
-          halfWidth: 0.48,
-          trim: 0,
-          isBlock: true,
-        })
-        continue
-      }
-
+      if (m.cfg.block && m.cfg.blockHeight === 0.5) continue
       const flights = stairFlights(m)
       const slides = stairFlightSlides(m)
       const halfWidth = Math.max(0.42, stairTreadWidth(m) / 2)
+      let addedFlight = false
       for (let i = 0; i < flights.length; i++) {
         const f = flights[i]
         const slide = slides[i]
@@ -364,6 +342,7 @@ export function buildWalkWorld(data: StationData): WalkWorld {
         const dy = toY - fromY
         const len = Math.hypot(dx, dy)
         if (len < 1e-4) continue
+        addedFlight = true
         const dirX = dx / len
         const dirY = dy / len
         const fromZ = f.from.z + 1 + exitLandingHeight(exits, f.from)
@@ -385,6 +364,32 @@ export function buildWalkWorld(data: StationData): WalkWorld {
           trim: stairTreadTrim(len),
           isBlock: false,
         })
+      }
+
+      if (!addedFlight && m.cfg.block) {
+        const [fx, fy] = stairFacing(m.rot ?? 0)
+        const rx = fy
+        const ry = -fx
+        const cx = m.x + 0.5
+        const cy = m.y + 0.5
+        stairs.push({
+          id: m.id,
+          fromX: cx - fx * 0.5,
+          fromY: cy - fy * 0.5,
+          fromZ: m.z + 1,
+          toX: cx + fx * 0.5,
+          toY: cy + fy * 0.5,
+          toZ: m.z + 2,
+          dirX: fx,
+          dirY: fy,
+          rightX: rx,
+          rightY: ry,
+          len: 1,
+          halfWidth: 0.48,
+          trim: 0,
+          isBlock: true,
+        })
+        continue
       }
 
       // Register intermediate turning-stair landing decks (half-metre or storey landings).
@@ -551,15 +556,32 @@ export function buildWalkWorld(data: StationData): WalkWorld {
 
     if (m.type === 'fence' || m.type === 'glass') {
       const rot = ((m.rot ?? 0) % 4 + 4) % 4
-      const alongX = rot % 2 === 0
       const span = m.type === 'glass' ? (m.w ?? 1) : 1
       const cx = m.x + 0.5
       const cy = m.y + 0.5
       const halfT = 0.08
-      const x0 = alongX ? m.x : cx - halfT
-      const x1 = alongX ? m.x + span : cx + halfT
-      const y0 = alongX ? cy - halfT : m.y
-      const y1 = alongX ? cy + halfT : m.y + span
+      let x0: number, x1: number, y0: number, y1: number
+      if (rot === 0) {
+        x0 = m.x
+        x1 = m.x + span
+        y0 = cy - halfT
+        y1 = cy + halfT
+      } else if (rot === 2) {
+        x0 = m.x + 1 - span
+        x1 = m.x + 1
+        y0 = cy - halfT
+        y1 = cy + halfT
+      } else if (rot === 1) {
+        x0 = cx - halfT
+        x1 = cx + halfT
+        y0 = m.y
+        y1 = m.y + span
+      } else {
+        x0 = cx - halfT
+        x1 = cx + halfT
+        y0 = m.y + 1 - span
+        y1 = m.y + 1
+      }
       const glassHeight = m.type === 'glass' ? (m.cfg.curtainHeight ?? 3) : 1.4
       addObstacle(obstaclesByBucket, {
         x0,
@@ -621,7 +643,7 @@ function cellBlocksAtPoint(cell: Cell, px: number, py: number, footZ: number): b
   if (cell.fill === 'void') return false
   if (cellHasTag(cell, 'suspended-ceiling') || cellHasTag(cell, 'opening-ceiling')) return false
   const cellTop = cell.z + 1
-  if (cellTop <= footZ + 0.15 || cell.z >= footZ + 1.68) return false
+  if (cellTop <= footZ + WALK_MAX_STEP_UP || cell.z >= footZ + 1.68) return false
   const shape = shapeOf(cell)
   if (!shape) return true
   const lx = px - cell.x
@@ -658,10 +680,68 @@ function cellBlocksAtPoint(cell: Cell, px: number, py: number, footZ: number): b
   return false
 }
 
-function hasClearHeadroom(world: WalkWorld, x: number, y: number, footZ: number, activeLiftId: string | null): boolean {
+/** True when grid cell `(gx, gy, z)` lies inside a stair or escalator ramp's carved headroom shaft. */
+function isCellCarvedByRamp(world: WalkWorld, gx: number, gy: number, z: number): boolean {
+  const cx = gx + 0.5
+  const cy = gy + 0.5
+  for (const belt of world.belts) {
+    const rx = cx - belt.fromX
+    const ry = cy - belt.fromY
+    const u = rx * belt.dirX + ry * belt.dirY
+    if (u < -0.55 || u > belt.len + 0.55) continue
+    const v = rx * belt.rightX + ry * belt.rightY
+    if (Math.abs(v) > belt.halfWidth + 0.18) continue
+    let rampZ = belt.fromZ
+    if (belt.kind !== 'walkway' && Math.abs(belt.toZ - belt.fromZ) >= 1e-4) {
+      const uClamped = Math.max(0, Math.min(belt.len, u))
+      const uIncline = Math.max(0, Math.min(belt.len - 2 * belt.inclineInset, uClamped - belt.inclineInset))
+      const along = belt.horizontalPerM > 1e-4 ? uIncline / belt.horizontalPerM : 0
+      const rise = escalatorStepHeight(along, belt.inclineLen, belt.risePerM, belt.horizontalPerM)
+      rampZ = belt.toZ >= belt.fromZ ? belt.fromZ + rise : belt.fromZ - rise
+    }
+    if (z + 1 > rampZ - 0.15 && z < rampZ + 2.45) return true
+  }
+  for (const flight of world.stairs) {
+    const rx = cx - flight.fromX
+    const ry = cy - flight.fromY
+    const u = rx * flight.dirX + ry * flight.dirY
+    const endPad = flight.isBlock ? 0.2 : 0.55
+    if (u < -endPad || u > flight.len + endPad) continue
+    const v = rx * flight.rightX + ry * flight.rightY
+    if (Math.abs(v) > flight.halfWidth + 0.18) continue
+    let rampZ: number
+    if (flight.isBlock) {
+      const t = Math.max(0, Math.min(1, u / flight.len))
+      rampZ = flight.fromZ + (flight.toZ - flight.fromZ) * t
+    } else if (u <= flight.trim) {
+      rampZ = flight.fromZ
+    } else if (u >= flight.len - flight.trim) {
+      rampZ = flight.toZ
+    } else {
+      const span = Math.max(1e-4, flight.len - 2 * flight.trim)
+      rampZ = flight.fromZ + (flight.toZ - flight.fromZ) * ((u - flight.trim) / span)
+    }
+    if (z + 1 > rampZ - 0.15 && z < rampZ + 2.45) return true
+  }
+  for (const box of world.stairLandings) {
+    if (cx >= box.x0 - 0.18 && cx <= box.x1 + 0.18 && cy >= box.y0 - 0.18 && cy <= box.y1 + 0.18) {
+      if (z + 1 > box.surfaceZ - 0.15 && z < box.surfaceZ + 2.45) return true
+    }
+  }
+  return false
+}
+
+function hasClearHeadroom(
+  world: WalkWorld,
+  x: number,
+  y: number,
+  footZ: number,
+  activeLiftId: string | null,
+  onRamp = false,
+): boolean {
   const cx = Math.floor(x)
   const cy = Math.floor(y)
-  const zMin = Math.floor(footZ + 0.2)
+  const zMin = Math.floor(footZ + WALK_MAX_STEP_UP)
   const zMax = Math.floor(footZ + 1.55)
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
@@ -672,11 +752,12 @@ function hasClearHeadroom(world: WalkWorld, x: number, y: number, footZ: number,
       const nearY = Math.max(gy, Math.min(y, gy + 1))
       if ((x - nearX) ** 2 + (y - nearY) ** 2 > WALK_RADIUS * WALK_RADIUS) continue
       for (let z = zMin; z <= zMax; z++) {
+        if (onRamp && isCellCarvedByRamp(world, gx, gy, z)) continue
         const cell = world.cells.get(packKey(gx, gy, z))
         if (cell && cellBlocksAtPoint(cell, x, y, footZ)) return false
         if (z === GROUND_Z && !cell && !world.groundHoles.has(packKey(gx, gy, GROUND_Z))) {
           if (virtualSolidAt(world.cellList, world.modules, gx, gy, GROUND_Z) && !groundHoleAt(world.cellList, world.modules, gx, gy)) {
-            if (GROUND_Z + 1 > footZ + 0.25 && GROUND_Z < footZ + 1.65) return false
+            if (GROUND_Z + 1 > footZ + WALK_MAX_STEP_UP && GROUND_Z < footZ + 1.65) return false
           }
         }
       }
@@ -709,7 +790,7 @@ function sampleStairHeight(flight: WalkStairFlight, x: number, y: number): { z: 
   const ry = y - flight.fromY
   const u = rx * flight.dirX + ry * flight.dirY
   const v = rx * flight.rightX + ry * flight.rightY
-  const endPad = flight.isBlock ? 0.15 : 0.45
+  const endPad = flight.isBlock ? 0.15 : 0.55
   if (u < -endPad || u > flight.len + endPad) return null
   if (Math.abs(v) > flight.halfWidth + 0.08) return null
   const insideCore = u >= -0.05 && u <= flight.len + 0.05 && Math.abs(v) <= flight.halfWidth + 0.04
@@ -729,7 +810,7 @@ function sampleBeltHeight(belt: WalkBelt, x: number, y: number): { z: number; u:
   const ry = y - belt.fromY
   const u = rx * belt.dirX + ry * belt.dirY
   const v = rx * belt.rightX + ry * belt.rightY
-  if (u < -0.25 || u > belt.len + 0.25) return null
+  if (u < -0.55 || u > belt.len + 0.55) return null
   if (Math.abs(v) > belt.halfWidth + 0.12) return null
   const insideCore = u >= -0.05 && u <= belt.len + 0.05 && Math.abs(v) <= belt.halfWidth + 0.06
   if (belt.kind === 'walkway' || Math.abs(belt.toZ - belt.fromZ) < 1e-4) {
@@ -835,7 +916,7 @@ export function validateWalkDrop(world: WalkWorld, x: number, y: number, hitZ: n
     const meta = nearestFloorMeta(hitZ - 1, world.floors, world.levelBase, world.storeyHeight)
     return { valid: false, x, y, footZ: hitZ, ...meta }
   }
-  const clear = hasClearHeadroom(world, x, y, surface.z, null)
+  const clear = hasClearHeadroom(world, x, y, surface.z, null, surface.kind !== 'none')
   const meta = nearestFloorMeta(surface.z - 1, world.floors, world.levelBase, world.storeyHeight)
   return {
     valid: clear,
@@ -929,15 +1010,28 @@ export class WalkSession {
     return [this.x, this.y, this.footZ + WALK_EYE_HEIGHT + this.bobOffset]
   }
 
-  /** Interactive elevator call / door open triggered by pressing `E` or clicking prompt. */
+  /** True while the elevator floor-selector modal is open (WASD + mouse pick a floor). */
+  get isLiftSelecting(): boolean {
+    return this.liftSession?.phase === 'selecting'
+  }
+
+  /** Interactive elevator menu / confirmation triggered by pressing `E` or clicking prompt. */
   interactElevator(): boolean {
     if (this.liftSession) {
       const lift = this.world.liftsById.get(this.liftSession.liftId)
       if (!lift) return false
-      // If inside a 2-floor lift with doors open, pressing E rides straight to the other floor!
-      if (this.liftSession.inside && this.liftSession.phase === 'open' && lift.levels.length === 2) {
-        const other = this.liftSession.currentLevelIndex === 0 ? 1 : 0
-        return this.selectLiftFloor(other)
+      if (this.liftSession.phase === 'selecting') {
+        return this.confirmLiftSelection()
+      }
+      // Inside cabin after arriving: pressing E reopens the floor selector
+      if (this.liftSession.phase === 'open') {
+        const nextIdx =
+          this.liftSession.currentLevelIndex + 1 < lift.levels.length
+            ? this.liftSession.currentLevelIndex + 1
+            : Math.max(0, this.liftSession.currentLevelIndex - 1)
+        this.liftSession.selectedLevelIndex = nextIdx
+        this.liftSession.phase = 'selecting'
+        return true
       }
       return false
     }
@@ -945,12 +1039,17 @@ export class WalkSession {
     const near = findNearbyLift(this.world, this.x, this.y, this.footZ)
     if (!near) return false
     const lvl = near.lift.levels[near.levelIndex]
+    const defaultTarget =
+      near.levelIndex + 1 < near.lift.levels.length
+        ? near.levelIndex + 1
+        : Math.max(0, near.levelIndex - 1)
     this.liftSession = {
       liftId: near.lift.id,
-      phase: 'open',
+      phase: 'selecting',
       currentSurfaceZ: lvl.surfaceZ,
       targetLevelIndex: near.levelIndex,
       currentLevelIndex: near.levelIndex,
+      selectedLevelIndex: defaultTarget,
       door: 0,
       sideMask: lvl.doorMask || near.sideMask,
       inside: false,
@@ -960,7 +1059,49 @@ export class WalkSession {
     return true
   }
 
-  /** Choose a destination floor index (`0..levels.length-1`) while inside/using an elevator. */
+  /** Move the highlighted floor in the elevator selector (`+1` = one floor up, `-1` = one floor down). */
+  stepLiftSelection(delta: number): boolean {
+    const sess = this.liftSession
+    if (!sess || sess.phase !== 'selecting') return false
+    const lift = this.world.liftsById.get(sess.liftId)
+    if (!lift || lift.levels.length === 0) return false
+    const len = lift.levels.length
+    const step = delta >= 0 ? 1 : -1
+    sess.selectedLevelIndex = ((sess.selectedLevelIndex + step) % len + len) % len
+    return true
+  }
+
+  /** Directly highlight a floor index in the elevator selector (e.g. on mouse hover). */
+  setLiftSelection(levelIndex: number): boolean {
+    const sess = this.liftSession
+    if (!sess || sess.phase !== 'selecting') return false
+    const lift = this.world.liftsById.get(sess.liftId)
+    if (!lift || levelIndex < 0 || levelIndex >= lift.levels.length) return false
+    sess.selectedLevelIndex = levelIndex
+    return true
+  }
+
+  /** Confirm the currently highlighted floor in the elevator selector. */
+  confirmLiftSelection(): boolean {
+    const sess = this.liftSession
+    if (!sess || sess.phase !== 'selecting') return false
+    return this.selectLiftFloor(sess.selectedLevelIndex)
+  }
+
+  /** Cancel the elevator floor selector (Esc) and return to normal walking. */
+  cancelLiftSelection(): boolean {
+    const sess = this.liftSession
+    if (!sess || sess.phase !== 'selecting') return false
+    if (sess.inside) {
+      sess.phase = 'open'
+    } else {
+      this.liftSession = null
+      this.transport = 'none'
+    }
+    return true
+  }
+
+  /** Choose a destination floor index (`0..levels.length-1`), teleport into fixed cabin position, and ride. */
   selectLiftFloor(levelIndex: number): boolean {
     const sess = this.liftSession
     if (!sess) return false
@@ -968,20 +1109,30 @@ export class WalkSession {
     if (!lift || levelIndex < 0 || levelIndex >= lift.levels.length) return false
     if (sess.phase === 'riding' || sess.phase === 'closing') return false
     if (levelIndex === sess.currentLevelIndex) {
-      // Already on this floor: ensure doors open
-      sess.phase = 'open'
+      // Choosing the current floor cancels selection and returns to normal movement
+      if (sess.inside) {
+        sess.phase = 'open'
+      } else {
+        this.liftSession = null
+        this.transport = 'none'
+      }
       return true
     }
-    // Gently pull the player inside the cabin centre if they selected a floor right at the threshold
-    if (!sess.inside) {
-      this.x = lift.cx
-      this.y = lift.cy
-      this.footZ = sess.currentSurfaceZ
-      sess.inside = true
-    }
+    // Teleport player to the fixed elevator cabin centre facing the destination door
+    this.x = lift.cx
+    this.y = lift.cy
+    this.footZ = sess.currentSurfaceZ
+    sess.inside = true
+    const destLvl = lift.levels[levelIndex]
+    const faceSign = destLvl.front ? 1 : destLvl.back ? -1 : (sess.sideMask & 2) && !(sess.sideMask & 1) ? -1 : 1
+    this.yaw = Math.atan2(lift.doorDirY * faceSign, lift.doorDirX * faceSign)
+    this.pitch = 0
+
     sess.targetLevelIndex = levelIndex
+    sess.selectedLevelIndex = levelIndex
+    sess.door = Math.max(sess.door, 0.75)
     sess.phase = 'closing'
-    sess.dir = lift.levels[levelIndex].surfaceZ >= sess.currentSurfaceZ ? 1 : -1
+    sess.dir = destLvl.surfaceZ >= sess.currentSurfaceZ ? 1 : -1
     return true
   }
 
@@ -1088,9 +1239,15 @@ export class WalkSession {
     this.transport = 'lift'
     this.bobOffset *= Math.max(0, 1 - dt * 10)
 
+    if (sess.phase === 'selecting') {
+      // Hold player frozen while choosing a floor; smoothly open the landing doors as visual cue.
+      sess.door = Math.min(1, sess.door + dt / WALK_LIFT_DOOR_TIME)
+      return
+    }
+
     if (sess.phase === 'open') {
       sess.door = Math.min(1, sess.door + dt / WALK_LIFT_DOOR_TIME)
-      // Allow player to walk freely in and out while doors are opening/open!
+      // Arrived at destination floor: player can walk straight out of the open cabin onto the floor.
       const fwdX = Math.cos(this.yaw)
       const fwdY = Math.sin(this.yaw)
       const rightX = fwdY
@@ -1103,7 +1260,7 @@ export class WalkSession {
         const sc = Math.min(1, mag) * speed / mag
         mx *= sc * dt
         my *= sc * dt
-        const canCross = sess.door >= 0.45
+        const canCross = sess.door >= 0.35
         if (!this.tryMoveInLiftMode(lift, sess, this.x + mx, this.y + my, canCross)) {
           if (!this.tryMoveInLiftMode(lift, sess, this.x + mx, this.y, canCross)) {
             this.tryMoveInLiftMode(lift, sess, this.x, this.y + my, canCross)
@@ -1112,12 +1269,12 @@ export class WalkSession {
       }
       const nowInside = pointInsideLiftCabin(lift, this.x, this.y, 0.02)
       sess.inside = nowInside
-      // If player walked well away from the elevator outside, release the override cleanly
+      // Once the player steps out past the threshold onto the destination floor, release lift control cleanly.
       if (!nowInside) {
         const distFromShaft = Math.hypot(this.x - lift.cx, this.y - lift.cy)
-        if (distFromShaft > lift.half + WALK_LIFT_PROMPT_DIST + 0.65) {
-          sess.phase = 'closing'
-          sess.targetLevelIndex = sess.currentLevelIndex
+        if (distFromShaft > lift.half + 0.45) {
+          this.liftSession = null
+          this.transport = 'none'
         }
       }
       return
@@ -1125,9 +1282,13 @@ export class WalkSession {
 
     if (sess.phase === 'closing') {
       sess.door = Math.max(0, sess.door - dt / WALK_LIFT_DOOR_TIME)
+      if (sess.inside) {
+        this.x = lift.cx
+        this.y = lift.cy
+        this.footZ = sess.currentSurfaceZ
+      }
       if (sess.door <= 0) {
         if (!sess.inside || sess.targetLevelIndex === sess.currentLevelIndex) {
-          // Released after stepping out
           this.liftSession = null
           this.transport = 'none'
           return
@@ -1143,17 +1304,10 @@ export class WalkSession {
       const diff = targetZ - sess.currentSurfaceZ
       const step = Math.sign(diff) * Math.min(Math.abs(diff), WALK_LIFT_SPEED * dt)
       sess.currentSurfaceZ += step
+      // Lock player to fixed elevator cabin centre while riding (camera remains free to rotate via mouse).
+      this.x = lift.cx
+      this.y = lift.cy
       this.footZ = sess.currentSurfaceZ
-      // Allow small movement inside closed cabin while riding
-      const fwdX = Math.cos(this.yaw)
-      const fwdY = Math.sin(this.yaw)
-      const rightX = fwdY
-      const rightY = -fwdX
-      const mx = (fwdX * input.forward + rightX * input.right) * 1.4 * dt
-      const my = (fwdY * input.forward + rightY * input.right) * 1.4 * dt
-      const pad = WALK_RADIUS + 0.14
-      this.x = Math.max(lift.x + pad, Math.min(lift.x + lift.size - pad, this.x + mx))
-      this.y = Math.max(lift.y + pad, Math.min(lift.y + lift.size - pad, this.y + my))
 
       if (Math.abs(targetZ - sess.currentSurfaceZ) < 1e-3) {
         sess.currentSurfaceZ = targetZ
@@ -1192,7 +1346,13 @@ export class WalkSession {
   private tryMove(nx: number, ny: number, ignoreLiftId: string | null): boolean {
     const surf = sampleWalkSurface(this.world, nx, ny, this.footZ)
     if (!surf) return false
-    if (!hasClearHeadroom(this.world, nx, ny, surf.z, ignoreLiftId)) return false
+    const onRamp =
+      surf.kind !== 'none' ||
+      this.transport === 'stair' ||
+      this.transport === 'escalator-up' ||
+      this.transport === 'escalator-down' ||
+      this.transport === 'walkway'
+    if (!hasClearHeadroom(this.world, nx, ny, surf.z, ignoreLiftId, onRamp)) return false
     this.x = nx
     this.y = ny
     this.footZ = surf.z
@@ -1215,12 +1375,15 @@ export class WalkSession {
           dir: this.liftSession.dir,
           currentLevelIndex: this.liftSession.currentLevelIndex,
           targetLevelIndex: this.liftSession.targetLevelIndex,
+          selectedLevelIndex: this.liftSession.selectedLevelIndex,
           levels: lift.levels.map((lvl, index) => ({
             index,
             cellZ: lvl.cellZ,
             label: lvl.label,
             current: index === this.liftSession!.currentLevelIndex,
-            target: index === this.liftSession!.targetLevelIndex && this.liftSession!.phase !== 'open',
+            target:
+              index === this.liftSession!.targetLevelIndex &&
+              (this.liftSession!.phase === 'closing' || this.liftSession!.phase === 'riding'),
           })),
         }
       }

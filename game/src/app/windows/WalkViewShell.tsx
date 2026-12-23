@@ -15,6 +15,8 @@ export interface WalkViewShellProps {
   onRelocate: () => void
   onInteractElevator: () => void
   onSelectLiftFloor: (levelIndex: number) => void
+  onHoverLiftFloor?: (levelIndex: number) => void
+  onCancelLift?: () => void
 }
 
 /**
@@ -30,6 +32,8 @@ export function WalkViewShell({
   onRelocate,
   onInteractElevator,
   onSelectLiftFloor,
+  onHoverLiftFloor,
+  onCancelLift,
 }: WalkViewShellProps): React.ReactElement {
   useLanguage()
 
@@ -45,10 +49,15 @@ export function WalkViewShell({
   // Display elevator buttons top-floor first (matching physical elevator panels),
   // with 1-based keyboard shortcuts matching the displayed top-to-bottom order.
   const activeLift = hud.activeLift
+  const isSelectingLift = activeLift?.phase === 'selecting'
+  const showLiftPanel = Boolean(
+    activeLift && (activeLift.phase === 'selecting' || activeLift.phase === 'closing' || activeLift.phase === 'riding'),
+  )
   const liftButtons = activeLift
     ? [...activeLift.levels].reverse().map((lvl, displayIdx) => ({
         ...lvl,
         shortcut: displayIdx + 1,
+        selected: isSelectingLift && lvl.index === activeLift.selectedLevelIndex,
       }))
     : []
 
@@ -123,14 +132,33 @@ export function WalkViewShell({
           </button>
         )}
 
-        {activeLift && (
+        {activeLift && activeLift.phase === 'open' && (
+          <div className="walkStatusPill" role="status">
+            {t('walk_elevator_arrived')}
+          </div>
+        )}
+
+        {showLiftPanel && activeLift && (
           <aside
-            className="walkElevatorPanel"
+            className={`walkElevatorPanel${isSelectingLift ? ' selecting' : ''}`}
             aria-label={t('walk_elevator_title')}
             onPointerDown={(e) => e.stopPropagation()}
           >
             <div className="walkElevatorHeader">
-              <strong>{t('walk_elevator_title')}</strong>
+              <div className="walkElevatorHeaderRow">
+                <strong>{t('walk_elevator_title')}</strong>
+                {isSelectingLift && onCancelLift && (
+                  <button
+                    type="button"
+                    className="walkElevatorClose"
+                    onClick={onCancelLift}
+                    aria-label={t('cancel')}
+                    title="Esc"
+                  >
+                    {'×'}
+                  </button>
+                )}
+              </div>
               <span>{elevatorStatus}</span>
             </div>
             <div className="walkElevatorButtons">
@@ -138,12 +166,16 @@ export function WalkViewShell({
                 <button
                   key={btn.index}
                   type="button"
-                  className={`walkElevatorBtn${btn.current ? ' current' : ''}${btn.target ? ' target' : ''}`}
-                  disabled={activeLift.phase === 'riding' || activeLift.phase === 'closing'}
+                  className={`walkElevatorBtn${btn.current ? ' current' : ''}${btn.target ? ' target' : ''}${btn.selected ? ' selected' : ''}`}
+                  disabled={!isSelectingLift}
+                  onMouseEnter={() => { if (isSelectingLift) onHoverLiftFloor?.(btn.index) }}
                   onClick={() => onSelectLiftFloor(btn.index)}
                 >
                   {btn.shortcut <= 9 && <kbd>{btn.shortcut}</kbd>}
-                  <span className="walkElevatorFloorLabel">{btn.label}</span>
+                  <span className="walkElevatorFloorLabel">
+                    {btn.selected ? '▸ ' : ''}
+                    {btn.label}
+                  </span>
                   <span className="walkElevatorFloorZ">
                     {btn.cellZ > 0 ? `+${btn.cellZ}` : btn.cellZ} m
                   </span>

@@ -396,9 +396,31 @@ namespace Metro.App {
             walkSession.LookBy(dx, dy, sensitivity);
         }
 
+        public bool IsLiftSelecting => IsWalking && walkSession != null && walkSession.IsLiftSelecting;
+
         public bool InteractElevator() {
             if (!IsWalking || walkSession == null) return false;
             return walkSession.InteractElevator();
+        }
+
+        public bool StepLiftSelection(int delta) {
+            if (!IsWalking || walkSession == null) return false;
+            return walkSession.StepLiftSelection(delta);
+        }
+
+        public bool SetLiftSelection(int levelIndex) {
+            if (!IsWalking || walkSession == null) return false;
+            return walkSession.SetLiftSelection(levelIndex);
+        }
+
+        public bool ConfirmLiftSelection() {
+            if (!IsWalking || walkSession == null) return false;
+            return walkSession.ConfirmLiftSelection();
+        }
+
+        public bool CancelLiftSelection() {
+            if (!IsWalking || walkSession == null) return false;
+            return walkSession.CancelLiftSelection();
         }
 
         public bool SelectLiftFloor(int levelIndex) {
@@ -581,6 +603,7 @@ namespace Metro.App {
                 }
                 if (!string.IsNullOrEmpty(hud.ActiveLiftId)) {
                     string lp = hud.ActiveLiftPhase switch {
+                        StationWalkLiftPhase.Selecting => "selecting",
                         StationWalkLiftPhase.Calling => "calling",
                         StationWalkLiftPhase.Open => "open",
                         StationWalkLiftPhase.Closing => "closing",
@@ -605,6 +628,7 @@ namespace Metro.App {
                         ["dir"] = hud.ActiveLiftDir,
                         ["currentLevelIndex"] = hud.ActiveLiftCurrentLevelIndex,
                         ["targetLevelIndex"] = hud.ActiveLiftTargetLevelIndex,
+                        ["selectedLevelIndex"] = hud.ActiveLiftSelectedLevelIndex,
                         ["levels"] = levels,
                     };
                 }
@@ -934,6 +958,22 @@ namespace Metro.App {
                     return true;
                 case "walk.liftFloor":
                     walk.SelectLiftFloor((int)Math.Round(Num(p, "levelIndex", -1)));
+                    payload["walk"] = walk.BuildStatePayload();
+                    return true;
+                case "walk.liftStep":
+                    walk.StepLiftSelection((int)Math.Round(Num(p, "delta", 0)));
+                    payload["walk"] = walk.BuildStatePayload();
+                    return true;
+                case "walk.liftHover":
+                    walk.SetLiftSelection((int)Math.Round(Num(p, "levelIndex", -1)));
+                    payload["walk"] = walk.BuildStatePayload();
+                    return true;
+                case "walk.liftConfirm":
+                    walk.ConfirmLiftSelection();
+                    payload["walk"] = walk.BuildStatePayload();
+                    return true;
+                case "walk.liftCancel":
+                    walk.CancelLiftSelection();
                     payload["walk"] = walk.BuildStatePayload();
                     return true;
                 case "walk.cursorLock":

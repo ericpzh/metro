@@ -4266,8 +4266,12 @@ export const messages = {
     "en": "Elevator"
   },
   "walk_elevator_step_in": {
-    "zh": "电梯门开了，走进去或选择要去的楼层",
-    "en": "Doors open — step inside or pick a floor"
+    "zh": "WASD / 鼠标选择楼层 · Enter/E 确认 · Esc 取消",
+    "en": "WASD / Mouse pick floor · Enter/E Confirm · Esc Cancel"
+  },
+  "walk_elevator_arrived": {
+    "zh": "已到达，请走出电梯 · 按 E 重新选层",
+    "en": "Arrived — step out or press E for another floor"
   },
   "walk_elevator_moving_up": {
     "zh": "电梯上行中…",

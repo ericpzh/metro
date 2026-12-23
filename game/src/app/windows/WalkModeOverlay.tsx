@@ -23,7 +23,7 @@ import { WalkViewShell } from './WalkViewShell.tsx'
 
 function hudFingerprint(h: WalkHudState): string {
   const liftKey = h.activeLift
-    ? `a:${h.activeLift.id}:${h.activeLift.phase}:${h.activeLift.inside ? 1 : 0}:${h.activeLift.currentLevelIndex}:${h.activeLift.targetLevelIndex}:${h.activeLift.dir}`
+    ? `a:${h.activeLift.id}:${h.activeLift.phase}:${h.activeLift.inside ? 1 : 0}:${h.activeLift.currentLevelIndex}:${h.activeLift.targetLevelIndex}:${h.activeLift.selectedLevelIndex}:${h.activeLift.dir}`
     : h.nearbyLift
       ? `n:${h.nearbyLift.id}:${h.nearbyLift.currentLevelIndex}`
       : 'none'
@@ -66,6 +66,7 @@ export function WalkModeOverlay({
   const lastHudKeyRef = useRef('')
   const [altHeld, setAltHeld] = useState(false)
   const altHeldRef = useRef(false)
+  const syncFreeMouseRef = useRef<(() => void) | null>(null)
   const intentionalUnlockRef = useRef(false)
   const wasLockedRef = useRef(false)
   const keysRef = useRef<Set<string>>(new Set())
@@ -263,27 +264,46 @@ export function WalkModeOverlay({
         lastHudKeyRef.current = fp
         setHud(nextHud)
       }
+      syncFreeMouse()
     }
 
     let lastFreeMouse: { x: number; y: number } | null = null
+    let effectiveFreeMouse = false
 
-    const setFreeMouseMode = (free: boolean): void => {
-      altHeldRef.current = free
+    const applyFreeMouseState = (free: boolean): void => {
+      if (free === effectiveFreeMouse) return
+      effectiveFreeMouse = free
       setAltHeld(free)
       lastFreeMouse = null
       document.body.classList.toggle('walkLookCursor', !free)
       if (free) {
+        keysRef.current.clear()
         if (document.pointerLockElement === canvas) {
           intentionalUnlockRef.current = true
           try { document.exitPointerLock() } catch { /* ignore */ }
         }
       } else {
-        // Blur any button clicked while Alt was held so Space never re-clicks it
+        // Blur any button clicked while free cursor was active so Space never re-clicks it
         if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
           document.activeElement.blur()
         }
         requestLock()
       }
+    }
+
+    const syncFreeMouse = (): void => {
+      applyFreeMouseState(altHeldRef.current || session.isLiftSelecting)
+    }
+    syncFreeMouseRef.current = syncFreeMouse
+
+    const flushHud = (): void => {
+      const nextHud = session.hudState()
+      const fp = hudFingerprint(nextHud)
+      if (fp !== lastHudKeyRef.current) {
+        lastHudKeyRef.current = fp
+        setHud(nextHud)
+      }
+      syncFreeMouse()
     }
 
     const onPointerLockChange = (): void => {
@@ -295,10 +315,10 @@ export function WalkModeOverlay({
         return
       }
       // Browser consumes Esc to exit Pointer Lock without firing keydown('Escape').
-      // If lock dropped while focused without holding Alt, exit Walk Mode immediately.
+      // If lock dropped while focused without Alt or elevator selection, exit Walk Mode immediately.
       const wasLocked = wasLockedRef.current
       wasLockedRef.current = false
-      if (wasLocked && !intentionalUnlockRef.current && !altHeldRef.current && document.hasFocus() && document.visibilityState === 'visible') {
+      if (wasLocked && !intentionalUnlockRef.current && !effectiveFreeMouse && document.hasFocus() && document.visibilityState === 'visible') {
         exitWalk(false)
       }
       intentionalUnlockRef.current = false
@@ -310,11 +330,11 @@ export function WalkModeOverlay({
         lastFreeMouse = null
         return
       }
-      if (altHeldRef.current) {
+      if (effectiveFreeMouse) {
         lastFreeMouse = null
         return
       }
-      // Seamless fallback while browser pointer-lock cooldown clears after releasing Alt
+      // Seamless fallback while browser pointer-lock cooldown clears after releasing Alt or picking a floor
       if (lastFreeMouse !== null) {
         const dx = e.clientX - lastFreeMouse.x
         const dy = e.clientY - lastFreeMouse.y
@@ -326,7 +346,7 @@ export function WalkModeOverlay({
     }
 
     const onCanvasPointerDown = (e: PointerEvent): void => {
-      if (altHeldRef.current) return
+      if (effectiveFreeMouse) return
       if (document.pointerLockElement !== canvas) {
         requestLock()
       }
@@ -343,16 +363,12 @@ export function WalkModeOverlay({
         e.preventDefault()
         e.stopImmediatePropagation()
         if (e.type === 'keydown' && !altHeldRef.current) {
-          setFreeMouseMode(true)
+          altHeldRef.current = true
+          syncFreeMouse()
         } else if (e.type === 'keyup' && altHeldRef.current) {
-          setFreeMouseMode(false)
+          altHeldRef.current = false
+          syncFreeMouse()
         }
-        return
-      }
-      if (e.type === 'keydown' && e.key === 'Escape') {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        exitWalk(false)
         return
       }
       if (e.type === 'keydown' && !e.repeat && (e.code === 'Space' || e.key === ' ')) {
@@ -362,13 +378,66 @@ export function WalkModeOverlay({
         st.setPlaying(!st.playing)
         return
       }
+
+      // While the elevator floor menu is open, force floor selection:
+      // WASD / Arrows move the selector, Enter / E / 1..9 confirm, Esc cancels the menu.
+      if (session.isLiftSelecting) {
+        e.stopImmediatePropagation()
+        if (e.type !== 'keydown') return
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          session.cancelLiftSelection()
+          flushHud()
+          return
+        }
+        if (key === 'w' || key === 'arrowup' || key === 'a' || key === 'arrowleft') {
+          e.preventDefault()
+          session.stepLiftSelection(1)
+          flushHud()
+          return
+        }
+        if (key === 's' || key === 'arrowdown' || key === 'd' || key === 'arrowright') {
+          e.preventDefault()
+          session.stepLiftSelection(-1)
+          flushHud()
+          return
+        }
+        if (!e.repeat && (key === 'enter' || key === 'e')) {
+          e.preventDefault()
+          session.confirmLiftSelection()
+          flushHud()
+          return
+        }
+        if (!e.repeat && key >= '1' && key <= '9') {
+          const curHud = session.hudState()
+          if (curHud.activeLift) {
+            const displayIdx = Number(key) - 1
+            const reversed = [...curHud.activeLift.levels].reverse()
+            const chosen = reversed[displayIdx]
+            if (chosen) {
+              e.preventDefault()
+              session.selectLiftFloor(chosen.index)
+              flushHud()
+              return
+            }
+          }
+        }
+        return
+      }
+
+      if (e.type === 'keydown' && e.key === 'Escape') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        exitWalk(false)
+        return
+      }
       if (['w', 'a', 's', 'd', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
         if (e.type === 'keyup') {
           keysRef.current.delete(key)
         } else if (!e.ctrlKey && !e.metaKey) {
           e.preventDefault()
           keysRef.current.add(key)
-          if (!altHeldRef.current && document.pointerLockElement !== canvas) {
+          if (!effectiveFreeMouse && document.pointerLockElement !== canvas) {
             requestLock()
           }
         }
@@ -379,6 +448,7 @@ export function WalkModeOverlay({
         if (key === 'e') {
           e.preventDefault()
           session.interactElevator()
+          flushHud()
           e.stopImmediatePropagation()
           return
         }
@@ -392,6 +462,7 @@ export function WalkModeOverlay({
             if (chosen) {
               e.preventDefault()
               session.selectLiftFloor(chosen.index)
+              flushHud()
               e.stopImmediatePropagation()
               return
             }
@@ -405,15 +476,14 @@ export function WalkModeOverlay({
     const onBlur = (): void => {
       keysRef.current.clear()
       lastFreeMouse = null
-      if (altHeldRef.current) {
-        altHeldRef.current = false
-        setAltHeld(false)
-      }
+      altHeldRef.current = false
+      effectiveFreeMouse = false
+      setAltHeld(false)
       document.body.classList.remove('walkLookCursor')
     }
 
     const onFocus = (): void => {
-      if (!altHeldRef.current) {
+      if (!effectiveFreeMouse) {
         document.body.classList.add('walkLookCursor')
       }
     }
@@ -436,6 +506,7 @@ export function WalkModeOverlay({
       window.removeEventListener('focus', onFocus)
       document.body.classList.remove('walkLookCursor')
       keysRef.current.clear()
+      syncFreeMouseRef.current = null
       scene.endWalkMode()
       sessionRef.current = null
     }
@@ -453,8 +524,40 @@ export function WalkModeOverlay({
           freeCursor={altHeld}
           onClose={() => exitWalk(false)}
           onRelocate={() => exitWalk(true)}
-          onInteractElevator={() => { sessionRef.current?.interactElevator() }}
-          onSelectLiftFloor={(idx) => { sessionRef.current?.selectLiftFloor(idx) }}
+          onInteractElevator={() => {
+            const s = sessionRef.current
+            if (!s) return
+            s.interactElevator()
+            const nextHud = s.hudState()
+            lastHudKeyRef.current = hudFingerprint(nextHud)
+            setHud(nextHud)
+            syncFreeMouseRef.current?.()
+          }}
+          onSelectLiftFloor={(idx) => {
+            const s = sessionRef.current
+            if (!s) return
+            s.selectLiftFloor(idx)
+            const nextHud = s.hudState()
+            lastHudKeyRef.current = hudFingerprint(nextHud)
+            setHud(nextHud)
+            syncFreeMouseRef.current?.()
+          }}
+          onHoverLiftFloor={(idx) => {
+            const s = sessionRef.current
+            if (!s || !s.setLiftSelection(idx)) return
+            const nextHud = s.hudState()
+            lastHudKeyRef.current = hudFingerprint(nextHud)
+            setHud(nextHud)
+          }}
+          onCancelLift={() => {
+            const s = sessionRef.current
+            if (!s) return
+            s.cancelLiftSelection()
+            const nextHud = s.hudState()
+            lastHudKeyRef.current = hudFingerprint(nextHud)
+            setHud(nextHud)
+            syncFreeMouseRef.current?.()
+          }}
         />
         {dropBurst && <WalkPegmanPlunge burst={dropBurst} />}
       </>

@@ -1445,43 +1445,75 @@ namespace Metro.App {
             }
             var kb = Keyboard.current;
             bool altHeld = kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed);
+            bool liftSelecting = walk.IsLiftSelecting;
 
             if (kb != null) {
-                if (kb.escapeKey.wasPressedThisFrame) {
-                    ReleaseWalkCursorLock();
-                    walk.Exit(relocate: false);
-                    boundHost?.PublishStateNow();
-                    return true;
-                }
                 if (kb.spaceKey.wasPressedThisFrame && boundHost != null) {
                     bool playing = boundHost.Simulation?.Playing ?? false;
                     boundHost.ApplySimCommand("sim.play", new JObject { ["playing"] = !playing }, out _);
                     boundHost.PublishStateNow();
                 }
-                double fwd = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1.0 : 0.0)
-                    - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1.0 : 0.0);
-                double right = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1.0 : 0.0)
-                    - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1.0 : 0.0);
-                bool sprint = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-                walk.SetInput(fwd, right, sprint);
 
-                if (kb.eKey.wasPressedThisFrame) {
-                    if (walk.InteractElevator()) boundHost?.PublishStateNow();
-                }
-                Key[] digits = {
-                    Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
-                    Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9,
-                };
-                for (int i = 0; i < digits.Length; i++) {
-                    if (kb[digits[i]].wasPressedThisFrame) {
-                        if (walk.SelectDisplayedLiftFloor(i)) boundHost?.PublishStateNow();
-                        break;
+                if (liftSelecting) {
+                    // While the elevator floor picker is open, freeze movement and repurpose WASD/Arrows as floor selector.
+                    walk.SetInput(0.0, 0.0, false);
+                    if (kb.escapeKey.wasPressedThisFrame) {
+                        if (walk.CancelLiftSelection()) boundHost?.PublishStateNow();
+                    } else if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame ||
+                               kb.aKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame) {
+                        if (walk.StepLiftSelection(1)) boundHost?.PublishStateNow();
+                    } else if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame ||
+                               kb.dKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame) {
+                        if (walk.StepLiftSelection(-1)) boundHost?.PublishStateNow();
+                    } else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame ||
+                               kb.eKey.wasPressedThisFrame) {
+                        if (walk.ConfirmLiftSelection()) boundHost?.PublishStateNow();
+                    } else {
+                        Key[] digits = {
+                            Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
+                            Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9,
+                        };
+                        for (int i = 0; i < digits.Length; i++) {
+                            if (kb[digits[i]].wasPressedThisFrame) {
+                                if (walk.SelectDisplayedLiftFloor(i)) boundHost?.PublishStateNow();
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    if (kb.escapeKey.wasPressedThisFrame) {
+                        ReleaseWalkCursorLock();
+                        walk.Exit(relocate: false);
+                        boundHost?.PublishStateNow();
+                        return true;
+                    }
+                    double fwd = (kb.wKey.isPressed || kb.upArrowKey.isPressed ? 1.0 : 0.0)
+                        - (kb.sKey.isPressed || kb.downArrowKey.isPressed ? 1.0 : 0.0);
+                    double right = (kb.dKey.isPressed || kb.rightArrowKey.isPressed ? 1.0 : 0.0)
+                        - (kb.aKey.isPressed || kb.leftArrowKey.isPressed ? 1.0 : 0.0);
+                    bool sprint = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+                    walk.SetInput(fwd, right, sprint);
+
+                    if (kb.eKey.wasPressedThisFrame) {
+                        if (walk.InteractElevator()) boundHost?.PublishStateNow();
+                    }
+                    Key[] digits = {
+                        Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
+                        Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9,
+                    };
+                    for (int i = 0; i < digits.Length; i++) {
+                        if (kb[digits[i]].wasPressedThisFrame) {
+                            if (walk.SelectDisplayedLiftFloor(i)) boundHost?.PublishStateNow();
+                            break;
+                        }
                     }
                 }
             }
 
-            if (altHeld) {
-                // Holding Alt frees the mouse to hover & click UI; releasing Alt automatically re-locks.
+            // Auto-Alt-Hold while selecting a floor so mouse can hover & click floor buttons directly;
+            // once a floor is picked (or cancelled), cursor automatically re-locks for free 360° camera look.
+            bool freeMouse = altHeld || walk.IsLiftSelecting;
+            if (freeMouse) {
                 if (walk.CursorLocked) {
                     walk.SetCursorLocked(false);
                     ReleaseWalkCursorLock();

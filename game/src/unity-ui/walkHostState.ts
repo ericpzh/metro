@@ -80,7 +80,8 @@ export function parseWalkHostState(raw: unknown): WalkHostState | null {
     if (h.activeLift && typeof h.activeLift === 'object') {
       const al = h.activeLift as Record<string, unknown>
       const lp = al.phase
-      const liftPhase = lp === 'calling' || lp === 'open' || lp === 'closing' || lp === 'riding' ? lp : 'open'
+      const liftPhase =
+        lp === 'selecting' || lp === 'calling' || lp === 'open' || lp === 'closing' || lp === 'riding' ? lp : 'open'
       const levels = Array.isArray(al.levels)
         ? al.levels
             .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
@@ -93,13 +94,15 @@ export function parseWalkHostState(raw: unknown): WalkHostState | null {
             }))
         : []
       if (typeof al.id === 'string' && al.id) {
+        const curIdx = typeof al.currentLevelIndex === 'number' ? al.currentLevelIndex : 0
         activeLift = {
           id: al.id,
           phase: liftPhase,
           inside: al.inside === true,
           dir: al.dir === -1 ? -1 : al.dir === 1 ? 1 : 0,
-          currentLevelIndex: typeof al.currentLevelIndex === 'number' ? al.currentLevelIndex : 0,
-          targetLevelIndex: typeof al.targetLevelIndex === 'number' ? al.targetLevelIndex : 0,
+          currentLevelIndex: curIdx,
+          targetLevelIndex: typeof al.targetLevelIndex === 'number' ? al.targetLevelIndex : curIdx,
+          selectedLevelIndex: typeof al.selectedLevelIndex === 'number' ? al.selectedLevelIndex : curIdx,
           levels,
         }
       }

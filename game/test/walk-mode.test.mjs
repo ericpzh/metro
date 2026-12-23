@@ -4,9 +4,11 @@ import {
   WALK_EYE_HEIGHT,
   WalkSession,
   buildWalkWorld,
+  sampleWalkSurface,
   validateWalkDrop,
   walkableDropHighlightCells,
 } from '../src/sim/walkMode.ts'
+import { referenceStation } from '../src/data/reference-station.ts'
 import { parseWalkHostState } from '../src/unity-ui/walkHostState.ts'
 import { customToolCursorFor } from '../src/unity-ui/viewportCursor.ts'
 
@@ -329,34 +331,58 @@ test('walk-mode: interactive multi-floor elevator call, board, floor pick, ride,
   assert.ok(hudNear.nearbyLift, 'detects nearby elevator on B1 landing')
   assert.equal(hudNear.nearbyLift.id, 'lift-1')
 
-  // Press E to call/open elevator doors
+  // Press E to open the forced floor-selection menu
   assert.equal(session.interactElevator(), true)
-  for (let i = 0; i < 30; i++) {
-    session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
-  }
-  const ovOpen = session.liftOverride()
-  assert.ok(ovOpen && ovOpen.door > 0.9, 'doors open smoothly even when sim is paused')
+  assert.equal(session.isLiftSelecting, true)
+  assert.equal(session.hudState().activeLift?.phase, 'selecting')
+  assert.equal(session.hudState().activeLift?.selectedLevelIndex, 1, 'pre-selects nearest other floor (1F)')
 
-  // Walk inside the cabin
-  for (let i = 0; i < 40; i++) {
-    session.step(0.05, { forward: 1, right: 0, sprint: false, playing: false })
+  // Movement is frozen while selecting a floor
+  const frozenX = session.x
+  const frozenY = session.y
+  for (let i = 0; i < 20; i++) {
+    session.step(0.05, { forward: 1, right: 1, sprint: true, playing: false })
   }
-  const hudIn = session.hudState()
-  assert.ok(hudIn.activeLift && hudIn.activeLift.inside, 'player is inside elevator cabin')
+  assert.equal(session.x, frozenX, 'cannot move X while elevator floor menu is open')
+  assert.equal(session.y, frozenY, 'cannot move Y while elevator floor menu is open')
 
-  // Select top floor (2F, level index 2)
-  assert.equal(session.selectLiftFloor(2), true)
+  // Esc cancels selection back to normal walking, then E reopens it
+  assert.equal(session.cancelLiftSelection(), true)
+  assert.equal(session.isLiftSelecting, false)
+  assert.equal(session.hudState().activeLift, null)
+  assert.equal(session.interactElevator(), true)
+
+  // Step selection up to top floor (2F, level index 2) and confirm
+  assert.equal(session.stepLiftSelection(1), true)
+  assert.equal(session.hudState().activeLift?.selectedLevelIndex, 2)
+  assert.equal(session.confirmLiftSelection(), true)
+  assert.equal(session.isLiftSelecting, false)
+
+  // Teleported directly to fixed elevator cabin centre and stays locked there while riding
+  assert.ok(Math.abs(session.x - lift.cx) < 1e-6, 'teleported to cabin center X')
+  assert.ok(Math.abs(session.y - lift.cy) < 1e-6, 'teleported to cabin center Y')
+  assert.equal(session.hudState().activeLift?.inside, true)
+
   let sawRiding = false
+  const yawBeforeLook = session.yaw
+  session.lookBy(80, -30)
+  assert.notEqual(session.yaw, yawBeforeLook, 'camera angle stays free via mouse while riding')
   for (let i = 0; i < 200; i++) {
-    session.step(0.05, { forward: 0, right: 0, sprint: false, playing: false })
-    if (session.hudState().activeLift?.phase === 'riding') sawRiding = true
+    session.step(0.05, { forward: 1, right: 1, sprint: true, playing: false })
+    const phase = session.hudState().activeLift?.phase
+    if (phase === 'riding') {
+      sawRiding = true
+      assert.ok(Math.abs(session.x - lift.cx) < 1e-6, 'position stays locked to cabin center X during ride')
+      assert.ok(Math.abs(session.y - lift.cy) < 1e-6, 'position stays locked to cabin center Y during ride')
+    }
+    if (phase === 'open') break
   }
   assert.equal(sawRiding, true, 'elevator transitions through riding phase')
   assert.ok(Math.abs(session.footZ - 6) < 0.05, `arrived at 2F (footZ=6), got ${session.footZ}`)
   assert.equal(session.hudState().floorLabel, '2F')
   assert.equal(session.hudState().activeLift?.phase, 'open', 'doors open automatically on arrival')
 
-  // Walk out onto 2F landing
+  // Walk out onto 2F landing once doors open
   session.yaw = Math.atan2(lift.doorDirY, lift.doorDirX)
   for (let i = 0; i < 60; i++) {
     session.step(0.05, { forward: 1, right: 0, sprint: false, playing: false })
@@ -388,4 +414,60 @@ test('walk-mode: Unity host state parser and viewport cursor suppression', () =>
   assert.equal(customToolCursorFor({ tool: 'delete', walkPhase: 'off' }), 'delete')
   assert.equal(customToolCursorFor({ tool: 'delete', walkPhase: 'dropping' }), null)
   assert.equal(customToolCursorFor({ tool: 'move', walkPhase: 'walking' }), null)
+})
+
+test('walk-mode: real shipped station escalators (up & down) and stairs traverse floors with uncarved slabs', () => {
+  // Real stations keep solid slab/infill cells in doc.cells where the 3D mesh carves ramp openings.
+  // Verify every belt (up & down) and stair flight in Zoo and Tianhe Park steps cleanly onto its destination floor.
+  for (const stationId of ['zoo', 'tianhe']) {
+    const world = buildWalkWorld(referenceStation(stationId))
+    assert.ok(world.belts.length > 0 && world.stairs.length > 0)
+
+    for (const belt of world.belts) {
+      const startX = belt.fromX - belt.dirX * 0.7
+      const startY = belt.fromY - belt.dirY * 0.7
+      const endX = belt.toX + belt.dirX * 0.7
+      const endY = belt.toY + belt.dirY * 0.7
+      const sSurf = sampleWalkSurface(world, startX, startY, belt.fromZ, 1.0, 1.0)
+      const sx = sSurf ? startX : belt.fromX + belt.dirX * 0.1
+      const sy = sSurf ? startY : belt.fromY + belt.dirY * 0.1
+      const sz = sSurf ? sSurf.z : belt.fromZ
+      const yaw = Math.atan2(belt.dirY, belt.dirX)
+      const session = new WalkSession(world, sx, sy, sz, yaw, 0)
+      for (let i = 0; i < 450; i++) {
+        session.step(1 / 30, { forward: 1, right: 0, sprint: false, playing: true })
+        if (Math.hypot(session.x - endX, session.y - endY) < 0.35 && Math.abs(session.footZ - belt.toZ) < 0.25) break
+      }
+      assert.ok(
+        Math.hypot(session.x - endX, session.y - endY) < 0.6 && Math.abs(session.footZ - belt.toZ) < 0.25,
+        `${stationId} belt ${belt.id} (${belt.dir}) failed to reach destination floor: pos=(${session.x.toFixed(2)},${session.y.toFixed(2)},${session.footZ.toFixed(2)}) vs toZ=${belt.toZ}`,
+      )
+    }
+
+    for (const stair of world.stairs) {
+      // Climb up (from -> to)
+      const upYaw = Math.atan2(stair.dirY, stair.dirX)
+      const up = new WalkSession(world, stair.fromX, stair.fromY, stair.fromZ, upYaw, 0)
+      for (let i = 0; i < 450; i++) {
+        up.step(1 / 30, { forward: 1, right: 0, sprint: false, playing: true })
+        if (Math.hypot(up.x - stair.toX, up.y - stair.toY) < 0.25 && Math.abs(up.footZ - stair.toZ) < 0.2) break
+      }
+      assert.ok(
+        Math.hypot(up.x - stair.toX, up.y - stair.toY) < 0.4 && Math.abs(up.footZ - stair.toZ) < 0.2,
+        `${stationId} stair ${stair.id} failed climbing UP: pos=(${up.x.toFixed(2)},${up.y.toFixed(2)},${up.footZ.toFixed(2)}) vs toZ=${stair.toZ}`,
+      )
+
+      // Descend down (to -> from)
+      const dnYaw = Math.atan2(-stair.dirY, -stair.dirX)
+      const dn = new WalkSession(world, stair.toX, stair.toY, stair.toZ, dnYaw, 0)
+      for (let i = 0; i < 450; i++) {
+        dn.step(1 / 30, { forward: 1, right: 0, sprint: false, playing: true })
+        if (Math.hypot(dn.x - stair.fromX, dn.y - stair.fromY) < 0.25 && Math.abs(dn.footZ - stair.fromZ) < 0.2) break
+      }
+      assert.ok(
+        Math.hypot(dn.x - stair.fromX, dn.y - stair.fromY) < 0.4 && Math.abs(dn.footZ - stair.fromZ) < 0.2,
+        `${stationId} stair ${stair.id} failed descending DOWN: pos=(${dn.x.toFixed(2)},${dn.y.toFixed(2)},${dn.footZ.toFixed(2)}) vs fromZ=${stair.fromZ}`,
+      )
+    }
+  }
 })

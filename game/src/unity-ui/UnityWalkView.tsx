@@ -260,6 +260,54 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
     }
 
     const onKeyDown = (e: KeyboardEvent): void => {
+      if ((e.code === 'Space' || e.key === ' ') && !e.repeat) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        const st = useStore.getState()
+        st.setPlaying(!st.playing)
+        return
+      }
+      const activeLift = hostState?.hud?.activeLift
+      if (activeLift?.phase === 'selecting') {
+        if (e.code === 'Escape' || e.key === 'Escape') {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          stationBridge.send('walk.liftCancel', {})
+          return
+        }
+        if (e.code === 'KeyW' || e.code === 'ArrowUp' || e.code === 'KeyA' || e.code === 'ArrowLeft') {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          stationBridge.send('walk.liftStep', { delta: 1 })
+          return
+        }
+        if (e.code === 'KeyS' || e.code === 'ArrowDown' || e.code === 'KeyD' || e.code === 'ArrowRight') {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          stationBridge.send('walk.liftStep', { delta: -1 })
+          return
+        }
+        if (!e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyE')) {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          stationBridge.send('walk.liftConfirm', {})
+          return
+        }
+        if (!e.repeat && e.code.startsWith('Digit')) {
+          const digit = Number(e.code.slice(5))
+          if (digit >= 1 && digit <= 9) {
+            const topDown = [...activeLift.levels].reverse()
+            const chosen = topDown[digit - 1]
+            if (chosen) {
+              e.preventDefault()
+              e.stopImmediatePropagation()
+              stationBridge.send('walk.liftFloor', { levelIndex: chosen.index })
+              return
+            }
+          }
+        }
+        return
+      }
       if (e.code === 'Escape' || e.key === 'Escape') {
         e.preventDefault()
         e.stopImmediatePropagation()
@@ -272,15 +320,7 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
         stationBridge.send('walk.interact', {})
         return
       }
-      if ((e.code === 'Space' || e.key === ' ') && !e.repeat) {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        const st = useStore.getState()
-        st.setPlaying(!st.playing)
-        return
-      }
       if (!e.repeat && e.code.startsWith('Digit')) {
-        const activeLift = hostState?.hud?.activeLift
         if (activeLift && activeLift.levels.length > 0) {
           const digit = Number(e.code.slice(5))
           if (digit >= 1 && digit <= 9) {
@@ -344,6 +384,8 @@ export function UnityWalkView({ canvas }: { canvas: HTMLCanvasElement }): React.
           onRelocate={() => exitWalk(true)}
           onInteractElevator={() => { stationBridge.send('walk.interact', {}) }}
           onSelectLiftFloor={(levelIndex) => { stationBridge.send('walk.liftFloor', { levelIndex }) }}
+          onHoverLiftFloor={(levelIndex) => { stationBridge.send('walk.liftHover', { levelIndex }) }}
+          onCancelLift={() => { stationBridge.send('walk.liftCancel', {}) }}
         />
         {dropBurst && <WalkPegmanPlunge burst={dropBurst} />}
       </>

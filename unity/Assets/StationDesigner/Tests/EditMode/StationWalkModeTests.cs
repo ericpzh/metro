@@ -172,24 +172,120 @@ namespace Metro.Tests.EditMode {
             var session = probe;
             Assert.AreEqual("lift-1", session.GetHudState().NearbyLiftId);
 
+            // Pressing E opens the forced floor-selection menu and freezes movement
             Assert.IsTrue(session.InteractElevator());
-            for (int i = 0; i < 30; i++) session.Step(0.05, 0.0, 0.0, false, false);
-            Assert.IsTrue(session.TryGetLiftOverride(out var ovOpen));
-            Assert.Greater(ovOpen.DoorFraction, 0.9f);
+            Assert.IsTrue(session.IsLiftSelecting);
+            Assert.AreEqual(StationWalkLiftPhase.Selecting, session.GetHudState().ActiveLiftPhase);
+            double frozenX = session.X;
+            double frozenY = session.Y;
+            for (int i = 0; i < 20; i++) session.Step(0.05, 1.0, 1.0, true, false);
+            Assert.AreEqual(frozenX, session.X, 1e-6);
+            Assert.AreEqual(frozenY, session.Y, 1e-6);
 
-            for (int i = 0; i < 40; i++) session.Step(0.05, 1.0, 0.0, false, false);
+            // Step selection to 2F (level index 2) and confirm — teleports to cabin center (4,4) and rides locked
+            Assert.IsTrue(session.StepLiftSelection(1));
+            Assert.AreEqual(2, session.GetHudState().ActiveLiftSelectedLevelIndex);
+            Assert.IsTrue(session.ConfirmLiftSelection());
+            Assert.IsFalse(session.IsLiftSelecting);
             Assert.IsTrue(session.GetHudState().ActiveLiftInside);
+            Assert.AreEqual(4.0, session.X, 1e-6);
+            Assert.AreEqual(4.0, session.Y, 1e-6);
 
-            Assert.IsTrue(session.SelectLiftFloor(2));
-            for (int i = 0; i < 200; i++) session.Step(0.05, 0.0, 0.0, false, false);
+            // Camera stays free to look via mouse during ride while position stays fixed at cabin center
+            double yawBefore = session.Yaw;
+            session.LookBy(60.0, -20.0);
+            Assert.AreNotEqual(yawBefore, session.Yaw);
+
+            for (int i = 0; i < 200; i++) {
+                session.Step(0.05, 1.0, 1.0, true, false);
+                var phase = session.GetHudState().ActiveLiftPhase;
+                if (phase == StationWalkLiftPhase.Riding) {
+                    Assert.AreEqual(4.0, session.X, 1e-6);
+                    Assert.AreEqual(4.0, session.Y, 1e-6);
+                }
+                if (phase == StationWalkLiftPhase.Open) break;
+            }
             Assert.AreEqual(6.0, session.FootZ, 0.05);
             Assert.AreEqual("2F", session.GetHudState().FloorLabel);
             Assert.AreEqual(StationWalkLiftPhase.Open, session.GetHudState().ActiveLiftPhase);
 
-            // Walk backwards out of cabin onto 2F landing
-            for (int i = 0; i < 60; i++) session.Step(0.05, -1.0, 0.0, false, false);
+            // Walk forward out of cabin onto 2F landing (resetting look outward toward door)
+            session.LookBy(-60.0, 20.0);
+            for (int i = 0; i < 60; i++) session.Step(0.05, 1.0, 0.0, false, false);
             Assert.IsNull(session.GetHudState().ActiveLiftId);
             Assert.IsFalse(session.TryGetLiftOverride(out _));
+        }
+
+        [Test]
+        public void UncarvedSlabRamps_EscalatorUpDownAndStairsTraverseFloorsCleanly() {
+            // Solid floor slabs on BOTH B1 (z=-5) and 1F (z=0) with NO manual stairwell void cutout
+            // (matching real station saves where the 3D mesh carves ramp openings dynamically), plus
+            // a solid infill cell inside the staircase shaft and a block stair with rot=0 climbing +X.
+            var cells = FloorGrid(-2, 18, -2, 10, -5);
+            AppendGrid(cells, -2, 18, -2, 10, 0);
+            cells.Add(new JObject { ["x"] = 5, ["y"] = 1, ["z"] = -3, ["fill"] = "solid" });
+            cells.Add(new JObject { ["x"] = 14, ["y"] = 8, ["z"] = -5, ["fill"] = "solid" });
+            cells.Add(new JObject { ["x"] = 15, ["y"] = 8, ["z"] = -5, ["fill"] = "solid" });
+            cells.Add(new JObject { ["x"] = 16, ["y"] = 8, ["z"] = -4, ["fill"] = "solid" });
+
+            var modules = new JArray {
+                new JObject {
+                    ["id"] = "st-uncarved", ["type"] = "stair", ["x"] = 1, ["y"] = 1, ["z"] = -5, ["rot"] = 1, ["w"] = 2, ["d"] = 9, ["h"] = 5,
+                    ["from"] = new JObject { ["x"] = 1, ["y"] = 1, ["z"] = -5 },
+                    ["to"] = new JObject { ["x"] = 10, ["y"] = 1, ["z"] = 0 },
+                    ["cfg"] = new JObject { ["style"] = "straight", ["width"] = 2 },
+                },
+                new JObject {
+                    ["id"] = "esc-up", ["type"] = "escalator", ["x"] = 1, ["y"] = 4, ["z"] = -5, ["rot"] = 1, ["w"] = 1, ["d"] = 11, ["h"] = 5,
+                    ["from"] = new JObject { ["x"] = 1, ["y"] = 4, ["z"] = -5 },
+                    ["to"] = new JObject { ["x"] = 12, ["y"] = 4, ["z"] = 0 },
+                    ["cfg"] = new JObject { ["dir"] = "up", ["width"] = 1 },
+                },
+                new JObject {
+                    ["id"] = "esc-down", ["type"] = "escalator", ["x"] = 1, ["y"] = 6, ["z"] = -5, ["rot"] = 1, ["w"] = 1, ["d"] = 11, ["h"] = 5,
+                    ["from"] = new JObject { ["x"] = 12, ["y"] = 6, ["z"] = 0 },
+                    ["to"] = new JObject { ["x"] = 1, ["y"] = 6, ["z"] = -5 },
+                    ["cfg"] = new JObject { ["dir"] = "down", ["width"] = 1 },
+                },
+                new JObject {
+                    ["id"] = "st-block", ["type"] = "stair", ["x"] = 15, ["y"] = 8, ["z"] = -5, ["rot"] = 0, ["w"] = 1, ["d"] = 1, ["h"] = 1,
+                    ["from"] = new JObject { ["x"] = 14, ["y"] = 8, ["z"] = -5 },
+                    ["to"] = new JObject { ["x"] = 16, ["y"] = 8, ["z"] = -4 },
+                    ["cfg"] = new JObject { ["width"] = 1, ["block"] = true, ["blockHeight"] = 1 },
+                },
+            };
+            var doc = MakeStation(cells, modules);
+            var world = StationWalkWorld.Build(doc, new StationIndex(doc));
+
+            // 1. Climb straight stair through uncarved upper slab + shaft infill and step onto 1F
+            var stairUp = new StationWalkSession(world, 0.8, 2.0, -4.0, 0.0, 0.0);
+            for (int i = 0; i < 200; i++) stairUp.Step(0.05, 1.0, 0.0, false, true);
+            Assert.AreEqual(1.0, stairUp.FootZ, 0.1);
+            Assert.Greater(stairUp.X, 12.0);
+
+            // 2. Descend same straight stair back onto B1
+            var stairDn = new StationWalkSession(world, 11.5, 2.0, 1.0, Math.PI, 0.0);
+            for (int i = 0; i < 200; i++) stairDn.Step(0.05, 1.0, 0.0, false, true);
+            Assert.AreEqual(-4.0, stairDn.FootZ, 0.1);
+            Assert.Less(stairDn.X, 0.5);
+
+            // 3. Ride UP escalator and step cleanly off top comb plate onto 1F slab
+            var escUp = new StationWalkSession(world, 0.8, 4.5, -4.0, 0.0, 0.0);
+            for (int i = 0; i < 260; i++) escUp.Step(0.05, 1.0, 0.0, false, true);
+            Assert.AreEqual(1.0, escUp.FootZ, 0.1);
+            Assert.Greater(escUp.X, 13.5);
+
+            // 4. Ride DOWN escalator from 1F slab all the way onto B1 slab
+            var escDn = new StationWalkSession(world, 13.2, 6.5, 1.0, Math.PI, 0.0);
+            for (int i = 0; i < 260; i++) escDn.Step(0.05, 1.0, 0.0, false, true);
+            Assert.AreEqual(-4.0, escDn.FootZ, 0.1);
+            Assert.Less(escDn.X, 0.5);
+
+            // 5. Climb block stair in +X despite rot=0
+            var blkUp = new StationWalkSession(world, 14.5, 8.5, -4.0, 0.0, 0.0);
+            for (int i = 0; i < 60; i++) blkUp.Step(0.05, 1.0, 0.0, false, true);
+            Assert.AreEqual(-3.0, blkUp.FootZ, 0.1);
+            Assert.Greater(blkUp.X, 16.2);
         }
     }
 }

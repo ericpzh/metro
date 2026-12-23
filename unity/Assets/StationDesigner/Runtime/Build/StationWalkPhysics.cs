@@ -18,6 +18,7 @@ namespace Metro.Build {
         Open = 2,
         Closing = 3,
         Riding = 4,
+        Selecting = 5,
     }
 
     public readonly struct StationWalkDropTarget {
@@ -83,6 +84,7 @@ namespace Metro.Build {
         public int ActiveLiftDir;
         public int ActiveLiftCurrentLevelIndex = -1;
         public int ActiveLiftTargetLevelIndex = -1;
+        public int ActiveLiftSelectedLevelIndex = -1;
         public readonly List<StationWalkHudLiftLevel> ActiveLiftLevels = new List<StationWalkHudLiftLevel>();
     }
 
@@ -270,33 +272,14 @@ namespace Metro.Build {
                 }
 
                 if (string.Equals(m.Type, "stair", StringComparison.Ordinal)) {
-                    if (m.Config.Bool("block")) {
-                        StairFacing(m.Rotation, out int fx, out int fy);
-                        double cx = m.X + 0.5;
-                        double cy = m.Y + 0.5;
-                        Stairs.Add(new StairFlight {
-                            Id = m.Id,
-                            FromX = cx - fx * 0.5,
-                            FromY = cy - fy * 0.5,
-                            FromZ = m.Z,
-                            ToX = cx + fx * 0.5,
-                            ToY = cy + fy * 0.5,
-                            ToZ = m.Z + 1.0,
-                            DirX = fx,
-                            DirY = fy,
-                            RightX = fy,
-                            RightY = -fx,
-                            Len = 1.0,
-                            HalfWidth = 0.48,
-                            Trim = 0.0,
-                            IsBlock = true,
-                        });
+                    if (m.Config.Bool("block") && Math.Abs(m.Config.Number("blockHeight", 1.0) - 0.5) < 1e-3) {
                         continue;
                     }
 
                     var flights = StationRampRules.FlightsOf(m);
                     var slides = StationStairSlides.Slides(m);
                     double halfWidth = Math.Max(0.42, StationRampRules.StairTreadWidth(m) * 0.5);
+                    bool addedFlight = false;
                     for (int i = 0; i < flights.Count; i++) {
                         var f = flights[i];
                         double sx = i < slides.Count ? slides[i].Dx : 0.0;
@@ -309,6 +292,7 @@ namespace Metro.Build {
                         double dy = toY - fromY;
                         double len = Math.Sqrt(dx * dx + dy * dy);
                         if (len < 1e-4) continue;
+                        addedFlight = true;
                         double dirX = dx / len;
                         double dirY = dy / len;
                         double fromZ = f.From.Z + 1.0 + ExitLandingHeight(f.From.X, f.From.Y, f.From.Z);
@@ -330,6 +314,29 @@ namespace Metro.Build {
                             Trim = StationRampRules.StairTreadTrim(len),
                             IsBlock = false,
                         });
+                    }
+                    if (!addedFlight && m.Config.Bool("block")) {
+                        StairFacing(m.Rotation, out int fx, out int fy);
+                        double cx = m.X + 0.5;
+                        double cy = m.Y + 0.5;
+                        Stairs.Add(new StairFlight {
+                            Id = m.Id,
+                            FromX = cx - fx * 0.5,
+                            FromY = cy - fy * 0.5,
+                            FromZ = m.Z + 1.0,
+                            ToX = cx + fx * 0.5,
+                            ToY = cy + fy * 0.5,
+                            ToZ = m.Z + 2.0,
+                            DirX = fx,
+                            DirY = fy,
+                            RightX = fy,
+                            RightY = -fx,
+                            Len = 1.0,
+                            HalfWidth = 0.48,
+                            Trim = 0.0,
+                            IsBlock = true,
+                        });
+                        continue;
                     }
                     // Cover intermediate landings for turning / multi-flight stairs
                     if (flights.Count > 1) {
@@ -514,19 +521,40 @@ namespace Metro.Build {
                 if (string.Equals(m.Type, "fence", StringComparison.Ordinal) ||
                     string.Equals(m.Type, "glass", StringComparison.Ordinal)) {
                     int rot = ((m.Rotation % 4) + 4) % 4;
-                    bool alongX = rot % 2 == 0;
                     int span = string.Equals(m.Type, "glass", StringComparison.Ordinal) ? Math.Max(1, m.Width) : 1;
                     double cx = m.X + 0.5;
                     double cy = m.Y + 0.5;
                     double halfT = 0.08;
+                    double x0, x1, y0, y1;
+                    if (rot == 0) {
+                        x0 = m.X;
+                        x1 = m.X + span;
+                        y0 = cy - halfT;
+                        y1 = cy + halfT;
+                    } else if (rot == 2) {
+                        x0 = m.X + 1.0 - span;
+                        x1 = m.X + 1.0;
+                        y0 = cy - halfT;
+                        y1 = cy + halfT;
+                    } else if (rot == 1) {
+                        x0 = cx - halfT;
+                        x1 = cx + halfT;
+                        y0 = m.Y;
+                        y1 = m.Y + span;
+                    } else {
+                        x0 = cx - halfT;
+                        x1 = cx + halfT;
+                        y0 = m.Y + 1.0 - span;
+                        y1 = m.Y + 1.0;
+                    }
                     double height = string.Equals(m.Type, "glass", StringComparison.Ordinal)
                         ? m.Config.Number("curtainHeight", 3.0)
                         : 1.4;
                     AddObstacle(new Obstacle {
-                        X0 = alongX ? m.X : cx - halfT,
-                        Y0 = alongX ? cy - halfT : m.Y,
-                        X1 = alongX ? m.X + span : cx + halfT,
-                        Y1 = alongX ? cy + halfT : m.Y + span,
+                        X0 = x0,
+                        Y0 = y0,
+                        X1 = x1,
+                        Y1 = y1,
                         Z0 = m.Z + 1.0,
                         Z1 = m.Z + 1.0 + height,
                     });
@@ -598,7 +626,7 @@ namespace Metro.Build {
             if (cell == null || cell.IsVoid) return false;
             if (cell.HasTag("suspended-ceiling") || cell.HasTag("opening-ceiling")) return false;
             double cellTop = cell.Z + 1.0;
-            if (cellTop <= footZ + 0.15 || cell.Z >= footZ + 1.68) return false;
+            if (cellTop <= footZ + MaxStepUp || cell.Z >= footZ + 1.68) return false;
             double lx = px - cell.X;
             double ly = py - cell.Y;
             for (int i = 0; i < cell.Tags.Count; i++) {
@@ -632,10 +660,63 @@ namespace Metro.Build {
             return true;
         }
 
-        internal bool HasClearHeadroom(double x, double y, double footZ, string activeLiftId) {
+        bool IsCellCarvedByRamp(int gx, int gy, int z) {
+            double cx = gx + 0.5;
+            double cy = gy + 0.5;
+            for (int i = 0; i < Belts.Count; i++) {
+                var belt = Belts[i];
+                double rx = cx - belt.FromX;
+                double ry = cy - belt.FromY;
+                double u = rx * belt.DirX + ry * belt.DirY;
+                if (u < -0.55 || u > belt.Len + 0.55) continue;
+                double v = rx * belt.RightX + ry * belt.RightY;
+                if (Math.Abs(v) > belt.HalfWidth + 0.18) continue;
+                double rampZ = belt.FromZ;
+                if (!belt.IsWalkway && Math.Abs(belt.ToZ - belt.FromZ) >= 1e-4) {
+                    double uClamped = Math.Max(0.0, Math.Min(belt.Len, u));
+                    double uIncline = Math.Max(0.0, Math.Min(belt.Len - 2.0 * belt.InclineInset, uClamped - belt.InclineInset));
+                    double along = belt.HorizontalPerM > 1e-4 ? uIncline / belt.HorizontalPerM : 0.0;
+                    double rise = EscalatorStepHeight(along, belt.InclineLen, belt.RisePerM, belt.HorizontalPerM);
+                    rampZ = belt.ToZ >= belt.FromZ ? belt.FromZ + rise : belt.FromZ - rise;
+                }
+                if (z + 1.0 > rampZ - 0.15 && z < rampZ + 2.45) return true;
+            }
+            for (int i = 0; i < Stairs.Count; i++) {
+                var flight = Stairs[i];
+                double rx = cx - flight.FromX;
+                double ry = cy - flight.FromY;
+                double u = rx * flight.DirX + ry * flight.DirY;
+                double endPad = flight.IsBlock ? 0.2 : 0.55;
+                if (u < -endPad || u > flight.Len + endPad) continue;
+                double v = rx * flight.RightX + ry * flight.RightY;
+                if (Math.Abs(v) > flight.HalfWidth + 0.18) continue;
+                double rampZ;
+                if (flight.IsBlock) {
+                    double t = Math.Max(0.0, Math.Min(1.0, u / flight.Len));
+                    rampZ = flight.FromZ + (flight.ToZ - flight.FromZ) * t;
+                } else if (u <= flight.Trim) {
+                    rampZ = flight.FromZ;
+                } else if (u >= flight.Len - flight.Trim) {
+                    rampZ = flight.ToZ;
+                } else {
+                    double span = Math.Max(1e-4, flight.Len - 2.0 * flight.Trim);
+                    rampZ = flight.FromZ + (flight.ToZ - flight.FromZ) * ((u - flight.Trim) / span);
+                }
+                if (z + 1.0 > rampZ - 0.15 && z < rampZ + 2.45) return true;
+            }
+            for (int i = 0; i < StairLandings.Count; i++) {
+                var box = StairLandings[i];
+                if (cx >= box.X0 - 0.18 && cx <= box.X1 + 0.18 && cy >= box.Y0 - 0.18 && cy <= box.Y1 + 0.18) {
+                    if (z + 1.0 > box.SurfaceZ - 0.15 && z < box.SurfaceZ + 2.45) return true;
+                }
+            }
+            return false;
+        }
+
+        internal bool HasClearHeadroom(double x, double y, double footZ, string activeLiftId, bool onRamp = false) {
             int cx = (int)Math.Floor(x);
             int cy = (int)Math.Floor(y);
-            int zMin = (int)Math.Floor(footZ + 0.2);
+            int zMin = (int)Math.Floor(footZ + MaxStepUp);
             int zMax = (int)Math.Floor(footZ + 1.55);
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dy = -1; dy <= 1; dy++) {
@@ -646,10 +727,11 @@ namespace Metro.Build {
                     double d2 = (x - nearX) * (x - nearX) + (y - nearY) * (y - nearY);
                     if (d2 > PlayerRadius * PlayerRadius) continue;
                     for (int z = zMin; z <= zMax; z++) {
+                        if (onRamp && IsCellCarvedByRamp(gx, gy, z)) continue;
                         if (index != null && index.TryGetCell(gx, gy, z, out var cell)) {
                             if (CellBlocksAtPoint(cell, x, y, footZ)) return false;
                         } else if (z == 0 && !groundHoles.Contains((gx, gy))) {
-                            if (1.0 > footZ + 0.25 && 0.0 < footZ + 1.65) return false;
+                            if (1.0 > footZ + MaxStepUp && 0.0 < footZ + 1.65) return false;
                         }
                     }
                 }
@@ -689,7 +771,7 @@ namespace Metro.Build {
             double ry = y - flight.FromY;
             double u = rx * flight.DirX + ry * flight.DirY;
             double v = rx * flight.RightX + ry * flight.RightY;
-            double endPad = flight.IsBlock ? 0.15 : 0.45;
+            double endPad = flight.IsBlock ? 0.15 : 0.55;
             if (u < -endPad || u > flight.Len + endPad) return false;
             if (Math.Abs(v) > flight.HalfWidth + 0.08) return false;
             insideCore = u >= -0.05 && u <= flight.Len + 0.05 && Math.Abs(v) <= flight.HalfWidth + 0.04;
@@ -713,7 +795,7 @@ namespace Metro.Build {
             double ry = y - belt.FromY;
             double u = rx * belt.DirX + ry * belt.DirY;
             double v = rx * belt.RightX + ry * belt.RightY;
-            if (u < -0.25 || u > belt.Len + 0.25) return false;
+            if (u < -0.55 || u > belt.Len + 0.55) return false;
             if (Math.Abs(v) > belt.HalfWidth + 0.12) return false;
             insideCore = u >= -0.05 && u <= belt.Len + 0.05 && Math.Abs(v) <= belt.HalfWidth + 0.06;
             if (belt.IsWalkway || Math.Abs(belt.ToZ - belt.FromZ) < 1e-4) {
@@ -800,11 +882,11 @@ namespace Metro.Build {
         }
 
         public StationWalkDropTarget ValidateDrop(double x, double y, double hitZ) {
-            if (!TrySampleSurface(x, y, hitZ, 1.25, 1.5, out double footZ, out _, out _)) {
+            if (!TrySampleSurface(x, y, hitZ, 1.25, 1.5, out double footZ, out var surfKind, out _)) {
                 NearestFloorMeta(hitZ - 1.0, out int fz, out string fl);
                 return new StationWalkDropTarget(false, x, y, hitZ, fz, fl);
             }
-            bool clear = HasClearHeadroom(x, y, footZ, null);
+            bool clear = HasClearHeadroom(x, y, footZ, null, surfKind != StationWalkTransportKind.None);
             NearestFloorMeta(footZ - 1.0, out int floorZ, out string floorLabel);
             return new StationWalkDropTarget(clear, x, y, footZ, floorZ, floorLabel);
         }
@@ -887,10 +969,13 @@ namespace Metro.Build {
         double liftSurfaceZ;
         int liftCurrentLevelIndex = -1;
         int liftTargetLevelIndex = -1;
+        int liftSelectedLevelIndex = -1;
         float liftDoor;
         int liftSideMask = 1;
         bool liftInside;
         int liftDir;
+
+        public bool IsLiftSelecting => !string.IsNullOrEmpty(activeLiftId) && liftPhase == StationWalkLiftPhase.Selecting;
 
         public StationWalkSession(StationWalkWorld world, double x, double y, double footZ, double yaw = 0.0, double pitch = 0.0) {
             World = world ?? throw new ArgumentNullException(nameof(world));
@@ -912,24 +997,65 @@ namespace Metro.Build {
 
         public bool InteractElevator() {
             if (!string.IsNullOrEmpty(activeLiftId)) {
-                if (World.LiftsById.TryGetValue(activeLiftId, out var curLift) &&
-                    liftInside && liftPhase == StationWalkLiftPhase.Open && curLift.Levels.Count == 2) {
-                    int other = liftCurrentLevelIndex == 0 ? 1 : 0;
-                    return SelectLiftFloor(other);
+                if (!World.LiftsById.TryGetValue(activeLiftId, out var curLift)) return false;
+                if (liftPhase == StationWalkLiftPhase.Selecting) {
+                    return ConfirmLiftSelection();
+                }
+                if (liftPhase == StationWalkLiftPhase.Open) {
+                    liftSelectedLevelIndex = liftCurrentLevelIndex + 1 < curLift.Levels.Count
+                        ? liftCurrentLevelIndex + 1
+                        : Math.Max(0, liftCurrentLevelIndex - 1);
+                    liftPhase = StationWalkLiftPhase.Selecting;
+                    return true;
                 }
                 return false;
             }
             if (!World.TryFindNearbyLift(X, Y, FootZ, out var lift, out int lvlIdx, out int sideMask)) return false;
             var lvl = lift.Levels[lvlIdx];
             activeLiftId = lift.Id;
-            liftPhase = StationWalkLiftPhase.Open;
+            liftPhase = StationWalkLiftPhase.Selecting;
             liftSurfaceZ = lvl.SurfaceZ;
             liftCurrentLevelIndex = lvlIdx;
             liftTargetLevelIndex = lvlIdx;
+            liftSelectedLevelIndex = lvlIdx + 1 < lift.Levels.Count ? lvlIdx + 1 : Math.Max(0, lvlIdx - 1);
             liftDoor = 0f;
             liftSideMask = lvl.DoorMask != 0 ? lvl.DoorMask : sideMask;
             liftInside = false;
             liftDir = 0;
+            return true;
+        }
+
+        public bool StepLiftSelection(int delta) {
+            if (string.IsNullOrEmpty(activeLiftId) || liftPhase != StationWalkLiftPhase.Selecting) return false;
+            if (!World.LiftsById.TryGetValue(activeLiftId, out var lift) || lift.Levels.Count == 0) return false;
+            int len = lift.Levels.Count;
+            int step = delta >= 0 ? 1 : -1;
+            liftSelectedLevelIndex = (((liftSelectedLevelIndex + step) % len) + len) % len;
+            return true;
+        }
+
+        public bool SetLiftSelection(int levelIndex) {
+            if (string.IsNullOrEmpty(activeLiftId) || liftPhase != StationWalkLiftPhase.Selecting) return false;
+            if (!World.LiftsById.TryGetValue(activeLiftId, out var lift)) return false;
+            if (levelIndex < 0 || levelIndex >= lift.Levels.Count) return false;
+            liftSelectedLevelIndex = levelIndex;
+            return true;
+        }
+
+        public bool ConfirmLiftSelection() {
+            if (string.IsNullOrEmpty(activeLiftId) || liftPhase != StationWalkLiftPhase.Selecting) return false;
+            return SelectLiftFloor(liftSelectedLevelIndex);
+        }
+
+        public bool CancelLiftSelection() {
+            if (string.IsNullOrEmpty(activeLiftId) || liftPhase != StationWalkLiftPhase.Selecting) return false;
+            if (liftInside) {
+                liftPhase = StationWalkLiftPhase.Open;
+            } else {
+                activeLiftId = null;
+                liftPhase = StationWalkLiftPhase.None;
+                Transport = StationWalkTransportKind.None;
+            }
             return true;
         }
 
@@ -939,18 +1065,30 @@ namespace Metro.Build {
             if (levelIndex < 0 || levelIndex >= lift.Levels.Count) return false;
             if (liftPhase == StationWalkLiftPhase.Riding || liftPhase == StationWalkLiftPhase.Closing) return false;
             if (levelIndex == liftCurrentLevelIndex) {
-                liftPhase = StationWalkLiftPhase.Open;
+                if (liftInside) {
+                    liftPhase = StationWalkLiftPhase.Open;
+                } else {
+                    activeLiftId = null;
+                    liftPhase = StationWalkLiftPhase.None;
+                    Transport = StationWalkTransportKind.None;
+                }
                 return true;
             }
-            if (!liftInside) {
-                X = lift.Cx;
-                Y = lift.Cy;
-                FootZ = liftSurfaceZ;
-                liftInside = true;
-            }
+            // Teleport player to fixed elevator cabin centre facing the destination door
+            X = lift.Cx;
+            Y = lift.Cy;
+            FootZ = liftSurfaceZ;
+            liftInside = true;
+            var destLvl = lift.Levels[levelIndex];
+            int faceSign = destLvl.Front ? 1 : destLvl.Back ? -1 : ((liftSideMask & 2) != 0 && (liftSideMask & 1) == 0) ? -1 : 1;
+            Yaw = Math.Atan2(lift.DoorDirY * faceSign, lift.DoorDirX * faceSign);
+            Pitch = 0.0;
+
             liftTargetLevelIndex = levelIndex;
+            liftSelectedLevelIndex = levelIndex;
+            liftDoor = Math.Max(liftDoor, 0.75f);
             liftPhase = StationWalkLiftPhase.Closing;
-            liftDir = lift.Levels[levelIndex].SurfaceZ >= liftSurfaceZ ? 1 : -1;
+            liftDir = destLvl.SurfaceZ >= liftSurfaceZ ? 1 : -1;
             return true;
         }
 
@@ -1048,6 +1186,11 @@ namespace Metro.Build {
             Transport = StationWalkTransportKind.Lift;
             bobOffset *= Math.Max(0.0, 1.0 - dt * 10.0);
 
+            if (liftPhase == StationWalkLiftPhase.Selecting) {
+                liftDoor = (float)Math.Min(1.0, liftDoor + dt / StationWalkWorld.LiftDoorTime);
+                return;
+            }
+
             if (liftPhase == StationWalkLiftPhase.Open) {
                 liftDoor = (float)Math.Min(1.0, liftDoor + dt / StationWalkWorld.LiftDoorTime);
                 double fwdX = Math.Cos(Yaw);
@@ -1062,7 +1205,7 @@ namespace Metro.Build {
                     double sc = Math.Min(1.0, mag) * speed / mag;
                     mx *= sc * dt;
                     my *= sc * dt;
-                    bool canCross = liftDoor >= 0.45f;
+                    bool canCross = liftDoor >= 0.35f;
                     if (!TryMoveInLiftMode(lift, X + mx, Y + my, canCross)) {
                         if (!TryMoveInLiftMode(lift, X + mx, Y, canCross)) {
                             TryMoveInLiftMode(lift, X, Y + my, canCross);
@@ -1072,9 +1215,10 @@ namespace Metro.Build {
                 liftInside = InsideCabin(lift, X, Y);
                 if (!liftInside) {
                     double dist = Math.Sqrt((X - lift.Cx) * (X - lift.Cx) + (Y - lift.Cy) * (Y - lift.Cy));
-                    if (dist > lift.Half + StationWalkWorld.LiftPromptDist + 0.65) {
-                        liftPhase = StationWalkLiftPhase.Closing;
-                        liftTargetLevelIndex = liftCurrentLevelIndex;
+                    if (dist > lift.Half + 0.45) {
+                        activeLiftId = null;
+                        liftPhase = StationWalkLiftPhase.None;
+                        Transport = StationWalkTransportKind.None;
                     }
                 }
                 return;
@@ -1082,6 +1226,11 @@ namespace Metro.Build {
 
             if (liftPhase == StationWalkLiftPhase.Closing) {
                 liftDoor = (float)Math.Max(0.0, liftDoor - dt / StationWalkWorld.LiftDoorTime);
+                if (liftInside) {
+                    X = lift.Cx;
+                    Y = lift.Cy;
+                    FootZ = liftSurfaceZ;
+                }
                 if (liftDoor <= 0f) {
                     if (!liftInside || liftTargetLevelIndex == liftCurrentLevelIndex) {
                         activeLiftId = null;
@@ -1100,17 +1249,9 @@ namespace Metro.Build {
                 double diff = targetZ - liftSurfaceZ;
                 double step = Math.Sign(diff) * Math.Min(Math.Abs(diff), StationWalkWorld.LiftSpeed * dt);
                 liftSurfaceZ += step;
+                X = lift.Cx;
+                Y = lift.Cy;
                 FootZ = liftSurfaceZ;
-
-                double fwdX = Math.Cos(Yaw);
-                double fwdY = Math.Sin(Yaw);
-                double rightX = fwdY;
-                double rightY = -fwdX;
-                double mx = (fwdX * forward + rightX * right) * 1.4 * dt;
-                double my = (fwdY * forward + rightY * right) * 1.4 * dt;
-                double pad = StationWalkWorld.PlayerRadius + 0.14;
-                X = Math.Max(lift.X + pad, Math.Min(lift.X + lift.Size - pad, X + mx));
-                Y = Math.Max(lift.Y + pad, Math.Min(lift.Y + lift.Size - pad, Y + my));
 
                 if (Math.Abs(targetZ - liftSurfaceZ) < 1e-3) {
                     liftSurfaceZ = targetZ;
@@ -1147,10 +1288,15 @@ namespace Metro.Build {
 
         bool TryMove(double nx, double ny, string ignoreLiftId) {
             if (!World.TrySampleSurface(nx, ny, FootZ, StationWalkWorld.MaxStepUp, StationWalkWorld.MaxStepDown,
-                    out double nextZ, out _, out _)) {
+                    out double nextZ, out var surfKind, out _)) {
                 return false;
             }
-            if (!World.HasClearHeadroom(nx, ny, nextZ, ignoreLiftId)) return false;
+            bool onRamp = surfKind != StationWalkTransportKind.None
+                || Transport == StationWalkTransportKind.Stair
+                || Transport == StationWalkTransportKind.EscalatorUp
+                || Transport == StationWalkTransportKind.EscalatorDown
+                || Transport == StationWalkTransportKind.Walkway;
+            if (!World.HasClearHeadroom(nx, ny, nextZ, ignoreLiftId, onRamp)) return false;
             X = nx;
             Y = ny;
             FootZ = nextZ;
@@ -1175,6 +1321,7 @@ namespace Metro.Build {
                 hud.ActiveLiftDir = liftDir;
                 hud.ActiveLiftCurrentLevelIndex = liftCurrentLevelIndex;
                 hud.ActiveLiftTargetLevelIndex = liftTargetLevelIndex;
+                hud.ActiveLiftSelectedLevelIndex = liftSelectedLevelIndex;
                 for (int i = 0; i < activeLift.Levels.Count; i++) {
                     var lvl = activeLift.Levels[i];
                     hud.ActiveLiftLevels.Add(new StationWalkHudLiftLevel {
@@ -1182,7 +1329,8 @@ namespace Metro.Build {
                         CellZ = lvl.CellZ,
                         Label = lvl.Label,
                         Current = i == liftCurrentLevelIndex,
-                        Target = i == liftTargetLevelIndex && liftPhase != StationWalkLiftPhase.Open,
+                        Target = i == liftTargetLevelIndex &&
+                            (liftPhase == StationWalkLiftPhase.Closing || liftPhase == StationWalkLiftPhase.Riding),
                     });
                 }
             } else if (World.TryFindNearbyLift(X, Y, FootZ, out var nearLift, out int nearIdx, out _)) {
