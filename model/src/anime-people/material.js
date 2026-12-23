@@ -3,7 +3,7 @@ import * as T from 'three';
 // Faithful Three.js port of unity/Assets/StationDesigner/Resources/StationAnimePerson.shader
 // - Reads sRGB pigment atlases linearly (THREE.NoColorSpace) so alpha = 0.5 hair mask is exact
 // - Double-sided ForwardLit pass (with gl_FrontFacing normal flip) so mirrored single-sided
-//   garment patches (collars, lapels, apron/skirt panels) render cleanly on both sides
+//   garment patches (apron and skirt panels) render cleanly on both sides
 // - Supports hairline-safe 3-stop dyed hair recolouring (ApplyAnimeHairDye)
 // - Supports modular bag tinting (uTintColor)
 // - Crisp two-step cel modulation + warm hemisphere/key lighting

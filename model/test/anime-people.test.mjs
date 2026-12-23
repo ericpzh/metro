@@ -111,6 +111,35 @@ test('anime-people binary mesh parser validates geometry and skinning weights', 
   }
 });
 
+test('cream shirt has no floating collar panels on any body', () => {
+  const shirts = loadManifest().outfitMeshes.filter(o => o.outfitId === 'cream-navy');
+  assert.equal(shirts.length, 4);
+  for (const { mesh } of shirts) {
+    const bytes = readFileSync(resolve(ROOT, mesh));
+    const geo = parseAnimeMeshBinary(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    const pos = geo.getAttribute('position');
+    const indices = geo.getIndex().array;
+    const parent = Array.from({ length: pos.count }, (_, i) => i);
+    function root(i) {
+      while (parent[i] !== i) i = parent[i];
+      return i;
+    }
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = root(indices[i]);
+      parent[root(indices[i + 1])] = a;
+      parent[root(indices[i + 2])] = a;
+    }
+    // The plain shirt has no accessories. Above the chest, only the head,
+    // neck, torso and two UV-split sleeves should reach this height.
+    geo.computeBoundingBox();
+    const chest = geo.boundingBox.max.y * .76;
+    const parts = new Set();
+    for (const i of indices) if (pos.getY(i) > chest) parts.add(root(i));
+    assert.equal(parts.size, 5, mesh);
+    geo.dispose();
+  }
+});
+
 test('universal people generator matches passenger 40/40/10/10 and dyed-hair rates', () => {
   const m = loadManifest();
   const N = 20000;

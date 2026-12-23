@@ -40,10 +40,10 @@ namespace Metro.Editor {
             float shoulder=SmoothStep(0,1,InverseLerp(170,198,y));
             float waist=SmoothStep(0,1,InverseLerp(212,284,y));
             float hip=SmoothStep(0,1,InverseLerp(285,347,y));
-            float width=Lerp(22,Lerp(man?73:62,(trades?57:man?52:47),waist),shoulder);
-            float depth=Lerp(22,Lerp(man?43:46,trades?41:37,waist),shoulder);
+            float width=Lerp(17.8f,Lerp(man?73:62,(trades?57:man?52:47),waist),shoulder);
+            float depth=Lerp(17.8f,Lerp(man?43:46,trades?41:37,waist),shoulder);
             float z=Cos(a),x=Sin(a);
-            float ease=(blazer || vest?2:0)+hip*(trades?10:13);
+            float ease=(blazer || vest?2*shoulder:0)+hip*(trades?10:13);
             return new Vector3(157+x*(width+ease+lift),y,z*(depth+ease+lift)+3*shoulder*(1-waist));
         }
 
@@ -83,6 +83,11 @@ namespace Metro.Editor {
                     if(inset) cloth=RGB(blouse);
                     if((blazer || vest) && !inset) {
                         light+=Groove(s-opening);
+                        if(blazer && y<252) {
+                            float lapel=(20+4*Sin(PI*InverseLerp(177,252,y))-8*Line(y-203,1,3))*
+                                (1-Pow(InverseLerp(177,252,y),2));
+                            light+=.7f*Groove(s-opening-lapel)+.1f*InverseLerp(lapel,0,s-opening);
+                        }
                         if(Has(Mark.Piping) && s-opening<2) cloth=RGB(uniform.Accent);
                         if(y>280 && y<320) light+=Groove(y-303+.28f*(w-35))*Line(w-36,12);
                     } else if(!apron) {
@@ -97,6 +102,10 @@ namespace Metro.Editor {
                         cloth=Snap(cloth,s-30,y-229);
                     }
                 }
+                float neckline=y-177-2*c;
+                if(neckline<0 && Has(Mark.CollarAndCuffs)) cloth=RGB(uniform.Accent);
+                light+=.48f*Groove(neckline);
+                if(!apron && !trades && c>0) light+=ShirtFold(Abs(a),y);
                 return Tone(cloth,light);
             });
             if(utility || !blazer && !vest && !apron) DutyBelt();
@@ -117,7 +126,7 @@ namespace Metro.Editor {
             if(role==StaffRole.Security || Has(Mark.Badge) || role==StaffRole.Ticketing || role==StaffRole.Driver)
                 Insignia();
             Attach("Chest");
-            Collar();
+            UniformNeckwear();
         }
 
         void Stud(float a,float y) {
@@ -125,25 +134,7 @@ namespace Metro.Editor {
                 (p,u,v)=>Tone(RGB(hardware),1.23f-.2f*Cos(u*2*PI)-.49f*Line(v-.94f,.09f)));
         }
 
-        void Collar() {
-            bool contrast=Has(Mark.CollarAndCuffs);
-            int band=contrast?uniform.Accent:blouse;
-            Neckband(368,96,166,170,181,(a,y)=>Tunic(a,y),
-                (p,u,v)=>Tone(RGB(band),.94f+Groove(p.y-169)));
-            foreach(int sign in new[]{-1,1}) {
-                if(blazer) {
-                    Patch(126,366,14,40,(u,v)=>{
-                        float y=177+83*v;
-                        float inner=Max(0,252-y)*(doubleRow?.0066f:.0089f);
-                        float notch=Line(y-203,1,3)*.16f;
-                        float width=(.38f+.09f*Sin(v*PI)-notch)*(1-v*v);
-                        return Tunic(sign*(inner+u*width),y-4*u,2+2*(1-u));
-                    },(p,u,v)=>Tone(RGB(Has(Mark.Piping)&&u<.12f?uniform.Accent:jacket),
-                        1.15f-.18f*u+Groove(p.y-200+4*u)));
-                }
-                CollarLeaf(112,146,sign,.71f,.30f,199,(a,y)=>Tunic(a,y),
-                    (p,u,v)=>Tone(RGB(band),1.08f-.17f*u+Groove(u*23-1)));
-            }
+        void UniformNeckwear() {
             bool scarf=Has(Mark.Scarf) || role==StaffRole.Ticketing && !Has(Mark.Tie);
             bool tie=Has(Mark.Tie) || Has(Mark.StripedTie) || role==StaffRole.Driver && !Has(Mark.Harness);
             if(!scarf && !tie) return;

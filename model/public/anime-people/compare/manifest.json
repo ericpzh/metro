@@ -6,7 +6,7 @@
     {
       "id": "woman-commuter-walk",
       "title": "Passenger · Lin (Cream shirt + Handbag · Walk)",
-      "notes": "Adult female Daywear collared shirt, left handbag, black F08 hair, relaxed fingers + walk stride",
+      "notes": "Adult female Daywear shirt with integrated fold shading, left handbag, black F08 hair, relaxed fingers + walk stride",
       "spec": {
         "type": "passenger",
         "body": "woman",
@@ -261,7 +261,7 @@
     {
       "id": "staff-guangzhou-store",
       "title": "Staff · Lin (Guangzhou Store Clerk · Idle)",
-      "notes": "Double-sided shirt collar, green apron + straps, seamless face lighting, F07 black hair",
+      "notes": "Continuous shirt neckline, green apron + straps, seamless face lighting, F07 black hair",
       "spec": {
         "type": "staff",
         "body": "woman",

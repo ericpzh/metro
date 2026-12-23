@@ -26,7 +26,7 @@ namespace Metro.Editor {
 
         Pattern pattern=>outfit.pattern;
         bool Windbreaker=>pattern is Pattern.Commuter or Pattern.Explorer or Pattern.Trail;
-        bool Collared=>pattern is Pattern.Polo or Pattern.Shirt or Pattern.Midi;
+        bool ButtonFront=>pattern is Pattern.Polo or Pattern.Shirt or Pattern.Midi;
         bool Shorts=>pattern is Pattern.Tee or Pattern.Sport or Pattern.Polo or Pattern.Trail or Pattern.Summer;
         float DayHem=>pattern switch {
             Pattern.Tailored=>348, Pattern.Commuter=>342, Pattern.Explorer=>345, Pattern.Trail=>334,
@@ -38,28 +38,20 @@ namespace Metro.Editor {
             if(look==Look.Suit) {
                 Underlayer();
                 Outerwear();
-                // The jacket closes around the back of the collar. Only
-                // the two folded shirt points extend over the lapels.
-                Attach("Chest");
-                Neckband(356,80,166,172,177,SuitShirt,(p,u,v)=>Tone(RGB(Lining),.97f-.1f*v));
-                foreach(int side in new[]{-1,1}) {
-                    CollarLeaf(140,154,side,.85f,.31f,202,SuitShirt,
-                        (p,u,v)=>Tone(RGB(Lining),1.025f-.13f*u+Groove(19*u-1)));
-                }
                 return;
             }
-            float end=DayHem;
+            float top=Windbreaker?165:171,end=DayHem;
             bool loose=Windbreaker || pattern==Pattern.Sport;
             bool tucked=look is Look.Midi or Look.Skater;
             float radius=man?68:child?60:57;
             float waist=tucked?48:loose?63:57;
             Vector3 Torso(float u,float v) {
-                float a=u*PI*2,y=Lerp(172,end,v),x=Sin(a),z=Cos(a);
+                float a=u*PI*2,y=Lerp(top,end,v),x=Sin(a),z=Cos(a);
                 float neck=SmoothStep(0,1,InverseLerp(172,197,y));
                 float taper=SmoothStep(0,1,InverseLerp(211,285,y));
                 float hem=InverseLerp(287,end,y);
-                float width=Lerp(21,Lerp(radius,waist,taper),neck);
-                float depth=Lerp(21,Lerp(loose?48:44,tucked?37:42,taper),neck);
+                float width=Lerp(17.8f,Lerp(radius,waist,taper),neck);
+                float depth=Lerp(17.8f,Lerp(loose?48:44,tucked?37:42,taper),neck);
                 float gathers=Windbreaker?4*SmoothStep(0,1,InverseLerp(end-21,end-12,y)):0;
                 float fold=hem*(1.8f*Line(x-.42f-.09f*hem,.04f,.13f)-1.3f*Line(x+.36f,.035f,.1f));
                 width+=hem*(tucked?-1:8)+fold-gathers;
@@ -67,23 +59,9 @@ namespace Metro.Editor {
                 float tail=pattern==Pattern.Shirt?hem*hem*(6*z*z-2*z):0;
                 return new(157+x*width,y+tail,z*depth+neck*(1-taper)*3);
             }
-            shellPoint=Torso;
+            shellPoint=(u,v)=>Torso(u,InverseLerp(top,end,Lerp(172,end,v)));
             ShirtPanel(1496,792,120,54,Torso,DayPrint);
             Attach("Chest");
-            int edge=pattern switch {
-                Pattern.Summer or Pattern.Polo or Pattern.Explorer=>outfit.trim,
-                Pattern.Sport=>Pants, _=>Shell
-            };
-            Vector3 Shirt(float a,float y)=>Torso(Repeat(a/(2*PI),1),InverseLerp(172,end,y));
-            Neckband(475,106,Windbreaker?165:169,172,183,Shirt,
-                (p,u,v)=>Tone(RGB(edge),.9f+Rib(135*u,p.y)+Groove(p.y-178)));
-            if(Collared) {
-                // Two folded triangular leaves. Their tips follow the chest slope.
-                foreach(int side in new[]{-1,1}) {
-                    CollarLeaf(168,152,side,.94f,.326f,202,Shirt,
-                        (p,u,v)=>Tone(RGB(outfit.trim),1.04f-.16f*u+Groove(v*29-26)));
-                }
-            }
             if(pattern==Pattern.Trail) {
                 Wrap(600,310,(p,u,v)=>Tone(RGB(v<.18f?outfit.trim:Shell),.8f+.08f*Cos(4*PI*u)+Groove(v*60-38)),
                     Ring(158,21,22,0,-15),Ring(174,40,38,0,-17),Ring(191,49,48,0,-22),
@@ -97,6 +75,16 @@ namespace Metro.Editor {
             float light=.94f+.063f*z-.095f*Pow(side,6)+Weave(cloth,y);
             light+=side*Crease(y-262-.36f*w,5,.09f)+Crease(w-26-.11f*(y-300),4,.089f)*InverseLerp(264,end,y);
             light+=Groove(y-end+5)+.16f*Stitch(y-end+8,cloth);
+            // Binding and fold share the torso UVs, normals and skin weights.
+            float seam=y-(Windbreaker?176:178)-2*z;
+            if(seam<1.5f) {
+                int edge=pattern switch {
+                    Pattern.Summer or Pattern.Polo or Pattern.Explorer=>outfit.trim,
+                    Pattern.Sport=>Pants, _=>Shell
+                };
+                light+=.48f*Groove(seam);
+                if(seam<0) return Tone(RGB(edge),light+.45f*Rib(135*u,y));
+            }
             int color=Shell;
             if(Windbreaker) {
                 float line=y-213+.33f*w;
@@ -120,12 +108,14 @@ namespace Metro.Editor {
                     light+=Groove(w-4)+.16f*Stitch(w-6,y);
                 }
                 if(y>end-13) light+=Groove(y-end+13)+Rib(cloth,y)-.09f;
-            } else if(Collared) {
+            } else if(ButtonFront) {
                 bool polo=pattern==Pattern.Polo;
                 if(z<0 && !polo) light+=Groove(y-213+5*z);
                 if(polo && outfit.id=="blue-cream" && (Abs(y-225)<4 || Abs(y-235)<1.5f)) color=outfit.trim;
                 if(outfit.id=="cream-navy") light-=.09f*Line(Repeat(cloth,9)-4,.64f);
                 if(z>0) {
+                    if(pattern!=Pattern.Midi)
+                        light+=ShirtFold(Min(a,2*PI-a),y);
                     if(!polo || y<237) {
                         if(w<5) color=outfit.trim;
                         light+=Groove(w-5)+.13f*Stitch(w-7,y);
@@ -194,7 +184,7 @@ namespace Metro.Editor {
                 if(outfit.id=="white-denim" && (Abs(y-245)<3 || Abs(y-253)<1.5f)) color=Pants;
                 if(y>end-(longArm?18:9)) {
                     light+=Groove(y-end+(longArm?18:9))+Rib(x,y)-.06f;
-                    if(Collared || pattern==Pattern.Summer) color=outfit.trim;
+                    if(ButtonFront || pattern==Pattern.Summer) color=outfit.trim;
                     if(pattern==Pattern.Polo && y>end-4) color=Shell;
                 }
                 return Tone(RGB(color),light+Groove(y-end+3)+.16f*Stitch(y-end+5,x));

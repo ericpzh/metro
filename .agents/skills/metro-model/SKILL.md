@@ -76,7 +76,7 @@ box-downsampling of the `2048×2048` studio PNGs into `512×512` game tiles unde
 | Module | Ownership |
 | --- | --- |
 | `generator.js` | Exact JS port of `AnimePeopleGenerator.cs`: passengers (40% Man / 40% Woman / 10% Boy / 10% Girl, independent uniform hair & outfit + Daywear bag, 5% Woman / 1% Man / 0% Child dyed across 6 shades) and staff (60% Man / 40% Woman, 100% black hair, 12 cities × 7 roles). |
-| `material.js` | Three.js `ShaderMaterial` port of `StationAnimePerson.shader`: linear-sampled sRGB atlases (`NoColorSpace`, `generateMipmaps = false` to avoid 2 px gutter bleeding on the face centerline UV seam), `DoubleSide` + `gl_FrontFacing` normal flip for mirrored collar/lapel patches, hairline-safe `applyAnimeHairDye`, `1 - uv1.y` atlas-tinted `AnimeOutline`, and CPU texture baking for GLB downloads. |
+| `material.js` | Three.js `ShaderMaterial` port of `StationAnimePerson.shader`: linear-sampled sRGB atlases (`NoColorSpace`, `generateMipmaps = false` to avoid 2 px gutter bleeding on the face centerline UV seam), `DoubleSide` + `gl_FrontFacing` normal flip for double-sided garment panels, hairline-safe `applyAnimeHairDye`, `1 - uv1.y` atlas-tinted `AnimeOutline`, and CPU texture baking for GLB downloads. |
 | `loader.js` | Reads `ANPM` v1 meshes and v2 meshes with sparse seated skirt position and normal deltas. Keep the outline and body morph weights synchronized. `AnimeCharacterRig` preserves bind-pose inverses during outfit swaps. |
 | `actions.js` | Canonical 36-action registry across 4 groups (`locomotion`, `vertical` Stairs Up/Down & Escalator Up/Down, `activity`, and all 14 `staff` work occupations). |
 | `capture-filter.js` | Pure matching (`findBestCapture`, `resolveFilteredCapture`) and inventory summarization (`summarizeCapturedInventory`) powering the **Unity captured only** cascading filter and auto-match in `/anime-people`. |
@@ -132,7 +132,7 @@ HTTP Range (`206`) `/unity-captures/*` serving backed by
 
 Run `node --test model/test/anime-people.test.mjs` to check triangle indices,
 finite positions and skin weights across the exported library. In `/anime-compare`
-inspect the dyed trench ponytail, commuter crop and Guangzhou store clerk collar
+inspect the dyed trench ponytail, commuter crop and Guangzhou store clerk neckline
 at 0°, 37°, 90° and 180°. Check `girl-skirt-sit` at 4 seconds for knee clearance,
 lap contact and a hanging hem. The game pack stores the final drape delta and a
 clip weight curve, while the model lab interpolates all three frames. Check

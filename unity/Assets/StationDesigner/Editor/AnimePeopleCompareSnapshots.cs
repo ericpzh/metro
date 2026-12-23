@@ -65,7 +65,7 @@ namespace Metro.Editor {
             new CompareSubject {
                 Id = "woman-commuter-walk",
                 Title = "Passenger · Lin (Cream shirt + Handbag · Walk)",
-                Notes = "Adult female Daywear collared shirt, left handbag, black F08 hair, relaxed fingers + walk stride",
+                Notes = "Adult female Daywear shirt with integrated fold shading, left handbag, black F08 hair, relaxed fingers + walk stride",
                 Type = AnimePersonType.Passenger,
                 Body = AnimePersonBody.Woman,
                 OutfitId = "cream-navy",
@@ -130,7 +130,7 @@ namespace Metro.Editor {
             new CompareSubject {
                 Id = "staff-guangzhou-store",
                 Title = "Staff · Lin (Guangzhou Store Clerk · Idle)",
-                Notes = "Double-sided shirt collar, green apron + straps, seamless face lighting, F07 black hair",
+                Notes = "Continuous shirt neckline, green apron + straps, seamless face lighting, F07 black hair",
                 Type = AnimePersonType.Staff,
                 Body = AnimePersonBody.Woman,
                 CutIndex = 6,
