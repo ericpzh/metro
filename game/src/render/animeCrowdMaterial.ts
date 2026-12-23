@@ -204,6 +204,11 @@ export function createAnimeCrowdMaterial(
         `${s === 0 ? 'if' : 'else if'} (sheet == ${s}) pigment = texture2D(uSheet${s}, tileUv);`,
       ).join('\n      ')}
       else pigment = texture2D(uSheet0, tileUv);
+      if (vAnimeTile.z < 0.0) {
+        bool phone = vAnimeTile.z > -5.5;
+        float stripe = step(0.78, vAnimeUv.y) * step(vAnimeUv.y, 0.88);
+        pigment = vec4(phone ? vec3(.13,.16,.23) : mix(vec3(.075,.635,.694), vec3(.94,.98,.97), stripe), 1.);
+      }
     `
     : isStaff
       ? `
@@ -320,6 +325,36 @@ export function createAnimeCrowdMaterial(
         }
       }
 
+      ${isOutfit ? `
+      // Correct the baked plane for passenger scale and lane axis. Rotate the
+      // entire grip around its sampled wrist to preserve finger contact.
+      const vec3 WRIST_ORIGINS[8] = vec3[8](${meta.bodies.flatMap(body => body.wristOrigins.map(p => 'vec3(' + p.join(',') + ')')).join(',')});
+      void alignPayment(int body, int joint, inout vec3 pos, inout vec3 norm) {
+        #ifdef USE_INSTANCING
+        int mode = int(passengerActivity.w + .5);
+        bool left = (mode & 1) != 0;
+        int wrist = left ? 13 : 17;
+        if (joint != wrist && (joint < 22 || (joint < 36) != left)) return;
+        vec3 src = (mode & 8) != 0 ? vec3(0., .9427645, -.3334593)
+          : (mode & 2) != 0 ? vec3(0., .5910622, -.806626) : vec3(0., 0., -1.);
+        vec3 lane = (mode & 16) != 0 ? vec3(0.,1.,0.) : vec3(1.,0.,0.);
+        if (dot(lane, instanceMatrix[0].xyz) < 0.) lane = -lane;
+        vec3 worldN = lane * src.z + vec3(0.,0.,src.y);
+        vec3 dst = normalize((transpose(mat3(instanceMatrix)) * worldN).yzx);
+        vec3 axis = cross(src, dst);
+        vec4 origin = vec4(WRIST_ORIGINS[2 * body + (left ? 1 : 0)], 1.);
+        vec4 a,b,c;
+        sampleAnimatedBone(wrist, body, a,b,c);
+        vec3 pivot = vec3(dot(a,origin),dot(b,origin),dot(c,origin));
+        float k = 1. / (1. + dot(src,dst));
+        vec3 turn = cross(axis,pos - pivot);
+        pos += turn + k * cross(axis,turn);
+        turn = cross(axis,norm);
+        norm += turn + k * cross(axis,turn);
+        #endif
+      }
+      ` : ''}
+
       void skinVertex(vec3 pos, vec3 norm, ivec4 bones, vec4 weights, int bodyIdx, out vec3 outPos, out vec3 outNorm) {
         vec4 p4 = vec4(pos, 1.0);
         outPos = vec3(0.0);
@@ -339,8 +374,11 @@ export function createAnimeCrowdMaterial(
             joint = joint < 36 ? 13 : 17;
           }` : ''}
           sampleAnimatedBone(joint, bodyIdx, r0, r1, r2);
-          outPos += vec3(dot(r0, point), dot(r1, point), dot(r2, point)) * w;
-          outNorm += vec3(dot(r0.xyz, normalDir), dot(r1.xyz, normalDir), dot(r2.xyz, normalDir)) * w;
+          vec3 p = vec3(dot(r0, point), dot(r1, point), dot(r2, point));
+          vec3 n = vec3(dot(r0.xyz, normalDir), dot(r1.xyz, normalDir), dot(r2.xyz, normalDir));
+          ${isOutfit ? 'if (passengerActivity.w >= 4.) alignPayment(bodyIdx, joint, p, n);' : ''}
+          outPos += p * w;
+          outNorm += n * w;
         }
         float nLen = length(outNorm);
         outNorm = nLen > 1e-5 ? outNorm / nLen : vec3(0.0, 1.0, 0.0);
@@ -403,6 +441,12 @@ export function createAnimeCrowdMaterial(
         // Convert Y-up (+Z forward, +X left, +Y up) -> Z-up station space (+X forward, +Y left, +Z up)
         transformed = vec3(skinnedPos.z, skinnedPos.x, skinnedPos.y);
         objectNormal = vec3(skinnedNorm.z, skinnedNorm.x, skinnedNorm.y);
+        ${isOutfit ? `
+        // Non-selected prop triangles collapse to a point inside the actor.
+        if (t3.w < 0) {
+          vAnimeTile.z = float(t3.w);
+          if ((int(passengerActivity.w + 0.5) & 7) != -t3.w) transformed = vec3(0.0);
+        }` : ''}
       }
 
       #include <defaultnormal_vertex>

@@ -7,7 +7,7 @@ namespace Metro.App.Views {
     // Cached once per rig. Solve in unscaled rig space, including the offset from
     // the wrist to the posed finger pad. Scaling the body must not move the key.
     internal sealed class AnimeContactRig {
-        readonly Transform root, hips, chest;
+        readonly Transform root, hips;
         readonly Transform[] b;
         readonly Hand left, right;
         readonly float ankle, hipHeight;
@@ -17,7 +17,6 @@ namespace Metro.App.Views {
             this.root = root;
             b = bones;
             hips = b[0];
-            chest = b[1];
             hipHeight = hips.localPosition.y;
             ankle = Local(b[7]).y;
             StrideScale = hipHeight * 699f / (412f * 1.70f);
@@ -38,6 +37,75 @@ namespace Metro.App.Views {
             var rotation = root.rotation;
             a.rotation = Quaternion.Slerp(a.rotation, rotation * Quaternion.FromToRotation(mid.localPosition, elbow), weight);
             mid.rotation = Quaternion.Slerp(mid.rotation, rotation * Quaternion.FromToRotation(end.localPosition, axis * d - elbow), weight);
+        }
+
+        // One reusable wrist attachment per passenger. Share the two rounded
+        // meshes and their palette across the crowd.
+        static Mesh cardMesh, phoneMesh;
+        static Material paymentMaterial;
+        MeshFilter payment;
+        public Renderer PaymentRenderer { get; private set; }
+
+        static Mesh PaymentMesh(bool phone) {
+            var mesh = new Mesh { name = phone ? "Phone" : "Transit card", hideFlags = HideFlags.HideAndDontSave };
+            var vertices = new System.Collections.Generic.List<Vector3>();
+            var uv = new System.Collections.Generic.List<Vector2>();
+            var indices = new System.Collections.Generic.List<int>();
+            void Plate(float w, float h, float length, float z, float y, float radius, int color) {
+                int start = vertices.Count;
+                for (int i = 0; i < 20; i++) {
+                    float a = (i / 5 + i % 5 * .25f) * PI * .5f;
+                    float x = (i / 5 is 0 or 3 ? 1 : -1) * (w * .5f - radius) + radius * Cos(a);
+                    float depth = (i < 10 ? 1 : -1) * (length * .5f - radius) + radius * Sin(a);
+                    for (int j = 0; j < 2; j++) {
+                        vertices.Add(new Vector3(x, y + (j - .5f) * h, z + depth));
+                        uv.Add(new Vector2((color + .5f) / 4, .5f));
+                    }
+                    int k = start + 2 * i, n = start + 2 * ((i + 1) % 20);
+                    indices.AddRange(new[] { k,k+1,n, n,k+1,n+1 });
+                    if (i > 0 && i < 19) indices.AddRange(new[] { start,k,n, start+1,n+1,k+1 });
+                }
+            }
+            if (phone) {
+                Plate(.073f,.010f,.147f,0,0,.009f,0);
+                Plate(.064f,.001f,.137f,0,-.005f,.006f,3);
+                Plate(.032f,.003f,.021f,.053f,.006f,.006f,1);
+                Plate(.014f,.002f,.014f,.053f,.008f,.007f,0);
+            } else {
+                Plate(.054f,.002f,.086f,0,0,.004f,2);
+                Plate(.053f,.0024f,.009f,.028f,0,.001f,3);
+            }
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(indices, 0);
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        void ShowPayment(Transform wrist, Quaternion basis, Vector3 centre, bool phone) {
+            if (!paymentMaterial) {
+                var palette = new Texture2D(4, 1, TextureFormat.RGBA32, false) {
+                    filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave
+                };
+                palette.SetPixels32(new Color32[] { new(33,41,58,255), new(98,120,149,255),
+                    new(19,162,177,255), new(239,250,248,255) });
+                palette.Apply(false, true);
+                paymentMaterial = new Material(Shader.Find(AnimePeopleCatalogue.ShaderName)) { hideFlags = HideFlags.HideAndDontSave };
+                paymentMaterial.SetTexture("_Atlas", palette);
+                paymentMaterial.SetFloat("_OutlineWidth", .0004f);
+            }
+            if (!payment) {
+                var go = new GameObject("Payment") { layer = wrist.gameObject.layer };
+                payment = go.AddComponent<MeshFilter>();
+                PaymentRenderer = go.AddComponent<MeshRenderer>();
+                PaymentRenderer.sharedMaterial = paymentMaterial;
+            }
+            if (phone && !phoneMesh) phoneMesh = PaymentMesh(true);
+            if (!phone && !cardMesh) cardMesh = PaymentMesh(false);
+            payment.sharedMesh = phone ? phoneMesh : cardMesh;
+            if (payment.transform.parent != wrist) payment.transform.SetParent(wrist, false);
+            payment.transform.SetLocalPositionAndRotation(centre, basis);
+            payment.gameObject.SetActive(true);
         }
 
         sealed class Hand {
@@ -124,15 +192,30 @@ namespace Metro.App.Views {
                     // Rest the palm on top, with fingers trailing along the belt.
                     pad = direction * .067f + Vector3.Cross(direction, across.normalized * side) * -.018f;
                 }
-                var goal = target - pad;
-                if (kind == AnimeContact.Kind.Reader) {
-                    // QR glass is below waist level. Bend both knees to cover any
-                    // remaining reach with the soles still at their sampled positions.
-                    var delta = rig.Local(arm) - goal;
-                    float reach = fore.localPosition.magnitude + wrist.localPosition.magnitude - .004f;
-                    float drop = delta.y - Sqrt(Max(0, reach * reach - delta.x * delta.x - delta.z * delta.z));
-                    if (drop > 0) rig.LowerHips(Min(.175f, drop) * amount);
+                if (kind is AnimeContact.Kind.Reader or AnimeContact.Kind.Phone) {
+                    bool phone = kind == AnimeContact.Kind.Phone;
+                    var basis = Quaternion.Inverse(Orient(Vector3.forward, Vector3.right * side));
+                    // Thumb opposes the supporting fingers. Fold the free digits under the palm.
+                    Flex(0, 23); Flex(1, 12);
+                    b[start + 1].localRotation = Quaternion.AngleAxis(side * 43, basis * Vector3.up) * b[start + 1].localRotation;
+                    for (int j = 0; j < 4; j++) {
+                        int i = 2 + 3 * j;
+                        bool support = j < (phone ? 3 : 2);
+                        Flex(i, support ? 5 : 50);
+                        Flex(i + 1, support ? 5 : 72);
+                        Flex(i + 2, support ? 1 : 32);
+                    }
+                    float scale = b[start + 3].localPosition.magnitude / .032f;
+                    var anchor = basis * new Vector3(-side * (phone ? .012f : .021f) * scale, -.014f * scale, .065f * scale);
+                    var centre = anchor + basis * new Vector3(0, phone ? -.005f : -.001f, phone ? .0735f : .043f);
+                    rig.ShowPayment(wrist, basis, centre, phone);
+                    // The screen is on local -Y. Rotate within the reader plane
+                    // to follow the arm, never tilt the prop to extend the reach.
+                    var along = Vector3.ProjectOnPlane(target - rig.Local(arm), direction);
+                    rotation = Quaternion.LookRotation(along, direction) * Quaternion.Inverse(basis);
+                    pad = rotation * (centre + basis * Vector3.forward * (phone ? .058f : .021f));
                 }
+                var goal = target - pad;
                 // Keep the elbow inside the glass, including the narrow single lane.
                 var pole = rail ? new Vector3(-side * 1.7f, -1, -.45f) : new Vector3(side * .31f, -1, -.55f);
                 var keep = carry.rotation;
@@ -140,18 +223,6 @@ namespace Metro.App.Views {
                 wrist.rotation = Quaternion.Slerp(wrist.rotation, rig.root.rotation * rotation, amount);
                 carry.rotation = keep;
             }
-        }
-
-        void LowerHips(float drop) {
-            var l = Local(b[7]);
-            var r = Local(b[10]);
-            var lr = b[7].rotation;
-            var rr = b[10].rotation;
-            hips.localPosition -= Vector3.up * drop;
-            Solve(b[5], b[6], b[7], l, Vector3.forward, 1);
-            Solve(b[8], b[9], b[10], r, Vector3.forward, 1);
-            b[7].rotation = lr;
-            b[10].rotation = rr;
         }
 
         public void Staff(StaffTask task, float seconds, bool walking) {
@@ -173,6 +244,8 @@ namespace Metro.App.Views {
         Vector3 RigSpace(Vector3 metres) => root.InverseTransformVector(root.rotation * metres);
 
         public void Apply(in AnimeContact contact, bool neutral, string bag = null) {
+            if (payment && (contact.Amount <= 0 || contact.Mode is not (AnimeContact.Kind.Reader or AnimeContact.Kind.Phone)))
+                payment.gameObject.SetActive(false);
             left.Relax(neutral, bag is "handbag-left" or "purse-left");
             right.Relax(neutral, bag is "handbag-right" or "purse-right");
             if (contact.Mode == AnimeContact.Kind.Stairs) {
@@ -180,13 +253,12 @@ namespace Metro.App.Views {
                 return;
             }
             if (contact.Amount <= 0) return;
-            if (contact.Mode == AnimeContact.Kind.Reader) {
-                float lean = Clamp((Local(chest).y - root.InverseTransformPoint(contact.Target).y) * 52, 6, 28);
-                chest.localRotation *= Quaternion.Euler(lean * contact.Amount, 0, -contact.Side * lean * .9f * contact.Amount);
-            }
             var hand = contact.Side < 0 ? left : right;
-            hand.Reach(root.InverseTransformPoint(contact.Target), root.InverseTransformVector(contact.Direction).normalized,
-                contact.Amount, contact.Mode);
+            // World plane covectors transform by M^T, even on non-uniform body scales.
+            var axis = contact.Mode is AnimeContact.Kind.Reader or AnimeContact.Kind.Phone
+                ? root.localToWorldMatrix.transpose.MultiplyVector(contact.Direction)
+                : root.InverseTransformVector(contact.Direction);
+            hand.Reach(root.InverseTransformPoint(contact.Target), axis.normalized, contact.Amount, contact.Mode);
         }
 
         void Stairs(AnimeContact c) {

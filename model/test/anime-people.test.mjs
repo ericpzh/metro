@@ -305,6 +305,51 @@ test('swapping outfit or switching passenger to staff mid-walk preserves bind-po
   }
 });
 
+test('Reader reach leaves the walking body and opposite arm untouched', async () => {
+  const T = await import('three');
+  const m = loadManifest();
+  const rig = new AnimeCharacterRig(fileStore(m));
+  for (const body of ['woman', 'man', 'girl', 'boy']) {
+    await rig.applySpec(generateAnimePerson(m, { type: 'passenger', seed: 101, body }));
+    for (const side of [-1, 1]) {
+      const checkFace = (prop, normal) => {
+        const face = new T.Vector3(0, -1, 0).applyNormalMatrix(new T.Matrix3().getNormalMatrix(prop.matrixWorld));
+        assert.ok(face.dot(normal) < -0.999999, body + ' ' + prop.name);
+      };
+      const slope = new T.Vector3(0, .170, -.232).normalize();
+      const vertical = new T.Vector3(0, 0, -1);
+      rig.sampleClip('Walk', 0.25);
+      const before = rig.bones.map(b => b.matrixWorld.clone());
+      rig.sampleClip('Walk', 0.25, {
+        mode: 'reader', side, amount: 1,
+        target: new T.Vector3(side * 0.5, 0.688, 0.24),
+        direction: slope,
+      });
+      const arm = side > 0 ? 11 : 15;
+      for (let i = 0; i < 19; i++) {
+        if (i >= arm && i < arm + 4) continue;
+        assert.deepEqual(rig.bones[i].matrixWorld.elements, before[i].elements, body + ' ' + rig.bones[i].name);
+      }
+      assert.ok(!rig.bones[arm + 2].matrixWorld.equals(before[arm + 2]));
+      const card = rig.contactRig.payment;
+      checkFace(card, slope);
+      assert.equal(card.name, 'Transit card');
+      assert.equal(card.parent, rig.bones[arm + 2]);
+      rig.sampleClip('Walk', 0.25, {
+        mode: 'phone', side, amount: 1,
+        target: new T.Vector3(side * 0.5, 0.768, 0.24),
+        direction: vertical,
+      });
+      assert.equal(card.visible, false);
+      checkFace(rig.contactRig.payment, vertical);
+      assert.equal(rig.contactRig.payment.name, 'Phone');
+      assert.equal(rig.contactRig.payment.parent, rig.bones[arm + 2]);
+      rig.sampleClip('Walk', 0.5);
+      assert.equal(rig.contactRig.payment.visible, false);
+    }
+  }
+});
+
 test('AnimeContactRig poses relaxed fingers during walk and reaches exact button target with pointing index', async () => {
   const T = await import('three');
   const m = loadManifest();

@@ -13,6 +13,7 @@ export interface AnimeHairColorSwatch {
 }
 
 export interface AnimeClipMeta {
+  readonly modernStart?: number
   readonly startFrame: number
   readonly frames: number
   readonly duration: number
@@ -32,6 +33,7 @@ export interface AnimeWalkProfileMeta {
 }
 
 export interface AnimeBodyMeta {
+  readonly wristOrigins: readonly (readonly number[])[]
   readonly key: 'woman' | 'man' | 'boy' | 'girl'
   readonly name: string
   readonly isMale: boolean

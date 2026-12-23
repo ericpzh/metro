@@ -6,7 +6,7 @@ using static UnityEngine.Mathf;
 namespace Metro.App.Views {
     // Resolve contacts after tick interpolation, without changing route/dwell state.
     internal struct AnimeContact {
-        public enum Kind { None, Reader, Button, Rail, Stairs, Stand }
+        public enum Kind { None, Reader, Button, Rail, Stairs, Stand, Phone }
         public Kind Mode;
         public Vector3 Target, Direction;
         public float Amount, Side, Run, Rise, Along, StartY;
@@ -86,17 +86,20 @@ namespace Metro.App.Views {
                 // The queue head stops at -.65. Leave room for a bent arm at the reader.
                 float reach = Ease(-1.42f, -.8f, travel) * Ease(-.15f, -.56f, travel);
                 float back = (depth + .24f - .65f) * Ease(-1.55f, -.65f, travel) * Ease(.55f, -.65f, travel);
-                local.x -= reach * .045f;
                 local.z -= dir * back;
                 Move(ref p, origin + rot * local);
                 var facing = rot * Vector3.forward * dir;
                 float yaw = Atan2(facing.z, facing.x);
                 p.Heading += DeltaAngle((float)p.Heading * Rad2Deg, yaw * Rad2Deg) * Deg2Rad * laneWeight;
-                result.Mode = Kind.Reader;
+                result.Mode = qr ? Kind.Phone : Kind.Reader;
                 result.Amount = reach;
                 result.Side = -dir;
-                result.Target = origin + rot * new Vector3(-.35f, height, -dir * depth);
-                result.Direction = rot * new Vector3(-.4f, modern ? -.82f : qr ? -1.4f : -.8f, dir).normalized;
+                // Local +Z of reader-sticker / gate-qr-window in the exported gate GLBs,
+                // converted from station Z-up to Unity Y-up. Direction is a plane normal.
+                result.Direction = rot * (modern ? new Vector3(0, .9427645f, -dir * .3334593f)
+                    : qr ? Vector3.back * dir : new Vector3(0, .5910622f, -dir * .806626f));
+                result.Target = origin + rot * new Vector3(-.35f, height, -dir * depth)
+                    + result.Direction * (qr ? .08f : .016f);
             } else if (module.Type == "lift") {
                 float k = module.Config.Number("size", 2) == 3 || module.Config.Text("size") == "large" ? 1.5f : 1;
                 origin = new Vector3(module.X + k, world.y, module.Y + k);

@@ -1132,6 +1132,7 @@ function buildGate(ctx: ModuleContext, mod: Extract<Module, { type: 'gate' }>): 
     g.add(arrow)
   }
 
+  g.userData.modernReader = modern
   g.userData.gateCityStyle = city
   if (gateUsesPrimaryLine(city, variant)) g.userData.gateLineHex = lineHex
   return g

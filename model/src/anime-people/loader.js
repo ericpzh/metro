@@ -209,6 +209,7 @@ export class AnimeCharacterRig {
   }
 
   _clearRig() {
+    this.contactRig?.dispose();
     this._clearMeshes();
     if (this.skeletonHelper) {
       this.skeletonHelper.dispose();
@@ -440,6 +441,7 @@ export class AnimeCharacterRig {
 
     // Apply Unity's live AnimeContactRig / StationStaffWorkPoser layer (28 finger bones + wrist orient + 2-bone IK).
     if (this.contactRig) {
+      this.contactRig.hidePayment();
       if (contact?.mode === 'office-typing') {
         this.contactRig.applyOfficeTyping(contact.time ?? time, contact.task ?? 'office');
       } else if (contact?.mode === 'staff-work') {

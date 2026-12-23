@@ -7,7 +7,7 @@ import { STAFF_WORK } from '../animation/staff-work.js';
 // Applies live articulated hand/finger posing (28 finger bones: indices 22..49),
 // natural wrist orientation, 2-bone arm IK contact (vending keypad, TVM touchscreen,
 // lift buttons, QR/card gate readers, escalator handrail, office keyboard typing),
-// and knee-bend hip lowering on top of the 22-bone baked clips.
+// and arm-only reader reaches on top of the 22-bone baked clips.
 
 const DEG2RAD = Math.PI / 180;
 const CLIP_BONE_COUNT = 22;
@@ -180,6 +180,26 @@ class ArticulatedHand {
     }
   }
 
+  paymentGrip(phone) {
+    const basis = this.orient(new T.Vector3(0, 0, 1), new T.Vector3(this.side, 0, 0)).invert();
+    this.flex(0, 23);
+    this.flex(1, 12);
+    const up = new T.Vector3(0, 1, 0).applyQuaternion(basis);
+    this.b[this.start + 1].quaternion.premultiply(new T.Quaternion().setFromAxisAngle(up, this.side * 43 * DEG2RAD));
+    for (let j = 0; j < 4; j++) {
+      const i = 2 + 3 * j;
+      const support = j < (phone ? 3 : 2);
+      this.flex(i, support ? 5 : 50);
+      this.flex(i + 1, support ? 5 : 72);
+      this.flex(i + 2, support ? 1 : 32);
+    }
+    const scale = this.b[this.start + 3].position.length() / 0.032;
+    const centre = new T.Vector3(-this.side * (phone ? 0.012 : 0.021), -0.014, 0.065)
+      .multiplyScalar(scale).applyQuaternion(basis);
+    centre.add(new T.Vector3(0, phone ? -0.005 : -0.001, phone ? 0.0735 : 0.043).applyQuaternion(basis));
+    return { basis, centre };
+  }
+
   relax(swing) {
     // Always set relaxed curl because loader.sampleClip resets finger bones to identity each frame
     this.flex(0, 11);
@@ -255,16 +275,16 @@ class ArticulatedHand {
       pad = forward.clone().multiplyScalar(0.067).addScaledVector(railUp, 0.018);
     }
 
-    const goal = targetLocal.clone().sub(pad);
-
-    if (kind === 'reader') {
-      const armPos = getRigLocalPosition(this.rig.root, this.arm, new T.Vector3());
-      const delta = armPos.sub(goal);
-      const maxReach = this.fore.position.length() + this.wrist.position.length() - 0.004;
-      const horizSq = delta.x * delta.x + delta.z * delta.z;
-      const drop = delta.y - Math.sqrt(Math.max(0, maxReach * maxReach - horizSq));
-      if (drop > 0) this.rig.lowerHips(Math.min(0.175, drop) * amount);
+    if (kind === 'reader' || kind === 'phone') {
+      const phone = kind === 'phone';
+      const { basis, centre } = this.paymentGrip(phone);
+      this.rig.showPayment(this.wrist, basis, centre, phone);
+      // Local -Y is the display. Only spin in the reader plane to follow the arm.
+      const along = targetLocal.clone().sub(getRigLocalPosition(this.rig.root, this.arm)).projectOnPlane(forward);
+      lookRotation(along, forward, rot).multiply(basis.clone().invert());
+      pad = new T.Vector3(0, 0, phone ? 0.058 : 0.021).applyQuaternion(basis).add(centre).applyQuaternion(rot);
     }
+    const goal = targetLocal.clone().sub(pad);
 
     // Keep elbow naturally angled down-back-outward (or tucked inside escalator glass)
     const pole = isRail
@@ -285,6 +305,49 @@ class ArticulatedHand {
 }
 
 export class AnimeContactRig {
+  hidePayment() {
+    if (this.payment) this.payment.visible = false;
+  }
+
+  showPayment(wrist, basis, centre, phone) {
+    const name = phone ? 'Phone' : 'Transit card';
+    this.props ??= new Map();
+    if (!this.props.has(name)) {
+      const group = new T.Group();
+      group.name = name;
+      const plate = (w, h, l, y, z, color) => {
+        const mesh = new T.Mesh(new T.BoxGeometry(w, h, l), new T.MeshBasicMaterial({ color }));
+        mesh.position.set(0, y, z);
+        group.add(mesh);
+      };
+      if (phone) {
+        plate(.073, .010, .147, 0, 0, 0x21293a);
+        plate(.064, .001, .137, -.005, 0, 0xeffaf8);
+        plate(.032, .003, .021, .006, .053, 0x627895);
+        plate(.014, .002, .014, .008, .053, 0x21293a);
+      } else {
+        plate(.054, .002, .086, 0, 0, 0x13a2b1);
+        plate(.053, .0024, .009, 0, .028, 0xeffaf8);
+      }
+      this.props.set(name, group);
+    }
+    const prop = this.payment = this.props.get(name);
+    if (prop.parent !== wrist) wrist.add(prop);
+    prop.visible = true;
+    prop.position.copy(centre);
+    prop.quaternion.copy(basis);
+  }
+
+  dispose() {
+    this.props?.forEach(group => {
+      group.removeFromParent();
+      for (const mesh of group.children) {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+    });
+  }
+
   constructor(root, bones) {
     this.root = root;
     this.bones = bones;
@@ -298,29 +361,13 @@ export class AnimeContactRig {
     this.right = new ArticulatedHand(this, -1, 15, CLIP_BONE_COUNT + 14); // -X Right hand
   }
 
-  lowerHips(drop) {
-    if (drop <= 1e-5) return;
-    const b = this.bones;
-    const lPos = getRigLocalPosition(this.root, b[7], new T.Vector3());
-    const rPos = getRigLocalPosition(this.root, b[10], new T.Vector3());
-    const lRot = getWorldQuaternion(b[7], new T.Quaternion());
-    const rRot = getWorldQuaternion(b[10], new T.Quaternion());
-
-    this.hips.position.y -= drop;
-    this.root.updateMatrixWorld(true);
-    solveTwoBoneIk(this.root, b[5], b[6], b[7], lPos, new T.Vector3(0, 0, 1), 1);
-    solveTwoBoneIk(this.root, b[8], b[9], b[10], rPos, new T.Vector3(0, 0, 1), 1);
-    setWorldQuaternion(b[7], lRot);
-    setWorldQuaternion(b[10], rRot);
-    this.root.updateMatrixWorld(true);
-  }
-
   /**
    * Apply relaxed hand poses and optional live IK contact on top of the sampled 22-bone clip.
-   * @param {object|null} contact  { mode: 'button'|'reader'|'rail'|'type', side: +1(left)|-1(right), target: Vector3 (world), direction: Vector3 (world), amount: 0..1, time?: number }
+   * @param {object|null} contact  { mode: 'button'|'reader'|'phone'|'rail'|'type', side: +1(left)|-1(right), target: Vector3 (world), direction: Vector3 (world), amount: 0..1, time?: number }
    * @param {boolean} neutral      true during Walk/Idle so wrists align naturally with arm swing
    */
   apply(contact, neutral) {
+    this.hidePayment();
     this.left.relax(neutral);
     this.right.relax(neutral);
     if (!contact || contact.amount <= 1e-4) {
@@ -331,17 +378,9 @@ export class AnimeContactRig {
     this.root.updateMatrixWorld(true);
     const targetLocal = this.root.worldToLocal(contact.target.clone());
     const invRootQ = getWorldQuaternion(this.root, new T.Quaternion()).invert();
-    const dirLocal = contact.direction.clone().applyQuaternion(invRootQ).normalize();
-
-    if (contact.mode === 'reader') {
-      const chestY = getRigLocalPosition(this.root, this.chest, new T.Vector3()).y;
-      const lean = clamp((chestY - targetLocal.y) * 52, 6, 28) * DEG2RAD * contact.amount;
-      const tilt = new T.Quaternion().setFromEuler(
-        new T.Euler(lean, 0, contact.side * lean * 0.9, 'YXZ')
-      );
-      this.chest.quaternion.multiply(tilt);
-      this.root.updateMatrixWorld(true);
-    }
+    const dirLocal = contact.mode === 'reader' || contact.mode === 'phone'
+      ? contact.direction.clone().applyMatrix3(new T.Matrix3().setFromMatrix4(this.root.matrixWorld).transpose()).normalize()
+      : contact.direction.clone().applyQuaternion(invRootQ).normalize();
 
     const hand = contact.side > 0 ? this.left : this.right;
     hand.reach(targetLocal, dirLocal, contact.amount, contact.mode, contact.time ?? 0);
@@ -553,6 +592,32 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
     };
   }
 
+  if (actionId === 'QR' || actionId === 'Card') {
+    const isQr = actionId === 'QR';
+    const travel = lerp(-0.15, 1.55, ease(3.8, 7.2, time));
+    rig.root.position.set(-0.04, 0, travel);
+    const amount = ease(0.4, 1.4, time) * ease(4.2, 3.3, time);
+    // Gate reader sits on +X side of the aisle (character's Left in RH) or -X side (Right)
+    const side = defaultSide ?? -1;
+    const normal = isQr ? new T.Vector3(0, 0, -1) : new T.Vector3(0, .170, -.232).normalize();
+    const target = new T.Vector3(side * .34, isQr ? .688 : .845, .85 - (isQr ? .7495 : .68224));
+    // Use the actual approach-side decal when the gate is displayed.
+    if (equipment?.root?.visible) {
+      equipment.root.updateMatrixWorld(true);
+      const name = isQr ? 'gate-qr-window' : 'reader-sticker';
+      equipment.root.traverse(panel => {
+        if (panel.name !== name) return;
+        const centre = panel.getWorldPosition(new T.Vector3());
+        if (centre.z > .85) return;
+        target.copy(centre);
+        target.x = side * Math.abs(target.x);
+        normal.set(0, 0, 1).applyNormalMatrix(new T.Matrix3().getNormalMatrix(panel.matrixWorld));
+      });
+    }
+    target.addScaledVector(normal, isQr ? .08 : .016);
+    return { mode: isQr ? 'phone' : 'reader', side, target, direction: normal, amount };
+  }
+
   if (!equipment?.root?.visible) return null;
   equipment.root.updateMatrixWorld(true);
 
@@ -633,22 +698,6 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
     const target = tip.clone().addScaledVector(dir, -0.035 * (1 - press));
     // Panel is on +X (character's Left side in RH)
     return { mode: 'button', side: defaultSide ?? 1, target, direction: dir, amount };
-  }
-
-  if (actionId === 'QR' || actionId === 'Card') {
-    const isQr = actionId === 'QR';
-    const travel = lerp(-0.15, 1.55, ease(3.8, 7.2, time));
-    rig.root.position.set(-0.04, 0, travel);
-    const amount = ease(0.4, 1.4, time) * ease(4.2, 3.3, time);
-    // Gate reader sits on +X side of the aisle (character's Left in RH) or -X side (Right)
-    const side = defaultSide ?? -1;
-    const target = new T.Vector3(
-      side > 0 ? 0.34 : -0.34,
-      isQr ? 0.78 : 0.89,
-      isQr ? 0.32 : 0.38
-    );
-    const dir = new T.Vector3(side * 0.35, isQr ? -1.1 : -0.75, 1).normalize();
-    return { mode: 'reader', side, target, direction: dir, amount };
   }
 
   if (

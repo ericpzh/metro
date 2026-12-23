@@ -150,6 +150,7 @@ export function passengerActivityClip(
   time: number,
   handMode: number,
   out: [number, number, number, number] = [0, 0, 0, 0],
+  modern = false,
 ): [number, number, number, number] {
   if (kind <= 0 || kind >= ACTIVITY_CLIP_BASES.length) {
     out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 0
@@ -167,8 +168,9 @@ export function passengerActivityClip(
   const f0 = Math.floor(exact) % clip.frames
   const f1 = clip.loop ? (f0 + 1) % clip.frames : Math.min(clip.frames - 1, f0 + 1)
 
-  out[0] = clip.startFrame + f0
-  out[1] = clip.startFrame + f1
+  const start = modern ? clip.modernStart ?? clip.startFrame : clip.startFrame
+  out[0] = start + f0
+  out[1] = start + f1
   out[2] = exact - Math.floor(exact)
 
   // QR (5), Card (6), and Door (11) overlay upper-body/arm gestures on top of walking legs

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { ANIME_META as meta } from '../src/render/animeCrowdMeta.ts'
-import { parseAnimeClipsBinary } from '../src/render/animeCrowdAssets.ts'
+import { parseAnimeClipsBinary, parseAnimeMeshPack } from '../src/render/animeCrowdAssets.ts'
 import { passengerActivityOffset } from '../src/render/passengerActivities.ts'
 import { passengerActivityClip } from '../src/render/passengerModel.ts'
 
@@ -61,5 +61,30 @@ test('seated activities emit valid pelvis drop offsets and SeatedDrape weights f
     assert.ok(act[3] > 1.5 && act[3] <= 2.01, `body ${bi} Sit drives SeatedDrape weight (${act[3]})`)
     const qr = passengerActivityClip(bi, 5, 2, 1)
     assert.equal(qr[3], 3.0, 'QR gate tap uses upper-body walking overlay mode')
+  }
+})
+
+test('baked payment faces stay parallel to each gate panel at contact', () => {
+  const [outfits] = parseAnimeMeshPack(readFileSync(new URL(meta.tiers.high.crowdFile, CROWD_DIR)))
+  for (const [body, definition] of meta.bodies.entries()) {
+    const part = meta.outfits.findIndex(o => o.body === definition.key)
+    for (const modern of [false, true]) for (const kind of [5, 6]) for (const hand of [1, 2]) {
+      const mode = (kind === 5 ? 4 : 6) + hand - 1
+      const [frame] = passengerActivityClip(body, kind, 2, hand, undefined, modern)
+      const bone = hand === 1 ? 17 : 13
+      const offset = (frame * clips.boneCount + bone) * 12
+      const matrix = new THREE.Matrix3().set(...[0,1,2,4,5,6,8,9,10].map(i =>
+        THREE.DataUtils.fromHalfFloat(clips.halfMatrices[offset + i])))
+      const normal = (modern ? new THREE.Vector3(0, .540, -.191)
+        : kind === 5 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, .170, -.232)).normalize()
+      // BoxGeometry's -Y face starts after +X, -X and +Y (four vertices each).
+      let start = outfits.partVertexOffsets[part]
+      const end = outfits.partVertexOffsets[part + 1] ?? outfits.totalVertices
+      while (start < end && outfits.vertices[start * 16 + 15] !== -mode) start++
+      assert.ok(start + 15 < end)
+      const face = new THREE.Vector3().fromArray(outfits.vertices, (start + 12) * 16 + 4)
+        .applyMatrix3(matrix).normalize()
+      assert.ok(face.dot(normal) < -.99999, [body, modern, kind, hand, face.dot(normal)].join(' '))
+    }
   }
 })

@@ -366,8 +366,6 @@ namespace Metro.Editor {
                     float walkCycle = Repeat(cycle * (duration / 1.12f), 1f);
                     float stride = (isChild ? (float)PassengerAppearance.ChildHorizontalScale : 1f) * 1.288f * scale;
                     Walk(walkCycle, stride);
-                    float side = left ? 1f : -1f;
-                    pelvis.localPosition += Vector3.right * (side * .055f * reach);
                 } else {
                     float weight = Sin(t * 2f - .5f) * (waiting ? .020f : .006f) * (1f - sit);
                     float bench = action == "Toilet" ? .43f : .49f;

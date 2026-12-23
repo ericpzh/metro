@@ -728,6 +728,7 @@ namespace Metro.App.Views {
             if (actor.Skin != null) actor.Skin.forceRenderingOff = off;
             if (actor.HairSkin != null) actor.HairSkin.forceRenderingOff = off;
             if (actor.BagSkin != null) actor.BagSkin.forceRenderingOff = off;
+            if (actor.ContactRig?.PaymentRenderer != null) actor.ContactRig.PaymentRenderer.forceRenderingOff = off;
         }
 
         Shader ResolveAnimeShader() {
@@ -870,6 +871,7 @@ namespace Metro.App.Views {
                 actor.Skin.forceRenderingOff = false;
                 if (actor.HairSkin != null) actor.HairSkin.forceRenderingOff = false;
                 if (actor.BagSkin != null) actor.BagSkin.forceRenderingOff = false;
+                if (actor.ContactRig?.PaymentRenderer != null) actor.ContactRig.PaymentRenderer.forceRenderingOff = false;
                 unhidden.Add(actor);
             }
         }
@@ -882,6 +884,7 @@ namespace Metro.App.Views {
                     if (actor.Skin != null) actor.Skin.forceRenderingOff = true;
                     if (actor.HairSkin != null) actor.HairSkin.forceRenderingOff = true;
                     if (actor.BagSkin != null) actor.BagSkin.forceRenderingOff = true;
+                    if (actor.ContactRig?.PaymentRenderer != null) actor.ContactRig.PaymentRenderer.forceRenderingOff = true;
                 }
             }
         }
@@ -1635,6 +1638,7 @@ namespace Metro.App.Views {
                 if (actor.IsAnime) {
                     actor.ContactRig.Apply(in contact, walking || clipName == IdleClipName, actor.AnimeSpec.BagId);
                     AnimeSkirtDrape.Apply(actor.Skin, actor.AnimeBones, clipName, actor.AnimeSpec.BagId);
+                    if (actor.ContactRig.PaymentRenderer != null) actor.ContactRig.PaymentRenderer.forceRenderingOff = actor.ForceRenderingOff;
                     actor.LastContact = contact.Mode;
                     actor.SampleActivity = pose.ActivitySeconds;
                     actor.SampleDistance = pose.WalkDistance;

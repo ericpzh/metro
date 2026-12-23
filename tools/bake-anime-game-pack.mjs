@@ -15,7 +15,7 @@
 //   node tools/bake-anime-game-pack.mjs
 
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import sharp from 'sharp';
@@ -169,7 +169,7 @@ function sampleRawClip(rig, clipBuffer, clipMeta, clipBoneCount, time) {
   rig.root.updateMatrixWorld(true);
 }
 
-function applyBakedHandFingers(contactRig, clipName) {
+function applyBakedHandFingers(contactRig, clipName, frac, modern) {
   const isNeutral = clipName === 'Idle' || clipName.startsWith('Walk');
   contactRig.left.relax(isNeutral);
   contactRig.right.relax(isNeutral);
@@ -181,6 +181,17 @@ function applyBakedHandFingers(contactRig, clipName) {
 
   const isLeft = clipName.endsWith('_Left') || (clipName.startsWith('EscalatorLeft') && !clipName.endsWith('_Right'));
   const hand = isLeft ? contactRig.left : contactRig.right;
+  if (isReader) {
+    const phone = clipName.startsWith('QR');
+    const normal = modern ? new T.Vector3(0, .540, -.191).normalize()
+      : phone ? new T.Vector3(0, 0, -1) : new T.Vector3(0, .170, -.232).normalize();
+    const y = modern ? (phone ? .98528 : 1.03181) : (phone ? .688 : .845);
+    const target = new T.Vector3(hand.side * .50, y, .24).addScaledVector(normal, phone ? .08 : .016);
+    const amount = T.MathUtils.smoothstep(frac, .03, .18) * (1 - T.MathUtils.smoothstep(frac, .36, .58));
+    hand.paymentGrip(phone);
+    if (amount > 0) hand.reach(target, normal, amount, phone ? 'phone' : 'reader');
+    return;
+  }
   hand.flex(0, 20);
   hand.flex(1, 18);
   for (let j = 0; j < 4; j++) {
@@ -384,7 +395,7 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
   const sitDrapeCurves = {};
   const seatedPelvisOffsets = {};
 
-  const bakeOneClip = (clipName, sampleCount) => {
+  const bakeOneClip = (clipName, sampleCount, modern = false) => {
     const meta = clipMap.get(clipName) ?? clipMap.get('Idle');
     const startFrame = totalFrames;
     const block = new Float32Array(sampleCount * boneCount * 12);
@@ -395,7 +406,7 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
       const frac = meta.loop ? f / sampleCount : f / Math.max(1, sampleCount - 1);
       const time = meta.duration * frac;
       sampleRawClip(rig, clipArrayBuf, meta, clipBoneCount, time);
-      applyBakedHandFingers(rig.contactRig, clipName);
+      applyBakedHandFingers(rig.contactRig, clipName, frac, modern);
       const drape = computeSitDrapeAndFixSkirtBones(rig, clipName);
       if (drapeCurve) drapeCurve.push(Math.round(drape * 1000) / 1000);
       if (pelvisCurve) {
@@ -410,6 +421,7 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
     }
     allFrameBlocks.push(block);
     totalFrames += sampleCount;
+    if (modern) { clipsOut[clipName].modernStart = startFrame; return; }
     clipsOut[clipName] = { startFrame, frames: sampleCount, duration: meta.duration, loop: Boolean(meta.loop) };
     if (drapeCurve) sitDrapeCurves[clipName] = drapeCurve;
     if (pelvisCurve) seatedPelvisOffsets[clipName] = pelvisCurve;
@@ -421,7 +433,8 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
   bakeOneClip('WalkFast', WALK_SAMPLES);
   for (const base of ACTIVITY_CLIP_BASES) {
     for (const suffix of HAND_SUFFIXES) {
-      bakeOneClip(`${base}${suffix}`, ACTIVITY_SAMPLES);
+      bakeOneClip(base + suffix, ACTIVITY_SAMPLES);
+      if (base === 'QR' || base === 'Card') bakeOneClip(base + suffix, ACTIVITY_SAMPLES, true);
     }
   }
 
@@ -456,6 +469,7 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
 
   bodyMetaList.push({
     key: bodyKey,
+    wristOrigins: [17, 13].map(i => new T.Vector3().setFromMatrixPosition(rig.bindInverses[i].clone().invert()).toArray()),
     name: bodyDef.name,
     isMale: Boolean(bodyDef.isMale),
     isChild: Boolean(bodyDef.isChild),
@@ -753,7 +767,8 @@ function packPool(meshes) {
       vertices[o + 12] = b2 + b3 * 64;
       vertices[o + 13] = w0 + w1 * 128;
       vertices[o + 14] = w2 + w3 * 128;
-      vertices[o + 15] = clampI16(taper * UV_SCALE);
+      // Negative taper is reserved for rigid payment props (see CrowdSystem).
+      vertices[o + 15] = v >= m.paymentStart ? -m.paymentModes[v - m.paymentStart] : clampI16(taper * UV_SCALE);
     }
 
     for (let i = 0; i < m.indices.length; i++) {
@@ -808,6 +823,62 @@ const tiers = {
     staffHigh.map(m => simplifyMesh(m, LOW_RATIO, true)),
   ],
 };
+
+// Append after simplification so a thin card survives every LOD. Both hands
+// use the same wrist-local grip as the lab, transformed to the skin bind pose.
+function paymentParts(body, low) {
+  const rig = buildBodyRig(body);
+  const parts = [];
+  for (const phone of [true, false]) {
+    for (const left of [false, true]) {
+      const hand = left ? rig.contactRig.left : rig.contactRig.right;
+      const { basis, centre } = hand.paymentGrip(phone);
+      const box = low
+        ? new T.PlaneGeometry(phone ? .073 : .054, phone ? .147 : .086).rotateX(-Math.PI / 2)
+        : phone ? new T.BoxGeometry(.073, .010, .147) : new T.BoxGeometry(.054, .002, .086);
+      box.applyQuaternion(basis);
+      box.translate(centre.x, centre.y, centre.z);
+      box.applyMatrix4(hand.wrist.matrixWorld);
+      parts.push({ box, wrist: left ? 13 : 17, mode: (phone ? 4 : 6) + Number(left) });
+    }
+  }
+  return parts;
+}
+
+function withPayments(mesh, index, payments) {
+  const parts = payments.get(manifest.outfitMeshes[index].body);
+  const count = parts.reduce((n, p) => n + p.box.attributes.position.count, 0);
+  const extraIndices = parts.reduce((n, p) => n + p.box.index.count, 0);
+  const result = { ...mesh, paymentStart: mesh.vCount, paymentModes: new Uint8Array(count) };
+  function grow(array, extra) {
+    const out = new array.constructor(array.length + extra);
+    out.set(array);
+    return out;
+  }
+  for (const [key, size] of Object.entries({pos:3, norm:3, uv:2, uv1:2, skinIdx:4, skinW:4, drapePos:3})) {
+    if (mesh[key]) result[key] = grow(mesh[key], size * count);
+  }
+  result.indices = grow(mesh.indices, extraIndices);
+  let cursor = mesh.indices.length;
+  for (const { box, wrist, mode } of parts) {
+    const start = result.vCount;
+    result.pos.set(box.attributes.position.array, start * 3);
+    result.norm.set(box.attributes.normal.array, start * 3);
+    result.uv.set(box.attributes.uv.array, start * 2);
+    for (const i of box.index.array) result.indices[cursor++] = start + i;
+    result.vCount += box.attributes.position.count;
+    for (let i = start; i < result.vCount; i++) {
+      result.skinIdx[i * 4] = wrist;
+      result.skinW[i * 4] = 1;
+      result.paymentModes[i - mesh.vCount] = mode;
+    }
+  }
+  return result;
+}
+for (const [tier, pools] of Object.entries(tiers)) {
+  const payments = new Map(manifest.bodies.map(body => [body.key, paymentParts(body, tier === 'low')]));
+  pools[0] = pools[0].map((mesh, index) => withPayments(mesh, index, payments));
+}
 
 // Prepare clean output directories
 if (existsSync(OUT_PUBLIC)) rmSync(OUT_PUBLIC, { recursive: true, force: true });
@@ -1059,7 +1130,10 @@ const metaJson = {
 
 const metaJsonText = JSON.stringify(metaJson);
 const metaText = `// Auto-generated by tools/bake-anime-game-pack.mjs — do not edit by hand.\nexport const ANIME_CROWD_META_JSON: string = ${JSON.stringify(metaJsonText)}\n`;
-const metaBytes = writeChecked(OUT_META, metaText);
+// Replace atomically even when an editor has memory-mapped the previous metadata.
+const tempMeta = OUT_META + '.' + process.pid + '.tmp';
+const metaBytes = writeChecked(tempMeta, metaText);
+renameSync(tempMeta, OUT_META);
 
 const elapsed = ((performance.now() - tStart) / 1000).toFixed(2);
 console.log(`[bake:anime-game] Done in ${elapsed}s! meta=${(metaBytes / 1024).toFixed(1)} KB, clips=${(clipsBytes / 1048576).toFixed(2)} MiB, high=${(tierStats.high.bytes / 1048576).toFixed(2)} MiB, balanced=${(tierStats.balanced.bytes / 1048576).toFixed(2)} MiB, low=${(tierStats.low.bytes / 1048576).toFixed(2)} MiB`);

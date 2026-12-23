@@ -26,6 +26,7 @@ namespace Metro.Tests {
                 'format':'metro-save','formatVersion':1,'name':'contacts','city':'guangzhou',
                 'levelBase':0,'storeyHeight':5,'static':{'cells':[],'lines':[],'modules':[
                     {'id':'pay','type':'gate','x':0,'y':0,'z':0,'rot':0,'cfg':{'dir':'both'}},
+                    {'id':'modern','type':'gate','x':24,'y':0,'z':0,'rot':0,'cfg':{'dir':'both','variant':'new'}},
                     {'id':'vend','type':'vending','x':4,'y':0,'z':0,'rot':0,'cfg':{'variant':'wide'}},
                     {'id':'lift','type':'lift','x':8,'y':0,'z':0,'rot':1,
                         'from':{'x':8,'y':0,'z':0},'to':{'x':8,'y':0,'z':10},'cfg':{'size':2,'rises':[5,5]}},
@@ -65,25 +66,51 @@ namespace Metro.Tests {
             return end.TransformPoint(end.localPosition * .8f);
         }
 
-        [Test]
-        public void PaymentUsesApproachReaderAndKeepsBothLegsWalking() {
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PaymentUsesApproachReaderAndKeepsBothLegsWalking(bool modern) {
+            var prefab = modern ? "GateNew" : "Gate";
+            var gate = Object.Instantiate(Resources.Load<GameObject>("ModelTiers/High/" + prefab), stage.transform);
+            gate.transform.position = new Vector3(modern ? 24.5f : .5f, 1, .5f);
+            var panels = gate.GetComponentsInChildren<MeshFilter>();
             foreach (AnimePersonBody body in Enum.GetValues(typeof(AnimePersonBody)))
             foreach (var activity in new[] { PassengerActivity.Card, PassengerActivity.Qr })
             foreach (int sign in new[] { 1, -1 }) {
-                var p = new PassengerPose { SimId = Id(body), X = .5, Y = .5 - sign * .65, Z = 1,
-                    Activity = activity, InteractionId = "pay", GateDirection = sign, WalkWeight = 1 };
+                var p = new PassengerPose { SimId = Id(body), X = modern ? 24.5 : .5, Y = .5 - sign * .65, Z = 1,
+                    Activity = activity, InteractionId = modern ? "modern" : "pay", GateDirection = sign, WalkWeight = 1 };
+                var walk = p;
+                walk.Activity = PassengerActivity.Walk;
+                walk.InteractionId = null;
+                var baseline = Render(walk).Skin.bones.Take(11).Select(b => (b.localPosition, b.localRotation)).ToArray();
                 var a = Render(p);
                 var foot = Bone(a.Skin, "LeftFoot");
                 var first = a.Root.transform.InverseTransformPoint(foot.position);
-                var pad = Tip(a.Skin, sign == 1 ? "Left" : "Right");
+                for (int i = 0; i < baseline.Length; i++) {
+                    var bone = a.Skin.bones[i];
+                    Assert.Less(Vector3.Distance(baseline[i].localPosition, bone.localPosition), .0001f, bone.name);
+                    Assert.Less(Quaternion.Angle(baseline[i].localRotation, bone.localRotation), .1f, bone.name);
+                }
                 bool qr = activity == PassengerActivity.Qr;
-                var reader = new Vector3(.15f, qr ? 1.688f : 1.845f, .5f - sign * (qr ? .7495f : .68224f));
-                Assert.That(Vector3.Distance(pad, reader), Is.LessThan(.045f), $"{body} {activity} {sign} {pad:F3}");
+                var prop = a.Root.GetComponentsInChildren<MeshRenderer>().Single(r => r.name == "Payment");
+                Assert.AreSame(Bone(a.Skin, sign == 1 ? "LeftWrist" : "RightWrist"), prop.transform.parent);
+                Assert.AreEqual(qr ? "Phone" : "Transit card", prop.GetComponent<MeshFilter>().sharedMesh.name);
+                var panel = panels.Single(m => m.name.StartsWith(qr ? "gate-qr-window" : "reader-sticker")
+                    && sign * (m.transform.position.z - gate.transform.position.z) < 0).transform;
+                var normal = panel.forward;
+                var surface = prop.transform.localToWorldMatrix;
+                var outward = surface.inverse.transpose.MultiplyVector(Vector3.down).normalized;
+                Assert.Less(Vector3.Angle(outward, -normal), .1f, prop.name);
+                var reader = panel.position;
+                var pad = prop.transform.TransformPoint(Vector3.forward * (qr ? .058f : .021f));
+                var error = pad - reader - normal * (qr ? .08f : .016f);
+                Assert.Less(error.magnitude, .045f, $"{body} {modern} {activity} {sign} {error:F4}");
                 p.WalkDistance = a.Look.WalkStride * a.Look.Depth * (a.AnimeSpec.IsChild ? .32 : .48);
                 p.Y += sign * .47;
                 Render(p);
                 Assert.That(a.ClipName, Does.StartWith("Walk"));
                 Assert.Greater(Vector3.Distance(first, a.Root.transform.InverseTransformPoint(foot.position)), .15f);
+                Render(walk);
+                Assert.IsFalse(prop.gameObject.activeSelf, "Put payment away when leaving the gate");
             }
         }
 
@@ -309,9 +336,18 @@ namespace Metro.Tests {
                 });
             }
             int id = Id(AnimePersonBody.Woman);
-            Capture("gate", "Gate", new Vector3(.5f, 1, .5f), new Vector3(-.72f, 2.25f, -.88f), new Vector3(.3f, 1.94f, -.22f),
+            void Pay() => Render(new PassengerPose { SimId = id, X = .5, Y = -.15, Z = 1, Heading = Math.PI / 2,
+                    Activity = PassengerActivity.Card, InteractionId = "pay", GateDirection = 1, WalkWeight = 1 });
+            var gate = new Vector3(.5f, 1, .5f);
+            Capture("gate", "Gate", gate, new Vector3(-.31f, 2.48f, -.79f), new Vector3(.24f, 1.94f, -.29f), Pay);
+            Capture("gate-posture", "Gate", gate, new Vector3(-2.7f, 2.32f, -1.87f), new Vector3(.48f, 1.84f, -.32f), Pay);
+            view.TryGetActor(id, out var payer);
+            payer.Root.SetActive(false);
+            view = PassengerCrowdView.Build(stage.transform, AnimePeopleCatalogueAnchor.Resolve());
+            view.SetSupportResolver(support);
+            Capture("gate-phone", "Gate", gate, new Vector3(-.31f, 2.43f, -.99f), new Vector3(.24f, 1.84f, -.4f),
                 () => Render(new PassengerPose { SimId = id, X = .5, Y = -.15, Z = 1, Heading = Math.PI / 2,
-                    Activity = PassengerActivity.Card, InteractionId = "pay", GateDirection = 1, WalkWeight = 1 }));
+                    Activity = PassengerActivity.Qr, InteractionId = "pay", GateDirection = 1, WalkWeight = 1 }));
             view = PassengerCrowdView.Build(stage.transform, AnimePeopleCatalogueAnchor.Resolve());
             view.SetSupportResolver(support);
             Capture("vending", "VendingWide", new Vector3(4.5f, 1, .6f), new Vector3(6.34f, 2.31f, -.42f), new Vector3(5.75f, 2.06f, .12f),

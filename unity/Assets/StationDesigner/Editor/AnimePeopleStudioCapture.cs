@@ -1254,11 +1254,11 @@ namespace Metro.Editor {
             object contact = ContactRefl.CreateContact();
             bool neutral = resolvedClip == "Idle" || resolvedClip.StartsWith("Walk", StringComparison.Ordinal);
 
-            if (showEquipment && (actionId == "QR" || actionId == "Card")) {
+            if (actionId == "QR" || actionId == "Card") {
                 bool isQr = actionId == "QR";
                 float travel = Mathf.Lerp(-0.15f, 1.55f, Ease(3.8f, 7.2f, time));
                 rigGo.transform.localPosition = new Vector3(0.04f, 0f, travel);
-                if (equipState.GateMotion != null) {
+                if (showEquipment && equipState.GateMotion != null) {
                     equipState.GateMotion.ApplyGate(Ease(3.5f, 4.5f, time) * (1f - Ease(7.0f, 7.8f, time)));
                 }
                 // Match Unity runtime: keep walking legs during gate payment if walking phase active, else activity clip.
@@ -1266,9 +1266,11 @@ namespace Metro.Editor {
                 float amount = Ease(0.4f, 1.4f, time) * Ease(4.2f, 3.3f, time);
                 // Unity LH: Right hand = +1 (+X), Left hand = -1 (-X).
                 float side = handSuffix == "_Left" ? -1f : 1f;
-                var target = new Vector3(side * 0.34f, isQr ? 0.78f : 0.89f, isQr ? 0.32f : 0.38f);
-                var dir = new Vector3(side * 0.35f, isQr ? -1.1f : -0.75f, 1f).normalized;
-                contact = ContactRefl.CreateContact("Reader", target, dir, amount, side);
+                // Old gate centred at z=.85. Match AnimeContact's card pad and QR clearance.
+                var dir = isQr ? Vector3.back : new Vector3(0, .5910622f, -.806626f);
+                var target = new Vector3(side * .34f, isQr ? .688f : .845f, .85f - (isQr ? .7495f : .68224f))
+                    + dir * (isQr ? .08f : .016f);
+                contact = ContactRefl.CreateContact(isQr ? "Phone" : "Reader", target, dir, amount, side);
             } else if (showEquipment && (actionId == "Vending" || actionId == "Ticket")) {
                 activeClip.SampleAnimation(rigGo, sampleT);
                 float amount = Ease(0.25f, 1.25f, time) * Ease(9.5f, 8.1f, time);

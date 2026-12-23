@@ -924,10 +924,16 @@ export class CrowdSystem extends SceneSystem {
           group.mesh.setColorAt(slot, this.passengerColor)
         }
         const handMode = Math.floor(shownChannel / PASSENGER_WALK_PROFILES.length)
-        const actClip = passengerActivityClip(spec.bodyIndex, shownKind, shownTime, handMode, this.actClipScratch)
+        const gate = shownKind === 5 || shownKind === 6 ? this.paymentGate(pos) : undefined
+        const modern = !!gate?.root.userData.modernReader
+        const actClip = passengerActivityClip(spec.bodyIndex, shownKind, shownTime, handMode, this.actClipScratch, modern)
         group.level.setX(slot, level)
         group.pose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
-        group.activity.setXYZW(slot, actClip[0], actClip[1], actClip[2], actClip[3])
+        // Keep the upper-body overlay. Select one wrist prop (QR R/L 4/5, card R/L 6/7).
+        const overlay = shownKind === 5 || shownKind === 6
+          ? (shownKind === 5 ? 4 : 6) + Number(handMode === 2)
+            + (modern ? 8 : 0) + (gate?.axisY ? 16 : 0) : actClip[3]
+        group.activity.setXYZW(slot, actClip[0], actClip[1], actClip[2], overlay)
         group.hairPose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
         group.hairActivity.setXYZW(slot, actClip[0], actClip[1], actClip[2], actClip[3])
         const yaw = this.yaws[i]
@@ -1054,6 +1060,27 @@ export class CrowdSystem extends SceneSystem {
 
   private static deviceCellKey(cx: number, cy: number): number {
     return (cx + 32768) * 65536 + (cy + 32768)
+  }
+
+  private paymentGate(pos: THREE.Vector3): GateWing | undefined {
+    this.ensureDeviceGrids()
+    let best: GateWing | undefined
+    let nearest = Infinity
+    const x = Math.floor(pos.x * .5), y = Math.floor(pos.y * .5)
+    for (let gx = x - 1; gx <= x + 1; gx++) for (let gy = y - 1; gy <= y + 1; gy++) {
+      const gates = this.gateGrid.get(CrowdSystem.deviceCellKey(gx, gy))
+      if (!gates) continue
+      for (const gate of gates) {
+        if (Math.abs(pos.z - gate.z) > .75) continue
+        const dx = Math.abs(pos.x - gate.x), dy = Math.abs(pos.y - gate.y)
+        const lateral = gate.axisY ? dx : dy
+        const along = gate.axisY ? dy : dx
+        if (lateral > .55 || along > 1.6) continue
+        const score = lateral + .25 * Math.abs(along - .65)
+        if (score < nearest) { nearest = score; best = gate }
+      }
+    }
+    return best
   }
 
   private ensureDeviceGrids(): void {
