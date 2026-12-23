@@ -23,7 +23,7 @@ import {
 } from '../../passengerModel.ts'
 import type { PassengerAppearance } from '../../passengerModel.ts'
 import type { AnimePassengerSpec } from '../../animePeopleGenerator.ts'
-import type { ModelDetail } from '../../detailPolicy.ts'
+import { isDenseStation, type ModelDetail } from '../../detailPolicy.ts'
 import { passengerWalkProfile } from '../../../sim/walking.ts'
 import { unpackActivity, packActivity, activityEndTime, ACTIVITY_DURATION } from '../../../sim/activities.ts'
 import { passengerActivityOffset } from '../../passengerActivities.ts'
@@ -34,7 +34,7 @@ import { AgentState } from '../../../sim/types.ts'
 import { PASSENGER_CULL_RADIUS_SCALE, PASSENGER_INSTANCE_CAPACITY } from '../../../sim/constants.ts'
 import { floorBand, floorsKey, groundDisplayBand, hasGroundFloor } from '../../../sim/floors.ts'
 import { ZONE_PAINT_LIST } from '../../../sim/zones.ts'
-import { contactShadowVisible, crowdVisible } from '../../levelSlicing.ts'
+import { contactShadowVisible, crowdVisible, densityLevelVisible, sliceOptions, type SliceOptions } from '../../levelSlicing.ts'
 import {
   ROUTE_MAX_POINTS,
   ROUTE_MAX_QUADS,
@@ -128,6 +128,15 @@ export class CrowdSystem extends SceneSystem {
   private loadedDetail: ModelDetail
   blobs: THREE.InstancedMesh
   overlay: THREE.InstancedMesh | null = null
+  private overlayCapacity = 0
+  private densityNodes: Float32Array | null = null
+  private densityValues: Float32Array | null = null
+  private densityOn = false
+  private densitySlice: SliceOptions = { ghost: true, autoCeiling: false, hideAbove: false }
+  private densityStraight = false
+  private densityDense = false
+  private densitySliceSynced = false
+  private densityClip: THREE.Plane | null = null
   zoneOverlay: THREE.InstancedMesh | null = null
   /** Flat text labels naming the zone of each area, shown with the zone map. */
   zoneLabels: THREE.Group = new THREE.Group()
@@ -389,18 +398,20 @@ export class CrowdSystem extends SceneSystem {
 
   /** Materials the cutaway must slice with the floors (read by LevelSystem). */
   clipMaterials(): THREE.Material[] {
-    return [
-      this.agents.material,
-      this.agentHairs.material,
-      this.agentBags.material,
-      this.blobs.material,
+    const mats: THREE.Material[] = [
+      this.agents.material as THREE.Material,
+      this.agentHairs.material as THREE.Material,
+      this.agentBags.material as THREE.Material,
+      this.blobs.material as THREE.Material,
       // The route preview is drawn in the station too: a cut that hides the floor
       // it lies on has to hide the line as well.
-      this.route.material,
-      this.agentRing.material,
-      this.destRing.material,
+      this.route.material as THREE.Material,
+      this.agentRing.material as THREE.Material,
+      this.destRing.material as THREE.Material,
       ...this.staff.clipMaterials(),
-    ] as THREE.Material[]
+    ]
+    if (this.overlay) mats.push(this.overlay.material as THREE.Material)
+    return mats
   }
 
   /**
@@ -666,41 +677,105 @@ export class CrowdSystem extends SceneSystem {
     this.detectGateCrossings()
   }
 
+  /** Sync the heat-map overlay with the active floor visibility settings. */
+  applyDensityLevel(slice: SliceOptions, straight: boolean, dense: boolean, clip: THREE.Plane | null): void {
+    this.densitySlice = { ghost: slice.ghost, autoCeiling: slice.autoCeiling, hideAbove: slice.hideAbove }
+    this.densityStraight = straight
+    this.densityDense = dense
+    this.densitySliceSynced = true
+    this.densityClip = clip
+    if (this.overlay) {
+      const mat = this.overlay.material as THREE.MeshBasicMaterial
+      const planes = clip ? [clip] : null
+      if (mat.clippingPlanes !== planes) {
+        mat.clippingPlanes = planes
+        mat.needsUpdate = true
+      }
+    }
+    if (this.densityOn && this.densityNodes && this.densityValues) {
+      this.rebuildDensityOverlay()
+    }
+  }
+
   setDensity(nodes: Float32Array, density: Float32Array, on: boolean): void {
-    if (!this.overlay || this.overlay.count !== nodes.length / 3) {
+    this.densityNodes = nodes
+    this.densityValues = density
+    this.densityOn = on
+    this.rebuildDensityOverlay()
+  }
+
+  private rebuildDensityOverlay(): void {
+    const nodes = this.densityNodes
+    const density = this.densityValues
+    if (!nodes || !density) return
+    const total = Math.min(density.length, Math.floor(nodes.length / 3))
+    if (!this.overlay || this.overlayCapacity < total) {
       this.dropOverlay(this.overlay)
+      const cap = Math.max(1, total)
       const g = new THREE.PlaneGeometry(1, 1)
       const m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })
-      this.overlay = new THREE.InstancedMesh(g, m, Math.max(1, nodes.length / 3))
+      if (this.densityClip) m.clippingPlanes = [this.densityClip]
+      this.overlay = new THREE.InstancedMesh(g, m, cap)
       this.overlay.renderOrder = 1
       this.overlay.frustumCulled = false
+      this.overlayCapacity = cap
       this.ctx.scene.add(this.overlay)
     }
+    const slice = this.densitySliceSynced
+      ? this.densitySlice
+      : sliceOptions({
+          ghost: this.ctx.ghost,
+          autoCeiling: this.ctx.autoCeiling,
+          hideUI: this.ctx.hideUI,
+          cutaway: this.ctx.cutaway,
+          activeZ: this.ctx.activeZ,
+        })
+    const straight = this.densitySliceSynced ? this.densityStraight : (this.ctx.hideUI || this.ctx.cutaway)
+    const dense = this.densitySliceSynced ? this.densityDense : isDenseStation(this.ctx.stationData?.modules?.length ?? 0)
     const mat4 = new THREE.Matrix4()
     const col = new THREE.Color()
-    const n = Math.min(density.length, this.overlay.count)
-    for (let i = 0; i < n; i++) {
+    let drawn = 0
+    for (let i = 0; i < total; i++) {
+      const z = nodes[i * 3 + 2]
+      if (!densityLevelVisible(
+        z,
+        this.ctx.activeZ,
+        slice,
+        straight,
+        dense,
+        this.ctx.hideGround,
+        this.ctx.levelBase,
+        this.ctx.storeyHeight,
+        this.ctx.floors,
+      )) continue
       const pop = density[i]
       const x = nodes[i * 3]
       const y = nodes[i * 3 + 1]
-      const z = nodes[i * 3 + 2]
       mat4.makeTranslation(x, y, z + 0.06)
-      this.overlay.setMatrixAt(i, mat4)
+      this.overlay.setMatrixAt(drawn, mat4)
       const los = pop <= 0 ? 8 : losIndex(1 / pop)
       col.setHex(losColor(los))
-      this.overlay.setColorAt(i, col)
+      this.overlay.setColorAt(drawn, col)
+      drawn++
     }
-    this.overlay.count = n
-    this.overlay.instanceMatrix.needsUpdate = true
-    if (this.overlay.instanceColor) this.overlay.instanceColor.needsUpdate = true
-    this.overlay.visible = on
+    this.overlay.count = drawn
+    if (drawn > 0) {
+      this.overlay.instanceMatrix.needsUpdate = true
+      if (this.overlay.instanceColor) this.overlay.instanceColor.needsUpdate = true
+    }
+    this.overlay.visible = this.densityOn && drawn > 0
   }
 
   setOverlayVisible(on: boolean): void {
-    if (this.overlay) this.overlay.visible = on
+    this.densityOn = on
+    if (this.overlay) this.overlay.visible = on && this.overlay.count > 0
   }
 
   clearDensity(): void {
+    this.densityNodes = null
+    this.densityValues = null
+    this.densityOn = false
+    this.overlayCapacity = 0
     if (!this.overlay) return
     this.dropOverlay(this.overlay)
     this.overlay = null

@@ -8,7 +8,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { boundedLevelVisible, contactShadowVisible, crowdVisible, levelSide, levelVisible, sliceOptions, storeyNear, trainVisible, unsupportedAbove } from '../src/render/levelSlicing.ts'
+import { boundedLevelVisible, contactShadowVisible, crowdVisible, densityLevelVisible, levelSide, levelVisible, sliceOptions, storeyNear, trainVisible, unsupportedAbove } from '../src/render/levelSlicing.ts'
 import { DENSE_STATION_MODULES, isDenseStation } from '../src/render/detailPolicy.ts'
 import { storeyBand } from '../src/sim/constants.ts'
 import { SceneContextData } from '../src/render/scene/systems/SceneSystem.ts'
@@ -260,4 +260,39 @@ test('隐藏界面 and 剖切 ask for a slice with every storey drawn, no ceilin
   // cut through, and 隐藏天花板 would lift the very slab the cut is slicing.
   assert.deepEqual(sliceOptions({ ghost: false, autoCeiling: true, hideUI: false, cutaway: true }), putAway)
   assert.deepEqual(sliceOptions({ ghost: false, autoCeiling: false, hideUI: false, cutaway: true }), putAway)
+})
+
+test('heat map (density) follows visible floor settings and hides other floors when 显示其他层 is off', () => {
+  const showOtherOff = sliceOptions({ ghost: false, autoCeiling: true, hideUI: false, cutaway: false, built: true, activeZ: 10 })
+  assert.equal(densityLevelVisible(11, 10, showOtherOff, false, false), true, 'active elevated floor (+10 m) stays visible')
+  assert.equal(densityLevelVisible(6, 10, showOtherOff, false, false), false, 'lower floor (+5 m) hides when 显示其他层 is off')
+  assert.equal(densityLevelVisible(1, 10, showOtherOff, false, false), false, 'ground floor (0 m) hides when 显示其他层 is off')
+  assert.equal(densityLevelVisible(-4, 10, showOtherOff, false, false), false, 'underground floor (-5 m) hides when 显示其他层 is off')
+  assert.equal(densityLevelVisible(16, 10, showOtherOff, false, false), false, 'upper floor (+15 m) hides when 显示其他层 is off')
+
+  // 显示其他层 ON at occupied underground -5 m: active + below visible, above hidden.
+  const undergroundOn = sliceOptions({ ghost: true, autoCeiling: false, hideUI: false, cutaway: false, built: true, activeZ: -5 })
+  assert.equal(densityLevelVisible(-4, -5, undergroundOn, false, false), true, 'active underground floor visible')
+  assert.equal(densityLevelVisible(-9, -5, undergroundOn, false, false), true, 'lower floor (-10 m) visible with 显示其他层 on')
+  assert.equal(densityLevelVisible(1, -5, undergroundOn, false, false), false, 'ground (0 m) hides above occupied underground -5 m')
+
+  // 显示其他层 ON at grade 0 m: elevated floor above visible when 隐藏天花板 is off, hidden when 隐藏天花板 is on.
+  const gradeNoCeil = sliceOptions({ ghost: true, autoCeiling: false, hideUI: false, cutaway: false, built: true, activeZ: 0 })
+  assert.equal(densityLevelVisible(1, 0, gradeNoCeil, false, false), true, 'grade floor visible')
+  assert.equal(densityLevelVisible(-4, 0, gradeNoCeil, false, false), true, 'below floor visible')
+  assert.equal(densityLevelVisible(6, 0, gradeNoCeil, false, false), true, 'above floor ghosts visibly at grade when 隐藏天花板 is off')
+  const gradeHideCeil = sliceOptions({ ghost: true, autoCeiling: true, hideUI: false, cutaway: false, built: true, activeZ: 0 })
+  assert.equal(densityLevelVisible(6, 0, gradeHideCeil, false, false), false, 'above floor hides when 隐藏天花板 is on')
+
+  // 隐藏地面 hides the street plane (z = 0 cell -> walk surface z = 1) even in straight/cutaway mode.
+  assert.equal(densityLevelVisible(1, 0, gradeNoCeil, false, false, true), false, '隐藏地面 hides z = 1 street density')
+  assert.equal(densityLevelVisible(1, 0, gradeNoCeil, true, false, true), false, '隐藏地面 hides z = 1 street density in cutaway/straight mode')
+  assert.equal(densityLevelVisible(-4, 0, gradeNoCeil, true, false, true), true, '隐藏地面 keeps underground floors visible')
+
+  // Dense station bounds non-active floors to adjacent neighbours.
+  assert.equal(densityLevelVisible(-14, -5, undergroundOn, false, true), false, 'dense station hides distant -15 m from -5 m')
+  assert.equal(densityLevelVisible(-9, -5, undergroundOn, false, true), true, 'dense station keeps adjacent -10 m from -5 m')
+
+  // Cutaway / 隐藏界面 (straight = true) draws all non-ground-hidden floors regardless of 显示其他层.
+  assert.equal(densityLevelVisible(-9, 10, showOtherOff, true, true), true, 'straight mode draws all storeys')
 })

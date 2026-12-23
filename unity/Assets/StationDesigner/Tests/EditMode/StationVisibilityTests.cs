@@ -1732,4 +1732,31 @@ public class StationVisibilityTests {
             UnityEngine.Object.DestroyImmediate(texB);
         }
     }
+
+    [Test]
+    public void DensityHeatMapFollowsVisibleFloorSettings() {
+        var grid = StationLevelGrid.FromDocument(0, 5);
+        var showOtherOff = StationVisibilityRules.SliceOptions(showLevels: false, autoCeiling: true, hideUI: false, cutaway: false, built: true, activeLevel: 10);
+        Assert.IsTrue(StationVisibilityRules.DensityLevelVisible(11.0, 10, showOtherOff, straight: false, dense: false, hideGround: false, grid));
+        Assert.IsFalse(StationVisibilityRules.DensityLevelVisible(6.0, 10, showOtherOff, straight: false, dense: false, hideGround: false, grid));
+        Assert.IsFalse(StationVisibilityRules.DensityLevelVisible(1.0, 10, showOtherOff, straight: false, dense: false, hideGround: false, grid));
+        Assert.IsFalse(StationVisibilityRules.DensityLevelVisible(-4.0, 10, showOtherOff, straight: false, dense: false, hideGround: false, grid));
+
+        var undergroundOn = StationVisibilityRules.SliceOptions(showLevels: true, autoCeiling: false, hideUI: false, cutaway: false, built: true, activeLevel: -5);
+        Assert.IsTrue(StationVisibilityRules.DensityLevelVisible(-4.0, -5, undergroundOn, straight: false, dense: false, hideGround: false, grid));
+        Assert.IsTrue(StationVisibilityRules.DensityLevelVisible(-9.0, -5, undergroundOn, straight: false, dense: false, hideGround: false, grid));
+        Assert.IsFalse(StationVisibilityRules.DensityLevelVisible(1.0, -5, undergroundOn, straight: false, dense: false, hideGround: false, grid));
+
+        var gradeNoCeil = StationVisibilityRules.SliceOptions(showLevels: true, autoCeiling: false, hideUI: false, cutaway: false, built: true, activeLevel: 0);
+        Assert.IsTrue(StationVisibilityRules.DensityLevelVisible(6.0, 0, gradeNoCeil, straight: false, dense: false, hideGround: false, grid));
+        var gradeHideCeil = StationVisibilityRules.SliceOptions(showLevels: true, autoCeiling: true, hideUI: false, cutaway: false, built: true, activeLevel: 0);
+        Assert.IsFalse(StationVisibilityRules.DensityLevelVisible(6.0, 0, gradeHideCeil, straight: false, dense: false, hideGround: false, grid));
+
+        Assert.IsFalse(StationVisibilityRules.DensityLevelVisible(1.0, 0, gradeNoCeil, straight: false, dense: false, hideGround: true, grid));
+        Assert.IsFalse(StationVisibilityRules.DensityLevelVisible(1.0, 0, gradeNoCeil, straight: true, dense: false, hideGround: true, grid));
+        Assert.IsTrue(StationVisibilityRules.DensityLevelVisible(-4.0, 0, gradeNoCeil, straight: true, dense: false, hideGround: true, grid));
+
+        Assert.IsFalse(StationVisibilityRules.DensityLevelVisible(-14.0, -5, undergroundOn, straight: false, dense: true, hideGround: false, grid));
+        Assert.IsTrue(StationVisibilityRules.DensityLevelVisible(-9.0, -5, undergroundOn, straight: false, dense: true, hideGround: false, grid));
+    }
 }

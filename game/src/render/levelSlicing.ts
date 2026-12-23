@@ -275,3 +275,40 @@ export function contactShadowVisible(
   }
   return floorBandOrGround(z, floors, base, height) === activeZ
 }
+
+/**
+ * Whether a heat-map (density) cell at walk-surface `z` belongs to a floor that
+ * is currently visible under the storey slicing and ground-visibility settings.
+ *
+ * When 显示其他层 is OFF (and neither 隐藏界面 nor 剖切 is active), only the
+ * active storey is shown. When 显示其他层 is ON, visible storeys follow the same
+ * slice rule as geometry (including `hideAbove` for occupied underground floors,
+ * `autoCeiling`, and the dense-station neighbour bound). 隐藏地面 hides the
+ * street plane (`z = 0` cells, walk surface `z = 1`).
+ */
+export function densityLevelVisible(
+  z: number,
+  activeZ: number,
+  slice: SliceOptions,
+  straight: boolean,
+  dense: boolean,
+  hideGround = false,
+  base = 0,
+  height = STOREY_HEIGHT,
+  floors?: readonly FloorDef[],
+): boolean {
+  const onGroundCell = Math.floor(z - 1 + 1e-3) === 0
+  if (hideGround && onGroundCell) return false
+  if (straight) return true
+  const onStreet = floors !== undefined && floors.length > 0 && !hasGroundFloor(floors, base, height) && onGroundCell
+  const band = onStreet ? groundDisplayBand(floors, base, height) : floorBand(z, floors, base, height)
+  const side = levelSide([band], activeZ)
+  return boundedLevelVisible(
+    side,
+    [band],
+    activeZ,
+    { ghost: slice.ghost, autoCeiling: slice.autoCeiling, hideAbove: slice.hideAbove, unsupported: false },
+    dense,
+    floors,
+  )
+}

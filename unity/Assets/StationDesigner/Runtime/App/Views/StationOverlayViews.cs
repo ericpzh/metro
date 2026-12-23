@@ -223,6 +223,13 @@ namespace Metro.App.Views {
             public string PainterNote = "";
 
             /* ------------------------------------------------------ density layer */
+            public bool DensityDirty;
+            public bool DensityShowLevels;
+            public bool DensityAutoCeiling;
+            public bool DensityHideGround;
+            public bool DensityCutaway;
+            public bool DensityDense;
+            public bool DensityActiveBuilt;
             public readonly List<Mesh> DensityMeshes = new List<Mesh>();
             public readonly List<Material> DensityMaterials = new List<Material>();
             public readonly List<GameObject> DensityObjects = new List<GameObject>();
@@ -385,7 +392,7 @@ namespace Metro.App.Views {
             state.Level = level;
             SyncEnvironment(state);
             if (zonesChanged || levelChanged || state.ZoneDirty) RefreshZones(state);
-            if (densityChanged) {
+            if (densityChanged || (density && (levelChanged || state.DensityDirty))) {
                 if (density) RefreshDensity(state);
                 else ClearDensity(state);
             }
@@ -404,6 +411,12 @@ namespace Metro.App.Views {
             if (state.ZoneDirty) RefreshZones(state);
             if (!state.Density) {
                 state.DensityClock = 0f;
+                ApplyVisibility(state);
+                return;
+            }
+            if (state.DensityDirty) {
+                state.DensityClock = 0f;
+                RefreshDensity(state);
                 ApplyVisibility(state);
                 return;
             }
@@ -438,6 +451,27 @@ namespace Metro.App.Views {
                 InvalidateAllCachedZones(state);
                 state.ZoneDirty = true;
             }
+            var visState = visibility != null ? visibility.State : null;
+            bool showLevels = visState != null && visState.ShowLevels;
+            bool autoCeiling = visState != null && visState.AutoCeiling;
+            bool hideGround = visState != null && visState.HideGround;
+            bool cutaway = visState != null && visState.Cutaway;
+            bool dense = visState != null && visState.Dense;
+            bool activeBuilt = visibility != null && visibility.ActiveBuilt;
+            if (state.DensityShowLevels != showLevels ||
+                state.DensityAutoCeiling != autoCeiling ||
+                state.DensityHideGround != hideGround ||
+                state.DensityCutaway != cutaway ||
+                state.DensityDense != dense ||
+                state.DensityActiveBuilt != activeBuilt) {
+                state.DensityShowLevels = showLevels;
+                state.DensityAutoCeiling = autoCeiling;
+                state.DensityHideGround = hideGround;
+                state.DensityCutaway = cutaway;
+                state.DensityDense = dense;
+                state.DensityActiveBuilt = activeBuilt;
+                state.DensityDirty = true;
+            }
             // Without a section cut the plane's numbers cannot hide anything, so only a
             // clipping change matters; with one on, moving the plane re-cuts the floor.
             bool changed = state.SectionClipping != clipping ||
@@ -448,6 +482,7 @@ namespace Metro.App.Views {
             state.SectionAzimuth = plane.Azimuth;
             InvalidateAllCachedZones(state);
             state.ZoneDirty = true;
+            state.DensityDirty = true;
         }
 
         /// <summary>Hide/show each built layer without rebuilding it (Hide UI, the toggles).</summary>
@@ -864,6 +899,7 @@ namespace Metro.App.Views {
         }
 
         void RefreshDensity(OverlayState state) {
+            state.DensityDirty = false;
             ClearDensity(state);
             if (!state.Density) return;
             // The crowd is published through the process-wide pose feed, the same seam the
@@ -872,21 +908,39 @@ namespace Metro.App.Views {
             if (PassengerPoseFeeds.Source == null) return;
             var poses = new List<PassengerPose>();
             if (!PassengerPoseFeeds.Source.TryRead(poses) || poses.Count == 0) return;
-            var counts = new Dictionary<long, int>();
+            var rig = StationViewFeature.Active;
+            var visibility = rig != null ? rig.Visibility : null;
+            var visState = visibility != null ? visibility.State : null;
+            bool showLevels = visState != null && visState.ShowLevels;
+            bool autoCeiling = visState != null && visState.AutoCeiling;
+            bool hideGround = visState != null && visState.HideGround;
+            bool cutaway = visState != null && visState.Cutaway;
+            bool dense = visState != null && visState.Dense;
+            bool activeBuilt = visibility != null && visibility.ActiveBuilt;
+            bool straight = state.Hidden || cutaway;
+            bool clipping = visibility != null && visibility.SectionClipping;
+            var plane = visibility != null ? visibility.Section : StationSectionPlane.Default;
+            var grid = state.Document != null
+                ? StationLevelGrid.FromDocument(state.Document)
+                : (visState != null ? visState.Grid : StationLevelGrid.FromDocument(0, StationLevelGrid.LadderStep));
+            var slice = StationVisibilityRules.SliceOptions(showLevels, autoCeiling, state.Hidden, cutaway, activeBuilt, state.Level);
+            var counts = new Dictionary<(int X, int Y, int FloorZ), int>();
             foreach (var pose in poses) {
-                if (pose.Z < state.Level - 0.5f || pose.Z > state.Level + 1.5f) continue;
-                long key = ((long)Mathf.FloorToInt((float)pose.X) << 32) ^ (uint)Mathf.FloorToInt((float)pose.Y);
+                if (!StationVisibilityRules.DensityLevelVisible(pose.Z, state.Level, slice, straight, dense, hideGround, grid)) continue;
+                int x = Mathf.FloorToInt((float)pose.X);
+                int y = Mathf.FloorToInt((float)pose.Y);
+                int floorZ = Mathf.FloorToInt((float)pose.Z - 1f + 1e-3f);
+                if (clipping && !plane.Keeps(new Vector3(x + 0.5f, y + 0.5f, floorZ + 1f))) continue;
+                var key = (x, y, floorZ);
                 counts.TryGetValue(key, out int count);
                 counts[key] = count + 1;
             }
             if (counts.Count == 0) return;
             var byColour = new Dictionary<int, List<Vector3>>();
             foreach (var pair in counts) {
-                int x = (int)(pair.Key >> 32);
-                int y = (int)(uint)(pair.Key & 0xFFFFFFFF);
                 int bucket = Mathf.Clamp(pair.Value - 1, 0, DensityRamp.Length - 1);
                 if (!byColour.TryGetValue(bucket, out var quads)) byColour[bucket] = quads = new List<Vector3>();
-                AddQuad(quads, x, y, state.Level + 1f + ZoneQuadLift);
+                AddQuad(quads, pair.Key.X, pair.Key.Y, pair.Key.FloorZ + 1f + ZoneQuadLift);
                 state.DensityCells++;
             }
             var order = new List<int>(byColour.Keys);

@@ -23,12 +23,14 @@ import type { SceneContext } from './SceneSystem.ts'
 import { isSurfaceObject } from './renderable.ts'
 import type { SurfaceObject } from './renderable.ts'
 import type { ChunkSystem } from './ChunkSystem.ts'
+import type { CrowdSystem } from './CrowdSystem.ts'
 import type { ModuleSystem } from './ModuleSystem.ts'
 import type { TrainSystem } from './TrainSystem.ts'
 
 export class LevelSystem extends SceneSystem {
   /** Sibling systems the slice walks; wired by the orchestrator. */
   chunks!: ChunkSystem
+  crowd?: CrowdSystem
   modules!: ModuleSystem
   trains!: TrainSystem
 
@@ -242,6 +244,7 @@ export class LevelSystem extends SceneSystem {
     // Trains own their `visible` flag (`setTrains` parks them between services),
     // so the slicing is combined with the sim's own state rather than replacing it.
     for (const child of this.trains.trainGroup.children) this.applyGroupLevel(child, 'train')
+    this.crowd?.applyDensityLevel(this.slice, straight, this.denseGhost, clip)
     this.modules.syncBatches()
   }
 

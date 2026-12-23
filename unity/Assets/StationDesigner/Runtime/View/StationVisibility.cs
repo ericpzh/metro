@@ -268,6 +268,36 @@ namespace Metro.View {
             if (everyStorey) return true;
             return grid.BandOrGround(z) == activeZ;
         }
+
+        /// <summary>
+        /// Whether a heat-map (density) cell at walk-surface <paramref name="z"/> belongs to a
+        /// floor that is currently visible under the storey slicing and ground-visibility rules.
+        /// Mirrors Web <c>levelSlicing.ts</c> <c>densityLevelVisible</c>.
+        /// </summary>
+        public static bool DensityLevelVisible(
+            double z,
+            int activeZ,
+            StationSliceOptions slice,
+            bool straight,
+            bool dense,
+            bool hideGround,
+            StationLevelGrid grid) {
+            bool onGroundCell = Math.Floor(z - 1.0 + 1e-3) == 0.0;
+            if (hideGround && onGroundCell) return false;
+            if (straight) return true;
+            bool onStreet = grid.Floors != null && grid.Floors.Count > 0 &&
+                !StationFloors.HasGroundFloor(grid.Floors, grid.LevelBase, StationLevelGrid.LadderStep) &&
+                onGroundCell;
+            int band = onStreet ? grid.GroundDisplayBand() : grid.Band(z);
+            var side = LevelSide(new[] { band }, activeZ);
+            var floorSlice = new StationSliceOptions {
+                Ghost = slice.Ghost,
+                AutoCeiling = slice.AutoCeiling,
+                HideAbove = slice.HideAbove,
+                Unsupported = false,
+            };
+            return BoundedLevelVisible(side, new[] { band }, activeZ, floorSlice, dense, grid.StoreyHeight, grid.Floors);
+        }
     }
 
     /// <summary>The view toggles owned by C#; the bridge's <c>payload.view</c>.</summary>

@@ -412,7 +412,11 @@ and per-model triangle counts, see
   upper levels accurately on both dense and non-dense stations.
   `ComputeActiveBuilt` inspects non-grade station geometry only; `GradeOwned`
   separates `0 m` street furniture/surfaces/traffic for `隐藏地面` while
-  preserving `0 m` head-house exit pads.
+  preserving `0 m` head-house exit pads. `StationOverlayRenderer` density heat
+  maps filter per-cell occupancy through `StationVisibilityRules.DensityLevelVisible`
+  (mirroring Web `densityLevelVisible`), keying cells by `(x, y, floorZ)`,
+  clipping against the active section plane, and refreshing immediately on
+  floor/slice/ground/cutaway toggle changes (`StationVisibilityTests.DensityHeatMapFollowsVisibleFloorSettings`).
 - **Artwork recapture & platform/train visuals:** Whenever a view binds or swaps
   runtime textures or materials after registration (signs, PSD headers & vinyl
   decals, exits, calligraphy, train livery/cab marks via `TrainLiveryBinder`,

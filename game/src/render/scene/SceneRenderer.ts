@@ -530,6 +530,7 @@ export class SceneRenderer {
     // the fixtures and the trains, so all three have to be wired before the
     // first `applyLevel` — which `setStation` calls on the station's first build.
     this.level.chunks = this.chunks
+    this.level.crowd = this.crowd
     this.level.modules = this.modules
     this.level.trains = this.trains
     this.cameraSys.modules = this.modules
