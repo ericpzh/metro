@@ -934,6 +934,164 @@ namespace Metro.EditModeTests {
             }
         }
 
+        [Test]
+        public void TrainInteriorCabinLiningPreservesDoubleSidedCullingAcrossAllStocksAndRendersSolidly() {
+            var stocksChecked = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var stock in new[] { "A", "B", "C", "L", "D" }) {
+                var raw = catalogue.Entries.FirstOrDefault(e => e != null &&
+                    string.Equals(e.stock, stock, StringComparison.Ordinal));
+                Assert.IsNotNull(raw, "TrainCatalogue must contain a promoted entry for stock " + stock);
+                Assert.IsTrue(catalogue.TryGet(raw.key, ModelDetailTier.High, out var entry) && entry?.prefab != null,
+                    "TrainCatalogue must load High-tier formation prefab for stock " + stock);
+                var inst = UnityEngine.Object.Instantiate(entry.prefab);
+                try {
+                    var renderers = inst.GetComponentsInChildren<MeshRenderer>(true);
+                    var sourceDoubleSided = new Dictionary<(MeshRenderer, int), (string name, string info)>();
+                    foreach (var mr in renderers) {
+                        var mats = mr.sharedMaterials;
+                        for (int m = 0; m < mats.Length; m++) {
+                            var src = mats[m];
+                            if (src != null && StationCommonMaterials.IsDoubleSidedSource(src)) {
+                                string info = $"shader={src.shader?.name} hasCull={src.HasProperty("_Cull")} cull={(src.HasProperty("_Cull") ? src.GetFloat("_Cull") : -1f)} hasCullMode={src.HasProperty("_CullMode")} cullMode={(src.HasProperty("_CullMode") ? src.GetFloat("_CullMode") : -1f)} dsGI={src.doubleSidedGI}";
+                                sourceDoubleSided[(mr, m)] = (StationCommonMaterials.CleanMaterialName(src), info);
+                            }
+                        }
+                    }
+                    Assert.Greater(sourceDoubleSided.Count, 0, stock + ": expected double-sided source materials");
+
+                    StationCommonMaterials.UpgradePrefabHierarchy(inst, entry.prefab.name);
+
+                    bool sawCabinLining = false;
+                    foreach (var kv in sourceDoubleSided) {
+                        var mr = kv.Key.Item1;
+                        int slot = kv.Key.Item2;
+                        var mat = mr.sharedMaterials[slot];
+                        Assert.IsNotNull(mat, $"{stock}: upgraded slot {kv.Value.name} became null");
+                        if (string.Equals(kv.Value.name, "cabinLining", StringComparison.Ordinal)) sawCabinLining = true;
+                        Assert.IsTrue(mat.HasProperty("_Cull"),
+                            $"{stock}: upgraded double-sided material '{kv.Value.name}' ({mat.shader.name}) must expose _Cull ({kv.Value.info})");
+                        Assert.AreEqual(0f, mat.GetFloat("_Cull"), 1e-4f,
+                            $"{stock}: upgraded double-sided material '{kv.Value.name}' ({mat.shader.name}) lost CullMode.Off ({kv.Value.info})");
+                        Assert.IsTrue(mat.doubleSidedGI,
+                            $"{stock}: upgraded double-sided material '{kv.Value.name}' must keep doubleSidedGI ({kv.Value.info})");
+                    }
+                    Assert.IsTrue(sawCabinLining, stock + ": must audit cabinLining on promoted formation");
+                    stocksChecked.Add(stock);
+                } finally {
+                    UnityEngine.Object.DestroyImmediate(inst);
+                }
+            }
+            Assert.AreEqual(5, stocksChecked.Count, "all five stock classes (A/B/C/L/D) must be verified");
+
+            // Also verify cutaway section mode preserves double-sidedness on an opaque glTF material.
+            var bRaw = catalogue.Entries.First(e => e != null && e.stock == "B");
+            Assert.IsTrue(catalogue.TryGet(bRaw.key, ModelDetailTier.High, out var bEntry) && bEntry?.prefab != null);
+            var bInst = UnityEngine.Object.Instantiate(bEntry.prefab);
+            try {
+                using var registry = new StationVisibilityRegistry();
+                registry.State.ActiveLevel = 0;
+                registry.State.Cutaway = true;
+                registry.Section = StationSectionPlane.Default.WithAnchor(new Vector3(0f, 0f, 0f)).WithOffset(0f);
+                registry.SectionClipping = true;
+                registry.Register(bInst.transform, StationPartRole.Train, new[] { 0 }, 0);
+                registry.Apply();
+                var sectionLining = bInst.GetComponentsInChildren<MeshRenderer>(true)
+                    .SelectMany(r => r.sharedMaterials)
+                    .FirstOrDefault(m => m != null && m.name.StartsWith("cabinLining", StringComparison.Ordinal));
+                Assert.IsNotNull(sectionLining, "B formation must retain cabinLining under section clipping");
+                Assert.IsTrue(sectionLining.HasProperty("_Cull"));
+                Assert.AreEqual(0f, sectionLining.GetFloat("_Cull"), 1e-4f,
+                    "Section clipping must preserve CullMode.Off on double-sided glTF materials");
+                Assert.IsTrue(sectionLining.doubleSidedGI,
+                    "Section clipping must preserve doubleSidedGI on double-sided glTF materials");
+            } finally {
+                UnityEngine.Object.DestroyImmediate(bInst);
+            }
+
+            // Graphics pixel proof: render inside a Type B car facing a doorway and its flanking lower
+            // wall panel against a bright magenta clear colour. With cabinLining double-sided and
+            // backface normals flipped, zero magenta leaks through the lower wall beside the door.
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var save = JObject.Parse(File.ReadAllText(ZooPath));
+            var staticObj = (JObject)save["static"];
+            staticObj["name"] = "GPU train interior lining";
+            staticObj["cells"] = new JArray();
+            staticObj["modules"] = new JArray {
+                Track("track-b", -25, -1, 0, 50, 3, "2", "up"),
+            };
+            staticObj["lines"] = new JArray {
+                new JObject { ["id"] = "2", ["name"] = "2号线", ["colour"] = "#00679e", ["stock"] = "B", ["cars"] = 2, ["power"] = "third-rail", ["direction"] = "up" },
+            };
+            staticObj["roads"] = new JArray();
+            var read = StationDocumentReader.Read(save.ToString(Formatting.None), new StationSource("gpu-train-interior", ""));
+            var renderRoot = new GameObject("TrainInteriorLiningProof");
+            var camGo = new GameObject("TrainInteriorLiningCam", typeof(Camera));
+            var cam = camGo.GetComponent<Camera>();
+            var rt = new RenderTexture(640, 360, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var readback = new Texture2D(640, 360, TextureFormat.RGBA32, false, false);
+            try {
+                StationRenderRig.Apply(cam);
+                cam.allowHDR = false;
+                cam.allowMSAA = false;
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(1f, 0f, 1f, 1f);
+                cam.nearClipPlane = 0.05f;
+                cam.farClipPlane = 40f;
+
+                var trainRenderer = new TrainConsistRenderer();
+                using var world = new StationWorldView(renderRoot.transform, "gpu-train-interior",
+                    new IStationViewRenderer[] { trainRenderer }, ZooAssets());
+                world.Build(read.Document, read.Index);
+                world.Activate();
+                trainRenderer.Apply(Frame(true, Train("2|track-b", TrainPhase.Dwell, 5, 0, 1)));
+                Assert.IsTrue(trainRenderer.TryGetConsist("2|track-b", out var consist));
+
+                var doors = TrainConsist.DoorCentres("B", 2, consist.Scale);
+                float doorX = doors.OrderBy(Mathf.Abs).First();
+                var xform = consist.Root.transform;
+                var camPos = xform.TransformPoint(new Vector3(doorX, 1.48f * consist.Scale, -0.35f * consist.Scale));
+                var targetPos = xform.TransformPoint(new Vector3(doorX, 1.12f * consist.Scale, 1.35f * consist.Scale));
+
+                var outDir = Path.Combine(RepoRoot(), ".preview", "unity", "train-interior-proof");
+                Directory.CreateDirectory(outDir);
+                RenderTrainPng(cam, rt, readback, camPos, targetPos, 58f,
+                    Path.Combine(outDir, "b-interior-doorway.png"));
+
+                // Sample the two flanking lower-wall strips left and right of the door (between door jamb and seat divider).
+                // Image is 640x360; bottom-left is (0,0). Door sits near center; flanking wall strips sit at x~180..215 and x~425..460, y~115..200.
+                int magentaLeft = CountMagenta(readback, 180, 215, 115, 200);
+                int magentaRight = CountMagenta(readback, 425, 460, 115, 200);
+                float lumaLeft = SampleMeanLuma(readback, 180, 215, 115, 200);
+                float lumaRight = SampleMeanLuma(readback, 425, 460, 115, 200);
+                Assert.AreEqual(0, magentaLeft, "left lower cabin wall beside doorway must not leak exterior background");
+                Assert.AreEqual(0, magentaRight, "right lower cabin wall beside doorway must not leak exterior background");
+                Assert.Greater(lumaLeft, 120f, "left lower cabin wall lining must render bright cream, not dark/inverted");
+                Assert.Greater(lumaRight, 120f, "right lower cabin wall lining must render bright cream, not dark/inverted");
+            } finally {
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+                UnityEngine.Object.DestroyImmediate(readback);
+                UnityEngine.Object.DestroyImmediate(renderRoot);
+                UnityEngine.Object.DestroyImmediate(camGo);
+                foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
+                    if (light.name == StationRenderRig.KeyLightName || light.name == StationRenderRig.FillLightName)
+                        UnityEngine.Object.DestroyImmediate(light.gameObject);
+                }
+            }
+        }
+
+        static int CountMagenta(Texture2D tex, int x0, int x1, int y0, int y1) {
+            var px = tex.GetPixels32();
+            int count = 0;
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    var c = px[y * tex.width + x];
+                    if (c.r > 200 && c.g < 40 && c.b > 200) count++;
+                }
+            }
+            return count;
+        }
+
         static string RepoRoot() {
             var dir = new DirectoryInfo(Application.dataPath);
             while (dir != null && !File.Exists(Path.Combine(dir.FullName, "package.json"))) dir = dir.Parent;

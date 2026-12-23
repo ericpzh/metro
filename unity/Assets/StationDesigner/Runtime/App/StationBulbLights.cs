@@ -168,6 +168,10 @@ namespace Metro.App {
             if (mat.HasProperty(VertexColorWeightId)) mat.SetFloat(VertexColorWeightId, 0f);
             if (mat.HasProperty(FixtureReflectionId)) mat.SetVector(FixtureReflectionId, Vector4.zero);
             if (mat.HasProperty(ShowcaseLightId)) mat.SetVector(ShowcaseLightId, showcaseLight);
+            if (StationCommonMaterials.IsDoubleSidedSource(source)) {
+                if (mat.HasProperty(CullId)) mat.SetFloat(CullId, 0f);
+                mat.doubleSidedGI = true;
+            }
             mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             cache[source] = mat;
             return mat;

@@ -78,10 +78,11 @@ Shader "Metro/Station Section Lit"
             #include "StationTrainBeamLight.hlsl"
             float _StationOutdoorNight;
 
-            half4 SectionLitFragment(Varyings input) : SV_Target
+            half4 SectionLitFragment(Varyings input, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 ClipStationSection(input.positionWS);
+                input.normalWS = IS_FRONT_VFACE(facing, input.normalWS, -input.normalWS);
                 half4 color;
                 StationUrpLitFragment(input, color);
                 half allowField = (_Surface <= 0.5h || _BaseColor.a > 0.95h) ? 1.0h : 0.0h;

@@ -502,6 +502,17 @@ namespace Metro.App {
         }
 
         /// <summary>
+        /// True when <paramref name="source"/> disables backface culling via URP/glTFast (<c>_Cull == 0</c>)
+        /// or legacy/custom shaders (<c>_CullMode == 0</c>).
+        /// </summary>
+        public static bool IsDoubleSidedSource(Material source) {
+            if (!source) return false;
+            if (source.HasProperty(CullId)) return source.GetFloat(CullId) < 0.5f;
+            if (source.HasProperty("_CullMode")) return source.GetFloat("_CullMode") < 0.5f;
+            return false;
+        }
+
+        /// <summary>
         /// Convert opaque imported <c>Shader Graphs/glTF-pbrMetallicRoughness</c> and
         /// <c>Universal Render Pipeline/Lit</c> materials into cached night-field-aware
         /// materials (<c>Metro/Station Section Lit</c>, or <c>Metro/Station Finish</c> when
@@ -547,7 +558,7 @@ namespace Metro.App {
             bool hasEmission = emissiveTex != null || emissiveColor.r > 0.001f || emissiveColor.g > 0.001f || emissiveColor.b > 0.001f;
             Texture normalTex = source.HasProperty("normalTexture") ? source.GetTexture("normalTexture") : null;
             Texture occTex = source.HasProperty("occlusionTexture") ? source.GetTexture("occlusionTexture") : null;
-            bool doubleSided = source.HasProperty("_CullMode") && source.GetFloat("_CullMode") < 0.5f;
+            bool doubleSided = IsDoubleSidedSource(source);
 
             // Vertex-colored glTF meshes without emission or normal maps (clothing shelves, stairs,
             // city exits) route through Metro/Station Finish so COLOR_0 multiplies albedo cleanly.
@@ -577,7 +588,10 @@ namespace Metro.App {
                     }
                     if (mat.HasProperty(VertexColorWeightId)) mat.SetFloat(VertexColorWeightId, 1f);
                     if (mat.HasProperty(FixtureReflectionId)) mat.SetVector(FixtureReflectionId, Vector4.zero);
-                    if (doubleSided && mat.HasProperty(CullId)) mat.SetFloat(CullId, 0f);
+                    if (doubleSided) {
+                        if (mat.HasProperty(CullId)) mat.SetFloat(CullId, 0f);
+                        mat.doubleSidedGI = true;
+                    }
                     mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
                     nightLitCache[cacheKey] = mat;
                     return mat;
@@ -625,7 +639,10 @@ namespace Metro.App {
                     converted.SetTexture("_EmissionMap", emissiveTex);
                 converted.EnableKeyword("_EMISSION");
             }
-            if (doubleSided && converted.HasProperty(CullId)) converted.SetFloat(CullId, 0f);
+            if (doubleSided) {
+                if (converted.HasProperty(CullId)) converted.SetFloat(CullId, 0f);
+                converted.doubleSidedGI = true;
+            }
             converted.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             nightLitCache[cacheKey] = converted;
             return converted;

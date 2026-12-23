@@ -348,7 +348,7 @@ Shader "Metro/Station Finish"
                 return output;
             }
 
-            half4 StationFinishFragment(Varyings input) : SV_Target
+            half4 StationFinishFragment(Varyings input, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
 
@@ -361,6 +361,7 @@ Shader "Metro/Station Finish"
                     abs(dot(_StationMirrorPlane, float4(input.positionWS, 1.0))) < 0.04)
                     clip(-1.0);
                 half3 geometricNormal = NormalizeNormalPerPixel(input.normalWS);
+                geometricNormal = IS_FRONT_VFACE(facing, geometricNormal, -geometricNormal);
 
                 UNITY_BRANCH
                 if (_StainlessParams.x > 0.5) {

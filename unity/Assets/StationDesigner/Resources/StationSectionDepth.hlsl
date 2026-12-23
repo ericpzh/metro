@@ -32,7 +32,11 @@ SectionDepthVaryings SectionDepthVertex(SectionDepthAttributes input)
     return output;
 }
 
+#if defined(STATION_SECTION_DEPTH_NORMALS)
+half4 SectionDepthFragment(SectionDepthVaryings input, FRONT_FACE_TYPE facing : FRONT_FACE_SEMANTIC) : SV_Target
+#else
 half4 SectionDepthFragment(SectionDepthVaryings input) : SV_Target
+#endif
 {
     UNITY_SETUP_INSTANCE_ID(input);
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -41,7 +45,8 @@ half4 SectionDepthFragment(SectionDepthVaryings input) : SV_Target
         Alpha(SampleAlbedoAlpha(input.uv, TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap)).a, _BaseColor, _Cutoff);
     #endif
     #if defined(STATION_SECTION_DEPTH_NORMALS)
-        return half4(NormalizeNormalPerPixel(input.normalWS), 0);
+        half3 n = NormalizeNormalPerPixel(input.normalWS);
+        return half4(IS_FRONT_VFACE(facing, n, -n), 0);
     #else
         return input.positionCS.z;
     #endif

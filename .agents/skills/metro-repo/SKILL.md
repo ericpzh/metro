@@ -484,6 +484,19 @@ for vertical and tilted screens) rather than omnidirectional URP point lights in
 `StationBulbLights.cs` so screens never cast circular glare hotspots onto adjacent
 enamel walls or bleed behind their backing plane. Verify with `StationBulbLightsTests`.
 
+For double-sided imported glTF materials in Unity (including train interior `cabinLining`,
+`cabinAisle`, `cabinRedTrim`, and `dSeatSatin`, where outward-wound `cabin-wall-lining`
+panels rely on `doubleSided: true` across all five stock classes A/B/C/L/D), detect
+double-sidedness via `_Cull < 0.5` first (falling back to `_CullMode < 0.5`, never
+`doubleSidedGI`, which glTFast URP leaves enabled on single-sided materials) in
+`StationCommonMaterials.IsDoubleSidedSource` (`ResolveNightLitMaterial`),
+`StationBulbLights.ResolveShowcaseMaterial`, and `StationVisibility`, preserving
+`_Cull = 0` (`CullMode.Off`) and `doubleSidedGI = true`, and flip backface normals via
+`FRONT_FACE_TYPE` / `IS_FRONT_VFACE` in `StationSectionLit.shader`,
+`StationSectionDepth.hlsl`, and `StationFinish.shader` so interior cabin walls render
+solidly and light cleanly from inside the car. Verify with
+`TrainConsistViewTests.TrainInteriorCabinLiningPreservesDoubleSidedCullingAcrossAllStocksAndRendersSolidly`.
+
 For station staffing across Web and Unity, use the simulation skill for work posts (with body-clearance
 and floor-support checks via `equipmentIntersectsStaff` / `StationStaffPlanner.StaffBodySpatialIndex`,
 reserving full envelopes for escalators/walkways and multi-box bodies for stairs/canopies/hangers),
