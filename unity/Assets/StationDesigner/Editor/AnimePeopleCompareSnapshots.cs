@@ -318,6 +318,7 @@ namespace Metro.Editor {
             var tex = new Texture2D(ImageSize, ImageSize, TextureFormat.RGBA32, false);
             var prevActive = RenderTexture.active;
             var createdMats = new List<Material>();
+            var createdTextures = new List<Object>();
             try {
                 Shader.SetGlobalFloat("_StationOutdoorNight", 0f);
                 Shader.SetGlobalFloat("_StationNightFactor", 0f);
@@ -364,10 +365,15 @@ namespace Metro.Editor {
                     smr.SetPropertyBlock(mpb);
                 }
 
-                AddPart("Body", bodyMesh, bodyAtlas, applyDye: true);
+                var hiResBodyAtlas = AnimePeopleStudioCapture.LoadFullResolutionLinearAtlas(bodyAtlas, createdTextures);
+                var hiResBagAtlas = bagMesh != null
+                    ? AnimePeopleStudioCapture.LoadFullResolutionLinearAtlas(bagAtlas, createdTextures)
+                    : null;
+
+                AddPart("Body", bodyMesh, hiResBodyAtlas, applyDye: true);
                 AddPart("Hair", hairMesh, hairRamp, applyDye: true);
-                if (bagMesh != null && bagAtlas != null && ColorUtility.TryParseHtmlString(bagColorHex, out var bagCol)) {
-                    AddPart("Bag", bagMesh, bagAtlas, applyDye: false, tint: bagCol);
+                if (bagMesh != null && hiResBagAtlas != null && ColorUtility.TryParseHtmlString(bagColorHex, out var bagCol)) {
+                    AddPart("Bag", bagMesh, hiResBagAtlas, applyDye: false, tint: bagCol);
                 }
 
                 // Sample the exact clip at SampleTime
@@ -433,6 +439,7 @@ namespace Metro.Editor {
                 var camComp = camGo.GetComponent<Camera>();
                 if (camComp != null) camComp.targetTexture = null;
                 foreach (var m in createdMats) Object.DestroyImmediate(m);
+                foreach (var t in createdTextures) Object.DestroyImmediate(t);
                 Object.DestroyImmediate(tex);
                 Object.DestroyImmediate(resolveRt);
                 Object.DestroyImmediate(rt);

@@ -241,7 +241,9 @@ namespace Metro.Editor {
                     WriteJobSidecarMeta(job, res);
                     results.Add(res);
                     GL.Flush();
-                    if ((i + 1) % 24 == 0) {
+                    string jMode = ((string)job["mode"] ?? "").ToLowerInvariant();
+                    if (jMode == "orbit360" || (i + 1) % 12 == 0) {
+                        Resources.UnloadUnusedAssets();
                         GC.Collect();
                     }
                 }
@@ -277,6 +279,13 @@ namespace Metro.Editor {
                 if (res["loop"] != null) merged["loop"] = res["loop"];
                 if (res["bytes"] != null) merged["bytes"] = res["bytes"];
                 if (res["elapsedMs"] != null) merged["elapsedMs"] = res["elapsedMs"];
+                if (res["angles"] is JArray resAngles && merged["angles"] is JArray baseAngles) {
+                    for (int i = 0; i < Math.Min(resAngles.Count, baseAngles.Count); i++) {
+                        if (resAngles[i]?["bytes"] != null && baseAngles[i] is JObject bo) {
+                            bo["bytes"] = resAngles[i]["bytes"];
+                        }
+                    }
+                }
                 string tmp = metaPath + ".tmp";
                 File.WriteAllText(tmp, merged.ToString(Formatting.Indented));
                 if (File.Exists(metaPath)) File.Delete(metaPath);
@@ -293,10 +302,11 @@ namespace Metro.Editor {
             string progressPath = (string)req["progressPath"];
             string bgHex = (string)req["backgroundHex"] ?? "#cadbd8";
 
-            int width = Mathf.Clamp((int?)req["width"] ?? DefaultSize, 256, mode == "video" ? MaxVideoWidth : MaxStillEdge);
-            int height = Mathf.Clamp((int?)req["height"] ?? DefaultSize, 256, mode == "video" ? MaxVideoHeight : MaxStillEdge);
+            bool isVideoMode = mode == "video" || mode == "orbit360";
+            int width = Mathf.Clamp((int?)req["width"] ?? DefaultSize, 256, isVideoMode ? MaxVideoWidth : MaxStillEdge);
+            int height = Mathf.Clamp((int?)req["height"] ?? DefaultSize, 256, isVideoMode ? MaxVideoHeight : MaxStillEdge);
             // H.264 yuv420p requires even dimensions.
-            if (mode == "video") {
+            if (isVideoMode) {
                 width = (width / 2) * 2;
                 height = (height / 2) * 2;
             }
@@ -407,10 +417,13 @@ namespace Metro.Editor {
                     skins.Add(smr);
                 }
 
-                AttachPart("Body", bodyMesh, bodyAtlas, applyDye: true);
+                var hiResBodyAtlas = LoadFullResolutionLinearAtlas(bodyAtlas, createdObjects);
+                var hiResBagAtlas = bagMesh != null ? LoadFullResolutionLinearAtlas(catalogue.bagAtlas, createdObjects) : null;
+
+                AttachPart("Body", bodyMesh, hiResBodyAtlas, applyDye: true);
                 AttachPart("Hair", hairMesh, catalogue.hairRamp, applyDye: true);
-                if (bagMesh != null && catalogue.bagAtlas != null && ColorUtility.TryParseHtmlString(bagColorHex, out var bagCol)) {
-                    AttachPart("Bag", bagMesh, catalogue.bagAtlas, applyDye: false, tint: bagCol);
+                if (bagMesh != null && hiResBagAtlas != null && ColorUtility.TryParseHtmlString(bagColorHex, out var bagCol)) {
+                    AttachPart("Bag", bagMesh, hiResBagAtlas, applyDye: false, tint: bagCol);
                 }
 
                 var contactRig = ContactRefl.CreateRig(rigGo.transform, bones);
@@ -497,14 +510,15 @@ namespace Metro.Editor {
                     };
                 }
 
-                if (mode == "turnaround") {
+                if (mode == "turnaround" || mode == "orbit360-still") {
                     Directory.CreateDirectory(outputPath);
-                    var anglesList = ParseAngles(req["angles"] as JArray);
+                    var anglesList = ParseAngles(req["angles"] as JArray, defaultOrbitCount: mode == "orbit360-still" ? 12 : 4);
                     var filesJson = new JArray();
                     PoseActionAtTime(
                         actionId, handSuffix, sampleTime, duration, showEquipment,
                         bodyRig, rigGo, bones, bindPositions, bodySkin, spec,
                         contactRig, staffBones, equipState);
+                    long totalBytes = 0;
                     for (int ai = 0; ai < anglesList.Count; ai++) {
                         var ang = anglesList[ai];
                         WriteProgress(progressPath, ai, anglesList.Count, "rendering", $"Rendering {ang.Label} ({width}x{height})...");
@@ -512,19 +526,21 @@ namespace Metro.Editor {
                         RenderReadback(validateFrame: ai == 0);
                         string pngFile = Path.Combine(outputPath, $"{ang.Id}.png");
                         WritePngAtomic(pngFile, readback, width, height);
+                        long sz = new FileInfo(pngFile).Length;
+                        totalBytes += sz;
                         filesJson.Add(new JObject {
                             ["id"] = ang.Id,
                             ["label"] = ang.Label,
                             ["azimuthDeg"] = ang.AzimuthDeg,
                             ["path"] = pngFile,
-                            ["bytes"] = new FileInfo(pngFile).Length,
+                            ["bytes"] = sz,
                         });
                     }
-                    WriteProgress(progressPath, anglesList.Count, anglesList.Count, "done", "Turnaround captured");
+                    WriteProgress(progressPath, anglesList.Count, anglesList.Count, "done", "360° still orbit captured");
                     sw.Stop();
                     return new JObject {
                         ["status"] = "passed",
-                        ["mode"] = "turnaround",
+                        ["mode"] = mode,
                         ["outputPath"] = outputPath,
                         ["width"] = width,
                         ["height"] = height,
@@ -532,96 +548,150 @@ namespace Metro.Editor {
                         ["action"] = actionId,
                         ["sampleTime"] = sampleTime,
                         ["duration"] = duration,
+                        ["bytes"] = totalBytes,
                         ["angles"] = filesJson,
                         ["elapsedMs"] = sw.ElapsedMilliseconds,
                     };
                 }
 
-                if (mode == "video") {
+                if (mode == "video" || mode == "orbit360") {
                     bool isLoop = IsLoopAction(actionId, bodyRig, handSuffix);
                     int totalFrames = Mathf.Max(2, Mathf.RoundToInt(duration * fps));
                     // Cap single video length safely so runaway parameters can't hang the editor.
                     totalFrames = Mathf.Min(totalFrames, 720);
 
-                    string outDir = Path.GetDirectoryName(outputPath);
-                    if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
-                    string tmpMp4 = outputPath + ".tmp.mp4";
-                    if (File.Exists(tmpMp4)) File.Delete(tmpMp4);
+                    long CaptureOneMp4(string mp4Path, float? overrideAzimuthDeg, int progressOffset, int progressTotal, string angleTag) {
+                        string outDir = Path.GetDirectoryName(mp4Path);
+                        if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
+                        string tmpMp4 = mp4Path + ".tmp.mp4";
+                        if (File.Exists(tmpMp4)) File.Delete(tmpMp4);
 
-                    string ffArgs =
-                        $"-hide_banner -loglevel error -y -f rawvideo -pix_fmt rgba -s {width}x{height} -r {fps} -i pipe:0 " +
-                        $"-vf vflip -an -c:v libx264 -preset fast -crf {crf} -pix_fmt yuv420p " +
-                        $"-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart \"{tmpMp4}\"";
+                        string ffArgs =
+                            $"-hide_banner -loglevel error -y -f rawvideo -pix_fmt rgba -s {width}x{height} -r {fps} -i pipe:0 " +
+                            $"-vf vflip -an -c:v libx264 -preset fast -crf {crf} -threads 4 -x264-params rc-lookahead=20 -pix_fmt yuv420p " +
+                            $"-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart \"{tmpMp4}\"";
 
-                    var ffStderr = new StringBuilder();
-                    var psi = new ProcessStartInfo {
-                        FileName = ResolveFfmpegPath(),
-                        Arguments = ffArgs,
-                        UseShellExecute = false,
-                        RedirectStandardInput = true,
-                        RedirectStandardError = true,
-                        RedirectStandardOutput = true,
-                        CreateNoWindow = true,
-                    };
+                        for (int attempt = 0; attempt < 2; attempt++) {
+                            if (File.Exists(tmpMp4)) File.Delete(tmpMp4);
+                            var ffStderr = new StringBuilder();
+                            var psi = new ProcessStartInfo {
+                                FileName = ResolveFfmpegPath(),
+                                Arguments = ffArgs,
+                                UseShellExecute = false,
+                                RedirectStandardInput = true,
+                                RedirectStandardError = true,
+                                RedirectStandardOutput = false,
+                                CreateNoWindow = true,
+                            };
 
-                    WriteProgress(progressPath, 0, totalFrames, "rendering", $"Starting {width}x{height} @ {fps}fps ({msaa}x MSAA)...");
+                            try {
+                                using (var proc = Process.Start(psi)) {
+                                    if (proc == null) throw new InvalidOperationException("Failed to start ffmpeg process.");
+                                    proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) ffStderr.AppendLine(e.Data); };
+                                    proc.BeginErrorReadLine();
 
-                    using (var proc = Process.Start(psi)) {
-                        if (proc == null) throw new InvalidOperationException("Failed to start ffmpeg process.");
-                        proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) ffStderr.AppendLine(e.Data); };
-                        proc.BeginErrorReadLine();
+                                    try {
+                                        var stdin = proc.StandardInput.BaseStream;
+                                        const int pipeChunk = 65536;
+                                        for (int f = 0; f < totalFrames; f++) {
+                                            float t = isLoop
+                                                ? (duration * f / totalFrames)
+                                                : (totalFrames > 1 ? duration * f / (totalFrames - 1) : 0f);
+                                            PoseActionAtTime(
+                                                actionId, handSuffix, t, duration, showEquipment,
+                                                bodyRig, rigGo, bones, bindPositions, bodySkin, spec,
+                                                contactRig, staffBones, equipState);
+                                            ApplyCamera(cam, camObj, bodyRig.baseHeightMetres, rigGo.transform.position, overrideAzimuthDeg: overrideAzimuthDeg);
+                                            RenderReadback(validateFrame: progressOffset == 0 && (f == 0 || f == totalFrames / 2));
+                                            for (int off = 0; off < readback.Length; off += pipeChunk) {
+                                                int len = Math.Min(pipeChunk, readback.Length - off);
+                                                stdin.Write(readback, off, len);
+                                            }
 
-                        try {
-                            var stdin = proc.StandardInput.BaseStream;
-                            const int pipeChunk = 65536;
-                            for (int f = 0; f < totalFrames; f++) {
-                                float t = isLoop
-                                    ? (duration * f / totalFrames)
-                                    : (totalFrames > 1 ? duration * f / (totalFrames - 1) : 0f);
-                                PoseActionAtTime(
-                                    actionId, handSuffix, t, duration, showEquipment,
-                                    bodyRig, rigGo, bones, bindPositions, bodySkin, spec,
-                                    contactRig, staffBones, equipState);
-                                ApplyCamera(cam, camObj, bodyRig.baseHeightMetres, rigGo.transform.position, overrideAzimuthDeg: null);
-                                RenderReadback(validateFrame: f == 0 || f == totalFrames / 2);
-                                // Write in 64 KB chunks so Windows anonymous pipes never hit Win32 Error 1450 on 18+ MB 4K frames.
-                                for (int off = 0; off < readback.Length; off += pipeChunk) {
-                                    int len = Math.Min(pipeChunk, readback.Length - off);
-                                    stdin.Write(readback, off, len);
+                                            if (f % 6 == 0 || f == totalFrames - 1) {
+                                                string prefix = string.IsNullOrEmpty(angleTag) ? "" : $"{angleTag} · ";
+                                                WriteProgress(progressPath, progressOffset + f + 1, progressTotal, "rendering",
+                                                    $"{prefix}Frame {f + 1}/{totalFrames} · {width}x{height} @ {fps}fps");
+                                            }
+                                        }
+                                        stdin.Flush();
+                                        stdin.Close();
+                                    } catch (Exception writeEx) {
+                                        try { proc.WaitForExit(3000); } catch { }
+                                        try { if (!proc.HasExited) proc.Kill(); } catch { }
+                                        throw new IOException($"ffmpeg pipe write failed ({writeEx.Message}): {ffStderr}", writeEx);
+                                    }
+
+                                    if (!proc.WaitForExit(180000)) {
+                                        try { proc.Kill(); } catch { }
+                                        throw new TimeoutException("ffmpeg encoding timed out after 180s.");
+                                    }
+                                    if (proc.ExitCode != 0) {
+                                        throw new InvalidOperationException($"ffmpeg exited with code {proc.ExitCode}: {ffStderr}");
+                                    }
                                 }
-
-                                if (f % 6 == 0 || f == totalFrames - 1) {
-                                    WriteProgress(progressPath, f + 1, totalFrames, "rendering",
-                                        $"Frame {f + 1}/{totalFrames} · {width}x{height} @ {fps}fps");
-                                }
+                                break;
+                            } catch (IOException) when (attempt == 0) {
+                                UnityEngine.Debug.LogWarning($"[AnimePeopleStudioCapture] Retrying ffmpeg encode for {Path.GetFileName(mp4Path)}: {ffStderr}");
+                                GC.Collect();
                             }
-                            WriteProgress(progressPath, totalFrames, totalFrames, "encoding", "Finalizing H.264 MP4...");
-                            stdin.Flush();
-                            stdin.Close();
-                        } catch {
-                            try { if (!proc.HasExited) proc.Kill(); } catch { }
-                            throw;
                         }
 
-                        if (!proc.WaitForExit(180000)) {
-                            try { proc.Kill(); } catch { }
-                            throw new TimeoutException("ffmpeg encoding timed out after 180s.");
+                        if (!File.Exists(tmpMp4) || new FileInfo(tmpMp4).Length < 512) {
+                            throw new InvalidOperationException("ffmpeg produced an empty MP4: " + tmpMp4);
                         }
-                        if (proc.ExitCode != 0) {
-                            throw new InvalidOperationException($"ffmpeg exited with code {proc.ExitCode}: {ffStderr}");
-                        }
+                        if (File.Exists(mp4Path)) File.Delete(mp4Path);
+                        File.Move(tmpMp4, mp4Path);
+                        return new FileInfo(mp4Path).Length;
                     }
 
-                    if (!File.Exists(tmpMp4) || new FileInfo(tmpMp4).Length < 512) {
-                        throw new InvalidOperationException("ffmpeg produced an empty MP4: " + tmpMp4);
+                    if (mode == "video") {
+                        WriteProgress(progressPath, 0, totalFrames, "rendering", $"Starting {width}x{height} @ {fps}fps ({msaa}x MSAA)...");
+                        long bytes = CaptureOneMp4(outputPath, null, 0, totalFrames, "");
+                        WriteProgress(progressPath, totalFrames, totalFrames, "done", "Animation captured");
+                        sw.Stop();
+                        return new JObject {
+                            ["status"] = "passed",
+                            ["mode"] = "video",
+                            ["outputPath"] = outputPath,
+                            ["width"] = width,
+                            ["height"] = height,
+                            ["msaa"] = msaa,
+                            ["fps"] = fps,
+                            ["crf"] = crf,
+                            ["frames"] = totalFrames,
+                            ["duration"] = duration,
+                            ["loop"] = isLoop,
+                            ["action"] = actionId,
+                            ["bytes"] = bytes,
+                            ["elapsedMs"] = sw.ElapsedMilliseconds,
+                        };
                     }
-                    if (File.Exists(outputPath)) File.Delete(outputPath);
-                    File.Move(tmpMp4, outputPath);
-                    WriteProgress(progressPath, totalFrames, totalFrames, "done", "Animation captured");
+
+                    // mode == "orbit360": render synchronized MP4s across all angles around 360°
+                    Directory.CreateDirectory(outputPath);
+                    var orbitAngles = ParseAngles(req["angles"] as JArray, defaultOrbitCount: 8);
+                    int grandTotal = orbitAngles.Count * totalFrames;
+                    var anglesJson = new JArray();
+                    long sumBytes = 0;
+                    for (int ai = 0; ai < orbitAngles.Count; ai++) {
+                        var ang = orbitAngles[ai];
+                        string mp4File = Path.Combine(outputPath, $"{ang.Id}.mp4");
+                        long sz = CaptureOneMp4(mp4File, ang.AzimuthDeg, ai * totalFrames, grandTotal, $"Angle {ai + 1}/{orbitAngles.Count} ({ang.AzimuthDeg:0}°)");
+                        sumBytes += sz;
+                        anglesJson.Add(new JObject {
+                            ["id"] = ang.Id,
+                            ["label"] = ang.Label,
+                            ["azimuthDeg"] = ang.AzimuthDeg,
+                            ["path"] = mp4File,
+                            ["bytes"] = sz,
+                        });
+                    }
+                    WriteProgress(progressPath, grandTotal, grandTotal, "done", "360° orbit animation captured");
                     sw.Stop();
                     return new JObject {
                         ["status"] = "passed",
-                        ["mode"] = "video",
+                        ["mode"] = "orbit360",
                         ["outputPath"] = outputPath,
                         ["width"] = width,
                         ["height"] = height,
@@ -632,7 +702,8 @@ namespace Metro.Editor {
                         ["duration"] = duration,
                         ["loop"] = isLoop,
                         ["action"] = actionId,
-                        ["bytes"] = new FileInfo(outputPath).Length,
+                        ["bytes"] = sumBytes,
+                        ["angles"] = anglesJson,
                         ["elapsedMs"] = sw.ElapsedMilliseconds,
                     };
                 }
@@ -1278,9 +1349,16 @@ namespace Metro.Editor {
             cam.transform.LookAt(lookAt, Vector3.up);
         }
 
-        static List<(string Id, string Label, float AzimuthDeg)> ParseAngles(JArray arr) {
+        static List<(string Id, string Label, float AzimuthDeg)> ParseAngles(JArray arr, int defaultOrbitCount = 4) {
             if (arr == null || arr.Count == 0) {
-                return TurnaroundAngles.ToList();
+                if (defaultOrbitCount == 4) return TurnaroundAngles.ToList();
+                var ring = new List<(string, string, float)>(defaultOrbitCount);
+                for (int i = 0; i < defaultOrbitCount; i++) {
+                    float deg = (360f * i) / defaultOrbitCount;
+                    int rounded = Mathf.RoundToInt(deg);
+                    ring.Add(($"deg-{rounded:D3}", $"{rounded}°", deg));
+                }
+                return ring;
             }
             var list = new List<(string, string, float)>(arr.Count);
             foreach (var tok in arr) {
@@ -1292,6 +1370,33 @@ namespace Metro.Editor {
                 }
             }
             return list.Count > 0 ? list : TurnaroundAngles.ToList();
+        }
+
+        internal static Texture2D LoadFullResolutionLinearAtlas(Texture2D importedAtlas, List<Object> ownedObjects) {
+            if (importedAtlas == null) return null;
+            string assetPath = AssetDatabase.GetAssetPath(importedAtlas);
+            if (string.IsNullOrEmpty(assetPath)) return importedAtlas;
+            string fullPath = Path.GetFullPath(assetPath);
+            if (!File.Exists(fullPath)) return importedAtlas;
+            try {
+                byte[] png = File.ReadAllBytes(fullPath);
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: true, linear: true) {
+                    name = importedAtlas.name + "_StudioFullRes",
+                };
+                if (!ImageConversion.LoadImage(tex, png, markNonReadable: false)) {
+                    Object.DestroyImmediate(tex);
+                    return importedAtlas;
+                }
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Trilinear;
+                tex.anisoLevel = 8;
+                tex.mipMapBias = -0.35f;
+                tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+                ownedObjects?.Add(tex);
+                return tex;
+            } catch {
+                return importedAtlas;
+            }
         }
 
         static void RefreshSkinnedMeshes(List<SkinnedMeshRenderer> skins) {

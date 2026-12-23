@@ -47,8 +47,20 @@ function roundNum(v, digits = 3) {
   return Math.round(n * p) / p;
 }
 
+export function buildOrbitAngles(count = 8) {
+  const n = Math.max(4, Math.min(36, Math.round(count)));
+  return Array.from({ length: n }, (_, i) => {
+    const deg = roundNum((360 * i) / n, 1);
+    const id = `deg-${String(Math.round(deg)).padStart(3, '0')}`;
+    return { id, label: `${Math.round(deg)}°`, azimuthDeg: deg };
+  });
+}
+
 export function normalizeCaptureRequest(raw = {}) {
-  const mode = ['still', 'turnaround', 'video'].includes(raw.mode) ? raw.mode : 'still';
+  const validModes = ['still', 'turnaround', 'video', 'orbit360', 'orbit360-still'];
+  const mode = validModes.includes(raw.mode) ? raw.mode : 'still';
+  const isVideoMode = mode === 'video' || mode === 'orbit360';
+  const isMultiAngle = mode === 'turnaround' || mode === 'orbit360' || mode === 'orbit360-still';
   const spec = raw.spec ?? {};
   const isStaff = spec.type === 'staff';
   const normSpec = {
@@ -66,7 +78,7 @@ export function normalizeCaptureRequest(raw = {}) {
 
   let width = Number(raw.width) || 2160;
   let height = Number(raw.height) || 2160;
-  if (mode === 'video') {
+  if (isVideoMode) {
     width = Math.min(3840, Math.max(256, Math.floor(width / 2) * 2));
     height = Math.min(2160, Math.max(256, Math.floor(height / 2) * 2));
   } else {
@@ -76,14 +88,14 @@ export function normalizeCaptureRequest(raw = {}) {
 
   const fps = Math.min(60, Math.max(12, Math.round(Number(raw.fps) || 30)));
   const crf = Math.min(28, Math.max(10, Math.round(Number(raw.crf) || 14)));
-  const msaa = Math.min(8, Math.max(1, Math.round(Number(raw.msaa) || 8)));
+  const msaa = Math.min(4, Math.max(1, Math.round(Number(raw.msaa) || 4)));
   const action = String(raw.action || 'Walk');
   const handSuffix = String(raw.handSuffix || '');
   const showEquipment = raw.showEquipment !== false;
-  const sampleTime = mode === 'video' ? 0 : roundNum(raw.sampleTime ?? 0, 2);
+  const sampleTime = isVideoMode ? 0 : roundNum(raw.sampleTime ?? 0, 2);
 
   const cam = raw.camera ?? {};
-  const camMode = cam.mode === 'exact' ? 'exact' : 'angle';
+  const camMode = !isMultiAngle && cam.mode === 'exact' ? 'exact' : 'angle';
   const normCamera = camMode === 'exact' && Array.isArray(cam.threePosition) && Array.isArray(cam.threeTarget)
     ? {
         mode: 'exact',
@@ -93,13 +105,20 @@ export function normalizeCaptureRequest(raw = {}) {
       }
     : {
         mode: 'angle',
-        azimuthDeg: roundNum(cam.azimuthDeg ?? 37, 1),
+        azimuthDeg: isMultiAngle ? 0 : roundNum(cam.azimuthDeg ?? 37, 1),
         fov: roundNum(cam.fov ?? 32, 2),
       };
 
-  const normAngles = mode === 'turnaround' && Array.isArray(raw.angles) && raw.angles.length
-    ? raw.angles.map(a => ({ id: String(a.id), label: String(a.label ?? a.id), azimuthDeg: roundNum(a.azimuthDeg ?? 0, 1) }))
-    : undefined;
+  let normAngles;
+  if (isMultiAngle) {
+    if (Array.isArray(raw.angles) && raw.angles.length) {
+      normAngles = raw.angles.map(a => ({ id: String(a.id), label: String(a.label ?? a.id), azimuthDeg: roundNum(a.azimuthDeg ?? 0, 1) }));
+    } else if (mode === 'orbit360') {
+      normAngles = buildOrbitAngles(Number(raw.orbitSteps) || 8);
+    } else if (mode === 'orbit360-still') {
+      normAngles = buildOrbitAngles(Number(raw.orbitSteps) || 12);
+    }
+  }
 
   return {
     schema: 1,
@@ -111,8 +130,8 @@ export function normalizeCaptureRequest(raw = {}) {
     sampleTime,
     width,
     height,
-    fps: mode === 'video' ? fps : undefined,
-    crf: mode === 'video' ? crf : undefined,
+    fps: isVideoMode ? fps : undefined,
+    crf: isVideoMode ? crf : undefined,
     msaa,
     backgroundHex: String(raw.backgroundHex || '#cadbd8'),
     camera: normCamera,
@@ -210,7 +229,7 @@ export function getUnityBackendStatus() {
 function outputForKey(key, mode) {
   mkdirSync(CACHE_ROOT, { recursive: true });
   if (mode === 'video') return resolve(CACHE_ROOT, `${key}.mp4`);
-  if (mode === 'turnaround') return resolve(CACHE_ROOT, key);
+  if (mode === 'turnaround' || mode === 'orbit360' || mode === 'orbit360-still') return resolve(CACHE_ROOT, key);
   return resolve(CACHE_ROOT, `${key}.png`);
 }
 
@@ -228,10 +247,11 @@ export function readCachedCapture(key) {
   if (!existsSync(metaPath)) return null;
   try {
     const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
-    if (meta.mode === 'turnaround') {
+    if (meta.mode === 'turnaround' || meta.mode === 'orbit360' || meta.mode === 'orbit360-still') {
       if (!Array.isArray(meta.angles) || !meta.angles.length) return null;
       for (const a of meta.angles) {
-        if (!existsSync(resolve(CACHE_ROOT, a.relPath))) return null;
+        const f = resolve(CACHE_ROOT, a.relPath);
+        if (!existsSync(f) || statSync(f).size < 256) return null;
       }
       return meta;
     }
@@ -258,32 +278,39 @@ export function listCachedCaptures() {
 
 function decorateResultMeta(key, normalized, unityRes) {
   const capturedAt = new Date().toISOString();
-  if (normalized.mode === 'turnaround') {
-    const angles = (unityRes.angles || []).map(a => {
-      const relPath = `${key}/${basename(a.path)}`;
+  if (normalized.mode === 'turnaround' || normalized.mode === 'orbit360' || normalized.mode === 'orbit360-still') {
+    const ext = normalized.mode === 'orbit360' ? 'mp4' : 'png';
+    const srcAngles = unityRes.angles?.length ? unityRes.angles : (normalized.angles || []);
+    const angles = srcAngles.map(a => {
+      const fileName = a.path ? basename(a.path) : `${a.id}.${ext}`;
+      const relPath = `${key}/${fileName}`;
       return {
         id: a.id,
         label: a.label,
         azimuthDeg: a.azimuthDeg,
         relPath,
         url: toPublicUrl(resolve(CACHE_ROOT, relPath)),
-        bytes: a.bytes,
+        bytes: a.bytes ?? 0,
       };
     });
     return {
       key,
       capturedAt,
-      mode: 'turnaround',
+      mode: normalized.mode,
       width: unityRes.width ?? normalized.width,
       height: unityRes.height ?? normalized.height,
       msaa: unityRes.msaa ?? normalized.msaa,
+      fps: unityRes.fps ?? normalized.fps,
+      frames: unityRes.frames,
       duration: unityRes.duration ?? 0,
+      loop: unityRes.loop,
       sampleTime: normalized.sampleTime,
       action: normalized.action,
       handSuffix: normalized.handSuffix,
       showEquipment: normalized.showEquipment,
       spec: normalized.spec,
       camera: normalized.camera,
+      bytes: unityRes.bytes ?? angles.reduce((s, a) => s + (a.bytes || 0), 0),
       angles,
       elapsedMs: unityRes.elapsedMs ?? 0,
     };
@@ -757,6 +784,82 @@ export function buildShowcasePayloads(manifest, { width = 2160, height = 2160, c
   return payloads;
 }
 
+export function buildOrbitShowcasePayloads(manifest, { width = 2160, height = 2160, crf = 14, msaa = 4, orbitSteps = 8 } = {}) {
+  const payloads = [];
+  const outfitById = new Map(manifest.outfitDefs.map(o => [o.id, o]));
+  const addOrbit = (spec, action, { steps = orbitSteps, fps = 30, equip = false, fov = 32 } = {}) => {
+    payloads.push({
+      mode: 'orbit360',
+      orbitSteps: steps,
+      width,
+      height,
+      fps,
+      crf,
+      msaa,
+      spec,
+      action,
+      handSuffix: '',
+      showEquipment: equip,
+      camera: { mode: 'angle', azimuthDeg: 0, fov },
+    });
+  };
+
+  // Canonical passenger models across all 4 bodies (woman, man, boy, girl) + dyed hair + staff
+  const cream = outfitById.get('cream-navy');
+  const womanSpec = {
+    type: 'passenger', body: 'woman', outfitId: 'cream-navy', bagId: 'handbag-left',
+    bagColorHex: cream?.bagColorHex ?? '#99744e', hatCompressed: false, cutIndex: 7, hairColor: 'black',
+  };
+  const trench = outfitById.get('street-trench');
+  const dyedWomanSpec = {
+    type: 'passenger', body: 'woman', outfitId: 'street-trench', bagId: 'none',
+    bagColorHex: trench?.bagColorHex ?? '#ffffff', hatCompressed: false, cutIndex: 2, hairColor: 'honey-blonde',
+  };
+  const commuter = outfitById.get('commuter');
+  const manSpec = {
+    type: 'passenger', body: 'man', outfitId: 'commuter', bagId: 'daypack',
+    bagColorHex: commuter?.bagColorHex ?? '#c29b54', hatCompressed: false, cutIndex: 1, hairColor: 'black',
+  };
+  const skirt = outfitById.get('blouse-skirt');
+  const girlSpec = {
+    type: 'passenger', body: 'girl', outfitId: 'blouse-skirt', bagId: 'purse-left',
+    bagColorHex: skirt?.bagColorHex ?? '#65533f', hatCompressed: false, cutIndex: 4, hairColor: 'black',
+  };
+  const boyField = outfitById.get('street-field');
+  const boySpec = {
+    type: 'passenger', body: 'boy', outfitId: 'street-field', bagId: 'none',
+    bagColorHex: boyField?.bagColorHex ?? '#ffffff', hatCompressed: false, cutIndex: 2, hairColor: 'black',
+  };
+  const gzSecSpec = {
+    type: 'staff', body: 'woman', city: 'guangzhou', role: 'security', cutIndex: 6, hairColor: 'black',
+    hatCompressed: Boolean(manifest.staffCities.guangzhou?.security?.hasHat),
+  };
+  const gzOfficeSpec = {
+    type: 'staff', body: 'woman', city: 'guangzhou', role: 'office', cutIndex: 6, hairColor: 'black',
+    hatCompressed: Boolean(manifest.staffCities.guangzhou?.office?.hasHat),
+  };
+  const shDriverSpec = {
+    type: 'staff', body: 'woman', city: 'shanghai', role: 'driver', cutIndex: 6, hairColor: 'black',
+    hatCompressed: Boolean(manifest.staffCities.shanghai?.driver?.hasHat),
+  };
+
+  // 12-angle smooth 360° orbit for the hero Walk clip + 8-angle 360° orbits for all 4 bodies, dyed hair, staff, and key actions
+  addOrbit(womanSpec, 'Walk', { steps: 12, fps: 30, equip: false, fov: 32 });
+  addOrbit(womanSpec, 'Idle', { steps: 8, fps: 24, equip: false, fov: 32 });
+  addOrbit(womanSpec, 'WalkFast', { steps: 8, fps: 30, equip: false, fov: 32 });
+  addOrbit(womanSpec, 'StairsUp', { steps: 8, fps: 24, equip: true, fov: 36 });
+  addOrbit(womanSpec, 'Sit', { steps: 8, fps: 24, equip: true, fov: 34 });
+  addOrbit(dyedWomanSpec, 'Walk', { steps: 8, fps: 30, equip: false, fov: 32 });
+  addOrbit(manSpec, 'Walk', { steps: 8, fps: 30, equip: false, fov: 32 });
+  addOrbit(girlSpec, 'Walk', { steps: 8, fps: 30, equip: false, fov: 32 });
+  addOrbit(boySpec, 'Walk', { steps: 8, fps: 30, equip: false, fov: 32 });
+  addOrbit(gzSecSpec, 'Walk', { steps: 8, fps: 30, equip: false, fov: 32 });
+  addOrbit(gzOfficeSpec, 'StaffOffice', { steps: 8, fps: 24, equip: true, fov: 34 });
+  addOrbit(shDriverSpec, 'Walk', { steps: 8, fps: 30, equip: false, fov: 32 });
+
+  return payloads;
+}
+
 async function runCli() {
   const opts = parseCliArgs(process.argv.slice(2));
   const [wStr, hStr] = String(opts.resolution).split('x');
@@ -769,7 +872,9 @@ async function runCli() {
   const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'));
 
   const requestedPayloads = [];
-  if (opts.preset === 'showcase') {
+  if (opts.preset === 'orbit360') {
+    requestedPayloads.push(...buildOrbitShowcasePayloads(manifest, { width, height, crf: opts.crf, msaa: opts.msaa }));
+  } else if (opts.preset === 'showcase') {
     requestedPayloads.push(...buildShowcasePayloads(manifest, { width, height, crf: opts.crf, msaa: opts.msaa }));
   } else if (opts.allAnimations) {
     for (const act of ALL_ACTIONS) {
@@ -881,7 +986,8 @@ async function runCli() {
     }
     const outPath = outputForKey(key, normalized.mode);
     // Recover valid pre-rendered MP4/PNG if a previous batch wrote the media file before indexing .meta.json
-    if (!opts.force && normalized.mode !== 'turnaround' && existsSync(outPath) && statSync(outPath).size > 16384) {
+    const isMulti = normalized.mode === 'turnaround' || normalized.mode === 'orbit360' || normalized.mode === 'orbit360-still';
+    if (!opts.force && !isMulti && existsSync(outPath) && statSync(outPath).size > 16384) {
       const recovered = decorateResultMeta(key, normalized, {
         width: normalized.width,
         height: normalized.height,

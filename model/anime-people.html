@@ -124,7 +124,8 @@
             <div>
               <label for="unity-cam">Angle / 机位</label>
               <select id="unity-cam">
-                <option value="match" selected>Match Web</option>
+                <option value="orbit360" selected>360° Orbit / 360° 环绕</option>
+                <option value="match">Match Web</option>
                 <option value="0">Front (0°)</option>
                 <option value="37">¾ (37°)</option>
                 <option value="90">Side (90°)</option>
@@ -207,7 +208,7 @@
 
           <div id="unity-pane" hidden>
             <div class="pane-top">
-              <span class="badge unity-badge">UNITY 6 URP · Scroll zoom · Drag pan</span>
+              <span id="unity-badge-text" class="badge unity-badge">UNITY 6 URP · Drag 360° · Right-drag pan · Scroll zoom</span>
             </div>
             <div id="unity-empty" class="unity-empty">
               <p><strong>No Unity URP capture loaded for this view</strong></p>
@@ -217,7 +218,21 @@
               <div id="unity-zoom-layer" class="unity-zoom-layer">
                 <img id="unity-img" alt="Unity URP still capture" hidden>
                 <video id="unity-video" playsinline muted loop preload="auto" hidden></video>
+                <div id="unity-orbit-pool" class="unity-orbit-pool" hidden></div>
               </div>
+            </div>
+            <div id="unity-orbit-hud" class="unity-orbit-hud" hidden>
+              <button type="button" id="unity-orbit-prev" title="Rotate left">◀</button>
+              <span id="unity-orbit-readout" class="orbit-readout">360° · 0° (1/12)</span>
+              <button type="button" id="unity-orbit-next" title="Rotate right">▶</button>
+              <button type="button" data-uorbit="0">0°</button>
+              <button type="button" data-uorbit="90">90°</button>
+              <button type="button" data-uorbit="180">180°</button>
+              <button type="button" data-uorbit="270">270°</button>
+            </div>
+            <div id="unity-single-hud" class="unity-orbit-hud" hidden>
+              <span class="orbit-readout">Single angle</span>
+              <button type="button" id="unity-upgrade-orbit" class="btn-primary">🔄 Capture 360°</button>
             </div>
             <div id="unity-turnaround" class="unity-turnaround" hidden></div>
           </div>

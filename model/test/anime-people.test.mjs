@@ -10,7 +10,13 @@ import {
 import { parseAnimeMeshBinary, AnimeCharacterRig } from '../src/anime-people/loader.js';
 import { ALL_ACTIONS, ACTION_GROUPS, getActionById } from '../src/anime-people/actions.js';
 import { STAFF_WORK } from '../src/animation/staff-work.js';
-import { normalizeCaptureRequest, computeCaptureKey, buildShowcasePayloads } from '../../tools/unity-anime-capture.mjs';
+import {
+  buildOrbitAngles,
+  buildOrbitShowcasePayloads,
+  buildShowcasePayloads,
+  computeCaptureKey,
+  normalizeCaptureRequest,
+} from '../../tools/unity-anime-capture.mjs';
 import { findBestCapture, resolveFilteredCapture, summarizeCapturedInventory } from '../src/anime-people/capture-filter.js';
 
 const ROOT = resolve(import.meta.dirname, '..', 'public', 'anime-people');
@@ -422,4 +428,71 @@ test('showcase preset covers all 36 actions, all 35 outfits, all 4 bodies, all 1
   assert.equal(shanghaiHit.spec.city, 'shanghai');
   const exact = findBestCapture(items, shanghaiHit.spec, shanghaiHit.action, '');
   assert.equal(exact.key, shanghaiHit.key);
+});
+
+test('orbit360 capture normalization, showcase preset, and capture-filter preference work cleanly', () => {
+  const m = loadManifest();
+  const ring12 = buildOrbitAngles(12);
+  assert.equal(ring12.length, 12);
+  assert.equal(ring12[0].azimuthDeg, 0);
+  assert.equal(ring12[3].azimuthDeg, 90);
+  assert.equal(ring12[6].azimuthDeg, 180);
+  assert.equal(ring12[9].azimuthDeg, 270);
+
+  const orbitVid = normalizeCaptureRequest({
+    mode: 'orbit360',
+    orbitSteps: 8,
+    width: 2160,
+    height: 2160,
+    spec: { type: 'passenger', body: 'woman', outfitId: 'cream-navy', cutIndex: 7, hairColor: 'black' },
+    action: 'Walk',
+  });
+  assert.equal(orbitVid.mode, 'orbit360');
+  assert.equal(orbitVid.angles.length, 8);
+  assert.equal(orbitVid.camera.mode, 'angle');
+  assert.equal(orbitVid.camera.azimuthDeg, 0);
+
+  const orbitStill = normalizeCaptureRequest({
+    mode: 'orbit360-still',
+    orbitSteps: 12,
+    width: 2160,
+    height: 2160,
+    spec: { type: 'passenger', body: 'woman', outfitId: 'cream-navy', cutIndex: 7, hairColor: 'black' },
+    action: 'Walk',
+    sampleTime: 0.42,
+  });
+  assert.equal(orbitStill.mode, 'orbit360-still');
+  assert.equal(orbitStill.angles.length, 12);
+  assert.equal(orbitStill.sampleTime, 0.42);
+
+  const orbitShowcase = buildOrbitShowcasePayloads(m);
+  assert.ok(orbitShowcase.length >= 10, `expected >= 10 orbit360 showcase items, got ${orbitShowcase.length}`);
+  assert.ok(orbitShowcase.every(p => p.mode === 'orbit360'));
+  const bodies = new Set(orbitShowcase.filter(p => p.spec.type === 'passenger').map(p => p.spec.body));
+  assert.deepEqual([...bodies].sort(), ['boy', 'girl', 'man', 'woman']);
+
+  // Verify findBestCapture prefers orbit360 over single-angle video for the exact same character & action
+  const singleItem = {
+    key: 'single-walk',
+    mode: 'video',
+    width: 2160,
+    height: 2160,
+    action: 'Walk',
+    handSuffix: '',
+    spec: orbitVid.spec,
+    capturedAt: '2026-12-23T00:00:00Z',
+  };
+  const orbitItem = {
+    key: 'orbit-walk',
+    mode: 'orbit360',
+    width: 2160,
+    height: 2160,
+    action: 'Walk',
+    handSuffix: '',
+    spec: orbitVid.spec,
+    angles: orbitVid.angles,
+    capturedAt: '2026-12-22T00:00:00Z',
+  };
+  const winner = findBestCapture([singleItem, orbitItem], orbitVid.spec, 'Walk', '');
+  assert.equal(winner.key, 'orbit-walk');
 });

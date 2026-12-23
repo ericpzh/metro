@@ -6,7 +6,8 @@ Start the optional model lab with `npm run dev:model` and open:
 - [Anime people](http://127.0.0.1:5175/anime-people.html) — universal procedural passenger & staff studio (50-bone Unity rig, all 36 passenger & staff animations including Stairs Up/Down IK, Escalator Up/Down, and all 14 staff work occupations, 4 bodies, modular outfits/hair/bags, 12 city staff uniform packs, live station equipment contact previews, and on-demand high-resolution Unity 6 URP still/turnaround/MP4 animation capture up to 4K via `/api/unity/*`).
 - [Unity vs Web compare](http://127.0.0.1:5175/anime-compare.html) — static multi-angle comparison between Unity URP snapshots and live Three.js WebGL renders.
 
-Batch-capture Unity URP stills or 4K MP4 animations from the CLI into `.preview/anime-people-unity/` (served automatically by the model lab with the **Unity captured only** filter):
+Batch-capture Unity URP stills or 4K MP4 animations from the CLI into `.preview/anime-people-unity/` (served automatically by the model lab with the **Unity captured only** filter and interactive **360° drag-to-orbit** synced with WebGL):
+- `npm run capture:anime-orbit` — pre-captures the 12-item 4K (`2160×2160`, 4× MSAA) **360° Orbit** showcase (`Walk` 12 angles every 30° + 8-angle `orbit360` across all 4 passenger bodies, dyed hair, staff, and key actions) so dragging horizontally in the Unity URP pane orbits 360° around the animated character in sync with WebGL (Right-drag or Shift+drag pans 2D; Scroll zooms).
 - `npm run capture:anime-showcase` — pre-captures the full 99-item 4K (`2160×2160`, 4× MSAA) showcase subset: all 36 animations, all 35 passenger outfits across all 4 bodies & 7 hair shades, and all 12 cities + all 7 staff occupations.
 - `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160 --fps 30`
 - `npm run capture:anime-unity -- --all-animations --mode still --resolution 4096x4096`

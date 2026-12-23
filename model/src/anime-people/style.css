@@ -78,10 +78,18 @@ details{border-top:1px solid #d4d8d1;padding-top:12px;margin-top:12px}
 
 .unity-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;color:#415c58}
 .unity-empty p{max-width:360px;margin:6px 0;line-height:1.55}
-.unity-media-wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:grab;user-select:none}
+.unity-media-wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:grab;user-select:none;touch-action:none}
+.unity-media-wrap.orbiting{cursor:ew-resize}
 .unity-media-wrap.panning{cursor:grabbing}
-.unity-zoom-layer{width:100%;height:100%;display:flex;align-items:center;justify-content:center;transform-origin:center center;will-change:transform}
+.unity-zoom-layer{position:relative;flex:0 0 auto;width:100%;height:100%;display:flex;align-items:center;justify-content:center;will-change:transform}
 .unity-zoom-layer img,.unity-zoom-layer video{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.unity-orbit-pool{position:relative;width:100%;height:100%}
+.unity-orbit-pool img,.unity-orbit-pool video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;opacity:0;z-index:0}
+.unity-orbit-pool img.active,.unity-orbit-pool video.active{opacity:1;z-index:1}
+.unity-orbit-hud{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:5px;flex-wrap:nowrap;max-width:calc(100% - 24px)}
+.unity-orbit-hud button{background:#f8fbf2ee;font-size:12px;padding:5px 9px;white-space:nowrap}
+.unity-orbit-hud button.btn-primary{background:#2d6155;color:#fff;border-color:#255046}
+.unity-orbit-hud .orbit-readout{font-size:11px;font-weight:600;color:#233a3c;background:#f8fbf2ee;border:1px solid #c7d6d1;border-radius:4px;padding:5px 9px;white-space:nowrap}
 
 .unity-turnaround{position:absolute;inset:48px 12px 12px 12px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:10px}
 .turnaround-cell{position:relative;background:#cadbd8;border:1px solid #b7cbc6;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center}

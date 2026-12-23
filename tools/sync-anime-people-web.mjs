@@ -129,7 +129,11 @@ if (detectLiveEditor()) {
     : (skipCompare ? 'Metro.Editor.AnimePeopleWebExporter.ExportBatch' : 'Metro.Editor.AnimePeopleWebExporter.ExportAllAndCompareBatch');
 
   const unityArgs = ['-batchmode', '-quit', '-projectPath', UNITY_PROJECT, '-executeMethod', method, '-logFile', logFile];
-  if (skipCompare) unityArgs.splice(1, 0, '-nographics');
+  if (skipCompare) {
+    unityArgs.splice(1, 0, '-nographics');
+  } else if (process.platform === 'win32') {
+    unityArgs.splice(1, 0, '-force-d3d11');
+  }
 
   console.log(`[sync:anime-people] Running Unity batchmode (${method})...`);
   const res = spawnSync(unityExe, unityArgs, { cwd: ROOT, stdio: 'inherit', windowsHide: true });

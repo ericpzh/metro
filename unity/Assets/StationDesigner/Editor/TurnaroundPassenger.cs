@@ -11,16 +11,18 @@ namespace Metro.Editor {
         public const float Scale=Pixel*699/1.70f;
         int Size=4096;
         float atlasScale=1f,meshScale=1f;
-        int atlasPad=5,headNx=112,headNy=96,lastGridCols,lastGridRows;
+        int atlasPad=5,atlasResMult=1,headNx=112,headNy=96,lastGridCols,lastGridRows;
         bool skipHairStrands,forceHatCompress,standaloneHairRamp,neutralBagColors;
-        int ScaledTex(int px)=>atlasScale>=.999f?px:Max(4,RoundToInt(px*atlasScale));
+        int ScaledTex(int px)=>(atlasScale>=.999f?px:Max(4,RoundToInt(px*atlasScale)))*atlasResMult;
         int ScaledSub(int n,int min=4)=>meshScale>=.999f?n:Max(min,RoundToInt(n*meshScale));
         internal void ConfigureRuntime(int atlasSize,float texScale,float subdivScale,int pad=2,
-            bool omitHair=false,bool compressHair=false,bool fullRampUv=false,bool neutralBags=false) {
-            Size=atlasSize;
+            bool omitHair=false,bool compressHair=false,bool fullRampUv=false,bool neutralBags=false,
+            int resMult=1) {
+            atlasResMult=Max(1,resMult);
+            Size=atlasSize*atlasResMult;
             atlasScale=texScale;
             meshScale=subdivScale;
-            atlasPad=pad;
+            atlasPad=pad*atlasResMult;
             skipHairStrands=omitHair;
             forceHatCompress=compressHair;
             standaloneHairRamp=fullRampUv;
@@ -133,7 +135,7 @@ namespace Metro.Editor {
             }
             // Catalogue pigments are procedural. Each row writes disjoint
             // pixels. Keep the fitted study's Texture2D reads on Unity's thread.
-            if(outfit!=null && width*height>=100000)
+            if(look!=Look.Fitting && width*height>=65536)
                 System.Threading.Tasks.Parallel.For(-pad,height+pad,PaintRow);
             else for(int j=-pad;j<height+pad;j++) PaintRow(j);
             var origin=new Vector2Int(x,y);

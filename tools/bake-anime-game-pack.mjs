@@ -830,25 +830,64 @@ for (const [tierName, poolMeshes] of Object.entries(tiers)) {
 // 3. Pack Bit-Exact 2048x2048 RGBA Texture Sheets
 // ============================================================================
 
+function downsampleRgbaExact(src, srcSize, dstSize) {
+  if (srcSize === dstSize) return src;
+  if (srcSize % dstSize !== 0) {
+    throw new Error(`Cannot box-downsample ${srcSize} -> ${dstSize} (non-integer factor)`);
+  }
+  const factor = srcSize / dstSize;
+  const area = factor * factor;
+  const half = area >> 1;
+  const dst = Buffer.allocUnsafe(dstSize * dstSize * 4);
+  for (let y = 0; y < dstSize; y++) {
+    const sy0 = y * factor;
+    for (let x = 0; x < dstSize; x++) {
+      const sx0 = x * factor;
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let dy = 0; dy < factor; dy++) {
+        let rowOff = ((sy0 + dy) * srcSize + sx0) * 4;
+        for (let dx = 0; dx < factor; dx++) {
+          r += src[rowOff];
+          g += src[rowOff + 1];
+          b += src[rowOff + 2];
+          a += src[rowOff + 3];
+          rowOff += 4;
+        }
+      }
+      const dstOff = (y * dstSize + x) * 4;
+      dst[dstOff] = (r + half) / area | 0;
+      dst[dstOff + 1] = (g + half) / area | 0;
+      dst[dstOff + 2] = (b + half) / area | 0;
+      dst[dstOff + 3] = (a + half) / area | 0;
+    }
+  }
+  return dst;
+}
+
+async function loadTileRgba(rel) {
+  const { data, info } = await sharp(resolve(SOURCE_ROOT, rel))
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  if (info.channels !== 4 || info.width !== info.height || info.width < TILE_SIZE || info.width % TILE_SIZE !== 0) {
+    throw new Error(`Expected square multiple of ${TILE_SIZE} RGBA for ${rel}, got ${info.width}x${info.height}x${info.channels}`);
+  }
+  return downsampleRgbaExact(data, info.width, TILE_SIZE);
+}
+
 async function packSheet(tileRelPaths, destPath) {
   const buf = Buffer.alloc(SHEET_SIZE * SHEET_SIZE * 4);
   for (let i = 0; i < tileRelPaths.length; i++) {
     const rel = tileRelPaths[i];
     if (!rel) continue;
-    const { data, info } = await sharp(resolve(SOURCE_ROOT, rel))
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    if (info.width !== TILE_SIZE || info.height !== TILE_SIZE || info.channels !== 4) {
-      throw new Error(`Expected ${TILE_SIZE}x${TILE_SIZE} RGBA for ${rel}, got ${info.width}x${info.height}x${info.channels}`);
-    }
+    const tileData = await loadTileRgba(rel);
     const tx = (i % SHEET_TILES) * TILE_SIZE;
     const ty = Math.floor(i / SHEET_TILES) * TILE_SIZE;
     const rowBytes = TILE_SIZE * 4;
     for (let y = 0; y < TILE_SIZE; y++) {
       const srcOff = y * rowBytes;
       const dstOff = ((ty + y) * SHEET_SIZE + tx) * 4;
-      data.copy(buf, dstOff, srcOff, srcOff + rowBytes);
+      tileData.copy(buf, dstOff, srcOff, srcOff + rowBytes);
     }
   }
   const png = await sharp(buf, { raw: { width: SHEET_SIZE, height: SHEET_SIZE, channels: 4 } })
@@ -884,7 +923,11 @@ for (const city of manifest.cities) {
 }
 
 copyFileSync(resolve(SOURCE_ROOT, manifest.sharedTextures.hairRamp), resolve(OUT_TEX, 'hair-ramp.png'));
-copyFileSync(resolve(SOURCE_ROOT, manifest.sharedTextures.bagAtlas), resolve(OUT_TEX, 'bag-atlas.png'));
+const bagTile = await loadTileRgba(manifest.sharedTextures.bagAtlas);
+const bagPng = await sharp(bagTile, { raw: { width: TILE_SIZE, height: TILE_SIZE, channels: 4 } })
+  .png({ compressionLevel: 9 })
+  .toBuffer();
+writeChecked(resolve(OUT_TEX, 'bag-atlas.png'), bagPng);
 console.log(`[bake:anime-game] Packed ${outfitSheetFiles.length} outfit sheets (${(outfitTexBytes / 1048576).toFixed(2)} MiB) + ${manifest.cities.length} staff city sheets (${(staffTexBytes / 1048576).toFixed(2)} MiB)`);
 
 // ============================================================================

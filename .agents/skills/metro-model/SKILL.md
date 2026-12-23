@@ -64,11 +64,14 @@ npm run bake:anime-game   # alias: npm run bake:passengers
 `tools/sync-anime-people-web.mjs` detects whether a live Unity Editor is open on `unity/`
 (compiling via `metro-editor.ps1 compile` and calling `metro export_anime_people_web` +
 `metro export_anime_compare_snapshots`), or falls back to a single Unity batchmode launch
-(`AnimePeopleWebExporter.ExportAllAndCompareBatch` / `RebuildAndExportAllBatch`), then runs
-`tools/bake-anime-game-pack.mjs` (3 independent `High`/`Balanced`/`Low` LOD mesh packs split
-into `crowd` + `staff` binaries below the 25 MiB per-file limit, `clips.bin`, and 4×4 PNG sheets under
-`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`), `model/test/anime-people.test.mjs`,
-and `npm run build:model`. Options: `--skip-compare`, `--skip-game-bake`, `--skip-build`, `--batch`.
+(`-force-d3d11` when rendering snapshots: `AnimePeopleWebExporter.ExportAllAndCompareBatch` /
+`RebuildAndExportAllBatch`), then runs `tools/bake-anime-game-pack.mjs` (3 independent
+`High`/`Balanced`/`Low` LOD mesh packs split into `crowd` + `staff` binaries below the 25 MiB
+per-file limit, `clips.bin`, and 4×4 PNG sheets built by exact non-premultiplied `4×4`
+box-downsampling of the `2048×2048` studio PNGs into `512×512` game tiles under
+`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`),
+`model/test/anime-people.test.mjs`, and `npm run build:model`. Options: `--skip-compare`,
+`--skip-game-bake`, `--skip-build`, `--batch`.
 
 | Module | Ownership |
 | --- | --- |
@@ -87,30 +90,43 @@ and `npm run build:model`. Options: `--skip-compare`, `--skip-game-bake`, `--ski
 HTTP Range (`206`) `/unity-captures/*` serving backed by
 `.preview/anime-people-unity/` (gitignored).
 
-- **Pre-captured showcase subset:** run `npm run capture:anime-showcase` to
-  render the 99-item `2160×2160` 4×-MSAA CRF 14 MP4 showcase (all 36 actions,
-  all 35 passenger outfits across all 4 bodies & 7 hair shades, and all 12
-  cities + 7 staff roles across both adult bodies). Opening `/anime-people.html`
-  auto-loads into `Split · Web + Unity` with **Unity captured only** enabled so
-  captured models/actions switch instantaneously; unchecking the filter unlocks
-  all 86k+ combinations with on-demand **Capture Still** (up to `4096×4096` PNG)
-  and **Capture Animation** (up to `2160×2160` / `3840×2160` MP4 at 30/60 fps).
+- **Pre-captured showcase & 360° orbit subsets:** run `npm run capture:anime-orbit`
+  for the 12-item 4K `orbit360` turntable showcase (12-angle `Walk` + 8-angle
+  `orbit360` across all 4 passenger bodies, dyed hair, staff, and key actions)
+  and `npm run capture:anime-showcase` for the 99-item `2160×2160` 4×-MSAA CRF 14
+  MP4 showcase (all 36 actions, all 35 passenger outfits across all 4 bodies &
+  7 hair shades, and all 12 cities + 7 staff roles across both adult bodies).
+  Opening `/anime-people.html` auto-loads a 360° orbit capture into
+  `Split · Web + Unity` with **Unity captured only** enabled: left-dragging
+  horizontally in Unity URP rotates 360° around the animated model in lockstep
+  with the WebGL camera (right-drag or Shift+drag pans 2D; scroll zooms;
+  on single-angle captures, a one-click **Capture 360°** HUD button upgrades to
+  `orbit360` / `orbit360-still`). Unchecking the filter unlocks all 86k+
+  combinations with on-demand **Capture Still** (up to `4096×4096` PNG or
+  12-angle `orbit360-still`) and **Capture Animation** (up to `2160×2160` /
+  `3840×2160` MP4 or `orbit360` at 30/60 fps).
 - **Stability invariants:**
   - `AnimePeopleStudioCapture.cs` reuses one `RenderSurfacePool` (`msaaRt`,
-    `resolveRt`, `readback`) across a whole batch and calls `GL.Flush()` between
-    jobs so Unity 6 D3D12 never trips `D3D12DeviceState::Transition` crashes.
+    `resolveRt`, `readback`) across a whole batch, loads uncompressed
+    `2048×2048` source PNGs directly via `LoadFullResolutionLinearAtlas` (keeping
+    Unity in-game `TextureImporter.maxTextureSize = 512`), calls `GL.Flush()`
+    between jobs, and calls `Resources.UnloadUnusedAssets()` + `GC.Collect()`
+    between `orbit360` jobs so Unity 6 never trips D3D12 barrier crashes or OOM.
   - Refresh every `SkinnedMeshRenderer` (`forceMatrixRecalculationPerRender`,
     `updateWhenOffscreen`, mesh rebind) per frame so EditMode manual `cam.Render()`
     never freezes limbs, and validate a 2D `64×64` pixel grid (never 1D stride
     that can alias onto column `x = 0` at `4096 px`).
-  - Write `ffmpeg` stdin raw RGBA frames in 64 KB chunks (prevents Windows
-    anonymous-pipe `Win32 Error 1450` on 18+ MB 4K frames) and persist per-job
-    `.meta.json` sidecars immediately for resumable batches.
+  - Write `ffmpeg` stdin raw RGBA frames in 64 KB chunks with `-threads 4` and
+    `-x264-params rc-lookahead=20` (prevents Windows anonymous-pipe `Win32 Error 1450`
+    and `x264` high-core 4K OOMs) and persist per-job `.meta.json` sidecars
+    immediately for resumable batches.
   - `detectLiveUnityEditor()` checks `unity status --json` (never trusting a
     potentially stale `Temp/UnityLockfile`), falling back cleanly to
     `Unity.exe -batchmode -force-d3d11 -quit`.
-  - Keep `[hidden] { display: none !important; }` in `style.css` so flex/grid
-    containers never bleed through HTML `[hidden]` toggles.
+  - Keep `[hidden] { display: none !important; }` and native `#unity-zoom-layer`
+    percentage sizing (`flex: 0 0 auto` + `translate()` without CSS `scale()`)
+    in `style.css` / `main.js` so flex/grid containers never bleed through
+    `[hidden]` toggles and `2×–4×` zoom stays 1:1 sharp against 4K video.
 
 ### Character review after a rebake
 
@@ -156,7 +172,7 @@ Run from the repository root:
 | --- | --- |
 | Install / run / build `model/` | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
 | Sync Unity anime people → `model/` + `game/` | `npm run sync:anime-people` (add `-- --rebuild-unity` after C# model edits; `-- --skip-game-bake` for `model/` only) |
-| Pre-capture 4K Unity showcase / custom batch | `npm run capture:anime-showcase` · `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160` |
+| Pre-capture 4K Unity 360° orbit / showcase / custom batch | `npm run capture:anime-orbit` · `npm run capture:anime-showcase` · `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160` |
 | Bake game anime crowd pack from `model/` | `npm run bake:anime-game` (alias: `npm run bake:passengers`) |
 | Run all `model/` unit tests | `npm --prefix model test` (focused: `node --test model/test/anime-people.test.mjs` or `sound-*.test.mjs`) |
 | Sound studio browser check (needs `build:model`) | `node tools/check-sound-preview.mjs` |

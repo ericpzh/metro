@@ -159,7 +159,10 @@ namespace Metro.Editor {
             return tex;
         }
 
-        /// <summary>Build a compact runtime modular body+outfit mesh and 512×512 atlas (no hair strands, no Daywear bag).</summary>
+        /// <summary>Integer multiplier applied on top of the canonical 512×512 skyline (4× = 2048×2048 PNGs with bit-identical UVs).</summary>
+        internal const int BakedAtlasResMult = 4;
+
+        /// <summary>Build a compact runtime modular body+outfit mesh and 2048×2048 atlas (no hair strands, no Daywear bag).</summary>
         internal static Mesh BuildRuntimePassengerOutfit(
             AnimePersonBody body, AnimeOutfitDef outfitDef, Matrix4x4[] runtimeBindposes, out Texture2D atlas) {
             if (outfitDef == null) throw new ArgumentNullException(nameof(outfitDef));
@@ -176,7 +179,8 @@ namespace Metro.Editor {
                         : new TurnaroundPassenger(scratch.transform, studyBody, (Look)(int)outfitDef.StreetwearLook, 0);
                     builder.ConfigureRuntime(
                         atlasSize: 512, texScale: ts, subdivScale: 0.17f, pad: 2,
-                        omitHair: true, compressHair: false, fullRampUv: false, neutralBags: false);
+                        omitHair: true, compressHair: false, fullRampUv: false, neutralBags: false,
+                        resMult: BakedAtlasResMult);
                     var rawMesh = new Mesh { name = $"anime-outfit-{AnimeHairCatalog.BodyKey(body)}-{outfitDef.Id}" };
                     var tex = builder.Build(skin, rawMesh);
                     tex.name = rawMesh.name;
@@ -194,7 +198,7 @@ namespace Metro.Editor {
             throw lastErr ?? new InvalidOperationException("Failed to pack runtime outfit atlas");
         }
 
-        /// <summary>Build a compact runtime modular staff uniform mesh and 512×512 atlas (no hair strands).</summary>
+        /// <summary>Build a compact runtime modular staff uniform mesh and 2048×2048 atlas (no hair strands).</summary>
         internal static Mesh BuildRuntimeStaffUniform(
             AnimePersonBody body, StaffRole role, StaffUniformSpec spec, string city,
             Matrix4x4[] runtimeBindposes, out Texture2D atlas) {
@@ -207,7 +211,8 @@ namespace Metro.Editor {
                     var builder = new TurnaroundPassenger(scratch.transform, ToStudyBody(body), role, spec, 0);
                     builder.ConfigureRuntime(
                         atlasSize: 512, texScale: ts, subdivScale: 0.17f, pad: 2,
-                        omitHair: true, compressHair: false, fullRampUv: false, neutralBags: false);
+                        omitHair: true, compressHair: false, fullRampUv: false, neutralBags: false,
+                        resMult: BakedAtlasResMult);
                     var rawMesh = new Mesh { name = $"anime-staff-{city}-{StaffRoleNames.Key(role)}-{AnimeHairCatalog.BodyKey(body)}" };
                     var tex = builder.Build(skin, rawMesh);
                     tex.name = rawMesh.name;
@@ -259,16 +264,18 @@ namespace Metro.Editor {
 
         /// <summary>
         /// Build all 40 modular Daywear bag meshes (4 bodies × 10 non-empty bags) and ONE shared
-        /// 512×512 neutral bag atlas tinted per-instance by <c>_TintColor</c>.
+        /// 2048×2048 neutral bag atlas tinted per-instance by <c>_TintColor</c>.
         /// </summary>
         internal static Texture2D BuildRuntimeBagLibrary(
             Matrix4x4[][] bodyBindposes,
             out List<AnimeBagMeshAsset> bagAssets) {
             const int bagAtlasSize = 512;
+            const int bagResMult = BakedAtlasResMult;
+            const int bagAtlasPx = bagAtlasSize * bagResMult;
             const float bagTexScale = 0.24f;
             const int bagPad = 2;
-            var sharedPaint = new Color32[bagAtlasSize * bagAtlasSize];
-            var sharedSkyline = new int[bagAtlasSize];
+            var sharedPaint = new Color32[bagAtlasPx * bagAtlasPx];
+            var sharedSkyline = new int[bagAtlasPx];
             var patchOrigins = new Dictionary<string, Vector2Int>(StringComparer.Ordinal);
             bagAssets = new List<AnimeBagMeshAsset>(40);
 
@@ -288,7 +295,7 @@ namespace Metro.Editor {
                 var scratch = new GameObject("BagAtlasPack_" + repBag);
                 try {
                     var b = new TurnaroundPassenger(scratch.transform, Body.Woman, canonicalOutfit, repBag, 0);
-                    b.ConfigureRuntime(bagAtlasSize, bagTexScale, 0.24f, bagPad, omitHair: true, neutralBags: true);
+                    b.ConfigureRuntime(bagAtlasSize, bagTexScale, 0.24f, bagPad, omitHair: true, neutralBags: true, resMult: bagResMult);
                     b.paint = sharedPaint;
                     b.skyline = sharedSkyline;
                     b.recordedOrigins = new List<Vector2Int>();
@@ -312,7 +319,7 @@ namespace Metro.Editor {
                     var scratch = new GameObject($"BagMesh_{body}_{bagId}");
                     try {
                         var b = new TurnaroundPassenger(scratch.transform, ToStudyBody(body), canonicalOutfit, bagId, 0);
-                        b.ConfigureRuntime(bagAtlasSize, bagTexScale, 0.24f, bagPad, omitHair: true, neutralBags: true);
+                        b.ConfigureRuntime(bagAtlasSize, bagTexScale, 0.24f, bagPad, omitHair: true, neutralBags: true, resMult: bagResMult);
                         b.replayOrigins = familyOrigins[fam];
                         b.replayCursor = 0;
                         b.BuildCoreBonesOnly();
@@ -342,7 +349,7 @@ namespace Metro.Editor {
                 }
             }
 
-            var tex = new Texture2D(bagAtlasSize, bagAtlasSize, TextureFormat.RGBA32, mipChain: true, linear: true) {
+            var tex = new Texture2D(bagAtlasPx, bagAtlasPx, TextureFormat.RGBA32, mipChain: true, linear: true) {
                 name = "AnimeBagAtlas",
                 anisoLevel = 4,
                 filterMode = FilterMode.Trilinear,

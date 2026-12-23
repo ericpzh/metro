@@ -72,6 +72,7 @@
     "sync:anime-people": "node tools/sync-anime-people-web.mjs",
     "capture:anime-unity": "node tools/unity-anime-capture.mjs",
     "capture:anime-showcase": "node tools/unity-anime-capture.mjs --preset showcase",
+    "capture:anime-orbit": "node tools/unity-anime-capture.mjs --preset orbit360",
     "art:models": "node tools/refresh-model-art.mjs"
   },
   "devDependencies": {

@@ -146,7 +146,75 @@ let capturing = false;
 let unityZoom = 1.0;
 let unityPanX = 0.0;
 let unityPanY = 0.0;
+let unityAzimuthDeg = 30.0;
+let unityOrbitIndex = 0;
+let orbitElements = [];
+let syncingOrbit = false;
 let swipePercent = 50;
+
+function wrap360(deg) {
+  return ((Number(deg) % 360) + 360) % 360;
+}
+
+function angularDistDeg(a, b) {
+  return Math.abs(((a - b + 540) % 360) - 180);
+}
+
+function isOrbitCapture(meta) {
+  return Boolean(meta && (meta.mode === 'orbit360' || meta.mode === 'orbit360-still') && Array.isArray(meta.angles) && meta.angles.length > 1);
+}
+
+function findNearestAngleIndex(angles, deg) {
+  if (!Array.isArray(angles) || !angles.length) return 0;
+  const target = wrap360(deg);
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < angles.length; i++) {
+    const d = angularDistDeg(Number(angles[i].azimuthDeg || 0), target);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+function getActiveUnityVideo() {
+  if (!currentCapture) return null;
+  if (stageMode === 'swipe') {
+    const sv = $('#swipe-unity-video');
+    return sv && !sv.hidden ? sv : null;
+  }
+  if (currentCapture.mode === 'video') {
+    const v = $('#unity-video');
+    return v && !v.hidden ? v : null;
+  }
+  if (currentCapture.mode === 'orbit360') {
+    return orbitElements[unityOrbitIndex] ?? null;
+  }
+  return null;
+}
+
+function azimuthFromWebCamera() {
+  const dx = camera.position.x - controls.target.x;
+  const dz = camera.position.z - controls.target.z;
+  return wrap360((Math.atan2(dx, dz) * 180) / Math.PI);
+}
+
+function setWebCameraAzimuth(deg) {
+  const offset = camera.position.clone().sub(controls.target);
+  const horizR = Math.hypot(offset.x, offset.z);
+  if (horizR < 1e-4) return;
+  const rad = (wrap360(deg) * Math.PI) / 180;
+  syncingOrbit = true;
+  camera.position.set(
+    controls.target.x + Math.sin(rad) * horizR,
+    camera.position.y,
+    controls.target.z + Math.cos(rad) * horizR
+  );
+  controls.update();
+  syncingOrbit = false;
+}
 
 function currentClipName() {
   const act = getActionById(actionId);
@@ -378,11 +446,30 @@ function syncUiFromSpec() {
   }
 }
 
+function clearOrbitPool() {
+  for (const el of orbitElements) {
+    if (el.tagName === 'VIDEO') {
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    }
+  }
+  orbitElements = [];
+  const pool = $('#unity-orbit-pool');
+  if (pool) {
+    pool.replaceChildren();
+    pool.hidden = true;
+  }
+}
+
 function clearUnityDisplay(hintText = 'Unity: not captured for this combo yet') {
   currentCapture = null;
+  clearOrbitPool();
   $('#unity-empty').hidden = false;
   $('#unity-media-wrap').hidden = true;
   $('#unity-turnaround').hidden = true;
+  $('#unity-orbit-hud').hidden = true;
+  $('#unity-single-hud').hidden = true;
   $('#unity-img').hidden = true;
   const vid = $('#unity-video');
   vid.hidden = true;
@@ -398,6 +485,7 @@ function alignWebCameraToCapture(meta) {
   if (!camSpec) return;
   const bodyH = rig.bodyDef?.baseHeightMetres ?? 1.65;
   const base = rig.root.position;
+  syncingOrbit = true;
   if (camSpec.mode === 'exact' && Array.isArray(camSpec.threePosition) && Array.isArray(camSpec.threeTarget)) {
     camera.fov = camSpec.fov ?? 35;
     camera.position.set(base.x + camSpec.threePosition[0], base.y + camSpec.threePosition[1], base.z + camSpec.threePosition[2]);
@@ -406,7 +494,12 @@ function alignWebCameraToCapture(meta) {
     const targetY = bodyH * 0.54;
     const radius = bodyH * 2.15;
     const camOffsetY = bodyH * 0.14;
-    const deg = meta.mode === 'turnaround' ? (meta.angles?.[0]?.azimuthDeg ?? 0) : (camSpec.azimuthDeg ?? 37);
+    let deg = camSpec.azimuthDeg ?? 37;
+    if (isOrbitCapture(meta)) {
+      deg = meta.angles?.[unityOrbitIndex]?.azimuthDeg ?? unityAzimuthDeg;
+    } else if (meta.mode === 'turnaround') {
+      deg = meta.angles?.[0]?.azimuthDeg ?? 0;
+    }
     const rad = (deg * Math.PI) / 180;
     camera.fov = camSpec.fov ?? 32;
     camera.position.set(base.x + Math.sin(rad) * radius, base.y + targetY + camOffsetY, base.z + Math.cos(rad) * radius);
@@ -414,6 +507,7 @@ function alignWebCameraToCapture(meta) {
   }
   camera.updateProjectionMatrix();
   controls.update();
+  syncingOrbit = false;
 }
 
 function autoMatchUnityCapture({ switchStage = false, syncCamera = false } = {}) {
@@ -437,12 +531,13 @@ async function adoptCapturedItem(item, { switchStage = false, syncCamera = true 
   actionId = item.action || actionId;
   handSuffix = item.handSuffix || '';
   $('#equipment').checked = item.showEquipment !== false;
-  playTime = item.mode === 'still' ? Number(item.sampleTime || 0) : 0;
+  const isStillMode = item.mode === 'still' || item.mode === 'orbit360-still' || item.mode === 'turnaround';
+  playTime = isStillMode ? Number(item.sampleTime || 0) : 0;
   rig.root.position.set(0, 0, 0);
   rig.root.rotation.set(0, 0, 0);
   previousRoot.set(0, 0, 0);
   await applyCurrentSpec({ skipAutoMatch: true });
-  if (item.mode === 'still') {
+  if (isStillMode) {
     playing = false;
     $('#play').textContent = 'Play / 播放';
     poseCurrent();
@@ -564,12 +659,20 @@ function setAction(id, resetCamera = false) {
 // ------------------------------------------------------------------ Unity URP Capture Integration
 
 function applyUnityZoomPan() {
-  const limit = Math.max(0, (unityZoom - 1) / (2 * unityZoom));
-  unityPanX = Math.max(-limit, Math.min(limit, unityPanX));
-  unityPanY = Math.max(-limit, Math.min(limit, unityPanY));
-  const tf = `scale(${unityZoom.toFixed(4)}) translate(${(unityPanX * 100).toFixed(3)}%, ${(unityPanY * 100).toFixed(3)}%)`;
+  const rect = $('#unity-media-wrap')?.getBoundingClientRect();
+  const w = rect?.width || 600;
+  const h = rect?.height || 600;
+  const limX = Math.max(w * 0.45, (w * (unityZoom - 1)) / 2 + w * 0.25);
+  const limY = Math.max(h * 0.45, (h * (unityZoom - 1)) / 2 + h * 0.25);
+  unityPanX = Math.max(-limX, Math.min(limX, unityPanX));
+  unityPanY = Math.max(-limY, Math.min(limY, unityPanY));
   const layer = $('#unity-zoom-layer');
-  if (layer) layer.style.transform = tf;
+  if (layer) {
+    const pct = `${(unityZoom * 100).toFixed(2)}%`;
+    layer.style.width = pct;
+    layer.style.height = pct;
+    layer.style.transform = `translate(${unityPanX.toFixed(1)}px, ${unityPanY.toFixed(1)}px)`;
+  }
   for (const btn of document.querySelectorAll('[data-uzoom]')) {
     btn.classList.toggle('active', Math.abs(unityZoom - Number(btn.dataset.uzoom)) < 0.05);
   }
@@ -619,16 +722,25 @@ function syncSwipeMedia() {
   const w = currentCapture.width || 1024;
   const h = currentCapture.height || 1024;
   sWrap.style.aspectRatio = `${w} / ${h}`;
-  if (currentCapture.mode === 'video') {
-    if (sVid.src !== new URL(currentCapture.url, location.href).href) {
-      sVid.src = currentCapture.url;
+  if (currentCapture.mode === 'video' || currentCapture.mode === 'orbit360') {
+    const srcUrl = currentCapture.mode === 'orbit360'
+      ? currentCapture.angles?.[unityOrbitIndex]?.url
+      : currentCapture.url;
+    if (srcUrl) {
+      if (sVid.src !== new URL(srcUrl, location.href).href) {
+        sVid.src = srcUrl;
+      }
+      sVid.playbackRate = speed;
+      const curVid = currentCapture.mode === 'orbit360' ? orbitElements[unityOrbitIndex] : $('#unity-video');
+      sVid.currentTime = Number(curVid?.currentTime || playTime || 0);
+      sVid.hidden = false;
+      if (playing) sVid.play().catch(() => {});
     }
-    sVid.playbackRate = speed;
-    sVid.currentTime = Number($('#unity-video').currentTime || 0);
-    sVid.hidden = false;
-    if (playing) sVid.play().catch(() => {});
   } else if (currentCapture.mode === 'still') {
     sImg.src = currentCapture.url;
+    sImg.hidden = false;
+  } else if (currentCapture.mode === 'orbit360-still' && currentCapture.angles?.[unityOrbitIndex]) {
+    sImg.src = currentCapture.angles[unityOrbitIndex].url;
     sImg.hidden = false;
   } else if (currentCapture.mode === 'turnaround' && currentCapture.angles?.[0]) {
     sImg.src = currentCapture.angles[0].url;
@@ -667,9 +779,12 @@ function renderSwipeWebFrame() {
     const targetY = bodyH * 0.54;
     const radius = bodyH * 2.15;
     const camOffsetY = bodyH * 0.14;
-    const deg = currentCapture.mode === 'turnaround'
-      ? (currentCapture.angles?.[0]?.azimuthDeg ?? 0)
-      : (camSpec.azimuthDeg ?? 37);
+    let deg = camSpec.azimuthDeg ?? 37;
+    if (isOrbitCapture(currentCapture)) {
+      deg = currentCapture.angles?.[unityOrbitIndex]?.azimuthDeg ?? unityAzimuthDeg;
+    } else if (currentCapture.mode === 'turnaround') {
+      deg = currentCapture.angles?.[0]?.azimuthDeg ?? 0;
+    }
     const rad = (deg * Math.PI) / 180;
     swipeCamera.position.set(
       rig.root.position.x + Math.sin(rad) * radius,
@@ -700,17 +815,106 @@ function renderSwipeWebFrame() {
   }
 }
 
+function updateOrbitHudAndBadge() {
+  const badge = $('#unity-badge-text');
+  const metaBadge = $('#unity-meta-badge');
+  const hud = $('#unity-orbit-hud');
+  const singleHud = $('#unity-single-hud');
+  if (!currentCapture) return;
+
+  if (isOrbitCapture(currentCapture)) {
+    const angles = currentCapture.angles;
+    const ang = angles[unityOrbitIndex] || angles[0];
+    const deg = Math.round(Number(ang?.azimuthDeg ?? 0));
+    $('#unity-orbit-readout').textContent = `360° · ${deg}° (${unityOrbitIndex + 1}/${angles.length})`;
+    hud.hidden = false;
+    singleHud.hidden = true;
+    badge.textContent = `UNITY 6 URP · 360° ORBIT (${deg}°) · Drag spin · Right-drag pan · Scroll zoom`;
+    const mb = ((currentCapture.bytes || 0) / (1024 * 1024)).toFixed(2);
+    const kind = currentCapture.mode === 'orbit360'
+      ? `Unity 360° MP4 (${angles.length}×) · ${currentCapture.width}×${currentCapture.height} @ ${currentCapture.fps}fps`
+      : `Unity 360° PNG (${angles.length}×) · ${currentCapture.width}×${currentCapture.height}`;
+    metaBadge.textContent = `${kind} · ${currentCapture.action} · ${deg}° · ${mb} MB`;
+  } else {
+    hud.hidden = true;
+    singleHud.hidden = currentCapture.mode === 'turnaround';
+    badge.textContent = currentCapture.mode === 'turnaround'
+      ? 'UNITY 6 URP · 4-Angle Turnaround'
+      : 'UNITY 6 URP · Single angle · Drag pan · Scroll zoom';
+  }
+}
+
+function selectOrbitIndex(nextIdx, { syncWeb = false } = {}) {
+  if (!isOrbitCapture(currentCapture) || !orbitElements.length) return;
+  const count = orbitElements.length;
+  const idx = ((nextIdx % count) + count) % count;
+  const prevIdx = unityOrbitIndex;
+  const prevEl = orbitElements[prevIdx];
+  const nextEl = orbitElements[idx];
+  unityOrbitIndex = idx;
+
+  if (currentCapture.mode === 'orbit360' && nextEl && nextEl.tagName === 'VIDEO') {
+    const targetTime = (prevEl && prevEl.tagName === 'VIDEO' && prevEl.readyState >= 1)
+      ? prevEl.currentTime
+      : playTime;
+    nextEl.playbackRate = speed;
+    if (Number.isFinite(nextEl.duration) && nextEl.duration > 0) {
+      nextEl.currentTime = ((targetTime % nextEl.duration) + nextEl.duration) % nextEl.duration;
+    } else {
+      const seekOnce = () => {
+        if (Number.isFinite(nextEl.duration) && nextEl.duration > 0) {
+          nextEl.currentTime = ((playTime % nextEl.duration) + nextEl.duration) % nextEl.duration;
+        }
+      };
+      nextEl.addEventListener('loadedmetadata', seekOnce, { once: true });
+    }
+    if (prevEl && prevEl !== nextEl) {
+      prevEl.classList.remove('active');
+      prevEl.pause();
+    }
+    nextEl.classList.add('active');
+    if (playing) nextEl.play().catch(() => {});
+  } else {
+    for (let i = 0; i < orbitElements.length; i++) {
+      orbitElements[i].classList.toggle('active', i === idx);
+    }
+  }
+
+  updateOrbitHudAndBadge();
+  if (syncWeb) {
+    setWebCameraAzimuth(unityAzimuthDeg);
+  }
+  if (stageMode === 'swipe') {
+    syncSwipeMedia();
+    renderSwipeWebFrame();
+  }
+}
+
+function selectOrbitAngle(deg, { syncWeb = false } = {}) {
+  unityAzimuthDeg = wrap360(deg);
+  if (!isOrbitCapture(currentCapture)) return;
+  const idx = findNearestAngleIndex(currentCapture.angles, unityAzimuthDeg);
+  if (idx !== unityOrbitIndex) {
+    selectOrbitIndex(idx, { syncWeb });
+  } else if (syncWeb) {
+    setWebCameraAzimuth(unityAzimuthDeg);
+  }
+}
+
 function displayUnityCapture(meta, { autoSwitchStage = true } = {}) {
   currentCapture = meta;
+  clearOrbitPool();
   const empty = $('#unity-empty');
   const wrap = $('#unity-media-wrap');
   const turn = $('#unity-turnaround');
+  const pool = $('#unity-orbit-pool');
   const img = $('#unity-img');
   const vid = $('#unity-video');
 
   empty.hidden = true;
   wrap.hidden = true;
   turn.hidden = true;
+  pool.hidden = true;
   img.hidden = true;
   vid.hidden = true;
   vid.pause();
@@ -720,7 +924,38 @@ function displayUnityCapture(meta, { autoSwitchStage = true } = {}) {
   unityPanY = 0;
   applyUnityZoomPan();
 
-  if (meta.mode === 'turnaround') {
+  if (isOrbitCapture(meta)) {
+    const angles = meta.angles;
+    for (const ang of angles) {
+      if (meta.mode === 'orbit360') {
+        const v = document.createElement('video');
+        v.playsInline = true;
+        v.muted = true;
+        v.loop = meta.loop !== false;
+        v.preload = 'auto';
+        v.src = ang.url;
+        v.dataset.azimuth = String(ang.azimuthDeg);
+        pool.append(v);
+        orbitElements.push(v);
+      } else {
+        const im = document.createElement('img');
+        im.src = ang.url;
+        im.alt = `${meta.action} — ${ang.label}`;
+        im.dataset.azimuth = String(ang.azimuthDeg);
+        pool.append(im);
+        orbitElements.push(im);
+      }
+    }
+    pool.hidden = false;
+    wrap.hidden = false;
+    const initIdx = findNearestAngleIndex(angles, unityAzimuthDeg);
+    unityOrbitIndex = -1;
+    if (meta.mode === 'orbit360') {
+      playTime = 0;
+      poseCurrent();
+    }
+    selectOrbitIndex(initIdx, { syncWeb: false });
+  } else if (meta.mode === 'turnaround') {
     turn.replaceChildren();
     for (const ang of meta.angles || []) {
       const cell = document.createElement('div');
@@ -735,6 +970,7 @@ function displayUnityCapture(meta, { autoSwitchStage = true } = {}) {
     }
     turn.hidden = false;
     $('#unity-meta-badge').textContent = `Unity 4-Angle · ${meta.width}×${meta.height} (${meta.msaa}× MSAA) · ${meta.action}`;
+    updateOrbitHudAndBadge();
   } else if (meta.mode === 'video') {
     vid.src = meta.url;
     vid.loop = meta.loop !== false;
@@ -747,12 +983,14 @@ function displayUnityCapture(meta, { autoSwitchStage = true } = {}) {
     if (playing) vid.play().catch(() => {});
     const mb = ((meta.bytes || 0) / (1024 * 1024)).toFixed(2);
     $('#unity-meta-badge').textContent = `Unity MP4 · ${meta.width}×${meta.height} @ ${meta.fps}fps (${meta.msaa}× MSAA) · ${meta.action} · ${mb} MB`;
+    updateOrbitHudAndBadge();
   } else {
     img.src = meta.url;
     img.hidden = false;
     wrap.hidden = false;
     const mb = ((meta.bytes || 0) / (1024 * 1024)).toFixed(2);
     $('#unity-meta-badge').textContent = `Unity PNG · ${meta.width}×${meta.height} (${meta.msaa}× MSAA) · ${meta.action} @ ${Number(meta.sampleTime || 0).toFixed(2)}s · ${mb} MB`;
+    updateOrbitHudAndBadge();
   }
 
   $('#unity-download').disabled = false;
@@ -766,17 +1004,26 @@ function buildCapturePayload(requestedMode) {
   const [wStr, hStr] = resStr.split('x');
   let width = Number(wStr) || 2160;
   let height = Number(hStr) || 2160;
-  const camSel = $('#unity-cam').value || 'match';
-  const mode = requestedMode === 'still' && camSel === 'turnaround' ? 'turnaround' : requestedMode;
+  const camSel = $('#unity-cam').value || 'orbit360';
+  const act = getActionById(actionId);
+  let mode = requestedMode;
+  let orbitSteps;
 
-  if (mode === 'video' && (width > 3840 || height > 2160)) {
+  if (camSel === 'orbit360') {
+    mode = requestedMode === 'video' ? 'orbit360' : 'orbit360-still';
+    orbitSteps = requestedMode === 'video' ? (act.duration <= 2.2 ? 12 : 8) : 12;
+  } else if (requestedMode === 'still' && camSel === 'turnaround') {
+    mode = 'turnaround';
+  }
+
+  if ((mode === 'video' || mode === 'orbit360') && (width > 3840 || height > 2160)) {
     // Cap video at browser-safe 4K square 2160x2160 when 4096x4096 Ultra PNG is selected.
     width = 2160;
     height = 2160;
   }
 
   let cameraPayload;
-  if (camSel === 'match' && mode !== 'turnaround') {
+  if (camSel === 'match' && mode !== 'turnaround' && mode !== 'orbit360' && mode !== 'orbit360-still') {
     const relPos = camera.position.clone().sub(rig.root.position);
     const relTgt = controls.target.clone().sub(rig.root.position);
     cameraPayload = {
@@ -786,7 +1033,7 @@ function buildCapturePayload(requestedMode) {
       threeTarget: [relTgt.x, relTgt.y, relTgt.z],
     };
   } else {
-    const deg = camSel === 'turnaround' || camSel === 'match' ? 37 : Number(camSel);
+    const deg = (camSel === 'turnaround' || camSel === 'match' || camSel === 'orbit360') ? 37 : Number(camSel);
     cameraPayload = { mode: 'angle', azimuthDeg: deg, fov: 32 };
   }
 
@@ -794,6 +1041,7 @@ function buildCapturePayload(requestedMode) {
     mode,
     width,
     height,
+    ...(orbitSteps ? { orbitSteps } : {}),
     fps: Number($('#unity-fps').value) || 30,
     crf: 14,
     msaa: 8,
@@ -810,6 +1058,8 @@ function setCaptureBusy(busy, message = '', pct = 0) {
   capturing = busy;
   $('#unity-capture-still').disabled = busy || !unityStatus?.ready;
   $('#unity-capture-video').disabled = busy || !unityStatus?.ready || !unityStatus?.ffmpegAvailable;
+  const upg = $('#unity-upgrade-orbit');
+  if (upg) upg.disabled = busy || !unityStatus?.ready || !unityStatus?.ffmpegAvailable;
   $('#unity-progress-wrap').hidden = !busy && !message;
   if (busy) {
     $('#unity-progress').value = Math.max(0, Math.min(1, pct));
@@ -881,7 +1131,15 @@ function renderCacheList() {
     const who = item.spec?.type === 'staff'
       ? `Staff · ${item.spec.city} ${item.spec.role} (${item.spec.body})`
       : `Pax · ${item.spec?.body} · ${item.spec?.outfitId}`;
-    const tag = item.mode === 'video' ? `MP4 ${item.fps}fps` : item.mode === 'turnaround' ? '4-Angle' : 'PNG';
+    const tag = item.mode === 'orbit360'
+      ? `360° MP4 (${item.angles?.length || 8}×)`
+      : item.mode === 'orbit360-still'
+        ? `360° PNG (${item.angles?.length || 12}×)`
+        : item.mode === 'video'
+          ? `MP4 ${item.fps}fps`
+          : item.mode === 'turnaround'
+            ? '4-Angle'
+            : 'PNG';
     btn.innerHTML = `<strong>${item.action} · ${tag} · ${item.width}×${item.height}</strong><span>${who}</span>`;
     btn.onclick = () => adoptCapturedItem(item, { switchStage: true, syncCamera: true });
     host.appendChild(btn);
@@ -906,12 +1164,16 @@ async function refreshUnityStatus() {
     }
     $('#unity-capture-still').disabled = !unityStatus.ready;
     $('#unity-capture-video').disabled = !unityStatus.ready || !unityStatus.ffmpegAvailable;
+    const upg = $('#unity-upgrade-orbit');
+    if (upg) upg.disabled = !unityStatus.ready || !unityStatus.ffmpegAvailable;
   } catch {
     unityStatus = { ready: false, liveEditor: false, batchAvailable: false, ffmpegAvailable: false };
     pill.textContent = '○ Dev server API off';
     pill.className = 'status-pill offline';
     $('#unity-capture-still').disabled = true;
     $('#unity-capture-video').disabled = true;
+    const upg = $('#unity-upgrade-orbit');
+    if (upg) upg.disabled = true;
   }
 }
 
@@ -925,8 +1187,10 @@ async function refreshUnityCache() {
     renderCacheList();
     if (!initialAutoLoaded && cachedCaptures.length > 0) {
       initialAutoLoaded = true;
-      // Immediately showcase a pre-captured 4K Unity animation side-by-side with WebGL on load!
-      const match = findBestCapture(cachedCaptures, spec, actionId, handSuffix)
+      // Prefer a pre-captured 360° orbit Walk animation on initial load so users can drag 360° immediately!
+      const match = resolveFilteredCapture(cachedCaptures, c => isOrbitCapture(c) && c.action === 'Walk' && c.spec?.type === 'passenger', spec, 'Walk')
+        ?? resolveFilteredCapture(cachedCaptures, c => isOrbitCapture(c), spec, actionId)
+        ?? findBestCapture(cachedCaptures, spec, actionId, handSuffix)
         ?? resolveFilteredCapture(cachedCaptures, c => c.action === 'Walk' && c.spec?.type === 'passenger', spec, 'Walk')
         ?? cachedCaptures[0];
       if (match) {
@@ -938,11 +1202,19 @@ async function refreshUnityCache() {
   }
 }
 
-// Zoom & pan on Unity pane
+// 360° Orbit + Zoom + 2D Pan on Unity pane:
+// - Left-drag on 360° orbit captures rotates 360° around the model (synced with WebGL)
+// - Right-drag or Shift+Left-drag (or Left-drag on single-angle captures) pans 2D
+// - Scroll zooms toward cursor; double-click resets zoom & pan
 const unityWrap = $('#unity-media-wrap');
-let unityPanning = false;
+let unityDragMode = null; // 'orbit' | 'pan' | null
 let uLastX = 0;
 let uLastY = 0;
+let orbitStartX = 0;
+let orbitStartAzimuth = 0;
+
+unityWrap.addEventListener('dragstart', e => e.preventDefault());
+unityWrap.addEventListener('contextmenu', e => e.preventDefault());
 
 unityWrap.addEventListener('wheel', e => {
   e.preventDefault();
@@ -950,11 +1222,12 @@ unityWrap.addEventListener('wheel', e => {
   if (rect.width <= 0 || rect.height <= 0) return;
   const prev = unityZoom;
   const next = Math.max(1, Math.min(6, prev * Math.exp(-e.deltaY * 0.0018)));
-  const cx = (e.clientX - rect.left) / rect.width - 0.5;
-  const cy = (e.clientY - rect.top) / rect.height - 0.5;
+  const cx = e.clientX - (rect.left + rect.width * 0.5);
+  const cy = e.clientY - (rect.top + rect.height * 0.5);
   if (next > 1.001) {
-    unityPanX += cx * (1 / next - 1 / prev);
-    unityPanY += cy * (1 / next - 1 / prev);
+    const ratio = next / prev;
+    unityPanX = cx - (cx - unityPanX) * ratio;
+    unityPanY = cy - (cy - unityPanY) * ratio;
   } else {
     unityPanX = 0;
     unityPanY = 0;
@@ -964,30 +1237,59 @@ unityWrap.addEventListener('wheel', e => {
 }, { passive: false });
 
 unityWrap.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || unityZoom <= 1.01) return;
-  unityPanning = true;
+  if (e.button !== 0 && e.button !== 2) return;
+  e.preventDefault();
+  const wantPan = e.button === 2 || e.shiftKey || !isOrbitCapture(currentCapture);
+  unityDragMode = wantPan ? 'pan' : 'orbit';
   uLastX = e.clientX;
   uLastY = e.clientY;
-  unityWrap.classList.add('panning');
-  unityWrap.setPointerCapture(e.pointerId);
+  orbitStartX = e.clientX;
+  orbitStartAzimuth = unityAzimuthDeg;
+  unityWrap.classList.toggle('panning', wantPan);
+  unityWrap.classList.toggle('orbiting', !wantPan);
+  try { unityWrap.setPointerCapture(e.pointerId); } catch {}
 });
 
 unityWrap.addEventListener('pointermove', e => {
-  if (!unityPanning) return;
-  const rect = unityWrap.getBoundingClientRect();
-  unityPanX += (e.clientX - uLastX) / (rect.width * unityZoom);
-  unityPanY += (e.clientY - uLastY) / (rect.height * unityZoom);
-  uLastX = e.clientX;
-  uLastY = e.clientY;
+  if (!unityDragMode) return;
+  if (unityDragMode === 'orbit') {
+    const rect = unityWrap.getBoundingClientRect();
+    const degPerPx = 360 / Math.max(260, rect.width * 0.85);
+    const dx = e.clientX - orbitStartX;
+    selectOrbitAngle(orbitStartAzimuth - dx * degPerPx, { syncWeb: true });
+  } else {
+    unityPanX += e.clientX - uLastX;
+    unityPanY += e.clientY - uLastY;
+    uLastX = e.clientX;
+    uLastY = e.clientY;
+    applyUnityZoomPan();
+  }
+});
+
+const endUnityDrag = e => {
+  if (!unityDragMode) return;
+  unityDragMode = null;
+  unityWrap.classList.remove('panning', 'orbiting');
+  if (e?.pointerId != null) {
+    try { unityWrap.releasePointerCapture(e.pointerId); } catch {}
+  }
+};
+unityWrap.addEventListener('pointerup', endUnityDrag);
+unityWrap.addEventListener('pointercancel', endUnityDrag);
+unityWrap.addEventListener('lostpointercapture', endUnityDrag);
+
+unityWrap.addEventListener('dblclick', () => {
+  unityZoom = 1.0;
+  unityPanX = 0;
+  unityPanY = 0;
   applyUnityZoomPan();
 });
 
-const endUnityPan = () => {
-  unityPanning = false;
-  unityWrap.classList.remove('panning');
-};
-unityWrap.addEventListener('pointerup', endUnityPan);
-unityWrap.addEventListener('pointercancel', endUnityPan);
+// Bi-directional WebGL -> Unity 360° orbit sync
+controls.addEventListener('change', () => {
+  if (syncingOrbit || unityDragMode === 'orbit' || !isOrbitCapture(currentCapture)) return;
+  selectOrbitAngle(azimuthFromWebCamera(), { syncWeb: false });
+});
 
 // Swipe drag handling
 const swipeWrap = $('#swipe-canvas-wrap');
@@ -1222,8 +1524,12 @@ $('#hand-mode').onchange = e => {
 };
 
 function syncUnityVideos(seekTime = null) {
-  for (const vid of [$('#unity-video'), $('#swipe-unity-video')]) {
-    if (!vid || vid.hidden || !vid.src) continue;
+  const targets = [$('#unity-video'), $('#swipe-unity-video')];
+  if (currentCapture?.mode === 'orbit360' && orbitElements[unityOrbitIndex]) {
+    targets.push(orbitElements[unityOrbitIndex]);
+  }
+  for (const vid of targets) {
+    if (!vid || vid.tagName !== 'VIDEO' || vid.hidden || !vid.src) continue;
     vid.playbackRate = speed;
     if (seekTime !== null && Number.isFinite(vid.duration) && vid.duration > 0) {
       vid.currentTime = Math.max(0, Math.min(vid.duration - 0.001, seekTime));
@@ -1264,11 +1570,43 @@ for (const btn of document.querySelectorAll('[data-angle]')) {
     const r = 4.2;
     const h = (rig.bodyDef?.baseHeightMetres ?? 1.65) * 0.56;
     const center = rig.root.position.clone().add(new T.Vector3(0, h, 0));
+    syncingOrbit = true;
     camera.position.copy(center).add(new T.Vector3(Math.sin(a) * r, 0.55, Math.cos(a) * r));
     controls.target.copy(center);
     controls.update();
+    syncingOrbit = false;
+    if (isOrbitCapture(currentCapture)) {
+      selectOrbitAngle((a * 180) / Math.PI, { syncWeb: false });
+    }
   };
 }
+
+$('#unity-orbit-prev').onclick = () => {
+  if (!isOrbitCapture(currentCapture)) return;
+  const count = currentCapture.angles.length;
+  const nextIdx = (unityOrbitIndex - 1 + count) % count;
+  unityAzimuthDeg = wrap360(currentCapture.angles[nextIdx].azimuthDeg);
+  selectOrbitIndex(nextIdx, { syncWeb: true });
+};
+$('#unity-orbit-next').onclick = () => {
+  if (!isOrbitCapture(currentCapture)) return;
+  const count = currentCapture.angles.length;
+  const nextIdx = (unityOrbitIndex + 1) % count;
+  unityAzimuthDeg = wrap360(currentCapture.angles[nextIdx].azimuthDeg);
+  selectOrbitIndex(nextIdx, { syncWeb: true });
+};
+for (const btn of document.querySelectorAll('[data-uorbit]')) {
+  btn.onclick = () => {
+    if (!isOrbitCapture(currentCapture)) return;
+    const deg = Number(btn.dataset.uorbit);
+    selectOrbitAngle(deg, { syncWeb: true });
+  };
+}
+$('#unity-upgrade-orbit').onclick = () => {
+  $('#unity-cam').value = 'orbit360';
+  const reqMode = currentCapture?.mode === 'still' ? 'still' : 'video';
+  triggerUnityCapture(reqMode);
+};
 
 for (const btn of document.querySelectorAll('[data-stage-mode]')) {
   btn.onclick = () => setStageMode(btn.dataset.stageMode);
@@ -1287,14 +1625,20 @@ $('#unity-capture-video').onclick = () => triggerUnityCapture('video');
 
 $('#unity-download').onclick = () => {
   if (!currentCapture) return;
-  const url = currentCapture.mode === 'turnaround'
-    ? currentCapture.angles?.[0]?.url
-    : currentCapture.url;
+  let url = currentCapture.url;
+  let suffix = '';
+  if (isOrbitCapture(currentCapture)) {
+    const ang = currentCapture.angles?.[unityOrbitIndex];
+    url = ang?.url;
+    suffix = ang ? `_${ang.id}` : '';
+  } else if (currentCapture.mode === 'turnaround') {
+    url = currentCapture.angles?.[0]?.url;
+  }
   if (!url) return;
   const a = document.createElement('a');
   a.href = url;
-  const ext = currentCapture.mode === 'video' ? 'mp4' : 'png';
-  a.download = `${currentCapture.key}.${ext}`;
+  const ext = (currentCapture.mode === 'video' || currentCapture.mode === 'orbit360') ? 'mp4' : 'png';
+  a.download = `${currentCapture.key}${suffix}.${ext}`;
   a.click();
 };
 
@@ -1336,11 +1680,10 @@ let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  const activeUnityVideo = (stageMode === 'split' || stageMode === 'unity')
-    ? $('#unity-video')
-    : (stageMode === 'swipe' ? $('#swipe-unity-video') : null);
+  const activeUnityVideo = getActiveUnityVideo();
+  const isVideoCap = currentCapture?.mode === 'video' || currentCapture?.mode === 'orbit360';
   const videoSynced = Boolean(
-    currentCapture?.mode === 'video' &&
+    isVideoCap &&
     currentCapture?.action === actionId &&
     activeUnityVideo &&
     !activeUnityVideo.hidden &&
@@ -1373,6 +1716,16 @@ window.__animePeople = {
   get spec() { return spec; },
   get currentCapture() { return currentCapture; },
   get unityStatus() { return unityStatus; },
+  get unityAzimuthDeg() { return unityAzimuthDeg; },
+  get unityOrbitIndex() { return unityOrbitIndex; },
+  setUnityOrbitAngle(deg, syncWeb = true) { selectOrbitAngle(deg, { syncWeb }); },
+  orbitStep(delta) {
+    if (!isOrbitCapture(currentCapture)) return;
+    const count = currentCapture.angles.length;
+    const nextIdx = (unityOrbitIndex + delta + count) % count;
+    unityAzimuthDeg = wrap360(currentCapture.angles[nextIdx].azimuthDeg);
+    selectOrbitIndex(nextIdx, { syncWeb: true });
+  },
   async setSpec(next) {
     spec = { ...spec, ...next };
     await applyCurrentSpec();

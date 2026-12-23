@@ -2,7 +2,11 @@
 // controls and pre-captured Unity URP stills/animations.
 
 function modeRank(mode) {
-  return mode === 'video' ? 3 : mode === 'still' ? 2 : 1;
+  if (mode === 'orbit360') return 5;
+  if (mode === 'video') return 4;
+  if (mode === 'orbit360-still') return 3;
+  if (mode === 'still') return 2;
+  return 1;
 }
 
 function pixelsOf(item) {
