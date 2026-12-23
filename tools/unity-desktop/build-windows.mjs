@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path'
 import { packWindowsExe } from './pack-windows-exe.mjs'
 import { packWindowsMsix } from './pack-windows-msix.mjs'
 import { packWindowsSteam } from './pack-windows-steam.mjs'
+import { createBuildProgress, createUnityLogTailer } from './build-progress.mjs'
 
 const repo = resolve(import.meta.dirname, '../..')
 const unityDir = join(repo, 'unity')
@@ -99,9 +100,12 @@ function stopWorkspaceUnityProcesses() {
   }
 }
 
+const progress = createBuildProgress({ totalSteps: 5 })
+
 function handleInterrupt(signal) {
   if (shuttingDown) return
   shuttingDown = true
+  progress.stop()
   console.log(`\n[unity-win] Interrupted (${signal}); stopping child build processes and releasing workspace lock...`)
   if (activeChild?.pid) {
     killProcessTree(activeChild.pid)
@@ -117,14 +121,25 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 }
 
 function run(cmd, cmdArgs, label, opts = {}) {
-  console.log(`[unity-win] ${label}...`)
+  if (!opts.quiet) console.log(`[unity-win] ${label}...`)
+  const { quiet: _quiet, ...spawnOpts } = opts
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(cmd, cmdArgs, {
       cwd: repo,
       stdio: 'inherit',
       shell: false,
       detached: process.platform !== 'win32',
-      ...opts,
+      ...spawnOpts,
+    })
+    let capturedOut = ''
+    let capturedErr = ''
+    child.stdout?.on('data', (chunk) => {
+      capturedOut += chunk.toString('utf8')
+      if (capturedOut.length > 16384) capturedOut = capturedOut.slice(-16384)
+    })
+    child.stderr?.on('data', (chunk) => {
+      capturedErr += chunk.toString('utf8')
+      if (capturedErr.length > 16384) capturedErr = capturedErr.slice(-16384)
     })
     activeChild = child
     child.on('error', (err) => {
@@ -135,7 +150,10 @@ function run(cmd, cmdArgs, label, opts = {}) {
       if (activeChild === child) activeChild = null
       if (shuttingDown) return
       if (signal) return rejectPromise(new Error(`${label} terminated by ${signal}`))
-      if ((code ?? 1) !== 0) return rejectPromise(new Error(`${label} failed with exit code ${code}`))
+      if ((code ?? 1) !== 0) {
+        const tail = [capturedOut.trim(), capturedErr.trim()].filter(Boolean).join('\n')
+        return rejectPromise(new Error(`${label} failed with exit code ${code}${tail ? `\n${tail}` : ''}`))
+      }
       resolvePromise()
     })
   })
@@ -163,7 +181,9 @@ function resolveUnityEditor() {
 }
 
 // 1. Rebuild WebView2 host + React UI bundle so StreamingAssets/MetroUi is always fresh.
+progress.setStage(1, 'Building MetroEditorWebView.exe', 0)
 await run('dotnet', ['build', join(repo, 'tools/unity-editor-ui/MetroEditorWebView.csproj'), '-c', 'Release'], 'Building MetroEditorWebView.exe')
+progress.setStage(2, 'Building React UI bundle', 3)
 if (process.platform === 'win32') {
   await run('cmd.exe', ['/d', '/s', '/c', 'npm --prefix game run build:unity-ui'], 'Building React UI bundle (game/dist-unity-ui)')
 } else {
@@ -171,7 +191,7 @@ if (process.platform === 'win32') {
 }
 
 // 2. Sync unity/ sources into isolated .preview/unity/win-workspace/project.
-console.log('[unity-win] Syncing Unity project sources to .preview/unity/win-workspace/project...')
+progress.setStage(3, 'Syncing Unity project sources', 6)
 mkdirSync(projectDir, { recursive: true })
 for (const sub of ['Assets', 'Packages', 'ProjectSettings', 'asset-recipes']) {
   const src = join(unityDir, sub)
@@ -234,7 +254,22 @@ const buildWinArgs = [
   '-ProjectPath', projectDir,
   '-OutputDirectory', outDir,
 ]
-await run('powershell', buildWinArgs, `Building MetroStation.exe (${configuration})`)
+const unityBuildLog = join(outDir, `build-windows-EditMode-${configuration}.log`)
+progress.setStage(4, `Building MetroStation.exe (${configuration})`, 10, 'starting Unity')
+const logTailer = createUnityLogTailer(unityBuildLog, ({ fraction, detail }) => {
+  progress.update(10 + fraction * 75, detail)
+})
+try {
+  await run('powershell', buildWinArgs, `Building MetroStation.exe (${configuration})`, { stdio: ['ignore', 'pipe', 'pipe'], quiet: true })
+} catch (err) {
+  logTailer.close()
+  progress.stop()
+  throw err
+} finally {
+  logTailer.close()
+}
+
+progress.setStage(5, buildMsix ? 'Packaging MSIX' : buildSteam ? 'Packaging Steam depot' : noBundle ? 'Finalizing raw player' : 'Packaging StationDesigner.exe', 86)
 
 const playerDir = join(outDir, `windows-${configuration}`)
 const exePath = join(playerDir, 'MetroStation.exe')
@@ -253,6 +288,7 @@ if (buildMsix) {
   })
   const latestMsix = join(repo, '.preview/unity/StationDesigner.msix')
   if (res.outputMsix !== latestMsix) copyFileSync(res.outputMsix, latestMsix)
+  progress.finish('MSIX ready')
   console.log(`\n[unity-win] Microsoft Store MSIX ready: ${res.outputMsix}`)
   console.log(`[unity-win] Latest copy:                ${latestMsix}`)
   if (res.devSigned) {
@@ -269,6 +305,7 @@ if (buildMsix) {
     requireSteamRestart: steamRequireRestart || undefined,
     version: version || '0.1.0',
   })
+  progress.finish('Steam depot ready')
   console.log(`\n[unity-win] Steam depot ready:     ${res.depotDir}`)
   console.log(`[unity-win] Launch executable:     "${join(res.depotDir, 'MetroStation.exe')}"`)
   console.log(`[unity-win] Steamworks SDK DLL:    ${res.steamSdk ? `bundled (${res.steamSdk.source})` : 'not bundled (DRM-free)'}`)
@@ -290,6 +327,7 @@ if (buildMsix) {
     spawnSync('icacls', [latestExe, '/setintegritylevel', 'Medium'], { windowsHide: true })
   }
 
+  progress.finish(`StationDesigner.exe ready`)
   console.log(`\n[unity-win] Single-file standalone executable ready: ${latestExe}`)
   console.log(`[unity-win] Archived copy: ${bundledExe}`)
   console.log(`[unity-win] Run game:      "${latestExe}"`)
@@ -314,5 +352,6 @@ if (buildMsix) {
       }
     }
   }
+  progress.finish('Raw Windows player ready')
   console.log(`\n[unity-win] Raw Windows player ready: ${playerDir}`)
 }
