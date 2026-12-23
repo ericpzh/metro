@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Module } from '../../../sim/types.ts'
+import { isCompactAcUnit } from '../../../sim/acUnits.ts'
 import { PieceBuilder } from '../PieceBuilder.ts'
+import { buildCompactAcUnit } from './AcUnitCompactModel.ts'
 import { isHighDetail, isLowDetail, tierSegments } from '../tierGeometry.ts'
 import {
   AC_DECAL_CELLS,
@@ -177,6 +179,9 @@ export class AcUnitModel extends PieceBuilder {
   readonly kind = 'ac-unit'
 
   build(mod: Extract<Module, { type: 'ac-unit' }>): THREE.Group {
+    if (isCompactAcUnit(mod.cfg)) {
+      return this.placeLocal(buildCompactAcUnit(mod, this.ctx.mats), mod)
+    }
     const g = new THREE.Group()
     const m = this.ctx.mats
     const kit = acUnitMaterials(m)

@@ -238,8 +238,12 @@ namespace Metro.View {
                     return First(variant.Length > 0 && variant != "ash" ? "tree-" + variant : "", "tree");
                 }
                 case "lawn": return Key(StationSurfaceRules.LawnPaletteId(cfg.Text("variant")));
+                case "ac-unit": {
+                    if (cfg.Text("variant") == "compact")
+                        return Key(cfg.Text("mount") == "wall" ? "ac-unit-compact-wall" : "ac-unit-compact");
+                    return Key("ac-unit");
+                }
                 case "road":
-                case "ac-unit":
                 case "vent":
                 case "xray-scanner":
                 case "metal-detector":

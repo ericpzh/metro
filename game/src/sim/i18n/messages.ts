@@ -1316,6 +1316,14 @@ export const messages = {
     "zh": "空调风机",
     "en": "Air conditioner"
   },
+  "ac_unit_large": {
+    "zh": "大型",
+    "en": "Large"
+  },
+  "ac_unit_compact": {
+    "zh": "小型",
+    "en": "Compact"
+  },
   "equipment_cabinet": {
     "zh": "设备柜",
     "en": "Equipment cabinet"

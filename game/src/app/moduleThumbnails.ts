@@ -207,6 +207,7 @@ function viewDir(id: string): THREE.Vector3 {
   if (id === 'ticket') return new THREE.Vector3(.72, -1, .65).normalize()
   if (id === 'info') return new THREE.Vector3(.78, -1, 1.16).normalize()
   if (id.startsWith('electrical-cabinet')) return new THREE.Vector3(.36, -1, .33).normalize()
+  if (id === 'ac-unit-compact') return new THREE.Vector3(.55, 1, .38).normalize()
   if (id === 'urinal') return new THREE.Vector3(.65, 1, .45).normalize()
   if (id === 'sink') return new THREE.Vector3(.72, 1.15, .74).normalize()
   if (id === 'mirror') return new THREE.Vector3(.45, 1, .35).normalize()
@@ -314,6 +315,7 @@ function sampleModule(id: string, station: StationData, thumbnail = false): Modu
   if (lining) return { id, type: 'track', x: 1, y: 1, z: 0, w: 4, d: 3,
     cfg: { line: '', power: 'third-rail', tunnel: true, tunnelLining: lining } }
   if (id === 'shelf' || id === 'checkout' || id.startsWith('shelf-') || id.startsWith('checkout-') ||
+      id === 'ac-unit-compact' ||
       id === 'electrical-cabinet' || id.startsWith('electrical-cabinet-')) return createModule(id, 0, 0, 0, id)
   if (id === 'calligraphy' || id.startsWith('calligraphy-')) {
     // Each tile prints the synthetic station's own name in its own hand, so

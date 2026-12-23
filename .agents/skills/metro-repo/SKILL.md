@@ -1039,13 +1039,31 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   and update its prefabs, rigid LODs, recipes and menu thumbnails together.
 - Verify `floor-decor`, `pick-tool`, `sweep`, `rail-families`,
   `menu-thumbnails`, Unity cabinet placement and view resolution.
-- The `ac-unit` (空调风机) chiller (`AcUnitModel.ts` + `AcUnitArt.ts`, `3 × 2 × 2.7 m`)
-  uses unstretched physical-UV welded steel plates with 10 mm dark seams, a Z-up rooftop
-  reflection map, multi-layer coil fins/louvers, twin Venturi axial fans, insulated/copper
-  pipes, brass manifold gauges, and a weatherproof disconnect box with conduits/wires;
-  export via `tools/unity-assets/export-fixture.mjs` (`prove-model.ps1 -Family fixture`),
-  promote `ac-unit.glb` GUID-safely, rebake `AcUnit` rigid LODs, and verify with
-  `floor-decor`, `model-detail`, and Unity `StationModelLodTests` / `StationDecorTests`.
+- The `ac-unit` (空调风机) build-rail family (`sim/acUnits.ts`, `catalog.ts` `__ac-unit`)
+  provides the large commercial chiller (`ac-unit`, `大型`, `AcUnitModel.ts` + `AcUnitArt.ts`,
+  `3 × 2 × 2.7 m` with unstretched physical-UV welded steel plates, 10 mm dark seams, Z-up
+  rooftop reflection map, multi-layer coil fins/louvers, twin Venturi axial fans,
+  insulated/copper pipes, brass manifold gauges, and weatherproof disconnect box) and the
+  dual-surface compact split-AC outdoor condenser (`ac-unit-compact`, `小型`,
+  `AcUnitCompactModel.ts`, `1 × 1 m`, `0.66 m` ground on rubber sleeper feet or `0.06..0.94 m`
+  wall-mounted on galvanized triangular L-brackets flush at `y = -0.500`, featuring a true
+  40-segment circular extruded cutout, rolled Venturi bezel, 3 pitched blades, 9 concentric
+  circular wire grille rings + 8 radial spokes, front-right louvers, left/rear coil fins,
+  brass flare valves, insulated refrigerant & condensate pipes, and cables). `ac-unit-compact`
+  is a dual-surface tile (`isDualSurfaceType`, hover surfaces `['ground', 'wall']`) that
+  auto-switches between floor (`cfg: { variant: 'compact' }`, supporting `center`/`edge`/`front`
+  tile alignment, blocking walkers, and serving as a mechanic target) and wall
+  (`cfg: { variant: 'compact', mount: 'wall' }`, anchored to the aimed course, leaving the floor
+  walkable, and skipped by mechanics) across placement, line drags, live move (`MoveSlice.ts` /
+  `StationEditPlanning.cs`), and delete sweeps (`ac-unit`, `ac-unit-compact`,
+  `ac-unit-compact:wall`). Export via `tools/unity-assets/export-fixture.mjs` (`--compact-ac`
+  for compact ground/wall), import/promote `ac-unit*.glb`, `AcUnitCompact{,Wall}.prefab`, and
+  independent `High`/`Balanced`/`Low` tier prefabs (`CompactAcImporter.cs` /
+  `metro-unity.ps1 -Task import-compact-ac`, `catalogue.json`, `runtime-views.json`,
+  `RuntimeCatalogue.asset`), refresh `ac-unit-compact.png` (`MENU_BASE_IDS=ac-unit-compact`),
+  and verify with Web `floor-decor`, `rail-placement-hover`, `sweep`, `model-detail`,
+  `audit-runtime-models.mjs`, `unity/tests/runtime-views.test.mjs`, and Unity
+  `StationDecorTests` / `StationModelLodTests`.
 - The fire cabinet family (`ExtinguisherModel.ts` + `ExtinguisherArt.ts`, footprints in
   `extinguishers.ts` and `StationFootprints.cs`) provides native steel `compact`
   (`0.50 × 0.35 × 0.50 m`) and `standard` (`0.60 × 0.38 × 0.80 m`) cabinets plus the

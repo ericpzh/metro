@@ -8,6 +8,7 @@ import { doorHeightOf } from '../../sim/doors.ts'
 import { mirrorSpan } from '../../sim/mirrors.ts'
 import { benchSpec } from '../../sim/benches.ts'
 import { electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
+import { acUnitPaletteId } from '../../sim/acUnits.ts'
 import { trafficLightPaletteId } from '../../sim/trafficLights.ts'
 import { treePaletteId } from '../../sim/trees.ts'
 import { lawnPaletteId, sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
@@ -204,8 +205,10 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'escalator':
     case 'walkway':
     case 'lift':
-    case 'ac-unit':
       id = mod.type
+      break
+    case 'ac-unit':
+      id = acUnitPaletteId(mod.cfg?.variant)
       break
     case 'electrical-cabinet':
       id = electricalCabinetPaletteId(mod.cfg.variant)

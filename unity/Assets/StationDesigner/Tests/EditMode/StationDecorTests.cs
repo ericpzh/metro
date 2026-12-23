@@ -210,5 +210,61 @@ namespace Metro.EditModeTests {
                 new StationPoint(4, 4, 0), new StationPoint(5, 4, 0), new StationPoint(6, 4, 0),
             }, StationFootprints.Footprint(record));
         }
+
+        [Test]
+        public void CompactAirConditionerSupportsGroundAndWallPlacementMoveAndViewResolution() {
+            var views = new Metro.View.SetViewSet(new[] { "ac-unit", "ac-unit-compact", "ac-unit-compact-wall" });
+            // Ground placement on solid floor (1x1 footprint, 0.66 m tall, supports alignment).
+            var groundPlan = StationModulePlacement.Resolve(host.Index, Request("ac-unit-compact", 4, 4, 0));
+            Assert.IsTrue(groundPlan.Ok, groundPlan.Reason);
+            var groundRec = StationModulePlacement.ToRecord(groundPlan.Candidate);
+            Assert.AreEqual("ac-unit", groundRec.Type);
+            Assert.AreEqual("compact", groundRec.Config.Text("variant"));
+            Assert.AreEqual("", groundRec.Config.Text("mount"));
+            Assert.IsFalse(StationFootprints.IsWallMounted(groundRec));
+            Assert.AreEqual(1, StationFootprints.Footprint(groundRec).Length);
+            Assert.AreEqual("ac-unit-compact", Metro.View.ModuleViews.Resolve(groundRec.Facts, null, views).Key);
+            Assert.AreEqual("ac-unit-compact", StationModulePick.PaletteIdFor(groundRec));
+            Assert.IsTrue(Metro.Sim.StationModuleAlign.TrySpec("ac-unit", "compact", "", "", false, out _));
+
+            // Pour a wall column at (4, 3, 1..2) and aim at its +Y side face (place at (4, 4, 2)).
+            var world = StationCellEditWorld.Build(host.Index);
+            var wallPatch = StationCellPlanner.PlanAddCells(world, new[] {
+                new StationCellKey(4, 3, 1), new StationCellKey(4, 3, 2),
+            });
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, wallPatch, "wall", null, out _, out var wallCode), wallCode);
+
+            var wallHit = new StationPlacementHit(4, 3, 2, 4, 4, 2, true,
+                new StationPoint(4.5, 4.0, 2.5), 2.5, new StationPoint(0, 1, 0));
+            var wallPlan = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
+                ToolType = "ac-unit-compact", Rotation = 0, Hit = wallHit,
+            });
+            Assert.IsTrue(wallPlan.Ok, wallPlan.Reason);
+            var wallRec = StationModulePlacement.ToRecord(wallPlan.Candidate);
+            Assert.AreEqual("ac-unit", wallRec.Type);
+            Assert.AreEqual("compact", wallRec.Config.Text("variant"));
+            Assert.AreEqual("wall", wallRec.Config.Text("mount"));
+            Assert.AreEqual(1, wallRec.Z, "wall-hung compact AC anchors one below the aimed wall course");
+            Assert.AreEqual(0, wallRec.Rotation, "wall-hung compact AC faces outward (+Y) from the clicked wall");
+            Assert.IsTrue(StationFootprints.IsWallMounted(wallRec));
+            Assert.AreEqual("ac-unit-compact-wall", Metro.View.ModuleViews.Resolve(wallRec.Facts, null, views).Key);
+            Assert.AreEqual("ac-unit-compact", StationModulePick.PaletteIdFor(wallRec));
+            Assert.IsFalse(Metro.Sim.StationModuleAlign.TrySpec("ac-unit", "compact", "wall", "", false, out _));
+
+            // Move conversion: wall -> ground and ground -> wall.
+            var moveToFloor = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
+                Carried = wallRec, Rotation = 1, Hit = StationCellFixture.Hit(4, 5, 0, true).Cell,
+            });
+            Assert.IsTrue(moveToFloor.Ok, moveToFloor.Reason);
+            Assert.AreEqual("", moveToFloor.Candidate.Text("mount"), "moving wall compact AC onto floor clears wall mount");
+            Assert.AreEqual(0, moveToFloor.Candidate.Z);
+
+            var moveToWall = StationModulePlacement.Resolve(host.Index, new StationPlacementRequest {
+                Carried = groundRec, Rotation = 0, Hit = wallHit,
+            });
+            Assert.IsTrue(moveToWall.Ok, moveToWall.Reason);
+            Assert.AreEqual("wall", moveToWall.Candidate.Text("mount"), "moving ground compact AC onto wall sets wall mount");
+            Assert.AreEqual(1, moveToWall.Candidate.Z);
+        }
     }
 }

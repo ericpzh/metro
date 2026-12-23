@@ -640,7 +640,10 @@ namespace Metro.Build {
                        id == "traffic-light-arm-9" || id == "traffic-light-arm-12" || id == "traffic-light-pedestrian") {
                 parsed.Type = "traffic-light";
                 if (id.Length > parsed.Type.Length) parsed.Variant = id.Substring(parsed.Type.Length + 1);
-            } else if (id == "ac-unit" || id == "rail-signal" || id == "street-lamp") {
+            } else if (id == "ac-unit" || id == "ac-unit-compact") {
+                parsed.Type = "ac-unit";
+                parsed.Variant = id == "ac-unit-compact" ? "compact" : "";
+            } else if (id == "rail-signal" || id == "street-lamp") {
                 parsed.Type = id;
             } else if (id == "shelf" || id.StartsWith("shelf-", StringComparison.Ordinal)) {
                 // A store shelf: the palette id names the variant, and the variant decides how
@@ -741,6 +744,10 @@ namespace Metro.Build {
             return 1;
         }
 
+        /// <summary>True for palette ids that adapt automatically between floor and wall surfaces.</summary>
+        public static bool IsDualSurfacePalette(string paletteId) =>
+            string.Equals(paletteId, "ac-unit-compact", StringComparison.Ordinal);
+
         /// <summary>
         /// True for the palette ids that hang on a wall face (`isWallMountedType`): the wall
         /// monitor, the wall sign, billboards, 站名, wall 线网图, the doorway exit and the
@@ -813,7 +820,8 @@ namespace Metro.Build {
                 cell = baySnap.Value.Base;
                 rotation = baySnap.Value.Rotation;
             }
-            if (IsWallPalette(request.ToolType))
+            bool dualWall = IsDualSurfacePalette(request.ToolType) && request.Hit.Solid && StationWallAim.IsSide(request.Hit);
+            if (IsWallPalette(request.ToolType) || dualWall)
                 rotation = StationWallAim.FaceRotation(request.Hit, rotation);
             var candidate = new StationEditDraft {
                 Id = string.IsNullOrEmpty(request.Id) ? family.Type + "-edit" : request.Id,
@@ -994,6 +1002,10 @@ namespace Metro.Build {
                     candidate.Set("exitId", exitId);
                     break;
                 }
+                case "ac-unit":
+                    if (family.Variant.Length > 0) candidate.Set("variant", family.Variant);
+                    if (dualWall) candidate.Set("mount", "wall");
+                    break;
                 case "extinguisher":
                 case "electrical-cabinet":
                 case "traffic-light":
@@ -1547,6 +1559,19 @@ namespace Metro.Build {
             var hit = request.Hit;
             var pieceType = request.Carried != null ? request.Carried.Type : request.ToolType;
             var pieceConfig = request.Carried != null ? request.Carried.Config : null;
+            bool dualAc = (request.Carried == null && StationModuleFamilies.IsDualSurfacePalette(request.ToolType)) ||
+                (request.Carried != null && string.Equals(request.Carried.Type, "ac-unit", StringComparison.Ordinal) &&
+                 StationFootprints.IsCompactAcUnit(request.Carried.Config));
+            if (dualAc) {
+                if (hit.Solid && StationWallAim.IsSide(hit)) {
+                    return new StationPoint(hit.PlaceX, hit.PlaceY, hit.Z - 1);
+                }
+                bool onDualSurface = hit.Solid ||
+                    (index != null && StationFootprints.IsExitFloorAt(index, hit.X, hit.Y, hit.Z));
+                return onDualSurface
+                    ? new StationPoint(hit.X, hit.Y, hit.Z)
+                    : new StationPoint(hit.PlaceX, hit.PlaceY, hit.PlaceZ);
+            }
             // A wall piece is hung on a column's face: the hit names the course and the piece
             // stands on the floor at that column's foot (`moduleAim`'s wall branch).
             bool wallPiece = request.Carried != null
@@ -1622,9 +1647,23 @@ namespace Metro.Build {
             int rot = slimPillar
                 ? ((request.Rotation % 9) + 9) % 9
                 : StationFootprints.NormRot(request.Rotation);
-            if (StationFootprints.IsWallMounted(source))
+            bool moveDualWall = source.Type == "ac-unit" && StationFootprints.IsCompactAcUnit(source.Config) &&
+                request.Hit.Solid && StationWallAim.IsSide(request.Hit);
+            if (StationFootprints.IsWallMounted(source) || moveDualWall)
                 rot = StationWallAim.FaceRotation(request.Hit, rot);
             var draft = DraftOf(source);
+            if (source.Type == "ac-unit" && StationFootprints.IsCompactAcUnit(source.Config)) {
+                if (moveDualWall) {
+                    draft.Set("mount", "wall");
+                    draft.Config.Remove("align");
+                    draft.JsonKeys.Remove("align");
+                } else {
+                    draft.Config.Remove("mount");
+                    draft.JsonKeys.Remove("mount");
+                    draft.Config.Remove("wallFace");
+                    draft.JsonKeys.Remove("wallFace");
+                }
+            }
             if (source.Type == "light" && source.Config.Text("variant") == "rectangular" && request.LightPosition.HasValue)
                 draft.Set(request.LightPosition.Value, "position");
             draft.Id = source.Id;

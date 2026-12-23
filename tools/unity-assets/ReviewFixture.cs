@@ -25,7 +25,7 @@ namespace Metro.AssetExample
     {
         private const string Folder = "Assets/FixtureProof";
         private const string Scene = Folder + "/Fixture.unity";
-        private const int Count = 16;
+        private const int Count = 20;
         // The chiller and the switchboard are ~3 m wide, so the row needs 3.4 m
         // centres to keep every piece clear of its neighbour.
         private const float Spacing = 3.4f;
@@ -198,6 +198,30 @@ namespace Metro.AssetExample
             },
             new Expected
             {
+                paletteId = "ac-unit-compact", variant = "compact", prefab = "AcUnitCompact", id = "station.ac-unit.compact",
+                style = "ac-unit-compact", facade = "local +y (circular fan grille on +y, valves/pipes on +x)", cells = 1,
+                width = 0.9086f, depth = 0.4095f, height = 0.66f, textures = 3,
+                materials = new[] {
+                    "ac-accent-blue", "ac-accent-red", "ac-brass", "ac-chrome", "ac-coil-fins",
+                    "ac-conduit", "ac-copper", "ac-decal", "ac-fan-blade", "ac-galvanized",
+                    "ac-insulation", "ac-louver-light", "ac-panel-1x1",
+                    "ac-wire-blue", "ac-wire-orange", "black", "darkSteel", "psu",
+                },
+            },
+            new Expected
+            {
+                paletteId = "ac-unit-compact-wall", variant = "compact", prefab = "AcUnitCompactWall", id = "station.ac-unit.compact-wall",
+                style = "ac-unit-compact-wall", facade = "local +y (circular fan grille on +y, triangular wall brackets flush at -y)", cells = 1,
+                width = 0.9186f, depth = 0.433f, height = 0.88f, textures = 3,
+                materials = new[] {
+                    "ac-accent-blue", "ac-accent-red", "ac-brass", "ac-chrome", "ac-coil-fins",
+                    "ac-conduit", "ac-copper", "ac-decal", "ac-fan-blade", "ac-galvanized",
+                    "ac-insulation", "ac-louver-light", "ac-panel-1x1",
+                    "ac-wire-blue", "ac-wire-orange", "black", "darkSteel", "psu",
+                },
+            },
+            new Expected
+            {
                 paletteId = "vent", variant = "standard", prefab = "Vent", id = "station.vent.standard",
                 style = "vent", facade = "symmetric (flush ceiling grille)", cells = 1,
                 width = 0.70f, depth = 0.70f, height = 0.06f, textures = 1,
@@ -318,7 +342,7 @@ namespace Metro.AssetExample
             float offsetY = expected.Bench ? 0.575f : 0.5f;
             Near(new Vector3(asset.placementOffset[0], asset.placementOffset[1], asset.placementOffset[2]),
                 new Vector3(offsetX, offsetY, 1f), $"{label}placement offset");
-            Require(Mathf.Abs(asset.min[2]) < 0.0001f || expected.style == "vent",
+            Require(Mathf.Abs(asset.min[2]) < 0.0001f || expected.style == "vent" || expected.style == "ac-unit-compact-wall",
                 $"{label}floor piece does not start on the tile floor (z={asset.min[2]:F4})");
 
             if (expected.style == "vent")

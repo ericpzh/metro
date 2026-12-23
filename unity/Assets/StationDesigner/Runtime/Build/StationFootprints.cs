@@ -873,12 +873,29 @@ namespace Metro.Build {
                 m.X + 0.5 + ox + maxX, m.Y + 0.5 + oy + maxY, m.Z + 1 + spec.H);
         }
 
+        public const double CompactAcGroundHeight = 0.66;
+        public const double CompactAcWallWidth = 0.94;
+        public const double CompactAcWallDepth = 0.44;
+        public const double CompactAcWallBottom = 0.06;
+        public const double CompactAcWallTop = 0.94;
+
+        public static bool IsCompactAcUnit(ModuleConfig config) =>
+            config != null && string.Equals(config.Text("variant"), "compact", StringComparison.Ordinal);
+
+        public static bool IsWallAcUnit(string type, ModuleConfig config) =>
+            string.Equals(type, "ac-unit", StringComparison.Ordinal) &&
+            IsCompactAcUnit(config) &&
+            string.Equals(config.Text("mount"), "wall", StringComparison.Ordinal);
+
+        public static string AcUnitPaletteId(ModuleConfig config) =>
+            IsCompactAcUnit(config) ? "ac-unit-compact" : "ac-unit";
+
         /// <summary>Port of <c>floorDecorSpec</c>.</summary>
         public static (int W, double D, double H) FloorDecorSpec(StationModuleRecord m) {
             var variant = m.Config.Text("variant");
             switch (m.Type) {
                 case "court": return variant == "divider" ? (2, 1, 1) : (14, 7, variant == "badminton" ? 1.6 : 0.97);
-                case "ac-unit": return (3, 2, 2.7);
+                case "ac-unit": return IsCompactAcUnit(m.Config) ? (1, 1, CompactAcGroundHeight) : (3, 2, 2.7);
                 case "electrical-cabinet": return (3, 1, 2.2);
                 case "desk": return variant == "screening" ? (3, 1, 1.2) : (1, 1, DeskHeight);
                 case "xray-scanner": return (3, 1, 1.62);
@@ -960,6 +977,7 @@ namespace Metro.Build {
             switch (m.Type) {
                 case "light": return IsWallLight(m.Type, m.Config);
                 case "exit-light": return IsWallExitLight(m.Type, m.Config);
+                case "ac-unit": return IsWallAcUnit(m.Type, m.Config);
                 case "tunnel-fixture": return m.Config.Text("variant") != "floor-conduit";
                 case "monitor": return m.Config.Text("mount") == "wall";
                 case "tvm": return IsWallRecharge(m.Config);
@@ -1010,6 +1028,12 @@ namespace Metro.Build {
                         0, narrowAllowed);
                     return true;
                 }
+                case "ac-unit":
+                    spec = new StationBracketFaces.WallFaceSpec(
+                        CompactAcWallWidth * 0.5, CompactAcWallDepth,
+                        z0 + CompactAcWallBottom, z0 + CompactAcWallTop,
+                        0, narrowAllowed);
+                    return true;
                 case "tunnel-fixture": {
                     var size = StationTunnelRules.FixtureSize(m.Config.Text("variant"));
                     spec = new StationBracketFaces.WallFaceSpec(size.W * 0.5, size.D, z0, z0 + size.H, 0, narrowAllowed);
@@ -1228,6 +1252,7 @@ namespace Metro.Build {
             switch (m.Type) {
                 case "light": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
                 case "exit-light": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
+                case "ac-unit": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
                 case "tunnel-fixture": return IsWallMounted(m) ? new[] { 0 } : Array.Empty<int>();
                 case "urinal": return new[] { 0, 1 };
                 case "tvm": return IsWallRecharge(m.Config) ? new[] { 0, 1 } : Array.Empty<int>();
@@ -1543,8 +1568,23 @@ namespace Metro.Build {
                     box = StationBox.FromCells(ShelfCells(m), z0, z0 + height);
                     return true;
                 }
+                case "ac-unit": {
+                    if (IsWallAcUnit(m.Type, m.Config)) {
+                        double halfD = CompactAcWallDepth * 0.5;
+                        RotateLocal(m.Rotation, 0, -0.5 + halfD, out double dx, out double dy);
+                        RotateLocal(m.Rotation, CompactAcWallWidth * 0.5, halfD, out double wx, out double wy);
+                        double cx = m.X + 0.5 + dx;
+                        double cy = m.Y + 0.5 + dy;
+                        box = new StationBox(
+                            cx - Math.Abs(wx), cy - Math.Abs(wy), z0 + CompactAcWallBottom,
+                            cx + Math.Abs(wx), cy + Math.Abs(wy), z0 + CompactAcWallTop);
+                        return true;
+                    }
+                    var acSpec = FloorDecorSpec(m);
+                    box = StationBox.FromCells(FloorDecorCells(m), z0, z0 + acSpec.H);
+                    return true;
+                }
                 case "court":
-                case "ac-unit":
                 case "electrical-cabinet":
                 case "desk":
                 case "xray-scanner":

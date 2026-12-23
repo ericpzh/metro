@@ -4,6 +4,7 @@ import { normRot, rotateLocal } from './track.ts'
 import { effectiveModuleAlign } from './moduleAlign.ts'
 import { doorRunOffsets, doorWidthAt, trainScaleForStorey } from './stock.ts'
 import { DESK_HEIGHT, PSD_FULL_DOOR_WIDTH_SCALE } from './constants.ts'
+import { COMPACT_AC_GROUND, isCompactAcUnit } from './acUnits.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 
 export type TactileVariant = 'guide' | 'warning' | 'warning-strip'
@@ -40,7 +41,7 @@ export type FloorDecorModule = Extract<Module, { type: 'court' | 'ac-unit' | 'el
 export function floorDecorSpec(m: FloorDecorModule): { w: number; d: number; h: number } {
   switch (m.type) {
     case 'court': return m.cfg.variant === 'divider' ? { w: 2, d: 1, h: 1 } : { w: 14, d: 7, h: m.cfg.variant === 'badminton' ? 1.6 : 0.97 }
-    case 'ac-unit': return { w: 3, d: 2, h: 2.7 }
+    case 'ac-unit': return isCompactAcUnit(m.cfg) ? { w: 1, d: 1, h: COMPACT_AC_GROUND.height } : { w: 3, d: 2, h: 2.7 }
     case 'electrical-cabinet': return { w: 3, d: 1, h: 2.2 }
     case 'desk': return m.cfg.variant === 'screening' ? { w: 3, d: 1, h: 1.2 } : { w: 1, d: 1, h: DESK_HEIGHT }
     case 'xray-scanner': return { w: 3, d: 1, h: 1.62 }

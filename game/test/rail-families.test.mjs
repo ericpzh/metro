@@ -73,7 +73,7 @@ test('every family is one row: a key, a label, a folder and the ids it owns', ()
       'billboard', 'billboard-giant',
       'tv', 'monitor', 'clock',
       'light',
-      'cctv', 'extinguisher', 'exit-light', 'electrical-cabinet',
+      'cctv', 'extinguisher', 'exit-light', 'ac-unit', 'electrical-cabinet',
       'shop-convenience', 'shop-cafe', 'shop-clothing', 'shop-food', 'checkout',
       'cubicle',
       'sidewalk', 'traffic-light', 'busstop',
@@ -196,7 +196,7 @@ test('one order list lays each folder grid out, and every tile a folder owns is 
   ])
   assert.deepEqual(anchors('advertising'), [familyAnchor('billboard'), familyAnchor('billboard-giant')])
   assert.deepEqual(anchors('screens'), [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')])
-  assert.deepEqual(anchors('utilities'), [familyAnchor('light'), 'vent', 'ac-unit', familyAnchor('electrical-cabinet')])
+  assert.deepEqual(anchors('utilities'), [familyAnchor('light'), 'vent', familyAnchor('ac-unit'), familyAnchor('electrical-cabinet')])
   assert.deepEqual(anchors('security'), [
     familyAnchor('cctv'), familyAnchor('extinguisher'), familyAnchor('exit-light'), 'xray-scanner', 'metal-detector', 'desk-screening',
   ])

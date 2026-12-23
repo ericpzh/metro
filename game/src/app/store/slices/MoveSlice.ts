@@ -240,6 +240,15 @@ export const createMoveSlice: StateCreator<AppState, [], [], MoveSlice> = (set, 
     if (to.type === 'exit' && to.cfg.style === 'doorway' && d.candidate.type === 'exit') {
       to = { ...to, cfg: { ...to.cfg, mountZ: d.candidate.cfg.mountZ } }
     }
+    if (to.type === 'ac-unit' && d.candidate.type === 'ac-unit' && to.cfg.variant === 'compact') {
+      const { mount: _oldMount, align: oldAlign, ...rest } = to.cfg
+      to = {
+        ...to,
+        cfg: d.candidate.cfg.mount === 'wall'
+          ? { ...rest, mount: 'wall' }
+          : { ...rest, ...(oldAlign ? { align: oldAlign } : {}) },
+      }
+    }
     if (to.type === 'light' && to.cfg.variant === 'rectangular' && d.module.type === 'light') {
       to = { ...to, cfg: { ...to.cfg, position: d.module.cfg.position } }
     }

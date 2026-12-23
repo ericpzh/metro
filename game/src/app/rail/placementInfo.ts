@@ -1,6 +1,6 @@
 import { msg } from '../../sim/i18n.ts'
 import { isCeilingHung } from '../../sim/placement.ts'
-import { FACILITY_OPTIONS, MODULE_OPTIONS, familyFor, isDoorType, isWallMountedType, type ModuleOption } from '../store/catalog.ts'
+import { FACILITY_OPTIONS, MODULE_OPTIONS, familyFor, isDoorType, isDualSurfaceType, isWallMountedType, type ModuleOption } from '../store/catalog.ts'
 import { PLATFORM_TILE, TUNNEL_TILE } from './helpers.ts'
 
 export type PlacementSurface = 'ground' | 'wall' | 'ceiling'
@@ -42,6 +42,7 @@ function snapDescriptionForId(id: string): string | undefined {
 }
 
 function placementSurfacesForId(id: string): readonly PlacementSurface[] {
+  if (isDualSurfaceType(id)) return ['ground', 'wall']
   if (isWallMountedType(id)) return ['wall']
   if (isCeilingHung({ type: id })) return ['ceiling']
   return ['ground']

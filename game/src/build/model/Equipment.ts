@@ -360,6 +360,8 @@ function createModuleRaw(
       return { id, type: 'court', x, y, z, rot, cfg: { variant: type === 'court-divider' ? 'divider' : type === 'court-badminton' ? 'badminton' : 'pickleball' } };
     case 'ac-unit':
       return { id, type: 'ac-unit', x, y, z, rot, cfg: {} };
+    case 'ac-unit-compact':
+      return { id, type: 'ac-unit', x, y, z, rot, cfg: { variant: 'compact' } };
     case 'electrical-cabinet':
       return { id, type: 'electrical-cabinet', x, y, z, rot, cfg: {} };
     case 'electrical-cabinet-regulated':

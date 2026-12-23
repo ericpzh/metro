@@ -45,6 +45,7 @@ import { floorDecorCells, floorDecorSpec, floorDecorBounds, isFloorSticker, snap
 import { VENT_WIDTH, VENT_DEPTH, ventCeilingZ } from './vents.ts'
 import { isWallLight, LIGHT_DEPTH, lightCeilingZ, lightOffset, lightSpec } from './lights.ts'
 import { EXIT_LIGHT_FLOOR, EXIT_LIGHT_WALL, isWallExitLight } from './exitLights.ts'
+import { COMPACT_AC_WALL, isWallAcUnit } from './acUnits.ts'
 import { canopyBodyBoxes, canopyPostCells, CANOPY_ROOF_DROP, pillarSupportsBridge, pillarWidth, pillarOffset, ROOF_THICKNESS, TRUSS_ROOF_BASE, trussRoofTop, BRIDGE_DECK_DEPTH, bridgeBarrierTop } from './structures.ts'
 import { EXIT_L, attachedExitLift, exitDoorCell, exitSpan, exitFloorAt, exitLiftBay, isExitHeadHouse } from './exits.ts'
 import { calligraphyBottom, calligraphyCourses } from './calligraphy.ts'
@@ -634,8 +635,21 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       return cellsAabb(extinguisherCells(m), z0, z0 + extinguisherSpec(m.cfg.variant).height)
     case 'shelf':
       return cellsAabb(shelfCells(m), z0, z0 + shelfSpec(m.cfg.variant).height)
+    case 'ac-unit': {
+      if (isWallAcUnit(m.cfg)) {
+        const halfD = COMPACT_AC_WALL.depth / 2
+        const [dx, dy] = rotateLocal(m.rot, 0, -0.5 + halfD)
+        const [w, d] = rotateLocal(m.rot, COMPACT_AC_WALL.width / 2, halfD)
+        const x = m.x + 0.5 + dx
+        const y = m.y + 0.5 + dy
+        return {
+          x0: x - Math.abs(w), y0: y - Math.abs(d), z0: z0 + COMPACT_AC_WALL.bottom,
+          x1: x + Math.abs(w), y1: y + Math.abs(d), z1: z0 + COMPACT_AC_WALL.top,
+        }
+      }
+      return cellsAabb(floorDecorCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + floorDecorSpec(m).h)
+    }
     case 'court':
-    case 'ac-unit':
     case 'electrical-cabinet':
     case 'desk':
     case 'xray-scanner':
@@ -1207,6 +1221,7 @@ const CEILING_MOUNTED: ReadonlySet<string> = new Set(['tv', 'clock', 'clock-digi
 export function isWallMounted(m: Module): boolean {
   if (m.type === 'light') return isWallLight(m.cfg)
   if (m.type === 'exit-light') return isWallExitLight(m.cfg)
+  if (m.type === 'ac-unit') return isWallAcUnit(m.cfg)
   if (m.type === 'tvm') return m.cfg.variant === 'recharge-wall'
   if (m.type === 'tunnel-fixture') return m.cfg.variant !== 'floor-conduit'
   if (m.type === 'monitor') return m.cfg.mount === 'wall'
@@ -1233,6 +1248,7 @@ export function wallMountCourses(m: Module): number[] {
     case 'tvm': return isWallMounted(m) ? [0, 1] : []
     case 'light': return isWallMounted(m) ? [0] : []
     case 'exit-light': return isWallMounted(m) ? [0] : []
+    case 'ac-unit': return isWallMounted(m) ? [0] : []
     case 'tunnel-fixture': return isWallMounted(m) ? [0] : []
     case 'urinal': return [0, 1]
     case 'monitor': return m.cfg.mount === 'wall' ? [0, 1, 2] : []
@@ -1301,7 +1317,7 @@ export function wallSide(rot: number | undefined): [number, number] {
 
 /** Align decor to a wall cell; a sub-metre sign has equal top/bottom margins. */
 export function wallDecorAnchorZ(mod: Module, course: number): number {
-  if ((mod.type === 'light' && isWallLight(mod.cfg)) || (mod.type === 'exit-light' && isWallExitLight(mod.cfg))) return course - 1
+  if ((mod.type === 'light' && isWallLight(mod.cfg)) || (mod.type === 'exit-light' && isWallExitLight(mod.cfg)) || (mod.type === 'ac-unit' && isWallAcUnit(mod.cfg))) return course - 1
   const box = moduleEnvelope(mod)
   if (!box) return course
   const height = box.z1 - box.z0
@@ -1854,6 +1870,7 @@ export function wallFaceOf(m: Module): BracketFace | undefined {
 export function allowsNarrowWallFace(m: Module): boolean {
   if (m.type === 'light') return isWallLight(m.cfg)
   if (m.type === 'exit-light') return isWallExitLight(m.cfg)
+  if (m.type === 'ac-unit') return isWallAcUnit(m.cfg)
   if (m.type === 'tunnel-fixture') return m.cfg.variant === 'junction-box'
   if (m.type === 'sign') return m.cfg.mount === 'bracket'
   return false
@@ -1890,6 +1907,14 @@ export function wallFaceSpec(m: Module): WallFaceSpec | null {
         narrowAllowed,
       }
     }
+    case 'ac-unit':
+      return {
+        halfW: COMPACT_AC_WALL.width / 2,
+        depth: COMPACT_AC_WALL.depth,
+        z0: z0 + COMPACT_AC_WALL.bottom,
+        z1: z0 + COMPACT_AC_WALL.top,
+        narrowAllowed,
+      }
     case 'tunnel-fixture': {
       const [w, d, h] = TUNNEL_FIXTURE_SIZE[m.cfg.variant] ?? TUNNEL_FIXTURE_SIZE['junction-box']
       return { halfW: w / 2, depth: d, z0, z1: z0 + h, narrowAllowed }
@@ -3439,7 +3464,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     if (placementOnTrack(cells, candidate, modules)) return 'track'
     return placementColliders(modules, candidate, cells).length > 0 ? 'occupied' : ''
   }
-  if (candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'ac-unit' || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
+  if (candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || (candidate.type === 'ac-unit' && !isWallMounted(candidate)) || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
     const box = moduleEnvelope(candidate, modules, cells)!
     if (cells.some((c) => c.fill === 'solid' && boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 }))) return 'occupied'
   }

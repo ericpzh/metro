@@ -97,6 +97,7 @@ import { counterLength, counterPaletteId, counterVariant } from '../../game/src/
 import { doorSpec } from '../../game/src/sim/doors.ts'
 import { extinguisherVariant } from '../../game/src/sim/extinguishers.ts'
 import { electricalCabinetPaletteId, electricalCabinetVariant } from '../../game/src/sim/electricalCabinets.ts'
+import { acUnitVariant } from '../../game/src/sim/acUnits.ts'
 import { trafficLightPaletteId, trafficLightVariant } from '../../game/src/sim/trafficLights.ts'
 import { gateDoorOf } from '../../game/src/sim/gates.ts'
 import { glassSpec } from '../../game/src/sim/glassPanels.ts'
@@ -206,6 +207,7 @@ const CATALOGUE_KEY_ALIASES = {
 
 /** Finite non-palette variants with a promoted prefab (`RULE 1`). */
 const SUPPLEMENTAL_ARTWORK = new Set([
+  'ac-unit-compact-wall',
   'bench-seat-2',
   'bench-steel-2',
   'bench-wood-2',
@@ -399,7 +401,7 @@ const tvPairOf = (context) => (context?.pair === 'double' ? 'double' : 'single')
 const FINGERPRINTS = {
   'tunnel-fixture': (mod) => ({ variant: mod.cfg?.variant }),
   mirror: () => ({}),
-  'ac-unit': () => ({}),
+  'ac-unit': (mod) => ({ variant: acUnitVariant(mod.cfg?.variant), ...(mod.cfg?.mount === 'wall' ? { mount: 'wall' } : {}) }),
   bench: (mod) => ({ variant: benchSpec(mod.cfg?.variant).variant }),
   billboard: (mod) => ({ variant: billboardSpec(mod.cfg?.variant).variant }),
   bin: () => ({}),
@@ -768,8 +770,13 @@ function resolveVisual(mod, context = {}) {
     case 'desk':
     case 'sink':
     case 'guidepost':
+    case 'ac-unit': {
+      if (cfg.variant === 'compact') {
+        return prefabResult(cfg.mount === 'wall' ? 'ac-unit-compact-wall' : 'ac-unit-compact')
+      }
+      return prefabResult('ac-unit')
+    }
     case 'vent':
-    case 'ac-unit':
     case 'xray-scanner':
     case 'metal-detector':
     case 'rail-signal': {

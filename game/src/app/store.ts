@@ -57,6 +57,7 @@ export {
   isSignType,
   isBenchType,
   isDecorType,
+  isDualSurfaceType,
   isWallMountedType,
   isFenceType,
   supportsLinePlacement,

@@ -362,6 +362,7 @@ namespace Metro.Build {
             // manual R overrides during a directional drag keep the player's exact 90° rotation;
             // objects with defined local ±y axis directions align that axis with the drag.
             effectiveRotation = StationModuleFamilies.IsWallPalette(paletteId) ||
+                                (probe != null && StationFootprints.IsWallMounted(StationModulePlacement.ToRecord(probe))) ||
                                 IsSlimPillarPalette(paletteId) ||
                                 (template != null && (template.LockStackRotation || template.ManualRotation))
                 ? baseRot

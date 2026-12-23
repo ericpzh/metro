@@ -2,6 +2,7 @@
 // it on the next. An already-carried piece owns the pointer from either this tool
 // or the 信息 card flow (GAME-SPEC §9.5).
 
+import { isCompactAcUnit } from '../../sim/acUnits.ts'
 import { firstAuthoredCell } from '../../sim/solidCellIndex.ts'
 import { aimBracketSign, aimWallMountedFace, calligraphyOnPillar, curtainStackHostTopZ, isCeilingHung, isCurtainStackHost, isFloorCurtain, isWallMounted, moveCandidate, moveDropReason, placementColliders, snapCurtainToStack, wallDecorAnchorZ, wallFaceOf } from '../../sim/placement.ts'
 import type { Module, Vec3i } from '../../sim/types.ts'
@@ -152,7 +153,16 @@ export class MoveController extends ToolController {
     // sign on the block it was aimed at, and its `cfg.mountZ` names that course, so the
     // camera must not re-aim it at a neighbour (`autofaceWallMount`'s ranking would).
     let aimedAtBlock = false
-    if (h && ((current.type === 'exit' && current.cfg.style === 'doorway') || (current.type === 'tunnel-fixture' && isWallMounted(current)))) {
+    if (h && current.type === 'ac-unit' && isCompactAcUnit(current.cfg)) {
+      const sideHit = h.solid && (h.cell[0] !== h.place[0] || h.cell[1] !== h.place[1])
+      if (sideHit) {
+        current = { ...current, cfg: { variant: 'compact', mount: 'wall' } }
+      } else {
+        const align = current.cfg.align
+        current = { ...current, cfg: { variant: 'compact', ...(align ? { align } : {}) } }
+      }
+    }
+    if (h && ((current.type === 'exit' && current.cfg.style === 'doorway') || ((current.type === 'tunnel-fixture' || current.type === 'ac-unit') && isWallMounted(current)))) {
       const backing = st.station.cells.find((c) => c.fill === 'solid'
         && c.x === h.cell[0] && c.y === h.cell[1] && c.z === h.cell[2])
       if (backing) {

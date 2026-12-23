@@ -1439,6 +1439,10 @@ namespace Metro.Build {
                 // These three read the raw `cfg.variant` in the source, default or not.
                 case "floor-mark": return "floor-mark:" + cfg.Text("variant");
                 case "busstop": return "busstop:" + cfg.Text("variant");
+                case "ac-unit": {
+                    var id = StationFootprints.AcUnitPaletteId(cfg);
+                    return id == "ac-unit-compact" && cfg.Text("mount") == "wall" ? "ac-unit-compact:wall" : id;
+                }
                 case "electrical-cabinet": return StationFootprints.ElectricalCabinetPaletteId(cfg.Text("variant"));
                 case "light": return "light-" + cfg.Text("variant");
                 case "clock": return StationFootprints.ClockPaletteId(cfg);

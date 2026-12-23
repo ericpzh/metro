@@ -1,6 +1,7 @@
 import { counterVariant } from './counters.ts'
 import { floorSpeed } from './finishes.ts'
 import { floorDecorCells } from './floorDecor.ts'
+import { isCompactAcUnit, isWallAcUnit } from './acUnits.ts'
 import { virtualSolidAt } from './ground.ts'
 import { edgeDecorCurtainOffset, equipmentIntersectsStaff, type ModuleBox } from './placement.ts'
 import { EDGE_KIND, cellKey, type StationGraph } from './station.ts'
@@ -147,8 +148,10 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
     } else if (m.type === 'bin') {
       bins.push(m)
       occupied.add(cellKey(m.x, m.y, m.z))
-    } else if (m.type === 'electrical-cabinet' || m.type === 'ac-unit') {
-      const point = localPoint(m, 1, -.88, Math.PI / 2)
+    } else if (m.type === 'electrical-cabinet' || (m.type === 'ac-unit' && !isWallAcUnit(m.cfg))) {
+      const point = m.type === 'ac-unit' && isCompactAcUnit(m.cfg)
+        ? localPoint(m, 0, .88, -Math.PI / 2)
+        : localPoint(m, 1, -.88, Math.PI / 2)
       const node = graph.nodeIndex.get(pointKey(point))
       if (node !== undefined && !nearRailNode(node) &&
         !floorDecorCells(m).some(([cx, cy]) => nearRail(cx, cy, m.z)) &&

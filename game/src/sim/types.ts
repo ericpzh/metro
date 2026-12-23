@@ -3,6 +3,7 @@
 
 import type { CounterVariant } from './counters.ts'
 import type { ElectricalCabinetVariant } from './electricalCabinets.ts'
+import type { AcUnitMount, AcUnitVariant } from './acUnits.ts'
 import type { TrafficLightVariant } from './trafficLights.ts'
 import type { ShelfVariant } from './shelves.ts'
 import type { RechargeVariant } from './ticketMachines.ts'
@@ -783,7 +784,7 @@ type ModuleRaw =
    */
   | (ModuleBase & { type: 'extinguisher'; cfg: { variant?: ExtinguisherVariant } })
   | (ModuleBase & { type: 'court'; cfg: { variant: 'pickleball' | 'badminton' | 'divider' } })
-  | (ModuleBase & { type: 'ac-unit'; cfg: Record<string, never> })
+  | (ModuleBase & { type: 'ac-unit'; cfg: { variant?: AcUnitVariant; mount?: AcUnitMount; wallFace?: import('./bracketFaces.ts').BracketFace } })
   | (ModuleBase & { type: 'electrical-cabinet'; cfg: { variant?: ElectricalCabinetVariant } })
   | (ModuleBase & { type: 'tactile'; cfg: { variant: 'guide' | 'warning' | 'warning-strip'; colour?: TactileColour } })
   | (ModuleBase & { type: 'floor-mark'; cfg: { variant: 'boarding' | 'waiting' | 'direction'; line?: string; edgeId?: string; offset?: { x: number; y: number } } })

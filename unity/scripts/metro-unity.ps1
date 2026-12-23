@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Position=0)][ValidateSet('doctor','bootstrap','catalogue','test','build-windows','import-assets','import-city-models','import-recharge-models','build-model-tiers','lod-inventory','lod-coverage')][string]$Task = 'doctor',
+    [Parameter(Position=0)][ValidateSet('doctor','bootstrap','catalogue','test','build-windows','import-assets','import-city-models','import-recharge-models','import-compact-ac','build-model-tiers','lod-inventory','lod-coverage')][string]$Task = 'doctor',
     [ValidateSet('EditMode','PlayMode')][string]$Mode = 'EditMode',
     [ValidateSet('Development','Release')][string]$Configuration = 'Development',
     [ValidateSet('StationGameLocal')][string]$Scene = 'StationGameLocal',
@@ -89,6 +89,11 @@ switch ($Task) {
         if (!$Manifest) { throw 'import-recharge-models requires -Manifest pointing to the exported recharge model directory.' }
         $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
         $argsList += @('-quit','-executeMethod','Metro.Editor.RechargeMachineImporter.Run','-metroManifest',('"'+$manifestPath+'"'))
+    }
+    'import-compact-ac' {
+        if (!$Manifest) { throw 'import-compact-ac requires -Manifest pointing to the exported compact AC directory.' }
+        $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
+        $argsList += @('-quit','-executeMethod','Metro.Editor.CompactAcImporter.Run','-metroManifest',('"'+$manifestPath+'"'))
     }
     'test' {
         $xml = Join-Path $out "$Mode.xml"; if(Test-Path $xml){ Remove-Item -LiteralPath $xml }

@@ -17,6 +17,7 @@
 
 import { gateDoorOf } from '../sim/gates.ts'
 import { electricalCabinetVariant } from '../sim/electricalCabinets.ts'
+import { acUnitVariant } from '../sim/acUnits.ts'
 import { trafficLightVariant } from '../sim/trafficLights.ts'
 import { STOREY_HEIGHT } from '../sim/constants.ts'
 import { trackBedStyle, trackCatenaryStyle } from '../sim/track.ts'
@@ -36,6 +37,11 @@ function modelGhostKey(mod: Module): string {
   if (mod.type === 'lawn') return `lawn:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}:${mod.cfg.flat ? 'flat' : 'raised'}`
   if (mod.type === 'tree') return `tree:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'ash'}`
   if (mod.type === 'extinguisher') return `extinguisher:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'standard'}`
+  if (mod.type === 'ac-unit') {
+    const wf = mod.cfg?.wallFace
+    const wfKey = wf ? `:wf:${wf.x},${wf.y},${wf.turn},${wf.lift}` : ''
+    return `ac-unit:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${acUnitVariant(mod.cfg?.variant)}:${mod.cfg?.mount ?? 'floor'}${wfKey}`
+  }
   if (mod.type === 'electrical-cabinet') return `electrical-cabinet:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${electricalCabinetVariant(mod.cfg.variant)}`
   if (mod.type === 'traffic-light') return `traffic-light:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${trafficLightVariant(mod.cfg?.variant)}`
   if (mod.type === 'fence') return `fence:${mod.x},${mod.y},${mod.z}:${mod.rot ?? 0}:${mod.cfg.variant ?? 'glass'}`

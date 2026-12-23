@@ -206,7 +206,8 @@ namespace Metro.Sim {
                     spec = new AlignSpec(Center, variant == "toilet" ? 0.1 : 0.05);
                     return true;
                 case "ac-unit":
-                    spec = new AlignSpec(Center, 0.04);
+                    if (mount == "wall") return false;
+                    spec = variant == "compact" ? new AlignSpec(Center, -0.26) : new AlignSpec(Center, 0.04);
                     return true;
                 case "electrical-cabinet":
                     spec = new AlignSpec(Center, 0.06);

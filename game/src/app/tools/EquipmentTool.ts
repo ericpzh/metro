@@ -64,7 +64,7 @@ import { firstAuthoredCell } from '../../sim/solidCellIndex.ts'
 import { checkModulePlacements } from '../../build/validation.ts'
 import type { Module } from '../../sim/types.ts'
 import { isCounterType } from '../store/catalog.ts'
-import { isDecorType, isFenceType, isStairType, isWallMountedType, signModuleWithPreview, supportsLinePlacement, useStore } from '../store.ts'
+import { isDecorType, isDualSurfaceType, isFenceType, isStairType, isWallMountedType, signModuleWithPreview, supportsLinePlacement, useStore } from '../store.ts'
 import { straightLineCells } from './geometry/cells.ts'
 import { hasDefinedAxisDirection, lineAnchorCount, lineAnchors, lineAxis, lineAxisAlignedRotation, lineRunRotation, lineSpan, lineStep, type LineCell } from './geometry/linePlacement.ts'
 import { isLineDeletable } from '../../sim/lineDeletion.ts'
@@ -600,8 +600,8 @@ export class EquipmentTool extends ToolController {
     // cell in front of the wall does not: the panel keeps its authored height,
     // exactly as the same click does.
     const wallFace = hit.cell[0] !== hit.place[0] || hit.cell[1] !== hit.place[1]
-    const lineWall = isWallMountedType(st.moduleType) && wallFace
-      ? this.lineWallAim(st.moduleType, anchor, st.moduleRot, hit.cell[2])
+    const lineWall = (isWallMountedType(st.moduleType) || (isDualSurfaceType(st.moduleType) && hit.solid)) && wallFace
+      ? this.lineWallAim(st.moduleType, anchor, st.moduleRot, hit.cell[2], hit.cell)
       : undefined
     info.preventDefault()
     this.ctx.drag.current = {
@@ -744,8 +744,15 @@ export class EquipmentTool extends ToolController {
    * from the first candidate and the course the pointer aimed at. A wall row
    * keeps both, so a dragged poster line does not climb or flip at every tile.
    */
-  private lineWallAim(type: string, anchor: LineCell, baseRot: number, course: number): AreaDrag['lineWall'] {
-    const probe = this.buildLineModules(type, anchor, 'line-wall-probe', baseRot)
+  private aimsWallSurface(type: string, cell: readonly number[], place: readonly number[], solid: boolean): boolean {
+    return isWallMountedType(type) || (isDualSurfaceType(type) && solid && (cell[0] !== place[0] || cell[1] !== place[1]))
+  }
+
+  private lineWallAim(type: string, anchor: LineCell, baseRot: number, course: number, hitCell?: readonly number[]): AreaDrag['lineWall'] {
+    const wallCell: LineCell = hitCell ? [hitCell[0], hitCell[1], course] : [anchor[0], anchor[1], course]
+    const probe = isDualSurfaceType(type) && hitCell
+      ? [this.wallMountPlacement(wallCell, [anchor[0], anchor[1], course], 'line-wall-probe', [anchor[0] + 0.5, anchor[1] + 0.5, course], undefined, type, baseRot)].filter((m): m is Module => !!m)
+      : this.buildLineModules(type, anchor, 'line-wall-probe', baseRot)
     const rot = probe[0]?.rot ?? baseRot
     const [nx, ny] = wallSide(rot)
     return { rot, course, normal: [nx, ny] }
@@ -769,7 +776,7 @@ export class EquipmentTool extends ToolController {
       mod.cfg.psd = st.psdEndHeight
       return [mod]
     }
-    if (isWallMountedType(type)) {
+    if (isWallMountedType(type) || (isDualSurfaceType(type) && !!wall)) {
       if (wall) {
         // The line anchor is the stand cell; the wall is one step out along the
         // captured face, and the pointed course is what keeps the row at height.
@@ -823,7 +830,7 @@ export class EquipmentTool extends ToolController {
     const axis = lineAxis(anchor, target)
     const baseRot = wall?.rot ?? stackRot ?? st.moduleRot
     const base = this.buildLineModules(type, anchor, 'line-probe', baseRot, wall)
-    const rotated = isWallMountedType(type) || stackRot !== undefined
+    const rotated = isWallMountedType(type) || (isDualSurfaceType(type) && !!wall) || stackRot !== undefined
       ? baseRot
       : manualRot !== undefined
         ? normRot(manualRot)
@@ -945,7 +952,7 @@ export class EquipmentTool extends ToolController {
     }
     const mods = snapped ?? this.lineCandidates(anchors, type, rot, 'line-preview', drag.lineWall, drag.lineStackAlign)
     const { accepted, blockedCells, colliderIds } = this.lineAccepted(mods, st.station)
-    const mounted = isWallMountedType(type) || isCeilingHung({ type })
+    const mounted = isWallMountedType(type) || (isDualSurfaceType(type) && !!drag.lineWall) || isCeilingHung({ type })
     const lastCursor: LineCell = snapped
       ? [snapped[snapped.length - 1]!.x, snapped[snapped.length - 1]!.y, snapped[snapped.length - 1]!.z]
       : anchors[anchors.length - 1] ?? drag.anchor
@@ -1555,9 +1562,9 @@ export class EquipmentTool extends ToolController {
     const hitBlock = st.station.cells.some((block) => block.fill === 'solid'
       && block.x === cell[0] && block.y === cell[1] && block.z === cell[2])
     // A side hit on a solid wall block names the exact face the player aimed at for
-    // ground exits and tunnel fixtures, so a 90° corner never flips onto the perpendicular
-    // wall under shallow camera angles. Floor hits still auto-face from the camera.
-    const snappedRot = (groundExit || type.startsWith('tunnel-')) && hitBlock
+    // ground exits, tunnel fixtures, and wall-hung compact AC units, so a 90° corner
+    // never flips onto the perpendicular wall under shallow camera angles.
+    const snappedRot = (groundExit || type.startsWith('tunnel-') || isDualSurfaceType(type)) && hitBlock
       ? wallRotationForSide(cell[0] - at[0], cell[1] - at[1])
       : null
     // The piece is built the way the hung one is — the tool's own settings, and for a
@@ -1579,6 +1586,9 @@ export class EquipmentTool extends ToolController {
       { calligraphyAxis: st.calligraphyAxis, calligraphyColour: st.calligraphyColour, mirrorHeight: st.mirrorHeight, exitWidth: st.exitWidth, gateDir: st.gateDir, exitLightArrow: st.exitLightArrow, moduleAlign: resolveToolModuleAlign(type, st.moduleAlign), moduleSpanAlign: resolveToolModuleSpanAlign(type, st.moduleSpanAlign) },
     )
     if (!draft) return null
+    if (draft.type === 'ac-unit' && isDualSurfaceType(type)) {
+      draft.cfg = { variant: 'compact', mount: 'wall' }
+    }
     if (draft.type === 'calligraphy') draft.cfg.showEnglish = st.calligraphyEnglish && !!st.station.nameEn?.trim()
     const pillarMounted = calligraphyOnPillar(draft, st.station.modules.find(m => m.id === targetId), near)
     if (pillarMounted) return pillarMounted
@@ -1724,7 +1734,7 @@ export class EquipmentTool extends ToolController {
     // of a station wall across the rails), so it is resolved from the wall alone.
     // The panel lives **on the wall**: the ghost is the panel itself, so no floor
     // cell is highlighted with it.
-    if (isWallMountedType(st.moduleType)) {
+    if (this.aimsWallSurface(st.moduleType, h.cell, h.place, h.solid)) {
       const billboard = this.wallMountPlacement(
         h.cell,
         h.place,
@@ -1823,7 +1833,7 @@ export class EquipmentTool extends ToolController {
     // A wall-mounted 广告牌 needs only a wall behind it — it may hang over a
     // track, so it goes through the same verdict as everything else and never
     // through the ground rules.
-    if (isWallMountedType(type)) {
+    if (this.aimsWallSurface(type, cell, place, solid)) {
       // The panel turns itself to face whatever wall backs it, so the only
       // failure left is "there is no wall here at all".
       const mod = this.wallMountPlacement(cell, place, nextModuleId(st.station.modules, type), near, directTarget?.id, type)

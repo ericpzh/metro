@@ -92,6 +92,12 @@ test('a sweep collects the floor equipment by variant, and never the tactile', (
   assert.equal(sameSweepFamily(mark('boarding', 'a'), mark('waiting', 'b')), false)
   // A legacy 设备柜 sweeps as switchgear, separate from the other cabinet styles.
   assert.equal(sweepFamily(unit()), 'ac-unit')
+  const compactFloor = { id: 'ac-cf', type: 'ac-unit', x: 0, y: 0, z: 0, cfg: { variant: 'compact' } }
+  const compactWall = { id: 'ac-cw', type: 'ac-unit', x: 0, y: 0, z: 0, cfg: { variant: 'compact', mount: 'wall' } }
+  assert.equal(sweepFamily(compactFloor), 'ac-unit-compact')
+  assert.equal(sweepFamily(compactWall), 'ac-unit-compact:wall')
+  assert.equal(sameSweepFamily(unit('a'), compactFloor), false)
+  assert.equal(sameSweepFamily(compactFloor, compactWall), false)
   assert.equal(sweepFamily(cabinet()), 'electrical-cabinet')
   assert.equal(sameSweepFamily(cabinet('a'), { ...cabinet('b'), cfg: { variant: 'switchgear' } }), true)
   assert.equal(sameSweepFamily(cabinet('a'), { ...cabinet('b'), cfg: { variant: 'regulated' } }), false)

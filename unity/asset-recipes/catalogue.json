@@ -8918,6 +8918,148 @@
       }
     },
     {
+      "id": "station.ac-unit.compact",
+      "catalogueId": "ac-unit-compact",
+      "family": "plant room equipment",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/AcUnitCompactModel.ts",
+        "game/src/render/models/pieces/AcUnitModel.ts",
+        "game/src/render/models/pieces/AcUnitArt.ts",
+        "game/src/sim/acUnits.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural compact split-AC condenser unit on ground sleeper feet (circular cutout, concentric wire grille, swept fan blades, coil fins, louvers, brass flare valves, insulated pipes and wires)",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "compact 1 × 1 m ground-mounted split-AC outdoor condenser unit"
+      ],
+      "anchors": {
+        "AxisX": [1, 0, 0],
+        "Front": [0, 1, 0],
+        "Up": [0, 0, 1],
+        "Approach": [0, -1, 0]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [-0.4376, -0.2215, 0],
+        "max": [0.471, 0.188, 0.66]
+      },
+      "triangles": 13736,
+      "materials": [
+        "ac-accent-blue",
+        "ac-accent-red",
+        "ac-brass",
+        "ac-chrome",
+        "ac-coil-fins",
+        "ac-conduit",
+        "ac-copper",
+        "ac-decal",
+        "ac-fan-blade",
+        "ac-galvanized",
+        "ac-insulation",
+        "ac-louver-light",
+        "ac-panel-1x1",
+        "ac-wire-blue",
+        "ac-wire-orange",
+        "black",
+        "darkSteel",
+        "psu"
+      ],
+      "alphaMaterials": [],
+      "textures": 3,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/ac-unit-compact.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/AcUnitCompact.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/compact-ac-high --compact-ac",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture",
+      "parameters": {
+        "rot": 0,
+        "cells": 1,
+        "facade": "local +y (circular fan grille on +y, valves/pipes on +x)",
+        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1"
+      }
+    },
+    {
+      "id": "station.ac-unit.compact-wall",
+      "catalogueId": "ac-unit-compact-wall",
+      "family": "plant room equipment",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/AcUnitCompactModel.ts",
+        "game/src/render/models/pieces/AcUnitModel.ts",
+        "game/src/render/models/pieces/AcUnitArt.ts",
+        "game/src/sim/acUnits.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural wall-hung compact split-AC condenser unit on triangular L-brackets (circular cutout, concentric wire grille, swept fan blades, coil fins, louvers, brass flare valves, wall-routed pipes and wires)",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "compact 1 × 1 m wall-hung split-AC outdoor condenser unit on triangular steel brackets"
+      ],
+      "anchors": {
+        "AxisX": [1, 0, 0],
+        "Front": [0, 1, 0],
+        "Up": [0, 0, 1],
+        "Approach": [0, -1, 0]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [-0.4376, -0.5, 0.06],
+        "max": [0.481, -0.067, 0.94]
+      },
+      "triangles": 14528,
+      "materials": [
+        "ac-accent-blue",
+        "ac-accent-red",
+        "ac-brass",
+        "ac-chrome",
+        "ac-coil-fins",
+        "ac-conduit",
+        "ac-copper",
+        "ac-decal",
+        "ac-fan-blade",
+        "ac-galvanized",
+        "ac-insulation",
+        "ac-louver-light",
+        "ac-panel-1x1",
+        "ac-wire-blue",
+        "ac-wire-orange",
+        "black",
+        "darkSteel",
+        "psu"
+      ],
+      "alphaMaterials": [],
+      "textures": 3,
+      "lod": "full-detail source meshes; renderer LOD metadata stripped at export",
+      "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/ac-unit-compact-wall.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/AcUnitCompactWall.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Fixture.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-fixture.mjs .preview/unity/compact-ac-high --compact-ac",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family fixture",
+      "parameters": {
+        "rot": 0,
+        "cells": 1,
+        "facade": "local +y (circular fan grille on +y, triangular wall brackets flush at -y)",
+        "placement": "placeLocal: cell corner + 0.5 in x and y, floor at z + 1"
+      }
+    },
+    {
       "id": "station.bench.office-1",
       "catalogueId": "bench-office-1",
       "family": "station furniture",

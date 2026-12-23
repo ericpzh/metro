@@ -1,9 +1,10 @@
 import { exitFloorAt } from '../../sim/exits.ts'
 import { createModule, type ModuleBuildSettings } from '../../build/model.ts'
 import { hangerCells } from '../../sim/hangers.ts'
+import { isCompactAcUnit } from '../../sim/acUnits.ts'
 import { ceilingMountStandCell, wallDecorAnchorZ, hungCeilingAim, isCeilingHung, isWallMounted, wallMountFollowsCourse, wallMountStandCell } from '../../sim/placement.ts'
 import type { Module, StationData } from '../../sim/types.ts'
-import { isWallMountedType } from '../store/catalog.ts'
+import { isDualSurfaceType, isWallMountedType } from '../store/catalog.ts'
 import type { HoverTile } from './ToolContext.ts'
 
 /** The same surface anchor for a fresh palette piece and a carried module.
@@ -16,9 +17,14 @@ export function moduleAim(
 ): [number, number, number] {
   const type = typeof piece === 'string' ? piece : piece.type
   const mount = typeof piece === 'string' ? { type } : piece
-  const wall = typeof piece === 'string' ? isWallMountedType(type) : isWallMounted(piece)
+  const side = hit.cell[0] !== hit.place[0] || hit.cell[1] !== hit.place[1]
+  const dualAc = (typeof piece === 'string' && isDualSurfaceType(type)) ||
+    (typeof piece !== 'string' && piece.type === 'ac-unit' && isCompactAcUnit(piece.cfg))
+  if (dualAc && side && hit.solid) {
+    return [hit.place[0], hit.place[1], hit.cell[2] - 1]
+  }
+  const wall = dualAc ? false : (typeof piece === 'string' ? isWallMountedType(type) : isWallMounted(piece))
   if (wall) {
-    const side = hit.cell[0] !== hit.place[0] || hit.cell[1] !== hit.place[1]
     const draft = typeof piece === 'string' ? createModule(piece, 0, 0, 0, 'aim', 0, undefined, 'up', 'lane', [], undefined, settings) : piece
     if (side && draft?.type === 'light' && isWallMounted(draft))
       return [hit.place[0], hit.place[1], wallDecorAnchorZ(draft, hit.cell[2])]

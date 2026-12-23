@@ -7,6 +7,7 @@ import {
   MODULE_OPTIONS,
   familyAnchor,
   folderOptions,
+  isDualSurfaceType,
   isWallMountedType,
 } from '../src/app/store.ts'
 import { isCeilingHung } from '../src/sim/placement.ts'
@@ -19,11 +20,13 @@ test('every concrete variant and variant-less top-level item has placement hover
     const info = placementInfoForTile(option.id)
     assert.ok(info, `${option.id} has hover placement info`)
     assert.ok(info.title.length > 0, `${option.id} has a hover title`)
-    const expected = isWallMountedType(option.id)
-      ? ['wall']
-      : isCeilingHung({ type: option.id })
-        ? ['ceiling']
-        : ['ground']
+    const expected = isDualSurfaceType(option.id)
+      ? ['ground', 'wall']
+      : isWallMountedType(option.id)
+        ? ['wall']
+        : isCeilingHung({ type: option.id })
+          ? ['ceiling']
+          : ['ground']
     assert.deepEqual(info.surfaces, expected, `${option.id} surface matches placement rules`)
   }
   for (const folder of MODULE_FOLDERS) {
@@ -64,6 +67,8 @@ test('mixed-surface families distinguish ground, wall, and ceiling per variant',
   assert.deepEqual(placementInfoForTile('exit-covered-1')?.surfaces, ['ground'])
   assert.deepEqual(placementInfoForTile('vent')?.surfaces, ['ceiling'])
   assert.deepEqual(placementInfoForTile('urinal')?.surfaces, ['wall'])
+  assert.deepEqual(placementInfoForTile('ac-unit')?.surfaces, ['ground'])
+  assert.deepEqual(placementInfoForTile('ac-unit-compact')?.surfaces, ['ground', 'wall'])
 })
 
 test('snapping items carry bilingual snap descriptions and surface labels translate cleanly', () => {

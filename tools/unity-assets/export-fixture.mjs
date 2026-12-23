@@ -174,6 +174,19 @@ const MODELS = [
     provenance: 'Repository procedural rooftop-chiller geometry and welded-plate palette (modular steel cladding, multi-layer coil fins, Venturi fans, copper/insulated pipes, electrical isolator and wires)',
   },
   {
+    paletteId: 'ac-unit-compact', prefab: 'AcUnitCompact', id: 'station.ac-unit.compact', variant: 'compact',
+    style: 'ac-unit-compact', cells: 1, facade: 'local +y (circular fan grille on +y, valves/pipes on +x)',
+    size: [0.9086, 0.4095, 0.66], source: 'game/src/render/models/pieces/AcUnitCompactModel.ts',
+    provenance: 'Repository procedural compact split-AC condenser unit on ground sleeper feet (circular cutout, concentric wire grille, swept fan blades, coil fins, louvers, brass flare valves, insulated pipes and wires)',
+  },
+  {
+    paletteId: 'ac-unit-compact-wall', prefab: 'AcUnitCompactWall', id: 'station.ac-unit.compact-wall', variant: 'compact',
+    mount: 'wall',
+    style: 'ac-unit-compact-wall', cells: 1, facade: 'local +y (circular fan grille on +y, triangular wall brackets flush at -y)',
+    size: [0.9186, 0.433, 0.88], source: 'game/src/render/models/pieces/AcUnitCompactModel.ts',
+    provenance: 'Repository procedural wall-hung compact split-AC condenser unit on triangular L-brackets (circular cutout, concentric wire grille, swept fan blades, coil fins, louvers, brass flare valves, wall-routed pipes and wires)',
+  },
+  {
     paletteId: 'vent', prefab: 'Vent', id: 'station.vent.standard', variant: null,
     style: 'vent', cells: 1, facade: 'symmetric (flush ceiling grille)',
     size: [VENT_WIDTH, VENT_WIDTH, VENT_DEPTH], source: 'game/src/render/models/pieces/VentModel.ts',
@@ -199,22 +212,27 @@ const MODULE_TYPE = {
   'bench-wood-1': 'bench', 'bench-wood-2': 'bench', 'bench-seat-2': 'bench',
   'bench-perforated-1': 'bench', 'bench-perforated-2': 'bench',
   desk: 'desk', 'desk-screening': 'desk', 'xray-scanner': 'xray-scanner', 'metal-detector': 'metal-detector',
-  'ac-unit': 'ac-unit', vent: 'vent',
+  'ac-unit': 'ac-unit', 'ac-unit-compact': 'ac-unit', 'ac-unit-compact-wall': 'ac-unit', vent: 'vent',
   ...Object.fromEntries(cabinetModels.map(spec => [spec.paletteId, 'electrical-cabinet'])),
 }
 
 const out = resolve(process.argv[2] ?? '.preview/unity/fixture-proof/export')
 const legacyBench = { ...linkedBench('seat', 2, 'Bench', [1.882, .68, .986], 'upholstered'), file: 'bench.glb' }
 const legacyOnly = process.argv.includes('--legacy-bench')
-const models = legacyOnly ? [legacyBench] : process.argv.includes('--public-benches')
+const compactAcOnly = process.argv.includes('--compact-ac')
+const models = legacyOnly ? [legacyBench]
+  : compactAcOnly ? MODELS.filter(spec => spec.paletteId === 'ac-unit-compact' || spec.paletteId === 'ac-unit-compact-wall')
+  : process.argv.includes('--public-benches')
   ? [...MODELS.filter(spec => spec.paletteId.startsWith('bench-') && spec.style !== 'office'), legacyBench]
   : MODELS
 await mkdir(out, { recursive: true })
 
 const assets = []
 for (const spec of models) {
-  const mod = createModule(spec.paletteId, 0, 0, 0, `proof-${spec.paletteId}`, 0)
+  const createId = spec.paletteId === 'ac-unit-compact-wall' ? 'ac-unit-compact' : spec.paletteId
+  const mod = createModule(createId, 0, 0, 0, `proof-${spec.paletteId}`, 0)
   assert.ok(mod, `${spec.paletteId}: createModule returned null`)
+  if (spec.mount === 'wall' && mod.type === 'ac-unit') mod.cfg = { ...mod.cfg, mount: 'wall' }
   assert.equal(mod.type, MODULE_TYPE[spec.paletteId], `${spec.paletteId}: expected ${MODULE_TYPE[spec.paletteId]}, got ${mod.type}`)
   if (spec.variant) assert.equal(mod.cfg.variant, spec.variant, `${spec.paletteId}: builder variant ${mod.cfg.variant}`)
   const bench = mod.type === 'bench' ? benchSpec(spec.variant) : null
@@ -274,8 +292,11 @@ for (const spec of models) {
       assert.ok(Math.abs(actual - expected) < 0.02,
         `${spec.paletteId}: ${axis} size ${actual.toFixed(4)} != documented ${expected}`)
     }
-    // Floor-standing pieces start on the tile floor; the vent hangs off it.
-    if (spec.style !== 'vent') assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.paletteId}: floor piece starts at z=0, got ${bounds.min.z}`)
+    // Floor-standing pieces start on the tile floor; wall-hung AC units start at z=0.06 and the vent hangs from 4 m.
+    if (spec.style === 'ac-unit-compact-wall') {
+      assert.ok(Math.abs(bounds.min.z - 0.06) < 0.005, `${spec.paletteId}: wall AC starts at z=0.06, got ${bounds.min.z}`)
+      assert.ok(Math.abs(bounds.min.y + 0.5) < 0.002, `${spec.paletteId}: wall AC sits flush at y=-0.5, got ${bounds.min.y}`)
+    } else if (spec.style !== 'vent') assert.ok(Math.abs(bounds.min.z) < 1e-6, `${spec.paletteId}: floor piece starts at z=0, got ${bounds.min.z}`)
     else {
       assert.ok(Math.abs(bounds.max.z - 4) < 0.005, `${spec.paletteId}: vent hangs from the 4 m fallback ceiling, got ${bounds.max.z}`)
       assert.ok(Math.abs(size.z - VENT_DEPTH) < 0.005, `${spec.paletteId}: vent is a ${VENT_DEPTH} m plate, got ${size.z}`)
@@ -385,7 +406,9 @@ const summary = {
     'game/src/render/models/pieces/DeskModel.ts',
     'game/src/render/models/pieces/SecurityScreeningModel.ts',
     'game/src/render/models/pieces/AcUnitModel.ts',
+    'game/src/render/models/pieces/AcUnitCompactModel.ts',
     'game/src/render/models/pieces/AcUnitArt.ts',
+    'game/src/sim/acUnits.ts',
     'game/src/render/models/pieces/VentModel.ts',
     'game/src/render/models/pieces/ElectricalCabinetModel.ts',
     'game/src/render/models/pieces/CabinetFace.ts',

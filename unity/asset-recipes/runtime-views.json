@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 209,
+    "prefab": 211,
     "live": 107,
     "generated": 26
   },
@@ -21,6 +21,34 @@
         1
       ],
       "cells": 3
+    },
+    {
+      "key": "ac-unit-compact",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/AcUnitCompact.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.ac-unit.compact",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 1
+    },
+    {
+      "key": "ac-unit-compact-wall",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/AcUnitCompactWall.prefab",
+      "palette": false,
+      "status": "DONE",
+      "recipeId": "station.ac-unit.compact-wall",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ],
+      "cells": 1
     },
     {
       "key": "atm",

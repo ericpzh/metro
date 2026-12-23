@@ -1,6 +1,7 @@
 import { PSD_WALL_OFFSET } from './constants.ts'
 import { DOOR_FRAME } from './doors.ts'
 import { extinguisherSpec } from './extinguishers.ts'
+import { isCompactAcUnit, isWallAcUnit } from './acUnits.ts'
 import { GLASS_FRAME, glassModuleSpec, glassStandsOnFloor } from './glassPanels.ts'
 import { isHotFoodCounter, shelfEdgeDepth, shelfVariant } from './shelves.ts'
 import { rotateLocal } from './track.ts'
@@ -185,6 +186,7 @@ function alignSpecForPaletteId(id: string): ModuleAlignSpec | null {
   if (id === 'cubicle-toilet') return { defaultAlign: 'center', edgeOffsetY: 0.1 }
   if (id === 'cubicle') return { defaultAlign: 'center', edgeOffsetY: 0.05 }
   if (id === 'ac-unit') return { defaultAlign: 'center', edgeOffsetY: 0.04 }
+  if (id === 'ac-unit-compact') return { defaultAlign: 'center', edgeOffsetY: -0.26 }
   if (id === 'electrical-cabinet' || id.startsWith('electrical-cabinet-')) return { defaultAlign: 'center', edgeOffsetY: 0.06 }
   if (id === 'linemap-stand') return { defaultAlign: 'center', edgeOffsetY: 0.19 }
   if (id === 'busstop' || id.startsWith('busstop-')) return { defaultAlign: 'center', edgeOffsetY: 0.2 }
@@ -274,7 +276,10 @@ export function moduleAlignSpec(modOrPaletteId: string | Pick<Module, 'type' | '
     case 'cubicle':
       return { defaultAlign: 'center', edgeOffsetY: cfg.variant === 'toilet' ? 0.1 : 0.05 }
     case 'ac-unit':
-      return { defaultAlign: 'center', edgeOffsetY: 0.04 }
+      if (isWallAcUnit(cfg)) return null
+      return isCompactAcUnit(cfg)
+        ? { defaultAlign: 'center', edgeOffsetY: -0.26 }
+        : { defaultAlign: 'center', edgeOffsetY: 0.04 }
     case 'electrical-cabinet':
       return { defaultAlign: 'center', edgeOffsetY: 0.06 }
     case 'linemap':

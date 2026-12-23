@@ -2,6 +2,7 @@ import { supportsModuleAlign, supportsModuleSpanAlign } from '../../sim/moduleAl
 import { rechargeVariant, ticketMachinePaletteId } from '../../sim/ticketMachines.ts'
 import { msg } from '../../sim/i18n.ts'
 import { ELECTRICAL_CABINET_VARIANTS, electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
+import { isDualSurfaceAcPalette } from '../../sim/acUnits.ts'
 import { TRAFFIC_LIGHT_VARIANTS, isTrafficLightType, trafficLightPaletteId, type TrafficLightVariant } from '../../sim/trafficLights.ts'
 // The build-rail catalogue: every placeable piece option, type predicate and
 // label the rail, the viewport ghost and the inspector share. Pure data and
@@ -51,7 +52,8 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'road', label: msg('road'), type: 'road', w: 6, h: 12 },
   { id: 'hanger-roof', label: msg('roof_hanger'), type: 'hanger', w: 4, h: 1 },
   { id: 'hanger-post', label: msg('post_hanger'), type: 'hanger', w: 4, h: 1 },
-  { id: 'ac-unit', label: msg('air_conditioner'), type: 'ac-unit', w: 3, h: 2 },
+  { id: 'ac-unit', label: msg('ac_unit_large'), type: 'ac-unit', w: 3, h: 2 },
+  { id: 'ac-unit-compact', label: msg('ac_unit_compact'), type: 'ac-unit', w: 1, h: 1 },
   ...ELECTRICAL_CABINET_VARIANTS.map(variant => ({
     id: electricalCabinetPaletteId(variant), label: msg(`electrical_cabinet_${variant}`), type: 'electrical-cabinet', w: 3, h: 1,
   })),
@@ -287,7 +289,7 @@ export function isDecorType(type: string): boolean {
     isTicketMachineType(type) || isVendingMachineType(type) || type === 'atm' ||
     type === 'hanger' || type.startsWith('hanger-') ||
     type === 'tactile' || type.startsWith('tactile-') || type === 'floor-mark' || type.startsWith('floor-mark-') ||
-    type === 'court' || type.startsWith('court-') || type === 'ac-unit' || type === 'electrical-cabinet' || type.startsWith('electrical-cabinet-') ||
+    type === 'court' || type.startsWith('court-') || type === 'ac-unit' || type === 'ac-unit-compact' || type === 'electrical-cabinet' || type.startsWith('electrical-cabinet-') ||
     isBenchType(type) ||
     type === 'curtain-wall' || type === 'psd-end' || type === 'psd-end-cover' ||
     isShelfType(type) ||
@@ -371,6 +373,10 @@ export function isSignType(type: string): boolean {
  * A **门 is not here**: it is a doorway of its own — threshold, posts and head — so it
  * stands on a floor tile like a 货架 and the tool resolves it from the ground.
  */
+export function isDualSurfaceType(type: string): boolean {
+  return isDualSurfaceAcPalette(type)
+}
+
 export function isWallMountedType(type: string): boolean {
   const tunnelFixture = tunnelFixtureVariant(type)
   if (tunnelFixture) return tunnelFixture !== 'floor-conduit'
@@ -531,6 +537,7 @@ export type ModuleFamilyKey =
   | 'cctv'
   | 'extinguisher'
   | 'exit-light'
+  | 'ac-unit'
   | 'electrical-cabinet'
   | 'shop-convenience'
   | 'shop-cafe'
@@ -684,6 +691,7 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
   { key: 'cctv', owns: (id) => id === 'cctv' || id.startsWith('cctv-') },
   { key: 'extinguisher', owns: (id) => id === 'extinguisher' || id.startsWith('extinguisher-') },
   { key: 'exit-light', owns: (id) => id === 'exit-light' || id.startsWith('exit-light-') },
+  { key: 'ac-unit', owns: (id) => id === 'ac-unit' || id === 'ac-unit-compact' },
   { key: 'electrical-cabinet', owns: (id) => id === 'electrical-cabinet' || id.startsWith('electrical-cabinet-') },
   { key: 'shop-convenience', owns: (id) => SHOP_CONVENIENCE_IDS.has(id) },
   { key: 'shop-cafe', owns: (id) => SHOP_CAFE_IDS.has(id) },
@@ -737,6 +745,7 @@ export const MODULE_FAMILIES: readonly ModuleFamily[] = [
   { key: 'cctv', label: msg('cctv'), folder: 'security', owns: (id) => id === 'cctv' || id.startsWith('cctv-') },
   { key: 'extinguisher', label: msg('extinguisher'), folder: 'security', owns: (id) => id === 'extinguisher' || id.startsWith('extinguisher-') },
   { key: 'exit-light', label: msg('exit_light'), folder: 'security', owns: (id) => id === 'exit-light' || id.startsWith('exit-light-') },
+  { key: 'ac-unit', label: msg('air_conditioner'), folder: 'utilities', owns: (id) => id === 'ac-unit' || id === 'ac-unit-compact' },
   { key: 'electrical-cabinet', label: msg('equipment_cabinet'), folder: 'utilities', owns: (id) => id === 'electrical-cabinet' || id.startsWith('electrical-cabinet-') },
   { key: 'shop-convenience', label: msg('shop_convenience'), folder: 'shops', owns: (id) => SHOP_CONVENIENCE_IDS.has(id) },
   { key: 'shop-cafe', label: msg('shop_cafe'), folder: 'shops', owns: (id) => SHOP_CAFE_IDS.has(id) },
@@ -809,7 +818,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   ],
   advertising: [familyAnchor('billboard'), familyAnchor('billboard-giant')],
   screens: [familyAnchor('tv'), familyAnchor('monitor'), familyAnchor('clock')],
-  utilities: [familyAnchor('light'), 'vent', 'ac-unit', familyAnchor('electrical-cabinet')],
+  utilities: [familyAnchor('light'), 'vent', familyAnchor('ac-unit'), familyAnchor('electrical-cabinet')],
   security: [familyAnchor('cctv'), familyAnchor('extinguisher'), familyAnchor('exit-light'), 'xray-scanner', 'metal-detector', 'desk-screening'],
   shops: [
     familyAnchor('shop-convenience'), familyAnchor('shop-cafe'),

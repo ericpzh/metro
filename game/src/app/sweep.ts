@@ -12,6 +12,7 @@
 
 import type { Module } from '../sim/types.ts'
 import { electricalCabinetPaletteId } from '../sim/electricalCabinets.ts'
+import { acUnitPaletteId } from '../sim/acUnits.ts'
 import { trafficLightPaletteId } from '../sim/trafficLights.ts'
 import { counterVariant, counterLength } from '../sim/counters.ts'
 import { shelfVariant } from '../sim/shelves.ts'
@@ -107,6 +108,10 @@ export function sweepFamily(mod: Module): string | null {
   if (mod.type === 'psd-end') return mod.cfg.variant === 'cover' ? `psd-end-cover:${mod.cfg.psd}` : `psd-end:${mod.cfg.psd}`
   if (mod.type === 'floor-mark') return `floor-mark:${mod.cfg.variant}`
   if (mod.type === 'busstop') return `busstop:${mod.cfg.variant}`
+  if (mod.type === 'ac-unit') {
+    const id = acUnitPaletteId(mod.cfg?.variant)
+    return id === 'ac-unit-compact' && mod.cfg?.mount === 'wall' ? 'ac-unit-compact:wall' : id
+  }
   if (mod.type === 'electrical-cabinet') return electricalCabinetPaletteId(mod.cfg.variant)
   if (mod.type === 'light') return `light-${mod.cfg.variant}`
   if (mod.type === 'clock' && mod.cfg?.variant === 'countdown') return 'clock-countdown'

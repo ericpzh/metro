@@ -2,7 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createModule, addEquipment, toState } from '../src/build/model.ts'
 import { emptyStation } from '../src/data/reference-station.ts'
-import { equipmentReason, moduleEnvelope, moduleFootprint, placementBlocked } from '../src/sim/placement.ts'
+import { equipmentReason, isWallMounted, moduleEnvelope, moduleFootprint, placementBlocked, wallMountCourses } from '../src/sim/placement.ts'
+import { moduleAlignSpec } from '../src/sim/moduleAlign.ts'
+import { MoveController } from '../src/app/tools/MoveController.ts'
+import { placementInfoForTile } from '../src/app/rail/placementInfo.ts'
 import { buildGraph } from '../src/sim/station.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { drawFloorMark } from '../src/render/floorMarkArt.ts'
@@ -746,5 +749,164 @@ test('dragging boarding and waiting floor marks along a PSD snaps preview and co
     assert.deepEqual(h4.ghost().map((m) => m.x), [2, 5, 8], 'grid spacing remains step=3')
   } finally {
     useStore.setState(before, true)
+  }
+})
+
+test('compact AC unit supports ground and wall placement, move switching, save/load, and full model detail across tiers', () => {
+  const info = placementInfoForTile('ac-unit-compact')
+  assert.ok(info, 'ac-unit-compact exposes hover placement info')
+  assert.deepEqual(info.surfaces, ['ground', 'wall'], 'hover card advertises both ground and wall placement')
+
+  // Ground vs wall placement rules, walk-graph blocking, alignment, and save/load round-trip.
+  const groundUnit = createModule('ac-unit-compact', 4, 4, -4, 'ac-ground', 1)
+  const wallUnit = { ...createModule('ac-unit-compact', 4, 5, -3, 'ac-wall', 0), cfg: { variant: 'compact', mount: 'wall' } }
+  assert.equal(moduleFootprint(groundUnit).length, 1, 'compact AC occupies 1 × 1 cell')
+  assert.equal(isWallMounted(groundUnit), false)
+  assert.equal(isWallMounted(wallUnit), true)
+  assert.deepEqual(wallMountCourses(wallUnit), [0])
+  assert.ok(moduleAlignSpec(groundUnit), 'ground compact AC supports tile alignment')
+  assert.equal(moduleAlignSpec(wallUnit), null, 'wall-mounted compact AC excludes floor alignment')
+  assert.equal(paletteIdForModule(groundUnit), 'ac-unit-compact')
+  assert.equal(paletteIdForModule(wallUnit), 'ac-unit-compact')
+  assert.notEqual(moduleGhostKey(createModule('ac-unit', 0, 0, 0, 'a')), moduleGhostKey(groundUnit))
+  assert.notEqual(moduleGhostKey(groundUnit), moduleGhostKey({ ...groundUnit, cfg: { variant: 'compact', mount: 'wall' } }))
+
+  const floorCells = [{ x: 4, y: 4, z: -4, fill: 'solid' }]
+  assert.equal(equipmentReason(floorCells, [], groundUnit), '')
+  assert.equal(equipmentReason([], [], groundUnit), 'floor')
+  const wallBacking = [{ x: 4, y: 4, z: -2, fill: 'solid', tags: ['wall'] }]
+  assert.equal(equipmentReason(wallBacking, [], wallUnit), '', 'wall-hung compact AC hangs over air with backing wall')
+  assert.equal(equipmentReason([], [], wallUnit), 'wall', 'wall-hung compact AC requires backing wall')
+
+  // Ground unit blocks pedestrians on its 1×1 cell; wall unit leaves the floor walkable.
+  const data = emptyStation()
+  const groundGraph = buildGraph({ ...data, modules: [createModule('ac-unit-compact', 0, 0, 0, 'g-walk')] })
+  assert.equal(groundGraph.nodeIndex.has('0,0,0'), false, 'ground compact AC blocks walking on its cell')
+  const wallGraph = buildGraph({
+    ...data,
+    cells: [{ x: 0, y: -1, z: 1, fill: 'solid', tags: ['wall'] }],
+    modules: [{ ...createModule('ac-unit-compact', 0, 0, 0, 'w-walk', 0), cfg: { variant: 'compact', mount: 'wall' } }],
+  })
+  assert.equal(wallGraph.nodeIndex.has('0,0,0'), true, 'wall-hung compact AC leaves floor tile walkable')
+
+  // Save/load preserves both ground and wall variants cleanly.
+  let saved = toState(emptyStation())
+  saved = addEquipment(saved, groundUnit)
+  saved = addEquipment(saved, wallUnit)
+  const loaded = parse(serialize(saved))
+  assert.equal(loaded.ok, true)
+  assert.deepEqual(loaded.state.modules, toState(saved).modules)
+
+  // EquipmentTool dual-surface placement + MoveController ground <-> wall conversion.
+  const before = useStore.getState()
+  try {
+    const baseStation = toState({
+      ...emptyStation(),
+      cells: [
+        { x: 2, y: 2, z: 0, fill: 'solid' },
+        { x: 2, y: 3, z: 0, fill: 'solid' },
+        { x: 2, y: 2, z: 1, fill: 'solid', tags: ['wall'] },
+        { x: 2, y: 2, z: 2, fill: 'solid', tags: ['wall'] },
+      ],
+    })
+    useStore.setState({ station: baseStation, past: [], future: [], tool: 'module', moduleType: 'ac-unit-compact', moduleRot: 0, selected: null, moveDraft: null })
+    let preview = []
+    const drag = { current: null }
+    const hover = { current: null }
+    const ctx = {
+      scene: () => ({
+        setModulePreview: (mods) => { preview = Array.isArray(mods) ? mods : mods ? [mods] : [] },
+        setGhost() {}, setCollisionHighlight() {}, setCursor() {}, setHoverHighlight() {}, setFencePreview() {},
+      }),
+      drag,
+      hover,
+      pickModule: () => null,
+    }
+    const eq = new EquipmentTool(ctx)
+    const wallHit = { cell: [2, 2, 2], place: [2, 3, 2], solid: true, normal: [0, 1, 0], point: [2.5, 3.0, 2.5] }
+    const floorHit = { cell: [2, 3, 0], place: [2, 3, 1], solid: true, normal: [0, 0, 1], point: [2.5, 3.5, 1.0] }
+
+    // Hover & click wall side face -> mounts on wall at course z=2 (mod.z = 1) facing +y (rot=0).
+    eq.onMove({ clientX: 10, clientY: 10, button: 0, buttons: 0, hit: wallHit, preventDefault() {} })
+    assert.equal(preview.length, 1)
+    assert.equal(preview[0].cfg.mount, 'wall')
+    assert.equal(preview[0].z, 1)
+    assert.equal(preview[0].rot, 0)
+    eq.onDown({ clientX: 10, clientY: 10, button: 0, buttons: 1, hit: wallHit, preventDefault() {} })
+    eq.onUp({ clientX: 10, clientY: 10, button: 0, buttons: 0, hit: wallHit, preventDefault() {} })
+    const placedWall = useStore.getState().station.modules.find((m) => m.type === 'ac-unit')
+    assert.ok(placedWall && placedWall.cfg.mount === 'wall' && placedWall.z === 1)
+
+    // Move wall unit onto floor -> converts seamlessly to ground mount.
+    useStore.getState().liftModule(placedWall.id)
+    const move = new MoveController(ctx)
+    hover.current = floorHit
+    move.refreshHover()
+    const movedToFloor = useStore.getState().moveDraft?.candidate
+    assert.ok(movedToFloor, 'floor move candidate resolved')
+    assert.equal(movedToFloor.cfg.mount, undefined, 'moving wall unit to floor drops wall mount')
+    assert.equal(movedToFloor.z, 0)
+    useStore.getState().confirmMove()
+    const nowFloor = useStore.getState().station.modules.find((m) => m.id === placedWall.id)
+    assert.equal(nowFloor?.cfg.mount, undefined)
+
+    // Move ground unit back onto wall -> converts back to wall mount.
+    useStore.getState().liftModule(nowFloor.id)
+    hover.current = wallHit
+    move.refreshHover()
+    const movedToWall = useStore.getState().moveDraft?.candidate
+    assert.ok(movedToWall && movedToWall.cfg.mount === 'wall' && movedToWall.z === 1)
+  } finally {
+    useStore.setState(before, true)
+  }
+
+  // Geometry, materials, exact bounds, and independent High/Balanced/Low LOD budgets for ground & wall.
+  const previous = globalThis.document
+  globalThis.document = { createElement: () => ({ getContext: () => stubCanvas(512, 256).g }) }
+  const mats = new Proxy({}, { get: (target, key) => (target[key] ??= new THREE.MeshStandardMaterial({ name: String(key) })) })
+  try {
+    const countTris = (root) => {
+      let tris = 0
+      root.traverse((o) => {
+        if (!o.isMesh) return
+        tris += (o.geometry.index?.count ?? o.geometry.getAttribute('position').count) / 3
+      })
+      return tris
+    }
+    for (const [label, mod, minZ, maxZ, wallY] of [
+      ['ground', createModule('ac-unit-compact', 0, 0, 0, 'ac-cg', 0), 0, 0.66, null],
+      ['wall', { ...createModule('ac-unit-compact', 0, 0, 0, 'ac-cw', 0), cfg: { variant: 'compact', mount: 'wall' } }, 0.06, 0.94, -0.5],
+    ]) {
+      const hi = withModelDetail('high', () => new AcUnitModel({ mats, data: emptyStation(), trackCells: new Set(), owned: [] }).build(mod))
+      const bal = withModelDetail('balanced', () => new AcUnitModel({ mats, data: emptyStation(), trackCells: new Set(), owned: [] }).build(mod))
+      const lo = withModelDetail('low', () => new AcUnitModel({ mats, data: emptyStation(), trackCells: new Set(), owned: [] }).build(mod))
+      const byName = new Map()
+      hi.traverse((o) => { if (o.isMesh) byName.set(o.name, o) })
+      for (const required of [
+        'ac-plates-1x1', 'ac-coil-fins', 'ac-louver-light', 'ac-fan-plenum',
+        'ac-fan-blades', 'ac-fan-guard', 'ac-copper', 'ac-brass', 'ac-insulation',
+        'ac-conduit', 'ac-wire-orange', 'ac-wire-blue', 'ac-decals', 'ac-skid-frame',
+        'ac-base-rubber', 'ac-hardware',
+      ]) {
+        assert.ok(byName.has(required), `${label} compact AC includes ${required}`)
+      }
+      hi.position.set(0, 0, 0)
+      hi.updateMatrixWorld(true)
+      const bounds = new THREE.Box3().setFromObject(hi)
+      assert.ok(Math.abs(bounds.min.z - minZ) < 1e-4, `${label} min.z=${bounds.min.z} expected ${minZ}`)
+      assert.ok(Math.abs(bounds.max.z - maxZ) < 1e-4, `${label} max.z=${bounds.max.z} expected ${maxZ}`)
+      if (wallY !== null) {
+        assert.ok(Math.abs(bounds.min.y - wallY) < 1e-4, `${label} wall brackets flush at y=${wallY}, got ${bounds.min.y}`)
+      }
+      const hiTris = countTris(hi), balTris = countTris(bal), loTris = countTris(lo)
+      assert.ok(hiTris > balTris && balTris > loTris, `${label} LOD progression ${hiTris} > ${balTris} > ${loTris}`)
+      assert.ok(loTris < hiTris * 0.1, `${label} Low (${loTris}) < 10% of High (${hiTris})`)
+      hi.traverse((o) => o.geometry?.dispose())
+      bal.traverse((o) => o.geometry?.dispose())
+      lo.traverse((o) => o.geometry?.dispose())
+    }
+  } finally {
+    globalThis.document = previous
+    disposeModelMaterials(mats)
   }
 })

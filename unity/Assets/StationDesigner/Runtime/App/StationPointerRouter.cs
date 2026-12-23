@@ -4121,7 +4121,9 @@ namespace Metro.App {
                 case "escalator":
                 case "walkway":
                 case "lift":
+                    return module.Type;
                 case "ac-unit":
+                    return StationFootprints.AcUnitPaletteId(module.Config);
                 case "xray-scanner":
                 case "metal-detector":
                     return module.Type;

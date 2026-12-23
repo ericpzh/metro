@@ -1452,6 +1452,11 @@
       "id": "zone-unpaid",
       "file": "zone-unpaid.png",
       "bytes": 15591
+    },
+    {
+      "id": "ac-unit-compact",
+      "file": "ac-unit-compact.png",
+      "bytes": 14953
     }
   ]
 }
