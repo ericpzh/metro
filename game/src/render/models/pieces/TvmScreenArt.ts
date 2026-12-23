@@ -36,6 +36,21 @@ function msgFor(key: MessageKey, language: Language): string {
   return language === 'en' ? entry.en : entry.zh
 }
 
+function linearGrad(
+  g: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  stops: readonly [number, string][],
+  fallback: string,
+): string | CanvasGradient {
+  const grad = typeof g.createLinearGradient === 'function' ? g.createLinearGradient(x0, y0, x1, y1) : null
+  if (!grad || typeof grad.addColorStop !== 'function') return fallback
+  for (const [offset, colour] of stops) grad.addColorStop(offset, colour)
+  return grad
+}
+
 function roundRectPath(
   g: CanvasRenderingContext2D,
   x: number,
@@ -269,17 +284,18 @@ function drawFareButton(
   price: number,
   active: boolean,
 ): void {
-  const grad = g.createLinearGradient(x, y, x, y + h)
-  if (active) {
-    grad.addColorStop(0, '#ffe37a')
-    grad.addColorStop(0.45, '#f6b329')
-    grad.addColorStop(0.55, '#e89811')
-    grad.addColorStop(1, '#f3b733')
-  } else {
-    grad.addColorStop(0, '#e5eaef')
-    grad.addColorStop(0.5, '#c5cdd6')
-    grad.addColorStop(1, '#b4bec9')
-  }
+  const grad = active
+    ? linearGrad(g, x, y, x, y + h, [
+        [0, '#ffe37a'],
+        [0.45, '#f6b329'],
+        [0.55, '#e89811'],
+        [1, '#f3b733'],
+      ], '#f3a81e')
+    : linearGrad(g, x, y, x, y + h, [
+        [0, '#e5eaef'],
+        [0.5, '#c5cdd6'],
+        [1, '#b4bec9'],
+      ], '#c5cdd6')
   roundRectPath(g, x, y, w, h, 4)
   g.fillStyle = grad
   g.fill()
@@ -314,10 +330,11 @@ function drawGreenButton(
   label: string,
   useCjk: boolean,
 ): void {
-  const grad = g.createLinearGradient(x, y, x, y + h)
-  grad.addColorStop(0, '#a3e635')
-  grad.addColorStop(0.5, '#65a30d')
-  grad.addColorStop(1, '#4d7c0f')
+  const grad = linearGrad(g, x, y, x, y + h, [
+    [0, '#a3e635'],
+    [0.5, '#65a30d'],
+    [1, '#4d7c0f'],
+  ], '#65a30d')
   roundRectPath(g, x, y, w, h, 5)
   g.fillStyle = grad
   g.fill()
@@ -420,11 +437,11 @@ export function drawTvmScreen(g: CanvasRenderingContext2D, opts: TvmScreenOption
   g.save()
 
   // Overall light kiosk background
-  const bg = g.createLinearGradient(0, 0, 0, H)
-  bg.addColorStop(0, '#eef2f6')
-  bg.addColorStop(0.55, '#f6f8fa')
-  bg.addColorStop(1, '#e6ecf2')
-  g.fillStyle = bg
+  g.fillStyle = linearGrad(g, 0, 0, 0, H, [
+    [0, '#eef2f6'],
+    [0.55, '#f6f8fa'],
+    [1, '#e6ecf2'],
+  ], '#f2f5f8')
   g.fillRect(0, 0, W, H)
 
   /* ============================== LHS: CITY LINE MAP ============================== */
@@ -485,10 +502,11 @@ export function drawTvmScreen(g: CanvasRenderingContext2D, opts: TvmScreenOption
   const bannerY = 600
   const bannerW = splitX - 28
   const bannerH = 108
-  const bannerGrad = g.createLinearGradient(bannerX, bannerY, bannerX + bannerW, bannerY + bannerH)
-  bannerGrad.addColorStop(0, '#1652a8')
-  bannerGrad.addColorStop(0.55, '#1d76d2')
-  bannerGrad.addColorStop(1, '#2996e2')
+  const bannerGrad = linearGrad(g, bannerX, bannerY, bannerX + bannerW, bannerY + bannerH, [
+    [0, '#1652a8'],
+    [0.55, '#1d76d2'],
+    [1, '#2996e2'],
+  ], '#1d76d2')
   roundRectPath(g, bannerX, bannerY, bannerW, bannerH, 12)
   g.fillStyle = bannerGrad
   g.fill()
@@ -604,10 +622,10 @@ export function drawTvmScreen(g: CanvasRenderingContext2D, opts: TvmScreenOption
   g.fillRect(rx, 0, rw, H)
 
   // 1. Top city metro brand + clock header
-  const headGrad = g.createLinearGradient(rx, 0, rx, 56)
-  headGrad.addColorStop(0, '#f8fafc')
-  headGrad.addColorStop(1, '#dce3ec')
-  g.fillStyle = headGrad
+  g.fillStyle = linearGrad(g, rx, 0, rx, 56, [
+    [0, '#f8fafc'],
+    [1, '#dce3ec'],
+  ], '#e5ebf2')
   g.fillRect(rx, 0, rw, 56)
   g.strokeStyle = '#aeb9c7'
   g.lineWidth = 1
@@ -642,12 +660,11 @@ export function drawTvmScreen(g: CanvasRenderingContext2D, opts: TvmScreenOption
   g.fillText('08:42:54', W - 10, 38)
 
   // 2. Current station header + value
-  const secHeaderGrad = (y0: number, h0: number): CanvasGradient => {
-    const gr = g.createLinearGradient(rx, y0, rx, y0 + h0)
-    gr.addColorStop(0, '#d7e0ea')
-    gr.addColorStop(1, '#c3cedc')
-    return gr
-  }
+  const secHeaderGrad = (y0: number, h0: number): string | CanvasGradient =>
+    linearGrad(g, rx, y0, rx, y0 + h0, [
+      [0, '#d7e0ea'],
+      [1, '#c3cedc'],
+    ], '#cdd7e3')
 
   g.fillStyle = secHeaderGrad(57, 28)
   g.fillRect(rx, 57, rw, 28)
@@ -713,11 +730,11 @@ export function drawTvmScreen(g: CanvasRenderingContext2D, opts: TvmScreenOption
 
   // 4. Operation guide green strip
   const guideBarY = 402
-  const guideGrad = g.createLinearGradient(rx, guideBarY, rx, guideBarY + 32)
-  guideGrad.addColorStop(0, '#9be135')
-  guideGrad.addColorStop(0.5, '#6cb71b')
-  guideGrad.addColorStop(1, '#4c8f10')
-  g.fillStyle = guideGrad
+  g.fillStyle = linearGrad(g, rx, guideBarY, rx, guideBarY + 32, [
+    [0, '#9be135'],
+    [0.5, '#6cb71b'],
+    [1, '#4c8f10'],
+  ], '#6cb71b')
   g.fillRect(rx, guideBarY, rw, 32)
   g.strokeStyle = '#3f760d'
   g.beginPath()
@@ -804,10 +821,10 @@ export function drawTvmScreen(g: CanvasRenderingContext2D, opts: TvmScreenOption
     fillTextFit(g, '微信购票', rx + rw / 2, 761, rw - 16)
   }
 
-  const barGrad = g.createLinearGradient(rx, H - 24, W, H - 24)
-  barGrad.addColorStop(0, '#0ea5b7')
-  barGrad.addColorStop(1, '#0284c7')
-  g.fillStyle = barGrad
+  g.fillStyle = linearGrad(g, rx, H - 24, W, H - 24, [
+    [0, '#0ea5b7'],
+    [1, '#0284c7'],
+  ], '#0ea5b7')
   g.fillRect(rx, H - 24, rw, 24)
   g.fillStyle = '#e0f2fe'
   g.font = `bold 11px ${SANS}`

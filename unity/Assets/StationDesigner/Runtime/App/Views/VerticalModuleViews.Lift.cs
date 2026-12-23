@@ -996,23 +996,23 @@ namespace Metro.App.Views {
                 b.Dark.Box(new Vector3(0f, s * .42f * k, 2.335f), new Vector3(.86f * k, .02f * k, .01f), Quaternion.identity);
             }
             for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) {
-                Rod(b.Dark, new Vector3(sx * .56f * k, sy * .56f * k, 2.336f), new Vector3(sx * .56f * k, sy * .56f * k, 2.34f), .045f, 12);
-                Rod(b.Glow, new Vector3(sx * .56f * k, sy * .56f * k, 2.333f), new Vector3(sx * .56f * k, sy * .56f * k, 2.339f), .034f, 12);
+                Rod(b.Dark, new Vector3(sx * .56f * k, sy * .56f * k, 2.336f), new Vector3(sx * .56f * k, sy * .56f * k, 2.34f), .045f, 24);
+                Rod(b.Glow, new Vector3(sx * .56f * k, sy * .56f * k, 2.333f), new Vector3(sx * .56f * k, sy * .56f * k, 2.339f), .034f, 24);
             }
-            Rod(b.Steel, new Vector3(-.3f * k, .6f * k, 2.33f), new Vector3(-.3f * k, .6f * k, 2.34f), .05f, 12);
-            b.Black.HemisphereDoc(new Vector3(-.3f * k, .6f * k, 2.331f), new Vector3(0f, 0f, -1f), .04f, 10, 4);
+            Rod(b.Steel, new Vector3(-.3f * k, .6f * k, 2.33f), new Vector3(-.3f * k, .6f * k, 2.34f), .05f, 24);
+            b.Black.HemisphereDoc(new Vector3(-.3f * k, .6f * k, 2.331f), new Vector3(0f, 0f, -1f), .04f, 24, 12);
 
             // Round handrails on returns, clear of both operating panels.
             for (int s = -1; s <= 1; s += 2) {
                 float y0 = s > 0 ? -.34f * k : -.52f * k, y1 = .52f * k;
-                Rod(b.Steel, new Vector3(s * .635f * k, y0, .88f), new Vector3(s * .635f * k, y1, .88f), .018f, 12);
+                Rod(b.Steel, new Vector3(s * .635f * k, y0, .88f), new Vector3(s * .635f * k, y1, .88f), .018f, 16);
                 foreach (float y in new[] { y0, y1 })
-                    Rod(b.Steel, new Vector3(s * .62f * k, y, .88f), new Vector3(s * .695f * k, y, .88f), .016f, 10);
+                    Rod(b.Steel, new Vector3(s * .62f * k, y, .88f), new Vector3(s * .695f * k, y, .88f), .016f, 16);
             }
             if (!anyBack) {
-                Rod(b.Steel, new Vector3(-.5f * k, .635f * k, .88f), new Vector3(.5f * k, .635f * k, .88f), .018f, 12);
+                Rod(b.Steel, new Vector3(-.5f * k, .635f * k, .88f), new Vector3(.5f * k, .635f * k, .88f), .018f, 16);
                 foreach (float x in new[] { -.5f * k, .5f * k })
-                    Rod(b.Steel, new Vector3(x, .62f * k, .88f), new Vector3(x, .695f * k, .88f), .016f, 10);
+                    Rod(b.Steel, new Vector3(x, .62f * k, .88f), new Vector3(x, .695f * k, .88f), .016f, 16);
             }
 
             BuildMainOperatingPanel(c, cabin, glass);
@@ -1045,7 +1045,7 @@ namespace Metro.App.Views {
             foreach (float dz in new[] { -.014f, 0f, .014f }) FBox(b.Steel, p, .045f, doorZ - .09f + dz, .0042f, .036f, .001f, .004f);
             if (glass) {
                 FBox(b.Dark, p, 0f, .5f, .001f, .14f, .002f, .18f);
-                FRod(b.Steel, p, 0f, .56f, 0f, .006f, .008f, 8);
+                FRod(b.Steel, p, 0f, .56f, 0f, .006f, .008f, 16);
             }
         }
 

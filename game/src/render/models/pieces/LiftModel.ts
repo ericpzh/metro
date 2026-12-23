@@ -409,11 +409,11 @@ function cabinInterior(
       slab(cabin, m.darkSteel, 0, s * 0.42 * k, 2.335, 0.86 * k, 0.02 * k, 0.01)
     }
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      rod(cabin, m.darkSteel, 0.045, 0.004, sx * 0.56 * k, sy * 0.56 * k, 2.338, 'z', 12)
-      rod(cabin, m.glow, 0.034, 0.006, sx * 0.56 * k, sy * 0.56 * k, 2.336, 'z', 12)
+      rod(cabin, m.darkSteel, 0.045, 0.004, sx * 0.56 * k, sy * 0.56 * k, 2.338, 'z', 24)
+      rod(cabin, m.glow, 0.034, 0.006, sx * 0.56 * k, sy * 0.56 * k, 2.336, 'z', 24)
     }
-    rod(cabin, m.white, 0.05, 0.01, -0.3 * k, 0.6 * k, 2.335, 'z', 12)
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), m.black)
+    rod(cabin, m.white, 0.05, 0.01, -0.3 * k, 0.6 * k, 2.335, 'z', 24)
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.04, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), m.black)
     dome.rotation.x = Math.PI
     dome.position.set(-0.3 * k, 0.6 * k, 2.331)
     cabin.add(dome)
@@ -421,8 +421,8 @@ function cabinInterior(
   }
 
   // Round handrails on returns, clear of both operating panels.
-  const railSegs = tierSegments(12, 6, 6)
-  const postSegs = tierSegments(10, 5, 5)
+  const railSegs = tierSegments(16, 8, 6)
+  const postSegs = tierSegments(16, 8, 6)
   for (const sx of [-1, 1]) {
     const y0 = sx > 0 ? -0.34 * k : -0.52 * k
     const y1 = 0.52 * k
@@ -459,7 +459,7 @@ function cabinInterior(
   for (const dz of [-0.014, 0, 0.014]) slab(cabin, steel, fx - 0.0042, cy - 0.045, doorZ - 0.09 + dz, 0.001, 0.036, 0.004)
   if (glassCab) {
     slab(cabin, m.darkSteel, fx - 0.001, cy, 0.5, 0.002, 0.14, 0.18)
-    rod(cabin, steel, 0.008, 0.006, fx - 0.004, cy, 0.56, 'x', 8)
+    rod(cabin, steel, 0.008, 0.006, fx - 0.004, cy, 0.56, 'x', 16)
   }
 
   // Tilted accessible panel at hand height on the −x wall.
