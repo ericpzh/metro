@@ -524,11 +524,8 @@ namespace Metro.Build {
 
                     case "electrical-cabinet":
                     case "ac-unit": {
-                        if (m.Type == "ac-unit" && StationFootprints.IsWallAcUnit(m.Type, m.Config)) break;
-                        bool compactAc = m.Type == "ac-unit" && StationFootprints.IsCompactAcUnit(m.Config);
-                        var point = compactAc
-                            ? LocalPoint(m, 0.0, 0.88, -Math.PI * 0.5)
-                            : LocalPoint(m, 1.0, -0.88, Math.PI * 0.5);
+                        if (m.Type == "ac-unit" && StationFootprints.IsCompactAcUnit(m.Config)) break;
+                        var point = LocalPoint(m, 1.0, -0.88, Math.PI * 0.5);
                         if (TryNodeForPoint(graph, point, out int node) &&
                             !NearRailNode(node) &&
                             !MachineNearRail(m, NearRail) &&
@@ -877,9 +874,8 @@ namespace Metro.Build {
         }
 
         static bool MachineNearRail(StationModuleRecord m, Func<int, int, int, bool> nearRail) {
-            bool compactAc = m.Type == "ac-unit" && StationFootprints.IsCompactAcUnit(m.Config);
-            int w = compactAc ? 1 : 3;
-            int d = m.Type == "ac-unit" && !compactAc ? 2 : 1;
+            int w = 3;
+            int d = m.Type == "ac-unit" ? 2 : 1;
             for (int u = 0; u < w; u++) {
                 for (int v = 0; v < d; v++) {
                     var (dx, dy) = StationStaffDoorways.RotateLocal(m.Rotation, u, v);

@@ -297,6 +297,14 @@ namespace Metro.EditModeTests {
             Assert.AreEqual(1, passageMechs.Count, "direct passage without a door enables mechanic for ac-unit");
             Assert.AreEqual("ac-1", passageMechs[0].Id);
 
+            // Compact (small) air conditioners do not count towards mechanics, whether floor- or wall-mounted.
+            var compactAcMods = new JArray {
+                new JObject { ["id"] = "ac-compact-floor", ["type"] = "ac-unit", ["x"] = 1, ["y"] = 6, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "compact" } },
+                new JObject { ["id"] = "ac-compact-wall", ["type"] = "ac-unit", ["x"] = 3, ["y"] = 6, ["z"] = -5, ["rot"] = 0, ["cfg"] = new JObject { ["variant"] = "compact", ["mount"] = "wall" } },
+            };
+            var (cDoc, cIdx, cGraph) = LoadWithGraph(WrapSave("compact-ac-mech", openWallCells, compactAcMods));
+            Assert.AreEqual(0, StationStaffPlanner.Build(cDoc, cIdx, cGraph).Count(p => p.Role == StaffRole.Mechanic), "compact air conditioners never spawn mechanics");
+
             // 3. Machine near track / tunnel / bridge spawns no mechanic.
             foreach (var cfg in new[] {
                 new JObject { ["line"] = "L1", ["dir"] = 1 },

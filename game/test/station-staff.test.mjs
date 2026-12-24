@@ -260,6 +260,17 @@ test('mechanics tie to accessible machines, skip empty equipment zones, and stay
   assert.equal(passageMechs.length, 1, 'direct passage without a door also enables the mechanic for ac-unit')
   assert.equal(passageMechs[0].id, 'ac-1')
 
+  // Compact (small) air conditioners do not count towards mechanics, whether floor- or wall-mounted.
+  const compactAcStation = station([...roomFloor, ...wallWithDoorGap], [
+    equipment('ac-compact-floor', 'ac-unit', 1, 6, { variant: 'compact' }),
+    equipment('ac-compact-wall', 'ac-unit', 3, 6, { variant: 'compact', mount: 'wall' }),
+  ])
+  assert.equal(
+    stationStaff(compactAcStation, buildGraph(compactAcStation)).filter(p => p.role === 'mechanic').length,
+    0,
+    'compact air conditioners never spawn mechanics',
+  )
+
   // 3. Machines near platform tracks, tunnels, or bridges never spawn mechanics.
   for (const [label, cfg] of [
     ['platform track', { line: 'L1', dir: 1 }],

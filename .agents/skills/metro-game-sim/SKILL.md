@@ -141,7 +141,7 @@ cuts (`sim/openings.ts`, `sim/rampSurface.ts`), single-verdict placement rules
   `mechanic`, `cleaner`) independently of passenger `Rng`, enforcing floor support and
   swept body clearance (`equipmentIntersectsStaff` in `sim/placement.ts`), desk rotation
   every `OFFICE_SHIFT_SECONDS` (`1800 s`), machine-tied mechanic patrols (`electrical-cabinet`
-  and `ac-unit`, never empty `restricted` zones, 3 m same-storey rail/tunnel/bridge exclusion,
+  and standard `ac-unit`, excluding compact `ac-unit` variants, never empty `restricted` zones, 3 m same-storey rail/tunnel/bridge exclusion,
   station-zone reachability via doors or direct passages, `MECHANIC_INSPECTION_SECONDS = 12 s`),
   cleaner bin loops, staggered patrols, and
   staff-only door crossings (`sim/staffDoorways.ts`, `graph.staffDoorLinks`). Cosmetic
