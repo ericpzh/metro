@@ -639,6 +639,115 @@ namespace Metro.App {
             return true;
         }
 
+        static bool TryRayHorizontalCellWithDistance(Ray ray, float docZ, int cellZ,
+            float minAbsDirY, out StationCellKey cell, out float distance) {
+            cell = default;
+            distance = float.PositiveInfinity;
+            if (ray.direction.sqrMagnitude <= 1e-6f) return false;
+            var dir = ray.direction.normalized;
+            if (Mathf.Abs(dir.y) < minAbsDirY) return false;
+            float t = (docZ - ray.origin.y) / dir.y;
+            if (t <= 0f || t > 500f || float.IsNaN(t) || float.IsInfinity(t)) return false;
+            var doc = StationCoordinates.WorldToDocument(ray.origin + dir * t);
+            cell = new StationCellKey(Mathf.FloorToInt(doc.x), Mathf.FloorToInt(doc.y), cellZ);
+            distance = t;
+            return true;
+        }
+
+        static bool TryRayCameraFacingVerticalCell(Ray ray, StationCellKey anchor,
+            out StationCellKey cell, out float distance) {
+            cell = default;
+            distance = float.PositiveInfinity;
+            if (ray.direction.sqrMagnitude <= 1e-6f) return false;
+            var docOrig = StationCoordinates.WorldToDocument(ray.origin);
+            var docDir = StationCoordinates.WorldToDocumentDirection(ray.direction).normalized;
+            bool fixedX = Mathf.Abs(docDir.x) >= Mathf.Abs(docDir.y);
+            float dirComp = fixedX ? docDir.x : docDir.y;
+            if (Mathf.Abs(dirComp) < 0.05f) return false;
+            float planeCoord = (fixedX ? anchor.X : anchor.Y) + 0.5f;
+            float origComp = fixedX ? docOrig.x : docOrig.y;
+            float t = (planeCoord - origComp) / dirComp;
+            if (t <= 0f || t > 500f || float.IsNaN(t) || float.IsInfinity(t)) return false;
+            var doc = docOrig + docDir * t;
+            cell = fixedX
+                ? new StationCellKey(anchor.X, Mathf.FloorToInt(doc.y), anchor.Z)
+                : new StationCellKey(Mathf.FloorToInt(doc.x), anchor.Y, anchor.Z);
+            distance = t;
+            return true;
+        }
+
+        static float AnchorHorizontalPlaneZ(Ray ray, int anchorZ) {
+            if (ray.origin.y >= anchorZ + 1f) return anchorZ + 1f;
+            if (ray.origin.y <= anchorZ) return anchorZ;
+            return ray.direction.y < 0f ? anchorZ : anchorZ + 1f;
+        }
+
+        /// <summary>
+        /// Resolve a Block drag's target cell, prioritizing the nearest visible foreground target:
+        /// a visible surface at <see cref="StationCellGesture.Anchor"/>'s elevation wins directly;
+        /// when the ray passes through an open archway onto a distant surface at a different
+        /// elevation, the nearer anchor-level plane (or camera-facing front plane when looking
+        /// nearly horizontally) wins over the background hit behind it, while a nearer visible
+        /// foreground wall still wins ahead of planes behind it.
+        /// </summary>
+        internal static StationCellKey? ResolveBlockDragTarget(StationCellGesture current, StationSceneHit hit, Ray ray) {
+            bool allowWorkPlane = WantsWorkPlane(current.Tool);
+            StationCellKey? surfaceCell = null;
+            float surfaceDistance = float.PositiveInfinity;
+            if (hit != null) {
+                if (allowWorkPlane && hit.WinningSurfaceNonActiveStorey) {
+                    if (hit.ModuleWins && hit.HasCell && !hit.CellNonActiveStorey) {
+                        var cell = hit.Cell;
+                        surfaceCell = !current.Remove && cell.Solid
+                            ? new StationCellKey(cell.PlaceX, cell.PlaceY, cell.PlaceZ)
+                            : new StationCellKey(cell.X, cell.Y, cell.Z);
+                        surfaceDistance = hit.CellDistance;
+                    }
+                } else if (hit.ModuleWins && hit.HasModule) {
+                    surfaceCell = AnchorFor(hit, current.Remove, false);
+                    surfaceDistance = hit.ModuleDistance;
+                } else if (hit.HasCell) {
+                    surfaceCell = AnchorFor(hit, current.Remove, false);
+                    surfaceDistance = hit.CellDistance;
+                }
+            }
+
+            if (surfaceCell.HasValue && surfaceCell.Value.Z == current.Anchor.Z) {
+                return surfaceCell.Value;
+            }
+
+            bool hasAnchorPlane = false;
+            StationCellKey anchorPlaneCell = default;
+            float anchorPlaneDist = float.PositiveInfinity;
+            if (ray.direction.sqrMagnitude > 1e-6f) {
+                var dir = ray.direction.normalized;
+                if (Mathf.Abs(dir.y) >= 0.08f) {
+                    hasAnchorPlane = TryRayHorizontalCellWithDistance(
+                        ray, AnchorHorizontalPlaneZ(ray, current.Anchor.Z), current.Anchor.Z,
+                        0.08f, out anchorPlaneCell, out anchorPlaneDist);
+                } else {
+                    hasAnchorPlane = TryRayCameraFacingVerticalCell(
+                        ray, current.Anchor, out anchorPlaneCell, out anchorPlaneDist);
+                }
+            }
+
+            if (surfaceCell.HasValue) {
+                if (hasAnchorPlane && anchorPlaneDist < surfaceDistance - 0.05f) {
+                    return anchorPlaneCell;
+                }
+                return surfaceCell.Value;
+            }
+
+            if (hasAnchorPlane) return anchorPlaneCell;
+
+            var fallback = hit != null ? AnchorFor(hit, current.Remove, allowWorkPlane) : null;
+            if (!fallback.HasValue && current.Remove &&
+                TryRayHorizontalCell(ray, current.Anchor.Z + 1f, current.Anchor.Z, out var projectedBlock)) {
+                fallback = projectedBlock;
+            }
+            return fallback;
+        }
+
         internal static bool TryRayVerticalCell(Ray ray, StationFace face, float planeCoord,
             StationCellKey anchor, out StationCellKey cell) {
             cell = default;
@@ -953,11 +1062,7 @@ namespace Metro.App {
                 var runAim = ModuleRunTargetFor(gesture, hit, ray);
                 if (runAim.HasValue) gesture.Target = runAim.Value;
             } else {
-                var cell = AnchorFor(hit, gesture.Remove, WantsWorkPlane(gesture.Tool));
-                if (!cell.HasValue && gesture.Remove &&
-                    TryRayHorizontalCell(ray, gesture.Anchor.Z + 1f, gesture.Anchor.Z, out var projectedBlock)) {
-                    cell = projectedBlock;
-                }
+                var cell = ResolveBlockDragTarget(gesture, hit, ray);
                 if (cell.HasValue) gesture.Target = cell.Value;
             }
             hasHover = true;
@@ -1737,11 +1842,7 @@ namespace Metro.App {
             // still one cell.
             current.Dragging = IsDeliberate(current, pointer);
             if (current.Kind == StationCellGestureKind.Block) {
-                var target = hit != null ? AnchorFor(hit, current.Remove, WantsWorkPlane(current.Tool)) : null;
-                if (!target.HasValue && current.Remove &&
-                    TryRayHorizontalCell(ray, current.Anchor.Z + 1f, current.Anchor.Z, out var projectedBlock)) {
-                    target = projectedBlock;
-                }
+                var target = ResolveBlockDragTarget(current, hit, ray);
                 if (target.HasValue) current.Target = target.Value;
             } else if (current.Kind == StationCellGestureKind.Wall) {
                 var wallAim = hit != null ? WallAnchorFor(hit, current.Remove, WantsWorkPlane(current.Tool)) : null;

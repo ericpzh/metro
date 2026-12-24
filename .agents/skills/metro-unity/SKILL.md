@@ -198,7 +198,14 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationCellTool` (`CellOf`/`PointOf`) anchor block/cut/wall adds onto the
   exact displayed grid level over visible off-level street ground and ghosted
   non-active storeys while still extending from active-storey geometry
-  (`StationWorkPlanePlacementTests`); `StationCellTool.WantsWorkPlane` stays restricted to structure cell tools (never `module`/`ModuleRun`), and `StationPointerRouter.BuildRequest` (`CanPlaceOnWorkPlane`) keeps ground-only non-structure elements off non-solid virtual-grid `WorkPlane` hits so they require real floor/ground, visible virtual street (`WorkPlane.Solid`), or `IsExitFloorAt` while wall/ceiling pieces still resolve over air.
+  (`StationWorkPlanePlacementTests`); `StationCellTool.ResolveBlockDragTarget`
+  (shared by `Aim`, `Finish`, and void-miss routing in `StationPointerRouter`)
+  prioritizes the nearest visible target during `Block` drags—keeping same-elevation
+  surfaces and nearer foreground walls while projecting onto the anchor's horizontal
+  layer (or camera-facing front vertical plane when `|dir.y| < 0.08`) whenever a ray
+  crosses an open archway onto distant background geometry at another elevation
+  (`StationCellPlannerTests.BlockDragPrioritizesVisibleAnchorPlaneOverDistantFloorBehind`);
+  `StationCellTool.WantsWorkPlane` stays restricted to structure cell tools (never `module`/`ModuleRun`), and `StationPointerRouter.BuildRequest` (`CanPlaceOnWorkPlane`) keeps ground-only non-structure elements off non-solid virtual-grid `WorkPlane` hits so they require real floor/ground, visible virtual street (`WorkPlane.Solid`), or `IsExitFloorAt` while wall/ceiling pieces still resolve over air.
   `StationPlacementPreview` keeps hover, selection, ghosts, and the 1 m grid
   cursor ring (`cursorOwned` / `BuildCursorRing`) separate outside document
   commits, clones and lightly tints per-part prefab materials via `GhostMaterialFor` / `ApplyPreviewTint` (also wired through `OpeningModuleViews.TryBuildPreview`'s `tintMaterial` callback; `_ZWrite = 1` on opaque-source parts, backface culling kept, glass panes clearer at `Transparent + 1`, with matching single-sided `StationMaterials.CreateGhost` booth palettes and `Tinted` fallback; `StationPreviewShapeParityTests.PrefabPlacementPreviewPreservesPerPartMaterialsAndDetail`), uses `StationHighlight.shader` for retained erase batches,

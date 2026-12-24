@@ -722,7 +722,8 @@ namespace Metro.App {
                         editHost.Preview?.ClearGhost();
                         editHost.Preview?.ShowFaces(StationPaintTool.Preview);
                         reply["paint"] = StationEditSession.Paint != null ? StationEditSession.Paint.ToJson() : null;
-                    } else if (StationCellTool.HasGesture && StationCellTool.Gesture.Remove) {
+                    } else if (StationCellTool.HasGesture &&
+                        (StationCellTool.Gesture.Remove || StationCellTool.Gesture.Kind == StationCellGestureKind.Block)) {
                         StationCellTool.Aim(host, null, pointer, false, ray);
                         StationCellTool.Publish();
                         DrawCells(host, editHost);

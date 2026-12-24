@@ -1487,6 +1487,67 @@ namespace Metro.EditModeTests {
             Assert.IsNotNull(host.Index.GetCell(2, 6, 4), "undo restores vertical rect");
             Assert.IsNotNull(host.Index.GetCell(4, 6, 1), "undo restores bottom corner of vertical rect");
         }
+
+        [Test]
+        public void BlockDragPrioritizesVisibleAnchorPlaneOverDistantFloorBehind() {
+            StationToolSelection.TrySelect("block", out _, out _);
+            // Anchor on an elevated archway beam at (6, 2, 3), facing open air along x = 2..6, y = 2.
+            var anchorHit = StationCellFixture.HitFace(7, 2, 3, StationFace.W, true);
+            Assert.IsTrue(StationCellTool.Begin(host, anchorHit, "block", 0,
+                StationPointerEvent.Synthetic(400, 300, 800, 600, timeMs: 0), out var reason), reason);
+            Assert.AreEqual(new StationCellKey(6, 2, 3), StationCellTool.Gesture.Anchor);
+
+            // 1. Angled camera looking through the open archway at z = 3 onto the floor at z = 0
+            // 7 m behind (y = 9): the ray crosses z = 3 at (3, 2, 3) much closer than the distant floor.
+            var angledCam = Metro.View.StationCoordinates.Point(new Vector3(3.5f, -6f, 6.5f));
+            var angledThrough = Metro.View.StationCoordinates.Point(new Vector3(3.5f, 2.5f, 4f));
+            var angledRay = new Ray(angledCam, (angledThrough - angledCam).normalized);
+            var farFloorHit = StationCellFixture.HitFace(3, 9, 0, StationFace.Top, true);
+            farFloorHit.CellDistance = 24f;
+            StationCellTool.Aim(host, farFloorHit,
+                StationPointerEvent.Synthetic(250, 300, 800, 600, timeMs: 220), false, angledRay);
+            Assert.AreEqual(new StationCellKey(3, 2, 3), StationCellTool.Gesture.Target,
+                "elevated block drag across an open archway must stay at y = 2 instead of jumping 90° behind to y = 9");
+            Assert.AreEqual(4, StationCellTool.Preview.Length, "x = 3..6 along the visible archway");
+            Assert.AreEqual(1, StationCellTool.Preview.Width, "single row at y = 2");
+
+            // 2. Nearly horizontal (eye-level) camera looking straight across the archway onto a
+            // distant floor behind: camera-facing front plane through Anchor (y = 2.5) wins over
+            // the distant background hit instead of shooting behind into the interior.
+            var eyeCam = Metro.View.StationCoordinates.Point(new Vector3(2.5f, -6f, 3.6f));
+            var eyeThrough = Metro.View.StationCoordinates.Point(new Vector3(2.5f, 2.5f, 3.4f));
+            var eyeRay = new Ray(eyeCam, (eyeThrough - eyeCam).normalized);
+            var farBehindHit = StationCellFixture.HitFace(5, 9, 0, StationFace.Top, true);
+            farBehindHit.CellDistance = 28f;
+            StationCellTool.Aim(host, farBehindHit,
+                StationPointerEvent.Synthetic(200, 300, 800, 600, timeMs: 240), false, eyeRay);
+            Assert.AreEqual(new StationCellKey(2, 2, 3), StationCellTool.Gesture.Target,
+                "eye-level drag across archway must follow the camera-facing front plane at y = 2");
+            Assert.AreEqual(5, StationCellTool.Preview.Length, "x = 2..6 along the visible archway");
+            Assert.AreEqual(1, StationCellTool.Preview.Width, "no 90° jump into y = 9");
+
+            // 3. Dragging directly onto a nearer visible foreground wall (closer than any plane
+            // behind it) prioritizes that visible foreground wall hit.
+            var nearWallHit = StationCellFixture.HitFace(1, 2, 2, StationFace.E, true);
+            nearWallHit.CellDistance = 6f;
+            StationCellTool.Aim(host, nearWallHit,
+                StationPointerEvent.Synthetic(150, 300, 800, 600, timeMs: 260), false, eyeRay);
+            Assert.AreEqual(new StationCellKey(2, 2, 2), StationCellTool.Gesture.Target,
+                "nearer visible foreground wall wins over planes behind it");
+            Assert.AreEqual(5, StationCellTool.Preview.Length, "x = 2..6 up to the foreground wall");
+            Assert.AreEqual(1, StationCellTool.Preview.Width);
+
+            // 4. Finish uses the exact same target resolution so commit matches preview.
+            int before = host.CurrentRevision;
+            Assert.IsTrue(StationCellTool.Finish(host, farFloorHit,
+                StationPointerEvent.Synthetic(250, 300, 800, 600, timeMs: 280),
+                out var code, out reason, null, angledRay), code ?? reason);
+            Assert.AreEqual(before + 1, host.CurrentRevision);
+            for (int x = 3; x <= 6; x++) {
+                Assert.IsNotNull(host.Index.GetCell(x, 2, 3), $"visible archway cell ({x},2,3) committed");
+            }
+            Assert.IsNull(host.Index.GetCell(3, 9, 3), "distant background cell behind archway must not be placed");
+        }
     }
 
     /// <summary>
