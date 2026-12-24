@@ -276,23 +276,24 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
      non-active storeys (`renderQueue >= 3000`); and capped cross-storey `fullOpaqueDirty` CCTV
      captures to `MaxFullOpaqueBurstTilesPerFrame = 2` to prevent 100+ ms single-frame stalls on
      monitor frustum entry.
-  - **Measured Unity Desktop standalone camera-swing results** (`b9059770`, `Unity 6000.6.12f1`,
-    `.preview/perf/tianhe-camera-swing/unity-exe-baseline.json`; RTX 4080
-    SUPER, i7-14700KF, Win64 Mono D3D12, `1600×900`, `native` FSR, default `4×`
-    MSAA, 12 s continuous large-camera-swing choreography per case, with lazy
-    binary anime LOD packs `Resources/AnimePeople/Lods/` + `HumanLodPolicy`
-    `0.036/0.044` screen-height hysteresis + far-bag culling + `SkinQuality` LOD):
-    - `paused-high-showLevels-mouse`: **135.1 FPS** (`1%` **16.5 ms** / 60.8 fps, `0.1%` **27.4 ms** / 36.5 fps, max **37.8 ms**, `jit99` **7.5 ms**, `>33/50 ms` **1/0**, `pWait` 2.6 ms)
-    - `paused-high-showLevels-bridge`: **122.6 FPS** (`1%` **15.9 ms** / 62.8 fps, `0.1%` **17.8 ms** / 56.2 fps, max **18.0 ms**, `jit99` **8.9 ms**, `>33/50 ms` **0/0**, `pWait` 2.8 ms)
-    - `live1x-high-showLevels-mouse` (`2,394 pax`): **46.6 FPS** (`1%` **61.7 ms** / 16.2 fps, `0.1%` **65.6 ms** / 15.2 fps, max **65.6 ms**, `jit99` **38.6 ms**, `>33/50 ms` **114/68**, `pWait` 13.3 ms, `108` LOD swaps)
-    - `live1x-high-showLevels-bridge` (`2,638 pax`): **41.2 FPS** (`1%` **62.6 ms** / 16.0 fps, `0.1%` **70.8 ms** / 14.1 fps, max **70.8 ms**, `jit99` **40.5 ms**, `>33/50 ms` **114/78**, `pWait` 15.1 ms, `1,068` LOD swaps)
-    - `live1x-high-selectPan-mouse` (`2,802 pax`): **35.9 FPS** (`1%` **63.4 ms** / 15.8 fps, `0.1%` **68.4 ms** / 14.6 fps, max **68.4 ms**, `jit99` **41.1 ms**, `>33/50 ms` **118/66**, `pWait` 17.4 ms, `183` LOD swaps)
-    - `live1x-high-hideUi-mouse` (`2,959 pax`): **39.4 FPS** (`1%` **54.9 ms** / 18.2 fps, `0.1%` **56.6 ms** / 17.7 fps, max **56.6 ms**, `jit99` **31.7 ms**, `>33/50 ms` **147/41**, `pWait` 11.9 ms, `414` LOD swaps)
-    - `live1x-high-hideUi-bridge` (`2,910 pax`): **38.0 FPS** (`1%` **54.7 ms** / 18.3 fps, `0.1%` **57.3 ms** / 17.5 fps, max **57.3 ms**, `jit99` **30.6 ms**, `>33/50 ms` **145/32**, `pWait` 12.2 ms, `1,250` LOD swaps)
-    - `live1x-low-showLevels-mouse` (`2,861 pax`): **50.4 FPS** (`1%` **56.6 ms** / 17.7 fps, `0.1%` **59.8 ms** / 16.7 fps, max **59.8 ms**, `jit99` **37.3 ms**, `>33/50 ms` **117/11**, `pWait` 11.4 ms, `dc=227` vs `758` High)
-    - `live16x-high-showLevels-mouse` (`2,797 pax`): **33.4 FPS** (`1%` **100.7 ms** / 9.9 fps, `0.1%` **109.0 ms** / 9.2 fps, max **109.0 ms**, `jit99` **66.3 ms**, `>33/50 ms` **123/75**, `pWait` 18.7 ms, `298` LOD swaps)
-    - `live16x-high-showLevels-bridge` (`3,604 pax`): **25.8 FPS** (`1%` **99.0 ms** / 10.1 fps, `0.1%` **105.5 ms** / 9.5 fps, max **105.5 ms**, `jit99` **58.5 ms**, `>33/50 ms` **157/95**, `pWait` 24.9 ms, `981` LOD swaps)
-    - *Note: Lazy binary `Low`/`Balanced` anime LOD packs + far-bag culling lifted live-crowd swings `+14%` to `+20%` (`pWait` down `3.2–7.3 ms`); remaining `pWait` vs pre-anime soft-human comes from 2 `SkinnedMeshRenderer`s (`Skin` + `HairSkin`) × 50 bones per actor.*
+  - **Measured Unity Desktop standalone camera-swing results** (`Unity 6000.6.12f1`,
+    Win64 **IL2CPP** D3D12, `.preview/perf/tianhe-camera-swing/unity-exe-baseline.json`;
+    RTX 4080 SUPER, i7-14700KF, `1600×900`, `native` FSR, default `4×` MSAA, 12 s
+    continuous large-camera-swing choreography per case, with lazy binary anime LOD
+    packs `Resources/AnimePeople/Lods/` + `HumanLodPolicy` `0.036/0.044` screen-height
+    hysteresis + far-bag culling + `SkinQuality` LOD + `"AnimePeople"` Texture Mipmap
+    Limit Group `High 2048 / Balanced 1024 / Low 512`):
+    - `paused-high-showLevels-mouse`: **145.0 FPS** (`1%` **17.2 ms** / 58.0 fps, `0.1%` **18.2 ms** / 55.1 fps, max **18.4 ms**, `jit99` **11.1 ms**, `>33/50 ms` **0/0**, `pWait` 2.7 ms)
+    - `paused-high-showLevels-bridge`: **132.5 FPS** (`1%` **17.4 ms** / 57.4 fps, `0.1%` **18.6 ms** / 53.7 fps, max **19.3 ms**, `jit99` **11.1 ms**, `>33/50 ms` **0/0**, `pWait` 3.1 ms)
+    - `live1x-high-showLevels-mouse` (`2,394 pax`): **50.3 FPS** (`1%` **57.3 ms** / 17.5 fps, `0.1%` **59.6 ms** / 16.8 fps, max **59.6 ms**, `jit99` **37.4 ms**, `>33/50 ms` **105/62**, `pWait` 13.0 ms)
+    - `live1x-high-showLevels-bridge` (`2,638 pax`): **44.5 FPS** (`1%` **59.7 ms** / 16.8 fps, `0.1%` **62.4 ms** / 16.0 fps, max **62.4 ms**, `jit99` **39.1 ms**, `>33/50 ms` **115/67**, `pWait` 14.5 ms)
+    - `live1x-high-selectPan-mouse` (`2,802 pax`): **40.8 FPS** (`1%` **62.6 ms** / 16.0 fps, `0.1%` **71.1 ms** / 14.1 fps, max **71.1 ms**, `jit99` **38.2 ms**, `>33/50 ms` **115/70**, `pWait` 15.9 ms)
+    - `live1x-high-hideUi-mouse` (`2,959 pax`): **44.6 FPS** (`1%` **53.0 ms** / 18.9 fps, `0.1%` **54.6 ms** / 18.3 fps, max **54.6 ms**, `jit99` **30.7 ms**, `>33/50 ms` **140/14**, `pWait` 11.0 ms)
+    - `live1x-high-hideUi-bridge` (`2,910 pax`): **41.9 FPS** (`1%` **52.3 ms** / 19.1 fps, `0.1%` **53.7 ms** / 18.6 fps, max **53.7 ms**, `jit99` **30.9 ms**, `>33/50 ms` **141/12**, `pWait` 11.8 ms)
+    - `live1x-low-showLevels-mouse` (`2,861 pax`): **51.2 FPS** (`1%` **58.3 ms** / 17.2 fps, `0.1%` **62.0 ms** / 16.1 fps, max **62.0 ms**, `jit99` **39.3 ms**, `>33/50 ms` **118/14**, `pWait` 11.7 ms, `dc=227` vs `758` High)
+    - `live16x-high-showLevels-mouse` (`2,797 pax`): **38.2 FPS** (`1%` **97.7 ms** / 10.2 fps, `0.1%` **100.5 ms** / 10.0 fps, max **100.5 ms**, `jit99` **67.4 ms**, `>33/50 ms` **141/66**, `pWait` 16.1 ms)
+    - `live16x-high-showLevels-bridge` (`3,604 pax`): **29.3 FPS** (`1%` **92.4 ms** / 10.8 fps, `0.1%` **98.0 ms** / 10.2 fps, max **98.0 ms**, `jit99` **55.0 ms**, `>33/50 ms` **168/92**, `pWait` 21.9 ms)
+    - *Note: Lazy binary `Low`/`Balanced` anime LOD packs + far-bag culling + Windows Standalone **IL2CPP** lifted `live16x` swings **+36–37%** (`21.5 → 29.3 FPS` bridge, `27.9 → 38.2 FPS` mouse) while upgrading High anime textures from `512` to `2048 px`; remaining `pWait` vs pre-anime soft-human comes from 2 `SkinnedMeshRenderer`s (`Skin` + `HairSkin`) × 50 bones per actor.*
 - **Measured Unity Desktop standalone playback results** (all 3 stations refreshed on
   `b9059770`, `Unity 6000.6.12f1`, built `2026-12-23 21:50`, default `4×` MSAA;
   [perf-benchmark-matrix.md](perf-benchmark-matrix.md); RTX 4080 SUPER,
@@ -326,10 +327,18 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   on demand (and release via `TrainCatalogue.ReleaseDeferredPrefabs()` between
   large stations) instead of stalling initial scene preload; the authoring scene
   and catalogue retain direct references.
-- **Single-file portable build**: `npm run build:unity:windows` builds an
-  isolated Win64 `Release` player + `MetroEditorWebView.exe` +
+- **Single-file portable build (IL2CPP)**: `npm run build:unity:windows` builds an
+  isolated Win64 `Release` **IL2CPP** player (`ProjectSettings.asset`
+  `scriptingBackend.Standalone = 1`, `il2cppCompilerConfiguration.Standalone = 1`,
+  `incrementalIl2cppBuild.Standalone = 1`; `StationDesktopUiPresenter.WorkerProcessHandle`
+  launches `MetroEditorWebView.exe` via Win32 `kernel32!CreateProcessW` under
+  `UNITY_STANDALONE_WIN && ENABLE_IL2CPP`) + `MetroEditorWebView.exe` +
   `game/dist-unity-ui` and packs `.preview/unity/StationDesigner.exe`
-  (`-benchmark` launches directly to `/game/benchmark`).
+  (`-benchmark` launches directly to `/game/benchmark`). `"AnimePeople"`
+  Texture Mipmap Limit Group (`QualitySettings.asset`, 280 `Generated/AnimePeople`
+  PNGs imported at `2048 px` `CompressedHQ`) switches runtime anime texture
+  resolution per tier in `StationGraphicsSettings` (`High 2048` / `Balanced 1024`
+  / `Low 512`).
 - **Native frame recorder (`StationBenchmarkRecorder.cs`)**: Handles
   `benchmark.mode`, `benchmark.start`, `benchmark.stop`, and `benchmark.info`,
   recording Unity `Time.unscaledDeltaTime`, simulation ticks, `Total Used Memory`

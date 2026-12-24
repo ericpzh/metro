@@ -5,15 +5,58 @@
 import { finishOf, floorSpeed } from '../../sim/finishes.ts';
 import { STOREY_HEIGHT } from '../../sim/constants.ts';
 import { floorBand, floorHeightAt, type FloorDef } from '../../sim/floors.ts';
-import { GROUND_Z, PAINTED_GROUND, groundHoleAt, groundHoleReader } from '../../sim/ground.ts';
+import { GROUND_Z, PAINTED_GROUND, groundHoleReader } from '../../sim/ground.ts';
 import { zoneDisplayIndexOf, zoneOf, zoneSurfaceLift, type ZonePaint } from '../../sim/zones.ts';
-import { DEFAULT_ZONE, shapeOf, type Cell, type CellShape, type Module, type RoomKind, type Zone } from '../../sim/types.ts';
+import { DEFAULT_ZONE, packKey, shapeOf, type Cell, type CellShape, type Module, type RoomKind, type Zone } from '../../sim/types.ts';
 import { trackCells } from '../../sim/track.ts';
-import { OPENING_CEILING } from '../../sim/openings.ts';
+import { OPENING_CEILING, thinWallCells } from '../../sim/openings.ts';
 import { SUSPENDED_CEILING } from './Ceilings.ts';
 import { cellKey, NEIGH4 } from './Cells.ts';
 import { AUTO_WALL, thinWallSideMap, WALL } from './Walls.ts';
 import type { StationState } from './State.ts';
+
+const packableCoord = (n: number): boolean => Number.isInteger(n) && n >= -4094 && n <= 4093;
+const packableCell = (c: { x: number; y: number; z: number }): boolean =>
+  packableCoord(c.x) && packableCoord(c.y) && packableCoord(c.z);
+
+function openAbovePacked(
+  x: number,
+  y: number,
+  z: number,
+  solid: ReadonlySet<number>,
+  shapes: ReadonlyMap<number, CellShape>,
+  groundHole?: (x: number, y: number) => boolean,
+): boolean {
+  const key = packKey(x, y, z + 1);
+  if (!solid.has(key)) {
+    if (groundHole && z + 1 === GROUND_Z && !groundHole(x, y)) return false;
+    return true;
+  }
+  const shape = shapes.get(key);
+  return shape?.kind === 'half' || shape?.kind === 'corner' || shape?.kind === 'cuts' || (shape?.kind === 'triangle' && shape.triangle === 'lower');
+}
+
+function isFloorCellPacked(
+  cell: Cell,
+  solid: ReadonlySet<number>,
+  shapes: ReadonlyMap<number, CellShape>,
+  base = 0,
+  height = STOREY_HEIGHT,
+  groundHole?: (x: number, y: number) => boolean,
+  floors?: readonly FloorDef[],
+): boolean {
+  const shape = shapes.get(packKey(cell.x, cell.y, cell.z));
+  return (
+    cell.fill === 'solid' &&
+    !isCeilingPlate(cell, base, height, floors) &&
+    shape?.kind !== 'half' &&
+    shape?.kind !== 'corner' &&
+    shape?.kind !== 'cuts' &&
+    !(shape?.kind === 'triangle' && shape.triangle === 'upper') &&
+    openAbovePacked(cell.x, cell.y, cell.z, solid, shapes, groundHole) &&
+    (floorSpeed(cell) > 0 || (finishOf(cell, 'top') === 'floor.track' && !solid.has(packKey(cell.x, cell.y, cell.z - 1))))
+  );
+}
 
 /* ----------------------------------------------------------- zones (§4.5) */
 
@@ -342,6 +385,80 @@ export function paintZoneCells(
   // See `paintZone`: 无分区 is what a cell reads with no label, so a brush that
   // asks for it is refused — taking a label off is `eraseZoneCells`.
   if (zone === DEFAULT_ZONE) return state;
+  const isRoom = zone === 'store' || zone === 'toilet' || zone === 'office';
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  let allPackable = true;
+  for (const [x, y, z] of cells) {
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    if (allPackable && (!packableCoord(x) || !packableCoord(y) || !packableCoord(z))) allPackable = false;
+  }
+  if (allPackable) {
+    const targetSet = new Set<number>();
+    const probeSet = new Set<number>();
+    for (const [x, y, z] of cells) {
+      const k = packKey(x, y, z);
+      targetSet.add(k);
+      probeSet.add(k);
+      probeSet.add(packKey(x, y, z + 1));
+      probeSet.add(packKey(x, y, z - 1));
+    }
+    const byKey = new Map<number, Cell>();
+    const solid = new Set<number>();
+    for (let i = 0; i < state.cells.length; i++) {
+      const c = state.cells[i];
+      if (c.x < minX || c.x > maxX || c.y < minY || c.y > maxY || c.z < minZ - 1 || c.z > maxZ + 1) continue;
+      const k = packKey(c.x, c.y, c.z);
+      if (!probeSet.has(k)) continue;
+      if (targetSet.has(k)) byKey.set(k, c);
+      if (c.fill === 'solid') solid.add(k);
+    }
+    const shapes = new Map<number, CellShape>();
+    for (const t of thinWallCells(state.cells, state.modules)) {
+      if (t.x < minX || t.x > maxX || t.y < minY || t.y > maxY || t.z < minZ || t.z > maxZ + 1) continue;
+      shapes.set(packKey(t.x, t.y, t.z), t.shape);
+    }
+    const groundHole = groundHoleReader(state.cells, state.modules);
+    const keys = new Set<number>();
+    for (const [x, y, z] of cells) {
+      const k = packKey(x, y, z);
+      if (keys.has(k)) continue;
+      const cell = byKey.get(k);
+      const isFloor = cell
+        ? isFloorCellPacked(cell, solid, shapes, state.levelBase, state.storeyHeight, groundHole, state.floors)
+        : z === GROUND_Z && openAbovePacked(x, y, z, solid, shapes, groundHole) && !groundHole(x, y);
+      if (isFloor) keys.add(k);
+    }
+    if (keys.size === 0) return state;
+    let next: Cell[] | null = null;
+    for (let i = 0; i < state.cells.length; i++) {
+      const c = state.cells[i];
+      if (c.fill !== 'solid' || c.x < minX || c.x > maxX || c.y < minY || c.y > maxY || c.z < minZ || c.z > maxZ) continue;
+      if (!keys.has(packKey(c.x, c.y, c.z))) continue;
+      if (isRoom ? c.room === zone : zoneOf(c) === zone && c.room === undefined) continue;
+      if (!next) next = state.cells.slice();
+      if (isRoom) next[i] = { ...c, room: zone as RoomKind };
+      else {
+        const { room: _room, ...withoutRoom } = c;
+        next[i] = { ...withoutRoom, zone: zone as Zone };
+      }
+    }
+    // Virgin street materialises with its outside fare label plus the room tint;
+    // fare-zone paint uses its chosen label directly. A dug hole is never floor.
+    for (const [x, y, z] of cells) {
+      const k = packKey(x, y, z);
+      if (!keys.has(k) || byKey.has(k)) continue;
+      if (!next) next = state.cells.slice();
+      next.push(
+        isRoom
+          ? { x, y, z, fill: 'solid', ...(z === GROUND_Z ? { zone: 'outside' as const } : {}), room: zone as RoomKind }
+          : { x, y, z, fill: 'solid', zone: zone as Zone },
+      );
+      byKey.set(k, next[next.length - 1]);
+    }
+    return next ? { ...state, cells: next } : state;
+  }
   const byKey = new Map<string, Cell>();
   for (const c of state.cells) byKey.set(cellKey(c.x, c.y, c.z), c);
   const solid = solidKeys(state.cells);
@@ -353,7 +470,6 @@ export function paintZoneCells(
     if (floorOf(solid, byKey, shapes, state.cells, state.modules, x, y, z, state.levelBase, state.storeyHeight, groundHole, state.floors)) keys.add(cellKey(x, y, z));
   }
   if (keys.size === 0) return state;
-  const isRoom = zone === 'store' || zone === 'toilet' || zone === 'office';
   let changed = false;
   const next = state.cells.map((c) => {
     if (c.fill !== 'solid' || !keys.has(cellKey(c.x, c.y, c.z))) return c;
@@ -363,8 +479,6 @@ export function paintZoneCells(
     const { room: _room, ...withoutRoom } = c;
     return { ...withoutRoom, zone: zone as Zone };
   });
-  // Virgin street materialises with its outside fare label plus the room tint;
-  // fare-zone paint uses its chosen label directly. A dug hole is never floor.
   for (const [x, y, z] of cells) {
     const k = cellKey(x, y, z);
     if (!keys.has(k) || byKey.has(k)) continue;
@@ -397,15 +511,29 @@ export function paintZoneCells(
  */
 export function eraseZoneCells(state: StationState, cells: Array<[number, number, number]>): StationState {
   if (cells.length === 0) return state;
-  const keys = new Set(cells.map(([x, y, z]) => cellKey(x, y, z)));
-  let changed = false;
-  const next: Cell[] = [];
-  for (const c of state.cells) {
-    if ((c.zone === undefined && c.room === undefined) || !keys.has(cellKey(c.x, c.y, c.z))) {
-      next.push(c);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  let allPackable = true;
+  for (const [x, y, z] of cells) {
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    if (allPackable && (!packableCoord(x) || !packableCoord(y) || !packableCoord(z))) allPackable = false;
+  }
+  const packedKeys = allPackable ? new Set(cells.map(([x, y, z]) => packKey(x, y, z))) : null;
+  const stringKeys = allPackable ? null : new Set(cells.map(([x, y, z]) => cellKey(x, y, z)));
+  let groundHole: ((x: number, y: number) => boolean) | null = null;
+  let next: Cell[] | null = null;
+  let dropped = false;
+  for (let i = 0; i < state.cells.length; i++) {
+    const c = state.cells[i];
+    if (
+      (c.zone === undefined && c.room === undefined) ||
+      c.x < minX || c.x > maxX || c.y < minY || c.y > maxY || c.z < minZ || c.z > maxZ ||
+      !(packedKeys ? packedKeys.has(packKey(c.x, c.y, c.z)) : stringKeys!.has(cellKey(c.x, c.y, c.z)))
+    ) {
+      if (dropped) next!.push(c);
       continue;
     }
-    changed = true;
     if (c.room !== undefined) {
       const kept = { ...c };
       delete kept.room;
@@ -415,25 +543,43 @@ export function eraseZoneCells(state: StationState, cells: Array<[number, number
         kept.fill === 'solid' &&
         kept.finish === undefined &&
         kept.tags === undefined &&
-        !groundHoleAt(state.cells, state.modules, kept.x, kept.y);
-      if (!isStreet) next.push(kept);
+        !(groundHole ??= groundHoleReader(state.cells, state.modules))(kept.x, kept.y);
+      if (isStreet) {
+        if (!dropped) {
+          next = (next ?? state.cells).slice(0, i);
+          dropped = true;
+        }
+      } else if (dropped) {
+        next!.push(kept);
+      } else {
+        if (!next) next = state.cells.slice();
+        next[i] = kept;
+      }
       continue;
     }
-    // The plane must really be solid there, too: a coordinate a ramp or an exit
-    // opens (`groundHoleAt`) is a hole, and a record standing in one is a block
-    // the player laid rather than street — it keeps its record either way.
     const isStreet =
       c.z === GROUND_Z &&
       c.fill === 'solid' &&
       c.finish === undefined &&
       c.tags === undefined &&
-      !groundHoleAt(state.cells, state.modules, c.x, c.y);
-    if (isStreet) continue;
+      !(groundHole ??= groundHoleReader(state.cells, state.modules))(c.x, c.y);
+    if (isStreet) {
+      if (!dropped) {
+        next = (next ?? state.cells).slice(0, i);
+        dropped = true;
+      }
+      continue;
+    }
     const kept: Cell = { ...c };
     delete kept.zone;
-    next.push(kept);
+    if (dropped) {
+      next!.push(kept);
+    } else {
+      if (!next) next = state.cells.slice();
+      next[i] = kept;
+    }
   }
-  return changed ? { ...state, cells: next } : state;
+  return next ? { ...state, cells: next } : state;
 }
 
 /* ---------------------------------------------------- zone map (§4.5 overlay) */
@@ -447,32 +593,71 @@ export function eraseZoneCells(state: StationState, cells: Array<[number, number
  * same mistake one piece to the side: its top face is not the storey's floor, so
  * a tint there hangs over the room's head (`isFloorCell`).
  */
-export function zoneMapFloors(
+function zoneMapFloorsFiltered(
   cells: readonly Cell[],
   modules: readonly Module[] = [],
   base = 0,
   height = STOREY_HEIGHT,
   floors?: readonly FloorDef[],
+  storeyFilter?: number,
 ): Cell[] {
-  // Explicit cells only: the overlay tints the floor a player built. The
-  // infinite street would add tens of thousands of quads to every map for a
-  // plane that is one uniform, unlabelled zone already.
+  const bandHeight = storeyFilter !== undefined ? floorHeightAt(storeyFilter, floors, base, height) : 0;
+  const zMin = storeyFilter !== undefined ? storeyFilter - 1 : -Infinity;
+  const zMax = storeyFilter !== undefined ? storeyFilter + bandHeight : Infinity;
+  let allPackable = true;
+  for (let i = 0; i < cells.length; i++) {
+    if (!packableCell(cells[i])) { allPackable = false; break; }
+  }
+  if (allPackable) {
+    const solid = new Set<number>();
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      if (c.fill === 'solid' && c.z >= zMin && c.z <= zMax) solid.add(packKey(c.x, c.y, c.z));
+    }
+    const shapes = new Map<number, CellShape>();
+    for (const t of thinWallCells(cells, modules)) {
+      if (t.z >= zMin && t.z <= zMax && packableCell(t)) shapes.set(packKey(t.x, t.y, t.z), t.shape);
+    }
+    const groundHole = groundHoleReader(cells, modules);
+    const out: Cell[] = [];
+    const have = new Set<number>();
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      if (storeyFilter !== undefined && floorBand(c.z, floors, base, height) !== storeyFilter) continue;
+      const k = packKey(c.x, c.y, c.z);
+      if (isUndergroundArtifactAtGround(c, shapes.get(k))) continue;
+      if (!isFloorCellPacked(c, solid, shapes, base, height, groundHole, floors)) continue;
+      out.push(c);
+      have.add(k);
+    }
+    for (const m of modules) {
+      if (m.type !== 'track') continue;
+      for (const [x, y, z] of trackCells(m)) {
+        if (storeyFilter !== undefined && floorBand(z, floors, base, height) !== storeyFilter) continue;
+        if (!packableCoord(x) || !packableCoord(y) || !packableCoord(z)) continue;
+        const k = packKey(x, y, z);
+        if (have.has(k)) continue;
+        have.add(k);
+        out.push({ x, y, z, fill: 'solid', finish: { top: 'floor.track' }, zone: 'restricted' });
+      }
+    }
+    return out;
+  }
   const all = cells;
   const solid = solidKeys(all);
   const shapes = thinWallSideMap(all, modules);
   const groundHole = groundHoleReader(all, modules);
   const out = all.filter(
-    (c) => !isUndergroundArtifactAtGround(c, shapes.get(cellKey(c.x, c.y, c.z))) && isFloorCell(c, solid, shapes, base, height, groundHole, floors),
+    (c) =>
+      (storeyFilter === undefined || floorBand(c.z, floors, base, height) === storeyFilter) &&
+      !isUndergroundArtifactAtGround(c, shapes.get(cellKey(c.x, c.y, c.z))) &&
+      isFloorCell(c, solid, shapes, base, height, groundHole, floors),
   );
-  // A placed rail digs its bed, so those cells are gone from `cells`. Add the
-  // module footprint back as a synthetic restricted cell, so the zone map still
-  // tints and names the track.
   const have = new Set(out.map((c) => cellKey(c.x, c.y, c.z)));
   for (const m of modules) {
     if (m.type !== 'track') continue;
-    // Track width and depth are local axes; rotate the bed through the shared
-    // footprint helper so the overlay matches the placed rails (§5.4).
     for (const [x, y, z] of trackCells(m)) {
+      if (storeyFilter !== undefined && floorBand(z, floors, base, height) !== storeyFilter) continue;
       const k = cellKey(x, y, z);
       if (have.has(k)) continue;
       have.add(k);
@@ -480,6 +665,16 @@ export function zoneMapFloors(
     }
   }
   return out;
+}
+
+export function zoneMapFloors(
+  cells: readonly Cell[],
+  modules: readonly Module[] = [],
+  base = 0,
+  height = STOREY_HEIGHT,
+  floors?: readonly FloorDef[],
+): Cell[] {
+  return zoneMapFloorsFiltered(cells, modules, base, height, floors);
 }
 
 /**
@@ -504,7 +699,7 @@ export function zoneMapFloorsAt(
   floors?: readonly FloorDef[],
 ): Cell[] {
   const storey = floorBand(z, floors, base, height);
-  return zoneMapFloors(cells, modules, base, height, floors).filter((c) => floorBand(c.z, floors, base, height) === storey);
+  return zoneMapFloorsFiltered(cells, modules, base, height, floors, storey);
 }
 
 /** A zone-name label for the zone map, in world coordinates. */
@@ -527,6 +722,57 @@ const LABEL_MIN_CELLS = 6;
  * read colours — the text is what makes it a map.
  */
 export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Module[] = []): ZoneLabel[] {
+  let allPackable = true;
+  for (let i = 0; i < floors.length; i++) {
+    if (!packableCell(floors[i])) { allPackable = false; break; }
+  }
+  if (allPackable) {
+    const byKey = new Map<number, Cell>();
+    for (let i = 0; i < floors.length; i++) {
+      const c = floors[i];
+      byKey.set(packKey(c.x, c.y, c.z), c);
+    }
+    const seen = new Set<number>();
+    const labels: ZoneLabel[] = [];
+    for (let i = 0; i < floors.length; i++) {
+      const start = floors[i];
+      const startKey = packKey(start.x, start.y, start.z);
+      if (seen.has(startKey)) continue;
+      const zone = zoneDisplayIndexOf(start);
+      const stack: Cell[] = [start];
+      seen.add(startKey);
+      const region: Cell[] = [];
+      let sx = 0;
+      let sy = 0;
+      while (stack.length > 0) {
+        const cur = stack.pop() as Cell;
+        region.push(cur);
+        sx += cur.x + 0.5;
+        sy += cur.y + 0.5;
+        for (const [dx, dy] of NEIGH4) {
+          const k = packKey(cur.x + dx, cur.y + dy, cur.z);
+          const nb = byKey.get(k);
+          if (!nb || seen.has(k) || zoneDisplayIndexOf(nb) !== zone) continue;
+          seen.add(k);
+          stack.push(nb);
+        }
+      }
+      if (region.length < LABEL_MIN_CELLS) continue;
+      const cx = sx / region.length;
+      const cy = sy / region.length;
+      let best = region[0];
+      let bestD = Infinity;
+      for (const c of region) {
+        const d = (c.x + 0.5 - cx) ** 2 + (c.y + 0.5 - cy) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      labels.push({ x: best.x + 0.5, y: best.y + 0.5, z: best.z + 1.06 + zoneSurfaceLift(modules, best.x, best.y, best.z), zone });
+    }
+    return labels;
+  }
   const byKey = new Map<string, Cell>();
   for (const c of floors) byKey.set(cellKey(c.x, c.y, c.z), c);
   const seen = new Set<string>();
@@ -554,8 +800,6 @@ export function zoneRegionLabels(floors: readonly Cell[], modules: readonly Modu
       }
     }
     if (region.length < LABEL_MIN_CELLS) continue;
-    // Centroid, then snap to the region cell nearest it, so the label always
-    // sits on the area (and its tint) rather than floating over a concavity.
     const cx = sx / region.length;
     const cy = sy / region.length;
     let best = region[0];

@@ -236,7 +236,7 @@ namespace Metro.App {
 
         TcpListener listener;
         TcpClient activeClient;
-        Process workerProcess;
+        WorkerProcessHandle workerProcess;
         CancellationTokenSource sessionCts;
         FileStream shmStream;
         MemoryMappedFile shmFile;
@@ -933,31 +933,19 @@ namespace Metro.App {
             }
             activeStartupRoute = route;
             pendingStandaloneAutosaveRestore = false;
-            var startInfo = new ProcessStartInfo {
-                FileName = exePath,
-                Arguments =
-                    $"--port {port} --unity-pid {selfPid} --shm \"{currentShmPath}\" " +
-                    $"--width {lastSentWidth} --height {lastSentHeight} " +
-                    $"--ui-dir \"{uiDir}\" --public-dir \"{publicDir}\" --log-dir \"{logDir}\" --route \"{route}\"",
-                WorkingDirectory = Path.GetDirectoryName(exePath) ?? Environment.CurrentDirectory,
-                UseShellExecute = false,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            };
+            var workerArgs =
+                $"--port {port} --unity-pid {selfPid} --shm \"{currentShmPath}\" " +
+                $"--width {lastSentWidth} --height {lastSentHeight} " +
+                $"--ui-dir \"{uiDir}\" --public-dir \"{publicDir}\" --log-dir \"{logDir}\" --route \"{route}\"";
+            var workerDir = Path.GetDirectoryName(exePath) ?? Environment.CurrentDirectory;
 
             try {
-                var proc = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-                proc.ErrorDataReceived += (_, e) => {
-                    if (!string.IsNullOrWhiteSpace(e.Data)) {
-                        incomingLogs.Enqueue((true, "[ReactUI] " + e.Data));
-                    }
-                };
-                if (!proc.Start()) {
+                var proc = WorkerProcessHandle.Start(exePath, workerArgs, workerDir, line => incomingLogs.Enqueue((true, "[ReactUI] " + line)));
+                if (proc == null) {
                     UnityEngine.Debug.LogError("[ReactUI] Could not start offscreen MetroEditorWebView worker.");
                     StopWorker();
                     return;
                 }
-                proc.BeginErrorReadLine();
                 workerProcess = proc;
                 AllowWorkerForeground();
                 firstUpdateAt = -1.0;
@@ -1956,6 +1944,181 @@ namespace Metro.App {
 
         [DllImport("user32.dll")]
         static extern bool AllowSetForegroundWindow(uint dwProcessId);
+
+        sealed class WorkerProcessHandle : IDisposable {
+            readonly Process managed;
+#if UNITY_STANDALONE_WIN && ENABLE_IL2CPP
+            IntPtr nativeHandle;
+            readonly int nativePid;
+            bool disposed;
+
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+            struct STARTUPINFO {
+                public uint cb;
+                public string lpReserved;
+                public string lpDesktop;
+                public string lpTitle;
+                public uint dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+                public ushort wShowWindow, cbReserved2;
+                public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            struct PROCESS_INFORMATION {
+                public IntPtr hProcess;
+                public IntPtr hThread;
+                public uint dwProcessId;
+                public uint dwThreadId;
+            }
+
+            const uint CREATE_NO_WINDOW = 0x08000000;
+            const uint WAIT_OBJECT_0 = 0x00000000;
+
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            static extern bool CreateProcessW(
+                string lpApplicationName,
+                StringBuilder lpCommandLine,
+                IntPtr lpProcessAttributes,
+                IntPtr lpThreadAttributes,
+                bool bInheritHandles,
+                uint dwCreationFlags,
+                IntPtr lpEnvironment,
+                string lpCurrentDirectory,
+                ref STARTUPINFO lpStartupInfo,
+                out PROCESS_INFORMATION lpProcessInformation);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            static extern bool CloseHandle(IntPtr hObject);
+
+            WorkerProcessHandle(IntPtr handle, int pid) {
+                nativeHandle = handle;
+                nativePid = pid;
+            }
+#endif
+            WorkerProcessHandle(Process process) {
+                managed = process;
+            }
+
+            public int Id {
+                get {
+#if UNITY_STANDALONE_WIN && ENABLE_IL2CPP
+                    if (managed == null) return nativePid;
+#endif
+                    return managed.Id;
+                }
+            }
+
+            public bool HasExited {
+                get {
+#if UNITY_STANDALONE_WIN && ENABLE_IL2CPP
+                    if (managed == null) return disposed || nativeHandle == IntPtr.Zero || WaitForSingleObject(nativeHandle, 0) == WAIT_OBJECT_0;
+#endif
+                    return managed.HasExited;
+                }
+            }
+
+            public int ExitCode {
+                get {
+#if UNITY_STANDALONE_WIN && ENABLE_IL2CPP
+                    if (managed == null) {
+                        if (disposed || nativeHandle == IntPtr.Zero) return 0;
+                        return GetExitCodeProcess(nativeHandle, out uint code) ? unchecked((int)code) : 0;
+                    }
+#endif
+                    return managed.ExitCode;
+                }
+            }
+
+            public bool WaitForExit(int milliseconds) {
+#if UNITY_STANDALONE_WIN && ENABLE_IL2CPP
+                if (managed == null) {
+                    if (disposed || nativeHandle == IntPtr.Zero) return true;
+                    return WaitForSingleObject(nativeHandle, (uint)Math.Max(0, milliseconds)) == WAIT_OBJECT_0;
+                }
+#endif
+                return managed.WaitForExit(milliseconds);
+            }
+
+            public void Kill() {
+#if UNITY_STANDALONE_WIN && ENABLE_IL2CPP
+                if (managed == null) {
+                    if (!disposed && nativeHandle != IntPtr.Zero) TerminateProcess(nativeHandle, 1);
+                    return;
+                }
+#endif
+                managed.Kill();
+            }
+
+            public void Dispose() {
+#if UNITY_STANDALONE_WIN && ENABLE_IL2CPP
+                if (managed == null) {
+                    if (!disposed && nativeHandle != IntPtr.Zero) {
+                        CloseHandle(nativeHandle);
+                        nativeHandle = IntPtr.Zero;
+                    }
+                    disposed = true;
+                    return;
+                }
+#endif
+                managed?.Dispose();
+            }
+
+            public static WorkerProcessHandle Start(string exePath, string arguments, string workingDirectory, Action<string> onErrorLine) {
+#if UNITY_STANDALONE_WIN && ENABLE_IL2CPP
+                // Unity IL2CPP stubs System.Diagnostics.Process.CreateProcess_internal on Windows.
+                string winExe = exePath.Replace('/', '\\');
+                string winDir = string.IsNullOrEmpty(workingDirectory) ? null : workingDirectory.Replace('/', '\\');
+                var cmdLine = new StringBuilder($"\"{winExe}\" {arguments}");
+                var si = new STARTUPINFO { cb = (uint)Marshal.SizeOf<STARTUPINFO>() };
+                if (!CreateProcessW(
+                    winExe,
+                    cmdLine,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    false,
+                    CREATE_NO_WINDOW,
+                    IntPtr.Zero,
+                    winDir,
+                    ref si,
+                    out PROCESS_INFORMATION pi)) {
+                    int err = Marshal.GetLastWin32Error();
+                    throw new System.ComponentModel.Win32Exception(err, $"CreateProcessW failed for '{winExe}' (Win32 error {err}).");
+                }
+                if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+                return new WorkerProcessHandle(pi.hProcess, unchecked((int)pi.dwProcessId));
+#else
+                var startInfo = new ProcessStartInfo {
+                    FileName = exePath,
+                    Arguments = arguments,
+                    WorkingDirectory = workingDirectory,
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                var proc = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+                if (onErrorLine != null) {
+                    proc.ErrorDataReceived += (_, e) => {
+                        if (!string.IsNullOrWhiteSpace(e.Data)) onErrorLine(e.Data);
+                    };
+                }
+                if (!proc.Start()) {
+                    proc.Dispose();
+                    return null;
+                }
+                proc.BeginErrorReadLine();
+                return new WorkerProcessHandle(proc);
+#endif
+            }
+        }
 
         void AllowWorkerForeground() {
             var proc = workerProcess;

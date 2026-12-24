@@ -227,6 +227,34 @@ export class ChunkSystem extends SceneSystem {
   }
 
   /**
+   * Adopt a zone/room metadata-only cell edit without remeshing any chunks.
+   * Keeps `effectiveCells` and `cellsByChunk` aligned with the new `Cell`
+   * references so subsequent `localCellEdit` diffs remain exact.
+   */
+  adoptZoneMetadataEdit(previous: StationData, data: StationData, effective?: Cell[]): void {
+    const n = data.cells.length
+    if (effective) {
+      this.effectiveCells = effective
+    } else if (this.effectiveCells.length >= n) {
+      const next = this.effectiveCells.slice()
+      for (let i = 0; i < n; i++) {
+        if (previous.cells[i] !== data.cells[i]) next[i] = data.cells[i]
+      }
+      this.effectiveCells = next
+    }
+    for (let i = 0; i < n; i++) {
+      const old = previous.cells[i], cur = data.cells[i]
+      if (old === cur) continue
+      const bucket = this.cellsByChunk.get(chunkColumn(cur.x, cur.y))
+      const list = bucket?.get(packKey(cur.x, cur.y, cur.z))
+      if (!list) continue
+      for (let j = 0; j < list.length; j++) {
+        if (list[j] === old) { list[j] = cur; break }
+      }
+    }
+  }
+
+  /**
    * Station culling prep: the solid set, finishes, track-bed cells, hidden cells
    * (stair landings, shop walls, lift shafts) and thin sides. Everything the
    * mesher, the ghosts and the picking path read about "which cells draw how".

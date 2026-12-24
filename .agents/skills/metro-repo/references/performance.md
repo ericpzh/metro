@@ -110,17 +110,17 @@ Web (Node 24.15.0 headless sim benchmark on the same `tianhe` `w = 173` and `zoo
 
 Unity 6000.6.12f1 Windows Standalone (`StationDesigner.exe`, Mono, Direct3D12, NVIDIA GeForce RTX 4080 SUPER, Intel Core i7-14700KF, `1600×900`, Quality `PC`, `-metroSessionDemo tianhe -metroSessionWaves 4`). Fixture: shipped `tianhe` (146,940 cells, 77,418 modules). Timing boundaries: **Host Present** = native C# `StationGameHost.BrowserCommand` entry → `WaitForEndOfFrame` after URP render; **E2E Present** = WebView2 pointer release → first presented Unity frame. Raw captures live in `.preview/perf/tianhe-session/` (`baseline.json`, `phase4b.json`, `refresh-b08858a8.json`, `default-latest.json`, `extended-latest.json`).
 
-| Metric | Baseline (before Plan 43) | Plan 43 Phase 4b | **Current (`b9059770`, `Unity 6000.6.12f1`, 6 scen., 20-click, 200 m line)** |
+| Metric | Baseline (before Plan 43) | Plan 43 Phase 4b | **Current (IL2CPP, `Unity 6000.6.12f1`, 6 scen., 20-click, 200 m line)** |
 |---|---:|---:|---:|
 | Overall commits (misses / fallbacks) | 40 (45 / 0) | 135 (7 / 0) | **117 (7 / 0)** |
-| **E2E WebView2 Present P50 / P95** | 982.8 / 2,587.9 ms | 31.0 / 117.0 ms | **28.7 / 105.1 ms** (**≤ 500 ms target met**) |
-| **Host Present P50 / P95** | — | 19.9 / 98.5 ms | **21.4 / 92.1 ms** (**≤ 200 ms target met**) |
-| **10 Hz rapid bursts committed / intended** | 17 / 130 | 271 / 320 | **253 / 300** (`tv` **13.1 ms**, `bench` **20.0 ms**, `rush-bench` **22.4 ms**, `ctrl-z` **10.4 ms** P50) |
-| `live-rush-build` Host / E2E Present P50 / Max | — | 15.3 / 51.9 ms · 21.1 / 55.8 ms | **21.6 / 99.7 ms** · **27.9 / 105.1 ms** |
-| `zone-map` Host Present P50 / Max · Hover P50 / Max | — | 50.7 / 52.8 ms · 1.0 / 2.1 ms | **70.4 / 80.7 ms** · **1.2 / 7.2 ms** (Avg **79.6 FPS**) |
-| `preview-pan-drag` WASD preview/drag 1% Low FPS (17–200 m travel) | — | 33.3–160.0 FPS on 8/10 sessions | **32.1–228.0 FPS** on 10/10 sessions (`block-delete` **228.0 FPS**, `block-build` **124.4 FPS**, `block` **124.0 FPS**, `zone` **110.4 FPS**, `gate` **60.1 FPS**; `continuous-200m-line-7m-bench` **485.6 FPS avg / 1.8 ms P50 / 2.4 ms P95 / 55.9 FPS 1% low**) |
-| Scenario 1% Low FPS (incl. Mono Gen2 GC stalls) | 5.6–9.0 FPS | 0.7–13.4 FPS | **1.8–21.3 FPS** (open: Mono Boehm Gen2 pauses on ~1.1–1.3 GB heap) |
-| Soak `Materials` / Total Mem delta (4 waves + cleanup) | +42 (5,480 → 5,522) | +48 (6,384 → 6,432) | **+4** (9,166 → 9,170), Total Mem **−351.8 MB** (`8,058.7 → 7,707.0 MB`, idle frame **3.43 ms**, drift `0.77×`, no leak/slowdown) |
+| **E2E WebView2 Present P50 / P95** | 982.8 / 2,587.9 ms | 31.0 / 117.0 ms | **28.8 / 81.6 ms** (**≤ 500 ms target met**) |
+| **Host Present P50 / P95** | — | 19.9 / 98.5 ms | **19.0 / 61.5 ms** (**≤ 200 ms target met**) |
+| **10 Hz rapid bursts committed / intended** | 17 / 130 | 271 / 320 | **254 / 300** (`tv` **12.3 ms**, `bench` **17.9 ms**, `rush-bench` **20.0 ms**, `ctrl-z` **10.4 ms** P50) |
+| `live-rush-build` Host / E2E Present P50 / Max | — | 15.3 / 51.9 ms · 21.1 / 55.8 ms | **19.1 / 51.0 ms** · **27.1 / 60.9 ms** |
+| `zone-map` Host Present P50 / Max · Hover P50 / Max | — | 50.7 / 52.8 ms · 1.0 / 2.1 ms | **48.9 / 50.2 ms** · **0.7 / 4.3 ms** (Avg **105.6 FPS**) |
+| `preview-pan-drag` WASD preview/drag 1% Low FPS (17–200 m travel) | — | 33.3–160.0 FPS on 8/10 sessions | **42.0–145.0 FPS** on 10/10 sessions (`block-delete` **145.0 FPS**, `block-build` **141.6 FPS**, `block` **113.2 FPS**, `bench` **102.0 FPS**, `zone` **93.9 FPS**; `continuous-200m-line-7m-bench` **546.7 FPS avg / 1.7 ms P50 / 2.2 ms P95 / 67.8 FPS 1% low**) |
+| Scenario 1% Low FPS | 5.6–9.0 FPS | 0.7–13.4 FPS | **2.0–28.1 FPS** (Windows Standalone switched to **IL2CPP** + incremental GC; raw report `.preview/perf/tianhe-session/il2cpp-default.json`) |
+| Soak `Materials` / Total Mem delta (4 waves + cleanup) | +42 (5,480 → 5,522) | +48 (6,384 → 6,432) | **+1** (9,171 → 9,172), Total Mem **−463.3 MB** (`7,862.9 → 7,399.6 MB`, managed `861.5 MB` even with `2048 px` High anime textures, idle frame **2.98 ms**, drift `0.70×`, no leak/slowdown) |
 
 ## Night, 3D backdrop, time-scrub, brushes & LOD-switch benchmark (Tianhe Park — Web & Unity Desktop)
 
@@ -130,9 +130,9 @@ Hardware GPU (`RTX 4080 SUPER` / `i7-14700KF`, `b9059770`, `Unity 6000.6.12f1` b
 | --- | ---: | ---: |
 | **Cold boot / Initial Tianhe open** (`start-flythrough`) | `2,190.1 ms` / `14,406.6 ms` | `3,293.2 ms` / `11,316.8 ms` |
 | `start-flythrough` shots `0 m` / `-5 m` / `-10 m` Avg FPS (cut ms) | `7.15 (2,734.0 ms)` / `13.27 (929.1 ms)` / `11.87 (909.6 ms)` | `48.6 (37.0 ms)` / `102.2 (42.4 ms)` / `147.8 (33.4 ms)` |
-| `backdrop-orbit` (`21:30` Hide UI) `cbd` / `apartments` / `trees` Avg (1% Low) FPS | `6.22 (4.96)` / `6.16 (5.29)` / `6.41 (5.86)` | `83.7 (46.4)` / `98.5 (61.9)` / `109.2 (76.0)` |
-| `hideUi-on-cbd` cold / `apartments` / `trees` / post-edit `frontage` rebuild | `5,942.9` / `537.2` / `545.1` / `4,567.8 ms` | `245.7` / `15.8` / `14.2` / `76.6 ms` |
-| `frontage-pre-hideui` / `frontage-live-hideui` bench commit | `533.7 ms` / `494.2 ms` | `67.4 ms` / `61.6 ms` Host (`70.0` / `64.5 ms` E2E) |
+| `backdrop-orbit` (`21:30` Hide UI) `cbd` / `apartments` / `trees` Avg (1% Low) FPS | `12.73 (5.03)` / `13.16 (8.24)` / `13.98 (8.37)` (`74.7M` tris; after human distance LOD + exterior `FrontageProps` 1-tier step-down) | `83.7 (46.4)` / `98.5 (61.9)` / `109.2 (76.0)` |
+| `hideUi-on-cbd` cold / `apartments` / `trees` / post-edit `frontage` rebuild | `5,942.9` / `208.1` / `249.5` / `2,706.4 ms` (`frontageSignature` cache) | `245.7` / `15.8` / `14.2` / `76.6 ms` |
+| `frontage-pre-hideui` / `frontage-live-hideui` bench commit | `261.5 ms` / `291.7 ms` | `67.4 ms` / `61.6 ms` Host (`70.0` / `64.5 ms` E2E) |
 | `time-scrub` (`16:30→20:30` paused / `24h` paused / `16:30→20:30` `1×`) Avg (1% Low) FPS | `4.80 (0.53)` / `7.59 (7.25)` / `7.57 (7.16)` | `33.1 (12.7)` / `49.1 (30.6)` / `51.5 (32.3)` |
 | `night-rush-edit` (`21:30` `1×`) street-lamp commit / undo P50 | `485.1 ms` / `410.8 ms` | `74.9 ms` Host Present (`24/24` 10 Hz bursts, `0` dropped) / `75.2–94.9 ms` E2E undo |
 | `outdoor-brushes` `tree-forest` / `lawn-meadow` / `sidewalk` drag commit | `562.6` / `554.6` / `512.6 ms` (undo `384.5–454.6 ms`) | `53.0 ms` Host P50 / `56.8 ms` E2E P50 (max `62.9 ms`, `6/6` 0 FB) |

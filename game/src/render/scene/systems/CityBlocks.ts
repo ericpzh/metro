@@ -309,6 +309,31 @@ function model(parts: number[], quality: GraphicsQuality, offsets?: number[], fr
   return geo
 }
 
+function frontageSignature(frontage: ReturnType<typeof stationFrontage> | null | undefined, quality: GraphicsQuality): string {
+  if (!frontage) return `none:${quality}`
+  let h = 2166136261
+  const mix = (n: number) => { h = Math.imul(h ^ (n | 0), 16777619) }
+  const b = frontage.bounds
+  mix(b.x0); mix(b.x1); mix(b.y0); mix(b.y1)
+  const parts = frontage.parts
+  mix(parts.length)
+  for (let i = 0; i < parts.length; i++) mix(parts[i])
+  const props = frontage.props
+  mix(props.length)
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i]
+    mix(p.kind.charCodeAt(0)); mix(Math.round(p.x * 100)); mix(Math.round(p.y * 100)); mix(Math.round(p.z * 100))
+    mix(Math.round(p.scale * 100)); mix(p.start); mix(p.end)
+  }
+  const tracks = frontage.tracks
+  mix(tracks.length)
+  for (let i = 0; i < tracks.length; i++) {
+    const t = tracks[i]
+    mix(t.vertical ? 1 : 0); mix(t.high ? 1 : 0); mix(t.lo); mix(t.hi); mix(t.cap); mix(t.z); mix(t.d); mix(t.span)
+  }
+  return `${quality}:${parts.length}:${props.length}:${tracks.length}:${h >>> 0}`
+}
+
 export class CityBlocks extends THREE.Group {
   private models = new Map<number, THREE.BufferGeometry>()
   private quality: GraphicsQuality = 'high'
@@ -316,6 +341,7 @@ export class CityBlocks extends THREE.Group {
   private sourceCells?: StationData['cells'] | null
   private sourceModules?: StationData['modules'] | null
   private frontage?: ReturnType<typeof stationFrontage>
+  private frontageKey = ''
   private apron?: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
   private readonly streets = new THREE.Group()
   private readonly shops = new THREE.Group()
@@ -421,19 +447,24 @@ export class CityBlocks extends THREE.Group {
     if ((data?.cells ?? null) !== this.sourceCells || (data?.modules ?? null) !== this.sourceModules) {
       this.sourceCells = data?.cells ?? null
       this.sourceModules = data?.modules ?? null
-      this.frontage = data && stationFrontage(data, quality)
-      this.props?.dispose()
-      this.props = undefined
-      this.apron?.removeFromParent()
-      this.apron?.geometry.dispose()
-      this.apron = undefined
-      if (this.frontage) {
-        const offsets: number[] = []
-        this.apron = new THREE.Mesh(model(this.frontage.parts, quality, offsets, true), this.facade)
-        if (this.mats) this.props = new FrontageProps(this.apron,this.frontage.props,offsets,this.mats,quality,m=>this.backdropMaterial(m))
-        this.apron.name = 'Station frontage'
-        this.apron.position.z = STREET_TOP
-        this.apron.raycast = () => {}
+      const nextFrontage = data && stationFrontage(data, quality)
+      const nextKey = frontageSignature(nextFrontage, quality)
+      if (nextKey !== this.frontageKey) {
+        this.frontageKey = nextKey
+        this.frontage = nextFrontage
+        this.props?.dispose()
+        this.props = undefined
+        this.apron?.removeFromParent()
+        this.apron?.geometry.dispose()
+        this.apron = undefined
+        if (this.frontage) {
+          const offsets: number[] = []
+          this.apron = new THREE.Mesh(model(this.frontage.parts, quality, offsets, true), this.facade)
+          if (this.mats) this.props = new FrontageProps(this.apron,this.frontage.props,offsets,this.mats,quality,m=>this.backdropMaterial(m))
+          this.apron.name = 'Station frontage'
+          this.apron.position.z = STREET_TOP
+          this.apron.raycast = () => {}
+        }
       }
     }
     this.props?.update(camera)
@@ -682,6 +713,7 @@ export class CityBlocks extends THREE.Group {
     this.sourceCells = undefined
     this.sourceModules = undefined
     this.frontage = undefined
+    this.frontageKey = ''
     this.props?.dispose()
     this.props = undefined
     this.apron?.geometry.dispose()

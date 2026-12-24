@@ -8,6 +8,7 @@ namespace Metro.App {
         const string Preference = "metro.graphics.model-detail";
         const string UpscalingPreference = "metro.graphics.upscaling";
         const string AntiAliasingPreference = "metro.graphics.antialiasing";
+        const string AnimeTextureMipmapGroup = "AnimePeople";
         string profile;
         string upscaling;
         string antialiasing;
@@ -93,6 +94,7 @@ namespace Metro.App {
         internal void CommitProfile(ModelDetailTier tier) {
             profile = ModelDetailTiers.ProfileName(tier);
             ModelDetailTiers.Active = tier;
+            ApplyAnimeTextureMipmapLimit(tier);
             PlayerPrefs.SetString(Preference, profile);
             PlayerPrefs.Save();
         }
@@ -179,8 +181,23 @@ namespace Metro.App {
 
         void Apply() {
             ModelDetailTiers.Active = ActiveTier;
+            ApplyAnimeTextureMipmapLimit(ActiveTier);
             StationAntiAliasing.Apply(antialiasing);
             StationFsrUpscaler.Apply(upscaling);
+        }
+
+        static void ApplyAnimeTextureMipmapLimit(ModelDetailTier tier) {
+            int bias = tier switch {
+                ModelDetailTier.High => 0,     // 2048x2048
+                ModelDetailTier.Balanced => 1, // 1024x1024
+                _ => 2,                        // 512x512
+            };
+            QualitySettings.SetTextureMipmapLimitSettings(
+                AnimeTextureMipmapGroup,
+                new TextureMipmapLimitSettings {
+                    limitBiasMode = TextureMipmapLimitBiasMode.OverrideGlobalLimit,
+                    limitBias = bias,
+                });
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

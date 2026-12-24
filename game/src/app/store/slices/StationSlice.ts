@@ -5,6 +5,7 @@ import { populationEdit } from '../../../sim/populationEdit.ts'
 import { clearContactFinishes } from '../../../sim/contactFinishes.ts'
 import { stationRampSlopeCuts } from '../../../sim/openings.ts'
 import { reconcileCeilingAfterEdit } from '../../../sim/placement.ts'
+import { isZoneMetadataOnlyEdit } from '../../../render/retainPaintedModules.ts'
 // The station-document slice: the document itself, the undo stack, the
 // selection, the transient toast, and opening/saving/renaming/reference
 // stations. Every mutation goes through `commit` so the worker (`rebuildSim`)
@@ -301,19 +302,20 @@ export const createStationSlice: StateCreator<AppState, [], [], StationSlice> = 
     const cur = get().station
     if (next === cur) return
     const settingsOnly = populationEdit(cur, next)
-    if (!settingsOnly && (next.cells !== cur.cells ||
+    const zoneOnly = !settingsOnly && isZoneMetadataOnlyEdit(toData(cur), toData(next))
+    if (!settingsOnly && !zoneOnly && (next.cells !== cur.cells ||
       ((hasBridgeOrBridgePillar(cur.modules) || hasBridgeOrBridgePillar(next.modules)) &&
         modulesTouchTrackOrPillar(cur.modules, next.modules)))) {
       next = syncBridgePillars(next)
     }
-    if (next.cells !== cur.cells || (!settingsOnly && next.modules !== cur.modules)) {
+    if (!zoneOnly && (next.cells !== cur.cells || (!settingsOnly && next.modules !== cur.modules))) {
       const slopes = stationRampSlopeCuts(next.modules)
       if (next.cells !== cur.cells || slopes !== stationRampSlopeCuts(cur.modules)) {
         const cells = clearContactFinishes(next.cells, cur.cells, slopes.size > 0 ? slopes : undefined)
         if (cells !== next.cells) next = { ...next, cells }
       }
     }
-    if (!settingsOnly && (next.cells !== cur.cells || next.modules !== cur.modules)) {
+    if (!settingsOnly && !zoneOnly && (next.cells !== cur.cells || next.modules !== cur.modules)) {
       const modules = reconcileCeilingAfterEdit(cur.cells, next.cells, cur.modules, next.modules)
       if (modules !== next.modules) next = { ...next, modules }
     }

@@ -331,7 +331,8 @@ namespace Metro.Editor {
             Set(importer.wrapMode, TextureWrapMode.Clamp, v => importer.wrapMode = v);
             Set(importer.filterMode, mipmaps ? FilterMode.Trilinear : FilterMode.Bilinear, v => importer.filterMode = v);
             Set(importer.anisoLevel, mipmaps ? 4 : 1, v => importer.anisoLevel = v);
-            Set(importer.maxTextureSize, 512, v => importer.maxTextureSize = v);
+            Set(importer.maxTextureSize, 2048, v => importer.maxTextureSize = v);
+            Set(importer.mipmapLimitGroupName, "AnimePeople", v => importer.mipmapLimitGroupName = v);
             var compression = uncompressed ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
             Set(importer.textureCompression, compression, v => importer.textureCompression = v);
             if (dirty) importer.SaveAndReimport();

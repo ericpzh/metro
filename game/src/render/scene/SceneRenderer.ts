@@ -29,6 +29,7 @@ import { cellHasCustomFinish, createMaterials, finishesInUse, moduleHasCustomFin
 import type { MaterialSet } from '../materials.ts'
 import { localCellEdit } from '../localCellEdit.ts'
 import { changedModules } from '../moduleDependencies.ts'
+import { isZoneMetadataOnlyEdit } from '../retainPaintedModules.ts'
 import { createModelMaterials, disposeModelMaterials, refreshSignFaceMaterial } from '../models.ts'
 import { preloadTreeLeafTextures } from '../models/pieces/TreeModel.ts'
 import { preloadPassengerAssets, subscribePassengerAssets } from '../passengerModel.ts'
@@ -661,6 +662,12 @@ export class SceneRenderer {
     refreshNanjingTrainMark(this.ctx.modelMats.nanjingTrainMark, data.cityStyle)
     this.trains.setDriverCity(data.cityStyle ?? data.city)
     const previousData = this.ctx.stationData
+    if (!this.standalonePresentation && previousData && isZoneMetadataOnlyEdit(previousData, data) && this.modules.adoptStationData(data)) {
+      this.ctx.stationData = data
+      this.chunks.adoptZoneMetadataEdit(previousData, data, effective)
+      this.requestRender()
+      return
+    }
     this.ctx.levelBase = data.levelBase ?? 0
     this.ctx.storeyHeight = data.storeyHeight ?? STOREY_HEIGHT
     this.ctx.floors = data.floors

@@ -62,17 +62,20 @@ export class FrontageProps {
       this.apron.add(mesh)
       batches.push({mesh,local})
     }
+    // Step backdrop prop geometry down one tier relative to in-station models
+    // so distant exterior parks/verges stay lightweight without touching station detail.
+    const propDetail: GraphicsQuality = this.quality === 'high' ? 'balanced' : 'low'
     if (kind==='grass') {
-      this.grass = grassBlades(0,undefined,this.quality==='high' ? 'high' : 'balanced')
+      this.grass = grassBlades(0,undefined,'balanced')
       add(this.grass,this.mats.outdoorSurface)
     } else if (kind==='bench') {
-      const bench = this.bench = withModelDetail(this.quality,()=>woodBench(this.mats,2))
+      const bench = this.bench = withModelDetail(propDetail,()=>woodBench(this.mats,2))
       batchStaticParts(bench)
       bench.updateMatrixWorld()
       bench.traverse(m=>{ if (m instanceof THREE.Mesh) add(m.geometry,m.material,m.matrixWorld) })
     } else {
       const index = TREE_VARIANTS.indexOf(kind)
-      const tree = treeGeometriesFor(kind,this.quality)
+      const tree = treeGeometriesFor(kind,propDetail)
       add(tree.branches,this.mats.treeVariantBark[index])
       add(tree.leaves,this.mats.treeVariantLeaves[index])
     }

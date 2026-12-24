@@ -165,6 +165,14 @@ export class ModuleSystem extends SceneSystem {
     return true
   }
 
+  /** Adopt a zone/room metadata-only edit without touching any module roots or batches. */
+  adoptStationData(data: StationData): boolean {
+    if (!this.builtData || this.builtLanguage !== getLanguage()) return false
+    this.builtData = data
+    this.dirtyLevelRoots = new Set()
+    return true
+  }
+
   hasSameMetadata(data: StationData): boolean {
     return !!this.builtData && this.builtLanguage === getLanguage() && sameModuleMetadata(this.builtData, data)
   }

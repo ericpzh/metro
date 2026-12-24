@@ -7,6 +7,7 @@ import { packKey, type StationData } from '../sim/types.ts'
 import { stationRampSlopeCuts, thinWallCells } from '../sim/openings.ts'
 import { isBridgeModelEdit, isEquipmentContentEdit, isEquipmentModelEdit, signBoardsOnlyChange } from '../render/moduleDependencies.ts'
 import { localCellEdit } from '../render/localCellEdit.ts'
+import { isZoneMetadataOnlyEdit } from '../render/retainPaintedModules.ts'
 import { changedCellRecords } from '../render/cellChanges.ts'
 import type { Cell } from '../sim/types.ts'
 
@@ -83,6 +84,18 @@ export class StationGeometry {
   }
 
   resolve(data: StationData): ReturnType<typeof geometryOf> {
+    if (this.data && this.geometry && isZoneMetadataOnlyEdit(this.data, data)) {
+      const n = data.cells.length
+      if (this.geometry.ground.length >= n) {
+        const ground = this.geometry.ground.slice()
+        for (let i = 0; i < n; i++) {
+          if (this.data.cells[i] !== data.cells[i]) ground[i] = data.cells[i]
+        }
+        this.geometry = { ...this.geometry, ground }
+        this.data = data
+        return this.geometry
+      }
+    }
     const edit = this.data && this.geometry && localCellEdit(this.data, data)
     if (edit && this.geometry && this.data) {
       // Incrementally patch generated pavement for z === 0 authored transitions

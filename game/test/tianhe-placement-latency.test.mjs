@@ -8,8 +8,10 @@ import {
   addFloor,
   addWalls,
   createModule,
+  eraseZoneCells,
   hasBridgeOrBridgePillar,
   nextModuleId,
+  paintZoneCells,
   placeFacility,
   syncAutoWalls,
   syncBridgePillars,
@@ -22,6 +24,7 @@ import { groundWindow, withGround } from '../src/sim/ground.ts'
 import { applyStationEdit, stationEdit } from '../src/sim/stationEdit.ts'
 import { localCellEdit } from '../src/render/localCellEdit.ts'
 import { isEquipmentModelEdit, changedModules } from '../src/render/moduleDependencies.ts'
+import { isZoneMetadataOnlyEdit, canRetainPaintedModules } from '../src/render/retainPaintedModules.ts'
 import { StationGeometry } from '../src/app/stationGeometry.ts'
 import { ChunkSystem } from '../src/render/scene/systems/ChunkSystem.ts'
 import { ModuleSystem } from '../src/render/scene/systems/ModuleSystem.ts'
@@ -431,5 +434,63 @@ test('MaterialSet custom finish tracking avoids redundant full-station scans whi
   } finally {
     mats.dispose()
     restore()
+  }
+})
+
+test('zone and room metadata edits bypass chunk remesh and module rebuild while preserving geometry parity', () => {
+  const baseState = toState({
+    ...emptyStation(),
+    cells: [
+      { x: 0, y: 0, z: -5, fill: 'solid' },
+      { x: 1, y: 0, z: -5, fill: 'solid' },
+      { x: 0, y: 1, z: -5, fill: 'solid' },
+      { x: 1, y: 1, z: -5, fill: 'solid' },
+    ],
+  })
+  const baseData = toData(baseState)
+  const roomState = paintZoneCells(baseState, [[0, 0, -5], [1, 0, -5]], 'store')
+  const roomData = toData(roomState)
+  const zoneState = paintZoneCells(roomState, [[0, 0, -5]], 'paid')
+  const zoneData = toData(zoneState)
+  const erasedState = eraseZoneCells(zoneState, [[0, 0, -5], [1, 0, -5]])
+  const erasedData = toData(erasedState)
+  const groundState = paintZoneCells(baseState, [[0, 0, 0]], 'paid')
+  const groundData = toData(groundState)
+
+  assert.equal(isZoneMetadataOnlyEdit(baseData, roomData), true, 'room paint on existing floor is zone-metadata-only')
+  assert.equal(isZoneMetadataOnlyEdit(roomData, zoneData), true, 'zone paint on existing floor is zone-metadata-only')
+  assert.equal(isZoneMetadataOnlyEdit(zoneData, erasedData), true, 'zone erase on existing floor is zone-metadata-only')
+  assert.equal(canRetainPaintedModules(baseData, roomData), true)
+  assert.equal(canRetainPaintedModules(baseData, groundData), true, 'virgin street zone materialisation still retains modules')
+
+  const geom = new StationGeometry()
+  const g0 = geom.resolve(baseData)
+  const g1 = geom.resolve(roomData)
+  const g2 = geom.resolve(zoneData)
+  const g3 = geom.resolve(erasedData)
+  assert.deepEqual(g1, new StationGeometry().resolve(roomData), 'room paint StationGeometry matches fresh resolve')
+  assert.deepEqual(g2, new StationGeometry().resolve(zoneData), 'zone paint StationGeometry matches fresh resolve')
+  assert.deepEqual(g3, new StationGeometry().resolve(erasedData), 'zone erase StationGeometry matches fresh resolve')
+  assert.equal(g1.solids, g0.solids, 'zone-metadata-only edit reuses solids set')
+  assert.equal(g1.floors, g0.floors, 'zone-metadata-only edit reuses floors set')
+
+  const mat = new THREE.MeshBasicMaterial()
+  const ctx = new SceneContextData(new THREE.Scene(), { finish: () => mat, outline: mat }, {}, {})
+  const chunks = new ChunkSystem(ctx)
+  try {
+    chunks.prepareStation(baseData, g0.ground)
+    chunks.meshStation()
+    chunks.adoptZoneMetadataEdit(baseData, roomData, g1.ground)
+    ctx.stationData = roomData
+    // A subsequent structural edit after adoptZoneMetadataEdit must still take localCellEdit cleanly.
+    const walledState = addWalls(roomState, [[1, 1, -4]]).state
+    const walledData = toData(walledState)
+    const gw = geom.resolve(walledData)
+    chunks.prepareStation(walledData, gw.ground)
+    chunks.meshStation()
+    assert.equal(chunks.chunkKeyCellVisits, 0, 'structural edit after zone metadata adopt stays on local chunk path')
+  } finally {
+    chunks.disposeChunks()
+    mat.dispose()
   }
 })
