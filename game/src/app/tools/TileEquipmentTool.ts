@@ -165,7 +165,7 @@ export class TileEquipmentTool extends ToolController {
           const cells = this.cells(info)
           this.draw(cells)
         }
-        if (type.startsWith('roof')) this.multiPlace.scheduleFrame(key, render)
+        if (type.startsWith('roof') && count <= 64) this.multiPlace.scheduleFrame(key, render)
         else this.multiPlace.deferPreview(scene, key, render)
       } else {
         this.multiPlace.setNotice(false)
@@ -269,10 +269,19 @@ export class TileEquipmentTool extends ToolController {
     const width = this.ctx.drag.current?.tileWidth ?? st.roofWidth
     const snap = this.ctx.drag.current?.tileSnap ?? this.ctx.hover.current?.roofSnap ?? st.roofPlateSnap
     const mods: Module[] = []
+    const isThinRoofAdd = !removing && type === 'roof'
+    const roofIdx = isThinRoofAdd ? tileIndex(st.station.modules) : null
+    const thinRoofCfg = isThinRoofAdd ? { plateSnap: snap } : null
     for (const [x, y, z] of cells) {
       if (removing) {
         const roof = pieceAt(st.station.modules, x, y, z, type)
         if (roof) mods.push(roof)
+        continue
+      }
+      if (isThinRoofAdd) {
+        const roof = roofIdx!.get(`roof:${x},${y},${z}`)
+        if (roof?.x === x && roof.y === y) continue
+        mods.push({ id: `roof-preview-${x}-${y}-${z}`, type: 'roof', x, y, z, rot, w: 1, d: 1, cfg: thinRoofCfg! })
         continue
       }
       const made = centredModule(type, x, y, z, `roof-preview-${x}-${y}-${z}`, rot, type === 'stair-block' ? st.stairBlockHeight : width)

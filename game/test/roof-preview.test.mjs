@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createModule } from '../src/build/model.ts'
+import { checkModulePlacements } from '../src/build/validation.ts'
+import { equipmentReason, flatRoofFloorZ, outdoorSurfaceLift } from '../src/sim/placement.ts'
+import { placementSurface } from '../src/app/tools/placementSurface.ts'
 import { RoofModel } from '../src/render/models/pieces/RoofModel.ts'
 import { instanceRoofPreview } from '../src/render/roofPreview.ts'
 import { disposeObject } from '../src/render/models.ts'
@@ -146,4 +149,92 @@ test('candidate-only ghost meshing retains ramp filling above pending cells exac
     assert.deepEqual(geo.getIndex().array, expected[i].indices)
   }
   sys.clearShapeGhost()
+})
+
+test('thin roof batch validation matches per-tile equipmentReason and preview skips soffit hardware', () => {
+  const station = emptyStation()
+  station.cells = [{ x: 2, y: 2, z: 1, fill: 'solid' }]
+  const bench = createModule('bench', 3, 2, 0, 'bench-1')
+  station.modules = [bench]
+  const candidates = []
+  for (let x = 0; x < 6; x++) {
+    for (let y = 0; y < 6; y++) {
+      const m = { ...createModule('roof', x, y, 1, `r-${x}-${y}`), cfg: { plateSnap: 'lower' } }
+      candidates.push({ id: m.id, module: m, layer: true })
+    }
+  }
+  const batch = checkModulePlacements(station, candidates)
+  for (const { id, module } of candidates) {
+    const expected = equipmentReason(station.cells, station.modules, module, true)
+    assert.equal(batch.refused.get(id) ?? '', expected, `tile ${id}`)
+  }
+  assert.equal(batch.refused.get('r-2-2'), 'occupied', 'solid block refuses thin roof')
+  assert.equal(batch.refused.get('r-3-2'), 'occupied', 'overlapping module refuses thin roof')
+  assert.ok(batch.colliderIds.includes('bench-1'), 'overlapping module is named as collider')
+
+  const material = new THREE.MeshStandardMaterial()
+  const preview = new RoofModel({ detail: 'high', preview: true, mats: { steel: material }, finish: () => material })
+    .build({ ...createModule('roof', 0, 0, 0, 'r0'), cfg: { plateSnap: 'lower' } })
+  let meshes = 0, tris = 0
+  preview.traverse(o => {
+    if (o.isMesh) {
+      meshes++
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3
+    }
+  })
+  assert.equal(meshes, 1, 'thin roof preview emits only the flat slab mesh')
+  assert.equal(tris, 12, 'thin roof preview emits 12 triangles per tile')
+  disposeObject(preview)
+  material.dispose()
+})
+
+test('equipment and outdoor surfaces can be placed on top of flat thin roofs like ground', () => {
+  const station = emptyStation()
+  station.cells = []
+  const roofs = []
+  // 4x4 grid of upper thin roofs at z = 5 (top at z = 6.0)
+  for (let x = 0; x < 4; x++) {
+    for (let y = 0; y < 4; y++) {
+      roofs.push({ ...createModule('roof', x, y, 5, `ru-${x}-${y}`), cfg: { plateSnap: 'upper' } })
+    }
+  }
+  // 4x4 grid of lower thin roofs at z = 6 (top at z = 6.25 -> floorZ = 5, lift = 0.25)
+  for (let x = 10; x < 14; x++) {
+    for (let y = 0; y < 4; y++) {
+      roofs.push({ ...createModule('roof', x, y, 6, `rl-${x}-${y}`), cfg: { plateSnap: 'lower' } })
+    }
+  }
+  // 4x4 grid of default high thin roofs at z = 0 (top at z = 6.25 -> floorZ = 5, lift = 0.25)
+  for (let x = 20; x < 24; x++) {
+    for (let y = 0; y < 4; y++) {
+      roofs.push({ ...createModule('roof', x, y, 0, `rd-${x}-${y}`), cfg: {} })
+    }
+  }
+  station.modules = roofs
+
+  const acUpper = createModule('ac-unit', 1, 1, 5, 'ac-upper')
+  assert.equal(equipmentReason(station.cells, station.modules, acUpper), '', 'chiller stands on upper thin roof')
+  assert.equal(outdoorSurfaceLift(station.modules, acUpper), 0, 'upper thin roof needs zero lift')
+
+  const sidewalkUpper = createModule('sidewalk', 0, 0, 5, 'sw-upper')
+  assert.equal(equipmentReason(station.cells, station.modules, sidewalkUpper), '', 'sidewalk lays on upper thin roof')
+
+  const acLower = createModule('ac-unit', 11, 1, 5, 'ac-lower')
+  assert.equal(equipmentReason(station.cells, station.modules, acLower), '', 'chiller stands on lower thin roof')
+  assert.equal(outdoorSurfaceLift(station.modules, acLower), 0.25, 'lower thin roof lifts equipment by 0.25 m')
+
+  const acDefault = createModule('ac-unit', 21, 1, 5, 'ac-default')
+  assert.equal(equipmentReason(station.cells, station.modules, acDefault), '', 'chiller stands on default thin roof')
+  assert.equal(outdoorSurfaceLift(station.modules, acDefault), 0.25, 'default thin roof lifts equipment by 0.25 m')
+
+  const hitTop = placementSurface(station, 'ac-unit', {
+    cell: [1, 1, 6], place: [1, 1, 6], solid: true, normal: [0, 0, 1], point: [1.5, 1.5, 6.0], moduleId: 'ru-1-1',
+  })
+  assert.deepEqual(hitTop?.cell, [1, 1, 5])
+  assert.deepEqual(hitTop?.place, [1, 1, 6])
+  assert.equal(flatRoofFloorZ(roofs[0]), 5)
+
+  // Underside hit stays untouched so ceiling-hung fixtures still hang underneath
+  const underside = { cell: [1, 1, 5], place: [1, 1, 4], solid: true, normal: [0, 0, -1], point: [1.5, 1.5, 5.75], moduleId: 'ru-1-1' }
+  assert.equal(placementSurface(station, 'light', underside), underside)
 })

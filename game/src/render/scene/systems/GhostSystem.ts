@@ -931,7 +931,25 @@ export class GhostSystem extends SceneSystem {
    */
   setModulePreview(mod: Module | readonly Module[] | null, blocked = false, tintOverride?: number): void {
     const mods = mod ? (Array.isArray(mod) ? mod : [mod]) : []
-    const key = mods.length === 0 ? '' : `${this.movingModuleId ?? ''}:${mods.map(moduleGhostKey).join('|')}:${blocked ? 'x' : '-'}:${tintOverride ?? ''}`
+    const first = mods[0]
+    const uniformRoof = first !== undefined && first.type === 'roof' && mods.every(piece => piece.type === 'roof'
+      && piece.w === first.w && piece.d === first.d && piece.rot === first.rot
+      && piece.cfg.variant === first.cfg.variant && piece.cfg.plateSnap === first.cfg.plateSnap
+      && piece.cfg.finish === first.cfg.finish)
+    let key = ''
+    if (mods.length > 0) {
+      if (uniformRoof && mods.length > 1) {
+        let h = 2166136261
+        for (const piece of mods) {
+          h = Math.imul(h ^ (piece.x + 4096), 16777619)
+          h = Math.imul(h ^ (piece.y + 4096), 16777619)
+          h = Math.imul(h ^ (piece.z + 4096), 16777619)
+        }
+        key = `${this.movingModuleId ?? ''}:roof-batch:${mods.length}:${h >>> 0}:${moduleGhostKey(first)}:${blocked ? 'x' : '-'}:${tintOverride ?? ''}`
+      } else {
+        key = `${this.movingModuleId ?? ''}:${mods.map(moduleGhostKey).join('|')}:${blocked ? 'x' : '-'}:${tintOverride ?? ''}`
+      }
+    }
     if (key === this.previewKey && this.previewStation === this.ctx.stationData) return
     this.clearModulePreview()
     this.previewKey = key
@@ -944,12 +962,9 @@ export class GhostSystem extends SceneSystem {
     const data = this.previewDocument.resolve(this.ctx.stationData, mods, this.movingModuleId)
     const ctx = this.modelContext(data, mods, true, this.previewOwnedMats)
     const tint = blocked ? MODULE_GHOST_BAD : tintOverride === undefined ? MODULE_GHOST_TINT : new THREE.Color(tintOverride)
-    const first = mods[0]
     // Hover and a full run share the instanced shader, so the first movement
     // does not compile a second program after the single-tile hover (§9.5).
-    if (first.type === 'roof' && mods.every(piece => piece.type === 'roof'
-      && piece.w === first.w && piece.d === first.d && piece.rot === first.rot
-      && JSON.stringify(piece.cfg) === JSON.stringify(first.cfg))) {
+    if (uniformRoof) {
       const source = buildModule(first, ctx)
       if (source) {
         batchStaticModule(source, first.type)
@@ -958,7 +973,13 @@ export class GhostSystem extends SceneSystem {
         const root = instanceRoofPreview(source, mods)
         root.userData.previewInstances = true
         this.describePreview(root, first)
-        root.userData.levelZs = [...new Set(mods.flatMap(piece => moduleLevels(piece, this.ctx.levelBase, this.ctx.storeyHeight)))]
+        const uniqueZs = new Set<number>()
+        for (const piece of mods) uniqueZs.add(piece.z)
+        const levelSet = new Set<number>()
+        for (const z of uniqueZs) {
+          for (const lz of moduleLevels(z === first.z ? first : { ...first, z }, this.ctx.levelBase, this.ctx.storeyHeight)) levelSet.add(lz)
+        }
+        root.userData.levelZs = [...levelSet]
         for (const mesh of root.children) mesh.userData.previewLevels = moduleLevels({ ...first, z: mesh.userData.previewModuleZ }, this.ctx.levelBase, this.ctx.storeyHeight)
         this.previewGroup.add(root)
       }

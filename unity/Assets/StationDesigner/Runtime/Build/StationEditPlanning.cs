@@ -1567,7 +1567,8 @@ namespace Metro.Build {
                     return new StationPoint(hit.PlaceX, hit.PlaceY, hit.Z - 1);
                 }
                 bool onDualSurface = hit.Solid ||
-                    (index != null && StationFootprints.IsExitFloorAt(index, hit.X, hit.Y, hit.Z));
+                    (index != null && (StationFootprints.IsExitFloorAt(index, hit.X, hit.Y, hit.Z) ||
+                                       StationFootprints.IsFlatRoofFloorAt(index, hit.X, hit.Y, hit.Z)));
                 return onDualSurface
                     ? new StationPoint(hit.X, hit.Y, hit.Z)
                     : new StationPoint(hit.PlaceX, hit.PlaceY, hit.PlaceZ);
@@ -1594,7 +1595,8 @@ namespace Metro.Build {
                 return StationCeilingAim.Aim(index, request, pieceType);
             }
             bool onSurface = hit.Solid ||
-                (index != null && StationFootprints.IsExitFloorAt(index, hit.X, hit.Y, hit.Z));
+                (index != null && (StationFootprints.IsExitFloorAt(index, hit.X, hit.Y, hit.Z) ||
+                                   StationFootprints.IsFlatRoofFloorAt(index, hit.X, hit.Y, hit.Z)));
             return onSurface
                 ? new StationPoint(hit.X, hit.Y, hit.Z)
                 : new StationPoint(hit.PlaceX, hit.PlaceY, hit.PlaceZ);
@@ -1912,7 +1914,8 @@ namespace Metro.Build {
             if (string.Equals(draft.Type, "roof", StringComparison.Ordinal) &&
                 string.Equals(draft.Text("variant"), "canopy", StringComparison.Ordinal)) {
                 foreach (var post in StationRoofRules.PostCells(record)) {
-                    if (StationFootprints.IsSolidAt(index, post.X, post.Y, post.Z)) continue;
+                    if (StationFootprints.IsSolidAt(index, post.X, post.Y, post.Z) ||
+                        StationFootprints.IsFlatRoofFloorAt(index, post.X, post.Y, post.Z)) continue;
                     return "floor";
                 }
             }
@@ -1921,7 +1924,8 @@ namespace Metro.Build {
                 double lower = Math.Min(record.From.Value.Z, record.To.Value.Z);
                 foreach (var landing in StationRampRules.EscalatorLandings(record)) {
                     if (landing.Z == lower && !StationFootprints.IsSolidAt(index, landing.X, landing.Y, landing.Z) &&
-                        !StationFootprints.IsExitFloorAt(index, landing.X, landing.Y, landing.Z)) return "escalator-bases";
+                        !StationFootprints.IsExitFloorAt(index, landing.X, landing.Y, landing.Z) &&
+                        !StationFootprints.IsFlatRoofFloorAt(index, landing.X, landing.Y, landing.Z)) return "escalator-bases";
                 }
             }
             if (hung && !CeilingSupport(index, record, draft)) return "ceiling";
@@ -2016,6 +2020,149 @@ namespace Metro.Build {
         /// validation skips unrelated outdoor surfaces, other PSD covers, and distant
         /// coarse-bounded modules in O(M + W) instead of O(W × M).
         /// </summary>
+        /// <summary>
+        /// Fast batch planner for homogeneous 1×1 thin-roof drags: pre-filters candidate colliders
+        /// and track cells once for the drag's bounding box so per-tile validation is O(1) on open
+        /// cells while falling back to <see cref="ResolveWithPrefilteredColliders"/> whenever a
+        /// cell overlaps a Z-matching placed module.
+        /// </summary>
+        public static void PlanThinRoofBatch(
+            StationIndex index,
+            IReadOnlyList<StationCellKey> cells,
+            int rotation,
+            string plateSnap,
+            Func<StationCellKey, bool> isExistingRoof,
+            List<StationPlacementPlan> accepted,
+            List<StationPlacementPlan> refused) {
+            if (index == null || cells == null || cells.Count == 0) return;
+            string snap = plateSnap ?? "";
+            int z = cells[0].Z;
+            int minX = cells[0].X, maxX = cells[0].X, minY = cells[0].Y, maxY = cells[0].Y;
+            for (int i = 1; i < cells.Count; i++) {
+                var c = cells[i];
+                if (c.X < minX) minX = c.X;
+                if (c.X > maxX) maxX = c.X;
+                if (c.Y < minY) minY = c.Y;
+                if (c.Y > maxY) maxY = c.Y;
+            }
+            double boxZ0, boxZ1;
+            if (string.Equals(snap, "lower", StringComparison.Ordinal)) {
+                boxZ0 = z;
+                boxZ1 = z + 0.25;
+            } else if (string.Equals(snap, "upper", StringComparison.Ordinal)) {
+                boxZ0 = z + 0.75;
+                boxZ1 = z + 1.0;
+            } else {
+                boxZ0 = z + 6.0;
+                boxZ1 = z + 6.25;
+            }
+            const double eps = 1e-9;
+            int cellZ0 = (int)Math.Floor(boxZ0 + eps);
+            int cellZ1 = (int)Math.Ceiling(boxZ1 - eps) - 1;
+            var runBounds = new StationBox(minX, minY, boxZ0, maxX + 1, maxY + 1, boxZ1);
+            var candidates = CollectCandidateCollidersForBounds(index, "roof", false, runBounds);
+            Dictionary<StationCellKey, List<StationModuleRecord>> collidersByCell = null;
+            for (int i = 0; i < candidates.Count; i++) {
+                var placed = candidates[i];
+                if (!StationFootprints.TryClearance(placed, index, out var other, out _)) {
+                    // Preserve unverified/unsupported fallback for tiles near this module.
+                    collidersByCell ??= new Dictionary<StationCellKey, List<StationModuleRecord>>();
+                    var key = new StationCellKey(placed.X, placed.Y, 0);
+                    if (!collidersByCell.TryGetValue(key, out var list)) {
+                        list = new List<StationModuleRecord>();
+                        collidersByCell[key] = list;
+                    }
+                    list.Add(placed);
+                    continue;
+                }
+                if (other.IsEmpty || !runBounds.Overlaps(other, eps)) continue;
+                int cx0 = Math.Max(minX, (int)Math.Floor(other.X0));
+                int cx1 = Math.Min(maxX, (int)Math.Ceiling(other.X1) - 1);
+                int cy0 = Math.Max(minY, (int)Math.Floor(other.Y0));
+                int cy1 = Math.Min(maxY, (int)Math.Ceiling(other.Y1) - 1);
+                collidersByCell ??= new Dictionary<StationCellKey, List<StationModuleRecord>>();
+                for (int cx = cx0; cx <= cx1; cx++) {
+                    for (int cy = cy0; cy <= cy1; cy++) {
+                        var key = new StationCellKey(cx, cy, 0);
+                        if (!collidersByCell.TryGetValue(key, out var list)) {
+                            list = new List<StationModuleRecord>();
+                            collidersByCell[key] = list;
+                        }
+                        list.Add(placed);
+                    }
+                }
+            }
+            HashSet<StationCellKey> trackCells = null;
+            var tracks = index.ModulesOfType("track");
+            if (tracks.Count > 0) {
+                for (int i = 0; i < tracks.Count; i++) {
+                    var t = tracks[i];
+                    if (t == null || (t.Z != z && t.Z != z + 1)) continue;
+                    foreach (var pt in StationFootprints.TrackCells(t)) {
+                        int tx = (int)Math.Round(pt.X), ty = (int)Math.Round(pt.Y);
+                        if (tx < minX || tx > maxX || ty < minY || ty > maxY) continue;
+                        trackCells ??= new HashSet<StationCellKey>();
+                        trackCells.Add(new StationCellKey(tx, ty, 0));
+                    }
+                }
+            }
+            int nextSuffix = index.Document.ModuleCount + 1;
+            var seen = new HashSet<StationCellKey>();
+            for (int i = 0; i < cells.Count; i++) {
+                var cell = cells[i];
+                if (!seen.Add(cell)) continue;
+                if (isExistingRoof != null && isExistingRoof(cell)) continue;
+                while (index.GetModule("roof-" + nextSuffix) != null) nextSuffix++;
+                string id = "roof-" + nextSuffix++;
+                var cellKey2d = new StationCellKey(cell.X, cell.Y, 0);
+                if (collidersByCell != null && collidersByCell.TryGetValue(cellKey2d, out var localColliders)) {
+                    var req = new StationPlacementRequest {
+                        ToolType = "roof",
+                        Rotation = rotation,
+                        Width = 1,
+                        RoofPlateSnap = snap,
+                        Hit = new StationPlacementHit(cell.X, cell.Y, cell.Z, cell.X, cell.Y, cell.Z, false,
+                            new StationPoint(cell.X + 0.5, cell.Y + 0.5, cell.Z + 1), cell.Z + 1, new StationPoint(0, 0, 1)),
+                    };
+                    var resolved = ResolveWithPrefilteredColliders(index, req, localColliders);
+                    if (resolved.Candidate != null) resolved.Candidate.Id = id;
+                    if (resolved.Ok) accepted.Add(resolved); else refused.Add(resolved);
+                    continue;
+                }
+                string reason = "";
+                for (int cz = cellZ0; cz <= cellZ1; cz++) {
+                    var solid = index.GetCell(cell.X, cell.Y, cz);
+                    if (solid != null && solid.IsSolid) { reason = "occupied"; break; }
+                }
+                if (reason.Length == 0) {
+                    var authored = index.GetCell(cell.X, cell.Y, z);
+                    if ((authored != null && authored.IsSolid && string.Equals(authored.FinishTop, "floor.track", StringComparison.Ordinal)) ||
+                        (trackCells != null && trackCells.Contains(cellKey2d))) {
+                        reason = "track";
+                    }
+                }
+                var draft = new StationEditDraft {
+                    Id = id,
+                    Type = "roof",
+                    X = cell.X,
+                    Y = cell.Y,
+                    Z = cell.Z,
+                    Width = 1,
+                    Depth = 1,
+                    Rotation = StationFootprints.NormRot(rotation),
+                };
+                if (snap.Length > 0) draft.Set("plateSnap", snap);
+                var plan = new StationPlacementPlan {
+                    Reason = reason,
+                    Candidate = draft,
+                    CellX = cell.X,
+                    CellY = cell.Y,
+                    CellZ = cell.Z,
+                };
+                if (plan.Ok) accepted.Add(plan); else refused.Add(plan);
+            }
+        }
+
         internal static List<StationModuleRecord> CollectCandidateCollidersForBounds(
             StationIndex index,
             string candidateType,

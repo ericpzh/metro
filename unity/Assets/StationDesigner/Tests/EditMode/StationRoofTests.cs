@@ -295,5 +295,69 @@ namespace Metro.EditModeTests {
             Assert.AreEqual("ceil.metal", host.Index.GetModule("r20").Config.Text("finish"));
             Assert.AreEqual("", host.Index.GetModule("otherZ").Config.Text("finish"));
         }
+
+        [Test]
+        public void ThinRoofBatchPlannerMatchesPerTileResolve() {
+            var patch = new StationCellPatch();
+            patch.Add(StationCellWrite.Set(new StationCellKey(4, 4, 1), false));
+            var bench = new StationEditDraft { Id = "bench-roof-block", Type = "bench", X = 5, Y = 4, Z = 0, Width = 1, Depth = 1 };
+            patch.AddModule(bench);
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, patch, "seed roof obstacle", null, out _, out var code), code);
+
+            var cells = new System.Collections.Generic.List<StationCellKey>();
+            for (int x = 3; x <= 6; x++) {
+                for (int y = 3; y <= 6; y++) {
+                    cells.Add(new StationCellKey(x, y, 1));
+                }
+            }
+            var accepted = new System.Collections.Generic.List<StationPlacementPlan>();
+            var refused = new System.Collections.Generic.List<StationPlacementPlan>();
+            StationModulePlacement.PlanThinRoofBatch(host.Index, cells, 0, "lower", null, accepted, refused);
+
+            var batchByCell = new System.Collections.Generic.Dictionary<StationCellKey, string>();
+            foreach (var p in accepted) batchByCell[new StationCellKey(p.CellX, p.CellY, p.CellZ)] = "";
+            foreach (var p in refused) batchByCell[new StationCellKey(p.CellX, p.CellY, p.CellZ)] = p.Reason ?? "";
+
+            foreach (var cell in cells) {
+                var single = StationModulePlacement.Resolve(host.Index, Request(cell.X, cell.Y, cell.Z, "lower"));
+                Assert.AreEqual(single.Reason ?? "", batchByCell[cell], $"cell {cell}");
+            }
+            Assert.AreEqual("occupied", batchByCell[new StationCellKey(4, 4, 1)]);
+            Assert.AreEqual("occupied", batchByCell[new StationCellKey(5, 4, 1)]);
+        }
+
+        [Test]
+        public void EquipmentCanBePlacedOnTopOfFlatThinRoofsLikeGround() {
+            var patch = new StationCellPatch();
+            for (int x = 2; x <= 6; x++) {
+                for (int y = 2; y <= 6; y++) {
+                    var upper = new StationEditDraft { Id = $"ru-{x}-{y}", Type = "roof", X = x, Y = y, Z = 5, Width = 1, Depth = 1 };
+                    upper.Set("plateSnap", "upper");
+                    patch.AddModule(upper);
+                    var lower = new StationEditDraft { Id = $"rl-{x}-{y}", Type = "roof", X = x + 10, Y = y, Z = 6, Width = 1, Depth = 1 };
+                    lower.Set("plateSnap", "lower");
+                    patch.AddModule(lower);
+                }
+            }
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, patch, "seed flat roofs", null, out _, out var code), code);
+
+            var upperReq = new StationPlacementRequest {
+                ToolType = "ac-unit",
+                Rotation = 0,
+                Hit = new StationPlacementHit(4, 4, 5, 4, 4, 6, true, new StationPoint(4.5, 4.5, 6), 6, new StationPoint(0, 0, 1)),
+            };
+            var upperPlan = StationModulePlacement.Resolve(host.Index, upperReq);
+            Assert.IsTrue(upperPlan.Ok, upperPlan.Reason);
+            Assert.AreEqual(5, upperPlan.Candidate.Z);
+
+            var lowerReq = new StationPlacementRequest {
+                ToolType = "ac-unit",
+                Rotation = 0,
+                Hit = new StationPlacementHit(14, 4, 5, 14, 4, 6, true, new StationPoint(14.5, 4.5, 6.25), 6, new StationPoint(0, 0, 1)),
+            };
+            var lowerPlan = StationModulePlacement.Resolve(host.Index, lowerReq);
+            Assert.IsTrue(lowerPlan.Ok, lowerPlan.Reason);
+            Assert.AreEqual(5, lowerPlan.Candidate.Z);
+        }
     }
 }

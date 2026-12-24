@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Metro.Build;
 using UnityEngine;
 
@@ -66,6 +67,51 @@ namespace Metro.App {
         static StationCellKey aim;
         static bool hasAim;
 
+        sealed class RoofIndex {
+            public readonly Dictionary<StationCellKey, StationModuleRecord> StairBlocks = new Dictionary<StationCellKey, StationModuleRecord>();
+            public readonly Dictionary<(string Tile, StationCellKey Cell), StationModuleRecord> ByTile = new Dictionary<(string, StationCellKey), StationModuleRecord>();
+            public readonly Dictionary<StationCellKey, StationModuleRecord> AnyRoof = new Dictionary<StationCellKey, StationModuleRecord>();
+        }
+
+        static readonly ConditionalWeakTable<StationIndex, RoofIndex> roofIndexes = new ConditionalWeakTable<StationIndex, RoofIndex>();
+
+        static RoofIndex IndexOf(StationIndex index) {
+            if (index == null) return null;
+            if (roofIndexes.TryGetValue(index, out var cached)) return cached;
+            var built = new RoofIndex();
+            var roofs = index.ModulesOfType("roof");
+            for (int i = 0; i < roofs.Count; i++) {
+                var module = roofs[i];
+                if (module == null) continue;
+                string tile = TileOf(module);
+                if (!StationRoofRules.IsVariant(module.Config.Text("variant")) && module.Width <= 1 && module.Depth <= 1) {
+                    var key = new StationCellKey(module.X, module.Y, module.Z);
+                    if (!built.AnyRoof.ContainsKey(key)) built.AnyRoof[key] = module;
+                    var tk = (tile, key);
+                    if (!built.ByTile.ContainsKey(tk)) built.ByTile[tk] = module;
+                } else {
+                    foreach (var point in StationFootprints.TrackCells(module)) {
+                        var key = new StationCellKey((int)Math.Round(point.X), (int)Math.Round(point.Y), module.Z);
+                        if (!built.AnyRoof.ContainsKey(key)) built.AnyRoof[key] = module;
+                        var tk = (tile, key);
+                        if (!built.ByTile.ContainsKey(tk)) built.ByTile[tk] = module;
+                    }
+                }
+            }
+            var stairs = index.ModulesOfType("stair");
+            for (int i = 0; i < stairs.Count; i++) {
+                var module = stairs[i];
+                if (!IsStairBlock(module)) continue;
+                var key = new StationCellKey(module.X, module.Y, module.Z);
+                if (!built.StairBlocks.ContainsKey(key)) built.StairBlocks[key] = module;
+            }
+            roofIndexes.Add(index, built);
+            return built;
+        }
+
+        static StationIndex lastPlanIndex;
+        static string lastPlanKey = "";
+
         /// <summary>The batch the release would lay (one plan per aimed cell).</summary>
         public static IReadOnlyList<StationPlacementPlan> Accepted => accepted;
         /// <summary>The batch the release would refuse (drawn red beside the accepted ones).</summary>
@@ -95,6 +141,8 @@ namespace Metro.App {
             accepted.Clear();
             refused.Clear();
             hasAim = false;
+            lastPlanIndex = null;
+            lastPlanKey = "";
         }
 
         // -------------------------------------------------------------------- aim
@@ -348,6 +396,8 @@ namespace Metro.App {
             hasAim = false;
             accepted.Clear();
             refused.Clear();
+            lastPlanIndex = null;
+            lastPlanKey = "";
             if (gesture == null) StationEditSession.Plan = null;
         }
 
@@ -357,9 +407,21 @@ namespace Metro.App {
         static void Plan(StationGameHost host, StationPointerEvent pointer) {
             var current = gesture;
             if (current != null) {
+                bool dragging = current.Dragging(pointer);
+                string key = string.Concat(
+                    current.TileType, "|", current.Remove ? "1" : "0", "|", dragging ? "1" : "0", "|",
+                    current.Anchor.X, ",", current.Anchor.Y, ",", current.Anchor.Z, "|",
+                    current.Target.X, ",", current.Target.Y, ",", current.Target.Z, "|",
+                    current.Rotation, "|", current.RoofWidth, "|", current.PlateSnap, "|", current.BlockHeight);
+                if (ReferenceEquals(lastPlanIndex, host.Index) && string.Equals(lastPlanKey, key, StringComparison.Ordinal))
+                    return;
+                lastPlanIndex = host.Index;
+                lastPlanKey = key;
                 PlanCells(host, current, Cells(current, pointer), pointer);
                 return;
             }
+            lastPlanIndex = null;
+            lastPlanKey = "";
             if (!hasAim) { accepted.Clear(); refused.Clear(); return; }
             var tileType = StationToolSelection.Setting("moduleType");
             ReadSettings(out var rotation, out var width, out var snap);
@@ -376,8 +438,48 @@ namespace Metro.App {
             accepted.Clear();
             refused.Clear();
             if (host?.Index == null) return;
+            var roofIdx = IndexOf(host.Index);
+            if (!current.Remove && string.Equals(current.TileType, "roof", StringComparison.Ordinal) && cells.Count > 1) {
+                if (cells.Count > StationCellPlanner.MaxDragCells) {
+                    int cap = StationCellPlanner.MaxDragCells;
+                    for (int i = 0; i < cap; i++) {
+                        var cell = cells[i];
+                        var draft = new StationEditDraft {
+                            Id = "roof-over-" + i,
+                            Type = "roof",
+                            X = cell.X,
+                            Y = cell.Y,
+                            Z = cell.Z,
+                            Width = 1,
+                            Depth = 1,
+                            Rotation = StationFootprints.NormRot(current.Rotation),
+                        };
+                        if (!string.IsNullOrEmpty(current.PlateSnap)) draft.Set("plateSnap", current.PlateSnap);
+                        refused.Add(new StationPlacementPlan {
+                            Reason = "over-limit",
+                            Candidate = draft,
+                            CellX = cell.X,
+                            CellY = cell.Y,
+                            CellZ = cell.Z,
+                        });
+                    }
+                    _ = pointer;
+                    return;
+                }
+                StationModulePlacement.PlanThinRoofBatch(
+                    host.Index,
+                    cells,
+                    current.Rotation,
+                    current.PlateSnap,
+                    cell => roofIdx != null && roofIdx.AnyRoof.ContainsKey(cell),
+                    accepted,
+                    refused);
+                _ = pointer;
+                return;
+            }
             var taken = new HashSet<string>(StringComparer.Ordinal);
             var claimed = new HashSet<StationCellKey>();
+            int nextSuffix = host.Index.Document.ModuleCount + 1;
             foreach (var cell in cells) {
                 if (current.Remove) {
                     var piece = RoofAt(host.Index, cell, current.TileType);
@@ -401,7 +503,7 @@ namespace Metro.App {
                 foreach (var cellKey in footprint) if (claimed.Contains(cellKey)) overlapsPlanned = true;
                 if (overlapsPlanned) continue;
                 foreach (var cellKey in footprint) claimed.Add(cellKey);
-                plan.Candidate.Id = NextTileId(host.Index, taken, plan.Candidate.Type, plan.Candidate.Id);
+                plan.Candidate.Id = NextTileId(host.Index, taken, plan.Candidate.Type, plan.Candidate.Id, ref nextSuffix);
                 if (plan.Ok) accepted.Add(plan); else refused.Add(plan);
             }
             _ = pointer;
@@ -455,8 +557,9 @@ namespace Metro.App {
             // A thin plate fills its rectangle immediately on travel (`TileEquipmentTool.cells`).
             int x0 = Math.Min(current.Anchor.X, current.Target.X), x1 = Math.Max(current.Anchor.X, current.Target.X);
             int y0 = Math.Min(current.Anchor.Y, current.Target.Y), y1 = Math.Max(current.Anchor.Y, current.Target.Y);
-            for (int x = x0; x <= x1; x++) {
-                for (int y = y0; y <= y1; y++) {
+            int cap = StationCellPlanner.MaxDragCells + 1;
+            for (int x = x0; x <= x1 && cells.Count < cap; x++) {
+                for (int y = y0; y <= y1 && cells.Count < cap; y++) {
                     if (x == current.Anchor.X && y == current.Anchor.Y) continue;
                     cells.Add(new StationCellKey(x, y, z));
                 }
@@ -480,24 +583,15 @@ namespace Metro.App {
 
         /// <summary>The placed tile whose footprint holds this cell, of the same family.</summary>
         static StationModuleRecord RoofAt(StationIndex index, StationCellKey cell, string tileType) {
-            if (index == null) return null;
-            foreach (var module in index.Document.Modules) {
-                if (module == null) continue;
-                if (tileType == "stair-block") {
-                    if (IsStairBlock(module) && module.X == cell.X && module.Y == cell.Y && module.Z == cell.Z)
-                        return module;
-                    continue;
-                }
-                if (module.Type != "roof") continue;
-                if (module.Z != cell.Z) continue;
-                if (!string.Equals(TileOf(module), tileType, StringComparison.Ordinal) &&
-                    !string.Equals(tileType, "roof", StringComparison.Ordinal)) continue;
-                foreach (var point in StationFootprints.TrackCells(module)) {
-                    if ((int)Math.Round(point.X) != cell.X || (int)Math.Round(point.Y) != cell.Y) continue;
-                    return module;
-                }
+            var roofIdx = IndexOf(index);
+            if (roofIdx == null) return null;
+            if (tileType == "stair-block") {
+                return roofIdx.StairBlocks.TryGetValue(cell, out var stair) ? stair : null;
             }
-            return null;
+            if (string.Equals(tileType, "roof", StringComparison.Ordinal)) {
+                return roofIdx.AnyRoof.TryGetValue(cell, out var any) ? any : null;
+            }
+            return roofIdx.ByTile.TryGetValue((tileType ?? "", cell), out var matched) ? matched : null;
         }
 
         /// <summary>The roof piece under the pointer, for a secondary press (`pickRoof`).</summary>
@@ -538,14 +632,13 @@ namespace Metro.App {
         static int TileRotation(string type, int rotation) =>
             type == "stair-block" ? StationFootprints.NormRot(1 - rotation) : rotation;
 
-        static string NextTileId(StationIndex index, HashSet<string> taken, string type, string fallback) {
+        static string NextTileId(StationIndex index, HashSet<string> taken, string type, string fallback, ref int nextSuffix) {
             if (!string.IsNullOrEmpty(fallback) && !taken.Contains(fallback) && index.GetModule(fallback) == null) {
                 taken.Add(fallback);
                 return fallback;
             }
-            int n = index.Document.ModuleCount + 1;
-            while (index.GetModule(type + "-" + n) != null || taken.Contains(type + "-" + n)) n++;
-            var id = type + "-" + n;
+            while (index.GetModule(type + "-" + nextSuffix) != null || taken.Contains(type + "-" + nextSuffix)) nextSuffix++;
+            var id = type + "-" + nextSuffix++;
             taken.Add(id);
             return id;
         }

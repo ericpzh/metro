@@ -47,9 +47,9 @@ export class RoofModel extends PieceBuilder {
     const finishId = mod.cfg.finish ?? DEFAULT_ROOF_FINISH
     const isRoofTiles = finishBaseId(finishId) === 'roof.tile'
     const mat = this.ctx.finish(finishId)
-    const metal = this.ctx.mats.steel
-    const darkSteel = this.ctx.mats.darkSteel ?? metal
-    const black = this.ctx.mats.black ?? darkSteel
+    const metal = this.ctx.mats?.steel
+    const darkSteel = this.ctx.mats?.darkSteel ?? metal
+    const black = this.ctx.mats?.black ?? darkSteel
 
     if (!mod.cfg.variant) {
       const z = mod.cfg.plateSnap === 'lower'
@@ -59,7 +59,9 @@ export class RoofModel extends PieceBuilder {
       if (isLowDetail()) trimToZFaces(flatSlab)
       // Modular ceiling/roof tile perimeter trim, expansion reveal grooves, and soffit fasteners
       // strictly inside the canonical `w × d` tile footprint (adjacent tiles butt cleanly).
-      if (atLeastBalanced()) {
+      // Translucent drag/hover previews skip sub-centimetre soffit hardware so large 10k-tile
+      // thin-roof drags stay 12 tris/tile (1 draw per bucket) instead of 476 tris/tile (4 draws).
+      if (atLeastBalanced() && !this.ctx.preview && metal) {
         const hw = new DisplayFrameHardware()
         const zTop = z + ROOF_THICKNESS / 2
         const zBot = z - ROOF_THICKNESS / 2

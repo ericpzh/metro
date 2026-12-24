@@ -989,6 +989,30 @@ For elevator (`lift`) signage, stickers, and round push buttons, keep Web (`game
   overhead ceiling was just removed in place with `ceilingAnchored: true`).
   Verify with Web `ceiling-fitting-clearance.test.mjs` and Unity
   `StationCeilingMountTests`.
+- **Flat thin roof drag batching & rooftop floor placement**: Large-area
+  1×1 thin roof (`type: 'roof'`, no variant) drags match `block` drag
+  performance across both runtimes — Web validates homogeneous batches via
+  `checkThinRoofBatch` (`sim/placement.ts` + `solidCellKeySet`, single
+  `collisionCandidates` pass), skips sub-centimetre soffit hardware on
+  `ctx.preview` (`RoofModel.ts`), avoids per-tile `Matrix4` clones and
+  `JSON.stringify` keys (`roofPreview.ts`, `moduleGhostKey.ts`,
+  `GhostSystem.ts`), and throttles drags `> 64` tiles to 50 ms
+  (`TileEquipmentTool.ts`); Unity caches `RoofAt` per `StationIndex`, routes
+  multi-tile thin-roof adds through `StationModulePlacement.PlanThinRoofBatch`
+  (`StationEditPlanning.cs` / `StationRoofTool.cs`), and batches multi-tile
+  thin-roof previews into retained dynamic `surfaceFillBatch` /
+  `surfaceRefusedBatch` meshes (`StationPlacementPreview.cs`). Flat thin roofs
+  also act as floor support for floor-standing equipment and (`plateSnap:
+  'upper'` only) outdoor surfaces via `flatRoofFloorZ` / `flatRoofFloorLift` /
+  `flatRoofFloorAt` (`sim/placement.ts`, `placementSurface.ts`) and Unity
+  `StationFootprints.FlatRoofFloorZ` / `FlatRoofFloorLift` / `IsFlatRoofFloorAt`
+  (`StationEditPlanning.cs`, `StationSurfacePlanning.cs`,
+  `StationPointerRouter.cs`, `StationOutdoorSurfaceLift.cs`): `upper` sits
+  flush at `roof.z` (`0 m` lift), while `lower` (`roof.z - 1`) and default
+  (`roof.z + 5`) lift floor equipment by `+0.25 m` (`ROOF_THICKNESS`) in both
+  collision envelopes and rendering while leaving underside ceiling hits
+  untouched. Verify with Web `roof-preview.test.mjs` and Unity
+  `StationRoofTests`.
 - **Deterministic regressions & diff audit**: Pair every behavior change with
   deterministic regressions in its owning suite, run the full owning suite
   (plus targeted browser checks for UI/render changes), and review

@@ -23,7 +23,7 @@ import { msg } from '../sim/i18n.ts'
 //
 // Pure data — no three, no DOM, no store.
 
-import { blockReason, blockerLabels, cutCourseReason, equipmentReason, equipmentRefusalNotice, placementColliders } from '../sim/placement.ts'
+import { blockReason, blockerLabels, checkThinRoofBatch, cutCourseReason, equipmentReason, equipmentRefusalNotice, placementColliders } from '../sim/placement.ts'
 import type { BlockRefusal, EquipmentRefusal } from '../sim/placement.ts'
 import { blockIndex } from '../sim/blockIndex.ts'
 import type { BlockIndex } from '../sim/blockIndex.ts'
@@ -166,6 +166,27 @@ export function checkModulePlacements(
   candidates: ReadonlyArray<{ id: string; module: Module; layer?: boolean }>,
 ): PlacementPreview {
   const out = newPreview()
+  const fastRoofs = checkThinRoofBatch(station.cells, station.modules, candidates)
+  if (fastRoofs) {
+    const seenColliders = new Set<string>()
+    for (const { id, module, reason, blockers } of fastRoofs) {
+      out.cells.push([module.x, module.y, module.z])
+      if (reason === '') {
+        out.accepted.push(id)
+        out.acceptedCells.push([module.x, module.y, module.z])
+      } else {
+        out.refused.set(id, reason)
+        out.blockedCells.push([module.x, module.y, module.z])
+        for (const b of blockers) {
+          if (!seenColliders.has(b.id)) {
+            seenColliders.add(b.id)
+            out.colliderIds.push(b.id)
+          }
+        }
+      }
+    }
+    return out
+  }
   for (const { id, module, layer } of candidates) {
     const reason = equipmentReason(station.cells, station.modules, module, layer)
     const blockers = reason === '' ? [] : placementColliders(station.modules, module, station.cells)

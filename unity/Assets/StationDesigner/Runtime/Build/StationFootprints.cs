@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Metro.Build {
@@ -667,6 +668,62 @@ namespace Metro.Build {
             return true;
         }
 
+        static readonly ConditionalWeakTable<StationIndex, Dictionary<StationCellKey, double>> FlatRoofFloorCache =
+            new ConditionalWeakTable<StationIndex, Dictionary<StationCellKey, double>>();
+
+        /// <summary>Floor-support level Z for equipment standing on top of a flat thin roof.</summary>
+        public static int FlatRoofFloorZ(StationModuleRecord roof) {
+            if (roof == null) return 0;
+            string snap = roof.Config.Text("plateSnap");
+            if (string.Equals(snap, "upper", StringComparison.Ordinal)) return roof.Z;
+            if (string.Equals(snap, "lower", StringComparison.Ordinal)) return roof.Z - 1;
+            return roof.Z + 5;
+        }
+
+        /// <summary>Floor-support level Z for a raw <see cref="ModuleFacts"/> flat thin roof.</summary>
+        public static int FlatRoofFloorZ(ModuleFacts roof) {
+            if (roof == null) return 0;
+            string snap = roof.Config.Text("plateSnap");
+            if (string.Equals(snap, "upper", StringComparison.Ordinal)) return roof.Z;
+            if (string.Equals(snap, "lower", StringComparison.Ordinal)) return roof.Z - 1;
+            return roof.Z + 5;
+        }
+
+        static Dictionary<StationCellKey, double> FlatRoofFloorMap(StationIndex index) {
+            if (index == null) return null;
+            if (FlatRoofFloorCache.TryGetValue(index, out var cached)) return cached;
+            var roofs = index.ModulesOfType("roof");
+            var map = new Dictionary<StationCellKey, double>();
+            for (int i = 0; i < roofs.Count; i++) {
+                var m = roofs[i];
+                if (m == null || StationRoofRules.IsVariant(m.Config.Text("variant"))) continue;
+                int fz = FlatRoofFloorZ(m);
+                double lift = string.Equals(m.Config.Text("plateSnap"), "upper", StringComparison.Ordinal) ? 0.0 : 0.25;
+                if (m.Width <= 1 && m.Depth <= 1) {
+                    var key = new StationCellKey(m.X, m.Y, fz);
+                    if (!map.TryGetValue(key, out var prev) || lift > prev) map[key] = lift;
+                } else {
+                    foreach (var pt in TrackCells(m)) {
+                        var key = new StationCellKey((int)Math.Round(pt.X), (int)Math.Round(pt.Y), fz);
+                        if (!map.TryGetValue(key, out var prev) || lift > prev) map[key] = lift;
+                    }
+                }
+            }
+            FlatRoofFloorCache.Add(index, map);
+            return map;
+        }
+
+        /// <summary>Vertical lift (<c>0</c> for upper, <c>0.25</c> for lower/default) if a flat thin roof supports <c>(x, y, z)</c>, else <c>-1</c>.</summary>
+        public static double FlatRoofFloorLift(StationIndex index, int x, int y, int z) {
+            var map = FlatRoofFloorMap(index);
+            if (map == null || map.Count == 0) return -1.0;
+            return map.TryGetValue(new StationCellKey(x, y, z), out var lift) ? lift : -1.0;
+        }
+
+        /// <summary>True when a flat thin roof provides floor support for a piece anchored at <c>(x, y, z)</c>.</summary>
+        public static bool IsFlatRoofFloorAt(StationIndex index, int x, int y, int z) =>
+            FlatRoofFloorLift(index, x, y, z) >= 0.0;
+
         /// <summary>True when an exit head-house lays floor over the cell at its own level.</summary>
         public static bool IsExitFloorAt(StationIndex index, int x, int y, int z) {
             if (index == null) return false;
@@ -818,6 +875,7 @@ namespace Metro.Build {
                 int x = (int)Math.Round(cell.X), y = (int)Math.Round(cell.Y);
                 return IsSolidAt(index, x, y, module.Z) ||
                        IsExitFloorAt(index, x, y, module.Z) ||
+                       IsFlatRoofFloorAt(index, x, y, module.Z) ||
                        (module.Z == 0 && !IsGroundHole(index, x, y)) ||
                        (floorCurtain && CurtainStackSupportedCell(index, x, y, module.Z, module.Rotation, module.Id, curtainAlign));
             }
@@ -1380,7 +1438,34 @@ namespace Metro.Build {
                 box = new StationBox(m.X, m.Y, hungCeiling - 3, m.X + 1, m.Y + 1, hungCeiling);
                 return true;
             }
-            return TryClearance(m, out box, out unsupported);
+            if (!TryClearance(m, out box, out unsupported)) return false;
+            if (m != null && index != null && !box.IsEmpty && Math.Abs(box.Z0 - (m.Z + 1)) <= 0.01 &&
+                !IsCeilingHung(m) && !IsWallMounted(m) &&
+                m.Type != "roof" && m.Type != "road" && m.Type != "track" &&
+                m.Type != "stair" && m.Type != "escalator" && m.Type != "walkway" && m.Type != "lift" &&
+                m.Type != "sidewalk" && m.Type != "lawn" &&
+                !(m.Type == "exit" && StationExitSnapping.IsHeadHouse(m))) {
+                var roofMap = FlatRoofFloorMap(index);
+                if (roofMap != null && roofMap.Count > 0) {
+                    int minX = (int)Math.Floor(box.X0), maxX = (int)Math.Ceiling(box.X1);
+                    int minY = (int)Math.Floor(box.Y0), maxY = (int)Math.Ceiling(box.Y1);
+                    double lift = 0.0;
+                    for (int x = minX; x < maxX && lift <= 0.0; x++) {
+                        for (int y = minY; y < maxY; y++) {
+                            if (roofMap.TryGetValue(new StationCellKey(x, y, m.Z), out var cellLift) && cellLift > 0.0) {
+                                lift = cellLift;
+                                break;
+                            }
+                        }
+                    }
+                    if (lift > 0.0) {
+                        box = IsFloorCurtain(m)
+                            ? new StationBox(box.X0, box.Y0, box.Z0 + lift, box.X1, box.Y1, box.Z1)
+                            : new StationBox(box.X0, box.Y0, box.Z0 + lift, box.X1, box.Y1, box.Z1 + lift);
+                    }
+                }
+            }
+            return true;
         }
 
         /// <summary>The shallow body of a light or vent hung at <paramref name="ceiling"/> (document Z).</summary>

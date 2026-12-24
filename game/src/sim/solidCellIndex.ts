@@ -1,9 +1,22 @@
-import type { Cell } from './types.ts'
+import { packKey, type Cell } from './types.ts'
 import { registerDocumentCache } from './documentCaches.ts'
 
 interface Bounds { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
 const SIZE = 16
 const indexes = new WeakMap<readonly Cell[], Map<string, Cell[]>>()
+const solidKeys = new WeakMap<readonly Cell[], Set<number>>()
+
+export function solidCellKeySet(cells: readonly Cell[]): Set<number> {
+  let keys = solidKeys.get(cells)
+  if (!keys) {
+    keys = new Set<number>()
+    for (const cell of cells) {
+      if (cell.fill === 'solid') keys.add(packKey(cell.x, cell.y, cell.z))
+    }
+    solidKeys.set(cells, keys)
+  }
+  return keys
+}
 
 function indexOf(cells: readonly Cell[]): Map<string, Cell[]> {
   let index = indexes.get(cells)
@@ -53,5 +66,8 @@ export function* solidCellsInBounds(cells: readonly Cell[], box: Bounds): Iterab
 }
 
 registerDocumentCache((cells, _modules, liveCells) => {
-  if (cells !== liveCells) indexes.delete(cells)
+  if (cells !== liveCells) {
+    indexes.delete(cells)
+    solidKeys.delete(cells)
+  }
 })

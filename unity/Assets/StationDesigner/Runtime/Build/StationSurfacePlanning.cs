@@ -289,7 +289,8 @@ namespace Metro.Build {
             if (world.IsSolid(cell.X, cell.Y, cell.Z + 1)) return StationSurfaceRefusal.Occupied;
             bool floor = world.IsSolid(cell.X, cell.Y, cell.Z) ||
                          world.IsGround(cell.X, cell.Y, cell.Z) ||
-                         world.IsExitFloor(cell.X, cell.Y, cell.Z);
+                         world.IsExitFloor(cell.X, cell.Y, cell.Z) ||
+                         StationFootprints.FlatRoofFloorLift(world.Index, cell.X, cell.Y, cell.Z) == 0.0;
             if (!floor) return StationSurfaceRefusal.Floor;
             if (world.IsTrackCell(cell.X, cell.Y, cell.Z)) return StationSurfaceRefusal.Track;
             return StationSurfaceRefusal.None;

@@ -32,6 +32,20 @@ Web, Windows i7-14700KF, headless Chromium with SwiftShader, 1400 × 900 browser
 
 The erase preview draws the placed casing bounds with a single box. It neither builds the interior and track mesh nor edits the document. The prior preview path rebuilt and batched the full tunnel model on hover and took 96.2 ms median inside `setModulePreview` (122.6 ms to the second animation frame). Release still performs a structural rail edit. Keep the Web timing separate from Unity, which also uses a bounds highlight for round tunnels. Raw trials and the CDP harness are under `.preview/perf/tunnel-delete/` (`before.json`, `after.json`, `measure.mjs`).
 
+## Large-area thin roof drag (Web & Unity)
+
+Web (Node 24.15.0 headless benchmark on `tianhe-station.json`, 146,940 cells, 77,418 modules, dense region centred at `(69, -51, z = 0)`, High detail, warm caches). Comparing `checkBlockCells` vs `checkModulePlacements` and `instanceRoofPreview` for `30×30`, `60×60`, and `100×100` (`plateSnap: 'lower'`) thin roof drags:
+
+| Drag area | `block` check | `roof` check before → after | `instanceRoofPreview` before → after | Preview tris (10k, High) |
+|---|---:|---:|---:|---:|
+| 30×30 (900) | 0.4 ms | 19.9 ms → **0.6 ms** (**33×**) | 5.6 ms → **1.1 ms** | — |
+| 60×60 (3,600) | 1.6 ms | 48.6 ms → **2.2 ms** (**22×**) | 2.1 ms → **1.7 ms** | — |
+| 100×100 (10,000) | 4.0 ms | 81.6 ms → **2.7 ms** (**30×**) | 8.8 ms → **1.2 ms** (**7.3×**) | 4,760,000 → **120,000** (**40×**) |
+
+Root causes fixed on Web: (1) `RoofModel.ts` skipped sub-centimetre `DisplayFrameHardware` screws/grooves when `ctx.preview && !mod.cfg.variant` (476 → 12 tris/tile, 4 → 1 mesh per spatial bucket), and `roofPreview.ts` replaced per-tile `Matrix4.clone()` with flat coordinate offsets; (2) `TileEquipmentTool.ts` throttles large roof drags (`count > 64`) via `deferPreview` (50 ms cadence matching `BlockTool`) and builds thin-roof preview candidates directly without per-tile `createModule`; (3) `sim/placement.ts` `checkThinRoofBatch` (used by `build/validation.ts` `checkModulePlacements`) queries `collisionCandidates` once for the drag's bounding box and checks solid cells via `solidCellKeySet` (`O(1)` integer `packKey` lookup) with `placementColliders` fallback only on overlapping cells (`0` mismatches on 900 dense Tianhe tiles); (4) `moduleGhostKey.ts` and `GhostSystem.ts` replaced per-tile `JSON.stringify` with direct field comparisons and an FNV-1a batch key + deduplicated `levelZs`.
+
+Root causes fixed on Unity (`StationRoofTool.cs`, `StationEditPlanning.cs`, `StationPlacementPreview.cs`): (1) `StationPlacementPreview.ShowModules` now batches multi-tile thin-roof previews into the retained dynamic `surfaceFillBatch`/`surfaceRefusedBatch` meshes (1 draw call each, zero per-tile prefab `GameObject` instantiation/destruction) with an FNV-1a batch key; (2) `StationRoofTool` caches `RoofAt` per `StationIndex` via `ConditionalWeakTable` (replacing the `O(N × M)` full-module scan), caches unchanged drag aims, caps `Cells` at `MaxDragCells + 1`, and routes multi-tile thin-roof adds through `StationModulePlacement.PlanThinRoofBatch` (single `CollectCandidateCollidersForBounds` pass + `O(1)` solid/track checks + running `nextSuffix`).
+
 ## Unity elevator hover on Tianhe Park (E1 exit)
 
 Unity 6000.6.8f1 EditMode (`-nographics`, `StationLiftToolTests.MeasureLiftHoverOnTianheNearE1Exit`), Windows i7-14700KF. Fixture: `tianhe.metro.json` (146,647 cells, 77,158 modules including 55,946 `lawn` and 14,185 `sidewalk`), stepping a `2×2` glass lift (`liftInterval = 5`) across 20 adjacent street-level cells (`x = -56..-37, y = 52, z = 0`) near E1 exit after a 1-step warmup.

@@ -1267,7 +1267,8 @@ namespace Metro.App {
                 bool canSkipFloor = StationModuleFamilies.IsWallPalette(template.ToolType) ||
                                     StationCeilingAim.IsCeilingPiece(template.ToolType);
                 bool hasFloor = template.Hit.HasCell && (template.Hit.Solid ||
-                    (host.Index != null && StationFootprints.IsExitFloorAt(host.Index, template.Hit.X, template.Hit.Y, template.Hit.Z)));
+                    (host.Index != null && (StationFootprints.IsExitFloorAt(host.Index, template.Hit.X, template.Hit.Y, template.Hit.Z) ||
+                                            StationFootprints.IsFlatRoofFloorAt(host.Index, template.Hit.X, template.Hit.Y, template.Hit.Z))));
                 if (!canSkipFloor && !hasFloor) {
                     var refused = StationModulePlacement.Resolve(host.Index, template);
                     StationEditSession.Plan = refused;
@@ -2367,6 +2368,18 @@ namespace Metro.App {
                         placementHit.X, placementHit.Y, host.Z,
                         placementHit.X, placementHit.Y, host.Z,
                         true, hit.ModulePoint, host.Z + 1, new StationPoint(0, 0, 1));
+                } else if (string.Equals(host.Type, "roof", StringComparison.Ordinal) &&
+                           !StationRoofRules.IsVariant(host.Config.Text("variant")) &&
+                           placementHit.Normal.Z > 0.5) {
+                    // `placementSurface.ts`: a flat thin roof supports floor-standing pieces on
+                    // top of its slab like ground (`upper` at `host.Z`, `lower` at `host.Z - 1`,
+                    // default high slab at `host.Z + 5`).
+                    int floorZ = StationFootprints.FlatRoofFloorZ(host);
+                    int cx = (int)Math.Floor(hit.ModulePoint.X);
+                    int cy = (int)Math.Floor(hit.ModulePoint.Y);
+                    placementHit = new StationPlacementHit(
+                        cx, cy, floorZ, cx, cy, floorZ + 1,
+                        true, hit.ModulePoint, floorZ + 1, new StationPoint(0, 0, 1));
                 } else if (string.Equals(host.Type, "hanger", StringComparison.Ordinal) &&
                            StationModulePlacement.HangerAcceptsPiece(pieceType, pieceVariant, pieceMount)) {
                     // `placementSurface.ts`: ceiling-hung fittings aimed at a steel hanger bar anchor

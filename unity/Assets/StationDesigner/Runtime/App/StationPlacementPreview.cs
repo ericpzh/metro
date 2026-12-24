@@ -409,8 +409,11 @@ namespace Metro.App {
                 return;
             }
             int revision = CurrentDocumentRevision();
-            string ghostKey = BuildModulesKey(accepted, refused);
-            if (owned.Count > 0 && cellOwned.Count == 0 &&
+            bool thinRoofBatch = IsThinRoofBatch(accepted, refused);
+            string ghostKey = thinRoofBatch ? BuildThinRoofBatchKey(accepted, refused) : BuildModulesKey(accepted, refused);
+            bool hasActiveBatch = (surfaceFillBatch != null && surfaceFillBatch.activeSelf) ||
+                (surfaceRefusedBatch != null && surfaceRefusedBatch.activeSelf);
+            if ((owned.Count > 0 || hasActiveBatch) && cellOwned.Count == 0 &&
                 ReferenceEquals(index, lastGhostIndex) && revision == lastGhostRevision &&
                 string.Equals(ghostKey, lastGhostKey, StringComparison.Ordinal)) {
                 StationEditSession.Ghost = Summary("modules");
@@ -423,24 +426,31 @@ namespace Metro.App {
                 ClearCells();
                 var ok = new Color(0.09f, 0.55f, 1f, 0.55f);
                 var bad = new Color(1f, 0.27f, 0.2f, 0.55f);
-                if (accepted != null) {
-                    foreach (var plan in accepted) {
-                        if (plan?.Candidate == null) continue;
-                        if (!TryBuildPrefabGhost(plan.Candidate, ok)) BuildBoxGhost(plan.Candidate, ok);
+                if (thinRoofBatch) {
+                    ShowThinRoofBatch(accepted, refused, ok, bad);
+                } else {
+                    if (accepted != null) {
+                        foreach (var plan in accepted) {
+                            if (plan?.Candidate == null) continue;
+                            if (!TryBuildPrefabGhost(plan.Candidate, ok)) BuildBoxGhost(plan.Candidate, ok);
+                        }
                     }
-                }
-                if (refused != null) {
-                    foreach (var plan in refused) {
-                        if (plan?.Candidate == null) continue;
-                        if (!TryBuildPrefabGhost(plan.Candidate, bad)) BuildBoxGhost(plan.Candidate, bad);
-                        // The pieces in the way are boxed beside it, so a refusal names its blocker.
-                        foreach (var id in plan.ColliderIds) {
-                            if (!TryBlockerBounds(id, out var blocker)) continue;
-                            BuildLineBox(blocker, RefusalOutlineMaterial(), owned);
+                    if (refused != null) {
+                        foreach (var plan in refused) {
+                            if (plan?.Candidate == null) continue;
+                            if (!TryBuildPrefabGhost(plan.Candidate, bad)) BuildBoxGhost(plan.Candidate, bad);
+                            // The pieces in the way are boxed beside it, so a refusal names its blocker.
+                            foreach (var id in plan.ColliderIds) {
+                                if (!TryBlockerBounds(id, out var blocker)) continue;
+                                BuildLineBox(blocker, RefusalOutlineMaterial(), owned);
+                            }
                         }
                     }
                 }
-                if (owned.Count > 0) {
+                bool anyDrawn = owned.Count > 0 ||
+                    (surfaceFillBatch != null && surfaceFillBatch.activeSelf) ||
+                    (surfaceRefusedBatch != null && surfaceRefusedBatch.activeSelf);
+                if (anyDrawn) {
                     lastGhostKey = ghostKey;
                     lastGhostIndex = index;
                     lastGhostRevision = revision;
@@ -494,6 +504,101 @@ namespace Metro.App {
             }
             AppendPlanKey(sb, plan);
             return sb.ToString();
+        }
+
+        static bool IsThinRoofCandidate(StationEditDraft c) =>
+            c != null && string.Equals(c.Type, "roof", StringComparison.Ordinal) &&
+            !StationRoofRules.IsVariant(c.Text("variant")) && c.Width <= 1 && c.Depth <= 1;
+
+        static bool IsThinRoofBatch(IReadOnlyList<StationPlacementPlan> accepted, IReadOnlyList<StationPlacementPlan> refused) {
+            int total = (accepted?.Count ?? 0) + (refused?.Count ?? 0);
+            if (total <= 1) return false;
+            if (accepted != null) {
+                for (int i = 0; i < accepted.Count; i++) {
+                    if (!IsThinRoofCandidate(accepted[i]?.Candidate)) return false;
+                }
+            }
+            if (refused != null) {
+                for (int i = 0; i < refused.Count; i++) {
+                    if (!IsThinRoofCandidate(refused[i]?.Candidate)) return false;
+                }
+            }
+            return true;
+        }
+
+        string BuildThinRoofBatchKey(IReadOnlyList<StationPlacementPlan> accepted, IReadOnlyList<StationPlacementPlan> refused) {
+            uint ha = 2166136261u, hr = 2166136261u;
+            string snap = "";
+            if (accepted != null) {
+                for (int i = 0; i < accepted.Count; i++) {
+                    var c = accepted[i]?.Candidate;
+                    if (c == null) continue;
+                    if (snap.Length == 0) snap = c.Text("plateSnap");
+                    ha = unchecked((ha ^ (uint)(c.X + 4096)) * 16777619u);
+                    ha = unchecked((ha ^ (uint)(c.Y + 4096)) * 16777619u);
+                    ha = unchecked((ha ^ (uint)(c.Z + 4096)) * 16777619u);
+                }
+            }
+            if (refused != null) {
+                for (int i = 0; i < refused.Count; i++) {
+                    var c = refused[i]?.Candidate;
+                    if (c == null) continue;
+                    if (snap.Length == 0) snap = c.Text("plateSnap");
+                    hr = unchecked((hr ^ (uint)(c.X + 4096)) * 16777619u);
+                    hr = unchecked((hr ^ (uint)(c.Y + 4096)) * 16777619u);
+                    hr = unchecked((hr ^ (uint)(c.Z + 4096)) * 16777619u);
+                }
+            }
+            return $"thin-roof-batch|{snap}|{accepted?.Count ?? 0}:{ha}|{refused?.Count ?? 0}:{hr}";
+        }
+
+        static void AppendThinRoofSlab(List<Vector3> verts, List<int> tris, StationEditDraft c) {
+            string snap = c.Text("plateSnap");
+            float z0;
+            if (string.Equals(snap, "lower", StringComparison.Ordinal)) z0 = c.Z;
+            else if (string.Equals(snap, "upper", StringComparison.Ordinal)) z0 = c.Z + 0.75f;
+            else z0 = c.Z + 6.0f;
+            var center = new Vector3(c.X + 0.5f, z0 + 0.125f, c.Y + 0.5f);
+            var size = new Vector3(1f, 0.25f, 1f);
+            BoxFaces.AppendAxisAligned(verts, tris, center, size);
+        }
+
+        void ShowThinRoofBatch(IReadOnlyList<StationPlacementPlan> accepted, IReadOnlyList<StationPlacementPlan> refused,
+            Color ok, Color bad) {
+            if (accepted != null && accepted.Count > 0) {
+                surfaceFillVerts.Clear();
+                surfaceFillTris.Clear();
+                for (int i = 0; i < accepted.Count; i++) {
+                    var c = accepted[i]?.Candidate;
+                    if (c != null) AppendThinRoofSlab(surfaceFillVerts, surfaceFillTris, c);
+                }
+                if (surfaceFillTris.Count > 0) {
+                    UploadSurfaceBatch(ref surfaceFillBatch, ref surfaceFillMesh, "surface fill batch",
+                        surfaceFillVerts, surfaceFillTris, MeshTopology.Triangles, CellMaterial(true, ok));
+                }
+            }
+            if (refused != null && refused.Count > 0) {
+                surfaceRefusedVerts.Clear();
+                surfaceRefusedTris.Clear();
+                HashSet<string> boxedBlockers = null;
+                for (int i = 0; i < refused.Count; i++) {
+                    var plan = refused[i];
+                    if (plan?.Candidate != null) AppendThinRoofSlab(surfaceRefusedVerts, surfaceRefusedTris, plan.Candidate);
+                    if (plan?.ColliderIds != null && plan.ColliderIds.Count > 0) {
+                        boxedBlockers ??= new HashSet<string>(StringComparer.Ordinal);
+                        for (int j = 0; j < plan.ColliderIds.Count; j++) {
+                            var id = plan.ColliderIds[j];
+                            if (!boxedBlockers.Add(id)) continue;
+                            if (!TryBlockerBounds(id, out var blocker)) continue;
+                            BuildLineBox(blocker, RefusalOutlineMaterial(), owned);
+                        }
+                    }
+                }
+                if (surfaceRefusedTris.Count > 0) {
+                    UploadSurfaceBatch(ref surfaceRefusedBatch, ref surfaceRefusedMesh, "surface refused batch",
+                        surfaceRefusedVerts, surfaceRefusedTris, MeshTopology.Triangles, CellMaterial(false, bad));
+                }
+            }
         }
 
         string BuildModulesKey(IReadOnlyList<StationPlacementPlan> accepted, IReadOnlyList<StationPlacementPlan> refused) {

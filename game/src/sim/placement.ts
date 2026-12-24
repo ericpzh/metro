@@ -8,7 +8,7 @@ import {
   snapWallFace, wallFaceEnvelope, wallFacePlan, wallFaceSupported,
   type BracketFace, type WallFaceSpec,
 } from './bracketFaces.ts'
-import { firstAuthoredCell, hasAuthoredSolid, solidCellsInBounds } from './solidCellIndex.ts'
+import { firstAuthoredCell, hasAuthoredSolid, solidCellKeySet, solidCellsInBounds } from './solidCellIndex.ts'
 import { noiseBarrierVariant, noiseBarrierHeight, noiseBarrierOffset } from './noiseBarriers.ts'
 import { effectiveModuleAlign, effectiveModuleSpanAlign, moduleAlignWorldOffset, type ModuleAlign } from './moduleAlign.ts'
 import { blockIndex, type BlockIndex } from './blockIndex.ts'
@@ -67,7 +67,7 @@ import { monitorCells } from './monitors.ts'
 import { RAIL_SIGNAL_HEIGHT, RAIL_SIGNAL_SCALE, STREET_LAMP_HEIGHT } from './constants.ts'
 import { tvBackToBack, tvFacing } from './tvs.ts'
 import { OUTDOOR_SURFACE_HEIGHT } from './constants.ts'
-import { HALF_WALL, halfWallMask, halfWallSide, isWallBlock, shapeCutMask, triangleOf, wallCutMask, type Cell, type CellShape, type GlassVariant, type LineDef, type Module, type Vec3i, type WallSide } from './types.ts'
+import { HALF_WALL, halfWallMask, halfWallSide, isWallBlock, packKey, shapeCutMask, triangleOf, wallCutMask, type Cell, type CellShape, type GlassVariant, type LineDef, type Module, type Vec3i, type WallSide } from './types.ts'
 
 /** An axis-aligned world-space box, half-open: [x0,x1) × [y0,y1) × [z0,z1). */
 export interface ModuleBox {
@@ -936,7 +936,53 @@ export function outdoorSurfaceHidden(cells: readonly Cell[], modules: readonly M
     || (!occupied.solid.has(surfaceKey(m.x, m.y, m.z)) && !occupied.ground(m.x, m.y, m.z))
 }
 
-/** §4.3/§5: floor equipment follows its raised finish, including existing pieces. */
+const flatRoofFloorCache = new WeakMap<readonly Module[], Map<number, number>>()
+
+/** Floor-support level `z` for equipment standing on top of a flat thin roof (`type === 'roof'`, no variant). */
+export function flatRoofFloorZ(m: Extract<Module, { type: 'roof' }>): number {
+  if (m.cfg.plateSnap === 'upper') return m.z
+  if (m.cfg.plateSnap === 'lower') return m.z - 1
+  return m.z + TRUSS_ROOF_BASE
+}
+
+function flatRoofFloorMap(modules: readonly Module[]): Map<number, number> {
+  let map = flatRoofFloorCache.get(modules)
+  if (!map) {
+    map = new Map<number, number>()
+    for (const m of modules) {
+      if (m.type !== 'roof' || m.cfg.variant) continue
+      const fz = flatRoofFloorZ(m)
+      const lift = m.cfg.plateSnap === 'upper' ? 0 : ROOF_THICKNESS
+      if ((m.w ?? 1) <= 1 && (m.d ?? 1) <= 1) {
+        const k = packKey(m.x, m.y, fz)
+        const prev = map.get(k)
+        if (prev === undefined || lift > prev) map.set(k, lift)
+      } else {
+        for (const [x, y] of trackCells(m)) {
+          const k = packKey(x, y, fz)
+          const prev = map.get(k)
+          if (prev === undefined || lift > prev) map.set(k, lift)
+        }
+      }
+    }
+    flatRoofFloorCache.set(modules, map)
+  }
+  return map
+}
+
+/** Vertical lift (0 for `upper`, `ROOF_THICKNESS` for `lower`/default) if a flat thin roof supports `(x, y, z)`, else `null`. */
+export function flatRoofFloorLift(modules: readonly Module[], x: number, y: number, z: number): number | null {
+  if (!modules.length) return null
+  const lift = flatRoofFloorMap(modules).get(packKey(x, y, z))
+  return lift === undefined ? null : lift
+}
+
+/** True when a flat thin roof provides floor support for a piece anchored at `(x, y, z)`. */
+export function flatRoofFloorAt(modules: readonly Module[], x: number, y: number, z: number): boolean {
+  return flatRoofFloorLift(modules, x, y, z) !== null
+}
+
+/** §4.3/§5: floor equipment follows its raised finish or non-upper thin roof, including existing pieces. */
 export function outdoorSurfaceLift(modules: readonly Module[], m: Module): number {
   if (m.type === 'exit' && isExitHeadHouse(m)) return 0
   if (!modules.length || isOutdoorSurface(m) || isWallMounted(m) || isCeilingHung(m)
@@ -944,17 +990,23 @@ export function outdoorSurfaceLift(modules: readonly Module[], m: Module): numbe
   const box = flatEnvelope(m)
   if (!box || Math.abs(box.z0 - m.z - 1) > .01) return 0
   const { tiles } = outdoorSurfaceIndex(modules)
-  if (tiles.size === 0) return 0
-  const hasRaisedSurfaceUnder = (target: Module, env: ModuleBox): boolean => {
-    for (let x = Math.floor(env.x0); x < Math.ceil(env.x1); x++) {
-      for (let y = Math.floor(env.y0); y < Math.ceil(env.y1); y++) {
-        const tile = tiles.get(surfaceKey(x, y, target.z))
-        if (tile && !isFlatOutdoorSurface(tile) && !blockIndex(NO_SURFACE_CELLS, modules).opening(x, y, target.z)) return true
+  if (tiles.size > 0) {
+    for (let x = Math.floor(box.x0); x < Math.ceil(box.x1); x++) {
+      for (let y = Math.floor(box.y0); y < Math.ceil(box.y1); y++) {
+        const tile = tiles.get(surfaceKey(x, y, m.z))
+        if (tile && !isFlatOutdoorSurface(tile) && !blockIndex(NO_SURFACE_CELLS, modules).opening(x, y, m.z)) return OUTDOOR_SURFACE_HEIGHT
       }
     }
-    return false
   }
-  if (hasRaisedSurfaceUnder(m, box)) return OUTDOOR_SURFACE_HEIGHT
+  const roofMap = flatRoofFloorMap(modules)
+  if (roofMap.size > 0) {
+    for (let x = Math.floor(box.x0); x < Math.ceil(box.x1); x++) {
+      for (let y = Math.floor(box.y0); y < Math.ceil(box.y1); y++) {
+        const lift = roofMap.get(packKey(x, y, m.z))
+        if (lift !== undefined && lift > 0) return lift
+      }
+    }
+  }
   return 0
 }
 
@@ -3349,6 +3401,7 @@ export function moduleFloorOk(cells: readonly Cell[], modules: readonly Module[]
   const floorAt = (bx: number, by: number): boolean =>
       hasAuthoredSolid(cells, bx, by, candidate.z) ||
       exitFloorAt(modules, bx, by, candidate.z) ||
+      flatRoofFloorAt(modules, bx, by, candidate.z) ||
       (candidate.z === GROUND_Z && (candidate.type === 'pillar'
         ? !groundHoleReader(cells, modules)(bx, by)
         : virtualSolidAt(cells, modules, bx, by, candidate.z))) ||
@@ -3429,7 +3482,7 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     const { x, y, z } = candidate, occupied = blockIndex(cells, modules)
     if (occupied.opening(x, y, z)) return 'opening'
     if (occupied.solid.has(surfaceKey(x, y, z + 1))) return 'occupied'
-    if (!occupied.solid.has(surfaceKey(x, y, z)) && !occupied.ground(x, y, z) && !exitFloorAt(modules, x, y, z)) return 'floor'
+    if (!occupied.solid.has(surfaceKey(x, y, z)) && !occupied.ground(x, y, z) && !exitFloorAt(modules, x, y, z) && flatRoofFloorLift(modules, x, y, z) !== 0) return 'floor'
     if (occupied.track.has(surfaceKey(x, y, z))) return 'track'
     const index = outdoorSurfaceIndex(modules)
     // §4.3/§9.5: a tile carries **one** finish, and laying the other kind on it is a
@@ -3795,6 +3848,73 @@ export function moveCandidate(
   return { module: moved, reason: moveDropReason(cells, modules, moved) }
 }
 
+/**
+ * Fast batch validation for homogeneous 1×1 thin roof drags (`type === 'roof'`, no variant,
+ * `w === 1`, `d === 1`, shared `z` and `plateSnap`). Queries `collisionCandidates` once for the
+ * whole drag rectangle and checks solid cells in O(1) via `solidCellKeySet`, falling back to
+ * `placementColliders` only on cells that overlap a Z-matching placed module.
+ */
+export function checkThinRoofBatch(
+  cells: readonly Cell[],
+  modules: readonly Module[],
+  candidates: ReadonlyArray<{ id: string; module: Module; layer?: boolean }>,
+): Array<{ id: string; module: Module; reason: EquipmentRefusal; blockers: Module[] }> | null {
+  if (candidates.length <= 1) return null
+  const first = candidates[0].module
+  if (first.type !== 'roof' || first.cfg.variant || (first.w ?? 1) !== 1 || (first.d ?? 1) !== 1) return null
+  const z = first.z
+  const snap = first.cfg.plateSnap
+  let minX = first.x, maxX = first.x, minY = first.y, maxY = first.y
+  for (let i = 1; i < candidates.length; i++) {
+    const m = candidates[i].module
+    if (m.type !== 'roof' || m.cfg.variant || (m.w ?? 1) !== 1 || (m.d ?? 1) !== 1
+      || m.z !== z || m.cfg.plateSnap !== snap) return null
+    if (m.x < minX) minX = m.x
+    if (m.x > maxX) maxX = m.x
+    if (m.y < minY) minY = m.y
+    if (m.y > maxY) maxY = m.y
+  }
+  const firstBox = moduleEnvelope(first, modules, cells)
+  if (!firstBox) return null
+  const boxZ0 = firstBox.z0
+  const boxZ1 = firstBox.z1
+  const cellZ0 = Math.floor(boxZ0)
+  const cellZ1 = Math.ceil(boxZ1) - 1
+  const dragBounds: ModuleBox = { x0: minX, y0: minY, z0: boxZ0, x1: maxX + 1, y1: maxY + 1, z1: boxZ1 }
+  const nearby = collisionCandidates(modules, dragBounds, false, cells)
+  const colliderCells = new Set<number>()
+  for (const entry of nearby) {
+    const b = entry.bounds
+    if (!b || b.z0 >= boxZ1 || b.z1 <= boxZ0 || b.x0 >= maxX + 1 || b.x1 <= minX || b.y0 >= maxY + 1 || b.y1 <= minY) continue
+    const cx0 = Math.max(minX, Math.floor(b.x0))
+    const cx1 = Math.min(maxX, Math.ceil(b.x1) - 1)
+    const cy0 = Math.max(minY, Math.floor(b.y0))
+    const cy1 = Math.min(maxY, Math.ceil(b.y1) - 1)
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cy = cy0; cy <= cy1; cy++) colliderCells.add(packKey(cx, cy, 0))
+    }
+  }
+  const solids = solidCellKeySet(cells)
+  const out: Array<{ id: string; module: Module; reason: EquipmentRefusal; blockers: Module[] }> = new Array(candidates.length)
+  for (let i = 0; i < candidates.length; i++) {
+    const { id, module } = candidates[i]
+    let blockers: Module[] = []
+    if (colliderCells.has(packKey(module.x, module.y, 0))) {
+      blockers = placementColliders(modules, module, cells)
+    }
+    if (blockers.length > 0) {
+      out[i] = { id, module, reason: 'occupied', blockers }
+      continue
+    }
+    let hitSolid = false
+    for (let cz = cellZ0; cz <= cellZ1; cz++) {
+      if (solids.has(packKey(module.x, module.y, cz))) { hitSolid = true; break }
+    }
+    out[i] = { id, module, reason: hitSolid ? 'occupied' : '', blockers }
+  }
+  return out
+}
+
 // A retired undo frame keeps its immutable records, never its station-sized
 // collision, ceiling and verdict indexes. Arrays shared with the live document
 // stay cached because settings-only edits and cell edits reuse one of them.
@@ -3805,6 +3925,7 @@ registerDocumentCache((cells, modules, liveCells, liveModules) => {
     collisionSpatialCache.delete(modules)
     pavingCollisionCache.delete(modules)
     ceilingModules.delete(modules)
+    flatRoofFloorCache.delete(modules)
     trackReaders.delete(modules)
     moduleByIdCache.delete(modules)
   }
