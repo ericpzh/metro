@@ -209,7 +209,13 @@ npm run build:unity:steam -- [--version 0.1.0] [--app-id <id> --depot-id <id>] [
   → clear selection via `edit.select { moduleId: "" }` → save-first `CloseConfirmDialog` back to
   the Start Screen). `unityLoading.ts` drives `#game-loading` across all menu-entry, menu-exit,
   new/open/demo/autosave, and benchmark transitions with command-ID commit fencing so stale
-  showcase commits never dismiss an active load.
+  showcase commits never dismiss an active load; when leaving the Start Screen, `leaveStartScreen`
+  sends only `sim.play`/`sim.speed`/`startScreen.set { active: false }` (never echoing stale
+  Zustand `view.set` flags), and `main.tsx` keeps `previousLevel = useStore.getState().activeZ`
+  (never `Number.NaN`) and gates `unsubscribeLevel` (`view.set level`) and `toolAdapter.send`
+  (`tool.set`) on `startScreenActive || adoptedStoreEpoch < 0` so pre-adoption store state cannot
+  queue behind an in-flight yielded `station.open` and overwrite the loaded station's `OpeningLevel`
+  (guarded by `unity/tests/start-screen.test.mjs`).
 
 ### 3. In-app benchmark, graphics & public-pack separation
 

@@ -887,17 +887,17 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
   const toolAdapter = createToolAdapter({
     read: () => useStore.getState(),
     send: (tool, settings) => {
-      if (startScreenActive) return
+      if (startScreenActive || adoptedStoreEpoch < 0) return
       stationBridge.send('tool.set', { tool, settings })
     },
     subscribe: listener => useStore.subscribe(listener),
     applyHostTool: tool => { useStore.getState().setTool(tool) },
   })
   activeToolAdapter = toolAdapter
-  let previousLevel = Number.NaN
+  let previousLevel = useStore.getState().activeZ
   activeSyncAdoptedLevel = (level: number) => { previousLevel = level }
   const unsubscribeLevel = useStore.subscribe(state => {
-    if (startScreenActive) return
+    if (startScreenActive || adoptedStoreEpoch < 0) return
     if (state.activeZ === previousLevel) return
     previousLevel = state.activeZ
     stationBridge.send('view.set', { key: 'level', value: state.activeZ })
@@ -1257,7 +1257,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
       measureChip.hidden = true
     } else {
       persistedInGameLang = getLanguage()
-      previousLevel = Number.NaN
+      previousLevel = useStore.getState().activeZ
     }
   }
 

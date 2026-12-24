@@ -330,4 +330,9 @@ test('Unity start screen and expanded settings page keep pure-DOM controls, requ
   assert.match(mainSource, /loading_benchmark_title/)
   assert.match(startSource, /dismissUnityLoadingSoon\(\)/)
   assert.match(startSource, /startShowcaseProgress/)
+
+  // Leaving the start screen must not leak stale pre-adoption activeZ/view toggles into an in-flight station load.
+  assert.doesNotMatch(mainSource, /previousLevel\s*=\s*Number\.NaN/, 'leaving start screen must not arm a spurious view.set level=0')
+  assert.match(mainSource, /if \(startScreenActive \|\| adoptedStoreEpoch < 0\) return/)
+  assert.doesNotMatch(startSource, /stationBridge\.send\('view\.set'/, 'leaveStartScreen must not echo stale pre-load Zustand view flags')
 })
