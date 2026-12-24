@@ -561,7 +561,17 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationVisibilityTarget.Recapture` / `RecaptureArtwork` so replies arriving while a
   storey is in `Ghost`/`Clear` mode never poison `baseMaterials` with a translucent Ghost
   clone (`OpeningModuleViewTests.BackgroundPreloadedWorldDoesNotHijackActivePsdHeaderRepliesAndActivationPromotesScope`,
-  `PsdHeaderReplyWhileGhostedDoesNotPoisonBaseMaterialOnLevelSwitch`).
+  `PsdHeaderReplyWhileGhostedDoesNotPoisonBaseMaterialOnLevelSwitch`). Similarly,
+  `StationVisibilityRegistry.ClearRegisteredTargets()` and `StationVisibilityTarget.Configure()`
+  call `StationVisibilityTarget.RestoreBaseMaterials()` before `visibility.ResetMaterials()`
+  destroys `StationVisibilityPalette` Ghost/Clear/Section clones, so resident-swapped /
+  parked start-screen worlds (`SwapToResident`) never re-enter with destroyed (`null`)
+  materials (`StationStartScreenTests.ResidentSwapRestoresDerivedVisibilityMaterialsBeforePaletteReset`).
+  All Unity builds (including Release) emit runtime `Player.log` diagnostics for station
+  opens/swaps and `render-failed`/`simulation-failed` rejections (`StationLoadCoordinator`),
+  `[StartScreen]` transitions and `AuditWorldMaterials` null/destroyed/error-shader checks
+  (`StationSectionView`), and missing/unsupported `StationFinish`/`StationSky` shaders
+  (`StationFinishLibrary`, `StationSkySystem`).
 - **Brushed 304 stainless steel & common materials:** `StationCommonMaterials.cs`
   (with backwards-compatible facade `StationStainlessMaterials.cs`) centralizes 7
   calibrated `StationStainlessPreset` presets (`Brushed304`, `SatinSheet`,

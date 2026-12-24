@@ -358,6 +358,9 @@ namespace Metro.App {
                 CameraBounds = cameraBounds, LocalView = null,
                 View = world.Summary(), Diagnostics = Merge(read.Diagnostics, world.Unresolved),
             };
+            if (Application.isPlaying) {
+                Debug.Log($"[Station] Swapped resident '{sourceId}' (rev={revision}, cells={document.Cells.Count}, modules={document.Modules.Count}, parkedOutgoing={(parkedOutgoing != null ? parkedOutgoing.SourceId : "none")})");
+            }
             Committed?.Invoke(info);
             return new StationLoadResult {
                 Accepted = true, Revision = revision, Document = document, Index = index,
@@ -398,6 +401,7 @@ namespace Metro.App {
                 }
             }
             if (buildError != null) {
+                Debug.LogError($"[Station] Render build failed for '{resolvedId}': {buildError}");
                 candidate.Dispose();
                 var buildRejection = buildError is StationViewBuildException viewErr
                     ? new StationRejection("render-failed", StationRecordKind.Document, "renderer", viewErr.Role, viewErr.Message)
@@ -420,6 +424,7 @@ namespace Metro.App {
                     stageTarget.CommitInstall();
                 }
             } catch (Exception error) {
+                Debug.LogError($"[Station] Simulation stage failed for '{resolvedId}': {error}");
                 Abort(candidate, stageTarget);
                 simRejection = new StationRejection("simulation-failed", StationRecordKind.Document, "simulation", "", error.Message);
             }
@@ -468,6 +473,9 @@ namespace Metro.App {
                 CameraBounds = cameraBounds, LocalView = null,
                 View = world.Summary(), Diagnostics = Merge(read.Diagnostics, world.Unresolved),
             };
+            if (Application.isPlaying) {
+                Debug.Log($"[Station] Opened '{sourceId}' (rev={revision}, cells={document.Cells.Count}, modules={document.Modules.Count})");
+            }
             Committed?.Invoke(info);
             markLoad?.Invoke("committed revision=" + revision);
             var result = new StationLoadResult {
@@ -552,6 +560,7 @@ namespace Metro.App {
                 }
             }
             if (buildError != null) {
+                Debug.LogError($"[Station] Model-detail reload build failed for '{sourceId}': {buildError}");
                 candidate.Dispose();
                 onComplete?.Invoke(buildError);
                 yield break;
@@ -635,9 +644,11 @@ namespace Metro.App {
             try {
                 candidate.Build(read.Document, read.Index, markLoad);
             } catch (StationViewBuildException error) {
+                Debug.LogError($"[Station] Render build failed for '{resolvedId}' ({error.Role}): {error}");
                 candidate.Dispose();
                 buildRejection = new StationRejection("render-failed", StationRecordKind.Document, "renderer", error.Role, error.Message);
             } catch (Exception error) {
+                Debug.LogError($"[Station] Render build failed for '{resolvedId}': {error}");
                 candidate.Dispose();
                 buildRejection = new StationRejection("render-failed", StationRecordKind.Document, "renderer", "", error.Message);
             }
@@ -666,6 +677,7 @@ namespace Metro.App {
                     stageTarget.CommitInstall();
                 }
             } catch (Exception error) {
+                Debug.LogError($"[Station] Simulation stage failed for '{resolvedId}': {error}");
                 Abort(candidate, stageTarget);
                 simRejection = new StationRejection("simulation-failed", StationRecordKind.Document, "simulation", "", error.Message);
             }
@@ -712,6 +724,9 @@ namespace Metro.App {
                 CameraBounds = cameraBounds, LocalView = null,
                 View = world.Summary(), Diagnostics = Merge(read.Diagnostics, world.Unresolved),
             };
+            if (Application.isPlaying) {
+                Debug.Log($"[Station] Opened '{sourceId}' (rev={revision}, cells={document.Cells.Count}, modules={document.Modules.Count})");
+            }
             Committed?.Invoke(info);
             if (markLoad != null) markLoad("committed revision=" + revision);
             var result = new StationLoadResult {
@@ -857,6 +872,9 @@ namespace Metro.App {
                 CameraBounds = cameraBounds, LocalView = localCommit,
                 View = world.Summary(), Diagnostics = Merge(read.Diagnostics, world.Unresolved),
             };
+            if (Application.isPlaying && !isEdit) {
+                Debug.Log($"[Station] Installed '{sourceId}' (rev={revision}, cells={document.Cells.Count}, modules={document.Modules.Count})");
+            }
             Committed?.Invoke(info);
             if (markLoad != null) markLoad("committed revision=" + revision);
             return new StationLoadResult {

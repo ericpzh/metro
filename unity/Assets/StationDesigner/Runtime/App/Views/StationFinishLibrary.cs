@@ -228,14 +228,21 @@ namespace Metro.App.Views {
             }
             if (Shader.Find(StationShaderName) != null) {
                 resolvedShader = Shader.Find(StationShaderName);
+                if (!resolvedShader.isSupported) {
+                    Debug.LogError($"[Render] Finish shader '{resolvedShader.name}' is not supported on this GPU/API.");
+                }
                 return resolvedShader;
             }
             var staged = Resources.Load<Shader>(StationShaderResource);
             if (staged != null) {
                 resolvedShader = staged;
+                if (!resolvedShader.isSupported) {
+                    Debug.LogError($"[Render] Staged finish shader '{resolvedShader.name}' is not supported on this GPU/API.");
+                }
                 return resolvedShader;
             }
             resolvedShader = Shader.Find(DefaultShaderName);
+            Debug.LogWarning($"[Render] '{StationShaderName}' not found; falling back to '{(resolvedShader ? resolvedShader.name : "null")}'.");
             return resolvedShader;
         }
 

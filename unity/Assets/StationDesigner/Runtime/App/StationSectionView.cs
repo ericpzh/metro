@@ -1219,6 +1219,9 @@ namespace Metro.App {
             string shotId = "") {
             startScreenActive = active;
             startScreenShotId = active ? StationStartScreenFlythrough.NormalizeShotId(shotId) : "";
+            if (Application.isPlaying) {
+                Debug.Log($"[StartScreen] active={active} demo='{demoId ?? ""}' shot='{startScreenShotId}'");
+            }
             var resolvedHost = targetHost != null ? targetHost : host;
             var resolvedRig = targetRig != null ? targetRig : rig;
             if (resolvedHost != null) resolvedHost.SetStartScreenActive(active);
@@ -1458,6 +1461,44 @@ namespace Metro.App {
             }
             world.BindVisibility(visibility);
             visibility.Apply();
+            if (Application.isPlaying) {
+                AuditWorldMaterials(world);
+            }
+        }
+
+        static void AuditWorldMaterials(StationWorldView world) {
+            if (world == null || world.Records == null) return;
+            int brokenCount = 0;
+            string firstOffender = null;
+            foreach (var record in world.Records) {
+                var go = record?.View;
+                if (!go) continue;
+                var renderers = go.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++) {
+                    var r = renderers[i];
+                    if (!r) continue;
+                    var mats = r.sharedMaterials;
+                    if (mats == null || mats.Length == 0) {
+                        brokenCount++;
+                        firstOffender ??= $"{record.Role}/{r.name}: empty sharedMaterials";
+                        continue;
+                    }
+                    for (int m = 0; m < mats.Length; m++) {
+                        var mat = mats[m];
+                        if (!mat) {
+                            brokenCount++;
+                            firstOffender ??= $"{record.Role}/{r.name}[{m}]: null/destroyed material";
+                        } else if (!mat.shader || !mat.shader.isSupported ||
+                            string.Equals(mat.shader.name, "Hidden/InternalErrorShader", StringComparison.Ordinal)) {
+                            brokenCount++;
+                            firstOffender ??= $"{record.Role}/{r.name}[{m}]: bad shader '{(mat.shader ? mat.shader.name : "null")}'";
+                        }
+                    }
+                }
+            }
+            if (brokenCount > 0) {
+                Debug.LogError($"[Render] World '{world.Document?.Name ?? "?"}' has {brokenCount} broken material slot(s); first: {firstOffender}");
+            }
         }
 
         /// <summary>

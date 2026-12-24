@@ -127,8 +127,13 @@ namespace Metro.App {
             return EvaluateWorldDirectionSrgb(worldDirection.x, worldDirection.y, worldDirection.z, null);
         }
 
-        public static Shader FindShader() =>
-            Resources.Load<Shader>(ShaderResourcePath) ?? Shader.Find(ShaderName);
+        public static Shader FindShader() {
+            var shader = Resources.Load<Shader>(ShaderResourcePath) ?? Shader.Find(ShaderName);
+            if (shader == null || !shader.isSupported) {
+                Debug.LogError($"[Render] Sky shader '{ShaderName}' missing or unsupported (found={(shader != null)}, supported={(shader != null && shader.isSupported)}).");
+            }
+            return shader;
+        }
 
         public static Cubemap SharedCubemap() {
             if (sharedCubemap == null) sharedCubemap = CreateSkyCubemap();

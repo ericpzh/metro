@@ -509,6 +509,7 @@ namespace Metro.View {
 
         readonly Dictionary<Material, Material> ghosts = new Dictionary<Material, Material>();
         readonly Dictionary<Material, Material> clears = new Dictionary<Material, Material>();
+        readonly Dictionary<Material, Material> backdrops = new Dictionary<Material, Material>();
         readonly Dictionary<Material, SectionClone> sectionMaterials = new Dictionary<Material, SectionClone>();
         readonly List<Material> deadKeysScratch = new List<Material>();
         readonly Shader requested;
@@ -711,6 +712,62 @@ namespace Metro.View {
 
         public Material Clear(Material source) => Translucent(source, ClearOpacity, clears);
 
+        /// <summary>
+        /// Return a cached clone of <paramref name="source"/> configured to apply the city
+        /// backdrop's view-depth haze (<c>_BackdropHaze = 1</c>) so foreground backdrop props
+        /// (trees, bushes, benches, grass) blend into the same atmospheric haze as the surrounding
+        /// streets and buildings in both perspective and orthographic views.
+        /// </summary>
+        public Material Backdrop(Material source) {
+            if (!source || !source.shader) return source;
+            if (backdrops.TryGetValue(source, out var cached) && cached) return cached;
+            Material clone = null;
+            if (source.HasProperty("_BackdropHaze")) {
+                clone = new Material(source) {
+                    name = source.name + " (backdrop)",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    enableInstancing = source.enableInstancing,
+                };
+            } else {
+                string shaderName = source.shader.name;
+                bool isGltfPbr = IsGltfPbrShader(shaderName);
+                bool isUrpLit = !isGltfPbr && shaderName == "Universal Render Pipeline/Lit";
+                if (!isGltfPbr && !isUrpLit) return source;
+                var shader = stationFinish ??= Resources.Load<Shader>("StationFinish") ?? Shader.Find("Metro/Station Finish");
+                if (!shader || !shader.isSupported) return source;
+                clone = new Material(shader) {
+                    name = source.name + " (backdrop)",
+                    hideFlags = HideFlags.HideAndDontSave,
+                    enableInstancing = source.enableInstancing,
+                };
+                if (isGltfPbr) {
+                    ApplyGltfSectionProperties(source, clone, StationPartRole.Prop, isUnlit: false);
+                } else {
+                    if (source.HasProperty("_BaseMap")) {
+                        clone.SetTexture("_BaseMap", source.GetTexture("_BaseMap"));
+                        clone.SetTextureScale("_BaseMap", source.GetTextureScale("_BaseMap"));
+                        clone.SetTextureOffset("_BaseMap", source.GetTextureOffset("_BaseMap"));
+                    }
+                    if (source.HasProperty("_BaseColor")) clone.SetColor("_BaseColor", source.GetColor("_BaseColor"));
+                    if (source.HasProperty("_Smoothness")) clone.SetFloat("_Smoothness", source.GetFloat("_Smoothness"));
+                    if (source.HasProperty("_Metallic")) clone.SetFloat("_Metallic", source.GetFloat("_Metallic"));
+                    if (source.HasProperty("_Cutoff")) clone.SetFloat("_Cutoff", source.GetFloat("_Cutoff"));
+                    if (source.HasProperty("_Cull")) clone.SetFloat("_Cull", source.GetFloat("_Cull"));
+                    clone.SetFloat("_VertexColorWeight", 0f);
+                    clone.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                    if (source.IsKeywordEnabled("_ALPHATEST_ON")) {
+                        clone.EnableKeyword("_ALPHATEST_ON");
+                        clone.SetFloat("_AlphaClip", 1f);
+                        clone.SetOverrideTag("RenderType", "TransparentCutout");
+                        clone.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+                    }
+                }
+            }
+            clone.SetFloat("_BackdropHaze", 1f);
+            backdrops[source] = clone;
+            return clone;
+        }
+
         Material Translucent(Material source, float opacity, Dictionary<Material, Material> cache) {
             if (source && source.shader.name == VehicleDepthShader) return source;
             var active = ActiveShader();
@@ -836,6 +893,7 @@ namespace Metro.View {
             int pruned = 0;
             pruned += PruneMap(ghosts);
             pruned += PruneMap(clears);
+            pruned += PruneMap(backdrops);
             pruned += PruneSectionMap();
             return pruned;
         }
@@ -884,9 +942,11 @@ namespace Metro.View {
         public void Clear() {
             foreach (var material in ghosts.Values) if (material) Destroy(material);
             foreach (var material in clears.Values) if (material) Destroy(material);
+            foreach (var material in backdrops.Values) if (material) Destroy(material);
             foreach (var entry in sectionMaterials.Values) if (entry.Material) Destroy(entry.Material);
             ghosts.Clear();
             clears.Clear();
+            backdrops.Clear();
             sectionMaterials.Clear();
             Generation++;
         }
@@ -1016,6 +1076,7 @@ namespace Metro.View {
 
         public void Configure(StationPartRole partRole, int[] levelZs, int band = NoGroundBand, bool isParked = false,
             bool isFloating = false, bool isContactShadow = false, bool isGradeOwned = false) {
+            RestoreBaseMaterials();
             role = partRole;
             levels = levelZs ?? Array.Empty<int>();
             groundBand = band;
@@ -1024,6 +1085,44 @@ namespace Metro.View {
             contactShadow = isContactShadow;
             gradeOwned = isGradeOwned;
             collected = false;
+        }
+
+        /// <summary>
+        /// Restore every collected renderer back to its authored <c>baseMaterials</c> before
+        /// a parked world is detached or the shared <see cref="StationVisibilityPalette"/>
+        /// destroys its Ghost/Clear/Section clones. Without this, <see cref="StationVisibilityPalette.Clear"/>
+        /// leaves parked renderers pointing at destroyed materials (solid magenta on re-entry).
+        /// </summary>
+        public void RestoreBaseMaterials() {
+            if (!collected || renderers == null || baseMaterials == null) return;
+            for (int i = 0; i < renderers.Length && i < baseMaterials.Length; i++) {
+                var r = renderers[i];
+                var orig = baseMaterials[i];
+                if (!r || orig == null || orig.Length == 0) continue;
+                var current = r.sharedMaterials;
+                bool wearingDerived =
+                    SameMaterialArray(current, ghostMaterials != null && i < ghostMaterials.Length ? ghostMaterials[i] : null) ||
+                    SameMaterialArray(current, clearMaterials != null && i < clearMaterials.Length ? clearMaterials[i] : null) ||
+                    SameMaterialArray(current, sectionMaterials != null && i < sectionMaterials.Length ? sectionMaterials[i] : null);
+                if (wearingDerived) {
+                    r.sharedMaterials = orig;
+                }
+                if (appliedSectionPlaneValid != null && i < appliedSectionPlaneValid.Length &&
+                    appliedSectionPlaneValid[i] != 0 && appliedSectionPlaneClip != null && appliedSectionPlaneClip[i]) {
+                    r.SetPropertyBlock(null);
+                    appliedSectionPlaneValid[i] = 0;
+                    appliedSectionPlaneClip[i] = false;
+                }
+                if (appliedMaterialValid != null && i < appliedMaterialValid.Length) {
+                    appliedMaterialValid[i] = 0;
+                }
+            }
+            ghostMaterials = null;
+            clearMaterials = null;
+            sectionMaterials = null;
+            ghostHasSection = null;
+            clearHasSection = null;
+            sectionHasSection = null;
         }
 
         public void Refresh() {
@@ -1749,6 +1848,11 @@ namespace Metro.View {
         }
 
         public void ClearRegisteredTargets() {
+            for (int i = 0; i < targets.Count; i++) {
+                if (targets[i] is StationVisibilityTarget concrete && concrete) {
+                    concrete.RestoreBaseMaterials();
+                }
+            }
             targets.Clear();
             targetSet.Clear();
             appliedSummaries.Clear();

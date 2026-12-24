@@ -333,6 +333,67 @@ namespace Metro.Tests {
             Assert.AreEqual("", StationEditSession.SelectionKey);
         }
 
+        [Test]
+        public void ResidentSwapRestoresDerivedVisibilityMaterialsBeforePaletteReset() {
+            var rig = StationViewFeature.Attach(host);
+            Assert.IsNotNull(rig);
+            Assert.IsTrue(host.NewStation(new JObject { ["name"] = "StationA", ["city"] = "guangzhou" }).Accepted);
+            var worldA = host.Coordinator.World;
+            Assert.IsNotNull(worldA);
+
+            // Force non-active storey renderers onto Ghost clones from visibility.palette
+            // (mirrors HideUi = false or multi-storey ghosting before parking a resident world).
+            rig.Visibility.State.HideUi = false;
+            rig.Visibility.State.ShowLevels = true;
+            rig.Visibility.State.ActiveLevel = -5;
+            rig.Visibility.Apply();
+
+            string jsonB = host.SaveDocument().Replace("StationA", "StationB");
+            var readB = Metro.Persistence.StationDocumentReader.Read(jsonB, new Metro.Build.StationSource("demo:b", ""));
+            var worldB = host.Coordinator.CreateStagedWorld("b", "StationB");
+            worldB.Build(readB.Document, readB.Index);
+            var residentB = new StationLoadCoordinator.ResidentStationWorld {
+                SourceId = "b",
+                Read = readB,
+                World = worldB,
+                CameraBounds = host.Coordinator.ComputeBounds(readB.Index),
+            };
+
+            // Swap A -> B (parking A) then B -> A; RegisterWorld calls ClearRegisteredTargets + ResetMaterials.
+            var swapToB = host.Coordinator.SwapToResident(residentB, parkOutgoing: true, out var parkedA);
+            Assert.IsTrue(swapToB.Accepted);
+            Assert.IsNotNull(parkedA);
+
+            var swapBackA = host.Coordinator.SwapToResident(parkedA, parkOutgoing: true, out var parkedB);
+            Assert.IsTrue(swapBackA.Accepted);
+            Assert.AreSame(worldA, host.Coordinator.World);
+
+            rig.Visibility.State.HideUi = true;
+            rig.Visibility.State.ActiveLevel = 0;
+            rig.Visibility.Apply();
+
+            int checkedRenderers = 0;
+            foreach (var record in worldA.Records) {
+                if (record?.View == null) continue;
+                var renderers = record.View.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++) {
+                    var r = renderers[i];
+                    if (!r) continue;
+                    var mats = r.sharedMaterials;
+                    Assert.IsNotNull(mats, $"Renderer {r.name} lost sharedMaterials after resident swap");
+                    for (int m = 0; m < mats.Length; m++) {
+                        Assert.IsTrue(mats[m] != null, $"Renderer {r.name}[{m}] has destroyed/null material after resident swap");
+                        Assert.IsNotNull(mats[m].shader, $"Renderer {r.name}[{m}] has null shader after resident swap");
+                        Assert.AreNotEqual("Hidden/InternalErrorShader", mats[m].shader.name,
+                            $"Renderer {r.name}[{m}] fell back to InternalErrorShader after resident swap");
+                    }
+                    checkedRenderers++;
+                }
+            }
+            Assert.Greater(checkedRenderers, 0, "Expected at least one renderer in StationA to be audited");
+            parkedB?.Dispose();
+        }
+
         static bool IsFinite(Vector3 v) =>
             !float.IsNaN(v.x) && !float.IsInfinity(v.x) &&
             !float.IsNaN(v.y) && !float.IsInfinity(v.y) &&
