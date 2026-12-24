@@ -229,7 +229,19 @@ test('frontage replaces distant proxies with shared station props only near the 
         assert.ok(city.getObjectsByProperty('name','Frontage bush').some(m=>m.parent!==apron && m.count>0))
       }
 
-      assert.ok(mats.treeVariantBark.includes(oak.material))
+      assert.notEqual(oak.material, material)
+      assert.ok(oak.material.customProgramCacheKey().includes('backdrop-haze'))
+      const shader = {
+        uniforms: {},
+        vertexShader: '#include <common>\n#include <project_vertex>',
+        fragmentShader: '#include <fog_pars_fragment>\n#include <fog_fragment>',
+      }
+      oak.material.onBeforeCompile(shader, null)
+      assert.ok(shader.uniforms.backdropHaze)
+      assert.ok(shader.uniforms.backdropInnerBounds)
+      assert.equal(shader.uniforms.backdropDepthLimit.value, 440)
+      assert.ok(shader.vertexShader.includes('vBackdropWorldXY'))
+      assert.ok(shader.fragmentShader.includes('exp(-bdOutDist * 0.0085)'))
       assert.notDeepEqual(apron.geometry.index.array,distant)
       assert.deepEqual(new Raycaster().intersectObject(apron),[])
       camera.position.z = 180

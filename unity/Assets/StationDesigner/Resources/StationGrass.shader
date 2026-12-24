@@ -17,6 +17,7 @@ Shader "Metro/Station Grass"
         _PatchStrength("Macro Patch Variation", Range(0, 0.4)) = 0.14
         [HideInInspector] _SectionPlane("Section Plane", Vector) = (0,0,0,0)
         [HideInInspector] _SectionClip("Section Clip", Float) = 0
+        [HideInInspector] _BackdropHaze("Backdrop Haze", Float) = 0
     }
 
     SubShader
@@ -40,6 +41,7 @@ Shader "Metro/Station Grass"
             half _PatchStrength;
             float4 _SectionPlane;
             float _SectionClip;
+            float _BackdropHaze;
         CBUFFER_END
         #define STATION_SECTION_CLIP_IN_CBUFFER
 
@@ -128,6 +130,9 @@ Shader "Metro/Station Grass"
             half4 _StationAmbient;
             half4 _StationHemiSky;
             half4 _StationHemiGround;
+            float4 _StationBackdropFog;
+            float _StationBackdropDepthLimit;
+            float4 _StationBackdropInner;
 
             half3 StationGrassAmbient(half3 normalWS)
             {
@@ -247,6 +252,17 @@ Shader "Metro/Station Grass"
                 lit += albedo * SampleStationOutdoorLight(input.positionWS, normalWS);
                 lit += StationTrainBeamLighting(input.positionWS, normalWS, viewDirWS, albedo, 0.12h, 0.0h, 0.0h);
                 lit = MixFog(lit, fogFactor);
+                if (_BackdropHaze > 0.5)
+                {
+                    float2 outDelta = max(0.0, max(_StationBackdropInner.xy - input.positionWS.xz, input.positionWS.xz - _StationBackdropInner.zw));
+                    float outDist = length(outDelta);
+                    float depthLimit = max(1.0, _StationBackdropDepthLimit > 0.5 ? _StationBackdropDepthLimit : 440.0);
+                    float t = saturate(outDist / depthLimit);
+                    float edgeEase = smoothstep(0.0, 18.0, outDist);
+                    float backdropHaze = saturate((1.0 - exp(-outDist * 0.0085)) * lerp(0.55, 1.0, edgeEase));
+                    backdropHaze = lerp(backdropHaze, 1.0, smoothstep(0.55, 0.96, t));
+                    lit = lerp(lit, (half3)_StationBackdropFog.rgb, (half)backdropHaze);
+                }
                 return half4(lit, 1.0h);
             }
             ENDHLSL

@@ -53,6 +53,7 @@ namespace Metro.App {
         Mesh apronMesh;
         StationFrontageProps props;
         readonly List<StationFrontageProps> verges = new();
+        readonly StationVisibilityPalette backdropPalette = new();
 
         void SyncTier() {
             if (tier == ModelDetailTiers.Active) return;
@@ -85,8 +86,12 @@ namespace Metro.App {
                 kit = JsonUtility.FromJson<Kit>(Resources.Load<TextAsset>("SkyPanoramas/CityBlocks").text);
                 facade.SetFloat("_DepthLimit", depth);
             }
+            var fog = sky.GetVector("_PanoramaFog");
+            facade.SetFloat("_DepthLimit", depth);
             facade.SetVector("_PanoramaLighting", sky.GetVector("_PanoramaLighting"));
-            facade.SetVector("_PanoramaFog", sky.GetVector("_PanoramaFog"));
+            facade.SetVector("_PanoramaFog", fog);
+            Shader.SetGlobalVector("_StationBackdropFog", fog);
+            Shader.SetGlobalFloat("_StationBackdropDepthLimit", depth);
             SyncTier();
             var doc = Document;
             var cellPages = doc?.CellPages;
@@ -105,7 +110,7 @@ namespace Metro.App {
                     apron.transform.position = Vector3.up;
                     var offsets = new List<int>();
                     apronMesh = Model(parts, offsets, true);
-                    props = new StationFrontageProps(apron.transform,apronMesh,plan.Props,offsets,tier);
+                    props = new StationFrontageProps(apron.transform,apronMesh,plan.Props,offsets,tier,backdropPalette);
                     apron.AddComponent<MeshFilter>().sharedMesh = apronMesh;
                     var renderer = apron.AddComponent<MeshRenderer>();
                     renderer.sharedMaterial = facade;
@@ -116,6 +121,11 @@ namespace Metro.App {
                 source = doc;
             }
             if (apron) bounds = frontageWindow;
+            var inner = apron
+                ? new Vector4(frontageWindow.x + 14f, frontageWindow.y + 14f, frontageWindow.z - 14f, frontageWindow.w - 14f)
+                : bounds;
+            facade.SetVector("_StationBackdropInner", inner);
+            Shader.SetGlobalVector("_StationBackdropInner", inner);
             if (style != next || window != bounds) {
                 ClearRows();
                 ClearPerTileModels();
@@ -162,7 +172,7 @@ namespace Metro.App {
                 if (plants==null || plants.Length==0) return;
                 var verge = new List<StationFrontage.Prop>(plants.Length);
                 foreach (var plant in plants) verge.Add(plant.ToProp(offsets));
-                verges.Add(new StationFrontageProps(root,mesh,verge,null,tier));
+                verges.Add(new StationFrontageProps(root,mesh,verge,null,tier,backdropPalette));
             }
             Transform Attach(Mesh mesh, float cx, float cy, float scale, GameObject parent) {
                 var go = new GameObject("Backdrop block") { hideFlags = HideFlags.HideAndDontSave };
@@ -188,7 +198,7 @@ namespace Metro.App {
                         var tile = StationForest.Tile(cx,cy,scale,side,layer,col,columns,x,y,window,this.tier,verge);
                         models.Add(-2-models.Count,tile);
                         var parent = Attach(tile,cx,cy,scale,street);
-                        if (verge.Count>0) verges.Add(new StationFrontageProps(parent,tile,verge,null,this.tier));
+                        if (verge.Count>0) verges.Add(new StationFrontageProps(parent,tile,verge,null,this.tier,backdropPalette));
                         continue;
                     }
                     int variant = (side*7+layer*11+(col+layer)*5+(col+layer)/4)%kit.variants;
@@ -330,6 +340,7 @@ namespace Metro.App {
             sourceModulePages = null;
             ClearRows();
             ClearModels();
+            backdropPalette.Dispose();
             if (facade) Release(facade);
         }
     }

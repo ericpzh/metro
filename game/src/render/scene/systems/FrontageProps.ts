@@ -32,15 +32,18 @@ export class FrontageProps {
   private offsets: number[] | null
   private mats: ModelMaterials
   private quality: GraphicsQuality
+  private resolveMaterial: (material: THREE.Material) => THREE.Material
   private scale = new THREE.Vector3()
 
   constructor(apron: THREE.Mesh, props: FrontageProp[], offsets: number[] | null,
-    mats: ModelMaterials, quality: GraphicsQuality) {
+    mats: ModelMaterials, quality: GraphicsQuality,
+    resolveMaterial: (material: THREE.Material) => THREE.Material = m => m) {
     this.apron = apron
     this.props = props
     this.offsets = offsets
     this.mats = mats
     this.quality = quality
+    this.resolveMaterial = resolveMaterial
     this.near = props.map(()=>false)
     if (props.some(p=>p.end>p.start)) this.original = apron.geometry.index!.array.slice()
   }
@@ -49,7 +52,10 @@ export class FrontageProps {
     const count = this.props.filter(p=>p.kind===kind).length * (kind==='grass' ? 21 : 1)
     const batches: {mesh: THREE.InstancedMesh; local: THREE.Matrix4}[] = []
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], local = new THREE.Matrix4()) => {
-      const mesh = new THREE.InstancedMesh(geometry,material,count)
+      const resolved = Array.isArray(material)
+        ? material.map(m => this.resolveMaterial(m))
+        : this.resolveMaterial(material)
+      const mesh = new THREE.InstancedMesh(geometry,resolved,count)
       mesh.name = 'Frontage '+kind
       mesh.count = 0
       mesh.raycast = () => {}

@@ -73,7 +73,7 @@ export function stationFrontage(data: Pick<StationData, 'cells' | 'modules'>, qu
     }
     function garden(a:number,b:number) {
       if (b-a<.2) return
-      rect(a,0,b-a,MARGIN,2,0,0x92938c,6)
+      rect(a,0,b-a,MARGIN,2,0,0x92938c,10)
       rect(a,0,b-a,.36,3,9,0xc4c4b9)
       const count = Math.max(1,Math.round((b-a)/19))
       const pitch = (b-a)/count

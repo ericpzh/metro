@@ -95,7 +95,7 @@ namespace Metro.App {
             }
             void Garden(int a,int b) {
                 if (b<=a) return;
-                Rect(a,0,b-a,Margin,2,0,0x92938c,6);
+                Rect(a,0,b-a,Margin,2,0,0x92938c,10);
                 Rect(a,0,b-a,.36,3,9,0xc4c4b9);
                 int count=Math.Max(1,(int)Math.Floor((b-a)/19.0+.5));
                 double pitch=(b-a)/(double)count;

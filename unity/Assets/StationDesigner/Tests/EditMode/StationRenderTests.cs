@@ -517,6 +517,16 @@ public class StationRenderTests {
             if (style!="trees") Assert.IsTrue(verge.Any(t=>t.name=="Frontage Grass"),style);
             Assert.IsTrue(children.Any(t=>t.name.StartsWith("Frontage Tree")));
             Assert.IsFalse(apron.GetComponentsInChildren<Collider>().Any(c=>c.enabled));
+            var propRenderers = apron.GetComponentsInChildren<Renderer>(true)
+                .Where(r => r.gameObject != apron.gameObject).ToArray();
+            Assert.IsNotEmpty(propRenderers);
+            foreach (var r in propRenderers) {
+                foreach (var mat in r.sharedMaterials) {
+                    Assert.IsNotNull(mat, r.name);
+                    Assert.IsTrue(mat.HasProperty("_BackdropHaze"), r.name + " uses backdrop-haze shader");
+                    Assert.AreEqual(1f, mat.GetFloat("_BackdropHaze"), 1e-4f, r.name + " enables backdrop haze");
+                }
+            }
             CollectionAssert.AreEqual(distant,apron.sharedMesh.triangles);
             foreach (bool ortho in new[] {false,true}) {
                 camera.orthographic = ortho;

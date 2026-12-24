@@ -47,6 +47,7 @@ Shader "Metro/Station Finish"
         [HideInInspector] _OffsetUnits("Offset Units", Float) = 0
         [HideInInspector] _SectionPlane("Section Plane", Vector) = (0,0,0,0)
         [HideInInspector] _SectionClip("Section Clip", Float) = 0
+        [HideInInspector] _BackdropHaze("Backdrop Haze", Float) = 0
     }
 
     SubShader
@@ -111,6 +112,7 @@ Shader "Metro/Station Finish"
                 float4 _ShowcaseLight;
                 float4 _SectionPlane;
                 float _SectionClip;
+                float _BackdropHaze;
             CBUFFER_END
             #define STATION_SECTION_CLIP_IN_CBUFFER
             #include "StationSectionClip.hlsl"
@@ -120,6 +122,10 @@ Shader "Metro/Station Finish"
             #include "StationTrainBeamLight.hlsl"
             #include "StationSurfaceLight.hlsl"
             #include "StationOutdoorLightField.hlsl"
+
+            float4 _StationBackdropFog;
+            float _StationBackdropDepthLimit;
+            float4 _StationBackdropInner;
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -500,6 +506,17 @@ Shader "Metro/Station Finish"
                         marbleSpecMask, marbleBevelMask, marbleAoMask);
                 }
                 color.rgb = MixFog(color.rgb, lighting.fogCoord);
+                if (_BackdropHaze > 0.5)
+                {
+                    float2 outDelta = max(0.0, max(_StationBackdropInner.xy - input.positionWS.xz, input.positionWS.xz - _StationBackdropInner.zw));
+                    float outDist = length(outDelta);
+                    float depthLimit = max(1.0, _StationBackdropDepthLimit > 0.5 ? _StationBackdropDepthLimit : 440.0);
+                    float t = saturate(outDist / depthLimit);
+                    float edgeEase = smoothstep(0.0, 18.0, outDist);
+                    float backdropHaze = saturate((1.0 - exp(-outDist * 0.0085)) * lerp(0.55, 1.0, edgeEase));
+                    backdropHaze = lerp(backdropHaze, 1.0, smoothstep(0.55, 0.96, t));
+                    color.rgb = lerp(color.rgb, (half3)_StationBackdropFog.rgb, (half)backdropHaze);
+                }
                 // Opaque surfaces write alpha 1; a ghosted (storey-cutaway) clone keeps
                 // its alpha so the transparent blend reads. This is URP Lit's
                 // `OutputAlpha`, driven by the `_Surface` the ghost palette writes.
@@ -544,6 +561,7 @@ Shader "Metro/Station Finish"
                 float4 _ShowcaseLight;
                 float4 _SectionPlane;
                 float _SectionClip;
+                float _BackdropHaze;
             CBUFFER_END
             #define STATION_SECTION_CLIP_IN_CBUFFER
             #include "StationSectionClip.hlsl"
@@ -623,6 +641,7 @@ Shader "Metro/Station Finish"
                 float4 _ShowcaseLight;
                 float4 _SectionPlane;
                 float _SectionClip;
+                float _BackdropHaze;
             CBUFFER_END
             #define STATION_SECTION_CLIP_IN_CBUFFER
             #include "StationSectionClip.hlsl"

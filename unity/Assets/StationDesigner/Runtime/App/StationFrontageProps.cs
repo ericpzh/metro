@@ -11,11 +11,13 @@ namespace Metro.App {
     internal sealed class StationFrontageProps {
         readonly Transform parent;
         readonly ModelDetailTier tier;
+        readonly StationVisibilityPalette palette;
         Mesh grass;
 
-        public StationFrontageProps(Transform parent, Mesh mesh, List<StationFrontage.Prop> props, List<int> offsets, ModelDetailTier tier) {
+        public StationFrontageProps(Transform parent, Mesh mesh, List<StationFrontage.Prop> props, List<int> offsets, ModelDetailTier tier, StationVisibilityPalette palette) {
             this.parent = parent;
             this.tier = tier;
+            this.palette = palette;
             var prefabs = new Dictionary<string, GameObject>();
             int[] indices = null;
             foreach (var p in props) {
@@ -55,7 +57,7 @@ namespace Metro.App {
             patch.transform.SetParent(parent,false);
             patch.SetActive(false);
             patch.AddComponent<MeshFilter>().sharedMesh = grass;
-            patch.AddComponent<MeshRenderer>().sharedMaterial = material;
+            patch.AddComponent<MeshRenderer>().sharedMaterial = palette != null ? palette.Backdrop(material) : material;
             return patch;
         }
 
@@ -70,8 +72,20 @@ namespace Metro.App {
             instance.name = "Frontage "+name;
             foreach (var t in instance.GetComponentsInChildren<Transform>(true))
                 t.gameObject.hideFlags = HideFlags.HideAndDontSave;
-            foreach (var renderer in instance.GetComponentsInChildren<Renderer>(true))
+            foreach (var renderer in instance.GetComponentsInChildren<Renderer>(true)) {
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
+                if (palette == null) continue;
+                var shared = renderer.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < shared.Length; i++) {
+                    var next = palette.Backdrop(shared[i]);
+                    if (!ReferenceEquals(next, shared[i])) {
+                        shared[i] = next;
+                        changed = true;
+                    }
+                }
+                if (changed) renderer.sharedMaterials = shared;
+            }
             foreach (var collider in instance.GetComponentsInChildren<Collider>(true))
                 collider.enabled = false;
             return instance;

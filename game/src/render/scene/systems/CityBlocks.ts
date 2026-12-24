@@ -96,14 +96,18 @@ export class CityBlocks extends THREE.Group {
   private props?: FrontageProps
   private verges: FrontageProps[] = []
   private mats?: ModelMaterials
+  private readonly horizon: THREE.Color
+  private readonly innerBounds = new THREE.Vector4()
+  private readonly propMaterials = new Map<THREE.Material, THREE.Material>()
 
   constructor(lighting: THREE.Vector4, horizon: THREE.Color, mats?: ModelMaterials) {
     super()
     this.mats = mats
+    this.horizon = horizon
     this.name = 'Panorama streets'
     this.visible = false
     this.facade = new THREE.ShaderMaterial({
-      uniforms: { lightPhase: {value:lighting}, haze: {value:horizon}, depthLimit: {value:PHOTO_DEPTH} },
+      uniforms: { lightPhase: {value:lighting}, haze: {value:horizon}, depthLimit: {value:PHOTO_DEPTH}, innerBounds: {value:this.innerBounds} },
       vertexShader: `
         attribute vec4 paint;
         uniform vec4 lightPhase;
@@ -127,6 +131,7 @@ export class CityBlocks extends THREE.Group {
         uniform vec3 haze;
         uniform float depthLimit;
         uniform vec4 lightPhase;
+        uniform vec4 innerBounds;
         varying vec4 surface;
         varying vec3 shade;
         varying float distanceZ;
@@ -136,8 +141,15 @@ export class CityBlocks extends THREE.Group {
           return fract((p.x+p.y)*p.z);
         }
         void main() {
+          vec2 outDelta = max(vec2(0.0), max(innerBounds.xy - surface.xy, surface.xy - innerBounds.zw));
+          float outDist = length(outDelta);
           vec3 color = shade;
-          if (surface.w>8.5) {
+          if (surface.w>9.5) {
+            float edgeBlend = smoothstep(0.0, 5.5, outDist);
+            vec3 stationGround = mix(vec3(0.009, 0.013, 0.021), vec3(0.165, 0.168, 0.184), lightPhase.x);
+            color *= mix(1.0, .84+.32*hashCell(floor(surface.xyz*12.)), edgeBlend);
+            color = mix(stationGround, color, edgeBlend);
+          } else if (surface.w>8.5) {
             color *= .48+.88*hashCell(floor(surface.xyz*17.))+.32*hashCell(floor(surface.xyz*4.));
           } else if (surface.w>7.5) {
             color *= .65+.55*hashCell(floor(surface.xyz*38.))+.22*hashCell(floor(surface.xyz*3.));
@@ -157,7 +169,13 @@ export class CityBlocks extends THREE.Group {
             if (leaf<.12) discard;
             color *= .58+.64*leaf+.36*hashCell(floor(surface.xyz*2.));
           }
-          gl_FragColor = vec4(mix(color,haze,.035+.965*smoothstep(10.,depthLimit,distanceZ)),1.);
+          float t = clamp(outDist / max(1.0, depthLimit), 0.0, 1.0);
+          float edgeEase = smoothstep(0.0, 18.0, outDist);
+          float backdropHaze = clamp((1.0 - exp(-outDist * 0.0085)) * mix(0.55, 1.0, edgeEase), 0.0, 1.0);
+          backdropHaze = mix(backdropHaze, 1.0, smoothstep(0.55, 0.96, t));
+          float sceneFog = smoothstep(120.0, depthLimit, distanceZ);
+          float totalHaze = 1.0 - (1.0 - sceneFog) * (1.0 - backdropHaze);
+          gl_FragColor = vec4(mix(color, haze, totalHaze), 1.);
           #include <colorspace_fragment>
         }`,
     })
@@ -183,7 +201,7 @@ export class CityBlocks extends THREE.Group {
       if (this.frontage) {
         const offsets: number[] = []
         this.apron = new THREE.Mesh(model(this.frontage.parts, quality, offsets, true), this.facade)
-        if (this.mats) this.props = new FrontageProps(this.apron,this.frontage.props,offsets,this.mats,quality)
+        if (this.mats) this.props = new FrontageProps(this.apron,this.frontage.props,offsets,this.mats,quality,m=>this.backdropMaterial(m))
         this.apron.name = 'Station frontage'
         this.apron.position.z = STREET_TOP
         this.apron.raycast = () => {}
@@ -191,6 +209,8 @@ export class CityBlocks extends THREE.Group {
     }
     this.props?.update(camera)
     const {x0,y0,x1,y1} = this.frontage?.bounds ?? street
+    if (this.frontage) this.innerBounds.set(x0 + 14, y0 + 14, x1 + 1 - 14, y1 + 1 - 14)
+    else this.innerBounds.set(x0, y0, x1 + 1, y1 + 1)
     const key = [style,x0,y0,x1,y1].join('/')
     if (this.layout !== key) {
       this.clear()
@@ -265,7 +285,7 @@ export class CityBlocks extends THREE.Group {
           const verge: FrontageProp[] = []
           const tile = forestTile(cx,cy,scale,side,layer,col,columns,x,y,bounds,this.quality,verge)
           const mesh = place(-2-this.models.size,tile,cx,cy,scale,street)
-          if (this.mats && verge.length) this.verges.push(new FrontageProps(mesh,verge,null,this.mats,this.quality))
+          if (this.mats && verge.length) this.verges.push(new FrontageProps(mesh,verge,null,this.mats,this.quality,m=>this.backdropMaterial(m)))
           continue
         }
         const variant = (side*7+layer*11+(col+layer)*5+Math.floor((col+layer)/4))%variants
@@ -278,7 +298,7 @@ export class CityBlocks extends THREE.Group {
           const tile = model(district[detail],this.quality,offsets)
           const mesh = place(-2-this.models.size,tile,cx,cy,scale,street)
           const verge = district[planting].map(p=>({...p,start:offsets[p.start],end:offsets[p.end]}))
-          this.verges.push(new FrontageProps(mesh,verge as FrontageProp[],null,this.mats,this.quality))
+          this.verges.push(new FrontageProps(mesh,verge as FrontageProp[],null,this.mats,this.quality,m=>this.backdropMaterial(m)))
         } else {
           place(blocks.length+index,district[detail],cx,cy,scale,layer===0 ? street : group)
         }
@@ -287,16 +307,75 @@ export class CityBlocks extends THREE.Group {
           const shop = place(id,blocks[id][detail],cx+lots[i+1]*scale,cy+lots[i+2],scale*lots[i+3],i<8 ? shops : group)
           const shrubs = blocks[id][planting]
           if (this.mats && i<8 && shrubs?.length)
-            this.verges.push(new FrontageProps(shop,shrubs as FrontageProp[],null,this.mats,this.quality))
+            this.verges.push(new FrontageProps(shop,shrubs as FrontageProp[],null,this.mats,this.quality,m=>this.backdropMaterial(m)))
         }
       }
     }
+  }
+
+  private backdropMaterial(source: THREE.Material): THREE.Material {
+    let cloned = this.propMaterials.get(source)
+    if (cloned) return cloned
+    cloned = source.clone()
+    cloned.name = `${source.name || 'backdrop'} (backdrop)`
+    if ('fog' in cloned) (cloned as THREE.MeshStandardMaterial).fog = true
+    const prevCacheKey = source.customProgramCacheKey?.bind(source)
+    const prevCompile = source.onBeforeCompile?.bind(source)
+    const haze = this.horizon
+    const inner = this.innerBounds
+    cloned.customProgramCacheKey = () => `${prevCacheKey ? prevCacheKey() : ''}|backdrop-haze`
+    cloned.onBeforeCompile = (shader, renderer) => {
+      prevCompile?.(shader, renderer)
+      shader.uniforms.backdropHaze = { value: haze }
+      shader.uniforms.backdropDepthLimit = { value: PHOTO_DEPTH }
+      shader.uniforms.backdropInnerBounds = { value: inner }
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec2 vBackdropWorldXY;`,
+        )
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          vec4 bdWorld = vec4( transformed, 1.0 );
+          #ifdef USE_INSTANCING
+            bdWorld = instanceMatrix * bdWorld;
+          #endif
+          bdWorld = modelMatrix * bdWorld;
+          vBackdropWorldXY = bdWorld.xy;`,
+        )
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <fog_pars_fragment>',
+          `#include <fog_pars_fragment>
+          varying vec2 vBackdropWorldXY;
+          uniform vec3 backdropHaze;
+          uniform float backdropDepthLimit;
+          uniform vec4 backdropInnerBounds;`,
+        )
+        .replace(
+          '#include <fog_fragment>',
+          `#include <fog_fragment>
+          vec2 bdOutDelta = max(vec2(0.0), max(backdropInnerBounds.xy - vBackdropWorldXY, vBackdropWorldXY - backdropInnerBounds.zw));
+          float bdOutDist = length(bdOutDelta);
+          float bdT = clamp(bdOutDist / max(1.0, backdropDepthLimit), 0.0, 1.0);
+          float bdEase = smoothstep(0.0, 18.0, bdOutDist);
+          float bdHaze = clamp((1.0 - exp(-bdOutDist * 0.0085)) * mix(0.55, 1.0, bdEase), 0.0, 1.0);
+          bdHaze = mix(bdHaze, 1.0, smoothstep(0.55, 0.96, bdT));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, backdropHaze, bdHaze);`,
+        )
+    }
+    this.propMaterials.set(source, cloned)
+    return cloned
   }
 
   dispose(): void {
     this.removeFromParent()
     this.facade.dispose()
     this.clearModels()
+    for (const mat of this.propMaterials.values()) mat.dispose()
+    this.propMaterials.clear()
   }
 
   private clearVerges(): void {
