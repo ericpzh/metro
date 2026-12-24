@@ -1,26 +1,25 @@
 ---
 name: metro-model
-description: Work on the model/ Unity anime-people web studio and compare lab, Unity-to-web sync & game crowd pack bake (tools/sync-anime-people-web.mjs, tools/bake-anime-game-pack.mjs), sound audition studio (model/sounds.html), and passenger concept-art refresh. Use for model/ or passenger/audio baking changes; route game runtime to metro-game or metro-game-render.
+description: Work on the model/ anime-people Blender workbench & studio, Unity-to-web sync & game crowd pack bake (tools/sync-anime-people-web.mjs, tools/bake-anime-game-pack.mjs), sound audition studio (model/sounds.html), and passenger concept-art refresh. Use for model/ or passenger/audio baking changes; route game runtime to metro-game or metro-game-render.
 ---
 
 # Metro Model Library & Sound Studio
 
-`model/` is a standalone Vite + Three.js lab hosting three entry points
+`model/` is a standalone Vite + Three.js lab hosting two entry points
 (`model/vite.config.js`, dev `127.0.0.1:5175`, preview `127.0.0.1:4175`, with
 `/` routed to `sounds.html`, started by `npm start` or standalone via
 `npm run dev:model`):
 
-- `model/anime-people.html` — interactive studio for the `ORIGINAL_PROCEDURAL`
-  Unity `anime-passengers` character library ported to Three.js (universal
-  passenger/staff generator, 50-bone rig, all 36 passenger & staff actions
+- `model/anime-people.html` — dedicated **Blender 5.3** anime human workbench
+  & **Character studio** for Station Designer's 50-bone character library
+  (universal passenger/staff generator, all 36 passenger & staff actions
   covering 46 baked Unity clips + Stairs Up/Down IK + Escalator Up/Down + all 14
-  staff work occupations + 28-bone live hand/contact IK, 6 dyed hair shades, 12
-  city staff packs, posed GLB download) with built-in 4K Unity 6 URP capture
-  (`Web 3D`, `Split · Web + Unity`, `Unity URP`, `Swipe Compare`), pre-captured
-  4K showcase auto-load, and a cascading **Unity captured only** filter.
-- `model/anime-compare.html` — side-by-side 4-angle & swipe-overlay static
-  comparison between `1024 × 1024` 4×-MSAA Unity URP snapshots and live Three.js
-  WebGL renders with synchronized zoom (`1×–5×`) and pan.
+  staff work occupations + 28-bone live hand/contact IK, 7 hair dye swatches, 12
+  city staff packs, posed GLB download, `✦` staged Blender markers, quick
+  `↻ <Hair>` / `↻ <Outfit>` re-export, `Current | Blender | Side-by-Side 3D`
+  lockstep viewport modes, and the **Blender & Ref Compare** review board for
+  Phase 1 Hairstyles and Phase 2 Outfit Swaps backed by `.preview/blender-anime/`
+  and `/api/blender/*`).
 - `model/sounds.html` — audition the six selected interaction cues, camera-aware
   spatial ambience + simulation-speed lab, and eight background music excerpts.
 
@@ -45,8 +44,8 @@ changing character geometry, posture, or crowd pack schemas.
 ## Anime People Web Library & Unity Sync (`model/src/anime-people/`)
 
 The `ORIGINAL_PROCEDURAL` Unity anime character catalogue (`Resources/AnimePeople/`)
-syncs directly into **both** `model/public/anime-people/` (`http://localhost:5175/anime-people`
-& `/anime-compare`) **and** `game/public/anime-crowd/` (`http://localhost:5174/` and Cloudflare
+syncs directly into **both** `model/public/anime-people/` (`http://localhost:5175/anime-people.html`)
+**and** `game/public/anime-crowd/` (`http://localhost:5174/` and Cloudflare
 Worker `/game/`) via one command:
 
 ```powershell
@@ -81,30 +80,19 @@ box-downsampling of the `2048×2048` studio PNGs into `512×512` game tiles unde
 | `actions.js` | Canonical 36-action registry across 4 groups (`locomotion`, `vertical` Stairs Up/Down & Escalator Up/Down, `activity`, and all 14 `staff` work occupations). |
 | `capture-filter.js` | Pure matching (`findBestCapture`, `resolveFilteredCapture`) and inventory summarization (`summarizeCapturedInventory`) powering the **Unity captured only** cascading filter and auto-match in `/anime-people`. |
 | `contact-rig.js` | Faithful Three.js RH port of Unity's `AnimeContactRig.cs` + `AnimeContact.cs` + `StationStaffWorkPoser.cs`: 28-bone articulated fingers (relaxed curl + wrist swing, pointing index button press, arm-only gate reader reach with wrist alignment, escalator up/down handrail palm rest, `applyStairs` tread-hugging stair IK, `applyStaffWork` across all 14 staff occupations + office/screening desk keyboard typing) and live equipment contact targets (`resolveLabContact`). |
-| `main.js`, `compare.js` | Interactive `/anime-people` studio (with `/api/unity/*` live & cached 4K Unity URP capture, `Split`/`Unity URP`/`Swipe Compare` pixel-matched views, and **Unity captured only** filter) and `/anime-compare` 4-angle side-by-side + swipe-overlay parity checker with synchronized zoom (`1×–5×`) and pan. |
+| `main.js`, `blender-compare.js` | Interactive `/anime-people.html` studio (`Current | Blender | Side-by-Side 3D` lockstep viewport, Blender-adapted `Character studio` sidebar with `✦` staged markers and quick `↻` re-export, and the **Blender & Ref Compare** Phase 1 Hairstyles / Phase 2 Outfit Swaps / Full Catalogue / Diagnostics board backed by `/api/blender/*` and `/blender-staging/*`). |
 | `../animation/staff-work.js`, `../animation/interactions.js`, `../interaction-equipment.js` | Shared staff occupation clip table (consumed by `tools/bake-anime-game-pack.mjs`), interaction timing helpers, and equipment preview props for `/anime-people`. |
 
-### Unity URP 4K Studio Capture (`tools/unity-anime-capture.mjs` & `AnimePeopleStudioCapture.cs`)
+### CLI Unity URP 4K Batch Capture (`tools/unity-anime-capture.mjs` & `AnimePeopleStudioCapture.cs`)
 
-`model/vite.config.js` exposes `/api/unity/{status,cache,capture,job/:id}` and
-HTTP Range (`206`) `/unity-captures/*` serving backed by
-`.preview/anime-people-unity/` (gitignored).
+Direct Unity URP capture UI has been removed from `/anime-people.html` (which is
+now dedicated to the Blender 5.3 model workbench), while the headless CLI capture
+pipeline (`tools/unity-anime-capture.mjs` + `AnimePeopleStudioCapture.cs`) remains
+available for offline 4K Unity URP still/MP4 renders into `.preview/anime-people-unity/`:
 
-- **Pre-captured showcase & 360° orbit subsets:** run `npm run capture:anime-orbit`
-  for the 12-item 4K `orbit360` turntable showcase (12-angle `Walk` + 8-angle
-  `orbit360` across all 4 passenger bodies, dyed hair, staff, and key actions)
-  and `npm run capture:anime-showcase` for the 99-item `2160×2160` 4×-MSAA CRF 14
-  MP4 showcase (all 36 actions, all 35 passenger outfits across all 4 bodies &
-  7 hair shades, and all 12 cities + 7 staff roles across both adult bodies).
-  Opening `/anime-people.html` auto-loads a 360° orbit capture into
-  `Split · Web + Unity` with **Unity captured only** enabled: left-dragging
-  horizontally in Unity URP rotates 360° around the animated model in lockstep
-  with the WebGL camera (right-drag or Shift+drag pans 2D; scroll zooms;
-  on single-angle captures, a one-click **Capture 360°** HUD button upgrades to
-  `orbit360` / `orbit360-still`). Unchecking the filter unlocks all 86k+
-  combinations with on-demand **Capture Still** (up to `4096×4096` PNG or
-  12-angle `orbit360-still`) and **Capture Animation** (up to `2160×2160` /
-  `3840×2160` MP4 or `orbit360` at 30/60 fps).
+- **CLI batch commands:** `npm run capture:anime-orbit` (12-item 4K `orbit360`),
+  `npm run capture:anime-showcase` (99-item `2160×2160` 4×-MSAA CRF 14 MP4), or
+  custom `npm run capture:anime-unity -- ...`.
 - **Stability invariants:**
   - `AnimePeopleStudioCapture.cs` reuses one `RenderSurfacePool` (`msaaRt`,
     `resolveRt`, `readback`) across a whole batch, loads uncompressed
@@ -123,10 +111,6 @@ HTTP Range (`206`) `/unity-captures/*` serving backed by
   - `detectLiveUnityEditor()` checks `unity status --json` (never trusting a
     potentially stale `Temp/UnityLockfile`), falling back cleanly to
     `Unity.exe -batchmode -force-d3d11 -quit`.
-  - Keep `[hidden] { display: none !important; }` and native `#unity-zoom-layer`
-    percentage sizing (`flex: 0 0 auto` + `translate()` without CSS `scale()`)
-    in `style.css` / `main.js` so flex/grid containers never bleed through
-    `[hidden]` toggles and `2×–4×` zoom stays 1:1 sharp against 4K video.
 
 ### Character review after a rebake
 
@@ -142,10 +126,11 @@ the pose, run `node tools/bake-anime-game-pack.mjs` and keep `clips.bin` and
 `anime-crowd-meta.ts` together. Inspect both hands in the game and lab during
 walking and sitting, including a swap from handbag to purse to empty hands.
 
-Run `node --test model/test/anime-people.test.mjs` to check triangle indices,
-finite positions and skin weights across the exported library. In `/anime-compare`
-inspect the dyed trench ponytail, commuter crop and Guangzhou store clerk neckline
-at 0°, 37°, 90° and 180°. Check `girl-skirt-sit` at 4 seconds for knee clearance,
+Run `node --test model/test/anime-people.test.mjs model/test/blender-pipeline.test.mjs`
+to check triangle indices, finite positions, skin weights, and Blender staging contracts
+across the exported library. In `/anime-people.html` inspect the dyed trench ponytail,
+commuter crop and Guangzhou store clerk neckline across orbit angles and compare against
+staged Blender candidates. Check `girl-skirt-sit` at 4 seconds for knee clearance,
 lap contact and a hanging hem. The game pack stores the final drape delta and a
 clip weight curve, while the model lab interpolates all three frames. Check
 the game separately with `node --test game/test/passenger-*.test.mjs game/test/station-staff.test.mjs game/test/capture-passengers.test.mjs`.
@@ -198,6 +183,9 @@ coexists with local dev servers; inspect rendered previews under
 
 ## Sibling Skill Routing
 
+- [`metro-blender-human`](../metro-blender-human/SKILL.md) — Blender 5.3 Phase 1
+  (hairstyles) & Phase 2 (outfits) hybrid authoring, headless `bpy` tooling
+  (`tools/blender-anime/`), and live comparison inside `/anime-people.html`.
 - [`metro-game`](../metro-game/SKILL.md) — game audio runtime (`game/src/app/`),
   app shell, and asset/save contracts outside `model/`.
 - [`metro-game-render`](../metro-game-render/SKILL.md) — Three.js crowd shaders,

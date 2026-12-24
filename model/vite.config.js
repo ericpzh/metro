@@ -1,20 +1,27 @@
 import {defineConfig} from 'vite';
 import {fileURLToPath} from 'node:url';
 import {createReadStream,existsSync,statSync} from 'node:fs';
-import {extname,normalize,resolve} from 'node:path';
+import {extname,join,normalize,resolve} from 'node:path';
 import {
- CACHE_ROOT,
- enqueueCapture,
- getCaptureJob,
- getUnityBackendStatus,
- listCachedCaptures,
-} from '../tools/unity-anime-capture.mjs';
+ HAIR_SRC_DIR,
+ OUTFIT_SRC_DIR,
+ PY_DIR,
+ REF_ROOT,
+ STAGING_ROOT,
+ buildBlenderCatalog,
+ getBlenderStatus,
+ runBlenderPythonAsync,
+} from '../tools/blender-anime/catalog.mjs';
 
 const MIME={
  '.png':'image/png',
+ '.jpg':'image/jpeg',
+ '.jpeg':'image/jpeg',
  '.mp4':'video/mp4',
  '.json':'application/json; charset=utf-8',
  '.webp':'image/webp',
+ '.bin':'application/octet-stream',
+ '.glb':'model/gltf-binary',
 };
 
 function sendJson(res,status,data){
@@ -33,10 +40,10 @@ function readBody(req){
  });
 }
 
-function serveCachedFile(req,res,relUrl){
+function serveFileFromRoot(req,res,rootDir,relUrl,cacheControl='public, max-age=31536000, immutable'){
  const clean=normalize(decodeURIComponent(relUrl)).replace(/^([/\\]|\.\.[/\\])+/,'');
- const full=resolve(CACHE_ROOT,clean);
- if(!full.startsWith(CACHE_ROOT)||!existsSync(full)){
+ const full=resolve(rootDir,clean);
+ if(!full.startsWith(rootDir)||!existsSync(full)){
   res.statusCode=404;res.end('Not found');return;
  }
  const st=statSync(full);
@@ -45,7 +52,7 @@ function serveCachedFile(req,res,relUrl){
  const range=req.headers.range;
  res.setHeader('Accept-Ranges','bytes');
  res.setHeader('Content-Type',type);
- res.setHeader('Cache-Control','public, max-age=31536000, immutable');
+ res.setHeader('Cache-Control',cacheControl);
  if(range){
   const m=/bytes=(\d*)-(\d*)/.exec(range);
   if(m){
@@ -65,38 +72,56 @@ function serveCachedFile(req,res,relUrl){
  createReadStream(full).pipe(res);
 }
 
-function attachUnityCaptureMiddleware(server){
+function attachBlenderMiddleware(server){
  server.middlewares.use(async (req,res,next)=>{
   const url=new URL(req.url||'/','http://127.0.0.1');
-  if(url.pathname==='/api/unity/status'&&req.method==='GET'){
-   try{sendJson(res,200,getUnityBackendStatus());}
+  if(url.pathname==='/api/blender/status'&&req.method==='GET'){
+   try{sendJson(res,200,getBlenderStatus());}
    catch(err){sendJson(res,500,{error:err.message});}
    return;
   }
-  if(url.pathname==='/api/unity/cache'&&req.method==='GET'){
-   try{sendJson(res,200,{items:listCachedCaptures()});}
+  if(url.pathname==='/api/blender/catalog'&&req.method==='GET'){
+   try{sendJson(res,200,buildBlenderCatalog());}
    catch(err){sendJson(res,500,{error:err.message});}
    return;
   }
-  if(url.pathname==='/api/unity/capture'&&req.method==='POST'){
+  if(url.pathname==='/api/blender/export'&&req.method==='POST'){
    try{
     const body=await readBody(req);
-    const job=enqueueCapture(body);
-    sendJson(res,200,job);
+    if(body.kind==='hair'&&typeof body.id==='string'){
+     const code=body.id.trim().toUpperCase();
+     if(!/^[FM](0[1-9]|10)$/.test(code))throw new Error('Invalid hair code');
+     const blend=join(HAIR_SRC_DIR,`${code}.blend`);
+     if(!existsSync(blend))throw new Error(`Missing source blend: ${blend}`);
+     const pyArgs=['--blend',blend,'--cut',code];
+     if(body.noRender)pyArgs.push('--no-render');
+     const result=await runBlenderPythonAsync(join(PY_DIR,'export_hair.py'),pyArgs);
+     sendJson(res,200,result);
+     return;
+    }
+    if(body.kind==='outfit'&&typeof body.id==='string'){
+     const id=body.id.trim();
+     if(!/^[a-z0-9-]+$/i.test(id))throw new Error('Invalid outfit id');
+     const blend=join(OUTFIT_SRC_DIR,`${id}.blend`);
+     if(!existsSync(blend))throw new Error(`Missing source blend: ${blend}`);
+     const pyArgs=['--blend',blend,'--outfit',id];
+     if(body.noRender)pyArgs.push('--no-render');
+     const result=await runBlenderPythonAsync(join(PY_DIR,'export_outfit.py'),pyArgs);
+     sendJson(res,200,result);
+     return;
+    }
+    throw new Error('Expected { kind: "hair"|"outfit", id: string }');
    }catch(err){
     sendJson(res,400,{error:err.message});
    }
    return;
   }
-  if(url.pathname.startsWith('/api/unity/job/')&&req.method==='GET'){
-   const id=decodeURIComponent(url.pathname.slice('/api/unity/job/'.length));
-   const job=getCaptureJob(id);
-   if(!job)sendJson(res,404,{error:'Job not found'});
-   else sendJson(res,200,job);
+  if(url.pathname.startsWith('/blender-staging/')){
+   serveFileFromRoot(req,res,STAGING_ROOT,url.pathname.slice('/blender-staging/'.length),'no-store');
    return;
   }
-  if(url.pathname.startsWith('/unity-captures/')){
-   serveCachedFile(req,res,url.pathname.slice('/unity-captures/'.length));
+  if(url.pathname.startsWith('/ref-assets/')){
+   serveFileFromRoot(req,res,REF_ROOT,url.pathname.slice('/ref-assets/'.length),'public, max-age=3600');
    return;
   }
   next();
@@ -106,14 +131,14 @@ function attachUnityCaptureMiddleware(server){
 const rootToSounds={
  name:'root-to-sounds',
  configureServer(server){
-  attachUnityCaptureMiddleware(server);
+  attachBlenderMiddleware(server);
   server.middlewares.use((req,_res,next)=>{
    if(req.url==='/'||req.url?.startsWith('/?'))req.url='/sounds.html'+req.url.slice(1);
    next();
   });
  },
  configurePreviewServer(server){
-  attachUnityCaptureMiddleware(server);
+  attachBlenderMiddleware(server);
   server.middlewares.use((req,_res,next)=>{
    if(req.url==='/'||req.url?.startsWith('/?'))req.url='/sounds.html'+req.url.slice(1);
    next();
@@ -126,5 +151,5 @@ export default defineConfig({
  resolve:{dedupe:['three']},
  server:{host:'127.0.0.1',port:5175,strictPort:true,fs:{allow:[fileURLToPath(new URL('..',import.meta.url))]}},
  preview:{host:'127.0.0.1',port:4175,strictPort:true},
- build:{outDir:'dist',assetsInlineLimit:0,target:'es2022',rollupOptions:{input:{sounds:'sounds.html',animePeople:'anime-people.html',animeCompare:'anime-compare.html'}}},
+ build:{outDir:'dist',assetsInlineLimit:0,target:'es2022',rollupOptions:{input:{sounds:'sounds.html',animePeople:'anime-people.html'}}},
 });

@@ -129,3 +129,11 @@ web/pnpm-lock.yaml
 /game/generated/wasm/
 /game/wasm/target/
 /game/dist-wasm/
+
+
+# Blender backup autosaves
+*.blend1
+*.blend2
+*.blend@
+__pycache__/
+*.pyc

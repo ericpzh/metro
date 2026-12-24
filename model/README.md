@@ -1,22 +1,20 @@
 # Model library
 
-## Anime people lab
+## Anime people studio (Blender 5.3 workbench)
 
 Start the optional model lab with `npm run dev:model` and open:
-- [Anime people](http://127.0.0.1:5175/anime-people.html) — universal procedural passenger & staff studio (50-bone Unity rig, all 36 passenger & staff animations including Stairs Up/Down IK, Escalator Up/Down, and all 14 staff work occupations, 4 bodies, modular outfits/hair/bags, 12 city staff uniform packs, live station equipment contact previews, and on-demand high-resolution Unity 6 URP still/turnaround/MP4 animation capture up to 4K via `/api/unity/*`).
-- [Unity vs Web compare](http://127.0.0.1:5175/anime-compare.html) — static multi-angle comparison between Unity URP snapshots and live Three.js WebGL renders.
+- [Anime people](http://127.0.0.1:5175/anime-people.html) — dedicated **Blender 5.3** hybrid human model workbench & **Character studio** (50-bone Unity rig, all 36 passenger & staff animations including Stairs Up/Down IK, Escalator Up/Down, and all 14 staff work occupations, 4 bodies, modular outfits/hair/bags, 12 city staff uniform packs, live station equipment contact previews, `Current | Blender | Side-by-Side 3D` viewport modes, and the **Blender & Ref Compare** review board for Phase 1 Hairstyles and Phase 2 Outfit Swaps backed by `.preview/blender-anime/` and `/api/blender/*`).
 
-Batch-capture Unity URP stills or 4K MP4 animations from the CLI into `.preview/anime-people-unity/` (served automatically by the model lab with the **Unity captured only** filter and interactive **360° drag-to-orbit** synced with WebGL):
-- `npm run capture:anime-orbit` — pre-captures the 12-item 4K (`2160×2160`, 4× MSAA) **360° Orbit** showcase (`Walk` 12 angles every 30° + 8-angle `orbit360` across all 4 passenger bodies, dyed hair, staff, and key actions) so dragging horizontally in the Unity URP pane orbits 360° around the animated character in sync with WebGL (Right-drag or Shift+drag pans 2D; Scroll zooms).
-- `npm run capture:anime-showcase` — pre-captures the full 99-item 4K (`2160×2160`, 4× MSAA) showcase subset: all 36 animations, all 35 passenger outfits across all 4 bodies & 7 hair shades, and all 12 cities + all 7 staff occupations.
-- `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160 --fps 30`
-- `npm run capture:anime-unity -- --all-animations --mode still --resolution 4096x4096`
-- `npm run capture:anime-unity -- --all-outfits --body woman --mode still --resolution 2160x2160`
-- `npm run capture:anime-unity -- --all-staff --city guangzhou --mode still --resolution 2160x2160`
+Author, inspect, and stage Blender 5.3 Phase 1 hairstyles (`blender/anime-people/hair/`) and Phase 2 outfits (`blender/anime-people/outfits/`) directly from the CLI into `.preview/blender-anime/` (never modifying in-game assets until promoted):
+- `npm run blender:status` — check Blender 5.3 detection, templates, `.blend` counts, and staged counts.
+- `npm run blender:init-templates` — regenerate canonical 50-bone mannequin templates in `blender/anime-people/templates/`.
+- `npm run blender:new-hair -- --cut F01` / `npm run blender:new-outfit -- --outfit burgundy-sand` — scaffold a new `.blend` from the canonical mannequin.
+- `npm run blender:export-hair -- --all` / `npm run blender:export-outfit -- --all` — export `ANPM` + `.glb` + `1024×1024` cel-matched 4-angle Eevee turnarounds into `.preview/blender-anime/` (auto-refreshed with `?v=<timestamp>` cache-busting in `/anime-people.html`).
+- `npm run blender:inspect -- <file.blend>` / `npm run blender:exec -- <file.blend> --script <py>` — headless JSON audit and `bpy` automation.
 
-Unity's `Metro.Editor.AnimePeopleLibraryBuilder` (`Resources/AnimePeople/AnimePeopleCatalogue.asset`) is the canonical source of truth. Run `npm run sync:anime-people` to sync Unity changes into both `model/public/anime-people/` and the 3-tier game crowd pack (`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`). See `game/src/assets/PASSENGERS.md`.
+Unity's `Metro.Editor.AnimePeopleLibraryBuilder` (`Resources/AnimePeople/AnimePeopleCatalogue.asset`) remains the canonical in-game source of truth. Run `npm run sync:anime-people` to sync Unity changes into both `model/public/anime-people/` and the 3-tier game crowd pack (`game/public/anime-crowd/` + `game/src/assets/anime-crowd-meta.ts`). CLI-only 4K Unity URP batch captures (`npm run capture:anime-orbit`, `npm run capture:anime-showcase`, `npm run capture:anime-unity`) remain available in `tools/unity-anime-capture.mjs`. See `game/src/assets/PASSENGERS.md` and `.agents/skills/metro-blender-human/SKILL.md`.
 
-Validate with `node --test model/test/anime-people.test.mjs model/test/interactions.test.mjs` and `npm run build:model`.
+Validate with `npm --prefix model test` (including `model/test/anime-people.test.mjs`, `model/test/blender-pipeline.test.mjs`, `model/test/interactions.test.mjs`) and `npm run build:model`.
 
 ## Sound studio
 

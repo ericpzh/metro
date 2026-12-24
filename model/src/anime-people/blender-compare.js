@@ -1,0 +1,542 @@
+/**
+ * Blender 5.3 & Reference Comparison Board for /anime-people.html.
+ * Mirrors the comparison workflow of .preview/genshin-human-ref/compare.html
+ * and connects directly to staged Blender Phase 1 (Hair) & Phase 2 (Outfits)
+ * candidates served by /api/blender/catalog and /blender-staging/*.
+ */
+
+const STORAGE_KEY = 'station-designer-blender-compare-decisions-v1';
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[c]));
+}
+
+export function hairCodeForSpec(spec) {
+  const isMale = spec.body === 'man' || spec.body === 'boy';
+  const idx = Number(spec.cutIndex || 0) + 1;
+  return `${isMale ? 'M' : 'F'}${String(idx).padStart(2, '0')}`;
+}
+
+/**
+ * Resolve staged Blender candidate URLs for the given character spec.
+ * Returns { hair, outfit, overrides } where overrides plugs straight into AnimeCharacterRig.applySpec.
+ */
+export function resolveBlenderOverridesForSpec(catalog, spec, { bustCache = false } = {}) {
+  if (!catalog || !spec) return { hair: null, outfit: null, overrides: null };
+  const code = hairCodeForSpec(spec);
+  const allHairs = [...(catalog.femaleHairs ?? []), ...(catalog.maleHairs ?? [])];
+  const hairRow = allHairs.find(h => h.code === code);
+  const hatKey = `${spec.body}${spec.hatCompressed ? '-hat' : ''}`;
+  const hairVariant = hairRow?.blender?.variants?.[hatKey]
+    ?? hairRow?.blender?.variants?.[spec.body]
+    ?? null;
+
+  let outfitRow = null;
+  let outfitVariant = null;
+  if (spec.type !== 'staff' && spec.outfitId) {
+    outfitRow = (catalog.outfits ?? []).find(o => o.id === spec.outfitId) ?? null;
+    outfitVariant = outfitRow?.blender?.variants?.[spec.body] ?? null;
+  }
+
+  if (!hairVariant && !outfitVariant) {
+    return { hair: null, outfit: null, overrides: null };
+  }
+  return {
+    hair: hairVariant ? { code, row: hairRow, variant: hairVariant } : null,
+    outfit: outfitVariant ? { id: spec.outfitId, row: outfitRow, variant: outfitVariant } : null,
+    overrides: {
+      hairMeshUrl: hairVariant?.meshUrl ?? null,
+      hairAtlasUrl: hairVariant?.atlasUrl ?? hairRow?.blender?.atlasUrl ?? null,
+      outfitMeshUrl: outfitVariant?.meshUrl ?? null,
+      outfitAtlasUrl: outfitVariant?.atlasUrl ?? null,
+      bustCache,
+    },
+  };
+}
+
+export function createBlenderCompareBoard({
+  container,
+  modal,
+  onLoadInStudio,
+  onCatalogUpdated,
+}) {
+  let catalog = null;
+  let activeTab = 'hairs'; // 'hairs' | 'swaps' | 'all35' | 'upgrades'
+  let filterAction = 'all';
+  let filterBody = 'all';
+  let filterBlender = 'all';
+  let exportingKey = null;
+  let decisions = {};
+  try {
+    decisions = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  } catch {
+    decisions = {};
+  }
+
+  function saveDecisions() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(decisions));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function setDecision(id, val) {
+    if (decisions[id] === val) delete decisions[id];
+    else decisions[id] = val;
+    saveDecisions();
+    render();
+  }
+
+  function openLightbox(title, url, subtitle = '') {
+    if (!modal) return;
+    modal.querySelector('#bc-modal-title').textContent = title;
+    const img = modal.querySelector('#bc-modal-img');
+    img.src = url;
+    img.alt = title;
+    modal.querySelector('#bc-modal-path').textContent = subtitle || url;
+    modal.hidden = false;
+  }
+
+  if (modal) {
+    modal.addEventListener('click', e => {
+      if (e.target === modal || e.target.id === 'bc-modal-close') modal.hidden = true;
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !modal.hidden) modal.hidden = true;
+    });
+  }
+
+  async function refresh() {
+    const res = await fetch('/api/blender/catalog', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Blender catalog HTTP ${res.status}`);
+    catalog = await res.json();
+    onCatalogUpdated?.(catalog);
+    render();
+    return catalog;
+  }
+
+  async function triggerExport(kind, id) {
+    const key = `${kind}:${id}`;
+    if (exportingKey) return;
+    exportingKey = key;
+    render();
+    try {
+      const res = await fetch('/api/blender/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, id }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+      await refresh();
+    } catch (err) {
+      alert(`Blender export failed for ${id}: ${err.message}`);
+    } finally {
+      exportingKey = null;
+      render();
+    }
+  }
+
+  function renderTurnaroundStrip(rendersByBody, preferredBody, titlePrefix) {
+    const angles = rendersByBody?.[preferredBody]
+      ?? Object.values(rendersByBody ?? {})[0]
+      ?? null;
+    if (!angles) return '';
+    const order = [
+      ['front', 'Front'],
+      ['three-quarter', '¾'],
+      ['side', 'Side'],
+      ['back', 'Back'],
+    ];
+    const imgs = order
+      .filter(([k]) => angles[k])
+      .map(([k, lbl]) => `
+        <div class="bc-angle" data-zoom-title="${esc(titlePrefix + ' · ' + lbl)}" data-zoom-url="${esc(angles[k])}">
+          <img loading="lazy" src="${esc(angles[k])}" alt="${esc(lbl)}">
+          <span>${lbl}</span>
+        </div>
+      `);
+    return imgs.length ? `<div class="bc-angles">${imgs.join('')}</div>` : '';
+  }
+
+  function renderHairRow(h) {
+    const dec = decisions[`hair:${h.code}`] || '';
+    const decCls = dec === 'approve' ? 'dec-approve' : dec === 'keep' ? 'dec-keep' : '';
+    const defaultBody = h.sex === 'male' ? 'man' : 'woman';
+    const hasBlender = Boolean(h.blender);
+    const hasBlendSrc = Boolean(h.sourceBlend);
+    const busy = exportingKey === `hair:${h.code}`;
+
+    return `
+      <div class="bc-hair-row ${decCls}">
+        <div class="bc-col">
+          <div class="bc-head">
+            <strong>${esc(h.label)}</strong>
+            <span class="bc-badge ${esc(h.status)}">${esc(h.status.toUpperCase())}</span>
+          </div>
+          <div class="bc-thumb-box" ${h.currentImg ? `data-zoom-title="Current · ${esc(h.label)}" data-zoom-url="${esc(h.currentImg)}"` : ''}>
+            ${h.currentImg
+              ? `<img loading="lazy" src="${esc(h.currentImg)}" alt="${esc(h.label)}">`
+              : `<div class="bc-empty-thumb">Current 3D<br><small>${esc(h.code)}</small></div>`}
+          </div>
+          <div class="bc-note">${esc(h.note || h.gameLabel)}</div>
+          <div class="bc-actions">
+            <button type="button" class="bc-btn" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="current">View Current 3D</button>
+          </div>
+        </div>
+
+        <div class="bc-col bc-col-blender">
+          <div class="bc-head">
+            <span class="bc-badge ${hasBlender ? 'staged' : 'unbuilt'}">${hasBlender ? 'BLENDER STAGED' : (hasBlendSrc ? 'BLEND READY' : 'NOT BUILT YET')}</span>
+            ${hasBlender ? `<span class="bc-mono">${h.blender.triangles.toLocaleString()} tris · ${h.blender.vertices.toLocaleString()} verts</span>` : ''}
+          </div>
+          ${hasBlender
+            ? renderTurnaroundStrip(h.blender.renders, defaultBody, `Blender · ${h.code}`)
+            : `<div class="bc-scaffold-hint">
+                <p>No Blender candidate exported yet for <code>${esc(h.code)}</code>.</p>
+                <code>npm run blender:new-hair -- --cut ${esc(h.code)} --from-current</code>
+                <code>npm run blender:export-hair -- --cut ${esc(h.code)}</code>
+              </div>`}
+          <div class="bc-actions">
+            ${hasBlender ? `
+              <button type="button" class="bc-btn btn-primary" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="side-by-side">Side-by-Side 3D</button>
+              <button type="button" class="bc-btn" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="blender">Blender 3D</button>
+            ` : ''}
+            ${hasBlendSrc ? `
+              <button type="button" class="bc-btn" data-export-kind="hair" data-export-id="${esc(h.code)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="bc-col">
+          <div class="bc-head">
+            <span class="bc-badge">REFERENCE TARGET</span>
+          </div>
+          <div class="bc-refs">
+            ${h.refs.length
+              ? h.refs.map(r => `
+                <div class="bc-ref-chip" data-zoom-title="${esc(h.code + ' ref · ' + r.label)}" data-zoom-url="${esc(r.url)}">
+                  <img loading="lazy" src="${esc(r.url)}" alt="${esc(r.label)}">
+                  <span>${esc(r.label)}</span>
+                </div>
+              `).join('')
+              : '<div class="bc-note">No local reference image mapped.</div>'}
+          </div>
+          <div class="bc-dec-bar">
+            <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="approve">✓ Approve</button>
+            <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="keep">↺ Keep Current</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderHairsTab() {
+    const stagedCount = [...catalog.femaleHairs, ...catalog.maleHairs].filter(h => h.blender).length;
+    return `
+      <div class="bc-subbar">
+        <span><strong>Phase 1 · Hairstyles (20 cuts)</strong> — Compare Current Procedural vs. Staged Blender 5.3 Candidates vs. Reference Targets.</span>
+        <span>Staged in Blender: <strong>${stagedCount} / 20</strong></span>
+      </div>
+      <h3 class="bc-section-title">Female Hairstyles (F01–F10) <span class="bc-badge">woman · girl</span></h3>
+      <div class="bc-hair-list">${catalog.femaleHairs.map(renderHairRow).join('')}</div>
+      <h3 class="bc-section-title">Male Hairstyles (M01–M10) <span class="bc-badge">man · boy</span></h3>
+      <div class="bc-hair-list">${catalog.maleHairs.map(renderHairRow).join('')}</div>
+    `;
+  }
+
+  function renderOutfitSwapsTab() {
+    const swaps = catalog.outfitSwaps ?? [];
+    if (!swaps.length) {
+      return `<div class="bc-subbar">No swap reference dataset loaded (<code>.preview/genshin-human-ref/compare-data.js</code> not present). Use the <strong>All 35 Outfits</strong> tab to inspect Phase 2 Blender outfits.</div>`;
+    }
+    const approved = swaps.filter(o => decisions[`outfit:${o.id}`] === 'approve').length;
+    const kept = swaps.filter(o => decisions[`outfit:${o.id}`] === 'keep').length;
+    return `
+      <div class="bc-subbar">
+        <span><strong>Phase 2 · 12 Proposed Outfit Swaps</strong> — Replace redundant plain recolors with layered Blender outfits.</span>
+        <span>Reviewed: <strong>${approved} approved</strong> · <strong>${kept} keep-current</strong> · ${swaps.length - approved - kept} undecided</span>
+      </div>
+      <div class="bc-swap-list">
+        ${swaps.map(o => {
+          const dec = decisions[`outfit:${o.id}`] || '';
+          const decCls = dec === 'approve' ? 'dec-approve' : dec === 'keep' ? 'dec-keep' : '';
+          const hasBlender = Boolean(o.blender);
+          const hasBlendSrc = Boolean(o.sourceBlend);
+          const busy = exportingKey === `outfit:${o.id}`;
+          return `
+            <div class="bc-swap-row ${decCls}">
+              <div class="bc-col">
+                <div class="bc-head">
+                  <span class="bc-badge swap">SWAP OUT</span>
+                  <span class="bc-mono">${esc(o.id)}</span>
+                </div>
+                <div class="bc-thumb-box" ${o.currentImg ? `data-zoom-title="${esc(o.label)} (${esc(o.id)})" data-zoom-url="${esc(o.currentImg)}"` : ''}>
+                  ${o.currentImg
+                    ? `<img loading="lazy" src="${esc(o.currentImg)}" alt="${esc(o.label)}">`
+                    : `<div class="bc-empty-thumb">${esc(o.label)}</div>`}
+                </div>
+                <strong>${esc(o.label)}</strong>
+                <div class="bc-note">${esc(o.swap.outReason)}</div>
+                <div class="bc-tags">${o.bodies.map(b => `<span class="bc-badge body">${b}</span>`).join('')}</div>
+                <div class="bc-actions">
+                  <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="current">Current 3D</button>
+                </div>
+              </div>
+
+              <div class="bc-col bc-col-blender">
+                <div class="bc-head">
+                  <span class="bc-badge ${hasBlender ? 'staged' : 'unbuilt'}">${hasBlender ? 'BLENDER STAGED' : (hasBlendSrc ? 'BLEND READY' : 'NOT BUILT YET')}</span>
+                  ${hasBlender ? `<span class="bc-mono">${o.blender.triangles.toLocaleString()} tris</span>` : ''}
+                </div>
+                <strong>${esc(o.swap.inTitle)}</strong>
+                <div class="bc-note">${esc(o.swap.inWhy)}</div>
+                ${hasBlender
+                  ? renderTurnaroundStrip(o.blender.renders, o.sampleBody, `Blender · ${o.id}`)
+                  : `<div class="bc-scaffold-hint">
+                      <code>npm run blender:new-outfit -- --outfit ${esc(o.id)}</code>
+                      <code>npm run blender:export-outfit -- --outfit ${esc(o.id)}</code>
+                    </div>`}
+                <div class="bc-actions">
+                  ${hasBlender ? `
+                    <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="side-by-side">Side-by-Side 3D</button>
+                    <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="blender">Blender 3D</button>
+                  ` : ''}
+                  ${hasBlendSrc ? `
+                    <button type="button" class="bc-btn" data-export-kind="outfit" data-export-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
+                  ` : ''}
+                </div>
+              </div>
+
+              <div class="bc-col">
+                <div class="bc-head"><span class="bc-badge keep">TARGET REFERENCES</span></div>
+                <div class="bc-refs">
+                  ${o.swap.refs.map(r => `
+                    <div class="bc-ref-chip" data-zoom-title="${esc(r.label)}" data-zoom-url="${esc(r.url)}">
+                      <img loading="lazy" src="${esc(r.url)}" alt="${esc(r.label)}">
+                      <span>${esc(r.label)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="bc-dec-bar">
+                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="approve">✓ Approve Swap</button>
+                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="keep">↺ Keep Current</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderAll35Tab() {
+    const list = (catalog.outfits ?? []).filter(o => {
+      if (filterAction !== 'all' && o.action !== filterAction) return false;
+      if (filterBody !== 'all' && !o.bodies.includes(filterBody)) return false;
+      if (filterBlender === 'staged' && !o.blender) return false;
+      if (filterBlender === 'unbuilt' && o.blender) return false;
+      return true;
+    });
+    return `
+      <div class="bc-subbar">
+        <span>Showing <strong>${list.length}</strong> of ${catalog.outfits.length} outfits</span>
+        <div class="bc-filters">
+          <select id="bc-f-action">
+            <option value="all" ${filterAction === 'all' ? 'selected' : ''}>Action: All</option>
+            <option value="swap" ${filterAction === 'swap' ? 'selected' : ''}>Proposed Swaps</option>
+            <option value="keep" ${filterAction === 'keep' ? 'selected' : ''}>Keep / Refine</option>
+          </select>
+          <select id="bc-f-body">
+            <option value="all" ${filterBody === 'all' ? 'selected' : ''}>Body: All</option>
+            <option value="woman" ${filterBody === 'woman' ? 'selected' : ''}>Woman</option>
+            <option value="man" ${filterBody === 'man' ? 'selected' : ''}>Man</option>
+            <option value="boy" ${filterBody === 'boy' ? 'selected' : ''}>Boy</option>
+            <option value="girl" ${filterBody === 'girl' ? 'selected' : ''}>Girl</option>
+          </select>
+          <select id="bc-f-blender">
+            <option value="all" ${filterBlender === 'all' ? 'selected' : ''}>Blender: All</option>
+            <option value="staged" ${filterBlender === 'staged' ? 'selected' : ''}>Has Blender Candidate</option>
+            <option value="unbuilt" ${filterBlender === 'unbuilt' ? 'selected' : ''}>Not Built Yet</option>
+          </select>
+        </div>
+      </div>
+      <div class="bc-outfit-grid">
+        ${list.map(o => {
+          const thumb = o.blender?.renders?.[o.sampleBody]?.['three-quarter']
+            || o.blender?.renders?.[o.sampleBody]?.front
+            || o.currentImg;
+          return `
+            <div class="bc-outfit-card ${o.blender ? 'is-staged' : ''}">
+              <div class="bc-thumb-box" ${thumb ? `data-zoom-title="${esc(o.label)} (${esc(o.id)})" data-zoom-url="${esc(thumb)}"` : ''}>
+                ${thumb ? `<img loading="lazy" src="${esc(thumb)}" alt="${esc(o.label)}">` : `<div class="bc-empty-thumb">${esc(o.id)}</div>`}
+              </div>
+              <div class="bc-card-meta">
+                <div class="bc-head">
+                  <strong>${esc(o.label)}</strong>
+                  <span class="bc-badge ${o.blender ? 'staged' : o.action}">${o.blender ? 'BLENDER' : esc(o.action.toUpperCase())}</span>
+                </div>
+                <span class="bc-mono">${esc(o.id)} · ${o.bodies.join('/')}</span>
+                <div class="bc-actions">
+                  ${o.blender
+                    ? `<button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="side-by-side">Compare 3D</button>`
+                    : `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="current">Current 3D</button>`}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderUpgradesTab() {
+    const diags = catalog.diagnostics ?? [];
+    if (!diags.length) {
+      return `<div class="bc-subbar">No diagnostics reference dataset found.</div>`;
+    }
+    return `
+      <div class="bc-subbar">
+        <span><strong>4 Structural Model Upgrades</strong> — Reference diagnostics driving the Blender Phase 1 &amp; Phase 2 roadmap.</span>
+      </div>
+      <div class="bc-diag-grid">
+        ${diags.map(d => `
+          <div class="bc-diag-card">
+            <h3>${esc(d.title)}</h3>
+            <span class="bc-mono">${esc(d.file)}</span>
+            <div class="bc-diag-pair">
+              ${d.beforeUrl ? `
+                <div class="bc-diag-shot" data-zoom-title="${esc(d.beforeCap)}" data-zoom-url="${esc(d.beforeUrl)}">
+                  <img loading="lazy" src="${esc(d.beforeUrl)}" alt="${esc(d.beforeCap)}">
+                  <span>${esc(d.beforeCap)}</span>
+                </div>
+              ` : ''}
+              ${d.afterUrl ? `
+                <div class="bc-diag-shot" data-zoom-title="${esc(d.afterCap)}" data-zoom-url="${esc(d.afterUrl)}">
+                  <img loading="lazy" src="${esc(d.afterUrl)}" alt="${esc(d.afterCap)}">
+                  <span>${esc(d.afterCap)}</span>
+                </div>
+              ` : ''}
+            </div>
+            <p class="bc-note"><strong>Problem:</strong> ${esc(d.problem)}</p>
+            <p class="bc-note"><strong>Blender / Target Fix:</strong> ${esc(d.fix)}</p>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function render() {
+    if (!container) return;
+    if (!catalog) {
+      container.innerHTML = `<div class="bc-subbar">Loading Blender &amp; reference comparison catalog…</div>`;
+      return;
+    }
+    const st = catalog.status;
+    const blenderText = st.blender?.available
+      ? `Blender ${st.blender.version}`
+      : 'Blender not detected';
+
+    let bodyHtml = '';
+    if (activeTab === 'hairs') bodyHtml = renderHairsTab();
+    else if (activeTab === 'swaps') bodyHtml = renderOutfitSwapsTab();
+    else if (activeTab === 'all35') bodyHtml = renderAll35Tab();
+    else bodyHtml = renderUpgradesTab();
+
+    container.innerHTML = `
+      <div class="bc-toolbar">
+        <div class="bc-tabs" role="tablist">
+          <button type="button" class="bc-tab ${activeTab === 'hairs' ? 'active' : ''}" data-bc-tab="hairs">Phase 1 · Hairstyles (20)</button>
+          <button type="button" class="bc-tab ${activeTab === 'swaps' ? 'active' : ''}" data-bc-tab="swaps">Phase 2 · Outfit Swaps (${catalog.outfitSwaps.length})</button>
+          <button type="button" class="bc-tab ${activeTab === 'all35' ? 'active' : ''}" data-bc-tab="all35">All 35 Outfits</button>
+          <button type="button" class="bc-tab ${activeTab === 'upgrades' ? 'active' : ''}" data-bc-tab="upgrades">Model Upgrades (${catalog.diagnostics.length})</button>
+        </div>
+        <div class="bc-tools-right">
+          <span class="status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}">${esc(blenderText)} · ${st.stagedCounts.hairs}H / ${st.stagedCounts.outfits}O staged</span>
+          <button type="button" id="bc-refresh" class="bc-btn">↻ Refresh</button>
+          <button type="button" id="bc-export-decisions" class="bc-btn">⬇ Decisions JSON</button>
+        </div>
+      </div>
+      <div class="bc-body">${bodyHtml}</div>
+    `;
+
+    // Bind events
+    container.querySelectorAll('[data-bc-tab]').forEach(btn => {
+      btn.onclick = () => {
+        activeTab = btn.dataset.bcTab;
+        render();
+      };
+    });
+    const refreshBtn = container.querySelector('#bc-refresh');
+    if (refreshBtn) refreshBtn.onclick = () => refresh().catch(console.error);
+
+    const exportBtn = container.querySelector('#bc-export-decisions');
+    if (exportBtn) {
+      exportBtn.onclick = () => {
+        const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), decisions }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'blender-human-compare-decisions.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+    }
+
+    const fAct = container.querySelector('#bc-f-action');
+    if (fAct) fAct.onchange = () => { filterAction = fAct.value; render(); };
+    const fBody = container.querySelector('#bc-f-body');
+    if (fBody) fBody.onchange = () => { filterBody = fBody.value; render(); };
+    const fBl = container.querySelector('#bc-f-blender');
+    if (fBl) fBl.onchange = () => { filterBlender = fBl.value; render(); };
+
+    container.querySelectorAll('[data-zoom-url]').forEach(el => {
+      el.onclick = () => openLightbox(el.dataset.zoomTitle || 'Preview', el.dataset.zoomUrl);
+    });
+    container.querySelectorAll('[data-dec-id]').forEach(btn => {
+      btn.onclick = () => setDecision(btn.dataset.decId, btn.dataset.decVal);
+    });
+    container.querySelectorAll('[data-export-kind]').forEach(btn => {
+      btn.onclick = () => triggerExport(btn.dataset.exportKind, btn.dataset.exportId);
+    });
+    container.querySelectorAll('[data-load-hair]').forEach(btn => {
+      btn.onclick = () => {
+        const code = btn.dataset.loadHair;
+        const idx = parseInt(code.slice(1), 10) - 1;
+        onLoadInStudio?.({
+          kind: 'hair',
+          code,
+          body: btn.dataset.body || (code.startsWith('M') ? 'man' : 'woman'),
+          cutIndex: idx,
+          source: btn.dataset.source || 'side-by-side',
+        });
+      };
+    });
+    container.querySelectorAll('[data-load-outfit]').forEach(btn => {
+      btn.onclick = () => {
+        onLoadInStudio?.({
+          kind: 'outfit',
+          outfitId: btn.dataset.loadOutfit,
+          body: btn.dataset.body || 'woman',
+          source: btn.dataset.source || 'side-by-side',
+        });
+      };
+    });
+  }
+
+  return {
+    refresh,
+    render,
+    getCatalog: () => catalog,
+    setTab(tab) {
+      activeTab = tab;
+      render();
+    },
+  };
+}

@@ -73,7 +73,15 @@
     "capture:anime-unity": "node tools/unity-anime-capture.mjs",
     "capture:anime-showcase": "node tools/unity-anime-capture.mjs --preset showcase",
     "capture:anime-orbit": "node tools/unity-anime-capture.mjs --preset orbit360",
-    "art:models": "node tools/refresh-model-art.mjs"
+    "art:models": "node tools/refresh-model-art.mjs",
+    "blender:status": "node tools/blender-anime/cli.mjs status",
+    "blender:init-templates": "node tools/blender-anime/cli.mjs init-templates",
+    "blender:new-hair": "node tools/blender-anime/cli.mjs new-hair",
+    "blender:new-outfit": "node tools/blender-anime/cli.mjs new-outfit",
+    "blender:export-hair": "node tools/blender-anime/cli.mjs export-hair",
+    "blender:export-outfit": "node tools/blender-anime/cli.mjs export-outfit",
+    "blender:inspect": "node tools/blender-anime/cli.mjs inspect",
+    "blender:exec": "node tools/blender-anime/cli.mjs exec"
   },
   "devDependencies": {
     "wrangler": "^4.151.1"

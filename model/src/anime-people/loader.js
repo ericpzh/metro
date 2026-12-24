@@ -116,11 +116,40 @@ export class AnimePeopleAssetStore {
     return promise;
   }
 
+  async loadGeometryUrl(url, { bustCache = false } = {}) {
+    const cacheKey = `url:${url}`;
+    if (!bustCache && this.geometries.has(cacheKey)) return this.geometries.get(cacheKey);
+    const fetchUrl = bustCache ? `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}` : url;
+    const promise = fetch(fetchUrl, { cache: bustCache ? 'no-store' : 'default' })
+      .then(r => {
+        if (!r.ok) throw new Error(`Failed to fetch mesh ${url} (${r.status})`);
+        return r.arrayBuffer();
+      })
+      .then(buf => parseAnimeMeshBinary(buf));
+    this.geometries.set(cacheKey, promise);
+    return promise;
+  }
+
   async loadTexture(relPath) {
     if (this.textures.has(relPath)) return this.textures.get(relPath);
-    const promise = new Promise((resolve, reject) => {
+    const promise = this._loadTextureAbsolute(`${this.baseUrl}${relPath}`);
+    this.textures.set(relPath, promise);
+    return promise;
+  }
+
+  async loadTextureUrl(url, { bustCache = false } = {}) {
+    const cacheKey = `url:${url}`;
+    if (!bustCache && this.textures.has(cacheKey)) return this.textures.get(cacheKey);
+    const fetchUrl = bustCache ? `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}` : url;
+    const promise = this._loadTextureAbsolute(fetchUrl);
+    this.textures.set(cacheKey, promise);
+    return promise;
+  }
+
+  _loadTextureAbsolute(fullUrl) {
+    return new Promise((resolve, reject) => {
       this.textureLoader.load(
-        `${this.baseUrl}${relPath}`,
+        fullUrl,
         tex => {
           tex.flipY = false;
           // Critical: preserve raw sRGB pigment values and alpha = 0.5 hair mask!
@@ -137,11 +166,9 @@ export class AnimePeopleAssetStore {
           resolve(tex);
         },
         undefined,
-        err => reject(err instanceof Error ? err : new Error(`Failed to load texture ${relPath}`))
+        err => reject(err instanceof Error ? err : new Error(`Failed to load texture ${fullUrl}`))
       );
     });
-    this.textures.set(relPath, promise);
-    return promise;
   }
 
   async loadClipBuffer(bodyKey) {
@@ -285,7 +312,7 @@ export class AnimeCharacterRig {
     return mesh;
   }
 
-  async applySpec(spec, scene = null) {
+  async applySpec(spec, scene = null, overrides = null) {
     const token = ++this._applyToken;
     const manifest = await this.store.loadManifest();
     await this._ensureBody(spec.body, scene);
@@ -320,12 +347,21 @@ export class AnimeCharacterRig {
       ? manifest.bagMeshes.find(b => b.body === spec.body && b.bagId === spec.bagId)
       : null;
 
-    // Load everything in parallel
+    const bust = Boolean(overrides?.bustCache);
+    // Load everything in parallel (applying optional staged Blender candidate overrides)
     const [bodyGeo, bodyTex, hairGeo, hairTex, bagGeo, bagTex] = await Promise.all([
-      this.store.loadGeometry(bodyMeshRel),
-      this.store.loadTexture(bodyAtlasRel),
-      hairEntry ? this.store.loadGeometry(hairEntry.mesh) : Promise.resolve(null),
-      this.store.loadTexture(manifest.sharedTextures.hairRamp),
+      overrides?.outfitMeshUrl
+        ? this.store.loadGeometryUrl(overrides.outfitMeshUrl, { bustCache: bust })
+        : this.store.loadGeometry(bodyMeshRel),
+      overrides?.outfitAtlasUrl
+        ? this.store.loadTextureUrl(overrides.outfitAtlasUrl, { bustCache: bust })
+        : this.store.loadTexture(bodyAtlasRel),
+      overrides?.hairMeshUrl
+        ? this.store.loadGeometryUrl(overrides.hairMeshUrl, { bustCache: bust })
+        : (hairEntry ? this.store.loadGeometry(hairEntry.mesh) : Promise.resolve(null)),
+      overrides?.hairAtlasUrl
+        ? this.store.loadTextureUrl(overrides.hairAtlasUrl, { bustCache: bust })
+        : this.store.loadTexture(manifest.sharedTextures.hairRamp),
       bagEntry ? this.store.loadGeometry(bagEntry.mesh) : Promise.resolve(null),
       bagEntry ? this.store.loadTexture(manifest.sharedTextures.bagAtlas) : Promise.resolve(null),
     ]);
