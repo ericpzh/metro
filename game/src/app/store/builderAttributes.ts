@@ -17,6 +17,7 @@ import { pillarLengthLabel, roofWidthLabel } from '../../sim/structures.ts'
 import { tactileColourCss, tactileColourLabel } from '../../sim/floorDecor.ts'
 import { isOutdoorSurfacePalette } from '../../sim/outdoorSurfaces.ts'
 import { forestDensityLabel, isForestBrushPalette } from '../../sim/forestBrush.ts'
+import { roadWidthTickIndex } from '../../sim/roads.ts'
 import { trackRunLengthLabel } from '../../sim/track.ts'
 import type { AppState } from './Store.ts'
 import {
@@ -36,7 +37,7 @@ export interface BuilderAttribute {
   shortcut: 'R' | 'Tab' | 'Shift+Tab' | undefined
   activate: () => void
   transform?: boolean
-  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift' | 'lift-style' | 'balustrade-style' | 'forest-density'
+  visual?: 'grid-position' | 'roof-snap' | 'slab-thickness' | 'calligraphy-axis' | 'stair-lift' | 'lift-style' | 'balustrade-style' | 'forest-density' | 'road-fixtures'
   /** Optional colour swatch rendered by `Block` instead of a generic style icon. */
   tone?: string
 }
@@ -72,6 +73,8 @@ const BUILDER_STATE_KEYS = [
   'cycleRoadWidth',
   'roadDirection',
   'toggleRoadDirection',
+  'roadAutoFixtures',
+  'toggleRoadAutoFixtures',
   'exitWidth',
   'cycleExitWidth',
   'curtainWidth',
@@ -165,8 +168,12 @@ export function moduleBuilderAttributes(type: string, s: BuilderAttributeState):
   if (type.startsWith('pillar-slim')) attrs.push({ kind: 'position', label: msg('position_value_9', s.moduleRot + 1), shortcut: 'R', activate: s.rotateModule, transform: true, visual: 'grid-position' })
 
   if (type === 'road') {
-    attrs.push(variant('width', sizeScaleLabel('width', [6, 12, 18, 24].indexOf(s.roadWidth), 4), s.cycleRoadWidth))
+    attrs.push(variant('width', sizeScaleLabel('width', roadWidthTickIndex(s.roadWidth, s.roadDirection), 4), s.cycleRoadWidth))
     attrs.push(variant('direction', msg(s.roadDirection === 'one-way' ? 'road_one_way' : 'road_two_way'), s.toggleRoadDirection))
+    attrs.push({
+      ...variant('style', msg(s.roadAutoFixtures ? 'road_auto_fixtures_on' : 'road_auto_fixtures_off'), s.toggleRoadAutoFixtures),
+      visual: 'road-fixtures',
+    })
   }
   if (isWidthAdjustableExit(type)) {
     const selected = EXIT_WIDTHS.findIndex(width => width === s.exitWidth)

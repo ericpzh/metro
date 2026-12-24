@@ -28,6 +28,7 @@ import { nextTrackRunLength, supportedTrackRunLength } from '../../../sim/track.
 import { nextPillarLength, nextRoofWidth, supportedRoofWidth, PILLAR_LENGTH_DEFAULT, type PillarLength } from '../../../sim/structures.ts'
 import { LINE_SPACING_DEFAULT, lineSpacing as lineSpacingValue, nextLineSpacing, type LineSpacing } from '../../../sim/lineSpacing.ts'
 import { FOREST_DENSITY_DEFAULT, forestDensity as forestDensityValue, nextForestDensity, type ForestDensity } from '../../../sim/forestBrush.ts'
+import { roadWidthsFor, roadWidthTickIndex } from '../../../sim/roads.ts'
 import { DEFAULT_ZONE_BRUSH, isBenchType, isRotatableType, isStairType, type CutMode, type ZoneBrush } from '../catalog.ts'
 import type { AppState } from '../Store.ts'
 
@@ -54,6 +55,9 @@ export interface ToolSlice {
   cycleRoadWidth: () => void
   roadDirection: 'one-way' | 'two-way'
   toggleRoadDirection: () => void
+  roadAutoFixtures: boolean
+  toggleRoadAutoFixtures: () => void
+  setRoadAutoFixtures: (on: boolean) => void
   /** Quarter-turn applied to the equipment being placed: 0..3. */
   moduleRot: number
   /** Centre-vs-edge placement override (`default` keeps each piece's own default). */
@@ -361,6 +365,7 @@ export const INITIAL_TOOL_STATE = {
   moduleType: 'gate',
   roadWidth: 6,
   roadDirection: 'two-way' as 'one-way' | 'two-way',
+  roadAutoFixtures: true,
   moduleRot: 0,
   moduleAlign: 'default' as ToolModuleAlign,
   moduleSpanAlign: 'default' as ToolModuleSpanAlign,
@@ -420,8 +425,18 @@ export const INITIAL_TOOL_STATE = {
 export const createToolSlice: StateCreator<AppState, [], [], ToolSlice> = (set, get) => ({
   ...INITIAL_TOOL_STATE,
   setSuspendedCeiling: (on) => set({ suspendedCeiling: on, halfWall: false, halfCorner: false, triangles: false, autoWalls: false }),
-  cycleRoadWidth: () => set(s => ({ roadWidth: [6,12,18,24].find(w=>w>s.roadWidth)??6 })),
-  toggleRoadDirection: () => set(s => ({ roadDirection: s.roadDirection === 'one-way' ? 'two-way' : 'one-way' })),
+  cycleRoadWidth: () => set(s => {
+    const widths = roadWidthsFor(s.roadDirection)
+    const next = (roadWidthTickIndex(s.roadWidth, s.roadDirection) + 1) % widths.length
+    return { roadWidth: widths[next] }
+  }),
+  toggleRoadDirection: () => set(s => {
+    const nextDir = s.roadDirection === 'one-way' ? 'two-way' : 'one-way'
+    const tick = roadWidthTickIndex(s.roadWidth, s.roadDirection)
+    return { roadDirection: nextDir, roadWidth: roadWidthsFor(nextDir)[tick] }
+  }),
+  toggleRoadAutoFixtures: () => set(s => ({ roadAutoFixtures: !s.roadAutoFixtures })),
+  setRoadAutoFixtures: (on) => set({ roadAutoFixtures: !!on }),
   setModuleAlign: (align) => set({ moduleAlign: align === 'center' || align === 'edge' || align === 'front' ? align : 'default' }),
   toggleModuleAlign: () => set((s) => ({
     moduleAlign: nextModuleAlign(resolveToolModuleAlign(s.moduleType, s.moduleAlign)),

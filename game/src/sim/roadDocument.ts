@@ -20,11 +20,14 @@ export function roadEndpoints(r:Road):[RoadPosition,RoadPosition] {
 }
 /** Axis-aligned segment with a shared square cap at each node. Caps belong to
  * every incident segment, so deleting an arm cannot punch a hole in the junction. */
-export function roadBetween(from:RoadPosition,to:RoadPosition,z:number,width:number,direction:Road['cfg']['direction'],reverse:boolean,id:string):Road {
-  const vertical=from[0]===to[0],half=width/2
-  const x=Math.floor(Math.min(from[0],to[0])-half),y=Math.floor(Math.min(from[1],to[1])-half)
-  return {id,type:'road',x,y,z,w:Math.ceil(Math.max(from[0],to[0])+half)-x,d:Math.ceil(Math.max(from[1],to[1])+half)-y,
-    rot:(vertical?0:1)+(reverse?2:0),cfg:{direction,from:[...from],to:[...to]}}
+export function roadBetween(from:RoadPosition,to:RoadPosition,z:number,width:number,direction:Road['cfg']['direction'],reverse:boolean,id:string,autoFixtures=true):Road {
+  const vertical=from[0]===to[0],half=width/2,odd=(width&1)!==0
+  const x=vertical?Math.floor(from[0]-half+(odd?0.5:0)):Math.floor(Math.min(from[0],to[0])-half)
+  const y=vertical?Math.floor(Math.min(from[1],to[1])-half):Math.floor(from[1]-half+(odd?0.5:0))
+  const w=vertical?(odd?width:Math.ceil(from[0]+half)-x):Math.ceil(Math.max(from[0],to[0])+half)-x
+  const d=vertical?Math.ceil(Math.max(from[1],to[1])+half)-y:(odd?width:Math.ceil(from[1]+half)-y)
+  return {id,type:'road',x,y,z,w,d,
+    rot:(vertical?0:1)+(reverse?2:0),cfg:{direction,from:[...from],to:[...to],...(autoFixtures===false?{autoFixtures:false}:{})}}
 }
 const between=(n:number,a:number,b:number)=>n>=Math.min(a,b)-1e-6&&n<=Math.max(a,b)+1e-6
 export function getRoadDocument(modules:readonly Module[]):RoadDocument {

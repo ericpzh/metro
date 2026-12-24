@@ -9,13 +9,14 @@ import { rampLengthsFor, rampLengthSpec } from '../../../sim/rampLengths.ts'
 import { TRACK_RUN_LENGTHS } from '../../../sim/track.ts'
 import { PILLAR_LENGTHS } from '../../../sim/structures.ts'
 import { isOutdoorSurfacePalette } from '../../../sim/outdoorSurfaces.ts'
+import { roadWidthTickIndex } from '../../../sim/roads.ts'
 
 /** Read the selected size from builder state, never from translated labels. */
 export function dimensionSelection(kind: string, type: string, s: BuilderAttributeState): { selected: number; count: number } | undefined {
   const choice = (value: unknown, values: readonly unknown[]) => ({ selected: Math.max(0, values.indexOf(value)), count: values.length })
   if (kind === 'width') {
     if (isWidthAdjustableExit(type)) return choice(s.exitWidth, EXIT_WIDTHS)
-    if (type === 'road') return choice(s.roadWidth, [6, 12, 18, 24])
+    if (type === 'road') return { selected: roadWidthTickIndex(s.roadWidth, s.roadDirection), count: 4 }
     if (type === 'curtain-wall') return choice(s.curtainWidth, [1, 2, 3, 4])
     if (type === 'mirror') return choice(s.mirrorWidth, MIRROR_SPANS)
     if (type === 'escalator' || type === 'walkway') return choice(s.escalatorWidth, [1, 2, 3])

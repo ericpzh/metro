@@ -77,6 +77,7 @@ export interface ToolAdapterState {
   guideExitId: string | null
   roadWidth: Setting
   roadDirection: Setting
+  roadAutoFixtures?: boolean
   lineSpacing: Setting
   zoneBrush: unknown
   facilityRot: Setting
@@ -156,6 +157,7 @@ export function settingsFor(state: ToolAdapterState): ToolSettings {
     guideExitId: state.guideExitId,
     roadWidth: state.roadWidth,
     roadDirection: state.roadDirection,
+    roadAutoFixtures: state.roadAutoFixtures ?? true,
     lineSpacing: state.lineSpacing,
     zoneBrush: typeof state.zoneBrush === 'string' ? state.zoneBrush : JSON.stringify(state.zoneBrush ?? null),
     facilityRot: state.facilityRot,

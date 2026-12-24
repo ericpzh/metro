@@ -556,3 +556,47 @@ test('individual auto-generated road fixtures (street lamps, vehicle & pedestria
   for (const material of owned) material.dispose()
   for (const m of Object.values(mats)) m.dispose()
 })
+
+test('road autoFixtures toggle suppresses traffic lights and street lamps, and odd lane widths stay exact', async () => {
+  const { planRoadDetails } = await import('../src/sim/roadDetails.ts')
+  const { getRoadDocument, roadBetween } = await import('../src/sim/roadDocument.ts')
+
+  // Odd widths: 1-lane (3 m) and 3-lane (9 m) one-way roads keep exact widths on integer nodes.
+  const oneLane = roadBetween([10, 0], [10, 40], 0, 3, 'one-way', false, 'road-1lane')
+  assert.equal(oneLane.w, 3, '1-lane one-way road is exactly 3 m wide')
+  assert.equal(roadLayout(oneLane).lanes, 1)
+  assert.equal(oneLane.cfg.autoFixtures, undefined, 'default autoFixtures omits flag')
+
+  const threeLane = roadBetween([0, 20], [40, 20], 0, 9, 'one-way', false, 'road-3lane', false)
+  assert.equal(threeLane.d, 9, '3-lane one-way road is exactly 9 m wide')
+  assert.equal(roadLayout(threeLane).lanes, 3)
+  assert.equal(threeLane.cfg.autoFixtures, false, 'disabled autoFixtures persists false')
+
+  // Crossing of two roads: default generates signals & street lamps; autoFixtures: false suppresses all of them.
+  const nsOn = roadBetween([0, -30], [0, 30], 0, 6, 'two-way', false, 'ns-on', true)
+  const ewOn = roadBetween([-30, 0], [30, 0], 0, 6, 'two-way', false, 'ew-on', true)
+  const netOn = getRoadNetwork([nsOn, ewOn])
+  const planOn = planRoadDetails(nsOn, [nsOn, ewOn], netOn)
+  assert.ok(planOn.signals.length > 0, 'default road generates vehicle signals')
+  assert.ok(planOn.pedestrianSignals.length > 0, 'default road generates pedestrian signals')
+  assert.ok(planOn.streetLamps.length > 0, 'default road generates street lamps')
+
+  const nsOff = roadBetween([0, -30], [0, 30], 0, 6, 'two-way', false, 'ns-off', false)
+  const ewOff = roadBetween([-30, 0], [30, 0], 0, 6, 'two-way', false, 'ew-off', false)
+  const netOff = getRoadNetwork([nsOff, ewOff])
+  const planOff = planRoadDetails(nsOff, [nsOff, ewOff], netOff)
+  assert.equal(planOff.signals.length, 0, 'autoFixtures: false suppresses vehicle signals')
+  assert.equal(planOff.pedestrianSignals.length, 0, 'autoFixtures: false suppresses pedestrian signals')
+  assert.equal(planOff.streetLamps.length, 0, 'autoFixtures: false suppresses street lamps')
+  assert.ok(planOff.crosswalks.length > 0, 'surface crosswalk markings stay intact')
+  assert.ok(planOff.stopLines.length > 0, 'surface stop lines stay intact')
+
+  // Split segments and save/reload preserve autoFixtures: false.
+  const graph = getRoadDocument([nsOff, ewOff])
+  for (const seg of graph.segments) {
+    assert.equal(seg.road.cfg.autoFixtures, false, 'split road segment preserves autoFixtures: false')
+  }
+  const saved = parse(serialize({ ...emptyStation(), modules: [nsOff, ewOff] }))
+  assert.ok(saved.ok)
+  assert.equal(saved.state.modules.find(m => m.id === 'ns-off')?.cfg.autoFixtures, false)
+})

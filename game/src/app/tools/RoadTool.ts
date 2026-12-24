@@ -60,7 +60,7 @@ export class RoadTool extends ToolController {
       const road=this.candidate('road-preview'),count=road?roadLayout(road).width*roadLayout(road).length:1
       const over=this.multiPlace.check(count),scene=this.ctx.scene()
       if(!scene)return
-      const key=[...d.roadStart!,Math.round(raw[0]),Math.round(raw[1]),d.z,s.roadWidth,s.roadDirection,s.moduleRot,s.stationEpoch].join(':')
+      const key=[...d.roadStart!,Math.round(raw[0]),Math.round(raw[1]),d.z,s.roadWidth,s.roadDirection,s.roadAutoFixtures,s.moduleRot,s.stationEpoch].join(':')
       if(over){
         this.multiPlace.deferRefusal(scene,key,()=>{
           if(this.ctx.drag.current!==d)return
@@ -89,7 +89,7 @@ export class RoadTool extends ToolController {
     const vertical=Math.abs(target[1]-start[1])>=Math.abs(target[0]-start[0])
     const end:RoadPosition=vertical?[start[0],target[1]]:[target[0],start[1]]
     const reverse=(vertical?end[1]<start[1]:end[0]<start[0])!==(s.moduleRot>=2)
-    return roadBetween(start,end,z,s.roadWidth,s.roadDirection,reverse,id)
+    return roadBetween(start,end,z,s.roadWidth,s.roadDirection,reverse,id,s.roadAutoFixtures)
   }
   private draw():void {
     const s=useStore.getState(),d=this.ctx.drag.current,scene=this.ctx.scene(),graph=getRoadDocument(s.station.modules)

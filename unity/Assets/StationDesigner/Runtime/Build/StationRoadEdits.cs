@@ -24,6 +24,7 @@ namespace Metro.Build {
         public int width = 6;
         public string direction = "one-way";
         public int rot;
+        public bool autoFixtures = true;
         public string pickedId;
         public string fixtureKey;
         public int expectedRevision = -1;
@@ -112,7 +113,7 @@ namespace Metro.Build {
             bool reverse = (vertical ? end.Y < start.Y : end.X < start.X) != (StationRoadLayout.Turn(request.rot) >= 2);
             var candidate = StationRoadDocument.Between(start, end, z,
                 Math.Max(1, request.width), string.IsNullOrEmpty(request.direction) ? "one-way" : request.direction,
-                reverse, "road-preview");
+                reverse, "road-preview", request.autoFixtures);
             var layout = StationRoadLayout.Layout(candidate);
             var preview = new RoadEditPreview {
                 Candidate = candidate,

@@ -924,10 +924,12 @@ export function planRoadDetails(
 
   // Filter out player-deleted auto-generated fixtures after lamp keepout checks so
   // removing a traffic signal never causes a street lamp to spawn in its place.
+  // When auto-generated fixtures are disabled on this road, suppress all signals and lamps.
+  const autoFixtures = r.cfg.autoFixtures !== false
   const removed = r.cfg.removedFixtures?.length ? new Set(r.cfg.removedFixtures) : null
-  const finalSignals = removed ? signals.filter(s => !removed.has(s.fixtureKey)) : signals
-  const finalPedestrianSignals = removed ? pedestrianSignals.filter(p => !removed.has(p.fixtureKey)) : pedestrianSignals
-  const finalStreetLamps = removed ? streetLamps.filter(l => !removed.has(l.key)) : streetLamps
+  const finalSignals = !autoFixtures ? [] : removed ? signals.filter(s => !removed.has(s.fixtureKey)) : signals
+  const finalPedestrianSignals = !autoFixtures ? [] : removed ? pedestrianSignals.filter(p => !removed.has(p.fixtureKey)) : pedestrianSignals
+  const finalStreetLamps = !autoFixtures ? [] : removed ? streetLamps.filter(l => !removed.has(l.key)) : streetLamps
 
   return {
     whiteStrips,

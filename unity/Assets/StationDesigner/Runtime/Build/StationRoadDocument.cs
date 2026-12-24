@@ -86,6 +86,8 @@ namespace Metro.Build {
         public bool HasTo;
         public RoadPosition From;
         public RoadPosition To;
+        /// <summary>Whether this road auto-generates roadside traffic signals and street lamps (default true).</summary>
+        public bool AutoFixtures = true;
         /// <summary>Stable keys of auto-generated roadside fixtures (lamps/signals) deleted by the player.</summary>
         public string[] RemovedFixtures;
 
@@ -116,12 +118,14 @@ namespace Metro.Build {
 
         /// <summary>Stable flat record constructor for tests, the editor adapter and undo snapshots.</summary>
         public static StationRoadRecord Create(string id, int x, int y, double z, int w, int d, int rotation,
-            string direction = "one-way", RoadPosition? from = null, RoadPosition? to = null, string[] removedFixtures = null) {
+            string direction = "one-way", RoadPosition? from = null, RoadPosition? to = null, string[] removedFixtures = null,
+            bool autoFixtures = true) {
             return new StationRoadRecord {
                 Id = id, Type = "road", X = x, Y = y, Z = z, W = w, D = d,
                 Rotation = ((rotation % 4) + 4) % 4, Direction = string.IsNullOrEmpty(direction) ? "one-way" : direction,
                 HasFrom = from.HasValue, From = from ?? default,
                 HasTo = to.HasValue, To = to ?? default,
+                AutoFixtures = autoFixtures,
                 RemovedFixtures = removedFixtures != null && removedFixtures.Length > 0 ? (string[])removedFixtures.Clone() : null,
             };
         }
@@ -138,6 +142,7 @@ namespace Metro.Build {
                 Id = facts.Id ?? "", Type = "road", X = facts.X, Y = facts.Y, Z = facts.Z,
                 W = facts.Width, D = facts.Depth, Rotation = ((facts.Rotation % 4) + 4) % 4,
                 Direction = facts.Config != null && facts.Config.Has("direction") ? facts.Config.Text("direction") : "one-way",
+                AutoFixtures = facts.Config == null || facts.Config.Bool("autoFixtures", true),
             };
             if (facts.Config != null && facts.Config.TryNumbers("from", out var from) && from.Length == 2) {
                 record.HasFrom = true;
@@ -281,15 +286,24 @@ namespace Metro.Build {
 
         /// <summary>Port of <c>roadBetween</c>: a rectangle around the two authored endpoints.</summary>
         public static StationRoadRecord Between(RoadPosition from, RoadPosition to, double z, int width,
-            string direction, bool reverse, string id) {
+            string direction, bool reverse, string id, bool autoFixtures = true) {
             bool vertical = from.X == to.X;
             double half = width / 2.0;
-            int x = (int)Math.Floor(Math.Min(from.X, to.X) - half);
-            int y = (int)Math.Floor(Math.Min(from.Y, to.Y) - half);
-            int w = (int)Math.Ceiling(Math.Max(from.X, to.X) + half) - x;
-            int d = (int)Math.Ceiling(Math.Max(from.Y, to.Y) + half) - y;
+            bool odd = (width & 1) != 0;
+            int x = vertical
+                ? (int)Math.Floor(from.X - half + (odd ? 0.5 : 0.0))
+                : (int)Math.Floor(Math.Min(from.X, to.X) - half);
+            int y = vertical
+                ? (int)Math.Floor(Math.Min(from.Y, to.Y) - half)
+                : (int)Math.Floor(from.Y - half + (odd ? 0.5 : 0.0));
+            int w = vertical
+                ? (odd ? width : (int)Math.Ceiling(from.X + half) - x)
+                : (int)Math.Ceiling(Math.Max(from.X, to.X) + half) - x;
+            int d = vertical
+                ? (int)Math.Ceiling(Math.Max(from.Y, to.Y) + half) - y
+                : (odd ? width : (int)Math.Ceiling(from.Y + half) - y);
             return StationRoadRecord.Create(id, x, y, z, w, d, (vertical ? 0 : 1) + (reverse ? 2 : 0),
-                direction, from, to);
+                direction, from, to, null, autoFixtures);
         }
 
         /// <summary>

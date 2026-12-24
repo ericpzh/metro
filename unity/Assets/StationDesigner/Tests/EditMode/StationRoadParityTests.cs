@@ -975,5 +975,44 @@ namespace Metro.EditModeTests {
 
             Assert.AreEqual(vehicleNames.Length, reducedCount, "every vehicle must have an independent Low tier prefab with fewer triangles than High");
         }
+
+        [Test]
+        public void RoadAutoFixturesToggleAndOddLaneWidthsMatchWeb() {
+            // Odd widths: 1-lane (3 m) and 3-lane (9 m) one-way roads keep exact integer widths.
+            var oneLane = StationRoadDocument.Between(new RoadPosition(10, 0), new RoadPosition(10, 40), 0, 3, "one-way", false, "r-1lane");
+            Assert.AreEqual(3, oneLane.W, "1-lane one-way road is exactly 3 m wide");
+            Assert.AreEqual(1, StationRoadLayout.Layout(oneLane).Lanes);
+            Assert.IsTrue(oneLane.AutoFixtures, "default autoFixtures is true");
+
+            var threeLane = StationRoadDocument.Between(new RoadPosition(0, 20), new RoadPosition(40, 20), 0, 9, "one-way", false, "r-3lane", autoFixtures: false);
+            Assert.AreEqual(9, threeLane.D, "3-lane one-way road is exactly 9 m wide");
+            Assert.AreEqual(3, StationRoadLayout.Layout(threeLane).Lanes);
+            Assert.IsFalse(threeLane.AutoFixtures);
+
+            // Crossing with autoFixtures=false suppresses signals, pedestrian signals, and street lamps while keeping crosswalks/stop lines.
+            var nsOn = StationRoadDocument.Between(new RoadPosition(0, -30), new RoadPosition(0, 30), 0, 6, "two-way", false, "ns-on", autoFixtures: true);
+            var ewOn = StationRoadDocument.Between(new RoadPosition(-30, 0), new RoadPosition(30, 0), 0, 6, "two-way", false, "ew-on", autoFixtures: true);
+            var netOn = StationRoadLayout.Network(new[] { nsOn, ewOn });
+            var planOn = StationRoadDetails.Plan(nsOn, new[] { nsOn, ewOn }, netOn);
+            Assert.Greater(planOn.Signals.Count, 0);
+            Assert.Greater(planOn.PedestrianSignals.Count, 0);
+            Assert.Greater(planOn.StreetLamps.Count, 0);
+
+            var nsOff = StationRoadDocument.Between(new RoadPosition(0, -30), new RoadPosition(0, 30), 0, 6, "two-way", false, "ns-off", autoFixtures: false);
+            var ewOff = StationRoadDocument.Between(new RoadPosition(-30, 0), new RoadPosition(30, 0), 0, 6, "two-way", false, "ew-off", autoFixtures: false);
+            var netOff = StationRoadLayout.Network(new[] { nsOff, ewOff });
+            var planOff = StationRoadDetails.Plan(nsOff, new[] { nsOff, ewOff }, netOff);
+            Assert.AreEqual(0, planOff.Signals.Count, "autoFixtures=false suppresses vehicle signals");
+            Assert.AreEqual(0, planOff.PedestrianSignals.Count, "autoFixtures=false suppresses pedestrian signals");
+            Assert.AreEqual(0, planOff.StreetLamps.Count, "autoFixtures=false suppresses street lamps");
+            Assert.Greater(planOff.CrosswalkStripes.Count, 0, "crosswalks remain intact");
+            Assert.Greater(planOff.StopLines.Count, 0, "stop lines remain intact");
+
+            // Save record omits autoFixtures when true and writes false when disabled.
+            var onJson = StationRoadWrites.ToSaveRecord(nsOn);
+            Assert.IsNull(onJson["cfg"]?["autoFixtures"], "default autoFixtures omitted from save");
+            var offJson = StationRoadWrites.ToSaveRecord(nsOff);
+            Assert.AreEqual(false, (bool)offJson["cfg"]["autoFixtures"], "disabled autoFixtures persisted as false");
+        }
     }
 }

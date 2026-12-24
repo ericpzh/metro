@@ -2,6 +2,18 @@ import { ROAD_LANE_WIDTH } from './constants.ts'
 // Road surfaces and ambient traffic extend the street plane (§4.1, §9.5).
 import type { Module, StationData } from './types.ts'
 export type Road = Extract<Module, { type: 'road' }>
+export const ROAD_WIDTH_TICKS = [1, 2, 3, 4] as const
+export type RoadWidthTick = (typeof ROAD_WIDTH_TICKS)[number]
+/** Allowed metre widths across the 4 width ticks: 1 tick = 1 lane per direction. */
+export function roadWidthsFor(direction: Road['cfg']['direction']): readonly [number, number, number, number] {
+  return direction === 'two-way' ? [6, 12, 18, 24] : [3, 6, 9, 12]
+}
+/** Map a physical road width in metres + direction to its 0..3 width-tile tick index. */
+export function roadWidthTickIndex(widthMeters: number, direction: Road['cfg']['direction']): number {
+  if (!Number.isFinite(widthMeters)) return 0
+  const perTick = ROAD_LANE_WIDTH * (direction === 'two-way' ? 2 : 1)
+  return Math.max(0, Math.min(3, Math.round(widthMeters / perTick) - 1))
+}
 export function roadLayout(road: Road) {
   const acrossX = (road.rot ?? 0) % 2 === 0
   const width = acrossX ? road.w : road.d

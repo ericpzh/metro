@@ -580,3 +580,71 @@ test('turnstiles expose direction and 3D-preview door toggles, update ghosts and
     assert.equal(useStore.getState().gateDir, 'both')
   } finally { useStore.setState(before, true) }
 })
+
+test('road tool width ticks map 1 tick = 1 lane per direction and expose auto-fixtures toggle', async () => {
+  const { placementPreviewKey } = await import('../src/app/store/catalog.ts')
+  const { adoptPickedModule } = await import('../src/app/tools/PickTool.ts')
+  const { settingsFor } = await import('../src/unity-ui/toolAdapter.ts')
+  const { dimensionSelection } = await import('../src/app/rail/shared/dimensionSelection.ts')
+  const before = useStore.getState()
+  try {
+    useStore.setState({ tool: 'module', moduleType: 'road', roadDirection: 'two-way', roadWidth: 6, roadAutoFixtures: true })
+
+    // Two-way: 4 ticks = 6, 12, 18, 24 m (2, 4, 6, 8 lanes total).
+    const twoWayWidths = []
+    for (let i = 0; i < 4; i++) {
+      const s = useStore.getState()
+      twoWayWidths.push(s.roadWidth)
+      assert.deepEqual(dimensionSelection('width', 'road', s), { selected: i, count: 4 })
+      s.cycleRoadWidth()
+    }
+    assert.deepEqual(twoWayWidths, [6, 12, 18, 24])
+    assert.equal(useStore.getState().roadWidth, 6)
+
+    // Toggling to one-way preserves tick index (0 -> 3 m = 1 lane) and cycles 3, 6, 9, 12 m.
+    useStore.getState().toggleRoadDirection()
+    assert.equal(useStore.getState().roadDirection, 'one-way')
+    assert.equal(useStore.getState().roadWidth, 3)
+    const oneWayWidths = []
+    for (let i = 0; i < 4; i++) {
+      const s = useStore.getState()
+      oneWayWidths.push(s.roadWidth)
+      assert.deepEqual(dimensionSelection('width', 'road', s), { selected: i, count: 4 })
+      assert.equal(settingsFor(s).roadWidth, s.roadWidth)
+      s.cycleRoadWidth()
+    }
+    assert.deepEqual(oneWayWidths, [3, 6, 9, 12])
+
+    // Toggling back to two-way from tick 2 (9 m) maps to tick 2 (18 m).
+    useStore.setState({ roadDirection: 'one-way', roadWidth: 9 })
+    useStore.getState().toggleRoadDirection()
+    assert.equal(useStore.getState().roadDirection, 'two-way')
+    assert.equal(useStore.getState().roadWidth, 18)
+
+    // Auto-fixtures toggle defaults on, exposes a style tile, updates preview key + Unity settings, and round-trips via pick/Esc.
+    const onAttrs = moduleBuilderAttributes('road', useStore.getState())
+    assert.deepEqual(onAttrs.map(a => a.kind), ['rotation', 'width', 'direction', 'style'])
+    assert.deepEqual(onAttrs.map(a => a.shortcut), ['R', 'Tab', 'Shift+Tab', undefined])
+    assert.equal(onAttrs[3].visual, 'road-fixtures')
+    assert.equal(onAttrs[3].label, '路灯信号 开')
+    assert.equal(settingsFor(useStore.getState()).roadAutoFixtures, true)
+    const keyOn = placementPreviewKey(useStore.getState())
+
+    onAttrs[3].activate()
+    assert.equal(useStore.getState().roadAutoFixtures, false)
+    assert.equal(moduleBuilderAttributes('road', useStore.getState())[3].label, '路灯信号 关')
+    assert.equal(settingsFor(useStore.getState()).roadAutoFixtures, false)
+    assert.notEqual(placementPreviewKey(useStore.getState()), keyOn)
+
+    // Eyedropper adopts width, direction, and autoFixtures, and Esc restores prior values.
+    useStore.setState({ roadDirection: 'two-way', roadWidth: 12, roadAutoFixtures: true })
+    adoptPickedModule({ id: 'road-picked', type: 'road', x: 0, y: 0, z: 0, w: 9, d: 30, rot: 0, cfg: { direction: 'one-way', autoFixtures: false } })
+    assert.equal(useStore.getState().roadDirection, 'one-way')
+    assert.equal(useStore.getState().roadWidth, 9)
+    assert.equal(useStore.getState().roadAutoFixtures, false)
+    useStore.getState().cancelPick()
+    assert.equal(useStore.getState().roadDirection, 'two-way')
+    assert.equal(useStore.getState().roadWidth, 12)
+    assert.equal(useStore.getState().roadAutoFixtures, true)
+  } finally { useStore.setState(before, true) }
+})

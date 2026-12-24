@@ -175,6 +175,7 @@ namespace Metro.App {
                 width = Math.Max(1, StationToolSelection.SettingInt("roadWidth", 6)),
                 direction = DirectionSetting(),
                 rot = StationToolSelection.SettingInt("rotation", 0),
+                autoFixtures = StationToolSelection.SettingBool("roadAutoFixtures", true),
                 pickedId = pickedId,
                 fixtureKey = remove && hit.HasRoadFixture ? hit.RoadFixtureKey : "",
                 expectedRevision = -1,
@@ -213,6 +214,7 @@ namespace Metro.App {
                 width = Math.Max(1, StationToolSelection.SettingInt("roadWidth", 6)),
                 direction = DirectionSetting(),
                 rot = StationToolSelection.SettingInt("rotation", 0),
+                autoFixtures = StationToolSelection.SettingBool("roadAutoFixtures", true),
                 expectedRevision = -1,
             };
             StationRoadEditService.TryPreview(host, request, out var aimed, out _);
@@ -233,6 +235,7 @@ namespace Metro.App {
                 gesture.Request.width = Math.Max(1, StationToolSelection.SettingInt("roadWidth", 6));
                 gesture.Request.direction = DirectionSetting();
                 gesture.Request.rot = StationToolSelection.SettingInt("rotation", 0);
+                gesture.Request.autoFixtures = StationToolSelection.SettingBool("roadAutoFixtures", true);
             }
             hasAim = true;
             bool ok = StationRoadEditService.TryPreview(host, gesture.Request, out var aimed, out _);

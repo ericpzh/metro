@@ -10,6 +10,7 @@ import { benchSpec } from '../../sim/benches.ts'
 import { electricalCabinetPaletteId } from '../../sim/electricalCabinets.ts'
 import { acUnitPaletteId } from '../../sim/acUnits.ts'
 import { trafficLightPaletteId } from '../../sim/trafficLights.ts'
+import { roadWidthsFor, roadWidthTickIndex } from '../../sim/roads.ts'
 import { treePaletteId } from '../../sim/trees.ts'
 import { lawnPaletteId, sidewalkPaletteId } from '../../sim/outdoorSurfaces.ts'
 import { normalizeCalligraphyColour } from '../../sim/calligraphy.ts'
@@ -313,11 +314,13 @@ export function adoptPickedModule(mod: Module, options?: { select?: boolean; not
   if (mod.type === 'exit' && mod.cfg.style !== 'virtual') useStore.setState({ exitWidth: Math.max(3, exitSpan(mod).half * 2) })
   if (mod.type === 'calligraphy') useStore.setState({ calligraphyAxis: mod.cfg.axis === 'v' ? 'v' : 'h', calligraphyEnglish: !!mod.cfg.showEnglish, calligraphyColour: normalizeCalligraphyColour(mod.cfg.colour) })
   if (mod.type === 'road') {
+    const roadDirection = mod.cfg.direction === 'one-way' ? 'one-way' : 'two-way'
     const rawWidth = (mod.rot ?? 0) % 2 ? mod.d : mod.w
-    const roadWidth = rawWidth === 6 || rawWidth === 12 || rawWidth === 18 || rawWidth === 24 ? rawWidth : 6
+    const roadWidth = roadWidthsFor(roadDirection)[roadWidthTickIndex(rawWidth, roadDirection)]
     useStore.setState({
-      roadDirection: mod.cfg.direction === 'one-way' ? 'one-way' : 'two-way',
+      roadDirection,
       roadWidth,
+      roadAutoFixtures: mod.cfg.autoFixtures !== false,
     })
   }
   if (mod.type === 'checkout') st.setCounterLength(mod.w ?? 1)

@@ -42,6 +42,7 @@ export interface PickDraft {
   moduleType: string
   roadWidth: number
   roadDirection: 'one-way' | 'two-way'
+  roadAutoFixtures: boolean
   moduleRot: number
   moduleAlign: ToolModuleAlign
   moduleSpanAlign: ToolModuleSpanAlign
@@ -128,6 +129,7 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
         moduleType: s.moduleType,
         roadWidth: s.roadWidth,
         roadDirection: s.roadDirection,
+        roadAutoFixtures: s.roadAutoFixtures,
         moduleRot: s.moduleRot,
         moduleAlign: s.moduleAlign,
         moduleSpanAlign: s.moduleSpanAlign,
@@ -193,6 +195,9 @@ export const createPickSlice: StateCreator<AppState, [], [], PickSlice> = (set, 
     set({
       pickDraft: null,
       moduleType: d.moduleType,
+      roadWidth: d.roadWidth,
+      roadDirection: d.roadDirection,
+      roadAutoFixtures: d.roadAutoFixtures,
       moduleRot: d.moduleRot,
       moduleAlign: d.moduleAlign,
       moduleSpanAlign: d.moduleSpanAlign,

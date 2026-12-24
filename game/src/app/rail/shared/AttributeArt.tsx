@@ -207,3 +207,27 @@ export function PaintModeArt({ mode }: { mode: 'single' | 'surface' | 'volume' }
     <path d={singleCell} fill="currentColor" fillOpacity="0.92" strokeWidth="0.95" />
   </svg>
 }
+
+/**
+ * Road auto-generated traffic lights & street lamps glyph: a traffic signal head
+ * paired with a curved roadside street lamp pole; solid/lit when on, dimmed with
+ * a diagonal slash when off.
+ */
+export function RoadFixturesArt({ enabled }: { enabled: boolean }): React.ReactElement {
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="0.85" strokeLinejoin="round" strokeLinecap="round">
+    <g opacity={enabled ? 1 : 0.42}>
+      {/* Traffic light housing + 3 lenses + pole */}
+      <rect x="3.2" y="2.4" width="4.4" height="9.2" rx="1.1" fill={enabled ? 'currentColor' : 'none'} fillOpacity={enabled ? 0.22 : 0} />
+      <circle cx="5.4" cy="4.6" r="0.85" fill={enabled ? 'currentColor' : 'none'} />
+      <circle cx="5.4" cy="7.0" r="0.85" fill={enabled ? 'currentColor' : 'none'} />
+      <circle cx="5.4" cy="9.4" r="0.85" fill={enabled ? 'currentColor' : 'none'} />
+      <path d="M5.4 11.6V17.4M3.6 17.4H7.2" />
+      {/* Curved street lamp pole + luminaire */}
+      <path d="M15.4 17.4V6.2C15.4 4.1 14.0 3.0 11.8 3.0H10.6" />
+      <path d="M13.6 17.4H17.2" />
+      <path d="M9.6 3.0H12.2L11.7 4.4H10.1Z" fill={enabled ? 'currentColor' : 'none'} />
+      {enabled ? <path d="M10.0 5.6L9.4 7.0M11.0 5.7V7.3M12.0 5.6L12.6 7.0" strokeWidth="0.65" opacity="0.72" /> : null}
+    </g>
+    {!enabled ? <path d="M2.6 17.4L17.4 2.6" strokeWidth="1.2" /> : null}
+  </svg>
+}

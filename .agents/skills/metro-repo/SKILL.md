@@ -150,9 +150,19 @@ vehicle signals `sig:<axis>:<sign>:<cx100>:<cy100>`, and pedestrian signals
 `ped:<axis>:<out>:<end>:<cx100>:<cy100>`) are individually hoverable, deletable,
 and undoable across Delete/Road/Select tools, persisted in `road.cfg.removedFixtures`
 (filtered after lamp signal-keepout checks and preserved across segment splits and
-`StationLocalEdit.RoadRecordUnchanged` local deltas). Verify with `game/test/roads.test.mjs`,
-`game/test/road-performance.test.mjs`, `unity/tests/edit-notices.test.mjs`, and Unity
-`StationRoadTests` / `StationRoadParityTests`.
+`StationLocalEdit.RoadRecordUnchanged` local deltas), and can be toggled off at
+placement via the road tool's `roadAutoFixtures` (`路灯信号 开/关`, `RoadFixturesArt`)
+action tile (default on/omitted; `road.cfg.autoFixtures: false` suppresses all
+auto-generated signals and street lamps while keeping surface markings, synced via
+`toolAdapter.ts` and Unity `StationRoadTool`/`StationRoadEdits`/`StationRoadDocument`/
+`StationRoadDetails`/`StationRoadWrites`/`StationLocalEdit`). Road width ticks map
+1 tick = 1 lane per direction (`roadWidthsFor`/`roadWidthTickIndex` in `sim/roads.ts`:
+3/6/9/12 m for `one-way`, 6/12/18/24 m for `two-way`; toggling direction preserves the
+tick index, and `roadBetween`/`StationRoadDocument.Between` preserve exact odd widths
+3 m and 9 m on integer nodes). Verify with `game/test/roads.test.mjs`,
+`game/test/builder-attributes.test.mjs`, `game/test/road-performance.test.mjs`,
+`unity/tests/edit-notices.test.mjs`, and Unity `StationRoadTests` /
+`StationRoadParityTests`.
 
 For municipal street lamps (`street-lamp`, 市政单臂路灯, CJJ 45), keep Web
 (`sim/streetLamps.ts`, `sim/roadDetails.ts`, `StreetLampModel.ts`, `RoadModel.ts`,

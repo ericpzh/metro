@@ -899,7 +899,12 @@ namespace Metro.Build {
 
             // Filter out player-deleted auto-generated fixtures after lamp keepout checks so
             // removing a traffic signal never causes a street lamp to spawn in its place.
-            if (r.RemovedFixtures != null && r.RemovedFixtures.Length > 0) {
+            // When auto-generated fixtures are disabled on this road, suppress all signals and lamps.
+            if (!r.AutoFixtures) {
+                plan.Signals.Clear();
+                plan.PedestrianSignals.Clear();
+                plan.StreetLamps.Clear();
+            } else if (r.RemovedFixtures != null && r.RemovedFixtures.Length > 0) {
                 var removed = new HashSet<string>(r.RemovedFixtures, StringComparer.Ordinal);
                 plan.Signals.RemoveAll(s => removed.Contains(s.FixtureKey));
                 plan.PedestrianSignals.RemoveAll(p => removed.Contains(p.FixtureKey));

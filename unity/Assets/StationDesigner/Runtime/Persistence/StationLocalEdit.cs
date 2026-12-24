@@ -156,6 +156,7 @@ namespace Metro.Persistence {
             if (prev.X != next.X || prev.Y != next.Y || Math.Abs(prev.Z - next.Z) > 1e-9) return false;
             if (prev.W != next.W || prev.D != next.D || prev.Rotation != next.Rotation) return false;
             if (!string.Equals(prev.Direction, next.Direction, StringComparison.Ordinal)) return false;
+            if (prev.AutoFixtures != next.AutoFixtures) return false;
             if (prev.HasFrom != next.HasFrom || prev.HasTo != next.HasTo) return false;
             if (prev.HasFrom && (Math.Abs(prev.From.X - next.From.X) > 1e-6 || Math.Abs(prev.From.Y - next.From.Y) > 1e-6)) return false;
             if (prev.HasTo && (Math.Abs(prev.To.X - next.To.X) > 1e-6 || Math.Abs(prev.To.Y - next.To.Y) > 1e-6)) return false;
