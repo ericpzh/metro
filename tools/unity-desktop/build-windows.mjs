@@ -5,7 +5,7 @@
 // and game/dist-unity-ui, switches the isolated workspace to Win64, and builds
 // MetroStation.exe via unity/scripts/metro-unity.ps1 build-windows.
 import { spawn, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { packWindowsExe } from './pack-windows-exe.mjs'
 import { packWindowsMsix } from './pack-windows-msix.mjs'
@@ -98,6 +98,22 @@ function stopWorkspaceUnityProcesses() {
   } catch {
     // Ignore if another unrelated process still holds it.
   }
+}
+
+function clearStaleWorkspaceLock() {
+  const lockFile = join(projectDir, 'Temp/UnityLockfile')
+  if (!existsSync(lockFile)) return
+  try {
+    const fd = openSync(lockFile, 'r+')
+    closeSync(fd)
+  } catch (err) {
+    if (err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES')) {
+      throw new Error(`Isolated workspace lockfile is held by a running process: ${lockFile}`)
+    }
+    if (err && err.code === 'ENOENT') return
+  }
+  console.log(`[unity-win] Removing stale unheld workspace lockfile: ${lockFile}`)
+  rmSync(lockFile, { force: true })
 }
 
 const progress = createBuildProgress({ totalSteps: 5 })
@@ -228,6 +244,7 @@ if (!existsSync(join(projectDir, 'Library')) && existsSync(join(unityDir, 'Libra
 }
 
 // 3. Ensure Win64 build target and scene are committed before metro-unity.ps1 snapshots inputs.
+clearStaleWorkspaceLock()
 const editorExe = resolveUnityEditor()
 const targetMarker = join(workspace, 'target-win64.txt')
 const needsBootstrap = !existsSync(join(projectDir, 'Assets/StationDesigner/Scenes/StationGameLocal.unity'))
@@ -245,6 +262,7 @@ if (needsBootstrap || !existsSync(targetMarker)) {
 }
 
 // 4. Build MetroStation.exe via metro-unity.ps1 build-windows (provenance-verified).
+clearStaleWorkspaceLock()
 const buildWinArgs = [
   '-NoProfile', '-ExecutionPolicy', 'Bypass',
   '-File', join(repo, 'unity/scripts/metro-unity.ps1'),
