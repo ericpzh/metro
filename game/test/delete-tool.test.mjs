@@ -571,3 +571,85 @@ test('escalator, walkway, and lift support right-drag same-family sweep and sing
     assert.equal(remaining.to.z, 5)
   } finally { useStore.setState(before) }
 })
+
+test('vertical wall face deletion creates a vertical rectangle (and Shift line) on that section plane', () => {
+  const before = useStore.getState()
+  try {
+    // Build a 6-wide × 5-tall south-facing vertical wall at y = 2 (z = 1..5),
+    // including a half-wall course at (2, 2, 3), plus a backing layer at y = 3
+    // that must stay untouched.
+    const cells = []
+    for (let x = 0; x < 6; x++) {
+      for (let z = 1; z <= 5; z++) {
+        cells.push({
+          x, y: 2, z, fill: 'solid',
+          ...(x === 2 && z === 3 ? { tags: ['wall', 'half-wall:s'] } : {}),
+        })
+        cells.push({ x, y: 3, z, fill: 'solid' })
+      }
+    }
+    useStore.setState({
+      tool: 'delete',
+      station: toState({ name: 'wall-rect', seed: 1, cells, modules: [], lines: [] }),
+      past: [], future: [], selected: null, notice: '',
+    })
+    const previews = []
+    const measures = []
+    let planePick = null
+    const scene = {
+      setGhost: (ghost) => previews.push(ghost),
+      setModulePreview() {}, setFencePreview() {}, setCollisionHighlight() {}, setCursor() {},
+      isModuleVisible: () => false,
+      pickVerticalPlane: () => planePick,
+    }
+    const ctx = {
+      scene: () => scene,
+      drag: { current: null },
+      pickModule: () => null,
+      solids: () => new Set(useStore.getState().station.cells.filter((c) => c.fill === 'solid').map((c) => `${c.x},${c.y},${c.z}`)),
+      showMeasure: (_x, _y, text) => measures.push(text),
+      clearMeasure() {},
+    }
+    const tool = new DeleteTool(ctx)
+    const wallEvent = (x, y, z, normal, shiftKey = false, hitPresent = true) => ({
+      clientX: x * 20, clientY: (6 - z) * 20, button: 0, buttons: 1, shiftKey,
+      hit: hitPresent
+        ? { cell: [x, y, z], place: [x + normal[0], y + normal[1], z + normal[2]], solid: true, normal, point: [x + 0.5, y, z + 0.5] }
+        : null,
+      preventDefault() {},
+    })
+
+    // Drag a 3 × 4 vertical rectangle from (1, 2, 5) down to (3, 2, 2) on the south face.
+    tool.onDown(wallEvent(1, 2, 5, [0, -1, 0]))
+    assert.equal(ctx.drag.current?.verticalFace, 's')
+    ctx.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+    tool.onMove(wallEvent(3, 2, 2, [0, -1, 0]))
+    assert.equal(previews.at(-1).length, 12, 'preview covers the 3 × 4 vertical wall rectangle')
+    assert.match(measures.at(-1), /3.*4/, 'measure shows vertical rectangle width × height')
+
+    // Dragging off the wall (hit: null) projects onto the vertical plane cleanly.
+    planePick = [4, 2, 2]
+    tool.onMove(wallEvent(4, 2, 2, [0, -1, 0], false, false))
+    assert.equal(previews.at(-1).length, 16, 'off-wall pointer extends the 4 × 4 vertical rectangle via plane projection')
+
+    tool.onUp(wallEvent(4, 2, 2, [0, -1, 0], false, false))
+    const remaining = useStore.getState().station.cells
+    assert.equal(remaining.filter((c) => c.y === 3).length, 30, 'backing wall layer at y = 3 is untouched')
+    assert.equal(remaining.filter((c) => c.y === 2).length, 14, '16 cells removed from y = 2 in one commit')
+    assert.equal(remaining.some((c) => c.x === 2 && c.y === 2 && c.z === 3), false, 'half-wall inside vertical rect is removed')
+    assert.equal(useStore.getState().past.length, 1, 'whole vertical deletion is one undo frame')
+
+    // Undo restores all 16 cells, then Shift-drag on an east face deletes only a diagonal line.
+    useStore.getState().undo()
+    assert.equal(useStore.getState().station.cells.length, 60)
+
+    planePick = null
+    tool.onDown(wallEvent(5, 2, 5, [1, 0, 0], true))
+    assert.equal(ctx.drag.current?.verticalFace, 'e')
+    ctx.drag.current.downTime = performance.now() - LONG_PRESS_MS - 1
+    tool.onMove(wallEvent(5, 3, 4, [1, 0, 0], true))
+    assert.equal(previews.at(-1).length, 2, 'Shift on an east vertical face previews a 2-cell vertical diagonal line')
+    tool.onUp(wallEvent(5, 3, 4, [1, 0, 0], true))
+    assert.equal(useStore.getState().station.cells.length, 58)
+  } finally { useStore.setState(before) }
+})

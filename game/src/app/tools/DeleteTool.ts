@@ -17,11 +17,14 @@ import { TactileTool } from './TactileTool.ts'
 import { TileEquipmentTool } from './TileEquipmentTool.ts'
 import { RoadTool } from './RoadTool.ts'
 import { deletionTarget } from './deletionTarget.ts'
-import { pendingCells, rectCells, straightLineCells } from './geometry/cells.ts'
+import { pendingCells, rectCells, straightLineCells, verticalDragCellCount, verticalRectCells } from './geometry/cells.ts'
+import type { VerticalFace } from './geometry/cells.ts'
+import { dominantFace } from './geometry/faces.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
+import { MAX_BLOCK_DRAG_CELLS } from '../../sim/constants.ts'
 import type { RoadFixtureHit } from '../../render/scene/systems/CameraSystem.ts'
 import { ToolController } from './ToolController.ts'
-import type { PointerInfo } from './ToolContext.ts'
+import type { AreaDrag, PointerInfo } from './ToolContext.ts'
 
 /** Return an outer extension only; clicking the base or an interior interval keeps whole-shaft teardown. */
 function liftExtensionAtPoint(mod: Extract<Module, { type: 'lift' }>, point: readonly number[]): 'bottom' | 'top' | undefined {
@@ -212,6 +215,14 @@ export class DeleteTool extends ToolController {
     }
     if (!hit.solid) return
     info.preventDefault()
+    const hitFace = hit.normal ? dominantFace(hit.normal) : 'top'
+    const verticalFace: VerticalFace | undefined =
+      hitFace === 'e' || hitFace === 'w' || hitFace === 'n' || hitFace === 's' ? hitFace : undefined
+    const verticalPlane = verticalFace
+      ? (verticalFace === 'e' || verticalFace === 'w'
+          ? (hit.point?.[0] ?? (hit.cell[0] + (verticalFace === 'e' ? 1 : 0)))
+          : (hit.point?.[1] ?? (hit.cell[1] + (verticalFace === 'n' ? 1 : 0))))
+      : undefined
     this.ctx.drag.current = {
       active: true,
       button: info.button,
@@ -222,11 +233,50 @@ export class DeleteTool extends ToolController {
       sx: info.clientX,
       sy: info.clientY,
       downTime: performance.now(),
+      verticalFace,
+      verticalPlane,
+      verticalTarget: verticalFace ? hit.cell : undefined,
     }
     scene.setGhost(pendingCells([hit.cell], 'remove', this.ctx.solids()), 'remove')
     scene.setCollisionHighlight(null)
     scene.setCursor(hit.cell, true, true)
     this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
+  }
+
+  /**
+   * Resolve the target cell on the pressed vertical wall plane: prefer a direct
+   * solid hit on the same slice, fall back to ray-plane intersection across gaps
+   * or off-wall space, and keep the last valid cell on grazing rays.
+   */
+  private resolveVerticalTarget(
+    d: AreaDrag,
+    info: PointerInfo,
+  ): [number, number, number] {
+    const face = d.verticalFace!
+    const fixedX = face === 'e' || face === 'w'
+    const axisIndex = fixedX ? 0 : 1
+    const anchorCoord = d.anchor[axisIndex]
+    const hit = info.hit
+    let candidate: [number, number, number] | null = null
+    if (hit?.solid && hit.cell[axisIndex] === anchorCoord) {
+      candidate = hit.cell
+    } else {
+      const scene = this.ctx.scene()
+      const planeCoord = d.verticalPlane ?? (anchorCoord + (face === 'e' || face === 'n' ? 1 : 0))
+      if (scene && 'pickVerticalPlane' in scene && typeof scene.pickVerticalPlane === 'function') {
+        candidate = scene.pickVerticalPlane(info.clientX, info.clientY, fixedX ? 'x' : 'y', planeCoord, anchorCoord)
+      }
+      if (!candidate && hit) {
+        candidate = fixedX
+          ? [anchorCoord, hit.cell[1], hit.cell[2]]
+          : [hit.cell[0], anchorCoord, hit.cell[2]]
+      }
+    }
+    if (candidate && verticalDragCellCount(d.anchor, candidate, face, info.shiftKey) <= MAX_BLOCK_DRAG_CELLS) {
+      d.verticalTarget = candidate
+      return candidate
+    }
+    return d.verticalTarget ?? d.anchor
   }
 
   onMove(info: PointerInfo): void {
@@ -236,11 +286,12 @@ export class DeleteTool extends ToolController {
     if (this.ctx.drag.current?.decorLine) { new EquipmentTool(this.ctx).onMove(info); return }
     const scene = this.ctx.scene()
     const hit = info.hit
-    if (!scene || !hit) return
-    const st = useStore.getState()
     const d = this.ctx.drag.current
+    if (!scene || (!hit && !(d?.active && d.verticalFace))) return
+    const st = useStore.getState()
     if (d?.active) {
       if (d.fence) {
+        if (!hit) return
         // Drag a straight, axis-aligned line across the 围栏 run: highlight
         // exactly the panels the release will lift, one red model each.
         const target: [number, number, number] = [hit.cell[0], hit.cell[1], d.z]
@@ -295,10 +346,23 @@ export class DeleteTool extends ToolController {
         return
       }
       // A deliberate press draws the area of blocks the release will remove —
-      // a rectangle like the 方块 tool's right-drag (a line with Shift); a quick
+      // a vertical rectangle when started on a wall face, or a horizontal
+      // rectangle like the 方块 tool's right-drag (a line with Shift); a quick
       // tap stays one block even if the pointer jitters.
       d.shift = info.shiftKey
       const dragging = performance.now() - d.downTime >= LONG_PRESS_MS && isMoved(d, info)
+      if (d.verticalFace) {
+        const target = dragging ? this.resolveVerticalTarget(d, info) : d.anchor
+        const cells = dragging ? verticalRectCells(d.anchor, target, d.verticalFace, info.shiftKey) : [d.anchor]
+        scene.setGhost(pendingCells(cells, 'remove', this.ctx.solids()), 'remove')
+        scene.setCursor(target, true, true)
+        const fixedX = d.verticalFace === 'e' || d.verticalFace === 'w'
+        const du = dragging ? Math.abs((fixedX ? target[1] - d.anchor[1] : target[0] - d.anchor[0])) + 1 : 1
+        const dv = dragging ? Math.abs(target[2] - d.anchor[2]) + 1 : 1
+        this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', du, dv))
+        return
+      }
+      if (!hit) return
       const line = dragging ? rectCells(d.anchor, hit.cell, d.z, info.shiftKey) : [d.anchor]
       scene.setGhost(pendingCells(line, 'remove', this.ctx.solids()), 'remove')
       scene.setCursor(dragging ? hit.cell : d.anchor, true, true)
@@ -307,6 +371,7 @@ export class DeleteTool extends ToolController {
       this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', dx, dy))
       return
     }
+    if (!hit) return
     // Hover: a drawn module under the pointer is the pending delete, shown as
     // a red ghost of the piece itself; otherwise the block under it. A wall
     // panel or a hung fitting never rings the floor beneath it. The same
@@ -406,8 +471,13 @@ export class DeleteTool extends ToolController {
       return
     }
     // A deliberate press draws the area of blocks the release removes — a
-    // rectangle like the 方块 tool's right-drag (a line with Shift).
-    const cells = rect ? rectCells(d.anchor, target, d.z, d.shift) : [d.anchor]
+    // vertical rectangle when started on a wall face, or a horizontal rectangle
+    // like the 方块 tool's right-drag (a line with Shift).
+    const cells = !rect
+      ? [d.anchor]
+      : d.verticalFace
+        ? verticalRectCells(d.anchor, this.resolveVerticalTarget(d, info), d.verticalFace, d.shift)
+        : rectCells(d.anchor, target, d.z, d.shift)
     const remove = pendingCells(cells, 'remove', this.ctx.solids())
     // A dug auto-floor brings its wall ring along; a hand-placed block is
     // just removed. The change is read by content, not by length: digging a

@@ -141,6 +141,13 @@ namespace Metro.App {
         public double PressTimeMs;
         public bool Shift;
         public bool Dragging;
+        /// <summary>
+        /// Set when 删除 (B) starts on a vertical face (E/W/N/S) of a block/wall,
+        /// locking the drag rectangle to that vertical section plane instead of `Z = Anchor.Z`.
+        /// </summary>
+        public bool HasVerticalFace;
+        public StationFace VerticalFace;
+        public float VerticalPlane;
         public int Revision;
         public int ToolGeneration;
         public int SettingsGeneration;
@@ -307,6 +314,27 @@ namespace Metro.App {
                     // collects a module the pointer happens to cross on the way.
                     deleteGesture.Sweep = false;
                     deleteGesture.ModuleIds.Clear();
+                    if (hit.HasCell && hit.Cell.Solid) {
+                        var face = hit.CellSlope
+                            ? StationPaintTool.DominantFace(hit.CellNormal)
+                            : hit.CellFace;
+                        if (face == StationFace.E || face == StationFace.W ||
+                            face == StationFace.N || face == StationFace.S) {
+                            deleteGesture.HasVerticalFace = true;
+                            deleteGesture.VerticalFace = face;
+                            if (face == StationFace.E || face == StationFace.W) {
+                                double px = hit.Cell.Point.X;
+                                deleteGesture.VerticalPlane = px >= hit.Cell.X - 0.05 && px <= hit.Cell.X + 1.05
+                                    ? (float)px
+                                    : (face == StationFace.E ? hit.Cell.X + 1f : hit.Cell.X);
+                            } else {
+                                double py = hit.Cell.Point.Y;
+                                deleteGesture.VerticalPlane = py >= hit.Cell.Y - 0.05 && py <= hit.Cell.Y + 1.05
+                                    ? (float)py
+                                    : (face == StationFace.N ? hit.Cell.Y + 1f : hit.Cell.Y);
+                            }
+                        }
+                    }
                 }
                 gesture = deleteGesture;
                 Aim(host, hit, pointer, true);
@@ -611,6 +639,25 @@ namespace Metro.App {
             return true;
         }
 
+        internal static bool TryRayVerticalCell(Ray ray, StationFace face, float planeCoord,
+            StationCellKey anchor, out StationCellKey cell) {
+            cell = default;
+            if (ray.direction.sqrMagnitude <= 1e-6f) return false;
+            var docOrig = StationCoordinates.WorldToDocument(ray.origin);
+            var docDir = StationCoordinates.WorldToDocumentDirection(ray.direction).normalized;
+            bool fixedX = face == StationFace.E || face == StationFace.W;
+            float dirComp = fixedX ? docDir.x : docDir.y;
+            if (Mathf.Abs(dirComp) < 0.05f) return false;
+            float origComp = fixedX ? docOrig.x : docOrig.y;
+            float t = (planeCoord - origComp) / dirComp;
+            if (t <= 0f || t > 500f || float.IsNaN(t) || float.IsInfinity(t)) return false;
+            var doc = docOrig + docDir * t;
+            cell = fixedX
+                ? new StationCellKey(anchor.X, Mathf.FloorToInt(doc.y), Mathf.FloorToInt(doc.z))
+                : new StationCellKey(Mathf.FloorToInt(doc.x), anchor.Y, Mathf.FloorToInt(doc.z));
+            return true;
+        }
+
         static StationCellKey? ModuleRunTargetFor(StationCellGesture current, StationSceneHit hit, Ray ray = default) {
             if (current.HasPressCell) {
                 if (!current.Remove && current.Run != null && current.Run.LockStackRotation) {
@@ -863,11 +910,32 @@ namespace Metro.App {
                 }
             } else if (gesture.Kind == StationCellGestureKind.Delete) {
                 var deleteAim = AnchorFor(hit, true);
-                if (!deleteAim.HasValue && !gesture.Sweep &&
-                    TryRayHorizontalCell(ray, gesture.Anchor.Z + 1f, gesture.Anchor.Z, out var projectedDelete)) {
-                    deleteAim = projectedDelete;
+                if (!gesture.Sweep && gesture.HasVerticalFace) {
+                    bool fixedX = gesture.VerticalFace == StationFace.E || gesture.VerticalFace == StationFace.W;
+                    StationCellKey? candidate = null;
+                    if (deleteAim.HasValue && hit != null && hit.HasCell && hit.Cell.Solid &&
+                        (fixedX ? deleteAim.Value.X == gesture.Anchor.X : deleteAim.Value.Y == gesture.Anchor.Y)) {
+                        candidate = deleteAim.Value;
+                    } else if (TryRayVerticalCell(ray, gesture.VerticalFace, gesture.VerticalPlane,
+                        gesture.Anchor, out var projectedVertical)) {
+                        candidate = projectedVertical;
+                    } else if (deleteAim.HasValue) {
+                        candidate = fixedX
+                            ? new StationCellKey(gesture.Anchor.X, deleteAim.Value.Y, deleteAim.Value.Z)
+                            : new StationCellKey(deleteAim.Value.X, gesture.Anchor.Y, deleteAim.Value.Z);
+                    }
+                    if (candidate.HasValue &&
+                        StationCellPlanner.VerticalDragCellCount(gesture.Anchor, candidate.Value,
+                            gesture.VerticalFace, gesture.Shift) <= StationCellPlanner.MaxDragCells) {
+                        gesture.Target = candidate.Value;
+                    }
+                } else {
+                    if (!deleteAim.HasValue && !gesture.Sweep &&
+                        TryRayHorizontalCell(ray, gesture.Anchor.Z + 1f, gesture.Anchor.Z, out var projectedDelete)) {
+                        deleteAim = projectedDelete;
+                    }
+                    if (deleteAim.HasValue) gesture.Target = deleteAim.Value;
                 }
-                if (deleteAim.HasValue) gesture.Target = deleteAim.Value;
                 if (gesture.Sweep) {
                     // The latest visible matching piece joins straight from the hit this event
                     // already resolved; an unrelated or missing hit leaves the mode, the family
@@ -1544,14 +1612,27 @@ namespace Metro.App {
             var anchor = current.Anchor;
             var target = current.Target;
             int z = anchor.Z;
-            var rect = current.Dragging
-                ? StationCellPlanner.RectCells(anchor, target, z, current.Shift)
-                : new List<StationCellKey> { anchor };
+            List<StationCellKey> rect;
+            int length, width;
+            if (current.HasVerticalFace) {
+                rect = current.Dragging
+                    ? StationCellPlanner.VerticalRectCells(anchor, target, current.VerticalFace, current.Shift)
+                    : new List<StationCellKey> { anchor };
+                bool fixedX = current.VerticalFace == StationFace.E || current.VerticalFace == StationFace.W;
+                length = current.Dragging ? Math.Abs(fixedX ? target.Y - anchor.Y : target.X - anchor.X) + 1 : 1;
+                width = current.Dragging ? Math.Abs(target.Z - anchor.Z) + 1 : 1;
+            } else {
+                rect = current.Dragging
+                    ? StationCellPlanner.RectCells(anchor, target, z, current.Shift)
+                    : new List<StationCellKey> { anchor };
+                length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1;
+                width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1;
+            }
             var previewErase = new StationCellPreview {
                 Kind = "erase",
                 Cursor = cursor,
-                Length = current.Dragging ? Math.Abs(target.X - anchor.X) + 1 : 1,
-                Width = current.Dragging ? Math.Abs(target.Y - anchor.Y) + 1 : 1,
+                Length = length,
+                Width = width,
             };
             previewErase.Check.Cells.AddRange(rect);
             foreach (var cell in rect) if (worldRef.IsFloor(cell.X, cell.Y, cell.Z)) previewErase.Check.Accepted.Add(cell);

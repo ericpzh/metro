@@ -1178,6 +1178,10 @@ export function Viewport(): React.ReactElement {
     }
     const hit = pickAt(e.clientX, e.clientY, e.buttons & 2 ? 2 : 0)
     if (!hit) {
+      if (dragRef.current?.active && dragRef.current.verticalFace) {
+        tools.byTool[useStore.getState().tool].onMove(toInfo(e, null))
+        return
+      }
       tools.block.cancelPreview()
       hoverRef.current = null
       scene.setHoverHighlight(null)

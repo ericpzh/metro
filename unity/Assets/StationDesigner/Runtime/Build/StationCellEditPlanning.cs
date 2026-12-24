@@ -1632,6 +1632,49 @@ namespace Metro.Build {
             return line ? Math.Max(width, height) : width * height;
         }
 
+        /// <summary>
+        /// `verticalRectCells`: a vertical deletion rectangle (or Shift line) on the pressed
+        /// wall section's plane (`X = a.X` for E/W faces, `Y = a.Y` for N/S faces).
+        /// </summary>
+        public static List<StationCellKey> VerticalRectCells(StationCellKey a, StationCellKey b,
+            StationFace face, bool line) {
+            var outCells = new List<StationCellKey>();
+            bool fixedX = face == StationFace.E || face == StationFace.W;
+            if (line) {
+                int du = fixedX ? b.Y - a.Y : b.X - a.X;
+                int dz = b.Z - a.Z;
+                int n = Math.Max(Math.Abs(du), Math.Abs(dz));
+                for (int i = 0; i <= n; i++) {
+                    double t = n == 0 ? 0 : (double)i / n;
+                    int z = (int)Math.Round(a.Z + dz * t);
+                    if (fixedX) outCells.Add(new StationCellKey(a.X, (int)Math.Round(a.Y + du * t), z));
+                    else outCells.Add(new StationCellKey((int)Math.Round(a.X + du * t), a.Y, z));
+                }
+                return outCells;
+            }
+            int z0 = Math.Min(a.Z, b.Z), z1 = Math.Max(a.Z, b.Z);
+            if (fixedX) {
+                int y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y);
+                for (int y = y0; y <= y1; y++)
+                    for (int z = z0; z <= z1; z++)
+                        outCells.Add(new StationCellKey(a.X, y, z));
+            } else {
+                int x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X);
+                for (int x = x0; x <= x1; x++)
+                    for (int z = z0; z <= z1; z++)
+                        outCells.Add(new StationCellKey(x, a.Y, z));
+            }
+            return outCells;
+        }
+
+        /// <summary>`verticalDragCellCount`: how many cells a vertical deletion drag covers.</summary>
+        public static int VerticalDragCellCount(StationCellKey a, StationCellKey b, StationFace face, bool line) {
+            bool fixedX = face == StationFace.E || face == StationFace.W;
+            int span = Math.Abs(fixedX ? b.Y - a.Y : b.X - a.X) + 1;
+            int height = Math.Abs(b.Z - a.Z) + 1;
+            return line ? Math.Max(span, height) : span * height;
+        }
+
         /// <summary>`cutLineCellCount`: how many cells a ridge-locked run covers.</summary>
         public static int CutLineCellCount(StationCellKey a, StationCellKey b, StationWallSide side) =>
             TriangleRidgeIsX(side) ? Math.Abs(b.X - a.X) + 1 : Math.Abs(b.Y - a.Y) + 1;

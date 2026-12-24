@@ -150,6 +150,13 @@ export interface AreaDrag {
   sx: number
   sy: number
   downTime: number
+  /**
+   * Set when 删除 (B) starts on a vertical face (`e`/`w`/`n`/`s`) of a block/wall,
+   * locking the drag rectangle to that vertical section plane instead of `z = anchor[2]`.
+   */
+  verticalFace?: 'e' | 'w' | 'n' | 's'
+  verticalPlane?: number
+  verticalTarget?: [number, number, number]
 }
 
 /** The paint tool's own drag: press a face or roof, drag a rectangle on its plane. */

@@ -126,6 +126,15 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     reuse `DeleteTool.beginModuleSweep` (sweeping same-family banks in one undo frame
     while keeping single-click outer lift extension trims), while `sweep.ts` keeps
     full family parity (`delete-tool.test.mjs`, `sweep.test.mjs`).
+  - Pressing `DeleteTool` (`B`) on a vertical face (`e`/`w`/`n`/`s`) of a solid
+    structural cell (blocks, walls, half-walls, corners, wedges) locks the drag to
+    that vertical section plane (`verticalRectCells` / `verticalDragCellCount` in
+    `app/tools/geometry/cells.ts`, `CameraSystem.pickVerticalPlane`, `DeleteTool.ts`,
+    `Viewport.tsx` off-wall move forwarding; Unity `StationCellPlanner.VerticalRectCells`
+    / `VerticalDragCellCount` and `StationCellTool.cs` `TryRayVerticalCell` / `PlanDelete`),
+    supporting `Shift` vertical diagonal lines, ray-plane projection across gaps or
+    empty sky, `width × height` measure badges, and single-undo-frame commits
+    (`delete-tool.test.mjs`, `StationCellToolTests`).
   - `PaintTool` treats `roof` modules as press–drag–release gestures (`RoofPaint.ts`
     `roofsInRect` / `paintRoofModules`): dragging projects onto the roof's horizontal
     plane (`z + 0.125` / `0.875` / `6.125` for thin plates), matches `z`, thin/variant

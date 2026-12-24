@@ -62,6 +62,59 @@ export function dragCellCount(a: [number, number, number], b: [number, number, n
   return line ? Math.max(width, height) : width * height
 }
 
+export type VerticalFace = 'e' | 'w' | 'n' | 's'
+
+/**
+ * A vertical deletion rectangle (or Shift line) on the pressed wall section's
+ * plane: `x = a[0]` for east/west faces (`y × z`), `y = a[1]` for north/south
+ * faces (`x × z`).
+ */
+export function verticalRectCells(
+  a: [number, number, number],
+  b: [number, number, number],
+  face: VerticalFace,
+  line: boolean,
+): Array<[number, number, number]> {
+  const out: Array<[number, number, number]> = []
+  const fixedX = face === 'e' || face === 'w'
+  if (line) {
+    const du = fixedX ? b[1] - a[1] : b[0] - a[0]
+    const dz = b[2] - a[2]
+    const n = Math.max(Math.abs(du), Math.abs(dz))
+    for (let i = 0; i <= n; i++) {
+      const t = n === 0 ? 0 : i / n
+      const z = Math.round(a[2] + dz * t)
+      if (fixedX) out.push([a[0], Math.round(a[1] + du * t), z])
+      else out.push([Math.round(a[0] + du * t), a[1], z])
+    }
+    return out
+  }
+  const z0 = Math.min(a[2], b[2])
+  const z1 = Math.max(a[2], b[2])
+  if (fixedX) {
+    const y0 = Math.min(a[1], b[1])
+    const y1 = Math.max(a[1], b[1])
+    for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) out.push([a[0], y, z])
+  } else {
+    const x0 = Math.min(a[0], b[0])
+    const x1 = Math.max(a[0], b[0])
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) out.push([x, a[1], z])
+  }
+  return out
+}
+
+/** Number of cells `verticalRectCells` covers, computed in O(1). */
+export function verticalDragCellCount(
+  a: [number, number, number],
+  b: [number, number, number],
+  face: VerticalFace,
+  line: boolean,
+): number {
+  const span = (face === 'e' || face === 'w' ? Math.abs(b[1] - a[1]) : Math.abs(b[0] - a[0])) + 1
+  const height = Math.abs(b[2] - a[2]) + 1
+  return line ? Math.max(span, height) : span * height
+}
+
 /**
  * How many cells a ridge-locked 三角 line covers, counted along its own ridge
  * axis (`triangleRidgeAxis`) without building the run.

@@ -1078,6 +1078,28 @@ export class CameraSystem extends SceneSystem {
     return { cell, place: cell, solid: false, normal: [0, 0, 1], point: [point.x, point.y, point.z] }
   }
 
+  /** Pointer intersection against a vertical wall plane (`x = planeCoord` or `y = planeCoord`). */
+  pickVerticalPlane(
+    clientX: number,
+    clientY: number,
+    axis: 'x' | 'y',
+    planeCoord: number,
+    anchorCoord: number,
+  ): [number, number, number] | null {
+    const { ray } = this.pointerPick(clientX, clientY)
+    const dirComp = axis === 'x' ? ray.direction.x : ray.direction.y
+    if (Math.abs(dirComp) < 0.05) return null
+    const origComp = axis === 'x' ? ray.origin.x : ray.origin.y
+    const t = (planeCoord - origComp) / dirComp
+    if (!Number.isFinite(t) || t <= 0 || t > 500) return null
+    const px = ray.origin.x + ray.direction.x * t
+    const py = ray.origin.y + ray.direction.y * t
+    const pz = ray.origin.z + ray.direction.z * t
+    return axis === 'x'
+      ? [anchorCoord, Math.floor(py), Math.floor(pz)]
+      : [Math.floor(px), anchorCoord, Math.floor(pz)]
+  }
+
   activeCamera(): THREE.Camera {
     return this.orthoOn ? this.ortho : this.camera
   }

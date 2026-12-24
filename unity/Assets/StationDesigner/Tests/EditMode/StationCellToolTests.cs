@@ -1384,6 +1384,62 @@ namespace Metro.EditModeTests {
                 }
             }
         }
+
+        [Test]
+        public void DeleteOnVerticalWallFaceCreatesVerticalRectAreaAndUndoRestoresIt() {
+            // Build a 5-wide × 4-tall south-facing wall at y = 6 (x = 2..6, z = 1..4)
+            // plus a backing layer at y = 7 that must stay untouched.
+            var save = JObject.Parse(host.SaveDocument());
+            var cells = (JArray)save["static"]["cells"];
+            for (int x = 2; x <= 6; x++) {
+                for (int z = 1; z <= 4; z++) {
+                    cells.Add(new JObject { ["x"] = x, ["y"] = 6, ["z"] = z, ["fill"] = "solid" });
+                    cells.Add(new JObject { ["x"] = x, ["y"] = 7, ["z"] = z, ["fill"] = "solid" });
+                }
+            }
+            Assert.IsTrue(host.OpenDocument(save.ToString(Newtonsoft.Json.Formatting.None), "file").Accepted);
+            StationToolSelection.TrySelect("delete", out _, out _);
+
+            var down = StationCellFixture.HitFace(2, 6, 4, StationFace.S, true);
+            Assert.IsTrue(StationCellTool.Begin(host, down, "delete", 0,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0), out var reason), reason);
+            Assert.IsTrue(StationCellTool.Gesture.HasVerticalFace);
+            Assert.AreEqual(StationFace.S, StationCellTool.Gesture.VerticalFace);
+
+            var far = StationCellFixture.HitFace(5, 6, 2, StationFace.S, true);
+            StationCellTool.Aim(host, far, StationPointerEvent.Synthetic(180, 180, 800, 600, timeMs: 220));
+            Assert.AreEqual("erase", StationCellTool.Preview.Kind);
+            Assert.AreEqual(4, StationCellTool.Preview.Length, "horizontal span along wall");
+            Assert.AreEqual(3, StationCellTool.Preview.Width, "vertical height along wall");
+            Assert.AreEqual(12, StationCellTool.Preview.Check.Accepted.Count, "4 × 3 vertical rect accepted");
+
+            // Ray projection when hit is null (e.g., dragging over a gap or sky) still lands on y = 6.
+            var rayOriginWorld = Metro.View.StationCoordinates.Point(new Vector3(4.5f, 0f, 1.5f));
+            var rayDirWorld = Metro.View.StationCoordinates.Direction(new Vector3(0f, 1f, 0f));
+            StationCellTool.Aim(host, null, StationPointerEvent.Synthetic(160, 210, 800, 600, timeMs: 240),
+                false, new Ray(rayOriginWorld, rayDirWorld));
+            Assert.AreEqual(3, StationCellTool.Preview.Length, "x = 2..4 via ray projection");
+            Assert.AreEqual(4, StationCellTool.Preview.Width, "z = 1..4 via ray projection");
+            Assert.AreEqual(12, StationCellTool.Preview.Check.Accepted.Count);
+
+            int before = host.CurrentRevision;
+            Assert.IsTrue(StationCellTool.Finish(host, null,
+                StationPointerEvent.Synthetic(160, 210, 800, 600, timeMs: 260),
+                out var code, out reason, null, new Ray(rayOriginWorld, rayDirWorld)), code ?? reason);
+            Assert.AreEqual(before + 1, host.CurrentRevision, "vertical rect delete is one transaction");
+
+            for (int x = 2; x <= 4; x++) {
+                for (int z = 1; z <= 4; z++) {
+                    Assert.IsNull(host.Index.GetCell(x, 6, z), $"({x},6,{z}) deleted");
+                    Assert.IsNotNull(host.Index.GetCell(x, 7, z), $"backing ({x},7,{z}) preserved");
+                }
+            }
+            Assert.IsNotNull(host.Index.GetCell(5, 6, 4), "outside vertical rect preserved");
+
+            Assert.IsTrue(StationEditSession.TryUndo(host, out _, out code), code);
+            Assert.IsNotNull(host.Index.GetCell(2, 6, 4), "undo restores vertical rect");
+            Assert.IsNotNull(host.Index.GetCell(4, 6, 1), "undo restores bottom corner of vertical rect");
+        }
     }
 
     /// <summary>
@@ -1455,6 +1511,25 @@ namespace Metro.EditModeTests {
                 Level = z,
                 Point = point,
                 Cell = new StationPlacementHit(x, y, z, x, y, z + 1, solid, point, z + 1, new StationPoint(0, 0, 1)),
+            };
+        }
+
+        public static StationSceneHit HitFace(int x, int y, int z, StationFace face, bool solid) {
+            int nx = face == StationFace.E ? 1 : face == StationFace.W ? -1 : 0;
+            int ny = face == StationFace.N ? 1 : face == StationFace.S ? -1 : 0;
+            int nz = face == StationFace.Top ? 1 : face == StationFace.Bottom ? -1 : 0;
+            double px = nx > 0 ? x + 1 : nx < 0 ? x : x + 0.5;
+            double py = ny > 0 ? y + 1 : ny < 0 ? y : y + 0.5;
+            double pz = nz > 0 ? z + 1 : nz < 0 ? z : z + 0.5;
+            var point = new StationPoint(px, py, pz);
+            var normal = new StationPoint(nx, ny, nz);
+            return new StationSceneHit {
+                CellKey = new StationCellKey(x, y, z),
+                CellFace = face,
+                CellNormal = normal,
+                Level = z,
+                Point = point,
+                Cell = new StationPlacementHit(x, y, z, x + nx, y + ny, z + nz, solid, point, z + 1, normal),
             };
         }
 

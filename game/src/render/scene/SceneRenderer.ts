@@ -1332,6 +1332,16 @@ export class SceneRenderer {
     return this.cameraSys.pickHorizontalPlane(clientX, clientY, height, anchorZ)
   }
 
+  pickVerticalPlane(
+    clientX: number,
+    clientY: number,
+    axis: 'x' | 'y',
+    planeCoord: number,
+    anchorCoord: number,
+  ): [number, number, number] | null {
+    return this.cameraSys.pickVerticalPlane(clientX, clientY, axis, planeCoord, anchorCoord)
+  }
+
   pickWalkPoint(clientX: number, clientY: number, workPlaneZ: number, allFloors = false): { x: number; y: number; z: number; yaw: number } | null {
     return this.cameraSys.pickWalkPoint(clientX, clientY, workPlaneZ, allFloors)
   }
