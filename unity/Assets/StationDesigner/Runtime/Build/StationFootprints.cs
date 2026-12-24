@@ -1510,7 +1510,7 @@ namespace Metro.Build {
                 double lo = Math.Min(m.From.Value.Z, m.To.Value.Z);
                 double hi = Math.Max(m.From.Value.Z, m.To.Value.Z);
                 int size = LiftSize(m);
-                box = new StationBox(m.X, m.Y, lo + 0.5, m.X + size, m.Y + size, hi + 1 + 0.6);
+                box = new StationBox(m.X, m.Y, lo + 1, m.X + size, m.Y + size, hi + 1);
                 return true;
             }
             if (m.Type == "hanger") {

@@ -153,7 +153,11 @@ encoding (`World.trainRenderState`) and renderer decoding.
   walkable boarding tiles. Car state machine: `idle → move` (smoothstep at `LIFT_SPEED =
   1.5 m/s`) `→ open` (`LIFT_DOOR_S = 2 s`) `→ dwell` (`LIFT_DWELL_S = 6 s`, `LIFT_BOARD_S =
   0.6 s`) `→ close → idle`. `liftRenderState` emits 7 floats per car:
-  `[x, y, fromZ, toZ, carZ, doorOpen, sideMask]`.
+  `[x, y, fromZ, toZ, carZ, doorOpen, sideMask]`. The lift shaft collision envelope (`liftEnvelope`
+  in `sim/placement.ts` and `StationFootprints.TryClearance` in Unity) matches the physical shaft
+  `[lo + 1, hi + 1]` (no extra headroom above the cap or pit below the base) so escalators and
+  stairs clearing the roof cap can pass above it while `liftAt` / `StationLiftRules.LiftInColumn`
+  still resolve `z ∈ [lo, hi]` for upward cap-hover extension.
 - **Fare gates and fences (`sim/gates.ts`, `sim/fences.ts`)** — A gate is either `cfg.door =
   'lane'` (working turnstile, `GATE_RATE = 25/60 pax/s`, modes `GATE_MODES = ['both', 'in', 'out']`
   via `gateModeOf` / `nextGateMode`, defaulting to `'both'`) or `'fence'` (solid barrier, no node or

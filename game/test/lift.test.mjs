@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { addEquipment, createModule, extendLift, liftInColumn, toState } from '../src/build/model.ts'
 import { LIFT_EXTEND, LIFT_RISE, LIFT_STEP, liftExtendedDown, liftExtendedUp, liftFootprintCells, liftLandingCells, liftModule } from '../src/sim/lifts.ts'
 import { buildGraph, EDGE_KIND } from '../src/sim/station.ts'
-import { moduleEnvelope, placementBlocked } from '../src/sim/placement.ts'
+import { liftAt, moduleEnvelope, placementBlocked, placementColliders } from '../src/sim/placement.ts'
 import { World } from '../src/sim/world.ts'
 
 /** Floors at every storey the tests reach, so a lift has a landing each end. */
@@ -328,4 +328,43 @@ test('glazed lift doors keep non-overlapping frame members and a clean centre se
   } finally {
     globalThis.document = prevDoc
   }
+})
+
+test('lift envelope matches physical shaft [lo + 1, hi + 1] so clearing escalators and stairs fit above its roof', () => {
+  // 4 m lift on B1 (z = -5 -> -1): physical shaft spans [-4, 0], top cap flush with z = 0.
+  const lift4 = liftModule({ x: 0, y: 0, z: -5 }, 0, 'lift-4', 4)
+  const env4 = moduleEnvelope(lift4)
+  assert.deepEqual(env4, { x0: 0, y0: 0, z0: -4, x1: 2, y1: 2, z1: 0 })
+  assert.equal(liftAt([lift4], 0, 0, -5)?.id, 'lift-4', 'base level resolves the lift')
+  assert.equal(liftAt([lift4], 1, 1, -1)?.id, 'lift-4', 'top cap level still resolves the lift for extension')
+  assert.equal(liftAt([lift4], 1, 1, 0), undefined, 'level above the cap is outside the lift')
+
+  // 5 m escalator (B1 -> 1F) whose upper landing sits over the lift's right column (x = 1):
+  // its underside clears z = 0 (z0 ≈ +0.072), so both placement orders must be allowed.
+  const escClear = createModule('escalator', 10, 0, -5, 'esc-clear', 3)
+  assert.deepEqual(placementColliders([lift4], escClear), [], 'escalator clearing the lift roof is allowed')
+  assert.deepEqual(placementColliders([escClear], lift4), [], 'lift under a clearing escalator is allowed')
+
+  // Shifted 1 cell further over the lift (upper landing at x = 0): sloped body dips below z = 0 into the shaft.
+  const escClip = createModule('escalator', 9, 0, -5, 'esc-clip', 3)
+  assert.equal(placementBlocked([lift4], escClip), true, 'escalator dipping into the lift shaft is blocked')
+
+  // 5 m straight stair: upper landing at x = 1 clears the lift; shifted to x = 0 clips into the roof.
+  const stairClear = createModule('stair-straight', 9, 0, -5, 'stair-clear', 3)
+  const stairClip = createModule('stair-straight', 8, 0, -5, 'stair-clip', 3)
+  assert.deepEqual(placementColliders([lift4], stairClear), [], 'stair clearing the lift roof is allowed')
+  assert.equal(placementBlocked([lift4], stairClip), true, 'stair dipping into the lift shaft is blocked')
+
+  // Extending the 4 m lift upward through the clearing escalator is still blocked.
+  const grown = liftExtendedUp(lift4, 5)
+  assert.equal(placementBlocked([escClear], grown), true, 'extending a lift upward into an escalator is blocked')
+
+  // 5 m lift (z = -5 -> 0, top cap at z = 1): upper-storey escalator/stair climbing over its roof clear z = 1.
+  const lift5 = liftModule({ x: 0, y: 0, z: -5 }, 0, 'lift-5', 5)
+  const escUpperClear = createModule('escalator', -2, 0, 0, 'esc-upper-clear', 1)
+  const stairUpperClear = createModule('stair-straight', -2, 0, 0, 'stair-upper-clear', 1)
+  const escUpperClip = createModule('escalator', 0, 0, 0, 'esc-upper-clip', 1)
+  assert.deepEqual(placementColliders([lift5], escUpperClear), [], 'upper-storey escalator clearing a 5 m lift is allowed')
+  assert.deepEqual(placementColliders([lift5], stairUpperClear), [], 'upper-storey stair clearing a 5 m lift is allowed')
+  assert.equal(placementBlocked([lift5], escUpperClip), true, 'upper-storey escalator dipping into a 5 m lift cap is blocked')
 })

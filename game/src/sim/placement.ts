@@ -1034,12 +1034,12 @@ function rawModuleEnvelope(m: Module, cells?: readonly Cell[], modules: readonly
   return rampEnvelope(m) ?? flatEnvelope(m, cells, modules)
 }
 
-/** The shaft box of a lift — the whole 2 × 2 小 or 3 × 3 大 plan — from its lower landing to above its top. */
+/** The shaft box of a lift — the whole 2 × 2 小 or 3 × 3 大 plan — from its lower landing surface to its top cap. */
 function liftEnvelope(m: Extract<Module, { type: 'lift' }>): ModuleBox {
   const lo = Math.min(m.from.z, m.to.z)
   const hi = Math.max(m.from.z, m.to.z)
   const size = liftSizeOf(m)
-  return { x0: m.x, y0: m.y, z0: lo + 0.5, x1: m.x + size, y1: m.y + size, z1: hi + 1 + 0.6 }
+  return { x0: m.x, y0: m.y, z0: lo + 1, x1: m.x + size, y1: m.y + size, z1: hi + 1 }
 }
 
 /**
@@ -3190,7 +3190,7 @@ export function pillarAt(
   )
 }
 
-/** Resolve a lift footprint only when its physical shaft overlaps the pointed air cell. */
+/** Resolve a lift footprint when its shaft span covers the pointed floor/air level. */
 export function liftAt(
   modules: readonly Module[],
   x: number,
@@ -3199,16 +3199,17 @@ export function liftAt(
   _levelBase = 0,
   _storeyHeight = STOREY_HEIGHT,
 ): Extract<Module, { type: 'lift' }> | undefined {
-  const cell: ModuleBox = { x0: x, y0: y, z0: z + 1, x1: x + 1, y1: y + 1, z1: z + 2 }
   return modules.find(
     (m): m is Extract<Module, { type: 'lift' }> => {
       if (m.type !== 'lift') return false
       // The anchor cell owns the whole assembly: the pointer may be on any of
-      // its 2 × 2 or 3 × 3 columns and on any storey the shaft reaches.
+      // its 2 × 2 or 3 × 3 columns and on any storey the shaft reaches (including
+      // the top cap level `hi` so hovering the cap extends the shaft upward).
       const size = liftSizeOf(m)
       if (x < m.x || x >= m.x + size || y < m.y || y >= m.y + size) return false
-      const e = moduleEnvelope(m)
-      return !!e && boxesOverlap(e, cell)
+      const lo = Math.min(m.from.z, m.to.z)
+      const hi = Math.max(m.from.z, m.to.z)
+      return z >= lo && z <= hi
     },
   )
 }

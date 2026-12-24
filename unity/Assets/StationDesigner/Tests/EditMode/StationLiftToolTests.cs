@@ -1456,5 +1456,69 @@ namespace Metro.EditModeTests {
                 UnityEngine.Object.DestroyImmediate(previewGo);
             }
         }
+
+        [Test]
+        public void LiftEnvelopeMatchesPhysicalShaftSoClearingEscalatorsAndStairsFitAboveItsRoof() {
+            // 4 m lift on B1 (z = -5 -> -1): physical shaft spans [-4, 0], top cap flush with z = 0.
+            var cells = new System.Collections.Generic.List<string>();
+            for (int x = -3; x <= 12; x++) {
+                for (int y = -1; y <= 3; y++) {
+                    cells.Add($"{{\"x\":{x},\"y\":{y},\"z\":-5,\"fill\":\"solid\"}}");
+                }
+            }
+            string json = "{\"format\":\"metro-save\",\"version\":1,\"static\":{\"name\":\"lift-ramp-clearance\",\"seed\":1,\"cells\":[" + string.Join(",", cells) +
+                "],\"modules\":[{\"id\":\"lift-4\",\"type\":\"lift\",\"x\":0,\"y\":0,\"z\":-5,\"rot\":0," +
+                "\"from\":{\"x\":0,\"y\":0,\"z\":-5},\"to\":{\"x\":0,\"y\":0,\"z\":-1},\"cfg\":{\"rises\":[4]}}],\"lines\":[]}}";
+            var opened = host.OpenDocument(json, "lift-ramp-clearance");
+            Assert.IsTrue(opened.Accepted, opened.Rejection?.Reason ?? "open failed");
+            var index = host.Index;
+            var lift4 = index.GetModule("lift-4");
+            Assert.IsTrue(StationFootprints.TryClearance(lift4, out var liftBox, out _));
+            Assert.AreEqual(-4.0, liftBox.Z0, 1e-6, "lift shaft starts at lower landing surface lo + 1");
+            Assert.AreEqual(0.0, liftBox.Z1, 1e-6, "lift shaft ends at top cap hi + 1");
+
+            // 5 m escalator (B1 -> 1F) whose upper landing sits over the lift's right column (x = 1):
+            // its underside clears z = 0 (z0 ~ +0.072), so placement is allowed.
+            var escClear = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                ToolType = "escalator",
+                Rotation = 3,
+                Hit = StationCellFixture.Hit(10, 0, -5, true).Cell,
+            });
+            Assert.IsTrue(escClear.Ok, "escalator clearing lift roof should be allowed: " + escClear.Reason);
+
+            // Shifted 1 cell further over the lift (upper landing at x = 0): sloped body dips below z = 0.
+            var escClip = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                ToolType = "escalator",
+                Rotation = 3,
+                Hit = StationCellFixture.Hit(9, 0, -5, true).Cell,
+            });
+            Assert.IsFalse(escClip.Ok, "escalator dipping into lift shaft must still be blocked");
+            Assert.AreEqual("occupied", escClip.Reason);
+
+            // 5 m straight stair: upper landing at x = 1 clears; shifted to x = 0 clips into the roof.
+            var stairClear = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                ToolType = "stair-straight",
+                Rotation = 3,
+                Hit = StationCellFixture.Hit(9, 0, -5, true).Cell,
+            });
+            Assert.IsTrue(stairClear.Ok, "stair clearing lift roof should be allowed: " + stairClear.Reason);
+
+            var stairClip = StationModulePlacement.Resolve(index, new StationPlacementRequest {
+                ToolType = "stair-straight",
+                Rotation = 3,
+                Hit = StationCellFixture.Hit(8, 0, -5, true).Cell,
+            });
+            Assert.IsFalse(stairClip.Ok, "stair dipping into lift shaft must still be blocked");
+            Assert.AreEqual("occupied", stairClip.Reason);
+
+            // Commit the clearing escalator and verify extending the 4 m lift upward through it is blocked.
+            escClear.Candidate.Id = StationModulePlacement.NextId(index, "escalator");
+            Assert.IsTrue(StationEditSession.TryApply(host, StationModuleEditMode.Add, escClear.Candidate, null, "place",
+                null, out _, out var placeCode), placeCode);
+            ArmLift(5);
+            Assert.IsTrue(StationLiftTool.Begin(host, StationCellFixture.Hit(0, 0, -2, true),
+                Pointer(100, 100, 0), 0, out _, out var growReason));
+            Assert.AreEqual("occupied", growReason, "extending a lift upward through an escalator above its roof must be blocked");
+        }
     }
 }
