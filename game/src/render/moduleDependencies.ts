@@ -17,7 +17,7 @@ import { registerDocumentCache } from '../sim/documentCaches.ts'
 // These pieces change equipment geometry and possibly pedestrian routing, but
 // never carve floors or derive chunk walls. Keep this separate from sim-inert.
 const EQUIPMENT_ONLY = new Set<Module['type']>([
-  'bench', 'tvm', 'vending', 'gate', 'fence', 'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'hanger', 'roof', 'booth', 'road', 'psd-end', 'walkway',
+  'bench', 'tvm', 'vending', 'gate', 'fence', 'glass', 'court', 'ac-unit', 'electrical-cabinet', 'pillar', 'hanger', 'roof', 'booth', 'road', 'psd-end', 'walkway',
   'door', 'shelf', 'cubicle', 'sink', 'urinal', 'mirror', 'checkout', 'tunnel-fixture', 'exit-light', 'xray-scanner', 'metal-detector', 'desk',
 ])
 const STANDALONE = new Set<Module['type']>([

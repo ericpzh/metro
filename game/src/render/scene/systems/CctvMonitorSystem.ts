@@ -808,6 +808,8 @@ export class CctvMonitorSystem extends SceneSystem {
       child === this.crowd.agents ||
       child === this.crowd.agentHairs ||
       child === this.crowd.agentBags ||
+      child === this.crowd.farAgents ||
+      child === this.crowd.farAgentHairs ||
       child === this.crowd.blobs ||
       child.userData.stationStaff === true
     ) return true
@@ -874,8 +876,8 @@ export class CctvMonitorSystem extends SceneSystem {
       this.captureCam.updateProjectionMatrix()
       this.captureCam.updateMatrixWorld(true)
 
-      // Pack visible passengers inside this CCTV's frustum (main frame immediately re-packs for mainCamera).
-      this.crowd.renderAgents(now, this.captureCam, true)
+      // Pack visible passengers inside this CCTV's frustum without mutating main-camera LOD state.
+      this.crowd.renderAgents(now, this.captureCam, true, true)
       if (!usedLocalOverride) {
         this.modules.batches.updateDetail(this.captureCam, h)
       }

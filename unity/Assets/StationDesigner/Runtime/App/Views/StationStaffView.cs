@@ -94,6 +94,8 @@ namespace Metro.App.Views {
             public double LastAnimTime = double.NaN;
             public StaffTask LastAnimTask = StaffTask.None;
             public bool LastAnimWalking;
+            public ModelDetailTier AppliedLodTier = (ModelDetailTier)(-1);
+            public bool IsFarLod;
         }
 
         sealed class TrainDriverActor {
@@ -295,6 +297,7 @@ namespace Metro.App.Views {
             actor.AnimeSpec = spec;
             if (animeCatalogue.TryGetStaffUniform(currentCity, spec.Body, role, out var uniformAsset)) {
                 actor.Skin.sharedMesh = uniformAsset.mesh;
+                actor.AppliedLodTier = (ModelDetailTier)(-1);
                 var bodyMats = new[] { GetAnimeStaffMaterial(uniformAsset.atlas) };
                 if (actor.Target != null) actor.Target.SetBaseMaterials(actor.Skin, bodyMats, applyToRenderer: true);
                 if (world == null || actor.Target == null) actor.Skin.sharedMaterials = bodyMats;
@@ -574,6 +577,10 @@ namespace Metro.App.Views {
                 : cam;
             bool hasCam = Application.isPlaying && lodCam != null;
             Vector3 camPos = hasCam ? lodCam.transform.position : Vector3.zero;
+            bool lodOrtho = hasCam && lodCam.orthographic;
+            float lodViewScale = !hasCam ? 0f
+                : (lodOrtho ? 2f * lodCam.orthographicSize : 2f * Mathf.Tan(lodCam.fieldOfView * Mathf.Deg2Rad * 0.5f));
+            var activeDetailTier = ModelDetailTiers.Active;
             if (hasCam) GeometryUtility.CalculateFrustumPlanes(lodCam, frustumPlanes);
 
             var vis = world != null ? world.Visibility : null;
@@ -729,6 +736,35 @@ namespace Metro.App.Views {
                     }
                 }
                 actor.FrustumCulled = false;
+
+                bool isOtherLevel = !everyStorey && band != activeLevel;
+                bool isFar = HumanLodPolicy.UseFarLod(
+                    activeDetailTier,
+                    hasCam,
+                    in camPos,
+                    lodOrtho,
+                    lodViewScale,
+                    in worldPos,
+                    isOtherLevel,
+                    actor.IsFarLod);
+                var desiredTier = HumanLodPolicy.ResolveTier(activeDetailTier, isFar);
+                if (actor.AppliedLodTier != desiredTier && actor.IsAnime && animeCatalogue != null) {
+                    actor.IsFarLod = isFar;
+                    actor.AppliedLodTier = desiredTier;
+                    var skinQuality = HumanLodPolicy.SkinQualityFor(desiredTier);
+                    if (actor.Skin != null &&
+                        animeCatalogue.TryGetStaffMesh(currentCity, actor.AnimeSpec.Body, post.Role, desiredTier, out var bodyMesh)) {
+                        if (!ReferenceEquals(actor.Skin.sharedMesh, bodyMesh)) actor.Skin.sharedMesh = bodyMesh;
+                        actor.Skin.quality = skinQuality;
+                    }
+                    if (actor.HairSkin != null && actor.HairSkin.gameObject.activeSelf &&
+                        animeCatalogue.TryGetHairMesh(actor.AnimeSpec.Body, actor.AnimeSpec.HairCut, actor.AnimeSpec.WearsHat, desiredTier, out var hairMesh)) {
+                        if (!ReferenceEquals(actor.HairSkin.sharedMesh, hairMesh)) actor.HairSkin.sharedMesh = hairMesh;
+                        actor.HairSkin.quality = skinQuality;
+                    }
+                } else {
+                    actor.IsFarLod = isFar;
+                }
 
                 double animTime = localTime ? clipTime : simTimeSeconds + clipTime;
                 double minDelta = hasCam && (worldPos - camPos).sqrMagnitude > 1600f ? 0.1 : 0.033;

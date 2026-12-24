@@ -160,21 +160,21 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   suppression, and single-level target indexing to visit only affected storey
   bands on Q/E switches. Unchanged accepted `view.set level` commands no-op
   without running `Visibility.Apply` or `RefreshHover`.
-- **Measured Tianhe Park 108-object placement, movement & pick latency (`89f3c004`, `StationDesigner.exe` built `2026-12-17 22:58`, `high` / `native` FSR, default `4×` MSAA desktop, `0×` & `1×`)**:
+- **Measured Tianhe Park 108-object placement, movement & pick latency (`b9059770`, `StationDesigner.exe` built `2026-12-23 21:50`, `Unity 6000.6.12f1`, `high` / `native` FSR, default `4×` MSAA desktop, `0×` & `1×`)**:
   Full matrix in [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
   All **106 / 106** supported objects stay on Unity's local
-  retained-view path with **zero fallbacks**, and all **76** movable objects
+  retained-view path with **zero fallbacks**, and all **77** movable objects
   relocate `+1 m` on the local path with zero fallbacks:
   - **Unity Desktop `.exe` (Mono, D3D12)**: `106/108` OK
     (**106** local / **0** fallback, **PASS** across all SLA targets); Paused `0×`
-    P50 **`17.2 ms`**, Mean **`28.4 ms`**, P90 **`51.6 ms`**,
-    P95 **`66.3 ms`**, Max **`184.0 ms`** (`platform`); Live `1×` P50 **`24.4 ms`**,
-    Mean **`32.7 ms`**, P90 **`55.5 ms`**, P95 **`69.6 ms`**, Max **`186.1 ms`**
-    (`platform`). Real-click pick host `ack` is **`9.3 ms`** (0×) / **`9.7 ms`** (1×)
-    median for Eyedropper/Select and **`12.5 ms`** / **`13.2 ms`** for Move pickup
-    (React UI adoption **`49.2 / 49.0 ms`**); **`+1 m` Move commit/drop** across **76**
-    movable objects (**76** local / **0** fallback) hits P50 **`27.5 ms`** (0×) /
-    **`34.3 ms`** (1×), P90 **`52.9 / 60.5 ms`**, Max **`72.7 / 143.7 ms`**.
+    P50 **`21.9 ms`**, Mean **`33.2 ms`**, P90 **`55.8 ms`**,
+    P95 **`70.4 ms`**, Max **`189.2 ms`** (`platform`); Live `1×` P50 **`27.9 ms`**,
+    Mean **`37.0 ms`**, P90 **`58.7 ms`**, P95 **`93.7 ms`**, Max **`187.1 ms`**
+    (`platform`). Real-click pick host `ack` is **`7.7 ms`** (0×) / **`9.1 ms`** (1×)
+    median for Eyedropper/Select and **`12.0 ms`** / **`10.8 ms`** for Move pickup
+    (React UI adoption **`46.4 / 47.0 ms`**); **`+1 m` Move commit/drop** across **77**
+    movable objects (**77** local / **0** fallback) hits P50 **`28.7 ms`** (0×) /
+    **`34.2 ms`** (1×), P90 **`53.8 / 60.1 ms`**, Max **`74.3 / 73.4 ms`**.
   - Two harness cases return expected placement refusals in Unity: `exit-doorway-1`
     (`refused: exit-below-ground` on concourse `z = -5`) and `psd-end-cover`
     (`refused: floor` at `[-5, -10, -10]` on `edge-track-11-left`).
@@ -276,29 +276,32 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
      non-active storeys (`renderQueue >= 3000`); and capped cross-storey `fullOpaqueDirty` CCTV
      captures to `MaxFullOpaqueBurstTilesPerFrame = 2` to prevent 100+ ms single-frame stalls on
      monitor frustum entry.
-  - **Measured Unity Desktop standalone camera-swing results** (`build-20261216020646629`,
-    `.preview/perf/tianhe-camera-swing/unity-exe-after-fix2-full.json`; RTX 4080
+  - **Measured Unity Desktop standalone camera-swing results** (`b9059770`, `Unity 6000.6.12f1`,
+    `.preview/perf/tianhe-camera-swing/unity-exe-baseline.json`; RTX 4080
     SUPER, i7-14700KF, Win64 Mono D3D12, `1600×900`, `native` FSR, default `4×`
-    MSAA, 12 s continuous large-camera-swing choreography per case):
-    - `paused-high-showLevels-mouse`: **141.5 FPS** (`1%` **14.5 ms** / 68.9 fps, `0.1%` **27.1 ms** / 36.9 fps, max **37.1 ms**, `jit99` **5.9 ms**, `>33/50 ms` **1/0**, `pWait` 2.0 ms)
-    - `paused-high-showLevels-bridge`: **131.3 FPS** (`1%` **13.9 ms** / 71.8 fps, `0.1%` **17.0 ms** / 58.7 fps, max **19.7 ms**, `jit99` **6.6 ms**, `>33/50 ms` **0/0**, `pWait` 2.2 ms)
-    - `live1x-high-showLevels-mouse` (`2,420 pax`): **61.2 FPS** (`1%` **38.9 ms** / 25.7 fps, `0.1%` **43.2 ms** / 23.1 fps, max **43.2 ms**, `jit99` **24.1 ms**, `>33/50 ms` **90/0**, `pWait` 7.7 ms)
-    - `live1x-high-showLevels-bridge` (`2,675 pax`): **63.4 FPS** (`1%` **35.2 ms** / 28.4 fps, `0.1%` **36.4 ms** / 27.5 fps, max **36.4 ms**, `jit99` **22.2 ms**, `>33/50 ms` **27/0**, `pWait` 7.3 ms)
-    - `live1x-high-selectPan-mouse` (`2,862 pax`): **62.4 FPS** (`1%` **33.4 ms** / 30.0 fps, `0.1%` **34.7 ms** / 28.8 fps, max **34.7 ms**, `jit99` **19.5 ms**, `>33/50 ms` **5/0**, `pWait` 7.2 ms)
-    - `live1x-high-hideUi-mouse` (`3,048 pax`): **53.6 FPS** (`1%` **39.1 ms** / 25.6 fps, `0.1%` **45.6 ms** / 21.9 fps, max **45.6 ms**, `jit99` **18.4 ms**, `>33/50 ms` **23/0**, `pWait` 6.9 ms)
-    - `live1x-high-hideUi-bridge` (`3,015 pax`): **51.3 FPS** (`1%` **38.1 ms** / 26.2 fps, `0.1%` **40.1 ms** / 24.9 fps, max **40.1 ms**, `jit99` **18.6 ms**, `>33/50 ms` **20/0**, `pWait` 7.2 ms)
-    - `live1x-low-showLevels-mouse` (`2,984 pax`): **79.6 FPS** (`1%` **24.8 ms** / 40.4 fps, `0.1%` **28.3 ms** / 35.4 fps, max **28.3 ms**, `jit99` **9.7 ms**, `>33/50 ms` **0/0**, `pWait` 5.1 ms, `dc=231` vs `757` High)
-    - `live16x-high-showLevels-mouse` (`2,948 pax`): **49.8 FPS** (`1%` **44.4 ms** / 22.5 fps, `0.1%` **46.3 ms** / 21.6 fps, max **46.3 ms**, `jit99` **20.6 ms**, `>33/50 ms` **70/0**, `pWait` 9.6 ms)
-    - `live16x-high-showLevels-bridge` (`4,001 pax`): **42.3 FPS** (`1%` **50.7 ms** / 19.7 fps, `0.1%` **55.3 ms** / 18.1 fps, max **55.3 ms**, `jit99` **19.3 ms**, `>33/50 ms` **75/3**, `pWait` 11.7 ms)
+    MSAA, 12 s continuous large-camera-swing choreography per case, with lazy
+    binary anime LOD packs `Resources/AnimePeople/Lods/` + `HumanLodPolicy`
+    `0.036/0.044` screen-height hysteresis + far-bag culling + `SkinQuality` LOD):
+    - `paused-high-showLevels-mouse`: **135.1 FPS** (`1%` **16.5 ms** / 60.8 fps, `0.1%` **27.4 ms** / 36.5 fps, max **37.8 ms**, `jit99` **7.5 ms**, `>33/50 ms` **1/0**, `pWait` 2.6 ms)
+    - `paused-high-showLevels-bridge`: **122.6 FPS** (`1%` **15.9 ms** / 62.8 fps, `0.1%` **17.8 ms** / 56.2 fps, max **18.0 ms**, `jit99` **8.9 ms**, `>33/50 ms` **0/0**, `pWait` 2.8 ms)
+    - `live1x-high-showLevels-mouse` (`2,394 pax`): **46.6 FPS** (`1%` **61.7 ms** / 16.2 fps, `0.1%` **65.6 ms** / 15.2 fps, max **65.6 ms**, `jit99` **38.6 ms**, `>33/50 ms` **114/68**, `pWait` 13.3 ms, `108` LOD swaps)
+    - `live1x-high-showLevels-bridge` (`2,638 pax`): **41.2 FPS** (`1%` **62.6 ms** / 16.0 fps, `0.1%` **70.8 ms** / 14.1 fps, max **70.8 ms**, `jit99` **40.5 ms**, `>33/50 ms` **114/78**, `pWait` 15.1 ms, `1,068` LOD swaps)
+    - `live1x-high-selectPan-mouse` (`2,802 pax`): **35.9 FPS** (`1%` **63.4 ms** / 15.8 fps, `0.1%` **68.4 ms** / 14.6 fps, max **68.4 ms**, `jit99` **41.1 ms**, `>33/50 ms` **118/66**, `pWait` 17.4 ms, `183` LOD swaps)
+    - `live1x-high-hideUi-mouse` (`2,959 pax`): **39.4 FPS** (`1%` **54.9 ms** / 18.2 fps, `0.1%` **56.6 ms** / 17.7 fps, max **56.6 ms**, `jit99` **31.7 ms**, `>33/50 ms` **147/41**, `pWait` 11.9 ms, `414` LOD swaps)
+    - `live1x-high-hideUi-bridge` (`2,910 pax`): **38.0 FPS** (`1%` **54.7 ms** / 18.3 fps, `0.1%` **57.3 ms** / 17.5 fps, max **57.3 ms**, `jit99` **30.6 ms**, `>33/50 ms` **145/32**, `pWait` 12.2 ms, `1,250` LOD swaps)
+    - `live1x-low-showLevels-mouse` (`2,861 pax`): **50.4 FPS** (`1%` **56.6 ms** / 17.7 fps, `0.1%` **59.8 ms** / 16.7 fps, max **59.8 ms**, `jit99` **37.3 ms**, `>33/50 ms` **117/11**, `pWait` 11.4 ms, `dc=227` vs `758` High)
+    - `live16x-high-showLevels-mouse` (`2,797 pax`): **33.4 FPS** (`1%` **100.7 ms** / 9.9 fps, `0.1%` **109.0 ms** / 9.2 fps, max **109.0 ms**, `jit99` **66.3 ms**, `>33/50 ms` **123/75**, `pWait` 18.7 ms, `298` LOD swaps)
+    - `live16x-high-showLevels-bridge` (`3,604 pax`): **25.8 FPS** (`1%` **99.0 ms** / 10.1 fps, `0.1%` **105.5 ms** / 9.5 fps, max **105.5 ms**, `jit99` **58.5 ms**, `>33/50 ms` **157/95**, `pWait` 24.9 ms, `981` LOD swaps)
+    - *Note: Lazy binary `Low`/`Balanced` anime LOD packs + far-bag culling lifted live-crowd swings `+14%` to `+20%` (`pWait` down `3.2–7.3 ms`); remaining `pWait` vs pre-anime soft-human comes from 2 `SkinnedMeshRenderer`s (`Skin` + `HairSkin`) × 50 bones per actor.*
 - **Measured Unity Desktop standalone playback results** (all 3 stations refreshed on
-  `5552c1e9`, `build-20261217065042824`, default `4×` MSAA;
+  `b9059770`, `Unity 6000.6.12f1`, built `2026-12-23 21:50`, default `4×` MSAA;
   [perf-benchmark-matrix.md](perf-benchmark-matrix.md); RTX 4080 SUPER,
   i7-14700KF, Win64 Mono D3D12, `1600×900`, 16×, `native` FSR, `480` ticks/30 s):
-  - `zoo` Low / Balanced / High Regular: **297.6 / 300.6 / 300.0 FPS** (1% low **124.0 / 152.7 / 153.4**, worst **109 / 9 / 9 ms**, Unity RAM **2.78 / 2.87 / 2.74 GB**, OS WS **2.50 / 2.56 / 2.53 GB**)
-  - `tanwei` Low / Balanced / High Regular: **148.8 / 149.2 / 154.9 FPS** (1% low **89.0 / 88.7 / 91.7**, worst **13–15 ms**, Unity RAM **3.65 / 3.68 / 3.67 GB**, OS WS **2.79 / 2.90 / 2.91 GB**)
-  - `tianhe` Low / Balanced / High Regular: **80.9 / 81.0 / 81.2 FPS** (1% low **44.4 / 42.8 / 45.0**, worst **25 / 33 / 26 ms**, peak Unity RAM **5.50 / 6.17 / 5.49 GB**, OS WS **4.05 / 4.35 / 4.10 GB**)
-  - `tianhe` Low / Balanced / High Exploded: **88.4 / 88.8 / 89.0 FPS** (1% low **45.6 / 47.3 / 46.2**, worst **28 / 25 / 29 ms**, peak Unity RAM **5.00 / 5.24 / 4.97 GB**, OS WS **4.07 / 4.30 / 4.25 GB**)
-  - `tianhe` Low / Balanced / High Tour: **230.5 / 231.5 / 230.3 FPS** (1% low **69.4 / 70.4 / 70.7**, worst **39 / 39 / 39 ms**, peak Unity RAM **4.94 / 4.89 / 5.00 GB**, OS WS **3.48 / 3.63 / 3.52 GB**)
+  - `zoo` Low / Balanced / High Regular: **214.1 / 216.0 / 216.7 FPS** (1% low **118.4 / 120.6 / 119.2**, worst **15 / 11 / 11 ms**, Unity RAM **2.49 / 2.45 / 2.47 GB**, OS WS **3.74 / 3.68 / 3.68 GB**)
+  - `tanwei` Low / Balanced / High Regular: **127.4 / 128.4 / 129.2 FPS** (1% low **78.1 / 77.9 / 77.8**, worst **15–19 ms**, Unity RAM **3.06 / 3.08 / 3.03 GB**, OS WS **4.32 / 4.35 / 4.30 GB**)
+  - `tianhe` Low / Balanced / High Regular: **46.2 / 46.3 / 46.3 FPS** (1% low **21.2 / 20.9 / 22.1**, worst **57 / 53 / 51 ms**, peak Unity RAM **5.31 / 5.41 / 5.39 GB**, OS WS **6.66 / 6.71 / 6.74 GB**)
+  - `tianhe` Low / Balanced / High Exploded: **59.2 / 59.0 / 59.1 FPS** (1% low **26.1 / 25.2 / 25.5**, worst **42 / 50 / 50 ms**, peak Unity RAM **5.09 / 5.08 / 5.06 GB**, OS WS **6.90 / 6.34 / 6.37 GB**)
+  - `tianhe` Low / Balanced / High Tour: **205.4 / 205.7 / 203.9 FPS** (1% low **58.7 / 56.3 / 56.8**, worst **45 / 52 / 44 ms**, peak Unity RAM **5.11 / 5.17 / 5.13 GB**, OS WS **5.98 / 6.16 / 6.03 GB**)
 - **Exploded view (`StationExplodedTrayBuilder.cs`, `StationExplodedView.cs`)**:
   Borrows the active `StationFinishLibrary`, builds only service-track consists
   using `CompactConsistInstance`, keeps `StationInstancedSurfaceBatch` props

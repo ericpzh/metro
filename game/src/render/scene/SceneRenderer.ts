@@ -285,6 +285,9 @@ export class SceneRenderer {
     await Promise.all([
       this.artworkReady,
       preloadPassengerAssets(this.ctx.graphicsQuality ?? 'high', data.cityStyle ?? data.city),
+      ...(this.ctx.graphicsQuality !== 'low'
+        ? [preloadPassengerAssets('low', data.cityStyle ?? data.city)]
+        : []),
       data.modules.some(module =>
         module.type === 'linemap' ||
         (module.type === 'tvm' && module.cfg.variant !== 'recharge' && module.cfg.variant !== 'recharge-wall'))
@@ -361,7 +364,9 @@ export class SceneRenderer {
     if (this.ctx.stationData && !this.standalonePresentation) {
       this.reloadModelsForQuality(quality)
     } else {
-      void preloadPassengerAssets(quality, this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
+      const city = this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city
+      void preloadPassengerAssets(quality, city)
+      if (quality !== 'low') void preloadPassengerAssets('low', city)
       this.crowd.switchDetail(quality)
       this.roads.unloadModels()
       this.trains.unloadModels()
@@ -386,7 +391,9 @@ export class SceneRenderer {
     if (this.ctx.stationData && !this.standalonePresentation) {
       this.reloadModelsForQuality(quality)
     } else {
-      void preloadPassengerAssets(quality, this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
+      const city = this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city
+      void preloadPassengerAssets(quality, city)
+      if (quality !== 'low') void preloadPassengerAssets('low', city)
       this.crowd.switchDetail(quality)
       this.roads.unloadModels()
       this.trains.unloadModels()
@@ -394,7 +401,9 @@ export class SceneRenderer {
       this.level.applyLevel()
       this.requestRender()
     }
-    await preloadPassengerAssets(quality, this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
+    const city = this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city
+    await preloadPassengerAssets(quality, city)
+    if (quality !== 'low') await preloadPassengerAssets('low', city)
     await new Promise<void>((resolve) => {
       if (this.ctx.disposed) { resolve(); return }
       const previous = this.onNextFrame
@@ -479,6 +488,7 @@ export class SceneRenderer {
       loadPictograms(),
       preloadTreeLeafTextures(modelMats),
       preloadPassengerAssets(this.ctx.graphicsQuality ?? 'high'),
+      ...(this.ctx.graphicsQuality !== 'low' ? [preloadPassengerAssets('low')] : []),
     ]).then(([, icons]) => {
       if (this.ctx.disposed) return
       this.artReady = true
@@ -1541,11 +1551,12 @@ export class SceneRenderer {
         this.cctvMonitors.hasPendingBursts()) {
         this.requestRender()
       }
-      this.crowd.renderAgents(now, this.cameraSys.activeCamera())
+      const activeCam = this.cameraSys.activeCamera()
+      this.crowd.renderAgents(now, activeCam)
       const alpha = Math.min(1, Math.max(0, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs))
       const staffSeconds = Math.max(0, this.lastSnapshotTick - 1 + alpha)
       this.crowd.staff.render(staffSeconds, this.playing,
-        this.sectionSys.on ? this.sectionSys.plane : null)
+        this.sectionSys.on ? this.sectionSys.plane : null, activeCam)
       if (this.playing) this.trains.setDriverWorkTime(staffSeconds)
       this.trains.updateTrains(now, dt)
       this.crowd.renderStaffSelection((id, route) => this.trains.inspectDriver(id, route))

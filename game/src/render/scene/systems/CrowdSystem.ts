@@ -24,6 +24,7 @@ import {
 import type { PassengerAppearance } from '../../passengerModel.ts'
 import type { AnimePassengerSpec } from '../../animePeopleGenerator.ts'
 import { isDenseStation, type ModelDetail } from '../../detailPolicy.ts'
+import { readHumanLodCamera, useFarHumanLod } from '../../humanLod.ts'
 import { passengerWalkProfile } from '../../../sim/walking.ts'
 import { unpackActivity, packActivity, activityEndTime, ACTIVITY_DURATION } from '../../../sim/activities.ts'
 import { passengerActivityOffset } from '../../passengerActivities.ts'
@@ -95,10 +96,9 @@ function losColor(i: number): number {
  * identity map (so a swap does not rewrite outfit/ink), its own attribute set and
  * the number of instances packed this frame.
  */
-interface CrowdDraw {
+interface FarCrowdDraw {
   mesh: THREE.InstancedMesh
   hairMesh: THREE.InstancedMesh
-  bagMesh: THREE.InstancedMesh
   pose: THREE.InstancedBufferAttribute
   activity: THREE.InstancedBufferAttribute
   animePart: THREE.InstancedBufferAttribute
@@ -108,14 +108,18 @@ interface CrowdDraw {
   hairPose: THREE.InstancedBufferAttribute
   hairActivity: THREE.InstancedBufferAttribute
   hairPart: THREE.InstancedBufferAttribute
+  ids: Float64Array
+  count: number
+  appearance: boolean
+}
+
+interface CrowdDraw extends FarCrowdDraw {
+  bagMesh: THREE.InstancedMesh
   bagPose: THREE.InstancedBufferAttribute
   bagActivity: THREE.InstancedBufferAttribute
   bagPart: THREE.InstancedBufferAttribute
-  ids: Float64Array
   bagIds: Float64Array
-  count: number
   bagCount: number
-  appearance: boolean
   bagAppearance: boolean
 }
 
@@ -124,7 +128,11 @@ export class CrowdSystem extends SceneSystem {
   agents: THREE.InstancedMesh
   agentHairs: THREE.InstancedMesh
   agentBags: THREE.InstancedMesh
+  farAgents: THREE.InstancedMesh | null = null
+  farAgentHairs: THREE.InstancedMesh | null = null
   private draw!: CrowdDraw
+  private farDraw: FarCrowdDraw | null = null
+  private farIds = new Set<number>()
   private loadedDetail: ModelDetail
   blobs: THREE.InstancedMesh
   overlay: THREE.InstancedMesh | null = null
@@ -231,6 +239,7 @@ export class CrowdSystem extends SceneSystem {
     this.ctx.scene.add(this.blobs)
     this.ctx.scene.add(this.zoneLabels)
     this.draw = this.drawRecord(this.agents, this.agentHairs, this.agentBags)
+    if (this.loadedDetail !== 'low') this.createFarDraws(this.agents.visible)
 
     // The 选择 tool's route preview: one ribbon on the walk surface, a ring under
     // the passenger it belongs to and a ring where the walk ends. The position
@@ -286,7 +295,51 @@ export class CrowdSystem extends SceneSystem {
     }
   }
 
-  /** Unload old-tier crowd + staff meshes and load ONLY the newly selected LOD tier. */
+  private farDrawRecord(mesh: THREE.InstancedMesh, hairMesh: THREE.InstancedMesh): FarCrowdDraw {
+    return {
+      mesh,
+      hairMesh,
+      pose: mesh.geometry.getAttribute('passengerPose') as THREE.InstancedBufferAttribute,
+      activity: mesh.geometry.getAttribute('passengerActivity') as THREE.InstancedBufferAttribute,
+      animePart: mesh.geometry.getAttribute('animePart') as THREE.InstancedBufferAttribute,
+      animeTile: mesh.geometry.getAttribute('animeTile') as THREE.InstancedBufferAttribute,
+      outfit: mesh.geometry.getAttribute('passengerOutfit') as THREE.InstancedBufferAttribute,
+      level: mesh.geometry.getAttribute('passengerLevel') as THREE.InstancedBufferAttribute,
+      hairPose: hairMesh.geometry.getAttribute('passengerPose') as THREE.InstancedBufferAttribute,
+      hairActivity: hairMesh.geometry.getAttribute('passengerActivity') as THREE.InstancedBufferAttribute,
+      hairPart: hairMesh.geometry.getAttribute('animePart') as THREE.InstancedBufferAttribute,
+      ids: new Float64Array(PASSENGER_INSTANCE_CAPACITY).fill(-1),
+      count: 0,
+      appearance: false,
+    }
+  }
+
+  private createFarDraws(visible: boolean): void {
+    if (this.farDraw) return
+    this.farAgents = passengerMesh(PASSENGER_INSTANCE_CAPACITY, 'low', 'outfit')
+    this.farAgentHairs = passengerMesh(PASSENGER_INSTANCE_CAPACITY, 'low', 'hair')
+    this.farAgents.visible = visible
+    this.farAgentHairs.visible = visible
+    this.ctx.scene.add(this.farAgents)
+    this.ctx.scene.add(this.farAgentHairs)
+    this.farDraw = this.farDrawRecord(this.farAgents, this.farAgentHairs)
+  }
+
+  private disposeFarDraws(): void {
+    for (const oldMesh of [this.farAgents, this.farAgentHairs]) {
+      if (!oldMesh) continue
+      this.ctx.scene.remove(oldMesh)
+      oldMesh.geometry.dispose()
+      ;(oldMesh.material as THREE.Material).dispose()
+      oldMesh.dispose()
+    }
+    this.farAgents = null
+    this.farAgentHairs = null
+    this.farDraw = null
+    this.farIds.clear()
+  }
+
+  /** Unload old-tier crowd + staff meshes and load ONLY the newly selected LOD tier (+ Low distance fallback). */
   switchDetail(detail: ModelDetail): void {
     if (detail === this.loadedDetail) return
     const previous = this.loadedDetail
@@ -298,7 +351,8 @@ export class CrowdSystem extends SceneSystem {
       ;(oldMesh.material as THREE.Material).dispose()
       oldMesh.dispose()
     }
-    releasePassengerTier(previous)
+    if (detail === 'low') this.disposeFarDraws()
+    if (previous !== 'low') releasePassengerTier(previous)
 
     this.loadedDetail = detail
     this.agents = passengerMesh(PASSENGER_INSTANCE_CAPACITY, detail, 'outfit')
@@ -311,6 +365,8 @@ export class CrowdSystem extends SceneSystem {
     this.ctx.scene.add(this.agentHairs)
     this.ctx.scene.add(this.agentBags)
     this.draw = this.drawRecord(this.agents, this.agentHairs, this.agentBags)
+    if (detail !== 'low') this.createFarDraws(oldVisible)
+    this.farIds.clear()
     this.renderedKey = ''
     this.snapshotVersion++
   }
@@ -402,6 +458,8 @@ export class CrowdSystem extends SceneSystem {
       this.agents.material as THREE.Material,
       this.agentHairs.material as THREE.Material,
       this.agentBags.material as THREE.Material,
+      ...(this.farAgents ? [this.farAgents.material as THREE.Material] : []),
+      ...(this.farAgentHairs ? [this.farAgentHairs.material as THREE.Material] : []),
       this.blobs.material as THREE.Material,
       // The route preview is drawn in the station too: a cut that hides the floor
       // it lies on has to hide the line as well.
@@ -886,7 +944,7 @@ export class CrowdSystem extends SceneSystem {
     return m
   }
 
-  renderAgents(now: number, camera?: THREE.Camera, force = false): void {
+  renderAgents(now: number, camera?: THREE.Camera, force = false, auxCapture = false): void {
     if (!force && !this.agentsShown && this.followAgentId === null) {
       this.lastRenderTime = now
       this.renderedKey = ''
@@ -894,18 +952,23 @@ export class CrowdSystem extends SceneSystem {
     }
     const key = `${this.snapshotVersion}|${this.playing}|${this.ctx.activeZ}|${this.ctx.ghost}|${this.ctx.hideUI}|${this.ctx.cutaway}|${this.ctx.levelBase}|${this.ctx.storeyHeight}|${floorsKey(this.ctx.floors)}|${this.agentsShown}|${this.followAgentId}|${this.loadedDetail}|${camera?.matrixWorld.elements.join(',') ?? ''}|${camera?.projectionMatrix.elements.join(',') ?? ''}`
     if (!force && !this.playing && key === this.renderedKey) return
-    this.renderedKey = key
+    this.renderedKey = auxCapture ? '' : key
     if (camera) this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const alpha = Math.min(1, (now - this.ctx.lastStateTime) / this.ctx.stateIntervalMs)
     const group = this.draw
     group.count = 0; group.bagCount = 0; group.appearance = false; group.bagAppearance = false
+    const farGroup = this.farDraw
+    if (farGroup) { farGroup.count = 0; farGroup.appearance = false }
+    const lodCam = readHumanLodCamera(camera)
     const dt = this.playing && this.lastRenderTime > 0 ? Math.max(0, Math.min(0.05, (now - this.lastRenderTime) / 1000)) : 0
     this.lastRenderTime = now
     const pos = this.tmpP
     const n = this.agentCount
-    const matArr = group.mesh.instanceMatrix.array as Float32Array
-    const hairMatArr = group.hairMesh.instanceMatrix.array as Float32Array
+    const nearMatArr = group.mesh.instanceMatrix.array as Float32Array
+    const nearHairMatArr = group.hairMesh.instanceMatrix.array as Float32Array
     const bagMatArr = group.bagMesh.instanceMatrix.array as Float32Array
+    const farMatArr = farGroup ? (farGroup.mesh.instanceMatrix.array as Float32Array) : null
+    const farHairMatArr = farGroup ? (farGroup.hairMesh.instanceMatrix.array as Float32Array) : null
     const blobMatArr = this.blobs.instanceMatrix.array as Float32Array
     let followed = false
     let blobCount = 0
@@ -986,26 +1049,37 @@ export class CrowdSystem extends SceneSystem {
         const level = onStreet
           ? groundDisplayBand(this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
           : floorBand(pos.z, this.ctx.floors, this.ctx.levelBase, this.ctx.storeyHeight)
-        const slot = group.count++
-        if (group.ids[slot] !== id) {
-          group.ids[slot] = id
-          group.appearance = true
-          group.outfit.setX(slot, spec.outfitIndex)
+        const otherLevel = !(this.ctx.hideUI || this.ctx.cutaway) && level !== this.ctx.activeZ
+        const isFar = farGroup !== null && (auxCapture || useFarHumanLod(
+          this.loadedDetail, lodCam, pos.x, pos.y, pos.z, otherLevel, this.farIds.has(id),
+        ))
+        if (!auxCapture && lodCam.active) {
+          if (isFar) this.farIds.add(id)
+          else this.farIds.delete(id)
+        }
+        const target = isFar ? farGroup! : group
+        const matArr = isFar ? farMatArr! : nearMatArr
+        const hairMatArr = isFar ? farHairMatArr! : nearHairMatArr
+        const slot = target.count++
+        if (target.ids[slot] !== id) {
+          target.ids[slot] = id
+          target.appearance = true
+          target.outfit.setX(slot, spec.outfitIndex)
           const lib = PASSENGER_LIBRARY[spec.outfitIndex]
-          group.animePart.setXYZW(slot, spec.outfitIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
+          target.animePart.setXYZW(slot, spec.outfitIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
           const grip = spec.bagType === 'handbag' || spec.bagType === 'purse'
             ? (spec.bagSide === 'left' ? 1 : -1) : 0
-          group.animeTile.setXYZW(slot, lib.tileX, lib.tileY, lib.sheet, grip)
-          group.hairPart.setXYZW(slot, spec.hairIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
+          target.animeTile.setXYZW(slot, lib.tileX, lib.tileY, lib.sheet, grip)
+          target.hairPart.setXYZW(slot, spec.hairIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
           this.passengerColor.setRGB(appearance[4], appearance[4], appearance[4])
-          group.mesh.setColorAt(slot, this.passengerColor)
+          target.mesh.setColorAt(slot, this.passengerColor)
         }
         const handMode = Math.floor(shownChannel / PASSENGER_WALK_PROFILES.length)
         const gate = shownKind === 5 || shownKind === 6 ? this.paymentGate(pos) : undefined
         const modern = !!gate?.root.userData.modernReader
         const actClip = passengerActivityClip(spec.bodyIndex, shownKind, shownTime, handMode, this.actClipScratch, modern)
-        group.level.setX(slot, level)
-        group.pose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
+        target.level.setX(slot, level)
+        target.pose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
         // Keep the upper-body overlay. Select one wrist prop (QR R/L 4/5, card R/L 6/7),
         // or encode escalator handrail flags (32 + left/down/wide + smooth grip amount) so
         // the vertex shader compensates each passenger's individual height/width/depth scale.
@@ -1027,9 +1101,9 @@ export class CrowdSystem extends SceneSystem {
           const down = band >= 2
           overlay = 32 + (left ? 1 : 0) + (down ? 2 : 0) + (wide ? 4 : 0) + Math.min(0.99, Math.max(0, amount * 0.99))
         }
-        group.activity.setXYZW(slot, actClip[0], actClip[1], actClip[2], overlay)
-        group.hairPose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
-        group.hairActivity.setXYZW(slot, actClip[0], actClip[1], actClip[2], actClip[3])
+        target.activity.setXYZW(slot, actClip[0], actClip[1], actClip[2], overlay)
+        target.hairPose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
+        target.hairActivity.setXYZW(slot, actClip[0], actClip[1], actClip[2], actClip[3])
         const yaw = this.yaws[i]
         const cos = Math.cos(yaw), sin = Math.sin(yaw)
         const sx = appearance[2], sy = appearance[3], sz = appearance[1]
@@ -1040,7 +1114,7 @@ export class CrowdSystem extends SceneSystem {
         matArr[off + 12] = pos.x;    matArr[off + 13] = pos.y;    matArr[off + 14] = pos.z; matArr[off + 15] = 1
         for (let k = 0; k < 16; k++) hairMatArr[off + k] = matArr[off + k]
 
-        if (spec.bagIndex >= 0) {
+        if (!isFar && spec.bagIndex >= 0) {
           const bSlot = group.bagCount++
           if (group.bagIds[bSlot] !== id) {
             group.bagIds[bSlot] = id
@@ -1082,18 +1156,21 @@ export class CrowdSystem extends SceneSystem {
     group.mesh.count = group.count
     group.hairMesh.count = group.count
     group.bagMesh.count = group.bagCount
-    if (group.count) {
+    for (const target of farGroup ? [group, farGroup] : [group]) {
+      target.mesh.count = target.count
+      target.hairMesh.count = target.count
+      if (!target.count) continue
       const attributes = [
-        group.pose, group.activity, group.mesh.instanceMatrix, group.level,
-        group.hairPose, group.hairActivity, group.hairMesh.instanceMatrix,
+        target.pose, target.activity, target.mesh.instanceMatrix, target.level,
+        target.hairPose, target.hairActivity, target.hairMesh.instanceMatrix,
       ]
-      if (group.appearance) {
-        attributes.push(group.outfit, group.animePart, group.animeTile, group.hairPart)
-        if (group.mesh.instanceColor) attributes.push(group.mesh.instanceColor)
+      if (target.appearance) {
+        attributes.push(target.outfit, target.animePart, target.animeTile, target.hairPart)
+        if (target.mesh.instanceColor) attributes.push(target.mesh.instanceColor)
       }
       for (const attr of attributes) {
         attr.clearUpdateRanges()
-        attr.addUpdateRange(0, group.count * attr.itemSize)
+        attr.addUpdateRange(0, target.count * attr.itemSize)
         attr.needsUpdate = true
       }
     }
@@ -1134,6 +1211,8 @@ export class CrowdSystem extends SceneSystem {
     this.agents.visible = on
     this.agentHairs.visible = on
     this.agentBags.visible = on
+    if (this.farAgents) this.farAgents.visible = on
+    if (this.farAgentHairs) this.farAgentHairs.visible = on
     this.blobs.visible = on
     if (!on) {
       this.agentRing.visible = false
@@ -1408,6 +1487,7 @@ export class CrowdSystem extends SceneSystem {
     // outfit/pose textures, geometry, material and instance buffers.
     // `blobs` wears the shared `mats.blob`, which the material set disposes itself.
     this.staff.dispose()
+    this.disposeFarDraws()
     releasePassengerAssets()
     for (const mesh of [this.agents, this.agentHairs, this.agentBags, this.blobs]) {
       mesh.geometry.dispose()

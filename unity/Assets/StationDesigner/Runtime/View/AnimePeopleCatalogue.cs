@@ -134,6 +134,7 @@ namespace Metro.View {
         Dictionary<(AnimePersonBody, string), Mesh> bagMap;
         Dictionary<(AnimePersonBody, string), AnimeOutfitAsset> outfitMap;
         Dictionary<string, AnimeStaffCityPack> staffPacks;
+        AnimeLodPackLoader lodLoader;
 
         void OnEnable() => Invalidate();
 
@@ -143,9 +144,28 @@ namespace Metro.View {
             bagMap = null;
             outfitMap = null;
             staffPacks = null;
+            lodLoader?.ReleaseAll();
+            lodLoader = null;
             if (bodies != null) {
                 for (int i = 0; i < bodies.Length; i++) bodies[i]?.Invalidate();
             }
+        }
+
+        void OnDisable() {
+            lodLoader?.ReleaseAll();
+            lodLoader = null;
+        }
+
+        AnimeLodPackLoader EnsureLodLoader() => lodLoader ??= new AnimeLodPackLoader();
+
+        /// <summary>Release cached runtime LOD meshes not needed for <paramref name="activeTier"/>.</summary>
+        public void ReleaseUnusedLodTiers(ModelDetailTier activeTier) {
+            lodLoader?.ReleaseUnusedTiers(activeTier);
+        }
+
+        /// <summary>Destroy all cached runtime LOD meshes across Balanced and Low tiers.</summary>
+        public void ReleaseAllLodTiers() {
+            lodLoader?.ReleaseAll();
         }
 
         void EnsureIndex() {
@@ -204,6 +224,50 @@ namespace Metro.View {
             if (string.IsNullOrEmpty(outfitId)) return false;
             EnsureIndex();
             return outfitMap.TryGetValue((body, outfitId), out asset) && asset != null && asset.mesh != null;
+        }
+
+        public bool TryGetOutfitMesh(AnimePersonBody body, string outfitId, ModelDetailTier tier, out Mesh mesh) {
+            mesh = null;
+            if (!TryGetOutfit(body, outfitId, out var asset)) return false;
+            if (tier != ModelDetailTier.High && EnsureLodLoader().TryGetOutfitMesh(body, outfitId, tier, asset.mesh, out var lodMesh)) {
+                mesh = lodMesh;
+                return true;
+            }
+            mesh = asset.mesh;
+            return true;
+        }
+
+        public bool TryGetHairMesh(AnimePersonBody body, int cutIndex, bool hatCompressed, ModelDetailTier tier, out Mesh mesh) {
+            mesh = null;
+            if (!TryGetHair(body, cutIndex, hatCompressed, out var highMesh)) return false;
+            if (tier != ModelDetailTier.High && EnsureLodLoader().TryGetHairMesh(body, cutIndex, hatCompressed, tier, highMesh, out var lodMesh)) {
+                mesh = lodMesh;
+                return true;
+            }
+            mesh = highMesh;
+            return true;
+        }
+
+        public bool TryGetBagMesh(AnimePersonBody body, string bagId, ModelDetailTier tier, out Mesh mesh) {
+            mesh = null;
+            if (!TryGetBag(body, bagId, out var highMesh)) return false;
+            if (tier != ModelDetailTier.High && EnsureLodLoader().TryGetBagMesh(body, bagId, tier, highMesh, out var lodMesh)) {
+                mesh = lodMesh;
+                return true;
+            }
+            mesh = highMesh;
+            return true;
+        }
+
+        public bool TryGetStaffMesh(string city, AnimePersonBody body, StaffRole role, ModelDetailTier tier, out Mesh mesh) {
+            mesh = null;
+            if (!TryGetStaffUniform(city, body, role, out var asset)) return false;
+            if (tier != ModelDetailTier.High && EnsureLodLoader().TryGetStaffMesh(city, body, role, tier, asset.mesh, out var lodMesh)) {
+                mesh = lodMesh;
+                return true;
+            }
+            mesh = asset.mesh;
+            return true;
         }
 
         public AnimeStaffCityPack LoadStaffCityPack(string city) {

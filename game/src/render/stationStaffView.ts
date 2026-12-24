@@ -8,6 +8,7 @@ import { levelSide } from './levelSlicing.ts'
 import { generateAnimeStaff, type AnimeStaffSpec } from './animePeopleGenerator.ts'
 import { passengerFrames, passengerMesh, type PassengerDetail } from './passengerModel.ts'
 import type { ModelDetail } from './detailPolicy.ts'
+import { readHumanLodCamera, useFarHumanLod } from './humanLod.ts'
 import { setStaffUniformCity } from './staffUniforms.ts'
 import { setStaffWorkTime, staffWorkAction, staffWorkDuration, staffWorkPhase, type StaffWorkClip } from './staffWork.ts'
 import type { SceneContext } from './scene/systems/SceneSystem.ts'
@@ -164,7 +165,8 @@ export class StationStaffView {
   private doorPatrols: Worker[] = []
   private ctx: SceneContext
   private roster?: readonly StaffPost[]
-  private roles = new Map<StaffRole, { workers: Worker[]; draw?: StaffDraw }>()
+  private roles = new Map<StaffRole, { workers: Worker[]; draw?: StaffDraw; farDraw?: StaffDraw }>()
+  private farIds = new Set<string>()
   private loadedDetail: ModelDetail | null = null
   private shown = true
   private lastTime = 0
@@ -199,19 +201,26 @@ export class StationStaffView {
     }
     for (const [id, role] of this.roles) if (!role.workers.length) {
       if (role.draw) this.remove(role.draw)
+      if (role.farDraw) this.remove(role.farDraw)
       this.roles.delete(id)
     }
+    this.farIds.clear()
     return true
   }
 
-  /** Unload all staff meshes when switching LOD tiers so only the active tier stays resident. */
+  /** Unload all staff meshes when switching LOD tiers so only the active tier (+ Low fallback) stays resident. */
   unloadModels(): void {
     for (const role of this.roles.values()) {
       if (role.draw) {
         this.remove(role.draw)
         role.draw = undefined
       }
+      if (role.farDraw) {
+        this.remove(role.farDraw)
+        role.farDraw = undefined
+      }
     }
+    this.farIds.clear()
     this.loadedDetail = null
     this.lastView = ''
   }
@@ -219,16 +228,23 @@ export class StationStaffView {
   setVisible(shown: boolean): void {
     if (shown && !this.shown) this.lastView = ''
     this.shown = shown
-    for (const role of this.roles.values()) if (role.draw) {
-      role.draw.mesh.visible = shown
-      role.draw.hair.visible = shown
+    for (const role of this.roles.values()) {
+      if (role.draw) {
+        role.draw.mesh.visible = shown
+        role.draw.hair.visible = shown
+      }
+      if (role.farDraw) {
+        role.farDraw.mesh.visible = shown
+        role.farDraw.hair.visible = shown
+      }
     }
   }
 
   clipMaterials(): THREE.Material[] {
     const mats: THREE.Material[] = []
-    for (const role of this.roles.values()) if (role.draw) {
-      mats.push(role.draw.mesh.material, role.draw.hair.material)
+    for (const role of this.roles.values()) {
+      if (role.draw) mats.push(role.draw.mesh.material, role.draw.hair.material)
+      if (role.farDraw) mats.push(role.farDraw.mesh.material, role.farDraw.hair.material)
     }
     return mats
   }
@@ -262,7 +278,7 @@ export class StationStaffView {
     return { point, count }
   }
 
-  render(seconds: number, playing: boolean, plane: THREE.Plane | null): void {
+  render(seconds: number, playing: boolean, plane: THREE.Plane | null, camera?: THREE.Camera): void {
     const timeChanged = playing && this.lastTime !== seconds
     if (timeChanged) this.lastTime = seconds
     if (timeChanged || !this.lastView) {
@@ -278,57 +294,74 @@ export class StationStaffView {
     const city = normalizeCityStyle(this.ctx.stationData?.cityStyle ?? this.ctx.stationData?.city)
     if (this.city !== city) {
       this.city = city
-      for (const [roleId, role] of this.roles) if (role.draw) {
-        setStaffUniformCity(role.draw.mesh.material, city)
-        // Update city-specific hat/uniform mesh & hat-compressed hair without touching instanceMatrix!
-        let slot = 0
+      for (const [roleId, role] of this.roles) {
+        if (role.draw) setStaffUniformCity(role.draw.mesh.material, city)
+        if (role.farDraw) setStaffUniformCity(role.farDraw.mesh.material, city)
+        let nearSlot = 0, farSlot = 0
         for (const { post } of role.workers) {
           if (!this.drawn.has(post.id)) continue
           const spec = generateAnimeStaff(city, roleId, post.id)
-          writeStaffParts(role.draw.mesh, role.draw.hair, slot++, spec)
+          if (this.farIds.has(post.id)) {
+            if (role.farDraw) writeStaffParts(role.farDraw.mesh, role.farDraw.hair, farSlot++, spec)
+          } else if (role.draw) {
+            writeStaffParts(role.draw.mesh, role.draw.hair, nearSlot++, spec)
+          }
         }
-        if (slot > 0) {
-          role.draw.mesh.geometry.getAttribute('animePart').needsUpdate = true
-          role.draw.mesh.geometry.getAttribute('animeTile').needsUpdate = true
-          role.draw.hair.geometry.getAttribute('animePart').needsUpdate = true
+        for (const [draw, count] of [[role.draw, nearSlot], [role.farDraw, farSlot]] as const) {
+          if (!draw || !count) continue
+          draw.mesh.geometry.getAttribute('animePart').needsUpdate = true
+          draw.mesh.geometry.getAttribute('animeTile').needsUpdate = true
+          draw.hair.geometry.getAttribute('animePart').needsUpdate = true
         }
       }
     }
     const detail: ModelDetail = graphicsQuality ?? 'high'
     if (this.loadedDetail !== null && this.loadedDetail !== detail) this.unloadModels()
     this.loadedDetail = detail
-    const view = `${activeZ}|${ghost}|${hideUI}|${cutaway}|${levelBase}|${storeyHeight}|${floorsKey(floors)}|${detailEnabled}|${detail}`
+    const lodCam = readHumanLodCamera(camera)
+    const camKey = detail !== 'low' && lodCam.active
+      ? `|${Math.round(lodCam.x)},${Math.round(lodCam.y)},${Math.round(lodCam.z)},${Math.round(lodCam.viewScale * 100)}`
+      : ''
+    const view = `${activeZ}|${ghost}|${hideUI}|${cutaway}|${levelBase}|${storeyHeight}|${floorsKey(floors)}|${detailEnabled}|${detail}${camKey}`
     const changed = this.lastView !== view
     this.lastView = view
     const scale = trainScaleForStorey(storeyHeight)
+    const ensureDraw = (current: StaffDraw | undefined, cap: number, tier: ModelDetail, roleId: StaffRole): StaffDraw => {
+      if (current && current.mesh.instanceMatrix.count >= cap) return current
+      const { mesh, hair } = createAnimeStaffPair(cap, tier, roleId, city)
+      setStaffUniformCity(mesh.material, city)
+      setStaffWorkTime(mesh.material, this.lastTime)
+      setStaffWorkTime(hair.material, this.lastTime)
+      mesh.material.clippingPlanes = plane ? [plane] : null
+      hair.material.clippingPlanes = plane ? [plane] : null
+      mesh.visible = this.shown
+      hair.visible = this.shown
+      this.ctx.scene.add(mesh)
+      this.ctx.scene.add(hair)
+      if (current) this.remove(current)
+      return { mesh, hair, slots: 0 }
+    }
     for (const [id, role] of this.roles) {
       const { workers } = role
-      if (timeChanged || changed) if (role.draw) {
-        setStaffWorkTime(role.draw.mesh.material, this.lastTime)
-        setStaffWorkTime(role.draw.hair.material, this.lastTime)
+      if (timeChanged || changed) {
+        if (role.draw) {
+          setStaffWorkTime(role.draw.mesh.material, this.lastTime)
+          setStaffWorkTime(role.draw.hair.material, this.lastTime)
+        }
+        if (role.farDraw) {
+          setStaffWorkTime(role.farDraw.mesh.material, this.lastTime)
+          setStaffWorkTime(role.farDraw.hair.material, this.lastTime)
+        }
       }
       if (!changed && !(timeChanged && workers.some(worker => worker.duration > 0))) continue
       if (role.draw) role.draw.slots = 0
+      if (role.farDraw) role.farDraw.slots = 0
       for (const { post, legs, duration, stagger, action, phase: offset } of workers) {
         const staffBand = floorBandOrGround(post.z - 1, floors, levelBase, storeyHeight)
         const staffSide = levelSide([staffBand], activeZ)
         if (!(hideUI || cutaway) && !(staffSide === 'active' || (ghost && staffSide === 'below'))) {
           this.drawn.delete(post.id)
           continue
-        }
-        let draw = role.draw
-        if (!draw || draw.mesh.instanceMatrix.count < workers.length) {
-          const old = draw
-          const { mesh, hair } = createAnimeStaffPair(workers.length, detail, id, city)
-          setStaffUniformCity(mesh.material, city)
-          setStaffWorkTime(mesh.material, this.lastTime)
-          setStaffWorkTime(hair.material, this.lastTime)
-          mesh.material.clippingPlanes = plane ? [plane] : null
-          hair.material.clippingPlanes = plane ? [plane] : null
-          this.ctx.scene.add(mesh)
-          this.ctx.scene.add(hair)
-          if (old) this.remove(old)
-          draw = role.draw = { mesh, hair, slots: 0 }
         }
         let activity = action, time = offset, distance = 0, gait = 0, localTime = false
         let point: StaffPoint = post
@@ -388,9 +421,17 @@ export class StationStaffView {
           Object.assign(drawn.point, point)
           drawn.height = height
         } else this.drawn.set(post.id, { target: { id: post.id, role: id, moving: legs.length > 1 }, point: { ...point }, height })
+        const otherLevel = !(hideUI || cutaway) && staffSide !== 'active'
+        const isFar = useFarHumanLod(detail, lodCam, point.x, point.y, point.z, otherLevel, this.farIds.has(post.id))
+        if (isFar) this.farIds.add(post.id)
+        else this.farIds.delete(post.id)
+        const draw = isFar
+          ? (role.farDraw = ensureDraw(role.farDraw, workers.length, 'low', id))
+          : (role.draw = ensureDraw(role.draw, workers.length, detail, id))
         writeStaff(draw.mesh, draw.hair, draw.slots++, spec, point, scale, activity, time, distance, gait, localTime)
       }
       if (role.draw) uploadPair(role.draw)
+      if (role.farDraw) uploadPair(role.farDraw)
     }
   }
 

@@ -503,6 +503,8 @@ namespace Metro.App.Views {
         internal Mesh FullMesh;
         internal Mesh AppliedMesh;
         internal int MeshTier = -1;
+        internal ModelDetailTier AppliedLodTier = (ModelDetailTier)(-1);
+        internal bool IsFarLod;
         internal bool LastOtherLevelLod;
         internal PassengerDetail LastPoseDetail;
         internal bool HasCachedLook;
@@ -687,6 +689,7 @@ namespace Metro.App.Views {
         /// </summary>
         public int? NewSpawnBudgetOverride { get; set; }
         AnimePeopleCatalogue animeCatalogue;
+        ModelDetailTier lastActiveDetailTier = (ModelDetailTier)(-1);
         Shader animeShader;
         Material animeHairMaterial;
         Material animeBagMaterial;
@@ -727,7 +730,7 @@ namespace Metro.App.Views {
             actor.ForceRenderingOff = off;
             if (actor.Skin != null) actor.Skin.forceRenderingOff = off;
             if (actor.HairSkin != null) actor.HairSkin.forceRenderingOff = off;
-            if (actor.BagSkin != null) actor.BagSkin.forceRenderingOff = off;
+            if (actor.BagSkin != null) actor.BagSkin.forceRenderingOff = off || actor.AppliedLodTier == ModelDetailTier.Low;
             if (actor.ContactRig?.PaymentRenderer != null) actor.ContactRig.PaymentRenderer.forceRenderingOff = off;
         }
 
@@ -945,6 +948,11 @@ namespace Metro.App.Views {
                 globalLodSwapsBudgetLeft = LodSwapBudgetOverride ?? (Application.isPlaying ? MaxLodMeshSwapsPerFrame : int.MaxValue);
                 globalNewSpawnsBudgetLeft = NewSpawnBudgetOverride ?? (Application.isPlaying ? MaxNewSpawnsPerFrame : int.MaxValue);
             }
+            var activeDetailTier = ModelDetailTiers.Active;
+            if (lastActiveDetailTier != activeDetailTier) {
+                lastActiveDetailTier = activeDetailTier;
+                animeCatalogue?.ReleaseUnusedLodTiers(activeDetailTier);
+            }
             var vis = world != null ? world.Visibility : null;
             int followId = rig?.Visibility != null ? rig.Visibility.State.FollowPassenger : 0;
             int shadowFollowId = vis != null ? vis.State.FollowPassenger : -1;
@@ -1021,6 +1029,11 @@ namespace Metro.App.Views {
 
         void RebuildContactShadows() {
             contactShadowMatrices.Clear();
+            var activeDetailTier = ModelDetailTiers.Active;
+            if (lastActiveDetailTier != activeDetailTier) {
+                lastActiveDetailTier = activeDetailTier;
+                animeCatalogue?.ReleaseUnusedLodTiers(activeDetailTier);
+            }
             var vis = world != null ? world.Visibility : null;
             int followId = vis != null ? vis.State.FollowPassenger : -1;
             bool everyStorey = vis == null || vis.State.HideUi || vis.State.Cutaway;
@@ -1048,6 +1061,11 @@ namespace Metro.App.Views {
                 contactShadowMaterial = StationContactShadowAssets.CreateMaterial(
                     StationContactShadowAssets.PassengerTexture(), "passenger contact shadows");
                 if (contactShadowMaterial == null) return;
+            }
+            var activeDetailTier = ModelDetailTiers.Active;
+            if (lastActiveDetailTier != activeDetailTier) {
+                lastActiveDetailTier = activeDetailTier;
+                animeCatalogue?.ReleaseUnusedLodTiers(activeDetailTier);
             }
             var vis = world != null ? world.Visibility : null;
             if (vis != null && contactShadowMaterial.HasProperty("_SectionPlane")) {
@@ -1106,6 +1124,8 @@ namespace Metro.App.Views {
         void ApplyAnimeAppearance(PassengerCrowdActor actor, in AnimePersonSpec spec, AnimeOutfitAsset outfitAsset) {
             actor.AnimeSpec = spec;
             actor.Recipe = spec.RecipeKey;
+            actor.AppliedLodTier = (ModelDetailTier)(-1);
+            actor.IsFarLod = false;
             var bodyMat = GetAnimeOutfitMaterial(outfitAsset.atlas);
             var bodyMats = new[] { bodyMat };
             actor.OriginalMaterials = bodyMats;
@@ -1150,6 +1170,69 @@ namespace Metro.App.Views {
             }
 
             SyncAnimePropertyBlocks(actor);
+        }
+
+        void SelectAnimeActorLod(
+            PassengerCrowdActor actor,
+            in LodCameraParams lodParams,
+            in Vector3 worldPos,
+            bool isFollowed,
+            bool isOtherLevel) {
+            if (actor == null || !actor.IsAnime || animeCatalogue == null) return;
+            var activeTier = ModelDetailTiers.Active;
+            bool isFar = HumanLodPolicy.UseFarLod(
+                activeTier,
+                lodParams.HasCamera,
+                in lodParams.Position,
+                lodParams.Orthographic,
+                lodParams.ViewScale,
+                in worldPos,
+                isOtherLevel,
+                actor.IsFarLod,
+                isFollowed);
+            var desiredTier = HumanLodPolicy.ResolveTier(activeTier, isFar);
+            if (actor.AppliedLodTier == desiredTier) {
+                actor.IsFarLod = isFar;
+                return;
+            }
+            bool initialApply = actor.AppliedLodTier == (ModelDetailTier)(-1);
+            if (!initialApply && !isFollowed && globalLodSwapsBudgetLeft <= 0) return;
+            if (!initialApply) {
+                globalLodSwapsBudgetLeft--;
+                LodSwapsThisFrame++;
+            }
+
+            actor.IsFarLod = isFar;
+            actor.AppliedLodTier = desiredTier;
+            var spec = actor.AnimeSpec;
+            var skinQuality = HumanLodPolicy.SkinQualityFor(desiredTier);
+
+            if (actor.Skin != null && spec.Outfit != null &&
+                animeCatalogue.TryGetOutfitMesh(spec.Body, spec.Outfit.Id, desiredTier, out var bodyMesh)) {
+                if (!ReferenceEquals(actor.Skin.sharedMesh, bodyMesh)) {
+                    actor.Skin.sharedMesh = bodyMesh;
+                    actor.AppliedMesh = bodyMesh;
+                }
+                actor.Skin.quality = skinQuality;
+            }
+            if (actor.HairSkin != null && actor.HairSkin.gameObject.activeSelf &&
+                animeCatalogue.TryGetHairMesh(spec.Body, spec.HairCut, spec.WearsHat, desiredTier, out var hairMesh)) {
+                if (!ReferenceEquals(actor.HairSkin.sharedMesh, hairMesh)) {
+                    actor.HairSkin.sharedMesh = hairMesh;
+                }
+                actor.HairSkin.quality = skinQuality;
+            }
+            if (actor.BagSkin != null && actor.BagSkin.gameObject.activeSelf) {
+                bool dropBag = desiredTier == ModelDetailTier.Low;
+                actor.BagSkin.forceRenderingOff = actor.ForceRenderingOff || dropBag;
+                if (!dropBag && spec.HasModularBag &&
+                    animeCatalogue.TryGetBagMesh(spec.Body, spec.BagId, desiredTier, out var bagMesh)) {
+                    if (!ReferenceEquals(actor.BagSkin.sharedMesh, bagMesh)) {
+                        actor.BagSkin.sharedMesh = bagMesh;
+                    }
+                    actor.BagSkin.quality = skinQuality;
+                }
+            }
         }
 
         void SyncAnimePropertyBlocks(PassengerCrowdActor actor) {
@@ -1535,6 +1618,8 @@ namespace Metro.App.Views {
             }
 
             var currentMode = (world != null && actor.Target != null) ? actor.Target.LastMode : StationDrawMode.Base;
+            bool isOtherLevel = currentMode == StationDrawMode.Ghost || currentMode == StationDrawMode.Clear;
+            SelectAnimeActorLod(actor, in lodParams, in worldPos, isFollowed, isOtherLevel);
             bool currentSectionShader = actor.Target != null && actor.Target.SectionShaderActive;
             if (actor.LastToneMode != currentMode || actor.LastToneSectionShader != currentSectionShader) {
                 SyncActorTone(actor, currentMode);

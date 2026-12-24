@@ -789,6 +789,49 @@ namespace Metro.Tests {
             }
         }
 
+        [Test]
+        public void HumanLodPolicyAndLazyLodPacksEnforceDistanceHysteresisAndTriangleBudgets() {
+            float fovScale = 2f * Mathf.Tan(45f * Mathf.Deg2Rad * 0.5f);
+            var camPos = new Vector3(0f, 6f, -15f);
+
+            // Perspective: 35 m stays near, 75 m drops to far, ~51 m sits in hysteresis band.
+            Assert.IsFalse(HumanLodPolicy.UseFarLod(ModelDetailTier.High, true, in camPos, false, fovScale, new Vector3(0f, 0f, 20f), false, false));
+            Assert.IsTrue(HumanLodPolicy.UseFarLod(ModelDetailTier.High, true, in camPos, false, fovScale, new Vector3(0f, 0f, 60f), false, false));
+            Assert.IsFalse(HumanLodPolicy.UseFarLod(ModelDetailTier.High, true, in camPos, false, fovScale, new Vector3(0f, 0f, 36f), false, false));
+            Assert.IsTrue(HumanLodPolicy.UseFarLod(ModelDetailTier.High, true, in camPos, false, fovScale, new Vector3(0f, 0f, 36f), false, true));
+            Assert.IsTrue(HumanLodPolicy.UseFarLod(ModelDetailTier.High, true, in camPos, false, fovScale, new Vector3(0f, 0f, 0f), otherLevel: true, wasFar: false));
+            Assert.IsFalse(HumanLodPolicy.UseFarLod(ModelDetailTier.High, true, in camPos, false, fovScale, new Vector3(0f, 0f, 120f), otherLevel: false, wasFar: true, isFollowed: true));
+            Assert.IsTrue(HumanLodPolicy.UseFarLod(ModelDetailTier.Low, true, in camPos, false, fovScale, new Vector3(0f, 0f, 0f), false, false));
+            Assert.AreEqual(SkinQuality.Bone4, HumanLodPolicy.SkinQualityFor(ModelDetailTier.High));
+            Assert.AreEqual(SkinQuality.Bone2, HumanLodPolicy.SkinQualityFor(ModelDetailTier.Balanced));
+            Assert.AreEqual(SkinQuality.Bone1, HumanLodPolicy.SkinQualityFor(ModelDetailTier.Low));
+
+            // Verify lazy binary LOD pack loading against the baked AnimePeopleCatalogue.
+            var cat = Resources.Load<AnimePeopleCatalogue>(AnimePeopleCatalogue.ResourcePath);
+            Assert.IsNotNull(cat, "AnimePeopleCatalogue should be baked in Resources");
+            try {
+                Assert.IsTrue(cat.TryGetOutfit(AnimePersonBody.Woman, "commuter", out var highOutfit));
+                Assert.IsTrue(cat.TryGetOutfitMesh(AnimePersonBody.Woman, "commuter", ModelDetailTier.Balanced, out var balOutfit));
+                Assert.IsTrue(cat.TryGetOutfitMesh(AnimePersonBody.Woman, "commuter", ModelDetailTier.Low, out var lowOutfit));
+                int hTris = highOutfit.mesh.triangles.Length / 3;
+                int bTris = balOutfit.triangles.Length / 3;
+                int lTris = lowOutfit.triangles.Length / 3;
+                Assert.Less(lTris, bTris, "Low outfit tris should be < Balanced");
+                Assert.Less(bTris, hTris, "Balanced outfit tris should be < High");
+                Assert.LessOrEqual(lTris, Mathf.FloorToInt(hTris * 0.10f), $"Low outfit {lTris} > 10% of High {hTris}");
+
+                Assert.IsTrue(cat.TryGetHair(AnimePersonBody.Woman, 0, false, out var highHair));
+                Assert.IsTrue(cat.TryGetHairMesh(AnimePersonBody.Woman, 0, false, ModelDetailTier.Low, out var lowHair));
+                Assert.LessOrEqual(lowHair.triangles.Length / 3, Mathf.FloorToInt((highHair.triangles.Length / 3) * 0.10f));
+
+                Assert.IsTrue(cat.TryGetStaffUniform("guangzhou", AnimePersonBody.Woman, StaffRole.Security, out var highStaff));
+                Assert.IsTrue(cat.TryGetStaffMesh("guangzhou", AnimePersonBody.Woman, StaffRole.Security, ModelDetailTier.Low, out var lowStaff));
+                Assert.LessOrEqual(lowStaff.triangles.Length / 3, Mathf.FloorToInt((highStaff.mesh.triangles.Length / 3) * 0.10f));
+            } finally {
+                cat.ReleaseAllLodTiers();
+            }
+        }
+
         static int FindPassengerId(Func<AnimePersonSpec, bool> predicate) {
             for (int id = 1; id < 200000; id++) {
                 var spec = AnimePeopleGenerator.GeneratePassenger(id);

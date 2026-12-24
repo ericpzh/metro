@@ -49,7 +49,7 @@ import { STOCK, doorCentres, doorRunOffsets, type StockClass } from './stock.ts'
 import { edgeCells, rotateLocal } from './track.ts'
 import { stairLanes, stairTreadTrim, stairTreadWidth, stairFlightSlides, stairFlights, stairLaneMates, stairTurnConnectors } from './stairs.ts'
 import { liftFootprintCells, liftLandingRows, liftLevels, liftSizeOf, type LiftDoorConfig } from './lifts.ts'
-import { rampMoveClear, type RampWall } from './rampCollision.ts'
+import { rampMoveClear, rampSegmentCrosses, type RampWall } from './rampCollision.ts'
 import { packKey, ZONES, type Cell, type GateDir, type GateMode, type Module, type StationData } from './types.ts'
 import { crossingDir, zoneIndexOf } from './zones.ts'
 import { activityStopPlaces, type ActivityStop } from './activityStops.ts'
@@ -676,29 +676,10 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
       }
     }
   }
-  const segCross = (px: number, py: number, qx: number, qy: number, rx: number, ry: number, sx: number, sy: number): boolean => {
-    const side = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number =>
-      (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
-    const d1 = side(px, py, qx, qy, rx, ry)
-    const d2 = side(px, py, qx, qy, sx, sy)
-    const d3 = side(rx, ry, sx, sy, px, py)
-    const d4 = side(rx, ry, sx, sy, qx, qy)
-    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
-  }
-  const crossesRampWall = (x: number, y: number, nx: number, ny: number, z: number): boolean => {
-    for (const w of rampWalls) {
-      if (z < w.z0 || z > w.z1) continue
-      if (segCross(x, y, nx, ny, w.ax, w.ay, w.bx, w.by)) return true
-    }
-    return false
-  }
-  const crossesGlassWall = (x: number, y: number, nx: number, ny: number, z: number): boolean => {
-    for (const w of glassWalls) {
-      if (z < w.z0 || z > w.z1) continue
-      if (segCross(x, y, nx, ny, w.ax, w.ay, w.bx, w.by)) return true
-    }
-    return false
-  }
+  const crossesRampWall = (x: number, y: number, nx: number, ny: number, z: number): boolean =>
+    rampSegmentCrosses(rampWalls, x, y, nx, ny, z)
+  const crossesGlassWall = (x: number, y: number, nx: number, ny: number, z: number): boolean =>
+    rampSegmentCrosses(glassWalls, x, y, nx, ny, z)
 
   // Interior stair landings only open horizontally onto joined neighbour stair
   // landings (`stairLandingJoins`) or solid floor/wall edges (`stairLandingWalls`);

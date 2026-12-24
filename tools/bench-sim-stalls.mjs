@@ -197,6 +197,7 @@ try {
     let equipmentReadyAt = (${mode === 'explode' ? 'document.querySelector(".explodedViewer")?.dataset.equipped === "true"' : 'measuredScene.isStationReady?.() !== false'}) ? 0 : null;
     let peakJsHeapBytes = performance.memory?.usedJSHeapSize ?? 0;
     let sampleStep = 0;
+    window.__metro.getState().setSpeed(${speed});
     window.__metro.getState().setPlaying(true);
     await new Promise(resolve => {
       let previous = performance.now(), previousRaf = previous, submissions = measuredScene.framesRendered;
