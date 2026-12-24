@@ -6,12 +6,23 @@ import type { GroundBounds } from '../../../sim/ground.ts'
 // One mesh per 72 m tile. Sample the hills in world space so adjacent
 // tiles meet, including the rotated corners. Mirrors StationForest.cs.
 export function forestTile(cx:number, cy:number, scale:number, side:number, layer:number,
-  col:number, columns:number, x0:number, y0:number, bounds:GroundBounds, quality:GraphicsQuality, verge:FrontageProp[]) {
+  col:number, columns:number, x0:number, y0:number, bounds:GroundBounds, quality:GraphicsQuality, verge:FrontageProp[],
+  corridors: readonly [number, number][] = []) {
   let seed=(3217+side*77+layer*151+col*419)>>>0
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
   const positions:number[]=[], colors:number[]=[], indices:number[]=[]
   const cos=Math.cos(side*Math.PI/2),sin=Math.sin(side*Math.PI/2)
   const color=new THREE.Color()
+  function corridorDist(x:number) {
+    if (!corridors.length) return Infinity
+    const sideX = cx + x * scale
+    let best = Infinity
+    for (const [lo, hi] of corridors) {
+      const d = Math.max(0, lo - sideX, sideX - hi)
+      if (d < best) best = d
+    }
+    return best
+  }
   function elevation(x:number, y:number) {
     const u=x0+cos*(cx+x*scale)-sin*(cy+y)
     const v=y0+sin*(cx+x*scale)+cos*(cy+y)
@@ -20,7 +31,8 @@ export function forestTile(cx:number, cy:number, scale:number, side:number, laye
     const distance=Math.hypot(dx,dy)
     const rise=THREE.MathUtils.smoothstep(distance,26,285)
     const wave=Math.sin(u*.023+Math.cos(v*.021))*10+Math.cos(v*.035+u*.012)*6+Math.sin(u*.056-v*.017)*4
-    return rise*(32+wave)+THREE.MathUtils.smoothstep(distance,15,80)*(3+Math.sin(u*.091)*Math.cos(v*.11)*2)
+    const h = rise*(32+wave)+THREE.MathUtils.smoothstep(distance,15,80)*(3+Math.sin(u*.091)*Math.cos(v*.11)*2)
+    return corridors.length ? h * THREE.MathUtils.smoothstep(corridorDist(x), 3, 20) : h
   }
   function vertex(x:number, y:number, z:number, rgb:number, paint=4, light=1) {
     positions.push(x,y,z)
@@ -39,7 +51,8 @@ export function forestTile(cx:number, cy:number, scale:number, side:number, laye
     const x=i*72/n-36, y=j*72/n
     const edge=i===0||j===0||i===n||j===n
     const h=elevation(x,y)
-    const z=far?h+(edge?10:8.2+rand()*3.6):h+.04
+    const canopyCut = corridors.length ? THREE.MathUtils.smoothstep(corridorDist(x), 2.5, 10) : 1
+    const z=far?h+(edge?10:8.2+rand()*3.6)*canopyCut:h+.04
     const a=vertex(x,y,z,far?0x3c6135:0x486333,far?7:6,.63+rand()*.44)
     if(i&&j) indices.push(a-n-2,a-n-1,a,a-n-2,a,a-1)
   }
@@ -103,6 +116,7 @@ export function forestTile(cx:number, cy:number, scale:number, side:number, laye
     const x=(i+.12+rand()*.76)*72/density-36
     const y=(j+.12+rand()*.76)*72/density
     if(first&&(!corner&&y<10||corner&&x<-26&&y<10)) continue
+    if(corridors.length && corridorDist(x) < 6.5) continue
     const h=elevation(x,y)
     const height=5.7+rand()*5.6+Math.cos(.14*x+.21*y)*1.6
     const w=2.4+rand()*1.9

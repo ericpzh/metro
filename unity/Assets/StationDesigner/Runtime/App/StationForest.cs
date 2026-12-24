@@ -10,16 +10,28 @@ namespace Metro.App {
         static readonly int[] Palette = {0x2e553a,0x406539,0x335b33,0x557537,0x476941,0x68843f,0x315d47,0x597239};
 
         public static Mesh Tile(double cx, double cy, double scale, int side, int layer,
-            int col, int columns, double x0, double y0, Vector4 bounds, ModelDetailTier quality, List<StationFrontage.Prop> verge) {
+            int col, int columns, double x0, double y0, Vector4 bounds, ModelDetailTier quality,
+            List<StationFrontage.Prop> verge, List<(double lo, double hi)> corridors = null) {
             uint seed = (uint)(3217+side*77+layer*151+col*419);
             double Rand() => (seed=unchecked(seed*1664525u+1013904223u))/4294967296.0;
             var positions = new List<Vector3>();
             var colors = new List<Color>();
             var indices = new List<int>();
             double cos=Cos(side*PI/2), sin=Sin(side*PI/2);
+            bool hasCorridors = corridors != null && corridors.Count > 0;
             double Smooth(double value, double a, double b) {
                 double t=Min(1,Max(0,(value-a)/(b-a)));
                 return t*t*(3-2*t);
+            }
+            double CorridorDist(double x) {
+                if (!hasCorridors) return double.PositiveInfinity;
+                double sideX = cx + x * scale;
+                double best = double.PositiveInfinity;
+                for (int i = 0; i < corridors.Count; i++) {
+                    double d = Max(0, Max(corridors[i].lo - sideX, sideX - corridors[i].hi));
+                    if (d < best) best = d;
+                }
+                return best;
             }
             double Elevation(double x,double y) {
                 double u=x0+cos*(cx+x*scale)-sin*(cy+y);
@@ -28,7 +40,8 @@ namespace Metro.App {
                 double dy=Max(0,Max(bounds.y-v,v-bounds.w));
                 double distance=Sqrt(dx*dx+dy*dy);
                 double wave=Sin(u*.023+Cos(v*.021))*10+Cos(v*.035+u*.012)*6+Sin(u*.056-v*.017)*4;
-                return Smooth(distance,26,285)*(32+wave)+Smooth(distance,15,80)*(3+Sin(u*.091)*Cos(v*.11)*2);
+                double h = Smooth(distance,26,285)*(32+wave)+Smooth(distance,15,80)*(3+Sin(u*.091)*Cos(v*.11)*2);
+                return hasCorridors ? h * Smooth(CorridorDist(x), 3, 20) : h;
             }
             int Vertex(double x,double y,double z,int rgb,int paint=4,double light=1) {
                 positions.Add(new Vector3((float)x,(float)z,(float)y));
@@ -51,7 +64,8 @@ namespace Metro.App {
             for (int j=0;j<=n;j++) for (int i=0;i<=n;i++) {
                 double x=i*72.0/n-36, y=j*72.0/n;
                 bool edge=i==0 || j==0 || i==n || j==n;
-                double z=Elevation(x,y)+(far ? (edge ? 10 : 8.2+Rand()*3.6) : .04);
+                double canopyCut = hasCorridors ? Smooth(CorridorDist(x), 2.5, 10) : 1.0;
+                double z=Elevation(x,y)+(far ? (edge ? 10 : 8.2+Rand()*3.6)*canopyCut : .04);
                 int a=Vertex(x,y,z,far ? 0x3c6135 : 0x486333,far ? 7 : 6,.63+Rand()*.44);
                 if (i>0 && j>0) { Tri(a-n-2,a-n-1,a); Tri(a-n-2,a,a-1); }
             }
@@ -113,6 +127,7 @@ namespace Metro.App {
             for (int j=0;j<density;j++) for (int i=0;i<density;i++) {
                 double x=(i+.12+Rand()*.76)*72/density-36, y=(j+.12+Rand()*.76)*72/density;
                 if (first && (!corner || x< -26) && y<10) continue;
+                if (hasCorridors && CorridorDist(x) < 6.5) continue;
                 double h=Elevation(x,y);
                 double height=5.7+Rand()*5.6+Cos(.14*x+.21*y)*1.6;
                 double w=2.4+Rand()*1.9;

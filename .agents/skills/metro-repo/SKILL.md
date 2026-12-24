@@ -78,6 +78,19 @@ road can extend only if every cell across its end is exposed. Rebuild on
 document changes even when bounds stay fixed. The border and connections
 are Hide UI scenery only, excluded from picking, traffic, building and saves.
 Check Tanwei's four connections and a road blocked by an excavation.
+Open ground and elevated bridge tracks (`z >= 0`, `!tunnel`, not capped by
+`bridgeStopper` and clear across their vertical headroom band, allowing
+`z = 0` painted ground past ground tracks and ground roads under elevated
+bridges) extend seamlessly across the frontage and out to `440 m` into the
+backdrop (`emitTrackExtensionParts`/`EmitTrackExtensionParts`, `'Backdrop tracks'`
+on the always-visible street group, keyed into `CityBlocks.ts` `layout` and
+`StationCityBlocks.cs` `tracksSignature`), merging nearby parallel ground
+tracks (`<= 4 m` gap) with level crossings over cross-streets, omitting
+overlapping city buildings, trees, lamps, planters, and `FrontageProps` verge
+plants (`filterDistrictParts`/`FilterDistrictParts`), and flattening forest
+hills/canopy + clearing trees (`6.5 m` margin) in `ForestTile.ts` /
+`StationForest.cs`. Verify with `game/test/sky.test.mjs` and Unity
+`StationRenderTests.HideUiPanoramaExtendsGroundAndBridgeTracksAndClearsCorridorBuildings`.
 For the planted border, pair `FrontageProps.ts` with `StationFrontageProps.cs`.
 Use active-tier station trees, bushes and wooden benches along the planted border.
 Use station grass blades on High and Balanced and textured turf on Low.

@@ -3,12 +3,241 @@ import * as THREE from 'three'
 import type { ModelMaterials } from '../../models/PieceBuilder.ts'
 import { FrontageProps } from './FrontageProps.ts'
 import { forestTile } from './ForestTile.ts'
-import { stationFrontage, type FrontageProp } from './StationFrontage.ts'
+import {
+  emitTrackExtensionParts,
+  mergeSpans,
+  stationFrontage,
+  trackCorridorBounds,
+  type FrontageProp,
+  type TrackExtension,
+} from './StationFrontage.ts'
+import { GROUND_TRACK_MAX_Z } from '../../../sim/structures.ts'
 import type { StationData } from '../../../sim/types.ts'
 import kit from '../../../../../unity/Assets/StationDesigner/Resources/SkyPanoramas/CityBlocks.json' with { type: 'json' }
 import type { GroundBounds } from '../../../sim/ground.ts'
 import type { SkyStyle } from '../../../sim/skyStyles.ts'
 import { STREET_TOP, PHOTO_DEPTH } from './PanoramaGround.ts'
+
+type SideTrack = TrackExtension & { localLo: number; localHi: number; cLo: number; cHi: number }
+
+function overlapsSpans(a: number, b: number, spans: readonly [number, number][], pad = 0): boolean {
+  for (const [lo, hi] of spans) if (b > lo - pad && a < hi + pad) return true
+  return false
+}
+
+function splitHorizontal(a: number, b: number, cutouts: readonly [number, number][]): [number, number][] {
+  let segs: [number, number][] = [[a, b]]
+  for (const [c0, c1] of cutouts) {
+    if (c1 <= a || c0 >= b) continue
+    const next: [number, number][] = []
+    for (const [s0, s1] of segs) {
+      if (c1 <= s0 || c0 >= s1) { next.push([s0, s1]); continue }
+      if (c0 > s0 + 0.1) next.push([s0, c0])
+      if (c1 < s1 - 0.1) next.push([c1, s1])
+    }
+    segs = next
+  }
+  return segs
+}
+
+function filterDistrictParts(
+  parts: readonly number[],
+  cx: number,
+  scale: number,
+  allCorridors: readonly [number, number][],
+  groundCorridors: readonly [number, number][],
+): { parts: number[]; partMap: number[] } {
+  const out: number[] = []
+  const partCount = parts.length / 8
+  const partMap = new Array<number>(partCount + 1)
+  const localCutouts = (spans: readonly [number, number][], pad: number): [number, number][] =>
+    spans.map(([lo, hi]) => [(lo - pad - cx) / scale, (hi + pad - cx) / scale])
+  const groundCut = localCutouts(groundCorridors, 0.2)
+  const planterCut = localCutouts(allCorridors, 1.0)
+  let inBuildings = false
+  let dropBuilding = false
+  let dropTree = false
+  let dropLamp = false
+
+  for (let p = 0; p < partCount; p++) {
+    partMap[p] = out.length / 8
+    const idx = p * 8
+    const px = parts[idx]!, py = parts[idx + 1]!, pz = parts[idx + 2]!
+    const pw = parts[idx + 3]!, pd = parts[idx + 4]!, ph = parts[idx + 5]!
+    const rgb = parts[idx + 6]!, paint = parts[idx + 7]!
+
+    // Layer >= 1 buildings are emitted last, each beginning with paint === 5.
+    if (paint === 5) {
+      inBuildings = true
+      const bx0 = cx + ((px - Math.abs(pw) / 2) / 100) * scale
+      const bx1 = cx + ((px + Math.abs(pw) / 2) / 100) * scale
+      dropBuilding = overlapsSpans(bx0, bx1, allCorridors, 1.5)
+      if (!dropBuilding) out.push(px, py, pz, pw, pd, ph, rgb, paint)
+      continue
+    }
+    if (inBuildings) {
+      if (!dropBuilding) out.push(px, py, pz, pw, pd, ph, rgb, paint)
+      continue
+    }
+
+    // Street trees: trunk (0x554737) followed immediately by crown boxes (ph < 0).
+    if (rgb === 0x554737) {
+      const tx = cx + (px / 100) * scale
+      dropTree = overlapsSpans(tx, tx, allCorridors, 2.2)
+      if (!dropTree) out.push(px, py, pz, pw, pd, ph, rgb, paint)
+      continue
+    }
+    if (ph < 0) {
+      if (!dropTree) out.push(px, py, pz, pw, pd, ph, rgb, paint)
+      continue
+    }
+    dropTree = false
+
+    // Street lamps: pole (0x596168) followed by arm (0x677079) and luminaire (0xdedcd2).
+    if (rgb === 0x596168) {
+      const lx = cx + (px / 100) * scale
+      dropLamp = overlapsSpans(lx, lx, allCorridors, 1.5)
+      if (!dropLamp) out.push(px, py, pz, pw, pd, ph, rgb, paint)
+      continue
+    }
+    if (dropLamp && (rgb === 0x677079 || rgb === 0xdedcd2)) continue
+    dropLamp = false
+
+    // Base road asphalt (72 x 72 m) stays intact beneath everything.
+    if (px === 0 && py === 0 && pw === 7200 && pd === 7200 && ph === 0) {
+      out.push(px, py, pz, pw, pd, ph, rgb, paint)
+      continue
+    }
+
+    // Wide horizontal slabs: sidewalks, inner pavement, horizontal lane lines, horizontal planters.
+    const isHorizontalSidewalk = px === 0 && pw >= 6000 && pd >= 6000
+    const isHorizontalEdgeLine = px === 0 && pw >= 6000 && pd <= 20 && ph === 0
+    const isHorizontalPlanter = px === 0 && pw >= 4500 && rgb === 0x516740
+    if (isHorizontalSidewalk || isHorizontalEdgeLine || isHorizontalPlanter) {
+      const cuts = isHorizontalPlanter ? planterCut : groundCut
+      if (cuts.length === 0) {
+        out.push(px, py, pz, pw, pd, ph, rgb, paint)
+      } else {
+        const half = Math.abs(pw) / 200
+        for (const [s0, s1] of splitHorizontal(-half, half, cuts)) {
+          out.push(Math.round(((s0 + s1) / 2) * 100), py, pz, Math.round((s1 - s0) * 100), pd, ph, rgb, paint)
+        }
+      }
+      continue
+    }
+
+    const wx0 = cx + ((px - Math.abs(pw) / 2) / 100) * scale
+    const wx1 = cx + ((px + Math.abs(pw) / 2) / 100) * scale
+
+    // Vertical planter strips & middle pedestrian lane.
+    if (rgb === 0x506239 || rgb === 0x475c35) {
+      if (overlapsSpans(wx0, wx1, allCorridors, 1.0)) continue
+      out.push(px, py, pz, pw, pd, ph, rgb, paint)
+      continue
+    }
+
+    // Road dashes, lane edges & crosswalks: clear only where a ground track crosses.
+    if (ph === 0 && (rgb === 0xe3d5ab || rgb === 0xd7d4bb)) {
+      if (groundCorridors.length > 0 && overlapsSpans(wx0, wx1, groundCorridors, 0.4)) continue
+      out.push(px, py, pz, pw, pd, ph, rgb, paint)
+      continue
+    }
+
+    out.push(px, py, pz, pw, pd, ph, rgb, paint)
+  }
+  partMap[partCount] = out.length / 8
+  return { parts: out, partMap }
+}
+
+function buildSideTrackParts(
+  sideTracks: readonly SideTrack[],
+  style: SkyStyle,
+  reach: number,
+  quality: GraphicsQuality,
+): number[] {
+  const parts: number[] = []
+  const size = kit.size
+  // Road crossing intervals in side-local Y coordinates: perimeter road [-5, 5], plus 72 m cross-streets in urban styles.
+  const localRoads: [number, number][] = [[-5, 5]]
+  if (style !== 'trees') {
+    for (let y = size; y - 5 < reach; y += size) localRoads.push([y - 5, Math.min(reach, y + 5)])
+  }
+  const emitLocal = (
+    uCenter: number,
+    localYStart: number,
+    localYLen: number,
+    widthU: number,
+    zBottom: number,
+    heightZ: number,
+    rgb: number,
+    paint = 0,
+  ) => {
+    parts.push(
+      Math.round(uCenter * 100),
+      Math.round(localYStart * 100),
+      Math.round(zBottom * 100),
+      Math.round(widthU * 100),
+      Math.round(localYLen * 100),
+      Math.round(heightZ * 100),
+      rgb,
+      paint,
+    )
+  }
+
+  // Merge nearby ground tracks into continuous rail corridors for inter-track ballast fill & outer corridor fencing.
+  const groundTracks = sideTracks.filter(t => t.z <= GROUND_TRACK_MAX_Z).sort((a, b) => a.cLo - b.cLo)
+  const groundGroups: { lo: number; hi: number; ballast: boolean }[] = []
+  for (const gt of groundTracks) {
+    const prev = groundGroups[groundGroups.length - 1]
+    if (prev && gt.cLo <= prev.hi + 4) {
+      prev.hi = Math.max(prev.hi, gt.cHi)
+      prev.ballast = prev.ballast || gt.ballast
+    } else {
+      groundGroups.push({ lo: gt.cLo, hi: gt.cHi, ballast: gt.ballast })
+    }
+  }
+  const nonRoadSegs = splitHorizontal(-5, reach, localRoads)
+  for (const g of groundGroups) {
+    const gc = (g.lo + g.hi) / 2
+    const gw = g.hi - g.lo
+    for (const [y0, y1] of nonRoadSegs) {
+      if (y1 <= 5) continue
+      emitLocal(gc, y0, y1 - y0, gw, 0.02, 0.02, g.ballast ? 0x6b6d6a : 0x8e908b, g.ballast ? 8 : 6)
+      // Subtle railway boundary curb & low security rail along outer corridor edges (between cross-streets).
+      for (const edgeX of [g.lo - 0.10, g.hi + 0.10]) {
+        emitLocal(edgeX, y0, y1 - y0, 0.16, 0.03, 0.18, 0x9ea09a, 6)
+        if (quality !== 'low') {
+          emitLocal(edgeX, y0, y1 - y0, 0.06, 1.05, 0.06, 0x4c535a, 0)
+          emitLocal(edgeX, y0, y1 - y0, 0.05, 0.62, 0.05, 0x4c535a, 0)
+          const postPitch = quality === 'balanced' ? 8 : 4
+          const postMax = Math.min(y1 - 0.5, 140)
+          for (let py = Math.ceil((y0 + 0.5) / postPitch) * postPitch; py <= postMax; py += postPitch) {
+            emitLocal(edgeX, py - 0.04, 0.08, 0.08, 0.21, 0.92, 0x464d54, 0)
+          }
+        }
+      }
+    }
+  }
+
+  for (const t of sideTracks) {
+    const uc = (t.localLo + t.localHi) / 2
+    const distBase = t.length
+    const distEnd = distBase + reach + 5
+    const crossings: [number, number][] = localRoads.map(([r0, r1]) => [distBase + r0 + 5, distBase + r1 + 5])
+    const isRoad = (dist: number) => {
+      const ly = dist - distBase - 5
+      for (const [r0, r1] of localRoads) if (ly >= r0 - 0.5 && ly <= r1 + 0.5) return true
+      return false
+    }
+    emitTrackExtensionParts(
+      (uCenter, distStart, distLen, widthU, zBottom, heightZ, rgb, paint = 0) => {
+        emitLocal(uCenter, -5 + (distStart - distBase), distLen, widthU, zBottom, heightZ, rgb, paint)
+      },
+      uc, t, distBase, distEnd, quality, crossings, isRoad,
+    )
+  }
+  return parts
+}
 
 // Shared with StationCityBlocks.cs. Decode each model once, including the
 // recessed window frames. Only the opaque architectural parts need six faces.
@@ -211,13 +440,17 @@ export class CityBlocks extends THREE.Group {
     const {x0,y0,x1,y1} = this.frontage?.bounds ?? street
     if (this.frontage) this.innerBounds.set(x0 + 14, y0 + 14, x1 + 1 - 14, y1 + 1 - 14)
     else this.innerBounds.set(x0, y0, x1 + 1, y1 + 1)
-    const key = [style,x0,y0,x1,y1].join('/')
+    const extTracks = this.frontage?.tracks ?? []
+    const tracksKey = extTracks.length === 0 ? '' : extTracks
+      .map(t => `${t.vertical?1:0},${t.high?1:0},${t.lo},${t.hi},${t.cap},${t.z},${t.d},${t.span},${t.ballast?1:0},${t.power},${t.catenaryStyle},${t.railing},${t.mastSign}`)
+      .join(';')
+    const key = tracksKey ? [style,x0,y0,x1,y1,tracksKey].join('/') : [style,x0,y0,x1,y1].join('/')
     if (this.layout !== key) {
       this.clear()
       this.streets.clear()
       this.shops.clear()
       this.clearVerges()
-      // Only per-tile forest/verge geometries (id <= -2) depend on bounds/style;
+      // Only per-tile forest/verge/corridor geometries (id <= -2) depend on bounds/style/tracks;
       // retain shared architectural block/district geometries (id >= -1) across style switches.
       for (const [id, geo] of this.models) {
         if (id <= -2) {
@@ -226,10 +459,25 @@ export class CityBlocks extends THREE.Group {
         }
       }
       this.layout = key
-      this.row(x0-5,y1+6,x1+11-x0,0,style,{x0,y0,x1,y1})
-      this.row(x0-5,y0-5,y1+11-y0,1,style,{x0,y0,x1,y1})
-      this.row(x1+6,y0-5,x1+11-x0,2,style,{x0,y0,x1,y1})
-      this.row(x1+6,y1+6,y1+11-y0,3,style,{x0,y0,x1,y1})
+      const bySide: SideTrack[][] = [[], [], [], []]
+      for (const t of extTracks) {
+        let side: number, localLo: number, localHi: number, mastSign: 1 | -1
+        if (t.vertical && t.high) {
+          side = 0; localLo = t.lo - (x0 - 5); localHi = t.hi - (x0 - 5); mastSign = t.mastSign
+        } else if (!t.vertical && !t.high) {
+          side = 1; localLo = t.lo - (y0 - 5); localHi = t.hi - (y0 - 5); mastSign = t.mastSign
+        } else if (t.vertical && !t.high) {
+          side = 2; localLo = (x1 + 6) - t.hi; localHi = (x1 + 6) - t.lo; mastSign = t.mastSign === 1 ? -1 : 1
+        } else {
+          side = 3; localLo = (y1 + 6) - t.hi; localHi = (y1 + 6) - t.lo; mastSign = t.mastSign === 1 ? -1 : 1
+        }
+        const [cLo, cHi] = trackCorridorBounds({ lo: localLo, hi: localHi, span: t.span })
+        bySide[side]!.push({ ...t, mastSign, localLo, localHi, cLo, cHi })
+      }
+      this.row(x0-5,y1+6,x1+11-x0,0,style,{x0,y0,x1,y1},bySide[0]!)
+      this.row(x0-5,y0-5,y1+11-y0,1,style,{x0,y0,x1,y1},bySide[1]!)
+      this.row(x1+6,y0-5,x1+11-x0,2,style,{x0,y0,x1,y1},bySide[2]!)
+      this.row(x1+6,y1+6,y1+11-y0,3,style,{x0,y0,x1,y1},bySide[3]!)
       this.add(this.streets,this.shops)
     }
     for (const verge of this.verges) verge.update(camera)
@@ -250,7 +498,7 @@ export class CityBlocks extends THREE.Group {
     this.visible = true
   }
 
-  private row(x: number, y: number, length: number, side: number, style: SkyStyle, bounds: GroundBounds): void {
+  private row(x: number, y: number, length: number, side: number, style: SkyStyle, bounds: GroundBounds, sideTracks: readonly SideTrack[] = []): void {
     const group = new THREE.Group()
     group.rotation.z = side*Math.PI/2
     group.position.set(x,y,STREET_TOP)
@@ -260,6 +508,8 @@ export class CityBlocks extends THREE.Group {
     this.shops.add(shops)
     const {size, variants, blocks, districts} = kit
     const columns = Math.max(1, Math.round(length/size))
+    const allCorridors = mergeSpans(sideTracks.map(t => [t.cLo, t.cHi] as [number, number]))
+    const groundCorridors = mergeSpans(sideTracks.filter(t => t.z <= GROUND_TRACK_MAX_Z).map(t => [t.cLo, t.cHi] as [number, number]), 4)
     const place = (id: number, parts: number[] | THREE.BufferGeometry, cx: number, cy: number, scale: number, parent=group) => {
       if (!this.models.has(id)) this.models.set(id,Array.isArray(parts) ? model(parts,this.quality) : parts)
       const mesh = new THREE.Mesh(this.models.get(id),this.facade)
@@ -283,7 +533,7 @@ export class CityBlocks extends THREE.Group {
         const cy = layer*size
         if (style==='trees') {
           const verge: FrontageProp[] = []
-          const tile = forestTile(cx,cy,scale,side,layer,col,columns,x,y,bounds,this.quality,verge)
+          const tile = forestTile(cx,cy,scale,side,layer,col,columns,x,y,bounds,this.quality,verge,allCorridors)
           const mesh = place(-2-this.models.size,tile,cx,cy,scale,street)
           if (this.mats && verge.length) this.verges.push(new FrontageProps(mesh,verge,null,this.mats,this.quality,m=>this.backdropMaterial(m)))
           continue
@@ -292,7 +542,33 @@ export class CityBlocks extends THREE.Group {
         const index = tier*variants+variant
         const district = districts[index]
         const {lots} = district
-        if (layer===0 && this.mats) {
+        const tileHitsCorridor = allCorridors.length > 0 && overlapsSpans(cx - 36 * scale, cx + 36 * scale, allCorridors, 3)
+        if (tileHitsCorridor) {
+          const filtered = filterDistrictParts(district[detail], cx, scale, allCorridors, groundCorridors)
+          if (layer === 0 && this.mats) {
+            const offsets: number[] = []
+            const tile = model(filtered.parts, this.quality, offsets)
+            const mesh = place(-2 - this.models.size, tile, cx, cy, scale, street)
+            const verge: FrontageProp[] = []
+            for (const p of district[planting]) {
+              const wx = cx + p.x * scale
+              const halfW = p.kind === 'grass'
+                ? (Math.abs(p.angle) < 0.5 ? p.scale * 0.5 * scale : (p.depth ?? 1.9) * 0.5 * scale) + 0.8
+                : 2.2
+              if (overlapsSpans(wx - halfW, wx + halfW, allCorridors)) continue
+              verge.push({
+                ...p,
+                start: offsets[filtered.partMap[p.start]!] ?? 0,
+                end: offsets[filtered.partMap[p.end]!] ?? 0,
+              } as FrontageProp)
+            }
+            if (verge.length) this.verges.push(new FrontageProps(mesh, verge, null, this.mats, this.quality, m => this.backdropMaterial(m)))
+          } else {
+            const tile = model(filtered.parts, this.quality)
+            const mesh = place(-2 - this.models.size, tile, cx, cy, scale, layer === 0 ? street : group)
+            if (layer > 0) mesh.name = ''
+          }
+        } else if (layer===0 && this.mats) {
           // Only the nearest tiles need independent, writable tree indices.
           const offsets: number[] = []
           const tile = model(district[detail],this.quality,offsets)
@@ -304,11 +580,25 @@ export class CityBlocks extends THREE.Group {
         }
         for (let i=0; i<lots.length; i+=4) {
           const id = lots[i]
-          const shop = place(id,blocks[id][detail],cx+lots[i+1]*scale,cy+lots[i+2],scale*lots[i+3],i<8 ? shops : group)
+          const lotCx = cx + lots[i+1]*scale
+          const lotScale = scale * lots[i+3]
+          if (allCorridors.length > 0) {
+            const halfW = ((blocks[id].parts[3] ?? 2400) / 100 + 1.4) * 0.5 * lotScale
+            if (overlapsSpans(lotCx - halfW, lotCx + halfW, allCorridors, 1.5)) continue
+          }
+          const shop = place(id,blocks[id][detail],lotCx,cy+lots[i+2],lotScale,i<8 ? shops : group)
           const shrubs = blocks[id][planting]
           if (this.mats && i<8 && shrubs?.length)
             this.verges.push(new FrontageProps(shop,shrubs as FrontageProp[],null,this.mats,this.quality,m=>this.backdropMaterial(m)))
         }
+      }
+    }
+    if (sideTracks.length > 0) {
+      const reach = Math.ceil(PHOTO_DEPTH / size) * size
+      const trackParts = buildSideTrackParts(sideTracks, style, reach, this.quality)
+      if (trackParts.length > 0) {
+        const mesh = place(-2 - this.models.size, model(trackParts, this.quality), 0, 0, 1, street)
+        mesh.name = 'Backdrop tracks'
       }
     }
   }

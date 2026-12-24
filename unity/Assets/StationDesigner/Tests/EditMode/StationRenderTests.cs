@@ -591,6 +591,85 @@ public class StationRenderTests {
         }
     }
 
+    [TestCase("cbd")]
+    [TestCase("apartments")]
+    [TestCase("trees")]
+    public void HideUiPanoramaExtendsGroundAndBridgeTracksAndClearsCorridorBuildings(string style) {
+        var go = new GameObject("track backdrop test", typeof(Camera));
+        var camera = go.GetComponent<Camera>();
+        var saved = Snapshot();
+        var original = ModelDetailTiers.Active;
+        static StationModuleRecord Track(string id, int x, int y, int z, int rot, int w, int d,
+            string power, string catStyle, string bed, string railing, string stopper) {
+            var cfg = new ModuleConfig(new System.Collections.Generic.Dictionary<string, string> {
+                ["line"] = "1",
+                ["power"] = power,
+                ["catenaryStyle"] = catStyle,
+                ["bridge"] = "true",
+                ["trackBed"] = bed,
+                ["bridgeRailing"] = railing,
+                ["bridgeStopper"] = stopper,
+            });
+            var facts = new ModuleFacts {
+                Id = id, Type = "track", X = x, Y = y, Z = z, Rotation = rot, Width = w, Depth = d, Config = cfg,
+            };
+            return new StationModuleRecord(id, "track", x, y, z, rot, w, d, 1, false, null, null, null, "{}", facts);
+        }
+        var groundTrack = Track("gt", 0, 0, 1, 1, 20, 3, "catenary", "gantry", "ballast", "none", "start");
+        var bridgeTrack = Track("bt", 12, 6, 11, 0, 16, 3, "third-rail", "gantry", "concrete", "sound-barrier-half", "start");
+        var underRoad = new StationModuleRecord("ur", "road", 29, 4, 0, 2, 6, 10, 1, false, null, null, null, "{}", null);
+        var cells = new[] {
+            new StationCellRecord(0, 20, 0, "block", "solid", null, new[] { "painted-ground" }, null, null, "{}"),
+            new StationCellRecord(0, 21, 0, "block", "solid", null, new[] { "painted-ground" }, null, null, "{}"),
+        };
+        StationIndex MakeIndex(params StationModuleRecord[] mods) => new StationIndex(new StationDocument(
+            "test", "", "guangzhou", 1, 0, 5, default, cells, mods, null, 0, 0, StationSource.None, "", ""));
+        try {
+            ModelDetailTiers.Active = ModelDetailTier.High;
+            using var sky = new StationSkySystem { ExtendGround = true };
+            sky.SetStyle(style);
+            camera.transform.SetPositionAndRotation(new Vector3(0, 18, -40), Quaternion.LookRotation(new Vector3(0.2f, -0.3f, 1f), Vector3.up));
+            sky.SetGroundWindow(MakeIndex(groundTrack, bridgeTrack, underRoad));
+            sky.Update(camera, true);
+
+            var tracks = Resources.FindObjectsOfTypeAll<MeshFilter>()
+                .Where(f => f.name == "Backdrop tracks" && f.gameObject.activeInHierarchy).ToArray();
+            Assert.AreEqual(2, tracks.Length, style + ": north ground track and east bridge track both extend");
+            foreach (var tf in tracks) {
+                Assert.IsNull(tf.GetComponent<Collider>(), style + ": backdrop tracks are non-pickable");
+                Assert.Greater(tf.sharedMesh.bounds.max.z, 400f, style + ": extended track reaches the horizon");
+            }
+            Assert.IsTrue(tracks.Any(tf => tf.sharedMesh.bounds.max.y > 11f), style + ": elevated bridge keeps viaduct height");
+
+            if (style != "trees") {
+                foreach (var shopGroup in Resources.FindObjectsOfTypeAll<Transform>().Where(t => t.name == "Panorama shops" && t.gameObject.activeInHierarchy)) {
+                    foreach (var mr in shopGroup.GetComponentsInChildren<MeshRenderer>()) {
+                        var b = mr.bounds;
+                        if (b.min.z > 20f) {
+                            Assert.IsTrue(b.max.x <= -2f || b.min.x >= 1f, style + ": north shop clears ground track corridor");
+                        }
+                        if (b.min.x > 35f) {
+                            Assert.IsTrue(b.max.z <= 5.5f || b.min.z >= 9.5f, style + ": east shop clears bridge track corridor");
+                        }
+                    }
+                }
+            }
+
+            // Capping the bridge track removes its backdrop extension inside the same window.
+            var cappedBridge = Track("bt", 12, 6, 11, 0, 16, 3, "third-rail", "gantry", "concrete", "sound-barrier-half", "end");
+            sky.SetGroundWindow(MakeIndex(groundTrack, cappedBridge, underRoad));
+            sky.Update(camera, true);
+            var afterCap = Resources.FindObjectsOfTypeAll<MeshFilter>()
+                .Where(f => f.name == "Backdrop tracks" && f.gameObject.activeInHierarchy).ToArray();
+            Assert.IsFalse(afterCap.Any(tf => tf.sharedMesh.bounds.max.y > 11f && tf.transform.parent.rotation.eulerAngles.y > 180f),
+                style + ": capping east bridge end stops east extension");
+        } finally {
+            ModelDetailTiers.Active = original;
+            Restore(saved);
+            Object.DestroyImmediate(go);
+        }
+    }
+
     static Color32 RenderCenterPixel(Camera camera, RenderTexture rt, Texture2D readback,
         Vector3 forward, Vector3 up, bool orthographic, float cameraHeight = 0f, StationSkySystem sky = null) {
         camera.orthographic = orthographic;

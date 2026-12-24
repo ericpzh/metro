@@ -49,11 +49,132 @@ test('frontage uses surface limits and connects only unobstructed outer road end
 test('Tanwei joins both ends of the main boulevard and the two clear perpendicular streets', () => {
   const station = JSON.parse(readFileSync(new URL('../src/data/tanwei-station.json',import.meta.url),'utf8'))
   const before = JSON.stringify(station)
-  const {links} = stationFrontage(station)
+  const {links,tracks} = stationFrontage(station)
   assert.deepEqual(links.map(l=>[l.vertical,l.high,l.lo,l.hi]),[
     [true,false,-26,-20],[true,false,32,38],[false,false,15,27],[false,true,15,27],
   ])
+  assert.deepEqual(
+    tracks.map(t=>[t.vertical,t.high,t.lo,t.hi,t.cap,t.z,t.railing]).sort((a,b)=>(a[1]-b[1])||(a[2]-b[2])),
+    [
+      [false,false,-9,-6,-90,11,'sound-barrier-half'],
+      [false,false,6,9,-90,11,'sound-barrier-half'],
+      [false,true,-9,-6,91,11,'sound-barrier-half'],
+      [false,true,6,9,91,11,'sound-barrier-half'],
+    ],
+  )
   assert.equal(JSON.stringify(station)===before,true)
+})
+
+test('ground and bridge tracks extend into the backdrop and clear corridor buildings and forest hills', () => {
+  const trackA = {
+    type:'track', id:'ta', x:0, y:0, z:1, w:20, d:3, rot:1,
+    cfg:{ line:'1', power:'catenary', catenaryStyle:'gantry', bridge:true, trackBed:'ballast', bridgeRailing:'none', bridgeStopper:'start' },
+  }
+  const trackB = {
+    type:'track', id:'tb', x:5, y:0, z:1, w:20, d:3, rot:1,
+    cfg:{ line:'1', power:'catenary', catenaryStyle:'gantry', bridge:true, trackBed:'ballast', bridgeRailing:'none' },
+  }
+  const bridge = {
+    type:'track', id:'br', x:12, y:6, z:11, w:16, d:3, rot:0,
+    cfg:{ line:'2', power:'third-rail', bridge:true, bridgeRailing:'sound-barrier-half', bridgeStopper:'start' },
+  }
+  const tunnel = {
+    type:'track', id:'tu', x:-12, y:0, z:1, w:16, d:3, rot:1,
+    cfg:{ line:'1', power:'catenary', tunnel:true },
+  }
+  // Road below the elevated bridge on the east side must not block the bridge.
+  const underRoad = { type:'road', id:'ur', x:29, y:4, z:0, rot:2, w:6, d:10, cfg:{ direction:'two-way' } }
+  // Painted ground past the north track ends must not block ground track extension;
+  // a wall at the south end of trackB blocks that south end.
+  const cells = [
+    { x:-1, y:20, z:0, fill:'solid', finish:'floor.gravel', tag:'painted-ground' },
+    { x:4, y:20, z:0, fill:'solid', finish:'floor.gravel', tag:'painted-ground' },
+    { x:3, y:-2, z:1, fill:'solid' },
+    { x:4, y:-2, z:2, fill:'solid' },
+  ]
+  const station = { cells, modules:[trackA, trackB, bridge, tunnel, underRoad] }
+  const plan = stationFrontage(station)
+  assert.deepEqual(
+    plan.tracks.map(t=>[t.vertical,t.high,t.lo,t.hi,t.z,t.ballast]).sort((a,b)=>(a[4]-b[4])||(a[2]-b[2])),
+    [
+      [true,true,-2,1,1,true],
+      [true,true,3,6,1,true],
+      [false,true,6,9,11,false],
+    ],
+  )
+  // An excavation hole in front of trackA's north end blocks only trackA.
+  const dugPlan = stationFrontage({ cells:[...cells, { x:0, y:22, z:0, fill:'void' }], modules:station.modules })
+  assert.equal(dugPlan.tracks.length, 2)
+
+  const camera = new PerspectiveCamera(60, 1.5, 0.5, 1000)
+  camera.position.set(0, -40, 20)
+  camera.lookAt(0, 10, 2)
+  camera.updateMatrixWorld()
+
+  for (const style of ['cbd', 'apartments', 'trees']) {
+    const city = new CityBlocks(new Vector4(), new Color())
+    city.update(style, plan.bounds, camera, station, 'high')
+    city.updateMatrixWorld()
+    const trackMeshes = []
+    city.traverse(o => { if (o.isMesh && o.name === 'Backdrop tracks') trackMeshes.push(o) })
+    assert.equal(trackMeshes.length, 2, `${style}: north ground tracks and east bridge track meshes`)
+    for (const m of trackMeshes) {
+      assert.deepEqual(new Raycaster().intersectObject(m), [])
+      m.geometry.computeBoundingBox()
+      assert.ok(m.geometry.boundingBox.max.y > 400, `${style}: extended tracks reach the horizon`)
+    }
+    const eastMesh = city.children[4].children[3].getObjectByName('Backdrop tracks')
+    assert.ok(eastMesh, `${style}: east bridge track sits on always-visible street group`)
+    eastMesh.geometry.computeBoundingBox()
+    assert.ok(eastMesh.geometry.boundingBox.max.z > 11, `${style}: elevated bridge track keeps viaduct height`)
+
+    if (style !== 'trees') {
+      // No shop building on the north or east side may intrude into the extended rail corridors.
+      const northShops = city.children[5].children[0]
+      for (const shop of northShops.children) {
+        shop.geometry.computeBoundingBox()
+        const world = shop.geometry.boundingBox.clone().applyMatrix4(shop.matrixWorld)
+        assert.ok(world.max.x <= -2 || world.min.x >= 6, `${style}: north shop clears ground tracks [${world.min.x}, ${world.max.x}]`)
+      }
+      const eastShops = city.children[5].children[3]
+      for (const shop of eastShops.children) {
+        shop.geometry.computeBoundingBox()
+        const world = shop.geometry.boundingBox.clone().applyMatrix4(shop.matrixWorld)
+        assert.ok(world.max.y <= 5.5 || world.min.y >= 9.5, `${style}: east shop clears elevated bridge [${world.min.y}, ${world.max.y}]`)
+      }
+    } else {
+      // Forest tiles cut terrain flat inside the north rail corridor.
+      const northStreet = city.children[4].children[0]
+      for (const obj of northStreet.children) {
+        if (!obj.isMesh || obj.name !== 'Forest tile') continue
+        const pos = obj.geometry.getAttribute('position')
+        const pt = new Vector3()
+        for (let i = 0; i < pos.count; i++) {
+          pt.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld)
+          if (pt.x >= -1.5 && pt.x <= 5.5 && pt.y > plan.bounds.y1 + 12) {
+            assert.ok(pt.z <= 1.25, `forest corridor vertex at (${pt.x.toFixed(1)},${pt.y.toFixed(1)}) stays flat, got z=${pt.z}`)
+          }
+        }
+      }
+    }
+
+    // Rebuilding inside the same bounds when north/east ends are capped removes them and opens south/west ends.
+    const capped = {
+      cells,
+      modules:[
+        { ...trackA, cfg:{ ...trackA.cfg, bridgeStopper:'end' } },
+        { ...trackB, cfg:{ ...trackB.cfg, bridgeStopper:'end' } },
+        { ...bridge, cfg:{ ...bridge.cfg, bridgeStopper:'end' } },
+        tunnel, underRoad,
+      ],
+    }
+    city.update(style, plan.bounds, camera, capped, 'high')
+    assert.equal(city.children[4].children[0].getObjectByName('Backdrop tracks'), undefined, `${style}: north end capped`)
+    assert.equal(city.children[4].children[3].getObjectByName('Backdrop tracks'), undefined, `${style}: east end capped`)
+    assert.ok(city.children[4].children[2].getObjectByName('Backdrop tracks'), `${style}: south end of trackA now open`)
+    assert.ok(city.children[4].children[1].getObjectByName('Backdrop tracks'), `${style}: west end of bridge now open`)
+    city.dispose()
+  }
 })
 
 test('Tanwei backdrop detail switches in place, releasing the previous meshes and preserving connections', t => {
