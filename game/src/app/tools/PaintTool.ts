@@ -28,6 +28,7 @@ import {
 } from '../../build/model.ts'
 import type { FromPaintPreviewWorker, ToPaintPreviewWorker } from './paintPreviewWorker.ts'
 import { MAX_PAINT_CELLS } from '../../sim/constants.ts'
+import { msg } from '../../sim/i18n.ts'
 import { DEFAULT_ROOF_FINISH, ROOF_THICKNESS, TRUSS_ROOF_BASE } from '../../sim/structures.ts'
 import { DEFAULT_MATERIAL, finishDef } from '../../sim/finishes.ts'
 import { hasRoundTunnel, tunnelBounds } from '../../sim/tunnel.ts'
@@ -35,7 +36,7 @@ import { rotateLocal } from '../../sim/track.ts'
 import type { Face, FinishId, Module } from '../../sim/types.ts'
 import type { SceneRenderer } from '../../render/scene.ts'
 import { useStore } from '../store.ts'
-import { dominantFace, faceTargets, planeCellCount, planeCells } from './geometry/faces.ts'
+import { dominantFace, faceTargets, planeCellCount, planeCells, planeDimensions } from './geometry/faces.ts'
 import { isMoved, LONG_PRESS_MS } from './geometry/pointer.ts'
 import { ToolController } from './ToolController.ts'
 import type { PaintDrag, PointerInfo } from './ToolContext.ts'
@@ -716,6 +717,9 @@ export class PaintTool extends ToolController {
       }
       scene.clearFaceGhost?.()
       scene.setModulePreview?.([previewRoof(stair)], info.button === 2, info.button === 2 ? undefined : finishDef(st.paintFinish).tint)
+      if (info.button === 2 || st.paintMode === 'single') {
+        this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
+      }
       return
     }
     if (stair && stair.type === 'stair') {
@@ -779,6 +783,7 @@ export class PaintTool extends ToolController {
       }
     } else {
       scene.setFaceGhost(faceTargets([hit.cell], face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), face, paintColour(info.button, st.paintFinish))
+      this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_1_m_width_1_m'))
     }
   }
 
@@ -804,6 +809,9 @@ export class PaintTool extends ToolController {
         )
       })
       scene.setCursor?.(target, true)
+      const dx = Math.abs(target[0] - p.anchor[0]) + 1
+      const dy = Math.abs(target[1] - p.anchor[1]) + 1
+      this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', dx, dy))
       return
     }
     // Over a stair/roof/pillar/track the brush finishes the **piece**, not the
@@ -843,6 +851,8 @@ export class PaintTool extends ToolController {
     this.lastHover = hit
     if (p?.active) {
       // The rectangle runs to the cell under the pointer, on the anchor plane.
+      const [du, dv] = planeDimensions(p.anchor, hit.cell, p.face)
+      this.ctx.showMeasure?.(info.clientX, info.clientY, msg('length_value_m_width_value_m', du, dv))
       if (planeCellCount(p.anchor, hit.cell, p.face) > MAX_PAINT_CELLS) {
         this.multiPlace.setNotice(true, MAX_PAINT_CELLS)
         scene.setFaceGhost(faceTargets([p.anchor], p.face, this.ctx.solids(), this.ctx.thins(), this.ctx.slopes?.()), p.face, paintColour(2, st.paintFinish))
@@ -868,6 +878,7 @@ export class PaintTool extends ToolController {
     this.cancelPreview()
     const p = this.ctx.paint?.current ?? null
     if (this.ctx.paint) this.ctx.paint.current = null
+    if (p?.active) this.ctx.clearMeasure?.()
     if (p?.active && p.roofId) {
       this.ctx.scene()?.setModulePreview?.(null)
       const st = useStore.getState()

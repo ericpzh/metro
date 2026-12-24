@@ -5,8 +5,10 @@ import {
   MEASURE_OFFSET,
   measurePosition,
   measureText,
+  paintMeasureText,
   surfaceMeasureText,
   wantsMeasure,
+  wantsPaintMeasure,
   wantsSurfaceMeasure,
 } from '../../game/src/unity-ui/pointerMeasure.ts'
 
@@ -53,4 +55,15 @@ test('pavement and grass drags format their footprint in metres like blocks', ()
   assert.equal(surfaceMeasureText({ type: 'sidewalk', measure: { length: 4, width: 3 } }, 'zh'), '4 × 3 米')
   assert.equal(surfaceMeasureText({ type: 'lawn', measure: { length: 4, width: 3 } }, 'en'), '4 × 3 m')
   assert.equal(surfaceMeasureText({ type: 'sidewalk' }, 'en'), '')
+})
+
+test('material paint drags format their rectangle in metres and stay hidden on hover or pick', () => {
+  assert.equal(wantsPaintMeasure({ mode: 'single', measure: { length: 4, width: 3 } }), true)
+  assert.equal(wantsPaintMeasure({ mode: 'erase', measure: { length: 2, width: 5 } }), true)
+  assert.equal(wantsPaintMeasure({ mode: 'single' }), false)
+  assert.equal(wantsPaintMeasure({ mode: 'pick', measure: { length: 1, width: 1 } }), false)
+  assert.equal(wantsPaintMeasure({ mode: 'single', measure: { length: 0, width: 3 } }), false)
+  assert.equal(paintMeasureText({ mode: 'single', measure: { length: 4, width: 3 } }, 'zh'), '4 × 3 米')
+  assert.equal(paintMeasureText({ mode: 'erase', measure: { length: 2, width: 5 } }, 'en'), '2 × 5 m')
+  assert.equal(paintMeasureText({ mode: 'single' }, 'en'), '')
 })

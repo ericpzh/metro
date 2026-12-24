@@ -455,3 +455,88 @@ test('PaintTool over-limit surface displays every explored cell in red instead o
   assert.equal(downRed.count, 30001, 'over-limit surface click must color every explored cell red')
   tool.clearHover()
 })
+
+test('PaintTool shows drag size numbers on floor, wall, and roof drags and clears on release', () => {
+  const cells = []
+  const solids = new Set()
+  for (let x = 0; x < 6; x++) {
+    for (let y = 0; y < 5; y++) {
+      cells.push({ x, y, z: 0, fill: 'solid' })
+      solids.add(cellKey(x, y, 0))
+    }
+  }
+  for (let y = 0; y < 4; y++) {
+    for (let z = 1; z <= 3; z++) {
+      cells.push({ x: 0, y, z, fill: 'solid' })
+      solids.add(cellKey(0, y, z))
+    }
+  }
+  const station = { cells, modules: [], lines: [], levelBase: 0, storeyHeight: 5 }
+  useStore.setState({ tool: 'paint', paintMode: 'single', paintFinish: 'floor.granite', station })
+
+  const measures = []
+  let cleared = 0
+  const mockScene = {
+    setFaceGhost: () => {},
+    clearFaceGhost: () => {},
+    setModulePreview: () => {},
+    setCursor: () => {},
+  }
+  const paintRef = { current: null }
+  const tool = new PaintTool({
+    scene: () => mockScene,
+    solids: () => solids,
+    thins: () => new Map(),
+    slopes: () => new Map(),
+    pickModule: () => null,
+    paint: paintRef,
+    showMeasure: (x, y, text) => measures.push({ x, y, text }),
+    clearMeasure: () => { cleared++ },
+    multiPlace: {
+      setNotice: () => {},
+      deferPreview: (_s, _k, fn) => fn(),
+      scheduleFrame: (_k, fn) => fn(),
+      cancel: () => {},
+    },
+  })
+
+  // Hover alone must not show size numbers.
+  tool.onMove({ clientX: 50, clientY: 60, button: 0, hit: { cell: [1, 1, 0], normal: [0, 0, 1], solid: true } })
+  assert.equal(measures.length, 0, 'hovering with paint tool must not show a drag measure')
+
+  // Floor (top face) press & drag: X × Y.
+  tool.onDown({
+    clientX: 100, clientY: 100, button: 0, preventDefault: () => {},
+    hit: { cell: [1, 1, 0], normal: [0, 0, 1], solid: true },
+  })
+  assert.equal(measures.length, 1)
+  assert.match(measures[0].text, /1.*1/)
+
+  tool.onMove({
+    clientX: 180, clientY: 150, button: 0,
+    hit: { cell: [4, 3, 0], normal: [0, 0, 1], solid: true },
+  })
+  assert.match(measures[measures.length - 1].text, /4.*3/)
+
+  tool.onUp({
+    clientX: 180, clientY: 150, button: 0,
+    hit: { cell: [4, 3, 0], normal: [0, 0, 1], solid: true },
+  })
+  assert.equal(cleared, 1, 'releasing a paint drag must clear the measure badge')
+
+  // Vertical wall (east face) press & drag: Y × Z.
+  tool.onDown({
+    clientX: 200, clientY: 200, button: 0, preventDefault: () => {},
+    hit: { cell: [0, 0, 1], normal: [1, 0, 0], solid: true },
+  })
+  tool.onMove({
+    clientX: 240, clientY: 160, button: 0,
+    hit: { cell: [0, 3, 3], normal: [1, 0, 0], solid: true },
+  })
+  assert.match(measures[measures.length - 1].text, /4.*3/)
+  tool.onUp({
+    clientX: 240, clientY: 160, button: 0,
+    hit: { cell: [0, 3, 3], normal: [1, 0, 0], solid: true },
+  })
+  assert.equal(cleared, 2)
+})

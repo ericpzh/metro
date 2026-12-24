@@ -30,6 +30,12 @@ export interface SurfacePayload {
   measure?: CellsMeasure | null
 }
 
+/** The `paint` object as the bridge carries it (material drag rectangle). */
+export interface PaintPayload {
+  mode?: string
+  measure?: CellsMeasure | null
+}
+
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0
 
@@ -43,6 +49,8 @@ const MEASURED_KINDS = new Set(['add', 'floor', 'ceiling', 'cut', 'erase', 'wall
 
 const MEASURED_SURFACES = new Set(['sidewalk', 'lawn'])
 
+const MEASURED_PAINT_MODES = new Set(['single', 'erase', 'volume', 'surface'])
+
 /** True when this `cells` payload is a footprint the pointer should label. */
 export function wantsMeasure(cells: CellsPayload | null | undefined): boolean {
   if (!cells || typeof cells.kind !== 'string' || !MEASURED_KINDS.has(cells.kind)) return false
@@ -54,6 +62,13 @@ export function wantsMeasure(cells: CellsPayload | null | undefined): boolean {
 export function wantsSurfaceMeasure(surface: SurfacePayload | null | undefined): boolean {
   if (!surface || typeof surface.type !== 'string' || !MEASURED_SURFACES.has(surface.type)) return false
   const measure = surface.measure
+  return !!measure && isCount(measure.length) && isCount(measure.width)
+}
+
+/** True when this `paint` payload is an active material drag footprint to label. */
+export function wantsPaintMeasure(paint: PaintPayload | null | undefined): boolean {
+  if (!paint || typeof paint.mode !== 'string' || !MEASURED_PAINT_MODES.has(paint.mode)) return false
+  const measure = paint.measure
   return !!measure && isCount(measure.length) && isCount(measure.width)
 }
 
@@ -76,6 +91,12 @@ export function measureText(cells: CellsPayload | null | undefined, language: 'z
 export function surfaceMeasureText(surface: SurfacePayload | null | undefined, language: 'zh' | 'en' = 'zh'): string {
   if (!surface || !wantsSurfaceMeasure(surface)) return ''
   return formatMeasure(surface.measure!, language)
+}
+
+/** The label's words for an active material (`paint`) drag. */
+export function paintMeasureText(paint: PaintPayload | null | undefined, language: 'zh' | 'en' = 'zh'): string {
+  if (!paint || !wantsPaintMeasure(paint)) return ''
+  return formatMeasure(paint.measure!, language)
 }
 
 /**

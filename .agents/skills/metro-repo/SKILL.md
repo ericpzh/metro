@@ -88,6 +88,19 @@ near street tile independent tree indices. Keep shop meshes shared because
 planter shrubs add foliage without changing indices. Web restores the original
 indices beyond the 5 m hysteresis band. Unity builds the full planted border
 once per layout and tier without a distance cutoff.
+Haze all background geometry and close-up backdrop props (frontage/verge/shop
+trees, bushes, benches, and grass via cloned materials with `onBeforeCompile` in
+Web `CityBlocks.ts`/`FrontageProps.ts` and `StationVisibilityPalette.Backdrop` +
+`_BackdropHaze = 1` on `StationFinish.shader`/`StationGrass.shader` in Unity
+`StationCityBlocks.cs`/`StationFrontageProps.cs`) using the same station-edge
+world-distance ramp from `0%` at `_StationBackdropInner`/`innerBounds`
+(`(1 - exp(-outDist * 0.0085)) * lerp(0.55, 1, smoothstep(0, 18, outDist))`
+reaching `1` over `0.55..0.96` of the `440 m` depth limit) composed on top of
+standard scene fog (`MixFog` in `StationCityBlocks.shader` with `_DepthLimit`
+refreshed every `Update` and declared in `Properties`), and tag the frontage
+apron slab (`paint = 10` in `StationFrontage.ts`/`StationFrontage.cs`) to feather
+its inner `0..5.5 m` smoothly out of the station concrete tone so no seam line
+appears at the station boundary.
 
 Check camera height on every panorama update, including frames where time and
 style stay fixed. Use Web camera Z against `STREET_TOP` and Unity camera Y
@@ -721,8 +734,17 @@ For elevator (`lift`) signage, stickers, and round push buttons, keep Web (`game
     on commit (`over-limit` / `drag_area_too_large`), and return/flush all explored
     cells (`limit + 1`) so hover and click previews color the entire explored
     surface red rather than a single cell.
+  - **Drag-rectangle size numbers**: Keep material drag size badges in lockstep
+    across Web (`app/tools/geometry/faces.ts` `planeDimensions` + `PaintTool.ts`
+    `showMeasure` / `clearMeasure` on horizontal `top`/`bottom`, vertical `e`/`w`
+    and `n`/`s`, and roof drags) and Unity (`StationPaintTool.cs`
+    `StationPaintPreview.Length`/`Width` + `PlaneMeasure` + `measure: { length, width }`
+    JSON + `game/src/unity-ui/pointerMeasure.ts` `wantsPaintMeasure`/`paintMeasureText`
+    + `game/src/unity-ui/main.tsx`), keeping hover and non-rectangle `pick`/`surface`
+    previews unmeasured.
 - Verify with `game/test/surfaces.test.mjs`, `game/test/paint-mode.test.mjs`,
-  and Unity EditMode filters `WholeWallFlood` and `StationCellPlannerTests`.
+  `unity/tests/pointer-measure.test.mjs`, and Unity EditMode filters
+  `WholeWallFlood`, `StationCellPlannerTests`, and `StationCellToolTests`.
 
 ### Bilingual URL-Pinned i18n
 

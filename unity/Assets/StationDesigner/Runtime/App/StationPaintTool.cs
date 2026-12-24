@@ -30,6 +30,9 @@ namespace Metro.App {
         public string PillarId = "";
         /// <summary>A stable code when the whole gesture is refused (`no-face`, `not-a-block`, `over-limit`).</summary>
         public string Notice = "";
+        /// <summary>Dragged rectangle size in metres (`Length × Width`), zero on hover or non-rect modes.</summary>
+        public int Length;
+        public int Width;
         /// <summary>Monotonic counter incremented when progressive batches append to this preview.</summary>
         public int Version;
 
@@ -44,6 +47,9 @@ namespace Metro.App {
                 ["anchor"] = new JArray(Anchor.X, Anchor.Y, Anchor.Z),
                 ["notice"] = Notice ?? "",
             };
+            if (Length > 0 && Width > 0) {
+                json["measure"] = new JObject { ["length"] = Length, ["width"] = Width };
+            }
             if (TunnelId.Length > 0) json["moduleId"] = TunnelId;
             else if (PillarId.Length > 0) json["moduleId"] = PillarId;
             if (RoofIds.Count > 0) json["roofIds"] = new JArray(RoofIds);
@@ -476,7 +482,8 @@ namespace Metro.App {
                     RoofVariant = hit.Module.Config.Text("variant"),
                     RoofPlateSnap = hit.Module.Config.Text("plateSnap"),
                 };
-                preview = RoofPreview(anchor, mode, finish, new[] { hit.Module.Id });
+                int roofMeasure = mode == "single" || mode == "erase" ? 1 : 0;
+                preview = RoofPreview(anchor, mode, finish, new[] { hit.Module.Id }, roofMeasure, roofMeasure);
                 StationEditSession.Paint = preview;
                 return true;
             }
@@ -548,10 +555,21 @@ namespace Metro.App {
                 if (anchorRoof == null) return;
                 gesture.Shift = (pointer.Modifiers & StationPointerModifiers.Shift) != 0;
                 gesture.Dragging = IsDeliberate(gesture, pointer);
-                var roofIds = gesture.Dragging
-                    ? RoofsInRect(host.Index, anchorRoof, gesture.Anchor, ResolveRoofTarget(gesture, hit, ray))
-                    : new List<string> { gesture.RoofId };
-                preview = RoofPreview(gesture.Anchor, gesture.Mode, gesture.Finish, roofIds);
+                int roofLength = 0, roofWidth = 0;
+                List<string> roofIds;
+                if (gesture.Dragging) {
+                    var target = ResolveRoofTarget(gesture, hit, ray);
+                    roofIds = RoofsInRect(host.Index, anchorRoof, gesture.Anchor, target);
+                    roofLength = Math.Abs(target.X - gesture.Anchor.X) + 1;
+                    roofWidth = Math.Abs(target.Y - gesture.Anchor.Y) + 1;
+                } else {
+                    roofIds = new List<string> { gesture.RoofId };
+                    if (gesture.Mode == "single" || gesture.Mode == "erase") {
+                        roofLength = 1;
+                        roofWidth = 1;
+                    }
+                }
+                preview = RoofPreview(gesture.Anchor, gesture.Mode, gesture.Finish, roofIds, roofLength, roofWidth);
                 StationEditSession.Paint = preview;
                 return;
             }
@@ -741,8 +759,10 @@ namespace Metro.App {
             }
             if (gesture.Dragging && hit != null && hit.HasCell &&
                 StationFinishEdits.PlaneCellCount(gesture.Anchor, new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z), gesture.Face) > StationFinishEdits.MaxPaintCells) {
+                PlaneMeasure(gesture.Anchor, new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z), gesture.Face, out int overLen, out int overWid);
                 preview = new StationPaintPreview {
                     Anchor = gesture.Anchor, Face = gesture.Face, Mode = gesture.Mode, Finish = gesture.Finish, Notice = "over-limit",
+                    Length = overLen, Width = overWid,
                 };
                 preview.Cells.Add(gesture.Anchor);
                 StationEditSession.Paint = preview;
@@ -750,8 +770,18 @@ namespace Metro.App {
             }
             var region = RegionFor(game, gesture, hit);
             var targets = StationFinishEdits.FaceTargets(game.Snapshot, region, gesture.Face);
+            int length = 0, width = 0;
+            if (gesture.Mode != "surface") {
+                if (gesture.Dragging && hit != null && hit.HasCell) {
+                    PlaneMeasure(gesture.Anchor, new StationCellKey(hit.Cell.X, hit.Cell.Y, hit.Cell.Z), gesture.Face, out length, out width);
+                } else if (gesture.Dragging || gesture.Mode == "single" || gesture.Mode == "erase") {
+                    length = 1;
+                    width = 1;
+                }
+            }
             preview = new StationPaintPreview {
                 Anchor = gesture.Anchor, Face = gesture.Face, Mode = gesture.Mode, Finish = gesture.Finish,
+                Length = length, Width = width,
             };
             if (targets.Count == 0) preview.Notice = "no-face";
             preview.Cells.AddRange(targets);
@@ -1042,15 +1072,36 @@ namespace Metro.App {
             Face = DominantFace(hit.ModuleNormal), Mode = mode, Finish = finish,
         };
 
-        static StationPaintPreview RoofPreview(StationCellKey anchor, string mode, string finish, IEnumerable<string> ids) {
+        static StationPaintPreview RoofPreview(StationCellKey anchor, string mode, string finish, IEnumerable<string> ids, int length = 0, int width = 0) {
             var p = new StationPaintPreview {
                 Anchor = anchor,
                 Face = StationFace.Top,
                 Mode = mode,
                 Finish = finish,
+                Length = length,
+                Width = width,
             };
             if (ids != null) p.RoofIds.AddRange(ids);
             return p;
+        }
+
+        static void PlaneMeasure(StationCellKey a, StationCellKey b, StationFace face, out int length, out int width) {
+            switch (face) {
+                case StationFace.Top:
+                case StationFace.Bottom:
+                    length = Math.Abs(b.X - a.X) + 1;
+                    width = Math.Abs(b.Y - a.Y) + 1;
+                    break;
+                case StationFace.E:
+                case StationFace.W:
+                    length = Math.Abs(b.Y - a.Y) + 1;
+                    width = Math.Abs(b.Z - a.Z) + 1;
+                    break;
+                default:
+                    length = Math.Abs(b.X - a.X) + 1;
+                    width = Math.Abs(b.Z - a.Z) + 1;
+                    break;
+            }
         }
 
         static float RoofPlaneZ(int anchorZ, string variant, string plateSnap) {

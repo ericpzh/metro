@@ -18,8 +18,10 @@ import type { ExampleStationId } from '../data/reference-station.ts'
 import {
   measurePosition,
   measureText,
+  paintMeasureText,
   surfaceMeasureText,
   type CellsPayload,
+  type PaintPayload,
   type SurfacePayload,
 } from './pointerMeasure.ts'
 import {
@@ -968,10 +970,14 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     pointerAt = { clientX: event.clientX, clientY: event.clientY }
   }
   canvas.addEventListener('pointermove', trackPointer, { passive: true })
-  const showMeasure = (cells: CellsPayload | null, surface: SurfacePayload | null = null): void => {
+  const showMeasure = (
+    cells: CellsPayload | null,
+    surface: SurfacePayload | null = null,
+    paint: PaintPayload | null = null,
+  ): void => {
     const english = document.documentElement.lang === 'en'
     const lang = english ? 'en' : 'zh'
-    const label = surfaceMeasureText(surface, lang) || measureText(cells, lang)
+    const label = surfaceMeasureText(surface, lang) || paintMeasureText(paint, lang) || measureText(cells, lang)
     if (!label) { measureChip.hidden = true; return }
     const at = measurePosition(pointerAt.clientX, pointerAt.clientY, canvas.getBoundingClientRect())
     measureChip.textContent = label
@@ -1121,6 +1127,7 @@ export function mountUnityUI(element: HTMLElement, canvas: HTMLCanvasElement): (
     showMeasure(
       (edit?.cells as CellsPayload | null | undefined) ?? null,
       (edit?.surface as SurfacePayload | null | undefined) ?? null,
+      (edit?.paint as PaintPayload | null | undefined) ?? null,
     )
     if (!edit) return
     // The pointer router's **build outcome** (`state.edit.notice`, plan 28 §4): a press the

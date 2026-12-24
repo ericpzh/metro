@@ -915,12 +915,59 @@ namespace Metro.EditModeTests {
             var far = StationCellFixture.Hit(3, 3, 0, true);
             StationPaintTool.Aim(host, far, StationPointerEvent.Synthetic(160, 160, 800, 600, timeMs: 220));
             Assert.AreEqual(4, StationPaintTool.Preview.Cells.Count, "a 2 × 2 rectangle");
+            Assert.AreEqual(2, StationPaintTool.Preview.Length, "drag length in metres");
+            Assert.AreEqual(2, StationPaintTool.Preview.Width, "drag width in metres");
+            var measure = StationPaintTool.Preview.ToJson()["measure"] as JObject;
+            Assert.IsNotNull(measure, "paint drag preview must publish measure JSON");
+            Assert.AreEqual(2, (int)measure["length"]);
+            Assert.AreEqual(2, (int)measure["width"]);
             Assert.IsTrue(StationPaintTool.Finish(host, far,
                 StationPointerEvent.Synthetic(160, 160, 800, 600, timeMs: 260), out var code, out reason), code ?? reason);
             foreach (var cell in new[] { (2, 2), (2, 3), (3, 2), (3, 3) }) {
                 Assert.AreEqual("floor.marble", host.Index.GetCell(cell.Item1, cell.Item2, 0).FinishOf("top"),
                     "painted " + cell);
             }
+        }
+
+        [Test]
+        public void APaintHoverHasNoMeasureWhileVerticalAndHorizontalDragsReportPlaneDimensions() {
+            StationToolSelection.TrySelect("paint", out _, out _);
+            StationToolSelection.ApplySettings(new JObject {
+                ["paintMode"] = "single", ["paintFinish"] = "wall.tile",
+            });
+            // Hover must not publish a drag measure.
+            var floorHover = StationCellFixture.Hit(2, 2, 0, true);
+            StationPaintTool.Aim(host, floorHover, StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0));
+            Assert.AreEqual(0, StationPaintTool.Preview.Length);
+            Assert.AreEqual(0, StationPaintTool.Preview.Width);
+            Assert.IsNull(StationPaintTool.Preview.ToJson()?["measure"]);
+
+            // Horizontal floor drag 4 × 3 (X × Y).
+            Assert.IsTrue(StationPaintTool.Begin(host, floorHover,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0), 0, out var reason), reason);
+            Assert.AreEqual(1, StationPaintTool.Preview.Length);
+            Assert.AreEqual(1, StationPaintTool.Preview.Width);
+            var floorFar = StationCellFixture.Hit(5, 4, 0, true);
+            StationPaintTool.Aim(host, floorFar, StationPointerEvent.Synthetic(180, 140, 800, 600, timeMs: 220));
+            Assert.AreEqual(4, StationPaintTool.Preview.Length);
+            Assert.AreEqual(3, StationPaintTool.Preview.Width);
+            StationPaintTool.Cancel();
+
+            // Vertical wall drag on east face: Y × Z.
+            var wallPatch = new StationCellPatch();
+            for (int y = 2; y <= 4; y++) {
+                for (int z = 1; z <= 3; z++) wallPatch.Add(StationCellWrite.Set(new StationCellKey(2, y, z), false));
+            }
+            Assert.IsTrue(StationEditSession.TryApplyCells(host, wallPatch, "wall", null, out _, out _));
+            StationPaintGame.Forget();
+            var wallDown = StationCellFixture.HitFace(2, 2, 1, StationFace.E, true);
+            Assert.IsTrue(StationPaintTool.Begin(host, wallDown,
+                StationPointerEvent.Synthetic(100, 100, 800, 600, timeMs: 0), 0, out reason), reason);
+            var wallFar = StationCellFixture.HitFace(2, 4, 3, StationFace.E, true);
+            StationPaintTool.Aim(host, wallFar, StationPointerEvent.Synthetic(180, 160, 800, 600, timeMs: 220));
+            Assert.AreEqual(3, StationPaintTool.Preview.Length);
+            Assert.AreEqual(3, StationPaintTool.Preview.Width);
+            StationPaintTool.Cancel();
         }
 
         [Test]
