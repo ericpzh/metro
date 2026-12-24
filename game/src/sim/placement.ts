@@ -3399,7 +3399,7 @@ export type EquipmentRefusal =
 const FLOOR_EQUIPMENT_BLOCK_CHECK = new Set([
   'gate', 'tvm', 'vending', 'bench', 'cubicle', 'sink', 'urinal',
   'bin', 'extinguisher', 'guidepost', 'busstop', 'clock', 'cctv',
-  'tv', 'sign', 'linemap', 'door', 'tunnel-fixture', 'exit-light',
+  'tv', 'sign', 'linemap', 'door', 'glass', 'tunnel-fixture', 'exit-light',
 ])
 
 const moduleByIdCache = new WeakMap<readonly Module[], Map<string, Module>>()

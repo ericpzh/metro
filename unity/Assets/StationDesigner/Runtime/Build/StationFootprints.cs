@@ -1995,11 +1995,10 @@ namespace Metro.Build {
         public static double BridgeBarrierTop(string railing) =>
             railing == "none" ? 0 : railing == "sound-barrier-half" ? 2 : railing == "sound-barrier" ? 3.5 : 1.29;
 
-        /// <summary>The wall-panel box: the run's AABB narrowed to one cell's depth on the wall side.</summary>
-        static StationBox WallPanelBox(StationModuleRecord m, IReadOnlyList<StationPoint> cells, double zLo, double zHi) {
+        /// <summary>The wall-panel box: the run's AABB narrowed to one strip on the wall side.</summary>
+        static StationBox WallPanelBox(StationModuleRecord m, IReadOnlyList<StationPoint> cells, double zLo, double zHi, double panelDepth = 0.25) {
             var box = StationBox.FromCells(cells, zLo, zHi);
             WallSide(m.Rotation, out var wx, out var wy);
-            const double panelDepth = 0.25;
             if (wx != 0)
                 return wx > 0
                     ? new StationBox(box.X1 - panelDepth, box.Y0, box.Z0, box.X1, box.Y1, box.Z1)
@@ -2013,28 +2012,12 @@ namespace Metro.Build {
         /// The housing of a 玻璃板: a **slab on an edge** rather than a cell. A short 玻璃板 is
         /// cladding bolted to the wall behind it, so its strip hugs the wall (`WallPanelBox`); a
         /// 玻璃幕墙 stands on the floor edge like a doorway, so its strip is the rotated leading
-        /// edge with no wall behind it (`GlassModel.ts`'s `edgeIn = GLASS_FRAME.depth / 2 − 0.5`
-        /// with a 0.1 m frame depth). Either way the air beside it stays the room's.
+        /// edge with no wall behind it (`GlassFrameDepth`). Either way the flush edge stays on an
+        /// exact cell boundary and the air beside it stays the room's.
         /// </summary>
         static StationBox GlassEnvelope(StationModuleRecord m, double height) {
             double z0 = m.ExactZ + 1;
-            if (!GlassStandsOnFloor(m.Config)) return WallPanelBox(m, Run(m), z0, z0 + height);
-            const double edgeIn = GlassFrameDepth * .5 - .5;
-            const double halfDepth = GlassFrameDepth * .5;
-            int run = Math.Max(1, m.Width > 0 ? m.Width : GlassSpec(m.Config).W);
-            double halfRun = run * .5;
-            RotateLocal(m.Rotation, (run - 1) * .5, edgeIn, out var centreX, out var centreY);
-            double cx = m.X + .5 + centreX, cy = m.Y + .5 + centreY;
-            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
-            var corners = new[] {
-                (-halfRun, -halfDepth), (halfRun, -halfDepth), (halfRun, halfDepth), (-halfRun, halfDepth),
-            };
-            foreach (var corner in corners) {
-                RotateLocal(m.Rotation, corner.Item1, corner.Item2, out var ox, out var oy);
-                x0 = Math.Min(x0, cx + ox); x1 = Math.Max(x1, cx + ox);
-                y0 = Math.Min(y0, cy + oy); y1 = Math.Max(y1, cy + oy);
-            }
-            return new StationBox(x0, y0, z0, x1, y1, z0 + height);
+            return WallPanelBox(m, Run(m), z0, z0 + height, GlassStandsOnFloor(m.Config) ? GlassFrameDepth : 0.25);
         }
 
         /// <summary>`GLASS_FRAME.depth`  every curtain member's stand-off from the wall.</summary>

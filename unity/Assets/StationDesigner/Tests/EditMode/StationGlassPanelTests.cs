@@ -742,6 +742,40 @@ namespace Metro.Tests {
         }
 
         [Test]
+        public void FloorStandingCurtainWallRefusesSolidBlockOverlapAndFitsFlushInOpening() {
+            // 2×4 opening at x = 1..2, y = 2 (y = 2 also exercises the former IEEE-754 edge underflow),
+            // framed by floor z = 0, lintel z = 5, jambs at x = 0 and x = 3..4, and back wall at y = 1.
+            var cells = new JArray();
+            for (int x = 0; x <= 4; x++) {
+                cells.Add(new JObject { ["x"] = x, ["y"] = 2, ["z"] = 0, ["fill"] = "solid" });
+                cells.Add(new JObject { ["x"] = x, ["y"] = 2, ["z"] = 5, ["fill"] = "solid" });
+                for (int z = 1; z <= 4; z++)
+                    cells.Add(new JObject { ["x"] = x, ["y"] = 1, ["z"] = z, ["fill"] = "solid" });
+            }
+            for (int z = 1; z <= 4; z++) {
+                cells.Add(new JObject { ["x"] = 0, ["y"] = 2, ["z"] = z, ["fill"] = "solid" });
+                cells.Add(new JObject { ["x"] = 3, ["y"] = 2, ["z"] = z, ["fill"] = "solid" });
+                cells.Add(new JObject { ["x"] = 4, ["y"] = 2, ["z"] = z, ["fill"] = "solid" });
+            }
+            var read = Read(Save(new JArray(), cells));
+
+            // Width 2 has anchor offset floor((2 - 1) / 2) = 0, so pointer x = 1 spans (1,2) and (2,2), fitting flush.
+            var fit = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 2, CurtainHeight = 4, Rotation = 0,
+                Hit = StationPlacementHit.FromSurface(new StationPoint(1.5, 2.01, 1), 0, 0, 1, true),
+            });
+            Assert.IsTrue(fit.Ok, "flush 2×4 curtain inside the opening should be allowed, got: " + fit.Reason);
+
+            // Pointer x = 2 spans (2,2) and (3,2), overlapping the solid jamb at x = 3.
+            var overlap = StationModulePlacement.Resolve(read.Index, new StationPlacementRequest {
+                ToolType = "curtain-wall", Width = 2, CurtainHeight = 4, Rotation = 0,
+                Hit = StationPlacementHit.FromSurface(new StationPoint(2.5, 2.01, 1), 0, 0, 1, true),
+            });
+            Assert.IsFalse(overlap.Ok, "curtain wall overlapping a solid block must be refused");
+            Assert.AreEqual("occupied", overlap.Reason);
+        }
+
+        [Test]
         public void GlassProbeStaysValidAcrossSameLevelSceneSwapAndEdits() {
             var reflType = GlassRuntimeType("StationGlassReflections");
             var sceneType = GlassRuntimeType("StationGlassScene");

@@ -402,7 +402,11 @@ and anchoring flipped multi-cell spans on the same cells, and stacked drag runs 
 `ToolContext.ts`, `MoveController.ts` and `StationFootprints.IsCurtainStackHost` /
 `CurtainStackHostTopZ` / `CurtainStackHostWidth` / `CurtainStackAlignForRot` /
 `CurtainStackLineMatches`, `StationEditPlanning.cs`, `StationCellTool.cs`,
-`StationPointerRouter.cs` in Unity), and
+`StationPointerRouter.cs` in Unity), enforce floor-standing `glass` (`curtain-wall`)
+solid-block collision in both Web (`FLOOR_EQUIPMENT_BLOCK_CHECK` in `sim/placement.ts`)
+and Unity (`BlockChecked` with `1e-9` epsilon in `StationEditPlanning.cs` plus
+exact-boundary `GlassEnvelope` via `WallPanelBox` in `StationFootprints.cs` so flush
+openings never false-collide from floating-point underflow), and
 export all 12 door GLBs (`door-{steel,wood,glass}-{1,2}` and `-h3`) plus prefabs and rigid LODs
 via `tools/unity-assets/export-opening.mjs`, `ReviewOpening.cs`, `catalogue.json`, and
 `build-runtime-views.mjs`. Verify with `game/test/door-panel.test.mjs`, `game/test/glass-panel.test.mjs`,

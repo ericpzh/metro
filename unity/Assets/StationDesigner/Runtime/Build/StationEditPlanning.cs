@@ -1293,7 +1293,7 @@ namespace Metro.Build {
         /// </summary>
         static readonly HashSet<string> BlockChecked = new HashSet<string>(StringComparer.Ordinal) {
             "gate", "tvm", "vending", "bench", "cubicle", "sink", "urinal",
-            "bin", "extinguisher", "exit-light", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door",
+            "bin", "extinguisher", "exit-light", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door", "glass",
             "tree", "desk", "busstop",
             "tactile", "floor-mark", "court", "stair", "roof",
             "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "rail-signal", "traffic-light", "street-lamp",
@@ -1830,16 +1830,17 @@ namespace Metro.Build {
             // ground it is about to open. A 楼梯块 is a solid box and keeps the block test.
             bool run = StationModuleFamilies.IsRamp(draft.Type) && !draft.Bool("block");
             if (!hung && !wall && !run && BlockChecked.Contains(draft.Type) && !box.IsEmpty) {
-                int minX = (int)Math.Floor(box.X0), maxX = (int)Math.Ceiling(box.X1) - 1;
-                int minY = (int)Math.Floor(box.Y0), maxY = (int)Math.Ceiling(box.Y1) - 1;
-                int minZ = (int)Math.Floor(box.Z0), maxZ = (int)Math.Ceiling(box.Z1) - 1;
+                const double eps = 1e-9;
+                int minX = (int)Math.Floor(box.X0 + eps), maxX = (int)Math.Ceiling(box.X1 - eps) - 1;
+                int minY = (int)Math.Floor(box.Y0 + eps), maxY = (int)Math.Ceiling(box.Y1 - eps) - 1;
+                int minZ = (int)Math.Floor(box.Z0 + eps), maxZ = (int)Math.Ceiling(box.Z1 - eps) - 1;
                 for (int cx = minX; cx <= maxX; cx++) {
                     for (int cy = minY; cy <= maxY; cy++) {
                         for (int cz = minZ; cz <= maxZ; cz++) {
                             var cell = index.GetCell(cx, cy, cz);
                             if (cell == null || !cell.IsSolid) continue;
                             var unit = new StationBox(cx, cy, cz, cx + 1, cy + 1, cz + 1);
-                            if (box.Overlaps(unit)) return "occupied";
+                            if (box.Overlaps(unit, eps)) return "occupied";
                         }
                     }
                 }

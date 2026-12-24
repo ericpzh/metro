@@ -1,4 +1,4 @@
-import { equipmentReason } from '../src/sim/placement.ts'
+import { equipmentReason, moveDropReason } from '../src/sim/placement.ts'
 // Glass panels (装饰 玻璃板, §5.7): short sizes clad a wall; the 4 m sizes stand on a floor edge.
 //
 // Two things make the piece what it is, and both are mechanical rather than
@@ -766,4 +766,36 @@ test('aiming a wall panel at a plain wall retains the top course in preview and 
   } finally {
     useStore.setState(before)
   }
+})
+
+test('floor-standing 玻璃幕墙 refuses placement or move overlapping solid blocks while fitting flush in an opening', () => {
+  // Floor at z = 0 across x = 0..4, y = 2, with solid wall jambs at x = 0 and x = 3 (z = 1..4),
+  // a lintel at z = 5, and an adjacent back wall at y = 1 (z = 1..4). That leaves a 2×4 m opening at x = 1..2, y = 2.
+  const cells = []
+  for (let x = 0; x <= 4; x++) {
+    cells.push({ x, y: 2, z: 0, fill: 'solid' })
+    cells.push({ x, y: 2, z: 5, fill: 'solid' })
+    for (let z = 1; z <= 4; z++) cells.push({ x, y: 1, z, fill: 'solid' })
+  }
+  for (let z = 1; z <= 4; z++) {
+    cells.push({ x: 0, y: 2, z, fill: 'solid' })
+    cells.push({ x: 3, y: 2, z, fill: 'solid' })
+    cells.push({ x: 4, y: 2, z, fill: 'solid' })
+  }
+
+  // Exact fit inside the 2×4 opening (touching floor, lintel, both jambs, and back wall at y = 1).
+  const flushFit = curtain(1, 2, 0, 0, 'fit', '2x4', 4)
+  assert.equal(equipmentReason(cells, [], flushFit), '', 'flush 2×4 curtain inside the opening is allowed')
+
+  // Shifted 1 m right: left half is in the opening, right half enters the concrete jamb at x = 3.
+  const overlapping = curtain(2, 2, 0, 0, 'overlap', '2x4', 4)
+  assert.equal(equipmentReason(cells, [], overlapping), 'occupied', 'curtain overlapping a solid wall block is refused')
+
+  // A 2 m tall curtain clears a lintel at z = 3 but collides with a block at z = 2.
+  const cellsLowBlock = [...cells, { x: 2, y: 2, z: 3, fill: 'solid' }]
+  assert.equal(equipmentReason(cellsLowBlock, [], curtain(1, 2, 0, 0, 'short', '2x4', 2)), '', '2 m curtain stays below a block at z = 3')
+  assert.equal(equipmentReason(cellsLowBlock, [], curtain(1, 2, 0, 0, 'tall', '2x4', 3)), 'occupied', '3 m curtain collides with a block at z = 3')
+
+  // Moving an existing curtain into the solid wall is refused too.
+  assert.notEqual(moveDropReason(cells, [flushFit], { ...flushFit, x: 2 }), '', 'moving a curtain into a solid wall is refused')
 })
