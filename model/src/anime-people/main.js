@@ -8,6 +8,8 @@ import {
   eligibleStaffCuts,
   hairLabelsForBody,
   hairColorByKey,
+  outfitSupportsBags,
+  outfitBagColorHex,
 } from './generator.js';
 import { AnimePeopleAssetStore, AnimeCharacterRig } from './loader.js';
 import { resolveLabContact } from './contact-rig.js';
@@ -187,14 +189,14 @@ function updateBlenderStatusBanner(catalog) {
   const navPill = $('#bc-nav-pill');
   if (!catalog?.status) return;
   const st = catalog.status;
-  const totalStaged = (st.stagedCounts?.hairs ?? 0) + (st.stagedCounts?.outfits ?? 0);
+  const totalStaged = (st.stagedCounts?.hairs ?? 0) + (st.stagedCounts?.outfits ?? 0) + (st.stagedCounts?.staff ?? 0);
   if (navPill) navPill.textContent = String(totalStaged);
   if (pill) {
     pill.textContent = st.blender?.available ? `Blender ${st.blender.version}` : 'Blender offline';
     pill.className = `status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}`;
   }
   if (sum) {
-    sum.textContent = `${st.stagedCounts.hairs} hairstyles · ${st.stagedCounts.outfits} outfits staged · ${st.sourceCounts.hairs}H/${st.sourceCounts.outfits}O .blend sources`;
+    sum.textContent = `${st.stagedCounts.hairs} hairs · ${st.stagedCounts.outfits} outfits · ${st.stagedCounts.staff ?? 0} staff staged · ${st.sourceCounts.hairs}H/${st.sourceCounts.outfits}O/${st.sourceCounts.staffPairs ?? 0}S sources`;
   }
 }
 
@@ -223,7 +225,7 @@ function syncUiFromSpec() {
 
   if (isStaff) {
     const info = manifest.staffCities[spec.city]?.[spec.role];
-    const allowedCuts = eligibleStaffCuts(manifest, spec.body, Boolean(info?.hasHat));
+    const allowedCuts = eligibleStaffCuts(manifest, spec.body, spec.role, Boolean(info?.hasHat));
     hairEl.replaceChildren(...allowedCuts.map(i => {
       const code = `${sexPrefix}${String(i + 1).padStart(2, '0')}`;
       return new Option(`${stagedHairs.has(code) ? '✦ ' : ''}${labels[i]}`, String(i));
@@ -247,15 +249,13 @@ function syncUiFromSpec() {
   }
 
   if (!isStaff) {
+    const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
     const stagedOutfits = new Set(
       (blenderCatalog?.outfits ?? [])
         .filter(o => o.blender?.variants?.[spec.body])
         .map(o => o.id)
     );
-    const baseEligible = eligibleOutfitsForBody(manifest, spec.body);
-    const eligibleIds = new Set(baseEligible.map(o => o.id));
-    const extraStaged = manifest.outfitDefs.filter(o => !eligibleIds.has(o.id) && stagedOutfits.has(o.id));
-    const eligible = [...baseEligible, ...extraStaged];
+    const eligible = eligibleOutfitsForBody(manifest, spec.body, activeBlenderCat);
     const outfitEl = $('#outfit');
     outfitEl.replaceChildren(...eligible.map(o => {
       const prefix = o.kind === 'streetwear' ? '★ ' : '';
@@ -267,20 +267,32 @@ function syncUiFromSpec() {
 
     const curOutfit = eligible.find(o => o.id === spec.outfitId);
     spec.hatCompressed = Boolean(curOutfit?.hasHat);
-    spec.bagColorHex = curOutfit?.bagColorHex ?? '#ffffff';
+    spec.bagColorHex = outfitBagColorHex(curOutfit, activeBlenderCat);
 
+    const canCarryBag = outfitSupportsBags(curOutfit, activeBlenderCat);
     const bagEl = $('#bag');
     bagEl.replaceChildren(...manifest.bags.map(b => new Option(BAG_LABELS[b] ?? b, b)));
-    bagEl.disabled = !curOutfit?.supportsBags;
-    if (!curOutfit?.supportsBags) spec.bagId = 'none';
+    bagEl.disabled = !canCarryBag;
+    if (!canCarryBag) spec.bagId = 'none';
     bagEl.value = spec.bagId;
   } else {
+    const stagedStaff = new Set(
+      (blenderCatalog?.staff ?? [])
+        .filter(s => s.blender?.variants?.[spec.body])
+        .map(s => s.id)
+    );
     const cityEl = $('#city');
-    cityEl.replaceChildren(...manifest.cities.map(c => new Option(CITY_LABELS[c] ?? c, c)));
+    cityEl.replaceChildren(...manifest.cities.map(c => {
+      const mark = stagedStaff.has(`${c}-${spec.role}`) ? '✦ ' : '';
+      return new Option(`${mark}${CITY_LABELS[c] ?? c}`, c);
+    }));
     cityEl.value = spec.city;
 
     const roleEl = $('#role');
-    roleEl.replaceChildren(...manifest.staffRoles.map(r => new Option(r.label, r.key)));
+    roleEl.replaceChildren(...manifest.staffRoles.map(r => {
+      const mark = stagedStaff.has(`${spec.city}-${r.key}`) ? '✦ ' : '';
+      return new Option(`${mark}${r.label}`, r.key);
+    }));
     roleEl.value = spec.role;
 
     const info = manifest.staffCities[spec.city]?.[spec.role];
@@ -300,7 +312,8 @@ function syncUiFromSpec() {
     $('#spec-tag').textContent = `Staff · ${bodyDef?.name ?? spec.body} · ${spec.city} ${spec.role} · ${hairCode} · Black`;
   } else {
     const outfitDef = manifest.outfitDefs.find(o => o.id === spec.outfitId);
-    const bagText = outfitDef?.supportsBags && spec.bagId !== 'none' ? ` · ${spec.bagId}` : '';
+    const canCarryBag = outfitSupportsBags(outfitDef, modelSource !== 'current' ? blenderCatalog : null);
+    const bagText = canCarryBag && spec.bagId !== 'none' ? ` · ${spec.bagId}` : '';
     $('#spec-tag').textContent = `Passenger · ${bodyDef?.name ?? spec.body} · ${outfitDef?.label ?? spec.outfitId}${bagText} · ${hairCode} (${swatch.label})`;
   }
 }
@@ -328,25 +341,30 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
     const activeHairCode = `${sexPrefix}${String(Number(spec.cutIndex || 0) + 1).padStart(2, '0')}`;
     const hairRow = [...(blenderCatalog?.femaleHairs ?? []), ...(blenderCatalog?.maleHairs ?? [])]
       .find(h => h.code === activeHairCode);
-    const outfitRow = spec.type !== 'staff'
-      ? (blenderCatalog?.outfits ?? []).find(o => o.id === spec.outfitId)
-      : null;
+    const outfitRow = spec.type === 'staff'
+      ? (blenderCatalog?.staff ?? []).find(s => s.id === `${spec.city}-${spec.role}`)
+      : (blenderCatalog?.outfits ?? []).find(o => o.id === spec.outfitId);
     const reHairBtn = $('#blender-reexport-hair');
     const reOutfitBtn = $('#blender-reexport-outfit');
     if (reHairBtn) {
       reHairBtn.disabled = !hairRow?.sourceBlend;
       reHairBtn.textContent = `↻ ${activeHairCode}`;
+      reHairBtn.dataset.kind = 'hair';
       reHairBtn.dataset.id = activeHairCode;
     }
     if (reOutfitBtn) {
       reOutfitBtn.disabled = !outfitRow?.sourceBlend;
-      reOutfitBtn.textContent = outfitRow ? `↻ ${outfitRow.id}` : '↻ Outfit';
+      reOutfitBtn.textContent = outfitRow ? `↻ ${outfitRow.id}` : (spec.type === 'staff' ? '↻ Staff' : '↻ Outfit');
+      reOutfitBtn.dataset.kind = spec.type === 'staff' ? 'staff' : 'outfit';
       reOutfitBtn.dataset.id = outfitRow?.id || '';
     }
 
     const hasCurrentOutfit = spec.type === 'staff'
       || manifest.outfitMeshes.some(o => o.body === spec.body && o.outfitId === spec.outfitId);
-    const currentSpec = hasCurrentOutfit ? spec : { ...spec, outfitId: 'tee-shorts' };
+    const currentDef = manifest.outfitDefs.find(o => o.id === (hasCurrentOutfit ? spec.outfitId : 'tee-shorts'));
+    const currentSpec = hasCurrentOutfit
+      ? { ...spec, bagId: currentDef?.supportsBags ? spec.bagId : 'none' }
+      : { ...spec, outfitId: 'tee-shorts', bagId: currentDef?.supportsBags ? spec.bagId : 'none' };
 
     if (modelSource === 'blender') {
       await rig.applySpec(spec, scene, resolved.overrides);
@@ -371,19 +389,20 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
     }
 
     poseCurrent();
-    const verts = (rig.bodyMesh?.geometry.attributes.position.count ?? 0)
-      + (rig.hairMesh?.geometry.attributes.position.count ?? 0)
-      + (rig.bagMesh?.geometry.attributes.position.count ?? 0);
+    const activeRig = modelSource === 'side-by-side' ? blenderRig : rig;
+    const verts = (activeRig.bodyMesh?.geometry.attributes.position.count ?? 0)
+      + (activeRig.hairMesh?.geometry.attributes.position.count ?? 0)
+      + (activeRig.bagMesh?.geometry.attributes.position.count ?? 0);
+    const currentLabel = hasCurrentOutfit ? 'Current' : 'Current (tee-shorts fallback)';
     const sourceTag = modelSource === 'current'
-      ? 'CURRENT PROCEDURAL'
+      ? (hasCurrentOutfit ? 'CURRENT PROCEDURAL' : 'CURRENT · tee-shorts fallback')
       : modelSource === 'side-by-side'
         ? (hasBlender
-          ? `SIDE-BY-SIDE · L:Current vs R:Blender (${blenderParts.join(' + ')})`
+          ? `SIDE-BY-SIDE · L:${currentLabel} vs R:Blender (${blenderParts.join(' + ')})`
           : 'SIDE-BY-SIDE · No staged Blender model for this slot yet')
         : (hasBlender
           ? `BLENDER STAGED (${blenderParts.join(' + ')})`
           : 'BLENDER (fallback to Current — no staged model for this slot)');
-    const activeRig = modelSource === 'side-by-side' ? blenderRig : rig;
     const bodyImg = activeRig.bodyMat?.uniforms?.uAtlas?.value?.image;
     const hairImg = activeRig.hairMat?.uniforms?.uAtlas?.value?.image;
     const texInfo = bodyImg
@@ -521,12 +540,14 @@ const blenderCompareBoard = createBlenderCompareBoard({
     updateBlenderStatusBanner(nextCatalog);
   },
   async onLoadInStudio(req) {
+    const activeCat = (req.source || 'side-by-side') !== 'current' ? blenderCatalog : null;
     if (req.kind === 'hair') {
       const hasStagedOutfit = Boolean(
         (blenderCatalog?.outfits ?? []).find(o => o.id === spec.outfitId)?.blender?.variants?.[req.body]
       );
       const nextOutfitId = hasStagedOutfit ? spec.outfitId : 'tee-shorts';
       const nextDef = manifest.outfitDefs.find(o => o.id === nextOutfitId);
+      const canBag = outfitSupportsBags(nextDef, activeCat);
       spec = {
         ...spec,
         type: 'passenger',
@@ -534,27 +555,61 @@ const blenderCompareBoard = createBlenderCompareBoard({
         cutIndex: req.cutIndex,
         outfitId: nextOutfitId,
         hatCompressed: false,
-        bagColorHex: nextDef?.bagColorHex ?? spec.bagColorHex,
-        bagId: nextDef?.supportsBags ? spec.bagId : 'none',
+        bagColorHex: outfitBagColorHex(nextDef, activeCat),
+        bagId: canBag ? (req.bagId ?? spec.bagId) : 'none',
       };
     } else if (req.kind === 'outfit') {
       const def = manifest.outfitDefs.find(o => o.id === req.outfitId);
+      const canBag = outfitSupportsBags(def, activeCat);
       spec = {
         ...spec,
         type: 'passenger',
         body: req.body,
         outfitId: req.outfitId,
         hatCompressed: Boolean(def?.hasHat),
-        bagColorHex: def?.bagColorHex ?? '#ffffff',
-        bagId: def?.supportsBags ? spec.bagId : 'none',
+        bagColorHex: outfitBagColorHex(def, activeCat),
+        bagId: canBag ? (req.bagId ?? spec.bagId) : 'none',
+      };
+    } else if (req.kind === 'staff') {
+      const targetBody = req.body === 'man' ? 'man' : 'woman';
+      const info = manifest.staffCities[req.city]?.[req.role];
+      const hasHat = Boolean(info?.hasHat);
+      const allowedCuts = eligibleStaffCuts(manifest, targetBody, req.role, hasHat);
+      const defaultCut = targetBody === 'woman'
+        ? (allowedCuts.includes(0) ? 0 : allowedCuts[0])
+        : (allowedCuts.includes(1) ? 1 : allowedCuts[0]);
+      spec = {
+        ...spec,
+        type: 'staff',
+        body: targetBody,
+        city: req.city,
+        role: req.role,
+        cutIndex: defaultCut,
+        hairColor: 'black',
+        hatCompressed: hasHat,
+        outfitId: null,
+        bagId: 'none',
+        bagColorHex: '#ffffff',
       };
     }
     setPageView('studio');
     await setModelSource(req.source || 'side-by-side', { bustCache: true });
+    if (req.actionId) {
+      setAction(req.actionId, false);
+      if (typeof req.time === 'number' && Number.isFinite(req.time)) {
+        playing = false;
+        $('#play').textContent = 'Play / 播放';
+        playTime = req.time;
+        poseCurrent();
+      }
+    }
     const h = rig.bodyDef?.baseHeightMetres ?? 1.65;
     if (req.kind === 'hair') {
       camera.position.set(0.0, h * 0.88, req.source === 'side-by-side' ? 2.1 : 1.45);
       controls.target.set(0.0, h * 0.80, 0.0);
+    } else if (req.actionId === 'Sit') {
+      camera.position.set(1.9, h * 0.62, 2.2);
+      controls.target.set(0.0, h * 0.42, 0.1);
     } else {
       camera.position.set(0.0, h * 0.65, req.source === 'side-by-side' ? 4.4 : 3.4);
       controls.target.set(0.0, h * 0.54, 0.0);
@@ -587,7 +642,8 @@ document.addEventListener('visibilitychange', () => {
 // UI Control Bindings
 $('#person-type').onchange = e => {
   const nextType = e.target.value;
-  spec = generateAnimePerson(manifest, { type: nextType, seed: ++seedCounter });
+  const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
+  spec = generateAnimePerson(manifest, { type: nextType, seed: ++seedCounter, blenderCatalog: activeBlenderCat });
   if (nextType === 'staff' && !getActionById(actionId).staffTask) {
     actionId = 'Walk';
   }
@@ -595,7 +651,8 @@ $('#person-type').onchange = e => {
 };
 
 $('#randomize').onclick = () => {
-  spec = generateAnimePerson(manifest, { type: spec.type, seed: ++seedCounter });
+  const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
+  spec = generateAnimePerson(manifest, { type: spec.type, seed: ++seedCounter, blenderCatalog: activeBlenderCat });
   applyCurrentSpec();
 };
 
@@ -611,13 +668,15 @@ $('#haircut').onchange = e => {
 
 $('#outfit').onchange = e => {
   const nextOutfit = e.target.value;
+  const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
   const outfit = manifest.outfitDefs.find(o => o.id === nextOutfit);
+  const canBag = outfitSupportsBags(outfit, activeBlenderCat);
   spec = {
     ...spec,
     outfitId: nextOutfit,
-    bagColorHex: outfit?.bagColorHex ?? '#ffffff',
+    bagColorHex: outfitBagColorHex(outfit, activeBlenderCat),
     hatCompressed: Boolean(outfit?.hasHat),
-    bagId: outfit?.supportsBags ? spec.bagId : 'none',
+    bagId: canBag ? spec.bagId : 'none',
   };
   applyCurrentSpec();
 };
@@ -716,7 +775,7 @@ async function runQuickReexport(btn, kind) {
   }
 }
 $('#blender-reexport-hair').onclick = e => runQuickReexport(e.currentTarget, 'hair');
-$('#blender-reexport-outfit').onclick = e => runQuickReexport(e.currentTarget, 'outfit');
+$('#blender-reexport-outfit').onclick = e => runQuickReexport(e.currentTarget, e.currentTarget.dataset.kind || 'outfit');
 
 $('#download').onclick = async () => {
   const btn = $('#download');
@@ -786,7 +845,8 @@ window.__animePeople = {
     return spec;
   },
   randomize(opts = {}) {
-    spec = generateAnimePerson(manifest, { type: spec.type, seed: ++seedCounter, ...opts });
+    const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
+    spec = generateAnimePerson(manifest, { type: spec.type, seed: ++seedCounter, blenderCatalog: activeBlenderCat, ...opts });
     return applyCurrentSpec();
   },
   selectAction(id, hand = '') {

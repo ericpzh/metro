@@ -603,42 +603,53 @@ def build_casual_shirt_atlas(
     # =========================================================================
     # ZONE E2: Crisp White Ribbed Casual Crew Socks
     # =========================================================================
+    # ZONE E2: Dark Slate-Navy Ribbed Dress Sock Bridge (clean smart-casual contrast!)
+    # =========================================================================
     sub, u, v = zone_slice(ZONE_SOCK)
-    sub[..., :3] = PAL["sock_white"]
+    sub[..., :3] = hex_rgb("#2C384B")
     sub[..., 3] = 1.0
     s_wave = np.cos(u * 24.0 * math.pi * 2.0)
-    blend_rgb(sub, smoothstep(-0.20, -0.90, s_wave) * 0.28, PAL["sock_shd"])
+    blend_rgb(sub, smoothstep(-0.20, -0.90, s_wave) * 0.30, hex_rgb("#1E2736"))
     apply_soft_fabric_weave(sub, u, v, strength=0.012, weave_freq_u=80.0, weave_freq_v=60.0, fleece_mottle=0.008, seed=71)
 
     # =========================================================================
-    # ZONE E3: Casual Off-White & Khaki-Suede Leather Court Sneakers (echoing casual-shirt.png!)
+    # ZONE E3: Warm Cognac-Chestnut Suede Derby Loafers (matching the brown leather belt!)
     # u=0.50 TOE FRONT, u=0.25/0.75 SIDES, u=0/1 HEEL, v=0 SOLE -> v=1 COLLAR
     # =========================================================================
     sub, u, v = zone_slice(ZONE_SHOE)
-    sub[..., :3] = PAL["shoe_upper"]
+    suede_lit = hex_rgb("#A6754D")
+    suede_mid = hex_rgb("#8C5D3A")
+    suede_shd = hex_rgb("#684126")
+    suede_ink = hex_rgb("#3A2212")
+    welt_col = hex_rgb("#4B311F")
+    sole_col = hex_rgb("#2A1D16")
+    sub[..., :3] = suede_mid
     sub[..., 3] = 1.0
-    blend_rgb(sub, (1.0 - smoothstep(0.10, 0.34, np.abs(u - 0.50))) * smoothstep(0.30, 0.74, v) * 0.55, PAL["shoe_lit"])
-    # Cream cupsole + dark charcoal-brown tread + crisp foxing line
-    blend_rgb(sub, 1.0 - smoothstep(0.27, 0.30, v), PAL["shoe_sole"])
-    blend_rgb(sub, 1.0 - smoothstep(0.08, 0.10, v), PAL["shoe_tread"])
-    blend_rgb(sub, (1.0 - smoothstep(0.010, 0.022, np.abs(v - 0.29))) * 0.78, PAL["khaki_ink"])
-    # Khaki-tan suede side court stripe & heel tab (signature casual-shirt.png accent!)
-    heel_tab = (1.0 - smoothstep(0.12, 0.16, np.minimum(u, 1.0 - u))) * smoothstep(0.32, 0.36, v) * (1.0 - smoothstep(0.84, 0.88, v))
-    blend_rgb(sub, heel_tab, PAL["shoe_khaki"])
-    for sgn_sw in (-1.0, 1.0):
-        u_a = 0.50 + sgn_sw * 0.18
-        u_b = 0.50 + sgn_sw * 0.38
-        d_sw = _sd_segment(u, v, u_a, 0.40, u_b, 0.54)
-        blend_rgb(sub, (1.0 - smoothstep(0.026, 0.038, d_sw)) * smoothstep(0.30, 0.33, v), PAL["shoe_khaki"])
-    # Clean sneaker tongue & horizontal grey-blue laces
-    tongue = (1.0 - smoothstep(0.105, 0.125, np.abs(u - 0.50))) * smoothstep(0.50, 0.54, v)
-    blend_rgb(sub, tongue * 0.55, PAL["shoe_shd"])
-    for lv in (0.58, 0.66, 0.74, 0.82):
-        dl = _sd_segment(u, v, 0.41, lv, 0.59, lv)
-        blend_rgb(sub, (1.0 - smoothstep(0.012, 0.022, dl)) * tongue, PAL["shoe_lace"])
-    # Dusty-blue padded ankle collar piping tying back to the chambray shirt!
-    collar = smoothstep(0.85, 0.89, v) * (1.0 - tongue)
-    blend_rgb(sub, collar, PAL["shoe_collar"])
+    # Warm top-down suede sheen on toe & vamp + deeper heel counter shading
+    blend_rgb(sub, (1.0 - smoothstep(0.10, 0.34, np.abs(u - 0.50))) * smoothstep(0.28, 0.72, v) * 0.60, suede_lit)
+    blend_rgb(sub, (1.0 - smoothstep(0.10, 0.24, np.minimum(u, 1.0 - u))) * 0.48, suede_shd)
+    # Dark stacked leather sole + warm stitched welt rim (v < 0.24)
+    blend_rgb(sub, 1.0 - smoothstep(0.22, 0.24, v), sole_col)
+    blend_rgb(sub, (1.0 - smoothstep(0.014, 0.026, np.abs(v - 0.245))) * 0.88, welt_col)
+    blend_rgb(sub, (1.0 - smoothstep(0.008, 0.016, np.abs(v - 0.265))) * 0.62, suede_ink)
+    # Subtle heel-block line on rear sole
+    heel_blk = (1.0 - smoothstep(0.24, 0.28, np.minimum(u, 1.0 - u))) * (1.0 - smoothstep(0.14, 0.17, v))
+    blend_rgb(sub, heel_blk * 0.55, hex_rgb("#1C130E"))
+    # Clean U-shaped moc-toe apron seam across vamp
+    u_rel = (u - 0.50) / 0.22
+    v_apron = 0.52 - 0.13 * np.clip(1.0 - u_rel * u_rel, 0.0, 1.0)
+    apron_m = (1.0 - smoothstep(0.008, 0.018, np.abs(v - v_apron))) * (1.0 - smoothstep(0.20, 0.23, np.abs(u - 0.50)))
+    blend_rgb(sub, apron_m * 0.72, suede_ink)
+    # Derby quarter lacing flaps + 3 dark brown dress eyelets/laces
+    tongue = (1.0 - smoothstep(0.09, 0.11, np.abs(u - 0.50))) * smoothstep(0.56, 0.60, v)
+    blend_rgb(sub, tongue * 0.55, suede_shd)
+    for lv in (0.64, 0.73, 0.82):
+        dl = _sd_segment(u, v, 0.42, lv, 0.58, lv)
+        blend_rgb(sub, (1.0 - smoothstep(0.010, 0.020, dl)) * tongue, suede_ink)
+    # Crisp dark-brown leather collar piping
+    collar = smoothstep(0.87, 0.91, v) * (1.0 - tongue * 0.6)
+    blend_rgb(sub, collar, suede_shd)
+    apply_soft_fabric_weave(sub, u, v, strength=0.016, weave_freq_u=90.0, weave_freq_v=40.0, fleece_mottle=0.012, seed=73)
 
     # Save 2048x2048 sRGB PNG cleanly
     old = bpy.data.images.get(out_path.stem)
@@ -1731,16 +1742,16 @@ def build_casual_shirt_male() -> dict[str, Any]:
             bone_names, make_foot_weight_fn(), closed_u=True, taper_val=0.22,
         )
 
-        # Casual Low-Top Leather Court Sneakers (100% Foot)
-        k_sh = 1.06
+        # Warm Cognac-Chestnut Suede Derby Loafers (sleek dress-casual silhouette, 100% Foot)
+        k_sh = 1.05
         shoe_levels = [
-            (0.000 * s, 0.041 * s * k_sh, 0.132 * s * k_sh, 0.045 * s * k_sh, 0.00),
-            (0.010 * s, 0.052 * s * k_sh, 0.150 * s * k_sh, 0.053 * s * k_sh, 0.10),
-            (0.026 * s, 0.054 * s * k_sh, 0.154 * s * k_sh, 0.055 * s * k_sh, 0.28),
-            (0.042 * s, 0.051 * s * k_sh, 0.138 * s * k_sh, 0.053 * s * k_sh, 0.46),
-            (0.060 * s, 0.047 * s * k_sh, 0.104 * s * k_sh, 0.050 * s * k_sh, 0.68),
-            (0.078 * s, 0.044 * s * k_sh, 0.070 * s * k_sh, 0.047 * s * k_sh, 0.86),
-            (0.091 * s, 0.040 * s * k_sh, 0.052 * s * k_sh, 0.042 * s * k_sh, 1.00),
+            (0.000 * s, 0.039 * s * k_sh, 0.136 * s * k_sh, 0.044 * s * k_sh, 0.00),
+            (0.010 * s, 0.048 * s * k_sh, 0.154 * s * k_sh, 0.050 * s * k_sh, 0.11),
+            (0.022 * s, 0.050 * s * k_sh, 0.156 * s * k_sh, 0.051 * s * k_sh, 0.24),
+            (0.036 * s, 0.047 * s * k_sh, 0.136 * s * k_sh, 0.049 * s * k_sh, 0.45),
+            (0.053 * s, 0.044 * s * k_sh, 0.098 * s * k_sh, 0.047 * s * k_sh, 0.68),
+            (0.070 * s, 0.041 * s * k_sh, 0.066 * s * k_sh, 0.045 * s * k_sh, 0.87),
+            (0.082 * s, 0.038 * s * k_sh, 0.049 * s * k_sh, 0.041 * s * k_sh, 1.00),
         ]
         shoe_rings = []
         shoe_vs = []
@@ -1751,10 +1762,11 @@ def build_casual_shirt_male() -> dict[str, Any]:
                 cf = math.cos(az)
                 ry = ry_f if cf >= 0.0 else ry_b
                 z_cur = z_l
-                if v_uv < 0.30 and cf > 0.65:
-                    z_cur += 0.005 * s * ((cf - 0.65) / 0.35) ** 1.5
-                if v_uv > 0.80 and cf > 0.50:
-                    z_cur += 0.011 * s * ((cf - 0.50) / 0.50)
+                # Slight sleek almond toe taper + subtle heel raise
+                if v_uv < 0.25 and cf > 0.70:
+                    z_cur += 0.004 * s * ((cf - 0.70) / 0.30) ** 1.6
+                if v_uv > 0.82 and cf > 0.50:
+                    z_cur += 0.008 * s * ((cf - 0.50) / 0.50)
                 ring.append(Vector((p_ft.x + math.sin(az) * rx, p_ft.y - cf * ry, z_cur)))
             shoe_rings.append(ring)
             shoe_vs.append(v_uv)

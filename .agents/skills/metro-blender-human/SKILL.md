@@ -1,6 +1,6 @@
 ---
 name: metro-blender-human
-description: Author, inspect, export, and visually compare Blender 5.3 anime human models (Phase 1 hairstyles & Phase 2 outfits) against Station Designer's procedural character catalogue via blender/anime-people/, tools/blender-anime/, and http://localhost:5175/anime-people.html. Use for Blender mannequin templates, curve-to-mesh anime hair, layered garments, headless bpy automation, weight transfer, and staged side-by-side comparison before promoting models in-game.
+description: Author, inspect, export, and visually compare Blender 5.3 anime human models (Phase 1 hairstyles, Phase 2 outfits, and Phase 3 polish & upgrades) against Station Designer's procedural character catalogue via blender/anime-people/, tools/blender-anime/, and http://localhost:5175/anime-people.html. Use for Blender mannequin templates, curve-to-mesh anime hair, layered garments, ANPM v2 seated skirt drape, footwear variety, bag decoupling, headless bpy automation, weight transfer, and staged side-by-side comparison before promoting models in-game.
 ---
 
 # Blender 5.3 Anime Human Pipeline (`metro-blender-human`)
@@ -103,7 +103,26 @@ All **35 outfits** (the 12 Phase 2 Genshin-referenced outfit swaps + all 23 exis
 3. **Export to staging & refresh studio previews:**
    - Single outfit: `npm run blender:export-outfit -- --outfit <id>` (exports all eligible bodies `woman`/`man`/`boy`/`girl`, copies `2048×2048` atlas PNGs, renders 4-angle `1024×1024` Eevee turnarounds, and bumps `updatedAt` in `.preview/blender-anime/manifest.json`).
    - All 35 outfits / 20 hairstyles: `npm run blender:export-outfit -- --all` / `npm run blender:export-hair -- --all`.
-4. **Review in `http://localhost:5175/anime-people.html`:** Click **Refresh Blender** (or switch tabs) to bust caches and inspect across all 4 bodies in **Live 3D Studio** (`Idle`, `WalkSlow`, `Walk`, `WalkFast`, `handbag-left`, `Sit on bench`, `Climb stairs`) and all **Blender & Ref Compare** tabs (`Phase 1 · Hairstyles`, `Phase 2 · Outfit Swaps`, `All 35 Outfits`, `Model Upgrades`).
+4. **Review in `http://localhost:5175/anime-people.html`:** Click **Refresh Blender** (or switch tabs) to bust caches and inspect across all 4 bodies in **Live 3D Studio** (`Idle`, `WalkSlow`, `Walk`, `WalkFast`, `handbag-left`, `Sit on bench`, `Climb stairs`) and all **Blender & Ref Compare** tabs (`Phase 1 · Hairstyles`, `Phase 2 · Outfit Swaps`, `All 35 Outfits`, `Staff Uniforms`, `Phase 3 · Polish & Upgrades`, `Model Upgrades`).
+
+### Phase 3: Model Upgrades & Polish (Before In-Game Promotion)
+
+Phase 3 hardens the staged Blender passenger catalogue across four structural upgrade pillars, showcased in the dedicated **Phase 3 · Polish & Upgrades** tab of `http://localhost:5175/anime-people.html`:
+
+1. **`ANPM` v2 Seated Skirt Drape (`tools/blender-anime/py/anime_seated_drape.py` + `export_outfit.py`):**
+   - *Criteria:* Every closed-front skirted Blender outfit (`10` outfits across `woman` and `girl`: `blouse-skirt`, `street-cardigan`, `street-rain`, `sage-stone`, `rose-slate-skirt`, `burgundy-sand`, `tee-skirt`, `blue-navy-skirt`, `navy-sand`, `olive-charcoal`) automatically exports as **`ANPM` v2** with 3 sparse `SeatedDrape` morph frames (`stops = [1/3, 2/3, 1.0]`, thigh pitch `30° / 60° / 90°`). Midi skirts wrap smoothly over the kneecap and hang below the knees in front of the shins; short/mid skirts preserve their true fabric length and rest flush across the thighs without jutting out; back skirt panels tuck cleanly onto the bench; inner linings and knife pleats remain separated; and morph weights reset cleanly to `[0, 0, 0]` on `Walk`. Open-front coats (`street-trench`, `sage-stone` man) stay `ANPM` v1.
+   - *How:* `export_outfit.py` runs `compute_seated_skirt_morphs(...)` on both primary and refitted (`girl`) meshes, measures per-body thigh/knee radii directly from leg vertices, applies gravity relaxation near free hems of short/mid skirts, and records `hasSeatedDrape: true` in `.preview/blender-anime/manifest.json`.
+2. **Bag Decoupling + Layer-5 Surface Clearance (`catalog.mjs`, `generator.js`, `main.js`, `loader.js`):**
+   - *Criteria:* All **35** Blender outfits (including all 10 `street-*` outfits, which have zero baked bags) support all **11** modular bags with harmonized non-white leather/canvas `blenderBagColorHex` tints (`STREETWEAR_BAG_COLORS`), and torso-mounted straps (`daypack`, `hiking`, `shoulder-*`, `crossbody-*`) sit cleanly outside chunky Layer 3/4 outerwear (trench lapels, knit coats, hoodies, puffer vests, scarves) obeying **`L0 Skin → L1 Pants → L2 Inner Shirt/Skirt → L3 Outer Coat → L4 Scarf/Hood → L5 Bags`**.
+   - *How:* `loader.js` clones torso-mounted bag geometry (`_fitBagGeometryToOutfit`, disposed cleanly on swap) and smoothly seats strap/pack vertices outside the outfit's measured torso/shoulder shell (`+8.5 mm` clearance, `dot >= 0.90`, `|dy| <= 0.044 * s`) without mutating cached base bag meshes.
+3. **Age-Gated Adult Suits (`export_outfit.py`, `catalog.mjs`, `generator.js`):**
+   - *Criteria:* Formal business suits and adult tailored trenches (`ADULT_ONLY_OUTFITS = {navy-suit, charcoal-suit, beige-blazer, street-suit, street-trench}`) are restricted strictly to adults (`woman`, `man`); `export_outfit.py` prunes stale child variants and `eligibleOutfitsForBody` / `generateAnimePerson(..., { blenderCatalog })` exclude them from `boy` and `girl`.
+4. **Footwear & Sock Silhouette Variety + Phase 3 Preview Renders:**
+   - *Criteria:* Commuter footwear spans distinct low-poly 3D silhouettes (suede Derby loafers, Mary Jane strap loafers, outdoor lug-sole trail boots, wheat nubuck work boots, oxblood Chelsea ankle boots, Oxfords, summer sandals, and athletic/court sneakers) rather than repeating one white sneaker.
+   - *Preview refresh command:* Regenerate all 23 Phase 3 showcase renders (`12` seated bench shots, `5` footwear close-ups, `6` tinted streetwear+bag shots under `.preview/blender-anime/renders/phase3/`) via:
+     ```powershell
+     & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' --background --factory-startup --python-exit-code 1 --python tools/blender-anime/py/render_phase3_previews.py
+     ```
 
 ### Phase 2 Outfit Acceptance Criteria & Proven Recipe (All 35 Outfits Standard)
 
@@ -151,7 +170,7 @@ Use `blender/anime-people/outfits/build_evening_seabreeze.py` together with `too
   - Switching to **Blender & Ref Compare** or refocusing the browser tab automatically re-fetches `/api/blender/catalog` and busts image/mesh/atlas caches via `?v=<stagingUpdatedAt>`.
 - Studio endpoints in `model/vite.config.js`:
   - `GET /api/blender/status` — Blender 5.3 detection, templates, staged counts.
-  - `GET /api/blender/catalog` — unified Hair (20) + Outfit (35) + Outfit Swaps + Diagnostics catalog merging `model/public/anime-people/manifest.json`, `.preview/blender-anime/manifest.json`, and optional `.preview/genshin-human-ref/compare-data.js`.
+  - `GET /api/blender/catalog` — unified Hair (20) + Outfit (35) + Outfit Swaps + Staff Uniforms + Phase 3 Showcase (`seatedDrape`, `footwearUpgrades`, `bagDecoupling`, `adultOnlySuits`) + Diagnostics catalog merging `model/public/anime-people/manifest.json`, `.preview/blender-anime/manifest.json`, and optional `.preview/genshin-human-ref/compare-data.js`.
   - `POST /api/blender/export` — trigger headless re-export for `{ kind: 'hair' | 'outfit', id }` directly from the studio UI.
   - `GET /blender-staging/*` (`no-store`) and `GET /ref-assets/*`.
 - Run tests: `node --test model/test/blender-pipeline.test.mjs` and `npm --prefix model test`.

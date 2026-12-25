@@ -508,44 +508,38 @@ def build_blue_navy_skirt_atlas(
     # =========================================================================
     # ZONE 8: Crisp White & Deep-Navy Canvas Sneakers (matches `blue-navy-skirt.png`!)
     # =========================================================================
+    # ZONE SHOE: Classic Deep-Navy / Espresso Penny-Strap Mary Jane Loafers
+    # (Distinct school/commuter loafer silhouette vs tee-skirt's sneakers!)
+    # =========================================================================
     sub, u, v = zone_slice(ZONE_SHOE)
-    sub[..., :3] = PAL["shoe_white"]
+    mj_lit = hex_rgb("#42506B")
+    mj_mid = hex_rgb("#27344D")
+    mj_shd = hex_rgb("#172133")
+    mj_ink = hex_rgb("#0D131F")
+    mj_sole = hex_rgb("#1E1A18")
+    mj_welt = hex_rgb("#4E3C32")
+    mj_buckle = hex_rgb("#DCE4EE")
+    sub[..., :3] = mj_mid
     sub[..., 3] = 1.0
-    blend_rgb(sub, smoothstep(0.32, 0.82, v) * (1.0 - smoothstep(0.12, 0.40, np.abs(u - 0.50))) * 0.55, PAL["shoe_hi"])
-
-    # Clean white vulcanized midsole + deep navy rubber outsole + crisp navy foxing pinstripe!
-    blend_rgb(sub, 1.0 - smoothstep(0.28, 0.30, v), PAL["shoe_sole"])
-    blend_rgb(sub, 1.0 - smoothstep(0.075, 0.095, v), PAL["shoe_tread"])
-    blend_rgb(sub, 1.0 - smoothstep(0.010, 0.022, np.abs(v - 0.29)), PAL["shoe_navy"])
-    blend_rgb(sub, (1.0 - smoothstep(0.008, 0.018, np.abs(v - 0.19))) * 0.78, PAL["shoe_navy"])
-
-    # Crisp white rubber canvas toe bumper & deep-navy heel counter
-    toe_cap = (1.0 - smoothstep(0.17, 0.21, np.abs(u - 0.50))) * smoothstep(0.30, 0.32, v) * (1.0 - smoothstep(0.51, 0.55, v))
-    blend_rgb(sub, toe_cap * 0.65, PAL["shoe_hi"])
-    blend_rgb(sub, (1.0 - smoothstep(0.008, 0.016, np.abs(v - 0.52))) * (1.0 - smoothstep(0.16, 0.21, np.abs(u - 0.50))) * 0.42, PAL["shoe_ink"])
-    heel_pan = (1.0 - smoothstep(0.14, 0.18, np.minimum(u, 1.0 - u))) * smoothstep(0.30, 0.32, v) * (1.0 - smoothstep(0.86, 0.90, v))
-    blend_rgb(sub, heel_pan, PAL["shoe_navy"])
-
-    # Deep-navy twin side chevron / wing accents on both flanks
-    for sgn_s in (-1.0, 1.0):
-        u_a = 0.50 + sgn_s * 0.19
-        u_b = 0.50 + sgn_s * 0.36
-        d_sw = _sd_segment(u, v, u_a, 0.39, u_b, 0.53)
-        blend_rgb(sub, (1.0 - smoothstep(0.026, 0.036, d_sw)) * smoothstep(0.30, 0.33, v), PAL["shoe_navy"])
-        d_sw2 = _sd_segment(u, v, u_a + sgn_s * 0.02, 0.49, u_b - sgn_s * 0.01, 0.60)
-        blend_rgb(sub, (1.0 - smoothstep(0.014, 0.022, d_sw2)) * smoothstep(0.30, 0.33, v), PAL["sock_sky"])
-
-    # Crisp tongue & 4 navy-grey horizontal laces
-    tongue = (1.0 - smoothstep(0.11, 0.13, np.abs(u - 0.50))) * smoothstep(0.52, 0.56, v)
-    blend_rgb(sub, tongue, PAL["shoe_hi"])
-    blend_rgb(sub, (1.0 - smoothstep(0.008, 0.016, np.abs(np.abs(u - 0.50) - 0.12))) * smoothstep(0.54, 0.58, v) * 0.55, PAL["shoe_ink"])
-    for lv in (0.58, 0.66, 0.74, 0.82):
-        dl = _sd_segment(u, v, 0.40, lv, 0.60, lv)
-        blend_rgb(sub, (1.0 - smoothstep(0.013, 0.023, dl)) * tongue, PAL["shoe_lace"])
-
-    # Deep-navy padded ankle collar
-    collar = smoothstep(0.85, 0.89, v) * (1.0 - tongue)
-    blend_rgb(sub, collar, PAL["shoe_navy_dk"])
+    # Crisp satin-leather highlight arc across rounded toe box & heel shadow
+    blend_rgb(sub, smoothstep(0.30, 0.72, v) * (1.0 - smoothstep(0.10, 0.30, np.abs(u - 0.50))) * 0.72, mj_lit)
+    blend_rgb(sub, (1.0 - smoothstep(0.08, 0.22, np.minimum(u, 1.0 - u))) * 0.45, mj_shd)
+    # Sculpted dark outsole + warm espresso welt line (v < 0.25)
+    blend_rgb(sub, 1.0 - smoothstep(0.22, 0.245, v), mj_sole)
+    blend_rgb(sub, (1.0 - smoothstep(0.012, 0.024, np.abs(v - 0.25))) * 0.90, mj_welt)
+    blend_rgb(sub, (1.0 - smoothstep(0.008, 0.016, np.abs(v - 0.27))) * 0.75, mj_ink)
+    # Penny-loafer saddle band + Mary Jane instep strap & brushed-silver side buckle
+    saddle = smoothstep(0.58, 0.62, v) * (1.0 - smoothstep(0.76, 0.80, v)) * (1.0 - smoothstep(0.16, 0.21, np.abs(u - 0.50)))
+    blend_rgb(sub, saddle, mj_shd)
+    saddle_cut = smoothstep(0.64, 0.67, v) * (1.0 - smoothstep(0.71, 0.74, v)) * (1.0 - smoothstep(0.055, 0.075, np.abs(u - 0.50)))
+    blend_rgb(sub, saddle_cut, mj_lit)
+    # Tiny metallic silver buckle glints on outer strap sides
+    for bu in (0.31, 0.69):
+        bm = (1.0 - smoothstep(0.016, 0.024, np.abs(u - bu))) * (1.0 - smoothstep(0.032, 0.044, np.abs(v - 0.69)))
+        blend_rgb(sub, bm, mj_buckle)
+    # Clean rolled loafer topline rim
+    collar = smoothstep(0.86, 0.90, v)
+    blend_rgb(sub, collar * 0.85, mj_ink)
 
     # Save PNG cleanly
     old = bpy.data.images.get(out_path.stem)
@@ -1485,15 +1479,15 @@ def build_blue_navy_skirt() -> dict[str, Any]:
             bone_names, make_sock_w(), closed_u=True, taper_val=0.16,
         )
 
-        # (c) Crisp White & Deep-Navy Canvas Sneakers (100% Foot!)
+        # (c) Deep-Navy Penny-Strap Mary Jane Loafers (low-cut sleek silhouette + 3D instep strap, 100% Foot!)
         shoe_levels = [
-            (0.000 * s, 0.041 * s, 0.130 * s, 0.045 * s, 0.00),
-            (0.010 * s, 0.052 * s, 0.148 * s, 0.052 * s, 0.10),
-            (0.026 * s, 0.053 * s, 0.150 * s, 0.054 * s, 0.28),
-            (0.042 * s, 0.050 * s, 0.134 * s, 0.052 * s, 0.46),
-            (0.058 * s, 0.046 * s, 0.100 * s, 0.050 * s, 0.68),
-            (0.076 * s, 0.043 * s, 0.068 * s, 0.047 * s, 0.86),
-            (0.088 * s, 0.040 * s, 0.052 * s, 0.043 * s, 1.00),
+            (0.000 * s, 0.039 * s, 0.128 * s, 0.044 * s, 0.00),
+            (0.010 * s, 0.049 * s, 0.146 * s, 0.050 * s, 0.12),
+            (0.023 * s, 0.050 * s, 0.148 * s, 0.051 * s, 0.25),
+            (0.037 * s, 0.047 * s, 0.130 * s, 0.049 * s, 0.46),
+            (0.052 * s, 0.043 * s, 0.094 * s, 0.047 * s, 0.70),
+            (0.066 * s, 0.040 * s, 0.062 * s, 0.044 * s, 0.88),
+            (0.075 * s, 0.038 * s, 0.048 * s, 0.041 * s, 1.00),
         ]
         shoe_rings = []
         shoe_vs = []
@@ -1504,10 +1498,14 @@ def build_blue_navy_skirt() -> dict[str, Any]:
                 cf = math.cos(az)
                 ry = ry_f if cf >= 0.0 else ry_b
                 z_cur = z_l
-                if v_uv < 0.30 and cf > 0.65:
-                    z_cur += 0.005 * s * ((cf - 0.65) / 0.35) ** 1.5
-                if v_uv > 0.80 and cf > 0.50:
-                    z_cur += 0.011 * s * ((cf - 0.50) / 0.50)
+                if v_uv < 0.26 and cf > 0.68:
+                    z_cur += 0.004 * s * ((cf - 0.68) / 0.32) ** 1.6
+                # Classic low-cut loafer/Mary Jane vamp dip over the arch with raised tongue tab
+                if v_uv > 0.78:
+                    if cf > 0.40:
+                        z_cur += 0.006 * s * ((cf - 0.40) / 0.60)
+                    elif cf > -0.30:
+                        z_cur -= 0.006 * s * (1.0 - abs(cf) / 0.40)
                 ring.append(Vector((p_ft.x + math.sin(az) * rx_sh, p_ft.y - cf * ry, z_cur)))
             shoe_rings.append(ring)
             shoe_vs.append(v_uv)
@@ -1519,6 +1517,26 @@ def build_blue_navy_skirt() -> dict[str, Any]:
             f"{out_stem}_Shoe_{side}", shoe_rings, ZONE_SHOE, outfit_col, mat,
             bone_names, make_shoe_w(), closed_u=True, taper_val=0.0,
             v_coords=shoe_vs, cap_bottom=True,
+        )
+
+        # Raised 3D Mary Jane instep strap hugging flush over the sock bridge
+        strap_rings = []
+        for iv in range(4):
+            fv = iv / 3.0
+            y_off = -0.042 * s - 0.015 * s * fv
+            z_base = 0.062 * s + 0.003 * s * math.sin(math.pi * fv)
+            ring = []
+            for iu in range(14):
+                t_a = -0.54 * math.pi + 1.08 * math.pi * (iu / 13.0)
+                x_st = p_ft.x + math.sin(t_a) * (0.041 * s)
+                z_st = z_base + math.cos(t_a) * (0.009 * s)
+                y_st = p_ft.y + y_off - math.cos(t_a) * (0.009 * s)
+                ring.append(Vector((x_st, y_st, z_st)))
+            strap_rings.append(ring)
+        build_loft_mesh(
+            f"{out_stem}_MJStrap_{side}", strap_rings, ZONE_SHOE, outfit_col, mat,
+            bone_names, make_shoe_w(), closed_u=False, taper_val=0.15,
+            v_coords=[0.62, 0.66, 0.70, 0.74],
         )
 
     # -------------------------------------------------------------------------

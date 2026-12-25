@@ -37,7 +37,7 @@ from common import (
     load_game_manifest,
     load_staging_manifest,
     reset_scene,
-    save_staging_manifest,
+    save_staging_entry,
     write_anpm,
 )
 
@@ -240,7 +240,7 @@ def main() -> None:
     # shows the updated anime face live in Blender / Side-by-Side 3D view!
     staging = load_staging_manifest()
     tee_def = next((o for o in manifest["outfitDefs"] if o["id"] == "tee-shorts"), None)
-    staging["outfits"]["tee-shorts"] = {
+    tee_entry = {
         "id": "tee-shorts",
         "label": tee_def["label"] if tee_def else "Cotton T-shirt & shorts",
         "sourceBlend": "blender/anime-people/templates/mannequin-woman.blend",
@@ -254,7 +254,7 @@ def main() -> None:
         "variants": tee_variants,
         "renders": staging["outfits"].get("tee-shorts", {}).get("renders", {}),
     }
-    save_staging_manifest(staging)
+    save_staging_entry("outfits", "tee-shorts", tee_entry)
 
     lineup = build_lineup_template(manifest)
     built.append(str(lineup))

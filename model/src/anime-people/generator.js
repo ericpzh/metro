@@ -60,8 +60,34 @@ export function isChildBody(body) {
   return body === 'boy' || body === 'girl';
 }
 
-export function eligibleOutfitsForBody(manifest, body) {
+export function eligibleOutfitsForBody(manifest, body, blenderCatalog = null) {
+  if (blenderCatalog?.outfits?.length) {
+    const byId = new Map(blenderCatalog.outfits.map(o => [o.id, o]));
+    return manifest.outfitDefs.filter(o => {
+      const cat = byId.get(o.id);
+      if (cat?.blenderBodies) return cat.blenderBodies.includes(body);
+      return Boolean(o.eligible?.[body]);
+    });
+  }
   return manifest.outfitDefs.filter(o => o.eligible?.[body]);
+}
+
+export function outfitSupportsBags(outfit, blenderCatalog = null) {
+  if (!outfit) return false;
+  if (blenderCatalog?.outfits?.length) {
+    const cat = blenderCatalog.outfits.find(o => o.id === outfit.id);
+    if (cat && typeof cat.blenderSupportsBags === 'boolean') return cat.blenderSupportsBags;
+  }
+  return Boolean(outfit.supportsBags);
+}
+
+export function outfitBagColorHex(outfit, blenderCatalog = null) {
+  if (!outfit) return '#ffffff';
+  if (blenderCatalog?.outfits?.length) {
+    const cat = blenderCatalog.outfits.find(o => o.id === outfit.id);
+    if (cat?.blenderBagColorHex) return cat.blenderBagColorHex;
+  }
+  return outfit.bagColorHex ?? '#ffffff';
 }
 
 export function eligibleStaffCuts(manifest, body, role, hasHat) {
@@ -140,14 +166,16 @@ export function generateAnimePerson(manifest, options = {}) {
     : Math.floor(cutRoll * 10);
 
   // Independent uniform distribution 2: outfit (eligible pool for body)
+  const blenderCatalog = options.blenderCatalog ?? null;
   const outfitRoll = rng();
-  const eligible = eligibleOutfitsForBody(manifest, body);
+  const eligible = eligibleOutfitsForBody(manifest, body, blenderCatalog);
   const outfit = (options.outfitId && eligible.find(o => o.id === options.outfitId))
     ?? eligible[Math.floor(outfitRoll * eligible.length)];
 
-  // Independent uniform distribution 3: bag (for Daywear outfits)
+  // Independent uniform distribution 3: bag (for Daywear, and all 35 outfits in Blender Phase 3 mode)
   const bagRoll = rng();
-  const bagId = outfit.supportsBags
+  const canCarryBag = outfitSupportsBags(outfit, blenderCatalog);
+  const bagId = canCarryBag
     ? ((options.bagId && manifest.bags.includes(options.bagId))
       ? options.bagId
       : manifest.bags[Math.floor(bagRoll * manifest.bags.length)])
@@ -178,6 +206,6 @@ export function generateAnimePerson(manifest, options = {}) {
     hatCompressed: Boolean(outfit.hasHat),
     outfitId: outfit.id,
     bagId,
-    bagColorHex: outfit.bagColorHex ?? '#ffffff',
+    bagColorHex: outfitBagColorHex(outfit, blenderCatalog),
   };
 }

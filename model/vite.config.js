@@ -5,6 +5,7 @@ import {extname,join,normalize,resolve} from 'node:path';
 import {
  HAIR_SRC_DIR,
  OUTFIT_SRC_DIR,
+ STAFF_SRC_DIR,
  PY_DIR,
  REF_ROOT,
  STAGING_ROOT,
@@ -110,7 +111,30 @@ function attachBlenderMiddleware(server){
      sendJson(res,200,result);
      return;
     }
-    throw new Error('Expected { kind: "hair"|"outfit", id: string }');
+    if(body.kind==='staff'){
+     let city=typeof body.city==='string'?body.city.trim().toLowerCase():'';
+     let role=typeof body.role==='string'?body.role.trim().toLowerCase():'';
+     if((!city||!role)&&typeof body.id==='string'){
+      const parts=body.id.trim().toLowerCase().split('-');
+      if(parts.length>=2){
+       role=parts.pop();
+       city=parts.join('-');
+      }
+     }
+     if(!/^[a-z0-9-]+$/i.test(city)||!/^[a-z0-9]+$/i.test(role))throw new Error('Invalid staff city/role');
+     const womanBlend=join(STAFF_SRC_DIR,role,`${city}-${role}-woman.blend`);
+     const manBlend=join(STAFF_SRC_DIR,role,`${city}-${role}-man.blend`);
+     if(!existsSync(womanBlend)&&!existsSync(manBlend)){
+      throw new Error(`Missing staff source blend for ${city}-${role}`);
+     }
+     const pyArgs=['--city',city,'--role',role,'--render-size',String(body.renderSize||1024)];
+     if(body.bodies)pyArgs.push('--bodies',String(body.bodies));
+     if(body.noRender)pyArgs.push('--no-render');
+     const result=await runBlenderPythonAsync(join(PY_DIR,'export_staff.py'),pyArgs);
+     sendJson(res,200,result);
+     return;
+    }
+    throw new Error('Expected { kind: "hair"|"outfit"|"staff", id: string }');
    }catch(err){
     sendJson(res,400,{error:err.message});
    }

@@ -707,12 +707,26 @@ def load_staging_manifest() -> dict[str, Any]:
     }
 
 
-def save_staging_manifest(data: dict[str, Any]) -> None:
+def save_staging_entry(section: str, key: str, entry: dict[str, Any]) -> None:
+    """Publish one finished export without rolling back other concurrent exports."""
     STAGING_ROOT.mkdir(parents=True, exist_ok=True)
-    data["updatedAt"] = datetime.now(timezone.utc).isoformat()
-    data["blenderVersion"] = bpy.app.version_string
-    with open(STAGING_MANIFEST_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, sort_keys=True)
+    with (STAGING_ROOT / "manifest.lock").open("a+b") as lock:
+        # Process-owned locks are released on close, even if Blender exits early.
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+
+        data = load_staging_manifest()
+        data[section][key] = entry
+        data["updatedAt"] = datetime.now(timezone.utc).isoformat()
+        data["blenderVersion"] = bpy.app.version_string
+        temp = STAGING_MANIFEST_PATH.with_suffix(".tmp")
+        temp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+        temp.replace(STAGING_MANIFEST_PATH)
 
 
 def extract_evaluated_mesh_for_anpm(
@@ -758,10 +772,19 @@ def extract_evaluated_mesh_for_anpm(
                 if vg.name in bone_idx_map:
                     vg_to_bone[vg.index] = bone_idx_map[vg.name]
 
-            # Build split vertices per (vertex_index, rounded_uv, rounded_normal) so UV seams stay crisp
+            # Preserve both texture seams and per-corner outline suppression.
             vert_cache: dict[tuple[Any, ...], int] = {}
 
             for tri in me.loop_triangles:
+                # UV sphere poles can have distinct IDs at the same point.
+                # Keep coincident seams that can open under different skinning.
+                corners = [me.vertices[i] for i in tri.vertices]
+                if any(
+                    a.co[:] == b.co[:]
+                    and [(g.group, g.weight) for g in a.groups] == [(g.group, g.weight) for g in b.groups]
+                    for a, b in zip(corners, corners[1:] + corners[:1])
+                ):
+                    continue
                 tri_verts = []
                 for li in tri.loops:
                     loop = me.loops[li]
@@ -787,6 +810,7 @@ def extract_evaluated_mesh_for_anpm(
                         vi,
                         round(uv0_val[0], 5),
                         round(uv0_val[1], 5),
+                        uv1_val,
                         round(n_three[0], 4),
                         round(n_three[1], 4),
                         round(n_three[2], 4),

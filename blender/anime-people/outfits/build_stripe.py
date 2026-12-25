@@ -693,38 +693,44 @@ def build_stripe_atlas(
     blend_rgb(sub, (1.0 - smoothstep(0.015, 0.030, 1.0 - v)) * 0.55, PAL["jkt_ink"])
     apply_soft_fabric_weave(sub, u, v, strength=0.014, weave_freq_u=80.0, weave_freq_v=60.0, fleece_mottle=0.010, seed=77)
 
-    # Rugged Off-White / Stone Commuter Sneakers (olive heel counter + gold accent + charcoal lug sole!)
+    # Rugged Walnut-Olive Outdoor Trail Ankle Boots (chunky charcoal lug sole + walnut nubuck + padded olive collar + gold laces!)
     sub, u, v = zone_slice(ZONE_SHOE)
-    sub[..., :3] = PAL["shoe_upper"]
+    boot_lit = hex_rgb("#9B7250")
+    boot_mid = hex_rgb("#7C5639")
+    boot_shd = hex_rgb("#583B26")
+    boot_ink = hex_rgb("#2E1E13")
+    boot_lug = hex_rgb("#26292B")
+    boot_midsole = hex_rgb("#59544C")
+    boot_bumper = hex_rgb("#353937")
+    sub[..., :3] = boot_mid
     sub[..., 3] = 1.0
-    blend_rgb(sub, 1.0 - smoothstep(0.30, 0.32, v), PAL["shoe_sole"])
-    blend_rgb(sub, 1.0 - smoothstep(0.095, 0.115, v), PAL["shoe_tread"])
-    blend_rgb(sub, (1.0 - smoothstep(0.010, 0.022, np.abs(v - 0.31))) * 0.84, PAL["shoe_ink"])
-    blend_rgb(sub, (1.0 - smoothstep(0.008, 0.018, np.abs(v - 0.20))) * 0.35, PAL["shoe_ink"])
-    # Rugged stone mudguard & forest-olive heel stabilizer
-    mudguard = (1.0 - smoothstep(0.20, 0.24, np.abs(u - 0.50))) * smoothstep(0.31, 0.33, v) * (1.0 - smoothstep(0.54, 0.58, v))
-    heel_pan = (1.0 - smoothstep(0.14, 0.18, np.minimum(u, 1.0 - u))) * smoothstep(0.31, 0.33, v) * (1.0 - smoothstep(0.76, 0.80, v))
-    blend_rgb(sub, mudguard, PAL["shoe_panel"])
-    blend_rgb(sub, heel_pan, PAL["shoe_olive"])
-    # Forest-olive + goldenrod side commuter swoosh
-    swoop_o = (
-        smoothstep(0.38, 0.42, v) * (1.0 - smoothstep(0.50, 0.54, v))
-        * smoothstep(0.18, 0.22, np.abs(u - 0.50)) * (1.0 - smoothstep(0.38, 0.42, np.abs(u - 0.50)))
-    )
-    swoop_g = (
-        smoothstep(0.50, 0.53, v) * (1.0 - smoothstep(0.57, 0.60, v))
-        * smoothstep(0.20, 0.24, np.abs(u - 0.50)) * (1.0 - smoothstep(0.36, 0.40, np.abs(u - 0.50)))
-    )
-    blend_rgb(sub, swoop_o, PAL["shoe_olive"])
-    blend_rgb(sub, swoop_g, PAL["shoe_gold"])
-    # Crisp tongue + horizontal charcoal-grey commuter laces (echoing `stripe.png`!)
-    tongue = (1.0 - smoothstep(0.10, 0.125, np.abs(u - 0.50))) * smoothstep(0.54, 0.58, v)
-    blend_rgb(sub, tongue, PAL["shoe_sole"])
-    for lv in (0.60, 0.67, 0.74, 0.81):
-        dl = _sd_segment(u, v, 0.405, lv, 0.595, lv)
-        blend_rgb(sub, (1.0 - smoothstep(0.013, 0.023, dl)) * tongue, PAL["shoe_lace"])
-    collar = smoothstep(0.84, 0.88, v) * (1.0 - tongue)
-    blend_rgb(sub, collar, PAL["shoe_collar"])
+    blend_rgb(sub, (1.0 - smoothstep(0.10, 0.34, np.abs(u - 0.50))) * smoothstep(0.24, 0.62, v) * 0.55, boot_lit)
+    blend_rgb(sub, (1.0 - smoothstep(0.10, 0.24, np.minimum(u, 1.0 - u))) * 0.45, boot_shd)
+    # Chunky outdoor lug outsole + stone-charcoal midsole (v < 0.24)
+    blend_rgb(sub, 1.0 - smoothstep(0.22, 0.24, v), boot_midsole)
+    blend_rgb(sub, 1.0 - smoothstep(0.10, 0.125, v), boot_lug)
+    lug_teeth = (1.0 - smoothstep(0.09, 0.11, v)) * (0.5 + 0.5 * np.cos(u * 26.0 * math.pi * 2.0))
+    blend_rgb(sub, lug_teeth * 0.50, hex_rgb("#16181A"))
+    blend_rgb(sub, (1.0 - smoothstep(0.009, 0.020, np.abs(v - 0.235))) * 0.85, boot_ink)
+    # Reinforced rubber toe bumper & forest-olive heel stabilizer
+    mudguard = (1.0 - smoothstep(0.19, 0.23, np.abs(u - 0.50))) * smoothstep(0.23, 0.25, v) * (1.0 - smoothstep(0.41, 0.45, v))
+    heel_pan = (1.0 - smoothstep(0.13, 0.17, np.minimum(u, 1.0 - u))) * smoothstep(0.23, 0.26, v) * (1.0 - smoothstep(0.66, 0.70, v))
+    blend_rgb(sub, mudguard, boot_bumper)
+    blend_rgb(sub, heel_pan, PAL["jkt_shd"])
+    # Gusseted boot tongue + brass speed-hook lacing + goldenrod explorer cord laces!
+    tongue = (1.0 - smoothstep(0.095, 0.118, np.abs(u - 0.50))) * smoothstep(0.44, 0.48, v)
+    blend_rgb(sub, tongue, boot_shd)
+    for lv in (0.50, 0.58, 0.66, 0.74, 0.82):
+        dl = _sd_segment(u, v, 0.41, lv, 0.59, lv)
+        blend_rgb(sub, (1.0 - smoothstep(0.011, 0.021, dl)) * tongue, PAL["gold_mid"])
+        for eu in (0.39, 0.61):
+            em = (1.0 - smoothstep(0.010, 0.017, np.abs(u - eu))) * (1.0 - smoothstep(0.015, 0.024, np.abs(v - lv)))
+            blend_rgb(sub, em, PAL["gold_lit"])
+    # Padded forest-olive ankle collar cuff at top of trail boot (v > 0.83)
+    collar = smoothstep(0.83, 0.86, v) * (1.0 - tongue * 0.75)
+    blend_rgb(sub, collar, PAL["jkt_mid"])
+    blend_rgb(sub, (1.0 - smoothstep(0.010, 0.020, np.abs(v - 0.84))) * (1.0 - tongue * 0.75) * 0.80, boot_ink)
+    apply_soft_fabric_weave(sub, u, v, strength=0.015, weave_freq_u=80.0, weave_freq_v=36.0, fleece_mottle=0.012, seed=79)
 
     old = bpy.data.images.get(out_path.stem)
     if old:
@@ -1861,15 +1867,17 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
                 bone_names, make_foot_weight_fn(), closed_u=True, taper_val=0.18,
             )
 
-        k_sh = 1.06 if is_male else 1.00
+        # Rugged Walnut-Olive Outdoor Trail Ankle Boots (distinct tall ankle boot silhouette!)
+        k_sh = 1.07 if is_male else 1.01
         shoe_levels = [
-            (0.000 * s, 0.043 * s * k_sh, 0.135 * s * k_sh, 0.047 * s * k_sh, 0.00),
-            (0.012 * s, 0.056 * s * k_sh, 0.156 * s * k_sh, 0.055 * s * k_sh, 0.10),
-            (0.030 * s, 0.058 * s * k_sh, 0.160 * s * k_sh, 0.057 * s * k_sh, 0.28),
-            (0.046 * s, 0.054 * s * k_sh, 0.142 * s * k_sh, 0.055 * s * k_sh, 0.46),
-            (0.065 * s, 0.050 * s * k_sh, 0.108 * s * k_sh, 0.053 * s * k_sh, 0.68),
-            (0.085 * s, 0.046 * s * k_sh, 0.073 * s * k_sh, 0.050 * s * k_sh, 0.86),
-            (0.098 * s, 0.042 * s * k_sh, 0.054 * s * k_sh, 0.045 * s * k_sh, 1.00),
+            (0.000 * s, 0.044 * s * k_sh, 0.136 * s * k_sh, 0.048 * s * k_sh, 0.00),
+            (0.014 * s, 0.058 * s * k_sh, 0.158 * s * k_sh, 0.056 * s * k_sh, 0.12),
+            (0.032 * s, 0.059 * s * k_sh, 0.160 * s * k_sh, 0.057 * s * k_sh, 0.24),
+            (0.050 * s, 0.054 * s * k_sh, 0.138 * s * k_sh, 0.055 * s * k_sh, 0.42),
+            (0.074 * s, 0.049 * s * k_sh, 0.098 * s * k_sh, 0.052 * s * k_sh, 0.60),
+            (0.104 * s, 0.046 * s * k_sh, 0.064 * s * k_sh, 0.049 * s * k_sh, 0.78),
+            (0.132 * s, 0.047 * s * k_sh, 0.056 * s * k_sh, 0.049 * s * k_sh, 0.92),
+            (0.144 * s, 0.044 * s * k_sh, 0.050 * s * k_sh, 0.046 * s * k_sh, 1.00),
         ]
         shoe_rings = []
         shoe_vs = []
@@ -1880,16 +1888,21 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
                 cf = math.cos(az)
                 ry = ry_f if cf >= 0.0 else ry_b
                 z_cur = z_l
-                if v_uv < 0.30 and cf > 0.65:
-                    z_cur += 0.006 * s * ((cf - 0.65) / 0.35) ** 1.5
-                if v_uv > 0.80 and cf > 0.50:
-                    z_cur += 0.012 * s * ((cf - 0.50) / 0.50)
+                if v_uv < 0.25 and cf > 0.65:
+                    z_cur += 0.007 * s * ((cf - 0.65) / 0.35) ** 1.5
+                if v_uv > 0.85 and cf > 0.55:
+                    z_cur += 0.008 * s * ((cf - 0.55) / 0.45)
                 ring.append(Vector((p_ft.x + math.sin(az) * rx, p_ft.y - cf * ry, z_cur)))
             shoe_rings.append(ring)
             shoe_vs.append(v_uv)
 
-        def make_shoe_weight_fn(side_name=side):
-            return lambda _co: {f"{side_name}Foot": 1.0}
+        def make_shoe_weight_fn(side_name=side, pft=p_ft):
+            def w_boot(co: Vector) -> dict[str, float]:
+                if co.z < pft.z + 0.015 * s:
+                    return {f"{side_name}Foot": 1.0}
+                t_lg = _sstep(pft.z + 0.010 * s, pft.z + 0.055 * s, co.z)
+                return {f"{side_name}Foot": 1.0 - t_lg, f"{side_name}Leg": t_lg}
+            return w_boot
 
         build_loft_mesh(
             f"{out_stem}_Shoe_{side}", shoe_rings, ZONE_SHOE, outfit_col, mat,

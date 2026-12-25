@@ -9,6 +9,7 @@
  *   new-outfit  --outfit burgundy-sand [--body woman] [...]     Scaffold blender/anime-people/outfits/<id>.blend
  *   export-hair --cut F01 [--bodies woman,girl] [--no-render]   Export Phase 1 hair to .preview/blender-anime/
  *   export-outfit --outfit <id> [--bodies ...] [--no-render]    Export Phase 2 outfit to .preview/blender-anime/
+ *   export-staff  (--role <r> | --city <c> --role <r> | --all | --merge-manifests) [--sidecar] [--no-render]
  *   inspect     <file.blend>                                    Headless JSON geometry/rig/UV audit
  *   exec        <file.blend> --script <py> | --expr <py> [--save] Run custom Python directly in Blender 5.3
  */
@@ -142,6 +143,28 @@ function main() {
       if (flags['no-render']) pyArgs.push('--no-render');
       if (flags['render-size']) pyArgs.push('--render-size', flags['render-size']);
       const res = runBlenderPythonSync(join(PY_DIR, 'export_outfit.py'), pyArgs);
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+
+    case 'export-staff': {
+      const pyArgs = [];
+      if (flags.all) pyArgs.push('--all');
+      if (flags.role) pyArgs.push('--role', flags.role);
+      if (flags.city) pyArgs.push('--city', flags.city);
+      if (flags.bodies) pyArgs.push('--bodies', flags.bodies);
+      if (flags['no-render']) pyArgs.push('--no-render');
+      if (flags['render-size']) pyArgs.push('--render-size', flags['render-size']);
+      if (flags.sidecar) pyArgs.push('--sidecar');
+      if (flags['merge-manifests']) pyArgs.push('--merge-manifests');
+      if (pyArgs.length === 0) {
+        throw new Error(
+          'Usage: export-staff (--role <role> | --city <city> --role <role> | --all | --merge-manifests) [--bodies woman,man] [--sidecar] [--no-render] [--render-size 1024]'
+        );
+      }
+      const res = runBlenderPythonSync(join(PY_DIR, 'export_staff.py'), pyArgs, {
+        timeoutMs: 1800000,
+      });
       console.log(JSON.stringify(res, null, 2));
       return;
     }

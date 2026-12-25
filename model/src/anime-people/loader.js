@@ -282,6 +282,7 @@ export class AnimeCharacterRig {
     this.hairOutline = null;
     this.bagMesh = null;
     this.bagOutline = null;
+    this._ownedBagGeo = null;
     this._applyToken = 0;
     this._skirtProfile = null;
     this._skirtState = null;
@@ -290,6 +291,10 @@ export class AnimeCharacterRig {
   _clearMeshes() {
     for (const m of [this.bodyMesh, this.bodyOutline, this.hairMesh, this.hairOutline, this.bagMesh, this.bagOutline]) {
       if (m) this.root.remove(m);
+    }
+    if (this._ownedBagGeo) {
+      this._ownedBagGeo.dispose();
+      this._ownedBagGeo = null;
     }
     this.bodyMesh = this.bodyOutline = this.hairMesh = this.hairOutline = this.bagMesh = this.bagOutline = null;
     this._skirtProfile = null;
@@ -473,8 +478,13 @@ export class AnimeCharacterRig {
         applyHairSwatchToMaterial(m, null);
         applyTintHexToMaterial(m, spec.bagColorHex ?? '#ffffff');
       }
-      this.bagMesh = this._makeSkinned(bagGeo, this.bagMat, 'AnimeBag', true);
-      this.bagOutline = this._makeSkinned(bagGeo, this.bagOutlineMat, 'AnimeBagOutline', false);
+      let finalBagGeo = bagGeo;
+      if (overrides?.outfitMeshUrl && !/^(?:handbag|purse)-/.test(spec.bagId)) {
+        finalBagGeo = this._fitBagGeometryToOutfit(bagGeo, bodyGeo, spec.bagId);
+        this._ownedBagGeo = finalBagGeo;
+      }
+      this.bagMesh = this._makeSkinned(finalBagGeo, this.bagMat, 'AnimeBag', true);
+      this.bagOutline = this._makeSkinned(finalBagGeo, this.bagOutlineMat, 'AnimeBagOutline', false);
       this.bagOutline.visible = this.showOutline;
     }
 
@@ -581,6 +591,131 @@ export class AnimeCharacterRig {
     }
     if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(meta.name);
     return { t, duration, loop: meta.loop };
+  }
+
+  /**
+   * Layer-5 bag surface clearance for layered Blender Phase 2/3 outerwear (coats, hoodies, scarves):
+   * clones the lightweight bag geometry and smoothly seats torso straps/packs outside chunky
+   * outer garments so straps never clip into lapels, hoods, or puffer vests.
+   */
+  _fitBagGeometryToOutfit(bagGeo, bodyGeo, bagId) {
+    const cloned = bagGeo.clone();
+    const bPos = cloned.getAttribute('position');
+    const mPos = bodyGeo.getAttribute('position');
+    const mSi = bodyGeo.getAttribute('skinIndex');
+    const mSw = bodyGeo.getAttribute('skinWeight');
+    if (!bPos || !mPos || !mSi || !mSw) return cloned;
+
+    const hipY = this.bindPositions[0]?.y ?? 0.972;
+    const s = hipY / 0.972;
+    const shY = hipY + (this.bindPositions[1]?.y ?? 0.34 * s);
+    const yMinBody = hipY - 0.30 * s;
+    const yMaxBody = shY + 0.14 * s;
+
+    // Collect torso/outerwear surface vertices (Hips=0, Chest=1, Arms/Shoulders=11/15 near torso)
+    const torsoPts = [];
+    const mp = mPos.array;
+    const msi = mSi.array;
+    const msw = mSw.array;
+    for (let i = 0; i < mPos.count; i++) {
+      const x = mp[i * 3];
+      const y = mp[i * 3 + 1];
+      const z = mp[i * 3 + 2];
+      if (y < yMinBody || y > yMaxBody || Math.abs(x) > 0.25 * s) continue;
+      let wTorso = 0;
+      for (let k = 0; k < 4; k++) {
+        const b = msi[i * 4 + k];
+        if (b === 0 || b === 1 || b === 11 || b === 15) wTorso += msw[i * 4 + k];
+      }
+      if (wTorso < 0.35) continue;
+      const r = Math.hypot(x, z);
+      if (r < 0.04 * s) continue;
+      torsoPts.push(x, y, z, r, x / r, z / r);
+    }
+    if (torsoPts.length < 30) return cloned;
+
+    const isPack = bagId === 'daypack' || bagId === 'hiking';
+    const bp = bPos.array;
+    const clearRad = 0.0085 * s;
+    const clearTop = 0.0085 * s;
+
+    // For backpacks (daypack / hiking), first compute uniform back-pack push so the rigid
+    // pack body clears chunky hoods/coats without distorting its box shape.
+    let packPushZ = 0;
+    if (isPack) {
+      for (let i = 0; i < bPos.count; i++) {
+        const bx = bp[i * 3];
+        const by = bp[i * 3 + 1];
+        const bz = bp[i * 3 + 2];
+        if (bz > -0.075 * s || bz < -0.175 * s) continue;
+        let minBodyZ = 0;
+        for (let j = 0; j < torsoPts.length; j += 6) {
+          const tx = torsoPts[j];
+          const ty = torsoPts[j + 1];
+          const tz = torsoPts[j + 2];
+          if (tz >= 0 || Math.abs(ty - by) > 0.028 * s || Math.abs(tx - bx) > 0.032 * s) continue;
+          if (tz < minBodyZ) minBodyZ = tz;
+        }
+        if (minBodyZ < 0) {
+          const need = (bz - (minBodyZ - 0.006 * s));
+          if (need > packPushZ) packPushZ = need;
+        }
+      }
+      packPushZ = Math.min(0.038 * s, Math.max(0, packPushZ));
+    }
+
+    for (let i = 0; i < bPos.count; i++) {
+      let bx = bp[i * 3];
+      let by = bp[i * 3 + 1];
+      let bz = bp[i * 3 + 2];
+
+      if (isPack && bz < -0.08 * s && packPushZ > 0) {
+        bz -= packPushZ;
+      }
+
+      const rBag = Math.hypot(bx, bz);
+      if (rBag > 0.03 * s) {
+        const nx = bx / rBag;
+        const nz = bz / rBag;
+        const isStrapOrContact = !isPack || bz > -0.14 * s;
+        if (isStrapOrContact) {
+          let maxBodyR = 0;
+          let maxBodyY = -Infinity;
+          const nearShoulderTop = by > shY - 0.04 * s;
+          for (let j = 0; j < torsoPts.length; j += 6) {
+            const tx = torsoPts[j];
+            const ty = torsoPts[j + 1];
+            const tz = torsoPts[j + 2];
+            const tr = torsoPts[j + 3];
+            const tnx = torsoPts[j + 4];
+            const tnz = torsoPts[j + 5];
+            if (Math.abs(ty - by) <= 0.044 * s && (nx * tnx + nz * tnz) >= 0.90) {
+              if (tr > maxBodyR) maxBodyR = tr;
+            }
+            if (nearShoulderTop && Math.abs(tx - bx) <= 0.036 * s && Math.abs(tz - bz) <= 0.036 * s) {
+              if (ty > maxBodyY) maxBodyY = ty;
+            }
+          }
+          if (maxBodyR > 0 && rBag < maxBodyR + clearRad) {
+            const push = Math.min(0.042 * s, (maxBodyR + clearRad) - rBag);
+            bx += nx * push;
+            bz += nz * push;
+          }
+          if (nearShoulderTop && maxBodyY > -Infinity && by < maxBodyY + clearTop) {
+            by += Math.min(0.032 * s, (maxBodyY + clearTop) - by);
+          }
+        }
+      }
+
+      bp[i * 3] = bx;
+      bp[i * 3 + 1] = by;
+      bp[i * 3 + 2] = bz;
+    }
+
+    bPos.needsUpdate = true;
+    cloned.computeBoundingBox();
+    cloned.computeBoundingSphere();
+    return cloned;
   }
 
   _createSkirtState() {

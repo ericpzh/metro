@@ -568,48 +568,42 @@ def build_street_vest_atlas(
     apply_soft_fabric_weave(sub, u, v, strength=0.024, weave_freq_u=165.0, weave_freq_v=190.0, fleece_mottle=0.018, seed=61)
 
     # =========================================================================
-    # ZONE F: Off-White Street Sneakers with Charcoal-Espresso Side Stripes & Burgundy Heel Tab
+    # ZONE F: Deep Espresso-Burgundy Chelsea Ankle Boots (chunky black lug sole + elastic side gores!)
     # =========================================================================
     sub, u, v = zone_slice(ZONE_SHOE)
-    sub[..., :3] = pal["shoe_upper"]
+    ch_lit = hex_rgb("#683D43")
+    ch_mid = hex_rgb("#4B2A30")
+    ch_shd = hex_rgb("#311B20")
+    ch_ink = hex_rgb("#1A0E11")
+    ch_sole = hex_rgb("#1D1B1C")
+    ch_gore = hex_rgb("#242225")
+    sub[..., :3] = ch_mid
     sub[..., 3] = 1.0
 
-    blend_rgb(sub, smoothstep(0.28, 0.48, v) * (1.0 - smoothstep(0.50, 0.72, v)) * 0.25, pal["shoe_upper_shd"])
-    blend_rgb(sub, 1.0 - smoothstep(0.28, 0.30, v), pal["shoe_sole"])
-    blend_rgb(sub, 1.0 - smoothstep(0.075, 0.095, v), pal["shoe_tread"])
-    blend_rgb(sub, (1.0 - smoothstep(0.009, 0.022, np.abs(v - 0.295))) * 0.85, pal["pant_ink"])
-    blend_rgb(sub, (1.0 - smoothstep(0.007, 0.016, np.abs(v - 0.175))) * 0.28, pal["pant_ink"])
+    # Smooth polished oxblood-espresso leather highlight across toe vamp
+    blend_rgb(sub, smoothstep(0.28, 0.72, v) * (1.0 - smoothstep(0.10, 0.30, np.abs(u - 0.50))) * 0.68, ch_lit)
+    blend_rgb(sub, (1.0 - smoothstep(0.08, 0.22, np.minimum(u, 1.0 - u))) * 0.48, ch_shd)
 
-    mudguard = (
-        (1.0 - smoothstep(0.17, 0.21, np.abs(u - 0.50)))
-        * smoothstep(0.29, 0.31, v)
-        * (1.0 - smoothstep(0.51, 0.55, v))
-    )
-    blend_rgb(sub, mudguard, pal["shoe_suede"])
-    mud_edge = (
-        (1.0 - smoothstep(0.006, 0.016, np.abs(v - 0.53)))
-        * (1.0 - smoothstep(0.17, 0.21, np.abs(u - 0.50)))
-    )
-    blend_rgb(sub, mud_edge * 0.45, pal["pant_ink"])
+    # Chunky matte-black Chelsea lug platform sole + warm burgundy welt stitch (v < 0.27)
+    blend_rgb(sub, 1.0 - smoothstep(0.25, 0.27, v), ch_sole)
+    lug_teeth = (1.0 - smoothstep(0.10, 0.125, v)) * (0.5 + 0.5 * np.cos(u * 24.0 * math.pi * 2.0))
+    blend_rgb(sub, lug_teeth * 0.50, hex_rgb("#0E0D0E"))
+    blend_rgb(sub, (1.0 - smoothstep(0.010, 0.022, np.abs(v - 0.275))) * 0.90, pal["shoe_accent"])
+    blend_rgb(sub, (1.0 - smoothstep(0.008, 0.016, np.abs(v - 0.295))) * 0.80, ch_ink)
 
-    # Burgundy heel tab echoing the puffer vest + dark charcoal-espresso slanted side stripes!
-    heel_tab = (1.0 - smoothstep(0.11, 0.14, np.minimum(u, 1.0 - u))) * smoothstep(0.54, 0.58, v) * (1.0 - smoothstep(0.84, 0.88, v))
-    blend_rgb(sub, heel_tab, pal["shoe_accent"])
-    for side_sgn in (-1.0, 1.0):
-        for du_off in (0.0, 0.055):
-            u_bot = 0.50 + side_sgn * (0.225 + du_off)
-            u_top = 0.50 + side_sgn * (0.185 + du_off)
-            d_st = _sd_segment(u, v, u_bot, 0.32, u_top, 0.62)
-            st_m = (1.0 - smoothstep(0.013, 0.020, d_st)) * smoothstep(0.295, 0.315, v)
-            blend_rgb(sub, st_m, pal["shoe_dark"])
+    # Signature Chelsea ribbed dark-charcoal elastic side gore panels on BOTH flanks
+    for side_u in (0.24, 0.76):
+        gore_m = (1.0 - smoothstep(0.065, 0.085, np.abs(u - side_u))) * smoothstep(0.46, 0.50, v) * (1.0 - smoothstep(0.92, 0.96, v))
+        blend_rgb(sub, gore_m, ch_gore)
+        g_rib = np.cos((u - side_u) * 110.0 * math.pi * 2.0)
+        blend_rgb(sub, gore_m * smoothstep(0.2, 0.8, g_rib) * 0.28, hex_rgb("#353238"))
+        gore_bdr = (1.0 - smoothstep(0.006, 0.013, np.abs(np.abs(u - side_u) - 0.075))) * smoothstep(0.47, 0.51, v)
+        blend_rgb(sub, gore_bdr * 0.80, ch_ink)
 
-    tongue = (1.0 - smoothstep(0.095, 0.118, np.abs(u - 0.50))) * smoothstep(0.53, 0.57, v)
-    blend_rgb(sub, tongue, pal["shoe_sole"])
-    for lv in (0.60, 0.68, 0.76, 0.84):
-        dl = _sd_segment(u, v, 0.415, lv, 0.585, lv)
-        blend_rgb(sub, (1.0 - smoothstep(0.011, 0.020, dl)) * tongue, pal["shoe_lace"])
-    collar = smoothstep(0.84, 0.88, v) * (1.0 - tongue)
-    blend_rgb(sub, collar, pal["shoe_collar"])
+    # Rear pull-tab accent & crisp top leather rim
+    pull_tab = (1.0 - smoothstep(0.045, 0.065, np.minimum(u, 1.0 - u))) * smoothstep(0.76, 0.80, v)
+    blend_rgb(sub, pull_tab, pal["shoe_accent"])
+    blend_rgb(sub, smoothstep(0.90, 0.94, v) * 0.75, ch_ink)
 
     old = bpy.data.images.get(out_path.stem)
     if old:
@@ -1692,19 +1686,19 @@ def build_street_vest_body(body_key: str, out_stem: str) -> dict[str, Any]:
     )
 
     # -------------------------------------------------------------------------
-    # 7. Off-White Minimalist Street Sneakers with Charcoal-Espresso Side Stripes & Burgundy Heel Tab
+    # 7. Deep Espresso-Burgundy Chelsea Ankle Boots (chunky lug platform sole, sleek tucked shaft!)
     # -------------------------------------------------------------------------
     for side in ("Left", "Right"):
         p_ft = bone_pos(arm, f"{side}Foot")
         k_sh = 1.06 if is_male else 1.00
         shoe_levels = [
-            (0.000 * s, 0.041 * s * k_sh, 0.130 * s * k_sh, 0.045 * s * k_sh, 0.00),
-            (0.009 * s, 0.052 * s * k_sh, 0.148 * s * k_sh, 0.052 * s * k_sh, 0.10),
-            (0.026 * s, 0.054 * s * k_sh, 0.152 * s * k_sh, 0.054 * s * k_sh, 0.28),
-            (0.042 * s, 0.051 * s * k_sh, 0.138 * s * k_sh, 0.052 * s * k_sh, 0.46),
-            (0.060 * s, 0.047 * s * k_sh, 0.104 * s * k_sh, 0.050 * s * k_sh, 0.68),
-            (0.079 * s, 0.044 * s * k_sh, 0.070 * s * k_sh, 0.047 * s * k_sh, 0.86),
-            (0.092 * s, 0.041 * s * k_sh, 0.053 * s * k_sh, 0.043 * s * k_sh, 1.00),
+            (0.000 * s, 0.042 * s * k_sh, 0.134 * s * k_sh, 0.046 * s * k_sh, 0.00),
+            (0.013 * s, 0.055 * s * k_sh, 0.154 * s * k_sh, 0.054 * s * k_sh, 0.13),
+            (0.030 * s, 0.056 * s * k_sh, 0.156 * s * k_sh, 0.055 * s * k_sh, 0.27),
+            (0.047 * s, 0.051 * s * k_sh, 0.136 * s * k_sh, 0.052 * s * k_sh, 0.46),
+            (0.068 * s, 0.046 * s * k_sh, 0.096 * s * k_sh, 0.048 * s * k_sh, 0.68),
+            (0.092 * s, 0.042 * s * k_sh, 0.062 * s * k_sh, 0.044 * s * k_sh, 0.86),
+            (0.112 * s, 0.039 * s * k_sh, 0.048 * s * k_sh, 0.041 * s * k_sh, 1.00),
         ]
         shoe_rings = []
         shoe_vs = []

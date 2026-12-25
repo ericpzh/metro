@@ -29,6 +29,7 @@ from anime_face import (
     fit_body_position_landmark,
     replace_head_mesh_with_anime_face,
 )
+from anime_seated_drape import compute_seated_skirt_morphs
 from common import (
     BODY_PROPORTIONS,
     MODEL_PUBLIC_ROOT,
@@ -48,10 +49,20 @@ from common import (
     load_staging_manifest,
     render_turnaround,
     reset_scene,
-    save_staging_manifest,
+    save_staging_entry,
     three_to_blender_pos,
     write_anpm,
 )
+
+
+# Phase 3 Model Upgrade: adult business suits & adult tailored trench are adult-only (woman, man)
+ADULT_ONLY_OUTFITS = frozenset({
+    "navy-suit",
+    "charcoal-suit",
+    "beige-blazer",
+    "street-suit",
+    "street-trench",
+})
 
 
 def _load_swap_in_bodies(outfit_id: str) -> list[str]:
@@ -266,13 +277,20 @@ def main() -> None:
         swap_bodies = _load_swap_in_bodies(args.outfit)
         target_bodies = [
             b for b in ("woman", "man", "boy", "girl")
-            if elig.get(b) or outfit_def.get(f"eligible{b.capitalize()}") or (b in swap_bodies) or (b in companion_bodies)
+            if (elig.get(b) or outfit_def.get(f"eligible{b.capitalize()}") or (b in swap_bodies))
+            and not (args.outfit in ADULT_ONLY_OUTFITS and b in ("boy", "girl"))
         ]
         if not target_bodies:
             target_bodies = [source_body]
 
     staging = load_staging_manifest()
     outfit_entry: dict[str, Any] = staging["outfits"].get(args.outfit, {})
+    if not args.bodies and "variants" in outfit_entry:
+        # Remove stale variants outside target_bodies (e.g. child variants on adult-only suits)
+        for stale_b in list(outfit_entry["variants"].keys()):
+            if stale_b not in target_bodies:
+                outfit_entry["variants"].pop(stale_b, None)
+                outfit_entry.get("renders", {}).pop(stale_b, None)
     repo_root = Path(__file__).resolve().parents[3]
     all_warnings = list(extracted["warnings"])
     if companion is not None:
@@ -308,6 +326,14 @@ def main() -> None:
         glb_path = out_dir / f"{stem}.glb"
 
         fitted_pos = [fit_body_position(p, pack_source_body, body_key) for p in pack_extracted["positions"]]
+        seated_morphs = compute_seated_skirt_morphs(
+            positions_three=fitted_pos,
+            normals_three=pack_extracted["normals"],
+            skin_indices=pack_extracted["skin_indices"],
+            skin_weights=pack_extracted["skin_weights"],
+            triangles=pack_extracted["triangles"],
+            body_def=dst_body_def,
+        )
 
         write_anpm(
             anpm_path,
@@ -318,6 +344,7 @@ def main() -> None:
             skin_indices=pack_extracted["skin_indices"],
             skin_weights=pack_extracted["skin_weights"],
             triangles=pack_extracted["triangles"],
+            morphs=seated_morphs,
         )
 
         reset_scene()
@@ -349,6 +376,14 @@ def main() -> None:
             uv_u_scale = 0.5 if (h_us and max(h_us) < 0.32) else 1.0
             replace_head_mesh_with_anime_face(body_mesh_obj, body_key=body_key, uv_u_scale=uv_u_scale)
             re_ext = extract_evaluated_mesh_for_anpm([body_mesh_obj], bone_names, default_taper=0.0)
+            seated_morphs = compute_seated_skirt_morphs(
+                positions_three=re_ext["positions"],
+                normals_three=re_ext["normals"],
+                skin_indices=re_ext["skin_indices"],
+                skin_weights=re_ext["skin_weights"],
+                triangles=re_ext["triangles"],
+                body_def=dst_body_def,
+            )
             write_anpm(
                 anpm_path,
                 positions_three=re_ext["positions"],
@@ -358,6 +393,7 @@ def main() -> None:
                 skin_indices=re_ext["skin_indices"],
                 skin_weights=re_ext["skin_weights"],
                 triangles=re_ext["triangles"],
+                morphs=seated_morphs,
             )
             var_verts = len(re_ext["positions"])
             var_tris = len(re_ext["triangles"])
@@ -375,6 +411,7 @@ def main() -> None:
             "glb": glb_path.relative_to(STAGING_ROOT).as_posix(),
             "vertices": var_verts,
             "triangles": var_tris,
+            "hasSeatedDrape": bool(seated_morphs),
         }
 
         if not args.no_render and body_key == pack_source_body:
@@ -423,8 +460,7 @@ def main() -> None:
             )
             outfit_entry["renders"][body_key] = renders
 
-    staging["outfits"][args.outfit] = outfit_entry
-    save_staging_manifest(staging)
+    save_staging_entry("outfits", args.outfit, outfit_entry)
 
     print("METRO_BLENDER_JSON:" + json.dumps({
         "ok": True,

@@ -719,46 +719,51 @@ def build_street_denim_atlas(
     apply_soft_fabric_weave(sub, u, v, strength=0.024, weave_freq_u=155.0, weave_freq_v=185.0, fleece_mottle=0.020, seed=71)
 
     # =========================================================================
-    # ZONE E: Crisp Cream / Off-White Casual Streetwear Sneakers (Reference-Matched!)
-    # Off-white upper + bright cream rubber midsole + dark charcoal-navy side accent stripe + grey laces!
+    # ZONE E: Classic Honey-Wheat Nubuck Work/Street Lace-Up Ankle Boots
+    # (Iconic denim-jacket + wheat work-boot commuter silhouette!)
     # =========================================================================
     sub, u, v = zone_slice(ZONE_SHOE)
-    sub[..., :3] = PAL["shoe_mid"]
+    wheat_lit = hex_rgb("#D6A566")
+    wheat_mid = hex_rgb("#BE8A4B")
+    wheat_shd = hex_rgb("#936431")
+    wheat_ink = hex_rgb("#4B3014")
+    gum_mid = hex_rgb("#9A713D")
+    gum_lug = hex_rgb("#5E4122")
+    collar_dk = hex_rgb("#3C2719")
+    brass_eye = hex_rgb("#E8C46A")
+    sub[..., :3] = wheat_mid
     sub[..., 3] = 1.0
 
-    # Soft upper sheen + heel shadow
-    blend_rgb(sub, smoothstep(0.32, 0.78, v) * (1.0 - smoothstep(0.10, 0.36, np.abs(u - 0.50))) * 0.50, PAL["shoe_hi"])
-    blend_rgb(sub, (1.0 - smoothstep(0.08, 0.22, np.minimum(u, 1.0 - u))) * 0.40, PAL["shoe_shd"])
+    # Soft nubuck top highlight & heel counter shadow
+    blend_rgb(sub, smoothstep(0.28, 0.72, v) * (1.0 - smoothstep(0.10, 0.34, np.abs(u - 0.50))) * 0.58, wheat_lit)
+    blend_rgb(sub, (1.0 - smoothstep(0.08, 0.22, np.minimum(u, 1.0 - u))) * 0.42, wheat_shd)
 
-    # Clean rubber midsole (v in [0.09..0.30]) & dark charcoal outsole tread (v < 0.09)
-    blend_rgb(sub, 1.0 - smoothstep(0.285, 0.305, v), PAL["shoe_sole"])
-    blend_rgb(sub, 1.0 - smoothstep(0.075, 0.092, v), PAL["shoe_tread"])
-    blend_rgb(sub, 1.0 - smoothstep(0.010, 0.022, np.abs(v - 0.295)), PAL["shoe_ink"])
-    blend_rgb(sub, (1.0 - smoothstep(0.008, 0.018, np.abs(v - 0.18))) * 0.25, PAL["shoe_ink"])
+    # Chunky honey-gum lug outsole & stitched Goodyear welt (v < 0.26)
+    blend_rgb(sub, 1.0 - smoothstep(0.24, 0.26, v), gum_mid)
+    blend_rgb(sub, 1.0 - smoothstep(0.11, 0.13, v), gum_lug)
+    lug_teeth = (1.0 - smoothstep(0.095, 0.115, v)) * (0.5 + 0.5 * np.cos(u * 24.0 * math.pi * 2.0))
+    blend_rgb(sub, lug_teeth * 0.55, hex_rgb("#3A2512"))
+    blend_rgb(sub, (1.0 - smoothstep(0.009, 0.020, np.abs(v - 0.255))) * 0.85, wheat_ink)
 
-    # Signature dark charcoal-navy angled side stripe/swoosh on BOTH sides (matching street-denim.png!)
-    in_upper = smoothstep(0.305, 0.325, v) * (1.0 - smoothstep(0.82, 0.86, v))
-    d_str_r = _sd_segment(u, v, 0.16, 0.42, 0.36, 0.56) - 0.034
-    d_str_l = _sd_segment(u, v, 0.84, 0.42, 0.64, 0.56) - 0.034
-    side_accent = (1.0 - smoothstep(-0.008, 0.010, np.minimum(d_str_r, d_str_l))) * in_upper
-    blend_rgb(sub, side_accent, PAL["shoe_accent"])
+    # Classic triple-stitched vamp & quarter curve seams on both sides
+    in_upper = smoothstep(0.26, 0.29, v) * (1.0 - smoothstep(0.78, 0.82, v))
+    d_q_r = _sd_segment(u, v, 0.20, 0.30, 0.36, 0.62)
+    d_q_l = _sd_segment(u, v, 0.80, 0.30, 0.64, 0.62)
+    blend_rgb(sub, (1.0 - smoothstep(0.008, 0.017, np.minimum(d_q_r, d_q_l))) * in_upper * 0.70, wheat_ink)
 
-    # Subtle toe-cap panel stitch + padded heel tab
-    toe_panel = (1.0 - smoothstep(0.18, 0.22, np.abs(u - 0.50))) * smoothstep(0.30, 0.33, v) * (1.0 - smoothstep(0.50, 0.54, v))
-    blend_rgb(sub, toe_panel * 0.30, PAL["shoe_hi"])
-    heel_tab = (1.0 - smoothstep(0.08, 0.12, np.minimum(u, 1.0 - u))) * smoothstep(0.68, 0.72, v) * (1.0 - smoothstep(0.88, 0.92, v))
-    blend_rgb(sub, heel_tab, PAL["shoe_accent"])
-
-    # Tongue & crisp horizontal slate-grey laces across the vamp (matching street-denim.png!)
-    tongue = (1.0 - smoothstep(0.105, 0.125, np.abs(u - 0.50))) * smoothstep(0.52, 0.56, v)
-    blend_rgb(sub, tongue, PAL["shoe_hi"])
-    blend_rgb(sub, (1.0 - smoothstep(0.006, 0.014, np.abs(np.abs(u - 0.50) - 0.115))) * smoothstep(0.52, 0.56, v) * 0.65, PAL["shoe_ink"])
-    for lv in (0.58, 0.65, 0.72, 0.79, 0.86):
-        dl = _sd_segment(u, v, 0.405, lv, 0.595, lv)
-        blend_rgb(sub, (1.0 - smoothstep(0.014, 0.025, dl)) * tongue, PAL["shoe_lace"])
-    # Padded sneaker collar rim
-    collar = smoothstep(0.84, 0.88, v) * (1.0 - tongue)
-    blend_rgb(sub, collar, PAL["shoe_shd"])
+    # Gusseted nubuck tongue, brass hex eyelets & two-tone wheat/brown cord laces
+    tongue = (1.0 - smoothstep(0.10, 0.122, np.abs(u - 0.50))) * smoothstep(0.46, 0.50, v)
+    blend_rgb(sub, tongue * 0.55, wheat_shd)
+    for lv in (0.52, 0.60, 0.68, 0.76, 0.84):
+        dl = _sd_segment(u, v, 0.41, lv, 0.59, lv)
+        blend_rgb(sub, (1.0 - smoothstep(0.012, 0.022, dl)) * tongue, wheat_ink)
+        for eu in (0.39, 0.61):
+            em = (1.0 - smoothstep(0.010, 0.017, np.abs(u - eu))) * (1.0 - smoothstep(0.015, 0.024, np.abs(v - lv)))
+            blend_rgb(sub, em, brass_eye)
+    # Dark espresso padded leather ankle collar
+    collar = smoothstep(0.84, 0.88, v) * (1.0 - tongue * 0.70)
+    blend_rgb(sub, collar, collar_dk)
+    apply_soft_fabric_weave(sub, u, v, strength=0.015, weave_freq_u=80.0, weave_freq_v=36.0, fleece_mottle=0.012, seed=81)
 
     # Save PNG cleanly
     old = bpy.data.images.get(out_path.stem)
@@ -1771,19 +1776,19 @@ def build_street_denim_body(body_key: str, out_stem: str) -> dict[str, Any]:
     )
 
     # -------------------------------------------------------------------------
-    # 8. Sculpted Cream Streetwear Low-Top Sneakers (100% Foot!)
+    # 8. Classic Honey-Wheat Lace-Up Work Boots (chunky lug silhouette, tucked cleanly under denim hem!)
     # -------------------------------------------------------------------------
     for side in ("Left", "Right"):
         p_ft = bone_pos(arm, f"{side}Foot")
-        k_sh = 1.06 if is_male else 1.00
+        k_sh = 1.07 if is_male else 1.01
         shoe_levels = [
-            (0.000 * s, 0.042 * s * k_sh, 0.132 * s * k_sh, 0.046 * s * k_sh, 0.00),
-            (0.010 * s, 0.054 * s * k_sh, 0.152 * s * k_sh, 0.054 * s * k_sh, 0.10),
-            (0.028 * s, 0.056 * s * k_sh, 0.156 * s * k_sh, 0.056 * s * k_sh, 0.28),
-            (0.044 * s, 0.053 * s * k_sh, 0.140 * s * k_sh, 0.054 * s * k_sh, 0.46),
-            (0.062 * s, 0.049 * s * k_sh, 0.106 * s * k_sh, 0.052 * s * k_sh, 0.68),
-            (0.082 * s, 0.046 * s * k_sh, 0.072 * s * k_sh, 0.049 * s * k_sh, 0.86),
-            (0.094 * s, 0.042 * s * k_sh, 0.054 * s * k_sh, 0.044 * s * k_sh, 1.00),
+            (0.000 * s, 0.044 * s * k_sh, 0.136 * s * k_sh, 0.048 * s * k_sh, 0.00),
+            (0.014 * s, 0.058 * s * k_sh, 0.158 * s * k_sh, 0.056 * s * k_sh, 0.13),
+            (0.032 * s, 0.059 * s * k_sh, 0.160 * s * k_sh, 0.057 * s * k_sh, 0.26),
+            (0.050 * s, 0.055 * s * k_sh, 0.140 * s * k_sh, 0.055 * s * k_sh, 0.46),
+            (0.072 * s, 0.050 * s * k_sh, 0.102 * s * k_sh, 0.052 * s * k_sh, 0.68),
+            (0.094 * s, 0.045 * s * k_sh, 0.066 * s * k_sh, 0.047 * s * k_sh, 0.86),
+            (0.112 * s, 0.040 * s * k_sh, 0.050 * s * k_sh, 0.042 * s * k_sh, 1.00),
         ]
         shoe_rings = []
         shoe_vs = []
@@ -1794,10 +1799,10 @@ def build_street_denim_body(body_key: str, out_stem: str) -> dict[str, Any]:
                 cf = math.cos(az)
                 ry = ry_f if cf >= 0.0 else ry_b
                 z_cur = z_l
-                if v_uv < 0.30 and cf > 0.65:
+                if v_uv < 0.28 and cf > 0.65:
                     z_cur += 0.006 * s * ((cf - 0.65) / 0.35) ** 1.5
-                if v_uv > 0.80 and cf > 0.50:
-                    z_cur += 0.012 * s * ((cf - 0.50) / 0.50)
+                if v_uv > 0.82 and cf > 0.50:
+                    z_cur += 0.009 * s * ((cf - 0.50) / 0.50)
                 ring.append(Vector((p_ft.x + math.sin(az) * rx, p_ft.y - cf * ry, z_cur)))
             shoe_rings.append(ring)
             shoe_vs.append(v_uv)

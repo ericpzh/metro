@@ -39,7 +39,13 @@ export function resolveBlenderOverridesForSpec(catalog, spec, { bustCache = fals
 
   let outfitRow = null;
   let outfitVariant = null;
-  if (spec.type !== 'staff' && spec.outfitId) {
+  let outfitId = null;
+  if (spec.type === 'staff' && spec.city && spec.role) {
+    outfitId = `${spec.city}-${spec.role}`;
+    outfitRow = (catalog.staff ?? []).find(s => s.id === outfitId) ?? null;
+    outfitVariant = outfitRow?.blender?.variants?.[spec.body] ?? null;
+  } else if (spec.type !== 'staff' && spec.outfitId) {
+    outfitId = spec.outfitId;
     outfitRow = (catalog.outfits ?? []).find(o => o.id === spec.outfitId) ?? null;
     outfitVariant = outfitRow?.blender?.variants?.[spec.body] ?? null;
   }
@@ -49,7 +55,7 @@ export function resolveBlenderOverridesForSpec(catalog, spec, { bustCache = fals
   }
   return {
     hair: hairVariant ? { code, row: hairRow, variant: hairVariant } : null,
-    outfit: outfitVariant ? { id: spec.outfitId, row: outfitRow, variant: outfitVariant } : null,
+    outfit: outfitVariant ? { id: outfitId, row: outfitRow, variant: outfitVariant } : null,
     overrides: {
       hairMeshUrl: hairVariant?.meshUrl ?? null,
       hairAtlasUrl: hairVariant?.atlasUrl ?? hairRow?.blender?.atlasUrl ?? null,
@@ -60,6 +66,17 @@ export function resolveBlenderOverridesForSpec(catalog, spec, { bustCache = fals
   };
 }
 
+// Turnarounds cover source adults only. The mesh list also includes refitted bodies.
+export function stagedBodies(row) {
+  return ['woman', 'man', 'girl', 'boy'].filter(body => row.blender?.variants?.[body]?.meshUrl);
+}
+
+function renderBodyButtons(row, kind) {
+  return stagedBodies(row).map(body => `
+    <button type="button" class="bc-btn" data-load-${kind}="${esc(row.code ?? row.id)}" data-body="${body}" data-source="blender">${body[0].toUpperCase() + body.slice(1)} 3D</button>
+  `).join('');
+}
+
 export function createBlenderCompareBoard({
   container,
   modal,
@@ -67,10 +84,15 @@ export function createBlenderCompareBoard({
   onCatalogUpdated,
 }) {
   let catalog = null;
-  let activeTab = 'hairs'; // 'hairs' | 'swaps' | 'all35' | 'upgrades'
+  let activeTab = 'hairs'; // 'hairs' | 'swaps' | 'all35' | 'staff' | 'phase3' | 'upgrades'
+  let phase3Section = 'all'; // 'all' | 'seated' | 'footwear' | 'bags' | 'suits'
   let filterAction = 'all';
   let filterBody = 'all';
   let filterBlender = 'all';
+  let filterStaffCity = 'all';
+  let filterStaffRole = 'all';
+  let filterStaffHat = 'all';
+  let filterStaffBlender = 'all';
   let exportingKey = null;
   let decisions = {};
   try {
@@ -214,7 +236,7 @@ export function createBlenderCompareBoard({
           <div class="bc-actions">
             ${hasBlender ? `
               <button type="button" class="bc-btn btn-primary" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="side-by-side">Side-by-Side 3D</button>
-              <button type="button" class="bc-btn" data-load-hair="${esc(h.code)}" data-body="${defaultBody}" data-source="blender">Blender 3D</button>
+              ${renderBodyButtons(h, 'hair')}
             ` : ''}
             ${hasBlendSrc ? `
               <button type="button" class="bc-btn" data-export-kind="hair" data-export-id="${esc(h.code)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
@@ -277,6 +299,8 @@ export function createBlenderCompareBoard({
           const decCls = dec === 'approve' ? 'dec-approve' : dec === 'keep' ? 'dec-keep' : '';
           const hasBlender = Boolean(o.blender);
           const hasBlendSrc = Boolean(o.sourceBlend);
+          const bodies = stagedBodies(o);
+          const primaryBody = bodies.includes(o.sampleBody) ? o.sampleBody : bodies[0];
           const busy = exportingKey === `outfit:${o.id}`;
           return `
             <div class="bc-swap-row ${decCls}">
@@ -317,22 +341,10 @@ export function createBlenderCompareBoard({
                       <code>npm run blender:export-outfit -- --outfit ${esc(o.id)}</code>
                     </div>`}
                 <div class="bc-actions">
-                  ${hasBlender ? (() => {
-                    const hasW = Boolean(o.blender.renders?.woman);
-                    const hasM = Boolean(o.blender.renders?.man);
-                    const primaryBody = resolveBlenderRenderBody(o.blender.renders, o.sampleBody) || o.sampleBody;
-                    if (hasW && hasM) {
-                      return `
-                        <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="side-by-side">Side-by-Side 3D</button>
-                        <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="woman" data-source="blender">Woman 3D</button>
-                        <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="man" data-source="blender">Man 3D</button>
-                      `;
-                    }
-                    return `
-                      <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="side-by-side">Side-by-Side 3D</button>
-                      <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="blender">Blender 3D</button>
-                    `;
-                  })() : ''}
+                  ${primaryBody ? `
+                    <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="side-by-side">Side-by-Side 3D</button>
+                    ${renderBodyButtons(o, 'outfit')}
+                  ` : ''}
                   ${hasBlendSrc ? `
                     <button type="button" class="bc-btn" data-export-kind="outfit" data-export-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
                   ` : ''}
@@ -364,7 +376,7 @@ export function createBlenderCompareBoard({
   function renderAll35Tab() {
     const list = (catalog.outfits ?? []).filter(o => {
       if (filterAction !== 'all' && o.action !== filterAction) return false;
-      if (filterBody !== 'all' && !o.bodies.includes(filterBody)) return false;
+      if (filterBody !== 'all' && !(o.blender ? stagedBodies(o) : o.bodies).includes(filterBody)) return false;
       if (filterBlender === 'staged' && !o.blender) return false;
       if (filterBlender === 'unbuilt' && o.blender) return false;
       return true;
@@ -394,13 +406,15 @@ export function createBlenderCompareBoard({
       </div>
       <div class="bc-outfit-grid">
         ${list.map(o => {
-          const renderBody = resolveBlenderRenderBody(o.blender?.renders, o.sampleBody);
+          const bodies = o.blender ? stagedBodies(o) : o.bodies;
+          const loadBody = filterBody !== 'all' ? filterBody
+            : bodies.includes(o.sampleBody) ? o.sampleBody : bodies[0];
+          const renderBody = resolveBlenderRenderBody(o.blender?.renders, loadBody);
           const thumb = (renderBody && (o.blender?.renders?.[renderBody]?.['three-quarter'] || o.blender?.renders?.[renderBody]?.front))
             || o.currentImg;
-          const loadBody = renderBody || o.sampleBody;
           return `
             <div class="bc-outfit-card ${o.blender ? 'is-staged' : ''}">
-              <div class="bc-thumb-box" ${thumb ? `data-zoom-title="${esc(o.label)} (${esc(o.id)} · ${esc(loadBody)})" data-zoom-url="${esc(thumb)}"` : ''}>
+              <div class="bc-thumb-box" ${thumb ? `data-zoom-title="${esc(o.label)} (${esc(o.id)} · ${esc(renderBody || o.sampleBody)})" data-zoom-url="${esc(thumb)}"` : ''}>
                 ${thumb ? `<img loading="lazy" src="${esc(thumb)}" alt="${esc(o.label)}">` : `<div class="bc-empty-thumb">${esc(o.id)}</div>`}
               </div>
               <div class="bc-card-meta">
@@ -408,13 +422,117 @@ export function createBlenderCompareBoard({
                   <strong>${esc(o.label)}</strong>
                   <span class="bc-badge ${o.blender ? 'staged' : o.action}">${o.blender ? 'BLENDER' : esc(o.action.toUpperCase())}</span>
                 </div>
-                <span class="bc-mono">${esc(o.id)} · ${o.bodies.join('/')}</span>
+                <span class="bc-mono">${esc(o.id)} · ${bodies.join('/')}</span>
+                <div class="bc-tags">
+                  ${o.adultOnly ? `<span class="bc-badge refine">ADULT ONLY</span>` : ''}
+                  ${o.hasSeatedDrape ? `<span class="bc-badge keep">SEATED DRAPE</span>` : ''}
+                  ${o.blenderSupportsBags && o.kind === 'streetwear' ? `<span class="bc-badge body">ALL BAGS</span>` : ''}
+                </div>
                 <div class="bc-actions">
                   ${o.blender
                     ? `<button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="blender">Blender 3D</button>
                        <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="side-by-side">Compare 3D</button>`
                     : `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="current">Current 3D</button>`}
                 </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderStaffTab() {
+    const allStaff = catalog.staff ?? [];
+    const cities = [...new Set(allStaff.map(s => s.city))];
+    const roles = [...new Map(allStaff.map(s => [s.role, s.roleLabel || s.role])).entries()];
+    const stagedCount = allStaff.filter(s => s.blender).length;
+    const list = allStaff.filter(s => {
+      if (filterStaffCity !== 'all' && s.city !== filterStaffCity) return false;
+      if (filterStaffRole !== 'all' && s.role !== filterStaffRole) return false;
+      if (filterStaffHat === 'hat' && !s.hasHat) return false;
+      if (filterStaffHat === 'no-hat' && s.hasHat) return false;
+      if (filterStaffBlender === 'staged' && !s.blender) return false;
+      if (filterStaffBlender === 'unbuilt' && s.blender) return false;
+      return true;
+    });
+
+    return `
+      <div class="bc-subbar">
+        <span><strong>Phase 2 · Staff Uniforms (${allStaff.length})</strong> — Showing <strong>${list.length}</strong> · Staged: <strong>${stagedCount} / ${allStaff.length}</strong></span>
+        <div class="bc-filters">
+          <select id="bc-f-staff-city">
+            <option value="all" ${filterStaffCity === 'all' ? 'selected' : ''}>City: All (12)</option>
+            ${cities.map(c => `<option value="${esc(c)}" ${filterStaffCity === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+          </select>
+          <select id="bc-f-staff-role">
+            <option value="all" ${filterStaffRole === 'all' ? 'selected' : ''}>Role: All (7)</option>
+            ${roles.map(([k, lbl]) => `<option value="${esc(k)}" ${filterStaffRole === k ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
+          </select>
+          <select id="bc-f-staff-hat">
+            <option value="all" ${filterStaffHat === 'all' ? 'selected' : ''}>Hat: All</option>
+            <option value="hat" ${filterStaffHat === 'hat' ? 'selected' : ''}>With Hat</option>
+            <option value="no-hat" ${filterStaffHat === 'no-hat' ? 'selected' : ''}>No Hat</option>
+          </select>
+          <select id="bc-f-staff-blender">
+            <option value="all" ${filterStaffBlender === 'all' ? 'selected' : ''}>Blender: All</option>
+            <option value="staged" ${filterStaffBlender === 'staged' ? 'selected' : ''}>Staged Only</option>
+            <option value="unbuilt" ${filterStaffBlender === 'unbuilt' ? 'selected' : ''}>Not Built Yet</option>
+          </select>
+        </div>
+      </div>
+      <div class="bc-swap-list">
+        ${list.map(s => {
+          const dec = decisions[`staff:${s.id}`] || '';
+          const decCls = dec === 'approve' ? 'dec-approve' : dec === 'keep' ? 'dec-keep' : '';
+          const hasBlender = Boolean(s.blender);
+          const hasBlendSrc = Boolean(s.sourceBlend);
+          const busy = exportingKey === `staff:${s.id}`;
+          const cutLabel = s.blender?.cut || '';
+          const hatBadge = s.hasHat ? s.hat : 'No Hat';
+          return `
+            <div class="bc-swap-row ${decCls}">
+              <div class="bc-col">
+                <div class="bc-head">
+                  <strong>${esc(s.city)} · ${esc(s.roleLabel || s.role)}</strong>
+                  <span class="bc-badge ${hasBlender ? 'staged' : 'unbuilt'}">${hasBlender ? 'BLENDER STAGED' : (hasBlendSrc ? 'BLEND READY' : 'NOT BUILT YET')}</span>
+                </div>
+                <div class="bc-tags">
+                  <span class="bc-badge body">${esc(s.id)}</span>
+                  ${cutLabel ? `<span class="bc-badge">${esc(cutLabel)}</span>` : ''}
+                  <span class="bc-badge">${esc(hatBadge)}</span>
+                </div>
+                ${hasBlender && s.blender.triangles ? `<div class="bc-mono" style="margin-top:6px">${s.blender.triangles.toLocaleString()} tris · ${s.blender.vertices?.toLocaleString() ?? ''} verts</div>` : ''}
+                <div class="bc-actions" style="margin-top:8px">
+                  ${hasBlender ? `
+                    <button type="button" class="bc-btn btn-primary" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="side-by-side">Side-by-Side 3D</button>
+                    <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="blender">Woman 3D</button>
+                    <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="man" data-source="blender">Man 3D</button>
+                  ` : `
+                    <button type="button" class="bc-btn" data-load-staff-city="${esc(s.city)}" data-load-staff-role="${esc(s.role)}" data-body="woman" data-source="current">Current 3D</button>
+                  `}
+                  ${hasBlendSrc ? `
+                    <button type="button" class="bc-btn" data-export-kind="staff" data-export-id="${esc(s.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
+                  ` : ''}
+                </div>
+                <div class="bc-dec-bar">
+                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="approve">✓ Approve</button>
+                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="keep">↺ Keep Current</button>
+                </div>
+              </div>
+
+              <div class="bc-col bc-col-blender">
+                <div class="bc-head"><span class="bc-badge body">WOMAN (4-ANGLE EEVEE)</span></div>
+                ${hasBlender && s.blender.renders?.woman
+                  ? renderTurnaroundStrip(s.blender.renders, 'woman', `Staff · ${s.id} (woman)`)
+                  : `<div class="bc-scaffold-hint"><code>npm run blender:export-staff -- --city ${esc(s.city)} --role ${esc(s.role)}</code></div>`}
+              </div>
+
+              <div class="bc-col bc-col-blender">
+                <div class="bc-head"><span class="bc-badge body">MAN (4-ANGLE EEVEE)</span></div>
+                ${hasBlender && s.blender.renders?.man
+                  ? renderTurnaroundStrip(s.blender.renders, 'man', `Staff · ${s.id} (man)`)
+                  : `<div class="bc-scaffold-hint"><code>npm run blender:export-staff -- --role ${esc(s.role)} --sidecar</code></div>`}
               </div>
             </div>
           `;
@@ -430,15 +548,21 @@ export function createBlenderCompareBoard({
     }
     return `
       <div class="bc-subbar">
-        <span><strong>4 Structural Model Upgrades</strong> — Current Procedural vs. <strong>Latest Blender 5.3</strong> vs. Target Reference.</span>
+        <span><strong>Phase 3 · 4 Structural Model Upgrades</strong> — Current Procedural vs. <strong>Latest Blender 5.3</strong> vs. Target Reference (SeatedDrape v2, Decoupled Bags, Adult-Only Suits, Footwear Variety).</span>
       </div>
       <div class="bc-diag-grid">
         ${diags.map(d => {
           const hasBl = Boolean(d.blenderUrl);
+          const lbl = d.blenderLoad?.btnLabel || 'View Blender 3D';
+          const extraAttrs = [
+            d.blenderLoad?.actionId ? `data-action-id="${esc(d.blenderLoad.actionId)}"` : '',
+            typeof d.blenderLoad?.time === 'number' ? `data-action-time="${esc(d.blenderLoad.time)}"` : '',
+            d.blenderLoad?.bagId ? `data-bag-id="${esc(d.blenderLoad.bagId)}"` : '',
+          ].filter(Boolean).join(' ');
           const loadBtn = d.blenderLoad
             ? (d.blenderLoad.kind === 'hair'
-              ? `<button type="button" class="bc-btn btn-primary" data-load-hair="${esc(d.blenderLoad.code)}" data-body="${esc(d.blenderLoad.body)}" data-source="blender">View Blender 3D</button>`
-              : `<button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(d.blenderLoad.outfitId)}" data-body="${esc(d.blenderLoad.body)}" data-source="blender">View Blender 3D</button>`)
+              ? `<button type="button" class="bc-btn btn-primary" data-load-hair="${esc(d.blenderLoad.code)}" data-body="${esc(d.blenderLoad.body)}" data-source="blender" ${extraAttrs}>${esc(lbl)}</button>`
+              : `<button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(d.blenderLoad.outfitId)}" data-body="${esc(d.blenderLoad.body)}" data-source="blender" ${extraAttrs}>${esc(lbl)}</button>`)
             : '';
           return `
             <div class="bc-diag-card">
@@ -477,6 +601,147 @@ export function createBlenderCompareBoard({
     `;
   }
 
+  function renderPhase3Tab() {
+    const p3 = catalog.phase3;
+    if (!p3) {
+      return `<div class="bc-subbar">No Phase 3 upgrade data available yet.</div>`;
+    }
+    const c = p3.counts;
+    const show = (key) => phase3Section === 'all' || phase3Section === key;
+
+    return `
+      <div class="bc-subbar">
+        <span>
+          <strong>Phase 3 · Model Upgrades &amp; Polish</strong> —
+          <strong>${c.seatedOutfits}</strong> ANPM v2 SeatedDrape skirts ·
+          <strong>${c.footwearUpgrades}</strong> new footwear silhouettes ·
+          <strong>${c.decoupledStreetwear}</strong> decoupled streetwear bags (${c.totalBagOutfits}/35) ·
+          <strong>${c.adultOnlySuits}</strong> adult-only suits
+        </span>
+        <div class="bc-p3-pills" role="group" aria-label="Phase 3 section filter">
+          <button type="button" class="bc-btn ${phase3Section === 'all' ? 'btn-primary' : ''}" data-p3-sec="all">All (4)</button>
+          <button type="button" class="bc-btn ${phase3Section === 'seated' ? 'btn-primary' : ''}" data-p3-sec="seated">Seated Skirts (${c.seatedCards})</button>
+          <button type="button" class="bc-btn ${phase3Section === 'footwear' ? 'btn-primary' : ''}" data-p3-sec="footwear">Footwear (${c.footwearUpgrades})</button>
+          <button type="button" class="bc-btn ${phase3Section === 'bags' ? 'btn-primary' : ''}" data-p3-sec="bags">Streetwear Bags (${p3.bagDecoupling.length})</button>
+          <button type="button" class="bc-btn ${phase3Section === 'suits' ? 'btn-primary' : ''}" data-p3-sec="suits">Adult-Only Suits (${c.adultOnlySuits})</button>
+        </div>
+      </div>
+
+      ${show('seated') ? `
+        <h3 class="bc-section-title">1. ANPM v2 Seated Skirt Drape <span class="bc-badge keep">${c.seatedOutfits} SKIRTS · 3-FRAME MORPH</span></h3>
+        <p class="bc-note" style="margin-bottom:10px">Baked 3-frame <code>SeatedDrape</code> morph targets (<code>30° / 60° / 90°</code> thigh pitch) so midi skirts wrap over knees onto the bench, short skirts rest flush across the lap, and morphs reset cleanly to <code>0</code> on <code>Walk</code>.</p>
+        <div class="bc-p3-grid">
+          ${p3.seatedDrape.map(item => `
+            <div class="bc-p3-card">
+              <div class="bc-thumb-box" ${item.previewUrl ? `data-zoom-title="SeatedDrape · ${esc(item.label)} (${esc(item.body)})" data-zoom-url="${esc(item.previewUrl)}"` : ''}>
+                ${item.previewUrl ? `<img loading="lazy" src="${esc(item.previewUrl)}" alt="${esc(item.label)} seated">` : `<div class="bc-empty-thumb">${esc(item.outfitId)}</div>`}
+              </div>
+              <div class="bc-card-meta">
+                <div class="bc-head">
+                  <strong>${esc(item.label)}</strong>
+                  <span class="bc-badge ${item.hasSeatedDrape ? 'keep' : 'unbuilt'}">${item.hasSeatedDrape ? 'v2 DRAPE' : 'v1'}</span>
+                </div>
+                <span class="bc-mono">${esc(item.outfitId)} · ${esc(item.body)}</span>
+                <p class="bc-note">${esc(item.style)}</p>
+                <div class="bc-actions">
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="blender" data-action-id="Sit" data-action-time="4" data-bag-id="purse-left">Sit 3D (4s)</button>
+                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="blender" data-action-id="Walk">Walk 3D</button>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      ${show('footwear') ? `
+        <h3 class="bc-section-title">2. Footwear &amp; Sock Silhouette Variety <span class="bc-badge staged">${c.footwearUpgrades} UPGRADED SILHOUETTES</span></h3>
+        <p class="bc-note" style="margin-bottom:10px">Replaced repetitive white low-top sneakers with distinct commuter footwear silhouettes: suede Derby loafers, Mary Jane strap loafers, outdoor lug-sole trail boots, wheat work boots, and oxblood Chelsea ankle boots.</p>
+        <div class="bc-p3-wide-grid">
+          ${p3.footwearUpgrades.map(item => `
+            <div class="bc-p3-card">
+              <div class="bc-p3-pair">
+                <div class="bc-thumb-box" ${item.closeupUrl ? `data-zoom-title="Footwear close-up · ${esc(item.label)}" data-zoom-url="${esc(item.closeupUrl)}"` : ''}>
+                  ${item.closeupUrl ? `<img loading="lazy" src="${esc(item.closeupUrl)}" alt="${esc(item.label)} footwear closeup">` : `<div class="bc-empty-thumb">Close-up</div>`}
+                </div>
+                <div class="bc-thumb-box" ${item.fullUrl ? `data-zoom-title="Full outfit · ${esc(item.label)}" data-zoom-url="${esc(item.fullUrl)}"` : ''}>
+                  ${item.fullUrl ? `<img loading="lazy" src="${esc(item.fullUrl)}" alt="${esc(item.label)} full">` : `<div class="bc-empty-thumb">Full</div>`}
+                </div>
+              </div>
+              <div class="bc-card-meta">
+                <div class="bc-head">
+                  <strong>${esc(item.label)}</strong>
+                  <span class="bc-badge staged">${esc(item.body)}</span>
+                </div>
+                <span class="bc-mono">${esc(item.outfitId)}</span>
+                <p class="bc-note"><strong>Before:</strong> ${esc(item.beforeStyle)}</p>
+                <p class="bc-note"><strong>After:</strong> ${esc(item.afterStyle)}</p>
+                <div class="bc-actions">
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="blender">Blender 3D</button>
+                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="side-by-side">Compare 3D</button>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      ${show('bags') ? `
+        <h3 class="bc-section-title">3. Decoupled Modular Bags + Layer-5 Clearance <span class="bc-badge body">ALL 35 OUTFITS · 11 BAGS</span></h3>
+        <p class="bc-note" style="margin-bottom:10px">Unlocked all 11 modular bags across all 10 Streetwear outfits with harmonized leather/canvas tints and automatic Layer-5 surface clearance so straps sit cleanly outside chunky coats, trench lapels, hoodies, and scarves.</p>
+        <div class="bc-p3-grid">
+          ${p3.bagDecoupling.map(item => `
+            <div class="bc-p3-card">
+              <div class="bc-thumb-box" ${item.previewUrl ? `data-zoom-title="${esc(item.label)} + ${esc(item.bagLabel)}" data-zoom-url="${esc(item.previewUrl)}"` : ''}>
+                ${item.previewUrl ? `<img loading="lazy" src="${esc(item.previewUrl)}" alt="${esc(item.label)} + ${esc(item.bagId)}">` : `<div class="bc-empty-thumb">${esc(item.bagId)}</div>`}
+              </div>
+              <div class="bc-card-meta">
+                <div class="bc-head">
+                  <strong>${esc(item.label)}</strong>
+                  <span class="bc-badge body">${esc(item.bagId)}</span>
+                </div>
+                <span class="bc-mono"><span class="bc-color-dot" style="background:${esc(item.bagColorHex)}"></span>${esc(item.bagLabel)} · ${esc(item.bagColorHex)}</span>
+                <p class="bc-note">${esc(item.note)}</p>
+                <div class="bc-actions">
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="${esc(item.body)}" data-source="blender" data-bag-id="${esc(item.bagId)}" data-action-id="Walk">Test Bag 3D</button>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      ${show('suits') ? `
+        <h3 class="bc-section-title">4. Age-Gated Adult Suits &amp; Tailored Trench <span class="bc-badge refine">5 ADULT-ONLY SETS</span></h3>
+        <p class="bc-note" style="margin-bottom:10px">Restricted formal business suits and tailored adult trench coats to <code>woman</code> and <code>man</code> (pruned stale child variants and excluded from <code>boy</code> / <code>girl</code> random passenger rolls).</p>
+        <div class="bc-p3-wide-grid">
+          ${p3.adultOnlySuits.map(item => `
+            <div class="bc-p3-card">
+              <div class="bc-p3-pair">
+                <div class="bc-thumb-box" ${item.womanUrl ? `data-zoom-title="${esc(item.label)} (woman)" data-zoom-url="${esc(item.womanUrl)}"` : ''}>
+                  ${item.womanUrl ? `<img loading="lazy" src="${esc(item.womanUrl)}" alt="${esc(item.label)} woman">` : `<div class="bc-empty-thumb">Woman</div>`}
+                </div>
+                <div class="bc-thumb-box" ${item.manUrl ? `data-zoom-title="${esc(item.label)} (man)" data-zoom-url="${esc(item.manUrl)}"` : ''}>
+                  ${item.manUrl ? `<img loading="lazy" src="${esc(item.manUrl)}" alt="${esc(item.label)} man">` : `<div class="bc-empty-thumb">Man</div>`}
+                </div>
+              </div>
+              <div class="bc-card-meta">
+                <div class="bc-head">
+                  <strong>${esc(item.label)}</strong>
+                  <span class="bc-badge refine">ADULT ONLY</span>
+                </div>
+                <span class="bc-mono">${esc(item.outfitId)} · allowed: ${item.allowedBodies.join('/')} · excluded: ${item.excludedBodies.join('/')}</span>
+                <div class="bc-actions">
+                  <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(item.outfitId)}" data-body="woman" data-source="blender">Woman 3D</button>
+                  <button type="button" class="bc-btn" data-load-outfit="${esc(item.outfitId)}" data-body="man" data-source="blender">Man 3D</button>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
+  }
+
   function render() {
     if (!container) return;
     if (!catalog) {
@@ -492,7 +757,11 @@ export function createBlenderCompareBoard({
     if (activeTab === 'hairs') bodyHtml = renderHairsTab();
     else if (activeTab === 'swaps') bodyHtml = renderOutfitSwapsTab();
     else if (activeTab === 'all35') bodyHtml = renderAll35Tab();
+    else if (activeTab === 'staff') bodyHtml = renderStaffTab();
+    else if (activeTab === 'phase3') bodyHtml = renderPhase3Tab();
     else bodyHtml = renderUpgradesTab();
+
+    const staffCount = (catalog.staff ?? []).length;
 
     container.innerHTML = `
       <div class="bc-toolbar">
@@ -500,10 +769,12 @@ export function createBlenderCompareBoard({
           <button type="button" class="bc-tab ${activeTab === 'hairs' ? 'active' : ''}" data-bc-tab="hairs">Phase 1 · Hairstyles (20)</button>
           <button type="button" class="bc-tab ${activeTab === 'swaps' ? 'active' : ''}" data-bc-tab="swaps">Phase 2 · Outfit Swaps (${catalog.outfitSwaps.length})</button>
           <button type="button" class="bc-tab ${activeTab === 'all35' ? 'active' : ''}" data-bc-tab="all35">All 35 Outfits</button>
+          <button type="button" class="bc-tab ${activeTab === 'staff' ? 'active' : ''}" data-bc-tab="staff">Staff Uniforms (${staffCount})</button>
+          <button type="button" class="bc-tab ${activeTab === 'phase3' ? 'active' : ''}" data-bc-tab="phase3">Phase 3 · Polish &amp; Upgrades</button>
           <button type="button" class="bc-tab ${activeTab === 'upgrades' ? 'active' : ''}" data-bc-tab="upgrades">Model Upgrades (${catalog.diagnostics.length})</button>
         </div>
         <div class="bc-tools-right">
-          <span class="status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}">${esc(blenderText)} · ${st.stagedCounts.hairs}H / ${st.stagedCounts.outfits}O staged</span>
+          <span class="status-pill ${st.blender?.available && st.templatesReady ? 'ready' : 'batch'}">${esc(blenderText)} · ${st.stagedCounts.hairs}H / ${st.stagedCounts.outfits}O / ${st.stagedCounts.staff ?? 0}S staged</span>
           <button type="button" id="bc-refresh" class="bc-btn">↻ Refresh</button>
           <button type="button" id="bc-export-decisions" class="bc-btn">⬇ Decisions JSON</button>
         </div>
@@ -515,6 +786,12 @@ export function createBlenderCompareBoard({
     container.querySelectorAll('[data-bc-tab]').forEach(btn => {
       btn.onclick = () => {
         activeTab = btn.dataset.bcTab;
+        render();
+      };
+    });
+    container.querySelectorAll('[data-p3-sec]').forEach(btn => {
+      btn.onclick = () => {
+        phase3Section = btn.dataset.p3Sec;
         render();
       };
     });
@@ -539,6 +816,14 @@ export function createBlenderCompareBoard({
     if (fBody) fBody.onchange = () => { filterBody = fBody.value; render(); };
     const fBl = container.querySelector('#bc-f-blender');
     if (fBl) fBl.onchange = () => { filterBlender = fBl.value; render(); };
+    const fSCity = container.querySelector('#bc-f-staff-city');
+    if (fSCity) fSCity.onchange = () => { filterStaffCity = fSCity.value; render(); };
+    const fSRole = container.querySelector('#bc-f-staff-role');
+    if (fSRole) fSRole.onchange = () => { filterStaffRole = fSRole.value; render(); };
+    const fSHat = container.querySelector('#bc-f-staff-hat');
+    if (fSHat) fSHat.onchange = () => { filterStaffHat = fSHat.value; render(); };
+    const fSBl = container.querySelector('#bc-f-staff-blender');
+    if (fSBl) fSBl.onchange = () => { filterStaffBlender = fSBl.value; render(); };
 
     container.querySelectorAll('[data-zoom-url]').forEach(el => {
       el.onclick = () => openLightbox(el.dataset.zoomTitle || 'Preview', el.dataset.zoomUrl);
@@ -567,6 +852,20 @@ export function createBlenderCompareBoard({
         onLoadInStudio?.({
           kind: 'outfit',
           outfitId: btn.dataset.loadOutfit,
+          body: btn.dataset.body || 'woman',
+          source: btn.dataset.source || 'side-by-side',
+          actionId: btn.dataset.actionId || undefined,
+          time: btn.dataset.actionTime !== undefined ? Number(btn.dataset.actionTime) : undefined,
+          bagId: btn.dataset.bagId || undefined,
+        });
+      };
+    });
+    container.querySelectorAll('[data-load-staff-city]').forEach(btn => {
+      btn.onclick = () => {
+        onLoadInStudio?.({
+          kind: 'staff',
+          city: btn.dataset.loadStaffCity,
+          role: btn.dataset.loadStaffRole,
           body: btn.dataset.body || 'woman',
           source: btn.dataset.source || 'side-by-side',
         });

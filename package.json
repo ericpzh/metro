@@ -80,6 +80,7 @@
     "blender:new-outfit": "node tools/blender-anime/cli.mjs new-outfit",
     "blender:export-hair": "node tools/blender-anime/cli.mjs export-hair",
     "blender:export-outfit": "node tools/blender-anime/cli.mjs export-outfit",
+    "blender:export-staff": "node tools/blender-anime/cli.mjs export-staff",
     "blender:inspect": "node tools/blender-anime/cli.mjs inspect",
     "blender:exec": "node tools/blender-anime/cli.mjs exec"
   },

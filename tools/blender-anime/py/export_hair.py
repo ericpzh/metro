@@ -47,7 +47,7 @@ from common import (
     load_staging_manifest,
     render_turnaround,
     reset_scene,
-    save_staging_manifest,
+    save_staging_entry,
     three_to_blender_pos,
     write_anpm,
 )
@@ -427,8 +427,7 @@ def main() -> None:
                 )
                 hair_entry["renders"][body_key] = renders
 
-    staging["hairs"][norm_code] = hair_entry
-    save_staging_manifest(staging)
+    save_staging_entry("hairs", norm_code, hair_entry)
 
     print("METRO_BLENDER_JSON:" + json.dumps({
         "ok": True,

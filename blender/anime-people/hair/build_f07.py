@@ -323,11 +323,14 @@ def build_hidden_chignon_core(hair_col: bpy.types.Collection, hair_mat: bpy.type
     taper_layer = bm.loops.layers.uv.new("OutlineTaper")
 
     bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=1.0)
+    # Fill the diagonal sightline through the side wraps without lifting the silhouette.
     rx, ry, rz = 0.047, 0.032, 0.038
     for v in bm.verts:
+        # Keep the center recessed so the overlapping woven strands stay visible.
+        side = smoothstep(0.30, 0.72, abs(v.co.x))
         v.co = Vector((
-            CHIGNON_CENTER.x + v.co.x * rx,
-            CHIGNON_CENTER.y + 0.002 + v.co.y * ry,
+            CHIGNON_CENTER.x + v.co.x * (rx + 0.012 * side),
+            CHIGNON_CENTER.y + 0.002 + 0.008 * side + v.co.y * (ry + 0.011 * side),
             CHIGNON_CENTER.z + v.co.z * rz,
         ))
 
@@ -786,9 +789,16 @@ def build_f07() -> None:
     # Flush behind-ear lower nape seal (covers the lower jaw-back dark scalp wedge cleanly with zero lumps!)
     for sgn, tag in ((1.0, "L"), (-1.0, "R")):
         nape_seal = [
-            ((sgn * 0.104, -0.008, 1.540), 0.42, 0.0),
-            ((sgn * 0.111,  0.014, 1.484), 1.00, 0.0),
-            ((sgn * 0.096,  0.052, 1.442), 1.06, 0.0),
+            # Follow the convex temple above the ear. The previous straight chord
+            # sank inside the 113 mm scalp between the fringe and the gather.
+            ((sgn * 0.090, -0.026, 1.590), 0.44, 0.0),
+            ((sgn * 0.113, -0.014, 1.553), 0.92, 0.0),
+            ((sgn * 0.115,  0.002, 1.518), 1.00, 0.0),
+            ((sgn * 0.111,  0.025, 1.484), 1.00, 0.0),
+            # Roll behind the ear before descending, overlapping the rear
+            # crown locks on both sides of the bun.
+            ((sgn * 0.098,  0.056, 1.463), 1.10, 0.0),
+            ((sgn * 0.082,  0.078, 1.449), 1.08, 0.0),
             ((sgn * 0.068,  0.088, 1.428), 0.90, 0.0),
             ((sgn * 0.028,  0.108, 1.426), 0.48, 0.0),
         ]
