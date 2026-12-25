@@ -650,6 +650,7 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
       return cellsAabb(floorDecorCells(m).map(([x, y]) => [x, y, m.z]), z0, z0 + floorDecorSpec(m).h)
     }
     case 'court':
+    case 'building':
     case 'electrical-cabinet':
     case 'desk':
     case 'xray-scanner':
@@ -1109,6 +1110,7 @@ export function moduleFootprint(m: Module): Array<[number, number]> {
     case 'extinguisher': return extinguisherCells(m).map(([x, y]) => [x, y])
     case 'hanger': return hangerCells(m)
     case 'court':
+    case 'building':
     case 'ac-unit':
     case 'electrical-cabinet':
     case 'desk':
@@ -3246,7 +3248,7 @@ const MOVABLE_TYPES: ReadonlySet<string> = new Set([
   'tree',
   'monitor', 'traffic-light', 'street-lamp', 'rail-signal',
   'hanger',
-  'court', 'ac-unit', 'electrical-cabinet', 'xray-scanner', 'metal-detector', 'tactile', 'floor-mark',
+  'court', 'building', 'ac-unit', 'electrical-cabinet', 'xray-scanner', 'metal-detector', 'tactile', 'floor-mark',
   'gate',
   'psd-end',
   'fence',
@@ -3518,11 +3520,11 @@ export function equipmentReason(cells: readonly Cell[], modules: readonly Module
     if (placementOnTrack(cells, candidate, modules)) return 'track'
     return placementColliders(modules, candidate, cells).length > 0 ? 'occupied' : ''
   }
-  if (candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || (candidate.type === 'ac-unit' && !isWallMounted(candidate)) || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
+  if (candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'rail-signal' || candidate.type === 'shelf' || candidate.type === 'checkout' || candidate.type === 'desk' || candidate.type === 'court' || candidate.type === 'building' || (candidate.type === 'ac-unit' && !isWallMounted(candidate)) || candidate.type === 'electrical-cabinet' || candidate.type === 'xray-scanner' || candidate.type === 'metal-detector' || isFloorSticker(candidate)) {
     const box = moduleEnvelope(candidate, modules, cells)!
     if (cells.some((c) => c.fill === 'solid' && boxesOverlap(box, { x0: c.x, y0: c.y, z0: c.z, x1: c.x + 1, y1: c.y + 1, z1: c.z + 1 }))) return 'occupied'
   }
-  if (((candidate.type === 'cctv' && candidate.cfg.variant === 'post') || candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'guidepost' || candidate.type === 'busstop') && candidate.z < 0) return 'outdoor-below-ground'
+  if (((candidate.type === 'cctv' && candidate.cfg.variant === 'post') || candidate.type === 'traffic-light' || candidate.type === 'street-lamp' || candidate.type === 'guidepost' || candidate.type === 'busstop' || candidate.type === 'building') && candidate.z < 0) return 'outdoor-below-ground'
   if (candidate.type === 'exit' && (candidate.cfg as { style?: string }).style === 'virtual' && candidate.z < 0) return 'outdoor-below-ground'
   if (candidate.type === 'track' && candidate.cfg.bridge && candidate.z < GROUND_Z) return 'bridge-below-ground'
   if (candidate.type === 'stair' && candidate.cfg.block && cells.some((c) => c.fill === 'solid' && c.x === candidate.x && c.y === candidate.y && c.z === candidate.z + 1)) return 'occupied'
@@ -3676,6 +3678,7 @@ export function equipmentRefusalNotice(reason: EquipmentRefusal, blockers: reado
 export function moduleTypeLabel(m: Module): string {
   if (m.type === 'psd-end' && m.cfg.variant === 'cover') return msg('screen_door_cover')
   if (m.type === 'court') return msg(m.cfg.variant === 'divider' ? 'court_divider' : m.cfg.variant === 'badminton' ? 'badminton_court' : 'pickleball_court')
+  if (m.type === 'building') return msg(m.cfg.variant === 'tall' ? 'building_tall' : 'building_short')
   if (m.type === 'fence') return m.cfg.variant === 'sound-barrier' ? msg('full_height_noise_barrier') : m.cfg.variant === 'sound-barrier-half' ? msg('half_height_noise_barrier') : m.cfg.variant === 'bridge-railing' ? msg('railing') : m.cfg.variant === 'gate' ? msg('door') : m.cfg.variant === 'steel-blue' ? msg('blue_steel_fence') : m.cfg.variant === 'road-hoop' ? msg('road_hoop_fence') : m.cfg.variant === 'street-picket' ? msg('street_picket_fence') : m.cfg.variant === 'iron' ? msg('iron_fence') : msg('glass_fence')
   if (m.type === 'shop') {
     const kind = (m.cfg as { kind?: string } | undefined)?.kind

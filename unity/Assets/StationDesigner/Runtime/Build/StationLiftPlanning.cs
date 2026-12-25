@@ -304,6 +304,7 @@ namespace Metro.Build {
                 case "booth":
                 case "retail":
                 case "court":
+                case "building":
                 case "lift":
                     return false;
                 default:

@@ -86,6 +86,7 @@ const SWEEP_TYPES: ReadonlySet<string> = new Set<string>([
   'hanger',
   'pillar',
   'court',
+  'building',
 ])
 
 /**
@@ -150,6 +151,7 @@ export function sweepFamily(mod: Module): string | null {
   if (mod.type === 'hanger') return `hanger:${mod.cfg.mount}:${mod.w}`
   if (mod.type === 'pillar') return `pillar:${mod.cfg.size}`
   if (mod.type === 'court') return mod.cfg.variant === 'divider' ? null : `court:${mod.cfg.variant}`
+  if (mod.type === 'building') return `building:${mod.cfg.variant}`
   return mod.type
 }
 

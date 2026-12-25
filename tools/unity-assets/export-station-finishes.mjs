@@ -280,10 +280,10 @@ for (const id of libraryIds) {
   // MeshStandardMaterial and CanvasTexture allocate random UUIDs. Export the
   // deterministic ceiling art directly to preserve the legacy finish RNG sequence.
   const strips = def.look === 'metal-strips'
-  const newCeiling = strips || def.look === 'triangular-lattice' || def.look === 'ceramic' || def.look === 'gravel'
+  const newCeiling = strips || def.look === 'triangular-lattice' || def.look === 'ceramic' || def.look === 'gravel' || def.look === 'asphalt'
   const canvas = newCeiling ? finishCanvas(def) : canvasFor(id)
   const mat = newCeiling ? null : mats.finish(id)
-  const metresPerTile = strips ? METAL_STRIP_TILE_METRES : def.look === 'gravel' ? 1 / 1.35 : def.look === 'obsidian' ? 4 : mat?.map ? 1 / mat.map.repeat.x : 1
+  const metresPerTile = strips ? METAL_STRIP_TILE_METRES : def.look === 'gravel' ? 1 / 1.35 : def.look === 'asphalt' ? 6 : def.look === 'obsidian' ? 4 : mat?.map ? 1 / mat.map.repeat.x : 1
   const png = await canvas.toBuffer('image/png')
   const albedo = `${fileStem(id)}.png`
   files.set(albedo, png)

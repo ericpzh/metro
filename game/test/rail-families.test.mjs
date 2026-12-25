@@ -77,7 +77,7 @@ test('every family is one row: a key, a label, a folder and the ids it owns', ()
       'shop-convenience', 'shop-cafe', 'shop-clothing', 'shop-food', 'checkout',
       'cubicle',
       'sidewalk', 'traffic-light', 'busstop',
-      'lawn', 'tree', 'court',
+      'lawn', 'tree', 'court', 'building',
     ],
     'single-concept families in build-rail order',
   )
@@ -208,7 +208,7 @@ test('one order list lays each folder grid out, and every tile a folder owns is 
   assert.deepEqual(anchors('restroom'), [familyAnchor('cubicle'), 'sink', 'urinal', 'mirror'])
   assert.deepEqual(anchors('office'), ['desk', 'bench-office-1'])
   assert.deepEqual(anchors('street'), ['road', familyAnchor('sidewalk'), familyAnchor('traffic-light'), familyAnchor('busstop')])
-  assert.deepEqual(anchors('landscape'), [familyAnchor('lawn'), familyAnchor('tree'), familyAnchor('court')])
+  assert.deepEqual(anchors('landscape'), [familyAnchor('lawn'), familyAnchor('tree'), familyAnchor('court'), familyAnchor('building')])
 
   for (const folder of MODULE_FOLDERS) {
     const tiles = folderTiles(folder)

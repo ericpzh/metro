@@ -269,6 +269,27 @@ For track gravel (`floor.gravel`, `碎石` / `Gravel`) in the `stone` palette gr
 `game/test/menu-thumbnails.test.mjs`, and Unity `StationFinishLibraryTests` /
 `StationGroundAndZoneParityTests`.
 
+For road asphalt (`floor.asphalt`, `沥青` / `Asphalt`) in the `stone` palette group, keep Web
+(`sim/finishes.ts`, `render/materials.ts` `drawRoadAsphaltTexture` + `ROAD_ASPHALT_TILE_METRES = 6`
+shared with `RoadSurfaceTextures.ts`, `roughness: 0.94`, `metalness: 0.0`, and
+`finish-floor-asphalt.png`) and Unity (`StationLoadCoordinator.cs`, `export-station-finishes.mjs` +
+`ensure-meta.mjs` staging `floor.asphalt.png` and `finishes.json`) in sync. For placeable urban
+backdrop buildings (`building-short` 矮楼 `24 × 18 × 20 m` & `building-tall` 高楼 `27 × 25 × 45 m`,
+`building` family in `landscape` folder, `z >= 0` outdoor placement), keep Web (`sim/types.ts`,
+`sim/floorDecor.ts`, `sim/placement.ts`, `sim/decorInert.ts`, `sim/moduleAlign.ts`,
+`build/model/Equipment.ts`, `app/store/catalog.ts`, `app/sweep.ts`, `app/tools/PickTool.ts`,
+`render/models/pieces/BuildingModel.ts` decoding `CityBlocks.json` `blocks[0]`/`blocks[6]` across
+all 3 detail tiers using shared `buildingShell` + `buildingGlass` vertex-colored materials, and
+`building-{short,tall}.png`) and Unity (`StationFootprints.cs`, `StationEditPlanning.cs`,
+`StationCellEditPlanning.cs`, `StationLiftPlanning.cs`, `StationRailPlanning.cs`,
+`StationLoadCoordinator.cs`, `StationPointerRouter.cs`, `StationContactShadows.cs`,
+`StationModuleGroups.cs`, `ModulePlacement.cs`, `ModuleViews.cs`,
+`StationConnectionDependencies.cs`, `StationOutdoorSurfaceLift.cs`,
+`tools/unity-assets/export-buildings.mjs`, `ReviewBuildings.cs`, `Building{Short,Tall}.prefab`,
+and `Resources/ModelTiers/{High,Balanced,Low}/Building{Short,Tall}.prefab`) in sync. Verify with
+`game/test/building-and-asphalt.test.mjs`, `npm run test:unity`, and Unity
+`StationFinishLibraryTests` / `StationGroundAndZoneParityTests`.
+
 For ceiling finishes and shared finish relief (`ceil.baffle`/`ceil.baffle-cross`,
 `ceil.metal-strips`/`ceil.metal-strips-cross`, `ceil.triangular-lattice`/`ceil.triangular-lattice-cross`,
 `ceil.metal` with custom colour via `detail/ceil.metal.png`, `metalCeilingColour`,

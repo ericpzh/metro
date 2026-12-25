@@ -8938,15 +8938,39 @@
         "compact 1 × 1 m ground-mounted split-AC outdoor condenser unit"
       ],
       "anchors": {
-        "AxisX": [1, 0, 0],
-        "Front": [0, 1, 0],
-        "Up": [0, 0, 1],
-        "Approach": [0, -1, 0]
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
       },
       "expected": {
         "units": "metres",
-        "min": [-0.4376, -0.2215, 0],
-        "max": [0.471, 0.188, 0.66]
+        "min": [
+          -0.4376,
+          -0.2215,
+          0
+        ],
+        "max": [
+          0.471,
+          0.188,
+          0.66
+        ]
       },
       "triangles": 13736,
       "materials": [
@@ -9009,15 +9033,39 @@
         "compact 1 × 1 m wall-hung split-AC outdoor condenser unit on triangular steel brackets"
       ],
       "anchors": {
-        "AxisX": [1, 0, 0],
-        "Front": [0, 1, 0],
-        "Up": [0, 0, 1],
-        "Approach": [0, -1, 0]
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
       },
       "expected": {
         "units": "metres",
-        "min": [-0.4376, -0.5, 0.06],
-        "max": [0.481, -0.067, 0.94]
+        "min": [
+          -0.4376,
+          -0.5,
+          0.06
+        ],
+        "max": [
+          0.481,
+          -0.067,
+          0.94
+        ]
       },
       "triangles": 14528,
       "materials": [
@@ -21523,6 +21571,188 @@
           1
         ],
         "mountFace": "the braced single arm and flat LED luminaire reach along local -y; the maintenance hatch faces +y"
+      }
+    },
+    {
+      "id": "station.building.short",
+      "catalogueId": "building-short",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "tools/city-blocks.mjs"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural urban backdrop buildings from CityBlocks.json",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "4-storey shopfront apartment building (24 x 18 m bay); shopfronts face local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.4000000059604645,
+          -0.25,
+          0
+        ],
+        "max": [
+          23.399999618530273,
+          17.25,
+          19.3799991607666
+        ],
+        "size": [
+          23.799999624490738,
+          17.5,
+          19.3799991607666
+        ]
+      },
+      "triangles": 1854,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-short.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingShort.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 23.8,
+        "depthMetres": 17.5,
+        "heightMetres": 19.38,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "4-storey shopfront apartment building (24 x 18 m bay); shopfronts face local -y"
+      }
+    },
+    {
+      "id": "station.building.tall",
+      "catalogueId": "building-tall",
+      "family": "landscape buildings",
+      "category": "Reusable station pieces",
+      "sourcePaths": [
+        "game/src/render/models/pieces/BuildingModel.ts",
+        "game/src/render/models/PieceBuilder.ts",
+        "game/src/build/model/Equipment.ts",
+        "game/src/sim/floorDecor.ts",
+        "tools/city-blocks.mjs"
+      ],
+      "owner": "Station Designer game",
+      "provenance": "Repository procedural urban backdrop buildings from CityBlocks.json",
+      "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
+      "classification": "procedural",
+      "variants": [
+        "10-storey CBD tower (27 x 25 m bay); shopfronts face local -y"
+      ],
+      "anchors": {
+        "AxisX": [
+          1,
+          0,
+          0
+        ],
+        "Front": [
+          0,
+          1,
+          0
+        ],
+        "Up": [
+          0,
+          0,
+          1
+        ],
+        "Approach": [
+          0,
+          -1,
+          0
+        ]
+      },
+      "expected": {
+        "units": "metres",
+        "min": [
+          -0.5,
+          -0.25,
+          0
+        ],
+        "max": [
+          26.5,
+          24.25,
+          45.08000183105469
+        ],
+        "size": [
+          27,
+          24.5,
+          45.08000183105469
+        ]
+      },
+      "triangles": 3372,
+      "meshes": 2,
+      "materials": [
+        "buildingGlass",
+        "buildingShell"
+      ],
+      "alphaMaterials": [],
+      "textures": 0,
+      "lod": {
+        "policy": "rigid-native-mesh-lod"
+      },
+      "validationScene": "Assets/StationDesigner/Generated/Review/Buildings.unity",
+      "promoted": {
+        "model": "Assets/StationDesigner/Generated/Models/building-tall.glb",
+        "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingTall.prefab",
+        "scene": "Assets/StationDesigner/Generated/Review/Buildings.unity"
+      },
+      "dependency": "com.unity.cloud.gltfast@6.19.0",
+      "exportCommand": "node tools/unity-assets/export-buildings.mjs .preview/unity/buildings-proof/export",
+      "proofCommand": "./tools/unity-assets/prove-model.ps1 -Family buildings",
+      "parameters": {
+        "widthMetres": 27,
+        "depthMetres": 24.5,
+        "heightMetres": 45.08,
+        "placementOffset": [
+          0.5,
+          0.5,
+          1
+        ],
+        "mountFace": "10-storey CBD tower (27 x 25 m bay); shopfronts face local -y"
       }
     }
   ]

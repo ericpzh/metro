@@ -397,6 +397,13 @@ namespace Metro.View {
                     RunBounds(m.X, m.Y, m.Rotation, w, d, out x0, out y0, out x1, out y1);
                     return true;
                 }
+                case "building": {
+                    var v = m.Config.Text("variant");
+                    int w = v == "tall" ? 27 : 24;
+                    int d = v == "tall" ? 25 : 18;
+                    RunBounds(m.X, m.Y, m.Rotation, w, d, out x0, out y0, out x1, out y1);
+                    return true;
+                }
                 case "floor-mark": {
                     if (StationPlatformDoorways.TryMarkOffset(m.Config, out var ox, out var oy)) {
                         x0 = m.X + ox;

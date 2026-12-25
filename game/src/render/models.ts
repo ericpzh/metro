@@ -33,6 +33,7 @@ import { GuidepostModel, BusstopModel } from './models/pieces/StreetDecorModel.t
 import { BinModel } from './models/pieces/BinModel.ts'
 import { ExtinguisherModel } from './models/pieces/ExtinguisherModel.ts'
 import { CourtModel } from './models/pieces/CourtModel.ts'
+import { BuildingModel } from './models/pieces/BuildingModel.ts'
 import { AcUnitModel } from './models/pieces/AcUnitModel.ts'
 import { ElectricalCabinetModel } from './models/pieces/ElectricalCabinetModel.ts'
 import { TactileModel } from './models/pieces/TactileModel.ts'
@@ -92,6 +93,7 @@ function buildRawModule(mod: Module, ctx: ModuleContext): THREE.Object3D | null 
     case 'sidewalk':
     case 'lawn': return new OutdoorSurfaceModel(ctx).build(mod)
     case 'court': return new CourtModel(ctx).build(mod)
+    case 'building': return new BuildingModel(ctx).build(mod)
     case 'tree': return new TreeModel(ctx).build(mod)
     case 'road': return new RoadModel(ctx).build(mod)
     case 'hanger': return new HangerModel(ctx).build(mod)

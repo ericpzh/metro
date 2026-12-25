@@ -44,7 +44,7 @@ namespace Metro.App.Views {
         /// <summary>Types drawn by `StationEquipmentModuleRenderer` (one prefab instance each).</summary>
         static readonly HashSet<string> equipment = new HashSet<string>(StringComparer.Ordinal) {
             "light", "cctv", "desk", "xray-scanner", "metal-detector", "extinguisher", "exit-light", "bin", "bench", "shelf",
-            "electrical-cabinet", "tvm", "sink", "urinal", "mirror", "vending", "checkout", "booth", "glass", "ac-unit", "court",
+            "electrical-cabinet", "tvm", "sink", "urinal", "mirror", "vending", "checkout", "booth", "glass", "ac-unit", "court", "building",
         };
 
         /// <summary>Types drawn by `StationDisplayModuleRenderer` (one prefab instance each).</summary>
@@ -543,7 +543,7 @@ namespace Metro.App.Views {
                             Bounds = hasBounds ? bounds : BoxOf(module), HasBounds = true,
                             LevelMin = levelMin, LevelMax = levelMax, LevelBands = bands,
                         };
-                    } else if (module.Type == "court") {
+                    } else if (module.Type == "court" || module.Type == "building") {
                         go.transform.SetPositionAndRotation(ModulePlacement.Resolve(modRecord, entry, context.NextIndex), ModulePlacement.Rotation(module.Rotation));
                         int band = StationModuleLevels.Band(grid, module.Z);
                         bool hasBounds = TryDocumentBounds(go.transform, context.World.Root, out var bounds);
@@ -5903,7 +5903,7 @@ namespace Metro.App.Views {
             }
 
             var record = index != null ? index.GetModule(module.Id) : null;
-            if (module.Type == "court") {
+            if (module.Type == "court" || module.Type == "building") {
                 pos = record != null
                     ? ModulePlacement.Resolve(record, entry, index)
                     : ModulePlacement.Position(module, entry) +
@@ -6049,7 +6049,7 @@ namespace Metro.App.Views {
                     if (diagnostic != null) context.ReportUnresolved("module-group", module.Type, module.Id, diagnostic);
                     continue;
                 }
-                if (module.Type == "court") {
+                if (module.Type == "court" || module.Type == "building") {
                     PlaceCourt(context, module, entry, key, state);
                     continue;
                 }

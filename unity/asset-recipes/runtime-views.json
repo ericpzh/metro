@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "tools/unity-assets/build-runtime-views.mjs",
   "counts": {
-    "prefab": 211,
+    "prefab": 213,
     "live": 107,
     "generated": 26
   },
@@ -405,6 +405,32 @@
         0.5,
         0.5,
         0
+      ]
+    },
+    {
+      "key": "building-short",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingShort.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.short",
+      "offset": [
+        0.5,
+        0.5,
+        1
+      ]
+    },
+    {
+      "key": "building-tall",
+      "kind": "prefab",
+      "prefab": "Assets/StationDesigner/Generated/Prefabs/BuildingTall.prefab",
+      "palette": true,
+      "status": "DONE",
+      "recipeId": "station.building.tall",
+      "offset": [
+        0.5,
+        0.5,
+        1
       ]
     },
     {

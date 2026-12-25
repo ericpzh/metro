@@ -108,7 +108,7 @@ namespace Metro.View {
         public static Vector3 RunCentre(ModuleFacts module) {
             // These models already place their geometry relative to the first cell.
             if (module == null || StationBracketFaces.TryWallFace(module.Config, out _) ||
-                module.Type == "court" || module.Type == "shelf" || module.Type == "extinguisher" ||
+                module.Type == "court" || module.Type == "building" || module.Type == "shelf" || module.Type == "extinguisher" ||
                 module.Type == "checkout" || module.Type == "busstop") return Vector3.zero;
             float halfWidth = Mathf.Max(0, module.Width - 1) * 0.5f;
             float halfDepth = Mathf.Max(0, module.Depth - 1) * 0.5f;

@@ -77,6 +77,8 @@ const EXCLUDED_PALETTE_IDS: ReadonlySet<string> = new Set([
   'tree-forest',
   'court-pickleball',
   'court-badminton',
+  'building-short',
+  'building-tall',
   'mirror',
   'urinal',
   'tvm-recharge-wall',
@@ -288,6 +290,8 @@ export function moduleAlignSpec(modOrPaletteId: string | Pick<Module, 'type' | '
       return { defaultAlign: 'center', edgeOffsetY: 0.2 }
     case 'court':
       return cfg.variant === 'divider' ? { defaultAlign: 'center', edgeOffsetY: 0.09 } : null
+    case 'building':
+      return null
     case 'hanger':
       return { defaultAlign: 'center', edgeOffsetY: cfg.mount === 'post' ? 0.15 : 0.38 }
     case 'vent':

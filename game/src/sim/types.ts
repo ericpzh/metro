@@ -784,6 +784,7 @@ type ModuleRaw =
    */
   | (ModuleBase & { type: 'extinguisher'; cfg: { variant?: ExtinguisherVariant } })
   | (ModuleBase & { type: 'court'; cfg: { variant: 'pickleball' | 'badminton' | 'divider' } })
+  | (ModuleBase & { type: 'building'; cfg: { variant: 'short' | 'tall' } })
   | (ModuleBase & { type: 'ac-unit'; cfg: { variant?: AcUnitVariant; mount?: AcUnitMount; wallFace?: import('./bracketFaces.ts').BracketFace } })
   | (ModuleBase & { type: 'electrical-cabinet'; cfg: { variant?: ElectricalCabinetVariant } })
   | (ModuleBase & { type: 'tactile'; cfg: { variant: 'guide' | 'warning' | 'warning-strip'; colour?: TactileColour } })

@@ -2,7 +2,7 @@
   "version": 1,
   "generatedBy": "tools/unity-assets/export-station-finishes.mjs",
   "source": {
-    "sha": "874047b13b45be1bf567b032e9f71e420e5ed016",
+    "sha": "8f8aa30dd92d8e212e38aecaf2c5b60d67bb0e70",
     "finishes": "game/src/sim/finishes.ts",
     "materials": "game/src/render/materials.ts",
     "contactFinishes": "game/src/sim/contactFinishes.ts"
@@ -51,7 +51,8 @@
         "floor.slate",
         "floor.soil",
         "floor.obsidian",
-        "floor.gravel"
+        "floor.gravel",
+        "floor.asphalt"
       ]
     },
     {
@@ -86,7 +87,7 @@
     },
     {
       "fam": "tile",
-      "label": "砖",
+      "label": "砖瓦",
       "ids": [
         "wall.ceramic",
         "floor.tile",
@@ -832,6 +833,33 @@
       "colorSpace": "sRGB"
     },
     {
+      "id": "floor.asphalt",
+      "baseId": "floor.asphalt",
+      "label": "沥青",
+      "family": "floor",
+      "look": "asphalt",
+      "tint": "3b3f45",
+      "speed": 1,
+      "cover": false,
+      "albedo": "floor.asphalt.png",
+      "albedoBytes": 362193,
+      "albedoSha256": "154b0657e7659f772ad19bfc1232694645ad0d790a1531dd22a5cae533b74281",
+      "detail": null,
+      "detailSha256": null,
+      "tintMode": "baked",
+      "baseTint": null,
+      "neutral": false,
+      "repeatU": 0.16666666666666666,
+      "repeatV": 0.16666666666666666,
+      "metresPerTile": 6,
+      "roughness": 0.94,
+      "metalness": 0,
+      "width": 512,
+      "height": 512,
+      "doubleSided": false,
+      "colorSpace": "sRGB"
+    },
+    {
       "id": "roof.aluzinc",
       "baseId": "roof.aluzinc",
       "label": "铝锌屋顶",
@@ -918,12 +946,12 @@
     }
   ],
   "totals": {
-    "finishes": 29,
-    "stockFinishes": 29,
+    "finishes": 30,
+    "stockFinishes": 30,
     "tintedFinishes": 0,
-    "textures": 29,
+    "textures": 30,
     "detailTextures": 7,
     "surfaceTextures": 14,
-    "bytes": 18494319
+    "bytes": 18856512
   }
 }

@@ -1385,7 +1385,7 @@ namespace Metro.Build {
             "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "floor-mark", "gate", "tvm", "vending", "escalator", "walkway", "lift",
             "psd-end", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror", "guidepost", "busstop", "bin",
             "extinguisher", "exit-light", "vent", "light", "tunnel-fixture", "clock", "cctv", "billboard", "glass", "door", "calligraphy",
-            "linemap", "tv", "sign", "tree", "hanger", "pillar", "court",
+            "linemap", "tv", "sign", "tree", "hanger", "pillar", "court", "building",
         };
 
         /// <summary>A family default for an absent/legacy variant (`X ?? DEFAULT` in the source).</summary>
@@ -1489,6 +1489,7 @@ namespace Metro.Build {
                 case "hanger": return "hanger:" + cfg.Text("mount") + ":" + module.Width.ToString(CultureInfo.InvariantCulture);
                 case "pillar": return "pillar:" + cfg.Text("size");
                 case "court": return cfg.Text("variant") == "divider" ? null : "court:" + cfg.Text("variant");
+                case "building": return "building:" + Default(cfg.Text("variant"), "short");
                 default: return module.Type;
             }
         }

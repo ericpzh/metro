@@ -28,7 +28,7 @@ namespace Metro.EditModeTests {
         static readonly string[] StockFinishes = {
             "floor.granite", "floor.concrete", "floor.marble", "floor.limestone",
             "floor.sandstone", "floor.slate", "floor.softwood", "floor.hardwood",
-            "floor.tile", "floor.track", "floor.soil", "floor.obsidian", "floor.gravel",
+            "floor.tile", "floor.track", "floor.soil", "floor.obsidian", "floor.gravel", "floor.asphalt",
             "ceil.baffle", "ceil.baffle-cross", "ceil.metal-strips", "ceil.triangular-lattice", "ceil.metal", "ceil.steel",
             "wall.plaster", "wall.enamel", "wall.ceramic", "wall.stainless", "wall.aluminum", "wall.soil",
             "roof.aluzinc", "roof.tile",

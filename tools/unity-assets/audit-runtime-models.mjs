@@ -125,6 +125,7 @@ const TYPE_BUILDERS = {
   billboard: 'BillboardModel.ts',
   bin: 'BinModel.ts',
   booth: 'BoothModel.ts',
+  building: 'BuildingModel.ts',
   busstop: 'StreetDecorModel.ts',
   calligraphy: 'CalligraphyModel.ts',
   cctv: 'CctvModel.ts',
@@ -406,6 +407,7 @@ const FINGERPRINTS = {
   billboard: (mod) => ({ variant: billboardSpec(mod.cfg?.variant).variant }),
   bin: () => ({}),
   booth: (mod) => ({ kind: mod.cfg?.kind === 'info' ? 'info' : 'ticket' }),
+  building: (mod) => ({ variant: mod.cfg?.variant === 'tall' ? 'tall' : 'short' }),
   busstop: (mod) => ({ variant: mod.cfg?.variant === 'long' ? 'long' : 'short' }),
   calligraphy: (mod) => ({ style: mod.cfg?.style ?? 'kai', axis: mod.cfg?.axis ?? 'h' }),
   cctv: (mod) => ({ variant: mod.cfg?.variant ?? (mod.cfg?.mount === 'post' ? 'post' : 'bullet') }),
@@ -827,6 +829,7 @@ function resolveVisual(mod, context = {}) {
     case 'traffic-light':
       return prefabResult(trafficLightPaletteId(fingerprint.variant))
     case 'court':
+    case 'building':
     case 'hanger':
     case 'roof':
     case 'busstop':

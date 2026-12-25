@@ -45,6 +45,8 @@ export const MODULE_OPTIONS: ModuleOption[] = [
   { id: 'court-pickleball', label: msg('pickleball_court'), type: 'court', w: 14, h: 7 },
   { id: 'court-badminton', label: msg('badminton_court'), type: 'court', w: 14, h: 7 },
   { id: 'court-divider', label: msg('court_divider'), type: 'court', w: 2, h: 1 },
+  { id: 'building-short', label: msg('building_short'), type: 'building', w: 24, h: 18 },
+  { id: 'building-tall', label: msg('building_tall'), type: 'building', w: 27, h: 25 },
   ...SIDEWALK_VARIANTS.map(variant => ({ id: sidewalkPaletteId(variant), label: sidewalkSpec(variant).label, type: 'sidewalk', w: 1, h: 1 })),
   ...LAWN_VARIANTS.map(variant => ({ id: lawnPaletteId(variant), label: lawnSpec(variant).label, type: 'lawn', w: 1, h: 1 })),
   ...TREE_VARIANTS.map(variant => ({ id: treePaletteId(variant), label: treeSpec(variant).label, type: 'tree', w: 1, h: 1 })),
@@ -289,7 +291,7 @@ export function isDecorType(type: string): boolean {
     isTicketMachineType(type) || isVendingMachineType(type) || type === 'atm' ||
     type === 'hanger' || type.startsWith('hanger-') ||
     type === 'tactile' || type.startsWith('tactile-') || type === 'floor-mark' || type.startsWith('floor-mark-') ||
-    type === 'court' || type.startsWith('court-') || type === 'ac-unit' || type === 'ac-unit-compact' || type === 'electrical-cabinet' || type.startsWith('electrical-cabinet-') ||
+    type === 'court' || type.startsWith('court-') || type === 'building' || type.startsWith('building-') || type === 'ac-unit' || type === 'ac-unit-compact' || type === 'electrical-cabinet' || type.startsWith('electrical-cabinet-') ||
     isBenchType(type) ||
     type === 'curtain-wall' || type === 'psd-end' || type === 'psd-end-cover' ||
     isShelfType(type) ||
@@ -551,6 +553,7 @@ export type ModuleFamilyKey =
   | 'busstop'
   | 'tree'
   | 'court'
+  | 'building'
 
 /** Build-rail folders that own placeable module tiles. */
 export type ModuleFolder =
@@ -705,6 +708,7 @@ const FAMILY_OWNERS: ReadonlyArray<{ key: ModuleFamilyKey; owns: (id: string) =>
   { key: 'busstop', owns: (id) => id === 'busstop' || id.startsWith('busstop-') },
   { key: 'tree', owns: (id) => id === 'tree' || id.startsWith('tree-') },
   { key: 'court', owns: (id) => id === 'court' || id.startsWith('court-') },
+  { key: 'building', owns: (id) => id === 'building' || id.startsWith('building-') },
 ]
 
 /**
@@ -759,6 +763,7 @@ export const MODULE_FAMILIES: readonly ModuleFamily[] = [
   { key: 'lawn', label: msg('lawn'), folder: 'landscape', owns: isLawnType },
   { key: 'tree', label: msg('tree'), folder: 'landscape', owns: (id) => id === 'tree' || id.startsWith('tree-') },
   { key: 'court', label: msg('ballfield'), folder: 'landscape', owns: (id) => id === 'court' || id.startsWith('court-') },
+  { key: 'building', label: msg('building'), folder: 'landscape', owns: (id) => id === 'building' || id.startsWith('building-') },
 ]
 
 /** The anchor id of a family's parent tile in the grid. */
@@ -828,7 +833,7 @@ const RAIL_ORDER: Record<ModuleFolder, readonly string[]> = {
   restroom: [familyAnchor('cubicle'), 'sink', 'urinal', 'mirror'],
   office: ['desk', 'bench-office-1'],
   street: ['road', familyAnchor('sidewalk'), familyAnchor('traffic-light'), 'street-lamp', familyAnchor('busstop')],
-  landscape: [familyAnchor('lawn'), familyAnchor('tree'), familyAnchor('court')],
+  landscape: [familyAnchor('lawn'), familyAnchor('tree'), familyAnchor('court'), familyAnchor('building')],
 }
 
 const PLAIN_TILE_FOLDER: ReadonlyMap<string, ModuleFolder> = new Map(

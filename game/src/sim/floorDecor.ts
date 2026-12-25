@@ -35,12 +35,13 @@ export function tactileColourCss(colour: TactileColour): string {
   return `#${TACTILE_COLOUR_HEX[tactileColourOf(colour)].toString(16).padStart(6, '0')}`
 }
 export type FloorMarkVariant = 'boarding' | 'waiting' | 'direction'
-export type FloorDecorModule = Extract<Module, { type: 'court' | 'ac-unit' | 'electrical-cabinet' | 'desk' | 'xray-scanner' | 'metal-detector' | 'tactile' | 'floor-mark' }>
+export type FloorDecorModule = Extract<Module, { type: 'court' | 'building' | 'ac-unit' | 'electrical-cabinet' | 'desk' | 'xray-scanner' | 'metal-detector' | 'tactile' | 'floor-mark' }>
 
 /** Metre dimensions shared by the floor models and placement verdict (§9.5). */
 export function floorDecorSpec(m: FloorDecorModule): { w: number; d: number; h: number } {
   switch (m.type) {
     case 'court': return m.cfg.variant === 'divider' ? { w: 2, d: 1, h: 1 } : { w: 14, d: 7, h: m.cfg.variant === 'badminton' ? 1.6 : 0.97 }
+    case 'building': return m.cfg.variant === 'tall' ? { w: 27, d: 25, h: 45 } : { w: 24, d: 18, h: 20 }
     case 'ac-unit': return isCompactAcUnit(m.cfg) ? { w: 1, d: 1, h: COMPACT_AC_GROUND.height } : { w: 3, d: 2, h: 2.7 }
     case 'electrical-cabinet': return { w: 3, d: 1, h: 2.2 }
     case 'desk': return m.cfg.variant === 'screening' ? { w: 3, d: 1, h: 1.2 } : { w: 1, d: 1, h: DESK_HEIGHT }

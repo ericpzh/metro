@@ -22,6 +22,7 @@ const EXPORTERS = [
   { name: 'barrier', script: 'export-barrier.mjs' },
   { name: 'bench', script: 'export-bench.mjs' },
   { name: 'bin', script: 'export-bin.mjs' },
+  { name: 'buildings', script: 'export-buildings.mjs' },
   { name: 'canopy', script: 'export-canopy.mjs' },
   { name: 'cctv', script: 'export-cctv.mjs' },
   { name: 'city-busstops', script: 'export-city-busstops.mjs' },

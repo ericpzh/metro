@@ -2092,6 +2092,7 @@ namespace Metro.App {
                 case "floor.tile":
                 case "floor.obsidian":
                 case "floor.gravel":
+                case "floor.asphalt":
                 case "wall.plaster":
                 case "wall.enamel":
                 case "wall.ceramic":
@@ -2128,6 +2129,7 @@ namespace Metro.App {
                 case "floor.tile":
                 case "floor.obsidian":
                 case "floor.gravel":
+                case "floor.asphalt":
                 case "floor.track":
                 case "floor.soil":
                 case "ceil.baffle":
@@ -2225,7 +2227,7 @@ namespace Metro.App {
             "urinal", "mirror", "tactile", "floor-mark", "billboard", "calligraphy", "linemap",
             "sign", "tv", "monitor", "clock", "cctv", "light", "vent", "traffic-light", "street-lamp", "rail-signal",
             "guidepost", "busstop", "bin",
-            "extinguisher", "exit-light", "sidewalk", "lawn", "tree", "tunnel-fixture",
+            "extinguisher", "exit-light", "sidewalk", "lawn", "tree", "building", "tunnel-fixture",
         };
 
         static readonly HashSet<string> KnownRootKeys = new HashSet<string>(StringComparer.Ordinal) {

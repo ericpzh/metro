@@ -358,6 +358,9 @@ function createModuleRaw(
     case 'court-divider':
     case 'court-badminton':
       return { id, type: 'court', x, y, z, rot, cfg: { variant: type === 'court-divider' ? 'divider' : type === 'court-badminton' ? 'badminton' : 'pickleball' } };
+    case 'building-short':
+    case 'building-tall':
+      return { id, type: 'building', x, y, z, rot, cfg: { variant: type === 'building-tall' ? 'tall' : 'short' } };
     case 'ac-unit':
       return { id, type: 'ac-unit', x, y, z, rot, cfg: {} };
     case 'ac-unit-compact':

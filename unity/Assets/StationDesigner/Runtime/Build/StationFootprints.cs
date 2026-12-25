@@ -255,6 +255,7 @@ namespace Metro.Build {
                 case "extinguisher": cells = ExtinguisherRun(m); return true;
                 case "hanger": cells = Run(m); return true;
                 case "court":
+                case "building":
                 case "ac-unit":
                 case "electrical-cabinet":
                 case "desk":
@@ -953,6 +954,7 @@ namespace Metro.Build {
             var variant = m.Config.Text("variant");
             switch (m.Type) {
                 case "court": return variant == "divider" ? (2, 1, 1) : (14, 7, variant == "badminton" ? 1.6 : 0.97);
+                case "building": return variant == "tall" ? (27, 25, 45) : (24, 18, 20);
                 case "ac-unit": return IsCompactAcUnit(m.Config) ? (1, 1, CompactAcGroundHeight) : (3, 2, 2.7);
                 case "electrical-cabinet": return (3, 1, 2.2);
                 case "desk": return variant == "screening" ? (3, 1, 1.2) : (1, 1, DeskHeight);
@@ -1670,6 +1672,7 @@ namespace Metro.Build {
                     return true;
                 }
                 case "court":
+                case "building":
                 case "electrical-cabinet":
                 case "desk":
                 case "xray-scanner":

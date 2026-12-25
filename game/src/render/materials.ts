@@ -24,6 +24,7 @@ const STOCK_FINISHES: ReadonlySet<FinishId> = new Set<FinishId>([
 ])
 
 export const METAL_STRIP_TILE_METRES = 4
+export const ROAD_ASPHALT_TILE_METRES = 6
 export const CERAMIC_TILE_COLS = 16
 export const CERAMIC_TILE_ROWS = 4
 
@@ -651,6 +652,91 @@ function gravelCanvas(): HTMLCanvasElement {
   return c
 }
 
+/** Seamless AC-13 / SMA-13 Chinese urban asphalt texture (512×512, 6 m × 6 m). */
+export function drawRoadAsphaltTexture(g: CanvasRenderingContext2D, size = 512): void {
+  let s = 0x41535048 | 0
+  const rand = (): number => {
+    s = (s + 0x6d2b79f5) | 0
+    let t = Math.imul(s ^ (s >>> 15), 1 | s)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const img = typeof g.createImageData === 'function' ? g.createImageData(size, size) : null
+  if (!img?.data) {
+    g.fillStyle = '#3b4047'
+    g.fillRect(0, 0, size, size)
+    return
+  }
+  const data = img.data
+
+  const grid = (cells: number): Float32Array =>
+    Float32Array.from({ length: cells * cells }, () => rand() * 2 - 1)
+  const sampleGrid = (vals: Float32Array, cells: number, x: number, y: number): number => {
+    const sx = (x / size) * cells
+    const sy = (y / size) * cells
+    const ix = Math.floor(sx), iy = Math.floor(sy)
+    const fx = sx - ix, fy = sy - iy
+    const ux = fx * fx * (3 - 2 * fx)
+    const uy = fy * fy * (3 - 2 * fy)
+    const m = cells - 1
+    const r0 = (iy & m) * cells, r1 = ((iy + 1) & m) * cells
+    const c0 = ix & m, c1 = (ix + 1) & m
+    const a = vals[r0 + c0]! + (vals[r0 + c1]! - vals[r0 + c0]!) * ux
+    const b = vals[r1 + c0]! + (vals[r1 + c1]! - vals[r1 + c0]!) * ux
+    return a + (b - a) * uy
+  }
+
+  const macro = grid(12)
+  const medium = grid(48)
+  const fine = grid(192)
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const m1 = sampleGrid(macro, 12, x, y)
+      const m2 = sampleGrid(medium, 48, x, y)
+      const m3 = sampleGrid(fine, 192, x, y)
+      const speck = (rand() - 0.5) * 14
+      const tone = m1 * 7.5 + m2 * 6.0 + m3 * 8.5 + speck
+      const quartz = rand() > 0.968 ? 14 + rand() * 18 : 0
+      const pore = rand() < 0.045 ? -(10 + rand() * 12) : 0
+      const r = Math.max(24, Math.min(130, 58 + tone + quartz + pore))
+      const gr = Math.max(26, Math.min(134, 62 + tone + quartz * 0.96 + pore))
+      const b = Math.max(28, Math.min(142, 68 + tone + quartz * 0.92 + pore))
+      const idx = (y * size + x) * 4
+      data[idx] = r
+      data[idx + 1] = gr
+      data[idx + 2] = b
+      data[idx + 3] = 255
+    }
+  }
+  g.putImageData(img, 0, 0)
+
+  const offsets = [-size, 0, size]
+  for (let i = 0; i < 4200; i++) {
+    const cx = rand() * size
+    const cy = rand() * size
+    const w = 1.2 + rand() * 2.4
+    const h = 1.0 + rand() * 2.0
+    const v = rand() < 0.45 ? 36 + Math.floor(rand() * 18) : 72 + Math.floor(rand() * 34)
+    g.fillStyle = `rgba(${v},${v + 2},${v + 5},0.34)`
+    for (const dx of offsets) {
+      const px = cx + dx
+      if (px + w < 0 || px > size) continue
+      for (const dy of offsets) {
+        const py = cy + dy
+        if (py + h < 0 || py > size) continue
+        g.fillRect(px, py, w, h)
+      }
+    }
+  }
+}
+
+function asphaltCanvas(): HTMLCanvasElement {
+  const { c, g } = canvas(512)
+  drawRoadAsphaltTexture(g, 512)
+  return c
+}
+
 /** Soft radial contact-shadow blob, used under modules and the crowd. */
 export function contactShadowTexture(): THREE.Texture {
   const { c, g } = canvas(64)
@@ -674,6 +760,8 @@ function canvasFor(def: FinishDef): HTMLCanvasElement {
       return obsidianCanvas()
     case 'gravel':
       return gravelCanvas()
+    case 'asphalt':
+      return asphaltCanvas()
     case 'marble':
       return marbleCanvas(def.tint)
     case 'limestone':
@@ -734,8 +822,8 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
   const marble = isMarbleLook(def.look)
   const roof = isRoofLook(def.look)
   const strips = def.look === 'metal-strips'
-  const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : marble ? 1 / MARBLE_METRES : roof ? 1 / ROOF_GRAIN_METRES : strips ? 1 / METAL_STRIP_TILE_METRES : def.look === 'gravel' ? 1.35 : 1)
-  if (aggregate || marble || roof || strips || def.look === 'ceramic' || def.look === 'gravel') map.anisotropy = 8
+  const map = tex(canvasFor(def), aggregate ? 1 / AGGREGATE_METRES : marble ? 1 / MARBLE_METRES : roof ? 1 / ROOF_GRAIN_METRES : strips ? 1 / METAL_STRIP_TILE_METRES : def.look === 'gravel' ? 1.35 : def.look === 'asphalt' ? 1 / ROAD_ASPHALT_TILE_METRES : 1)
+  if (aggregate || marble || roof || strips || def.look === 'ceramic' || def.look === 'gravel' || def.look === 'asphalt') map.anisotropy = 8
   const baseId = finishBaseId(def.id)
   const panelRelief: PanelReliefConfig | null = baseId === 'ceil.metal'
     ? { mode: 'ceiling', size: [0.6, 1.2], jointWidth: 0.012, depth: 0.012 }
@@ -793,6 +881,7 @@ function finishMaterial(def: FinishDef): THREE.MeshStandardMaterial {
 /** Pure material tuning, shared with renderer tests without a browser canvas. */
 export function finishMaterialProperties(def: FinishDef): { roughness: number; metalness: number } {
   if (def.look === 'gravel') return { roughness: 0.96, metalness: 0.02 }
+  if (def.look === 'asphalt') return { roughness: 0.94, metalness: 0.0 }
   if (def.look === 'stainless') return { roughness: 0.28, metalness: 0.89 }
   if (def.look === 'aluzinc') return { roughness: 0.32, metalness: 0.24 }
   if (def.look === 'roof-tile') return { roughness: 0.78, metalness: 0.02 }

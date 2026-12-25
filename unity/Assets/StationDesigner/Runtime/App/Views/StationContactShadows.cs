@@ -586,6 +586,7 @@ namespace Metro.App.Views {
                 case "fence":
                 case "door":
                 case "court":
+                case "building":
                 case "tactile":
                 case "floor-mark":
                 case "exit-light":

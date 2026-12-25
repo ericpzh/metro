@@ -2,7 +2,7 @@
   "version": 1,
   "generatedBy": "tools/unity-assets/export-station-finishes.mjs",
   "source": {
-    "sha": "874047b13b45be1bf567b032e9f71e420e5ed016",
+    "sha": "8f8aa30dd92d8e212e38aecaf2c5b60d67bb0e70",
     "finishes": "game/src/sim/finishes.ts",
     "materials": "game/src/render/materials.ts",
     "contactFinishes": "game/src/sim/contactFinishes.ts"
@@ -51,7 +51,8 @@
         "floor.slate",
         "floor.soil",
         "floor.obsidian",
-        "floor.gravel"
+        "floor.gravel",
+        "floor.asphalt"
       ]
     },
     {
@@ -86,7 +87,7 @@
     },
     {
       "fam": "tile",
-      "label": "砖",
+      "label": "砖瓦",
       "ids": [
         "wall.ceramic",
         "floor.tile",
@@ -832,6 +833,33 @@
       "colorSpace": "sRGB"
     },
     {
+      "id": "floor.asphalt",
+      "baseId": "floor.asphalt",
+      "label": "沥青",
+      "family": "floor",
+      "look": "asphalt",
+      "tint": "3b3f45",
+      "speed": 1,
+      "cover": false,
+      "albedo": "floor.asphalt.png",
+      "albedoBytes": 362193,
+      "albedoSha256": "154b0657e7659f772ad19bfc1232694645ad0d790a1531dd22a5cae533b74281",
+      "detail": null,
+      "detailSha256": null,
+      "tintMode": "baked",
+      "baseTint": null,
+      "neutral": false,
+      "repeatU": 0.16666666666666666,
+      "repeatV": 0.16666666666666666,
+      "metresPerTile": 6,
+      "roughness": 0.94,
+      "metalness": 0,
+      "width": 512,
+      "height": 512,
+      "doubleSided": false,
+      "colorSpace": "sRGB"
+    },
+    {
       "id": "roof.aluzinc",
       "baseId": "roof.aluzinc",
       "label": "铝锌屋顶",
@@ -915,15 +943,44 @@
       "height": 128,
       "doubleSided": false,
       "colorSpace": "sRGB"
+    },
+    {
+      "id": "wall.enamel#ff4242",
+      "baseId": "wall.enamel",
+      "label": "搪瓷板",
+      "family": "wall",
+      "look": "enamel",
+      "tint": "ff4242",
+      "speed": 1,
+      "cover": false,
+      "albedo": "wall.enamel__ff4242.png",
+      "albedoBytes": 1070,
+      "albedoSha256": "3e561e695ba75987fd6fd43f30a07709eb19591e31dda5c804de2244c581cab6",
+      "detail": "detail/wall.enamel.png",
+      "detailSha256": "c907bd880dd6266df2d018fd7edf35fc99cf85f72119b2977b97810012855a5f",
+      "surface": "surface/wall.enamel.png",
+      "surfaceSha256": "170998fa0f29532dc4b57c0dc5a613d608e088f57316744d17b41d4574e0283e",
+      "tintMode": "baked",
+      "baseTint": "2f7ef2",
+      "neutral": true,
+      "repeatU": 1,
+      "repeatV": 1,
+      "metresPerTile": 1,
+      "roughness": 0.22,
+      "metalness": 0.06,
+      "width": 128,
+      "height": 128,
+      "doubleSided": false,
+      "colorSpace": "sRGB"
     }
   ],
   "totals": {
-    "finishes": 29,
-    "stockFinishes": 29,
-    "tintedFinishes": 0,
-    "textures": 29,
+    "finishes": 31,
+    "stockFinishes": 30,
+    "tintedFinishes": 1,
+    "textures": 31,
     "detailTextures": 7,
     "surfaceTextures": 14,
-    "bytes": 18494319
+    "bytes": 18857582
   }
 }

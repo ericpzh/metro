@@ -215,6 +215,10 @@ namespace Metro.View {
                     var variant = cfg.Text("variant");
                     return First(variant.Length > 0 ? "court-" + variant : "", "court-pickleball");
                 }
+                case "building": {
+                    var variant = cfg.Text("variant");
+                    return First(variant.Length > 0 ? "building-" + variant : "", "building-short");
+                }
                 case "busstop": {
                     var variant = cfg.Text("variant");
                     var baseKey = variant == "long" || (variant.Length == 0 && module.Width >= 8) ? "busstop-long" : "busstop-short";

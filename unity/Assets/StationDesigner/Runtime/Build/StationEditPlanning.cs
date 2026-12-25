@@ -580,6 +580,9 @@ namespace Metro.Build {
             } else if (id == "court" || id == "court-pickleball" || id == "court-badminton" || id == "court-divider") {
                 parsed.Type = "court";
                 parsed.Variant = id == "court-divider" ? "divider" : id == "court-badminton" ? "badminton" : "pickleball";
+            } else if (id == "building" || id == "building-short" || id == "building-tall") {
+                parsed.Type = "building";
+                parsed.Variant = id == "building-tall" ? "tall" : "short";
             } else if (TryParseExit(id, out _, out _) || id == "exit-virtual" ||
                        (id.StartsWith("exit-doorway-", StringComparison.Ordinal) &&
                         id.Length == 14 && id[13] >= '1' && id[13] <= '4')) {
@@ -1019,6 +1022,9 @@ namespace Metro.Build {
                 case "court":
                     candidate.Set("variant", family.Variant.Length == 0 ? "pickleball" : family.Variant);
                     break;
+                case "building":
+                    candidate.Set("variant", family.Variant.Length == 0 ? "short" : family.Variant);
+                    break;
                 case "roof": {
                     // `createModule('roof')`: one 1 × 1 slab, and the tool's 贴顶 toggle pins it
                     // to the lower or upper half of the cell it was dropped on. A truss bay is
@@ -1295,7 +1301,7 @@ namespace Metro.Build {
             "gate", "tvm", "vending", "bench", "cubicle", "sink", "urinal",
             "bin", "extinguisher", "exit-light", "guidepost", "clock", "cctv", "tv", "sign", "linemap", "door", "glass",
             "tree", "desk", "busstop",
-            "tactile", "floor-mark", "court", "stair", "roof",
+            "tactile", "floor-mark", "court", "building", "stair", "roof",
             "ac-unit", "electrical-cabinet", "xray-scanner", "metal-detector", "rail-signal", "traffic-light", "street-lamp",
             "shelf", "checkout",
             // A 支柱 is a free-standing shaft: its envelope must not share a block (plan 28 §3).
@@ -1604,7 +1610,7 @@ namespace Metro.Build {
 
         // Mirrors Web's MOVABLE_TYPES. Bridge piers are laid out by their owning bridge.
         static readonly HashSet<string> MovableTypes = new HashSet<string>(StringComparer.Ordinal) {
-            "tree", "monitor", "traffic-light", "street-lamp", "rail-signal", "hanger", "court", "ac-unit",
+            "tree", "monitor", "traffic-light", "street-lamp", "rail-signal", "hanger", "court", "building", "ac-unit",
             "electrical-cabinet", "xray-scanner", "metal-detector", "tactile", "floor-mark", "gate", "psd-end", "fence", "tvm",
             "vending", "bench", "shelf", "desk", "checkout", "cubicle", "sink", "urinal", "mirror",
             "guidepost", "busstop", "bin", "extinguisher", "exit-light", "vent", "light", "clock", "cctv", "tunnel-fixture",
@@ -1817,7 +1823,7 @@ namespace Metro.Build {
             // A street tree is surface decor: it never grows below the street plane. A shelter,
             // post camera and a traffic light are the same (`equipmentReason`'s outdoor-below-ground group).
             if (draft.Z < 0 && (draft.Type == "tree" || draft.Type == "busstop" || draft.Type == "traffic-light" ||
-                                draft.Type == "street-lamp" || draft.Type == "guidepost" ||
+                                draft.Type == "street-lamp" || draft.Type == "guidepost" || draft.Type == "building" ||
                                 (draft.Type == "cctv" && string.Equals(draft.Text("variant"), "post", StringComparison.Ordinal))))
                 return "outdoor-below-ground";
             if (draft.Z < 0 && string.Equals(draft.Type, "roof", StringComparison.Ordinal) &&
@@ -1990,6 +1996,7 @@ namespace Metro.Build {
                 case "hanger":
                 case "door":
                 case "court":
+                case "building":
                 case "track":
                 case "lift":
                     return StationFootprints.Footprint(record);

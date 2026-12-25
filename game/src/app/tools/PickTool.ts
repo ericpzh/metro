@@ -168,6 +168,9 @@ export function paletteIdForModule(mod: Module): string | null {
     case 'court':
       id = `court-${mod.cfg.variant}`
       break
+    case 'building':
+      id = `building-${mod.cfg.variant}`
+      break
     case 'checkout':
       id = counterPaletteId(mod.cfg.variant)
       break

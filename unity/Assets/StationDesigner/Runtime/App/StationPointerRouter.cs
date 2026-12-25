@@ -4105,6 +4105,7 @@ namespace Metro.App {
                 case "psd-end": return module.Config.Text("variant") == "cover" ? "psd-end-cover" : "psd-end";
                 case "cubicle": return module.Config.Text("variant") == "toilet" ? "cubicle-toilet" : "cubicle";
                 case "court": return "court-" + Fallback(module.Config.Text("variant"), "pickleball");
+                case "building": return "building-" + Fallback(module.Config.Text("variant"), "short");
                 case "checkout": {
                     var variant = module.Config.Text("variant");
                     return variant == "generic" || variant == "cafe" || variant == "cafe-pastry"

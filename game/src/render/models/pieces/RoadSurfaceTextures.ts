@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { canvasTexture, onDisposeModelMaterials, type ModelMaterials } from '../PieceBuilder.ts'
+import { drawRoadAsphaltTexture, ROAD_ASPHALT_TILE_METRES } from '../../materials.ts'
 
-export const ROAD_ASPHALT_TILE_METRES = 6
+export { drawRoadAsphaltTexture, ROAD_ASPHALT_TILE_METRES }
 export const ROAD_CONCRETE_TILE_METRES = 3
 export const ROAD_CURB_TILE_METRES = 2
 export const ROAD_PAINT_TILE_METRES = 4
@@ -13,82 +14,6 @@ function mulberry32(seedInit: number): () => number {
     let t = Math.imul(s ^ (s >>> 15), 1 | s)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-/** Seamless AC-13 / SMA-13 Chinese urban asphalt texture (512×512, 6 m × 6 m). */
-export function drawRoadAsphaltTexture(g: CanvasRenderingContext2D, size = 512): void {
-  const rand = mulberry32(0x41535048)
-  const img = typeof g.createImageData === 'function' ? g.createImageData(size, size) : null
-  if (!img?.data) {
-    g.fillStyle = '#3b4047'
-    g.fillRect(0, 0, size, size)
-    return
-  }
-  const data = img.data
-
-  // Low-frequency periodic weathering grid (16×16) and mid-frequency grit (64×64).
-  const grid = (cells: number): Float32Array =>
-    Float32Array.from({ length: cells * cells }, () => rand() * 2 - 1)
-  const sampleGrid = (vals: Float32Array, cells: number, x: number, y: number): number => {
-    const sx = (x / size) * cells
-    const sy = (y / size) * cells
-    const ix = Math.floor(sx), iy = Math.floor(sy)
-    const fx = sx - ix, fy = sy - iy
-    const ux = fx * fx * (3 - 2 * fx)
-    const uy = fy * fy * (3 - 2 * fy)
-    const m = cells - 1
-    const r0 = (iy & m) * cells, r1 = ((iy + 1) & m) * cells
-    const c0 = ix & m, c1 = (ix + 1) & m
-    const a = vals[r0 + c0]! + (vals[r0 + c1]! - vals[r0 + c0]!) * ux
-    const b = vals[r1 + c0]! + (vals[r1 + c1]! - vals[r1 + c0]!) * ux
-    return a + (b - a) * uy
-  }
-
-  const macro = grid(12)
-  const medium = grid(48)
-  const fine = grid(192)
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const m1 = sampleGrid(macro, 12, x, y)
-      const m2 = sampleGrid(medium, 48, x, y)
-      const m3 = sampleGrid(fine, 192, x, y)
-      // Base charcoal asphalt ~#3c4047 (sRGB 60, 64, 71), matching scene exposure.
-      const speck = (rand() - 0.5) * 14
-      const tone = m1 * 7.5 + m2 * 6.0 + m3 * 8.5 + speck
-      const quartz = rand() > 0.968 ? 14 + rand() * 18 : 0
-      const pore = rand() < 0.045 ? -(10 + rand() * 12) : 0
-      const r = Math.max(24, Math.min(130, 58 + tone + quartz + pore))
-      const gr = Math.max(26, Math.min(134, 62 + tone + quartz * 0.96 + pore))
-      const b = Math.max(28, Math.min(142, 68 + tone + quartz * 0.92 + pore))
-      const idx = (y * size + x) * 4
-      data[idx] = r
-      data[idx + 1] = gr
-      data[idx + 2] = b
-      data[idx + 3] = 255
-    }
-  }
-  g.putImageData(img, 0, 0)
-
-  // Fine angular crushed basalt & limestone aggregate chips wrapped seamlessly.
-  const offsets = [-size, 0, size]
-  for (let i = 0; i < 4200; i++) {
-    const cx = rand() * size
-    const cy = rand() * size
-    const w = 1.2 + rand() * 2.4
-    const h = 1.0 + rand() * 2.0
-    const v = rand() < 0.45 ? 36 + Math.floor(rand() * 18) : 72 + Math.floor(rand() * 34)
-    g.fillStyle = `rgba(${v},${v + 2},${v + 5},0.34)`
-    for (const dx of offsets) {
-      const px = cx + dx
-      if (px + w < 0 || px > size) continue
-      for (const dy of offsets) {
-        const py = cy + dy
-        if (py + h < 0 || py > size) continue
-        g.fillRect(px, py, w, h)
-      }
-    }
   }
 }
 

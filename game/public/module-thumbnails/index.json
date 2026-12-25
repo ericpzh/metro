@@ -1457,6 +1457,21 @@
       "id": "ac-unit-compact",
       "file": "ac-unit-compact.png",
       "bytes": 14953
+    },
+    {
+      "id": "finish-floor-asphalt",
+      "file": "finish-floor-asphalt.png",
+      "bytes": 18285
+    },
+    {
+      "id": "building-short",
+      "file": "building-short.png",
+      "bytes": 10916
+    },
+    {
+      "id": "building-tall",
+      "file": "building-tall.png",
+      "bytes": 10889
     }
   ]
 }

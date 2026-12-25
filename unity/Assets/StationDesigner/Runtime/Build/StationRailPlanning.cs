@@ -483,7 +483,7 @@ namespace Metro.Build {
                        maxY + margin >= space.Y0 && minY - margin <= space.Y1;
             }
             string type = module.Type;
-            if (type == "road" || type == "court" || type == "exit" || type == "roof" || type == "platform-edge") {
+            if (type == "road" || type == "court" || type == "building" || type == "exit" || type == "roof" || type == "platform-edge") {
                 return true;
             }
             int span = Math.Max(Math.Max(module.Width, module.Depth), 1) + 8;
