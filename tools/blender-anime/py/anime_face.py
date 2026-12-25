@@ -863,14 +863,17 @@ def replace_head_mesh_with_anime_face(
     uv0_layer = bm.loops.layers.uv[0]
     uv1_layer = bm.loops.layers.uv[1]
 
-    # Identify and delete all old Head faces & isolated Head vertices
+    # Identify and delete ONLY old Head/Ear faces (never NeckSkin faces that live in the outfit
+    # right-half atlas or carry Chest/Neck blend weights!).
     old_head_verts = {
         v for v in bm.verts
-        if v[dvert_layer].get(head_idx, 0.0) > 0.5
+        if v[dvert_layer].get(head_idx, 0.0) > 0.92
     }
+    u_head_cutoff = 0.50 if uv_u_scale < 0.75 else 1.01
     old_head_faces = [
         f for f in bm.faces
         if all(v in old_head_verts for v in f.verts)
+        and max(loop[uv0_layer].uv.x for loop in f.loops) <= u_head_cutoff
     ]
     bmesh.ops.delete(bm, geom=old_head_faces, context="FACES")
     orphan_verts = [v for v in bm.verts if len(v.link_faces) == 0]

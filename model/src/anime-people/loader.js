@@ -335,10 +335,13 @@ export class AnimeCharacterRig {
       bodyMeshRel = manifest.staffMeshes[entry.meshIndex];
       bodyAtlasRel = entry.atlas;
     } else {
-      const entry = manifest.outfitMeshes.find(o => o.body === spec.body && o.outfitId === spec.outfitId);
-      if (!entry) throw new Error(`Missing outfit ${spec.body}/${spec.outfitId}`);
-      bodyMeshRel = entry.mesh;
-      bodyAtlasRel = entry.atlas;
+      const entry = manifest.outfitMeshes.find(o => o.body === spec.body && o.outfitId === spec.outfitId)
+        || (overrides?.outfitMeshUrl
+          ? manifest.outfitMeshes.find(o => o.body === spec.body && o.outfitId === 'tee-shorts')
+          : null);
+      if (!entry && !overrides?.outfitMeshUrl) throw new Error(`Missing outfit ${spec.body}/${spec.outfitId}`);
+      bodyMeshRel = entry?.mesh ?? null;
+      bodyAtlasRel = entry?.atlas ?? null;
     }
 
     // Resolve hair mesh (prefer hatCompressed when requested)

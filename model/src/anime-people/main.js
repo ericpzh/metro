@@ -245,8 +245,15 @@ function syncUiFromSpec() {
   }
 
   if (!isStaff) {
-    const stagedOutfits = new Set((blenderCatalog?.outfits ?? []).filter(o => o.blender).map(o => o.id));
-    const eligible = eligibleOutfitsForBody(manifest, spec.body);
+    const stagedOutfits = new Set(
+      (blenderCatalog?.outfits ?? [])
+        .filter(o => o.blender?.variants?.[spec.body])
+        .map(o => o.id)
+    );
+    const baseEligible = eligibleOutfitsForBody(manifest, spec.body);
+    const eligibleIds = new Set(baseEligible.map(o => o.id));
+    const extraStaged = manifest.outfitDefs.filter(o => !eligibleIds.has(o.id) && stagedOutfits.has(o.id));
+    const eligible = [...baseEligible, ...extraStaged];
     const outfitEl = $('#outfit');
     outfitEl.replaceChildren(...eligible.map(o => {
       const prefix = o.kind === 'streetwear' ? '★ ' : '';
@@ -335,6 +342,10 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
       reOutfitBtn.dataset.id = outfitRow?.id || '';
     }
 
+    const hasCurrentOutfit = spec.type === 'staff'
+      || manifest.outfitMeshes.some(o => o.body === spec.body && o.outfitId === spec.outfitId);
+    const currentSpec = hasCurrentOutfit ? spec : { ...spec, outfitId: 'tee-shorts' };
+
     if (modelSource === 'blender') {
       await rig.applySpec(spec, scene, resolved.overrides);
       rig.root.position.x = 0;
@@ -342,7 +353,7 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
       if (blenderRig.skeletonHelper) blenderRig.skeletonHelper.visible = false;
     } else if (modelSource === 'side-by-side') {
       await Promise.all([
-        rig.applySpec(spec, scene, null),
+        rig.applySpec(currentSpec, scene, null),
         blenderRig.applySpec(spec, scene, resolved.overrides),
       ]);
       rig.root.position.x = -0.46;
@@ -351,7 +362,7 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
       blenderRig.setShowOutline($('#outline').checked);
       blenderRig.setShowSkeleton($('#rig').checked);
     } else {
-      await rig.applySpec(spec, scene, null);
+      await rig.applySpec(currentSpec, scene, null);
       rig.root.position.x = 0;
       blenderRig.root.visible = false;
       if (blenderRig.skeletonHelper) blenderRig.skeletonHelper.visible = false;

@@ -299,7 +299,12 @@ export function createBlenderCompareBoard({
                 <strong>${esc(o.swap.inTitle)}</strong>
                 <div class="bc-note">${esc(o.swap.inWhy)}</div>
                 ${hasBlender
-                  ? renderTurnaroundStrip(o.blender.renders, o.sampleBody, `Blender · ${o.id}`)
+                  ? (o.blender.renders?.woman && o.blender.renders?.man
+                    ? `<div class="bc-note" style="margin:4px 0 2px"><strong>Female (woman)</strong></div>
+                       ${renderTurnaroundStrip(o.blender.renders, 'woman', `Blender · ${o.id} (woman)`)}
+                       <div class="bc-note" style="margin:6px 0 2px"><strong>Male (man)</strong></div>
+                       ${renderTurnaroundStrip(o.blender.renders, 'man', `Blender · ${o.id} (man)`)}`
+                    : renderTurnaroundStrip(o.blender.renders, o.sampleBody, `Blender · ${o.id}`))
                   : `<div class="bc-scaffold-hint">
                       <code>npm run blender:new-outfit -- --outfit ${esc(o.id)}</code>
                       <code>npm run blender:export-outfit -- --outfit ${esc(o.id)}</code>
@@ -307,7 +312,9 @@ export function createBlenderCompareBoard({
                 <div class="bc-actions">
                   ${hasBlender ? `
                     <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="side-by-side">Side-by-Side 3D</button>
-                    <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="blender">Blender 3D</button>
+                    <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="blender">${o.blender.renders?.woman && o.blender.renders?.man ? 'Woman 3D' : 'Blender 3D'}</button>
+                    ${o.blender.renders?.man && o.sampleBody !== 'man' ? `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="man" data-source="blender">Man 3D</button>` : ''}
+                    ${o.blender.renders?.woman && o.sampleBody !== 'woman' ? `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="woman" data-source="blender">Woman 3D</button>` : ''}
                   ` : ''}
                   ${hasBlendSrc ? `
                     <button type="button" class="bc-btn" data-export-kind="outfit" data-export-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>

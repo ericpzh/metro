@@ -197,7 +197,9 @@ export function getBlenderStatus() {
     exists: existsSync(join(TEMPLATES_DIR, `mannequin-${body}.blend`)),
   }));
   const hairSources = listBlendFiles(HAIR_SRC_DIR);
-  const outfitSources = listBlendFiles(OUTFIT_SRC_DIR);
+  const outfitSources = listBlendFiles(OUTFIT_SRC_DIR).filter(
+    f => !/-(man|woman)$/i.test(f.id)
+  );
   const staging = loadStagingManifest();
   const refData = loadReferenceCompareData();
 

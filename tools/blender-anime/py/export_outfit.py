@@ -32,6 +32,7 @@ from anime_face import (
 from common import (
     BODY_PROPORTIONS,
     MODEL_PUBLIC_ROOT,
+    REPO_ROOT,
     STAGING_ROOT,
     attach_inverted_hull_outline,
     blender_to_three_pos,
@@ -51,6 +52,28 @@ from common import (
     three_to_blender_pos,
     write_anpm,
 )
+
+
+def _load_swap_in_bodies(outfit_id: str) -> list[str]:
+    """Read optional .preview/genshin-human-ref/compare-data.js to pick up unisex swap inBodies."""
+    js_path = REPO_ROOT / ".preview" / "genshin-human-ref" / "compare-data.js"
+    if not js_path.exists():
+        return []
+    try:
+        raw = js_path.read_text(encoding="utf-8").strip()
+        eq = raw.find("=")
+        if eq == -1:
+            return []
+        payload = raw[eq + 1 :].strip()
+        if payload.endswith(";"):
+            payload = payload[:-1].strip()
+        data = json.loads(payload)
+        for sw in data.get("outfitSwaps", []):
+            if sw.get("outId") == outfit_id:
+                return [b for b in sw.get("inBodies", []) if b in ("woman", "man", "boy", "girl")]
+    except Exception:
+        return []
+    return []
 
 
 def parse_args() -> argparse.Namespace:
@@ -147,18 +170,15 @@ def fit_body_position(
     return fit_body_position_landmark(p_three, src_body, dst_body)
 
 
-def main() -> None:
-    args = parse_args()
-    blend_path = Path(args.blend).resolve()
-    if not blend_path.exists():
-        raise FileNotFoundError(f"Blend file not found: {blend_path}")
-
-    manifest = load_game_manifest()
-    bone_names = manifest["boneNames"]
-    outfit_def = next((o for o in manifest["outfitDefs"] if o["id"] == args.outfit), None)
-    if outfit_def is None:
-        raise ValueError(f"Unknown outfit id: '{args.outfit}'")
-
+def _load_and_extract_source_blend(
+    blend_path: Path,
+    outfit_id: str,
+    manifest: dict[str, Any],
+    bone_names: list[str],
+    out_dir: Path,
+    atlas_stem: str,
+) -> dict[str, Any]:
+    """Open a source outfit .blend, transfer weights if needed, extract mesh, and stage atlas PNG."""
     bpy.ops.wm.open_mainfile(filepath=str(blend_path))
     source_body = str(bpy.context.scene.get("metro_source_body", "woman"))
     mannequin = bpy.data.objects.get("MannequinBody")
@@ -185,25 +205,79 @@ def main() -> None:
     if len(extracted["triangles"]) == 0:
         raise ValueError(f"{blend_path.name}: evaluated Outfit collection has 0 triangles")
 
+    atlas_dest = out_dir / f"{atlas_stem}.atlas.png"
+    _, atlas_source = resolve_atlas_image(outfit_objs, blend_path, atlas_stem, manifest, source_body, atlas_dest)
+    return {
+        "blend_path": blend_path,
+        "source_body": source_body,
+        "extracted": extracted,
+        "atlas_dest": atlas_dest,
+        "atlas_source": atlas_source,
+        "transferred_any": transferred_any,
+    }
+
+
+def main() -> None:
+    args = parse_args()
+    blend_path = Path(args.blend).resolve()
+    if not blend_path.exists():
+        raise FileNotFoundError(f"Blend file not found: {blend_path}")
+
+    manifest = load_game_manifest()
+    bone_names = manifest["boneNames"]
+    outfit_def = next((o for o in manifest["outfitDefs"] if o["id"] == args.outfit), None)
+    if outfit_def is None:
+        raise ValueError(f"Unknown outfit id: '{args.outfit}'")
+
+    out_dir = STAGING_ROOT / "outfits"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    primary = _load_and_extract_source_blend(
+        blend_path, args.outfit, manifest, bone_names, out_dir, args.outfit
+    )
+    source_body = primary["source_body"]
+    extracted = primary["extracted"]
+    atlas_dest = primary["atlas_dest"]
+    atlas_source = primary["atlas_source"]
+    transferred_any = primary["transferred_any"]
+
+    # Optional sex-matched companion blend (e.g. trail-man.blend alongside trail.blend)
+    companion: dict[str, Any] | None = None
+    companion_bodies: set[str] = set()
+    if source_body in ("woman", "girl"):
+        male_blend = blend_path.parent / f"{args.outfit}-man.blend"
+        if male_blend.exists():
+            companion = _load_and_extract_source_blend(
+                male_blend, args.outfit, manifest, bone_names, out_dir, f"{args.outfit}-man"
+            )
+            companion_bodies = {"man", "boy"}
+    elif source_body in ("man", "boy"):
+        female_blend = blend_path.parent / f"{args.outfit}-woman.blend"
+        if female_blend.exists():
+            companion = _load_and_extract_source_blend(
+                female_blend, args.outfit, manifest, bone_names, out_dir, f"{args.outfit}-woman"
+            )
+            companion_bodies = {"woman", "girl"}
+
     if args.bodies:
         target_bodies = [b.strip() for b in args.bodies.split(",") if b.strip()]
     else:
         elig = outfit_def.get("eligible") or {}
+        swap_bodies = _load_swap_in_bodies(args.outfit)
         target_bodies = [
             b for b in ("woman", "man", "boy", "girl")
-            if elig.get(b) or outfit_def.get(f"eligible{b.capitalize()}")
+            if elig.get(b) or outfit_def.get(f"eligible{b.capitalize()}") or (b in swap_bodies) or (b in companion_bodies)
         ]
         if not target_bodies:
             target_bodies = [source_body]
 
-    out_dir = STAGING_ROOT / "outfits"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    atlas_dest = out_dir / f"{args.outfit}.atlas.png"
-    _, atlas_source = resolve_atlas_image(outfit_objs, blend_path, args.outfit, manifest, source_body, atlas_dest)
-
     staging = load_staging_manifest()
     outfit_entry: dict[str, Any] = staging["outfits"].get(args.outfit, {})
     repo_root = Path(__file__).resolve().parents[3]
+    all_warnings = list(extracted["warnings"])
+    if companion is not None:
+        all_warnings.extend(companion["extracted"]["warnings"])
+
     outfit_entry.update({
         "id": args.outfit,
         "label": outfit_def["label"],
@@ -215,35 +289,40 @@ def main() -> None:
         "atlasSource": atlas_source,
         "vertices": len(extracted["positions"]),
         "triangles": len(extracted["triangles"]),
-        "transferredWeights": transferred_any,
-        "warnings": extracted["warnings"],
+        "transferredWeights": transferred_any or bool(companion and companion["transferred_any"]),
+        "warnings": all_warnings,
         "variants": outfit_entry.get("variants", {}),
         "renders": outfit_entry.get("renders", {}),
     })
 
     exported_files: list[str] = []
     for body_key in target_bodies:
+        src_pack = companion if (companion is not None and body_key in companion_bodies) else primary
+        pack_source_body = src_pack["source_body"]
+        pack_extracted = src_pack["extracted"]
+        pack_atlas_dest = src_pack["atlas_dest"]
+
         dst_body_def = get_body_def(manifest, body_key)
         stem = f"{args.outfit}-{body_key}"
         anpm_path = out_dir / f"{stem}.mesh.bin"
         glb_path = out_dir / f"{stem}.glb"
 
-        fitted_pos = [fit_body_position(p, source_body, body_key) for p in extracted["positions"]]
+        fitted_pos = [fit_body_position(p, pack_source_body, body_key) for p in pack_extracted["positions"]]
 
         write_anpm(
             anpm_path,
             positions_three=fitted_pos,
-            normals_three=extracted["normals"],
-            uv0_three=extracted["uv0"],
-            uv1_three=extracted["uv1"],
-            skin_indices=extracted["skin_indices"],
-            skin_weights=extracted["skin_weights"],
-            triangles=extracted["triangles"],
+            normals_three=pack_extracted["normals"],
+            uv0_three=pack_extracted["uv0"],
+            uv1_three=pack_extracted["uv1"],
+            skin_indices=pack_extracted["skin_indices"],
+            skin_weights=pack_extracted["skin_weights"],
+            triangles=pack_extracted["triangles"],
         )
 
         reset_scene()
         arm_obj = create_canonical_armature(dst_body_def, name="Armature")
-        mat = create_anime_material(f"OutfitMat_{stem}", atlas_dest)
+        mat = create_anime_material(f"OutfitMat_{stem}", pack_atlas_dest)
         body_mesh_obj = import_anpm_as_mesh_object(
             anpm_path,
             name=f"Outfit_{stem}",
@@ -252,10 +331,9 @@ def main() -> None:
             material=mat,
         )
 
-        # When refitting to another body (e.g. woman -> man/boy/girl), swap in that exact
-        # target body's reference-matched anime face + ears so man gets the sharp Manekin jaw!
-        if body_key != source_body and body_mesh_obj.vertex_groups.get("Head") is not None:
-            # Detect whether outfit uses 2-zone composite atlas (head U max < 0.30 -> uv_u_scale = 0.5)
+        # When refitting to another body (e.g. woman -> girl or man -> boy), swap in that exact
+        # target body's reference-matched anime face + ears!
+        if body_key != pack_source_body and body_mesh_obj.vertex_groups.get("Head") is not None:
             uv_l = body_mesh_obj.data.uv_layers[0].data
             hvg = body_mesh_obj.vertex_groups["Head"].index
             hv_set = {v.index for v in body_mesh_obj.data.vertices if any(g.group == hvg and g.weight > 0.5 for g in v.groups)}
@@ -277,7 +355,7 @@ def main() -> None:
             var_tris = len(re_ext["triangles"])
         else:
             var_verts = len(fitted_pos)
-            var_tris = len(extracted["triangles"])
+            var_tris = len(pack_extracted["triangles"])
 
         export_selected_glb([body_mesh_obj], glb_path, armature_obj=arm_obj)
         exported_files.append(anpm_path.relative_to(STAGING_ROOT).as_posix())
@@ -285,16 +363,16 @@ def main() -> None:
         outfit_entry["variants"][body_key] = {
             "body": body_key,
             "mesh": anpm_path.relative_to(STAGING_ROOT).as_posix(),
-            "atlas": atlas_dest.relative_to(STAGING_ROOT).as_posix(),
+            "atlas": pack_atlas_dest.relative_to(STAGING_ROOT).as_posix(),
             "glb": glb_path.relative_to(STAGING_ROOT).as_posix(),
             "vertices": var_verts,
             "triangles": var_tris,
         }
 
-        if not args.no_render and body_key == source_body:
+        if not args.no_render and body_key == pack_source_body:
             attach_inverted_hull_outline(body_mesh_obj, thickness=0.0020, ink_color=(0.08, 0.08, 0.10, 1.0))
             # Prefer staged Blender hair if available, else fall back to default procedural hair
-            hair_code = "F01" if body_key in ("woman", "girl") else "M02"
+            hair_code = "F02" if body_key in ("woman", "girl") else "M02"
             staged_hair = staging.get("hairs", {}).get(hair_code)
             staged_var = staged_hair.get("variants", {}).get(body_key) if staged_hair else None
             if staged_var and (STAGING_ROOT / staged_var["mesh"]).exists():
@@ -309,7 +387,7 @@ def main() -> None:
                 )
                 attach_inverted_hull_outline(hair_obj, thickness=0.0014, ink_color=(0.018, 0.020, 0.032, 1.0))
             else:
-                hair_cut = 0 if body_key in ("woman", "girl") else 1
+                hair_cut = 1 if body_key in ("woman", "girl") else 1
                 hair_info = next(
                     (h for h in manifest["hairs"] if h["body"] == body_key and h["cutIndex"] == hair_cut and not h["hatCompressed"]),
                     None,
@@ -347,7 +425,7 @@ def main() -> None:
         "vertices": outfit_entry["vertices"],
         "triangles": outfit_entry["triangles"],
         "atlasSource": atlas_source,
-        "transferredWeights": transferred_any,
+        "transferredWeights": outfit_entry["transferredWeights"],
         "exported": exported_files,
         "warnings": outfit_entry["warnings"],
     }))
