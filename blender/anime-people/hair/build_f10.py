@@ -285,10 +285,11 @@ def build_hidden_scalp_core(hair_col: bpy.types.Collection, hair_mat: bpy.types.
             abs_front = abs(ang_front)
             back_w = smoothstep(math.radians(30.0), math.radians(82.0), abs_front)
 
-            max_phi = math.radians(38.0) * (1.0 - back_w) + math.radians(94.0) * back_w
+            max_phi = math.radians(38.0) * (1.0 - back_w) + math.radians(88.0) * back_w
             phi = t * max_phi
             r_skull = 0.105 * math.sin(phi)
-            z = crown_z - 0.101 * (1.0 - math.cos(phi)) - 0.038 * (t ** 2.2) * back_w
+            nape_lift = smoothstep(math.radians(135.0), math.radians(175.0), abs_front)
+            z = crown_z - 0.101 * (1.0 - math.cos(phi)) - (0.030 - 0.014 * nape_lift) * (t ** 2.2) * back_w
 
             x = cx + math.sin(az) * r_skull * 0.96
             y = cy - math.cos(az) * r_skull * 0.98
@@ -570,7 +571,7 @@ def crown_gather_point(
 
         z_dome = crown_z - 0.114 * (1.0 - math.cos(min(phi, math.radians(94.0)))) - 0.038 * (t_low ** 1.2)
 
-        target_az = 114.0 if side_sign > 0 else 246.0
+        target_az = 108.0 if side_sign > 0 else 252.0
         early_drift = (0.08 + 0.22 * dist_from_back) * smoothstep(0.45, 1.0, u)
         az = math.radians(az_deg * (1.0 - early_drift) + target_az * early_drift)
 
@@ -587,24 +588,24 @@ def crown_gather_point(
 
     # Phase 2 (s in (0.62, 1.0]): Sweep smoothly along curved lower nape into the behind-ear braid root
     u_nape = (s - 0.62) / 0.38
-    target_az = 114.0 if side_sign > 0 else 246.0
+    target_az = 108.0 if side_sign > 0 else 252.0
     early_drift_end = 0.08 + 0.22 * dist_from_back
     az_start = az_deg * (1.0 - early_drift_end) + target_az * early_drift_end
 
-    az_end = 118.0 if side_sign > 0 else 242.0
+    az_end = 106.0 if side_sign > 0 else 254.0
     az_cur = math.radians(az_start + (az_end - az_start) * smoothstep(0.0, 0.90, u_nape))
 
-    # Smoothly follow the real lower occiput curve (r_y: 0.113 -> 0.096 as z drops 1.48 -> 1.43)
+    # Smoothly follow the real lower occiput curve (r_y: 0.113 -> 0.094 as z drops 1.48 -> 1.42)
     r_x_start = (0.1130 + layer_r + 0.0025 * is_ear_side) * 0.955
     r_y_start = (0.1185 + layer_r) * 0.955
     t_tuck = smoothstep(0.0, 0.85, u_nape)
-    r_x_nape = r_x_start * (1.0 - 0.10 * t_tuck)
-    r_y_nape = r_y_start * (1.0 - 0.18 * t_tuck)
+    r_x_nape = r_x_start * (1.0 - 0.12 * t_tuck)
+    r_y_nape = r_y_start * (1.0 - 0.20 * t_tuck)
 
     z_start = crown_z - 0.114 * (1.0 - math.cos(math.radians(94.0))) - 0.038  # ~1.482
     z_nape = (
         z_start * (1.0 - smoothstep(0.0, 0.88, u_nape))
-        + (gather_anchor.z + 0.002 * (1.0 - dist_from_back)) * smoothstep(0.0, 0.88, u_nape)
+        + (gather_anchor.z + 0.004 * (1.0 - dist_from_back)) * smoothstep(0.0, 0.88, u_nape)
     )
 
     p_arc = Vector((
@@ -613,7 +614,7 @@ def crown_gather_point(
         z_nape,
     ))
 
-    funnel_w = smoothstep(0.48, 1.0, u_nape) ** 1.3
+    funnel_w = smoothstep(0.52, 1.0, u_nape) ** 1.25
     gather_pt = gather_anchor + Vector((
         side_sign * (0.001 + layer_idx * 0.0005),
         0.002 + layer_idx * 0.0005,
@@ -720,8 +721,10 @@ def build_interlocking_braid(
         tang = tang.normalized() if tang.length_squared > 1e-10 else Vector((0.0, 0.0, -1.0))
 
         t_u = spine_t[i]
-        yaw = side_sign * math.radians(46.0 * (1.0 - smoothstep(0.0, 0.45, t_u)) + 14.0 * smoothstep(0.0, 0.45, t_u))
-        hint_front = Vector((math.sin(yaw), -math.cos(yaw), 0.12)).normalized()
+        # Lie flat against the neck side near the root (~36 deg), then turn smoothly to lie
+        # flush and flat against the front of the chest (~10 deg) as gravity pulls straight down.
+        yaw = side_sign * math.radians(36.0 * (1.0 - smoothstep(0.0, 0.50, t_u)) + 10.0 * smoothstep(0.0, 0.50, t_u))
+        hint_front = Vector((math.sin(yaw), -math.cos(yaw), 0.10 * (1.0 - smoothstep(0.35, 0.70, t_u)))).normalized()
         n_front = hint_front - tang * hint_front.dot(tang)
         if n_front.length_squared < 1e-8:
             n_front = Vector((0.0, -1.0, 0.0))
@@ -748,10 +751,10 @@ def build_interlocking_braid(
         # Strictly mirror-symmetric smooth-handedness 3-strand weave (+oy lies silky smooth on BOTH front & back!)
         for i, (c_pt, t_u) in enumerate(zip(spine_pts, spine_t)):
             _tang, n_side_out, n_front = frames[i]
-            root_swell = 0.70 + 0.30 * smoothstep(0.0, 0.12, t_u)
-            length_taper = 1.0 - 0.30 * smoothstep(0.20, 0.94, t_u)
-            tie_pinch = 1.0 - 0.42 * smoothstep(0.90, 1.0, t_u)
-            scale = root_swell * length_taper * tie_pinch
+            root_swell = 0.86 + 0.14 * smoothstep(0.0, 0.10, t_u)
+            length_taper = 1.0 - 0.28 * smoothstep(0.20, 0.92, t_u)
+            amp_pinch = 1.0 - 0.68 * smoothstep(0.84, 1.0, t_u)
+            scale = root_swell * length_taper * amp_pinch
 
             theta = 2.0 * math.pi * n_cycles * t_u + phase_offset
             ox = -amp_x * scale * math.sin(theta)
@@ -775,9 +778,9 @@ def build_interlocking_braid(
             b_width = s_tang.cross(b_depth).normalized()
             b_depth = b_width.cross(s_tang).normalized()
 
-            root_swell = 0.74 + 0.26 * smoothstep(0.0, 0.10, t_u)
-            length_taper = 1.0 - 0.28 * smoothstep(0.20, 0.94, t_u)
-            tie_pinch = 1.0 - 0.44 * smoothstep(0.90, 1.0, t_u)
+            root_swell = 0.86 + 0.14 * smoothstep(0.0, 0.10, t_u)
+            length_taper = 1.0 - 0.26 * smoothstep(0.20, 0.92, t_u)
+            tie_pinch = 1.0 - 0.46 * smoothstep(0.84, 1.0, t_u)
             scale = root_swell * length_taper * tie_pinch
 
             w_cur = strand_hw * scale
@@ -897,23 +900,25 @@ def build_interlocking_braid(
     created.append(tie_obj)
 
     # ------------------------------------------------------------------
-    # MULTI-STRAND WISPY TAPERED BRUSH TIP (3 cohesive layered locks below hair tie!)
+    # MULTI-STRAND WISPY TAPERED BRUSH TIP (hanging plumb vertical under gravity!)
     # ------------------------------------------------------------------
     tip_specs = [
-        ("TipMain",  0.003 * side_sign, -0.002, 0.076, 0.0175, 0.0054,  4.0 * side_sign),
-        ("TipOuter", 0.015 * side_sign,  0.003, 0.064, 0.0115, 0.0042, 12.0 * side_sign),
-        ("TipInner", -0.013 * side_sign, 0.001, 0.058, 0.0110, 0.0040, -10.0 * side_sign),
+        ("TipMain",  0.000 * side_sign,  0.000, 0.074, 0.0170, 0.0050,  2.0 * side_sign),
+        ("TipOuter", 0.011 * side_sign,  0.001, 0.060, 0.0110, 0.0038,  8.0 * side_sign),
+        ("TipInner", -0.010 * side_sign, 0.001, 0.056, 0.0105, 0.0038, -7.0 * side_sign),
     ]
     for suf, dx, dy, drop, hw, th, tilt in tip_specs:
+        # Pure gravity plumb-line drop below hair tie: gentle initial flare out of the cinch,
+        # then hanging straight down vertically (no backward curl or stiff outward hook!).
         p0 = end_pt + Vector((dx * 0.10, dy * 0.10, 0.005))
-        p1 = end_pt + Vector((dx * 0.55, dy * 0.50 - 0.002, -drop * 0.30))
-        p2 = end_pt + Vector((dx * 1.02, dy * 0.80 + 0.002, -drop * 0.68))
-        p3 = end_pt + Vector((dx * 0.78, dy * 0.70 + 0.006, -drop))
+        p1 = end_pt + Vector((dx * 0.65, dy * 0.50 - 0.001, -drop * 0.28))
+        p2 = end_pt + Vector((dx * 0.85, dy * 0.80, -drop * 0.66))
+        p3 = end_pt + Vector((dx * 0.72, dy * 0.90, -drop))
         ctrl = [
             ((p0.x, p0.y, p0.z), 0.34, 0.0),
-            ((p1.x, p1.y, p1.z), 1.06, tilt * 0.6),
-            ((p2.x, p2.y, p2.z), 0.66, tilt),
-            ((p3.x, p3.y, p3.z), 0.04, tilt * 1.2),
+            ((p1.x, p1.y, p1.z), 1.04, tilt * 0.5),
+            ((p2.x, p2.y, p2.z), 0.62, tilt * 0.8),
+            ((p3.x, p3.y, p3.z), 0.04, tilt),
         ]
         tip_obj = add_continuous_lock(
             name=f"{prefix}_{suf}",
@@ -926,7 +931,7 @@ def build_interlocking_braid(
             thickness=th,
             taper_outline=0.0,
             root_outline_fade_t=0.18,
-            custom_out_hint=Vector((0.26 * side_sign, -0.96, 0.0)),
+            custom_out_hint=Vector((0.18 * side_sign, -0.98, 0.0)),
         )
         created.append(tip_obj)
 
@@ -970,8 +975,8 @@ def build_f10() -> None:
     # ------------------------------------------------------------------
     build_hidden_scalp_core(hair_col, hair_mat)
 
-    gather_l = Vector((0.088, 0.046, 1.430))
-    gather_r = Vector((-0.088, 0.046, 1.430))
+    gather_l = Vector((0.080, 0.026, 1.418))
+    gather_r = Vector((-0.080, 0.026, 1.418))
 
     # ------------------------------------------------------------------
     # LAYERS 0..1 — FLUSH UNDER-CROWN SEAM-SEAL STRANDS (8 wide continuous crown-to-nape locks)
@@ -1180,18 +1185,22 @@ def build_f10() -> None:
         )
 
     # ------------------------------------------------------------------
-    # LAYER 8 — TWIN PERFECTLY MIRROR-SYMMETRIC 3-STRAND INTERLOCKING BRAIDS + HAIR TIES + BRUSH TIPS
+    # LAYER 8 — TWIN GRAVITY-DRAPED 3-STRAND INTERLOCKING BRAIDS + HAIR TIES + PLUMB BRUSH TIPS
+    # Physically grounded gravity path:
+    #   1. Drops steeply down from low sub-ear nape gather onto the top of the trapezius/shoulder.
+    #   2. Rests flush over the rounded front collarbone & upper chest slope (zero mid-air floating!).
+    #   3. Hangs plumb vertical straight down along -Z from the chest crest through tie & brush tip.
     # ------------------------------------------------------------------
     for sgn, tag in ((1.0, "L"), (-1.0, "R")):
-        asym_x = 0.002 if sgn > 0 else -0.002
         spine = [
-            Vector((sgn * 0.088,  0.046, 1.430)),  # Seamless root inside behind-ear nape gather
-            Vector((sgn * 0.104,  0.010, 1.396)),  # Curving around side of neck behind cheek lock
-            Vector((sgn * 0.118, -0.044, 1.358)),  # Gliding over trapezius / upper shoulder slope
-            Vector((sgn * 0.123, -0.094, 1.312)),  # Crossing front of collarbone (clear of sweater collar)
-            Vector((sgn * 0.120, -0.116, 1.266)),  # Draping lushly down front upper chest (clears burgundy-sand!)
-            Vector((sgn * 0.115 + asym_x, -0.113, 1.226)),  # Gently following chest contour inward
-            Vector((sgn * 0.112 + asym_x, -0.106, 1.192)),  # Cinched hair-tie collar
+            Vector((sgn * 0.080,  0.030, 1.426)),  # Tucked cleanly inside behind-ear nape gather
+            Vector((sgn * 0.086,  0.014, 1.385)),  # Steep gravity drop alongside neck
+            Vector((sgn * 0.096, -0.014, 1.355)),  # Physically resting cleanly on trapezius / cardigan shoulder top
+            Vector((sgn * 0.102, -0.068, 1.330)),  # Rolling cleanly over rounded front collarbone & knit ridge
+            Vector((sgn * 0.104, -0.101, 1.294)),  # Draping flush down upper chest slope (clears street-cardigan!)
+            Vector((sgn * 0.105, -0.105, 1.252)),  # Grazing chest crest (zero air gap, clears sweaters/cardigans)
+            Vector((sgn * 0.105, -0.105, 1.212)),  # Plumb vertical gravity hang (-Z straight down)
+            Vector((sgn * 0.105, -0.105, 1.174)),  # Plumb vertical cinched hair-tie collar
         ]
         build_interlocking_braid(
             prefix=f"F10_Braid_{tag}",
@@ -1201,16 +1210,16 @@ def build_f10() -> None:
             hair_mat=hair_mat,
             uv_band_braid=BAND_BRAID,
             uv_band_tip=BAND_OUTER,
-            n_cycles=2.35,
+            n_cycles=2.55,
             samples_per_cycle=20,
-            amp_x=0.0102,
-            amp_y=0.0066,
-            strand_hw=0.0146,
-            strand_th=0.0100,
+            amp_x=0.0100,
+            amp_y=0.0056,
+            strand_hw=0.0144,
+            strand_th=0.0086,
         )
 
     bpy.ops.wm.save_mainfile()
-    print(f"F10_V5_BUILT objects={len(hair_col.objects)} atlas={atlas_path}")
+    print(f"F10_V6_GRAVITY_BUILT objects={len(hair_col.objects)} atlas={atlas_path}")
 
 
 if __name__ == "__main__":
