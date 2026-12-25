@@ -292,7 +292,7 @@ test('objects with defined axis directions align with drag and respond cleanly t
   assert.equal(lineAxisAlignedRotation(1, 1), 0)
   assert.equal(lineAxisAlignedRotation(3, 1), 2)
   assert.equal(lineAxisAlignedRotation(0, 1), 0)
-  for (const id of ['gate', 'gate-new']) {
+  for (const id of ['gate', 'gate-new', 'cubicle', 'cubicle-toilet']) {
     assert.equal(lineAxisAlignedRotation(0, 0, id), 0)
     assert.equal(lineAxisAlignedRotation(2, 0, id), 2)
     assert.equal(lineAxisAlignedRotation(1, 0, id), 0)
@@ -338,8 +338,8 @@ test('objects with defined axis directions align with drag and respond cleanly t
   assert.deepEqual([...new Set(placed.map((m) => m.x))].sort((a, b) => a - b), [0, 3])
   assert.deepEqual(placed.filter((m) => m.x === 0).map((m) => m.rot).sort((a, b) => a - b), [0, 2])
 
-  // Single-cell directional floor pieces (metal-detector, cubicle) align parallel on drag along X and Y.
-  for (const id of ['metal-detector', 'cubicle']) {
+  // Single-cell directional floor pieces (metal-detector) align parallel on drag along X and Y.
+  for (const id of ['metal-detector']) {
     const alongX = harness({ cells, type: id, rot: 0 })
     alongX.dragTo([0, 0], [3, 0])
     assert.ok(useStore.getState().station.modules.every((m) => m.rot === 1), `${id} dragged along X aligns to rot 1`)
@@ -349,8 +349,8 @@ test('objects with defined axis directions align with drag and respond cleanly t
     assert.ok(useStore.getState().station.modules.every((m) => m.rot === 0), `${id} dragged along Y aligns to rot 0`)
   }
 
-  // Turnstiles (gate, gate-new) align their passage arrow perpendicular to the drag so banks stand side-by-side.
-  for (const id of ['gate', 'gate-new']) {
+  // Turnstiles and restroom stalls/toilets align their arrow perpendicular to the drag so rows stand side-by-side.
+  for (const id of ['gate', 'gate-new', 'cubicle', 'cubicle-toilet']) {
     const alongX = harness({ cells, type: id, rot: 1 })
     alongX.dragTo([0, 0], [3, 0])
     assert.ok(useStore.getState().station.modules.every((m) => m.rot === 0), `${id} dragged along X aligns perpendicular to rot 0`)

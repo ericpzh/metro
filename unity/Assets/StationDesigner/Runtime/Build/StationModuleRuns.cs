@@ -177,8 +177,9 @@ namespace Metro.Build {
         /// Palette ids whose model defines an explicit viewing, flow, or door axis along local ±y
         /// (`rot = 0 / 2` points north–south / Y, `rot = 1 / 3` points east–west / X).
         /// On drag these auto-align that axis by default — parallel to the drag for signs,
-        /// screens, clocks, detectors, and cubicles, and perpendicular to the drag for turnstiles
-        /// (`gate`, `gate-new`) so a dragged bank faces across the row. Pressing R during the
+        /// screens, clocks, and detectors, and perpendicular to the drag for turnstiles
+        /// (`gate`, `gate-new`) and restroom stalls/toilets (`cubicle`, `cubicle-toilet`)
+        /// so a dragged row faces across the row. Pressing R during the
         /// drag sets <see cref="StationPlacementRequest.ManualRotation"/> and rotates freely by 90°
         /// (`linePlacement.ts:hasDefinedAxisDirection`).
         /// </summary>
@@ -200,13 +201,15 @@ namespace Metro.Build {
         };
 
         /// <summary>
-        /// Subset of <see cref="AxisDirectionPalettes"/> whose local ±y flow arrow stands
-        /// perpendicular to a dragged row (a bank of fare gates stands side-by-side across the
-        /// passenger passage direction).
+        /// Subset of <see cref="AxisDirectionPalettes"/> whose local ±y flow/door arrow stands
+        /// perpendicular to a dragged row (a bank of fare gates or a row of toilet
+        /// cubicles/toilets stands side-by-side across the passage/door direction).
         /// </summary>
         static readonly HashSet<string> PerpendicularAxisDirectionPalettes = new HashSet<string>(StringComparer.Ordinal) {
             "gate",
             "gate-new",
+            "cubicle",
+            "cubicle-toilet",
         };
 
         /// <summary>True when a dragged palette piece has a defined local ±y axis direction.</summary>
@@ -219,7 +222,7 @@ namespace Metro.Build {
 
         /// <summary>
         /// Align a piece's local ±y axis direction with <paramref name="axis"/> (or perpendicular
-        /// to <paramref name="axis"/> for turnstiles in <see cref="PerpendicularAxisDirectionPalettes"/>):
+        /// to <paramref name="axis"/> for turnstiles and restroom stalls/toilets in <see cref="PerpendicularAxisDirectionPalettes"/>):
         /// parallel uses odd (`1` / `3`) on X (`axis = 0`) and even (`0` / `2`) on Y (`axis = 1`);
         /// perpendicular uses even (`0` / `2`) on X and odd (`1` / `3`) on Y, preserving half-turn.
         /// </summary>

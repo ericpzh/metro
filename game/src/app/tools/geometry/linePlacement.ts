@@ -65,9 +65,10 @@ export function lineSpan(modules: readonly Module[], axis: LineAxis): number {
  * Palette ids whose model defines an explicit viewing, flow, or door axis along
  * local ±y (`rot = 0 / 2` points north–south / y, `rot = 1 / 3` points east–west / x).
  * On drag these auto-align that axis by default — parallel to the drag for signs,
- * screens, clocks, detectors, and cubicles, and perpendicular to the drag for
- * turnstiles (`gate`, `gate-new`) so a dragged bank faces across the row. Pressing R
- * during the drag overrides the alignment and rotates freely by 90°.
+ * screens, clocks, and detectors, and perpendicular to the drag for turnstiles
+ * (`gate`, `gate-new`) and restroom stalls/toilets (`cubicle`, `cubicle-toilet`)
+ * so a dragged row faces across the row. Pressing R during the drag overrides
+ * the alignment and rotates freely by 90°.
  *
  * Wall-mounted variants (`monitor-wall`, `sign-wall`, `sign-bracket`) stay on their
  * aimed wall face and are intentionally excluded.
@@ -90,13 +91,15 @@ const AXIS_DIRECTION_PALETTES: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Subset of `AXIS_DIRECTION_PALETTES` whose local ±y flow arrow stands
- * perpendicular to a dragged row (a bank of fare gates stands side-by-side
- * across the passenger passage direction).
+ * Subset of `AXIS_DIRECTION_PALETTES` whose local ±y flow/door arrow stands
+ * perpendicular to a dragged row (a bank of fare gates or a row of toilet
+ * cubicles/toilets stands side-by-side across the passage/door direction).
  */
 const PERPENDICULAR_AXIS_DIRECTION_PALETTES: ReadonlySet<string> = new Set([
   'gate',
   'gate-new',
+  'cubicle',
+  'cubicle-toilet',
 ])
 
 /** True when a dragged palette piece has a defined local ±y axis direction. */
@@ -114,7 +117,7 @@ export function isPerpendicularAxisDirection(paletteId: string): boolean {
  * when `paletteId` is in `PERPENDICULAR_AXIS_DIRECTION_PALETTES`):
  * - Parallel: `axis = 0` (east–west / x) uses odd rotations (`1` / `3`), `axis = 1`
  *   (north–south / y) uses even rotations (`0` / `2`).
- * - Perpendicular (turnstiles): `axis = 0` uses even rotations (`0` / `2`),
+ * - Perpendicular (turnstiles, cubicles, toilets): `axis = 0` uses even rotations (`0` / `2`),
  *   `axis = 1` uses odd rotations (`1` / `3`).
  * Preserves the player's half-turn when swapping axes.
  */

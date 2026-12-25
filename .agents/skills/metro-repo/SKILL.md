@@ -1273,9 +1273,10 @@ plates. Keep the upper-landing slab recess synchronized in Web and Unity.
   `sign-ceiling`, `gate`, `gate-new`, `metal-detector`, `cubicle`,
   `cubicle-toilet`) auto-align that axis by default — **parallel** to the drag
   (`x` drag → odd `1`/`3`, `y` drag → even `0`/`2`) for screens, clocks, signs,
-  detectors, and cubicles, and **perpendicular** to the drag (`x` drag → even
-  `0`/`2`, `y` drag → odd `1`/`3`) for turnstiles (`gate`, `gate-new`) so a
-  dragged bank stands side-by-side across the passage arrow — while wall-mounted
+  and detectors, and **perpendicular** to the drag (`x` drag → even
+  `0`/`2`, `y` drag → odd `1`/`3`) for turnstiles (`gate`, `gate-new`) and
+  restroom stalls/toilets (`cubicle`, `cubicle-toilet`) so a dragged row stands
+  side-by-side across the passage/door arrow — while wall-mounted
   variants stay on their wall face and non-directional footprint pieces
   (`bench-*`, `court-*`) keep aligning their long footprint axis. Pressing `R`
   mid-drag steps 90° from the currently displayed effective rotation, locks
