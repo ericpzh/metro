@@ -64,13 +64,32 @@ All commands run from the repo root, auto-detect Blender 5.3 (`C:\Program Files\
 ### Phase 1: Hairstyles (Curve-to-Mesh Workflow)
 1. Scaffold: `npm run blender:new-hair -- --cut F01` (add `--from-current` to start from a copy of the existing mesh instead of a fresh curve strand).
 2. Author in Blender GUI or via `npm run blender:exec`:
-   - Build layered hair clumps with Bezier curves using `HairStrandProfile` as `bevel_object` (`radius` tapers root → mid → tip; tilt rotates lock flat against the head).
+   - Build continuous crown-to-tip multi-layer sculpted hair strands/trunks (reference implementation: `blender/anime-people/hair/build_f01.py`, `v9.2`).
    - Keep `ScalpGuide` visible to ensure zero skull poke-through, and toggle `CurrentReference` to compare silhouette volume.
-   - Target poly budget: ~`1,200–3,500` triangles for `High` (downsampled automatically by `bake-anime-game-pack.mjs` later).
+   - Target poly budget: ~`1,200–12,500` triangles for `High` (downsampled automatically by `bake-anime-game-pack.mjs` later).
 3. Export to staging: `npm run blender:export-hair -- --cut F01` (automatically fits `woman`+`girl` or `man`+`boy`, generates `-hat` compressed variants, exports `.mesh.bin` + `.glb`, and renders 4 studio angles).
 4. Inspect & compare in `http://localhost:5175/anime-people.html`:
    - Open **Blender & Ref Compare → Phase 1 · Hairstyles** to view Current vs. Blender 4-angle renders vs. Reference targets.
-   - Click **Side-by-Side 3D** to animate Current (left) vs. Blender (right) in lockstep across `Walk`, `Sit`, `Escalator`, and all 7 hair dye swatches!
+   - Click **Side-by-Side 3D** / **Blender** to verify in light dyes (**Ash brown**, **Chestnut**, **Honey blonde**) across `Medium walk` and chunky outfits (`burgundy-sand`) before approving.
+
+### Phase 1 Hairstyle Acceptance Criteria & Proven Recipe (`F01 v9.2` Standard)
+
+Use `blender/anime-people/hair/build_f01.py` as the reference blueprint when authoring or refining Phase 1 hairstyles. Every candidate must pass all five criteria:
+
+1. **Continuous Multi-Layer Crown-to-Tip Flow (Zero Base Slab + Floating Strips):**
+   - *Criteria:* Every visible strand originates unbroken along the center parting / rear crown whorl (`s = 0.0`) and flows continuously to tapered tips (`s = 1.0`). Zero monolithic outer dome slab with unrelated straight painted lines behind mid-back floating ribbons, and zero disconnected floating ear splinters.
+   - *How:* Stack 3 flush radial depth tiers (`Layers 0..2` wide seam-seal under-cascade, `Layers 3..5` mid-strand fill, `Layers 6..9` parallel sculpted outer strands + multi-strand front clusters) over a compact hidden `InnerScalpCore` that stops high at the forehead hairline and nape (`z ≈ 1.44 m`, `OutlineTaper = 1.0`).
+2. **Unified Top-to-Bottom Strand Detail & Smooth Transition (Zero Upper/Lower Split or Paddles):**
+   - *Criteria:* Lower hair lengths match the upper crown's strand width, multi-strand detail, and silky highlight sheen with an unbroken transition from crown to tips—no wide featureless front/side paddles sweeping diagonally over detailed upper strands and no abrupt mid-head/nape bend.
+   - *How:* Use medium-width parallel outer back/side strands (`half_width ≈ 0.026–0.033`, `az_drift_deg ≤ 6°`) and 3-strand flush front-shoulder clusters (`FrontRear`, `FrontDrape`, `CheekMid`, `hw ≈ 0.022–0.026`) tapering to fine points. Start the analytic shoulder/sleeve clearance glide gently higher (`z = 1.48 → 1.20`) so long back hair parts cleanly around shoulders and chunky sweaters (`burgundy-sand`, `street-cardigan`) without a sudden kink or sleeve poke-through. Paint continuous sub-strand ribbing, two gently curving interior strand lines (`v = 0.06..0.94`), consistent luminous base tone, and upper/mid/lower specular sheen bands across the full height of `<CODE>_hair_atlas.png` (`1024×1024`, `alpha = 0.5`).
+3. **Physically Grounded Flush Fit (Zero Floating Gaps or Crown Chord Dips):**
+   - *Criteria:* Hair rests physically flush against the skull, forehead, cheeks, and underlying hair mass from side, front-3/4, and back-3/4 profiles—zero background sky/air tunnel behind bangs, zero dark crown-temple parting notch, and zero outfit clipping during `Medium walk`.
+   - *How:* Ground front bangs/parting directly to measured canonical woman head coordinates (`z = 1.63: y = -0.058`, `z = 1.61: y = -0.077`, `z = 1.57: y = -0.107`, `z = 1.52 at x = 0.10: y = -0.052`) with `~3.5 mm` flush contact and tight radial tier spacing (`0.65–1.0 mm`). Always include an explicit convex mid-crown control point (`x ≈ ±0.070, z ≈ 1.610`) on front-side/cheek splines so curves stay outside `InnerScalpCore` instead of cutting a chord underneath it.
+4. **Bold Stylized Anime Trunk Outlines (Zero Inner-Layer Crown Zebra Striping):**
+   - *Criteria:* Outer trunks, bangs, front drapes, and peeking lower tips show crisp, bold stylized 3D & 2D anime ink outlines across all 7 hair dyes (including light **Honey blonde** and **Ash brown**), with zero dark vertical outline bars poking through the upper crown.
+   - *How:* Give outer strands (`Layers 6..9`) full bold 3D outlines (`taper_outline = 0.0`, `root_outline_fade_t = 0.10–0.14`) on outward crescent faces (`k < 4`) and deep anime ink borders (`ink tone ≈ 0.048`, `edge_ink = 0.88`, `border_w = 0.023`). Disable inverted-hull outlines (`uv1.y = 1.0` / `v_blender = 0.0`) on **all ribbon undersides (`k >= 4`)** and **sandwiched inner layers (`Layers 0..5` above `s = 0.78`)** so the WebGL/Unity shader's `~3 mm` extrusion along smoothed head normals never stabs through outer strands spaced `0.7–1.0 mm` above them; allow inner tips (`s > 0.78`) to ramp back to bold outlines at the lower hem. Use `metro_hair_normal_smooth = 0.85`.
+5. **Mandatory Multi-Angle & Light-Dye Live Verification:**
+   - *Criteria:* Never sign off on dark-navy Blender renders alone (dark dye masks crown striping, inner-hull poke-through, and flat lower shading). Always inspect all four `1024×1024` Eevee renders AND live WebGL in `http://localhost:5175/anime-people.html` in a **light dye** (**Ash brown**, **Chestnut**, or **Honey blonde**) wearing a chunky outfit (`burgundy-sand`) during `Medium walk` across side-front forehead profile, right/left side profile, front-3/4, and back-3/4 views, plus confirm **Blender & Ref Compare** renders auto-refresh with `0` console/network errors.
 
 ### Phase 2: Outfits (Layered Garments)
 1. Pick a target slot from **Blender & Ref Compare → Phase 2 · Outfit Swaps** (e.g. `burgundy-sand` → *Autumn Academia*).
