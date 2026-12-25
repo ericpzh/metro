@@ -35,7 +35,7 @@ const camera = new T.PerspectiveCamera(35, 1, 0.01, 60);
 camera.position.set(2.3, 1.85, 4.1);
 
 const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 renderer.setClearColor('#cadbd8');
@@ -112,7 +112,9 @@ const allControls = [...document.querySelectorAll('aside input, aside select, as
 allControls.forEach(el => { el.disabled = true; });
 $('#status').textContent = 'Loading anime-people catalogue…';
 
-const store = new AnimePeopleAssetStore('./anime-people/');
+const store = new AnimePeopleAssetStore('./anime-people/', {
+  maxAnisotropy: Math.min(16, renderer.capabilities.getMaxAnisotropy()),
+});
 const manifest = await store.loadManifest().catch(err => {
   $('#status').textContent = 'Could not load anime-people assets: ' + err.message;
   throw err;
@@ -137,7 +139,7 @@ let playing = true;
 let speed = 1.0;
 const previousRoot = new T.Vector3();
 
-let modelSource = 'current'; // 'current' | 'blender' | 'side-by-side'
+let modelSource = 'blender'; // 'current' | 'blender' | 'side-by-side'
 let pageView = 'studio'; // 'studio' | 'blender-compare'
 let blenderCatalog = null;
 let lastSeenStagingStamp = null;
@@ -381,7 +383,13 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
         : (hasBlender
           ? `BLENDER STAGED (${blenderParts.join(' + ')})`
           : 'BLENDER (fallback to Current — no staged model for this slot)');
-    $('#status').textContent = `${sourceTag} · ${rig.bones.length} bones · ${verts.toLocaleString()} verts · ${rig.bodyDef.baseHeightMetres.toFixed(2)} m`;
+    const activeRig = modelSource === 'side-by-side' ? blenderRig : rig;
+    const bodyImg = activeRig.bodyMat?.uniforms?.uAtlas?.value?.image;
+    const hairImg = activeRig.hairMat?.uniforms?.uAtlas?.value?.image;
+    const texInfo = bodyImg
+      ? ` · ${bodyImg.width}×${bodyImg.height} outfit${hairImg ? ` / ${hairImg.width}×${hairImg.height} hair` : ''}`
+      : '';
+    $('#status').textContent = `${sourceTag} · ${rig.bones.length} bones · ${verts.toLocaleString()} verts${texInfo} · ${rig.bodyDef.baseHeightMetres.toFixed(2)} m`;
   } catch (err) {
     $('#status').textContent = 'Load failed: ' + err.message;
     console.error(err);

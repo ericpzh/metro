@@ -83,7 +83,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--outfit", required=True, help="Outfit id from manifest.outfitDefs")
     p.add_argument("--bodies", default=None, help="Comma-separated target bodies (default: all eligible bodies)")
     p.add_argument("--no-render", action="store_true")
-    p.add_argument("--render-size", type=int, default=1024)
+    p.add_argument("--render-size", type=int, default=2048)
     return p.parse_args(argv)
 
 
@@ -337,7 +337,15 @@ def main() -> None:
             uv_l = body_mesh_obj.data.uv_layers[0].data
             hvg = body_mesh_obj.vertex_groups["Head"].index
             hv_set = {v.index for v in body_mesh_obj.data.vertices if any(g.group == hvg and g.weight > 0.5 for g in v.groups)}
-            h_us = [uv_l[li].uv.x for p in body_mesh_obj.data.polygons if all(vi in hv_set for vi in p.vertices) for li in p.loop_indices]
+            # Filter to face/scalp/ear polys in the left-half mannequin UV zone (u <= 0.50) so
+            # Head-weighted headwear or neck meshes in the right-half outfit atlas (u > 0.50)
+            # never skew uv_u_scale during boy/girl face-swap refits.
+            h_us: list[float] = []
+            for p in body_mesh_obj.data.polygons:
+                if all(vi in hv_set for vi in p.vertices):
+                    poly_us = [uv_l[li].uv.x for li in p.loop_indices]
+                    if poly_us and max(poly_us) <= 0.50:
+                        h_us.extend(poly_us)
             uv_u_scale = 0.5 if (h_us and max(h_us) < 0.32) else 1.0
             replace_head_mesh_with_anime_face(body_mesh_obj, body_key=body_key, uv_u_scale=uv_u_scale)
             re_ext = extract_evaluated_mesh_for_anpm([body_mesh_obj], bone_names, default_taper=0.0)

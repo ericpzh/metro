@@ -374,7 +374,9 @@ def create_anime_material(
         tex.location = (-360, 120)
         tex.image = img
         tex.extension = "EXTEND"
-        tex.interpolation = "Linear"
+        # Use Closest + 16x Eevee TAA supersampling so Blender 5.3 headless Eevee's isotropic
+        # mipmap selection never crushes stretched garment UV zones (lapels, sleeves, pockets).
+        tex.interpolation = "Closest"
         color_socket = tex.outputs["Color"]
     else:
         rgb = nt.nodes.new("ShaderNodeRGB")
@@ -626,13 +628,19 @@ def place_studio_camera(
     cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
-def configure_render_settings(size: int = 1024) -> None:
+def configure_render_settings(size: int = 2048) -> None:
     scene = bpy.context.scene
+    # Factory-startup defaults to FILTER_2 (2x anisotropy), which crushes stretched UV zones
+    # (sleeves, lapels, pockets) by 3-4 mip levels in Eevee! Force full 16x anisotropic filtering.
+    try:
+        bpy.context.preferences.system.anisotropic_filter = "FILTER_16"
+    except Exception:
+        pass
     scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = size
     scene.render.resolution_y = size
     scene.render.resolution_percentage = 100
-    scene.render.filter_size = 0.75
+    scene.render.filter_size = 0.55
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
     scene.render.film_transparent = False
@@ -650,7 +658,7 @@ def render_turnaround(
     out_dir: Path,
     body_def: dict[str, Any],
     head_focus: bool = False,
-    size: int = 1024,
+    size: int = 2048,
     camera_obj: bpy.types.Object | None = None,
 ) -> dict[str, str]:
     """Render 4 studio angles (front, three-quarter, side, back) and return angle->relative path map."""

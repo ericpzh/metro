@@ -115,7 +115,7 @@ def man_skull_point(az_rad: float, phi_rad: float, radial_offset: float = 0.0) -
     return Vector((x, y, z))
 
 
-def generate_m01_ink_atlas(out_path: Path, size: int = 1024) -> Path:
+def generate_m01_ink_atlas(out_path: Path, size: int = 2048) -> Path:
     """Paint a 1024x1024 dye-compatible anime hair atlas for M01 Side part (alpha=0.5)."""
     pixels = [0.0] * (size * size * 4)
 
@@ -662,7 +662,7 @@ def build_m01() -> None:
     hair_col = ensure_collection("Hair")
     clear_collection_objects(hair_col)
 
-    atlas_path = generate_m01_ink_atlas(ATLAS_PATH, size=1024)
+    atlas_path = generate_m01_ink_atlas(ATLAS_PATH, size=2048)
 
     sys.path.insert(0, str(HERE.parents[2] / "tools" / "blender-anime" / "py"))
     from common import create_anime_material

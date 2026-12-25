@@ -75,7 +75,7 @@ def tone_to_srgb_hair(tone: float) -> tuple[float, float, float, float]:
     return (r, g, b, 0.5)
 
 
-def generate_m08_ink_atlas(out_path: Path, size: int = 1024) -> Path:
+def generate_m08_ink_atlas(out_path: Path, size: int = 2048) -> Path:
     """Paint a 1024x1024 dye-compatible anime hair atlas tailored for M08 Round crop.
 
     U-bands:
@@ -863,7 +863,7 @@ def build_m08() -> None:
     hair_col = ensure_collection("Hair")
     clear_collection_objects(hair_col)
 
-    atlas_path = generate_m08_ink_atlas(ATLAS_PATH, size=1024)
+    atlas_path = generate_m08_ink_atlas(ATLAS_PATH, size=2048)
 
     import sys
     sys.path.insert(0, str(HERE.parents[2] / "tools" / "blender-anime" / "py"))

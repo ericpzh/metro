@@ -294,8 +294,7 @@ def build_evening_seabreeze_atlas(
         paint_seam_line(sub, u, v, (ax, ay), (0.5 * (ax + bx), 0.5 * (ay + by) - 0.015), (bx, by),
                         width=0.0032, ink_rgb=PAL["hoodie_ink"], ink_strength=0.80)
 
-    # 3. ICONIC AQUARIUM FISHBONE CHEST LOGO (painted BEFORE subtle cloth fold shading!)
-    _draw_fishbone_logo(sub, u, v, cx=0.50, cy=0.562, scale_u=0.094, scale_v=0.128, flip_x=is_male)
+    # 3. Fishbone chest logo redacted to clean base slate-blue hoodie fleece!
 
     # 4. AUTHENTIC HOYOVERSE HOODIE CLOTH FOLDS (armpit diagonal tension folds + blouson waist gather!)
     # Front left & right curved armpit-to-chest diagonal tension folds (like Evening Seabreeze & Resolute Spirit!)
@@ -1448,12 +1447,12 @@ def build_evening_seabreeze_body(body_key: str, out_stem: str) -> dict[str, Any]
     y_b_sh = abs(body.torso_bounds(sh_z - 0.01 * s)[1])
     rx_hood_base = 0.098 * s if not is_male else 0.110 * s
     hood_specs = [
-        # Outer wall bottom contact lip (hugs shoulder/upper-back cleanly for crisp stylized outline!)
-        (0.00, z_v_apex - 0.014 * s, sh_z + 0.036 * s, sh_z - 0.036 * s, rx_hood_base + 0.004 * s, y_v_apex + 0.006 * s, y_b_sh + 0.016 * s, 0.004 * s),
+        # Outer wall bottom contact lip (sits cleanly ABOVE dropped deltoid shoulders!)
+        (0.00, z_v_apex - 0.014 * s, sh_z + (0.038 if not is_male else 0.052) * s, sh_z - 0.036 * s, rx_hood_base + (0.004 if not is_male else -0.006) * s, y_v_apex + 0.006 * s, y_b_sh + 0.016 * s, 0.004 * s),
         # Crisp flat bottom hem resting higher across upper back & shoulders!
-        (0.08, z_v_apex - 0.016 * s, sh_z + 0.042 * s, sh_z - 0.040 * s, rx_hood_base + 0.015 * s, y_v_apex + 0.014 * s, y_b_sh + 0.034 * s, 0.006 * s),
+        (0.08, z_v_apex - 0.016 * s, sh_z + (0.044 if not is_male else 0.056) * s, sh_z - 0.040 * s, rx_hood_base + (0.015 if not is_male else 0.008) * s, y_v_apex + 0.014 * s, y_b_sh + 0.034 * s, 0.006 * s),
         # Plush gathered hood volume carried HIGHER across the upper shoulders & nape!
-        (0.24, z_v_apex - 0.007 * s, sh_z + 0.052 * s, sh_z - 0.022 * s, rx_hood_base + 0.018 * s, y_v_apex + 0.018 * s, y_b_sh + 0.050 * s, 0.009 * s),
+        (0.24, z_v_apex - 0.007 * s, sh_z + (0.052 if not is_male else 0.060) * s, sh_z - 0.022 * s, rx_hood_base + 0.018 * s, y_v_apex + 0.018 * s, y_b_sh + 0.050 * s, 0.009 * s),
         (0.44, z_v_apex + 0.005 * s, neck_z + 0.014 * s, sh_z + 0.008 * s, rx_hood_base + 0.016 * s, y_v_apex + 0.018 * s, y_b_sh + 0.054 * s, 0.010 * s),
         (0.64, z_v_apex + 0.016 * s, neck_z + 0.038 * s, sh_z + 0.038 * s, rx_hood_base + 0.008 * s, y_v_apex + 0.014 * s, y_b_sh + 0.040 * s, 0.008 * s),
         (0.78, z_v_apex + 0.020 * s, neck_z + 0.054 * s, neck_z + 0.046 * s, 0.098 * s,              y_v_apex + 0.010 * s, y_b_sh + 0.024 * s, 0.005 * s),

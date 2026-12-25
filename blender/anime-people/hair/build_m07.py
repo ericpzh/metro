@@ -163,7 +163,7 @@ class ManSkullSampler:
         return HEAD_ORIGIN + d * r
 
 
-def generate_m07_ink_atlas(out_path: Path, size: int = 1024) -> Path:
+def generate_m07_ink_atlas(out_path: Path, size: int = 2048) -> Path:
     """Paint a 1024x1024 dye-compatible anime hair atlas tailored for short tapered crop M07.
 
     Soft crown-root fade prevents dark radial spokes on light dyes (Honey blonde), while crisp
@@ -652,7 +652,7 @@ def build_m07() -> None:
     clear_collection_objects(hair_col)
 
     skull = ManSkullSampler(n_az=72, n_phi=44, max_phi_deg=162.0)
-    atlas_path = generate_m07_ink_atlas(ATLAS_PATH, size=1024)
+    atlas_path = generate_m07_ink_atlas(ATLAS_PATH, size=2048)
 
     import sys
     sys.path.insert(0, str(HERE.parents[2] / "tools" / "blender-anime" / "py"))

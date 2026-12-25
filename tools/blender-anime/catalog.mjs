@@ -372,11 +372,55 @@ export function buildBlenderCatalog() {
     };
   });
 
-  const diagnostics = (refData?.diagnostics ?? []).map(d => ({
-    ...d,
-    beforeUrl: d.beforeImg ? `/ref-assets/${d.beforeImg}` : null,
-    afterUrl: d.afterImg ? `/ref-assets/${d.afterImg}` : null,
-  }));
+  const vQuery = staging.updatedAt ? `?v=${encodeURIComponent(staging.updatedAt)}` : '';
+  const pickHairRender = (code, body = 'woman', angle = 'three-quarter') => {
+    const rel = staging.hairs[code]?.renders?.[body]?.[angle]
+      || staging.hairs[code]?.renders?.[body]?.front
+      || null;
+    return rel ? `/blender-staging/${rel}${vQuery}` : null;
+  };
+  const pickOutfitRender = (id, body = 'woman', angle = 'three-quarter') => {
+    const renders = staging.outfits[id]?.renders ?? {};
+    const b = renders[body] ? body : Object.keys(renders)[0];
+    const rel = b ? (renders[b]?.[angle] || renders[b]?.front || null) : null;
+    return rel ? `/blender-staging/${rel}${vQuery}` : null;
+  };
+
+  // Map each of the 4 structural upgrade diagnostics to its live latest staged Blender 5.3 render
+  const diagBlenderMap = [
+    {
+      url: pickHairRender('F01', 'woman', 'three-quarter'),
+      cap: 'Latest Blender 5.3 · F01 Silk curtains (multi-layer strands, 2048 px dye-safe ink atlas)',
+      load: { kind: 'hair', code: 'F01', body: 'woman' },
+    },
+    {
+      url: pickOutfitRender('burgundy-sand', 'man', 'three-quarter'),
+      cap: 'Latest Blender 5.3 · Autumn Academia (3D rolled collar, knit vest & welded sleeves)',
+      load: { kind: 'outfit', outfitId: 'burgundy-sand', body: 'man' },
+    },
+    {
+      url: pickOutfitRender('blouse-skirt', 'woman', 'three-quarter'),
+      cap: 'Latest Blender 5.3 · Blouse & midi skirt (Mary Janes, ribbed crew socks & contact skirt)',
+      load: { kind: 'outfit', outfitId: 'blouse-skirt', body: 'woman' },
+    },
+    {
+      url: pickOutfitRender('street-rain', 'woman', 'three-quarter'),
+      cap: 'Latest Blender 5.3 · Autumn Veins (bag-compatible layered coat, scarf & high contrast)',
+      load: { kind: 'outfit', outfitId: 'street-rain', body: 'woman' },
+    },
+  ];
+
+  const diagnostics = (refData?.diagnostics ?? []).map((d, idx) => {
+    const bl = diagBlenderMap[idx] ?? null;
+    return {
+      ...d,
+      beforeUrl: d.beforeImg ? `/ref-assets/${d.beforeImg}` : null,
+      afterUrl: d.afterImg ? `/ref-assets/${d.afterImg}` : null,
+      blenderUrl: bl?.url ?? null,
+      blenderCap: bl?.cap ?? null,
+      blenderLoad: bl?.load ?? null,
+    };
+  });
 
   return {
     status: getBlenderStatus(),

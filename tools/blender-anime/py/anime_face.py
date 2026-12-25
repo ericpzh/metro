@@ -788,15 +788,20 @@ def paint_anime_face_and_ear_atlas(
     return atlas_out_path
 
 
-def _detect_head_uv_bounds_and_dir(obj: bpy.types.Object) -> tuple[tuple[float, float, float, float], float]:
+def _detect_head_uv_bounds_and_dir(
+    obj: bpy.types.Object,
+    uv_u_scale: float = 1.0,
+) -> tuple[tuple[float, float, float, float], float]:
     """Read exact head UV rectangle (u_min, u_max, v_min_bl, v_max_bl) and u-direction sign from existing mesh."""
     me = obj.data
     head_vg = obj.vertex_groups.get("Head")
+    default_bounds = (0.00390625 * uv_u_scale, 0.47265625 * uv_u_scale, 0.251953125, 0.412109375)
     if head_vg is None:
-        return ((0.00390625, 0.47265625, 0.251953125, 0.412109375), 1.0)
+        return (default_bounds, 1.0)
     hidx = head_vg.index
     hvset = {v.index for v in me.vertices if any(g.group == hidx and g.weight > 0.5 for g in v.groups)}
     uv_layer = me.uv_layers[0].data
+    u_head_cutoff = 0.50 if uv_u_scale < 0.75 else 1.01
     us: list[float] = []
     vs: list[float] = []
     left_us: list[float] = []
@@ -804,9 +809,11 @@ def _detect_head_uv_bounds_and_dir(obj: bpy.types.Object) -> tuple[tuple[float, 
     for poly in me.polygons:
         if all(vi in hvset for vi in poly.vertices):
             # Ignore sculpted ear polygons (placed in the upper-left v_bl in [0.52, 0.66] zone)
+            # and right-half outfit headwear/neck polygons (u > 0.50 in 2-zone composite atlases)
             # so re-running replace_head_mesh_with_anime_face on refitted outfits never stretches face UVs!
+            poly_us = [float(uv_layer[li].uv.x) for li in poly.loop_indices]
             poly_vs = [float(uv_layer[li].uv.y) for li in poly.loop_indices]
-            if max(poly_vs) > 0.46:
+            if (poly_us and max(poly_us) > u_head_cutoff) or (poly_vs and max(poly_vs) > 0.46):
                 continue
             for vi, li in zip(poly.vertices, poly.loop_indices):
                 u_val = float(uv_layer[li].uv.x)
@@ -819,7 +826,7 @@ def _detect_head_uv_bounds_and_dir(obj: bpy.types.Object) -> tuple[tuple[float, 
                 elif co.x < -0.04 and abs(co.y) < 0.05:
                     right_us.append(u_val)
     if not us:
-        return ((0.00390625, 0.47265625, 0.251953125, 0.412109375), 1.0)
+        return (default_bounds, 1.0)
     bounds = (min(us), max(us), min(vs), max(vs))
     # Verify whether +X (char left) maps to smaller u (< mid) or larger u (> mid)
     u_mid = 0.5 * (bounds[0] + bounds[1])
@@ -846,7 +853,7 @@ def replace_head_mesh_with_anime_face(
         raise ValueError(f"Object '{obj.name}' has no 'Head' vertex group")
     head_idx = head_vg.index
 
-    head_uv_bounds, u_dir = _detect_head_uv_bounds_and_dir(obj)
+    head_uv_bounds, u_dir = _detect_head_uv_bounds_and_dir(obj, uv_u_scale=uv_u_scale)
     u_min, u_max, v_min_bl, v_max_bl = head_uv_bounds
 
     # Ensure OutlineTaper UV layer exists
@@ -989,15 +996,19 @@ def replace_head_mesh_with_anime_face(
     # Trigger Blender 5.3 corner normal evaluation
     _ = me.corner_normals
 
+    uv0_data = me.uv_layers[0].data
     head_vset = {
         v.index for v in me.vertices
-        if any(g.group == head_idx and g.weight > 0.5 for g in v.groups)
+        if any(g.group == head_idx and g.weight > 0.92 for g in v.groups)
     }
 
     # Weld normals along the front centerline seam (x ~= 0, y < 0) and apply soft anime face normal smoothing
     loop_normals: list[tuple[float, float, float]] = []
     for poly in me.polygons:
-        is_head_poly = all(vi in head_vset for vi in poly.vertices)
+        is_head_poly = (
+            all(vi in head_vset for vi in poly.vertices)
+            and max(float(uv0_data[li].uv.x) for li in poly.loop_indices) <= u_head_cutoff
+        )
         for vi, li in zip(poly.vertices, poly.loop_indices):
             n = Vector(me.corner_normals[li].vector)
             if is_head_poly:

@@ -87,8 +87,9 @@ export function parseAnimeMeshBinary(arrayBuffer) {
 }
 
 export class AnimePeopleAssetStore {
-  constructor(baseUrl = './anime-people/') {
+  constructor(baseUrl = './anime-people/', { maxAnisotropy = 1 } = {}) {
     this.baseUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+    this.maxAnisotropy = Math.max(1, Number(maxAnisotropy) || 1);
     this.manifest = null;
     this.geometries = new Map();
     this.textures = new Map();
@@ -132,7 +133,7 @@ export class AnimePeopleAssetStore {
 
   async loadTexture(relPath) {
     if (this.textures.has(relPath)) return this.textures.get(relPath);
-    const promise = this._loadTextureAbsolute(`${this.baseUrl}${relPath}`);
+    const promise = this._loadTextureAbsolute(`${this.baseUrl}${relPath}`, { highRes: false });
     this.textures.set(relPath, promise);
     return promise;
   }
@@ -141,12 +142,12 @@ export class AnimePeopleAssetStore {
     const cacheKey = `url:${url}`;
     if (!bustCache && this.textures.has(cacheKey)) return this.textures.get(cacheKey);
     const fetchUrl = bustCache ? `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}` : url;
-    const promise = this._loadTextureAbsolute(fetchUrl);
+    const promise = this._loadTextureAbsolute(fetchUrl, { highRes: true });
     this.textures.set(cacheKey, promise);
     return promise;
   }
 
-  _loadTextureAbsolute(fullUrl) {
+  _loadTextureAbsolute(fullUrl, { highRes = false } = {}) {
     return new Promise((resolve, reject) => {
       this.textureLoader.load(
         fullUrl,
@@ -156,12 +157,21 @@ export class AnimePeopleAssetStore {
           tex.colorSpace = T.NoColorSpace;
           tex.wrapS = T.ClampToEdgeWrapping;
           tex.wrapT = T.ClampToEdgeWrapping;
-          // Atlases pack patches with a 2 px pad; disabling mipmaps prevents coarse
-          // mip levels from bleeding adjacent dark/empty gutter pixels across the
-          // face-centerline and garment UV seams.
-          tex.generateMipmaps = false;
-          tex.minFilter = T.LinearFilter;
-          tex.magFilter = T.LinearFilter;
+          if (highRes) {
+            // Blender 2048x2048 atlases carry generous >=16 px UV padding; bilinear sharpest-mip
+            // + 16x anisotropic filtering keeps stripes, seams, and cel lines razor-sharp without
+            // trilinear k+1 mip softening.
+            tex.generateMipmaps = true;
+            tex.minFilter = T.LinearMipmapNearestFilter;
+            tex.magFilter = T.LinearFilter;
+            tex.anisotropy = this.maxAnisotropy;
+          } else {
+            // Legacy procedural atlases pack patches with a 2 px pad; disable mipmaps so
+            // coarse mip levels do not bleed dark gutter pixels across face/garment seams.
+            tex.generateMipmaps = false;
+            tex.minFilter = T.LinearFilter;
+            tex.magFilter = T.LinearFilter;
+          }
           tex.needsUpdate = true;
           resolve(tex);
         },
@@ -189,6 +199,53 @@ export class AnimePeopleAssetStore {
 const _qA = new T.Quaternion();
 const _qB = new T.Quaternion();
 const _qOut = new T.Quaternion();
+const _qTmp = new T.Quaternion();
+const _qLTh = new T.Quaternion();
+const _qLLg = new T.Quaternion();
+const _qRTh = new T.Quaternion();
+const _qRLg = new T.Quaternion();
+const _vTmp1 = new T.Vector3();
+const _vTmp2 = new T.Vector3();
+const _vTmp3 = new T.Vector3();
+const _eSkirt = new T.Euler(0, 0, 0, 'YXZ');
+
+const SKIRT_FRONT_BONE = 20;
+const SKIRT_BACK_BONE = 21;
+const SKIRT_BAND_COUNT = 6;
+const SKIRT_OMEGA = 7.8; // Natural fabric gravity-pendulum frequency (rad/s) for retraction inertia
+const SKIRT_ZETA = 0.80; // Smooth slightly-damped retraction without stiff snapping
+
+function percentileSorted(arr, p) {
+  if (!arr.length) return 0;
+  arr.sort((a, b) => a - b);
+  const idx = Math.max(0, Math.min(arr.length - 1, Math.floor((arr.length - 1) * p)));
+  return arr[idx];
+}
+
+function stepSkirtChannel(state, req, dt) {
+  // Unilateral leg-to-cloth contact + gravity inertia:
+  // 1) Leg must physically reach & push past the resting skirt before req > 0.
+  // 2) While pushing (req >= pos), cloth rides flush on the leg immediately (zero poke-through).
+  // 3) When the leg retracts (req < pos), cloth falls back smoothly under gravity + inertia,
+  //    clamped >= req so the leg can never pierce the cloth on the way back.
+  if (req >= state.pos) {
+    const pushVel = dt > 1e-4 ? (req - state.pos) / dt : 0;
+    state.pos = req;
+    state.vel = Math.max(0, Math.min(2.2, pushVel * 0.22));
+    return;
+  }
+  const acc = -SKIRT_OMEGA * SKIRT_OMEGA * state.pos - 2 * SKIRT_ZETA * SKIRT_OMEGA * state.vel;
+  state.vel += acc * dt;
+  state.pos += state.vel * dt;
+  if (state.pos < req) {
+    state.pos = req;
+    if (state.vel < 0) state.vel = 0;
+  }
+  if (state.pos < 1e-4 && req <= 1e-4 && Math.abs(state.vel) < 1e-3) {
+    state.pos = 0;
+    state.vel = 0;
+  }
+}
 
 /**
  * Interactive 3D Anime Person actor composed of a shared 50-bone skeleton plus
@@ -226,6 +283,8 @@ export class AnimeCharacterRig {
     this.bagMesh = null;
     this.bagOutline = null;
     this._applyToken = 0;
+    this._skirtProfile = null;
+    this._skirtState = null;
   }
 
   _clearMeshes() {
@@ -233,6 +292,8 @@ export class AnimeCharacterRig {
       if (m) this.root.remove(m);
     }
     this.bodyMesh = this.bodyOutline = this.hairMesh = this.hairOutline = this.bagMesh = this.bagOutline = null;
+    this._skirtProfile = null;
+    this._skirtState = null;
   }
 
   _clearRig() {
@@ -397,6 +458,8 @@ export class AnimeCharacterRig {
     this.bodyMesh = this._makeSkinned(bodyGeo, this.bodyMat, 'AnimeBody', true);
     this.bodyOutline = this._makeSkinned(bodyGeo, this.bodyOutlineMat, 'AnimeBodyOutline', false);
     this.bodyOutline.visible = this.showOutline;
+    this._skirtProfile = this._analyzeSkirtGeometry(bodyGeo);
+    this._skirtState = this._skirtProfile ? this._createSkirtState() : null;
 
     if (hairGeo) {
       this.hairMesh = this._makeSkinned(hairGeo, this.hairMat, 'AnimeHair', true);
@@ -510,8 +573,395 @@ export class AnimeCharacterRig {
         hand.wrist.updateWorldMatrix(false, true);
       }
     }
+    if (this._skirtProfile) {
+      const seatHandledByMorph = Boolean(this.bodyMesh?.geometry.userData.drape) && /^(Sit|Toilet)/.test(meta.name);
+      if (!seatHandledByMorph) {
+        this._solveSkirtContactPhysics(meta, floats, strideFloats, t);
+      }
+    }
     if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(meta.name);
     return { t, duration, loop: meta.loop };
+  }
+
+  _createSkirtState() {
+    return {
+      clipName: null,
+      lastTime: -1,
+      fl: { pos: 0, vel: 0 },
+      fr: { pos: 0, vel: 0 },
+      bl: { pos: 0, vel: 0 },
+      br: { pos: 0, vel: 0 },
+    };
+  }
+
+  _analyzeSkirtGeometry(geo) {
+    if (!geo || this.bindPositions.length < 22) return null;
+    const pos = geo.getAttribute('position');
+    const si = geo.getAttribute('skinIndex');
+    const sw = geo.getAttribute('skinWeight');
+    if (!pos || !si || !sw) return null;
+
+    const hipY = this.bindPositions[0].y;
+    const s = hipY / 0.972;
+    const sfY = hipY + this.bindPositions[SKIRT_FRONT_BONE].y;
+    const sbY = hipY + this.bindPositions[SKIRT_BACK_BONE].y;
+    const pThL = this.bindPositions[5];
+    const pKnRel = this.bindPositions[6];
+    const pFtRel = this.bindPositions[7];
+    const thighLen = pKnRel.length();
+    const shinLen = pFtRel.length();
+
+    // 1. Detect whether this garment actually uses SkirtFront / SkirtBack bones
+    let skirtCount = 0;
+    let yMin = Infinity;
+    let yMax = -Infinity;
+    const skirtVerts = [];
+    const siArr = si.array;
+    const swArr = sw.array;
+    const posArr = pos.array;
+    for (let i = 0; i < pos.count; i++) {
+      let wSF = 0;
+      let wSB = 0;
+      const base4 = i * 4;
+      for (let k = 0; k < 4; k++) {
+        const b = siArr[base4 + k];
+        const w = swArr[base4 + k];
+        if (b === SKIRT_FRONT_BONE) wSF += w;
+        else if (b === SKIRT_BACK_BONE) wSB += w;
+      }
+      if (wSF + wSB >= 0.16) {
+        const vx = posArr[i * 3];
+        const vy = posArr[i * 3 + 1];
+        const vz = posArr[i * 3 + 2];
+        skirtCount++;
+        if (vy < yMin) yMin = vy;
+        if (vy > yMax) yMax = vy;
+        skirtVerts.push(vx, vy, vz, wSF, wSB);
+      }
+    }
+    if (skirtCount < 24 || yMin >= hipY - 0.04 * s) return null;
+
+    const topY = Math.min(yMax, hipY - 0.02 * s);
+    const botY = yMin;
+    const spanY = Math.max(0.08 * s, topY - botY);
+
+    // 2. Measure actual rest-pose leg front/back radii along the leg from mesh vertices
+    //    so contact adapts cleanly to woman/girl/man/boy and bare legs vs jeans under a coat!
+    const legBands = Array.from({ length: SKIRT_BAND_COUNT }, () => ({ f: [], b: [] }));
+    const hipTopWorldY = hipY + pThL.y;
+    for (let i = 0; i < pos.count; i++) {
+      const base4 = i * 4;
+      let wLeg = 0;
+      for (let k = 0; k < 4; k++) {
+        const b = siArr[base4 + k];
+        if (b === 5 || b === 6 || b === 8 || b === 9) wLeg += swArr[base4 + k];
+      }
+      if (wLeg < 0.45) continue;
+      const vy = posArr[i * 3 + 1];
+      if (vy < botY - 0.05 * s || vy > topY + 0.04 * s) continue;
+      const vz = posArr[i * 3 + 2];
+      const bi = Math.max(0, Math.min(SKIRT_BAND_COUNT - 1, Math.floor(((topY - vy) / spanY) * SKIRT_BAND_COUNT)));
+      if (vz >= 0) legBands[bi].f.push(vz);
+      else legBands[bi].b.push(-vz);
+    }
+
+    // 3. Bucket skirt vertices into SKIRT_BAND_COUNT vertical bands to get exact front/back rest clearance
+    //    Sample strictly across the thigh swing corridor (|x| <= 0.10*s) and exclude inner lining / side
+    //    seams so rest clearance measures the actual skirt curtain in front of and behind the legs.
+    const bands = [];
+    const xEffFrontVals = [];
+    const xEffBackVals = [];
+    for (let bi = 0; bi < SKIRT_BAND_COUNT; bi++) {
+      const hi = topY - (bi / SKIRT_BAND_COUNT) * spanY;
+      const lo = topY - ((bi + 1) / SKIRT_BAND_COUNT) * spanY;
+      const midY = 0.5 * (hi + lo);
+      const zFLeft = [];
+      const zFRight = [];
+      const zBLeft = [];
+      const zBRight = [];
+      let wSFSum = 0, wSFCnt = 0;
+      let wSBSum = 0, wSBCnt = 0;
+
+      for (let p = 0; p < skirtVerts.length; p += 5) {
+        const vx = skirtVerts[p];
+        const vy = skirtVerts[p + 1];
+        if (vy > hi + 0.014 * s || vy < lo - 0.014 * s) continue;
+        const vz = skirtVerts[p + 2];
+        const wSF = skirtVerts[p + 3];
+        const wSB = skirtVerts[p + 4];
+        const ax = Math.abs(vx);
+        if (wSF >= 0.30 && vz > 0.068 * s && ax >= 0.062 * s && ax <= 0.125 * s) {
+          if (vx > 0) zFLeft.push(vz);
+          else zFRight.push(vz);
+          wSFSum += wSF;
+          wSFCnt++;
+          if (bi >= SKIRT_BAND_COUNT - 2) xEffFrontVals.push(ax);
+        }
+        if (wSB >= 0.30 && vz < -0.068 * s && ax >= 0.062 * s && ax <= 0.125 * s) {
+          if (vx > 0) zBLeft.push(vz);
+          else zBRight.push(vz);
+          wSBSum += wSB;
+          wSBCnt++;
+          if (bi >= SKIRT_BAND_COUNT - 2) xEffBackVals.push(ax);
+        }
+      }
+
+      const defaultRF = T.MathUtils.lerp(0.072 * s, 0.052 * s, (bi + 0.5) / SKIRT_BAND_COUNT);
+      const defaultRB = T.MathUtils.lerp(0.078 * s, 0.054 * s, (bi + 0.5) / SKIRT_BAND_COUNT);
+      const rLegFront = legBands[bi].f.length >= 4 ? Math.min(0.095 * s, percentileSorted(legBands[bi].f, 0.96)) : defaultRF;
+      const rLegBack = legBands[bi].b.length >= 4 ? Math.min(0.102 * s, percentileSorted(legBands[bi].b, 0.96)) : defaultRB;
+      const avgWSF = wSFCnt ? (wSFSum / wSFCnt) : 0;
+      const avgWSB = wSBCnt ? (wSBSum / wSBCnt) : 0;
+
+      bands.push({
+        y: midY,
+        dyHip: midY - hipY,
+        // Per-side curtain coverage so open-slit skirts (e.g. sage-stone left slit) NEVER kick out
+        // into empty air when the exposed leg swings forward through the slit!
+        hasFrontL: zFLeft.length >= 3 && avgWSF >= 0.38,
+        zFrontRestL: zFLeft.length >= 3 ? percentileSorted(zFLeft, 0.50) : 0.12 * s,
+        hasFrontR: zFRight.length >= 3 && avgWSF >= 0.38,
+        zFrontRestR: zFRight.length >= 3 ? percentileSorted(zFRight, 0.50) : 0.12 * s,
+        wSF: Math.max(0.38, avgWSF),
+        hasBackL: zBLeft.length >= 3 && avgWSB >= 0.38,
+        zBackRestL: zBLeft.length >= 3 ? percentileSorted(zBLeft, 0.50) : -0.12 * s,
+        hasBackR: zBRight.length >= 3 && avgWSB >= 0.38,
+        zBackRestR: zBRight.length >= 3 ? percentileSorted(zBRight, 0.50) : -0.12 * s,
+        wSB: Math.max(0.38, avgWSB),
+        rLegFront,
+        rLegBack,
+      });
+    }
+
+    const hemY = botY;
+    // Inner-front thigh crest (~0.048*s) where advancing knee/shin first contacts the skirt curtain
+    const xEffFront = 0.048 * s;
+    const xEffBack = 0.052 * s;
+    const leverHemFront = Math.max(0.14 * s, (sfY - hemY) * (bands[bands.length - 1]?.wSF ?? 0.88));
+    const leverHemBack = Math.max(0.14 * s, (sbY - hemY) * (bands[bands.length - 1]?.wSB ?? 0.88));
+
+    return {
+      s,
+      hipY,
+      hipTopWorldY,
+      sfY,
+      sbY,
+      hemY,
+      thighLen,
+      shinLen,
+      xEffFront,
+      xEffBack,
+      leverHemFront,
+      leverHemBack,
+      bands,
+    };
+  }
+
+  _sampleBoneQuat(floats, strideFloats, meta, timeSec, boneIdx, out) {
+    const duration = meta.duration;
+    const t = meta.loop
+      ? (((timeSec % duration) + duration) % duration)
+      : Math.max(0, Math.min(duration, timeSec));
+    const exactFrame = (t / duration) * meta.steps;
+    const f0 = Math.min(meta.steps, Math.floor(exactFrame));
+    const f1 = Math.min(meta.steps, f0 + 1);
+    const alpha = exactFrame - f0;
+    const o0 = f0 * strideFloats + 3 + boneIdx * 4;
+    const o1 = f1 * strideFloats + 3 + boneIdx * 4;
+    _qA.set(floats[o0], floats[o0 + 1], floats[o0 + 2], floats[o0 + 3]);
+    _qB.set(floats[o1], floats[o1 + 1], floats[o1 + 2], floats[o1 + 3]);
+    return out.copy(_qA).slerp(_qB, alpha);
+  }
+
+  _computeSkirtContactDemand(lThighQ, lLegQ, rThighQ, rLegQ) {
+    const prof = this._skirtProfile;
+    const s = prof.s;
+    const margin = 0.0085 * s;
+
+    const evalLeg = (isLeft, thighIdx, legIdx, footIdx, qThigh, qLeg) => {
+      // Hips-local 3D leg polyline: hip -> knee -> ankle
+      const pTh = _vTmp1.copy(this.bindPositions[thighIdx]);
+      const pKn = _vTmp2.copy(this.bindPositions[legIdx]).applyQuaternion(qThigh).add(pTh);
+      _qTmp.copy(qThigh).multiply(qLeg);
+      const pFt = _vTmp3.copy(this.bindPositions[footIdx]).applyQuaternion(_qTmp).add(pKn);
+
+      let reqF = 0;
+      let reqB = 0;
+
+      // Thigh pitch forward from straight down (-Y toward +Z)
+      const thDy = -(pKn.y - pTh.y);
+      const thDz = pKn.z - pTh.z;
+      const thighPitch = Math.atan2(thDz, Math.max(1e-4, thDy));
+      const rScaleTh = Math.sqrt(Math.max(0.35, Math.cos(Math.min(1.25, Math.abs(thighPitch)))));
+
+      // Shin pitch
+      const shDy = -(pFt.y - pKn.y);
+      const shDz = pFt.z - pKn.z;
+      const shinPitch = Math.atan2(shDz, Math.max(1e-4, shDy));
+      const rScaleSh = Math.sqrt(Math.max(0.35, Math.cos(Math.min(1.25, Math.abs(shinPitch)))));
+
+      for (let bi = 0; bi < prof.bands.length; bi++) {
+        const band = prof.bands[bi];
+        const dy = band.dyHip; // Hips-local Y of this skirt band
+        let zAxis = 0;
+        let rF = band.rLegFront;
+        let rB = band.rLegBack;
+        let valid = false;
+
+        if (pTh.y > pKn.y + 0.05 * s && dy <= pTh.y - 0.04 * s && dy >= pKn.y) {
+          const tSeg = (dy - pTh.y) / (pKn.y - pTh.y);
+          zAxis = pTh.z + tSeg * (pKn.z - pTh.z);
+          rF = band.rLegFront * rScaleTh;
+          rB = band.rLegBack * rScaleTh;
+          valid = true;
+        } else if (pKn.y > pFt.y + 0.05 * s && dy < pKn.y && dy >= pFt.y) {
+          const tSeg = (dy - pKn.y) / (pFt.y - pKn.y);
+          zAxis = pKn.z + tSeg * (pFt.z - pKn.z);
+          rF = band.rLegFront * rScaleSh;
+          rB = band.rLegBack * rScaleSh;
+          valid = true;
+        }
+
+        if (valid) {
+          const hasF = isLeft ? band.hasFrontL : band.hasFrontR;
+          const zFRest = isLeft ? band.zFrontRestL : band.zFrontRestR;
+          if (hasF) {
+            // Unilateral flush contact: never kick out before the leg actually closes the rest gap!
+            const restMarginF = Math.min(margin, Math.max(0.002 * s, (zFRest - (pTh.z + band.rLegFront)) * 0.60));
+            const penF = (zAxis + rF + restMarginF) - zFRest;
+            if (penF > 0) {
+              const lever = Math.max(0.11 * s, (prof.sfY - band.y) * band.wSF);
+              const ang = Math.atan2(penF, lever);
+              if (ang > reqF) reqF = ang;
+            }
+          }
+          const hasB = isLeft ? band.hasBackL : band.hasBackR;
+          const zBRest = isLeft ? band.zBackRestL : band.zBackRestR;
+          if (hasB) {
+            const restMarginB = Math.min(margin, Math.max(0.002 * s, ((-zBRest) - (-pTh.z + band.rLegBack)) * 0.60));
+            const penB = zBRest - (zAxis - rB - restMarginB);
+            if (penB > 0) {
+              const lever = Math.max(0.11 * s, (prof.sbY - band.y) * band.wSB);
+              const ang = Math.atan2(penB, lever);
+              if (ang > reqB) reqB = ang;
+            }
+          }
+        }
+      }
+
+      // High-knee / seated drape (Sit / Toilet / steep stairs where thigh lifts > ~40 deg):
+      // smoothly lay SkirtFront cleanly on top of the raised horizontal thigh with zero poke-through!
+      const hasAnyFront = prof.bands.some((b) => (isLeft ? b.hasFrontL : b.hasFrontR));
+      if (hasAnyFront && thighPitch > 0.68) {
+        const seatT = T.MathUtils.smoothstep(thighPitch, 0.68, 1.45);
+        const seatAng = T.MathUtils.lerp(reqF, Math.min(1.52, thighPitch * 0.96), seatT);
+        if (seatAng > reqF) reqF = seatAng;
+      }
+
+      return {
+        reqF: Math.min(1.52, Math.max(0, reqF)),
+        reqB: Math.min(0.68, Math.max(0, reqB)),
+      };
+    };
+
+    const left = evalLeg(true, 5, 6, 7, lThighQ, lLegQ);
+    const right = evalLeg(false, 8, 9, 10, rThighQ, rLegQ);
+    return { fl: left.reqF, fr: right.reqF, bl: left.reqB, br: right.reqB };
+  }
+
+  _solveSkirtContactPhysics(meta, floats, strideFloats, t) {
+    const prof = this._skirtProfile;
+    const st = this._skirtState;
+    if (!prof || !st) return;
+
+    const liveDemand = this._computeSkirtContactDemand(
+      this.bones[5].quaternion,
+      this.bones[6].quaternion,
+      this.bones[8].quaternion,
+      this.bones[9].quaternion
+    );
+
+    let dt = -1;
+    if (st.clipName === meta.name && st.lastTime >= 0) {
+      dt = t - st.lastTime;
+      if (meta.loop && dt < -meta.duration * 0.5) dt += meta.duration;
+    }
+
+    if (dt === 0) {
+      // Paused at exact same timestamp — keep steady-state solved angle!
+    } else if (dt > 0 && dt <= 0.08) {
+      // Continuous playback: integrate in small sub-steps for crisp stability
+      const subSteps = Math.max(1, Math.min(4, Math.ceil(dt / (1 / 60))));
+      const subDt = dt / subSteps;
+      for (let i = 0; i < subSteps; i++) {
+        stepSkirtChannel(st.fl, liveDemand.fl, subDt);
+        stepSkirtChannel(st.fr, liveDemand.fr, subDt);
+        stepSkirtChannel(st.bl, liveDemand.bl, subDt);
+        stepSkirtChannel(st.br, liveDemand.br, subDt);
+      }
+    } else {
+      // Scrubbed, jumped, or switched clip: deterministically pre-roll 0.50 s of inertia!
+      st.fl.pos = st.fl.vel = 0;
+      st.fr.pos = st.fr.vel = 0;
+      st.bl.pos = st.bl.vel = 0;
+      st.br.pos = st.br.vel = 0;
+      const preRollSteps = 30;
+      const stepDt = 1 / 60;
+      for (let k = preRollSteps; k >= 1; k--) {
+        const ts = t - k * stepDt;
+        if (!meta.loop && ts < 0) continue;
+        this._sampleBoneQuat(floats, strideFloats, meta, ts, 5, _qLTh);
+        this._sampleBoneQuat(floats, strideFloats, meta, ts, 6, _qLLg);
+        this._sampleBoneQuat(floats, strideFloats, meta, ts, 8, _qRTh);
+        this._sampleBoneQuat(floats, strideFloats, meta, ts, 9, _qRLg);
+        const d = this._computeSkirtContactDemand(_qLTh, _qLLg, _qRTh, _qRLg);
+        stepSkirtChannel(st.fl, d.fl, stepDt);
+        stepSkirtChannel(st.fr, d.fr, stepDt);
+        stepSkirtChannel(st.bl, d.bl, stepDt);
+        stepSkirtChannel(st.br, d.br, stepDt);
+      }
+      stepSkirtChannel(st.fl, liveDemand.fl, stepDt);
+      stepSkirtChannel(st.fr, liveDemand.fr, stepDt);
+      stepSkirtChannel(st.bl, liveDemand.bl, stepDt);
+      stepSkirtChannel(st.br, liveDemand.br, stepDt);
+    }
+
+    st.clipName = meta.name;
+    st.lastTime = t;
+
+    // Combine Left & Right contact states into SkirtFront (pitch + subtle asymmetric yaw so the
+    // advancing thigh crest at |x| ~= 0.048*s always stays cleanly covered without kicking out early!)
+    const fMax = Math.max(st.fl.pos, st.fr.pos);
+    const fDiff = st.fr.pos - st.fl.pos; // > 0 when Right leg pushes more -> +yaw pushes x<0 forward
+    const yawRatioF = Math.min(3.8, prof.leverHemFront / Math.max(0.045 * prof.s, prof.xEffFront));
+    const maxYawF = 0.14; // ~8 deg subtle cloth twist without stealing forward pitch from the knee crest
+    const yawF = T.MathUtils.clamp(0.35 * fDiff * yawRatioF, -maxYawF, maxYawF);
+    // Guarantee advancing inner-thigh crest receives 100% of fMax clearance:
+    const pitchF = Math.max(0.5 * (st.fl.pos + st.fr.pos), fMax - Math.abs(yawF) / Math.max(1.0, yawRatioF));
+
+    const bMax = Math.max(st.bl.pos, st.br.pos);
+    const bDiff = st.bl.pos - st.br.pos; // > 0 when Left leg kicks back -> +yaw pushes x>0 backward
+    const yawRatioB = Math.min(2.6, prof.leverHemBack / Math.max(0.06 * prof.s, prof.xEffBack));
+    const maxYawB = 0.16;
+    const yawB = T.MathUtils.clamp(0.45 * bDiff * yawRatioB, -maxYawB, maxYawB);
+    const pitchB = Math.max(0.5 * (st.bl.pos + st.br.pos), bMax - Math.abs(yawB) / Math.max(1.0, yawRatioB));
+
+    _eSkirt.set(-pitchF, yawF, 0, 'YXZ');
+    this.bones[SKIRT_FRONT_BONE].quaternion.setFromEuler(_eSkirt);
+    // For deep seated poses (pitchF > 0.75 rad, e.g. Sit/Toilet), lift SkirtFront pivot slightly
+    // to compensate for 90-deg LBS volume collapse so upper thighs stay cleanly draped under the skirt.
+    // Zero offset during Idle / Walk / WalkFast (where pitchF <= ~0.35 rad).
+    const seatLift = T.MathUtils.smoothstep(pitchF, 0.75, 1.38);
+    this.bones[SKIRT_FRONT_BONE].position.copy(this.bindPositions[SKIRT_FRONT_BONE]);
+    if (seatLift > 1e-4) {
+      this.bones[SKIRT_FRONT_BONE].position.y += 0.036 * prof.s * seatLift;
+      this.bones[SKIRT_FRONT_BONE].position.z += 0.024 * prof.s * seatLift;
+    }
+    _eSkirt.set(pitchB, yawB, 0, 'YXZ');
+    this.bones[SKIRT_BACK_BONE].quaternion.setFromEuler(_eSkirt);
+
+    this.bones[SKIRT_FRONT_BONE].updateMatrixWorld(true);
+    this.bones[SKIRT_BACK_BONE].updateMatrixWorld(true);
   }
 
   // Match AnimeSkirtDrape.Apply. Interpolate the two neighbouring Unity

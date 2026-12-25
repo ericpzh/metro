@@ -70,7 +70,7 @@ def generate_shared_ink_atlas(
     part_u: float = 0.50,
     line_count: int = 12,
     halo_v: float = 0.24,
-    size: int = 1024,
+    size: int = 2048,
 ) -> Path:
     """Paint a crisp 1024x1024 dye-compatible 2D anime hair ink-line atlas."""
     half = size // 2
@@ -870,7 +870,7 @@ def main() -> None:
 
         atlas_path = HAIR_SRC_DIR / f"{code}_hair_atlas.png"
         if not atlas_path.exists():
-            generate_shared_ink_atlas(atlas_path, part_u=part_u_map.get(code, 0.50), size=1024)
+            generate_shared_ink_atlas(atlas_path, part_u=part_u_map.get(code, 0.50), size=2048)
         hair_mat = create_anime_material("AnimeHairMat", image_path=atlas_path, cel_shaded=True)
 
         # Keep current procedural hair in CurrentReference for artist comparison

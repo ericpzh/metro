@@ -60,7 +60,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--cut", required=True, help="Hair code F01..F10 or M01..M10")
     p.add_argument("--bodies", default=None, help="Comma-separated bodies (default: woman,girl for F; man,boy for M)")
     p.add_argument("--no-render", action="store_true")
-    p.add_argument("--render-size", type=int, default=1024)
+    p.add_argument("--render-size", type=int, default=2048)
     return p.parse_args(argv)
 
 
@@ -390,10 +390,12 @@ def main() -> None:
             if not args.no_render and not hat_compressed and body_key == source_body:
                 # Fine inverted-hull cel outline for studio renders (matches WebGL/Unity AnimeOutline)
                 attach_inverted_hull_outline(hair_mesh_obj, thickness=0.0014, ink_color=(0.018, 0.020, 0.032, 1.0))
-                # Prefer the updated reference-matched anime-face mannequin staged by build_templates.py
-                staged_mannequin_mesh = STAGING_ROOT / "outfits" / f"tee-shorts-{body_key}.mesh.bin"
-                staged_mannequin_atlas = STAGING_ROOT / "outfits" / f"tee-shorts-{body_key}.atlas.png"
-                if staged_mannequin_mesh.exists() and staged_mannequin_atlas.exists():
+                # Prefer the latest staged Phase 2 `tee-shorts` mesh + its exact matching atlas from staging manifest
+                # (never pair a 2-zone Phase 2 mesh with a stale legacy `tee-shorts-<body_key>.atlas.png`!)
+                staged_tee_var = staging.get("outfits", {}).get("tee-shorts", {}).get("variants", {}).get(body_key)
+                staged_mannequin_mesh = (STAGING_ROOT / staged_tee_var["mesh"]) if staged_tee_var and staged_tee_var.get("mesh") else None
+                staged_mannequin_atlas = (STAGING_ROOT / staged_tee_var["atlas"]) if staged_tee_var and staged_tee_var.get("atlas") else None
+                if staged_mannequin_mesh and staged_mannequin_atlas and staged_mannequin_mesh.exists() and staged_mannequin_atlas.exists():
                     body_mesh_path = staged_mannequin_mesh
                     body_atlas_path = staged_mannequin_atlas
                 else:

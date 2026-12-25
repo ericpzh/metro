@@ -30,6 +30,57 @@ def _clamp01(x: float) -> float:
     return 0.0 if x < 0.0 else (1.0 if x > 1.0 else x)
 
 
+def _sstep(e0: float, e1: float, x: float) -> float:
+    if abs(e1 - e0) < 1e-8:
+        return 0.0
+    t = _clamp01((x - e0) / (e1 - e0))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def skirt_contact_weights(
+    co: Vector,
+    hips_z: float,
+    z_hem: float,
+    s: float,
+    chest_z: float | None = None,
+    z_waist_anchor: float | None = None,
+    max_drop: float = 0.94,
+    fb_half_span: float = 0.065,
+    ramp_len: float = 0.22,
+) -> dict[str, float]:
+    """Canonical contact-physics skirt weighting using `Hips` + `SkirtFront` + `SkirtBack`.
+
+    Never weights skirts directly to `LeftThigh`/`RightThigh` (which causes A-line skirts to
+    rotate forward into empty air before the advancing leg ever touches the resting cloth).
+    Instead, anchors the waistband to `Hips` (or `Hips -> Chest` for one-piece dresses/coats)
+    and smoothly transfers lower skirt motion to `SkirtFront` (`-Y` front) and `SkirtBack`
+    (`+Y` back) so the runtime unilateral contact + inertia solver moves the skirt ONLY once
+    the leg physically contacts the resting skirt and retracts with natural fabric inertia.
+    """
+    z_top = z_waist_anchor if z_waist_anchor is not None else (hips_z + 0.025 * s)
+    if co.z >= z_top:
+        if chest_z is not None:
+            t_ch = _sstep(chest_z - 0.055 * s, chest_z + 0.055 * s, co.z)
+            return {"Hips": 1.0 - t_ch, "Chest": t_ch}
+        return {"Hips": 1.0}
+
+    # Ramp drop smoothly from waistband (0.0) to full mobility (~max_drop) across upper-to-mid skirt
+    # so both short pleated skirts and long midi/trench skirts drape cleanly with zero hip creases.
+    z_full = max(z_hem + 0.015 * s, z_top - ramp_len * s)
+    if z_full >= z_top - 0.04 * s:
+        z_full = z_hem
+    drop = max_drop * _sstep(z_top, z_full, co.z)
+
+    # Smooth front/back split across Blender Y (-Y = forward -> SkirtFront, +Y = back -> SkirtBack)
+    half_y = max(0.02 * s, fb_half_span * s)
+    front = _sstep(half_y, -half_y, co.y)
+    return {
+        "Hips": 1.0 - drop,
+        "SkirtFront": drop * front,
+        "SkirtBack": drop * (1.0 - front),
+    }
+
+
 def _zone_uv(u01: float, v01: float, zone: tuple[tuple[float, float], tuple[float, float]]) -> tuple[float, float]:
     (u_min, u_max), (v_min, v_max) = zone
     u_local = u_min + (u_max - u_min) * (0.008 + 0.984 * _clamp01(u01))

@@ -24,6 +24,35 @@ import numpy as np
 
 
 def smoothstep(e0: float | np.ndarray, e1: float | np.ndarray, x: np.ndarray) -> np.ndarray:
+    """Crisp anime-cel smoothstep with automatic pixel-accurate edge tightening.
+
+    Broad lighting/sheen gradients (`|e1 - e0| > 0.065`) and soft AO fades near 0 stay smooth,
+    while narrow stripe/seam/color-block/SDF transitions tighten around their midpoint to ~1.7 px
+    anti-aliasing using the local pixel derivative `fwidth(x)` so lines stay razor-sharp at 2048px.
+    """
+    if isinstance(x, np.ndarray) and x.ndim == 2 and np.isscalar(e0) and np.isscalar(e1):
+        a = float(e0)
+        b = float(e1)
+        span = abs(b - a)
+        is_crisp_edge = (
+            (a * b <= 0.0 and 0.0015 < span <= 0.045)
+            or (0.0015 < span <= 0.022)
+            or (min(abs(a), abs(b)) >= 0.012 and span <= 0.065)
+        )
+        if is_crisp_edge and x.shape[0] >= 8 and x.shape[1] >= 8:
+            # Estimate pixel derivative fwidth(x) along U and V cheaply on a strided subsample
+            du = float(np.median(np.abs(x[::4, 1::4] - x[::4, :-1:4])))
+            dv = float(np.median(np.abs(x[1::4, ::4] - x[:-1:4, ::4])))
+            fw = max(du, dv)
+            if fw > 1e-7:
+                target_span = max(1.7 * fw, 0.0006)
+                if target_span < span:
+                    mid = 0.5 * (a + b)
+                    half = 0.5 * target_span
+                    if b >= a:
+                        e0, e1 = mid - half, mid + half
+                    else:
+                        e0, e1 = mid + half, mid - half
     denom = np.where(np.abs(e1 - e0) < 1e-8, 1e-8, (e1 - e0))
     t = np.clip((x - e0) / denom, 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
@@ -166,9 +195,9 @@ def paint_cel_fold(
     taper = sin_t ** 0.75
     s_coord = signed_perp * shadow_side  # > 0 on shadow side, < 0 on highlight side
 
-    # 1. Crisp-edged cel shadow wedge (hard cel edge along crease, smooth anime step at outer edge)
+    # 1. Crisp-edged cel shadow wedge (hard cel edge along crease, crisp anime step at outer edge)
     sw = np.maximum(1e-5, shadow_width * taper)
-    in_shd = smoothstep(-0.002, 0.003, s_coord) * (1.0 - smoothstep(sw * 0.62, sw * 1.05, s_coord))
+    in_shd = smoothstep(-0.0012, 0.0018, s_coord) * (1.0 - smoothstep(sw * 0.78, sw * 1.02, s_coord))
     # Cap ends cleanly so shadow doesn't blob past endpoints
     end_cap = smoothstep(0.0, 0.08, t) * smoothstep(0.0, 0.08, 1.0 - t)
     shd_mask = in_shd * end_cap * shadow_strength
@@ -176,7 +205,7 @@ def paint_cel_fold(
     # 2. Lifted cloth highlight ridge on opposite crest (-s_coord > 0)
     hw = np.maximum(1e-5, highlight_width * taper)
     h_coord = -s_coord
-    in_hi = smoothstep(0.001, hw * 0.35, h_coord) * (1.0 - smoothstep(hw * 0.55, hw * 1.15, h_coord))
+    in_hi = smoothstep(0.001, hw * 0.30, h_coord) * (1.0 - smoothstep(hw * 0.65, hw * 1.08, h_coord))
     hi_mask = in_hi * end_cap * highlight_strength
 
     modulate_lighting(buf, shd_mask, hi_mask, shadow_tint=shadow_tint, highlight_tint=highlight_tint)
@@ -184,7 +213,7 @@ def paint_cel_fold(
     # 3. Crisp tapered anime ink crease line tucked inside the valley (s_coord ~ 0)
     if ink_strength > 0.01 and ink_width > 0.0:
         iw = ink_width * (sin_t ** 0.85)
-        ink_mask = (1.0 - smoothstep(iw * 0.45, iw * 1.15 + 0.0008, dist)) * end_cap * ink_strength
+        ink_mask = (1.0 - smoothstep(iw * 0.68, iw * 1.08 + 0.0004, dist)) * end_cap * min(1.0, ink_strength * 1.08)
         blend_rgb(buf, ink_mask, ink_rgb)
 
 
@@ -208,7 +237,7 @@ def paint_seam_line(
     hi = (1.0 - smoothstep(width * 0.5, width * 3.2, np.abs(signed_perp + width * 1.5))) * 0.20
     modulate_lighting(buf, shd, hi, shadow_tint=(0.76, 0.76, 0.82), highlight_tint=(1.08, 1.08, 1.10))
 
-    line_m = (1.0 - smoothstep(width * 0.45, width * 1.15, dist)) * ink_strength
+    line_m = (1.0 - smoothstep(width * 0.72, width * 1.08, dist)) * min(1.0, ink_strength * 1.08)
     if stitch_dash_count > 0:
         phase = (t * stitch_dash_count) % 1.0
         dash = (phase < 0.58).astype(np.float32)
@@ -245,13 +274,13 @@ def paint_gathered_drape_zone(
     ang_tilted = ang + 0.45 * np.sin(u * math.pi * 2.0) * tv
     wave = np.cos(ang_tilted)
 
-    # Crisp anime shadow valleys in troughs (wave < -0.15), soft lifted highlights on ridges (wave > 0.25)
-    shd = smoothstep(-0.05, -0.70, wave) * in_band * shadow_strength
-    hi = smoothstep(0.15, 0.85, wave) * in_band * highlight_strength
+    # Crisp anime shadow valleys in troughs, soft lifted highlights on ridges
+    shd = smoothstep(-0.24, -0.58, wave) * in_band * shadow_strength
+    hi = smoothstep(0.22, 0.78, wave) * in_band * highlight_strength
     # Extra dark pooling overhang shadow right along the cuff lip (tv < 0.22)
-    lip_shd = smoothstep(0.0, 0.05, tv) * (1.0 - smoothstep(0.08, 0.26, tv)) * (shadow_strength * 0.85)
+    lip_shd = smoothstep(0.0, 0.04, tv) * (1.0 - smoothstep(0.08, 0.22, tv)) * (shadow_strength * 0.82)
     modulate_lighting(buf, np.maximum(shd, lip_shd), hi, shadow_tint=shadow_tint, highlight_tint=highlight_tint)
 
-    # Fine tapered dark crease ticks tucked right at the base of each gather trough
-    trough_ink = smoothstep(-0.86, -0.985, wave) * smoothstep(0.01, 0.08, tv) * (1.0 - smoothstep(0.28, 0.62, tv))
+    # Crisp thin dark crease ticks tucked right at the base of each gather trough
+    trough_ink = smoothstep(-0.92, -0.985, wave) * smoothstep(0.01, 0.06, tv) * (1.0 - smoothstep(0.24, 0.52, tv))
     blend_rgb(buf, trough_ink * ink_strength, ink_rgb)

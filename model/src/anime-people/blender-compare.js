@@ -144,10 +144,17 @@ export function createBlenderCompareBoard({
     }
   }
 
+  function resolveBlenderRenderBody(rendersByBody, preferredBody) {
+    if (!rendersByBody) return null;
+    if (preferredBody && rendersByBody[preferredBody]) return preferredBody;
+    if (preferredBody === 'girl' && rendersByBody.woman) return 'woman';
+    if (preferredBody === 'boy' && rendersByBody.man) return 'man';
+    return Object.keys(rendersByBody)[0] ?? null;
+  }
+
   function renderTurnaroundStrip(rendersByBody, preferredBody, titlePrefix) {
-    const angles = rendersByBody?.[preferredBody]
-      ?? Object.values(rendersByBody ?? {})[0]
-      ?? null;
+    const resolvedBody = resolveBlenderRenderBody(rendersByBody, preferredBody);
+    const angles = resolvedBody ? rendersByBody[resolvedBody] : null;
     if (!angles) return '';
     const order = [
       ['front', 'Front'],
@@ -310,12 +317,22 @@ export function createBlenderCompareBoard({
                       <code>npm run blender:export-outfit -- --outfit ${esc(o.id)}</code>
                     </div>`}
                 <div class="bc-actions">
-                  ${hasBlender ? `
-                    <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="side-by-side">Side-by-Side 3D</button>
-                    <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="blender">${o.blender.renders?.woman && o.blender.renders?.man ? 'Woman 3D' : 'Blender 3D'}</button>
-                    ${o.blender.renders?.man && o.sampleBody !== 'man' ? `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="man" data-source="blender">Man 3D</button>` : ''}
-                    ${o.blender.renders?.woman && o.sampleBody !== 'woman' ? `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="woman" data-source="blender">Woman 3D</button>` : ''}
-                  ` : ''}
+                  ${hasBlender ? (() => {
+                    const hasW = Boolean(o.blender.renders?.woman);
+                    const hasM = Boolean(o.blender.renders?.man);
+                    const primaryBody = resolveBlenderRenderBody(o.blender.renders, o.sampleBody) || o.sampleBody;
+                    if (hasW && hasM) {
+                      return `
+                        <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="side-by-side">Side-by-Side 3D</button>
+                        <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="woman" data-source="blender">Woman 3D</button>
+                        <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="man" data-source="blender">Man 3D</button>
+                      `;
+                    }
+                    return `
+                      <button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="side-by-side">Side-by-Side 3D</button>
+                      <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(primaryBody)}" data-source="blender">Blender 3D</button>
+                    `;
+                  })() : ''}
                   ${hasBlendSrc ? `
                     <button type="button" class="bc-btn" data-export-kind="outfit" data-export-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Exporting…' : '↻ Re-export'}</button>
                   ` : ''}
@@ -377,12 +394,13 @@ export function createBlenderCompareBoard({
       </div>
       <div class="bc-outfit-grid">
         ${list.map(o => {
-          const thumb = o.blender?.renders?.[o.sampleBody]?.['three-quarter']
-            || o.blender?.renders?.[o.sampleBody]?.front
+          const renderBody = resolveBlenderRenderBody(o.blender?.renders, o.sampleBody);
+          const thumb = (renderBody && (o.blender?.renders?.[renderBody]?.['three-quarter'] || o.blender?.renders?.[renderBody]?.front))
             || o.currentImg;
+          const loadBody = renderBody || o.sampleBody;
           return `
             <div class="bc-outfit-card ${o.blender ? 'is-staged' : ''}">
-              <div class="bc-thumb-box" ${thumb ? `data-zoom-title="${esc(o.label)} (${esc(o.id)})" data-zoom-url="${esc(thumb)}"` : ''}>
+              <div class="bc-thumb-box" ${thumb ? `data-zoom-title="${esc(o.label)} (${esc(o.id)} · ${esc(loadBody)})" data-zoom-url="${esc(thumb)}"` : ''}>
                 ${thumb ? `<img loading="lazy" src="${esc(thumb)}" alt="${esc(o.label)}">` : `<div class="bc-empty-thumb">${esc(o.id)}</div>`}
               </div>
               <div class="bc-card-meta">
@@ -393,8 +411,9 @@ export function createBlenderCompareBoard({
                 <span class="bc-mono">${esc(o.id)} · ${o.bodies.join('/')}</span>
                 <div class="bc-actions">
                   ${o.blender
-                    ? `<button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="side-by-side">Compare 3D</button>`
-                    : `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(o.sampleBody)}" data-source="current">Current 3D</button>`}
+                    ? `<button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="blender">Blender 3D</button>
+                       <button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="side-by-side">Compare 3D</button>`
+                    : `<button type="button" class="bc-btn" data-load-outfit="${esc(o.id)}" data-body="${esc(loadBody)}" data-source="current">Current 3D</button>`}
                 </div>
               </div>
             </div>
@@ -411,31 +430,49 @@ export function createBlenderCompareBoard({
     }
     return `
       <div class="bc-subbar">
-        <span><strong>4 Structural Model Upgrades</strong> — Reference diagnostics driving the Blender Phase 1 &amp; Phase 2 roadmap.</span>
+        <span><strong>4 Structural Model Upgrades</strong> — Current Procedural vs. <strong>Latest Blender 5.3</strong> vs. Target Reference.</span>
       </div>
       <div class="bc-diag-grid">
-        ${diags.map(d => `
-          <div class="bc-diag-card">
-            <h3>${esc(d.title)}</h3>
-            <span class="bc-mono">${esc(d.file)}</span>
-            <div class="bc-diag-pair">
-              ${d.beforeUrl ? `
-                <div class="bc-diag-shot" data-zoom-title="${esc(d.beforeCap)}" data-zoom-url="${esc(d.beforeUrl)}">
-                  <img loading="lazy" src="${esc(d.beforeUrl)}" alt="${esc(d.beforeCap)}">
-                  <span>${esc(d.beforeCap)}</span>
-                </div>
-              ` : ''}
-              ${d.afterUrl ? `
-                <div class="bc-diag-shot" data-zoom-title="${esc(d.afterCap)}" data-zoom-url="${esc(d.afterUrl)}">
-                  <img loading="lazy" src="${esc(d.afterUrl)}" alt="${esc(d.afterCap)}">
-                  <span>${esc(d.afterCap)}</span>
-                </div>
-              ` : ''}
+        ${diags.map(d => {
+          const hasBl = Boolean(d.blenderUrl);
+          const loadBtn = d.blenderLoad
+            ? (d.blenderLoad.kind === 'hair'
+              ? `<button type="button" class="bc-btn btn-primary" data-load-hair="${esc(d.blenderLoad.code)}" data-body="${esc(d.blenderLoad.body)}" data-source="blender">View Blender 3D</button>`
+              : `<button type="button" class="bc-btn btn-primary" data-load-outfit="${esc(d.blenderLoad.outfitId)}" data-body="${esc(d.blenderLoad.body)}" data-source="blender">View Blender 3D</button>`)
+            : '';
+          return `
+            <div class="bc-diag-card">
+              <div class="bc-head">
+                <h3>${esc(d.title)}</h3>
+                ${hasBl ? `<span class="bc-badge staged">BLENDER LATEST</span>` : ''}
+              </div>
+              <span class="bc-mono">${esc(d.file)}</span>
+              <div class="bc-diag-pair ${hasBl ? 'has-blender' : ''}">
+                ${d.beforeUrl ? `
+                  <div class="bc-diag-shot" data-zoom-title="${esc(d.beforeCap)}" data-zoom-url="${esc(d.beforeUrl)}">
+                    <img loading="lazy" src="${esc(d.beforeUrl)}" alt="${esc(d.beforeCap)}">
+                    <span>${esc(d.beforeCap)}</span>
+                  </div>
+                ` : ''}
+                ${hasBl ? `
+                  <div class="bc-diag-shot is-blender" data-zoom-title="${esc(d.blenderCap)}" data-zoom-url="${esc(d.blenderUrl)}">
+                    <img loading="lazy" src="${esc(d.blenderUrl)}" alt="${esc(d.blenderCap)}">
+                    <span>${esc(d.blenderCap)}</span>
+                  </div>
+                ` : ''}
+                ${d.afterUrl ? `
+                  <div class="bc-diag-shot" data-zoom-title="${esc(d.afterCap)}" data-zoom-url="${esc(d.afterUrl)}">
+                    <img loading="lazy" src="${esc(d.afterUrl)}" alt="${esc(d.afterCap)}">
+                    <span>${esc(d.afterCap)}</span>
+                  </div>
+                ` : ''}
+              </div>
+              <p class="bc-note"><strong>Problem:</strong> ${esc(d.problem)}</p>
+              <p class="bc-note"><strong>Blender / Target Fix:</strong> ${esc(d.fix)}</p>
+              ${loadBtn ? `<div class="bc-actions">${loadBtn}</div>` : ''}
             </div>
-            <p class="bc-note"><strong>Problem:</strong> ${esc(d.problem)}</p>
-            <p class="bc-note"><strong>Blender / Target Fix:</strong> ${esc(d.fix)}</p>
-          </div>
-        `).join('')}
+          `;
+        }).join('')}
       </div>
     `;
   }

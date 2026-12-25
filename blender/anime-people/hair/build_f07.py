@@ -88,7 +88,7 @@ def tone_to_srgb_hair(tone: float) -> tuple[float, float, float, float]:
     return (r, g, b, 0.5)
 
 
-def generate_f07_ink_atlas(out_path: Path, size: int = 1024) -> Path:
+def generate_f07_ink_atlas(out_path: Path, size: int = 2048) -> Path:
     """Paint a 1024x1024 dye-compatible anime hair atlas (F01 v9.2 ink & sheen standard)."""
     pixels = [0.0] * (size * size * 4)
 
@@ -742,7 +742,7 @@ def build_f07() -> None:
     hair_col = ensure_collection("Hair")
     clear_collection_objects(hair_col)
 
-    atlas_path = generate_f07_ink_atlas(ATLAS_PATH, size=1024)
+    atlas_path = generate_f07_ink_atlas(ATLAS_PATH, size=2048)
 
     sys.path.insert(0, str(HERE.parents[2] / "tools" / "blender-anime" / "py"))
     from common import create_anime_material
