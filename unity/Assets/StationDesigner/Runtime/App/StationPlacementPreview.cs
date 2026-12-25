@@ -3199,6 +3199,24 @@ namespace Metro.App {
                 centerY = isDigital ? 2.47f : 2.35f;
                 minFaceZ = isDigital ? -0.086f : -0.075f;
                 maxFaceZ = isDigital ? 0.086f : 0.075f;
+            } else if (string.Equals(facts.Type, "cctv", StringComparison.Ordinal)) {
+                string variant = facts.Config.Text("variant");
+                if (string.Equals(variant, "post", StringComparison.Ordinal) ||
+                    string.Equals(variant, "ptz", StringComparison.Ordinal) ||
+                    string.Equals(variant, "dome", StringComparison.Ordinal)) return null;
+                frontNegZ = true;
+                backPosZ = false;
+                scale = 0.65f;
+                centerX = -0.05f;
+                centerY = 2.63f;
+                minFaceZ = -0.22f;
+                maxFaceZ = 0.12f;
+                if (OpeningModuleViews.MeshBoundsIn(root.transform, root.transform, out var cctvBounds)) {
+                    centerY = cctvBounds.max.y - 0.37f;
+                    minFaceZ = Mathf.Min(-0.18f, cctvBounds.min.z);
+                }
+                return Views.VerticalModuleViews.BuildDisplayFaceDirectionArrowMesh(
+                    centerX, centerY, minFaceZ, maxFaceZ, frontNegZ, backPosZ, scale);
             } else {
                 return null;
             }

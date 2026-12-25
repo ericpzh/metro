@@ -23,7 +23,35 @@ const CCTV_HANG = 0.22
  * is the one rotation that leaves its lens dead ahead and its tilt down the −y axis
  * whatever `rot` does to the piece as a whole.
  */
-function buildCctv(mats: ModelMaterials, ceiling = 3): THREE.Group {
+/**
+ * Bright 3D viewing-direction arrow placed just in front of a bullet camera's
+ * lens (`local -y`), pointing outward along its sightline. Used for placement
+ * previews so the front of the housing is obvious from every angle.
+ */
+export function buildCctvDirectionArrow(mat: THREE.Material, ceiling = 3): THREE.Group {
+  const arrow = new THREE.Group()
+  arrow.name = 'preview-direction-arrow'
+  const s = 0.65
+  const gap = 0.06 * s
+  const shaftLen = 0.28 * s
+  const shaftWidth = 0.10 * s
+  const shaftDepth = 0.06 * s
+  const headLength = 0.26 * s
+  const headRadius = 0.14 * s
+  const x = -0.05
+  const faceY = -0.22
+  const z = ceiling - CCTV_HANG - 0.15
+  const shaft = slab(arrow, mat, x, faceY - gap - shaftLen / 2, z, shaftWidth, shaftLen, shaftDepth)
+  shaft.name = 'preview-direction-arrow'
+  const head = new THREE.Mesh(new THREE.ConeGeometry(headRadius, headLength, 4), mat)
+  head.name = 'preview-direction-arrow'
+  head.position.set(x, faceY - gap - shaftLen - headLength / 2, z)
+  head.rotation.z = Math.PI
+  arrow.add(head)
+  return arrow
+}
+
+function buildCctv(mats: ModelMaterials, ceiling = 3, preview = false): THREE.Group {
   const g = new THREE.Group()
   const low = isLowDetail(), high = isHighDetail()
   // The head rides **just under** the surface the piece hangs from (`hangCeilingLocal`): the slab
@@ -121,6 +149,17 @@ function buildCctv(mats: ModelMaterials, ceiling = 3): THREE.Group {
       led.position.set(Math.cos(angle) * 0.042, -0.159, Math.sin(angle) * 0.042)
       head.add(led)
     }
+  }
+  if (preview) {
+    const arrow = buildCctvDirectionArrow(mats.ledGreen, ceiling)
+    arrow.traverse(part => {
+      if ((part as THREE.Mesh).isMesh) {
+        part.userData.previewOpacity = 0.90
+        part.userData.previewTint = 0x48e08a
+        part.userData.previewBlockedTint = 0xff4b42
+      }
+    })
+    g.add(arrow)
   }
   return g
 }
@@ -332,7 +371,7 @@ export class CctvModel extends PieceBuilder {
   build(mod: Extract<Module, { type: 'cctv' }>): THREE.Group {
     const mats = this.ctx.mats
     const ceiling = modelCeilingLocal(this.ctx, mod)
-    const model = mod.cfg.variant === 'post' ? buildPost(mats) : mod.cfg.variant === 'ptz' ? buildPtz(mats, ceiling) : mod.cfg.variant === 'dome' ? buildDome(mats, ceiling) : buildCctv(mats, ceiling)
+    const model = mod.cfg.variant === 'post' ? buildPost(mats) : mod.cfg.variant === 'ptz' ? buildPtz(mats, ceiling) : mod.cfg.variant === 'dome' ? buildDome(mats, ceiling) : buildCctv(mats, ceiling, this.ctx.preview)
     return placeLocal(model, mod)
   }
 }

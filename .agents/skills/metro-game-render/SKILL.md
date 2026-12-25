@@ -170,7 +170,9 @@ frame loop, and 15 domain systems under `render/scene/systems/`:
   adjacent sinks butt seamlessly into one unbroken counter; `CubicleModel.ts` attaches an outward
   `local -y` door-direction `preview-direction-arrow` (`buildCubicleDoorDirectionArrow`, reused by
   `ModuleSystem.createDirectionArrowOverlay` for hover/selection) to both stall and standalone
-  toilet previews; `GateModel.ts` attaches a bright green (`#48e08a`, `#ff4b42` when blocked)
+  toilet previews; `CctvModel.ts` attaches a `scale = 0.65` outward `local -y`
+  `preview-direction-arrow` (`buildCctvDirectionArrow`, preview-only, green/red tint) to bullet
+  (`枪机`) camera previews while omitting it on `ptz`, `dome`, `post`, and placed cameras; `GateModel.ts` attaches a bright green (`#48e08a`, `#ff4b42` when blocked)
   passage-lane `preview-direction-arrow` (`buildGateDirectionArrow`, centered at local `x = 0.15,
   z = 0.92`, pointing `+y` for `dir: 'in'` and `-y` for `dir: 'out'`, reused by
   `ModuleSystem.createDirectionArrowOverlay` for hover/selection) on one-way lane turnstiles only

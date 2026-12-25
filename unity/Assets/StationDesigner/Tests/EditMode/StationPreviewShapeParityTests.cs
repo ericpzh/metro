@@ -1614,5 +1614,51 @@ namespace Metro.EditModeTests {
 
             preview.ClearAll();
         }
+
+        [Test]
+        public void BulletCameraPreviewShowsViewingDirectionArrowOnlyForBulletVariant() {
+            LoadStation(FloorStationJson(minX: -8, maxX: 18, minY: -8, maxY: 18, floorZ: 0), activeLevel: 0);
+            var preview = StationEditHost.Ensure().Preview;
+
+            int ArrowCount() => preview.GetComponentsInChildren<MeshFilter>(false)
+                .Count(f => f != null && f.gameObject.name == "preview-direction-arrow");
+
+            foreach (var variant in new[] { "ptz", "dome", "post" }) {
+                var nonBullet = new StationEditDraft { Id = "cam-" + variant, Type = "cctv", X = 4, Y = 4, Z = 0, Rotation = 0 };
+                nonBullet.Set("variant", variant);
+                preview.Show(new StationPlacementPlan { Candidate = nonBullet, Reason = "" });
+                Assert.AreEqual(0, ArrowCount(), $"Non-bullet CCTV variant '{variant}' must not show a directional arrow");
+            }
+
+            var expectedDocDirs = new[] {
+                new Vector3(0f, -1f, 0f),
+                new Vector3(1f, 0f, 0f),
+                new Vector3(0f, 1f, 0f),
+                new Vector3(-1f, 0f, 0f),
+            };
+            for (int rot = 0; rot < 4; rot++) {
+                var draft = new StationEditDraft { Id = "cam-bullet-" + rot, Type = "cctv", X = 4, Y = 4, Z = 0, Rotation = rot };
+                draft.Set("variant", "bullet");
+                preview.Show(new StationPlacementPlan { Candidate = draft, Reason = "" });
+                Assert.AreEqual(1, ArrowCount(), $"Expected one preview arrow for bullet camera rot={rot}");
+                var filter = preview.GetComponentsInChildren<MeshFilter>(false)
+                    .First(f => f != null && f.gameObject.name == "preview-direction-arrow");
+                var renderer = filter.GetComponent<MeshRenderer>();
+                Assert.AreEqual("edit escalator arrow", renderer.sharedMaterial.name);
+                var mtx = filter.transform.localToWorldMatrix;
+                var worldVerts = filter.sharedMesh.vertices.Select(v => mtx.MultiplyPoint3x4(v)).ToArray();
+                var expectedDir = StationCoordinates.Point(expectedDocDirs[rot]).normalized;
+                var centerWorld = StationCoordinates.Point(new Vector3(4.5f, 4.5f, 1f));
+                float maxProj = worldVerts.Max(v => Vector3.Dot(v - centerWorld, expectedDir));
+                float minProj = worldVerts.Min(v => Vector3.Dot(v - centerWorld, expectedDir));
+                Assert.Greater(minProj, 0.22f, $"bullet cctv rot={rot}: arrow must clear the front hood/lens");
+                Assert.Greater(maxProj - minProj, 0.30f, $"bullet cctv rot={rot}: arrow must have shaft + head length");
+                var tipVerts = worldVerts.Where(v => Vector3.Dot(v - centerWorld, expectedDir) >= maxProj - 0.01f).ToArray();
+                var tipCenter = tipVerts.Aggregate(Vector3.zero, (a, b) => a + b) / tipVerts.Length;
+                Assert.Less(tipVerts.Max(v => Vector3.Distance(v, tipCenter)), 0.01f, $"bullet cctv rot={rot}: apex must taper to one point");
+            }
+
+            preview.ClearAll();
+        }
     }
 }

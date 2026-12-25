@@ -4033,6 +4033,83 @@ test('toilet cubicle and standalone toilet previews, hover, and selection show d
   }
 })
 
+test('bullet camera (枪机) preview includes viewing-direction arrow pointing outward for all rotations', () => {
+  const expectedFrontDirs = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ]
+
+  const arrowWorldPoints = (root) => {
+    const meshes = []
+    root.updateMatrixWorld(true)
+    root.traverse((o) => { if (o.isMesh && o.name === 'preview-direction-arrow') meshes.push(o) })
+    const pts = []
+    for (const m of meshes) {
+      const pos = m.geometry.getAttribute('position')
+      for (let i = 0; i < pos.count; i++) {
+        pts.push(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(m.matrixWorld))
+      }
+    }
+    return { meshes, pts }
+  }
+
+  for (const variant of ['bullet', undefined]) {
+    for (let rot = 0; rot < 4; rot++) {
+      const mod = {
+        id: `cctv-dir-${variant ?? 'default'}-${rot}`,
+        type: 'cctv',
+        x: 4,
+        y: 4,
+        z: 0,
+        rot,
+        cfg: variant ? { variant } : {},
+      }
+      const placed = buildModule(mod, { ...ctx, data: { ...data, modules: [mod] } })
+      const preview = buildModule(mod, { ...ctx, preview: true, detail: 'high', data: { ...data, modules: [mod] } })
+      const previewLow = buildModule(mod, { ...ctx, preview: true, detail: 'low', data: { ...data, modules: [mod] } })
+      try {
+        assert.equal(placed.getObjectByName('preview-direction-arrow'), undefined, `placed bullet cctv (rot=${rot}) has no baked arrow`)
+        const { meshes, pts } = arrowWorldPoints(preview)
+        assert.equal(meshes.length, 2, `bullet cctv preview (rot=${rot}) has shaft + head`)
+        assert.equal(arrowWorldPoints(previewLow).meshes.length, 2, 'direction arrow is preserved in Low detail')
+        for (const m of meshes) {
+          assert.equal(m.userData.previewOpacity, 0.90)
+          assert.equal(m.userData.previewTint, 0x48e08a)
+          assert.equal(m.userData.previewBlockedTint, 0xff4b42)
+        }
+        const [dx, dy] = expectedFrontDirs[rot]
+        const cx = mod.x + 0.5
+        const cy = mod.y + 0.5
+        const projs = pts.map((p) => (p.x - cx) * dx + (p.y - cy) * dy)
+        const minP = Math.min(...projs)
+        const maxP = Math.max(...projs)
+        assert.ok(minP > 0.22, `bullet cctv rot=${rot}: arrow clears front hood/lens (${minP} > 0.22)`)
+        assert.ok(maxP - minP > 0.30, `bullet cctv rot=${rot}: arrow has full shaft + head length (${maxP - minP})`)
+        const tipPts = pts.filter((p) => (p.x - cx) * dx + (p.y - cy) * dy >= maxP - 0.01)
+        const tipCenter = tipPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(tipPts.length)
+        assert.ok(Math.max(...tipPts.map((p) => p.distanceTo(tipCenter))) < 0.01, `bullet cctv rot=${rot}: apex tapers to one point`)
+      } finally {
+        disposeObject(placed)
+        disposeObject(preview)
+        disposeObject(previewLow)
+      }
+    }
+  }
+
+  for (const variant of ['ptz', 'dome', 'post']) {
+    const mod = { id: `cctv-${variant}`, type: 'cctv', x: 4, y: 4, z: 0, rot: 0, cfg: { variant } }
+    const preview = buildModule(mod, { ...ctx, preview: true, detail: 'high', data: { ...data, modules: [mod] } })
+    try {
+      assert.equal(preview.getObjectByName('preview-direction-arrow'), undefined, `${variant} cctv preview omits directional arrow`)
+    } finally {
+      disposeObject(preview)
+    }
+  }
+})
+
+
 test('all 12 cities: covered exit rear wall is completely sealed across High, Balanced, and Low', async () => {
   const { CITY_STYLE_IDS } = await import('../src/sim/cityStyles.ts')
   const { EXIT_BACK_Y, exitSpan } = await import('../src/sim/exits.ts')

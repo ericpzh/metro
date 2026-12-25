@@ -216,8 +216,9 @@ and keep `Newtonsoft.Json` out of `Metro.Sim`, `Metro.Build`, and `Metro.View`.
   `StationDisplayModuleRenderer.EnsureCalligraphyScope` and reference `Unbind`),
   attaches outward viewing-face direction arrows (`TryBuildDisplayDirectionArrowMesh`
   + `VerticalModuleViews.BuildDisplayFaceDirectionArrowMesh` with
-  `EscalatorArrowMaterial(ok)`) to `clock`, `monitor`, and `tv` preview ghosts
-  (`StationPreviewShapeParityTests.DisplayPreviewsShowViewingFaceDirectionArrows`) and
+  `EscalatorArrowMaterial(ok)`) to `clock`, `monitor`, `tv`, and bullet (`枪机`) `cctv` preview ghosts (`scale = 0.65f`, front `-z` only, omitted on `ptz`/`dome`/`post`)
+  (`StationPreviewShapeParityTests.DisplayPreviewsShowViewingFaceDirectionArrows`,
+  `BulletCameraPreviewShowsViewingDirectionArrowOnlyForBulletVariant`) and
   outward `local -y` door-direction arrows (`VerticalModuleViews.BuildCubicleDoorDirectionArrowMesh`
   / `TryBuildDirectionArrow`) to `cubicle` (stall and standalone toilet) preview, hover, and
   selection overlays (`StationPreviewShapeParityTests.CubiclePreviewHoverAndSelectionIncludeDoorDirectionArrowForAllRotations`),
