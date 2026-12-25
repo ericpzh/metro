@@ -523,6 +523,24 @@ function wallPanelBox(m: Module, cells: ReadonlyArray<[number, number, number]>,
 }
 
 /**
+ * Vertical drop, in metres, of each non-light/non-vent ceiling-hung prop below
+ * its ceiling underside — matching the drawn models (`SignModel`, `ClockModel`,
+ * `TvModel`, `CctvModel`, `MonitorModel`) with a small frame margin so overhead
+ * signs and fittings reserve the air they actually occupy without colliding with
+ * escalator/stair landings metres below them.
+ */
+export function ceilingHungDrop(m: { type: string }): number {
+  switch (m.type) {
+    case 'cctv': return 0.5
+    case 'sign': return 0.9
+    case 'clock': return 1.1
+    case 'tv':
+    case 'monitor': return 1.3
+    default: return 1.3
+  }
+}
+
+/**
  * The plan box a flat, floor-standing module occupies. Modules anchor at their
  * cell and rise from its top (`z + 1`), matching `render/models.ts`. The exit's
  * canopy is longer than its enclosure, but the collision box is the head-house
@@ -552,13 +570,14 @@ function flatEnvelope(m: Module, cells?: readonly Cell[], modules: readonly Modu
         : ventCeilingZ(m)
       return { x0: m.x + 0.5 - half, y0: m.y + 0.5 - half, z0: ceiling - VENT_DEPTH, x1: m.x + 0.5 + half, y1: m.y + 0.5 + half, z1: ceiling }
     }
+    const drop = ceilingHungDrop(m)
     if (cells) {
       const nominalLocal = m.type === 'monitor' ? 3 : FLAT_HEIGHT[m.type as 'sign' | 'clock' | 'tv' | 'cctv']
       const ceiling = resolveCeilingMount(m, cells, modules, nominalLocal).ceiling
-      return { x0: m.x, y0: m.y, x1: m.x + 1, y1: m.y + 1, z0: ceiling - 3, z1: ceiling }
+      return { x0: m.x, y0: m.y, x1: m.x + 1, y1: m.y + 1, z0: ceiling - drop, z1: ceiling }
     }
     if (m.ceilingAnchored) {
-      return { x0: m.x, y0: m.y, x1: m.x + 1, y1: m.y + 1, z0: z0 - 3, z1: z0 }
+      return { x0: m.x, y0: m.y, x1: m.x + 1, y1: m.y + 1, z0: z0 - drop, z1: z0 }
     }
   }
   if (isWallMounted(m) && !(m.type === 'sign' && m.cfg.mount === 'bracket')) {

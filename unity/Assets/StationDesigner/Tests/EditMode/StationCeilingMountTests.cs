@@ -605,9 +605,9 @@ namespace Metro.Tests {
 
             var world = StationCellEditWorld.Build(read.Index);
 
-            // 1. Stale false sign reserves below z=6 (3..6), NOT the storey above (6..9).
+            // 1. Stale false sign reserves below z=6 (5.1..6), NOT the storey above (6..9).
             Assert.IsTrue(StationFootprints.TryClearance(read.Index.GetModule("sign-stale-false"), read.Index, out var staleBox, out _));
-            Assert.AreEqual(3d, staleBox.Z0, 1e-9);
+            Assert.AreEqual(6d - StationFootprints.CeilingHungDrop("sign"), staleBox.Z0, 1e-9);
             Assert.AreEqual(6d, staleBox.Z1, 1e-9);
             Assert.IsFalse(world.IsEquipmentBlocked(new StationCellKey(14, -15, 6)), "storey above z=6 must be free");
             Assert.IsFalse(world.IsEquipmentBlocked(new StationCellKey(14, -15, 8)), "storey above z=8 must be free");
@@ -625,7 +625,7 @@ namespace Metro.Tests {
             Assert.AreEqual(StationCeilingMounts.SupportKind.AuthoredAnchor, monMount.Support);
             Assert.AreEqual(-19d, monMount.Underside, 1e-9);
             Assert.IsTrue(StationFootprints.TryClearance(read.Index.GetModule("monitor-stale-true"), read.Index, out var monBox, out _));
-            Assert.AreEqual(-22d, monBox.Z0, 1e-9);
+            Assert.AreEqual(-19d - StationFootprints.CeilingHungDrop("monitor"), monBox.Z0, 1e-9);
             Assert.AreEqual(-19d, monBox.Z1, 1e-9);
             Assert.IsTrue(world.IsEquipmentBlocked(new StationCellKey(118, 1, -20)));
             Assert.IsFalse(world.IsEquipmentBlocked(new StationCellKey(118, 1, -17)));
@@ -813,6 +813,74 @@ namespace Metro.Tests {
                 Assert.AreEqual(0, plan.Candidate.Z, tool);
                 Assert.IsFalse(plan.Candidate.CeilingAnchored, tool);
             }
+        }
+
+        [Test]
+        public void CeilingHungPropsClearEscalatorUpperLandingUnderFullStoreyCeiling() {
+            var readHigh = StationDocumentReader.Read(new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["name"] = "escalator ceiling clearance",
+                ["levelBase"] = 1,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray {
+                        Cell(3, -37, 6), Cell(4, -37, 6),
+                        Cell(3, -37, 11), Cell(4, -37, 11),
+                    },
+                    ["modules"] = new JArray {
+                        new JObject {
+                            ["id"] = "esc-1", ["type"] = "escalator", ["x"] = 3, ["y"] = -46, ["z"] = 1, ["rot"] = 0,
+                            ["from"] = new JObject { ["x"] = 3, ["y"] = -37, ["z"] = 6 },
+                            ["to"] = new JObject { ["x"] = 3, ["y"] = -46, ["z"] = 1 },
+                            ["cfg"] = new JObject { ["incline"] = 30, ["dir"] = "down", ["width"] = 2 },
+                        },
+                    },
+                    ["lines"] = new JArray(),
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None), new StationSource("escalator ceiling high", ""));
+
+            var highHit = new StationPlacementHit(3, -37, 6, 3, -37, 7, true, new StationPoint(3.5, -36.5, 7), 1);
+            foreach (var tool in new[] { "sign-ceiling", "clock", "tv", "cctv-bullet", "monitor-ceiling" }) {
+                var plan = StationModulePlacement.Resolve(readHigh.Index, new StationPlacementRequest {
+                    ToolType = tool,
+                    Rotation = 0,
+                    Hit = highHit,
+                });
+                Assert.IsTrue(plan.Ok, tool + " should clear escalator landing under z=11 ceiling: " + plan.Reason);
+            }
+
+            // A low ceiling at z = 9 hangs the sign into the escalator's 8.63 m headroom (9 - 0.9 = 8.1 < 8.63).
+            var readLow = StationDocumentReader.Read(new JObject {
+                ["format"] = "metro-save",
+                ["formatVersion"] = 1,
+                ["name"] = "escalator ceiling low",
+                ["levelBase"] = 1,
+                ["storeyHeight"] = 5,
+                ["static"] = new JObject {
+                    ["cells"] = new JArray {
+                        Cell(3, -37, 6), Cell(4, -37, 6),
+                        Cell(3, -37, 9), Cell(4, -37, 9),
+                    },
+                    ["modules"] = new JArray {
+                        new JObject {
+                            ["id"] = "esc-1", ["type"] = "escalator", ["x"] = 3, ["y"] = -46, ["z"] = 1, ["rot"] = 0,
+                            ["from"] = new JObject { ["x"] = 3, ["y"] = -37, ["z"] = 6 },
+                            ["to"] = new JObject { ["x"] = 3, ["y"] = -46, ["z"] = 1 },
+                            ["cfg"] = new JObject { ["incline"] = 30, ["dir"] = "down", ["width"] = 2 },
+                        },
+                    },
+                    ["lines"] = new JArray(),
+                },
+            }.ToString(Newtonsoft.Json.Formatting.None), new StationSource("escalator ceiling low", ""));
+
+            var lowPlan = StationModulePlacement.Resolve(readLow.Index, new StationPlacementRequest {
+                ToolType = "sign-ceiling",
+                Rotation = 0,
+                Hit = highHit,
+            });
+            Assert.IsFalse(lowPlan.Ok, "low ceiling sign must still collide with escalator headroom");
+            Assert.AreEqual("occupied", lowPlan.Reason);
         }
     }
 }

@@ -1001,7 +1001,12 @@ For elevator (`lift`) signage, stickers, and round push buttons, keep Web (`game
   deleted instead of pulling it upwards to a higher slab) → nearest real
   ceiling underside (unanchored only).
   Use the resolved ceiling for both rendering and collision (`flatEnvelope` /
-  `blockEnvelope` and `StationFootprints.TryClearance(m, index)`), never add
+  `blockEnvelope` and `StationFootprints.TryClearance(m, index)`), sizing
+  non-light/non-vent ceiling-hung envelopes by each family's actual hanging drop
+  (`ceilingHungDrop` / `StationFootprints.CeilingHungDrop`: `cctv` `0.5 m`,
+  `sign` `0.9 m`, `clock` `1.1 m`, `tv`/`monitor` `1.3 m`, rather than a 3 m
+  drop, so overhead props clear escalator/stair landings under full-storey
+  ceilings while still colliding when hung too low into ramp headroom), never add
   raw `occupyingCells` at `m.z` for ceiling-hung modules in `moduleBlockedCells`
   or `StationCellEditPlanning.EnsureEquipmentOwnersAt` (preventing phantom
   floor-anchor refusals), and reconcile affected `(x, y)` columns on placement,

@@ -2,14 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   blockReason,
+  ceilingHungDrop,
   ceilingMountMissing,
   equipmentBlockingCell,
+  equipmentReason,
   flatRoofUnderside,
   hangCeilingLocal,
   hungCeilingAim,
   moduleBlockedCells,
   moduleEnvelope,
   placementBlocked,
+  placementColliders,
   reconcileCeilingAfterEdit,
   reconcileCeilingModules,
   resolveCeilingMount,
@@ -93,7 +96,7 @@ test('stale ceilingAnchored=false on signs, clocks, TVs, CCTV and monitors still
     const modules = [mod]
     const box = moduleEnvelope(mod, modules, cells)
     assert.ok(box, mod.id)
-    assert.equal(box.z0, 3, `${mod.id} reserves below the z=6 ceiling`)
+    assert.equal(box.z0, 6 - ceilingHungDrop(mod), `${mod.id} reserves below the z=6 ceiling`)
     assert.equal(box.z1, 6, `${mod.id} stops at the z=6 ceiling`)
     const level = blockIndex(cells, modules)
     for (const above of [6, 7, 8, 9]) {
@@ -115,7 +118,7 @@ test('a ceiling piece saved at a floor anchor below its real ceiling leaves no p
   const sign = { id: 'sign-ceiling-582', type: 'sign', x: 21, y: -2, z: 1, rot: 0, cfg: { mount: 'ceiling', front: [], back: [] } }
   const modules = [sign]
   const box = moduleEnvelope(sign, modules, cells)
-  assert.deepEqual([box.z0, box.z1], [3, 6])
+  assert.deepEqual([box.z0, box.z1], [6 - ceilingHungDrop(sign), 6])
   const level = blockIndex(cells, modules)
   assert.equal(moduleBlockedCells(modules, 1, cells).has('21,-2,1'), false, 'raw floor anchor cell must not be phantom-blocked')
   assert.equal(blockReason(cells, modules, 21, -2, 1, level).ok, true)
@@ -132,7 +135,7 @@ test('a hanger-mounted ceiling piece reserves beneath its crossbar and never cre
   const modules = [hanger, sign]
   assert.equal(resolveCeilingMount(sign, cells, modules).ceiling, 15.8)
   const box = moduleEnvelope(sign, modules, cells)
-  assert.deepEqual([box.z0, box.z1], [12.8, 15.8])
+  assert.deepEqual([box.z0, box.z1], [15.8 - ceilingHungDrop(sign), 15.8])
   assert.equal(moduleBlockedCells(modules, 11, cells).has('4,-1,11'), false, 'no phantom anchor cell at hanger.z=11')
   assert.equal(blockReason(cells, modules, 4, -1, 15).reason, 'equipment')
   assert.deepEqual(equipmentBlockingCell(modules, 4, -1, 15, cells).map((b) => b.id), ['hanger-roof-249', 'sign-ceiling-254'])
@@ -152,7 +155,7 @@ test('ceilingAnchored=true stays at its authored height even when a higher slab 
   assert.equal(hangCeilingLocal(monitor, cells, modules), 0, 'authored ceilingAnchored stays at m.z + 1 instead of jumping up to z=-16')
   assert.equal(resolveCeilingMount(monitor, cells, modules).support, 'authored-anchor')
   const box = moduleEnvelope(monitor, modules, cells)
-  assert.deepEqual([box.z0, box.z1], [-22, -19])
+  assert.deepEqual([box.z0, box.z1], [-19 - ceilingHungDrop(monitor), -19])
   assert.equal(moduleBlockedCells(modules, -17, cells).has('118,1,-17'), false)
   assert.equal(moduleBlockedCells(modules, -20, cells).has('118,1,-20'), true)
 })
@@ -376,4 +379,32 @@ test('all ceiling-hung prop families (including light, vent, and ceiling monitor
   assert.equal(hangerSupports(roofHanger, { id: 'l-perp', type: 'light', x: 3, y: 2, z: 0, rot: 1, cfg: { variant: 'rectangular', position: 0 } }), false)
   assert.equal(hangerSupports(roofHanger, { id: 'l-off', type: 'light', x: 3, y: 2, z: 0, rot: 0, cfg: { variant: 'rectangular', position: 2 } }), false)
   assert.equal(hangerSupports(roofHanger, { id: 'm-wall', type: 'monitor', x: 3, y: 2, z: 0, rot: 0, w: 3, cfg: { mount: 'wall' } }), false)
+})
+
+test('ceiling-hung props clear an escalator upper landing under a full storey ceiling, but still collide when hung too low', () => {
+  const escalator = {
+    id: 'esc-1',
+    type: 'escalator',
+    x: 3, y: -46, z: 1, rot: 0,
+    from: { x: 3, y: -37, z: 6 },
+    to: { x: 3, y: -46, z: 1 },
+    cfg: { incline: 30, dir: 'down', width: 2 },
+  }
+  const highCeiling = [solid(3, -37, 6), solid(4, -37, 6), solid(3, -37, 11), solid(4, -37, 11)]
+  const families = [
+    { id: 'sign-1', type: 'sign', x: 3, y: -37, z: 6, rot: 0, cfg: { mount: 'ceiling', front: [], back: [] } },
+    { id: 'clock-1', type: 'clock', x: 3, y: -37, z: 6, rot: 0, cfg: {} },
+    { id: 'tv-1', type: 'tv', x: 3, y: -37, z: 6, rot: 0, cfg: {} },
+    { id: 'cctv-1', type: 'cctv', x: 3, y: -37, z: 6, rot: 0, cfg: { variant: 'bullet' } },
+    { id: 'mon-1', type: 'monitor', x: 3, y: -37, z: 6, rot: 0, w: 1, cfg: { mount: 'ceiling' } },
+  ]
+  for (const prop of families) {
+    assert.deepEqual(placementColliders([escalator], prop, highCeiling), [], `${prop.id} clears escalator landing under z=11 ceiling`)
+    assert.equal(equipmentReason(highCeiling, [escalator], prop), '', `${prop.id} allowed over escalator landing`)
+  }
+  // A low slab at z = 9 hangs the sign into the escalator's 8.63 m headroom box (9 - 0.9 = 8.1 < 8.63).
+  const lowCeiling = [solid(3, -37, 6), solid(4, -37, 6), solid(3, -37, 9), solid(4, -37, 9)]
+  const lowSign = { id: 'sign-low', type: 'sign', x: 3, y: -37, z: 6, rot: 0, cfg: { mount: 'ceiling', front: [], back: [] } }
+  assert.deepEqual(placementColliders([escalator], lowSign, lowCeiling).map((m) => m.id), ['esc-1'])
+  assert.equal(equipmentReason(lowCeiling, [escalator], lowSign), 'occupied')
 })

@@ -1426,6 +1426,24 @@ namespace Metro.Build {
         /// <see cref="TryClearance(StationModuleRecord,out StationBox,out string)"/> stays the
         /// document-free box for callers with no index.
         /// </summary>
+        /// <summary>
+        /// Vertical drop, in metres, of each non-light/non-vent ceiling-hung prop below
+        /// its ceiling underside (port of <c>ceilingHungDrop</c> in <c>sim/placement.ts</c>).
+        /// </summary>
+        public static double CeilingHungDrop(StationModuleRecord m) => CeilingHungDrop(m?.Type);
+
+        /// <summary>Type-only overload of <see cref="CeilingHungDrop(StationModuleRecord)"/>.</summary>
+        public static double CeilingHungDrop(string type) {
+            switch (type) {
+                case "cctv": return 0.5;
+                case "sign": return 0.9;
+                case "clock": return 1.1;
+                case "tv":
+                case "monitor": return 1.3;
+                default: return 1.3;
+            }
+        }
+
         public static bool TryClearance(StationModuleRecord m, StationIndex index, out StationBox box, out string unsupported) {
             unsupported = "";
             if (m != null && index != null && !string.Equals(m.Type, "hanger", StringComparison.Ordinal) && IsCeilingHung(m)) {
@@ -1437,7 +1455,8 @@ namespace Metro.Build {
                 }
                 double nominalHung = m.CeilingAnchored ? m.Z + 1 : m.Z + 1 + (m.Type == "monitor" ? 3 : 4);
                 double hungCeiling = StationCeilingAim.ResolveCeilingZ(index, m, nominalHung, out _);
-                box = new StationBox(m.X, m.Y, hungCeiling - 3, m.X + 1, m.Y + 1, hungCeiling);
+                double drop = CeilingHungDrop(m);
+                box = new StationBox(m.X, m.Y, hungCeiling - drop, m.X + 1, m.Y + 1, hungCeiling);
                 return true;
             }
             if (!TryClearance(m, out box, out unsupported)) return false;
@@ -1534,7 +1553,8 @@ namespace Metro.Build {
                 return true;
             }
             if (m.CeilingAnchored && m.Type != "hanger" && IsCeilingHung(m) && m.Type != "light" && m.Type != "vent") {
-                box = new StationBox(m.X, m.Y, z0 - 3, m.X + 1, m.Y + 1, z0);
+                double drop = CeilingHungDrop(m);
+                box = new StationBox(m.X, m.Y, z0 - drop, m.X + 1, m.Y + 1, z0);
                 return true;
             }
             switch (m.Type) {
