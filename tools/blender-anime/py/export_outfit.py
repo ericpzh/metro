@@ -25,6 +25,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bpy
 from mathutils import Vector
 
+from anime_face import (
+    fit_body_position_landmark,
+    replace_head_mesh_with_anime_face,
+)
 from common import (
     BODY_PROPORTIONS,
     MODEL_PUBLIC_ROOT,
@@ -139,18 +143,8 @@ def fit_body_position(
     src_body: str,
     dst_body: str,
 ) -> tuple[float, float, float]:
-    """Proportionally refit a vertex across woman/man/boy/girl body proportions."""
-    if src_body == dst_body:
-        return p_three
-    sp = BODY_PROPORTIONS[src_body]
-    dp = BODY_PROPORTIONS[dst_body]
-    sy = dp["height"] / sp["height"]
-    # Blend torso/limb breadth smoothly toward head breadth above shoulder height
-    head_blend = max(0.0, min(1.0, (p_three[1] / sp["height"] - 0.78) / 0.14))
-    sb = sp["body_breadth"] * (1.0 - head_blend) + sp["head_breadth"] * head_blend
-    db = dp["body_breadth"] * (1.0 - head_blend) + dp["head_breadth"] * head_blend
-    sxz = db / sb
-    return (p_three[0] * sxz, p_three[1] * sy, p_three[2] * sxz)
+    """Piecewise landmark body fitting (0 -> knee -> hip -> shoulder -> chin -> crown)."""
+    return fit_body_position_landmark(p_three, src_body, dst_body)
 
 
 def main() -> None:
@@ -257,6 +251,34 @@ def main() -> None:
             armature_obj=arm_obj,
             material=mat,
         )
+
+        # When refitting to another body (e.g. woman -> man/boy/girl), swap in that exact
+        # target body's reference-matched anime face + ears so man gets the sharp Manekin jaw!
+        if body_key != source_body and body_mesh_obj.vertex_groups.get("Head") is not None:
+            # Detect whether outfit uses 2-zone composite atlas (head U max < 0.30 -> uv_u_scale = 0.5)
+            uv_l = body_mesh_obj.data.uv_layers[0].data
+            hvg = body_mesh_obj.vertex_groups["Head"].index
+            hv_set = {v.index for v in body_mesh_obj.data.vertices if any(g.group == hvg and g.weight > 0.5 for g in v.groups)}
+            h_us = [uv_l[li].uv.x for p in body_mesh_obj.data.polygons if all(vi in hv_set for vi in p.vertices) for li in p.loop_indices]
+            uv_u_scale = 0.5 if (h_us and max(h_us) < 0.32) else 1.0
+            replace_head_mesh_with_anime_face(body_mesh_obj, body_key=body_key, uv_u_scale=uv_u_scale)
+            re_ext = extract_evaluated_mesh_for_anpm([body_mesh_obj], bone_names, default_taper=0.0)
+            write_anpm(
+                anpm_path,
+                positions_three=re_ext["positions"],
+                normals_three=re_ext["normals"],
+                uv0_three=re_ext["uv0"],
+                uv1_three=re_ext["uv1"],
+                skin_indices=re_ext["skin_indices"],
+                skin_weights=re_ext["skin_weights"],
+                triangles=re_ext["triangles"],
+            )
+            var_verts = len(re_ext["positions"])
+            var_tris = len(re_ext["triangles"])
+        else:
+            var_verts = len(fitted_pos)
+            var_tris = len(extracted["triangles"])
+
         export_selected_glb([body_mesh_obj], glb_path, armature_obj=arm_obj)
         exported_files.append(anpm_path.relative_to(STAGING_ROOT).as_posix())
 
@@ -265,8 +287,8 @@ def main() -> None:
             "mesh": anpm_path.relative_to(STAGING_ROOT).as_posix(),
             "atlas": atlas_dest.relative_to(STAGING_ROOT).as_posix(),
             "glb": glb_path.relative_to(STAGING_ROOT).as_posix(),
-            "vertices": len(fitted_pos),
-            "triangles": len(extracted["triangles"]),
+            "vertices": var_verts,
+            "triangles": var_tris,
         }
 
         if not args.no_render and body_key == source_body:

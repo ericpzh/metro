@@ -1195,10 +1195,15 @@ def main() -> None:
         arm = bpy.data.objects.get("Armature")
         mannequin = bpy.data.objects.get("MannequinBody")
 
-        # Resolve base mannequin atlas (tee-shorts) for left-half face/scalp/hands preservation
-        base_entry = next(o for o in manifest["outfitMeshes"] if o["body"] == body_key and o["outfitId"] == "tee-shorts")
+        # Resolve base mannequin atlas (prefer updated anime-face template atlas for left-half face/ears/scalp/hands)
+        template_atlas = TEMPLATES_DIR / f"mannequin-{body_key}_atlas.png"
+        if template_atlas.exists():
+            base_atlas_src = template_atlas
+        else:
+            base_entry = next(o for o in manifest["outfitMeshes"] if o["body"] == body_key and o["outfitId"] == "tee-shorts")
+            base_atlas_src = MODEL_PUBLIC_ROOT / base_entry["atlas"]
         atlas_path = OUTFIT_SRC_DIR / f"{oid}_atlas.png"
-        build_composite_outfit_atlas(MODEL_PUBLIC_ROOT / base_entry["atlas"], atlas_path, spec, size=2048)
+        build_composite_outfit_atlas(base_atlas_src, atlas_path, spec, size=2048)
         mat = create_anime_material(f"OutfitMat_{oid}", image_path=atlas_path, cel_shaded=True)
 
         # Keep current procedural outfit in CurrentReference for comparison

@@ -390,15 +390,24 @@ def main() -> None:
             if not args.no_render and not hat_compressed and body_key == source_body:
                 # Fine inverted-hull cel outline for studio renders (matches WebGL/Unity AnimeOutline)
                 attach_inverted_hull_outline(hair_mesh_obj, thickness=0.0014, ink_color=(0.018, 0.020, 0.032, 1.0))
-                outfit_entry = next(
-                    o for o in manifest["outfitMeshes"]
-                    if o["body"] == body_key and o["outfitId"] == "tee-shorts"
-                )
+                # Prefer the updated reference-matched anime-face mannequin staged by build_templates.py
+                staged_mannequin_mesh = STAGING_ROOT / "outfits" / f"tee-shorts-{body_key}.mesh.bin"
+                staged_mannequin_atlas = STAGING_ROOT / "outfits" / f"tee-shorts-{body_key}.atlas.png"
+                if staged_mannequin_mesh.exists() and staged_mannequin_atlas.exists():
+                    body_mesh_path = staged_mannequin_mesh
+                    body_atlas_path = staged_mannequin_atlas
+                else:
+                    outfit_entry = next(
+                        o for o in manifest["outfitMeshes"]
+                        if o["body"] == body_key and o["outfitId"] == "tee-shorts"
+                    )
+                    body_mesh_path = MODEL_PUBLIC_ROOT / outfit_entry["mesh"]
+                    body_atlas_path = MODEL_PUBLIC_ROOT / outfit_entry["atlas"]
                 body_mat = create_anime_material(
-                    f"BodyMat_{body_key}", MODEL_PUBLIC_ROOT / outfit_entry["atlas"], cel_shaded=True
+                    f"BodyMat_{body_key}", body_atlas_path, cel_shaded=True
                 )
                 body_obj = import_anpm_as_mesh_object(
-                    MODEL_PUBLIC_ROOT / outfit_entry["mesh"],
+                    body_mesh_path,
                     name="MannequinBody",
                     bone_names=bone_names,
                     armature_obj=arm_obj,

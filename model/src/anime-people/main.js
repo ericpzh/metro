@@ -503,12 +503,20 @@ const blenderCompareBoard = createBlenderCompareBoard({
   },
   async onLoadInStudio(req) {
     if (req.kind === 'hair') {
+      const hasStagedOutfit = Boolean(
+        (blenderCatalog?.outfits ?? []).find(o => o.id === spec.outfitId)?.blender?.variants?.[req.body]
+      );
+      const nextOutfitId = hasStagedOutfit ? spec.outfitId : 'tee-shorts';
+      const nextDef = manifest.outfitDefs.find(o => o.id === nextOutfitId);
       spec = {
         ...spec,
         type: 'passenger',
         body: req.body,
         cutIndex: req.cutIndex,
+        outfitId: nextOutfitId,
         hatCompressed: false,
+        bagColorHex: nextDef?.bagColorHex ?? spec.bagColorHex,
+        bagId: nextDef?.supportsBags ? spec.bagId : 'none',
       };
     } else if (req.kind === 'outfit') {
       const def = manifest.outfitDefs.find(o => o.id === req.outfitId);

@@ -284,9 +284,18 @@ export class AnimeCharacterRig {
       else this.bones[parentIdx].add(this.bones[i]);
     }
 
+    // Compute pure rig-local bindInverses at origin so Side-by-Side (±0.46 m) or moving-root
+    // positions never leak into boneInverses when switching bodies mid-session.
+    const savedPos = this.root.position.clone();
+    const savedRot = this.root.rotation.clone();
+    this.root.position.set(0, 0, 0);
+    this.root.rotation.set(0, 0, 0);
     this.root.updateMatrixWorld(true);
     this.skeleton = new T.Skeleton(this.bones);
     this.bindInverses = this.skeleton.boneInverses.map(m => m.clone());
+    this.root.position.copy(savedPos);
+    this.root.rotation.copy(savedRot);
+    this.root.updateMatrixWorld(true);
     this.contactRig = new AnimeContactRig(this.root, this.bones);
 
     this.skeletonHelper = new T.SkeletonHelper(this.bones[0]);

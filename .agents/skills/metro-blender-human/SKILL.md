@@ -10,9 +10,9 @@ Hybrid authoring pipeline that offloads **Phase 1 (Hairstyles)** and **Phase 2 (
 ## Hard Staging Boundary (Not In-Game Until Promoted)
 
 - **Source `.blend` project:** `blender/anime-people/`
-  - `templates/` — Canonical 50-bone mannequins (`mannequin-{woman,man,boy,girl}.blend` + `mannequins-all.blend`) generated from `model/public/anime-people/manifest.json`.
+  - `templates/` — Canonical 50-bone mannequins (`mannequin-{woman,man,boy,girl}.blend`, `mannequin-{body}_atlas.png`, + `mannequins-all.blend`) generated from `model/public/anime-people/manifest.json` and refined by `tools/blender-anime/py/anime_face.py` with reference-matched **Manekina (female)** and **Manekin (male)** anime face shapes (plus youthful `girl`/`boy` variants), sculpted anime ears (mapped to the guaranteed-empty upper-left atlas zone `u ∈ [0.06, 0.22], v_bl ∈ [0.52, 0.66]`), subtle anime nose-shadow ticks, smooth ellipsoid-blended front normals, and preserved upper cranium + `alpha = 0.5` hairline masks.
   - `hair/` — Phase 1 hairstyle source files (`F01.blend`..`F10.blend`, `M01.blend`..`M10.blend`, `<CODE>_hair_atlas.png`, plus `build_f01.py` & `build_all_hairs.py`).
-  - `outfits/` — Phase 2 outfit source files (`<outfitId>.blend` + `2048×2048` `<outfitId>_atlas.png`, plus `build_all_outfits.py` for the 12 proposed swaps).
+  - `outfits/` — Phase 2 outfit source files (`<outfitId>.blend` + `2048×2048` `<outfitId>_atlas.png`, plus `build_all_outfits.py` for the 12 proposed swaps). `export_outfit.py` uses piecewise landmark fitting (`0 -> knee -> hip -> shoulder -> chin -> crown`) and swaps in each target body's reference anime face/ears when refitting unisex outfits across `woman`/`man`/`boy`/`girl`.
 - **Staged export output (gitignored):** `.preview/blender-anime/`
   - `manifest.json` — Live registry of staged Blender hair & outfit candidates (`updatedAt` drives `?v=<timestamp>` cache-busting on all renders, meshes, and atlases in `/anime-people.html`).
   - `hair/*.mesh.bin` (`ANPM` v1) + `*.atlas.png` + `*.glb` + `1024×1024` `renders/hair/<cut-body>/{front,three-quarter,side,back}.png`.
