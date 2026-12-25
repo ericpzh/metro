@@ -346,20 +346,26 @@ test('whole-wall fill keeps a ceiling boundary when an adjacent column has no ce
   assert.equal(finish(1,-2), 'wall.tile', 'an uncovered adjacent column remains connected')
 })
 
-test('whole-wall color reaches the full-block strip partly covered by a thin wall', () => {
-  for (const [face, dx, dy, side] of [['n',0,1,'w'], ['s',0,-1,'w'], ['e',1,0,'s'], ['w',-1,0,'s']]) {
+test('whole-wall color reaches the full-block strip on the same side of a thin wall and stops across it', () => {
+  for (const [face, dx, dy, sameSide, crossSide] of [['n',0,1,'e','w'], ['s',0,-1,'e','w'], ['e',1,0,'n','s'], ['w',-1,0,'n','s']]) {
     const tangent = dx ? [0,1] : [1,0]
     const exposed = { x:0, y:0, z:-5, fill:'solid' }
     const corner = { x:tangent[0], y:tangent[1], z:-5, fill:'solid' }
-    const panel = { x:corner.x+dx, y:corner.y+dy, z:-5, fill:'solid', tags:[`half-wall:${side}`] }
-    const state = toState({ name:'t', seed:1, cells:[exposed,corner,panel], modules:[], lines:[] })
+    // Thin wall on the far half of `corner` leaves `corner`'s near half open to `exposed`.
+    const samePanel = { x:corner.x+dx, y:corner.y+dy, z:-5, fill:'solid', tags:[`half-wall:${sameSide}`] }
+    const sameState = toState({ name:'t', seed:1, cells:[exposed,corner,samePanel], modules:[], lines:[] })
     for (const start of [exposed,corner]) {
-      const filled = fillSurface(state, start.x, start.y, start.z, face, 'wall.tile')
+      const filled = fillSurface(sameState, start.x, start.y, start.z, face, 'wall.tile')
       for (const target of [exposed,corner])
-        assert.equal(filled.cells.find(c => c.x === target.x && c.y === target.y).finish?.[face], 'wall.tile', `${face}: both coplanar surfaces`)
-      assert.equal(filled.cells.find(c => c.tags?.includes(`half-wall:${side}`)).finish?.[face], undefined)
+        assert.equal(filled.cells.find(c => c.x === target.x && c.y === target.y).finish?.[face], 'wall.tile', `${face}: both coplanar surfaces on same side of thin wall`)
+      assert.equal(filled.cells.find(c => c.tags?.includes(`half-wall:${sameSide}`)).finish?.[face], undefined)
     }
-    const solidPanel = { ...panel, tags:undefined }
+    // Thin wall on the near half of `corner` seals the shared edge between `exposed` and `corner`.
+    const crossPanel = { x:corner.x+dx, y:corner.y+dy, z:-5, fill:'solid', tags:[`half-wall:${crossSide}`] }
+    const crossState = toState({ name:'t', seed:1, cells:[exposed,corner,crossPanel], modules:[], lines:[] })
+    assert.equal(fillSurface(crossState, exposed.x, exposed.y, exposed.z, face, 'wall.tile').cells.find(c => c.x === corner.x && c.y === corner.y).finish?.[face], undefined, `${face}: flood must not travel through thin wall into corner`)
+    assert.equal(fillSurface(crossState, corner.x, corner.y, corner.z, face, 'wall.tile').cells.find(c => c.x === exposed.x && c.y === exposed.y).finish?.[face], undefined, `${face}: flood must not travel through thin wall out of corner`)
+    const solidPanel = { ...samePanel, tags:undefined }
     const covered = toState({ name:'t', seed:1, cells:[exposed,corner,solidPanel], modules:[], lines:[] })
     assert.equal(fillSurface(covered, 0, 0, -5, face, 'wall.tile').cells[1].finish?.[face], undefined, `${face}: full obstruction still stops the flood`)
   }
@@ -779,6 +785,68 @@ test('whole-surface ceiling and floor floods do not escape across 45-degree tri-
     'floor cell under tri-plan:s keeps its exposed NW side in the room flood')
   assert.equal(floorPainted.cells.find((c) => c.x === 2 && c.y === 1 && c.z === -5)?.finish?.top, undefined,
     'floor flood must not cross sealed tri-plan:s / tri-plan:n edge')
+
+  // 4. Vertical wall (y=0, x=0..4, z=-4..-1, facing s) split by a perpendicular
+  //    half-wall:w standing in front of it at (2, -1, -4..-1).
+  const vwCells = []
+  for (let x = 0; x <= 4; x++) {
+    for (let z = -4; z <= -1; z++) {
+      vwCells.push({ x, y: 0, z, fill: 'solid', tags: ['wall'] })
+    }
+  }
+  for (let z = -4; z <= -1; z++) {
+    vwCells.push({ x: 2, y: -1, z, fill: 'solid', tags: ['wall', 'half-wall:w'] })
+  }
+  const vwBase = toState({ name: 't', seed: 1, cells: vwCells, modules: [], lines: [] })
+  const vwRight = fillSurface(vwBase, 3, 0, -2, 's', 'wall.enamel')
+  for (const x of [2, 3, 4]) {
+    assert.equal(vwRight.cells.find((c) => c.x === x && c.y === 0 && c.z === -2)?.finish?.s, 'wall.enamel',
+      `east room wall flood must reach exposed column x=${x}`)
+  }
+  for (const x of [0, 1]) {
+    assert.equal(vwRight.cells.find((c) => c.x === x && c.y === 0 && c.z === -2)?.finish?.s, undefined,
+      `east room wall flood must not travel through perpendicular half-wall to x=${x}`)
+  }
+  const vwLeft = fillSurface(vwBase, 0, 0, -2, 's', 'wall.enamel')
+  for (const x of [0, 1]) {
+    assert.equal(vwLeft.cells.find((c) => c.x === x && c.y === 0 && c.z === -2)?.finish?.s, 'wall.enamel',
+      `west wall flood must reach column x=${x}`)
+  }
+  for (const x of [2, 3, 4]) {
+    assert.equal(vwLeft.cells.find((c) => c.x === x && c.y === 0 && c.z === -2)?.finish?.s, undefined,
+      `west wall flood must not travel through perpendicular half-wall to x=${x}`)
+  }
+
+  // 5. Thin-wall inner face (half-wall:n, facing s) split by a perpendicular
+  //    thin wall merged into a 3-quarter compound cut (NW|NE|SW filled) at x=2.
+  const twCells = []
+  for (let x = 0; x <= 4; x++) {
+    for (let z = -4; z <= -1; z++) {
+      twCells.push({
+        x, y: 0, z, fill: 'solid',
+        tags: x === 2 ? ['wall', 'half-wall:n', 'half-wall:w'] : ['wall', 'half-wall:n'],
+      })
+    }
+  }
+  const twBase = toState({ name: 't', seed: 1, cells: twCells, modules: [], lines: [] })
+  const twRight = fillSurface(twBase, 3, 0, -2, 's', 'wall.enamel')
+  for (const x of [2, 3, 4]) {
+    assert.equal(twRight.cells.find((c) => c.x === x && c.y === 0 && c.z === -2)?.finish?.s, 'wall.enamel',
+      `thin-wall inner face east flood must reach x=${x}`)
+  }
+  for (const x of [0, 1]) {
+    assert.equal(twRight.cells.find((c) => c.x === x && c.y === 0 && c.z === -2)?.finish?.s, undefined,
+      `thin-wall inner face east flood must stop at compound-cut T-junction before x=${x}`)
+  }
+  const twLeft = fillSurface(twBase, 0, 0, -2, 's', 'wall.enamel')
+  for (const x of [0, 1]) {
+    assert.equal(twLeft.cells.find((c) => c.x === x && c.y === 0 && c.z === -2)?.finish?.s, 'wall.enamel',
+      `thin-wall inner face west flood must reach x=${x}`)
+  }
+  for (const x of [2, 3, 4]) {
+    assert.equal(twLeft.cells.find((c) => c.x === x && c.y === 0 && c.z === -2)?.finish?.s, undefined,
+      `thin-wall inner face west flood must stop at compound-cut T-junction before x=${x}`)
+  }
 })
 
 test('whole-volume (整块) paints rectangular pillars, walls, and trunks and refuses ambiguous shapes', () => {

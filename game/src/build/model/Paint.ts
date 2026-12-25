@@ -283,6 +283,114 @@ export function progressivePaintBatchSize(batchIndex: number): number {
     : PROGRESSIVE_PAINT_BATCH_SIZES[PROGRESSIVE_PAINT_BATCH_SIZES.length - 1];
 }
 
+/**
+ * Whether a solid occluder cell at `(px, py, pz)` blocks that local point,
+ * accounting for cut shapes and stair/escalator slope cuts that shave the cell
+ * down from above.
+ */
+function occluderContains(
+  shape: CellShape | null,
+  patches: readonly { axis: 'x' | 'y'; lo: number; hi: number; base?: number; x0: number; x1: number; y0: number; y1: number }[] | undefined,
+  px: number,
+  py: number,
+  pz: number,
+): boolean {
+  if (!shapeContains(shape, [px, py, pz])) return false;
+  if (patches) {
+    const eps = 1e-8;
+    for (const p of patches) {
+      if (px < p.x0 - eps || px > p.x1 + eps || py < p.y0 - eps || py > p.y1 + eps) continue;
+      let h = p.lo + (p.hi - p.lo) * (p.axis === 'x' ? px : py);
+      if (p.base !== undefined) h = Math.max(p.base, h);
+      if (pz > h + eps || (pz === 0 && h <= eps)) return false;
+    }
+  }
+  return true;
+}
+
+function slopePatchesFor(
+  slope: ReadonlyMap<number, SlopeCut> | undefined,
+  px: number,
+  py: number,
+  pz: number,
+): readonly { axis: 'x' | 'y'; lo: number; hi: number; base?: number; x0: number; x1: number; y0: number; y1: number }[] | undefined {
+  if (!slope || !Number.isInteger(px) || px < -4095 || px > 4094 ||
+      !Number.isInteger(py) || py < -4095 || py > 4094 ||
+      !Number.isInteger(pz) || pz < -4095 || pz > 4094) return undefined;
+  const cut = slope.get(packKey(px, py, pz));
+  if (!cut) return undefined;
+  return cut.patches ?? [{ axis: cut.axis, lo: cut.lo, hi: cut.hi, ...(cut.base !== undefined ? { base: cut.base } : {}), x0: 0, x1: 1, y0: 0, y1: 1 }];
+}
+
+/**
+ * True when the exposed faces of adjacent cells `(cx, cy, cz)` and
+ * `(cx + dx, cy + dy, cz + dz)` actually meet along their shared cell edge.
+ * Prevents horizontal and vertical surface floods from crossing perpendicular
+ * thin walls, corners, compound cuts, or 45° tri-plan partitions that leave
+ * part of a cell exposed while sealing the edge between the two sides.
+ */
+function sharedFaceEdgeOpen(
+  thin: ReadonlyMap<string, CellShape>,
+  occupied: (x: number, y: number, z: number) => boolean,
+  slope: ReadonlyMap<number, SlopeCut> | undefined,
+  face: Face,
+  step: readonly [number, number, number],
+  vertical: boolean,
+  anchorPlan: TriSide | null,
+  isInset: boolean,
+  cx: number,
+  cy: number,
+  cz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+): boolean {
+  if (anchorPlan) return true;
+  const shapeA = thin.get(cellKey(cx, cy, cz)) ?? null;
+  const shapeB = thin.get(cellKey(cx + dx, cy + dy, cz + dz)) ?? null;
+  const [sx, sy, sz] = step;
+  if (isInset) {
+    for (const t of [0.25, 0.75]) {
+      const solidX = sx !== 0 ? 0.5 - 0.25 * sx : dx !== 0 ? (dx > 0 ? 1 : 0) : t;
+      const solidY = sy !== 0 ? 0.5 - 0.25 * sy : dy !== 0 ? (dy > 0 ? 1 : 0) : t;
+      const solidZ = dz !== 0 ? (dz > 0 ? 1 : 0) : t;
+      const openX = sx !== 0 ? 0.5 + 0.25 * sx : solidX;
+      const openY = sy !== 0 ? 0.5 + 0.25 * sy : solidY;
+      const openA = shapeContains(shapeA, [solidX, solidY, solidZ]) && !shapeContains(shapeA, [openX, openY, solidZ]);
+      if (!openA) continue;
+      const openB = shapeContains(shapeB, [solidX - dx, solidY - dy, solidZ - dz])
+        && !shapeContains(shapeB, [openX - dx, openY - dy, solidZ - dz]);
+      if (openB) return true;
+    }
+    return false;
+  }
+  const slopeA = shapeA?.kind === 'triangle' && triangleSlopeFace(shapeA.triangle, shapeA.side) === face;
+  const slopeB = shapeB?.kind === 'triangle' && triangleSlopeFace(shapeB.triangle, shapeB.side) === face;
+  const occA = !slopeA && occupied(cx + sx, cy + sy, cz + sz);
+  const occB = !slopeB && occupied(cx + dx + sx, cy + dy + sy, cz + dz + sz);
+  if (!shapeA && !shapeB && !occA && !occB) return true;
+  const shapeOccA = occA ? (thin.get(cellKey(cx + sx, cy + sy, cz + sz)) ?? null) : null;
+  const shapeOccB = occB ? (thin.get(cellKey(cx + dx + sx, cy + dy + sy, cz + dz + sz)) ?? null) : null;
+  const patchesOccA = vertical && occA ? slopePatchesFor(slope, cx + sx, cy + sy, cz + sz) : undefined;
+  const patchesOccB = vertical && occB ? slopePatchesFor(slope, cx + dx + sx, cy + dy + sy, cz + dz + sz) : undefined;
+  const samples = vertical && dz === 0 && (patchesOccA || patchesOccB) ? [0.25, 0.75, 0.999] : [0.25, 0.75];
+  for (const t of samples) {
+    const ax = sx !== 0 ? (sx > 0 ? 1 : 0) : dx !== 0 ? (dx > 0 ? 1 : 0) : t;
+    const ay = sy !== 0 ? (sy > 0 ? 1 : 0) : dy !== 0 ? (dy > 0 ? 1 : 0) : t;
+    const az = sz !== 0 ? (sz > 0 ? 1 : 0) : dz !== 0 ? (dz > 0 ? 1 : 0) : t;
+    const openA = (slopeA || shapeContains(shapeA, [ax, ay, az]))
+      && !(occA && occluderContains(shapeOccA, patchesOccA, ax - sx, ay - sy, az - sz));
+    if (!openA) continue;
+    const bx = ax - dx;
+    const by = ay - dy;
+    const bz = az - dz;
+    const openB = (slopeB || shapeContains(shapeB, [bx, by, bz]))
+      && !(occB && occluderContains(shapeOccB, patchesOccB, bx - sx, by - sy, bz - sz));
+    if (openB) return true;
+  }
+  return false;
+}
+
 export function surfaceRegion(
   state: StationState,
   x: number,
@@ -346,36 +454,6 @@ export function surfaceRegion(
       (shape?.kind === 'cuts' && cutInnerFaces(shape.mask).includes(face)) ||
       (isHalfWallShape(shape) && halfWallInnerFace(shape.side) === face);
   };
-  // On horizontal surfaces (ceilings and floors), two exposed neighbours only
-  // belong to one surface when their unoccluded regions actually meet along the
-  // shared cell edge. A thin wall, corner, or 45° tri-plan wall beneath a
-  // ceiling leaves part of each cell exposed while sealing the edge between the
-  // two sides.
-  const sharedEdgeOpen = (cx: number, cy: number, cz: number, dx: number, dy: number): boolean => {
-    if (vertical) return true;
-    const shapeA = thin.get(cellKey(cx, cy, cz)) ?? null;
-    const shapeB = thin.get(cellKey(cx + dx, cy + dy, cz)) ?? null;
-    const slopeA = shapeA?.kind === 'triangle' && triangleSlopeFace(shapeA.triangle, shapeA.side) === face;
-    const slopeB = shapeB?.kind === 'triangle' && triangleSlopeFace(shapeB.triangle, shapeB.side) === face;
-    const [sx, sy, sz] = step;
-    const occA = !slopeA && occupied(cx + sx, cy + sy, cz + sz);
-    const occB = !slopeB && occupied(cx + dx + sx, cy + dy + sy, cz + sz);
-    if (!shapeA && !shapeB && !occA && !occB) return true;
-    const shapeOccA = occA ? (thin.get(cellKey(cx + sx, cy + sy, cz + sz)) ?? null) : null;
-    const shapeOccB = occB ? (thin.get(cellKey(cx + dx + sx, cy + dy + sy, cz + sz)) ?? null) : null;
-    for (const t of [0.25, 0.75]) {
-      const ax = dx !== 0 ? (dx > 0 ? 1 : 0) : t;
-      const ay = dy !== 0 ? (dy > 0 ? 1 : 0) : t;
-      const az = sz > 0 ? 1 : 0;
-      const openA = (slopeA || shapeContains(shapeA, [ax, ay, az])) && !(occA && shapeContains(shapeOccA, [ax, ay, az - sz]));
-      if (!openA) continue;
-      const bx = ax - dx;
-      const by = ay - dy;
-      const openB = (slopeB || shapeContains(shapeB, [bx, by, az])) && !(occB && shapeContains(shapeOccB, [bx, by, az - sz]));
-      if (openB) return true;
-    }
-    return false;
-  };
   if (!exposed(x, y, z)) return { cells: [], overLimit: false };
   const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
   const seen = new Set<string>([cellKey(x, y, z)]);
@@ -388,12 +466,14 @@ export function surfaceRegion(
     : FACE_PLANE[face];
   while (head < queue.length) {
     const [cx, cy, cz] = queue[head++];
+    const curInset = inset(cx, cy, cz);
     for (const [dx, dy, dz] of plane) {
       const nx = cx + dx;
       const ny = cy + dy;
       const nz = cz + dz;
       const k = cellKey(nx, ny, nz);
-      if (seen.has(k) || !exposed(nx, ny, nz) || inset(cx, cy, cz) !== inset(nx, ny, nz) || !sharedEdgeOpen(cx, cy, cz, dx, dy)) continue;
+      if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz) ||
+        !sharedFaceEdgeOpen(thin, occupied, slope, face, step, vertical, anchorPlan, curInset, cx, cy, cz, dx, dy, dz)) continue;
       seen.add(k);
       queue.push([nx, ny, nz]);
       if (seen.size > limit) return { cells: queue, overLimit: true };
@@ -467,31 +547,6 @@ export function surfaceRegionProgressive(
       (shape?.kind === 'cuts' && cutInnerFaces(shape.mask).includes(face)) ||
       (isHalfWallShape(shape) && halfWallInnerFace(shape.side) === face);
   };
-  const sharedEdgeOpen = (cx: number, cy: number, cz: number, dx: number, dy: number): boolean => {
-    if (vertical) return true;
-    const shapeA = thin.get(cellKey(cx, cy, cz)) ?? null;
-    const shapeB = thin.get(cellKey(cx + dx, cy + dy, cz)) ?? null;
-    const slopeA = shapeA?.kind === 'triangle' && triangleSlopeFace(shapeA.triangle, shapeA.side) === face;
-    const slopeB = shapeB?.kind === 'triangle' && triangleSlopeFace(shapeB.triangle, shapeB.side) === face;
-    const [sx, sy, sz] = step;
-    const occA = !slopeA && occupied(cx + sx, cy + sy, cz + sz);
-    const occB = !slopeB && occupied(cx + dx + sx, cy + dy + sy, cz + sz);
-    if (!shapeA && !shapeB && !occA && !occB) return true;
-    const shapeOccA = occA ? (thin.get(cellKey(cx + sx, cy + sy, cz + sz)) ?? null) : null;
-    const shapeOccB = occB ? (thin.get(cellKey(cx + dx + sx, cy + dy + sy, cz + sz)) ?? null) : null;
-    for (const t of [0.25, 0.75]) {
-      const ax = dx !== 0 ? (dx > 0 ? 1 : 0) : t;
-      const ay = dy !== 0 ? (dy > 0 ? 1 : 0) : t;
-      const az = sz > 0 ? 1 : 0;
-      const openA = (slopeA || shapeContains(shapeA, [ax, ay, az])) && !(occA && shapeContains(shapeOccA, [ax, ay, az - sz]));
-      if (!openA) continue;
-      const bx = ax - dx;
-      const by = ay - dy;
-      const openB = (slopeB || shapeContains(shapeB, [bx, by, az])) && !(occB && shapeContains(shapeOccB, [bx, by, az - sz]));
-      if (openB) return true;
-    }
-    return false;
-  };
   if (!exposed(x, y, z)) return { overLimit: false, anchorExposed: false };
   const limit = maxCells > 0 ? maxCells : MAX_PAINT_CELLS;
   const seen = new Set<string>([cellKey(x, y, z)]);
@@ -508,12 +563,14 @@ export function surfaceRegionProgressive(
   while (head < queue.length) {
     if ((head & 63) === 0 && isCancelled?.()) return { overLimit: false, anchorExposed: true };
     const [cx, cy, cz] = queue[head++];
+    const curInset = inset(cx, cy, cz);
     for (const [dx, dy, dz] of plane) {
       const nx = cx + dx;
       const ny = cy + dy;
       const nz = cz + dz;
       const k = cellKey(nx, ny, nz);
-      if (seen.has(k) || !exposed(nx, ny, nz) || inset(cx, cy, cz) !== inset(nx, ny, nz) || !sharedEdgeOpen(cx, cy, cz, dx, dy)) continue;
+      if (seen.has(k) || !exposed(nx, ny, nz) || curInset !== inset(nx, ny, nz) ||
+        !sharedFaceEdgeOpen(thin, occupied, slope, face, step, vertical, anchorPlan, curInset, cx, cy, cz, dx, dy, dz)) continue;
       seen.add(k);
       const cell: [number, number, number] = [nx, ny, nz];
       batch.push(cell);

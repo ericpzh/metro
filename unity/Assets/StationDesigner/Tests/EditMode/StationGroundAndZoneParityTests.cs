@@ -1526,6 +1526,66 @@ namespace Metro.EditModeTests {
                 "floor cell under tri-plan:s keeps its exposed NW side in the room flood");
             CollectionAssert.DoesNotContain(floorRegion, new StationCellKey(2, 1, -5),
                 "floor flood must not cross sealed tri-plan:s / tri-plan:n edge");
+
+            // 4. Vertical wall (y=0, x=0..4, z=-4..-1, facing s) split by a perpendicular
+            //    half-wall:w standing in front of it at (2, -1, -4..-1).
+            var vw = new StationPaintSnapshot { VirtualGround = false, LevelBase = 0, StoreyHeight = 5 };
+            for (int x = 0; x <= 4; x++)
+                for (int z = -4; z <= -1; z++)
+                    vw.Add(x, 0, z, true, new[] { "wall" });
+            for (int z = -4; z <= -1; z++)
+                vw.Add(2, -1, z, true, new[] { "wall", "half-wall:w" });
+            vw.Index();
+
+            var vwRight = StationFinishEdits.FloodRegion(vw, new StationCellKey(3, 0, -2), StationFace.S);
+            foreach (var x in new[] { 2, 3, 4 })
+                CollectionAssert.Contains(vwRight, new StationCellKey(x, 0, -2),
+                    $"east room wall flood must reach exposed column x={x}");
+            foreach (var x in new[] { 0, 1 })
+                CollectionAssert.DoesNotContain(vwRight, new StationCellKey(x, 0, -2),
+                    $"east room wall flood must not travel through perpendicular half-wall to x={x}");
+
+            var vwLeft = StationFinishEdits.FloodRegion(vw, new StationCellKey(0, 0, -2), StationFace.S);
+            foreach (var x in new[] { 0, 1 })
+                CollectionAssert.Contains(vwLeft, new StationCellKey(x, 0, -2),
+                    $"west wall flood must reach column x={x}");
+            foreach (var x in new[] { 2, 3, 4 })
+                CollectionAssert.DoesNotContain(vwLeft, new StationCellKey(x, 0, -2),
+                    $"west wall flood must not travel through perpendicular half-wall to x={x}");
+
+            var progRight = new HashSet<StationCellKey> { new StationCellKey(3, 0, -2) };
+            StationFinishEdits.FloodRegionProgressive(
+                vw, new StationCellKey(3, 0, -2), StationFace.S,
+                batch => { foreach (var c in batch) progRight.Add(c); },
+                () => false, out var progOver, out var progExposed);
+            Assert.IsFalse(progOver);
+            Assert.IsTrue(progExposed);
+            CollectionAssert.AreEquivalent(vwRight, progRight,
+                "progressive vertical wall flood must match FloodRegion exactly");
+
+            // 5. Thin-wall inner face (half-wall:n, facing s) split by a perpendicular
+            //    thin wall merged into a 3-quarter compound cut (NW|NE|SW filled) at x=2.
+            var tw = new StationPaintSnapshot { VirtualGround = false, LevelBase = 0, StoreyHeight = 5 };
+            for (int x = 0; x <= 4; x++)
+                for (int z = -4; z <= -1; z++)
+                    tw.Add(x, 0, z, true, x == 2 ? new[] { "wall", "half-wall:n", "half-wall:w" } : new[] { "wall", "half-wall:n" });
+            tw.Index();
+
+            var twRight = StationFinishEdits.FloodRegion(tw, new StationCellKey(3, 0, -2), StationFace.S);
+            foreach (var x in new[] { 2, 3, 4 })
+                CollectionAssert.Contains(twRight, new StationCellKey(x, 0, -2),
+                    $"thin-wall inner face east flood must reach x={x}");
+            foreach (var x in new[] { 0, 1 })
+                CollectionAssert.DoesNotContain(twRight, new StationCellKey(x, 0, -2),
+                    $"thin-wall inner face east flood must stop at compound-cut T-junction before x={x}");
+
+            var twLeft = StationFinishEdits.FloodRegion(tw, new StationCellKey(0, 0, -2), StationFace.S);
+            foreach (var x in new[] { 0, 1 })
+                CollectionAssert.Contains(twLeft, new StationCellKey(x, 0, -2),
+                    $"thin-wall inner face west flood must reach x={x}");
+            foreach (var x in new[] { 2, 3, 4 })
+                CollectionAssert.DoesNotContain(twLeft, new StationCellKey(x, 0, -2),
+                    $"thin-wall inner face west flood must stop at compound-cut T-junction before x={x}");
         }
 
         [Test]

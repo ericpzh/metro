@@ -147,10 +147,12 @@ sim/    ->  sim/ only                (zero external packages, DOM, three, or rea
     through `subMenuForTool(tool, moduleType, paintBase)` (`app/rail/helpers.ts`) so
     picking or switching a material finish (in both Web and Unity) collapses the prior
     finish's drawer and opens `paint:<baseFinishId>` while still letting a second click on
-    the active tile toggle it closed (`PaintFolder.tsx`, guarded by `rail-families.test.mjs`). Horizontal `surfaceRegion`/`fillSurface`
-    (`build/model/Paint.ts`) and Unity `StationFinishEdits.FloodRegion` require an open
-    shared cell edge (`shapeContains` / `StationCellRules.Contains`) so ceiling/floor
-    floods never cross sealed 45° `tri-plan` or `half-wall` partitions. `volumeFaces` /
+    the active tile toggle it closed (`PaintFolder.tsx`, guarded by `rail-families.test.mjs`). Horizontal and vertical `surfaceRegion`/`surfaceRegionProgressive`/`fillSurface`
+    (`build/model/Paint.ts` `sharedFaceEdgeOpen`) and Unity `StationFinishEdits.FloodRegion`/
+    `FloodRegionProgressive` (`SharedFaceEdgeOpen`) require an open shared cell edge
+    (`shapeContains` / `StationCellRules.Contains`, honoring stair/escalator slope cuts and
+    inset thin-wall T-junctions) so ceiling, floor, and wall floods never cross sealed 45°
+    `tri-plan`, `half-wall`, corner, or compound-cut partitions. `volumeFaces` /
     `fillVolume` (Unity `VolumeFaces` / `StationPaintMode.Volume`) greedily extrude the
     nearest full-block rectangular cuboid vertically (stopping at air, slabs, or stepped
     layers), painting only exposed exterior faces and refusing non-rectangular XY

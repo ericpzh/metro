@@ -1139,36 +1139,6 @@ namespace Metro.Build {
             var groundIsSurface = face == StationFace.Bottom && anchor.Z == StationPaintSnapshot.GroundZ;
             bool Occupied(StationCellKey key) =>
                 (!ceilings.Contains(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
-            bool SharedEdgeOpen(StationCellKey current, StationCellKey next, int dx, int dy) {
-                if (vertical) return true;
-                var shapeA = snapshot.ShapeAt(current);
-                var shapeB = snapshot.ShapeAt(next);
-                var slopeA = shapeA.IsTriangle && StationCellRules.TriangleSlopeFace(shapeA.Triangle, shapeA.Side) == face;
-                var slopeB = shapeB.IsTriangle && StationCellRules.TriangleSlopeFace(shapeB.Triangle, shapeB.Side) == face;
-                var occKeyA = new StationCellKey(current.X + stepX, current.Y + stepY, current.Z + stepZ);
-                var occKeyB = new StationCellKey(next.X + stepX, next.Y + stepY, next.Z + stepZ);
-                var occA = !slopeA && Occupied(occKeyA);
-                var occB = !slopeB && Occupied(occKeyB);
-                if (shapeA.IsFull && shapeB.IsFull && !occA && !occB) return true;
-                var shapeOccA = occA ? snapshot.ShapeAt(occKeyA) : StationCellShape.Full;
-                var shapeOccB = occB ? snapshot.ShapeAt(occKeyB) : StationCellShape.Full;
-                var az = stepZ > 0 ? 1d : 0d;
-                var occZ = az - stepZ;
-                for (int s = 0; s < 2; s++) {
-                    var t = s == 0 ? 0.25 : 0.75;
-                    var ax = dx != 0 ? (dx > 0 ? 1d : 0d) : t;
-                    var ay = dy != 0 ? (dy > 0 ? 1d : 0d) : t;
-                    var openA = (slopeA || StationCellRules.Contains(shapeA, new StationCellPoint(ax, ay, az)))
-                        && !(occA && StationCellRules.Contains(shapeOccA, new StationCellPoint(ax, ay, occZ)));
-                    if (!openA) continue;
-                    var bx = ax - dx;
-                    var by = ay - dy;
-                    var openB = (slopeB || StationCellRules.Contains(shapeB, new StationCellPoint(bx, by, az)))
-                        && !(occB && StationCellRules.Contains(shapeOccB, new StationCellPoint(bx, by, occZ)));
-                    if (openB) return true;
-                }
-                return false;
-            }
             bool Exposed(StationCellKey key) {
                 if (vertical && StationFloors.Band(key.Z, snapshot.Floors, snapshot.LevelBase, snapshot.StoreyHeight) != anchorBand) return false;
                 if (vertical) {
@@ -1201,7 +1171,7 @@ namespace Metro.Build {
                     if (seen.Contains(next)) continue;
                     if (!Exposed(next)) continue;
                     if (InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
-                    if (!SharedEdgeOpen(current, next, dx, dy)) continue;
+                    if (!SharedFaceEdgeOpen(snapshot, Occupied, face, stepX, stepY, stepZ, vertical, anchorIsPlan, inset, current, next, dx, dy, dz)) continue;
                     seen.Add(next);
                     result.Add(next);
                     if (seen.Count > limit) {
@@ -1251,36 +1221,6 @@ namespace Metro.Build {
             var groundIsSurface = face == StationFace.Bottom && anchor.Z == StationPaintSnapshot.GroundZ;
             bool Occupied(StationCellKey key) =>
                 (!ceilings.Contains(key) && snapshot.HasExplicitSolid(key)) || snapshot.IsVirtualGround(key);
-            bool SharedEdgeOpen(StationCellKey current, StationCellKey next, int dx, int dy) {
-                if (vertical) return true;
-                var shapeA = snapshot.ShapeAt(current);
-                var shapeB = snapshot.ShapeAt(next);
-                var slopeA = shapeA.IsTriangle && StationCellRules.TriangleSlopeFace(shapeA.Triangle, shapeA.Side) == face;
-                var slopeB = shapeB.IsTriangle && StationCellRules.TriangleSlopeFace(shapeB.Triangle, shapeB.Side) == face;
-                var occKeyA = new StationCellKey(current.X + stepX, current.Y + stepY, current.Z + stepZ);
-                var occKeyB = new StationCellKey(next.X + stepX, next.Y + stepY, next.Z + stepZ);
-                var occA = !slopeA && Occupied(occKeyA);
-                var occB = !slopeB && Occupied(occKeyB);
-                if (shapeA.IsFull && shapeB.IsFull && !occA && !occB) return true;
-                var shapeOccA = occA ? snapshot.ShapeAt(occKeyA) : StationCellShape.Full;
-                var shapeOccB = occB ? snapshot.ShapeAt(occKeyB) : StationCellShape.Full;
-                var az = stepZ > 0 ? 1d : 0d;
-                var occZ = az - stepZ;
-                for (int s = 0; s < 2; s++) {
-                    var t = s == 0 ? 0.25 : 0.75;
-                    var ax = dx != 0 ? (dx > 0 ? 1d : 0d) : t;
-                    var ay = dy != 0 ? (dy > 0 ? 1d : 0d) : t;
-                    var openA = (slopeA || StationCellRules.Contains(shapeA, new StationCellPoint(ax, ay, az)))
-                        && !(occA && StationCellRules.Contains(shapeOccA, new StationCellPoint(ax, ay, occZ)));
-                    if (!openA) continue;
-                    var bx = ax - dx;
-                    var by = ay - dy;
-                    var openB = (slopeB || StationCellRules.Contains(shapeB, new StationCellPoint(bx, by, az)))
-                        && !(occB && StationCellRules.Contains(shapeOccB, new StationCellPoint(bx, by, occZ)));
-                    if (openB) return true;
-                }
-                return false;
-            }
             bool Exposed(StationCellKey key) {
                 if (vertical && StationFloors.Band(key.Z, snapshot.Floors, snapshot.LevelBase, snapshot.StoreyHeight) != anchorBand) return false;
                 if (vertical) {
@@ -1319,7 +1259,7 @@ namespace Metro.Build {
                     if (seen.Contains(next)) continue;
                     if (!Exposed(next)) continue;
                     if (InsetSurface(snapshot.ShapeAt(next), face) != inset) continue;
-                    if (!SharedEdgeOpen(current, next, dx, dy)) continue;
+                    if (!SharedFaceEdgeOpen(snapshot, Occupied, face, stepX, stepY, stepZ, vertical, anchorIsPlan, inset, current, next, dx, dy, dz)) continue;
                     seen.Add(next);
                     batch.Add(next);
                     if (seen.Count > limit) {
@@ -1342,6 +1282,86 @@ namespace Metro.Build {
             if (batch.Count > 0 && (isCancelled == null || !isCancelled())) {
                 onBatch?.Invoke(batch);
             }
+        }
+
+        static bool OccluderContains(StationCellShape shape, StationSlopePatch[] patches, double px, double py, double pz) {
+            if (!StationCellRules.Contains(shape, new StationCellPoint(px, py, pz))) return false;
+            if (patches != null) {
+                const double eps = 1e-8;
+                for (var i = 0; i < patches.Length; i++) {
+                    var p = patches[i];
+                    if (px < p.X0 - eps || px > p.X1 + eps || py < p.Y0 - eps || py > p.Y1 + eps) continue;
+                    var h = p.Lo + (p.Hi - p.Lo) * (p.Axis == 'x' ? px : py);
+                    if (p.HasBase) h = Math.Max(p.Base, h);
+                    if (pz > h + eps || (pz == 0d && h <= eps)) return false;
+                }
+            }
+            return true;
+        }
+
+        static bool SharedFaceEdgeOpen(
+            StationPaintSnapshot snapshot,
+            Func<StationCellKey, bool> occupied,
+            StationFace face,
+            int stepX,
+            int stepY,
+            int stepZ,
+            bool vertical,
+            bool anchorIsPlan,
+            bool isInset,
+            StationCellKey current,
+            StationCellKey next,
+            int dx,
+            int dy,
+            int dz) {
+            if (anchorIsPlan) return true;
+            var shapeA = snapshot.ShapeAt(current);
+            var shapeB = snapshot.ShapeAt(next);
+            if (isInset) {
+                for (int s = 0; s < 2; s++) {
+                    var t = s == 0 ? 0.25 : 0.75;
+                    var solidX = stepX != 0 ? 0.5 - 0.25 * stepX : dx != 0 ? (dx > 0 ? 1d : 0d) : t;
+                    var solidY = stepY != 0 ? 0.5 - 0.25 * stepY : dy != 0 ? (dy > 0 ? 1d : 0d) : t;
+                    var solidZ = dz != 0 ? (dz > 0 ? 1d : 0d) : t;
+                    var openX = stepX != 0 ? 0.5 + 0.25 * stepX : solidX;
+                    var openY = stepY != 0 ? 0.5 + 0.25 * stepY : solidY;
+                    var openA = StationCellRules.Contains(shapeA, new StationCellPoint(solidX, solidY, solidZ))
+                        && !StationCellRules.Contains(shapeA, new StationCellPoint(openX, openY, solidZ));
+                    if (!openA) continue;
+                    var openB = StationCellRules.Contains(shapeB, new StationCellPoint(solidX - dx, solidY - dy, solidZ - dz))
+                        && !StationCellRules.Contains(shapeB, new StationCellPoint(openX - dx, openY - dy, solidZ - dz));
+                    if (openB) return true;
+                }
+                return false;
+            }
+            var slopeA = shapeA.IsTriangle && StationCellRules.TriangleSlopeFace(shapeA.Triangle, shapeA.Side) == face;
+            var slopeB = shapeB.IsTriangle && StationCellRules.TriangleSlopeFace(shapeB.Triangle, shapeB.Side) == face;
+            var occKeyA = new StationCellKey(current.X + stepX, current.Y + stepY, current.Z + stepZ);
+            var occKeyB = new StationCellKey(next.X + stepX, next.Y + stepY, next.Z + stepZ);
+            var occA = !slopeA && occupied(occKeyA);
+            var occB = !slopeB && occupied(occKeyB);
+            if (shapeA.IsFull && shapeB.IsFull && !occA && !occB) return true;
+            var shapeOccA = occA ? snapshot.ShapeAt(occKeyA) : StationCellShape.Full;
+            var shapeOccB = occB ? snapshot.ShapeAt(occKeyB) : StationCellShape.Full;
+            var patchesOccA = vertical && occA ? snapshot.SlopePatchesAt(occKeyA) : null;
+            var patchesOccB = vertical && occB ? snapshot.SlopePatchesAt(occKeyB) : null;
+            var sampleCount = vertical && dz == 0 && (patchesOccA != null || patchesOccB != null) ? 3 : 2;
+            for (int s = 0; s < sampleCount; s++) {
+                var t = s == 0 ? 0.25 : s == 1 ? 0.75 : 0.999;
+                var ax = stepX != 0 ? (stepX > 0 ? 1d : 0d) : dx != 0 ? (dx > 0 ? 1d : 0d) : t;
+                var ay = stepY != 0 ? (stepY > 0 ? 1d : 0d) : dy != 0 ? (dy > 0 ? 1d : 0d) : t;
+                var az = stepZ != 0 ? (stepZ > 0 ? 1d : 0d) : dz != 0 ? (dz > 0 ? 1d : 0d) : t;
+                var openA = (slopeA || StationCellRules.Contains(shapeA, new StationCellPoint(ax, ay, az)))
+                    && !(occA && OccluderContains(shapeOccA, patchesOccA, ax - stepX, ay - stepY, az - stepZ));
+                if (!openA) continue;
+                var bx = ax - dx;
+                var by = ay - dy;
+                var bz = az - dz;
+                var openB = (slopeB || StationCellRules.Contains(shapeB, new StationCellPoint(bx, by, bz)))
+                    && !(occB && OccluderContains(shapeOccB, patchesOccB, bx - stepX, by - stepY, bz - stepZ));
+                if (openB) return true;
+            }
+            return false;
         }
 
         static bool IsPlanSlope(StationCellShape shape, StationFace face, out StationWallSide side) {
