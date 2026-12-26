@@ -139,6 +139,9 @@ export class TrainViewport {
     this.currentStock = null;
     this.currentMeta = { triangles: 0, meshes: 0, doors: 0, clips: [] };
     this.camFlight = null;
+    this._moveForward = new THREE.Vector3();
+    this._moveRight = new THREE.Vector3();
+    this._moveDelta = new THREE.Vector3();
 
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(container);
@@ -455,6 +458,34 @@ export class TrainViewport {
   snapshotDataUrl() {
     this.renderer.render(this.scene, this.camera);
     return this.renderer.domElement.toDataURL('image/png');
+  }
+
+  moveByInput(forward, right, up, dt, boost = false) {
+    if (!forward && !right && !up) return false;
+    this.camFlight = null;
+
+    this.camera.getWorldDirection(this._moveForward);
+    this._moveForward.y = 0;
+    if (this._moveForward.lengthSq() < 1e-6) this._moveForward.set(0, 0, -1);
+    else this._moveForward.normalize();
+
+    this._moveRight.crossVectors(this._moveForward, this.camera.up).normalize();
+
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    const baseSpeed = Math.min(18, Math.max(2.5, dist * 0.55));
+    const speed = baseSpeed * (boost ? 2.5 : 1);
+
+    this._moveDelta.set(0, 0, 0);
+    if (forward) this._moveDelta.addScaledVector(this._moveForward, forward);
+    if (right) this._moveDelta.addScaledVector(this._moveRight, right);
+    if (up) this._moveDelta.y += up;
+    if (this._moveDelta.lengthSq() > 1) this._moveDelta.normalize();
+    this._moveDelta.multiplyScalar(speed * dt);
+
+    this.camera.position.add(this._moveDelta);
+    this.controls.target.add(this._moveDelta);
+    if (this.onCameraChange) this.onCameraChange(this.camera.position, this.controls.target);
+    return true;
   }
 
   tick(dt) {

@@ -61,6 +61,7 @@ function applyTrainsLocale() {
   setCheckText('chk-cutaway', '剖切车顶', 'Cutaway Roof');
   setCheckText('chk-wireframe', '线框', 'Wireframe');
   setCheckText('chk-dark', '深色背景', 'Dark Studio');
+  setText('#status', 'WASD / QE 移动 · 拖拽旋转 · 右键平移 · 滚轮缩放', 'WASD / QE to move · Drag to orbit · Right-drag to pan · Scroll to zoom');
 }
 applyTrainsLocale();
 
@@ -607,13 +608,32 @@ document.getElementById('btn-inspect').onclick = () => handleInspectPart(state.p
 document.getElementById('btn-promote').onclick = () => handlePromotePart(state.partSlug);
 document.getElementById('wb-refresh').onclick = fetchCatalog;
 
-// Keyboard shortcuts
+// Keyboard shortcuts + WASD / QE camera movement
+const heldKeys = new Set();
+const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+let shiftHeld = false;
+
 window.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Shift') { shiftHeld = true; return; }
+  if (state.pageView === 'studio' && MOVE_CODES.has(e.code)) {
+    heldKeys.add(e.code);
+    e.preventDefault();
+    return;
+  }
   if (e.key === ' ') { e.preventDefault(); playBtn.click(); }
   else if (e.key === 'r' || e.key === 'R') document.getElementById('btn-reset-cam').click();
   else if (e.key === '[') document.querySelector('.step-btn[data-dir="-1"]')?.click();
   else if (e.key === ']') document.querySelector('.step-btn[data-dir="1"]')?.click();
+});
+window.addEventListener('keyup', e => {
+  if (e.key === 'Shift') shiftHeld = false;
+  heldKeys.delete(e.code);
+});
+window.addEventListener('blur', () => { heldKeys.clear(); shiftHeld = false; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { heldKeys.clear(); shiftHeld = false; }
 });
 
 // Animation loop
@@ -621,6 +641,14 @@ let lastTs = performance.now();
 function frame(ts) {
   const dt = Math.min(0.1, (ts - lastTs) / 1000);
   lastTs = ts;
+  if (state.pageView === 'studio' && heldKeys.size > 0) {
+    const fwd = (heldKeys.has('KeyW') || heldKeys.has('ArrowUp') ? 1 : 0)
+      - (heldKeys.has('KeyS') || heldKeys.has('ArrowDown') ? 1 : 0);
+    const right = (heldKeys.has('KeyD') || heldKeys.has('ArrowRight') ? 1 : 0)
+      - (heldKeys.has('KeyA') || heldKeys.has('ArrowLeft') ? 1 : 0);
+    const up = (heldKeys.has('KeyE') ? 1 : 0) - (heldKeys.has('KeyQ') ? 1 : 0);
+    primaryVp.moveByInput(fwd, right, up, dt, shiftHeld);
+  }
   if (state.doorPlaying) {
     state.doorPhase += dt * 0.5 * state.doorDir; // 2s full cycle matching sim TRAIN_DOOR_TRAVEL
     if (state.doorPhase >= 1) {
