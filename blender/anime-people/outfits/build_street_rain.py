@@ -1729,10 +1729,19 @@ def build_street_rain_body(body_key: str, out_stem: str) -> dict[str, Any]:
         yf, yb, rx = body.torso_draped(z, ease_x=ease_x, ease_front=ease_f, ease_back=ease_b, waist_fill=waist_fill)
         # For female long A-line autumn coat, flare gracefully below the hips over the layered skirt!
         if not is_male and z < hips_z:
-            t_fl = _sstep(hips_z, z_coat_hem, z)
-            rx = max(rx, 0.132 * s + 0.054 * s * t_fl)
-            yf = min(yf, -0.104 * s - 0.044 * s * t_fl)
-            yb = max(yb, 0.124 * s + 0.046 * s * t_fl)
+            # Follow the actual dress loft, including pleat crests. Leave room
+            # for the 11 mm lining, turned placket and the cardigan's own folds.
+            # Continue the flare through the tucked waist instead of tracing
+            # the hidden step at the top of the dress.
+            drop = hips_z - z
+            for _, level, width, front, back, pleat, _ in skirt_specs:
+                if level < z_coat_hem - 0.025 * s:
+                    continue
+                t = drop / (hips_z - level)
+                clearance = pleat + 0.018 * s
+                rx = max(rx, (1 - t) * 0.134 * s + t * (width + clearance))
+                yf = min(yf, (1 - t) * -0.109 * s + t * (front - clearance))
+                yb = max(yb, (1 - t) * 0.126 * s + t * (back + clearance))
         elif is_male and z < hips_z:
             t_fl = _sstep(hips_z, z_coat_hem, z)
             rx = max(rx, x_outer_top_leg + 0.014 * s + 0.010 * s * t_fl)
@@ -2269,6 +2278,11 @@ def build_street_rain_body(body_key: str, out_stem: str) -> dict[str, Any]:
         ef_p = (0.002 if not is_male else 0.004) * s - top_tuck
         eb_p = (0.003 if not is_male else 0.012) * s - top_tuck
         yf, yb, rx = body.torso_draped(z, ease_x=ex_p, ease_front=ef_p, ease_back=eb_p, waist_fill=0.02)
+        if not is_male:
+            # Tuck the concealed tights inside the fitted corset and skirt seam.
+            rx *= 0.82
+            yf *= 0.84
+            yb *= 0.84
         if is_male and iv < len(pelv_zs) - 1:
             t_up = pelv_vs[iv] / 0.72
             rx = max(rx, x_outer_top_leg - (0.005 * s) * (t_up ** 1.35))
@@ -2335,6 +2349,11 @@ def build_street_rain_body(body_key: str, out_stem: str) -> dict[str, Any]:
                             bc.y + yc - math.sin(-math.pi + 2.0 * math.pi * iu / float(n_lu)) * ry_h, z_l))
                     for iu in range(n_lu)
                 ]
+                # Release the tuck above the first exposed thigh section.
+                tuck = _sstep(z_crotch - 0.14 * s, z_crotch - 0.045 * s, z_l)
+                for p in ring:
+                    p.x *= 1.0 - 0.22 * tuck
+                    p.y *= 1.0 - 0.18 * tuck
                 leg_rings.append(ring)
                 leg_vs.append(v_uv)
         else:

@@ -1,0 +1,206 @@
+import { DynamicDrawUsage, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { Surface, blend } from './contact-surface.js';
+
+// In the hips' bind frame, a posed thigh can displace a patch of cloth
+// without pitching the whole front or lifting the opposite hem.
+export class GarmentContact {
+  constructor(source, skeleton, hip, profile) {
+    this.source = source;
+    this.geometry = profile ? source.clone() : source;
+    this.skeleton = skeleton;
+    this.hip = hip;
+    const s = this.scale = hip / 0.972;
+    this.matrices = skeleton.bones.map(() => new Matrix4());
+    this.skin = new Matrix4();
+    this.frame = new Matrix4();
+    this.point = new Vector3();
+    this.core = [];
+    this.arms = [[], []];
+    this.sides = [1, -1].map(() => new Surface(0.008 * s, hip - 0.34 * s, 86, 0.45));
+    this.legs = [];
+    this.panels = [];
+    if (profile) {
+      this.geometry.attributes.position.setUsage(DynamicDrawUsage);
+      // Long cloth bridges the bend from thigh to shin. Spread knee contact
+      // across that bend, keeping short pleats close to the advancing thigh.
+      const overKnee = MathUtils.smoothstep((hip - profile.hemY) / profile.thighLen, 1, 1.2);
+      this.depth = new Surface(0.008 * s, hip - 0.96 * s, 125, MathUtils.lerp(1.2, 0.75, overKnee));
+      this.push = new Surface(0.008 * s, hip - 0.96 * s, 125, 0.55);
+    }
+    const { position, skinIndex, skinWeight } = source.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const b = skinIndex.getX(i), y = (position.getY(i) - hip) / s;
+      if (b === 12 || b === 16 || b === 11 || b === 15) {
+        this.arms[b < 15 ? 0 : 1].push(i);
+      }
+      const leg = b >= 5 && b <= 10;
+      const cloth = b <= 1 || b === 20 || b === 21;
+      if (y > -0.35 && y < 0.27 && (leg || cloth)) this.core.push(i);
+      if (!profile || y > 0.02) continue;
+      // Keep complete shin edges. Their lower endpoints can be below the
+      // bind hem even when a bent knee brings the edge inside the dress.
+      if (leg) this.legs.push(i);
+      if (!cloth) continue;
+      for (let k = 4 * i; k < 4 * i + 4; k++) {
+        if ((skinIndex.array[k] === 20 || skinIndex.array[k] === 21) && skinWeight.array[k] > 0) {
+          this.panels.push(i);
+          break;
+        }
+      }
+    }
+    if (this.push) {
+      this.samples = new Float32Array(position.array.length);
+      this.legEdges = edges(source, this.legs, s);
+      this.minY = profile.hemY - 0.05 * s;
+      // Suppressed outlines also mark inset linings and turned returns.
+      // They follow the exterior but must not inflate it by their full inset.
+      this.shell = this.panels.filter(i => source.attributes.uv1.getY(i) < 0.99);
+      this.panelEdges = edges(source, this.shell.length ? this.shell : this.panels, s);
+    }
+  }
+
+  owns(geo) {
+    return geo === this.geometry && geo !== this.source;
+  }
+
+  dispose() {
+    if (this.owns(this.geometry)) this.geometry.dispose();
+  }
+
+  reset() {
+    if (!this.active) return;
+    const pos = this.geometry.attributes.position;
+    pos.array.set(this.source.attributes.position.array);
+    pos.needsUpdate = true;
+    this.active = false;
+  }
+
+  posed(i) {
+    const attrs = this.geometry.attributes;
+    return this.point.fromBufferAttribute(attrs.position, i)
+      .applyMatrix4(blend(this.skin, this.matrices, attrs, i));
+  }
+
+  fit(rig) {
+    const { bones, boneInverses } = this.skeleton;
+    if (this.push) {
+      for (const i of [20, 21]) {
+        bones[i].quaternion.identity();
+        bones[i].updateMatrixWorld(true);
+      }
+    }
+    this.frame.multiplyMatrices(bones[0].matrixWorld, boneInverses[0]).invert();
+    for (let i = 0; i < bones.length; i++) {
+      this.matrices[i].multiplyMatrices(this.frame, bones[i].matrixWorld).multiply(boneInverses[i]);
+    }
+    if (this.push) this.drape();
+    for (const side of this.sides) side.data.fill(0);
+    for (const i of this.core) {
+      const p = this.posed(i);
+      this.sides[p.x > 0 ? 0 : 1].deposit(p.z, p.y, Math.abs(p.x));
+    }
+    this.clearArm(rig.left, 0);
+    this.clearArm(rig.right, 1);
+  }
+
+  clearArm({ arm, side }, index) {
+    const surface = this.sides[index], s = this.scale;
+    surface.spread();
+    const shoulder = new Vector3().setFromMatrixPosition(arm.matrixWorld).applyMatrix4(this.frame);
+    let angle = 0;
+    for (const i of this.arms[index]) {
+      const p = this.posed(i);
+      const reach = shoulder.y - p.y;
+      if (reach < 0.17 * s) continue; // welded armhole, not free cloth
+      const gap = surface.at(p.z, p.y) + 0.015 * s - side * p.x;
+      angle = Math.max(angle, gap / reach);
+    }
+    if (!angle) return;
+    const q = new Quaternion();
+    const axis = new Vector3(0, 0, 1).applyQuaternion(q.copy(this.skeleton.bones[1].quaternion).invert());
+    arm.quaternion.premultiply(q.setFromAxisAngle(axis, side * Math.min(angle, 0.25)));
+    arm.updateMatrixWorld(true);
+  }
+
+  drape() {
+    const dst = this.geometry.attributes.position, src = this.source.attributes.position;
+    dst.array.set(src.array);
+    for (const i of this.legs) this.posed(i).toArray(this.samples, 3 * i);
+    this.project(0, 2);
+    this.project(2, 0);
+    this.active = true;
+    dst.needsUpdate = true;
+  }
+
+  // First clear the side seams, then use the resulting panel width to
+  // find the front and rear folds actually touched by a leg.
+  project(axis, across) {
+    const { depth, push, scale: s, hip } = this;
+    const dst = this.geometry.attributes.position.array;
+    const lateral = axis === 0;
+    const margin = (lateral ? 0.016 : 0.020) * s;
+    for (const sign of [1, -1]) {
+      depth.data.fill(0);
+      push.data.fill(0);
+      sampleEdges(this.legEdges, this.samples, (x, y, z) => {
+        if (y < this.minY) return;
+        depth.deposit(lateral ? z : x, y, sign * (lateral ? x : z));
+      });
+      depth.spread();
+      sampleEdges(this.panelEdges, dst, (x, y, z) => {
+        const u = lateral ? z : x, r = sign * (lateral ? x : z);
+        if (lateral ? r > 0.08 * s && Math.abs(u) < 0.058 * s : r > 0.038 * s) {
+          push.deposit(u, y, depth.at(u, y) + margin - r);
+        }
+      });
+      push.spread();
+      // Relax the field over neighbouring pleats. A narrow leg crest should
+      // support a continuous fold across adjacent rings.
+      const a = push.data, w = push.cols;
+      for (let pass = 0; pass < 4; pass++) {
+        depth.data.set(a);
+        const b = depth.data;
+        for (let i = w; i < a.length - w; i++) {
+          a[i] = (b[i - 1] + b[i + 1] + b[i - w] + b[i + w] + 2 * b[i]) / 6;
+        }
+      }
+      for (const i of this.panels) {
+        const u = dst[i * 3 + across], y = dst[i * 3 + 1], r = sign * dst[i * 3 + axis];
+        if (r <= 0) continue;
+        const shift = push.at(u, y) * MathUtils.smoothstep(hip - y, 0, 0.075 * s);
+        dst[i * 3 + axis] += sign * shift * MathUtils.smoothstep(r, 0, (lateral ? 0.12 : 0.06) * s);
+      }
+    }
+  }
+}
+
+// Fix subdivision counts in the bind pose so the sample pattern cannot
+// switch between frames as cloth stretches.
+function edges(source, ids, scale) {
+  const indices = source.index.array, pos = source.attributes.position;
+  const a = new Vector3(), b = new Vector3();
+  const active = new Set(ids), result = [], seen = new Set();
+  for (let k = 0; k < indices.length; k++) {
+    const i = indices[k], j = indices[k % 3 === 2 ? k - 2 : k + 1];
+    if (!active.has(i) || !active.has(j)) continue;
+    const key = Math.min(i, j) * pos.count + Math.max(i, j);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, j);
+    result.push(3 * i, 3 * j, Math.ceil(a.distanceTo(b) / (0.008 * scale)));
+  }
+  return result;
+}
+
+function sampleEdges(edges, a, visit) {
+  for (let k = 0; k < edges.length; k += 3) {
+    const i = edges[k], j = edges[k + 1];
+    const dx = a[j] - a[i], dy = a[j + 1] - a[i + 1], dz = a[j + 2] - a[i + 2];
+    const n = edges[k + 2];
+    for (let m = 0; m < n; m++) {
+      const t = (m + 0.5) / n;
+      visit(a[i] + dx * t, a[i + 1] + dy * t, a[i + 2] + dz * t);
+    }
+  }
+}

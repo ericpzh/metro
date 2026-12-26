@@ -8,6 +8,7 @@ import {
 } from './material.js';
 import { hairColorByKey } from './generator.js';
 import { AnimeContactRig } from './contact-rig.js';
+import { GarmentContact } from './garment-contact.js';
 import { HairContact } from './hair-contact.js';
 import { fitBagGeometryToOutfit } from './bag-fit.js';
 import { BagArmContact } from './bag-arm-pose.js';
@@ -292,6 +293,8 @@ export class AnimeCharacterRig {
   }
 
   _clearMeshes() {
+    this.garmentContact?.dispose();
+    this.garmentContact = null;
     this.hairContact?.geometry.dispose();
     this.hairContact = null;
     this.bagArmContact = null;
@@ -466,16 +469,19 @@ export class AnimeCharacterRig {
       applyTintHexToMaterial(m, '#ffffff');
     }
 
-    this.bodyMesh = this._makeSkinned(bodyGeo, this.bodyMat, 'AnimeBody', true);
-    this.bodyOutline = this._makeSkinned(bodyGeo, this.bodyOutlineMat, 'AnimeBodyOutline', false);
-    this.bodyOutline.visible = this.showOutline;
     this._skirtProfile = this._analyzeSkirtGeometry(bodyGeo);
-    this._clearSkirtHands = Boolean(overrides?.outfitMeshUrl && this._skirtProfile && spec.type === 'passenger');
+    if (overrides?.outfitMeshUrl && spec.type === 'passenger') {
+      this.garmentContact = new GarmentContact(bodyGeo, this.skeleton, this.bindPositions[0].y, this._skirtProfile);
+    }
+    const fittedBody = this.garmentContact?.geometry ?? bodyGeo;
+    this.bodyMesh = this._makeSkinned(fittedBody, this.bodyMat, 'AnimeBody', true);
+    this.bodyOutline = this._makeSkinned(fittedBody, this.bodyOutlineMat, 'AnimeBodyOutline', false);
+    this.bodyOutline.visible = this.showOutline;
     this._skirtState = this._skirtProfile ? this._createSkirtState() : null;
 
     if (hairGeo) {
       if (overrides?.hairMeshUrl && overrides?.outfitMeshUrl) {
-        this.hairContact = new HairContact(hairGeo, bodyGeo, this.skeleton,
+        this.hairContact = new HairContact(hairGeo, fittedBody, this.skeleton,
           spec.hatCompressed, this.bodyDef.baseHeightMetres);
         this.root.updateMatrixWorld(true);
         this.hairContact.update();
@@ -500,7 +506,7 @@ export class AnimeCharacterRig {
       this.bagMesh = this._makeSkinned(finalBagGeo, this.bagMat, 'AnimeBag', true);
       this.bagOutline = this._makeSkinned(finalBagGeo, this.bagOutlineMat, 'AnimeBagOutline', false);
       this.bagOutline.visible = this.showOutline;
-      this.bagArmContact = new BagArmContact(bodyGeo, finalBagGeo, spec.bagId, this.skeleton, this.bindPositions[0].y);
+      this.bagArmContact = new BagArmContact(fittedBody, finalBagGeo, spec.bagId, this.skeleton, this.bindPositions[0].y);
     }
 
     this.currentSpec = { ...spec };
@@ -614,10 +620,16 @@ export class AnimeCharacterRig {
     this.root.updateMatrixWorld(true);
 
     const poseName = poseMeta.name;
-    // Start free arm swings outside flared skirts. Contact IK still owns any targeted hand.
-    if (this._clearSkirtHands && (poseName === 'Idle' || poseName.startsWith('Walk'))) {
-      this._clearSkirtSwing(this.contactRig.left);
-      this._clearSkirtSwing(this.contactRig.right);
+    // Free swings yield to clothing before IK takes ownership of targeted hands.
+    const freeSwing = this.garmentContact && (poseName === 'Idle' || poseName.startsWith('Walk'));
+    if (freeSwing) {
+      this.garmentContact.fit(this.contactRig);
+      if (this._skirtProfile) {
+        this._clearSkirtSwing(this.contactRig.left);
+        this._clearSkirtSwing(this.contactRig.right);
+      }
+    } else {
+      this.garmentContact?.reset();
     }
 
     // Apply Unity's live AnimeContactRig / StationStaffWorkPoser layer (28 finger bones + wrist orient + 2-bone IK).
@@ -647,7 +659,7 @@ export class AnimeCharacterRig {
         hand.wrist.updateWorldMatrix(false, true);
       }
     }
-    if (this._skirtProfile) {
+    if (this._skirtProfile && !freeSwing) {
       const seatHandledByMorph = Boolean(this.bodyMesh?.geometry.userData.drape) && /^(Sit|Toilet)/.test(poseName);
       if (!seatHandledByMorph) {
         this._solveSkirtContactPhysics(poseMeta, poseSample.floats, poseSample.strideFloats, poseSample.t);
@@ -1159,7 +1171,8 @@ export class AnimeCharacterRig {
         metalness: 0.0,
         side: T.DoubleSide,
       });
-      const geometry = srcMesh === this.hairMesh && this.hairContact ? srcMesh.geometry.clone() : srcMesh.geometry;
+      const dynamic = (srcMesh === this.hairMesh && this.hairContact) || this.garmentContact?.owns(srcMesh.geometry);
+      const geometry = dynamic ? srcMesh.geometry.clone() : srcMesh.geometry;
       const m = new T.SkinnedMesh(geometry, mat);
       if (srcMesh.morphTargetInfluences) m.morphTargetInfluences = srcMesh.morphTargetInfluences.slice();
       m.name = name;

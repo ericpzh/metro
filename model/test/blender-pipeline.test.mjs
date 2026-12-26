@@ -135,6 +135,41 @@ function stagedRig() {
   return { manifest, staging, rig: new AnimeCharacterRig(store) };
 }
 
+test('walking folds follow the advancing thigh locally and release on seek', {
+  skip: !existsSync(resolve(STAGING_ROOT, 'outfits', 'blue-navy-skirt-woman.mesh.bin')),
+}, async () => {
+  const { manifest, staging, rig } = stagedRig();
+  const outfitId = 'blue-navy-skirt';
+  const spec = generateAnimePerson(manifest, { type: 'passenger', body: 'woman', outfitId, bagId: 'none' });
+  await rig.applySpec(spec, null, { outfitMeshUrl: staging.outfits[outfitId].variants.woman.mesh });
+  const { source, panels, legs, shell } = rig.garmentContact;
+  const rest = source.attributes.position, posed = rig.bodyMesh.geometry.attributes.position;
+  assert.notEqual(rest, posed);
+  assert.equal(rig.bodyOutline.geometry.attributes.position, posed);
+  const original = rest.array.slice();
+  const hem = rig._skirtProfile.hemY;
+  for (const side of [1, -1]) {
+    rig.sampleClip('Walk', side === 1 ? 0 : rig.clipMap.get('Walk').duration / 2);
+    rig.root.updateMatrixWorld(true);
+    assert.equal(posedCrossings(rig.bodyMesh, shell)(rig.bodyMesh, legs), 0);
+    let leading = 0, trailing = 0;
+    for (const i of panels) {
+      assert.equal(posed.getY(i), rest.getY(i), 'keep waist and hem height');
+      if (rest.getY(i) > hem + 0.02 || rest.getZ(i) < 0.05 || Math.abs(rest.getX(i)) < 0.05) continue;
+      const displacement = posed.getZ(i) - rest.getZ(i);
+      if (side * rest.getX(i) > 0) leading = Math.max(leading, displacement);
+      else trailing = Math.max(trailing, displacement);
+    }
+    assert.ok(leading > 0.02 && trailing < leading / 2, 'one thigh cannot drive both sides');
+  }
+  const repeat = posed.array.slice();
+  rig.sampleClip('Sit', 4);
+  assert.deepEqual(posed.array, original);
+  rig.sampleClip('Walk', rig.clipMap.get('Walk').duration / 2);
+  assert.deepEqual(posed.array, repeat);
+  assert.deepEqual(rest.array, original);
+});
+
 const flaredSwaps = ['rose-slate-skirt', 'burgundy-sand', 'olive-charcoal', 'street-rain', 'sage-stone', 'navy-sand'];
 test('Phase 2 staged hand swings clear skirts at idle and all three walking speeds', {
   skip: !flaredSwaps.every(id => ['woman', 'girl'].every(body =>
