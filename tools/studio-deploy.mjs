@@ -225,27 +225,39 @@ async function syncR2Assets({ bucket, dryRun, force, concurrency }) {
   let nextIndex = 0;
   let completed = 0;
 
+  async function uploadWithRetry(item, maxAttempts = 4) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await execFileAsync(
+          process.execPath,
+          [
+            cli,
+            'r2',
+            'object',
+            'put',
+            `${bucket}/${item.key}`,
+            '--file',
+            item.filePath,
+            '--content-type',
+            item.contentType,
+            '--remote',
+          ],
+          { cwd: REPO_ROOT, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
+        );
+        return;
+      } catch (err) {
+        if (attempt === maxAttempts) throw err;
+        await new Promise(r => setTimeout(r, 800 * attempt));
+      }
+    }
+  }
+
   async function worker() {
     while (true) {
       const idx = nextIndex++;
       if (idx >= toUpload.length) return;
       const item = toUpload[idx];
-      await execFileAsync(
-        process.execPath,
-        [
-          cli,
-          'r2',
-          'object',
-          'put',
-          `${bucket}/${item.key}`,
-          '--file',
-          item.filePath,
-          '--content-type',
-          item.contentType,
-          '--remote',
-        ],
-        { cwd: REPO_ROOT, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
-      );
+      await uploadWithRetry(item);
       bucketCache[item.key] = { sha256: item.sha256, size: item.size };
       completed++;
       if (completed % 25 === 0 || completed === toUpload.length) {
