@@ -58,3 +58,50 @@ test('a closed cap constrains both rim and crown while an open visor leaves the 
     assert.equal(fitted.getZ(2), hair.attributes.position.getZ(2));
   }
 });
+
+test('forward-reaching arm sleeves do not displace front or back hair', () => {
+  const bones = Array.from({ length: 16 }, () => new Bone());
+  bones[0].add(bones[1]);
+  bones[1].add(bones[2], bones[11], bones[15]);
+  bones[2].position.y = 1.372;
+  bones[2].add(bones[3], bones[4]);
+  bones[11].position.set(0.14, 1.30, 0);
+  bones[15].position.set(-0.14, 1.30, 0);
+  bones[0].updateMatrixWorld(true);
+  const rig = new Skeleton(bones);
+
+  // Front sidelock (+Z) and back tail (-Z) hanging clear of the torso.
+  const hair = geometry([
+    [0.11, 1.24, 0.06],
+    [-0.11, 1.24, 0.06],
+    [0.11, 1.34, -0.02],
+  ], 4);
+  const original = hair.attributes.position.array.slice();
+  // Sleeve vertices weighted to LeftArm (11) / RightArm (15) hanging in bind pose.
+  const sleeve = new BufferGeometry();
+  sleeve.setAttribute('position', new Float32BufferAttribute([
+    0.14, 1.12, 0.02,
+    -0.14, 1.12, 0.02,
+    -0.12, 1.15, 0.03,
+  ], 3));
+  sleeve.setAttribute('skinIndex', new Float32BufferAttribute([
+    11, 0, 0, 0,
+    15, 0, 0, 0,
+    15, 0, 0, 0,
+  ], 4));
+  sleeve.setAttribute('skinWeight', new Float32BufferAttribute([
+    1, 0, 0, 0,
+    1, 0, 0, 0,
+    1, 0, 0, 0,
+  ], 4));
+  sleeve.setAttribute('uv', new Float32BufferAttribute([0.7, 0, 0.7, 0, 0.7, 0], 2));
+  sleeve.setIndex([0, 1, 2]);
+
+  const solver = new HairContact(hair, sleeve, rig, false, 1.644);
+  // Reach both arms straight forward (like StaffCheckout scanning / tapping register).
+  bones[11].rotation.x = -Math.PI / 2;
+  bones[15].rotation.x = -Math.PI / 2;
+  bones[0].updateMatrixWorld(true);
+  solver.update();
+  assert.deepEqual(solver.geometry.attributes.position.array, original);
+});

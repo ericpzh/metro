@@ -105,10 +105,13 @@ export class HairContact {
         if (y < rim + 0.15 * headSize && r > 0.36 * headSize) innerRadius = Math.min(innerRadius, r);
       }
       if (y < headY - 0.45 * scale || y > headY + 0.10 * scale || Math.abs(x) > 0.28 * scale) continue;
+      // Only torso/shoulder-seam cloth (Hips, Chest) belongs in the torso height field.
+      // Free arm sleeves (LeftArm/RightArm) cantilever forward into empty air during
+      // reaching poses (e.g. StaffCheckout) and would project as a solid chest wall.
       let weight = 0;
       for (let k = i * 4; k < i * 4 + 4; k++) {
         const b = skinIndex.array[k];
-        if (b === 0 || b === 1 || b === 11 || b === 15) weight += skinWeight.array[k];
+        if (b === 0 || b === 1) weight += skinWeight.array[k];
       }
       if (weight > 0.35) this.clothIds.push(i);
     }
