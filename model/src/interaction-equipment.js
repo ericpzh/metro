@@ -55,8 +55,8 @@ export function createInteractionEquipment(scene,{softBody=false}={}){
    if(softBody){washStep=new THREE.Group();washStep.name='child-wash-step';root.add(washStep);const top=box(.46,.05,.48,0x9a8062);top.name='child-wash-platform';top.position.set(0,.255,.12);washStep.add(top);for(const x of [-.18,.18])for(const z of [-.06,.30]){const leg=box(.04,.23,.04,0x756451);leg.position.set(x,.115,z);washStep.add(leg)}washStep.visible=false;}
   }
   if(id==='toilet'){
-   const toilet=build(CubicleModel,'cubicle',{},[0,0,-.03],0);
-   seatSurface=toilet.children.find(n=>n.geometry?.type==='TorusGeometry');
+   const toilet=build(CubicleModel,'cubicle',{},[0,0,-.26],0,{preview:false});
+   seatSurface=toilet.children.find(n=>n.name==='toilet-seat'||n.geometry?.type==='TorusGeometry');
    // Cutaway inspection retains the actual sanitary fixture.
    toilet.traverse(n=>{if(['cubicle-partition','cubicle-door','cubicle-header','cubicle-jamb'].includes(n.name)||Math.abs(n.position.x)>.29)n.visible=false});
   }

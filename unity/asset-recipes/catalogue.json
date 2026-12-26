@@ -4807,7 +4807,7 @@
           1.9775
         ]
       },
-      "triangles": 5688,
+      "triangles": 12400,
       "materials": [
         "cubicleCeramic",
         "cubiclePartition",
@@ -4884,17 +4884,17 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.22,
-          -0.3836,
-          0.015
+          -0.1895,
+          -0.2047,
+          0
         ],
         "max": [
-          0.22,
-          0.3975,
-          0.8295
+          0.178,
+          0.392,
+          0.745
         ]
       },
-      "triangles": 3052,
+      "triangles": 9764,
       "materials": [
         "cubicleCeramic",
         "cubicleSeat",

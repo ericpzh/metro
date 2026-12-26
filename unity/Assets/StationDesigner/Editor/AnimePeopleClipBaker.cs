@@ -367,11 +367,12 @@ namespace Metro.Editor {
                     float stride = (isChild ? (float)PassengerAppearance.ChildHorizontalScale : 1f) * 1.288f * scale;
                     Walk(walkCycle, stride);
                 } else {
+                    bool toilet = action == "Toilet";
                     float weight = Sin(t * 2f - .5f) * (waiting ? .020f : .006f) * (1f - sit);
-                    float bench = action == "Toilet" ? .43f : .49f;
+                    float bench = toilet ? .411f : .49f;
                     float targetHipY = Min(hipsRest.y - .032f, bench + .109f * ratio);
-                    float back = -.205f * ratio;
-                    float front = seat ? .11f * ratio : 0f;
+                    float back = (toilet ? -.335f : -.205f) * ratio;
+                    float front = toilet ? .050f * ratio : seat ? .11f * ratio : 0f;
                     pelvis.localPosition = new Vector3(
                         weight,
                         Lerp(hipsRest.y - .007f + .003f * Cos(2f * t), targetHipY, sit),
@@ -385,12 +386,13 @@ namespace Metro.Editor {
                         float s = 2f * i - 1f;
                         float step = seat ? SmoothStep(0f, 1f, InverseLerp(.02f, .15f, Min(cycle, 1f - cycle) - i * .038f)) : 0f;
                         float lift = .032f * Sin(PI * step);
-                        float z = Lerp(front + s * (rail ? .012f : .030f), .21f * ratio + s * .020f, step);
+                        float standStagger = toilet ? .015f : rail ? .012f : .030f;
+                        float z = Lerp(front + s * standStagger, (toilet ? .09f : .21f) * ratio + s * .020f, step);
                         float sole = ankleY + lift;
                         if (seat) {
                             float thigh = J(Sides[i] + "Leg").localPosition.magnitude;
                             float shin = J(Sides[i] + "Foot").localPosition.magnitude;
-                            z = Lerp(z, back + thigh + .020f + s * .016f, sit);
+                            z = Lerp(z, back + thigh + (toilet ? -.020f * ratio : .020f) + s * .016f, sit);
                             sole = Lerp(sole, Max(ankleY, targetHipY - .012f * ratio - shin), sit);
                         }
                         PlaceFoot(i, new Vector3(s * .078f * ratio, sole, z), Quaternion.Euler(0f, s * 6f, 0f));

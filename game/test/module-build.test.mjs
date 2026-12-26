@@ -1008,7 +1008,7 @@ const PIECES = [
   ['货架', palette('shelf'), 26, '0.96×0.503×1.9'],
   ['办公桌', palette('desk'), 56, '0.98×0.965×1.22'],
   ['收银台', palette('checkout'), 45, '1×0.881×1.393'],
-  ['厕所隔间', palette('cubicle'), 31, '1.07×1.064×1.978'],
+  ['厕所隔间', palette('cubicle'), 45, '1.07×1.064×1.978'],
   ['洗手池', palette('sink'), 22, '1×0.58×0.476'],
   ['镜子 1×1', palette('mirror'), 8, '1×0.032×1'],
   ['垃圾桶', palette('bin'), 32, '0.88×0.42×0.95'],
@@ -3068,7 +3068,10 @@ test('standalone toilet keeps the fixture without cubicle walls or door', () => 
   group.traverse(part => names.push(part.name))
   assert.ok(!names.some(name => name.startsWith('cubicle-') || name === 'passenger-swing-door'))
   assert.equal(group.userData.swingDoors, undefined)
-  assert.ok(new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3()).z > 0.8)
+  const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3())
+  assert.ok(size.z > 0.7 && size.z < 0.8, `human-scale standalone toilet height (${size.z.toFixed(3)} m)`)
+  assert.ok(size.x > 0.3 && size.x < 0.4, `human-scale standalone toilet width (${size.x.toFixed(3)} m)`)
+  assert.ok(size.y > 0.55 && size.y < 0.65, `human-scale standalone toilet depth (${size.y.toFixed(3)} m)`)
   disposeObject(group)
 })
 

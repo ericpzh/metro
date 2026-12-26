@@ -419,6 +419,22 @@ perforated benches place three individual seats on a two-cell footprint. Keep th
 passenger stop poses aligned in `sim/benches.ts`, `BenchModel.ts`, and `StationActivityStops.cs`.
 Use `game/test/bench-model.test.mjs` and Unity `RuntimeCatalogueAssetTests` for these changes.
 
+For restroom cubicles and standalone toilets (`cubicle` / `cubicle-toilet`), keep the
+human-scale close-coupled WC in `CubicleModel.ts` (`0.368 × 0.597 × 0.745 m` overall within
+the 1 × 1 m footprint, single continuous pedestal-to-bowl shell, rear tank-support deck,
+base flange with floor bolt caps, recessed side flanks with S-bend trapway relief, broad
+contoured oval seat ring `toilet-seat` with `0.411 m` top / `-0.205 m` front rim, raised oval
+seat cover clear of the cistern lid, and left-side chrome trip lever) in sync with passenger
+stop/animation poses (`activityStops.ts` / `StationActivityStops.cs` `localY = -0.26`,
+`AnimePeopleClipBaker.cs` `Toilet` seat `0.411 m` / `back = -0.335 * ratio` / `front = 0.050 * ratio`,
+`seated-garment.js` / `bag-arm-pose.js` / `AnimeContactRig.cs` seat height `0.411` & rim front
+`-0.055`, `interaction-equipment.js` `{preview: false}` at `[0, 0, -0.26]`, and
+`AnimePeopleStudioCapture.cs` at `(0, 0, -0.26)` yaw `180°`). Export deterministic GLBs via
+`tools/unity-assets/export-opening.mjs` + `export-model-tiers.mjs --only opening`, rebuild
+Unity `Cubicle,CubicleToilet` tiers via `metro-unity.ps1 build-model-tiers`, refresh menu
+thumbnails (`MENU_BASE_IDS=cubicle,cubicle-toilet`), and resync clips via
+`npm run sync:anime-people -- --rebuild-unity` whenever `AnimePeopleClipBaker.cs` changes.
+
 For free-standing swing doors (`door`), keep the width (`窄`/`宽`, 1 m single leaf / 2 m double
 leaf via `Tab`) and height (`短`/`长`, 2 m default / 3 m via `Shift+Tab`, `DOOR_HEIGHTS = [2, 3]`,
 `cfg.height` omitted at 2 m, panel height `1.99 / 2.99 m`, vertical `DimensionArt` mark) in sync

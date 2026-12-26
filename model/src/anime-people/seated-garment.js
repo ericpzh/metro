@@ -88,8 +88,8 @@ export class SeatedGarment {
       }
     }
     const toilet = clip.startsWith('Toilet');
-    const seat = contact?.seatHeight ?? (toilet ? 0.458 : 0.490);
-    const front = contact?.seatFront ?? (toilet ? 0.194 : 0.105);
+    const seat = contact?.seatHeight ?? (toilet ? 0.411 : 0.490);
+    const front = contact?.seatFront ?? (toilet ? -0.055 : 0.105);
     const origin = bones[0].position;
     const length = bones[6].position.length();
     const radius = bones[5].position.x;

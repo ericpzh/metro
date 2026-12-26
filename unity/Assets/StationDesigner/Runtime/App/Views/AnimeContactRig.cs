@@ -182,14 +182,14 @@ namespace Metro.App.Views {
                 carry.rotation = keepCarry;
             }
 
-            public void PlaceSeatedHandheldBag(bool isPurse, float scale, float benchTopY, float seatBlend) {
+            public void PlaceSeatedHandheldBag(bool isPurse, float scale, float benchTopY, float seatBlend, bool isToilet = false) {
                 // Place handheld handbag/purse cleanly beside the outer thigh/skirt resting ON TOP OF
-                // the bench slats via relaxed-elbow 2-bone arm IK while keeping the curled grip locked.
+                // the seat surface via relaxed-elbow 2-bone arm IK while keeping the curled grip locked.
                 float bagBodyH = (isPurse ? 0.145f : 0.195f) * scale;
                 float handleRise = (isPurse ? 0.055f : 0.072f) * scale;
                 float outX = (isPurse ? 0.215f : 0.232f) * scale;
                 float targetY = benchTopY + 0.004f + bagBodyH + handleRise;
-                float targetZ = 0.055f * scale;
+                float targetZ = (isToilet ? -0.115f : 0.055f) * scale;
                 var target = new Vector3(side * outX, targetY, targetZ);
                 var pole = new Vector3(side * 0.22f, -0.78f, -0.58f);
                 rig.Solve(arm, fore, wrist, target, pole, seatBlend);
@@ -390,7 +390,7 @@ namespace Metro.App.Views {
             if (seatBlend <= 1e-4f) return;
 
             float scale = hipHeight / 0.972f;
-            float benchTopY = isToilet ? 0.432f : 0.492f;
+            float benchTopY = isToilet ? 0.412f : 0.492f;
             if (bag is "crossbody-left" or "crossbody-right" or "shoulder-left" or "shoulder-right") {
                 if (b.Length > 19 && b[19] != null) {
                     int side = bag.EndsWith("-left", System.StringComparison.Ordinal) ? -1 : 1;
@@ -408,7 +408,7 @@ namespace Metro.App.Views {
             if (bag is "handbag-left" or "handbag-right" or "purse-left" or "purse-right") {
                 bool isLeft = bag.EndsWith("-left", System.StringComparison.Ordinal);
                 bool isPurse = bag.StartsWith("purse-", System.StringComparison.Ordinal);
-                (isLeft ? left : right).PlaceSeatedHandheldBag(isPurse, scale, benchTopY, seatBlend);
+                (isLeft ? left : right).PlaceSeatedHandheldBag(isPurse, scale, benchTopY, seatBlend, isToilet);
             }
         }
 

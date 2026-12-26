@@ -23,13 +23,17 @@ function tierTurned(g: THREE.Group, mat: THREE.Material, profile: number[][], x:
   return mesh
 }
 
-function tierRing(g: THREE.Group, mat: THREE.Material, x: number, y: number, z: number, radius: number, tube: number, sx = 1, sy = 1): THREE.Mesh {
-  if (isHighDetail()) return fixtureRing(g, mat, x, y, z, radius, tube, sx, sy)
+function tierRing(g: THREE.Group, mat: THREE.Material, x: number, y: number, z: number, radius: number, tube: number, sx = 1, sy = 1, sz = 0.65): THREE.Mesh {
+  if (isHighDetail()) {
+    const mesh = fixtureRing(g, mat, x, y, z, radius, tube, sx, sy)
+    mesh.scale.set(sx, sy, sz)
+    return mesh
+  }
   const geo = isLowDetail()
     ? new THREE.TorusGeometry(radius, tube, 4, 8)
     : new THREE.TorusGeometry(radius, tube, 6, 20)
   const mesh = new THREE.Mesh(geo, mat)
-  mesh.scale.set(sx, sy, 0.65)
+  mesh.scale.set(sx, sy, sz)
   mesh.position.set(x, y, z)
   g.add(mesh)
   return mesh
@@ -127,21 +131,91 @@ export class CubicleModel extends PieceBuilder {
     }
     // The enclosing panels identify a distant cubicle; its hidden sanitary fit-out does not.
     if (standalone || !low) {
-      // Hollow ceramic bowl, pedestal, oval seat and rounded cistern.
-      tierTurned(g, porcelain, [[0.14, 0.015], [0.15, 0.05], [0.105, 0.19], [0.13, 0.30]], 0, 0.015, 1, 1.25)
-      tierTurned(g, porcelain, [[0.13, 0.25], [0.18, 0.29], [0.205, 0.36], [0.215, 0.405], [0.19, 0.415], [0.16, 0.37], [0.10, 0.30], [0.065, 0.285]], 0, -0.08, 1, 1.38)
-      tierRing(g, seat, 0, -0.08, 0.435, 0.197, 0.023, 1, 1.38)
+      // Close-coupled vitreous-china toilet sized to human proportions
+      // (seat top 0.411 m, outer bowl 0.352 x 0.429 m, cistern top 0.745 m, total depth 0.597 m).
+      // 1. Single continuous glazed pedestal-to-bowl vitreous-china shell (zero mid-waist seam).
+      tierTurned(g, porcelain, [
+        [0.124, 0], [0.124, 0.022], [0.115, 0.075], [0.105, 0.145], [0.106, 0.205],
+        [0.122, 0.248], [0.148, 0.285], [0.168, 0.330], [0.177, 0.368], [0.178, 0.384],
+        [0.166, 0.390], [0.146, 0.388], [0.132, 0.352], [0.102, 0.302], [0.068, 0.270], [0.048, 0.250],
+      ], 0, 0.01, 1, 1.20)
+      // 2. Rear ceramic tank-support deck (stops cleanly behind the hollow bowl), base flange, flank & trapway.
+      tierRounded(g, porcelain, 0, 0.278, 0.354, 0.244, 0.212, 0.064, 0.020)
+      if (!low) {
+        // Full-length base flange + rear support column + recessed central flank wall.
+        tierRounded(g, porcelain, 0, 0.168, 0.015, 0.236, 0.416, 0.030, 0.013)
+        tierRounded(g, porcelain, 0, 0.322, 0.180, 0.194, 0.108, 0.320, 0.020)
+        tierRounded(g, porcelain, 0, 0.185, 0.176, 0.142, 0.250, 0.310, 0.018)
+      }
+      if (high) {
+        // Smooth glazed S-bend trapway relief tucked into the recessed side flanks + twin floor bolt caps.
+        for (const side of [-1, 1]) {
+          const curve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(side * 0.048, 0.080, 0.268),
+            new THREE.Vector3(side * 0.056, 0.140, 0.210),
+            new THREE.Vector3(side * 0.058, 0.218, 0.212),
+            new THREE.Vector3(side * 0.058, 0.295, 0.244),
+            new THREE.Vector3(side * 0.056, 0.316, 0.145),
+            new THREE.Vector3(side * 0.054, 0.262, 0.072),
+            new THREE.Vector3(side * 0.048, 0.215, 0.030),
+          ])
+          g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.034, 12, false), porcelain))
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.013, 12), porcelain)
+          cap.rotation.x = Math.PI / 2
+          cap.position.set(side * 0.092, 0.180, 0.035)
+          g.add(cap)
+        }
+      }
+      // 3. Broad contoured oval seat ring (top at z = 0.411 m, compact inner opening) + hinge saddle + raised lid.
+      const seatRing = tierRing(g, seat, 0, 0.01, 0.399, 0.138, 0.038, 1, 1.22, 0.32)
+      seatRing.name = 'toilet-seat'
+      if (!low) {
+        tierRounded(g, seat, 0, 0.206, 0.404, 0.190, 0.036, 0.022, 0.008)
+        // Raised oval seat cover leaning cleanly against the cistern front without clipping the tank lid.
+        const lidGroup = new THREE.Group()
+        lidGroup.position.set(0, 0.204, 0.408)
+        lidGroup.rotation.x = -0.025
+        const lidSegs = high ? 32 : 14
+        const lidDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.165, 0.012, lidSegs), seat)
+        lidDisc.scale.set(1, 1, 0.98)
+        lidDisc.position.set(0, 0, 0.162)
+        lidGroup.add(lidDisc)
+        if (high) {
+          const lidRim = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.007, 8, 32), seat)
+          lidRim.rotation.x = Math.PI / 2
+          lidRim.scale.set(1, 0.98, 0.85)
+          lidRim.position.set(0, -0.004, 0.162)
+          lidGroup.add(lidRim)
+          for (const side of [-1, 1]) {
+            const bumper = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.008, 0.006, 10), seat)
+            bumper.position.set(side * 0.082, -0.007, 0.258)
+            lidGroup.add(bumper)
+          }
+        }
+        g.add(lidGroup)
+      }
+      // 4. Bowl water pool.
       if (high || standalone) {
         const water = ownedMaterial(this.ctx, new THREE.MeshStandardMaterial({ color: 0xabcdd1, roughness: 0.16 }))
-        tierTurned(g, water, [[0.082, 0.301], [0, 0.301]], 0, -0.08, 1, 1.15)
+        tierTurned(g, water, [[0.078, 0.282], [0, 0.282]], 0, 0.01, 1, 1.12)
       }
-      tierRounded(g, porcelain, 0, 0.295, 0.59, 0.38, 0.19, 0.42, 0.035)
-      tierRounded(g, seat, 0, 0.295, 0.812, 0.395, 0.205, 0.035, 0.015)
+      // 5. Close-coupled cistern tank, subtle base collar reveal and beveled overhanging lid.
       if (high) {
-        slab(g, mats.steel, 0.115, 0.192, 0.72, 0.075, 0.018, 0.025)
-        for (const x of [-0.10, 0.10]) slab(g, mats.steel, x, 0.16, 0.433, 0.04, 0.055, 0.02)
+        tierRounded(g, porcelain, 0, 0.305, 0.386, 0.240, 0.130, 0.018, 0.006)
+      }
+      tierRounded(g, porcelain, 0, 0.305, 0.552, 0.340, 0.162, 0.328, 0.026)
+      tierRounded(g, seat, 0, 0.305, 0.730, 0.354, 0.174, 0.030, 0.012)
+      // 6. Chrome left-side trip lever (rosette + contoured paddle handle) and hinge pins.
+      if (high) {
+        const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.012, 12), mats.steel)
+        rosette.rotation.z = Math.PI / 2
+        rosette.position.set(-0.173, 0.264, 0.672)
+        g.add(rosette)
+        const lever = tierRounded(g, mats.steel, -0.184, 0.240, 0.668, 0.011, 0.054, 0.018, 0.005)
+        lever.rotation.x = 0.18
+        for (const x of [-0.072, 0.072]) slab(g, mats.steel, x, 0.212, 0.400, 0.020, 0.026, 0.016)
       } else if (standalone && !low) {
-        slab(g, mats.steel, 0.115, 0.192, 0.72, 0.075, 0.018, 0.025)
+        slab(g, mats.steel, -0.180, 0.248, 0.670, 0.016, 0.048, 0.018)
       }
       if (!standalone && high) {
         tierRounded(g, mats.steel, -0.468, -0.12, 0.77, 0.035, 0.15, 0.14, 0.01)

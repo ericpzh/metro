@@ -647,9 +647,10 @@ export class BagArmContact {
     const seatBlend = smoothstep(0.28, 0.92, thighPitch);
     if (seatBlend <= 1e-4) return;
 
+    const isToilet = /^Toilet/.test(clipName);
     const benchTopY = Number.isFinite(contact?.seatHeight)
       ? contact.seatHeight
-      : (/^Toilet/.test(clipName) ? 0.455 : 0.490);
+      : (isToilet ? 0.411 : 0.490);
     const s = this.scale;
     const side = this.side;
 
@@ -684,8 +685,11 @@ export class BagArmContact {
       let bounds = this._sampleBagBodyRigLocal(root);
       const targetMinY = benchTopY + 0.002;
       const liftY = Math.max(0, targetMinY - bounds.minY) * seatBlend;
-      // Keep rear edge on top of bench slats (bench Z in [-0.375, +0.115])
-      const shiftZ = Math.min(0.06 * s, Math.max(0, -0.352 - bounds.minZ)) * seatBlend;
+      // Keep rear edge on top of the seat surface (bench Z in [-0.375, +0.115], toilet Z in [-0.485, -0.055])
+      const rearLimit = Number.isFinite(contact?.seatBack)
+        ? contact.seatBack + 0.023
+        : (isToilet ? -0.462 : -0.352);
+      const shiftZ = Math.min(0.06 * s, Math.max(0, rearLimit - bounds.minZ)) * seatBlend;
       if (liftY > 1e-4 || shiftZ > 1e-4) {
         const deltaHips = _vTmp3.set(0, liftY, shiftZ).applyQuaternion(invHipsInRigQ);
         sat.position.add(deltaHips);
@@ -745,9 +749,9 @@ export class BagArmContact {
 
       const targetMinY = benchTopY + 0.002;
       const targetCarryY = targetMinY - rotMinY;
-      // Seat cleanly outside the thigh/skirt and comfortably on top of the bench slats
+      // Seat cleanly outside the thigh/skirt and comfortably on top of the seat surface
       const desiredCarryAbsX = clamp(outerThighX + 0.014 * s - rotMinSX, 0.15 * s, 0.32);
-      const targetCarryZ = clamp(hipsPos.z + 0.205 * s, -0.14, 0.04);
+      const targetCarryZ = clamp(hipsPos.z + 0.205 * s, isToilet ? -0.24 : -0.14, 0.04);
 
       // Pitch the hand around the grip while the bag hangs upright.
       const handQ = qTargetRig.clone().multiply(new T.Quaternion().setFromAxisAngle(X_AXIS, -1.45));

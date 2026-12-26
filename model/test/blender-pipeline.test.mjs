@@ -207,14 +207,14 @@ test('seated passengers keep tails above the seat and relax lap folds on seek', 
     const mesh = rig.bodyMesh, g = rig.garmentContact;
     const p = rig.root.position.clone();
     const rest = g.source.attributes.position;
-    for (const [clip, height] of [['Sit', 0.490], ['Toilet', 0.458]]) {
+    for (const [clip, height, front] of [['Sit', 0.490, 0.105], ['Toilet', 0.411, -0.055]]) {
       rig.sampleClip(clip, 4);
       const { panels, lower } = g.seated;
       const posed = mesh.geometry.attributes.position.array.slice();
       let min = Infinity, maxWidth = 0, lapTop = -Infinity;
       for (const i of lower) {
         mesh.getVertexPosition(i, p);
-        if (p.z < 0.105) min = Math.min(min, p.y);
+        if (p.z < front) min = Math.min(min, p.y);
         if (panels.has(i)) maxWidth = Math.max(maxWidth, Math.abs(p.x));
         if (rest.getZ(i) > 0.06 && Math.abs(rest.getY(i) - g.hip + 0.1) < 0.025) {
           lapTop = Math.max(lapTop, p.y);
@@ -489,7 +489,7 @@ test('Phase 2 staged staff coats, vests, trades, and aprons flex over raised leg
       const exterior = [...panels].filter(i => uv1.getY(i) < 0.99);
       const inside = legs.filter(i => !panels.has(i));
       const p = rig.root.position.clone();
-      for (const [clip, seat, front] of [['Sit', 0.490, 0.105], ['Toilet', 0.458, 0.194]]) {
+      for (const [clip, seat, front] of [['Sit', 0.490, 0.105], ['Toilet', 0.411, -0.055]]) {
         for (const t of [1.4, 2.0, 4.0, 8.0]) {
           rig.sampleClip(clip, t);
           rig.root.updateMatrixWorld(true);

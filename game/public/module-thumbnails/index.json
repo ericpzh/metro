@@ -281,12 +281,12 @@
     {
       "id": "cubicle",
       "file": "cubicle.png",
-      "bytes": 2410
+      "bytes": 2600
     },
     {
       "id": "cubicle-toilet",
       "file": "cubicle-toilet.png",
-      "bytes": 6523
+      "bytes": 7848
     },
     {
       "id": "curtain-wall",

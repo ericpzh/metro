@@ -240,7 +240,7 @@ namespace Metro.Sim {
                 case "cubicle":
                     activity = StationPassengerActivity.Toilet;
                     duration = 55.0;
-                    localY = -0.03;
+                    localY = -0.26;
                     facing = -Math.PI * 0.5;
                     break;
                 case "sink":

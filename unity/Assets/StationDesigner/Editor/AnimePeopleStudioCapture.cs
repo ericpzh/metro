@@ -939,8 +939,8 @@ namespace Metro.Editor {
                     LoadHighPrefab("BenchSteel1", parent, new Vector3(0f, 0f, -0.13f), 0f);
                     break;
                 case "Toilet": {
-                    var cub = LoadHighPrefab("CubicleToilet", parent, new Vector3(0f, 0f, -0.03f), 0f);
-                    if (cub == null) LoadHighPrefab("Cubicle", parent, new Vector3(0f, 0f, -0.03f), 0f);
+                    var cub = LoadHighPrefab("CubicleToilet", parent, new Vector3(0f, 0f, -0.26f), 180f);
+                    if (cub == null) LoadHighPrefab("Cubicle", parent, new Vector3(0f, 0f, -0.26f), 180f);
                     break;
                 }
                 case "Shop":

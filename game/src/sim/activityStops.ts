@@ -42,7 +42,7 @@ export function activityStopPlaces(mod: Module, modules: readonly Module[]): Omi
       break
     case 'shelf': kind = mod.type; activity = 2; duration = 18; y = centeredCounter ? -.8 : .5 - shelfSpec(mod.cfg.variant).depth / 2 - .8; facing = Math.PI / 2; break
     case 'bench': kind = mod.type; activity = 1; duration = 45; y = .075 + .13; facing = Math.PI / 2; seatXs = benchSeatXs(benchSpec(mod.cfg.variant)); break
-    case 'cubicle': kind = mod.type; activity = 9; duration = 55; y = -.03; break
+    case 'cubicle': kind = mod.type; activity = 9; duration = 55; y = -.26; break
     case 'sink': kind = mod.type; activity = 10; duration = 16; y = .22; break
     default: return []
   }
