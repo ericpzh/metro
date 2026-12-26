@@ -64,7 +64,11 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
-from anime_footwear import build_mary_jane_loafer
+from anime_footwear import (
+    assert_zero_shoe_bottoms_overlap,
+    build_mary_jane_loafer,
+    make_ankle_weight_fn,
+)
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1451,40 +1455,39 @@ def build_blue_navy_skirt() -> dict[str, Any]:
             bone_names, make_bare_leg_w(), closed_u=True, taper_val=0.0, v_coords=bare_vs,
         )
 
-        # (b) Twin Sky-Blue Striped Cream Crew Socks (`-1.4 cm` tucked inside sneaker collar at 100% Foot!)
-        def make_sock_w(side_name=side, pft=p_ft):
-            def w_sk(co: Vector) -> dict[str, float]:
-                if co.z <= pft.z + 0.015 * s:
-                    return {f"{side_name}Foot": 1.0}
-                t_lg = _sstep(pft.z + 0.010 * s, pft.z + 0.055 * s, co.z)
-                return {f"{side_name}Foot": 1.0 - t_lg, f"{side_name}Leg": t_lg}
-            return w_sk
+        # (b) Twin Sky-Blue Striped Cream Crew Socks (strictly inside Mary Jane heel counter, zero SockInstep overlap!)
+        w_ankle_shared = make_ankle_weight_fn(side, p_ft.z, s)
 
         sock_rings = []
         for iv in range(8):
             f = iv / 7.0
-            z_s = (p_ft.z - 0.014 * s) + (0.184 * s) * f
-            pt = leg_bone_center_s(z_s)
+            z_s = (p_ft.z - 0.012 * s) + (0.182 * s) * f
+            pt_shin = leg_bone_center_s(z_s)
+            blend_c = _sstep(p_ft.z + 0.008 * s, p_ft.z + 0.050 * s, z_s)
+            pt_x = p_ft.x + (pt_shin.x - p_ft.x) * blend_c
+            pt_y = p_ft.y + (pt_shin.y - p_ft.y) * blend_c
             yf_l, yb_l, rx_l = body.leg_bounds(z_s)
-            pad_s = 0.0042 * s if iv < 7 else 0.0032 * s
+            if iv <= 1:
+                pad_s = 0.0018 * s
+            elif iv < 7:
+                pad_s = 0.0038 * s
+            else:
+                pad_s = 0.0030 * s
             yf_s, yb_s, rx_s = yf_l - pad_s, yb_l + pad_s, rx_l + pad_s
             yc = 0.5 * (yf_s + yb_s)
             ry_h = 0.5 * (yb_s - yf_s)
             sock_rings.append([
-                Vector((pt.x + math.sin(2.0 * math.pi * iu / 20.0) * rx_s,
-                        pt.y + yc - math.cos(2.0 * math.pi * iu / 20.0) * ry_h, z_s))
+                Vector((pt_x + math.sin(2.0 * math.pi * iu / 20.0) * rx_s,
+                        pt_y + yc - math.cos(2.0 * math.pi * iu / 20.0) * ry_h, z_s))
                 for iu in range(20)
             ])
         build_loft_mesh(
             f"{out_stem}_Sock_{side}", sock_rings, ZONE_SOCK, outfit_col, mat,
-            bone_names, make_sock_w(), closed_u=True, taper_val=0.16,
+            bone_names, w_ankle_shared, closed_u=True, taper_val=0.16,
         )
 
         # (c) Sculpted 3D Deep-Navy Mary Jane Strap Loafers (block heel, arch cut-in, scooped open collar,
         #     cradled socked instep, 3D beveled instep strap & 3D silver buckle!)
-        def make_shoe_w(side_name=side):
-            return lambda _co: {f"{side_name}Foot": 1.0}
-
         build_mary_jane_loafer(
             f"{out_stem}_Shoe_{side}",
             side,
@@ -1494,10 +1497,12 @@ def build_blue_navy_skirt() -> dict[str, Any]:
             outfit_col,
             mat,
             bone_names,
-            make_shoe_w(),
+            w_ankle_shared,
             k_sh=1.00,
             sock_zone=ZONE_SOCK,
         )
+
+    assert_zero_shoe_bottoms_overlap(outfit_col, out_stem)
 
     # -------------------------------------------------------------------------
     # 8. MANDATORY PHASE 2 AUDITS (Limb Symmetry, Neck Head Cap, 10 Fingers!)

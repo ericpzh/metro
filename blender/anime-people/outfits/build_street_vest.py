@@ -61,7 +61,11 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
-from anime_footwear import build_chelsea_boot
+from anime_footwear import (
+    assert_zero_shoe_bottoms_overlap,
+    build_chelsea_boot,
+    make_ankle_weight_fn,
+)
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1599,12 +1603,15 @@ def build_street_vest_body(body_key: str, out_stem: str) -> dict[str, Any]:
             return pft.lerp(pkn, t)
 
         k_st = 1.05 if is_male else 1.00
+        k_boot = 1.05 if is_male else 1.01
+        z_btop = 0.132 * k_boot * s
+        # Layering: Pants -> Shoe (trousers taper smoothly INSIDE the sleek Chelsea boot collar!)
         trouser_levels = [
-            (p_ft.z - 0.014 * s,        0.003 * s,        0.003 * s,        0.003 * s,        0.000, 0.0, 0.0),  # tucked -1.4 cm inside shoe!
-            (p_ft.z + 0.014 * s,        0.008 * s,        0.007 * s,        0.008 * s,        0.028, 0.0, 0.0),
-            (p_ft.z + 0.026 * s,        0.021 * s * k_st, 0.016 * s * k_st, 0.021 * s * k_st, 0.044, 0.20, 0.0), # trouser bottom hem
-            (p_ft.z + 0.072 * s,        0.022 * s * k_st, 0.015 * s * k_st, 0.023 * s * k_st, 0.095, 0.40, 0.30),
-            (p_ft.z + 0.135 * s,        0.023 * s * k_st, 0.014 * s * k_st, 0.024 * s * k_st, 0.165, 0.38, 0.22),
+            (0.098 * k_boot * s,        0.0020 * s,       0.0020 * s,       0.0020 * s,       0.000, 0.0, 0.0),
+            (0.118 * k_boot * s,        0.0022 * s,       0.0022 * s,       0.0022 * s,       0.028, 0.0, 0.0),
+            (z_btop + 0.002 * s,        0.0032 * s,       0.0026 * s,       0.0032 * s,       0.054, 0.04, 0.0),
+            (z_btop + 0.018 * s,        0.019 * s * k_st, 0.014 * s * k_st, 0.020 * s * k_st, 0.094, 0.38, 0.25),
+            (z_btop + 0.056 * s,        0.022 * s * k_st, 0.014 * s * k_st, 0.023 * s * k_st, 0.160, 0.38, 0.22),
             (p_ft.z + 0.215 * s,        0.020 * s * k_st, 0.012 * s * k_st, 0.020 * s * k_st, 0.255, 0.28, 0.14),
             (p_kn.lerp(p_ft, 0.42).z,   0.018 * s * k_st, 0.010 * s * k_st, 0.019 * s * k_st, 0.345, 0.24, 0.10),
             (p_kn.z - 0.032 * s,        0.017 * s * k_st, 0.009 * s * k_st, 0.019 * s * k_st, 0.435, 0.28, 0.14),
@@ -1666,9 +1673,9 @@ def build_street_vest_body(body_key: str, out_stem: str) -> dict[str, Any]:
         if co.z > pkn.z - 0.055 * s:
             t_kn = _sstep(pkn.z + 0.055 * s, pkn.z - 0.055 * s, co.z)
             return {f"{side_n}Thigh": 1.0 - t_kn, f"{side_n}Leg": t_kn}
-        if co.z > pft.z + 0.045 * s:
+        if co.z > pft.z + 0.056 * s:
             return {f"{side_n}Leg": 1.0}
-        t_ft = _sstep(pft.z + 0.045 * s, pft.z + 0.002 * s, co.z)
+        t_ft = _sstep(pft.z + 0.056 * s, pft.z + 0.008 * s, co.z)
         return {f"{side_n}Leg": 1.0 - t_ft, f"{side_n}Foot": t_ft}
 
     build_welded_bottoms(
@@ -1693,10 +1700,8 @@ def build_street_vest_body(body_key: str, out_stem: str) -> dict[str, Any]:
     # -------------------------------------------------------------------------
     for side in ("Left", "Right"):
         p_ft = bone_pos(arm, f"{side}Foot")
+        p_kn = bone_pos(arm, f"{side}Leg")
         k_sh = 1.05 if is_male else 1.01
-
-        def make_shoe_weight_fn(side_name=side):
-            return lambda _co: {f"{side_name}Foot": 1.0}
 
         build_chelsea_boot(
             f"{out_stem}_Shoe_{side}",
@@ -1707,10 +1712,13 @@ def build_street_vest_body(body_key: str, out_stem: str) -> dict[str, Any]:
             outfit_col,
             mat,
             bone_names,
-            make_shoe_weight_fn(),
+            make_ankle_weight_fn(side, p_ft.z, s),
             k_sh=k_sh,
-            shaft_top_z=0.114,
+            shaft_top_z=0.132,
+            p_kn=p_kn,
         )
+
+    assert_zero_shoe_bottoms_overlap(outfit_col, out_stem)
 
     # -------------------------------------------------------------------------
     # 8. Built-in Phase 2 Symmetry, Finger Preservation & Intrusion Audit!

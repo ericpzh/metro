@@ -311,3 +311,113 @@ test('BagArmContact keeps bag-side arm, sleeve, and hand clear of crossbody & sh
     bodyGeo.dispose();
   }
 });
+
+test('BagArmContact.fitSeated keeps handheld and side bags on the bench surface clear of legs, skirts, and arms during Sit', () => {
+  const seatedCases = [
+    { outfitId: 'cream-navy', bodyKey: 'woman' },
+    { outfitId: 'blue-navy-skirt', bodyKey: 'woman' },
+    { outfitId: 'blouse-skirt', bodyKey: 'woman' },
+    { outfitId: 'cream-navy', bodyKey: 'man' },
+    { outfitId: 'cream-navy', bodyKey: 'boy' },
+    { outfitId: 'blue-navy-skirt', bodyKey: 'girl' },
+  ];
+  const seatedBags = ['handbag-left', 'purse-left', 'crossbody-left', 'shoulder-left', 'handbag-right', 'crossbody-right', 'shoulder-right'];
+
+  for (const { outfitId, bodyKey } of seatedCases) {
+    const meshPath = path.join(stagingRoot, 'outfits', `${outfitId}-${bodyKey}.mesh.bin`);
+    if (!fs.existsSync(meshPath)) continue;
+    const { bodyDef, bones, bindPositions } = makeSkeleton(bodyKey);
+    const root = new T.Group();
+    root.add(bones[0]);
+    root.updateMatrixWorld(true);
+    const skeleton = new T.Skeleton(bones);
+    const bindInverses = skeleton.boneInverses.map(m => m.clone());
+    const bodyGeo = loadAnpm(meshPath);
+    const bodyMesh = new T.SkinnedMesh(bodyGeo, new T.MeshBasicMaterial());
+    bodyMesh.bind(skeleton, new T.Matrix4());
+    root.add(bodyMesh);
+    const contactRig = new AnimeContactRig(root, bones);
+
+    const si = bodyGeo.attributes.skinIndex;
+    const sw = bodyGeo.attributes.skinWeight;
+    const legIds = [];
+    const armIdsBySide = { 1: [], [-1]: [] };
+    for (let i = 0; i < bodyGeo.attributes.position.count; i++) {
+      const b0 = si.getX(i);
+      if (b0 === 0 || b0 === 1 || b0 === 5 || b0 === 6 || b0 === 8 || b0 === 9 || b0 === 20 || b0 === 21) legIds.push(i);
+      else if ((b0 >= 11 && b0 <= 14) || (b0 >= 22 && b0 <= 35)) armIdsBySide[1].push(i);
+      else if ((b0 >= 15 && b0 <= 18) || (b0 >= 36 && b0 <= 49)) armIdsBySide[-1].push(i);
+    }
+
+    const clipBuf = fs.readFileSync(path.join(publicRoot, bodyDef.clipsFile));
+    const clipAB = clipBuf.buffer.slice(clipBuf.byteOffset, clipBuf.byteOffset + clipBuf.byteLength);
+    const stride = 3 + manifest.clipBoneCount * 4;
+    const sitMeta = bodyDef.clips.find(c => c.name === 'Sit');
+    const floats = new Float32Array(clipAB, sitMeta.byteOffset, sitMeta.byteLength / 4);
+    const fSit = Math.min(sitMeta.steps, Math.floor((4.0 / sitMeta.duration) * sitMeta.steps));
+    const base = fSit * stride;
+
+    for (const bagId of seatedBags) {
+      const side = bagId.endsWith('-left') ? 1 : -1;
+      const bEntry = manifest.bagMeshes.find(b => b.body === bodyKey && b.bagId === bagId);
+      const rawBag = loadAnpm(path.join(publicRoot, bEntry.mesh));
+      const bagGeo = fitBagGeometryToOutfit(rawBag, bodyGeo, bagId, bones, bindPositions);
+      const bagMesh = new T.SkinnedMesh(bagGeo, new T.MeshBasicMaterial());
+      for (let i = 0; i < bindInverses.length; i++) skeleton.boneInverses[i].copy(bindInverses[i]);
+      bagMesh.bind(skeleton, new T.Matrix4());
+      root.add(bagMesh);
+
+      const bagArm = new BagArmContact(bodyGeo, bagGeo, bagId, skeleton, bindPositions[0].y);
+      const bodyEnd = bagGeo.userData.bagFitMeta?.strapStartVert ?? bagGeo.userData.bagFitMeta?.handleStartVert ?? bagGeo.attributes.position.count;
+      const bagBodyIds = Array.from({ length: bodyEnd }, (_, i) => i);
+
+      // Pose at Sit@4.0s (including SeatedDrape morph on skirts)
+      for (let i = 1; i < bones.length; i++) bones[i].position.copy(bindPositions[i]);
+      for (let i = manifest.clipBoneCount; i < bones.length; i++) bones[i].quaternion.identity();
+      bones[0].position.set(floats[base], floats[base + 1], floats[base + 2]);
+      for (let b = 0; b < manifest.clipBoneCount; b++) {
+        const o = base + 3 + b * 4;
+        bones[b].quaternion.set(floats[o], floats[o + 1], floats[o + 2], floats[o + 3]);
+      }
+      if (bodyGeo.userData.drape && bodyMesh.morphTargetInfluences) {
+        bodyMesh.morphTargetInfluences.fill(0);
+        bodyMesh.morphTargetInfluences[bodyMesh.morphTargetInfluences.length - 1] = 1;
+        bones[20].quaternion.identity();
+        bones[21].quaternion.identity();
+      }
+      root.updateMatrixWorld(true);
+      contactRig.apply(null, false);
+      root.updateMatrixWorld(true);
+      bagArm.fitSeated(root, contactRig, 'Sit', bodyMesh, null);
+      root.updateMatrixWorld(true);
+
+      // Verify bottom rests cleanly ON TOP of the 0.490 m bench surface (zero bench penetration!)
+      const bPos = bagGeo.attributes.position;
+      const bSi = bagGeo.attributes.skinIndex.array;
+      const bSw = bagGeo.attributes.skinWeight.array;
+      const mats = bones.map((bn, bi) => new T.Matrix4().multiplyMatrices(bn.matrixWorld, skeleton.boneInverses[bi]));
+      let minY = Infinity;
+      const p = new T.Vector3(), q = new T.Vector3();
+      for (let i = 0; i < bodyEnd; i++) {
+        p.fromBufferAttribute(bPos, i);
+        q.set(0, 0, 0);
+        for (let k = 0; k < 4; k++) {
+          const w = bSw[i * 4 + k];
+          if (w > 0) q.addScaledVector(p.clone().applyMatrix4(mats[bSi[i * 4 + k]]), w);
+        }
+        if (q.y < minY) minY = q.y;
+      }
+      assert.ok(minY >= 0.489, `${outfitId}/${bodyKey} ${bagId} Sit@4s pierced bench (minY=${minY.toFixed(4)} < 0.489)`);
+
+      const legHits = posedCrossings(bodyMesh, legIds)(bagMesh, bagBodyIds);
+      const armHits = posedCrossings(bodyMesh, armIdsBySide[side])(bagMesh, bagBodyIds);
+      assert.equal(legHits, 0, `${outfitId}/${bodyKey} ${bagId} Sit@4s collided with legs/skirt (${legHits})`);
+      assert.equal(armHits, 0, `${outfitId}/${bodyKey} ${bagId} Sit@4s collided with bag-side arm (${armHits})`);
+
+      root.remove(bagMesh);
+      bagGeo.dispose();
+      rawBag.dispose();
+    }
+    bodyGeo.dispose();
+  }
+});

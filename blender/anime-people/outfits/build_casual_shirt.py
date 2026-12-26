@@ -59,7 +59,11 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
-from anime_footwear import build_derby_loafer
+from anime_footwear import (
+    assert_zero_shoe_bottoms_overlap,
+    build_derby_loafer,
+    make_ankle_weight_fn,
+)
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1539,15 +1543,16 @@ def build_casual_shirt_male() -> dict[str, Any]:
             return pft.lerp(pkn, t)
 
         # Casual Relaxed Sand-Khaki Chinos with Crisp Rolled Ankle Cuff:
-        # Trim front thigh ease (`ef = 5–10 mm`), relaxed rear & lower-shin drape, subtle 3D
-        # rolled chino ankle cuff (`v in [0.02, 0.085]`), and `-1.4 cm` ankle tuck inside shoe collar!
+        # Layering: Sock -> Chinos (cuff clears ABOVE Derby loafer collar!) -> Derby loafer!
+        # Rolled cuff sits cleanly above the Derby collar (`p_ft.z + 0.032*s`), revealing a crisp
+        # ribbed crew-sock band that tucks strictly inside the Derby loafer collar with zero overlap!
         chino_levels = [
             # (z, ex, ef, eb, v_uv, d_wave)
-            (p_ft.z - 0.014 * s,        0.004 * s,  0.004 * s,  0.004 * s,  0.000, 0.0),   # tucked inside sock/sneaker!
-            (p_ft.z + 0.016 * s,        0.017 * s,  0.015 * s,  0.017 * s,  0.022, 0.0),   # bottom of rolled chino cuff
-            (p_ft.z + 0.056 * s,        0.019 * s,  0.016 * s,  0.019 * s,  0.084, 0.1),   # top lip of rolled chino cuff!
-            (p_ft.z + 0.068 * s,        0.017 * s,  0.014 * s,  0.018 * s,  0.098, 0.35),  # crisp step-in above rolled cuff
-            (p_ft.z + 0.130 * s,        0.020 * s,  0.014 * s,  0.022 * s,  0.165, 0.45),  # relaxed casual shin drape
+            (p_ft.z + 0.032 * s,        0.0065 * s, 0.0060 * s, 0.0065 * s, 0.000, 0.0),   # clean inner cuff return over sock (clears Derby!)
+            (p_ft.z + 0.034 * s,        0.017 * s,  0.015 * s,  0.017 * s,  0.022, 0.0),   # bottom of rolled chino cuff
+            (p_ft.z + 0.072 * s,        0.019 * s,  0.016 * s,  0.019 * s,  0.084, 0.1),   # top lip of rolled chino cuff!
+            (p_ft.z + 0.084 * s,        0.017 * s,  0.014 * s,  0.018 * s,  0.098, 0.35),  # crisp step-in above rolled cuff
+            (p_ft.z + 0.145 * s,        0.020 * s,  0.014 * s,  0.022 * s,  0.165, 0.45),  # relaxed casual shin drape
             (p_ft.z + 0.215 * s,        0.018 * s,  0.011 * s,  0.020 * s,  0.260, 0.30),
             (p_kn.lerp(p_ft, 0.36).z,   0.016 * s,  0.010 * s,  0.019 * s,  0.370, 0.25),
             (p_kn.z - 0.030 * s,        0.017 * s,  0.010 * s,  0.020 * s,  0.448, 0.30),
@@ -1604,9 +1609,9 @@ def build_casual_shirt_male() -> dict[str, Any]:
         if co.z > pkn.z - 0.055 * s:
             t_kn = _sstep(pkn.z + 0.055 * s, pkn.z - 0.055 * s, co.z)
             return {f"{side_n}Thigh": 1.0 - t_kn, f"{side_n}Leg": t_kn}
-        if co.z > pft.z + 0.045 * s:
+        if co.z > pft.z + 0.056 * s:
             return {f"{side_n}Leg": 1.0}
-        t_ft = _sstep(pft.z + 0.045 * s, pft.z + 0.002 * s, co.z)
+        t_ft = _sstep(pft.z + 0.056 * s, pft.z + 0.008 * s, co.z)
         return {f"{side_n}Leg": 1.0 - t_ft, f"{side_n}Foot": t_ft}
 
     bottoms_obj = build_welded_bottoms(
@@ -1715,38 +1720,34 @@ def build_casual_shirt_male() -> dict[str, Any]:
     for side in ("Left", "Right"):
         p_ft = bone_pos(arm, f"{side}Foot")
         p_kn = bone_pos(arm, f"{side}Leg")
+        w_ankle_shared = make_ankle_weight_fn(side, p_ft.z, s)
 
-        def make_foot_weight_fn(side_name=side, pft=p_ft):
-            def w_foot(co: Vector) -> dict[str, float]:
-                if co.z < pft.z + 0.015 * s:
-                    return {f"{side_name}Foot": 1.0}
-                t_lg = _sstep(pft.z + 0.010 * s, pft.z + 0.055 * s, co.z)
-                return {f"{side_name}Foot": 1.0 - t_lg, f"{side_name}Leg": t_lg}
-            return w_foot
-
+        # Ribbed crew sock: sits strictly INSIDE the Derby loafer collar AND cleanly INSIDE the rolled chino cuff!
         sock_rings = []
-        for iv in range(6):
-            f = iv / 5.0
-            z_s = (p_ft.z - 0.014 * s) + (0.105 * s) * f
-            pt = p_ft.lerp(p_kn, _clamp01((z_s - p_ft.z) / max(0.05, p_kn.z - p_ft.z)))
+        for iv in range(7):
+            f = iv / 6.0
+            z_s = (p_ft.z - 0.012 * s) + (0.118 * s) * f
+            pt_shin = p_ft.lerp(p_kn, _clamp01((z_s - p_ft.z) / max(0.05, p_kn.z - p_ft.z)))
+            # Keep bottom sock rings centered directly on p_ft inside the Derby opening
+            blend_c = _sstep(p_ft.z + 0.015 * s, p_ft.z + 0.055 * s, z_s)
+            pt_x = p_ft.x + (pt_shin.x - p_ft.x) * blend_c
+            pt_y = p_ft.y + (pt_shin.y - p_ft.y) * blend_c
             yf_l, yb_l, rx_l = body.leg_bounds(z_s)
-            yf_s, yb_s, rx_s = yf_l - 0.0025 * s, yb_l + 0.0025 * s, rx_l + 0.0025 * s
+            pad_s = (0.0004 + 0.0014 * _sstep(p_ft.z + 0.010 * s, p_ft.z + 0.035 * s, z_s)) * s
+            yf_s, yb_s, rx_s = yf_l - pad_s, yb_l + pad_s, rx_l + pad_s
             yc = 0.5 * (yf_s + yb_s)
             ry_h = 0.5 * (yb_s - yf_s)
             sock_rings.append([
-                Vector((pt.x + math.sin(-math.pi + 2.0 * math.pi * iu / 18.0) * rx_s,
-                        pt.y + yc - math.cos(-math.pi + 2.0 * math.pi * iu / 18.0) * ry_h, z_s))
+                Vector((pt_x + math.sin(-math.pi + 2.0 * math.pi * iu / 18.0) * rx_s,
+                        pt_y + yc - math.cos(-math.pi + 2.0 * math.pi * iu / 18.0) * ry_h, z_s))
                 for iu in range(18)
             ])
         build_loft_mesh(
             f"{out_stem}_Sock_{side}", sock_rings, ZONE_SOCK, outfit_col, mat,
-            bone_names, make_foot_weight_fn(), closed_u=True, taper_val=0.22,
+            bone_names, w_ankle_shared, closed_u=True, taper_val=0.22,
         )
 
         # Sculpted 3D Cognac-Chestnut Suede Derby Loafers (Goodyear welt, block heel, moc-toe, split flaps & 3D laces)
-        def make_shoe_weight_fn(side_name=side):
-            return lambda _co: {f"{side_name}Foot": 1.0}
-
         build_derby_loafer(
             f"{out_stem}_Shoe_{side}",
             side,
@@ -1756,9 +1757,11 @@ def build_casual_shirt_male() -> dict[str, Any]:
             outfit_col,
             mat,
             bone_names,
-            make_shoe_weight_fn(),
+            w_ankle_shared,
             k_sh=1.05,
         )
+
+    assert_zero_shoe_bottoms_overlap(outfit_col, out_stem)
 
     # -------------------------------------------------------------------------
     # 9. Built-in Phase 2 Acceptance Audits (Symmetry, Neck Cap, Ribcage, Collar Intrusion, Fingers)

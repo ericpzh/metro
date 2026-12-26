@@ -65,7 +65,11 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
-from anime_footwear import build_lace_ankle_boot
+from anime_footwear import (
+    assert_zero_shoe_bottoms_overlap,
+    build_lace_ankle_boot,
+    make_ankle_weight_fn,
+)
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1679,32 +1683,31 @@ def build_street_denim_body(body_key: str, out_stem: str) -> dict[str, Any]:
             t = _clamp01((z_q - pft.z) / max(0.05, pkn.z - pft.z))
             return pft.lerp(pkn, t)
 
-        # Relaxed straight casual dark-charcoal trousers (matching street-denim.png!):
-        # - Trim front thigh ease (`ef = 0.0055..0.0095*s`) so advancing stride has zero air tent!
-        # - Dense `~1.8 cm` upper-hip rings (`z_crotch - 0.018`, `-0.036`, `-0.056`) for buttery hip bend!
-        # - Clean straight trouser leg from knee down to gentle break over the sneaker collar,
-        #   tucking cleanly to `p_ft.z - 0.014*s` at `100% Foot` inside the sneaker collar (zero ankle gap!).
-        ex_hem = (0.025 if not is_male else 0.027) * s
-        ef_hem = (0.021 if not is_male else 0.023) * s
-        eb_hem = (0.024 if not is_male else 0.026) * s
+        # Relaxed straight casual dark-charcoal trousers tucked cleanly INSIDE sculpted work boots!
+        # Layering: Pants -> Shoe (boot padded collar & tongue sit 100% cleanly ON TOP of trousers!)
+        k_boot = 1.06 if is_male else 1.01
+        z_btop = 0.132 * k_boot * s
+        ex_hem = (0.023 if not is_male else 0.025) * s
+        ef_hem = (0.016 if not is_male else 0.018) * s
+        eb_hem = (0.022 if not is_male else 0.024) * s
         trouser_levels = [
-            # Hidden inner ankle tuck inside sneaker collar at 100% Foot (`-1.4 cm` tuck!)
-            (p_ft.z - 0.014 * s,     0.004 * s, 0.004 * s, 0.004 * s, 0.000, 0.00, 0.00),
-            (p_ft.z + 0.006 * s,     0.010 * s, 0.009 * s, 0.010 * s, 0.010, 0.00, 0.00),
-            # Crisp straight trouser hem resting right over sneaker top collar!
-            (p_ft.z + 0.018 * s,     ex_hem,    ef_hem,    eb_hem,    0.035, 0.25, 0.15),
-            (p_ft.z + 0.058 * s,     ex_hem + 0.003 * s, ef_hem + 0.002 * s, eb_hem + 0.004 * s, 0.080, 0.55, 0.35),
-            (p_ft.z + 0.115 * s,     ex_hem + 0.004 * s, ef_hem * 0.90, eb_hem + 0.005 * s, 0.150, 0.65, 0.40),
-            (p_ft.z + 0.185 * s,     0.024 * s, 0.015 * s, 0.025 * s, 0.235, 0.45, 0.25),
-            (p_kn.lerp(p_ft, 0.42).z, 0.022 * s, 0.012 * s, 0.023 * s, 0.335, 0.35, 0.15),
-            (p_kn.z - 0.032 * s,     0.020 * s, 0.010 * s, 0.022 * s, 0.435, 0.35, 0.15),
-            (p_kn.z + 0.004 * s,     0.021 * s, 0.010 * s, 0.023 * s, 0.485, 0.40, 0.15),
-            (p_kn.z + 0.046 * s,     0.018 * s, 0.009 * s, 0.021 * s, 0.545, 0.30, 0.08),
-            (p_th.lerp(p_kn, 0.58).z, 0.015 * s, 0.0075 * s, 0.019 * s, 0.665, 0.20, 0.00),
-            (p_th.lerp(p_kn, 0.36).z, 0.013 * s, 0.0062 * s, 0.017 * s, 0.800, 0.12, 0.00),
-            (z_crotch - 0.056 * s,   top_leg_ease_x, 0.0058 * s, 0.016 * s, 0.885, 0.05, 0.00),
-            (z_crotch - 0.036 * s,   top_leg_ease_x, 0.0055 * s, 0.015 * s, 0.930, 0.02, 0.00),
-            (z_crotch - 0.018 * s,   top_leg_ease_x, 0.0052 * s, 0.014 * s, 0.968, 0.00, 0.00),
+            # Tucked strictly inside the work-boot shaft (inner wall r ~ 0.043..0.045*s vs shin+2mm ~ 0.032..0.038*s)
+            (0.098 * k_boot * s,      0.0020 * s, 0.0020 * s, 0.0020 * s, 0.000, 0.00, 0.00),
+            (0.118 * k_boot * s,      0.0022 * s, 0.0022 * s, 0.0022 * s, 0.028, 0.00, 0.00),
+            (z_btop + 0.004 * s,      0.0032 * s, 0.0026 * s, 0.0032 * s, 0.056, 0.06, 0.00),
+            # Soft casual trouser gather sitting right above the espresso padded boot collar!
+            (z_btop + 0.020 * s,      ex_hem * 0.86, ef_hem * 0.82, eb_hem * 0.86, 0.098, 0.50, 0.30),
+            (z_btop + 0.056 * s,      ex_hem,        ef_hem * 0.90, eb_hem,        0.155, 0.58, 0.35),
+            (p_ft.z + 0.215 * s,      0.023 * s,  0.014 * s,  0.024 * s,  0.240, 0.45, 0.25),
+            (p_kn.lerp(p_ft, 0.42).z, 0.022 * s,  0.012 * s,  0.023 * s,  0.335, 0.35, 0.15),
+            (p_kn.z - 0.032 * s,      0.020 * s,  0.010 * s,  0.022 * s,  0.435, 0.35, 0.15),
+            (p_kn.z + 0.004 * s,      0.021 * s,  0.010 * s,  0.023 * s,  0.485, 0.40, 0.15),
+            (p_kn.z + 0.046 * s,      0.018 * s,  0.009 * s,  0.021 * s,  0.545, 0.30, 0.08),
+            (p_th.lerp(p_kn, 0.58).z, 0.015 * s,  0.0075 * s, 0.019 * s,  0.665, 0.20, 0.00),
+            (p_th.lerp(p_kn, 0.36).z, 0.013 * s,  0.0062 * s, 0.017 * s,  0.800, 0.12, 0.00),
+            (z_crotch - 0.056 * s,    top_leg_ease_x, 0.0058 * s, 0.016 * s, 0.885, 0.05, 0.00),
+            (z_crotch - 0.036 * s,    top_leg_ease_x, 0.0055 * s, 0.015 * s, 0.930, 0.02, 0.00),
+            (z_crotch - 0.018 * s,    top_leg_ease_x, 0.0052 * s, 0.014 * s, 0.968, 0.00, 0.00),
         ]
 
         leg_rings = []
@@ -1755,9 +1758,9 @@ def build_street_denim_body(body_key: str, out_stem: str) -> dict[str, Any]:
         if co.z > pkn.z - 0.055 * s:
             t_kn = _sstep(pkn.z + 0.055 * s, pkn.z - 0.055 * s, co.z)
             return {f"{side_n}Thigh": 1.0 - t_kn, f"{side_n}Leg": t_kn}
-        if co.z > pft.z + 0.045 * s:
+        if co.z > pft.z + 0.056 * s:
             return {f"{side_n}Leg": 1.0}
-        t_ft = _sstep(pft.z + 0.045 * s, pft.z + 0.002 * s, co.z)
+        t_ft = _sstep(pft.z + 0.056 * s, pft.z + 0.008 * s, co.z)
         return {f"{side_n}Leg": 1.0 - t_ft, f"{side_n}Foot": t_ft}
 
     build_welded_bottoms(
@@ -1782,10 +1785,8 @@ def build_street_denim_body(body_key: str, out_stem: str) -> dict[str, Any]:
     # -------------------------------------------------------------------------
     for side in ("Left", "Right"):
         p_ft = bone_pos(arm, f"{side}Foot")
+        p_kn = bone_pos(arm, f"{side}Leg")
         k_sh = 1.06 if is_male else 1.01
-
-        def make_shoe_weight_fn(side_name=side):
-            return lambda _co: {f"{side_name}Foot": 1.0}
 
         build_lace_ankle_boot(
             f"{out_stem}_Shoe_{side}",
@@ -1796,17 +1797,20 @@ def build_street_denim_body(body_key: str, out_stem: str) -> dict[str, Any]:
             outfit_col,
             mat,
             bone_names,
-            make_shoe_weight_fn(),
+            make_ankle_weight_fn(side, p_ft.z, s),
             k_sh=k_sh,
-            shaft_top_z=0.106,
+            shaft_top_z=0.132,
             lug_depth=0.0044,
             add_bow=False,
             add_toe_bumper=False,
-            padded_collar=False,
+            padded_collar=True,
             lace_uv=(0.50, 0.68),
             eyelet_uv=(0.39, 0.68),
             collar_v_range=(0.86, 0.96),
+            p_kn=p_kn,
         )
+
+    assert_zero_shoe_bottoms_overlap(outfit_col, out_stem)
 
     # -------------------------------------------------------------------------
     # 9. Built-In Phase 2 Geometric & Weight Safety Audits!

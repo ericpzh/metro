@@ -654,6 +654,9 @@ export class AnimeCharacterRig {
       }
     }
     if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(poseName);
+    // Seated bag contact physics (side bags lean inward on bench surface; handheld bags rest
+    // cleanly beside the outer thigh/skirt on the bench with handle locked in curled grip).
+    this.bagArmContact?.fitSeated(this.root, this.contactRig, poseName, this.bodyMesh, contact);
     if (this.hairContact) {
       this.root.updateMatrixWorld(true);
       this.hairContact.update();
@@ -1104,6 +1107,7 @@ export class AnimeCharacterRig {
       const hand = side === 1 ? 'left' : 'right';
       const bag = this.currentSpec.bagId;
       const held = bag === 'purse-' + hand || bag === 'handbag-' + hand;
+      if (held && this.bagArmContact?.handheldBag) continue;
       const lift = (child ? 8 : 2) + (held ? 6 : 0);
       const shoulder = b[1].quaternion.clone().multiply(b[fore - 1].quaternion);
       const axis = new T.Vector3(1, 0, 0).applyQuaternion(shoulder.clone().invert());

@@ -47,6 +47,42 @@ def _zone_uv(u01: float, v01: float, zone: tuple[tuple[float, float], tuple[floa
     return (0.5 + 0.5 * u_local, v_local)
 
 
+def make_ankle_weight_fn(side: str, p_ft_z: float, s: float) -> Callable[[Vector], dict[str, float]]:
+    """Canonical Foot <-> Leg weight ramp shared by sculpted shoes/boots AND tucked pants/socks.
+
+    Using the exact same Z transition on both layers guarantees lockstep deformation across
+    Idle, WalkSlow, Walk, WalkFast, and Sit with zero ankle-flexion shear or poke-through.
+    """
+    z0 = p_ft_z + 0.008 * s
+    z1 = p_ft_z + 0.056 * s
+
+    def w_ankle(co: Vector) -> dict[str, float]:
+        if co.z <= z0:
+            return {f"{side}Foot": 1.0}
+        if co.z >= z1:
+            return {f"{side}Leg": 1.0}
+        t_lg = _sstep(z0, z1, co.z)
+        return {f"{side}Foot": 1.0 - t_lg, f"{side}Leg": t_lg}
+
+    return w_ankle
+
+
+def _shaft_center_xy(
+    z_world: float,
+    p_ft: Vector,
+    p_kn: Vector | None,
+    s: float,
+    k_sh: float,
+) -> tuple[float, float]:
+    """Smoothly track the shin axis (p_ft -> p_kn) above the instep crease so boot shafts stay concentric."""
+    if p_kn is None or p_kn.z <= p_ft.z + 0.05:
+        return p_ft.x, p_ft.y
+    blend = _sstep(0.072 * s * k_sh, 0.118 * s * k_sh, z_world)
+    t_shin = _clamp01((z_world - p_ft.z) / (p_kn.z - p_ft.z))
+    c = p_ft.lerp(p_kn, t_shin)
+    return p_ft.x + (c.x - p_ft.x) * blend, p_ft.y + (c.y - p_ft.y) * blend
+
+
 def _assign_weights(
     obj: bpy.types.Object,
     bone_names: list[str],
@@ -569,14 +605,15 @@ def build_mary_jane_loafer(
     objs: list[bpy.types.Object] = []
 
     # (0) If sock_zone is given, build an anatomical sock-clad foot instep nestled cleanly inside
-    # the scooped open Mary Jane collar so the sock flows seamlessly from ankle into the shoe!
+    # the scooped open Mary Jane collar so the sock flows seamlessly from ankle into the shoe
+    # without intersecting the outer Sock cylinder or the Mary Jane inner heel wall!
     if sock_zone is not None:
         sock_foot_levels = [
-            (0.024, 0.036, 0.031, 0.096, 0.036, 0.04),
-            (0.038, 0.036, 0.032, 0.092, 0.036, 0.09),
-            (0.052, 0.034, 0.032, 0.070, 0.035, 0.14),
-            (0.066, 0.032, 0.032, 0.048, 0.034, 0.19),
-            (0.082, 0.031, 0.031, 0.037, 0.033, 0.24),
+            (0.024, 0.036, 0.030, 0.096, 0.035, 0.04),
+            (0.038, 0.036, 0.030, 0.092, 0.034, 0.09),
+            (0.050, 0.032, 0.027, 0.068, 0.028, 0.14),
+            (0.060, 0.025, 0.024, 0.034, 0.025, 0.18),
+            (0.070, 0.023, 0.023, 0.024, 0.024, 0.22),
         ]
         sf_rings = []
         sf_vs = []
@@ -627,9 +664,9 @@ def build_mary_jane_loafer(
             bone_names,
             weight_fn,
             rx_fore=0.050,
-            rx_heel=0.041,
+            rx_heel=0.044,
             ry_f=0.148,
-            ry_b=0.052,
+            ry_b=0.054,
             sole_h=0.018,
             heel_h=0.028,
             arch_lift=0.009,
@@ -650,12 +687,12 @@ def build_mary_jane_loafer(
         (0.00, 0.96, 0.96, 0.96, 0.25, 0.0),
         (0.28, 0.99, 0.99, 0.98, 0.36, 0.0),
         (0.58, 0.96, 0.93, 0.96, 0.50, 0.0),
-        (0.82, 0.90, 0.78, 0.93, 0.68, 0.0),
-        (0.95, 0.85, 0.64, 0.90, 0.84, 0.0),
-        (1.00, 0.82, 0.58, 0.88, 0.91, 0.0),   # crisp outer topline rim
-        (1.005, 0.77, 0.54, 0.83, 0.95, 0.35), # rolled collar top
-        (0.84, 0.74, 0.51, 0.79, 0.96, 1.0),   # inner lining return tucked down inside shoe
-        (0.55, 0.72, 0.49, 0.77, 0.97, 1.0),
+        (0.82, 0.91, 0.78, 0.94, 0.68, 0.0),
+        (0.95, 0.87, 0.64, 0.92, 0.84, 0.0),
+        (1.00, 0.85, 0.58, 0.90, 0.91, 0.0),   # crisp outer topline rim
+        (1.005, 0.81, 0.54, 0.86, 0.95, 0.35), # rolled collar top
+        (0.84, 0.79, 0.51, 0.83, 0.96, 1.0),   # inner lining return tucked down inside shoe (clears sock!)
+        (0.55, 0.77, 0.49, 0.81, 0.97, 1.0),
     ]
     rings: list[list[Vector]] = []
     vs: list[float] = []
@@ -679,10 +716,10 @@ def build_mary_jane_loafer(
 
             dx, dy = _foot_ring_xy(
                 az,
-                0.048 * sx * s * k_sh,
-                0.040 * sx * s * k_sh,
+                0.049 * sx * s * k_sh,
+                0.044 * sx * s * k_sh,
                 0.142 * syf * s * k_sh,
-                0.050 * syb * s * k_sh,
+                0.052 * syb * s * k_sh,
                 side_sign,
                 arch_pinch=0.14,
                 toe_squareness=0.22,
@@ -815,10 +852,10 @@ def build_derby_loafer(
             mat,
             bone_names,
             weight_fn,
-            rx_fore=0.049,
-            rx_heel=0.041,
+            rx_fore=0.051,
+            rx_heel=0.045,
             ry_f=0.152,
-            ry_b=0.051,
+            ry_b=0.054,
             sole_h=0.017,
             heel_h=0.026,
             arch_lift=0.008,
@@ -828,16 +865,16 @@ def build_derby_loafer(
         )
     )
 
-    # (b) Sculpted Derby upper with crisp horizontal toe box, moc-toe apron ridge & ankle-cut collar!
+    # (b) Sculpted Derby upper with crisp horizontal toe box, moc-toe apron ridge & clean ankle-cut collar!
     upper_stations = [
         (0.00, 0.96, 0.96, 0.96, 0.27, 0.0),
         (0.24, 0.98, 0.97, 0.97, 0.36, 0.0),
-        (0.50, 0.94, 0.88, 0.95, 0.48, 0.0),
-        (0.72, 0.87, 0.72, 0.91, 0.64, 0.0),
-        (0.88, 0.81, 0.56, 0.86, 0.80, 0.0),
-        (1.00, 0.76, 0.45, 0.82, 0.91, 0.0),
-        (1.00, 0.70, 0.41, 0.76, 0.96, 0.50),
-        (0.76, 0.67, 0.39, 0.73, 0.97, 1.0),
+        (0.50, 0.95, 0.88, 0.96, 0.48, 0.0),
+        (0.72, 0.90, 0.72, 0.93, 0.64, 0.0),
+        (0.88, 0.87, 0.56, 0.90, 0.80, 0.0),
+        (1.00, 0.85, 0.47, 0.88, 0.91, 0.0),
+        (1.00, 0.81, 0.43, 0.84, 0.96, 0.50),
+        (0.76, 0.79, 0.41, 0.82, 0.97, 1.0),
     ]
     rings: list[list[Vector]] = []
     vs: list[float] = []
@@ -860,12 +897,12 @@ def build_derby_loafer(
 
             dx, dy = _foot_ring_xy(
                 az,
-                0.049 * sx * s * k_sh,
-                0.041 * sx * s * k_sh,
+                0.051 * sx * s * k_sh,
+                0.045 * sx * s * k_sh,
                 0.150 * syf * s * k_sh,
-                0.050 * syb * s * k_sh,
+                0.053 * syb * s * k_sh,
                 side_sign,
-                arch_pinch=0.14,
+                arch_pinch=0.12,
                 toe_squareness=0.14,
             )
             z_cur = z_base + (z_top - z_base) * f_h
@@ -979,6 +1016,7 @@ def build_lace_ankle_boot(
     lace_uv: tuple[float, float] = (0.50, 0.66),
     eyelet_uv: tuple[float, float] = (0.39, 0.66),
     collar_v_range: tuple[float, float] = (0.85, 0.96),
+    p_kn: Vector | None = None,
 ) -> list[bpy.types.Object]:
     """Sculpted outdoor/work ankle boot with lugged arch sole, crisp instep break, 3D tongue,
     flared eyestay flaps, 3D criss-cross laces + bow, brass eyelets, and rolled padded collar cuff!"""
@@ -1000,7 +1038,7 @@ def build_lace_ankle_boot(
             bone_names,
             weight_fn,
             rx_fore=0.056,
-            rx_heel=0.047,
+            rx_heel=0.048,
             ry_f=0.158,
             ry_b=0.056,
             sole_h=0.024,
@@ -1016,29 +1054,31 @@ def build_lace_ankle_boot(
 
     # (b) Sculpted Boot Upper + Crisp Horizontal-to-Vertical Instep Break + Upright Ankle Shaft!
     # Notice how ry_f stays FULL across the rounded toe box (z = 0.023 -> 0.056), then breaks
-    # cleanly inward at the instep crease (z = 0.072) into a fitted vertical ankle shaft (z = 0.088 -> shaft_top_z)!
+    # cleanly inward at the instep crease (z = 0.072) into a fitted vertical ankle shaft (z = 0.088 -> shaft_top_z)
+    # that sits cleanly OUTSIDE tucked pants/socks (Layering: Pants -> Shoe)!
     sh_mid = 0.072 + (shaft_top_z - 0.072) * 0.45
     sh_collar_bot = shaft_top_z - 0.020
-    top_r = (0.044, 0.045, 0.052, 0.046) if padded_collar else (0.035, 0.036, 0.042, 0.037)
+    top_r = (0.047, 0.048, 0.054, 0.049) if padded_collar else (0.044, 0.045, 0.050, 0.046)
     boot_levels = [
         # (z_l, rx_f, rx_h, ry_f, ry_b, v_uv, taper)
-        (0.023, 0.053, 0.045, 0.152, 0.054, 0.26, 0.0),   # 0: tucked cleanly on welt shelf
-        (0.036, 0.054, 0.046, 0.152, 0.054, 0.34, 0.0),   # 1: bulbous toe dome wall
-        (0.050, 0.051, 0.045, 0.136, 0.053, 0.42, 0.0),   # 2: upper toe dome curve
-        (0.062, 0.047, 0.044, 0.106, 0.051, 0.50, 0.0),   # 3: vamp curve back to instep
-        (0.074, 0.045, 0.044, 0.074, 0.049, 0.59, 0.0),   # 4: CRISP INSTEP CREASE!
-        (0.090, 0.042 if padded_collar else 0.038, 0.042 if padded_collar else 0.039, 0.055 if padded_collar else 0.048, 0.046 if padded_collar else 0.042, 0.69, 0.0),
-        (sh_mid, 0.043 if padded_collar else 0.037, 0.044 if padded_collar else 0.038, 0.052 if padded_collar else 0.046, 0.046 if padded_collar else 0.041, 0.77, 0.0),
-        (sh_collar_bot, 0.043 if padded_collar else 0.036, 0.044 if padded_collar else 0.037, 0.051 if padded_collar else 0.045, 0.045 if padded_collar else 0.039, 0.84, 0.0),
+        (0.023, 0.053, 0.046, 0.152, 0.054, 0.26, 0.0),   # 0: tucked cleanly on welt shelf
+        (0.036, 0.054, 0.047, 0.152, 0.054, 0.34, 0.0),   # 1: bulbous toe dome wall
+        (0.050, 0.051, 0.046, 0.136, 0.053, 0.42, 0.0),   # 2: upper toe dome curve
+        (0.062, 0.048, 0.045, 0.106, 0.051, 0.50, 0.0),   # 3: vamp curve back to instep
+        (0.074, 0.046, 0.045, 0.074, 0.049, 0.59, 0.0),   # 4: CRISP INSTEP CREASE!
+        (0.090, 0.045 if padded_collar else 0.043, 0.046 if padded_collar else 0.044, 0.056 if padded_collar else 0.052, 0.048 if padded_collar else 0.046, 0.69, 0.0),
+        (sh_mid, 0.046 if padded_collar else 0.043, 0.047 if padded_collar else 0.044, 0.054 if padded_collar else 0.051, 0.048 if padded_collar else 0.046, 0.77, 0.0),
+        (sh_collar_bot, 0.046 if padded_collar else 0.043, 0.047 if padded_collar else 0.044, 0.054 if padded_collar else 0.050, 0.048 if padded_collar else 0.046, 0.84, 0.0),
         (shaft_top_z - 0.008, top_r[0], top_r[1], top_r[2], top_r[3], 0.93, 0.0),
-        (shaft_top_z, top_r[0] - 0.003, top_r[1] - 0.003, top_r[2] - 0.003, top_r[3] - 0.003, 0.98, 0.25),
-        (shaft_top_z - 0.018, top_r[0] - 0.006, top_r[1] - 0.006, top_r[2] - 0.007, top_r[3] - 0.006, 0.99, 1.0),
+        (shaft_top_z, top_r[0] - 0.0025, top_r[1] - 0.0025, top_r[2] - 0.0025, top_r[3] - 0.0025, 0.98, 0.25),
+        (shaft_top_z - 0.026, top_r[0] - 0.0045, top_r[1] - 0.0045, top_r[2] - 0.0050, top_r[3] - 0.0045, 0.99, 1.0),
     ]
     rings = []
     vs = []
     tapers = []
     for z_l, rxf, rxh, ryf, ryb, v_uv, tp in boot_levels:
         ring = []
+        cx_z, cy_z = _shaft_center_xy(z_l * s * k_sh, p_ft, p_kn, s, k_sh)
         for iu in range(n_u):
             az = -math.pi + (2.0 * math.pi * iu) / n_u
             ca = math.cos(az)
@@ -1056,10 +1096,10 @@ def build_lace_ankle_boot(
                 ryf * s * k_sh,
                 ryb * s * k_sh,
                 side_sign,
-                arch_pinch=0.10 if z_l < 0.070 else 0.03,
-                toe_squareness=0.22 if z_l < 0.060 else 0.04,
+                arch_pinch=0.10 if z_l < 0.070 else 0.02,
+                toe_squareness=0.22 if z_l < 0.060 else 0.03,
             )
-            ring.append(Vector((p_ft.x + dx, p_ft.y + dy, z_cur)))
+            ring.append(Vector((cx_z + dx, cy_z + dy, z_cur)))
         rings.append(ring)
         vs.append(v_uv)
         tapers.append(tp)
@@ -1096,7 +1136,7 @@ def build_lace_ankle_boot(
                 dx, dy = _foot_ring_xy(
                     az,
                     0.054 * r_m * s * k_sh,
-                    0.045 * r_m * s * k_sh,
+                    0.046 * r_m * s * k_sh,
                     0.153 * r_m * s * k_sh,
                     0.054 * r_m * s * k_sh,
                     side_sign,
@@ -1121,22 +1161,23 @@ def build_lace_ankle_boot(
             )
         )
 
-    # (d) Proud 3D Thick Tongue (stays neatly below trouser hem when padded_collar=False!)
-    t_top_z = (shaft_top_z + 0.010) if padded_collar else (shaft_top_z - 0.016)
-    t_top_y = -0.059 if padded_collar else -0.048
+    # (d) Proud 3D Thick Tongue (tracks shaft center & stays cleanly in front of tucked pants!)
+    t_top_z = (shaft_top_z + 0.010) if padded_collar else (shaft_top_z + 0.004)
+    t_top_y = -0.062 if padded_collar else -0.056
     t_rings = []
     for iv, (zt, yt, wt, th) in enumerate([
         (0.058, -0.106, 0.022, 0.005),
-        (0.076, -0.074, 0.022, 0.006),
-        (0.094, -0.058, 0.022, 0.005),
-        (min(shaft_top_z - 0.014, t_top_z - 0.008), -0.053 if padded_collar else -0.049, 0.022, 0.005),
+        (0.076, -0.075, 0.022, 0.006),
+        (0.094, -0.060, 0.022, 0.005),
+        (min(shaft_top_z - 0.014, t_top_z - 0.008), -0.057 if padded_collar else -0.053, 0.022, 0.005),
         (t_top_z, t_top_y, 0.020, 0.004),
     ]):
+        cx_t, cy_t = _shaft_center_xy(zt * s * k_sh, p_ft, p_kn, s, k_sh)
         ring = []
         for iu in range(9):
             tu = -1.0 + 2.0 * (iu / 8.0)
-            xt = p_ft.x + tu * wt * s * k_sh
-            y_cur = p_ft.y + (yt + 0.007 * (tu * tu) - th) * s * k_sh
+            xt = cx_t + tu * wt * s * k_sh
+            y_cur = cy_t + (yt + 0.007 * (tu * tu) - th) * s * k_sh
             z_cur = zt * s * k_sh + (0.004 * (1.0 - tu * tu) * s * k_sh if iv == 4 else 0.0)
             ring.append(Vector((xt, y_cur, z_cur)))
         t_rings.append(ring)
@@ -1161,15 +1202,16 @@ def build_lace_ankle_boot(
         fl_rings = []
         for zf, yf, flare in [
             (0.062, -0.098, 0.001),
-            (0.080, -0.070, 0.002),
-            (0.102, -0.056, 0.003),
-            (shaft_top_z - 0.016, -0.055, 0.006),
+            (0.080, -0.072, 0.002),
+            (0.102, -0.059, 0.003),
+            (shaft_top_z - 0.016, -0.058, 0.006),
         ]:
+            cx_f, cy_f = _shaft_center_xy(zf * s * k_sh, p_ft, p_kn, s, k_sh)
             ring = []
             for iu in range(5):
                 tu = iu / 4.0
-                xf = p_ft.x + sgn * (0.017 + 0.026 * tu + flare * (1.0 - tu)) * s * k_sh
-                y_cur = p_ft.y + (yf - 0.004 * (1.0 - tu) + 0.024 * (tu ** 1.3)) * s * k_sh
+                xf = cx_f + sgn * (0.018 + 0.027 * tu + flare * (1.0 - tu)) * s * k_sh
+                y_cur = cy_f + (yf - 0.004 * (1.0 - tu) + 0.024 * (tu ** 1.3)) * s * k_sh
                 z_cur = (zf - 0.006 * tu) * s * k_sh
                 ring.append(Vector((xf, y_cur, z_cur)))
             fl_rings.append(ring)
@@ -1197,6 +1239,7 @@ def build_lace_ankle_boot(
         z_c_mid = (shaft_top_z - 0.010) * s * k_sh
         r_tube = 0.0095 * s * k_sh
         v_c0, v_c1 = collar_v_range
+        cx_c, cy_c = _shaft_center_xy(z_c_mid, p_ft, p_kn, s, k_sh)
         # Wrap around back and sides, opening cleanly at the front tongue (`az` in [-pi..-0.24pi] U [0.24pi..pi])
         for iv in range(7):
             ang_p = -0.5 * math.pi + math.pi * (iv / 6.0)
@@ -1209,16 +1252,16 @@ def build_lace_ankle_boot(
                 ca = math.cos(az)
                 dx, dy = _foot_ring_xy(
                     az,
-                    0.044 * s * k_sh + r_out,
-                    0.045 * s * k_sh + r_out,
-                    0.052 * s * k_sh + r_out,
-                    0.046 * s * k_sh + r_out,
+                    top_r[0] * s * k_sh + r_out,
+                    top_r[1] * s * k_sh + r_out,
+                    top_r[2] * s * k_sh + r_out,
+                    top_r[3] * s * k_sh + r_out,
                     side_sign,
                     arch_pinch=0.02,
                     toe_squareness=0.02,
                 )
                 z_dip = -0.006 * s * k_sh * _sstep(-0.35, -0.95, ca)
-                ring.append(Vector((p_ft.x + dx, p_ft.y + dy, z_c_mid + z_off + z_dip)))
+                ring.append(Vector((cx_c + dx, cy_c + dy, z_c_mid + z_off + z_dip)))
             col_rings.append(ring)
         objs.append(
             _build_loft(
@@ -1237,23 +1280,25 @@ def build_lace_ankle_boot(
         )
 
     # (g) Real 3D Criss-Cross Shoelaces, Brass Eyelets & Optional Tied Bow!
+    cx_l, cy_l = _shaft_center_xy(0.096 * s * k_sh, p_ft, p_kn, s, k_sh)
+    p_lace_ref = Vector((cx_l, cy_l, p_ft.z))
     if padded_collar:
         vamp_pts = [
             (0.064 * s * k_sh, -0.098 * s * k_sh, 0.017 * s * k_sh),
-            (0.079 * s * k_sh, -0.074 * s * k_sh, 0.018 * s * k_sh),
-            (0.096 * s * k_sh, -0.060 * s * k_sh, 0.019 * s * k_sh),
-            (min(shaft_top_z - 0.024, 0.114) * s * k_sh, -0.058 * s * k_sh, 0.020 * s * k_sh),
+            (0.079 * s * k_sh, -0.076 * s * k_sh, 0.018 * s * k_sh),
+            (0.096 * s * k_sh, -0.063 * s * k_sh, 0.019 * s * k_sh),
+            (min(shaft_top_z - 0.024, 0.114) * s * k_sh, -0.061 * s * k_sh, 0.020 * s * k_sh),
         ]
     else:
         vamp_pts = [
-            (0.058 * s * k_sh, -0.106 * s * k_sh, 0.016 * s * k_sh),
-            (0.070 * s * k_sh, -0.084 * s * k_sh, 0.017 * s * k_sh),
-            (0.082 * s * k_sh, -0.066 * s * k_sh, 0.017 * s * k_sh),
+            (0.062 * s * k_sh, -0.100 * s * k_sh, 0.017 * s * k_sh),
+            (0.076 * s * k_sh, -0.078 * s * k_sh, 0.018 * s * k_sh),
+            (0.092 * s * k_sh, -0.063 * s * k_sh, 0.018 * s * k_sh),
         ]
     objs.extend(
         _build_3d_eyelets_and_laces(
             stem,
-            p_ft,
+            p_lace_ref,
             s,
             k_sh,
             vamp_pts,
@@ -1287,9 +1332,11 @@ def build_chelsea_boot(
     weight_fn: Callable[[Vector], dict[str, float]],
     *,
     k_sh: float = 1.03,
-    shaft_top_z: float = 0.118,
+    shaft_top_z: float = 0.132,
+    p_kn: Vector | None = None,
 ) -> list[bpy.types.Object]:
-    """Sculpted Chelsea boot with lugged platform sole, welt rim, instep break, 3D gore frames & pull-tab."""
+    """Sculpted Chelsea boot with lugged platform sole, welt rim, instep break, 3D gore frames & pull-tab.
+    Sits cleanly ON TOP OF tucked trousers (Layering: Pants -> Shoe)."""
     side_sign = 1.0 if side == "Left" else -1.0
     n_u = 32
     objs: list[bpy.types.Object] = []
@@ -1308,9 +1355,9 @@ def build_chelsea_boot(
             bone_names,
             weight_fn,
             rx_fore=0.054,
-            rx_heel=0.045,
+            rx_heel=0.047,
             ry_f=0.156,
-            ry_b=0.054,
+            ry_b=0.055,
             sole_h=0.023,
             heel_h=0.032,
             arch_lift=0.009,
@@ -1322,21 +1369,23 @@ def build_chelsea_boot(
         )
     )
 
-    # (b) Sleek Sculpted Chelsea Vamp -> Crisp Instep Break -> Fitted Ankle Shaft (tucks cleanly under trousers!)
+    # (b) Sleek Sculpted Chelsea Vamp -> Crisp Instep Break -> Upright Mid-Ankle Shaft (sits ON TOP of tucked trousers!)
+    sh_mid = 0.076 + (shaft_top_z - 0.076) * 0.50
     ch_levels = [
-        (0.022, 0.051, 0.043, 0.150, 0.052, 0.28, 0.0),
-        (0.035, 0.052, 0.044, 0.148, 0.052, 0.36, 0.0),
-        (0.048, 0.048, 0.043, 0.130, 0.050, 0.46, 0.0),
-        (0.062, 0.044, 0.042, 0.096, 0.048, 0.58, 0.0),
-        (0.076, 0.041, 0.040, 0.064, 0.044, 0.70, 0.0),
-        (0.092, 0.037, 0.038, 0.049, 0.040, 0.84, 0.0),
-        (shaft_top_z, 0.034, 0.035, 0.042, 0.036, 0.96, 0.0),
-        (shaft_top_z - 0.014, 0.031, 0.032, 0.038, 0.033, 0.98, 1.0),
+        (0.022, 0.051, 0.045, 0.150, 0.053, 0.28, 0.0),
+        (0.035, 0.052, 0.046, 0.148, 0.053, 0.36, 0.0),
+        (0.048, 0.049, 0.045, 0.130, 0.051, 0.46, 0.0),
+        (0.062, 0.046, 0.045, 0.096, 0.049, 0.58, 0.0),
+        (0.076, 0.045, 0.045, 0.066, 0.047, 0.70, 0.0),
+        (sh_mid, 0.045, 0.046, 0.052, 0.046, 0.84, 0.0),
+        (shaft_top_z, 0.045, 0.046, 0.050, 0.046, 0.96, 0.0),
+        (shaft_top_z - 0.024, 0.0415, 0.0425, 0.0465, 0.0425, 0.98, 1.0),
     ]
     rings = []
     vs = []
     tapers = []
     for z_l, rxf, rxh, ryf, ryb, v_uv, tp in ch_levels:
+        cx_z, cy_z = _shaft_center_xy(z_l * s * k_sh, p_ft, p_kn, s, k_sh)
         ring = []
         for iu in range(n_u):
             az = -math.pi + (2.0 * math.pi * iu) / n_u
@@ -1350,14 +1399,14 @@ def build_chelsea_boot(
                 ryf * s * k_sh,
                 ryb * s * k_sh,
                 side_sign,
-                arch_pinch=0.12 if z_l < 0.065 else 0.03,
+                arch_pinch=0.12 if z_l < 0.065 else 0.02,
                 toe_squareness=0.14 if z_l < 0.055 else 0.02,
             )
             # Subtle 3D recessed channel on the elastic side-gore panels (az near ±pi/2, z > 0.058)!
-            if z_l >= 0.058 and z_l <= shaft_top_z - 0.006:
+            if z_l >= 0.058 and z_l <= shaft_top_z - 0.006 and tp < 0.5:
                 gore_bell = math.exp(-((abs(az) - 0.50 * math.pi) / 0.24) ** 2)
-                dx *= 1.0 - 0.055 * gore_bell
-            ring.append(Vector((p_ft.x + dx, p_ft.y + dy, z_cur)))
+                dx *= 1.0 - 0.045 * gore_bell
+            ring.append(Vector((cx_z + dx, cy_z + dy, z_cur)))
         rings.append(ring)
         vs.append(v_uv)
         tapers.append(tp)
@@ -1378,15 +1427,18 @@ def build_chelsea_boot(
         )
     )
 
-    # (c) Crisp 3D U-shaped Leather Gore Border Piping framing both elastic side gussets (stays cleanly below trouser cuff!)
-    gore_top_z = min(shaft_top_z - 0.016, 0.088)
+    # (c) Crisp 3D U-shaped Leather Gore Border Piping framing both elastic side gussets!
+    gore_top_z = shaft_top_z - 0.010
+    cx_gt, cy_gt = _shaft_center_xy(gore_top_z * s * k_sh, p_ft, p_kn, s, k_sh)
+    cx_gm, cy_gm = _shaft_center_xy(0.070 * s * k_sh, p_ft, p_kn, s, k_sh)
+    cx_gb, cy_gb = _shaft_center_xy(0.058 * s * k_sh, p_ft, p_kn, s, k_sh)
     for sgn in (-1.0, 1.0):
         g_pts = [
-            Vector((p_ft.x + sgn * 0.0375 * s * k_sh, p_ft.y - 0.014 * s * k_sh, gore_top_z * s * k_sh)),
-            Vector((p_ft.x + sgn * 0.0405 * s * k_sh, p_ft.y - 0.014 * s * k_sh, 0.066 * s * k_sh)),
-            Vector((p_ft.x + sgn * 0.0420 * s * k_sh, p_ft.y + 0.000 * s * k_sh, 0.057 * s * k_sh)),
-            Vector((p_ft.x + sgn * 0.0405 * s * k_sh, p_ft.y + 0.014 * s * k_sh, 0.066 * s * k_sh)),
-            Vector((p_ft.x + sgn * 0.0375 * s * k_sh, p_ft.y + 0.014 * s * k_sh, gore_top_z * s * k_sh)),
+            Vector((cx_gt + sgn * 0.0445 * s * k_sh, cy_gt - 0.015 * s * k_sh, gore_top_z * s * k_sh)),
+            Vector((cx_gm + sgn * 0.0445 * s * k_sh, cy_gm - 0.015 * s * k_sh, 0.070 * s * k_sh)),
+            Vector((cx_gb + sgn * 0.0450 * s * k_sh, cy_gb + 0.000 * s * k_sh, 0.058 * s * k_sh)),
+            Vector((cx_gm + sgn * 0.0445 * s * k_sh, cy_gm + 0.015 * s * k_sh, 0.070 * s * k_sh)),
+            Vector((cx_gt + sgn * 0.0445 * s * k_sh, cy_gt + 0.015 * s * k_sh, gore_top_z * s * k_sh)),
         ]
         objs.append(
             _build_tube_along_curve(
@@ -1406,18 +1458,19 @@ def build_chelsea_boot(
             )
         )
 
-    # (d) 3D Rear Heel Pull-Tab Loop tucked neatly inside the ankle shaft behind the cuff!
+    # (d) 3D Rear Heel Pull-Tab Loop cleanly on the outer back rim of the Chelsea collar!
+    cx_pt, cy_pt = _shaft_center_xy(shaft_top_z * s * k_sh, p_ft, p_kn, s, k_sh)
     pt_pts = [
-        Vector((p_ft.x, p_ft.y + 0.036 * s * k_sh, (shaft_top_z - 0.014) * s * k_sh)),
-        Vector((p_ft.x, p_ft.y + 0.041 * s * k_sh, (shaft_top_z - 0.002) * s * k_sh)),
-        Vector((p_ft.x, p_ft.y + 0.038 * s * k_sh, (shaft_top_z + 0.004) * s * k_sh)),
-        Vector((p_ft.x, p_ft.y + 0.032 * s * k_sh, (shaft_top_z - 0.005) * s * k_sh)),
+        Vector((cx_pt, cy_pt + 0.0475 * s * k_sh, (shaft_top_z - 0.012) * s * k_sh)),
+        Vector((cx_pt, cy_pt + 0.0525 * s * k_sh, (shaft_top_z + 0.001) * s * k_sh)),
+        Vector((cx_pt, cy_pt + 0.0505 * s * k_sh, (shaft_top_z + 0.006) * s * k_sh)),
+        Vector((cx_pt, cy_pt + 0.0465 * s * k_sh, (shaft_top_z - 0.002) * s * k_sh)),
     ]
     objs.append(
         _build_tube_along_curve(
             f"{stem}_PullTab",
             pt_pts,
-            [(0.0065 * s * k_sh, 0.0022 * s * k_sh)] * len(pt_pts),
+            [(0.0065 * s * k_sh, 0.0020 * s * k_sh)] * len(pt_pts),
             6,
             zone,
             (0.02, 0.82),
@@ -1431,3 +1484,39 @@ def build_chelsea_boot(
         )
     )
     return objs
+
+
+def assert_zero_shoe_bottoms_overlap(
+    outfit_col: bpy.types.Collection,
+    stem: str,
+) -> dict[str, int]:
+    """Verify zero BVH triangle overlaps between sculpted footwear and pants/socks/bare legs.
+
+    Enforces the layering rule: Skin -> Socks -> Pants -> Shoe (strictly outside/on top).
+    Raises RuntimeError if any conflict is detected.
+    """
+    from mathutils.bvhtree import BVHTree
+
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    shoes = [
+        o for o in outfit_col.objects
+        if o.type == "MESH" and any(k in o.name for k in ("Shoe", "Boot", "Loafer", "Sneaker"))
+    ]
+    bottoms = [
+        o for o in outfit_col.objects
+        if o.type == "MESH"
+        and any(k in o.name for k in ("Bottoms", "Trouser", "Pant", "Jean", "Chino", "Jogger", "Sock", "BareLeg"))
+        and o not in shoes
+    ]
+    shoe_trees = [(so, BVHTree.FromObject(so, deps)) for so in shoes]
+    conflicts: dict[str, int] = {}
+    for bo in bottoms:
+        bt = BVHTree.FromObject(bo, deps)
+        for so, st in shoe_trees:
+            ov = bt.overlap(st)
+            if ov:
+                conflicts[f"{bo.name} x {so.name}"] = len(ov)
+    if conflicts:
+        raise RuntimeError(f"{stem}: shoe/bottoms layering conflicts detected: {conflicts}")
+    return {"checkedShoes": len(shoes), "checkedBottoms": len(bottoms), "conflicts": 0}

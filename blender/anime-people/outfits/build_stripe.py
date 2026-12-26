@@ -56,7 +56,11 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
-from anime_footwear import build_lace_ankle_boot
+from anime_footwear import (
+    assert_zero_shoe_bottoms_overlap,
+    build_lace_ankle_boot,
+    make_ankle_weight_fn,
+)
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1691,23 +1695,29 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
                 leg_rings.append(ring)
                 leg_vs.append(v_uv)
         else:
-            # MALE FULL-LENGTH WARM CREAM EXPLORER UTILITY TROUSERS (straight-tapered, tucked -1.4 cm!)
+            # MALE FULL-LENGTH WARM CREAM EXPLORER UTILITY TROUSERS
+            # Layering: Pants -> Shoe (trousers tuck cleanly INSIDE the sculpted trail boot shaft
+            # with a natural subtle gather right above the rolled green padded collar!)
+            k_boot = 1.06
+            z_btop = 0.144 * k_boot * s
             trouser_levels = [
-                (p_ft.z - 0.014 * s,      0.005 * s, 0.005 * s, 0.005 * s, 0.000, 0.0, 0.0),
-                (p_ft.z + 0.012 * s,      0.016 * s, 0.014 * s, 0.016 * s, 0.025, 0.25, 0.15),
-                (p_ft.z + 0.036 * s,      0.024 * s, 0.018 * s, 0.025 * s, 0.058, 0.55, 0.40),
-                (p_ft.z + 0.072 * s,      0.027 * s, 0.019 * s, 0.028 * s, 0.105, 0.65, 0.50),
-                (p_ft.z + 0.125 * s,      0.026 * s, 0.017 * s, 0.028 * s, 0.165, 0.55, 0.35),
-                (p_ft.z + 0.185 * s,      0.023 * s, 0.014 * s, 0.025 * s, 0.235, 0.45, 0.25),
-                (p_kn.lerp(p_ft, 0.42).z, 0.020 * s, 0.011 * s, 0.022 * s, 0.340, 0.32, 0.15),
-                (p_kn.z - 0.032 * s,      0.019 * s, 0.010 * s, 0.021 * s, 0.435, 0.35, 0.18),
-                (p_kn.z + 0.004 * s,      0.020 * s, 0.010 * s, 0.022 * s, 0.485, 0.38, 0.15),
-                (p_kn.z + 0.046 * s,      0.017 * s, 0.009 * s, 0.020 * s, 0.540, 0.28, 0.10),
-                (p_th.lerp(p_kn, 0.58).z, 0.014 * s, 0.007 * s, 0.019 * s, 0.660, 0.20, 0.0),
-                (p_th.lerp(p_kn, 0.36).z, 0.011 * s, 0.0058 * s, 0.017 * s, 0.800, 0.12, 0.0),
-                (z_crotch - 0.056 * s,    0.009 * s, 0.0054 * s, 0.015 * s, 0.885, 0.05, 0.0),
-                (z_crotch - 0.036 * s,    0.009 * s, 0.0052 * s, 0.014 * s, 0.930, 0.02, 0.0),
-                (z_crotch - 0.018 * s,    0.009 * s, 0.0050 * s, 0.014 * s, 0.968, 0.00, 0.0),
+                # Strictly inside the boot shaft (inner wall r ~ 0.045*s vs bare shin+2mm ~ 0.038*s)
+                (0.106 * k_boot * s,      0.0020 * s, 0.0020 * s, 0.0020 * s, 0.000, 0.0, 0.0),
+                (0.130 * k_boot * s,      0.0022 * s, 0.0022 * s, 0.0022 * s, 0.032, 0.0, 0.0),
+                (z_btop + 0.004 * s,      0.0032 * s, 0.0026 * s, 0.0032 * s, 0.064, 0.06, 0.0),
+                # Soft bloused trouser gather sitting right above the green padded collar & tongue!
+                (z_btop + 0.020 * s,      0.020 * s,  0.015 * s,  0.021 * s,  0.102, 0.55, 0.35),
+                (z_btop + 0.058 * s,      0.024 * s,  0.016 * s,  0.026 * s,  0.162, 0.55, 0.35),
+                (p_ft.z + 0.215 * s,      0.022 * s,  0.013 * s,  0.024 * s,  0.245, 0.45, 0.25),
+                (p_kn.lerp(p_ft, 0.42).z, 0.020 * s,  0.011 * s,  0.022 * s,  0.340, 0.32, 0.15),
+                (p_kn.z - 0.032 * s,      0.019 * s,  0.010 * s,  0.021 * s,  0.435, 0.35, 0.18),
+                (p_kn.z + 0.004 * s,      0.020 * s,  0.010 * s,  0.022 * s,  0.485, 0.38, 0.15),
+                (p_kn.z + 0.046 * s,      0.017 * s,  0.009 * s,  0.020 * s,  0.540, 0.28, 0.10),
+                (p_th.lerp(p_kn, 0.58).z, 0.014 * s,  0.007 * s,  0.019 * s,  0.660, 0.20, 0.0),
+                (p_th.lerp(p_kn, 0.36).z, 0.011 * s,  0.0058 * s, 0.017 * s,  0.800, 0.12, 0.0),
+                (z_crotch - 0.056 * s,    0.009 * s,  0.0054 * s, 0.015 * s,  0.885, 0.05, 0.0),
+                (z_crotch - 0.036 * s,    0.009 * s,  0.0052 * s, 0.014 * s,  0.930, 0.02, 0.0),
+                (z_crotch - 0.018 * s,    0.009 * s,  0.0050 * s, 0.014 * s,  0.968, 0.00, 0.0),
             ]
             leg_rings = []
             leg_vs = []
@@ -1759,9 +1769,9 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
         if co.z > pkn.z - 0.055 * s:
             t_kn = _sstep(pkn.z + 0.055 * s, pkn.z - 0.055 * s, co.z)
             return {f"{side_n}Thigh": 1.0 - t_kn, f"{side_n}Leg": t_kn}
-        if co.z > pft.z + 0.045 * s:
+        if co.z > pft.z + 0.056 * s:
             return {f"{side_n}Leg": 1.0}
-        t_ft = _sstep(pft.z + 0.045 * s, pft.z + 0.002 * s, co.z)
+        t_ft = _sstep(pft.z + 0.056 * s, pft.z + 0.008 * s, co.z)
         return {f"{side_n}Leg": 1.0 - t_ft, f"{side_n}Foot": t_ft}
 
     bottoms_obj = build_welded_bottoms(
@@ -1838,22 +1848,16 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
         p_ft = bone_pos(arm, f"{side}Foot")
         p_kn = bone_pos(arm, f"{side}Leg")
 
-        def make_foot_weight_fn(side_name=side, pft=p_ft):
-            def w_foot(co: Vector) -> dict[str, float]:
-                if co.z < pft.z + 0.015 * s:
-                    return {f"{side_name}Foot": 1.0}
-                t_lg = _sstep(pft.z + 0.010 * s, pft.z + 0.055 * s, co.z)
-                return {f"{side_name}Foot": 1.0 - t_lg, f"{side_name}Leg": t_lg}
-            return w_foot
+        w_ankle_shared = make_ankle_weight_fn(side, p_ft.z, s)
 
         if not is_male:
             sock_rings = []
             for iv in range(8):
                 f = iv / 7.0
-                z_s = (p_ft.z - 0.014 * s) + (0.194 * s) * f
+                z_s = (p_ft.z + 0.012 * s) + (0.168 * s) * f
                 pt = p_ft.lerp(p_kn, _clamp01((z_s - p_ft.z) / max(0.05, p_kn.z - p_ft.z)))
                 yf_l, yb_l, rx_l = body.leg_bounds(z_s)
-                yf_s, yb_s, rx_s = yf_l - 0.004 * s, yb_l + 0.004 * s, rx_l + 0.004 * s
+                yf_s, yb_s, rx_s = yf_l - 0.0035 * s, yb_l + 0.0035 * s, rx_l + 0.0035 * s
                 yc = 0.5 * (yf_s + yb_s)
                 ry_h = 0.5 * (yb_s - yf_s)
                 sock_rings.append([
@@ -1866,20 +1870,12 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
                 ])
             build_loft_mesh(
                 f"{out_stem}_Sock_{side}", sock_rings, ZONE_SOCK, outfit_col, mat,
-                bone_names, make_foot_weight_fn(), closed_u=True, taper_val=0.18,
+                bone_names, w_ankle_shared, closed_u=True, taper_val=0.18,
             )
 
         # Sculpted 3D Walnut-Olive Outdoor Trail Ankle Boots (lugged arch sole, 3D toe bumper,
         # proud tongue, flared eyestays, 3D criss-cross laces + bow, brass eyelets & rolled olive cuff!)
         k_sh = 1.06 if is_male else 1.01
-
-        def make_shoe_weight_fn(side_name=side, pft=p_ft):
-            def w_boot(co: Vector) -> dict[str, float]:
-                if co.z < pft.z + 0.015 * s:
-                    return {f"{side_name}Foot": 1.0}
-                t_lg = _sstep(pft.z + 0.010 * s, pft.z + 0.055 * s, co.z)
-                return {f"{side_name}Foot": 1.0 - t_lg, f"{side_name}Leg": t_lg}
-            return w_boot
 
         build_lace_ankle_boot(
             f"{out_stem}_Shoe_{side}",
@@ -1890,7 +1886,7 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
             outfit_col,
             mat,
             bone_names,
-            make_shoe_weight_fn(),
+            w_ankle_shared,
             k_sh=k_sh,
             shaft_top_z=0.144,
             lug_depth=0.0045,
@@ -1900,7 +1896,10 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
             lace_uv=(0.50, 0.66),
             eyelet_uv=(0.39, 0.66),
             collar_v_range=(0.86, 0.96),
+            p_kn=p_kn,
         )
+
+    assert_zero_shoe_bottoms_overlap(outfit_col, out_stem)
 
     # -------------------------------------------------------------------------
     # 9. Automated Phase 2 Geometry & Symmetry Audits
