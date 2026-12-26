@@ -1622,7 +1622,10 @@ Four independent Workers share `stationdesigner.com` by route specificity:
 - **25 MiB per-asset limit & R2 split**: `metro-game` enforces `< 25 MiB` per
   emitted file via `game/scripts/passenger-assets.ts`
   (`game/test/passenger-assets.test.mjs`). `metro-studio` keeps Worker Static
-  Assets lightweight (`model/dist-studio/`, ~18 MB) and serves the ~1.2 GB of
-  shipped `anime-people/*` and `train-unity-models/*` binaries from R2 via
-  `tools/studio-deploy.mjs --sync-r2` (with read-only UI fallback when local
-  Blender `/api/blender*` middleware is absent).
+  Assets lightweight (`model/dist-studio/`, ~19.5 MB, `"html_handling": "none"`)
+  and serves the ~1.03 GB of shipped `anime-people/*` and `train-unity-models/*`
+  binaries from R2 (`stationdesigner-studio-assets`) behind Cloudflare Edge
+  Cache (`caches.default`, shared across `/studio/` zh and `/studio/en/` en).
+  Run `npm run sync:studio:r2` incrementally whenever People or Train models are
+  promoted; Studio UI/JS/CSS auto-publishes via Cloudflare Workers Builds
+  (`npm --prefix model ci && npm run build:studio` → `npx wrangler deploy -c model/wrangler.jsonc`).

@@ -7,11 +7,17 @@ description: Work on the model/ anime-people Blender workbench & studio, Unity-t
 
 `model/` is a standalone Vite + Three.js lab hosting three aligned studio tabs
 (`model/vite.config.js`, dev `127.0.0.1:5175`, preview `127.0.0.1:4175`, with
-`/` routed to `anime-people.html`, started by `npm start` or standalone via
-`npm run dev:model`, and deployable as a read-only public showcase at
-`https://stationdesigner.com/studio/` via `model/wrangler.jsonc` + `model/worker/index.js`
-+ Cloudflare R2 bucket `stationdesigner-studio-assets`):
+`/` routed to `anime-people.html` and `/en/` mirrored for English, started by
+`npm start` or standalone via `npm run dev:model`, and deployed as a public
+read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
+`https://stationdesigner.com/studio/en/` (English) via `model/wrangler.jsonc` +
+`model/worker/index.js` + Cloudflare Edge Cache (`caches.default`) + R2 bucket
+`stationdesigner-studio-assets`):
 
+- **Shared studio chrome & i18n (`model/src/studio-i18n.js`):** All three tabs
+  share an emoji-free, aligned topbar (`People`/`人物`, `Trains`/`列车`,
+  `Sound studio`/`音效工坊`) with a `中文 | EN` route switcher (`/studio/` ↔
+  `/studio/en/`, preserving active language across tabs).
 - `model/anime-people.html` (**People** tab, default `/`) — dedicated **Blender 5.3** anime human studio &
   workbench for Station Designer's promoted 50-bone character library
   (defaults to **`Shipped (In-Game)`** at full `2048×2048` mipmapped/anisotropic
@@ -24,16 +30,20 @@ description: Work on the model/ anime-people Blender workbench & studio, Unity-t
   lockstep viewport modes, quick `↻ <Hair>` / `↻ <Outfit>` / `↻ <city>-<role>`
   re-export, and the legacy-free **Catalogue & Workbench** board covering
   Phase 1 Hairstyles, Phase 2 Layered Outfits, All 35 Outfits, Staff Uniforms (84),
-  and Phase 3 Polish & Upgrades backed by `.preview/blender-anime/` and `/api/blender/*`).
-- `model/trains.html` — dedicated **Blender 5.3** rolling-stock train studio &
-  workbench (`http://localhost:5175/trains.html`) for all 35 train modules
+  and Phase 3 Polish & Upgrades backed by `.preview/blender-anime/` and `/api/blender/*`;
+  auto-hides local Blender controls when hosted on `/studio/`).
+- `model/trains.html` (**Trains** tab) — dedicated **Blender 5.3** rolling-stock train studio &
+  workbench (`http://localhost:5175/trains.html`, `https://stationdesigner.com/studio/trains.html`) for all 35 train modules
   (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): Single Module &
   live 3-Car Consist assembly (`Catenary` / `Third Rail`), `High`/`Balanced`/`Low`
   LOD switcher, live `lineLivery` & Type B `bCabAccent` recoloring, interactive
   `OpenPlus`/`OpenMinus` plug-and-slide door scrubbing, `Staging (Blender) | Shipped (Unity) | Side-by-Side 3D`
-  lockstep viewport (`logarithmicDepthBuffer: true`), 11 inspection camera presets
+  lockstep viewport (`logarithmicDepthBuffer: true`, `RoomEnvironment` IBL), 11 inspection camera presets
   (`Cab`, `Overview`, `Side`, `Crew Door`, `Driver Cab`, `Doorway`, `Interior`,
-  `Bogie`, `Pantograph`, `Gangway`, `Coupler`), cutaway roof & track/platform guides,
+  `Bogie`, `Pantograph`, `Gangway`, `Coupler`), `WASD`/`QE` (+ `Shift` boost) camera movement,
+  mobile-responsive layout (3D viewport first, swipeable camera dock, adaptive portrait FOV),
+  cutaway roof & track/platform guides, static `train-catalog.json` read-only fallback on `/studio/`
+  (without `?v=` cache-busting so Cloudflare Edge & browsers cache GLBs),
   and a **Catalogue & Workbench (35)** board with one-click Blender `Export` /
   `Audit` / `Promote` backed by `/api/blender-trains/*`.
 - `model/sounds.html` — audition the six selected interaction cues, camera-aware
