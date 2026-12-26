@@ -13,6 +13,8 @@ export interface AnimeHairColorSwatch {
 }
 
 export interface AnimeClipMeta {
+  readonly wallStart?: number
+  readonly kioskStart?: number
   readonly modernStart?: number
   readonly startFrame: number
   readonly frames: number
@@ -33,6 +35,7 @@ export interface AnimeWalkProfileMeta {
 }
 
 export interface AnimeBodyMeta {
+  readonly stairs: { readonly start: number; readonly frames: number }
   readonly wristOrigins: readonly (readonly number[])[]
   readonly key: 'woman' | 'man' | 'boy' | 'girl'
   readonly name: string

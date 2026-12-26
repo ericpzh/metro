@@ -208,14 +208,15 @@ namespace Metro.EditModeTests {
         [Test]
         public void ShippedDemosMatchWebAutomaticStaffCountsByRole() {
             var expected = new (string Demo, int Total, Dictionary<StaffRole, int> Roles)[] {
-                ("zoo", 9, new Dictionary<StaffRole, int> {
-                    [StaffRole.Office] = 6, [StaffRole.Mechanic] = 2, [StaffRole.Cleaner] = 1,
+                ("zoo", 12, new Dictionary<StaffRole, int> {
+                    [StaffRole.Store] = 1, [StaffRole.Ticketing] = 2, [StaffRole.Office] = 6,
+                    [StaffRole.Mechanic] = 2, [StaffRole.Cleaner] = 1,
                 }),
-                ("tanwei", 15, new Dictionary<StaffRole, int> {
-                    [StaffRole.Office] = 10, [StaffRole.Mechanic] = 4, [StaffRole.Cleaner] = 1,
+                ("tanwei", 21, new Dictionary<StaffRole, int> {
+                    [StaffRole.Ticketing] = 5, [StaffRole.Office] = 12, [StaffRole.Mechanic] = 3, [StaffRole.Cleaner] = 1,
                 }),
-                ("tianhe", 48, new Dictionary<StaffRole, int> {
-                    [StaffRole.Store] = 24, [StaffRole.Ticketing] = 2, [StaffRole.Office] = 17,
+                ("tianhe", 49, new Dictionary<StaffRole, int> {
+                    [StaffRole.Store] = 23, [StaffRole.Ticketing] = 4, [StaffRole.Office] = 17,
                     [StaffRole.Mechanic] = 2, [StaffRole.Cleaner] = 3,
                 }),
             };
@@ -256,7 +257,7 @@ namespace Metro.EditModeTests {
             Assert.Greater(poses.Count, 0, "Zoo simulation must spawn live passengers after 30 ticks");
 
             var posts = StationStaffPlanner.Build(read.Document, read.Index, session.WalkGraph);
-            Assert.AreEqual(9, posts.Count, "Workspace graph must match Zoo's 9 automatic staff posts");
+            Assert.AreEqual(12, posts.Count, "Workspace graph must match Zoo's 12 automatic staff posts");
         }
 
         [Test]

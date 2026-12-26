@@ -961,6 +961,13 @@ export class World {
     return dx * dx + dy * dy > 1e-6 ? Math.atan2(dy, dx) : a.activityYaw
   }
 
+  private readerYaw(a: Agent, s: ServerDef): number {
+    const gate = this.gateField.byServer.get(s.id)
+    if (!gate) return this.queueFacingYaw(a, s)
+    const side = gateWaitSideSign(this.graph, gate, a.gateWaitNode, a.x, a.y, a.gateDir)
+    return Math.atan2(-side * gate.fy, -side * gate.fx)
+  }
+
   private activityTransfer(a: Agent): number {
     const elapsed = (this.tick - a.activityStart) * SIM_DT
     const railRide = a.state === STATE_RIDING && (a.activity === 7 || a.activity === 14)
@@ -981,6 +988,12 @@ export class World {
     }
     if (a.state === STATE_QUEUING || a.state === STATE_WAITING) {
       const s = this.graph.servers[a.server]
+      if (s?.kind === 'gate' && !a.gateSideBlocked &&
+          Math.hypot(a.x - this.graph.nodeX[s.node], a.y - this.graph.nodeY[s.node]) < 1.55) {
+        // Prepare the same prop before admission. The renderer phases it
+        // from the distance to the approaching face of the cabinet.
+        return packActivity(activityChoice(a.id, 0x23ad) < .4 ? 5 : 6, 0, this.readerYaw(a, s))
+      }
       const yaw = this.queueFacingYaw(a, s)
       return packActivity(s?.kind === 'door' ? 13 : 12, (this.tick * SIM_DT + a.id * .71) % 12, yaw)
     }
@@ -2215,8 +2228,7 @@ export class World {
       if (s.kind === 'gate') {
         a.activity = activityChoice(a.id,0x23ad) < .4 ? 5 : 6
         a.activityStart = this.tick; a.activityTotal = 2
-        const next = a.path[Math.min(a.pathIdx+1,a.path.length-1)]
-        a.activityYaw = next === undefined ? Math.atan2(a.vy,a.vx) : Math.atan2(this.graph.nodeY[next]-a.y,this.graph.nodeX[next]-a.x)
+        a.activityYaw = this.readerYaw(a, s)
         a.activityVariant = s.gateReader && (-Math.sin(a.activityYaw)*s.gateReader.x+Math.cos(a.activityYaw)*s.gateReader.y)<0 ? 1 : 0
       }
     }

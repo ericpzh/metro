@@ -29,6 +29,7 @@ import { readHumanLodCamera, useFarHumanLod } from '../../humanLod.ts'
 import { passengerWalkProfile } from '../../../sim/walking.ts'
 import { unpackActivity, packActivity, activityEndTime, ACTIVITY_DURATION } from '../../../sim/activities.ts'
 import { passengerActivityOffset } from '../../passengerActivities.ts'
+import { gateContact, PassengerPanels, stairFrames } from '../../passengerContact.ts'
 import { StationStaffView, type StaffTarget, type VisitStaffTarget } from '../../stationStaffView.ts'
 import { approachesPublicDoor } from '../../swingDoorMotion.ts'
 import { setGateWing } from '../../models.ts'
@@ -169,6 +170,7 @@ export class CrowdSystem extends SceneSystem {
     occupied: boolean; nx: number; ny: number; width: number; staffKey?: string; cubicleX?: number; cubicleY?: number }> = []
   private walkDoorOverrides: ReadonlyMap<string, number> | null = null
   activitySinks: Array<{stream: THREE.Object3D; x: number; y: number; z: number}> = []
+  private readonly panels = new PassengerPanels()
   private gateGrid = new Map<number, GateWing[]>()
   private gateGridSig: readonly [number, GateWing | undefined, GateWing | undefined] = [-1, undefined, undefined]
   private doorGrid = new Map<number, CrowdSystem['swingDoors']>()
@@ -195,7 +197,7 @@ export class CrowdSystem extends SceneSystem {
   private pickTop = new THREE.Vector3()
   private playing = true
   private resumeSnapshotPending = false
-  private frozen = new Map<number, { position: THREE.Vector3; yaw: number; pose: [number, number, number, number]; activity: [number, number, number, number] }>()
+  private frozen = new Map<number, { stair: number; position: THREE.Vector3; yaw: number; pose: [number, number, number, number]; activity: [number, number, number, number] }>()
   private previousActivities = new Float32Array(0)
   private renderedActivities = new Float32Array(PASSENGER_INSTANCE_CAPACITY * 4)
   private activityScratch = [0, 0, 0]
@@ -590,6 +592,7 @@ export class CrowdSystem extends SceneSystem {
       for (let i = 0; i < this.agentCount; i++) {
         const p = i * 3, o = i * 6
         this.frozen.set(this.cur[o + 5], {
+          stair: this.cur[o + 3] === AgentRenderState.StairWalking ? this.cur[o + 2] - this.prev[p + 2] : 0,
           position: new THREE.Vector3(this.prev[p] + (this.cur[o] - this.prev[p]) * alpha,
             this.prev[p + 1] + (this.cur[o + 1] - this.prev[p + 1]) * alpha,
             this.prev[p + 2] + (this.cur[o + 2] - this.prev[p + 2]) * alpha),
@@ -1007,7 +1010,7 @@ export class CrowdSystem extends SceneSystem {
       if (activityKind && priorActivity[0] === activityKind) {
         // Idle loops wrap; service timelines keep their authored transitions.
         const before = priorActivity[1]
-        const wraps = (activityKind === 12 || activityKind === 13) && activityTime < before
+        const wraps = (activityKind === 12 || activityKind === 13 || activityKind === 3 || activityKind === 4) && activityTime < before
         activityTime = before + (activityTime - before + (wraps ? ACTIVITY_DURATION[activityKind] : 0)) * alpha
         if (wraps) activityTime %= ACTIVITY_DURATION[activityKind]
       } else if (!activityKind && priorActivity[0] && alpha < 1 - 1e-6 && priorActivity[0] !== 12 && priorActivity[0] !== 13) {
@@ -1040,7 +1043,22 @@ export class CrowdSystem extends SceneSystem {
       const at = i * 4
       const shownKind = drawnActivity?.[0] ?? activityKind
       const shownTime = drawnActivity?.[1] ?? activityTime
-      const shownChannel = drawnActivity?.[3] ?? passengerActionChannel(activityKind, appearance[0], id, walkProfile)
+      const gate = shownKind === 5 || shownKind === 6 ? this.paymentGate(pos) : undefined
+      const modern = !!gate?.root.userData.modernReader
+      const tap = gate && gateContact(pos, gate, gate.rotation ?? gate.root.rotation.z, frozen?.yaw ?? activity[2], modern, shownKind === 5)
+      if (tap) {
+        pos.x = tap.x
+        pos.y = tap.y
+        this.yaws[i] = tap.yaw
+      }
+      const preferred = shownKind === 3 || shownKind === 8 ? 2 : shownKind === 4 ? 1 : 0
+      const shownChannel = tap ? walkProfile + PASSENGER_WALK_PROFILES.length * tap.hand
+        : drawnActivity?.[3] ?? passengerActionChannel(activityKind, appearance[0], id, walkProfile, preferred)
+      const handMode = Math.floor(shownChannel / PASSENGER_WALK_PROFILES.length)
+      const panel = preferred && this.ctx.stationData
+        ? this.panels.align(this.ctx.stationData.modules, pos, shownKind, shownTime, handMode, spec.bodyIndex >= 2)
+        : undefined
+      if (panel) this.yaws[i] = panel.yaw
       this.renderedActivities[at] = shownKind
       this.renderedActivities[at + 1] = shownTime
       this.renderedActivities[at + 2] = drawnActivity?.[2] ?? activityPhase
@@ -1088,19 +1106,24 @@ export class CrowdSystem extends SceneSystem {
           this.passengerColor.setRGB(appearance[4], appearance[4], appearance[4])
           target.mesh.setColorAt(slot, this.passengerColor)
         }
-        const handMode = Math.floor(shownChannel / PASSENGER_WALK_PROFILES.length)
-        const gate = shownKind === 5 || shownKind === 6 ? this.paymentGate(pos) : undefined
-        const modern = !!gate?.root.userData.modernReader
-        const actClip = passengerActivityClip(spec.bodyIndex, shownKind, shownTime, handMode, this.actClipScratch, modern)
+        const paying = shownKind === 5 || shownKind === 6
+        const actClip = passengerActivityClip(spec.bodyIndex, paying && !tap ? 0 : shownKind,
+          tap?.time ?? shownTime, handMode, this.actClipScratch, modern, panel?.screen)
+        const rise = frozen?.stair ?? (curState === AgentRenderState.StairWalking ? cz - pz : 0)
+        if (!shownKind && Math.abs(rise) > 1e-5) {
+          stairFrames(spec.bodyIndex, pos.z, rise < 0, actClip)
+        }
         target.level.setX(slot, level)
         target.pose.setXYZW(slot, shown[0], shown[1], shown[2], shown[3])
         // Keep the upper-body overlay. Select one wrist prop (QR R/L 4/5, card R/L 6/7),
         // or encode escalator handrail flags (32 + left/down/wide + smooth grip amount) so
         // the vertex shader compensates each passenger's individual height/width/depth scale.
         let overlay = actClip[3]
-        if (shownKind === 5 || shownKind === 6) {
+        if (tap) {
           overlay = (shownKind === 5 ? 4 : 6) + Number(handMode === 2)
-            + (modern ? 8 : 0) + (gate?.axisY ? 16 : 0)
+            + .45 * tap.lock
+        } else if (panel) {
+          overlay = 40 + Number(handMode === 2) + .45 * panel.weight
         } else if (shownKind === 7 || shownKind === 14) {
           const sample = (shownTime / 10) * 23
           const band = Math.min(3, Math.max(0, Math.floor((sample + 0.01) / 6)))

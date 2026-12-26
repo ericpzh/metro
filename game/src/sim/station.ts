@@ -41,7 +41,7 @@ import { floorSpeed } from './finishes.ts'
 import { escalatorInclineRun, escalatorRun, escalatorWallWidth, escalatorWidthOf } from './escalators.ts'
 import { exitLandingHeight } from './exitLanding.ts'
 import { walkwayCoveredCells } from './walkways.ts'
-import { gateAllows, gateDirection, gateHasLane, gateModeOf } from './gates.ts'
+import { gateAllows, gateDirection, gateHasLane, gateModeOf, gateRotation } from './gates.ts'
 import { withGround } from './ground.ts'
 import { rampOpeningsInWindow } from './openings.ts'
 import { exitDoorCell, exitFloorBounds, exitFootprintCells, exitWallPlanes, isExitHeadHouse, EXIT_H, type ExitWall } from './exits.ts'
@@ -735,21 +735,7 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
     if (dir) {
       gateDirections.set(node, { fx: dir[0], fy: dir[1], oneWay: true })
     } else {
-      let [fx, fy] = rotateLocal(module.rot, 0, 1)
-      if (module.rot === undefined) {
-        const [lx, ly] = rotateLocal(0, 1, 0)
-        const zn = nodeZone[node]
-        const zoneCross = (dx: number, dy: number): boolean => {
-          const nb = nodeIndex.get(cellKey(module.x + dx, module.y + dy, module.z))
-          return nb !== undefined && nodeZone[nb] !== zn
-        }
-        const alongF = zoneCross(fx, fy) || zoneCross(-fx, -fy)
-        const alongL = zoneCross(lx, ly) || zoneCross(-lx, -ly)
-        if (alongL && !alongF) {
-          fx = lx
-          fy = ly
-        }
-      }
+      const [fx, fy] = rotateLocal(gateRotation(module, data.cells), 0, 1)
       gateDirections.set(node, { fx, fy, oneWay: false })
     }
   }
@@ -915,6 +901,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
         if (!gateHasLane(m)) break
         const n = nodeIndex.get(cellKey(m.x, m.y, m.z))
         if (n !== undefined) {
+          const rot = gateRotation(m, data.cells)
+          const [readerX, readerY] = rotateLocal(rot, -.35, 0)
           const id = addServer({
             kind: 'gate',
             label: gateModeOf(m.cfg.dir) === 'both' ? msg('fare_gate') : m.cfg.dir === 'in' ? msg('entry_gate') : msg('exit_gate'),
@@ -925,8 +913,8 @@ export function buildGraph(data: StationData, zoneBarriers = ZONE_LINES_BLOCK): 
             batch: 1,
             cycle: 0,
             gateMode: gateModeOf(m.cfg.dir),
-            gateRot: m.rot ?? 0,
-            gateReader: (()=>{const [x,y]=rotateLocal(m.rot,-.3,0);return {x,y}})(),
+            gateRot: rot,
+            gateReader: { x: readerX, y: readerY },
           })
           serverForNode.set(n, id)
         }

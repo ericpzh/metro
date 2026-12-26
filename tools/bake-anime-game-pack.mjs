@@ -22,7 +22,7 @@ import sharp from 'sharp';
 import * as T from '../model/node_modules/three/build/three.module.js';
 import { MeshoptSimplifier } from '../game/node_modules/meshoptimizer/meshopt_simplifier.js';
 import { parseAnimeMeshBinary } from '../model/src/anime-people/loader.js';
-import { AnimeContactRig } from '../model/src/anime-people/contact-rig.js';
+import { AnimeContactRig, resolveLabContact, stairWalkTime } from '../model/src/anime-people/contact-rig.js';
 import { STAFF_WORK } from '../model/src/animation/staff-work.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -56,7 +56,7 @@ const IDLE_SAMPLES = 16;
 const WALK_SAMPLES = 24;
 const ACTIVITY_SAMPLES = 20;
 const RAIL_SAMPLES = 24;
-const STAFF_SAMPLES = 24;
+const STAFF_SAMPLES = 121;
 
 const POS_SCALE = 4096;
 const NORM_SCALE = 32767;
@@ -130,7 +130,7 @@ function buildBodyRig(bodyDef) {
   const bindInverses = skeleton.boneInverses.map(m => m.clone());
   const contactRig = new AnimeContactRig(root, bones);
   const byName = Object.fromEntries(bones.map(b => [b.name, b]));
-  return { root, bones, bindPositions, skeleton, bindInverses, contactRig, byName };
+  return { root, bones, bodyDef, bindPositions, skeleton, bindInverses, contactRig, byName };
 }
 
 const _qA = new T.Quaternion();
@@ -170,15 +170,40 @@ function sampleRawClip(rig, clipBuffer, clipMeta, clipBoneCount, time) {
   rig.root.updateMatrixWorld(true);
 }
 
-function applyBakedHandFingers(contactRig, clipName, frac, modern) {
+// Panel dimensions from the sloped screen and 4x4 vending keypad.
+const equipment = { root: new T.Group() };
+const screen = new T.Mesh(new T.BoxGeometry(.326, .282, .09024));
+screen.position.set(.1016, 1.109, .6444);
+screen.name = 'tvm-screen';
+equipment.root.add(screen);
+for (let i = 0; i < 16; i++) {
+  const key = new T.Mesh(new T.BoxGeometry(.027, .023, .012));
+  key.name = 'keypad-button';
+  key.position.set(-.2115 - .036 * (i % 4), 1.047 - .032 * Math.floor(i / 4), .486);
+  equipment.root.add(key);
+}
+
+function applyBakedHandFingers(rig, clipName, frac, modern) {
+  const { contactRig } = rig;
+  const [action, handSuffix] = clipName.split('_');
+  if (['Ticket', 'Vending', 'Lift', 'Wait', 'Queue'].includes(action)) {
+    // Evaluate the same planted pose and targets as Model Studio. Restore
+    // the station transform before writing root-relative skin matrices.
+    const contact = resolveLabContact(action, frac * (action === 'Lift' ? 9 :
+      action === 'Wait' || action === 'Queue' ? 12 : 10), rig, equipment,
+      { body: rig.bodyDef.key, seed: 1 }, handSuffix ? '_' + handSuffix : '');
+    contactRig.apply(contact, true);
+    rig.root.position.set(0, 0, 0);
+    rig.root.updateMatrixWorld(true);
+    return;
+  }
   const isNeutral = clipName === 'Idle' || clipName.startsWith('Walk');
   contactRig.left.relax(isNeutral);
   contactRig.right.relax(isNeutral);
 
-  const isButton = /^(Ticket|Vending|Lift)/.test(clipName);
   const isReader = /^(QR|Card)/.test(clipName);
   const isRail = /^Escalator/.test(clipName);
-  if (!isButton && !isReader && !isRail) return;
+  if (!isReader && !isRail) return;
 
   const isLeft = clipName.endsWith('_Left') || (clipName.startsWith('EscalatorLeft') && !clipName.endsWith('_Right'));
   const hand = isLeft ? contactRig.left : contactRig.right;
@@ -187,8 +212,16 @@ function applyBakedHandFingers(contactRig, clipName, frac, modern) {
     const normal = modern ? new T.Vector3(0, .540, -.191).normalize()
       : phone ? new T.Vector3(0, 0, -1) : new T.Vector3(0, .170, -.232).normalize();
     const y = modern ? (phone ? .98528 : 1.03181) : (phone ? .688 : .845);
-    const target = new T.Vector3(hand.side * .50, y, .24).addScaledVector(normal, phone ? .08 : .016);
+    const target = new T.Vector3(hand.side * .44, y, .24).addScaledVector(normal, phone ? .08 : .016);
     const amount = T.MathUtils.smoothstep(frac, .03, .18) * (1 - T.MathUtils.smoothstep(frac, .36, .58));
+    // Adults lean over the lower classic fascia. Keeping the shoulders
+    // square leaves the antenna several centimetres short at full extension.
+    if (!modern && ['woman', 'man'].includes(rig.bodyDef.key)) {
+      const lean = amount * (phone ? .19 : .13);
+      rig.bones[1].rotateX(lean).rotateZ(-hand.side * lean);
+      rig.bones[2].rotateZ(hand.side * lean * .6);
+      rig.root.updateMatrixWorld(true);
+    }
     hand.paymentGrip(phone);
     if (amount > 0) hand.reach(target, normal, amount, phone ? 'phone' : 'reader');
     return;
@@ -209,15 +242,6 @@ function applyBakedHandFingers(contactRig, clipName, frac, modern) {
     const railDir = new T.Vector3(0, slope, 1).normalize();
     if (amount > 1e-4) hand.reach(target, railDir, amount, 'rail');
     return;
-  }
-  hand.flex(0, 20);
-  hand.flex(1, 18);
-  for (let j = 0; j < 4; j++) {
-    const i = 2 + 3 * j;
-    const curl = isButton ? (j === 0 ? 0 : 42 + 3 * j) : 5;
-    hand.flex(i, curl);
-    hand.flex(i + 1, curl * 1.38);
-    hand.flex(i + 2, curl * 0.64);
   }
 }
 
@@ -247,54 +271,6 @@ function computeSitDrapeAndFixSkirtBones(rig, clipName) {
   return pitch;
 }
 
-// Faithful Three.js RH port of StationStaffWorkPoser.cs for the 50-bone anime rig.
-function solveStaffLimb(root, arm, fore, wrist, targetRig, bendRig) {
-  root.updateMatrixWorld(true);
-  const invRoot = root.matrixWorld.clone().invert();
-  const ptRig = b => b.getWorldPosition(new T.Vector3()).applyMatrix4(invRoot);
-  const rotRig = b => {
-    const q = b.getWorldQuaternion(new T.Quaternion());
-    const rq = root.getWorldQuaternion(new T.Quaternion());
-    return rq.invert().multiply(q);
-  };
-
-  const a = ptRig(arm);
-  const b = ptRig(fore);
-  const c = ptRig(wrist);
-  const l1 = a.distanceTo(b);
-  const l2 = b.distanceTo(c);
-  if (l1 < 1e-4 || l2 < 1e-4) return;
-
-  const delta = targetRig.clone().sub(a);
-  const rawLen = delta.length();
-  if (rawLen < 1e-5) return;
-  const d = clamp(rawLen, Math.abs(l1 - l2) + 0.0001, l1 + l2 - 0.0001);
-  const axis = delta.divideScalar(rawLen);
-  const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-  const normal = bendRig.clone().addScaledVector(axis, -bendRig.dot(axis));
-  if (normal.lengthSq() < 1e-8) return;
-  normal.normalize();
-  const h = Math.sqrt(Math.max(0, l1 * l1 - along * along));
-  const elbow = a.clone().addScaledVector(axis, along).addScaledVector(normal, h);
-
-  const aimBone = (bone, childPosRig, goalPosRig) => {
-    const from = ptRig(bone);
-    const oldDir = childPosRig.clone().sub(from);
-    const newDir = goalPosRig.clone().sub(from);
-    if (oldDir.lengthSq() < 1e-8 || newDir.lengthSq() < 1e-8) return;
-    oldDir.normalize();
-    newDir.normalize();
-    const deltaQ = new T.Quaternion().setFromUnitVectors(oldDir, newDir);
-    const desiredRig = deltaQ.multiply(rotRig(bone));
-    const parentRig = bone.parent ? rotRig(bone.parent) : new T.Quaternion();
-    bone.quaternion.copy(parentRig.invert().multiply(desiredRig));
-    root.updateMatrixWorld(true);
-  };
-
-  aimBone(arm, ptRig(fore), elbow);
-  aimBone(fore, ptRig(wrist), a.clone().addScaledVector(axis, d));
-}
-
 function applyStaffWorkOverlay(rig, clipBuffer, clipMap, clipBoneCount, staffClipName, time) {
   const def = STAFF_WORK[staffClipName];
   const seated = Boolean(def.seated);
@@ -302,60 +278,7 @@ function applyStaffWorkOverlay(rig, clipBuffer, clipMap, clipBoneCount, staffCli
   const baseTime = seated ? Math.min(5.0, Math.max(0, baseClip.duration - 0.0001)) : 0;
   sampleRawClip(rig, clipBuffer, baseClip, clipBoneCount, baseTime);
 
-  const chest = rig.byName.Chest;
-  const head = rig.byName.Head;
-  chest.rotation.set(0, 0, 0);
-  head.rotation.set(0, 0, 0);
-  rig.root.updateMatrixWorld(true);
-
-  const invRoot = rig.root.matrixWorld.clone().invert();
-  const captureRest = side => {
-    const arm = side < 0 ? rig.byName.RightArm : rig.byName.LeftArm;
-    const fore = side < 0 ? rig.byName.RightForearm : rig.byName.LeftForearm;
-    const wrist = side < 0 ? rig.byName.RightWrist : rig.byName.LeftWrist;
-    const shoulder = arm.getWorldPosition(new T.Vector3()).applyMatrix4(invRoot);
-    const elbow = fore.getWorldPosition(new T.Vector3()).applyMatrix4(invRoot);
-    let restWrist;
-    if (seated) {
-      restWrist = wrist.getWorldPosition(new T.Vector3()).applyMatrix4(invRoot);
-    } else {
-      const armLen = fore.position.length() + wrist.position.length();
-      restWrist = shoulder.clone().add(new T.Vector3(side * 0.26, -0.90, 0.06).multiplyScalar(armLen));
-    }
-    const axis = restWrist.clone().sub(shoulder);
-    if (axis.lengthSq() > 1e-8) axis.normalize();
-    const toElbow = elbow.clone().sub(shoulder);
-    const perp = toElbow.addScaledVector(axis, -toElbow.dot(axis));
-    const restBend = perp.lengthSq() > 1e-8 ? perp.normalize() : new T.Vector3(0, -1, 0);
-    return { arm, fore, wrist, restWrist, restBend };
-  };
-
-  const right = captureRest(-1);
-  const left = captureRest(1);
-
-  const cProxy = { chest: { rotation: { x: 0, y: 0 } }, head: { rotation: { x: 0, y: 0 } } };
-  const targets = [];
-  def.pose(time, (side, point, amount) => targets.push({ side, point, amount }), cProxy);
-
-  chest.rotation.set(cProxy.chest.rotation.x, cProxy.chest.rotation.y, 0, 'XYZ');
-  head.rotation.set(cProxy.head.rotation.x, cProxy.head.rotation.y, 0, 'XYZ');
-  rig.root.updateMatrixWorld(true);
-
-  for (const { side, point, amount } of targets) {
-    if (amount <= 1e-4) continue;
-    const limb = side < 0 ? right : left;
-    const target = limb.restWrist.clone().lerp(new T.Vector3(point[0], point[1], point[2]), amount);
-    const goalBend = new T.Vector3(side * 0.28, -1, -0.22).normalize();
-    const bend = limb.restBend.clone().lerp(goalBend, amount);
-    if (bend.lengthSq() > 1e-8) bend.normalize();
-    solveStaffLimb(rig.root, limb.arm, limb.fore, limb.wrist, target, bend);
-  }
-
-  if (staffClipName === 'office' || staffClipName === 'screeningDesk' || staffClipName === 'ticketBooth' || staffClipName === 'helpDesk') {
-    rig.contactRig.applyOfficeTyping(time, staffClipName);
-  } else {
-    rig.contactRig.apply(null, false);
-  }
+  rig.contactRig.applyStaffWork(staffClipName, time);
   const sitDrape = seated ? computeSitDrapeAndFixSkirtBones(rig, 'Sit') : 0;
   rig.root.updateMatrixWorld(true);
   return sitDrape;
@@ -413,7 +336,7 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
   const sitDrapeCurves = {};
   const seatedPelvisOffsets = {};
 
-  const bakeOneClip = (clipName, sampleCount, modern = false) => {
+  const bakeOneClip = (clipName, sampleCount, variant = '') => {
     const meta = clipMap.get(clipName) ?? clipMap.get('Idle');
     const startFrame = totalFrames;
     const block = new Float32Array(sampleCount * boneCount * 12);
@@ -426,8 +349,9 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
       // For Escalator clips, start from the clean standing frame (t = 0) before applying live rail IK
       // so all 4 bands blend cleanly from relaxed standing arms onto the exact rubber handrail crown.
       const time = isRailClip ? 0 : meta.duration * frac;
-      sampleRawClip(rig, clipArrayBuf, meta, clipBoneCount, time);
-      applyBakedHandFingers(rig.contactRig, clipName, frac, modern);
+      const planted = /^(Ticket|Vending|Lift|QR|Card)/.test(clipName);
+      sampleRawClip(rig, clipArrayBuf, planted ? clipMap.get('Idle') : meta, clipBoneCount, planted ? 0 : time);
+      applyBakedHandFingers(rig, clipName, frac, variant === 'modernStart');
       const drape = computeSitDrapeAndFixSkirtBones(rig, clipName);
       if (drapeCurve) drapeCurve.push(Math.round(drape * 1000) / 1000);
       if (pelvisCurve) {
@@ -442,7 +366,7 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
     }
     allFrameBlocks.push(block);
     totalFrames += sampleCount;
-    if (modern) { clipsOut[clipName].modernStart = startFrame; return; }
+    if (variant) { clipsOut[clipName][variant] = startFrame; return; }
     clipsOut[clipName] = { startFrame, frames: sampleCount, duration: meta.duration, loop: Boolean(meta.loop) };
     if (drapeCurve) sitDrapeCurves[clipName] = drapeCurve;
     if (pelvisCurve) seatedPelvisOffsets[clipName] = pelvisCurve;
@@ -453,10 +377,22 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
   bakeOneClip('Walk', WALK_SAMPLES);
   bakeOneClip('WalkFast', WALK_SAMPLES);
   for (const base of ACTIVITY_CLIP_BASES) {
-    const samples = base === 'Escalator' || base === 'EscalatorLeft' ? RAIL_SAMPLES : ACTIVITY_SAMPLES;
+    const samples = base.startsWith('Escalator') ? RAIL_SAMPLES
+      : ['Ticket', 'Vending', 'Lift'].includes(base) ? 121
+      : ['Wait', 'Queue'].includes(base) ? 96 : ACTIVITY_SAMPLES;
     for (const suffix of HAND_SUFFIXES) {
       bakeOneClip(base + suffix, samples);
-      if (base === 'QR' || base === 'Card') bakeOneClip(base + suffix, samples, true);
+      if (base === 'QR' || base === 'Card') bakeOneClip(base + suffix, samples, 'modernStart');
+      if (base === 'Ticket') {
+        // The two recharge screens are vertical and higher than a TVM.
+        screen.scale.z = 0;
+        screen.position.y = 1.443;
+        bakeOneClip(base + suffix, samples, 'wallStart');
+        screen.position.y = 1.528;
+        bakeOneClip(base + suffix, samples, 'kioskStart');
+        screen.position.y = 1.109;
+        screen.scale.z = 1;
+      }
     }
   }
 
@@ -489,7 +425,25 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
     }
   }
 
+  // A periodic two-tread section of the studio stair IK. Remove the
+  // travelling root because the station already supplies the world path.
+  const stairs = { start: totalFrames, frames: 48 };
+  for (const sign of [1, -1]) {
+    const block = new Float32Array(stairs.frames * boneCount * 12);
+    for (let f = 0; f < stairs.frames; f++) {
+      const u = 6 + 2 * f / stairs.frames;
+      const c = { run: 3.5, rise: sign * 2.5, along: u * 3.5 / 15, startY: 0 };
+      rig.root.position.y = sign * u / 6;
+      sampleRawClip(rig, clipArrayBuf, clipMap.get('Walk'), clipBoneCount, stairWalkTime(c));
+      rig.contactRig.applyStairs(c);
+      rig.root.position.y = 0;
+      writeSkinFrame(block, f * boneCount * 12, rig);
+    }
+    allFrameBlocks.push(block);
+    totalFrames += stairs.frames;
+  }
   bodyMetaList.push({
+    stairs,
     key: bodyKey,
     wristOrigins: [17, 13].map(i => new T.Vector3().setFromMatrixPosition(rig.bindInverses[i].clone().invert()).toArray()),
     name: bodyDef.name,

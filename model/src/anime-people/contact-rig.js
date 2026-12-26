@@ -49,6 +49,59 @@ function ease(a, b, x) {
   return smoothstep(0, 1, (x - a) / (b - a));
 }
 
+// Look first, then let the shoulders follow. The same timing is used when
+// scrubbing backwards, with no dependence on the previous rendered frame.
+function glance(time, start, end) {
+  return ease(start, start + 0.55, time) * ease(end, end - 0.7, time);
+}
+
+function waitingPose(action, time) {
+  const t = repeat(time, 12);
+  const queue = action === 'Queue';
+  const scan = at => queue
+    ? -0.23 * glance(at, 1.4, 3.7) + 0.14 * glance(at, 6.1, 8.7)
+    : 0.36 * glance(at, 1.1, 3.9) - 0.28 * glance(at, 6.3, 9.8);
+  const turn = scan(t - 0.16) * 0.22;
+  const pitch = queue ? -0.11 * glance(t, 1.25, 3.8) : 0.13 * glance(t, 4.3, 6.1);
+  return {
+    mode: 'none', amount: 0, turn, lean: 0.012 * Math.sin(t * Math.PI / 2),
+    gazeYaw: scan(t) - turn, gazePitch: pitch,
+  };
+}
+
+// A single five-tap sequence. Move sideways only while the fingertip is
+// clear of the panel, then approach along its normal and hold the press.
+function panelSequence(time) {
+  const beat = clamp((time - 1.1) / 1.55, 0, 5);
+  const index = Math.min(Math.floor(beat), 4);
+  const phase = (beat - index) * 1.55;
+  return {
+    index, previous: Math.max(0, index - 1),
+    slide: ease(0, 0.36, phase),
+    press: ease(0.36, 0.56, phase) * ease(0.94, 0.69, phase),
+  };
+}
+
+function buttonContact(rig, time, side, target, direction, lift = false) {
+  // Use the same planted Idle base as the gate reader. A baked machine
+  // reach underneath live IK can raise the opposite hand or re-extend it.
+  const amount = lift
+    ? ease(0.26, 1.08, time) * ease(3.1, 2.28, time)
+    : ease(0.28, 1.26, time) * ease(9.24, 8.3, time);
+  const look = glance(time, 0, lift ? 3.05 : 9.3);
+  const indicator = lift ? glance(time, 3.2, 7.9) : 0;
+  const eyeY = rig.root.position.y + rig.bodyDef.baseHeightMetres - 0.14;
+  const dx = target.x - rig.root.position.x, dz = target.z - rig.root.position.z;
+  const pitch = Math.atan2(eyeY - target.y, Math.hypot(dx, dz));
+  const turn = side * (lift ? 0.28 : -0.075) * amount;
+  return {
+    mode: 'button', side, target, direction, amount, walkWeight: 0,
+    turn, lean: (lift ? 0.015 : 0.045) * amount + 0.01 * look * Math.sin(1.7 * time),
+    gazeYaw: Math.atan2(dx, dz) * (lift ? 0.7 : 0.48) * look - turn,
+    gazePitch: (0.42 * pitch - 0.065) * look - 0.21 * indicator,
+  };
+}
+
 /**
  * Right-handed equivalent of Unity's Quaternion.LookRotation(forward, up):
  * aligns local +Z to forward and local +Y as close as possible to up.
@@ -93,12 +146,7 @@ function getRigLocalPosition(root, bone, out = new T.Vector3()) {
   return root.worldToLocal(out);
 }
 
-function solveTwoBoneIk(root, a, mid, end, targetLocal, poleLocal, weight) {
-  if (weight <= 1e-4) return;
-  const aPos = getRigLocalPosition(root, a, new T.Vector3());
-  const delta = targetLocal.clone().sub(aPos);
-  const u = mid.position.length();
-  const v = end.position.length();
+function limbDirections(delta, poleLocal, u, v) {
   const d = clamp(delta.length(), Math.abs(u - v) + 0.001, u + v - 0.001);
   const axis = delta.lengthSq() > 1e-10 ? delta.clone().normalize() : new T.Vector3(0, -1, 0);
   const along = (u * u - v * v + d * d) / (2 * d);
@@ -110,7 +158,14 @@ function solveTwoBoneIk(root, a, mid, end, targetLocal, poleLocal, weight) {
   const elbow = axis.clone().multiplyScalar(along)
     .addScaledVector(bend, Math.sqrt(Math.max(0, u * u - along * along)));
   const lower = axis.clone().multiplyScalar(d).sub(elbow);
+  return { elbow, lower };
+}
 
+function solveTwoBoneIk(root, a, mid, end, targetLocal, poleLocal, weight) {
+  if (weight <= 1e-4) return;
+  const aPos = getRigLocalPosition(root, a, new T.Vector3());
+  const { elbow, lower } = limbDirections(targetLocal.clone().sub(aPos), poleLocal,
+    mid.position.length(), end.position.length());
   const rootWorldQ = getWorldQuaternion(root, new T.Quaternion());
 
   // Rotate upper bone (a) so mid.position aligns with elbow in rig space
@@ -148,6 +203,7 @@ class ArticulatedHand {
     this.fore = this.b[armIndex + 1];
     this.wrist = this.b[armIndex + 2];
     this.carry = this.b[armIndex + 3];
+    this.carryRest = this.carry.position.clone();
 
     // Index -> Little vector in Wrist local space
     const across = this.b[this.start + 11].position.clone()
@@ -208,6 +264,7 @@ class ArticulatedHand {
   }
 
   relax(swing) {
+    this.carry.position.copy(this.carryRest);
     // Always set relaxed curl because loader.sampleClip resets finger bones to identity each frame
     this.flex(0, 11);
     this.flex(1, 8);
@@ -238,6 +295,17 @@ class ArticulatedHand {
     const localTip = digit === 0 ? this.tip : endBone.position.clone().multiplyScalar(0.8);
     const worldTip = endBone.localToWorld(localTip.clone());
     return this.wrist.worldToLocal(worldTip);
+  }
+
+  // Interpolate from the sampled local rotations. A straight line between
+  // wrist positions can cross a fully extended elbow and flip its bend plane.
+  // Positive lead bends the elbow first, negative lead delays extension.
+  blendReach(goal, pole, amount, elbowLead, shoulderDelay = 0) {
+    const upper = this.arm.quaternion.clone();
+    const lower = this.fore.quaternion.clone();
+    solveTwoBoneIk(this.rig.root, this.arm, this.fore, this.wrist, goal, pole, 1);
+    this.arm.quaternion.slerp(upper, (1 - amount) * (1 + shoulderDelay * amount));
+    this.fore.quaternion.slerp(lower, (1 - amount) * (1 - elbowLead * amount));
   }
 
   reach(targetLocal, dirLocal, amount, kind, time = 0) {
@@ -324,8 +392,8 @@ class ArticulatedHand {
       return;
     }
 
-    this.flex(0, 14 + 9 * amount);
-    this.flex(1, 10 + 12 * amount);
+    this.flex(0, lerp(11, 23, amount));
+    this.flex(1, lerp(8, 22, amount));
     for (let j = 0; j < 4; j++) {
       const i = 2 + 3 * j;
       const phase = repeat(time * 1.28 - this.side * 0.137 - j * 0.25, 1);
@@ -338,14 +406,30 @@ class ArticulatedHand {
       this.flex(i + 2, lerp(5 + 2 * j, isType ? 16 : curl * 0.64, amount));
     }
 
+    const pole = new T.Vector3(this.side * 0.31, -1, -0.55);
     const forward = dirLocal.clone().normalize();
+    const indexPad = this.padInWristSpace(0);
+    if (isPress) {
+      // Fold the elbow on the way up so the hand clears the lower console
+      // before it extends. The offset vanishes at both ends of the reach.
+      const tuck = 4 * amount * (1 - amount);
+      targetLocal.addScaledVector(dirLocal, -0.17 * tuck);
+      targetLocal.y -= 0.16 * tuck;
+      // First solve to the fingertip with a straight wrist, then allow a
+      // little flex toward the panel normal. Re-solve to the true wrist
+      // below so the pad still lands exactly on the selected control.
+      const delta = targetLocal.clone().sub(getRigLocalPosition(this.rig.root, this.arm));
+      const { lower } = limbDirections(delta, pole, this.fore.position.length(),
+        this.wrist.position.length() + indexPad.length());
+      forward.lerp(lower.normalize(), 0.7).normalize();
+    }
     // In RH: cross(up, forward) = (+1,0,0) for forward=(0,0,1).
     // Multiplying by this.side (+1 Left, -1 Right) points Index->Little outward toward the pinky!
     const across = new T.Vector3().crossVectors(new T.Vector3(0, 1, 0), forward).multiplyScalar(this.side);
     if (across.lengthSq() < 1e-6) across.set(this.side, 0, 0);
     const rot = this.orient(forward, across);
 
-    let pad = this.padInWristSpace(0).applyQuaternion(rot);
+    let pad = indexPad.applyQuaternion(rot);
     if (isType) {
       let lowest = pad.y;
       for (let j = 1; j < 4; j++) {
@@ -366,11 +450,14 @@ class ArticulatedHand {
     }
     const goal = targetLocal.clone().sub(pad);
 
-    // Keep elbow naturally angled down-back-outward
-    const pole = new T.Vector3(this.side * 0.31, -1, -0.55);
-
     const keepCarry = getWorldQuaternion(this.carry, new T.Quaternion());
-    solveTwoBoneIk(this.rig.root, this.arm, this.fore, this.wrist, goal, pole, amount);
+    if (isPress) {
+      // Let the forearm fold before the shoulder extends, especially on
+      // high screens where a wide swing would hit the machine cabinet.
+      this.blendReach(goal, pole, amount, 0.4, 0.95);
+    } else {
+      solveTwoBoneIk(this.rig.root, this.arm, this.fore, this.wrist, goal, pole, amount);
+    }
 
     const rootWorldQ = getWorldQuaternion(this.rig.root, new T.Quaternion());
     const wristCur = getWorldQuaternion(this.wrist, new T.Quaternion());
@@ -379,6 +466,14 @@ class ArticulatedHand {
     setWorldQuaternion(this.wrist, wristCur);
     this.wrist.updateWorldMatrix(false, true);
     setWorldQuaternion(this.carry, keepCarry);
+    if (kind === 'reader' || kind === 'phone') {
+      // Free the fingers for payment. Hang a held bag from the crook
+      // of the arm so its body stays on the passenger side of the fascia.
+      const hook = this.fore.getWorldPosition(new T.Vector3())
+        .lerp(this.wrist.getWorldPosition(new T.Vector3()), .30);
+      hook.y += .024;
+      this.carry.position.lerp(this.carry.parent.worldToLocal(hook), amount);
+    }
   }
 }
 
@@ -446,6 +541,10 @@ export class AnimeContactRig {
    */
   apply(contact, neutral) {
     this.hidePayment();
+    if (contact?.gazeYaw != null) {
+      this.chest.rotateY(contact.turn).rotateX(contact.lean);
+      this.head.rotateY(contact.gazeYaw).rotateX(contact.gazePitch - 0.6 * contact.lean);
+    }
     this.left.relax(neutral);
     this.right.relax(neutral);
     if (!contact || contact.amount <= 1e-4) {
@@ -511,32 +610,8 @@ export class AnimeContactRig {
     const duration = def.duration ?? 8;
     const isOneShot = task === 'bin' || task === 'door';
     const t = isOneShot ? clamp(seconds, 0, duration) : repeat(seconds, duration);
-    const seated = Boolean(def.seated);
-
     this.left.relax(false);
     this.right.relax(false);
-    this.chest.quaternion.identity();
-    this.head.quaternion.identity();
-    this.root.updateMatrixWorld(true);
-
-    // Capture rest wrists & elbow poles in rig space before torso rotation.
-    const captureRest = (hand) => {
-      const shoulder = getRigLocalPosition(this.root, hand.arm, new T.Vector3());
-      const elbow = getRigLocalPosition(this.root, hand.fore, new T.Vector3());
-      const armLen = hand.fore.position.length() + hand.wrist.position.length();
-      const restWrist = seated
-        ? getRigLocalPosition(this.root, hand.wrist, new T.Vector3())
-        : shoulder.clone().add(new T.Vector3(hand.side * 0.26, -0.90, 0.06).multiplyScalar(armLen));
-      const axis = restWrist.clone().sub(shoulder);
-      if (axis.lengthSq() > 1e-8) axis.normalize();
-      const toElbow = elbow.clone().sub(shoulder);
-      const perp = toElbow.addScaledVector(axis, -toElbow.dot(axis));
-      const restBend = perp.lengthSq() > 1e-8 ? perp.normalize() : new T.Vector3(0, -1, 0);
-      return { restWrist, restBend };
-    };
-
-    const restRight = captureRest(this.right);
-    const restLeft = captureRest(this.left);
 
     const targets = { left: null, right: null };
     const rigProxy = {
@@ -549,20 +624,21 @@ export class AnimeContactRig {
     };
     def.pose(t, aim, rigProxy);
 
-    this.chest.quaternion.setFromEuler(new T.Euler(rigProxy.chest.rotation.x, rigProxy.chest.rotation.y, 0, 'XYZ'));
-    this.head.quaternion.setFromEuler(new T.Euler(rigProxy.head.rotation.x, rigProxy.head.rotation.y, 0, 'XYZ'));
+    // Staff sample a fixed frame of Sit/Wait. Keep the breath periodic at the
+    // loop boundary and let the shoulders follow a fraction of each glance.
+    const breath = isOneShot ? 0 : Math.sin(4 * Math.PI * t / duration) * 0.012;
+    const { x: pitch, y: turn } = rigProxy.head.rotation;
+    const follow = turn * 0.17;
+    this.chest.rotation.set(rigProxy.chest.rotation.x + breath, rigProxy.chest.rotation.y + follow, 0);
+    this.head.rotation.set(pitch - breath * 0.7, turn - follow, 0);
     this.root.updateMatrixWorld(true);
 
-    for (const [key, hand, rest] of [
-      ['right', this.right, restRight],
-      ['left', this.left, restLeft],
-    ]) {
-      const entry = targets[key];
+    for (const hand of [this.left, this.right]) {
+      const entry = hand.side > 0 ? targets.left : targets.right;
       if (!entry || entry.amount <= 1e-4) continue;
-      const goal = rest.restWrist.clone().lerp(entry.target, entry.amount);
+      // Seated hands must rise clear of the lap before straightening.
       const goalBend = new T.Vector3(hand.side * 0.28, -1, -0.22).normalize();
-      const bend = rest.restBend.clone().lerp(goalBend, entry.amount).normalize();
-      solveTwoBoneIk(this.root, hand.arm, hand.fore, hand.wrist, goal, bend, 1.0);
+      hand.blendReach(entry.target, goalBend, entry.amount, def.seated ? -0.5 : 0.35);
     }
 
     if (task === 'office' || task === 'screeningDesk' || task === 'ticketBooth' || task === 'helpDesk') {
@@ -618,15 +694,21 @@ export class AnimeContactRig {
       let arc;
       const slopeWeight = clamp01(Math.abs(after - before) * 0.5);
       if (rise > 0) {
-        vert = 1 - Math.pow(1 - swing, 2.2);
+        // Roll off the trailing toe before advancing. A rounded start to
+        // the lift avoids yanking the pelvis up when the leg is extended.
+        const lift = swing + 0.045 * Math.max(0, 1 - Math.abs(phase - 1) / 0.18) ** 2;
+        vert = 1 - Math.pow(1 - lift, 2.2);
         const pushOff = ease(0.45, 0.95, phase) * (1 - ease(1.02, 1.45, phase));
         footPitch = pushOff * 0.36 * slopeWeight;
-        arc = 0.045 * Math.sin(Math.PI * swing);
+        arc = 0.045 * Math.sin(Math.PI * lift);
       } else {
-        vert = Math.pow(swing, 1.70);
-        const reachDown = ease(1.48, 1.90, phase) + (phase < 1 ? 1 - ease(0, 0.45, phase) : 0);
-        footPitch = clamp01(reachDown) * 0.32 * slopeWeight;
-        arc = 0.034 * Math.sin(Math.PI * swing);
+        vert = ease(0, 1, swing ** 1.45);
+        // The planted foot finishes the pitch of the preceding swing.
+        // At a landing the next stride has a different number of risers.
+        const previousSlope = (before - clamp(index - 2, 0, steps)) * 0.5;
+        footPitch = 0.32 * (ease(1.48, 1.90, phase) * slopeWeight
+          + (1 - ease(0, 0.45, phase)) * previousSlope);
+        arc = 0.034 * Math.sin(Math.PI * ease(0, 1, swing));
       }
 
       const stepVal = lerp(before, after, vert);
@@ -648,7 +730,7 @@ export class AnimeContactRig {
     const b = this.bones;
     const bobPhase = repeat(u + uShift, 1);
     const treadBias = (rise > 0 ? 0.5 + uShift + 0.12 : 0.52) * stepH;
-    const targetPelvisY = this.hipHeight + treadBias - (0.022 - 0.012 * Math.sin(Math.PI * bobPhase)) * this.strideScale;
+    const targetPelvisY = this.hipHeight + treadBias - (0.022 - 0.012 * Math.sin(Math.PI * bobPhase) ** 2) * this.strideScale;
     this.hips.position.y = lerp(this.hips.position.y, targetPelvisY, weight);
     this.root.updateMatrixWorld(true);
 
@@ -659,7 +741,11 @@ export class AnimeContactRig {
       const delta = hipPos.sub(goal);
       const length = (b[h + 1].position.length() + b[h + 2].position.length()) * 0.988;
       const drop = delta.y - Math.sqrt(Math.max(0, length * length - delta.x * delta.x - delta.z * delta.z));
-      this.hips.position.y -= weight * Math.max(0, drop);
+      // Ease into the reach limit instead of hitting a hard stop each
+      // time the supporting leg changes. Stay inside both legs' reach.
+      const band = 0.045 * scale;
+      const softDrop = Math.max(0, drop) + Math.max(0, band - Math.abs(drop)) ** 2 / (4 * band);
+      this.hips.position.y -= weight * softDrop;
     }
     this.root.updateMatrixWorld(true);
 
@@ -718,6 +804,8 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
   const defaultSide = handSuffix === '_Left' ? 1 : handSuffix === '_Right' ? -1 : null;
   rig.root.position.set(0, 0, 0);
   rig.root.rotation.set(0, 0, 0);
+
+  if (actionId === 'Wait' || actionId === 'Queue') return waitingPose(actionId, time);
 
   if (actionId === 'StairsUp' || actionId === 'StairsDown') {
     const ascending = actionId === 'StairsUp';
@@ -797,90 +885,76 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
       }
     });
 
-    const amount = ease(0.25, 1.25, time) * ease(9.5, 8.1, time);
-    const beat = repeat(Math.max(0, time - 1.1), 1.55);
-    const keyIdx = clamp(Math.floor((time - 1.1) / 1.55), 0, 4);
-    const prevIdx = Math.max(0, keyIdx - 1);
-    const slide = time >= 8.85 ? 1 : ease(0, 0.22, beat);
-    const press = ease(0.2, 0.48, beat) * ease(0.94, 0.64, beat);
+    const { index: keyIdx, previous: prevIdx, slide, press } = panelSequence(time);
 
     let tip;
+    let centreX = -0.2655;
     if (keys.length >= 6) {
       // Deterministic 5-key sequence across the actual keypad buttons
       const seed = spec.seed ?? 1;
       const pick = k => keys[(k * 3 + seed) % keys.length];
       tip = pick(prevIdx).clone().lerp(pick(keyIdx), slide);
+      centreX = keys.reduce((sum, key) => sum + key.x, 0) / keys.length;
     } else {
-      const col = lerp((prevIdx + 1) % 3, keyIdx === 4 ? 3 : (keyIdx + 1) % 3, slide);
-      const row = lerp(prevIdx % 3, keyIdx === 4 ? 2 : keyIdx % 3, slide);
-      tip = new T.Vector3(-0.2655 - (col - 1.5) * 0.036, 1.047 - row * 0.032, 0.48);
+      const pick = i => i === 4 ? [3, 2] : [(i + 1) % 3, i % 3];
+      const [x0, y0] = pick(prevIdx), [x1, y1] = pick(keyIdx);
+      tip = new T.Vector3(centreX - (lerp(x0, x1, slide) - 1.5) * 0.036,
+        1.047 - lerp(y0, y1, slide) * 0.032, 0.48);
     }
 
     const dir = new T.Vector3(0, 0, 1);
-    const desiredGap = isChild ? 0.34 : 0.41;
-    rig.root.position.set(
-      lerp(0, tip.x + (defaultSide === 1 ? -0.10 : 0.12), amount),
-      0,
-      lerp(0, tip.z - desiredGap, amount)
-    );
+    const desiredGap = isChild ? 0.38 : 0.41;
+    const side = defaultSide ?? -1;
+    rig.root.position.set(centreX - side * 0.12, 0, tip.z - desiredGap);
     const target = tip.clone().addScaledVector(dir, -0.043 * (1 - press));
     // Character's Right hand (-1) reaches the keypad on the right panel unless Left hand forced
-    return { mode: 'button', side: defaultSide ?? -1, target, direction: dir, amount };
+    return buttonContact(rig, time, side, target, dir);
   }
 
   if (actionId === 'Ticket') {
-    const amount = ease(0.25, 1.25, time) * ease(9.5, 8.1, time);
-    const beat = repeat(Math.max(0, time - 1.1), 1.55);
-    const press = ease(0.2, 0.48, beat) * ease(0.94, 0.64, beat);
+    const { index, previous, slide, press } = panelSequence(time);
     // Find TVM screen mesh if present
     let screenCenter = new T.Vector3(0.08, 1.12, 0.56);
+    let slope = 0.15;
     equipment.root.traverse(n => {
       if (n.isMesh && (n.name === 'tvm-screen' || n.name === 'screen')) {
         const box = new T.Box3().setFromObject(n);
         screenCenter = box.getCenter(new T.Vector3());
-        screenCenter.z = box.min.z;
+        const size = box.getSize(new T.Vector3());
+        if (size.y > 0) slope = size.z / size.y;
       }
     });
-    const dir = new T.Vector3(0, -0.15, 1).normalize();
-    const desiredGap = isChild ? 0.34 : 0.42;
-    rig.root.position.set(0, 0, lerp(0, screenCenter.z - desiredGap, amount));
-    const offsetX = Math.sin(Math.floor(time / 1.55) * 2.1) * 0.05;
-    const offsetY = Math.cos(Math.floor(time / 1.55) * 1.7) * 0.04;
+    const dir = new T.Vector3(0, -slope, 1).normalize();
+    const desiredGap = 0.42;
+    const side = defaultSide ?? -1;
+    rig.root.position.set(screenCenter.x - side * 0.10, 0, screenCenter.z - desiredGap);
+    const offsetX = lerp(Math.sin(previous * 2.1), Math.sin(index * 2.1), slide) * 0.05;
+    const offsetY = lerp(Math.cos(previous * 1.7), Math.cos(index * 1.7), slide) * 0.04;
     const target = screenCenter.clone()
-      .add(new T.Vector3(offsetX, offsetY, 0))
+      .add(new T.Vector3(offsetX, offsetY, slope * offsetY))
       .addScaledVector(dir, -0.04 * (1 - press));
-    return { mode: 'button', side: defaultSide ?? -1, target, direction: dir, amount };
+    return buttonContact(rig, time, side, target, dir);
   }
 
   if (actionId === 'Lift') {
     const floorY = 0.1015;
-    const baseZ = -0.10;
     const side = defaultSide ?? 1;
-    const amount = ease(0.15, 0.9, time) * ease(7.8, 6.8, time);
     const press = ease(1.1, 1.45, time) * ease(2.3, 1.9, time);
     if (side > 0) {
       // Main Car Operating Panel on +X cabin wall beside the front glass door (lift shifted to z = -0.35).
       // Adult presses floor button '2' (wy = 1.46); child presses lower door button (wy = 1.08).
       const tip = new T.Vector3(0.662, isChild ? 1.08 : 1.46, 0.205);
       const dir = new T.Vector3(0.90, 0, 0.44).normalize();
-      rig.root.position.set(
-        lerp(0, isChild ? 0.24 : 0.20, amount),
-        floorY,
-        lerp(baseZ, isChild ? -0.02 : -0.05, amount)
-      );
+      rig.root.position.set(isChild ? 0.24 : 0.20, floorY, isChild ? -0.02 : -0.05);
       const target = tip.clone().addScaledVector(dir, -0.04 * (1 - press));
-      return { mode: 'button', side: 1, target, direction: dir, amount };
+      return buttonContact(rig, time, side, target, dir, true);
     }
     // Tilted accessible operating panel on -X cabin wall.
     const tip = new T.Vector3(-0.609, 1.075, -0.10);
     const dir = new T.Vector3(-0.90, -0.38, 0.22).normalize();
-    rig.root.position.set(
-      lerp(0, isChild ? -0.20 : -0.18, amount),
-      floorY,
-      lerp(baseZ, isChild ? -0.20 : -0.22, amount)
-    );
+    rig.root.position.set(isChild ? -0.20 : -0.18, floorY, isChild ? -0.20 : -0.22);
     const target = tip.clone().addScaledVector(dir, -0.04 * (1 - press));
-    return { mode: 'button', side: -1, target, direction: dir, amount };
+    return buttonContact(rig, time, side, target, dir, true);
   }
 
   if (

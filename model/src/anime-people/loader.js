@@ -621,7 +621,11 @@ export class AnimeCharacterRig {
     const poseName = poseMeta.name;
     // Free swings yield to clothing before IK takes ownership of targeted hands.
     const stairs = contact?.mode === 'stairs';
-    const freeSwing = this.garmentContact && (stairs || poseName === 'Idle' || poseName.startsWith('Walk'));
+    // Passengers shift weight with both hands down. Staff use a frozen
+    // Wait sample too, but their work targets own the arms.
+    const waiting = /^(Wait|Queue)(_|$)/.test(poseName) && contact?.mode !== 'staff-work';
+    const neutral = waiting || poseName === 'Idle' || poseName.startsWith('Walk');
+    const freeSwing = this.garmentContact && (stairs || neutral);
     // Stair IK changes both knees and the pelvis after the walking sample.
     if (stairs) this.contactRig.applyStairs(contact);
     if (freeSwing) {
@@ -642,7 +646,6 @@ export class AnimeCharacterRig {
       } else if (contact?.mode === 'staff-work') {
         this.contactRig.applyStaffWork(contact.task, contact.time ?? time);
       } else if (!stairs) {
-        const neutral = poseName === 'Idle' || poseName.startsWith('Walk');
         this.contactRig.apply(contact, neutral);
       }
     }

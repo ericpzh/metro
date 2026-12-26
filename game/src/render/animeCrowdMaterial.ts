@@ -324,7 +324,7 @@ export function createAnimeCrowdMaterial(
         bool isRailMode = actMode >= 32.0;
         bool isUpperOverlay = !isRailMode && actMode >= 2.5;
         bool isFullActivity = isRailMode || (actMode >= 0.5 && !isUpperOverlay);
-        bool isUpperBone = (bone == 2) || (bone >= 11 && bone <= 18) || (bone >= 22);
+        bool isUpperBone = (actMode >= 4.0 && bone == 1) || (bone == 2) || (bone >= 11 && bone <= 18) || (bone >= 22);
 
         if (isFullActivity || (isUpperOverlay && isUpperBone)) {
           int aA = int(passengerActivity.x + 0.5);
@@ -348,8 +348,6 @@ export function createAnimeCrowdMaterial(
       }
 
       ${isOutfit ? `
-      // Correct the baked plane for passenger scale and lane axis. Rotate the
-      // entire grip around its sampled wrist to preserve finger contact.
       const vec3 WRIST_ORIGINS[8] = vec3[8](${meta.bodies.flatMap(body => body.wristOrigins.map(p => 'vec3(' + p.join(',') + ')')).join(',')});
       const vec3 SHOULDER_ORIGINS[8] = vec3[8](
         vec3(-0.118, 1.303, 0.0), vec3(0.118, 1.303, 0.0),
@@ -357,36 +355,13 @@ export function createAnimeCrowdMaterial(
         vec3(-0.10554, 0.983, 0.0), vec3(0.10554, 0.983, 0.0),
         vec3(-0.0994, 0.937, 0.0), vec3(0.0994, 0.937, 0.0)
       );
-      void alignPayment(int body, int joint, inout vec3 pos, inout vec3 norm) {
-        #ifdef USE_INSTANCING
-        int mode = int(passengerActivity.w + .5);
-        bool left = (mode & 1) != 0;
-        int wrist = left ? 13 : 17;
-        if (joint != wrist && (joint < 22 || (joint < 36) != left)) return;
-        vec3 src = (mode & 8) != 0 ? vec3(0., .9427645, -.3334593)
-          : (mode & 2) != 0 ? vec3(0., .5910622, -.806626) : vec3(0., 0., -1.);
-        vec3 lane = (mode & 16) != 0 ? vec3(0.,1.,0.) : vec3(1.,0.,0.);
-        if (dot(lane, instanceMatrix[0].xyz) < 0.) lane = -lane;
-        vec3 worldN = lane * src.z + vec3(0.,0.,src.y);
-        vec3 dst = normalize((transpose(mat3(instanceMatrix)) * worldN).yzx);
-        vec3 axis = cross(src, dst);
-        vec4 origin = vec4(WRIST_ORIGINS[2 * body + (left ? 1 : 0)], 1.);
-        vec4 a,b,c;
-        sampleAnimatedBone(wrist, body, a,b,c);
-        vec3 pivot = vec3(dot(a,origin),dot(b,origin),dot(c,origin));
-        float k = 1. / (1. + dot(src,dst));
-        vec3 turn = cross(axis,pos - pivot);
-        pos += turn + k * cross(axis,turn);
-        turn = cross(axis,norm);
-        norm += turn + k * cross(axis,turn);
-        #endif
-      }
-      // Compensate per-passenger height/width/depth instance scaling on escalator
-      // handrail rides so every body and scale places its palm cleanly atop the belt.
-      void alignRail(int body, ivec4 bones, vec4 weights, inout vec3 pos) {
+      // Contacts use world metres. Feather the correction from the shoulder
+      // to the wrist, keeping fingers and the payment prop rigidly together.
+      void alignContact(int body, ivec4 bones, vec4 weights, inout vec3 pos, inout vec3 norm) {
         #ifdef USE_INSTANCING
         int mode = int(floor(passengerActivity.w));
-        float amount = clamp(fract(passengerActivity.w) / 0.99, 0.0, 1.0);
+        bool rail = mode >= 32 && mode < 40;
+        float amount = clamp(fract(passengerActivity.w) / (rail ? .99 : .45), 0., 1.);
         if (amount <= 0.001) return;
         bool left = (mode & 1) != 0;
         bool down = (mode & 2) != 0;
@@ -423,6 +398,12 @@ export function createAnimeCrowdMaterial(
         float sx = max(length(instanceMatrix[0].xyz), 0.2);
         float sy = max(length(instanceMatrix[1].xyz), 0.2);
         float sz = max(length(instanceMatrix[2].xyz), 0.2);
+        if (!rail) {
+          vec3 correction = mix(vec3(1.), 1. / vec3(sy, sz, sx), blend);
+          pos *= correction;
+          norm /= correction;
+          return;
+        }
         float side = left ? 1.0 : -1.0;
         float slope = down ? -0.57735027 : 0.57735027;
         float railXBaked = wide ? 0.365 : 0.360;
@@ -449,7 +430,9 @@ export function createAnimeCrowdMaterial(
           vec4 point = p4;
           vec3 normalDir = norm;
           ${kind === 'outfit' ? `
-          if (joint >= 22 && (joint < 36 ? animeTile.w > 0.5 : animeTile.w < -0.5)) {
+          bool payingHand = passengerActivity.w >= 4. && passengerActivity.w < 8.
+            && ((int(passengerActivity.w) & 1) != 0) == (joint < 36);
+          if (!payingHand && joint >= 22 && (joint < 36 ? animeTile.w > 0.5 : animeTile.w < -0.5)) {
             fetchBoneRows(${meta.totalFrames - meta.bodies.length} + bodyIdx, joint, r0, r1, r2);
             point.xyz = vec3(dot(r0, p4), dot(r1, p4), dot(r2, p4));
             normalDir = vec3(dot(r0.xyz, norm), dot(r1.xyz, norm), dot(r2.xyz, norm));
@@ -458,11 +441,10 @@ export function createAnimeCrowdMaterial(
           sampleAnimatedBone(joint, bodyIdx, r0, r1, r2);
           vec3 p = vec3(dot(r0, point), dot(r1, point), dot(r2, point));
           vec3 n = vec3(dot(r0.xyz, normalDir), dot(r1.xyz, normalDir), dot(r2.xyz, normalDir));
-          ${isOutfit ? 'if (passengerActivity.w >= 4. && passengerActivity.w < 32.) alignPayment(bodyIdx, joint, p, n);' : ''}
           outPos += p * w;
           outNorm += n * w;
         }
-        ${isOutfit ? 'if (passengerActivity.w >= 32.0) alignRail(bodyIdx, bones, weights, outPos);' : ''}
+        ${isOutfit ? 'if (passengerActivity.w >= 4.0) alignContact(bodyIdx, bones, weights, outPos, outNorm);' : ''}
         float nLen = length(outNorm);
         outNorm = nLen > 1e-5 ? outNorm / nLen : vec3(0.0, 1.0, 0.0);
       }

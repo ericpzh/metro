@@ -379,7 +379,7 @@ export class BagArmContact {
   // Preserve targeted hands and the stair pose.
   fit(contactRig, clipName, contact = null) {
     if (!this.sideBag || !contactRig) return;
-    if (!(clipName === 'Idle' || clipName.startsWith('Walk'))) return;
+    if (!(clipName === 'Idle' || clipName.startsWith('Walk') || /^(Wait|Queue)(_|$)/.test(clipName))) return;
     if (contact && contact.mode !== 'none') {
       if (contact.mode === 'stairs' || contact.mode === 'office-typing' || contact.mode === 'staff-work') return;
       if (contact.amount > 0 && contact.side === this.side) return;

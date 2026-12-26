@@ -5,6 +5,9 @@ import * as THREE from 'three'
 import { ANIME_META as meta } from '../src/render/animeCrowdMeta.ts'
 import { parseAnimeClipsBinary, parseAnimeMeshPack } from '../src/render/animeCrowdAssets.ts'
 import { passengerActivityOffset } from '../src/render/passengerActivities.ts'
+import { PassengerPanels, stairFrames } from '../src/render/passengerContact.ts'
+import { activityStopPlaces } from '../src/sim/activityStops.ts'
+import { buildModule } from '../src/render/models.ts'
 import { passengerActivityClip } from '../src/render/passengerModel.ts'
 
 const CROWD_DIR = new URL('../public/anime-crowd/', import.meta.url)
@@ -64,7 +67,7 @@ test('seated activities emit valid pelvis drop offsets and SeatedDrape weights f
   }
 })
 
-test('baked payment faces stay parallel to each gate panel at contact', () => {
+test('baked payment pads reach each gate panel and stay parallel at contact', () => {
   const [outfits] = parseAnimeMeshPack(readFileSync(new URL(meta.tiers.high.crowdFile, CROWD_DIR)))
   for (const [body, definition] of meta.bodies.entries()) {
     const part = meta.outfits.findIndex(o => o.body === definition.key)
@@ -84,7 +87,59 @@ test('baked payment faces stay parallel to each gate panel at contact', () => {
       assert.ok(start + 15 < end)
       const face = new THREE.Vector3().fromArray(outfits.vertices, (start + 12) * 16 + 4)
         .applyMatrix3(matrix).normalize()
+      // Reconstruct the pad from the exported box rather than assuming
+      // the wrist origin is the antenna or top of the phone.
+      const point = i => new THREE.Vector3().fromArray(outfits.vertices, (start + i) * 16).divideScalar(4096)
+      const centre = new THREE.Vector3()
+      for (let i = 0; i < 24; i++) centre.add(point(i))
+      centre.divideScalar(24)
+      const axis = point(16).add(point(17)).add(point(18)).add(point(19)).multiplyScalar(.25).sub(centre).normalize()
+      const pad = centre.addScaledVector(axis, kind === 5 ? .058 : .021)
+        .applyMatrix3(matrix).add(new THREE.Vector3(...boneTranslation(frame, bone)))
+      const height = modern ? (kind === 5 ? .98528 : 1.03181) : (kind === 5 ? .688 : .845)
+      const target = new THREE.Vector3(hand === 2 ? .44 : -.44, height, .24).addScaledVector(normal, kind === 5 ? .08 : .016)
+      assert.ok(pad.distanceTo(target) < .002, [body, modern, kind, hand, pad.distanceTo(target)].join(' '))
       assert.ok(face.dot(normal) < -.99999, [body, modern, kind, hand, face.dot(normal)].join(' '))
+    }
+  }
+})
+
+test('stair cycles wrap at the same physical tread on each floor and stay inside the palette', () => {
+  for (const [i, body] of meta.bodies.entries()) for (const down of [false, true]) {
+    const a = [], b = []
+    const { start, frames } = body.stairs
+    const base = start + (down ? frames : 0)
+    stairFrames(i, -4, down, a)
+    stairFrames(i, -4 + (down ? -1 : 1) / 3 - (down ? -1 : 1) * 1e-5, down, b)
+    assert.deepEqual(a.slice(0, 2), [base, base + 1])
+    assert.deepEqual(b.slice(0, 2), [base + frames - 1, base])
+    assert.ok(b[2] > .99 && b[0] < clips.totalFrames)
+  }
+})
+
+test('machine stance reaches the model screen and keypad at every rotation', () => {
+  const panels = new PassengerPanels()
+  for (const rot of [0, 1, 2, 3]) for (const variant of ['tvm', 'compact', 'wide']) {
+    const ticket = variant === 'tvm'
+    const mod = { id: 'stop', type: ticket ? 'tvm' : 'vending', x: 2, y: -3, z: -5, rot, cfg: ticket ? {} : { variant } }
+    const modules = [mod]
+    const mats = new Proxy({}, { get: (o, key) => (o[key] ??= new THREE.MeshStandardMaterial()) })
+    const data = { name: '', cells: [], lines: [], modules }
+    const model = buildModule(mod, { data, mats, tvmScreenFace: () => mats.screen, tvmMarqueeFace: () => mats.screen })
+    model.updateMatrixWorld(true)
+    const box = new THREE.Box3()
+    model.traverse(mesh => { if (mesh.name === (ticket ? 'tvm-screen' : 'keypad-button')) box.expandByObject(mesh) })
+    assert.ok(!box.isEmpty())
+    const centre = box.getCenter(new THREE.Vector3())
+    const [stop] = activityStopPlaces(mod, modules)
+    for (const child of [false, true]) for (const hand of [1, 2]) {
+      const pos = { x: stop.x, y: stop.y, z: mod.z + 1 }
+      const { yaw } = panels.align(modules, pos, stop.activity, 2, hand, child)
+      const lateral = (hand === 1 ? -1 : 1) * (ticket ? .10 : .12)
+      const forward = ticket ? .42 : (child ? .38 : .41) + .006
+      const x = pos.x - Math.sin(yaw) * lateral + Math.cos(yaw) * forward
+      const y = pos.y + Math.cos(yaw) * lateral + Math.sin(yaw) * forward
+      assert.ok(Math.hypot(centre.x - x, centre.y - y) < .002, [variant, rot, x, y, centre.x, centre.y].join(' '))
     }
   }
 })

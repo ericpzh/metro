@@ -47,6 +47,11 @@ export function unpackActivity(value: number, out: number[] = [0, 0, 0]): number
 /** Preserve the settle/stand transitions around a variable length dwell. */
 export function dwellTimeline(elapsed: number, total: number, kind: number): number {
   const duration = ACTIVITY_DURATION[kind]
+  // Play whole keypad sequences. Wrapping mid-press jumps between keys.
+  if ((kind === 3 || kind === 4) && total > 0) {
+    const cycles = Math.max(1, Math.round(total / duration))
+    return elapsed >= total ? duration : (elapsed * cycles / total % 1) * duration
+  }
   if (elapsed < 2.5) return elapsed
   if (total - elapsed < 2) return duration - Math.max(0, total - elapsed)
   return 3 + (elapsed - 2.5) % Math.max(1, duration - 5.5)

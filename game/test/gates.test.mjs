@@ -4,6 +4,7 @@
 // first come sets the lane, and only when that side is empty can it flip.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { unpackActivity } from '../src/sim/activities.ts'
 import { World } from '../src/sim/world.ts'
 import { buildGraph, metalDetectorDirection } from '../src/sim/station.ts'
 import { GATE_MODES, gateAllows, gateDirection, gateModeOf, nextGateIndex, nextGateMode } from '../src/sim/gates.ts'
@@ -582,4 +583,29 @@ test('two-way turnstiles forbid sideways cabinet edges and served fanned-out wai
   a.legs = [{ kind: 'exit', node: north1 }]
   for (let t = 0; t < 20 && !a.dead; t++) w.tickOnce()
   assert.ok(a.dead, `served fanned-out waiter got wedged at (${a.x.toFixed(2)},${a.y.toFixed(2)})`)
+})
+
+test('gate queue and admission agree on payment and physical heading even with a turning exit', () => {
+  const cells = []
+  for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) cells.push({ x, y, z: -5, fill: 'solid', zone: 'unpaid' })
+  for (const rot of [0, 1, 2, 3]) for (const sign of [-1, 1]) {
+    const gate = { id: 'pay', type: 'gate', x: 0, y: 0, z: -5, rot, cfg: { dir: 'both' } }
+    const world = new World({ seed: 3, name: 'Turn', cells, modules: [gate], lines: [] }, 3)
+    const server = world.graph.servers.find(s => s.kind === 'gate')
+    const angle = rot * Math.PI / 2 + sign * Math.PI / 2
+    const dx = Math.round(Math.cos(angle)), dy = Math.round(Math.sin(angle))
+    const a = world.pool.spawn({ origin: '', stops: [], dest: '' }, .5 - 1.15 * dx, .5 - 1.15 * dy, -4, 0)
+    a.gateWaitNode = world.graph.nodeIndex.get([ -dx, -dy, -5 ].join(','))
+    a.gateDir = sign
+    a.path = Int32Array.of(server.node, world.graph.nodeIndex.get([dy, -dx, -5].join(',')))
+    a.pathIdx = 0
+    world.joinServer(a, server.id)
+    const queued = unpackActivity(world.activityTransfer(a))
+    assert.ok([5, 6].includes(queued[0]))
+    world.serve(a, server)
+    const paying = unpackActivity(world.activityTransfer(a))
+    assert.equal(paying[0], queued[0])
+    assert.equal(paying[2], queued[2])
+    assert.ok(Math.cos(paying[2] - angle) > .999)
+  }
 })

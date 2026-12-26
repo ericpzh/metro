@@ -14,7 +14,7 @@ import {
   resolveGatePalette,
   type GateAccentKind,
 } from '../../../sim/concourseEquipmentStyles.ts'
-import { gateHasLane, gateSolidFaces } from '../../../sim/gates.ts'
+import { gateHasLane, gateRotation, gateSolidFaces } from '../../../sim/gates.ts'
 import { noiseBarrierVariant } from '../../../sim/noiseBarriers.ts'
 import { rotateLocal } from '../../../sim/track.ts'
 import type { Module } from '../../../sim/types.ts'
@@ -1154,6 +1154,9 @@ export function setGateWing(root: THREE.Object3D, open: number): void {
 export class GateModel extends PieceBuilder {
   readonly kind = 'gate'
   build(mod: Extract<Module, { type: 'gate' }>): THREE.Group {
-    return placeLocal(buildGate(this.ctx, mod), mod)
+    const placed = { ...mod, rot: gateRotation(mod, this.ctx.data.cells) }
+    const root = placeLocal(buildGate(this.ctx, placed), placed)
+    root.userData.gateRotation = placed.rot
+    return root
   }
 }

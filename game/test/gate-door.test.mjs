@@ -12,6 +12,7 @@ import { GATE_DOORS, gateDoorOf, gateHasLane, gateMachineSide, gateSolidFaces, n
 import { placementPreviewKey } from '../src/app/store.ts'
 import { moduleGhostKey } from '../src/render/moduleGhostKey.ts'
 import { buildModule } from '../src/render/models.ts'
+import { gateContact } from '../src/render/passengerContact.ts'
 import { setGateWing } from '../src/render/models/pieces/GateModel.ts'
 import { parse, serialize } from '../src/persistence/save.ts'
 import { sweepFamily } from '../src/app/sweep.ts'
@@ -407,5 +408,26 @@ test('directional turnstile previews show a green arrow only for one-way lanes',
     assert.ok(Math.sign(cone.position.y) === expectedSign, `one-way ${dir} arrow must point along ${expectedSign > 0 ? '+y' : '-y'}`)
     assert.equal(cone.userData.previewTint, 0x48e08a, 'preview arrow uses bright green tint')
     assert.equal(cone.userData.previewBlockedTint, 0xff4b42, 'blocked preview arrow switches to red')
+  }
+})
+
+test('payment reach meets the approach decal on every rotated cabinet', () => {
+  for (const variant of ['old', 'new']) for (const rot of [0, 1, 2, 3]) {
+    const mod = { ...gate('lane', rot, 7, -3), cfg: { dir: 'both', door: 'lane', variant } }
+    const g = buildModule(mod, ctxFor([]))
+    for (const phone of [false, true]) for (const sign of [-1, 1]) {
+      const name = phone ? 'gate-qr-window' : 'reader-sticker'
+      const panel = g.children.find(m => m.name === name && m.position.y * sign < 0)
+      const depth = Math.abs(panel.position.y) + .24
+      const position = g.localToWorld(new THREE.Vector3(.15, -sign * depth, 0))
+      const heading = g.rotation.z + sign * Math.PI / 2
+      const tap = gateContact(position, g.position, g.rotation.z, heading, g.userData.modernReader, phone)
+      const side = tap.hand === 2 ? .44 : -.44
+      const expected = panel.getWorldPosition(new THREE.Vector3())
+      const x = tap.x + .24 * Math.cos(tap.yaw) - side * Math.sin(tap.yaw)
+      const y = tap.y + .24 * Math.sin(tap.yaw) + side * Math.cos(tap.yaw)
+      assert.ok(Math.hypot(x - expected.x, y - expected.y) < .001, [variant, rot, name, sign, x, y, expected.x, expected.y].join(' '))
+      assert.equal(gateContact(position, g.position, g.rotation.z, heading + Math.PI, g.userData.modernReader, phone), null)
+    }
   }
 })

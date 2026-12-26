@@ -27,6 +27,7 @@ namespace Metro.Tests {
                 'levelBase':0,'storeyHeight':5,'static':{'cells':[],'lines':[],'modules':[
                     {'id':'pay','type':'gate','x':0,'y':0,'z':0,'rot':0,'cfg':{'dir':'both'}},
                     {'id':'modern','type':'gate','x':24,'y':0,'z':0,'rot':0,'cfg':{'dir':'both','variant':'new'}},
+                    {'id':'turned','type':'gate','x':32,'y':0,'z':0,'rot':1,'cfg':{'dir':'both','variant':'new'}},
                     {'id':'vend','type':'vending','x':4,'y':0,'z':0,'rot':0,'cfg':{'variant':'wide'}},
                     {'id':'lift','type':'lift','x':8,'y':0,'z':0,'rot':1,
                         'from':{'x':8,'y':0,'z':0},'to':{'x':8,'y':0,'z':10},'cfg':{'size':2,'rises':[5,5]}},
@@ -105,7 +106,7 @@ namespace Metro.Tests {
                 var reader = panel.position;
                 var pad = prop.transform.TransformPoint(Vector3.forward * (qr ? .058f : .021f));
                 var error = pad - reader - normal * (qr ? .08f : .016f);
-                Assert.Less(error.magnitude, .045f, $"{body} {modern} {activity} {sign} {error:F4}");
+                Assert.Less(error.magnitude, .015f, $"{body} {modern} {activity} {sign} {error:F4}");
                 p.WalkDistance = a.Look.WalkStride * a.Look.Depth * (a.AnimeSpec.IsChild ? .32 : .48);
                 p.Y += sign * .47;
                 Render(p);
@@ -113,6 +114,33 @@ namespace Metro.Tests {
                 Assert.Greater(Vector3.Distance(first, a.Root.transform.InverseTransformPoint(foot.position)), .15f);
                 Render(walk);
                 Assert.IsFalse(prop.gameObject.activeSelf, "Put payment away when leaving the gate");
+            }
+        }
+
+        [Test]
+        public void QueuedPaymentKeepsTheApproachFaceOnARotatedShiftedGate() {
+            var gate = Object.Instantiate(Resources.Load<GameObject>("ModelTiers/High/GateNew"), stage.transform);
+            var shift = new Vector3(5, 3, -2);
+            gate.transform.SetPositionAndRotation(new Vector3(32.5f, 1, .5f) + shift, ModulePlacement.Rotation(1));
+            var panels = gate.GetComponentsInChildren<MeshFilter>();
+            foreach (int sign in new[] { -1, 1 })
+            foreach (var activity in new[] { PassengerActivity.Card, PassengerActivity.Qr }) {
+                bool phone = activity == PassengerActivity.Qr;
+                int id = Enumerable.Range(1, 200).First(i => (StationServiceRuntime.IdentityUnit(i, 0x23ad) < .4) == phone);
+                var start = gate.transform.TransformPoint(Vector3.back * (.65f * sign));
+                var p = new PassengerPose { SimId = id, X = start.x, Y = start.z, Z = start.y,
+                    PresentationOffsetX = shift.x, PresentationOffsetY = shift.z, PresentationOffsetZ = shift.y,
+                    Activity = PassengerActivity.Wait, InteractionId = "turned", GateDirection = sign };
+                var panel = panels.Single(m => m.name.StartsWith(phone ? "gate-qr-window" : "reader-sticker")
+                    && sign * gate.transform.InverseTransformPoint(m.transform.position).z < 0).transform;
+                foreach (var state in new[] { PassengerActivity.Wait, activity }) {
+                    p.Activity = state;
+                    var actor = Render(p);
+                    var prop = actor.Root.GetComponentsInChildren<MeshRenderer>().Single(r => r.name == "Payment");
+                    Assert.AreEqual(phone ? "Phone" : "Transit card", prop.GetComponent<MeshFilter>().sharedMesh.name);
+                    var pad = prop.transform.TransformPoint(Vector3.forward * (phone ? .058f : .021f));
+                    Assert.Less(Vector3.Distance(pad, panel.position + panel.forward * (phone ? .08f : .016f)), .045f);
+                }
             }
         }
 
@@ -415,7 +443,7 @@ namespace Metro.Tests {
             Capture("vending", "VendingWide", new Vector3(4.5f, 1, .6f), new Vector3(6.34f, 2.31f, -.42f), new Vector3(5.75f, 2.06f, .12f),
                 () => Render(new PassengerPose { SimId = id, X = 5.5, Y = -.15, Z = 1, Heading = Math.PI / 2,
                     Activity = PassengerActivity.Vending, InteractionId = "vend", ActivitySeconds = 1.65 }));
-            Capture("desk", "Desk", new Vector3(0, 0, .265f), new Vector3(-.64f, 1.21f, .54f), new Vector3(.04f, .86f, .20f), () => {
+            Capture("desk", "Desk", new Vector3(0, 0, .10f), new Vector3(-.56f, 1.25f, .255f), new Vector3(.04f, .86f, .20f), () => {
                 var staff = StationStaffView.Build(stage.transform, AnimePeopleCatalogueAnchor.Resolve(), "guangzhou");
                 staff.SetRoster(new[] { new StaffPost { Id = "desk", Role = StaffRole.Office, Task = StaffTask.Office,
                     X = 0, Y = 0, Z = 0, Yaw = Math.PI / 2, Seated = true } });
@@ -445,11 +473,11 @@ namespace Metro.Tests {
                 }
                 if (shot == "desk") {
                     view.HideAll();
-                    Model("Desk", new Vector3(0, 0, .265f));
+                    Model("Desk", new Vector3(0, 0, .10f));
                     staff = StationStaffView.Build(set.transform, AnimePeopleCatalogueAnchor.Resolve(), "guangzhou");
                     staff.SetRoster(new[] { new StaffPost { Id = "desk", Role = StaffRole.Office, Task = StaffTask.Office,
                         Yaw = Math.PI / 2, Seated = true } });
-                    eye = new Vector3(-.64f, 1.21f, .54f);
+                    eye = new Vector3(-.56f, 1.25f, .255f);
                     focus = new Vector3(.04f, .86f, .20f);
                 } else if (shot == "pay") {
                     Model("Gate", new Vector3(.5f, 1, .5f));
@@ -493,7 +521,7 @@ namespace Metro.Tests {
                             p.WalkDistance = 1.05 * t;
                             p.Y = -.92 + p.WalkDistance;
                             focus = new Vector3(.55f, 1.83f, (float)p.Y);
-                            eye = focus + new Vector3(2.55f, .41f, -.45f);
+                            eye = focus + new Vector3(-2.10f, 1.14f, -1.36f);
                         } else if (p.RidePath != null) {
                             p.WalkDistance = t * (shot == "stairs" ? .74 : .5);
                             p.RideProgress = .5 + (p.WalkDistance - 1) / p.RidePath.Length;

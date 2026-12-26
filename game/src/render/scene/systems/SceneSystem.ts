@@ -73,6 +73,8 @@ export interface GateWing {
   x: number
   y: number
   z: number
+  /** Cabinet heading before render batching. */
+  rotation?: number
   /** Crossing axis is world Y (gate rot even); world X otherwise. */
   axisY: boolean
   /** Passengers seen crossing since the last cycle began. */

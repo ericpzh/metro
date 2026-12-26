@@ -114,7 +114,7 @@ namespace Metro.App.Views {
             readonly AnimeContactRig rig;
             readonly int start, side;
             readonly Transform arm, fore, wrist, carry;
-            readonly Vector3 axis, palmIn, tip;
+            readonly Vector3 axis, palmIn, tip, carryRest;
             readonly Quaternion frame;
             readonly Transform[] b;
             bool relaxed;
@@ -125,6 +125,7 @@ namespace Metro.App.Views {
                 start = first;
                 b = rig.b;
                 arm = b[armIndex]; fore = b[armIndex + 1]; wrist = b[armIndex + 2]; carry = b[armIndex + 3];
+                carryRest = carry.localPosition;
                 var across = (b[start + 11].localPosition - b[start + 2].localPosition).normalized;
                 axis = side * across;
                 var along = b[start + 3].localPosition.normalized;
@@ -138,6 +139,7 @@ namespace Metro.App.Views {
             void Flex(int i, float degrees) => b[start + i].localRotation = Quaternion.AngleAxis(degrees, axis);
 
             public void Relax(bool swing, bool grip = false) {
+                carry.localPosition = carryRest;
                 if (grip) {
                     // Oppose the thumb cleanly across the handle onto the curled index finger,
                     // and wrap the four fingers smoothly around the handle without crushing knuckles.
@@ -271,8 +273,8 @@ namespace Metro.App.Views {
                     carry.rotation = keepRailCarry;
                     return;
                 }
-                Flex(0, 14 + 9 * amount);
-                Flex(1, 10 + 12 * amount);
+                Flex(0, Lerp(11, 23, amount));
+                Flex(1, Lerp(8, 22, amount));
                 for (int j = 0; j < 4; j++) {
                     int i = 2 + 3 * j;
                     // Offset keys and hands so only a single digit is on the downstroke.
@@ -282,6 +284,19 @@ namespace Metro.App.Views {
                     Flex(i, Lerp(5 + 2 * j, curl, amount));
                     Flex(i + 1, Lerp(13 + 4 * j, type ? 31 - 5 * tap : curl * 1.38f, amount));
                     Flex(i + 2, Lerp(5 + 2 * j, type ? 16 : curl * .64f, amount));
+                }
+                var pole = new Vector3(side * .31f, -1, -.55f);
+                if (press) {
+                    float tuck = 4 * amount * (1 - amount);
+                    target -= (direction * .17f + Vector3.up * .16f) * tuck;
+                    var delta = target - rig.Local(arm);
+                    float upper = fore.localPosition.magnitude, lower = wrist.localPosition.magnitude + Pad(0).magnitude;
+                    float d = Clamp(delta.magnitude, Abs(upper - lower) + .001f, upper + lower - .001f);
+                    float along = (upper * upper - lower * lower + d * d) / (2 * d);
+                    var axis = delta.normalized;
+                    var bend = Vector3.ProjectOnPlane(pole, axis).normalized;
+                    var finger = axis * (d - along) - bend * Sqrt(Max(0, upper * upper - along * along));
+                    direction = Vector3.Lerp(direction, finger.normalized, .7f).normalized;
                 }
                 var across = Vector3.Cross(Vector3.up, direction) * side;
                 var rotation = Orient(direction, across);
@@ -315,11 +330,21 @@ namespace Metro.App.Views {
                     pad = rotation * (centre + basis * Vector3.forward * (phone ? .058f : .021f));
                 }
                 var goal = target - pad;
-                var pole = new Vector3(side * .31f, -1, -.55f);
                 var keep = carry.rotation;
-                rig.Solve(arm, fore, wrist, goal, pole, amount);
+                if (press) {
+                    var upper = arm.localRotation;
+                    var lower = fore.localRotation;
+                    rig.Solve(arm, fore, wrist, goal, pole, 1);
+                    arm.localRotation = Quaternion.Slerp(upper, arm.localRotation, amount * (.05f + .95f * amount));
+                    fore.localRotation = Quaternion.Slerp(lower, fore.localRotation, amount * (1.4f - .4f * amount));
+                } else rig.Solve(arm, fore, wrist, goal, pole, amount);
                 wrist.rotation = Quaternion.Slerp(wrist.rotation, rig.root.rotation * rotation, amount);
                 carry.rotation = keep;
+                if (kind is AnimeContact.Kind.Reader or AnimeContact.Kind.Phone) {
+                    // Keep the handle on the forearm and the bag clear of the reader.
+                    var hook = Vector3.Lerp(fore.position, wrist.position, .30f) + Vector3.up * .024f;
+                    carry.position = Vector3.Lerp(carry.position, hook, amount);
+                }
             }
         }
 
@@ -345,10 +370,34 @@ namespace Metro.App.Views {
 
         Vector3 RigSpace(Vector3 metres) => root.InverseTransformVector(root.rotation * metres);
 
+        public void LookAround(bool queue, float seconds) {
+            float t = Repeat(seconds, 12);
+            float Glance(float at, float start, float end) =>
+                SmoothStep(0, 1, InverseLerp(start, start + .55f, at)) * SmoothStep(0, 1, InverseLerp(end, end - .7f, at));
+            float Scan(float at) => queue
+                ? -.23f * Glance(at, 1.4f, 3.7f) + .14f * Glance(at, 6.1f, 8.7f)
+                : .36f * Glance(at, 1.1f, 3.9f) - .28f * Glance(at, 6.3f, 9.8f);
+            float turn = Scan(t - .16f) * .22f;
+            float lean = .012f * Sin(t * PI / 2);
+            float pitch = queue ? -.11f * Glance(t, 1.25f, 3.8f) : .13f * Glance(t, 4.3f, 6.1f);
+            Look(turn, lean, Scan(t) - turn, pitch);
+        }
+
+        void Look(float turn, float lean, float yaw, float pitch) {
+            b[1].localRotation *= Quaternion.Euler(lean * Rad2Deg, -turn * Rad2Deg, 0);
+            b[2].localRotation *= Quaternion.Euler((pitch - .6f * lean) * Rad2Deg, -yaw * Rad2Deg, 0);
+        }
+
         public void Apply(in AnimeContact contact, bool neutral, string bag = null) {
             if (payment && (contact.Amount <= 0 || contact.Mode is not (AnimeContact.Kind.Reader or AnimeContact.Kind.Phone)))
                 payment.gameObject.SetActive(false);
             if (b.Length > 19 && b[19] != null) b[19].localPosition = satchelRestLocal;
+            if (contact.Mode == AnimeContact.Kind.Button) {
+                var point = Quaternion.Inverse(root.rotation) * (contact.Target - root.position);
+                float gaze = Atan2(hipHeight * root.localScale.y * 1.54f - point.y, new Vector2(point.x, point.z).magnitude);
+                float turn = -Atan2(point.x, point.z) * .26f;
+                Look(turn * contact.Amount, .045f * contact.Amount, turn * contact.Amount, (.42f * gaze - .065f) * contact.Amount);
+            }
             left.Relax(neutral, bag is "handbag-left" or "purse-left");
             right.Relax(neutral, bag is "handbag-right" or "purse-right");
 
@@ -459,17 +508,18 @@ namespace Metro.App.Views {
                 float vert, footPitch, arc;
                 float slopeWeight = Clamp01(Abs(after - before) * .5f);
                 if (rise > 0) {
-                    vert = 1f - Pow(1f - swing, 2.2f);
+                    float lift = swing + .045f * Pow(Max(0, 1 - Abs(phase - 1) / .18f), 2);
+                    vert = 1f - Pow(1f - lift, 2.2f);
                     float pushOff = SmoothStep(0, 1, InverseLerp(.45f, .95f, phase))
                         * (1f - SmoothStep(0, 1, InverseLerp(1.02f, 1.45f, phase)));
                     footPitch = pushOff * .36f * slopeWeight;
-                    arc = .045f * Sin(PI * swing);
+                    arc = .045f * Sin(PI * lift);
                 } else {
-                    vert = Pow(swing, 1.70f);
-                    float reachDown = SmoothStep(0, 1, InverseLerp(1.48f, 1.90f, phase))
-                        + (phase < 1f ? 1f - SmoothStep(0, 1, InverseLerp(0f, .45f, phase)) : 0f);
-                    footPitch = Clamp01(reachDown) * .32f * slopeWeight;
-                    arc = .034f * Sin(PI * swing);
+                    vert = SmoothStep(0, 1, Pow(swing, 1.45f));
+                    float prior = (before - Clamp(index - 2, 0, steps)) * .5f;
+                    footPitch = .32f * (SmoothStep(0, 1, InverseLerp(1.48f, 1.90f, phase)) * slopeWeight
+                        + (1 - SmoothStep(0, 1, InverseLerp(0, .45f, phase))) * prior);
+                    arc = .034f * Sin(PI * SmoothStep(0, 1, swing));
                 }
 
                 float stepVal = Lerp(before, after, vert);
@@ -486,14 +536,16 @@ namespace Metro.App.Views {
             float bobPhase = Repeat(u + uShift, 1f);
             float treadBias = (rise > 0 ? .5f + uShift + .12f : .52f) * stepH / Max(.001f, root.localScale.y);
             var pelvis = hips.localPosition;
-            pelvis.y = hipHeight + treadBias - (.022f - .012f * Sin(PI * bobPhase)) * StrideScale;
+            pelvis.y = hipHeight + treadBias - (.022f - .012f * Pow(Sin(PI * bobPhase), 2)) * StrideScale;
             hips.localPosition = Vector3.Lerp(hips.localPosition, pelvis, weight);
             for (int i = 0; i < 2; i++) {
                 int h = 5 + i * 3;
                 var delta = Local(b[h]) - (i == 0 ? l.pos : r.pos);
                 float length = (b[h + 1].localPosition.magnitude + b[h + 2].localPosition.magnitude) * .988f;
                 float drop = delta.y - Sqrt(Max(0, length * length - delta.x * delta.x - delta.z * delta.z));
-                hips.localPosition -= Vector3.up * (weight * Max(0, drop));
+                float band = .045f * StrideScale;
+                float softDrop = Max(0, drop) + Pow(Max(0, band - Abs(drop)), 2) / (4 * band);
+                hips.localPosition -= Vector3.up * (weight * softDrop);
             }
             for (int i = 0; i < 2; i++) {
                 int h = 5 + i * 3;

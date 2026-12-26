@@ -151,6 +151,7 @@ export function passengerActivityClip(
   handMode: number,
   out: [number, number, number, number] = [0, 0, 0, 0],
   modern = false,
+  panel?: 'wallStart' | 'kioskStart',
 ): [number, number, number, number] {
   if (kind <= 0 || kind >= ACTIVITY_CLIP_BASES.length) {
     out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 0
@@ -168,7 +169,7 @@ export function passengerActivityClip(
   const f0 = Math.floor(exact) % clip.frames
   const f1 = clip.loop ? (f0 + 1) % clip.frames : Math.min(clip.frames - 1, f0 + 1)
 
-  const start = modern ? clip.modernStart ?? clip.startFrame : clip.startFrame
+  const start = (modern ? clip.modernStart : panel ? clip[panel] : undefined) ?? clip.startFrame
   out[0] = start + f0
   out[1] = start + f1
   out[2] = exact - Math.floor(exact)

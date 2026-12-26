@@ -116,14 +116,6 @@ namespace Metro.App.Views {
             }
             bool seated = StaffRoleNames.IsSeatedClip(task);
 
-            // Reset head & chest relative to the sampled base clip, matching staff-work.js.
-            if (bones.Chest != null) bones.Chest.localRotation = Quaternion.identity;
-            if (bones.Head != null) bones.Head.localRotation = Quaternion.identity;
-
-            // Capture rest wrist target & elbow bend pole in rig-local space before rotating torso.
-            CaptureRest(bones, side: -1, seated, out var rightRestWrist, out var rightRestBend);
-            CaptureRest(bones, side: 1, seated, out var leftRestWrist, out var leftRestBend);
-
             float chestRx = 0f, chestRy = 0f;
             float headRx = 0f, headRy = 0f;
             bool hasRight = false, hasLeft = false;
@@ -257,28 +249,24 @@ namespace Metro.App.Views {
                 }
             }
 
-            if (bones.Chest != null) {
-                bones.Chest.localRotation = ThreeEulerXYToUnity(chestRx, chestRy);
+            // Same local joint blend and periodic shoulder follow as the studio.
+            float breath = task is StaffTask.Bin or StaffTask.Door || duration <= 0 ? 0 :
+                Mathf.Sin(4 * Mathf.PI * t / duration) * .012f;
+            float follow = headRy * .17f;
+            if (bones.Chest != null) bones.Chest.localRotation = ThreeEulerXYToUnity(chestRx + breath, chestRy + follow);
+            if (bones.Head != null) bones.Head.localRotation = ThreeEulerXYToUnity(headRx - breath * .7f, headRy - follow);
+            void Reach(int side, Transform arm, Transform fore, Vector3 goal, float amount) {
+                if (amount <= 1e-4f || arm == null || fore == null) return;
+                var upper = arm.localRotation;
+                var lower = fore.localRotation;
+                SolveLimbInRigSpace(bones.RigRoot, arm, fore, bones.WristLocalOffset(side),
+                    ThreePointToUnityRig(goal), new Vector3(-side * .28f, -1, -.22f));
+                arm.localRotation = Quaternion.Slerp(upper, arm.localRotation, amount);
+                float lead = seated ? -.5f : .35f;
+                fore.localRotation = Quaternion.Slerp(lower, fore.localRotation, amount + lead * amount * (1 - amount));
             }
-            if (bones.Head != null) {
-                bones.Head.localRotation = ThreeEulerXYToUnity(headRx, headRy);
-            }
-
-            if (hasRight && rightAmount > 1e-4f && bones.RightArm != null && bones.RightForearm != null) {
-                var targetRig = Vector3.Lerp(rightRestWrist, ThreePointToUnityRig(rightTargetThree), rightAmount);
-                var goalBend = ThreeDirToUnityRig(new Vector3(-0.28f, -1f, -0.22f).normalized);
-                var bend = Vector3.Lerp(rightRestBend, goalBend, rightAmount);
-                if (bend.sqrMagnitude > 1e-8f) bend.Normalize();
-                SolveLimbInRigSpace(bones.RigRoot, bones.RightArm, bones.RightForearm, bones.WristLocalOffset(-1), targetRig, bend);
-            }
-
-            if (hasLeft && leftAmount > 1e-4f && bones.LeftArm != null && bones.LeftForearm != null) {
-                var targetRig = Vector3.Lerp(leftRestWrist, ThreePointToUnityRig(leftTargetThree), leftAmount);
-                var goalBend = ThreeDirToUnityRig(new Vector3(0.28f, -1f, -0.22f).normalized);
-                var bend = Vector3.Lerp(leftRestBend, goalBend, leftAmount);
-                if (bend.sqrMagnitude > 1e-8f) bend.Normalize();
-                SolveLimbInRigSpace(bones.RigRoot, bones.LeftArm, bones.LeftForearm, bones.WristLocalOffset(1), targetRig, bend);
-            }
+            if (hasRight) Reach(-1, bones.RightArm, bones.RightForearm, rightTargetThree, rightAmount);
+            if (hasLeft) Reach(1, bones.LeftArm, bones.LeftForearm, leftTargetThree, leftAmount);
         }
 
         static Quaternion ThreeEulerXYToUnity(float rxRad, float ryRad) {
@@ -289,32 +277,6 @@ namespace Metro.App.Views {
         }
 
         static Vector3 ThreePointToUnityRig(Vector3 p) => new Vector3(-p.x, p.y, p.z);
-        static Vector3 ThreeDirToUnityRig(Vector3 d) => new Vector3(-d.x, d.y, d.z);
-
-        static void CaptureRest(StaffRigBones bones, int side, bool seated, out Vector3 restWristRig, out Vector3 restBendRig) {
-            var arm = side < 0 ? bones.RightArm : bones.LeftArm;
-            var fore = side < 0 ? bones.RightForearm : bones.LeftForearm;
-            var wristLocal = bones.WristLocalOffset(side);
-            if (arm == null || fore == null || bones.RigRoot == null) {
-                restWristRig = Vector3.zero;
-                restBendRig = Vector3.down;
-                return;
-            }
-            var inv = bones.RigRoot.worldToLocalMatrix;
-            Vector3 shoulder = inv.MultiplyPoint3x4(arm.position);
-            Vector3 elbow = inv.MultiplyPoint3x4(fore.position);
-            if (seated) {
-                restWristRig = inv.MultiplyPoint3x4(fore.TransformPoint(wristLocal));
-            } else {
-                // relaxedArmTarget in Three.js: (s * 0.26, -0.90, 0.06) * armLength -> Unity X-mirrored: (-s * 0.26, -0.90, 0.06) * armLength
-                restWristRig = shoulder + new Vector3(-side * 0.26f, -0.90f, 0.06f) * bones.EffectiveArmLength(side);
-            }
-            Vector3 axis = restWristRig - shoulder;
-            if (axis.sqrMagnitude > 1e-8f) axis.Normalize();
-            Vector3 toElbow = elbow - shoulder;
-            Vector3 perp = toElbow - axis * Vector3.Dot(toElbow, axis);
-            restBendRig = perp.sqrMagnitude > 1e-8f ? perp.normalized : Vector3.down;
-        }
 
         static void SolveLimbInRigSpace(
             Transform rigRoot,

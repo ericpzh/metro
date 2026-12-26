@@ -1734,7 +1734,9 @@ namespace Metro.App.Views {
                 if (!mustSample && globalSteadySamplesBudgetLeft > 0 && globalSteadySamplesBudgetLeft < int.MaxValue) globalSteadySamplesBudgetLeft--;
                 chosen.SampleAnimation(actor.Rig, Mathf.Min(time, Mathf.Max(0f, actor.LastClipLength - 0.00001f)));
                 if (actor.IsAnime) {
-                    actor.ContactRig.Apply(in contact, walking || clipName == IdleClipName, actor.AnimeSpec.BagId);
+                    bool waiting = !contacting && (activity == PassengerActivity.Wait || activity == PassengerActivity.Queue);
+                    if (waiting) actor.ContactRig.LookAround(activity == PassengerActivity.Queue, time);
+                    actor.ContactRig.Apply(in contact, waiting || walking || clipName == IdleClipName, actor.AnimeSpec.BagId);
                     AnimeSkirtDrape.Apply(actor.Skin, actor.AnimeBones, clipName, actor.AnimeSpec.BagId);
                     actor.ContactRig.ApplySeatedBag(actor.AnimeSpec.BagId, clipName);
                     if (actor.ContactRig.PaymentRenderer != null) actor.ContactRig.PaymentRenderer.forceRenderingOff = actor.ForceRenderingOff;

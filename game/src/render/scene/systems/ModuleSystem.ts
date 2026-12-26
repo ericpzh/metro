@@ -799,8 +799,8 @@ export class ModuleSystem extends SceneSystem {
         }
       }
       if (mod.type === 'gate' && group.userData.wing) {
-        const axisY = (mod.rot ?? 0) % 2 === 0
-        this.crowd.gateWings.push(gateWings?.get(group) ?? { root: group, x: mod.x + 0.5, y: mod.y + 0.5, z: mod.z + 1, axisY, pending: 0, hold: 0, open: 0, target: 0 })
+        const rot = group.userData.gateRotation ?? mod.rot ?? 0
+        this.crowd.gateWings.push(gateWings?.get(group) ?? { root: group, x: mod.x + 0.5, y: mod.y + 0.5, z: mod.z + 1, axisY: rot % 2 === 0, rotation: rot * Math.PI / 2, pending: 0, hold: 0, open: 0, target: 0 })
       }
       const activity = this.activityRigs(mod, group)
       this.crowd.activitySinks.push(...activity.sinks)
@@ -1390,8 +1390,8 @@ export class ModuleSystem extends SceneSystem {
         if (group.userData.wing) {
           // The leaf's length runs along local x, so it blocks local y; a 90°
           // rotation swaps the world crossing axis to x.
-          const axisY = (mod.rot ?? 0) % 2 === 0
-          this.crowd.gateWings.push(gateWings.get(group) ?? { root: group, x: mod.x + 0.5, y: mod.y + 0.5, z: mod.z + 1, axisY, pending: 0, hold: 0, open: 0, target: 0 })
+          const rot = group.userData.gateRotation ?? mod.rot ?? 0
+          this.crowd.gateWings.push(gateWings.get(group) ?? { root: group, x: mod.x + 0.5, y: mod.y + 0.5, z: mod.z + 1, axisY: rot % 2 === 0, rotation: rot * Math.PI / 2, pending: 0, hold: 0, open: 0, target: 0 })
         }
       }
       // Retained roots have the same model inputs and world anchor. Discover

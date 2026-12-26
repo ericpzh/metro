@@ -13,7 +13,7 @@
 // renderer and the tests all agree on the rules.
 
 import { msg } from './i18n.ts'
-import type { GateDir, GateDoor, GateDoorStored, GateMode } from './types.ts'
+import type { Cell, Module, GateDir, GateDoor, GateDoorStored, GateMode } from './types.ts'
 import { rotateLocal } from './track.ts'
 
 /** The 闸机 direction modes in toggle order: two-way (default), forward, reverse. */
@@ -139,4 +139,21 @@ export function nextGateIndex(dirs: readonly GateDir[], mode: GateMode, lane: Ga
     if (gateLaneAllows(mode, lane, dirs[i])) return i
   }
   return -1
+}
+
+/** Old two-way gates may lack a rotation. Use the painted fare line for
+ * both the cabinet and the walking graph. Generated outdoor ground must
+ * not add a second, perpendicular crossing at the edge of the station. */
+export function gateRotation(mod: Extract<Module, { type: 'gate' }>, cells: readonly Cell[]): number {
+  if (mod.rot !== undefined || !gateHasLane(mod) || gateModeOf(mod.cfg.dir) !== 'both') return mod.rot ?? 0
+  const here = cells.find(c => c.x === mod.x && c.y === mod.y && c.z === mod.z)
+  if (!here) return 0
+  let across = false
+  for (const cell of cells) {
+    if (cell.z !== mod.z || cell.fill !== 'solid' || cell.zone === here.zone) continue
+    const dx = Math.abs(cell.x - mod.x), dy = Math.abs(cell.y - mod.y)
+    if (dy === 1 && dx === 0) return 0
+    if (dx === 1 && dy === 0) across = true
+  }
+  return across ? 3 : 0
 }

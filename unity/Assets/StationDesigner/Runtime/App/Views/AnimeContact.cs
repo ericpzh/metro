@@ -68,6 +68,9 @@ namespace Metro.App.Views {
             if (module == null) return result;
             var rot = ModulePlacement.Rotation(module.Rotation);
             var origin = new Vector3(module.X + .5f, module.Z + 1, module.Y + .5f);
+            var shift = new Vector3((float)p.PresentationOffsetX, (float)p.PresentationOffsetZ, (float)p.PresentationOffsetY);
+            if (module.Type == "gate")
+                origin = ModulePlacement.ResolveOffset(module, new Vector3(.5f, .5f, 1), support.Index) + shift;
             var world = new Vector3((float)p.X, (float)p.Z, (float)p.Y);
             var local = Quaternion.Inverse(rot) * (world - origin);
             float time = (float)p.ActivitySeconds;
@@ -75,15 +78,21 @@ namespace Metro.App.Views {
                 float dir = p.GateDirection != 0 ? Sign(p.GateDirection) : Sign(Vector3.Dot(rot * Vector3.forward, PassengerAppearance.Rotation(p.Heading) * Vector3.forward));
                 float travel = dir * local.z;
                 if (Abs(travel) > 1.5f) return result;
-                bool qr = p.Activity == PassengerActivity.Qr;
+                // The front passenger starts reaching while queuing. Keep the same
+                // prop, approach face and stand-off when the server admits them.
+                bool qr = p.Activity == PassengerActivity.Qr || (p.Activity != PassengerActivity.Card &&
+                    Metro.Sim.StationServiceRuntime.IdentityUnit(p.SimId, 0x23ad) < .4);
                 bool modern = module.Config.Text("variant") == "new";
                 // reader-sticker and gate-qr-window centres from gate.glb and gate-new.glb.
                 float depth = modern ? (qr ? .5934f : .458f) : (qr ? .7495f : .68224f);
                 float height = modern ? (qr ? .98528f : 1.03181f) : (qr ? .688f : .845f);
                 float laneWeight = Ease(1.5f, .72f, Abs(travel));
-                local.x = Lerp(local.x, .15f, laneWeight);
+                // Close the last six centimetres toward the reader only during
+                // payment, then centre the body in the .70 m clear passage.
+                float approach = Ease(-1.4f, -.72f, travel) * Ease(-.12f, -.52f, travel);
+                local.x = Lerp(local.x, .15f - .06f * approach, laneWeight);
                 // The queue head stops at -.65. Leave room for a bent arm at the reader.
-                float reach = Ease(-1.42f, -.8f, travel) * Ease(-.15f, -.56f, travel);
+                float reach = Ease(-1.19f, -.72f, travel) * Ease(-.14f, -.52f, travel);
                 float back = (depth + .24f - .65f) * Ease(-1.55f, -.65f, travel) * Ease(.55f, -.65f, travel);
                 local.z -= dir * back;
                 Move(ref p, origin + rot * local);
@@ -101,7 +110,7 @@ namespace Metro.App.Views {
                     + result.Direction * (qr ? .08f : .016f);
             } else if (module.Type == "lift") {
                 float k = module.Config.Number("size", 2) == 3 || module.Config.Text("size") == "large" ? 1.5f : 1;
-                origin = new Vector3(module.X + k, world.y, module.Y + k);
+                origin = new Vector3(module.X + k + shift.x, world.y, module.Y + k + shift.z);
                 local = Quaternion.Inverse(rot) * (world - origin);
                 // The car transform is at the underside of the floor slab.
                 // Stay on the granite as the rider crosses the sill.
@@ -137,29 +146,37 @@ namespace Metro.App.Views {
                 string variant = module.Config.Text("variant");
                 bool wide = variant == "wide", wall = variant == "recharge-wall", recharge = variant == "recharge";
                 float depth = vend ? wide ? .8f : .732f : wall ? 1 : recharge ? .56f : .6f;
-                var pivot = ModulePlacement.ResolveOffset(module, new Vector3(.5f, 1 - depth / 2, 1), support.Index);
-                float beat = Repeat(time - 1.1f, 1.55f);
+                var pivot = ModulePlacement.ResolveOffset(module, new Vector3(.5f, 1 - depth / 2, 1), support.Index) + shift;
+                float beat = Repeat(Max(0, time - 1.1f), 1.55f);
                 int key = Clamp(FloorToInt((time - 1.1f) / 1.55f), 0, 4);
                 // VendingModel keypad, including the fourth column confirmation key.
                 // Slide between keys while the index is lifted. Leave the
                 // fingertip still during the press itself.
                 int previous = Max(0, key - 1);
-                float slide = time >= 8.85f ? 1 : Ease(0, .22f, beat);
+                float slide = time >= 8.85f ? 1 : Ease(0, .36f, beat);
                 float column = Lerp((previous + p.SimId) % 3, key == 4 ? 3 : (key + p.SimId) % 3, slide);
                 float row = Lerp(previous % 3, key == 4 ? 2 : key % 3, slide);
                 var face = vend ? new Vector3((wide ? 1.2925f : .2655f) + (column - 1.5f) * .036f,
                     1.047f - row * .032f, -depth / 2 - .004f)
                     : wall ? new Vector3(0, 1.443f, .256f) : recharge ? new Vector3(0, 1.528f, -.066f)
                     : new Vector3(-.1016f, 1.109f, -.2056f);
+                bool screen = !vend && !wall && !recharge;
+                if (screen) {
+                    float offsetY = Lerp(Cos(previous * 1.7f), Cos(key * 1.7f), slide) * .04f;
+                    face += new Vector3(-Lerp(Sin(previous * 2.1f), Sin(key * 2.1f), slide) * .05f, offsetY, .32f * offsetY);
+                }
                 result.Mode = Kind.Button;
-                result.Amount = Ease(.25f, 1.25f, time) * Ease(9.5f, 8.1f, time);
+                result.Amount = Ease(.28f, 1.26f, time) * Ease(9.24f, 8.3f, time);
                 result.Side = vend ? 1 : -1;
-                result.Direction = rot * (wall ? Vector3.back : Vector3.forward);
+                result.Direction = rot * (wall ? Vector3.back : screen ? new Vector3(0, -.32f, 1).normalized : Vector3.forward);
                 var tip = pivot + rot * face;
-                float press = Ease(.2f, .48f, beat) * Ease(.94f, .64f, beat);
+                float press = time >= 8.85f ? 0 : Ease(.36f, .56f, beat) * Ease(.94f, .69f, beat);
                 result.Target = tip - result.Direction * (.043f * (1 - press));
-                float gap = Vector3.Dot(tip - world, result.Direction);
-                Move(ref p, world + result.Direction * (gap - Clamp(gap, .32f, spec.IsChild ? .34f : .43f)) * result.Amount);
+                // Anchor to the panel, never to the moving key or the tilted normal.
+                var forward = rot * (wall ? Vector3.back : Vector3.forward);
+                float gap = Vector3.Dot(pivot - world, forward) + (wall ? -.256f : screen ? -.2056f : face.z);
+                float stand = screen ? .42f : spec.IsChild ? .34f : .41f;
+                Move(ref p, world + forward * (gap - stand));
             }
             return result;
         }

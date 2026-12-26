@@ -234,6 +234,17 @@ Use `blender/anime-people/outfits/build_evening_seabreeze.py` together with `too
    - *Criteria:* Fabrics read as soft brushed jersey/cotton/fleece with natural curved cel folds and matte micro-weave rather than shiny plastic, and every modified outfit passes automated and visual verification with `0` console/network errors.
    - *How:* Paint folds and weave with `anime_cloth.py` (`paint_cel_fold`, `paint_gathered_drape_zone`, `paint_seam_line`, `apply_soft_fabric_weave`, keeping `np.maximum(0.0, sin(...))` to prevent `NaN` black patches). Before sign-off, verify: (a) Blender bone-weight symmetry + `0` hood/collar intrusion audits, (b) posed multi-angle renders (dropped arms `16°` + full walk stride) + `1024×1024` 4-angle Eevee turnarounds, (c) multi-frame Three.js `Walk`/`WalkFast` skirt clearance checks across skirted/coat-tail outfits, (d) `2048×2048` atlas resolution check (`0` non-2048), (e) `npm --prefix model test` and `npm run build:model`, and (f) live WebGL inspection in `http://localhost:5175/anime-people.html` across `woman`, `man`, `boy`, and `girl`.
 
+## Studio animation and contact review
+
+Review the live poses in `model/anime-people.html` with equipment visible. Use `resolveLabContact` and `AnimeCharacterRig.sampleClip` together when reproducing a frame. Scrub across contact, release and loop boundaries in both directions. Derive motion from clip time so seeking reproduces the same pose.
+
+- **Staff gestures.** In `model/src/anime-people/contact-rig.js`, start from the sampled Sit or Wait pose. Use `blendReach` to blend local shoulder and elbow rotations toward the solved target. Raise seated hands clear of the lap before extending. Preserve the keyboard fingertip pass, periodic breathing and subtle shoulder follow during head turns.
+- **Ticket, Vending and Lift.** Plant the Idle base and give only the selected hand live control. Fold the elbow on approach to clear the cabinet. In `panelSequence`, retract before sliding between targets and press along the surface normal. Check the angled screen and actual keypad with both hands and all four bodies. For Lift, lower the arm after the press and look toward the indicator.
+- **Wait and Queue.** Lead with the head and follow with the shoulders. Keep passenger hand, sleeve and side-bag clearance active through both loops, including hand suffixes. Exclude staff using Wait as a base pose. Inspect `blouse-skirt` with and without a shoulder bag.
+- **Stairs.** Keep `stairWalkTime` synchronized with the supporting foot. Ease toe lift and pelvis reach limits. On descent, finish the planted foot's pitch using the preceding swing's riser count. Inspect the first and last treads as well as mid-flight, then check garment contact after leg IK.
+
+Run `node --test model/test/anime-motion.test.mjs` for motion continuity and contact checks. For stair changes also run `node model/scripts/check-garment-contact.mjs --stairs` with staged outfits. Finish with `npm --prefix model test` and `npm run build:model`. These checks cover the studio. Unity and game runtime changes require separate implementation and verification.
+
 ## Verification & Model Studio Wiring
 
 - Studio UI (`http://localhost:5175/anime-people.html`) defaults directly to **`Shipped (In-Game)`** (`model/public/anime-people/`, full `2048×2048` mipmapped/16×-anisotropic atlases with live `GarmentContact`, `HairContact`, and `BagArmContact`) alongside **`Staging (.preview)`** and **`Side-by-Side 3D`** for local edits:
@@ -261,3 +272,9 @@ Whenever Blender 5.3 hairstyles, outfits, staff uniforms, or sculpted bags are u
    node tools/unity-assets/ensure-meta.mjs
    ```
 3. Verify Unity C# compile + EditMode (`AnimePeopleGeneratorTests` + `AnimeContactTests`), `npm --prefix model test`, `game/test/passenger-*.test.mjs` / `station-staff` / `ramp-passengers`, and `npm run test:unity`.
+
+### In-game contact checks
+
+- Use the approaching `reader-sticker` or `gate-qr-window` on the placed model. Transform the decal centre and normal through the module rotation and floor offsets. Keep the queue and admission on the same face and hand, even when the exit path turns. Measure the contact pad on the prop, with 16 mm card clearance or 80 mm phone clearance. Check the classic and modern cabinets in both directions, including a purse on the paying arm.
+- For web pose changes, rebuild `node tools/bake-anime-game-pack.mjs` and keep `clips.bin` and `anime-crowd-meta.ts` together. Verify the packed matrices in `game/test/passenger-activity-assets.test.mjs`, the physical models in `game/test/gate-door.test.mjs` and the queue handoff in `game/test/gates.test.mjs`. After `npm --prefix game run build`, use `node tools/check-game-ramp-animation.mjs` for High and Low browser draws.
+- In Unity, check `AnimeContactTests` with graphics enabled. For a 24 fps contact recording, create a temporary `.preview/unity/anime-people-review/contacts/record.flag` for the run and remove it afterwards. Inspect the six shots in `contacts/frames`. Keep the desk, lift and gate at the same offsets as the game fixtures.
