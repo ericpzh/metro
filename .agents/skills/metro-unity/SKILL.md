@@ -35,8 +35,11 @@ in presentation so they leave route timing and simulation positions intact.
   1×, 4×, 16× and 64×. Keep walking through card and QR reaches.
 - Check the approach face on both gate variants, vending keypad offsets and
   `VerticalModuleViews.FloorButton` for both elevator panels. Recheck measured
-  anchors when replacing a prefab. Office and screening desk typing uses
-  seat-relative key heights in `AnimeContactRig.Staff`.
+  anchors when replacing a prefab. Office, screening desk, ticket booth (8 s),
+  and help desk (9 s) seated typing use seat-relative key heights in
+  `AnimeContactRig.Staff` (booth keyboard target `(0.04, 0.789, 0.245)` matching
+  `BoothModuleViews` key tops at `0.7885 m`, seated at `(desk.X, depth + 0.43)`
+  in `StationStaffPlanner.cs`).
 - For stair toes, raised exits and rail clearance, compare the projected
   `StationRidePath.Flight`, rail width and deck height with the rendered geometry.
   Check both directions on adults and children. `AnimeContact.Resolve` seats riders

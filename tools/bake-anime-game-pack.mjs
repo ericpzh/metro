@@ -351,8 +351,8 @@ function applyStaffWorkOverlay(rig, clipBuffer, clipMap, clipBoneCount, staffCli
     solveStaffLimb(rig.root, limb.arm, limb.fore, limb.wrist, target, bend);
   }
 
-  if (staffClipName === 'office') {
-    rig.contactRig.applyOfficeTyping(time);
+  if (staffClipName === 'office' || staffClipName === 'screeningDesk' || staffClipName === 'ticketBooth' || staffClipName === 'helpDesk') {
+    rig.contactRig.applyOfficeTyping(time, staffClipName);
   } else {
     rig.contactRig.apply(null, false);
   }

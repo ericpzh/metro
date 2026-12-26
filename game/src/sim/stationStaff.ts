@@ -1,3 +1,4 @@
+import { boothWorkstations } from './booths.ts'
 import { counterVariant } from './counters.ts'
 import { floorSpeed } from './finishes.ts'
 import { floorDecorCells } from './floorDecor.ts'
@@ -57,7 +58,7 @@ export function staffChangedOnCosmeticEdit(before: StationData, after: StationDa
 export function stationStaff(data: StationData, graph: StationGraph): StaffPost[] {
   const posts: StaffPost[] = []
   const cells = new Map(data.cells.map(cell => [cellKey(cell.x, cell.y, cell.z), cell]))
-  const hasClearance = (point: StaffPoint, own?: string, seated = false, end = point): boolean => {
+  const hasClearance = (point: StaffPoint, own?: string, seated = false, end = point, allowAutoChair = false): boolean => {
     const radius = .21, height = seated ? 1.38 : 1.75
     const box: ModuleBox = { x0: Math.min(point.x, end.x) - radius, x1: Math.max(point.x, end.x) + radius,
       y0: Math.min(point.y, end.y) - radius, y1: Math.max(point.y, end.y) + radius,
@@ -72,7 +73,7 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
         } else if (!cell && z === 0 && virtualSolidAt(data.cells, data.modules, x, y, z)) return false
       }
     }
-    return !equipmentIntersectsStaff(data.modules, box, own)
+    return !equipmentIntersectsStaff(data.modules, box, own, allowAutoChair)
   }
   const standsOnFloor = (point: StaffPoint): boolean => {
     const floor = cells.get(pointKey(point))
@@ -118,8 +119,8 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
   }
   const nearRailNode = (node: number): boolean =>
     nearRail(Math.floor(graph.nodeX[node]), Math.floor(graph.nodeY[node]), graph.nodeZ[node] - 1)
-  const add = (m: Module, role: StaffRole, task: StaffTask, point: StaffPoint, seated = false): StaffPost | undefined => {
-    if (!standsOnFloor(point) || !hasClearance(point, m.id, seated)) return
+  const add = (m: Module, role: StaffRole, task: StaffTask, point: StaffPoint, seated = false, allowAutoChair = false): StaffPost | undefined => {
+    if (!standsOnFloor(point) || !hasClearance(point, m.id, seated, point, allowAutoChair)) return
     posts.push({ id: m.id, role, task, ...point, seated })
     return posts.at(-1)
   }
@@ -135,11 +136,18 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
     } else if (m.type === 'booth') {
       const rot = m.cfg.front ?? 0
       const depth = rot % 2 ? m.w : m.h, width = rot % 2 ? m.h : m.w
+      const info = m.cfg.kind === 'info'
       const counterDepth = Math.min(.55, width / 3, depth / 3)
-      const [dx, dy] = rotateLocal(rot, 0, Math.min(depth - counterDepth - .18, counterDepth + .33) - depth / 2)
-      add(m, 'ticketing', m.cfg.kind === 'info' ? 'helpDesk' : 'ticketBooth', {
+      const staffedBay = width >= 3 && depth >= 3
+      const frontDesk = staffedBay ? boothWorkstations(info, width, depth).find(d => d.turn === 0) : undefined
+      const localX = frontDesk ? frontDesk.x : 0
+      const localY = frontDesk
+        ? counterDepth + .43 - depth / 2
+        : Math.min(depth - counterDepth - .18, counterDepth + .33) - depth / 2
+      const [dx, dy] = rotateLocal(rot, localX, localY)
+      add(m, 'ticketing', info ? 'helpDesk' : 'ticketBooth', {
         x: m.x + m.w / 2 + dx, y: m.y + m.h / 2 + dy, z: m.z + 1, yaw: (rot - 1) * Math.PI / 2,
-      })
+      }, true, Boolean(frontDesk))
     } else if (m.type === 'checkout') {
       const variant = counterVariant(m.cfg.variant)
       // The register stays in the first bay as the counter is extended.

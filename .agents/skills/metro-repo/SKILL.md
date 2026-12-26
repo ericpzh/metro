@@ -495,7 +495,15 @@ Unity `StationForestBrushTests`.
 For ticket booths and information desks, keep Web and Unity placement capped at
 6 m per side, including merges. Preserve legacy footprints and derive the editable
 staff chairs from each workstation's monitor position and facing; keep counter
-fittings (`BoothFittings.ts`, including the timetable tray/leaflet stack) in sync.
+fittings (`BoothFittings.ts`, including the timetable tray/leaflet stack and
+staff worktop keyboard at key top `0.7885 m`) in sync. Both `ticketBooth` (8 s)
+and `helpDesk` (9 s) staff animations are seated keyboard-typing poses aligned
+with the first front workstation (`desk.x`, `counterDepth + 0.43` facing the
+counter, ignoring `auto` booth swivel chairs in staff clearance) across Web
+(`sim/stationStaff.ts`, `model/src/animation/staff-work.js`, `contact-rig.js`,
+`interaction-equipment.js`, `tools/bake-anime-game-pack.mjs`) and Unity
+(`StationStaffPlanner.cs`, `StationStaffWorkPoser.cs`, `AnimeContactRig.cs`,
+`AnimePeopleStudioCapture.cs`).
 In Unity, use the shared reflective materials and keep glazing shoes and steel
 panel backing recessed away from exposed panel faces.
 

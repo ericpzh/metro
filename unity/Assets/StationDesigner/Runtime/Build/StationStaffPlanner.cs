@@ -103,7 +103,8 @@ namespace Metro.Build {
 
         public static bool IsSeatedClip(StaffTask task) =>
             task == StaffTask.ScreeningDesk || task == StaffTask.Driver ||
-            task == StaffTask.ExpressDriver || task == StaffTask.Office;
+            task == StaffTask.ExpressDriver || task == StaffTask.Office ||
+            task == StaffTask.TicketBooth || task == StaffTask.HelpDesk;
     }
 
     /// <summary>One document-space work or patrol waypoint (port of <c>StaffPoint</c>).</summary>
@@ -242,9 +243,9 @@ namespace Metro.Build {
                 }
             }
 
-            public bool Intersects(StationBox box, string ownId) {
+            public bool Intersects(StationBox box, string ownId, bool allowAutoChair = false) {
                 for (int i = 0; i < broad.Count; i++) {
-                    if (EntryHits(broad[i], box, ownId)) return true;
+                    if (EntryHits(broad[i], box, ownId, allowAutoChair)) return true;
                 }
                 int z0 = (int)Math.Floor(box.Z0);
                 int y0 = (int)Math.Floor(box.Y0);
@@ -254,7 +255,7 @@ namespace Metro.Build {
                         for (int x = x0; x < box.X1; x++) {
                             if (!buckets.TryGetValue((x, y, z), out var list)) continue;
                             for (int i = 0; i < list.Count; i++) {
-                                if (EntryHits(list[i], box, ownId)) return true;
+                                if (EntryHits(list[i], box, ownId, allowAutoChair)) return true;
                             }
                         }
                     }
@@ -262,8 +263,9 @@ namespace Metro.Build {
                 return false;
             }
 
-            static bool EntryHits(BodyEntry entry, StationBox box, string ownId) {
+            static bool EntryHits(BodyEntry entry, StationBox box, string ownId, bool allowAutoChair) {
                 if (!string.IsNullOrEmpty(ownId) && string.Equals(entry.Module.Id, ownId, StringComparison.Ordinal)) return false;
+                if (allowAutoChair && entry.Module.Type == "bench" && entry.Module.Config.Bool("auto")) return false;
                 if (!entry.Envelope.Overlaps(box)) return false;
                 for (int i = 0; i < entry.Boxes.Count; i++) {
                     if (entry.Boxes[i].Overlaps(box)) return true;
@@ -313,7 +315,7 @@ namespace Metro.Build {
                 return !groundHoles.Contains((x, y));
             }
 
-            bool HasClearance(StaffPoint point, string own = null, bool seated = false, StaffPoint? endPoint = null) {
+            bool HasClearance(StaffPoint point, string own = null, bool seated = false, StaffPoint? endPoint = null, bool allowAutoChair = false) {
                 var end = endPoint ?? point;
                 const double radius = 0.21;
                 double height = seated ? 1.38 : 1.75;
@@ -349,7 +351,7 @@ namespace Metro.Build {
                         }
                     }
                 }
-                return !bodyIndex.Intersects(box, own);
+                return !bodyIndex.Intersects(box, own, allowAutoChair);
             }
 
             bool StandsOnFloor(StaffPoint point) {
@@ -451,8 +453,8 @@ namespace Metro.Build {
             bool NearRailNode(int node) =>
                 NearRail((int)Math.Floor(graph.NodeX[node]), (int)Math.Floor(graph.NodeY[node]), (int)Math.Floor(graph.NodeZ[node]) - 1);
 
-            StaffPost Add(StationModuleRecord m, StaffRole role, StaffTask task, StaffPoint point, bool seated = false) {
-                if (!StandsOnFloor(point) || !HasClearance(point, m.Id, seated)) return null;
+            StaffPost Add(StationModuleRecord m, StaffRole role, StaffTask task, StaffPoint point, bool seated = false, bool allowAutoChair = false) {
+                if (!StandsOnFloor(point) || !HasClearance(point, m.Id, seated, null, allowAutoChair)) return null;
                 var post = new StaffPost {
                     Id = m.Id ?? "",
                     Role = role,
@@ -494,17 +496,32 @@ namespace Metro.Build {
                         double h = Math.Max(1, m.Depth);
                         double depth = (rot & 1) != 0 ? w : h;
                         double width = (rot & 1) != 0 ? h : w;
+                        bool info = m.Config.Text("kind") == "info";
                         double counterDepth = Math.Min(0.55, Math.Min(width / 3.0, depth / 3.0));
-                        double localV = Math.Min(depth - counterDepth - 0.18, counterDepth + 0.33) - depth * 0.5;
-                        var (dx, dy) = StationStaffDoorways.RotateLocal(rot, 0.0, localV);
+                        bool hasFrontDesk = false;
+                        double localU = 0.0;
+                        if (width >= 3.0 && depth >= 3.0) {
+                            var boothDesks = StationBoothLayout.Workstations(info, (float)width, (float)depth);
+                            for (int d = 0; d < boothDesks.Count; d++) {
+                                if (boothDesks[d].Turn == 0) {
+                                    localU = boothDesks[d].X;
+                                    hasFrontDesk = true;
+                                    break;
+                                }
+                            }
+                        }
+                        double localV = hasFrontDesk
+                            ? counterDepth + 0.43 - depth * 0.5
+                            : Math.Min(depth - counterDepth - 0.18, counterDepth + 0.33) - depth * 0.5;
+                        var (dx, dy) = StationStaffDoorways.RotateLocal(rot, localU, localV);
                         Add(m, StaffRole.Ticketing,
-                            m.Config.Text("kind") == "info" ? StaffTask.HelpDesk : StaffTask.TicketBooth,
+                            info ? StaffTask.HelpDesk : StaffTask.TicketBooth,
                             new StaffPoint {
                                 X = m.X + w * 0.5 + dx,
                                 Y = m.Y + h * 0.5 + dy,
                                 Z = m.Z + 1,
                                 Yaw = (rot - 1) * (Math.PI * 0.5),
-                            });
+                            }, seated: true, allowAutoChair: hasFrontDesk);
                         break;
                     }
 
@@ -681,7 +698,7 @@ namespace Metro.Build {
             }
             for (int i = 0; i < posts.Count; i++) occupied.Add(PointKey(posts[i].BasePoint));
             if (bins.Count > 0) {
-                AddCleaners(floorGlass, graph, bins, posts, AisleClear, HasClearance);
+                AddCleaners(floorGlass, graph, bins, posts, AisleClear, (p, o, s, e) => HasClearance(p, o, s, e));
             }
             return posts;
         }

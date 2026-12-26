@@ -17,6 +17,8 @@ import {ElectricalCabinetModel} from '../../game/src/render/models/pieces/Electr
 import {CheckoutModel} from '../../game/src/render/models/pieces/CheckoutModel.ts';
 import {XrayScannerModel,MetalDetectorModel} from '../../game/src/render/models/pieces/SecurityScreeningModel.ts';
 import {BoothModel} from '../../game/src/render/models/pieces/BoothModel.ts';
+import {officeChair} from '../../game/src/render/models/pieces/OfficeChair.ts';
+import {boothWorkstations} from '../../game/src/sim/booths.ts';
 import {smooth,interactionFrame} from './animation/interactions.js';
 
 // Reuse production builders without touching the station document or worker.
@@ -107,8 +109,17 @@ export function createInteractionEquipment(scene,{softBody=false}={}){
   if(id==='counter')build(CheckoutModel,'checkout',{variant:'cafe'},[0,0,0.68],0);
   if(id==='scanner')build(XrayScannerModel,'xray-scanner',{},[0,0,0.75],0);
   if(id==='detector')build(MetalDetectorModel,'metal-detector',{},[0,0,0.75],0);
-  if(id==='ticket-booth')build(BoothModel,'booth',{kind:'ticket'},[0,0,0.62],0);
-  if(id==='help-desk')build(BoothModel,'booth',{kind:'info'},[0,0,0.62],0);
+  if(id==='ticket-booth'||id==='help-desk'){
+   const info=id==='help-desk',w=4,h=3,depth=0.55;
+   const desk=boothWorkstations(info,w,h)[0];
+   const mod={id:'interaction-preview',type:'booth',x:0,y:0,z:-1,rot:0,w,h,cfg:{kind:info?'info':'ticket'}};
+   const object=new BoothModel(ctx).build(mod);
+   const axes=new THREE.Group();axes.rotation.x=-Math.PI/2;axes.add(object);
+   const placed=new THREE.Group();placed.add(axes);placed.position.set(-(w/2+desk.x),0,depth+0.43);root.add(placed);
+   const chair=officeChair(mats);
+   const chairAxes=new THREE.Group();chairAxes.rotation.x=-Math.PI/2;chairAxes.add(chair);
+   chairAxes.position.set(0,0,-0.17);root.add(chairAxes);
+  }
 
  }
  return {root,select,anchors(id,t,dimensions=null){

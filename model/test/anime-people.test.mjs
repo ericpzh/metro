@@ -516,6 +516,29 @@ test('all 36 human actions cover locomotion, stairs, escalators, activities, and
       assert.ok(b.quaternion.toArray().every(Number.isFinite), `Non-finite bone quat in ${act.id}`);
     }
   }
+
+  // Ticket booth and help desk staff sit and type with alternating fingers right on the booth keyboard.
+  const T = await import('three');
+  rig.root.position.set(0, 0, 0);
+  await rig.applySpec(generateAnimePerson(m, { type: 'staff', seed: 203, body: 'woman', city: 'guangzhou', role: 'ticketing' }));
+  for (const task of ['ticketBooth', 'helpDesk']) {
+    const act = ALL_ACTIONS.find(a => a.staffTask === task);
+    assert.equal(act.seated, true, `${task} must be seated`);
+    assert.equal(act.typing, true, `${task} must be flagged as typing`);
+    let minAngle = Infinity, maxAngle = -Infinity;
+    for (let i = 0; i < 18; i++) {
+      rig.sampleClip('Sit', 5.0, { mode: 'staff-work', task, time: 1.5 + i * 0.05 });
+      const idx = rig.bones[38]; // RightIndex
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(idx.quaternion.w))) * (180 / Math.PI);
+      minAngle = Math.min(minAngle, angle);
+      maxAngle = Math.max(maxAngle, angle);
+      rig.root.updateMatrixWorld(true);
+      const tipWorld = rig.bones[40].localToWorld(rig.contactRig.right.tip.clone());
+      assert.ok(tipWorld.y >= 0.775 && tipWorld.y <= 0.845, `${task} right fingertip Y=${tipWorld.y.toFixed(3)} out of booth keyboard band`);
+      assert.ok(tipWorld.z >= 0.18 && tipWorld.z <= 0.31, `${task} right fingertip Z=${tipWorld.z.toFixed(3)} out of booth keyboard band`);
+    }
+    assert.ok(maxAngle - minAngle > 5, `${task} fingers must alternate while typing (span=${(maxAngle - minAngle).toFixed(1)} deg)`);
+  }
 });
 
 test('unity capture request normalization clamps resolutions safely and hashes deterministically', () => {

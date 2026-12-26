@@ -2759,12 +2759,13 @@ export function equipmentBlockingCell(modules: readonly Module[], x: number, y: 
 }
 
 /** Test a person's occupied volume against nearby equipment bodies. Rooms own their perimeter in the walk graph. */
-export function equipmentIntersectsStaff(modules: readonly Module[], box: ModuleBox, own?: string): boolean {
+export function equipmentIntersectsStaff(modules: readonly Module[], box: ModuleBox, own?: string, allowAutoChair = false): boolean {
   for (let z = Math.floor(box.z0); z < box.z1; z++) {
     for (let y = Math.floor(box.y0); y < box.y1; y++) for (let x = Math.floor(box.x0); x < box.x1; x++) {
       if (blockBodiesAt(modules, x, y, z).some(({ module, boxes }) =>
         module.id !== own && module.type !== 'shop' && module.type !== 'retail' &&
         module.type !== 'sidewalk' && module.type !== 'lawn' && !isFloorSticker(module) &&
+        !(allowAutoChair && module.type === 'bench' && module.cfg.auto) &&
         !isCeilingHung(module) && boxes.some(part => boxesOverlap(part, box)))) return true
     }
   }

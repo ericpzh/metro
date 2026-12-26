@@ -167,19 +167,19 @@ namespace Metro.App.Views {
                     break;
                 }
                 case StaffTask.TicketBooth: {
-                    float terminal = Gesture(t, 0.5f, 3.8f), handover = Gesture(t, 3.8f, 6.6f);
-                    headRx = 0.23f * terminal;
-                    chestRx = 0.11f * handover;
-                    Aim(-1, -0.12f, 1.12f - 0.035f * Taps(t, 1.1f, 5f, 0.35f), 0.32f, terminal);
-                    Aim(1, 0.08f, 1.13f + 0.09f * handover, 0.49f, handover);
+                    float typing = Gesture(t, 0.4f, 7.3f), glance = Gesture(t, 4.1f, 6.2f);
+                    headRx = 0.18f * typing - 0.16f * glance;
+                    headRy = 0.12f * glance - 0.08f * Gesture(t, 0.8f, 3.6f);
+                    Aim(-1, -0.10f, 0.86f - 0.032f * Taps(t, 0.9f, 10f, 0.46f), 0.24f, typing);
+                    Aim(1, 0.04f, 0.86f - 0.030f * Taps(t, 1.08f, 10f, 0.46f), 0.24f, typing);
                     break;
                 }
                 case StaffTask.HelpDesk: {
-                    float explain = Gesture(t, 0.7f, 3.8f), point = Gesture(t, 4f, 7f);
-                    headRy = 0.53f * point;
-                    chestRy = 0.15f * point;
-                    Aim(-1, -0.13f, 1.11f + 0.06f * Taps(t, 1.2f, 3f, 0.59f), 0.34f, explain);
-                    Aim(1, 0.37f + 0.25f * point, 1.32f, 0.23f, point);
+                    float typing = Gesture(t, 0.4f, 8.2f), greet = Gesture(t, 4.4f, 7.1f);
+                    headRx = 0.17f * typing - 0.18f * greet;
+                    headRy = 0.22f * greet - 0.10f * Gesture(t, 0.9f, 3.8f);
+                    Aim(-1, -0.10f, 0.86f - 0.032f * Taps(t, 0.9f, 11f, 0.48f), 0.24f, typing);
+                    Aim(1, 0.04f, 0.86f - 0.030f * Taps(t, 1.1f, 11f, 0.48f), 0.24f, typing);
                     break;
                 }
                 case StaffTask.Driver: {

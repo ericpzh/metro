@@ -9,6 +9,7 @@ using System.Text;
 using Metro.App;
 using Metro.App.Views;
 using Metro.Build;
+using Metro.Persistence;
 using Metro.View;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -1017,9 +1018,35 @@ namespace Metro.Editor {
                     LoadHighPrefab("MetalDetector", parent, new Vector3(0f, 0f, 0.75f), 0f);
                     break;
                 case "StaffTicketBooth":
-                case "StaffHelpDesk":
-                    LoadHighPrefab("TicketBooth", parent, new Vector3(0f, 0f, 0.62f), 0f);
+                case "StaffHelpDesk": {
+                    bool info = actionId == "StaffHelpDesk";
+                    const int w = 4, h = 3;
+                    const float depth = 0.55f;
+                    var desks = StationBoothLayout.Workstations(info, w, h);
+                    float deskX = desks.Count > 0 ? desks[0].X : 0f;
+                    var boothFacts = ModuleFactsReader.Read(new JObject {
+                        ["id"] = info ? "studio-help-desk" : "studio-ticket-booth",
+                        ["type"] = "booth",
+                        ["x"] = 0, ["y"] = 0, ["z"] = -1, ["w"] = w, ["h"] = h, ["rot"] = 0,
+                        ["cfg"] = new JObject { ["kind"] = info ? "info" : "ticket", ["front"] = 2 },
+                    });
+                    var litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color");
+                    var fallbackMats = new StationMaterials(litShader);
+                    for (int i = 0; i < StationMaterials.Colours.Length; i++) {
+                        if (fallbackMats[i] != null) createdMats.Add(fallbackMats[i]);
+                    }
+                    var catalogue = AssetDatabase.LoadAssetAtPath<Metro.View.RuntimeCatalogue>("Assets/StationDesigner/Generated/RuntimeCatalogue.asset");
+                    var palette = BoothModuleViews.BoothPalette.FromCatalogue(catalogue, litShader, fallbackMats, createdMats);
+                    if (BoothModuleViews.TryBuild(boothFacts, parent, palette, out var boothView, out _)) {
+                        boothView.hideFlags = HideFlags.HideAndDontSave;
+                        boothView.transform.localPosition = new Vector3(deskX, 0f, -h * 0.5f + depth + 0.43f);
+                        boothView.transform.localRotation = Quaternion.identity;
+                    } else {
+                        LoadHighPrefab("TicketBooth", parent, new Vector3(deskX, 0f, -h * 0.5f + depth + 0.43f), 180f);
+                    }
+                    LoadHighPrefab("BenchOffice1", parent, new Vector3(0f, 0f, -0.17f), 0f);
                     break;
+                }
                 case "StaffCheckout":
                     LoadHighPrefab("Checkout", parent, new Vector3(0f, 0f, 0.68f), 0f);
                     break;

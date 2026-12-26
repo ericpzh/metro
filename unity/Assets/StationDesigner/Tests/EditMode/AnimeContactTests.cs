@@ -527,12 +527,15 @@ namespace Metro.Tests {
             }
         }
 
-        [Test]
-        public void StaffFingersAlternateOnKeyboard() {
+        [TestCase(StaffTask.Office, .785f, .842f)]
+        [TestCase(StaffTask.TicketBooth, .784f, .842f)]
+        [TestCase(StaffTask.HelpDesk, .784f, .842f)]
+        public void StaffFingersAlternateOnKeyboard(StaffTask task, float minY, float maxY) {
+            var role = task == StaffTask.Office ? StaffRole.Office : StaffRole.Ticketing;
             var staff = StationStaffView.Build(stage.transform, AnimePeopleCatalogueAnchor.Resolve(), "guangzhou");
-            staff.SetRoster(new[] { new StaffPost { Id = "desk", Role = StaffRole.Office, Task = StaffTask.Office,
+            staff.SetRoster(new[] { new StaffPost { Id = "desk-" + task, Role = role, Task = task,
                 X = 0, Y = 0, Z = 0, Yaw = Math.PI / 2, Seated = true } });
-            double phase = StationStaffWorkPoser.WorkPhase("desk", StaffTask.Office);
+            double phase = StationStaffWorkPoser.WorkPhase("desk-" + task, task);
             float min = 100, max = 0;
             for (int i = 0; i < 18; i++) {
                 staff.Render(10 - phase + i * .05, true, "guangzhou", null);
@@ -540,10 +543,10 @@ namespace Metro.Tests {
                 float angle = Quaternion.Angle(Bone(skin, "RightIndex").localRotation, Quaternion.identity);
                 min = Mathf.Min(min, angle); max = Mathf.Max(max, angle);
                 var tip = Tip(skin, "Right");
-                Assert.That(tip.y, Is.InRange(.785f, .842f), tip.ToString("F3"));
-                Assert.That(tip.z, Is.InRange(.18f, .31f));
+                Assert.That(tip.y, Is.InRange(minY, maxY), $"{task} {tip:F3}");
+                Assert.That(tip.z, Is.InRange(.18f, .31f), $"{task} {tip:F3}");
             }
-            Assert.Greater(max - min, 6);
+            Assert.Greater(max - min, 6, task.ToString());
         }
 
         [Test]

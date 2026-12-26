@@ -283,13 +283,17 @@ namespace Metro.App.Views {
 
         public void Staff(StaffTask task, float seconds, bool walking) {
             left.Relax(walking); right.Relax(walking);
-            if (walking || task != StaffTask.Office && task != StaffTask.ScreeningDesk) return;
-            // DeskModel's office chair and keyboard are both rotated 180 degrees.
-            // Use the key tops relative to the same seat used by StationStaffPlanner.
-            bool office = task == StaffTask.Office;
-            var centre = office ? new Vector3(.07f, .790f, .243f) : new Vector3(-.02f, .810f, .247f);
-            float t = Repeat(seconds, 8);
-            float typing = SmoothStep(0, 1, InverseLerp(.15f, .7f, t)) * SmoothStep(0, 1, InverseLerp(7.9f, 7.25f, t));
+            if (walking || task != StaffTask.Office && task != StaffTask.ScreeningDesk &&
+                task != StaffTask.TicketBooth && task != StaffTask.HelpDesk) return;
+            // DeskModel's office chair and keyboard are both rotated 180 degrees;
+            // booth workstations seat the staff at (desk.X, depth + 0.43) facing the
+            // booth keyboard at (desk.X - 0.04, depth + 0.185, key tops 0.7885 m).
+            var centre = task == StaffTask.Office ? new Vector3(.07f, .790f, .243f)
+                : task == StaffTask.ScreeningDesk ? new Vector3(-.02f, .810f, .247f)
+                : new Vector3(.04f, .789f, .245f);
+            float duration = task == StaffTask.HelpDesk ? 9f : 8f;
+            float t = Repeat(seconds, duration);
+            float typing = SmoothStep(0, 1, InverseLerp(.15f, .7f, t)) * SmoothStep(0, 1, InverseLerp(duration - .1f, duration - .75f, t));
             for (int s = -1; s <= 1; s += 2) {
                 var key = centre + new Vector3(.068f * s + .011f * Sin(6 * t + s), .004f * (1 + Cos(t * 15 + s)), .014f * Sin(t * 5 + s));
                 var target = RigSpace(key);

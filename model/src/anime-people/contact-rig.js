@@ -459,19 +459,24 @@ export class AnimeContactRig {
   }
 
   /**
-   * Animated two-hand keyboard typing (port of AnimeContactRig.Staff for Office / ScreeningDesk).
+   * Animated two-hand keyboard typing (port of AnimeContactRig.Staff for Office,
+   * ScreeningDesk, TicketBooth, and HelpDesk).
    */
   applyOfficeTyping(seconds, task = 'office') {
     this.left.relax(false);
     this.right.relax(false);
-    const t = repeat(seconds, 8);
-    const typing = smoothstep(0.15, 0.7, t) * (1 - smoothstep(7.25, 7.9, t));
+    const duration = task === 'helpDesk' ? 9 : 8;
+    const t = repeat(seconds, duration);
+    const typing = smoothstep(0.15, 0.7, t) * (1 - smoothstep(duration - 0.75, duration - 0.1, t));
     if (typing <= 1e-4) {
       this.root.updateMatrixWorld(true);
       return;
     }
-    const isOffice = task !== 'screeningDesk';
-    const centre = isOffice ? new T.Vector3(-0.07, 0.790, 0.243) : new T.Vector3(0.02, 0.810, 0.247);
+    const centre = task === 'screeningDesk'
+      ? new T.Vector3(0.02, 0.810, 0.247)
+      : (task === 'ticketBooth' || task === 'helpDesk')
+        ? new T.Vector3(-0.04, 0.789, 0.245)
+        : new T.Vector3(-0.07, 0.790, 0.243);
     for (const s of [-1, 1]) {
       const targetLocal = new T.Vector3(
         centre.x + 0.068 * s + 0.011 * Math.sin(6 * t + s),
@@ -553,7 +558,7 @@ export class AnimeContactRig {
       solveTwoBoneIk(this.root, hand.arm, hand.fore, hand.wrist, goal, bend, 1.0);
     }
 
-    if (task === 'office' || task === 'screeningDesk') {
+    if (task === 'office' || task === 'screeningDesk' || task === 'ticketBooth' || task === 'helpDesk') {
       this.applyOfficeTyping(t, task);
     } else {
       this.root.updateMatrixWorld(true);

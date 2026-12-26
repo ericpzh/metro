@@ -29,19 +29,19 @@ export const STAFF_WORK = {
     c.head.rotation.y = -.40 * gesture(t, .4, 2) + .42 * gesture(t, 4.5, 6.5);
     aim(1, [.35 - .20 * smooth(2, 3.9, t), 1.24, .34 + .12 * smooth(2, 3.9, t)], wave);
   } },
-  ticketBooth: { duration: 8, pose(t, aim, c) {
-    const terminal = gesture(t, .5, 3.8), handover = gesture(t, 3.8, 6.6);
-    c.head.rotation.x = .23 * terminal;
-    c.chest.rotation.x = .11 * handover;
-    aim(-1, [-.12, 1.12 - .035 * taps(t, 1.1, 5, .35), .32], terminal);
-    aim(1, [.08, 1.13 + .09 * handover, .49], handover);
+  ticketBooth: { duration: 8, seated: true, pose(t, aim, c) {
+    const typing = gesture(t, .4, 7.3), glance = gesture(t, 4.1, 6.2);
+    c.head.rotation.x = .18 * typing - .16 * glance;
+    c.head.rotation.y = .12 * glance - .08 * gesture(t, .8, 3.6);
+    aim(-1, [-.10, .86 - .032 * taps(t, .9, 10, .46), .24], typing);
+    aim(1, [.04, .86 - .030 * taps(t, 1.08, 10, .46), .24], typing);
   } },
-  helpDesk: { duration: 9, pose(t, aim, c) {
-    const explain = gesture(t, .7, 3.8), point = gesture(t, 4, 7);
-    c.head.rotation.y = .53 * point;
-    c.chest.rotation.y = .15 * point;
-    aim(-1, [-.13, 1.11 + .06 * taps(t, 1.2, 3, .59), .34], explain);
-    aim(1, [.37 + .25 * point, 1.32, .23], point);
+  helpDesk: { duration: 9, seated: true, pose(t, aim, c) {
+    const typing = gesture(t, .4, 8.2), greet = gesture(t, 4.4, 7.1);
+    c.head.rotation.x = .17 * typing - .18 * greet;
+    c.head.rotation.y = .22 * greet - .10 * gesture(t, .9, 3.8);
+    aim(-1, [-.10, .86 - .032 * taps(t, .9, 11, .48), .24], typing);
+    aim(1, [.04, .86 - .030 * taps(t, 1.1, 11, .48), .24], typing);
   } },
   driver: { duration: 9, seated: true, pose(t, aim, c) {
     const panel = gesture(t, 1, 5.4), check = gesture(t, 5.4, 8.4);
