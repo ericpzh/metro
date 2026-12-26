@@ -526,9 +526,9 @@ export function buildSculptedShoulderTote(side, s, centerX, topY, centerZ) {
   const parts = [];
   const boneIdx = 19; // Satchel
 
-  const toteH = 0.228 * s;
-  const halfW = 0.048 * s; // thickness across X (slim against hip)
-  const halfD = 0.106 * s; // width along Z (front-to-back)
+  const toteH = 0.224 * s;
+  const halfW = 0.036 * s; // slim soft-slouch profile hugging the hip
+  const halfD = 0.102 * s; // width along Z (front-to-back)
   const midY = topY - toteH * 0.5;
 
   // A. Soft pillowed fabric tote body (32 x 18) with slightly wider pinched top & soft slouch base
@@ -631,8 +631,8 @@ export function buildSculptedCrossbodySatchel(side, s, centerX, topY, centerZ) {
   const parts = [];
   const boneIdx = 19; // Satchel
 
-  const bagH = 0.168 * s;
-  const halfW = 0.038 * s; // slim against hip
+  const bagH = 0.166 * s;
+  const halfW = 0.030 * s; // slim commuter satchel hugging the hip
   const halfD = 0.088 * s; // front-to-back length
   const midY = topY - bagH * 0.5;
 

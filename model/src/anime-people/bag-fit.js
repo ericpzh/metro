@@ -730,14 +730,15 @@ function fitCrossbodyBag(surf, bagId) {
   const side = bagId.endsWith('-left') ? 1 : -1;
   const s = surf.s;
 
-  const topY = surf.hipY + 0.036 * s;
-  const bagCenterZ = -0.034 * s;
-  const halfW = 0.038 * s;
+  const topY = surf.hipY - 0.006 * s;
+  // Seat slim satchel snugly just below the waistline so the forearm drops vertically onto the flap
+  const bagCenterZ = -0.046 * s;
+  const halfW = 0.030 * s;
   const halfD = 0.088 * s;
 
   // Seat satchel snugly against upper-hip/waist (clear of coat/skirt hem without flying sideways)
   const hipOuterX = surf.maxSideXInBox(side, topY - 0.14 * s, topY + 0.03 * s, bagCenterZ - halfD, bagCenterZ + halfD);
-  const innerX = clamp(Math.max(0.128 * s, hipOuterX + 0.005 * s), 0.128 * s, 0.178 * s);
+  const innerX = clamp(Math.max(0.126 * s, hipOuterX + 0.002 * s), 0.126 * s, 0.172 * s);
   const seatedCenterX = side * (innerX + halfW);
 
   const satchel = buildSculptedCrossbodySatchel(side, s, seatedCenterX, topY, bagCenterZ);
@@ -797,22 +798,9 @@ function fitCrossbodyBag(surf, bagId) {
     if (i === nBack - 1) pin[nFront + nOver + i] = 1;
   }
 
-  const extraFloorFn = (p, Nv, i) => {
-    const armEnv = surf.idleArmAtY(p.y);
-    const lugFade = smoothstep(frontLug.y + 0.030 * s, frontLug.y + 0.115 * s, p.y);
-    if (lugFade > 1e-3 && Math.abs(p.x) > armEnv.minX - hw * 1.15 && p.y < surf.shY - 0.01 * s) {
-      if (i < nFront && Nv.z > 0.35) {
-        return lerp(-0.04 * s, (armEnv.maxZ + 0.006 * s - p.z) / Nv.z, lugFade);
-      }
-      if (i >= nFront + nOver && Nv.z < -0.35) {
-        return lerp(-0.04 * s, (armEnv.minZ - 0.006 * s - p.z) / Nv.z, lugFade);
-      }
-    }
-    return null;
-  };
-
+  // Crossbody strap hugs the torso/ribs inboard of the bag-side arm cleanly (no outward arm-bulge).
   const { pts: finalPts, normals: finalN } = projectPolylineToOutfit(basePts, guideN, pin, surf, hw, clear, {
-    extraFloorFn,
+    extraFloorFn: null,
     endFadeRings: 5,
     envelopeIters1: 36,
     envelopeIters2: 20,
@@ -852,16 +840,15 @@ function fitShoulderBag(surf, bagId) {
   const side = bagId.endsWith('-left') ? 1 : -1;
   const s = surf.s;
 
-  const topY = surf.hipY + 0.032 * s;
-  // Position tote slightly rearward so hanging cuff/hand clears the front face,
-  // while keeping frontLugZ firmly in +Z (> +0.05*s) and backLugZ firmly in -Z (< -0.14*s)
-  // so the front and back straps NEVER cross or tangle!
+  const topY = surf.hipY - 0.006 * s;
+  // Seat slim tote snugly just below the waistline so the forearm drops vertically onto its outer wall,
+  // while keeping frontLugZ > +0.05*s and backLugZ < -0.15*s (Zsep > 65 mm, non-crossing!).
   const bagCenterZ = -0.046 * s;
-  const halfW = 0.048 * s;
-  const halfD = 0.106 * s;
+  const halfW = 0.036 * s;
+  const halfD = 0.102 * s;
 
   const hipOuterX = surf.maxSideXInBox(side, topY - 0.14 * s, topY + 0.03 * s, bagCenterZ - halfD, bagCenterZ + halfD);
-  const innerX = clamp(Math.max(0.132 * s, hipOuterX + 0.005 * s), 0.132 * s, 0.180 * s);
+  const innerX = clamp(Math.max(0.128 * s, hipOuterX + 0.002 * s), 0.128 * s, 0.174 * s);
   const seatedCenterX = side * (innerX + halfW);
 
   const tote = buildSculptedShoulderTote(side, s, seatedCenterX, topY, bagCenterZ);
@@ -874,9 +861,9 @@ function fitShoulderBag(surf, bagId) {
   const clear = 0.0018 * s;
 
   const shTopY = surf.queryTopY(shX, 0, surf.shY - 0.02 * s) ?? (surf.shY + 0.042 * s);
-  const shEntryY = shTopY - 0.036 * s;
-  const shFrontZ = Math.max(0.058 * s, surf.queryZ(shX, shEntryY, 1) ?? 0.072 * s);
-  const shBackZ = Math.min(-0.058 * s, surf.queryZ(shX, shEntryY, -1) ?? -0.072 * s);
+  const shEntryY = shTopY - 0.046 * s;
+  const shFrontZ = Math.max(0.068 * s, surf.queryZ(shX, shEntryY, 1) ?? 0.075 * s);
+  const shBackZ = Math.min(-0.068 * s, surf.queryZ(shX, shEntryY, -1) ?? -0.075 * s);
 
   const nFront = 28, nOver = 12, nBack = 28;
   const nTotal = nFront + nOver + nBack;
@@ -892,14 +879,13 @@ function fitShoulderBag(surf, bagId) {
     const t = i / (nFront - 1);
     const y = lerp(frontAnchor.y, shEntryY, t);
     const armEnv = surf.idleArmAtY(y);
-    const safeInboardX = Math.max(shStrapX, armEnv.minX - hw * 0.90);
-    const rawAbsX = lerp(Math.abs(frontAnchor.x), shStrapX, Math.pow(t, 0.65));
-    const clampedAbsX = lerp(rawAbsX, Math.min(rawAbsX, safeInboardX), smoothstep(0.18, 0.55, t));
+    const safeInboardX = Math.max(shStrapX, armEnv.minX - hw * 1.15);
+    const rawAbsX = lerp(Math.abs(frontAnchor.x), shStrapX, Math.pow(t, 0.58));
+    const clampedAbsX = lerp(rawAbsX, Math.min(rawAbsX, safeInboardX), smoothstep(0.14, 0.48, t));
     const x = side * clampedAbsX;
 
-    // Monotonic front Z lane: stays cleanly in front of the hanging arm (+Z) — NEVER crosses back strand!
-    const zMinFront = Math.max(frontAnchor.z, armEnv.maxZ + 0.006 * s);
-    const z = lerp(frontAnchor.z, Math.max(shFrontZ, zMinFront * 0.65 + shFrontZ * 0.35), Math.pow(t, 0.78));
+    // Monotonic front Z lane hugging the chest inboard of the arm (never crosses rear strand!)
+    const z = lerp(frontAnchor.z, shFrontZ, Math.pow(t, 0.80));
     // Consistent forward-facing normal (+Z) all the way up -> ZERO 90-deg twist!
     const Nv = new T.Vector3(side * 0.22 * (1 - smoothstep(0, 0.45, t)), 0.20 * smoothstep(0.75, 1.0, t), 0.96).normalize();
     basePts.push(new T.Vector3(x, y, z));
@@ -935,17 +921,16 @@ function fitShoulderBag(surf, bagId) {
     if (i === nBack - 1) pin[nFront + nOver + i] = 1;
   }
 
+  // Gentle non-crossing Z lane guard (keeps front >= +36mm, rear <= -36mm so straps never
+  // pinch or cross even over concave waist hollows, while staying flush with zero rear bow!)
   const extraFloorFn = (p, Nv, i) => {
-    // Keep front strand strictly in front of arm, rear strand strictly behind arm (guarantees non-crossing!)
-    const armEnv = surf.idleArmAtY(p.y);
-    const lugFade = smoothstep(frontLug.y + 0.025 * s, frontLug.y + 0.095 * s, p.y);
-    if (lugFade > 1e-3 && Math.abs(p.x) > armEnv.minX - hw * 1.1 && p.y < surf.shY - 0.015 * s) {
-      if (i < nFront && Nv.z > 0.35) {
-        return lerp(-0.04 * s, (armEnv.maxZ + 0.007 * s - p.z) / Nv.z, lugFade);
-      }
-      if (i >= nFront + nOver && Nv.z < -0.35) {
-        return lerp(-0.04 * s, (armEnv.minZ - 0.007 * s - p.z) / Nv.z, lugFade);
-      }
+    const endFade = Math.min(smoothstep(0, 4, i), smoothstep(nTotal - 1, nTotal - 5, i));
+    if (endFade <= 1e-3) return null;
+    if (i < nFront && Nv.z > 0.35) {
+      return lerp(-0.04 * s, (0.036 * s - p.z) / Nv.z, endFade);
+    }
+    if (i >= nFront + nOver && Nv.z < -0.35) {
+      return lerp(-0.04 * s, (-0.036 * s - p.z) / Nv.z, endFade);
     }
     return null;
   };

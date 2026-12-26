@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import * as T from 'three';
 import { parseAnimeMeshBinary } from '../src/anime-people/loader.js';
 import { fitBagGeometryToOutfit } from '../src/anime-people/bag-fit.js';
+import { BagArmContact } from '../src/anime-people/bag-arm-pose.js';
+import { AnimeContactRig } from '../src/anime-people/contact-rig.js';
+import { posedCrossings } from '../scripts/posed-crossings.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..');
@@ -188,6 +191,121 @@ test('fitBagGeometryToOutfit keeps untangled straps, non-crossing lanes, and tig
       }
 
       fitted.dispose();
+      rawBag.dispose();
+    }
+    bodyGeo.dispose();
+  }
+});
+
+test('BagArmContact keeps bag-side arm, sleeve, and hand clear of crossbody & shoulder bags and straps during Idle and Walk clips', (t) => {
+  const stagingPath = path.join(stagingRoot, 'manifest.json');
+  if (!fs.existsSync(stagingPath)) {
+    t.skip('No staged Blender manifest available');
+    return;
+  }
+  const staging = JSON.parse(fs.readFileSync(stagingPath, 'utf8'));
+  const checks = [
+    ['cream-navy', 'woman'],
+    ['blouse-skirt', 'woman'],
+    ['street-cardigan', 'woman'],
+    ['street-bomber', 'man'],
+    ['beach', 'boy'],
+  ];
+
+  for (const [outfitId, bodyKey] of checks) {
+    const variant = staging.outfits?.[outfitId]?.variants?.[bodyKey];
+    if (!variant) continue;
+    const { bodyDef, bones, bindPositions } = makeSkeleton(bodyKey);
+    const root = new T.Group();
+    root.add(bones[0]);
+    root.updateMatrixWorld(true);
+    const skeleton = new T.Skeleton(bones);
+    const bindInverses = skeleton.boneInverses.map(m => m.clone());
+    const contactRig = new AnimeContactRig(root, bones);
+
+    const bodyGeo = loadAnpm(path.join(stagingRoot, variant.mesh));
+    const bodyMesh = new T.SkinnedMesh(bodyGeo, new T.MeshBasicMaterial());
+    bodyMesh.bind(skeleton, new T.Matrix4());
+    root.add(bodyMesh);
+
+    const si = bodyGeo.attributes.skinIndex;
+    const sw = bodyGeo.attributes.skinWeight;
+    const armIdsForSide = (side) => {
+      const ids = [];
+      const b0 = side > 0 ? 11 : 15, b1 = side > 0 ? 14 : 18;
+      const f0 = side > 0 ? 22 : 36, f1 = side > 0 ? 35 : 49;
+      for (let i = 0; i < bodyGeo.attributes.position.count; i++) {
+        let w = 0;
+        for (let k = 0; k < 4; k++) {
+          const b = si.array[i * 4 + k];
+          if ((b >= b0 && b <= b1) || (b >= f0 && b <= f1)) w += sw.array[i * 4 + k];
+        }
+        if (w >= 0.5) ids.push(i);
+      }
+      return ids;
+    };
+
+    const clipBuf = fs.readFileSync(path.join(publicRoot, bodyDef.clipsFile));
+    const clipAB = clipBuf.buffer.slice(clipBuf.byteOffset, clipBuf.byteOffset + clipBuf.byteLength);
+    const stride = 3 + manifest.clipBoneCount * 4;
+
+    for (const bagId of ['crossbody-left', 'crossbody-right', 'shoulder-left', 'shoulder-right']) {
+      const side = bagId.endsWith('-left') ? 1 : -1;
+      const armIds = armIdsForSide(side);
+      const bEntry = manifest.bagMeshes.find(b => b.body === bodyKey && b.bagId === bagId);
+      const rawBag = loadAnpm(path.join(publicRoot, bEntry.mesh));
+      const bagGeo = fitBagGeometryToOutfit(rawBag, bodyGeo, bagId, bones, bindPositions);
+      const bagMesh = new T.SkinnedMesh(bagGeo, new T.MeshBasicMaterial());
+      for (let i = 0; i < bindInverses.length; i++) skeleton.boneInverses[i].copy(bindInverses[i]);
+      bagMesh.bind(skeleton, new T.Matrix4());
+      root.add(bagMesh);
+
+      const bagArm = new BagArmContact(bodyGeo, bagGeo, bagId, skeleton, bindPositions[0].y);
+      const strapStart = bagGeo.userData.bagFitMeta.strapStartVert;
+      const bagBodyIds = Array.from({ length: strapStart }, (_, i) => i);
+      const strapIds = Array.from({ length: bagGeo.attributes.position.count - strapStart }, (_, i) => strapStart + i);
+      const shIdx = side > 0 ? 11 : 15;
+      const elIdx = shIdx + 1;
+
+      for (const clipName of ['Idle', 'WalkSlow', 'Walk', 'WalkFast']) {
+        const meta = bodyDef.clips.find(c => c.name === clipName);
+        if (!meta) continue;
+        const floats = new Float32Array(clipAB, meta.byteOffset, meta.byteLength / 4);
+        let prevAbd = null;
+        let maxStepDelta = 0;
+        for (let step = 0; step < 12; step++) {
+          const f = Math.floor((step / 12) * meta.steps);
+          const base = f * stride;
+          for (let i = 1; i < bones.length; i++) bones[i].position.copy(bindPositions[i]);
+          for (let i = manifest.clipBoneCount; i < bones.length; i++) bones[i].quaternion.identity();
+          bones[0].position.set(floats[base], floats[base + 1], floats[base + 2]);
+          for (let b = 0; b < manifest.clipBoneCount; b++) {
+            const o = base + 3 + b * 4;
+            bones[b].quaternion.set(floats[o], floats[o + 1], floats[o + 2], floats[o + 3]);
+          }
+          root.updateMatrixWorld(true);
+          contactRig.apply(null, true);
+          root.updateMatrixWorld(true);
+          bagArm.fit(contactRig, clipName, null);
+          root.updateMatrixWorld(true);
+
+          const sh = new T.Vector3().setFromMatrixPosition(bones[shIdx].matrixWorld);
+          const el = new T.Vector3().setFromMatrixPosition(bones[elIdx].matrixWorld);
+          const abd = Math.atan2(side * (el.x - sh.x), sh.y - el.y) * 180 / Math.PI;
+          if (prevAbd !== null) maxStepDelta = Math.max(maxStepDelta, Math.abs(abd - prevAbd));
+          prevAbd = abd;
+
+          const testArm = posedCrossings(bodyMesh, armIds);
+          const bodyHits = testArm(bagMesh, bagBodyIds);
+          const strapHits = testArm(bagMesh, strapIds);
+          assert.equal(bodyHits, 0, `${outfitId}/${bodyKey} ${bagId} ${clipName}@${step}: arm pierced bag body (${bodyHits})`);
+          assert.equal(strapHits, 0, `${outfitId}/${bodyKey} ${bagId} ${clipName}@${step}: arm pierced bag strap (${strapHits})`);
+        }
+        assert.ok(maxStepDelta < 16.0, `${outfitId}/${bodyKey} ${bagId} ${clipName}: smooth arm abduction (maxStepDelta=${maxStepDelta.toFixed(1)}deg)`);
+      }
+
+      root.remove(bagMesh);
+      bagGeo.dispose();
       rawBag.dispose();
     }
     bodyGeo.dispose();

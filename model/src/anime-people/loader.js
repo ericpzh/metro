@@ -10,6 +10,7 @@ import { hairColorByKey } from './generator.js';
 import { AnimeContactRig } from './contact-rig.js';
 import { HairContact } from './hair-contact.js';
 import { fitBagGeometryToOutfit } from './bag-fit.js';
+import { BagArmContact } from './bag-arm-pose.js';
 
 export const ANIME_MESH_MAGIC = 0x4d504e41; // "ANPM"
 export const ANIME_MESH_VERSION = 2;
@@ -293,6 +294,7 @@ export class AnimeCharacterRig {
   _clearMeshes() {
     this.hairContact?.geometry.dispose();
     this.hairContact = null;
+    this.bagArmContact = null;
     for (const m of [this.bodyMesh, this.bodyOutline, this.hairMesh, this.hairOutline, this.bagMesh, this.bagOutline]) {
       if (m) this.root.remove(m);
     }
@@ -498,6 +500,7 @@ export class AnimeCharacterRig {
       this.bagMesh = this._makeSkinned(finalBagGeo, this.bagMat, 'AnimeBag', true);
       this.bagOutline = this._makeSkinned(finalBagGeo, this.bagOutlineMat, 'AnimeBagOutline', false);
       this.bagOutline.visible = this.showOutline;
+      this.bagArmContact = new BagArmContact(bodyGeo, finalBagGeo, spec.bagId, this.skeleton, this.bindPositions[0].y);
     }
 
     this.currentSpec = { ...spec };
@@ -592,6 +595,10 @@ export class AnimeCharacterRig {
         this.contactRig.apply(contact, neutral);
       }
     }
+
+    // Keep the bag-side arm calmly outside crossbody/shoulder bags with the forearm resting
+    // vertically against the outer bag face (damped walking sway, zero bag/strap clipping).
+    this.bagArmContact?.fit(this.contactRig, meta.name, contact);
 
     const held = /^(?:handbag|purse)-(left|right)$/.exec(this.currentSpec?.bagId);
     if (held && this.contactRig) {
