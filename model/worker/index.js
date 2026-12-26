@@ -75,9 +75,10 @@ async function serveFromR2(request, bucket, key, hasVersionQuery) {
     return new Response(null, { status: 200, headers });
   }
 
+  const hasRange = request.headers.has('range');
   const obj = await bucket.get(key, {
     onlyIf: request.headers,
-    range: request.headers,
+    ...(hasRange ? { range: request.headers } : {}),
   });
   if (!obj) return new Response('Not Found', { status: 404 });
 
@@ -93,7 +94,7 @@ async function serveFromR2(request, bucket, key, hasVersionQuery) {
     return new Response(null, { status: 304, headers });
   }
 
-  if (obj.range && typeof obj.range.offset === 'number' && typeof obj.range.length === 'number') {
+  if (hasRange && obj.range && typeof obj.range.offset === 'number' && typeof obj.range.length === 'number') {
     const start = obj.range.offset;
     const end = start + obj.range.length - 1;
     headers.set('Content-Range', `bytes ${start}-${end}/${obj.size}`);

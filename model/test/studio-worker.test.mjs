@@ -44,6 +44,7 @@ function makeMockEnv(r2Map = new Map()) {
             size: item.bytes.length,
             httpEtag: item.etag,
             httpMetadata: { contentType: item.contentType },
+            range: { offset: 0, length: item.bytes.length },
           };
         },
       },
