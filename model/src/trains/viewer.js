@@ -191,7 +191,7 @@ export class TrainViewport {
       canvas.width = w;
       canvas.height = h;
       const tex = new THREE.CanvasTexture(canvas);
-      tex.flipY = false;
+      tex.flipY = true;
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
       return { canvas, ctx: canvas.getContext('2d'), tex };
