@@ -56,6 +56,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_footwear import build_lace_ankle_boot
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1867,34 +1868,9 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
                 bone_names, make_foot_weight_fn(), closed_u=True, taper_val=0.18,
             )
 
-        # Rugged Walnut-Olive Outdoor Trail Ankle Boots (distinct tall ankle boot silhouette!)
-        k_sh = 1.07 if is_male else 1.01
-        shoe_levels = [
-            (0.000 * s, 0.044 * s * k_sh, 0.136 * s * k_sh, 0.048 * s * k_sh, 0.00),
-            (0.014 * s, 0.058 * s * k_sh, 0.158 * s * k_sh, 0.056 * s * k_sh, 0.12),
-            (0.032 * s, 0.059 * s * k_sh, 0.160 * s * k_sh, 0.057 * s * k_sh, 0.24),
-            (0.050 * s, 0.054 * s * k_sh, 0.138 * s * k_sh, 0.055 * s * k_sh, 0.42),
-            (0.074 * s, 0.049 * s * k_sh, 0.098 * s * k_sh, 0.052 * s * k_sh, 0.60),
-            (0.104 * s, 0.046 * s * k_sh, 0.064 * s * k_sh, 0.049 * s * k_sh, 0.78),
-            (0.132 * s, 0.047 * s * k_sh, 0.056 * s * k_sh, 0.049 * s * k_sh, 0.92),
-            (0.144 * s, 0.044 * s * k_sh, 0.050 * s * k_sh, 0.046 * s * k_sh, 1.00),
-        ]
-        shoe_rings = []
-        shoe_vs = []
-        for z_l, rx, ry_f, ry_b, v_uv in shoe_levels:
-            ring = []
-            for iu in range(20):
-                az = -math.pi + (2.0 * math.pi * iu) / 20.0
-                cf = math.cos(az)
-                ry = ry_f if cf >= 0.0 else ry_b
-                z_cur = z_l
-                if v_uv < 0.25 and cf > 0.65:
-                    z_cur += 0.007 * s * ((cf - 0.65) / 0.35) ** 1.5
-                if v_uv > 0.85 and cf > 0.55:
-                    z_cur += 0.008 * s * ((cf - 0.55) / 0.45)
-                ring.append(Vector((p_ft.x + math.sin(az) * rx, p_ft.y - cf * ry, z_cur)))
-            shoe_rings.append(ring)
-            shoe_vs.append(v_uv)
+        # Sculpted 3D Walnut-Olive Outdoor Trail Ankle Boots (lugged arch sole, 3D toe bumper,
+        # proud tongue, flared eyestays, 3D criss-cross laces + bow, brass eyelets & rolled olive cuff!)
+        k_sh = 1.06 if is_male else 1.01
 
         def make_shoe_weight_fn(side_name=side, pft=p_ft):
             def w_boot(co: Vector) -> dict[str, float]:
@@ -1904,10 +1880,25 @@ def build_stripe_body(body_key: str, out_stem: str) -> dict[str, Any]:
                 return {f"{side_name}Foot": 1.0 - t_lg, f"{side_name}Leg": t_lg}
             return w_boot
 
-        build_loft_mesh(
-            f"{out_stem}_Shoe_{side}", shoe_rings, ZONE_SHOE, outfit_col, mat,
-            bone_names, make_shoe_weight_fn(), closed_u=True, taper_val=0.0,
-            v_coords=shoe_vs, cap_bottom=True,
+        build_lace_ankle_boot(
+            f"{out_stem}_Shoe_{side}",
+            side,
+            p_ft,
+            s,
+            ZONE_SHOE,
+            outfit_col,
+            mat,
+            bone_names,
+            make_shoe_weight_fn(),
+            k_sh=k_sh,
+            shaft_top_z=0.144,
+            lug_depth=0.0045,
+            add_bow=True,
+            add_toe_bumper=True,
+            padded_collar=True,
+            lace_uv=(0.50, 0.66),
+            eyelet_uv=(0.39, 0.66),
+            collar_v_range=(0.86, 0.96),
         )
 
     # -------------------------------------------------------------------------

@@ -64,6 +64,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_footwear import build_mary_jane_loafer
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1479,64 +1480,23 @@ def build_blue_navy_skirt() -> dict[str, Any]:
             bone_names, make_sock_w(), closed_u=True, taper_val=0.16,
         )
 
-        # (c) Deep-Navy Penny-Strap Mary Jane Loafers (low-cut sleek silhouette + 3D instep strap, 100% Foot!)
-        shoe_levels = [
-            (0.000 * s, 0.039 * s, 0.128 * s, 0.044 * s, 0.00),
-            (0.010 * s, 0.049 * s, 0.146 * s, 0.050 * s, 0.12),
-            (0.023 * s, 0.050 * s, 0.148 * s, 0.051 * s, 0.25),
-            (0.037 * s, 0.047 * s, 0.130 * s, 0.049 * s, 0.46),
-            (0.052 * s, 0.043 * s, 0.094 * s, 0.047 * s, 0.70),
-            (0.066 * s, 0.040 * s, 0.062 * s, 0.044 * s, 0.88),
-            (0.075 * s, 0.038 * s, 0.048 * s, 0.041 * s, 1.00),
-        ]
-        shoe_rings = []
-        shoe_vs = []
-        for z_l, rx_sh, ry_f, ry_b, v_uv in shoe_levels:
-            ring = []
-            for iu in range(20):
-                az = -math.pi + (2.0 * math.pi * iu) / 20.0
-                cf = math.cos(az)
-                ry = ry_f if cf >= 0.0 else ry_b
-                z_cur = z_l
-                if v_uv < 0.26 and cf > 0.68:
-                    z_cur += 0.004 * s * ((cf - 0.68) / 0.32) ** 1.6
-                # Classic low-cut loafer/Mary Jane vamp dip over the arch with raised tongue tab
-                if v_uv > 0.78:
-                    if cf > 0.40:
-                        z_cur += 0.006 * s * ((cf - 0.40) / 0.60)
-                    elif cf > -0.30:
-                        z_cur -= 0.006 * s * (1.0 - abs(cf) / 0.40)
-                ring.append(Vector((p_ft.x + math.sin(az) * rx_sh, p_ft.y - cf * ry, z_cur)))
-            shoe_rings.append(ring)
-            shoe_vs.append(v_uv)
-
+        # (c) Sculpted 3D Deep-Navy Mary Jane Strap Loafers (block heel, arch cut-in, scooped open collar,
+        #     cradled socked instep, 3D beveled instep strap & 3D silver buckle!)
         def make_shoe_w(side_name=side):
             return lambda _co: {f"{side_name}Foot": 1.0}
 
-        build_loft_mesh(
-            f"{out_stem}_Shoe_{side}", shoe_rings, ZONE_SHOE, outfit_col, mat,
-            bone_names, make_shoe_w(), closed_u=True, taper_val=0.0,
-            v_coords=shoe_vs, cap_bottom=True,
-        )
-
-        # Raised 3D Mary Jane instep strap hugging flush over the sock bridge
-        strap_rings = []
-        for iv in range(4):
-            fv = iv / 3.0
-            y_off = -0.042 * s - 0.015 * s * fv
-            z_base = 0.062 * s + 0.003 * s * math.sin(math.pi * fv)
-            ring = []
-            for iu in range(14):
-                t_a = -0.54 * math.pi + 1.08 * math.pi * (iu / 13.0)
-                x_st = p_ft.x + math.sin(t_a) * (0.041 * s)
-                z_st = z_base + math.cos(t_a) * (0.009 * s)
-                y_st = p_ft.y + y_off - math.cos(t_a) * (0.009 * s)
-                ring.append(Vector((x_st, y_st, z_st)))
-            strap_rings.append(ring)
-        build_loft_mesh(
-            f"{out_stem}_MJStrap_{side}", strap_rings, ZONE_SHOE, outfit_col, mat,
-            bone_names, make_shoe_w(), closed_u=False, taper_val=0.15,
-            v_coords=[0.62, 0.66, 0.70, 0.74],
+        build_mary_jane_loafer(
+            f"{out_stem}_Shoe_{side}",
+            side,
+            p_ft,
+            s,
+            ZONE_SHOE,
+            outfit_col,
+            mat,
+            bone_names,
+            make_shoe_w(),
+            k_sh=1.00,
+            sock_zone=ZONE_SOCK,
         )
 
     # -------------------------------------------------------------------------

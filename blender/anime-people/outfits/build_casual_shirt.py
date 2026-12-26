@@ -59,6 +59,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_footwear import build_derby_loafer
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1742,42 +1743,21 @@ def build_casual_shirt_male() -> dict[str, Any]:
             bone_names, make_foot_weight_fn(), closed_u=True, taper_val=0.22,
         )
 
-        # Warm Cognac-Chestnut Suede Derby Loafers (sleek dress-casual silhouette, 100% Foot)
-        k_sh = 1.05
-        shoe_levels = [
-            (0.000 * s, 0.039 * s * k_sh, 0.136 * s * k_sh, 0.044 * s * k_sh, 0.00),
-            (0.010 * s, 0.048 * s * k_sh, 0.154 * s * k_sh, 0.050 * s * k_sh, 0.11),
-            (0.022 * s, 0.050 * s * k_sh, 0.156 * s * k_sh, 0.051 * s * k_sh, 0.24),
-            (0.036 * s, 0.047 * s * k_sh, 0.136 * s * k_sh, 0.049 * s * k_sh, 0.45),
-            (0.053 * s, 0.044 * s * k_sh, 0.098 * s * k_sh, 0.047 * s * k_sh, 0.68),
-            (0.070 * s, 0.041 * s * k_sh, 0.066 * s * k_sh, 0.045 * s * k_sh, 0.87),
-            (0.082 * s, 0.038 * s * k_sh, 0.049 * s * k_sh, 0.041 * s * k_sh, 1.00),
-        ]
-        shoe_rings = []
-        shoe_vs = []
-        for z_l, rx, ry_f, ry_b, v_uv in shoe_levels:
-            ring = []
-            for iu in range(20):
-                az = -math.pi + (2.0 * math.pi * iu) / 20.0
-                cf = math.cos(az)
-                ry = ry_f if cf >= 0.0 else ry_b
-                z_cur = z_l
-                # Slight sleek almond toe taper + subtle heel raise
-                if v_uv < 0.25 and cf > 0.70:
-                    z_cur += 0.004 * s * ((cf - 0.70) / 0.30) ** 1.6
-                if v_uv > 0.82 and cf > 0.50:
-                    z_cur += 0.008 * s * ((cf - 0.50) / 0.50)
-                ring.append(Vector((p_ft.x + math.sin(az) * rx, p_ft.y - cf * ry, z_cur)))
-            shoe_rings.append(ring)
-            shoe_vs.append(v_uv)
-
+        # Sculpted 3D Cognac-Chestnut Suede Derby Loafers (Goodyear welt, block heel, moc-toe, split flaps & 3D laces)
         def make_shoe_weight_fn(side_name=side):
             return lambda _co: {f"{side_name}Foot": 1.0}
 
-        build_loft_mesh(
-            f"{out_stem}_Shoe_{side}", shoe_rings, ZONE_SHOE, outfit_col, mat,
-            bone_names, make_shoe_weight_fn(), closed_u=True, taper_val=0.0,
-            v_coords=shoe_vs, cap_bottom=True,
+        build_derby_loafer(
+            f"{out_stem}_Shoe_{side}",
+            side,
+            p_ft,
+            s,
+            ZONE_SHOE,
+            outfit_col,
+            mat,
+            bone_names,
+            make_shoe_weight_fn(),
+            k_sh=1.05,
         )
 
     # -------------------------------------------------------------------------

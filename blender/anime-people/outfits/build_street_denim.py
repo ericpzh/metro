@@ -65,6 +65,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_footwear import build_lace_ankle_boot
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1776,44 +1777,35 @@ def build_street_denim_body(body_key: str, out_stem: str) -> dict[str, Any]:
     )
 
     # -------------------------------------------------------------------------
-    # 8. Classic Honey-Wheat Lace-Up Work Boots (chunky lug silhouette, tucked cleanly under denim hem!)
+    # 8. Sculpted 3D Honey-Wheat Nubuck Work Boots (lugged gum outsole, arch cut-in, welt,
+    #    3D eyestay flaps, brass hex eyelets, 3D criss-cross laces + padded espresso collar!)
     # -------------------------------------------------------------------------
     for side in ("Left", "Right"):
         p_ft = bone_pos(arm, f"{side}Foot")
-        k_sh = 1.07 if is_male else 1.01
-        shoe_levels = [
-            (0.000 * s, 0.044 * s * k_sh, 0.136 * s * k_sh, 0.048 * s * k_sh, 0.00),
-            (0.014 * s, 0.058 * s * k_sh, 0.158 * s * k_sh, 0.056 * s * k_sh, 0.13),
-            (0.032 * s, 0.059 * s * k_sh, 0.160 * s * k_sh, 0.057 * s * k_sh, 0.26),
-            (0.050 * s, 0.055 * s * k_sh, 0.140 * s * k_sh, 0.055 * s * k_sh, 0.46),
-            (0.072 * s, 0.050 * s * k_sh, 0.102 * s * k_sh, 0.052 * s * k_sh, 0.68),
-            (0.094 * s, 0.045 * s * k_sh, 0.066 * s * k_sh, 0.047 * s * k_sh, 0.86),
-            (0.112 * s, 0.040 * s * k_sh, 0.050 * s * k_sh, 0.042 * s * k_sh, 1.00),
-        ]
-        shoe_rings = []
-        shoe_vs = []
-        for z_l, rx, ry_f, ry_b, v_uv in shoe_levels:
-            ring = []
-            for iu in range(20):
-                az = -math.pi + (2.0 * math.pi * iu) / 20.0
-                cf = math.cos(az)
-                ry = ry_f if cf >= 0.0 else ry_b
-                z_cur = z_l
-                if v_uv < 0.28 and cf > 0.65:
-                    z_cur += 0.006 * s * ((cf - 0.65) / 0.35) ** 1.5
-                if v_uv > 0.82 and cf > 0.50:
-                    z_cur += 0.009 * s * ((cf - 0.50) / 0.50)
-                ring.append(Vector((p_ft.x + math.sin(az) * rx, p_ft.y - cf * ry, z_cur)))
-            shoe_rings.append(ring)
-            shoe_vs.append(v_uv)
+        k_sh = 1.06 if is_male else 1.01
 
         def make_shoe_weight_fn(side_name=side):
             return lambda _co: {f"{side_name}Foot": 1.0}
 
-        build_loft_mesh(
-            f"{out_stem}_Shoe_{side}", shoe_rings, ZONE_SHOE, outfit_col, mat,
-            bone_names, make_shoe_weight_fn(), closed_u=True, taper_val=0.0,
-            v_coords=shoe_vs, cap_bottom=True,
+        build_lace_ankle_boot(
+            f"{out_stem}_Shoe_{side}",
+            side,
+            p_ft,
+            s,
+            ZONE_SHOE,
+            outfit_col,
+            mat,
+            bone_names,
+            make_shoe_weight_fn(),
+            k_sh=k_sh,
+            shaft_top_z=0.106,
+            lug_depth=0.0044,
+            add_bow=False,
+            add_toe_bumper=False,
+            padded_collar=False,
+            lace_uv=(0.50, 0.68),
+            eyelet_uv=(0.39, 0.68),
+            collar_v_range=(0.86, 0.96),
         )
 
     # -------------------------------------------------------------------------
