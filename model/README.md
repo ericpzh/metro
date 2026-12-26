@@ -16,6 +16,25 @@ Unity's `Metro.Editor.AnimePeopleLibraryBuilder` (`Resources/AnimePeople/AnimePe
 
 Validate with `npm --prefix model test` (including `model/test/anime-people.test.mjs`, `model/test/blender-pipeline.test.mjs`, `model/test/interactions.test.mjs`) and `npm run build:model`.
 
+### Hair clearance in the Blender studio
+
+When both meshes are staged, the studio fits the hair outside the posed shoulders,
+hood, scarf and other upper garments, then tucks it beneath the hat. The hair
+and its outline share the correction. Scrubbing starts from the original mesh
+each time. A posed GLB download preserves the current fit. The standalone
+Blender exports and game runtimes do not run the studio contact pass.
+
+For shapes that need to move as a unit under a cap, author a `HatFit` shape
+key on the affected hair objects. The exporter evaluates it only for the
+compressed variants. See F03 for an example of moving a ponytail tie.
+
+Run `node model/scripts/check-hair-contact.mjs` after staging the complete
+hair library. Append outfit IDs such as `trail street-bomber` for a focused
+check. The script compares triangle crossings before and after fitting at
+six samples of idle, walking, fast walking and sitting. It covers the
+upper-body contact region of staged passenger outfits. Check silhouettes
+in motion too, especially with a light dye and a raised collar.
+
 ## Sound studio
 
 The standalone [sound studio](http://127.0.0.1:5175/sounds.html) auditions local

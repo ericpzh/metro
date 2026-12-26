@@ -111,6 +111,12 @@ def generate_f04_ink_atlas(out_path: Path, size: int = 2048) -> Path:
         halo_crown = math.exp(-(((v_top - (0.26 + scallop)) / 0.044) ** 2))
         halo_mid = math.exp(-(((v_top - (0.58 + 0.014 * math.cos((u_local - 0.5) * math.pi * 2.0))) / 0.070) ** 2)) * 0.62
         halo_flip = math.exp(-(((v_top - (0.81 + 0.012 * math.sin((u_local - 0.5) * math.pi * 2.0))) / 0.058) ** 2)) * 0.56
+        # Hard, broken cel reflection inside the soft crown sheen.
+        # Two tapered facets leave a narrow ink break on each swept lock.
+        facet = max(0.0, 1.0 - abs(u_local - 0.36) / 0.19,
+                    0.78 - abs(u_local - 0.63) / 0.14)
+        glint = smoothstep(0.78 - 0.18 * facet, 0.90 - 0.18 * facet, halo_crown)
+        tone += 0.105 * glint * smoothstep(0.02, 0.38, facet)
         tone += halo_amp * (halo_crown + halo_mid + halo_flip) * halo_u_mask
 
         # Crisp edge bevel framing the bold ink border
@@ -593,7 +599,12 @@ def build_lob_lock(
     """Create one continuous flush crown-to-flipped-tip lob strand."""
     s_stops = [0.00, 0.08, 0.19, 0.31, 0.44, 0.58, 0.72, 0.84, 0.93, 1.00]
     # Cohesive plush lob body with clean crown-whorl root convergence (zero coplanar apex overlap)
-    w_profile = [0.28, 0.74, 0.98, 1.05, 1.05, 1.03, 0.98, 0.86, 0.52, 0.08]
+    # A rounded underlayer supports the flipped ends. Reserve fine points
+    # for the visible outer locks rather than stacking three rows of teeth.
+    w_profile = [0.28, 0.74, 0.98, 1.05, 1.05, 1.03, 0.95, 0.72, 0.36, 0.05]
+    if layer_idx < 6:
+        w_profile[-3:] = [0.94, 0.76, 0.47]
+        z_bottom += 0.006 * math.sin(math.radians(az_deg * 3.0))
     tilt_base = 1.8 if az_deg < 180.0 else (-1.8 if az_deg > 180.0 else 0.0)
     tilts = [
         0.0,
@@ -728,19 +739,19 @@ def build_f04() -> None:
     # layered outer feathered tips matching Orange Passion Mid-length Hair.png!
     # ------------------------------------------------------------------
     outer_specs = [
-        ("F04_L6_StrandC",   180.0, 6.4, 1.324, 0.032,  0.4, 0.020, 0.005,  1.6, 0.5, -0.005,  0.024),
+        ("F04_L6_StrandC",   180.0, 6.4, 1.333, 0.032,  0.4, 0.020, 0.005,  1.6, 0.5, -0.005,  0.024),
         ("F04_L6_StrandL1",  164.0, 6.2, 1.328, 0.030, -0.4, 0.022, 0.005, -1.7, 0.9, -0.007,  0.022),
-        ("F04_L6_StrandR1",  196.0, 6.2, 1.328, 0.030,  0.4, 0.022, 0.005,  1.7, 1.2, -0.010,  0.022),
-        ("F04_L6_StrandL2",  148.0, 6.0, 1.331, 0.029,  0.4, 0.024, 0.005, -1.8, 1.5, -0.009,  0.016),
+        ("F04_L6_StrandR1",  196.0, 6.2, 1.319, 0.030,  0.4, 0.022, 0.005,  1.7, 1.2, -0.010,  0.022),
+        ("F04_L6_StrandL2",  148.0, 6.0, 1.342, 0.029,  0.4, 0.024, 0.005, -1.8, 1.5, -0.009,  0.016),
         ("F04_L6_StrandR2",  212.0, 6.0, 1.331, 0.029, -0.4, 0.024, 0.005,  1.8, 1.8, -0.012,  0.016),
         ("F04_L7_StrandL3",  132.0, 7.0, 1.334, 0.029,  1.0, 0.026, 0.005, -1.8, 2.0, -0.010,  0.008),
-        ("F04_L7_StrandR3",  228.0, 7.0, 1.334, 0.029, -1.0, 0.026, 0.005,  1.8, 2.3, -0.014,  0.008),
-        ("F04_L7_SideL1",    115.0, 7.2, 1.337, 0.028,  1.5, 0.028, 0.004, -1.6, 0.4, -0.011, -0.002),
-        ("F04_L7_SideR1",    245.0, 7.2, 1.337, 0.028, -1.5, 0.028, 0.004,  1.6, 0.7, -0.017, -0.002),
-        ("F04_L7_SideL2",     99.0, 7.3, 1.340, 0.027,  1.8, 0.024, 0.004, -1.4, 1.0, -0.013, -0.012),
+        ("F04_L7_StrandR3",  228.0, 7.0, 1.346, 0.029, -1.0, 0.026, 0.005,  1.8, 2.3, -0.014,  0.008),
+        ("F04_L7_SideL1",    115.0, 7.2, 1.321, 0.028,  1.5, 0.028, 0.004, -1.6, 0.4, -0.011, -0.002),
+        ("F04_L7_SideR1",    245.0, 7.2, 1.330, 0.028, -1.5, 0.028, 0.004,  1.6, 0.7, -0.017, -0.002),
+        ("F04_L7_SideL2",     99.0, 7.3, 1.347, 0.027,  1.8, 0.024, 0.004, -1.4, 1.0, -0.013, -0.012),
         ("F04_L7_SideR2",    261.0, 7.3, 1.340, 0.027, -1.8, 0.024, 0.004,  1.4, 1.3, -0.019, -0.012),
         ("F04_L7_SideL3",     84.0, 7.4, 1.344, 0.026,  1.5, 0.017, 0.003, -1.0, 1.6, -0.014, -0.022),
-        ("F04_L7_SideR3",    276.0, 7.4, 1.344, 0.026, -1.5, 0.017, 0.003,  1.0, 1.9, -0.020, -0.022),
+        ("F04_L7_SideR3",    276.0, 7.4, 1.332, 0.026, -1.5, 0.017, 0.003,  1.0, 1.9, -0.020, -0.022),
     ]
     for name, az, lyr, zb, hw, drift, flip, tuck, waz, ph, px_r, py_r in outer_specs:
         build_lob_lock(

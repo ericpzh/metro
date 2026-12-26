@@ -885,7 +885,7 @@ def build_m07() -> None:
         hw=0.030,
         th=0.0055,
         lat_t=0.50,
-        tip_delta=(-0.003, -0.002, -0.002),
+        tip_delta=(-0.011, -0.003, -0.010),
     )
 
     # 3C. Hero Center sweeping bang lock (Grounded.png signature curved central triangle!)
@@ -899,7 +899,7 @@ def build_m07() -> None:
         hw=0.029,
         th=0.0055,
         lat_t=0.48,
-        tip_delta=(-0.004, -0.002, -0.002),
+        tip_delta=(-0.015, -0.004, -0.015),
     )
 
     # 3D. Mid char-left (+X, viewer center-right) angled sweeping fringe lock
@@ -1000,7 +1000,7 @@ def build_m07() -> None:
     p_cw1 = skull.point(120.0, 10.0, radial_offset=0.0092) + Vector((0.002, 0.001, 0.004))
     p_cw2 = skull.point(118.0, 13.0, radial_offset=0.0112) + Vector((0.005, 0.002, 0.009))
     p_cw3 = skull.point(116.0, 15.0, radial_offset=0.0122) + Vector((0.008, 0.003, 0.012))
-    p_cw4 = skull.point(115.0, 16.5, radial_offset=0.0126) + Vector((0.011, 0.003, 0.014))
+    p_cw4 = skull.point(115.0, 16.5, radial_offset=0.0126) + Vector((0.015, 0.004, 0.017))
     cowlick_main = [
         ((p_cw0.x, p_cw0.y, p_cw0.z), 0.48,  0.0),
         ((p_cw1.x, p_cw1.y, p_cw1.z), 0.82,  4.0),

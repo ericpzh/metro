@@ -641,7 +641,7 @@ def wolf_cascade_point(
 
     # Gentle natural wolf-cut S-taper along occiput/nape + subtle cohesive feather kick at tips
     inward_hug = nape_tuck * math.sin(clamp01(u_fall * 1.10) * math.pi * 0.72)
-    feather_kick = tip_flare * (smoothstep(0.48, 1.0, u_fall) ** 1.65)
+    feather_kick = (tip_flare + 0.006 * abs(math.sin(az))) * (smoothstep(0.48, 1.0, u_fall) ** 1.65)
     taper_side = side_taper_in * smoothstep(0.18, 0.92, u_fall)
 
     rx_cur = rx_join - inward_hug * 0.72 - taper_side + feather_kick * 0.95
@@ -679,9 +679,12 @@ def build_wolf_cascade_lock(
     s_stops = [0.00, 0.10, 0.22, 0.36, 0.50, 0.64, 0.78, 0.88, 0.95, 1.00]
     if fuller_lower:
         # Cohesive broad-feathered nape profile (stays lush & gap-free down to s=0.84, then soft V-point)
-        w_profile = [0.40, 0.80, 1.00, 1.06, 1.06, 1.04, 0.94, 0.68, 0.32, 0.05]
+        w_profile = [0.40, 0.80, 1.00, 1.06, 1.06, 1.02, 0.86, 0.51, 0.19, 0.04]
     else:
-        w_profile = [0.38, 0.78, 1.00, 1.06, 1.04, 0.98, 0.86, 0.58, 0.26, 0.04]
+        w_profile = [0.38, 0.78, 1.00, 1.06, 1.04, 0.97, 0.74, 0.40, 0.16, 0.04]
+    # Offset the three feather tiers so the ends fall in irregular groups.
+    z_bottom += 0.012 * math.sin(math.radians(az_deg * 5 + 43 * tier_idx))
+    az_drift_deg += (3.5 - 1.2 * tier_idx) * math.sin(math.radians(az_deg * 3))
     tilt_base = 1.8 if az_deg < 180.0 else (-1.8 if az_deg > 180.0 else 0.0)
     tilts = [0.0, tilt_base * 0.3, tilt_base * 0.7, tilt_base, tilt_base, tilt_base * 0.8, tilt_base * 0.5, tilt_base * 0.3, 0.0, 0.0]
 

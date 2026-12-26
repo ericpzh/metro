@@ -240,8 +240,8 @@ def build_hidden_scalp_core(hair_col: bpy.types.Collection, hair_mat: bpy.types.
     uv_layer = bm.loops.layers.uv.new("UVMap")
     taper_layer = bm.loops.layers.uv.new("OutlineTaper")
 
-    segs_u = 28
-    segs_v = 10
+    segs_u = 24
+    segs_v = 9
     cx, cy = 0.0, 0.004
     crown_z = 1.635
 
@@ -754,12 +754,12 @@ def build_ponytail_strand(
     for s, w in zip(s_stops, w_profile):
         swell = math.sin(s * math.pi * 0.86)
         x_base = x_mid * smoothstep(0.0, 0.45, s) * (1.0 - smoothstep(0.55, 1.0, s)) + x_tip * smoothstep(0.45, 1.0, s)
-        x_belly = x_mid * 0.24 * math.sin(s * math.pi)
+        x_belly = x_mid * 0.10 * math.sin(s * math.pi)
         x_wave = wave_x * math.sin(s * math.pi * 1.6 + wave_phase) * smoothstep(0.22, 0.96, s)
-        x = x_base + x_belly + x_wave
+        x = x_base + x_belly + x_wave + 0.013 * math.sin(2.2 * math.pi * s) * smoothstep(0.05, 0.68, s)
 
         arch_z = 0.005 * math.sin(min(1.0, s / 0.25) * math.pi) * (1.0 - smoothstep(0.18, 0.36, s))
-        z = z_start * (1.0 - (s ** 1.06)) + z_tip * (s ** 1.06) + arch_z
+        z = z_start * (1.0 - (s ** 1.06)) + (z_tip + 0.010 * math.sin(3 * wave_phase)) * (s ** 1.06) + arch_z
 
         y_spine = (
             NAPE_ANCHOR.y - 0.002

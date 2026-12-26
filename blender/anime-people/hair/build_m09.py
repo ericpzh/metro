@@ -954,19 +954,19 @@ def build_m09() -> None:
         # --- TIER 2: Main Crown Mountain-Ridge Silhouette Peaks (full 3D sculpted anime pyramids!) ---
         # Center-apex hero peak (broad sculptural pyramid — crisp bold triangle from Front AND Side!)
         ("M09_L4_Peak_Apex",
-         (-0.002, -0.024, 1.758), ( 0.005,  0.000, 1.807),
+         (-0.002, -0.024, 1.758), ( 0.014,  0.008, 1.798),
          0.029, 0.0175, ( 0.000, -0.004, 0.003), ( 0.35, -0.88, 0.30),  2.0),
         # Center-front jagged peak
         ("M09_L4_Peak_FrontC",
-         (-0.012, -0.068, 1.744), (-0.016, -0.046, 1.795),
+         (-0.012, -0.068, 1.744), (-0.026, -0.036, 1.786),
          0.027, 0.0160, (-0.002, -0.004, 0.003), (-0.36, -0.88, 0.28), -3.0),
         # Left-upper silhouette peak
         ("M09_L4_Peak_TopL",
-         ( 0.036, -0.046, 1.750), ( 0.050, -0.018, 1.798),
+         ( 0.036, -0.046, 1.750), ( 0.054, -0.008, 1.791),
          0.027, 0.0155, ( 0.002, -0.003, 0.003), ( 0.42, -0.85, 0.30),  6.0),
         # Right-upper silhouette peak
         ("M09_L4_Peak_TopR",
-         (-0.040, -0.042, 1.750), (-0.054, -0.014, 1.796),
+         (-0.040, -0.042, 1.750), (-0.064, -0.003, 1.785),
          0.027, 0.0155, (-0.002, -0.003, 0.003), (-0.42, -0.85, 0.30), -6.0),
         # Left upper-corner athletic peak (tucked cleanly — crisp squared corner, NO side horn!)
         ("M09_L4_Peak_CornerL",
@@ -979,7 +979,7 @@ def build_m09() -> None:
 
         # --- TIER 3: Mid-Back Crown Upper Silhouette Peaks (broad 3D pyramids in Side & Back!) ---
         ("M09_L4_Peak_BackApex",
-         ( 0.002,  0.020, 1.758), (-0.004,  0.052, 1.801),
+         ( 0.002,  0.020, 1.758), (-0.014,  0.064, 1.791),
          0.028, 0.0168, ( 0.000,  0.002, 0.003), ( 0.25,  0.52, 0.82), -2.0),
         ("M09_L4_Peak_BackUL",
          ( 0.042,  0.016, 1.752), ( 0.060,  0.048, 1.790),

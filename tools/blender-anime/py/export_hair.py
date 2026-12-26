@@ -267,7 +267,21 @@ def main() -> None:
         for o in hair_objs
     )
 
-    extracted = extract_evaluated_mesh_for_anpm(hair_objs, bone_names, default_taper=0.05)
+    # Optional authored gather for cuts which cannot fit by crown compression alone.
+    keys = [o.data.shape_keys.key_blocks["HatFit"] for o in hair_objs
+            if getattr(o.data, "shape_keys", None) and "HatFit" in o.data.shape_keys.key_blocks]
+    for key in keys:
+        key.value = 0.0
+    if keys:
+        bpy.context.view_layer.update()
+    normal_mesh = extract_evaluated_mesh_for_anpm(hair_objs, bone_names, default_taper=0.05)
+    hat_mesh = normal_mesh
+    if keys:
+        for key in keys:
+            key.value = 1.0
+        bpy.context.view_layer.update()
+        hat_mesh = extract_evaluated_mesh_for_anpm(hair_objs, bone_names, default_taper=0.05)
+    extracted = normal_mesh
     if len(extracted["triangles"]) == 0:
         raise ValueError(f"{blend_path.name}: evaluated Hair collection has 0 triangles")
 
@@ -308,6 +322,7 @@ def main() -> None:
         dst_hm = compute_head_metrics_blender(dst_body_def)
 
         for hat_compressed in (False, True):
+            extracted = hat_mesh if hat_compressed else normal_mesh
             suffix = "-hat" if hat_compressed else ""
             stem = f"{norm_code.lower()}-{body_key}{suffix}"
             anpm_path = hair_out_dir / f"{stem}.mesh.bin"
@@ -418,6 +433,14 @@ def main() -> None:
                 attach_inverted_hull_outline(body_obj, thickness=0.0020, ink_color=(0.14, 0.12, 0.12, 1.0))
                 studio_col = ensure_collection("StudioRig")
                 rig = create_studio_rig(dst_body_def, studio_col, head_focus=True)
+                # Frame tall quiffs and high ponytails even at the closest angle.
+                height = dst_body_def["baseHeightMetres"]
+                extent = max(
+                    abs(y - height * 0.835) / max(0.01, height * 0.64 - math.hypot(x, z))
+                    for x, y, z in fitted_pos
+                )
+                camera = rig["camera"].data
+                camera.angle = max(camera.angle, 2 * math.atan(extent * 1.06))
                 renders = render_turnaround(
                     STAGING_ROOT / "renders" / "hair" / f"{norm_code.lower()}-{body_key}",
                     dst_body_def,

@@ -885,7 +885,7 @@ def build_m03() -> None:
         (( 0.110, -0.042, 1.702), 1.06,  5.0),
         (( 0.124, -0.036, 1.656), 0.94,  6.0),
         (( 0.132, -0.026, 1.622), 0.58, 10.0),
-        (( 0.146, -0.016, 1.608), 0.06, 14.0),  # Iconic playful outward wing flick on viewer's right!
+        (( 0.154, -0.012, 1.621), 0.06, 14.0),  # Iconic playful outward wing flick on viewer's right!
     ]
     add_continuous_lock(
         "M03_L8_TempleWing_R", temple_wing_r, hair_col, hair_mat,
@@ -1007,7 +1007,7 @@ def build_m03() -> None:
         ((-0.088, -0.114, 1.666), 1.08, -5.0),
         ((-0.094, -0.114, 1.622), 0.74,  2.0),
         ((-0.080, -0.118, 1.592), 0.30,  6.0),
-        ((-0.070, -0.120, 1.578), 0.05,  8.0),
+        ((-0.077, -0.115, 1.570), 0.05,  8.0),
     ]
     # Left (+X, viewer's right): open, airy curved curtain wing framing left brow & temple
     comma_main_l = [
@@ -1040,7 +1040,7 @@ def build_m03() -> None:
         ((-0.034, -0.123, 1.702), 0.98, -4.0),  # Soft rounded M-arch curve
         ((-0.050, -0.127, 1.664), 0.72,  1.0),
         ((-0.042, -0.129, 1.632), 0.32,  5.0),
-        ((-0.032, -0.129, 1.618), 0.05,  8.0),
+        ((-0.044, -0.128, 1.604), 0.05,  8.0),
     ]
     # Left inner comma (+X, viewer's right): matching soft rounded M-arch framing open right brow
     comma_inner_l = [
@@ -1049,7 +1049,7 @@ def build_m03() -> None:
         (( 0.038, -0.122, 1.702), 0.94,  4.0),  # Soft rounded M-arch curve
         (( 0.056, -0.122, 1.664), 0.66,  0.0),
         (( 0.054, -0.124, 1.634), 0.28, -4.0),
-        (( 0.046, -0.124, 1.622), 0.05, -6.0),
+        (( 0.057, -0.121, 1.612), 0.05, -6.0),
     ]
     add_continuous_lock(
         "M03_L9_CommaInner_R", comma_inner_r, hair_col, hair_mat,

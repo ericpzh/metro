@@ -269,8 +269,8 @@ def build_hidden_scalp_core(hair_col: bpy.types.Collection, hair_mat: bpy.types.
     uv_layer = bm.loops.layers.uv.new("UVMap")
     taper_layer = bm.loops.layers.uv.new("OutlineTaper")
 
-    segs_u = 28
-    segs_v = 10
+    segs_u = 24
+    segs_v = 9
     cx, cy = 0.0, 0.004
     crown_z = 1.635
 
@@ -752,11 +752,11 @@ def build_interlocking_braid(
         for i, (c_pt, t_u) in enumerate(zip(spine_pts, spine_t)):
             _tang, n_side_out, n_front = frames[i]
             root_swell = 0.86 + 0.14 * smoothstep(0.0, 0.10, t_u)
-            length_taper = 1.0 - 0.28 * smoothstep(0.20, 0.92, t_u)
+            length_taper = 1.0 - 0.37 * smoothstep(0.15, 0.95, t_u)
             amp_pinch = 1.0 - 0.68 * smoothstep(0.84, 1.0, t_u)
             scale = root_swell * length_taper * amp_pinch
 
-            theta = 2.0 * math.pi * n_cycles * t_u + phase_offset
+            theta = 2.0 * math.pi * n_cycles * (0.90 * t_u + 0.10 * t_u ** 2) + phase_offset
             ox = -amp_x * scale * math.sin(theta)
             oy = +amp_y * scale * math.sin(2.0 * theta)
             strand_centers.append(c_pt + n_side_out * ox + n_front * oy)
@@ -779,7 +779,7 @@ def build_interlocking_braid(
             b_depth = b_width.cross(s_tang).normalized()
 
             root_swell = 0.86 + 0.14 * smoothstep(0.0, 0.10, t_u)
-            length_taper = 1.0 - 0.26 * smoothstep(0.20, 0.92, t_u)
+            length_taper = 1.0 - 0.34 * smoothstep(0.15, 0.95, t_u)
             tie_pinch = 1.0 - 0.46 * smoothstep(0.84, 1.0, t_u)
             scale = root_swell * length_taper * tie_pinch
 
@@ -1211,7 +1211,7 @@ def build_f10() -> None:
             uv_band_braid=BAND_BRAID,
             uv_band_tip=BAND_OUTER,
             n_cycles=2.55,
-            samples_per_cycle=20,
+            samples_per_cycle=18,
             amp_x=0.0100,
             amp_y=0.0056,
             strand_hw=0.0144,

@@ -8,6 +8,7 @@ import {
 } from './material.js';
 import { hairColorByKey } from './generator.js';
 import { AnimeContactRig } from './contact-rig.js';
+import { HairContact } from './hair-contact.js';
 
 export const ANIME_MESH_MAGIC = 0x4d504e41; // "ANPM"
 export const ANIME_MESH_VERSION = 2;
@@ -289,6 +290,8 @@ export class AnimeCharacterRig {
   }
 
   _clearMeshes() {
+    this.hairContact?.geometry.dispose();
+    this.hairContact = null;
     for (const m of [this.bodyMesh, this.bodyOutline, this.hairMesh, this.hairOutline, this.bagMesh, this.bagOutline]) {
       if (m) this.root.remove(m);
     }
@@ -467,8 +470,15 @@ export class AnimeCharacterRig {
     this._skirtState = this._skirtProfile ? this._createSkirtState() : null;
 
     if (hairGeo) {
-      this.hairMesh = this._makeSkinned(hairGeo, this.hairMat, 'AnimeHair', true);
-      this.hairOutline = this._makeSkinned(hairGeo, this.hairOutlineMat, 'AnimeHairOutline', false);
+      if (overrides?.hairMeshUrl && overrides?.outfitMeshUrl) {
+        this.hairContact = new HairContact(hairGeo, bodyGeo, this.skeleton,
+          spec.hatCompressed, this.bodyDef.baseHeightMetres);
+        this.root.updateMatrixWorld(true);
+        this.hairContact.update();
+      }
+      const fittedHair = this.hairContact?.geometry ?? hairGeo;
+      this.hairMesh = this._makeSkinned(fittedHair, this.hairMat, 'AnimeHair', true);
+      this.hairOutline = this._makeSkinned(fittedHair, this.hairOutlineMat, 'AnimeHairOutline', false);
       this.hairOutline.visible = this.showOutline;
     }
 
@@ -590,6 +600,10 @@ export class AnimeCharacterRig {
       }
     }
     if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(meta.name);
+    if (this.hairContact) {
+      this.root.updateMatrixWorld(true);
+      this.hairContact.update();
+    }
     return { t, duration, loop: meta.loop };
   }
 
@@ -1178,7 +1192,8 @@ export class AnimeCharacterRig {
         metalness: 0.0,
         side: T.DoubleSide,
       });
-      const m = new T.SkinnedMesh(srcMesh.geometry, mat);
+      const geometry = srcMesh === this.hairMesh && this.hairContact ? srcMesh.geometry.clone() : srcMesh.geometry;
+      const m = new T.SkinnedMesh(geometry, mat);
       if (srcMesh.morphTargetInfluences) m.morphTargetInfluences = srcMesh.morphTargetInfluences.slice();
       m.name = name;
       m.bind(skel, new T.Matrix4());

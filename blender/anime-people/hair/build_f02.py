@@ -114,6 +114,12 @@ def generate_f02_ink_atlas(out_path: Path, size: int = 2048) -> Path:
         halo_wave = 0.011 * math.sin((u_local - 0.5) * math.pi * 2.0)
         halo_crown = math.exp(-(((v_top - (0.28 + halo_wave)) / 0.052) ** 2))
         halo_cheek = math.exp(-(((v_top - (0.62 + 0.012 * math.cos((u_local - 0.5) * math.pi * 2.0))) / 0.080) ** 2)) * 0.56
+        # Hard, broken cel reflection inside the soft crown sheen.
+        # Two tapered facets leave a narrow ink break on each swept lock.
+        facet = max(0.0, 1.0 - abs(u_local - 0.36) / 0.19,
+                    0.78 - abs(u_local - 0.63) / 0.14)
+        glint = smoothstep(0.78 - 0.18 * facet, 0.90 - 0.18 * facet, halo_crown)
+        tone += 0.105 * glint * smoothstep(0.02, 0.38, facet)
         tone += halo_amp * (halo_crown + halo_cheek) * halo_u_mask
 
         # Crisp edge bevel framing the bold ink border
@@ -561,11 +567,11 @@ def build_tulip_lock(
     s_stops = [0.00, 0.08, 0.19, 0.31, 0.44, 0.58, 0.72, 0.85, 0.94, 1.00]
     if is_outer_trunk:
         # Seamless crown coverage + lush rounded bob width through s=0.78, tapering cleanly to tulip tips
-        w_profile = [0.54, 0.86, 1.00, 1.05, 1.08, 1.06, 0.98, 0.76, 0.36, 0.05]
+        w_profile = [0.54, 0.86, 1.00, 1.05, 1.08, 1.06, 1.00, 0.89, 0.51, 0.09]
     else:
         # Inner seam-seal layers stay slender across the curved upper crown so flat ribbon edges
         # NEVER protrude through the outer crown dome (zero dark inner-layer stripes in back view!)
-        w_profile = [0.22, 0.42, 0.64, 0.84, 0.98, 1.04, 0.96, 0.76, 0.36, 0.05]
+        w_profile = [0.22, 0.42, 0.64, 0.84, 0.98, 1.04, 1.00, 0.88, 0.48, 0.08]
     tilt_base = 2.0 if az_deg < 180.0 else (-2.0 if az_deg > 180.0 else 0.0)
     tilts = [
         0.0,
@@ -699,12 +705,12 @@ def build_f02() -> None:
     # ------------------------------------------------------------------
     outer_specs = [
         ("F02_L6_StrandC",   180.0, 6.4, 1.383, 0.034,  0.0, 0.035, 0.009,  0.022,  0.0),
-        ("F02_L6_StrandL1",  162.0, 6.2, 1.382, 0.033, -0.8, 0.035, 0.009,  0.019, -1.5),
+        ("F02_L6_StrandL1",  162.0, 6.2, 1.386, 0.033, -0.8, 0.035, 0.009,  0.019, -1.5),
         ("F02_L6_StrandR1",  198.0, 6.2, 1.382, 0.033,  0.8, 0.035, 0.009,  0.019,  1.5),
         ("F02_L6_StrandL2",  144.0, 6.5, 1.380, 0.033, -1.5, 0.036, 0.010,  0.013, -3.0),
-        ("F02_L6_StrandR2",  216.0, 6.5, 1.380, 0.033,  1.5, 0.036, 0.010,  0.013,  3.0),
+        ("F02_L6_StrandR2",  216.0, 6.5, 1.384, 0.033,  1.5, 0.036, 0.010,  0.013,  3.0),
         ("F02_L7_StrandL3",  126.0, 6.3, 1.378, 0.033, -2.0, 0.037, 0.011,  0.006, -4.8),
-        ("F02_L7_StrandR3",  234.0, 6.3, 1.378, 0.033,  2.0, 0.037, 0.011,  0.006,  4.8),
+        ("F02_L7_StrandR3",  234.0, 6.3, 1.374, 0.033,  2.0, 0.037, 0.011,  0.006,  4.8),
         ("F02_L7_SideL1",    106.0, 6.6, 1.376, 0.032, -3.0, 0.038, 0.012, -0.003, -7.2),
         ("F02_L7_SideR1",    254.0, 6.6, 1.376, 0.032,  3.0, 0.038, 0.012, -0.003,  7.2),
         ("F02_L7_SideL2",     86.0, 6.8, 1.374, 0.033, -4.0, 0.040, 0.012, -0.012, -10.5),
@@ -882,8 +888,8 @@ def build_f02() -> None:
         ((-0.024, -0.078, 1.630), 1.02, -2.0),
         ((-0.046, -0.109, 1.593), 1.12, -1.0),
         ((-0.052, -0.117, 1.555), 0.86,  4.0),
-        ((-0.046, -0.119, 1.526), 0.42,  8.0),
-        ((-0.036, -0.119, 1.508), 0.05,  11.0),
+        ((-0.049, -0.119, 1.531), 0.62,  8.0),
+        ((-0.029, -0.119, 1.517), 0.09,  11.0),
     ]
     add_continuous_lock(
         "F02_L9_BangOuter_R", bang_outer_r, hair_col, hair_mat,
@@ -897,8 +903,8 @@ def build_f02() -> None:
         ((-0.011, -0.082, 1.628), 1.00, -1.0),
         ((-0.020, -0.115, 1.590), 1.08,  1.0),
         ((-0.020, -0.123, 1.555), 0.80,  5.0),
-        ((-0.012, -0.125, 1.528), 0.36,  8.0),
-        ((-0.004, -0.124, 1.512), 0.05,  10.0),
+        ((-0.010, -0.125, 1.530), 0.56,  8.0),
+        (( 0.012, -0.124, 1.516), 0.05,  10.0),
     ]
     add_continuous_lock(
         "F02_L9_BangInner_R", bang_inner_r, hair_col, hair_mat,
@@ -912,8 +918,8 @@ def build_f02() -> None:
         ((0.009, -0.082, 1.628), 1.06,  1.0),
         ((0.018, -0.115, 1.590), 1.16,  3.0),
         ((0.028, -0.122, 1.555), 1.00,  6.0),
-        ((0.040, -0.119, 1.528), 0.62,  9.0),
-        ((0.050, -0.116, 1.514), 0.06,  11.0),
+        ((0.041, -0.119, 1.527), 0.84,  9.0),
+        ((0.068, -0.106, 1.508), 0.12,  11.0),
     ]
     add_continuous_lock(
         "F02_L9_BangMain_C", bang_main_c, hair_col, hair_mat,
@@ -927,8 +933,8 @@ def build_f02() -> None:
         ((0.028, -0.075, 1.631), 1.04,  3.0),
         ((0.052, -0.106, 1.594), 1.14,  5.0),
         ((0.070, -0.108, 1.555), 0.96,  6.0),
-        ((0.085, -0.100, 1.524), 0.56,  6.0),
-        ((0.094, -0.095, 1.504), 0.06,  6.0),
+        ((0.086, -0.100, 1.536), 0.56,  6.0),
+        ((0.096, -0.092, 1.521), 0.06,  6.0),
     ]
     add_continuous_lock(
         "F02_L9_BangOuter_L", bang_outer_l, hair_col, hair_mat,

@@ -778,7 +778,7 @@ def build_ponytail_strand(
 ) -> bpy.types.Object:
     """Build one continuous, V-tapered high cascading ponytail strand with clean sweater clearance."""
     s_stops = [0.00, 0.09, 0.22, 0.38, 0.56, 0.72, 0.86, 0.94, 1.00]
-    w_prof  = [0.40, 0.94, 1.14, 1.12, 1.02, 0.86, 0.58, 0.28, 0.04]
+    w_prof  = [0.40, 0.94, 1.14, 1.12, 1.02, 0.82, 0.50, 0.21, 0.04]
 
     p_root = Vector((
         TIE_POS.x + side_frac * 0.013,
@@ -795,13 +795,13 @@ def build_ponytail_strand(
             z = p_root.z + (z_peak - p_root.z) * math.sin(u_up * math.pi * 0.5)
         else:
             u_dn = (s - 0.18) / 0.82
-            z = z_peak * (1.0 - (u_dn ** 1.24)) + z_bottom * (u_dn ** 1.24)
+            z = z_peak * (1.0 - (u_dn ** 1.24)) + (z_bottom + 0.016 * math.sin(3 * wave_phase)) * (u_dn ** 1.24)
 
         # Depth (+Y): emerges from tie, full rounded volume mid-upper, gently tapering & swaying toward tip
         y_arch = TIE_POS.y + arch_back * smoothstep(0.0, 0.32, s)
         # Taper depth profile smoothly toward the lower hem so Side silhouette looks silky, never boxy!
         depth_taper = (1.0 - 0.52 * smoothstep(0.42, 1.0, s))
-        s_curve_y = 0.012 * math.sin(s * math.pi * 1.45 - 0.25) * smoothstep(0.22, 0.96, s)
+        s_curve_y = 0.019 * math.sin(s * math.pi * 1.72 - 0.25) * smoothstep(0.22, 0.96, s)
         y_drape = (
             y_arch
             + depth_offset * (0.35 + 0.80 * smoothstep(0.08, 0.32, s)) * depth_taper
@@ -815,10 +815,12 @@ def build_ponytail_strand(
                 y_drape = min_y
 
         # Lateral (X): lush teardrop-V cascade (full mid-waist tapering gracefully into curved anime tips)
-        shared_sway = 0.007 * math.sin(s * math.pi * 1.65 - 0.30) * smoothstep(0.24, 0.96, s)
+        # Broad common bend above the shoulders, separate the last few cm into locks.
+        shared_sway = 0.022 * math.sin(s * math.pi * 2.25 - 0.42) * smoothstep(0.22, 0.82, s)
+        shared_sway += 0.012 * math.cos(wave_phase * 3.0) * smoothstep(0.72, 1.0, s)
         mid_bell = math.sin(smoothstep(0.03, 0.98, s) * math.pi)
         x_mid = fan_x_mid * (mid_bell ** 0.72)
-        x_tip = fan_x_tip * smoothstep(0.42, 1.0, s)
+        x_tip = 1.26 * fan_x_tip * smoothstep(0.55, 1.0, s)
         x_wave = wave_x_amp * math.sin(s * math.pi * 2.0 + wave_phase) * smoothstep(0.24, 0.96, s)
         x = p_root.x * (1.0 - smoothstep(0.0, 0.24, s)) + x_mid + x_tip + shared_sway + x_wave
 
@@ -1206,6 +1208,18 @@ def build_f03() -> None:
             uv_band=band, samples_per_seg=3, base_half_width=hw, thickness=0.0056,
             taper_outline=0.0, root_outline_fade_t=0.12, weight_mode="fringe", v_shift=vsh,
         )
+
+    # Tuck the tie under the rear sweatband. Keep the full arch and ease the
+    # displacement to zero down the length instead of flattening it on the cap.
+    for obj in hair_col.objects:
+        if obj.name.startswith(("F03_Tie", "F03_Tail")):
+            obj.shape_key_add(name="Basis")
+            tuck = obj.shape_key_add(name="HatFit")
+            for point in tuck.data:
+                t = smoothstep(1.195, 1.640, point.co.z)
+                point.co.z -= 0.166 * t
+                point.co.y += 0.028 * t * (1.0 - smoothstep(0.10, 0.19, point.co.y))
+            tuck.value = 0.0
 
     bpy.ops.wm.save_mainfile()
     total_verts = sum(len(o.data.vertices) for o in hair_col.objects if o.type == "MESH")

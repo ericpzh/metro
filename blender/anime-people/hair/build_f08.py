@@ -676,7 +676,11 @@ def cascade_lock_point(
     soft_hem_bloom = (0.005 + extra_flare * 0.35) * (u_fall ** 1.85)
     tip_tuck = -0.006 * smoothstep(0.78, 1.0, u_fall)
 
+    # Let adjacent locks turn together at the shoulder, then fan out in groups.
+    turn = smoothstep(0.30, 0.95, u_fall)
     r = r_join + shoulder_glide + s_wave_r + soft_hem_bloom + tip_tuck
+    r += 0.004 * math.sin(2.5 * math.pi * u_fall + 0.4 * wave_phase) * turn
+    z += 0.006 * math.sin(4.0 * az + 0.7 * wave_phase) * turn
     x = cx + math.sin(az) * r * (1.00 + 0.05 * (u_fall ** 1.5))
     y = cy - math.cos(az) * r * 0.99
 

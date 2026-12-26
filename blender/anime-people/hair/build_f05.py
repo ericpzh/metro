@@ -585,7 +585,11 @@ def cascade_lock_point(
     soft_hem_bloom = (0.012 + extra_flare) * (u_fall ** 1.70)
     tip_tuck = -0.004 * smoothstep(0.84, 1.0, u_fall)
 
+    # Let adjacent locks turn together at the shoulder, then fan out in groups.
+    turn = smoothstep(0.30, 0.95, u_fall)
     r = r_join + shoulder_glide + s_wave_r + soft_hem_bloom + tip_tuck
+    r += 0.009 * math.sin(2.5 * math.pi * u_fall + 0.4 * wave_phase) * turn
+    z += 0.012 * math.sin(4.0 * az + 0.7 * wave_phase) * turn
     x = cx + math.sin(az) * r * (1.01 + 0.11 * (u_fall ** 1.35))
     y = cy - math.cos(az) * r * 0.99
 
@@ -918,9 +922,9 @@ def build_f05() -> None:
             z = 1.545 + 0.005 * math.sin(min(1.0, t * 3.2) * math.pi) * (1.0 - t)
             z = z * (1.0 - t ** 1.04) + z_tip * (t ** 1.04)
             # Smooth S-curved gentle flare instead of abrupt triangle
-            fan_k = smoothstep(0.08, 0.92, t) ** 0.85
+            fan_k = smoothstep(0.15, 0.88, t) ** 1.22
             wave_k = smoothstep(0.14, 0.96, t)
-            x = x_fan * fan_k + wave_x_amp * math.sin(t * math.pi * 2.2 + phase) * wave_k
+            x = x_fan * fan_k + 0.012 * math.sin(2 * math.pi * t) * wave_k + wave_x_amp * math.sin(t * math.pi * 2.2 + phase) * wave_k
             y = (
                 0.123
                 + arch_out

@@ -131,6 +131,12 @@ def generate_f07_ink_atlas(out_path: Path, size: int = 2048) -> Path:
             )
             * 0.46
         )
+        # Hard, broken cel reflection inside the soft crown sheen.
+        # Two tapered facets leave a narrow ink break on each swept lock.
+        facet = max(0.0, 1.0 - abs(u_local - 0.36) / 0.19,
+                    0.78 - abs(u_local - 0.63) / 0.14)
+        glint = smoothstep(0.78 - 0.18 * facet, 0.90 - 0.18 * facet, halo_crown)
+        tone += 0.105 * glint * smoothstep(0.02, 0.38, facet)
         tone += halo_amp * (halo_crown + halo_mid + halo_lower) * halo_u_mask
 
         edge_dist = min(u_local, 1.0 - u_local)
@@ -1051,10 +1057,10 @@ def build_f07() -> None:
             x_root * 0.72 + x_mid * 0.18,
             x_root * 0.30 + x_mid * 0.70,
             x_mid * 0.76 + x_tip * 0.24,
-            x_mid * 0.28 + x_tip * 0.72,
+            x_mid * 0.45 + x_tip * 0.55,
             x_tip,
         ]
-        r_stops = [0.34, 0.88, 1.04, 0.98, 0.62, tip_softness]
+        r_stops = [0.34, 0.88, 1.04, 1.02, 0.85, tip_softness]
         offs = [rad_off - 0.0008, rad_off, rad_off + 0.0008, rad_off + 0.0016, rad_off + 0.0024, rad_off + 0.0030]
         ctrl = []
         for idx, (xv, zv, rv, ov) in enumerate(zip(x_stops, z_stops, r_stops, offs)):
@@ -1095,11 +1101,11 @@ def build_f07() -> None:
     # Smooth curved swoop across center brow + organic overlapping brow-hugging tips (no regular sawtooth!)
     hero_bang_specs = [
         ("F07_L5_Bang_L2",    0.052,  0.064,  0.072, 1.498, 0.024,  4.0, BAND_OUTER, 0.0056, 0.06),
-        ("F07_L5_Bang_L1",    0.026,  0.042,  0.056, 1.503, 0.026,  5.0, BAND_MID,   0.0058, 0.08),
-        ("F07_L5_Bang_Swoop",-0.018,  0.008,  0.036, 1.499, 0.031,  7.0, BAND_OUTER, 0.0070, 0.07),
-        ("F07_L5_Bang_CSub", -0.028, -0.014,  0.010, 1.504, 0.026,  5.0, BAND_MID,   0.0062, 0.08),
-        ("F07_L5_Bang_R1",   -0.042, -0.038, -0.022, 1.504, 0.026,  3.0, BAND_OUTER, 0.0058, 0.08),
-        ("F07_L5_Bang_R2",   -0.054, -0.064, -0.072, 1.498, 0.024, -4.0, BAND_OUTER, 0.0056, 0.06),
+        ("F07_L5_Bang_L1",    0.026,  0.042,  0.064, 1.515, 0.024,  5.0, BAND_MID,   0.0058, 0.08),
+        ("F07_L5_Bang_Swoop",-0.018,  0.008,  0.050, 1.508, 0.033,  7.0, BAND_OUTER, 0.0070, 0.07),
+        ("F07_L5_Bang_CSub", -0.028, -0.014,  0.027, 1.512, 0.028,  5.0, BAND_MID,   0.0062, 0.08),
+        ("F07_L5_Bang_R1",   -0.042, -0.038, 0.001, 1.505, 0.031,  3.0, BAND_OUTER, 0.0058, 0.08),
+        ("F07_L5_Bang_R2",   -0.054, -0.064, -0.045, 1.501, 0.028, -4.0, BAND_OUTER, 0.0056, 0.06),
     ]
     for name, xr, xm, xt, zt, hw, tilt, band, roff, tsoft in hero_bang_specs:
         make_bang(name, xr, xm, xt, zt, hw=hw, th=0.0048, rad_off=roff, uv_band=band, is_outer=True, tilt_deg=tilt, tip_softness=tsoft)

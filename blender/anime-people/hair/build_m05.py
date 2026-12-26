@@ -186,10 +186,10 @@ def generate_m05_ink_atlas(out_path: Path, size: int = 2048) -> Path:
     def eval_undercut_pixel(u_local: float, v_top: float) -> float:
         ledge_ao = (1.0 - smoothstep(0.0, 0.24, v_top)) * 0.12
         nape_fade = smoothstep(0.76, 1.0, v_top) * 0.05
-        tone = 0.58 - ledge_ao - nape_fade
+        tone = 0.62 - ledge_ao - nape_fade
 
-        comb_grain = 0.014 * math.cos((u_local - 0.5) * math.pi * 8.0)
-        soft_sheen = 0.055 * math.exp(-(((v_top - 0.46) / 0.16) ** 2))
+        comb_grain = 0.023 * math.cos((u_local - 0.5) * math.pi * 8.0)
+        soft_sheen = 0.072 * math.exp(-(((v_top - 0.41) / 0.20) ** 2))
         tone += comb_grain + soft_sheen
 
         edge_dist = min(u_local, 1.0 - u_local)
@@ -250,7 +250,7 @@ def generate_m05_ink_atlas(out_path: Path, size: int = 2048) -> Path:
                     * halo_break,
                 )
 
-        if v_top > 0.942:
+        if v_top > 0.942 and curve_dir > 0:
             ink = max(ink, smoothstep(0.942, 0.992, v_top) * 0.86)
 
         return tone * (1.0 - ink) + 0.048 * ink
@@ -599,7 +599,9 @@ def build_undercut_strand(
     w_stops = [0.78, 1.02, 1.04, 0.92, 0.62, 0.14]
     ctrl = []
     for s, w in zip(s_stops, w_stops):
-        az = az_top + (az_bot - az_top) * s
+        # Comb the upper undercut backward into the quiff, then relax into the nape.
+        sweep = 10.0 * math.sin(math.radians(az_top)) * (1.0 - smoothstep(0.0, 0.86, s))
+        az = az_top + (az_bot - az_top) * s + sweep
         z = z_top + (z_bot - z_top) * s
         rad = radial_top * (1.0 - smoothstep(0.15, 1.0, s)) + radial_bot * smoothstep(0.15, 1.0, s)
         p = man_skull_point(az, z, radial_offset=rad)
@@ -764,7 +766,7 @@ def build_m05() -> None:
         p_top_f = Vector((xm, -0.076 + abs(xm) * 0.36, zp - 0.014))
         p_top_c = Vector((xm * 0.96, -0.006 + abs(xm) * 0.18, zp))
         p_top_b = back_skull_point(xb * 0.96, (zp + zrear) * 0.50 + 0.014, radial_offset=0.009)
-        p_rear = back_skull_point(xb, zrear, radial_offset=0.006)
+        p_rear = back_skull_point(xb, zrear, radial_offset=0.001)
 
         ctrl = [
             ((p_root.x, p_root.y, p_root.z), 0.72, 0.0),
@@ -828,9 +830,9 @@ def build_m05() -> None:
             ((r_c.x, r_c.y, r_c.z), 0.44,  0.0),
             ((-0.002, -0.114, 1.718), 0.96, -2.0),
             ((-0.004, -0.095, 1.754), 1.02, -3.0),
-            ((-0.001, -0.062, 1.784), 0.72, -2.0),
-            (( 0.004, -0.036, 1.801), 0.34,  0.0),
-            (( 0.006, -0.020, 1.807), 0.04,  0.0),
+            ((-0.007, -0.062, 1.789), 0.72, -2.0),
+            ((-0.004, -0.032, 1.809), 0.34,  0.0),
+            (( 0.005, -0.009, 1.819), 0.04,  0.0),
         ],
         hw=0.028,
         th=0.0066,
@@ -975,6 +977,17 @@ def build_m05() -> None:
             suppress_lat=True,
         )
 
+        # Overlap the horizontal boundary with a second, lower swept temple lock.
+        make_quiff_lock(
+            f"M05_L5_TempleBlend_{tag}",
+            [(man_skull_point(side_sign * a, z, radius), w, side_sign * 3.0)
+             for a, z, radius, w in [
+                 (51, 1.675, 0.005, 0.32), (72, 1.685, 0.008, 0.93),
+                 (94, 1.688, 0.009, 1.00), (117, 1.680, 0.009, 0.85),
+                 (137, 1.662, 0.007, 0.45), (153, 1.636, 0.005, 0.04)]],
+            hw=0.018, th=0.0038, uv_band=BAND_MID, suppress_lat=True,
+        )
+
     # 5C. Seamless forehead hairline trim (uses BAND_QUIFF for clean light-dye tonal match!)
     for side_sign, tag in ((1.0, "L"), (-1.0, "R")):
         p0 = front_skull_point(side_sign * 0.002, 1.685, 0.0032)
@@ -1073,7 +1086,7 @@ def build_m05() -> None:
     for name, az, z_start, z_tip, hw in occiput_specs:
         s_stops = [0.00, 0.25, 0.55, 0.82, 1.00]
         w_stops = [0.76, 1.02, 0.94, 0.52, 0.06]
-        r_stops = [0.0092, 0.0104, 0.0094, 0.0070, 0.0046]
+        r_stops = [0.0092, 0.0104, 0.0085, 0.0040, 0.0015]
         ctrl = []
         for s, w, rad in zip(s_stops, w_stops, r_stops):
             z = z_start + (z_tip - z_start) * s
@@ -1088,7 +1101,7 @@ def build_m05() -> None:
             samples_per_seg=3,
             base_half_width=hw,
             thickness=0.0040,
-            taper_outline=0.04,
+            taper_outline=0.85,
             root_outline_fade_t=0.25,
             suppress_lateral_edges=True,
             cap_tip=True,
