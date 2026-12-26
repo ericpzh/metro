@@ -94,8 +94,8 @@ function getActivePart() {
 }
 
 function buildGlbUrl(source, tier, file) {
-  if (source === 'shipped') return `/train-unity-models/${file}?v=${state.bust}`;
-  return `/train-blender-staging/${tier}/${file}?v=${state.bust}`;
+  if (source === 'shipped') return `./train-unity-models/${file}?v=${state.bust}`;
+  return `./train-blender-staging/${tier}/${file}?v=${state.bust}`;
 }
 
 function buildItemsForSource(source) {
@@ -270,11 +270,21 @@ function switchPageView(view) {
   }
 }
 
+function applyHostedReadOnlyMode() {
+  state.source = 'shipped';
+  const pageSwitch = document.querySelector('.page-switch');
+  if (pageSwitch) pageSwitch.hidden = true;
+  for (const sel of ['#blender-status-box', '[data-source="staging"]', '[data-source="compare"]', '#btn-refresh']) {
+    const el = document.querySelector(sel);
+    if (el) el.hidden = true;
+  }
+}
+
 async function fetchCatalog() {
   const pill = document.getElementById('blender-status-pill');
   const summary = document.getElementById('blender-status-summary');
   try {
-    const r = await fetch('/api/blender-trains/catalog');
+    const r = await fetch('./api/blender-trains/catalog');
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     state.catalog = await r.json();
     const st = state.catalog.status;
@@ -283,9 +293,16 @@ async function fetchCatalog() {
     summary.textContent = `${st.migratedBlends}/${st.totalParts} .blend · Staged H:${st.staged.high} B:${st.staged.balanced} L:${st.staged.low} · Promoted:${st.promotedParts}`;
     workbench.setCatalog(state.catalog);
   } catch (err) {
-    pill.textContent = 'API error';
-    pill.className = 'status-pill offline';
-    summary.textContent = err.message;
+    try {
+      const staticRes = await fetch('./train-catalog.json');
+      if (!staticRes.ok) throw new Error(`HTTP ${staticRes.status}`);
+      state.catalog = await staticRes.json();
+      applyHostedReadOnlyMode();
+    } catch {
+      pill.textContent = 'API error';
+      pill.className = 'status-pill offline';
+      summary.textContent = err.message;
+    }
   }
 }
 
@@ -296,7 +313,7 @@ async function handleExportPart(slug) {
   pill.className = 'status-pill busy';
   setStatus(`Running Blender 5.3 export + render for ${target}…`);
   try {
-    const r = await fetch('/api/blender-trains/export', {
+    const r = await fetch('./api/blender-trains/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ slug: target, tiers: 'high,balanced,low', render: true }),
@@ -317,7 +334,7 @@ async function handleInspectPart(slug) {
   const target = slug || state.partSlug;
   setStatus(`Auditing ${target} in Blender 5.3…`);
   try {
-    const r = await fetch('/api/blender-trains/inspect', {
+    const r = await fetch('./api/blender-trains/inspect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ slug: target }),
@@ -335,7 +352,7 @@ async function handlePromotePart(slug) {
   if (!confirm(`Promote validated Blender GLBs for "${target}" into Unity Generated/Models/? (Existing .meta GUIDs are preserved.)`)) return;
   setStatus(`Promoting ${target} to Unity…`);
   try {
-    const r = await fetch('/api/blender-trains/promote', {
+    const r = await fetch('./api/blender-trains/promote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ slug: target }),

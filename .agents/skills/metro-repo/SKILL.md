@@ -680,7 +680,7 @@ For elevator (`lift`) signage, stickers, and round push buttons, keep Web (`game
 | `unity/` | Unity 6 URP Windows desktop port (`Assets/StationDesigner/`, `scripts/metro-{editor,unity}.ps1`, `asset-recipes/`, `tests/`). |
 | `web/` | Bilingual React 19 + Vite showcase site deployed at `stationdesigner.com/` (Chinese `/`, English `/en/`). |
 | `art/`, `png/` | Generated bilingual Unity sheets (11 × 2 locales) and matching 3840-pixel PNGs in `art/4k/` and `png/`. |
-| `model/` | Standalone Vite app (`127.0.0.1:5175`, `/` routes to `sounds.html`, started by `npm start` or `npm run dev:model`) for the Unity anime-people web studio/compare lab and the sound studio; feeds offline bakes only (never imported by `game/` runtime). |
+| `model/` | Standalone Vite studio (`127.0.0.1:5175`, `/` routes to `anime-people.html` **People**, plus **Trains** and **Sound studio**, started by `npm start` or `npm run dev:model`; also deployable to `stationdesigner.com/studio/` via `model/wrangler.jsonc` + `model/worker/index.js` + R2 `stationdesigner-studio-assets`); feeds offline bakes only (never imported by `game/` runtime). |
 | `stats/` | Cloudflare Worker (`metro-stats`) + D1 schema/scripts/tests for `/stats/` totals and `/stats/report` feedback/save-share board. |
 | `video/` | Shipped bilingual gameplay demo MP4s, thumbnails, and authored demo-station inputs. |
 | `worker/` | Root site Worker entry (`worker/index.js`) handling `/en/` language-pin rewrites. |
@@ -1592,7 +1592,7 @@ Run from the repository root (`package.json`):
 | Dev stack (`web` :5173 + `game` :5174 + `model` :5175 + `stats` :5176) | `npm start` or `npm run dev:all` (reuses listening ports) |
 | Individual dev servers | `npm run dev` (`:5173`) · `npm run dev:game` (`:5174`) · `npm run dev:model` (`:5175`) · `npm run dev:stats` (`:5176`) |
 | Unity Windows `.exe`, MSIX & Steam | `npm run build:unity:windows` · `npm run build:unity:msix` · `npm run build:unity:steam` · `npm run deploy:unity:steam` |
-| Production builds & local preview | `npm run build` (`web`) · `npm run build:game` · `npm run build:model` · `npm run build:stats` · `npm run preview:local` (`:4173`) |
+| Production builds & local preview | `npm run build` (`web`) · `npm run build:game` · `npm run build:model` · `npm run build:studio` · `npm run build:stats` · `npm run preview:local` (`:4173`) |
 | Tests & audits | `npm run test:game` · `npm run test:perf` · `npm run test:unity` · `npm run test:stats` · `npm run audit:i18n` |
 | Browser checks (site, UI & stats) | `npm run check:demos` · `npm run check:tutorial` · `npm run check:start-settings` · `npm run check:roads` · `npm run check:info-panel` · `npm run check:stats:reports` |
 | Browser checks (render, LOD & perf) | `npm run check:render-batching` · `npm run check:equipment-lod` · `npm run check:geometry-detail` · `npm run check:passenger-lod` · `npm run check:perf-tools` |
@@ -1602,21 +1602,27 @@ Run from the repository root (`package.json`):
 
 ## Cloudflare Workers Deploy Map
 
-Three independent Workers share `stationdesigner.com` by route specificity:
+Four independent Workers share `stationdesigner.com` by route specificity:
 
 | Worker | Config | Entry / Assets | Routes | Deploy Command |
 | --- | --- | --- | --- | --- |
 | `metro` | `wrangler.jsonc` | `worker/index.js` + `web/dist` | `stationdesigner.com/*` | `npm run deploy` |
 | `metro-game` | `game/wrangler.jsonc` | `game/worker/index.js` + `game/dist` (`ASSET_PREFIX=/game`) | `stationdesigner.com/game`, `/game/*` | `npm run deploy:game` |
+| `metro-studio` | `model/wrangler.jsonc` | `model/worker/index.js` + `model/dist-studio` (`ASSET_PREFIX=/studio`) + R2 `stationdesigner-studio-assets` (`anime-people/*`, `train-unity-models/*`) | `stationdesigner.com/studio`, `/studio/*` | `npm run sync:studio:r2` + `npm run deploy:studio` |
 | `metro-stats` | `stats/wrangler.jsonc` | `stats/worker.js` + D1 `metro-stats` (no static assets; `env.dev` local-only) | `stationdesigner.com/stats`, `/stats/*` | `npm run deploy:stats` |
 
 ### Route & Asset-Limit Rules
 
 - **Route pairs**: Every sub-path Worker requires both the bare route and `/*`
-  (`/game` + `/game/*`, `/stats` + `/stats/*`).
-  Never collapse a pair to `/game*` or `/stats*`, because `*` crosses `/` and
-  steals sibling routes.
+  (`/game` + `/game/*`, `/studio` + `/studio/*`, `/stats` + `/stats/*`).
+  Never collapse a pair to `/game*`, `/studio*`, or `/stats*`, because `*`
+  crosses `/` and steals sibling routes.
 - **Routes, not Custom Domains**: Attach Workers via `routes` on the proxied
   zone so multiple Workers coexist on `stationdesigner.com`.
-- **25 MiB per-asset limit**: `metro-game` enforces `< 25 MiB` per emitted file
-  via `game/scripts/passenger-assets.ts` (`game/test/passenger-assets.test.mjs`).
+- **25 MiB per-asset limit & R2 split**: `metro-game` enforces `< 25 MiB` per
+  emitted file via `game/scripts/passenger-assets.ts`
+  (`game/test/passenger-assets.test.mjs`). `metro-studio` keeps Worker Static
+  Assets lightweight (`model/dist-studio/`, ~18 MB) and serves the ~1.2 GB of
+  shipped `anime-people/*` and `train-unity-models/*` binaries from R2 via
+  `tools/studio-deploy.mjs --sync-r2` (with read-only UI fallback when local
+  Blender `/api/blender*` middleware is absent).

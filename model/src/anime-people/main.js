@@ -705,8 +705,9 @@ const blenderCompareBoard = createBlenderCompareBoard({
 });
 
 async function checkBlenderStagingFreshness() {
+  if (!blenderCatalog) return;
   try {
-    const res = await fetch('/api/blender/status', { cache: 'no-store' });
+    const res = await fetch('./api/blender/status', { cache: 'no-store' });
     if (!res.ok) return;
     const st = await res.json();
     if (st.stagingUpdatedAt && st.stagingUpdatedAt !== lastSeenStagingStamp) {
@@ -915,7 +916,7 @@ async function runQuickReexport(btn, kind) {
   btn.textContent = 'Exporting…';
   $('#status').textContent = `Exporting ${kind} ${id} from Blender 5.3 (2048 px)…`;
   try {
-    const res = await fetch('/api/blender/export', {
+    const res = await fetch('./api/blender/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind, id }),
@@ -934,9 +935,20 @@ async function runQuickReexport(btn, kind) {
 $('#blender-reexport-hair').onclick = e => runQuickReexport(e.currentTarget, 'hair');
 $('#blender-reexport-outfit').onclick = e => runQuickReexport(e.currentTarget, e.currentTarget.dataset.kind || 'outfit');
 
+function applyHostedReadOnlyMode(isHosted) {
+  if (!isHosted) return;
+  const pageSwitch = document.querySelector('.page-switch');
+  if (pageSwitch) pageSwitch.hidden = true;
+  for (const sel of ['[data-model-source="blender"]', '[data-model-source="side-by-side"]', '#blender-reload-btn', '#blender-status-box']) {
+    const el = document.querySelector(sel);
+    if (el) el.hidden = true;
+  }
+}
+
 allControls.forEach(el => { el.disabled = false; });
 updateBlenderStatusBanner(null);
 await blenderCompareBoard.refresh().catch(() => {});
+applyHostedReadOnlyMode(!blenderCatalog);
 await applyCurrentSpec();
 
 const contactInk = createContactInkPass();

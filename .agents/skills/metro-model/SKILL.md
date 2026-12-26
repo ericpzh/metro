@@ -5,12 +5,14 @@ description: Work on the model/ anime-people Blender workbench & studio, Unity-t
 
 # Metro Model Library & Sound Studio
 
-`model/` is a standalone Vite + Three.js lab hosting two entry points
+`model/` is a standalone Vite + Three.js lab hosting three aligned studio tabs
 (`model/vite.config.js`, dev `127.0.0.1:5175`, preview `127.0.0.1:4175`, with
-`/` routed to `sounds.html`, started by `npm start` or standalone via
-`npm run dev:model`):
+`/` routed to `anime-people.html`, started by `npm start` or standalone via
+`npm run dev:model`, and deployable as a read-only public showcase at
+`https://stationdesigner.com/studio/` via `model/wrangler.jsonc` + `model/worker/index.js`
++ Cloudflare R2 bucket `stationdesigner-studio-assets`):
 
-- `model/anime-people.html` — dedicated **Blender 5.3** anime human studio &
+- `model/anime-people.html` (**People** tab, default `/`) — dedicated **Blender 5.3** anime human studio &
   workbench for Station Designer's promoted 50-bone character library
   (defaults to **`Shipped (In-Game)`** at full `2048×2048` mipmapped/anisotropic
   texture quality with `GarmentContact`, `HairContact`, and `BagArmContact`;
@@ -184,6 +186,7 @@ Run from the repository root:
 | Task | Command |
 | --- | --- |
 | Install / run / build `model/` | `npm run setup:model` · `npm run dev:model` · `npm run build:model` · `npm run preview:model` |
+| Build / sync R2 / deploy `/studio` | `npm run build:studio` (`model/dist-studio/` + `train-catalog.json`) · `npm run sync:studio:r2` (uploads `anime-people/*` & shipped train GLBs to R2 `stationdesigner-studio-assets`) · `npm run deploy:studio` (`metro-studio` Worker on `stationdesigner.com/studio*`) |
 | Sync Unity anime people → `model/` + `game/` | `npm run sync:anime-people` (add `-- --rebuild-unity` after C# model edits; `-- --skip-game-bake` for `model/` only) |
 | Pre-capture 4K Unity 360° orbit / showcase / custom batch | `npm run capture:anime-orbit` · `npm run capture:anime-showcase` · `npm run capture:anime-unity -- --all-animations --mode video --resolution 2160x2160` |
 | Bake game anime crowd pack from `model/` | `npm run bake:anime-game` (alias: `npm run bake:passengers`) |

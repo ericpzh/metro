@@ -1,0 +1,152 @@
+/**
+ * Station Designer Studio Worker entry point.
+ *
+ * Served at https://stationdesigner.com/studio/ (and on its own *.workers.dev
+ * root). Strips the `/studio` prefix before resolving static assets or R2
+ * objects:
+ *
+ *   /studio              -> 308 /studio/
+ *   /studio/             -> /anime-people.html (People is the default tab)
+ *   /studio/people       -> 308 /studio/
+ *   /studio/trains       -> 308 /studio/trains.html
+ *   /studio/sounds       -> 308 /studio/sounds.html
+ *   /studio/anime-people/*       -> R2 bucket `STUDIO_ASSETS` (key: `anime-people/*`)
+ *   /studio/train-unity-models/* -> R2 bucket `STUDIO_ASSETS` (key: `train-unity-models/*`)
+ *   everything else      -> Worker Static Assets (`model/dist-studio/`)
+ */
+
+const R2_PREFIXES = ['/anime-people/', '/train-unity-models/'];
+
+const MIME_BY_EXT = {
+  '.bin': 'application/octet-stream',
+  '.glb': 'model/gltf-binary',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+};
+
+function contentTypeForKey(key, r2ContentType) {
+  if (r2ContentType && r2ContentType !== 'application/octet-stream') return r2ContentType;
+  const dot = key.lastIndexOf('.');
+  if (dot >= 0) {
+    const ext = key.slice(dot).toLowerCase();
+    if (MIME_BY_EXT[ext]) return MIME_BY_EXT[ext];
+  }
+  return r2ContentType || 'application/octet-stream';
+}
+
+function isR2AssetPath(pathname) {
+  return R2_PREFIXES.some(prefix => pathname.startsWith(prefix));
+}
+
+function normalizeR2Key(pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  const stripped = decoded.replace(/^\/+/, '');
+  if (!stripped || stripped.includes('..') || stripped.includes('\\')) return null;
+  return stripped;
+}
+
+async function serveFromR2(request, bucket, key, hasVersionQuery) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+  }
+
+  const cacheControl = hasVersionQuery
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=86400';
+
+  if (request.method === 'HEAD') {
+    const head = await bucket.head(key);
+    if (!head) return new Response('Not Found', { status: 404 });
+    const headers = new Headers();
+    head.writeHttpMetadata?.(headers);
+    headers.set('Content-Type', contentTypeForKey(key, head.httpMetadata?.contentType));
+    headers.set('Content-Length', String(head.size));
+    headers.set('Accept-Ranges', 'bytes');
+    headers.set('Cache-Control', cacheControl);
+    if (head.httpEtag) headers.set('ETag', head.httpEtag);
+    return new Response(null, { status: 200, headers });
+  }
+
+  const obj = await bucket.get(key, {
+    onlyIf: request.headers,
+    range: request.headers,
+  });
+  if (!obj) return new Response('Not Found', { status: 404 });
+
+  const headers = new Headers();
+  obj.writeHttpMetadata?.(headers);
+  headers.set('Content-Type', contentTypeForKey(key, obj.httpMetadata?.contentType));
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Cache-Control', cacheControl);
+  if (obj.httpEtag) headers.set('ETag', obj.httpEtag);
+
+  // Conditional request matched (e.g. If-None-Match) — R2 returns object without body
+  if (!('body' in obj) || obj.body == null) {
+    return new Response(null, { status: 304, headers });
+  }
+
+  if (obj.range && typeof obj.range.offset === 'number' && typeof obj.range.length === 'number') {
+    const start = obj.range.offset;
+    const end = start + obj.range.length - 1;
+    headers.set('Content-Range', `bytes ${start}-${end}/${obj.size}`);
+    headers.set('Content-Length', String(obj.range.length));
+    return new Response(obj.body, { status: 206, headers });
+  }
+
+  headers.set('Content-Length', String(obj.size));
+  return new Response(obj.body, { status: 200, headers });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const prefix = env.ASSET_PREFIX ?? '';
+    const mine = prefix !== '' && (url.pathname === prefix || url.pathname.startsWith(prefix + '/'));
+
+    let rest = mine ? url.pathname.slice(prefix.length) : url.pathname;
+    const base = mine ? prefix : '';
+
+    // Bare /studio or /studio/index.html -> /studio/ so relative `./assets/...` resolve cleanly.
+    if (rest === '' || rest === '/index.html') {
+      url.pathname = base + '/';
+      return Response.redirect(url.toString(), 308);
+    }
+
+    // Friendly tab aliases
+    if (rest === '/people' || rest === '/people/') {
+      url.pathname = base + '/';
+      return Response.redirect(url.toString(), 308);
+    }
+    if (rest === '/trains' || rest === '/trains/') {
+      url.pathname = base + '/trains.html';
+      return Response.redirect(url.toString(), 308);
+    }
+    if (rest === '/sounds' || rest === '/sounds/') {
+      url.pathname = base + '/sounds.html';
+      return Response.redirect(url.toString(), 308);
+    }
+
+    // Default studio root serves People (anime-people.html)
+    if (rest === '/') {
+      rest = '/anime-people.html';
+    }
+
+    // Heavy 3D binaries & textures are served from Cloudflare R2
+    if (isR2AssetPath(rest) && env.STUDIO_ASSETS) {
+      const key = normalizeR2Key(rest);
+      if (!key) return new Response('Bad Request', { status: 400 });
+      return serveFromR2(request, env.STUDIO_ASSETS, key, url.searchParams.has('v'));
+    }
+
+    url.pathname = rest;
+    return env.ASSETS.fetch(new Request(url, request));
+  },
+};

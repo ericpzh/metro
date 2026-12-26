@@ -136,7 +136,7 @@ export function createBlenderCompareBoard({
   }
 
   async function refresh() {
-    const res = await fetch('/api/blender/catalog', { cache: 'no-store' });
+    const res = await fetch('./api/blender/catalog', { cache: 'no-store' });
     if (!res.ok) throw new Error(`Blender catalog HTTP ${res.status}`);
     catalog = await res.json();
     onCatalogUpdated?.(catalog);
@@ -150,7 +150,7 @@ export function createBlenderCompareBoard({
     exportingKey = key;
     render();
     try {
-      const res = await fetch('/api/blender/export', {
+      const res = await fetch('./api/blender/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, id }),

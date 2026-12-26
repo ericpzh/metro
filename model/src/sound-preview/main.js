@@ -55,6 +55,7 @@ function drawMixer(){
 }
 drawMixer();$('reset').onclick=()=>{mix=sanitizeMix(null);drawMixer();persist();};
 $('settings-toggle').onclick=()=>{const hidden=$('settings').hidden=!$('settings').hidden;$('settings-toggle').setAttribute('aria-expanded',String(!hidden));document.querySelector('.workspace').classList.toggle('settings-hidden',hidden);};
+document.querySelectorAll('.page-switch a').forEach(link=>link.addEventListener('click',()=>{document.querySelectorAll('.page-switch a').forEach(a=>a.classList.toggle('active',a===link));}));
 $('effects').innerHTML=effects.map(({name,icon,hint,label},i)=>`<article class="effect"><button class="effect-play" data-effect="${i}" aria-label="Play ${name}"><span>${icon}</span>${name} <small>▶</small></button><p>${hint}</p><div class="chosen-sound">${label}</div></article>`).join('');
 async function effect(i){
  const epoch=audio.epoch;await ready();if(epoch!==audio.epoch)return;await audio.play(effects[i].file,'effects',{epoch});

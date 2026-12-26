@@ -1,0 +1,40 @@
+{
+  // Station Designer — the public Studio showcase (People, Trains, Sound studio).
+  // Deployed as its own Worker on stationdesigner.com/studio*, separate from
+  // the art site (`metro`) and the game (`metro-game`).
+  //
+  //   stationdesigner.com/studio     (redirects 308 -> /studio/)
+  //   stationdesigner.com/studio/*   (People default, Trains, Sound studio)
+  //
+  // Lightweight HTML/JS/CSS/audio (~18 MB) ship via Worker Static Assets from
+  // `./dist-studio` (built by `npm run build:studio`). Heavy 3D binaries
+  // (`anime-people/*` and `train-unity-models/*`, ~1.2 GB total) are synced to
+  // Cloudflare R2 via `npm run sync:studio:r2` and served through the Worker.
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "metro-studio",
+  "compatibility_date": "2026-09-29",
+
+  "routes": [
+    { "pattern": "stationdesigner.com/studio", "zone_name": "stationdesigner.com" },
+    { "pattern": "stationdesigner.com/studio/*", "zone_name": "stationdesigner.com" }
+  ],
+
+  "main": "./worker/index.js",
+
+  "assets": {
+    "directory": "./dist-studio",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+
+  "r2_buckets": [
+    {
+      "binding": "STUDIO_ASSETS",
+      "bucket_name": "stationdesigner-studio-assets"
+    }
+  ],
+
+  "vars": {
+    "ASSET_PREFIX": "/studio"
+  }
+}
