@@ -778,15 +778,34 @@ export function resolveLabContact(actionId, time, rig, equipment, spec, handSuff
   }
 
   if (actionId === 'Lift') {
+    const floorY = 0.1015;
+    const baseZ = -0.10;
+    const side = defaultSide ?? 1;
     const amount = ease(0.15, 0.9, time) * ease(7.8, 6.8, time);
     const press = ease(1.1, 1.45, time) * ease(2.3, 1.9, time);
-    // LiftModel panel in interaction-equipment.js sits at (0.42, 1.12, 0.59), buttons face -Z
-    const tip = new T.Vector3(0.42, isChild ? 1.04 : 1.12, 0.555);
-    const dir = new T.Vector3(0.25, 0, 1).normalize();
-    rig.root.position.set(lerp(0, 0.14, amount), 0, lerp(0, 0.16, amount));
-    const target = tip.clone().addScaledVector(dir, -0.035 * (1 - press));
-    // Panel is on +X (character's Left side in RH)
-    return { mode: 'button', side: defaultSide ?? 1, target, direction: dir, amount };
+    if (side > 0) {
+      // Main Car Operating Panel on +X cabin wall beside the front glass door (lift shifted to z = -0.35).
+      // Adult presses floor button '2' (wy = 1.46); child presses lower door button (wy = 1.08).
+      const tip = new T.Vector3(0.662, isChild ? 1.08 : 1.46, 0.205);
+      const dir = new T.Vector3(0.90, 0, 0.44).normalize();
+      rig.root.position.set(
+        lerp(0, isChild ? 0.24 : 0.20, amount),
+        floorY,
+        lerp(baseZ, isChild ? -0.02 : -0.05, amount)
+      );
+      const target = tip.clone().addScaledVector(dir, -0.04 * (1 - press));
+      return { mode: 'button', side: 1, target, direction: dir, amount };
+    }
+    // Tilted accessible operating panel on -X cabin wall.
+    const tip = new T.Vector3(-0.609, 1.075, -0.10);
+    const dir = new T.Vector3(-0.90, -0.38, 0.22).normalize();
+    rig.root.position.set(
+      lerp(0, isChild ? -0.20 : -0.18, amount),
+      floorY,
+      lerp(baseZ, isChild ? -0.20 : -0.22, amount)
+    );
+    const target = tip.clone().addScaledVector(dir, -0.04 * (1 - press));
+    return { mode: 'button', side: -1, target, direction: dir, amount };
   }
 
   if (

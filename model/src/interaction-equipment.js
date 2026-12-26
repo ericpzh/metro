@@ -10,6 +10,8 @@ import {CubicleModel} from '../../game/src/render/models/pieces/CubicleModel.ts'
 import {DoorModel} from '../../game/src/render/models/pieces/DoorModel.ts';
 import {EscalatorModel} from '../../game/src/render/models/pieces/EscalatorModel.ts';
 import {LiftModel} from '../../game/src/render/models/pieces/LiftModel.ts';
+import {animateLift} from '../../game/src/render/models/pieces/LiftDetail.ts';
+import {setDoors,setDoorsSides} from '../../game/src/render/models/pieces/TrainModel.ts';
 import {PsdModel} from '../../game/src/render/models/pieces/PsdModel.ts';
 import {DeskModel} from '../../game/src/render/models/pieces/DeskModel.ts';
 import {BinModel} from '../../game/src/render/models/pieces/BinModel.ts';
@@ -25,17 +27,18 @@ import {smooth,interactionFrame} from './animation/interactions.js';
 export function createInteractionEquipment(scene,{softBody=false}={}){
  const mats=createModelMaterials(),ctx={mats,preview:true,data:{name:'Model station',modules:[],cells:[],lines:[]},trackCells:new Set(),finish:()=>mats.steel,owned:[]};
  const root=new THREE.Group();scene.add(root);
- let current,gate,door,doorRest,water,escalator,rail,seatSurface,washStep,seatStep;
+ let current,gate,door,doorRest,water,escalator,rail,lift,seatSurface,washStep,seatStep;
  function clear(){
   const geometries=new Set(),materials=new Set(ctx.owned),textures=new Set();ctx.owned.length=0;
   root.traverse(n=>{if(!n.isMesh)return;geometries.add(n.geometry);for(const m of Array.isArray(n.material)?n.material:[n.material])if(!Object.values(mats).includes(m)){materials.add(m);if(m.map)textures.add(m.map)}});
-  geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m.map)textures.add(m.map);m.dispose()});textures.forEach(t=>t.dispose());root.clear();gate=door=water=escalator=rail=seatSurface=washStep=seatStep=null;
+  geometries.forEach(g=>g.dispose());materials.forEach(m=>{if(m.map)textures.add(m.map);m.dispose()});textures.forEach(t=>t.dispose());root.clear();gate=door=water=escalator=rail=lift=seatSurface=washStep=seatStep=null;
  }
- function build(Builder,type,cfg={},position=[0,0,.85],rotation=Math.PI){
+ function build(Builder,type,cfg={},position=[0,0,.85],rotation=Math.PI,options={}){
   const mod={id:'interaction-preview',type,x:0,y:0,z:-1,rot:0,w:1,h:1,cfg,from:{x:0,y:0,z:-1},to:{x:3,y:0,z:0}};
-  if(type==='lift')mod.to={x:0,y:0,z:4};
+  if(type==='lift'){mod.z=0;mod.from={x:0,y:0,z:0};mod.to={x:0,y:0,z:6};}
   if(type==='platform-edge'){mod.w=3;mod.cfg={side:'left',psd:'half',...cfg};}
-  const object=new Builder(ctx).build(mod);object.position.set(0,0,0);
+  const buildCtx=options.preview===undefined?ctx:{...ctx,preview:options.preview};
+  const object=new Builder(buildCtx).build(mod);object.position.set(0,0,0);
   const axes=new THREE.Group();axes.rotation.x=-Math.PI/2;axes.add(object);
   const placed=new THREE.Group();placed.add(axes);placed.rotation.y=rotation;placed.position.set(...position);root.add(placed);return object;
  }
@@ -66,11 +69,11 @@ export function createInteractionEquipment(scene,{softBody=false}={}){
   }
   if(id==='escalator'){escalator=build(EscalatorModel,'escalator',{width:1,dir:'up'},[0,0,0],-Math.PI/2);escalator.children.filter(n=>n.material===mats.ledGreen).forEach(n=>n.visible=false);root.updateMatrixWorld(true);rail=escalator.children.filter(n=>n.material===mats.handrail&&n.geometry.parameters?.width>1).find(n=>n.getWorldPosition(new THREE.Vector3()).x>0);}
   if(id==='lift'){
-   const lift=build(LiftModel,'lift',{style:'steel',stops:[-1,4]},[0,0,.85]);
-   // Inspect the cabin through its outer shell.
-   lift.traverse(n=>{if(n.isMesh&&(n.geometry.parameters?.depth>2.5||n.name.includes('door-leaf')))n.visible=false});
-   const panel=box(.16,.42,.035,0x343b45);panel.position.set(.42,1.12,.59);root.add(panel);
-   for(let i=0;i<4;i++){const button=box(.045,.045,.015,i===1?0x79c2a4:0xd2d7d9);button.position.set((i%2-.5)*.065,Math.floor(i/2)*.08-.04,-.025);panel.add(button);}
+   // Glass lift with a real landing at z = 0 (virtual street floor) and both
+   // telescoping landing + cabin glass doors facing +Z toward the camera.
+   lift=build(LiftModel,'lift',{style:'glass',rises:[3,3]},[0,0,-.35],0,{preview:false});
+   setDoorsSides(lift,0,1);
+   for(const landing of lift.userData.liftLandings??[])setDoors(landing,1);
   }
   if(id==='queue'){const psd=build(PsdModel,'platform-edge',{},[-1,0,1.4]);psd.position.z=-1;}
   if(id==='stairs-up'||id==='stairs-down'){
@@ -130,7 +133,7 @@ export function createInteractionEquipment(scene,{softBody=false}={}){
   }
   if(id==='wash'&&dimensions&&washStep){washStep.visible=dimensions.y<.9;return {washStepHeight:washStep.visible?.28:0};}
   if(id==='door'&&dimensions){root.updateMatrixWorld(true);let thresholdHeight=0;root.traverseVisible(n=>{if(!n.isMesh||n.geometry.type!=='BoxGeometry')return;const b=new THREE.Box3().setFromObject(n);if(b.max.y<.15&&b.min.x<-.2&&b.max.x>.2)thresholdHeight=Math.max(thresholdHeight,b.max.y)});return {thresholdHeight};}
-  if(id==='lift'&&dimensions){root.updateMatrixWorld(true);let floorHeight=0;root.traverseVisible(n=>{if(!n.isMesh||n.geometry.type!=='BoxGeometry')return;const b=new THREE.Box3().setFromObject(n);if(b.max.y<.30&&b.min.x<-.12&&b.max.x>.12&&b.min.z<.12&&b.max.z>0)floorHeight=Math.max(floorHeight,b.max.y)});return {floorHeight};}
+  if(id==='lift')return {floorHeight:.1015};
   if(id!=='escalator'||!rail)return {};
   t=interactionFrame(id,t).t;
   root.updateMatrixWorld(true);
@@ -163,6 +166,13 @@ export function createInteractionEquipment(scene,{softBody=false}={}){
   if(gate)setGateWing(gate,smooth(3.5,4.5,t)*(1-smooth(7,7.8,t)));
   if(door)door.rotation.z=doorRest+(softBody?1.4:-1.4)*smooth(2,4,t)*(1-smooth(7.5,9,t));
   if(water)water.visible=t>2&&t<8;
-
+  if(lift){
+   // Doors start open while the passenger selects a floor, close for the ride,
+   // and reopen cleanly on arrival.
+   const open=1-smooth(2.6,4.2,t)*(1-smooth(6.6,8.2,t));
+   animateLift(lift,0,t>4.2&&t<6.6?1:0);
+   setDoorsSides(lift,0,open);
+   for(const landing of lift.userData.liftLandings??[])setDoors(landing,open);
+  }
  }};
 }
