@@ -252,21 +252,40 @@ function attachBlenderMiddleware(server){
  });
 }
 
+function rewriteStudioRoute(req, res, next) {
+ const raw = req.url || '/';
+ const qIdx = raw.indexOf('?');
+ const pathname = qIdx >= 0 ? raw.slice(0, qIdx) : raw;
+ const search = qIdx >= 0 ? raw.slice(qIdx) : '';
+
+ if (pathname === '/en' || pathname === '/en/index.html') {
+  res.statusCode = 308;
+  res.setHeader('Location', '/en/' + search);
+  res.end();
+  return;
+ }
+ if (pathname === '/' || pathname === '/en/') {
+  req.url = '/anime-people.html' + search;
+  next();
+  return;
+ }
+ if (pathname.startsWith('/en/')) {
+  req.url = pathname.slice(3) + search;
+  next();
+  return;
+ }
+ next();
+}
+
 const rootToPeople={
  name:'root-to-people',
  configureServer(server){
+  server.middlewares.use(rewriteStudioRoute);
   attachBlenderMiddleware(server);
-  server.middlewares.use((req,_res,next)=>{
-   if(req.url==='/'||req.url?.startsWith('/?'))req.url='/anime-people.html'+req.url.slice(1);
-   next();
-  });
  },
  configurePreviewServer(server){
+  server.middlewares.use(rewriteStudioRoute);
   attachBlenderMiddleware(server);
-  server.middlewares.use((req,_res,next)=>{
-   if(req.url==='/'||req.url?.startsWith('/?'))req.url='/anime-people.html'+req.url.slice(1);
-   next();
-  });
  },
 };
 export default defineConfig({

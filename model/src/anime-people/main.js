@@ -24,6 +24,49 @@ import {
   createBlenderCompareBoard,
   resolveBlenderOverridesForSpec,
 } from './blender-compare.js';
+import { initStudioChrome, setText, t } from '../studio-i18n.js';
+
+initStudioChrome('people');
+function applyPeopleLocale() {
+  setText('[data-page-view="studio"]', '3D 预览', 'Live 3D Studio');
+  setText('[data-person-type="passenger"]', '乘客', 'Passenger');
+  setText('[data-person-type="staff"]', '员工', 'Staff');
+  setText('#randomize', '随机', 'Random');
+  setText('label[for="body"]', '体型', 'Body');
+  setText('label[for="outfit"]', '服装', 'Outfit');
+  setText('label[for="bag"]', '包袋', 'Bag');
+  setText('label[for="city"]', '城市', 'City');
+  setText('label[for="role"]', '岗位', 'Role');
+  setText('label[for="haircut"]', '发型', 'Hairstyle');
+  setText('label[for="motion"]', '动作', 'Action');
+  setText('label[for="hand-mode"]', '惯用手', 'Handedness');
+  setText('[data-quick-action="Idle"]', '站立', 'Idle');
+  setText('[data-quick-action="Walk"]', '行走', 'Walk');
+  setText('[data-quick-action="WalkFast"]', '快走', 'Fast');
+  setText('[data-quick-action="Sit"]', '坐姿', 'Sit');
+  setText('[data-quick-action="StairsUp"]', '楼梯', 'Stairs');
+  setText('[data-model-source="current"]', '正式版', 'Shipped (In-Game)');
+  setText('[data-model-source="blender"]', '暂存版', 'Staging (.preview)');
+  setText('[data-model-source="side-by-side"]', '并排对比', 'Side-by-Side 3D');
+  setText('[data-focus="full"]', '全身', 'Full');
+  setText('[data-focus="head"]', '头部', 'Head');
+  setText('[data-focus="torso"]', '上身', 'Torso');
+  setText('[data-focus="hands"]', '手部', 'Hands');
+  setText('[data-focus="legs"]', '腿部', 'Legs');
+  setText('[data-angle="0"]', '正面', 'Front');
+  setText('[data-angle="0.65"]', '四分之三', '3/4');
+  setText('[data-angle="1.57"]', '侧面', 'Side');
+  setText('[data-angle="3.14"]', '背面', 'Back');
+  setText('#turntable', '旋转', 'Spin');
+  setText('#play', '暂停', 'Pause');
+  setText('#reset', '重置', 'Reset');
+  setText('.pb-label', '速度', 'Speed');
+  const toggleSpans = document.querySelectorAll('.pb-toggles .toggle-chip span');
+  if (toggleSpans[0]) toggleSpans[0].textContent = t('设备', 'Equip');
+  if (toggleSpans[1]) toggleSpans[1].textContent = t('描边', 'Outline');
+  if (toggleSpans[2]) toggleSpans[2].textContent = t('骨骼', 'Rig');
+}
+applyPeopleLocale();
 
 const $ = s => document.querySelector(s);
 const view = $('#view');
@@ -280,14 +323,14 @@ function syncUiFromSpec() {
     const allowedCuts = eligibleStaffCuts(manifest, spec.body, spec.role, Boolean(info?.hasHat));
     hairEl.replaceChildren(...allowedCuts.map(i => {
       const code = `${sexPrefix}${String(i + 1).padStart(2, '0')}`;
-      const mark = showStagingMarks && stagedHairs.has(code) ? '✦ ' : '';
+      const mark = showStagingMarks && stagedHairs.has(code) ? '* ' : '';
       return new Option(`${mark}${labels[i]}`, String(i));
     }));
     if (!allowedCuts.includes(spec.cutIndex)) spec.cutIndex = allowedCuts[0];
   } else {
     hairEl.replaceChildren(...labels.map((lbl, i) => {
       const code = `${sexPrefix}${String(i + 1).padStart(2, '0')}`;
-      const mark = showStagingMarks && stagedHairs.has(code) ? '✦ ' : '';
+      const mark = showStagingMarks && stagedHairs.has(code) ? '* ' : '';
       return new Option(`${mark}${lbl}`, String(i));
     }));
   }
@@ -313,7 +356,7 @@ function syncUiFromSpec() {
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
     const outfitEl = $('#outfit');
     outfitEl.replaceChildren(...eligible.map(o => {
-      const mark = showStagingMarks && stagedOutfits.has(o.id) ? '✦ ' : '';
+      const mark = showStagingMarks && stagedOutfits.has(o.id) ? '* ' : '';
       return new Option(`${mark}${o.label}`, o.id);
     }));
     if (!eligible.some(o => o.id === spec.outfitId)) spec.outfitId = eligible[0].id;
@@ -345,7 +388,7 @@ function syncUiFromSpec() {
       (CITY_LABELS[a] ?? a).localeCompare(CITY_LABELS[b] ?? b, undefined, { sensitivity: 'base' })
     );
     cityEl.replaceChildren(...sortedCities.map(c => {
-      const mark = showStagingMarks && stagedStaff.has(`${c}-${spec.role}`) ? '✦ ' : '';
+      const mark = showStagingMarks && stagedStaff.has(`${c}-${spec.role}`) ? '* ' : '';
       return new Option(`${mark}${CITY_LABELS[c] ?? c}`, c);
     }));
     cityEl.value = spec.city;
@@ -355,7 +398,7 @@ function syncUiFromSpec() {
       a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
     );
     roleEl.replaceChildren(...sortedRoles.map(r => {
-      const mark = showStagingMarks && stagedStaff.has(`${spec.city}-${r.key}`) ? '✦ ' : '';
+      const mark = showStagingMarks && stagedStaff.has(`${spec.city}-${r.key}`) ? '* ' : '';
       return new Option(`${mark}${r.label}`, r.key);
     }));
     roleEl.value = spec.role;
@@ -815,19 +858,19 @@ $('#hand-mode').onchange = e => {
 
 $('#timeline').oninput = e => {
   playing = false;
-  $('#play').textContent = '▶ Play';
+  $('#play').textContent = t('播放', 'Play');
   playTime = Number(e.target.value);
   poseCurrent();
 };
 $('#speed').onchange = e => { speed = Number(e.target.value); };
 const togglePlay = () => {
   playing = !playing;
-  $('#play').textContent = playing ? '⏸ Pause' : '▶ Play';
+  $('#play').textContent = playing ? t('暂停', 'Pause') : t('播放', 'Play');
 };
 $('#play').onclick = togglePlay;
 const stepFrame = delta => {
   playing = false;
-  $('#play').textContent = '▶ Play';
+  $('#play').textContent = t('播放', 'Play');
   const maxT = Number($('#timeline').max) || 1;
   playTime = (((playTime + delta) % maxT) + maxT) % maxT;
   poseCurrent();

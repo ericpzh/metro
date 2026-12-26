@@ -1,5 +1,68 @@
 import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
 import { createWorkbenchController } from './workbench.js';
+import { initStudioChrome, setText, t } from '../studio-i18n.js';
+
+initStudioChrome('trains');
+function applyTrainsLocale() {
+  setText('[data-page-view="studio"]', '3D 预览', 'Live 3D Studio');
+  const labels = document.querySelectorAll('aside .ctrl-head label');
+  const labelMap = [
+    ['车型', 'Stock Class'],
+    ['编组模式', 'Assembly'],
+    ['模块', 'Module'],
+    ['受流方式', 'Power'],
+    ['精细度', 'LOD Tier'],
+    ['线路涂装色', 'Line Livery'],
+    ['检查辅助', 'Inspection'],
+  ];
+  labels.forEach((el, i) => {
+    if (labelMap[i]) el.textContent = t(labelMap[i][0], labelMap[i][1]);
+  });
+  setText('[data-stock="SHARED"]', '通用', 'Shared');
+  setText('[data-assembly="single"]', '单模块', 'Single Module');
+  setText('[data-assembly="consist"]', '三节编组', '3-Car Consist');
+  setText('[data-power="catenary"]', '受电弓', 'Catenary (Pantograph)');
+  setText('[data-power="third-rail"]', '第三轨', 'Third Rail');
+  setText('[data-tier="high"]', '高模', 'High');
+  setText('[data-tier="balanced"]', '均衡', 'Balanced');
+  setText('[data-tier="low"]', '低模', 'Low');
+  setText('[data-source="staging"]', '暂存 (Blender)', 'Staging (Blender)');
+  setText('[data-source="shipped"]', '正式版 (Unity)', 'Shipped (Unity)');
+  setText('[data-source="compare"]', '并排对比', 'Side-by-Side 3D');
+  setText('#btn-refresh', '重载', 'Reload');
+  setText('#btn-snapshot', '截图', 'Snapshot');
+  setText('#btn-reset-cam', '重置视角', 'Reset');
+  setText('[data-cam="cab-nose"]', '车头', 'Cab');
+  setText('[data-cam="overview"]', '全列', 'Overview');
+  setText('[data-cam="side"]', '侧视', 'Side');
+  setText('[data-cam="driver-door"]', '司机门', 'Crew Door');
+  setText('[data-cam="driver-cab"]', '驾驶室', 'Driver Cab');
+  setText('[data-cam="doorway"]', '车门', 'Door');
+  setText('[data-cam="interior"]', '客舱', 'Interior');
+  setText('[data-cam="bogie"]', '转向架', 'Bogie');
+  setText('[data-cam="pantograph"]', '受电弓', 'Panto');
+  setText('[data-cam="gangway"]', '贯通道', 'Gangway');
+  setText('[data-cam="coupler"]', '重联', 'Coupler');
+  setText('#door-play', '开关门', 'Doors');
+  setText('#door-close', '关闭', 'Closed');
+  setText('#door-plug', '塞拉 18%', 'Plug 18%');
+  setText('#door-open', '全开', 'Open');
+  setText('[data-bank="plus"]', '+Y 站台侧', '+Y Platform');
+  setText('[data-bank="minus"]', '-Y 非站台侧', '-Y Offside');
+  setText('[data-bank="both"]', '两侧', 'Both');
+  setText('#dlg-close', '关闭', 'Close');
+  const setCheckText = (id, zh, en) => {
+    const input = document.getElementById(id);
+    if (input?.parentElement) {
+      input.parentElement.lastChild.textContent = ' ' + t(zh, en);
+    }
+  };
+  setCheckText('chk-guides', '轨道与站台', 'Track & Platform');
+  setCheckText('chk-cutaway', '剖切车顶', 'Cutaway Roof');
+  setCheckText('chk-wireframe', '线框', 'Wireframe');
+  setCheckText('chk-dark', '深色背景', 'Dark Studio');
+}
+applyTrainsLocale();
 
 const LINE_SWATCHES = [
   { label: 'GZ L1 Yellow', hex: '#edcf3b' },
@@ -519,14 +582,14 @@ playBtn.onclick = () => {
   if (state.doorPlaying) {
     state.doorDir = state.doorPhase >= 0.99 ? -1 : 1;
   }
-  playBtn.textContent = state.doorPlaying ? '⏸ Pause' : '▶ Doors';
+  playBtn.textContent = state.doorPlaying ? t('暂停', 'Pause') : t('开关门', 'Doors');
 };
-document.getElementById('door-close').onclick = () => { state.doorPlaying = false; playBtn.textContent = '▶ Doors'; state.doorPhase = 0; updateDoorPhaseUI(); };
-document.getElementById('door-plug').onclick = () => { state.doorPlaying = false; playBtn.textContent = '▶ Doors'; state.doorPhase = 0.18; updateDoorPhaseUI(); };
-document.getElementById('door-open').onclick = () => { state.doorPlaying = false; playBtn.textContent = '▶ Doors'; state.doorPhase = 1; updateDoorPhaseUI(); };
+document.getElementById('door-close').onclick = () => { state.doorPlaying = false; playBtn.textContent = t('开关门', 'Doors'); state.doorPhase = 0; updateDoorPhaseUI(); };
+document.getElementById('door-plug').onclick = () => { state.doorPlaying = false; playBtn.textContent = t('开关门', 'Doors'); state.doorPhase = 0.18; updateDoorPhaseUI(); };
+document.getElementById('door-open').onclick = () => { state.doorPlaying = false; playBtn.textContent = t('开关门', 'Doors'); state.doorPhase = 1; updateDoorPhaseUI(); };
 document.getElementById('door-scrub').addEventListener('input', e => {
   state.doorPlaying = false;
-  playBtn.textContent = '▶ Doors';
+  playBtn.textContent = t('开关门', 'Doors');
   state.doorPhase = parseFloat(e.target.value);
   updateDoorPhaseUI();
 });

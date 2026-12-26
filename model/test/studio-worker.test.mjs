@@ -58,9 +58,14 @@ test('studio worker redirects bare /studio and friendly tab aliases', async () =
   const cases = [
     ['https://stationdesigner.com/studio', 'https://stationdesigner.com/studio/'],
     ['https://stationdesigner.com/studio/index.html', 'https://stationdesigner.com/studio/'],
+    ['https://stationdesigner.com/studio/en', 'https://stationdesigner.com/studio/en/'],
+    ['https://stationdesigner.com/studio/en/index.html', 'https://stationdesigner.com/studio/en/'],
     ['https://stationdesigner.com/studio/people', 'https://stationdesigner.com/studio/'],
+    ['https://stationdesigner.com/studio/en/people', 'https://stationdesigner.com/studio/en/'],
     ['https://stationdesigner.com/studio/trains', 'https://stationdesigner.com/studio/trains.html'],
+    ['https://stationdesigner.com/studio/en/trains', 'https://stationdesigner.com/studio/en/trains.html'],
     ['https://stationdesigner.com/studio/sounds/', 'https://stationdesigner.com/studio/sounds.html'],
+    ['https://stationdesigner.com/studio/en/sounds/', 'https://stationdesigner.com/studio/en/sounds.html'],
   ];
 
   for (const [input, expected] of cases) {
@@ -70,12 +75,20 @@ test('studio worker redirects bare /studio and friendly tab aliases', async () =
   }
 });
 
-test('studio worker serves People as default at /studio/ and workers.dev root', async () => {
+test('studio worker serves People as default at /studio/, /studio/en/, and workers.dev root', async () => {
   const { env, seenAssets } = makeMockEnv();
 
   const r1 = await worker.fetch(new Request('https://stationdesigner.com/studio/'), env);
   assert.equal(r1.status, 200);
   assert.equal(await r1.text(), 'ASSET:/anime-people.html');
+
+  const rEn = await worker.fetch(new Request('https://stationdesigner.com/studio/en/'), env);
+  assert.equal(rEn.status, 200);
+  assert.equal(await rEn.text(), 'ASSET:/anime-people.html');
+
+  const rEnTrains = await worker.fetch(new Request('https://stationdesigner.com/studio/en/trains.html'), env);
+  assert.equal(rEnTrains.status, 200);
+  assert.equal(await rEnTrains.text(), 'ASSET:/trains.html');
 
   const r2 = await worker.fetch(new Request('https://metro-studio.example.workers.dev/'), env);
   assert.equal(r2.status, 200);
@@ -85,7 +98,7 @@ test('studio worker serves People as default at /studio/ and workers.dev root', 
   assert.equal(r3.status, 200);
   assert.equal(await r3.text(), 'ASSET:/trains.html');
 
-  assert.deepEqual(seenAssets, ['/anime-people.html', '/anime-people.html', '/trains.html']);
+  assert.deepEqual(seenAssets, ['/anime-people.html', '/anime-people.html', '/trains.html', '/anime-people.html', '/trains.html']);
 });
 
 test('studio worker serves R2 assets with proper headers, HEAD, 304, and rejects traversal', async () => {

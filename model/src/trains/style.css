@@ -12,6 +12,11 @@ nav{display:flex;gap:18px;align-items:center;font-size:13px}
 nav a{color:#556b67}
 nav a.active{font-weight:600;color:#23574b;border-bottom:2px solid #376d60;padding-bottom:2px}
 .topbar-right{display:flex;align-items:center;gap:10px}
+.lang-switch{display:inline-flex;border:1px solid #c3d0c9;border-radius:6px;overflow:hidden;background:#fff;flex:0 0 auto}
+.lang-switch a{padding:5px 9px;font-size:12px;font-weight:500;color:#3d5451;border-right:1px solid #d7e0db;white-space:nowrap}
+.lang-switch a:last-child{border-right:0}
+.lang-switch a:hover:not(.active){background:#e0eee7}
+.lang-switch a.active{background:#2d6155;color:#fff;font-weight:600}
 
 .page-switch{display:inline-flex;border:1px solid #c3d0c9;border-radius:6px;overflow:hidden;background:#fff;flex:0 0 auto}
 .page-switch button{border:0;border-right:1px solid #d7e0db;border-radius:0;padding:6px 12px;font-size:12.5px;font-weight:500;background:#fff;color:#3d5451;display:inline-flex;align-items:center;gap:6px}

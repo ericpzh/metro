@@ -97,21 +97,21 @@ export function createWorkbenchController({ onSelectPart, onExportPart, onInspec
 
       const bExp = document.createElement('button');
       bExp.type = 'button';
-      bExp.textContent = '↻ Export';
+      bExp.textContent = 'Export';
       bExp.onclick = async () => {
         bExp.disabled = true;
         bExp.textContent = 'Exporting…';
-        try { await onExportPart(p.slug); } finally { bExp.disabled = false; bExp.textContent = '↻ Export'; }
+        try { await onExportPart(p.slug); } finally { bExp.disabled = false; bExp.textContent = 'Export'; }
       };
 
       const bAudit = document.createElement('button');
       bAudit.type = 'button';
-      bAudit.textContent = '🔍 Audit';
+      bAudit.textContent = 'Audit';
       bAudit.onclick = () => onInspectPart(p.slug);
 
       const bProm = document.createElement('button');
       bProm.type = 'button';
-      bProm.textContent = '⬆';
+      bProm.textContent = 'Promote';
       bProm.title = 'Promote GLB to Unity Generated/Models/';
       bProm.onclick = () => onPromotePart(p.slug);
 

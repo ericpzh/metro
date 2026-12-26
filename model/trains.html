@@ -40,7 +40,7 @@
             <button type="button" class="pill-btn" data-stock="C">C</button>
             <button type="button" class="pill-btn" data-stock="D">D</button>
             <button type="button" class="pill-btn" data-stock="L">L</button>
-            <button type="button" class="pill-btn" data-stock="SHARED">★</button>
+            <button type="button" class="pill-btn" data-stock="SHARED">Shared</button>
           </div>
         </div>
 
@@ -129,9 +129,9 @@
           </div>
           <p id="blender-status-summary" class="filter-summary">Scanning blender/trains/ &amp; staging…</p>
           <div class="bf-actions">
-            <button id="btn-reexport" type="button" title="Re-export active part from Blender 5.3 + render previews">↻ Export</button>
-            <button id="btn-inspect" type="button" title="Run headless Blender contract audit">🔍 Audit</button>
-            <button id="btn-promote" type="button" title="Promote validated GLB to Unity Generated/Models/">⬆ Promote</button>
+            <button id="btn-reexport" type="button" title="Re-export active part from Blender 5.3 + render previews">Export</button>
+            <button id="btn-inspect" type="button" title="Run headless Blender contract audit">Audit</button>
+            <button id="btn-promote" type="button" title="Promote validated GLB to Unity Generated/Models/">Promote</button>
           </div>
         </div>
       </aside>
@@ -145,9 +145,9 @@
           </div>
           <div class="stage-tools">
             <span id="stats-pill" class="meta-pill">Loading…</span>
-            <button id="btn-refresh" type="button" class="meta-btn" title="Reload GLBs from disk">↻ Reload</button>
-            <button id="btn-snapshot" type="button" class="meta-btn" title="Save viewport PNG snapshot">📷 Snapshot</button>
-            <button id="btn-reset-cam" type="button" class="meta-btn" title="Reset camera (R)">↺ Reset</button>
+            <button id="btn-refresh" type="button" class="meta-btn" title="Reload GLBs from disk">Reload</button>
+            <button id="btn-snapshot" type="button" class="meta-btn" title="Save viewport PNG snapshot">Snapshot</button>
+            <button id="btn-reset-cam" type="button" class="meta-btn" title="Reset camera (R)">Reset</button>
           </div>
         </div>
 
@@ -169,24 +169,24 @@
 
           <!-- Class 700/0 inspired floating camera preset bar -->
           <div class="cam-dock" id="cam-presets" role="group" aria-label="Camera inspection presets">
-            <button type="button" data-cam="cab-nose" class="active">🚆 车头 Cab</button>
-            <button type="button" data-cam="overview">📐 全列 Overview</button>
-            <button type="button" data-cam="side">📏 侧视 Side</button>
-            <button type="button" data-cam="driver-door">🚪 司机门 Crew</button>
-            <button type="button" data-cam="driver-cab">🎛 驾驶室 Driver Cab</button>
-            <button type="button" data-cam="doorway">↔ 车门 Door</button>
-            <button type="button" data-cam="interior">💺 客舱 Interior</button>
-            <button type="button" data-cam="bogie">⚙ 转向架 Bogie</button>
-            <button type="button" data-cam="pantograph">⚡ 受电弓 Panto</button>
-            <button type="button" data-cam="gangway">🔗 贯通道 Gangway</button>
-            <button type="button" data-cam="coupler">🔩 重联 Coupler</button>
+            <button type="button" data-cam="cab-nose" class="active">Cab</button>
+            <button type="button" data-cam="overview">Overview</button>
+            <button type="button" data-cam="side">Side</button>
+            <button type="button" data-cam="driver-door">Crew Door</button>
+            <button type="button" data-cam="driver-cab">Driver Cab</button>
+            <button type="button" data-cam="doorway">Door</button>
+            <button type="button" data-cam="interior">Interior</button>
+            <button type="button" data-cam="bogie">Bogie</button>
+            <button type="button" data-cam="pantograph">Panto</button>
+            <button type="button" data-cam="gangway">Gangway</button>
+            <button type="button" data-cam="coupler">Coupler</button>
           </div>
         </div>
 
         <!-- Docked Door & Animation Playback Bar -->
         <div class="playback-bar">
           <div class="pb-transport">
-            <button id="door-play" type="button" class="btn-primary pb-btn">▶ Doors</button>
+            <button id="door-play" type="button" class="btn-primary pb-btn">Doors</button>
             <button id="door-close" type="button" class="pb-icon" title="Snap closed (0.00)">Closed</button>
             <button id="door-plug" type="button" class="pb-icon" title="Plug-out phase (0.18)">Plug 18%</button>
             <button id="door-open" type="button" class="pb-icon" title="Snap fully open (1.00)">Open</button>
@@ -234,7 +234,7 @@
   <dialog id="modal-dlg">
     <div class="dlg-head">
       <strong id="dlg-title">Audit</strong>
-      <button id="dlg-close" type="button" class="meta-btn">✕ Close</button>
+      <button id="dlg-close" type="button" class="meta-btn">Close</button>
     </div>
     <div id="dlg-body" class="dlg-body"></div>
   </dialog>

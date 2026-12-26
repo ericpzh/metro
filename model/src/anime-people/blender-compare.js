@@ -248,8 +248,8 @@ export function createBlenderCompareBoard({
               : '<div class="bc-note">No local reference image mapped.</div>'}
           </div>
           <div class="bc-dec-bar">
-            <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="approve">✓ Approved</button>
-            <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="keep">⚑ Needs Polish</button>
+            <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="approve">Approved</button>
+            <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="hair:${esc(h.code)}" data-dec-val="keep">Needs Polish</button>
           </div>
         </div>
       </div>
@@ -338,8 +338,8 @@ export function createBlenderCompareBoard({
                   `).join('')}
                 </div>
                 <div class="bc-dec-bar">
-                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="approve">✓ Approved</button>
-                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="keep">⚑ Needs Polish</button>
+                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="approve">Approved</button>
+                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="outfit:${esc(o.id)}" data-dec-val="keep">Needs Polish</button>
                 </div>
               </div>
             </div>
@@ -489,8 +489,8 @@ export function createBlenderCompareBoard({
                   ` : ''}
                 </div>
                 <div class="bc-dec-bar">
-                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="approve">✓ Approved</button>
-                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="keep">⚑ Needs Polish</button>
+                  <button type="button" class="bc-dec ${dec === 'approve' ? 'active-approve' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="approve">Approved</button>
+                  <button type="button" class="bc-dec ${dec === 'keep' ? 'active-keep' : ''}" data-dec-id="staff:${esc(s.id)}" data-dec-val="keep">Needs Polish</button>
                 </div>
               </div>
 

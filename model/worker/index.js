@@ -121,17 +121,27 @@ export default {
       return Response.redirect(url.toString(), 308);
     }
 
-    // Friendly tab aliases
+    // English language pin: /studio/en or /studio/en/index.html -> 308 /studio/en/
+    if (rest === '/en' || rest === '/en/index.html') {
+      url.pathname = base + '/en/';
+      return Response.redirect(url.toString(), 308);
+    }
+
+    const english = rest.startsWith('/en/');
+    if (english) rest = rest.slice(3);
+    const langBase = base + (english ? '/en' : '');
+
+    // Friendly tab aliases (preserve /en when present)
     if (rest === '/people' || rest === '/people/') {
-      url.pathname = base + '/';
+      url.pathname = langBase + '/';
       return Response.redirect(url.toString(), 308);
     }
     if (rest === '/trains' || rest === '/trains/') {
-      url.pathname = base + '/trains.html';
+      url.pathname = langBase + '/trains.html';
       return Response.redirect(url.toString(), 308);
     }
     if (rest === '/sounds' || rest === '/sounds/') {
-      url.pathname = base + '/sounds.html';
+      url.pathname = langBase + '/sounds.html';
       return Response.redirect(url.toString(), 308);
     }
 

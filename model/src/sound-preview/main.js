@@ -4,6 +4,39 @@ import {EFFECTS as effects} from './effects.js';
 import {sanitizeMix, spatialMix} from './spatial.js';
 import {setupMusic} from './music.js';
 import {SPEEDS,TACTICS,sanitizeTactics,defaultTactics,ambientPolicy,trainPass} from './ambient.js';
+import {initStudioChrome,setText,t} from '../studio-i18n.js';
+
+initStudioChrome('sounds');
+function applySoundsLocale(){
+ const secLinks=document.querySelectorAll('.page-switch a');
+ const secCopy=[['交互音效','Interactions'],['环境声景','Ambience'],['背景音乐','Music'],['音频来源','Sources']];
+ secLinks.forEach((a,i)=>{if(secCopy[i])a.textContent=t(secCopy[i][0],secCopy[i][1]);});
+ setText('#settings-toggle','混音器','Mixer');
+ setText('.intro .eyebrow','车站的声音','THE SOUND OF A STATION');
+ setText('.intro h1','音效工坊','Sound Studio');
+ setText('.intro p:not(.eyebrow)','试听交互提示音、体验随视角变化的空间环境声，并预览背景音乐候选曲目。','Audition interaction cues, explore a camera-aware soundscape, and preview background music candidates.');
+ setText('#enable','开启音频','Enable audio');
+ setText('#stop','全部停止','Stop all');
+ setText('#status','音频未开启，准备好后点击开始。','Audio is off. Start when you’re ready.');
+ setText('#interactions .eyebrow','01 / 交互音效','01 / INTERACTIONS');
+ setText('#interactions h2','轻巧操作，清晰反馈。','Small actions, clear feedback.');
+ setText('#interactions .tag','6 组精选音效','6 selected sounds');
+ setText('#sequence','播放建造序列','Building sequence');
+ setText('#ambience-section .eyebrow','02 / 环境声景','02 / AMBIENCE');
+ setText('#ambience-section h2','从这里聆听车站。','Listen from here.');
+ setText('#ambience-section .tag','建议佩戴耳机','Headphones recommended');
+ setText('#replay-pass','重放列车进出站','Replay train pass');
+ setText('#ambience','播放场景','Play scene');
+ setText('#settings .eyebrow','混音器','MIXER');
+ setText('#settings h2','音量混合','Mix levels');
+ setText('#reset','重置混音','Reset mix');
+ setText('#music .eyebrow','03 / 背景音乐','03 / BACKGROUND MUSIC');
+ setText('#music h2','留白与空间感。','Room to build. Space to listen.');
+ setText('#music .tag','8 首候选配乐','8 music candidates');
+ setText('#library .eyebrow','04 / 音频来源','04 / THE COLLECTION');
+ setText('#library h2','开放素材与原始出处。','Open sounds. Known origins.');
+}
+applySoundsLocale();
 const $=id=>document.getElementById(id);
 const audio=new SoundEngine();
 const music=setupMusic({ready,engine:audio});
@@ -45,8 +78,8 @@ $('replay-pass').onclick=replayPass;
 $('replay-pass').before($('ambience'));
 function status(text){$('status').textContent=text;}
 function fail(error){status(`Audio unavailable: ${error.message}. Try Enable audio again.`);console.error(error);}
-async function ready(){await audio.enable(mix);$('enable').textContent='✓ Audio enabled';}
-$('enable').onclick=()=>ready().then(()=>status('Ready. Tap an interaction or play a scene.')).catch(fail);
+async function ready(){await audio.enable(mix);$('enable').textContent=t('音频已开启','Audio enabled');}
+$('enable').onclick=()=>ready().then(()=>status(t('就绪。点击任意交互音效或播放场景。','Ready. Tap an interaction or play a scene.'))).catch(fail);
 function persist(){try{localStorage.setItem('metro-sound-study',JSON.stringify(mix));}catch{}audio.apply(mix);}
 function drawMixer(){
  $('mixer').innerHTML=Object.entries(mix).map(([id,v])=>`<div class="mixer-row"><label class="mix-title"><input type="checkbox" data-enable="${id}" ${v.enabled?'checked':''}>${({master:'Master volume',effects:'Interaction effects',ambience:'Ambient sound',crowd:'Passengers',train:'Trains',traffic:'Traffic'})[id]}</label><output id="${id}-value">${Math.round(v.volume*100)}%</output><input aria-label="${id} volume" type="range" min="0" max="100" value="${v.volume*100}" data-volume="${id}"></div>`).join('');
@@ -64,7 +97,7 @@ async function effect(i){
 }
 $('effects').querySelectorAll('button').forEach(button=>button.onclick=()=>effect(Number(button.dataset.effect)).catch(fail));
 $('sequence').onclick=async()=>{const token=++sequenceRun;try{await ready();for(const i of [0,3,1,2,4,5]){if(token!==sequenceRun)return;await effect(i);await new Promise(r=>setTimeout(r,450));}}catch(error){fail(error);}};
-function stop(){++run;++sequenceRun;playing=false;starting=false;music.stop();audio.stop();$('ambience').textContent='▶ Play scene';status('All sounds stopped.');}
+function stop(){++run;++sequenceRun;playing=false;starting=false;music.stop();audio.stop();$('ambience').textContent=t('播放场景','Play scene');status(t('已停止所有声音。','All sounds stopped.'));}
 $('stop').onclick=stop;
 $('scenarios').innerHTML=scenarios.map((s,i)=>`<button data-scene="${i}" aria-pressed="${i===scene}">${s.name}</button>`).join('');
 $('scenarios').querySelectorAll('button').forEach(button=>button.onclick=()=>{
@@ -79,14 +112,14 @@ updateScene();
 $('ambience').onclick=async()=>{
  if(playing||starting){stop();return;}
  audio.stop();
- starting=true;const token=++run;$('ambience').textContent='■ Cancel loading';status('Loading local field recordings…');
+ starting=true;const token=++run;$('ambience').textContent=t('取消加载','Cancel loading');status(t('正在加载本地环境录音…','Loading local field recordings…'));
  try{
   await ready();if(token!==run)return;
   // Install only after every buffer is ready; cancellation cannot leak a late loop.
   await Promise.all(sources.map(s=>audio.load(s.file)));if(token!==run)return;
   for(const s of sources){const voice=await audio.ambient(s.file,s.id,policy(s.id));if(token!==run){voice?.stop();return;}}
   travel=0;
-  playing=true;starting=false;$('ambience').textContent='■ Stop scene';updateSpatial();status('Scene playing. Move the camera to change what you hear.');
+  playing=true;starting=false;$('ambience').textContent=t('停止场景','Stop scene');updateSpatial();status(t('场景播放中。拖动相机位置改变空间听感。','Scene playing. Move the camera to change what you hear.'));
  }catch(error){if(token===run){stop();fail(error);}}
 };
 const svgNS='http://www.w3.org/2000/svg';
