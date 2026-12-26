@@ -11,18 +11,14 @@ inventories, and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   separately. Run `npm run bench:editor-actions` (see
   [perf-benchmarks.md](perf-benchmarks.md)) for per-action captures under
   `.preview/perf/editor-actions/`. For real-click full-catalog placement,
-  movement (`+1 m` Move drop), and pick latencies on Tianhe Park (`b9059770`,
-  `high` / `native` FSR, `0×` & `1×`: `108/108` objects OK, `93` local / `15`
-  fallback; click→render P50 **`99.6 / 101.6 ms`**, P90 **`447.8 / 460.6 ms`**,
-  Max **`1,445.0 / 1,397.7 ms`**, Move pickup P50 **`81.5 / 82.5 ms`**, `+1 m` Move
-  drop P50 **`98.3 / 102.5 ms`**, and Eyedropper/Select pick P50 **`36.1 / 37.7 ms`**;
-  after adding `'glass'` to `EQUIPMENT_ONLY` and the `isZoneMetadataOnlyEdit` /
-  packed-key `Zones.ts` fast path, real-click Tianhe `paused` latency dropped to
-  `curtain-wall` **`139.7 ms`** (was `1,445.0 ms`; Move drop `919.6 → 121.8 ms`),
-  `room:store/toilet/office` **`39.7 / 61.5 / 59.7 ms`** (was `517–556 ms`,
-  `setStation 0.5–1.1 ms`), and `zone:unpaid/paid/none` **`55.6 / 55.7 / 31.5 ms`**
-  (was `465–530 ms`, `setStation 0.6–0.8 ms`)), see
-  [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
+  movement (`+1 m` Move drop), and pick latencies on Tianhe Park (`b822999c`,
+  `high` / `native` FSR, `0×` & `1×`: `108/108` objects OK, `99` local / `9`
+  fallback; click→render P50 **`142.0 / 140.8 ms`**, P90 **`479.1 / 448.0 ms`**,
+  Max **`923.8 / 810.9 ms`** — all `< 1,000 ms`, with `curtain-wall` at
+  `137.5 ms`, `room:store/toilet/office` at `61.7–89.7 ms`, and `zone:*` at
+  `40.5–90.1 ms`; Move pickup P50 **`116.2 / 113.9 ms`**, `+1 m` Move drop P50
+  **`139.8 / 142.3 ms`**, and Eyedropper/Select pick P50 **`53.4 / 53.9 ms`**),
+  see [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
 - **Single scene pick**: Resolve at most one scene raycast per pointer event and
   share it across tools, surface aims, selection, and audio
   (`check-tool-picking.mjs`, `check-geometry-snapping.mjs`).

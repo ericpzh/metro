@@ -37,7 +37,7 @@ function fixture(id, run, configure, preview = false, detail = 'high') {
     get: (o, k) => {
       if (o[k] !== undefined) return o[k]
       if (k === 'measureText') return text => ({ width: String(text ?? '').length * 8 })
-      if (k === 'createLinearGradient') return () => ({ addColorStop() {} })
+      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} })
       return () => undefined
     },
     set: (o, k, v) => (o[k] = v, true),
@@ -72,7 +72,7 @@ function fixtureTiers(id, run, configure, preview = false) {
     get: (o, k) => {
       if (o[k] !== undefined) return o[k]
       if (k === 'measureText') return text => ({ width: String(text ?? '').length * 8 })
-      if (k === 'createLinearGradient') return () => ({ addColorStop() {} })
+      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} })
       return () => undefined
     },
     set: (o, k, v) => (o[k] = v, true),

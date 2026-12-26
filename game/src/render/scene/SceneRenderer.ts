@@ -248,10 +248,20 @@ export class SceneRenderer {
   private pendingBuildViews: StationData | null = null
   private pendingPrewarm: { data: StationData; levels: number[]; index: number; selectionDone: boolean } | null = null
   private trainPrograms = new WeakMap<THREE.Object3D, boolean>()
+  private pendingShaderCompile: { token: number } | null = null
+  private shaderCompileToken = 0
+  private needsShaderPrecompile = false
+  private compiledSceneModes = new Set<string>()
   private lastNightLightKey = ''
   private readonly restoreFrame = (): void => {
     this.trainPrograms = new WeakMap()
+    this.compiledSceneModes.clear()
+    this.queueShaderPrecompile()
     this.requestRender()
+  }
+  /** True while dense module staging or parallel shader compilation is still in progress. */
+  get isLoading(): boolean {
+    return this.pendingModuleStages !== null || this.pendingShaderCompile !== null
   }
   /** Actual GL submissions, independent of RAF cadence while retaining a still frame. */
   framesRendered = 0
@@ -429,6 +439,8 @@ export class SceneRenderer {
     if (!data) return
     this.pendingModuleStages?.stages.return(undefined)
     this.pendingModuleStages = null
+    this.compiledSceneModes.clear()
+    this.queueShaderPrecompile()
     // 1. Unload old-tier visual assets completely before constructing the new tier.
     this.ghostSys.clearModulePreview()
     this.ghostSys.clearFencePreview()
@@ -701,6 +713,7 @@ export class SceneRenderer {
     if (signOnly === null && !equipmentOnly) {
       this.chunks.meshStation(groundOnly)
     }
+    const isFullStationLoad = !previousData || Math.abs(previousData.modules.length - data.modules.length) > 1000
     let stagingDense = false
     if (this.standalonePresentation && !previousData) {
       const stages = this.modules.buildModuleStages(data, false, undefined, isExplodedStructure)
@@ -709,7 +722,7 @@ export class SceneRenderer {
       const canStageDense = !this.standalonePresentation && signOnly === null && !equipmentOnly &&
         !this.suspended && typeof requestAnimationFrame === 'function' &&
         isDenseStation(data.modules.length) &&
-        (!previousData || Math.abs(previousData.modules.length - data.modules.length) > 1000)
+        isFullStationLoad
       if (canStageDense) {
         const stages = this.modules.buildModuleStages(data, true, undefined, undefined, { sliceBudgetMs: 16, batchDoors: true })
         if (!stages.next().done) {
@@ -724,6 +737,10 @@ export class SceneRenderer {
           signOnly === null ? undefined : new Set(data.modules.map((m) => m.id).filter((id) => id !== signOnly)),
         )
       }
+    }
+    if (isFullStationLoad || stagingDense) {
+      this.compiledSceneModes.clear()
+      this.queueShaderPrecompile()
     }
     // `meshStation` clears the level key because it rebuilds the meshes the slice
     // dresses; both fast paths above skip it, so clear it here instead — otherwise
@@ -1441,6 +1458,64 @@ export class SceneRenderer {
 
   /* --------------------------------------------------------------- loop */
 
+  private queueShaderPrecompile(): void {
+    this.pendingShaderCompile = null
+    this.shaderCompileToken++
+    if (
+      !this.standalonePresentation &&
+      typeof this.renderer.compileAsync === 'function' &&
+      this.renderer.extensions.has('KHR_parallel_shader_compile')
+    ) {
+      this.needsShaderPrecompile = true
+    }
+  }
+
+  /**
+   * Kick off (or wait for) parallel WebGL shader compilation via
+   * `KHR_parallel_shader_compile` before the first cold render of a loaded
+   * station, LOD tier switch, or first Hide UI / night-light mode transition.
+   * Keeps `#game-loading` responsive and avoids multi-second synchronous
+   * `gl.getProgramInfoLog()` main-thread freezes on D3D11/ANGLE.
+   */
+  private tryStartOrWaitShaderPrecompile(camera: THREE.Camera, modeKey: string): boolean {
+    if (
+      this.standalonePresentation ||
+      typeof this.renderer.compileAsync !== 'function' ||
+      !this.renderer.extensions.has('KHR_parallel_shader_compile')
+    ) {
+      this.needsShaderPrecompile = false
+      return false
+    }
+    if (this.pendingShaderCompile) return true
+    const needsHideUiWarm = this.ctx.hideUI && !this.compiledSceneModes.has(modeKey)
+    if (!this.needsShaderPrecompile && !needsHideUiWarm) return false
+    this.needsShaderPrecompile = false
+
+    const drawing = new THREE.Group()
+    this.ctx.scene.traverseVisible((object) => {
+      if (
+        (object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points) &&
+        object.layers.test(camera.layers)
+      ) {
+        drawing.children.push(object)
+      }
+    })
+    if (drawing.children.length === 0) {
+      this.compiledSceneModes.add(modeKey)
+      return false
+    }
+    const token = ++this.shaderCompileToken
+    this.pendingShaderCompile = { token }
+    const finish = (): void => {
+      if (this.ctx.disposed || this.pendingShaderCompile?.token !== token) return
+      this.pendingShaderCompile = null
+      this.compiledSceneModes.add(modeKey)
+      this.requestRender()
+    }
+    void this.renderer.compileAsync(drawing, camera, this.ctx.scene).then(finish, finish)
+    return true
+  }
+
   private drawFrame(camera: THREE.Camera): void {
     const render = () => this.renderer.render(this.ctx.scene, camera)
     if (this.standalonePresentation ||
@@ -1612,8 +1687,14 @@ export class SceneRenderer {
       this.ghostSys.updateDetail(drawCamera, this.renderer.domElement.height / this.renderer.getPixelRatio())
       if (!this.standalonePresentation) this.lifts.updateEscalators(dt * (1000 / this.ctx.stateIntervalMs))
       this.explodedLayout?.hideSources()
-      this.modules.batches.withHiddenSources(drawCamera, () => this.modules.moduleMeshes.withVisibleRoots(() =>
-        this.upscaler.render(() => this.drawFrame(drawCamera))))
+      const modeKey = `${this.ctx.graphicsQuality ?? 'high'}:${this.ctx.hideUI ? 1 : 0}:${nightLightKey}`
+      let rendered = false
+      this.modules.batches.withHiddenSources(drawCamera, () => this.modules.moduleMeshes.withVisibleRoots(() => {
+        if (this.tryStartOrWaitShaderPrecompile(drawCamera, modeKey)) return
+        this.upscaler.render(() => this.drawFrame(drawCamera))
+        rendered = true
+      }))
+      if (!rendered) return
       this.framesRendered++
       this.lastRenderedTick = this.lastSnapshotTick
       this.lastRenderedLagMs = this.lastSnapshotDeliveredAt > 0
@@ -1680,6 +1761,10 @@ export class SceneRenderer {
 
   dispose(): void {
     this.pendingPrewarm = null
+    this.pendingShaderCompile = null
+    this.needsShaderPrecompile = false
+    this.shaderCompileToken++
+    this.compiledSceneModes.clear()
     this.pendingModuleStages?.stages.return(undefined)
     this.pendingModuleStages = null
     this.explodedModuleStages?.return(undefined)

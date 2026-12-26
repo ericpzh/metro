@@ -160,21 +160,21 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
   suppression, and single-level target indexing to visit only affected storey
   bands on Q/E switches. Unchanged accepted `view.set level` commands no-op
   without running `Visibility.Apply` or `RefreshHover`.
-- **Measured Tianhe Park 108-object placement, movement & pick latency (`b9059770`, `StationDesigner.exe` built `2026-12-23 21:50`, `Unity 6000.6.12f1`, `high` / `native` FSR, default `4×` MSAA desktop, `0×` & `1×`)**:
+- **Measured Tianhe Park 108-object placement, movement & pick latency (`b822999c`, `StationDesigner.exe` built `2026-12-26 01:14`, `Unity 6000.6.12f1` IL2CPP, `high` / `native` FSR, default `4×` MSAA desktop, `0×` & `1×`)**:
   Full matrix in [perf-tianhe-object-latency.md](perf-tianhe-object-latency.md).
   All **106 / 106** supported objects stay on Unity's local
   retained-view path with **zero fallbacks**, and all **77** movable objects
   relocate `+1 m` on the local path with zero fallbacks:
-  - **Unity Desktop `.exe` (Mono, D3D12)**: `106/108` OK
+  - **Unity Desktop `.exe` (IL2CPP, D3D12)**: `106/108` OK
     (**106** local / **0** fallback, **PASS** across all SLA targets); Paused `0×`
-    P50 **`21.9 ms`**, Mean **`33.2 ms`**, P90 **`55.8 ms`**,
-    P95 **`70.4 ms`**, Max **`189.2 ms`** (`platform`); Live `1×` P50 **`27.9 ms`**,
-    Mean **`37.0 ms`**, P90 **`58.7 ms`**, P95 **`93.7 ms`**, Max **`187.1 ms`**
-    (`platform`). Real-click pick host `ack` is **`7.7 ms`** (0×) / **`9.1 ms`** (1×)
-    median for Eyedropper/Select and **`12.0 ms`** / **`10.8 ms`** for Move pickup
-    (React UI adoption **`46.4 / 47.0 ms`**); **`+1 m` Move commit/drop** across **77**
-    movable objects (**77** local / **0** fallback) hits P50 **`28.7 ms`** (0×) /
-    **`34.2 ms`** (1×), P90 **`53.8 / 60.1 ms`**, Max **`74.3 / 73.4 ms`**.
+    P50 **`21.0 ms`**, Mean **`28.8 ms`**, P90 **`46.6 ms`**,
+    P95 **`58.6 ms`**, Max **`178.5 ms`** (`platform`); Live `1×` P50 **`26.6 ms`**,
+    Mean **`32.1 ms`**, P90 **`44.5 ms`**, P95 **`64.0 ms`**, Max **`194.4 ms`**
+    (`platform`). Real-click pick host `ack` is **`8.6 ms`** (0×) / **`9.9 ms`** (1×)
+    median for Eyedropper/Select and **`12.7 ms`** / **`13.0 ms`** for Move pickup
+    (React UI adoption **`47.4 / 47.9 ms`**); **`+1 m` Move commit/drop** across **77**
+    movable objects (**77** local / **0** fallback) hits P50 **`25.3 ms`** (0×) /
+    **`32.1 ms`** (1×), P90 **`45.5 / 51.5 ms`**, Max **`70.4 / 109.0 ms`**.
   - Two harness cases return expected placement refusals in Unity: `exit-doorway-1`
     (`refused: exit-below-ground` on concourse `z = -5`) and `psd-end-cover`
     (`refused: floor` at `[-5, -10, -10]` on `edge-track-11-left`).
@@ -295,14 +295,14 @@ for measurement rules and [perf-benchmarks.md](perf-benchmarks.md) for commands.
     - `live16x-high-showLevels-bridge` (`3,604 pax`): **29.3 FPS** (`1%` **92.4 ms** / 10.8 fps, `0.1%` **98.0 ms** / 10.2 fps, max **98.0 ms**, `jit99` **55.0 ms**, `>33/50 ms` **168/92**, `pWait` 21.9 ms)
     - *Note: Lazy binary `Low`/`Balanced` anime LOD packs + far-bag culling + Windows Standalone **IL2CPP** lifted `live16x` swings **+36–37%** (`21.5 → 29.3 FPS` bridge, `27.9 → 38.2 FPS` mouse) while upgrading High anime textures from `512` to `2048 px`; remaining `pWait` vs pre-anime soft-human comes from 2 `SkinnedMeshRenderer`s (`Skin` + `HairSkin`) × 50 bones per actor.*
 - **Measured Unity Desktop standalone playback results** (all 3 stations refreshed on
-  `b9059770`, `Unity 6000.6.12f1`, built `2026-12-23 21:50`, default `4×` MSAA;
+  `b822999c`, `Unity 6000.6.12f1` IL2CPP, built `2026-12-26 01:14`, default `4×` MSAA;
   [perf-benchmark-matrix.md](perf-benchmark-matrix.md); RTX 4080 SUPER,
-  i7-14700KF, Win64 Mono D3D12, `1600×900`, 16×, `native` FSR, `480` ticks/30 s):
-  - `zoo` Low / Balanced / High Regular: **214.1 / 216.0 / 216.7 FPS** (1% low **118.4 / 120.6 / 119.2**, worst **15 / 11 / 11 ms**, Unity RAM **2.49 / 2.45 / 2.47 GB**, OS WS **3.74 / 3.68 / 3.68 GB**)
-  - `tanwei` Low / Balanced / High Regular: **127.4 / 128.4 / 129.2 FPS** (1% low **78.1 / 77.9 / 77.8**, worst **15–19 ms**, Unity RAM **3.06 / 3.08 / 3.03 GB**, OS WS **4.32 / 4.35 / 4.30 GB**)
-  - `tianhe` Low / Balanced / High Regular: **46.2 / 46.3 / 46.3 FPS** (1% low **21.2 / 20.9 / 22.1**, worst **57 / 53 / 51 ms**, peak Unity RAM **5.31 / 5.41 / 5.39 GB**, OS WS **6.66 / 6.71 / 6.74 GB**)
-  - `tianhe` Low / Balanced / High Exploded: **59.2 / 59.0 / 59.1 FPS** (1% low **26.1 / 25.2 / 25.5**, worst **42 / 50 / 50 ms**, peak Unity RAM **5.09 / 5.08 / 5.06 GB**, OS WS **6.90 / 6.34 / 6.37 GB**)
-  - `tianhe` Low / Balanced / High Tour: **205.4 / 205.7 / 203.9 FPS** (1% low **58.7 / 56.3 / 56.8**, worst **45 / 52 / 44 ms**, peak Unity RAM **5.11 / 5.17 / 5.13 GB**, OS WS **5.98 / 6.16 / 6.03 GB**)
+  i7-14700KF, Win64 IL2CPP D3D12, `1600×900`, 16×, `native` FSR, `480` ticks/30 s):
+  - `zoo` Low / Balanced / High Regular: **214.3 / 214.9 / 215.9 FPS** (1% low **103.1 / 106.1 / 106.2**, worst **33 / 26 / 36 ms**, Unity RAM **2.49 / 2.48 / 2.46 GB**, OS WS **3.63 / 3.51 / 3.57 GB**)
+  - `tanwei` Low / Balanced / High Regular: **127.7 / 128.4 / 128.5 FPS** (1% low **66.9 / 67.1 / 63.5**, worst **27–36 ms**, Unity RAM **3.89 / 3.10 / 3.90 GB**, OS WS **5.12 / 4.35 / 5.16 GB**)
+  - `tianhe` Low / Balanced / High Regular: **53.0 / 53.5 / 54.1 FPS** (1% low **23.8 / 26.4 / 25.4**, worst **52 / 41 / 50 ms**, peak Unity RAM **5.50 / 5.56 / 5.49 GB**, OS WS **6.56 / 6.68 / 6.57 GB**)
+  - `tianhe` Low / Balanced / High Exploded: **67.5 / 68.9 / 67.2 FPS** (1% low **31.3 / 30.8 / 31.2**, worst **56 / 53 / 60 ms**, peak Unity RAM **5.02 / 5.41 / 5.40 GB**, OS WS **5.98 / 6.11 / 6.06 GB**)
+  - `tianhe` Low / Balanced / High Tour: **206.9 / 214.4 / 206.7 FPS** (1% low **52.0 / 53.9 / 53.8**, worst **36 / 37 / 38 ms**, peak Unity RAM **5.23 / 5.28 / 5.25 GB**, OS WS **6.06 / 6.09 / 6.12 GB**)
 - **Exploded view (`StationExplodedTrayBuilder.cs`, `StationExplodedView.cs`)**:
   Borrows the active `StationFinishLibrary`, builds only service-track consists
   using `CompactConsistInstance`, keeps `StationInstancedSurfaceBatch` props
