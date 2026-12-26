@@ -115,19 +115,19 @@ PAL = {
 }
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
-# Portrait 2-column packing gives pinstripe sleeves (430x983 px) & skirt (594x1147 px) ~1:1 texels!
-ZONE_BLOUSE = ((0.00, 1.00), (0.68, 1.00))
-ZONE_SLEEVE = ((0.00, 0.42), (0.20, 0.68))
-ZONE_SKIRT_LINING = ((0.00, 0.16), (0.10, 0.20))
-ZONE_UNDERSHORTS = ((0.16, 0.42), (0.10, 0.20))
-ZONE_SHOE = ((0.00, 0.30), (0.00, 0.10))
-ZONE_SHOE_STRAP = ((0.30, 0.42), (0.00, 0.10))
-ZONE_COLLAR = ((0.42, 0.62), (0.56, 0.68))
-ZONE_COLLAR_IN = ((0.62, 0.70), (0.56, 0.68))
-ZONE_PLACKET = ((0.70, 0.82), (0.56, 0.68))
-ZONE_BUTTONS = ((0.82, 0.90), (0.56, 0.68))
-ZONE_SKIN = ((0.90, 1.00), (0.56, 0.68))
-ZONE_SKIRT = ((0.42, 1.00), (0.00, 0.56))
+# Full-width skirt zone (1024x901 px = 64 px/pleat) matches upper blouse texel sharpness 1:1!
+ZONE_BLOUSE = ((0.00, 1.00), (0.74, 1.00))
+ZONE_SLEEVE = ((0.00, 0.44), (0.44, 0.74))
+ZONE_COLLAR = ((0.44, 0.64), (0.62, 0.74))
+ZONE_COLLAR_IN = ((0.64, 0.72), (0.62, 0.74))
+ZONE_PLACKET = ((0.72, 0.84), (0.62, 0.74))
+ZONE_BUTTONS = ((0.84, 0.92), (0.62, 0.74))
+ZONE_SKIN = ((0.92, 1.00), (0.62, 0.74))
+ZONE_UNDERSHORTS = ((0.44, 0.64), (0.53, 0.62))
+ZONE_SKIRT_LINING = ((0.64, 0.74), (0.53, 0.62))
+ZONE_SHOE = ((0.44, 0.80), (0.44, 0.53))
+ZONE_SHOE_STRAP = ((0.80, 1.00), (0.44, 0.53))
+ZONE_SKIRT = ((0.00, 1.00), (0.00, 0.44))
 
 
 # -----------------------------------------------------------------------------
@@ -1416,7 +1416,7 @@ def build_blouse_skirt() -> dict[str, Any]:
     z_wb_bot = z_waist_top - 0.038 * s
     z_skirt_hem = p_kn_l.lerp(p_ft_l, 0.54).z  # ~0.29 m (faithful mid-calf midi proportion!)
 
-    n_su = 64  # High smoothness for 16 crisp sculpted midi skirt pleats!
+    n_su = 96  # 6 segments per pleat for silky rounded 16-pleat midi skirt curves!
     yf_hip_ref, yb_hip_ref, rx_hip_ref = body.torso_bounds(body.z_pelv_bot)
 
     # Spec: (v_uv, z, ex, ef, eb, flx, flf, flb, pleat_amp, is_lining)

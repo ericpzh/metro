@@ -114,7 +114,7 @@ namespace Metro.App.Views {
             readonly AnimeContactRig rig;
             readonly int start, side;
             readonly Transform arm, fore, wrist, carry;
-            readonly Vector3 axis, tip;
+            readonly Vector3 axis, palmIn, tip;
             readonly Quaternion frame;
             readonly Transform[] b;
             bool relaxed;
@@ -128,6 +128,7 @@ namespace Metro.App.Views {
                 var across = (b[start + 11].localPosition - b[start + 2].localPosition).normalized;
                 axis = side * across;
                 var along = b[start + 3].localPosition.normalized;
+                palmIn = Vector3.Cross(axis, along).normalized;
                 frame = Quaternion.Inverse(Quaternion.LookRotation(along, across));
                 tip = b[start + 4].localPosition * (.24f / .30f);
             }
@@ -138,11 +139,13 @@ namespace Metro.App.Views {
 
             public void Relax(bool swing, bool grip = false) {
                 if (grip) {
-                    // Hook the fingertips back under the handle, with a tighter little finger.
-                    Flex(0, 30); Flex(1, 36);
+                    // Oppose the thumb cleanly across the handle onto the curled index finger,
+                    // and wrap the four fingers smoothly around the handle without crushing knuckles.
+                    b[start].localRotation = Quaternion.AngleAxis(-side * 14f, palmIn) * Quaternion.AngleAxis(8f, axis);
+                    b[start + 1].localRotation = Quaternion.AngleAxis(-side * 22f, palmIn) * Quaternion.AngleAxis(6f, axis);
                     for (int j = 0; j < 4; j++) {
                         int i = 2 + 3 * j;
-                        Flex(i, 65 + 3 * j); Flex(i + 1, 83 + j); Flex(i + 2, 47 + 2 * j);
+                        Flex(i, 50 + 3 * j); Flex(i + 1, 74 + 2 * j); Flex(i + 2, 42 + 2 * j);
                     }
                     relaxed = false;
                 } else if (!relaxed) {

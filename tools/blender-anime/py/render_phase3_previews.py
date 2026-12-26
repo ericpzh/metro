@@ -128,15 +128,17 @@ def build_skin_mats(
         p_idx = Vector(bones_def[start + 2]["pos"])
         p_lit = Vector(bones_def[start + 11]["pos"])
         axis = (p_lit - p_idx).normalized() * side_sgn
+        along = Vector(bones_def[start + 3]["pos"]).normalized()
+        palm_in = axis.cross(along).normalized()
         def _flex(off: int, deg: float) -> None:
             finger_quats[start + off] = Quaternion(axis, math.radians(deg))
-        _flex(0, 30.0)
-        _flex(1, 36.0)
+        finger_quats[start] = Quaternion(palm_in, math.radians(-side_sgn * 14.0)) @ Quaternion(axis, math.radians(8.0))
+        finger_quats[start + 1] = Quaternion(palm_in, math.radians(-side_sgn * 22.0)) @ Quaternion(axis, math.radians(6.0))
         for j in range(4):
             fi = 2 + 3 * j
-            _flex(fi, 65.0 + 3.0 * j)
-            _flex(fi + 1, 83.0 + j)
-            _flex(fi + 2, 47.0 + 2.0 * j)
+            _flex(fi, 50.0 + 3.0 * j)
+            _flex(fi + 1, 74.0 + 2.0 * j)
+            _flex(fi + 2, 42.0 + 2.0 * j)
 
     for i, b in enumerate(bones_def):
         p_loc = Vector(b["pos"])
@@ -172,25 +174,41 @@ def build_posed_mesh_object(
 ) -> bpy.types.Object:
     vc = parsed["v_count"]
     p_flat = parsed["positions"]
+    n_flat = parsed["normals"]
     positions = [[p_flat[i * 3], p_flat[i * 3 + 1], p_flat[i * 3 + 2]] for i in range(vc)]
+    normals = [[n_flat[i * 3], n_flat[i * 3 + 1], n_flat[i * 3 + 2]] for i in range(vc)]
     if apply_morph_frame is not None and parsed["morphs"]:
         fr = parsed["morphs"][apply_morph_frame]
-        for vi, (dp, _dn) in fr["deltas"].items():
+        for vi, (dp, dn) in fr["deltas"].items():
             positions[vi][0] += dp[0]
             positions[vi][1] += dp[1]
             positions[vi][2] += dp[2]
+            normals[vi][0] += dn[0]
+            normals[vi][1] += dn[1]
+            normals[vi][2] += dn[2]
 
     si_flat = parsed["skin_idx"]
     sw_flat = parsed["skin_w"]
+    skin_rot3 = [m.to_3x3() for m in skin_mats]
     posed_bl = []
+    posed_nrm_bl = []
     for vi in range(vc):
         vp = Vector(positions[vi])
+        vn = Vector(normals[vi])
         out = Vector((0.0, 0.0, 0.0))
+        nout = Vector((0.0, 0.0, 0.0))
         for k in range(4):
             w = sw_flat[vi * 4 + k]
             if w > 1e-6:
-                out += (skin_mats[si_flat[vi * 4 + k]] @ vp) * w
+                bi = si_flat[vi * 4 + k]
+                out += (skin_mats[bi] @ vp) * w
+                nout += (skin_rot3[bi] @ vn) * w
         posed_bl.append(common.three_to_blender_pos((out.x, out.y, out.z)))
+        if nout.length_squared > 1e-10:
+            nout.normalize()
+        else:
+            nout = Vector((0.0, 0.0, 1.0))
+        posed_nrm_bl.append(common.three_to_blender_pos((nout.x, nout.y, nout.z)))
 
     mesh_data = bpy.data.meshes.new(name)
     tris = [(parsed["indices"][i], parsed["indices"][i + 1], parsed["indices"][i + 2]) for i in range(0, len(parsed["indices"]), 3)]
@@ -203,6 +221,8 @@ def build_posed_mesh_object(
             uv_layer.data[li].uv = (uv0[vi * 2], 1.0 - uv0[vi * 2 + 1])
     mesh_data.polygons.foreach_set("use_smooth", [True] * len(mesh_data.polygons))
     mesh_data.update()
+    loop_nrms = [posed_nrm_bl[loop.vertex_index] for loop in mesh_data.loops]
+    mesh_data.normals_split_custom_set(loop_nrms)
 
     obj = bpy.data.objects.new(name, mesh_data)
     bpy.context.scene.collection.objects.link(obj)

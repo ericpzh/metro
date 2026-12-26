@@ -156,6 +156,7 @@ class ArticulatedHand {
     // Right-handed curl axis: +across for Left (+1), -across for Right (-1)
     this.axis = across.clone().multiplyScalar(this.side);
     const along = this.b[this.start + 3].position.clone().normalize();
+    this.palmIn = new T.Vector3().crossVectors(this.axis, along).normalize();
     this.frame = lookRotation(along, across, new T.Quaternion()).invert();
     this.tip = this.b[this.start + 4].position.clone().multiplyScalar(0.24 / 0.30);
     this.relaxed = false;
@@ -170,13 +171,19 @@ class ArticulatedHand {
   }
 
   grip() {
-    this.flex(0, 30);
-    this.flex(1, 36);
+    // Oppose the thumb cleanly across the front of the handle onto the curled index finger
+    // instead of flexing it outward into empty air around the 4-finger curl axis.
+    const qOpp0 = new T.Quaternion().setFromAxisAngle(this.palmIn, -this.side * 14 * DEG2RAD);
+    const qFlx0 = new T.Quaternion().setFromAxisAngle(this.axis, 8 * DEG2RAD);
+    this.b[this.start].quaternion.copy(qOpp0).multiply(qFlx0);
+    const qOpp1 = new T.Quaternion().setFromAxisAngle(this.palmIn, -this.side * 22 * DEG2RAD);
+    const qFlx1 = new T.Quaternion().setFromAxisAngle(this.axis, 6 * DEG2RAD);
+    this.b[this.start + 1].quaternion.copy(qOpp1).multiply(qFlx1);
     for (let j = 0; j < 4; j++) {
       const i = 2 + 3 * j;
-      this.flex(i, 65 + 3 * j);
-      this.flex(i + 1, 83 + j);
-      this.flex(i + 2, 47 + 2 * j);
+      this.flex(i, 50 + 3 * j);
+      this.flex(i + 1, 74 + 2 * j);
+      this.flex(i + 2, 42 + 2 * j);
     }
   }
 

@@ -29,7 +29,8 @@ from anime_face import (
     fit_body_position_landmark,
     replace_head_mesh_with_anime_face,
 )
-from anime_seated_drape import compute_seated_skirt_morphs
+from anime_hand_fix import fix_hand_palm_and_wrist, weld_continuous_bare_arms_in_blender
+from anime_seated_drape import compute_seated_skirt_morphs, refine_skirt_bend_mesh
 from common import (
     BODY_PROPORTIONS,
     MODEL_PUBLIC_ROOT,
@@ -211,6 +212,10 @@ def _load_and_extract_source_blend(
             if obj.type == "MESH":
                 if transfer_weights_from_mannequin(obj, mannequin, bone_names):
                     transferred_any = True
+        arm_obj_src = bpy.data.objects.get("Armature")
+        outfit_objs = weld_continuous_bare_arms_in_blender(
+            outfit_objs, mannequin, arm_obj_src, bone_names
+        )
 
     extracted = extract_evaluated_mesh_for_anpm(outfit_objs, bone_names, default_taper=0.0)
     if len(extracted["triangles"]) == 0:
@@ -326,17 +331,7 @@ def main() -> None:
         glb_path = out_dir / f"{stem}.glb"
 
         fitted_pos = [fit_body_position(p, pack_source_body, body_key) for p in pack_extracted["positions"]]
-        seated_morphs = compute_seated_skirt_morphs(
-            positions_three=fitted_pos,
-            normals_three=pack_extracted["normals"],
-            skin_indices=pack_extracted["skin_indices"],
-            skin_weights=pack_extracted["skin_weights"],
-            triangles=pack_extracted["triangles"],
-            body_def=dst_body_def,
-        )
-
-        write_anpm(
-            anpm_path,
+        hand_fixed = fix_hand_palm_and_wrist(
             positions_three=fitted_pos,
             normals_three=pack_extracted["normals"],
             uv0_three=pack_extracted["uv0"],
@@ -344,6 +339,36 @@ def main() -> None:
             skin_indices=pack_extracted["skin_indices"],
             skin_weights=pack_extracted["skin_weights"],
             triangles=pack_extracted["triangles"],
+            body_def=dst_body_def,
+        )
+        refined = refine_skirt_bend_mesh(
+            positions_three=hand_fixed["positions"],
+            normals_three=hand_fixed["normals"],
+            uv0_three=hand_fixed["uv0"],
+            uv1_three=hand_fixed["uv1"],
+            skin_indices=hand_fixed["skin_indices"],
+            skin_weights=hand_fixed["skin_weights"],
+            triangles=hand_fixed["triangles"],
+            body_def=dst_body_def,
+        )
+        seated_morphs = compute_seated_skirt_morphs(
+            positions_three=refined["positions"],
+            normals_three=refined["normals"],
+            skin_indices=refined["skin_indices"],
+            skin_weights=refined["skin_weights"],
+            triangles=refined["triangles"],
+            body_def=dst_body_def,
+        )
+
+        write_anpm(
+            anpm_path,
+            positions_three=refined["positions"],
+            normals_three=refined["normals"],
+            uv0_three=refined["uv0"],
+            uv1_three=refined["uv1"],
+            skin_indices=refined["skin_indices"],
+            skin_weights=refined["skin_weights"],
+            triangles=refined["triangles"],
             morphs=seated_morphs,
         )
 
@@ -376,16 +401,7 @@ def main() -> None:
             uv_u_scale = 0.5 if (h_us and max(h_us) < 0.32) else 1.0
             replace_head_mesh_with_anime_face(body_mesh_obj, body_key=body_key, uv_u_scale=uv_u_scale)
             re_ext = extract_evaluated_mesh_for_anpm([body_mesh_obj], bone_names, default_taper=0.0)
-            seated_morphs = compute_seated_skirt_morphs(
-                positions_three=re_ext["positions"],
-                normals_three=re_ext["normals"],
-                skin_indices=re_ext["skin_indices"],
-                skin_weights=re_ext["skin_weights"],
-                triangles=re_ext["triangles"],
-                body_def=dst_body_def,
-            )
-            write_anpm(
-                anpm_path,
+            re_hand = fix_hand_palm_and_wrist(
                 positions_three=re_ext["positions"],
                 normals_three=re_ext["normals"],
                 uv0_three=re_ext["uv0"],
@@ -393,13 +409,42 @@ def main() -> None:
                 skin_indices=re_ext["skin_indices"],
                 skin_weights=re_ext["skin_weights"],
                 triangles=re_ext["triangles"],
+                body_def=dst_body_def,
+            )
+            re_ref = refine_skirt_bend_mesh(
+                positions_three=re_hand["positions"],
+                normals_three=re_hand["normals"],
+                uv0_three=re_hand["uv0"],
+                uv1_three=re_hand["uv1"],
+                skin_indices=re_hand["skin_indices"],
+                skin_weights=re_hand["skin_weights"],
+                triangles=re_hand["triangles"],
+                body_def=dst_body_def,
+            )
+            seated_morphs = compute_seated_skirt_morphs(
+                positions_three=re_ref["positions"],
+                normals_three=re_ref["normals"],
+                skin_indices=re_ref["skin_indices"],
+                skin_weights=re_ref["skin_weights"],
+                triangles=re_ref["triangles"],
+                body_def=dst_body_def,
+            )
+            write_anpm(
+                anpm_path,
+                positions_three=re_ref["positions"],
+                normals_three=re_ref["normals"],
+                uv0_three=re_ref["uv0"],
+                uv1_three=re_ref["uv1"],
+                skin_indices=re_ref["skin_indices"],
+                skin_weights=re_ref["skin_weights"],
+                triangles=re_ref["triangles"],
                 morphs=seated_morphs,
             )
-            var_verts = len(re_ext["positions"])
-            var_tris = len(re_ext["triangles"])
+            var_verts = len(re_ref["positions"])
+            var_tris = len(re_ref["triangles"])
         else:
-            var_verts = len(fitted_pos)
-            var_tris = len(pack_extracted["triangles"])
+            var_verts = len(refined["positions"])
+            var_tris = len(refined["triangles"])
 
         export_selected_glb([body_mesh_obj], glb_path, armature_obj=arm_obj)
         exported_files.append(anpm_path.relative_to(STAGING_ROOT).as_posix())

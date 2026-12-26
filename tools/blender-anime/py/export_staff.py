@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bpy
 
+from anime_hand_fix import fix_hand_palm_and_wrist
 from common import (
     MODEL_PUBLIC_ROOT,
     REPO_ROOT,
@@ -311,8 +312,8 @@ def export_single_variant(
 
     _, atlas_source = _resolve_staff_atlas(outfit_objs, blend_path, atlas_dest)
 
-    write_anpm(
-        anpm_path,
+    dst_body_def = get_body_def(manifest, body_key)
+    hand_fixed = fix_hand_palm_and_wrist(
         positions_three=extracted["positions"],
         normals_three=extracted["normals"],
         uv0_three=extracted["uv0"],
@@ -320,9 +321,20 @@ def export_single_variant(
         skin_indices=extracted["skin_indices"],
         skin_weights=extracted["skin_weights"],
         triangles=extracted["triangles"],
+        body_def=dst_body_def,
     )
 
-    dst_body_def = get_body_def(manifest, body_key)
+    write_anpm(
+        anpm_path,
+        positions_three=hand_fixed["positions"],
+        normals_three=hand_fixed["normals"],
+        uv0_three=hand_fixed["uv0"],
+        uv1_three=hand_fixed["uv1"],
+        skin_indices=hand_fixed["skin_indices"],
+        skin_weights=hand_fixed["skin_weights"],
+        triangles=hand_fixed["triangles"],
+    )
+
     reset_scene()
     arm_obj = create_canonical_armature(dst_body_def, name="Armature")
     mat = create_anime_material(f"StaffMat_{stem}", atlas_dest, cel_shaded=True)
