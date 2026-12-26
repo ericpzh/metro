@@ -115,6 +115,14 @@ All **35 outfits** (the 12 Phase 2 Genshin-referenced outfit swaps + all 23 exis
    - All 35 outfits / 20 hairstyles: `npm run blender:export-outfit -- --all` / `npm run blender:export-hair -- --all`.
 4. **Review in `http://localhost:5175/anime-people.html`:** Click **Refresh Blender** (or switch tabs) to bust caches and inspect across all 4 bodies in **Live 3D Studio** (`Idle`, `WalkSlow`, `Walk`, `WalkFast`, `handbag-left`, `Sit on bench`, `Climb stairs`) and all **Blender & Ref Compare** tabs (`Phase 1 · Hairstyles`, `Phase 2 · Outfit Swaps`, `All 35 Outfits`, `Staff Uniforms`, `Phase 3 · Polish & Upgrades`, `Model Upgrades`).
 
+#### Garment detail and animated hand clearance
+
+- Compare the silhouette at crowd scale first, then inspect cuffs, collar returns, scarf overlap and flared hems from the side and back. Model folds that change the outline. Reserve the atlas for seams, weave and small motifs. Map each leg into its own normalized atlas bounds. A fixed UV offset can expose white gutters when the panels differ in size.
+- For sleeved swaps, opt into `sculpt_sleeve_folds` in `anime_garment_mesh.py` before welding. Use shallow fluting on short sleeves and diagonal compression near gathered cuffs. Keep added rings away from the elbow-to-upper-arm weight transition and check left/right forearm counts after rebuilding both source bodies.
+- In the staged passenger studio, `_clearSkirtSwing` in `loader.js` adjusts the shoulder before contact IK on Idle and walking clips. Measure the skirt or coat at hand height and scale thumb clearance with forearm length. Check child thumbs and adult arm spread at both swing extremes. Preserve the later hair fit over clothing and under hats.
+- Stage the woman and girl variants of `rose-slate-skirt`, `burgundy-sand`, `olive-charcoal`, `street-rain`, `sage-stone` and `navy-sand`. Run `npm --prefix model test` and confirm the hand swing test ran. Missing variants skip it. It checks 16 samples per clip across Idle, WalkSlow, Walk and WalkFast (768 poses) using dominant-bone triangle groups in `model/scripts/posed-crossings.mjs`. Inspect intermediate frames, bags, stairs and sitting separately.
+- Run `node tools/blender-anime/audit-staged.mjs` and `node model/scripts/check-hair-contact.mjs <outfitId>` for changed garments. Keep exports separate from tests that replace staged fixtures. Studio pose corrections do not ship with standalone meshes or Unity.
+
 ### Phase 2: Staff Uniforms (12 Cities × 7 Roles × 2 Adult Bodies = 168 Variants)
 All **84** city/role staff uniforms (`12` cities: `guangzhou`, `shenzhen`, `shanghai`, `beijing`, `chengdu`, `chongqing`, `wuhan`, `nanjing`, `tianjin`, `hangzhou`, `xian`, `zhengzhou` × `7` roles: `security`, `ticketing`, `driver`, `store`, `office`, `mechanic`, `cleaner` × `2` adult bodies: `woman`, `man` = **`168`** `.blend` + `2048×2048` `_atlas.png` pairs) are authored deterministically under `blender/anime-people/staff/`:
 

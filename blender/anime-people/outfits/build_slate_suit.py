@@ -59,6 +59,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_garment_mesh import sculpt_sleeve_folds
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1331,8 +1332,9 @@ def build_slate_suit_body(body_key: str, out_stem: str) -> dict[str, Any]:
             slv_rings.append(ring)
             slv_vs.append(v_uv)
 
-        sleeve_rings_by_side[side] = slv_rings
-        sleeve_vs_by_side[side] = slv_vs
+        sleeve_rings_by_side[side], sleeve_vs_by_side[side] = sculpt_sleeve_folds(
+            slv_rings, slv_vs, cuff=0.080, depth=0.0026 * s, short=True
+        )
 
     def w_jersey_whole(co: Vector, region: str) -> dict[str, float]:
         if region == "Torso":
@@ -1422,7 +1424,7 @@ def build_slate_suit_body(body_key: str, out_stem: str) -> dict[str, Any]:
             (1.00, z_v_apex - 0.008 * s, neck_z - 0.016 * s, neck_z - 0.016 * s, nk_r * 0.90,           nk_r * 0.90,          nk_r * 0.86),
         ]
 
-    n_col_u = 48
+    n_col_u = n_u
     col_rings = []
     col_vs = []
     for v_uv, z_f, z_s, z_b, rx_c, ry_f, ry_b in col_specs:
@@ -1447,6 +1449,11 @@ def build_slate_suit_body(body_key: str, out_stem: str) -> dict[str, Any]:
         col_rings.append(ring)
         col_vs.append(v_uv)
 
+    # Turn the lower collar edge back into the jersey neckline. Both
+    # loops have the same azimuth samples, including the back of the neck.
+    col_rings.insert(0, [p.lerp(q, 0.12) for p, q in zip(torso_rings[-2], torso_rings[-1], strict=True)])
+    col_vs.insert(0, 0.0)
+    col_vs[1] = 0.045
     collar_obj = build_loft_mesh(
         f"{out_stem}_JerseyCollar", col_rings, ZONE_COLLAR, outfit_col, mat,
         bone_names, w_collar, closed_u=True, taper_val=0.0, v_coords=col_vs,
@@ -1773,9 +1780,8 @@ def build_slate_suit_body(body_key: str, out_stem: str) -> dict[str, Any]:
         weight_fn=w_bottoms_whole,
         taper_val=0.0,
     )
-    # Remap Right-leg UV polygons (`center.x < 0` in ZONE_BOTTOM_L) cleanly up by +0.08 into ZONE_BOTTOM_R
-    # so ONLY the Right front thigh gets the non-mirrored stencil `10`, AND suppress outlines on the
-    # hidden turned-under inner shorts hem lip!
+    # Remap the full normalized leg interval. A translation alone overshoots
+    # the shorter right panel into the white gutter at the pelvis seam.
     uv0_bw = bottoms_obj.data.uv_layers.get("UVMap")
     uv1_bw = bottoms_obj.data.uv_layers.get("OutlineTaper")
     if uv0_bw is not None and uv1_bw is not None:
@@ -1789,7 +1795,9 @@ def build_slate_suit_body(body_key: str, out_stem: str) -> dict[str, Any]:
                         uv1_bw.data[li].uv = (1.0, 0.0)
                 if poly.center.x < -1e-4:
                     for li in poly.loop_indices:
-                        uv0_bw.data[li].uv.y += (ZONE_BOTTOM_R[1][0] - ZONE_BOTTOM_L[1][0])
+                        br_v0, br_v1 = ZONE_BOTTOM_R[1]
+                        t = (uv0_bw.data[li].uv.y - bl_v0) / (bl_v1 - bl_v0)
+                        uv0_bw.data[li].uv.y = br_v0 + t * (br_v1 - br_v0)
 
     # -------------------------------------------------------------------------
     # 7. KNEE-HIGH ATHLETIC SOCCER SOCKS + SCULPTED SPORTY RUNNING SNEAKERS (BOTH Woman & Man!)

@@ -65,6 +65,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_garment_mesh import sculpt_sleeve_folds
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1915,8 +1916,9 @@ def build_street_rain_body(body_key: str, out_stem: str) -> dict[str, Any]:
             slv_rings.append(ring)
             slv_vs.append(v_uv)
 
-        sleeve_rings_by_side[side] = slv_rings
-        sleeve_vs_by_side[side] = slv_vs
+        sleeve_rings_by_side[side], sleeve_vs_by_side[side] = sculpt_sleeve_folds(
+            slv_rings, slv_vs, cuff=0.262 if is_male else 0.165, depth=0.005 * s
+        )
 
     def w_cardigan_whole(co: Vector, region: str) -> dict[str, float]:
         if region == "Torso":
@@ -2103,11 +2105,11 @@ def build_street_rain_body(body_key: str, out_stem: str) -> dict[str, Any]:
     n_sw_v = 18
     sc_rings = []
     z_sc_base = sh_z + (0.044 if not is_male else 0.049) * s
-    rx_sc_mid = nk_r + (0.056 if not is_male else 0.064) * s
+    rx_sc_mid = nk_r + (0.043 if not is_male else 0.050) * s
     ry_sc_f   = nk_r + (0.056 if not is_male else 0.062) * s
     ry_sc_b   = nk_r + (0.048 if not is_male else 0.054) * s
     r_tube_x  = (0.032 if not is_male else 0.035) * s
-    r_tube_z  = (0.023 if not is_male else 0.025) * s
+    r_tube_z  = (0.031 if not is_male else 0.034) * s
 
     # Ensure top of wrap NEVER exceeds `head_z - 0.018*s` (clean clearance under chin!)
     max_sc_z = head_z - 0.018 * s
@@ -2123,8 +2125,12 @@ def build_street_rain_body(body_key: str, out_stem: str) -> dict[str, Any]:
             az = -math.pi + 2.0 * math.pi * iu / float(n_sw_u)
             cf = math.cos(az)
             sf = math.sin(az)
-            z_dip = -0.014 * s * (max(0.0, cf) ** 1.3) + 0.003 * s * math.sin(az + 0.7)
-            fold_w = 0.0026 * s * math.cos(3.0 * az + phi * 2.0)
+            # Bias the drape toward the tucked tail. The outer roll sags more
+            # than the neckline, opening a soft diagonal fold across the chest.
+            drape = max(0.0, math.cos(az + 0.28)) ** 1.5
+            z_dip = s * (0.006 * sf - (0.031 + 0.015 * cp) * drape)
+            fold_w = s * (0.003 * math.cos(3 * az + 2 * phi)
+                          - 0.006 * max(0.0, cp) * math.cos(4 * phi - 1.6 * sf))
             rx_c = rx_sc_mid + rr_out + fold_w
             ry_c = (ry_sc_f if cf >= 0.0 else ry_sc_b) + rr_out + fold_w
             min_inner = nk_r + 0.005 * s
@@ -2132,7 +2138,12 @@ def build_street_rain_body(body_key: str, out_stem: str) -> dict[str, Any]:
             ry_c = max(ry_c, min_inner)
             x_p = sf * rx_c
             y_p = -cf * ry_c + 0.004 * s
-            z_p = min(max_sc_z, z_sc_base + z_dip + rr_z)
+            # Ease the crest under the chin without flattening the upper rings.
+            z_center = min(max_sc_z - r_tube_z, z_sc_base + z_dip)
+            # Nest the underside over the shoulder seam while keeping
+            # the front loose and the upper rim below the jaw.
+            lift = 0.017 * s * sf ** 4 * max(0.0, -sp)
+            z_p = z_center + rr_z + lift
             ring.append(Vector((x_p, y_p, z_p)))
         sc_rings.append(ring)
 
@@ -2170,7 +2181,7 @@ def build_street_rain_body(body_key: str, out_stem: str) -> dict[str, Any]:
 
     # 6B. Front Scarf Tail (drapes down right chest viewer's left, snapped + weight-transferred to Coat!)
     # Stops cleanly on mid-chest / upper-waist well above hips & thighs!
-    tail_f_len = (0.205 if not is_male else 0.190) * s
+    tail_f_len = (0.238 if not is_male else 0.218) * s
     z_tf_start = z_sc_base - 0.004 * s
     raw_tf_pts = []
     for k in range(8):

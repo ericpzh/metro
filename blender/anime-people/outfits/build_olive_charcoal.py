@@ -68,6 +68,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_garment_mesh import sculpt_sleeve_folds
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -402,7 +403,17 @@ def build_olive_charcoal_atlas(
         paint_seam_line(sub, u, v, (ax, ay), (0.5 * (ax + bx), 0.5 * (ay + by) - 0.010), (bx, by),
                         width=0.0028, ink_rgb=PAL["tee_ink"], ink_strength=0.78)
 
-    # 2 & 3. Cat-skull/fishbone graphic & woven logo patches redacted to clean base charcoal-black street tee!
+    # Tonal five-sided patch pocket with a turned lip and a small woven tab.
+    x = np.abs(u - 0.592)
+    bottom = 0.49 + 0.70 * x
+    panel = (1 - smoothstep(0.054, 0.057, x)) * smoothstep(bottom, bottom + 0.005, v)
+    panel *= 1 - smoothstep(0.691, 0.696, v)
+    blend_rgb(sub, panel * 0.70, PAL["tee_lit"])
+    seam = np.minimum(0.054 - x, np.minimum(v - bottom, 0.691 - v))
+    blend_rgb(sub, panel * (1 - smoothstep(0.002, 0.006, seam)), PAL["tee_ink"])
+    blend_rgb(sub, panel * (1 - smoothstep(0.001, 0.004, np.abs(v - 0.664))), PAL["tee_shd"])
+    tab = (1 - smoothstep(0.009, 0.011, np.abs(u - 0.626))) * (1 - smoothstep(0.011, 0.014, np.abs(v - 0.678)))
+    blend_rgb(sub, tab, PAL["mint_shd"])
 
     # 4. AUTHENTIC HOYOVERSE HEAVY-JERSEY COTTON FOLDS (painted OVER graphic via luminance modulation!)
     # Diagonal armpit-to-chest tension folds
@@ -1490,8 +1501,9 @@ def build_olive_charcoal_body(body_key: str, out_stem: str) -> dict[str, Any]:
             slv_rings.append(ring)
             slv_vs.append(v_uv)
 
-        sleeve_rings_by_side[side] = slv_rings
-        sleeve_vs_by_side[side] = slv_vs
+        sleeve_rings_by_side[side], sleeve_vs_by_side[side] = sculpt_sleeve_folds(
+            slv_rings, slv_vs, cuff=0.235, depth=0.0036 * s, short=True
+        )
 
     def w_tee_whole(co: Vector, region: str) -> dict[str, float]:
         if region == "Torso":

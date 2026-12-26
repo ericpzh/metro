@@ -59,6 +59,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_garment_mesh import sculpt_sleeve_folds
 from anime_garment_mesh import build_welded_bottoms
 from common import (
     MODEL_PUBLIC_ROOT,
@@ -1697,8 +1698,9 @@ def build_salted_lemon_fizz() -> dict[str, Any]:
             slv_rings.append(ring)
             slv_vs.append(v_uv)
 
-        sleeve_rings_by_side[side] = slv_rings
-        sleeve_vs_by_side[side] = slv_vs
+        sleeve_rings_by_side[side], sleeve_vs_by_side[side] = sculpt_sleeve_folds(
+            slv_rings, slv_vs, cuff=0.225, depth=0.004 * s, short=True
+        )
 
     def w_shirt_whole(co: Vector, region: str) -> dict[str, float]:
         if region == "Torso":

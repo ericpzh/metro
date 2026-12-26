@@ -490,7 +490,14 @@ def build_rose_slate_skirt_atlas(
         db = np.sqrt(((u - 0.50) / 0.022) ** 2 + ((v - (v_btn - 0.004)) / 0.022) ** 2)
         blend_rgb(sub, (1.0 - smoothstep(0.70, 1.25, db)) * 0.36, PAL["dress_shd"])
 
-    # 4. Large tropical botanical prints (Monstera, Hibiscus, Palm Fronds) redacted to clean base sage-mint cotton!
+    # Small embroidered sprays along alternate scallops, shaded by the skirt folds.
+    for k in range(6):
+        cx = (2 * k + 1) / 12
+        for sign in (-1, 1):
+            _draw_palm_frond(sub, u, v, cx + sign * 0.019, 0.136, 0.012, 0.052,
+                             -sign * 32, PAL["sage_trim"], PAL["sage_pintuck"],
+                             notch_count=2, flip_x=sign < 0)
+        _draw_hibiscus_flower(sub, u, v, cx, 0.117, 0.021, 0.034)
 
     # 5. Scalloped Embroidered Hem Trim along bottom edge (v in [0.00, 0.072])
     # 12 crisp petal arches around circumference matching the 3D scalloped edge geometry!
@@ -1447,6 +1454,7 @@ def build_rose_slate_skirt() -> dict[str, Any]:
             sa = abs(math.sin(az))
             flute = (
                 0.0055 * s * p_amp * (0.65 * math.cos(8.0 * az + 0.3) + 0.35 * math.cos(12.0 * az))
+                + 0.004 * s * p_amp * (1.0 - math.cos(12 * az))
             )
             x_p, y_p = body.eval_torso_xy(az, yf_cur - flute, yb_cur + flute, rx_cur + flute)
             z_cur = z_r

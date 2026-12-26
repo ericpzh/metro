@@ -61,6 +61,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_garment_mesh import sculpt_sleeve_folds
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -1210,7 +1211,7 @@ def build_resolute_spirit_body(body_key: str, out_stem: str) -> dict[str, Any]:
             if v_uv > 0.68:
                 # Crisp deep front V-opening framed by TrackCollar, exposing the collared shirt + tie cleanly!
                 # Keep back neckline slightly higher (`sh_z + 0.008*s`) so TrackCollar overlaps it cleanly with ZERO gap!
-                front_v = max(0.0, math.cos(az)) ** 2.10
+                front_v = max(0.0, 1.0 - abs(math.sin(az))) ** 1.35 if math.cos(az) > 0 else 0.0
                 back_v = max(0.0, -math.cos(az)) ** 1.45
                 drop_f = max(0.095 * s, (z_ring - (z_v_apex - 0.022 * s)))
                 drop_b = max(0.016 * s, (z_ring - (sh_z + 0.008 * s)))
@@ -1302,8 +1303,9 @@ def build_resolute_spirit_body(body_key: str, out_stem: str) -> dict[str, Any]:
             slv_rings.append(ring)
             slv_vs.append(v_uv)
 
-        sleeve_rings_by_side[side] = slv_rings
-        sleeve_vs_by_side[side] = slv_vs
+        sleeve_rings_by_side[side], sleeve_vs_by_side[side] = sculpt_sleeve_folds(
+            slv_rings, slv_vs, cuff=0.188, depth=0.0055 * s
+        )
 
     def w_tracksuit_whole(co: Vector, region: str) -> dict[str, float]:
         if region == "Torso":
@@ -1392,20 +1394,21 @@ def build_resolute_spirit_body(body_key: str, out_stem: str) -> dict[str, Any]:
     collar_rings = []
     collar_vs = []
     for v_uv, z_f, z_s, z_b, rx_c, ry_f, ry_b, y_sh in collar_specs:
-        is_inner = v_uv >= 0.80
         ring = []
         for iu in range(36):
             az = -math.pi + (2.0 * math.pi * iu) / 36.0
             cf = math.cos(az)
             if cf >= 0.0:
                 # Sharp athletic V-dip at front center (`az=0`) flaring up neatly to the folded shoulder lapels!
-                w_v = cf ** 0.90
-                z_cur = z_f * w_v + z_s * (1.0 - w_v)
-                lapel_flare = 0.0 if is_inner else (
-                    0.012 * s * (math.sin(az) ** 2) * (1.0 - cf ** 2) * _sstep(0.15, 0.64, v_uv) * (1.0 - _sstep(0.68, 0.78, v_uv))
-                )
-                rx_cur = rx_c + lapel_flare
-                ry_cur = ry_f
+                # A linear rise at the zipper makes a V. Pull the outer
+                # lip forward over each clavicle to form two folded points.
+                across = abs(math.sin(az))
+                w_v = (1.0 - across) ** 1.15
+                point = max(0.0, 1.0 - abs(across - 0.766) / 0.30)
+                fold = point * (1.0 - _sstep(0.26, 0.76, v_uv))
+                z_cur = z_f * w_v + z_s * (1.0 - w_v) - 0.029 * s * fold
+                rx_cur = rx_c + 0.019 * s * fold
+                ry_cur = ry_f + s * (0.022 * fold + 0.013 * math.sin(2 * abs(az)))
             else:
                 cb = -cf
                 w_b = _sstep(0.05, 0.60, cb)

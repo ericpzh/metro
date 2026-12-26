@@ -37,6 +37,60 @@ def _sstep(e0: float, e1: float, x: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
+def sculpt_sleeve_folds(
+    rings: list[list[Vector]], vs: list[float], *, cuff: float, depth: float, short: bool = False,
+) -> tuple[list[list[Vector]], list[float]]:
+    """Gather the sleeve over its cuff and compress fabric across the inside elbow.
+
+    The builders parameterize the outer arm at u=.5 and the front at u=.75.
+    Interpolate only within the moving fabric. Preserve both end loops, cuff
+    transitions, stripe coordinates and the fitted upper arm against the torso.
+    """
+    out, levels = [], []
+    for i, (ring, v) in enumerate(zip(rings, vs, strict=True)):
+        span = vs[i + 1] - v if i + 1 < len(vs) else 0.0
+        steps = 1
+        # Preserve the authored elbow-to-upper-arm interval. A midpoint
+        # here lands on the Forearm weight cutoff on asymmetric bind rigs.
+        if cuff <= v < (0.70 if short else 0.57):
+            steps = max(1, math.ceil(span / (0.078 if short else 0.048)))
+        for step in range(steps):
+            h = v + span * step / steps
+            points = ring if not step else [
+                p.lerp(q, step / steps) for p, q in zip(ring, rings[i + 1], strict=True)
+            ]
+            levels.append(h)
+            if h <= cuff or h >= 0.73:
+                out.append(points)
+                continue
+            center = sum(points, Vector()) / len(points)
+            section = []
+            for j, p in enumerate(points):
+                a = math.tau * (j / len(points) - 0.5)
+                outer, front = math.cos(a), math.sin(a)
+                free = _sstep(-0.82, 0.2, outer)
+                t = (h - cuff) / (0.73 - cuff)
+                # Short cotton sleeves fall in broad vertical flutes. Blousons
+                # pool in tighter diagonal ridges just above the ribbing.
+                if short:
+                    fold = (0.45 + 0.55 * math.cos(5 * a - 2 * t) + 0.30 * math.sin(3 * a + t))
+                    fold *= math.sin(math.pi * t)
+                else:
+                    roll = (t - 0.20 + 0.072 * front - 0.045 * outer) / 0.11
+                    fold = math.exp(-roll ** 2) * (1.15 + 0.38 * math.cos(6 * a + 3 * t))
+                    fold -= 0.54 * math.exp(-((roll - 1.45) ** 2))
+                    bend = (h - 0.545 - 0.05 * outer + 0.035 * front) / 0.044
+                    fold += (0.70 + 0.30 * front) * (
+                        0.84 * math.exp(-((bend + 1.25) ** 2))
+                        - 0.70 * math.exp(-bend ** 2)
+                        + 0.55 * math.exp(-((bend - 1.45) ** 2))
+                    )
+                    fold *= _sstep(0, 0.14, t) * (1 - _sstep(0.82, 1, t))
+                section.append(p + (p - center).normalized() * (depth * free * fold))
+            out.append(section)
+    return out, levels
+
+
 def skirt_contact_weights(
     co: Vector,
     hips_z: float,

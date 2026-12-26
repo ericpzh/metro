@@ -467,6 +467,7 @@ export class AnimeCharacterRig {
     this.bodyOutline = this._makeSkinned(bodyGeo, this.bodyOutlineMat, 'AnimeBodyOutline', false);
     this.bodyOutline.visible = this.showOutline;
     this._skirtProfile = this._analyzeSkirtGeometry(bodyGeo);
+    this._clearSkirtHands = Boolean(overrides?.outfitMeshUrl && this._skirtProfile && spec.type === 'passenger');
     this._skirtState = this._skirtProfile ? this._createSkirtState() : null;
 
     if (hairGeo) {
@@ -569,6 +570,12 @@ export class AnimeCharacterRig {
     }
 
     this.root.updateMatrixWorld(true);
+
+    // Start free arm swings outside flared skirts. Contact IK still owns any targeted hand.
+    if (this._clearSkirtHands && (meta.name === 'Idle' || meta.name.startsWith('Walk'))) {
+      this._clearSkirtSwing(this.contactRig.left);
+      this._clearSkirtSwing(this.contactRig.right);
+    }
 
     // Apply Unity's live AnimeContactRig / StationStaffWorkPoser layer (28 finger bones + wrist orient + 2-bone IK).
     if (this.contactRig) {
@@ -743,6 +750,28 @@ export class AnimeCharacterRig {
     };
   }
 
+  _clearSkirtSwing({ side, arm, wrist }) {
+    // Work in hips space so turning the scene or leaning the chest preserves clearance.
+    const hips = this.bones[0];
+    const shoulder = hips.worldToLocal(_vTmp1.setFromMatrixPosition(arm.matrixWorld));
+    const palm = hips.worldToLocal(_vTmp2.setFromMatrixPosition(wrist.matrixWorld));
+    const { skirtHalfWidth } = this._skirtProfile;
+    // Scale the thumb allowance with the forearm. Child hands are proportionally
+    // larger than their leg length suggests. Relax the swing past the skirt front.
+    const margin = 0.20 * wrist.position.length();
+    const target = skirtHalfWidth + margin * (1 - 0.65 * T.MathUtils.smoothstep(
+      Math.abs(palm.z), 0.45 * skirtHalfWidth, skirtHalfWidth,
+    ));
+    if (side * palm.x >= target || palm.y > 0) return;
+    const reach = shoulder.y - palm.y;
+    const dx = side * (palm.x - shoulder.x);
+    const angle = Math.asin(T.MathUtils.clamp((target - side * shoulder.x) / Math.hypot(dx, reach), -1, 1))
+      - Math.atan2(dx, reach);
+    const axis = _vTmp3.set(0, 0, 1).applyQuaternion(_qTmp.copy(this.bones[1].quaternion).invert());
+    arm.quaternion.premultiply(_qTmp.setFromAxisAngle(axis, side * T.MathUtils.clamp(angle, 0, 0.25)));
+    arm.updateMatrixWorld(true);
+  }
+
   _analyzeSkirtGeometry(geo) {
     if (!geo || this.bindPositions.length < 22) return null;
     const pos = geo.getAttribute('position');
@@ -765,6 +794,7 @@ export class AnimeCharacterRig {
     let yMin = Infinity;
     let yMax = -Infinity;
     const skirtVerts = [];
+    let skirtHalfWidth = 0;
     const siArr = si.array;
     const swArr = sw.array;
     const posArr = pos.array;
@@ -782,6 +812,8 @@ export class AnimeCharacterRig {
         const vx = posArr[i * 3];
         const vy = posArr[i * 3 + 1];
         const vz = posArr[i * 3 + 2];
+        // Only the waist-to-fingertip span matters, even for a floor-length skirt.
+        if (vy >= hipY - 0.30 * s && vy < hipY) skirtHalfWidth = Math.max(skirtHalfWidth, Math.abs(vx));
         skirtCount++;
         if (vy < yMin) yMin = vy;
         if (vy > yMax) yMax = vy;
@@ -893,6 +925,7 @@ export class AnimeCharacterRig {
       s,
       hipY,
       hipTopWorldY,
+      skirtHalfWidth,
       sfY,
       sbY,
       hemY,

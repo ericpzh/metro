@@ -59,6 +59,7 @@ from anime_cloth import (
     paint_seam_line,
     smoothstep,
 )
+from anime_garment_mesh import sculpt_sleeve_folds
 from anime_garment_mesh import (
     build_welded_bottoms,
     build_welded_top_with_sleeves,
@@ -337,7 +338,10 @@ def build_autumn_academia_atlas(
     vneck_ao = (1.0 - smoothstep(0.005, 0.055, np.abs(v - v_vneck_line))) * (1.0 - smoothstep(0.11, 0.17, du_f))
     blend_rgb(sub, vneck_ao * 0.45, pal["knit_shd"])
 
-    # 2. Preppy argyle diamond knit motifs redacted to clean base knit sweater fabric!
+    # Small, low-contrast intarsia repeats sit below the V and above the ribbing.
+    for x in (0.395, 0.605):
+        _draw_argyle_cluster(sub, u, v, x, 0.385, 0.024, 0.054, 0.022, 0.050,
+                             pal["argyle"], pal["argyle_edge"])
 
     # 3. HoYoverse Soft Knit Cel Folds (armpit diagonal tension folds + gentle waist blouson!)
     shd_tint = (0.70, 0.67, 0.65) if not is_male else (0.64, 0.66, 0.75)
@@ -1441,8 +1445,9 @@ def build_autumn_academia_body(body_key: str, out_stem: str) -> dict[str, Any]:
             slv_rings.append(ring)
             slv_vs.append(v_uv)
 
-        sleeve_rings_by_side[side] = slv_rings
-        sleeve_vs_by_side[side] = slv_vs
+        sleeve_rings_by_side[side], sleeve_vs_by_side[side] = sculpt_sleeve_folds(
+            slv_rings, slv_vs, cuff=0.162, depth=0.006 * s
+        )
 
     def w_sweater_whole(co: Vector, region: str) -> dict[str, float]:
         if region == "Torso":

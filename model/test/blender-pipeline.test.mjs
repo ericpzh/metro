@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { posedCrossings } from '../scripts/posed-crossings.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -107,9 +108,7 @@ test('Phase 3 rules decouple bags across all 35 outfits and age-gate adult suits
   assert.equal(catalog.phase3.adultOnlySuits.length, 5);
 });
 
-test('Phase 3 staged Blender skirts carry ANPM v2 SeatedDrape morphs and release on Walk', {
-  skip: !existsSync(resolve(STAGING_ROOT, 'outfits', 'blouse-skirt-woman.mesh.bin')),
-}, async () => {
+function stagedRig() {
   const ROOT = resolve(import.meta.dirname, '..', 'public', 'anime-people');
   const manifest = JSON.parse(readFileSync(resolve(ROOT, 'manifest.json'), 'utf8'));
   const staging = JSON.parse(readFileSync(STAGING_MANIFEST_PATH, 'utf8'));
@@ -133,7 +132,46 @@ test('Phase 3 staged Blender skirts carry ANPM v2 SeatedDrape morphs and release
     },
   };
 
-  const rig = new AnimeCharacterRig(store);
+  return { manifest, staging, rig: new AnimeCharacterRig(store) };
+}
+
+const flaredSwaps = ['rose-slate-skirt', 'burgundy-sand', 'olive-charcoal', 'street-rain', 'sage-stone', 'navy-sand'];
+test('Phase 2 staged hand swings clear skirts at idle and all three walking speeds', {
+  skip: !flaredSwaps.every(id => ['woman', 'girl'].every(body =>
+    existsSync(resolve(STAGING_ROOT, 'outfits', id + '-' + body + '.mesh.bin')))),
+}, async () => {
+  const { manifest, staging, rig } = stagedRig();
+  for (const id of flaredSwaps) {
+    for (const body of ['woman', 'girl']) {
+      const variant = staging.outfits[id].variants[body];
+      await rig.applySpec(
+        generateAnimePerson(manifest, { type: 'passenger', body, outfitId: id, seed: 11, bagId: 'none' }),
+        null, { outfitMeshUrl: variant.mesh }
+      );
+      const { skinIndex } = rig.bodyMesh.geometry.attributes;
+      const hands = [], skirt = [];
+      for (let i = 0; i < skinIndex.count; i++) {
+        const bone = skinIndex.getX(i);
+        if (bone === 13 || bone === 17 || bone >= 22) hands.push(i);
+        if (bone === 0 || bone === 20 || bone === 21) skirt.push(i);
+      }
+      assert.ok(hands.length && skirt.length && rig._skirtProfile, id + '/' + body);
+      for (const clip of ['Idle', 'WalkSlow', 'Walk', 'WalkFast']) {
+        for (let frame = 0; frame < 16; frame++) {
+          rig.sampleClip(clip, rig.clipMap.get(clip).duration * frame / 16);
+          rig.root.updateMatrixWorld(true);
+          const count = posedCrossings(rig.bodyMesh, skirt);
+          assert.equal(count(rig.bodyMesh, hands), 0, [id, body, clip, frame].join('/'));
+        }
+      }
+    }
+  }
+});
+
+test('Phase 3 staged Blender skirts carry ANPM v2 SeatedDrape morphs and release on Walk', {
+  skip: !existsSync(resolve(STAGING_ROOT, 'outfits', 'blouse-skirt-woman.mesh.bin')),
+}, async () => {
+  const { manifest, staging, rig } = stagedRig();
   const skirts = ['blouse-skirt', 'street-cardigan', 'street-rain', 'burgundy-sand', 'rose-slate-skirt', 'tee-skirt'];
   for (const body of ['woman', 'girl']) {
     for (const id of skirts) {
