@@ -11,7 +11,9 @@ from __future__ import annotations
 import json
 import math
 import struct
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import bpy
@@ -105,11 +107,37 @@ def sample_clip_pose_three(body_def: dict, clip_name: str, t: float) -> tuple[tu
     return hip_pos, quats
 
 
-def build_skin_mats(body_def: dict, hip_pos: tuple[float, float, float], clip_quats: list[tuple[float, float, float, float]], zero_skirt_bones: bool = True) -> list[Matrix]:
+def build_skin_mats(
+    body_def: dict,
+    hip_pos: tuple[float, float, float],
+    clip_quats: list[tuple[float, float, float, float]],
+    zero_skirt_bones: bool = True,
+    grip_side: str | None = None,
+    arm_abduct_deg: float = 0.0,
+) -> list[Matrix]:
     bones_def = body_def["bones"]
     n_bones = len(bones_def)
     bind_world = [None] * n_bones
     posed_world = [None] * n_bones
+
+    # Optional natural curled-finger grip matching contact-rig.js hand.grip() for handheld bag previews
+    finger_quats: dict[int, Quaternion] = {}
+    if grip_side in ("left", "right"):
+        side_sgn = 1.0 if grip_side == "left" else -1.0
+        start = 22 if grip_side == "left" else 36
+        p_idx = Vector(bones_def[start + 2]["pos"])
+        p_lit = Vector(bones_def[start + 11]["pos"])
+        axis = (p_lit - p_idx).normalized() * side_sgn
+        def _flex(off: int, deg: float) -> None:
+            finger_quats[start + off] = Quaternion(axis, math.radians(deg))
+        _flex(0, 30.0)
+        _flex(1, 36.0)
+        for j in range(4):
+            fi = 2 + 3 * j
+            _flex(fi, 65.0 + 3.0 * j)
+            _flex(fi + 1, 83.0 + j)
+            _flex(fi + 2, 47.0 + 2.0 * j)
+
     for i, b in enumerate(bones_def):
         p_loc = Vector(b["pos"])
         par = int(b["parent"])
@@ -119,9 +147,14 @@ def build_skin_mats(body_def: dict, hip_pos: tuple[float, float, float], clip_qu
             posed_world[i] = Matrix.Translation(Vector(hip_pos)) @ q_loc.to_matrix().to_4x4()
         else:
             bind_world[i] = bind_world[par] + p_loc
-            if i < len(clip_quats) and not (zero_skirt_bones and i in (20, 21)):
+            if i in finger_quats:
+                q_loc = finger_quats[i]
+            elif i < len(clip_quats) and not (zero_skirt_bones and i in (20, 21)):
                 qx, qy, qz, qw = clip_quats[i]
                 q_loc = Quaternion((qw, qx, qy, qz))
+                if arm_abduct_deg > 0.0 and i in (11, 15):
+                    sgn = 1.0 if i == 11 else -1.0
+                    q_loc = Quaternion(Vector((0.0, 0.0, 1.0)), math.radians(sgn * arm_abduct_deg)) @ q_loc
             else:
                 q_loc = Quaternion((1.0, 0.0, 0.0, 0.0))
             posed_world[i] = posed_world[par] @ (Matrix.Translation(p_loc) @ q_loc.to_matrix().to_4x4())
@@ -195,79 +228,25 @@ def add_studio_lights_and_cam(eye: Vector, tgt: Vector, lens: float = 50.0) -> N
     key_o.rotation_euler = (math.radians(48), 0.0, math.radians(-35))
 
 
-def fit_bag_positions_to_outfit(bag_parsed: dict, body_parsed: dict, body_def: dict, bag_id: str) -> dict:
-    """Exact Python mirror of loader.js _fitBagGeometryToOutfit so renders match live WebGL 1:1."""
-    hip_y = float(body_def["bones"][0]["pos"][1])
-    s = hip_y / 0.972
-    sh_y = hip_y + float(body_def["bones"][1]["pos"][1])
-    y_min = hip_y - 0.30 * s
-    y_max = sh_y + 0.14 * s
+FIT_BAG_SCRIPT = Path(__file__).resolve().parent.parent / "fit-bag-anpm.mjs"
 
-    mp = body_parsed["positions"]
-    msi = body_parsed["skin_idx"]
-    msw = body_parsed["skin_w"]
-    torso_pts = []
-    for i in range(body_parsed["v_count"]):
-        x, y, z = mp[i * 3], mp[i * 3 + 1], mp[i * 3 + 2]
-        if y < y_min or y > y_max or abs(x) > 0.25 * s:
-            continue
-        w_t = sum(msw[i * 4 + k] for k in range(4) if msi[i * 4 + k] in (0, 1, 11, 15))
-        if w_t < 0.35:
-            continue
-        r = math.hypot(x, z)
-        if r < 0.04 * s:
-            continue
-        torso_pts.append((x, y, z, r, x / r, z / r))
 
-    bp = list(bag_parsed["positions"])
-    is_pack = bag_id in ("daypack", "hiking")
-    clear_rad = 0.0085 * s
-    clear_top = 0.0085 * s
-
-    pack_push_z = 0.0
-    if is_pack:
-        for i in range(bag_parsed["v_count"]):
-            bx, by, bz = bp[i * 3], bp[i * 3 + 1], bp[i * 3 + 2]
-            if bz > -0.075 * s or bz < -0.175 * s:
-                continue
-            min_bz = 0.0
-            for tx, ty, tz, *_ in torso_pts:
-                if tz >= 0.0 or abs(ty - by) > 0.028 * s or abs(tx - bx) > 0.032 * s:
-                    continue
-                if tz < min_bz:
-                    min_bz = tz
-            if min_bz < 0.0:
-                pack_push_z = max(pack_push_z, bz - (min_bz - 0.006 * s))
-        pack_push_z = min(0.038 * s, max(0.0, pack_push_z))
-
-    for i in range(bag_parsed["v_count"]):
-        bx, by, bz = bp[i * 3], bp[i * 3 + 1], bp[i * 3 + 2]
-        if is_pack and bz < -0.08 * s and pack_push_z > 0.0:
-            bz -= pack_push_z
-        r_bag = math.hypot(bx, bz)
-        if r_bag > 0.03 * s and (not is_pack or bz > -0.14 * s):
-            nx, nz = bx / r_bag, bz / r_bag
-            max_br = 0.0
-            max_by = -1e9
-            near_sh = by > sh_y - 0.04 * s
-            for tx, ty, tz, tr, tnx, tnz in torso_pts:
-                if abs(ty - by) <= 0.044 * s and (nx * tnx + nz * tnz) >= 0.90:
-                    if tr > max_br:
-                        max_br = tr
-                if near_sh and abs(tx - bx) <= 0.036 * s and abs(tz - bz) <= 0.036 * s:
-                    if ty > max_by:
-                        max_by = ty
-            if max_br > 0.0 and r_bag < max_br + clear_rad:
-                push = min(0.042 * s, (max_br + clear_rad) - r_bag)
-                bx += nx * push
-                bz += nz * push
-            if near_sh and max_by > -1e8 and by < max_by + clear_top:
-                by += min(0.032 * s, (max_by + clear_top) - by)
-        bp[i * 3], bp[i * 3 + 1], bp[i * 3 + 2] = bx, by, bz
-
-    out = dict(bag_parsed)
-    out["positions"] = tuple(bp)
-    return out
+def fit_bag_via_js(body_key: str, bag_id: str, outfit_mesh_path: Path) -> dict:
+    """Invoke the exact JS bag-fit.js fitter via Node so Phase 3 renders match live WebGL 1:1."""
+    with tempfile.TemporaryDirectory() as td:
+        out_bin = Path(td) / f"{bag_id}.mesh.bin"
+        subprocess.run(
+            [
+                "node",
+                str(FIT_BAG_SCRIPT),
+                "--body", body_key,
+                "--bag", bag_id,
+                "--outfit", str(outfit_mesh_path),
+                "--out", str(out_bin),
+            ],
+            check=True,
+        )
+        return common.read_anpm(out_bin)
 
 
 # 1. Render 12 Seated Skirt Drape previews
@@ -327,18 +306,18 @@ for outfit_id, body_key in FOOTWEAR_CASES:
     bpy.context.scene.render.filepath = str(OUT_ROOT / "footwear" / f"{outfit_id}-{body_key}.png")
     bpy.ops.render.render(write_still=True)
 
-# 3. Render 6 Streetwear + Decoupled Bag previews (with Layer-5 clearance + harmonized tints!)
+# 3. Render 6 Streetwear + Decoupled Bag previews (with exact JS bag-fit.js + harmonized tints!)
 for outfit_id, body_key, hair_code, bag_id, tint_hex, cam_off in BAG_CASES:
     body_def = common.get_body_def(manifest, body_key)
     v = staging["outfits"][outfit_id]["variants"][body_key]
-    body_parsed = common.read_anpm(common.STAGING_ROOT / v["mesh"])
-    bag_info = next(b for b in manifest["bagMeshes"] if b["body"] == body_key and b["bagId"] == bag_id)
-    bag_parsed = common.read_anpm(common.MODEL_PUBLIC_ROOT / bag_info["mesh"])
-    if not bag_id.startswith(("handbag-", "purse-")):
-        bag_parsed = fit_bag_positions_to_outfit(bag_parsed, body_parsed, body_def, bag_id)
+    outfit_mesh_path = common.STAGING_ROOT / v["mesh"]
+    body_parsed = common.read_anpm(outfit_mesh_path)
+    bag_parsed = fit_bag_via_js(body_key, bag_id, outfit_mesh_path)
 
+    grip_side = "left" if bag_id in ("handbag-left", "purse-left") else ("right" if bag_id in ("handbag-right", "purse-right") else None)
+    arm_abduct = 13.0 if (grip_side and outfit_id == "street-cardigan") else 0.0
     hip_pos, quats = sample_clip_pose_three(body_def, "Idle", 0.0)
-    skin_mats = build_skin_mats(body_def, hip_pos, quats, zero_skirt_bones=True)
+    skin_mats = build_skin_mats(body_def, hip_pos, quats, zero_skirt_bones=True, grip_side=grip_side, arm_abduct_deg=arm_abduct)
 
     common.reset_scene()
     build_posed_mesh_object(
