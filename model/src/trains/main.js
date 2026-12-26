@@ -1,6 +1,22 @@
 import { TrainViewport, buildThreeCarAssemblyItems } from './viewer.js';
 import { createWorkbenchController } from './workbench.js';
 import { initStudioChrome, setText, t } from '../studio-i18n.js';
+import { CITY_STYLE_IDS, cityLineColourPresets } from '../../../game/src/sim/cityStyles.ts';
+
+const CITY_LABELS = {
+  guangzhou: ['广州', 'Guangzhou'],
+  shenzhen: ['深圳', 'Shenzhen'],
+  shanghai: ['上海', 'Shanghai'],
+  beijing: ['北京', 'Beijing'],
+  chengdu: ['成都', 'Chengdu'],
+  chongqing: ['重庆', 'Chongqing'],
+  wuhan: ['武汉', 'Wuhan'],
+  nanjing: ['南京', 'Nanjing'],
+  tianjin: ['天津', 'Tianjin'],
+  hangzhou: ['杭州', 'Hangzhou'],
+  xian: ['西安', "Xi'an"],
+  zhengzhou: ['郑州', 'Zhengzhou'],
+};
 
 initStudioChrome('trains');
 function applyTrainsLocale() {
@@ -12,6 +28,7 @@ function applyTrainsLocale() {
     ['模块', 'Module'],
     ['受流方式', 'Power'],
     ['精细度', 'LOD Tier'],
+    ['城市风格', 'City Style'],
     ['线路涂装色', 'Line Livery'],
     ['检查辅助', 'Inspection'],
   ];
@@ -65,17 +82,6 @@ function applyTrainsLocale() {
 }
 applyTrainsLocale();
 
-const LINE_SWATCHES = [
-  { label: 'GZ L1 Yellow', hex: '#edcf3b' },
-  { label: 'GZ L2 Blue', hex: '#00679e' },
-  { label: 'GZ L3 Orange', hex: '#e89e47' },
-  { label: 'GZ L4 Green', hex: '#01824a' },
-  { label: 'GZ L5 Red', hex: '#c70541' },
-  { label: 'GZ L6 Purple', hex: '#6e0346' },
-  { label: 'GZ L8 Teal', hex: '#00858a' },
-  { label: 'GZ L18 Royal', hex: '#364c9c' },
-];
-
 const DEFAULT_LIVERY = { A: '#edcf3b', B: '#00679e', C: '#01824a', D: '#364c9c', L: '#c70541', SHARED: '#00679e' };
 
 const state = {
@@ -87,6 +93,8 @@ const state = {
   power: 'catenary',  // 'catenary' | 'third-rail'
   tier: 'high',       // 'high' | 'balanced' | 'low'
   source: 'staging',  // 'staging' | 'shipped' | 'compare'
+  city: 'guangzhou',
+  lineId: '1',
   livery: '#edcf3b',
   guides: true,
   cutaway: false,
@@ -209,6 +217,8 @@ async function reloadScene(resetCam = false) {
   const opts = {
     stockSpec,
     liveryHex: state.livery,
+    city: state.city,
+    lineId: state.lineId,
     wireframe: state.wireframe,
     cutaway: state.cutaway,
     doorPhase: state.doorPhase,
@@ -315,6 +325,14 @@ function syncControls() {
     }
     sel.appendChild(opt);
   });
+
+  // City style selector
+  const citySel = document.getElementById('city-style');
+  if (citySel) {
+    citySel.value = state.city;
+    const cityIdx = Math.max(0, CITY_STYLE_IDS.indexOf(state.city));
+    document.getElementById('city-count').textContent = `${cityIdx + 1} / ${CITY_STYLE_IDS.length}`;
+  }
 
   // Swatches
   document.getElementById('livery-label').textContent = state.livery.toLowerCase();
@@ -436,23 +454,70 @@ async function handlePromotePart(slug) {
   }
 }
 
-// Build livery swatches
-const swatchWrap = document.getElementById('livery-swatches');
-for (const sw of LINE_SWATCHES) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'swatch';
-  b.dataset.hex = sw.hex;
-  b.title = `${sw.label} (${sw.hex})`;
-  b.style.background = sw.hex;
-  b.onclick = () => {
-    state.livery = sw.hex;
-    syncControls();
-    primaryVp.applyLivery(sw.hex);
-    if (state.source === 'compare') secondaryVp.applyLivery(sw.hex);
-  };
-  swatchWrap.appendChild(b);
+// Populate City Style select + dynamic city line livery swatches
+const citySelectEl = document.getElementById('city-style');
+for (const cid of CITY_STYLE_IDS) {
+  const opt = document.createElement('option');
+  opt.value = cid;
+  const pair = CITY_LABELS[cid];
+  opt.textContent = pair ? t(pair[0], pair[1]) : cid;
+  citySelectEl.appendChild(opt);
 }
+
+const swatchWrap = document.getElementById('livery-swatches');
+function rebuildCitySwatches(pickFirstLine = false) {
+  const presets = cityLineColourPresets(state.city).slice(0, 8);
+  swatchWrap.innerHTML = '';
+  if (pickFirstLine && presets.length) {
+    state.lineId = presets[0].id;
+    state.livery = presets[0].colour;
+  }
+  const cityPair = CITY_LABELS[state.city];
+  const cityLabel = cityPair ? t(cityPair[0], cityPair[1]) : state.city;
+  for (const preset of presets) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch';
+    b.dataset.hex = preset.colour;
+    b.dataset.lineId = preset.id;
+    b.title = `${cityLabel} L${preset.id} (${preset.colour})`;
+    b.style.background = preset.colour;
+    b.onclick = () => {
+      state.lineId = preset.id;
+      state.livery = preset.colour;
+      syncControls();
+      primaryVp.applyLivery(preset.colour);
+      primaryVp.applyCityStyle(state.city, state.lineId, state.livery);
+      if (state.source === 'compare') {
+        secondaryVp.applyLivery(preset.colour);
+        secondaryVp.applyCityStyle(state.city, state.lineId, state.livery);
+      }
+    };
+    swatchWrap.appendChild(b);
+  }
+}
+
+function setCityStyle(nextCity, pickFirstLine = true) {
+  state.city = CITY_STYLE_IDS.includes(nextCity) ? nextCity : 'guangzhou';
+  rebuildCitySwatches(pickFirstLine);
+  syncControls();
+  primaryVp.applyLivery(state.livery);
+  primaryVp.applyCityStyle(state.city, state.lineId, state.livery);
+  if (state.source === 'compare') {
+    secondaryVp.applyLivery(state.livery);
+    secondaryVp.applyCityStyle(state.city, state.lineId, state.livery);
+  }
+}
+
+citySelectEl.addEventListener('change', e => setCityStyle(e.target.value, true));
+for (const b of document.querySelectorAll('.step-btn[data-step="city"]')) {
+  b.onclick = () => {
+    const i = Math.max(0, CITY_STYLE_IDS.indexOf(state.city));
+    const next = (i + Number(b.dataset.dir) + CITY_STYLE_IDS.length) % CITY_STYLE_IDS.length;
+    setCityStyle(CITY_STYLE_IDS[next], true);
+  };
+}
+rebuildCitySwatches(false);
 
 // Wire UI events
 document.querySelector('.page-switch').addEventListener('click', e => {
@@ -525,7 +590,11 @@ document.getElementById('livery-custom').addEventListener('input', e => {
   state.livery = e.target.value;
   syncControls();
   primaryVp.applyLivery(state.livery);
-  if (state.source === 'compare') secondaryVp.applyLivery(state.livery);
+  primaryVp.applyCityStyle(state.city, state.lineId, state.livery);
+  if (state.source === 'compare') {
+    secondaryVp.applyLivery(state.livery);
+    secondaryVp.applyCityStyle(state.city, state.lineId, state.livery);
+  }
 });
 
 document.getElementById('chk-guides').addEventListener('change', e => {
@@ -674,6 +743,10 @@ function frame(ts) {
   const params = new URLSearchParams(location.search);
   if (params.get('stock')) state.stock = params.get('stock').toUpperCase();
   if (params.get('part')) state.partSlug = params.get('part');
+  if (params.get('city') && CITY_STYLE_IDS.includes(params.get('city').toLowerCase())) {
+    state.city = params.get('city').toLowerCase();
+    rebuildCitySwatches(true);
+  }
   await fetchCatalog();
   syncControls();
   await reloadScene(true);

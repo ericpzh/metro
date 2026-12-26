@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { drawCityTrainAtlas } from '../../../game/src/render/cityBranding.ts';
+import { drawNanjingLogo } from '../../../game/src/render/nanjingBranding.ts';
+import { drawChongqingTrainBadge } from '../../../game/src/render/chongqingBranding.ts';
 
 const CAR_GAP = 0.55;
 const CABIN_FLOOR_Y = 0.62;
@@ -151,6 +154,8 @@ export class TrainViewport {
     this._moveForward = new THREE.Vector3();
     this._moveRight = new THREE.Vector3();
     this._moveDelta = new THREE.Vector3();
+    this._cityTextures = this._createCityMarkTextures();
+    this._cityKey = '';
 
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(container);
@@ -180,17 +185,42 @@ export class TrainViewport {
     }
   }
 
+  _createCityMarkTextures() {
+    const makeTex = (w, h) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.flipY = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+      return { canvas, ctx: canvas.getContext('2d'), tex };
+    };
+    return {
+      trainMark: makeTex(384, 150),
+      nanjingTrainMark: makeTex(256, 256),
+      chongqingTrainMark: makeTex(256, 256),
+    };
+  }
+
   clearModel() {
     for (const m of this.mixers) m.stopAllAction();
     this.mixers = [];
     this.doorActions = [];
+    const retained = new Set([
+      this._cityTextures.trainMark.tex,
+      this._cityTextures.nanjingTrainMark.tex,
+      this._cityTextures.chongqingTrainMark.tex,
+    ]);
     this.modelRoot.traverse(obj => {
       if (obj.isMesh) {
         obj.geometry?.dispose?.();
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const mat of mats) {
           if (!mat) continue;
-          for (const texture of new Set(Object.values(mat).filter(v => v?.isTexture))) texture.dispose();
+          for (const texture of new Set(Object.values(mat).filter(v => v?.isTexture))) {
+            if (!retained.has(texture)) texture.dispose();
+          }
           mat.dispose?.();
         }
       }
@@ -208,7 +238,7 @@ export class TrainViewport {
    * Load either a single part GLB or assemble a full 3-car consist from modular parts.
    * items = [{ url, x, rotY }]
    */
-  async loadAssembly(items, { stockSpec, liveryHex, wireframe, cutaway, doorPhase, doorBank } = {}) {
+  async loadAssembly(items, { stockSpec, liveryHex, city = 'guangzhou', lineId = '1', wireframe, cutaway, doorPhase, doorBank } = {}) {
     this.clearModel();
     this.currentStock = stockSpec || null;
 
@@ -261,6 +291,7 @@ export class TrainViewport {
     this.currentMeta = { triangles, meshes, doors, clips: [...clipNames].sort() };
 
     if (liveryHex) this.applyLivery(liveryHex);
+    this.applyCityStyle(city, lineId, liveryHex || '#edcf3b');
     this.setWireframe(Boolean(wireframe));
     this.setCutaway(Boolean(cutaway));
     this.setDoorPose(doorPhase || 0, doorBank || 'plus');
@@ -270,6 +301,57 @@ export class TrainViewport {
     this.cabLight.position.set(this.currentBounds.max.x - 1.4, 2.35, center.z);
 
     return this.currentMeta;
+  }
+
+  applyCityStyle(city = 'guangzhou', lineId = '1', liveryHex = '#edcf3b') {
+    const key = `${city}|${lineId}|${liveryHex}`;
+    if (this._cityKey !== key) {
+      this._cityKey = key;
+      const tm = this._cityTextures.trainMark;
+      tm.ctx.clearRect(0, 0, tm.canvas.width, tm.canvas.height);
+      drawCityTrainAtlas(tm.ctx, tm.canvas.width, tm.canvas.height, city);
+      tm.tex.needsUpdate = true;
+
+      const nm = this._cityTextures.nanjingTrainMark;
+      nm.ctx.clearRect(0, 0, nm.canvas.width, nm.canvas.height);
+      if (city === 'nanjing') drawNanjingLogo(nm.ctx, nm.canvas.width / 2, nm.canvas.height / 2, nm.canvas.height - 12);
+      nm.tex.needsUpdate = true;
+
+      const cm = this._cityTextures.chongqingTrainMark;
+      cm.ctx.clearRect(0, 0, cm.canvas.width, cm.canvas.height);
+      if (city === 'chongqing') drawChongqingTrainBadge(cm.ctx, lineId, liveryHex, cm.canvas.width, cm.canvas.height);
+      cm.tex.needsUpdate = true;
+    }
+
+    this.modelRoot.traverse(o => {
+      if (!o.isMesh) return;
+      const n = (o.name || '').toLowerCase();
+      if (n.includes('beijing-cab-mark')) o.visible = city === 'beijing';
+      else if (n.includes('chengdu-cab-mark')) o.visible = city === 'chengdu';
+      else if (n.includes('chongqing-cab-mark')) o.visible = city === 'chongqing';
+      else if (n.includes('nanjing-side-mark')) o.visible = city === 'nanjing';
+      else if (n.endsWith('-cab-mark') || n.includes('-cab-mark.')) {
+        o.visible = city !== 'beijing' && city !== 'chengdu' && city !== 'chongqing' && city !== 'nanjing';
+      }
+
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        if (m.name === 'trainMark' && m.map !== this._cityTextures.trainMark.tex) {
+          m.map = this._cityTextures.trainMark.tex;
+          m.transparent = true;
+          m.needsUpdate = true;
+        } else if (m.name === 'nanjingTrainMark' && m.map !== this._cityTextures.nanjingTrainMark.tex) {
+          m.map = this._cityTextures.nanjingTrainMark.tex;
+          m.transparent = true;
+          m.needsUpdate = true;
+        } else if (m.name === 'chongqingTrainMark' && m.map !== this._cityTextures.chongqingTrainMark.tex) {
+          m.map = this._cityTextures.chongqingTrainMark.tex;
+          m.transparent = true;
+          m.needsUpdate = true;
+        }
+      }
+    });
   }
 
   applyLivery(hex) {
