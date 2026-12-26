@@ -36,7 +36,9 @@ read-only showcase at `https://stationdesigner.com/studio/` (Chinese) and
   workbench (`http://localhost:5175/trains.html`, `https://stationdesigner.com/studio/trains.html`) for all 35 train modules
   (`Types A/B/C/D/L` × 6 parts + `pantograph` + 4 city marks): Single Module &
   live 3-Car Consist assembly (`Catenary` / `Third Rail`), `High`/`Balanced`/`Low`
-  LOD switcher, live `lineLivery` & Type B `bCabAccent` recoloring, interactive
+  LOD switcher, 12-city style toggle (`广州`/`深圳`/`上海`/`北京`/`成都`/`重庆`/`武汉`/`南京`/`天津`/`杭州`/`西安`/`郑州`,
+  updating cab/side marks via `CanvasTexture` with `flipY = true` and dynamic per-city
+  line livery swatches from `cityLineColourPresets`), live `lineLivery` & Type B `bCabAccent` recoloring, interactive
   `OpenPlus`/`OpenMinus` plug-and-slide door scrubbing, `Staging (Blender) | Shipped (Unity) | Side-by-Side 3D`
   lockstep viewport (`logarithmicDepthBuffer: true`, `RoomEnvironment` IBL), 11 inspection camera presets
   (`Cab`, `Overview`, `Side`, `Crew Door`, `Driver Cab`, `Doorway`, `Interior`,
