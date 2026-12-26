@@ -49,11 +49,15 @@ def extract_door_action_meta():
             if len(pts_x) >= 2:
                 dx = pts_x[-1][1] - pts_x[0][1]
                 if abs(dx) > 1e-4:
+                    # glTF's up-axis conversion can put the lateral stroke on
+                    # either Y or Z. Preserve D's 90 mm stroke on migration.
+                    lateral = [abs(fc.keyframe_points[-1].co.y - fc.keyframe_points[0].co.y)
+                               for axis, fc in fcurves.items() if axis and len(fc.keyframe_points) >= 2]
                     meta[obj_name] = {
                         "side": side,
                         "open_sign": 1.0 if dx > 0 else -1.0,
                         "travel": round(abs(dx), 5),
-                        "plug_travel": DOOR_PLUG_TRAVEL,
+                        "plug_travel": round(max(lateral, default=0), 5) or DOOR_PLUG_TRAVEL,
                     }
     return meta
 
@@ -167,6 +171,8 @@ def main():
     bpy.ops.import_scene.gltf(filepath=os.path.abspath(args.glb))
 
     action_meta = extract_door_action_meta()
+    # Frame 1 has already started plugging out. Bake the actual closed pose.
+    bpy.context.scene.frame_set(0)
     meshes = bake_to_clean_zup()
 
     # Create logical collections

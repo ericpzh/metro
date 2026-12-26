@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const CAR_GAP = 0.55;
 const CABIN_FLOOR_Y = 0.62;
@@ -108,10 +109,18 @@ export class TrainViewport {
       }
     });
 
-    // Balanced studio lighting
-    const hemi = new THREE.HemisphereLight(0xf6fbff, 0x7c8a86, 1.15);
+    // The metal seat pans, handrails and control bezels need broad reflected
+    // light sources. Keep one prefiltered room per viewport across model swaps.
+    const room = new RoomEnvironment();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.environment = pmrem.fromScene(room, 0.025);
+    this.scene.environment = this.environment.texture;
+    this.scene.environmentIntensity = 0.78;
+    room.dispose();
+    pmrem.dispose();
+    const hemi = new THREE.HemisphereLight(0xf6fbff, 0x7c8a86, 0.48);
     this.scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff9f0, 1.75);
+    const key = new THREE.DirectionalLight(0xfff9f0, 1.25);
     key.position.set(18, 26, -16);
     this.scene.add(key);
     const fill = new THREE.DirectionalLight(0xd9ecff, 0.85);
@@ -181,7 +190,7 @@ export class TrainViewport {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const mat of mats) {
           if (!mat) continue;
-          mat.map?.dispose?.();
+          for (const texture of new Set(Object.values(mat).filter(v => v?.isTexture))) texture.dispose();
           mat.dispose?.();
         }
       }
@@ -220,6 +229,7 @@ export class TrainViewport {
       gltf.scene.traverse(o => {
         if (/^Train[A-Z0-9]+Door\d+$/i.test(o.name)) doors++;
         if (o.isMesh) {
+          if (o.material.map) o.material.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
           meshes++;
           const g = o.geometry;
           triangles += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3);

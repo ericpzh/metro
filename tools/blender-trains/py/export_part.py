@@ -1,7 +1,10 @@
 """Export a Blender 5.3 train part .blend to High/Balanced/Low GLBs with OpenPlus/OpenMinus clips and Eevee renders."""
 
 import argparse
+import json
+import math
 import os
+import struct
 import sys
 import bpy
 from mathutils import Vector
@@ -73,7 +76,8 @@ def create_door_action(obj, bank_name, closed_loc, side, open_sign, travel, plug
     p1 = Vector((closed_loc[0], closed_loc[1] + side * plug_travel, closed_loc[2]))
     p2 = Vector((closed_loc[0] + open_sign * travel, closed_loc[1] + side * plug_travel, closed_loc[2]))
 
-    frames = [0.0, DOOR_PLUG_PHASE * 24.0, 24.0]
+    end = bpy.context.scene.frame_end
+    frames = [0, round(DOOR_PLUG_PHASE * end), end]
     for f, p in zip(frames, (p0, p1, p2)):
         obj.location = p
         obj.keyframe_insert(data_path="location", frame=f)
@@ -98,7 +102,7 @@ def create_door_action(obj, bank_name, closed_loc, side, open_sign, travel, plug
     track.name = bank_name
     strip = track.strips.new(bank_name, 0, act)
     strip.frame_start = 0.0
-    strip.frame_end = 24.0
+    strip.frame_end = end
     obj.animation_data.action = None
     return act
 
@@ -107,17 +111,33 @@ def apply_tier_decimation(obj, tier):
     """Apply silhouette/UV/material-safe decimation for Balanced/Low when no explicit LOD collection exists."""
     if tier == "high":
         return
+    # The imported skin, lining and glass meet along split edges. COLLAPSE on
+    # those surfaces independently opens cracks through the window and nose.
+    # Keep the mating profiles and simplify the solid fittings instead.
+    if obj.name.startswith(("cab-shell", "cab-face-paint", "cab-livery-paint",
+                            "driver-cab-lining", "d-cab-shell", "d-cab-mask",
+                            "d-cab-livery", "d-cab-gold-trim", "d-cab-side-black",
+                            "car-side-skin", "car-end-bulkhead", "car-roof", "cabin-roof-lining",
+                            "metro-driver-cab-console", "metro-crew-door")):
+        return
+    if "window" in obj.name or "windscreen" in obj.name:
+        return
     poly_count = len(obj.data.polygons)
     if DOOR_NAME_RE.search(obj.name):
         if poly_count <= 240:
             return
-        ratio = 0.65 if tier == "balanced" else 0.40
+        ratio = 0.72 if tier == "balanced" else 0.55
     else:
         min_polys = 120 if tier == "balanced" else 48
         if poly_count <= min_polys:
             return
         ratio = 0.50 if tier == "balanced" else 0.25
 
+    if obj.name.startswith(("bogie-", "underframe-", "cabin-", "seat-end-", "overhead-handrail")):
+        # Imported cylinders have independent vertices on each cap triangle.
+        # Join coincident positions before reducing so caps stay watertight.
+        weld = obj.modifiers.new(name="MetroLODWeld", type="WELD")
+        weld.merge_threshold = .00001
     mod = obj.modifiers.new(name="MetroLODDecimate", type="DECIMATE")
     mod.decimate_type = "COLLAPSE"
     mod.ratio = ratio
@@ -125,14 +145,52 @@ def apply_tier_decimation(obj, tier):
     mod.delimit = {"MATERIAL", "UV", "SEAM"}
 
 
+def bind_formation_doors(path, doors, express):
+    """Expose the existing Unity child names without splitting the Blender leaf.
+
+    Blender requires globally unique object names. TrainDoorRig instead resolves
+    a marker with the same local name under every D leaf. The decal uses its own
+    child renderer so the Unity cabin pass can identify it after import.
+    """
+    with open(path, "rb") as source:
+        data = source.read()
+    size = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20+size])
+    by_name = {node["name"]: node for node in doc["nodes"] if "name" in node}
+    for door in doors:
+        node = by_name[door["name"]]
+        def child(value):
+            node.setdefault("children", []).append(len(doc["nodes"]))
+            doc["nodes"].append(value)
+
+        if express:
+            child({"name": "d-door-motion", "translation": [
+                door["openSign"] * door["travel"], door["side"] * door["plugTravel"], 0]})
+        primitives = doc["meshes"][node["mesh"]]["primitives"]
+        for prim in list(primitives):
+            if doc["materials"][prim["material"]]["name"] == "cabinDoorDecals":
+                primitives.remove(prim)
+                child({"name": "cabin-door-leaf-warnings", "mesh": len(doc["meshes"])})
+                doc["meshes"].append({"primitives": [prim]})
+
+    encoded = json.dumps(doc, separators=(",", ":")).encode()
+    encoded += b" " * (-len(encoded) % 4)
+    binary = data[20+size:]
+    with open(path, "wb") as out:
+        out.write(struct.pack("<4sIII4s", b"glTF", 2, 20+len(encoded)+len(binary), len(encoded), b"JSON"))
+        out.write(encoded)
+        out.write(binary)
+
+
 def export_single_tier(blend_path, out_root, tier):
     """Open blend fresh, prune non-exported objects in place (preserving exact names), and export GLB."""
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(blend_path))
     scene = bpy.context.scene
-    scene.render.fps = 24
+    # NLA export samples whole frames. Frame 9 is exactly the end of the plug.
+    scene.render.fps = 50
     scene.render.fps_base = 1.0
     scene.frame_start = 0
-    scene.frame_end = 24
+    scene.frame_end = scene.render.fps
 
     part_id = str(scene.get("metro_train_id", ""))
     slug = str(scene.get("metro_train_slug", ""))
@@ -210,6 +268,12 @@ def export_single_tier(blend_path, out_root, tier):
         eo.to_mesh_clear()
 
     mn, mx = world_bounds(kept_meshes)
+    # Formation prefabs override the *root* rotation, and store open review
+    # offsets in local X/Y. Keep car meshes and animation tracks Z-up below
+    # that node, with the glTF Y-up conversion on the root as in export-formations.
+    if door_infos:
+        root.rotation_euler.x = -math.pi / 2
+        scene.name = "AuxScene"
     out_glb = os.path.join(out_root, tier, file_name)
     os.makedirs(os.path.dirname(os.path.abspath(out_glb)), exist_ok=True)
 
@@ -218,7 +282,7 @@ def export_single_tier(blend_path, out_root, tier):
         export_format="GLB",
         use_selection=False,
         use_active_scene=True,
-        export_yup=True,
+        export_yup=not door_infos,
         export_apply=True,
         export_texcoords=True,
         export_normals=True,
@@ -233,6 +297,8 @@ def export_single_tier(blend_path, out_root, tier):
         export_cameras=False,
         export_lights=False,
     )
+    if door_infos:
+        bind_formation_doors(out_glb, door_infos, stock_cls == "D")
 
     return {
         "meta": {

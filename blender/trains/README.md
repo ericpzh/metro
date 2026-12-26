@@ -24,8 +24,19 @@ npm run blender:trains:export -- train-a-cab-lead --render
 # Export an entire stock class (all 6 modules)
 npm run blender:trains:export -- --stock A --render
 
+# Validate cab detail, door bounds, motion and clearances in all 45 body exports
+npm run blender:trains:export -- --formations --jobs 4
+node tools/blender-trains/check-walkthrough.mjs
+
 # Promote validated GLBs into Unity (preserving .glb.meta GUIDs)
 npm run blender:trains:promote -- train-a-cab-lead
 ```
+
+The car exports put the glTF up-axis conversion on the root. The child meshes
+and clips stay in Blender coordinates so Unity can override that rotation.
+Door clips plug outward for 0.18 seconds before sliding. Type D uses a 90 mm
+stroke and centreline pivots, with a local `d-door-motion` marker on each leaf.
+Other stocks use 60 mm. Keep the warning decal in the leaf mesh in Blender.
+The exporter creates the child renderer used by Unity.
 
 See [.agents/skills/metro-blender-trains/SKILL.md](../../.agents/skills/metro-blender-trains/SKILL.md) for full modeling contracts, door groove/cab authoring workflows, LOD rules, and Unity tier rebuild steps.
