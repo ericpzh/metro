@@ -474,7 +474,7 @@ namespace Metro.Build {
                 switch (m.Type) {
                     case "desk":
                         if (m.Config.Text("variant") == "screening") {
-                            if (Add(m, StaffRole.Security, StaffTask.ScreeningDesk, LocalPoint(m, 1.34, -0.267, Math.PI * 0.5), true) != null) {
+                            if (Add(m, StaffRole.Security, StaffTask.ScreeningDesk, LocalPoint(m, 1.34, -0.10, Math.PI * 0.5), true) != null) {
                                 screening.Add(new ScreeningLane { Base = m });
                             }
                         } else {
@@ -651,7 +651,7 @@ namespace Metro.Build {
                     var available = new List<(StationModuleRecord Desk, StaffPoint Point, int Node)>(count);
                     for (int k = 0; k < count; k++) {
                         var desk = group[start + ((middle + k) % count)];
-                        var point = LocalPoint(desk, 0.0, -0.265, Math.PI * 0.5);
+                        var point = LocalPoint(desk, 0.0, -0.10, Math.PI * 0.5);
                         if (!StandsOnFloor(point) || !HasClearance(point, desk.Id, true)) continue;
                         point.Task = StaffTask.Office;
                         var aisle = LocalPoint(desk, 0.0, -1.0, 0.0);

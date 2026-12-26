@@ -104,8 +104,8 @@ namespace Metro.AssetExample
             {
                 paletteId = "bench-office-1", variant = "office-1", prefab = "BenchOffice1", id = "station.bench.office-1",
                 style = "office", facade = "local +y (sitter enters from +y)", cells = 1,
-                width = 0.42f, depth = 0.40f, height = 0.98f, textures = 0,
-                materials = new[] { "darkSteel", "rubber" },
+                width = 0.432f, depth = 0.411f, height = 0.977f, textures = 0,
+                materials = new[] { "black", "darkSteel", "rubber", "steel" },
             },
             new Expected
             {
@@ -161,14 +161,14 @@ namespace Metro.AssetExample
                 paletteId = "desk", variant = "standard", prefab = "Desk", id = "station.desk.standard",
                 style = "desk", facade = "local -y (operator and chair on -y)", cells = 1,
                 width = 0.98f, depth = 0.965f, height = 1.22f, textures = 1,
-                materials = new[] { "darkSteel", "desktopScreen", "rubber", "white" },
+                materials = new[] { "black", "darkSteel", "desktopScreen", "exitRed", "green", "rubber", "steel", "white" },
             },
             new Expected
             {
                 paletteId = "desk-screening", variant = "screening", prefab = "DeskScreening", id = "station.desk.screening",
                 style = "desk", facade = "local -y (operator and chair on -y)", cells = 3,
-                width = 2.94f, depth = 0.972f, height = 1.20f, textures = 2,
-                materials = new[] { "darkSteel", "desktopScreen", "rubber", "steel", "white" },
+                width = 2.94f, depth = 0.972f, height = 1.20f, textures = 1,
+                materials = new[] { "black", "darkSteel", "desktopScreen", "exitRed", "green", "rubber", "steel", "white" },
             },
             new Expected
             {

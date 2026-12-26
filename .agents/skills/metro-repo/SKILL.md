@@ -515,6 +515,28 @@ Refresh `ticket.png`, `info.png`, and their entries in
 their placement brushes in the rail, and verify the PNGs are staged with the
 Unity UI when packaging a Windows preview.
 
+For office desks (`desk`), screening desks (`desk-screening`), and office chairs
+(`bench-office-1`), keep seated staff origins shifted forward to local `y = -0.10`
+(matching the `Sit` clip's `-0.205 m` pelvis offset so seated staff clear the chair
+backrest at `y = -0.45`) across Web (`sim/stationStaff.ts`) and Unity
+(`StationStaffPlanner.cs`, `AnimePeopleStudioCapture.cs`), with keyboards/mice
+shifted forward and monitors slightly back in `DeskModel.ts` alongside `OfficeChair.ts`
+hardware details (bolts, routed cables, cable tray, power strip, grommets, VESA
+mounts, pneumatic piston, lumbar support, hooded casters). Keep `desktopScreen`
+(`game/src/render/models/desktopScreen.ts`, `PieceBuilder.ts`, `1536×640` 3×2 atlas
+of six `512×320` tiles: SCADA, 4-channel CCTV, Dispatch timetable/terminal, Shutting
+down ~10%, Powered-off dark standby ~14%, and Analytics) deterministically randomized
+per desk/monitor across Web (`DeskModel.ts` `pickDeskScreenTile`/`applyDesktopScreenTile`)
+and Unity (`StationModuleGroups.cs` `BuildDeskCore`/`ApplyDeskScreenVariants`,
+excluding `"desk"` from static GPU instancing; `BoothFittings.ts`, `CheckoutModel.ts`,
+`ShopCounter.ts`, and `BoothModuleViews.cs` `DesktopScreenCube` sample single active
+tiles). Refresh `desk`/`desk-screening`/`bench-office-1` menu thumbnails, stage updated
+`fixture` GLBs (preserving existing `.meta`/`.prefab` GUIDs), update `ReviewFixture.cs`
+and `catalogue.json`, rebuild tiers (`export-model-tiers.mjs --only fixture` +
+`metro-unity.ps1 build-model-tiers -Only BenchOffice1,Desk,DeskScreening`), and verify
+with `game/test/checkout.test.mjs`, `game/test/desk.test.mjs`,
+`game/test/station-staff.test.mjs`, and Unity `StationModelLodTests`.
+
 For metro tunnels, keep the Web `sim/tunnel.ts` and Unity `StationTunnelRules`
 in sync. Derive placement bounds, the casing mesh, and the bottom of the rail
 bed from the same casing dimensions so a stacked track clears the lower bore

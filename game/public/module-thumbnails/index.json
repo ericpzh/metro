@@ -16,7 +16,7 @@
     {
       "id": "bench-office-1",
       "file": "bench-office-1.png",
-      "bytes": 3954
+      "bytes": 5523
     },
     {
       "id": "bench-perforated-1",
@@ -296,12 +296,12 @@
     {
       "id": "desk",
       "file": "desk.png",
-      "bytes": 6305
+      "bytes": 7706
     },
     {
       "id": "desk-screening",
       "file": "desk-screening.png",
-      "bytes": 5524
+      "bytes": 6201
     },
     {
       "id": "door-glass-1",

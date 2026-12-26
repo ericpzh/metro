@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { applyDesktopScreenTile } from '../desktopScreen.ts'
 import { PieceBuilder, slab, plate, placeLocal } from '../PieceBuilder.ts'
 import type { Module } from '../../../sim/types.ts'
 import { CHECKOUT_HEIGHT } from '../../../sim/constants.ts'
@@ -100,9 +101,9 @@ export class CheckoutModel extends PieceBuilder {
     pos.position.set(0.08, -0.035, CHECKOUT_HEIGHT - 0.16)
     pos.rotation.x = -0.15
     checkoutBox(pos, mats.white, 0, 0, 0, 0.4, 0.055, 0.26, 'pos-housing')
-    plate(pos, mats.desktopScreen, 0.345, 0.205, 0, 0.029, 0, Math.PI).name = 'pos-screen'
+    applyDesktopScreenTile(plate(pos, mats.desktopScreen, 0.345, 0.205, 0, 0.029, 0, Math.PI), 0).name = 'pos-screen'
     if (high) slab(pos, mats.rubber, 0, -0.032, 0, 0.3, 0.01, 0.19).name = 'customer-display-housing'
-    plate(pos, mats.desktopScreen, 0.275, 0.165, 0, -0.038, 0, 0).name = 'customer-display'
+    applyDesktopScreenTile(plate(pos, mats.desktopScreen, 0.275, 0.165, 0, -0.038, 0, 0), 2).name = 'customer-display'
     g.add(pos)
     if (!low) {
       slab(g, mats.rubber, 0.08, 0.16, 1.071, 0.24, 0.08, 0.022).name = 'pos-keyboard'
@@ -115,7 +116,7 @@ export class CheckoutModel extends PieceBuilder {
       if (high) slab(g, mats.green, 0.33, 0.03, 1.04, 0.1, 0.1, 0.006)
       slab(g, mats.darkSteel, -0.25, -0.245, 1.075, 0.105, 0.055, 0.17).name = 'payment-reader'
       if (high) {
-        plate(g, mats.desktopScreen, 0.08, 0.12, -0.25, -0.274, 1.08, 0)
+        applyDesktopScreenTile(plate(g, mats.desktopScreen, 0.08, 0.12, -0.25, -0.274, 1.08, 0), 0)
         for (const x of [centre - .28, centre + .28]) {
           slab(g, mats.darkSteel, x, .365, .62, .232, .024, .398).name = 'checkout-service-door'
           slab(g, mats.steel, x, .372, .765, .094, .019, .022).name = 'checkout-service-pull'

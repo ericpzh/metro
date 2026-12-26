@@ -805,7 +805,7 @@ export function createModelMaterials(): ModelMaterials {
     headlight: new THREE.MeshBasicMaterial({ color: 0xfff6e2 }),
     taillight: new THREE.MeshBasicMaterial({ color: 0xff2318 }),
     screen: new THREE.MeshBasicMaterial({ map: canvasTexture(TVM_SCREEN_W, TVM_SCREEN_H, (g) => g.drawImage(lcdCanvas(), 0, 0)), side: THREE.DoubleSide }),
-    desktopScreen: new THREE.MeshBasicMaterial({ map: canvasTexture(256, 160, drawDesktopScreen), side: THREE.DoubleSide }),
+    desktopScreen: new THREE.MeshBasicMaterial({ map: canvasTexture(1536, 640, drawDesktopScreen), side: THREE.DoubleSide }),
     vendingPanel: machineFaceMaterial(VENDING_FACES.compact.payment, 576, drawVendingPanel),
     vendingWidePanel: machineFaceMaterial(VENDING_FACES.wide.payment, 576, drawVendingPanel),
     vendingBase: machineFaceMaterial(VENDING_FACES.compact.base, 96, drawVendingBase),

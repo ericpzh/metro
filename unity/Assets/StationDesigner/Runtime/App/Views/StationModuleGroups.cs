@@ -5856,7 +5856,8 @@ namespace Metro.App.Views {
             !string.Equals(type, "mirror", StringComparison.Ordinal) &&
             !string.Equals(type, "exit-light", StringComparison.Ordinal) &&
             !string.Equals(type, "booth", StringComparison.Ordinal) &&
-            !string.Equals(type, "tvm", StringComparison.Ordinal);
+            !string.Equals(type, "tvm", StringComparison.Ordinal) &&
+            !string.Equals(type, "desk", StringComparison.Ordinal);
 
         protected override bool IsLocalPrefabSupported(string type) => true;
 
@@ -5953,6 +5954,9 @@ namespace Metro.App.Views {
                 }
                 if (module.Type == "tvm") {
                     if (BuildTvm(context, module, state, batchCache)) continue;
+                }
+                if (module.Type == "desk") {
+                    if (BuildDesk(context, module, state, batchCache)) continue;
                 }
                 if (canInstance && IsBatchableEquipment(module.Type)) {
                     if ((module.CeilingAnchored || StationFootprints.IsCeilingHung(module)) && ceilingMounts == null) {
@@ -6413,6 +6417,10 @@ namespace Metro.App.Views {
                             builtItem = BuildTvmCore(context.NextDocument, context.NextIndex, catalogue,
                                 context.StagingRoot, context.World.Root, modRec.Facts, state,
                                 context.ReportUnresolved);
+                        } else if (string.Equals(modRec.Type, "desk", StringComparison.Ordinal)) {
+                            builtItem = BuildDeskCore(context.NextDocument, context.NextIndex, catalogue,
+                                context.StagingRoot, context.World.Root, modRec.Facts, state,
+                                context.ReportUnresolved);
                         }
                         if (builtItem != null) (stagedProcedural ??= new List<StagedProceduralItem>()).Add(builtItem);
                     }
@@ -6509,6 +6517,148 @@ namespace Metro.App.Views {
         /// the measured bounds and the storey band, and a builder approximation rides a
         /// named caveat.
         /// </summary>
+        static readonly Dictionary<(Mesh Source, int Tile), Mesh> DeskScreenMeshCache =
+            new Dictionary<(Mesh Source, int Tile), Mesh>();
+
+        static int PickDeskScreenTile(uint seed, int monitorIndex) {
+            uint h0 = (seed ^ 0x9e3779b9u) * 0x85ebca6bu;
+            int[] active = { 0, 1, 2, 5 };
+            int Pick(uint h) {
+                uint r = h % 100u;
+                if (r < 14u) return 4; // ~14% powered off / dark screen
+                if (r < 24u) return 3; // ~10% shutting down
+                return active[r % (uint)active.Length];
+            }
+            int t0 = Pick(h0);
+            if (monitorIndex <= 0) return t0;
+            uint h1 = ((seed + (uint)monitorIndex * 0x27d4eb2du) ^ 0xc2b2ae35u) * 0x165667b1u;
+            int t1 = Pick(h1);
+            if (t1 == t0) {
+                int idx = Array.IndexOf(active, t0);
+                t1 = active[(idx + 1) % active.Length];
+            }
+            return t1;
+        }
+
+        static uint HashDeskSeed(ModuleFacts module) {
+            string key = (module.Id ?? "") + ":" + module.X + ":" + module.Y + ":" + module.Z;
+            uint h = 2166136261u;
+            for (int i = 0; i < key.Length; i++) {
+                h ^= key[i];
+                h *= 16777619u;
+            }
+            return h;
+        }
+
+        static Mesh GetRemappedDeskScreenMesh(Mesh source, int tile) {
+            if (source == null) return null;
+            int idx = ((tile % 6) + 6) % 6;
+            var cacheKey = (source, idx);
+            if (DeskScreenMeshCache.TryGetValue(cacheKey, out var cached) && cached != null) return cached;
+            var srcUv = source.uv;
+            if (srcUv == null || srcUv.Length == 0) return source;
+            float uMin = float.MaxValue, uMax = float.MinValue;
+            float vMin = float.MaxValue, vMax = float.MinValue;
+            for (int i = 0; i < srcUv.Length; i++) {
+                if (srcUv[i].x < uMin) uMin = srcUv[i].x;
+                if (srcUv[i].x > uMax) uMax = srcUv[i].x;
+                if (srcUv[i].y < vMin) vMin = srcUv[i].y;
+                if (srcUv[i].y > vMax) vMax = srcUv[i].y;
+            }
+            float du = uMax - uMin, dv = vMax - vMin;
+            if (du < 1e-4f || dv < 1e-4f) return source;
+            int col = idx % 3;
+            int row = idx / 3;
+            const float pad = 0.002f;
+            float u0 = col / 3f + pad;
+            float u1 = (col + 1) / 3f - pad;
+            float v0 = row * 0.5f + pad;
+            float v1 = (row + 1) * 0.5f - pad;
+            var clone = UnityEngine.Object.Instantiate(source);
+            clone.name = source.name + "_tile" + idx;
+            clone.hideFlags = HideFlags.HideAndDontSave;
+            var uvs = new Vector2[srcUv.Length];
+            for (int i = 0; i < srcUv.Length; i++) {
+                float tu = (srcUv[i].x - uMin) / du;
+                float tv = (srcUv[i].y - vMin) / dv;
+                uvs[i] = new Vector2(u0 + tu * (u1 - u0), v0 + tv * (v1 - v0));
+            }
+            clone.uv = uvs;
+            DeskScreenMeshCache[cacheKey] = clone;
+            return clone;
+        }
+
+        static void ApplyDeskScreenVariants(GameObject go, ModuleFacts module) {
+            if (go == null || module == null) return;
+            uint seed = HashDeskSeed(module);
+            var filters = go.GetComponentsInChildren<MeshFilter>(true);
+            int monitorIdx = 0;
+            for (int i = 0; i < filters.Length; i++) {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var name = mf.gameObject.name;
+                if (name == null || !name.StartsWith("monitor-screen", StringComparison.Ordinal)) continue;
+                int tile = PickDeskScreenTile(seed, monitorIdx++);
+                mf.sharedMesh = GetRemappedDeskScreenMesh(mf.sharedMesh, tile);
+            }
+        }
+
+        bool BuildDesk(StationViewBuildContext context, ModuleFacts module, WorldState state,
+            EquipmentBatchCache batchCache) {
+            var item = BuildDeskCore(context.Document, context.Index, context.Catalogue,
+                context.RoleRoot(Role), context.Root, module, state, context.ReportUnresolved);
+            if (item == null) return false;
+            state.Modules.Add(item.Built);
+            if (!string.IsNullOrEmpty(module.Id)) state.ById[module.Id] = item.Built;
+            state.Count++;
+            context.World.RegisterModule(Role, item.Record.ModuleId, item.Record.View, item.Record.Part,
+                item.Record.HasBounds ? item.Record.Bounds : (StationBox?)null,
+                item.Record.LevelMin, item.Record.LevelMax, item.Record.LevelBands);
+            return true;
+        }
+
+        StagedProceduralItem BuildDeskCore(
+            StationDocument document, StationIndex index, RuntimeCatalogue catalogue,
+            Transform parent, Transform worldRoot, ModuleFacts module, WorldState state,
+            Action<string, string, string, string> reportUnresolved) {
+            if (catalogue == null) return null;
+            var visual = ModuleViews.Resolve(module, Array.Empty<ModuleFacts>(), catalogue);
+            if (!visual.HasModel || !catalogue.TryGet(visual.Key, out var entry) || entry.prefab == null) {
+                reportUnresolved("module-group", module.Type, module.Id,
+                    !visual.HasModel ? "unresolved:" + (visual.Detail.Length > 0 ? visual.Detail : "no-view")
+                                     : "unresolved:no-prefab:" + visual.Key);
+                return null;
+            }
+            var go = UnityEngine.Object.Instantiate(entry.prefab, parent, false);
+            ApplyDeskScreenVariants(go, module);
+            StationCommonMaterials.UpgradePrefabHierarchy(go, entry.prefab.name);
+            go.name = (string.IsNullOrEmpty(module.Id) ? "module" : module.Id) + " " + module.Type;
+            var record = index != null ? index.GetModule(module.Id) : null;
+            go.transform.SetPositionAndRotation(
+                record != null
+                    ? ModulePlacement.Resolve(record, entry, index)
+                    : ModulePlacement.Position(module, entry) + StationCoordinates.Point(ModulePlacement.RunCentre(module)) +
+                      new Vector3(0f, StationOutdoorSurfaceLift.ForIndex(index).LiftOf(module), 0f),
+                ModulePlacement.Rotation(module));
+            var grid = StationLevelGrid.FromDocument(document);
+            int band = StationModuleLevels.Band(grid, module.Z);
+            bool hasBounds = TryDocumentBounds(go.transform, worldRoot, out var bounds);
+            return new StagedProceduralItem {
+                Built = new BuiltModule { ModuleId = module.Id, Type = module.Type, View = go, Key = visual.Key },
+                Record = new StationViewRecord {
+                    Role = Role,
+                    ModuleId = module.Id,
+                    Part = visual.Key,
+                    View = go,
+                    Bounds = hasBounds ? bounds : BoxOf(module),
+                    HasBounds = true,
+                    LevelMin = band,
+                    LevelMax = band,
+                    LevelBands = new[] { band },
+                },
+            };
+        }
+
         bool BuildTvm(StationViewBuildContext context, ModuleFacts module, WorldState state,
             EquipmentBatchCache batchCache) {
             var item = BuildTvmCore(context.Document, context.Index, context.Catalogue,

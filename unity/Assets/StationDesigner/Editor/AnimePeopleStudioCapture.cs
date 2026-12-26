@@ -419,10 +419,12 @@ namespace Metro.Editor {
                 }
 
                 var hiResBodyAtlas = LoadFullResolutionLinearAtlas(bodyAtlas, createdObjects);
+                catalogue.TryGetHairAtlas(spec.Body, spec.CutIndex, out var hairAtlasTex);
+                var hiResHairAtlas = LoadFullResolutionLinearAtlas(hairAtlasTex ?? catalogue.hairRamp, createdObjects);
                 var hiResBagAtlas = bagMesh != null ? LoadFullResolutionLinearAtlas(catalogue.bagAtlas, createdObjects) : null;
 
                 AttachPart("Body", bodyMesh, hiResBodyAtlas, applyDye: true);
-                AttachPart("Hair", hairMesh, catalogue.hairRamp, applyDye: true);
+                AttachPart("Hair", hairMesh, hiResHairAtlas ?? catalogue.hairRamp, applyDye: true);
                 if (bagMesh != null && hiResBagAtlas != null && ColorUtility.TryParseHtmlString(bagColorHex, out var bagCol)) {
                     AttachPart("Bag", bagMesh, hiResBagAtlas, applyDye: false, tint: bagCol);
                 }
@@ -1006,10 +1008,10 @@ namespace Metro.Editor {
                 }
                 case "OfficeTyping":
                 case "StaffOffice":
-                    LoadHighPrefab("Desk", parent, new Vector3(0f, 0f, 0.265f), 0f);
+                    LoadHighPrefab("Desk", parent, new Vector3(0f, 0f, 0.10f), 0f);
                     break;
                 case "StaffScreeningDesk":
-                    LoadHighPrefab("DeskScreening", parent, new Vector3(0f, 0f, 0.265f), 0f);
+                    LoadHighPrefab("DeskScreening", parent, new Vector3(0f, 0f, 0.10f), 0f);
                     break;
                 case "StaffScanner":
                     LoadHighPrefab("XrayScanner", parent, new Vector3(0f, 0f, 0.75f), 0f);

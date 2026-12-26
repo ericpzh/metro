@@ -1,6 +1,7 @@
 import { Group, type Material } from 'three'
 import { boothWorkstations } from '../../../sim/booths.ts'
 import { isHighDetail, isLowDetail } from '../tierGeometry.ts'
+import { applyDesktopScreenTile } from '../desktopScreen.ts'
 import { plate, slab, type ModelMaterials } from '../PieceBuilder.ts'
 
 /** Surface-mounted manifestation strip and printed window notice. */
@@ -50,7 +51,10 @@ export function boothCounterFittings(
     detail('booth-monitor-foot', casing, x, screenY, top + 0.0175, 0.28, 0.18, 0.035)
     detail('booth-monitor-neck', mats.darkSteel, x, screenY, top + 0.1, 0.036, 0.04, 0.15)
     detail('booth-monitor', casing, x, screenY, top + 0.23, 0.34, 0.045, 0.23)
-    const screen = plate(staffDesk, mats.desktopScreen, 0.30, 0.19, x, screenY + 0.024, top + 0.23, Math.PI)
+    const screen = applyDesktopScreenTile(
+      plate(staffDesk, mats.desktopScreen, 0.30, 0.19, x, screenY + 0.024, top + 0.23, Math.PI),
+      0,
+    )
     screen.name = 'booth-staff-screen'
     if (high) detail('booth-monitor-rear-panel', mats.darkSteel, x, screenY - 0.024, top + 0.195, 0.18, 0.01, 0.095)
     if (!staffEntry) continue

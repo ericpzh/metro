@@ -126,7 +126,7 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
   }
   for (const m of modules) {
     if (m.type === 'desk' && m.cfg.variant === 'screening') {
-      if (add(m, 'security', 'screeningDesk', localPoint(m, 1.34, -.267, Math.PI / 2), true)) screening.push({ base: m })
+      if (add(m, 'security', 'screeningDesk', localPoint(m, 1.34, -.10, Math.PI / 2), true)) screening.push({ base: m })
     } else if (m.type === 'desk') {
       occupied.add(cellKey(m.x, m.y, m.z))
       const room = rooms.get(cellKey(m.x, m.y, m.z)) ?? `open:${m.z}`
@@ -222,7 +222,7 @@ export function stationStaff(data: StationData, graph: StationGraph): StaffPost[
       const assigned = group.slice(start, start + DESKS_PER_EMPLOYEE)
       const middle = Math.floor((assigned.length - 1) / 2)
       const available = [...assigned.slice(middle), ...assigned.slice(0, middle)].flatMap(desk => {
-        const point = localPoint(desk, 0, -.265, Math.PI / 2)
+        const point = localPoint(desk, 0, -.10, Math.PI / 2)
         if (!standsOnFloor(point) || !hasClearance(point, desk.id, true)) return []
         const aisle = localPoint(desk, 0, -1, 0)
         const node = graph.nodeIndex.get(pointKey(aisle))

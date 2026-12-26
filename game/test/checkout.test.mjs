@@ -129,7 +129,15 @@ test('the workstation has two exposed monitor faces and an open mesh chair', () 
     ray.set(target.clone().add(new THREE.Vector3(0, -0.3, 0)), new THREE.Vector3(0, 1, 0))
     assert.equal(ray.intersectObject(g, true)[0].object, screen, 'bezel does not hide the illuminated face')
   }
-  for (const name of ['desktop', 'keyboard', 'mouse', 'paperwork', 'chair-seat']) assert.ok(g.getObjectByName(name), name)
+  for (const name of ['desktop', 'keyboard', 'mouse', 'mouse-wheel', 'mouse-button', 'paperwork', 'chair-seat', 'chair-piston', 'chair-lumbar', 'chair-bolt', 'desk-bolt', 'cable-tray', 'power-strip', 'monitor-cable', 'monitor-dp-cable', 'monitor-hinge', 'monitor-io-bay', 'keyboard-cable']) {
+    assert.ok(g.getObjectByName(name), name)
+  }
+  const keyboardBox = new THREE.Box3().setFromObject(g.getObjectByName('keyboard'))
+  const chairBackBox = new THREE.Box3().setFromObject(g.getObjectByName('chair-mesh'))
+  const monitorBaseBox = new THREE.Box3().setFromObject(g.getObjectByName('monitor-base'))
+  assert.ok(keyboardBox.min.y > 0.55, 'keyboard is shifted forward so seated staff clear the chair backrest')
+  assert.ok(keyboardBox.max.y < monitorBaseBox.min.y, 'keyboard stays clear of monitor bases')
+  assert.ok(chairBackBox.max.y < 0.12, 'chair backrest stays near the rear of the cell')
 })
 
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { applyDesktopScreenTile } from '../desktopScreen.ts'
 import { slab, plate, type ModelMaterials } from '../PieceBuilder.ts'
 import { isHighDetail, isLowDetail, tierBeamGeometry, tierPanelGeometry, tierRodGeometry, tierSegments } from '../tierGeometry.ts'
 import { counterVariant, counterLength, type CounterVariant } from '../../../sim/counters.ts'
@@ -98,10 +99,10 @@ export function buildShopCounter(g: THREE.Group, mats: ModelMaterials, value?: C
   } else {
     part('counter-pos-housing', cafe ? mats.darkSteel : mats.white, posX, .13, posH - .11, cafe ? .23 : .34, .045, .22)
   }
-  plate(g, mats.desktopScreen, cafe ? .2 : .3, .18, posX, .154, posH - .11, Math.PI).name = 'counter-pos-screen'
+  applyDesktopScreenTile(plate(g, mats.desktopScreen, cafe ? .2 : .3, .18, posX, .154, posH - .11, Math.PI), 0).name = 'counter-pos-screen'
   small('counter-payment-reader', mats.darkSteel, posX, -.25, 1.08, .115, .08, .14)
   if (!low) {
-    const payment = plate(g, mats.desktopScreen, .085, .09, posX, -.293, 1.09, 0)
+    const payment = applyDesktopScreenTile(plate(g, mats.desktopScreen, .085, .09, posX, -.293, 1.09, 0), 2)
     payment.name = 'counter-payment-screen'
   }
 

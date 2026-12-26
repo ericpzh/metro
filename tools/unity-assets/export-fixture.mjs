@@ -113,8 +113,8 @@ const MODELS = [
   {
     paletteId: 'bench-office-1', prefab: 'BenchOffice1', id: 'station.bench.office-1', variant: 'office-1',
     style: 'office', cells: 1, facade: 'local +y (sitter enters from +y)',
-    size: [0.42, 0.40, 0.98], source: 'game/src/render/models/pieces/BenchModel.ts',
-    provenance: 'Repository procedural office-chair geometry and palette (darkSteel frame, rubber seat)',
+    size: [0.432, 0.411, 0.977], source: 'game/src/render/models/pieces/BenchModel.ts',
+    provenance: 'Repository procedural office-chair geometry and palette (darkSteel frame, rubber seat, steel hardware)',
   },
   linkedBench('seat', 1, 'BenchSeat1', [.764, .68, .986], 'upholstered'),
   linkedBench('perforated', 1, 'BenchPerforated1', [.764, .68, .993], 'punched stainless'),

@@ -9120,7 +9120,7 @@
         "game/src/sim/benches.ts"
       ],
       "owner": "Station Designer game",
-      "provenance": "Repository procedural office-chair geometry and palette (darkSteel frame, rubber seat)",
+      "provenance": "Repository procedural office-chair geometry and palette (darkSteel frame, rubber seat, steel hardware)",
       "licenseRecord": "Repository-authored procedural geometry; no third-party assets",
       "classification": "procedural",
       "variants": [
@@ -9151,20 +9151,22 @@
       "expected": {
         "units": "metres",
         "min": [
-          -0.21045602105008399,
+          -0.2160308077786411,
           -0.22000000037252904,
-          -1.490116086078075e-10
+          -3.725290284584126e-10
         ],
         "max": [
-          0.21045602105008399,
-          0.1827583142756438,
-          0.9775000000745058
+          0.2160308077786411,
+          0.1909150145442357,
+          0.977000000923872
         ]
       },
-      "triangles": 360,
+      "triangles": 2892,
       "materials": [
+        "black",
         "darkSteel",
-        "rubber"
+        "rubber",
+        "steel"
       ],
       "alphaMaterials": [],
       "textures": 0,
@@ -9800,7 +9802,7 @@
         "min": [
           -0.4900000095367432,
           -0.48500000037252905,
-          -1.490116086078075e-10
+          -3.725290284584126e-10
         ],
         "max": [
           0.4900000095367432,
@@ -9808,11 +9810,15 @@
           1.220000005364418
         ]
       },
-      "triangles": 652,
+      "triangles": 8304,
       "materials": [
+        "black",
         "darkSteel",
         "desktopScreen",
+        "exitRed",
+        "green",
         "rubber",
+        "steel",
         "white"
       ],
       "alphaMaterials": [],
@@ -19079,7 +19085,7 @@
         "min": [
           -0.4700000286102295,
           -0.48700000037252905,
-          -1.490116086078075e-10
+          -3.725290284584126e-10
         ],
         "max": [
           2.4700000286102295,
@@ -19087,16 +19093,19 @@
           1.2000000059604645
         ]
       },
-      "triangles": 626,
+      "triangles": 6518,
       "materials": [
+        "black",
         "darkSteel",
         "desktopScreen",
+        "exitRed",
+        "green",
         "rubber",
         "steel",
         "white"
       ],
       "alphaMaterials": [],
-      "textures": 2,
+      "textures": 1,
       "lod": "full-detail source meshes with a Unity rigid mesh LOD sidecar",
       "validationScene": "Assets/StationDesigner/Generated/Review/Fixture.unity",
       "promoted": {

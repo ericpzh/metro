@@ -199,8 +199,15 @@ namespace Metro.App.Views {
             return screenCube;
         }
 
+        /// <summary>Unit box sampling Tile 0 (top-left cell) of the 3x2 desktopScreen atlas.</summary>
+        public static Mesh DesktopScreenCube() {
+            if (!desktopScreenCube) desktopScreenCube = BuildCube(flipV: true, "booth desktop screen box", 0.002f, 1f / 3f - 0.002f, 0.002f, 0.498f);
+            return desktopScreenCube;
+        }
+
         static Mesh cube;
         static Mesh screenCube;
+        static Mesh desktopScreenCube;
         static Mesh hexCylinderY;
         static Mesh octCylinderY;
         static Mesh hexCylinderZ;
@@ -668,7 +675,7 @@ namespace Metro.App.Views {
                 DeskBox(x, screenY, top + .10f, .036f, .04f, .15f, SlotDarkSteel, 1);
                 DeskBox(x, screenY, top + .23f, .34f, .045f, .23f, casing, 1);
                 kit.LocalBoxMesh(origin, facing, new Vector3(x, top + .23f, screenY + .024f),
-                    new Vector3(.30f, .19f, .002f), ScreenCube(), SlotDesktop, lastTier: 1);
+                    new Vector3(.30f, .19f, .002f), DesktopScreenCube(), SlotDesktop, lastTier: 1);
                 DeskBox(x, screenY - .024f, top + .195f, .18f, .01f, .095f, SlotDarkSteel);
                 if (entry <= 0f) continue;
 
@@ -1017,16 +1024,21 @@ namespace Metro.App.Views {
             return mesh;
         }
 
-        static Mesh BuildCube(bool flipV, string name) {
+        static Mesh BuildCube(bool flipV, string name, float u0 = 0f, float u1 = 1f, float v0 = 0f, float v1 = 1f) {
             var source = OpeningBuilder.UnitCube;
             var mesh = new Mesh { name = name };
             mesh.vertices = source.vertices;
             mesh.normals = source.normals;
             var sourceUvs = source.uv;
-            if (flipV) {
+            bool remap = flipV || u0 != 0f || u1 != 1f || v0 != 0f || v1 != 1f;
+            if (remap) {
                 var uvs = new Vector2[sourceUvs.Length];
-                for (int i = 0; i < sourceUvs.Length; i++)
-                    uvs[i] = new Vector2(sourceUvs[i].x, 1f - sourceUvs[i].y);
+                for (int i = 0; i < sourceUvs.Length; i++) {
+                    float u = u0 + sourceUvs[i].x * (u1 - u0);
+                    float rawV = flipV ? 1f - sourceUvs[i].y : sourceUvs[i].y;
+                    float v = v0 + rawV * (v1 - v0);
+                    uvs[i] = new Vector2(u, v);
+                }
                 mesh.uv = uvs;
             } else {
                 mesh.uv = sourceUvs;
