@@ -9,6 +9,7 @@ import {
 } from '../src/anime-people/generator.js';
 import { parseAnimeMeshBinary, AnimeCharacterRig } from '../src/anime-people/loader.js';
 import { resolveLabContact } from '../src/anime-people/contact-rig.js';
+import { posedCrossings } from '../scripts/posed-crossings.mjs';
 import { ALL_ACTIONS, ACTION_GROUPS, getActionById } from '../src/anime-people/actions.js';
 import { STAFF_WORK } from '../src/animation/staff-work.js';
 import {
@@ -215,6 +216,69 @@ function fileStore(m) {
   };
 
 }
+
+test('posed bag, strap and short coat clear the walking layers and release on seek', async () => {
+  const store = fileStore(loadManifest());
+  store.loadTexture = async () => ({});
+  const rig = new AnimeCharacterRig(store);
+  for (const [body, outfitId, bagId] of [
+    ['girl', 'rose-slate-skirt', 'crossbody-left'],
+    ['woman', 'street-trench', 'crossbody-right'],
+    ['girl', 'blouse-skirt', 'shoulder-left'],
+    ['man', 'street-field', 'crossbody-right'],
+    ['boy', 'street-field', 'crossbody-left'],
+  ]) {
+    await rig.applySpec({ type: 'passenger', body, outfitId, bagId, hairColor: 'black' });
+    const { bodyMesh, bagMesh, garmentContact: g } = rig;
+    const pos = bagMesh.geometry.attributes.position;
+    const bind = pos.array.slice();
+    const bag = Array.from({ length: pos.count }, (_, i) => i);
+    const torso = [];
+    const { skinIndex } = bodyMesh.geometry.attributes;
+    for (let i = 0; i < skinIndex.count; i++) {
+      if ([0, 1, 5, 8, 20, 21].includes(skinIndex.getX(i))) torso.push(i);
+    }
+    assert.equal(rig.bagOutline.geometry, bagMesh.geometry);
+    if (outfitId === 'street-field') assert.ok(g.coat?.outer.length && g.coat.inner.length);
+    for (const clip of ['Idle', 'WalkSlow', 'Walk', 'WalkFast']) {
+      for (let j = 0; j < 8; j++) {
+        rig.sampleClip(clip, rig.clipDuration(clip) * j / 8);
+        rig.root.updateMatrixWorld(true);
+        const label = [body, outfitId, bagId, clip, j].join('/');
+        const hits = posedCrossings(bodyMesh, torso);
+        assert.equal(hits(bagMesh, bag), 0, label + ' bag and strap');
+        assert.equal(hits(bodyMesh, g.hands.flat()), 0, label + ' fingers');
+        if (g.coat) assert.equal(posedCrossings(bodyMesh, g.coat.outer)(bodyMesh, g.coat.inner), 0, label + ' jacket');
+      }
+    }
+    rig.sampleClip('Walk', 0.23);
+    const walk = pos.array.slice();
+    assert.notDeepEqual(walk, bind);
+    rig.sampleClip('Sit', 4);
+    assert.deepEqual(pos.array, bind);
+    rig.sampleClip('Walk', 0.23);
+    assert.deepEqual(pos.array, walk);
+  }
+});
+
+test('seated palms and fingers clear the final morphed skirt', async () => {
+  const rig = new AnimeCharacterRig(fileStore(loadManifest()));
+  for (const body of ['girl', 'woman']) {
+    for (const outfitId of ['blouse-skirt', 'street-cardigan', 'rose-slate-skirt']) {
+      await rig.applySpec({ type: 'passenger', body, outfitId, bagId: 'none', hairColor: 'black' });
+      for (const clip of ['Sit', 'Toilet']) {
+        rig.sampleClip(clip, 4);
+        rig.root.updateMatrixWorld(true);
+        const { hands, seated } = rig.garmentContact;
+        const testLap = posedCrossings(rig.bodyMesh, seated.panels);
+        for (const hand of hands) {
+          assert.ok(hand.length > 100);
+          assert.equal(testLap(rig.bodyMesh, hand), 0, [body, outfitId, clip].join('/'));
+        }
+      }
+    }
+  }
+});
 
 test('long skirt rolls over the knees, hangs below them and releases when standing', async () => {
   const T = await import('three');

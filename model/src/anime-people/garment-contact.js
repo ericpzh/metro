@@ -1,4 +1,5 @@
-import { DynamicDrawUsage, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, DynamicDrawUsage, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { garmentLayers } from './garment-layers.js';
 import { Surface, blend } from './contact-surface.js';
 import { SeatedGarment } from './seated-garment.js';
 
@@ -18,6 +19,7 @@ export class GarmentContact {
     this.point = new Vector3();
     this.core = [];
     this.arms = [[], []];
+    this.hands = [[], []];
     this.sides = [1, -1].map(() => new Surface(0.008 * s, hip - 0.34 * s, 86, 0.45));
     this.legs = [];
     this.panels = [];
@@ -32,11 +34,20 @@ export class GarmentContact {
       this.push = new Surface(0.008 * s, hip - 0.96 * s, 125, 0.55);
     }
     const { position, skinIndex, skinWeight } = source.attributes;
+    const { legs, drop } = garmentLayers(source, hip, s);
+    const layers = new Float32Array(position.count).fill(2);
+    for (const i of legs) layers[i] = 1;
+    this.geometry.setAttribute('clothLayer', new BufferAttribute(layers, 1));
     for (let i = 0; i < position.count; i++) {
       const b = skinIndex.getX(i), y = (position.getY(i) - hip) / s;
       if (b === 12 || b === 16 || b === 11 || b === 15) {
         this.arms[b < 15 ? 0 : 1].push(i);
       }
+      if (b === 13 || b === 17 || b >= 22) {
+        this.hands[b === 13 || (b >= 22 && b < 36) ? 0 : 1].push(i);
+      }
+      // Fade the arm ID into the welded shoulder, avoiding an ink seam.
+      if ((b >= 11 && b <= 18) || b >= 22) layers[i] += 1 - MathUtils.smoothstep(y, 0.12, 0.24);
       const leg = b >= 5 && b <= 10;
       const cloth = b <= 1 || b === 20 || b === 21;
       if (y > -0.35 && y < 0.27 && (leg || cloth)) this.core.push(i);
@@ -51,6 +62,12 @@ export class GarmentContact {
           break;
         }
       }
+    }
+    if (!profile && drop > 0 && drop < 0.20 && legs.length) {
+      const under = new Set(legs);
+      const outer = this.core.filter(i => !under.has(i) && position.getY(i) < hip + 0.015 * s);
+      const inner = legs.filter(i => position.getY(i) > hip - (drop + 0.16) * s);
+      this.coat = { inner, outer, drop: drop * s };
     }
     if (this.push) {
       this.samples = new Float32Array(position.array.length);
@@ -106,21 +123,66 @@ export class GarmentContact {
       this.matrices[i].multiplyMatrices(this.frame, bones[i].matrixWorld).multiply(boneInverses[i]);
     }
     if (this.push) this.drape(stairs);
+    if (this.coat && !stairs) this.fitJacket();
     for (const side of this.sides) side.data.fill(0);
     for (const i of this.core) {
       const p = this.posed(i);
       this.sides[p.x > 0 ? 0 : 1].deposit(p.z, p.y, Math.abs(p.x));
     }
-    this.clearArm(rig.left, 0);
-    this.clearArm(rig.right, 1);
+    for (const surface of this.sides) surface.spread();
+    this.clearArm(rig.left, 0, this.arms[0]);
+    this.clearArm(rig.right, 1, this.arms[1]);
   }
 
-  clearArm({ arm, side }, index) {
+  // The wrist and fingers are posed after the sleeve and bag. Check the
+  // final grip against the same side field, yielding to equipment targets.
+  clearHands(rig, contact) {
+    const { bones, boneInverses } = this.skeleton;
+    for (let i = 11; i < bones.length; i++) {
+      this.matrices[i].multiplyMatrices(this.frame, bones[i].matrixWorld).multiply(boneInverses[i]);
+    }
+    for (const [index, hand] of [rig.left, rig.right].entries()) {
+      if (contact?.amount > 0 && contact.side === hand.side) continue;
+      this.clearArm(hand, index, this.hands[index]);
+    }
+  }
+
+  // Hip-weighted jacket hems and thigh-weighted trousers must share the
+  // same bend while they overlap. Blend back into the authored gait below
+  // the hem. The inverse skin transform keeps pockets and UV splits together.
+  fitJacket() {
+    const { inner, outer, drop } = this.coat;
+    const { hip, scale: s, matrices, source, skin } = this;
+    const src = source.attributes.position, dst = this.geometry.attributes.position;
+    const fit = (ids, covered) => {
+      for (const i of ids) {
+        const x = src.getX(i), y = src.getY(i), z = src.getZ(i);
+        const d = hip - y;
+        const weight = MathUtils.smoothstep(d, -0.012 * s, 0.022 * s) *
+          (1 - MathUtils.smoothstep(d, drop + 0.018 * s, drop + 0.15 * s));
+        if (!weight) continue;
+        const left = MathUtils.smoothstep(x, -0.055 * s, 0.055 * s);
+        const swing = MathUtils.lerp(matrices[8].elements[6], matrices[5].elements[6], left);
+        const ease = covered ? 0.94 : 1.025;
+        const p = this.posed(i);
+        p.x = MathUtils.lerp(p.x, x * ease, weight);
+        p.y = MathUtils.lerp(p.y, y, weight);
+        p.z = MathUtils.lerp(p.z, z * ease - swing * d * 0.58, weight);
+        p.applyMatrix4(skin.invert());
+        dst.setXYZ(i, p.x, p.y, p.z);
+      }
+    };
+    fit(outer, false);
+    fit(inner, true);
+    this.active = true;
+    dst.needsUpdate = true;
+  }
+
+  clearArm({ arm, side }, index, vertices) {
     const surface = this.sides[index], s = this.scale;
-    surface.spread();
     const shoulder = new Vector3().setFromMatrixPosition(arm.matrixWorld).applyMatrix4(this.frame);
     let angle = 0;
-    for (const i of this.arms[index]) {
+    for (const i of vertices) {
       const p = this.posed(i);
       const reach = shoulder.y - p.y;
       if (reach < 0.17 * s) continue; // welded armhole, not free cloth

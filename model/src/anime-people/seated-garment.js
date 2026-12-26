@@ -41,7 +41,7 @@ export class SeatedGarment {
     this.lower = [];
     this.delta = new Vector3();
     this.inverse = new Matrix3();
-    this.lap = new Surface(0.009 * g.scale, -0.16 * g.scale, 90, 0.24);
+    this.lap = new Surface(0.009 * g.scale, -0.16 * g.scale, 90, 0.14);
     const { position, skinIndex } = g.source.attributes;
     for (let i = 0; i < position.count; i++) {
       const b = skinIndex.getX(i);
@@ -151,6 +151,13 @@ export class SeatedGarment {
         X = lerp(X, origin.x + side * spread, amount);
         Y = lerp(Y, height - (closed ? 0 : Math.max(0, drop - length) * face), amount * (1 - knee));
         Z = lerp(Z, origin.z + Math.min(length + 0.042 * s, reach * (closed ? 1 : 0.78) * Math.sin(bend) + Math.max(0, z) * Math.cos(bend)), amount * (1 - knee));
+        // The unsupported rear fold must pass behind the thigh before
+        // tucking under it, especially on a shallow seat.
+        if (hasMorph && drop > 0 && back > 0) {
+          const tuck = smoothstep(bend, 0.52, 0.77) * (1 - smoothstep(bend, 0.95, 1.22));
+          Z -= 0.042 * s * tuck * back * smoothstep(drop / length, 0.35, 0.85) *
+            smoothstep(Z - front, 0, 0.085 * s);
+        }
         if (closed && knee > 0) {
           Y -= amount * knee * smoothstep(ax, width - 0.072 * s, width + 0.048 * s) *
             Math.min(0.082 * s, Math.max(0, Y - seat) * 0.68);
@@ -172,7 +179,7 @@ export class SeatedGarment {
       // Compress rather than flatten stacked folds into a single plane.
       const gap = seat + clearance - Y;
       Y += support * 0.5 * (gap + Math.hypot(gap, 0.008 * s));
-      if (panel || (drop > 0.04 * s && !panels.size)) {
+      if (panel || drop > 0.04 * s) {
         lap.deposit(X - origin.x, Z - origin.z, Y - thighY);
       }
       correct(i, X - p.x, Y - p.y, Z - p.z);
@@ -181,6 +188,41 @@ export class SeatedGarment {
     // the wrist away from its authored contact or disturbing bag IK.
     if (bend > 1.28) {
       lap.spread();
+      // Raise the whole relaxed hand about the elbow. Testing only cuff
+      // vertices leaves curled fingertips and thumbs below the fabric.
+      for (const [index, hand] of g.hands.entries()) {
+        const side = index ? -1 : 1;
+        if (contact?.side === side || bagSide === side) continue;
+        const fore = bones[index ? 16 : 12];
+        const elbow = new Vector3().setFromMatrixPosition(fore.matrixWorld).applyMatrix4(frame);
+        const parent = new Quaternion().setFromRotationMatrix(frame.clone().multiply(fore.parent.matrixWorld)).invert();
+        const lift = new Vector3(-1, 0, 0).applyQuaternion(parent);
+        const open = new Vector3(0, side, 0).applyQuaternion(parent);
+        const amount = smoothstep(bend, 1.28, 1.48);
+        let spread = 0;
+        for (const i of hand) {
+          mesh.getVertexPosition(i, p);
+          spread = Math.max(spread, (0.012 * s - side * (p.x - origin.x)) / Math.max(0.10 * s, p.z - elbow.z));
+        }
+        fore.quaternion.premultiply(new Quaternion().setFromAxisAngle(open, amount * Math.min(spread, 0.25)));
+        fore.updateMatrixWorld(true);
+        for (let pass = 0; pass < 2; pass++) {
+          let angle = 0;
+          for (const i of hand) {
+            mesh.getVertexPosition(i, p);
+            const height = lap.at(p.x - origin.x, p.z - origin.z);
+            if (!height) continue;
+            const gap = thighY + height + 0.010 * s - p.y;
+            angle = Math.max(angle, gap / Math.max(0.10 * s, p.z - elbow.z));
+          }
+          if (!angle) break;
+          fore.quaternion.premultiply(new Quaternion().setFromAxisAngle(lift, amount * Math.min(angle, 0.28)));
+          fore.updateMatrixWorld(true);
+        }
+        for (const k of [index ? 16 : 12, index ? 17 : 13]) {
+          matrices[k].multiplyMatrices(frame, bones[k].matrixWorld).multiply(boneInverses[k]);
+        }
+      }
       for (const arm of g.arms) for (const i of arm) {
         mesh.getVertexPosition(i, p);
         const height = lap.at(p.x - origin.x, p.z - origin.z);

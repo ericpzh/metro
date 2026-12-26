@@ -17,9 +17,16 @@ const ANIME_VERTEX = /* glsl */ `
 
 varying vec2 vUv;
 varying vec3 vWorldNormal;
+#ifdef CONTACT_MASK
+  attribute float clothLayer;
+  varying float vLayer;
+#endif
 
 void main() {
   vUv = uv;
+  #ifdef CONTACT_MASK
+    vLayer = clothLayer;
+  #endif
 
   #include <beginnormal_vertex>
   #include <morphnormal_vertex>
@@ -71,6 +78,8 @@ uniform vec3 uHairShadow;
 uniform vec3 uHairMid;
 uniform vec3 uHairHighlight;
 uniform vec3 uLightDir;
+uniform sampler2D uLayers;
+uniform bool uContactInk;
 
 varying vec2 vUv;
 varying vec3 vWorldNormal;
@@ -104,6 +113,20 @@ void main() {
   vec3 litLinear = albedo * max(sceneLight, vec3(0.18));
 
   gl_FragColor = vec4(linearToSrgbApprox(clamp(litLinear, 0.0, 1.0)), 1.0);
+
+  // The hull only outlines silhouettes. Mark a visible layer change on
+  // one side of the boundary, even when both surfaces have the same depth.
+  if (uContactInk) {
+    vec2 px = 1.0 / vec2(textureSize(uLayers, 0));
+    vec2 uv = gl_FragCoord.xy * px;
+    float here = texture2D(uLayers, uv).r;
+    float other = max(max(texture2D(uLayers, uv + vec2(px.x, 0)).r,
+                          texture2D(uLayers, uv - vec2(px.x, 0)).r),
+                      max(texture2D(uLayers, uv + vec2(0, px.y)).r,
+                          texture2D(uLayers, uv - vec2(0, px.y)).r));
+    vec3 ink = srgb * vec3(0.42, 0.31, 0.37) + vec3(0.053, 0.035, 0.068);
+    if (here > 0.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, ink, smoothstep(0.10, 0.19, other - here));
+  }
 
   #include <fog_fragment>
 }
@@ -191,6 +214,8 @@ export function createAnimePersonMaterial(texture = null) {
         uHairMid: { value: new T.Vector3(0.431, 0.247, 0.161) },
         uHairHighlight: { value: new T.Vector3(0.678, 0.451, 0.322) },
         uLightDir: { value: new T.Vector3(-0.45, 0.72, 0.53).normalize() },
+        uLayers: { value: null },
+        uContactInk: { value: false },
       },
     ]),
     vertexShader: ANIME_VERTEX,
@@ -198,6 +223,52 @@ export function createAnimePersonMaterial(texture = null) {
     fog: true,
     side: T.DoubleSide,
   });
+}
+
+// A depth-tested, single-channel mask of the visible clothes, hands and
+// luggage. Reuse the main vertex shader so skinning and seated morphs match.
+export function createContactInkPass() {
+  const mask = new T.WebGLRenderTarget(1, 1, {
+    format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter,
+  });
+  const material = new T.ShaderMaterial({
+    defines: { CONTACT_MASK: 1 },
+    vertexShader: ANIME_VERTEX,
+    fragmentShader: `varying float vLayer;
+      void main() { gl_FragColor = vec4(vLayer * 0.2, 0.0, 0.0, 1.0); }`,
+    side: T.DoubleSide,
+  });
+  const size = new T.Vector2(), black = new T.Color(0);
+  const layer = 1;
+  return (renderer, scene, camera, rigs) => {
+    let enabled = false;
+    for (const rig of rigs) {
+      const active = rig.root.visible && rig.showOutline && !!rig.bodyMesh;
+      rig.bodyMat.uniforms.uContactInk.value = active;
+      if (!active) continue;
+      enabled = true;
+      rig.bodyMat.uniforms.uLayers.value = mask.texture;
+      rig.bodyMesh.layers.enable(layer);
+      rig.bagMesh?.layers.enable(layer);
+    }
+    if (!enabled) return;
+    renderer.getDrawingBufferSize(size);
+    mask.setSize(size.x, size.y);
+    const { background, overrideMaterial } = scene;
+    const original = camera.layers.mask, target = renderer.getRenderTarget();
+    try {
+      camera.layers.set(layer);
+      scene.background = black;
+      scene.overrideMaterial = material;
+      renderer.setRenderTarget(mask);
+      renderer.render(scene, camera);
+    } finally {
+      renderer.setRenderTarget(target);
+      scene.overrideMaterial = overrideMaterial;
+      scene.background = background;
+      camera.layers.mask = original;
+    }
+  };
 }
 
 export function createAnimeOutlineMaterial(texture = null) {

@@ -1,7 +1,7 @@
 // Run after staging the passenger catalogue. Optional arguments select outfit IDs.
 // Add --stairs to test exterior panels against the legs after stair IK.
 // Add --seated to sample Sit and Toilet including descent and rise.
-// Check panel vs leg, panel vs forearm, rain layers and seat support.
+// Check panel vs leg, free sleeve and hand swings, rain layers and seat support.
 // Before contact, standing legs can extend below seat height in front.
 // Samples the actual studio pose without hair or accessories. Only triangles
 // entirely within each group are counted. Inset lining is excluded.
@@ -31,7 +31,7 @@ const stairs = process.argv.includes('--stairs');
 const requested = process.argv.slice(2).filter(id => id !== '--seated' && id !== '--stairs');
 const ids = requested.length ? requested : Object.keys(staged.outfits);
 let belowSeat = 0;
-let cases = 0, forearm = 0, leg = 0, coat = 0, skirtCases = 0;
+let cases = 0, forearm = 0, fingers = 0, leg = 0, coat = 0, skirtCases = 0;
 for (const id of ids) {
   for (const [body, outfit] of Object.entries(staged.outfits[id].variants)) {
     await rig.applySpec({ type: 'passenger', body, cutIndex: 0, outfitId: id, hairColor: 'black', bagId: 'none' },
@@ -39,6 +39,7 @@ for (const id of ids) {
     const mesh = rig.bodyMesh;
     const { position, skinIndex, skinWeight, uv, uv1 } = mesh.geometry.attributes;
     const arms = [], core = [], legs = [], skirt = [], cardigan = [], dress = [];
+    const hands = rig.garmentContact.hands.flat();
     const hip = rig.bindPositions[0].y;
     for (let i = 0; i < position.count; i++) {
       const b = skinIndex.getX(i), y = (position.getY(i) - hip) * 0.972 / hip;
@@ -88,7 +89,8 @@ for (const id of ids) {
       const inside = legs.filter(i => !panels.has(i));
       const p = rig.root.position.clone();
       for (const clip of ['Sit', 'Toilet']) {
-        const [seat, front] = clip === 'Sit' ? [0.490, 0.105] : [0.458, 0.194];
+        // CubicleModel seat ring at the studio's -0.26 m equipment offset.
+        const [seat, front] = clip === 'Sit' ? [0.490, 0.105] : [0.411, -0.055];
         for (const t of [0, 0.6, 1, 1.2, 1.4, 1.55, 1.7, 1.85, 2, 2.15, 4, 8, 8.45, 10]) {
           rig.sampleClip(clip, t);
           rig.root.updateMatrixWorld(true);
@@ -116,10 +118,12 @@ for (const id of ids) {
       for (let frame = 0; frame < 16; frame++) {
         rig.sampleClip(clip, frame * rig.clipMap.get(clip).duration / 16);
         rig.root.updateMatrixWorld(true);
-        const a = posedCrossings(mesh, core)(mesh, arms);
+        const testCore = posedCrossings(mesh, core);
+        const a = testCore(mesh, arms), h = testCore(mesh, hands);
         const l = skirt.length ? posedCrossings(mesh, skirt)(mesh, legs) : 0;
         const c = dress.length ? posedCrossings(mesh, dress)(mesh, cardigan) : 0;
-        if (a || l || c) console.log(id, body, clip, frame, { a, l, c });
+        if (a || h || l || c) console.log(id, body, clip, frame, { a, h, l, c });
+        fingers += h;
         cases++;
         if (skirt.length) skirtCases++;
         forearm += a;
@@ -129,5 +133,5 @@ for (const id of ids) {
     }
   }
 }
-console.log({ cases, skirtCases, forearm, leg, coat, belowSeat });
-if (!cases || belowSeat || forearm || leg || coat) process.exitCode = 1;
+console.log({ cases, skirtCases, forearm, fingers, leg, coat, belowSeat });
+if (!cases || belowSeat || forearm || fingers || leg || coat) process.exitCode = 1;
