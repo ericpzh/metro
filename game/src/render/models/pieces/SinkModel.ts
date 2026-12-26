@@ -256,16 +256,25 @@ export class SinkModel extends PieceBuilder {
     faucet.name = 'sink-faucet'
     g.add(faucet)
 
-    // Infrared sensor eye on front lower faucet body + recessed dark aerator at spout tip.
+    // Infrared sensor eye on front lower faucet body + recessed dark aerator aligned with the angled spout tip.
+    const spoutTip = faucetPath.getPoint(1)
+    const spoutDir = faucetPath.getTangent(1).normalize()
     if (high) {
       slab(g, sensorMat, 0, faucetY + 0.016, 0.862, 0.016, 0.006, 0.013)
-      slab(g, darkMetal, 0, faucetY + 0.112, 0.935, 0.020, 0.020, 0.006)
+      const aeratorGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.006, 16)
+      const aerator = new THREE.Mesh(aeratorGeo, darkMetal)
+      aerator.name = 'sink-faucet-aerator'
+      aerator.position.copy(spoutTip).addScaledVector(spoutDir, -0.0025)
+      aerator.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), spoutDir)
+      g.add(aerator)
     }
 
     // 4. Hidden activity water stream aligned directly from the faucet aerator down into the drain.
     const water = ownedMaterial(this.ctx, new THREE.MeshBasicMaterial({ color: 0x6ebcd2, transparent: true, opacity: 0.7 }))
-    const stream = new THREE.Mesh(tierBoxGeometry(0.009, 0.009, 0.268), water)
-    stream.position.set(0, faucetY + 0.112, 0.802)
+    const streamTop = spoutTip.z - 0.004
+    const streamBot = 0.668
+    const stream = new THREE.Mesh(tierBoxGeometry(0.009, 0.009, streamTop - streamBot), water)
+    stream.position.set(0, spoutTip.y, (streamTop + streamBot) * 0.5)
     stream.name = 'sink-water'
     stream.visible = false
     g.add(stream)

@@ -119,15 +119,14 @@ export function passengerDisplayedActivity(kind: number, idOrBagSide: number | s
   return kind
 }
 
-/** 0 = default/two hands, 1 = right only, 2 = left only. A hand-held bag reserves its hand. */
+/** 0 = default/two hands, 1 = right only, 2 = left only. A hand-held bag reserves its hand (except seated/wash where it is set down). */
 export function passengerActionMode(kind: number, _outfit: number, id: number, preferred = 0): number {
-  if (kind === 0 || kind === 1 || kind === 9 || kind === 12 || kind === 13) return 0
+  if (kind === 0 || kind === 1 || kind === 9 || kind === 10 || kind === 12 || kind === 13) return 0
   const spec = generateAnimePassenger(id, specScratch)
   if (spec.bagType === 'purse' || spec.bagType === 'handbag') return spec.bagSide === 'right' ? 2 : 1
   if (preferred === 1 || preferred === 2) return preferred
   if (kind === 7) return 1
   if (kind === 14) return 2
-  if (kind === 10) return 0
   return activityChoice(id, 0x6a09e667 ^ (kind * 0x45d9f3b)) < 0.5 ? 1 : 2
 }
 

@@ -88,6 +88,15 @@ function losIndex(m2: number): number {
   return 5
 }
 
+// Idle frame-0 Carry bone centres [leftX, leftY, leftZ, rightX, rightY, rightZ, handbagDrop, purseDrop]
+// per body [woman, man, boy, girl] so handheld bags can be transported upright onto the 0.82 m sink deck during Wash.
+const IDLE_CARRY_BY_BODY: readonly (readonly number[])[] = [
+  [0.152, 0.742, 0.037, -0.194, 0.732, 0.037, 0.252, 0.188],
+  [0.208, 0.798, 0.039, -0.250, 0.785, 0.041, 0.283, 0.211],
+  [0.137, 0.541, 0.028, -0.164, 0.532, 0.029, 0.201, 0.150],
+  [0.132, 0.496, 0.028, -0.157, 0.487, 0.028, 0.201, 0.150],
+]
+
 const LOS_HEX = [0x3fb27f, 0x7fc46a, 0xf7d84b, 0xf2a541, 0xe4572e, 0xb0182b]
 function losColor(i: number): number {
   return i >= LOS_HEX.length ? 0x30384a : LOS_HEX[i]
@@ -1091,20 +1100,23 @@ export class CrowdSystem extends SceneSystem {
         const matArr = isFar ? farMatArr! : nearMatArr
         const hairMatArr = isFar ? farHairMatArr! : nearHairMatArr
         const slot = target.count++
+        const isHandheldBag = spec.bagType === 'handbag' || spec.bagType === 'purse'
+        const grip = shownKind !== 10 && isHandheldBag ? (spec.bagSide === 'left' ? 1 : -1) : 0
         if (target.ids[slot] !== id) {
           target.ids[slot] = id
           target.appearance = true
           target.outfit.setX(slot, spec.outfitIndex)
           const lib = PASSENGER_LIBRARY[spec.outfitIndex]
           target.animePart.setXYZW(slot, spec.outfitIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
-          const grip = spec.bagType === 'handbag' || spec.bagType === 'purse'
-            ? (spec.bagSide === 'left' ? 1 : -1) : 0
           target.animeTile.setXYZW(slot, lib.tileX, lib.tileY, lib.sheet, grip)
           target.hairPart.setXYZW(slot, spec.hairIndex, spec.bodyIndex, spec.hairColorIndex, spec.tone)
           const hMeta = ANIME_META.hairs[spec.hairIndex]
           target.hairTile.setXYZW(slot, hMeta?.tileX ?? 0, hMeta?.tileY ?? 0, hMeta?.sheet ?? -1, 0)
           this.passengerColor.setRGB(appearance[4], appearance[4], appearance[4])
           target.mesh.setColorAt(slot, this.passengerColor)
+        } else if (target.animeTile.getW(slot) !== grip) {
+          target.animeTile.setW(slot, grip)
+          target.appearance = true
         }
         const paying = shownKind === 5 || shownKind === 6
         const actClip = passengerActivityClip(spec.bodyIndex, paying && !tap ? 0 : shownKind,
@@ -1161,10 +1173,29 @@ export class CrowdSystem extends SceneSystem {
             this.bagColor.setRGB(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255)
             group.bagMesh.setColorAt(bSlot, this.bagColor)
           }
-          group.bagPose.setXYZW(bSlot, shown[0], shown[1], shown[2], shown[3])
-          group.bagActivity.setXYZW(bSlot, actClip[0], actClip[1], actClip[2], actClip[3])
           const bOff = bSlot * 16
           for (let k = 0; k < 16; k++) bagMatArr[bOff + k] = matArr[off + k]
+          if (shownKind === 10 && isHandheldBag) {
+            // Transport the handheld handbag/purse upright onto the flat marble vanity wing beside the sink.
+            group.bagPose.setXYZW(bSlot, 0, 0, 0, 0)
+            group.bagActivity.setXYZW(bSlot, 0, 0, 0, 0)
+            const row = IDLE_CARRY_BY_BODY[spec.bodyIndex] ?? IDLE_CARRY_BY_BODY[0]
+            const isLeft = spec.bagSide === 'left'
+            const side = isLeft ? 1 : -1
+            const idleX = isLeft ? row[0] : row[3]
+            const idleY = isLeft ? row[1] : row[4]
+            const idleZ = isLeft ? row[2] : row[5]
+            const drop = spec.bagType === 'purse' ? row[7] : row[6]
+            const dfwd = 0.43 - sx * idleZ
+            const dleft = side * 0.385 - sy * idleX
+            const dup = 0.821 - sz * (idleY - drop)
+            bagMatArr[bOff + 12] = pos.x + cos * dfwd - sin * dleft
+            bagMatArr[bOff + 13] = pos.y + sin * dfwd + cos * dleft
+            bagMatArr[bOff + 14] = pos.z + dup
+          } else {
+            group.bagPose.setXYZW(bSlot, shown[0], shown[1], shown[2], shown[3])
+            group.bagActivity.setXYZW(bSlot, actClip[0], actClip[1], actClip[2], actClip[3])
+          }
         }
         if (contactShadowVisible(pos.z, this.ctx.activeZ, this.ctx.hideUI || this.ctx.cutaway,
           this.ctx.levelBase, this.ctx.storeyHeight, this.ctx.floors)) {

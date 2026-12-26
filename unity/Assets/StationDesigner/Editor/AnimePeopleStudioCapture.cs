@@ -62,6 +62,8 @@ namespace Metro.Editor {
             public readonly Type KindType;
             public readonly MethodInfo ApplyMethod;
             public readonly MethodInfo StaffMethod;
+            public readonly MethodInfo ApplySeatedBagMethod;
+            public readonly MethodInfo ApplyWashPoseMethod;
             public readonly PropertyInfo StrideScaleProp;
             public readonly FieldInfo ModeField;
             public readonly FieldInfo TargetField;
@@ -81,6 +83,8 @@ namespace Metro.Editor {
                 KindType = ContactType?.GetNestedType("Kind", BindingFlags.Public | BindingFlags.NonPublic);
                 ApplyMethod = RigType?.GetMethod("Apply", BindingFlags.Public | BindingFlags.Instance);
                 StaffMethod = RigType?.GetMethod("Staff", BindingFlags.Public | BindingFlags.Instance);
+                ApplySeatedBagMethod = RigType?.GetMethod("ApplySeatedBag", BindingFlags.Public | BindingFlags.Instance);
+                ApplyWashPoseMethod = RigType?.GetMethod("ApplyWashPose", BindingFlags.Public | BindingFlags.Instance);
                 StrideScaleProp = RigType?.GetProperty("StrideScale", BindingFlags.Public | BindingFlags.Instance);
                 ModeField = ContactType?.GetField("Mode");
                 TargetField = ContactType?.GetField("Target");
@@ -133,6 +137,18 @@ namespace Metro.Editor {
             public void Staff(object rig, StaffTask task, float seconds, bool walking) {
                 if (rig != null && StaffMethod != null) {
                     StaffMethod.Invoke(rig, new object[] { task, seconds, walking });
+                }
+            }
+
+            public void ApplySeatedBag(object rig, string bag, string clipName) {
+                if (rig != null && ApplySeatedBagMethod != null) {
+                    ApplySeatedBagMethod.Invoke(rig, new object[] { bag, clipName });
+                }
+            }
+
+            public void ApplyWashPose(object rig, string bag, string clipName) {
+                if (rig != null && ApplyWashPoseMethod != null) {
+                    ApplyWashPoseMethod.Invoke(rig, new object[] { bag, clipName });
                 }
             }
         }
@@ -978,7 +994,7 @@ namespace Metro.Editor {
                     break;
                 }
                 case "Wash":
-                    LoadHighPrefab("Sink", parent, new Vector3(0f, 0f, 0.50f), 0f);
+                    LoadHighPrefab("Sink", parent, new Vector3(0f, 0f, 0.43f), 180f);
                     break;
                 case "Door":
                 case "StaffDoor": {
@@ -1377,6 +1393,8 @@ namespace Metro.Editor {
 
             ContactRefl.Apply(contactRig, contact, neutral, spec.BagId);
             AnimeSkirtDrape.Apply(bodySkin, bones, resolvedClip, spec.BagId);
+            ContactRefl.ApplySeatedBag(contactRig, spec.BagId, resolvedClip);
+            ContactRefl.ApplyWashPose(contactRig, spec.BagId, resolvedClip);
         }
 
         // ------------------------------------------------------------------ Camera, skin refresh & I/O helpers

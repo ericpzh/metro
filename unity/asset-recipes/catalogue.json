@@ -12341,10 +12341,10 @@
         "max": [
           0.5,
           0.29,
-          0.983872
+          0.983859
         ]
       },
-      "triangles": 2928,
+      "triangles": 2980,
       "materials": [
         "black",
         "blackMarble",

@@ -81,6 +81,7 @@ namespace Metro.Editor {
             int steps = clipName.StartsWith("Walk", StringComparison.Ordinal) ? 24
                 : clipName == "Idle" ? 24
                 : clipName.StartsWith("Escalator", StringComparison.Ordinal) ? 24
+                : clipName.StartsWith("Wash", StringComparison.Ordinal) ? 48
                 : clipName.StartsWith("Card", StringComparison.Ordinal) || clipName.StartsWith("QR", StringComparison.Ordinal) ? 32
                 : 24;
 
@@ -202,8 +203,9 @@ namespace Metro.Editor {
             readonly Dictionary<string, Transform> map = new(StringComparer.Ordinal);
             readonly Vector3[] restPos;
             readonly Vector3 hipsRest;
-            readonly float hipHeight, scale, ratio, ankleY;
+            readonly float hipHeight, scale, ratio, ankleY, handScale;
             readonly bool isChild;
+            readonly Quaternion[] handFrame = new Quaternion[2];
 
             public RuntimeRig(Transform root, Transform[] bones, AnimePersonBody body) {
                 Root = root;
@@ -220,7 +222,14 @@ namespace Metro.Editor {
                 scale = hipHeight / (412f * TurnaroundPassenger.Pixel) * TurnaroundPassenger.Scale;
                 ratio = scale / TurnaroundPassenger.Scale;
                 ankleY = map["LeftFoot"].position.y;
+                handScale = map["LeftCarry"].localPosition.magnitude / 0.07914f;
                 isChild = AnimeHairCatalog.IsChild(body);
+                for (int i = 0; i < 2; i++) {
+                    int start = i == 0 ? 22 : 36;
+                    var across = (bones[start + 11].localPosition - bones[start + 2].localPosition).normalized;
+                    var along = bones[start + 3].localPosition.normalized;
+                    handFrame[i] = Quaternion.Inverse(Quaternion.LookRotation(along, across));
+                }
             }
 
             Transform J(string name) => map[name];
@@ -373,14 +382,20 @@ namespace Metro.Editor {
                     float targetHipY = Min(hipsRest.y - .032f, bench + .109f * ratio);
                     float back = (toilet ? -.335f : -.205f) * ratio;
                     float front = toilet ? .050f * ratio : seat ? .11f * ratio : 0f;
+                    float washDrop = wash ? (isChild ? .008f : hipHeight > 1.0f ? .068f : .048f) * reach : 0f;
+                    float washFwd = wash ? (isChild ? .055f : .042f) * reach : 0f;
+                    float washHipPitch = wash ? (isChild ? 5f : hipHeight > 1.0f ? 12f : 10f) * reach : 0f;
                     pelvis.localPosition = new Vector3(
                         weight,
-                        Lerp(hipsRest.y - .007f + .003f * Cos(2f * t), targetHipY, sit),
-                        Lerp(front, back, sit));
-                    pelvis.localRotation = Quaternion.Euler(0f, weight * 120f, -weight * 70f);
-                    float lean = seat ? 12f * Sin(PI * sit) + 3f * sit : wash ? 13f * reach : rail ? 0f : 4f * reach;
+                        Lerp(hipsRest.y - .007f - washDrop + .003f * Cos(2f * t), targetHipY, sit),
+                        Lerp(front + washFwd, back, sit));
+                    pelvis.localRotation = Quaternion.Euler(washHipPitch, weight * 120f, -weight * 70f);
+                    float lean = seat ? 12f * Sin(PI * sit) + 3f * sit
+                        : wash ? (isChild ? 13f : hipHeight > 1.0f ? 17f : 15f) * reach
+                        : rail ? 0f : 4f * reach;
                     J("Chest").localRotation = Quaternion.Euler(lean, 0f, weight * 85f);
-                    J("Head").localRotation = Quaternion.Euler(-lean * .43f + (wash ? 14f : 4f) * reach, 0f, 0f);
+                    J("Head").localRotation = Quaternion.Euler(
+                        wash ? (isChild ? 14f : 18f) * reach : -lean * .43f + 4f * reach, 0f, 0f);
 
                     for (int i = 0; i < 2; i++) {
                         float s = 2f * i - 1f;
@@ -419,20 +434,34 @@ namespace Metro.Editor {
                         ReachArm(i, target, sit, rail: false);
                     } else if (reach > 0.001f && (wash && split < 0 || (i == 0) == left)) {
                         float beat = Sin(6f * t + s);
+                        float rub = Sin(4f * t);
+                        float rubCos = Cos(4f * t);
+                        float palmLen = 0.088f * handScale;
                         Vector3 goal = action switch {
                             "Ticket" => new Vector3(s * .14f, 1.24f + .023f * beat, .42f),
                             "Vending" => new Vector3(s * .15f, 1.11f + .034f * beat, .39f),
                             "Shop" => new Vector3(s * .18f, 1.18f + .039f * beat, .40f),
                             "Lift" => new Vector3(s * .25f, 1.22f, .36f),
                             "Door" => new Vector3(s * .22f, 1.06f, .34f),
-                            "Wash" => new Vector3(s * .058f, 1.006f + .022f * beat, .35f + .03f * Cos(6f * t + s)),
+                            "Wash" => new Vector3(
+                                s * (0.044f * handScale) + 0.008f * rub,
+                                0.848f + 0.45f * palmLen + s * 0.011f * rub,
+                                0.515f - 0.893f * palmLen + s * 0.014f * rubCos),
                             "QR" or "Card" => new Vector3(s * .31f, action == "QR" ? 1.11f : 1.086f, .17f - .40f * Min(.35f, cycle)),
                             _ => RailTarget(s, cycle),
                         };
-                        if (isChild && !rail) {
+                        if (isChild && !rail && !wash) {
                             goal.y = Lerp(goal.y, J(Sides[i] + "Arm").position.y + .08f, .45f);
                         }
                         ReachArm(i, goal, reach, rail: rail);
+                        if (wash) {
+                            // Angle palms inward and gently down into the basin water stream with alternating rub roll.
+                            var wrist = J(Sides[i] + "Wrist");
+                            var handFwd = new Vector3(-s * 0.44f, -0.42f, 0.79f).normalized;
+                            var handAcross = new Vector3(s * (0.12f + 0.32f * s * rub), -0.92f, 0f).normalized;
+                            var washRot = Quaternion.LookRotation(handFwd, handAcross) * handFrame[i];
+                            wrist.rotation = Quaternion.Slerp(wrist.rotation, washRot, reach);
+                        }
                     }
                 }
 

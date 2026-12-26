@@ -800,4 +800,36 @@ export class BagArmContact {
       root.updateMatrixWorld(true);
     }
   }
+
+  /**
+   * Hand-washing bag placement: transport handheld bags (`handbag-*`, `purse-*`) upright
+   * onto the flat black-marble vanity wing beside the oval sink basin (`DECK_TOP = 0.820 m`)
+   * so both hands stay completely free under the faucet.
+   */
+  fitWash(root, clipName, deckTopY = 0.820) {
+    if (!this.handheldBag || !root || !/^Wash/.test(clipName || '')) return;
+    const carry = this.skeleton.bones[this.carryBoneIdx];
+    const wrist = this.skeleton.bones[this.wristBoneIdx];
+    if (!carry || !wrist || !this.carryBagLocalBounds) return;
+
+    root.updateMatrixWorld(true);
+    const rootWorldQ = new T.Quaternion();
+    root.getWorldQuaternion(rootWorldQ);
+
+    const yaw = -this.side * 0.14;
+    _eTmp.set(0, yaw, 0, 'YXZ');
+    const qTargetRig = new T.Quaternion().setFromEuler(_eTmp);
+    const qTargetWorld = rootWorldQ.clone().multiply(qTargetRig);
+
+    const targetCarryRig = new T.Vector3(
+      this.side * 0.385,
+      deckTopY + 0.001 - this.carryBagLocalBounds.minY,
+      0.43,
+    );
+    const targetCarryWorld = root.localToWorld(targetCarryRig);
+
+    setBoneWorldQuaternion(carry, qTargetWorld);
+    carry.position.copy(wrist.worldToLocal(targetCarryWorld));
+    carry.updateMatrixWorld(true);
+  }
 }

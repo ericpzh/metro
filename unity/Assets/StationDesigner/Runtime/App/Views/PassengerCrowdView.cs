@@ -1739,6 +1739,7 @@ namespace Metro.App.Views {
                     actor.ContactRig.Apply(in contact, waiting || walking || clipName == IdleClipName, actor.AnimeSpec.BagId);
                     AnimeSkirtDrape.Apply(actor.Skin, actor.AnimeBones, clipName, actor.AnimeSpec.BagId);
                     actor.ContactRig.ApplySeatedBag(actor.AnimeSpec.BagId, clipName);
+                    actor.ContactRig.ApplyWashPose(actor.AnimeSpec.BagId, clipName);
                     if (actor.ContactRig.PaymentRenderer != null) actor.ContactRig.PaymentRenderer.forceRenderingOff = actor.ForceRenderingOff;
                     actor.LastContact = contact.Mode;
                     actor.SampleActivity = pose.ActivitySeconds;

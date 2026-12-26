@@ -201,6 +201,31 @@ namespace Metro.App.Views {
                 carry.rotation = Quaternion.Slerp(carry.rotation, carryGoal, seatBlend);
             }
 
+            public void WashCup() {
+                // Gently cupped open fingers for washing under the faucet (never a closed bag-handle fist).
+                b[start].localRotation = Quaternion.AngleAxis(-side * 10f, palmIn) * Quaternion.AngleAxis(12f, axis);
+                b[start + 1].localRotation = Quaternion.AngleAxis(-side * 12f, palmIn) * Quaternion.AngleAxis(10f, axis);
+                for (int j = 0; j < 4; j++) {
+                    int i = 2 + 3 * j;
+                    Flex(i, 16f + 2f * j);
+                    Flex(i + 1, 26f + 3f * j);
+                    Flex(i + 2, 14f + 2f * j);
+                }
+                relaxed = false;
+            }
+
+            public void PlaceWashHandheldBag(bool isPurse, float deckTopY) {
+                // Transport the handheld handbag/purse upright onto the flat black-marble vanity wing beside the basin.
+                float drop = carryRest.magnitude * (isPurse ? 2.376f : 3.184f);
+                var ls = rig.root.localScale;
+                float sx = Max(0.2f, Abs(ls.x));
+                float sy = Max(0.2f, Abs(ls.y));
+                float sz = Max(0.2f, Abs(ls.z));
+                var localPos = new Vector3((side * 0.385f) / sx, (deckTopY + 0.001f) / sy + drop, 0.43f / sz);
+                carry.rotation = rig.root.rotation * Quaternion.Euler(0f, -side * 8f, 0f);
+                carry.position = rig.root.TransformPoint(localPos);
+            }
+
             Vector3 Pad(int digit) {
                 int end = start + 4 + digit * 3;
                 return wrist.InverseTransformPoint(b[end].TransformPoint(digit == 0 ? tip : b[end].localPosition * .8f));
@@ -458,6 +483,19 @@ namespace Metro.App.Views {
                 bool isLeft = bag.EndsWith("-left", System.StringComparison.Ordinal);
                 bool isPurse = bag.StartsWith("purse-", System.StringComparison.Ordinal);
                 (isLeft ? left : right).PlaceSeatedHandheldBag(isPurse, scale, benchTopY, seatBlend, isToilet);
+            }
+        }
+
+        public void ApplyWashPose(string bag, string clipName) {
+            if (string.IsNullOrEmpty(clipName) || !clipName.StartsWith("Wash", System.StringComparison.Ordinal)) return;
+            bool leftOnly = clipName.EndsWith("_Left", System.StringComparison.Ordinal);
+            bool rightOnly = clipName.EndsWith("_Right", System.StringComparison.Ordinal);
+            if (!rightOnly) left.WashCup();
+            if (!leftOnly) right.WashCup();
+            if (bag is "handbag-left" or "handbag-right" or "purse-left" or "purse-right") {
+                bool isLeft = bag.EndsWith("-left", System.StringComparison.Ordinal);
+                bool isPurse = bag.StartsWith("purse-", System.StringComparison.Ordinal);
+                (isLeft ? left : right).PlaceWashHandheldBag(isPurse, 0.820f);
             }
         }
 

@@ -200,6 +200,10 @@ function applyBakedHandFingers(rig, clipName, frac, modern) {
   const isNeutral = clipName === 'Idle' || clipName.startsWith('Walk');
   contactRig.left.relax(isNeutral);
   contactRig.right.relax(isNeutral);
+  if (/^Wash/.test(clipName)) {
+    contactRig.applyWash(clipName);
+    return;
+  }
 
   const isReader = /^(QR|Card)/.test(clipName);
   const isRail = /^Escalator/.test(clipName);
@@ -379,7 +383,8 @@ for (let bi = 0; bi < BODY_ORDER.length; bi++) {
   for (const base of ACTIVITY_CLIP_BASES) {
     const samples = base.startsWith('Escalator') ? RAIL_SAMPLES
       : ['Ticket', 'Vending', 'Lift'].includes(base) ? 121
-      : ['Wait', 'Queue'].includes(base) ? 96 : ACTIVITY_SAMPLES;
+      : ['Wait', 'Queue'].includes(base) ? 96
+      : base === 'Wash' ? 48 : ACTIVITY_SAMPLES;
     for (const suffix of HAND_SUFFIXES) {
       bakeOneClip(base + suffix, samples);
       if (base === 'QR' || base === 'Card') bakeOneClip(base + suffix, samples, 'modernStart');

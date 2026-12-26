@@ -1,6 +1,6 @@
 ---
 name: metro-repo
-description: Entry point and router for the Station Designer repo — top-level layout, root npm commands, bilingual i18n, shared branding, Cloudflare Workers deploys, performance workflow, and tools/ index. Use for repo-wide work or to route into the 14 domain skills covering game/, unity/, steam/, model/, blender/, web/, stats/, video/, and wasm/.
+description: Entry point and router for the Station Designer repo — top-level layout, root npm commands, bilingual i18n, shared branding, Cloudflare Workers deploys, performance workflow, and tools/ index. Use for repo-wide work or to route into the 15 domain skills covering game/, unity/, steam/, model/, blender/, web/, stats/, video/, and wasm/.
 ---
 
 # Station Designer — Repo Entry Point
@@ -28,6 +28,7 @@ web lab and sound studio (`model/`), an anonymous stats/feedback Worker
 | [metro-unity-assets](../metro-unity-assets/SKILL.md) | Three.js/model → Unity URP asset pipeline (`tools/unity-assets/`, `unity/asset-recipes/`), finishes & glazing textures, glTFast proofs, independent 3-tier model prefab builds (`Resources/ModelTiers/{High,Balanced,Low}/`), procedural anime people library (`Resources/AnimePeople/`) |
 | [metro-model](../metro-model/SKILL.md) | `model/` dedicated Blender 5.3 `anime-people` studio, `npm run sync:anime-people` (Unity → `model/` + `game/public/anime-crowd/` via `tools/bake-anime-game-pack.mjs`), `model/sounds.html` sound studio, `npm run art:models` |
 | [metro-blender-human](../metro-blender-human/SKILL.md) | Blender 5.3 hybrid human model pipeline (`blender/anime-people/`, `tools/blender-anime/`): Phase 1 hairstyles (20) and [staged hair, clothing and hat clearance](../metro-blender-human/SKILL.md#reference-review-and-animated-hair-clearance), Phase 2 outfits (35), [garment seams, seated drape, stair clearance and bag poses](../metro-blender-human/SKILL.md#garment-detail-and-animated-hand-clearance) & 12-city × 7-role staff uniforms (168 variants), Phase 3 polish/upgrades, [studio animation and contact review](../metro-blender-human/SKILL.md#studio-animation-and-contact-review), [in-game contact checks](../metro-blender-human/SKILL.md#in-game-contact-checks), canonical 50-bone mannequin templates, headless `bpy` export/inspection, and live comparison in `:5175/anime-people.html` |
+| [metro-blender-trains](../metro-blender-trains/SKILL.md) | Blender 5.3 rolling-stock train modeling pipeline (`blender/trains/`, `tools/blender-trains/`): all 35 train modules (Types A/B/C/D/L × 6 parts + `pantograph` + 4 city marks), grooved passenger doors, recessed non-flat driver doors, high-detail driver cabs, auto-generated `OpenPlus`/`OpenMinus` clips, 3-tier LOD export (`High`/`Balanced`/`Low`), Eevee staging gallery (`.preview/blender-trains/index.html`), and GUID-safe Unity promotion (`unity/asset-recipes/blender-trains-promoted.json`) |
 | [metro-web](../metro-web/SKILL.md) | `web/` art site, `worker/` + root `wrangler.jsonc`, bilingual Unity capture sheets (`art/*.svg` and `art/4k/`), original layouts and print exports |
 | [metro-stats](../metro-stats/SKILL.md) | `stats/` Cloudflare Worker + D1 anonymous global telemetry & public bug/feature/save-share board, `stats/test/`, `tools/check-stats-reports.mjs` |
 | [metro-video](../metro-video/SKILL.md) | `video/` deliverables and `tools/demo-video*` automated browser recording, Studio graphics, audio mix, and retake pipeline |
@@ -434,6 +435,25 @@ stop/animation poses (`activityStops.ts` / `StationActivityStops.cs` `localY = -
 Unity `Cubicle,CubicleToilet` tiers via `metro-unity.ps1 build-model-tiers`, refresh menu
 thumbnails (`MENU_BASE_IDS=cubicle,cubicle-toilet`), and resync clips via
 `npm run sync:anime-people -- --rebuild-unity` whenever `AnimePeopleClipBaker.cs` changes.
+
+For restroom sinks (`sink`) and the `Wash` hand-washing animation, keep `SinkModel.ts`
+(`sink-faucet-aerator` recessed `0.015 m` cylinder aligned along `faucetPath.getTangent(1)` flush
+with the angled spout mouth, `sink-water` tucked cleanly inside the mouth at `spoutTip.z - 0.004`
+down to `0.668 m`), `interaction-equipment.js` (reusing `sink.userData.activityWater` at
+`[0, 0, 0.43]`), `AnimePeopleStudioCapture.cs` (`Sink` at `(0, 0, 0.43)` yaw `180°`), and the
+48-frame `Wash` pose (`AnimePeopleClipBaker.cs` leaning forward with cupped rubbing palms in the
+`z ≈ 0.515–0.56 m, y ≈ 0.82–0.86 m` water stream + `WashCup`/`washCup` fingers in
+`AnimeContactRig.cs`, `contact-rig.js`, and `bake-anime-game-pack.mjs`) in lockstep across Web,
+Studio, and Unity. During `Wash`, transport handheld bags (`handbag-*` / `purse-*`) upright onto
+the flat `0.820 m` marble vanity wing beside the basin (`|x| = 0.385 m`, `y = 0.821 m`,
+`z = 0.43 m`) in `AnimeContactRig.ApplyWashPose`, `BagArmContact.fitWash`, and Web
+`CrowdSystem.ts` (releasing the handle grip and using two-handed `ActionMode = 0` in
+`AnimePeopleGenerator.cs` and `passengerModel.ts`). Export `sink.glb` via `export-concourse.mjs` +
+`export-model-tiers.mjs --only concourse`, rebuild `Sink` tiers via
+`metro-unity.ps1 build-model-tiers -Only Sink`, resync clips via
+`npm run sync:anime-people -- --rebuild-unity`, and verify with `game/test/restroom.test.mjs`,
+`game/test/passenger-view.test.mjs`, `model/test/anime-people.test.mjs`, and Unity
+`StationMirrorAndSinkTests` / `AnimeContactTests`.
 
 For free-standing swing doors (`door`), keep the width (`窄`/`宽`, 1 m single leaf / 2 m double
 leaf via `Tab`) and height (`短`/`长`, 2 m default / 3 m via `Shift+Tab`, `DOOR_HEIGHTS = [2, 3]`,

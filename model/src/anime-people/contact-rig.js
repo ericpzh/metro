@@ -243,6 +243,23 @@ class ArticulatedHand {
     }
   }
 
+  washCup() {
+    // Gently cupped open fingers for washing under the faucet (matching Unity AnimeContactRig.WashCup).
+    const qOpp0 = new T.Quaternion().setFromAxisAngle(this.palmIn, -this.side * 10 * DEG2RAD);
+    const qFlx0 = new T.Quaternion().setFromAxisAngle(this.axis, 12 * DEG2RAD);
+    this.b[this.start].quaternion.copy(qOpp0).multiply(qFlx0);
+    const qOpp1 = new T.Quaternion().setFromAxisAngle(this.palmIn, -this.side * 12 * DEG2RAD);
+    const qFlx1 = new T.Quaternion().setFromAxisAngle(this.axis, 10 * DEG2RAD);
+    this.b[this.start + 1].quaternion.copy(qOpp1).multiply(qFlx1);
+    for (let j = 0; j < 4; j++) {
+      const i = 2 + 3 * j;
+      this.flex(i, 16 + 2 * j);
+      this.flex(i + 1, 26 + 3 * j);
+      this.flex(i + 2, 14 + 2 * j);
+    }
+    this.relaxed = false;
+  }
+
   paymentGrip(phone) {
     const basis = this.orient(new T.Vector3(0, 0, 1), new T.Vector3(this.side, 0, 0)).invert();
     this.flex(0, 23);
@@ -561,6 +578,14 @@ export class AnimeContactRig {
 
     const hand = contact.side > 0 ? this.left : this.right;
     hand.reach(targetLocal, dirLocal, contact.amount, contact.mode, contact.time ?? 0);
+    this.root.updateMatrixWorld(true);
+  }
+
+  applyWash(clipName = 'Wash') {
+    const leftOnly = clipName.endsWith('_Left');
+    const rightOnly = clipName.endsWith('_Right');
+    if (!rightOnly) this.left.washCup();
+    if (!leftOnly) this.right.washCup();
     this.root.updateMatrixWorld(true);
   }
 

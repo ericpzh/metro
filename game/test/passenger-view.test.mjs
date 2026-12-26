@@ -40,7 +40,8 @@ test('walking skirts and occupied carrying hands retain their reviewed motion wh
  assert.equal(passengerDisplayedActivity(14, purseRight), 14, 'the free hand can hold its nearer rail')
  assert.equal(passengerDisplayedActivity(3, purseRight), 3, 'screen use proceeds with the free hand')
  const handbagRight = findId(s => s.bagType === 'handbag' && s.bagSide === 'right')
- assert.equal(passengerDisplayedActivity(10, handbagRight), 10, 'washing uses only the unoccupied hand')
+ assert.equal(passengerDisplayedActivity(10, handbagRight), 10, 'washing uses both hands once the handbag is set beside the sink')
+ assert.equal(passengerActionMode(10, 0, handbagRight), 0, 'washing frees the handheld bag hand for two-handed washing')
  for (let id = 0; id < 100; id++) for (const hand of [7, 14]) {
   assert.ok([7, 14].includes(passengerDisplayedActivity(hand, id)), 'every carrying style supports the rail reach')
  }
@@ -57,7 +58,7 @@ test('action handedness is stable, varied, and always leaves a hand-owned bag al
  }
  for(let id = 0; id < 300; id++) {
   const spec = passengerSpec(id)
-  for (const action of [2,3,4,5,6,7,8,10,11,14]) {
+  for (const action of [2,3,4,5,6,7,8,11,14]) {
    const mode = passengerActionMode(action, spec.outfitIndex, id)
    if (spec.bagType === 'purse' || spec.bagType === 'handbag') {
     assert.equal(mode, spec.bagSide === 'right' ? 2 : 1, 'the occupied hand never performs the action')
@@ -66,6 +67,7 @@ test('action handedness is stable, varied, and always leaves a hand-owned bag al
    assert.equal(channel % 3, 2, 'hand selection preserves the walking profile')
    assert.equal(Math.floor(channel / 3), mode)
   }
+  assert.equal(passengerActionMode(10, spec.outfitIndex, id), 0, 'washing sets handheld bags beside the sink and uses both hands')
  }
  const purseRight = (() => { for (let id = 0; id < 2000; id++) { const s = passengerSpec(id); if (s.bagType === 'purse' && s.bagSide === 'right') return id } })()
  assert.equal(passengerDisplayedActivity(7, purseRight, 8 / 23 * 10), 0, 'a wide run drops the reach when the rail-side hand holds a purse instead of reaching into the middle')

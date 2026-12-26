@@ -752,14 +752,13 @@ namespace Metro.View {
         /// <summary>Hand-action mode for an anime passenger, reserving any hand-held purse/handbag arm.</summary>
         public static int ActionMode(in AnimePersonSpec spec, PassengerActivity activity, int preferred = 0) {
             int kind = (int)activity;
-            if (kind == 0 || kind == 1 || kind == 9 || kind == 12 || kind == 13) return 0;
+            if (kind == 0 || kind == 1 || kind == 9 || kind == 10 || kind == 12 || kind == 13) return 0;
             if (spec.HasHandHeldBag) {
                 return string.Equals(AnimeOutfitCatalog.BagSide(spec.BagId), "right", StringComparison.Ordinal) ? 2 : 1;
             }
             if (preferred == 1 || preferred == 2) return preferred;
             if (kind == 7) return 1;
             if (kind == 14) return 2;
-            if (kind == 10) return 0;
             int salt = unchecked(0x6a09e667 ^ (kind * 0x45d9f3b));
             return PassengerAppearance.IdentityUnit(spec.Seed, unchecked((uint)salt)) < 0.5 ? 1 : 2;
         }

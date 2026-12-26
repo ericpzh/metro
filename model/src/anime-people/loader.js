@@ -12,6 +12,7 @@ import { GarmentContact } from './garment-contact.js';
 import { HairContact } from './hair-contact.js';
 import { fitBagGeometryToOutfit } from './bag-fit.js';
 import { BagArmContact } from './bag-arm-pose.js';
+import { BagContact } from './bag-contact.js';
 
 export const ANIME_MESH_MAGIC = 0x4d504e41; // "ANPM"
 export const ANIME_MESH_VERSION = 2;
@@ -301,6 +302,7 @@ export class AnimeCharacterRig {
     this.hairContact?.geometry.dispose();
     this.hairContact = null;
     this.bagArmContact = null;
+    this.bagContact = null;
     for (const m of [this.bodyMesh, this.bodyOutline, this.hairMesh, this.hairOutline, this.bagMesh, this.bagOutline]) {
       if (m) this.root.remove(m);
     }
@@ -502,10 +504,14 @@ export class AnimeCharacterRig {
         finalBagGeo = fitBagGeometryToOutfit(bagGeo, bodyGeo, spec.bagId, this.bones, this.bindPositions);
         this._ownedBagGeo = finalBagGeo;
       }
+      finalBagGeo.setAttribute('clothLayer', new T.BufferAttribute(new Float32Array(finalBagGeo.attributes.position.count).fill(4), 1));
       this.bagMesh = this._makeSkinned(finalBagGeo, this.bagMat, 'AnimeBag', true);
       this.bagOutline = this._makeSkinned(finalBagGeo, this.bagOutlineMat, 'AnimeBagOutline', false);
       this.bagOutline.visible = this.showOutline;
       this.bagArmContact = new BagArmContact(fittedBody, finalBagGeo, spec.bagId, this.skeleton, this.bindPositions[0].y);
+      if (finalBagGeo.userData.bagFitMeta?.strapRings) {
+        this.bagContact = new BagContact(this.garmentContact, finalBagGeo, this.bagArmContact.side);
+      }
     }
 
     this.currentSpec = { ...spec };
@@ -651,16 +657,21 @@ export class AnimeCharacterRig {
     }
 
     // Keep the relaxed arm outside the bag and strap through the stride.
+    this.bagContact?.fit(freeSwing);
     this.bagArmContact?.fit(this.contactRig, poseName, contact);
 
+    const isWash = /^Wash/.test(poseName);
     const held = /^(?:handbag|purse)-(left|right)$/.exec(this.currentSpec?.bagId);
-    if (held && this.contactRig) {
+    if (isWash && this.contactRig) {
+      this.contactRig.applyWash(poseName);
+    } else if (held && this.contactRig) {
       const hand = this.contactRig[held[1]];
       if (!(contact?.amount > 0 && contact.side === hand.side && contact.mode !== 'stairs')) {
         hand.grip();
         hand.wrist.updateWorldMatrix(false, true);
       }
     }
+    if (freeSwing) this.garmentContact.clearHands(this.contactRig, contact);
     const seated = this.garmentContact && /^(Sit|Toilet)/.test(poseName);
     if (this._skirtProfile && !freeSwing && !seated) {
       const seatHandledByMorph = Boolean(this.bodyMesh?.geometry.userData.drape) && /^(Sit|Toilet)/.test(poseName);
@@ -671,11 +682,12 @@ export class AnimeCharacterRig {
     if (this.bodyMesh?.geometry.userData.drape) this._seatSkirt(poseName);
     if (seated) {
       this.root.updateMatrixWorld(true);
-      this.garmentContact.sit(this.bodyMesh, poseName, contact, this.bagArmContact?.side);
+      this.garmentContact.sit(this.bodyMesh, poseName, contact, held ? this.bagArmContact?.side : null);
     }
     // Seated bag contact physics (side bags lean inward on bench surface; handheld bags rest
     // cleanly beside the outer thigh/skirt on the bench with handle locked in curled grip).
     this.bagArmContact?.fitSeated(this.root, this.contactRig, poseName, this.bodyMesh, contact);
+    this.bagArmContact?.fitWash(this.root, poseName);
     if (this.hairContact) {
       this.root.updateMatrixWorld(true);
       this.hairContact.update();
@@ -1178,8 +1190,10 @@ export class AnimeCharacterRig {
         metalness: 0.0,
         side: T.DoubleSide,
       });
-      const dynamic = (srcMesh === this.hairMesh && this.hairContact) || this.garmentContact?.owns(srcMesh.geometry);
+      const dynamic = (srcMesh === this.hairMesh && this.hairContact) || srcMesh === this.bagMesh ||
+        this.garmentContact?.owns(srcMesh.geometry);
       const geometry = dynamic ? srcMesh.geometry.clone() : srcMesh.geometry;
+      if (dynamic) geometry.deleteAttribute('clothLayer');
       const m = new T.SkinnedMesh(geometry, mat);
       if (srcMesh.morphTargetInfluences) m.morphTargetInfluences = srcMesh.morphTargetInfluences.slice();
       m.name = name;

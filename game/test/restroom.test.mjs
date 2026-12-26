@@ -203,6 +203,16 @@ test('sinks sit flush against their wall edge across rotations and clear floor-s
   assert.ok(Math.abs(lb.max.x - rb.min.x) < 1e-5, `adjacent sinks join with zero gap: ${lb.max.x} vs ${rb.min.x}`)
   assert.ok(lb.min.z > 1.45, `floating hanging slab stays above floor: ${lb.min.z}`)
   assert.ok(lb.max.z < 2.0, `sink backsplash and faucet stay below 1 m course so mirrors hang cleanly above: ${lb.max.z}`)
+
+  // Faucet aerator is angled flush with the spout mouth and water stream stays cleanly below the spout tip.
+  const aerator = leftSink.getObjectByName('sink-faucet-aerator')
+  const water = leftSink.getObjectByName('sink-water')
+  assert.ok(aerator, 'high-detail sink includes angled cylindrical aerator')
+  assert.ok(water, 'sink includes hidden activity water stream')
+  assert.ok(Math.abs(aerator.quaternion.w) < 0.99, 'aerator tilts along the diagonal spout tangent instead of sitting flat')
+  const waterBox = new THREE.Box3().setFromObject(water)
+  const aeratorBox = new THREE.Box3().setFromObject(aerator)
+  assert.ok(waterBox.max.z <= aeratorBox.max.z + 1e-4, `water top (${waterBox.max.z}) stays inside/below spout mouth (${aeratorBox.max.z})`)
 })
 
 test('wall-hanging mirror supports 1x1 through 4x4, hangs cleanly above sinks, and round-trips saves', async () => {
