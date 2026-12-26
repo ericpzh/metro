@@ -124,18 +124,19 @@ PAL = {
 }
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
+# Portrait 2-column packing gives asymmetric L/R sleeves (594x1065 px -> 297x1065 per sleeve!) ~1:1 texels!
 ZONE_TORSO = ((0.00, 1.00), (0.68, 1.00))
-ZONE_TRIM_FRONT = ((0.00, 0.30), (0.59, 0.68))
-ZONE_COLLAR = ((0.30, 0.62), (0.59, 0.68))
-ZONE_INNER_BIB = ((0.62, 0.78), (0.59, 0.68))
-ZONE_NECK_SKIN = ((0.78, 0.88), (0.59, 0.68))
-ZONE_ACCENT = ((0.88, 1.00), (0.59, 0.68))
-ZONE_SLEEVE = ((0.00, 1.00), (0.42, 0.59))  # Right sleeve [0.00, 0.50], Left sleeve [0.50, 1.00]
-ZONE_SKIRT = ((0.00, 1.00), (0.30, 0.42))   # Woman wrap skirt / Man split tech coat-tails
-ZONE_PELVIS = ((0.00, 1.00), (0.22, 0.30))
-ZONE_BOTTOM = ((0.00, 1.00), (0.08, 0.22))
-ZONE_SOCK = ((0.00, 0.44), (0.00, 0.08))
-ZONE_SHOE = ((0.44, 1.00), (0.00, 0.08))
+ZONE_SLEEVE = ((0.00, 0.58), (0.16, 0.68))  # Right sleeve [0.00, 0.50], Left sleeve [0.50, 1.00]
+ZONE_SOCK = ((0.00, 0.22), (0.00, 0.16))
+ZONE_SHOE = ((0.22, 0.58), (0.00, 0.16))
+ZONE_TRIM_FRONT = ((0.58, 0.70), (0.58, 0.68))
+ZONE_COLLAR = ((0.70, 0.82), (0.58, 0.68))
+ZONE_INNER_BIB = ((0.82, 0.90), (0.58, 0.68))
+ZONE_NECK_SKIN = ((0.90, 0.95), (0.58, 0.68))
+ZONE_ACCENT = ((0.95, 1.00), (0.58, 0.68))
+ZONE_SKIRT = ((0.58, 1.00), (0.34, 0.58))   # Woman wrap skirt / Man split tech coat-tails
+ZONE_PELVIS = ((0.58, 1.00), (0.22, 0.34))
+ZONE_BOTTOM = ((0.58, 1.00), (0.00, 0.22))
 
 
 # -----------------------------------------------------------------------------
@@ -1626,8 +1627,8 @@ def build_sleek_sprint_body(body_key: str, out_stem: str) -> dict[str, Any]:
                 is_left_poly = poly.center.x >= 0.0
                 for li in poly.loop_indices:
                     u_old = uv0_jw.data[li].uv.x
-                    u_local = _clamp01((u_old - 0.5) * 2.0)  # in [0, 1] across ZONE_SLEEVE
-                    u_sub = (0.506 + 0.488 * u_local) if is_left_poly else (0.006 + 0.488 * u_local)
+                    u_local = _clamp01((u_old - (0.5 + 0.5 * su0)) / max(1e-6, 0.5 * (su1 - su0)))
+                    u_sub = su0 + (su1 - su0) * ((0.506 + 0.488 * u_local) if is_left_poly else (0.006 + 0.488 * u_local))
                     uv0_jw.data[li].uv.x = 0.5 + 0.5 * u_sub
             elif min(us_p) >= u_t_min - 1e-4 and max(us_p) <= u_t_max + 1e-4 and max(vs_p) >= v_t_cut:
                 for li in poly.loop_indices:

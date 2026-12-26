@@ -100,10 +100,14 @@ def apply_soft_fabric_weave(
 ) -> None:
     """Add subtle, tactile cotton/fleece micro-weave & soft heather mottle (eliminates plastic sheen)."""
     h, w = u.shape
+    # Prevent Nyquist aliasing when a zone is packed into a narrower portrait or shorter strip
+    # (~5 px/cycle minimum keeps micro-weave smooth and eliminates mosaic shimmer).
+    fu = min(float(weave_freq_u), max(8.0, float(w) / 5.0))
+    fv = min(float(weave_freq_v), max(8.0, float(h) / 5.0))
     # Fine woven cotton/fleece twill micro-pattern
     twill = (
-        0.55 * np.sin((u * weave_freq_u + v * weave_freq_v * 0.35) * math.pi * 2.0)
-        + 0.45 * np.sin((v * weave_freq_v - u * weave_freq_u * 0.25) * math.pi * 2.0)
+        0.55 * np.sin((u * fu + v * fv * 0.35) * math.pi * 2.0)
+        + 0.45 * np.sin((v * fv - u * fu * 0.25) * math.pi * 2.0)
     )
     # Soft multi-scale fleece heather variation (purely analytic smooth noise, fast & deterministic)
     p1 = math.pi * 2.0

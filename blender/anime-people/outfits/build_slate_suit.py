@@ -124,19 +124,19 @@ PAL = {
 }
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
-# Every zone is strictly disjoint and packs 100% of the right half!
+# Portrait 2-column packing gives racing-stripe sleeves (430x901 px) & shorts (594x389 px each) ~1:1 texels!
 ZONE_TORSO = ((0.00, 1.00), (0.62, 1.00))
-ZONE_COLLAR = ((0.00, 0.42), (0.52, 0.62))
-ZONE_WRISTBAND = ((0.42, 0.72), (0.52, 0.62))
-ZONE_SKIN = ((0.72, 1.00), (0.52, 0.62))
-ZONE_SKIN_NECK = ((0.72, 1.00), (0.575, 0.62))
-ZONE_SKIN_LIMB = ((0.72, 1.00), (0.52, 0.57))
-ZONE_SLEEVE = ((0.00, 1.00), (0.34, 0.52))
-ZONE_PELVIS = ((0.00, 1.00), (0.246, 0.340))
-ZONE_BOTTOM_R = ((0.00, 1.00), (0.162, 0.238))  # Right leg (with subtle stencil 10 on front thigh)
-ZONE_BOTTOM_L = ((0.00, 1.00), (0.080, 0.156))  # Left leg (clean charcoal + matching orange/white stripe)
-ZONE_SOCK = ((0.00, 0.44), (0.00, 0.08))
-ZONE_SHOE = ((0.44, 1.00), (0.00, 0.08))
+ZONE_SLEEVE = ((0.00, 0.42), (0.18, 0.62))
+ZONE_SOCK = ((0.00, 0.18), (0.00, 0.18))
+ZONE_SHOE = ((0.18, 0.42), (0.00, 0.18))
+ZONE_COLLAR = ((0.42, 0.66), (0.52, 0.62))
+ZONE_WRISTBAND = ((0.66, 0.84), (0.52, 0.62))
+ZONE_SKIN = ((0.84, 1.00), (0.52, 0.62))
+ZONE_SKIN_NECK = ((0.84, 1.00), (0.575, 0.62))
+ZONE_SKIN_LIMB = ((0.84, 1.00), (0.52, 0.57))
+ZONE_PELVIS = ((0.42, 1.00), (0.39, 0.52))
+ZONE_BOTTOM_R = ((0.42, 1.00), (0.20, 0.386))  # Right leg (with subtle stencil 10 on front thigh)
+ZONE_BOTTOM_L = ((0.42, 1.00), (0.00, 0.192))  # Left leg (clean charcoal + matching orange/white stripe)
 
 
 # -----------------------------------------------------------------------------

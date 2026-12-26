@@ -123,17 +123,18 @@ PAL = {
 }
 
 # Strictly disjoint right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
+# Portrait 2-column packing gives pinstripe sleeves (430x983 px) & trousers (594x840 px) ~1:1 texels!
 ZONE_TORSO = ((0.00, 1.00), (0.64, 1.00))
-ZONE_LAPEL = ((0.00, 0.36), (0.54, 0.64))
-ZONE_SHIRT = ((0.36, 0.62), (0.54, 0.64))
-ZONE_TIE = ((0.62, 0.78), (0.54, 0.64))
-ZONE_NECK_SKIN = ((0.78, 0.88), (0.54, 0.64))
-ZONE_HARDWARE = ((0.88, 1.00), (0.54, 0.64))
-ZONE_SLEEVE = ((0.00, 1.00), (0.34, 0.54))
-ZONE_PELVIS = ((0.00, 1.00), (0.25, 0.34))
-ZONE_BOTTOM = ((0.00, 1.00), (0.08, 0.25))
-ZONE_SOCK = ((0.00, 0.42), (0.00, 0.08))
-ZONE_SHOE = ((0.42, 1.00), (0.00, 0.08))
+ZONE_SLEEVE = ((0.00, 0.42), (0.16, 0.64))
+ZONE_SOCK = ((0.00, 0.18), (0.00, 0.16))
+ZONE_SHOE = ((0.18, 0.42), (0.00, 0.16))
+ZONE_LAPEL = ((0.42, 0.60), (0.54, 0.64))
+ZONE_SHIRT = ((0.60, 0.76), (0.54, 0.64))
+ZONE_TIE = ((0.76, 0.86), (0.54, 0.64))
+ZONE_NECK_SKIN = ((0.86, 0.93), (0.54, 0.64))
+ZONE_HARDWARE = ((0.93, 1.00), (0.54, 0.64))
+ZONE_PELVIS = ((0.42, 1.00), (0.41, 0.54))
+ZONE_BOTTOM = ((0.42, 1.00), (0.00, 0.41))
 
 
 # -----------------------------------------------------------------------------

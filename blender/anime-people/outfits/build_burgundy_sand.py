@@ -172,17 +172,18 @@ PAL_M = {
 }
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
+# Portrait 2-column packing gives knit sleeves (430x983 px) & bottoms (594x840 px) ~1:1 texels!
 ZONE_TORSO = ((0.00, 1.00), (0.64, 1.00))
-ZONE_VNECK_BAND = ((0.00, 0.36), (0.54, 0.64))
-ZONE_SHIRT = ((0.36, 0.64), (0.54, 0.64))
-ZONE_TIE_RIBBON = ((0.64, 0.84), (0.54, 0.64))
-ZONE_NECK_SKIN = ((0.84, 0.94), (0.54, 0.64))
+ZONE_SLEEVE = ((0.00, 0.42), (0.16, 0.64))
+ZONE_SOCK = ((0.00, 0.18), (0.00, 0.16))
+ZONE_SHOE = ((0.18, 0.42), (0.00, 0.16))
+ZONE_VNECK_BAND = ((0.42, 0.62), (0.54, 0.64))
+ZONE_SHIRT = ((0.62, 0.78), (0.54, 0.64))
+ZONE_TIE_RIBBON = ((0.78, 0.88), (0.54, 0.64))
+ZONE_NECK_SKIN = ((0.88, 0.94), (0.54, 0.64))
 ZONE_UNDERSHORT = ((0.94, 1.00), (0.54, 0.64))
-ZONE_SLEEVE = ((0.00, 1.00), (0.34, 0.54))
-ZONE_PELVIS = ((0.00, 1.00), (0.25, 0.34))
-ZONE_BOTTOM = ((0.00, 1.00), (0.08, 0.25))
-ZONE_SOCK = ((0.00, 0.42), (0.00, 0.08))
-ZONE_SHOE = ((0.42, 1.00), (0.00, 0.08))
+ZONE_PELVIS = ((0.42, 1.00), (0.41, 0.54))
+ZONE_BOTTOM = ((0.42, 1.00), (0.00, 0.41))
 
 
 # -----------------------------------------------------------------------------

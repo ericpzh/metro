@@ -128,16 +128,18 @@ def get_palette(is_male: bool) -> dict[str, tuple[float, float, float]]:
 
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
+# Portrait 2-column packing below ZONE_TORSO gives sleeves (430x983 px) and trousers (594x840 px)
+# ~1:1 square texels matching ZONE_TORSO (~1750 px/m vertical) — zero mipmap/mosaic blur!
 ZONE_TORSO = ((0.00, 1.00), (0.62, 1.00))
-ZONE_COLLAR = ((0.00, 0.38), (0.52, 0.62))
-ZONE_INNER_TEE = ((0.38, 0.54), (0.52, 0.62))
-ZONE_NECK_SKIN = ((0.54, 0.66), (0.52, 0.62))
-ZONE_BELT = ((0.66, 0.86), (0.52, 0.62))
-ZONE_METAL = ((0.86, 1.00), (0.52, 0.62))
-ZONE_SLEEVE = ((0.00, 1.00), (0.32, 0.52))
-ZONE_PELVIS = ((0.00, 1.00), (0.23, 0.32))
-ZONE_BOTTOM = ((0.00, 1.00), (0.07, 0.23))
-ZONE_SHOE = ((0.00, 1.00), (0.00, 0.07))
+ZONE_SLEEVE = ((0.00, 0.42), (0.14, 0.62))
+ZONE_SHOE = ((0.00, 0.42), (0.00, 0.14))
+ZONE_COLLAR = ((0.42, 0.66), (0.53, 0.62))
+ZONE_INNER_TEE = ((0.66, 0.74), (0.53, 0.62))
+ZONE_NECK_SKIN = ((0.74, 0.82), (0.53, 0.62))
+ZONE_BELT = ((0.82, 0.92), (0.53, 0.62))
+ZONE_METAL = ((0.92, 1.00), (0.53, 0.62))
+ZONE_PELVIS = ((0.42, 1.00), (0.41, 0.53))
+ZONE_BOTTOM = ((0.42, 1.00), (0.00, 0.41))
 
 
 # -----------------------------------------------------------------------------
@@ -419,7 +421,7 @@ def build_street_breton_atlas(
     for sv in (0.20, 0.80):
         st_m = (1.0 - smoothstep(0.018, 0.036, np.abs(v - sv))) * dash * 0.55
         blend_rgb(sub, st_m, pal["belt_lit"])
-    apply_soft_fabric_weave(sub, u, v, strength=0.016, weave_freq_u=70.0, weave_freq_v=35.0, fleece_mottle=0.022, seed=37)
+    apply_soft_fabric_weave(sub, u, v, strength=0.016, weave_freq_u=20.0, weave_freq_v=32.0, fleece_mottle=0.022, seed=37)
 
     # Hardware (Brushed Brass / Pewter Buckle + Breton Shoulder Enamel Buttons)
     sub, u, v = zone_slice(ZONE_METAL)
@@ -441,8 +443,8 @@ def build_street_breton_atlas(
     blend_rgb(sub, rim_ink * 0.75, pal["metal_ink"])
 
     # =========================================================================
-    # ZONE D: Breton Striped Knit Sleeves (Aligned with Torso Stripes + Ivory Shoulder Cap + Navy Rib Cuff)
-    # u=0.50 = OUTER LATERAL ARM; v=0.00..0.145 = navy ribbed cuff; v=0.875..1.00 = plain ivory cap
+    # ZONE D: Breton Striped Knit Sleeves (Portrait 430x983 px, ~1:1 Square Texels!)
+    # u=0.50 = OUTER LATERAL ARM; v=0.00..0.135 = navy ribbed cuff; v=0.855..1.00 = plain ivory cap
     # =========================================================================
     sub, u, v = zone_slice(ZONE_SLEEVE)
     sub[..., :3] = pal["ivory_mid"]
@@ -450,16 +452,16 @@ def build_street_breton_atlas(
 
     # 1. Paint crisp aligned horizontal Breton navy stripes along the sleeve BEFORE cel folds!
     sleeve_navy_bands = [
-        (0.226, 0.291),
-        (0.372, 0.437),
-        (0.518, 0.583),
-        (0.664, 0.729),
-        (0.810, 0.875),
+        (0.207, 0.279),
+        (0.351, 0.423),
+        (0.495, 0.567),
+        (0.639, 0.711),
+        (0.783, 0.855),
     ]
-    _paint_breton_stripes(sub, u, v, sleeve_navy_bands, pal, edge_soft=0.0018)
+    _paint_breton_stripes(sub, u, v, sleeve_navy_bands, pal, edge_soft=0.0014)
 
-    # 2. Fine knit rib grain along sleeve body (v >= 0.145)
-    slv_body = smoothstep(0.142, 0.150, v)
+    # 2. Fine knit rib grain along sleeve body (v >= 0.135)
+    slv_body = smoothstep(0.132, 0.140, v)
     sk_col = np.cos(u * 26.0 * math.pi * 2.0)
     sk_row = np.sin(v * 76.0 * math.pi * 2.0)
     modulate_lighting(
@@ -482,51 +484,51 @@ def build_street_breton_atlas(
     )
 
     # 4. Soft HoYoverse Sleeve Knit Folds (applied OVER Breton stripes!)
-    # Elbow compression V-folds
+    # Elbow compression V-folds (aligned to arc-length elbow at v ~ 0.49)
     paint_cel_fold(
-        sub, u, v, (0.08, 0.58), (0.20, 0.55), (0.34, 0.50),
+        sub, u, v, (0.08, 0.52), (0.20, 0.49), (0.34, 0.45),
         shadow_width=0.034, highlight_width=0.024, ink_width=0.0032,
         shadow_side=-1.0, shadow_strength=0.52, highlight_strength=0.30, ink_strength=0.58,
         ink_rgb=pal["navy_ink"], shadow_tint=(0.73, 0.74, 0.82), highlight_tint=(1.09, 1.09, 1.11),
     )
     paint_cel_fold(
-        sub, u, v, (0.92, 0.58), (0.80, 0.55), (0.66, 0.50),
+        sub, u, v, (0.92, 0.52), (0.80, 0.49), (0.66, 0.45),
         shadow_width=0.034, highlight_width=0.024, ink_width=0.0032,
         shadow_side=1.0, shadow_strength=0.52, highlight_strength=0.30, ink_strength=0.58,
         ink_rgb=pal["navy_ink"], shadow_tint=(0.73, 0.74, 0.82), highlight_tint=(1.09, 1.09, 1.11),
     )
     # Mid-forearm gentle diagonal blouson knit drape
     paint_cel_fold(
-        sub, u, v, (0.20, 0.40), (0.32, 0.32), (0.44, 0.24),
+        sub, u, v, (0.20, 0.36), (0.32, 0.29), (0.44, 0.22),
         shadow_width=0.030, highlight_width=0.022, ink_width=0.0028,
         shadow_side=-1.0, shadow_strength=0.45, highlight_strength=0.28, ink_strength=0.50,
         ink_rgb=pal["navy_ink"], shadow_tint=(0.75, 0.76, 0.83), highlight_tint=(1.08, 1.08, 1.10),
     )
     paint_cel_fold(
-        sub, u, v, (0.80, 0.40), (0.68, 0.32), (0.56, 0.24),
+        sub, u, v, (0.80, 0.36), (0.68, 0.29), (0.56, 0.22),
         shadow_width=0.030, highlight_width=0.022, ink_width=0.0028,
         shadow_side=1.0, shadow_strength=0.45, highlight_strength=0.28, ink_strength=0.50,
         ink_rgb=pal["navy_ink"], shadow_tint=(0.75, 0.76, 0.83), highlight_tint=(1.08, 1.08, 1.10),
     )
     # Soft gathered knit pleats right above the dark navy ribbed wrist cuff
     paint_gathered_drape_zone(
-        sub, u, v, v_cuff=0.145, v_top=0.29, num_pleats=8, phase_offset=0.30,
+        sub, u, v, v_cuff=0.135, v_top=0.27, num_pleats=8, phase_offset=0.30,
         shadow_strength=0.28, highlight_strength=0.20, ink_rgb=pal["navy_ink"],
         shadow_tint=(0.80, 0.81, 0.86), highlight_tint=(1.07, 1.07, 1.09), ink_strength=0.24,
     )
 
-    # 5. Deep Maritime Navy Ribbed Wrist Cuff (v in [0.000, 0.145])
-    in_cuff = 1.0 - smoothstep(0.141, 0.149, v)
+    # 5. Deep Maritime Navy Ribbed Wrist Cuff (v in [0.000, 0.135])
+    in_cuff = 1.0 - smoothstep(0.131, 0.139, v)
     blend_rgb(sub, in_cuff, pal["navy_rib"])
     c_wave = np.cos(u * 18.0 * math.pi * 2.0)
     blend_rgb(sub, smoothstep(0.10, 0.85, c_wave) * in_cuff * 0.34, pal["navy_lit"])
     blend_rgb(sub, smoothstep(-0.10, -0.80, c_wave) * in_cuff * 0.48, pal["navy_shd"])
     blend_rgb(sub, smoothstep(-0.84, -0.98, c_wave) * in_cuff * 0.72, pal["navy_ink"])
-    blend_rgb(sub, smoothstep(0.10, 0.145, v) * in_cuff * 0.40, pal["navy_shd"])
-    blend_rgb(sub, (1.0 - smoothstep(0.004, 0.010, np.abs(v - 0.145))) * 0.88, pal["navy_ink"])
-    blend_rgb(sub, (1.0 - smoothstep(0.004, 0.012, v)) * 0.88, pal["navy_ink"])
+    blend_rgb(sub, smoothstep(0.095, 0.135, v) * in_cuff * 0.40, pal["navy_shd"])
+    blend_rgb(sub, (1.0 - smoothstep(0.003, 0.007, np.abs(v - 0.135))) * 0.88, pal["navy_ink"])
+    blend_rgb(sub, (1.0 - smoothstep(0.003, 0.008, v)) * 0.88, pal["navy_ink"])
 
-    apply_soft_fabric_weave(sub, u, v, strength=0.016, weave_freq_u=145.0, weave_freq_v=115.0, fleece_mottle=0.012, seed=47)
+    apply_soft_fabric_weave(sub, u, v, strength=0.016, weave_freq_u=68.0, weave_freq_v=165.0, fleece_mottle=0.012, seed=47)
 
     # =========================================================================
     # ZONE E1: Tailored French Denim / Twill Pelvis & Waistband (u=0.50 FRONT, u=0/1 BACK)
@@ -598,7 +600,7 @@ def build_street_breton_atlas(
         ink_rgb=pal["pant_ink"], shadow_tint=(0.66, 0.68, 0.75), highlight_tint=(1.15, 1.15, 1.18),
     )
 
-    apply_soft_fabric_weave(sub, u, v, strength=0.024, weave_freq_u=170.0, weave_freq_v=85.0, fleece_mottle=0.018, seed=53)
+    apply_soft_fabric_weave(sub, u, v, strength=0.024, weave_freq_u=100.0, weave_freq_v=48.0, fleece_mottle=0.018, seed=53)
 
     # =========================================================================
     # ZONE E2: Tailored French Straight-Leg Trousers (u=0.50 OUTER LEG, u=0.75 FRONT, u=0.25 BACK)
@@ -678,7 +680,7 @@ def build_street_breton_atlas(
     blend_rgb(sub, in_ankle_tuck, pal["shoe_collar"])
 
     # Tactile diagonal denim/twill weave across legs
-    apply_soft_fabric_weave(sub, u, v, strength=0.026, weave_freq_u=165.0, weave_freq_v=195.0, fleece_mottle=0.018, seed=61)
+    apply_soft_fabric_weave(sub, u, v, strength=0.026, weave_freq_u=100.0, weave_freq_v=145.0, fleece_mottle=0.018, seed=61)
 
     # =========================================================================
     # ZONE F: French Minimalist Off-White Court Sneakers with Maritime Navy Side Stripes
@@ -1358,28 +1360,41 @@ def build_street_breton_body(body_key: str, out_stem: str) -> dict[str, Any]:
         arm_axes[side] = (p_sh, p_el, p_wr, arm_dir_u_n, arm_len_u, arm_dir_f_n, arm_len_f)
 
         k_m = 1.05 if is_male else 1.00
-        # Concentric soft-knit Breton sweater sleeve:
-        # snug navy ribbed cuff (0.027-0.030 m) -> gentle knit blouson above cuff (0.047-0.050 m) ->
-        # neat relaxed upper arm -> 3-ring rounded anime deltoid dome welded into armhole!
-        slv_profile = [
+        # Concentric soft-knit Breton sweater sleeve with arc-length-uniform v_uv above the cuff
+        # (prevents upper-arm stripe stretching so EVERY stripe stays ~1750 px/m crisp!):
+        slv_profile_raw = [
             (p_el.lerp(p_wr, 0.995), 0.021 * s * k_m, 0.000, 0.0, 0.0, None),
             (p_el.lerp(p_wr, 0.985), 0.027 * s * k_m, 0.012, 0.0, 0.0, None),
-            (p_el.lerp(p_wr, 0.900), 0.029 * s * k_m, 0.080, 0.0, 0.0, None),
-            (p_el.lerp(p_wr, 0.820), 0.031 * s * k_m, 0.145, 0.0, 0.0, None),
-            (p_el.lerp(p_wr, 0.785), 0.041 * s * k_m, 0.175, 0.4, 0.3, None),
-            (p_el.lerp(p_wr, 0.720), 0.048 * s * k_m, 0.235, 0.7, 0.5, None),
-            (p_el.lerp(p_wr, 0.625), 0.049 * s * k_m, 0.305, 0.6, 0.5, None),
-            (p_el.lerp(p_wr, 0.500), 0.047 * s * k_m, 0.380, 0.4, 0.3, None),
-            (p_el.lerp(p_wr, 0.340), 0.045 * s * k_m, 0.455, 0.25, 0.25, None),
-            (p_el.lerp(p_wr, 0.160), 0.043 * s * k_m, 0.530, 0.15, 0.20, None),
-            (p_el,                   0.043 * s * k_m, 0.585, 0.15, 0.18, None),
-            (p_sh.lerp(p_el, 0.720), 0.043 * s * k_m, 0.670, 0.10, 0.12, None),
-            (p_sh.lerp(p_el, 0.480), 0.044 * s * k_m, 0.745, 0.00, 0.08, None),
+            (p_el.lerp(p_wr, 0.900), 0.029 * s * k_m, 0.075, 0.0, 0.0, None),
+            (p_el.lerp(p_wr, 0.820), 0.031 * s * k_m, 0.135, 0.0, 0.0, None),
+            (p_el.lerp(p_wr, 0.785), 0.041 * s * k_m, None,  0.4, 0.3, None),
+            (p_el.lerp(p_wr, 0.720), 0.048 * s * k_m, None,  0.7, 0.5, None),
+            (p_el.lerp(p_wr, 0.625), 0.049 * s * k_m, None,  0.6, 0.5, None),
+            (p_el.lerp(p_wr, 0.500), 0.047 * s * k_m, None,  0.4, 0.3, None),
+            (p_el.lerp(p_wr, 0.340), 0.045 * s * k_m, None,  0.25, 0.25, None),
+            (p_el.lerp(p_wr, 0.160), 0.043 * s * k_m, None,  0.15, 0.20, None),
+            (p_el,                   0.043 * s * k_m, None,  0.15, 0.18, None),
+            (p_sh.lerp(p_el, 0.720), 0.043 * s * k_m, None,  0.10, 0.12, None),
+            (p_sh.lerp(p_el, 0.480), 0.044 * s * k_m, None,  0.00, 0.08, None),
             # 3-ring rounded anime deltoid dome curving monotonically down & out from collar to arm
-            (p_sh.lerp(p_el, 0.280), 0.046 * s * k_m, 0.818, 0.0, 0.0, Vector((-sgn * 0.40, 0.0, 0.916)).normalized()),
-            (p_sh + Vector((sgn * 0.002 * s, 0.0, -0.036 * s)), 0.047 * s * k_m, 0.885, 0.0, 0.0, Vector((-sgn * 0.68, 0.0, 0.733)).normalized()),
-            (p_sh + Vector((-sgn * 0.016 * s, 0.0, -0.024 * s)), 0.048 * s * k_m, 0.945, 0.0, 0.0, Vector((-sgn * 0.90, 0.0, 0.436)).normalized()),
+            (p_sh.lerp(p_el, 0.280), 0.046 * s * k_m, None,  0.0, 0.0, Vector((-sgn * 0.40, 0.0, 0.916)).normalized()),
+            (p_sh + Vector((sgn * 0.002 * s, 0.0, -0.036 * s)), 0.047 * s * k_m, None, 0.0, 0.0, Vector((-sgn * 0.68, 0.0, 0.733)).normalized()),
+            (p_sh + Vector((-sgn * 0.016 * s, 0.0, -0.024 * s)), 0.048 * s * k_m, 0.955, 0.0, 0.0, Vector((-sgn * 0.90, 0.0, 0.436)).normalized()),
         ]
+        # Fill None v_uv entries by exact cumulative 3D Euclidean arc length between cuff top (idx 3) and shoulder top (idx -1)
+        cuff_idx = 3
+        v_cuff_top = slv_profile_raw[cuff_idx][2]
+        v_sh_top = slv_profile_raw[-1][2]
+        arc_d = [0.0]
+        for j in range(cuff_idx + 1, len(slv_profile_raw)):
+            arc_d.append(arc_d[-1] + (slv_profile_raw[j][0] - slv_profile_raw[j - 1][0]).length)
+        total_arc = max(1e-6, arc_d[-1])
+        slv_profile = []
+        for idx_r, item in enumerate(slv_profile_raw):
+            v_val = item[2]
+            if v_val is None:
+                v_val = v_cuff_top + (v_sh_top - v_cuff_top) * (arc_d[idx_r - cuff_idx] / total_arc)
+            slv_profile.append((item[0], item[1], v_val, item[3], item[4], item[5]))
 
         slv_rings = []
         slv_vs = []

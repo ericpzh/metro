@@ -115,18 +115,19 @@ PAL = {
 }
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
+# Portrait 2-column packing gives pinstripe sleeves (430x983 px) & skirt (594x1147 px) ~1:1 texels!
 ZONE_BLOUSE = ((0.00, 1.00), (0.68, 1.00))
-ZONE_SLEEVE = ((0.00, 1.00), (0.50, 0.68))
-ZONE_COLLAR = ((0.00, 0.44), (0.38, 0.50))
-ZONE_COLLAR_IN = ((0.44, 0.56), (0.38, 0.50))
-ZONE_PLACKET = ((0.56, 0.72), (0.38, 0.50))
-ZONE_BUTTONS = ((0.72, 0.84), (0.38, 0.50))
-ZONE_SKIN = ((0.84, 1.00), (0.38, 0.50))
-ZONE_SKIRT = ((0.00, 1.00), (0.14, 0.38))
-ZONE_SKIRT_LINING = ((0.00, 0.22), (0.00, 0.14))
-ZONE_UNDERSHORTS = ((0.22, 0.44), (0.00, 0.14))
-ZONE_SHOE = ((0.44, 0.80), (0.00, 0.14))
-ZONE_SHOE_STRAP = ((0.80, 1.00), (0.00, 0.14))
+ZONE_SLEEVE = ((0.00, 0.42), (0.20, 0.68))
+ZONE_SKIRT_LINING = ((0.00, 0.16), (0.10, 0.20))
+ZONE_UNDERSHORTS = ((0.16, 0.42), (0.10, 0.20))
+ZONE_SHOE = ((0.00, 0.30), (0.00, 0.10))
+ZONE_SHOE_STRAP = ((0.30, 0.42), (0.00, 0.10))
+ZONE_COLLAR = ((0.42, 0.62), (0.56, 0.68))
+ZONE_COLLAR_IN = ((0.62, 0.70), (0.56, 0.68))
+ZONE_PLACKET = ((0.70, 0.82), (0.56, 0.68))
+ZONE_BUTTONS = ((0.82, 0.90), (0.56, 0.68))
+ZONE_SKIN = ((0.90, 1.00), (0.56, 0.68))
+ZONE_SKIRT = ((0.42, 1.00), (0.00, 0.56))
 
 
 # -----------------------------------------------------------------------------

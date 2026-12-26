@@ -115,16 +115,17 @@ PAL = {
 }
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
+# Portrait 2-column packing gives striped sleeves (430x983 px) & bottoms (594x840 px) ~1:1 texels!
 ZONE_TORSO = ((0.00, 1.00), (0.64, 1.00))
-ZONE_COLLAR = ((0.00, 0.42), (0.54, 0.64))
-ZONE_INNER_SHIRT = ((0.42, 0.66), (0.54, 0.64))
-ZONE_ZIP_PULL = ((0.66, 0.78), (0.54, 0.64))
-ZONE_NECK_SKIN = ((0.78, 0.90), (0.54, 0.64))
-ZONE_WELT_POCKET = ((0.90, 1.00), (0.54, 0.64))
-ZONE_SLEEVE = ((0.00, 1.00), (0.34, 0.54))
-ZONE_PELVIS = ((0.00, 1.00), (0.25, 0.34))
-ZONE_BOTTOM = ((0.00, 1.00), (0.08, 0.25))
-ZONE_SHOE = ((0.00, 1.00), (0.00, 0.08))
+ZONE_SLEEVE = ((0.00, 0.42), (0.16, 0.64))
+ZONE_SHOE = ((0.00, 0.42), (0.00, 0.16))
+ZONE_COLLAR = ((0.42, 0.62), (0.54, 0.64))
+ZONE_INNER_SHIRT = ((0.62, 0.76), (0.54, 0.64))
+ZONE_ZIP_PULL = ((0.76, 0.84), (0.54, 0.64))
+ZONE_NECK_SKIN = ((0.84, 0.92), (0.54, 0.64))
+ZONE_WELT_POCKET = ((0.92, 1.00), (0.54, 0.64))
+ZONE_PELVIS = ((0.42, 1.00), (0.41, 0.54))
+ZONE_BOTTOM = ((0.42, 1.00), (0.00, 0.41))
 
 
 # -----------------------------------------------------------------------------

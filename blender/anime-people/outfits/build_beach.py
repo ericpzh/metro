@@ -149,21 +149,21 @@ PAL = {
 }
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
-# ZONE_LAPEL shares the full 737 px vertical height alongside ZONE_TORSO (184x737 portrait!)
-# so the lapel/placket hem stripes match ZONE_TORSO's vertical texel density 1:1 with zero blur!
+# ZONE_LAPEL shares the full 737 px vertical height alongside ZONE_TORSO (184x737 portrait!),
+# and portrait 2-column packing below gives varsity sleeves (430x983 px) & bottoms (594x840 px) ~1:1 texels!
 ZONE_TORSO = ((0.00, 0.82), (0.64, 1.00))
 ZONE_LAPEL = ((0.82, 1.00), (0.64, 1.00))
-ZONE_COLLAR = ((0.00, 0.44), (0.54, 0.64))
-ZONE_POCKET = ((0.44, 0.72), (0.54, 0.64))
-ZONE_INNER_TEE = ((0.72, 0.83), (0.54, 0.64))
-ZONE_NECK_SKIN = ((0.83, 0.92), (0.54, 0.64))
-ZONE_TRIM = ((0.92, 1.00), (0.54, 0.64))
-ZONE_SLEEVE = ((0.00, 1.00), (0.34, 0.54))
-ZONE_PELVIS = ((0.00, 1.00), (0.25, 0.34))
-ZONE_BOTTOM = ((0.00, 1.00), (0.08, 0.25))
-ZONE_BARE_LEG = ((0.00, 0.22), (0.00, 0.08))
-ZONE_SOCK = ((0.22, 0.46), (0.00, 0.08))
-ZONE_SHOE = ((0.46, 1.00), (0.00, 0.08))
+ZONE_SLEEVE = ((0.00, 0.42), (0.16, 0.64))
+ZONE_BARE_LEG = ((0.00, 0.10), (0.00, 0.16))
+ZONE_SOCK = ((0.10, 0.22), (0.00, 0.16))
+ZONE_SHOE = ((0.22, 0.42), (0.00, 0.16))
+ZONE_COLLAR = ((0.42, 0.62), (0.54, 0.64))
+ZONE_POCKET = ((0.62, 0.78), (0.54, 0.64))
+ZONE_INNER_TEE = ((0.78, 0.86), (0.54, 0.64))
+ZONE_NECK_SKIN = ((0.86, 0.93), (0.54, 0.64))
+ZONE_TRIM = ((0.93, 1.00), (0.54, 0.64))
+ZONE_PELVIS = ((0.42, 1.00), (0.41, 0.54))
+ZONE_BOTTOM = ((0.42, 1.00), (0.00, 0.41))
 
 
 # -----------------------------------------------------------------------------

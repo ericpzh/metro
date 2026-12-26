@@ -205,28 +205,29 @@ PAL_M = {
 }
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
+# Portrait 2-column packing gives ribbed sleeves (430x983 px) & bottoms (594x635 px) ~1:1 texels!
 ZONE_COAT      = ((0.00, 1.00), (0.68, 1.00))
-ZONE_SLEEVE    = ((0.00, 1.00), (0.51, 0.68))
-ZONE_SCARF     = ((0.00, 0.45), (0.41, 0.51))
-ZONE_INNER_TOP = ((0.45, 0.80), (0.41, 0.51))
-ZONE_POCKET    = ((0.80, 1.00), (0.41, 0.51))
-ZONE_SKIRT     = ((0.00, 0.65), (0.29, 0.41))
-ZONE_LEAF      = ((0.65, 0.79), (0.29, 0.41))
-ZONE_TRIM      = ((0.79, 0.90), (0.29, 0.41))
-ZONE_NECK_SKIN = ((0.90, 0.95), (0.29, 0.41))
-ZONE_COAT_IN   = ((0.95, 1.00), (0.35, 0.41))
-ZONE_SKIRT_IN  = ((0.95, 1.00), (0.29, 0.35))
-ZONE_PELVIS    = ((0.00, 1.00), (0.22, 0.29))
-ZONE_BOTTOM    = ((0.00, 1.00), (0.08, 0.22))
-ZONE_BOOT      = ((0.00, 1.00), (0.00, 0.08))
+ZONE_SLEEVE    = ((0.00, 0.42), (0.20, 0.68))
+ZONE_BOOT      = ((0.00, 0.42), (0.00, 0.20))
+ZONE_SCARF     = ((0.42, 0.64), (0.57, 0.68))
+ZONE_INNER_TOP = ((0.64, 0.84), (0.57, 0.68))
+ZONE_POCKET    = ((0.84, 1.00), (0.57, 0.68))
+ZONE_SKIRT     = ((0.42, 0.78), (0.43, 0.57))
+ZONE_LEAF      = ((0.78, 0.86), (0.43, 0.57))
+ZONE_TRIM      = ((0.86, 0.92), (0.43, 0.57))
+ZONE_NECK_SKIN = ((0.92, 0.96), (0.43, 0.57))
+ZONE_COAT_IN   = ((0.96, 1.00), (0.50, 0.57))
+ZONE_SKIRT_IN  = ((0.96, 1.00), (0.43, 0.50))
+ZONE_PELVIS    = ((0.42, 1.00), (0.31, 0.43))
+ZONE_BOTTOM    = ((0.42, 1.00), (0.00, 0.31))
 
 # Sub-zones inside ZONE_LEAF and ZONE_TRIM
-ZONE_LEAF_A    = ((0.65, 0.79), (0.35, 0.41))
-ZONE_LEAF_B    = ((0.65, 0.79), (0.29, 0.35))
-ZONE_TRIM_A    = ((0.79, 0.90), (0.36, 0.41))  # F: yellow scalloped collar / M: olive shirt collar
-ZONE_TRIM_B    = ((0.79, 0.90), (0.33, 0.36))  # F: brown chest bow / M: dark-green inner trim
-ZONE_TRIM_C    = ((0.79, 0.90), (0.31, 0.33))  # F: golden-tan boot ribbon / M: wooden buttons
-ZONE_TRIM_D    = ((0.79, 0.90), (0.29, 0.31))  # F: crisp ivory-cream corset waist bow / M: ivory accent
+ZONE_LEAF_A    = ((0.78, 0.86), (0.50, 0.57))
+ZONE_LEAF_B    = ((0.78, 0.86), (0.43, 0.50))
+ZONE_TRIM_A    = ((0.86, 0.92), (0.535, 0.57))  # F: yellow scalloped collar / M: olive shirt collar
+ZONE_TRIM_B    = ((0.86, 0.92), (0.500, 0.535))  # F: brown chest bow / M: dark-green inner trim
+ZONE_TRIM_C    = ((0.86, 0.92), (0.465, 0.500))  # F: golden-tan boot ribbon / M: wooden buttons
+ZONE_TRIM_D    = ((0.86, 0.92), (0.430, 0.465))  # F: crisp ivory-cream corset waist bow / M: ivory accent
 
 
 # -----------------------------------------------------------------------------

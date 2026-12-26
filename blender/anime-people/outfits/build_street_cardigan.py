@@ -120,20 +120,21 @@ PAL = {
 }
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
+# Portrait 2-column packing gives ribbed sleeves (430x983 px) & skirt (594x1147 px) ~1:1 texels!
 ZONE_CARDIGAN = ((0.00, 1.00), (0.68, 1.00))
-ZONE_SLEEVE = ((0.00, 1.00), (0.50, 0.68))
-ZONE_PLACKET = ((0.00, 0.24), (0.38, 0.50))
-ZONE_SHIRT = ((0.24, 0.44), (0.38, 0.50))
-ZONE_COLLAR = ((0.44, 0.68), (0.38, 0.50))
-ZONE_COLLAR_IN = ((0.68, 0.78), (0.38, 0.50))
-ZONE_BUTTONS = ((0.78, 0.88), (0.38, 0.50))
-ZONE_SKIN = ((0.88, 1.00), (0.38, 0.50))
-ZONE_SKIRT = ((0.00, 1.00), (0.14, 0.38))
-ZONE_SKIRT_LINING = ((0.00, 0.20), (0.00, 0.14))
-ZONE_UNDERSHORTS = ((0.20, 0.40), (0.00, 0.14))
-ZONE_SOCK = ((0.40, 0.60), (0.00, 0.14))
-ZONE_LOAFER = ((0.60, 0.84), (0.00, 0.14))
-ZONE_LOAFER_STRAP = ((0.84, 1.00), (0.00, 0.14))
+ZONE_SLEEVE = ((0.00, 0.42), (0.20, 0.68))
+ZONE_SKIRT_LINING = ((0.00, 0.12), (0.10, 0.20))
+ZONE_UNDERSHORTS = ((0.12, 0.26), (0.10, 0.20))
+ZONE_SOCK = ((0.26, 0.42), (0.10, 0.20))
+ZONE_LOAFER = ((0.00, 0.30), (0.00, 0.10))
+ZONE_LOAFER_STRAP = ((0.30, 0.42), (0.00, 0.10))
+ZONE_PLACKET = ((0.42, 0.56), (0.56, 0.68))
+ZONE_SHIRT = ((0.56, 0.68), (0.56, 0.68))
+ZONE_COLLAR = ((0.68, 0.80), (0.56, 0.68))
+ZONE_COLLAR_IN = ((0.80, 0.86), (0.56, 0.68))
+ZONE_BUTTONS = ((0.86, 0.93), (0.56, 0.68))
+ZONE_SKIN = ((0.93, 1.00), (0.56, 0.68))
+ZONE_SKIRT = ((0.42, 1.00), (0.00, 0.56))
 
 
 # -----------------------------------------------------------------------------

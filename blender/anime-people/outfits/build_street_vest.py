@@ -123,16 +123,17 @@ def get_palette(is_male: bool) -> dict[str, tuple[float, float, float]]:
 
 
 # Right-half UV layout (u in [0.5, 1.0], Blender bottom-up v_bl in [0.0, 1.0])
+# Portrait 2-column packing gives waffle-knit sleeves (430x983 px) & trousers (594x840 px) ~1:1 texels!
 ZONE_TORSO = ((0.00, 1.00), (0.62, 1.00))
-ZONE_COLLAR = ((0.00, 0.36), (0.52, 0.62))
-ZONE_INNER_KNIT = ((0.36, 0.54), (0.52, 0.62))
-ZONE_NECK_SKIN = ((0.54, 0.66), (0.52, 0.62))
-ZONE_PLACKET = ((0.66, 0.84), (0.52, 0.62))
-ZONE_METAL = ((0.84, 1.00), (0.52, 0.62))
-ZONE_SLEEVE = ((0.00, 1.00), (0.32, 0.52))
-ZONE_PELVIS = ((0.00, 1.00), (0.23, 0.32))
-ZONE_BOTTOM = ((0.00, 1.00), (0.07, 0.23))
-ZONE_SHOE = ((0.00, 1.00), (0.00, 0.07))
+ZONE_SLEEVE = ((0.00, 0.42), (0.14, 0.62))
+ZONE_SHOE = ((0.00, 0.42), (0.00, 0.14))
+ZONE_COLLAR = ((0.42, 0.60), (0.53, 0.62))
+ZONE_INNER_KNIT = ((0.60, 0.70), (0.53, 0.62))
+ZONE_NECK_SKIN = ((0.70, 0.78), (0.53, 0.62))
+ZONE_PLACKET = ((0.78, 0.90), (0.53, 0.62))
+ZONE_METAL = ((0.90, 1.00), (0.53, 0.62))
+ZONE_PELVIS = ((0.42, 1.00), (0.41, 0.53))
+ZONE_BOTTOM = ((0.42, 1.00), (0.00, 0.41))
 
 
 # -----------------------------------------------------------------------------
