@@ -1782,8 +1782,14 @@ def build_autumn_academia_body(body_key: str, out_stem: str) -> dict[str, Any]:
                     ))
                     for iu in range(22)
                 ])
+            _ns_u0, _ns_u1 = ZONE_NECK_SKIN[0]
+            _ns_v0, _ns_v1 = ZONE_NECK_SKIN[1]
+            _bare_leg_zone = (
+                (_ns_u0 + 0.25 * (_ns_u1 - _ns_u0), _ns_u1 - 0.25 * (_ns_u1 - _ns_u0)),
+                (_ns_v0 + 0.10 * (_ns_v1 - _ns_v0), _ns_v0 + 0.50 * (_ns_v1 - _ns_v0)),
+            )
             build_loft_mesh(
-                f"{out_stem}_BareLeg_{side}", bare_rings, ((0.84, 0.94), (0.54, 0.59)), outfit_col, mat,
+                f"{out_stem}_BareLeg_{side}", bare_rings, _bare_leg_zone, outfit_col, mat,
                 bone_names, make_bare_leg_w(), closed_u=True, taper_val=0.0,
             )
 

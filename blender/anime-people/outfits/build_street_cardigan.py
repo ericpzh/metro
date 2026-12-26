@@ -425,18 +425,21 @@ def build_street_cardigan_atlas(
     pleat_phase = (u * 20.0) % 1.0
     pleat_cos = np.cos(u * 20.0 * math.pi * 2.0)
     # Knife-pleat asymmetric step: ridge near phase 0.0..0.38, shadowed under-fold 0.45..0.88
-    p_hi = smoothstep(0.10, 0.85, pleat_cos) * in_pleats * 0.42
-    p_shd = smoothstep(-0.04, -0.72, pleat_cos) * in_pleats * 0.68
+    p_hi = smoothstep(0.10, 0.85, pleat_cos) * in_pleats * 0.20
+    p_shd = smoothstep(-0.04, -0.72, pleat_cos) * in_pleats * 0.34
     modulate_lighting(
         sub, p_shd, p_hi,
         shadow_tint=(0.74, 0.72, 0.66),
         highlight_tint=(1.11, 1.11, 1.09),
     )
-    # Crisp dark cel valley ink line inside each knife-pleat fold trough!
-    p_ink = smoothstep(-0.88, -0.988, pleat_cos) * in_pleats * smoothstep(0.915, 0.78, v) * 0.72
+    # Carry the cardigan's fine vertical knit across the softer pleats.
+    rib = np.cos(u * 38.0 * math.pi * 2.0)
+    blend_rgb(sub, smoothstep(0.15, 0.88, rib) * in_pleats * 0.13, PAL["skirt_lit"])
+    blend_rgb(sub, smoothstep(-0.15, -0.85, rib) * in_pleats * 0.14, PAL["skirt_shd"])
+    p_ink = smoothstep(-0.88, -0.988, pleat_cos) * in_pleats * smoothstep(0.915, 0.78, v) * 0.20
     blend_rgb(sub, p_ink, PAL["skirt_ink"])
     # Subtle fine knife-edge highlight along each outer pleat crest!
-    p_crest = smoothstep(0.88, 0.985, pleat_cos) * in_pleats * 0.28
+    p_crest = smoothstep(0.88, 0.985, pleat_cos) * in_pleats * 0.08
     blend_rgb(sub, p_crest, PAL["skirt_lit"])
 
     # Soft cast shadow from the overlapping cropped cardigan hem at the top of the skirt (v in [0.80, 1.00])!
@@ -1505,11 +1508,11 @@ def build_street_cardigan() -> dict[str, Any]:
             az = -math.pi + (2.0 * math.pi * iu) / float(n_su)
             # Crisp 20-pleat knife-pleat accordion ripple + gentle macro drape wave!
             pleat = (
-                0.0038 * s * p_amp * math.cos(20.0 * az)
+                0.0021 * s * p_amp * math.cos(20.0 * az)
                 + 0.0010 * s * p_amp * math.cos(6.0 * az)
             )
             x_p, y_p = body.eval_torso_xy(az, yf_cur - pleat, yb_cur + pleat, rx_cur + pleat)
-            dz = 0.0026 * s * p_amp * math.cos(20.0 * az) if (v_uv < 0.14 and not is_lin) else 0.0
+            dz = 0.0015 * s * p_amp * math.cos(20.0 * az) if (v_uv < 0.14 and not is_lin) else 0.0
             ring.append(Vector((x_p, y_p, z_r + dz)))
 
         skirt_rings.append(ring)

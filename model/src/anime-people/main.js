@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { createInteractionEquipment } from '../interaction-equipment.js';
 import {
   generateAnimePerson,
@@ -12,6 +11,7 @@ import {
   outfitBagColorHex,
 } from './generator.js';
 import { AnimePeopleAssetStore, AnimeCharacterRig } from './loader.js';
+import { createContactInkPass } from './material.js';
 import { resolveLabContact } from './contact-rig.js';
 import {
   ACTION_GROUPS,
@@ -110,7 +110,7 @@ const BAG_LABELS = {
   'purse-right': 'Purse (R) / 右小包',
 };
 
-const allControls = [...document.querySelectorAll('aside input, aside select, aside button')];
+const allControls = [...document.querySelectorAll('aside input, aside select, aside button, .playback-bar input, .playback-bar select, .playback-bar button')];
 allControls.forEach(el => { el.disabled = true; });
 $('#status').textContent = 'Loading anime-people catalogue…';
 
@@ -139,7 +139,26 @@ let handSuffix = '';
 let playTime = 0;
 let playing = true;
 let speed = 1.0;
+let turntable = false;
+let focusZone = 'full';
+let currentAngle = 0.52;
 const previousRoot = new T.Vector3();
+
+const BODY_SHORT = { woman: 'Woman', man: 'Man', boy: 'Boy', girl: 'Girl' };
+const FOCUS_PRESETS = {
+  full:  { yFrac: 0.54, dist: 3.15, lift: 0.30 },
+  head:  { yFrac: 0.87, dist: 1.05, lift: 0.04 },
+  torso: { yFrac: 0.67, dist: 1.55, lift: 0.08 },
+  hands: { yFrac: 0.48, dist: 1.15, lift: 0.02 },
+  legs:  { yFrac: 0.28, dist: 1.50, lift: 0.04 },
+};
+
+controls.addEventListener('start', () => {
+  if (turntable) {
+    turntable = false;
+    $('#turntable')?.classList.remove('active');
+  }
+});
 
 let modelSource = 'current'; // 'current' (Shipped In-Game) | 'blender' (Staging .preview) | 'side-by-side'
 let pageView = 'studio'; // 'studio' | 'blender-compare'
@@ -214,6 +233,9 @@ function updateBlenderStatusBanner(catalog) {
 function syncUiFromSpec() {
   const isStaff = spec.type === 'staff';
   $('#person-type').value = spec.type;
+  for (const btn of document.querySelectorAll('[data-person-type]')) {
+    btn.classList.toggle('active', btn.dataset.personType === spec.type);
+  }
   $('#passenger-controls').hidden = isStaff;
   $('#staff-controls').hidden = !isStaff;
 
@@ -224,6 +246,24 @@ function syncUiFromSpec() {
   bodyEl.replaceChildren(...allowedBodies.map(b => new Option(b.label, b.key)));
   if (!allowedBodies.some(b => b.key === spec.body)) spec.body = allowedBodies[0].key;
   bodyEl.value = spec.body;
+
+  const bodyPills = $('#body-pills');
+  if (bodyPills) {
+    bodyPills.replaceChildren(...manifest.bodies.map(b => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill-btn' + (b.key === spec.body ? ' active' : '');
+      btn.textContent = BODY_SHORT[b.key] ?? b.name;
+      btn.title = b.label;
+      btn.disabled = isStaff && Boolean(b.isChild);
+      btn.onclick = () => {
+        if (btn.disabled || spec.body === b.key) return;
+        spec = { ...spec, body: b.key };
+        applyCurrentSpec();
+      };
+      return btn;
+    }));
+  }
 
   const labels = hairLabelsForBody(manifest, spec.body);
   const hairEl = $('#haircut');
@@ -269,12 +309,12 @@ function syncUiFromSpec() {
         .filter(o => o.blender?.variants?.[spec.body])
         .map(o => o.id)
     );
-    const eligible = eligibleOutfitsForBody(manifest, spec.body, activeBlenderCat);
+    const eligible = [...eligibleOutfitsForBody(manifest, spec.body, activeBlenderCat)]
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
     const outfitEl = $('#outfit');
     outfitEl.replaceChildren(...eligible.map(o => {
-      const prefix = o.kind === 'streetwear' ? '★ ' : '';
       const mark = showStagingMarks && stagedOutfits.has(o.id) ? '✦ ' : '';
-      return new Option(`${mark}${prefix}${o.label}`, o.id);
+      return new Option(`${mark}${o.label}`, o.id);
     }));
     if (!eligible.some(o => o.id === spec.outfitId)) spec.outfitId = eligible[0].id;
     outfitEl.value = spec.outfitId;
@@ -285,7 +325,12 @@ function syncUiFromSpec() {
 
     const canCarryBag = outfitSupportsBags(curOutfit, activeBlenderCat);
     const bagEl = $('#bag');
-    bagEl.replaceChildren(...manifest.bags.map(b => new Option(BAG_LABELS[b] ?? b, b)));
+    const sortedBags = [...manifest.bags].sort((a, b) => {
+      if (a === 'none') return -1;
+      if (b === 'none') return 1;
+      return (BAG_LABELS[a] ?? a).localeCompare(BAG_LABELS[b] ?? b, undefined, { sensitivity: 'base' });
+    });
+    bagEl.replaceChildren(...sortedBags.map(b => new Option(BAG_LABELS[b] ?? b, b)));
     bagEl.disabled = !canCarryBag;
     if (!canCarryBag) spec.bagId = 'none';
     bagEl.value = spec.bagId;
@@ -296,14 +341,20 @@ function syncUiFromSpec() {
         .map(s => s.id)
     );
     const cityEl = $('#city');
-    cityEl.replaceChildren(...manifest.cities.map(c => {
+    const sortedCities = [...manifest.cities].sort((a, b) =>
+      (CITY_LABELS[a] ?? a).localeCompare(CITY_LABELS[b] ?? b, undefined, { sensitivity: 'base' })
+    );
+    cityEl.replaceChildren(...sortedCities.map(c => {
       const mark = showStagingMarks && stagedStaff.has(`${c}-${spec.role}`) ? '✦ ' : '';
       return new Option(`${mark}${CITY_LABELS[c] ?? c}`, c);
     }));
     cityEl.value = spec.city;
 
     const roleEl = $('#role');
-    roleEl.replaceChildren(...manifest.staffRoles.map(r => {
+    const sortedRoles = [...manifest.staffRoles].sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
+    );
+    roleEl.replaceChildren(...sortedRoles.map(r => {
       const mark = showStagingMarks && stagedStaff.has(`${spec.city}-${r.key}`) ? '✦ ' : '';
       return new Option(`${mark}${r.label}`, r.key);
     }));
@@ -315,20 +366,47 @@ function syncUiFromSpec() {
 
   const act = getActionById(actionId);
   $('#motion').value = act.id;
+  for (const btn of document.querySelectorAll('[data-quick-action]')) {
+    btn.classList.toggle('active', btn.dataset.quickAction === act.id);
+  }
   $('#hand-mode').disabled = !act.hasHands;
   $('#hand-mode').value = handSuffix;
+  const handBlock = $('#hand-mode-block');
+  if (handBlock) handBlock.hidden = !act.hasHands;
   $('#equipment').disabled = !act.equip;
 
+  const updateCount = (selId, countId) => {
+    const sel = $(selId);
+    const out = $(countId);
+    if (!sel || !out) return;
+    const total = sel.options.length;
+    const idx = Math.max(0, sel.selectedIndex) + 1;
+    out.textContent = total > 0 ? `${idx} / ${total}` : '0 / 0';
+  };
+  updateCount('#outfit', '#outfit-count');
+  updateCount('#bag', '#bag-count');
+  updateCount('#haircut', '#haircut-count');
+  updateCount('#city', '#city-count');
+  updateCount('#role', '#role-count');
+  updateCount('#motion', '#motion-count');
+
+  for (const btn of document.querySelectorAll('[data-step="bag"]')) {
+    btn.disabled = $('#bag').disabled;
+  }
+
   $('#seed-readout').textContent = `Seed #${spec.seed}`;
-  const bodyDef = manifest.bodies.find(b => b.key === spec.body);
-  const hairCode = labels[spec.cutIndex]?.split(/\s+/)[0] ?? '';
-  if (isStaff) {
-    $('#spec-tag').textContent = `Staff · ${bodyDef?.name ?? spec.body} · ${spec.city} ${spec.role} · ${hairCode} · Black`;
-  } else {
-    const outfitDef = manifest.outfitDefs.find(o => o.id === spec.outfitId);
-    const canCarryBag = outfitSupportsBags(outfitDef, modelSource !== 'current' ? blenderCatalog : null);
-    const bagText = canCarryBag && spec.bagId !== 'none' ? ` · ${spec.bagId}` : '';
-    $('#spec-tag').textContent = `Passenger · ${bodyDef?.name ?? spec.body} · ${outfitDef?.label ?? spec.outfitId}${bagText} · ${hairCode} (${swatch.label})`;
+  const specTag = $('#spec-tag');
+  if (specTag) {
+    const bodyDef = manifest.bodies.find(b => b.key === spec.body);
+    const hairCode = labels[spec.cutIndex]?.split(/\s+/)[0] ?? '';
+    if (isStaff) {
+      specTag.textContent = `Staff · ${bodyDef?.name ?? spec.body} · ${spec.city} ${spec.role} · ${hairCode} · Black`;
+    } else {
+      const outfitDef = manifest.outfitDefs.find(o => o.id === spec.outfitId);
+      const canCarryBag = outfitSupportsBags(outfitDef, modelSource !== 'current' ? blenderCatalog : null);
+      const bagText = canCarryBag && spec.bagId !== 'none' ? ` · ${spec.bagId}` : '';
+      specTag.textContent = `Passenger · ${bodyDef?.name ?? spec.body} · ${outfitDef?.label ?? spec.outfitId}${bagText} · ${hairCode} (${swatch.label})`;
+    }
   }
 }
 
@@ -411,22 +489,12 @@ async function applyCurrentSpec({ bustBlenderCache = false } = {}) {
     const verts = (activeRig.bodyMesh?.geometry.attributes.position.count ?? 0)
       + (activeRig.hairMesh?.geometry.attributes.position.count ?? 0)
       + (activeRig.bagMesh?.geometry.attributes.position.count ?? 0);
-    const currentLabel = hasCurrentOutfit ? 'Shipped' : 'Shipped (tee-shorts fallback)';
-    const sourceTag = modelSource === 'current'
-      ? (hasCurrentOutfit ? 'SHIPPED IN-GAME (BLENDER 5.3)' : 'SHIPPED · tee-shorts fallback')
-      : modelSource === 'side-by-side'
-        ? (hasBlender
-          ? `SIDE-BY-SIDE · L:${currentLabel} vs R:Staging (${blenderParts.join(' + ')})`
-          : 'SIDE-BY-SIDE · No staged .preview override for this slot')
-        : (hasBlender
-          ? `STAGING (.preview · ${blenderParts.join(' + ')})`
-          : 'STAGING (fallback to Shipped — no .preview override)');
-    const bodyImg = activeRig.bodyMat?.uniforms?.uAtlas?.value?.image;
-    const hairImg = activeRig.hairMat?.uniforms?.uAtlas?.value?.image;
-    const texInfo = bodyImg
-      ? ` · ${bodyImg.width}×${bodyImg.height} outfit${hairImg ? ` / ${hairImg.width}×${hairImg.height} hair` : ''}`
-      : '';
-    $('#status').textContent = `${sourceTag} · ${rig.bones.length} bones · ${verts.toLocaleString()} verts${texInfo} · ${rig.bodyDef.baseHeightMetres.toFixed(2)} m`;
+    const sourcePrefix = modelSource === 'side-by-side'
+      ? 'L:Shipped · R:Staging · '
+      : modelSource === 'blender'
+        ? (hasBlender ? 'Staging · ' : 'Fallback · ')
+        : '';
+    $('#status').textContent = `${sourcePrefix}${verts.toLocaleString()} verts · ${rig.bodyDef.baseHeightMetres.toFixed(2)} m`;
   } catch (err) {
     $('#status').textContent = 'Load failed: ' + err.message;
     console.error(err);
@@ -616,7 +684,7 @@ const blenderCompareBoard = createBlenderCompareBoard({
       setAction(req.actionId, false);
       if (typeof req.time === 'number' && Number.isFinite(req.time)) {
         playing = false;
-        $('#play').textContent = 'Play / 播放';
+        $('#play').textContent = '▶ Play';
         playTime = req.time;
         poseCurrent();
       }
@@ -658,15 +726,39 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // UI Control Bindings
-$('#person-type').onchange = e => {
-  const nextType = e.target.value;
+function switchPersonType(nextType) {
   const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
   spec = generateAnimePerson(manifest, { type: nextType, seed: ++seedCounter, blenderCatalog: activeBlenderCat });
   if (nextType === 'staff' && !getActionById(actionId).staffTask) {
     actionId = 'Walk';
   }
   applyCurrentSpec();
-};
+}
+
+$('#person-type').onchange = e => switchPersonType(e.target.value);
+for (const btn of document.querySelectorAll('[data-person-type]')) {
+  btn.onclick = () => {
+    if (spec.type === btn.dataset.personType) return;
+    switchPersonType(btn.dataset.personType);
+  };
+}
+
+function stepSelect(selectId, delta) {
+  const sel = $(`#${selectId}`);
+  if (!sel || sel.disabled || sel.options.length === 0) return;
+  const n = sel.options.length;
+  const next = (Math.max(0, sel.selectedIndex) + delta + n) % n;
+  sel.selectedIndex = next;
+  sel.dispatchEvent(new Event('change'));
+}
+
+for (const btn of document.querySelectorAll('[data-step]')) {
+  btn.onclick = () => stepSelect(btn.dataset.step, Number(btn.dataset.dir));
+}
+
+for (const btn of document.querySelectorAll('[data-quick-action]')) {
+  btn.onclick = () => setAction(btn.dataset.quickAction, true);
+}
 
 $('#randomize').onclick = () => {
   const activeBlenderCat = modelSource !== 'current' ? blenderCatalog : null;
@@ -722,15 +814,25 @@ $('#hand-mode').onchange = e => {
 
 $('#timeline').oninput = e => {
   playing = false;
-  $('#play').textContent = 'Play / 播放';
+  $('#play').textContent = '▶ Play';
   playTime = Number(e.target.value);
   poseCurrent();
 };
-$('#speed').oninput = e => { speed = Number(e.target.value); };
-$('#play').onclick = () => {
+$('#speed').onchange = e => { speed = Number(e.target.value); };
+const togglePlay = () => {
   playing = !playing;
-  $('#play').textContent = playing ? 'Pause / 暂停' : 'Play / 播放';
+  $('#play').textContent = playing ? '⏸ Pause' : '▶ Play';
 };
+$('#play').onclick = togglePlay;
+const stepFrame = delta => {
+  playing = false;
+  $('#play').textContent = '▶ Play';
+  const maxT = Number($('#timeline').max) || 1;
+  playTime = (((playTime + delta) % maxT) + maxT) % maxT;
+  poseCurrent();
+};
+$('#step-back').onclick = () => stepFrame(-0.04);
+$('#step-fwd').onclick = () => stepFrame(0.04);
 $('#reset').onclick = () => {
   playTime = 0;
   poseCurrent();
@@ -745,17 +847,54 @@ $('#rig').onchange = e => {
   if (modelSource === 'side-by-side') blenderRig.setShowSkeleton(e.target.checked);
 };
 
+function frameCamera(angle = currentAngle, zone = focusZone) {
+  currentAngle = angle;
+  focusZone = FOCUS_PRESETS[zone] ? zone : 'full';
+  const preset = FOCUS_PRESETS[focusZone];
+  const r = preset.dist * (modelSource === 'side-by-side' ? 1.25 : 1.0);
+  const h = (rig.bodyDef?.baseHeightMetres ?? 1.65) * preset.yFrac;
+  const center = new T.Vector3(0, rig.root.position.y + h, rig.root.position.z);
+  camera.position.copy(center).add(new T.Vector3(Math.sin(angle) * r, preset.lift, Math.cos(angle) * r));
+  controls.target.copy(center);
+  controls.update();
+  for (const b of document.querySelectorAll('[data-focus]')) {
+    b.classList.toggle('active', b.dataset.focus === focusZone);
+  }
+}
+
 for (const btn of document.querySelectorAll('[data-angle]')) {
+  btn.onclick = () => frameCamera(Number(btn.dataset.angle), focusZone);
+}
+for (const btn of document.querySelectorAll('[data-focus]')) {
   btn.onclick = () => {
-    const a = Number(btn.dataset.angle);
-    const r = modelSource === 'side-by-side' ? 3.8 : 3.2;
-    const h = (rig.bodyDef?.baseHeightMetres ?? 1.65) * 0.56;
-    const center = new T.Vector3(0, rig.root.position.y + h, rig.root.position.z);
-    camera.position.copy(center).add(new T.Vector3(Math.sin(a) * r, 0.45, Math.cos(a) * r));
-    controls.target.copy(center);
-    controls.update();
+    const dx = camera.position.x - controls.target.x;
+    const dz = camera.position.z - controls.target.z;
+    const az = Math.atan2(dx, dz);
+    frameCamera(az, btn.dataset.focus);
   };
 }
+$('#turntable').onclick = () => {
+  turntable = !turntable;
+  $('#turntable').classList.toggle('active', turntable);
+};
+
+window.addEventListener('keydown', e => {
+  if (pageView !== 'studio') return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  else if (e.key === '[') { stepSelect(spec.type === 'staff' ? 'city' : 'outfit', -1); }
+  else if (e.key === ']') { stepSelect(spec.type === 'staff' ? 'city' : 'outfit', 1); }
+  else if (e.key === ',') { stepFrame(-0.04); }
+  else if (e.key === '.') { stepFrame(0.04); }
+  else if (e.key === '1') { frameCamera(0, focusZone); }
+  else if (e.key === '2') { frameCamera(0.65, focusZone); }
+  else if (e.key === '3') { frameCamera(1.57, focusZone); }
+  else if (e.key === '4') { frameCamera(3.14, focusZone); }
+  else if (e.key === 't' || e.key === 'T') { $('#turntable').click(); }
+  else if (e.key === 'r' || e.key === 'R') { $('#randomize').click(); }
+});
 
 for (const btn of document.querySelectorAll('[data-page-view]')) {
   btn.onclick = () => setPageView(btn.dataset.pageView);
@@ -795,38 +934,12 @@ async function runQuickReexport(btn, kind) {
 $('#blender-reexport-hair').onclick = e => runQuickReexport(e.currentTarget, 'hair');
 $('#blender-reexport-outfit').onclick = e => runQuickReexport(e.currentTarget, e.currentTarget.dataset.kind || 'outfit');
 
-$('#download').onclick = async () => {
-  const btn = $('#download');
-  btn.disabled = true;
-  const wasPlaying = playing;
-  playing = false;
-  try {
-    const exportScene = rig.buildGltfExportScene();
-    if (!exportScene) throw new Error('Character not ready');
-    const data = await new GLTFExporter().parseAsync(exportScene, { binary: true, onlyVisible: true });
-    const url = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }));
-    const a = document.createElement('a');
-    a.href = url;
-    const stem = spec.type === 'staff'
-      ? `anime-staff-${spec.city}-${spec.role}-${spec.body}`
-      : `anime-passenger-${spec.body}-${spec.outfitId}-${spec.bagId}-${spec.hairColor}`;
-    a.download = `${stem}.glb`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    $('#status').textContent = `GLB exported · ${stem}.glb`;
-  } catch (err) {
-    $('#status').textContent = 'Export failed: ' + err.message;
-  } finally {
-    btn.disabled = false;
-    playing = wasPlaying;
-  }
-};
-
 allControls.forEach(el => { el.disabled = false; });
 updateBlenderStatusBanner(null);
 await blenderCompareBoard.refresh().catch(() => {});
 await applyCurrentSpec();
 
+const contactInk = createContactInkPass();
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min((now - last) / 1000, 0.1);
@@ -835,7 +948,18 @@ renderer.setAnimationLoop(now => {
     playTime += dt * speed;
     poseCurrent();
   }
+  if (turntable && !document.hidden) {
+    const off = camera.position.clone().sub(controls.target);
+    const cos = Math.cos(dt * 0.72);
+    const sin = Math.sin(dt * 0.72);
+    const nx = off.x * cos + off.z * sin;
+    const nz = -off.x * sin + off.z * cos;
+    off.x = nx;
+    off.z = nz;
+    camera.position.copy(controls.target).add(off);
+  }
   controls.update();
+  contactInk(renderer, scene, camera, [rig, blenderRig]);
   renderer.render(scene, camera);
 });
 

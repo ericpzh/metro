@@ -51,7 +51,7 @@ export function createInteractionEquipment(scene,{softBody=false}={}){
   if(id==='vending')build(VendingModel,'vending');
   if(id==='qr'||id==='card')gate=build(GateModel,'gate',{variant:'old',dir:'both'},[.01,0,.85]);
   if(id==='wash'){
-   build(SinkModel,'sink',{},[0,0,.5],0);water=box(.012,.17,.012,0x96ccdf);water.name='interaction-water';water.position.set(0,.89,.59);root.add(water);
+   const sink=build(SinkModel,'sink',{},[0,0,.43],0);water=sink.userData.activityWater;
    if(softBody){washStep=new THREE.Group();washStep.name='child-wash-step';root.add(washStep);const top=box(.46,.05,.48,0x9a8062);top.name='child-wash-platform';top.position.set(0,.255,.12);washStep.add(top);for(const x of [-.18,.18])for(const z of [-.06,.30]){const leg=box(.04,.23,.04,0x756451);leg.position.set(x,.115,z);washStep.add(leg)}washStep.visible=false;}
   }
   if(id==='toilet'){
@@ -104,10 +104,10 @@ export function createInteractionEquipment(scene,{softBody=false}={}){
    }
    root.add(g);
   }
-  if(id==='desk')build(DeskModel,'desk',{},[0,0,0.265],0);
-  if(id==='desk-screening')build(DeskModel,'desk',{variant:'screening'},[0,0,0.265],0);
-  if(id==='bin')build(BinModel,'bin',{},[0,0,0.62],0);
-  if(id==='cabinet')build(ElectricalCabinetModel,'electrical-cabinet',{},[0,0,0.72],0);
+  if(id==='desk')build(DeskModel,'desk',{},[0,0,0.105],Math.PI);
+  if(id==='desk-screening')build(DeskModel,'desk',{variant:'screening'},[1.34,0,0.112],Math.PI);
+  if(id==='bin')build(BinModel,'bin',{},[0,0,0.62],Math.PI);
+  if(id==='cabinet')build(ElectricalCabinetModel,'electrical-cabinet',{},[0,0,0.80],Math.PI);
   if(id==='checkout')build(CheckoutModel,'checkout',{},[0,0,0.68],0);
   if(id==='counter')build(CheckoutModel,'checkout',{variant:'cafe'},[0,0,0.68],0);
   if(id==='scanner')build(XrayScannerModel,'xray-scanner',{},[0,0,0.75],0);

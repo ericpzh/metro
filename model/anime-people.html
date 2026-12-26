@@ -7,148 +7,220 @@
   <link rel="stylesheet" href="/src/anime-people/style.css">
 </head>
 <body>
-  <header>
-    <a href="./anime-people.html">▦ STATION DESIGNER</a>
-    <nav>
-      <a class="active" href="./anime-people.html">Anime people</a>
-      <a href="./sounds.html">Sound studio</a>
-    </nav>
-  </header>
-  <main>
-    <section class="intro">
-      <div class="intro-row">
-        <div>
-          <p class="eyebrow">MODEL LAB · 动漫角色与动作库 · BLENDER 5.3 LIVE LIBRARY</p>
-          <h1>Anime people</h1>
-          <p>Shipped Blender 5.3 character library (20 hairstyles · 35 outfits / 112 variants · 40 sculpted bags · 84 staff uniforms) · 50-bone rig · all 36 animations · Unity 2048/1024/512 px &amp; Web 512 px</p>
-        </div>
-        <div class="page-switch" role="tablist" aria-label="Studio view">
-          <button type="button" data-page-view="studio" class="active">Live 3D Studio</button>
-          <button type="button" data-page-view="blender-compare">Catalogue &amp; Workbench <span id="bc-nav-pill" class="nav-count">0</span></button>
-        </div>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="./anime-people.html">▦ STATION DESIGNER</a>
+      <nav>
+        <a class="active" href="./anime-people.html">Anime people</a>
+        <a href="./sounds.html">Sound studio</a>
+      </nav>
+    </div>
+    <div class="topbar-right">
+      <div class="page-switch" role="tablist" aria-label="Studio view">
+        <button type="button" data-page-view="studio" class="active">Live 3D Studio</button>
+        <button type="button" data-page-view="blender-compare">Catalogue &amp; Workbench <span id="bc-nav-pill" class="nav-count">0</span></button>
       </div>
-    </section>
+    </div>
+  </header>
 
+  <main>
     <section class="workspace" id="studio-workspace">
       <aside>
-        <h2>Character studio</h2>
+        <!-- Type + Randomize -->
+        <div class="row-between">
+          <div class="seg seg-grow" id="type-seg" role="group" aria-label="Character type">
+            <button type="button" data-person-type="passenger" class="active">Passenger</button>
+            <button type="button" data-person-type="staff">Staff</button>
+          </div>
+          <select id="person-type" hidden aria-hidden="true">
+            <option value="passenger">Passenger / 乘客</option>
+            <option value="staff">Staff / 员工</option>
+          </select>
+          <button id="randomize" type="button" class="btn-primary btn-compact" title="Randomize character (R)">🎲 Random</button>
+        </div>
 
-        <div class="filter-banner" id="blender-status-box">
+        <!-- Body segmented pills -->
+        <div class="ctrl-block">
+          <div class="ctrl-head">
+            <label for="body">Body / 体型</label>
+            <span id="seed-readout" class="ctrl-meta">Seed #101</span>
+          </div>
+          <div id="body-pills" class="pill-row" role="group" aria-label="Body type"></div>
+          <select id="body" hidden aria-hidden="true"></select>
+        </div>
+
+        <!-- Passenger: Outfit + Bag -->
+        <div id="passenger-controls" class="group">
+          <div class="ctrl-block">
+            <div class="ctrl-head">
+              <label for="outfit">Outfit / 服装</label>
+              <span id="outfit-count" class="ctrl-meta">1 / 35</span>
+            </div>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-step="outfit" data-dir="-1" title="Previous outfit ([)">◀</button>
+              <select id="outfit"></select>
+              <button type="button" class="step-btn" data-step="outfit" data-dir="1" title="Next outfit (])">▶</button>
+            </div>
+          </div>
+
+          <div class="ctrl-block">
+            <div class="ctrl-head">
+              <label for="bag">Bag / 包袋</label>
+              <span id="bag-count" class="ctrl-meta">1 / 11</span>
+            </div>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-step="bag" data-dir="-1" title="Previous bag">◀</button>
+              <select id="bag"></select>
+              <button type="button" class="step-btn" data-step="bag" data-dir="1" title="Next bag">▶</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Staff: City + Role -->
+        <div id="staff-controls" class="group" hidden>
+          <div class="ctrl-block">
+            <div class="ctrl-head">
+              <label for="city">City / 城市</label>
+              <span id="city-count" class="ctrl-meta">1 / 12</span>
+            </div>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-step="city" data-dir="-1" title="Previous city">◀</button>
+              <select id="city"></select>
+              <button type="button" class="step-btn" data-step="city" data-dir="1" title="Next city">▶</button>
+            </div>
+          </div>
+
+          <div class="ctrl-block">
+            <div class="ctrl-head">
+              <label for="role">Role / 岗位</label>
+              <span id="role-count" class="ctrl-meta">1 / 7</span>
+            </div>
+            <div class="stepper">
+              <button type="button" class="step-btn" data-step="role" data-dir="-1" title="Previous role">◀</button>
+              <select id="role"></select>
+              <button type="button" class="step-btn" data-step="role" data-dir="1" title="Next role">▶</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hair + Swatches -->
+        <div class="ctrl-block">
+          <div class="ctrl-head">
+            <label for="haircut">Hairstyle / 发型</label>
+            <span id="haircut-count" class="ctrl-meta">1 / 10</span>
+          </div>
+          <div class="stepper">
+            <button type="button" class="step-btn" data-step="haircut" data-dir="-1" title="Previous hairstyle">◀</button>
+            <select id="haircut"></select>
+            <button type="button" class="step-btn" data-step="haircut" data-dir="1" title="Next hairstyle">▶</button>
+          </div>
+          <div class="swatch-row">
+            <div id="hair-swatches" class="swatches" role="group" aria-label="Hair colour"></div>
+            <span id="hair-color-label" class="ctrl-meta">Black</span>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <!-- Action + quick pose chips -->
+        <div class="ctrl-block">
+          <div class="ctrl-head">
+            <label for="motion">Action / 动作</label>
+            <span id="motion-count" class="ctrl-meta">36 clips</span>
+          </div>
+          <div class="quick-chips" role="group" aria-label="Quick pose presets">
+            <button type="button" data-quick-action="Idle">Idle</button>
+            <button type="button" data-quick-action="Walk" class="active">Walk</button>
+            <button type="button" data-quick-action="WalkFast">Fast</button>
+            <button type="button" data-quick-action="Sit">Sit</button>
+            <button type="button" data-quick-action="StairsUp">Stairs</button>
+          </div>
+          <div class="stepper">
+            <button type="button" class="step-btn" data-step="motion" data-dir="-1" title="Previous action">◀</button>
+            <select id="motion"></select>
+            <button type="button" class="step-btn" data-step="motion" data-dir="1" title="Next action">▶</button>
+          </div>
+        </div>
+
+        <div class="ctrl-block" id="hand-mode-block">
+          <div class="ctrl-head">
+            <label for="hand-mode">Handedness / 惯用手</label>
+          </div>
+          <select id="hand-mode"></select>
+        </div>
+
+        <!-- Compact Blender workbench strip (pushed to bottom) -->
+        <div class="blender-footer" id="blender-status-box">
           <div class="unity-box-head">
-            <strong style="font-size:12px;color:#1e4d41">Blender 5.3 Library</strong>
+            <span class="bf-title">Blender 5.3</span>
             <span id="blender-status-pill" class="status-pill">Checking…</span>
           </div>
           <p id="blender-status-summary" class="filter-summary">Scanning shipped &amp; staged models…</p>
-          <div class="buttons" style="margin:8px 0 2px">
+          <div class="bf-actions">
             <button id="blender-reexport-hair" type="button" disabled title="Re-export active hairstyle from Blender to staging">↻ Hair</button>
             <button id="blender-reexport-outfit" type="button" disabled title="Re-export active outfit from Blender to staging">↻ Outfit</button>
           </div>
         </div>
-
-        <label for="person-type">Type / 类型</label>
-        <select id="person-type">
-          <option value="passenger">Passenger / 乘客</option>
-          <option value="staff">Staff / 员工</option>
-        </select>
-
-        <div class="buttons">
-          <button id="randomize" class="btn-primary">🎲 Randomize / 随机生成</button>
-        </div>
-        <div class="seed-row">
-          <span id="seed-readout">Seed #101</span>
-          <span>40/40/10/10 · 60/40</span>
-        </div>
-
-        <label for="body">Body / 体型</label>
-        <select id="body"></select>
-
-        <label for="haircut">Hairstyle / 发型</label>
-        <select id="haircut"></select>
-
-        <label>Hair colour / 发色 — <span id="hair-color-label">Black</span></label>
-        <div id="hair-swatches" class="swatches" role="group" aria-label="Hair colour"></div>
-
-        <div id="passenger-controls" class="group">
-          <label for="outfit">Outfit / 服装 (Daywear + Streetwear)</label>
-          <select id="outfit"></select>
-
-          <label for="bag">Bag / 包袋</label>
-          <select id="bag"></select>
-        </div>
-
-        <div id="staff-controls" class="group" hidden>
-          <label for="city">City style / 城市风格</label>
-          <select id="city"></select>
-
-          <label for="role">Occupation / 职业岗位</label>
-          <select id="role"></select>
-        </div>
-
-        <hr class="divider">
-
-        <label for="motion">Action / 动作 (All 36 animations)</label>
-        <select id="motion"></select>
-
-        <label for="hand-mode">Handedness / 惯用手</label>
-        <select id="hand-mode"></select>
-
-        <label for="timeline">Timeline / 动作进度</label>
-        <input id="timeline" type="range" min="0" max="4" step="0.01" value="0">
-        <output id="phase" aria-live="off"></output>
-
-        <label for="speed">Playback speed / 播放速度</label>
-        <input id="speed" type="range" min="0.25" max="2" step="0.05" value="1">
-
-        <div class="buttons">
-          <button id="play">Pause / 暂停</button>
-          <button id="reset">Reset / 重置</button>
-        </div>
-
-        <label class="check"><input id="equipment" type="checkbox" checked> Station equipment / 站内设施</label>
-        <label class="check"><input id="outline" type="checkbox" checked> Cel outline / 描边</label>
-        <label class="check"><input id="rig" type="checkbox"> Show skeleton / 显示骨架</label>
-
-        <hr class="divider">
-
-        <div class="buttons">
-          <button id="download">Download GLB / 下载模型</button>
-        </div>
-
-        <p class="note">Live in-game Blender 5.3 character library (<code>model/public/anime-people/</code>, 2048 px master atlases; Unity 2048/1024/512 px, Web 512 px). Edit sources in <code>blender/anime-people/</code>, test in <strong>Staging (.preview)</strong>, and promote to Unity &amp; Web.</p>
-
-        <details>
-          <summary>Generator distribution rules</summary>
-          <p><strong>Passengers:</strong> 40% Adult Male, 40% Adult Female, 10% Boy, 10% Girl. Hairstyle (10 cuts/sex) and outfit (35 designs, body-filtered) are drawn independently and uniformly. 5% of adult females and 1% of adult males receive one of 6 dyed commuter shades.</p>
-          <p><strong>Staff:</strong> 60% Adult Male, 40% Adult Female, 100% black hair, with uniforms determined by city style (12 cities) and occupation (7 roles).</p>
-        </details>
       </aside>
 
       <div id="stage" data-mode="web">
         <div class="stage-bar">
           <div class="seg" role="group" aria-label="3D Model source">
-            <button type="button" data-model-source="current" class="active" title="Promoted in-game Blender 5.3 library (model/public/anime-people/)">Shipped (In-Game)</button>
+            <button type="button" data-model-source="current" class="active" title="Promoted in-game Blender 5.3 library">Shipped (In-Game)</button>
             <button type="button" data-model-source="blender" title="Local Blender 5.3 workbench staging (.preview/blender-anime/)">Staging (.preview)</button>
             <button type="button" data-model-source="side-by-side" title="Shipped (left) vs Staging (right) live 3D">Side-by-Side 3D</button>
           </div>
           <div class="stage-tools">
-            <button type="button" id="blender-reload-btn" class="meta-btn" title="Refresh local Blender workbench staging">↻ Refresh Staging</button>
-            <span id="blender-meta-badge" class="meta-pill">Shipped: Unity 2048/1024/512 · Web 512 px</span>
+            <div class="seg" role="group" aria-label="Camera focus zone">
+              <button type="button" data-focus="full" class="active" title="Full body framing">Full</button>
+              <button type="button" data-focus="head" title="Close-up on head &amp; hair">Head</button>
+              <button type="button" data-focus="torso" title="Close-up on upper outfit &amp; sleeves">Torso</button>
+              <button type="button" data-focus="hands" title="Close-up on hands, wrists &amp; bag grip">Hands</button>
+              <button type="button" data-focus="legs" title="Close-up on legs, skirt/shorts &amp; shoes">Legs</button>
+            </div>
+            <button type="button" id="blender-reload-btn" class="meta-btn" title="Refresh local Blender workbench staging">↻ Refresh</button>
           </div>
         </div>
 
         <div class="stage-panes">
           <div id="view">
-            <div class="pane-top">
-              <span class="badge">LIVE WEBGL</span>
-              <span id="spec-tag">Loading…</span>
-            </div>
             <div class="views">
-              <button data-angle="0">Front</button>
-              <button data-angle="0.65">¾</button>
-              <button data-angle="1.57">Side</button>
-              <button data-angle="3.14">Back</button>
+              <button type="button" data-angle="0" title="Front view (1)">Front</button>
+              <button type="button" data-angle="0.65" title="Three-quarter view (2)">¾</button>
+              <button type="button" data-angle="1.57" title="Side view (3)">Side</button>
+              <button type="button" data-angle="3.14" title="Back view (4)">Back</button>
+              <button type="button" id="turntable" title="Toggle 360° turntable spin (T)">↻ Spin</button>
             </div>
             <p id="status" role="status">Loading anime-people catalogue…</p>
+          </div>
+        </div>
+
+        <!-- Docked Playback & Inspection Bar -->
+        <div class="playback-bar">
+          <div class="pb-transport">
+            <button id="play" type="button" class="btn-primary pb-btn" title="Play / Pause (Space)">⏸ Pause</button>
+            <button id="step-back" type="button" class="pb-icon" title="Step back 0.04 s (,)">⏮</button>
+            <button id="step-fwd" type="button" class="pb-icon" title="Step forward 0.04 s (.)">⏭</button>
+            <button id="reset" type="button" class="pb-icon" title="Reset clip to 0.00 s">↺</button>
+          </div>
+          <div class="pb-scrub">
+            <input id="timeline" type="range" min="0" max="4" step="0.01" value="0" aria-label="Animation timeline">
+            <output id="phase" aria-live="off">0.00 / 0.00 s</output>
+          </div>
+          <div class="pb-speed">
+            <span class="pb-label">Speed</span>
+            <select id="speed" aria-label="Playback speed">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+          </div>
+          <div class="pb-toggles">
+            <label class="toggle-chip" title="Toggle station equipment props"><input id="equipment" type="checkbox" checked><span>Equip</span></label>
+            <label class="toggle-chip" title="Toggle cel ink outline"><input id="outline" type="checkbox" checked><span>Outline</span></label>
+            <label class="toggle-chip" title="Toggle 50-bone skeleton overlay"><input id="rig" type="checkbox"><span>Rig</span></label>
           </div>
         </div>
       </div>

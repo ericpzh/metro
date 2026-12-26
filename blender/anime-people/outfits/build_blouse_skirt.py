@@ -442,15 +442,18 @@ def build_blouse_skirt_atlas(
     pleat_fade = smoothstep(0.885, 0.52, v) * 0.55 + 0.45  # crisper at hem, softer entering waistband!
     pleat_wave = np.cos(u * 16.0 * math.pi * 2.0)
     # Asymmetric soft knife-pleat cel lighting: sharp crisp shadow trough, smooth sunlit ridge!
-    p_shd = smoothstep(-0.08, -0.78, pleat_wave) * in_pleat_body * pleat_fade * 0.62
-    p_hi = smoothstep(0.18, 0.90, pleat_wave) * in_pleat_body * pleat_fade * 0.36
+    p_shd = smoothstep(-0.08, -0.78, pleat_wave) * in_pleat_body * pleat_fade * 0.30
+    p_hi = smoothstep(0.18, 0.90, pleat_wave) * in_pleat_body * pleat_fade * 0.18
     modulate_lighting(
         sub, p_shd, p_hi,
         shadow_tint=(0.66, 0.62, 0.72),
         highlight_tint=(1.14, 1.13, 1.16),
     )
-    # Razor-tapered cel valley ink lines tucked strictly inside the deepest pleat troughs!
-    p_ink = smoothstep(-0.88, -0.988, pleat_wave) * in_pleat_body * smoothstep(0.875, 0.72, v) * 0.72
+    # Echo the blouse pinstripes between softly shaded folds.
+    stripe_w = np.cos(u * 68.0 * math.pi * 2.0)
+    blend_rgb(sub, smoothstep(0.55, 0.95, stripe_w) * in_pleat_body * 0.12, PAL["skirt_lit"])
+    blend_rgb(sub, smoothstep(-0.55, -0.95, stripe_w) * in_pleat_body * 0.10, PAL["skirt_shd"])
+    p_ink = smoothstep(-0.88, -0.988, pleat_wave) * in_pleat_body * smoothstep(0.875, 0.72, v) * 0.20
     blend_rgb(sub, p_ink, PAL["skirt_ink"])
 
     # 4. Organic Diagonal HoYoverse Drape Creases sweeping gently down the flowing midi skirt
@@ -1474,12 +1477,12 @@ def build_blouse_skirt() -> dict[str, Any]:
             az = -math.pi + (2.0 * math.pi * iu) / float(n_su)
             # 16 crisp sculpted vertical midi pleats + subtle broad fluid drape wave!
             pleat = (
-                0.0046 * s * p_amp * math.cos(16.0 * az)
+                0.0025 * s * p_amp * math.cos(16.0 * az)
                 + 0.0014 * s * p_amp * math.cos(6.0 * az + 0.35)
             )
             x_p, y_p = body.eval_torso_xy(az, yf_cur - pleat, yb_cur + pleat, rx_cur + pleat)
             # Gentle graceful hemline wave matching pleats
-            dz = 0.0028 * s * p_amp * math.cos(16.0 * az) if (v_uv < 0.15 and not is_lin) else 0.0
+            dz = 0.0016 * s * p_amp * math.cos(16.0 * az) if (v_uv < 0.15 and not is_lin) else 0.0
             ring.append(Vector((x_p, y_p, z_r + dz)))
 
         skirt_rings.append(ring)
