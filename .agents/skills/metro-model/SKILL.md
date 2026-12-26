@@ -16,9 +16,10 @@ description: Work on the model/ anime-people Blender workbench & studio, Unity-t
   covering 46 baked Unity clips + Stairs Up/Down IK + Escalator Up/Down + all 14
   staff work occupations + 28-bone live hand/contact IK, 7 hair dye swatches, 12
   city staff packs, posed GLB download, `✦` staged Blender markers, quick
-  `↻ <Hair>` / `↻ <Outfit>` re-export, `Current | Blender | Side-by-Side 3D`
+  `↻ <Hair>` / `↻ <Outfit>` / `↻ <city>-<role>` re-export, `Current | Blender | Side-by-Side 3D`
   lockstep viewport modes, and the **Blender & Ref Compare** review board for
-  Phase 1 Hairstyles and Phase 2 Outfit Swaps backed by `.preview/blender-anime/`
+  Phase 1 Hairstyles, Phase 2 Outfit Swaps, All 35 Outfits, Staff Uniforms (84),
+  and Phase 3 Polish & Upgrades backed by `.preview/blender-anime/`
   and `/api/blender/*`).
 - `model/sounds.html` — audition the six selected interaction cues, camera-aware
   spatial ambience + simulation-speed lab, and eight background music excerpts.
@@ -80,7 +81,7 @@ box-downsampling of the `2048×2048` studio PNGs into `512×512` game tiles unde
 | `actions.js` | Canonical 36-action registry across 4 groups (`locomotion`, `vertical` Stairs Up/Down & Escalator Up/Down, `activity`, and all 14 `staff` work occupations). |
 | `capture-filter.js` | Pure matching (`findBestCapture`, `resolveFilteredCapture`) and inventory summarization (`summarizeCapturedInventory`) powering the **Unity captured only** cascading filter and auto-match in `/anime-people`. |
 | `contact-rig.js` | Faithful Three.js RH port of Unity's `AnimeContactRig.cs` + `AnimeContact.cs` + `StationStaffWorkPoser.cs`: 28-bone articulated fingers (relaxed curl + wrist swing, pointing index button press, arm-only gate reader reach with wrist alignment, escalator up/down handrail palm rest, `applyStairs` tread-hugging stair IK, `applyStaffWork` across all 14 staff occupations + office/screening desk keyboard typing) and live equipment contact targets (`resolveLabContact`). |
-| `main.js`, `blender-compare.js` | Interactive `/anime-people.html` studio (`Current | Blender | Side-by-Side 3D` lockstep viewport, Blender-adapted `Character studio` sidebar with `✦` staged markers and quick `↻` re-export, and the **Blender & Ref Compare** Phase 1 Hairstyles / Phase 2 Outfit Swaps / Full Catalogue / Diagnostics board backed by `/api/blender/*` and `/blender-staging/*`). |
+| `main.js`, `blender-compare.js` | Interactive `/anime-people.html` studio (`Current | Blender | Side-by-Side 3D` lockstep viewport, Blender-adapted `Character studio` sidebar with `✦` staged markers and quick `↻` re-export for hair/outfit/staff, and the **Blender & Ref Compare** Phase 1 Hairstyles / Phase 2 Outfit Swaps / All 35 Outfits / Staff Uniforms (84) / Phase 3 Polish & Upgrades / Diagnostics board backed by `/api/blender/*` and `/blender-staging/*`). |
 | `../animation/staff-work.js`, `../animation/interactions.js`, `../interaction-equipment.js` | Shared staff occupation clip table (consumed by `tools/bake-anime-game-pack.mjs`), interaction timing helpers, and equipment preview props for `/anime-people`. |
 
 ### CLI Unity URP 4K Batch Capture (`tools/unity-anime-capture.mjs` & `AnimePeopleStudioCapture.cs`)
@@ -184,8 +185,9 @@ coexists with local dev servers; inspect rendered previews under
 ## Sibling Skill Routing
 
 - [`metro-blender-human`](../metro-blender-human/SKILL.md) — Blender 5.3 Phase 1
-  (hairstyles) & Phase 2 (outfits) hybrid authoring, headless `bpy` tooling
-  (`tools/blender-anime/`), and live comparison inside `/anime-people.html`.
+  (hairstyles), Phase 2 (35 outfits & 12-city × 7-role staff uniforms), and
+  Phase 3 (seated drape, bag decoupling & footwear upgrades) hybrid authoring,
+  headless `bpy` tooling (`tools/blender-anime/`), and live comparison inside `/anime-people.html`.
 - [`metro-game`](../metro-game/SKILL.md) — game audio runtime (`game/src/app/`),
   app shell, and asset/save contracts outside `model/`.
 - [`metro-game-render`](../metro-game-render/SKILL.md) — Three.js crowd shaders,

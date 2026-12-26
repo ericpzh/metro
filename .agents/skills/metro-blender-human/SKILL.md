@@ -1,11 +1,11 @@
 ---
 name: metro-blender-human
-description: Author, inspect, export, and visually compare Blender 5.3 anime human models (Phase 1 hairstyles, Phase 2 outfits, and Phase 3 polish & upgrades) against Station Designer's procedural character catalogue via blender/anime-people/, tools/blender-anime/, and http://localhost:5175/anime-people.html. Use for Blender mannequin templates, curve-to-mesh anime hair, layered garments, ANPM v2 seated skirt drape, footwear variety, bag decoupling, headless bpy automation, weight transfer, and staged side-by-side comparison before promoting models in-game.
+description: Author, inspect, export, and visually compare Blender 5.3 anime human models (Phase 1 hairstyles, Phase 2 passenger outfits & 12-city x 7-role staff uniforms, and Phase 3 polish & upgrades) against Station Designer's procedural character catalogue via blender/anime-people/, tools/blender-anime/, and http://localhost:5175/anime-people.html. Use for Blender mannequin templates, curve-to-mesh anime hair, layered garments, city/role staff uniforms, ANPM v2 seated skirt drape, footwear variety, bag decoupling, headless bpy automation, weight transfer, and staged side-by-side comparison before promoting models in-game.
 ---
 
 # Blender 5.3 Anime Human Pipeline (`metro-blender-human`)
 
-Hybrid authoring pipeline that offloads **Phase 1 (Hairstyles)** and **Phase 2 (Layered Clothing / Outfits)** to **Blender 5.3** while preserving Station Designer's canonical **50-bone skeleton**, **46 baked animations**, **28-bone `AnimeContactRig` IK**, **`StationAnimePerson.shader`** (cel shading + hairline-safe 7-color hair dye + outlines), and **3-tier Web/Unity LOD packing**.
+Hybrid authoring pipeline that offloads **Phase 1 (Hairstyles)**, **Phase 2 (35 Layered Passenger Outfits & 84 City/Role Staff Uniforms)**, and **Phase 3 (Seated Drape, Bag Decoupling & Footwear Upgrades)** to **Blender 5.3** while preserving Station Designer's canonical **50-bone skeleton**, **46 baked animations**, **28-bone `AnimeContactRig` IK**, **`StationAnimePerson.shader`** (cel shading + hairline-safe 7-color hair dye + outlines), and **3-tier Web/Unity LOD packing**.
 
 ## Hard Staging Boundary (Not In-Game Until Promoted)
 
@@ -13,10 +13,12 @@ Hybrid authoring pipeline that offloads **Phase 1 (Hairstyles)** and **Phase 2 (
   - `templates/` — Canonical 50-bone mannequins (`mannequin-{woman,man,boy,girl}.blend`, `mannequin-{body}_atlas.png`, + `mannequins-all.blend`) generated from `model/public/anime-people/manifest.json` and refined by `tools/blender-anime/py/anime_face.py` with reference-matched **Manekina (female)** and **Manekin (male)** anime face shapes (plus youthful `girl`/`boy` variants), sculpted anime ears (mapped to the guaranteed-empty upper-left atlas zone `u ∈ [0.06, 0.22], v_bl ∈ [0.52, 0.66]`), subtle anime nose-shadow ticks, smooth ellipsoid-blended front normals, and preserved upper cranium + `alpha = 0.5` hairline masks.
   - `hair/` — Phase 1 hairstyle source files (`F01.blend`..`F10.blend`, `M01.blend`..`M10.blend`, `2048×2048` `<CODE>_hair_atlas.png`, plus `build_f01.py`..`build_m10.py` & `build_all_hairs.py`).
   - `outfits/` — Phase 2 outfit source files for **all 35 outfits** (12 Phase 2 Genshin-referenced swaps + all 23 existing outfits upgraded to the same Phase 2 standard): dedicated deterministic builders (`build_<slug>.py`), `<outfitId>.blend` + `2048×2048` `<outfitId>_atlas.png`, plus sex-matched companions `<outfitId>-man.blend` / `<outfitId>-man_atlas.png` for unisex sets (`61` total `.blend`/atlas pairs). `export_outfit.py` merges `inBodies` from `.preview/genshin-human-ref/compare-data.js`, auto-loads companion sex-matched blends for `man`/`boy` or `woman`/`girl`, uses piecewise landmark fitting (`0 -> knee -> hip -> shoulder -> chin -> crown`), swaps in each target body's reference anime face/ears (`anime_face.py` preserves `NeckSkin` by deleting only `Head > 0.92` inside `u <= 0.50`), and renders 4-angle `1024×1024` Eevee turnarounds for each source body. Reusable Phase 2 Python modules live in `tools/blender-anime/py/`: `anime_body.py` (anatomical S-curve body profile), `anime_cloth.py` (vectorized HoYoverse cel-fold & soft-weave painter), and `anime_garment_mesh.py` (welded manifold top+sleeves, bifurcated pelvis+legs, and `skirt_contact_weights`).
+  - `staff/` — Phase 2 staff uniform source files for **all 12 cities × 7 roles × 2 adult bodies = 168 variants** (`blender/anime-people/staff/<role>/<city>-<role>-{woman,man}.blend` + `2048×2048` `_atlas.png`), authored via 7 deterministic role builders (`build_{security,ticketing,driver,store,office,mechanic,cleaner}.py`) on top of shared `tools/blender-anime/py/{staff_catalogue,staff_common,export_staff}.py`.
 - **Staged export output (gitignored):** `.preview/blender-anime/`
-  - `manifest.json` — Live registry of staged Blender hair & outfit candidates (`updatedAt` drives `?v=<timestamp>` cache-busting on all renders, meshes, and atlases in `/anime-people.html`).
+  - `manifest.json` — Live registry of staged Blender hair, outfit, and staff candidates (`updatedAt` drives `?v=<timestamp>` cache-busting on all renders, meshes, and atlases in `/anime-people.html`).
   - `hair/*.mesh.bin` (`ANPM` v1) + `*.atlas.png` + `*.glb` + `1024×1024` `renders/hair/<cut-body>/{front,three-quarter,side,back}.png`.
-  - `outfits/*.mesh.bin` (`ANPM` v1) + `*.atlas.png` + `*.glb` + `1024×1024` `renders/outfits/<id-body>/{front,three-quarter,side,back}.png`.
+  - `outfits/*.mesh.bin` (`ANPM` v1/v2) + `*.atlas.png` + `*.glb` + `1024×1024` `renders/outfits/<id-body>/{front,three-quarter,side,back}.png`.
+  - `staff/<role>/*.mesh.bin` (`ANPM` v1) + `*.atlas.png` + `*.glb` + per-role sidecar `staff/manifest-<role>.json` + `1024×1024` `renders/staff/<role>/<city>-<role>-<body>/{front,three-quarter,side,back}.png`.
 - **In-game isolation:** Nothing in `tools/blender-anime/` modifies `unity/Assets/StationDesigner/Resources/AnimePeople/`, `model/public/anime-people/`, or `game/public/anime-crowd/`. All candidates stage under `.preview/blender-anime/` and load live in `http://localhost:5175/anime-people.html` for direct comparison.
 
 ## Direct Agentic CLI Commands
@@ -31,6 +33,7 @@ All commands run from the repo root, auto-detect Blender 5.3 (`C:\Program Files\
 | `npm run blender:new-outfit -- --outfit burgundy-sand [--body woman] [--from-current] [--overwrite]` | Scaffold `blender/anime-people/outfits/<id>.blend` with `Outfit` collection, 50-bone `Armature`, `MannequinBody`, and `CurrentReference` overlay. |
 | `npm run blender:export-hair -- --cut F01 [--bodies woman,girl] [--no-render]` (or `--all`) | Evaluate curves/meshes in `Hair`, auto-fit target bodies, generate `hatCompressed`, assign/validate 3-bone weights (`Head`/`Fringe`/`HairBack`), map `AnimeHairRamp` UVs, write `ANPM` + `.glb` + 4-angle Eevee renders to `.preview/blender-anime/`. |
 | `npm run blender:export-outfit -- --outfit <id> [--bodies ...] [--no-render]` (or `--all`) | Evaluate `Outfit`, auto-transfer 50-bone weights from `MannequinBody` (`DATA_TRANSFER` `POLYINTERP_NEAREST`) if unweighted, refit across target bodies, copy/save `2048×2048` atlas PNG, write `ANPM` + `.glb` + 4-angle Eevee renders to `.preview/blender-anime/`. |
+| `npm run blender:export-staff -- (--role <r> \| --city <c> --role <r> \| --all \| --merge-manifests) [--bodies woman,man] [--sidecar] [--no-render] [--render-size 1024]` | Export staff uniform `.blend` files to `.preview/blender-anime/staff/<role>/` (`ANPM` v1 + `2048×2048` atlas + `.glb` + `1024×1024` 4-angle Eevee renders wearing staged `F01`/`M02` or `F01-hat`/`M02-hat`). Use `--sidecar` for race-free parallel per-role runs and `--merge-manifests` to atomically merge sidecars into `.preview/blender-anime/manifest.json` under `"staff"`. |
 | `npm run blender:inspect -- <file.blend>` | Headless JSON audit of collections, objects, evaluated vertex/tri counts, world bounds, 50-bone armature completeness, UV maps, vertex groups, and readiness warnings. |
 | `npm run blender:exec -- <file.blend> (--script <py> \| --expr "<py>") [--save]` | Run arbitrary headless `bpy` scripts/expressions on a `.blend` file directly in Blender 5.3 for agentic modeling, cleanup, UV fixes, or weight tweaks. |
 
@@ -105,6 +108,31 @@ All **35 outfits** (the 12 Phase 2 Genshin-referenced outfit swaps + all 23 exis
    - All 35 outfits / 20 hairstyles: `npm run blender:export-outfit -- --all` / `npm run blender:export-hair -- --all`.
 4. **Review in `http://localhost:5175/anime-people.html`:** Click **Refresh Blender** (or switch tabs) to bust caches and inspect across all 4 bodies in **Live 3D Studio** (`Idle`, `WalkSlow`, `Walk`, `WalkFast`, `handbag-left`, `Sit on bench`, `Climb stairs`) and all **Blender & Ref Compare** tabs (`Phase 1 · Hairstyles`, `Phase 2 · Outfit Swaps`, `All 35 Outfits`, `Staff Uniforms`, `Phase 3 · Polish & Upgrades`, `Model Upgrades`).
 
+### Phase 2: Staff Uniforms (12 Cities × 7 Roles × 2 Adult Bodies = 168 Variants)
+All **84** city/role staff uniforms (`12` cities: `guangzhou`, `shenzhen`, `shanghai`, `beijing`, `chengdu`, `chongqing`, `wuhan`, `nanjing`, `tianjin`, `hangzhou`, `xian`, `zhengzhou` × `7` roles: `security`, `ticketing`, `driver`, `store`, `office`, `mechanic`, `cleaner` × `2` adult bodies: `woman`, `man` = **`168`** `.blend` + `2048×2048` `_atlas.png` pairs) are authored deterministically under `blender/anime-people/staff/`:
+
+- **Shared modules (`tools/blender-anime/py/`):**
+  - `staff_catalogue.py` — Exact Python port of `unity/Assets/StationDesigner/Runtime/View/StationStaffUniforms.cs` and `PassengerUniforms.cs` (all 84 specs, 8 cuts, 16 marks, 5 hat types, 0 hat mismatches vs. `manifest.json`).
+  - `staff_common.py` — Shared Phase 2 staff builder built on `anime_body.py`, `anime_cloth.py`, `anime_garment_mesh.py`, and `anime_face.py` with role hooks (`custom_atlas_hook`, `custom_mesh_hook`) and built-in `audit_staff_blend(...)` validator.
+  - `export_staff.py` — Headless exporter (`--role`, `--city --role`, `--all`, `--bodies`, `--no-render`, `--render-size 1024`, `--sidecar` writing `.preview/blender-anime/staff/manifest-<role>.json` for parallel per-role execution, and `--merge-manifests` atomically merging sidecars into `.preview/blender-anime/manifest.json` under `"staff"`). Eevee turnarounds automatically wear staged Blender hair `F01-hat`/`M02-hat` when `hasHat=true` and `F01`/`M02` when `hasHat=false`.
+- **7 Role Builders:** `blender/anime-people/staff/build_{security,ticketing,driver,store,office,mechanic,cleaner}.py` writing `blender/anime-people/staff/<role>/<city>-<role>-{woman,man}.{blend,_atlas.png}`.
+- **Build & parallel export workflow:**
+  ```powershell
+  # Rebuild one role's 24 .blend + 2048x2048 atlases & run audit_staff_blend on all 24
+  & 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe' --background --factory-startup --python blender/anime-people/staff/build_<role>.py
+  # Export + render (race-free per-role sidecar; safe to run multiple roles in parallel)
+  npm run blender:export-staff -- --role <role> --sidecar --render-size 1024
+  # Atomically merge all 7 role sidecars into .preview/blender-anime/manifest.json
+  npm run blender:export-staff -- --merge-manifests
+  ```
+- **Staff-Specific Acceptance Criteria (in addition to all 8 Phase 2 Outfit criteria):**
+  1. **4 Hats (`Peaked`, `Cap`, `HardHat`, `Visor`):** Weighted `100%` to `Head` with dark single-color inner shells (`OutlineTaper = 1.0`) and clean `-hat` compressed hair clearance (zero skull/hair poke-through).
+  2. **Rolled Short Sleeves (`BareElbowBridge`):** Whenever `has_rolled_sleeves=True` (`store`, `cleaner`, non-blazer `security`), bridge rolled sleeve cuffs cleanly into `BaseSkin` forearms with smooth `Arm → Forearm` weights so elbows never gap.
+  3. **28-Bone Gloved Hands (`cleaner` & `Mark.Gloves`):** Preserve all 28 wrist + finger bone weights (`LeftWrist`/`RightWrist` + 26 finger bones) in `.blend` and exported `ANPM` v1 by UV-remapping hand faces to `ZONE_GLOVE` + 3D `GloveCuff`.
+  4. **Contact-Physics Store Apron (`store`):** Weight `ApronSkirt` via `skirt_contact_weights(z_waist_anchor=hips_z)` (zero `LeftThigh`/`RightThigh` weights) with generous A-line front/lateral quad clearance over trousers + single-color `ApronSkirtInner` (`OutlineTaper = 1.0`) so `Walk`/`WalkFast` drapes naturally with zero premature kickout and zero trouser poke-through.
+  5. **Surface-Snapped Duty Gear & Strict Layering:** Snap `DutyBelt` (to `top_obj` on untucked `Trades`/`Blazer`/`Vest`/`HighVisibility` cuts and `bottoms_obj` on tucked shirts), Security radio + antenna, Mechanic/Cleaner tool pouches, Epaulettes, Harnesses, Armbands, Badges, and Office Lanyard + ID card via `closest_point_on_mesh` + `DATA_TRANSFER`; omit loud commercial logos/mascots.
+  6. **Automated `audit_staff_blend` Gate:** Every `.blend` + `_atlas.png` must pass `audit_staff_blend` (50 bones, `Left == Right > 0`, `2048×2048` atlas with `alpha = 0.5` hairline mask preserved & zero NaN, `NeckSkin <= 0.88 Head`, `100% Head` hats, 28-bone gloved hands, `SkirtFront` apron weights, and inboard `InnerShirt` cap).
+
 ### Phase 3: Model Upgrades & Polish (Before In-Game Promotion)
 
 Phase 3 hardens the staged Blender passenger catalogue across four structural upgrade pillars, showcased in the dedicated **Phase 3 · Polish & Upgrades** tab of `http://localhost:5175/anime-people.html`:
@@ -166,12 +194,12 @@ Use `blender/anime-people/outfits/build_evening_seabreeze.py` together with `too
 ## Verification & Model Studio Wiring
 
 - Studio UI (`http://localhost:5175/anime-people.html`) is dedicated to the Blender 5.3 workbench (direct Unity URP capture UI and `anime-compare.html` were removed):
-  - `Character studio` sidebar preserves all body, hair, 7 dye swatches, outfit, bag, city/role, 36 actions, playback, equipment, outline, skeleton, and GLB download controls, adding `✦` staged Blender markers and quick `↻ <Hair>` / `↻ <Outfit>` re-export buttons.
-  - Switching to **Blender & Ref Compare** or refocusing the browser tab automatically re-fetches `/api/blender/catalog` and busts image/mesh/atlas caches via `?v=<stagingUpdatedAt>`.
+  - `Character studio` sidebar preserves all body, hair, 7 dye swatches, outfit, bag, city/role, 36 actions, playback, equipment, outline, skeleton, and GLB download controls, adding `✦` staged Blender markers (including city/role staff dropdowns) and quick `↻ <Hair>` / `↻ <Outfit>` / `↻ <city>-<role>` re-export buttons.
+  - Switching to **Blender & Ref Compare** or refocusing the browser tab automatically re-fetches `/api/blender/catalog` and busts image/mesh/atlas caches via `?v=<stagingUpdatedAt>`. The **Staff Uniforms (84)** tab provides City/Role/Hat/Blender filters, woman & man 4-angle Eevee turnarounds with lightbox zoom, quick re-export, and direct `Side-by-Side 3D` / `Woman 3D` / `Man 3D` studio launch (`resolveBlenderOverridesForSpec` resolves staged `spec.type === 'staff'` uniforms + `-hat` compressed hair).
 - Studio endpoints in `model/vite.config.js`:
-  - `GET /api/blender/status` — Blender 5.3 detection, templates, staged counts.
-  - `GET /api/blender/catalog` — unified Hair (20) + Outfit (35) + Outfit Swaps + Staff Uniforms + Phase 3 Showcase (`seatedDrape`, `footwearUpgrades`, `bagDecoupling`, `adultOnlySuits`) + Diagnostics catalog merging `model/public/anime-people/manifest.json`, `.preview/blender-anime/manifest.json`, and optional `.preview/genshin-human-ref/compare-data.js`.
-  - `POST /api/blender/export` — trigger headless re-export for `{ kind: 'hair' | 'outfit', id }` directly from the studio UI.
+  - `GET /api/blender/status` — Blender 5.3 detection, templates, staged counts (`hairs`, `outfits`, `staff`).
+  - `GET /api/blender/catalog` — unified Hair (20) + Outfit (35) + Outfit Swaps + Staff Uniforms (84) + Phase 3 Showcase (`seatedDrape`, `footwearUpgrades`, `bagDecoupling`, `adultOnlySuits`) + Diagnostics catalog merging `model/public/anime-people/manifest.json`, `.preview/blender-anime/manifest.json`, and optional `.preview/genshin-human-ref/compare-data.js`.
+  - `POST /api/blender/export` — trigger headless re-export for `{ kind: 'hair' | 'outfit' | 'staff', id }` directly from the studio UI.
   - `GET /blender-staging/*` (`no-store`) and `GET /ref-assets/*`.
 - Run tests: `node --test model/test/blender-pipeline.test.mjs` and `npm --prefix model test`.
 - Build check: `npm run build:model`.
